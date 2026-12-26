@@ -18,6 +18,8 @@ import {
 import { invokeRenRpc } from "../daemon/daemonRpc";
 import { parseHostKey } from "../daemon/hostRef";
 import { subscribePlugin, type PluginRpcClient } from "../daemon/pluginSubscription";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import type { PrWatchStepState } from "./prWatchCore";
 import { prWatchRows, type PrWatchRow } from "./prWatchDetails";
 
@@ -126,8 +128,10 @@ export function createPrWatchStore(options: {
     );
   };
 
-  const watchedPrs = (threadKey: string | null | undefined): PrWatchRow[] =>
-    prWatchRows(watchesFor(threadKey));
+  const watchedPrs = (
+    threadKey: string | null | undefined,
+    translator: Translator = i18n(),
+  ): PrWatchRow[] => prWatchRows(watchesFor(threadKey), translator);
 
   const statusFor = (
     hostId: string | null | undefined,
@@ -147,7 +151,7 @@ export function createPrWatchStore(options: {
   const stop = async (hostId: string | null | undefined, watchId: string, pr?: string) => {
     const serverId = resolveHost(hostId);
     const client = options.hosts().find((host) => host.serverId === serverId)?.client;
-    if (!client) throw new Error("This thread's host is offline.");
+    if (!client) throw new Error(i18n().t("rightSidebar.prWatch.hostOffline"));
     await invokeRenRpc(client, PR_WATCH_PLUGIN_ID, "stop", pr ? { watchId, pr } : { watchId });
   };
 

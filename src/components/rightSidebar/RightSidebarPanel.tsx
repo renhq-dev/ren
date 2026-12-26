@@ -5,6 +5,7 @@ import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { RightSidebarState } from "../../lib/threads/stageDetails";
 import type { GitTab } from "../../lib/git/locationDiff";
 import { chromeDragRegion } from "../../lib/platform/platform";
+import { t } from "../../lib/i18n/runtime";
 import { InlineEmpty } from "../ui/States";
 import { RightSidebar } from "./RightSidebar";
 import styles from "./RightSidebarPanel.module.css";
@@ -99,7 +100,7 @@ export function RightSidebarPanel(props: RightSidebarPanelProps) {
       ref={props.ref}
       class={styles.panel}
       data-glide={props.glide}
-      aria-label="Right sidebar"
+      aria-label={t("rightSidebar.landmark")}
       onClick={(e) => props.onClick(e)}
     >
       <div

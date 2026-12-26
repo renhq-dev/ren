@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseWakeMessageId, wakeMessageId } from "@ren/protocol/ren/pr-watch";
+import { catalog as pseudoCatalog } from "../i18n/generated/catalogs/en-XA.ts";
+import { createTranslator } from "../i18n/messages.ts";
 import { isPrWakeMessage, readPrWatchCall, watchEndedLabel, watchSummary } from "./prWatchCore";
 
 describe("wake message IDs", () => {
@@ -137,5 +139,13 @@ describe("watch summary", () => {
     expect(watchEndedLabel("error", "gh is signed out")).toBe(
       "Watch ended, error: gh is signed out",
     );
+
+    const pseudo = createTranslator({ locale: "en-XA", catalog: pseudoCatalog });
+    const pseudoSummary = watchSummary(
+      rules({ wakeOn: ["check_failed"], ignore: ["bot"] }),
+      pseudo,
+    );
+    expect(pseudoSummary[0]).not.toBe("Wakes on failures");
+    expect(watchEndedLabel("merged", null, pseudo)).not.toBe("Watch ended, merged");
   });
 });

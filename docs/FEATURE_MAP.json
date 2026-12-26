@@ -231,7 +231,8 @@
       ],
       "lib/platform": [],
       "lib/prWatch": [
-        "lib/daemon"
+        "lib/daemon",
+        "lib/i18n"
       ],
       "lib/settings": [
         "lib/composer",
@@ -265,6 +266,7 @@
       ],
       "lib/sidebar": [
         "lib/daemon",
+        "lib/i18n",
         "lib/interaction",
         "lib/motion",
         "lib/platform",

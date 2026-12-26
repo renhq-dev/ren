@@ -1,9 +1,14 @@
 import { createRoot, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { must } from "../../test/assert";
+import { makeThread } from "../../test/builders";
+import { i18n, setLocale } from "../../lib/i18n/runtime";
 import { bindOverlay } from "../../lib/interaction/overlay";
-import type { QuickSwitcherItem } from "../../lib/shell/quickSwitcher";
+import { buildNewThreadCatalog } from "../../lib/locations/locationCatalog";
+import { buildQuickSwitcherItems, type QuickSwitcherItem } from "../../lib/shell/quickSwitcher";
+import { buildSidebarSections } from "../../lib/sidebar/sidebar";
 import { QuickSwitcher } from "./QuickSwitcher";
 import { stubMatchMedia } from "../../test/domStubs";
 
@@ -929,5 +934,83 @@ describe("QuickSwitcher search", () => {
     const groupAfter = document.querySelector<HTMLElement>('[role="group"]');
     expect(groupAfter).toBe(groupBefore);
     expect(groupAfter?.getAttribute("aria-label")).toBe("In Auth cleanup");
+  });
+
+  it("updates labels reactively across locale switches without remounting groups or losing active selection", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const agents = [makeThread("t1", { title: "Alpha" }), makeThread("t2", { title: "Beta" })];
+    const sections = buildSidebarSections(agents, [], DEFAULT_SIDEBAR_STATE);
+    const catalog = buildNewThreadCatalog([], [], agents);
+    const reactiveItems = () =>
+      buildQuickSwitcherItems({
+        sections,
+        threadFolders: {},
+        catalog,
+        terminals: [],
+        hasRightSidebarContent: true,
+        hasGit: true,
+        translator: i18n(),
+      });
+
+    try {
+      dispose = render(
+        () => (
+          <QuickSwitcher
+            open
+            isMobile={false}
+            items={reactiveItems()}
+            currentThreadId={null}
+            history={{
+              client: null,
+              onResume: async () => "",
+              onRestore: async () => null,
+              onImport: async () => "",
+              onOpenThread: () => {},
+              onOpenWorktree: () => {},
+            }}
+            onClose={() => {}}
+            onSelect={() => {}}
+          />
+        ),
+        document.body,
+      );
+
+      const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+      input.focus();
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+      );
+
+      const groupsBefore = [...document.querySelectorAll<HTMLElement>('[role="group"]')];
+      const activeIdBefore = input.getAttribute("aria-activedescendant");
+      const activeRowBefore = activeIdBefore ? document.getElementById(activeIdBefore) : null;
+      const initialActionsLabel = groupsBefore.at(-1)?.getAttribute("aria-label");
+      const initialPlaceholder = input.placeholder;
+      expect(groupsBefore.length).toBeGreaterThanOrEqual(2);
+      expect(activeRowBefore?.getAttribute("aria-selected")).toBe("true");
+      expect(initialActionsLabel).toBe("Actions");
+
+      await setLocale("en-XA");
+
+      const groupsAfter = [...document.querySelectorAll<HTMLElement>('[role="group"]')];
+      expect(groupsAfter).toHaveLength(groupsBefore.length);
+      for (let i = 0; i < groupsBefore.length; i++) {
+        expect(groupsAfter[i]).toBe(groupsBefore[i]);
+      }
+      expect(groupsAfter.at(-1)?.getAttribute("aria-label")).not.toBe(initialActionsLabel);
+      expect(input.placeholder).not.toBe(initialPlaceholder);
+      expect(input.getAttribute("aria-activedescendant")).toBe(activeIdBefore);
+      expect(document.getElementById(activeIdBefore ?? "")).toBe(activeRowBefore);
+      expect(activeRowBefore?.getAttribute("aria-selected")).toBe("true");
+
+      input.value = "cron";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      const cronRows = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+      expect(cronRows.length).toBeGreaterThan(0);
+      expect(cronRows[0]?.id).toContain("action:openSchedules");
+    } finally {
+      await setLocale("en");
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
   });
 });

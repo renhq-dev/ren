@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { WatchedStatus, WatchView } from "@ren/protocol/ren/pr-watch";
+import { catalog as pseudoCatalog } from "../i18n/generated/catalogs/en-XA.ts";
+import { createTranslator } from "../i18n/messages.ts";
 import { prStateWord, prWatchRows, withoutPrWatchWork } from "./prWatchDetails";
 import { must } from "../../test/assert";
 
@@ -104,6 +106,11 @@ describe("prStateWord", () => {
     expect(
       word(status(1, { state: "merged" }), { wakeOn: ["after_merge"], workflow: null }).word,
     ).toBe("Waiting after merge");
+
+    const pseudo = createTranslator({ locale: "en-XA", catalog: pseudoCatalog });
+    expect(prStateWord(status(1), { wakeOn: [], workflow: null }, pseudo).word).not.toBe(
+      "In review",
+    );
   });
 });
 

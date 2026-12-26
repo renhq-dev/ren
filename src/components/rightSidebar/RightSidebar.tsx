@@ -26,6 +26,8 @@ import GitCompareArrows from "lucide-solid/icons/git-compare-arrows";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import ScrollText from "lucide-solid/icons/scroll-text";
 import { createCopyFeedback } from "../../lib/copyFeedback";
+import type { Translator } from "../../lib/i18n/messages.ts";
+import { i18n, t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { createKeyedSignal } from "../../lib/interaction/reactive";
 import { formatFileCount, formatGitCount } from "../../lib/git/locationDiff";
@@ -204,26 +206,33 @@ function NavRow(props: NavRowProps) {
   );
 }
 
-function changesTooltip(baseRef: string | null): string {
+function changesTooltip(baseRef: string | null, translator: Translator): string {
   return baseRef
-    ? `Uncommitted and branch changes vs ${baseName(baseRef)}`
-    : "Changes since the last commit";
+    ? translator.t("rightSidebar.git.changesVsBase", { base: baseName(baseRef) })
+    : translator.t("rightSidebar.git.changesSinceLastCommit");
 }
 
-function changesTooltipDetail(line: ChangesLine): string | undefined {
+function changesTooltipDetail(line: ChangesLine, translator: Translator): string | undefined {
   if (line.kind === "files") {
-    return line.additions > 0 || line.deletions > 0 ? formatFileCount(line.files) : undefined;
+    return line.additions > 0 || line.deletions > 0
+      ? formatFileCount(line.files, translator)
+      : undefined;
   }
   if (line.kind === "summary") {
-    if (line.secondary) return `${line.text}, ${line.secondary}`;
+    if (line.secondary)
+      return translator.t("rightSidebar.git.changesDetailPair", {
+        primary: line.text,
+        secondary: line.secondary,
+      });
     return line.additions > 0 || line.deletions > 0 ? line.text : undefined;
   }
   return undefined;
 }
 
-function behindTooltip(count: number, baseRef: string | null): string {
-  const commits = `${count} ${count === 1 ? "commit" : "commits"} behind`;
-  return baseRef ? `${commits} ${baseName(baseRef)}` : commits;
+function behindTooltip(count: number, baseRef: string | null, translator: Translator): string {
+  return baseRef
+    ? translator.t("rightSidebar.git.behindBase", { count, base: baseName(baseRef) })
+    : translator.t("rightSidebar.git.behind", { count });
 }
 
 function firstLine(text: string | undefined): string | undefined {
@@ -271,15 +280,15 @@ export function RightSidebar(props: RightSidebarProps) {
   const changesMetaText = createMemo(() => {
     const line = changesLine();
     if (line.kind === "files" && line.additions === 0 && line.deletions === 0) {
-      return formatFileCount(line.files);
+      return formatFileCount(line.files, i18n());
     }
     if (line.kind === "summary" && line.additions === 0 && line.deletions === 0) {
       return line.text;
     }
     return undefined;
   });
-  const changesRowTooltip = createMemo(() => changesTooltip(baseRef()));
-  const changesRowTooltipDetail = createMemo(() => changesTooltipDetail(changesLine()));
+  const changesRowTooltip = createMemo(() => changesTooltip(baseRef(), i18n()));
+  const changesRowTooltipDetail = createMemo(() => changesTooltipDetail(changesLine(), i18n()));
   const siblings = createMemo(() => props.sameWorktreeThreads);
   const subagents = createMemo(() => (props.thread ? props.activity.subagents() : []));
   const harnessSubagents = createMemo(() =>
@@ -317,7 +326,7 @@ export function RightSidebar(props: RightSidebarProps) {
     }));
   });
   const prRows = createMemo(() =>
-    props.thread ? (prWatch()?.watchedPrs(props.thread.id) ?? []) : [],
+    props.thread ? (prWatch()?.watchedPrs(props.thread.id, i18n()) ?? []) : [],
   );
   const bgItems = createMemo(() => {
     if (!props.thread) return [];
@@ -352,7 +361,7 @@ export function RightSidebar(props: RightSidebarProps) {
     () => location()?.kind === "main" && !baseRef() && location()?.isDirty === true,
   );
   const behindDetail = createMemo(() =>
-    updateBlocked() ? "Uncommitted changes block auto-update" : undefined,
+    updateBlocked() ? t("rightSidebar.git.updateBlocked") : undefined,
   );
   const behindTone = createMemo(() => (updateBlocked() ? "warn" : undefined));
   const hasSubagents = createMemo(
@@ -392,7 +401,9 @@ export function RightSidebar(props: RightSidebarProps) {
     try {
       await openLocalPath(target, true);
     } catch (err) {
-      setRevealError(err instanceof Error ? err.message : "Couldn't reveal in Finder.");
+      setRevealError(
+        err instanceof Error ? err.message : i18n().t("rightSidebar.location.revealFailed"),
+      );
     }
   };
 
@@ -409,16 +420,16 @@ export function RightSidebar(props: RightSidebarProps) {
             if (!origin) return;
             void reveal({ path: target(), origin });
           }}
-          aria-label="Reveal in Finder"
-          data-tooltip="Reveal in Finder"
+          aria-label={t("rightSidebar.location.revealInFinder")}
+          data-tooltip={t("rightSidebar.location.revealInFinder")}
         >
           <FolderOpen size={13} strokeWidth={1.85} aria-hidden="true" />
         </Button>
       </Show>
       <CopyButton
         text={target()}
-        label="Copy path"
-        copiedLabel="Copied path"
+        label={t("rightSidebar.location.copyPath")}
+        copiedLabel={t("rightSidebar.location.copiedPath")}
         feedback={copy}
         copyKey={copyKey}
         class={styles.copyBtn}
@@ -447,13 +458,16 @@ export function RightSidebar(props: RightSidebarProps) {
           const showFiles = createMemo(() => Boolean(info().rawCwd.trim() || props.worktreeBase));
           const filesDisabled = createMemo(() => !info().rawCwd.trim());
           return (
-            <section class={styles.section} aria-label="Location">
-              <SectionHeader>Location</SectionHeader>
+            <section class={styles.section} aria-label={t("rightSidebar.section.location")}>
+              <SectionHeader>{t("rightSidebar.section.location")}</SectionHeader>
               <Show when={hostInfo()}>
                 {(host) => {
                   const status = createMemo(() => describeHostStatus(host(), hostNowMs()));
                   return (
-                    <MetaRow label="Host" icon={<HostGlyph tone={status().tone} size={14} />}>
+                    <MetaRow
+                      label={t("rightSidebar.location.host")}
+                      icon={<HostGlyph tone={status().tone} size={14} />}
+                    >
                       <span
                         class={styles.metaVal}
                         data-host-row=""
@@ -475,7 +489,7 @@ export function RightSidebar(props: RightSidebarProps) {
                     when={repo().url}
                     fallback={
                       <MetaRow
-                        label="Project"
+                        label={t("rightSidebar.location.project")}
                         icon={
                           <Dynamic
                             component={projectIcon(info())}
@@ -561,7 +575,7 @@ export function RightSidebar(props: RightSidebarProps) {
               <Show when={showFiles()}>
                 <NavRow
                   icon={Folder}
-                  label="Files"
+                  label={t("rightSidebar.location.files")}
                   disabled={filesDisabled()}
                   trailing={
                     <ChevronRight
@@ -590,8 +604,8 @@ export function RightSidebar(props: RightSidebarProps) {
       </Show>
 
       <Show when={isGit()}>
-        <section class={styles.section} aria-label="Git">
-          <SectionHeader>Git</SectionHeader>
+        <section class={styles.section} aria-label={t("rightSidebar.section.git")}>
+          <SectionHeader>{t("rightSidebar.section.git")}</SectionHeader>
           <Show
             when={branch()}
             fallback={
@@ -621,13 +635,13 @@ export function RightSidebar(props: RightSidebarProps) {
           >
             {(br) => (
               <MetaRow
-                label="Branch"
+                label={t("rightSidebar.git.branch")}
                 icon={<GitBranch size={14} strokeWidth={1.85} aria-hidden="true" />}
                 actions={
                   <CopyButton
                     text={br()}
-                    label="Copy branch"
-                    copiedLabel="Copied branch"
+                    label={t("rightSidebar.git.copyBranch")}
+                    copiedLabel={t("rightSidebar.git.copiedBranch")}
                     feedback={copy}
                     copyKey="branch"
                     class={styles.copyBtn}
@@ -639,13 +653,19 @@ export function RightSidebar(props: RightSidebarProps) {
                   <span
                     class={`${styles.behind} ${updateBlocked() ? styles.behindWarn : ""}`}
                     tabIndex={0}
-                    data-tooltip={behindTooltip(behindCount(), baseRef())}
+                    data-tooltip={behindTooltip(behindCount(), baseRef(), i18n())}
                     data-tooltip-detail={behindDetail()}
                     data-tooltip-tone={behindTone()}
                   >
                     <span aria-hidden="true">{formatAheadBehind({ behind: behindCount() })}</span>
                     <span class={styles.srOnly}>
-                      {`, ${behindTooltip(behindCount(), baseRef())}${behindDetail() ? `. ${behindDetail()}` : ""}`}
+                      {(() => {
+                        const detail = behindDetail();
+                        const behind = behindTooltip(behindCount(), baseRef(), i18n());
+                        return detail
+                          ? t("rightSidebar.git.behindSrWithDetail", { behind, detail })
+                          : t("rightSidebar.git.behindSr", { behind });
+                      })()}
                     </span>
                   </span>
                 </Show>
@@ -654,7 +674,7 @@ export function RightSidebar(props: RightSidebarProps) {
           </Show>
           <NavRow
             icon={GitCompareArrows}
-            label="Changes"
+            label={t("rightSidebar.git.changes")}
             tooltip={changesRowTooltip()}
             tooltipDetail={changesRowTooltipDetail()}
             meta={
@@ -678,8 +698,8 @@ export function RightSidebar(props: RightSidebarProps) {
           />
           <NavRow
             icon={GitCommitHorizontal}
-            label="Commits"
-            tooltip="Commits on this branch"
+            label={t("rightSidebar.git.commits")}
+            tooltip={t("rightSidebar.git.commitsTooltip")}
             meta={aheadText()}
             metaText={aheadText()}
             disabled={gitDisabled()}
@@ -690,15 +710,15 @@ export function RightSidebar(props: RightSidebarProps) {
           <ErrorBanner
             class={styles.notice}
             message={view().error()}
-            action="Retry"
+            action={t("rightSidebar.actions.retry")}
             onAction={() => view().retry()}
           />
         </section>
       </Show>
 
       <Show when={instructionRows().length > 0}>
-        <section class={styles.section} aria-label="Instructions">
-          <SectionHeader>Instructions</SectionHeader>
+        <section class={styles.section} aria-label={t("rightSidebar.section.instructions")}>
+          <SectionHeader>{t("rightSidebar.section.instructions")}</SectionHeader>
           <Keyed each={instructionRows()} by={(layer) => `${layer.scope}:${layer.key}`}>
             {(layer) => (
               <NavRow
@@ -706,13 +726,17 @@ export function RightSidebar(props: RightSidebarProps) {
                 label={layer().label}
                 tooltip={
                   layer().state === "live"
-                    ? "Added when this thread last opened"
+                    ? t("rightSidebar.instructions.liveTooltip")
                     : layer().state === "after-reload"
-                      ? "Added the next time this thread reloads"
+                      ? t("rightSidebar.instructions.afterReloadTooltip")
                       : layer().label
                 }
                 tooltipDetail={layer().preview}
-                meta={layer().state === "after-reload" ? "Applies after reload" : undefined}
+                meta={
+                  layer().state === "after-reload"
+                    ? t("rightSidebar.instructions.afterReloadMeta")
+                    : undefined
+                }
                 onClick={() =>
                   instructions?.open({ scope: layer().scope, key: layer().key, edit: true })
                 }
@@ -723,8 +747,8 @@ export function RightSidebar(props: RightSidebarProps) {
       </Show>
 
       <Show when={hasSubagents()}>
-        <section class={styles.section} aria-label="Subagent tree">
-          <SectionHeader>Subagent tree</SectionHeader>
+        <section class={styles.section} aria-label={t("rightSidebar.section.subagentTree")}>
+          <SectionHeader>{t("rightSidebar.section.subagentTree")}</SectionHeader>
 
           <Show
             when={subagentTree()?.hasTree ? subagentTree() : null}
@@ -816,7 +840,7 @@ export function RightSidebar(props: RightSidebarProps) {
                       onClick={() => setCompletedOpen((open) => !open)}
                     >
                       <DisclosureChevron open={completedOpen()} />
-                      <span>Completed</span>
+                      <span>{t("rightSidebar.subagents.completed")}</span>
                     </BaseButton>
                     <Disclosure open={completedOpen()} class={styles.completedList}>
                       <Keyed each={completedEntries()} by={(entry) => entry.key}>
@@ -891,8 +915,8 @@ export function RightSidebar(props: RightSidebarProps) {
       </Show>
 
       <Show when={hasSubscribedTo()}>
-        <section class={styles.section} aria-label="Subscribed to">
-          <SectionHeader>Subscribed to</SectionHeader>
+        <section class={styles.section} aria-label={t("rightSidebar.section.subscribedTo")}>
+          <SectionHeader>{t("rightSidebar.section.subscribedTo")}</SectionHeader>
 
           <Keyed each={subscriptions().peers} by={(n) => n.thread.id}>
             {(n) => <ThreadRow node={n()} />}
@@ -901,8 +925,8 @@ export function RightSidebar(props: RightSidebarProps) {
       </Show>
 
       <Show when={hasBackground()}>
-        <section class={styles.section} aria-label="Background">
-          <SectionHeader>Background</SectionHeader>
+        <section class={styles.section} aria-label={t("rightSidebar.section.background")}>
+          <SectionHeader>{t("rightSidebar.section.background")}</SectionHeader>
 
           <BackgroundRows items={bgItems()} activity={props.activity} threadId={threadId()} />
 
@@ -917,8 +941,8 @@ export function RightSidebar(props: RightSidebarProps) {
       </Show>
 
       <Show when={siblings().length > 0}>
-        <section class={styles.section} aria-label="Same worktree">
-          <SectionHeader>Same worktree</SectionHeader>
+        <section class={styles.section} aria-label={t("rightSidebar.section.sameWorktree")}>
+          <SectionHeader>{t("rightSidebar.section.sameWorktree")}</SectionHeader>
 
           <Keyed each={siblings()} by={(n) => n.thread.id}>
             {(n) => <ThreadRow node={n()} />}

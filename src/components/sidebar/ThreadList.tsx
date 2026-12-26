@@ -15,6 +15,7 @@ import FolderPlus from "lucide-solid/icons/folder-plus";
 import Inbox from "lucide-solid/icons/inbox";
 import type { SidebarSortMode, SidebarState } from "@ren/protocol/ren/sidebar";
 import type { DaemonConnState } from "../../lib/daemon/daemon";
+import { i18n, t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { primePoliteAnnouncement } from "../../lib/interaction/liveAnnouncement";
 import { bindObserver } from "../../lib/interaction/reactive";
@@ -306,8 +307,8 @@ export function ThreadList(props: ThreadListProps) {
       <Show when={newFolderOn() === section}>
         <SectionAction
           data-focus-key="new-folder"
-          aria-label="New folder"
-          data-tooltip="New folder"
+          aria-label={t("sidebar.threadList.newFolder")}
+          data-tooltip={t("sidebar.threadList.newFolder")}
           onClick={() => requestNewFolder((name) => props.threadActions.createFolder(name))}
         >
           <FolderPlus size={15} strokeWidth={1.85} />
@@ -317,9 +318,11 @@ export function ThreadList(props: ThreadListProps) {
         <SectionAction
           aria-haspopup="listbox"
           aria-expanded={isSortMenuOpen()}
-          aria-label={`Sort: ${sortModeLabel(props.sidebarState.sortMode)}`}
-          data-tooltip="Sort"
-          data-tooltip-detail={sortModeLabel(props.sidebarState.sortMode)}
+          aria-label={t("sidebar.threadList.sortButtonAria", {
+            order: sortModeLabel(props.sidebarState.sortMode, i18n()),
+          })}
+          data-tooltip={t("sidebar.threadList.sortTooltip")}
+          data-tooltip-detail={sortModeLabel(props.sidebarState.sortMode, i18n())}
           onClick={(e) => {
             if (isSortMenuOpen()) setOpenMenu(null);
             else openMenuAt({ kind: "sort" }, e.currentTarget, undefined, isKeyboardActivation(e));
@@ -432,7 +435,7 @@ export function ThreadList(props: ThreadListProps) {
       <ErrorBanner
         class={styles.error}
         message={props.error}
-        action="Retry"
+        action={t("sidebar.actions.retry")}
         onAction={() => props.onRetry()}
       />
 
@@ -445,7 +448,7 @@ export function ThreadList(props: ThreadListProps) {
             data-collapsed={props.collapsedSections.pinned ? "true" : undefined}
             data-drop-active={isSectionDropActive("pinned") ? "true" : undefined}
           >
-            {renderSectionHeader("pinned", "Pinned")}
+            {renderSectionHeader("pinned", t("sidebar.section.pinned"))}
             <Disclosure
               id={`${sectionListId}-pinned`}
               open={!props.collapsedSections.pinned}
@@ -465,7 +468,7 @@ export function ThreadList(props: ThreadListProps) {
             data-expand-section="folders"
             data-collapsed={props.collapsedSections.folders ? "true" : undefined}
           >
-            {renderSectionHeader("folders", "Folders")}
+            {renderSectionHeader("folders", t("sidebar.section.folders"))}
             <Disclosure
               id={`${sectionListId}-folders`}
               open={!props.collapsedSections.folders}
@@ -510,7 +513,7 @@ export function ThreadList(props: ThreadListProps) {
             data-collapsed={props.collapsedSections.inbox ? "true" : undefined}
             data-drop-active={isSectionDropActive("inbox") ? "true" : undefined}
           >
-            {renderSectionHeader("inbox", "Inbox")}
+            {renderSectionHeader("inbox", t("sidebar.section.inbox"))}
             <Disclosure
               id={`${sectionListId}-inbox`}
               open={!props.collapsedSections.inbox}
@@ -531,12 +534,12 @@ export function ThreadList(props: ThreadListProps) {
             aria-hidden="true"
           >
             <Inbox size={14} strokeWidth={1.85} class={styles.emptyDropIcon ?? ""} />
-            <span>Drop in Inbox</span>
+            <span>{t("sidebar.threadList.dropInInbox")}</span>
           </div>
         </Show>
 
         <Show when={visibility().empty && props.connState === "connected" && !dragging()}>
-          <InlineEmpty class={styles.emptyStage}>No threads yet</InlineEmpty>
+          <InlineEmpty class={styles.emptyStage}>{t("sidebar.threadList.empty")}</InlineEmpty>
         </Show>
       </Show>
 

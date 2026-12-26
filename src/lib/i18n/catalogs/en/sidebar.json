@@ -1,0 +1,236 @@
+{
+  "sidebar.actions.retry": "Retry",
+  "sidebar.apiKey.off": "Off",
+  "sidebar.apiKey.on": "On",
+  "sidebar.folder.actions": "Folder actions",
+  "sidebar.folder.actionsFor": {
+    "message": "Folder actions for {name}",
+    "description": "Accessible label for a folder's actions menu button and popover",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Folder name"
+      }
+    }
+  },
+  "sidebar.folder.confirmDelete": "Confirm delete",
+  "sidebar.folder.delete": "Delete folder",
+  "sidebar.folder.empty": "No threads",
+  "sidebar.folder.moveDown": "Move down",
+  "sidebar.folder.moveUp": "Move up",
+  "sidebar.folder.nameLabel": "Folder name",
+  "sidebar.folder.newThread": "New thread",
+  "sidebar.folder.newThreadIn": {
+    "message": "New thread in {name}",
+    "description": "Action label to start a new thread inside a specific folder",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Folder name"
+      }
+    }
+  },
+  "sidebar.folder.rename": "Rename folder",
+  "sidebar.folder.renameFailed": "Couldn't rename folder.",
+  "sidebar.footer.settings": "Settings",
+  "sidebar.landmark.threads": "Threads",
+  "sidebar.resizer.leftLabel": "Resize left sidebar",
+  "sidebar.resizer.leftWidthMenu": "Left sidebar width",
+  "sidebar.resizer.narrower": "Narrower",
+  "sidebar.resizer.resetWidth": "Reset width",
+  "sidebar.resizer.rightLabel": "Resize right sidebar",
+  "sidebar.resizer.rightWidthMenu": "Right sidebar width",
+  "sidebar.resizer.wider": "Wider",
+  "sidebar.section.folders": "Folders",
+  "sidebar.section.inbox": "Inbox",
+  "sidebar.section.pinned": "Pinned",
+  "sidebar.sort.attention": "Attention",
+  "sidebar.sort.attentionDescription": "Needs input, finished, in progress",
+  "sidebar.sort.heading": "Sort by",
+  "sidebar.sort.listLabel": "Sort threads",
+  "sidebar.sort.name": "Name (A–Z)",
+  "sidebar.sort.recent": "Recent",
+  "sidebar.store.saveFailed": "Couldn't save the sidebar change",
+  "sidebar.thread.actions": "Thread actions",
+  "sidebar.thread.actionsFor": {
+    "message": "Actions for {name}",
+    "description": "Accessible label for a thread's actions menu button",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Thread display name"
+      }
+    }
+  },
+  "sidebar.thread.menuAria": "Thread menu",
+  "sidebar.thread.rowAria": {
+    "message": "{name} ({status})",
+    "description": "Accessible label for a thread row in the sidebar without a host tag",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Thread display name"
+      },
+      "status": {
+        "type": "string",
+        "description": "Localized thread status label"
+      }
+    }
+  },
+  "sidebar.thread.rowAriaWithHost": {
+    "message": "{name}, {host} ({status})",
+    "description": "Accessible label for a thread row in the sidebar with a remote host tag",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Thread display name"
+      },
+      "host": {
+        "type": "string",
+        "description": "Remote host display name"
+      },
+      "status": {
+        "type": "string",
+        "description": "Localized thread status label"
+      }
+    }
+  },
+  "sidebar.threadList.dropInInbox": "Drop in Inbox",
+  "sidebar.threadList.dropToPin": "Drop to pin",
+  "sidebar.threadList.empty": "No threads yet",
+  "sidebar.threadList.newFolder": "New folder",
+  "sidebar.threadList.sortButtonAria": {
+    "message": "Sort: {order}",
+    "description": "Accessible label for the thread list sort button",
+    "placeholders": {
+      "order": {
+        "type": "string",
+        "description": "Current sort order label"
+      }
+    }
+  },
+  "sidebar.threadList.sortTooltip": "Sort",
+  "sidebar.update.changeCount": {
+    "plural": {
+      "one": "{count} change",
+      "other": "{count} changes"
+    },
+    "description": "Count of release note entries shown on the post-update sidebar card"
+  },
+  "sidebar.update.checking": "Checking for updates…",
+  "sidebar.update.copyCommand": {
+    "message": "Copy {command}",
+    "description": "Accessible label for copying the update shell command",
+    "placeholders": {
+      "command": {
+        "type": "string",
+        "description": "Shell command to copy"
+      }
+    }
+  },
+  "sidebar.update.dismiss": "Dismiss",
+  "sidebar.update.dismissStatus": "Dismiss update status",
+  "sidebar.update.dismissUpdate": "Dismiss update",
+  "sidebar.update.dismissWhatsNew": "Dismiss what's new",
+  "sidebar.update.downloading": "Downloading…",
+  "sidebar.update.releaseNotes": "Release notes",
+  "sidebar.update.upToDate": "Up to date",
+  "sidebar.update.updatedToVersion": {
+    "message": "Updated to v{version}",
+    "description": "Title on the post-update sidebar card showing the installed version",
+    "placeholders": {
+      "version": {
+        "type": "string",
+        "description": "Installed version number"
+      }
+    }
+  },
+  "sidebar.update.viewWhatsNew": "View",
+  "sidebar.usage.allHiddenDetail": "Edit usage to show hidden harnesses or metrics again.",
+  "sidebar.usage.allHiddenTitle": "All usage hidden",
+  "sidebar.usage.apiKey": "API key",
+  "sidebar.usage.close": "Close usage",
+  "sidebar.usage.detailsTooltip": "Usage details",
+  "sidebar.usage.edit": "Edit",
+  "sidebar.usage.emptyDetail": "Usage appears automatically once a connected harness reports quota.",
+  "sidebar.usage.emptyTitle": "No usage data yet",
+  "sidebar.usage.hideLabel": {
+    "message": "Hide {label}",
+    "description": "Accessible label for hiding a usage harness or metric",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Usage source or metric name"
+      }
+    }
+  },
+  "sidebar.usage.hideTooltip": "Hide from usage",
+  "sidebar.usage.itemLabel": {
+    "message": "{source} {item}",
+    "description": "Combines a usage source label with a metric or API key label for accessibility",
+    "placeholders": {
+      "source": {
+        "type": "string",
+        "description": "Usage source accessible label"
+      },
+      "item": {
+        "type": "string",
+        "description": "Usage metric or API key label"
+      }
+    }
+  },
+  "sidebar.usage.loadError": "Couldn't load usage",
+  "sidebar.usage.loading": "Loading usage",
+  "sidebar.usage.noActiveLimits": "No active limits",
+  "sidebar.usage.noUsage": "No usage",
+  "sidebar.usage.notFetched": "Not fetched yet",
+  "sidebar.usage.notReporting": "Not reporting",
+  "sidebar.usage.openHarness": "Open harness",
+  "sidebar.usage.openHarnessAria": {
+    "message": "Open {harness} harness",
+    "description": "Accessible label for opening a harness settings page from usage",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Harness display label"
+      }
+    }
+  },
+  "sidebar.usage.pinLabel": {
+    "message": "Pin {label}",
+    "description": "Accessible label for pinning a usage metric to the sidebar footer",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Usage source and metric label"
+      }
+    }
+  },
+  "sidebar.usage.pinTooltip": "Pin to sidebar",
+  "sidebar.usage.refresh": "Refresh",
+  "sidebar.usage.refreshAria": "Refresh usage",
+  "sidebar.usage.showLabel": {
+    "message": "Show {label}",
+    "description": "Accessible label for showing a hidden usage harness or metric",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Usage source or metric name"
+      }
+    }
+  },
+  "sidebar.usage.showTooltip": "Show in usage",
+  "sidebar.usage.spend": "Spend",
+  "sidebar.usage.title": "Usage",
+  "sidebar.usage.unpinTooltip": "Unpin from sidebar",
+  "sidebar.usage.updatedAge": {
+    "message": "Updated {age}",
+    "description": "Stale usage timestamp shown in a usage report header",
+    "placeholders": {
+      "age": {
+        "type": "string",
+        "description": "Formatted relative age since last update"
+      }
+    }
+  }
+}

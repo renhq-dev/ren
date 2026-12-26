@@ -3,6 +3,7 @@ import Minus from "lucide-solid/icons/minus";
 import Plus from "lucide-solid/icons/plus";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
+import { t } from "../../lib/i18n/runtime";
 import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
@@ -107,7 +108,9 @@ export function PaneResizer(props: PaneResizerProps) {
         role="separator"
         tabIndex={0}
         aria-orientation="vertical"
-        aria-label={`Resize ${props.side} sidebar`}
+        aria-label={
+          props.side === "left" ? t("sidebar.resizer.leftLabel") : t("sidebar.resizer.rightLabel")
+        }
         aria-valuemin={props.min}
         aria-valuemax={props.max}
         aria-valuenow={props.width}
@@ -157,7 +160,11 @@ export function PaneResizer(props: PaneResizerProps) {
         initialFocus={[FIRST_MENU_ITEM, MENU_ITEMS]}
         returnFocus={() => separatorEl}
         onClose={() => setMenu(null)}
-        aria-label={props.side === "left" ? "Left sidebar width" : "Right sidebar width"}
+        aria-label={
+          props.side === "left"
+            ? t("sidebar.resizer.leftWidthMenu")
+            : t("sidebar.resizer.rightWidthMenu")
+        }
         data-pane-resize-menu={props.side}
         reveal
       >
@@ -181,7 +188,7 @@ export function PaneResizer(props: PaneResizerProps) {
             >
               <span class={rows.rowLeft}>
                 <Plus size={14} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
-                <span class={rows.rowLabel}>Wider</span>
+                <span class={rows.rowLabel}>{t("sidebar.resizer.wider")}</span>
               </span>
             </BaseButton>
             <BaseButton
@@ -202,7 +209,7 @@ export function PaneResizer(props: PaneResizerProps) {
             >
               <span class={rows.rowLeft}>
                 <Minus size={14} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
-                <span class={rows.rowLabel}>Narrower</span>
+                <span class={rows.rowLabel}>{t("sidebar.resizer.narrower")}</span>
               </span>
             </BaseButton>
             <BaseButton
@@ -218,7 +225,7 @@ export function PaneResizer(props: PaneResizerProps) {
             >
               <span class={rows.rowLeft}>
                 <RotateCcw size={14} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
-                <span class={rows.rowLabel}>Reset width</span>
+                <span class={rows.rowLabel}>{t("sidebar.resizer.resetWidth")}</span>
               </span>
             </BaseButton>
           </>

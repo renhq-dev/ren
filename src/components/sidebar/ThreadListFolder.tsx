@@ -4,6 +4,7 @@ import Folder from "lucide-solid/icons/folder";
 import FolderOpen from "lucide-solid/icons/folder-open";
 import Plus from "lucide-solid/icons/plus";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import type { SidebarFolderGroup } from "../../lib/sidebar/sidebar";
 import {
@@ -116,8 +117,8 @@ export function ThreadListFolder(props: ThreadListFolderProps) {
               variant="ghost"
               data-drag-ignore="true"
               class={`${styles.rowAction} ${styles.folderAdd}`}
-              aria-label={`New thread in ${folderName()}`}
-              data-tooltip="New thread"
+              aria-label={t("sidebar.folder.newThreadIn", { name: folderName() })}
+              data-tooltip={t("sidebar.folder.newThread")}
               onClick={(e) => {
                 e.stopPropagation();
                 start()(fid());
@@ -137,8 +138,8 @@ export function ThreadListFolder(props: ThreadListFolderProps) {
           variant="ghost"
           data-drag-ignore="true"
           class={styles.rowAction}
-          aria-label={`Folder actions for ${folderName()}`}
-          data-tooltip="Folder actions"
+          aria-label={t("sidebar.folder.actionsFor", { name: folderName() })}
+          data-tooltip={t("sidebar.folder.actions")}
           aria-haspopup="menu"
           aria-expanded={menuActive()}
           onClick={(e) => {
@@ -163,7 +164,7 @@ export function ThreadListFolder(props: ThreadListFolderProps) {
           fallback={
             <InlineEmpty class={styles.folderEmpty}>
               <span class={styles.folderEmptyText} data-flip-key={`folder-empty:${fid()}`}>
-                No threads
+                {t("sidebar.folder.empty")}
               </span>
             </InlineEmpty>
           }

@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, onCleanup, Show, useContext } from "solid-js";
 import ExternalLink from "lucide-solid/icons/external-link";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { t } from "../../lib/i18n/runtime";
 import { isElementOverflowing } from "../../lib/interaction/tooltip";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { Keyed } from "../../lib/keyed";
@@ -18,7 +19,7 @@ function rowLabel(row: Pick<PrWatchRow, "number" | "title">): string {
 function confirmLabel(row: PrWatchRow): string {
   const raw = rowLabel(row);
   const short = raw.length > 22 ? `${raw.slice(0, 21).trimEnd()}…` : raw;
-  return `Stop watching ${short}?`;
+  return t("rightSidebar.prWatch.stopConfirm", { label: short });
 }
 
 export function PrWatchRowCard(props: {
@@ -32,10 +33,10 @@ export function PrWatchRowCard(props: {
   const confirming = () => props.armed || props.stopping;
   const stopLabel = () =>
     props.stopping
-      ? `Stopping ${label()}`
+      ? t("rightSidebar.prWatch.stopping", { label: label() })
       : props.armed
         ? confirmLabel(props.row)
-        : `Stop watching ${label()}`;
+        : t("rightSidebar.prWatch.stopWatchingTarget", { label: label() });
   const onStop = createMemo(() => props.onStop);
   const onBlur = createMemo(() => props.onBlur);
   let labelEl: HTMLSpanElement | undefined;
@@ -61,7 +62,7 @@ export function PrWatchRowCard(props: {
         href={props.row.url}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={`Open ${label()} on GitHub`}
+        aria-label={t("rightSidebar.prWatch.openOnGitHub", { label: label() })}
         data-tooltip={tooltip()}
         data-tooltip-detail={tooltipDetail()}
       />
@@ -90,7 +91,7 @@ export function PrWatchRowCard(props: {
           armed={props.armed}
           stopping={props.stopping}
           aria-label={stopLabel()}
-          data-tooltip={confirming() ? undefined : "Stop watching"}
+          data-tooltip={confirming() ? undefined : t("rightSidebar.prWatch.stopWatching")}
           onClick={() => onStop()()}
           onBlur={() => onBlur()?.()}
         />
@@ -109,17 +110,23 @@ function ThreadRows(props: { threadKey: string; rows: readonly PrWatchRow[] }) {
   const threadKey = createMemo(() => props.threadKey);
   const rows = createMemo(() => props.rows);
   const [stopping, setStopping] = createSignal<Record<string, boolean>>({});
-  const [error, setError] = createSignal<string | null>(null);
+  const [errorNumber, setErrorNumber] = createSignal<number | null>(null);
+  const error = createMemo(() => {
+    const number = errorNumber();
+    return number !== null
+      ? t("rightSidebar.prWatch.stopFailed", { number: String(number) })
+      : null;
+  });
 
   const stop = async (row: PrWatchRow) => {
     const current = store();
     if (!current || stopping()[row.key]) return;
-    setError(null);
+    setErrorNumber(null);
     setStopping((prev) => ({ ...prev, [row.key]: true }));
     try {
       await current.stop(hostIdFromKey(threadKey()), row.watchId, row.pr);
     } catch {
-      setError(`Couldn't stop watching #${row.number}.`);
+      setErrorNumber(row.number);
     } finally {
       setStopping((prev) => ({ ...prev, [row.key]: false }));
     }
@@ -139,7 +146,7 @@ function ThreadRows(props: { threadKey: string; rows: readonly PrWatchRow[] }) {
 
   return (
     <>
-      <ErrorBanner class={styles.notice} message={error()} onDismiss={() => setError(null)} />
+      <ErrorBanner class={styles.notice} message={error()} onDismiss={() => setErrorNumber(null)} />
       <Keyed each={props.rows} by={(row) => row.key}>
         {(row) => (
           <PrWatchRowCard

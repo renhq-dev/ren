@@ -6,6 +6,7 @@ import SquarePen from "lucide-solid/icons/square-pen";
 import Trash from "lucide-solid/icons/trash";
 import type { SidebarFolder, SidebarSortMode, SidebarState } from "@ren/protocol/ren/sidebar";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { t } from "../../lib/i18n/runtime";
 import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
 import { announcePolite, formatMoveAnnouncement } from "../../lib/interaction/liveAnnouncement";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
@@ -125,7 +126,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
 
   const folderMenuLabel = createMemo(() => {
     const folder = folderMenu();
-    return folder ? `Folder actions for ${folder.name}` : undefined;
+    return folder ? t("sidebar.folder.actionsFor", { name: folder.name }) : undefined;
   });
 
   const folderPosition = createMemo(() => {
@@ -210,7 +211,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
       );
     },
   });
-  useArmAnnouncement(deleteConfirm.isArmed, () => "Confirm delete");
+  useArmAnnouncement(deleteConfirm.isArmed, () => t("sidebar.folder.confirmDelete"));
 
   return (
     <>
@@ -230,7 +231,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
         class={styles.menu}
         data-sidebar-menu="true"
         role="dialog"
-        aria-label="Thread menu"
+        aria-label={t("sidebar.thread.menuAria")}
       >
         {(m) => (
           <Show when={m().menu} keyed>
@@ -313,7 +314,9 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
                   >
                     <span class={rows.rowLeft}>
                       <SquarePen size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
-                      <span class={rows.rowLabel}>New thread in {folder().name}</span>
+                      <span class={rows.rowLabel}>
+                        {t("sidebar.folder.newThreadIn", { name: folder().name })}
+                      </span>
                     </span>
                   </BaseButton>
                   <div class={rows.divider} role="separator" />
@@ -330,7 +333,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
               >
                 <span class={rows.rowLeft}>
                   <ChevronUp size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
-                  <span>Move up</span>
+                  <span>{t("sidebar.folder.moveUp")}</span>
                 </span>
               </BaseButton>
               <BaseButton
@@ -344,7 +347,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
               >
                 <span class={rows.rowLeft}>
                   <ChevronDown size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
-                  <span>Move down</span>
+                  <span>{t("sidebar.folder.moveDown")}</span>
                 </span>
               </BaseButton>
               <div class={rows.divider} role="separator" />
@@ -355,13 +358,13 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
               onClick={() => {
                 const target = folder();
                 requestName({
-                  title: "Rename folder",
-                  inputLabel: "Folder name",
-                  placeholder: "Folder name",
+                  title: t("sidebar.folder.rename"),
+                  inputLabel: t("sidebar.folder.nameLabel"),
+                  placeholder: t("sidebar.folder.nameLabel"),
                   maxLength: 48,
                   initialValue: target.name,
-                  submitLabel: "Save",
-                  errorFallback: "Couldn't rename folder.",
+                  submitLabel: t("common.actions.save"),
+                  errorFallback: t("sidebar.folder.renameFailed"),
                   normalize: (value) => value.trim() || null,
                   onSubmit: (name) => onRenameFolder()(target.id, name),
                 });
@@ -370,7 +373,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
             >
               <span class={rows.rowLeft}>
                 <Pencil size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
-                <span>Rename folder</span>
+                <span>{t("sidebar.folder.rename")}</span>
               </span>
             </BaseButton>
             <BaseButton
@@ -398,8 +401,8 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
                 />
                 <span>
                   {deleteConfirm.isArmed() || folderBlink.blinkingKey() === "delete"
-                    ? "Confirm delete"
-                    : "Delete folder"}
+                    ? t("sidebar.folder.confirmDelete")
+                    : t("sidebar.folder.delete")}
                 </span>
               </span>
             </BaseButton>

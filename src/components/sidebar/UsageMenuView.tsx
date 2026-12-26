@@ -4,6 +4,7 @@ import Gauge from "lucide-solid/icons/gauge";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
 import type { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { createFlipController, FLIP_KEY, rowLeavesScrollport } from "../../lib/motion/flip";
+import { t } from "../../lib/i18n/runtime";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import {
   focusablesInScope,
@@ -206,8 +207,8 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
       disabled={props.refreshingAll}
       pending={props.refreshSlow}
       onClick={() => void props.onRefreshAll()}
-      aria-label="Refresh usage"
-      data-tooltip="Refresh usage"
+      aria-label={t("sidebar.usage.refreshAria")}
+      data-tooltip={t("sidebar.usage.refreshAria")}
     >
       <RefreshCw size={14} strokeWidth={1.85} />
     </Button>
@@ -219,7 +220,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
         when={props.showClose}
         fallback={
           <div class={styles.header}>
-            <span class={styles.title}>Usage</span>
+            <span class={styles.title}>{t("sidebar.usage.title")}</span>
             <div class={styles.headerActions}>
               <Show when={canEdit()}>{editButton()}</Show>
               {refreshIconButton()}
@@ -228,9 +229,9 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
         }
       >
         <DialogHeader
-          title="Usage"
+          title={t("sidebar.usage.title")}
           action={canEdit() ? editButton() : refreshIconButton()}
-          closeLabel="Close usage"
+          closeLabel={t("sidebar.usage.close")}
           onClose={() => props.onClose()}
         />
       </Show>
@@ -251,7 +252,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
       >
         <ErrorBanner
           message={props.error}
-          action="Retry"
+          action={t("sidebar.actions.retry")}
           disabled={props.refreshingAll}
           dismissible
           onAction={() => void props.onRefreshAll()}
@@ -266,13 +267,13 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
                 <Show when={!props.error}>
                   <MessagePane
                     icon={<Gauge size={18} strokeWidth={1.85} aria-hidden="true" />}
-                    title="No usage data yet"
-                    detail="Usage appears automatically once a connected harness reports quota."
+                    title={t("sidebar.usage.emptyTitle")}
+                    detail={t("sidebar.usage.emptyDetail")}
                   />
                 </Show>
               }
             >
-              <LoadingPane label="Loading usage" />
+              <LoadingPane label={t("sidebar.usage.loading")} />
             </Show>
           }
         >
@@ -281,8 +282,8 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
             fallback={
               <MessagePane
                 icon={<EyeOff size={18} strokeWidth={1.85} aria-hidden="true" />}
-                title="All usage hidden"
-                detail="Edit usage to show hidden harnesses or metrics again."
+                title={t("sidebar.usage.allHiddenTitle")}
+                detail={t("sidebar.usage.allHiddenDetail")}
               >
                 <PaneAction
                   onClick={() => {
@@ -297,7 +298,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
                     });
                   }}
                 >
-                  Edit
+                  {t("sidebar.usage.edit")}
                 </PaneAction>
               </MessagePane>
             }
@@ -390,10 +391,10 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
             disabled={props.refreshingAll}
             pending={props.refreshSlow}
             onClick={() => void props.onRefreshAll()}
-            aria-label="Refresh usage"
+            aria-label={t("sidebar.usage.refreshAria")}
           >
             <RefreshCw size={14} strokeWidth={1.85} aria-hidden="true" />
-            Refresh
+            {t("sidebar.usage.refresh")}
           </Button>
         </DialogFooter>
       </Show>

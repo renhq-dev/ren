@@ -1,5 +1,6 @@
 import { Show } from "solid-js";
 import KeyRound from "lucide-solid/icons/key-round";
+import { t } from "../../lib/i18n/runtime";
 import { Pill } from "../ui/Pill";
 
 interface ApiKeyTagProps {
@@ -16,7 +17,7 @@ export function ApiKeyTag(props: ApiKeyTagProps) {
       <Show when={active()}>
         <KeyRound size={10} strokeWidth={2} aria-hidden="true" />
       </Show>
-      {active() ? "On" : "Off"}
+      {active() ? t("sidebar.apiKey.on") : t("sidebar.apiKey.off")}
     </Pill>
   );
 }

@@ -4,6 +4,7 @@ import Folder from "lucide-solid/icons/folder";
 import FolderOpen from "lucide-solid/icons/folder-open";
 import Pin from "lucide-solid/icons/pin";
 import type { SidebarDragSnapshot } from "../../lib/sidebar/threadDrag";
+import { t } from "../../lib/i18n/runtime";
 import type { ThreadListDragGhostContent } from "../../lib/sidebar/threadListHelpers";
 import { AccountTag } from "../ui/AccountTag";
 import { StateGlyph } from "../ui/StateGlyph";
@@ -68,7 +69,7 @@ export function ThreadListDragOverlay(props: ThreadListDragOverlayProps) {
               }}
             >
               <Pin size={14} strokeWidth={1.85} class={styles.floatingPinIcon ?? ""} />
-              <span>Drop to pin</span>
+              <span>{t("sidebar.threadList.dropToPin")}</span>
             </div>
           </Portal>
         )}

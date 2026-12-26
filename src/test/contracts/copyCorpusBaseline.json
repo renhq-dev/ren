@@ -860,48 +860,20 @@
       "template": 3
     },
     "src/components/rightSidebar/ActivityRows.tsx": {
-      "jsx:BaseButton:jsx-attr:data-tooltip-detail:literal": 1,
-      "jsx:span:jsx-attr:aria-label:literal": 1,
-      "jsx:span:jsx-attr:data-tooltip:literal": 1,
-      "jsx:StopButton:jsx-attr:data-tooltip:literal": 1,
-      "template": 1,
-      "var:aria-label:template": 2
+      "template": 1
     },
     "src/components/rightSidebar/PrWatchBackgroundRows.tsx": {
-      "jsx:a:jsx-attr:aria-label:template": 1,
       "jsx:Show:template": 1,
       "jsx:span:template": 1,
-      "jsx:StopButton:jsx-attr:data-tooltip:literal": 1,
-      "return:template": 3,
-      "template": 2,
-      "var:aria-label:template": 2
+      "return:template": 2,
+      "var:label:template": 1
     },
     "src/components/rightSidebar/RepoHostMark.tsx": {
       "literal": 2
     },
     "src/components/rightSidebar/RightSidebar.tsx": {
-      "jsx:Button:jsx-attr:aria-label:literal": 1,
-      "jsx:Button:jsx-attr:data-tooltip:literal": 1,
-      "jsx:CopyButton:jsx-attr:copiedLabel:literal": 2,
-      "jsx:CopyButton:jsx-attr:label:literal": 2,
-      "jsx:ErrorBanner:jsx-attr:action:literal": 1,
       "jsx:Keyed:jsx-attr:by:template": 1,
-      "jsx:MetaRow:jsx-attr:label:literal": 3,
-      "jsx:NavRow:jsx-attr:label:literal": 3,
-      "jsx:NavRow:jsx-attr:meta:literal": 1,
-      "jsx:NavRow:jsx-attr:tooltip:literal": 3,
-      "jsx:section:jsx-attr:aria-label:literal": 7,
-      "jsx:SectionHeader:jsx-text": 7,
-      "jsx:span:jsx-text": 1,
-      "jsx:span:template": 2,
-      "literal": 4,
-      "return:data-tooltip:template": 1,
-      "return:literal": 1,
-      "return:template": 2,
-      "template": 1
-    },
-    "src/components/rightSidebar/RightSidebarPanel.tsx": {
-      "jsx:aside:jsx-attr:aria-label:literal": 1
+      "literal": 2
     },
     "src/components/settings/AboutView.tsx": {
       "jsx:a:jsx-text": 1,
@@ -1363,162 +1335,37 @@
       "literal": 1
     },
     "src/components/sidebar/ApiKeyTag.tsx": {
-      "jsx:Pill:literal": 2,
       "literal": 2
     },
-    "src/components/sidebar/LeftSidebar.tsx": {
-      "jsx:aside:jsx-attr:aria-label:literal": 1,
-      "jsx:Button:jsx-attr:aria-label:literal": 1,
-      "jsx:Button:jsx-attr:data-tooltip:literal": 1,
-      "jsx:span:jsx-text": 2
-    },
     "src/components/sidebar/PaneResizer.tsx": {
-      "jsx:div:jsx-attr:aria-label:template": 1,
-      "jsx:MenuPopover:jsx-attr:aria-label:literal": 2,
-      "jsx:span:jsx-text": 3,
       "literal": 10
     },
     "src/components/sidebar/QuickSwitcher.tsx": {
-      "jsx:Button:jsx-attr:aria-label:literal": 1,
-      "jsx:Button:jsx-attr:data-tooltip:literal": 1,
-      "jsx:Dialog:jsx-attr:aria-label:literal": 1,
-      "jsx:div:jsx-attr:aria-label:literal": 1,
-      "jsx:InlineEmpty:jsx-run": 1,
-      "jsx:InlineEmpty:jsx-text": 2,
-      "jsx:LazyBoundary:jsx-attr:label:literal": 1,
-      "jsx:LazyBoundary:jsx-attr:title:literal": 1,
-      "jsx:SearchField:jsx-attr:busyLabel:literal": 1,
-      "jsx:span:jsx-run": 1,
-      "jsx:span:jsx-text": 5,
-      "jsx:Tabs:jsx-attr:aria-label:literal": 1,
       "literal": 9,
-      "prop:active:literal": 2,
-      "prop:archived:literal": 2,
-      "prop:label:literal": 3,
-      "prop:sessions:literal": 2,
       "template": 3
     },
     "src/components/sidebar/SidebarUpdateCard.tsx": {
-      "jsx:Button:jsx-attr:aria-label:literal": 1,
-      "jsx:Button:jsx-attr:data-tooltip:literal": 2,
-      "jsx:Button:jsx-text": 1,
-      "jsx:CopyButton:jsx-attr:aria-label:template": 1,
-      "jsx:CopyButton:jsx-attr:label:literal": 1,
-      "jsx:p:jsx-text": 1,
-      "jsx:span:jsx-run": 1,
-      "jsx:span:jsx-text": 3,
-      "literal": 1,
-      "prop:dismissLabel:literal": 2,
-      "prop:label:literal": 1,
-      "prop:subtitle:literal": 3,
-      "prop:subtitle:template": 1
-    },
-    "src/components/sidebar/SortPicker.tsx": {
-      "jsx:div:jsx-text": 1,
-      "jsx:PickerList:jsx-attr:label:literal": 1,
-      "prop:description:literal": 1,
-      "prop:label:literal": 3,
-      "return:literal": 1
+      "literal": 1
     },
     "src/components/sidebar/SwitcherHistory.tsx": {
-      "jsx:BusyLabel:jsx-attr:label:literal": 1,
-      "jsx:BusyLabel:jsx-attr:label:template": 1,
-      "jsx:div:jsx-attr:aria-label:literal": 2,
-      "jsx:div:template": 2,
-      "jsx:ErrorBanner:jsx-attr:action:literal": 1,
-      "jsx:InlineEmpty:jsx-attr:detail:literal": 2,
-      "jsx:InlineEmpty:jsx-run": 1,
-      "jsx:InlineEmpty:jsx-text": 2,
-      "jsx:InlineEmpty:literal": 2,
-      "jsx:LoadingPane:jsx-attr:label:literal": 2,
-      "jsx:MessagePane:jsx-attr:title:literal": 2,
-      "jsx:PaneAction:jsx-text": 1,
-      "literal": 10,
-      "prop:action:literal": 3
-    },
-    "src/components/sidebar/ThreadList.tsx": {
-      "jsx:ErrorBanner:jsx-attr:action:literal": 1,
-      "jsx:InlineEmpty:jsx-text": 1,
-      "jsx:SectionAction:jsx-attr:aria-label:literal": 1,
-      "jsx:SectionAction:jsx-attr:aria-label:template": 1,
-      "jsx:SectionAction:jsx-attr:data-tooltip:literal": 2,
-      "jsx:span:jsx-text": 1,
-      "literal": 3
-    },
-    "src/components/sidebar/ThreadListDragOverlay.tsx": {
-      "jsx:span:jsx-text": 1
+      "literal": 1
     },
     "src/components/sidebar/ThreadListFolder.tsx": {
-      "jsx:Button:jsx-attr:aria-label:template": 2,
-      "jsx:Button:jsx-attr:data-tooltip:literal": 2,
-      "jsx:span:jsx-text": 1,
       "template": 1
     },
     "src/components/sidebar/ThreadListMenus.tsx": {
-      "jsx:Popover:jsx-attr:aria-label:literal": 1,
-      "jsx:span:jsx-run": 1,
-      "jsx:span:jsx-text": 4,
-      "jsx:span:literal": 2,
-      "literal": 1,
-      "prop:errorFallback:literal": 1,
-      "prop:inputLabel:literal": 1,
-      "prop:placeholder:literal": 1,
-      "prop:submitLabel:literal": 1,
-      "prop:title:literal": 1,
-      "return:literal": 3,
-      "return:template": 1
+      "return:literal": 3
     },
     "src/components/sidebar/ThreadListRow.tsx": {
-      "jsx:BaseButton:jsx-attr:aria-label:template": 2,
-      "jsx:Button:jsx-attr:aria-label:template": 1,
-      "jsx:Button:jsx-attr:data-tooltip:literal": 1,
       "template": 1
     },
     "src/components/sidebar/UsageMenu.tsx": {
-      "jsx:BaseButton:jsx-attr:data-tooltip:literal": 1,
-      "jsx:Dialog:jsx-attr:aria-label:literal": 1,
-      "jsx:DialogHeader:jsx-attr:closeLabel:literal": 1,
-      "jsx:DialogHeader:jsx-attr:title:literal": 1,
-      "jsx:LazyBoundary:jsx-attr:label:literal": 1,
-      "jsx:LazyBoundary:jsx-attr:title:literal": 1,
-      "jsx:Popover:jsx-attr:aria-label:literal": 1,
-      "jsx:span:jsx-text": 2,
       "literal": 1
     },
-    "src/components/sidebar/UsageMenuControls.tsx": {
-      "jsx:Button:jsx-attr:aria-label:template": 3,
-      "jsx:Button:jsx-attr:data-tooltip:literal": 4
-    },
-    "src/components/sidebar/UsageMenuView.tsx": {
-      "jsx:Button:jsx-attr:aria-label:literal": 2,
-      "jsx:Button:jsx-attr:data-tooltip:literal": 1,
-      "jsx:Button:jsx-text": 1,
-      "jsx:DialogHeader:jsx-attr:closeLabel:literal": 1,
-      "jsx:DialogHeader:jsx-attr:title:literal": 1,
-      "jsx:ErrorBanner:jsx-attr:action:literal": 1,
-      "jsx:LoadingPane:jsx-attr:label:literal": 1,
-      "jsx:MessagePane:jsx-attr:detail:literal": 2,
-      "jsx:MessagePane:jsx-attr:title:literal": 2,
-      "jsx:PaneAction:jsx-text": 1,
-      "jsx:span:jsx-text": 1
-    },
     "src/components/sidebar/UsageReportCard.tsx": {
-      "jsx:Button:jsx-text": 1,
-      "jsx:ErrorBanner:jsx-attr:action:literal": 1,
-      "jsx:InlineExternalLink:jsx-text": 1,
-      "jsx:Show:jsx-attr:when:template": 1,
-      "jsx:span:jsx-text": 3,
-      "jsx:span:template": 2,
-      "jsx:UsageHideToggle:jsx-attr:label:template": 3,
-      "jsx:UsagePinToggle:jsx-attr:label:template": 3,
       "literal": 1
     },
     "src/components/sidebar/UsageUnresolvedSection.tsx": {
-      "jsx:Button:jsx-attr:aria-label:template": 1,
-      "jsx:Button:jsx-attr:data-tooltip:literal": 1,
-      "jsx:Button:jsx-text": 2,
-      "jsx:SectionHeader:jsx-text": 1,
-      "jsx:span:jsx-text": 1,
       "literal": 1
     },
     "src/components/terminals/TerminalCanvas.tsx": {
@@ -2744,32 +2591,16 @@
       "literal": 1
     },
     "src/lib/prWatch/prWakeCards.ts": {
-      "literal": 15,
-      "prop:verb:literal": 13,
-      "prop:verb:template": 4,
-      "return:literal": 11,
-      "return:template": 10,
-      "template": 15
+      "literal": 8,
+      "return:literal": 4
     },
     "src/lib/prWatch/prWatchCore.ts": {
-      "literal": 9,
-      "prop:after_merge:literal": 1,
-      "prop:archived:literal": 1,
-      "prop:error:literal": 1,
-      "prop:replaced:literal": 1,
-      "prop:workflow_finished:literal": 1,
-      "return:template": 6,
-      "template": 4
+      "return:template": 2
     },
     "src/lib/prWatch/prWatchDetails.ts": {
       "literal": 6,
-      "prop:word:literal": 8,
-      "prop:word:template": 3,
       "return:literal": 4,
       "return:template": 1
-    },
-    "src/lib/prWatch/prWatchStore.ts": {
-      "literal": 1
     },
     "src/lib/settings/autoModel.ts": {
       "literal": 2,
@@ -2893,11 +2724,6 @@
       "template": 1
     },
     "src/lib/shell/quickSwitcher.ts": {
-      "literal": 44,
-      "prop:detail:literal": 2,
-      "prop:detail:template": 2,
-      "prop:label:literal": 4,
-      "prop:label:template": 1,
       "template": 4
     },
     "src/lib/shell/shellLayout.ts": {
@@ -2908,13 +2734,6 @@
     },
     "src/lib/sidebar/sidebarNavigation.ts": {
       "prop:reason:literal": 3
-    },
-    "src/lib/sidebar/sidebarStore.ts": {
-      "literal": 1
-    },
-    "src/lib/sidebar/switcherHistory.ts": {
-      "literal": 1,
-      "prop:label:template": 1
     },
     "src/lib/sidebar/threadDrag.ts": {
       "literal": 2,

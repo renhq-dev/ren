@@ -3,6 +3,7 @@ import Eye from "lucide-solid/icons/eye";
 import EyeOff from "lucide-solid/icons/eye-off";
 import Pin from "lucide-solid/icons/pin";
 import { haptic } from "../../lib/platform/platform";
+import { t } from "../../lib/i18n/runtime";
 import { Button } from "../ui/Button";
 import styles from "./UsageMenu.module.css";
 
@@ -16,8 +17,8 @@ export function UsagePinToggle(props: { pinned: boolean; label: string; onToggle
       tone={props.pinned ? "accent" : undefined}
       class={styles.pin}
       aria-pressed={props.pinned}
-      aria-label={`Pin ${props.label}`}
-      data-tooltip={props.pinned ? "Unpin from sidebar" : "Pin to sidebar"}
+      aria-label={t("sidebar.usage.pinLabel", { label: props.label })}
+      data-tooltip={props.pinned ? t("sidebar.usage.unpinTooltip") : t("sidebar.usage.pinTooltip")}
       onClick={() => {
         haptic("select");
         onToggle()();
@@ -37,8 +38,12 @@ export function UsageHideToggle(props: { hidden: boolean; label: string; onToggl
       variant="ghost"
       class={`${styles.hide} ${props.hidden ? styles.hideActive : ""}`}
       aria-pressed={props.hidden}
-      aria-label={props.hidden ? `Show ${props.label}` : `Hide ${props.label}`}
-      data-tooltip={props.hidden ? "Show in usage" : "Hide from usage"}
+      aria-label={
+        props.hidden
+          ? t("sidebar.usage.showLabel", { label: props.label })
+          : t("sidebar.usage.hideLabel", { label: props.label })
+      }
+      data-tooltip={props.hidden ? t("sidebar.usage.showTooltip") : t("sidebar.usage.hideTooltip")}
       onClick={() => {
         haptic("select");
         onToggle()();

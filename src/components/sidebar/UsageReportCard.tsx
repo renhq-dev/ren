@@ -3,6 +3,7 @@ import { Portal } from "solid-js/web";
 import GripVertical from "lucide-solid/icons/grip-vertical";
 import TimerReset from "lucide-solid/icons/timer-reset";
 import { HARNESS_KEY_SPECS } from "../../lib/usage/apiKeyFallback";
+import { i18n, t } from "../../lib/i18n/runtime";
 import type { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import { Keyed } from "../../lib/keyed";
@@ -47,6 +48,9 @@ import { ApiKeyTag } from "./ApiKeyTag";
 import { UsageHideToggle, UsagePinToggle } from "./UsageMenuControls";
 import { UsageSourceIcon } from "./UsageSourceIcon";
 import styles from "./UsageMenu.module.css";
+
+const formatPercent = (pct: number) =>
+  i18n().format.number(pct / 100, { style: "percent", maximumFractionDigits: 0 });
 
 const TONE_CLASS: Record<UsagePaceTone, string> = {
   default: "",
@@ -113,17 +117,17 @@ function UsageWindowRow(props: {
         </span>
         <Show
           when={props.editing}
-          fallback={<span class={styles.windowPct}>{`${remainingPct()}%`}</span>}
+          fallback={<span class={styles.windowPct}>{formatPercent(remainingPct())}</span>}
         >
           <span class={styles.rowActions}>
             <UsagePinToggle
               pinned={props.pinnedKeys.has(pinKey()) && !rowHidden()}
-              label={`${props.sourceLabel} ${title()}`}
+              label={t("sidebar.usage.itemLabel", { source: props.sourceLabel, item: title() })}
               onToggle={() => onTogglePin()(pinKey(), rowHidden(), pinKey())}
             />
             <UsageHideToggle
               hidden={rowHidden()}
-              label={`${props.sourceLabel} ${title()}`}
+              label={t("sidebar.usage.itemLabel", { source: props.sourceLabel, item: title() })}
               onToggle={() => onToggleHidden()(pinKey())}
             />
           </span>
@@ -341,13 +345,20 @@ export function UsageReportCard(props: UsageReportCardProps) {
             <Show
               when={singleWindow()}
               fallback={
-                <Show when={identity() || (staleAge() && `Updated ${staleAge()}`)}>
+                <Show
+                  when={(() => {
+                    const age = staleAge();
+                    return identity() || (age && t("sidebar.usage.updatedAge", { age }));
+                  })()}
+                >
                   {(meta) => <span class={styles.planLabel}>{meta()}</span>}
                 </Show>
               }
             >
               {(win) => (
-                <span class={styles.windowPct}>{`${resolveWindowRemainingPct(win()) ?? 0}%`}</span>
+                <span class={styles.windowPct}>
+                  {formatPercent(resolveWindowRemainingPct(win()) ?? 0)}
+                </span>
               )}
             </Show>
           }
@@ -424,14 +435,20 @@ export function UsageReportCard(props: UsageReportCardProps) {
                             {(pKey) => (
                               <UsagePinToggle
                                 pinned={props.pinnedKeys.has(pKey()) && !rowHidden()}
-                                label={`${accessibleLabel()} ${row().label}`}
+                                label={t("sidebar.usage.itemLabel", {
+                                  source: accessibleLabel(),
+                                  item: row().label,
+                                })}
                                 onToggle={() => onTogglePin()(pKey(), rowHidden(), key())}
                               />
                             )}
                           </Show>
                           <UsageHideToggle
                             hidden={rowHidden()}
-                            label={`${accessibleLabel()} ${row().label}`}
+                            label={t("sidebar.usage.itemLabel", {
+                              source: accessibleLabel(),
+                              item: row().label,
+                            })}
                             onToggle={() => onToggleHidden()(key())}
                           />
                         </span>
@@ -447,7 +464,7 @@ export function UsageReportCard(props: UsageReportCardProps) {
                 data-usage-api-key={apiKeyActive() ? "on" : "off"}
               >
                 <span class={`${styles.apiKey} ${apiKeyActive() ? styles.apiKeyActive : ""}`}>
-                  API key
+                  {t("sidebar.usage.apiKey")}
                   <ApiKeyTag active={apiKeyActive()} muted={props.editing && apiKeyHidden()} />
                 </span>
                 <Show
@@ -456,7 +473,7 @@ export function UsageReportCard(props: UsageReportCardProps) {
                     <Show when={apiKeyKind()}>
                       {(kind) => (
                         <InlineExternalLink href={HARNESS_KEY_SPECS[kind()].spendUrl} muted>
-                          Spend
+                          {t("sidebar.usage.spend")}
                         </InlineExternalLink>
                       )}
                     </Show>
@@ -466,13 +483,19 @@ export function UsageReportCard(props: UsageReportCardProps) {
                     <Show when={apiKeyActive()}>
                       <UsagePinToggle
                         pinned={props.pinnedKeys.has(apiKeyKey()) && !apiKeyHidden()}
-                        label={`${accessibleLabel()} API key`}
+                        label={t("sidebar.usage.itemLabel", {
+                          source: accessibleLabel(),
+                          item: t("sidebar.usage.apiKey"),
+                        })}
                         onToggle={() => onTogglePin()(apiKeyKey(), apiKeyHidden(), apiKeyKey())}
                       />
                     </Show>
                     <UsageHideToggle
                       hidden={apiKeyHidden()}
-                      label={`${accessibleLabel()} API key`}
+                      label={t("sidebar.usage.itemLabel", {
+                        source: accessibleLabel(),
+                        item: t("sidebar.usage.apiKey"),
+                      })}
                       onToggle={() => onToggleHidden()(apiKeyKey())}
                     />
                   </span>
@@ -484,13 +507,13 @@ export function UsageReportCard(props: UsageReportCardProps) {
 
         <Show when={hasEmptyAvailable()}>
           <div class={styles.stateRow}>
-            <span class={styles.stateNote}>No active limits</span>
+            <span class={styles.stateNote}>{t("sidebar.usage.noActiveLimits")}</span>
           </div>
         </Show>
 
         <Show when={props.entry.report.status === "not_fetched"}>
           <div class={styles.stateRow}>
-            <span class={styles.stateNote}>Not fetched yet</span>
+            <span class={styles.stateNote}>{t("sidebar.usage.notFetched")}</span>
             <Button
               size="sm"
               variant="secondary"
@@ -498,7 +521,7 @@ export function UsageReportCard(props: UsageReportCardProps) {
               pending={refreshSlow()}
               onClick={() => void onRefreshReport()(entryId())}
             >
-              Refresh
+              {t("sidebar.usage.refresh")}
             </Button>
           </div>
         </Show>
@@ -513,7 +536,7 @@ export function UsageReportCard(props: UsageReportCardProps) {
 
         <ErrorBanner
           message={errorText()}
-          action="Retry"
+          action={t("sidebar.actions.retry")}
           disabled={isSectionRefreshing()}
           dismissible
           onAction={() => void onRefreshReport()(entryId())}

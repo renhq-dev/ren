@@ -60,16 +60,6 @@ const ALLOWED: readonly { file: string; text: string; reason: string }[] = [
     reason: "Matches the daemon's error text so ren can replace it, and is never shown",
   },
   {
-    file: "src/lib/shell/quickSwitcher.ts",
-    text: "Cron",
-    reason: "Quick switcher keyword that finds Schedules, and is never shown",
-  },
-  {
-    file: "src/lib/shell/quickSwitcher.ts",
-    text: "Details",
-    reason: "Quick switcher keyword that finds Right sidebar, and is never shown",
-  },
-  {
     file: "src/lib/interaction/overlay.ts",
     text: "button, input, select, textarea, a[href], [tabindex], video[controls], audio[controls], iframe",
     reason: "The selector for focusable elements, and is never shown",

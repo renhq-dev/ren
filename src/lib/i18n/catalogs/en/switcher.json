@@ -1,0 +1,163 @@
+{
+  "switcher.action.checkForUpdates.keywords": "Update, Version, Upgrade, Restart",
+  "switcher.action.checkForUpdates.title": "Check for updates",
+  "switcher.action.focusComposer.keywords": "Message, Composer, Reply, Input",
+  "switcher.action.focusComposer.title": "Focus composer",
+  "switcher.action.focusDetails.keywords": "Details, Right sidebar, Inspector",
+  "switcher.action.focusDetails.title": "Focus right sidebar",
+  "switcher.action.focusThreads.keywords": "Threads, Left sidebar, List",
+  "switcher.action.focusThreads.title": "Focus threads",
+  "switcher.action.focusTimeline.keywords": "Timeline, Messages, Reading",
+  "switcher.action.focusTimeline.title": "Focus timeline",
+  "switcher.action.newThread.title": "New thread",
+  "switcher.action.nextAttention.keywords": "Unread",
+  "switcher.action.nextAttention.title": "Jump to next finished or needs input",
+  "switcher.action.openGitChanges.keywords": "Diff, Uncommitted, Branch, Commits",
+  "switcher.action.openGitChanges.title": "Git changes",
+  "switcher.action.openSchedules.keywords": "Scheduled threads, Recurring",
+  "switcher.action.openSchedules.title": "Schedules",
+  "switcher.action.openSettings.keywords": "Profile",
+  "switcher.action.openSettings.title": "Settings",
+  "switcher.action.openShortcuts.keywords": "Keyboard shortcuts, Keys, Hotkeys",
+  "switcher.action.openShortcuts.title": "Shortcuts",
+  "switcher.action.openTerminals.title": "Terminals",
+  "switcher.action.toggleLeftSidebar.title": "Toggle left sidebar",
+  "switcher.action.toggleRightSidebar.title": "Toggle right sidebar",
+  "switcher.actions.closeLabel": "Close quick switcher",
+  "switcher.actions.retry": "Retry",
+  "switcher.dialog.ariaLabel": "Quick switcher",
+  "switcher.empty.noMatches": {
+    "message": "No matches for “{query}”",
+    "description": "Empty state shown when a Quick Switcher query returns no results",
+    "placeholders": {
+      "query": {
+        "type": "string",
+        "description": "Trimmed search query text"
+      }
+    }
+  },
+  "switcher.folder.threadCount": {
+    "plural": {
+      "one": "{count} thread",
+      "other": "{count} threads"
+    },
+    "description": "Detail text for a folder item in Quick Switcher showing its thread count"
+  },
+  "switcher.group.actions": "Actions",
+  "switcher.group.inThread": {
+    "message": "In {title}",
+    "description": "Group heading in Quick Switcher for subagents belonging to the active thread tree",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Root thread title"
+      }
+    }
+  },
+  "switcher.group.results": "Results",
+  "switcher.group.terminals": "Terminals",
+  "switcher.group.threads": "Threads",
+  "switcher.history.action.import": "Import",
+  "switcher.history.action.restore": "Restore",
+  "switcher.history.action.resume": "Resume",
+  "switcher.history.actionInProgress": {
+    "message": "{action} in progress",
+    "description": "Accessible busy label while resuming, restoring, or importing a history item",
+    "placeholders": {
+      "action": {
+        "type": "string",
+        "description": "Action verb such as Resume, Restore, or Import"
+      }
+    }
+  },
+  "switcher.history.archivedOnHost": {
+    "message": "Archived on {host}",
+    "description": "Notice naming the host whose archived items are shown",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Host display label"
+      }
+    }
+  },
+  "switcher.history.archivedResultsAria": "Archived results",
+  "switcher.history.archivedThreads": "Archived threads",
+  "switcher.history.archivedWorktrees": "Archived worktrees",
+  "switcher.history.descriptionSeparator": ", ",
+  "switcher.history.emptyArchivedDetail": "Threads you archive show up here.",
+  "switcher.history.emptyArchivedTitle": "No archived threads",
+  "switcher.history.emptySessionsDetail": "Sessions started outside ren show up here.",
+  "switcher.history.emptySessionsTitle": "No recent sessions",
+  "switcher.history.loadArchivedError": "Couldn't load archived threads",
+  "switcher.history.loadError": "Couldn't load history",
+  "switcher.history.loadMore": "Load more",
+  "switcher.history.loadMoreThreads": "Load more threads",
+  "switcher.history.loadMoreWorktrees": "Load more worktrees",
+  "switcher.history.loadSessionsError": "Couldn't load recent sessions",
+  "switcher.history.loading": "Loading history",
+  "switcher.history.loadingArchived": "Loading archived threads",
+  "switcher.history.loadingMore": "Loading more",
+  "switcher.history.loadingSessions": "Loading recent sessions",
+  "switcher.history.optionLabel": {
+    "message": "{action} {title}",
+    "description": "Accessible label for a history row combining its action verb and title",
+    "placeholders": {
+      "action": {
+        "type": "string",
+        "description": "Action verb such as Resume, Restore, or Import"
+      },
+      "title": {
+        "type": "string",
+        "description": "History item title"
+      }
+    }
+  },
+  "switcher.history.recentSessionsAria": "Recent sessions",
+  "switcher.history.sessionsOnHost": {
+    "message": "Sessions on {host}",
+    "description": "Notice naming the host whose recent sessions are shown",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Host display label"
+      }
+    }
+  },
+  "switcher.history.threadsHeading": "Threads",
+  "switcher.history.worktreesHeading": "Worktrees",
+  "switcher.item.inThread": {
+    "message": "in {thread}",
+    "description": "Detail text for a harness subagent item naming its owning thread",
+    "placeholders": {
+      "thread": {
+        "type": "string",
+        "description": "Owning thread title"
+      }
+    }
+  },
+  "switcher.keyword.subagent": "Subagent",
+  "switcher.keyword.terminal": "Terminal",
+  "switcher.results.ariaLabel": "Results",
+  "switcher.search.ariaLabel.active": "Search threads, folders, projects, terminals, and actions",
+  "switcher.search.ariaLabel.archived": "Search archived threads and worktrees",
+  "switcher.search.ariaLabel.sessions": "Search recent sessions",
+  "switcher.search.placeholder.active": "Search threads, folders, projects…",
+  "switcher.search.placeholder.archived": "Search archived threads and worktrees…",
+  "switcher.search.placeholder.sessions": "Search recent sessions…",
+  "switcher.search.searching": "Searching",
+  "switcher.sr.separator": ", ",
+  "switcher.sr.status": {
+    "message": ", {status}",
+    "description": "Screen-reader suffix announcing a thread's status in Quick Switcher",
+    "placeholders": {
+      "status": {
+        "type": "string",
+        "description": "Localized thread status label"
+      }
+    }
+  },
+  "switcher.tabs.active": "Active",
+  "switcher.tabs.archived": "Archived",
+  "switcher.tabs.ariaLabel": "Search in",
+  "switcher.tabs.sessions": "Sessions"
+}

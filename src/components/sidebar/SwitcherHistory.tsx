@@ -14,6 +14,7 @@ import {
   type JSX,
 } from "solid-js";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
+import { i18n, t } from "../../lib/i18n/runtime";
 import { bindObserver } from "../../lib/interaction/reactive";
 import {
   createHeldRows,
@@ -73,7 +74,7 @@ interface HistoryOption {
   details: (string | null)[];
   displayDetails?: () => (string | null)[];
   timestamp: string;
-  action: string;
+  action: () => string;
   unavailableReason: string | null;
   isCurrent: () => boolean;
   run: () => void;
@@ -103,7 +104,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
   let lastPointerPos: { x: number; y: number } | null = null;
 
   const requireClient = () => {
-    if (!props.client) throw new Error("Not connected");
+    if (!props.client) throw new Error(i18n().t("errors.common.notConnected"));
     return props.client;
   };
   const cacheFor = <T, C>(list: string) => {
@@ -233,7 +234,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     ),
     details: [thread.context],
     timestamp: thread.timestamp,
-    action: "Resume",
+    action: () => t("switcher.history.action.resume"),
     unavailableReason: thread.unavailableReason ?? null,
     isCurrent: () => threads.isCurrent(query(), thread.id),
     run: () => {
@@ -256,7 +257,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     ),
     details: [worktree.context, worktree.lastThreadTitle],
     timestamp: worktree.timestamp,
-    action: "Restore",
+    action: () => t("switcher.history.action.restore"),
     unavailableReason: null,
     isCurrent: () => worktrees.isCurrent(query(), worktree.id),
     run: () => {
@@ -287,7 +288,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
       session.context,
     ],
     timestamp: session.timestamp,
-    action: "Import",
+    action: () => t("switcher.history.action.import"),
     unavailableReason: null,
     isCurrent: () => sessions.isCurrent(query(), session.id),
     run: () => {
@@ -359,7 +360,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
 
   const renderFooter = (
     list: typeof threads | typeof worktrees | typeof sessions,
-    loadMoreLabel = "Load more",
+    loadMoreLabel: () => string = () => t("switcher.history.loadMore"),
   ) => (
     <Switch>
       <Match when={list.error()}>
@@ -367,7 +368,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
           <ErrorBanner
             class={styles.listError}
             message={message()}
-            action="Retry"
+            action={t("switcher.actions.retry")}
             onAction={() => list.retry()}
           />
         )}
@@ -379,8 +380,8 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
           aria-busy={list.loading() === "more"}
           onClick={() => list.loadMore()}
         >
-          <BusyLabel busy={list.loading() === "more"} label="Loading more">
-            {loadMoreLabel}
+          <BusyLabel busy={list.loading() === "more"} label={t("switcher.history.loadingMore")}>
+            {loadMoreLabel()}
           </BusyLabel>
         </Button>
       </Match>
@@ -400,10 +401,11 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
         Boolean(detail),
       );
     const accountTag = () => (option().harnessId ? resolveAccountTag(option().harnessId) : null);
+    const actionLabel = () => option().action();
     const described = () =>
       describeHistoryOption(
         {
-          action: option().action,
+          action: actionLabel(),
           title: option().title,
           accountTag: accountTag(),
           details: details(),
@@ -411,6 +413,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
           error: error(),
         },
         formatRelativeTime(option().timestamp),
+        i18n(),
       );
     const descriptionId = `${props.optionId(key)}-description`;
     return (
@@ -465,8 +468,11 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
           </Show>
         </span>
         <span class={styles.historyAction}>
-          <BusyLabel busy={pending()} label={`${option().action} in progress`}>
-            <span aria-hidden="true">{option().action}</span>
+          <BusyLabel
+            busy={pending()}
+            label={t("switcher.history.actionInProgress", { action: actionLabel() })}
+          >
+            <span aria-hidden="true">{actionLabel()}</span>
           </BusyLabel>
         </span>
       </button>
@@ -474,12 +480,12 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
   };
 
   const renderSection = (
-    label: string,
-    heading: string | null,
+    label: () => string,
+    heading: () => string | null,
     rows: Accessor<HistoryOption[]>,
   ) => (
-    <div role="group" aria-label={label} class={styles.historyGroup}>
-      <Show when={heading}>
+    <div role="group" aria-label={label()} class={styles.historyGroup}>
+      <Show when={heading()}>
         {(text) => (
           <SectionHeader class={styles.groupLabel} aria-hidden="true">
             {text()}
@@ -502,7 +508,9 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
       <Show when={props.hostLabel}>
         {(label) => (
           <div class={styles.historyNotice}>
-            {tab() === "archived" ? `Archived on ${label()}` : `Sessions on ${label()}`}
+            {tab() === "archived"
+              ? t("switcher.history.archivedOnHost", { host: label() })
+              : t("switcher.history.sessionsOnHost", { host: label() })}
           </div>
         )}
       </Show>
@@ -518,7 +526,11 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
               )}
             </Show>
             <Show when={!isEmpty()}>
-              <div id={props.listId} role="listbox" aria-label="Recent sessions">
+              <div
+                id={props.listId}
+                role="listbox"
+                aria-label={t("switcher.history.recentSessionsAria")}
+              >
                 <Keyed each={sessionOptions()} by={(option) => option.key}>
                   {(option) => renderOption(option)}
                 </Keyed>
@@ -529,24 +541,40 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
         }
       >
         <Show when={!isEmpty()}>
-          <div id={props.listId} role="listbox" aria-label="Archived results">
+          <div
+            id={props.listId}
+            role="listbox"
+            aria-label={t("switcher.history.archivedResultsAria")}
+          >
             <Show when={visibleThreads().length > 0}>
               {renderSection(
-                "Archived threads",
-                visibleWorktrees().length > 0 ? "Threads" : null,
+                () => t("switcher.history.archivedThreads"),
+                () => (visibleWorktrees().length > 0 ? t("switcher.history.threadsHeading") : null),
                 threadOptions,
               )}
             </Show>
             <Show when={visibleWorktrees().length > 0}>
-              {renderSection("Archived worktrees", "Worktrees", worktreeOptions)}
+              {renderSection(
+                () => t("switcher.history.archivedWorktrees"),
+                () => t("switcher.history.worktreesHeading"),
+                worktreeOptions,
+              )}
             </Show>
           </div>
         </Show>
         <Show when={hasFooter(threads)}>
-          {renderFooter(threads, bothCanLoadMore() ? "Load more threads" : "Load more")}
+          {renderFooter(threads, () =>
+            bothCanLoadMore()
+              ? t("switcher.history.loadMoreThreads")
+              : t("switcher.history.loadMore"),
+          )}
         </Show>
         <Show when={hasFooter(worktrees)}>
-          {renderFooter(worktrees, bothCanLoadMore() ? "Load more worktrees" : "Load more")}
+          {renderFooter(worktrees, () =>
+            bothCanLoadMore()
+              ? t("switcher.history.loadMoreWorktrees")
+              : t("switcher.history.loadMore"),
+          )}
         </Show>
       </Show>
       <Show when={isEmpty()}>
@@ -555,17 +583,23 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
             <InlineEmpty
               detail={
                 tab() === "archived"
-                  ? "Threads you archive show up here."
-                  : "Sessions started outside ren show up here."
+                  ? t("switcher.history.emptyArchivedDetail")
+                  : t("switcher.history.emptySessionsDetail")
               }
             >
-              {tab() === "archived" ? "No archived threads" : "No recent sessions"}
+              {tab() === "archived"
+                ? t("switcher.history.emptyArchivedTitle")
+                : t("switcher.history.emptySessionsTitle")}
             </InlineEmpty>
           }
         >
           <Match when={isSearching()}>
             <LoadingPane
-              label={tab() === "archived" ? "Loading archived threads" : "Loading recent sessions"}
+              label={
+                tab() === "archived"
+                  ? t("switcher.history.loadingArchived")
+                  : t("switcher.history.loadingSessions")
+              }
               shown={searchSlow()}
             />
           </Match>
@@ -575,17 +609,19 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
                 error
                 title={
                   tab() === "archived"
-                    ? "Couldn't load archived threads"
-                    : "Couldn't load recent sessions"
+                    ? t("switcher.history.loadArchivedError")
+                    : t("switcher.history.loadSessionsError")
                 }
                 detail={message()}
               >
-                <PaneAction onClick={retryFailed}>Retry</PaneAction>
+                <PaneAction onClick={retryFailed}>{t("switcher.actions.retry")}</PaneAction>
               </MessagePane>
             )}
           </Match>
           <Match when={query().trim()}>
-            {(search) => <InlineEmpty>No matches for “{search()}”</InlineEmpty>}
+            {(search) => (
+              <InlineEmpty>{t("switcher.empty.noMatches", { query: search() })}</InlineEmpty>
+            )}
           </Match>
         </Switch>
       </Show>

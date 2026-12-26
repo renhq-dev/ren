@@ -1,4 +1,7 @@
 import type { HarnessSubagentInfo } from "../daemon/daemon";
+import type { PlainMessageKey } from "../i18n/generated/types.ts";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { sortHarnessSubagents } from "../threads/harnessSubagents";
 import { threadDisplayName, statusRank, type ThreadStatusKind } from "../daemon/threads";
 import type { LocationKind } from "../locations/location";
@@ -153,6 +156,7 @@ interface QuickSwitcherInput {
   hasThread?: boolean | undefined;
   canFocusComposer?: boolean | undefined;
   mac?: boolean | undefined;
+  translator?: Translator | undefined;
 }
 
 const MAX_RECENT_THREADS = 6;
@@ -184,6 +188,55 @@ function tokenize(query: string): string[] {
 function presentStrings(values: readonly (string | null | undefined)[]): string[] {
   return values.filter((value): value is string => Boolean(value));
 }
+
+function splitKeywords(raw: string): string[] {
+  return raw
+    .split(/[,、，]/)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+}
+
+function mergeKeywords(
+  localized: readonly (string | null | undefined)[],
+  englishAliases: readonly string[],
+): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const entry of [...localized, ...englishAliases]) {
+    if (!entry) continue;
+    const trimmed = entry.trim();
+    if (!trimmed) continue;
+    const norm = trimmed.toLowerCase();
+    if (seen.has(norm)) continue;
+    seen.add(norm);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+type SwitcherZeroArgKey = {
+  [K in PlainMessageKey]: K extends `switcher.${string}` ? K : never;
+}[PlainMessageKey];
+
+const SUBAGENT_ENGLISH_ALIASES = ["subagent"] as const;
+const TERMINAL_ENGLISH_ALIASES = ["terminal"] as const;
+
+const ACTION_ENGLISH_ALIASES: Readonly<Record<QuickSwitcherAction, readonly string[]>> = {
+  newThread: ["new", "thread"],
+  nextAttention: ["jump", "next", "finished", "needs", "input", "unread"],
+  focusThreads: ["focus", "threads", "left", "sidebar", "list"],
+  focusTimeline: ["focus", "timeline", "messages", "reading"],
+  focusComposer: ["focus", "composer", "message", "reply", "input"],
+  focusDetails: ["focus", "right", "sidebar", "details", "inspector"],
+  toggleLeftSidebar: ["toggle", "left", "sidebar"],
+  toggleRightSidebar: ["toggle", "right", "sidebar"],
+  openGitChanges: ["git", "changes", "diff", "uncommitted", "branch", "commits"],
+  openTerminals: ["terminals", "terminal"],
+  openSchedules: ["schedules", "scheduled", "threads", "recurring", "cron"],
+  openShortcuts: ["shortcuts", "keyboard", "keys", "hotkeys"],
+  checkForUpdates: ["check", "updates", "update", "version", "upgrade", "restart"],
+  openSettings: ["settings", "profile"],
+};
 
 function describeThread(
   node: SidebarNode,
@@ -246,10 +299,12 @@ function buildThreadItems(
 function buildHarnessSubagentItems(
   nodes: readonly SidebarNode[],
   rootThreadId: string | null,
+  translator: Translator,
   harnessSubagentsFor?: (threadId: string) => readonly HarnessSubagentInfo[],
   hostLabelFor?: (key: string) => string | null,
 ): QuickSwitcherHarnessSubagentItem[] {
   if (!harnessSubagentsFor) return [];
+  const subagentKeyword = translator.t("switcher.keyword.subagent");
   return nodes.flatMap((node) => {
     const { thread } = node;
     const owningRootId = rootThreadId ?? thread.id;
@@ -260,8 +315,11 @@ function buildHarnessSubagentItems(
       kind: "harnessSubagent",
       key: `harness:${thread.id}:${sub.id}`,
       title: sub.title,
-      detail: `in ${ownerTitle}`,
-      keywords: presentStrings([ownerTitle, sub.subtitle, sub.status, hostLabel, "Subagent"]),
+      detail: translator.t("switcher.item.inThread", { thread: ownerTitle }),
+      keywords: mergeKeywords(
+        [ownerTitle, sub.subtitle, sub.status, hostLabel, subagentKeyword],
+        SUBAGENT_ENGLISH_ALIASES,
+      ),
       parentThreadId: thread.id,
       rootThreadId: owningRootId,
       subagentId: sub.id,
@@ -272,7 +330,13 @@ function buildHarnessSubagentItems(
     }));
     return [
       ...ownItems,
-      ...buildHarnessSubagentItems(node.children, owningRootId, harnessSubagentsFor, hostLabelFor),
+      ...buildHarnessSubagentItems(
+        node.children,
+        owningRootId,
+        translator,
+        harnessSubagentsFor,
+        hostLabelFor,
+      ),
     ];
   });
 }
@@ -302,8 +366,10 @@ function buildProjectItems(
 
 function buildTerminalItems(
   terminals: readonly QuickSwitcherTerminal[],
+  translator: Translator,
   hostLabelFor?: (key: string) => string | null,
 ): QuickSwitcherTerminalItem[] {
+  const terminalKeyword = translator.t("switcher.keyword.terminal");
   return terminals.map(({ terminal, location }) => {
     const detail = location ? terminalLocationTag(terminal, location.label) || null : null;
     const hostLabel = hostLabelFor?.(terminal.id) ?? null;
@@ -312,13 +378,10 @@ function buildTerminalItems(
       key: `terminal:${terminal.id}`,
       title: terminalLabel(terminal),
       detail,
-      keywords: presentStrings([
-        terminalAlias(terminal),
-        location?.label,
-        terminal.cwd,
-        hostLabel,
-        "Terminal",
-      ]),
+      keywords: mergeKeywords(
+        [terminalAlias(terminal), location?.label, terminal.cwd, hostLabel, terminalKeyword],
+        TERMINAL_ENGLISH_ALIASES,
+      ),
       terminalId: terminal.id,
       locationKind: detail && location ? location.kind : null,
       createdAt: terminal.createdAt ?? "",
@@ -327,76 +390,110 @@ function buildTerminalItems(
   });
 }
 
-function buildActionItems(input: QuickSwitcherInput): QuickSwitcherActionItem[] {
+function buildActionItems(
+  input: QuickSwitcherInput,
+  translator: Translator,
+): QuickSwitcherActionItem[] {
   const mac = input.mac ?? isMac();
   const hasAttention = findNextAttentionTarget(input.sections, null, new Map()) !== null;
-  const actions: [QuickSwitcherAction, string, ShortcutId | null, boolean, string[]?][] = [
-    ["newThread", "New thread", "newThread", true],
+  const actions: [
+    QuickSwitcherAction,
+    SwitcherZeroArgKey,
+    ShortcutId | null,
+    boolean,
+    SwitcherZeroArgKey?,
+  ][] = [
+    ["newThread", "switcher.action.newThread.title", "newThread", true],
     [
       "nextAttention",
-      "Jump to next finished or needs input",
+      "switcher.action.nextAttention.title",
       "nextAttention",
       hasAttention,
-      ["Unread"],
+      "switcher.action.nextAttention.keywords",
     ],
-    ["focusThreads", "Focus threads", null, true, ["Threads", "Left sidebar", "List"]],
+    [
+      "focusThreads",
+      "switcher.action.focusThreads.title",
+      null,
+      true,
+      "switcher.action.focusThreads.keywords",
+    ],
     [
       "focusTimeline",
-      "Focus timeline",
+      "switcher.action.focusTimeline.title",
       null,
       input.hasThread ?? true,
-      ["Timeline", "Messages", "Reading"],
+      "switcher.action.focusTimeline.keywords",
     ],
     [
       "focusComposer",
-      "Focus composer",
+      "switcher.action.focusComposer.title",
       "focusComposer",
       input.canFocusComposer ?? true,
-      ["Message", "Composer", "Reply", "Input"],
+      "switcher.action.focusComposer.keywords",
     ],
     [
       "focusDetails",
-      "Focus right sidebar",
+      "switcher.action.focusDetails.title",
       null,
       input.hasRightSidebarContent,
-      ["Details", "Right sidebar", "Inspector"],
+      "switcher.action.focusDetails.keywords",
     ],
-    ["toggleLeftSidebar", "Toggle left sidebar", "toggleLeftSidebar", true],
+    ["toggleLeftSidebar", "switcher.action.toggleLeftSidebar.title", "toggleLeftSidebar", true],
     [
       "toggleRightSidebar",
-      "Toggle right sidebar",
+      "switcher.action.toggleRightSidebar.title",
       "toggleRightSidebar",
       input.hasRightSidebarContent,
     ],
     [
       "openGitChanges",
-      "Git changes",
+      "switcher.action.openGitChanges.title",
       null,
       input.hasGit,
-      ["Diff", "Uncommitted", "Branch", "Commits"],
+      "switcher.action.openGitChanges.keywords",
     ],
-    ["openTerminals", "Terminals", "toggleTerminals", true],
-    ["openSchedules", "Schedules", null, true, ["Scheduled threads", "Recurring", "Cron"]],
-    ["openShortcuts", "Shortcuts", null, true, ["Keyboard shortcuts", "Keys", "Hotkeys"]],
+    ["openTerminals", "switcher.action.openTerminals.title", "toggleTerminals", true],
     [
-      "checkForUpdates",
-      "Check for updates",
+      "openSchedules",
+      "switcher.action.openSchedules.title",
       null,
       true,
-      ["Update", "Version", "Upgrade", "Restart"],
+      "switcher.action.openSchedules.keywords",
     ],
-    ["openSettings", "Settings", "toggleSettings", true],
+    [
+      "openShortcuts",
+      "switcher.action.openShortcuts.title",
+      null,
+      true,
+      "switcher.action.openShortcuts.keywords",
+    ],
+    [
+      "checkForUpdates",
+      "switcher.action.checkForUpdates.title",
+      null,
+      true,
+      "switcher.action.checkForUpdates.keywords",
+    ],
+    [
+      "openSettings",
+      "switcher.action.openSettings.title",
+      "toggleSettings",
+      true,
+      "switcher.action.openSettings.keywords",
+    ],
   ];
   return actions
     .filter(([, , , available]) => available)
-    .map(([action, title, shortcutId, , keywords = []]) => {
+    .map(([action, titleKey, shortcutId, , keywordsKey]) => {
       const keys = shortcutId ? shortcutKeysFor(shortcutId, mac) : [];
+      const localizedKeywords = keywordsKey ? splitKeywords(translator.formatKey(keywordsKey)) : [];
       return {
         kind: "action",
         key: `action:${action}`,
-        title,
+        title: translator.formatKey(titleKey),
         detail: null,
-        keywords,
+        keywords: mergeKeywords(localizedKeywords, ACTION_ENGLISH_ALIASES[action]),
         action,
         shortcut: keys.length > 0 ? keys : null,
       };
@@ -434,6 +531,7 @@ function disambiguateHarnessSubagents(
 }
 
 export function buildQuickSwitcherItems(input: QuickSwitcherInput): QuickSwitcherItem[] {
+  const translator = input.translator ?? i18n();
   const { pinned, inbox, folders } = input.sections;
   const folderNames = new Map(folders.map(({ folder }) => [folder.id, folder.name]));
   return [
@@ -452,6 +550,7 @@ export function buildQuickSwitcherItems(input: QuickSwitcherInput): QuickSwitche
       buildHarnessSubagentItems(
         [...pinned, ...inbox, ...folders.flatMap((group) => group.nodes)],
         null,
+        translator,
         input.harnessSubagentsFor,
         input.hostLabelFor,
       ),
@@ -460,7 +559,7 @@ export function buildQuickSwitcherItems(input: QuickSwitcherInput): QuickSwitche
       kind: "folder" as const,
       key: `folder:${folder.id}`,
       title: folder.name,
-      detail: `${nodes.length} ${nodes.length === 1 ? "thread" : "threads"}`,
+      detail: translator.t("switcher.folder.threadCount", { count: nodes.length }),
       keywords: [],
       folderId: folder.id,
     })),
@@ -468,8 +567,8 @@ export function buildQuickSwitcherItems(input: QuickSwitcherInput): QuickSwitche
     ...(input.remoteCatalogs ?? []).flatMap((remote) =>
       buildProjectItems(remote.catalog, { serverId: remote.serverId, hostLabel: remote.hostLabel }),
     ),
-    ...buildTerminalItems(input.terminals, input.hostLabelFor),
-    ...buildActionItems(input),
+    ...buildTerminalItems(input.terminals, translator, input.hostLabelFor),
+    ...buildActionItems(input, translator),
   ];
 }
 
@@ -545,6 +644,7 @@ function attentionTier(item: QuickSwitcherThreadItem): number {
 function suggestItems(
   items: readonly QuickSwitcherItem[],
   currentThreadId: string | null,
+  translator: Translator,
 ): QuickSwitcherGroup[] {
   const threadItems = items.filter(
     (item): item is QuickSwitcherThreadItem => item.kind === "thread",
@@ -594,14 +694,18 @@ function suggestItems(
       ? [
           {
             id: `thread-tree:${currentRoot.threadId}`,
-            label: `In ${currentRoot.title}`,
+            label: translator.t("switcher.group.inThread", { title: currentRoot.title }),
             items: inTree,
           },
         ]
       : []),
-    { id: "threads", label: "Threads", items: threads },
-    { id: "terminals", label: "Terminals", items: terminals },
-    { id: "actions", label: "Actions", items: items.filter((item) => item.kind === "action") },
+    { id: "threads", label: translator.t("switcher.group.threads"), items: threads },
+    { id: "terminals", label: translator.t("switcher.group.terminals"), items: terminals },
+    {
+      id: "actions",
+      label: translator.t("switcher.group.actions"),
+      items: items.filter((item) => item.kind === "action"),
+    },
   ];
   return groups.filter((group) => group.items.length > 0);
 }
@@ -810,9 +914,11 @@ export function searchQuickSwitcher(
   items: readonly QuickSwitcherItem[],
   query: string,
   currentThreadId: string | null = null,
+  translator: Translator = i18n(),
 ): QuickSwitcherGroup[] {
   const tokens = tokenize(query);
-  if (tokens.length === 0) return disambiguateVisibleForPhone(suggestItems(items, currentThreadId));
+  if (tokens.length === 0)
+    return disambiguateVisibleForPhone(suggestItems(items, currentThreadId, translator));
 
   const results = items
     .flatMap((item) => {
@@ -823,6 +929,8 @@ export function searchQuickSwitcher(
     .slice(0, MAX_RESULTS)
     .map(({ item }) => item);
   return results.length > 0
-    ? disambiguateVisibleForPhone([{ id: "results", label: "Results", items: results }])
+    ? disambiguateVisibleForPhone([
+        { id: "results", label: translator.t("switcher.group.results"), items: results },
+      ])
     : [];
 }

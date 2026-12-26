@@ -2,6 +2,7 @@ import { batch, createEffect, createSignal, onCleanup, untrack, type Accessor } 
 import { normalizeSidebarState, SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
 import { reportActionFailure } from "../actionFailure";
 import { invokeRenRpc } from "../daemon/daemonRpc";
+import { i18n } from "../i18n/runtime";
 import { readStoredJson, writeStoredJson } from "../platform/browserStorage";
 import {
   isDaemonRejection,
@@ -208,7 +209,7 @@ export function createSidebarStore(client: Accessor<PluginRpcClient | null>) {
         } else {
           pendingIntents = pendingIntents.slice(batchCount);
           conflictRetries = 0;
-          if (!outcome?.saved) reportActionFailure("Couldn't save the sidebar change");
+          if (!outcome?.saved) reportActionFailure(i18n().t("sidebar.store.saveFailed"));
         }
         recomputeOptimistic();
       }

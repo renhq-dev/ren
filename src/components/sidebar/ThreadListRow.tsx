@@ -1,6 +1,7 @@
 import { createEffect, createMemo, on, Show } from "solid-js";
 import Ellipsis from "lucide-solid/icons/ellipsis";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { i18n, t } from "../../lib/i18n/runtime";
 import { createTitleReveal } from "../../lib/motion/titleReveal";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import {
@@ -91,7 +92,13 @@ export function ThreadListRow(props: ThreadListRowProps) {
       <BaseButton
         class={`${styles.item} ${ink() === "primary" ? styles.itemEmphasized : ""} ${ink() === "danger" ? styles.itemError : ""}`}
         aria-current={active() ? "page" : undefined}
-        aria-label={`${name()}${hostLabel() ? `, ${hostLabel()}` : ""} (${formatThreadStatusLabel(kind())})`}
+        aria-label={(() => {
+          const host = hostLabel();
+          const status = formatThreadStatusLabel(kind(), i18n());
+          return host
+            ? t("sidebar.thread.rowAriaWithHost", { name: name(), host, status })
+            : t("sidebar.thread.rowAria", { name: name(), status });
+        })()}
         onClick={(e) => {
           const peek = onPeek();
           if (e.altKey && peekable() && peek) peek(id());
@@ -141,8 +148,8 @@ export function ThreadListRow(props: ThreadListRowProps) {
         variant="ghost"
         class={styles.rowAction}
         data-drag-ignore="true"
-        aria-label={`Actions for ${name()}`}
-        data-tooltip="Thread actions"
+        aria-label={t("sidebar.thread.actionsFor", { name: name() })}
+        data-tooltip={t("sidebar.thread.actions")}
         aria-haspopup="dialog"
         aria-expanded={menuActive()}
         onClick={(e) => {

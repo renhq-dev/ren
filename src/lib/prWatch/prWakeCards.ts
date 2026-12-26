@@ -1,4 +1,6 @@
 import type { WakeEvent, WakeView, WatchedStatus } from "@ren/protocol/ren/pr-watch";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { joinList, prUrlOf, targetLabel } from "./prWatchCore";
 import { shortSha, type PrGlyph } from "./prWatch";
 
@@ -67,45 +69,85 @@ function significance(event: WakeEvent): number {
   }
 }
 
-function afterMergeVerb(event: Extract<WakeEvent, { kind: "after_merge" }>): {
+function afterMergeVerb(
+  event: Extract<WakeEvent, { kind: "after_merge" }>,
+  translator: Translator,
+): {
   verb: string;
   danger: boolean;
 } {
   if (event.failed.length > 0)
-    return { verb: `${targetLabel(event.failed.map((entry) => entry.name))} failed`, danger: true };
+    return {
+      verb: translator.t("rightSidebar.prWake.phrase.targetFailed", {
+        target: targetLabel(
+          event.failed.map((entry) => entry.name),
+          translator,
+        ),
+      }),
+      danger: true,
+    };
   if (event.missing.length > 0)
-    return { verb: `${targetLabel(event.missing)} didn't start`, danger: false };
-  return { verb: `${event.target || "post-merge checks"} finished`, danger: false };
+    return {
+      verb: translator.t("rightSidebar.prWake.phrase.targetDidNotStart", {
+        target: targetLabel(event.missing, translator),
+      }),
+      danger: false,
+    };
+  return {
+    verb: translator.t("rightSidebar.prWake.phrase.targetFinished", {
+      target: event.target || translator.t("rightSidebar.prWake.postMergeChecks"),
+    }),
+    danger: false,
+  };
 }
 
-function verbOf(event: WakeEvent): { verb: string; danger: boolean } {
+function verbOf(event: WakeEvent, translator: Translator): { verb: string; danger: boolean } {
   switch (event.kind) {
     case "check_failed":
-      return { verb: "failed a check", danger: true };
+      return { verb: translator.t("rightSidebar.prWake.verb.failedCheck"), danger: true };
     case "checks_finished":
       return event.failed.length > 0
-        ? { verb: "failed checks", danger: true }
-        : { verb: "passed checks", danger: false };
+        ? { verb: translator.t("rightSidebar.prWake.verb.failedChecks"), danger: true }
+        : { verb: translator.t("rightSidebar.prWake.verb.passedChecks"), danger: false };
     case "review_or_comment": {
       const state = reviewState(event);
-      if (state === "APPROVED") return { verb: "was approved", danger: false };
-      if (state === "CHANGES_REQUESTED") return { verb: "has changes requested", danger: false };
-      return { verb: event.type === "review" ? "got a review" : "got a comment", danger: false };
+      if (state === "APPROVED")
+        return { verb: translator.t("rightSidebar.prWake.verb.approved"), danger: false };
+      if (state === "CHANGES_REQUESTED")
+        return { verb: translator.t("rightSidebar.prWake.verb.changesRequested"), danger: false };
+      return {
+        verb:
+          event.type === "review"
+            ? translator.t("rightSidebar.prWake.verb.gotReview")
+            : translator.t("rightSidebar.prWake.verb.gotComment"),
+        danger: false,
+      };
     }
     case "conflicts":
-      return { verb: "has conflicts", danger: false };
+      return { verb: translator.t("rightSidebar.prWake.verb.hasConflicts"), danger: false };
     case "ready_to_merge":
-      return { verb: "is ready to merge", danger: false };
+      return { verb: translator.t("rightSidebar.prWake.verb.readyToMerge"), danger: false };
     case "merged_or_closed":
-      return { verb: event.state === "closed" ? "was closed" : "was merged", danger: false };
+      return {
+        verb:
+          event.state === "closed"
+            ? translator.t("rightSidebar.prWake.verb.closed")
+            : translator.t("rightSidebar.prWake.verb.merged"),
+        danger: false,
+      };
     case "workflow_finished": {
       const danger = FAILED_CONCLUSIONS.has(event.conclusion.toLowerCase());
-      return { verb: `${event.workflow} ${danger ? "failed" : "finished"}`, danger };
+      return {
+        verb: danger
+          ? translator.t("rightSidebar.prWake.phrase.targetFailed", { target: event.workflow })
+          : translator.t("rightSidebar.prWake.phrase.targetFinished", { target: event.workflow }),
+        danger,
+      };
     }
     case "after_merge":
-      return afterMergeVerb(event);
+      return afterMergeVerb(event, translator);
     case "watch_error":
-      return { verb: "stopped watching", danger: true };
+      return { verb: translator.t("rightSidebar.prWake.verb.stoppedWatching"), danger: true };
     default:
       return event satisfies never;
   }
@@ -119,45 +161,94 @@ function checkNames(events: readonly WakeEvent[]): string[] {
   ];
 }
 
-function topPreview(top: WakeEvent, events: readonly WakeEvent[]): string {
+function topPreview(top: WakeEvent, events: readonly WakeEvent[], translator: Translator): string {
+  const sep = translator.t("rightSidebar.prWake.partSeparator");
   switch (top.kind) {
     case "check_failed": {
       const failed = events.filter((event) => event.kind === "check_failed");
       const pending = failed[failed.length - 1]?.pending ?? top.pending;
-      return [`${joinList(checkNames(events))} failed`, pending > 0 ? `${pending} running` : ""]
+      return [
+        translator.t("rightSidebar.prWake.phrase.targetFailed", {
+          target: joinList(checkNames(events), translator),
+        }),
+        pending > 0
+          ? translator.t("rightSidebar.prWake.phrase.runningCount", { count: pending })
+          : "",
+      ]
         .filter(Boolean)
-        .join(", ");
+        .join(sep);
     }
     case "checks_finished": {
-      const passed = top.passed > 0 ? `${top.passed} passed` : "";
+      const passed =
+        top.passed > 0
+          ? translator.t("rightSidebar.prWake.phrase.passedCount", { count: top.passed })
+          : "";
       if (top.failed.length > 0)
-        return [`${joinList(top.failed.map((check) => check.name))} failed`, passed]
+        return [
+          translator.t("rightSidebar.prWake.phrase.targetFailed", {
+            target: joinList(
+              top.failed.map((check) => check.name),
+              translator,
+            ),
+          }),
+          passed,
+        ]
           .filter(Boolean)
-          .join(", ");
-      return [passed, top.other.length > 0 ? `${top.other.length} skipped` : ""]
+          .join(sep);
+      return [
+        passed,
+        top.other.length > 0
+          ? translator.t("rightSidebar.prWake.phrase.skippedCount", { count: top.other.length })
+          : "",
+      ]
         .filter(Boolean)
-        .join(", ");
+        .join(sep);
     }
     case "review_or_comment":
-      if (top.excerpt) return top.author ? `${top.author}: ${top.excerpt}` : top.excerpt;
-      return top.author ? `From ${top.author}` : "";
+      if (top.excerpt)
+        return top.author
+          ? translator.t("rightSidebar.prWake.phrase.authorExcerpt", {
+              author: top.author,
+              excerpt: top.excerpt,
+            })
+          : top.excerpt;
+      return top.author
+        ? translator.t("rightSidebar.prWake.phrase.fromAuthor", { author: top.author })
+        : "";
     case "workflow_finished":
-      return `Merged as ${shortSha(top.sha)}`;
+      return translator.t("rightSidebar.prWake.phrase.mergedAsSentence", {
+        sha: shortSha(top.sha),
+      });
     case "after_merge": {
       const sha = shortSha(top.sha);
       if (top.failed.length === 0 && top.missing.length > 0) {
-        return `No ${targetLabel(top.missing)} ${top.missing.length === 1 ? "run" : "runs"} on ${sha} after 30 minutes`;
+        return translator.t("rightSidebar.prWake.phrase.noRunsAfterTimeout", {
+          count: top.missing.length,
+          target: targetLabel(top.missing, translator),
+          sha,
+        });
       }
       const parts = [
         top.failed.length > 0 && top.missing.length > 0
-          ? `${targetLabel(top.missing)} didn't start`
+          ? translator.t("rightSidebar.prWake.phrase.targetDidNotStart", {
+              target: targetLabel(top.missing, translator),
+            })
           : "",
         top.finished.length > 0 && top.failed.length + top.missing.length > 0
-          ? `${targetLabel(top.finished.map((entry) => entry.name))} finished`
+          ? translator.t("rightSidebar.prWake.phrase.targetFinished", {
+              target: targetLabel(
+                top.finished.map((entry) => entry.name),
+                translator,
+              ),
+            })
           : "",
       ].filter(Boolean);
-      parts.push(parts.length > 0 ? `merged as ${sha}` : `Merged as ${sha}`);
-      return parts.join(", ");
+      parts.push(
+        parts.length > 0
+          ? translator.t("rightSidebar.prWake.phrase.mergedAsInline", { sha })
+          : translator.t("rightSidebar.prWake.phrase.mergedAsSentence", { sha }),
+      );
+      return parts.join(sep);
     }
     case "watch_error":
       return top.message;
@@ -166,31 +257,57 @@ function topPreview(top: WakeEvent, events: readonly WakeEvent[]): string {
   }
 }
 
-function foldedPhrase(event: WakeEvent, events: readonly WakeEvent[]): string {
+function foldedPhrase(
+  event: WakeEvent,
+  events: readonly WakeEvent[],
+  translator: Translator,
+): string {
   switch (event.kind) {
     case "check_failed":
-      return `${joinList(checkNames(events))} failed`;
+      return translator.t("rightSidebar.prWake.phrase.targetFailed", {
+        target: joinList(checkNames(events), translator),
+      });
     case "checks_finished":
       return event.failed.length > 0
-        ? `${joinList(event.failed.map((check) => check.name))} failed`
-        : "checks passed";
+        ? translator.t("rightSidebar.prWake.phrase.targetFailed", {
+            target: joinList(
+              event.failed.map((check) => check.name),
+              translator,
+            ),
+          })
+        : translator.t("rightSidebar.prWake.phrase.checksPassed");
     case "review_or_comment": {
       const state = reviewState(event);
-      const by = event.author ? ` by ${event.author}` : "";
-      if (state === "APPROVED") return `approved${by}`;
-      if (state === "CHANGES_REQUESTED") return `changes requested${by}`;
-      const from = event.author ? ` from ${event.author}` : "";
-      return event.type === "review" ? `review${from}` : `comment${from}`;
+      if (state === "APPROVED") {
+        return event.author
+          ? translator.t("rightSidebar.prWake.phrase.approvedBy", { author: event.author })
+          : translator.t("rightSidebar.prWake.phrase.approved");
+      }
+      if (state === "CHANGES_REQUESTED") {
+        return event.author
+          ? translator.t("rightSidebar.prWake.phrase.changesRequestedBy", { author: event.author })
+          : translator.t("rightSidebar.prWake.phrase.changesRequested");
+      }
+      if (event.type === "review") {
+        return event.author
+          ? translator.t("rightSidebar.prWake.phrase.reviewFrom", { author: event.author })
+          : translator.t("rightSidebar.prWake.phrase.review");
+      }
+      return event.author
+        ? translator.t("rightSidebar.prWake.phrase.commentFrom", { author: event.author })
+        : translator.t("rightSidebar.prWake.phrase.comment");
     }
     case "conflicts":
-      return "conflicts";
+      return translator.t("rightSidebar.prWake.phrase.conflicts");
     case "ready_to_merge":
-      return "ready to merge";
+      return translator.t("rightSidebar.prWake.phrase.readyToMerge");
     case "merged_or_closed":
-      return event.state === "closed" ? "closed" : "merged";
+      return event.state === "closed"
+        ? translator.t("rightSidebar.prWake.phrase.closed")
+        : translator.t("rightSidebar.prWake.phrase.merged");
     case "workflow_finished":
     case "after_merge":
-      return verbOf(event).verb;
+      return verbOf(event, translator).verb;
     case "watch_error":
       return event.message;
     default:
@@ -201,6 +318,7 @@ function foldedPhrase(event: WakeEvent, events: readonly WakeEvent[]): string {
 function bodyOf(
   events: readonly WakeEvent[],
   summarize: (shown: WakeEvent | null) => string,
+  translator: Translator,
 ): PrWakeBody | null {
   const review = events
     .toSorted((a, b) => significance(a) - significance(b))
@@ -212,15 +330,36 @@ function bodyOf(
     seen.add(url);
     links.push({ label, url });
   };
-  if (review) link(review.type === "review" ? "View review" : "View comment", review.url);
+  if (review)
+    link(
+      review.type === "review"
+        ? translator.t("rightSidebar.prWake.link.viewReview")
+        : translator.t("rightSidebar.prWake.link.viewComment"),
+      review.url,
+    );
   for (const event of events) {
-    if (event.kind === "check_failed") link(`View ${event.check.name} log`, event.check.url);
+    if (event.kind === "check_failed")
+      link(
+        translator.t("rightSidebar.prWake.link.viewCheckLog", { name: event.check.name }),
+        event.check.url,
+      );
     if (event.kind === "checks_finished")
-      for (const check of event.failed) link(`View ${check.name} log`, check.url);
-    if (event.kind === "workflow_finished") link(`View ${event.workflow} run`, event.url);
+      for (const check of event.failed)
+        link(
+          translator.t("rightSidebar.prWake.link.viewCheckLog", { name: check.name }),
+          check.url,
+        );
+    if (event.kind === "workflow_finished")
+      link(
+        translator.t("rightSidebar.prWake.link.viewWorkflowRun", { name: event.workflow }),
+        event.url,
+      );
     if (event.kind === "after_merge") {
       for (const target of [...event.failed, ...event.finished])
-        link(`View ${target.name} run`, target.url);
+        link(
+          translator.t("rightSidebar.prWake.link.viewWorkflowRun", { name: target.name }),
+          target.url,
+        );
     }
   }
   const text = review?.excerpt || null;
@@ -255,11 +394,12 @@ function glyphOf(events: readonly WakeEvent[], status: WatchedStatus | null): Pr
 function cardFor(
   events: readonly WakeEvent[],
   lookup: PrStatusLookup | undefined,
+  translator: Translator,
 ): (PrWakeCard & { rank: number }) | null {
   const top = events.toSorted((a, b) => significance(a) - significance(b))[0];
   if (!top) return null;
   const status = lookup?.(top.repo, top.number) ?? null;
-  const { verb, danger } = verbOf(top);
+  const { verb, danger } = verbOf(top, translator);
   const shown = [
     top,
     ...events
@@ -272,15 +412,20 @@ function cardFor(
           ),
       ),
   ];
+  const sep = translator.t("rightSidebar.prWake.partSeparator");
   const summarize = (skip: WakeEvent | null) =>
     [
       ...new Set(
         shown
           .filter((event) => event !== skip || (event !== top && DECISIONS.has(reviewState(event))))
-          .map((event) => (event === top ? topPreview(top, events) : foldedPhrase(event, events)))
+          .map((event) =>
+            event === top
+              ? topPreview(top, events, translator)
+              : foldedPhrase(event, events, translator),
+          )
           .filter(Boolean),
       ),
-    ].join(", ");
+    ].join(sep);
   const preview = summarize(null);
   return {
     key: `${top.repo.toLowerCase()}#${top.number}`,
@@ -292,7 +437,7 @@ function cardFor(
     verb,
     danger,
     preview,
-    body: bodyOf(events, summarize),
+    body: bodyOf(events, summarize, translator),
     rank: (danger ? 0 : 100) + significance(top),
   };
 }
@@ -300,6 +445,7 @@ function cardFor(
 export function prWakeCards(
   record: Pick<WakeView, "events">,
   lookup?: PrStatusLookup,
+  translator: Translator = i18n(),
 ): PrWakeCard[] {
   const byPr = new Map<string, WakeEvent[]>();
   for (const event of record.events) {
@@ -307,7 +453,7 @@ export function prWakeCards(
     byPr.set(key, [...(byPr.get(key) ?? []), event]);
   }
   return [...byPr.values()]
-    .map((events) => cardFor(events, lookup))
+    .map((events) => cardFor(events, lookup, translator))
     .filter((card) => card !== null)
     .sort((a, b) => a.rank - b.rank || a.number - b.number || a.repo.localeCompare(b.repo))
     .map(({ rank: _rank, ...card }) => card);

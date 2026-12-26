@@ -1,5 +1,6 @@
 import { createMemo, createSignal, createUniqueId, Index, lazy, onCleanup, Show } from "solid-js";
 import { FIRST_MENU_ITEM, focusFirstMenuItem } from "../../lib/interaction/menuKeys";
+import { t } from "../../lib/i18n/runtime";
 import { bindObserver } from "../../lib/interaction/reactive";
 import CircleExclamationPoint from "lucide-solid/icons/circle-exclamation-point";
 import Gauge from "lucide-solid/icons/gauge";
@@ -230,18 +231,22 @@ export function UsageMenu(props: UsageMenuProps) {
       when={showClose}
       fallback={
         <div class={styles.header}>
-          <span class={styles.title}>Usage</span>
+          <span class={styles.title}>{t("sidebar.usage.title")}</span>
         </div>
       }
     >
-      <DialogHeader title="Usage" closeLabel="Close usage" onClose={close} />
+      <DialogHeader
+        title={t("sidebar.usage.title")}
+        closeLabel={t("sidebar.usage.close")}
+        onClose={close}
+      />
     </Show>
   );
 
   const panel = (showClose: boolean) => (
     <LazyBoundary
-      title="Couldn't load usage"
-      label="Loading usage"
+      title={t("sidebar.usage.loadError")}
+      label={t("sidebar.usage.loading")}
       header={loadingHeader(showClose)}
     >
       <UsageMenuView
@@ -285,7 +290,7 @@ export function UsageMenu(props: UsageMenuProps) {
         aria-expanded={open()}
         aria-haspopup="dialog"
         aria-label={triggerTooltip()}
-        data-tooltip="Usage details"
+        data-tooltip={t("sidebar.usage.detailsTooltip")}
         data-tooltip-detail={apiKeyNote() ?? undefined}
       >
         <Show
@@ -293,7 +298,7 @@ export function UsageMenu(props: UsageMenuProps) {
           fallback={
             <span class={styles.entryRow}>
               <Gauge size={15} strokeWidth={1.85} class={styles.triggerFallbackIcon ?? ""} />
-              <span>Usage</span>
+              <span>{t("sidebar.usage.title")}</span>
             </span>
           }
         >
@@ -363,7 +368,7 @@ export function UsageMenu(props: UsageMenuProps) {
         id={popoverId}
         class={styles.popover}
         role="dialog"
-        aria-label="Usage"
+        aria-label={t("sidebar.usage.title")}
       >
         {() => panel(false)}
       </Popover>
@@ -376,7 +381,7 @@ export function UsageMenu(props: UsageMenuProps) {
           sheetEl = el;
         }}
         class={styles.sheet}
-        aria-label="Usage"
+        aria-label={t("sidebar.usage.title")}
         returnFocus={() => triggerEl}
         initialFocus={() =>
           openedByKeyboard() ? sheetEl?.querySelector<HTMLElement>(FIRST_MENU_ITEM) : undefined

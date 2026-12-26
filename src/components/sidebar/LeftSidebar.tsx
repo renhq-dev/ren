@@ -5,6 +5,7 @@ import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import type { createNewThreadStore } from "../../lib/threads/newThreadStore";
 import type { createDaemonStore } from "../../lib/daemon/daemon";
 import { chromeDragRegion } from "../../lib/platform/platform";
+import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending } from "../../lib/pending";
 import type { AppUpdatesStore, ManualCheckFeedback } from "../../lib/platform/appUpdates";
 import type { ReleaseMetadata } from "../../lib/platform/changelog";
@@ -78,6 +79,8 @@ interface LeftSidebarProps {
   onClick: (e: MouseEvent) => void;
 }
 
+const BRAND_NAME = "ren";
+
 export function LeftSidebar(props: LeftSidebarProps) {
   const chromeDrag = chromeDragRegion(document.documentElement.dataset.shell);
   const { layout, navigation, daemon, sidebar, newThread, usage, appUpdates } = untrack(() => ({
@@ -119,7 +122,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
       data-motion={layout.isMobile() ? layout.mobileLeftSidebarMotion() : undefined}
       role={layout.isMobile() && layout.leftSidebarVisible() ? "dialog" : undefined}
       aria-modal={layout.isMobile() && layout.leftSidebarVisible() ? "true" : undefined}
-      aria-label="Threads"
+      aria-label={t("sidebar.landmark.threads")}
       aria-hidden={layout.leftSidebarPresent() ? "false" : "true"}
       onClick={(e) => props.onClick(e)}
     >
@@ -131,10 +134,14 @@ export function LeftSidebar(props: LeftSidebarProps) {
           <LeftSidebarToggleButton layout={layout} open={layout.leftSidebarVisible()} />
         </Show>
         <div class={styles.paneHeaderMain}>
-          <span class={styles.brand} data-reconnecting={props.reconnecting ? "true" : undefined}>
-            ren
+          <span
+            class={styles.brand}
+            translate="no"
+            data-reconnecting={props.reconnecting ? "true" : undefined}
+          >
+            {BRAND_NAME}
             <span class={styles.brandBloom} aria-hidden="true">
-              ren
+              {BRAND_NAME}
             </span>
           </span>
           <div class={styles.paneHeaderEnd}>
@@ -271,8 +278,8 @@ export function LeftSidebar(props: LeftSidebarProps) {
             props.onOpenSettings(e.currentTarget, byKeyboard);
           }}
           onPointerEnter={() => void preloadSettings().catch(() => {})}
-          aria-label="Settings"
-          data-tooltip="Settings"
+          aria-label={t("sidebar.footer.settings")}
+          data-tooltip={t("sidebar.footer.settings")}
         >
           <Settings size={18} strokeWidth={2} />
         </Button>

@@ -1,3 +1,5 @@
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { moveListIndex } from "../interaction/listNav";
 
 export type HistoryTab = "archived" | "sessions";
@@ -62,10 +64,17 @@ export function describeHistoryOption(
     error?: string | null;
   },
   time: string,
+  translator: Translator = i18n(),
 ): { label: string; description: string } {
   const tag = option.accountTag?.trim() || null;
   const parts = [tag, ...option.details, time, option.unavailableReason, option.error].filter(
     (part): part is string => Boolean(part),
   );
-  return { label: `${option.action} ${option.title}`, description: parts.join(", ") };
+  return {
+    label: translator.t("switcher.history.optionLabel", {
+      action: option.action,
+      title: option.title,
+    }),
+    description: parts.join(translator.t("switcher.history.descriptionSeparator")),
+  };
 }

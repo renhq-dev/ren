@@ -35,6 +35,7 @@ import type {
   RecentSession,
 } from "../../lib/threads/archiveHistory";
 import { isCoarsePointer } from "../../lib/platform/media";
+import { i18n, t } from "../../lib/i18n/runtime";
 import { isImeComposing } from "../../lib/interaction/ime";
 import { createDeferredClose } from "../../lib/interaction/dialog";
 import { activateOnEnter } from "../../lib/interaction/heldEnter";
@@ -74,22 +75,16 @@ const SwitcherHistory = lazy(() => import("./SwitcherHistory"));
 
 type SwitcherTab = "active" | HistoryTab;
 
-const TABS: ReadonlyArray<{ id: SwitcherTab; label: string }> = [
-  { id: "active", label: "Active" },
-  { id: "archived", label: "Archived" },
-  { id: "sessions", label: "Sessions" },
-];
-
-const PLACEHOLDERS: Record<SwitcherTab, string> = {
-  active: "Search threads, folders, projects…",
-  archived: "Search archived threads and worktrees…",
-  sessions: "Search recent sessions…",
+const placeholderFor = (tab: SwitcherTab): string => {
+  if (tab === "archived") return t("switcher.search.placeholder.archived");
+  if (tab === "sessions") return t("switcher.search.placeholder.sessions");
+  return t("switcher.search.placeholder.active");
 };
 
-const SEARCH_LABELS: Record<SwitcherTab, string> = {
-  active: "Search threads, folders, projects, terminals, and actions",
-  archived: "Search archived threads and worktrees",
-  sessions: "Search recent sessions",
+const searchLabelFor = (tab: SwitcherTab): string => {
+  if (tab === "archived") return t("switcher.search.ariaLabel.archived");
+  if (tab === "sessions") return t("switcher.search.ariaLabel.sessions");
+  return t("switcher.search.ariaLabel.active");
 };
 
 interface SwitcherHistoryActions {
@@ -214,10 +209,15 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     (prev) => (props.open && !deferredClose.pending() ? props.items : prev),
     [],
   );
+  const tabs = createMemo<ReadonlyArray<{ id: SwitcherTab; label: string }>>(() => [
+    { id: "active", label: t("switcher.tabs.active") },
+    { id: "archived", label: t("switcher.tabs.archived") },
+    { id: "sessions", label: t("switcher.tabs.sessions") },
+  ]);
   const groups = createMemo<ReturnType<typeof searchQuickSwitcher>>(
     (prev) =>
       props.open && !deferredClose.pending()
-        ? searchQuickSwitcher(items(), query(), props.currentThreadId)
+        ? searchQuickSwitcher(items(), query(), props.currentThreadId, i18n())
         : prev,
     [],
   );
@@ -480,7 +480,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     const active = () => isActive(key);
     const status = () => {
       const current = item();
-      return current.kind === "thread" ? formatThreadStatusLabel(current.status) : null;
+      return current.kind === "thread" ? formatThreadStatusLabel(current.status, i18n()) : null;
     };
     const idle = () => {
       const current = item();
@@ -532,11 +532,15 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       >
         {renderLeading(item)}
         <span class={styles.title}>{item().title}</span>
-        <Show when={status()}>{(label) => <span class={styles.srOnly}>, {label()}</span>}</Show>
+        <Show when={status()}>
+          {(label) => (
+            <span class={styles.srOnly}>{t("switcher.sr.status", { status: label() })}</span>
+          )}
+        </Show>
         <Show when={item().detail}>
           {(detail) => (
             <>
-              <span class={styles.srOnly}>, </span>
+              <span class={styles.srOnly}>{t("switcher.sr.separator")}</span>
               <Show when={locationKind()} fallback={<span class={styles.detail}>{detail()}</span>}>
                 {(kind) => (
                   <span class={`${styles.detail} ${styles.location}`}>
@@ -551,7 +555,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
         <Show when={compactDetail()}>
           {(tiebreaker) => (
             <>
-              <span class={styles.srOnly}>, </span>
+              <span class={styles.srOnly}>{t("switcher.sr.separator")}</span>
               <span class={styles.phoneDetail}>{tiebreaker()}</span>
             </>
           )}
@@ -559,13 +563,13 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
         <Show when={shortId()}>
           {(id) => (
             <>
-              <span class={styles.srOnly}>, </span>
+              <span class={styles.srOnly}>{t("switcher.sr.separator")}</span>
               <span class={styles.shortId}>{id()}</span>
             </>
           )}
         </Show>
         <Show when={hostLabel()}>
-          <span class={styles.srOnly}>, </span>
+          <span class={styles.srOnly}>{t("switcher.sr.separator")}</span>
         </Show>
         <AccountTag
           class={`${styles.hostTag} ${item().detail || compactDetail() || shortId() ? "" : styles.hostTagEnd}`}
@@ -598,10 +602,10 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
         clear={props.isMobile ? "text" : "icon"}
         busy={tab() !== "active" && historyBusy().busy}
         busyShown={historyBusy().shown}
-        busyLabel="Searching"
+        busyLabel={t("switcher.search.searching")}
         role="combobox"
-        placeholder={PLACEHOLDERS[tab()]}
-        aria-label={SEARCH_LABELS[tab()]}
+        placeholder={placeholderFor(tab())}
+        aria-label={searchLabelFor(tab())}
         aria-expanded={controlledListId() ? "true" : "false"}
         aria-controls={controlledListId()}
         aria-autocomplete="list"
@@ -617,8 +621,8 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
             size="xs"
             class={styles.close}
             onClick={closeManual}
-            aria-label="Close quick switcher"
-            data-tooltip="Close"
+            aria-label={t("switcher.actions.closeLabel")}
+            data-tooltip={t("common.actions.close")}
           >
             <X size={16} strokeWidth={1.85} />
           </Button>
@@ -633,11 +637,11 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       >
         <Tabs
           variant="underline"
-          items={TABS}
+          items={tabs()}
           value={tab()}
           tabId={tabId}
           panelId={(id) => (id === tab() ? panelId(id) : undefined)}
-          aria-label="Search in"
+          aria-label={t("switcher.tabs.ariaLabel")}
           onChange={changeTab}
         />
       </div>
@@ -666,10 +670,12 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
           <Show
             when={results().length > 0}
             fallback={
-              <InlineEmpty detail={emptyHint()}>No matches for “{query().trim()}”</InlineEmpty>
+              <InlineEmpty detail={emptyHint()}>
+                {t("switcher.empty.noMatches", { query: query().trim() })}
+              </InlineEmpty>
             }
           >
-            <div id={listId} role="listbox" aria-label="Results">
+            <div id={listId} role="listbox" aria-label={t("switcher.results.ariaLabel")}>
               <Keyed each={groups()} by={(group) => group.id}>
                 {(group) => (
                   <div role="group" aria-label={group().label} class={styles.group}>
@@ -695,7 +701,10 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
             class={styles.historyPane}
             hidden={tab() === "active"}
           >
-            <LazyBoundary title="Couldn't load history" label="Loading history">
+            <LazyBoundary
+              title={t("switcher.history.loadError")}
+              label={t("switcher.history.loading")}
+            >
               <SwitcherHistory
                 {...props.history}
                 tab={historyTab()}
@@ -726,7 +735,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       initialFocus={() => (props.isMobile && isCoarsePointer() ? undefined : inputEl)}
       expandForKeyboard
       class={props.isMobile ? styles.sheet : styles.modal}
-      aria-label="Quick switcher"
+      aria-label={t("switcher.dialog.ariaLabel")}
       onClose={closeManual}
       onKeyDown={onKeyDown}
     >

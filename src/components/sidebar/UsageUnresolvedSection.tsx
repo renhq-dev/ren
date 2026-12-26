@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, createUniqueId, Show } from "solid-js";
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import type { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
+import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import { createDelayedPending } from "../../lib/pending";
 import {
@@ -74,7 +75,7 @@ function UnresolvedDetailBlock(props: {
               variant="secondary"
               onClick={(e) => onOpenHarness()?.(harnessId(), e.currentTarget, hostId())}
             >
-              Open harness
+              {t("sidebar.usage.openHarness")}
               <ArrowUpRight size={13} strokeWidth={1.85} aria-hidden="true" />
             </Button>
             <Button
@@ -84,7 +85,7 @@ function UnresolvedDetailBlock(props: {
               pending={retrySlow()}
               onClick={() => void onRefreshReport()(entryId())}
             >
-              Retry
+              {t("sidebar.actions.retry")}
             </Button>
           </div>
         </div>
@@ -195,7 +196,7 @@ export function UsageUnresolvedFooter(props: {
               </span>
               <span class={styles.unresolvedMeta}>
                 <StatusDot tone="warn" />
-                <span class={styles.unresolvedStatus}>No usage</span>
+                <span class={styles.unresolvedStatus}>{t("sidebar.usage.noUsage")}</span>
                 <DisclosureChevron open={expanded()} down />
               </span>
             </BaseButton>
@@ -232,7 +233,9 @@ export function UsageNotReportingSection(props: {
 
   return (
     <div class={styles.notReportingSection} data-not-reporting="true">
-      <SectionHeader class={styles.notReportingHeader}>Not reporting</SectionHeader>
+      <SectionHeader class={styles.notReportingHeader}>
+        {t("sidebar.usage.notReporting")}
+      </SectionHeader>
       <div class={styles.notReportingList}>
         <Keyed each={props.items} by={(entry) => entry.id}>
           {(entry) => {
@@ -299,8 +302,10 @@ export function UsageNotReportingSection(props: {
                     size="xs"
                     variant="ghost"
                     class={styles.notReportingJump}
-                    aria-label={`Open ${identity().accessibleLabel} harness`}
-                    data-tooltip="Open harness"
+                    aria-label={t("sidebar.usage.openHarnessAria", {
+                      harness: identity().accessibleLabel,
+                    })}
+                    data-tooltip={t("sidebar.usage.openHarness")}
                     onClick={(e) => onOpenHarness()?.(harnessId(), e.currentTarget, hostId())}
                   >
                     <ArrowUpRight size={14} strokeWidth={1.85} aria-hidden="true" />

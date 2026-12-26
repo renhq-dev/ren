@@ -1,0 +1,516 @@
+{
+  "rightSidebar.actions.retry": "Retry",
+  "rightSidebar.activity.noUpdates": "No updates",
+  "rightSidebar.activity.noUpdatesDetail": "This thread gets no updates from it",
+  "rightSidebar.activity.started": "Started",
+  "rightSidebar.activity.stop": "Stop",
+  "rightSidebar.activity.stopTarget": {
+    "message": "Stop {label}",
+    "description": "Accessible label for stopping a background work item",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Background work item label"
+      }
+    }
+  },
+  "rightSidebar.activity.stopping": {
+    "message": "Stopping {label}",
+    "description": "Accessible label while stopping a background work item",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Background work item label"
+      }
+    }
+  },
+  "rightSidebar.git.behind": {
+    "plural": {
+      "one": "{count} commit behind",
+      "other": "{count} commits behind"
+    },
+    "description": "Tooltip showing how many commits behind the branch is without a named base ref"
+  },
+  "rightSidebar.git.behindBase": {
+    "plural": {
+      "one": "{count} commit behind {base}",
+      "other": "{count} commits behind {base}"
+    },
+    "description": "Tooltip showing how many commits behind a base branch or ref the current branch is",
+    "placeholders": {
+      "base": {
+        "type": "string",
+        "description": "Short base branch or ref name"
+      }
+    }
+  },
+  "rightSidebar.git.behindSr": {
+    "message": ", {behind}",
+    "description": "Screen-reader suffix appended to a branch name showing how far behind it is",
+    "placeholders": {
+      "behind": {
+        "type": "string",
+        "description": "Localized behind-commits phrase"
+      }
+    }
+  },
+  "rightSidebar.git.behindSrWithDetail": {
+    "message": ", {behind}. {detail}",
+    "description": "Screen-reader suffix appended to a branch name with an auto-update warning detail",
+    "placeholders": {
+      "behind": {
+        "type": "string",
+        "description": "Localized behind-commits phrase"
+      },
+      "detail": {
+        "type": "string",
+        "description": "Localized auto-update warning detail"
+      }
+    }
+  },
+  "rightSidebar.git.branch": "Branch",
+  "rightSidebar.git.changes": "Changes",
+  "rightSidebar.git.changesDetailPair": {
+    "message": "{primary}, {secondary}",
+    "description": "Combines primary and secondary git change summary labels in a tooltip",
+    "placeholders": {
+      "primary": {
+        "type": "string",
+        "description": "Primary change summary"
+      },
+      "secondary": {
+        "type": "string",
+        "description": "Secondary change summary"
+      }
+    }
+  },
+  "rightSidebar.git.changesSinceLastCommit": "Changes since the last commit",
+  "rightSidebar.git.changesVsBase": {
+    "message": "Uncommitted and branch changes vs {base}",
+    "description": "Tooltip for the Changes row when comparing against a base ref",
+    "placeholders": {
+      "base": {
+        "type": "string",
+        "description": "Short base branch or ref name"
+      }
+    }
+  },
+  "rightSidebar.git.commits": "Commits",
+  "rightSidebar.git.commitsTooltip": "Commits on this branch",
+  "rightSidebar.git.copiedBranch": "Copied branch",
+  "rightSidebar.git.copyBranch": "Copy branch",
+  "rightSidebar.git.updateBlocked": "Uncommitted changes block auto-update",
+  "rightSidebar.instructions.afterReloadMeta": "Applies after reload",
+  "rightSidebar.instructions.afterReloadTooltip": "Added the next time this thread reloads",
+  "rightSidebar.instructions.liveTooltip": "Added when this thread last opened",
+  "rightSidebar.landmark": "Right sidebar",
+  "rightSidebar.location.copiedPath": "Copied path",
+  "rightSidebar.location.copyPath": "Copy path",
+  "rightSidebar.location.files": "Files",
+  "rightSidebar.location.host": "Host",
+  "rightSidebar.location.project": "Project",
+  "rightSidebar.location.revealFailed": "Couldn't reveal in Finder.",
+  "rightSidebar.location.revealInFinder": "Reveal in Finder",
+  "rightSidebar.prWake.link.viewCheckLog": {
+    "message": "View {name} log",
+    "description": "External link label to view a failed CI check log",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "CI check name"
+      }
+    }
+  },
+  "rightSidebar.prWake.link.viewComment": "View comment",
+  "rightSidebar.prWake.link.viewReview": "View review",
+  "rightSidebar.prWake.link.viewWorkflowRun": {
+    "message": "View {name} run",
+    "description": "External link label to view a GitHub Actions workflow run",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Workflow or post-merge target name"
+      }
+    }
+  },
+  "rightSidebar.prWake.partSeparator": ", ",
+  "rightSidebar.prWake.phrase.approved": "approved",
+  "rightSidebar.prWake.phrase.approvedBy": {
+    "message": "approved by {author}",
+    "description": "Folded PR wake summary clause for an approval by a reviewer",
+    "placeholders": {
+      "author": {
+        "type": "string",
+        "description": "Reviewer handle"
+      }
+    }
+  },
+  "rightSidebar.prWake.phrase.authorExcerpt": {
+    "message": "{author}: {excerpt}",
+    "description": "PR wake review or comment preview with author name",
+    "placeholders": {
+      "author": {
+        "type": "string",
+        "description": "Reviewer or commenter handle"
+      },
+      "excerpt": {
+        "type": "string",
+        "description": "Review or comment excerpt"
+      }
+    }
+  },
+  "rightSidebar.prWake.phrase.changesRequested": "changes requested",
+  "rightSidebar.prWake.phrase.changesRequestedBy": {
+    "message": "changes requested by {author}",
+    "description": "Folded PR wake summary clause for changes requested by a reviewer",
+    "placeholders": {
+      "author": {
+        "type": "string",
+        "description": "Reviewer handle"
+      }
+    }
+  },
+  "rightSidebar.prWake.phrase.checksPassed": "checks passed",
+  "rightSidebar.prWake.phrase.closed": "closed",
+  "rightSidebar.prWake.phrase.comment": "comment",
+  "rightSidebar.prWake.phrase.commentFrom": {
+    "message": "comment from {author}",
+    "description": "Folded PR wake summary clause for a comment by an author",
+    "placeholders": {
+      "author": {
+        "type": "string",
+        "description": "Commenter handle"
+      }
+    }
+  },
+  "rightSidebar.prWake.phrase.conflicts": "conflicts",
+  "rightSidebar.prWake.phrase.fromAuthor": {
+    "message": "From {author}",
+    "description": "PR wake review or comment preview when no excerpt text is present",
+    "placeholders": {
+      "author": {
+        "type": "string",
+        "description": "Reviewer or commenter handle"
+      }
+    }
+  },
+  "rightSidebar.prWake.phrase.merged": "merged",
+  "rightSidebar.prWake.phrase.mergedAsInline": {
+    "message": "merged as {sha}",
+    "description": "Inline clause showing the short merge commit SHA in an after-merge PR wake summary",
+    "placeholders": {
+      "sha": {
+        "type": "string",
+        "description": "Short commit SHA"
+      }
+    }
+  },
+  "rightSidebar.prWake.phrase.mergedAsSentence": {
+    "message": "Merged as {sha}",
+    "description": "Standalone sentence showing the short merge commit SHA in a PR wake summary",
+    "placeholders": {
+      "sha": {
+        "type": "string",
+        "description": "Short commit SHA"
+      }
+    }
+  },
+  "rightSidebar.prWake.phrase.noRunsAfterTimeout": {
+    "plural": {
+      "one": "No {target} run on {sha} after 30 minutes",
+      "other": "No {target} runs on {sha} after 30 minutes"
+    },
+    "allowMissingCount": true,
+    "description": "After-merge wake detail when expected post-merge checks never started within 30 minutes",
+    "placeholders": {
+      "target": {
+        "type": "string",
+        "description": "Formatted list of missing check or workflow names"
+      },
+      "sha": {
+        "type": "string",
+        "description": "Short merge commit SHA"
+      }
+    }
+  },
+  "rightSidebar.prWake.phrase.passedCount": {
+    "message": "{count} passed",
+    "description": "Count of passing CI checks in a PR wake preview",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of passed checks"
+      }
+    }
+  },
+  "rightSidebar.prWake.phrase.readyToMerge": "ready to merge",
+  "rightSidebar.prWake.phrase.review": "review",
+  "rightSidebar.prWake.phrase.reviewFrom": {
+    "message": "review from {author}",
+    "description": "Folded PR wake summary clause for a review by a reviewer",
+    "placeholders": {
+      "author": {
+        "type": "string",
+        "description": "Reviewer handle"
+      }
+    }
+  },
+  "rightSidebar.prWake.phrase.runningCount": {
+    "message": "{count} running",
+    "description": "Count of still-running CI checks in a PR wake preview",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of pending checks"
+      }
+    }
+  },
+  "rightSidebar.prWake.phrase.skippedCount": {
+    "message": "{count} skipped",
+    "description": "Count of skipped or neutral CI checks in a PR wake preview",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of skipped checks"
+      }
+    }
+  },
+  "rightSidebar.prWake.phrase.targetDidNotStart": {
+    "message": "{target} didn't start",
+    "description": "PR wake verb or preview clause when a post-merge check did not start",
+    "placeholders": {
+      "target": {
+        "type": "string",
+        "description": "Check or workflow name list"
+      }
+    }
+  },
+  "rightSidebar.prWake.phrase.targetFailed": {
+    "message": "{target} failed",
+    "description": "PR wake verb or preview clause when checks or a workflow failed",
+    "placeholders": {
+      "target": {
+        "type": "string",
+        "description": "Check or workflow name list"
+      }
+    }
+  },
+  "rightSidebar.prWake.phrase.targetFinished": {
+    "message": "{target} finished",
+    "description": "PR wake verb or preview clause when a workflow or post-merge check finished",
+    "placeholders": {
+      "target": {
+        "type": "string",
+        "description": "Check or workflow name list"
+      }
+    }
+  },
+  "rightSidebar.prWake.postMergeChecks": "post-merge checks",
+  "rightSidebar.prWake.verb.approved": "was approved",
+  "rightSidebar.prWake.verb.changesRequested": "has changes requested",
+  "rightSidebar.prWake.verb.closed": "was closed",
+  "rightSidebar.prWake.verb.failedCheck": "failed a check",
+  "rightSidebar.prWake.verb.failedChecks": "failed checks",
+  "rightSidebar.prWake.verb.gotComment": "got a comment",
+  "rightSidebar.prWake.verb.gotReview": "got a review",
+  "rightSidebar.prWake.verb.hasConflicts": "has conflicts",
+  "rightSidebar.prWake.verb.merged": "was merged",
+  "rightSidebar.prWake.verb.passedChecks": "passed checks",
+  "rightSidebar.prWake.verb.readyToMerge": "is ready to merge",
+  "rightSidebar.prWake.verb.stoppedWatching": "stopped watching",
+  "rightSidebar.prWatch.andMore": {
+    "plural": {
+      "one": "{first} and {count} more",
+      "other": "{first} and {count} more"
+    },
+    "description": "Compact list showing the first target name and count of remaining targets",
+    "placeholders": {
+      "first": {
+        "type": "string",
+        "description": "First check or workflow name"
+      }
+    }
+  },
+  "rightSidebar.prWatch.endReason.afterMerge": "post-merge checks finished",
+  "rightSidebar.prWatch.endReason.archived": "thread archived",
+  "rightSidebar.prWatch.endReason.closed": "closed",
+  "rightSidebar.prWatch.endReason.error": "error",
+  "rightSidebar.prWatch.endReason.merged": "merged",
+  "rightSidebar.prWatch.endReason.replaced": "replaced by a newer watch",
+  "rightSidebar.prWatch.endReason.stopped": "stopped",
+  "rightSidebar.prWatch.endReason.workflowFinished": "workflow finished",
+  "rightSidebar.prWatch.ended.plain": {
+    "message": "Watch ended, {reason}",
+    "description": "Label stating why a PR watch ended",
+    "placeholders": {
+      "reason": {
+        "type": "string",
+        "description": "Localized end reason"
+      }
+    }
+  },
+  "rightSidebar.prWatch.ended.withDetail": {
+    "message": "Watch ended, {reason}: {detail}",
+    "description": "Label stating why a PR watch ended with an error detail",
+    "placeholders": {
+      "reason": {
+        "type": "string",
+        "description": "Localized end reason"
+      },
+      "detail": {
+        "type": "string",
+        "description": "Error detail text"
+      }
+    }
+  },
+  "rightSidebar.prWatch.hostOffline": "This thread's host is offline.",
+  "rightSidebar.prWatch.listPair": {
+    "message": "{first} and {second}",
+    "description": "Joins two items or a comma-separated prefix and the final item in PR watch summaries",
+    "placeholders": {
+      "first": {
+        "type": "string",
+        "description": "First item or comma-separated leading items"
+      },
+      "second": {
+        "type": "string",
+        "description": "Final item"
+      }
+    }
+  },
+  "rightSidebar.prWatch.listSeparator": ", ",
+  "rightSidebar.prWatch.openOnGitHub": {
+    "message": "Open {label} on GitHub",
+    "description": "Accessible label for opening a watched pull request on GitHub",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Pull request number and title"
+      }
+    }
+  },
+  "rightSidebar.prWatch.state.changesRequested": "Changes requested",
+  "rightSidebar.prWatch.state.checkFailed": {
+    "message": "{name} failed",
+    "description": "Status word when a single check failed on a watched pull request",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Failed CI check name"
+      }
+    }
+  },
+  "rightSidebar.prWatch.state.checksFailed": {
+    "plural": {
+      "one": "{count} check failed",
+      "other": "{count} checks failed"
+    },
+    "description": "Status word when multiple checks failed on a watched pull request"
+  },
+  "rightSidebar.prWatch.state.checksRunning": "Checks running",
+  "rightSidebar.prWatch.state.conflicts": "Conflicts",
+  "rightSidebar.prWatch.state.couldNotRefresh": "Couldn't refresh",
+  "rightSidebar.prWatch.state.draft": "Draft",
+  "rightSidebar.prWatch.state.inReview": "In review",
+  "rightSidebar.prWatch.state.ready": "Ready",
+  "rightSidebar.prWatch.state.waitingAfterMerge": "Waiting after merge",
+  "rightSidebar.prWatch.state.waitingFor": {
+    "message": "Waiting for {target}",
+    "description": "Status word for a merged PR waiting on specific post-merge checks or workflows",
+    "placeholders": {
+      "target": {
+        "type": "string",
+        "description": "Formatted post-merge check or workflow target label"
+      }
+    }
+  },
+  "rightSidebar.prWatch.stopConfirm": {
+    "message": "Stop watching {label}?",
+    "description": "Confirmation accessible label when the stop-watching button is armed",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Truncated pull request label"
+      }
+    }
+  },
+  "rightSidebar.prWatch.stopFailed": {
+    "message": "Couldn't stop watching #{number}.",
+    "description": "Error banner shown when stopping a PR watch fails",
+    "placeholders": {
+      "number": {
+        "type": "string",
+        "description": "Pull request number without thousands separator"
+      }
+    }
+  },
+  "rightSidebar.prWatch.stopWatching": "Stop watching",
+  "rightSidebar.prWatch.stopWatchingTarget": {
+    "message": "Stop watching {label}",
+    "description": "Accessible label for stopping a PR watch",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Pull request number and title"
+      }
+    }
+  },
+  "rightSidebar.prWatch.stopping": {
+    "message": "Stopping {label}",
+    "description": "Accessible label while stopping a PR watch",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Pull request number and title"
+      }
+    }
+  },
+  "rightSidebar.prWatch.summary.ignores": {
+    "message": "Ignores {targets}",
+    "description": "PR watch rule summary line listing ignored checks or users",
+    "placeholders": {
+      "targets": {
+        "type": "string",
+        "description": "Formatted list of ignored entries"
+      }
+    }
+  },
+  "rightSidebar.prWatch.summary.noPostMergeChecks": "No post-merge checks found",
+  "rightSidebar.prWatch.summary.quietOnMerge": "Stops quietly on merge, wakes on close",
+  "rightSidebar.prWatch.summary.waitsAfterMerge": {
+    "message": "Waits for {target} after merge",
+    "description": "PR watch rule summary line naming post-merge checks or workflows being waited on",
+    "placeholders": {
+      "target": {
+        "type": "string",
+        "description": "Formatted workflow or post-merge check target label"
+      }
+    }
+  },
+  "rightSidebar.prWatch.summary.waitsPostMerge": "Waits for post-merge checks",
+  "rightSidebar.prWatch.summary.wakesOn": {
+    "message": "Wakes on {events}",
+    "description": "PR watch rule summary line listing events that wake the thread",
+    "placeholders": {
+      "events": {
+        "type": "string",
+        "description": "Formatted list of wake triggers"
+      }
+    }
+  },
+  "rightSidebar.prWatch.summary.wakesOnMergeOrClose": "Wakes and stops on merge or close",
+  "rightSidebar.prWatch.wakeWord.comments": "comments",
+  "rightSidebar.prWatch.wakeWord.conflicts": "conflicts",
+  "rightSidebar.prWatch.wakeWord.failures": "failures",
+  "rightSidebar.prWatch.wakeWord.finishedChecks": "finished checks",
+  "rightSidebar.prWatch.wakeWord.readyToMerge": "ready to merge",
+  "rightSidebar.prWatch.wakeWord.reviews": "reviews",
+  "rightSidebar.section.background": "Background",
+  "rightSidebar.section.git": "Git",
+  "rightSidebar.section.instructions": "Instructions",
+  "rightSidebar.section.location": "Location",
+  "rightSidebar.section.sameWorktree": "Same worktree",
+  "rightSidebar.section.subagentTree": "Subagent tree",
+  "rightSidebar.section.subscribedTo": "Subscribed to",
+  "rightSidebar.subagents.completed": "Completed"
+}

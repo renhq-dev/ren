@@ -1,5 +1,7 @@
 import type { WakeEvent, WatchedStatus } from "@ren/protocol/ren/pr-watch";
 import { describe, expect, it } from "vitest";
+import { catalog as pseudoCatalog } from "../i18n/generated/catalogs/en-XA.ts";
+import { createTranslator } from "../i18n/messages.ts";
 import { prWakeEvent as event } from "../../test/prWakeEvent";
 import { prWakeCards } from "./prWakeCards";
 import { must } from "../../test/assert";
@@ -250,5 +252,14 @@ describe("prWakeCards", () => {
     const result = prWakeCards({ events: [event("conflicts", 7, { title: "" })] }, () => status);
     expect(result[0]).toMatchObject({ title: "From status", glyph: "draft" });
     expect(must(prWakeCards({ events: [event("conflicts", 7, { title: "" })] })[0]).title).toBe("");
+
+    const pseudo = createTranslator({ locale: "en-XA", catalog: pseudoCatalog });
+    const [pseudoCard] = prWakeCards(
+      { events: [event("check_failed", 10, { check: check("test"), pending: 2 })] },
+      undefined,
+      pseudo,
+    );
+    expect(must(pseudoCard).verb).not.toBe("failed a check");
+    expect(must(pseudoCard).preview).not.toBe("test failed, 2 running");
   });
 });

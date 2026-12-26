@@ -1,4 +1,7 @@
 import { parseWakeMessageId } from "@ren/protocol/ren/pr-watch";
+import type { PlainMessageKey } from "../i18n/generated/types.ts";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { readRecord } from "../records";
 
 interface PrWatchToolItem {
@@ -13,14 +16,26 @@ function isWatchPullRequestTool(item: PrWatchToolItem): boolean {
   return item.name === "mcp__ren__watch_pull_request" || item.name === "ren_watch_pull_request";
 }
 
-export function joinList(items: readonly string[]): string {
+export function joinList(items: readonly string[], translator: Translator = i18n()): string {
   if (items.length <= 1) return items[0] ?? "";
-  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+  return translator.t("rightSidebar.prWatch.listPair", {
+    first: items.slice(0, -1).join(translator.t("rightSidebar.prWatch.listSeparator")),
+    second: items[items.length - 1] ?? "",
+  });
 }
 
-export function targetLabel(names: readonly string[]): string {
-  if (names.length <= 2) return names.join(" and ");
-  return `${names[0]} and ${names.length - 1} more`;
+export function targetLabel(names: readonly string[], translator: Translator = i18n()): string {
+  if (names.length <= 1) return names[0] ?? "";
+  if (names.length === 2) {
+    return translator.t("rightSidebar.prWatch.listPair", {
+      first: names[0] ?? "",
+      second: names[1] ?? "",
+    });
+  }
+  return translator.t("rightSidebar.prWatch.andMore", {
+    first: names[0] ?? "",
+    count: names.length - 1,
+  });
 }
 
 export function prUrlOf(repo: string, number: number): string {
@@ -44,12 +59,19 @@ export interface PrWatchStepState {
 
 export type PrWatchLookup = (watchId: string) => PrWatchStepState | null;
 
-const WAKE_WORDS: [kind: string, words: string[]][] = [
-  ["check_failed", ["failures"]],
-  ["checks_finished", ["finished checks"]],
-  ["review_or_comment", ["reviews", "comments"]],
-  ["ready_to_merge", ["ready to merge"]],
-  ["conflicts", ["conflicts"]],
+type ZeroArgKey = {
+  [K in PlainMessageKey]: K extends `rightSidebar.prWatch.${string}` ? K : never;
+}[PlainMessageKey];
+
+const WAKE_WORD_KEYS: readonly [kind: string, keys: readonly ZeroArgKey[]][] = [
+  ["check_failed", ["rightSidebar.prWatch.wakeWord.failures"]],
+  ["checks_finished", ["rightSidebar.prWatch.wakeWord.finishedChecks"]],
+  [
+    "review_or_comment",
+    ["rightSidebar.prWatch.wakeWord.reviews", "rightSidebar.prWatch.wakeWord.comments"],
+  ],
+  ["ready_to_merge", ["rightSidebar.prWatch.wakeWord.readyToMerge"]],
+  ["conflicts", ["rightSidebar.prWatch.wakeWord.conflicts"]],
 ];
 
 interface WatchRules {
@@ -59,46 +81,75 @@ interface WatchRules {
   afterMerge: readonly string[] | null;
 }
 
-export function watchSummary(rules: WatchRules): string[] {
-  const words = WAKE_WORDS.filter(([kind]) => rules.wakeOn.includes(kind)).flatMap(
-    ([, entry]) => entry,
+export function watchSummary(rules: WatchRules, translator: Translator = i18n()): string[] {
+  const words = WAKE_WORD_KEYS.filter(([kind]) => rules.wakeOn.includes(kind)).flatMap(([, keys]) =>
+    keys.map((key) => translator.formatKey(key)),
   );
-  const quiet = "Stops quietly on merge, wakes on close";
-  const lines = words.length > 0 ? [`Wakes on ${joinList(words)}`] : [];
+  const quiet = translator.t("rightSidebar.prWatch.summary.quietOnMerge");
+  const wakesAndStops = translator.t("rightSidebar.prWatch.summary.wakesOnMergeOrClose");
+  const lines =
+    words.length > 0
+      ? [
+          translator.t("rightSidebar.prWatch.summary.wakesOn", {
+            events: joinList(words, translator),
+          }),
+        ]
+      : [];
   if (rules.wakeOn.includes("after_merge")) {
-    if (rules.afterMerge === null) lines.push("Waits for post-merge checks");
+    if (rules.afterMerge === null)
+      lines.push(translator.t("rightSidebar.prWatch.summary.waitsPostMerge"));
     else if (rules.afterMerge.length > 0)
-      lines.push(`Waits for ${targetLabel(rules.afterMerge)} after merge`);
+      lines.push(
+        translator.t("rightSidebar.prWatch.summary.waitsAfterMerge", {
+          target: targetLabel(rules.afterMerge, translator),
+        }),
+      );
     else
       lines.push(
-        rules.wakeOn.includes("merged_or_closed") ? "Wakes and stops on merge or close" : quiet,
-        "No post-merge checks found",
+        rules.wakeOn.includes("merged_or_closed") ? wakesAndStops : quiet,
+        translator.t("rightSidebar.prWatch.summary.noPostMergeChecks"),
       );
   } else if (rules.wakeOn.includes("workflow_finished") && rules.workflow) {
-    lines.push(`Waits for ${rules.workflow} after merge`);
+    lines.push(
+      translator.t("rightSidebar.prWatch.summary.waitsAfterMerge", { target: rules.workflow }),
+    );
   } else if (rules.wakeOn.includes("merged_or_closed")) {
-    lines.push("Wakes and stops on merge or close");
+    lines.push(wakesAndStops);
   } else {
     lines.push(quiet);
   }
-  if (rules.ignore.length > 0) lines.push(`Ignores ${joinList(rules.ignore)}`);
+  if (rules.ignore.length > 0)
+    lines.push(
+      translator.t("rightSidebar.prWatch.summary.ignores", {
+        targets: joinList(rules.ignore, translator),
+      }),
+    );
   return lines;
 }
 
-const END_WORDS: Record<string, string> = {
-  merged: "merged",
-  closed: "closed",
-  workflow_finished: "workflow finished",
-  after_merge: "post-merge checks finished",
-  stopped: "stopped",
-  archived: "thread archived",
-  replaced: "replaced by a newer watch",
-  error: "error",
-};
+const END_REASON_KEYS = new Map<string, ZeroArgKey>([
+  ["merged", "rightSidebar.prWatch.endReason.merged"],
+  ["closed", "rightSidebar.prWatch.endReason.closed"],
+  ["workflow_finished", "rightSidebar.prWatch.endReason.workflowFinished"],
+  ["after_merge", "rightSidebar.prWatch.endReason.afterMerge"],
+  ["stopped", "rightSidebar.prWatch.endReason.stopped"],
+  ["archived", "rightSidebar.prWatch.endReason.archived"],
+  ["replaced", "rightSidebar.prWatch.endReason.replaced"],
+  ["error", "rightSidebar.prWatch.endReason.error"],
+]);
 
-export function watchEndedLabel(reason: string | null, detail: string | null = null): string {
-  const word = END_WORDS[reason ?? "stopped"] ?? "stopped";
-  return `Watch ended, ${reason === "error" && detail ? `${word}: ${detail}` : word}`;
+export function watchEndedLabel(
+  reason: string | null,
+  detail: string | null = null,
+  translator: Translator = i18n(),
+): string {
+  const key =
+    END_REASON_KEYS.get(reason ?? "stopped") ?? ("rightSidebar.prWatch.endReason.stopped" as const);
+  const word = translator.formatKey(key);
+  if (reason === "error" && detail) {
+    return translator.t("rightSidebar.prWatch.ended.withDetail", { reason: word, detail });
+  }
+  return translator.t("rightSidebar.prWatch.ended.plain", { reason: word });
 }
 
 export interface PrWatchCall {

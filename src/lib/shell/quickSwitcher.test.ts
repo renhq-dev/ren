@@ -1,5 +1,7 @@
 import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
 import { describe, expect, it } from "vitest";
+import { catalog as pseudoCatalog } from "../i18n/generated/catalogs/en-XA.ts";
+import { createTranslator } from "../i18n/messages.ts";
 import type { LocationKind } from "../locations/location";
 import { buildNewThreadCatalog } from "../locations/locationCatalog";
 import {
@@ -517,5 +519,75 @@ describe("quickSwitcher", () => {
       expect(must(matches[0]).compactDetail).toBe(must(matches[0]).shortId);
       expect(must(matches[1]).compactDetail).toBe(must(matches[1]).shortId);
     }
+  });
+
+  it("retains canonical English keyword matches under en-XA and keeps group IDs stable", () => {
+    const pseudo = createTranslator({ locale: "en-XA", catalog: pseudoCatalog });
+    const root = makeThread("root", { title: "Auth overhaul", updatedAt: at(10) });
+    const child = makeThread("child", {
+      title: "Fix auth",
+      labels: { "ren.parent-agent-id": "root" },
+      updatedAt: at(11),
+    });
+    const other = makeThread("other", { title: "Other work", updatedAt: at(9) });
+    const sharedInput = {
+      sections: buildSidebarSections([root, child, other], [], {
+        ...DEFAULT_SIDEBAR_STATE,
+        folders: [{ id: "f1", name: "Work" }],
+        agentFolders: { other: "f1" },
+      }),
+      threadFolders: { other: "f1" },
+      catalog: buildNewThreadCatalog([], [], [root, child, other]),
+      harnessSubagentsFor: (id: string) =>
+        id === "root"
+          ? [
+              {
+                id: "h1",
+                title: "Explore oauth",
+                subtitle: null,
+                status: "completed" as const,
+                cwd: null,
+                provider: "claude",
+                model: null,
+                createdAt: at(12),
+              },
+            ]
+          : [],
+      terminals: [makeTerminal("t1", "main", { title: "dev shell" })],
+      hasRightSidebarContent: true,
+      hasGit: true,
+    };
+
+    const enItems = buildQuickSwitcherItems(sharedInput);
+    const pseudoItems = buildQuickSwitcherItems({ ...sharedInput, translator: pseudo });
+
+    const enSuggested = searchQuickSwitcher(enItems, "", "root");
+    const pseudoSuggested = searchQuickSwitcher(pseudoItems, "", "root", pseudo);
+    expect(pseudoSuggested.map((g) => g.id)).toEqual(enSuggested.map((g) => g.id));
+    expect(pseudoSuggested.map((g) => g.label)).not.toEqual(enSuggested.map((g) => g.label));
+
+    const pseudoResults = searchQuickSwitcher(pseudoItems, "settings", "root", pseudo);
+    expect(must(pseudoResults[0]).id).toBe("results");
+    expect(must(pseudoResults[0]).label).not.toBe("Results");
+
+    const matchKeys = (query: string) =>
+      searchQuickSwitcher(pseudoItems, query, "root", pseudo).flatMap((g) =>
+        g.items.map((item) => item.key),
+      );
+
+    expect(matchKeys("Settings")).toContain("action:openSettings");
+    expect(matchKeys("Profile")).toContain("action:openSettings");
+    expect(matchKeys("Schedules")).toContain("action:openSchedules");
+    expect(matchKeys("Cron")).toContain("action:openSchedules");
+    expect(matchKeys("Details")).toContain("action:focusDetails");
+    expect(matchKeys("Inspector")).toContain("action:focusDetails");
+    expect(matchKeys("Git")).toContain("action:openGitChanges");
+    expect(matchKeys("Terminal")).toEqual(
+      expect.arrayContaining(["terminal:t1", "action:openTerminals"]),
+    );
+    expect(matchKeys("Subagent")).toContain("harness:root:h1");
+
+    expect(find(pseudoItems, "action:openSettings")?.title).not.toBe("Settings");
+    expect(find(pseudoItems, "folder:f1")?.detail).not.toBe("1 thread");
   });
 });

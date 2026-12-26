@@ -16,6 +16,7 @@ import {
   stopConfirmKey,
 } from "../../lib/threads/activeWork";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
@@ -81,7 +82,7 @@ export function ThreadRow(props: ThreadRowProps) {
       style={clampedDepth() > 0 ? { "--tree-depth": String(clampedDepth()) } : undefined}
       aria-current={props.active ? "page" : undefined}
       data-tooltip={threadDisplayName(props.node.thread)}
-      data-tooltip-detail={props.quiet ? "This thread gets no updates from it" : undefined}
+      data-tooltip-detail={props.quiet ? t("rightSidebar.activity.noUpdatesDetail") : undefined}
       data-tooltip-overflow={props.quiet ? undefined : "true"}
       data-thread-id={props.active || directSelect() ? undefined : threadId()}
       onClick={(e) => {
@@ -106,7 +107,11 @@ export function ThreadRow(props: ThreadRowProps) {
           {threadDisplayName(props.node.thread)}
         </span>
         <Show when={props.quiet}>
-          <span class={styles.navQuiet} role="img" aria-label="No updates">
+          <span
+            class={styles.navQuiet}
+            role="img"
+            aria-label={t("rightSidebar.activity.noUpdates")}
+          >
             <BellOff size={14} strokeWidth={1.85} aria-hidden="true" />
           </span>
         </Show>
@@ -335,7 +340,11 @@ function BackgroundRow(props: BackgroundRowProps) {
   const confirming = () => armed() || stopping();
   const startedAt = () => formatFullTimestamp(it().startedAt);
   const stopLabel = () =>
-    stopping() ? `Stopping ${label()}` : armed() ? formatStopConfirmLabel(it()) : `Stop ${label()}`;
+    stopping()
+      ? t("rightSidebar.activity.stopping", { label: label() })
+      : armed()
+        ? formatStopConfirmLabel(it())
+        : t("rightSidebar.activity.stopTarget", { label: label() });
   const commandTooltip = () => {
     if (confirming()) return undefined;
     const raw = it().command?.trim() ?? "";
@@ -364,7 +373,7 @@ function BackgroundRow(props: BackgroundRowProps) {
             armed={armed()}
             stopping={stopping()}
             aria-label={stopLabel()}
-            data-tooltip={confirming() ? undefined : "Stop"}
+            data-tooltip={confirming() ? undefined : t("rightSidebar.activity.stop")}
             onClick={() => confirm().press(stopConfirmKey(it()))}
             onBlur={() => confirm().blur()}
           />
@@ -380,7 +389,7 @@ function BackgroundRow(props: BackgroundRowProps) {
         </span>
         <span
           class={styles.bgAge}
-          data-tooltip={startedAt() ? "Started" : undefined}
+          data-tooltip={startedAt() ? t("rightSidebar.activity.started") : undefined}
           data-tooltip-detail={startedAt()}
         >
           {formatBgWorkAge(it().startedAt, props.nowMs())}

@@ -2,6 +2,7 @@ import { createMemo, Match, Show, Switch } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import X from "lucide-solid/icons/x";
 import { createCopyFeedback } from "../../lib/copyFeedback";
+import { t } from "../../lib/i18n/runtime";
 import {
   focusablesInScope,
   focusFirstAvailable,
@@ -198,8 +199,8 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
       version: current.notes.version,
       subtitle:
         totalCount === 0
-          ? "Release notes"
-          : `${totalCount} ${totalCount === 1 ? "change" : "changes"}`,
+          ? t("sidebar.update.releaseNotes")
+          : t("sidebar.update.changeCount", { count: totalCount }),
     };
   });
 
@@ -212,10 +213,10 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
         role: "alert",
         title: current.title,
         detail: current.detail,
-        dismissLabel: "Dismiss update status",
+        dismissLabel: t("sidebar.update.dismissStatus"),
         onDismiss: () => onDismissError()?.(),
         primaryAction: {
-          label: "Retry",
+          label: t("sidebar.actions.retry"),
           variant: "secondary",
           onClick: () => onRetryCheck()?.(),
         },
@@ -229,7 +230,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
       tone: card.tone,
       title: card.title,
       detail: card.detail,
-      dismissLabel: "Dismiss update",
+      dismissLabel: t("sidebar.update.dismissUpdate"),
       onDismiss: () => onDismiss()?.(),
       command: card.command ?? undefined,
       downloading: showNativeDownloading(),
@@ -269,13 +270,13 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
             <Match when={current().kind === "checking"}>
               <div class={styles.statusRow} role="status">
                 <Spinner size={12} />
-                <span>Checking for updates…</span>
+                <span>{t("sidebar.update.checking")}</span>
               </div>
             </Match>
             <Match when={current().kind === "up-to-date"}>
               <div class={styles.statusRow} role="status">
                 <Check size={12} strokeWidth={2} class={styles.statusOk ?? ""} aria-hidden="true" />
-                <span>Up to date</span>
+                <span>{t("sidebar.update.upToDate")}</span>
               </div>
             </Match>
             <Match when={whatsNewModel()}>
@@ -284,7 +285,9 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                   <div class={styles.whatsNewMain}>
                     <StatusDot tone="success" class={styles.dot} />
                     <div class={styles.whatsNewText}>
-                      <span class={styles.whatsNewTitle}>Updated to v{entry().version}</span>
+                      <span class={styles.whatsNewTitle}>
+                        {t("sidebar.update.updatedToVersion", { version: entry().version })}
+                      </span>
                       <span class={styles.whatsNewSub}>{entry().subtitle}</span>
                     </div>
                   </div>
@@ -295,15 +298,15 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                       class={styles.whatsNewView}
                       onClick={(e) => onOpenWhatsNew()?.(e.currentTarget)}
                     >
-                      View
+                      {t("sidebar.update.viewWhatsNew")}
                     </Button>
                     <Button
                       icon
                       size="xs"
                       variant="ghost"
                       class={styles.whatsNewDismiss}
-                      aria-label="Dismiss what's new"
-                      data-tooltip="Dismiss"
+                      aria-label={t("sidebar.update.dismissWhatsNew")}
+                      data-tooltip={t("sidebar.update.dismiss")}
                       onClick={(e) => dismissWithHandoff(e.currentTarget, onDismissWhatsNew())}
                     >
                       <X size={13} strokeWidth={1.85} />
@@ -326,7 +329,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                       variant="ghost"
                       class={styles.dismiss}
                       aria-label={card().dismissLabel}
-                      data-tooltip="Dismiss"
+                      data-tooltip={t("sidebar.update.dismiss")}
                       onClick={(e) => dismissWithHandoff(e.currentTarget, card().onDismiss)}
                     >
                       <X size={13} strokeWidth={1.85} />
@@ -343,8 +346,8 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                         </code>
                         <CopyButton
                           text={command()}
-                          label="Copy"
-                          aria-label={`Copy ${command()}`}
+                          label={t("common.actions.copy")}
+                          aria-label={t("sidebar.update.copyCommand", { command: command() })}
                           feedback={copy}
                           copyKey="command"
                           class={styles.commandCopy}
@@ -354,7 +357,7 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
                   </Show>
                   <Show when={card().downloading}>
                     <p class={styles.progress} role="status">
-                      Downloading…
+                      {t("sidebar.update.downloading")}
                     </p>
                   </Show>
                   <Show when={card().error}>
