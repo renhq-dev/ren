@@ -1,4 +1,5 @@
 import type { HarnessSubagentInfo } from "../daemon/daemon";
+import { isInsideSurrogatePair } from "../records";
 import type { PlainMessageKey } from "../i18n/generated/types.ts";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
@@ -589,13 +590,6 @@ export function buildQuickSwitcherItems(input: QuickSwitcherInput): QuickSwitche
     ...buildTerminalItems(input.terminals, translator, input.hostLabelFor),
     ...buildActionItems(input, translator),
   ];
-}
-
-function isInsideSurrogatePair(text: string, index: number): boolean {
-  if (index <= 0 || index >= text.length) return false;
-  const prev = text.charCodeAt(index - 1);
-  const next = text.charCodeAt(index);
-  return prev >= 0xd800 && prev <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
 }
 
 function prevCodePointString(text: string, index: number): string {

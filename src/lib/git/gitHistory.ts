@@ -286,6 +286,108 @@ interface CommitSelection {
   total: number;
 }
 
+export function createHeldRail<T>(options: {
+  live: Accessor<T>;
+  initial: T;
+  structureOf: (value: T) => string;
+  canHold: (prev: T, live: T) => boolean;
+  resetHoldWhen?: Accessor<boolean>;
+}) {
+  const [railPointerInside, setRailPointerInside] = createSignal(false);
+  const [railFocusInside, setRailFocusInside] = createSignal(false);
+  const [applyVersion, setApplyVersion] = createSignal(0);
+  const railEngaged = createMemo(() => railPointerInside() || railFocusInside());
+  const clearHold = () => {
+    setRailPointerInside(false);
+    setRailFocusInside(false);
+  };
+
+  if (options.resetHoldWhen) {
+    const shouldReset = createMemo(options.resetHoldWhen);
+    createEffect(
+      on(shouldReset, (reset) => {
+        if (reset) clearHold();
+      }),
+    );
+  }
+
+  const state = createMemo<{
+    value: T;
+    structure: string;
+    appliedVersion: number;
+    pending: boolean;
+  }>(
+    (prev) => {
+      const live = options.live();
+      const version = applyVersion();
+      const engaged = railEngaged();
+      const liveStructure = options.structureOf(live);
+
+      if (
+        !engaged ||
+        !options.canHold(prev.value, live) ||
+        prev.appliedVersion !== version ||
+        liveStructure === prev.structure
+      ) {
+        return {
+          value: live,
+          structure: liveStructure,
+          appliedVersion: version,
+          pending: false,
+        };
+      }
+
+      return {
+        value: prev.value,
+        structure: prev.structure,
+        appliedVersion: version,
+        pending: true,
+      };
+    },
+    {
+      value: options.initial,
+      structure: "",
+      appliedVersion: 0,
+      pending: false,
+    },
+  );
+
+  const hasPending = createMemo(() => state().pending);
+
+  return {
+    shown: () => state().value,
+    hasPending,
+    applyPending: () => setApplyVersion((v) => v + 1),
+    clearHold,
+    setRailPointerInside,
+    setRailFocusInside,
+  };
+}
+
+export function pickCommit(
+  commits: readonly GitCommit[] | null,
+  sha: string | null,
+  isMobile: boolean,
+): GitCommit | null {
+  if (sha) return commits?.find((entry) => entry.sha === sha) ?? null;
+  if (!isMobile && commits) {
+    return commits.find((entry) => entry.isOnBase === false) ?? commits.at(0) ?? null;
+  }
+  return null;
+}
+
+export function resolveCommitFileSelection(
+  files: readonly { path: string }[],
+  viewPath: string | null,
+  isMobile: boolean,
+): { path: string | null; single: boolean; index: number; total: number } {
+  const single = files.length === 1;
+  const picked = files.find((file) => file.path === viewPath)?.path ?? null;
+  const path = picked ?? (single && !isMobile ? (files[0]?.path ?? null) : null);
+  const index = path === null ? -1 : files.findIndex((file) => file.path === path);
+  return { path, single, index, total: files.length };
+}
+
 export function resolveCommitSelection(
   commits: readonly GitCommit[] | null,
   view: { sha: string | null; path: string | null },
@@ -293,18 +395,11 @@ export function resolveCommitSelection(
   order: DiffOrderMode | OrderDiffOptions = "smart",
   layout: DiffLayoutMode = "list",
 ): CommitSelection {
-  let commit: GitCommit | null = null;
-  if (view.sha) commit = commits?.find((entry) => entry.sha === view.sha) ?? null;
-  else if (!isMobile && commits)
-    commit = commits.find((entry) => entry.isOnBase === false) ?? commits.at(0) ?? null;
+  const commit = pickCommit(commits, view.sha, isMobile);
   const orderOptions = typeof order === "string" ? { mode: order } : order;
   const ordered = commit ? orderDiffFiles(commit.files, orderOptions) : null;
   const files = ordered ? orderFilesForLayout(ordered, layout, orderOptions.mode) : [];
-  const single = files.length === 1;
-  const picked = files.find((file) => file.path === view.path)?.path ?? null;
-  const path = picked ?? (single && !isMobile ? (files[0]?.path ?? null) : null);
-  const index = path === null ? -1 : files.findIndex((file) => file.path === path);
-  return { commit, files, path, single, index, total: files.length };
+  return { commit, files, ...resolveCommitFileSelection(files, view.path, isMobile) };
 }
 
 export function stepCommitFile(

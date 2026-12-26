@@ -7,19 +7,11 @@ import {
   onMount,
   Show,
 } from "solid-js";
-import {
-  dismissFloatingNotice,
-  dismissSwipedFloatingNotice,
-  focusablesInScope,
-  focusFirstAvailable,
-} from "../../lib/interaction/focusHandoff";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
-import { createDelayedPending, RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
-import { createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { onSurfaceChange } from "../../lib/surface";
 import { createKeybarState } from "../../lib/terminals/terminalKeybar";
@@ -40,8 +32,7 @@ import {
   loadTerminalRenderer,
   type TerminalRenderer,
 } from "../../lib/terminals/terminalRenderer";
-import { NoticeDismiss } from "../ui/Callout";
-import { FloatingNotice, LoadingPane, NoticeAction } from "../ui/States";
+import { LoadingPane } from "../ui/States";
 import { TerminalKeybar } from "./TerminalKeybar";
 import styles from "./TerminalDialog.module.css";
 
@@ -58,14 +49,6 @@ interface TerminalCanvasProps {
   onExitFocus?: () => void;
   onFocusChange?: (focused: boolean) => void;
   onPaneNotice?: (notice: TerminalPaneNotice | null) => void;
-}
-
-interface StandaloneNotice {
-  message: string;
-  danger?: boolean;
-  busy?: boolean;
-  action?: { label: string; run: () => void };
-  dismiss?: () => void;
 }
 
 type CreateRenderer = Awaited<ReturnType<typeof loadTerminalRenderer>>;
@@ -91,14 +74,9 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
   const escapeCloses = createMemo(() => Boolean(props.escapeCloses));
   const onExitFocus = createMemo(() => props.onExitFocus);
   const onFocusChange = createMemo(() => props.onFocusChange);
-  const hosted = createMemo(() => Boolean(props.onPaneNotice));
   const hintId = createUniqueId();
   let hostEl!: HTMLDivElement;
   let hintEl: HTMLSpanElement | undefined;
-  const offline = createDelayedPending(
-    () => !hosted() && props.open && !props.client,
-    RECONNECT_NOTICE_DELAY_MS,
-  );
   const send = (message: Parameters<RenDaemonClient["sendTerminalInput"]>[1]) => {
     try {
       props.client?.sendTerminalInput(props.terminalId, message);
@@ -158,40 +136,6 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     };
   });
   createTerminalPaneNoticeSync(paneNotice, () => props.onPaneNotice);
-
-  const standaloneNotice = createMemo<StandaloneNotice | null>(() => {
-    if (hosted()) return null;
-    if (!props.client) {
-      return offline() ? { message: t("chrome.notice.reconnecting"), busy: true } : null;
-    }
-    const current = paneNotice();
-    if (!current) return null;
-    if (current.kind === "error") {
-      return {
-        message: current.message,
-        danger: true,
-        ...(current.retry
-          ? { action: { label: t("terminals.actions.retry"), run: current.retry } }
-          : {}),
-      };
-    }
-    return {
-      message: current.message,
-      ...(current.dismiss ? { dismiss: current.dismiss } : {}),
-    };
-  });
-  const standalonePresence = createPresenceValue(standaloneNotice, PRESENCE_EXIT_MS);
-  const onStandaloneDismiss = createMemo<((noticeEl?: HTMLElement) => void) | undefined>(() => {
-    const dismiss = standalonePresence.value()?.dismiss;
-    if (!dismiss) return undefined;
-    return (el) => {
-      const exit = onExitFocus();
-      dismissSwipedFloatingNotice(el, dismiss, (scope) => {
-        if (exit) exit();
-        else if (scope) focusFirstAvailable(focusablesInScope(scope));
-      });
-    };
-  });
 
   let frame = 0;
   let lastFitWidth = 0;
@@ -368,49 +312,6 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
         />
         <Show when={!revealed()}>
           <LoadingPane class={styles.replay} label={t("terminals.loading.single")} />
-        </Show>
-        <Show when={!hosted()}>
-          <div class={styles.notices}>
-            <Show when={standalonePresence.value()}>
-              {(current) => (
-                <FloatingNotice
-                  danger={current().danger}
-                  busy={current().busy}
-                  state={standalonePresence.visible() ? "open" : "closed"}
-                  animated={standalonePresence.animated()}
-                  inert={standalonePresence.exiting()}
-                  onDismiss={onStandaloneDismiss()}
-                  action={
-                    <>
-                      <Show when={current().action}>
-                        {(action) => (
-                          <NoticeAction danger={current().danger} onClick={() => action().run()}>
-                            {action().label}
-                          </NoticeAction>
-                        )}
-                      </Show>
-                      <Show when={current().dismiss}>
-                        {(dismiss) => (
-                          <NoticeDismiss
-                            aria-label={t("terminals.actions.dismissNotice")}
-                            onClick={(e) => {
-                              const exit = onExitFocus();
-                              dismissFloatingNotice(e, dismiss(), (scope) => {
-                                if (exit) exit();
-                                else if (scope) focusFirstAvailable(focusablesInScope(scope));
-                              });
-                            }}
-                          />
-                        )}
-                      </Show>
-                    </>
-                  }
-                >
-                  {current().message}
-                </FloatingNotice>
-              )}
-            </Show>
-          </div>
         </Show>
       </div>
       <Show when={props.keybar}>

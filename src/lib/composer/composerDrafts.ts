@@ -1,9 +1,9 @@
-import { batch, createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
+import { batch, createMemo, createSignal, type Accessor } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
 import { readStoredItem, writeStoredItem } from "../platform/browserStorage";
-import { isRecord } from "../records";
+import { isInsideSurrogatePair, isRecord, isSafeRecordKey } from "../records";
 import {
   attachFiles,
   attachImages,
@@ -28,24 +28,6 @@ import { isImageQueueAttachment, mergeQueueAttachments, type QueueAttachment } f
 const DRAFTS_STORAGE_KEY = "ren.drafts.v1";
 const MAX_STORED_DRAFTS = 50;
 const MAX_DRAFT_CHARS = 32_768;
-const FORBIDDEN_DRAFT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-
-function isSafeDraftKey(key: string): boolean {
-  const trimmed = key.trim();
-  if (!trimmed) return false;
-  return (
-    !FORBIDDEN_DRAFT_KEYS.has(key) &&
-    !FORBIDDEN_DRAFT_KEYS.has(trimmed) &&
-    !(key in Object.prototype)
-  );
-}
-
-function isInsideSurrogatePair(text: string, index: number): boolean {
-  if (index <= 0 || index >= text.length) return false;
-  const prev = text.charCodeAt(index - 1);
-  const next = text.charCodeAt(index);
-  return prev >= 0xd800 && prev <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
-}
 
 function sliceUtf16Safe(text: string, maxLength: number): string {
   if (text.length <= maxLength) return text;
@@ -108,7 +90,8 @@ export interface ThreadDraft extends FileDraft, DraftContent {
 export interface NewThreadDraftSource extends FileDraft {
   sessionId: number;
   text: string;
-  onTextChange: (text: string) => void;
+  mentions?: DraftMentionBinding[];
+  onTextChange: (text: string, mentions?: DraftMentionBinding[]) => void;
   onError: (message: string | null) => void;
   onUpdateFiles: (updater: (draft: FileDraft) => FileDraft, sessionId: number) => void;
   isUploadPending: (uploadId: string) => boolean;
@@ -330,7 +313,7 @@ export function parseSavedDrafts(raw: string | null): Record<string, string> {
       if (count >= MAX_STORED_DRAFTS) break;
       if (
         typeof id === "string" &&
-        isSafeDraftKey(id) &&
+        isSafeRecordKey(id) &&
         typeof val === "string" &&
         val.length > 0
       ) {
@@ -351,7 +334,7 @@ function loadSavedDrafts(): Record<string, string> {
 export function serializeDrafts(drafts: Readonly<Record<string, { text: string }>>): string {
   const out: Record<string, string> = {};
   const entries = Object.entries(drafts).filter(
-    ([id, d]) => isSafeDraftKey(id) && d.text.length > 0,
+    ([id, d]) => isSafeRecordKey(id) && d.text.length > 0,
   );
   const sliced = entries.slice(-MAX_STORED_DRAFTS);
   for (const [id, d] of sliced) {
@@ -382,6 +365,8 @@ function persistDraftsMap(drafts: Readonly<Record<string, ThreadDraft>>): void {
   saveDrafts(serialized);
 }
 
+const EMPTY_MENTIONS: DraftMentionBinding[] = [];
+
 export function createComposerDrafts(input: {
   threadId: Accessor<string | null>;
   draft: Accessor<NewThreadDraftSource | null>;
@@ -391,11 +376,6 @@ export function createComposerDrafts(input: {
 }) {
   const [drafts, setDrafts] = createSignal<Record<string, ThreadDraft>>(buildInitialDrafts());
   const [readingByKey, setReadingByKey] = createSignal<Record<string, number>>({});
-  const [newDraftState, setNewDraftState] = createSignal<DraftContent & { sessionId: number }>({
-    sessionId: -1,
-    text: "",
-    mentions: [],
-  });
 
   const readDraft = (map: Readonly<Record<string, ThreadDraft>>, id: string): ThreadDraft =>
     Object.hasOwn(map, id) ? (map[id] ?? EMPTY_DRAFT) : EMPTY_DRAFT;
@@ -412,31 +392,16 @@ export function createComposerDrafts(input: {
     });
   };
 
-  createEffect(() => {
-    const d = input.draft();
-    if (!d) return;
-    const sid = d.sessionId;
-    const wire = d.text;
-    setNewDraftState((prev) => {
-      if (prev.sessionId === sid && serializeMentionsForWire(prev.text, prev.mentions) === wire) {
-        return prev;
-      }
-      const hydrated = hydrateDraftFromWireText(wire, untrack(input.threads));
-      return { sessionId: sid, text: hydrated.text, mentions: hydrated.bindings };
-    });
-  });
-
   const snapshot = (id: string): ThreadDraft => readDraft(drafts(), id);
 
   const newThreadDraft = (d: NewThreadDraftSource): ActiveDraft => ({
     key: NEW_THREAD_KEY,
-    content: newDraftState,
+    content: () => ({ text: d.text, mentions: d.mentions ?? EMPTY_MENTIONS }),
     files: () => d,
     failedSend: () => null,
     commit: (text, mentions) => {
       batch(() => {
-        setNewDraftState({ sessionId: d.sessionId, text, mentions });
-        d.onTextChange(serializeMentionsForWire(text, mentions));
+        d.onTextChange(text, mentions);
         d.onError(null);
       });
     },

@@ -1,6 +1,7 @@
 import { createMemo, createSignal, type Accessor } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { t } from "../i18n/runtime";
+import { isInsideSurrogatePair } from "../records";
 import { createOpenSnapshot } from "../interaction/stableOrder";
 import { pathBasename } from "../locations/location";
 import {
@@ -100,13 +101,6 @@ function isAsciiString(text: string): boolean {
     if (text.charCodeAt(i) > 0x7f) return false;
   }
   return true;
-}
-
-function isInsideSurrogatePair(text: string, index: number): boolean {
-  if (index <= 0 || index >= text.length) return false;
-  const prev = text.charCodeAt(index - 1);
-  const next = text.charCodeAt(index);
-  return prev >= 0xd800 && prev <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
 }
 
 function codePointAtString(text: string, index: number): string {

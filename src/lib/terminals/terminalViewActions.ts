@@ -26,23 +26,40 @@ interface TerminalContextTarget {
   byKeyboard: boolean;
 }
 
+export interface TerminalViewRefs {
+  list?: HTMLDivElement | undefined;
+  header?: HTMLDivElement | undefined;
+  switcherList?: HTMLDivElement | undefined;
+  switcherBtn?: HTMLButtonElement | undefined;
+  toggleBtn?: HTMLButtonElement | undefined;
+  createBtn?: HTMLButtonElement | undefined;
+  create?: HTMLButtonElement | undefined;
+  close?: HTMLButtonElement | undefined;
+  body?: HTMLDivElement | undefined;
+}
+
 interface TerminalViewActionsOptions {
   store: TerminalsStore;
   tabs: () => readonly TerminalInfo[];
   railCollapsed: () => boolean;
-  getListEl: () => HTMLDivElement | undefined;
-  getBodyEl: () => HTMLDivElement | undefined;
-  getSwitcherEl?: () => HTMLButtonElement | undefined;
-  getToggleEl?: () => HTMLButtonElement | undefined;
-  getCreateEl: () => HTMLButtonElement | undefined;
-  getCloseEl: () => HTMLButtonElement | undefined;
+  isSplitMode: () => boolean;
+  switcherOpen: () => boolean;
+  closeButtonSelector: () => string;
+  refs: TerminalViewRefs;
 }
 
 const RAIL_NAV_KEYS = new Set(["ArrowUp", "ArrowDown", "Home", "End"]);
 const TERMINAL_FOCUS_OPTIONS = { includeAriaDisabled: false, requireLayout: false } as const;
 
 export function createTerminalViewActions(options: TerminalViewActionsOptions) {
-  const { store } = options;
+  const { store, refs } = options;
+  const activeListEl = () =>
+    options.switcherOpen() ? refs.switcherList : options.isSplitMode() ? refs.list : refs.header;
+  const createEl = () => refs.createBtn ?? refs.create;
+  const closeEl = () =>
+    refs.close ??
+    refs.header?.querySelector<HTMLButtonElement>(options.closeButtonSelector()) ??
+    undefined;
   const [keepRailFocus, setKeepRailFocus] = createSignal(false);
   const [keyboardPick, setKeyboardPick] = createSignal<string | null>(null);
   const [contextMenu, setContextMenu] = createSignal<TerminalContextTarget | null>(null);
@@ -64,7 +81,7 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
   }, null);
 
   const findTerminalTextarea = (): HTMLTextAreaElement | null => {
-    const hosts = options.getBodyEl()?.querySelectorAll<HTMLElement>(`[${SHADOW_FOCUS_HOST}]`);
+    const hosts = refs.body?.querySelectorAll<HTMLElement>(`[${SHADOW_FOCUS_HOST}]`);
     if (!hosts) return null;
     for (const host of hosts) {
       const textarea =
@@ -82,14 +99,11 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     await store.stop(id);
     if (!store.isOpen() || isCoarsePointer()) return;
     if (document.activeElement !== document.body) return;
-    const list = options.getListEl();
+    const list = activeListEl();
     const selectedEl =
       list?.querySelector<HTMLElement>('[aria-current="true"]') ??
       list?.querySelector<HTMLElement>("button[aria-keyshortcuts]");
-    const target = firstFocusable(
-      [selectedEl, options.getCreateEl(), options.getCloseEl()],
-      TERMINAL_FOCUS_OPTIONS,
-    );
+    const target = firstFocusable([selectedEl, createEl(), closeEl()], TERMINAL_FOCUS_OPTIONS);
     if (target) {
       ignoreHeldKey("Enter");
       target.focus({ preventScroll: true });
@@ -119,18 +133,12 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
   const exitTerminalFocus = () => {
     setAutofocusOrigin(null);
     setKeepRailFocus(true);
-    const list = options.railCollapsed() ? undefined : options.getListEl();
+    const list = options.railCollapsed() ? undefined : activeListEl();
     const activeRow =
       list?.querySelector<HTMLElement>('[aria-current="true"]') ??
       list?.querySelector<HTMLElement>("button[aria-keyshortcuts]");
     const target = firstFocusable(
-      [
-        activeRow,
-        options.getSwitcherEl?.(),
-        options.getCreateEl(),
-        options.getToggleEl?.(),
-        options.getCloseEl(),
-      ],
+      [activeRow, refs.switcherBtn, createEl(), refs.toggleBtn, closeEl()],
       TERMINAL_FOCUS_OPTIONS,
     );
     if (target) {
@@ -158,7 +166,7 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
   createEffect(
     on(store.activeId, () => {
       requestAnimationFrame(() => {
-        const parent = options.getListEl()?.querySelector('[aria-current="true"]')?.parentElement;
+        const parent = activeListEl()?.querySelector('[aria-current="true"]')?.parentElement;
         if (parent && typeof parent.scrollIntoView === "function") {
           parent.scrollIntoView({ block: "nearest", inline: "nearest" });
         }
@@ -239,7 +247,7 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     setKeepRailFocus(true);
     store.select(terminal.id);
     const returnFocus = (): HTMLElement | null => {
-      const list = options.getListEl();
+      const list = activeListEl();
       const row =
         list?.querySelector<HTMLElement>(
           `[data-terminal-row="${CSS.escape(terminal.id)}"] > button[aria-keyshortcuts]`,
@@ -252,8 +260,8 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
       return (
         list?.querySelector<HTMLElement>('[aria-current="true"]') ??
         list?.querySelector<HTMLElement>("button[aria-keyshortcuts]") ??
-        options.getCreateEl() ??
-        options.getCloseEl() ??
+        createEl() ??
+        closeEl() ??
         null
       );
     };
@@ -336,11 +344,9 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     setAutofocusOrigin(null);
     setKeepRailFocus(true);
     store.select(target.id);
-    const row = options
-      .getListEl()
-      ?.querySelector<HTMLElement>(
-        `[data-terminal-row="${CSS.escape(target.id)}"] > button[aria-keyshortcuts]`,
-      );
+    const row = activeListEl()?.querySelector<HTMLElement>(
+      `[data-terminal-row="${CSS.escape(target.id)}"] > button[aria-keyshortcuts]`,
+    );
     row?.focus({ preventScroll: true });
     if (row && typeof row.scrollIntoView === "function") {
       row.scrollIntoView({ block: "nearest" });

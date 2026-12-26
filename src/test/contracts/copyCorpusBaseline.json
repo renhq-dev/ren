@@ -592,7 +592,10 @@
     },
     "src/components/git/CommitsPane.tsx": {
       "literal": 2,
-      "template": 3
+      "template": 2
+    },
+    "src/components/git/DiffFileList.tsx": {
+      "template": 1
     },
     "src/components/git/FileTree.tsx": {
       "literal": 1,
@@ -615,7 +618,8 @@
       "template": 1
     },
     "src/components/git/GitView.tsx": {
-      "template": 3
+      "prop:collapseScopeKey:template": 1,
+      "template": 1
     },
     "src/components/rightSidebar/ActivityRows.tsx": {
       "template": 1
@@ -1590,11 +1594,8 @@
       "literal": 1,
       "template": 1
     },
-    "src/lib/threads/newThreadDerived.ts": {
-      "literal": 1
-    },
-    "src/lib/threads/newThreadSubmit.ts": {
-      "literal": 2
+    "src/lib/threads/newThreadStore.ts": {
+      "literal": 3
     },
     "src/lib/threads/pendingThreads.ts": {
       "prop:status:literal": 3

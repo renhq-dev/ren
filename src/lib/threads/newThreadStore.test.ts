@@ -18,12 +18,12 @@ import {
   loadNewThreadDraft,
   NEW_THREAD_DRAFT_STORAGE_KEY,
   saveNewThreadDraft,
+  type CreateThreadOptions,
 } from "./newThreadStore";
 import { NO_PROJECT_REASON, UNSET_PROJECT_REASON } from "../composer/firstRun";
 import { createOptimisticStore } from "../composer/optimistic";
 import { verifiedOptions } from "../harnesses/options";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
-import type { CreateThreadOptions } from "./newThreadSubmit";
 import { toHostKey } from "../daemon/hostRef";
 import type { Profile } from "../harnesses/profiles";
 import type { QueueAttachment } from "../composer/queue";
@@ -1291,5 +1291,24 @@ describe("newThreadStore", () => {
     expect(ctx.sidebarState().pinnedIds).not.toContain(failedId);
     expect(ctx.sidebarState().unreadIds).not.toContain(failedId);
     expect(ctx.store.pendingThreadIds().has(failedId)).toBe(false);
+  });
+
+  it("shares display text and mentions directly with composer while storing and submitting wire links", () => {
+    const mention = { start: 4, end: 10, label: "Alpha", threadId: "a1" };
+    ctx.store.openDraft();
+    ctx.store.composerDraft()!.onTextChange("ask @Alpha", [mention]);
+    expect(ctx.store.composerDraft()!.text).toBe("ask @Alpha");
+    expect(ctx.store.composerDraft()!.mentions).toEqual([mention]);
+    expect(loadNewThreadDraft().text).toBe("ask [@Alpha](thread://a1)");
+    expect(loadNewThreadDraft().provider).toBeNull();
+
+    ctx.dispose();
+    ctx = setup({ initialAgents: [agent("a1", { title: "Alpha" })] });
+    ctx.store.openDraft();
+    expect(ctx.store.composerDraft()!.text).toBe("ask @Alpha");
+    expect(ctx.store.composerDraft()!.mentions).toEqual([mention]);
+
+    void ctx.store.composerDraft()!.onSubmit();
+    expect(must(ctx.calls[0]).options.prompt).toBe("ask [@Alpha](thread://a1)");
   });
 });

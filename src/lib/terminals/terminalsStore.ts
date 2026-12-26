@@ -45,27 +45,6 @@ export type TerminalListPhase =
   | { kind: "ready" }
   | { kind: "failed"; error: string };
 
-export type TerminalListEvent =
-  | { type: "start" }
-  | { type: "ready" }
-  | { type: "fail"; error: string };
-
-export function reduceTerminalListPhase(
-  _prev: TerminalListPhase,
-  event: TerminalListEvent,
-): TerminalListPhase {
-  switch (event.type) {
-    case "start":
-      return { kind: "pending" };
-    case "ready":
-      return { kind: "ready" };
-    case "fail":
-      return { kind: "failed", error: event.error };
-    default:
-      return _prev;
-  }
-}
-
 export type TerminalSessionState =
   | { kind: "closed" }
   | {
@@ -142,26 +121,6 @@ export function reduceTerminalSession(
 export type TerminalCreateState =
   | { kind: "idle" }
   | { kind: "creating"; heldId: string | null; dedicated: boolean };
-
-export type TerminalCreateEvent =
-  | { type: "start"; heldId: string | null; dedicated: boolean }
-  | { type: "finish" };
-
-export function reduceTerminalCreate(
-  prev: TerminalCreateState,
-  event: TerminalCreateEvent,
-): TerminalCreateState {
-  switch (event.type) {
-    case "start":
-      return prev.kind === "creating"
-        ? prev
-        : { kind: "creating", heldId: event.heldId, dedicated: event.dedicated };
-    case "finish":
-      return prev.kind === "idle" ? prev : { kind: "idle" };
-    default:
-      return prev;
-  }
-}
 
 export const TERMINAL_TITLE_MAX = 200;
 
@@ -343,10 +302,6 @@ export function createTerminalsStore(options: {
 
   const dispatchSession = (event: TerminalSessionEvent) =>
     setSessionState((prev) => reduceTerminalSession(prev, event));
-  const dispatchCreate = (event: TerminalCreateEvent) =>
-    setCreateState((prev) => reduceTerminalCreate(prev, event));
-  const dispatchList = (event: TerminalListEvent) =>
-    setListPhase((prev) => reduceTerminalListPhase(prev, event));
 
   const creating = () => createState().kind === "creating";
   const listError = () => {
@@ -513,7 +468,7 @@ export function createTerminalsStore(options: {
     void listAttempt();
     if (!host) return;
     let current = true;
-    dispatchList({ type: "start" });
+    setListPhase({ kind: "pending" });
     onCleanup(() => {
       current = false;
     });
@@ -525,7 +480,7 @@ export function createTerminalsStore(options: {
     try {
       observation = host.observeTerminals({});
     } catch (err) {
-      dispatchList({ type: "fail", error: errorText(err) });
+      setListPhase({ kind: "failed", error: errorText(err) });
       return;
     }
     const off = observation.subscribe({
@@ -533,11 +488,11 @@ export function createTerminalsStore(options: {
         batch(() => {
           apply(list);
           if (!current) return;
-          dispatchList({ type: "ready" });
+          setListPhase({ kind: "ready" });
         }),
       update: apply,
       error: (err) => {
-        if (current) dispatchList({ type: "fail", error: errorText(err) });
+        if (current) setListPhase({ kind: "failed", error: errorText(err) });
       },
     });
     onCleanup(() => {
@@ -638,7 +593,7 @@ export function createTerminalsStore(options: {
   let pendingCreate = 0;
   const abandonCreate = () => {
     pendingCreate++;
-    dispatchCreate({ type: "finish" });
+    setCreateState({ kind: "idle" });
   };
   const close = () =>
     batch(() => {
@@ -683,7 +638,7 @@ export function createTerminalsStore(options: {
     batch(() => {
       setActionError(null);
       dispatchSession({ type: "clear-cascade" });
-      dispatchCreate({ type: "start", heldId: held, dedicated: isDedicated });
+      setCreateState({ kind: "creating", heldId: held, dedicated: isDedicated });
     });
     try {
       if (!host) {
@@ -717,13 +672,13 @@ export function createTerminalsStore(options: {
         );
         if (request !== pendingCreate) return;
         dispatchSession({ type: "created", terminalId: terminal.id, dedicated: isDedicated });
-        dispatchCreate({ type: "finish" });
+        setCreateState({ kind: "idle" });
         if (!isDedicated) recordUsage(terminal);
       });
     } catch (err) {
       if (request !== pendingCreate) return;
       batch(() => {
-        dispatchCreate({ type: "finish" });
+        setCreateState({ kind: "idle" });
         failWith(err);
       });
     }
@@ -926,7 +881,7 @@ export function createTerminalsStore(options: {
     clearError: () => setActionError(null),
     retryList: () =>
       batch(() => {
-        dispatchList({ type: "start" });
+        setListPhase({ kind: "pending" });
         setListAttempt((n) => n + 1);
       }),
   };

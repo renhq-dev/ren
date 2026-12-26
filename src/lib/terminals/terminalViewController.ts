@@ -22,7 +22,7 @@ import {
   terminalSpokenName,
   type TerminalsStore,
 } from "./terminalsStore";
-import { createTerminalViewActions } from "./terminalViewActions";
+import { createTerminalViewActions, type TerminalViewRefs } from "./terminalViewActions";
 
 const TERMINAL_SWITCHER_FIRST: readonly string[] = [
   '[role="menuitemradio"][aria-checked="true"]',
@@ -79,26 +79,30 @@ export function createTerminalViewController<TSignIn>(
     () => null,
   );
 
-  let listEl: HTMLDivElement | undefined;
-  let headerEl: HTMLDivElement | undefined;
-  let switcherListEl: HTMLDivElement | undefined;
-  let switcherBtnEl: HTMLButtonElement | undefined;
-  let toggleBtnEl: HTMLButtonElement | undefined;
-  let createBtnEl: HTMLButtonElement | undefined;
-  let createEl: HTMLButtonElement | undefined;
-  let closeEl: HTMLButtonElement | undefined;
-  let bodyEl: HTMLDivElement | undefined;
+  const refs: TerminalViewRefs = {};
   const [splitHeaderEl, setSplitHeaderEl] = createSignal<HTMLDivElement | undefined>();
+  const bindRef = <K extends keyof TerminalViewRefs>(
+    key: K,
+    el: TerminalViewRefs[K],
+    clearOnCleanup = false,
+  ) => {
+    refs[key] = el;
+    if (clearOnCleanup) {
+      onCleanup(() => {
+        if (refs[key] === el) refs[key] = undefined;
+      });
+    }
+  };
 
   const closeButtonSelector = () => `button[aria-label="${CSS.escape(closeLabel())}"]`;
 
   createEffect(() => {
     const el = splitHeaderEl();
     const btn = el?.querySelector<HTMLButtonElement>(closeButtonSelector()) ?? undefined;
-    closeEl = btn;
+    refs.close = btn;
     options.onStageCloseRef?.(btn);
     onCleanup(() => {
-      if (closeEl === btn) closeEl = undefined;
+      if (refs.close === btn) refs.close = undefined;
       options.onStageCloseRef?.(undefined);
     });
   });
@@ -113,13 +117,10 @@ export function createTerminalViewController<TSignIn>(
     store,
     tabs,
     railCollapsed: options.railCollapsed,
-    getListEl: () => (switcher() ? switcherListEl : isSplitMode() ? listEl : headerEl),
-    getBodyEl: () => bodyEl,
-    getSwitcherEl: () => switcherBtnEl,
-    getToggleEl: () => toggleBtnEl,
-    getCreateEl: () => createBtnEl ?? createEl,
-    getCloseEl: () =>
-      closeEl ?? headerEl?.querySelector<HTMLButtonElement>(closeButtonSelector()) ?? undefined,
+    isSplitMode,
+    switcherOpen: () => switcher() !== null,
+    closeButtonSelector,
+    refs,
   });
 
   createEffect(() => {
@@ -237,24 +238,26 @@ export function createTerminalViewController<TSignIn>(
   const shouldMountExitHint = () =>
     Boolean(store.active()) && (!isCoarsePointer() || keyboardExitCue());
 
+  const noteKeyboard = (byKeyboard: boolean) => {
+    if (byKeyboard) lastInputWasKeyboard = true;
+    return byKeyboard;
+  };
+
   const pressCreate = (e: TerminalCreatePress) => {
-    const byKbd = isKeyboardActivation(e);
-    if (byKbd) lastInputWasKeyboard = true;
+    const byKbd = noteKeyboard(isKeyboardActivation(e));
     setPickerByKeyboard(byKbd);
     actions.pressCreate(e.currentTarget, byKbd);
   };
 
   const pressEmptyCreate = (e: TerminalCreatePress) => {
-    const byKbd = isKeyboardActivation(e);
-    if (byKbd) lastInputWasKeyboard = true;
+    const byKbd = noteKeyboard(isKeyboardActivation(e));
     const location = currentLocation();
     if (location) actions.pickLocation(location, byKbd);
     else pressCreate(e);
   };
 
   const pickLocation = (location: TerminalLocation, byKeyboard: boolean) => {
-    if (byKeyboard) lastInputWasKeyboard = true;
-    actions.pickLocation(location, byKeyboard);
+    actions.pickLocation(location, noteKeyboard(byKeyboard));
   };
 
   const tabbableTerminalId = createMemo(() => {
@@ -265,10 +268,9 @@ export function createTerminalViewController<TSignIn>(
   });
 
   const selectItem = (terminal: TerminalInfo, inMenu: boolean, byKeyboard: boolean) => {
-    if (byKeyboard) lastInputWasKeyboard = true;
-    const origin = inMenu ? (switcherBtnEl ?? null) : document.activeElement;
+    const origin = inMenu ? (refs.switcherBtn ?? null) : document.activeElement;
     if (inMenu) setSwitcher(null);
-    actions.selectAndFocusPane(terminal.id, byKeyboard, origin);
+    actions.selectAndFocusPane(terminal.id, noteKeyboard(byKeyboard), origin);
   };
 
   const pressItemClose = (terminal: TerminalInfo, inMenu: boolean, byKeyboard: boolean) => {
@@ -308,7 +310,7 @@ export function createTerminalViewController<TSignIn>(
       actions.startRename(active);
     } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && switcher()) {
       e.preventDefault();
-      const target = switcherListEl?.querySelector<HTMLElement>(
+      const target = refs.switcherList?.querySelector<HTMLElement>(
         '[role="menuitemradio"][aria-checked="true"]',
       );
       target?.focus({ preventScroll: true });
@@ -374,43 +376,8 @@ export function createTerminalViewController<TSignIn>(
     onSwitcherKeyDown,
     closeSwitcher,
     pressMenuStop,
-    getBodyEl: () => bodyEl,
-    setListEl: (el: HTMLDivElement | undefined) => {
-      listEl = el;
-    },
-    setHeaderEl: (el: HTMLDivElement | undefined) => {
-      headerEl = el;
-    },
-    clearHeaderEl: (el: HTMLDivElement) => {
-      if (headerEl === el) headerEl = undefined;
-    },
+    refs,
+    bindRef,
     setSplitHeaderEl,
-    setSwitcherListEl: (el: HTMLDivElement | undefined) => {
-      switcherListEl = el;
-    },
-    setSwitcherBtnEl: (el: HTMLButtonElement | undefined) => {
-      switcherBtnEl = el;
-    },
-    clearSwitcherBtnEl: (el: HTMLButtonElement) => {
-      if (switcherBtnEl === el) switcherBtnEl = undefined;
-    },
-    setToggleBtnEl: (el: HTMLButtonElement | undefined) => {
-      toggleBtnEl = el;
-    },
-    clearToggleBtnEl: (el: HTMLButtonElement) => {
-      if (toggleBtnEl === el) toggleBtnEl = undefined;
-    },
-    setCreateBtnEl: (el: HTMLButtonElement | undefined) => {
-      createBtnEl = el;
-    },
-    clearCreateBtnEl: (el: HTMLButtonElement) => {
-      if (createBtnEl === el) createBtnEl = undefined;
-    },
-    setCreateEl: (el: HTMLButtonElement | undefined) => {
-      createEl = el;
-    },
-    setBodyEl: (el: HTMLDivElement | undefined) => {
-      bodyEl = el;
-    },
   };
 }

@@ -4,8 +4,12 @@ import { orderDiffFiles } from "./diffOrder";
 import {
   ancestorFolderKeys,
   ancestorKeysForOrdered,
+  bindDiffTreeAncestors,
   buildFileTree,
+  buildOrderedFileTree,
+  collectSectionFiles,
   collectTreeFiles,
+  createOrderedDiffTree,
   createTreeCollapseState,
   DIFF_LAYOUT_STORAGE_KEY,
   diffLayoutMode,
@@ -404,6 +408,57 @@ describe("diffLayoutMode persistence and createTreeCollapseState", () => {
       state.collapse("folder:src");
       setScope("branch");
       expect(state.collapsed().size).toBe(0);
+      dispose();
+    });
+  });
+
+  it("builds a single tree per ordered update in createOrderedDiffTree and reuses it across selection and collapse changes", () => {
+    createRoot((dispose) => {
+      const [sourceFiles, setSourceFiles] = createSignal([
+        { path: "src/lib/git/a.ts" },
+        { path: "src/lib/git/b.ts" },
+        { path: "README.md" },
+      ]);
+      const [selected, setSelected] = createSignal<string | null>("src/lib/git/a.ts");
+      const state = createOrderedDiffTree({
+        sourceFiles,
+        collapseScopeKey: () => "uncommitted",
+      });
+      bindDiffTreeAncestors({ trees: state.trees, collapse: state.collapse, path: selected });
+
+      const initialSections = state.treeSections();
+      expect(initialSections).toHaveLength(2);
+      expect(state.files().map((f) => f.path)).toEqual([
+        "src/lib/git/a.ts",
+        "src/lib/git/b.ts",
+        "README.md",
+      ]);
+      expect(state.structureSignature()).toBe(treeStructureSignature(state.ordered(), "smart"));
+
+      state.collapse.collapse("d:core:src/lib/git");
+      expect(state.collapse.collapsed().has("d:core:src/lib/git")).toBe(true);
+      setSelected("src/lib/git/b.ts");
+      expect(state.collapse.collapsed().has("d:core:src/lib/git")).toBe(false);
+      expect(state.treeSections()).toBe(initialSections);
+
+      setDiffLayoutMode("list", null);
+      expect(state.treeSections()).toEqual([]);
+      expect(state.structureSignature()).toBe("");
+      expect(state.files().map((f) => f.path)).toEqual([
+        "src/lib/git/a.ts",
+        "src/lib/git/b.ts",
+        "README.md",
+      ]);
+
+      setDiffLayoutMode("tree", null);
+      const rebuilt = state.treeSections();
+      expect(rebuilt).not.toBe(initialSections);
+      expect(collectSectionFiles(buildOrderedFileTree(state.ordered(), "smart"))).toEqual(
+        state.files(),
+      );
+
+      setSourceFiles((prev) => [...prev, { path: "docs/guide.md" }]);
+      expect(state.treeSections()).not.toBe(rebuilt);
       dispose();
     });
   });

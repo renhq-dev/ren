@@ -29,9 +29,9 @@ import {
   loadNewThreadDraft,
   NEW_THREAD_DRAFT_STORAGE_KEY,
   saveNewThreadDraft,
+  type CreateThreadOptions,
   type PendingSubmissionReuseTarget,
 } from "./newThreadStore";
-import type { CreateThreadOptions } from "./newThreadSubmit";
 
 const STORAGE_SEEDS = Array.from({ length: 25 }, (_, i) => 0x8d11_0001 + i * 7919);
 const ROUNDTRIP_SEEDS = Array.from({ length: 20 }, (_, i) => 0x9a23_0001 + i * 6271);

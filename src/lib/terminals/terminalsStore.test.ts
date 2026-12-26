@@ -15,8 +15,6 @@ import {
   draftTerminalScope,
   partitionTerminals,
   readTerminalRename,
-  reduceTerminalCreate,
-  reduceTerminalListPhase,
   reduceTerminalSession,
   terminalAlias,
   terminalLocationTag,
@@ -757,7 +755,7 @@ describe("createTerminalsStore", () => {
     expect(ids(store.list())).toEqual(["local-1"]);
   });
 
-  it("ignores invalid terminal session and create state-machine transitions", () => {
+  it("ignores invalid terminal session state-machine transitions", () => {
     const closed = { kind: "closed" as const };
     expect(reduceTerminalSession(closed, { type: "select", terminalId: "t1" })).toBe(closed);
     expect(reduceTerminalSession(closed, { type: "clear-cascade" })).toBe(closed);
@@ -773,18 +771,5 @@ describe("createTerminalsStore", () => {
     expect(
       reduceTerminalSession(dedicated, { type: "created", terminalId: "t1", dedicated: true }),
     ).toEqual({ kind: "dedicated", threadId: "a1", terminalId: "t1" });
-
-    const creating = reduceTerminalCreate(
-      { kind: "idle" },
-      { type: "start", heldId: "t0", dedicated: false },
-    );
-    expect(reduceTerminalCreate(creating, { type: "start", heldId: "t2", dedicated: true })).toBe(
-      creating,
-    );
-    expect(reduceTerminalCreate(creating, { type: "finish" })).toEqual({ kind: "idle" });
-
-    const failed = reduceTerminalListPhase({ kind: "pending" }, { type: "fail", error: "offline" });
-    expect(failed).toEqual({ kind: "failed", error: "offline" });
-    expect(reduceTerminalListPhase(failed, { type: "ready" })).toEqual({ kind: "ready" });
   });
 });

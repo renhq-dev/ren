@@ -304,13 +304,24 @@ describe("composerDrafts contract", () => {
     t.drafts.update("a", (cur) => ({ ...cur, error: "thread error" }));
     const threadDraft = t.drafts.snapshot("a");
 
-    const [onTextChange, onError] = [vi.fn(), vi.fn()];
+    const [draftText, setDraftText] = createSignal("new @Alpha");
+    const [draftMentions, setDraftMentions] = createSignal<(typeof alpha)[]>([]);
+    const onTextChange = vi.fn((nextText: string, nextMentions: (typeof alpha)[] = []) => {
+      setDraftText(nextText);
+      setDraftMentions(nextMentions);
+    });
+    const onError = vi.fn();
     t.setDraft({
       ...EMPTY_DRAFT,
       attachments: [notes],
       error: "draft error",
       sessionId: 7,
-      text: "new @Alpha",
+      get text() {
+        return draftText();
+      },
+      get mentions() {
+        return draftMentions();
+      },
       onTextChange,
       onError,
       onUpdateFiles: vi.fn(),
@@ -325,7 +336,7 @@ describe("composerDrafts contract", () => {
     ]).toEqual(["new @Alpha", [notes], "draft error", null]);
     t.drafts.commitText("ask @Alpha", [alpha]);
     expect([t.drafts.text(), t.drafts.mentions()]).toEqual(["ask @Alpha", [alpha]]);
-    expect(must(onTextChange.mock.calls[0])[0]).toContain("a1");
+    expect(onTextChange).toHaveBeenCalledWith("ask @Alpha", [alpha]);
     t.drafts.setComposerError("boom");
     expect(t.drafts.dismissError()).toBe(true);
     expect(onError.mock.calls).toEqual([[null], ["boom"], [null]]);

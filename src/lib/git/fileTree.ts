@@ -1,8 +1,11 @@
-import { createSignal, type Accessor } from "solid-js";
+import { createComputed, createMemo, createSignal, on, type Accessor } from "solid-js";
+import { i18n } from "../i18n/runtime";
 import { browserStorage, readStoredItem, writeStoredItem } from "../platform/browserStorage";
 import {
   classifyDiffFile,
   compareDiffPaths,
+  diffOrderMode,
+  orderDiffFiles,
   type DiffOrderFile,
   type DiffOrderMode,
   type OrderedDiffFiles,
@@ -124,68 +127,58 @@ function claimUniqueKey(usedKeys: Set<string>, baseKey: string): string {
   return candidate;
 }
 
-interface CompactFrame<T extends FileTreeFile> {
-  current: RawDir<T>;
-  segments: string[];
-  key: string;
-  depth: number;
-  parentKey: string | null;
-  sortedChildDirs: RawDir<T>[];
-  nextDirIndex: number;
-  builtChildDirs: FileTreeFolderNode<T>[];
-}
-
-function startCompactFrame<T extends FileTreeFile>(
-  dir: RawDir<T>,
-  scope: string,
-  depth: number,
-  parentKey: string | null,
-  usedKeys: Set<string>,
-): CompactFrame<T> {
-  const segments = [dir.segment];
-  let current = dir;
-  while (current.files.length === 0 && current.dirs.size === 1) {
-    const onlyChild = current.dirs.values().next().value;
-    if (!onlyChild) break;
-    segments.push(onlyChild.segment);
-    current = onlyChild;
-  }
-  const key = claimUniqueKey(usedKeys, folderNodeKey(scope, current.path));
-  const sortedChildDirs = [...current.dirs.values()].sort((a, b) =>
-    compareDiffPaths(a.segment, b.segment),
-  );
-  return {
-    current,
-    segments,
-    key,
-    depth,
-    parentKey,
-    sortedChildDirs,
-    nextDirIndex: 0,
-    builtChildDirs: [],
-  };
-}
-
 function compactDir<T extends FileTreeFile>(
-  dir: RawDir<T>,
+  rootDir: RawDir<T>,
   scope: string,
-  depth: number,
-  parentKey: string | null,
+  rootDepth: number,
+  rootParentKey: string | null,
   usedKeys: Set<string>,
 ): FileTreeFolderNode<T> {
-  const rootFrame = startCompactFrame(dir, scope, depth, parentKey, usedKeys);
-  const stack: CompactFrame<T>[] = [rootFrame];
+  interface Frame {
+    current: RawDir<T>;
+    segments: string[];
+    key: string;
+    depth: number;
+    parentKey: string | null;
+    sortedChildDirs: RawDir<T>[];
+    nextDirIndex: number;
+    builtChildDirs: FileTreeFolderNode<T>[];
+  }
 
-  for (;;) {
+  const startFrame = (dir: RawDir<T>, depth: number, parentKey: string | null): Frame => {
+    const segments = [dir.segment];
+    let current = dir;
+    while (current.files.length === 0 && current.dirs.size === 1) {
+      const onlyChild = current.dirs.values().next().value;
+      if (!onlyChild) break;
+      segments.push(onlyChild.segment);
+      current = onlyChild;
+    }
+    return {
+      current,
+      segments,
+      key: claimUniqueKey(usedKeys, folderNodeKey(scope, current.path)),
+      depth,
+      parentKey,
+      sortedChildDirs: [...current.dirs.values()].sort((a, b) =>
+        compareDiffPaths(a.segment, b.segment),
+      ),
+      nextDirIndex: 0,
+      builtChildDirs: [],
+    };
+  };
+
+  const stack: Frame[] = [startFrame(rootDir, rootDepth, rootParentKey)];
+  let rootBuilt: FileTreeFolderNode<T> | undefined;
+  while (stack.length > 0) {
     const frame = stack.at(-1);
     if (!frame) break;
     const child = frame.sortedChildDirs[frame.nextDirIndex];
     if (child) {
       frame.nextDirIndex++;
-      stack.push(startCompactFrame(child, scope, frame.depth + 1, frame.key, usedKeys));
+      stack.push(startFrame(child, frame.depth + 1, frame.key));
       continue;
     }
-
     const childFiles: FileTreeFileNode<T>[] = frame.current.files.map(({ file, name }) => ({
       kind: "file",
       key: claimUniqueKey(usedKeys, fileNodeKey(file.path)),
@@ -195,41 +188,42 @@ function compactDir<T extends FileTreeFile>(
       parentKey: frame.key,
       file,
     }));
-    const children: FileTreeNode<T>[] = [...frame.builtChildDirs, ...childFiles];
     let fileCount = childFiles.length;
     for (const builtChild of frame.builtChildDirs) fileCount += builtChild.fileCount;
-    const prefix = frame.segments.length > 1 ? `${frame.segments.slice(0, -1).join("/")}/` : "";
-    const name = frame.segments[frame.segments.length - 1] ?? frame.current.segment;
     const built: FileTreeFolderNode<T> = {
       kind: "folder",
       key: frame.key,
       path: frame.current.path,
       segments: frame.segments,
-      prefix,
-      name,
+      prefix: frame.segments.length > 1 ? `${frame.segments.slice(0, -1).join("/")}/` : "",
+      name: frame.segments[frame.segments.length - 1] ?? frame.current.segment,
       depth: frame.depth,
       parentKey: frame.parentKey,
       fileCount,
-      children,
+      children: [...frame.builtChildDirs, ...childFiles],
     };
     stack.pop();
     const parent = stack.at(-1);
-    if (!parent) return built;
+    if (!parent) {
+      rootBuilt = built;
+      break;
+    }
     parent.builtChildDirs.push(built);
   }
-
-  return {
-    kind: "folder",
-    key: rootFrame.key,
-    path: rootFrame.current.path,
-    segments: rootFrame.segments,
-    prefix: "",
-    name: rootFrame.current.segment,
-    depth,
-    parentKey,
-    fileCount: 0,
-    children: [],
-  };
+  return (
+    rootBuilt ?? {
+      kind: "folder",
+      key: folderNodeKey(scope, rootDir.path),
+      path: rootDir.path,
+      segments: [rootDir.segment],
+      prefix: "",
+      name: rootDir.segment,
+      depth: rootDepth,
+      parentKey: rootParentKey,
+      fileCount: 0,
+      children: [],
+    }
+  );
 }
 
 export function buildFileTree<T extends FileTreeFile>(
@@ -295,26 +289,40 @@ export function collectTreeFiles<T extends FileTreeFile>(
   return result;
 }
 
-export function orderFilesForLayout<T extends DiffOrderFile>(
-  ordered: OrderedDiffFiles<T>,
-  layout: DiffLayoutMode,
-  orderMode: DiffOrderMode = "smart",
-): readonly T[] {
-  if (layout === "list") return ordered.files;
-  if (ordered.grouped) {
-    return ordered.groups.flatMap((group) =>
-      collectTreeFiles(buildFileTree(group.files, group.id)),
-    );
-  }
-  return collectTreeFiles(buildFileTree(ordered.files, resolveTreeScope(ordered, orderMode)));
+export interface BuiltFileTreeSection<T extends FileTreeFile> {
+  id: string;
+  label?: string;
+  files: readonly T[];
+  nodes: readonly FileTreeNode<T>[];
 }
 
-export function treeStructureSignature<T extends DiffOrderFile>(
+export function buildOrderedFileTree<T extends DiffOrderFile>(
   ordered: OrderedDiffFiles<T>,
-  orderMode: DiffOrderMode,
+  orderMode: DiffOrderMode = "smart",
+): readonly BuiltFileTreeSection<T>[] {
+  if (ordered.grouped) {
+    return ordered.groups.map((group) => ({
+      id: group.id,
+      label: group.label,
+      files: group.files,
+      nodes: buildFileTree(group.files, group.id),
+    }));
+  }
+  const scope = resolveTreeScope(ordered, orderMode);
+  return [{ id: scope, files: ordered.files, nodes: buildFileTree(ordered.files, scope) }];
+}
+
+export function collectSectionFiles<T extends FileTreeFile>(
+  sections: readonly BuiltFileTreeSection<T>[],
+): readonly T[] {
+  return sections.flatMap((section) => collectTreeFiles(section.nodes));
+}
+
+export function treeStructureSignatureFromTrees<T extends FileTreeFile>(
+  trees: readonly (readonly FileTreeNode<T>[])[],
 ): string {
   const parts: string[] = [];
-  const visit = (nodes: readonly FileTreeNode<T>[]) => {
+  for (const nodes of trees) {
     const stack: FileTreeNode<T>[] = [];
     pushReversed(stack, nodes);
     while (stack.length > 0) {
@@ -325,13 +333,26 @@ export function treeStructureSignature<T extends DiffOrderFile>(
         pushReversed(stack, node.children);
       }
     }
-  };
-  if (ordered.grouped) {
-    for (const group of ordered.groups) visit(buildFileTree(group.files, group.id));
-  } else {
-    visit(buildFileTree(ordered.files, resolveTreeScope(ordered, orderMode)));
   }
   return parts.join("\n");
+}
+
+export function orderFilesForLayout<T extends DiffOrderFile>(
+  ordered: OrderedDiffFiles<T>,
+  layout: DiffLayoutMode,
+  orderMode: DiffOrderMode = "smart",
+): readonly T[] {
+  if (layout === "list") return ordered.files;
+  return collectSectionFiles(buildOrderedFileTree(ordered, orderMode));
+}
+
+export function treeStructureSignature<T extends DiffOrderFile>(
+  ordered: OrderedDiffFiles<T>,
+  orderMode: DiffOrderMode,
+): string {
+  return treeStructureSignatureFromTrees(
+    buildOrderedFileTree(ordered, orderMode).map((section) => section.nodes),
+  );
 }
 
 export interface TreeNavItem {
@@ -496,10 +517,54 @@ export function ancestorKeysForOrdered<T extends DiffOrderFile>(
   targetPath: string,
   orderMode: DiffOrderMode = "smart",
 ): readonly string[] {
-  const trees = ordered.grouped
-    ? ordered.groups.map((group) => buildFileTree(group.files, group.id))
-    : [buildFileTree(ordered.files, resolveTreeScope(ordered, orderMode))];
-  return ancestorFolderKeys(trees, targetPath);
+  return ancestorFolderKeys(
+    buildOrderedFileTree(ordered, orderMode).map((section) => section.nodes),
+    targetPath,
+  );
+}
+
+export function createOrderedDiffTree<T extends DiffOrderFile>(options: {
+  sourceFiles: Accessor<readonly T[]>;
+  collapseScopeKey: Accessor<string>;
+}) {
+  const ordered = createMemo(() =>
+    orderDiffFiles(options.sourceFiles(), { mode: diffOrderMode(), translator: i18n() }),
+  );
+  const treeSections = createMemo<readonly BuiltFileTreeSection<T>[]>(() =>
+    diffLayoutMode() === "tree" ? buildOrderedFileTree(ordered(), diffOrderMode()) : [],
+  );
+  const trees = createMemo(() => treeSections().map((section) => section.nodes));
+  const files = createMemo<readonly T[]>(() =>
+    diffLayoutMode() === "tree" ? collectSectionFiles(treeSections()) : ordered().files,
+  );
+  const structureSignature = createMemo(() =>
+    diffLayoutMode() === "tree" ? treeStructureSignatureFromTrees(trees()) : "",
+  );
+  const collapse = createTreeCollapseState(options.collapseScopeKey);
+
+  return { ordered, treeSections, trees, files, structureSignature, collapse };
+}
+
+export function bindDiffTreeAncestors<T extends FileTreeFile>(options: {
+  trees: Accessor<readonly (readonly FileTreeNode<T>[])[]>;
+  collapse: ReturnType<typeof createTreeCollapseState>;
+  path: Accessor<string | null>;
+}): void {
+  const activeAncestors = createMemo(() => {
+    const nextPath = options.path();
+    if (!nextPath || diffLayoutMode() !== "tree") return "";
+    return ancestorFolderKeys(options.trees(), nextPath).join("\0");
+  });
+  createComputed(
+    on(
+      [options.path, diffLayoutMode, activeAncestors],
+      ([nextPath, layout, ancestorsStr], prev) => {
+        if (!nextPath || layout !== "tree" || !ancestorsStr) return;
+        if (prev?.[0] === nextPath && prev[1] === layout && prev[2] === ancestorsStr) return;
+        options.collapse.expandMany(ancestorsStr.split("\0"));
+      },
+    ),
+  );
 }
 
 const EMPTY_COLLAPSED: ReadonlySet<string> = new Set();

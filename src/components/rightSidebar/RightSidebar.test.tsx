@@ -65,6 +65,19 @@ const baseActivity = {
   subagents: () => [],
   harnessSubagents: () => ["running", "completed", "failed"].map(sub),
   runningHarnessSubagents: () => [sub("running")],
+  subagentTree: () => ({
+    hasTree: true,
+    activeEntries: [
+      {
+        kind: "harness" as const,
+        key: "harness:t1:running",
+        depth: 0,
+        parentThreadId: thread.id,
+        subagent: sub("running"),
+      },
+    ],
+    completedEntries: [],
+  }),
   subscriptions: () => ({ peers: [], quietSubagentIds: new Set<string>() }),
   bgItems: () => [],
   bgKnown: () => true,
@@ -381,7 +394,19 @@ describe("RightSidebar", () => {
   it("shows only running harness subagents and hides the section when none run", () => {
     mount();
     expect([...section("Subagent tree")!.querySelectorAll("button")]).toHaveLength(1);
-    mount({ activity: { runningHarnessSubagents: () => [] } });
+    mount({
+      activity: {
+        subagentTree: () => ({
+          rootId: thread.id,
+          rootTitle: "Parent",
+          hasTree: false,
+          activeCount: 0,
+          needsInput: false,
+          activeEntries: [],
+          completedEntries: [],
+        }),
+      },
+    });
     expect(section("Subagent tree")).toBeNull();
   });
 
@@ -398,10 +423,36 @@ describe("RightSidebar", () => {
     });
     mount({
       activity: {
-        subagents: () => [node("bench runner"), node("cache review")],
-        subagentHostLabel: () => null,
-        runningHarnessSubagents: () => [],
-        subscriptions: () => ({ peers: [], quietSubagentIds: new Set(["bench runner"]) }),
+        subagentTree: () => ({
+          rootId: thread.id,
+          rootTitle: "Parent",
+          hasTree: true,
+          activeCount: 2,
+          needsInput: false,
+          activeEntries: [
+            {
+              kind: "thread",
+              key: "thread:bench runner",
+              depth: 0,
+              node: node("bench runner"),
+              isCurrent: false,
+              isRoot: false,
+              quiet: true,
+              hostLabel: null,
+            },
+            {
+              kind: "thread",
+              key: "thread:cache review",
+              depth: 0,
+              node: node("cache review"),
+              isCurrent: false,
+              isRoot: false,
+              quiet: false,
+              hostLabel: null,
+            },
+          ],
+          completedEntries: [],
+        }),
       },
     });
     const treeButtons = section("Subagent tree")!.querySelectorAll("button");

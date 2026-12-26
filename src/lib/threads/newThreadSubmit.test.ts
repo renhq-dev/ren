@@ -9,11 +9,14 @@ import {
 import { createOptimisticStore } from "../composer/optimistic";
 import type { DaemonConnState } from "../daemon/daemon";
 import type { HarnessCatalogEntry } from "../harnesses/models";
-import { buildNewThreadCatalog } from "../locations/locationCatalog";
+import { fakeDaemon, fakeHostPool, fakeProfiles } from "../../test/fakeDaemon";
 import { runSeeded } from "../../test/prng";
-import type { NewThreadDraft } from "./newThreadResolution";
-import { submitNewThreadDraft, type CreateThreadOptions } from "./newThreadSubmit";
-import { createPendingThreadsOverlay } from "./pendingThreads";
+import {
+  createNewThreadStore,
+  loadNewThreadDraft,
+  saveNewThreadDraft,
+  type CreateThreadOptions,
+} from "./newThreadStore";
 
 const NEW_THREAD_SEEDS = [
   2119196925,
@@ -41,10 +44,11 @@ interface PendingCreateRpc {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe("submitNewThreadDraft stateful fuzz", () => {
-  it("preserves pendingThread, optimistic, and draft invariants across submitNewThreadDraft races and retries", async () => {
+  it("preserves pendingThread, optimistic, and draft invariants across submit races and retries", async () => {
     vi.useFakeTimers();
     let totalSubmissions = 0;
     let totalReuses = 0;
@@ -79,6 +83,14 @@ describe("submitNewThreadDraft stateful fuzz", () => {
 
     for (const seed of NEW_THREAD_SEEDS) {
       await runSeeded("newThreadSubmit", seed, async (rng) => {
+        const storageMap = new Map<string, string>();
+        vi.stubGlobal("window", {});
+        vi.stubGlobal("localStorage", {
+          getItem: (k: string) => storageMap.get(k) ?? null,
+          setItem: (k: string, v: string) => void storageMap.set(k, v),
+          removeItem: (k: string) => void storageMap.delete(k),
+        });
+
         let uuidSeq = 0;
         const randomUuidSpy = vi
           .spyOn(crypto, "randomUUID")
@@ -90,79 +102,117 @@ describe("submitNewThreadDraft stateful fuzz", () => {
         const [connState, setConnState] = createSignal<DaemonConnState>("connected");
         const [selectedId, setSelectedId] = createSignal<string | null>(null);
         const [sidebarState] = createSignal<SidebarState>(DEFAULT_SIDEBAR_STATE);
-        const [draftOpen, setDraftOpen] = createSignal(true);
-        const [draftOnline, setDraftOnline] = createSignal(true);
-        const storedRef: { current: NewThreadDraft | null } = { current: null };
-        let lastError: string | null = null;
         const pendingRpcs: PendingCreateRpc[] = [];
         const inflightSubmits: Promise<void>[] = [];
         const recordedChoices: string[] = [];
         let rpcId = 0;
+        let expectedReuse: { agentId: string; msgId: string } | null = null;
+        const disposers: Array<() => void> = [];
 
-        const { optimistic, pendingThreads, dispose } = createRoot((d) => {
-          const optimistic = createOptimisticStore();
-          const pendingThreads = createPendingThreadsOverlay({
-            threads,
-            locations: () => [workspace("w1")],
-            selectedId,
-            setSelectedId,
-            sidebarState,
-            moveThreadToFolder: () => {},
-            setThreadPinned: () => {},
-            setThreadUnread: () => {},
-            optimistic,
-            clearDraftIfFor: (tid) => {
-              if (storedRef.current?.pendingAgentId === tid) storedRef.current = null;
+        const makeStore = (optimistic: ReturnType<typeof createOptimisticStore>) =>
+          createNewThreadStore({
+            daemon: fakeDaemon({
+              threads,
+              primaryThreads: threads,
+              locations: () => [workspace("w1")],
+              primaryLocations: () => [workspace("w1")],
+              projects: () => [project],
+              profiles: fakeProfiles(),
+              connState,
+              selectedId,
+              setSelectedId,
+              hostPool: fakeHostPool(),
+              createThread: (options) => {
+                if (
+                  expectedReuse &&
+                  options.rawThreadId === expectedReuse.agentId &&
+                  options.clientMessageId === expectedReuse.msgId
+                ) {
+                  totalReuses++;
+                }
+                const deferred = Promise.withResolvers<void>();
+                const id = ++rpcId;
+                const tid = options.rawThreadId;
+                const entry: PendingCreateRpc = {
+                  id,
+                  options,
+                  threadId: tid,
+                  settled: false,
+                  resolve: () => {
+                    if (entry.settled) return;
+                    entry.settled = true;
+                    deferred.resolve();
+                  },
+                  reject: (err) => {
+                    if (entry.settled) return;
+                    entry.settled = true;
+                    deferred.reject(err);
+                  },
+                };
+                pendingRpcs.push(entry);
+                return deferred.promise;
+              },
+            }),
+            sidebar: {
+              state: sidebarState,
+              moveThreadToFolder: () => {},
+              setThreadPinned: () => {},
+              setThreadUnread: () => {},
+              recordNewThreadChoice: (choice) => {
+                if (choice.threadId) recordedChoices.push(choice.threadId);
+              },
+              expandFolder: () => {},
+              expandSection: () => {},
             },
+            optimistic,
+            harnessCatalog: () => harnessCatalog,
           });
-          return { optimistic, pendingThreads, dispose: d };
+
+        const { optimistic, store } = createRoot((d) => {
+          disposers.push(d);
+          const optimistic = createOptimisticStore();
+          const store = makeStore(optimistic);
+          return { optimistic, store };
         });
 
-        const makeDraft = (text: string, reuse?: NewThreadDraft | null): NewThreadDraft => ({
-          text,
-          destination: { kind: "worktree", projectId: "p1", label: "ren" },
-          worktreeOptions: null,
-          folderId: null,
-          hasExplicitFolder: false,
-          provider: "claude",
-          modelId: "opus",
-          thinkingOptionId: null,
-          modeId: "plan",
-          systemPrompt: null,
-          systemPromptSource: null,
-          providerOptions: null,
-          carriesOptions: false,
-          createdWorkspaceId: null,
-          pendingAgentId: reuse?.pendingAgentId ?? null,
-          pendingClientMessageId: reuse?.pendingClientMessageId ?? null,
-          pendingHadImages: reuse?.pendingHadImages ?? false,
-          pendingHadAttachments: reuse?.pendingHadAttachments ?? false,
-        });
+        const stores = [store];
+
+        const allPending = () =>
+          stores.flatMap((s) =>
+            [...s.pendingThreadIds()]
+              .map((tid) => ({ store: s, entry: s.pendingFor(tid) }))
+              .filter(
+                (
+                  item,
+                ): item is {
+                  store: typeof store;
+                  entry: NonNullable<ReturnType<typeof store.pendingFor>>;
+                } => item.entry !== null,
+              ),
+          );
 
         const checkInvariants = (ctx: string) => {
           untrack(() => {
-            const pendingMap = pendingThreads.pendingCreations();
-            for (const [tid, entry] of Object.entries(pendingMap)) {
-              if (!entry) continue;
+            for (const { entry } of allPending()) {
               const seenMsgIds = new Set<string>();
-              for (const m of optimistic.messagesFor(tid)) {
+              for (const m of optimistic.messagesFor(entry.threadId)) {
                 assertInvariant(
                   !seenMsgIds.has(m.id),
                   ctx,
-                  `duplicate optimistic message id=${m.id} on pending thread ${tid}`,
+                  `duplicate optimistic message id=${m.id} on pending thread ${entry.threadId}`,
                 );
                 seenMsgIds.add(m.id);
               }
               if (entry.phase === "failed") {
                 assertInvariant(
-                  !optimistic.isStarting(tid),
+                  !optimistic.isStarting(entry.threadId),
                   ctx,
-                  `failed pending thread ${tid} still has optimistic.isStarting=true`,
+                  `failed pending thread ${entry.threadId} still has optimistic.isStarting=true`,
                 );
                 assertInvariant(
                   typeof entry.onRetry === "function",
                   ctx,
-                  `failed pending thread ${tid} missing onRetry handler`,
+                  `failed pending thread ${entry.threadId} missing onRetry handler`,
                 );
               }
             }
@@ -180,104 +230,43 @@ describe("submitNewThreadDraft stateful fuzz", () => {
               const dest: NewThreadLocation = rng.bool(0.5)
                 ? { kind: "worktree", projectId: "p1", label: "ren" }
                 : { kind: "workspace", workspaceId: "w1", projectId: "p1", label: "w1" };
-              const saved = storedRef.current;
-              const reusableDraft =
-                rng.bool(0.3) &&
-                saved?.pendingAgentId &&
-                !untrack(threads).some((t) => t.id === saved.pendingAgentId) &&
-                !untrack(pendingThreads.pendingCreations)[saved.pendingAgentId]
-                  ? saved
-                  : null;
-              const text = reusableDraft ? reusableDraft.text : `prompt-${seed}-${step}`;
-              const draft = {
-                ...makeDraft(text, reusableDraft),
-                destination: dest,
-              };
-              trace.push(`submit(${dest.kind},reuse=${reusableDraft !== null})`);
+              const saved = loadNewThreadDraft();
+              const failedForSaved = saved.pendingAgentId
+                ? allPending().find(
+                    ({ entry }) =>
+                      entry.threadId === saved.pendingAgentId && entry.phase === "failed",
+                  )
+                : undefined;
+              const canReuse =
+                rng.bool(0.35) &&
+                Boolean(saved.pendingAgentId) &&
+                Boolean(saved.pendingClientMessageId) &&
+                Boolean(failedForSaved) &&
+                !untrack(threads).some((t) => t.id === saved.pendingAgentId);
+
+              trace.push(`submit(${dest.kind},reuse=${canReuse})`);
               totalSubmissions++;
-              inflightSubmits.push(
-                submitNewThreadDraft({
-                  daemon: {
-                    threads,
-                    connState,
-                    setSelectedId,
-                    createThread: (options) => {
-                      if (
-                        reusableDraft &&
-                        options.rawThreadId === reusableDraft.pendingAgentId &&
-                        options.clientMessageId === reusableDraft.pendingClientMessageId
-                      ) {
-                        totalReuses++;
-                      }
-                      const deferred = Promise.withResolvers<void>();
-                      const id = ++rpcId;
-                      const tid = options.rawThreadId;
-                      const entry: PendingCreateRpc = {
-                        id,
-                        options,
-                        threadId: tid,
-                        settled: false,
-                        resolve: () => {
-                          if (entry.settled) return;
-                          entry.settled = true;
-                          deferred.resolve();
-                        },
-                        reject: (err) => {
-                          if (entry.settled) return;
-                          entry.settled = true;
-                          deferred.reject(err);
-                        },
-                      };
-                      pendingRpcs.push(entry);
-                      return deferred.promise;
-                    },
-                  },
-                  sidebar: {
-                    state: sidebarState,
-                    recordNewThreadChoice: (choice) => {
-                      if (choice.threadId) recordedChoices.push(choice.threadId);
-                    },
-                    expandFolder: () => {},
-                    expandSection: () => {},
-                  },
-                  optimistic,
-                  pendingThreads,
-                  primaryHostId: () => null,
-                  remoteHostId: (h) => h,
-                  activeHostId: () => null,
-                  draftHostOnline: draftOnline,
-                  shownDraft: () => draft,
-                  files: () => ({ images: [], attachments: [], uploads: [] }),
-                  harnessEntry: () => harnessCatalog[0] ?? null,
-                  activeModel: () => harnessCatalog[0]?.models[0] ?? null,
-                  targetIssue: () => null,
-                  draftLocation: () => dest,
-                  worktreeOptions: () => null,
-                  locationValid: () => true,
-                  reasoningId: () => null,
-                  permissionId: () => "plan",
-                  catalog: () => buildNewThreadCatalog([project], [workspace("w1")], threads()),
-                  harnessCatalogFor: () => harnessCatalog,
-                  movedFolderId: () => null,
-                  canReusePendingIds: (d) => Boolean(d.pendingAgentId),
-                  saveDraft: (next) => {
-                    storedRef.current = next;
-                  },
-                  clearDraftIfFor: (tid) => {
-                    if (storedRef.current?.pendingAgentId === tid) storedRef.current = null;
-                  },
-                  patchStoredDraftFor: (tid, patch) => {
-                    if (storedRef.current?.pendingAgentId === tid) {
-                      storedRef.current = { ...storedRef.current, ...patch };
-                    }
-                  },
-                  setError: (err) => {
-                    lastError = err;
-                  },
-                  resetDraft: () => {},
-                  setDraftOpen,
-                }),
-              );
+              if (canReuse && failedForSaved) {
+                expectedReuse = {
+                  agentId: saved.pendingAgentId!,
+                  msgId: saved.pendingClientMessageId!,
+                };
+                failedForSaved.store.dismissFailed(failedForSaved.entry.threadId);
+                saveNewThreadDraft(saved);
+                const reloaded = createRoot((d) => {
+                  disposers.push(d);
+                  return makeStore(optimistic);
+                });
+                stores.push(reloaded);
+                reloaded.openDraft();
+                inflightSubmits.push(reloaded.composerDraft()!.onSubmit());
+              } else {
+                expectedReuse = null;
+                store.openDraft();
+                store.selectLocation(dest);
+                store.composerDraft()!.onTextChange(`prompt-${seed}-${step}`);
+                inflightSubmits.push(store.composerDraft()!.onSubmit());
+              }
             } else if (roll < 62) {
               const open = pendingRpcs.filter((r) => !r.settled);
               if (open.length > 0) {
@@ -316,31 +305,27 @@ describe("submitNewThreadDraft stateful fuzz", () => {
                 }
               }
             } else if (roll < 82) {
-              const failed = Object.values(pendingThreads.pendingCreations()).filter(
-                (entry) => entry?.phase === "failed" && entry.onRetry,
+              const failed = allPending().filter(
+                ({ entry }) => entry.phase === "failed" && entry.onRetry,
               );
               if (failed.length > 0) {
-                const entry = rng.pick(failed);
-                if (entry) {
-                  if (rng.bool(0.45)) {
-                    trace.push(`clearFailed(${entry.threadId})`);
-                    optimistic.rejectSend(entry.threadId, entry.clientMessageId);
-                    pendingThreads.clearPending(entry.threadId);
-                  } else if (entry.onRetry) {
-                    trace.push(`retry(${entry.threadId})`);
-                    entry.onRetry();
-                  }
+                const picked = rng.pick(failed);
+                if (rng.bool(0.45)) {
+                  trace.push(`clearFailed(${picked.entry.threadId})`);
+                  picked.store.dismissFailed(picked.entry.threadId);
+                } else if (picked.entry.onRetry) {
+                  trace.push(`retry(${picked.entry.threadId})`);
+                  picked.entry.onRetry();
                 }
               }
             } else if (roll < 90) {
               const nextConn = rng.pick<DaemonConnState>(["connected", "reconnecting"]);
               setConnState(nextConn);
-              setDraftOnline(rng.bool(0.75));
               trace.push(`conn(${nextConn})`);
             } else {
-              const tids = Object.keys(pendingThreads.pendingCreations());
-              if (tids.length > 0) {
-                const tid = rng.pick(tids);
+              const items = allPending();
+              if (items.length > 0) {
+                const tid = rng.pick(items).entry.threadId;
                 const msg = optimistic.messagesFor(tid)[0];
                 if (msg) {
                   trace.push(`confirm(${tid},${msg.id})`);
@@ -354,7 +339,6 @@ describe("submitNewThreadDraft stateful fuzz", () => {
           }
 
           setConnState("connected");
-          setDraftOnline(true);
           for (const rpc of pendingRpcs) {
             if (!rpc.settled) {
               setThreads((prev) =>
@@ -376,8 +360,8 @@ describe("submitNewThreadDraft stateful fuzz", () => {
           await Promise.all(inflightSubmits);
           await drain();
 
-          for (const entry of Object.values(pendingThreads.pendingCreations())) {
-            if (entry?.phase === "failed" && entry.onRetry) {
+          for (const { entry } of allPending()) {
+            if (entry.phase === "failed" && entry.onRetry) {
               entry.onRetry();
             }
           }
@@ -402,11 +386,12 @@ describe("submitNewThreadDraft stateful fuzz", () => {
           }
           await drain();
 
-          const finalCtx = `seed=${seed} selected=${untrack(selectedId)} draftOpen=${untrack(draftOpen)} err=${lastError}`;
+          const remaining = allPending().map((p) => p.entry.threadId);
+          const finalCtx = `seed=${seed} selected=${untrack(selectedId)}`;
           assertInvariant(
-            Object.keys(pendingThreads.pendingCreations()).length === 0,
+            remaining.length === 0,
             finalCtx,
-            `pending creations leaked after all retries resolved: ${Object.keys(pendingThreads.pendingCreations()).join(",")}`,
+            `pending creations leaked after all retries resolved: ${remaining.join(",")}`,
           );
           for (const tid of recordedChoices) {
             const msgs = optimistic.messagesFor(tid);
@@ -420,7 +405,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
           }
         } finally {
           optimistic.dispose();
-          dispose();
+          for (const d of disposers) d();
           randomUuidSpy.mockRestore();
         }
       });

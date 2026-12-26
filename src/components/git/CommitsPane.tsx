@@ -1,34 +1,19 @@
-import {
-  createComputed,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  Show,
-  untrack,
-  type Accessor,
-} from "solid-js";
+import { createMemo, createSignal, onCleanup, Show, untrack, type Accessor } from "solid-js";
 import CloudUpload from "lucide-solid/icons/cloud-upload";
 import { createCopyFeedback } from "../../lib/copyFeedback";
-import { i18n, t } from "../../lib/i18n/runtime";
+import { t } from "../../lib/i18n/runtime";
 import { createAnimationFrames } from "../../lib/platform/clock";
-import { diffOrderMode, orderDiffFiles } from "../../lib/git/diffOrder";
-import {
-  ancestorKeysForOrdered,
-  createTreeCollapseState,
-  diffLayoutMode,
-  fileNodeKey,
-  resolveTreeScope,
-  treeStructureSignature,
-} from "../../lib/git/fileTree";
+import { bindDiffTreeAncestors, createOrderedDiffTree, fileNodeKey } from "../../lib/git/fileTree";
 import { formatFileCount, gitBack, gitDepth, summarizeDiffFiles } from "../../lib/git/locationDiff";
 import {
   baseName,
   bindGitHistoryFile,
   commitsStructureKey,
+  createHeldRail,
   findCommitFile,
   groupCommits,
-  resolveCommitSelection,
+  pickCommit,
+  resolveCommitFileSelection,
   stepCommitFile,
   type GitCommit,
 } from "../../lib/git/gitHistory";
@@ -51,14 +36,12 @@ import { Pill } from "../ui/Pill";
 import { SectionHeader } from "../ui/SectionHeader";
 import split from "../ui/SplitDialog.module.css";
 import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
+import { DiffFileList } from "./DiffFileList";
 import { FileDiff } from "./FileDiff";
-import { FileTree, type FileTreeFileDisplay, type FileTreeSection } from "./FileTree";
 import type { GitViewProps } from "./GitView";
 import {
-  createListFocusPreserve,
   createRailReturn,
   DiffViewButton,
-  FileRow,
   FileTitle,
   RailRow,
   railKeyDown,
@@ -85,105 +68,31 @@ const commitFileTag = (file: CommitFile) => {
 export function createCommitsState(props: GitViewProps) {
   const frames = createAnimationFrames();
   const active = () => props.view.tab === "commits";
-  const [railPointerInside, setRailPointerInside] = createSignal(false);
-  const [railFocusInside, setRailFocusInside] = createSignal(false);
-  const [applyVersion, setApplyVersion] = createSignal(0);
-  const railEngaged = createMemo(() => railPointerInside() || railFocusInside());
-  const heldHistory = createMemo<{
-    commits: readonly GitCommit[] | null;
-    baseRef: string | null;
-    structure: string;
-    appliedVersion: number;
-    pending: boolean;
-  }>(
-    (prev) => {
-      const liveCommits = props.history.commits();
-      const liveBaseRef = props.history.baseRef();
-      const version = applyVersion();
-      const engaged = railEngaged();
-      const liveStructure = commitsStructureKey(liveCommits, liveBaseRef);
-
-      if (
-        !engaged ||
-        liveCommits === null ||
-        prev.commits === null ||
-        prev.commits.length === 0 ||
-        prev.appliedVersion !== version
-      ) {
-        return {
-          commits: liveCommits,
-          baseRef: liveBaseRef,
-          structure: liveStructure,
-          appliedVersion: version,
-          pending: false,
-        };
-      }
-
-      if (liveStructure === prev.structure) {
-        return {
-          commits: liveCommits,
-          baseRef: liveBaseRef,
-          structure: liveStructure,
-          appliedVersion: version,
-          pending: false,
-        };
-      }
-
-      return {
-        commits: prev.commits,
-        baseRef: prev.baseRef,
-        structure: prev.structure,
-        appliedVersion: version,
-        pending: true,
-      };
-    },
-    {
-      commits: null,
-      baseRef: null,
-      structure: "",
-      appliedVersion: 0,
-      pending: false,
-    },
-  );
-  const shownCommits = createMemo(() => heldHistory().commits);
-  const shownBaseRef = createMemo(() => heldHistory().baseRef);
-  const groups = createMemo(() => groupCommits(shownCommits() ?? []));
-  const selection = createMemo(() =>
-    resolveCommitSelection(
-      shownCommits(),
-      props.view,
-      props.isMobile,
-      diffOrderMode(),
-      diffLayoutMode(),
-    ),
-  );
-  const commit = createMemo(() => selection().commit);
-  const ordered = createMemo(() =>
-    orderDiffFiles(commit()?.files ?? [], { mode: diffOrderMode(), translator: i18n() }),
-  );
-  const collapse = createTreeCollapseState(() => commit()?.sha ?? "");
-  const path = createMemo(() => selection().path);
-  const activeAncestors = createMemo(() => {
-    const nextPath = path();
-    if (!nextPath || diffLayoutMode() !== "tree") return "";
-    return ancestorKeysForOrdered(ordered(), nextPath, diffOrderMode()).join("\0");
+  const held = createHeldRail<{ commits: readonly GitCommit[] | null; baseRef: string | null }>({
+    live: () => ({ commits: props.history.commits(), baseRef: props.history.baseRef() }),
+    initial: { commits: null, baseRef: null },
+    structureOf: (entry) => commitsStructureKey(entry.commits, entry.baseRef),
+    canHold: (prev, live) =>
+      live.commits !== null && prev.commits !== null && prev.commits.length > 0,
   });
-  createComputed(
-    on([path, diffLayoutMode, activeAncestors], ([nextPath, layout, ancestorsStr], prev) => {
-      if (!nextPath || layout !== "tree" || !ancestorsStr) return;
-      if (prev?.[0] === nextPath && prev[1] === layout && prev[2] === ancestorsStr) return;
-      collapse.expandMany(ancestorsStr.split("\0"));
-    }),
+  const shownCommits = createMemo(() => held.shown().commits);
+  const shownBaseRef = createMemo(() => held.shown().baseRef);
+  const groups = createMemo(() => groupCommits(shownCommits() ?? []));
+  const commit = createMemo(() => pickCommit(shownCommits(), props.view.sha, props.isMobile));
+  const tree = createOrderedDiffTree({
+    sourceFiles: () => commit()?.files ?? [],
+    collapseScopeKey: () => commit()?.sha ?? "",
+  });
+  const fileSelection = createMemo(() =>
+    resolveCommitFileSelection(tree.files(), props.view.path, props.isMobile),
   );
-  const files = () => selection().files;
-  const single = createMemo(() => selection().single);
+  const path = createMemo(() => fileSelection().path);
+  bindDiffTreeAncestors({ trees: tree.trees, collapse: tree.collapse, path });
+  const single = createMemo(() => fileSelection().single);
   const depth = createMemo(() => gitDepth(props.view, props.isMobile, single()));
   bindObserver(
     () => !active() || (props.isMobile && depth() > 0),
-    () => {
-      setRailPointerInside(false);
-      setRailFocusInside(false);
-    },
+    () => held.clearHold(),
   );
   const overviewDepth = createMemo(() => (props.isMobile ? depth() - 1 : depth()));
   const overviewShown = createMemo(() => overviewDepth() === 0 && path() === null);
@@ -249,25 +158,24 @@ export function createCommitsState(props: GitViewProps) {
   };
   const step = (delta: -1 | 1) => {
     const sha = commit()?.sha;
-    const next = stepCommitFile(files(), selection().index, delta);
+    const next = stepCommitFile(tree.files(), fileSelection().index, delta);
     if (!sha || !next) return;
     props.onViewChange({ tab: "commits", sha, path: next });
   };
   const back = () => props.onViewChange(gitBack(props.view, props.isMobile, single()));
 
-  const hasPendingCommits = createMemo(() => heldHistory().pending);
-  const applyPendingCommits = () => setApplyVersion((v) => v + 1);
-
   return {
     shownCommits,
     shownBaseRef,
     groups,
-    selection,
+    selection: fileSelection,
     commit,
-    ordered,
-    collapse,
+    ordered: tree.ordered,
+    treeSections: tree.treeSections,
+    structureSignature: tree.structureSignature,
+    collapse: tree.collapse,
     path,
-    files,
+    files: tree.files,
     single,
     depth,
     overviewShown,
@@ -286,10 +194,10 @@ export function createCommitsState(props: GitViewProps) {
     pickFile,
     step,
     back,
-    hasPendingCommits,
-    applyPendingCommits,
-    setRailPointerInside,
-    setRailFocusInside,
+    hasPendingCommits: held.hasPending,
+    applyPendingCommits: held.applyPending,
+    setRailPointerInside: held.setRailPointerInside,
+    setRailFocusInside: held.setRailFocusInside,
   };
 }
 
@@ -619,15 +527,6 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
     },
   );
   const isMobile = createMemo(() => props.isMobile);
-  const isTree = createMemo(() => diffLayoutMode() === "tree");
-  const grouped = createMemo(() => props.state.ordered().grouped);
-  const structureKey = createMemo(() =>
-    isTree() ? treeStructureSignature(props.state.ordered(), diffOrderMode()) : "",
-  );
-  const focusPreserveKey = createMemo(
-    () => `${grouped()}:${diffLayoutMode()}:${diffOrderMode()}:${structureKey()}`,
-  );
-  createListFocusPreserve(() => filesEl, focusPreserveKey);
   const rovingKey = createMemo(() => {
     const files = props.state.files();
     const last = opened();
@@ -639,123 +538,37 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
     const roving = rovingKey();
     return roving ? fileNodeKey(roving) : null;
   });
-  const toDisplay = (file: CommitFile): FileTreeFileDisplay => ({
-    path: file.path,
-    additions: file.additions,
-    deletions: file.deletions,
-    tag: commitFileTag(file),
-  });
-  const treeSections = createMemo<readonly FileTreeSection<FileTreeFileDisplay>[]>(() => {
-    const ordered = props.state.ordered();
-    if (ordered.grouped) {
-      return ordered.groups.map((group) => ({
-        id: group.id,
-        label: group.label,
-        files: group.files.map(toDisplay),
-      }));
-    }
-    return [
-      {
-        id: resolveTreeScope(ordered, diffOrderMode()),
-        files: ordered.files.map(toDisplay),
-      },
-    ];
-  });
 
   bindScrollReset(
     () => filesEl,
     () => props.commit.sha,
   );
 
-  const renderFile = (file: Accessor<CommitFile>) => (
-    <FileRow
-      path={file().path}
-      additions={file().additions}
-      deletions={file().deletions}
-      tag={commitFileTag(file())}
-      selected={false}
-      tabbable={file().path === rovingKey()}
-      drill={isMobile()}
-      onSelect={() => props.state.pickFile(file().path)}
-    />
-  );
-
   return (
-    <div
-      ref={(el) => {
+    <DiffFileList
+      ordered={props.state.ordered()}
+      treeSections={props.state.treeSections()}
+      structureSignature={props.state.structureSignature()}
+      collapse={props.state.collapse}
+      selectedPath={null}
+      tabbablePath={rovingKey()}
+      focusedKey={effectiveFocusedKey()}
+      onFocusKey={setFocusedKey}
+      onSelectFile={(next) => props.state.pickFile(next)}
+      fileTag={commitFileTag}
+      isMobile={isMobile()}
+      follow={false}
+      drill={true}
+      rowDrill={isMobile()}
+      back={isMobile() ? () => props.state.back() : undefined}
+      ariaLabel={t("git.commits.filesInCommitAria", { sha: props.commit.shortSha })}
+      listClass={isMobile() ? "" : styles.overviewList}
+      listTabIndex={-1}
+      scrollRef={(el) => {
         filesEl = el;
         props.state.filesReturn.ref(el);
-        attachScrollFade(el);
-        attachHoverGlide(el, { rows: "[data-git-row]" });
       }}
-      class={`${styles.list} ${isMobile() ? "" : styles.overviewList}`}
-    >
-      <Show
-        when={isTree()}
-        fallback={
-          <div
-            ref={(el) => attachRovingTabIndex(el, { items: LISTBOX_OPTIONS })}
-            class={styles.listItems}
-            role="listbox"
-            tabIndex={-1}
-            aria-label={t("git.commits.filesInCommitAria", { sha: props.commit.shortSha })}
-            aria-orientation="vertical"
-            onKeyDown={(e) => {
-              if (!filesEl) return;
-              railKeyDown(e, filesEl, {
-                follow: false,
-                drill: true,
-                back: isMobile() ? () => props.state.back() : undefined,
-              });
-            }}
-          >
-            <Show
-              when={props.state.ordered().grouped}
-              fallback={
-                <Keyed each={props.state.ordered().files} by={(file) => file.path}>
-                  {renderFile}
-                </Keyed>
-              }
-            >
-              <Keyed each={props.state.ordered().groups} by={(group) => group.id}>
-                {(group) => (
-                  <div class={styles.groupList} role="group" aria-label={group().label}>
-                    <SectionHeader
-                      class={`${styles.group} ${styles.fileGroup}`}
-                      aria-hidden="true"
-                      meta={String(group().files.length)}
-                    >
-                      {group().label}
-                    </SectionHeader>
-                    <Keyed each={group().files} by={(file) => file.path}>
-                      {renderFile}
-                    </Keyed>
-                  </div>
-                )}
-              </Keyed>
-            </Show>
-          </div>
-        }
-      >
-        <FileTree
-          sections={treeSections()}
-          collapsed={props.state.collapse.collapsed()}
-          onToggleFolder={props.state.collapse.toggle}
-          onExpandFolder={props.state.collapse.expand}
-          onCollapseFolder={props.state.collapse.collapse}
-          selectedPath={null}
-          focusedKey={effectiveFocusedKey()}
-          onFocusKey={setFocusedKey}
-          onSelectFile={(next) => props.state.pickFile(next)}
-          isMobile={isMobile()}
-          follow={false}
-          drill={true}
-          back={isMobile() ? () => props.state.back() : undefined}
-          ariaLabel={t("git.commits.filesInCommitAria", { sha: props.commit.shortSha })}
-          scrollContainer={() => filesEl}
-        />
-      </Show>
-    </div>
+    />
   );
 }
 

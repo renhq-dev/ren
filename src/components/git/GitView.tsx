@@ -1,28 +1,13 @@
-import {
-  createComputed,
-  createEffect,
-  createMemo,
-  createSignal,
-  on,
-  onCleanup,
-  Show,
-  untrack,
-  type Accessor,
-} from "solid-js";
-import { attachRovingTabIndex, LISTBOX_OPTIONS } from "../../lib/interaction/rovingFocus";
+import { createEffect, createMemo, createSignal, on, onCleanup, Show, untrack } from "solid-js";
 import { bindObserver } from "../../lib/interaction/reactive";
-import { attachHoverGlide } from "../../lib/motion/hoverGlide";
-import { Keyed } from "../../lib/keyed";
-import { diffOrderMode, orderDiffFiles } from "../../lib/git/diffOrder";
+import { diffOrderMode } from "../../lib/git/diffOrder";
 import {
-  ancestorKeysForOrdered,
-  createTreeCollapseState,
+  bindDiffTreeAncestors,
+  createOrderedDiffTree,
   diffLayoutMode,
   fileNodeKey,
-  orderFilesForLayout,
-  resolveTreeScope,
-  treeStructureSignature,
 } from "../../lib/git/fileTree";
+import { createHeldRail } from "../../lib/git/gitHistory";
 import {
   diffStructureKey,
   emptyChangesLabel,
@@ -40,26 +25,17 @@ import {
   type LocationDiffFile,
 } from "../../lib/git/locationDiff";
 import { createDelayedPending, PANE_LOADING_DELAY_MS, useLoadingStart } from "../../lib/pending";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
-import { i18n, t } from "../../lib/i18n/runtime";
+import { t } from "../../lib/i18n/runtime";
 import { DialogHeader } from "../ui/DialogHeader";
 import { SectionHeader } from "../ui/SectionHeader";
 import split from "../ui/SplitDialog.module.css";
 import { GitRefreshButton } from "./BranchPill";
 import { createCommitsState, CommitsHeader, CommitsRail, CommitsStage } from "./CommitsPane";
+import { DiffFileList } from "./DiffFileList";
 import { FileDiff } from "./FileDiff";
-import { FileTree, type FileTreeFileDisplay, type FileTreeSection } from "./FileTree";
 import type { GitDialogProps } from "./GitDialog";
 import { GitFrame } from "./GitFrame";
-import {
-  createListFocusPreserve,
-  createRailReturn,
-  DiffViewButton,
-  FileRow,
-  FileTitle,
-  railKeyDown,
-  revealSelected,
-} from "./gitNav";
+import { createRailReturn, DiffViewButton, FileTitle, revealSelected } from "./gitNav";
 import styles from "./GitView.module.css";
 
 export interface GitRefreshControl {
@@ -77,17 +53,6 @@ export type GitViewProps = Omit<GitDialogProps, "view"> & {
 function createChangesState(props: GitViewProps) {
   const active = () => props.view.tab === "changes";
   const depth = createMemo(() => gitDepth(props.view, props.isMobile));
-  const [railPointerInside, setRailPointerInside] = createSignal(false);
-  const [railFocusInside, setRailFocusInside] = createSignal(false);
-  const [applyVersion, setApplyVersion] = createSignal(0);
-  const railEngaged = createMemo(() => railPointerInside() || railFocusInside());
-  bindObserver(
-    () => !active() || depth() === 1,
-    () => {
-      setRailPointerInside(false);
-      setRailFocusInside(false);
-    },
-  );
   const loadSlow = createDelayedPending(
     () => props.diff.loading(),
     PANE_LOADING_DELAY_MS,
@@ -102,70 +67,34 @@ function createChangesState(props: GitViewProps) {
     },
     { source: { hostId: null, cwd: null, baseRef: null }, files: [] },
   );
-  const shown = createMemo<{
+  const held = createHeldRail<{
     source: DiffSource;
     mode: DiffMode;
     files: readonly LocationDiffFile[];
-    structure: string;
-    appliedVersion: number;
-    pending: boolean;
-  }>(
-    (prev) => {
+  }>({
+    live: () => {
       const live = liveShown();
-      const mode = props.diff.mode();
-      const version = applyVersion();
-      const engaged = railEngaged();
-      const liveStructure = diffStructureKey(live.files);
-      const sameScope =
-        prev.source.hostId === live.source.hostId &&
-        prev.source.cwd === live.source.cwd &&
-        prev.source.baseRef === live.source.baseRef &&
-        prev.mode === mode;
-
-      if (!engaged || !sameScope || prev.files.length === 0 || prev.appliedVersion !== version) {
-        return {
-          source: live.source,
-          mode,
-          files: live.files,
-          structure: liveStructure,
-          appliedVersion: version,
-          pending: false,
-        };
-      }
-
-      if (liveStructure === prev.structure) {
-        return {
-          source: live.source,
-          mode,
-          files: live.files,
-          structure: liveStructure,
-          appliedVersion: version,
-          pending: false,
-        };
-      }
-
-      return {
-        source: prev.source,
-        mode: prev.mode,
-        files: prev.files,
-        structure: prev.structure,
-        appliedVersion: version,
-        pending: true,
-      };
+      return { source: live.source, mode: props.diff.mode(), files: live.files };
     },
-    {
+    initial: {
       source: { hostId: null, cwd: null, baseRef: null },
       mode: untrack(() => props.diff.mode()),
       files: [],
-      structure: "",
-      appliedVersion: 0,
-      pending: false,
     },
-  );
-  const ordered = createMemo(() =>
-    orderDiffFiles(shown().files, { mode: diffOrderMode(), translator: i18n() }),
-  );
-  const files = createMemo(() => orderFilesForLayout(ordered(), diffLayoutMode(), diffOrderMode()));
+    structureOf: (entry) => diffStructureKey(entry.files),
+    canHold: (prev, live) =>
+      prev.files.length > 0 &&
+      prev.source.hostId === live.source.hostId &&
+      prev.source.cwd === live.source.cwd &&
+      prev.source.baseRef === live.source.baseRef &&
+      prev.mode === live.mode,
+    resetHoldWhen: () => !active() || depth() === 1,
+  });
+  const tree = createOrderedDiffTree({
+    sourceFiles: () => held.shown().files,
+    collapseScopeKey: () =>
+      `${held.shown().source.hostId ?? ""}\0${held.shown().source.cwd ?? ""}\0${props.diff.mode()}`,
+  });
   let shownMode: DiffMode | null = null;
   const path = createMemo<string | null>((prev) => {
     if (!active()) {
@@ -180,58 +109,44 @@ function createChangesState(props: GitViewProps) {
     return shownChangePath({
       picked,
       previous: prev,
-      paths: files().map((file) => file.path),
+      paths: tree.files().map((file) => file.path),
       scopeChanged,
     });
   }, null);
-  const collapse = createTreeCollapseState(
-    () => `${shown().source.hostId ?? ""}\0${shown().source.cwd ?? ""}\0${props.diff.mode()}`,
-  );
-  const activeAncestors = createMemo(() => {
-    const nextPath = path();
-    if (!nextPath || diffLayoutMode() !== "tree") return "";
-    return ancestorKeysForOrdered(ordered(), nextPath, diffOrderMode()).join("\0");
-  });
-  createComputed(
-    on([path, diffLayoutMode, activeAncestors], ([nextPath, layout, ancestorsStr], prev) => {
-      if (!nextPath || layout !== "tree" || !ancestorsStr) return;
-      if (prev?.[0] === nextPath && prev[1] === layout && prev[2] === ancestorsStr) return;
-      collapse.expandMany(ancestorsStr.split("\0"));
-    }),
-  );
-  const file = createMemo(() => files().find((entry) => entry.path === path()) ?? null);
-  const diffPath = createMemo(() => (files().length > 0 || depth() === 1 ? path() : null));
+  bindDiffTreeAncestors({ trees: tree.trees, collapse: tree.collapse, path });
+  const file = createMemo(() => tree.files().find((entry) => entry.path === path()) ?? null);
+  const diffPath = createMemo(() => (tree.files().length > 0 || depth() === 1 ? path() : null));
   const isBranch = () => props.diff.mode() === "branch";
   const fallback = () => {
     const error = props.diff.error();
     if (error) return error;
-    if (files().length > 0) {
+    if (tree.files().length > 0) {
       return isBranch()
         ? t("git.changes.fileNoLongerOnBranch")
         : t("git.changes.fileNoLongerUncommitted");
     }
     return emptyChangesLabel(isBranch() ? props.diff.baseRef() : null);
   };
-  const railHidden = createMemo(() => depth() === 1 || files().length === 0);
-  const stageHidden = createMemo(() => depth() === 0 && files().length > 0);
-  const hasPendingChanges = createMemo(() => shown().pending);
-  const applyPendingChanges = () => setApplyVersion((v) => v + 1);
+  const railHidden = createMemo(() => depth() === 1 || tree.files().length === 0);
+  const stageHidden = createMemo(() => depth() === 0 && tree.files().length > 0);
   return {
     depth,
     loadSlow,
-    ordered,
-    files,
-    collapse,
+    ordered: tree.ordered,
+    treeSections: tree.treeSections,
+    structureSignature: tree.structureSignature,
+    files: tree.files,
+    collapse: tree.collapse,
     path,
     file,
     diffPath,
     fallback,
     railHidden,
     stageHidden,
-    hasPendingChanges,
-    applyPendingChanges,
-    setRailPointerInside,
-    setRailFocusInside,
+    hasPendingChanges: held.hasPending,
+    applyPendingChanges: held.applyPending,
+    setRailPointerInside: held.setRailPointerInside,
+    setRailFocusInside: held.setRailFocusInside,
   };
 }
 
@@ -270,9 +185,7 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
   const [opened, setOpened] = createSignal<string | null>(null);
   const [focusedKey, setFocusedKey] = createSignal<string | null>(null);
   const isMobile = createMemo(() => props.isMobile);
-  const isTree = createMemo(() => diffLayoutMode() === "tree");
   const railReturn = createRailReturn(() => props.state.depth());
-  const grouped = createMemo(() => props.state.ordered().grouped);
   const showDesktopHeader = createMemo(() => !isMobile() && props.state.files().length > 1);
   const topHeader = createMemo(() => {
     const ordered = props.state.ordered();
@@ -281,12 +194,6 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
     return { label: t("git.changes.filesHeading"), count: String(ordered.files.length) };
   });
   const orderResetKey = createMemo(() => props.diff.mode());
-  const structureKey = createMemo(() =>
-    isTree() ? treeStructureSignature(props.state.ordered(), diffOrderMode()) : "",
-  );
-  const focusPreserveKey = createMemo(
-    () => `${grouped()}:${diffLayoutMode()}:${diffOrderMode()}:${structureKey()}`,
-  );
   const revealKey = createMemo(() => `${diffOrderMode()}:${diffLayoutMode()}`);
   createEffect(
     on(
@@ -307,31 +214,6 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
       if (layout === "tree" && next) setFocusedKey(fileNodeKey(next));
     }),
   );
-  const toDisplay = (entry: LocationDiffFile): FileTreeFileDisplay => ({
-    path: entry.path,
-    oldPath: entry.oldPath,
-    additions: entry.additions,
-    deletions: entry.deletions,
-    tag: fileChangeTag(entry),
-  });
-  const treeSections = createMemo<readonly FileTreeSection<FileTreeFileDisplay>[]>(() => {
-    const ordered = props.state.ordered();
-    if (ordered.grouped) {
-      return ordered.groups.map((group) => ({
-        id: group.id,
-        label: group.label,
-        hideHeader: showDesktopHeader() && group.id === "core",
-        files: group.files.map(toDisplay),
-      }));
-    }
-    return [
-      {
-        id: resolveTreeScope(ordered, diffOrderMode()),
-        files: ordered.files.map(toDisplay),
-      },
-    ];
-  });
-  createListFocusPreserve(() => listEl, focusPreserveKey);
   revealSelected(
     () => listEl,
     () => (isMobile() ? null : props.state.path()),
@@ -350,107 +232,48 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
     return files.some((file) => file.path === last) ? last : (files.at(0)?.path ?? null);
   });
 
-  const renderFile = (entry: Accessor<LocationDiffFile>) => (
-    <FileRow
-      path={entry().path}
-      tooltip={
-        entry().oldPath
-          ? t("git.diff.renamedPath", { from: entry().oldPath ?? "", to: entry().path })
-          : entry().path
-      }
-      tooltipOverflow={!entry().oldPath}
-      additions={entry().additions}
-      deletions={entry().deletions}
-      tag={fileChangeTag(entry())}
-      selected={!isMobile() && entry().path === props.state.path()}
-      tabbable={entry().path === tabbablePath()}
-      drill={isMobile()}
-      onSelect={() => pick(entry().path)}
-    />
-  );
+  const fileTooltip = (entry: LocationDiffFile) => ({
+    tooltip: entry.oldPath
+      ? t("git.diff.renamedPath", { from: entry.oldPath, to: entry.path })
+      : entry.path,
+    overflow: !entry.oldPath,
+  });
 
   return (
     <Show when={props.state.files().length > 0}>
-      <div
-        ref={(el) => {
+      <DiffFileList
+        ordered={props.state.ordered()}
+        treeSections={props.state.treeSections()}
+        structureSignature={props.state.structureSignature()}
+        collapse={props.state.collapse}
+        selectedPath={props.state.path()}
+        tabbablePath={tabbablePath()}
+        focusedKey={focusedKey()}
+        onFocusKey={setFocusedKey}
+        onSelectFile={pick}
+        fileTag={fileChangeTag}
+        fileTooltip={fileTooltip}
+        isMobile={isMobile()}
+        follow={!isMobile()}
+        drill={isMobile()}
+        ariaLabel={t("git.changes.changedFilesAria")}
+        hideCoreGroupHeader={showDesktopHeader()}
+        scrollRef={(el) => {
           listEl = el;
           railReturn.ref(el);
-          attachScrollFade(el);
-          attachHoverGlide(el, { rows: "[data-git-row]" });
         }}
-        class={styles.list}
-      >
-        <Show when={showDesktopHeader()}>
-          <SectionHeader
-            class={styles.fileGroup}
-            meta={topHeader().count}
-            action={<DiffViewButton variant="section" resetKey={orderResetKey()} />}
-          >
-            {topHeader().label}
-          </SectionHeader>
-        </Show>
-        <Show
-          when={isTree()}
-          fallback={
-            <div
-              ref={(el) => attachRovingTabIndex(el, { items: LISTBOX_OPTIONS })}
-              class={styles.listItems}
-              role="listbox"
-              aria-label={t("git.changes.changedFilesAria")}
-              aria-orientation="vertical"
-              onKeyDown={(e) => {
-                if (!listEl) return;
-                railKeyDown(e, listEl, { follow: !isMobile(), drill: isMobile() });
-              }}
+        header={
+          <Show when={showDesktopHeader()}>
+            <SectionHeader
+              class={styles.fileGroup}
+              meta={topHeader().count}
+              action={<DiffViewButton variant="section" resetKey={orderResetKey()} />}
             >
-              <Show
-                when={props.state.ordered().grouped}
-                fallback={
-                  <Keyed each={props.state.ordered().files} by={(entry) => entry.path}>
-                    {renderFile}
-                  </Keyed>
-                }
-              >
-                <Keyed each={props.state.ordered().groups} by={(group) => group.id}>
-                  {(group) => (
-                    <div class={styles.groupList} role="group" aria-label={group().label}>
-                      <Show when={!showDesktopHeader() || group().id !== "core"}>
-                        <SectionHeader
-                          class={`${styles.group} ${styles.fileGroup}`}
-                          aria-hidden="true"
-                          meta={String(group().files.length)}
-                        >
-                          {group().label}
-                        </SectionHeader>
-                      </Show>
-                      <Keyed each={group().files} by={(entry) => entry.path}>
-                        {renderFile}
-                      </Keyed>
-                    </div>
-                  )}
-                </Keyed>
-              </Show>
-            </div>
-          }
-        >
-          <FileTree
-            sections={treeSections()}
-            collapsed={props.state.collapse.collapsed()}
-            onToggleFolder={props.state.collapse.toggle}
-            onExpandFolder={props.state.collapse.expand}
-            onCollapseFolder={props.state.collapse.collapse}
-            selectedPath={isMobile() ? null : props.state.path()}
-            focusedKey={focusedKey()}
-            onFocusKey={setFocusedKey}
-            onSelectFile={pick}
-            isMobile={isMobile()}
-            follow={!isMobile()}
-            drill={isMobile()}
-            ariaLabel={t("git.changes.changedFilesAria")}
-            scrollContainer={() => listEl}
-          />
-        </Show>
-      </div>
+              {topHeader().label}
+            </SectionHeader>
+          </Show>
+        }
+      />
     </Show>
   );
 }

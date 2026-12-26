@@ -25,21 +25,26 @@ import { SectionHeader } from "../ui/SectionHeader";
 import split from "../ui/SplitDialog.module.css";
 import styles from "./FileTree.module.css";
 
-export interface FileTreeFileDisplay extends FileTreeFile {
+export interface FileTreeFileMeta extends FileTreeFile {
   oldPath?: string | null | undefined;
   additions: number;
   deletions: number;
+  tag?: string | null | undefined;
+}
+
+export interface FileTreeFileDisplay extends FileTreeFileMeta {
   tag: string | null;
 }
 
-export interface FileTreeSection<T extends FileTreeFileDisplay> {
+export interface FileTreeSection<T extends FileTreeFileMeta> {
   id: string;
-  label?: string;
-  hideHeader?: boolean;
+  label?: string | undefined;
+  hideHeader?: boolean | undefined;
   files: readonly T[];
+  nodes?: readonly FileTreeNode<T>[] | undefined;
 }
 
-export interface FileTreeProps<T extends FileTreeFileDisplay> {
+export interface FileTreeProps<T extends FileTreeFileMeta> {
   sections: readonly FileTreeSection<T>[];
   collapsed: ReadonlySet<string>;
   onToggleFolder: (key: string) => void;
@@ -49,6 +54,7 @@ export interface FileTreeProps<T extends FileTreeFileDisplay> {
   focusedKey: string | null;
   onFocusKey: (key: string) => void;
   onSelectFile: (path: string) => void;
+  fileTag?: ((file: T) => string | null) | undefined;
   isMobile: boolean;
   follow: boolean;
   drill: boolean;
@@ -58,18 +64,19 @@ export interface FileTreeProps<T extends FileTreeFileDisplay> {
   class?: string;
 }
 
-interface TreeBranchProps<T extends FileTreeFileDisplay> {
+interface TreeBranchProps<T extends FileTreeFileMeta> {
   nodes: readonly FileTreeNode<T>[];
   collapsed: ReadonlySet<string>;
   selectedPath: string | null;
   tabbableKey: string | null;
   isMobile: boolean;
+  fileTag?: ((file: T) => string | null) | undefined;
   onToggleFolder: (key: string) => void;
   onFocusKey: (key: string) => void;
   onSelectFile: (path: string) => void;
 }
 
-function FolderRow<T extends FileTreeFileDisplay>(props: {
+function FolderRow<T extends FileTreeFileMeta>(props: {
   node: FileTreeFolderNode<T>;
   setSize: number;
   posInSet: number;
@@ -77,6 +84,7 @@ function FolderRow<T extends FileTreeFileDisplay>(props: {
   selectedPath: string | null;
   tabbableKey: string | null;
   isMobile: boolean;
+  fileTag?: ((file: T) => string | null) | undefined;
   onToggleFolder: (key: string) => void;
   onFocusKey: (key: string) => void;
   onSelectFile: (path: string) => void;
@@ -143,6 +151,7 @@ function FolderRow<T extends FileTreeFileDisplay>(props: {
             selectedPath={props.selectedPath}
             tabbableKey={props.tabbableKey}
             isMobile={props.isMobile}
+            fileTag={props.fileTag}
             onToggleFolder={props.onToggleFolder}
             onFocusKey={props.onFocusKey}
             onSelectFile={props.onSelectFile}
@@ -153,13 +162,14 @@ function FolderRow<T extends FileTreeFileDisplay>(props: {
   );
 }
 
-function TreeFileRow<T extends FileTreeFileDisplay>(props: {
+function TreeFileRow<T extends FileTreeFileMeta>(props: {
   node: FileTreeFileNode<T>;
   setSize: number;
   posInSet: number;
   selectedPath: string | null;
   tabbableKey: string | null;
   isMobile: boolean;
+  fileTag?: ((file: T) => string | null) | undefined;
   onFocusKey: (key: string) => void;
   onSelectFile: (path: string) => void;
 }) {
@@ -171,6 +181,7 @@ function TreeFileRow<T extends FileTreeFileDisplay>(props: {
   const selected = createMemo(() => !props.isMobile && nodePath() === props.selectedPath);
   const tabbable = createMemo(() => nodeKey() === props.tabbableKey);
   const hasCounts = createMemo(() => file().additions > 0 || file().deletions > 0);
+  const tag = createMemo(() => (props.fileTag ? props.fileTag(file()) : (file().tag ?? null)));
   const tooltip = createMemo(() => {
     const oldPath = file().oldPath;
     return oldPath ? t("git.diff.renamedPath", { from: oldPath, to: nodePath() }) : nodePath();
@@ -209,7 +220,7 @@ function TreeFileRow<T extends FileTreeFileDisplay>(props: {
         <Show
           when={hasCounts()}
           fallback={
-            <Show when={file().tag}>{(tag) => <span class={styles.tag}>{tag()}</span>}</Show>
+            <Show when={tag()}>{(label) => <span class={styles.tag}>{label()}</span>}</Show>
           }
         >
           <DiffCounts added={file().additions} removed={file().deletions} hideZero />
@@ -227,7 +238,7 @@ function TreeFileRow<T extends FileTreeFileDisplay>(props: {
   );
 }
 
-function TreeNodes<T extends FileTreeFileDisplay>(props: TreeBranchProps<T>) {
+function TreeNodes<T extends FileTreeFileMeta>(props: TreeBranchProps<T>) {
   return (
     <Keyed each={props.nodes} by={(node) => node.key}>
       {(node: Accessor<FileTreeNode<T>>, index: Accessor<number>) => (
@@ -241,6 +252,7 @@ function TreeNodes<T extends FileTreeFileDisplay>(props: TreeBranchProps<T>) {
               selectedPath={props.selectedPath}
               tabbableKey={props.tabbableKey}
               isMobile={props.isMobile}
+              fileTag={props.fileTag}
               onFocusKey={props.onFocusKey}
               onSelectFile={props.onSelectFile}
             />
@@ -254,6 +266,7 @@ function TreeNodes<T extends FileTreeFileDisplay>(props: TreeBranchProps<T>) {
             selectedPath={props.selectedPath}
             tabbableKey={props.tabbableKey}
             isMobile={props.isMobile}
+            fileTag={props.fileTag}
             onToggleFolder={props.onToggleFolder}
             onFocusKey={props.onFocusKey}
             onSelectFile={props.onSelectFile}
@@ -264,12 +277,12 @@ function TreeNodes<T extends FileTreeFileDisplay>(props: TreeBranchProps<T>) {
   );
 }
 
-export function FileTree<T extends FileTreeFileDisplay>(props: FileTreeProps<T>) {
+export function FileTree<T extends FileTreeFileMeta>(props: FileTreeProps<T>) {
   let treeEl: HTMLDivElement | undefined;
   const builtSections = createMemo(() =>
     props.sections.map((section) => ({
       ...section,
-      nodes: buildFileTree(section.files, section.id),
+      nodes: section.nodes ?? buildFileTree(section.files, section.id),
     })),
   );
   const navItems = createMemo(() =>
@@ -389,6 +402,7 @@ export function FileTree<T extends FileTreeFileDisplay>(props: FileTreeProps<T>)
                 selectedPath={props.selectedPath}
                 tabbableKey={tabbableKey()}
                 isMobile={props.isMobile}
+                fileTag={props.fileTag}
                 onToggleFolder={props.onToggleFolder}
                 onFocusKey={props.onFocusKey}
                 onSelectFile={props.onSelectFile}
@@ -415,6 +429,7 @@ export function FileTree<T extends FileTreeFileDisplay>(props: FileTreeProps<T>)
                 selectedPath={props.selectedPath}
                 tabbableKey={tabbableKey()}
                 isMobile={props.isMobile}
+                fileTag={props.fileTag}
                 onToggleFolder={props.onToggleFolder}
                 onFocusKey={props.onFocusKey}
                 onSelectFile={props.onSelectFile}

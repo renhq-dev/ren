@@ -8,13 +8,7 @@ import type { TerminalInfo } from "./terminalProtocol";
 import {
   createTerminalsStore,
   partitionTerminals,
-  reduceTerminalCreate,
-  reduceTerminalListPhase,
   reduceTerminalSession,
-  type TerminalCreateEvent,
-  type TerminalCreateState,
-  type TerminalListEvent,
-  type TerminalListPhase,
   type TerminalRemoteHost,
   type TerminalSessionEvent,
   type TerminalSessionState,
@@ -31,25 +25,6 @@ function pickMaybe<T>(rng: SeededPrng, items: readonly (T | undefined)[]): T | u
 function assertFuzz(condition: boolean, ctx: string, detail: string): void {
   if (!condition) {
     throw new Error(`TerminalsStore fuzz invariant failed (${ctx}): ${detail}`);
-  }
-}
-
-function assertValidListPhase(state: TerminalListPhase, ctx: string): void {
-  const keys = Object.keys(state).sort();
-  if (state.kind === "pending" || state.kind === "ready") {
-    assertFuzz(
-      JSON.stringify(keys) === '["kind"]',
-      ctx,
-      `unexpected keys on ${state.kind} list phase: ${JSON.stringify(keys)}`,
-    );
-  } else if (state.kind === "failed") {
-    assertFuzz(
-      JSON.stringify(keys) === '["error","kind"]' && typeof state.error === "string",
-      ctx,
-      `invalid failed list phase: ${JSON.stringify(state)}`,
-    );
-  } else {
-    assertFuzz(false, ctx, `unknown list phase kind: ${JSON.stringify(state)}`);
   }
 }
 
@@ -81,34 +56,6 @@ function assertValidSessionState(state: TerminalSessionState, ctx: string): void
   } else {
     assertFuzz(false, ctx, `unknown session kind: ${JSON.stringify(state)}`);
   }
-}
-
-function assertValidCreateState(state: TerminalCreateState, ctx: string): void {
-  const keys = Object.keys(state).sort();
-  if (state.kind === "idle") {
-    assertFuzz(
-      JSON.stringify(keys) === '["kind"]',
-      ctx,
-      `idle create state leaked extra fields: ${JSON.stringify(keys)}`,
-    );
-  } else if (state.kind === "creating") {
-    assertFuzz(
-      JSON.stringify(keys) === '["dedicated","heldId","kind"]' &&
-        (state.heldId === null || typeof state.heldId === "string") &&
-        typeof state.dedicated === "boolean",
-      ctx,
-      `invalid creating state: ${JSON.stringify(state)}`,
-    );
-  } else {
-    assertFuzz(false, ctx, `unknown create kind: ${JSON.stringify(state)}`);
-  }
-}
-
-function refReduceListPhase(prev: TerminalListPhase, event: TerminalListEvent): TerminalListPhase {
-  if (event.type === "start") return { kind: "pending" };
-  if (event.type === "ready") return { kind: "ready" };
-  if (event.type === "fail") return { kind: "failed", error: event.error };
-  return prev;
 }
 
 function refReduceSession(
@@ -154,21 +101,6 @@ function refReduceSession(
   }
   if (event.type === "close") {
     return prev.kind === "closed" ? prev : { kind: "closed" };
-  }
-  return prev;
-}
-
-function refReduceCreate(
-  prev: TerminalCreateState,
-  event: TerminalCreateEvent,
-): TerminalCreateState {
-  if (event.type === "start") {
-    return prev.kind === "creating"
-      ? prev
-      : { kind: "creating", heldId: event.heldId, dedicated: event.dedicated };
-  }
-  if (event.type === "finish") {
-    return prev.kind === "idle" ? prev : { kind: "idle" };
   }
   return prev;
 }
@@ -231,17 +163,13 @@ function randomPath(rng: SeededPrng): string | undefined {
 }
 
 describe("terminalsStore pure reducer fuzz", () => {
-  it("keeps reduceTerminalListPhase, reduceTerminalSession, and reduceTerminalCreate structurally valid and matching reference models", async () => {
+  it("keeps reduceTerminalSession structurally valid and matching reference model", async () => {
     let totalSteps = 0;
 
     for (const seed of REDUCER_SEEDS) {
       await runSeeded("terminal-reducers", seed, (rng) => {
-        let listPhase: TerminalListPhase = { kind: "pending" };
-        let refListPhase: TerminalListPhase = { kind: "pending" };
         let session: TerminalSessionState = { kind: "closed" };
         let refSession: TerminalSessionState = { kind: "closed" };
-        let createState: TerminalCreateState = { kind: "idle" };
-        let refCreate: TerminalCreateState = { kind: "idle" };
 
         const threadIds = [undefined, "t1", "t2", "srv_gpu:t3"] as const;
         const termIds = [null, "term-1", "term-2", "srv_gpu:term-3"] as const;
@@ -250,97 +178,47 @@ describe("terminalsStore pure reducer fuzz", () => {
         for (let step = 0; step < 60; step++) {
           totalSteps++;
           const ctx = () => `seed=${seed} step=${step} trace=${trace.slice(-8).join(",")}`;
-          const which = rng.int(3);
-
-          if (which === 0) {
-            const ev: TerminalListEvent = rng.pick([
-              { type: "start" },
-              { type: "ready" },
-              { type: "fail", error: `err-${step}` },
-              { type: "unknown-ev" } as unknown as TerminalListEvent,
-            ]);
-            trace.push(`list:${ev.type}`);
-            const prev = listPhase;
-            listPhase = reduceTerminalListPhase(listPhase, ev);
-            refListPhase = refReduceListPhase(refListPhase, ev);
-            assertValidListPhase(listPhase, ctx());
-            assertFuzz(
-              JSON.stringify(listPhase) === JSON.stringify(refListPhase),
-              ctx(),
-              `listPhase=${JSON.stringify(listPhase)} != ${JSON.stringify(refListPhase)}`,
-            );
-            if ((ev as { type: string }).type === "unknown-ev") {
-              assertFuzz(listPhase === prev, ctx(), `unknown list event mutated state`);
-            }
-          } else if (which === 1) {
-            const ev: TerminalSessionEvent = rng.pick([
-              {
-                type: "open-normal",
-                threadId: pickMaybe(rng, threadIds),
-                selectedId: rng.pick(termIds),
-                pendingCascade: rng.bool(0.5) ? { sameThread: rng.bool() } : null,
-              },
-              { type: "open-dedicated", threadId: pickMaybe(rng, threadIds) },
-              { type: "select", terminalId: rng.pick(termIds) },
-              { type: "clear-cascade" },
-              {
-                type: "resolve-cascade",
-                selectedId: rng.pick(termIds),
-                clearCascade: rng.bool(),
-              },
-              {
-                type: "created",
-                terminalId: `created-${step}`,
-                dedicated: rng.bool(),
-              },
-              { type: "close" },
-              { type: "unknown-session" } as unknown as TerminalSessionEvent,
-            ]);
-            trace.push(`session:${ev.type}`);
-            const prev = session;
-            session = reduceTerminalSession(session, ev);
-            refSession = refReduceSession(refSession, ev);
-            assertValidSessionState(session, ctx());
-            assertFuzz(
-              JSON.stringify(session) === JSON.stringify(refSession),
-              ctx(),
-              `session=${JSON.stringify(session)} != ${JSON.stringify(refSession)}`,
-            );
-            if (ev.type === "close" && prev.kind === "closed") {
-              assertFuzz(session === prev, ctx(), `idempotent close broke ref identity`);
-            }
-            if (
-              (ev.type === "clear-cascade" || ev.type === "resolve-cascade") &&
-              (prev.kind !== "normal" || prev.pendingCascade === null)
-            ) {
-              assertFuzz(
-                session === prev,
-                ctx(),
-                `${ev.type} mutated state without pendingCascade`,
-              );
-            }
-          } else {
-            const ev: TerminalCreateEvent = rng.pick([
-              { type: "start", heldId: rng.pick(termIds), dedicated: rng.bool() },
-              { type: "finish" },
-              { type: "unknown-create" } as unknown as TerminalCreateEvent,
-            ]);
-            trace.push(`create:${ev.type}`);
-            const prev = createState;
-            createState = reduceTerminalCreate(createState, ev);
-            refCreate = refReduceCreate(refCreate, ev);
-            assertValidCreateState(createState, ctx());
-            assertFuzz(
-              JSON.stringify(createState) === JSON.stringify(refCreate),
-              ctx(),
-              `create=${JSON.stringify(createState)} != ${JSON.stringify(refCreate)}`,
-            );
-            if (ev.type === "start" && prev.kind === "creating") {
-              assertFuzz(createState === prev, ctx(), `nested start overwrote creating state`);
-            }
-            if (ev.type === "finish" && prev.kind === "idle") {
-              assertFuzz(createState === prev, ctx(), `idle finish broke ref identity`);
-            }
+          const ev: TerminalSessionEvent = rng.pick([
+            {
+              type: "open-normal",
+              threadId: pickMaybe(rng, threadIds),
+              selectedId: rng.pick(termIds),
+              pendingCascade: rng.bool(0.5) ? { sameThread: rng.bool() } : null,
+            },
+            { type: "open-dedicated", threadId: pickMaybe(rng, threadIds) },
+            { type: "select", terminalId: rng.pick(termIds) },
+            { type: "clear-cascade" },
+            {
+              type: "resolve-cascade",
+              selectedId: rng.pick(termIds),
+              clearCascade: rng.bool(),
+            },
+            {
+              type: "created",
+              terminalId: `created-${step}`,
+              dedicated: rng.bool(),
+            },
+            { type: "close" },
+            { type: "unknown-session" } as unknown as TerminalSessionEvent,
+          ]);
+          trace.push(`session:${ev.type}`);
+          const prev = session;
+          session = reduceTerminalSession(session, ev);
+          refSession = refReduceSession(refSession, ev);
+          assertValidSessionState(session, ctx());
+          assertFuzz(
+            JSON.stringify(session) === JSON.stringify(refSession),
+            ctx(),
+            `session=${JSON.stringify(session)} != ${JSON.stringify(refSession)}`,
+          );
+          if (ev.type === "close" && prev.kind === "closed") {
+            assertFuzz(session === prev, ctx(), `idempotent close broke ref identity`);
+          }
+          if (
+            (ev.type === "clear-cascade" || ev.type === "resolve-cascade") &&
+            (prev.kind !== "normal" || prev.pendingCascade === null)
+          ) {
+            assertFuzz(session === prev, ctx(), `${ev.type} mutated state without pendingCascade`);
           }
         }
       });

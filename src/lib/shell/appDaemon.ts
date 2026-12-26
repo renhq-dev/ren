@@ -35,7 +35,7 @@ import {
   hasFinishedAttention,
   withoutAttention,
 } from "../threads/autoRead";
-import type { CreateThreadOptions } from "../threads/newThreadSubmit";
+import type { CreateThreadOptions } from "../threads/newThreadStore";
 import { senderLookup } from "../threads/senderLookup";
 import { archiveWorktreeIfEmpty, type WorktreeArchiveClient } from "../threads/worktreeArchive";
 import { primeCachedTimeline } from "../timeline/timelineCache";
