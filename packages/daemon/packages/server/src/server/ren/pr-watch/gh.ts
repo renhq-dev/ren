@@ -139,7 +139,17 @@ function str(value: unknown): string | null {
 
 function nodes(value: unknown): Json[] {
   const list = obj(value).nodes;
-  return Array.isArray(list) ? list.map(obj) : [];
+  return Array.isArray(list) ? list.filter(isRecord) : [];
+}
+
+function finiteNonNegativeInt(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+function activityId(prefix: string, raw: unknown, index: number): string {
+  if (typeof raw === "number" && Number.isSafeInteger(raw)) return `${prefix}:${raw}`;
+  if (typeof raw === "string" && raw.length > 0) return `${prefix}:${raw}`;
+  return `${prefix}:missing:${index}`;
 }
 
 function login(value: unknown): string {
@@ -183,8 +193,14 @@ function parseCheck(node: Json): PrCheck | null {
     const name = str(node.name);
     if (!name) return null;
     const workflow = str(obj(obj(obj(node.checkSuite).workflowRun).workflow).name);
+    const checkId =
+      typeof node.databaseId === "number" && Number.isSafeInteger(node.databaseId)
+        ? String(node.databaseId)
+        : typeof node.databaseId === "string" && node.databaseId.length > 0
+          ? node.databaseId
+          : name;
     return {
-      key: `run:${typeof node.databaseId === "number" || typeof node.databaseId === "string" ? node.databaseId : name}`,
+      key: `run:${checkId}`,
       name,
       workflow,
       state: checkRunState(str(node.status), str(node.conclusion)),
@@ -216,13 +232,13 @@ function prState(state: string | null): PrState {
 
 export function parsePrSnapshot(ref: PrRef, payload: unknown): PrSnapshot {
   const pr = obj(obj(obj(obj(payload).data).repository).pullRequest);
-  if (!pr.number)
+  if (typeof pr.number !== "number" || !Number.isSafeInteger(pr.number) || pr.number <= 0)
     throw new GhError("not_found", `Could not find ${ref.repo}#${ref.number} on GitHub.`);
   const commit = obj(nodes(pr.commits)[0]?.commit);
   const rollup = obj(commit.statusCheckRollup);
   const contexts = nodes(rollup.contexts);
   const checks = contexts.map(parseCheck).filter((check): check is PrCheck => check !== null);
-  const total = Number(obj(rollup.contexts).totalCount) || 0;
+  const total = finiteNonNegativeInt(obj(rollup.contexts).totalCount) ?? 0;
   const rollupState = (str(rollup.state) ?? "").toUpperCase();
   const hidden: "pending" | "failure" | null =
     rollupState === "PENDING" || rollupState === "EXPECTED"
@@ -233,11 +249,11 @@ export function parsePrSnapshot(ref: PrRef, payload: unknown): PrSnapshot {
   const hiddenChecks =
     total > contexts.length && hidden ? { count: total - contexts.length, state: hidden } : null;
   const activity: PrActivity[] = [];
-  for (const review of nodes(pr.reviews)) {
+  for (const [index, review] of nodes(pr.reviews).entries()) {
     const state = str(review.state);
     if (state?.toUpperCase() === "PENDING") continue;
     activity.push({
-      id: `review:${String(review.databaseId)}`,
+      id: activityId("review", review.databaseId, index),
       type: "review",
       author: login(review.author),
       state,
@@ -247,9 +263,9 @@ export function parsePrSnapshot(ref: PrRef, payload: unknown): PrSnapshot {
       url: str(review.url),
     });
   }
-  for (const comment of nodes(pr.comments)) {
+  for (const [index, comment] of nodes(pr.comments).entries()) {
     activity.push({
-      id: `comment:${String(comment.databaseId)}`,
+      id: activityId("comment", comment.databaseId, index),
       type: "comment",
       author: login(comment.author),
       state: null,
@@ -259,16 +275,17 @@ export function parsePrSnapshot(ref: PrRef, payload: unknown): PrSnapshot {
       url: str(comment.url),
     });
   }
+  let reviewCommentIndex = 0;
   for (const thread of nodes(pr.reviewThreads)) {
     for (const comment of nodes(thread.comments)) {
       activity.push({
-        id: `review_comment:${String(comment.databaseId)}`,
+        id: activityId("review_comment", comment.databaseId, reviewCommentIndex++),
         type: "review_comment",
         author: login(comment.author),
         state: null,
         body: str(comment.body) ?? "",
         path: str(comment.path),
-        line: typeof comment.line === "number" ? comment.line : null,
+        line: finiteNonNegativeInt(comment.line),
         url: str(comment.url),
       });
     }
@@ -286,9 +303,9 @@ export function parsePrSnapshot(ref: PrRef, payload: unknown): PrSnapshot {
     mergeable: str(pr.mergeable),
     mergeStateStatus: str(pr.mergeStateStatus),
     reviewDecision: str(pr.reviewDecision),
-    autoMerge: pr.autoMergeRequest !== null && typeof pr.autoMergeRequest === "object",
+    autoMerge: isRecord(pr.autoMergeRequest),
     inMergeQueue: pr.isInMergeQueue === true,
-    commentCount: typeof pr.totalCommentsCount === "number" ? pr.totalCommentsCount : 0,
+    commentCount: finiteNonNegativeInt(pr.totalCommentsCount) ?? 0,
     mergeCommitSha: str(obj(pr.mergeCommit).oid),
     checks,
     hiddenChecks,

@@ -27,6 +27,10 @@ export interface SnapshotEvaluatorDeps {
   ) => void;
 }
 
+function ownEntry<T>(record: Partial<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
 export function toView(watch: Watch): WatchView {
   return {
     id: watch.id,
@@ -41,9 +45,9 @@ export function toView(watch: Watch): WatchView {
     endedAt: watch.endedAt,
     endDetail: watch.endDetail,
     statuses: watch.prs.flatMap((url) => {
-      const status = watch.statuses[url];
+      const status = ownEntry(watch.statuses, url);
       if (!status) return [];
-      const cursor = watch.cursors[url];
+      const cursor = ownEntry(watch.cursors, url);
       return [
         {
           ...status,
@@ -88,7 +92,7 @@ export function errorStatus(
 
 function endingFor(watch: Watch, done: PrDone): EndReason | null {
   if (!done) return null;
-  const allDone = watch.prs.every((url) => watch.cursors[url]?.done);
+  const allDone = watch.prs.every((url) => ownEntry(watch.cursors, url)?.done);
   return allDone ? done : null;
 }
 
@@ -139,9 +143,10 @@ export function createSnapshotEvaluator(deps: SnapshotEvaluatorDeps) {
     emit: boolean,
     signal?: AbortSignal,
   ): Promise<{ done: PrDone; error: string | null } | null> => {
-    if (!isActive(watch) || !watch.prs.includes(url) || watch.cursors[url]?.done) return null;
+    if (!isActive(watch) || !watch.prs.includes(url) || ownEntry(watch.cursors, url)?.done)
+      return null;
     const options = optionsFor(watch);
-    const previous = watch.cursors[url] ?? emptyCursor();
+    const previous = ownEntry(watch.cursors, url) ?? emptyCursor();
     let result = detect(previous, snap, options);
     let cursor: PrCursor = result.cursor;
     const events = [...result.events];
@@ -279,11 +284,11 @@ export function createSnapshotEvaluator(deps: SnapshotEvaluatorDeps) {
     const cache = new Map<string, CommitTargets | null>();
     for (const snap of snaps) {
       const url = watch.prs.find((entry) => samePr(entry, snap.url));
-      const cursor = url ? watch.cursors[url] : undefined;
+      const cursor = url ? ownEntry(watch.cursors, url) : undefined;
       if (!url || !cursor || cursor.done || snap.state !== "open" || !snap.baseRef) continue;
       try {
         const commit = await commitTargetsFor(snap.repo, snap.baseRef, cache, signal);
-        const fresh = watch.cursors[url];
+        const fresh = ownEntry(watch.cursors, url);
         if (commit && fresh && !fresh.done) {
           watch.cursors[url] = learnAfterMerge(
             fresh,

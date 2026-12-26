@@ -123,7 +123,14 @@ function excerpt(body: string): string {
     .replace(/<!--[\s\S]*?-->/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return flat.length > EXCERPT_CHARS ? `${flat.slice(0, EXCERPT_CHARS - 1)}…` : flat;
+  if (flat.length <= EXCERPT_CHARS) return flat;
+  let end = EXCERPT_CHARS - 1;
+  const lastCode = flat.charCodeAt(end - 1);
+  const nextCode = flat.charCodeAt(end);
+  if (lastCode >= 0xd800 && lastCode <= 0xdbff && nextCode >= 0xdc00 && nextCode <= 0xdfff) {
+    end -= 1;
+  }
+  return `${flat.slice(0, end)}…`;
 }
 
 function isQuietReview(activity: PrActivity): boolean {
@@ -258,7 +265,10 @@ export function detect(previous: PrCursor, snap: PrSnapshot, options: DetectOpti
     });
   }
   if (cursor.seenActivity.length > SEEN_ACTIVITY_CAP) {
-    cursor.seenActivity = cursor.seenActivity.slice(-SEEN_ACTIVITY_CAP);
+    const currentIds = new Set(snap.activity.map((activity) => activity.id));
+    const older = cursor.seenActivity.filter((id) => !currentIds.has(id));
+    const current = cursor.seenActivity.filter((id) => currentIds.has(id));
+    cursor.seenActivity = [...older, ...current].slice(-SEEN_ACTIVITY_CAP);
   }
 
   const ready = readyOf(snap, options.ignore);
@@ -315,7 +325,7 @@ export function detectWorkflow(
 ): DetectResult {
   const cursor: PrCursor = { ...previous };
   const workflow = options.workflow;
-  if (!workflow || cursor.state !== "merged" || !cursor.mergeCommitSha) {
+  if (cursor.done || !workflow || cursor.state !== "merged" || !cursor.mergeCommitSha) {
     return { cursor, events: [], done: null, error: null };
   }
   const matching = runs
@@ -386,6 +396,7 @@ export function detectAfterMerge(
   commit: CommitTargets,
   options: DetectOptions,
 ): DetectResult {
+  if (previous.done) return { cursor: { ...previous }, events: [], done: null, error: null };
   const cursor = learnAfterMerge(previous, commit.parent, options.ignore);
   const sha = cursor.mergeCommitSha;
   if (cursor.state !== "merged" || !sha || commit.oid !== sha)

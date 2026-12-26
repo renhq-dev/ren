@@ -1,3 +1,4 @@
+import { isRecord } from "@ren/protocol/ren/records";
 import type {
   AgentProvider,
   AgentTimelineItem,
@@ -5,10 +6,14 @@ import type {
 } from "../../agent/agent-sdk-types.js";
 import type { ProjectedTimelineRow } from "../../agent/timeline-projection.js";
 import { curateProjectedActivityEntries } from "../../agent/activity-curator.js";
+import { escapeEnvelopeTags } from "./escape-inline.js";
 
 export const VERBATIM_HANDOFF_TOKEN_THRESHOLD = 8_000;
 export const COMMAND_OUTPUT_TAIL_CHARS = 2_000;
 export const MAX_COMPACTION_INPUT_CHARS = 180_000;
+
+const TRUNCATED_PREFIX = "[truncated]\n";
+const SPLIT_HIGH_BEFORE_ELLIPSIS = /[\uD800-\uDBFF](?=\.\.\.$)/;
 
 const SOURCE_KINDS: readonly AgentTimelineItem["type"][] = [
   "user_message",
@@ -32,22 +37,100 @@ export function estimateTextTokens(text: string): number {
   return Math.ceil(Buffer.byteLength(text, "utf8") / 4);
 }
 
-export function tailTruncateText(text: string, maxChars: number): string {
+function isHighSurrogate(code: number): boolean {
+  return code >= 0xd800 && code <= 0xdbff;
+}
+
+function isLowSurrogate(code: number): boolean {
+  return code >= 0xdc00 && code <= 0xdfff;
+}
+
+export function sliceSafeHead(text: string, maxChars: number): string {
+  if (typeof maxChars !== "number" || Number.isNaN(maxChars) || maxChars <= 0) return "";
   if (text.length <= maxChars) return text;
-  const tail = text.slice(-maxChars).replace(/^[\uDC00-\uDFFF]/u, "");
-  return `[truncated]\n${tail}`;
+  let end = Math.floor(maxChars);
+  if (end <= 0) return "";
+  if (isHighSurrogate(text.charCodeAt(end - 1)) && isLowSurrogate(text.charCodeAt(end))) {
+    end -= 1;
+  }
+  return text.slice(0, end);
+}
+
+export function repairCuratorEllipsisSplit(text: string): string {
+  return text.replace(SPLIT_HIGH_BEFORE_ELLIPSIS, "");
+}
+
+export function isValidTimelineItem(value: unknown): value is AgentTimelineItem {
+  if (!isRecord(value) || typeof value.type !== "string") return false;
+  switch (value.type) {
+    case "user_message":
+    case "assistant_message":
+    case "reasoning":
+      return typeof value.text === "string";
+    case "tool_call": {
+      if (typeof value.name !== "string" || !isRecord(value.detail)) return false;
+      if (typeof value.detail.type !== "string") return false;
+      if (value.detail.type === "shell" && typeof value.detail.command !== "string") return false;
+      if (value.agentMessage !== undefined) {
+        if (!isRecord(value.agentMessage)) return false;
+        if (value.agentMessage.event === "message" && !isRecord(value.agentMessage.sender)) {
+          return false;
+        }
+      }
+      return true;
+    }
+    case "todo":
+      return (
+        Array.isArray(value.items) &&
+        value.items.every((entry) => isRecord(entry) && typeof entry.text === "string")
+      );
+    case "notification":
+    case "error":
+      return typeof value.message === "string";
+    case "compaction":
+      return typeof value.status === "string";
+    case "provider_switch":
+      return typeof value.fromProvider === "string" && typeof value.toProvider === "string";
+    default:
+      return false;
+  }
+}
+
+export function tailTruncateText(text: string, maxChars: number): string {
+  if (typeof maxChars !== "number" || Number.isNaN(maxChars) || maxChars <= 0) return "";
+  if (text.length <= maxChars) return text;
+  const limit = Math.floor(maxChars);
+  if (limit <= 0) return "";
+  const takeTail = (budget: number): string => {
+    if (budget <= 0) return "";
+    let start = text.length - budget;
+    if (
+      start > 0 &&
+      start < text.length &&
+      isLowSurrogate(text.charCodeAt(start)) &&
+      isHighSurrogate(text.charCodeAt(start - 1))
+    ) {
+      start += 1;
+    }
+    return text.slice(start);
+  };
+  if (limit <= TRUNCATED_PREFIX.length) {
+    return takeTail(limit);
+  }
+  return `${TRUNCATED_PREFIX}${takeTail(limit - TRUNCATED_PREFIX.length)}`;
 }
 
 export function formatShellToolCallWithOutput(
   item: ToolCallTimelineItem,
   maxOutputChars = COMMAND_OUTPUT_TAIL_CHARS,
 ): string | null {
-  if (item.detail.type !== "shell") return null;
+  if (!isRecord(item) || !isRecord(item.detail) || item.detail.type !== "shell") return null;
+  if (typeof item.detail.command !== "string") return null;
   const parts = [`[Shell] ${item.detail.command}`];
-  if (typeof item.detail.exitCode === "number") {
+  if (typeof item.detail.exitCode === "number" && Number.isFinite(item.detail.exitCode)) {
     parts.push(`Exit code: ${item.detail.exitCode}`);
   }
-  if (item.detail.output && item.detail.output.trim().length > 0) {
+  if (typeof item.detail.output === "string" && item.detail.output.trim().length > 0) {
     parts.push(tailTruncateText(item.detail.output.trim(), maxOutputChars));
   }
   return parts.join("\n");
@@ -62,10 +145,18 @@ function formatToolCallForHandoff(item: ToolCallTimelineItem): string | null {
     includeExternalToolInput: false,
   });
   if (entries.length === 0) return null;
-  return entries.map((entry) => entry.text).join("\n");
+  return entries.map((entry) => repairCuratorEllipsisSplit(entry.text)).join("\n");
 }
 
 function formatRowForHandoff(row: ProjectedTimelineRow): { seq: number; text: string } | null {
+  if (
+    !isRecord(row) ||
+    typeof row.seqStart !== "number" ||
+    !Number.isFinite(row.seqStart) ||
+    !isValidTimelineItem(row.item)
+  ) {
+    return null;
+  }
   const item = row.item;
   if (!SOURCE_KINDS.includes(item.type)) return null;
   const seq = row.seqStart;
@@ -82,7 +173,9 @@ function formatRowForHandoff(row: ProjectedTimelineRow): { seq: number; text: st
   if (entries.length === 0) return null;
   return {
     seq,
-    text: entries.map((entry) => `[seq ${seq}] ${entry.text}`).join("\n"),
+    text: entries
+      .map((entry) => `[seq ${seq}] ${repairCuratorEllipsisSplit(entry.text)}`)
+      .join("\n"),
   };
 }
 
@@ -91,9 +184,24 @@ export function curateHandoffSource(input: {
   readonly maxInputChars?: number;
 }): CuratedHandoffSource {
   const maxInputChars = input.maxInputChars ?? MAX_COMPACTION_INPUT_CHARS;
-  const sortedRows = [...input.rows].sort(
-    (left, right) => left.seqStart - right.seqStart || left.seqEnd - right.seqEnd,
-  );
+  const validRows = Array.isArray(input.rows)
+    ? input.rows.filter(
+        (row): row is ProjectedTimelineRow =>
+          isRecord(row) &&
+          typeof row.seqStart === "number" &&
+          Number.isFinite(row.seqStart) &&
+          isValidTimelineItem(row.item),
+      )
+    : [];
+  const sortedRows = [...validRows].sort((left, right) => {
+    const leftEnd =
+      typeof left.seqEnd === "number" && Number.isFinite(left.seqEnd) ? left.seqEnd : left.seqStart;
+    const rightEnd =
+      typeof right.seqEnd === "number" && Number.isFinite(right.seqEnd)
+        ? right.seqEnd
+        : right.seqStart;
+    return left.seqStart - right.seqStart || leftEnd - rightEnd;
+  });
   const formattedRows: Array<{ seq: number; text: string }> = [];
   for (const row of sortedRows) {
     const formatted = formatRowForHandoff(row);
@@ -157,6 +265,13 @@ export function curateHandoffSource(input: {
   };
 }
 
+function sanitizeHeaderValue(value: string | null | undefined, maxChars?: number): string {
+  if (typeof value !== "string") return "";
+  const collapsed = value.replace(/[\r\n]+/g, " ").trim();
+  const bounded = maxChars !== undefined ? sliceSafeHead(collapsed, maxChars) : collapsed;
+  return escapeEnvelopeTags(bounded);
+}
+
 export function wrapHandoffContext(input: {
   readonly body: string;
   readonly agentId: string;
@@ -168,14 +283,15 @@ export function wrapHandoffContext(input: {
   readonly firstSeq?: number | null;
   readonly lastSeq?: number | null;
 }): string {
+  const safeAgentId = sanitizeHeaderValue(input.agentId);
   const headerLines = [
     input.mode === "compacted"
       ? `Compacted chat history from this ren thread before switching from ${input.fromProvider} to ${input.toProvider}.`
       : `Chat history from this ren thread before switching from ${input.fromProvider} to ${input.toProvider}.`,
-    `Source thread: ${input.agentId}`,
+    `Source thread: ${safeAgentId}`,
   ];
-  const title = input.agentTitle?.trim().slice(0, 1_000);
-  const cwd = input.cwd?.trim().slice(0, 1_000);
+  const title = sanitizeHeaderValue(input.agentTitle, 1_000);
+  const cwd = sanitizeHeaderValue(input.cwd, 1_000);
   if (title) headerLines.push(`Conversation: ${title}`);
   if (cwd) headerLines.push(`Directory: ${cwd}`);
   if (input.mode === "compacted") {
@@ -184,8 +300,9 @@ export function wrapHandoffContext(input: {
         ? ` (seq ${input.firstSeq}–${input.lastSeq})`
         : "";
     headerLines.push(
-      `If you need exact earlier logs or omitted details${range}, call get_agent_activity({ agentId: "${input.agentId}", afterSeq, beforeSeq }).`,
+      `If you need exact earlier logs or omitted details${range}, call get_agent_activity({ agentId: ${JSON.stringify(safeAgentId)}, afterSeq, beforeSeq }).`,
     );
   }
-  return `<chat-history-summary>\n${headerLines.join("\n")}\n\n${input.body}\n</chat-history-summary>`;
+  const safeBody = escapeEnvelopeTags(input.body);
+  return `<chat-history-summary>\n${headerLines.join("\n")}\n\n${safeBody}\n</chat-history-summary>`;
 }

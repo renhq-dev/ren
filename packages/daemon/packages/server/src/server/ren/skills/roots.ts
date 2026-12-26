@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { asRecord } from "@ren/protocol/ren/records";
+import { asRecord, isRecord } from "@ren/protocol/ren/records";
 
 export type SkillProviders = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 
@@ -52,7 +52,7 @@ const HARNESS_DIRS = new Map<string, (at: HarnessEnv) => readonly string[] | Pro
 ]);
 
 function readEnv(value: unknown): Record<string, string> {
-  if (!value || typeof value !== "object") return {};
+  if (!isRecord(value)) return {};
   return Object.fromEntries(
     Object.entries(value).filter(
       (entry): entry is [string, string] => typeof entry[1] === "string",
@@ -66,11 +66,11 @@ export async function resolveSkillRoots(
 ): Promise<SkillRoot[]> {
   const harnesses = new Map([...HARNESS_DIRS.keys()].map((id) => [id, id]));
   for (const [id, provider] of Object.entries(configured)) {
-    const parent = provider.extends;
+    const parent = asRecord(provider)?.extends;
     if (typeof parent === "string" && HARNESS_DIRS.has(parent)) harnesses.set(id, parent);
   }
   const configuredByKey = new Map(Object.entries(configured));
-  const providerEnv = (key: string) => configuredByKey.get(key)?.env;
+  const providerEnv = (key: string) => asRecord(configuredByKey.get(key))?.env;
   const roots = new Map<string, Set<string>>();
   for (const [id, harness] of harnesses) {
     const resolveDirs = HARNESS_DIRS.get(harness);

@@ -1,7 +1,13 @@
+import { isRecord } from "@ren/protocol/ren/records";
 import type { AgentTimelineItem } from "../../agent/agent-sdk-types.js";
 import { curateProjectedActivityEntries } from "../../agent/activity-curator.js";
 import { projectTimelineRows } from "../../agent/timeline-projection.js";
-import { formatShellToolCallWithOutput } from "./curate-source.js";
+import {
+  formatShellToolCallWithOutput,
+  isValidTimelineItem,
+  repairCuratorEllipsisSplit,
+  sliceSafeHead,
+} from "./curate-source.js";
 
 const RANGE_SHELL_OUTPUT_CHARS = 4_000;
 const TRUNCATION_SUFFIX = "\n[Output truncated; narrow afterSeq/beforeSeq to read more]";
@@ -40,25 +46,36 @@ interface NormalizedActivityRow {
 }
 
 function normalizeRows(rows: readonly ActivityRangeRow[]): NormalizedActivityRow[] {
+  if (!Array.isArray(rows) || rows.length === 0) return [];
+  const validRows = rows.filter(
+    (row): row is ActivityRangeRow =>
+      isRecord(row) &&
+      typeof row.seq === "number" &&
+      Number.isFinite(row.seq) &&
+      isValidTimelineItem(row.item),
+  );
+  if (validRows.length === 0) return [];
   const projectedRows: NormalizedActivityRow[] = [];
-  let alreadyProjected = rows.length > 0;
-  for (const row of rows) {
-    if (typeof row.seqStart !== "number") {
+  let alreadyProjected = true;
+  for (const row of validRows) {
+    if (typeof row.seqStart !== "number" || !Number.isFinite(row.seqStart)) {
       alreadyProjected = false;
       break;
     }
+    const seqEnd =
+      typeof row.seqEnd === "number" && Number.isFinite(row.seqEnd) ? row.seqEnd : row.seq;
     projectedRows.push({
       seqStart: row.seqStart,
-      seqEnd: row.seqEnd ?? row.seq,
+      seqEnd,
       item: row.item,
     });
   }
   const normalized: NormalizedActivityRow[] = alreadyProjected
     ? projectedRows
     : projectTimelineRows({
-        rows: rows.map((row) => ({
+        rows: validRows.map((row) => ({
           seq: row.seq,
-          timestamp: row.timestamp ?? "",
+          timestamp: typeof row.timestamp === "string" ? row.timestamp : "",
           item: row.item,
         })),
         mode: "projected",
@@ -74,12 +91,13 @@ function normalizeRows(rows: readonly ActivityRangeRow[]): NormalizedActivityRow
 }
 
 function formatActivityRow(row: NormalizedActivityRow, includeShellOutput: boolean): string[] {
+  if (!isValidTimelineItem(row.item)) return [];
   if (includeShellOutput && row.item.type === "tool_call" && row.item.detail.type === "shell") {
     const shellText = formatShellToolCallWithOutput(row.item, RANGE_SHELL_OUTPUT_CHARS);
     if (shellText) return [`[seq ${row.seqStart}] ${shellText}`];
   }
   const entries = curateProjectedActivityEntries([row.item], { maxItems: 0 });
-  return entries.map((entry) => `[seq ${row.seqStart}] ${entry.text}`);
+  return entries.map((entry) => `[seq ${row.seqStart}] ${repairCuratorEllipsisSplit(entry.text)}`);
 }
 
 export function isRenderableActivityItem(
@@ -92,17 +110,26 @@ export function isRenderableActivityItem(
 function clampSingleBlock(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text;
   if (maxChars <= TRUNCATION_SUFFIX.length) {
-    return text.slice(0, maxChars);
+    return sliceSafeHead(text, maxChars);
   }
-  return `${text.slice(0, maxChars - TRUNCATION_SUFFIX.length)}${TRUNCATION_SUFFIX}`;
+  return `${sliceSafeHead(text, maxChars - TRUNCATION_SUFFIX.length)}${TRUNCATION_SUFFIX}`;
 }
 
 export function summarizeAgentActivityRange(
   rows: readonly ActivityRangeRow[],
   options: SummarizeActivityRangeOptions = {},
 ): ActivityRangeSummary {
-  const projected = normalizeRows(rows);
-  const { afterSeq, beforeSeq, limit, maxChars } = options;
+  const safeRows = Array.isArray(rows) ? rows : [];
+  const projected = normalizeRows(safeRows);
+  const afterSeq =
+    typeof options.afterSeq === "number" && Number.isFinite(options.afterSeq)
+      ? options.afterSeq
+      : undefined;
+  const beforeSeq =
+    typeof options.beforeSeq === "number" && Number.isFinite(options.beforeSeq)
+      ? options.beforeSeq
+      : undefined;
+  const { limit, maxChars } = options;
   const includeShellOutput = afterSeq !== undefined || beforeSeq !== undefined;
 
   const renderable = projected
@@ -197,7 +224,7 @@ export function summarizeAgentActivityRange(
       : `Showing all ${totalProjected} ${noun}`;
 
   return {
-    updateCount: rows.length,
+    updateCount: safeRows.length,
     content: `${countHeader}\n\n${body}`,
     firstSeq: includedRows.at(0)?.seqStart ?? null,
     lastSeq: includedRows.at(-1)?.seqStart ?? null,

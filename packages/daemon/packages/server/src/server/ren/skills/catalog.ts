@@ -24,10 +24,10 @@ async function readSkill(dir: string): Promise<SkillCopy | null> {
 }
 
 async function readRoot(dir: string): Promise<SkillCopy[]> {
-  const names = await readdir(dir).catch(() => []);
-  const copies = await Promise.all(
-    names.filter((name) => !name.startsWith(".")).map((name) => readSkill(join(dir, name))),
-  );
+  const names = (await readdir(dir).catch(() => []))
+    .filter((name) => !name.startsWith("."))
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const copies = await Promise.all(names.map((name) => readSkill(join(dir, name))));
   return copies.filter((copy) => copy !== null);
 }
 
@@ -47,7 +47,7 @@ export async function findSkills(
 ): Promise<Map<string, FoundSkill>> {
   const realHome = await realpath(home).catch(() => home);
   const tilde = (path: string) =>
-    path.startsWith(realHome + sep) ? `~${path.slice(realHome.length)}` : path;
+    realHome !== sep && path.startsWith(realHome + sep) ? `~${path.slice(realHome.length)}` : path;
   const contents = await Promise.all(roots.map(({ dir }) => readRoot(dir)));
   const found = new Map<string, FoundSkill>();
   contents.forEach((copies, index) => {
