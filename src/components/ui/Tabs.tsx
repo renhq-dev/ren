@@ -22,7 +22,6 @@ import {
   type TabsRole,
 } from "../../lib/interaction/tabs";
 import { BaseButton } from "./BaseButton";
-import { StatusDot } from "./StatusDot";
 import styles from "./Tabs.module.css";
 
 export interface TabItem<T extends string> {
@@ -31,7 +30,6 @@ export interface TabItem<T extends string> {
   icon?: (() => JSX.Element) | undefined;
   count?: number | string | undefined;
   countLabel?: string | undefined;
-  dot?: boolean | undefined;
   disabled?: boolean | undefined;
   tooltip?: string | undefined;
   ariaLabel?: string | undefined;
@@ -331,9 +329,6 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
                   </span>
                 )}
               </Show>
-              <Show when={item().dot}>
-                <StatusDot tone="accent" />
-              </Show>
             </BaseButton>
           );
         }}
@@ -367,9 +362,6 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
                 </span>
                 <Show when={item().count}>
                   {(count) => <span class={styles.count}>{count()}</span>}
-                </Show>
-                <Show when={item().dot}>
-                  <StatusDot tone="accent" />
                 </Show>
               </span>
             )}

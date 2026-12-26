@@ -1078,7 +1078,7 @@ export function OverlaysSection() {
 
   const viewTabs = (): TabItem<"overview" | "changes" | "commits">[] => [
     { id: "overview", label: "Overview" },
-    { id: "changes", label: "Changes", dot: true },
+    { id: "changes", label: "Changes" },
     { id: "commits", label: "Commits", count: copy("3 ahead", "128 ahead") },
   ];
 
@@ -1104,7 +1104,7 @@ export function OverlaysSection() {
       >
         <WidthFrame>
           <div class={s.stack}>
-            <Caption>underline, with a count and a dot</Caption>
+            <Caption>underline, with a count</Caption>
             <div class={styles.underlineHost}>
               <Tabs
                 variant="underline"
@@ -1192,7 +1192,6 @@ export function OverlaysSection() {
                   items={HARNESSES.map((item) => ({
                     id: item.id,
                     label: item.label,
-                    dot: item.id === "gemini",
                     icon: () => (
                       <HarnessIcon
                         brand={resolveHarnessBrand(item.id)}

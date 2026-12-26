@@ -109,10 +109,26 @@ describe("ModelPickerBody", () => {
     const workTab = [
       ...document.querySelectorAll<HTMLElement>('[role="radiogroup"] [role="radio"]'),
     ].find((tab) => tab.textContent?.trim() === "Work")!;
+    const defaultAccountTab = [
+      ...document.querySelectorAll<HTMLElement>('[role="radiogroup"] [role="radio"]'),
+    ].find((tab) => tab.textContent?.trim() !== "Work")!;
+    const claudeHarnessTab = [...tablist.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+      (tab) => tab.textContent?.trim() === "Claude Code",
+    )!;
+    const codexHarnessTab = [...tablist.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+      (tab) => tab.textContent?.trim() === "Codex",
+    )!;
+    const initialDefaultAccountChildren = defaultAccountTab.children.length;
+    const initialClaudeHarnessChildren = claudeHarnessTab.children.length;
+
     workTab.click();
     expect(onSelectModel).not.toHaveBeenCalled();
+    expect(defaultAccountTab.children.length).toBe(initialDefaultAccountChildren);
     list.querySelector<HTMLButtonElement>('[role="option"]')!.click();
     expect(onSelectModel).toHaveBeenCalledWith("claude-work", "sonnet");
+
+    codexHarnessTab.click();
+    expect(claudeHarnessTab.children.length).toBe(initialClaudeHarnessChildren);
 
     specialList.querySelector<HTMLButtonElement>('[role="option"]')!.click();
     expect(onSelectSpecial).toHaveBeenCalledTimes(1);

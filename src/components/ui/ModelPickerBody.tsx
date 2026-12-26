@@ -155,9 +155,6 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
           class={styles.brandIcon}
         />
       ),
-      dot:
-        group.accounts.some((acct) => acct.harnessId === props.activeHarnessId) &&
-        group.parentHarnessId !== browsedParent(),
     })),
   );
 
@@ -177,7 +174,6 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
     return accounts.map((acct) => ({
       id: acct.harnessId,
       label: acct.label,
-      dot: acct.harnessId === props.activeHarnessId && acct.harnessId !== browsedHarness(),
     }));
   });
 
