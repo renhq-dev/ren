@@ -520,63 +520,70 @@ describe("server/voice adversarial fuzz", () => {
             ws.addEventListener("close", (event) => resolve(event.code));
           });
 
-          const handlers = await connected;
-          handlers.onOpen();
-          handlers.onMessage(JSON.stringify({ setupComplete: {} }));
-          await ready;
-          assertInvariant(ws.readyState === WebSocket.OPEN, "client socket not OPEN after ready");
+          const sessionInput = {
+            upstreamInputs: [] as string[],
+            clientInputs: [] as (string | number)[],
+            closeReason: "",
+          };
 
-          const clientInputs: (string | number)[] = [];
-          let validPcmSent = 0;
-          for (let step = 0; step < 12; step++) {
-            const upstreamFrame = rng.bool(0.3)
-              ? "{broken json"
-              : JSON.stringify(randomJsonValue(rng, 3));
-            handlers.onMessage(upstreamFrame);
+          await withInput(sessionInput, async () => {
+            const handlers = await connected;
+            handlers.onOpen();
+            handlers.onMessage(JSON.stringify({ setupComplete: {} }));
+            await ready;
+            assertInvariant(ws.readyState === WebSocket.OPEN, "client socket not OPEN after ready");
 
-            if (step === 0 || rng.bool(0.5)) {
-              const byteLen = step === 0 ? 4 : rng.pick([0, 1, 3, 4, 8]);
-              clientInputs.push(byteLen);
-              if (byteLen > 0 && byteLen % 2 === 0) validPcmSent += 1;
-              ws.send(new Uint8Array(byteLen));
-            } else {
-              const textFrame = rng.pick(["{bad", '{"type":"unknown"}', "123", "null"]);
-              clientInputs.push(textFrame);
-              ws.send(textFrame);
+            let validPcmSent = 0;
+            for (let step = 0; step < 12; step++) {
+              const upstreamFrame = rng.bool(0.3)
+                ? "{broken json"
+                : JSON.stringify(randomJsonValue(rng, 3));
+              sessionInput.upstreamInputs.push(upstreamFrame);
+              handlers.onMessage(upstreamFrame);
+
+              if (step === 0 || rng.bool(0.5)) {
+                const byteLen = step === 0 ? 4 : rng.pick([0, 1, 3, 4, 8]);
+                sessionInput.clientInputs.push(byteLen);
+                if (byteLen > 0 && byteLen % 2 === 0) validPcmSent += 1;
+                ws.send(new Uint8Array(byteLen));
+              } else {
+                const textFrame = rng.pick(["{bad", '{"type":"unknown"}', "123", "null"]);
+                sessionInput.clientInputs.push(textFrame);
+                ws.send(textFrame);
+              }
             }
-          }
 
-          expectedAudioFrames = validPcmSent;
-          const audioFlushed = new Promise<void>((resolve, reject) => {
-            const already = upstreamSent.filter((msg) => msg.includes('"realtimeInput"')).length;
-            if (already >= validPcmSent) {
-              resolve();
-              return;
-            }
-            const timer = setTimeout(
-              () => reject(new Error("timed out waiting for audio frames")),
-              2000,
-            );
-            resolveAudioCount = () => {
-              clearTimeout(timer);
-              resolve();
-            };
-          });
-          await audioFlushed;
-          const forwardedAudio = upstreamSent.filter((msg) =>
-            msg.includes('"realtimeInput"'),
-          ).length;
-          totalForwardedAudio += forwardedAudio;
+            expectedAudioFrames = validPcmSent;
+            const audioFlushed = new Promise<void>((resolve, reject) => {
+              const already = upstreamSent.filter((msg) => msg.includes('"realtimeInput"')).length;
+              if (already >= validPcmSent) {
+                resolve();
+                return;
+              }
+              const timer = setTimeout(
+                () => reject(new Error("timed out waiting for audio frames")),
+                2000,
+              );
+              resolveAudioCount = () => {
+                clearTimeout(timer);
+                resolve();
+              };
+            });
+            await audioFlushed;
+            const forwardedAudio = upstreamSent.filter((msg) =>
+              msg.includes('"realtimeInput"'),
+            ).length;
+            totalForwardedAudio += forwardedAudio;
 
-          const closeReason = rng.pick([
-            `Upstream rejected ${apiKey}`,
-            `Bad URL ?key=${encodeURIComponent(apiKey)}&x=1`,
-            `Bearer ${apiKey} rejected`,
-            `x-goog-api-key: ${apiKey}`,
-            `{"apiKey":${JSON.stringify(apiKey)}}`,
-          ]);
+            const closeReason = rng.pick([
+              `Upstream rejected ${apiKey}`,
+              `Bad URL ?key=${encodeURIComponent(apiKey)}&x=1`,
+              `Bearer ${apiKey} rejected`,
+              `x-goog-api-key: ${apiKey}`,
+              `{"apiKey":${JSON.stringify(apiKey)}}`,
+            ]);
+            sessionInput.closeReason = closeReason;
 
-          await withInput({ clientInputs, closeReason, validPcmSent, forwardedAudio }, async () => {
             assertInvariant(
               forwardedAudio === validPcmSent && validPcmSent > 0,
               `expected ${validPcmSent} forwarded PCM frames, got ${forwardedAudio}`,
