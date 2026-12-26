@@ -50,11 +50,12 @@
 
   .edgeFade::after {
     bottom: -1px;
+    height: calc(var(--scroll-fade-size, 24px) + var(--scroll-fade-end-floor, 0px));
     background: linear-gradient(
       to top,
       var(--edge-fade-surface, var(--bg-canvas)) 0px,
-      var(--edge-fade-surface, var(--bg-canvas)) 3px,
-      58%,
+      var(--edge-fade-surface, var(--bg-canvas)) calc(3px + var(--scroll-fade-end-floor, 0px)),
+      calc(var(--scroll-fade-end-floor, 0px) + var(--scroll-fade-size, 24px) * 0.58),
       transparent 100%
     );
   }

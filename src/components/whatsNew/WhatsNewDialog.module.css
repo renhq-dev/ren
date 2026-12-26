@@ -2,18 +2,8 @@
   --dialog-w: 620px;
   --dialog-h: min(760px, calc(var(--vv-height, 100dvh) - 48px));
   --sheet-h: 88%;
-  --reading-safe-bottom: 0px;
   --pad-dialog-x: var(--space-5);
   --grabber-bg: var(--bg-dialog-canvas);
-}
-
-.sheet {
-  --reading-safe-bottom: var(--safe-bottom, env(safe-area-inset-bottom, 0px));
-  padding-bottom: var(--sheet-overshoot);
-}
-
-.footer {
-  padding-bottom: calc(10px + var(--reading-safe-bottom));
 }
 
 .footerLink {

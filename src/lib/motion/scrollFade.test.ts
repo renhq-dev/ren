@@ -8,6 +8,7 @@ import {
   bindScrollFadeRefresh,
   computeEdgeFade,
   computeScrollFade,
+  readSheetSafeBottom,
   SCROLL_FADE_SM,
   type ScrollFadeHandle,
 } from "./scrollFade";
@@ -74,21 +75,25 @@ describe("scrollFade math & attachments", () => {
       active: false,
       startPx: 0,
       endPx: 0,
+      endFloorPx: 0,
     });
     expect(computeScrollFade({ scrollPos: 0, scrollSize: 600, clientSize: 200 }, 24)).toEqual({
       active: true,
       startPx: 0,
       endPx: 24,
+      endFloorPx: 0,
     });
     expect(computeScrollFade({ scrollPos: 9, scrollSize: 600, clientSize: 200 }, 24)).toEqual({
       active: true,
       startPx: 9,
       endPx: 24,
+      endFloorPx: 0,
     });
     expect(computeScrollFade({ scrollPos: 30, scrollSize: 200, clientSize: 36 }, 24)).toEqual({
       active: true,
       startPx: 12,
       endPx: 12,
+      endFloorPx: 0,
     });
     expect(
       computeEdgeFade({ scrollPos: 150, scrollSize: 400, clientSize: 100 }, { start: true }),
@@ -97,6 +102,209 @@ describe("scrollFade math & attachments", () => {
       start: true,
       end: false,
     });
+  });
+
+  it("computes safe-area bottom floor and ramp with proportional collapse toward scroll end", () => {
+    expect(computeScrollFade({ scrollPos: 0, scrollSize: 800, clientSize: 500 }, 24, 34)).toEqual({
+      active: true,
+      startPx: 0,
+      endPx: 24,
+      endFloorPx: 10,
+    });
+    expect(computeScrollFade({ scrollPos: 40, scrollSize: 800, clientSize: 500 }, 24, 34)).toEqual({
+      active: true,
+      startPx: 24,
+      endPx: 24,
+      endFloorPx: 10,
+    });
+    expect(computeScrollFade({ scrollPos: 283, scrollSize: 800, clientSize: 500 }, 24, 34)).toEqual(
+      {
+        active: true,
+        startPx: 24,
+        endPx: 12,
+        endFloorPx: 5,
+      },
+    );
+    expect(computeScrollFade({ scrollPos: 299, scrollSize: 800, clientSize: 500 }, 24, 34)).toEqual(
+      {
+        active: true,
+        startPx: 24,
+        endPx: 0,
+        endFloorPx: 0,
+      },
+    );
+    expect(computeScrollFade({ scrollPos: 0, scrollSize: 800, clientSize: 500 }, 24, 0)).toEqual({
+      active: true,
+      startPx: 0,
+      endPx: 24,
+      endFloorPx: 0,
+    });
+    expect(computeScrollFade({ scrollPos: 0, scrollSize: 800, clientSize: 500 }, 24, 20)).toEqual({
+      active: true,
+      startPx: 0,
+      endPx: 24,
+      endFloorPx: 0,
+    });
+    expect(computeScrollFade({ scrollPos: 0, scrollSize: 400, clientSize: 60 }, 24, 34)).toEqual({
+      active: true,
+      startPx: 0,
+      endPx: 15,
+      endFloorPx: 6,
+    });
+  });
+
+  it("applies safe-area floor mask only on bottom-edge sheet scrollers and reacts to keyboard-open changes", () => {
+    const { flush } = stubFrames();
+    const docEl = {};
+    const observedRootAttrs: MutationCallback[] = [];
+    const windowListeners = new Map<string, Set<() => void>>();
+    vi.stubGlobal("document", { documentElement: docEl });
+    vi.stubGlobal("window", {
+      visualViewport: null,
+      addEventListener: (t: string, fn: () => void) => {
+        let s = windowListeners.get(t);
+        if (!s) windowListeners.set(t, (s = new Set()));
+        s.add(fn);
+      },
+      removeEventListener: (t: string, fn: () => void) => windowListeners.get(t)?.delete(fn),
+    });
+    vi.stubGlobal(
+      "MutationObserver",
+      class {
+        private cb: MutationCallback;
+        constructor(cb: MutationCallback) {
+          this.cb = cb;
+        }
+        observe(target: unknown) {
+          if (target === docEl) observedRootAttrs.push(this.cb);
+        }
+        disconnect() {
+          const i = observedRootAttrs.indexOf(this.cb);
+          if (i >= 0) observedRootAttrs.splice(i, 1);
+        }
+      },
+    );
+
+    let safeBottom = "34px";
+    const overflowByEl = new WeakMap<object, string>();
+    vi.stubGlobal("getComputedStyle", (target: object) => ({
+      overflowY: overflowByEl.get(target) ?? "visible",
+      getPropertyValue: (prop: string) => {
+        if (prop === "--sheet-safe-bottom") return safeBottom;
+        return "";
+      },
+    }));
+
+    const makeRect = (bottom: number, height: number): DOMRect => ({
+      top: bottom - height,
+      bottom,
+      left: 0,
+      right: 390,
+      width: 390,
+      height,
+      x: 0,
+      y: bottom - height,
+      toJSON: () => ({}),
+    });
+
+    type FakeNode = ReturnType<typeof createFakeEl>["el"] & {
+      parentElement: FakeNode | null;
+      nextElementSibling: FakeNode | null;
+      closest: (sel: string) => FakeNode | null;
+      getBoundingClientRect: () => DOMRect;
+    };
+
+    const makeNode = (
+      initial: Parameters<typeof createFakeEl>[0] = {},
+      rect: DOMRect = makeRect(844, 600),
+    ) => {
+      const fake = createFakeEl(initial);
+      const node: FakeNode = Object.assign(fake.el, {
+        parentElement: null as FakeNode | null,
+        nextElementSibling: null as FakeNode | null,
+        closest: (sel: string): FakeNode | null => {
+          const attr = sel === "[data-sheet-body]" ? "data-sheet-body" : null;
+          let cur: FakeNode | null = node;
+          while (cur) {
+            if (attr && cur.hasAttribute(attr)) return cur;
+            cur = cur.parentElement;
+          }
+          return null;
+        },
+        getBoundingClientRect: () => rect,
+      });
+      return { ...fake, node };
+    };
+
+    const sheetBody = makeNode({}, makeRect(844, 720));
+    sheetBody.node.setAttribute("data-sheet-body", "");
+
+    const frame = makeNode({}, makeRect(844, 600));
+    frame.node.parentElement = sheetBody.node;
+
+    const scroller = makeNode(
+      { scrollTop: 0, scrollHeight: 1200, clientHeight: 600 },
+      makeRect(844, 600),
+    );
+    scroller.node.parentElement = frame.node;
+
+    expect(readSheetSafeBottom(scroller.node as unknown as HTMLElement)).toBe(34);
+
+    const handle = attachScrollFade(scroller.node as unknown as HTMLElement, {
+      observeMutations: false,
+    });
+    flush();
+    const mask = scroller.styleProps.get("mask-image");
+    expect(mask).toBe(scroller.styleProps.get("-webkit-mask-image"));
+    expect(mask).toContain("#000 calc(100% - 34px)");
+    expect(mask).toContain("transparent calc(100% - 10px), transparent 100%");
+
+    safeBottom = "0px";
+    for (const cb of observedRootAttrs) cb([], {} as MutationObserver);
+    flush();
+    const keyboardMask = scroller.styleProps.get("mask-image");
+    expect(keyboardMask).toContain("#000 calc(100% - 24px)");
+    expect(keyboardMask).not.toContain("transparent calc(100% - 10px)");
+
+    safeBottom = "34px";
+    const footer = makeNode({}, makeRect(844, 83));
+    footer.node.setAttribute("data-dialog-footer", "");
+    footer.node.parentElement = sheetBody.node;
+    frame.node.nextElementSibling = footer.node;
+    expect(readSheetSafeBottom(scroller.node as unknown as HTMLElement)).toBe(0);
+    handle.refresh();
+    expect(scroller.styleProps.get("mask-image")).toContain("#000 calc(100% - 24px)");
+
+    frame.node.nextElementSibling = null;
+    scroller.node.getBoundingClientRect = () => makeRect(780, 536);
+    expect(readSheetSafeBottom(scroller.node as unknown as HTMLElement)).toBe(0);
+
+    scroller.node.getBoundingClientRect = () => makeRect(844, 600);
+    const nested = makeNode({}, makeRect(844, 120));
+    nested.node.parentElement = scroller.node;
+    overflowByEl.set(scroller.node, "auto");
+    expect(readSheetSafeBottom(nested.node as unknown as HTMLElement)).toBe(0);
+
+    const xScroller = makeNode(
+      { scrollLeft: 40, scrollWidth: 900, clientWidth: 390 },
+      makeRect(844, 48),
+    );
+    xScroller.node.parentElement = sheetBody.node;
+    const xHandle = attachScrollFade(xScroller.node as unknown as HTMLElement, {
+      axis: "x",
+      observeMutations: false,
+    });
+    flush();
+    expect(xScroller.styleProps.get("mask-image")).toContain("#000 calc(100% - 24px)");
+    expect(xScroller.styleProps.get("mask-image")).not.toContain("34px");
+
+    const modalScroller = makeNode({}, makeRect(844, 600));
+    expect(readSheetSafeBottom(modalScroller.node as unknown as HTMLElement)).toBe(0);
+
+    handle.stop();
+    xHandle.stop();
+    expect(observedRootAttrs.length).toBe(0);
+    expect(windowListeners.get("resize")?.size ?? 0).toBe(0);
   });
 
   it("applies matching mask-image/-webkit-mask-image on rAF, updates on x/y scroll and sync ResizeObserver, and cleans up on Solid dispose", () => {

@@ -16,6 +16,10 @@
   composes: focusFrame from "../../styles/scroll.module.css";
 }
 
+.paneFrame:has(~ [data-dialog-footer]) {
+  --sheet-safe-bottom: 0px;
+}
+
 .paneFrame[hidden] {
   display: none;
 }
@@ -25,7 +29,7 @@
   composes: focusPane from "../../styles/scroll.module.css";
   display: flex;
   flex-direction: column;
-  scroll-padding-block: var(--space-6);
+  scroll-padding-block: var(--space-6) calc(var(--space-6) + var(--sheet-safe-bottom, 0px));
   touch-action: pan-y;
 }
 
@@ -39,7 +43,7 @@
   flex-direction: column;
   gap: var(--gap-section);
   min-width: 0;
-  padding: var(--space-4) var(--pad-dialog-x) var(--space-6);
+  padding: var(--space-4) var(--pad-dialog-x) calc(var(--space-6) + var(--sheet-safe-bottom, 0px));
 }
 
 .formCard {

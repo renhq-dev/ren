@@ -1,4 +1,5 @@
 import { createEffect, getOwner, on, onCleanup } from "solid-js";
+import { onVisualViewportResize } from "../platform/viewport";
 
 type ScrollFadeAxis = "y" | "x";
 
@@ -12,6 +13,7 @@ interface ScrollFadeState {
   active: boolean;
   startPx: number;
   endPx: number;
+  endFloorPx: number;
 }
 
 type FocusLabel = string | (() => string);
@@ -32,28 +34,53 @@ export const SCROLL_FADE_LG = 32;
 
 const EDGE_EPSILON = 1;
 const MAX_VIEWPORT_RATIO = 0.35;
+const SHEET_BOTTOM_TOLERANCE_PX = 2;
 
-export function computeScrollFade(metrics: ScrollFadeMetrics, maxFadePx: number): ScrollFadeState {
+export function computeScrollFade(
+  metrics: ScrollFadeMetrics,
+  maxFadePx: number,
+  safeBottomPx = 0,
+): ScrollFadeState {
   const { scrollPos, scrollSize, clientSize } = metrics;
   if (clientSize <= 0 || maxFadePx <= 0) {
-    return { active: false, startPx: 0, endPx: 0 };
+    return { active: false, startPx: 0, endPx: 0, endFloorPx: 0 };
   }
   const maxScroll = Math.max(0, scrollSize - clientSize);
   if (maxScroll <= EDGE_EPSILON) {
-    return { active: false, startPx: 0, endPx: 0 };
+    return { active: false, startPx: 0, endPx: 0, endFloorPx: 0 };
   }
-  const cappedMax = Math.min(maxFadePx, Math.floor(clientSize * MAX_VIEWPORT_RATIO));
-  if (cappedMax <= 0) {
-    return { active: false, startPx: 0, endPx: 0 };
+  const viewportCap = Math.floor(clientSize * MAX_VIEWPORT_RATIO);
+  if (viewportCap <= 0) {
+    return { active: false, startPx: 0, endPx: 0, endFloorPx: 0 };
   }
+  const startCap = Math.min(maxFadePx, viewportCap);
   const startOffset = Math.max(0, scrollPos);
   const endOffset = Math.max(0, maxScroll - startOffset);
-  const startPx = startOffset <= EDGE_EPSILON ? 0 : Math.min(cappedMax, Math.round(startOffset));
-  const endPx = endOffset <= EDGE_EPSILON ? 0 : Math.min(cappedMax, Math.round(endOffset));
+  const startPx = startOffset <= EDGE_EPSILON ? 0 : Math.min(startCap, Math.round(startOffset));
+
+  const safeBottom =
+    safeBottomPx > 0 && Number.isFinite(safeBottomPx) ? Math.round(safeBottomPx) : 0;
+  const rawFloor = Math.max(0, safeBottom - maxFadePx);
+  const rawTotal = maxFadePx + rawFloor;
+  const endTotalCap = Math.min(rawTotal, viewportCap);
+
+  let endPx = 0;
+  let endFloorPx = 0;
+  if (endOffset > EDGE_EPSILON) {
+    const totalPx = Math.min(endTotalCap, Math.round(endOffset));
+    if (rawFloor > 0) {
+      endFloorPx = Math.round((totalPx * rawFloor) / rawTotal);
+      endPx = totalPx - endFloorPx;
+    } else {
+      endPx = totalPx;
+    }
+  }
+
   return {
-    active: startPx > 0 || endPx > 0,
+    active: startPx > 0 || endPx > 0 || endFloorPx > 0,
     startPx,
     endPx,
+    endFloorPx,
   };
 }
 
@@ -86,34 +113,100 @@ function formatStopPx(value: number): string {
   return Number.isInteger(rounded) ? `${rounded}px` : `${rounded.toFixed(1)}px`;
 }
 
+function pushMaskStop(stops: string[], alpha: number, offset: string): void {
+  const color = alpha === 0 ? "transparent" : alpha === 1 ? "#000" : `rgba(0,0,0,${alpha})`;
+  stops.push(`${color} ${offset}`);
+}
+
 function buildScrollFadeMask(axis: ScrollFadeAxis, state: ScrollFadeState): string {
   const dir = axis === "x" ? "to right" : "to bottom";
   const stops: string[] = [];
 
   if (state.startPx > 0) {
     for (const [pos, alpha] of EASED_RAMP) {
-      const color = alpha === 0 ? "transparent" : alpha === 1 ? "#000" : `rgba(0,0,0,${alpha})`;
       const offset = pos === 0 ? "0" : formatStopPx(state.startPx * pos);
-      stops.push(`${color} ${offset}`);
+      pushMaskStop(stops, alpha, offset);
     }
   } else {
     stops.push("#000 0");
   }
 
-  if (state.endPx > 0) {
-    for (let i = EASED_RAMP.length - 1; i >= 0; i--) {
-      const stop = EASED_RAMP[i];
-      if (!stop) continue;
-      const [pos, alpha] = stop;
-      const color = alpha === 0 ? "transparent" : alpha === 1 ? "#000" : `rgba(0,0,0,${alpha})`;
-      const offset = pos === 0 ? "100%" : `calc(100% - ${formatStopPx(state.endPx * pos)})`;
-      stops.push(`${color} ${offset}`);
+  if (state.endPx > 0 || state.endFloorPx > 0) {
+    const floor = state.endFloorPx;
+    const endPairs: [number, number][] = [];
+    if (state.endPx > 0) {
+      for (let i = EASED_RAMP.length - 1; i >= 0; i--) {
+        const stop = EASED_RAMP[i];
+        if (stop) endPairs.push([floor + state.endPx * stop[0], stop[1]]);
+      }
+    } else if (floor > 0) {
+      endPairs.push([floor, 1], [floor, 0]);
+    }
+    if (floor > 0) endPairs.push([0, 0]);
+    for (const [dist, alpha] of endPairs) {
+      const offset = dist === 0 ? "100%" : `calc(100% - ${formatStopPx(dist)})`;
+      pushMaskStop(stops, alpha, offset);
     }
   } else {
     stops.push("#000 100%");
   }
 
   return `linear-gradient(${dir}, ${stops.join(", ")})`;
+}
+
+function resolveSheetBody(el: HTMLElement): HTMLElement | null {
+  return typeof el.closest === "function" ? el.closest<HTMLElement>("[data-sheet-body]") : null;
+}
+
+function hasFollowingDialogFooter(el: HTMLElement, boundary: HTMLElement): boolean {
+  let cur: HTMLElement | null = el;
+  while (cur && cur !== boundary) {
+    let sib = cur.nextElementSibling;
+    while (sib) {
+      if (sib.hasAttribute("data-dialog-footer")) return true;
+      sib = sib.nextElementSibling;
+    }
+    cur = cur.parentElement;
+  }
+  return false;
+}
+
+function hasScrollableSheetAncestor(el: HTMLElement, boundary: HTMLElement): boolean {
+  let ancestor = el.parentElement;
+  while (ancestor && ancestor !== boundary) {
+    if (ancestor.hasAttribute("data-scroll-fade")) return true;
+    if (typeof getComputedStyle === "function") {
+      const overflowY = getComputedStyle(ancestor).overflowY;
+      if (overflowY === "auto" || overflowY === "scroll") return true;
+    }
+    ancestor = ancestor.parentElement;
+  }
+  return false;
+}
+
+export function readSheetSafeBottom(el: HTMLElement): number {
+  if (typeof getComputedStyle !== "function") return 0;
+  const sheetBody = resolveSheetBody(el);
+  if (!sheetBody) return 0;
+  if (hasFollowingDialogFooter(el, sheetBody)) return 0;
+  if (hasScrollableSheetAncestor(el, sheetBody)) return 0;
+  if (
+    typeof sheetBody.getBoundingClientRect === "function" &&
+    typeof el.getBoundingClientRect === "function"
+  ) {
+    const sheetRect = sheetBody.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    if (
+      sheetRect.height > 0 &&
+      elRect.height > 0 &&
+      sheetRect.bottom - elRect.bottom > SHEET_BOTTOM_TOLERANCE_PX
+    ) {
+      return 0;
+    }
+  }
+  const raw = getComputedStyle(el).getPropertyValue("--sheet-safe-bottom").trim();
+  const parsed = Number.parseFloat(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : 0;
 }
 
 function clearScrollFadeStyles(el: HTMLElement): void {
@@ -262,6 +355,27 @@ export function attachScrollFade(
   };
 
   let maskSuspended = suspendsMaskOnFocus();
+  let detachSafeBottomWatch: (() => void) | null = null;
+
+  const ensureSafeBottomWatch = (sheetBody: HTMLElement | null) => {
+    if (detachSafeBottomWatch || !sheetBody || axis !== "y") return;
+    const onViewport = () => handle.update();
+    const stopVv = onVisualViewportResize(onViewport);
+    const hasWindow = typeof window !== "undefined";
+    if (hasWindow) window.addEventListener("resize", onViewport);
+    const root = typeof document !== "undefined" ? document.documentElement : null;
+    const rootMo =
+      root && typeof MutationObserver !== "undefined" ? new MutationObserver(onViewport) : null;
+    if (root && rootMo) {
+      rootMo.observe(root, { attributes: true, attributeFilter: ["data-keyboard-open"] });
+    }
+    detachSafeBottomWatch = () => {
+      stopVv();
+      if (hasWindow) window.removeEventListener("resize", onViewport);
+      rootMo?.disconnect();
+      detachSafeBottomWatch = null;
+    };
+  };
 
   const applyMask = () => {
     if (!last || !last.active || maskSuspended) {
@@ -295,13 +409,17 @@ export function attachScrollFade(
       const nextSuspended = suspendsMaskOnFocus();
       const suspendedChanged = nextSuspended !== maskSuspended;
       maskSuspended = nextSuspended;
-      const next = computeScrollFade(metrics, maxFadePx);
+      const sheetBody = axis === "y" ? resolveSheetBody(el) : null;
+      ensureSafeBottomWatch(sheetBody);
+      const safeBottomPx = sheetBody ? readSheetSafeBottom(el) : 0;
+      const next = computeScrollFade(metrics, maxFadePx, safeBottomPx);
       if (
         !suspendedChanged &&
         last &&
         last.active === next.active &&
         last.startPx === next.startPx &&
-        last.endPx === next.endPx
+        last.endPx === next.endPx &&
+        last.endFloorPx === next.endFloorPx
       ) {
         return;
       }
@@ -309,6 +427,7 @@ export function attachScrollFade(
       applyMask();
     },
     clear: () => {
+      detachSafeBottomWatch?.();
       if (!framedFocus) {
         el.removeEventListener("focus", onFocusChange);
         el.removeEventListener("blur", onFocusChange);

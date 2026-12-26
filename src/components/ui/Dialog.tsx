@@ -500,7 +500,7 @@ export function Dialog<T>(props: DialogProps<T>) {
               </span>
             </Show>
             {focusEdge("start")}
-            <div class={styles.panelBody}>
+            <div class={styles.panelBody} data-sheet-body={local.sheet ? "" : undefined}>
               <Show when={local.sheet && local.grabber !== false}>
                 <div
                   ref={(el) => {

@@ -866,7 +866,7 @@
     "src/lib/motion/scrollFade.ts": {
       "literal": 5,
       "return:template": 3,
-      "template": 3
+      "template": 2
     },
     "src/lib/motion/titleReveal.ts": {
       "literal": 1

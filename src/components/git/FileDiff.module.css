@@ -34,7 +34,7 @@
   --pad-compact-x: 18px;
   overflow-x: hidden;
   touch-action: pan-y;
-  padding: var(--space-2) 0 var(--space-3);
+  padding: var(--space-2) 0 calc(var(--space-3) + var(--sheet-safe-bottom, 0px));
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   line-height: 1.5;
@@ -88,6 +88,6 @@
 
 @media (max-height: 420px) {
   .body {
-    padding-block: var(--space-1) 6px;
+    padding-block: var(--space-1) calc(6px + var(--sheet-safe-bottom, 0px));
   }
 }

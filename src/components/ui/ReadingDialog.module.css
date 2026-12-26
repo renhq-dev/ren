@@ -2,12 +2,7 @@
   .panel {
     --dialog-h: min(760px, calc(var(--vv-height, 100dvh) - 48px));
     --sheet-h: 88%;
-    --reading-safe-bottom: 0px;
-  }
-
-  .sheet {
-    --reading-safe-bottom: var(--safe-bottom, env(safe-area-inset-bottom, 0px));
-    padding-bottom: var(--sheet-overshoot);
+    --reading-safe-bottom: var(--sheet-safe-bottom, 0px);
   }
 
   .transcriptWidth {
@@ -51,5 +46,9 @@
   .transcript[data-safe-bottom] {
     --timeline-tail-gap: 40px;
     --peek-safe-bottom: var(--reading-safe-bottom);
+    --scroll-fade-end-floor: max(
+      0px,
+      calc(var(--reading-safe-bottom) - var(--scroll-fade-size, 24px))
+    );
   }
 }

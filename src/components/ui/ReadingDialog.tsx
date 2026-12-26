@@ -26,7 +26,7 @@ export function ReadingDialog<T>(props: ReadingDialogProps<T>) {
       {...dialog}
       motion={dialog.motion ?? (dialog.byKeyboard ? "none" : undefined)}
       tone="canvas"
-      class={`${styles.panel} ${WIDTH_CLASS[local.kind] ?? ""} ${props.sheet ? styles.sheet : ""}`}
+      class={`${styles.panel} ${WIDTH_CLASS[local.kind] ?? ""}`}
     />
   );
 }

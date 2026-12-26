@@ -51,7 +51,7 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
       byKeyboard={props.byKeyboard}
       motion={props.motion ?? (props.byKeyboard ? "none" : undefined)}
       onInteractiveChange={setInteractive}
-      class={`${styles.panel} ${props.isMobile ? styles.sheet : ""}`}
+      class={styles.panel}
       aria-label={t("whatsNew.title")}
       returnFocus={props.getReturnFocusEl}
       onClick={(e) => onClick()?.(e)}
@@ -76,7 +76,6 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
             />
             <ReleaseNotesContent state={whatsNew.state()} onRetry={whatsNew.retry} />
             <DialogFooter
-              class={styles.footer}
               start={
                 <InlineExternalLink href={changelogHref()} muted class={styles.footerLink}>
                   {t("whatsNew.fullChangelog")}

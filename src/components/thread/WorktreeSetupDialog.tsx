@@ -269,7 +269,7 @@ export function WorktreeSetupDialog(props: WorktreeSetupDialogProps) {
               </div>
             </div>
             <Show when={state().canRun}>
-              <DialogFooter class={styles.footer}>
+              <DialogFooter>
                 <Button
                   variant="primary"
                   size="sm"

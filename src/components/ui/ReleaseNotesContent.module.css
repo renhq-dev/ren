@@ -4,13 +4,17 @@
     --focus-pane-radius: var(--radius-md);
   }
 
+  .bodyFrame:has(~ [data-dialog-footer]) {
+    --sheet-safe-bottom: 0px;
+  }
+
   .body {
     composes: body from "../../styles/scroll.module.css";
     composes: focusPane from "../../styles/scroll.module.css";
     display: flex;
     flex-direction: column;
     gap: var(--space-6);
-    padding: var(--space-5) var(--pad-dialog-x) var(--space-6);
+    padding: var(--space-5) var(--pad-dialog-x) calc(var(--space-6) + var(--sheet-safe-bottom, 0px));
     touch-action: pan-y;
   }
 
@@ -45,7 +49,8 @@
   @media (max-width: 767px) {
     .body {
       gap: var(--space-5);
-      padding: var(--space-4) var(--pad-dialog-x) var(--space-5);
+      padding: var(--space-4) var(--pad-dialog-x)
+        calc(var(--space-5) + var(--sheet-safe-bottom, 0px));
     }
 
     .body .notes > div {

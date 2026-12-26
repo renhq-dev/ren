@@ -10,7 +10,7 @@
     align-items: center;
     gap: var(--space-2);
     min-height: 49px;
-    padding: 10px var(--footer-pad-x);
+    padding: 10px var(--footer-pad-x) calc(10px + var(--sheet-safe-bottom, 0px));
     border-top: 1px solid var(--border-subtle);
     font-size: var(--text-sm);
     line-height: var(--text-sm-leading);

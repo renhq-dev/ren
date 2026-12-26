@@ -12,6 +12,10 @@
   composes: focusFrame from "../../styles/scroll.module.css";
 }
 
+.bodyFrame:has(~ [data-dialog-footer]) {
+  --sheet-safe-bottom: 0px;
+}
+
 .body {
   composes: body from "../../styles/scroll.module.css";
   composes: focusPane from "../../styles/scroll.module.css";
@@ -138,8 +142,4 @@
   color: var(--text-muted);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-.footer {
-  padding-bottom: calc(10px + var(--reading-safe-bottom, 0px));
 }

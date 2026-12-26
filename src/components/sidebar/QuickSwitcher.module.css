@@ -31,7 +31,8 @@
   composes: body from "../../styles/scroll.module.css";
   display: flex;
   flex-direction: column;
-  padding: var(--pad-popover-frame);
+  padding: var(--pad-popover-frame) var(--pad-popover-frame)
+    calc(var(--pad-popover-frame) + var(--sheet-safe-bottom, 0px));
   touch-action: pan-y;
 }
 

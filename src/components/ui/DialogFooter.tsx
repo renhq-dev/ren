@@ -34,7 +34,11 @@ export function DialogFooter(props: DialogFooterProps) {
     });
   });
   return (
-    <div ref={(el) => (footerEl = el)} class={`${styles.footer} ${props.class ?? ""}`}>
+    <div
+      ref={(el) => (footerEl = el)}
+      class={`${styles.footer} ${props.class ?? ""}`}
+      data-dialog-footer=""
+    >
       <Show
         when={props.confirm}
         fallback={

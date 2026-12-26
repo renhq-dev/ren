@@ -280,10 +280,6 @@
   scrollbar-gutter: auto;
 }
 
-:global(:root[data-keyboard-open="true"]) .sheet:not([data-short]) {
-  padding-bottom: calc(6px + var(--sheet-overshoot));
-}
-
 :global(:root[data-keyboard-open="true"]) .sheet:not([data-short]) .sheetBody {
   overflow-y: auto;
   touch-action: pan-y;
@@ -296,7 +292,6 @@
 .sheet[data-short] {
   height: calc(var(--vv-height, 100dvh) - max(8px, var(--safe-top)) + var(--sheet-overshoot));
   max-height: none;
-  padding-bottom: calc(var(--safe-bottom) + var(--sheet-overshoot));
 }
 
 .sheet[data-short] .sheetBody:not([data-view="form"]) {
@@ -326,7 +321,8 @@
 .scroll {
   composes: body from "../../styles/scroll.module.css";
   touch-action: pan-y;
-  padding: 2px var(--pad-popover-frame) var(--pad-popover-frame);
+  padding: 2px var(--pad-popover-frame)
+    calc(var(--pad-popover-frame) + var(--sheet-safe-bottom, 0px));
 }
 
 .column {

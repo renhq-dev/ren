@@ -237,6 +237,7 @@
     --dialog-tone: var(--bg-raised);
     --edge-fade-surface: var(--dialog-tone);
     --surface-muted-ink: var(--text-muted-raised);
+    --sheet-safe-bottom: 0px;
     --promote-dur: 240ms;
     position: relative;
     display: flex;
@@ -495,6 +496,7 @@
   }
 
   .sheet {
+    --sheet-safe-bottom: var(--safe-bottom);
     --sheet-box-h: calc(var(--sheet-h) + var(--sheet-overshoot));
     width: 100%;
     height: var(--sheet-box-h, auto);
@@ -503,7 +505,7 @@
         var(--sheet-overshoot)
     );
     margin-bottom: calc(-1 * var(--sheet-overshoot));
-    padding-bottom: calc(max(8px, var(--safe-bottom)) + var(--sheet-overshoot));
+    padding-bottom: var(--sheet-overshoot);
     border-bottom: 0;
     border-radius: var(--radius-xl) var(--radius-xl) 0 0;
     corner-shape: var(--corner-shape, round);
