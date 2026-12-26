@@ -1428,8 +1428,13 @@ describe("RightSidebar", () => {
     const onOpenSetup = vi.fn();
     const setup: WorktreeSetupStore = {
       worktreeId: () => "wt-1",
-      state: () => describeWorktreeSetup(snapshot(), { reran: false }),
+      state: () =>
+        describeWorktreeSetup(snapshot(), {
+          reran: false,
+          blockedCommands: ["pnpm install --frozen-lockfile"],
+        }),
       folded,
+      blockedConfig: () => ({ kind: "ready", commands: ["pnpm install --frozen-lockfile"] }),
       starting,
       rerunError,
       dismiss: () => setFolded(true),
@@ -1562,16 +1567,7 @@ describe("RightSidebar", () => {
         worktreePath: "/w",
         branchName: "pr-42",
         log: "",
-        commands: [
-          {
-            index: 0,
-            command: "pnpm install --frozen-lockfile",
-            cwd: "/w",
-            status: "completed",
-            exitCode: null,
-            log: "",
-          },
-        ],
+        commands: [],
       },
       error: null,
     });
@@ -1619,6 +1615,7 @@ describe("RightSidebar", () => {
       worktreeId: () => "wt-1",
       state: () => describeWorktreeSetup(snapshot(), { reran: false }),
       folded,
+      blockedConfig: () => ({ kind: "idle" }),
       starting: () => false,
       rerunError: () => null,
       dismiss: () => setFolded(true),
@@ -1663,5 +1660,64 @@ describe("RightSidebar", () => {
       .click();
     expect(section("Location")!.querySelector('[data-worktree-setup-card="failed"]')).toBeNull();
     expect(section("Location")!.querySelector('[data-worktree-setup-row="failed"]')).not.toBeNull();
+  });
+
+  it("hands keyboard focus to a surviving Location button when a focused setup row unmounts on empty completion", async () => {
+    const [snapshot, setSnapshot] = createSignal<WorktreeSetupSnapshot | null>({
+      status: "running",
+      detail: {
+        type: "worktree_setup",
+        worktreePath: "/w",
+        branchName: "feat/x",
+        log: "",
+        commands: [
+          {
+            index: 0,
+            command: "pnpm install",
+            cwd: "/w",
+            status: "running",
+            exitCode: null,
+            log: "",
+          },
+        ],
+      },
+      error: null,
+    });
+    const setup: WorktreeSetupStore = {
+      worktreeId: () => "wt-1",
+      state: () => describeWorktreeSetup(snapshot(), { reran: false }),
+      folded: () => false,
+      blockedConfig: () => ({ kind: "idle" }),
+      starting: () => false,
+      rerunError: () => null,
+      dismiss: () => {},
+      rerun: async () => {},
+    };
+    mount({ docked: true, worktreeSetup: setup });
+
+    const locSection = () => section("Location")!;
+    const runningRow = locSection().querySelector<HTMLButtonElement>(
+      '[data-worktree-setup-row="running"]',
+    )!;
+    runningRow.focus();
+    expect(document.activeElement).toBe(runningRow);
+
+    setSnapshot({
+      status: "completed",
+      detail: {
+        type: "worktree_setup",
+        worktreePath: "/w",
+        branchName: "feat/x",
+        log: "",
+        commands: [],
+      },
+      error: null,
+    });
+    await Promise.resolve();
+
+    expect(locSection().querySelector("[data-worktree-setup-row]")).toBeNull();
+    expect(locSection().querySelector("[data-worktree-setup-card]")).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(locSection().contains(document.activeElement)).toBe(true);
   });
 });

@@ -1,3 +1,13 @@
+.headerPill {
+  max-width: 120px;
+}
+
+.headerPillText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .bodyFrame {
   composes: focusFrame from "../../styles/scroll.module.css";
 }
@@ -31,11 +41,26 @@
   overflow-wrap: anywhere;
 }
 
+.sourceProvenance {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
 .sectionLabel {
   margin: 0;
   font-size: var(--text-xs);
   font-weight: 500;
   letter-spacing: 0.01em;
+  color: var(--text-muted);
+}
+
+.emptyCommands {
+  margin: 0;
   color: var(--text-muted);
 }
 
@@ -84,12 +109,14 @@
 }
 
 .commandText {
+  display: block;
   min-width: 0;
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: 0;
   color: var(--text-primary);
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 

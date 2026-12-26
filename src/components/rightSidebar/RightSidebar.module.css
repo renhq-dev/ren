@@ -248,6 +248,10 @@
 
 .setupCardBadge {
   max-width: 96px;
+}
+
+.setupCardBadgeText {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }

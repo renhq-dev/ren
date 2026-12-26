@@ -31,7 +31,11 @@ import X from "lucide-solid/icons/x";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import type { Translator } from "../../lib/i18n/messages.ts";
 import { i18n, t } from "../../lib/i18n/runtime";
-import { focusFirstAvailable, isFocusLost } from "../../lib/interaction/focusHandoff";
+import {
+  focusablesInScope,
+  focusFirstAvailable,
+  isFocusLost,
+} from "../../lib/interaction/focusHandoff";
 import {
   blockRepeatedEnter,
   ignoreHeldKey,
@@ -522,19 +526,27 @@ export function RightSidebar(props: RightSidebarProps) {
   });
   let setupCardEl: HTMLDivElement | undefined;
   let setupRowEl: HTMLButtonElement | undefined;
+  let locationSectionEl: HTMLElement | undefined;
   let setupCardOwnedFocus = false;
+  let setupRowOwnedFocus = false;
+
+  const recoverSetupFocus = (departed: HTMLElement | undefined, prefer: HTMLElement | null) => {
+    queueMicrotask(() => {
+      if (!isFocusLost(departed)) return;
+      const locationButtons = locationSectionEl
+        ? [...locationSectionEl.querySelectorAll<HTMLElement>("button:not(:disabled)")].reverse()
+        : [];
+      const sidebarFocusables = rootEl ? focusablesInScope(rootEl) : [];
+      focusFirstAvailable([prefer, ...locationButtons, ...sidebarFocusables], { reveal: true });
+    });
+  };
 
   const foldSetupCard = () => {
     const card = setupCardEl;
     const owned = Boolean(card?.contains(document.activeElement)) || setupCardOwnedFocus;
     setupCardOwnedFocus = false;
     worktreeSetup()?.dismiss();
-    if (owned) {
-      queueMicrotask(() => {
-        if (!isFocusLost(card)) return;
-        focusFirstAvailable([setupRowEl ?? null], { reveal: true });
-      });
-    }
+    if (owned) recoverSetupFocus(card, setupRowEl ?? null);
   };
 
   createEffect(
@@ -622,7 +634,16 @@ export function RightSidebar(props: RightSidebarProps) {
           const showFiles = createMemo(() => Boolean(info().rawCwd.trim() || props.worktreeBase));
           const filesDisabled = createMemo(() => !info().rawCwd.trim());
           return (
-            <section class={styles.section} aria-label={t("rightSidebar.section.location")}>
+            <section
+              ref={(el) => {
+                locationSectionEl = el;
+                onCleanup(() => {
+                  if (locationSectionEl === el) locationSectionEl = undefined;
+                });
+              }}
+              class={styles.section}
+              aria-label={t("rightSidebar.section.location")}
+            >
               <SectionHeader>{t("rightSidebar.section.location")}</SectionHeader>
               <Show when={hostInfo()}>
                 {(host) => {
@@ -768,12 +789,32 @@ export function RightSidebar(props: RightSidebarProps) {
                         ref={(el) => {
                           setupRowEl = el;
                           onCleanup(() => {
+                            const hadFocus =
+                              el.contains(document.activeElement) || setupRowOwnedFocus;
+                            setupRowOwnedFocus = false;
                             if (setupRowEl === el) setupRowEl = undefined;
+                            if (hadFocus) {
+                              recoverSetupFocus(
+                                el,
+                                setupCardEl?.querySelector<HTMLElement>(
+                                  "[data-worktree-setup-trigger]",
+                                ) ?? null,
+                              );
+                            }
                           });
                         }}
                         class={styles.navRow}
                         data-worktree-setup-row={setup().status}
                         data-worktree-setup-trigger=""
+                        onFocusIn={() => {
+                          setupRowOwnedFocus = true;
+                        }}
+                        onFocusOut={(e) => {
+                          const next = e.relatedTarget;
+                          if (!(next instanceof Node) || !setupRowEl?.contains(next)) {
+                            setupRowOwnedFocus = false;
+                          }
+                        }}
                         onClick={(e) => {
                           onOpenSetup()?.(e.currentTarget, isKeyboardActivation(e));
                         }}
@@ -848,10 +889,7 @@ export function RightSidebar(props: RightSidebarProps) {
                           setupCardOwnedFocus = false;
                           if (setupCardEl === el) setupCardEl = undefined;
                           if (hadFocus) {
-                            queueMicrotask(() => {
-                              if (!isFocusLost(el)) return;
-                              focusFirstAvailable([setupRowEl ?? null], { reveal: true });
-                            });
+                            recoverSetupFocus(el, setupRowEl ?? null);
                           }
                         });
                       }}
@@ -894,7 +932,7 @@ export function RightSidebar(props: RightSidebarProps) {
                                     : undefined
                                 }
                               >
-                                {badge()}
+                                <span class={styles.setupCardBadgeText}>{badge()}</span>
                               </Pill>
                             )}
                           </Show>

@@ -1,10 +1,12 @@
 import { createEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { RenDaemonClient } from "../daemon/daemon";
 import { observeWorktreeSetup } from "../daemon/clientSubscriptions";
 import {
   cleanSetupLog,
   createWorktreeSetupStore,
   describeWorktreeSetup,
+  parseBlockedSetupConfig,
   type WorktreeSetupSnapshot,
 } from "./worktreeSetup";
 import { must } from "../../test/assert";
@@ -100,6 +102,34 @@ describe("cleanSetupLog", () => {
   it("strips ANSI escape sequences and keeps the last state of each progress line", () => {
     expect(cleanSetupLog("\u001b[32m10%\r50%\r100%\u001b[0m\r\ndone\n")).toBe("100%\ndone");
     expect(cleanSetupLog(undefined)).toBe("");
+  });
+});
+
+describe("parseBlockedSetupConfig", () => {
+  it("extracts multiline setup commands and terminal commands while rejecting invalid JSON", () => {
+    const raw = `\uFEFF${JSON.stringify({
+      worktree: {
+        setup: ["pnpm install --frozen-lockfile", "if [ -f .env ]; then\n  echo ready\nfi", "   "],
+        terminals: [{ name: "dev", command: "  pnpm dev  " }, { command: "" }, { name: "empty" }],
+      },
+    })}`;
+    expect(parseBlockedSetupConfig(raw)).toEqual({
+      ok: true,
+      commands: [
+        "pnpm install --frozen-lockfile",
+        "if [ -f .env ]; then\n  echo ready\nfi",
+        "pnpm dev",
+      ],
+    });
+    expect(
+      parseBlockedSetupConfig(JSON.stringify({ worktree: { setup: "echo hi\necho bye" } })),
+    ).toEqual({
+      ok: true,
+      commands: ["echo hi\necho bye"],
+    });
+    expect(parseBlockedSetupConfig("{}")).toEqual({ ok: true, commands: [] });
+    expect(parseBlockedSetupConfig("{not json")).toEqual({ ok: false });
+    expect(parseBlockedSetupConfig("[]")).toEqual({ ok: false });
   });
 });
 
@@ -281,5 +311,113 @@ describe("createWorktreeSetupStore", () => {
     await settle();
     expect(ctx.store.rerunError()).toBeNull();
     expect(ctx.store.starting()).toBe(false);
+  });
+
+  it("reads blocked fork ren.json through host-scoped readFile, handles missing/invalid files, and drops stale reads", async () => {
+    type ReadFileResult = Awaited<ReturnType<RenDaemonClient["readFile"]>>;
+    const encoder = new TextEncoder();
+    const pendingReads: {
+      cwd: string;
+      filePath: string;
+      maxBytes: number | undefined;
+      resolve: (res: ReadFileResult) => void;
+      reject: (err: Error) => void;
+    }[] = [];
+    const disposed = createRoot((disposeRoot) => {
+      const [workspaceId, setWorkspaceId] = createSignal<string | null>("w1");
+      const [epoch] = createSignal(1);
+      const observers = new Map<string, (s: WorktreeSetupSnapshot | null) => void>();
+      const client = {
+        observeWorkspaceSetup: (id: string, next: (s: WorktreeSetupSnapshot | null) => void) => {
+          observers.set(id, next);
+          return () => void observers.delete(id);
+        },
+        runWorkspaceSetup: async () => {},
+      };
+      const readFile: RenDaemonClient["readFile"] = (cwd, filePath, _requestId, maxBytes) =>
+        new Promise<ReadFileResult>((resolve, reject) => {
+          pendingReads.push({ cwd, filePath, maxBytes, resolve, reject });
+        });
+      const store = createWorktreeSetupStore({
+        client: () => client,
+        clientEpoch: epoch,
+        worktreeId: workspaceId,
+        readFile: () => readFile,
+      });
+      return { store, observers, setWorkspaceId, disposeRoot };
+    });
+
+    try {
+      disposed.observers.get("w1")!(
+        snap("blocked", [], {
+          detail: {
+            type: "worktree_setup",
+            worktreePath: "/fork/wt-1",
+            branchName: "pr-42",
+            log: "",
+            commands: [],
+          },
+        }),
+      );
+      expect(disposed.store.blockedConfig()).toEqual({ kind: "loading" });
+      expect(pendingReads).toHaveLength(1);
+      expect(pendingReads[0]).toMatchObject({
+        cwd: "/fork/wt-1",
+        filePath: "ren.json",
+        maxBytes: 256 * 1024,
+      });
+
+      must(pendingReads[0]).resolve({
+        kind: "text",
+        bytes: encoder.encode(
+          JSON.stringify({ worktree: { setup: ["pnpm install", "echo a\necho b"] } }),
+        ),
+        mime: "application/json",
+        path: "ren.json",
+        size: 64,
+        modifiedAt: "2026-12-26T00:00:00.000Z",
+      });
+      await settle();
+      expect(disposed.store.blockedConfig()).toEqual({
+        kind: "ready",
+        commands: ["pnpm install", "echo a\necho b"],
+      });
+      expect(disposed.store.state()?.blockedCommands).toEqual(["pnpm install", "echo a\necho b"]);
+      expect(disposed.store.state()?.previewCommand).toBe("pnpm install");
+
+      disposed.setWorkspaceId("w2");
+      disposed.observers.get("w2")!(snap("blocked", []));
+      expect(pendingReads).toHaveLength(2);
+      must(pendingReads[1]).reject(new Error("ENOENT: no such file or directory"));
+      await settle();
+      expect(disposed.store.blockedConfig()).toEqual({ kind: "ready", commands: [] });
+
+      disposed.setWorkspaceId("w3");
+      disposed.observers.get("w3")!(snap("blocked", []));
+      expect(pendingReads).toHaveLength(3);
+      must(pendingReads[2]).reject(new Error("Permission denied"));
+      await settle();
+      expect(disposed.store.blockedConfig()).toEqual({
+        kind: "unavailable",
+        reason: "Permission denied",
+      });
+
+      disposed.setWorkspaceId("w4");
+      disposed.observers.get("w4")!(snap("blocked", []));
+      expect(pendingReads).toHaveLength(4);
+      disposed.setWorkspaceId("w5");
+      must(pendingReads[3]).resolve({
+        kind: "text",
+        bytes: encoder.encode(JSON.stringify({ worktree: { setup: ["echo stale"] } })),
+        mime: "application/json",
+        path: "ren.json",
+        size: 32,
+        modifiedAt: "2026-12-26T00:00:00.000Z",
+      });
+      await settle();
+      expect(disposed.store.blockedConfig()).toEqual({ kind: "idle" });
+    } finally {
+      disposed.disposeRoot();
+    }
   });
 });

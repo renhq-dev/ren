@@ -688,6 +688,7 @@ describe("TopBar & TopChrome", () => {
       worktreeId: () => "wt-1",
       state: () => describeWorktreeSetup(snapshot(), { reran: false }),
       folded,
+      blockedConfig: () => ({ kind: "idle" }),
       starting: () => false,
       rerunError: () => null,
       dismiss: () => setFolded(true),

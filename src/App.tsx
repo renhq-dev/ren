@@ -384,6 +384,13 @@ export default function App() {
     client: () => daemon.getClient(),
     clientEpoch: () => daemon.clientEpoch(),
     worktreeId: setupWorktreeId,
+    readFile: () => {
+      const id = setupWorktreeId();
+      if (!id) return null;
+      const hostId = hostIdFromKey(id);
+      const client = hostId ? daemon.getClientForHost(hostId) : daemon.getClient();
+      return client?.readFile ?? null;
+    },
   });
   const rightSidebarState = createRightSidebarState({
     stage,

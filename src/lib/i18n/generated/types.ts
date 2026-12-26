@@ -1891,11 +1891,14 @@ export interface PlainMessageArgs {
   "thread.subagent.messagesFrom": { readonly title: string };
   "thread.worktreeSetup.closeLabel": never;
   "thread.worktreeSetup.commandsSource": never;
+  "thread.worktreeSetup.commandsUnavailable": never;
   "thread.worktreeSetup.dismiss": never;
   "thread.worktreeSetup.dismissLabel": never;
   "thread.worktreeSetup.exitCode": { readonly code: string };
   "thread.worktreeSetup.failed": never;
+  "thread.worktreeSetup.loadingCommands": never;
   "thread.worktreeSetup.logLabel": never;
+  "thread.worktreeSetup.noCommands": never;
   "thread.worktreeSetup.regionLabel": never;
   "thread.worktreeSetup.run": never;
   "thread.worktreeSetup.running": never;

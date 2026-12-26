@@ -19,7 +19,7 @@ import { DialogFooter } from "../ui/DialogFooter";
 import { LiveDot } from "../ui/LiveDot";
 import { Pill } from "../ui/Pill";
 import { ReadingDialog, ReadingHeader } from "../ui/ReadingDialog";
-import { ErrorBanner } from "../ui/States";
+import { ErrorBanner, InlineLoading } from "../ui/States";
 import { StatusDot, type StatusDotTone } from "../ui/StatusDot";
 import styles from "./WorktreeSetupDialog.module.css";
 
@@ -62,10 +62,16 @@ function statusMeta(state: WorktreeSetupState) {
       </Pill>
     );
   }
-  if (state.status === "blocked" && state.badge) {
+  if (state.status === "blocked" && state.compactBadge) {
     return (
-      <Pill size="xs" tone="warn" translate="no">
-        {state.badge}
+      <Pill
+        size="xs"
+        tone="warn"
+        class={styles.headerPill}
+        translate="no"
+        data-tooltip={state.badge ?? undefined}
+      >
+        <span class={styles.headerPillText}>{state.compactBadge}</span>
       </Pill>
     );
   }
@@ -90,6 +96,8 @@ export function WorktreeSetupDialog(props: WorktreeSetupDialogProps) {
     >
       {(state) => {
         const isBlocked = () => state().status === "blocked";
+        const blockedConfig = () => props.setup.blockedConfig();
+        const blockedCommands = () => state().blockedCommands;
         const subtitle = createMemo(() => {
           const name = props.worktreeName?.trim();
           return name ? <span translate="no">{name}</span> : undefined;
@@ -119,14 +127,51 @@ export function WorktreeSetupDialog(props: WorktreeSetupDialogProps) {
                     <Show when={state().detail}>
                       {(detail) => <p class={styles.detail}>{detail()}</p>}
                     </Show>
+                    <Show when={state().badge}>
+                      {(source) => (
+                        <p class={styles.sourceProvenance} data-selectable="true" translate="no">
+                          {source()}
+                        </p>
+                      )}
+                    </Show>
                     <p class={styles.sectionLabel}>{t("thread.worktreeSetup.commandsSource")}</p>
-                    <Show when={state().commands.length > 0}>
+                    <Show
+                      when={blockedCommands().length > 0}
+                      fallback={
+                        <>
+                          <Show when={blockedConfig().kind === "loading"}>
+                            <InlineLoading label={t("thread.worktreeSetup.loadingCommands")} />
+                          </Show>
+                          <Show when={blockedConfig().kind === "ready"}>
+                            <p class={styles.emptyCommands}>
+                              {t("thread.worktreeSetup.noCommands")}
+                            </p>
+                          </Show>
+                          <Show when={blockedConfig().kind === "unavailable"}>
+                            <ErrorBanner
+                              message={(() => {
+                                const config = blockedConfig();
+                                const reason = config.kind === "unavailable" ? config.reason : null;
+                                return reason
+                                  ? [t("thread.worktreeSetup.commandsUnavailable"), reason].join(
+                                      " ",
+                                    )
+                                  : t("thread.worktreeSetup.commandsUnavailable");
+                              })()}
+                            />
+                          </Show>
+                        </>
+                      }
+                    >
                       <ul class={styles.blockedCommands} data-selectable="true">
-                        <Keyed each={state().commands} by={(command) => String(command.index)}>
-                          {(command) => (
+                        <Keyed
+                          each={blockedCommands().map((command, index) => ({ index, command }))}
+                          by={(entry) => String(entry.index)}
+                        >
+                          {(entry) => (
                             <li class={styles.blockedCommand}>
                               <code class={styles.commandText} translate="no">
-                                {command().command}
+                                {entry().command}
                               </code>
                             </li>
                           )}

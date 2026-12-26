@@ -110,6 +110,7 @@
   },
   "thread.worktreeSetup.closeLabel": "Close worktree setup",
   "thread.worktreeSetup.commandsSource": "Commands from ren.json",
+  "thread.worktreeSetup.commandsUnavailable": "Couldn't read ren.json from this worktree.",
   "thread.worktreeSetup.dismiss": "Dismiss",
   "thread.worktreeSetup.dismissLabel": "Dismiss setup status",
   "thread.worktreeSetup.exitCode": {
@@ -123,7 +124,9 @@
     }
   },
   "thread.worktreeSetup.failed": "Failed",
+  "thread.worktreeSetup.loadingCommands": "Reading ren.json…",
   "thread.worktreeSetup.logLabel": "Setup log",
+  "thread.worktreeSetup.noCommands": "No setup commands in ren.json.",
   "thread.worktreeSetup.regionLabel": "Worktree setup",
   "thread.worktreeSetup.run": "Run setup",
   "thread.worktreeSetup.running": "Running"

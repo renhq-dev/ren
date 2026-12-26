@@ -3,6 +3,7 @@ import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   describeWorktreeSetup,
+  type BlockedConfigInspection,
   type WorktreeSetupSnapshot,
   type WorktreeSetupStore,
 } from "../../lib/locations/worktreeSetup";
@@ -27,6 +28,7 @@ function mountDialog(opts: {
   hostId?: string;
   worktreeName?: string;
   rerunError?: string | null;
+  blockedConfig?: BlockedConfigInspection;
 }) {
   const host = document.createElement("div");
   const opener = document.createElement("button");
@@ -38,14 +40,24 @@ function mountDialog(opts: {
     const [snapshot, setSnapshot] = createSignal<WorktreeSetupSnapshot | null>(opts.initial);
     const [starting, setStarting] = createSignal(false);
     const [rerunError, setRerunError] = createSignal<string | null>(opts.rerunError ?? null);
+    const [blockedConfig, setBlockedConfig] = createSignal<BlockedConfigInspection>(
+      opts.blockedConfig ?? { kind: "idle" },
+    );
     const rerun = vi.fn(async () => {
       setStarting(true);
     });
-    const state = createMemo(() => describeWorktreeSetup(snapshot(), { reran: false }));
+    const state = createMemo(() => {
+      const inspected = blockedConfig();
+      return describeWorktreeSetup(snapshot(), {
+        reran: false,
+        ...(inspected.kind === "ready" ? { blockedCommands: inspected.commands } : {}),
+      });
+    });
     const setup: WorktreeSetupStore = {
       worktreeId: () => "wt-1",
       state,
       folded: () => false,
+      blockedConfig,
       starting,
       rerunError,
       dismiss: () => {},
@@ -84,6 +96,7 @@ function mountDialog(opts: {
       setSnapshot,
       setStarting,
       setRerunError,
+      setBlockedConfig,
     };
   });
 }
@@ -136,41 +149,50 @@ describe("WorktreeSetupDialog", () => {
     expect(button("Rerun setup")).toBeNull();
   });
 
-  it("renders blocked external fork provenance, ren.json commands, ErrorBanner, and held-Enter safe Run setup", () => {
-    const { dialog, button, rerun, setRerunError } = mountDialog({
+  it("renders blocked fork provenance in body with compact header badge, reads commands from blockedConfig, preserves multiline commands, and handles held-Enter Run setup", () => {
+    const multiline = "if [ -f .env ]; then\n  pnpm install --frozen-lockfile\nfi";
+    const { dialog, button, rerun, setRerunError, setBlockedConfig } = mountDialog({
       initial: {
         status: "blocked",
         blockedSource: {
           kind: "change_request",
           forge: "github",
           number: 42,
-          headRepository: "contributor/ren",
+          headRepository: "aleksandra-wisniewska-kowalczyk-org/ren-editorial-worktree-fork",
         },
         detail: {
           type: "worktree_setup",
           worktreePath: "/w",
           branchName: "pr-42",
           log: "",
-          commands: [
-            {
-              index: 0,
-              command: "pnpm install --frozen-lockfile",
-              cwd: "/w",
-              status: "completed",
-              exitCode: null,
-              log: "",
-            },
-          ],
+          commands: [],
         },
         error: null,
       },
+      blockedConfig: { kind: "loading" },
     });
 
     const el = dialog()!;
     expect(el.textContent).toContain("Setup didn't run");
-    expect(el.textContent).toContain("contributor/ren #42");
+    expect(el.querySelector('[aria-busy="true"]')).not.toBeNull();
+    const headerPill = el.querySelector<HTMLElement>(
+      '[data-tooltip="aleksandra-wisniewska-kowalczyk-org/ren-editorial-worktree-fork #42"]',
+    );
+    expect(headerPill?.textContent).toBe("#42");
+    expect(el.textContent).toContain(
+      "aleksandra-wisniewska-kowalczyk-org/ren-editorial-worktree-fork #42",
+    );
+
+    setBlockedConfig({ kind: "ready", commands: [] });
+    expect(el.textContent).toContain("No setup commands in ren.json.");
+
+    setBlockedConfig({ kind: "unavailable", reason: "Permission denied" });
+    expect(el.textContent).toContain("Couldn't read ren.json from this worktree.");
+    expect(el.textContent).toContain("Permission denied");
+
+    setBlockedConfig({ kind: "ready", commands: [multiline] });
     expect(el.textContent).toContain("Commands from ren.json");
-    expect(el.textContent).toContain("pnpm install --frozen-lockfile");
+    expect(el.querySelector("code")?.textContent).toBe(multiline);
 
     const runBtn = button("Run setup")!;
     expect(runBtn).not.toBeNull();

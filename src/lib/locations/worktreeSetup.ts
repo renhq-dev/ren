@@ -18,6 +18,15 @@ export type { WorktreeSetupSnapshot };
 
 type WorktreeSetupCommand = WorktreeSetupSnapshot["detail"]["commands"][number];
 
+const MAX_REN_CONFIG_BYTES = 256 * 1024;
+const MISSING_FILE_RE = /ENOENT|no such file|file not found/i;
+
+export type BlockedConfigInspection =
+  | { kind: "idle" }
+  | { kind: "loading" }
+  | { kind: "ready"; commands: readonly string[] }
+  | { kind: "unavailable"; reason: string | null };
+
 export interface WorktreeSetupState {
   status: WorktreeSetupSnapshot["status"];
   title: string;
@@ -26,6 +35,7 @@ export interface WorktreeSetupState {
   detail: string | null;
   previewCommand: string | null;
   commands: WorktreeSetupCommand[];
+  blockedCommands: readonly string[];
   error: string | null;
   canRun: boolean;
 }
@@ -45,6 +55,44 @@ export function cleanSetupLog(log: string | undefined): string {
     .trim();
 }
 
+export function parseBlockedSetupConfig(
+  raw: string,
+): { ok: true; commands: string[] } | { ok: false } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw.replace(/^\uFEFF/, ""));
+  } catch {
+    return { ok: false };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false };
+  }
+  const worktree = (parsed as Record<string, unknown>).worktree;
+  if (worktree === undefined) return { ok: true, commands: [] };
+  if (!worktree || typeof worktree !== "object" || Array.isArray(worktree)) {
+    return { ok: true, commands: [] };
+  }
+  const { setup, terminals } = worktree as Record<string, unknown>;
+  const commands: string[] = [];
+  if (typeof setup === "string") {
+    if (setup.trim().length > 0) commands.push(setup);
+  } else if (Array.isArray(setup)) {
+    for (const item of setup) {
+      if (typeof item === "string" && item.trim().length > 0) commands.push(item);
+    }
+  }
+  if (Array.isArray(terminals)) {
+    for (const entry of terminals) {
+      if (!entry || typeof entry !== "object") continue;
+      const command = (entry as Record<string, unknown>).command;
+      if (typeof command === "string" && command.trim().length > 0) {
+        commands.push(command.trim());
+      }
+    }
+  }
+  return { ok: true, commands };
+}
+
 function formatBlockedSource(source: WorktreeSetupSnapshot["blockedSource"]): string | null {
   if (!source) return null;
   const repo = source.headRepository.trim() || null;
@@ -61,7 +109,7 @@ function formatCompactBlockedSource(source: WorktreeSetupSnapshot["blockedSource
 
 export function describeWorktreeSetup(
   snapshot: WorktreeSetupSnapshot | null,
-  context: { reran: boolean },
+  context: { reran: boolean; blockedCommands?: readonly string[] },
   translator: Translator = i18n(),
 ): WorktreeSetupState | null {
   if (!snapshot) return null;
@@ -73,6 +121,7 @@ export function describeWorktreeSetup(
     compactBadge: null as string | null,
     previewCommand: null as string | null,
     commands,
+    blockedCommands: [] as readonly string[],
     error,
     canRun: false,
   };
@@ -96,6 +145,10 @@ export function describeWorktreeSetup(
   }
   if (status === "blocked") {
     const sourceBadge = formatBlockedSource(snapshot.blockedSource);
+    const blockedCommands =
+      commands.length > 0
+        ? commands.map((command) => command.command)
+        : (context.blockedCommands ?? []);
     return {
       ...base,
       title: translator.t("locations.setup.blockedTitle"),
@@ -104,7 +157,8 @@ export function describeWorktreeSetup(
       detail: sourceBadge
         ? translator.t("locations.setup.blockedExternalForkDetail")
         : translator.t("locations.setup.blockedDetail"),
-      previewCommand: commands[0]?.command ?? null,
+      previewCommand: blockedCommands[0] ?? null,
+      blockedCommands,
       canRun: true,
     };
   }
@@ -129,6 +183,7 @@ export function createWorktreeSetupStore(options: {
   client: Accessor<Pick<RenDaemonClient, "observeWorkspaceSetup" | "runWorkspaceSetup"> | null>;
   clientEpoch: Accessor<number>;
   worktreeId: Accessor<string | null>;
+  readFile?: Accessor<RenDaemonClient["readFile"] | null>;
 }) {
   const [latest, setLatest] = createSignal<{
     worktreeId: string;
@@ -139,6 +194,7 @@ export function createWorktreeSetupStore(options: {
   const [rerunError, setRerunError] = createSignal<string | null>(null);
   const [observeEpoch, setObserveEpoch] = createSignal(0);
   const [dismissed, setDismissed] = createSignal<ReadonlyMap<string, string>>(new Map());
+  const [blockedConfig, setBlockedConfig] = createSignal<BlockedConfigInspection>({ kind: "idle" });
 
   const snapshot = () => {
     const current = latest();
@@ -161,6 +217,7 @@ export function createWorktreeSetupStore(options: {
         setReran(false);
         setStarting(false);
         setRerunError(null);
+        setBlockedConfig({ kind: "idle" });
       }),
     ),
   );
@@ -183,6 +240,60 @@ export function createWorktreeSetupStore(options: {
     );
   });
 
+  let inspectToken = 0;
+  createEffect(() => {
+    const worktreeId = options.worktreeId();
+    const current = snapshot();
+    const readFile = options.readFile?.() ?? null;
+    options.clientEpoch();
+    const token = ++inspectToken;
+    onCleanup(() => {
+      if (inspectToken === token) inspectToken += 1;
+    });
+    if (!worktreeId || current?.status !== "blocked") {
+      setBlockedConfig({ kind: "idle" });
+      return;
+    }
+    if (current.detail.commands.length > 0) {
+      setBlockedConfig({
+        kind: "ready",
+        commands: current.detail.commands.map((command) => command.command),
+      });
+      return;
+    }
+    const worktreePath = current.detail.worktreePath.trim();
+    if (!worktreePath || !readFile) {
+      setBlockedConfig({ kind: "unavailable", reason: null });
+      return;
+    }
+    setBlockedConfig({ kind: "loading" });
+    void readFile(worktreePath, "ren.json", undefined, MAX_REN_CONFIG_BYTES).then(
+      (result) => {
+        if (inspectToken !== token || options.worktreeId() !== worktreeId) return;
+        if (result.kind !== "text") {
+          setBlockedConfig({ kind: "unavailable", reason: null });
+          return;
+        }
+        const parsed = parseBlockedSetupConfig(new TextDecoder().decode(result.bytes));
+        setBlockedConfig(
+          parsed.ok
+            ? { kind: "ready", commands: parsed.commands }
+            : { kind: "unavailable", reason: null },
+        );
+      },
+      (err: unknown) => {
+        if (inspectToken !== token || options.worktreeId() !== worktreeId) return;
+        const raw = (err as { message?: unknown } | null)?.message ?? err;
+        const message = typeof raw === "string" ? raw : "";
+        if (MISSING_FILE_RE.test(message)) {
+          setBlockedConfig({ kind: "ready", commands: [] });
+          return;
+        }
+        setBlockedConfig({ kind: "unavailable", reason: errorText(err) });
+      },
+    );
+  });
+
   const dismiss = () => {
     const worktreeId = options.worktreeId();
     const status = snapshot()?.status;
@@ -193,7 +304,15 @@ export function createWorktreeSetupStore(options: {
   const state = createMemo(() => {
     const current = snapshot();
     if (!current || !options.worktreeId()) return null;
-    return describeWorktreeSetup(current, { reran: reran() }, i18n());
+    const inspected = blockedConfig();
+    return describeWorktreeSetup(
+      current,
+      {
+        reran: reran(),
+        ...(inspected.kind === "ready" ? { blockedCommands: inspected.commands } : {}),
+      },
+      i18n(),
+    );
   });
 
   const folded = createMemo(() => {
@@ -233,6 +352,7 @@ export function createWorktreeSetupStore(options: {
     worktreeId: options.worktreeId,
     state,
     folded,
+    blockedConfig,
     starting,
     rerunError,
     dismiss,

@@ -359,14 +359,33 @@ const QUOTA_NOW_MS = Date.parse("2026-12-23T12:00:00.000Z");
 const QUOTA_RESETS_AT = "2026-12-23T14:14:00.000Z";
 const noopAsync = () => Promise.resolve();
 
-function createWorktreeSetupSpecimen(getSnapshot: () => WorktreeSetupSnapshot): WorktreeSetupStore {
+function createWorktreeSetupSpecimen(
+  getSnapshot: () => WorktreeSetupSnapshot,
+  blockedCommands?: () => readonly string[],
+): WorktreeSetupStore {
   const [folded, setFolded] = createSignal(false);
   const [starting, setStarting] = createSignal(false);
-  const state = createMemo(() => describeWorktreeSetup(getSnapshot(), { reran: false }));
+  const blockedConfig = createMemo(() => {
+    const snap = getSnapshot();
+    if (snap.status !== "blocked") return { kind: "idle" as const };
+    const commands =
+      snap.detail.commands.length > 0
+        ? snap.detail.commands.map((command) => command.command)
+        : (blockedCommands?.() ?? []);
+    return { kind: "ready" as const, commands };
+  });
+  const state = createMemo(() => {
+    const inspected = blockedConfig();
+    return describeWorktreeSetup(getSnapshot(), {
+      reran: false,
+      ...(inspected.kind === "ready" ? { blockedCommands: inspected.commands } : {}),
+    });
+  });
   return {
     worktreeId: () => "specimen-wt",
     state,
     folded,
+    blockedConfig,
     starting,
     rerunError: () => null,
     dismiss: () => setFolded(true),
@@ -571,43 +590,32 @@ function WorktreeSetupSpecimens() {
     },
     error: null,
   }));
-  const blocked = createWorktreeSetupSpecimen(() => ({
-    status: "blocked",
-    blockedSource: {
-      kind: "change_request",
-      forge: "github",
-      number: 42,
-      headRepository: copy(
-        "contributor/ren",
-        "aleksandra-wisniewska-kowalczyk-org/ren-editorial-worktree-fork",
+  const blocked = createWorktreeSetupSpecimen(
+    () => ({
+      status: "blocked",
+      blockedSource: {
+        kind: "change_request",
+        forge: "github",
+        number: 42,
+        headRepository: copy(
+          "contributor/ren",
+          "aleksandra-wisniewska-kowalczyk-org/ren-editorial-worktree-fork",
+        ),
+      },
+      detail: {
+        type: "worktree_setup",
+        worktreePath: "/repo/wt",
+        branchName: "pr-42",
+        log: "",
+        commands: [],
+      },
+      error: null,
+    }),
+    () =>
+      [{ command: "pnpm install --frozen-lockfile" }, { command: "pnpm run build:daemon" }].map(
+        (entry) => entry.command,
       ),
-    },
-    detail: {
-      type: "worktree_setup",
-      worktreePath: "/repo/wt",
-      branchName: "pr-42",
-      log: "",
-      commands: [
-        {
-          index: 0,
-          command: "pnpm install --frozen-lockfile",
-          cwd: "/repo/wt",
-          status: "completed",
-          exitCode: null,
-          log: "",
-        },
-        {
-          index: 1,
-          command: "pnpm run build:daemon",
-          cwd: "/repo/wt",
-          status: "completed",
-          exitCode: null,
-          log: "",
-        },
-      ],
-    },
-    error: null,
-  }));
+  );
 
   const cards = [
     {

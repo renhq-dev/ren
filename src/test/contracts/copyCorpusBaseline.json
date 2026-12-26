@@ -482,7 +482,7 @@
       "prop:error:template": 1,
       "prop:log:literal": 5,
       "prop:serviceCommand:literal": 1,
-      "prop:status:literal": 19,
+      "prop:status:literal": 17,
       "prop:title:literal": 2,
       "prop:worktreeId:literal": 1
     },
