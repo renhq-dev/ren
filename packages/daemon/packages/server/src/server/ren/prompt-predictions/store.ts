@@ -66,13 +66,15 @@ export function createPredictionStore(file: string): PredictionStore {
         const prev = await read();
         const next = newestEntries({ ...prev, [threadId]: entry });
         await writeJsonAtomic(file, next);
-        const changes: Record<string, PromptPredictionEntry | null> = {};
+        const changeEntries: Array<[string, PromptPredictionEntry | null]> = [];
         const updated = new Map(Object.entries(next)).get(threadId);
-        if (updated !== undefined) changes[threadId] = updated;
+        if (updated !== undefined) changeEntries.push([threadId, updated]);
         for (const id of Object.keys(prev)) {
-          if (!Object.hasOwn(next, id)) changes[id] = null;
+          if (!Object.hasOwn(next, id)) changeEntries.push([id, null]);
         }
-        if (Object.keys(changes).length > 0) {
+        if (changeEntries.length > 0) {
+          const changes: Record<string, PromptPredictionEntry | null> =
+            Object.fromEntries(changeEntries);
           for (const listener of listeners) listener({ type: "update", changes });
         }
       }),

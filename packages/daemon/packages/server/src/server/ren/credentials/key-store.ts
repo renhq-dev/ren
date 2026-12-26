@@ -89,7 +89,8 @@ function upstreamMessage(body: string, apiKey: string): string {
 
 async function validateKey(issuer: KeyIssuer, apiKey: string): Promise<void> {
   const { name } = issuer;
-  let response: Response;
+  let response: Response | null = null;
+  let timedOut = false;
   try {
     response = await fetch(issuer.validateUrl, {
       headers: issuer.headers(apiKey),
@@ -97,10 +98,10 @@ async function validateKey(issuer: KeyIssuer, apiKey: string): Promise<void> {
       signal: AbortSignal.timeout(VALIDATE_TIMEOUT_MS),
     });
   } catch (error) {
-    const timedOut = error instanceof Error && error.name === "TimeoutError";
-    throw new Error(timedOut ? `${name} took too long to answer.` : `Couldn't reach ${name}.`, {
-      cause: error,
-    });
+    timedOut = error instanceof Error && error.name === "TimeoutError";
+  }
+  if (!response) {
+    throw new Error(timedOut ? `${name} took too long to answer.` : `Couldn't reach ${name}.`);
   }
   if (response.ok) {
     await response.body?.cancel().catch(() => undefined);

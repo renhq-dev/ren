@@ -143,7 +143,7 @@ describe("main checkout auto-update fuzzing", () => {
           entries.push(["remote.origin.fetch", `^refs/heads/unrelated-${i}/*`]);
         }
       } else {
-        const defect = rng.int(10);
+        const defect = rng.int(12);
         switch (defect) {
           case 0:
             entries.push([`branch.${branch}.remote`, "upstream"]);
@@ -184,6 +184,24 @@ describe("main checkout auto-update fuzzing", () => {
             break;
           case 8:
             entries.push(["remote.origin.fetch", `+${head}:refs/remotes/origin/*`]);
+            break;
+          case 9:
+            entries.push(["remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"]);
+            entries.push([
+              "remote.origin.fetch",
+              rng.pick([
+                `+refs/heads/other:${remoteRef}:extra`,
+                `+${head}:refs/remotes/origin/*`,
+                "+refs/heads/*:refs/remotes/origin/*/*",
+                "^refs/heads/a:b",
+                "^refs/heads/*/*",
+                "^",
+              ]),
+            ]);
+            break;
+          case 10:
+            entries.push(["remote.origin.fetch", ""]);
+            entries.push(["remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"]);
             break;
           default:
             entries.push([
@@ -297,6 +315,9 @@ describe("main checkout auto-update fuzzing", () => {
             (a.cwd === repoRoot || a.cwd === nested),
         );
 
+      let midCheckInject: "none" | "agent" | "marker" = "none";
+      let midCheckFired = false;
+
       fakeRunnerState.impl = async (args) => {
         if (rng.bool(0.35)) {
           await new Promise((r) => setImmediate(r));
@@ -314,6 +335,13 @@ describe("main checkout auto-update fuzzing", () => {
           return gitOk(`${ahead}\t${behind}\n`);
         }
         if (args[0] === "status") {
+          if (!midCheckFired && midCheckInject === "agent") {
+            midCheckFired = true;
+            agents = [...agents, { cwd: nested, lifecycle: "running" }];
+          } else if (!midCheckFired && midCheckInject === "marker") {
+            midCheckFired = true;
+            await setMarker("index.lock");
+          }
           return gitOk(dirty ? " M README.md\n" : "");
         }
         if (args[0] === "config") {
@@ -378,6 +406,17 @@ describe("main checkout auto-update fuzzing", () => {
 
         const mainBusy = rng.bool(0.3);
         const linkedBusy = rng.bool(0.5);
+        midCheckFired = false;
+        midCheckInject =
+          !mainBusy &&
+          !nextMarker &&
+          !dirty &&
+          enabled &&
+          ahead === 0 &&
+          behind > 0 &&
+          rng.bool(0.3)
+            ? rng.pick(["agent", "marker"] as const)
+            : "none";
         agents = [
           ...(mainBusy
             ? [
@@ -417,7 +456,15 @@ describe("main checkout auto-update fuzzing", () => {
         expect(maxConcurrentMerges, `${ctx} overlapping merges`).toBeLessThanOrEqual(1);
         expect(violations, ctx).toEqual([]);
 
-        if (mainBusy || activeMarker || dirty || !enabled || ahead > 0 || initialBehind === 0) {
+        if (
+          mainBusy ||
+          activeMarker ||
+          dirty ||
+          !enabled ||
+          ahead > 0 ||
+          initialBehind === 0 ||
+          midCheckInject !== "none"
+        ) {
           for (const res of results) {
             if (res && typeof res === "object" && "status" in res) {
               assertInvariant(

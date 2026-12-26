@@ -95,8 +95,10 @@ function randomAdversarialSecretOrEnvelope(rng: SeededRng, allowMultiline: boole
         rng,
         rng.pick(["password", "passwd", "secret", "token", "api_key", "api-key", "apikey"]),
       );
+      const quote = rng.pick(["", '"', "'", "`"]);
       const sep = rng.pick(["=", ":", " = ", ": "]);
-      return `${prefix}${key}${sep}${body}`;
+      const valQuote = quote === '"' ? '"' : quote === "'" ? "'" : "";
+      return `${quote}${prefix}${key}${quote}${sep}${valQuote}${body}${valQuote}`;
     }
     case 9: {
       const sep = allowMultiline ? rng.pick([" ", "\t", "\n"]) : rng.pick([" ", "\t"]);
@@ -181,9 +183,13 @@ describe("prompt predictions habits and store fuzzing", () => {
     expect(await readdir(dir)).toEqual(["habits.json"]);
   });
 
-  it("pins regressions for underscore-prefixed env secrets, multiline PEM headers, and assistant ren-message envelopes", () => {
+  it("pins regressions for quoted credentials, underscore-prefixed env secrets, multiline PEM headers, and assistant ren-message envelopes", () => {
     const thread = { id: "t-reg", cwd: "/repo" };
     for (const text of [
+      '{"token":"demoValue123"}',
+      '{"DB_PASSWORD":"demoValue456"}',
+      "{'api_key': 'secret123'}",
+      "`password` = hunter2",
       "DB_PASSWORD=hunter2",
       "OPENAI_API_KEY=plainvalue123",
       "AUTH_TOKEN: mytoken123",
@@ -194,6 +200,14 @@ describe("prompt predictions habits and store fuzzing", () => {
       expect(
         createHabitPair(thread, { assistantText: "Next?", userText: text, userSeqEnd: 1 }),
         text,
+      ).toBeNull();
+      expect(
+        createHabitPair(thread, {
+          assistantText: `Output: ${text}\nContinue?`,
+          userText: "yes",
+          userSeqEnd: 1,
+        }),
+        `assistant:${text}`,
       ).toBeNull();
     }
 
@@ -289,13 +303,26 @@ describe("prompt predictions habits and store fuzzing", () => {
       if (event.type === "snapshot") {
         for (const key of Object.keys(state)) delete state[key];
         for (const [id, entry] of Object.entries(event.entries)) {
-          state[id] = structuredClone(entry);
+          Object.defineProperty(state, id, {
+            value: structuredClone(entry),
+            enumerable: true,
+            writable: true,
+            configurable: true,
+          });
         }
         return;
       }
       for (const [id, entry] of Object.entries(event.changes)) {
-        if (entry === null) delete state[id];
-        else state[id] = structuredClone(entry);
+        if (entry === null) {
+          delete state[id];
+        } else {
+          Object.defineProperty(state, id, {
+            value: structuredClone(entry),
+            enumerable: true,
+            writable: true,
+            configurable: true,
+          });
+        }
       }
     };
 
@@ -318,7 +345,7 @@ describe("prompt predictions habits and store fuzzing", () => {
 
     await addSubscriber();
 
-    const prototypeThreadIds = ["toString", "constructor", "valueOf"];
+    const prototypeThreadIds = ["__proto__", "toString", "constructor", "valueOf"];
     const baseTime = Date.UTC(2026, 11, 20, 0, 0, 0);
 
     for (let step = 0; step < MAX_THREADS + 25; step++) {
@@ -381,5 +408,81 @@ describe("prompt predictions habits and store fuzzing", () => {
     for (const sub of subscribers) {
       if (sub.active) sub.unsubscribe();
     }
+  });
+
+  it("evicts invalid timestamps first and emits enumerable deletion diffs for __proto__ and Object.prototype keys", async () => {
+    const dir = await makeTempDir();
+    const file = join(dir, "prompt-predictions.json");
+    const store = createPredictionStore(file);
+    const events: PromptPredictionsEvent[] = [];
+    const reconstructed: PromptPredictions = {};
+    const unsubscribe = await store.subscribe((event) => {
+      events.push(event);
+      if (event.type === "snapshot") {
+        for (const key of Object.keys(reconstructed)) delete reconstructed[key];
+        for (const [id, entry] of Object.entries(event.entries)) {
+          Object.defineProperty(reconstructed, id, {
+            value: structuredClone(entry),
+            enumerable: true,
+            writable: true,
+            configurable: true,
+          });
+        }
+        return;
+      }
+      for (const [id, entry] of Object.entries(event.changes)) {
+        if (entry === null) {
+          delete reconstructed[id];
+        } else {
+          Object.defineProperty(reconstructed, id, {
+            value: structuredClone(entry),
+            enumerable: true,
+            writable: true,
+            configurable: true,
+          });
+        }
+      }
+    });
+
+    const baseTime = Date.UTC(2026, 11, 20, 0, 0, 0);
+    await store.write("__proto__", {
+      turnKey: "e:proto",
+      predictions: ["a"],
+      updatedAt: new Date(baseTime).toISOString(),
+    });
+    await store.write("toString", {
+      turnKey: "e:tostring",
+      predictions: ["b"],
+      updatedAt: new Date(baseTime + 1_000).toISOString(),
+    });
+    for (let i = 0; i < 3; i++) {
+      await store.write(`bad-date-${i}`, {
+        turnKey: `e:bad:${i}`,
+        predictions: ["bad"],
+        updatedAt: "not-a-date",
+      });
+    }
+    for (let i = 0; i < MAX_THREADS; i++) {
+      await store.write(`valid-${i}`, {
+        turnKey: `e:valid:${i}`,
+        predictions: [`p-${i}`],
+        updatedAt: new Date(baseTime + 10_000 + i * 1_000).toISOString(),
+      });
+    }
+
+    const persisted = JSON.parse(await readFile(file, "utf8")) as PromptPredictions;
+    expect(Object.keys(persisted)).toHaveLength(MAX_THREADS);
+    expect(Object.hasOwn(persisted, "__proto__")).toBe(false);
+    expect(Object.hasOwn(persisted, "toString")).toBe(false);
+    expect(Object.keys(persisted).filter((k) => k.startsWith("bad-date-"))).toEqual([]);
+    expect(isDeepStrictEqual(reconstructed, persisted)).toBe(true);
+    expect(
+      events.some(
+        (ev) =>
+          ev.type === "update" &&
+          Object.entries(ev.changes).some(([key, value]) => key === "__proto__" && value === null),
+      ),
+    ).toBe(true);
+    unsubscribe();
   });
 });

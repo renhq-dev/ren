@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { inspect } from "node:util";
 import { API_KEY_HARNESSES, type ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { antigravityApiSettingsFile } from "./antigravity-settings.js";
@@ -130,6 +131,10 @@ describe("credentials key store fuzzing", () => {
 
         const store = createKeyStore(harness);
         let seq = 0;
+        const expected: { key: string | null; mode: "key" | "subscription" } = {
+          key: null,
+          mode: "subscription",
+        };
 
         for (let round = 0; round < 10; round++) {
           const batchSize = 3 + rng.int(4);
@@ -161,6 +166,13 @@ describe("credentials key store fuzzing", () => {
                       ctx,
                       "rejected key unexpectedly saved",
                     );
+                    expected.key = secret;
+                    const expectedHint = secret.length >= 8 ? `…${secret.slice(-4)}` : null;
+                    assertInvariant(
+                      view.hasKey && view.hint === expectedHint,
+                      ctx,
+                      `save returned stale view: ${JSON.stringify(view)}`,
+                    );
                     const serialized = JSON.stringify(view);
                     for (const known of allSecrets) {
                       if (known.length >= 8) {
@@ -170,10 +182,21 @@ describe("credentials key store fuzzing", () => {
                   },
                   (err) => {
                     const msg = err instanceof Error ? err.message : String(err);
+                    const inspected = inspect(err, { depth: 4 });
                     assertInvariant(!msg.includes(secret), ctx, `error leaked secret: ${msg}`);
+                    assertInvariant(
+                      !inspected.includes(secret),
+                      ctx,
+                      `inspected error leaked secret: ${inspected}`,
+                    );
                     for (const known of allSecrets) {
                       if (known.length >= 8) {
                         assertInvariant(!msg.includes(known), ctx, "error leaked prior secret");
+                        assertInvariant(
+                          !inspected.includes(known),
+                          ctx,
+                          "inspected error leaked prior secret",
+                        );
                       }
                     }
                   },
@@ -184,10 +207,11 @@ describe("credentials key store fuzzing", () => {
               tasks.push(
                 store.setMode(targetMode).then(
                   (res) => {
+                    expected.mode = targetMode;
                     assertInvariant(
-                      res.mode !== "key" || res.hasKey,
+                      res.mode === targetMode && (res.mode !== "key" || res.hasKey),
                       ctx,
-                      "mode=key without stored key",
+                      `inconsistent setMode result: ${JSON.stringify(res)}`,
                     );
                   },
                   (err) => {
@@ -203,6 +227,8 @@ describe("credentials key store fuzzing", () => {
             } else if (op < 75) {
               tasks.push(
                 store.remove().then((res) => {
+                  expected.key = null;
+                  expected.mode = "subscription";
                   assertInvariant(
                     !res.hasKey &&
                       res.mode === "subscription" &&
@@ -228,10 +254,24 @@ describe("credentials key store fuzzing", () => {
           }
 
           await Promise.all(tasks);
-          await checkDirCleanAndPrivate(
-            path.join(stateDir, harness),
-            `${harness} seed=${seed} round=${round}`,
+          const roundCtx = `${harness} seed=${seed} round=${round}`;
+          const disk = await readStoredKey(harness);
+          assertInvariant(
+            disk.key === expected.key && disk.mode === expected.mode,
+            roundCtx,
+            `disk state ${JSON.stringify(disk)} !== expected ${JSON.stringify(expected)}`,
           );
+          const currentView = await store.view();
+          const expectedHint =
+            expected.key && expected.key.length >= 8 ? `…${expected.key.slice(-4)}` : null;
+          assertInvariant(
+            currentView.hasKey === (expected.key !== null) &&
+              currentView.mode === expected.mode &&
+              currentView.hint === expectedHint,
+            roundCtx,
+            `view ${JSON.stringify(currentView)} diverged from disk state`,
+          );
+          await checkDirCleanAndPrivate(path.join(stateDir, harness), roundCtx);
         }
 
         const finalSecret = makeSecret(rng, ++seq);

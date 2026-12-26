@@ -104,34 +104,43 @@ async function isSameDirectory(left: string, right: string): Promise<boolean> {
   return a !== null && a === b;
 }
 
-function matchesRefPattern(pattern: string, ref: string): boolean {
-  if (!pattern || pattern.includes(":")) return false;
+function matchesRefPattern(pattern: string, ref: string): boolean | null {
+  if (!pattern || pattern.includes(":")) return null;
   if (!pattern.includes("*")) return pattern === ref;
   const parts = pattern.split("*");
-  if (parts.length !== 2) return false;
+  if (parts.length !== 2) return null;
   const prefix = parts[0] ?? "";
   const suffix = parts[1] ?? "";
   if (ref.length < prefix.length + suffix.length) return false;
   return ref.startsWith(prefix) && ref.endsWith(suffix);
 }
 
-function fetchSource(refspec: string, ref: string): string | null {
-  if (refspec.startsWith("^")) return null;
-  const sides = refspec.replace(/^\+/, "").split(":");
-  if (sides.length !== 2) return null;
-  const [source = "", destination = ""] = sides;
-  if (!destination.includes("*")) {
-    return destination === ref && !source.includes("*") ? source : null;
+type FetchSourceResult = { kind: "match"; source: string } | { kind: "none" } | { kind: "invalid" };
+
+function parseFetchSource(refspec: string, ref: string): FetchSourceResult {
+  const body = refspec.replace(/^\+/, "");
+  if (!body) return { kind: "invalid" };
+  const sides = body.split(":");
+  if (sides.length > 2) return { kind: "invalid" };
+  const source = sides[0] ?? "";
+  if (sides.length === 1) {
+    return source.split("*").length > 2 ? { kind: "invalid" } : { kind: "none" };
   }
-  const destParts = destination.split("*");
+  const destination = sides[1] ?? "";
   const srcParts = source.split("*");
-  if (destParts.length !== 2 || srcParts.length !== 2) return null;
+  const destParts = destination.split("*");
+  if (srcParts.length > 2 || destParts.length > 2 || srcParts.length !== destParts.length) {
+    return { kind: "invalid" };
+  }
+  if (destParts.length === 1) {
+    return destination === ref ? { kind: "match", source } : { kind: "none" };
+  }
   const prefix = destParts[0] ?? "";
   const suffix = destParts[1] ?? "";
-  if (ref.length < prefix.length + suffix.length) return null;
-  if (!ref.startsWith(prefix) || !ref.endsWith(suffix)) return null;
+  if (ref.length < prefix.length + suffix.length) return { kind: "none" };
+  if (!ref.startsWith(prefix) || !ref.endsWith(suffix)) return { kind: "none" };
   const captured = ref.slice(prefix.length, ref.length - suffix.length);
-  return `${srcParts[0] ?? ""}${captured}${srcParts[1] ?? ""}`;
+  return { kind: "match", source: `${srcParts[0] ?? ""}${captured}${srcParts[1] ?? ""}` };
 }
 
 function tracksOnly(config: string, head: string, branch: string, remoteRef: string): boolean {
@@ -142,16 +151,20 @@ function tracksOnly(config: string, head: string, branch: string, remoteRef: str
   const values = (key: string) =>
     entries.filter((entry) => entry.key === key).map(({ value }) => value);
   const refspecs = values("remote.origin.fetch");
-  const isExcluded = refspecs.some(
-    (refspec) => refspec.startsWith("^") && matchesRefPattern(refspec.slice(1), head),
-  );
-  const sources = refspecs
-    .map((refspec) => fetchSource(refspec, remoteRef))
-    .filter((source) => source !== null);
+  const sources: string[] = [];
+  for (const refspec of refspecs) {
+    if (refspec.startsWith("^")) {
+      const excluded = matchesRefPattern(refspec.slice(1), head);
+      if (excluded === null || excluded) return false;
+      continue;
+    }
+    const parsed = parseFetchSource(refspec, remoteRef);
+    if (parsed.kind === "invalid") return false;
+    if (parsed.kind === "match") sources.push(parsed.source);
+  }
   return (
     values(`branch.${branch}.remote`).every((remote) => remote === "origin") &&
     values(`branch.${branch}.merge`).every((ref) => ref === head) &&
-    !isExcluded &&
     sources.length > 0 &&
     sources.every((source) => source === head)
   );
