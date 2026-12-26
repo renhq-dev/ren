@@ -11,8 +11,10 @@ import {
   safeDecode,
 } from "../links";
 import {
+  EDGE_ROUTES,
   isEdgeRoutePathname,
   isLocalImageQueryUrl,
+  isLocalImageUrl,
   localImageUrl,
   parseLocalVideoQueryPath,
 } from "../platform/edgeContract";
@@ -21,8 +23,14 @@ import {
   createWindowSanitizer,
   escapeAttr,
   fileLinkMeta,
+  hasControlChar,
   hasHtmlToken,
+  hydrateTrustedElements,
+  MARKDOWN_ALLOWED_ATTR,
+  MARKDOWN_ALLOWED_TAGS,
+  registerTrustedAttrs,
   renderFileLink,
+  withTrustedRender,
   type DocumentFileLink,
 } from "../timeline/markdown";
 import { parseMessageSegments } from "../timeline/segments";
@@ -80,91 +88,8 @@ const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[A-Z
 const FILE_LINE_SUFFIX_RE = /^([^/:]+\.[^/:]+):(\d+)(?:-(\d+)|:\d+)?$/;
 
 const DOCUMENT_SANITIZE_CONFIG = {
-  ALLOWED_TAGS: [
-    "h1",
-    "h2",
-    "h3",
-    "h4",
-    "h5",
-    "h6",
-    "p",
-    "br",
-    "hr",
-    "blockquote",
-    "pre",
-    "code",
-    "span",
-    "div",
-    "strong",
-    "b",
-    "em",
-    "i",
-    "del",
-    "s",
-    "ins",
-    "mark",
-    "small",
-    "sub",
-    "sup",
-    "kbd",
-    "abbr",
-    "q",
-    "cite",
-    "dfn",
-    "time",
-    "wbr",
-    "ul",
-    "ol",
-    "li",
-    "dl",
-    "dt",
-    "dd",
-    "table",
-    "thead",
-    "tbody",
-    "tfoot",
-    "tr",
-    "th",
-    "td",
-    "caption",
-    "colgroup",
-    "col",
-    "details",
-    "summary",
-    "a",
-    "button",
-    "img",
-    "input",
-  ],
-  ALLOWED_ATTR: [
-    "href",
-    "target",
-    "rel",
-    "src",
-    "alt",
-    "width",
-    "height",
-    "decoding",
-    "class",
-    "start",
-    "align",
-    "colspan",
-    "rowspan",
-    "scope",
-    "open",
-    "type",
-    "disabled",
-    "checked",
-    "aria-label",
-    "aria-description",
-    "data-md-heading",
-    "data-file-path",
-    "data-file-line",
-    "data-file-line-end",
-    "data-file-fragment",
-    "data-remote-image-path",
-    "data-lang",
-  ],
+  ALLOWED_TAGS: MARKDOWN_ALLOWED_TAGS,
+  ALLOWED_ATTR: MARKDOWN_ALLOWED_ATTR,
   ALLOW_DATA_ATTR: false,
 };
 
@@ -364,12 +289,13 @@ function parseFragment(rawFragment: string): {
 
 export function resolveDocumentLink(href: string, baseDir: string): DocumentLinkTarget | null {
   const trimmed = href.trim();
-  if (!trimmed) return null;
+  if (!trimmed || hasControlChar(trimmed)) return null;
   if (trimmed.startsWith("#")) return { kind: "anchor", href: trimmed };
   if (EXTERNAL_HREF_RE.test(trimmed)) return { kind: "external", href: trimmed };
 
   const fileLink = parseFileHref(trimmed);
   if (fileLink) {
+    if (hasControlChar(fileLink.path)) return null;
     const hashAt = trimmed.indexOf("#");
     const rawFragment = hashAt === -1 ? "" : trimmed.slice(hashAt + 1);
     const parsed = parseFragment(rawFragment);
@@ -386,7 +312,7 @@ export function resolveDocumentLink(href: string, baseDir: string): DocumentLink
   const rawPath = withoutHash.split("?")[0];
   if (!rawPath) return null;
 
-  if (SCHEME_RE.test(rawPath) && !FILE_LINE_SUFFIX_RE.test(rawPath)) {
+  if (SCHEME_RE.test(rawPath.replace(/\s+/g, "")) && !FILE_LINE_SUFFIX_RE.test(rawPath)) {
     return null;
   }
 
@@ -395,7 +321,7 @@ export function resolveDocumentLink(href: string, baseDir: string): DocumentLink
   if (!pathPart) return null;
 
   const resolvedPath = resolveRelativePath(baseDir, pathPart);
-  if (resolvedPath === "/") return null;
+  if (resolvedPath === "/" || hasControlChar(resolvedPath)) return null;
 
   const frag = parseFragment(rawFragment);
   let line = frag.line;
@@ -421,13 +347,32 @@ function isBlockedExternalImageUrl(rawUrl: string, hostMode: DocumentHostMode): 
     return true;
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return true;
-  if (hostMode === "local") return false;
-  if (isEdgeRoutePathname(parsed.pathname)) return true;
+  const normalizedPath = resolvePosixPath("/", safeDecode(parsed.pathname));
+  if (hasControlChar(normalizedPath)) return true;
+  if (hostMode === "local") {
+    return (
+      isEdgeRoutePathname(normalizedPath) &&
+      normalizedPath.toLowerCase() !== EDGE_ROUTES.localImage.path
+    );
+  }
+  if (isEdgeRoutePathname(normalizedPath)) return true;
   const appOrigin =
     typeof window !== "undefined" && window.location.origin && window.location.origin !== "null"
       ? window.location.origin
       : null;
   return appOrigin !== null && parsed.origin === appOrigin;
+}
+
+function resolvesToBlockedEdgeRoute(rawUrl: string): boolean {
+  try {
+    const base = new URL("http://ren.local/");
+    const parsed = new URL(rawUrl, base);
+    if (parsed.origin !== base.origin) return true;
+    const normalizedPath = resolvePosixPath("/", safeDecode(parsed.pathname));
+    return hasControlChar(normalizedPath) || isEdgeRoutePathname(normalizedPath);
+  } catch {
+    return true;
+  }
 }
 
 export function resolveDocumentImage(
@@ -436,7 +381,7 @@ export function resolveDocumentImage(
   hostMode: DocumentHostMode,
 ): DocumentImageTarget {
   const trimmed = href.trim();
-  if (!trimmed) return { kind: "blocked" };
+  if (!trimmed || hasControlChar(trimmed)) return { kind: "blocked" };
   if (EXTERNAL_IMAGE_RE.test(trimmed)) {
     return isBlockedExternalImageUrl(trimmed, hostMode)
       ? { kind: "blocked" }
@@ -445,23 +390,34 @@ export function resolveDocumentImage(
   if (SAFE_DATA_IMAGE_RE.test(trimmed)) {
     return { kind: "external", src: trimmed };
   }
-  if (isLocalImageQueryUrl(trimmed)) {
+  if (isLocalImageQueryUrl(trimmed) && !trimmed.includes("\\")) {
+    if (hasControlChar(safeDecode(trimmed))) return { kind: "blocked" };
     return hostMode === "local" ? { kind: "local", src: trimmed } : { kind: "blocked" };
   }
-  if (trimmed.startsWith("//")) return { kind: "blocked" };
+  if (/^[\\/]{2}/.test(trimmed)) return { kind: "blocked" };
 
   let resolvedPath: string | null = null;
   const fileLink = parseFileHref(trimmed);
   if (fileLink) {
     resolvedPath = fileLink.path;
   } else if (isAbsoluteFsPath(trimmed)) {
+    if (resolvesToBlockedEdgeRoute(trimmed)) return { kind: "blocked" };
     resolvedPath = resolvePosixPath("/", safeDecode(trimmed.split(/[?#]/)[0] ?? ""));
-  } else if (!SCHEME_RE.test(trimmed)) {
+  } else if (!SCHEME_RE.test(trimmed.replace(/\s+/g, ""))) {
+    if (resolvesToBlockedEdgeRoute(trimmed)) return { kind: "blocked" };
     const rawPath = trimmed.split(/[?#]/)[0];
-    if (rawPath) resolvedPath = resolveRelativePath(baseDir, rawPath);
+    if (rawPath) {
+      const normalizedRel = resolvePosixPath("/", safeDecode(rawPath));
+      if (isLocalImageUrl(trimmed) || isEdgeRoutePathname(normalizedRel)) {
+        return { kind: "blocked" };
+      }
+      resolvedPath = resolveRelativePath(baseDir, rawPath);
+    }
   }
 
-  if (!resolvedPath || resolvedPath === "/") return { kind: "blocked" };
+  if (!resolvedPath || resolvedPath === "/" || hasControlChar(resolvedPath)) {
+    return { kind: "blocked" };
+  }
   if (isVideoPath(resolvedPath)) {
     return { kind: "video", link: { path: resolvedPath, line: null, endLine: null } };
   }
@@ -544,7 +500,8 @@ documentRenderer.image = ({ href, text }) => {
     return renderFileLink(resolved.link, altAttr, text || "");
   }
   if (resolved.kind === "remote") {
-    return `<img data-remote-image-path="${escapeAttr(resolved.path)}" alt="${altAttr}" decoding="async" />`;
+    const trust = registerTrustedAttrs("img", { "data-remote-image-path": resolved.path });
+    return `<img ${trust} alt="${altAttr}" decoding="async" />`;
   }
   if (resolved.kind === "local" || resolved.kind === "external") {
     return `<img src="${escapeAttr(resolved.src)}" alt="${altAttr}" decoding="async" />`;
@@ -588,6 +545,7 @@ function headingSlugText(node: Node): string {
 
 function enforceDocumentHostPolicy(root: ParentNode, ctx: ActiveDocumentContext): void {
   const doc = root.ownerDocument ?? document;
+  const trusted = hydrateTrustedElements(root, { allowStyle: false });
 
   for (const heading of Array.from(root.querySelectorAll("h1, h2, h3, h4, h5, h6"))) {
     const slug = nextHeadingSlug(headingSlugText(heading), ctx.slugCounts);
@@ -596,9 +554,7 @@ function enforceDocumentHostPolicy(root: ParentNode, ctx: ActiveDocumentContext)
   }
 
   for (const input of Array.from(root.querySelectorAll("input"))) {
-    const isTaskCheckbox =
-      input.getAttribute("type")?.toLowerCase() === "checkbox" && input.hasAttribute("disabled");
-    if (!isTaskCheckbox) {
+    if (!trusted.has(input)) {
       input.remove();
       continue;
     }
@@ -608,11 +564,11 @@ function enforceDocumentHostPolicy(root: ParentNode, ctx: ActiveDocumentContext)
   for (const img of Array.from(root.querySelectorAll("img"))) {
     if (img.hasAttribute("data-remote-image-path")) {
       const rawRemote = (img.getAttribute("data-remote-image-path") ?? "").trim();
-      if (ctx.hostMode !== "remote" || !rawRemote) {
+      if (!trusted.has(img) || ctx.hostMode !== "remote" || !rawRemote) {
         img.removeAttribute("data-remote-image-path");
       } else {
         const normalizedRemote = resolvePosixPath(ctx.baseDir, rawRemote);
-        if (normalizedRemote === "/") {
+        if (normalizedRemote === "/" || hasControlChar(normalizedRemote)) {
           img.removeAttribute("data-remote-image-path");
         } else {
           img.setAttribute("data-remote-image-path", normalizedRemote);
@@ -640,7 +596,12 @@ function enforceDocumentHostPolicy(root: ParentNode, ctx: ActiveDocumentContext)
     img.setAttribute("decoding", "async");
   }
 
-  for (const anchor of Array.from(root.querySelectorAll("a[href]"))) {
+  for (const anchor of Array.from(root.querySelectorAll("a"))) {
+    if (!anchor.hasAttribute("href")) {
+      anchor.removeAttribute("target");
+      anchor.removeAttribute("rel");
+      continue;
+    }
     const resolved = resolveDocumentLink(anchor.getAttribute("href") ?? "", ctx.baseDir);
     if (!resolved) {
       anchor.removeAttribute("href");
@@ -659,6 +620,9 @@ function enforceDocumentHostPolicy(root: ParentNode, ctx: ActiveDocumentContext)
       if (/^https?:\/\//i.test(resolved.href)) {
         anchor.setAttribute("target", "_blank");
         anchor.setAttribute("rel", "noopener noreferrer");
+      } else {
+        anchor.removeAttribute("target");
+        anchor.removeAttribute("rel");
       }
       continue;
     }
@@ -693,17 +657,19 @@ function renderDocumentMarkdownBlocks(
   docLinks: TokensList["links"],
   ctx: ActiveDocumentContext,
 ): string[] {
-  return withDocumentContext(ctx, () => {
-    const tokens = lexWithLinks(markdown, docLinks);
-    const meaningful = tokens.filter((t) => t.type !== "space" && t.type !== "def");
-    if (meaningful.length === 0) return [];
-    const raw = meaningful.map((tok) =>
-      documentMarked.parser(Object.assign([tok], { links: tokens.links })),
-    );
-    return hasHtmlToken(meaningful)
-      ? raw.map((html) => documentSanitizer.sanitize(html, ctx))
-      : documentSanitizer.sanitizeBlocks(raw, ctx);
-  });
+  return withDocumentContext(ctx, () =>
+    withTrustedRender(documentSanitizer.isActive(), () => {
+      const tokens = lexWithLinks(markdown, docLinks);
+      const meaningful = tokens.filter((t) => t.type !== "space" && t.type !== "def");
+      if (meaningful.length === 0) return [];
+      const raw = meaningful.map((tok) =>
+        documentMarked.parser(Object.assign([tok], { links: tokens.links })),
+      );
+      return hasHtmlToken(meaningful)
+        ? raw.map((html) => documentSanitizer.sanitize(html, ctx))
+        : documentSanitizer.sanitizeBlocks(raw, ctx);
+    }),
+  );
 }
 
 function segmentMarkdownDocument(
