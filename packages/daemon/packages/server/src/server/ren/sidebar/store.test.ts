@@ -1,8 +1,8 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
+import { DEFAULT_SIDEBAR_STATE, normalizeSidebarState } from "@ren/protocol/ren/sidebar";
 import { createSidebarStore } from "./store.js";
 
 const tempDirs: string[] = [];
@@ -115,21 +115,30 @@ describe("createSidebarStore", () => {
     });
   });
 
-  it("refuses to clobber malformed non-empty JSON during mutate and throws on read", async () => {
+  it.each(["{ broken", "[]", "null", "42", '"text"', "true"])(
+    "refuses to clobber corrupt or non-object JSON across read, mutate, and save without stray temp files: %s",
+    async (payload) => {
+      const dir = await makeTempDir();
+      const file = join(dir, "sidebar.json");
+      await writeFile(file, payload, "utf8");
+      const store = createSidebarStore(file);
+      await expect(store.read()).rejects.toThrow(/JSON|object|Unexpected|property/i);
+      await expect(store.mutate(() => ({ changed: true, result: null }))).rejects.toThrow(
+        /JSON|object|Unexpected|property/i,
+      );
+      await expect(store.save({ rev: 0 })).rejects.toThrow(/JSON|object|Unexpected|property/i);
+      expect(await readFile(file, "utf8")).toBe(payload);
+      expect(await readdir(dir)).toEqual(["sidebar.json"]);
+    },
+  );
+
+  it("rejects both stale and future revisions without clobbering disk or regressing subscriber rev", async () => {
     const dir = await makeTempDir();
     const file = join(dir, "sidebar.json");
-    await writeFile(file, "{ broken", "utf8");
     const store = createSidebarStore(file);
-    await expect(store.read()).rejects.toThrow(/JSON|property name|Unexpected/i);
-    await expect(store.mutate(() => ({ changed: true, result: null }))).rejects.toThrow(
-      /JSON|property name|Unexpected/i,
-    );
-    expect(await readFile(file, "utf8")).toBe("{ broken");
-  });
+    const seen: number[] = [];
+    const unsubscribe = await store.subscribe((state) => seen.push(state.rev));
 
-  it("saves only a state that names the current revision, and hands back the newer one", async () => {
-    const file = join(await makeTempDir(), "sidebar.json");
-    const store = createSidebarStore(file);
     const outcomes = await Promise.all([
       store.save({ rev: 0, pinnedIds: ["a1"], sortMode: "name" } as { rev: number }),
       store.save({ rev: 0, pinnedIds: ["a2"] } as { rev: number }),
@@ -140,12 +149,72 @@ describe("createSidebarStore", () => {
     ]);
     expect(outcomes[0]).toMatchObject({ saved: true, state: { rev: 1, pinnedIds: ["a1"] } });
     expect(outcomes[1]).toMatchObject({ saved: false, state: { rev: 1, pinnedIds: ["a1"] } });
+
+    const beforeConflict = await readFile(file, "utf8");
+    const stale = await store.save({ rev: 1, pinnedIds: ["stale"] } as { rev: number });
+    const future = await store.save({ rev: 99, pinnedIds: ["future"] } as { rev: number });
+    expect(stale).toMatchObject({ saved: false, state: { rev: 2 } });
+    expect(future).toMatchObject({ saved: false, state: { rev: 2 } });
+    expect(await readFile(file, "utf8")).toBe(beforeConflict);
+    expect(await readdir(dir)).toEqual(["sidebar.json"]);
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
+
+    unsubscribe();
+    await store.save({ rev: 2, pinnedIds: ["after-unsub"] } as { rev: number });
+    expect(seen).toEqual([0, 1, 2]);
     expect(await store.read()).toMatchObject({
-      rev: 2,
-      pinnedIds: ["a1"],
-      unreadIds: ["t1"],
-      sortMode: "name",
+      rev: 3,
+      pinnedIds: ["after-unsub"],
     });
+  });
+
+  it("normalizes oversized payloads, invalid fields, and prototype keys cleanly on save and read", async () => {
+    const dir = await makeTempDir();
+    const file = join(dir, "sidebar.json");
+    const store = createSidebarStore(file);
+    const payload = JSON.parse(
+      JSON.stringify({
+        rev: 0,
+        folders: [
+          { id: "f1", name: "x".repeat(120) },
+          { id: "__proto__", name: "bad" },
+          { id: "f2", name: "   " },
+        ],
+        agentFolders: {
+          a1: "f1",
+          orphan: "missing",
+          constructor: "f1",
+        },
+        pinnedIds: ["a1", "a1", "", "   "],
+        sortMode: "bogus",
+        recentDestinations: Array.from({ length: 20 }, (_, i) => ({
+          kind: "workspace",
+          workspaceId: `ws-${i}`,
+          label: `WS ${i}`,
+        })),
+        providerPrefs: Object.fromEntries(
+          Array.from({ length: 24 }, (_, i) => [`p-${i}`, { modelId: `m-${i}` }]),
+        ),
+        usagePins: Array.from({ length: 80 }, (_, i) => `u-${i}`),
+      }),
+    ) as { rev: number };
+
+    const res = await store.save(payload);
+    expect(res.saved).toBe(true);
+    expect(res.state.rev).toBe(1);
+    expect(res.state.sortMode).toBe("attention");
+    expect(res.state.folders).toEqual([{ id: "f1", name: "x".repeat(48) }]);
+    expect(res.state.agentFolders).toEqual({ a1: "f1" });
+    expect(res.state.pinnedIds).toEqual(["a1"]);
+    expect(res.state.recentDestinations).toHaveLength(8);
+    expect(Object.keys(res.state.providerPrefs)).toHaveLength(16);
+    expect(res.state.usagePins).toHaveLength(64);
+    expect(Object.prototype.hasOwnProperty.call(Object.prototype, "polluted")).toBe(false);
+
+    const diskNormalized = normalizeSidebarState(JSON.parse(await readFile(file, "utf8")));
+    expect(diskNormalized).toEqual(await store.read());
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    expect(await readdir(dir)).toEqual(["sidebar.json"]);
   });
 
   it("sends a subscriber the current state, then every saved change until it unsubscribes", async () => {

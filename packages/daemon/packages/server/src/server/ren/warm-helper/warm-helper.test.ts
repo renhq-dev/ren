@@ -1,7 +1,9 @@
 import type { RenApi } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { LIMIT_COOLDOWN_MS } from "./limits.js";
+import { asRecord } from "@ren/protocol/ren/records";
+import { readJsonReply, runJsonHelperWithFallback } from "./json-helper.js";
+import { createLimitSkips, LIMIT_COOLDOWN_MS } from "./limits.js";
 import { createWarmHelper, filterUnskipped, IDLE_MS, SKIPPED_STATUS } from "./warm-helper.js";
 
 const MAX_USES = 15;
@@ -748,5 +750,148 @@ describe("createWarmHelper", () => {
 
     await titlesHelper.dispose();
     expect(deleteThread).toHaveBeenCalledTimes(2);
+  });
+
+  it("handles backwards clock jumps, non-finite timestamps, prototype keys, and expired entry pruning in createLimitSkips", () => {
+    const skips = createLimitSkips();
+    expect(skips.record("__proto__", "429 RESOURCE_EXHAUSTED", NOW)).toBe(NOW + LIMIT_COOLDOWN_MS);
+    expect(skips.skipped("__proto__", NOW + LIMIT_COOLDOWN_MS - 1)).toEqual({
+      until: NOW + LIMIT_COOLDOWN_MS,
+      reason: "usage limit",
+    });
+    expect(skips.skipped("__proto__", NOW - 1)).toBeNull();
+    expect(skips.size).toBe(0);
+
+    for (const badNow of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(skips.record("claude", "429 RESOURCE_EXHAUSTED", badNow)).toBeNull();
+      expect(skips.skipped("claude", badNow)).toBeNull();
+      expect(skips.skippedUntil("claude", badNow)).toBeNull();
+    }
+
+    skips.recordReason("ephemeral-a", "usage limit", NOW);
+    skips.recordReason("ephemeral-b", "billing/auth error", NOW + 1_000);
+    expect(skips.size).toBe(2);
+    skips.recordReason("claude", "usage limit", NOW + LIMIT_COOLDOWN_MS + 1_000);
+    expect(skips.size).toBe(1);
+    expect(skips.skippedUntil("ephemeral-a", NOW + LIMIT_COOLDOWN_MS + 1_000)).toBeNull();
+    expect(skips.skippedUntil("claude", NOW + LIMIT_COOLDOWN_MS + 1_000)).toBe(
+      NOW + LIMIT_COOLDOWN_MS * 2 + 1_000,
+    );
+  });
+
+  it("stops runJsonHelperWithFallback on pre-abort or mid-chain abort, skips cooled-down candidates, and cleans up on dispose", async () => {
+    const consoleErr = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const consoleLog = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const candidates = [
+      { provider: "claude", model: "haiku" },
+      { provider: "codex", model: "mini" },
+    ];
+    const readTitle = (value: unknown): string | null => {
+      const rec = asRecord(value);
+      return rec && typeof rec.title === "string" ? rec.title : null;
+    };
+    const helper = createWarmHelper({
+      logPrefix: "[test]",
+      timeoutMs: 5_000,
+      maxUses: 2,
+      deleteThread,
+      now: () => NOW,
+    });
+
+    try {
+      const preAborted = new AbortController();
+      preAborted.abort();
+      const emptyRen = fakeRen([]);
+      expect(
+        await runJsonHelperWithFallback(
+          emptyRen.ren,
+          helper,
+          {
+            candidates,
+            feature: "test",
+            title: "helper",
+            logPrefix: "[test]",
+            systemPrompt: "sys",
+            schema: { type: "object" },
+            prompt: "p0",
+            parse: (raw) => readJsonReply(raw, readTitle),
+          },
+          preAborted.signal,
+        ),
+      ).toBeNull();
+      expect(emptyRen.create).not.toHaveBeenCalled();
+
+      const midAbort = new AbortController();
+      const abortingRen = fakeRen([
+        async () => {
+          midAbort.abort();
+          return { status: "idle", lastMessage: "not json" };
+        },
+      ]);
+      expect(
+        await runJsonHelperWithFallback(
+          abortingRen.ren,
+          helper,
+          {
+            candidates,
+            feature: "test",
+            title: "helper",
+            logPrefix: "[test]",
+            systemPrompt: "sys",
+            schema: { type: "object" },
+            prompt: "p1",
+            parse: (raw) => readJsonReply(raw, readTitle),
+          },
+          midAbort.signal,
+        ),
+      ).toBeNull();
+      expect(abortingRen.create).toHaveBeenCalledTimes(1);
+
+      const fallbackRen = fakeRen([
+        { status: "error", lastMessage: null, error: "401 Unauthorized" },
+        { status: "idle", lastMessage: '{"title":"codex-win"}' },
+        { status: "idle", lastMessage: '{"title":"codex-reuse"}' },
+      ]);
+      const first = await runJsonHelperWithFallback(
+        fallbackRen.ren,
+        helper,
+        {
+          candidates,
+          feature: "test",
+          title: "helper",
+          logPrefix: "[test]",
+          systemPrompt: "sys",
+          schema: { type: "object" },
+          prompt: "p2",
+          parse: (raw) => readJsonReply(raw, readTitle),
+        },
+        new AbortController().signal,
+      );
+      expect(first).toBe("codex-win");
+      expect(helper.skippedUntil("claude")).toBe(NOW + LIMIT_COOLDOWN_MS);
+
+      const second = await runJsonHelperWithFallback(
+        fallbackRen.ren,
+        helper,
+        {
+          candidates,
+          feature: "test",
+          title: "helper",
+          logPrefix: "[test]",
+          systemPrompt: "sys",
+          schema: { type: "object" },
+          prompt: "p3",
+          parse: (raw) => readJsonReply(raw, readTitle),
+        },
+        new AbortController().signal,
+      );
+      expect(second).toBe("codex-reuse");
+      expect(fallbackRen.create).toHaveBeenCalledTimes(2);
+      await helper.dispose();
+      expect(deleteThread).toHaveBeenCalledWith("warm-2");
+    } finally {
+      consoleErr.mockRestore();
+      consoleLog.mockRestore();
+    }
   });
 });

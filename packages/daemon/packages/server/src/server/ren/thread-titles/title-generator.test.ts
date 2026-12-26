@@ -137,6 +137,31 @@ describe("sanitizeTitle", () => {
   it("returns null for punctuation only", () => {
     expect(sanitizeTitle(" ... ")).toBeNull();
   });
+
+  it("strips control characters and line separators and preserves UTF-16 surrogate pairs at the 24-char cap", () => {
+    expect(sanitizeTitle("\x00\x01\x07\x1b\x7f\u0085\u009b")).toBeNull();
+    expect(sanitizeTitle("foo\x00bar\x1b")).toBe("foobar");
+    expect(sanitizeTitle("hello\r\n\tworld\x07\u2028\u2029")).toBe("hello world");
+
+    const boundaryEmoji = sanitizeTitle(`${"a".repeat(23)}🚀`);
+    expect(boundaryEmoji).toBe("a".repeat(23));
+
+    const allEmojis = sanitizeTitle("🚀".repeat(15));
+    expect(allEmojis).toBe("🚀".repeat(12));
+    expect(allEmojis?.length).toBe(24);
+    expect(allEmojis?.isWellFormed()).toBe(true);
+
+    const withLone = sanitizeTitle("sidebar\ud83d eta\x00");
+    expect(withLone).not.toBeNull();
+    const loneText = withLone ?? "";
+    expect(loneText.length).toBeLessThanOrEqual(24);
+    let hasControl = false;
+    for (let i = 0; i < loneText.length; i += 1) {
+      const code = loneText.charCodeAt(i);
+      if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) hasControl = true;
+    }
+    expect(hasControl).toBe(false);
+  });
 });
 
 describe("parseGeneratedTitle", () => {
@@ -166,10 +191,15 @@ describe("buildTitlePrompt", () => {
     expect(buildTitlePrompt("fix it", "   ", "abc")).not.toContain("Additional instructions");
   });
 
-  it("truncates long prompts", () => {
+  it("truncates long prompts without splitting UTF-16 surrogate pairs", () => {
     expect(buildTitlePrompt("x".repeat(5000), null, "abc")).toContain(
       `${"x".repeat(4000)}\n[truncated]`,
     );
+    const built = buildTitlePrompt(`${"x".repeat(3999)}🚀tail`, null, "deadbeef");
+    expect(built).toContain(`${"x".repeat(3999)}\n[truncated]`);
+    expect(built).toContain("<source_prompt_deadbeef>");
+    expect(built).toContain("</source_prompt_deadbeef>");
+    expect(built.isWellFormed()).toBe(true);
   });
 });
 

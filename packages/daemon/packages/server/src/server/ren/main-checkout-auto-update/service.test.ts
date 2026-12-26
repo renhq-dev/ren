@@ -227,22 +227,50 @@ describe("afterFetch", () => {
   it("rechecks everything after waiting for other Git commands", async () => {
     configureGitProcessPolicy({ maxProcessConcurrency: 1, maxProcessesPerSecond: 1_000 });
     try {
-      for (const [reason, change] of [
-        ["dirty", () => writeFileSync(path.join(main, "scratch.txt"), "mine\n")],
-        ["other-upstream", () => git(main, "config", "branch.main.merge", "refs/heads/release")],
-        ["other-branch", () => git(main, "checkout", "-q", "-b", "pinned")],
+      const nested = path.join(main, "packages", "app");
+      mkdirSync(nested, { recursive: true });
+      let activeAgents: Array<{ cwd: string; lifecycle: "running" }> = [];
+      for (const [reason, change, cleanup] of [
+        [
+          "dirty",
+          () => writeFileSync(path.join(main, "scratch.txt"), "mine\n"),
+          () => rmSync(path.join(main, "scratch.txt"), { force: true }),
+        ],
+        [
+          "other-upstream",
+          () => git(main, "config", "branch.main.merge", "refs/heads/release"),
+          () => git(main, "config", "branch.main.merge", "refs/heads/main"),
+        ],
+        [
+          "git-operation",
+          () => writeFileSync(path.join(main, ".git", "index.lock"), "lock\n"),
+          () => rmSync(path.join(main, ".git", "index.lock"), { force: true }),
+        ],
+        [
+          "busy",
+          () => {
+            activeAgents = [{ cwd: nested, lifecycle: "running" }];
+          },
+          () => {
+            activeAgents = [];
+          },
+        ],
+        [
+          "other-branch",
+          () => git(main, "checkout", "-q", "-b", "pinned"),
+          () => git(main, "checkout", "-q", "main"),
+        ],
       ] as const) {
         let checks = 0;
         expect(
           await runSkipped({
             listAgents: () => {
               if ((checks += 1) === 1) change();
-              return [];
+              return activeAgents;
             },
           }),
         ).toEqual({ status: "skipped", reason });
-        rmSync(path.join(main, "scratch.txt"), { force: true });
-        git(main, "config", "branch.main.merge", "refs/heads/main");
+        cleanup();
       }
     } finally {
       configureGitProcessPolicy(DEFAULT_GIT_PROCESS_POLICY);
@@ -317,6 +345,87 @@ describe("afterFetch", () => {
     expect(await runSkipped()).toEqual({ status: "skipped", reason: "other-upstream" });
     git(main, "config", "--replace-all", "remote.origin.fetch", "^refs/heads/*/main", "^\\^");
     expect(await setup().run()).toMatchObject({ status: "updated" });
+  });
+
+  it("skips ambiguous, excluded, source-only wildcard, and malformed refspecs", async () => {
+    const configFile = path.join(main, ".git", "config");
+    const writeConfig = (remotes: readonly string[], fetches: readonly string[]) => {
+      const lines = [
+        "[core]",
+        "\trepositoryformatversion = 0",
+        "\tfilemode = true",
+        "\tbare = false",
+        '[remote "origin"]',
+        `\turl = ${origin}`,
+        ...fetches.map((spec) => `\tfetch = ${spec}`),
+        '[branch "main"]',
+        ...remotes.map((remote) => `\tremote = ${remote}`),
+        "\tmerge = refs/heads/main",
+        "",
+      ];
+      writeFileSync(configFile, lines.join("\n"));
+    };
+
+    const invalidCases: ReadonlyArray<readonly [string, readonly string[], readonly string[]]> = [
+      ["multiple branch remotes", ["origin", "fork"], ["+refs/heads/*:refs/remotes/origin/*"]],
+      [
+        "ambiguous destination refspec",
+        ["origin"],
+        ["+refs/heads/*:refs/remotes/origin/*", "+refs/heads/other:refs/remotes/origin/main"],
+      ],
+      [
+        "exact negative refspec",
+        ["origin"],
+        ["+refs/heads/*:refs/remotes/origin/*", "^refs/heads/main"],
+      ],
+      [
+        "wildcard negative refspec",
+        ["origin"],
+        ["+refs/heads/*:refs/remotes/origin/*", "^refs/heads/*"],
+      ],
+      [
+        "negative refspec with colon",
+        ["origin"],
+        ["+refs/heads/*:refs/remotes/origin/*", "^refs/heads/a:b"],
+      ],
+      [
+        "negative refspec with multiple wildcards",
+        ["origin"],
+        ["+refs/heads/*:refs/remotes/origin/*", "^refs/heads/*/*"],
+      ],
+      ["bare negative caret", ["origin"], ["+refs/heads/*:refs/remotes/origin/*", "^"]],
+      ["extra colon in refspec", ["origin"], ["+refs/heads/main:refs/remotes/origin/main:extra"]],
+      ["asymmetric wildcard destination", ["origin"], ["+refs/heads/main:refs/remotes/origin/*"]],
+      ["multi-wildcard destination", ["origin"], ["+refs/heads/*:refs/remotes/origin/*/*"]],
+      [
+        "source-only wildcard",
+        ["origin"],
+        ["+refs/heads/*:refs/remotes/origin/*", "+refs/heads/*"],
+      ],
+      [
+        "empty source before colon",
+        ["origin"],
+        ["+refs/heads/*:refs/remotes/origin/*", ":refs/remotes/origin/main"],
+      ],
+      ["empty fetch refspec entry", ["origin"], ["", "+refs/heads/*:refs/remotes/origin/*"]],
+      ["tags-only refspec", ["origin"], ["+refs/tags/*:refs/tags/*"]],
+      ["source-only non-wildcard refspec", ["origin"], ["refs/heads/main"]],
+    ];
+
+    const before = head();
+    const { run, onUpdated } = setup();
+    for (const [label, remotes, fetches] of invalidCases) {
+      writeConfig(remotes, fetches);
+      expect(await run(), label).toEqual({ status: "skipped", reason: "other-upstream" });
+    }
+    expect(head()).toBe(before);
+    expect(onUpdated).not.toHaveBeenCalled();
+
+    writeConfig(
+      ["origin"],
+      ["refs/heads/main:refs/remotes/origin/main", "^refs/heads/unrelated/*"],
+    );
+    expect(await run()).toMatchObject({ status: "updated", behind: 2 });
   });
 
   it("skips local commits", async () => {
@@ -444,6 +553,11 @@ describe("beforeThreadStart", () => {
     base.resolve(null);
     expect(await background).toEqual({ status: "skipped", reason: "expired" });
     expect(head()).toBe(before);
+    expect(await service.afterFetch(path.join(main, ".git"))).toEqual({
+      status: "updated",
+      rootPath: main,
+      behind: 2,
+    });
   });
 
   it("leaves the main checkout alone when the thread starts in a linked worktree", async () => {

@@ -1,10 +1,11 @@
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { inspect } from "node:util";
 import { API_KEY_HARNESSES } from "@ren/protocol/ren/credentials";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { antigravityApiSettingsFile } from "./antigravity-settings.js";
-import { createKeyStore } from "./key-store.js";
+import { createKeyStore, readStoredKey } from "./key-store.js";
 
 const KEY = "test-key-00001234";
 
@@ -101,6 +102,24 @@ describe.each(API_KEY_HARNESSES)("%s key store", (harness) => {
     );
     expect(await store.view()).toMatchObject({ hint: "…1234" });
   });
+
+  it("omits hints for short keys and keeps disk, view, and 0600 permissions consistent across serialized operations", async () => {
+    const store = createKeyStore(harness);
+    const shortKey = "k12345";
+    const savedShort = await store.save(shortKey);
+    expect(savedShort).toEqual({ hasKey: true, hint: null, mode: "subscription", keySince: null });
+    expect(JSON.stringify(savedShort)).not.toContain(shortKey);
+
+    const [saved, switched] = await Promise.all([store.save(KEY), store.setMode("key")]);
+    expect(saved.hasKey).toBe(true);
+    expect(switched).toMatchObject({ hasKey: true, mode: "key", changed: true });
+    expect(await store.view()).toMatchObject({ hasKey: true, hint: "…1234", mode: "key" });
+    expect(await readStoredKey(harness)).toEqual({ key: KEY, mode: "key" });
+    expect(await permissions(stateFile(harness, "key"))).toBe(0o600);
+    expect(await permissions(stateFile(harness, "mode"))).toBe(0o600);
+    expect(await permissions(stateFile(harness))).toBe(0o700);
+    expect((await readdir(stateFile(harness))).sort()).toEqual(["key", "mode"]);
+  });
 });
 
 describe("key validation", () => {
@@ -143,29 +162,100 @@ describe("key validation", () => {
       new Error("Anthropic took too long to answer."),
     );
   });
+  it("redacts repeated occurrences, string errors, network errors, and inspected error shapes without prototype pollution", async () => {
+    const secret = "sk-wrapped-secret-key-98765";
+    const cases: Array<() => void> = [
+      () => reply(401, { error: { message: `Invalid key ${secret} (${secret})` } }),
+      () => reply(400, { error: `Rejected ${secret}` }),
+      () =>
+        request.mockResolvedValueOnce(
+          new Response(`{"__proto__":{"polluted":true},"error":{"message":"Bad ${secret}"}}`, {
+            status: 403,
+          }),
+        ),
+      () => request.mockRejectedValueOnce(new Error(`ECONNREFUSED ${secret}`)),
+      () => request.mockRejectedValueOnce(new DOMException(`timeout ${secret}`, "TimeoutError")),
+    ];
+
+    for (const setupFailure of cases) {
+      setupFailure();
+      let caught: unknown = null;
+      try {
+        await createKeyStore("claude").save(secret);
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect((caught as Error).message).not.toContain(secret);
+      expect(inspect(caught, { depth: 4 })).not.toContain(secret);
+      expect(Object.prototype.hasOwnProperty.call(Object.prototype, "polluted")).toBe(false);
+    }
+  });
 });
 
 describe("Antigravity API key settings", () => {
-  it("points the key's own settings at Gemini and keeps the rest", async () => {
+  it("points the key's own settings at Gemini and keeps the rest without prototype pollution", async () => {
     const settings = antigravityApiSettingsFile();
     expect(settings.startsWith(root)).toBe(true);
     await mkdir(path.dirname(settings), { recursive: true });
-    await writeFile(settings, JSON.stringify({ theme: "dark", modelProvider: "vertex" }));
+    await writeFile(
+      settings,
+      '{"__proto__":{"polluted":true},"theme":"dark","modelProvider":"vertex"}',
+    );
     await createKeyStore("antigravity").save(KEY);
-    expect(JSON.parse(await readFile(settings, "utf8"))).toEqual({
+    expect(JSON.parse(await readFile(settings, "utf8"))).toMatchObject({
       theme: "dark",
       modelProvider: "gemini",
     });
+    expect(Object.prototype.hasOwnProperty.call(Object.prototype, "polluted")).toBe(false);
   });
 
-  it.each(["{ broken", "[]"])("refuses to overwrite settings it can't read: %s", async (text) => {
+  it.each(["{ broken", "[]", "null", "123", '"hello"', "true", "[1,2]"])(
+    "refuses to overwrite corrupt or non-object settings without leaking the key or temp files: %s",
+    async (text) => {
+      const settings = antigravityApiSettingsFile();
+      await mkdir(path.dirname(settings), { recursive: true });
+      await writeFile(settings, text);
+      const store = createKeyStore("antigravity");
+      let message = "";
+      try {
+        await store.save(KEY);
+      } catch (err) {
+        message = err instanceof Error ? err.message : String(err);
+      }
+      expect(message).toContain("Couldn't update");
+      expect(message).not.toContain(KEY);
+      expect(await readFile(settings, "utf8")).toBe(text);
+      expect(await readdir(path.dirname(settings))).toEqual(["settings.json"]);
+      expect(await store.view()).toMatchObject({ hasKey: false, mode: "subscription" });
+    },
+  );
+
+  it("recovers from corrupt mode and loose key files while enforcing 0600 permissions", async () => {
     const settings = antigravityApiSettingsFile();
     await mkdir(path.dirname(settings), { recursive: true });
-    await writeFile(settings, text);
+    await writeFile(settings, JSON.stringify({ theme: "dark" }), "utf8");
+    await mkdir(stateFile("antigravity"), { recursive: true });
+    await writeFile(stateFile("antigravity", "mode"), "{not-a-mode}\n", { mode: 0o644 });
+    expect(await readStoredKey("antigravity")).toEqual({ key: null, mode: "subscription" });
+
+    await writeFile(stateFile("antigravity", "key"), "old-loose-key-0000\n", { mode: 0o644 });
     const store = createKeyStore("antigravity");
-    await expect(store.save(KEY)).rejects.toThrow("Couldn't update");
-    expect(await readFile(settings, "utf8")).toBe(text);
-    expect(await store.view()).toMatchObject({ hasKey: false });
+    expect(await store.save(KEY)).toMatchObject({
+      hasKey: true,
+      hint: "…1234",
+      mode: "subscription",
+    });
+    expect(await store.setMode("key")).toMatchObject({
+      hasKey: true,
+      hint: "…1234",
+      mode: "key",
+      changed: true,
+    });
+    expect(await permissions(stateFile("antigravity", "key"))).toBe(0o600);
+    expect(await permissions(stateFile("antigravity", "mode"))).toBe(0o600);
+    expect(await permissions(stateFile("antigravity"))).toBe(0o700);
+    expect((await readdir(stateFile("antigravity"))).sort()).toEqual(["key", "mode"]);
   });
 
   it("leaves Antigravity alone when a Claude key is saved", async () => {

@@ -1,7 +1,10 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GhError, type GhRunner } from "./gh.js";
 import { createWatchService, type WatchService, type WatchServiceDeps } from "./service.js";
-import { WAKES_KEEP } from "./store.js";
+import { loadState, saveState, WAKES_KEEP } from "./store.js";
 import { check, comment, run as workflowRun, snapshot } from "./testkit.js";
 import type { PrSnapshot, WatchStateFile, WorkflowRun } from "./types.js";
 
@@ -1339,5 +1342,117 @@ describe("watch service", () => {
     expect(gh.sends).toHaveLength(1);
     expect(gh.sends[0]?.text).toContain("acme/app#7");
     expect(gh.sends[0]?.text).toContain("acme/app#8");
+  });
+
+  it("deduplicates overlapping pollNow calls with strict wake seq monotonicity", async () => {
+    const service = await start();
+    const watch = await service.create({
+      agentId: "t1",
+      prs: [URL],
+      wakeOn: ["check_failed", "review_or_comment"],
+    });
+
+    const gate = Promise.withResolvers<void>();
+    gh.gate = gate.promise;
+    gh.snap = snapshot({
+      checks: [check("lint", "failure", 1), check("test", "pending", 1)],
+      activity: [comment("comment:11", "bob")],
+    });
+
+    const p1 = service.pollNow(URL);
+    const p2 = service.pollNow(URL);
+    await vi.advanceTimersByTimeAsync(0);
+    gate.resolve();
+    await Promise.all([p1, p2]);
+    await vi.advanceTimersByTimeAsync(10_100);
+
+    expect(gh.sends).toHaveLength(1);
+    expect(gh.sends[0]?.messageId).toBe(`pr-watch:${watch.id}:1`);
+    const savedWatch = stored?.watches.find((entry) => entry.id === watch.id);
+    expect(savedWatch?.seq).toBe(1);
+    expect(savedWatch?.wakes).toHaveLength(1);
+    expect(savedWatch?.wakes[0]?.events.map((ev) => ev.kind)).toEqual([
+      "check_failed",
+      "review_or_comment",
+    ]);
+  });
+
+  it("preserves dedup cursors, agent isolation, and quiet terminal teardown across disk saveState/loadState restarts", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "ren-pr-watch-roundtrip-"));
+    const stateFile = join(dir, "watches.json");
+    const other = "https://github.com/acme/app/pull/8";
+    gh.byNumber[7] = snapshot({ url: URL, number: 7 });
+    gh.byNumber[8] = snapshot({ url: other, number: 8 });
+
+    try {
+      const mixedUrl = "https://github.com/Acme/App/pull/7";
+      const first = await start();
+      const w1 = await first.create({
+        agentId: "t1",
+        prs: [mixedUrl],
+        wakeOn: ["check_failed", "review_or_comment"],
+      });
+      const w2 = await first.create({
+        agentId: "t2",
+        prs: [other],
+        wakeOn: ["check_failed"],
+      });
+
+      gh.byNumber[7] = snapshot({
+        url: URL,
+        number: 7,
+        checks: [check("lint", "failure", 1), check("test", "pending", 1)],
+        activity: [comment("comment:21", "carol")],
+      });
+      await first.pollNow(mixedUrl);
+      await vi.advanceTimersByTimeAsync(10_100);
+      expect(gh.sends.map((s) => s.messageId)).toEqual([`pr-watch:${w1.id}:1`]);
+
+      await saveState(stateFile, stored!);
+      const reloaded = await loadState(stateFile);
+      expect(reloaded.watches).toHaveLength(2);
+      await first.dispose();
+      stored = reloaded;
+
+      const second = await start();
+      await second.pollNow(mixedUrl);
+      await vi.advanceTimersByTimeAsync(10_100);
+      expect(gh.sends).toHaveLength(1);
+
+      await second.stopForAgent("t1", "archived");
+      expect(second.snapshot().watches.find((w) => w.id === w1.id)).toMatchObject({
+        status: "ended",
+        endReason: "archived",
+      });
+      expect(second.snapshot().watches.find((w) => w.id === w2.id)).toMatchObject({
+        status: "active",
+      });
+
+      gh.byNumber[8] = snapshot({
+        url: other,
+        number: 8,
+        checks: [check("lint", "failure", 1), check("test", "pending", 1)],
+      });
+      await second.pollNow(other);
+      await vi.advanceTimersByTimeAsync(10_100);
+      expect(gh.sends.map((s) => s.messageId)).toEqual([
+        `pr-watch:${w1.id}:1`,
+        `pr-watch:${w2.id}:1`,
+      ]);
+
+      await second.deleteForAgent("t2");
+      const fetchesBeforeQuiet = gh.fetches.length;
+      const sendsBeforeQuiet = gh.sends.length;
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      expect(gh.fetches).toHaveLength(fetchesBeforeQuiet);
+      expect(gh.sends).toHaveLength(sendsBeforeQuiet);
+
+      await saveState(stateFile, stored);
+      const finalLoaded = await loadState(stateFile);
+      expect(finalLoaded.watches.every((w) => w.status === "ended")).toBe(true);
+      expect(finalLoaded.watches.every((w) => w.pending === null)).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
