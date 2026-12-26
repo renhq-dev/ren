@@ -1087,4 +1087,88 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     expect(footer().textContent).toContain("Ready");
     expect(footer().textContent).not.toContain("without usage");
   });
+
+  it("does not report Ready when a retired unresolved entry is replaced by an error or disappears without usage", () => {
+    const codexUnresolved: UsageReportEntry = {
+      id: "codex:__unresolved__",
+      sourceId: "codex",
+      sourceLabel: "Codex",
+      account: {},
+      fetchedAt: "2026-12-18T11:00:00Z",
+      report: { status: "error", error: "No login" },
+      unresolved: {
+        tier: "attention",
+        reason: "no_login",
+        title: "No login",
+        shortReason: "No login",
+        detail: "Sign in to Codex.",
+      },
+    };
+    const [liveReports, setLiveReports] = createSignal<UsageReportEntry[]>([
+      report("claude", "Claude", 80),
+      codexUnresolved,
+    ]);
+    const onRefreshReport = vi.fn();
+    const host = document.createElement("div");
+    document.body.append(host);
+    disposers.push(
+      render(
+        () => (
+          <UsageMenu
+            reports={liveReports()}
+            antigravityKeyView={null}
+            loaded
+            refreshingAll={false}
+            refreshingIds={new Set()}
+            error={null}
+            nowMs={Date.parse("2026-12-18T12:00:00Z")}
+            isMobile={false}
+            leftSidebarVisible
+            onEnsureFresh={() => {}}
+            onRefreshAll={() => {}}
+            onRefreshReport={onRefreshReport}
+            pins={undefined}
+            order={undefined}
+            hidden={[]}
+            onTogglePin={() => {}}
+            onMoveReport={() => {}}
+            onToggleHidden={() => {}}
+          />
+        ),
+        host,
+      ),
+    );
+
+    const trigger = host.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!;
+    trigger.click();
+
+    const footer = () => document.querySelector<HTMLElement>('[data-unresolved-footer="single"]')!;
+    footer().querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+
+    setLiveReports([
+      report("claude", "Claude", 80),
+      {
+        id: "codex:acct-1",
+        sourceId: "codex",
+        sourceLabel: "Codex",
+        account: {},
+        fetchedAt: "2026-12-18T12:00:00Z",
+        report: { status: "error", error: "Usage fetch timed out" },
+      },
+    ]);
+
+    expect(footer().dataset.recovered).toBeUndefined();
+    expect(footer().textContent).not.toContain("Ready");
+    const retryBtn = [...footer().querySelectorAll<HTMLButtonElement>("button")].find(
+      (el) => el.textContent === "Retry",
+    )!;
+    expect(retryBtn.disabled).toBe(true);
+    retryBtn.click();
+    expect(onRefreshReport).not.toHaveBeenCalled();
+
+    setLiveReports([report("claude", "Claude", 80)]);
+    expect(footer().dataset.recovered).toBeUndefined();
+    expect(footer().textContent).not.toContain("Ready");
+    expect(retryBtn.disabled).toBe(true);
+  });
 });

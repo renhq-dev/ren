@@ -25,7 +25,11 @@ import {
   orderUsageReports,
   selectUnresolvedUsageReports,
 } from "../../lib/usage/usagePrefs";
-import { filterVisibleUsageReports, type UsageReportEntry } from "../../lib/usage/usageReconcile";
+import {
+  filterVisibleUsageReports,
+  getEffectiveAvailableReport,
+  type UsageReportEntry,
+} from "../../lib/usage/usageReconcile";
 import { resolveUsageDragGhost } from "../../lib/usage/usageView";
 import { Button } from "../ui/Button";
 import { DialogFooter } from "../ui/DialogFooter";
@@ -151,6 +155,26 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
     },
     { active: false, byId: new Map(), unresolvedById: new Map() },
   );
+  const recoveredUnresolvedIds = createMemo(() => {
+    if (!freezeOpen()) return new Set<string>();
+    const retired = retiredUnresolvedIds();
+    if (retired.size === 0) return new Set<string>();
+    const unresolvedById = trackedEntries().unresolvedById;
+    const result = new Set<string>();
+    for (const id of retired) {
+      const entry = unresolvedById.get(id);
+      if (!entry) continue;
+      const recovered = props.reports.some(
+        (candidate) =>
+          !candidate.unresolved &&
+          candidate.sourceId === entry.sourceId &&
+          (candidate.hostId ?? null) === (entry.hostId ?? null) &&
+          getEffectiveAvailableReport(candidate) !== null,
+      );
+      if (recovered) result.add(id);
+    }
+    return result;
+  });
 
   const pinnedVisibleIds = createMemo(() => manualOrder() ?? openSnapshot().visibleIds);
   const visibleReports = createMemo<UsageReportEntry[]>(() => {
@@ -521,6 +545,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
                 items={attentionUnresolved()}
                 open={isOpen()}
                 retiredIds={retiredUnresolvedIds()}
+                recoveredIds={recoveredUnresolvedIds()}
                 parentHarnessByAccountId={props.parentHarnessByAccountId}
                 refreshingAll={props.refreshingAll}
                 refreshingIds={props.refreshingIds}
@@ -533,6 +558,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
                 items={notReportingUnresolved()}
                 hiddenKeys={effectiveHiddenKeys()}
                 retiredIds={retiredUnresolvedIds()}
+                recoveredIds={recoveredUnresolvedIds()}
                 parentHarnessByAccountId={props.parentHarnessByAccountId}
                 onToggleHidden={toggleHidden}
                 onOpenHarness={props.onOpenHarness}
