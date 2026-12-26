@@ -14,6 +14,7 @@ export const API_KEY_SWITCH_TYPE = "api_key_switch";
 
 export interface TimelineOptimisticStore {
   messagesFor: (threadId: string) => readonly { id?: string; item?: TimelineItem; state: string }[];
+  sendingNowMaskFor?: (threadId: string) => ReadonlySet<string>;
   clearStarting: (threadId: string) => void;
   confirmPromotedItems?: (threadId: string, items: readonly TimelineItem[]) => void;
   recordConfirmedIds?: (threadId: string, ids: readonly string[]) => void;

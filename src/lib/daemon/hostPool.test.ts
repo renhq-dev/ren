@@ -747,6 +747,57 @@ describe("createHostPool", () => {
     });
   });
 
+  it("commits initial peer config before slow projects.list finishes and refreshes config on reconnect", async () => {
+    const peer = makeFakePeer();
+    let resolveProjects!: (res: { projects: RenProject[] }) => void;
+    peer.listProjects.mockImplementationOnce(
+      () => new Promise((resolve) => (resolveProjects = resolve)),
+    );
+    let configCalls = 0;
+    peer.routed.api.config.get = vi.fn(async () => {
+      configCalls++;
+      return {
+        config: {
+          agentProfiles: [
+            { id: `p${configCalls}`, name: `Profile ${configCalls}`, provider: "codex" },
+          ],
+        },
+      };
+    }) as unknown as RenApi["config"]["get"];
+    const { origin, hostsSub } = makeFakeOrigin();
+
+    await createRoot(async (cleanup) => {
+      const pool = createHostPool({ openChannel: async () => peer.routed });
+      pool.attach(origin);
+      hostsSub.emitSnapshot({
+        self: { serverId: "srv_mac", label: "Mac Studio" },
+        hosts: [makeHost()],
+      });
+      await flush();
+
+      const channel = pool.getChannel("srv_linux")!;
+      expect([channel.profiles.loaded(), channel.profiles.list().map((p) => p.id)]).toEqual([
+        true,
+        ["p1"],
+      ]);
+
+      peer.setStatus("disconnected");
+      expect(channel.profiles.loaded()).toBe(false);
+      peer.setStatus("connected");
+      await flush();
+
+      expect([
+        configCalls,
+        channel.profiles.loaded(),
+        channel.profiles.list().map((p) => p.id),
+      ]).toEqual([2, true, ["p2"]]);
+      resolveProjects({ projects: [] });
+      await flush();
+      pool.detach();
+      cleanup();
+    });
+  });
+
   it("holds peer catalogLoaded false across incremental project updates until projects.list resolves", async () => {
     const peer = makeFakePeer();
     let resolveList!: (res: { projects: RenProject[] }) => void;

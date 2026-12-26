@@ -20,25 +20,27 @@ export function subscribePlugin(
   return subscribeWithRenewal(
     client,
     (lost, _renewed, resetBackoff) => {
-      let closed = false;
+      let active = true;
+      let released = false;
       let sub: ReturnType<PluginRpcClient["observePluginRpc"]>;
       try {
         sub = client.observePluginRpc(pluginId, "state", {});
       } catch {
+        active = false;
         lost();
         return () => {
-          closed = true;
+          released = true;
         };
       }
       const fail = () => {
-        if (closed) return;
-        closed = true;
+        if (!active) return;
+        active = false;
         lost();
       };
       const stop = sub.subscribe({
         snapshot: () => undefined,
         update: (message) => {
-          if (closed) return;
+          if (!active) return;
           if (message.type === "plugin.rpc.event") {
             resetBackoff();
             handlers.onEvent((message.payload as { event?: unknown }).event);
@@ -50,8 +52,9 @@ export function subscribePlugin(
       });
       sub.ready.catch(fail);
       return () => {
-        if (closed) return;
-        closed = true;
+        if (released) return;
+        released = true;
+        active = false;
         stop();
         void sub.release().catch(() => undefined);
       };

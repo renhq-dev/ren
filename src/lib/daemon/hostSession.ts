@@ -215,15 +215,16 @@ export function createHostSession(options: HostSessionOptions) {
         if (isCurrent()) refreshOptions?.onProjectsSettled?.();
       });
 
-    if (refreshOptions?.refreshConfig === false) {
-      await projectsPromise;
-      return;
-    }
+    const configPromise =
+      refreshOptions?.refreshConfig === false
+        ? Promise.resolve()
+        : getHostConfigStore(conn.client)
+            .capture()
+            .then((captured) => {
+              if (isCurrent()) captured.commit();
+            });
 
-    const hostConfig = getHostConfigStore(conn.client);
-    const [, captured] = await Promise.all([projectsPromise, hostConfig.capture()]);
-    if (!isCurrent()) return;
-    captured.commit();
+    await Promise.all([projectsPromise, configPromise]);
   };
 
   const releaseObservers = () => {

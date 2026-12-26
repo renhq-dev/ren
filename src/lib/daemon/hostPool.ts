@@ -130,23 +130,18 @@ function createPeerChannel(
   });
 
   let dropped = false;
-  let hadPendingConfig = false;
   const offStatus = daemon.subscribeConnectionStatus((state) => {
     if (!alive) return;
     if (state.status === "disconnected") {
       dropped = true;
       session.profiles.markStale();
-      hadPendingConfig = hadPendingConfig || hostConfig.cancelPending();
+      hostConfig.cancelPending();
       return;
     }
     if (state.status !== "connected" || !dropped) return;
     dropped = false;
     session.ensureObservers(conn, observerHooks);
-    const shouldRefreshConfig =
-      hostConfig.loaded() || hostConfig.error() !== null || hadPendingConfig;
-    hadPendingConfig = false;
     void session.refreshAux(conn, () => alive, {
-      refreshConfig: shouldRefreshConfig,
       onProjectsSettled: () => setProjectsListed(true),
     });
   });

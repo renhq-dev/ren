@@ -3,6 +3,7 @@ import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import { describe, expect, it, vi } from "vitest";
 import { runSeeded, type SeededPrng } from "../../test/prng";
 import { hostHomeDir } from "./client";
+import { subscribePlugin, type PluginRpcClient } from "./pluginSubscription";
 import {
   observeWorktreeSetup,
   subscribeBackgroundWorkForDaemon,
@@ -635,5 +636,66 @@ describe("clientSubscriptions stateful fuzz", () => {
     unsubBg();
     for (const h of bgHandlers) h([]);
     expect(bgItems).toEqual([]);
+  });
+
+  it("releases plugin subscriptions on plugin.rpc.closed and stays disposed across reconnect", () => {
+    vi.useFakeTimers();
+    try {
+      const statusListeners = new Set<(state: { status: string }) => void>();
+      const subs: Array<{
+        update?: ((msg: unknown) => void) | undefined;
+        error?: ((err: unknown) => void) | undefined;
+        off: ReturnType<typeof vi.fn>;
+        release: ReturnType<typeof vi.fn>;
+      }> = [];
+      const client = {
+        invokePluginRpc: vi.fn(),
+        observePluginRpc: vi.fn(() => {
+          const entry: (typeof subs)[number] = {
+            off: vi.fn(),
+            release: vi.fn(async () => {}),
+          };
+          subs.push(entry);
+          return {
+            ready: Promise.resolve({}),
+            subscribe: (obs: {
+              update?: (msg: unknown) => void;
+              error?: (err: unknown) => void;
+            }) => {
+              entry.update = obs.update;
+              entry.error = obs.error;
+              return entry.off;
+            },
+            release: entry.release,
+          };
+        }),
+        subscribeConnectionStatus: (listener: (state: { status: string }) => void) => {
+          statusListeners.add(listener);
+          return () => statusListeners.delete(listener);
+        },
+      } as unknown as PluginRpcClient;
+
+      const onUnavailable = vi.fn();
+      const dispose = subscribePlugin(client, "sidebar", {
+        onEvent: vi.fn(),
+        onUnavailable,
+      });
+      expect(subs).toHaveLength(1);
+
+      subs[0]!.update?.({ type: "plugin.rpc.closed", payload: {} });
+      expect([
+        onUnavailable.mock.calls.length,
+        subs[0]!.off.mock.calls.length,
+        subs[0]!.release.mock.calls.length,
+      ]).toEqual([1, 1, 1]);
+
+      dispose();
+      for (const listener of statusListeners) listener({ status: "disconnected" });
+      for (const listener of statusListeners) listener({ status: "connected" });
+      vi.advanceTimersByTime(60_000);
+      expect(subs).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

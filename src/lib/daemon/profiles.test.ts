@@ -1,4 +1,4 @@
-import { createRoot } from "solid-js";
+import { createEffect, createMemo, createRoot } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import type { RenApi } from "@ren/client";
 import { createHostConfigStore, type DaemonConfig } from "./hostConfigStore";
@@ -229,6 +229,57 @@ describe("createProfilesStore optimistic moveTo", () => {
       daemonState = [must(INITIAL[1]), must(INITIAL[2]), must(INITIAL[0])];
       await store.handle.refresh();
       expect(store.handle.list().map((p) => p.id)).toEqual(["b", "c", "a"]);
+    } finally {
+      dispose();
+    }
+  });
+
+  it("keeps loaded false on canceled refresh and notifies reactive readers across repeated disconnects", async () => {
+    let calls = 0;
+    const pendingGet = deferred<{ config: { agentProfiles: typeof INITIAL } }>();
+    const configApi = {
+      get: vi.fn(() => {
+        calls++;
+        if (calls === 2) return pendingGet.promise;
+        return Promise.resolve({ config: { agentProfiles: [...INITIAL] } });
+      }),
+      patch: vi.fn(),
+    };
+    const hostConfig = createHostConfigStore({
+      config: configApi as unknown as RenApi["config"],
+    });
+
+    const seen: boolean[] = [];
+    let dispose = () => {};
+    const store = createRoot((d) => {
+      dispose = d;
+      const created = createProfilesStore(() => hostConfig);
+      const loadedMemo = createMemo(() => created.handle.loaded());
+      createEffect(() => {
+        seen.push(loadedMemo());
+      });
+      return created;
+    });
+
+    try {
+      await hostConfig.refresh();
+      expect(seen.at(-1)).toBe(true);
+
+      store.markStale();
+      expect(seen.at(-1)).toBe(false);
+
+      const canceled = store.handle.refresh();
+      hostConfig.cancelPending();
+      pendingGet.resolve({ config: { agentProfiles: [...INITIAL] } });
+      await canceled;
+      expect(seen.at(-1)).toBe(false);
+
+      await hostConfig.refresh();
+      expect(seen.at(-1)).toBe(true);
+
+      store.markStale();
+      expect(seen.at(-1)).toBe(false);
+      expect(seen).toEqual([false, true, false, true, false]);
     } finally {
       dispose();
     }

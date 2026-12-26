@@ -31,8 +31,7 @@ const sameOrder = (a: readonly Profile[], b: readonly Profile[]) =>
 
 export function createProfilesStore(getStore: () => HostConfigStore | null) {
   const [optimistic, setOptimistic] = createSignal<Profile[] | null>(null);
-  const [stale, setStale] = createSignal(false);
-  let staleConfig: DaemonConfig | null = null;
+  const [staleConfig, setStaleConfig] = createSignal<DaemonConfig | null | undefined>(undefined);
   let cachedRaw: unknown;
   let cachedProfiles: Profile[] = [];
   let mutationSeq = 0;
@@ -60,8 +59,8 @@ export function createProfilesStore(getStore: () => HostConfigStore | null) {
   const loaded = (): boolean => {
     const store = getStore();
     if (!store?.loaded()) return false;
-    if (stale() && store.config() === staleConfig) return false;
-    return true;
+    const marked = staleConfig();
+    return marked === undefined || store.config() !== marked;
   };
 
   const error = (): string | null => getStore()?.error() ?? null;
@@ -71,8 +70,7 @@ export function createProfilesStore(getStore: () => HostConfigStore | null) {
     if (!store) throw new Error(i18n().t("errors.common.notConnected"));
     const config = await store.refresh();
     if (getStore() !== store) return list();
-    setStale(false);
-    staleConfig = null;
+    if (config !== null) setStaleConfig(undefined);
     return normalizeProfiles(config?.agentProfiles);
   };
 
@@ -94,8 +92,7 @@ export function createProfilesStore(getStore: () => HostConfigStore | null) {
     const prevById = new Map(fresh.map((p) => [p.id, p]));
     const serialized = compute(fresh).map((p) => serializeProfile(p, prevById.get(p.id)));
     const saved = await store.patch({ agentProfiles: serialized });
-    setStale(false);
-    staleConfig = null;
+    setStaleConfig(undefined);
     return normalizeProfiles(saved.agentProfiles);
   };
 
@@ -162,13 +159,11 @@ export function createProfilesStore(getStore: () => HostConfigStore | null) {
     );
 
   const markStale = () => {
-    staleConfig = getStore()?.config() ?? null;
-    setStale(true);
+    setStaleConfig(getStore()?.config() ?? null);
   };
 
   const reset = () => {
-    staleConfig = null;
-    setStale(false);
+    setStaleConfig(undefined);
     setOptimistic(null);
   };
 

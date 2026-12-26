@@ -103,6 +103,7 @@ function mount(
     settled?: (threadId: string) => boolean;
     draftOpen?: (() => boolean) | undefined;
     sending?: ((threadId: string) => boolean) | undefined;
+    optimistic?: TimelineOptimisticStore | undefined;
   } = {},
 ) {
   const subs: FakeSub[] = [];
@@ -159,10 +160,10 @@ function mount(
     },
   } as unknown as RenDaemonClient;
 
-  const optimistic = {
+  const optimistic: TimelineOptimisticStore = mountOptions.optimistic ?? {
     messagesFor: (id: string) => (mountOptions.sending?.(id) ? [{ state: "sending" }] : []),
     clearStarting,
-  } as unknown as TimelineOptimisticStore;
+  };
   const [threadId, setThreadId] = createSignal<string | null>(initialThread);
   const [refresh, setRefresh] = createSignal<{ threadId: string } | null>(null);
   const [clientEpoch, setClientEpoch] = createSignal(1);
@@ -2831,5 +2832,54 @@ describe("bounded cached timeline return", () => {
         t.session.hasOlder(),
       ]).toEqual([162, 2, false]);
     }
+  });
+
+  it("confirms late send-now mask and optimistic messages against already-committed timeline echoes", async () => {
+    const id = nextThread();
+    const [pending, setPending] = createSignal<
+      Array<{ id: string; item: TimelineItem; state: string }>
+    >([]);
+    const [masked, setMasked] = createSignal<ReadonlySet<string>>(new Set());
+    const promoted: Array<{ threadId: string; count: number }> = [];
+    const confirmed: string[][] = [];
+    const optimistic: TimelineOptimisticStore = {
+      messagesFor: (tid) => (tid === id ? pending() : []),
+      sendingNowMaskFor: (tid) => (tid === id ? masked() : new Set()),
+      clearStarting: vi.fn(),
+      confirmPromotedItems: (tid, serverItems) => {
+        promoted.push({ threadId: tid, count: serverItems.length });
+      },
+      recordConfirmedIds: vi.fn(),
+      confirmMessages: (_tid, ids) => {
+        confirmed.push([...ids]);
+      },
+    };
+    const t = mount(id, { optimistic });
+    await loadInitial(t, [
+      makeTimelineEntry(1, {
+        type: "user_message",
+        text: "queued follow-up",
+        clientMessageId: "q-1",
+      }),
+    ]);
+
+    promoted.length = 0;
+    confirmed.length = 0;
+    setMasked(new Set(["q-1"]));
+    expect(promoted).toEqual([{ threadId: id, count: 1 }]);
+
+    setPending([
+      {
+        id: "q-1",
+        item: {
+          key: "user:q-1",
+          type: "user_message",
+          clientMessageId: "q-1",
+          text: "queued follow-up",
+        },
+        state: "sending",
+      },
+    ]);
+    expect(confirmed).toEqual([["q-1"]]);
   });
 });

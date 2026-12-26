@@ -1269,6 +1269,20 @@ export function createTimelineSession(options: TimelineSessionOptions) {
   };
 
   createEffect(() => {
+    if (switching()) return;
+    const id = renderedThreadId();
+    if (!id || id !== current?.threadId) return;
+    const optimistic = options.optimistic();
+    if (!optimistic) return;
+    const pending = optimistic.messagesFor(id);
+    const masked = optimistic.sendingNowMaskFor?.(id);
+    if (pending.length === 0 && (!masked || masked.size === 0)) return;
+    const serverItems = untrack(items);
+    if (serverItems.length === 0) return;
+    confirmTimelineOptimistic(optimistic, id, serverItems);
+  });
+
+  createEffect(() => {
     const s = options.threadStatus();
     const id = options.threadId();
     if (options.creating()) return;
