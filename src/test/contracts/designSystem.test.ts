@@ -1084,12 +1084,64 @@ interface ParsedSurfaceFile {
   readonly solidForTags: ReadonlySet<string>;
   readonly moduleConstArrays: Set<string>;
   readonly components: ReadonlyMap<string, AstNode>;
-  readonly componentByNode: ReadonlyMap<AstNode, string>;
+  readonly fnAncestors: ReadonlyMap<AstNode, readonly AstNode[]>;
   readonly imports: ReadonlyMap<string, { file: string; exported: string }>;
   readonly exports: ReadonlyMap<
     string,
     { kind: "local"; name: string } | { kind: "reexport"; file: string; exported: string }
   >;
+}
+
+function isFunctionNode(node: AstNode): boolean {
+  return (
+    node.type === "FunctionDeclaration" ||
+    node.type === "FunctionExpression" ||
+    node.type === "ArrowFunctionExpression"
+  );
+}
+
+function resolveLocalFunctionInAncestors(
+  name: string,
+  ancestors: readonly AstNode[],
+): AstNode | null {
+  for (let i = ancestors.length - 1; i >= 0; i--) {
+    const anc = ancestors[i];
+    if (!anc || (anc.type !== "BlockStatement" && anc.type !== "Program")) continue;
+    const stmts = Array.isArray(anc.body) ? anc.body : [];
+    for (const rawStmt of stmts) {
+      if (!isNode(rawStmt)) continue;
+      const stmt =
+        (rawStmt.type === "ExportNamedDeclaration" ||
+          rawStmt.type === "ExportDefaultDeclaration") &&
+        isNode(rawStmt.declaration)
+          ? rawStmt.declaration
+          : rawStmt;
+      if (
+        stmt.type === "FunctionDeclaration" &&
+        isNode(stmt.id) &&
+        stmt.id.type === "Identifier" &&
+        stmt.id.name === name
+      ) {
+        return stmt;
+      }
+      if (stmt.type === "VariableDeclaration" && Array.isArray(stmt.declarations)) {
+        for (const decl of stmt.declarations) {
+          if (
+            isNode(decl) &&
+            decl.type === "VariableDeclarator" &&
+            isNode(decl.id) &&
+            decl.id.type === "Identifier" &&
+            decl.id.name === name &&
+            isNode(decl.init)
+          ) {
+            const init = unwrapStaticTypeWrappers(decl.init);
+            if (isFunctionNode(init)) return init;
+          }
+        }
+      }
+    }
+  }
+  return null;
 }
 
 function parseSurfaceFile(
@@ -1101,13 +1153,17 @@ function parseSurfaceFile(
   const solidForTags = solidForTagsForModule(module);
   const moduleConstArrays = new Set<string>();
   const components = new Map<string, AstNode>();
-  const componentByNode = new Map<AstNode, string>();
+  const fnAncestors = new Map<AstNode, readonly AstNode[]>();
   const imports = new Map<string, { file: string; exported: string }>();
   const exports = new Map<
     string,
     { kind: "local"; name: string } | { kind: "reexport"; file: string; exported: string }
   >();
   const lazyLoaders = new Map<string, string>();
+
+  walkWithAncestors(program, (node, ancestors) => {
+    if (isFunctionNode(node)) fnAncestors.set(node, [...ancestors]);
+  });
 
   for (const imp of module.staticImports) {
     const target = resolveRelativeTsxImport(file, imp.moduleRequest.value, fileSet);
@@ -1209,12 +1265,8 @@ function parseSurfaceFile(
           const lazyRef = extractLazyImportTarget(init.arguments[0], file, fileSet, lazyLoaders);
           if (lazyRef) imports.set(name, lazyRef);
         }
-        if (
-          (init.type === "ArrowFunctionExpression" || init.type === "FunctionExpression") &&
-          /^[A-Z]/.test(name)
-        ) {
+        if (isFunctionNode(init)) {
           components.set(name, init);
-          componentByNode.set(init, name);
           if (isExportNamed) exports.set(name, { kind: "local", name });
           if (isExportDefault) exports.set("default", { kind: "local", name });
         }
@@ -1223,11 +1275,9 @@ function parseSurfaceFile(
       stmt.type === "FunctionDeclaration" &&
       isNode(stmt.id) &&
       stmt.id.type === "Identifier" &&
-      typeof stmt.id.name === "string" &&
-      /^[A-Z]/.test(stmt.id.name)
+      typeof stmt.id.name === "string"
     ) {
       components.set(stmt.id.name, stmt);
-      componentByNode.set(stmt, stmt.id.name);
       if (isExportNamed) exports.set(stmt.id.name, { kind: "local", name: stmt.id.name });
       if (isExportDefault) exports.set("default", { kind: "local", name: stmt.id.name });
     }
@@ -1264,7 +1314,7 @@ function parseSurfaceFile(
     solidForTags,
     moduleConstArrays,
     components,
-    componentByNode,
+    fnAncestors,
     imports,
     exports,
   };
@@ -1287,7 +1337,7 @@ function findInteractiveSurfaceForOffenders(
     file: string,
     exported: string,
     seen = new Set<string>(),
-  ): { file: string; comp: string } | null => {
+  ): { file: string; comp: string; fn: AstNode } | null => {
     const visitKey = `${file}::${exported}`;
     if (seen.has(visitKey)) return null;
     seen.add(visitKey);
@@ -1295,29 +1345,48 @@ function findInteractiveSurfaceForOffenders(
     if (!info) return null;
     const entry = info.exports.get(exported);
     if (!entry) {
-      return info.components.has(exported) ? { file, comp: exported } : null;
+      const fn = info.components.get(exported);
+      return fn ? { file, comp: exported, fn } : null;
     }
     if (entry.kind === "reexport") {
       return resolveExport(entry.file, entry.exported, seen);
     }
-    if (info.components.has(entry.name)) return { file, comp: entry.name };
+    const localFn = info.components.get(entry.name);
+    if (localFn) return { file, comp: entry.name, fn: localFn };
     const imp = info.imports.get(entry.name);
     return imp ? resolveExport(imp.file, imp.exported, seen) : null;
   };
 
-  const resolveTag = (file: string, tag: string): { file: string; comp: string } | null => {
+  const resolveIdentifierTarget = (
+    file: string,
+    name: string,
+    ancestors: readonly AstNode[],
+  ): { file: string; comp: string | null; fn: AstNode } | null => {
     const info = parsed.get(file);
     if (!info) return null;
-    if (info.components.has(tag)) return { file, comp: tag };
-    const imp = info.imports.get(tag);
+    const localFn = resolveLocalFunctionInAncestors(name, ancestors);
+    if (localFn) {
+      return {
+        file,
+        comp: info.components.get(name) === localFn ? name : null,
+        fn: localFn,
+      };
+    }
+    const imp = info.imports.get(name);
     return imp ? resolveExport(imp.file, imp.exported) : null;
   };
 
   const wrapperSurfaces = new Map<string, string>();
-  const surfaceForTag = (file: string, tag: string): string | null => {
+  const surfaceForTag = (
+    file: string,
+    tag: string,
+    ancestors: readonly AstNode[],
+  ): string | null => {
     if (INTERACTIVE_FOR_SURFACE_TAGS.has(tag)) return tag;
-    const target = resolveTag(file, tag);
-    return target ? (wrapperSurfaces.get(componentKey(target.file, target.comp)) ?? null) : null;
+    const target = resolveIdentifierTarget(file, tag, ancestors);
+    return target?.comp
+      ? (wrapperSurfaces.get(componentKey(target.file, target.comp)) ?? null)
+      : null;
   };
 
   let wrapperChanged = true;
@@ -1325,29 +1394,35 @@ function findInteractiveSurfaceForOffenders(
     wrapperChanged = false;
     for (const info of parsed.values()) {
       for (const [comp, fnNode] of info.components) {
+        if (!/^[A-Z]/.test(comp)) continue;
         const key = componentKey(info.file, comp);
         if (wrapperSurfaces.has(key)) continue;
         let wrappedSurface: string | null = null;
-        walkWithAncestors(fnNode, (node, ancestors) => {
-          if (wrappedSurface) return;
-          const isChildrenAccess =
-            node.type === "MemberExpression" &&
-            !node.computed &&
-            isNode(node.property) &&
-            node.property.type === "Identifier" &&
-            node.property.name === "children";
-          if (!isChildrenAccess) return;
-          for (let i = ancestors.length - 1; i >= 0; i--) {
-            const anc = ancestors[i];
-            if (anc?.type !== "JSXElement" || !isNode(anc.openingElement)) continue;
-            const ancTag = jsxTagName(anc.openingElement);
-            const surf = ancTag ? surfaceForTag(info.file, ancTag) : null;
-            if (surf) {
-              wrappedSurface = surf;
-              break;
+        const baseAnc = info.fnAncestors.get(fnNode) ?? [info.program];
+        walkWithAncestors(
+          fnNode,
+          (node, ancestors) => {
+            if (wrappedSurface) return;
+            const isChildrenAccess =
+              node.type === "MemberExpression" &&
+              !node.computed &&
+              isNode(node.property) &&
+              node.property.type === "Identifier" &&
+              node.property.name === "children";
+            if (!isChildrenAccess) return;
+            for (let i = ancestors.length - 1; i >= 0; i--) {
+              const anc = ancestors[i];
+              if (anc?.type !== "JSXElement" || !isNode(anc.openingElement)) continue;
+              const ancTag = jsxTagName(anc.openingElement);
+              const surf = ancTag ? surfaceForTag(info.file, ancTag, ancestors) : null;
+              if (surf) {
+                wrappedSurface = surf;
+                break;
+              }
             }
-          }
-        });
+          },
+          [...baseAnc],
+        );
         if (wrappedSurface) {
           wrapperSurfaces.set(key, wrappedSurface);
           wrapperChanged = true;
@@ -1356,25 +1431,54 @@ function findInteractiveSurfaceForOffenders(
     }
   }
 
-  const reached = new Map<string, string>();
-  const queue: { file: string; comp: string; surface: string }[] = [];
-  const enqueue = (file: string, comp: string, surface: string) => {
-    const key = componentKey(file, comp);
-    if (reached.has(key)) return;
-    reached.set(key, surface);
-    queue.push({ file, comp, surface });
+  const reachedFns = new Map<AstNode, string>();
+  const queue: { file: string; fn: AstNode; surface: string }[] = [];
+  const enqueueFn = (file: string, fn: AstNode, surface: string) => {
+    if (reachedFns.has(fn)) return;
+    reachedFns.set(fn, surface);
+    queue.push({ file, fn, surface });
+  };
+
+  const enqueueFromNode = (
+    file: string,
+    node: AstNode,
+    ancestors: readonly AstNode[],
+    surface: string,
+  ) => {
+    if (node.type === "JSXOpeningElement") {
+      const tag = jsxTagName(node);
+      if (!tag || !/^[A-Z]/.test(tag)) return;
+      const target = resolveIdentifierTarget(file, tag, ancestors);
+      if (target) enqueueFn(target.file, target.fn, surface);
+      return;
+    }
+    if (node.type === "CallExpression" && isNode(node.callee)) {
+      const callee = unwrapStaticTypeWrappers(node.callee);
+      if (callee.type === "Identifier" && typeof callee.name === "string") {
+        const target = resolveIdentifierTarget(file, callee.name, ancestors);
+        if (target) enqueueFn(target.file, target.fn, surface);
+      }
+      if (Array.isArray(node.arguments)) {
+        for (const rawArg of node.arguments) {
+          if (!isNode(rawArg)) continue;
+          const arg = unwrapStaticTypeWrappers(rawArg);
+          if (arg.type === "Identifier" && typeof arg.name === "string") {
+            const target = resolveIdentifierTarget(file, arg.name, ancestors);
+            if (target) enqueueFn(target.file, target.fn, surface);
+          }
+        }
+      }
+    }
   };
 
   for (const info of parsed.values()) {
-    for (const comp of info.components.keys()) {
+    for (const [comp, fnNode] of info.components) {
       if (INTERACTIVE_FOR_SURFACE_TAGS.has(comp)) {
-        enqueue(info.file, comp, comp);
+        enqueueFn(info.file, fnNode, comp);
       }
     }
     walkWithAncestors(info.program, (node, ancestors) => {
-      if (node.type !== "JSXOpeningElement") return;
-      const tag = jsxTagName(node);
-      if (!tag || !/^[A-Z]/.test(tag)) return;
+      if (node.type !== "JSXOpeningElement" && node.type !== "CallExpression") return;
       let surface: string | null = null;
       for (let i = ancestors.length - 1; i >= 0; i--) {
         const anc = ancestors[i];
@@ -1385,30 +1489,29 @@ function findInteractiveSurfaceForOffenders(
         )
           continue;
         const ancTag = jsxTagName(anc.openingElement);
-        const surf = ancTag ? surfaceForTag(info.file, ancTag) : null;
+        const surf = ancTag ? surfaceForTag(info.file, ancTag, ancestors) : null;
         if (surf) {
           surface = surf;
           break;
         }
       }
-      if (!surface) return;
-      const target = resolveTag(info.file, tag);
-      if (target) enqueue(target.file, target.comp, surface);
+      if (surface) enqueueFromNode(info.file, node, ancestors, surface);
     });
   }
 
   while (queue.length > 0) {
-    const { file, comp, surface } = queue.shift()!;
+    const { file, fn, surface } = queue.shift()!;
     const info = parsed.get(file);
-    const fnNode = info?.components.get(comp);
-    if (!info || !fnNode) continue;
-    walk(fnNode, (desc) => {
-      if (desc.type !== "JSXOpeningElement") return;
-      const tag = jsxTagName(desc);
-      if (!tag || !/^[A-Z]/.test(tag)) return;
-      const target = resolveTag(file, tag);
-      if (target) enqueue(target.file, target.comp, surface);
-    });
+    if (!info) continue;
+    const baseAnc = info.fnAncestors.get(fn) ?? [info.program];
+    walkWithAncestors(
+      fn,
+      (desc, ancestors) => {
+        if (desc === fn) return;
+        enqueueFromNode(file, desc, ancestors, surface);
+      },
+      [...baseAnc],
+    );
   }
 
   const offenders: string[] = [];
@@ -1428,7 +1531,7 @@ function findInteractiveSurfaceForOffenders(
           anc.openingElement !== node
         ) {
           const ancTag = jsxTagName(anc.openingElement);
-          const surf = ancTag ? surfaceForTag(info.file, ancTag) : null;
+          const surf = ancTag ? surfaceForTag(info.file, ancTag, ancestors) : null;
           if (surf) {
             surface = surf;
             break;
@@ -1439,8 +1542,7 @@ function findInteractiveSurfaceForOffenders(
         for (let i = ancestors.length - 1; i >= 0; i--) {
           const anc = ancestors[i];
           if (!anc) continue;
-          const comp = info.componentByNode.get(anc);
-          const matched = comp ? reached.get(componentKey(info.file, comp)) : undefined;
+          const matched = reachedFns.get(anc);
           if (matched) {
             surface = matched;
             break;
@@ -3315,11 +3417,21 @@ describe("design system TSX contracts", () => {
         `,
       ],
       [
+        "synthetic/CallbackChild.tsx",
+        `
+          import { For } from "solid-js";
+          export function CallbackChild(props: { projects: string[] }) {
+            return <For each={props.projects}>{(p) => <button>{p}</button>}</For>;
+          }
+        `,
+      ],
+      [
         "synthetic/InteractiveFor.tsx",
         `
           import { For as SolidFor, lazy } from "solid-js";
           import { PickerWrapper } from "./PickerWrapper";
           import { ImportedBody } from "./ImportedBody";
+          import { CallbackChild } from "./CallbackChild";
           const loadLazy = () => import("./LazyPanel");
           const LazyPanel = lazy(loadLazy);
           const STATIC_MODES = ["attention", "recent", "name"] as const;
@@ -3354,6 +3466,10 @@ describe("design system TSX contracts", () => {
                 </PickerList>
               );
             };
+            const projectsColumn = () => <CallbackChild projects={props.items()} />;
+            const popoverContent = () => projectsColumn();
+            const renderPickerContent = (content: () => unknown) => content();
+            const panel = () => <LazyPanel rows={props.items()} />;
             return (
               <>
                 {shadowed()}
@@ -3365,7 +3481,8 @@ describe("design system TSX contracts", () => {
                 </MenuPopover>
                 <Popover when={true}>
                   <ImportedBody options={props.items} />
-                  <LazyPanel rows={props.items()} />
+                  {() => panel()}
+                  {() => renderPickerContent(popoverContent)}
                   <SolidFor each={MUTATED_OPTS}>{(item) => <div>{item}</div>}</SolidFor>
                   <SolidFor each={REASSIGNABLE}>{(item) => <div>{item}</div>}</SolidFor>
                   <SolidFor each={props.cond ? STATIC_MODES : FROZEN_OPTS}>{(item) => <div>{item}</div>}</SolidFor>
@@ -3397,15 +3514,16 @@ describe("design system TSX contracts", () => {
     expect(findInteractiveSurfaceForOffenders([...synthetic.keys()], synthetic)).toEqual([
       "synthetic/ImportedBody.tsx:4 <For> inside <Popover>",
       "synthetic/LazyPanel.tsx:4 <For> inside <Popover>",
-      "synthetic/InteractiveFor.tsx:15 <SolidFor> inside <PromptCard>",
-      "synthetic/InteractiveFor.tsx:23 <SolidFor> inside <MenuPopover>",
-      "synthetic/InteractiveFor.tsx:35 <SolidFor> inside <PickerList>",
-      "synthetic/InteractiveFor.tsx:43 <SolidFor> inside <PickerList>",
-      "synthetic/InteractiveFor.tsx:51 <SolidFor> inside <Popover>",
-      "synthetic/InteractiveFor.tsx:52 <SolidFor> inside <Popover>",
-      "synthetic/InteractiveFor.tsx:53 <SolidFor> inside <Popover>",
-      "synthetic/InteractiveFor.tsx:56 <SolidFor> inside <Popover>",
-      "synthetic/InteractiveFor.tsx:59 <SolidFor> inside <PromptCard>",
+      "synthetic/CallbackChild.tsx:4 <For> inside <Popover>",
+      "synthetic/InteractiveFor.tsx:16 <SolidFor> inside <PromptCard>",
+      "synthetic/InteractiveFor.tsx:24 <SolidFor> inside <MenuPopover>",
+      "synthetic/InteractiveFor.tsx:36 <SolidFor> inside <PickerList>",
+      "synthetic/InteractiveFor.tsx:48 <SolidFor> inside <PickerList>",
+      "synthetic/InteractiveFor.tsx:57 <SolidFor> inside <Popover>",
+      "synthetic/InteractiveFor.tsx:58 <SolidFor> inside <Popover>",
+      "synthetic/InteractiveFor.tsx:59 <SolidFor> inside <Popover>",
+      "synthetic/InteractiveFor.tsx:62 <SolidFor> inside <Popover>",
+      "synthetic/InteractiveFor.tsx:65 <SolidFor> inside <PromptCard>",
     ]);
   });
 
