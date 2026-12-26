@@ -822,13 +822,15 @@ describe("apiKeyStore quota-window and out-of-quota fuzz", () => {
       dispose();
     }
 
-    let saveCalledOnA = false;
+    const hostASaveCalls: string[] = [];
+    const hostBSaveCalls: string[] = [];
     const hostAGate = Promise.withResolvers<HarnessKeyView>();
     const hostA = {
       admin: {
-        invokePluginRpc: async (_p: string, method: string) => {
+        invokePluginRpc: async (_p: string, method: string, raw: unknown) => {
+          const input = raw as { apiKey?: string };
           if (method === "save") {
-            saveCalledOnA = true;
+            hostASaveCalls.push(input.apiKey ?? "");
             return hostAGate.promise;
           }
           return { hasKey: true, hint: "…AAA1", mode: "subscription", keySince: null };
@@ -837,12 +839,16 @@ describe("apiKeyStore quota-window and out-of-quota fuzz", () => {
     };
     const hostB = {
       admin: {
-        invokePluginRpc: async () => ({
-          hasKey: false,
-          hint: null,
-          mode: "subscription",
-          keySince: null,
-        }),
+        invokePluginRpc: async (_p: string, method: string, raw: unknown) => {
+          const input = raw as { apiKey?: string };
+          if (method === "save") hostBSaveCalls.push(input.apiKey ?? "");
+          return {
+            hasKey: false,
+            hint: null,
+            mode: "subscription",
+            keySince: null,
+          };
+        },
       } as DaemonRpcClient,
     };
     const [client, setClient] = createSignal<{ admin: DaemonRpcClient } | null>(hostA);
@@ -865,7 +871,7 @@ describe("apiKeyStore quota-window and out-of-quota fuzz", () => {
       expect(store.view()?.hint).toBe("…AAA1");
       const saveOnA = store.saveKey("AIzaHostA");
       await drainMicrotasks();
-      expect(saveCalledOnA).toBe(true);
+      expect(hostASaveCalls).toEqual(["AIzaHostA"]);
       setClient(hostB);
       await drain();
       expect(store.view()).toEqual({
@@ -885,22 +891,40 @@ describe("apiKeyStore quota-window and out-of-quota fuzz", () => {
       const cancelledBeforeStart = store.saveKey("AIzaQueued");
       setClient(hostA);
       await expect(cancelledBeforeStart).rejects.toThrow("Not connected to the primary host.");
+      expect(hostASaveCalls).toEqual(["AIzaHostA"]);
+      expect(hostBSaveCalls).toEqual([]);
     } finally {
       store.dispose();
       disposeStore();
     }
 
     const planGateA = Promise.withResolvers<readonly ApiKeyThread[]>();
+    let hostAMode: HarnessKeyMode = "subscription";
     let hostBMode: HarnessKeyMode = "subscription";
+    const hostAModeCalls: HarnessKeyMode[] = [];
     const hostBModeCalls: HarnessKeyMode[] = [];
     const planHostA = {
       admin: {
-        invokePluginRpc: async () => ({
-          hasKey: true,
-          hint: "…PLA1",
-          mode: "subscription",
-          keySince: null,
-        }),
+        invokePluginRpc: async (_p: string, method: string, raw: unknown) => {
+          const input = raw as { mode?: HarnessKeyMode };
+          if (method === "mode" && input.mode) {
+            hostAModeCalls.push(input.mode);
+            hostAMode = input.mode;
+            return {
+              hasKey: true,
+              hint: "…PLA1",
+              mode: hostAMode,
+              keySince: hostAMode === "key" ? "2026-12-18T11:30:00.000Z" : null,
+              changed: true,
+            };
+          }
+          return {
+            hasKey: true,
+            hint: "…PLA1",
+            mode: hostAMode,
+            keySince: null,
+          };
+        },
       } as DaemonRpcClient,
     };
     const planHostB = {
@@ -970,6 +994,7 @@ describe("apiKeyStore quota-window and out-of-quota fuzz", () => {
       await drain();
       expect(planModeSwitch.pending()).toBeNull();
       await planModeSwitch.confirm();
+      expect(hostAModeCalls).toEqual([]);
       expect(hostBModeCalls).toEqual([]);
     } finally {
       planStore.dispose();
