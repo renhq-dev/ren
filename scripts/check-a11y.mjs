@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright-core";
 import { build, createServer, preview } from "vite";
@@ -12,6 +13,7 @@ const require = createRequire(import.meta.url);
 const AXE_SOURCE = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 
 const FAIL_IMPACTS = ["serious", "critical"];
+const DEFAULT_CONCURRENCY = 2;
 
 const VIEWPORTS = [
   { name: "desktop", width: 1440, height: 900, mobile: false },
@@ -424,6 +426,67 @@ window.__a11y = (() => {
         .filter((v) => v.nodes.length);
       return { violations, contrastChecked, contrastIncomplete };
     },
+    async axeFullPage(sections, exclusions, impacts) {
+      const result = await axe.run(document, {
+        resultTypes: ["violations", "passes", "incomplete"],
+        elementRef: true,
+        rules: ${JSON.stringify(Object.fromEntries(DISABLED_RULES.map((r) => [r.rule, { enabled: false }])))},
+      });
+      const sectionOf = (el, target) => {
+        let node = el;
+        const firstTarget = Array.isArray(target?.[0]) ? target[0][0] : target?.[0];
+        if (!node && typeof firstTarget === "string") {
+          try {
+            node = document.querySelector(firstTarget);
+          } catch {}
+        }
+        while (node) {
+          const sec = node.closest?.("[data-design-section]")?.getAttribute("data-design-section");
+          if (sec) return sec;
+          const root = node.getRootNode?.();
+          if (root && root !== node && root.host) {
+            node = root.host;
+          } else {
+            node = node.ownerDocument?.defaultView?.frameElement ?? null;
+          }
+        }
+        return "page";
+      };
+      const counts = Object.fromEntries(
+        ["page", ...sections].map((section) => [
+          section,
+          { contrastChecked: 0, contrastIncomplete: 0 },
+        ]),
+      );
+      for (const kind of ["violations", "passes", "incomplete"]) {
+        for (const rule of result[kind]) {
+          if (rule.id !== "color-contrast") continue;
+          for (const node of rule.nodes) {
+            const section = sectionOf(node.element, node.target);
+            const bucket =
+              counts[section] ?? (counts[section] = { contrastChecked: 0, contrastIncomplete: 0 });
+            if (kind === "incomplete") bucket.contrastIncomplete++;
+            else bucket.contrastChecked++;
+          }
+        }
+      }
+      const violations = [];
+      for (const v of result.violations) {
+        if (!impacts.includes(v.impact)) continue;
+        for (const n of v.nodes) {
+          if (exclusions.some((x) => x.rule === v.id && n.element?.closest(x.selector))) continue;
+          violations.push({
+            scope: sectionOf(n.element, n.target),
+            rule: v.id,
+            impact: v.impact,
+            target: n.target.join(" "),
+            summary: (n.any[0] || n.all[0] || n.none[0])?.message ?? n.failureSummary,
+            html: n.html.slice(0, 200),
+          });
+        }
+      }
+      return { violations, counts };
+    },
     inks(checks, scope) {
       const failures = [];
       let checked = 0;
@@ -490,45 +553,50 @@ async function openGallery(browser, origin, viewport, options = {}) {
     hasTouch: viewport.mobile,
     reducedMotion: "reduce",
   });
-  if (viewport.mobile) {
-    await context.addInitScript(() =>
-      Object.defineProperty(navigator, "maxTouchPoints", { get: () => 5 }),
-    );
-  }
-  const page = await context.newPage();
-  if (highContrast || reducedTransparency) {
-    const features = [{ name: "prefers-reduced-motion", value: "reduce" }];
-    if (highContrast) features.push({ name: "prefers-contrast", value: "more" });
-    if (reducedTransparency) {
-      features.push({ name: "prefers-reduced-transparency", value: "reduce" });
+  try {
+    if (viewport.mobile) {
+      await context.addInitScript(() =>
+        Object.defineProperty(navigator, "maxTouchPoints", { get: () => 5 }),
+      );
     }
-    const cdp = await context.newCDPSession(page);
-    await cdp.send("Emulation.setEmulatedMedia", { features });
+    const page = await context.newPage();
+    if (highContrast || reducedTransparency) {
+      const features = [{ name: "prefers-reduced-motion", value: "reduce" }];
+      if (highContrast) features.push({ name: "prefers-contrast", value: "more" });
+      if (reducedTransparency) {
+        features.push({ name: "prefers-reduced-transparency", value: "reduce" });
+      }
+      const cdp = await context.newCDPSession(page);
+      await cdp.send("Emulation.setEmulatedMedia", { features });
+    }
+    const suffix = surface === "amoled" ? "&surface=amoled" : "";
+    await page.goto(`${origin}/?design${suffix}`);
+    await page.waitForSelector("[data-design-section]", { state: "attached" });
+    const env = await page.evaluate(() => ({
+      surface: document.documentElement.dataset.surface ?? "slate",
+      highContrast: window.matchMedia("(prefers-contrast: more)").matches,
+      reducedTransparency: window.matchMedia("(prefers-reduced-transparency: reduce)").matches,
+    }));
+    if (env.surface !== surface) {
+      throw new Error(`check-a11y: expected surface "${surface}", got "${env.surface}"`);
+    }
+    if (env.highContrast !== highContrast) {
+      throw new Error(
+        `check-a11y: expected prefers-contrast=${highContrast}, got ${env.highContrast}`,
+      );
+    }
+    if (env.reducedTransparency !== reducedTransparency) {
+      throw new Error(
+        `check-a11y: expected prefers-reduced-transparency=${reducedTransparency}, got ${env.reducedTransparency}`,
+      );
+    }
+    await page.evaluate(AXE_SOURCE);
+    await page.evaluate(PAGE_HELPERS);
+    return page;
+  } catch (error) {
+    await context.close();
+    throw error;
   }
-  const suffix = surface === "amoled" ? "&surface=amoled" : "";
-  await page.goto(`${origin}/?design${suffix}`);
-  await page.waitForSelector("[data-design-section]", { state: "attached" });
-  const env = await page.evaluate(() => ({
-    surface: document.documentElement.dataset.surface ?? "slate",
-    highContrast: window.matchMedia("(prefers-contrast: more)").matches,
-    reducedTransparency: window.matchMedia("(prefers-reduced-transparency: reduce)").matches,
-  }));
-  if (env.surface !== surface) {
-    throw new Error(`check-a11y: expected surface "${surface}", got "${env.surface}"`);
-  }
-  if (env.highContrast !== highContrast) {
-    throw new Error(
-      `check-a11y: expected prefers-contrast=${highContrast}, got ${env.highContrast}`,
-    );
-  }
-  if (env.reducedTransparency !== reducedTransparency) {
-    throw new Error(
-      `check-a11y: expected prefers-reduced-transparency=${reducedTransparency}, got ${env.reducedTransparency}`,
-    );
-  }
-  await page.evaluate(AXE_SOURCE);
-  await page.evaluate(PAGE_HELPERS);
-  return page;
 }
 
 async function runPreferenceSweep(browser, origin, viewport, sweep) {
@@ -580,12 +648,10 @@ async function runPreferenceSweep(browser, origin, viewport, sweep) {
       await resize(height);
       await call("ready");
     }
-    await runAxe("normal", "page", { exclude: [["[data-design-section]"]] });
+    const full = await call("axeFullPage", SECTIONS, EXCLUSIONS, FAIL_IMPACTS);
+    for (const v of full.violations) violations.push({ viewport: label, state: "normal", ...v });
     for (const section of SECTIONS) {
-      const counts = await runAxe("normal", section, {
-        include: [[`[data-design-section="${section}"]`]],
-      });
-      coverage.push({ viewport: label, state: "normal", section, ...counts });
+      coverage.push({ viewport: label, state: "normal", section, ...full.counts[section] });
     }
     coverage.push({
       viewport: label,
@@ -681,82 +747,84 @@ async function runViewport(browser, origin, viewport) {
     runs.push({ viewport: viewport.name, state });
   };
 
-  await call("ready");
-  for (const mode of COPY_MODES) {
-    await call("click", mode);
-    let height = viewport.height;
-    for (let i = 0; i < 4; i++) {
-      const next = Math.max(viewport.height, await call("stageHeight"));
-      if (next === height) break;
-      height = next;
-      await resize(height);
-      await call("ready");
-    }
-    const state = mode.toLowerCase();
-    await runAxe(state, "page", { exclude: [["[data-design-section]"]] });
-    for (const section of SECTIONS) {
-      const counts = await runAxe(state, section, {
-        include: [[`[data-design-section="${section}"]`]],
-      });
-      coverage.push({ viewport: viewport.name, state, section, ...counts });
-    }
-    coverage.push({
-      viewport: viewport.name,
-      state,
-      section: "inks",
-      contrastChecked: await runInks(state, "body"),
-    });
-    runs.push({ viewport: viewport.name, state, height });
-    if (mode !== COPY_MODES[0] || viewport.mobile) continue;
-    for (const item of INTERACTIVE_STATES) {
-      const point = await call("point", item.target);
-      let counts = { contrastChecked: 0, contrastIncomplete: 0 };
-      let inks = 0;
-      if (point) {
-        if (item.mode === "hover" || item.mode === "active") {
-          await page.mouse.move(point.x, point.y);
-        }
-        if (item.mode === "active") {
-          await page.mouse.down();
-        }
-        await call("settle");
-        counts = await runAxe(item.name, item.mode, { include: [[item.target]] });
-        inks = await runInks(item.name, item.target, STATE_INK_CHECKS);
-        if (item.mode === "active") {
-          await page.mouse.move(0, 0);
-          await page.mouse.up();
-        } else if (item.mode === "hover") {
-          await page.mouse.move(0, 0);
-        }
+  try {
+    await call("ready");
+    for (const mode of COPY_MODES) {
+      await call("click", mode);
+      let height = viewport.height;
+      for (let i = 0; i < 4; i++) {
+        const next = Math.max(viewport.height, await call("stageHeight"));
+        if (next === height) break;
+        height = next;
+        await resize(height);
+        await call("ready");
+      }
+      const state = mode.toLowerCase();
+      const full = await call("axeFullPage", SECTIONS, EXCLUSIONS, FAIL_IMPACTS);
+      for (const v of full.violations) violations.push({ viewport: viewport.name, state, ...v });
+      for (const section of SECTIONS) {
+        coverage.push({ viewport: viewport.name, state, section, ...full.counts[section] });
       }
       coverage.push({
         viewport: viewport.name,
-        state: item.name,
-        section: `state:${item.mode}`,
-        ...counts,
-        inks,
-        stateCheck: true,
+        state,
+        section: "inks",
+        contrastChecked: await runInks(state, "body"),
       });
-      runs.push({ viewport: viewport.name, state: item.name });
+      runs.push({ viewport: viewport.name, state, height });
+      if (mode !== COPY_MODES[0] || viewport.mobile) continue;
+      for (const item of INTERACTIVE_STATES) {
+        const point = await call("point", item.target);
+        let counts = { contrastChecked: 0, contrastIncomplete: 0 };
+        let inks = 0;
+        if (point) {
+          if (item.mode === "hover" || item.mode === "active") {
+            await page.mouse.move(point.x, point.y);
+          }
+          if (item.mode === "active") {
+            await page.mouse.down();
+          }
+          await call("settle");
+          counts = await runAxe(item.name, item.mode, { include: [[item.target]] });
+          inks = await runInks(item.name, item.target, STATE_INK_CHECKS);
+          if (item.mode === "active") {
+            await page.mouse.move(0, 0);
+            await page.mouse.up();
+          } else if (item.mode === "hover") {
+            await page.mouse.move(0, 0);
+          }
+        }
+        coverage.push({
+          viewport: viewport.name,
+          state: item.name,
+          section: `state:${item.mode}`,
+          ...counts,
+          inks,
+          stateCheck: true,
+        });
+        runs.push({ viewport: viewport.name, state: item.name });
+      }
     }
-  }
 
-  await call("click", "Normal");
-  for (const interaction of INTERACTIONS) {
-    for (const step of interaction.steps) await call("click", step);
-    await call("waitFor", interaction.ready);
-    await runSurface(interaction.name, "interaction", interaction.scope);
-    if (interaction.overlay) await call("dismiss", interaction.scope);
-    for (const step of interaction.reset) await call("click", step);
+    await call("click", "Normal");
+    for (const interaction of INTERACTIONS) {
+      for (const step of interaction.steps) await call("click", step);
+      await call("waitFor", interaction.ready);
+      await runSurface(interaction.name, "interaction", interaction.scope);
+      if (interaction.overlay) await call("dismiss", interaction.scope);
+      for (const step of interaction.reset) await call("click", step);
+    }
+    await resize(viewport.height);
+    for (const overlay of OVERLAYS) {
+      await call("click", overlay.trigger);
+      await call("waitFor", overlay.surface);
+      await runSurface(overlay.trigger, "overlay", overlay.surface);
+      await call("dismiss", overlay.surface);
+    }
+    return { runs, violations, inkFailures, coverage };
+  } finally {
+    await page.context().close();
   }
-  await resize(viewport.height);
-  for (const overlay of OVERLAYS) {
-    await call("click", overlay.trigger);
-    await call("waitFor", overlay.surface);
-    await runSurface(overlay.trigger, "overlay", overlay.surface);
-    await call("dismiss", overlay.surface);
-  }
-  return { runs, violations, inkFailures, coverage };
 }
 
 async function serveGallery(built) {
@@ -802,19 +870,134 @@ function selectViewports(raw) {
       `check-a11y: unknown --viewport "${unknown.join(", ")}" (expected: ${VIEWPORTS.map((v) => v.name).join(", ")})`,
     );
   }
-  return [...new Set(names)].map((name) => byName.get(name));
+  const selected = [];
+  for (const name of new Set(names)) {
+    const viewport = byName.get(name);
+    if (viewport) selected.push(viewport);
+  }
+  return selected;
 }
 
-async function main() {
-  const { values: args } = parseArgs({
-    args: cliArgs(process.argv.slice(2)),
+export function parseShard(raw) {
+  if (raw === undefined) return null;
+  const match = /^([1-9]\d*)\/([1-9]\d*)$/.exec(raw.trim());
+  if (!match) {
+    throw new Error(
+      `check-a11y: invalid --shard "${raw}" (expected "<index>/<total>", e.g. "1/3")`,
+    );
+  }
+  const index = Number(match[1]);
+  const total = Number(match[2]);
+  if (index > total) {
+    throw new Error(`check-a11y: invalid --shard "${raw}" (index ${index} exceeds total ${total})`);
+  }
+  return { index, total };
+}
+
+export function parseConcurrency(raw) {
+  if (raw === undefined) return DEFAULT_CONCURRENCY;
+  const trimmed = raw.trim();
+  if (!/^[1-9]\d*$/.test(trimmed)) {
+    throw new Error(`check-a11y: invalid --concurrency "${raw}" (expected a positive integer)`);
+  }
+  return Number(trimmed);
+}
+
+export function parseA11yArgs(argv) {
+  const { values } = parseArgs({
+    args: cliArgs(argv),
     options: {
       json: { type: "string" },
       built: { type: "boolean", default: false },
       viewport: { type: "string" },
+      shard: { type: "string" },
+      concurrency: { type: "string" },
     },
   });
-  const viewports = selectViewports(args.viewport);
+  return {
+    json: values.json,
+    built: values.built,
+    viewports: selectViewports(values.viewport),
+    shard: parseShard(values.shard),
+    concurrency: parseConcurrency(values.concurrency),
+  };
+}
+
+export function buildTaskPlan(viewports) {
+  const desktopViewport = viewports.find((viewport) => viewport.name === "desktop");
+  return [
+    ...viewports.map((viewport) => ({
+      name: viewport.name,
+      kind: "viewport",
+      viewport,
+      weight:
+        COPY_MODES.length +
+        (viewport.mobile ? 0 : INTERACTIVE_STATES.length) +
+        INTERACTIONS.length +
+        OVERLAYS.length,
+    })),
+    ...(desktopViewport
+      ? PREFERENCE_SWEEPS.map((sweep) => ({
+          name: `${desktopViewport.name}:${sweep.name}`,
+          kind: "preference",
+          viewport: desktopViewport,
+          sweep,
+          weight: 1 + (sweep.interactive ? INTERACTIVE_STATES.length : 0) + sweep.overlays.length,
+        }))
+      : []),
+  ];
+}
+
+export function selectShardTasks(tasks, shard) {
+  if (!shard) return tasks;
+  if (shard.total > tasks.length) {
+    throw new Error(
+      `check-a11y: --shard ${shard.index}/${shard.total} exceeds available task count (${tasks.length})`,
+    );
+  }
+  const buckets = Array.from({ length: shard.total }, () => ({ weight: 0, entries: [] }));
+  const ranked = tasks
+    .map((task, order) => ({ task, order }))
+    .sort((a, b) => {
+      if (b.task.weight !== a.task.weight) return b.task.weight - a.task.weight;
+      return a.order - b.order;
+    });
+  for (const entry of ranked) {
+    let lightest = buckets[0];
+    for (let i = 1; i < buckets.length; i++) {
+      if (buckets[i].weight < lightest.weight) lightest = buckets[i];
+    }
+    lightest.weight += entry.task.weight;
+    lightest.entries.push(entry);
+  }
+  return buckets[shard.index - 1].entries
+    .sort((a, b) => a.order - b.order)
+    .map((entry) => entry.task);
+}
+
+export async function runWithConcurrency(items, concurrency, workerFn) {
+  const limit = Math.max(1, Math.min(concurrency, items.length));
+  const results = Array.from({ length: items.length });
+  let nextIndex = 0;
+  let aborted = false;
+  const worker = async () => {
+    while (!aborted && nextIndex < items.length) {
+      const current = nextIndex++;
+      try {
+        results[current] = await workerFn(items[current], current);
+      } catch (error) {
+        aborted = true;
+        throw error;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: limit }, worker));
+  return results;
+}
+
+async function main() {
+  const args = parseA11yArgs(process.argv.slice(2));
+  const tasks = selectShardTasks(buildTaskPlan(args.viewports), args.shard);
   const executablePath = process.env.CHROME_PATH;
   const browser = await chromium.launch({
     ...(executablePath ? { executablePath } : { channel: "chrome" }),
@@ -828,16 +1011,11 @@ async function main() {
   try {
     gallery = await serveGallery(args.built);
     const { origin } = gallery;
-    const desktopViewport = viewports.find((viewport) => viewport.name === "desktop");
-    const tasks = [
-      ...viewports.map((viewport) => runViewport(browser, origin, viewport)),
-      ...(desktopViewport
-        ? PREFERENCE_SWEEPS.map((sweep) =>
-            runPreferenceSweep(browser, origin, desktopViewport, sweep),
-          )
-        : []),
-    ];
-    const results = await Promise.all(tasks);
+    const results = await runWithConcurrency(tasks, args.concurrency, (task) =>
+      task.kind === "viewport"
+        ? runViewport(browser, origin, task.viewport)
+        : runPreferenceSweep(browser, origin, task.viewport, task.sweep),
+    );
     for (const key of Object.keys(report)) report[key] = results.flatMap((result) => result[key]);
   } finally {
     await browser.close();
@@ -884,15 +1062,18 @@ async function main() {
   const failed = groups.size + inkGroups.size + blind.length;
   const checked = report.coverage.reduce((n, c) => n + c.contrastChecked, 0);
   const incomplete = report.coverage.reduce((n, c) => n + (c.contrastIncomplete ?? 0), 0);
+  const shardSuffix = args.shard ? ` (shard ${args.shard.index}/${args.shard.total})` : "";
   if (failed) {
     console.error(
-      `check-a11y: ${failed} failure(s) ${JSON.stringify(byRule)} across ${report.runs.length} runs`,
+      `check-a11y: ${failed} failure(s) ${JSON.stringify(byRule)} across ${report.runs.length} runs${shardSuffix}`,
     );
     process.exit(1);
   }
   console.log(
-    `check-a11y: no serious or critical violations across ${report.runs.length} runs (${checked} contrast checks, ${incomplete} left incomplete by axe)`,
+    `check-a11y: no serious or critical violations across ${report.runs.length} runs${shardSuffix} (${checked} contrast checks, ${incomplete} left incomplete by axe)`,
   );
 }
 
-await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  await main();
+}
