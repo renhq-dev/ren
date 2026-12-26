@@ -792,6 +792,21 @@ describe("gestures", () => {
     vi.advanceTimersByTime(16);
     fire(content, "pointerup", 190, 300, { pointerId: 9 });
     expect(onOpen).not.toHaveBeenCalled();
+    aside.anim.last()?.finish();
+
+    onOpen.mockClear();
+    fire(content, "pointerdown", 40, 300, { pointerId: 10 });
+    vi.advanceTimersByTime(16);
+    fire(content, "pointermove", 120, 300, { pointerId: 10 });
+    vi.advanceTimersByTime(100);
+    fire(content, "pointermove", 220, 300, { pointerId: 10 });
+    vi.advanceTimersByTime(120);
+    fire(content, "pointermove", 310, 300, { pointerId: 10 });
+    vi.advanceTimersByTime(8);
+    fire(content, "pointermove", 290, 300, { pointerId: 10 });
+    vi.advanceTimersByTime(5);
+    fire(content, "pointerup", 290, 300, { pointerId: 10 });
+    expect(onOpen).not.toHaveBeenCalled();
   });
 
   it("yields to an active sidebar thread drag both on begin and after touch long-press lift", () => {

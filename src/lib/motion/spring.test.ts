@@ -102,6 +102,13 @@ describe("spring math", () => {
     expect(shortSpan.velocity(241).vx).toBeCloseTo(((258 - 170) / 125) * 1000, 4);
     expect(shortSpan.displacement(241).dx).toBeCloseTo(88, 4);
 
+    const fastReverse = new VelocityTracker();
+    fastReverse.add(170, 0, 116);
+    fastReverse.add(260, 0, 236);
+    fastReverse.add(240, 0, 244);
+    expect(fastReverse.velocity(249).vx).toBeCloseTo(-2500, 4);
+    expect(fastReverse.displacement(249).dx).toBeCloseTo(-20, 4);
+
     const stale = new VelocityTracker();
     stale.add(0, 0, 0);
     stale.add(100, 0, 185);

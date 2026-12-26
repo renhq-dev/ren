@@ -179,6 +179,7 @@ export interface SpringRectValue {
 
 export const VELOCITY_WINDOW_MS = 90;
 const MIN_VELOCITY_SPAN_MS = 12;
+const MIN_VELOCITY_SPAN_PX = 14;
 
 interface Velocity {
   vx: number;
@@ -230,7 +231,11 @@ export class VelocityTracker {
     let firstIdx = this.samples.findIndex((sample) => sample.t >= cutoff);
     if (firstIdx < 0) firstIdx = this.samples.length - 1;
     let first = this.samples[firstIdx] ?? last;
-    while (firstIdx > 0 && last.t - first.t < MIN_VELOCITY_SPAN_MS) {
+    while (
+      firstIdx > 0 &&
+      last.t - first.t < MIN_VELOCITY_SPAN_MS &&
+      Math.hypot(last.x - first.x, last.y - first.y) < MIN_VELOCITY_SPAN_PX
+    ) {
       const prev = this.samples[firstIdx - 1];
       if (!prev || last.t - prev.t > this.windowMs * 2) break;
       firstIdx--;
