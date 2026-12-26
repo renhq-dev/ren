@@ -38,9 +38,10 @@ import {
   type WorkspaceGrounding,
 } from "./workspace-grounding.js";
 
-export const DEFAULT_SWITCH_HANDOFF_BUDGET_CHARS = 100_000;
+export const DEFAULT_HANDOFF_BUDGET_CHARS = 100_000;
+export const DEFAULT_SWITCH_HANDOFF_BUDGET_CHARS = DEFAULT_HANDOFF_BUDGET_CHARS;
 export const MIN_SWITCH_HANDOFF_BUDGET_CHARS = 12_000;
-export const MAX_SWITCH_HANDOFF_BUDGET_CHARS = 100_000;
+export const MAX_SWITCH_HANDOFF_BUDGET_CHARS = DEFAULT_HANDOFF_BUDGET_CHARS;
 export const COMMAND_DISCOVERY_TIMEOUT_MS = 1_200;
 
 export type HandoffDeliveryMode = "inline" | "deferred" | "none";

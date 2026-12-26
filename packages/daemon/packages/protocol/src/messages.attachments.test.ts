@@ -9,6 +9,7 @@ import {
   CreateAgentRequestMessageSchema,
   WorkspaceCreateRequestSchema,
   SendAgentMessageRequestSchema,
+  TextAttachmentSchema,
   WorkspaceInitialAgentSchema,
 } from "./messages.js";
 
@@ -52,6 +53,88 @@ describe("shared messages attachments", () => {
         },
       }).payload.boundaryCursor,
     ).toBeUndefined();
+  });
+
+  it("round-trips optional portable flag on fork-context requests", () => {
+    const portableRequest = AgentForkContextRequestMessageSchema.parse({
+      type: "agent.fork_context.request",
+      agentId: "agent-1",
+      requestId: "fork-portable",
+      portable: true,
+    });
+    expect(portableRequest.portable).toBe(true);
+
+    const legacyRequest = AgentForkContextRequestMessageSchema.parse({
+      type: "agent.fork_context.request",
+      agentId: "agent-1",
+      requestId: "fork-legacy",
+    });
+    expect(legacyRequest.portable).toBeUndefined();
+  });
+
+  it("preserves optional forkSource metadata on text attachments and stays compatible with legacy payloads", () => {
+    const forkSource = {
+      agentId: "agent-src",
+      title: "Fix auth",
+      turnNumber: 2,
+      totalTurns: 5,
+    };
+    const response = AgentForkContextResponseMessageSchema.parse({
+      type: "agent.fork_context.response",
+      payload: {
+        requestId: "fork-meta",
+        agentId: "agent-src",
+        attachment: {
+          type: "text",
+          mimeType: "text/plain",
+          contextKind: "chat_history",
+          title: "Chat history",
+          text: "History",
+          forkSource,
+        },
+        itemCount: 4,
+        boundaryMessageId: "msg-2",
+        boundaryCursor: { epoch: "ep-1", seq: 4 },
+        error: null,
+      },
+    });
+    expect(response.payload.attachment?.forkSource).toEqual(forkSource);
+
+    const wholeThread = TextAttachmentSchema.parse({
+      type: "text",
+      mimeType: "text/plain",
+      contextKind: "chat_history",
+      title: "Chat history",
+      text: "History",
+      forkSource: {
+        agentId: "agent-src",
+        title: null,
+        turnNumber: null,
+        totalTurns: 3,
+      },
+    });
+    expect(wholeThread.forkSource).toEqual({
+      agentId: "agent-src",
+      title: null,
+      turnNumber: null,
+      totalTurns: 3,
+    });
+
+    const legacy = TextAttachmentSchema.parse({
+      type: "text",
+      mimeType: "text/plain",
+      contextKind: "chat_history",
+      title: "Chat history",
+      text: "Legacy history",
+    });
+    expect(legacy).toEqual({
+      type: "text",
+      mimeType: "text/plain",
+      contextKind: "chat_history",
+      title: "Chat history",
+      text: "Legacy history",
+    });
+    expect("forkSource" in legacy).toBe(false);
   });
 
   it("keeps valid review attachments", () => {

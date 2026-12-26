@@ -588,3 +588,71 @@ it("generates a messageId for empty input, snapshots mutable options, and waits 
     vi.useRealTimers();
   }
 });
+
+it("forwards portable option on buildAgentForkContext and preserves forkSource metadata", async () => {
+  const { client, mock } = createClient();
+  await open(client, mock);
+
+  const portablePromise = client.buildAgentForkContext("agent-1", {
+    portable: true,
+    boundaryMessageId: "msg-2",
+    requestId: "fork-portable",
+  });
+  expect(mock.sent[0]).toEqual({
+    type: "agent.fork_context.request",
+    agentId: "agent-1",
+    requestId: "fork-portable",
+    boundaryMessageId: "msg-2",
+    portable: true,
+  });
+
+  const forkSource = {
+    agentId: "agent-1",
+    title: "Refactor auth",
+    turnNumber: 2,
+    totalTurns: 4,
+  };
+  mock.triggerMessage({
+    type: "agent.fork_context.response",
+    payload: {
+      requestId: "fork-portable",
+      agentId: "agent-1",
+      attachment: {
+        type: "text",
+        mimeType: "text/plain",
+        contextKind: "chat_history",
+        title: "Chat history",
+        text: "Portable history",
+        forkSource,
+      },
+      itemCount: 2,
+      boundaryMessageId: "msg-2",
+      boundaryCursor: null,
+      error: null,
+    },
+  });
+  const portablePayload = await portablePromise;
+  expect(portablePayload.attachment?.forkSource).toEqual(forkSource);
+
+  const standardPromise = client.buildAgentForkContext("agent-1", {
+    requestId: "fork-standard",
+  });
+  expect(mock.sent[1]).toEqual({
+    type: "agent.fork_context.request",
+    agentId: "agent-1",
+    requestId: "fork-standard",
+  });
+  mock.triggerMessage({
+    type: "agent.fork_context.response",
+    payload: {
+      requestId: "fork-standard",
+      agentId: "agent-1",
+      attachment: null,
+      itemCount: 0,
+      boundaryMessageId: null,
+      boundaryCursor: null,
+      error: null,
+    },
+  });
+  await standardPromise;
+});

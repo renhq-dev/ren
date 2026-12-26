@@ -1,3 +1,4 @@
+import type { ForkSourceMetadata } from "@ren/protocol/messages";
 import type { AgentTimelineRow } from "../../agent/agent-timeline-store-types.js";
 import { projectTimelineRows, type ProjectedTimelineRow } from "../../agent/timeline-projection.js";
 import {
@@ -19,6 +20,7 @@ import {
   formatInlineHandoffAttachment,
   type TextAgentAttachment,
 } from "./escape-inline.js";
+import { DEFAULT_HANDOFF_BUDGET_CHARS } from "./prepare-handoff.js";
 import { renderUniformHandoff } from "./render-uniform.js";
 import {
   captureWorkspaceGrounding,
@@ -27,7 +29,7 @@ import {
   type WorkspaceGrounding,
 } from "./workspace-grounding.js";
 
-export const DEFAULT_FORK_HANDOFF_BUDGET_CHARS = 60_000;
+export const DEFAULT_FORK_HANDOFF_BUDGET_CHARS = DEFAULT_HANDOFF_BUDGET_CHARS;
 
 export interface UnifiedForkCursorBoundary {
   readonly timelineEpoch: string;
@@ -43,6 +45,7 @@ export interface BuildUnifiedForkHandoffInput {
   readonly boundaryMessageId?: string | null;
   readonly agentTitle?: string | null;
   readonly cwd?: string | null;
+  readonly portable?: boolean;
   readonly workspace?: WorkspaceGrounding | null;
   readonly captureWorkspace?: boolean;
   readonly handoffsDir?: string;
@@ -169,6 +172,16 @@ function resolveForkBoundarySelection(input: {
   };
 }
 
+function countNonEmptyUserMessages(rows: readonly ProjectedTimelineRow[]): number {
+  let count = 0;
+  for (const row of rows) {
+    if (row.item.type === "user_message" && row.item.text.trim().length > 0) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
 function renderVerbatimForkEnvelope(input: {
   readonly agentId: string;
   readonly surface: "fork" | "fresh_thread";
@@ -181,6 +194,7 @@ function renderVerbatimForkEnvelope(input: {
   readonly budgetChars: number;
   readonly includeRetrievalHint: boolean;
   readonly bundle: HandoffBundleRef | null;
+  readonly forkSource?: ForkSourceMetadata;
 }): TextAgentAttachment {
   const safeAgentId = sanitizeHeaderValue(input.agentId);
   const lead =
@@ -212,12 +226,13 @@ function renderVerbatimForkEnvelope(input: {
   const wrap = (body: string) =>
     `<chat-history-summary>\n${headerLines.join("\n")}\n\n${escapeEnvelopeTags(body)}\n</chat-history-summary>`;
 
-  const initial = formatInlineHandoffAttachment(wrap(fullBody));
+  const attachmentOptions = input.forkSource ? { forkSource: input.forkSource } : undefined;
+  const initial = formatInlineHandoffAttachment(wrap(fullBody), attachmentOptions);
   if (initial.text.length <= input.budgetChars) return initial;
 
   const overhead = formatInlineHandoffAttachment(wrap("")).text.length;
   const trimmed = headTailTruncateText(fullBody, Math.max(0, input.budgetChars - overhead)).text;
-  const fitted = formatInlineHandoffAttachment(wrap(trimmed));
+  const fitted = formatInlineHandoffAttachment(wrap(trimmed), attachmentOptions);
   if (fitted.text.length <= input.budgetChars) return fitted;
   return { ...fitted, text: sliceSafeHead(fitted.text, input.budgetChars) };
 }
@@ -237,12 +252,14 @@ export async function buildUnifiedForkHandoff(
   const boundarySeq = selection.boundarySeq;
   const surface: "fork" | "fresh_thread" = boundarySeq !== null ? "fork" : "fresh_thread";
   const revision = formatTimelineRevision(input.epoch, input.retirementCount);
-  const budgetChars = input.budgetChars ?? DEFAULT_FORK_HANDOFF_BUDGET_CHARS;
+  const portable = input.portable === true;
+  const budgetChars = input.budgetChars ?? DEFAULT_HANDOFF_BUDGET_CHARS;
   const threshold = input.verbatimTokenThreshold ?? VERBATIM_HANDOFF_TOKEN_THRESHOLD;
-  const includeRetrievalHint = input.includeRetrievalHint !== false;
+  const includeRetrievalHint = !portable && input.includeRetrievalHint !== false;
+  const effectiveCwd = portable ? null : (input.cwd ?? null);
 
   let workspace: WorkspaceGrounding | null = null;
-  if (boundarySeq === null) {
+  if (!portable && boundarySeq === null) {
     if (input.workspace !== undefined) {
       workspace = input.workspace;
     } else if (input.captureWorkspace !== false && input.cwd) {
@@ -251,13 +268,26 @@ export async function buildUnifiedForkHandoff(
   }
   const workspaceGrounded = isWorkspaceGrounded(workspace);
 
-  const scopedRows = scopeTimelineRowsForCutoff(projected, {
-    maxSeq: boundarySeq,
-  });
+  const validProjectedRows = scopeTimelineRowsForCutoff(projected);
+  const scopedRows =
+    boundarySeq === null
+      ? validProjectedRows
+      : scopeTimelineRowsForCutoff(validProjectedRows, { maxSeq: boundarySeq });
   const curated = curateHandoffSource({ rows: scopedRows });
 
+  const trimmedTitle = typeof input.agentTitle === "string" ? input.agentTitle.trim() : "";
+  const totalUserTurns = countNonEmptyUserMessages(validProjectedRows);
+  const scopedUserTurns =
+    boundarySeq === null ? totalUserTurns : countNonEmptyUserMessages(scopedRows);
+  const forkSource: ForkSourceMetadata = {
+    agentId: input.agentId,
+    title: trimmedTitle.length > 0 ? trimmedTitle : null,
+    turnNumber: boundarySeq !== null ? (scopedUserTurns > 0 ? scopedUserTurns : null) : null,
+    totalTurns: totalUserTurns > 0 ? totalUserTurns : null,
+  };
+
   const materializeBundle = (): HandoffBundleRef | null => {
-    if (!input.handoffsDir || scopedRows.length === 0) return null;
+    if (portable || !input.handoffsDir || scopedRows.length === 0) return null;
     return materializeHandoffBundle({
       handoffsDir: input.handoffsDir,
       agentId: input.agentId,
@@ -266,7 +296,7 @@ export async function buildUnifiedForkHandoff(
       epoch: revision,
       maxSeq: boundarySeq,
       agentTitle: input.agentTitle ?? null,
-      cwd: input.cwd ?? null,
+      cwd: effectiveCwd,
       ...(input.onWarn !== undefined ? { onWarn: input.onWarn } : {}),
     });
   };
@@ -298,7 +328,7 @@ export async function buildUnifiedForkHandoff(
       agentId: input.agentId,
       surface,
       agentTitle: input.agentTitle ?? null,
-      cwd: input.cwd ?? null,
+      cwd: effectiveCwd,
       epoch: revision,
       boundarySeq,
       workspace,
@@ -306,6 +336,7 @@ export async function buildUnifiedForkHandoff(
       budgetChars,
       includeRetrievalHint: includeRetrievalHint && !fitsInlineWithoutBundle,
       bundle,
+      forkSource,
     });
     return buildResult({
       attachment,
@@ -323,7 +354,7 @@ export async function buildUnifiedForkHandoff(
     surface,
     rows: projected,
     agentTitle: input.agentTitle ?? null,
-    cwd: input.cwd ?? null,
+    cwd: effectiveCwd,
     epoch: revision,
     maxSeq: boundarySeq,
     workspace,
@@ -339,6 +370,7 @@ export async function buildUnifiedForkHandoff(
       contextKind: "chat_history",
       title: "Chat history",
       text: rendered.attachmentText,
+      forkSource,
     },
     itemCount: rendered.itemCount,
     boundaryCursor: selection.boundaryCursor,

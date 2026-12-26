@@ -5649,4 +5649,149 @@ describe("session agent_update and agent_stream ordering", () => {
       await session.cleanup();
     }
   });
+
+  test("forwards portable: true on agent.fork_context.request without writing handoff bundles or host paths", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ren-session-portable-fork-"));
+    const handoffsDir = join(dir, "handoffs");
+    const repoDir = join(dir, "repo");
+    mkdirSync(repoDir, { recursive: true });
+    const messages: SessionOutboundMessage[] = [];
+    const providers = createProviderSnapshotManagerStub();
+    providers.listRegisteredProviderIds.mockReturnValue(["codex"]);
+    const storedRecord: StoredAgentRecord = {
+      id: "agent-portable-session",
+      provider: "codex",
+      cwd: repoDir,
+      workspaceId: "ws-portable",
+      title: "Portable source thread",
+      labels: {},
+      lastStatus: "closed",
+      lastModeId: null,
+      config: {
+        provider: "codex",
+        cwd: repoDir,
+      },
+      persistence: { provider: "codex", sessionId: "thread-portable-1" },
+      requiresAttention: false,
+      attentionReason: null,
+      attentionTimestamp: null,
+      archivedAt: null,
+      createdAt: "2026-12-01T10:00:00.000Z",
+      updatedAt: "2026-12-01T10:05:00.000Z",
+      lastActivityAt: "2026-12-01T10:05:00.000Z",
+      lastUserMessageAt: "2026-12-01T10:04:00.000Z",
+    };
+
+    const session = createSessionForTest({
+      messages,
+      providerSnapshotManager: providers.manager,
+      agentManager: {
+        subscribe: () => () => {},
+        effectiveOptionsFor: () => ({}),
+        reconcilePendingProviderSwitch: async () => undefined,
+        hasStoredHistory: async () => true,
+        getAgent: () => null,
+        getHandoffsDir: () => handoffsDir,
+        getTimelineSnapshot: async () => ({
+          head: { epoch: "ep-1", seq: 4, retirementCount: 0 },
+          rows: [
+            {
+              seq: 1,
+              seqStart: 1,
+              seqEnd: 1,
+              timestamp: "2026-12-01T10:01:00.000Z",
+              sourceSeqRanges: [{ startSeq: 1, endSeq: 1 }],
+              collapsed: [],
+              item: { type: "user_message", text: "First turn", messageId: "u-1" },
+            },
+            {
+              seq: 2,
+              seqStart: 2,
+              seqEnd: 2,
+              timestamp: "2026-12-01T10:02:00.000Z",
+              sourceSeqRanges: [{ startSeq: 2, endSeq: 2 }],
+              collapsed: [],
+              item: {
+                type: "tool_call",
+                callId: "c-1",
+                name: "shell",
+                status: "completed",
+                error: null,
+                detail: {
+                  type: "shell",
+                  command: "pnpm test",
+                  output: `${"x".repeat(4_000)}DONE`,
+                  exitCode: 0,
+                },
+              },
+            },
+            {
+              seq: 3,
+              seqStart: 3,
+              seqEnd: 3,
+              timestamp: "2026-12-01T10:03:00.000Z",
+              sourceSeqRanges: [{ startSeq: 3, endSeq: 3 }],
+              collapsed: [],
+              item: { type: "assistant_message", text: "First reply", messageId: "a-1" },
+            },
+            {
+              seq: 4,
+              seqStart: 4,
+              seqEnd: 4,
+              timestamp: "2026-12-01T10:04:00.000Z",
+              sourceSeqRanges: [{ startSeq: 4, endSeq: 4 }],
+              collapsed: [],
+              item: { type: "user_message", text: "Second turn", messageId: "u-2" },
+            },
+          ],
+        }),
+        getAgentBackgroundWorkSummary: () => [],
+        getAgentWaitingOn: () => [],
+        getAgentLocalWaitingOn: () => [],
+        getAgentWaitingPeers: () => [],
+        getAgentSubscribedTo: () => [],
+        storedCapabilitiesFor: () => ({
+          supportsStreaming: true,
+          supportsSessionPersistence: true,
+          supportsDynamicModes: true,
+          supportsMcpServers: false,
+          supportsReasoningStream: true,
+          supportsToolInvocations: true,
+        }),
+        getRegisteredProviderIds: () => ["codex"],
+      },
+      agentStorage: {
+        get: async (id: string) => (id === storedRecord.id ? storedRecord : null),
+        listAll: async () => [storedRecord],
+      },
+    });
+
+    try {
+      await session.handleMessage({
+        type: "agent.fork_context.request",
+        requestId: "req-portable",
+        agentId: storedRecord.id,
+        portable: true,
+      });
+
+      const response = findByType(messages, "agent.fork_context.response");
+      expect(response).toBeDefined();
+      expect(response?.payload.error).toBeNull();
+      expect(response?.payload.attachment).not.toBeNull();
+      expect(existsSync(handoffsDir)).toBe(false);
+      expect(response?.payload.attachment?.text).not.toContain(handoffsDir);
+      expect(response?.payload.attachment?.text).not.toContain("Directory:");
+      expect(response?.payload.attachment?.text).not.toContain(repoDir);
+      expect(response?.payload.attachment?.text).not.toContain("get_agent_activity");
+      expect(response?.payload.attachment?.forkSource).toEqual({
+        agentId: storedRecord.id,
+        title: "Portable source thread",
+        turnNumber: null,
+        totalTurns: 2,
+      });
+    } finally {
+      await session.cleanup();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

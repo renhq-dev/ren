@@ -883,6 +883,7 @@ function normalizeListCommandsOptions(
 export interface AgentForkContextOptions {
   boundaryCursor?: FetchAgentTimelineCursor;
   boundaryMessageId?: string;
+  portable?: boolean;
   requestId?: string;
 }
 
@@ -3875,6 +3876,7 @@ export class DaemonClientCore {
       requestId: resolvedRequestId,
       ...(options.boundaryCursor ? { boundaryCursor: options.boundaryCursor } : {}),
       ...(options.boundaryMessageId ? { boundaryMessageId: options.boundaryMessageId } : {}),
+      ...(options.portable === true ? { portable: true } : {}),
     });
 
     const payload = await this.sendRequest({

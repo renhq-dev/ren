@@ -1,4 +1,4 @@
-import type { AgentAttachment } from "@ren/protocol/messages";
+import type { AgentAttachment, ForkSourceMetadata } from "@ren/protocol/messages";
 import type { AgentPromptInput } from "../../agent/agent-sdk-types.js";
 import { renderProviderPromptText } from "../../agent/provider-switch/handoff-context.js";
 
@@ -90,12 +90,16 @@ export function isSlashCommandPrompt(
   return classifySlashPrompt(prompt, knownCommands).kind === "command";
 }
 
-export function formatInlineHandoffAttachment(text: string): TextAgentAttachment {
+export function formatInlineHandoffAttachment(
+  text: string,
+  options?: { readonly forkSource?: ForkSourceMetadata },
+): TextAgentAttachment {
   return {
     type: "text",
     mimeType: "text/plain",
     contextKind: "chat_history",
     title: "Chat history",
     text: quoteSlashCommands(escapeInlineEnvelope(text)),
+    ...(options?.forkSource ? { forkSource: options.forkSource } : {}),
   };
 }

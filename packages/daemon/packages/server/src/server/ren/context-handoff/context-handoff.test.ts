@@ -21,6 +21,9 @@ import {
   captureWorkspaceGrounding,
   classifySlashPrompt,
   curateHandoffSource,
+  DEFAULT_FORK_HANDOFF_BUDGET_CHARS,
+  DEFAULT_HANDOFF_BUDGET_CHARS,
+  DEFAULT_SWITCH_HANDOFF_BUDGET_CHARS,
   formatInlineHandoffAttachment,
   formatTimelineRevision,
   HandoffDeliveryCache,
@@ -749,6 +752,243 @@ describe("buildUnifiedForkHandoff", () => {
       budgetChars: 10_000,
     });
     expect(renderedWithoutBundle.attachmentText).not.toContain("get_agent_activity");
+  });
+
+  it("unifies the default fork handoff budget with provider switches at 100 KB", async () => {
+    expect(DEFAULT_HANDOFF_BUDGET_CHARS).toBe(100_000);
+    expect(DEFAULT_FORK_HANDOFF_BUDGET_CHARS).toBe(100_000);
+    expect(DEFAULT_SWITCH_HANDOFF_BUDGET_CHARS).toBe(100_000);
+
+    const rows: ProjectedTimelineRow[] = [];
+    for (let i = 1; i <= 15; i += 1) {
+      rows.push(
+        makeRow(i * 2 - 1, {
+          type: "user_message",
+          text: `TURN_${i}_START ${"a".repeat(2_300)} TURN_${i}_END`,
+        }),
+      );
+      rows.push(
+        makeRow(i * 2, {
+          type: "assistant_message",
+          text: `REPLY_${i}_START ${"b".repeat(2_300)} REPLY_${i}_END`,
+        }),
+      );
+    }
+
+    const result = await buildUnifiedForkHandoff({
+      agentId: "agent-budget",
+      rows,
+    });
+    expect(result.mode).toBe("masked");
+    expect(result.attachment.text.length).toBeGreaterThan(60_000);
+    expect(result.attachment.text.length).toBeLessThanOrEqual(100_000);
+    expect(result.attachment.text).toContain("TURN_15_END");
+    expect(result.attachment.text).toContain("REPLY_15_END");
+  });
+
+  it("keeps portable forks strictly self-contained with zero bundle writes, host paths, git diff, or retrieval hints", async () => {
+    const dir = makeTempDir("ren-fork-portable-");
+    const handoffsDir = path.join(dir, "handoffs");
+    const repoDir = path.join(dir, "repo");
+    mkdirSync(repoDir, { recursive: true });
+    initGitRepo(repoDir);
+    writeFileSync(path.join(repoDir, "app.ts"), "export const v = 1;\n");
+    execFileSync("git", ["add", "app.ts"], { cwd: repoDir });
+    execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: repoDir });
+    writeFileSync(path.join(repoDir, "app.ts"), "export const v = 2;\n");
+
+    const rows: ProjectedTimelineRow[] = [
+      makeRow(1, { type: "user_message", text: "First turn" }),
+      makeRow(2, {
+        type: "tool_call",
+        callId: "c-log",
+        name: "shell",
+        status: "completed",
+        error: null,
+        detail: {
+          type: "shell",
+          command: "pnpm test",
+          output: `${"x".repeat(4_000)}PASS_V1`,
+          exitCode: 0,
+        },
+      }),
+      makeRow(3, { type: "assistant_message", text: "First reply" }),
+      makeRow(4, { type: "user_message", text: "Second turn" }),
+      makeRow(5, { type: "assistant_message", text: "POST_CUTOFF_MARKER" }),
+    ];
+
+    const portableWhole = await buildUnifiedForkHandoff({
+      agentId: "agent-portable",
+      agentTitle: "  Cross-host task  ",
+      rows,
+      epoch: "ep-1",
+      cwd: repoDir,
+      captureWorkspace: true,
+      handoffsDir,
+      portable: true,
+      verbatimTokenThreshold: 10,
+    });
+    expect(portableWhole.surface).toBe("fresh_thread");
+    expect(portableWhole.mode).toBe("masked");
+    expect(portableWhole.bundle).toBeUndefined();
+    expect(portableWhole.workspaceGrounded).toBe(false);
+    expect(existsSync(handoffsDir)).toBe(false);
+    expect(portableWhole.attachment.text).not.toContain(handoffsDir);
+    expect(portableWhole.attachment.text).not.toContain("Directory:");
+    expect(portableWhole.attachment.text).not.toContain(repoDir);
+    expect(portableWhole.attachment.text).not.toContain("## Workspace");
+    expect(portableWhole.attachment.text).not.toContain("get_agent_activity");
+    expect(portableWhole.attachment.forkSource).toEqual({
+      agentId: "agent-portable",
+      title: "Cross-host task",
+      turnNumber: null,
+      totalTurns: 2,
+    });
+
+    const portableVerbatim = await buildUnifiedForkHandoff({
+      agentId: "agent-portable-v",
+      agentTitle: "Short portable",
+      rows: [
+        makeRow(1, { type: "user_message", text: "Short prompt" }),
+        makeRow(2, { type: "assistant_message", text: "Short answer" }),
+      ],
+      epoch: "ep-1",
+      cwd: repoDir,
+      captureWorkspace: true,
+      handoffsDir,
+      portable: true,
+    });
+    expect(portableVerbatim.mode).toBe("verbatim");
+    expect(portableVerbatim.bundle).toBeUndefined();
+    expect(portableVerbatim.workspaceGrounded).toBe(false);
+    expect(existsSync(handoffsDir)).toBe(false);
+    expect(portableVerbatim.attachment.text).not.toContain("Directory:");
+    expect(portableVerbatim.attachment.text).not.toContain(repoDir);
+    expect(portableVerbatim.attachment.text).not.toContain("## Workspace");
+    expect(portableVerbatim.attachment.text).not.toContain("get_agent_activity");
+
+    const portableCheckpoint = await buildUnifiedForkHandoff({
+      agentId: "agent-portable",
+      agentTitle: "Cross-host task",
+      rows,
+      epoch: "ep-1",
+      cursorBoundary: { timelineEpoch: "ep-1", cursor: { epoch: "ep-1", seq: 3 } },
+      cwd: repoDir,
+      captureWorkspace: true,
+      handoffsDir,
+      portable: true,
+      verbatimTokenThreshold: 10,
+    });
+    expect(portableCheckpoint.surface).toBe("fork");
+    expect(portableCheckpoint.bundle).toBeUndefined();
+    expect(portableCheckpoint.workspaceGrounded).toBe(false);
+    expect(existsSync(handoffsDir)).toBe(false);
+    expect(portableCheckpoint.attachment.text).not.toContain("POST_CUTOFF_MARKER");
+    expect(portableCheckpoint.attachment.text).not.toContain(handoffsDir);
+    expect(portableCheckpoint.attachment.text).not.toContain("Directory:");
+    expect(portableCheckpoint.attachment.text).not.toContain("## Workspace");
+    expect(portableCheckpoint.attachment.text).not.toContain("get_agent_activity");
+    expect(portableCheckpoint.attachment.forkSource).toEqual({
+      agentId: "agent-portable",
+      title: "Cross-host task",
+      turnNumber: 1,
+      totalTurns: 2,
+    });
+  });
+
+  it("emits exact forkSource metadata for whole-thread and checkpoint forks on verbatim and masked paths", async () => {
+    const rows: ProjectedTimelineRow[] = [
+      makeRow(1, { type: "user_message", text: "Turn one" }),
+      makeRow(2, { type: "assistant_message", text: "Reply one" }),
+      makeRow(3, { type: "user_message", text: "   " }),
+      makeRow(4, { type: "user_message", text: "Rejected turn" }, { rejected: true }),
+      makeRow(5, { type: "user_message", text: "Turn two", messageId: "u-2" }),
+      makeRow(6, { type: "assistant_message", text: "Reply two", messageId: "a-2" }),
+      makeRow(7, { type: "user_message", text: "Turn three" }),
+      makeRow(8, { type: "assistant_message", text: "Reply three" }),
+    ];
+
+    const verbatimWhole = await buildUnifiedForkHandoff({
+      agentId: "agent-meta",
+      agentTitle: "  Refactor login  ",
+      rows,
+    });
+    expect(verbatimWhole.mode).toBe("verbatim");
+    expect(verbatimWhole.attachment.forkSource).toEqual({
+      agentId: "agent-meta",
+      title: "Refactor login",
+      turnNumber: null,
+      totalTurns: 3,
+    });
+
+    const verbatimCheckpoint = await buildUnifiedForkHandoff({
+      agentId: "agent-meta",
+      agentTitle: "   ",
+      rows,
+      boundaryMessageId: "a-2",
+    });
+    expect(verbatimCheckpoint.mode).toBe("verbatim");
+    expect(verbatimCheckpoint.attachment.forkSource).toEqual({
+      agentId: "agent-meta",
+      title: null,
+      turnNumber: 2,
+      totalTurns: 3,
+    });
+
+    const maskedWhole = await buildUnifiedForkHandoff({
+      agentId: "agent-meta",
+      agentTitle: "Refactor login",
+      rows,
+      verbatimTokenThreshold: 1,
+    });
+    expect(maskedWhole.mode).toBe("masked");
+    expect(maskedWhole.attachment.forkSource).toEqual({
+      agentId: "agent-meta",
+      title: "Refactor login",
+      turnNumber: null,
+      totalTurns: 3,
+    });
+
+    const maskedCheckpoint = await buildUnifiedForkHandoff({
+      agentId: "agent-meta",
+      agentTitle: "Refactor login",
+      rows,
+      boundaryMessageId: "a-2",
+      verbatimTokenThreshold: 1,
+    });
+    expect(maskedCheckpoint.mode).toBe("masked");
+    expect(maskedCheckpoint.attachment.forkSource).toEqual({
+      agentId: "agent-meta",
+      title: "Refactor login",
+      turnNumber: 2,
+      totalTurns: 3,
+    });
+
+    const emptyTurns = await buildUnifiedForkHandoff({
+      agentId: "agent-empty",
+      rows: [makeRow(1, { type: "assistant_message", text: "System intro" })],
+    });
+    expect(emptyTurns.attachment.forkSource).toEqual({
+      agentId: "agent-empty",
+      title: null,
+      turnNumber: null,
+      totalTurns: null,
+    });
+
+    const beforeFirstUser = await buildUnifiedForkHandoff({
+      agentId: "agent-pre-user",
+      rows: [
+        makeRow(1, { type: "assistant_message", text: "Intro", messageId: "a-intro" }),
+        makeRow(2, { type: "user_message", text: "First user turn" }),
+      ],
+      boundaryMessageId: "a-intro",
+    });
+    expect(beforeFirstUser.attachment.forkSource).toEqual({
+      agentId: "agent-pre-user",
+      title: null,
+      turnNumber: null,
+      totalTurns: 1,
+    });
   });
 });
 

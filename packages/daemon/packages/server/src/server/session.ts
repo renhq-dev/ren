@@ -8064,6 +8064,7 @@ export class Session {
         cwd: agentPayload.cwd,
         captureWorkspace: true,
         ...(handoffsDir ? { handoffsDir } : {}),
+        ...(msg.portable === true ? { portable: true } : {}),
         onWarn: (obj, message) => this.sessionLogger.warn({ ...obj, agentId: msg.agentId }, message),
       });
 
