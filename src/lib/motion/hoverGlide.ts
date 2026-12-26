@@ -90,12 +90,33 @@ const samePose = (a: Pose | null, b: Pose) =>
   a.radius === b.radius &&
   a.corner === b.corner;
 
-const activeGlides = new Set<{ container: HTMLElement; park: () => void }>();
+const activeGlides = new Set<{
+  container: HTMLElement;
+  park: () => void;
+  invalidateFrame: () => void;
+}>();
+let frameCacheSuspended = 0;
 
 export function cancelHoverGlidesWithin(root: Node): void {
   for (const entry of activeGlides) {
     if (root.contains(entry.container)) entry.park();
   }
+}
+
+export function invalidateHoverGlideFrames(): void {
+  for (const entry of activeGlides) entry.invalidateFrame();
+}
+
+export function disableHoverGlideFrameCache(): () => void {
+  frameCacheSuspended++;
+  invalidateHoverGlideFrames();
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    frameCacheSuspended = Math.max(0, frameCacheSuspended - 1);
+    invalidateHoverGlideFrames();
+  };
 }
 
 export function attachHoverGlide(
@@ -166,7 +187,7 @@ export function attachHoverGlide(
   });
 
   const readContainerFrame = (): ContainerFrame => {
-    if (containerFrame) return containerFrame;
+    if (frameCacheSuspended === 0 && containerFrame) return containerFrame;
     const box = container.getBoundingClientRect();
     const ratio = container.offsetWidth > 0 ? box.width / container.offsetWidth : 1;
     const scale = Math.abs(ratio - 1) < SCALE_EPSILON ? 1 : ratio;
@@ -179,7 +200,9 @@ export function attachHoverGlide(
       clientLeft: container.clientLeft,
       clientTop: container.clientTop,
     };
-    if (scale === 1 && box.width > 0 && box.height > 0) containerFrame = frame;
+    if (frameCacheSuspended === 0 && scale === 1 && box.width > 0 && box.height > 0) {
+      containerFrame = frame;
+    }
     return frame;
   };
 
@@ -467,7 +490,6 @@ export function attachHoverGlide(
   let keyTimer: ReturnType<typeof setTimeout> | undefined;
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey) containerFrame = null;
     if (!(e.target instanceof Node) || !container.contains(e.target)) return;
     if (NAV_KEYS.has(e.key)) {
       yieldPlane();
@@ -551,7 +573,7 @@ export function attachHoverGlide(
     if (phase === "on" || phase === "gap") release();
   };
 
-  const entry = { container, park };
+  const entry = { container, park, invalidateFrame: invalidateContainerFrame };
 
   const enable = () => {
     if (enabled) return;

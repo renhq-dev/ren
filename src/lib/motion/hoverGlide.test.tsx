@@ -2,9 +2,11 @@ import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   attachHoverGlide,
+  disableHoverGlideFrameCache,
   HOVER_GLIDE_GRACE_MS,
   HOVER_GLIDE_LEAVE_MS,
   HOVER_GLIDE_SCROLL_COOLDOWN_MS,
+  invalidateHoverGlideFrames,
   type HoverGlideOptions,
 } from "./hoverGlide";
 import { REST_PX, settleMs, SPRING_CONTROL, SPRING_UI } from "./spring";
@@ -459,5 +461,41 @@ describe("attachHoverGlide", () => {
     await flush();
     expect(rectSpy.mock.instances.filter((inst) => inst === box).length).toBe(1);
     expect(styleSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("avoids caching mid-translation container origins while frame caching is suspended and invalidates cached frames on layout commit", () => {
+    addRow("a", { class: "row" });
+    addRow("b", { class: "row" });
+    addRow("c", { class: "row" });
+    let boxLeft = 50;
+    vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+      if (this === box) return new DOMRect(boxLeft, 100, 200, 300);
+      const index = [...box.querySelectorAll("button")].indexOf(this as HTMLButtonElement);
+      return index < 0
+        ? new DOMRect()
+        : new DOMRect(boxLeft, 100 + index * (ROW_H + GAP), 200, ROW_H);
+    });
+    const x = () =>
+      /translate3d\(([^,]+), ([^,]+), 0(?:px)?\)/.exec(plane()?.style.transform ?? "")?.[1];
+
+    attach();
+    const release = disableHoverGlideFrameCache();
+    boxLeft = 36;
+    move("a", 1);
+    expect(x()).toBe("0px");
+
+    boxLeft = 44;
+    move("b", 2);
+    expect(x()).toBe("0px");
+
+    boxLeft = 50;
+    release();
+    move("c", 3);
+    expect(x()).toBe("0px");
+
+    boxLeft = 180;
+    invalidateHoverGlideFrames();
+    move("a", 4);
+    expect(x()).toBe("0px");
   });
 });
