@@ -162,35 +162,43 @@ describe("key validation", () => {
       new Error("Anthropic took too long to answer."),
     );
   });
-  it("redacts repeated occurrences, string errors, network errors, and inspected error shapes without prototype pollution", async () => {
-    const secret = "sk-wrapped-secret-key-98765";
-    const cases: Array<() => void> = [
-      () => reply(401, { error: { message: `Invalid key ${secret} (${secret})` } }),
-      () => reply(400, { error: `Rejected ${secret}` }),
-      () =>
-        request.mockResolvedValueOnce(
-          new Response(`{"__proto__":{"polluted":true},"error":{"message":"Bad ${secret}"}}`, {
-            status: 403,
-          }),
+  it.each(API_KEY_HARNESSES)(
+    "redacts repeated occurrences, HTTP statuses, string errors, network errors, and inspected error shapes for %s without prototype pollution",
+    async (harness) => {
+      const secret = "sk-wrapped-secret-key-98765";
+      const statuses = [400, 401, 403, 404, 429, 500, 503] as const;
+      const cases: Array<() => void> = [
+        ...statuses.map(
+          (status) => () =>
+            reply(status, { error: { message: `Invalid key ${secret} (${secret})` } }),
         ),
-      () => request.mockRejectedValueOnce(new Error(`ECONNREFUSED ${secret}`)),
-      () => request.mockRejectedValueOnce(new DOMException(`timeout ${secret}`, "TimeoutError")),
-    ];
+        ...statuses.map((status) => () => reply(status, { error: `Rejected ${secret}` })),
+        () =>
+          request.mockResolvedValueOnce(
+            new Response(`{"__proto__":{"polluted":true},"error":{"message":"Bad ${secret}"}}`, {
+              status: 403,
+            }),
+          ),
+        () => request.mockRejectedValueOnce(new Error(`ECONNREFUSED ${secret}`)),
+        () => request.mockRejectedValueOnce(new DOMException(`timeout ${secret}`, "TimeoutError")),
+      ];
 
-    for (const setupFailure of cases) {
-      setupFailure();
-      let caught: unknown = null;
-      try {
-        await createKeyStore("claude").save(secret);
-      } catch (err) {
-        caught = err;
+      const store = createKeyStore(harness);
+      for (const setupFailure of cases) {
+        setupFailure();
+        let caught: unknown = null;
+        try {
+          await store.save(secret);
+        } catch (err) {
+          caught = err;
+        }
+        expect(caught).toBeInstanceOf(Error);
+        expect((caught as Error).message).not.toContain(secret);
+        expect(inspect(caught, { depth: 4 })).not.toContain(secret);
+        expect(Object.prototype.hasOwnProperty.call(Object.prototype, "polluted")).toBe(false);
       }
-      expect(caught).toBeInstanceOf(Error);
-      expect((caught as Error).message).not.toContain(secret);
-      expect(inspect(caught, { depth: 4 })).not.toContain(secret);
-      expect(Object.prototype.hasOwnProperty.call(Object.prototype, "polluted")).toBe(false);
-    }
-  });
+    },
+  );
 });
 
 describe("Antigravity API key settings", () => {

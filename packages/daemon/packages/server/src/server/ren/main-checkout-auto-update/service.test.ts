@@ -394,9 +394,26 @@ describe("afterFetch", () => {
         ["+refs/heads/*:refs/remotes/origin/*", "^refs/heads/*/*"],
       ],
       ["bare negative caret", ["origin"], ["+refs/heads/*:refs/remotes/origin/*", "^"]],
-      ["extra colon in refspec", ["origin"], ["+refs/heads/main:refs/remotes/origin/main:extra"]],
-      ["asymmetric wildcard destination", ["origin"], ["+refs/heads/main:refs/remotes/origin/*"]],
-      ["multi-wildcard destination", ["origin"], ["+refs/heads/*:refs/remotes/origin/*/*"]],
+      [
+        "extra colon in refspec alongside valid wildcard",
+        ["origin"],
+        ["+refs/heads/*:refs/remotes/origin/*", "+refs/heads/main:refs/remotes/origin/main:extra"],
+      ],
+      [
+        "extra colon on other ref alongside valid wildcard",
+        ["origin"],
+        ["+refs/heads/*:refs/remotes/origin/*", "+refs/heads/other:refs/remotes/origin/main:extra"],
+      ],
+      [
+        "asymmetric wildcard destination alongside valid wildcard",
+        ["origin"],
+        ["+refs/heads/*:refs/remotes/origin/*", "+refs/heads/main:refs/remotes/origin/*"],
+      ],
+      [
+        "multi-wildcard destination alongside valid wildcard",
+        ["origin"],
+        ["+refs/heads/*:refs/remotes/origin/*", "+refs/heads/*:refs/remotes/origin/*/*"],
+      ],
       [
         "source-only wildcard",
         ["origin"],

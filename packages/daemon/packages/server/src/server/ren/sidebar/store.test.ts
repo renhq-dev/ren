@@ -149,6 +149,12 @@ describe("createSidebarStore", () => {
     ]);
     expect(outcomes[0]).toMatchObject({ saved: true, state: { rev: 1, pinnedIds: ["a1"] } });
     expect(outcomes[1]).toMatchObject({ saved: false, state: { rev: 1, pinnedIds: ["a1"] } });
+    expect(await store.read()).toMatchObject({
+      rev: 2,
+      pinnedIds: ["a1"],
+      unreadIds: ["t1"],
+      sortMode: "name",
+    });
 
     const beforeConflict = await readFile(file, "utf8");
     const stale = await store.save({ rev: 1, pinnedIds: ["stale"] } as { rev: number });

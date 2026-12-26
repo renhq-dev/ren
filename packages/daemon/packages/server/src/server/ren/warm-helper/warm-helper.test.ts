@@ -793,7 +793,7 @@ describe("createWarmHelper", () => {
     const helper = createWarmHelper({
       logPrefix: "[test]",
       timeoutMs: 5_000,
-      maxUses: 2,
+      maxUses: 4,
       deleteThread,
       now: () => NOW,
     });
@@ -887,6 +887,7 @@ describe("createWarmHelper", () => {
       );
       expect(second).toBe("codex-reuse");
       expect(fallbackRen.create).toHaveBeenCalledTimes(2);
+      expect(deleteThread).not.toHaveBeenCalledWith("warm-2");
       await helper.dispose();
       expect(deleteThread).toHaveBeenCalledWith("warm-2");
     } finally {
