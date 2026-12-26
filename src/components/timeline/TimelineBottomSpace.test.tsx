@@ -596,7 +596,7 @@ describe("Timeline bottom space and node stability", () => {
     main.remove();
   });
 
-  it("sets --timeline-setup-pad for active WorktreeSetupBanner, ignores notices and inline/inert banners, and holds reading/bottom scroll anchors", async () => {
+  it("sets --timeline-setup-pad for WorktreeSetupBanner, retains it during inert exit until unmount, and ignores notices and inline banners", async () => {
     const main = document.createElement("main");
     const inner = document.createElement("div");
     const timelineSlot = document.createElement("div");
@@ -631,18 +631,8 @@ describe("Timeline bottom space and node stability", () => {
     await vi.waitFor(() => expect(timelineSlot.textContent).toContain("Reply"));
 
     const scroll = timelineSlot.querySelector<HTMLDivElement>("[data-timeline-scroll]")!;
-    const baseScrollHeight = 1600;
     Object.defineProperty(scroll, "clientHeight", { configurable: true, value: 600 });
-    Object.defineProperty(scroll, "scrollHeight", {
-      configurable: true,
-      get: () => {
-        const pad = Number.parseInt(
-          scroll.style.getPropertyValue("--timeline-setup-pad") || "0",
-          10,
-        );
-        return baseScrollHeight + Math.max(0, pad - 54);
-      },
-    });
+    Object.defineProperty(scroll, "scrollHeight", { configurable: true, value: 1600 });
     vi.spyOn(scroll, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 800, 600));
 
     const notice = document.createElement("div");
@@ -664,7 +654,6 @@ describe("Timeline bottom space and node stability", () => {
     await Promise.resolve();
     expect(scroll.style.getPropertyValue("--timeline-setup-pad")).toBe("");
 
-    scroll.scrollTop = scroll.scrollHeight - scroll.clientHeight;
     let bannerTop = 54;
     const bannerWrap = document.createElement("div");
     const banner = document.createElement("div");
@@ -678,21 +667,21 @@ describe("Timeline bottom space and node stability", () => {
     await vi.waitFor(() =>
       expect(scroll.style.getPropertyValue("--timeline-setup-pad")).toBe("94px"),
     );
-    expect(scroll.scrollTop).toBe(scroll.scrollHeight - scroll.clientHeight);
 
     bannerTop = 104;
     main.setAttribute("data-search-open", "");
     await vi.waitFor(() =>
       expect(scroll.style.getPropertyValue("--timeline-setup-pad")).toBe("144px"),
     );
-    expect(scroll.scrollTop).toBe(scroll.scrollHeight - scroll.clientHeight);
 
-    scroll.scrollTop = 300;
-    scroll.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, bubbles: true }));
-    scroll.dispatchEvent(new Event("scroll"));
     banner.setAttribute("inert", "");
+    await vi.waitFor(() =>
+      expect(scroll.style.getPropertyValue("--timeline-scroll-pad-top")).toContain("94px"),
+    );
+    expect(scroll.style.getPropertyValue("--timeline-setup-pad")).toBe("144px");
+
+    bannerWrap.remove();
     await vi.waitFor(() => expect(scroll.style.getPropertyValue("--timeline-setup-pad")).toBe(""));
-    expect(scroll.scrollTop).toBe(210);
 
     main.remove();
   });

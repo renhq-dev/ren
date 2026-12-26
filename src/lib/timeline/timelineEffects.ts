@@ -101,10 +101,15 @@ export function createTimelineStatusArrival(options: {
   };
 }
 
-export function isExcludedTopOverlay(el: HTMLElement, scope: HTMLElement): boolean {
+export function isExcludedTopOverlay(
+  el: HTMLElement,
+  scope: HTMLElement,
+  options?: { ignoreInert?: boolean },
+): boolean {
+  const ignoreInert = options?.ignoreInert ?? false;
   for (let cur: HTMLElement | null = el; cur && cur !== scope; cur = cur.parentElement) {
     if (
-      cur.hasAttribute("inert") ||
+      (!ignoreInert && cur.hasAttribute("inert")) ||
       cur.hasAttribute("data-worktree-setup-inline") ||
       cur.hasAttribute("data-offstage")
     ) {
@@ -119,8 +124,8 @@ export function measureSetupBannerBottom(scrollEl: HTMLElement): number {
   let covered = scrollRect.top;
   const scope = scrollEl.closest("main") ?? scrollEl.parentElement;
   if (!scope) return covered;
-  for (const el of scope.querySelectorAll<HTMLElement>("[data-worktree-setup]:not([inert])")) {
-    if (isExcludedTopOverlay(el, scope)) continue;
+  for (const el of scope.querySelectorAll<HTMLElement>("[data-worktree-setup]")) {
+    if (isExcludedTopOverlay(el, scope, { ignoreInert: true })) continue;
     const rect = el.getBoundingClientRect();
     const parent = el.parentElement;
     const parentRect = parent?.getBoundingClientRect();

@@ -504,6 +504,10 @@ export function Timeline(props: TimelineProps) {
       viewport.sessionView.write();
       return;
     }
+    if (el.scrollTop <= 1) {
+      apply();
+      return;
+    }
     viewport.holdOffset(apply);
   };
   const topOverlayInset = createTopOverlayInset({
