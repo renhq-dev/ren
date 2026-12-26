@@ -590,26 +590,46 @@ export function buildQuickSwitcherItems(input: QuickSwitcherInput): QuickSwitche
   ];
 }
 
+function isInsideSurrogatePair(text: string, index: number): boolean {
+  if (index <= 0 || index >= text.length) return false;
+  const prev = text.charCodeAt(index - 1);
+  const next = text.charCodeAt(index);
+  return prev >= 0xd800 && prev <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
+}
+
+function prevCodePointString(text: string, index: number): string {
+  if (index <= 0) return "";
+  if (isInsideSurrogatePair(text, index - 1)) return text.slice(index - 2, index);
+  return text[index - 1] ?? "";
+}
+
 function matchText(text: string, needle: string): number | null {
   if (text === needle) return MATCH_EXACT;
   let index = text.indexOf(needle);
   if (index === 0) return MATCH_PREFIX;
   if (index < 0) return null;
   while (index > 0) {
-    if (!WORD_CHAR_RE.test(text[index - 1] ?? "")) return MATCH_WORD;
+    if (!WORD_CHAR_RE.test(prevCodePointString(text, index))) return MATCH_WORD;
     index = text.indexOf(needle, index + 1);
   }
   return MATCH_SUBSTRING;
 }
 
 function isSubsequence(text: string, needle: string): boolean {
+  const needlePoints = Array.from(needle, (ch) => ch.codePointAt(0) ?? -1);
   let matched = 0;
-  for (let i = 0; i < text.length && matched < needle.length; i++) {
-    if (text[i] !== needle[matched]) continue;
-    if (matched === 0 && i > 0 && WORD_CHAR_RE.test(text[i - 1] ?? "")) continue;
-    matched++;
+  for (let i = 0; i < text.length && matched < needlePoints.length;) {
+    const cp = text.codePointAt(i);
+    if (cp === undefined) break;
+    const step = cp > 0xffff ? 2 : 1;
+    if (cp === needlePoints[matched]) {
+      if (matched > 0 || i === 0 || !WORD_CHAR_RE.test(prevCodePointString(text, i))) {
+        matched++;
+      }
+    }
+    i += step;
   }
-  return matched === needle.length;
+  return matched === needlePoints.length;
 }
 
 function matchToken(title: string, keywords: readonly string[], token: string): number | null {
@@ -693,7 +713,8 @@ function suggestItems(
         .sort(
           (a, b) =>
             Number(a.status !== "running") - Number(b.status !== "running") ||
-            b.createdAt.localeCompare(a.createdAt),
+            b.createdAt.localeCompare(a.createdAt) ||
+            compareIdentity(a, b),
         )
     : [];
   const inTree: QuickSwitcherItem[] = [...inTreeThreads, ...inTreeHarness];
@@ -745,6 +766,7 @@ function commonPrefixLength(a: string, b: string): number {
   const limit = Math.min(a.length, b.length);
   let i = 0;
   while (i < limit && (a[i]?.toLowerCase() ?? "") === (b[i]?.toLowerCase() ?? "")) i++;
+  if (isInsideSurrogatePair(a, i) || isInsideSurrogatePair(b, i)) i--;
   return i;
 }
 
@@ -779,6 +801,7 @@ function compactSharedPrefixes(
       cut = maxShared;
       while (cut > 0 && !COMPACT_SEP_RE.test(value[cut - 1] ?? "") && maxShared - cut < 10) cut--;
     }
+    if (isInsideSurrogatePair(value, cut)) cut--;
     if (cut < 3 || cut >= value.length) {
       out.set(key, value);
       continue;

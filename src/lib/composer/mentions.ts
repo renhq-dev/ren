@@ -94,13 +94,27 @@ function parseTimestampMs(raw: string | null | undefined): number {
   return Number.isNaN(parsed) ? 0 : parsed;
 }
 
+function isInsideSurrogatePair(text: string, index: number): boolean {
+  if (index <= 0 || index >= text.length) return false;
+  const prev = text.charCodeAt(index - 1);
+  const next = text.charCodeAt(index);
+  return prev >= 0xd800 && prev <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
+}
+
+function codePointAtString(text: string, index: number): string {
+  const cp = text.codePointAt(index);
+  return cp === undefined ? "" : String.fromCodePoint(cp);
+}
+
 function cleanMentionLabel(raw: string): string {
-  return raw
+  const normalized = raw
     .replace(/[@()[\]]/g, " ")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, MAX_THREAD_TITLE_LENGTH)
-    .trimEnd();
+    .trim();
+  const limit = isInsideSurrogatePair(normalized, MAX_THREAD_TITLE_LENGTH)
+    ? MAX_THREAD_TITLE_LENGTH - 1
+    : MAX_THREAD_TITLE_LENGTH;
+  return normalized.slice(0, limit).trimEnd();
 }
 
 function fallbackMentionTitle(location: RenWorkspace | null): string {
@@ -142,15 +156,18 @@ function computeUniqueShortId(
   id: string,
   allIds: readonly { id: string; lower: string }[],
 ): string {
-  const lowerId = id.toLowerCase();
   const minLen = UUID_PREFIX_TOKEN_RE.test(id.slice(0, UUID_SHORT_ID_LENGTH))
     ? UUID_SHORT_ID_LENGTH
     : MIN_SHORT_ID_LENGTH;
 
   for (let len = minLen; len < id.length; len++) {
-    if (id[len - 1] === "-") continue;
-    const prefix = lowerId.slice(0, len);
-    const hasCollision = allIds.some((other) => other.id !== id && other.lower.startsWith(prefix));
+    if (id[len - 1] === "-" || isInsideSurrogatePair(id, len)) continue;
+    const prefix = id.slice(0, len).toLowerCase();
+    const hasCollision = allIds.some(
+      (other) =>
+        other.id !== id &&
+        (other.lower.startsWith(prefix) || other.id.slice(0, len).toLowerCase() === prefix),
+    );
     if (!hasCollision) return id.slice(0, len);
   }
   return id;
@@ -496,7 +513,9 @@ function isBindingIntact(
   if (binding.start < 0 || binding.end > text.length) return false;
   if (text.slice(binding.start, binding.end) !== `@${binding.label}`) return false;
   if (binding.start > 0 && !TRIGGER_BOUNDARY_RE.test(text[binding.start - 1] ?? "")) return false;
-  if (binding.end < text.length && END_WORD_CHAR_RE.test(text[binding.end] ?? "")) return false;
+  if (binding.end < text.length && END_WORD_CHAR_RE.test(codePointAtString(text, binding.end))) {
+    return false;
+  }
   return true;
 }
 
@@ -656,21 +675,23 @@ export function resolveAtomicMentionEdit(
   let covered = coverTouchedMentions(range, bindings);
   if (range.start === range.end) {
     if (!isDelete) return null;
-    const caret = range.start;
-    const byWord = inputType.startsWith("deleteWord");
-    const target = inputType.endsWith("Forward")
-      ? bindings.find(
-          (b) =>
-            b.start === caret ||
-            (byWord && b.start > caret && NO_WORD_CHARS_RE.test(text.slice(caret, b.start))),
-        )
-      : bindings.findLast(
-          (b) =>
-            b.end === caret ||
-            (byWord && b.end < caret && NO_WORD_CHARS_RE.test(text.slice(b.end, caret))),
-        );
-    if (target) {
-      covered = { start: Math.min(caret, target.start), end: Math.max(caret, target.end) };
+    if (covered.start === range.start && covered.end === range.end) {
+      const caret = range.start;
+      const byWord = inputType.startsWith("deleteWord");
+      const target = inputType.endsWith("Forward")
+        ? bindings.find(
+            (b) =>
+              b.start === caret ||
+              (byWord && b.start > caret && NO_WORD_CHARS_RE.test(text.slice(caret, b.start))),
+          )
+        : bindings.findLast(
+            (b) =>
+              b.end === caret ||
+              (byWord && b.end < caret && NO_WORD_CHARS_RE.test(text.slice(b.end, caret))),
+          );
+      if (target) {
+        covered = { start: Math.min(caret, target.start), end: Math.max(caret, target.end) };
+      }
     }
   }
 
@@ -795,7 +816,7 @@ export function hydrateDraftFromWireText(
   for (const m of matches) {
     const before = text + wireText.slice(lastIndex, m.matchStart);
     const prev = before.at(-1);
-    const next = wireText[m.matchEnd];
+    const next = m.matchEnd < wireText.length ? codePointAtString(wireText, m.matchEnd) : "";
     if ((prev && !TRIGGER_BOUNDARY_RE.test(prev)) || (next && END_WORD_CHAR_RE.test(next))) {
       text += wireText.slice(lastIndex, m.matchEnd);
       lastIndex = m.matchEnd;
