@@ -32,7 +32,6 @@ import {
   gitViewItems,
   gitViewKey,
   gitViewLabel,
-  isGitPendingRefreshElement,
   selectGitView,
   shownChangePath,
   type ChangesView,
@@ -138,12 +137,10 @@ function createChangesState(props: GitViewProps) {
         };
       }
 
-      const liveByPath = new Map(live.files.map((file) => [file.path, file]));
-      const refreshed = prev.files.map((file) => liveByPath.get(file.path) ?? file);
       return {
         source: prev.source,
         mode: prev.mode,
-        files: refreshed,
+        files: prev.files,
         structure: prev.structure,
         appliedVersion: version,
         pending: true,
@@ -375,18 +372,6 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
           attachHoverGlide(el, { rows: "[data-git-row]" });
         }}
         class={styles.list}
-        onPointerEnter={(e) => {
-          if (e.pointerType !== "touch") props.state.setRailPointerInside(true);
-        }}
-        onPointerLeave={() => props.state.setRailPointerInside(false)}
-        onFocusIn={() => props.state.setRailFocusInside(true)}
-        onFocusOut={(e) => {
-          const next = e.relatedTarget;
-          if (isGitPendingRefreshElement(next)) return;
-          if (!(next instanceof Node) || !listEl?.contains(next)) {
-            props.state.setRailFocusInside(false);
-          }
-        }}
       >
         <Show when={showDesktopHeader()}>
           <SectionHeader
@@ -510,6 +495,14 @@ export default function GitView(props: GitViewProps) {
   const hasPendingRefresh = createMemo(() =>
     isCommits() ? commits.hasPendingCommits() : changes.hasPendingChanges(),
   );
+  const setActiveRailPointer = (inside: boolean) => {
+    if (isCommits()) commits.setRailPointerInside(inside);
+    else changes.setRailPointerInside(inside);
+  };
+  const setActiveRailFocus = (inside: boolean) => {
+    if (isCommits()) commits.setRailFocusInside(inside);
+    else changes.setRailFocusInside(inside);
+  };
   const applyPendingRefresh = (trigger?: HTMLElement | null) => {
     const wasFocused = Boolean(trigger && document.activeElement === trigger);
     if (isCommits()) commits.applyPendingCommits();
@@ -524,20 +517,11 @@ export default function GitView(props: GitViewProps) {
         railEl?.querySelector<HTMLElement>(
           '[role="option"][tabindex="0"],[role="treeitem"][tabindex="0"]',
         ) ??
-        railEl?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+        railEl
+          ?.closest<HTMLElement>(`.${split.rail}`)
+          ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
       target?.focus({ preventScroll: true });
     });
-  };
-
-  const onRefreshFocusOut = (e: FocusEvent) => {
-    const next = e.relatedTarget;
-    const insideActiveRail = Boolean(
-      next instanceof Node && railEl?.querySelector<HTMLElement>(`.${styles.list}`)?.contains(next),
-    );
-    if (!insideActiveRail) {
-      changes.setRailFocusInside(false);
-      commits.setRailFocusInside(false);
-    }
   };
 
   return (
@@ -551,37 +535,34 @@ export default function GitView(props: GitViewProps) {
       railRef={(el) => {
         railEl = el;
       }}
+      onRailPointerEnter={(e) => {
+        if (e.pointerType !== "touch") setActiveRailPointer(true);
+      }}
+      onRailPointerLeave={() => {
+        changes.setRailPointerInside(false);
+        commits.setRailPointerInside(false);
+      }}
+      onRailFocusIn={() => setActiveRailFocus(true)}
+      onRailFocusOut={(e) => {
+        const next = e.relatedTarget;
+        if (!(next instanceof Node) || !railEl?.contains(next)) {
+          changes.setRailFocusInside(false);
+          commits.setRailFocusInside(false);
+        }
+      }}
       stageRef={props.stageRef}
       onSelect={(key) =>
         selectGitView({ view: props.view, diff: props.diff, key, onViewChange: props.onViewChange })
       }
-      railHeaderAction={
+      railFooter={
         <Show when={hasPendingRefresh()}>
-          <Button
-            icon
-            size="xs"
-            variant="ghost"
-            class={styles.refreshBtn}
-            data-git-pending-refresh=""
-            aria-label={t("settings.actions.refresh")}
-            data-tooltip={t("settings.actions.refresh")}
-            onClick={(e) => applyPendingRefresh(e.currentTarget)}
-            onFocusOut={onRefreshFocusOut}
-          >
-            <RefreshCw size={14} strokeWidth={1.85} aria-hidden="true" />
-          </Button>
-        </Show>
-      }
-      mobileRailFooter={
-        <Show when={hasPendingRefresh()}>
-          <div class={styles.mobileRefreshFooter}>
+          <div class={styles.refreshFooter}>
             <Button
               size="sm"
               variant="ghost"
-              class={styles.mobileRefreshBtn}
+              class={styles.refreshBtn}
               data-git-pending-refresh=""
               onClick={(e) => applyPendingRefresh(e.currentTarget)}
-              onFocusOut={onRefreshFocusOut}
             >
               <RefreshCw size={14} strokeWidth={1.85} aria-hidden="true" />
               <span>{t("settings.actions.refresh")}</span>

@@ -30,10 +30,6 @@ export function diffStructureKey(files: readonly LocationDiffFile[]): string {
     .join("\n");
 }
 
-export function isGitPendingRefreshElement(node: EventTarget | null): boolean {
-  return node instanceof HTMLElement && node.hasAttribute("data-git-pending-refresh");
-}
-
 export function formatFileCount(count: number, translator: Translator = i18n()): string {
   return translator.t("format.git.fileCount", { count });
 }

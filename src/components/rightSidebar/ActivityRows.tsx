@@ -59,6 +59,7 @@ const inkClass = (kind: ThreadStatusKind) => INK_CLASSES[THREAD_STATUS_INK[kind]
 interface ThreadRowProps {
   node: SidebarNode;
   quiet?: boolean;
+  disabled?: boolean | undefined;
   hostLabel?: string | null;
   age?: string | null | undefined;
   depth?: number;
@@ -78,14 +79,16 @@ export function ThreadRow(props: ThreadRowProps) {
   return (
     <BaseButton
       role={props.role}
+      disabled={props.disabled}
       class={`${styles.navRow} ${inkClass(props.node.effectiveStatus)} ${props.active ? styles.navRowActive : ""}`}
       style={clampedDepth() > 0 ? { "--tree-depth": String(clampedDepth()) } : undefined}
       aria-current={props.active ? "page" : undefined}
       data-tooltip={threadDisplayName(props.node.thread)}
       data-tooltip-detail={props.quiet ? t("rightSidebar.activity.noUpdatesDetail") : undefined}
       data-tooltip-overflow={props.quiet ? undefined : "true"}
-      data-thread-id={props.active || directSelect() ? undefined : threadId()}
+      data-thread-id={props.disabled || props.active || directSelect() ? undefined : threadId()}
       onClick={(e) => {
+        if (props.disabled) return;
         const select = directSelect();
         if (select) {
           if (!props.active) {
@@ -266,6 +269,7 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
 
 interface BackgroundRowsProps {
   items: readonly RenAgentBackgroundWorkItem[];
+  endedIds?: ReadonlySet<string> | undefined;
   activity: ThreadActivityStore;
   threadId: string | null;
   role?: RowRole;
@@ -273,15 +277,16 @@ interface BackgroundRowsProps {
 
 export function BackgroundRows(props: BackgroundRowsProps) {
   const [nowMs, setNowMs] = createSignal(Date.now());
-  const hasItems = createMemo(() => props.items.length > 0);
+  const isEnded = (id: string) => Boolean(props.endedIds?.has(id));
+  const hasLiveItems = createMemo(() => props.items.some((item) => !isEnded(item.id)));
   const threadId = createMemo(() => props.threadId);
   const items = createMemo(() => props.items);
   const activity = createMemo(() => props.activity);
 
-  createInterval(() => setNowMs(Date.now()), 1000, { when: hasItems, immediate: true });
+  createInterval(() => setNowMs(Date.now()), 1000, { when: hasLiveItems, immediate: true });
 
   const findStop = (key: string) =>
-    items().find((item) => item.canStop && stopConfirmKey(item) === key);
+    items().find((item) => !isEnded(item.id) && item.canStop && stopConfirmKey(item) === key);
   const stopConfirm = createArmConfirm({
     targetKey: threadId,
     onConfirm: (key) => {
@@ -308,6 +313,7 @@ export function BackgroundRows(props: BackgroundRowsProps) {
         {(it) => (
           <BackgroundRow
             item={it}
+            ended={() => isEnded(it().id)}
             activity={props.activity}
             role={props.role}
             nowMs={nowMs}
@@ -324,6 +330,7 @@ const MAX_CONCISE_COMMAND_TOOLTIP = 180;
 
 interface BackgroundRowProps {
   item: Accessor<RenAgentBackgroundWorkItem>;
+  ended: Accessor<boolean>;
   activity: ThreadActivityStore;
   role: RowRole;
   nowMs: Accessor<number>;
@@ -332,11 +339,12 @@ interface BackgroundRowProps {
 
 function BackgroundRow(props: BackgroundRowProps) {
   const it = () => props.item();
+  const ended = () => props.ended();
   const confirm = createMemo(() => props.confirm);
   const label = () => formatBgWorkLabel(it());
   const detail = () => formatBgWorkDetail(it());
-  const stopping = () => props.activity.stoppingIds()[it().id] ?? false;
-  const armed = () => props.confirm.isArmed(stopConfirmKey(it()));
+  const stopping = () => !ended() && (props.activity.stoppingIds()[it().id] ?? false);
+  const armed = () => !ended() && props.confirm.isArmed(stopConfirmKey(it()));
   const confirming = () => armed() || stopping();
   const startedAt = () => formatFullTimestamp(it().startedAt);
   const stopLabel = () =>
@@ -370,11 +378,14 @@ function BackgroundRow(props: BackgroundRowProps) {
             class={`${styles.bgStop} ${confirming() ? styles.bgStopArmed : ""}`}
             role={props.role}
             data-arm={stopConfirmKey(it())}
+            disabled={ended()}
             armed={armed()}
             stopping={stopping()}
             aria-label={stopLabel()}
-            data-tooltip={confirming() ? undefined : t("rightSidebar.activity.stop")}
-            onClick={() => confirm().press(stopConfirmKey(it()))}
+            data-tooltip={confirming() || ended() ? undefined : t("rightSidebar.activity.stop")}
+            onClick={() => {
+              if (!ended()) confirm().press(stopConfirmKey(it()));
+            }}
             onBlur={() => confirm().blur()}
           />
         </Show>
@@ -387,13 +398,18 @@ function BackgroundRow(props: BackgroundRowProps) {
         >
           {detail()}
         </span>
-        <span
-          class={styles.bgAge}
-          data-tooltip={startedAt() ? t("rightSidebar.activity.started") : undefined}
-          data-tooltip-detail={startedAt()}
+        <Show
+          when={!ended()}
+          fallback={<span class={styles.bgAge}>{t("rightSidebar.subagents.completed")}</span>}
         >
-          {formatBgWorkAge(it().startedAt, props.nowMs())}
-        </span>
+          <span
+            class={styles.bgAge}
+            data-tooltip={startedAt() ? t("rightSidebar.activity.started") : undefined}
+            data-tooltip-detail={startedAt()}
+          >
+            {formatBgWorkAge(it().startedAt, props.nowMs())}
+          </span>
+        </Show>
       </div>
     </div>
   );

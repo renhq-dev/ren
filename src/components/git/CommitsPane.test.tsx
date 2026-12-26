@@ -294,10 +294,11 @@ describe("CommitsPane", () => {
     expect(host.querySelector('[aria-haspopup="menu"]')).toBeNull();
   });
 
-  it("holds stale-while-revalidate commit prepends while CommitsRail is hovered or focused and updates immediately when cold", async () => {
+  it("holds stale-while-revalidate commit prepends and isOnBase regrouping while CommitsRail is hovered or focused and updates immediately when cold", async () => {
     const NEWER = fixtureCommit("ddd4444ffff", false, ["src/new.ts"]);
     const { history } = open([OWN, BASE], false);
-    const railList = host.querySelector<HTMLElement>('[aria-label="Commits"]')!.parentElement!;
+    const railBody =
+      host.querySelector<HTMLElement>('[aria-label="Commits"]')!.parentElement!.parentElement!;
     const commitKeys = () =>
       [...host.querySelectorAll<HTMLElement>('[aria-label="Commits"] [role="option"]')].map(
         (el) => el.dataset.key,
@@ -307,25 +308,28 @@ describe("CommitsPane", () => {
     expect(commitKeys()).toEqual([OWN.sha, BASE.sha]);
     expect(refreshBtn()).toBeNull();
 
-    railList.dispatchEvent(new Event("pointerenter"));
+    railBody.dispatchEvent(new Event("pointerenter"));
     history.setCommits([NEWER, OWN, BASE]);
     expect(commitKeys()).toEqual([OWN.sha, BASE.sha]);
     expect(refreshBtn()).not.toBeNull();
+    expect(railBody.contains(refreshBtn())).toBe(true);
 
-    railList.dispatchEvent(new Event("pointerleave"));
+    railBody.dispatchEvent(new Event("pointerleave"));
     expect(commitKeys()).toEqual([NEWER.sha, OWN.sha, BASE.sha]);
     expect(refreshBtn()).toBeNull();
 
-    commitRow(OWN).focus();
-    const LATEST = fixtureCommit("eee5555ffff", false, ["src/latest.ts"]);
-    history.setCommits([LATEST, NEWER, OWN, BASE]);
-    expect(commitKeys()).toEqual([NEWER.sha, OWN.sha, BASE.sha]);
+    const ownRow = commitRow(OWN);
+    ownRow.focus();
+    history.setCommits([{ ...NEWER, isOnBase: true }, { ...OWN, isOnBase: true }, BASE]);
+    expect(headings()).toEqual(["This branch", "Basemain"]);
+    expect(host.textContent).not.toContain("No commits on this branch yet");
+    expect(document.activeElement).toBe(ownRow);
     const btn = refreshBtn()!;
     expect(btn).not.toBeNull();
     btn.focus();
     btn.click();
     await Promise.resolve();
-    expect(commitKeys()).toEqual([LATEST.sha, NEWER.sha, OWN.sha, BASE.sha]);
+    expect(host.textContent).toContain("No commits on this branch yet");
     expect(refreshBtn()).toBeNull();
     expect(document.activeElement).not.toBe(document.body);
 

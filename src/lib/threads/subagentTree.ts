@@ -5,7 +5,7 @@ import { readParentThreadId, threadDisplayName, type ThreadStatusKind } from "..
 import { getSidebarAncestorIds, sortSubagents, type SidebarNode } from "../sidebar/sidebar";
 import { sortHarnessSubagents } from "./harnessSubagents";
 
-export type SubagentTreeEntry =
+type SubagentTreeEntry =
   | {
       kind: "thread";
       key: string;
@@ -33,7 +33,7 @@ interface ArchivedSubagentTreeEntry {
   hostLabel: string | null;
 }
 
-export type CompletedSubagentTreeEntry = HarnessSubagentTreeEntry | ArchivedSubagentTreeEntry;
+type CompletedSubagentTreeEntry = HarnessSubagentTreeEntry | ArchivedSubagentTreeEntry;
 
 export interface SubagentTreeModel {
   rootId: string | null;

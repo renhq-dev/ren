@@ -1,4 +1,4 @@
-import { Show, type JSX } from "solid-js";
+import { Show } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import GitBranch from "lucide-solid/icons/git-branch";
 import { createCopyFeedback } from "../../lib/copyFeedback";
@@ -30,18 +30,15 @@ export function BranchPill(props: { branch: string; class?: string | undefined }
   );
 }
 
-export function GitRailHeader(props: { branch: string | null; action?: JSX.Element }) {
+export function GitRailHeader(props: { branch: string | null }) {
   return (
     <div class={split.railHeader}>
       <h2 class={`${split.railTitle} ${styles.railTitle}`} translate="no">
         {GIT_BRAND}
       </h2>
-      <div class={styles.railHeaderEnd}>
-        <Show when={props.branch}>
-          {(name) => <BranchPill branch={name()} class={styles.railBranch} />}
-        </Show>
-        {props.action}
-      </div>
+      <Show when={props.branch}>
+        {(name) => <BranchPill branch={name()} class={styles.railBranch} />}
+      </Show>
     </div>
   );
 }

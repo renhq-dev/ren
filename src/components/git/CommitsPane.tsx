@@ -21,13 +21,7 @@ import {
   resolveTreeScope,
   treeStructureSignature,
 } from "../../lib/git/fileTree";
-import {
-  formatFileCount,
-  gitBack,
-  gitDepth,
-  isGitPendingRefreshElement,
-  summarizeDiffFiles,
-} from "../../lib/git/locationDiff";
+import { formatFileCount, gitBack, gitDepth, summarizeDiffFiles } from "../../lib/git/locationDiff";
 import {
   baseName,
   bindGitHistoryFile,
@@ -135,10 +129,8 @@ export function createCommitsState(props: GitViewProps) {
         };
       }
 
-      const liveBySha = new Map(liveCommits.map((commit) => [commit.sha, commit]));
-      const refreshed = prev.commits.map((commit) => liveBySha.get(commit.sha) ?? commit);
       return {
-        commits: refreshed,
+        commits: prev.commits,
         baseRef: prev.baseRef,
         structure: prev.structure,
         appliedVersion: version,
@@ -548,18 +540,6 @@ export function CommitsRail(props: CommitsPaneProps) {
           attachHoverGlide(el, { rows: `.${styles.row}` });
         }}
         class={styles.list}
-        onPointerEnter={(e) => {
-          if (e.pointerType !== "touch") props.state.setRailPointerInside(true);
-        }}
-        onPointerLeave={() => props.state.setRailPointerInside(false)}
-        onFocusIn={() => props.state.setRailFocusInside(true)}
-        onFocusOut={(e) => {
-          const next = e.relatedTarget;
-          if (isGitPendingRefreshElement(next)) return;
-          if (!(next instanceof Node) || !listEl?.contains(next)) {
-            props.state.setRailFocusInside(false);
-          }
-        }}
       >
         <Show when={props.state.shownBaseRef() && props.state.groups().own.length === 0}>
           <div class={styles.groupList}>

@@ -30,7 +30,11 @@ import type { Translator } from "../../lib/i18n/messages.ts";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { createKeyedSignal } from "../../lib/interaction/reactive";
-import { createStableOrder, joinResetKey } from "../../lib/interaction/stableOrder";
+import {
+  createOpenSnapshot,
+  createStableOrder,
+  joinResetKey,
+} from "../../lib/interaction/stableOrder";
 import { formatFileCount, formatGitCount } from "../../lib/git/locationDiff";
 import {
   resolveRepoRow,
@@ -303,13 +307,14 @@ export function RightSidebar(props: RightSidebarProps) {
   const stabilizeDynamic = createMemo(() => popoverFrozen() || dockedPaused());
   const orderResetKey = createMemo(() => joinResetKey(threadId(), props.freezeResetKey));
   const rawSiblings = createMemo(() => props.sameWorktreeThreads);
+  const liveSiblingIds = createMemo(() => new Set(rawSiblings().map((n) => n.thread.id)));
   const siblings = createStableOrder({
     items: rawSiblings,
     key: (n) => n.thread.id,
     when: stabilizeDynamic,
     resetKey: orderResetKey,
     onAdd: "defer",
-    onRemove: "drop",
+    onRemove: "keep",
   });
   const rawSubagents = createMemo(() => (props.thread ? props.activity.subagents() : []));
   const subagents = createStableOrder({
@@ -408,6 +413,15 @@ export function RightSidebar(props: RightSidebarProps) {
     onAdd: "defer",
     onRemove: "keep",
   });
+  const endedPrKeys = createMemo<ReadonlySet<string>>(() => {
+    if (!popoverFrozen()) return new Set();
+    const live = new Set(rawPrRows().map((row) => row.key));
+    const ended = new Set<string>();
+    for (const row of prRows()) {
+      if (!live.has(row.key)) ended.add(row.key);
+    }
+    return ended;
+  });
   const rawBgItems = createMemo(() => {
     if (!props.thread) return [];
     const items = withoutPrWatchWork(props.activity.bgItems(), rawPrRows());
@@ -423,6 +437,15 @@ export function RightSidebar(props: RightSidebarProps) {
     resetKey: bgResetKey,
     onAdd: "defer",
     onRemove: "keep",
+  });
+  const endedBgIds = createMemo<ReadonlySet<string>>(() => {
+    if (!popoverFrozen()) return new Set();
+    const live = new Set(rawBgItems().map((item) => item.id));
+    const ended = new Set<string>();
+    for (const item of bgItems()) {
+      if (!live.has(item.id)) ended.add(item.id);
+    }
+    return ended;
   });
   const stopError = createMemo(() => (props.thread ? props.activity.stopError() : null));
 
@@ -453,10 +476,10 @@ export function RightSidebar(props: RightSidebarProps) {
     updateBlocked() ? t("rightSidebar.git.updateBlocked") : undefined,
   );
   const behindTone = createMemo(() => (updateBlocked() ? "warn" : undefined));
-  const hasSubagentTree = createMemo(
-    () =>
-      Boolean(rawSubagentTree()?.hasTree) ||
-      (stabilizeDynamic() && (activeTreeEntries().length > 1 || completedEntries().length > 0)),
+  const hasSubagentTree = createOpenSnapshot(
+    () => Boolean(rawSubagentTree()?.hasTree),
+    stabilizeDynamic,
+    orderResetKey,
   );
   const hasSubagents = createMemo(
     () => hasSubagentTree() || subagents().length > 0 || harnessSubagents().length > 0,
@@ -1029,12 +1052,21 @@ export function RightSidebar(props: RightSidebarProps) {
         <section class={styles.section} aria-label={t("rightSidebar.section.background")}>
           <SectionHeader>{t("rightSidebar.section.background")}</SectionHeader>
 
-          <BackgroundRows items={bgItems()} activity={props.activity} threadId={threadId()} />
+          <BackgroundRows
+            items={bgItems()}
+            endedIds={endedBgIds()}
+            activity={props.activity}
+            threadId={threadId()}
+          />
 
           <Show when={prRows().length > 0 && props.thread}>
             {(shown) => (
               <Suspense>
-                <PrWatchBackgroundRows threadKey={shown().id} rows={prRows()} />
+                <PrWatchBackgroundRows
+                  threadKey={shown().id}
+                  rows={prRows()}
+                  endedKeys={endedPrKeys()}
+                />
               </Suspense>
             )}
           </Show>
@@ -1046,7 +1078,12 @@ export function RightSidebar(props: RightSidebarProps) {
           <SectionHeader>{t("rightSidebar.section.sameWorktree")}</SectionHeader>
 
           <Keyed each={siblings()} by={(n) => n.thread.id}>
-            {(n) => <ThreadRow node={n()} />}
+            {(n) => (
+              <ThreadRow
+                node={n()}
+                disabled={stabilizeDynamic() && !liveSiblingIds().has(n().thread.id)}
+              />
+            )}
           </Keyed>
         </section>
       </Show>

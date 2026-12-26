@@ -24,13 +24,15 @@ function confirmLabel(row: PrWatchRow): string {
 
 export function PrWatchRowCard(props: {
   row: PrWatchRow;
+  ended?: boolean | undefined;
   armed: boolean;
   stopping: boolean;
   onStop: () => void;
   onBlur?: () => void;
 }) {
   const label = () => rowLabel(props.row);
-  const confirming = () => props.armed || props.stopping;
+  const ended = () => Boolean(props.ended);
+  const confirming = () => !ended() && (props.armed || props.stopping);
   const stopLabel = () =>
     props.stopping
       ? t("rightSidebar.prWatch.stopping", { label: label() })
@@ -88,27 +90,39 @@ export function PrWatchRowCard(props: {
         <StopButton
           class={`${styles.bgStop} ${styles.bgPrStop} ${confirming() ? styles.bgStopArmed : ""}`}
           data-arm={props.row.key}
-          armed={props.armed}
-          stopping={props.stopping}
+          disabled={ended()}
+          armed={!ended() && props.armed}
+          stopping={!ended() && props.stopping}
           aria-label={stopLabel()}
-          data-tooltip={confirming() ? undefined : t("rightSidebar.prWatch.stopWatching")}
-          onClick={() => onStop()()}
+          data-tooltip={
+            confirming() || ended() ? undefined : t("rightSidebar.prWatch.stopWatching")
+          }
+          onClick={() => {
+            if (!ended()) onStop()();
+          }}
           onBlur={() => onBlur()?.()}
         />
       </div>
       <div class={styles.bgMeta}>
-        <span class={`${styles.bgDetail} ${props.row.danger ? styles.bgDetailDanger : ""}`}>
-          {props.row.word}
+        <span
+          class={`${styles.bgDetail} ${!ended() && props.row.danger ? styles.bgDetailDanger : ""}`}
+        >
+          {ended() ? t("rightSidebar.subagents.completed") : props.row.word}
         </span>
       </div>
     </div>
   );
 }
 
-function ThreadRows(props: { threadKey: string; rows: readonly PrWatchRow[] }) {
+function ThreadRows(props: {
+  threadKey: string;
+  rows: readonly PrWatchRow[];
+  endedKeys?: ReadonlySet<string> | undefined;
+}) {
   const store = useContext(PrWatchContext);
   const threadKey = createMemo(() => props.threadKey);
   const rows = createMemo(() => props.rows);
+  const isEnded = (key: string) => Boolean(props.endedKeys?.has(key));
   const [stopping, setStopping] = createSignal<Record<string, boolean>>({});
   const [errorNumber, setErrorNumber] = createSignal<number | null>(null);
   const error = createMemo(() => {
@@ -120,7 +134,7 @@ function ThreadRows(props: { threadKey: string; rows: readonly PrWatchRow[] }) {
 
   const stop = async (row: PrWatchRow) => {
     const current = store();
-    if (!current || stopping()[row.key]) return;
+    if (!current || isEnded(row.key) || stopping()[row.key]) return;
     setErrorNumber(null);
     setStopping((prev) => ({ ...prev, [row.key]: true }));
     try {
@@ -134,6 +148,7 @@ function ThreadRows(props: { threadKey: string; rows: readonly PrWatchRow[] }) {
 
   const confirm = createArmConfirm({
     onConfirm: (key) => {
+      if (isEnded(key)) return;
       const row = rows().find((entry) => entry.key === key);
       if (row) void stop(row);
     },
@@ -141,7 +156,7 @@ function ThreadRows(props: { threadKey: string; rows: readonly PrWatchRow[] }) {
 
   createEffect(() => {
     const key = confirm.armedKey();
-    if (key && !rows().some((row) => row.key === key)) confirm.disarm();
+    if (key && (isEnded(key) || !rows().some((row) => row.key === key))) confirm.disarm();
   });
 
   return (
@@ -151,9 +166,12 @@ function ThreadRows(props: { threadKey: string; rows: readonly PrWatchRow[] }) {
         {(row) => (
           <PrWatchRowCard
             row={row()}
+            ended={isEnded(row().key)}
             armed={confirm.isArmed(row().key)}
             stopping={stopping()[row().key] ?? false}
-            onStop={() => confirm.press(row().key)}
+            onStop={() => {
+              if (!isEnded(row().key)) confirm.press(row().key);
+            }}
             onBlur={() => confirm.blur()}
           />
         )}
@@ -165,10 +183,13 @@ function ThreadRows(props: { threadKey: string; rows: readonly PrWatchRow[] }) {
 export default function PrWatchBackgroundRows(props: {
   threadKey: string;
   rows: readonly PrWatchRow[];
+  endedKeys?: ReadonlySet<string> | undefined;
 }) {
   return (
     <Show when={props.threadKey} keyed>
-      {(threadKey) => <ThreadRows threadKey={threadKey} rows={props.rows} />}
+      {(threadKey) => (
+        <ThreadRows threadKey={threadKey} rows={props.rows} endedKeys={props.endedKeys} />
+      )}
     </Show>
   );
 }

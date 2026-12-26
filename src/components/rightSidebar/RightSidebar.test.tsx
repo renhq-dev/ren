@@ -1120,4 +1120,158 @@ describe("RightSidebar", () => {
     expect(activeSubagentLabels()).toEqual(["Worker 2working"]);
     expect(section("Subagent tree")!.textContent).toContain("Completed");
   });
+
+  it("holds first-subagent section visibility, keeps removed Same worktree siblings disabled with focus intact, and disables Stop on ended popover work", async () => {
+    const makeNode = (
+      id: string,
+      title: string,
+      status: SidebarNode["effectiveStatus"],
+    ): SidebarNode => ({
+      thread: { ...thread, id, title },
+      location: null,
+      parentId: null,
+      contextLabel: null,
+      ownStatus: status,
+      effectiveStatus: status,
+      latestActivityAt: "2026-12-14T04:00:00.000Z",
+      children: [],
+    });
+    const rootNode = makeNode(thread.id, "Parent", "idle");
+    const makePr = (number: number): PrWatchRow => ({
+      key: `acme/ren#${number}`,
+      watchId: "pw_1",
+      pr: `https://github.com/acme/ren/pull/${number}`,
+      url: `https://github.com/acme/ren/pull/${number}`,
+      repo: "acme/ren",
+      number,
+      title: `PR ${number}`,
+      glyph: "open",
+      word: "Checks running",
+      danger: false,
+      rank: 4,
+      summary: [],
+    });
+
+    const [hasChild, setHasChild] = createSignal(false);
+    const [siblings, setSiblings] = createSignal<readonly SidebarNode[]>([
+      makeNode("sib-a", "Alpha", "idle"),
+      makeNode("sib-b", "Beta", "idle"),
+    ]);
+    const [bgItems, setBgItems] = createSignal<RenAgentBackgroundWorkItem[]>([
+      {
+        id: "bg-1",
+        kind: "shell",
+        description: "Build",
+        command: "pnpm build",
+        startedAt: "2026-12-14T04:00:00.000Z",
+        canStop: true,
+      },
+    ]);
+    const [prRows, setPrRows] = createSignal<readonly PrWatchRow[]>([makePr(4)]);
+    const [freezeReset, setFreezeReset] = createSignal(1);
+    const stopWork = vi.fn(async () => {});
+    const stopPr = vi.fn(async () => {});
+    const prWatchStore = {
+      hostState: () => ({ loaded: true }),
+      watchedPrs: () => prRows(),
+      stop: stopPr,
+    } as unknown as PrWatchStore;
+
+    mount({
+      freezeOrder: true,
+      freezeResetKey: freezeReset,
+      sameWorktreeThreads: siblings,
+      prWatch: prWatchStore,
+      activity: {
+        runningHarnessSubagents: () => [],
+        bgItems,
+        stopWork,
+        subagentTree: () => ({
+          rootId: thread.id,
+          rootTitle: "Parent",
+          hasTree: hasChild(),
+          activeCount: hasChild() ? 1 : 0,
+          needsInput: false,
+          activeEntries: [
+            {
+              kind: "thread",
+              key: `thread:${thread.id}`,
+              node: rootNode,
+              depth: 0,
+              isCurrent: true,
+              isRoot: true,
+              quiet: false,
+              hostLabel: null,
+            },
+            ...(hasChild()
+              ? [
+                  {
+                    kind: "harness" as const,
+                    key: "harness:t1:h1",
+                    parentThreadId: thread.id,
+                    subagent: { ...sub("running"), id: "h1", title: "First child" },
+                    depth: 1,
+                  },
+                ]
+              : []),
+          ],
+          completedEntries: [],
+        }),
+      },
+    });
+
+    await vi.waitFor(() =>
+      expect(
+        section("Background")!.querySelector('[data-pr-watch-row="acme/ren#4"]'),
+      ).not.toBeNull(),
+    );
+    expect(section("Subagent tree")).toBeNull();
+
+    const alphaBtn = section("Same worktree")!.querySelector<HTMLButtonElement>("button")!;
+    alphaBtn.focus();
+    expect(document.activeElement).toBe(alphaBtn);
+
+    setHasChild(true);
+    setSiblings([makeNode("sib-b", "Beta", "idle")]);
+    setBgItems([]);
+    setPrRows([]);
+
+    expect(section("Subagent tree")).toBeNull();
+
+    const siblingButtons = [
+      ...section("Same worktree")!.querySelectorAll<HTMLButtonElement>("button"),
+    ];
+    expect(siblingButtons.map((b) => b.textContent)).toEqual(["Alpha", "Beta"]);
+    expect(siblingButtons[0]).toBe(alphaBtn);
+    expect(document.activeElement).toBe(alphaBtn);
+    expect(isDisabled(alphaBtn)).toBe(true);
+    expect(alphaBtn.getAttribute("data-thread-id")).toBeNull();
+
+    const bgStop = section("Background")!.querySelector<HTMLButtonElement>(
+      'button[aria-label="Stop Build"]',
+    )!;
+    expect(isDisabled(bgStop)).toBe(true);
+    bgStop.click();
+    bgStop.click();
+    expect(stopWork).not.toHaveBeenCalled();
+
+    const prRow = section("Background")!.querySelector<HTMLElement>(
+      '[data-pr-watch-row="acme/ren#4"]',
+    )!;
+    expect(prRow.textContent).toContain("Completed");
+    const prStop = prRow.querySelector<HTMLButtonElement>("button")!;
+    expect(isDisabled(prStop)).toBe(true);
+    prStop.click();
+    prStop.click();
+    expect(stopPr).not.toHaveBeenCalled();
+
+    setFreezeReset(2);
+    expect(section("Subagent tree")).not.toBeNull();
+    expect(section("Subagent tree")!.textContent).toContain("First child");
+    expect(
+      [...section("Same worktree")!.querySelectorAll<HTMLButtonElement>("button")].map(
+        (b) => b.textContent,
+      ),
+    ).toEqual(["Beta"]);
+  });
 });

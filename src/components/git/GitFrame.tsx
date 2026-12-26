@@ -111,8 +111,11 @@ interface GitFrameProps {
   header: JSX.Element;
   rail: JSX.Element;
   railRef?: (el: HTMLDivElement | undefined) => void;
-  railHeaderAction?: JSX.Element;
-  mobileRailFooter?: JSX.Element;
+  railFooter?: JSX.Element;
+  onRailPointerEnter?: (e: PointerEvent) => void;
+  onRailPointerLeave?: () => void;
+  onRailFocusIn?: () => void;
+  onRailFocusOut?: (e: FocusEvent) => void;
   stage: JSX.Element;
   stageRef: (el: HTMLElement) => void;
   onSelect: (key: GitViewKey) => void;
@@ -137,9 +140,14 @@ export function GitFrame(props: GitFrameProps) {
             }}
             class={styles.rail}
             hidden={props.railHidden}
+            onPointerOver={(e) => props.onRailPointerEnter?.(e)}
+            onPointerEnter={(e) => props.onRailPointerEnter?.(e)}
+            onPointerLeave={() => props.onRailPointerLeave?.()}
+            onFocusIn={() => props.onRailFocusIn?.()}
+            onFocusOut={(e) => props.onRailFocusOut?.(e)}
           >
             {rail()}
-            {props.mobileRailFooter}
+            {props.railFooter}
           </div>
           <div
             ref={(el) => bindStage(el)}
@@ -153,16 +161,11 @@ export function GitFrame(props: GitFrameProps) {
       }
     >
       <div class={split.headers}>
-        <GitRailHeader branch={props.branch} action={props.railHeaderAction} />
+        <GitRailHeader branch={props.branch} />
         {props.header}
       </div>
       <div class={split.split}>
-        <div
-          ref={(el) => {
-            props.railRef?.(el);
-          }}
-          class={split.rail}
-        >
+        <div class={split.rail}>
           <GitNav
             items={props.items}
             value={props.value}
@@ -170,7 +173,20 @@ export function GitFrame(props: GitFrameProps) {
             panelId={panelId}
             onSelect={(key) => props.onSelect(key)}
           />
-          {rail()}
+          <div
+            ref={(el) => {
+              props.railRef?.(el);
+            }}
+            class={styles.railBody}
+            onPointerOver={(e) => props.onRailPointerEnter?.(e)}
+            onPointerEnter={(e) => props.onRailPointerEnter?.(e)}
+            onPointerLeave={() => props.onRailPointerLeave?.()}
+            onFocusIn={() => props.onRailFocusIn?.()}
+            onFocusOut={(e) => props.onRailFocusOut?.(e)}
+          >
+            {rail()}
+            {props.railFooter}
+          </div>
         </div>
         <div class={`${split.pane} ${styles.stageClip}`}>
           <div
