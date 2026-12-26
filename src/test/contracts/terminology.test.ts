@@ -234,12 +234,12 @@ describe("user-facing terminology", () => {
   });
 
   it("allows an exception only in the file that owns it", () => {
-    const [link] = collectCopy("planted.tsx", "<a>Create a key in Claude Console</a>");
-    if (!link) throw new Error("Expected link copy");
-    expect(link.text).toBe("Create a key in Claude Console");
-    expect(isAllowed("src/components/planted.tsx", link.text)).toBe(false);
-    expect(isAllowed("src/components/ui/ApiKeyForm.tsx", link.text)).toBe(true);
-    expect(findLeaks([link])).toHaveLength(1);
+    const [specimen] = collectCopy("planted.tsx", "<pre>pnpm run build:daemon</pre>");
+    if (!specimen) throw new Error("Expected specimen copy");
+    expect(specimen.text).toBe("pnpm run build:daemon");
+    expect(isAllowed("src/components/planted.tsx", specimen.text)).toBe(false);
+    expect(isAllowed("src/components/design/SetupSpecimens.tsx", specimen.text)).toBe(true);
+    expect(findLeaks([specimen])).toHaveLength(1);
     expect(
       findCatalogLeaks([
         {

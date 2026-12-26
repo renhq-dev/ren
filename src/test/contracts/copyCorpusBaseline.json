@@ -1452,7 +1452,7 @@
       "return:template": 1
     },
     "src/lib/settings/harnessesSettingsController.ts": {
-      "literal": 2,
+      "literal": 1,
       "template": 3
     },
     "src/lib/settings/hostsSettingsController.ts": {
