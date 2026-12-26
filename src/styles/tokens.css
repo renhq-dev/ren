@@ -50,7 +50,7 @@
   --accent: #7db1f2;
   --accent-hover: #8fbef9;
   --accent-active: #6ba3e8;
-  --accent-text: #96c1f5;
+  --accent-text: #adcff8;
   --accent-sky: #7ac7ff;
   --accent-tint: color-mix(in srgb, var(--accent) 8%, transparent);
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
@@ -93,7 +93,7 @@
   --danger-soft-active: color-mix(in srgb, var(--danger) 28%, transparent);
   --danger-border: color-mix(in srgb, var(--danger) 24%, transparent);
   --danger-tint: color-mix(in srgb, var(--danger) 6%, transparent);
-  --danger-text: #eea3ae;
+  --danger-text: #f6bbc3;
   --diff-add: var(--success);
   --diff-del: var(--danger);
   --diff-del-text: var(--danger-text);
@@ -277,37 +277,40 @@
   --on-glass-text-placeholder: rgba(248, 250, 255, 0.43);
 
   --specular: inset 0 1px 0 rgba(255, 255, 255, 0.07);
-  --shadow-code-card: inset 0 1px 2px rgba(4, 8, 14, 0.32);
+  --shadow-rgb: 4, 8, 14;
+  --shadow-code-card: inset 0 1px 2px rgba(var(--shadow-rgb), 0.32);
   --shadow-user-bubble: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   --shadow-group-card: var(--shadow-row-edge);
   --shadow-seated-base:
-    0 1px 2px rgba(4, 8, 14, 0.24), 0 3px 8px rgba(4, 8, 14, 0.18), 0 8px 18px rgba(4, 8, 14, 0.22);
+    0 1px 2px rgba(var(--shadow-rgb), 0.24), 0 3px 8px rgba(var(--shadow-rgb), 0.18),
+    0 8px 18px rgba(var(--shadow-rgb), 0.22);
   --shadow-floating-base:
-    0 1px 2px rgba(4, 8, 14, 0.34), 0 4px 12px rgba(4, 8, 14, 0.26),
-    0 12px 28px rgba(4, 8, 14, 0.36);
+    0 1px 2px rgba(var(--shadow-rgb), 0.34), 0 4px 12px rgba(var(--shadow-rgb), 0.26),
+    0 12px 28px rgba(var(--shadow-rgb), 0.36);
   --shadow-seated: var(--shadow-seated-base), var(--specular);
   --shadow-floating: var(--shadow-floating-base), var(--specular);
   --shadow-micro-drop:
-    0 0 0 1px rgba(4, 8, 14, 0.38), 0 1px 2px rgba(4, 8, 14, 0.3), 0 4px 10px rgba(4, 8, 14, 0.24),
-    0 10px 22px rgba(4, 8, 14, 0.34);
+    0 0 0 1px rgba(var(--shadow-rgb), 0.38), 0 1px 2px rgba(var(--shadow-rgb), 0.3),
+    0 4px 10px rgba(var(--shadow-rgb), 0.24), 0 10px 22px rgba(var(--shadow-rgb), 0.34);
   --shadow-seated-glass:
-    0 0 0 1px rgba(4, 8, 14, 0.34), 0 1px 2px rgba(4, 8, 14, 0.28), 0 4px 10px rgba(4, 8, 14, 0.22),
-    0 10px 22px rgba(4, 8, 14, 0.28), var(--glass-bevel);
-  --shadow-seated-drop: 0 0 0 1px rgba(4, 8, 14, 0.42), var(--shadow-seated-base);
+    0 0 0 1px rgba(var(--shadow-rgb), 0.34), 0 1px 2px rgba(var(--shadow-rgb), 0.28),
+    0 4px 10px rgba(var(--shadow-rgb), 0.22), 0 10px 22px rgba(var(--shadow-rgb), 0.28),
+    var(--glass-bevel);
+  --shadow-seated-drop: 0 0 0 1px rgba(var(--shadow-rgb), 0.42), var(--shadow-seated-base);
   --shadow-floating-glass:
-    0 0 0 1px rgba(4, 8, 14, 0.34), var(--shadow-floating-base), var(--glass-bevel);
-  --shadow-floating-drop: 0 0 0 1px rgba(4, 8, 14, 0.42), var(--shadow-floating-base);
+    0 0 0 1px rgba(var(--shadow-rgb), 0.34), var(--shadow-floating-base), var(--glass-bevel);
+  --shadow-floating-drop: 0 0 0 1px rgba(var(--shadow-rgb), 0.42), var(--shadow-floating-base);
   --shadow-popover-drop:
-    0 0 0 1px rgba(4, 8, 14, 0.42), 0 1px 2px rgba(4, 8, 14, 0.45), 0 6px 16px rgba(4, 8, 14, 0.36),
-    0 18px 42px rgba(4, 8, 14, 0.48);
+    0 0 0 1px rgba(var(--shadow-rgb), 0.42), 0 1px 2px rgba(var(--shadow-rgb), 0.45),
+    0 6px 16px rgba(var(--shadow-rgb), 0.36), 0 18px 42px rgba(var(--shadow-rgb), 0.48);
   --shadow-modal-drop:
-    0 0 0 1px rgba(4, 8, 14, 0.42), 0 1px 3px rgba(4, 8, 14, 0.48), 0 8px 24px rgba(4, 8, 14, 0.4),
-    0 26px 64px rgba(4, 8, 14, 0.62);
+    0 0 0 1px rgba(var(--shadow-rgb), 0.42), 0 1px 3px rgba(var(--shadow-rgb), 0.48),
+    0 8px 24px rgba(var(--shadow-rgb), 0.4), 0 26px 64px rgba(var(--shadow-rgb), 0.62);
   --window-edge: var(--bg-canvas);
-  --shadow-window: 0 0 0 1px rgba(4, 8, 14, 0.58), var(--shadow-modal-drop);
+  --shadow-window: 0 0 0 1px rgba(var(--shadow-rgb), 0.58), var(--shadow-modal-drop);
   --shadow-drawer:
-    1px 0 2px rgba(4, 8, 14, 0.34), 4px 0 14px rgba(4, 8, 14, 0.36),
-    12px 0 32px rgba(4, 8, 14, 0.44);
+    1px 0 2px rgba(var(--shadow-rgb), 0.34), 4px 0 14px rgba(var(--shadow-rgb), 0.36),
+    12px 0 32px rgba(var(--shadow-rgb), 0.44);
   --shadow-row-edge: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 
   --chrome-h: 52px;
@@ -496,6 +499,7 @@
 
   --window-edge: var(--bg-raised);
   --specular: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-rgb: 0, 0, 0;
   --shadow-code-card: none;
   --shadow-user-bubble: none;
   --shadow-group-card: none;

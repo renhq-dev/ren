@@ -23,7 +23,7 @@ const BASE_THEME: ITheme = {
   cyan: "#7cc5cf",
   white: "#c9d0de",
   brightBlack: "#8f97a6",
-  brightRed: "#eea3ae",
+  brightRed: "#f6bbc3",
   brightGreen: "#89d1ba",
   brightYellow: "#e5c88e",
   brightBlue: "#adc4e3",
