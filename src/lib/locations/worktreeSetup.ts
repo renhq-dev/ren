@@ -183,6 +183,7 @@ export function createWorktreeSetupStore(options: {
   client: Accessor<Pick<RenDaemonClient, "observeWorkspaceSetup" | "runWorkspaceSetup"> | null>;
   clientEpoch: Accessor<number>;
   worktreeId: Accessor<string | null>;
+  workspaceDirectory?: Accessor<string | null>;
   readFile?: Accessor<RenDaemonClient["readFile"] | null>;
 }) {
   const [latest, setLatest] = createSignal<{
@@ -193,6 +194,7 @@ export function createWorktreeSetupStore(options: {
   const [starting, setStarting] = createSignal(false);
   const [rerunError, setRerunError] = createSignal<string | null>(null);
   const [observeEpoch, setObserveEpoch] = createSignal(0);
+  const [inspectEpoch, setInspectEpoch] = createSignal(0);
   const [dismissed, setDismissed] = createSignal<ReadonlyMap<string, string>>(new Map());
   const [blockedConfig, setBlockedConfig] = createSignal<BlockedConfigInspection>({ kind: "idle" });
 
@@ -244,8 +246,10 @@ export function createWorktreeSetupStore(options: {
   createEffect(() => {
     const worktreeId = options.worktreeId();
     const current = snapshot();
+    const workspaceDirectory = options.workspaceDirectory?.()?.trim() ?? "";
     const readFile = options.readFile?.() ?? null;
     options.clientEpoch();
+    inspectEpoch();
     const token = ++inspectToken;
     onCleanup(() => {
       if (inspectToken === token) inspectToken += 1;
@@ -261,13 +265,13 @@ export function createWorktreeSetupStore(options: {
       });
       return;
     }
-    const worktreePath = current.detail.worktreePath.trim();
-    if (!worktreePath || !readFile) {
+    const configDirectory = workspaceDirectory || current.detail.worktreePath.trim();
+    if (!configDirectory || !readFile) {
       setBlockedConfig({ kind: "unavailable", reason: null });
       return;
     }
     setBlockedConfig({ kind: "loading" });
-    void readFile(worktreePath, "ren.json", undefined, MAX_REN_CONFIG_BYTES).then(
+    void readFile(configDirectory, "ren.json", undefined, MAX_REN_CONFIG_BYTES).then(
       (result) => {
         if (inspectToken !== token || options.worktreeId() !== worktreeId) return;
         if (result.kind !== "text") {
@@ -348,11 +352,18 @@ export function createWorktreeSetupStore(options: {
     }
   };
 
+  const refreshBlockedConfig = () => {
+    if (untrack(snapshot)?.status === "blocked" && untrack(blockedConfig).kind !== "loading") {
+      setInspectEpoch((n) => n + 1);
+    }
+  };
+
   return {
     worktreeId: options.worktreeId,
     state,
     folded,
     blockedConfig,
+    refreshBlockedConfig,
     starting,
     rerunError,
     dismiss,

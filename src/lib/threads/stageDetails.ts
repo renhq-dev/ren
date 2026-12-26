@@ -104,6 +104,7 @@ export function createRightSidebarState(options: RightSidebarStateOptions) {
         state: createHeld(options.worktreeSetup.state),
         folded: createHeld(options.worktreeSetup.folded),
         blockedConfig: createHeld(options.worktreeSetup.blockedConfig),
+        refreshBlockedConfig: options.worktreeSetup.refreshBlockedConfig,
         starting: createHeld(options.worktreeSetup.starting),
         rerunError: createHeld(options.worktreeSetup.rerunError),
         dismiss: () => {

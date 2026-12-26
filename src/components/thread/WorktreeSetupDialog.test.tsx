@@ -46,6 +46,7 @@ function mountDialog(opts: {
     const rerun = vi.fn(async () => {
       setStarting(true);
     });
+    const refreshBlockedConfig = vi.fn();
     const state = createMemo(() => {
       const inspected = blockedConfig();
       return describeWorktreeSetup(snapshot(), {
@@ -58,6 +59,7 @@ function mountDialog(opts: {
       state,
       folded: () => false,
       blockedConfig,
+      refreshBlockedConfig,
       starting,
       rerunError,
       dismiss: () => {},
@@ -92,6 +94,7 @@ function mountDialog(opts: {
       dialog,
       button,
       rerun,
+      refreshBlockedConfig,
       setOpen,
       setSnapshot,
       setStarting,
@@ -151,7 +154,15 @@ describe("WorktreeSetupDialog", () => {
 
   it("renders blocked fork provenance in body with compact header badge, reads commands from blockedConfig, preserves multiline commands, and handles held-Enter Run setup", () => {
     const multiline = "if [ -f .env ]; then\n  pnpm install --frozen-lockfile\nfi";
-    const { dialog, button, rerun, setRerunError, setBlockedConfig } = mountDialog({
+    const {
+      dialog,
+      button,
+      rerun,
+      refreshBlockedConfig,
+      setOpen,
+      setRerunError,
+      setBlockedConfig,
+    } = mountDialog({
       initial: {
         status: "blocked",
         blockedSource: {
@@ -173,6 +184,7 @@ describe("WorktreeSetupDialog", () => {
     });
 
     const el = dialog()!;
+    expect(refreshBlockedConfig).toHaveBeenCalledTimes(1);
     expect(el.textContent).toContain("Setup didn't run");
     expect(el.querySelector('[aria-busy="true"]')).not.toBeNull();
     const headerPill = el.querySelector<HTMLElement>(
@@ -216,6 +228,10 @@ describe("WorktreeSetupDialog", () => {
     setRerunError("Setup blocked by policy.");
     expect(el.textContent).toContain("Setup blocked by policy.");
     window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+
+    setOpen(false);
+    setOpen(true);
+    expect(refreshBlockedConfig).toHaveBeenCalledTimes(2);
   });
 
   it("streams live running updates to completed and restores focus to opener on Escape", async () => {

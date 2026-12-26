@@ -375,15 +375,21 @@ export default function App() {
         byKeyboard,
       ),
   });
-  const setupWorktreeId = createMemo(() => {
+  const setupWorktree = createMemo(() => {
     const id = readyThread()?.workspaceId;
     const location = id ? daemon.locations().find((w) => w.id === id) : undefined;
-    return location?.workspaceKind === "worktree" ? location.id : null;
+    return location?.workspaceKind === "worktree" ? location : null;
+  });
+  const setupWorktreeId = createMemo(() => setupWorktree()?.id ?? null);
+  const setupWorkspaceDirectory = createMemo(() => {
+    const dir = setupWorktree()?.workspaceDirectory;
+    return typeof dir === "string" && dir.trim().length > 0 ? dir.trim() : null;
   });
   const targetWorktreeSetup = createWorktreeSetupStore({
     client: () => daemon.getClient(),
     clientEpoch: () => daemon.clientEpoch(),
     worktreeId: setupWorktreeId,
+    workspaceDirectory: setupWorkspaceDirectory,
     readFile: () => {
       const id = setupWorktreeId();
       if (!id) return null;

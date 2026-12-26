@@ -5,6 +5,7 @@ import {
   ignoreHeldKey,
   isKeyboardActivation,
 } from "../../lib/interaction/inputGuards";
+import { bindObserver } from "../../lib/interaction/reactive";
 import { Keyed } from "../../lib/keyed";
 import {
   cleanSetupLog,
@@ -81,6 +82,13 @@ function statusMeta(state: WorktreeSetupState) {
 export function WorktreeSetupDialog(props: WorktreeSetupDialogProps) {
   const startingSlow = createDelayedPending(() => props.setup.starting());
   const onClose = createMemo(() => props.onClose);
+
+  bindObserver(
+    () => (props.open ? props.setup : false),
+    (setup) => {
+      setup.refreshBlockedConfig();
+    },
+  );
 
   return (
     <ReadingDialog

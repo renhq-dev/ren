@@ -1,4 +1,4 @@
-import { createEffect, createRoot, createSignal } from "solid-js";
+import { batch, createEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { observeWorktreeSetup } from "../daemon/clientSubscriptions";
@@ -313,7 +313,7 @@ describe("createWorktreeSetupStore", () => {
     expect(ctx.store.starting()).toBe(false);
   });
 
-  it("reads blocked fork ren.json through host-scoped readFile, handles missing/invalid files, and drops stale reads", async () => {
+  it("reads blocked fork ren.json from nested workspaceDirectory, refreshes on reopen after edits/errors, and drops stale reads", async () => {
     type ReadFileResult = Awaited<ReturnType<RenDaemonClient["readFile"]>>;
     const encoder = new TextEncoder();
     const pendingReads: {
@@ -323,8 +323,19 @@ describe("createWorktreeSetupStore", () => {
       resolve: (res: ReadFileResult) => void;
       reject: (err: Error) => void;
     }[] = [];
+    const textResult = (setup: string[]): ReadFileResult => ({
+      kind: "text",
+      bytes: encoder.encode(JSON.stringify({ worktree: { setup } })),
+      mime: "application/json",
+      path: "ren.json",
+      size: 64,
+      modifiedAt: "2026-12-26T00:00:00.000Z",
+    });
     const disposed = createRoot((disposeRoot) => {
       const [workspaceId, setWorkspaceId] = createSignal<string | null>("w1");
+      const [workspaceDirectory, setWorkspaceDirectory] = createSignal<string | null>(
+        "/fork/wt-1/packages/app",
+      );
       const [epoch] = createSignal(1);
       const observers = new Map<string, (s: WorktreeSetupSnapshot | null) => void>();
       const client = {
@@ -342,9 +353,10 @@ describe("createWorktreeSetupStore", () => {
         client: () => client,
         clientEpoch: epoch,
         worktreeId: workspaceId,
+        workspaceDirectory,
         readFile: () => readFile,
       });
-      return { store, observers, setWorkspaceId, disposeRoot };
+      return { store, observers, setWorkspaceId, setWorkspaceDirectory, disposeRoot };
     });
 
     try {
@@ -362,21 +374,15 @@ describe("createWorktreeSetupStore", () => {
       expect(disposed.store.blockedConfig()).toEqual({ kind: "loading" });
       expect(pendingReads).toHaveLength(1);
       expect(pendingReads[0]).toMatchObject({
-        cwd: "/fork/wt-1",
+        cwd: "/fork/wt-1/packages/app",
         filePath: "ren.json",
         maxBytes: 256 * 1024,
       });
 
-      must(pendingReads[0]).resolve({
-        kind: "text",
-        bytes: encoder.encode(
-          JSON.stringify({ worktree: { setup: ["pnpm install", "echo a\necho b"] } }),
-        ),
-        mime: "application/json",
-        path: "ren.json",
-        size: 64,
-        modifiedAt: "2026-12-26T00:00:00.000Z",
-      });
+      disposed.store.refreshBlockedConfig();
+      expect(pendingReads).toHaveLength(1);
+
+      must(pendingReads[0]).resolve(textResult(["pnpm install", "echo a\necho b"]));
       await settle();
       expect(disposed.store.blockedConfig()).toEqual({
         kind: "ready",
@@ -385,35 +391,55 @@ describe("createWorktreeSetupStore", () => {
       expect(disposed.store.state()?.blockedCommands).toEqual(["pnpm install", "echo a\necho b"]);
       expect(disposed.store.state()?.previewCommand).toBe("pnpm install");
 
-      disposed.setWorkspaceId("w2");
-      disposed.observers.get("w2")!(snap("blocked", []));
+      disposed.store.refreshBlockedConfig();
+      expect(disposed.store.blockedConfig()).toEqual({ kind: "loading" });
       expect(pendingReads).toHaveLength(2);
-      must(pendingReads[1]).reject(new Error("ENOENT: no such file or directory"));
+      expect(pendingReads[1]).toMatchObject({
+        cwd: "/fork/wt-1/packages/app",
+        filePath: "ren.json",
+      });
+      must(pendingReads[1]).resolve(textResult(["pnpm build"]));
+      await settle();
+      expect(disposed.store.state()?.blockedCommands).toEqual(["pnpm build"]);
+
+      batch(() => {
+        disposed.setWorkspaceDirectory(null);
+        disposed.setWorkspaceId("w2");
+      });
+      disposed.observers.get("w2")!(snap("blocked", []));
+      expect(pendingReads).toHaveLength(3);
+      expect(pendingReads[2]).toMatchObject({ cwd: "/w", filePath: "ren.json" });
+      must(pendingReads[2]).reject(new Error("ENOENT: no such file or directory"));
       await settle();
       expect(disposed.store.blockedConfig()).toEqual({ kind: "ready", commands: [] });
 
+      disposed.store.refreshBlockedConfig();
+      expect(pendingReads).toHaveLength(4);
+      must(pendingReads[3]).resolve(textResult(["pnpm test"]));
+      await settle();
+      expect(disposed.store.state()?.blockedCommands).toEqual(["pnpm test"]);
+
       disposed.setWorkspaceId("w3");
       disposed.observers.get("w3")!(snap("blocked", []));
-      expect(pendingReads).toHaveLength(3);
-      must(pendingReads[2]).reject(new Error("Permission denied"));
+      expect(pendingReads).toHaveLength(5);
+      must(pendingReads[4]).reject(new Error("Permission denied"));
       await settle();
       expect(disposed.store.blockedConfig()).toEqual({
         kind: "unavailable",
         reason: "Permission denied",
       });
 
+      disposed.store.refreshBlockedConfig();
+      expect(pendingReads).toHaveLength(6);
+      must(pendingReads[5]).resolve(textResult(["pnpm lint"]));
+      await settle();
+      expect(disposed.store.state()?.blockedCommands).toEqual(["pnpm lint"]);
+
       disposed.setWorkspaceId("w4");
       disposed.observers.get("w4")!(snap("blocked", []));
-      expect(pendingReads).toHaveLength(4);
+      expect(pendingReads).toHaveLength(7);
       disposed.setWorkspaceId("w5");
-      must(pendingReads[3]).resolve({
-        kind: "text",
-        bytes: encoder.encode(JSON.stringify({ worktree: { setup: ["echo stale"] } })),
-        mime: "application/json",
-        path: "ren.json",
-        size: 32,
-        modifiedAt: "2026-12-26T00:00:00.000Z",
-      });
+      must(pendingReads[6]).resolve(textResult(["echo stale"]));
       await settle();
       expect(disposed.store.blockedConfig()).toEqual({ kind: "idle" });
     } finally {

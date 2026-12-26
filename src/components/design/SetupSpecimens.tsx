@@ -386,6 +386,7 @@ function createWorktreeSetupSpecimen(
     state,
     folded,
     blockedConfig,
+    refreshBlockedConfig: () => {},
     starting,
     rerunError: () => null,
     dismiss: () => setFolded(true),
