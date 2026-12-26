@@ -20,7 +20,7 @@ const KEY_STEP_PX = 16;
 const POINTER_STEP_PX = 32;
 const LARGE_KEY_STEP_PX = 64;
 const CLICK_SLOP_PX = 4;
-const DBLCLICK_DELAY_MS = 220;
+const DBLCLICK_DELAY_MS = 500;
 
 interface PaneResizerProps {
   side: "left" | "right";
@@ -44,6 +44,7 @@ export function PaneResizer(props: PaneResizerProps) {
   let downPos: { x: number; y: number } | null = null;
   let dragged = false;
   let clickTimer: number | undefined;
+  let pendingDismiss: AbortController | null = null;
   const [menu, setMenu] = createSignal<ResizeMenuState | null>(null);
 
   const cancelPendingClick = () => {
@@ -51,6 +52,8 @@ export function PaneResizer(props: PaneResizerProps) {
       window.clearTimeout(clickTimer);
       clickTimer = undefined;
     }
+    pendingDismiss?.abort();
+    pendingDismiss = null;
   };
   onCleanup(cancelPendingClick);
 
@@ -112,8 +115,19 @@ export function PaneResizer(props: PaneResizerProps) {
             openMenuAt(anchorY, true);
             return;
           }
+          const dismiss = new AbortController();
+          pendingDismiss = dismiss;
+          window.addEventListener("pointerdown", cancelPendingClick, {
+            capture: true,
+            signal: dismiss.signal,
+          });
+          window.addEventListener("keydown", cancelPendingClick, {
+            capture: true,
+            signal: dismiss.signal,
+          });
+          window.addEventListener("blur", cancelPendingClick, { signal: dismiss.signal });
           clickTimer = window.setTimeout(() => {
-            clickTimer = undefined;
+            cancelPendingClick();
             openMenuAt(anchorY, false);
           }, DBLCLICK_DELAY_MS);
         }}

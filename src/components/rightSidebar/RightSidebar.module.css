@@ -236,7 +236,7 @@
   margin: 0 0 var(--space-1);
   padding: var(--space-2) var(--pad-row-x);
   border: 1px solid transparent;
-  border-radius: var(--right-sidebar-row-radius);
+  border-radius: var(--right-sidebar-row-radius, var(--radius-lg));
   corner-shape: var(--corner-shape, round);
   background: var(--bg-card-soft);
   font-size: var(--text-sm);
@@ -489,9 +489,15 @@
     --text-secondary: HighlightText;
     --text-muted: HighlightText;
     --text-muted-raised: HighlightText;
+    --warn: HighlightText;
+    --danger-text: HighlightText;
     --forced-indicator-fg: HighlightText;
     --forced-indicator-bg: Highlight;
     background: Highlight;
+    color: HighlightText;
+  }
+
+  .navRowActive :is(.navMetaWarn, .navQuiet, .navArrow, .gitIcon) {
     color: HighlightText;
   }
 
@@ -509,6 +515,8 @@
     --text-secondary: HighlightText;
     --text-muted: HighlightText;
     --text-muted-raised: HighlightText;
+    --warn: HighlightText;
+    --danger-text: HighlightText;
     --forced-indicator-fg: HighlightText;
     --forced-indicator-bg: Highlight;
     background: Highlight;

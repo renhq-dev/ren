@@ -118,7 +118,8 @@ it("offers a single-pointer width step and reset menu on click/contextmenu witho
     new MouseEvent("click", { bubbles: true, detail: 1, clientX: 260, clientY: 200 }),
   );
   expect(document.querySelector('[role="menu"][data-pane-resize-menu="left"]')).toBeNull();
-  await vi.advanceTimersByTimeAsync(100);
+  await vi.advanceTimersByTimeAsync(350);
+  expect(document.querySelector('[role="menu"][data-pane-resize-menu="left"]')).toBeNull();
   separator.dispatchEvent(
     new MouseEvent("pointerdown", { bubbles: true, clientX: 260, clientY: 200 }),
   );
@@ -126,7 +127,7 @@ it("offers a single-pointer width step and reset menu on click/contextmenu witho
     new MouseEvent("click", { bubbles: true, detail: 2, clientX: 260, clientY: 200 }),
   );
   separator.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-  await vi.advanceTimersByTimeAsync(300);
+  await vi.advanceTimersByTimeAsync(600);
   expect(document.querySelector('[role="menu"][data-pane-resize-menu="left"]')).toBeNull();
   expect(layout.resetPaneWidth).toHaveBeenCalledWith("left", { fromDoubleClick: true });
   layout.resetPaneWidth.mockClear();
@@ -137,7 +138,20 @@ it("offers a single-pointer width step and reset menu on click/contextmenu witho
   separator.dispatchEvent(
     new MouseEvent("click", { bubbles: true, detail: 1, clientX: 260, clientY: 200 }),
   );
-  await vi.advanceTimersByTimeAsync(250);
+  await vi.advanceTimersByTimeAsync(150);
+  document.body.dispatchEvent(
+    new MouseEvent("pointerdown", { bubbles: true, clientX: 40, clientY: 40 }),
+  );
+  await vi.advanceTimersByTimeAsync(500);
+  expect(document.querySelector('[role="menu"][data-pane-resize-menu="left"]')).toBeNull();
+
+  separator.dispatchEvent(
+    new MouseEvent("pointerdown", { bubbles: true, clientX: 260, clientY: 200 }),
+  );
+  separator.dispatchEvent(
+    new MouseEvent("click", { bubbles: true, detail: 1, clientX: 260, clientY: 200 }),
+  );
+  await vi.advanceTimersByTimeAsync(520);
   const menu = document.querySelector<HTMLElement>('[role="menu"][data-pane-resize-menu="left"]');
   expect(menu).not.toBeNull();
   const items = [...menu!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
@@ -154,8 +168,15 @@ it("offers a single-pointer width step and reset menu on click/contextmenu witho
   expect(layout.resetPaneWidth).toHaveBeenCalledWith("left");
   expect(menu!.dataset.state).toBe("closed");
 
+  await vi.advanceTimersByTimeAsync(500);
+  expect(document.querySelector('[role="menu"][data-pane-resize-menu="left"]')).toBeNull();
+
   separator.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
-  expect(document.querySelector('[role="menu"][data-pane-resize-menu="left"]')).not.toBeNull();
+  const keyboardMenu = document.querySelector<HTMLElement>(
+    '[role="menu"][data-pane-resize-menu="left"]',
+  );
+  expect(keyboardMenu).not.toBeNull();
+  expect(keyboardMenu?.dataset.state).toBe("open");
 });
 
 it("keeps focus inside the width menu when Wider or Narrower reaches its limit", () => {

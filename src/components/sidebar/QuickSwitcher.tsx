@@ -211,6 +211,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     return current ? tabId(current) : undefined;
   };
   const emptyHint = createMemo(() => (props.isMobile ? null : messageSearchHint() || null));
+  let dialogEl: HTMLDivElement | undefined;
   let inputEl: HTMLInputElement | undefined;
   let clearEl: HTMLButtonElement | undefined;
   let closeEl: HTMLButtonElement | undefined;
@@ -219,12 +220,43 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
   let hoverGlide: HoverGlideHandle | undefined;
   let lastPointerPos: { x: number; y: number } | null = null;
   let openedFromEl: HTMLElement | null = null;
+  let lockedWithFocus = false;
 
   const resetScrollTop = () => {
     if (scrollEl) scrollEl.scrollTop = 0;
   };
 
+  createComputed(
+    on(
+      isActionLocked,
+      (locked) => {
+        if (!locked) return;
+        const active = document.activeElement;
+        if (dialogEl && active instanceof HTMLElement && dialogEl.contains(active)) {
+          lockedWithFocus = true;
+          if (active !== dialogEl) dialogEl.focus({ preventScroll: true });
+        }
+      },
+      { defer: true },
+    ),
+  );
+
   bindObserver(isActionLocked, () => hoverGlide?.reset());
+  bindObserver(
+    () => !isActionLocked() && props.open,
+    () => {
+      if (!lockedWithFocus) return;
+      lockedWithFocus = false;
+      const active = document.activeElement;
+      if (
+        (!active || active === document.body || active === dialogEl) &&
+        !(props.isMobile && isCoarsePointer())
+      ) {
+        inputEl?.focus({ preventScroll: true });
+      }
+    },
+    { defer: true },
+  );
 
   const liveItems = createMemo<readonly QuickSwitcherItem[]>(
     (prev) => (props.open && !deferredClose.pending() ? props.items : prev),
@@ -378,6 +410,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       () => props.open,
       (open) => {
         deferredClose.cancel();
+        lockedWithFocus = false;
         if (!open) return;
         resetScrollTop();
         batch(() => {
@@ -770,6 +803,9 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
 
   return (
     <Dialog
+      ref={(el) => {
+        dialogEl = el;
+      }}
       when={props.open}
       sheet={props.isMobile}
       surface={props.isMobile ? "opaque" : "glass"}

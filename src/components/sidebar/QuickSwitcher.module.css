@@ -116,11 +116,6 @@
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
-
-  .historyRow[aria-disabled="true"] {
-    opacity: 1;
-    color: GrayText;
-  }
 }
 
 @media (any-hover: hover) {
@@ -252,6 +247,14 @@
 .historyRow[aria-disabled="true"] {
   opacity: 0.45;
   cursor: default;
+}
+
+@media (forced-colors: active) {
+  .historyRow[aria-disabled="true"] {
+    --surface-muted-ink: GrayText;
+    opacity: 1;
+    color: GrayText;
+  }
 }
 
 .historyIcon {
