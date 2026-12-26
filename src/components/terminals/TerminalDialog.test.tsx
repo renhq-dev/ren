@@ -1422,4 +1422,36 @@ describe("TerminalDialog phone switcher", () => {
       "Home~",
     ]);
   });
+
+  it("keeps the TerminalLocationMenu host rail presence and slots stable while open", () => {
+    const { dialog, setOnlineHosts } = openDialog(false, "t1", {
+      local: [term("t1", { title: "dev" })],
+      onlineHosts: [],
+    });
+    const createBtn = dialog.querySelector<HTMLButtonElement>('button[aria-label="New terminal"]')!;
+    const hostRail = () => document.querySelector("[data-terminal-host-picker]");
+    const hostTabs = () => [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-terminal-host-picker] [role="radio"]'),
+    ];
+
+    createBtn.click();
+    expect(hostRail()).toBeNull();
+
+    const twoHosts = buildHostOptions({
+      primaryLabel: "Mac Studio",
+      remoteHosts: [{ serverId: "srv_gpu", label: "GPU Box" }],
+    });
+    setOnlineHosts(twoHosts);
+    expect(hostRail()).toBeNull();
+
+    createBtn.click();
+    createBtn.click();
+    expect(hostTabs().map((el) => el.textContent)).toEqual(["Mac Studio", "GPU Box"]);
+    expect(hostTabs()[1]?.disabled).toBe(false);
+
+    setOnlineHosts([]);
+    expect(hostTabs().map((el) => el.textContent)).toEqual(["Mac Studio", "GPU Box"]);
+    expect(hostTabs()[0]?.disabled).toBe(false);
+    expect(hostTabs()[1]?.disabled).toBe(true);
+  });
 });

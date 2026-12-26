@@ -22,6 +22,7 @@ import {
   revealSelectedInColumn,
   type DraftHostPicker,
 } from "../../lib/composer/locationTrigger";
+import { hostIdFromValue } from "../../lib/daemon/hostOptions";
 import { t } from "../../lib/i18n/runtime";
 import { preloadSoon } from "../../lib/idle";
 import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/keyGuards";
@@ -208,10 +209,27 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     onDone: finishPicker,
   });
   const inList = createMemo(() => flow.view().kind === "list");
-  const catalogResetKey = createMemo(() =>
-    [props.hostPicker?.value ?? "", props.catalog.hostId ?? "", Number(inList())].join("\0"),
+  const catalogHostKey = createMemo(() => {
+    const pickerHost = props.hostPicker ? hostIdFromValue(props.hostPicker.value) : null;
+    return [pickerHost ?? "", props.catalog.hostId ?? "", Number(inList())].join("\0");
+  });
+  const hasCatalogData = createMemo(
+    () => props.catalog.projectById.size > 0 || props.catalog.locationById.size > 0,
   );
-  const pickerCatalog = createOpenSnapshot(() => props.catalog, open, catalogResetKey);
+  const catalogFrozen = createMemo<{ key: string; frozen: boolean }>(
+    (prev) => {
+      const key = catalogHostKey();
+      if (!open()) return { key, frozen: false };
+      const keep = prev.key === key && prev.frozen;
+      return { key, frozen: keep || hasCatalogData() };
+    },
+    { key: "", frozen: false },
+  );
+  const pickerCatalog = createOpenSnapshot(
+    () => props.catalog,
+    () => catalogFrozen().frozen,
+    catalogHostKey,
+  );
   const pickerProjectId = createMemo(() => getLocationProjectId(props.location, pickerCatalog()));
 
   const projects = createMemo(() => buildProjectList(pickerCatalog(), query()));

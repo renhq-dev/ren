@@ -56,6 +56,7 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
       id: host.value,
       label: host.label,
       icon: hostTabIcon,
+      disabled: host.disabled,
     }));
   });
 

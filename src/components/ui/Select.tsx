@@ -53,6 +53,7 @@ interface SelectProps<O extends SelectOption> {
   groups?: readonly SelectGroup[] | undefined;
   placeholder?: string;
   disabled?: boolean | undefined;
+  keepRemoved?: boolean | undefined;
   invalid?: boolean;
   searchable?: boolean;
   searchLabel?: string;
@@ -105,12 +106,25 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
   const typed = createTypeahead();
 
   const liveOrdered = createMemo(() => orderSelectOptions(props.options, props.groups));
-  const ordered = createStableOrder({
+  const liveOptionValues = createMemo(() => {
+    if (!props.keepRemoved) return null;
+    const values = new Set<string>();
+    for (const option of liveOrdered()) values.add(option.value);
+    return values;
+  });
+  const pinnedOrdered = createStableOrder({
     items: liveOrdered,
     key: (option) => option.value,
     when: open,
     onAdd: "defer",
-    onRemove: "drop",
+    onRemove: () => (props.keepRemoved ? "keep" : "drop"),
+  });
+  const ordered = createMemo<readonly O[]>(() => {
+    const live = liveOptionValues();
+    if (!live || !open()) return pinnedOrdered();
+    return pinnedOrdered().map((option) =>
+      live.has(option.value) || option.disabled ? option : { ...option, disabled: true },
+    );
   });
   const visible = createMemo(() =>
     props.searchable ? filterSelectOptions(ordered(), query(), props.groups) : ordered(),

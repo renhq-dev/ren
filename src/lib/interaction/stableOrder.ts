@@ -6,7 +6,7 @@ export interface StableOrderOptions<T> {
   when: Accessor<boolean>;
   resetKey?: Accessor<unknown>;
   onAdd?: "defer" | "append";
-  onRemove?: "drop" | "keep";
+  onRemove?: "drop" | "keep" | Accessor<"drop" | "keep">;
 }
 
 interface StableOrderState<T> {
@@ -19,10 +19,11 @@ interface StableOrderState<T> {
 
 export function createStableOrder<T>(options: StableOrderOptions<T>): Accessor<readonly T[]> {
   const onAdd = options.onAdd ?? "defer";
-  const onRemove = options.onRemove ?? "drop";
 
   const state = createMemo<StableOrderState<T>>((prev) => {
     const active = options.when();
+    const onRemove =
+      typeof options.onRemove === "function" ? options.onRemove() : (options.onRemove ?? "drop");
     const hasResetKey = options.resetKey !== undefined;
     const nextResetKey = hasResetKey ? options.resetKey?.() : undefined;
     const currentItems = options.items();

@@ -1159,4 +1159,77 @@ describe("QuickSwitcher search", () => {
       delete (Element.prototype as Partial<Element>).scrollIntoView;
     }
   });
+
+  it("recomputes phone disambiguation when a live title rename creates a collision while open", () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const [secondTitle, setSecondTitle] = createSignal("Test");
+    const items = (): QuickSwitcherItem[] => [
+      {
+        kind: "thread",
+        key: "thread:a",
+        title: "Review",
+        detail: "ren / feat-auth",
+        keywords: [],
+        threadId: "a",
+        shortId: null,
+        parentTitle: null,
+        branch: "feat-auth",
+        status: "idle",
+        model: null,
+        harness: "codex",
+        latestActivityAt: "2026-12-14T12:00:00.000Z",
+      },
+      {
+        kind: "thread",
+        key: "thread:b",
+        title: secondTitle(),
+        detail: "ren / feat-billing",
+        keywords: [],
+        threadId: "b",
+        shortId: null,
+        parentTitle: null,
+        branch: "feat-billing",
+        status: "idle",
+        model: null,
+        harness: "codex",
+        latestActivityAt: "2026-12-14T11:00:00.000Z",
+      },
+    ];
+    try {
+      dispose = render(
+        () => (
+          <QuickSwitcher
+            open
+            isMobile
+            items={items()}
+            currentThreadId={null}
+            history={{
+              client: null,
+              onResume: async () => "",
+              onRestore: async () => null,
+              onImport: async () => "",
+              onOpenThread: () => {},
+              onOpenWorktree: () => {},
+            }}
+            onClose={() => {}}
+            onSelect={() => {}}
+          />
+        ),
+        document.body,
+      );
+
+      const rowTexts = () =>
+        [...document.querySelectorAll<HTMLButtonElement>('[role="option"][data-thread-row]')].map(
+          (el) => el.textContent ?? "",
+        );
+      expect(rowTexts()[0]).not.toContain(", feat-auth");
+      expect(rowTexts()[1]).not.toContain(", feat-billing");
+
+      setSecondTitle("Review");
+      expect(rowTexts()[0]).toContain(", feat-auth");
+      expect(rowTexts()[1]).toContain(", feat-billing");
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
 });

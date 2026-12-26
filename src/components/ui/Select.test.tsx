@@ -474,4 +474,49 @@ describe("Select keyboard", () => {
     press("ArrowDown");
     expect(optionTexts()).toEqual(["New Top", "Gamma", "Beta (updated)"]);
   });
+
+  it("keeps removed options in disabled slots when keepRemoved is set so lower options stay pinned", () => {
+    const [options, setOptions] = createSignal([
+      { value: "mac", label: "Mac" },
+      { value: "build", label: "Build" },
+      { value: "lab", label: "Lab" },
+    ]);
+    const onChange = vi.fn();
+    dispose = render(
+      () => (
+        <Select aria-label="Host" value="mac" options={options()} keepRemoved onChange={onChange} />
+      ),
+      document.body,
+    );
+
+    const trigger = document.body.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+    const rows = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+
+    trigger.click();
+    expect(rows().map((el) => el.textContent)).toEqual(["Mac", "Build", "Lab"]);
+
+    setOptions([
+      { value: "mac", label: "Mac" },
+      { value: "lab", label: "Lab" },
+    ]);
+    expect(rows().map((el) => el.textContent)).toEqual(["Mac", "Build", "Lab"]);
+    expect(rows()[1]?.getAttribute("aria-disabled")).toBe("true");
+    rows()[1]?.click();
+    expect(onChange).not.toHaveBeenCalled();
+
+    setOptions([
+      { value: "mac", label: "Mac" },
+      { value: "build", label: "Build" },
+      { value: "lab", label: "Lab" },
+    ]);
+    expect(rows()[1]?.getAttribute("aria-disabled")).toBeNull();
+
+    setOptions([
+      { value: "mac", label: "Mac" },
+      { value: "lab", label: "Lab" },
+    ]);
+    trigger.click();
+    trigger.click();
+    expect(rows().map((el) => el.textContent)).toEqual(["Mac", "Lab"]);
+  });
 });

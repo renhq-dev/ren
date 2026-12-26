@@ -49,6 +49,7 @@ import { messageSearchHint } from "../../lib/interaction/keyboardShortcuts";
 import {
   claimsQuickSwitcherFocus,
   defersQuickSwitcherClose,
+  disambiguateVisibleForPhone,
   searchQuickSwitcher,
   type QuickSwitcherAction,
   type QuickSwitcherGroup,
@@ -246,17 +247,16 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
   const groups = createMemo<ReturnType<typeof searchQuickSwitcher>>((prev) => {
     if (!props.open || deferredClose.pending()) return prev;
     const byKey = liveItemsByKey();
-    return pinnedGroups().map((group) => ({
+    const refreshed = pinnedGroups().map((group) => ({
       id: group.id,
       label: resolveGroupLabel(group, byKey),
       items: group.items.map((pinned) => {
         const fresh = byKey.get(pinned.key);
-        if (!fresh) return pinned;
-        return pinned.compactDetail !== undefined && fresh.compactDetail === undefined
-          ? { ...fresh, compactDetail: pinned.compactDetail }
-          : fresh;
+        if (fresh) return fresh;
+        return pinned.compactDetail == null ? pinned : { ...pinned, compactDetail: null };
       }),
     }));
+    return disambiguateVisibleForPhone(refreshed);
   }, []);
   const results = createMemo(() => groups().flatMap((group) => group.items));
   const activeItem = createMemo<QuickSwitcherItem | undefined>(

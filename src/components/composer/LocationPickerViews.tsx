@@ -116,6 +116,7 @@ export function LocationHostSelect(props: LocationHostSelectProps) {
           <Select
             value={hostPicker().value}
             options={hostPicker().options}
+            keepRemoved
             aria-label={t("composer.location.host")}
             class={styles.hostSelect}
             icon={() => (

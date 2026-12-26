@@ -1390,4 +1390,195 @@ describe("NewThreadLocationBar", () => {
     trigger.click();
     expect(menuRows().map((el) => el.textContent)).toEqual(["Mac Studio", "Alpha Box", "GPU Box"]);
   });
+
+  it("does not recapture catalog when a peer connects on primary, and waits for initial remote catalog before freezing", () => {
+    stubAnimate();
+    const baseProjects = [
+      {
+        projectId: "alpha",
+        projectDisplayName: "alpha",
+        projectRootPath: "/Users/h/alpha",
+        projectKind: "non_git",
+      },
+      {
+        projectId: "beta",
+        projectDisplayName: "beta",
+        projectRootPath: "/Users/h/beta",
+        projectKind: "non_git",
+      },
+    ] as unknown as RenProject[];
+    const baseWorkspaces = [
+      {
+        id: "alpha-root",
+        projectId: "alpha",
+        projectDisplayName: "alpha",
+        projectRootPath: "/Users/h/alpha",
+        projectKind: "non_git",
+        name: "alpha",
+        workspaceKind: "directory",
+        workspaceDirectory: "/Users/h/alpha",
+      },
+      {
+        id: "beta-root",
+        projectId: "beta",
+        projectDisplayName: "beta",
+        projectRootPath: "/Users/h/beta",
+        projectKind: "non_git",
+        name: "beta",
+        workspaceKind: "directory",
+        workspaceDirectory: "/Users/h/beta",
+      },
+    ] as unknown as RenWorkspace[];
+    const primaryInitial = buildNewThreadCatalog(baseProjects, baseWorkspaces, [
+      { id: "t1", workspaceId: "alpha-root", updatedAt: "2026-12-13T12:00:00.000Z" },
+      { id: "t2", workspaceId: "beta-root", updatedAt: "2026-12-13T11:00:00.000Z" },
+    ] as unknown as RenAgent[]);
+    const primarySwapped = buildNewThreadCatalog(baseProjects, baseWorkspaces, [
+      { id: "t1", workspaceId: "alpha-root", updatedAt: "2026-12-13T12:00:00.000Z" },
+      { id: "t2", workspaceId: "beta-root", updatedAt: "2026-12-13T15:00:00.000Z" },
+    ] as unknown as RenAgent[]);
+    const emptyRemote = buildNewThreadCatalog([], [], [], "srv_gpu");
+    const loadedRemote = buildNewThreadCatalog(
+      [
+        {
+          projectId: "gpu-a",
+          projectDisplayName: "gpu-a",
+          projectRootPath: "/srv/gpu-a",
+          projectKind: "non_git",
+        },
+        {
+          projectId: "gpu-b",
+          projectDisplayName: "gpu-b",
+          projectRootPath: "/srv/gpu-b",
+          projectKind: "non_git",
+        },
+      ] as unknown as RenProject[],
+      [
+        {
+          id: "gpu-a-root",
+          projectId: "gpu-a",
+          projectDisplayName: "gpu-a",
+          projectRootPath: "/srv/gpu-a",
+          projectKind: "non_git",
+          name: "gpu-a",
+          workspaceKind: "directory",
+          workspaceDirectory: "/srv/gpu-a",
+        },
+        {
+          id: "gpu-b-root",
+          projectId: "gpu-b",
+          projectDisplayName: "gpu-b",
+          projectRootPath: "/srv/gpu-b",
+          projectKind: "non_git",
+          name: "gpu-b",
+          workspaceKind: "directory",
+          workspaceDirectory: "/srv/gpu-b",
+        },
+      ] as unknown as RenWorkspace[],
+      [
+        { id: "g1", workspaceId: "gpu-a-root", updatedAt: "2026-12-13T12:00:00.000Z" },
+        { id: "g2", workspaceId: "gpu-b-root", updatedAt: "2026-12-13T11:00:00.000Z" },
+      ] as unknown as RenAgent[],
+      "srv_gpu",
+    );
+    const swappedRemote = buildNewThreadCatalog(
+      [
+        {
+          projectId: "gpu-a",
+          projectDisplayName: "gpu-a",
+          projectRootPath: "/srv/gpu-a",
+          projectKind: "non_git",
+        },
+        {
+          projectId: "gpu-b",
+          projectDisplayName: "gpu-b",
+          projectRootPath: "/srv/gpu-b",
+          projectKind: "non_git",
+        },
+      ] as unknown as RenProject[],
+      [
+        {
+          id: "gpu-a-root",
+          projectId: "gpu-a",
+          projectDisplayName: "gpu-a",
+          projectRootPath: "/srv/gpu-a",
+          projectKind: "non_git",
+          name: "gpu-a",
+          workspaceKind: "directory",
+          workspaceDirectory: "/srv/gpu-a",
+        },
+        {
+          id: "gpu-b-root",
+          projectId: "gpu-b",
+          projectDisplayName: "gpu-b",
+          projectRootPath: "/srv/gpu-b",
+          projectKind: "non_git",
+          name: "gpu-b",
+          workspaceKind: "directory",
+          workspaceDirectory: "/srv/gpu-b",
+        },
+      ] as unknown as RenWorkspace[],
+      [
+        { id: "g1", workspaceId: "gpu-a-root", updatedAt: "2026-12-13T12:00:00.000Z" },
+        { id: "g2", workspaceId: "gpu-b-root", updatedAt: "2026-12-13T16:00:00.000Z" },
+      ] as unknown as RenAgent[],
+      "srv_gpu",
+    );
+
+    const [catalog, setCatalog] = createSignal(primaryInitial);
+    const [peerOnline, setPeerOnline] = createSignal(false);
+    const [hostVal, setHostVal] = createSignal(PRIMARY_HOST_VALUE);
+
+    dispose = render(
+      () => (
+        <NewThreadLocationBar
+          catalog={catalog()}
+          location={null}
+          chosenLocation={null}
+          worktreeOptions={null}
+          draftWorktreeOptions={null}
+          defaultBaseBranch={() => "main"}
+          host={OFFLINE_HOST}
+          hostPicker={
+            peerOnline()
+              ? hosts((next) => {
+                  setHostVal(next);
+                  setCatalog(next === "srv_gpu" ? emptyRemote : primarySwapped);
+                }, hostVal())
+              : null
+          }
+          connected
+          isMobile={false}
+          onSelectLocation={() => {}}
+        />
+      ),
+      document.body,
+    );
+
+    const projectNames = () =>
+      [...must(picker() ?? undefined, "picker").querySelectorAll<HTMLButtonElement>("button")]
+        .filter((b) => /^(alpha|beta|gpu-a|gpu-b)/.test(b.textContent ?? ""))
+        .map((b) => (b.textContent ?? "").replace(/(~\/|\/).*$/, ""));
+
+    openTarget();
+    expect(projectNames()).toEqual(["alpha", "beta"]);
+
+    setCatalog(primarySwapped);
+    setPeerOnline(true);
+    expect(projectNames()).toEqual(["alpha", "beta"]);
+
+    const gpuRadio = [
+      ...must(picker() ?? undefined, "picker").querySelectorAll<HTMLButtonElement>(
+        '[data-host-picker] [role="radio"]',
+      ),
+    ].find((el) => el.textContent?.includes("GPU Box"));
+    must(gpuRadio, "GPU Box tab").click();
+    expect(projectNames()).toEqual([]);
+
+    setCatalog(loadedRemote);
+    expect(projectNames()).toEqual(["gpu-a", "gpu-b"]);
+
+    setCatalog(swappedRemote);
+    expect(projectNames()).toEqual(["gpu-a", "gpu-b"]);
+  });
 });

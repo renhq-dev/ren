@@ -1,12 +1,12 @@
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
-import { hostIdFromValue } from "../daemon/hostOptions";
+import { hostIdFromValue, PRIMARY_HOST_VALUE, type HostOption } from "../daemon/hostOptions";
 import { t } from "../i18n/runtime";
 import { ignoreHeldKey } from "../interaction/heldEnter";
 import { isImeKeyEvent, isKeyboardActivation } from "../interaction/keyGuards";
 import { isMac } from "../interaction/keyboardShortcuts";
 import { createPressToggle } from "../interaction/pressToggle";
 import { MENU_ITEMS } from "../interaction/rovingFocus";
-import { createOpenSnapshot } from "../interaction/stableOrder";
+import { createOpenSnapshot, createStableOrder } from "../interaction/stableOrder";
 import { createDelayedPending } from "../pending";
 import { isCoarsePointer } from "../platform/media";
 import { touchKeyboardOpen } from "../platform/viewport";
@@ -132,14 +132,31 @@ export function createTerminalViewController<TSignIn>(
     const id = store.activeId();
     return id ? store.hostLabelFor(id) : null;
   });
-  const pickerHosts = createMemo(() => store.onlineHosts());
+  const pickerOpen = () => actions.picker() !== null;
+  const pinnedPickerHosts = createStableOrder({
+    items: () => store.onlineHosts(),
+    key: (host) => host.value,
+    when: pickerOpen,
+    onAdd: "defer",
+    onRemove: "keep",
+  });
+  const pickerHosts = createMemo<readonly HostOption[]>(() => {
+    if (!pickerOpen()) return pinnedPickerHosts();
+    const liveValues = new Set<string>();
+    for (const host of store.onlineHosts()) liveValues.add(host.value);
+    return pinnedPickerHosts().map((host) => {
+      const online =
+        host.value === PRIMARY_HOST_VALUE ? store.connected() : liveValues.has(host.value);
+      return online || host.disabled ? host : { ...host, disabled: true };
+    });
+  });
   const pickerHostId = createMemo(() => {
     const value = actions.pickerHost();
-    return pickerHosts().some((h) => h.value === value) ? hostIdFromValue(value) : null;
+    return store.onlineHosts().some((h) => h.value === value) ? hostIdFromValue(value) : null;
   });
   const pickerSections = createOpenSnapshot(
     () => store.locations(pickerHostId()),
-    () => actions.picker() !== null,
+    pickerOpen,
     pickerHostId,
   );
   const currentLocation = createMemo(() => {

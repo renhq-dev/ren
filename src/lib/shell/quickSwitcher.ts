@@ -924,7 +924,7 @@ function resolveGenericCompactDetails(items: readonly QuickSwitcherItem[]): Map<
   return compactSharedPrefixes(raw, fallbackByKey);
 }
 
-function disambiguateVisibleForPhone(groups: QuickSwitcherGroup[]): QuickSwitcherGroup[] {
+export function disambiguateVisibleForPhone(groups: QuickSwitcherGroup[]): QuickSwitcherGroup[] {
   const visible = groups.flatMap((group) => group.items);
   const byTitle = new Map<string, QuickSwitcherItem[]>();
   for (const item of visible) {
