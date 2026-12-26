@@ -1,11 +1,19 @@
 import { createRoot, createSignal, untrack } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { HarnessKeyMode, HarnessKeyView } from "@ren/protocol/ren/credentials";
+import type { DaemonRpcClient } from "../daemon/daemonRpc";
 import { API_KEY_SPANS_LABEL, parseApiKeySpans, serializeApiKeySpans } from "./apiKeyFallback";
 import {
   resetRegisteredAlternateAccounts,
   setRegisteredAlternateAccounts,
 } from "../harnesses/accountRegistry";
-import { createAntigravityKeyStore, createClaudeKeyStore, type ApiKeyThread } from "./apiKeyStore";
+import {
+  createAntigravityKeyStore,
+  createClaudeKeyStore,
+  createModeSwitch,
+  findExhaustedQuotaWindow,
+  type ApiKeyThread,
+} from "./apiKeyStore";
 import { fakeKeyHost, type FakeKeyState } from "../../test/fakeKeyHost";
 import type { UsageReportEntry } from "./usageReconcile";
 
@@ -449,5 +457,291 @@ describe("apiKeyStore", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("handles NaN resetsAt ordering, overlapping modeSwitch races, host-switch isolation, and removeKey restart gap", async () => {
+    const drainMicrotasks = async () => {
+      for (let i = 0; i < 8; i++) await Promise.resolve();
+    };
+    const reports: UsageReportEntry[] = [
+      {
+        id: "antigravity:1",
+        sourceId: "antigravity",
+        sourceLabel: "Antigravity",
+        account: {},
+        fetchedAt: "2026-12-18T11:00:00.000Z",
+        report: {
+          status: "available",
+          windows: [
+            {
+              id: "gemini-null",
+              label: "Gemini · Null",
+              remainingPct: 0,
+              resetsAt: null,
+              tone: "default",
+            },
+            {
+              id: "gemini-invalid",
+              label: "Gemini · Invalid",
+              remainingPct: 0,
+              resetsAt: "bad-date",
+              tone: "default",
+            },
+            {
+              id: "gemini-valid",
+              label: "Gemini · Valid",
+              remainingPct: 0,
+              resetsAt: "2026-12-19T00:00:00.000Z",
+              tone: "default",
+            },
+          ],
+        },
+      } as unknown as UsageReportEntry,
+    ];
+    expect(findExhaustedQuotaWindow(reports, START)).toEqual({
+      windowId: "gemini-valid",
+      resetsAt: "2026-12-19T00:00:00.000Z",
+    });
+
+    const invalidOnly: UsageReportEntry[] = [
+      {
+        id: "antigravity:2",
+        sourceId: "antigravity",
+        sourceLabel: "Antigravity",
+        account: {},
+        fetchedAt: "2026-12-18T11:00:00.000Z",
+        report: {
+          status: "available",
+          windows: [
+            {
+              id: "gemini-invalid",
+              label: "Gemini · Invalid",
+              remainingPct: 0,
+              resetsAt: "bad-date",
+              tone: "default",
+            },
+          ],
+        },
+      } as unknown as UsageReportEntry,
+    ];
+    expect(findExhaustedQuotaWindow(invalidOnly, START)).toEqual({
+      windowId: "gemini-invalid",
+      resetsAt: null,
+    });
+
+    const plan1 = Promise.withResolvers<{ restart: number; busy: number }>();
+    const plan2 = Promise.withResolvers<{ restart: number; busy: number }>();
+    let planCalls = 0;
+    const switchedTargets: HarnessKeyMode[] = [];
+    const ms = createRoot((d) => {
+      disposers.push(d);
+      return createModeSwitch({
+        planModeSwitch: () => (++planCalls === 1 ? plan1.promise : plan2.promise),
+        switchMode: async (target) => {
+          switchedTargets.push(target);
+        },
+        busy: () => false,
+        switchFailure: () => null,
+        retrySwitch: async () => {},
+      });
+    });
+    const r1 = ms.request("key");
+    const r2 = ms.request("subscription");
+    plan2.resolve({ restart: 2, busy: 0 });
+    await r2;
+    expect(ms.busy()).toBe(true);
+    expect(ms.pending()).toEqual({ target: "subscription", restart: 2, busy: 0 });
+    plan1.resolve({ restart: 0, busy: 0 });
+    await r1;
+    expect(ms.busy()).toBe(false);
+    expect(ms.pending()).toEqual({ target: "subscription", restart: 2, busy: 0 });
+    expect(switchedTargets).toEqual([]);
+
+    const plan3 = Promise.withResolvers<{ restart: number; busy: number }>();
+    const ms2 = createRoot((d) => {
+      disposers.push(d);
+      return createModeSwitch({
+        planModeSwitch: () => plan3.promise,
+        switchMode: async (target) => {
+          switchedTargets.push(target);
+        },
+        busy: () => false,
+        switchFailure: () => null,
+        retrySwitch: async () => {},
+      });
+    });
+    const r3 = ms2.request("key");
+    ms2.cancel();
+    plan3.resolve({ restart: 3, busy: 1 });
+    await r3;
+    expect(ms2.pending()).toBeNull();
+    expect(ms2.busy()).toBe(false);
+    expect(switchedTargets).toEqual([]);
+
+    const hostASaveCalls: string[] = [];
+    const hostBSaveCalls: string[] = [];
+    const hostAGate = Promise.withResolvers<HarnessKeyView>();
+    const hostA = {
+      admin: {
+        invokePluginRpc: async (_p: string, method: string, raw: unknown) => {
+          const input = raw as { apiKey?: string };
+          if (method === "save") {
+            hostASaveCalls.push(input.apiKey ?? "");
+            return hostAGate.promise;
+          }
+          return { hasKey: true, hint: "…AAA1", mode: "subscription", keySince: null };
+        },
+      } as DaemonRpcClient,
+    };
+    const hostB = {
+      admin: {
+        invokePluginRpc: async (_p: string, method: string, raw: unknown) => {
+          const input = raw as { apiKey?: string };
+          if (method === "save") hostBSaveCalls.push(input.apiKey ?? "");
+          return { hasKey: false, hint: null, mode: "subscription", keySince: null };
+        },
+      } as DaemonRpcClient,
+    };
+    const [client, setClient] = createSignal<{ admin: DaemonRpcClient } | null>(hostA);
+    const isoStore = createRoot((d) => {
+      const s = createAntigravityKeyStore({
+        client,
+        connected: () => true,
+        listThreads: async () => [],
+        threads: () => [],
+        reports: () => [],
+        refreshThread: async () => {},
+        updateThreadLabels: async () => {},
+        refreshUsage: () => {},
+        sendText: async () => {},
+      });
+      disposers.push(() => {
+        s.dispose();
+        d();
+      });
+      return s;
+    });
+    await settle();
+    expect(isoStore.view()?.hint).toBe("…AAA1");
+    const saveOnA = isoStore.saveKey("AIzaHostA");
+    await drainMicrotasks();
+    expect(hostASaveCalls).toEqual(["AIzaHostA"]);
+    setClient(hostB);
+    await settle();
+    expect(isoStore.view()).toEqual({
+      hasKey: false,
+      hint: null,
+      mode: "subscription",
+      keySince: null,
+    });
+    hostAGate.resolve({ hasKey: true, hint: "…AAA2", mode: "subscription", keySince: null });
+    await expect(saveOnA).rejects.toThrow("Not connected to the primary host.");
+    expect(isoStore.view()?.hasKey).toBe(false);
+    const cancelledBeforeStart = isoStore.saveKey("AIzaQueued");
+    setClient(hostA);
+    await expect(cancelledBeforeStart).rejects.toThrow("Not connected to the primary host.");
+    expect(hostASaveCalls).toEqual(["AIzaHostA"]);
+    expect(hostBSaveCalls).toEqual([]);
+
+    const planGateA = Promise.withResolvers<readonly ApiKeyThread[]>();
+    let hostAMode: HarnessKeyMode = "subscription";
+    let hostBMode: HarnessKeyMode = "subscription";
+    const hostAModeCalls: HarnessKeyMode[] = [];
+    const hostBModeCalls: HarnessKeyMode[] = [];
+    const makePlanHost = (
+      hint: string,
+      getMode: () => HarnessKeyMode,
+      setMode: (m: HarnessKeyMode) => void,
+      calls: HarnessKeyMode[],
+    ) => ({
+      admin: {
+        invokePluginRpc: async (_p: string, method: string, raw: unknown) => {
+          const input = raw as { mode?: HarnessKeyMode };
+          if (method === "mode" && input.mode) {
+            calls.push(input.mode);
+            setMode(input.mode);
+            return {
+              hasKey: true,
+              hint,
+              mode: getMode(),
+              keySince: getMode() === "key" ? "2026-12-18T11:30:00.000Z" : null,
+              changed: true,
+            };
+          }
+          return { hasKey: true, hint, mode: getMode(), keySince: null };
+        },
+      } as DaemonRpcClient,
+    });
+    const planHostA = makePlanHost(
+      "…PLA1",
+      () => hostAMode,
+      (m) => (hostAMode = m),
+      hostAModeCalls,
+    );
+    const planHostB = makePlanHost(
+      "…PLB1",
+      () => hostBMode,
+      (m) => (hostBMode = m),
+      hostBModeCalls,
+    );
+    const [planClient, setPlanClient] = createSignal<{ admin: DaemonRpcClient } | null>(planHostA);
+    let planListCalls = 0;
+    const planModeSwitch = createRoot((d) => {
+      const s = createAntigravityKeyStore({
+        client: planClient,
+        connected: () => true,
+        listThreads: () => {
+          planListCalls++;
+          if (planListCalls === 1) return planGateA.promise;
+          return Promise.resolve([agyThread("t-b1", { status: "running" })]);
+        },
+        threads: () => [agyThread("t-b1", { status: "running" })],
+        reports: () => [],
+        refreshThread: async () => {},
+        updateThreadLabels: async () => {},
+        refreshUsage: () => {},
+        sendText: async () => {},
+      });
+      disposers.push(() => {
+        s.dispose();
+        d();
+      });
+      return createModeSwitch(s, { harnessLabel: "Antigravity" });
+    });
+    await settle();
+    const staleReq = planModeSwitch.request("key");
+    await drainMicrotasks();
+    setPlanClient(planHostB);
+    await settle();
+    planGateA.resolve([]);
+    await staleReq;
+    expect([hostBModeCalls, hostBMode, planModeSwitch.pending()]).toEqual([
+      [],
+      "subscription",
+      null,
+    ]);
+    await planModeSwitch.request("key");
+    expect(planModeSwitch.pending()).toEqual({ target: "key", restart: 1, busy: 1 });
+    setPlanClient(planHostA);
+    await settle();
+    expect(planModeSwitch.pending()).toBeNull();
+    await planModeSwitch.confirm();
+    expect([hostAModeCalls, hostBModeCalls]).toEqual([[], []]);
+
+    const refreshGate = Promise.withResolvers<void>();
+    const refreshed: string[] = [];
+    const race = setupAgy([agyThread("t-race")], withKey());
+    race.refreshThread.mockImplementation(async (id) => {
+      refreshed.push(`${id}:${race.server.mode}`);
+      if (refreshed.length === 1) await refreshGate.promise;
+    });
+    await settle();
+    const sw = race.store.switchMode("key");
+    await settle();
+    const rem = race.store.removeKey();
+    refreshGate.resolve();
+    await Promise.all([sw, rem]);
+    expect(refreshed).toEqual(["t-race:key", "t-race:subscription"]);
+    expect([race.store.busy(), race.store.switching()]).toEqual([false, false]);
   });
 });

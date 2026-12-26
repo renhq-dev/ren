@@ -318,4 +318,55 @@ describe("hostConfigStore", () => {
     unsubChanges();
     expect(subs[1]!.release).toHaveBeenCalledTimes(1);
   });
+
+  it("reports cancelPending accurately, preserves confirmed config on failed patches, and recovers on reconnect", async () => {
+    let rejectGet!: (err: Error) => void;
+    let resolveReconnectGet!: (res: { config: DaemonConfig }) => void;
+    const get = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ config: DaemonConfig }>((_, reject) => {
+            rejectGet = reject;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ config: DaemonConfig }>((resolve) => {
+            resolveReconnectGet = resolve;
+          }),
+      );
+    const patch = vi
+      .fn()
+      .mockResolvedValueOnce({ config: makeConfig({ appendSystemPrompt: "Saved" }) })
+      .mockRejectedValueOnce(new Error("patch failed"));
+    const client = { config: { get, patch } } as unknown as RenDaemonClient;
+    const store = createHostConfigStore(client);
+
+    expect(store.cancelPending()).toBe(false);
+    const pendingGet = store.capture();
+    expect(store.cancelPending()).toBe(true);
+    expect(store.cancelPending()).toBe(false);
+    rejectGet(new Error("disconnect"));
+    const stale = await pendingGet;
+    expect([stale.status, stale.isCurrent(), store.loaded(), store.error()]).toEqual([
+      "stale",
+      false,
+      false,
+      null,
+    ]);
+
+    await store.patch({ appendSystemPrompt: "Saved" });
+    await expect(store.patch({ appendSystemPrompt: "Broken" })).rejects.toThrow("patch failed");
+    expect([store.loaded(), store.config()?.appendSystemPrompt]).toEqual([true, "Saved"]);
+
+    const recovered = store.refresh();
+    resolveReconnectGet({ config: makeConfig({ appendSystemPrompt: "Recovered" }) });
+    await recovered;
+    expect([store.loaded(), store.config()?.appendSystemPrompt, store.error()]).toEqual([
+      true,
+      "Recovered",
+      null,
+    ]);
+  });
 });

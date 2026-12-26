@@ -512,4 +512,62 @@ describe("createSearchBarPresence", () => {
     setOpen(false);
     expect([bar.mounted(), bar.entered(), bar.exiting()]).toEqual([false, false, false]);
   });
+
+  it("handles huge queries, non-global/zero-length regexes, stale lastIndex, and fractional/non-positive counts", async () => {
+    const hugeQuery = "a".repeat(40_000);
+    expect(buildSearchPattern(hugeQuery)).toBeNull();
+    expect(findTextMatches(["a", hugeQuery], new RegExp(hugeQuery, "giu"))).toEqual([]);
+    expect(findTextMatches(["hello", " world"], /world/i)).toEqual([
+      { start: { chunk: 1, offset: 1 }, end: { chunk: 1, offset: 6 } },
+    ]);
+    const pat = buildSearchPattern("alpha")!;
+    pat.lastIndex = 10;
+    expect(findTextMatches(["alpha beta"], pat)).toEqual([
+      { start: { chunk: 0, offset: 0 }, end: { chunk: 0, offset: 5 } },
+    ]);
+    expect(findTextMatches([], /(?:)/g)).toEqual([]);
+    expect(findTextMatches(["abc"], /(?:)/g)).toEqual([]);
+    expect(findTextMatches(["aba"], /a*/g)).toEqual([
+      { start: { chunk: 0, offset: 0 }, end: { chunk: 0, offset: 1 } },
+      { start: { chunk: 0, offset: 2 }, end: { chunk: 0, offset: 3 } },
+    ]);
+
+    expect(nearestMatch([{ seq: 1, role: "assistant", count: 0 }], 1)).toBeNull();
+    expect(nearestMatch([{ seq: 1, role: "assistant", count: 0.5 }], 1)).toBeNull();
+    expect(
+      retainMatch([{ seq: 1, role: "assistant", count: 2 }], { seq: 1, occurrence: -3 }),
+    ).toEqual({ seq: 1, occurrence: 0 });
+    expect(
+      retainMatch(
+        [
+          { seq: 1, role: "assistant", count: 0.5 },
+          { seq: 2, role: "assistant", count: 2 },
+        ],
+        { seq: 1, occurrence: 0 },
+      ),
+    ).toEqual({ seq: 2, occurrence: 0 });
+
+    const collected = await collectSearchResults(
+      "q",
+      async () => ({
+        requestId: "r",
+        agentId: "a",
+        epoch: "e1",
+        locations: [
+          { seq: 1, role: "assistant" as const, count: 0 },
+          { seq: 2, role: "assistant" as const, count: 0.5 },
+          { seq: 3, role: "assistant" as const, count: 2.9 },
+        ],
+        nextCursor: Number.NaN,
+        error: null,
+      }),
+      () => true,
+    );
+    expect(collected).toEqual({
+      query: "q",
+      epoch: "e1",
+      locations: [{ seq: 3, role: "assistant", count: 2 }],
+      truncated: false,
+    });
+  });
 });

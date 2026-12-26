@@ -771,5 +771,49 @@ describe("createTerminalsStore", () => {
     expect(
       reduceTerminalSession(dedicated, { type: "created", terminalId: "t1", dedicated: true }),
     ).toEqual({ kind: "dedicated", threadId: "a1", terminalId: "t1" });
+
+    const steady = {
+      kind: "normal" as const,
+      threadId: "t1",
+      selectedId: "term-1",
+      pendingCascade: null,
+    };
+    expect(
+      reduceTerminalSession(steady, {
+        type: "resolve-cascade",
+        selectedId: "term-2",
+        clearCascade: true,
+      }),
+    ).toBe(steady);
+  });
+
+  it("classifies root-scope descendants as local with host isolation and clears creating state on disconnect during creation", async () => {
+    const rootScope: TerminalScope = { locationId: null, cwd: "/" };
+    const groups = partitionTerminals(
+      [
+        { id: "t1", name: "root", cwd: "/" },
+        { id: "t2", name: "sub", cwd: "/home/me/ren" },
+        { id: "srv_gpu:t3", name: "remote", cwd: "/home/me/ren" },
+        { id: "t4", name: "none", cwd: undefined },
+      ],
+      rootScope,
+    );
+    expect(ids(groups.local)).toEqual(["t1", "t2"]);
+    expect(ids(groups.other)).toEqual(["srv_gpu:t3", "t4"]);
+
+    const { api, store, setConnState } = setup();
+    let resolveCreate!: (value: { terminal: TerminalInfo | null; error: string | null }) => void;
+    api.createTerminal.mockReturnValueOnce(new Promise((resolve) => (resolveCreate = resolve)));
+    store.open();
+    const pending = store.create({ locationId: null, cwd: "/home/me/ren" });
+    expect(store.creating()).toBe(true);
+
+    setConnState("reconnecting");
+    expect([store.listState(), store.creating()]).toEqual(["offline", false]);
+
+    resolveCreate({ terminal: terminal("late-1", { cwd: "/home/me/ren" }), error: null });
+    await pending;
+    await Promise.resolve();
+    expect([store.creating(), store.activeId()]).toEqual([false, null]);
   });
 });

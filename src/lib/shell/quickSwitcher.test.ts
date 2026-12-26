@@ -610,4 +610,90 @@ describe("quickSwitcher", () => {
     );
     expect(find(pseudoItems, "folder:f1")?.detail).not.toBe("1 thread");
   });
+
+  it("avoids surrogate-pair splicing, preserves UTF-16 compact prefixes, respects astral word boundaries, and orders subagents deterministically", () => {
+    const isWellFormedUtf16 = (text: string) => {
+      for (let i = 0; i < text.length; i++) {
+        const code = text.charCodeAt(i);
+        if (code >= 0xd800 && code <= 0xdbff) {
+          const next = text.charCodeAt(i + 1);
+          if (next >= 0xdc00 && next <= 0xdfff) {
+            i++;
+            continue;
+          }
+          return false;
+        }
+        if (code >= 0xdc00 && code <= 0xdfff) return false;
+      }
+      return true;
+    };
+
+    const emojiItems = build({ agents: [makeThread("t-emoji", { title: "😀🤁" })] });
+    expect(searchQuickSwitcher(emojiItems, "🔁")).toEqual([]);
+
+    const astralBoundaryItems = build({
+      agents: [
+        makeThread("t-astral-mid", { title: "𠮷ren", updatedAt: at(5) }),
+        makeThread("t-word", { title: "fix ren", updatedAt: at(0) }),
+      ],
+    });
+    expect(
+      searchQuickSwitcher(astralBoundaryItems, "ren").flatMap((g) => g.items.map((i) => i.key)),
+    ).toEqual(["thread:t-word", "thread:t-astral-mid"]);
+
+    const compactItems = build({
+      agents: [
+        makeThread("t-a", { title: "Same", workspaceId: "wa" }),
+        makeThread("t-b", { title: "Same", workspaceId: "wb" }),
+      ],
+      workspaces: [
+        makeLocation("wa", { branch: "aaaaaaaaaaaaaaaaaaaa😀😀😀😀😀😀" }),
+        makeLocation("wb", { branch: "aaaaaaaaaaaaaaaaaaaa😀😀😀😀😀😁" }),
+      ],
+    });
+    const compactResults = searchQuickSwitcher(compactItems, "same").flatMap((g) => g.items);
+    expect(compactResults).toHaveLength(2);
+    for (const item of compactResults) {
+      expect(item.compactDetail).toBeTruthy();
+      expect(isWellFormedUtf16(item.compactDetail!)).toBe(true);
+    }
+
+    const root = makeThread("root", { title: "Root" });
+    const harnessItems = buildQuickSwitcherItems({
+      sections: buildSidebarSections([root], [], DEFAULT_SIDEBAR_STATE),
+      threadFolders: {},
+      catalog: buildNewThreadCatalog([], [], [root]),
+      harnessSubagentsFor: (id) =>
+        id === "root"
+          ? [
+              {
+                id: "s-b",
+                title: "Beta",
+                subtitle: null,
+                status: "running",
+                cwd: null,
+                provider: "claude",
+                model: null,
+                createdAt: at(0),
+              },
+              {
+                id: "s-a",
+                title: "Alpha",
+                subtitle: null,
+                status: "running",
+                cwd: null,
+                provider: "claude",
+                model: null,
+                createdAt: at(0),
+              },
+            ]
+          : [],
+      terminals: [],
+      hasRightSidebarContent: false,
+      hasGit: false,
+    });
+    expect(
+      searchQuickSwitcher(harnessItems.toReversed(), "", "root")[0]?.items.map((i) => i.key),
+    ).toEqual(searchQuickSwitcher(harnessItems, "", "root")[0]?.items.map((i) => i.key));
+  });
 });

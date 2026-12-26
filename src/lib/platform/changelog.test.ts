@@ -5,6 +5,7 @@ import {
   formatReleaseDate,
   markWhatsNewSeen,
   parseChangelogSections,
+  parseReleaseDate,
   resolvePostUpdateRelease,
   safeExternalHref,
   WHATS_NEW_SEEN_VERSION_KEY,
@@ -117,5 +118,56 @@ describe("changelog parser and URLs", () => {
 
     const aheadStorage = memoryStorage({ [WHATS_NEW_SEEN_VERSION_KEY]: "0.1.0" });
     expect(resolvePostUpdateRelease("0.3.0", META_020, aheadStorage)).toBeNull();
+  });
+
+  it("rejects multi-line headings, unsafe compareUrls, invalid leap/calendar dates, and adversarial version URLs linearly", () => {
+    expect(parseChangelogSections("## [unclosed\n### Added\n- item [bracket]\n")).toEqual([]);
+    expect(parseChangelogSections("## [0.2.0]\n\n[0.2.0]: javascript:alert(1)\n")).toEqual([
+      { label: "0.2.0", date: null, body: "", compareUrl: null },
+    ]);
+
+    const start = performance.now();
+    const sections = parseChangelogSections(`## [0.2.0]\n${"\n[".repeat(25_000)}`);
+    expect(sections).toHaveLength(1);
+    expect(performance.now() - start).toBeLessThan(1000);
+
+    for (const invalidDate of [
+      "2026-02-30",
+      "2026-02-29",
+      "1900-02-29",
+      "2026-13-01",
+      "2026-2-5",
+    ]) {
+      expect(parseReleaseDate(invalidDate), invalidDate).toBeNull();
+    }
+    expect(parseReleaseDate("2024-02-29")?.toISOString()).toBe("2024-02-29T00:00:00.000Z");
+    expect(parseReleaseDate("2000-02-29")?.toISOString()).toBe("2000-02-29T00:00:00.000Z");
+
+    for (const badVersion of [
+      "../0.2.0",
+      "0.2.0?x=1",
+      "0.2.0#evil",
+      "0.2.0\n#evil",
+      "0.2.0\0",
+      "0.2.0 javascript:alert(1)",
+      "__proto__",
+    ]) {
+      expect(changelogUrlForVersion(badVersion), badVersion).toBe(CHANGELOG_URL);
+    }
+    expect(changelogUrlForVersion("  v0.2.0  ")).toBe(`${CHANGELOG_URL}#v0.2.0`);
+
+    const throwing = {
+      getItem: () => {
+        throw new Error("read denied");
+      },
+      setItem: () => {
+        throw new Error("quota");
+      },
+      removeItem: () => {
+        throw new Error("remove denied");
+      },
+    };
+    expect(resolvePostUpdateRelease("0.2.0", META_020, throwing)).toBeNull();
+    expect(() => markWhatsNewSeen("0.2.0", throwing)).not.toThrow();
   });
 });

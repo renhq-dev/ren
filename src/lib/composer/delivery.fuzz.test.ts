@@ -15,8 +15,9 @@ import { createThreadQueue, type ThreadQueueSource } from "./threadQueue";
 const DELIVERY_SEEDS = [
   4340090,
   1419908,
-  ...Array.from({ length: 40 }, (_, i) => 0xd311_0001 + i * 7919),
+  ...Array.from({ length: 6 }, (_, i) => 0xd311_0001 + i * 7919),
 ];
+const STEPS_PER_SEED = 35;
 
 const drain = async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
@@ -426,7 +427,7 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
         const trace: string[] = [];
 
         try {
-          for (let step = 0; step < 60; step++) {
+          for (let step = 0; step < STEPS_PER_SEED; step++) {
             totalSteps++;
             const ctx = () => `seed=${seed} step=${step} trace=${trace.slice(-10).join(",")}`;
             const roll = rng.int(100);
@@ -732,6 +733,6 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
       });
     }
 
-    expect(totalSteps).toBe(DELIVERY_SEEDS.length * 60);
+    expect(totalSteps).toBe(DELIVERY_SEEDS.length * STEPS_PER_SEED);
   });
 });

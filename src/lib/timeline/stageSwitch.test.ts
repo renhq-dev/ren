@@ -1,6 +1,10 @@
 import { batch, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DaemonConnState } from "../daemon/daemon";
+import { makeTimelineEntry, makeTimelinePage } from "../../test/builders";
 import { createStageSwitch, STAGE_SETTLE_MS } from "./stageSwitch";
+import type { RawTimelinePageResult, TimelinePageFetchOptions } from "./timeline";
+import { createTimelineSession } from "./timelineSession";
 
 let dispose = () => {};
 beforeEach(() => vi.useFakeTimers());
@@ -248,5 +252,226 @@ describe("createStageSwitch", () => {
     expect([held.alpha(), held.beta()]).toEqual(["a1", 1]);
     s.load("b");
     expect([held.alpha(), held.beta()]).toEqual(["b1", 2]);
+  });
+
+  it("prevents cross-thread leakage with timelineSession, honors draft/none exits, keeps behind lock sticky until tail refetch succeeds, and leaks zero subscriptions", async () => {
+    const EPOCH = "e-stage";
+    type FakeAgent = { status: string };
+    const drain = async () => {
+      for (let i = 0; i < 12; i++) await Promise.resolve();
+    };
+    const makePage = (threadId: string, seqBase: number): RawTimelinePageResult<FakeAgent> =>
+      makeTimelinePage(
+        [
+          makeTimelineEntry(seqBase, { type: "user_message", text: `${threadId}:user-${seqBase}` }),
+          makeTimelineEntry(seqBase + 1, {
+            type: "assistant_message",
+            text: `${threadId}:reply-${seqBase + 1}`,
+          }),
+        ],
+        {
+          epoch: EPOCH,
+          startCursor: { epoch: EPOCH, seq: seqBase },
+          hasOlder: seqBase > 10,
+          agent: { status: "idle" },
+        },
+      );
+
+    const subs: Array<{
+      threadId: string;
+      released: boolean;
+      ready: PromiseWithResolvers<void>;
+      emit: (event: Record<string, unknown>, meta?: { seq?: number; seqStart?: number }) => void;
+    }> = [];
+    const requests: Array<{
+      threadId: string;
+      opts: TimelinePageFetchOptions;
+      settled: boolean;
+      resolve: (res: RawTimelinePageResult<FakeAgent>) => void;
+      reject: (err: Error) => void;
+    }> = [];
+    const frames: Array<() => void> = [];
+
+    const client = {
+      agents: {
+        ref: (threadId: string) => ({
+          timeline: {
+            subscribe: (handler: (ev: unknown) => void) => {
+              const ready = Promise.withResolvers<void>();
+              ready.promise.catch(() => {});
+              const entry = {
+                threadId,
+                released: false,
+                ready,
+                emit: (
+                  event: Record<string, unknown>,
+                  meta: { seq?: number; seqStart?: number } = {},
+                ) =>
+                  handler({
+                    agentId: threadId,
+                    event,
+                    epoch: EPOCH,
+                    timestamp: "2026-12-26T00:00:00.000Z",
+                    ...meta,
+                  }),
+              };
+              subs.push(entry);
+              return Object.assign(
+                () => {
+                  entry.released = true;
+                },
+                { ready: ready.promise },
+              );
+            },
+            refetch: (opts: TimelinePageFetchOptions) => {
+              const deferred = Promise.withResolvers<RawTimelinePageResult<FakeAgent>>();
+              const req = {
+                threadId,
+                opts,
+                settled: false,
+                resolve: (res: RawTimelinePageResult<FakeAgent>) => {
+                  if (req.settled) return;
+                  req.settled = true;
+                  deferred.resolve(res);
+                },
+                reject: (err: Error) => {
+                  if (req.settled) return;
+                  req.settled = true;
+                  deferred.reject(err);
+                },
+              };
+              requests.push(req);
+              return deferred.promise;
+            },
+          },
+        }),
+      },
+    } as never;
+
+    const [draftOpen, setDraftOpen] = createSignal(false);
+    const [selectedId, setSelectedId] = createSignal<string | null>("t1");
+    const [connState] = createSignal<DaemonConnState>("connected");
+    const { stage, session, stop } = createRoot((d) => {
+      const stage = createStageSwitch({
+        newThreadOpen: draftOpen,
+        selectedId,
+        isPending: () => false,
+        sentThreadId: () => null,
+        hasBooted: () => true,
+        reachable: () => true,
+        settled: () => true,
+      });
+      const session = createTimelineSession({
+        client: () => client,
+        clientEpoch: () => 1,
+        threadId: () => (draftOpen() ? null : selectedId()),
+        creating: () => false,
+        connState,
+        threadStatus: () => "idle",
+        refresh: () => null,
+        optimistic: () => undefined,
+        onTurnStatusChange: () => {},
+        onReadyChange: () => {},
+        onLiveMessages: () => {},
+        stage: stage.gate,
+        view: {
+          measure: () => Promise.resolve(),
+          reveal: (isCurrent, shown) => {
+            if (isCurrent()) shown();
+          },
+          stick: () => {},
+          reset: () => {},
+          follow: () => {},
+          grace: () => {},
+          holdOffset: (u) => u(),
+          holdReadingAnchor: (u) => u(),
+          sync: () => {},
+          write: () => {},
+          isStuck: () => true,
+          requestFrame: (cb) => {
+            frames.push(cb);
+            return frames.length;
+          },
+          cancelFrame: () => {},
+        },
+      });
+      return { stage, session, stop: d };
+    });
+
+    try {
+      await drain();
+      subs.forEach((s) => s.ready.resolve());
+      await drain();
+      requests
+        .filter((r) => r.threadId === "t1" && !r.settled)
+        .forEach((r) => r.resolve(makePage("t1", 10)));
+      await drain();
+      expect([
+        stage.presented().threadId,
+        session.renderedThreadId(),
+        session.ready(),
+        session.behind(),
+      ]).toEqual(["t1", "t1", true, false]);
+
+      const activeSub = subs.find((s) => !s.released && s.threadId === "t1")!;
+      activeSub.emit({ type: "subscription_restored" });
+      await drain();
+      requests
+        .filter((r) => r.threadId === "t1" && !r.settled)
+        .forEach((r) => r.reject(new Error("tail fail")));
+      await drain();
+      expect(session.behind()).toBe(true);
+
+      activeSub.emit(
+        { type: "timeline", item: { type: "assistant_message", text: "t1:delta" } },
+        { seq: 50, seqStart: 50 },
+      );
+      while (frames.length) frames.shift()?.();
+      await drain();
+      expect(session.behind()).toBe(true);
+
+      setSelectedId("t2");
+      await drain();
+      subs.forEach((s) => s.ready.resolve());
+      await drain();
+      requests
+        .filter((r) => r.threadId === "t2" && !r.settled)
+        .forEach((r) => r.resolve(makePage("t2", 10)));
+      await drain();
+      expect(session.renderedThreadId()).toBe("t2");
+      expect(session.items().every((it) => it.text?.startsWith("t2:"))).toBe(true);
+      expect(subs.filter((s) => !s.released).length).toBeLessThanOrEqual(1);
+
+      setDraftOpen(true);
+      expect(stage.presented().kind).toBe("draft");
+      setDraftOpen(false);
+      setSelectedId(null);
+      expect(stage.presented().kind).toBe("none");
+
+      setSelectedId("t1");
+      await drain();
+      expect([session.renderedThreadId(), session.behind()]).toEqual(["t1", true]);
+      for (let guard = 0; guard < 4; guard++) {
+        subs.forEach((s) => s.ready.resolve());
+        await drain();
+        requests
+          .filter((r) => r.threadId === "t1" && !r.settled)
+          .forEach((r) => {
+            const seqStart =
+              r.opts.direction === "before" && r.opts.cursor
+                ? Math.max(1, r.opts.cursor.seq - 10)
+                : 20;
+            r.resolve(makePage("t1", seqStart));
+          });
+        await drain();
+      }
+      expect([session.behind(), session.items().every((it) => it.text?.startsWith("t1:"))]).toEqual(
+        [false, true],
+      );
+    } finally {
+      session.dispose();
+      stop();
+    }
+    expect(subs.every((s) => s.released)).toBe(true);
   });
 });

@@ -10,8 +10,11 @@ import {
   restoreFailedSend,
   restoreRejectedSend,
   serializeDrafts,
+  trimWithMentions,
   type NewThreadDraftSource,
+  type ThreadDraft,
 } from "./composerDrafts";
+import type { DraftMentionBinding } from "./mentions";
 import { attachFiles, attachImages } from "./fileAttachments";
 import type * as FileAttachmentsModule from "./fileAttachments";
 import type { ImageAttachment } from "./images";
@@ -649,5 +652,161 @@ describe("composer draft persistence", () => {
       stop();
     }
     expect(parseSavedDrafts(store.get("ren.drafts.v1") ?? null).a).toBeUndefined();
+  });
+
+  it("rejects prototype-polluting keys and preserves UTF-16 surrogate pairs when truncating saved drafts", () => {
+    const isWellFormedUtf16 = (text: string) => {
+      for (let i = 0; i < text.length; i++) {
+        const code = text.charCodeAt(i);
+        if (code >= 0xd800 && code <= 0xdbff) {
+          const next = text.charCodeAt(i + 1);
+          if (next >= 0xdc00 && next <= 0xdfff) {
+            i++;
+            continue;
+          }
+          return false;
+        }
+        if (code >= 0xdc00 && code <= 0xdfff) return false;
+      }
+      return true;
+    };
+
+    const raw = JSON.stringify({
+      constructor: "bad",
+      toString: "worse",
+      hasOwnProperty: "nope",
+      ok: `${"a".repeat(32_767)}😀overflow`,
+    }).replace('{"constructor":', '{"__proto__":"pollute","constructor":');
+    const parsed = parseSavedDrafts(raw);
+    expect(Object.keys(parsed)).toEqual(["ok"]);
+    expect(parsed.ok?.length).toBe(32_767);
+    expect(isWellFormedUtf16(parsed.ok ?? "")).toBe(true);
+    expect(typeof parsed.toString).toBe("function");
+
+    const serialized = serializeDrafts({
+      __proto__: { text: "nope" },
+      constructor: { text: "nope" },
+      ok: { text: `${"b".repeat(32_767)}🚀tail` },
+    });
+    const roundtripped = parseSavedDrafts(serialized);
+    expect(Object.keys(roundtripped)).toEqual(["ok"]);
+    expect(roundtripped.ok?.length).toBe(32_767);
+    expect(isWellFormedUtf16(roundtripped.ok ?? "")).toBe(true);
+  });
+
+  it("drops corrupt mention ranges across draft operations and preserves earlier failedSend across double rejections", () => {
+    const text = "@Alpha @Beta";
+    const badBindings: DraftMentionBinding[] = [
+      { start: 7, end: 12, label: "Beta", threadId: "b1" },
+      { start: 0.5, end: 6.5, label: "Alpha", threadId: "float" },
+      { start: 0, end: 6, label: "Alpha", threadId: "a1" },
+      { start: 0, end: 6, label: "Alpha", threadId: "a2-dup" },
+      { start: 0, end: 1, label: "", threadId: "empty" },
+      { start: -1, end: 3, label: "No", threadId: "neg" },
+    ];
+    const expectedClean: DraftMentionBinding[] = [
+      { start: 0, end: 6, label: "Alpha", threadId: "a1" },
+      { start: 7, end: 12, label: "Beta", threadId: "b1" },
+    ];
+    expect(trimWithMentions(text, badBindings)).toEqual({ text, mentions: expectedClean });
+    expect(joinDrafts({ text, mentions: badBindings }, { text: "   ", mentions: [] })).toEqual({
+      text,
+      mentions: expectedClean,
+    });
+    expect(
+      restoreRejectedSend(
+        EMPTY_DRAFT,
+        { text, mentions: badBindings, images: [], attachments: [] },
+        "err",
+      ).mentions,
+    ).toEqual(expectedClean);
+
+    const failedA = {
+      text: "first prompt @Alpha",
+      mentions: [{ start: 13, end: 19, label: "Alpha", threadId: "a1" }],
+      images: [image("img-a")],
+      attachments: [report],
+      messageId: "m-a",
+    };
+    const afterFirstFail = restoreRejectedSend(
+      { ...EMPTY_DRAFT, text: "second prompt" },
+      failedA,
+      "offline 1",
+    );
+    expect(afterFirstFail.failedSend).toEqual(failedA);
+
+    const clearedForSendB: ThreadDraft = {
+      ...afterFirstFail,
+      text: "",
+      mentions: [],
+      images: [],
+      attachments: [],
+      error: null,
+      rejectedSend: null,
+    };
+    const failedB = {
+      text: "second prompt",
+      mentions: [],
+      images: [image("img-b")],
+      attachments: [notes],
+      messageId: "m-b",
+    };
+    const afterSecondFailEmpty = restoreRejectedSend(clearedForSendB, failedB, "offline 2");
+    expect([afterSecondFailEmpty.text, afterSecondFailEmpty.failedSend]).toEqual([
+      "second prompt",
+      failedA,
+    ]);
+    expect(restoreFailedSend(afterSecondFailEmpty).text).toBe("first prompt @Alpha\nsecond prompt");
+    expect(reconcileConfirmedSend(afterSecondFailEmpty, new Set(["m-b"]))).toMatchObject({
+      text: "",
+      failedSend: failedA,
+    });
+
+    const afterSecondFailWithNewDraft = restoreRejectedSend(
+      { ...clearedForSendB, text: "third prompt" },
+      failedB,
+      "offline 2",
+    );
+    expect(afterSecondFailWithNewDraft.text).toBe("third prompt");
+    expect(afterSecondFailWithNewDraft.failedSend?.text).toBe("first prompt @Alpha\nsecond prompt");
+    expect(afterSecondFailWithNewDraft.failedSend?.messageId).toBe("m-a");
+    expect(
+      reconcileConfirmedSend(
+        { ...afterSecondFailWithNewDraft, text: "third prompt edited", rejectedSend: null },
+        new Set(["m-b"]),
+      ).failedSend,
+    ).toEqual(failedA);
+    expect(restoreFailedSend(afterSecondFailWithNewDraft).text).toBe(
+      "first prompt @Alpha\nsecond prompt\nthird prompt",
+    );
+
+    const confirmOnlyA = reconcileConfirmedSend(afterSecondFailWithNewDraft, new Set(["m-a"]));
+    expect([confirmOnlyA.text, confirmOnlyA.failedSend]).toEqual(["third prompt", failedB]);
+    expect(restoreFailedSend(confirmOnlyA)).toMatchObject({
+      text: "second prompt\nthird prompt",
+      images: [image("img-b")],
+      attachments: [notes],
+    });
+
+    const confirmOnlyB = reconcileConfirmedSend(afterSecondFailWithNewDraft, new Set(["m-b"]));
+    expect([confirmOnlyB.text, confirmOnlyB.failedSend, confirmOnlyB.error]).toEqual([
+      "third prompt",
+      failedA,
+      null,
+    ]);
+    expect(restoreFailedSend(confirmOnlyB)).toMatchObject({
+      text: "first prompt @Alpha\nthird prompt",
+      images: [image("img-a")],
+      attachments: [report],
+    });
+
+    expect(
+      reconcileConfirmedSend(afterSecondFailWithNewDraft, new Set(["m-a", "m-b"])),
+    ).toMatchObject({
+      text: "third prompt",
+      failedSend: null,
+      error: null,
+      rejectedSend: null,
+    });
   });
 });

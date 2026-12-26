@@ -866,6 +866,90 @@ describe("createHostPool", () => {
       cleanup();
     });
   });
+
+  it("enforces partial hydration gate, grace-window expiry, disabled eviction, and late-open disposal across epochs", async () => {
+    vi.useFakeTimers();
+    const drain = async () => {
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+    };
+    try {
+      const peer1 = makeFakePeer();
+      const peerLate = makeFakePeer();
+      const open1 = Promise.withResolvers<RoutedHostChannel>();
+      const openLate = Promise.withResolvers<RoutedHostChannel>();
+      let openCount = 0;
+      const origin1 = makeFakeOrigin();
+      const origin2 = makeFakeOrigin();
+
+      const { pool, cleanup } = createRoot((d) => ({
+        pool: createHostPool({
+          retryDelayMs: 500,
+          openChannel: () => (++openCount === 1 ? open1.promise : openLate.promise),
+        }),
+        cleanup: d,
+      }));
+      try {
+        pool.attach(origin1.origin);
+        origin1.hostsSub.emitSnapshot({
+          self: { serverId: "srv_mac", label: "Mac Studio" },
+          hosts: [makeHost({ serverId: "srv_alpha", status: "online" })],
+        });
+        await drain();
+        open1.resolve(peer1.routed);
+        await drain();
+
+        expect([
+          pool.connectedChannels().map((c) => c.hostId),
+          pool.listedChannels().map((c) => c.hostId),
+        ]).toEqual([["srv_alpha"], []]);
+
+        peer1.agentsSub.emitSnapshot({ entries: [] });
+        await drain();
+        expect(pool.listedChannels()).toEqual([]);
+
+        peer1.workspacesSub.emitError(new Error("workspaces failed"));
+        await drain();
+        expect(pool.listedChannels().map((c) => c.hostId)).toEqual(["srv_alpha"]);
+
+        origin1.hostsSub.emitSnapshot({
+          self: { serverId: "srv_mac", label: "Mac Studio" },
+          hosts: [makeHost({ serverId: "srv_alpha", status: "offline" })],
+        });
+        await drain();
+        expect(pool.listedChannels().map((c) => c.hostId)).toEqual(["srv_alpha"]);
+
+        vi.advanceTimersByTime(PEER_GRACE_MS - 1);
+        expect(pool.listedChannels().map((c) => c.hostId)).toEqual(["srv_alpha"]);
+        vi.advanceTimersByTime(1);
+        expect(pool.listedChannels()).toEqual([]);
+
+        origin1.hostsSub.emitSnapshot({
+          self: { serverId: "srv_mac", label: "Mac Studio" },
+          hosts: [makeHost({ serverId: "srv_alpha", status: "online" })],
+        });
+        await drain();
+        pool.detach();
+        pool.attach(origin2.origin);
+        origin2.hostsSub.emitSnapshot({
+          self: { serverId: "srv_mac", label: "Mac Studio" },
+          hosts: [makeHost({ serverId: "srv_alpha", enabled: false, status: "online" })],
+        });
+        await drain();
+
+        openLate.resolve(peerLate.routed);
+        await drain();
+        expect([pool.connectedChannels(), pool.listedChannels()]).toEqual([[], []]);
+        expect([peer1.dispose.mock.calls.length, peerLate.dispose.mock.calls.length]).toEqual([
+          1, 1,
+        ]);
+      } finally {
+        pool.detach();
+        cleanup();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("createRoutedRenDaemonClient", () => {

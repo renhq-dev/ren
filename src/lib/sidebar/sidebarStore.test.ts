@@ -4,7 +4,12 @@ import { DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { actionFailure, dismissActionFailure } from "../actionFailure";
 import type { PluginRpcClient } from "../daemon/pluginSubscription";
-import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
+import {
+  DEFAULT_SIDEBAR_STATE,
+  normalizeSidebarState,
+  type SidebarState,
+} from "@ren/protocol/ren/sidebar";
+import { addSidebarFolder, setThreadPinned } from "./sidebar";
 import { createSidebarStore } from "./sidebarStore";
 import type { UsageReportEntry } from "../usage/usageReconcile";
 import { moveUsageReport, toggleUsageHidden, toggleUsagePin } from "../usage/usageSidebar";
@@ -489,5 +494,48 @@ describe("createSidebarStore", () => {
       recentDestinations: [{ kind: "workspace", workspaceId: "w1", projectId: "p1", label: "ren" }],
     });
     dispose();
+  });
+
+  it("replays disjoint local intents across repeated concurrent rev conflicts and converges localStorage after reconnect", async () => {
+    const base = addSidebarFolder(
+      addSidebarFolder({ ...DEFAULT_SIDEBAR_STATE, rev: 2 }, "Alpha", "f-a").state,
+      "Beta",
+      "f-b",
+    ).state;
+    const host = fakeHost(base);
+    let pendingConflicts = 3;
+    host.before = async () => {
+      if (pendingConflicts <= 0) return;
+      const idx = 3 - pendingConflicts;
+      pendingConflicts--;
+      let next = setThreadPinned(host.state, "remote-t", true);
+      next = addSidebarFolder(next, `Remote ${idx}`, `rf-${idx}`).state;
+      host.state = normalizeSidebarState({ ...next, rev: host.state.rev + 1 });
+    };
+
+    const { store, setClient, dispose } = mount(host.plugin.client);
+    try {
+      host.sync();
+      store.setThreadPinned("local-t", true);
+      store.createFolder("Local Work", { id: "lf-1" });
+      store.moveThreadToFolder("local-t", "lf-1");
+      store.moveFolder("f-b", 0);
+      await settle();
+      await settle();
+
+      expect(host.state.pinnedIds).toEqual(expect.arrayContaining(["local-t", "remote-t"]));
+      expect(host.state.agentFolders["local-t"]).toBe("lf-1");
+      const folderOrder = host.state.folders.map((f) => f.id);
+      expect(folderOrder.indexOf("f-b")).toBeLessThan(folderOrder.indexOf("f-a"));
+
+      setClient(null);
+      setClient(host.plugin.client);
+      host.sync();
+      await settle();
+      expect(store.state()).toEqual(host.state);
+      expect(normalizeSidebarState(JSON.parse(storage.get(STATE_KEY)!))).toEqual(host.state);
+    } finally {
+      dispose();
+    }
   });
 });

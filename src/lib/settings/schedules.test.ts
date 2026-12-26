@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { validateCronExpression as validateProtocolCronExpression } from "@ren/protocol/schedule/cron-expression";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import type { Profile } from "../harnesses/profiles";
 import { catalog as pseudoCatalog } from "virtual:ren-i18n/en-XA";
@@ -13,7 +14,9 @@ import {
   describeRepeats,
   detectCadencePreset,
   foreignTimeZone,
+  isValidTimeZone,
   listTimeZones,
+  normalizeCronExpression,
   parseCronCadence,
   scheduleTimeZone,
   validateCronExpression,
@@ -353,6 +356,63 @@ describe("cadence, time zones, and cron validation", () => {
     expect(
       describeCronPreview("0 9 1 * 1", "UTC", { timeZone: "Europe/Madrid", locale: "en-GB" }),
     ).toBeNull();
+  });
+
+  it("rejects overflow steps, impossible annual dates, and non-IANA/prototype timezones consistently with protocol validator", () => {
+    const previewCtx = { timeZone: "Europe/Madrid", locale: "en-GB" };
+    for (const overflow of [
+      "*/99999999999999999999 * * * *",
+      `*/${"9".repeat(320)} * * * *`,
+      "0-59/9007199254740993 * * * *",
+      "0 0-23/99999999999999999999 * * *",
+    ]) {
+      expect(validateCronExpression(overflow), overflow).not.toBeNull();
+      expect(validateProtocolCronExpression(overflow), overflow).not.toBeNull();
+      expect(parseCronCadence(overflow), overflow).toEqual({ kind: "unsupported", raw: overflow });
+    }
+
+    expect(validateCronExpression("0-59/9007199254740992 * * * *")).toBeNull();
+    expect(validateProtocolCronExpression("0-59/9007199254740992 * * * *")).toBeNull();
+
+    for (const invalidZone of [
+      "",
+      "  UTC  ",
+      "+05:00",
+      "-03:30",
+      "__proto__",
+      "constructor",
+      "Not/Zone",
+    ]) {
+      expect(isValidTimeZone(invalidZone), invalidZone).toBe(false);
+    }
+    expect(isValidTimeZone("Etc/GMT+12")).toBe(true);
+    expect(normalizeCronExpression("  0\t9  *  *  1-5 \n")).toBe("0 9 * * 1-5");
+
+    for (const impossible of [
+      "0 9 30 2 *",
+      "0 9 31 2 *",
+      "0 9 31 4 *",
+      "0 9 31 6 *",
+      "0 9 31 9 *",
+      "0 9 31 11 *",
+    ]) {
+      expect(validateCronExpression(impossible), impossible).not.toBeNull();
+      expect(parseCronCadence(impossible), impossible).toEqual({
+        kind: "unsupported",
+        raw: impossible,
+      });
+      expect(describeCadence({ type: "cron", expression: impossible }, "en-GB"), impossible).toBe(
+        impossible,
+      );
+      expect(describeCronPreview(impossible, "UTC", previewCtx), impossible).toBeNull();
+    }
+
+    expect(validateCronExpression("0 9 29 2 *")).toBeNull();
+    expect(parseCronCadence("0 9 29 2 *")).toEqual({
+      kind: "parsed",
+      day: { kind: "annual_date", month: 2, day: 29 },
+      time: { kind: "at_times", times: [{ hour: 9, minute: 0 }] },
+    });
   });
 
   it("formats next run, expiresAt cap, past runs, and end conditions in device zone", () => {

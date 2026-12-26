@@ -462,4 +462,64 @@ describe("diffLayoutMode persistence and createTreeCollapseState", () => {
       dispose();
     });
   });
+
+  it("disambiguates duplicate path keys without NUL, handles 2000-deep trees, clamps keyboard moves, and tolerates prototype paths and throwing storage", () => {
+    const dupTree = buildFileTree([
+      { path: "src/a.ts" },
+      { path: "src/a.ts" },
+      { path: "src/a.ts#1" },
+    ]);
+    const visible = flattenVisibleNavItems([dupTree], new Set());
+    const fileKeys = visible.filter((item) => item.kind === "file").map((item) => item.key);
+    expect(fileKeys[0]).toBe(fileNodeKey("src/a.ts"));
+    expect(fileKeys[2]).toBe(fileNodeKey("src/a.ts#1"));
+    expect(new Set(fileKeys).size).toBe(3);
+    expect(resolveTreeTabbableKey(visible, null, "src/a.ts#1", [])).toBe(fileNodeKey("src/a.ts#1"));
+    for (const key of fileKeys) expect(key.includes("\0")).toBe(false);
+
+    const protoTree = buildFileTree([
+      { path: "__proto__/constructor/toString" },
+      { path: "__proto__/valueOf/hasOwnProperty" },
+      { path: "a/b" },
+      { path: "a/b/c" },
+    ]);
+    expect(collectTreeFiles(protoTree)).toHaveLength(4);
+    expect(Object.prototype).not.toHaveProperty("constructor/toString");
+
+    const deepFiles = Array.from({ length: 2000 }, (_, i) => ({
+      path: `${"a/".repeat(i + 1)}x`,
+    }));
+    const deepTree = buildFileTree(deepFiles, "core");
+    expect(collectTreeFiles(deepTree)).toHaveLength(2000);
+    expect(flattenVisibleNavItems([deepTree], new Set())).toHaveLength(4000);
+    expect(ancestorFolderKeys([deepTree], deepFiles[1999]!.path)).toHaveLength(2000);
+    expect(
+      treeStructureSignature(orderDiffFiles(deepFiles, { mode: "path" }), "path").length,
+    ).toBeGreaterThan(0);
+
+    const navItems: TreeNavItem[] = [
+      { kind: "file", key: "f:a", parentKey: null },
+      { kind: "file", key: "f:b", parentKey: null },
+    ];
+    expect(treeKeyIntent(k("ArrowUp"), navItems, 99, { drill: false, back: false })).toEqual({
+      kind: "move",
+      index: 1,
+    });
+    expect(
+      treeKeyIntent(k("ArrowUp"), navItems, Number.NaN, { drill: false, back: false }),
+    ).toEqual({ kind: "move", index: 0 });
+    expect(
+      treeKeyIntent(k("ArrowDown"), navItems, Number.NaN, { drill: false, back: false }),
+    ).toEqual({ kind: "move", index: 0 });
+
+    const brokenStorage = {
+      getItem: (key: string) => (key === DIFF_LAYOUT_STORAGE_KEY ? "__proto__" : null),
+      setItem: () => {
+        throw new Error("quota");
+      },
+      removeItem: () => {},
+    };
+    expect(readDiffLayoutMode(brokenStorage)).toBe("tree");
+    expect(() => writeDiffLayoutMode("list", brokenStorage)).not.toThrow();
+  });
 });

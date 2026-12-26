@@ -979,4 +979,46 @@ describe("thread message card toggles", () => {
     expect(button({ clientX: 212 }, { x: 100, y: 100 }, null)).toBe(false);
     expect(button({}, { x: 100, y: 100 }, selection(false, true))).toBe(false);
   });
+
+  it("preserves UTF-16 surrogate pairs when truncating reasoning headings and todo status labels", () => {
+    const isWellFormedUtf16 = (text: string) => {
+      for (let i = 0; i < text.length; i++) {
+        const code = text.charCodeAt(i);
+        if (code >= 0xd800 && code <= 0xdbff) {
+          const next = text.charCodeAt(i + 1);
+          if (next >= 0xdc00 && next <= 0xdfff) {
+            i++;
+            continue;
+          }
+          return false;
+        }
+        if (code >= 0xdc00 && code <= 0xdfff) return false;
+      }
+      return true;
+    };
+
+    const heading = extractReasoningHeading(`**${"a".repeat(42)}🎉tail**`);
+    expect(heading).toBe(`${"a".repeat(42)}…`);
+    expect(isWellFormedUtf16(heading ?? "")).toBe(true);
+
+    const status = deriveWorkingStatus([
+      user("1", "go"),
+      toTimelineItem(
+        {
+          type: "todo",
+          items: [
+            {
+              id: "1",
+              text: `${"b".repeat(40)}🚀tail`,
+              completed: false,
+              status: "in_progress",
+            },
+          ],
+        },
+        "2",
+      ),
+    ]);
+    expect(status).toEqual({ kind: "todo", label: `${"b".repeat(40)}…` });
+    expect(isWellFormedUtf16(status.kind === "todo" ? status.label : "")).toBe(true);
+  });
 });

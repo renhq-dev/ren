@@ -437,4 +437,45 @@ describe("createLocationDiffStore & byte cache", () => {
       dispose();
     }
   });
+
+  it("normalizes malformed and out-of-order hunks without duplicate keys or invalid gaps", () => {
+    const lines = keyedDiffLines(
+      makeFile({
+        path: "weird.ts",
+        hunks: [
+          {
+            oldStart: 10,
+            oldCount: 5,
+            newStart: 10,
+            newCount: 5,
+            lines: [{ type: "context", content: "ten\n" }],
+          },
+          {
+            oldStart: 2,
+            oldCount: 2,
+            newStart: 2,
+            newCount: 2,
+            lines: [{ type: "context", content: "two\n" }],
+          },
+          {
+            oldStart: 12,
+            oldCount: 1,
+            newStart: 12,
+            newCount: 1,
+            lines: [{ type: "context", content: "twelve\n" }],
+          },
+          {
+            oldStart: Number.POSITIVE_INFINITY,
+            oldCount: -5,
+            newStart: Number.NaN,
+            newCount: 0,
+            lines: [{ type: "add", content: "inf\n" }],
+          },
+        ],
+      }),
+    );
+    expect(new Set(lines.map((entry) => entry.key)).size).toBe(lines.length);
+    const gaps = lines.filter((entry) => entry.line.kind === "gap");
+    expect(gaps.map((g) => (g.line.kind === "gap" ? g.line.count : -1))).toEqual([9]);
+  });
 });

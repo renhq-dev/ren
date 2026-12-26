@@ -2,14 +2,19 @@ import type { RenAgent } from "@ren/client";
 import { describe, expect, it } from "vitest";
 import { createLiveSettings, type LiveSettings } from "./liveSettings";
 import {
+  permissionRank,
   selectPermissionsWithin,
+  strictestRank,
   type HarnessCatalogEntry,
   type HarnessSelection,
 } from "../harnesses/models";
 import type { Profile } from "../harnesses/profiles";
 import {
   buildSwitchPayload,
+  describeLooserPermissions,
+  describePlanProblem,
   describeSendButton,
+  describeTransferBar,
   isTransferSettled,
   offeredPermissions,
   planHarnessSwitch,
@@ -476,5 +481,196 @@ describe("send button", () => {
     expect(name({})).toBe("Send message");
     expect(name({ running: true })).toBe("Send now");
     expect(name({ running: true, plan: plan({ running: true }) })).toMatch(/^Queue switch to /);
+  });
+});
+
+describe("permission-tier safety matrix and catalog guard regressions", () => {
+  const RANKED_TIERS = ["planning", "safe", "moderate", "dangerous"] as const;
+  const ALL_HOME_TIERS = [...RANKED_TIERS, "custom", null] as const;
+
+  const entryForTiers = (
+    provider: string,
+    tiers: readonly (string | null)[],
+  ): HarnessCatalogEntry =>
+    harness(
+      provider,
+      tiers.length > 0 ? `${provider}-0` : null,
+      tiers.map((tier, i) => [`${provider}-${i}`, `Mode ${i}`, tier]),
+    );
+
+  it("enforces no silent permission escalation across all tier pairs, queuedSwitch limits, and unranked modes", () => {
+    const targetShapes: readonly (readonly (string | null)[])[] = [
+      [],
+      ["planning", "safe", "moderate", "dangerous"],
+      ["moderate", "dangerous"],
+      ["dangerous"],
+      ["custom", null],
+      ["safe", "custom"],
+    ];
+
+    const checkCase = (
+      homeTier: (typeof ALL_HOME_TIERS)[number],
+      queuedTier: (typeof ALL_HOME_TIERS)[number] | undefined,
+      targetTiers: readonly (string | null)[],
+      shapeIdx: number,
+    ) => {
+      const homeEntry = entryForTiers("home", [homeTier]);
+      const homeMode = homeEntry.modes[0] ?? null;
+      const homeRank = permissionRank(homeMode);
+      const queuedEntry = queuedTier === undefined ? null : entryForTiers("queued", [queuedTier]);
+      const queuedMode = queuedEntry?.modes[0] ?? null;
+      const queuedSwitch =
+        queuedEntry && queuedMode
+          ? { provider: queuedEntry.provider, modeId: queuedMode.id }
+          : null;
+      const limit = strictestRank(queuedEntry ? [homeMode, queuedMode] : [homeMode]);
+      const targetEntry = entryForTiers(`target-${shapeIdx}`, targetTiers);
+      const entries = [homeEntry, targetEntry, ...(queuedEntry ? [queuedEntry] : [])];
+      const pickCtx = context(agentOn(homeEntry, homeMode?.id ?? null), {
+        entries,
+        queuedSwitch,
+      });
+      const target = switchTarget(pick(pickCtx, targetEntry));
+      const switchPlan = planHarnessSwitch({
+        pendingHarnessSwitch: target,
+        entry: targetEntry,
+        permissions: targetEntry.modes,
+        currentHarness: homeEntry.provider,
+        running: false,
+        switchQueued: queuedSwitch !== null,
+      });
+      const tag = `home=${String(homeTier)} queued=${String(queuedTier)} target=${JSON.stringify(targetTiers)}`;
+
+      if ((switchPlan.issue !== null) !== (describePlanProblem(switchPlan) !== null)) {
+        throw new Error(`describePlanProblem mismatch (${tag})`);
+      }
+      if (
+        describeTransferBar({
+          plan: switchPlan,
+          target: targetEntry.provider,
+          executing: false,
+          running: false,
+        }).label.length === 0
+      ) {
+        throw new Error(`empty transfer bar label (${tag})`);
+      }
+
+      if (targetEntry.modes.length === 0) {
+        if (switchPlan.issue !== "noPermissions") {
+          throw new Error(`expected noPermissions (${tag}), got ${String(switchPlan.issue)}`);
+        }
+        return;
+      }
+      if (limit === null) {
+        if (switchPlan.issue !== "permissions" || switchPlan.target.permissionId !== null) {
+          throw new Error(`unranked limit allowed switch (${tag})`);
+        }
+        return;
+      }
+      const compatible = targetEntry.modes.some((m) => {
+        const r = permissionRank(m);
+        return r !== null && r <= limit;
+      });
+      const strictestTarget = strictestRank(targetEntry.modes);
+      if (!compatible && strictestTarget === null) {
+        if (switchPlan.issue !== "permissions" || switchPlan.target.permissionId !== null) {
+          throw new Error(`unranked target allowed switch (${tag})`);
+        }
+        return;
+      }
+
+      const chosen = targetEntry.modes.find((m) => m.id === switchPlan.target.permissionId) ?? null;
+      const chosenRank = permissionRank(chosen);
+      if (switchPlan.issue !== null || chosen === null || chosenRank === null) {
+        throw new Error(`invalid approved plan (${tag})`);
+      }
+      if (compatible) {
+        if (chosenRank > limit || describeLooserPermissions(switchPlan.target) !== null) {
+          throw new Error(`unexpected escalation or warning (${tag})`);
+        }
+      } else {
+        if (chosenRank !== strictestTarget || !describeLooserPermissions(switchPlan.target)) {
+          throw new Error(`silent escalation without warning (${tag})`);
+        }
+        if (homeRank !== null && queuedTier === undefined && chosenRank <= homeRank) {
+          throw new Error(`expected looser rank than home (${tag})`);
+        }
+      }
+      const payload = buildSwitchPayload(switchPlan.target);
+      if (payload.provider !== targetEntry.provider || payload.modeId !== chosen.id) {
+        throw new Error(`payload mismatch (${tag})`);
+      }
+    };
+
+    let checked = 0;
+    for (const homeTier of ALL_HOME_TIERS) {
+      for (const queuedTier of [undefined, ...ALL_HOME_TIERS] as const) {
+        for (const [shapeIdx, targetTiers] of targetShapes.entries()) {
+          checkCase(homeTier, queuedTier, targetTiers, shapeIdx);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBe(ALL_HOME_TIERS.length * (ALL_HOME_TIERS.length + 1) * targetShapes.length);
+  });
+
+  it("rejects mismatched catalog entries, fails closed on empty/stale profile modeId, and checks all isTransferSettled fields", () => {
+    expect(
+      planHarnessSwitch({
+        pendingHarnessSwitch: switchTo(codex, "auto"),
+        entry: claude,
+        permissions: codex.modes,
+        currentHarness: "claude",
+        running: false,
+        switchQueued: false,
+      }).issue,
+    ).toBe("model");
+
+    expect(offeredPermissions("codex", claude, null)).toEqual([]);
+
+    for (const badModeId of ["", "stale-profile-mode"]) {
+      const action = resolveProfilePick(context(agentOn(claude, "default")), {
+        id: `p-${badModeId || "empty"}`,
+        name: "Bad Mode",
+        provider: "codex",
+        model: "m1",
+        modeId: badModeId,
+      });
+      expect(action.kind).toBe("switch");
+      const target = switchTarget(action);
+      expect(
+        planHarnessSwitch({
+          pendingHarnessSwitch: target,
+          entry: codex,
+          permissions: codex.modes,
+          currentHarness: "claude",
+          running: false,
+          switchQueued: false,
+        }),
+      ).toMatchObject({ issue: "permissions", target: { permissionId: null } });
+    }
+
+    const baseThread = {
+      provider: "codex",
+      model: "m1",
+      thinkingOptionId: "high",
+      currentModeId: "auto",
+    };
+    const basePlan = plan({ currentHarness: "codex" });
+    for (const mismatch of [
+      { provider: "claude" },
+      { model: "m2" },
+      { currentModeId: "full-access" },
+      { thinkingOptionId: "low" },
+    ]) {
+      expect(
+        isTransferSettled({
+          pendingHarnessSwitch,
+          plan: basePlan,
+          thread: { ...baseThread, ...mismatch },
+          sending: "idle",
+        }),
+      ).toBe(false);
+    }
   });
 });

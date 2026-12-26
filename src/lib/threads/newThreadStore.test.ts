@@ -12,7 +12,10 @@ import {
 } from "../composer/fileAttachments";
 import type { ImageAttachment } from "../composer/images";
 import type { HarnessCatalogEntry } from "../harnesses/models";
+import type { NewThreadDraft } from "./newThreadResolution";
 import {
+  canReusePendingSubmissionIds,
+  clearNewThreadDraftIfFor,
   createEmptyNewThreadDraft,
   createNewThreadStore,
   loadNewThreadDraft,
@@ -1648,5 +1651,160 @@ describe("newThreadStore", () => {
       turnNumber: null,
       totalTurns: 4,
     });
+  });
+
+  it("sanitizes prototype keys, preserves deep options, clears truncated/corrupt pending IDs, and rejects cross-host/cwd/provider reuse", () => {
+    const makeStorage = (initial?: string): Storage => {
+      const map = new Map<string, string>();
+      if (initial !== undefined) map.set(NEW_THREAD_DRAFT_STORAGE_KEY, initial);
+      return {
+        get length() {
+          return map.size;
+        },
+        clear: () => map.clear(),
+        getItem: (key: string) => map.get(key) ?? null,
+        key: (index: number) => [...map.keys()][index] ?? null,
+        removeItem: (key: string) => void map.delete(key),
+        setItem: (key: string, value: string) => void map.set(key, value),
+      };
+    };
+
+    const storage = makeStorage(
+      '{"text":"hi","providerOptions":{"__proto__":{"polluted":true},"constructor":{"prototype":{"polluted":true}},"prototype":{"x":1},"nested":{"__proto__":{"y":2},"ok":true},"safe":42}}',
+    );
+    const loaded = loadNewThreadDraft(storage);
+    expect(loaded.providerOptions).toEqual({ nested: { ok: true }, safe: 42 });
+    expect(Object.hasOwn(loaded.providerOptions!, "__proto__")).toBe(false);
+    expect(Object.hasOwn(loaded.providerOptions!, "constructor")).toBe(false);
+    expect(Object.hasOwn(loaded.providerOptions!, "prototype")).toBe(false);
+    expect(Object.prototype).not.toHaveProperty("polluted");
+
+    for (const corrupt of ["", "{", "null", "[]", '"str"']) {
+      expect(loadNewThreadDraft(makeStorage(corrupt))).toEqual(createEmptyNewThreadDraft());
+    }
+    const throwing: Storage = {
+      length: 0,
+      clear: () => {
+        throw new Error("quota");
+      },
+      getItem: () => {
+        throw new Error("quota");
+      },
+      key: () => {
+        throw new Error("quota");
+      },
+      removeItem: () => {
+        throw new Error("quota");
+      },
+      setItem: () => {
+        throw new Error("quota");
+      },
+    };
+    expect(loadNewThreadDraft(throwing)).toEqual(createEmptyNewThreadDraft());
+    expect(() => saveNewThreadDraft(loaded, throwing)).not.toThrow();
+    expect(() => clearNewThreadDraftIfFor("ag-1", throwing)).not.toThrow();
+
+    expect(
+      canReusePendingSubmissionIds({
+        pendingAgentId: "srv_gpu:ag-1",
+        pendingHadImages: false,
+        pendingHadAttachments: false,
+        hostId: null,
+        destination: { kind: "workspace", workspaceId: "w1" },
+        provider: "claude",
+      }),
+    ).toBe(false);
+
+    expect(
+      canReusePendingSubmissionIds(
+        {
+          pendingAgentId: "ag-1",
+          pendingHadImages: false,
+          pendingHadAttachments: false,
+          hostId: null,
+          destination: { kind: "directory", directoryPath: "/a" },
+          provider: "claude",
+        },
+        0,
+        {
+          hostId: null,
+          destination: { kind: "directory", directoryPath: "/a" },
+          cwd: "/b",
+          provider: "claude",
+        },
+      ),
+    ).toBe(false);
+
+    expect(
+      canReusePendingSubmissionIds(
+        {
+          pendingAgentId: "ag-1",
+          pendingHadImages: false,
+          pendingHadAttachments: false,
+          hostId: null,
+          destination: { kind: "workspace", workspaceId: "w1" },
+          provider: "claude",
+        },
+        0,
+        {
+          hostId: null,
+          destination: { kind: "workspace", workspaceId: "w1" },
+          provider: "codex",
+        },
+      ),
+    ).toBe(false);
+
+    let deep: Record<string, unknown> = { leaf: "ok" };
+    for (let i = 0; i < 20; i++) deep = { nested: deep };
+    const deepDraft: NewThreadDraft = {
+      ...createEmptyNewThreadDraft(),
+      text: "Deep options",
+      providerOptions: deep,
+    };
+    const deepStorage = makeStorage();
+    saveNewThreadDraft(deepDraft, deepStorage);
+    expect(loadNewThreadDraft(deepStorage).providerOptions).toEqual(deep);
+
+    for (const badId of [
+      "constructor",
+      "__proto__",
+      "toString",
+      "valueOf",
+      "srv_gpu:constructor",
+    ]) {
+      const badStorage = makeStorage(
+        JSON.stringify({
+          ...createEmptyNewThreadDraft(),
+          text: "Keep text",
+          pendingAgentId: badId,
+          pendingClientMessageId: "msg-1",
+        }),
+      );
+      const loadedBad = loadNewThreadDraft(badStorage);
+      expect(loadedBad.pendingAgentId, badId).toBeNull();
+      expect(loadedBad.pendingClientMessageId, badId).toBeNull();
+      expect(
+        canReusePendingSubmissionIds({
+          pendingAgentId: badId,
+          pendingHadImages: false,
+          pendingHadAttachments: false,
+        }),
+        badId,
+      ).toBe(false);
+    }
+
+    const longDir = `/${"a".repeat(515)}/tail`;
+    const truncatedStorage = makeStorage(
+      JSON.stringify({
+        ...createEmptyNewThreadDraft(),
+        text: "Long dir",
+        destination: { kind: "directory", directoryPath: longDir },
+        pendingAgentId: "ag-long",
+        pendingClientMessageId: "msg-long",
+      }),
+    );
+    const loadedTruncated = loadNewThreadDraft(truncatedStorage);
+    expect(loadedTruncated.pendingAgentId).toBeNull();
+    expect(loadedTruncated.pendingClientMessageId).toBeNull();
   });
 });

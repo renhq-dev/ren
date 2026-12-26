@@ -4,11 +4,18 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createRenDaemonClient,
   createRoutedRenDaemonClient,
+  hostHomeDir,
   type RenDaemonClient,
   type RenThreadHandle,
   type RoutedRenDaemonClient,
 } from "./client";
-import { toHarnessSubagentInfo } from "./clientSubscriptions";
+import {
+  observeWorktreeSetup,
+  subscribeBackgroundWorkForDaemon,
+  subscribeRenewedEvent,
+  toHarnessSubagentInfo,
+} from "./clientSubscriptions";
+import { subscribePlugin, type PluginRpcClient } from "./pluginSubscription";
 import { createTranslator } from "../i18n/messages.ts";
 import { setLocale, t } from "../i18n/runtime";
 import { asHostId } from "./hostRef";
@@ -430,5 +437,214 @@ describe("providers.subscribe renewal", () => {
         custom,
       ).title,
     ).toBe("サブエージェント");
+  });
+
+  it("normalizes hostHomeDir over empty, whitespace, slash-heavy, and weird paths", () => {
+    const check = (raw: string | null | undefined) =>
+      hostHomeDir({
+        admin: {
+          getLastServerInfoMessage: () =>
+            raw === undefined
+              ? null
+              : ({
+                  homeDir: raw,
+                } as unknown as ReturnType<DaemonClient["getLastServerInfoMessage"]>),
+        } as unknown as DaemonClient,
+      });
+
+    for (const empty of [undefined, null, "", "   ", "\t\n"]) {
+      expect(check(empty), String(empty)).toBeNull();
+    }
+    expect(check("/")).toBe("/");
+    expect(check("///")).toBe("/");
+    expect(check(" / ")).toBe("/");
+    expect(check("/Users/me/")).toBe("/Users/me");
+    expect(check("/Users//me///")).toBe("/Users/me");
+    expect(check("  /home/dev//sub/  ")).toBe("/home/dev/sub");
+    expect(check("relative/path/")).toBe("relative/path");
+    expect(check("C:\\Users\\dev\\")).toBe("C:\\Users\\dev\\");
+    expect(check("/Users/a\0b/")).toBe("/Users/a\0b");
+  });
+
+  it("handles re-entrant release during renewal, stale lost(), unhandled ready rejections, post-dispose silence, and plugin.rpc.closed", () => {
+    type EventObserver = {
+      snapshot?: () => void;
+      update?: (msg: unknown) => void;
+      error?: (err: unknown) => void;
+    };
+    const statusListeners = new Set<(state: { status: string }) => void>();
+    const releases: number[] = [];
+    const observers: EventObserver[] = [];
+    let nextId = 0;
+    const observeEvents = vi.fn(() => {
+      const id = ++nextId;
+      return {
+        ready: Promise.reject(new Error(`ready-fail-${id}`)),
+        subscribe: (obs: EventObserver) => {
+          observers.push(obs);
+          if (id === 2) obs.snapshot?.();
+          return () => {};
+        },
+        release: vi.fn(async () => {
+          releases.push(id);
+        }),
+      };
+    });
+    const daemon = {
+      isConnected: true,
+      subscribeConnectionStatus: (listener: (state: { status: string }) => void) => {
+        statusListeners.add(listener);
+        return () => {
+          statusListeners.delete(listener);
+        };
+      },
+    } as unknown as DaemonClient;
+    const api = { observeEvents } as unknown as RenApi;
+
+    let releaseSub = () => {};
+    const sub = subscribeRenewedEvent(daemon, api, "providers_snapshot_update", () => {}, {
+      onRestored: () => {
+        releaseSub();
+      },
+    });
+    releaseSub = sub.release;
+    observers[0]?.error?.(new Error("transient"));
+    for (const l of statusListeners) l({ status: "connected" });
+    expect([observeEvents.mock.calls.length, releases, statusListeners.size]).toEqual([
+      2,
+      [1, 2],
+      0,
+    ]);
+
+    const staleReleases: number[] = [];
+    const staleObservers: EventObserver[] = [];
+    let staleId = 0;
+    const staleApi = {
+      observeEvents: vi.fn(() => {
+        const id = ++staleId;
+        return {
+          ready: Promise.resolve(),
+          subscribe: (obs: EventObserver) => {
+            staleObservers.push(obs);
+            return () => {};
+          },
+          release: vi.fn(async () => {
+            staleReleases.push(id);
+          }),
+        };
+      }),
+    } as unknown as RenApi;
+    const liveSub = subscribeRenewedEvent(
+      daemon,
+      staleApi,
+      "providers_snapshot_update",
+      () => {},
+      {},
+    );
+    staleObservers[0]?.error?.(new Error("first-drop"));
+    for (const l of statusListeners) l({ status: "connected" });
+    expect(staleApi.observeEvents).toHaveBeenCalledTimes(2);
+    staleObservers[0]?.error?.(new Error("late-stale-error"));
+    for (const l of statusListeners) l({ status: "connected" });
+    expect(staleApi.observeEvents).toHaveBeenCalledTimes(2);
+    liveSub.release();
+    liveSub.release();
+    expect(staleReleases).toEqual([1, 2]);
+
+    const worktreeSnaps: unknown[] = [];
+    let wtObs: { snapshot?: (r: { snapshot: null }) => void; error?: () => void } = {};
+    const wtRelease = vi.fn(async () => {});
+    const unsubWt = observeWorktreeSetup(
+      {
+        observeWorkspaceSetup: () =>
+          ({
+            ready: Promise.resolve({ snapshot: null }),
+            subscribe: (o: typeof wtObs) => {
+              wtObs = o;
+              return () => {};
+            },
+            release: wtRelease,
+          }) as unknown as ReturnType<DaemonClient["observeWorkspaceSetup"]>,
+        subscribeConnectionStatus: daemon.subscribeConnectionStatus,
+      },
+      "wt-1",
+      (snap) => worktreeSnaps.push(snap),
+    );
+    unsubWt();
+    unsubWt();
+    wtObs.snapshot?.({ snapshot: null });
+    wtObs.error?.();
+    expect([worktreeSnaps, wtRelease.mock.calls.length]).toEqual([[], 1]);
+
+    const bgItems: unknown[] = [];
+    const bgHandlers: Array<(items: unknown[]) => void> = [];
+    const unsubBg = subscribeBackgroundWorkForDaemon(
+      daemon,
+      {
+        agents: {
+          ref: () => ({
+            backgroundWork: {
+              subscribe: (handler: (items: unknown[]) => void) => {
+                bgHandlers.push(handler);
+                return () => {};
+              },
+            },
+          }),
+        },
+      } as unknown as RenApi,
+      "t-1",
+      (items) => bgItems.push(items),
+    );
+    unsubBg();
+    for (const h of bgHandlers) h([]);
+    expect(bgItems).toEqual([]);
+
+    vi.useFakeTimers();
+    try {
+      const pluginListeners = new Set<(state: { status: string }) => void>();
+      const subs: Array<{
+        update?: ((msg: unknown) => void) | undefined;
+        off: ReturnType<typeof vi.fn>;
+        release: ReturnType<typeof vi.fn>;
+      }> = [];
+      const pluginClient = {
+        invokePluginRpc: vi.fn(),
+        observePluginRpc: vi.fn(() => {
+          const entry: (typeof subs)[number] = { off: vi.fn(), release: vi.fn(async () => {}) };
+          subs.push(entry);
+          return {
+            ready: Promise.resolve({}),
+            subscribe: (obs: { update?: (msg: unknown) => void }) => {
+              entry.update = obs.update;
+              return entry.off;
+            },
+            release: entry.release,
+          };
+        }),
+        subscribeConnectionStatus: (listener: (state: { status: string }) => void) => {
+          pluginListeners.add(listener);
+          return () => pluginListeners.delete(listener);
+        },
+      } as unknown as PluginRpcClient;
+
+      const onUnavailable = vi.fn();
+      const disposePlugin = subscribePlugin(pluginClient, "sidebar", {
+        onEvent: vi.fn(),
+        onUnavailable,
+      });
+      subs[0]!.update?.({ type: "plugin.rpc.closed", payload: {} });
+      expect([
+        onUnavailable.mock.calls.length,
+        subs[0]!.off.mock.calls.length,
+        subs[0]!.release.mock.calls.length,
+      ]).toEqual([1, 1, 1]);
+      disposePlugin();
+      for (const listener of pluginListeners) listener({ status: "disconnected" });
+      for (const listener of pluginListeners) listener({ status: "connected" });
+      vi.advanceTimersByTime(60_000);
+      expect(subs).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

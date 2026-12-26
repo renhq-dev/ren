@@ -14,6 +14,10 @@ import {
   formatBuildTimestampTitle,
   formatBuildTooltip,
   formatManualCheckError,
+  INITIAL_DISMISSED,
+  isNativeChannelBusy,
+  isNoticeDismissed,
+  READY_DISMISS_FALLBACK,
   reduceBundleChannel,
   reduceNativeChannel,
   reduceReleaseChannel,
@@ -21,6 +25,9 @@ import {
   sidebarUpdateSpec,
   TESTFLIGHT_URL,
   updateDotTone,
+  type BundleChannelState,
+  type NativeChannelState,
+  type ReleaseChannelState,
 } from "./appUpdateState";
 import { createBundleManifest, parseBundleManifest, type BundleManifest } from "./bundleManifest";
 import type { NativeShell, NativeUpdateStatus } from "./platform";
@@ -1161,5 +1168,123 @@ describe("macOS native updater bridge", () => {
         status: { status: "ready", version: "1.3.0" },
       }),
     ).toEqual({ kind: "idle", status: { status: "ready", version: "1.3.0" }, noticeError: null });
+  });
+
+  it("preserves offered bundle/ready native states across errors, guards stale install events, and rejects null dismissals", () => {
+    for (const notice of ["release-available", "native-update-available"] as const) {
+      expect(
+        isNoticeDismissed(notice, INITIAL_DISMISSED, {
+          nativeDismissKey: READY_DISMISS_FALLBACK,
+          latestVersion: null,
+          nativeAvailableVersion: null,
+          hostBundleId: undefined,
+        }),
+      ).toBe(false);
+    }
+
+    const offeredBundle: BundleChannelState = {
+      kind: "update-ready",
+      hostManifest: manifest("b-next"),
+      checkError: null,
+    };
+    expect(
+      reduceBundleChannel(offeredBundle, { type: "error", error: "offline", manual: false }),
+    ).toBe(offeredBundle);
+    expect(
+      reduceBundleChannel(offeredBundle, { type: "error", error: "HTTP 502", manual: true }),
+    ).toEqual({
+      kind: "update-ready",
+      hostManifest: offeredBundle.hostManifest,
+      checkError: "HTTP 502",
+    });
+
+    const erroredRelease: ReleaseChannelState = { kind: "error", latestVersion: "0.2.0" };
+    expect(
+      reduceReleaseChannel(erroredRelease, {
+        type: "response",
+        manual: false,
+        release: { latestVersion: null, checkedAt: 1, error: "offline" },
+      }),
+    ).toEqual({ kind: "error", latestVersion: "0.2.0" });
+    expect(
+      reduceReleaseChannel(
+        { kind: "idle", latestVersion: null },
+        {
+          type: "response",
+          manual: false,
+          release: { latestVersion: null, checkedAt: 1, error: "offline" },
+        },
+      ),
+    ).toEqual({ kind: "idle", latestVersion: null });
+
+    const readyNative: NativeChannelState = {
+      kind: "idle",
+      status: { status: "ready", version: "0.30.0" },
+      noticeError: null,
+    };
+    expect(
+      reduceNativeChannel(readyNative, {
+        type: "apply-check",
+        manual: false,
+        status: { status: "error", message: "offline" },
+      }),
+    ).toEqual({
+      kind: "idle",
+      status: { status: "ready", version: "0.30.0" },
+      noticeError: null,
+    });
+    expect(
+      reduceNativeChannel(readyNative, {
+        type: "apply-check",
+        manual: true,
+        status: { status: "error", message: "offline" },
+      }),
+    ).toEqual({
+      kind: "error",
+      status: { status: "ready", version: "0.30.0" },
+      message: "offline",
+    });
+    expect(
+      reduceNativeChannel(readyNative, {
+        type: "apply-check",
+        manual: true,
+        status: { status: "ready", version: "0.29.0" },
+      }),
+    ).toEqual({
+      kind: "idle",
+      status: { status: "ready", version: "0.30.0" },
+      noticeError: null,
+    });
+    expect(reduceNativeChannel(readyNative, { type: "sync", status: { status: "idle" } })).toEqual(
+      readyNative,
+    );
+    expect(
+      reduceNativeChannel(readyNative, {
+        type: "sync",
+        status: { status: "ready", version: "0.29.0" },
+      }),
+    ).toEqual(readyNative);
+
+    const syncedInstalling: NativeChannelState = {
+      kind: "checking",
+      status: { status: "installing", version: "0.30.0" },
+    };
+    const afterStaleCheck = reduceNativeChannel(syncedInstalling, {
+      type: "apply-check",
+      manual: true,
+      status: { status: "idle" },
+    });
+    expect(afterStaleCheck).toEqual({
+      kind: "idle",
+      status: { status: "installing", version: "0.30.0" },
+      noticeError: null,
+    });
+    expect(isNativeChannelBusy(afterStaleCheck)).toBe(true);
+    expect(
+      reduceNativeChannel(readyNative, { type: "install-error", message: "stale failure" }),
+    ).toBe(readyNative);
+    expect(
+      reduceNativeChannel(readyNative, { type: "install-notice", message: "stale notice" }),
+    ).toBe(readyNative);
   });
 });

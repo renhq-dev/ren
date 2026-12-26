@@ -170,6 +170,45 @@ describe("computeVirtualWindow", () => {
     expect(pastMargin.start).toBe(0);
     expect(pastMargin.end).toBe(101);
   });
+
+  it("sanitizes NaN/Infinity scrollTop, viewportHeight, negative overscan, and singleton/inverted ranges", () => {
+    const offsets = evenOffsets(100);
+    expect(
+      computeVirtualWindow({ offsets, scrollTop: Number.NaN, viewportHeight: 400, overscan: 0 }),
+    ).toEqual({
+      start: 0,
+      end: 20,
+      topSpacerPx: 0,
+      bottomSpacerPx: 1600,
+      totalHeightPx: 2000,
+    });
+    expect(
+      computeVirtualWindow({ offsets, scrollTop: 200, viewportHeight: Number.NaN, overscan: 0 }),
+    ).toMatchObject({ start: 10, end: 11 });
+    expect(
+      computeVirtualWindow({ offsets, scrollTop: 200, viewportHeight: 400, overscan: -10 }),
+    ).toMatchObject({ start: 10, end: 30 });
+    expect(
+      computeVirtualWindow({
+        offsets: evenOffsets(1),
+        scrollTop: Number.POSITIVE_INFINITY,
+        viewportHeight: Number.POSITIVE_INFINITY,
+        overscan: Number.POSITIVE_INFINITY,
+      }),
+    ).toEqual({
+      start: 0,
+      end: 1,
+      topSpacerPx: 0,
+      bottomSpacerPx: 0,
+      totalHeightPx: LINE_HEIGHT_PX,
+    });
+    expect(
+      computeLineRangeScrollTop({ startLine: 50, endLine: 50, viewportHeight: Number.NaN }),
+    ).toBeGreaterThanOrEqual(0);
+    expect(computeLineRangeScrollTop({ startLine: 20, endLine: 10, viewportHeight: 600 })).toBe(
+      computeLineRangeScrollTop({ startLine: 20, endLine: 20, viewportHeight: 600 }),
+    );
+  });
 });
 
 describe("computeLineRangeScrollTop", () => {

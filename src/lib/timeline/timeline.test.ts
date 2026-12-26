@@ -24,6 +24,8 @@ import {
   TIMELINE_TARGET_MESSAGES,
 } from "./timelinePaging";
 import {
+  collectConfirmedMessageIds,
+  filterTimelineOlderPrefix,
   findMatchedOptimisticIds,
   mergeOptimisticItems,
   mergeTimelineItem,
@@ -803,6 +805,115 @@ describe("mergeTimelineItem anchors", () => {
     );
     const stripped = stripReplacedTimelineKeys([oldDone, switchItem, olderSameSeg], [secondDone]);
     expect(stripped).toEqual([oldDone, switchItem]);
+  });
+
+  it("deduplicates colliding non-tool keys, preserves pre-switch and cross-epoch tools, and keeps running replay idempotent", () => {
+    expect(reconcileTimelineItems([], [])).toEqual([]);
+    expect(stripReplacedTimelineKeys([], [])).toEqual([]);
+    expect(filterTimelineOlderPrefix([], [], "e1", 10)).toEqual([]);
+    expect(mergeTimelineTailPage([], [], "e1", 10)).toEqual([]);
+    expect(mergeOptimisticItems([], [])).toEqual([]);
+
+    const first = toTimelineItem({ type: "notification", level: "info", message: "a" }, "e1:1");
+    const second = toTimelineItem({ type: "error", message: "b" }, "e1:1");
+    const mergedDup = mergeTimelineItem([first], second);
+    expect(mergedDup).toHaveLength(2);
+    expect(new Set(mergedDup.map((it) => it.key)).size).toBe(2);
+    expect(mergedDup[0]).toBe(first);
+
+    const makeSwitch = (seq: number) =>
+      toTimelineItem(
+        {
+          type: "provider_switch",
+          fromProvider: "claude",
+          toProvider: "codex",
+          fromModel: "claude-opus-4-7",
+          toModel: "gpt-6.3-astra",
+          context: { includedItems: 4, truncated: false, charCount: 40, budgetChars: 400 },
+        },
+        `e1:${seq}`,
+        "2026-12-26T00:00:05.000Z",
+        { epoch: "e1", seqStart: seq, seqEnd: seq },
+      );
+
+    const oldDone = toTimelineItem(
+      makeToolCall("c1", { name: "Bash", status: "completed" }),
+      "e1:1",
+      "2026-12-26T00:00:01.000Z",
+      { epoch: "e1", seqStart: 1, seqEnd: 2 },
+    );
+    const sw = makeSwitch(5);
+    const postRunning = toTimelineItem(
+      makeToolCall("c1", { name: "Bash", status: "running" }),
+      "e1:8",
+      "2026-12-26T00:00:08.000Z",
+      { epoch: "e1", seqStart: 8, seqEnd: 8 },
+    );
+    const live = mergeTimelineItem([oldDone, sw], postRunning);
+    expect(live).toHaveLength(3);
+    expect(live[2]?.key).not.toBe(oldDone.key);
+
+    const postCompleted = toTimelineItem(
+      makeToolCall("c1", { name: "Bash", status: "completed" }),
+      "e1:8",
+      "2026-12-26T00:00:10.000Z",
+      { epoch: "e1", seqStart: 8, seqEnd: 10 },
+    );
+    expect(filterTimelineOlderPrefix(live, [postCompleted], "e1", 9, false)).toEqual([oldDone, sw]);
+    const mergedTail = mergeTimelineTailPage(live, [postCompleted], "e1", 9, false);
+    expect(mergedTail).toHaveLength(3);
+    expect([mergedTail[0], mergedTail[1], mergedTail[2]?.status]).toEqual([
+      oldDone,
+      sw,
+      "completed",
+    ]);
+    expect(new Set(mergedTail.map((it) => it.key)).size).toBe(3);
+    expect(stripReplacedTimelineKeys(live, [postCompleted])).toEqual([oldDone, sw]);
+
+    const once = mergeTimelineItem([], postRunning);
+    const replayed = mergeTimelineItem(once, postRunning);
+    expect(replayed).toEqual(once);
+    expect(replayed[0]?.startTimestamp).toBeUndefined();
+
+    const otherEpochTool = toTimelineItem(
+      makeToolCall("c2", { name: "Read", status: "completed" }),
+      "e2:15",
+      "2026-12-26T00:00:15.000Z",
+      { epoch: "e2", seqStart: 15, seqEnd: 15 },
+    );
+    const currentEpochTool = toTimelineItem(
+      makeToolCall("c2", { name: "Read", status: "completed" }),
+      "e1:20",
+      "2026-12-26T00:00:20.000Z",
+      { epoch: "e1", seqStart: 20, seqEnd: 20 },
+    );
+    expect(stripReplacedTimelineKeys([otherEpochTool], [currentEpochTool])).toEqual([
+      otherEpochTool,
+    ]);
+
+    const laterSwitch = makeSwitch(12);
+    const shieldedTail = mergeTimelineTailPage(
+      [postRunning, laterSwitch],
+      [postCompleted, laterSwitch],
+      "e1",
+      9,
+    );
+    expect(shieldedTail).toHaveLength(2);
+    expect([shieldedTail[0]?.status, shieldedTail[1]?.type]).toEqual([
+      "completed",
+      "provider_switch",
+    ]);
+
+    expect(
+      collectConfirmedMessageIds([
+        mk({ type: "user_message", text: "ok", clientMessageId: "u1", messageId: "m1" }, 1),
+        mk({ type: "assistant_message", text: "fine" }, 2),
+        mk({ type: "user_message", text: "err", clientMessageId: "u2", messageId: "m2" }, 3),
+        mk({ type: "error", message: "boom" }, 4),
+        mk({ type: "user_message", text: "sys", clientMessageId: "u3", messageId: "m3" }, 5),
+        mk({ type: "assistant_message", text: "[System Error] failed" }, 6),
+      ]),
+    ).toEqual(["u1", "m1"]);
   });
 });
 
