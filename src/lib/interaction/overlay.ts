@@ -333,11 +333,12 @@ export function createOverlayRegistry(
         if (index < 0) return;
         layers.splice(index, 1);
         untrack(syncInert);
+        if (layers.length === 0) {
+          getTarget().removeEventListener("pointerdown", onPointerDown);
+          getTarget().removeEventListener("keydown", onKeyDown);
+          getTarget().removeEventListener("focusin", onFocusIn, true);
+        }
         if (entry.modal) for (const listener of modalsClosed) listener();
-        if (layers.length > 0) return;
-        getTarget().removeEventListener("pointerdown", onPointerDown);
-        getTarget().removeEventListener("keydown", onKeyDown);
-        getTarget().removeEventListener("focusin", onFocusIn, true);
       };
     },
     hasModal,

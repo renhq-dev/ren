@@ -68,15 +68,22 @@ export function computeVirtualWindow(input: {
   overscan?: number;
 }): VirtualWindow {
   const { offsets } = input;
-  const overscan = input.overscan ?? VIRTUAL_OVERSCAN_LINES;
+  const rawOverscan = input.overscan ?? VIRTUAL_OVERSCAN_LINES;
+  const overscan = Number.isFinite(rawOverscan)
+    ? Math.max(0, Math.floor(rawOverscan))
+    : rawOverscan === Infinity
+      ? offsets.length
+      : VIRTUAL_OVERSCAN_LINES;
   const totalCount = offsets.length - 1;
   if (totalCount <= 0) {
     return { start: 0, end: 0, topSpacerPx: 0, bottomSpacerPx: 0, totalHeightPx: 0 };
   }
   const totalHeightPx = offsets[totalCount] ?? 0;
-  const clampedScroll = Math.max(0, Math.min(input.scrollTop, totalHeightPx));
+  const rawScrollTop = Number.isNaN(input.scrollTop) ? 0 : input.scrollTop;
+  const clampedScroll = Math.max(0, Math.min(rawScrollTop, totalHeightPx));
   const firstVisible = findRowAtOffset(offsets, clampedScroll);
-  const bottomEdge = clampedScroll + Math.max(0, input.viewportHeight);
+  const safeViewport = Number.isNaN(input.viewportHeight) ? 0 : Math.max(0, input.viewportHeight);
+  const bottomEdge = clampedScroll + safeViewport;
   let lastVisibleExclusive: number;
   if (firstVisible >= totalCount) {
     lastVisibleExclusive = totalCount;
@@ -116,7 +123,7 @@ export function computeLineRangeScrollTop(input: {
   const lastIndex = Math.max(firstIndex, input.endLine - 1);
   const top = paddingTop + firstIndex * rowHeight;
   const span = (lastIndex - firstIndex + 1) * rowHeight;
-  const room = Math.max(0, input.viewportHeight);
+  const room = Number.isNaN(input.viewportHeight) ? 0 : Math.max(0, input.viewportHeight);
   return Math.max(0, span < room * 0.6 ? top - (room - span) / 3 : top - rowHeight * 2);
 }
 

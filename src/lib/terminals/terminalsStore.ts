@@ -18,6 +18,7 @@ import { formatHomePath } from "../links";
 import { pathBasename } from "../locations/location";
 import {
   isLocationValid,
+  isSameOrDescendantPath,
   normalizeFsPath,
   resolvePendingLocation,
   type NewThreadCatalog,
@@ -118,7 +119,7 @@ export function reduceTerminalSession(
       if (prev.kind !== "normal" || prev.pendingCascade === null) return prev;
       return { ...prev, pendingCascade: null };
     case "resolve-cascade":
-      if (prev.kind !== "normal") return prev;
+      if (prev.kind !== "normal" || prev.pendingCascade === null) return prev;
       return {
         ...prev,
         selectedId: event.selectedId ?? prev.selectedId,
@@ -212,9 +213,8 @@ export function partitionTerminals(
   const cwd = normalizeFsPath(scope?.cwd);
   const scopeHost = scope?.hostId ?? null;
   for (const terminal of terminals.toSorted((a, b) => startedAt(a) - startedAt(b))) {
-    const dir = normalizeFsPath(terminal.cwd);
     const sameHost = (hostIdFromKey(terminal.id) ?? null) === scopeHost;
-    const isLocal = sameHost && cwd !== "" && (dir === cwd || dir.startsWith(`${cwd}/`));
+    const isLocal = sameHost && cwd !== "" && isSameOrDescendantPath(terminal.cwd ?? "", cwd);
     groups[isLocal ? "local" : "other"].push(terminal);
   }
   return groups;

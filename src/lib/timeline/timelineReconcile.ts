@@ -157,6 +157,11 @@ export function mergeTimelineItem(
     }
   }
 
+  if (prev.some((p) => p.key === incoming.key)) {
+    const usedKeys = new Set(prev.map((p) => p.key));
+    const key = uniqueTimelineKey(incoming.key, prev.length, usedKeys);
+    return [...prev, { ...incoming, key }];
+  }
   return [...prev, incoming];
 }
 
@@ -349,6 +354,7 @@ export function stripReplacedTimelineKeys<T extends readonly TimelineItem[]>(
 ): T | TimelineItem[] {
   if (older.length === 0 || newer.length === 0) return older;
   const replaced = new Set<string>();
+  const replacedCallIds = new Set<string>();
   let sawSwitch = false;
   for (const item of newer) {
     if (item.type === "provider_switch") {
@@ -357,13 +363,22 @@ export function stripReplacedTimelineKeys<T extends readonly TimelineItem[]>(
     }
     if (isStableReplacementKey(item) && (!sawSwitch || item.type !== "tool_call")) {
       replaced.add(item.key);
+      if (item.type === "tool_call" && item.callId) {
+        replacedCallIds.add(item.callId);
+      }
     }
   }
-  if (replaced.size === 0) return older;
+  if (replaced.size === 0 && replacedCallIds.size === 0) return older;
   const olderSegStart = currentProviderSegmentStart(older);
   const kept = older.filter(
     (item, index) =>
-      !(replaced.has(item.key) && (item.type !== "tool_call" || index >= olderSegStart)),
+      !(
+        (replaced.has(item.key) ||
+          (item.type === "tool_call" &&
+            item.callId !== undefined &&
+            replacedCallIds.has(item.callId))) &&
+        (item.type !== "tool_call" || index >= olderSegStart)
+      ),
   );
   return kept.length === older.length ? older : kept;
 }
@@ -380,6 +395,7 @@ export function filterTimelineOlderPrefix<T extends readonly TimelineItem[]>(
     return [];
   }
   const incomingStableKeys = new Set<string>();
+  const incomingCallIds = new Set<string>();
   let sawSwitch = false;
   for (const item of incoming) {
     if (item.type === "provider_switch") {
@@ -392,14 +408,24 @@ export function filterTimelineOlderPrefix<T extends readonly TimelineItem[]>(
         (!sawSwitch && (item.seqStart === undefined || item.seqStart < pageMinSeq)))
     ) {
       incomingStableKeys.add(item.key);
+      if (item.type === "tool_call" && item.callId) {
+        incomingCallIds.add(item.callId);
+      }
     }
   }
+  const prevSegStart = currentProviderSegmentStart(prev);
   const kept = prev.filter(
-    (item) =>
+    (item, index) =>
       item.epoch === epoch &&
       typeof item.seqEnd === "number" &&
       item.seqEnd < pageMinSeq &&
-      !incomingStableKeys.has(item.key) &&
+      !(
+        (incomingStableKeys.has(item.key) ||
+          (item.type === "tool_call" &&
+            item.callId !== undefined &&
+            incomingCallIds.has(item.callId))) &&
+        (item.type !== "tool_call" || index >= prevSegStart)
+      ) &&
       !isRetiredItem(item, retirements),
   );
   return kept.length === prev.length ? prev : kept;
