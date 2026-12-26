@@ -533,8 +533,12 @@ export function ThreadList(props: ThreadListProps) {
             data-drop-active={isSectionDropActive("inbox") ? "true" : undefined}
             aria-hidden="true"
           >
-            <Inbox size={14} strokeWidth={1.85} class={styles.emptyDropIcon ?? ""} />
-            <span>{t("sidebar.threadList.dropInInbox")}</span>
+            <div class={styles.emptyDropLabel}>
+              <span class={styles.emptyDropIcon}>
+                <Inbox size={14} strokeWidth={1.85} />
+              </span>
+              <span class={styles.emptyDropText}>{t("sidebar.threadList.dropInInbox")}</span>
+            </div>
           </div>
         </Show>
 

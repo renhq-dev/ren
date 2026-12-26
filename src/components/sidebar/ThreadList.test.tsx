@@ -596,6 +596,94 @@ describe("ThreadList contract", () => {
     expect(listEl().dataset.gestureLock).toBeUndefined();
   });
 
+  it("drops a folder thread into both non-empty and empty Inbox drop zones without activating on Inbox self-drag", () => {
+    stubMatchMedia((query) => query === "(prefers-reduced-motion: reduce)");
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      cb(performance.now());
+      return 1;
+    });
+    const onMoveToFolder = vi.fn();
+    const { setThreads } = mountList({
+      initialState: {
+        ...DEFAULT_SIDEBAR_STATE,
+        folders: [{ id: "f1", name: "Work" }],
+        agentFolders: { ft1: "f1" },
+      },
+      threads: [makeThread("ft1", "Folder task"), makeThread("t1", "Inbox task")],
+      onMoveToFolder,
+    });
+
+    const rectMap = new Map<Element, DOMRect>();
+    const setRect = (el: Element | null, x: number, y: number, w: number, h: number) => {
+      if (el) rectMap.set(el, new DOMRect(x, y, w, h));
+    };
+    const syncRects = () => {
+      setRect(listEl(), 0, 0, 260, 500);
+      setRect(listEl().querySelector('[data-folder-id="f1"]'), 8, 40, 244, 68);
+      setRect(listEl().querySelector('[data-drag-key="thread:ft1"]'), 8, 74, 244, 32);
+      setRect(listEl().querySelector('[data-section="inbox"]'), 8, 124, 244, 364);
+      setRect(listEl().querySelector('[data-drag-key="thread:t1"]'), 8, 154, 244, 32);
+      setRect(
+        listEl().querySelector('[data-drop-zone="inbox"]:not([data-section])'),
+        8,
+        124,
+        244,
+        364,
+      );
+    };
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      syncRects();
+      return rectMap.get(this) ?? new DOMRect(0, 0, 0, 0);
+    });
+
+    const fire = (target: EventTarget, type: string, clientX: number, clientY: number) =>
+      target.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          pointerType: "mouse",
+          isPrimary: true,
+          button: 0,
+          clientX,
+          clientY,
+        }),
+      );
+
+    const t1Row = listEl().querySelector<HTMLElement>('[data-drag-key="thread:t1"]')!;
+    fire(t1Row, "pointerdown", 100, 170);
+    fire(window, "pointermove", 100, 420);
+    expect(
+      listEl().querySelector('[data-section="inbox"]')?.getAttribute("data-drop-active"),
+    ).toBeNull();
+    fire(window, "pointerup", 100, 420);
+    expect(onMoveToFolder).not.toHaveBeenCalled();
+
+    const ft1Row = listEl().querySelector<HTMLElement>('[data-drag-key="thread:ft1"]')!;
+    fire(ft1Row, "pointerdown", 100, 90);
+    fire(window, "pointermove", 100, 420);
+    expect(listEl().querySelector('[data-section="inbox"]')?.getAttribute("data-drop-active")).toBe(
+      "true",
+    );
+    fire(window, "pointerup", 100, 420);
+    expect(onMoveToFolder).toHaveBeenCalledExactlyOnceWith("ft1", null);
+
+    onMoveToFolder.mockClear();
+    setThreads([makeThread("ft1", "Folder task")]);
+    expect(listEl().querySelector('[data-drop-zone="inbox"]')).toBeNull();
+    const ft1After = listEl().querySelector<HTMLElement>('[data-drag-key="thread:ft1"]')!;
+    fire(ft1After, "pointerdown", 100, 90);
+    fire(window, "pointermove", 100, 420);
+    const emptySlot = listEl().querySelector<HTMLElement>('[data-drop-zone="inbox"]');
+    expect(emptySlot).not.toBeNull();
+    expect(emptySlot?.getAttribute("data-drop-active")).toBe("true");
+    fire(window, "pointerup", 100, 420);
+    expect(onMoveToFolder).toHaveBeenCalledExactlyOnceWith("ft1", null);
+    expect(listEl().querySelector('[data-drop-zone="inbox"]')).toBeNull();
+  });
+
   it("does not re-evaluate non-dragged rows or untouched folders while moving across drop targets", () => {
     stubMatchMedia((query) => query === "(prefers-reduced-motion: reduce)");
     vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {

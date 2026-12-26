@@ -31,6 +31,10 @@
   margin-top: calc(var(--gap-section) - var(--space-1));
 }
 
+.sectionGroup[data-section="inbox"] {
+  flex: 1 0 auto;
+}
+
 .emptyStage {
   flex: 1 0 auto;
   flex-direction: column;
@@ -519,12 +523,13 @@
 }
 
 .emptyDropSlot {
+  flex: 1 0 auto;
   margin-top: var(--gap-section);
-  min-height: 36px;
-  padding: 0 var(--pad-row-x);
+  min-height: 44px;
+  padding: var(--space-2) var(--pad-row-x);
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--gap-row);
   border-radius: var(--radius-md);
   corner-shape: var(--corner-shape, round);
   border: 1px dashed var(--border-strong);
@@ -539,6 +544,29 @@
     color var(--dur-press) var(--ease-out);
 }
 
+.emptyDropSlot::before {
+  content: "";
+  flex: var(--optical-center-top) 1 0;
+}
+
+.emptyDropSlot::after {
+  content: "";
+  flex: var(--optical-center-bottom) 1 0;
+}
+
+.emptyDropLabel {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--gap-inline);
+  align-items: start;
+  max-width: 100%;
+}
+
+.emptyDropText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .emptyDropSlot[data-drop-active="true"] {
   background: var(--accent-soft);
   border-color: var(--accent);
@@ -546,7 +574,7 @@
 }
 
 .emptyDropIcon {
-  flex-shrink: 0;
+  composes: firstLineIcon from "../../styles/layout.module.css";
   color: var(--text-muted);
 }
 
