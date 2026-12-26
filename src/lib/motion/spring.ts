@@ -178,10 +178,16 @@ export interface SpringRectValue {
 }
 
 export const VELOCITY_WINDOW_MS = 90;
+const MIN_VELOCITY_SPAN_MS = 12;
 
 interface Velocity {
   vx: number;
   vy: number;
+}
+
+interface Displacement {
+  dx: number;
+  dy: number;
 }
 
 interface Sample {
@@ -204,23 +210,50 @@ export class VelocityTracker {
     if (timeMs === last?.t) this.samples.pop();
     this.samples.push({ x, y, t: timeMs });
     const cutoff = timeMs - this.windowMs;
-    while (this.samples.length > 2 && (this.samples[0]?.t ?? cutoff) < cutoff) this.samples.shift();
+    const minSpanCutoff = timeMs - MIN_VELOCITY_SPAN_MS;
+    const maxAgeCutoff = timeMs - this.windowMs * 2;
+    while (this.samples.length > 2) {
+      const oldest = this.samples[0];
+      const next = this.samples[1];
+      if (!oldest || oldest.t >= cutoff) break;
+      if (oldest.t >= maxAgeCutoff && next && next.t > minSpanCutoff) break;
+      this.samples.shift();
+    }
+  }
+
+  private resolveWindow(nowMs?: number): { first: Sample; last: Sample; dt: number } | null {
+    const last = this.samples.at(-1);
+    if (!last) return null;
+    const now = nowMs ?? last.t;
+    const cutoff = now - this.windowMs;
+    if (last.t < cutoff) return null;
+    let firstIdx = this.samples.findIndex((sample) => sample.t >= cutoff);
+    if (firstIdx < 0) firstIdx = this.samples.length - 1;
+    let first = this.samples[firstIdx] ?? last;
+    while (firstIdx > 0 && last.t - first.t < MIN_VELOCITY_SPAN_MS) {
+      const prev = this.samples[firstIdx - 1];
+      if (!prev || last.t - prev.t > this.windowMs * 2) break;
+      firstIdx--;
+      first = prev;
+    }
+    const dt = last.t - first.t;
+    if (dt <= 0) return null;
+    return { first, last, dt };
   }
 
   velocity(nowMs?: number): Velocity {
-    const last = this.samples.at(-1);
-    if (!last) return { vx: 0, vy: 0 };
-    const now = nowMs ?? last.t;
-    const cutoff = now - this.windowMs;
-    if (last.t < cutoff) return { vx: 0, vy: 0 };
-    let first = this.samples.find((sample) => sample.t >= cutoff) ?? last;
-    if (first === last) {
-      const prev = this.samples.at(-2);
-      if (prev && last.t - prev.t <= this.windowMs * 2) first = prev;
-    }
-    const dt = last.t - first.t;
-    if (dt <= 0) return { vx: 0, vy: 0 };
-    return { vx: ((last.x - first.x) / dt) * 1000, vy: ((last.y - first.y) / dt) * 1000 };
+    const span = this.resolveWindow(nowMs);
+    if (!span) return { vx: 0, vy: 0 };
+    return {
+      vx: ((span.last.x - span.first.x) / span.dt) * 1000,
+      vy: ((span.last.y - span.first.y) / span.dt) * 1000,
+    };
+  }
+
+  displacement(nowMs?: number): Displacement {
+    const span = this.resolveWindow(nowMs);
+    if (!span) return { dx: 0, dy: 0 };
+    return { dx: span.last.x - span.first.x, dy: span.last.y - span.first.y };
   }
 
   reset(): void {

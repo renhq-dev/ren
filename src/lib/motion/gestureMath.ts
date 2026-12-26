@@ -2,11 +2,11 @@ import { clampUnit } from "../math";
 import { projectMomentum } from "./spring";
 
 export const DRAG_HYSTERESIS_PX = 10;
+export const FLICK_MIN_PX = 14;
 export const SCROLL_TOP_COOLDOWN_MS = 100;
 
 const REVERSE_CANCEL_VELOCITY_PX_SEC = 350;
 const DISMISS_RATIO = 0.4;
-const FLICK_MIN_PX = 14;
 const RUBBERBAND_CONSTANT = 0.55;
 const GHOST_CLICK_MS = 100;
 

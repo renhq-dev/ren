@@ -92,7 +92,15 @@ describe("spring math", () => {
     gapped.add(40, 0, 66);
     gapped.add(123.7, 0, 153);
     expect(gapped.velocity(158).vx).toBeCloseTo(((123.7 - 40) / 87) * 1000, 4);
+    expect(gapped.displacement(158).dx).toBeCloseTo(83.7, 4);
     expect(gapped.velocity(250)).toEqual({ vx: 0, vy: 0 });
+
+    const shortSpan = new VelocityTracker();
+    shortSpan.add(170, 0, 116);
+    shortSpan.add(260, 0, 236);
+    shortSpan.add(258, 0, 241);
+    expect(shortSpan.velocity(241).vx).toBeCloseTo(((258 - 170) / 125) * 1000, 4);
+    expect(shortSpan.displacement(241).dx).toBeCloseTo(88, 4);
 
     const stale = new VelocityTracker();
     stale.add(0, 0, 0);

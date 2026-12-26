@@ -4,6 +4,7 @@ import { onVisibilityChange } from "../platform/wake";
 import {
   classifyAxisDrag,
   DRAG_HYSTERESIS_PX,
+  FLICK_MIN_PX,
   hasActiveSelection,
   readLiveOpacity,
   scrollerOwnsDrag,
@@ -608,7 +609,10 @@ export function bindAxisDrag({
     commitSeed = null;
     flush();
     stopSuppressing = suppressGhostClick(hostEl);
-    const velocity = tracker.velocity(now).vx;
+    const rawVelocity = tracker.velocity(now).vx;
+    const reverseTravel = -(tracker.displacement(now).dx * released.direction);
+    const velocity =
+      rawVelocity * released.direction < 0 && reverseTravel < FLICK_MIN_PX ? 0 : rawVelocity;
     const completed = e.type === "pointerup" && released.shouldComplete(position, velocity);
     release(released, completed, velocity);
   };

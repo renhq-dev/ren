@@ -1119,47 +1119,75 @@ describe("createShellLayout", () => {
       };
     });
 
+    let totalTouchMoveRegistrations = 0;
+    const origAdd = shell.addEventListener.bind(shell);
+    shell.addEventListener = (
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+      options?: boolean | AddEventListenerOptions,
+    ) => {
+      if (type === "touchmove") totalTouchMoveRegistrations++;
+      origAdd(type, listener, options);
+    };
+
+    const fire = (target: TrackedEl, type: string, x: number, y: number, pointerId: number) => {
+      const ev = Object.assign(new Event(type, { cancelable: true }), {
+        pointerId,
+        isPrimary: true,
+        pointerType: "touch",
+        button: 0,
+        clientX: x,
+        clientY: y,
+      });
+      Object.defineProperty(ev, "target", { value: target });
+      for (let cur: TrackedEl | null = target; cur; cur = cur.parentElement) cur.dispatchEvent(ev);
+      win.dispatchEvent(ev);
+    };
+
     const activeTouchMoves = () => shell.activeListeners.get("touchmove")?.size ?? 0;
     const unbind = drawer.mountDrag();
     try {
       expect(activeTouchMoves()).toBe(0);
 
       setIsMobile(true);
-      expect(activeTouchMoves()).toBe(1);
+      expect([activeTouchMoves(), totalTouchMoveRegistrations]).toEqual([1, 1]);
       const touchOpts = Array.from(shell.activeListeners.get("touchmove") ?? [])[0];
       expect(touchOpts?.passive).toBe(false);
 
-      const pd = Object.assign(new Event("pointerdown", { cancelable: true }), {
-        pointerId: 1,
-        isPrimary: true,
-        pointerType: "touch",
-        button: 0,
-        clientX: 40,
-        clientY: 300,
-      });
-      Object.defineProperty(pd, "target", { value: content });
-      shell.dispatchEvent(pd);
-      const pm = Object.assign(new Event("pointermove", { cancelable: true }), {
-        pointerId: 1,
-        isPrimary: true,
-        pointerType: "touch",
-        button: 0,
-        clientX: 120,
-        clientY: 300,
-      });
-      Object.defineProperty(pm, "target", { value: content });
-      win.dispatchEvent(pm);
-      expect(aside.dataset.swiping).toBe("true");
+      drawer.setMobileLeftSidebarOpen(true);
+      expect([activeTouchMoves(), totalTouchMoveRegistrations]).toEqual([1, 1]);
+
+      fire(aside, "pointerdown", 240, 300, 1);
+      fire(aside, "pointermove", 60, 300, 1);
+      fire(aside, "pointerup", 60, 300, 1);
+      expect([
+        drawer.mobileLeftSidebarOpen(),
+        aside.dataset.gliding,
+        totalTouchMoveRegistrations,
+      ]).toEqual([false, "true", 1]);
+
+      fire(aside, "pointerdown", 100, 300, 2);
+      expect([aside.dataset.swiping, aside.dataset.gliding]).toEqual(["true", undefined]);
+      fire(aside, "pointermove", 260, 300, 2);
+      fire(aside, "pointerup", 260, 300, 2);
+      expect([drawer.mobileLeftSidebarOpen(), totalTouchMoveRegistrations]).toEqual([true, 1]);
+
+      fire(aside, "pointerdown", 240, 300, 3);
+      fire(aside, "pointermove", 60, 300, 3);
+      fire(aside, "pointerup", 60, 300, 3);
+      expect([aside.dataset.gliding, aside.anim.running.size]).toEqual(["true", 1]);
 
       setIsMobile(false);
-      expect([activeTouchMoves(), aside.dataset.swiping, aside.style.transform]).toEqual([
-        0,
-        undefined,
-        "",
-      ]);
+      expect([
+        activeTouchMoves(),
+        aside.dataset.swiping,
+        aside.dataset.gliding,
+        aside.style.transform,
+        aside.anim.running.size,
+      ]).toEqual([0, undefined, undefined, "", 0]);
 
       setIsMobile(true);
-      expect(activeTouchMoves()).toBe(1);
+      expect([activeTouchMoves(), totalTouchMoveRegistrations]).toEqual([1, 2]);
     } finally {
       unbind();
       drawer.cleanup();

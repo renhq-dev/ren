@@ -389,36 +389,39 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
     createRoot((dispose) => {
       createEffect(() => {
         if (!options.isMobile()) return;
-        const shellEl = options.refs.shell();
-        const mainEl = options.refs.main();
-        const asideEl = options.refs.aside();
-        if (!shellEl || !mainEl || !asideEl) return;
-        const unbind = bindMobileDrawerDrag({
-          shellEl,
-          mainEl,
-          asideEl,
-          getScrimEl: options.refs.scrim,
-          isDrawer: options.isMobile,
-          isEnabled: () => options.isMobile() && options.hasBooted() && !isModalOpen(),
-          isOpen: mobileLeftSidebarOpen,
-          ignoreTarget: (target) => {
-            if (target.closest("[data-picker-popover], [data-sidebar-menu]") !== null) return true;
-            const dialog = target.closest('[role="dialog"]');
-            return dialog !== null && dialog !== asideEl;
-          },
-          onOpen: () => {
-            blurMainFocus();
-            setMobileLeftSidebarOpen(true);
-          },
-          onClose: () => setMobileLeftSidebarOpen(false),
-          onOpenCommit: blurMainFocus,
-          onDragStart: () => {
-            dispatch({ type: "clear-motion" });
-            deferredClose.cancel();
-          },
-          onSettle: settle,
+        const unbind = untrack(() => {
+          const shellEl = options.refs.shell();
+          const mainEl = options.refs.main();
+          const asideEl = options.refs.aside();
+          if (!shellEl || !mainEl || !asideEl) return undefined;
+          return bindMobileDrawerDrag({
+            shellEl,
+            mainEl,
+            asideEl,
+            getScrimEl: options.refs.scrim,
+            isDrawer: options.isMobile,
+            isEnabled: () => options.isMobile() && options.hasBooted() && !isModalOpen(),
+            isOpen: mobileLeftSidebarOpen,
+            ignoreTarget: (target) => {
+              if (target.closest("[data-picker-popover], [data-sidebar-menu]") !== null)
+                return true;
+              const dialog = target.closest('[role="dialog"]');
+              return dialog !== null && dialog !== asideEl;
+            },
+            onOpen: () => {
+              blurMainFocus();
+              setMobileLeftSidebarOpen(true);
+            },
+            onClose: () => setMobileLeftSidebarOpen(false),
+            onOpenCommit: blurMainFocus,
+            onDragStart: () => {
+              dispatch({ type: "clear-motion" });
+              deferredClose.cancel();
+            },
+            onSettle: settle,
+          });
         });
-        onCleanup(unbind);
+        if (unbind) onCleanup(unbind);
       });
       return dispose;
     });
