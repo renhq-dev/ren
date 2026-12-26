@@ -9,7 +9,7 @@ import { loadState, saveState, WAKES_KEEP } from "./store.js";
 import { check, comment, run as workflowRun, snapshot } from "./testkit.js";
 import type { PrSnapshot, Watch, WatchStateFile, WorkflowRun } from "./types.js";
 
-const SEEDS = Array.from({ length: 6 }, (_, i) => 0x9f4a_0001 + i * 7919);
+const SEEDS = [0, 4, 8, 12, 16, 20].map((i) => 0x9f4a_0001 + i * 7919);
 const STEPS_PER_SEED = 32;
 
 interface SeededPrng {
@@ -152,6 +152,7 @@ describe("pr-watch service state-machine fuzz", () => {
   it("enforces terminal teardown, duplicate wake suppression, overlapping poll safety, and store consistency across restarts", async () => {
     const dir = await mkdtemp(join(tmpdir(), "ren-pr-watch-fuzz-"));
     let totalSteps = 0;
+    let totalDeliveries = 0;
 
     try {
       for (const seed of SEEDS) {
@@ -643,6 +644,7 @@ describe("pr-watch service state-machine fuzz", () => {
               quietCtx,
               `reloaded store contained active watch after full teardown`,
             );
+            totalDeliveries += sentMessageIds.size;
           } finally {
             while (fetchGates.length > 0) fetchGates.shift()?.release();
             while (sendGates.length > 0) sendGates.shift()?.release();
@@ -656,5 +658,6 @@ describe("pr-watch service state-machine fuzz", () => {
     }
 
     expect(totalSteps).toBe(SEEDS.length * STEPS_PER_SEED);
+    expect(totalDeliveries).toBeGreaterThan(0);
   });
 });

@@ -1,3 +1,4 @@
+import type * as FsPromises from "node:fs/promises";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -29,6 +30,35 @@ const fakeRunnerState = vi.hoisted(() => ({
     signal: null,
   })) as RunGitCommand,
 }));
+
+const fsActivity = vi.hoisted(() => ({
+  pending: 0,
+  started: 0,
+  waiters: [] as Array<() => void>,
+}));
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>();
+  const track = <T extends (...args: never[]) => Promise<unknown>>(fn: T): T =>
+    ((...args: Parameters<T>) => {
+      fsActivity.pending += 1;
+      fsActivity.started += 1;
+      return fn(...args).finally(() => {
+        fsActivity.pending -= 1;
+        if (fsActivity.pending === 0) {
+          for (const resolve of fsActivity.waiters.splice(0)) resolve();
+        }
+      });
+    }) as T;
+  return {
+    ...actual,
+    lstat: track(actual.lstat),
+    open: track(actual.open),
+    readFile: track(actual.readFile),
+    realpath: track(actual.realpath),
+    stat: track(actual.stat),
+  };
+});
 
 vi.mock("../../../utils/run-git-command.js", () => ({
   createRunGitCommand: () =>
@@ -543,16 +573,19 @@ describe("main checkout auto-update fuzzing", () => {
     const fetchRun = service.afterFetch(gitDir);
     await statusReached.promise;
 
-    let settled = false;
-    const threadStart = service.beforeThreadStart(repoRoot).then(() => {
-      settled = true;
-    });
+    const startedBefore = fsActivity.started;
+    const threadStart = service.beforeThreadStart(repoRoot);
     for (let i = 0; i < 60; i++) {
-      if (settled) break;
-      await vi.advanceTimersByTimeAsync(1_000);
+      if (fsActivity.pending > 0) {
+        await new Promise<void>((resolve) => {
+          fsActivity.waiters.push(resolve);
+        });
+      }
       await new Promise((r) => setImmediate(r));
+      if (fsActivity.started > startedBefore && fsActivity.pending === 0) break;
     }
-    expect(settled).toBe(true);
+    expect(fsActivity.started).toBeGreaterThan(startedBefore);
+    await vi.advanceTimersByTimeAsync(5_000);
     await threadStart;
 
     statusGate.resolve();

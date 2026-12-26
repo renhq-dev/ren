@@ -455,12 +455,42 @@ mod tests {
 
     fn strip_comments_and_strings(source: &str) -> String {
         let bytes = source.as_bytes();
+        let is_id = |ch: u8| ch.is_ascii_alphanumeric() || ch == b'_';
         let (mut out, mut i) = (String::with_capacity(source.len()), 0);
         while i < bytes.len() {
-            if bytes[i..].starts_with(b"'\"'") {
-                out.push_str("''");
-                i += 3;
-            } else if bytes[i] == b'"' {
+            let raw = (i == 0 || !is_id(bytes[i - 1]))
+                && (bytes[i] == b'r'
+                    || matches!(bytes[i], b'b' | b'c') && bytes.get(i + 1) == Some(&b'r'));
+            if raw {
+                let start = i + 1 + usize::from(bytes[i] != b'r');
+                let hashes = bytes[start..].iter().take_while(|&&ch| ch == b'#').count();
+                if bytes.get(start + hashes) == Some(&b'"') {
+                    let end = format!("\"{}", "#".repeat(hashes));
+                    out.push_str("\"\"");
+                    i = source[start + hashes + 1..]
+                        .find(&end)
+                        .map_or(bytes.len(), |off| start + hashes + 1 + off + end.len());
+                    continue;
+                }
+            }
+            if bytes[i] == b'\'' {
+                if bytes.get(i + 1) == Some(&b'\\')
+                    && let Some(off) = source.get(i + 3..).and_then(|rest| rest.find('\''))
+                    && !source[i + 3..i + 3 + off].contains('\n')
+                {
+                    out.push_str("''");
+                    i += 4 + off;
+                    continue;
+                }
+                if let Some(ch) = source[i + 1..].chars().next()
+                    && bytes.get(i + 1 + ch.len_utf8()) == Some(&b'\'')
+                {
+                    out.push_str("''");
+                    i += 2 + ch.len_utf8();
+                    continue;
+                }
+            }
+            if bytes[i] == b'"' {
                 out.push_str("\"\"");
                 i += 1;
                 while i < bytes.len() && bytes[i] != b'"' {
@@ -470,14 +500,15 @@ mod tests {
             } else if bytes[i..].starts_with(b"//") {
                 i += source[i..].find('\n').unwrap_or(bytes.len() - i);
             } else if bytes[i..].starts_with(b"/*") {
-                let (mut j, mut depth) = (i + 2, 1usize);
-                while j < bytes.len() && depth > 0 {
-                    let (o, c) = (bytes[j..].starts_with(b"/*"), bytes[j..].starts_with(b"*/"));
-                    depth = depth + usize::from(o) - usize::from(c);
-                    j += 1 + usize::from(o || c);
+                let (mut pos, mut depth) = (i + 2, 1usize);
+                while pos < bytes.len() && depth > 0 {
+                    let open = bytes[pos..].starts_with(b"/*");
+                    let close = bytes[pos..].starts_with(b"*/");
+                    depth = depth + usize::from(open) - usize::from(close);
+                    pos += 1 + usize::from(open || close);
                 }
                 out.push(' ');
-                i = j;
+                i = pos;
             } else {
                 let ch = source[i..].chars().next().unwrap();
                 out.push(ch);
@@ -490,78 +521,91 @@ mod tests {
     fn skip_balanced(bytes: &[u8], start: usize, open: u8, close: u8) -> Option<usize> {
         let mut depth = 0usize;
         for (offset, &b) in bytes.get(start..)?.iter().enumerate() {
-            if b == open {
-                depth += 1;
+            depth = if b == open {
+                depth + 1
             } else if b == close {
-                depth = depth.checked_sub(1)?;
-                if depth == 0 {
-                    return Some(start + offset + 1);
-                }
+                depth.checked_sub(1)?
+            } else {
+                depth
+            };
+            if depth == 0 && b == close {
+                return Some(start + offset + 1);
             }
         }
         None
-    }
-
-    fn extract_command_first_statements(source: &str) -> Result<Vec<(String, String)>, String> {
-        let cleaned = strip_comments_and_strings(prod_source(source));
-        let bytes = cleaned.as_bytes();
-        let skip_ws = |p: usize| p + cleaned[p..].len() - cleaned[p..].trim_start().len();
-        let is_ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
-        let (mut out, mut i) = (Vec::new(), 0);
-        while let Some(rel) = cleaned[i..].find("#[") {
-            i += rel;
-            let end = skip_balanced(bytes, i + 1, b'[', b']').ok_or("unterminated attribute")?;
-            let attr: String = cleaned[i + 2..end - 1].split_whitespace().collect();
-            i = end;
-            if attr != "tauri::command" && !attr.starts_with("tauri::command(") {
-                continue;
-            }
-            while {
-                i = skip_ws(i);
-                bytes[i..].starts_with(b"#[")
-            } {
-                i = skip_balanced(bytes, i + 1, b'[', b']').ok_or("unterminated attribute")?;
-            }
-            let fn_pos = (i..bytes.len().saturating_sub(2))
-                .find(|&p| {
-                    (p == 0 || !is_ident(bytes[p - 1]))
-                        && bytes[p..].starts_with(b"fn")
-                        && bytes[p + 2].is_ascii_whitespace()
-                })
-                .ok_or("missing fn signature after #[tauri::command]")?;
-            let name_start = skip_ws(fn_pos + 2);
-            let name_len = cleaned[name_start..]
-                .bytes()
-                .take_while(|&b| is_ident(b))
-                .count();
-            if name_len == 0 {
-                return Err("empty fn name after #[tauri::command]".into());
-            }
-            let cmd = cleaned[name_start..name_start + name_len].to_string();
-            i = skip_ws(name_start + name_len);
-            if bytes.get(i) == Some(&b'<') {
-                i = skip_balanced(bytes, i, b'<', b'>').ok_or(format!("bad generics: {cmd}"))?;
-            }
-            let lp = i + cleaned[i..].find('(').ok_or(format!("no params: {cmd}"))?;
-            i = skip_balanced(bytes, lp, b'(', b')').ok_or(format!("bad params: {cmd}"))?;
-            let s = skip_ws(i + cleaned[i..].find('{').ok_or(format!("no body: {cmd}"))? + 1);
-            let e = cleaned[s..]
-                .find([';', '{', '}'])
-                .map_or(bytes.len(), |d| s + d + usize::from(bytes[s + d] == b';'));
-            out.push((cmd, cleaned[s..e].trim().to_string()));
-            i = e;
-        }
-        Ok(out)
     }
 
     fn verify_server_commands_authorize_first(
         sources: &BTreeMap<String, String>,
         permissions: &[&str],
     ) -> Result<(), String> {
+        let is_id = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
         let mut by_cmd: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
         for (file, source) in sources {
-            for (cmd, stmt) in extract_command_first_statements(source)? {
-                by_cmd.entry(cmd).or_default().push((file.clone(), stmt));
+            let cleaned = strip_comments_and_strings(source);
+            let bytes = cleaned.as_bytes();
+            let skip_ws = |p: usize| p + cleaned[p..].len() - cleaned[p..].trim_start().len();
+            let skip_attrs = |mut p: usize| -> Result<usize, String> {
+                while {
+                    p = skip_ws(p);
+                    bytes[p..].starts_with(b"#[")
+                } {
+                    p = skip_balanced(bytes, p + 1, b'[', b']').ok_or("unterminated attribute")?;
+                }
+                Ok(p)
+            };
+            let mut i = 0;
+            while let Some(rel) = cleaned[i..].find("#[") {
+                i += rel;
+                let end =
+                    skip_balanced(bytes, i + 1, b'[', b']').ok_or("unterminated attribute")?;
+                let attr: String = cleaned[i + 2..end - 1].split_whitespace().collect();
+                i = end;
+                if attr == "cfg(test)" {
+                    i = skip_attrs(i)?;
+                    let Some(d) = cleaned[i..].find([';', '{']) else {
+                        break;
+                    };
+                    i = if bytes[i + d] == b';' {
+                        i + d + 1
+                    } else {
+                        skip_balanced(bytes, i + d, b'{', b'}').ok_or("unterminated cfg(test)")?
+                    };
+                    continue;
+                }
+                if attr != "tauri::command" && !attr.starts_with("tauri::command(") {
+                    continue;
+                }
+                i = skip_attrs(i)?;
+                let fn_pos = (i..bytes.len().saturating_sub(2))
+                    .find(|&p| {
+                        (p == 0 || !is_id(bytes[p - 1]))
+                            && bytes[p..].starts_with(b"fn")
+                            && bytes[p + 2].is_ascii_whitespace()
+                    })
+                    .ok_or("missing fn after #[tauri::command]")?;
+                let ns = skip_ws(fn_pos + 2);
+                let nl = cleaned[ns..].bytes().take_while(|&b| is_id(b)).count();
+                if nl == 0 {
+                    return Err("empty fn name after #[tauri::command]".into());
+                }
+                let cmd = cleaned[ns..ns + nl].to_string();
+                i = skip_ws(ns + nl);
+                if bytes.get(i) == Some(&b'<') {
+                    i = skip_balanced(bytes, i, b'<', b'>')
+                        .ok_or(format!("bad generics: {cmd}"))?;
+                }
+                let lp = i + cleaned[i..].find('(').ok_or(format!("no params: {cmd}"))?;
+                i = skip_balanced(bytes, lp, b'(', b')').ok_or(format!("bad params: {cmd}"))?;
+                let s = skip_ws(i + cleaned[i..].find('{').ok_or(format!("no body: {cmd}"))? + 1);
+                let e = cleaned[s..]
+                    .find([';', '{', '}'])
+                    .map_or(bytes.len(), |d| s + d + usize::from(bytes[s + d] == b';'));
+                by_cmd
+                    .entry(cmd)
+                    .or_default()
+                    .push((file.clone(), cleaned[s..e].trim().to_string()));
+                i = e;
             }
         }
         for kebab in permissions.iter().filter_map(|p| p.strip_prefix("allow-")) {
@@ -575,11 +619,15 @@ mod tests {
                     .is_some_and(|(lhs, rhs)| {
                         let l = lhs.trim();
                         !l.is_empty()
-                            && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                            && l.bytes().all(is_id)
                             && rhs.split_whitespace().collect::<String>()
                                 == "authorized_page(&webview)?;"
                     });
-                if compact != "authorize(&webview)?;" && !auth_page {
+                if !matches!(
+                    compact.as_str(),
+                    "authorize(&webview)?;" | "authorized_page(&webview)?;"
+                ) && !auth_page
+                {
                     return Err(format!("{file}: {cmd} pre-auth statement {stmt:?}"));
                 }
             }
@@ -600,12 +648,14 @@ mod tests {
                 perms,
             )
         };
-        check("#[tauri::command]\n#[cfg(desktop)]\npub async fn multi_cmd<R: Runtime>(\n    webview: Webview<R>,\n) -> Result<(), String>\nwhere R: Runtime\n{ // { ;\n    // comment\n    authorize(&webview)?;\n    Ok(())\n}\n#[tauri::command(rename_all = \"snake_case\")]\npub async fn page_cmd<R: Runtime>(webview: Webview<R>) -> Result<(), String> {\n    /* note */ let page =\n        authorized_page(&webview)?;\n    Ok(())\n}", &["allow-multi-cmd", "allow-page-cmd"]).unwrap();
+        check("#[tauri::command]\n#[cfg(desktop)]\npub async fn multi_cmd<R: Runtime>(\n    webview: Webview<R>,\n) -> Result<(), String>\nwhere R: Runtime\n{ // { ;\n    // comment\n    authorize(&webview)?;\n    Ok(())\n}\n#[tauri::command(rename_all = \"snake_case\")]\npub async fn page_cmd<R: Runtime>(webview: Webview<R>) -> Result<(), String> {\n    /* note */ let page =\n        authorized_page(&webview)?;\n    Ok(())\n}\n#[tauri::command]\npub async fn bare_page<R: Runtime>(webview: Webview<R>) -> Result<(), String> {\n    authorized_page(&webview)?;\n    Ok(())\n}", &["allow-multi-cmd", "allow-page-cmd", "allow-bare-page"]).unwrap();
         for body in [
             "#[tauri::command]\npub async fn leak<R: Runtime>(\n    webview: Webview<R>,\n) -> Result<(), String> {\n    side_effect();\n    authorize(&webview)?;\n}",
             "#[tauri::command]\npub async fn leak<R: Runtime>(webview: Webview<R>) -> Result<(), String> { side_effect(); authorize(&webview)?; }",
             "#[tauri::command]\npub async fn leak<R: Runtime>(webview: Webview<R>) -> Result<(), String> {\n    let x = side_effect(); let p = authorized_page(&webview)?;\n}",
             "#[tauri::command]\npub async fn leak<R: Runtime>(webview: Webview<R>) -> Result<(), String> { Ok(()) }",
+            "#[cfg(desktop)]\n#[tauri::command]\npub async fn leak<R: Runtime>(webview: Webview<R>) -> Result<(), String> { authorize(&webview)?; Ok(()) }\nconst Q: &str = r#\"\"\"#;\n#[cfg(mobile)]\n#[tauri::command]\npub async fn leak<R: Runtime>(webview: Webview<R>) -> Result<(), String> { trace!(); authorize(&webview)?; Ok(()) }",
+            "#[cfg(desktop)]\n#[tauri::command]\npub async fn leak<R: Runtime>(webview: Webview<R>) -> Result<(), String> { authorize(&webview)?; Ok(()) }\n#[cfg(test)]\nfn helper() {}\n#[cfg(mobile)]\n#[tauri::command]\npub async fn leak<R: Runtime>(webview: Webview<R>) -> Result<(), String> { trace!(); authorize(&webview)?; Ok(()) }",
         ] {
             assert!(check(body, &["allow-leak"]).unwrap_err().contains("leak"));
         }
