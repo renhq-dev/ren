@@ -72,15 +72,23 @@ const IDLE: SearchState = { phase: "idle", results: null, active: null, error: n
 
 const ROLE_ITEM_TYPE = { user: "user_message", assistant: "assistant_message" } as const;
 
+function compileRegExp(source: string, flags: string): RegExp | null {
+  try {
+    const pattern = new RegExp(source, flags);
+    pattern.test("");
+    pattern.lastIndex = 0;
+    return pattern;
+  } catch {
+    return null;
+  }
+}
+
 export function buildSearchPattern(query: string): RegExp | null {
   const words = query.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return null;
   const source = words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
-  try {
-    return new RegExp(source, "giu");
-  } catch {
-    return null;
-  }
+  if (!compileRegExp(source, "giu")) return null;
+  return new RegExp(source, "giu");
 }
 
 function validCount(count: number | undefined): number {
@@ -92,15 +100,9 @@ function validCount(count: number | undefined): number {
 
 export function findTextMatches(chunks: readonly string[], pattern: RegExp): TextMatch[] {
   if (chunks.length === 0) return [];
-  let re: RegExp;
-  try {
-    re = new RegExp(
-      pattern.source,
-      pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`,
-    );
-  } catch {
-    return [];
-  }
+  const flags = pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`;
+  const re = compileRegExp(pattern.source, flags);
+  if (!re) return [];
   const matches: TextMatch[] = [];
   let chunk = 0;
   let chunkStart = 0;
@@ -113,10 +115,14 @@ export function findTextMatches(chunks: readonly string[], pattern: RegExp): Tex
     }
     return { chunk, offset: at - chunkStart };
   };
-  for (const match of chunks.join("").matchAll(re)) {
-    if (match[0].length === 0) continue;
-    const start = locate(match.index, false);
-    matches.push({ start, end: locate(match.index + match[0].length, true) });
+  try {
+    for (const match of chunks.join("").matchAll(re)) {
+      if (match[0].length === 0) continue;
+      const start = locate(match.index, false);
+      matches.push({ start, end: locate(match.index + match[0].length, true) });
+    }
+  } catch {
+    return [];
   }
   return matches;
 }

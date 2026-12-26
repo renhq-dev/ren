@@ -639,7 +639,9 @@ describe("composerDrafts property and stateful fuzz", () => {
             if (prevFailedId && rng.bool(0.7)) ids.add(prevFailedId);
             if (rng.bool(0.3)) ids.add("unrelated-id");
             const rejectedConfirmed = Boolean(prevRejectedId && ids.has(prevRejectedId));
-            const failedConfirmed = Boolean(prevFailedId && ids.has(prevFailedId));
+            const hadAnyConfirmedFailed =
+              Boolean(prevFailedId && ids.has(prevFailedId)) ||
+              Boolean(prevRejectedId && ids.has(prevRejectedId));
             const wasRestoredIntoDraft = Boolean(draft.rejectedSend?.restoredIntoDraft);
             draft = reconcileConfirmedSend(draft, ids);
             trace.push(`reconcile(${ids.size})`);
@@ -650,7 +652,7 @@ describe("composerDrafts property and stateful fuzz", () => {
                 `reconcileConfirmedSend lost unconfirmed user draft text`,
               );
             }
-            if (prevFailedText && !failedConfirmed) {
+            if (prevFailedText && !hadAnyConfirmedFailed) {
               assertInvariant(
                 (draft.failedSend?.text ?? "").includes(prevFailedText),
                 ctx,
@@ -786,5 +788,33 @@ describe("composerDrafts property and stateful fuzz", () => {
     const recoveredAll = restoreFailedSend(afterSecondFailWithNewDraft);
     expect(recoveredAll.text).toBe("first prompt @Alpha\nsecond prompt\nthird prompt");
     assertValidMentions(recoveredAll.text, recoveredAll.mentions, "double-reject-nonempty");
+
+    const confirmOnlyA = reconcileConfirmedSend(afterSecondFailWithNewDraft, new Set(["m-a"]));
+    expect(confirmOnlyA.text).toBe("third prompt");
+    expect(confirmOnlyA.failedSend).toEqual(failedB);
+    expect(restoreFailedSend(confirmOnlyA)).toMatchObject({
+      text: "second prompt\nthird prompt",
+      images: [makeImage("img-b")],
+      attachments: [makeAttachment("att-b")],
+    });
+
+    const confirmOnlyB = reconcileConfirmedSend(afterSecondFailWithNewDraft, new Set(["m-b"]));
+    expect(confirmOnlyB.text).toBe("third prompt");
+    expect(confirmOnlyB.failedSend).toEqual(failedA);
+    expect(confirmOnlyB.error).toBeNull();
+    expect(restoreFailedSend(confirmOnlyB)).toMatchObject({
+      text: "first prompt @Alpha\nthird prompt",
+      images: [makeImage("img-a")],
+      attachments: [makeAttachment("att-a")],
+    });
+
+    const confirmBoth = reconcileConfirmedSend(
+      afterSecondFailWithNewDraft,
+      new Set(["m-a", "m-b"]),
+    );
+    expect(confirmBoth.text).toBe("third prompt");
+    expect(confirmBoth.failedSend).toBeNull();
+    expect(confirmBoth.error).toBeNull();
+    expect(confirmBoth.rejectedSend).toBeNull();
   });
 });

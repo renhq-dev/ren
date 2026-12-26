@@ -92,6 +92,7 @@ interface FailedSendSnapshot extends DraftContent {
   images: ImageAttachment[];
   attachments: QueueAttachment[];
   messageId?: string;
+  entries?: readonly FailedSendSnapshot[];
 }
 
 interface RejectedSendReceipt {
@@ -194,6 +195,34 @@ export function restoreFailedSend(cur: ThreadDraft): ThreadDraft {
   };
 }
 
+function leafFailedSends(failed: FailedSendSnapshot): readonly FailedSendSnapshot[] {
+  return failed.entries && failed.entries.length > 0 ? failed.entries : [failed];
+}
+
+function combineFailedSends(entries: readonly FailedSendSnapshot[]): FailedSendSnapshot | null {
+  const first = entries[0];
+  if (!first) return null;
+  if (entries.length === 1) return first;
+  let combined: DraftContent = {
+    text: first.text,
+    mentions: normalizeMentions(first.text, first.mentions),
+  };
+  const images: ImageAttachment[] = [...first.images];
+  let attachments: QueueAttachment[] = [...first.attachments];
+  for (const next of entries.slice(1)) {
+    combined = joinDrafts(combined, next);
+    images.push(...next.images);
+    attachments = mergeQueueAttachments(attachments, next.attachments);
+  }
+  return {
+    text: combined.text,
+    mentions: combined.mentions,
+    images,
+    attachments,
+    entries,
+  };
+}
+
 export function restoreRejectedSend(
   cur: ThreadDraft,
   sent: FailedSendSnapshot,
@@ -220,17 +249,7 @@ export function restoreRejectedSend(
     };
   }
   const prevFailed = cur.failedSend;
-  const failedSend: FailedSendSnapshot = prevFailed
-    ? (() => {
-        const merged = joinDrafts(prevFailed, sent);
-        return {
-          text: merged.text,
-          mentions: merged.mentions,
-          images: [...prevFailed.images, ...sent.images],
-          attachments: mergeQueueAttachments(prevFailed.attachments, sent.attachments),
-        };
-      })()
-    : sent;
+  const failedSend = prevFailed ? combineFailedSends([...leafFailedSends(prevFailed), sent]) : sent;
   return { ...cur, error, failedSend, rejectedSend };
 }
 
@@ -242,9 +261,13 @@ export function reconcileConfirmedSend(
   const rejectedSend = cur.rejectedSend;
   const rejectedMatch =
     rejectedSend !== null && rejectedSend !== undefined && confirmedIds.has(rejectedSend.messageId);
-  const failedMatch =
-    cur.failedSend?.messageId !== undefined && confirmedIds.has(cur.failedSend.messageId);
+  const prevFailedEntries = cur.failedSend ? leafFailedSends(cur.failedSend) : [];
+  const remainingFailedEntries = prevFailedEntries.filter(
+    (entry) => entry.messageId === undefined || !confirmedIds.has(entry.messageId),
+  );
+  const failedMatch = remainingFailedEntries.length !== prevFailedEntries.length;
   if (!rejectedMatch && !failedMatch) return cur;
+  const nextFailedSend = failedMatch ? combineFailedSends(remainingFailedEntries) : cur.failedSend;
 
   if (rejectedMatch && rejectedSend.restoredIntoDraft) {
     return {
@@ -254,7 +277,7 @@ export function reconcileConfirmedSend(
       images: [],
       attachments: [],
       error: null,
-      failedSend: failedMatch ? null : cur.failedSend,
+      failedSend: nextFailedSend,
       rejectedSend: null,
     };
   }
@@ -262,7 +285,7 @@ export function reconcileConfirmedSend(
   return {
     ...cur,
     error: rejectedMatch ? null : cur.error,
-    failedSend: failedMatch ? null : cur.failedSend,
+    failedSend: nextFailedSend,
     rejectedSend: rejectedMatch ? null : cur.rejectedSend,
   };
 }

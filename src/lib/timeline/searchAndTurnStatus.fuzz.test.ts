@@ -556,7 +556,10 @@ describe("timelineSearch fuzz", () => {
   });
 
   it("regression: handles non-global regex, stale lastIndex, zero-length regex, huge queries, and fractional/non-positive counts", async () => {
-    expect(() => buildSearchPattern("a".repeat(40_000))).not.toThrow();
+    const hugeQuery = "a".repeat(40_000);
+    const hugePattern = buildSearchPattern(hugeQuery);
+    expect(hugePattern).toBeNull();
+    expect(findTextMatches(["a", hugeQuery], new RegExp(hugeQuery, "giu"))).toEqual([]);
     expect(findTextMatches(["hello", " world"], /world/i)).toEqual([
       { start: { chunk: 1, offset: 1 }, end: { chunk: 1, offset: 6 } },
     ]);

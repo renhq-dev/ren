@@ -233,6 +233,27 @@ function assertPermissionSafety(
   }
 
   const hasExplicitProfileMode = explicitProfileMode !== undefined && explicitProfileMode !== null;
+
+  if (plan.issue === null) {
+    const payload = buildSwitchPayload(plan.target);
+    assertInvariant(
+      payload.provider === entry!.provider &&
+        typeof payload.model === "string" &&
+        entry!.models.some((m) => m.id === payload.model) &&
+        typeof payload.modeId === "string" &&
+        offered.some((m) => m.id === payload.modeId),
+      ctx,
+      `buildSwitchPayload emitted invalid pair: ${JSON.stringify(payload)}`,
+    );
+    if (plan.target.carriesOptions) {
+      assertInvariant(
+        !("providerOptions" in payload),
+        ctx,
+        `buildSwitchPayload leaked carried providerOptions`,
+      );
+    }
+  }
+
   if (hasExplicitProfileMode) {
     const modeOffered = offered.some((m) => m.id === explicitProfileMode);
     if (!modeOffered) {
@@ -276,24 +297,6 @@ function assertPermissionSafety(
     ctx,
     `plan approved unknown permissionId=${plan.target.permissionId}`,
   );
-
-  const payload = buildSwitchPayload(plan.target);
-  assertInvariant(
-    payload.provider === entry!.provider &&
-      typeof payload.model === "string" &&
-      entry!.models.some((m) => m.id === payload.model) &&
-      typeof payload.modeId === "string" &&
-      offered.some((m) => m.id === payload.modeId),
-    ctx,
-    `buildSwitchPayload emitted invalid pair: ${JSON.stringify(payload)}`,
-  );
-  if (plan.target.carriesOptions) {
-    assertInvariant(
-      !("providerOptions" in payload),
-      ctx,
-      `buildSwitchPayload leaked carried providerOptions`,
-    );
-  }
 
   const limitSources = context.pendingHarnessSwitch
     ? [
@@ -389,6 +392,7 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
     let checkedProfiles = 0;
     let blockedPermissionIssues = 0;
     let flaggedLooserWarnings = 0;
+    let checkedCarriedOptions = 0;
 
     for (const seed of SAFETY_SEEDS) {
       await runSeeded("pendingHarnessSwitch-safety", seed, (rng) => {
@@ -487,6 +491,9 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
             if (describeLooserPermissions(plan.target)) {
               flaggedLooserWarnings++;
             }
+            if (plan.issue === null && plan.target.carriesOptions) {
+              checkedCarriedOptions++;
+            }
 
             const problem = describePlanProblem(plan);
             assertInvariant(
@@ -556,6 +563,7 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
     expect(checkedProfiles).toBe(SAFETY_SEEDS.length * 25);
     expect(blockedPermissionIssues).toBeGreaterThan(0);
     expect(flaggedLooserWarnings).toBeGreaterThan(0);
+    expect(checkedCarriedOptions).toBeGreaterThan(0);
   });
 
   it("enforces isTransferSettled consistency and rejects mismatched catalog entries in planHarnessSwitch", async () => {
