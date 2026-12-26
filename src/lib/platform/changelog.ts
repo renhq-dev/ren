@@ -189,7 +189,13 @@ export function parseReleaseSectionBody(body: string): {
   readonly intro: readonly string[];
   readonly groups: readonly RawChangelogGroup[];
 } {
-  const tokens = Lexer.lex(body, MARKED_OPTS);
+  let tokens: readonly Token[];
+  try {
+    tokens = Lexer.lex(body, MARKED_OPTS);
+  } catch {
+    const fallback = collapseLines(body);
+    return { intro: fallback ? [fallback] : [], groups: [] };
+  }
   const introParagraphs: string[] = [];
   const groups: Array<{ heading: string; items: string[][] }> = [];
   let currentGroup: { heading: string; items: string[][] } | null = null;
@@ -264,23 +270,33 @@ function pushText(nodes: ChangelogInlineNode[], text: string): void {
   }
 }
 
-function convertInlineTokens(tokens: readonly Token[], allowLinks: boolean): ChangelogInlineNode[] {
+const MAX_INLINE_DEPTH = 64;
+
+function convertInlineTokens(
+  tokens: readonly Token[],
+  allowLinks: boolean,
+  depth = 0,
+): ChangelogInlineNode[] {
   const nodes: ChangelogInlineNode[] = [];
   for (const token of tokens) {
     if (token.type === "codespan") {
       nodes.push({ kind: "code", text: codespanText(token.raw) });
       continue;
     }
+    if (depth >= MAX_INLINE_DEPTH) {
+      pushText(nodes, token.raw);
+      continue;
+    }
     if (isStrongToken(token)) {
       nodes.push({
         kind: "strong",
-        children: convertInlineTokens(token.tokens, allowLinks),
+        children: convertInlineTokens(token.tokens, allowLinks, depth + 1),
       });
       continue;
     }
     if (isLinkToken(token)) {
       const href = allowLinks ? safeExternalHref(token.href) : null;
-      const children = convertInlineTokens(token.tokens, false);
+      const children = convertInlineTokens(token.tokens, false, depth + 1);
       if (href) {
         nodes.push({ kind: "link", href, children });
       } else {
@@ -296,7 +312,7 @@ function convertInlineTokens(tokens: readonly Token[], allowLinks: boolean): Cha
       continue;
     }
     if ("tokens" in token && Array.isArray(token.tokens) && token.tokens.length > 0) {
-      for (const child of convertInlineTokens(token.tokens, allowLinks)) {
+      for (const child of convertInlineTokens(token.tokens, allowLinks, depth + 1)) {
         if (child.kind === "text") pushText(nodes, child.text);
         else nodes.push(child);
       }
@@ -308,7 +324,11 @@ function convertInlineTokens(tokens: readonly Token[], allowLinks: boolean): Cha
 }
 
 export function tokenizeInlineMarkdown(input: string, allowLinks = true): ChangelogInlineNode[] {
-  return convertInlineTokens(Lexer.lexInline(input, MARKED_OPTS), allowLinks);
+  try {
+    return convertInlineTokens(Lexer.lexInline(input, MARKED_OPTS), allowLinks);
+  } catch {
+    return input ? [{ kind: "text", text: input }] : [];
+  }
 }
 
 export function inlineNodesToPlainText(nodes: readonly ChangelogInlineNode[]): string {

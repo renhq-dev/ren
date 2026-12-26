@@ -107,14 +107,52 @@ const ADVERSARIAL_PATHS = [
   `${"nested/".repeat(40)}leaf.ts`,
 ] as const;
 
-function assertInvariant(condition: boolean, context: string, detail: string): void {
+function assertInvariant(condition: boolean, context: string, detail: string): asserts condition {
   if (!condition) {
     throw new Error(`gitTreeAndDiff fuzz invariant failed (${context}): ${detail}`);
   }
 }
 
-function prototypeSnapshot(): string[] {
-  return Object.getOwnPropertyNames(Object.prototype).sort();
+function withContext<T>(context: string, fn: () => T): T {
+  try {
+    return fn();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes(context)) throw err;
+    throw new Error(`gitTreeAndDiff fuzz threw (${context}): ${msg}`, { cause: err });
+  }
+}
+
+interface PrototypeSnapshot {
+  names: string[];
+  symbols: symbol[];
+  descriptors: Map<PropertyKey, PropertyDescriptor | undefined>;
+}
+
+function prototypeSnapshot(): PrototypeSnapshot {
+  const names = Object.getOwnPropertyNames(Object.prototype).sort();
+  const symbols = Object.getOwnPropertySymbols(Object.prototype);
+  const descriptors = new Map<PropertyKey, PropertyDescriptor | undefined>();
+  for (const key of [...names, ...symbols]) {
+    descriptors.set(key, Object.getOwnPropertyDescriptor(Object.prototype, key));
+  }
+  return { names, symbols, descriptors };
+}
+
+function expectPrototypeUnchanged(before: PrototypeSnapshot): void {
+  const after = prototypeSnapshot();
+  expect(after.names).toEqual(before.names);
+  expect(after.symbols).toEqual(before.symbols);
+  for (const [key, prev] of before.descriptors) {
+    const next = after.descriptors.get(key);
+    expect(next).toBeDefined();
+    expect(Object.is(next?.value, prev?.value)).toBe(true);
+    expect(next?.get).toBe(prev?.get);
+    expect(next?.set).toBe(prev?.set);
+    expect(next?.writable).toBe(prev?.writable);
+    expect(next?.enumerable).toBe(prev?.enumerable);
+    expect(next?.configurable).toBe(prev?.configurable);
+  }
 }
 
 function generateAdversarialPath(rng: SeededPrng): string {
@@ -281,8 +319,8 @@ describe("fileTree fuzz", () => {
           const scope = rng.pick(["", "core", "supporting", "__proto__", "path"]);
           const ctx = `seed=${seed} trial=${trial} scope=${scope} paths=${JSON.stringify(files.map((f) => f.path))}`;
 
-          const tree = buildFileTree(files, scope);
-          const treeAgain = buildFileTree(files, scope);
+          const tree = withContext(ctx, () => buildFileTree(files, scope));
+          const treeAgain = withContext(ctx, () => buildFileTree(files, scope));
           assertInvariant(
             JSON.stringify(tree) === JSON.stringify(treeAgain),
             ctx,
@@ -347,8 +385,7 @@ describe("fileTree fuzz", () => {
     }
 
     expect(totalFiles).toBeGreaterThan(0);
-    expect(prototypeSnapshot()).toEqual(protoBefore);
-    expect(({} as Record<string, unknown>).toString).toBe(Object.prototype.toString);
+    expectPrototypeUnchanged(protoBefore);
   });
 
   it("handles navigation, collapse state, keyboard intents, and corrupt storage safely", async () => {
@@ -372,12 +409,13 @@ describe("fileTree fuzz", () => {
           id: i,
           path: generateAdversarialPath(rng),
         }));
-        const tree = buildFileTree(files, "core");
-        const allItems = flattenVisibleNavItems([tree], new Set());
+        const baseCtx = `seed=${seed} paths=${JSON.stringify(files.map((f) => f.path))}`;
+        const tree = withContext(baseCtx, () => buildFileTree(files, "core"));
+        const allItems = withContext(baseCtx, () => flattenVisibleNavItems([tree], new Set()));
         const folderKeys = allItems
           .filter((item) => item.kind === "folder")
           .map((item) => item.key);
-        const ctx = `seed=${seed} files=${files.length}`;
+        const navHistory: string[] = [];
 
         createRoot((dispose) => {
           const [scope, setScope] = createSignal("s1");
@@ -387,70 +425,87 @@ describe("fileTree fuzz", () => {
             const op = rng.int(5);
             if (folderKeys.length > 0) {
               const target = rng.pick(folderKeys);
-              if (op === 0) collapseState.toggle(target);
-              else if (op === 1) collapseState.collapse(target);
-              else if (op === 2) collapseState.expand(target);
-              else if (op === 3) collapseState.expandMany([target]);
-              else setScope(rng.pick(["s1", "s2"]));
+              if (op === 0) {
+                navHistory.push(`toggle(${target})`);
+                collapseState.toggle(target);
+              } else if (op === 1) {
+                navHistory.push(`collapse(${target})`);
+                collapseState.collapse(target);
+              } else if (op === 2) {
+                navHistory.push(`expand(${target})`);
+                collapseState.expand(target);
+              } else if (op === 3) {
+                navHistory.push(`expandMany(${target})`);
+                collapseState.expandMany([target]);
+              } else {
+                const nextScope = rng.pick(["s1", "s2"]);
+                navHistory.push(`scope(${nextScope})`);
+                setScope(nextScope);
+              }
             }
-
-            const visible = flattenVisibleNavItems([tree], collapseState.collapsed());
-            const visibleKeys = new Set(visible.map((item) => item.key));
-            assertInvariant(
-              visibleKeys.size === visible.length,
-              ctx,
-              `flattenVisibleNavItems emitted duplicate keys`,
-            );
 
             const selectedPath = rng.bool(0.3) ? null : rng.pick(files).path;
-            const ancestors = selectedPath ? ancestorFolderKeys([tree], selectedPath) : [];
-            const focusedKey = rng.bool(0.4)
-              ? null
-              : rng.bool(0.5) && visible.length > 0
-                ? rng.pick(visible).key
-                : "missing:key";
-            const tabbable = resolveTreeTabbableKey(visible, focusedKey, selectedPath, ancestors);
-            if (visible.length === 0) {
-              assertInvariant(tabbable === null, ctx, `non-null tabbable on empty tree`);
-            } else {
-              assertInvariant(
-                tabbable !== null && visibleKeys.has(tabbable),
-                ctx,
-                `tabbable key ${String(tabbable)} not in visible items`,
-              );
-            }
-
             const idx = rng.pick([
               -5,
               -1,
               0,
-              Math.max(0, visible.length - 1),
-              visible.length,
-              visible.length + 10,
+              Math.max(0, allItems.length - 1),
+              allItems.length,
+              allItems.length + 10,
               Number.NaN,
               Number.POSITIVE_INFINITY,
             ]);
-            const intent = treeKeyIntent(
-              {
-                key: rng.pick(keys),
-                altKey: rng.bool(0.1),
-                ctrlKey: rng.bool(0.1),
-                metaKey: rng.bool(0.1),
-                shiftKey: rng.bool(0.1),
-              },
-              visible,
-              idx,
-              { drill: rng.bool(0.5), back: rng.bool(0.5) },
-            );
-            if (intent?.kind === "move") {
+            const key = rng.pick(keys);
+            const ctx = `${baseCtx} step=${step} key=${JSON.stringify(key)} idx=${idx} ops=${navHistory.join(" -> ")}`;
+
+            withContext(ctx, () => {
+              const visible = flattenVisibleNavItems([tree], collapseState.collapsed());
+              const visibleKeys = new Set(visible.map((item) => item.key));
               assertInvariant(
-                Number.isInteger(intent.index) &&
-                  intent.index >= 0 &&
-                  intent.index < visible.length,
+                visibleKeys.size === visible.length,
                 ctx,
-                `treeKeyIntent move index out of bounds: ${intent.index} for len=${visible.length}`,
+                `flattenVisibleNavItems emitted duplicate keys`,
               );
-            }
+
+              const ancestors = selectedPath ? ancestorFolderKeys([tree], selectedPath) : [];
+              const focusedKey = rng.bool(0.4)
+                ? null
+                : rng.bool(0.5) && visible.length > 0
+                  ? rng.pick(visible).key
+                  : "missing:key";
+              const tabbable = resolveTreeTabbableKey(visible, focusedKey, selectedPath, ancestors);
+              if (visible.length === 0) {
+                assertInvariant(tabbable === null, ctx, `non-null tabbable on empty tree`);
+              } else {
+                assertInvariant(
+                  tabbable !== null && visibleKeys.has(tabbable),
+                  ctx,
+                  `tabbable key ${String(tabbable)} not in visible items`,
+                );
+              }
+
+              const intent = treeKeyIntent(
+                {
+                  key,
+                  altKey: rng.bool(0.1),
+                  ctrlKey: rng.bool(0.1),
+                  metaKey: rng.bool(0.1),
+                  shiftKey: rng.bool(0.1),
+                },
+                visible,
+                idx,
+                { drill: rng.bool(0.5), back: rng.bool(0.5) },
+              );
+              if (intent?.kind === "move") {
+                assertInvariant(
+                  Number.isInteger(intent.index) &&
+                    intent.index >= 0 &&
+                    intent.index < visible.length,
+                  ctx,
+                  `treeKeyIntent move index out of bounds: ${intent.index} for len=${visible.length}`,
+                );
+              }
+            });
             navSteps++;
           }
           dispose();
@@ -468,6 +523,7 @@ describe("fileTree fuzz", () => {
           "   list   ",
         ]);
         const shouldThrow = rng.bool(0.3);
+        const storageCtx = `${baseCtx} storageRaw=${JSON.stringify(rawValue)} throw=${shouldThrow}`;
         const corruptStorage: Storage = {
           length: 0,
           clear: () => {},
@@ -483,27 +539,29 @@ describe("fileTree fuzz", () => {
             if (shouldThrow) throw new Error("SecurityError");
           },
         };
-        const readMode = readDiffLayoutMode(corruptStorage);
-        assertInvariant(
-          readMode === "tree" || readMode === "list",
-          ctx,
-          `invalid readDiffLayoutMode=${readMode}`,
-        );
-        writeDiffLayoutMode(rng.pick(["tree", "list"]), corruptStorage);
-        setDiffLayoutMode(rng.pick(["tree", "list"]), corruptStorage);
-        const synced = syncDiffLayoutMode(corruptStorage);
-        assertInvariant(
-          synced === diffLayoutMode() && (synced === "tree" || synced === "list"),
-          ctx,
-          `syncDiffLayoutMode mismatch`,
-        );
+        withContext(storageCtx, () => {
+          const readMode = readDiffLayoutMode(corruptStorage);
+          assertInvariant(
+            readMode === "tree" || readMode === "list",
+            storageCtx,
+            `invalid readDiffLayoutMode=${readMode}`,
+          );
+          writeDiffLayoutMode(rng.pick(["tree", "list"]), corruptStorage);
+          setDiffLayoutMode(rng.pick(["tree", "list"]), corruptStorage);
+          const synced = syncDiffLayoutMode(corruptStorage);
+          assertInvariant(
+            synced === diffLayoutMode() && (synced === "tree" || synced === "list"),
+            storageCtx,
+            `syncDiffLayoutMode mismatch`,
+          );
+        });
       });
     }
 
     expect(navSteps).toBe(NAV_SEEDS.length * 18);
   });
 
-  it("regression: disambiguates duplicate path keys and clamps out-of-range vertical keyboard moves", () => {
+  it("regression: disambiguates duplicate path keys without NUL, handles 2000-deep non-compactable trees, and clamps keyboard moves", () => {
     const dupTree = buildFileTree([
       { path: "src/a.ts" },
       { path: "src/a.ts" },
@@ -513,6 +571,21 @@ describe("fileTree fuzz", () => {
     const fileKeys = visible.filter((item) => item.kind === "file").map((item) => item.key);
     expect(fileKeys[0]).toBe(fileNodeKey("src/a.ts"));
     expect(new Set(fileKeys).size).toBe(3);
+    for (const key of fileKeys) {
+      expect(key.includes("\0")).toBe(false);
+    }
+
+    const deepFiles = Array.from({ length: 2000 }, (_, i) => ({
+      path: `${"a/".repeat(i + 1)}x`,
+    }));
+    const deepTree = buildFileTree(deepFiles, "core");
+    expect(collectTreeFiles(deepTree)).toHaveLength(2000);
+    const deepVisible = flattenVisibleNavItems([deepTree], new Set());
+    expect(deepVisible).toHaveLength(4000);
+    expect(ancestorFolderKeys([deepTree], deepFiles[1999]!.path)).toHaveLength(2000);
+    expect(
+      treeStructureSignature(orderDiffFiles(deepFiles, { mode: "path" }), "path").length,
+    ).toBeGreaterThan(0);
 
     const items = [
       { kind: "file" as const, key: "f:a", parentKey: null },
@@ -581,18 +654,14 @@ describe("locationDiff cache budget and pure helpers fuzz", () => {
         });
 
         try {
+          const history: string[] = [];
           for (let step = 0; step < 25; step++) {
             const op = rng.int(5);
-            const ctx = `seed=${seed} step=${step} op=${op}`;
 
             if (op <= 2) {
               const nextCwd = rng.pick(cwds);
               const nextHost = rng.pick(hosts);
               const nextRef = rng.pick(refs);
-              setHostId(nextHost);
-              setBaseRef(nextRef);
-              setCwd(nextCwd);
-
               const targetBytes = rng.pick([
                 0,
                 64,
@@ -602,26 +671,37 @@ describe("locationDiff cache budget and pure helpers fuzz", () => {
                 MAX_DIFF_CACHE_BYTES,
                 MAX_DIFF_CACHE_BYTES + 1024,
               ]);
-              const files = targetBytes === 0 ? [] : makeSizedDiff(`f-${step}.ts`, targetBytes);
-              const est = estimateDiffFilesBytes(files);
-              assertInvariant(
-                Number.isInteger(est) && est >= 0,
-                ctx,
-                `invalid estimateDiffFilesBytes=${est}`,
+              const isError = rng.bool(0.15);
+              history.push(
+                `set(host=${String(nextHost)},cwd=${nextCwd},ref=${String(nextRef)},bytes=${targetBytes},err=${isError})`,
               );
-              const latest = observers.at(-1);
-              if (latest) {
-                if (rng.bool(0.15)) {
-                  latest.snapshot({
-                    subscriptionId: "sub",
-                    phase: "error",
-                    revision: step,
-                    error: { code: "UNKNOWN", message: "boom" },
-                  });
-                } else {
-                  latest.snapshot(readySnapshot(files));
+              const ctx = `seed=${seed} step=${step} history=${history.join(" -> ")}`;
+              withContext(ctx, () => {
+                setHostId(nextHost);
+                setBaseRef(nextRef);
+                setCwd(nextCwd);
+
+                const files = targetBytes === 0 ? [] : makeSizedDiff(`f-${step}.ts`, targetBytes);
+                const est = estimateDiffFilesBytes(files);
+                assertInvariant(
+                  Number.isInteger(est) && est >= 0,
+                  ctx,
+                  `invalid estimateDiffFilesBytes=${est}`,
+                );
+                const latest = observers.at(-1);
+                if (latest) {
+                  if (isError) {
+                    latest.snapshot({
+                      subscriptionId: "sub",
+                      phase: "error",
+                      revision: step,
+                      error: { code: "UNKNOWN", message: "boom" },
+                    });
+                  } else {
+                    latest.snapshot(readySnapshot(files));
+                  }
                 }
-              }
+              });
             } else if (op === 3) {
               const target = rng.pick([
                 -100,
@@ -635,38 +715,47 @@ describe("locationDiff cache budget and pure helpers fuzz", () => {
                 Number.NEGATIVE_INFINITY,
               ]);
               const active = rng.bool(0.5) ? null : rng.pick(cwds);
-              const before = locationDiffCacheStats();
-              const evicted = trimLocationDiffCache(target, active);
-              const after = locationDiffCacheStats();
-              assertInvariant(
-                evicted >= 0 && after.bytes <= before.bytes && after.entries <= before.entries,
-                ctx,
-                `trim was not monotonic: before=${JSON.stringify(before)} after=${JSON.stringify(after)} evicted=${evicted}`,
-              );
-              if (target === Number.POSITIVE_INFINITY) {
+              history.push(`trim(target=${String(target)},active=${String(active)})`);
+              const ctx = `seed=${seed} step=${step} history=${history.join(" -> ")}`;
+              withContext(ctx, () => {
+                const before = locationDiffCacheStats();
+                const evicted = trimLocationDiffCache(target, active);
+                const after = locationDiffCacheStats();
                 assertInvariant(
-                  evicted === 0 && after.bytes === before.bytes,
+                  evicted >= 0 && after.bytes <= before.bytes && after.entries <= before.entries,
                   ctx,
-                  `Infinity trim evicted ${evicted} entries`,
+                  `trim was not monotonic: before=${JSON.stringify(before)} after=${JSON.stringify(after)} evicted=${evicted}`,
                 );
-              } else if (active === null) {
-                const effectiveTarget =
-                  !Number.isFinite(target) || target <= 0 ? 0 : Math.floor(target);
-                assertInvariant(
-                  after.bytes <= effectiveTarget,
-                  ctx,
-                  `unpinned trim left ${after.bytes} > ${effectiveTarget}`,
-                );
-              }
+                if (target === Number.POSITIVE_INFINITY) {
+                  assertInvariant(
+                    evicted === 0 && after.bytes === before.bytes,
+                    ctx,
+                    `Infinity trim evicted ${evicted} entries`,
+                  );
+                } else if (active === null) {
+                  const effectiveTarget =
+                    !Number.isFinite(target) || target <= 0 ? 0 : Math.floor(target);
+                  assertInvariant(
+                    after.bytes <= effectiveTarget,
+                    ctx,
+                    `unpinned trim left ${after.bytes} > ${effectiveTarget}`,
+                  );
+                }
+              });
             } else {
-              clearLocationDiffCache();
-              assertInvariant(
-                locationDiffCacheStats().bytes === 0 && locationDiffCacheStats().entries === 0,
-                ctx,
-                `clearLocationDiffCache did not reset stats`,
-              );
+              history.push("clear()");
+              const ctx = `seed=${seed} step=${step} history=${history.join(" -> ")}`;
+              withContext(ctx, () => {
+                clearLocationDiffCache();
+                assertInvariant(
+                  locationDiffCacheStats().bytes === 0 && locationDiffCacheStats().entries === 0,
+                  ctx,
+                  `clearLocationDiffCache did not reset stats`,
+                );
+              });
             }
 
+            const ctx = `seed=${seed} step=${step} history=${history.join(" -> ")}`;
             const stats = locationDiffCacheStats();
             assertInvariant(
               stats.bytes >= 0 &&
@@ -744,31 +833,36 @@ describe("locationDiff cache budget and pure helpers fuzz", () => {
             deletions: rng.int(100),
             status: rng.pick(["ok", "ok", "ok", "binary", "too_large"] as const),
           });
+          const fileCtx = `${ctx} hunks=${JSON.stringify(hunks)} status=${file.status}`;
 
-          const keyed = keyedDiffLines(file);
-          assertInvariant(keyed.length > 0, ctx, `keyedDiffLines returned empty list`);
+          const keyed = withContext(fileCtx, () => keyedDiffLines(file));
+          assertInvariant(keyed.length > 0, fileCtx, `keyedDiffLines returned empty list`);
           const lineKeys = new Set(keyed.map((entry) => entry.key));
           assertInvariant(
             lineKeys.size === keyed.length,
-            ctx,
+            fileCtx,
             `keyedDiffLines emitted duplicate keys`,
           );
           for (const entry of keyed) {
             if (entry.line.kind === "gap") {
               assertInvariant(
                 Number.isInteger(entry.line.count) && entry.line.count > 0,
-                ctx,
+                fileCtx,
                 `invalid gap count ${entry.line.count}`,
               );
             }
           }
 
-          const reused = reuseDiffLines(keyed, keyed);
-          assertInvariant(reused.length === keyed.length, ctx, `reuseDiffLines changed line count`);
+          const reused = withContext(fileCtx, () => reuseDiffLines(keyed, keyed));
+          assertInvariant(
+            reused.length === keyed.length,
+            fileCtx,
+            `reuseDiffLines changed line count`,
+          );
           for (let i = 0; i < keyed.length; i++) {
             assertInvariant(
               reused[i]!.key === keyed[i]!.key && reused[i]!.line === keyed[i]!.line,
-              ctx,
+              fileCtx,
               `reuseDiffLines did not reuse identical line #${i}`,
             );
           }

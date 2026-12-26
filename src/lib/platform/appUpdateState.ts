@@ -118,20 +118,30 @@ export type NativeChannelEvent =
   | { type: "install-notice"; message: string; status?: NativeUpdateStatus }
   | { type: "install-error"; message: string; status?: NativeUpdateStatus };
 
-function preserveReadyStatus(
+function isOlderNativeVersion(prevVersion: string, nextVersion: string): boolean {
+  const prev = prevVersion.trim();
+  const next = nextVersion.trim();
+  return Boolean(prev) && (!next || isNewerVersion(prev, next));
+}
+
+function preserveNativeStatus(
   prevStatus: NativeUpdateStatus,
   nextStatus: NativeUpdateStatus,
+  protectInstalling: boolean,
 ): NativeUpdateStatus {
-  if (prevStatus.status !== "ready") return nextStatus;
-  if (nextStatus.status === "ready") {
-    const prevVersion = prevStatus.version.trim();
-    const nextVersion = nextStatus.version.trim();
-    if (prevVersion && (!nextVersion || isNewerVersion(prevVersion, nextVersion))) {
-      return prevStatus;
+  if (prevStatus.status === "ready") {
+    if (nextStatus.status === "ready") {
+      return isOlderNativeVersion(prevStatus.version, nextStatus.version) ? prevStatus : nextStatus;
     }
-    return nextStatus;
+    return prevStatus;
   }
-  return prevStatus;
+  if (protectInstalling && prevStatus.status === "installing") {
+    if (nextStatus.status === "ready" || nextStatus.status === "installing") {
+      return isOlderNativeVersion(prevStatus.version, nextStatus.version) ? prevStatus : nextStatus;
+    }
+    return prevStatus;
+  }
+  return nextStatus;
 }
 
 export function reduceNativeChannel(
@@ -140,16 +150,17 @@ export function reduceNativeChannel(
 ): NativeChannelState {
   switch (event.type) {
     case "sync": {
+      const nextStatus = preserveNativeStatus(prev.status, event.status, false);
       if (prev.kind === "checking" || prev.kind === "installing") {
-        return { ...prev, status: event.status };
+        return { ...prev, status: nextStatus };
       }
       if (event.status.status === "ready") {
-        return { kind: "idle", status: event.status, noticeError: null };
+        return { kind: "idle", status: nextStatus, noticeError: null };
       }
       if (prev.kind === "error") {
-        return { ...prev, status: event.status };
+        return { ...prev, status: nextStatus };
       }
-      return { kind: "idle", status: event.status, noticeError: prev.noticeError };
+      return { kind: "idle", status: nextStatus, noticeError: prev.noticeError };
     }
     case "start-check":
       if (prev.kind === "installing") return prev;
@@ -159,7 +170,7 @@ export function reduceNativeChannel(
       return { kind: "idle", status: prev.status, noticeError: null };
     case "apply-check": {
       if (prev.kind === "installing") return prev;
-      const nextStatus = preserveReadyStatus(prev.status, event.status);
+      const nextStatus = preserveNativeStatus(prev.status, event.status, true);
       if (event.status.status === "error") {
         if (event.manual) {
           const fallback =

@@ -115,22 +115,33 @@ function claimUniqueKey(usedKeys: Set<string>, baseKey: string): string {
     return baseKey;
   }
   let suffix = 1;
-  let candidate = `${baseKey}\0${suffix}`;
+  let candidate = `${baseKey}#${suffix}`;
   while (usedKeys.has(candidate)) {
     suffix++;
-    candidate = `${baseKey}\0${suffix}`;
+    candidate = `${baseKey}#${suffix}`;
   }
   usedKeys.add(candidate);
   return candidate;
 }
 
-function compactDir<T extends FileTreeFile>(
+interface CompactFrame<T extends FileTreeFile> {
+  current: RawDir<T>;
+  segments: string[];
+  key: string;
+  depth: number;
+  parentKey: string | null;
+  sortedChildDirs: RawDir<T>[];
+  nextDirIndex: number;
+  builtChildDirs: FileTreeFolderNode<T>[];
+}
+
+function startCompactFrame<T extends FileTreeFile>(
   dir: RawDir<T>,
   scope: string,
   depth: number,
   parentKey: string | null,
   usedKeys: Set<string>,
-): FileTreeFolderNode<T> {
+): CompactFrame<T> {
   const segments = [dir.segment];
   let current = dir;
   while (current.files.length === 0 && current.dirs.size === 1) {
@@ -140,34 +151,84 @@ function compactDir<T extends FileTreeFile>(
     current = onlyChild;
   }
   const key = claimUniqueKey(usedKeys, folderNodeKey(scope, current.path));
-  const childDirs = [...current.dirs.values()]
-    .sort((a, b) => compareDiffPaths(a.segment, b.segment))
-    .map((child) => compactDir(child, scope, depth + 1, key, usedKeys));
-  const childFiles: FileTreeFileNode<T>[] = current.files.map(({ file, name }) => ({
-    kind: "file",
-    key: claimUniqueKey(usedKeys, fileNodeKey(file.path)),
-    path: file.path,
-    name,
-    depth: depth + 1,
-    parentKey: key,
-    file,
-  }));
-  const children: FileTreeNode<T>[] = [...childDirs, ...childFiles];
-  let fileCount = childFiles.length;
-  for (const child of childDirs) fileCount += child.fileCount;
-  const prefix = segments.length > 1 ? `${segments.slice(0, -1).join("/")}/` : "";
-  const name = segments[segments.length - 1] ?? current.segment;
+  const sortedChildDirs = [...current.dirs.values()].sort((a, b) =>
+    compareDiffPaths(a.segment, b.segment),
+  );
   return {
-    kind: "folder",
-    key,
-    path: current.path,
+    current,
     segments,
-    prefix,
-    name,
+    key,
     depth,
     parentKey,
-    fileCount,
-    children,
+    sortedChildDirs,
+    nextDirIndex: 0,
+    builtChildDirs: [],
+  };
+}
+
+function compactDir<T extends FileTreeFile>(
+  dir: RawDir<T>,
+  scope: string,
+  depth: number,
+  parentKey: string | null,
+  usedKeys: Set<string>,
+): FileTreeFolderNode<T> {
+  const rootFrame = startCompactFrame(dir, scope, depth, parentKey, usedKeys);
+  const stack: CompactFrame<T>[] = [rootFrame];
+
+  for (;;) {
+    const frame = stack.at(-1);
+    if (!frame) break;
+    const child = frame.sortedChildDirs[frame.nextDirIndex];
+    if (child) {
+      frame.nextDirIndex++;
+      stack.push(startCompactFrame(child, scope, frame.depth + 1, frame.key, usedKeys));
+      continue;
+    }
+
+    const childFiles: FileTreeFileNode<T>[] = frame.current.files.map(({ file, name }) => ({
+      kind: "file",
+      key: claimUniqueKey(usedKeys, fileNodeKey(file.path)),
+      path: file.path,
+      name,
+      depth: frame.depth + 1,
+      parentKey: frame.key,
+      file,
+    }));
+    const children: FileTreeNode<T>[] = [...frame.builtChildDirs, ...childFiles];
+    let fileCount = childFiles.length;
+    for (const builtChild of frame.builtChildDirs) fileCount += builtChild.fileCount;
+    const prefix = frame.segments.length > 1 ? `${frame.segments.slice(0, -1).join("/")}/` : "";
+    const name = frame.segments[frame.segments.length - 1] ?? frame.current.segment;
+    const built: FileTreeFolderNode<T> = {
+      kind: "folder",
+      key: frame.key,
+      path: frame.current.path,
+      segments: frame.segments,
+      prefix,
+      name,
+      depth: frame.depth,
+      parentKey: frame.parentKey,
+      fileCount,
+      children,
+    };
+    stack.pop();
+    const parent = stack.at(-1);
+    if (!parent) return built;
+    parent.builtChildDirs.push(built);
+  }
+
+  return {
+    kind: "folder",
+    key: rootFrame.key,
+    path: rootFrame.current.path,
+    segments: rootFrame.segments,
+    prefix: "",
+    name: rootFrame.current.segment,
+    depth,
+    parentKey,
+    fileCount: 0,
+    children: [],
   };
 }
 
@@ -209,17 +270,28 @@ export function buildFileTree<T extends FileTreeFile>(
   return [...topDirs, ...rootFiles];
 }
 
+function pushReversed<T>(stack: T[], list: readonly T[]): void {
+  for (let i = list.length - 1; i >= 0; i--) {
+    const item = list[i];
+    if (item !== undefined) stack.push(item);
+  }
+}
+
 export function collectTreeFiles<T extends FileTreeFile>(
   nodes: readonly FileTreeNode<T>[],
 ): readonly T[] {
   const result: T[] = [];
-  const visit = (list: readonly FileTreeNode<T>[]) => {
-    for (const node of list) {
-      if (node.kind === "file") result.push(node.file);
-      else visit(node.children);
+  const stack: FileTreeNode<T>[] = [];
+  pushReversed(stack, nodes);
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (!node) continue;
+    if (node.kind === "file") {
+      result.push(node.file);
+    } else {
+      pushReversed(stack, node.children);
     }
-  };
-  visit(nodes);
+  }
   return result;
 }
 
@@ -243,9 +315,15 @@ export function treeStructureSignature<T extends DiffOrderFile>(
 ): string {
   const parts: string[] = [];
   const visit = (nodes: readonly FileTreeNode<T>[]) => {
-    for (const node of nodes) {
+    const stack: FileTreeNode<T>[] = [];
+    pushReversed(stack, nodes);
+    while (stack.length > 0) {
+      const node = stack.pop();
+      if (!node) continue;
       parts.push(`${node.parentKey ?? ""}\0${node.key}`);
-      if (node.kind === "folder") visit(node.children);
+      if (node.kind === "folder") {
+        pushReversed(stack, node.children);
+      }
     }
   };
   if (ordered.grouped) {
@@ -270,8 +348,12 @@ export function flattenVisibleNavItems<T extends FileTreeFile>(
   collapsed: ReadonlySet<string>,
 ): readonly TreeNavItem[] {
   const items: TreeNavItem[] = [];
-  const visit = (nodes: readonly FileTreeNode<T>[]) => {
-    for (const node of nodes) {
+  for (const tree of trees) {
+    const stack: FileTreeNode<T>[] = [];
+    pushReversed(stack, tree);
+    while (stack.length > 0) {
+      const node = stack.pop();
+      if (!node) continue;
       if (node.kind === "folder") {
         const isCollapsed = collapsed.has(node.key);
         items.push({
@@ -281,7 +363,9 @@ export function flattenVisibleNavItems<T extends FileTreeFile>(
           collapsed: isCollapsed,
           firstChildKey: node.children[0]?.key ?? null,
         });
-        if (!isCollapsed) visit(node.children);
+        if (!isCollapsed) {
+          pushReversed(stack, node.children);
+        }
       } else {
         items.push({
           kind: "file",
@@ -291,8 +375,7 @@ export function flattenVisibleNavItems<T extends FileTreeFile>(
         });
       }
     }
-  };
-  for (const tree of trees) visit(tree);
+  }
   return items;
 }
 
@@ -300,22 +383,28 @@ export function ancestorFolderKeys<T extends FileTreeFile>(
   trees: readonly (readonly FileTreeNode<T>[])[],
   targetPath: string,
 ): readonly string[] {
-  const search = (nodes: readonly FileTreeNode<T>[], ancestors: string[]): string[] | null => {
-    for (const node of nodes) {
+  for (const tree of trees) {
+    const ancestors: string[] = [];
+    const stack: Array<{ node: FileTreeNode<T>; depth: number }> = [];
+    for (let i = tree.length - 1; i >= 0; i--) {
+      const item = tree[i];
+      if (item) stack.push({ node: item, depth: 0 });
+    }
+    while (stack.length > 0) {
+      const entry = stack.pop();
+      if (!entry) continue;
+      const { node, depth } = entry;
+      ancestors.length = depth;
       if (node.kind === "file") {
         if (node.path === targetPath) return ancestors;
       } else {
         ancestors.push(node.key);
-        const found = search(node.children, ancestors);
-        if (found) return found;
-        ancestors.pop();
+        for (let i = node.children.length - 1; i >= 0; i--) {
+          const child = node.children[i];
+          if (child) stack.push({ node: child, depth: depth + 1 });
+        }
       }
     }
-    return null;
-  };
-  for (const tree of trees) {
-    const found = search(tree, []);
-    if (found) return found;
   }
   return [];
 }

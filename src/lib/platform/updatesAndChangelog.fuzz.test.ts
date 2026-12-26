@@ -128,6 +128,26 @@ function assertInvariant(condition: boolean, context: string, detail: string): a
   }
 }
 
+function withContext<T>(context: string, fn: () => T): T {
+  try {
+    return fn();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes(context)) throw err;
+    throw new Error(`updatesAndChangelog fuzz threw (${context}): ${msg}`, { cause: err });
+  }
+}
+
+function formatNativeStatus(status: NativeUpdateStatus): string {
+  if (status.status === "ready" || status.status === "installing") {
+    return `${status.status}:${JSON.stringify(status.version)}`;
+  }
+  if (status.status === "error") {
+    return `error:${status.code ?? "none"}:${JSON.stringify(status.message)}`;
+  }
+  return status.status;
+}
+
 function makeManifest(rng: SeededPrng): BundleManifest {
   return {
     bundleId: rng.pick(["b-cur", "b-1", "b-2", "b-3", "b-4"]),
@@ -360,7 +380,7 @@ describe("appUpdateState reducers and coordination fuzz", () => {
               : `error(${event.manual ? "manual" : "bg"}:${event.error})`,
           );
           const ctx = `seed=${seed} step=${step} history=${history.join(" -> ")}`;
-          const next = reduceBundleChannel(state, event);
+          const next = withContext(ctx, () => reduceBundleChannel(state, event));
           transitions++;
           assertValidBundleState(next, ctx);
 
@@ -428,7 +448,7 @@ describe("appUpdateState reducers and coordination fuzz", () => {
               : `resp(${event.manual},v=${event.release.latestVersion},err=${event.release.error ?? "none"})`,
           );
           const ctx = `seed=${seed} step=${step} history=${history.join(" -> ")}`;
-          const next = reduceReleaseChannel(state, event);
+          const next = withContext(ctx, () => reduceReleaseChannel(state, event));
           transitions++;
           assertValidReleaseState(next, ctx);
 
@@ -518,11 +538,11 @@ describe("appUpdateState reducers and coordination fuzz", () => {
 
           history.push(
             `${event.type}${
-              "status" in event && event.status ? `(${event.status.status})` : ""
+              "status" in event && event.status ? `(${formatNativeStatus(event.status)})` : ""
             }${"manual" in event ? `[${event.manual ? "m" : "bg"}]` : ""}`,
           );
-          const ctx = `seed=${seed} step=${step} history=${history.slice(-8).join(" -> ")}`;
-          const next = reduceNativeChannel(state, event);
+          const ctx = `seed=${seed} step=${step} history=${history.join(" -> ")}`;
+          const next = withContext(ctx, () => reduceNativeChannel(state, event));
           transitions++;
           assertValidNativeState(next, ctx);
 
@@ -560,14 +580,13 @@ describe("appUpdateState reducers and coordination fuzz", () => {
           }
 
           if (
-            event.type === "apply-check" &&
-            state.kind !== "installing" &&
+            (event.type === "apply-check" || event.type === "sync") &&
             state.status.status === "ready"
           ) {
             assertInvariant(
               next.status.status === "ready",
               ctx,
-              `apply-check regressed ready status to ${next.status.status}`,
+              `${event.type} regressed ready status to ${next.status.status}`,
             );
             const prevVer = state.status.version.trim();
             const nextVer = next.status.version.trim();
@@ -575,7 +594,28 @@ describe("appUpdateState reducers and coordination fuzz", () => {
               assertInvariant(
                 nextVer.length > 0 && !isNewerVersion(prevVer, nextVer),
                 ctx,
-                `apply-check regressed ready version ${prevVer} -> ${nextVer}`,
+                `${event.type} regressed ready version ${prevVer} -> ${nextVer}`,
+              );
+            }
+          }
+
+          if (
+            event.type === "apply-check" &&
+            state.kind !== "installing" &&
+            state.status.status === "installing"
+          ) {
+            assertInvariant(
+              next.status.status === "installing" || next.status.status === "ready",
+              ctx,
+              `apply-check regressed installing status to ${next.status.status}`,
+            );
+            const prevVer = state.status.version.trim();
+            const nextVer = next.status.version.trim();
+            if (prevVer) {
+              assertInvariant(
+                nextVer.length > 0 && !isNewerVersion(prevVer, nextVer),
+                ctx,
+                `apply-check regressed installing version ${prevVer} -> ${nextVer}`,
               );
             }
           }
@@ -624,20 +664,15 @@ describe("appUpdateState reducers and coordination fuzz", () => {
           const hostBundleId = rng.bool(0.25) ? undefined : rng.pick(["b-1", "b-2", "b-3"]);
           const nativeSupported =
             shell?.platform === "macos" && Boolean(shell.commands?.includes("check_native_update"));
-          const nativeVersion = resolveNativeVersion(nativeStatus);
-          const nativeAvailableVersion = resolveNativeAvailableVersion(
-            shell,
-            nativeSupported,
-            currentAppVersion,
-            latestVersion,
+          const ctx = `seed=${seed} step=${step} bundle=${bundleState} native=${formatNativeStatus(nativeStatus)} cur=${currentAppVersion} host=${String(hostAppVersion)} latest=${String(latestVersion)} bundleId=${String(hostBundleId)}`;
+          const nativeVersion = withContext(ctx, () => resolveNativeVersion(nativeStatus));
+          const nativeAvailableVersion = withContext(ctx, () =>
+            resolveNativeAvailableVersion(shell, nativeSupported, currentAppVersion, latestVersion),
           );
-          const releaseAvailable = hasReleaseUpdate(
-            currentAppVersion,
-            hostAppVersion,
-            latestVersion,
+          const releaseAvailable = withContext(ctx, () =>
+            hasReleaseUpdate(currentAppVersion, hostAppVersion, latestVersion),
           );
           const nativeDismissKey = nativeVersion ?? READY_DISMISS_FALLBACK;
-          const ctx = `seed=${seed} step=${step} bundle=${bundleState} native=${nativeStatus.status}`;
 
           const current = {
             nativeDismissKey,
@@ -849,6 +884,34 @@ describe("appUpdateState reducers and coordination fuzz", () => {
     });
     expect(
       reduceNativeChannel(readyNative, {
+        type: "sync",
+        status: { status: "idle" },
+      }),
+    ).toEqual(readyNative);
+    expect(
+      reduceNativeChannel(readyNative, {
+        type: "sync",
+        status: { status: "ready", version: "0.29.0" },
+      }),
+    ).toEqual(readyNative);
+    const syncedInstalling: NativeChannelState = {
+      kind: "checking",
+      status: { status: "installing", version: "0.30.0" },
+      automatic: false,
+    };
+    const afterStaleCheck = reduceNativeChannel(syncedInstalling, {
+      type: "apply-check",
+      manual: true,
+      status: { status: "idle" },
+    });
+    expect(afterStaleCheck).toEqual({
+      kind: "idle",
+      status: { status: "installing", version: "0.30.0" },
+      noticeError: null,
+    });
+    expect(isNativeChannelBusy(afterStaleCheck)).toBe(true);
+    expect(
+      reduceNativeChannel(readyNative, {
         type: "install-error",
         message: "stale failure",
       }),
@@ -870,55 +933,57 @@ describe("changelog parser, dates, and URLs fuzz", () => {
       await runSeeded("changelog-markdown", seed, (rng) => {
         for (let trial = 0; trial < 12; trial++) {
           const md = makeAdversarialMarkdown(rng);
-          const ctx = `seed=${seed} trial=${trial} len=${md.length}`;
-          const sections = parseChangelogSections(md);
+          const ctx = `seed=${seed} trial=${trial} input=${JSON.stringify(md)}`;
+          const sections = withContext(ctx, () => parseChangelogSections(md));
           parsedSections += sections.length;
 
-          for (const section of sections) {
-            assertInvariant(
-              !section.label.includes("\n") && !section.label.includes("\r"),
-              ctx,
-              `section label spanned multiple lines: ${JSON.stringify(section.label)}`,
-            );
-            if (section.compareUrl !== null) {
-              const parsed = new URL(section.compareUrl);
+          withContext(ctx, () => {
+            for (const section of sections) {
               assertInvariant(
-                parsed.protocol === "https:" || parsed.protocol === "http:",
+                !section.label.includes("\n") && !section.label.includes("\r"),
                 ctx,
-                `unsafe compareUrl protocol: ${section.compareUrl}`,
+                `section label spanned multiple lines: ${JSON.stringify(section.label)}`,
               );
-            }
-            const parsedBody = parseReleaseSectionBody(section.body);
-            for (const intro of parsedBody.intro) {
-              const nodes = tokenizeInlineMarkdown(intro);
-              assertValidInlineNodes(nodes, false, ctx);
-              inlineNodesToPlainText(nodes);
-            }
-            for (const group of parsedBody.groups) {
-              assertInvariant(
-                group.items.length > 0,
-                ctx,
-                `empty group ${group.heading} was not filtered`,
-              );
-              for (const item of group.items) {
-                assertInvariant(item.length > 0, ctx, `empty item in group ${group.heading}`);
-                const tokenized = item.map((paragraph) => tokenizeInlineMarkdown(paragraph));
-                for (const nodes of tokenized) {
-                  assertValidInlineNodes(nodes, false, ctx);
-                }
-                if (tokenized[0]) {
-                  needsTitleSeparatorSpace(tokenized[0], tokenized[1]);
+              if (section.compareUrl !== null) {
+                const parsed = new URL(section.compareUrl);
+                assertInvariant(
+                  parsed.protocol === "https:" || parsed.protocol === "http:",
+                  ctx,
+                  `unsafe compareUrl protocol: ${section.compareUrl}`,
+                );
+              }
+              const parsedBody = parseReleaseSectionBody(section.body);
+              for (const intro of parsedBody.intro) {
+                const nodes = tokenizeInlineMarkdown(intro);
+                assertValidInlineNodes(nodes, false, ctx);
+                inlineNodesToPlainText(nodes);
+              }
+              for (const group of parsedBody.groups) {
+                assertInvariant(
+                  group.items.length > 0,
+                  ctx,
+                  `empty group ${group.heading} was not filtered`,
+                );
+                for (const item of group.items) {
+                  assertInvariant(item.length > 0, ctx, `empty item in group ${group.heading}`);
+                  const tokenized = item.map((paragraph) => tokenizeInlineMarkdown(paragraph));
+                  for (const nodes of tokenized) {
+                    assertValidInlineNodes(nodes, false, ctx);
+                  }
+                  if (tokenized[0]) {
+                    needsTitleSeparatorSpace(tokenized[0], tokenized[1]);
+                  }
                 }
               }
             }
-          }
 
-          const rawBody = parseReleaseSectionBody(md);
-          for (const group of rawBody.groups) {
-            assertInvariant(group.items.length > 0, ctx, `empty group in raw body`);
-          }
-          const inline = tokenizeInlineMarkdown(md, rng.bool(0.7));
-          assertValidInlineNodes(inline, false, ctx);
+            const rawBody = parseReleaseSectionBody(md);
+            for (const group of rawBody.groups) {
+              assertInvariant(group.items.length > 0, ctx, `empty group in raw body`);
+            }
+            const inline = tokenizeInlineMarkdown(md, rng.bool(0.7));
+            assertValidInlineNodes(inline, false, ctx);
+          });
         }
       });
     }
@@ -937,9 +1002,10 @@ describe("changelog parser, dates, and URLs fuzz", () => {
             : rng.bool(0.6)
               ? rng.pick(ADVERSARIAL_VERSIONS)
               : `${rng.pick(["", "v", "V", "  ", "../"])}${rng.int(20)}.${rng.int(20)}.${rng.int(20)}${rng.pick(["", " ", "?a=1", "#x", "/y", "\n", "-beta"])}`;
-          const url = changelogUrlForVersion(rawVersion);
-          const ctx = `seed=${seed} trial=${trial} version=${JSON.stringify(rawVersion)} url=${url}`;
-          const parsedUrl = new URL(url);
+          const versionCtx = `seed=${seed} trial=${trial} version=${JSON.stringify(rawVersion)}`;
+          const url = withContext(versionCtx, () => changelogUrlForVersion(rawVersion));
+          const ctx = `${versionCtx} url=${url}`;
+          const parsedUrl = withContext(ctx, () => new URL(url));
           assertInvariant(parsedUrl.protocol === "https:", ctx, `non-https changelog URL`);
           assertInvariant(
             parsedUrl.origin === EXPECTED_CHANGELOG_URL.origin,
@@ -1114,5 +1180,13 @@ describe("changelog parser, dates, and URLs fuzz", () => {
     expect(changelogUrlForVersion("0.2.0\n#evil")).toBe(CHANGELOG_URL);
     expect(changelogUrlForVersion("0.2.0\0")).toBe(CHANGELOG_URL);
     expect(changelogUrlForVersion("  v0.2.0  ")).toBe(`${CHANGELOG_URL}#v0.2.0`);
+
+    const deepQuotes = `${"> ".repeat(6000)}abc`;
+    const quoteBody = parseReleaseSectionBody(deepQuotes);
+    expect(quoteBody.intro.length).toBeGreaterThan(0);
+    expect(quoteBody.groups).toEqual([]);
+
+    const deepStars = `${"*".repeat(6000)}a${"*".repeat(6000)}`;
+    expect(tokenizeInlineMarkdown(deepStars)).toEqual([{ kind: "text", text: deepStars }]);
   });
 });
