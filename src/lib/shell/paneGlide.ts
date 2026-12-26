@@ -217,16 +217,27 @@ export function stopChromeGlide(side?: ChromeSide): void {
   }
 }
 
-export function glideChrome(before: ChromePose, sides: Partial<Record<ChromeSide, boolean>>): void {
+export function glideChrome(
+  before: ChromePose,
+  sides: Partial<Record<ChromeSide, boolean>>,
+  enterOffset?: Partial<Record<ChromeSide, number>>,
+): void {
   const moving = [...before].filter(([unit]) => sides[unit.dataset.chromeSide as ChromeSide]);
   const live = new Map(moving.map(([unit]) => [unit, unitRuns.get(unit)?.state()]));
   for (const [unit] of moving) land(unit);
   const moves = moving.map(([unit, from]) => {
     const rest = pose(unit);
+    const side = unit.dataset.chromeSide as ChromeSide;
+    const enter = !from && rest ? enterOffset?.[side] : undefined;
     return {
       unit,
       live: live.get(unit),
-      offset: from && rest ? { x: from.left - rest.left, y: from.top - rest.top } : null,
+      offset:
+        from && rest
+          ? { x: from.left - rest.left, y: from.top - rest.top }
+          : enter
+            ? { x: enter, y: 0 }
+            : null,
     };
   });
   for (const { unit, live, offset } of moves) {

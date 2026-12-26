@@ -218,6 +218,7 @@ export function AppOverlays(props: AppOverlaysProps) {
       })),
       hasRightSidebarContent:
         Boolean(props.threads.readyThread()) || props.shell.locationGit.draft() !== null,
+      canToggleRightSidebar: props.shell.layout.rightSidebarAvailable(),
       hasGit: props.shell.locationGit.hasGit(),
       hasThread: Boolean(props.threads.readyThread()),
       canFocusComposer: queryComposerInput(props.shell.layout.main()) !== null,

@@ -34,6 +34,7 @@ interface TopChromeProps {
   newThreadOpen: boolean;
   hasDraft?: boolean;
   hasRightSidebarContent: boolean;
+  harnessBlocked?: boolean;
   thread: RenAgent | null;
   sameWorktreeThreads: readonly SidebarNode[];
   hasTerminals: boolean;
@@ -87,7 +88,12 @@ export function TopChrome(props: TopChromeProps) {
   const rightCollapsed = createMemo(() => !layout.rightSidebarSlot());
   const solo = createMemo(() => leftCollapsed() && props.newThreadOpen);
   const draftDot = createMemo(() => !props.newThreadOpen && Boolean(props.hasDraft));
-  const rightHidden = createMemo(() => rightCollapsed() && !props.hasRightSidebarContent);
+  const canShowRightControl = createMemo(
+    () =>
+      props.hasRightSidebarContent ||
+      (layout.rightSidebarDockable() && props.newThreadOpen && !props.harnessBlocked),
+  );
+  const rightHidden = createMemo(() => rightCollapsed() && !canShowRightControl());
   const toggleDock = createMemo(() =>
     layout.rightSidebarDockable() ? layout.toggleRightSidebar : undefined,
   );

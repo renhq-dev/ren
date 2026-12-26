@@ -125,6 +125,7 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
         held={props.held}
         newThreadOpen={props.newThreadOpen}
         sameWorktreeThreads={props.sameWorktreeThreads}
+        showEmpty={false}
         freezeOrder
         freezeResetKey={openState().session}
         onOpenSubagent={(id, _row, byKeyboard, parentThreadId) =>

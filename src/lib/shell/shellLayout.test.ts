@@ -758,6 +758,179 @@ describe("createShellLayout", () => {
     expect(layout.rightSidebarSlot()).toBe(true);
   });
 
+  it("keeps the docked right rail stable on unset desktop drafts, hides it on harnessBlocked without mutating detailsOpen, and gates non-dockable popovers until a location is chosen", () => {
+    const saved: Array<{ detailsOpen?: boolean }> = [];
+    const setItem = (_key: string, value: string) => {
+      saved.push(JSON.parse(value) as { detailsOpen?: boolean });
+    };
+    const stored = JSON.stringify({
+      leftWidth: 260,
+      leftOpen: true,
+      detailsOpen: true,
+      detailsWidth: 280,
+    });
+    const resizeListeners = new Set<() => void>();
+    let winWidth = 1440;
+    vi.stubGlobal("window", {
+      ...listeners,
+      get innerWidth() {
+        return winWidth;
+      },
+      addEventListener: (type: string, fn: () => void) => {
+        if (type === "resize") resizeListeners.add(fn);
+      },
+      removeEventListener: (type: string, fn: () => void) => {
+        if (type === "resize") resizeListeners.delete(fn);
+      },
+      matchMedia: () => ({ matches: false, ...listeners }),
+    });
+    vi.stubGlobal("localStorage", { getItem: () => stored, setItem });
+
+    const [hasThread, setHasThread] = createSignal(true);
+    const [hasDraft, setHasDraft] = createSignal(false);
+    const [hasEmptyDraft, setHasEmptyDraft] = createSignal(false);
+    const layout = createRoot((d) => {
+      dispose = d;
+      return createShellLayout({
+        hasBooted: () => true,
+        hasThread,
+        hasDraft,
+        hasEmptyDraft,
+        readyThreadId: () => (hasThread() ? "t1" : undefined),
+      });
+    });
+
+    expect([layout.rightSidebarSlot(), layout.rightSidebarAvailable()]).toEqual([true, true]);
+
+    setHasThread(false);
+    setHasEmptyDraft(true);
+    expect([layout.rightSidebarSlot(), layout.rightSidebarAvailable()]).toEqual([true, true]);
+
+    setHasDraft(true);
+    expect([layout.rightSidebarSlot(), layout.rightSidebarAvailable()]).toEqual([true, true]);
+    setHasDraft(false);
+    expect([layout.rightSidebarSlot(), layout.rightSidebarAvailable()]).toEqual([true, true]);
+
+    setHasEmptyDraft(false);
+    expect([layout.rightSidebarSlot(), layout.rightSidebarAvailable()]).toEqual([false, false]);
+    layout.toggleRightSidebar("shortcut");
+    expect(saved.at(-1)?.detailsOpen).toBe(true);
+
+    setHasEmptyDraft(true);
+    expect([layout.rightSidebarSlot(), layout.rightSidebarAvailable()]).toEqual([true, true]);
+
+    layout.toggleRightSidebar("shortcut");
+    expect([layout.rightSidebarSlot(), layout.rightSidebarAvailable()]).toEqual([false, true]);
+    expect(saved.at(-1)?.detailsOpen).toBe(false);
+    layout.toggleRightSidebar("shortcut");
+    expect([layout.rightSidebarSlot(), layout.rightSidebarAvailable()]).toEqual([true, true]);
+    expect(saved.at(-1)?.detailsOpen).toBe(true);
+
+    winWidth = 1000;
+    for (const fn of resizeListeners) fn();
+    expect([
+      layout.rightSidebarDockable(),
+      layout.rightSidebarSlot(),
+      layout.rightSidebarAvailable(),
+    ]).toEqual([false, false, false]);
+    layout.toggleRightSidebar("shortcut");
+    layout.openRightSidebar("shortcut");
+    expect(layout.barPopover()).toBeNull();
+    expect(saved.at(-1)?.detailsOpen).toBe(true);
+
+    setHasDraft(true);
+    expect(layout.rightSidebarAvailable()).toBe(true);
+    layout.toggleRightSidebar("shortcut");
+    expect(layout.barPopover()).toBe("rightSidebar");
+
+    setHasDraft(false);
+    expect([layout.barPopover(), layout.rightSidebarAvailable()]).toEqual([null, false]);
+
+    winWidth = 1440;
+    for (const fn of resizeListeners) fn();
+    expect([layout.rightSidebarDockable(), layout.rightSidebarSlot()]).toEqual([true, true]);
+  });
+
+  it("glides a newly revealed right sidebar toggle in with the docking rail so it never overlaps Terminals on pointer collapse", () => {
+    const stored = JSON.stringify({
+      leftWidth: 260,
+      leftOpen: true,
+      detailsOpen: true,
+      detailsWidth: 280,
+    });
+    vi.stubGlobal("window", {
+      ...listeners,
+      innerWidth: 1000,
+      matchMedia: () => ({ matches: false, ...listeners }),
+    });
+    vi.stubGlobal("localStorage", { getItem: () => stored, setItem: () => {} });
+
+    const layout = createRoot((d) => {
+      dispose = d;
+      return createShellLayout({
+        hasBooted: () => true,
+        hasThread: () => false,
+        hasDraft: () => false,
+        hasEmptyDraft: () => true,
+        readyThreadId: () => undefined,
+      });
+    });
+
+    const rightTools = Object.assign(new FakeAnimatable(), {
+      dataset: { chromeSide: "right" },
+      getBoundingClientRect: () => ({
+        left: layout.rightSidebarSlot() ? 728 : 954,
+        top: 8,
+        width: 38,
+      }),
+    });
+    const rightToggle = Object.assign(new FakeAnimatable(), {
+      dataset: { chromeSide: "right" },
+      getBoundingClientRect: () => ({
+        left: 954,
+        top: 8,
+        width: layout.rightSidebarSlot() ? 38 : 0,
+      }),
+    });
+    const aside = makePane();
+    const right = makePane();
+    const mainInner = makePane();
+    const mainCard = new FakeAnimatable();
+    const mainRightEdge = new FakeAnimatable();
+    layout.refs.shell({
+      style: { setProperty: () => {} },
+      querySelectorAll: () => [rightTools, rightToggle],
+    } as unknown as HTMLDivElement);
+    layout.refs.chrome({
+      style: { setProperty: () => {}, removeProperty: () => {} },
+    } as unknown as HTMLDivElement);
+    layout.refs.aside(aside.el as unknown as HTMLElement);
+    layout.refs.rightAside(right.el as unknown as HTMLElement);
+    layout.refs.mainLeftEdge(mainCard as unknown as HTMLElement);
+    layout.refs.mainRightEdge(mainRightEdge as unknown as HTMLElement);
+    layout.refs.mainInner(mainInner.el as unknown as HTMLElement);
+
+    expect([layout.rightSidebarDockable(), layout.rightSidebarSlot()]).toEqual([false, false]);
+    layout.toggleLeftSidebar({ detail: 1 } as unknown as MouseEvent);
+    expect([layout.rightSidebarDockable(), layout.rightSidebarSlot()]).toEqual([true, true]);
+    expect(rightTools.last()!.ends()).toEqual([
+      { transform: "translate3d(226px, 0px, 0)" },
+      { transform: "translate3d(0px, 0px, 0)" },
+    ]);
+    expect(rightToggle.last()!.ends()).toEqual([
+      { transform: "translate3d(280px, 0px, 0)" },
+      { transform: "translate3d(0px, 0px, 0)" },
+    ]);
+
+    mainCard.last()!.finish();
+    layout.toggleLeftSidebar("shortcut");
+    expect(layout.rightSidebarSlot()).toBe(false);
+    rightToggle.running.clear();
+    layout.toggleLeftSidebar("shortcut");
+    expect(layout.rightSidebarSlot()).toBe(true);
+    expect(rightToggle.running.size).toBe(0);
+  });
+
   it("enforces BarPopoverState and MobileDrawerPhase reducer transitions", () => {
     const opened = reduceBarPopover(INITIAL_BAR_POPOVER, {
       type: "open",

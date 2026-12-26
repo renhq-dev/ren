@@ -51,6 +51,8 @@ function mount(scene: {
   hasDraft?: boolean;
   draft?: DraftDetails | null;
   rightSidebarSlot?: boolean;
+  rightSidebarDockable?: boolean;
+  harnessBlocked?: boolean;
   parent?: { id: string; title: string } | null;
   returnTarget?: ReturnTarget | null;
   onWheelForward?: ((e: WheelEvent) => void) | null;
@@ -61,6 +63,10 @@ function mount(scene: {
   const isMobile = scene.isMobile ?? true;
   const leftSidebarVisible = scene.leftSidebarVisible ?? false;
   const [rightSidebarSlot, setRightSidebarSlot] = createSignal(scene.rightSidebarSlot ?? false);
+  const [rightSidebarDockable, setRightSidebarDockable] = createSignal(
+    scene.rightSidebarDockable ?? false,
+  );
+  const [harnessBlocked, setHarnessBlocked] = createSignal(scene.harnessBlocked ?? false);
   const parent = scene.parent ?? null;
   const [newThreadOpen, setDraftOpen] = createSignal(scene.newThreadOpen ?? false);
   const [hasDraft, setHasDraft] = createSignal(scene.hasDraft ?? false);
@@ -90,7 +96,7 @@ function mount(scene: {
       leftSidebarOpen: () => leftSidebarVisible,
       leftSidebarVisible: () => leftSidebarVisible,
       rightSidebarSlot,
-      rightSidebarDockable: () => false,
+      rightSidebarDockable,
       toggleLeftSidebar: calls.toggleLeftSidebar,
       barPopover: () => null,
       barPopoverByKeyboard: () => false,
@@ -119,6 +125,9 @@ function mount(scene: {
     },
     get hasRightSidebarContent() {
       return selected() !== null || draft() !== null;
+    },
+    get harnessBlocked() {
+      return harnessBlocked();
     },
     get thread() {
       return selected();
@@ -150,6 +159,8 @@ function mount(scene: {
     setHasDraft,
     setDraft,
     setRightSidebarSlot,
+    setRightSidebarDockable,
+    setHarnessBlocked,
   };
 }
 const cluster = (i: 0 | 2) => {
@@ -517,7 +528,7 @@ describe("TopBar & TopChrome", () => {
     setNewThreadOpen(true);
     expect(host.querySelector("[data-draft-active]")).toBeNull();
     const rightToggle = host.querySelector('button[aria-label="Open right sidebar"]');
-    expect(rightToggle?.closest("[hidden]")).not.toBeNull();
+    expect(rightToggle?.closest("[hidden]")).toBeNull();
     dispose?.();
     dispose = null;
 
@@ -533,5 +544,114 @@ describe("TopBar & TopChrome", () => {
     expect(host.querySelector("[data-terminal-active]")).not.toBeNull();
     phone.setHasDraft(false);
     expect(host.querySelector("[data-draft-active]")).toBeNull();
+  });
+
+  it("shows the right sidebar toggle on dockable unset drafts, hides it on harnessBlocked and narrow/mobile unset drafts, and matches desktop TopBar slot reservation", () => {
+    const toggleRight = vi.fn();
+    const [dockable, setDockable] = createSignal(true);
+    const [harnessBlocked, setHarnessBlocked] = createSignal(false);
+    const [hasRightSidebarContent, setHasRightSidebarContent] = createSignal(false);
+    dispose = render(
+      () => (
+        <TopChrome
+          {...({
+            layout: {
+              refs: { chrome: () => {} },
+              leftSidebarOpen: () => true,
+              leftSidebarPresent: () => true,
+              rightSidebarSlot: () => false,
+              rightSidebarDockable: dockable,
+              toggleLeftSidebar: calls.toggleLeftSidebar,
+              toggleRightSidebar: toggleRight,
+              barPopover: () => null,
+              barPopoverByKeyboard: () => false,
+              barPopoverReturnFocus: () => null,
+              barPopoverMotion: () => "none",
+              setBarPopoverOpen: calls.setBarPopoverOpen,
+            },
+            navigation: { openNewThread: calls.openNewThread, selectThread: calls.selectThread },
+            rightSidebar: {
+              host: () => null,
+              remote: () => false,
+              draft: () => null,
+              view: {},
+              activity: {},
+            },
+            held: false,
+            newThreadOpen: true,
+            get hasRightSidebarContent() {
+              return hasRightSidebarContent();
+            },
+            get harnessBlocked() {
+              return harnessBlocked();
+            },
+            thread: null,
+            sameWorktreeThreads: [],
+            hasTerminals: false,
+            onOpenQuickSwitcher: () => {},
+            onOpenTerminals: calls.openTerminals,
+            onClick: () => {},
+          } as unknown as Parameters<typeof TopChrome>[0])}
+        />
+      ),
+      host,
+    );
+
+    const toggleBtn = () =>
+      host.querySelector<HTMLButtonElement>('button[aria-label="Open right sidebar"]')!;
+    expect(toggleBtn().closest("[hidden]")).toBeNull();
+    toggleBtn().click();
+    expect(toggleRight).toHaveBeenCalledTimes(1);
+
+    setHarnessBlocked(true);
+    expect(toggleBtn().closest("[hidden]")).not.toBeNull();
+
+    setHarnessBlocked(false);
+    setDockable(false);
+    expect(toggleBtn().closest("[hidden]")).not.toBeNull();
+
+    setHasRightSidebarContent(true);
+    expect(toggleBtn().closest("[hidden]")).toBeNull();
+
+    const unmount = () => {
+      dispose?.();
+      dispose = null;
+    };
+    unmount();
+
+    const desktopBar = mount({
+      isMobile: false,
+      leftSidebarVisible: true,
+      rightSidebarSlot: false,
+      rightSidebarDockable: true,
+      newThreadOpen: true,
+      harnessBlocked: false,
+    });
+    expect(cluster(2).querySelectorAll("span")).toHaveLength(2);
+    desktopBar.setHarnessBlocked(true);
+    expect(cluster(2).querySelectorAll("span")).toHaveLength(1);
+    desktopBar.setHarnessBlocked(false);
+    desktopBar.setRightSidebarDockable(false);
+    expect(cluster(2).querySelectorAll("span")).toHaveLength(1);
+
+    unmount();
+
+    const mobileBar = mount({
+      isMobile: true,
+      leftSidebarVisible: false,
+      newThreadOpen: true,
+      draft: null,
+    });
+    expect(buttons(2)).toEqual(["Terminals"]);
+    mobileBar.setDraft({
+      projectId: "p1",
+      projectLabel: "ren",
+      worktreeBase: "main",
+      location: null,
+      locationRecord: null,
+    } as unknown as DraftDetails);
+    expect(buttons(2)).toEqual(["Terminals", "Open right sidebar"]);
+    mobileBar.setDraft(null);
+    expect(buttons(2)).toEqual(["Terminals"]);
   });
 });

@@ -491,6 +491,7 @@ export function AppMainStage(props: AppMainStageProps) {
                 newThreadOpen={props.view.draftPresented()}
                 hasDraft={props.stores.newThread.hasContent()}
                 hasRightSidebarContent={props.view.hasRightSidebarContent()}
+                harnessBlocked={props.view.harnessBlocked()}
                 thread={presentedReadyThread()}
                 pendingThread={presentedPendingThread()}
                 isSubagent={Boolean(props.view.presentedNode()?.parentId)}

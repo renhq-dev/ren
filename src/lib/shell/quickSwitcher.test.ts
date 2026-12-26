@@ -203,10 +203,13 @@ describe("quickSwitcher", () => {
       catalog: buildNewThreadCatalog([], [], []),
       terminals: [],
       hasRightSidebarContent: false,
+      canToggleRightSidebar: true,
       hasGit: false,
       canFocusComposer: false,
     });
     expect(find(disabledComposerItems, "action:focusComposer")).toBeUndefined();
+    expect(find(disabledComposerItems, "action:focusDetails")).toBeUndefined();
+    expect(find(disabledComposerItems, "action:toggleRightSidebar")).toBeDefined();
   });
 
   it("finds a pinned thread and its subagents by the folder it came from", () => {

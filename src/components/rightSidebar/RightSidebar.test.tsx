@@ -1274,4 +1274,65 @@ describe("RightSidebar", () => {
       ),
     ).toEqual(["Beta"]);
   });
+
+  it("renders the empty draft hint when showEmpty is enabled, swaps cleanly to draft details, and omits empty state when showEmpty is false", () => {
+    const [draft, setDraft] = createSignal<DraftDetails | null>(null);
+    const [showEmpty, setShowEmpty] = createSignal(true);
+    const rightSidebar: RightSidebarState = {
+      host: () => null,
+      remote: () => false,
+      draft,
+      draftTarget: () => null,
+      view: {
+        location: () => draft()?.location ?? null,
+        isGit: () => Boolean(draft()?.location.isGit),
+        baseRef: () => "origin/main",
+        changes: () => ({ kind: "clean" }),
+        error: () => null,
+        retry: () => {},
+      },
+      activity: baseActivity,
+    };
+    dispose = render(
+      () => (
+        <RightSidebarContent
+          class=""
+          thread={null}
+          rightSidebar={rightSidebar}
+          held={false}
+          newThreadOpen
+          docked
+          showEmpty={showEmpty()}
+          sameWorktreeThreads={[]}
+          onOpenSubagent={() => {}}
+          onOpenGit={() => {}}
+          onOpenFiles={() => {}}
+        />
+      ),
+      host,
+    );
+
+    const status = host.querySelector('[role="status"]');
+    expect(status?.textContent).toBe("Choose a location to see its details");
+    expect(section("Location")).toBeNull();
+
+    setShowEmpty(false);
+    expect(host.querySelector('[role="status"]')).toBeNull();
+
+    setShowEmpty(true);
+    expect(host.querySelector('[role="status"]')?.textContent).toBe(
+      "Choose a location to see its details",
+    );
+
+    setDraft({
+      location: baseLoc,
+      locationRecord: null,
+      projectId: "p1",
+      projectLabel: "ren",
+      worktreeBase: null,
+    });
+    expect(host.querySelector('[role="status"]')).toBeNull();
+    expect(section("Location")).not.toBeNull();
+    expect(section("Git")).not.toBeNull();
+  });
 });

@@ -285,12 +285,26 @@ export default function App() {
     primaryCatalog: harnessCatalog.catalog,
   });
   const composerScope = createMemo(() => (draftPresented() ? newThread.hostScope : presentedScope));
+  const harnessBlocked = createMemo(() => {
+    const isRemoteDraft = Boolean(newThread.newThreadHostId());
+    if (isRemoteDraft && !newThread.draftHostOnline()) return false;
+    return (
+      !newThread.forkSourceTitle() &&
+      harnessesMissing({
+        connState: daemon.connState(),
+        catalogLoaded: isRemoteDraft
+          ? newThread.hostScope.remoteCatalogLoaded()
+          : harnessCatalog.loaded(),
+        harnessCount: composerScope().catalog().length,
+      })
+    );
+  });
   const layout = createShellLayout({
     hasBooted,
     hasThread: () => Boolean(readyThread()),
     hasDraft: () =>
       newThread.newThreadOpen()
-        ? !newThread.passiveFallback() &&
+        ? !harnessBlocked() &&
           resolveDraftDetails(
             newThread.location(),
             newThread.catalog(),
@@ -301,6 +315,7 @@ export default function App() {
             newThread.selectedPending()?.phase !== "failed" &&
             newThread.selectedPending()?.input.details,
           ),
+    hasEmptyDraft: () => newThread.newThreadOpen() && !harnessBlocked(),
     readyThreadId,
   });
 
@@ -321,6 +336,7 @@ export default function App() {
   const locationGit = createLocationGitStore({
     daemon,
     newThread,
+    harnessBlocked,
     readyThread,
     readyThreadId,
     currentLocation,
@@ -462,21 +478,6 @@ export default function App() {
 
   const openSettings = (returnFocusEl: HTMLElement, byKeyboard = false) =>
     settings.openSettings(null, returnFocusEl, undefined, byKeyboard);
-
-  const harnessBlocked = createMemo(() => {
-    const isRemoteDraft = Boolean(newThread.newThreadHostId());
-    if (isRemoteDraft && !newThread.draftHostOnline()) return false;
-    return (
-      !newThread.forkSourceTitle() &&
-      harnessesMissing({
-        connState: daemon.connState(),
-        catalogLoaded: isRemoteDraft
-          ? newThread.hostScope.remoteCatalogLoaded()
-          : harnessCatalog.loaded(),
-        harnessCount: composerScope().catalog().length,
-      })
-    );
-  });
 
   const findInThread = (byKeyboard = false) => mainStage()?.findInThread(byKeyboard);
 
@@ -872,6 +873,7 @@ export default function App() {
                   newThreadOpen={draftPresented()}
                   hasDraft={newThread.hasContent()}
                   hasRightSidebarContent={hasRightSidebarContent()}
+                  harnessBlocked={harnessBlocked()}
                   thread={presentedReadyThread()}
                   sameWorktreeThreads={sameWorktreeThreads()}
                   hasTerminals={threadDialogs.terminals.hasTerminals()}

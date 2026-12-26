@@ -39,6 +39,7 @@ interface TopBarProps {
   newThreadOpen: boolean;
   hasDraft?: boolean;
   hasRightSidebarContent: boolean;
+  harnessBlocked?: boolean;
   thread: RenAgent | null;
   pendingThread?: RenAgent | null;
   isSubagent: boolean;
@@ -63,7 +64,11 @@ export function TopBar(props: TopBarProps) {
     navigation: props.navigation,
     rightSidebar: props.rightSidebar,
   }));
-  const showRightSidebarControl = createMemo(() => props.hasRightSidebarContent);
+  const showRightSidebarControl = createMemo(
+    () =>
+      props.hasRightSidebarContent ||
+      (layout.rightSidebarDockable() && props.newThreadOpen && !props.harnessBlocked),
+  );
   const draftDot = createMemo(() => !props.newThreadOpen && Boolean(props.hasDraft));
   const titlePending = () => !props.thread && Boolean(props.pendingThread);
   const afterSwitch = createMemo(() => props.afterSwitch);

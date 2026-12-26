@@ -152,6 +152,7 @@ interface QuickSwitcherInput {
   harnessSubagentsFor?: ((threadId: string) => readonly HarnessSubagentInfo[]) | undefined;
   terminals: readonly QuickSwitcherTerminal[];
   hasRightSidebarContent: boolean;
+  canToggleRightSidebar?: boolean | undefined;
   hasGit: boolean;
   hasThread?: boolean | undefined;
   canFocusComposer?: boolean | undefined;
@@ -455,7 +456,7 @@ function buildActionItems(
       "toggleRightSidebar",
       "switcher.action.toggleRightSidebar.title",
       "toggleRightSidebar",
-      input.hasRightSidebarContent,
+      input.canToggleRightSidebar ?? input.hasRightSidebarContent,
     ],
     [
       "openGitChanges",

@@ -47,6 +47,7 @@ interface PaneResizeControllerOptions {
   viewportWidth: () => number;
   hasThread: () => boolean;
   hasDraft: () => boolean;
+  hasEmptyDraft?: () => boolean;
   refs: PaneResizeRefs;
 }
 
@@ -79,8 +80,14 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
     Math.min(rightSidebarWidth(), maxRightSidebarWidth()),
   );
   const hasRightSidebarContent = createMemo(() => options.hasThread() || options.hasDraft());
+  const hasRightSidebarSurface = createMemo(
+    () => hasRightSidebarContent() || Boolean(options.hasEmptyDraft?.()),
+  );
+  const rightSidebarAvailable = createMemo(() =>
+    rightSidebarDockable() ? hasRightSidebarSurface() : hasRightSidebarContent(),
+  );
   const rightSidebarSlot = createMemo(
-    () => rightSidebarDockable() && rightSidebarOpen() && hasRightSidebarContent(),
+    () => rightSidebarDockable() && rightSidebarOpen() && hasRightSidebarSurface(),
   );
   const rightSidebarPresent = createMemo(() => rightSidebarSlot() || rightSidebarGliding());
   const rightSidebarResizer = createMemo(() => rightSidebarSlot() && !rightSidebarGliding());
@@ -174,7 +181,7 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
     const before = glide ? readChromePose(chromeUnits()) : null;
     const left = next.left ?? leftSidebarOpen();
     const right = next.right ?? rightSidebarOpen();
-    const slot = right && hasRightSidebarContent() && canDockRightSidebar(widthBeside(left));
+    const slot = right && hasRightSidebarSurface() && canDockRightSidebar(widthBeside(left));
     const prevRightSidebarWidth = effectiveRightSidebarWidth();
     const leftTrackActive = leftSidebarGliding();
     const rightTrackActive = rightSidebarGliding();
@@ -248,7 +255,7 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
       };
     }
     if (before) {
-      glideChrome(before, moved);
+      glideChrome(before, moved, slot && rightTrackWidth ? { right: rightTrackWidth } : undefined);
     }
     if (requests.left || requests.right) {
       glidePanes(
@@ -406,6 +413,7 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
     maxRightSidebarWidth,
     effectiveRightSidebarWidth,
     hasRightSidebarContent,
+    rightSidebarAvailable,
     rightSidebarSlot,
     rightSidebarPresent,
     rightSidebarResizer,

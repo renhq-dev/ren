@@ -31,7 +31,26 @@
 }
 
 .empty {
-  margin: var(--space-3);
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
   justify-content: flex-start;
-  text-align: left;
+  width: 100%;
+  max-width: calc(22ch + var(--space-5) * 2);
+  margin: 0 auto;
+  padding: 0 var(--space-5)
+    calc(var(--stage-top) + var(--bar-button) + var(--stage-bar-pad) + var(--safe-bottom));
+  line-height: var(--text-sm-prose-leading);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.empty::before {
+  content: "";
+  flex: var(--optical-center-top) 1 0;
+}
+
+.empty::after {
+  content: "";
+  flex: var(--optical-center-bottom) 1 0;
 }

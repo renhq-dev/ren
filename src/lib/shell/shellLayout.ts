@@ -15,6 +15,7 @@ interface ShellLayoutOptions {
   hasBooted: () => boolean;
   hasThread: () => boolean;
   hasDraft: () => boolean;
+  hasEmptyDraft?: () => boolean;
   readyThreadId: () => string | undefined;
 }
 
@@ -44,6 +45,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
     viewportWidth,
     hasThread: options.hasThread,
     hasDraft: options.hasDraft,
+    ...(options.hasEmptyDraft ? { hasEmptyDraft: options.hasEmptyDraft } : {}),
     refs: {
       shell: () => shellEl,
       aside: () => asideEl,
@@ -150,7 +152,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
     panes.commitPanes({ right: open }, intent);
 
   const toggleRightSidebar = (intent?: GlideIntent) => {
-    if (!panes.hasRightSidebarContent()) return;
+    if (!panes.rightSidebarAvailable()) return;
     if (panes.rightSidebarDockable()) {
       commitRightSidebarOpen(!panes.rightSidebarOpen(), intent);
     } else if (!isModalOpen()) {
@@ -170,7 +172,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
   };
 
   const openRightSidebar = (intent?: GlideIntent) => {
-    if (!panes.hasRightSidebarContent()) return;
+    if (!panes.rightSidebarAvailable()) return;
     if (panes.rightSidebarDockable()) {
       commitRightSidebarOpen(true, intent);
     } else if (!isModalOpen()) {
@@ -237,6 +239,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
     rightSidebarPresent: panes.rightSidebarPresent,
     rightSidebarResizer: panes.rightSidebarResizer,
     rightSidebarDockable: panes.rightSidebarDockable,
+    rightSidebarAvailable: panes.rightSidebarAvailable,
     widthBesideLeftSidebar: panes.widthBesideLeftSidebar,
     maxRightSidebarWidth: panes.maxRightSidebarWidth,
     effectiveRightSidebarWidth: panes.effectiveRightSidebarWidth,

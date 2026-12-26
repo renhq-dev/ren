@@ -45,6 +45,7 @@ describe("AppOverlays", () => {
               revealFolder: () => {},
               toggleLeftSidebar: () => {},
               toggleRightSidebar: () => {},
+              rightSidebarAvailable: () => false,
             } as never,
             navigation: {
               sidebarSections: sections,
