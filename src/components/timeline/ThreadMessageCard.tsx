@@ -9,7 +9,8 @@ import {
 } from "../../lib/harnesses/models";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { Keyed } from "../../lib/keyed";
-import { isLocalVideoUrl } from "../../lib/platform/edgeContract";
+import { fileBaseName } from "../../lib/links";
+import { isLocalVideoUrl, parseLocalVideoQueryPath } from "../../lib/platform/edgeContract";
 import { createSenderModel } from "../../lib/threads/senderLookup";
 import { parseMessageSegments } from "../../lib/timeline/segments";
 import { formatThreadMessageText, type ThreadMessage } from "../../lib/timeline/timeline";
@@ -33,6 +34,14 @@ const THREAD_MESSAGE_TONES: Partial<Record<ThreadMessage["event"], string | unde
   errored: styles.threadMessageVerbDanger,
   needs_input: styles.threadMessageVerbWarn,
 };
+
+function remoteVideoFallbackText(src: string, caption: string): string | null {
+  const path = parseLocalVideoQueryPath(src);
+  if (!path) return null;
+  const label = (caption || fileBaseName(path)).replace(/([\\[\]])/g, "\\$1");
+  const encodedPath = encodeURI(path).replace(/\(/g, "%28").replace(/\)/g, "%29");
+  return ["[", label, "](file://", encodedPath, ")"].join("");
+}
 
 export function ThreadMessageCard(props: {
   itemKey: string;
@@ -193,11 +202,34 @@ export function ThreadMessageCard(props: {
                     )}
                   </Match>
                   <Match when={video()}>
-                    {(item) => (
-                      <Show when={!props.hostId || !isLocalVideoUrl(item().src)}>
-                        <StandaloneVideo src={item().src} caption={item().caption} />
-                      </Show>
-                    )}
+                    {(item) => {
+                      const fallback = createMemo(() =>
+                        props.hostId && isLocalVideoUrl(item().src)
+                          ? remoteVideoFallbackText(item().src, item().caption)
+                          : null,
+                      );
+                      return (
+                        <Show
+                          when={!props.hostId || !isLocalVideoUrl(item().src)}
+                          fallback={
+                            <Show when={fallback()}>
+                              {(text) => (
+                                <Markdown
+                                  segment
+                                  compact
+                                  text={text()}
+                                  hostId={props.hostId}
+                                  readFile={props.client?.readFile ?? null}
+                                  connected={props.connected}
+                                />
+                              )}
+                            </Show>
+                          }
+                        >
+                          <StandaloneVideo src={item().src} caption={item().caption} />
+                        </Show>
+                      );
+                    }}
                   </Match>
                   <Match when={markdown()}>
                     {(item) => (

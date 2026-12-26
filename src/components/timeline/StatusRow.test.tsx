@@ -204,6 +204,64 @@ describe("StatusRow header", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it("suppresses activation on canceled Space presses and Shift-modified Enter/Space", async () => {
+    const onClick = vi.fn();
+    const onSpaceDown = vi.fn();
+    const onSpaceCancel = vi.fn();
+    dispose = render(
+      () => (
+        <StatusRow
+          label="Waiting"
+          running
+          startedAtMs={Date.now()}
+          onClick={onClick}
+          onSpaceDown={onSpaceDown}
+          onSpaceCancel={onSpaceCancel}
+        />
+      ),
+      host,
+    );
+    const btn = host.querySelector<HTMLButtonElement>("button")!;
+    btn.focus();
+
+    const shiftSpace = new KeyboardEvent("keydown", {
+      key: " ",
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    btn.dispatchEvent(shiftSpace);
+    expect(shiftSpace.defaultPrevented).toBe(true);
+    expect(onSpaceDown).not.toHaveBeenCalled();
+
+    const shiftEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    btn.dispatchEvent(shiftEnter);
+    expect(shiftEnter.defaultPrevented).toBe(true);
+
+    btn.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
+    expect(onSpaceDown).toHaveBeenCalledTimes(1);
+    const canceledUp = new KeyboardEvent("keyup", {
+      key: " ",
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    btn.dispatchEvent(canceledUp);
+    expect(canceledUp.defaultPrevented).toBe(true);
+    expect(onSpaceCancel).toHaveBeenCalledTimes(1);
+    btn.click();
+    expect(onClick).not.toHaveBeenCalled();
+
+    await Promise.resolve();
+    btn.click();
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
   it("renders a non-interactive container without a button when onClick is omitted", () => {
     dispose = render(() => <StatusRow label="Working…" running startedAtMs={Date.now()} />, host);
     expect(host.querySelector("button")).toBeNull();

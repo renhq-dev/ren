@@ -59,6 +59,10 @@
   padding-inline: var(--pad-surface-x);
 }
 
+.eol {
+  white-space: normal;
+}
+
 .line[data-diff="add"] {
   background: var(--diff-add-bg);
   color: var(--text-primary);

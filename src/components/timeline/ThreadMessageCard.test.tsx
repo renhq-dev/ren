@@ -187,4 +187,33 @@ describe("thread message markdown and code blocks", () => {
     expect(codeRegion?.querySelector("pre")?.getAttribute("translate")).toBe("no");
     expect(document.querySelector("[class*='proseCompact']")).not.toBeNull();
   });
+
+  it("falls back to a host-aware file link instead of dropping local video links on a remote host", () => {
+    const item = toTimelineItem(
+      makeToolCall("m4", {
+        name: "agent_message",
+        status: "completed",
+        agentMessage: {
+          event: "message",
+          sender: { id: "s1", title: "worker" },
+          text: "[Recording](file:///example/clip.mp4)",
+        },
+      }),
+      "13",
+    );
+
+    dispose = render(
+      () => <TimelineRow item={item} hostId="srv_gpu" threads={[]} />,
+      document.body,
+    );
+
+    const toggle = document.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+    toggle.click();
+
+    expect(document.querySelector("video")).toBeNull();
+    const link = document.querySelector<HTMLButtonElement>("button.ren-file-link")!;
+    expect(link).not.toBeNull();
+    expect(link.textContent).toBe("Recording");
+    expect(link.dataset.filePath).toBe("/example/clip.mp4");
+  });
 });

@@ -71,15 +71,28 @@ export function StatusRow(props: StatusRowProps) {
     resetKey: () => props.resetKey,
   });
   let spacePressed = false;
+  let suppressClick = false;
   const isPlainKey = (e: KeyboardEvent) => !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+  const isShiftOnly = (e: KeyboardEvent) => e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
+
+  const suppressNextClick = () => {
+    suppressClick = true;
+    queueMicrotask(() => {
+      suppressClick = false;
+    });
+  };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (!props.onClick || e.defaultPrevented || isImeKeyEvent(e) || !isPlainKey(e)) return;
-    if (e.key === "Enter" && e.repeat) {
-      e.preventDefault();
-    } else if (e.key === " " && !e.repeat) {
-      spacePressed = true;
-      props.onSpaceDown?.();
+    if (!props.onClick || e.defaultPrevented || isImeKeyEvent(e)) return;
+    if (e.key === "Enter") {
+      if (e.repeat || isShiftOnly(e)) e.preventDefault();
+    } else if (e.key === " ") {
+      if (isShiftOnly(e)) {
+        e.preventDefault();
+      } else if (isPlainKey(e) && !e.repeat) {
+        spacePressed = true;
+        props.onSpaceDown?.();
+      }
     }
   };
 
@@ -87,8 +100,19 @@ export function StatusRow(props: StatusRowProps) {
     if (!spacePressed || e.key !== " ") return;
     spacePressed = false;
     if (!props.onClick || e.defaultPrevented || isImeKeyEvent(e) || !isPlainKey(e)) {
+      e.preventDefault();
+      suppressNextClick();
       props.onSpaceCancel?.();
     }
+  };
+
+  const onClick = (e: MouseEvent) => {
+    if (suppressClick) {
+      suppressClick = false;
+      e.preventDefault();
+      return;
+    }
+    props.onClick?.(e);
   };
 
   const onBlur = () => {
@@ -141,7 +165,7 @@ export function StatusRow(props: StatusRowProps) {
           aria-expanded={props.expanded}
           aria-haspopup={props.haspopup}
           onPointerDown={() => props.onPointerDown?.()}
-          onClick={(e) => props.onClick?.(e)}
+          onClick={onClick}
           onKeyDown={onKeyDown}
           onKeyUp={onKeyUp}
           onBlur={onBlur}

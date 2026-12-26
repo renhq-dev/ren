@@ -73,10 +73,89 @@ export function useHighlightLanguage(
   };
 }
 
+export interface VisibleLineAnchor {
+  atTop: boolean;
+  lineNumber: number;
+  fraction: number;
+  viewportOffsetPx: number;
+}
+
+function offsetInScroller(el: HTMLElement, scroller: HTMLElement): number {
+  let y = 0;
+  let node: Element | null = el;
+  while (node instanceof HTMLElement && node !== scroller) {
+    y += node.offsetTop;
+    node = node.offsetParent;
+  }
+  return y;
+}
+
+export function captureVisibleLineAnchor(options: {
+  scroller: HTMLElement;
+  virtualized: boolean;
+  viewStart: number;
+  paddingTop: number;
+  highlightStart: number | null;
+}): VisibleLineAnchor {
+  const { scroller, virtualized, viewStart, paddingTop, highlightStart } = options;
+  const scrollTop = scroller.scrollTop;
+  if (scrollTop <= 0) {
+    return { atTop: true, lineNumber: viewStart + 1, fraction: 0, viewportOffsetPx: 0 };
+  }
+  const room = scroller.clientHeight;
+  if (highlightStart !== null) {
+    let lineTop: number | null = null;
+    if (virtualized) {
+      lineTop = paddingTop + Math.max(0, highlightStart - viewStart - 1) * LINE_HEIGHT_PX;
+    } else {
+      const hlEl = scroller.querySelector<HTMLElement>(`[data-line="${highlightStart}"]`);
+      if (hlEl && (hlEl.offsetHeight > 0 || hlEl.offsetTop > 0)) {
+        lineTop = offsetInScroller(hlEl, scroller);
+      }
+    }
+    if (lineTop !== null && lineTop >= scrollTop && (room <= 0 || lineTop < scrollTop + room)) {
+      return {
+        atTop: false,
+        lineNumber: highlightStart,
+        fraction: 0,
+        viewportOffsetPx: lineTop - scrollTop,
+      };
+    }
+  }
+  if (!virtualized) {
+    const lines = scroller.querySelectorAll<HTMLElement>("[data-line]");
+    const last = lines[lines.length - 1];
+    if (last && offsetInScroller(last, scroller) + last.offsetHeight > 0) {
+      let low = 0;
+      let high = lines.length - 1;
+      while (low < high) {
+        const mid = (low + high) >> 1;
+        const el = lines[mid];
+        if (el && offsetInScroller(el, scroller) + el.offsetHeight <= scrollTop) low = mid + 1;
+        else high = mid;
+      }
+      const el = lines[low];
+      if (el) {
+        const elTop = offsetInScroller(el, scroller);
+        const height = Math.max(1, el.offsetHeight);
+        const lineNumber = Number(el.dataset.line) || viewStart + 1 + low;
+        const fraction = Math.max(0, Math.min(0.999, (scrollTop - elTop) / height));
+        return { atTop: false, lineNumber, fraction, viewportOffsetPx: 0 };
+      }
+    }
+  }
+  const raw = Math.max(0, scrollTop - paddingTop);
+  const rowIndex = Math.floor(raw / LINE_HEIGHT_PX);
+  const fraction = (raw - rowIndex * LINE_HEIGHT_PX) / LINE_HEIGHT_PX;
+  return { atTop: false, lineNumber: viewStart + 1 + rowIndex, fraction, viewportOffsetPx: 0 };
+}
+
 export function bindLineRangeScroll(options: {
   viewTarget: Accessor<{ identity: string; range: { start: number; end: number } | null }>;
   viewStart: Accessor<number>;
   virtualized: Accessor<boolean>;
+  wrap?: Accessor<boolean>;
+  consumeWrapAnchor?: () => VisibleLineAnchor | null;
   element: () => HTMLElement | undefined;
   viewportHeight: () => number;
   setViewportHeight: (height: number) => void;
@@ -85,12 +164,48 @@ export function bindLineRangeScroll(options: {
 }): void {
   createEffect(
     on(
-      () => ({ target: options.viewTarget(), virtualized: options.virtualized() }),
-      ({ target: { identity, range: current }, virtualized: isVirt }, previous) => {
+      () => ({
+        target: options.viewTarget(),
+        virtualized: options.virtualized(),
+        wrap: options.wrap?.() ?? false,
+      }),
+      ({ target, virtualized: isVirt, wrap: isWrap }, previous) => {
         const scroller = options.element();
         if (!scroller) return;
+        const { identity, range: current } = target;
         const fileChanged = previous !== undefined && previous.target.identity !== identity;
-        if (fileChanged) scroller.scrollLeft = 0;
+        const targetChanged = previous === undefined || previous.target !== target;
+        const wrapChanged = previous !== undefined && previous.wrap !== isWrap;
+        if (wrapChanged && !targetChanged) {
+          if (isWrap) scroller.scrollLeft = 0;
+          const anchor = options.consumeWrapAnchor?.() ?? null;
+          if (!anchor) return;
+          if (anchor.atTop) {
+            options.scrollTo(0);
+            return;
+          }
+          if (isVirt) {
+            const room = scroller.clientHeight || options.viewportHeight();
+            if (room !== options.viewportHeight()) options.setViewportHeight(room);
+            const rowIndex = Math.max(0, anchor.lineNumber - options.viewStart() - 1);
+            const lineTop =
+              options.paddingTop + rowIndex * LINE_HEIGHT_PX + anchor.fraction * LINE_HEIGHT_PX;
+            options.scrollTo(Math.max(0, lineTop - anchor.viewportOffsetPx));
+            return;
+          }
+          const el = scroller.querySelector<HTMLElement>(`[data-line="${anchor.lineNumber}"]`);
+          if (!el) return;
+          const hasLayout = offsetInScroller(el, scroller) > 0 || el.offsetHeight > 0;
+          const lineTop = hasLayout
+            ? offsetInScroller(el, scroller) + anchor.fraction * el.offsetHeight
+            : options.paddingTop +
+              Math.max(0, anchor.lineNumber - options.viewStart() - 1) * LINE_HEIGHT_PX +
+              anchor.fraction * LINE_HEIGHT_PX;
+          options.scrollTo(Math.max(0, lineTop - anchor.viewportOffsetPx));
+          return;
+        }
+        if (targetChanged) options.consumeWrapAnchor?.();
+        if (fileChanged || isWrap) scroller.scrollLeft = 0;
         if (!current) {
           if (fileChanged) options.scrollTo(0);
           return;
@@ -111,21 +226,11 @@ export function bindLineRangeScroll(options: {
         const first = scroller.querySelector<HTMLElement>(`[data-line="${current.start}"]`);
         const last = scroller.querySelector<HTMLElement>(`[data-line="${current.end}"]`) ?? first;
         if (!first || !last) return;
-        const offsetIn = (el: HTMLElement) => {
-          let y = 0;
-          let node: Element | null = el;
-          while (node instanceof HTMLElement && node !== scroller) {
-            y += node.offsetTop;
-            node = node.offsetParent;
-          }
-          return y;
-        };
-        const top = offsetIn(first);
-        const span = offsetIn(last) + last.offsetHeight - top;
+        const top = offsetInScroller(first, scroller);
+        const span = offsetInScroller(last, scroller) + last.offsetHeight - top;
         const room = scroller.clientHeight;
-        scroller.scrollTop = Math.max(
-          0,
-          span < room * 0.6 ? top - (room - span) / 3 : top - LINE_HEIGHT_PX * 2,
+        options.scrollTo(
+          Math.max(0, span < room * 0.6 ? top - (room - span) / 3 : top - LINE_HEIGHT_PX * 2),
         );
       },
     ),

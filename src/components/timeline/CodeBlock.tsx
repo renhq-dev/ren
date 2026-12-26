@@ -24,12 +24,18 @@ function diffLineKind(tokens: readonly CodeToken[], isDiff: boolean): 1 | -1 | 0
   return 0;
 }
 
-function stripTrailingNewline(tokens: readonly CodeToken[]): readonly CodeToken[] {
+function splitTrailingNewline(tokens: readonly CodeToken[]): {
+  tokens: readonly CodeToken[];
+  trailingNewline: boolean;
+} {
   const last = tokens.at(-1);
-  if (!last?.text.endsWith("\n")) return tokens;
+  if (!last?.text.endsWith("\n")) return { tokens, trailingNewline: false };
   const trimmed = last.text.slice(0, -1);
   const head = tokens.slice(0, -1);
-  return trimmed ? [...head, { kind: last.kind, text: trimmed }] : head;
+  return {
+    tokens: trimmed ? [...head, { kind: last.kind, text: trimmed }] : head,
+    trailingNewline: true,
+  };
 }
 
 function CodeLine(props: { tokens: readonly CodeToken[]; arrive: boolean; isDiff: boolean }) {
@@ -38,14 +44,16 @@ function CodeLine(props: { tokens: readonly CodeToken[]; arrive: boolean; isDiff
     if (e.target === e.currentTarget) setFading(false);
   };
   const diffKind = createMemo(() => diffLineKind(props.tokens, props.isDiff));
-  const displayTokens = createMemo(() =>
-    props.isDiff ? stripTrailingNewline(props.tokens) : props.tokens,
+  const display = createMemo(() =>
+    props.isDiff
+      ? splitTrailingNewline(props.tokens)
+      : { tokens: props.tokens, trailingNewline: false },
   );
   const diffParts = createMemo(() => {
     const kind = diffKind();
     if (!kind) return null;
-    const text = displayTokens()
-      .map((token) => token.text)
+    const text = display()
+      .tokens.map((token) => token.text)
       .join("");
     return {
       kind,
@@ -65,7 +73,7 @@ function CodeLine(props: { tokens: readonly CodeToken[]; arrive: boolean; isDiff
       <Show
         when={diffParts()}
         fallback={
-          <Index each={displayTokens()}>
+          <Index each={display().tokens}>
             {(token) => {
               const tokenClass = () => {
                 const { kind } = token();
@@ -84,6 +92,9 @@ function CodeLine(props: { tokens: readonly CodeToken[]; arrive: boolean; isDiff
             {parts().rest}
           </>
         )}
+      </Show>
+      <Show when={display().trailingNewline}>
+        <span class={styles.eol}>{"\n"}</span>
       </Show>
     </span>
   );

@@ -27,10 +27,12 @@ import {
 } from "../../lib/media/filePreview";
 import {
   bindLineRangeScroll,
+  captureVisibleLineAnchor,
   createFilePreviewLoader,
   useHighlightLanguage,
   type DirectoryListing,
   type FilePreviewLoaded,
+  type VisibleLineAnchor,
 } from "../../lib/media/filePreviewLoader";
 import { localVideoUrl } from "../../lib/platform/edgeContract";
 import {
@@ -180,18 +182,31 @@ function CodeView(props: {
     },
   });
 
-  bindObserver(
-    () => props.wrap,
-    () => {
-      const scroller = virtual.element();
-      if (scroller) scroller.scrollLeft = 0;
-    },
-  );
+  let pendingWrapAnchor: VisibleLineAnchor | null = null;
+  const toggleWrap = () => {
+    const scroller = virtual.element();
+    pendingWrapAnchor = scroller
+      ? captureVisibleLineAnchor({
+          scroller,
+          virtualized: virtual.virtualized(),
+          viewStart: view().start,
+          paddingTop: CODE_PADDING_TOP_PX,
+          highlightStart: range()?.start ?? null,
+        })
+      : null;
+    props.onToggleWrap();
+  };
 
   bindLineRangeScroll({
     viewTarget,
     viewStart: () => view().start,
     virtualized: virtual.virtualized,
+    wrap: () => props.wrap,
+    consumeWrapAnchor: () => {
+      const anchor = pendingWrapAnchor;
+      pendingWrapAnchor = null;
+      return anchor;
+    },
     element: virtual.element,
     viewportHeight: virtual.viewportHeight,
     setViewportHeight: virtual.setViewportHeight,
@@ -258,7 +273,7 @@ function CodeView(props: {
             aria-pressed={props.wrap}
             aria-label={wrapLabel()}
             data-tooltip={wrapLabel()}
-            onClick={() => props.onToggleWrap()}
+            onClick={toggleWrap}
           >
             <TextWrap size={14} strokeWidth={1.85} aria-hidden="true" />
           </Button>

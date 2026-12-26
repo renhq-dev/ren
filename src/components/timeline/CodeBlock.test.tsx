@@ -5,6 +5,8 @@ import {
   COPY_FEEDBACK_MS,
   COPY_REANNOUNCE_DELAY_MS,
 } from "../../lib/copyFeedback";
+import { findRowRanges } from "../../lib/timeline/searchHighlight";
+import { buildSearchPattern } from "../../lib/timeline/timelineSearch";
 import { CopyAnnouncer } from "../ui/CopyButton";
 import { CodeBlock } from "./CodeBlock";
 
@@ -112,7 +114,7 @@ describe("CodeBlock accessibility", () => {
     expect(announcer.textContent).toBe("Copied code");
   });
 
-  it("marks fenced diff blocks with full-row add/del markers and tinted signs without trailing newlines", () => {
+  it("marks fenced diff blocks with full-row add/del markers, tinted signs, and searchable line separators", () => {
     dispose = render(
       () => (
         <CodeBlock
@@ -134,10 +136,12 @@ describe("CodeBlock accessibility", () => {
       "add",
       null,
     ]);
-    expect(lines[3]?.textContent).toBe("-old");
+    expect(lines[3]?.textContent).toBe("-old\n");
     expect(lines[3]?.firstElementChild?.textContent).toBe("-");
-    expect(lines[4]?.textContent).toBe("+new");
+    expect(lines[4]?.textContent).toBe("+new\n");
     expect(lines[4]?.firstElementChild?.textContent).toBe("+");
-    expect(lines[5]?.textContent).toBe(" context");
+    expect(lines[5]?.textContent).toBe(" context\n");
+    expect(findRowRanges(host, buildSearchPattern("old +new")!)).toHaveLength(1);
+    expect(findRowRanges(host, buildSearchPattern("old+new")!)).toHaveLength(0);
   });
 });

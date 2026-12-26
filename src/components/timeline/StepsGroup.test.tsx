@@ -656,6 +656,9 @@ describe("StepsGroup", () => {
     expect(removeRow.querySelector("[class*='sign']")?.textContent).toBe("- ");
 
     const copyBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Copy details"]')!;
+    const scrollRegion = host.querySelector<HTMLElement>('[role="region"][tabindex="0"]')!;
+    expect(scrollRegion.contains(copyBtn)).toBe(false);
+    expect(scrollRegion.contains(diffSection)).toBe(true);
     copyBtn.click();
     await Promise.resolve();
     expect(writeText).toHaveBeenCalledWith(

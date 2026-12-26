@@ -81,6 +81,8 @@ interface ToolDetailProps {
   startAtEnd: boolean;
 }
 
+const MAX_HEADER_HEADING_CHARS = 240;
+
 export function ToolDetail(props: ToolDetailProps) {
   let scrollEl: HTMLDivElement | undefined;
   const slots = createMemo<readonly ToolSection[]>(
@@ -93,85 +95,122 @@ export function ToolDetail(props: ToolDetailProps) {
     return list.map((section, i) => ({ key: keys[i] ?? `${section.kind}:${i}`, section }));
   });
   const copyText = createMemo(() => formatToolSectionsForCopy(slots()));
+  const headerHeading = createMemo(() => {
+    const first = slots()[0];
+    return first?.kind === "heading" &&
+      !first.text.includes("\n") &&
+      first.text.length <= MAX_HEADER_HEADING_CHARS
+      ? first.text
+      : null;
+  });
+  const bodyKeyed = createMemo(() => (headerHeading() !== null ? keyed().slice(1) : keyed()));
+  const showDetail = createMemo(() => keyed().length === 0 || bodyKeyed().length > 0);
 
   onMount(() => {
     if (scrollEl && props.startAtEnd) scrollEl.scrollTop = scrollEl.scrollHeight;
   });
 
   return (
-    <div class={styles.wrap} data-has-copy={copyText() ? "true" : undefined}>
-      <div
-        ref={(el) => {
-          scrollEl = el;
-          attachScrollFade(el, { size: SCROLL_FADE_SM });
-        }}
-        class={styles.detail}
-        tabIndex={0}
-        role="region"
-        aria-label={t("timeline.steps.detailsLabel")}
-        data-selectable="true"
-      >
-        <Show
-          when={keyed().length > 0}
-          fallback={<div class={styles.empty}>{t("timeline.steps.noDetails")}</div>}
-        >
-          <Keyed each={keyed()} by={(slot) => slot.key}>
-            {(slot) => {
-              const section = () => slot().section;
-              const kind = untrack(section).kind;
-              const text = () => {
-                const s = section();
-                return "text" in s ? s.text : "";
-              };
-              const lines = () => {
-                const s = section();
-                return s.kind === "diff" ? s.lines : [];
-              };
-              const fields = () => {
-                const s = section();
-                return s.kind === "fields" ? s.fields : [];
-              };
-              const body =
-                kind === "diff" ? (
-                  <DiffLines lines={lines()} />
-                ) : kind === "fields" ? (
-                  <For each={fields()}>
-                    {([key, value]) => (
-                      <div>
-                        <span class={styles.key}>{key}:</span>
-                        <Show when={value.includes("\n")} fallback=" ">
-                          <br />
-                        </Show>
-                        {value}
-                      </div>
-                    )}
-                  </For>
-                ) : (
-                  <AppendingText text={text()} />
-                );
-              return (
-                <div
-                  class={styles.section}
-                  data-kind={kind}
-                  translate={kind === "diff" ? undefined : "no"}
-                >
-                  {body}
-                </div>
-              );
-            }}
-          </Keyed>
-        </Show>
-      </div>
+    <div
+      class={styles.wrap}
+      role={showDetail() ? undefined : "region"}
+      aria-label={showDetail() ? undefined : t("timeline.steps.detailsLabel")}
+    >
       <Show when={copyText()}>
         {(text) => (
-          <div class={styles.copy}>
-            <CopyButton
-              text={text()}
-              label={t("timeline.steps.copyDetails")}
-              copiedLabel={t("timeline.steps.copiedDetails")}
-            />
+          <div class={styles.header}>
+            <Show
+              when={headerHeading()}
+              fallback={
+                <span class={styles.headerLabel} aria-hidden="true">
+                  {t("timeline.steps.detailsLabel")}
+                </span>
+              }
+            >
+              {(heading) => (
+                <div
+                  class={styles.headerHeading}
+                  data-kind="heading"
+                  translate="no"
+                  data-selectable="true"
+                >
+                  <AppendingText text={heading()} />
+                </div>
+              )}
+            </Show>
+            <div class={styles.headerActions}>
+              <CopyButton
+                text={text()}
+                label={t("timeline.steps.copyDetails")}
+                copiedLabel={t("timeline.steps.copiedDetails")}
+              />
+            </div>
           </div>
         )}
+      </Show>
+      <Show when={showDetail()}>
+        <div
+          ref={(el) => {
+            scrollEl = el;
+            attachScrollFade(el, { size: SCROLL_FADE_SM });
+          }}
+          class={styles.detail}
+          tabIndex={0}
+          role="region"
+          aria-label={t("timeline.steps.detailsLabel")}
+          data-selectable="true"
+        >
+          <Show
+            when={bodyKeyed().length > 0}
+            fallback={<div class={styles.empty}>{t("timeline.steps.noDetails")}</div>}
+          >
+            <Keyed each={bodyKeyed()} by={(slot) => slot.key}>
+              {(slot) => {
+                const section = () => slot().section;
+                const kind = untrack(section).kind;
+                const text = () => {
+                  const s = section();
+                  return "text" in s ? s.text : "";
+                };
+                const lines = () => {
+                  const s = section();
+                  return s.kind === "diff" ? s.lines : [];
+                };
+                const fields = () => {
+                  const s = section();
+                  return s.kind === "fields" ? s.fields : [];
+                };
+                const body =
+                  kind === "diff" ? (
+                    <DiffLines lines={lines()} />
+                  ) : kind === "fields" ? (
+                    <For each={fields()}>
+                      {([key, value]) => (
+                        <div>
+                          <span class={styles.key}>{key}:</span>
+                          <Show when={value.includes("\n")} fallback=" ">
+                            <br />
+                          </Show>
+                          {value}
+                        </div>
+                      )}
+                    </For>
+                  ) : (
+                    <AppendingText text={text()} />
+                  );
+                return (
+                  <div
+                    class={styles.section}
+                    data-kind={kind}
+                    translate={kind === "diff" ? undefined : "no"}
+                  >
+                    {body}
+                  </div>
+                );
+              }}
+            </Keyed>
+          </Show>
+        </div>
       </Show>
     </div>
   );
