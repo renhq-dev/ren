@@ -1,4 +1,4 @@
-import { createMemo, Match, Show, Switch } from "solid-js";
+import { createMemo, Match, Show, Switch, untrack } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import X from "lucide-solid/icons/x";
 import { createCopyFeedback } from "../../lib/copyFeedback";
@@ -8,8 +8,11 @@ import {
   focusFirstAvailable,
   isFocusLost,
 } from "../../lib/interaction/focusHandoff";
+import { announcePolite } from "../../lib/interaction/liveAnnouncement";
+import { bindObserver } from "../../lib/interaction/reactive";
 import { openExternalUrl } from "../../lib/links";
 import {
+  formatManualCheckError,
   RELEASES_URL,
   sidebarUpdateSpec,
   TESTFLIGHT_URL,
@@ -207,10 +210,93 @@ export function SidebarUpdateCard(props: SidebarUpdateCardProps) {
       (props.notice === "native-update-required" || props.notice === "native-update-ready"),
   );
 
-  const showNativeError = createMemo(() =>
+  const rawNativeError = createMemo(() =>
     props.notice === "native-update-ready" || props.notice === "native-update-required"
       ? (props.nativeError ?? null)
       : null,
+  );
+
+  const retainedNativeError = createMemo<{
+    notice: AppUpdateNotice;
+    error: string;
+  } | null>((prev) => {
+    const notice = props.notice;
+    if (notice !== "native-update-ready" && notice !== "native-update-required") return null;
+    const current = rawNativeError();
+    if (current) return { notice, error: current };
+    if (isChecking() && prev?.notice === notice) return prev;
+    return null;
+  }, null);
+
+  const showNativeError = createMemo(() => retainedNativeError()?.error ?? null);
+
+  type RepeatErrorState = {
+    prevFeedback: ManualCheckFeedback;
+    prevRetainedError: ErrorFeedback | null;
+    prevChecking: boolean;
+    nativeErrorBeforeCheck: { notice: AppUpdateNotice; error: string } | null;
+    announcement: { seq: number; message: string } | null;
+  };
+
+  const repeatErrorState = createMemo<RepeatErrorState>(
+    (prev) => {
+      const current = feedback();
+      const retained = activeError();
+      const checkingNow = isChecking();
+      const rawNative = rawNativeError();
+      const retainedNative = retainedNativeError();
+
+      let nextSeq = prev.announcement?.seq ?? 0;
+      let announcement = prev.announcement;
+
+      if (
+        prev.prevFeedback.kind === "checking" &&
+        current.kind === "error" &&
+        prev.prevRetainedError !== null &&
+        prev.prevRetainedError.title === current.title &&
+        prev.prevRetainedError.detail === current.detail
+      ) {
+        announcement = { seq: ++nextSeq, message: formatManualCheckError(current) };
+      }
+
+      let nativeErrorBeforeCheck = prev.nativeErrorBeforeCheck;
+      if (!prev.prevChecking && checkingNow) {
+        nativeErrorBeforeCheck = retainedNative;
+      } else if (prev.prevChecking && !checkingNow) {
+        if (
+          rawNative !== null &&
+          nativeErrorBeforeCheck !== null &&
+          nativeErrorBeforeCheck.notice === props.notice &&
+          nativeErrorBeforeCheck.error === rawNative
+        ) {
+          announcement = { seq: ++nextSeq, message: rawNative };
+        }
+        nativeErrorBeforeCheck = null;
+      }
+
+      return {
+        prevFeedback: current,
+        prevRetainedError: retained,
+        prevChecking: checkingNow,
+        nativeErrorBeforeCheck,
+        announcement,
+      };
+    },
+    {
+      prevFeedback: untrack(feedback),
+      prevRetainedError: untrack(activeError),
+      prevChecking: untrack(isChecking),
+      nativeErrorBeforeCheck: null,
+      announcement: null,
+    },
+  );
+
+  bindObserver(
+    () => repeatErrorState().announcement,
+    (entry) => {
+      announcePolite(entry.message);
+    },
+    { defer: true },
   );
 
   const primaryDisabled = createMemo(() => {

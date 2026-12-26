@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { batch, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -126,6 +126,27 @@ describe("SidebarUpdateCard", () => {
 
     setCheckPending(false);
     setChecking(false);
+    setFeedback({
+      kind: "error",
+      title: "Couldn't check for updates",
+      detail: "HTTP 502",
+    });
+    const liveAnnounce = () =>
+      document.querySelector<HTMLElement>("[data-live-announce]")?.textContent ?? "";
+    expect(liveAnnounce().trim()).toBe("Couldn't check for updates. HTTP 502");
+    const firstAnnouncement = liveAnnounce();
+
+    setFeedback({ kind: "checking" });
+    setChecking(true);
+    setChecking(false);
+    setFeedback({
+      kind: "error",
+      title: "Couldn't check for updates",
+      detail: "HTTP 502",
+    });
+    expect(liveAnnounce()).not.toBe(firstAnnouncement);
+    expect(liveAnnounce().trim()).toBe("Couldn't check for updates. HTTP 502");
+
     setFeedback({ kind: "up-to-date" });
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(host.querySelector('[role="status"]')?.textContent).toContain("Up to date");
@@ -137,6 +158,66 @@ describe("SidebarUpdateCard", () => {
     });
     button("Dismiss update status")!.click();
     expect(onDismissError).toHaveBeenCalledOnce();
+  });
+
+  it("retains a native notice inline error during manual re-checks and announces repeated identical failures", () => {
+    const [notice, setNotice] = createSignal<AppUpdateNotice | null>("native-update-required");
+    const [feedback, setFeedback] = createSignal<ManualCheckFeedback>({ kind: "idle" });
+    const [checking, setChecking] = createSignal(false);
+    const [nativeError, setNativeError] = createSignal<string | null>(
+      "Signature verification failed",
+    );
+
+    dispose = render(
+      () => (
+        <SidebarUpdateCard
+          floating
+          notice={notice()}
+          shell={MAC_SHELL}
+          hostVersion="0.29.0"
+          nativeStatus={{ status: "error", message: "Signature verification failed" }}
+          nativeError={nativeError()}
+          feedback={feedback()}
+          checking={checking()}
+        />
+      ),
+      host,
+    );
+
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Signature verification failed");
+
+    setFeedback({ kind: "checking" });
+    setChecking(true);
+    setNativeError(null);
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Signature verification failed");
+
+    batch(() => {
+      setNativeError("Signature verification failed");
+      setChecking(false);
+    });
+    setFeedback({ kind: "idle" });
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Signature verification failed");
+    expect(document.querySelector("[data-live-announce]")?.textContent?.trim()).toBe(
+      "Signature verification failed",
+    );
+
+    setFeedback({ kind: "checking" });
+    setChecking(true);
+    setNativeError(null);
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Signature verification failed");
+
+    setChecking(false);
+    setFeedback({ kind: "idle" });
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+
+    setNativeError("Couldn't restart ren.");
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Couldn't restart ren.");
+    batch(() => {
+      setNotice("native-update-ready");
+      setChecking(true);
+      setNativeError(null);
+    });
+    expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
   it("keeps transient status in flow when rendered standalone outside the sidebar", () => {
