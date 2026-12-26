@@ -1,4 +1,5 @@
 import type http from "node:http";
+import type { Duplex } from "node:stream";
 import zlib from "node:zlib";
 import { EDGE_ERROR_CODE_HEADER, type EdgeErrorCode } from "../src/lib/platform/edgeContract.ts";
 import {
@@ -85,6 +86,33 @@ export function abortOnClose(res: http.ServerResponse): AbortSignal {
     if (!res.writableFinished) controller.abort();
   });
   return controller.signal;
+}
+
+export function rejectUpgrade(socket: Duplex, status: number, message: string): void {
+  if (socket.writable)
+    socket.write(`HTTP/1.1 ${status} ${message}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+  socket.destroy();
+}
+
+export function parseOriginFormUrl(rawUrl: string | undefined): URL | null {
+  if (
+    typeof rawUrl !== "string" ||
+    !rawUrl.startsWith("/") ||
+    /^\/[/\\]/.test(rawUrl) ||
+    /[\r\n]/.test(rawUrl)
+  ) {
+    return null;
+  }
+  try {
+    const parsed = new URL(rawUrl, "http://localhost");
+    return parsed.origin === "http://localhost" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function matchOriginFormPath(rawUrl: string | undefined, pathname: string): boolean {
+  return parseOriginFormUrl(rawUrl)?.pathname === pathname;
 }
 
 export function hasAllowedOrigin(req: http.IncomingMessage): boolean {

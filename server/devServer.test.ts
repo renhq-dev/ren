@@ -13,7 +13,8 @@ import {
   resolveServerMode,
   selectContentEncoding,
 } from "./devServer.ts";
-import { formatHost, reachableHost, resolveStateDir } from "./layout.ts";
+import { matchOriginFormPath, parseOriginFormUrl } from "./httpUtils.ts";
+import { formatHost, parsePort, reachableHost, resolveStateDir } from "./layout.ts";
 
 describe("selectContentEncoding", () => {
   it("prefers br over gzip when both are supported with equal priority", () => {
@@ -267,5 +268,42 @@ describe("resolveDaemonUrl", () => {
     expect(parseDaemonTarget("ws://127.0.0.1:6768")).toEqual({ host: "127.0.0.1", port: 6768 });
     expect(parseDaemonTarget("ws://[::1]:6768")).toEqual({ host: "::1", port: 6768 });
     expect(parseDaemonTarget("ws://daemon.local")).toEqual({ host: "daemon.local", port: 80 });
+  });
+});
+
+describe("parsePort", () => {
+  it("parses canonical TCP ports 1..65535 by default and supports allowZero and allowLeadingZeros", () => {
+    expect(parsePort("1")).toBe(1);
+    expect(parsePort("5173")).toBe(5173);
+    expect(parsePort("65535")).toBe(65535);
+    expect(parsePort("0")).toBeNull();
+    expect(parsePort("0", { allowZero: true })).toBe(0);
+    expect(parsePort("08080")).toBeNull();
+    expect(parsePort("08080", { allowLeadingZeros: true })).toBe(8080);
+    expect(parsePort("0000", { allowLeadingZeros: true })).toBeNull();
+    expect(parsePort("0000", { allowZero: true, allowLeadingZeros: true })).toBe(0);
+    for (const bad of [undefined, "", " ", " 80 ", "-1", "65536", "80abc", "3.14"]) {
+      expect(parsePort(bad)).toBeNull();
+    }
+  });
+});
+
+describe("origin-form URL helpers", () => {
+  it("accepts only origin-form paths and matches exact pathnames", () => {
+    expect(parseOriginFormUrl("/ws?token=1")?.pathname).toBe("/ws");
+    expect(matchOriginFormPath("/ws", "/ws")).toBe(true);
+    expect(matchOriginFormPath("/ws?a=1", "/ws")).toBe(true);
+    expect(matchOriginFormPath("/ws/other", "/ws")).toBe(false);
+    for (const bad of [
+      undefined,
+      "",
+      "//evil.test/ws",
+      "/\\evil.test/ws",
+      "https://evil.test/ws",
+      "/ws\r\nX-Injected: 1",
+    ]) {
+      expect(parseOriginFormUrl(bad)).toBeNull();
+      expect(matchOriginFormPath(bad, "/ws")).toBe(false);
+    }
   });
 });

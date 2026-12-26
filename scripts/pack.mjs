@@ -18,7 +18,7 @@ const DAEMON_PACKAGES = path.join(ROOT, "packages/daemon/packages");
 const REPOSITORY = "https://github.com/renhq-dev/ren.git";
 const GITHUB_BLOB = "https://github.com/renhq-dev/ren/blob/main/";
 const GITHUB_RAW = "https://raw.githubusercontent.com/renhq-dev/ren/main/";
-const ENGINES = { node: ">=22.16.0" };
+const ENGINES = { node: ">=22.18.0" };
 const SHARED = { license: "Apache-2.0", homepage: "https://renhq.dev", engines: ENGINES };
 const DOCS = ["LICENSE", "NOTICE", "README.md"];
 
@@ -330,8 +330,14 @@ async function stageApp(dir, version, webDist) {
     format: "esm",
     target: "node22",
     outfile: path.join(dir, "bin/ren.mjs"),
-    banner: { js: "#!/usr/bin/env node" },
-    define: { "import.meta.main": "false" },
+    banner: {
+      js: '#!/usr/bin/env node\nimport { createRequire as __renCreateRequire } from "node:module";\nconst require = __renCreateRequire(import.meta.url);',
+    },
+    define: {
+      "import.meta.main": "false",
+      "process.env.WS_NO_BUFFER_UTIL": '"1"',
+      "process.env.WS_NO_UTF_8_VALIDATE": '"1"',
+    },
     legalComments: "none",
     logLevel: "warning",
   });

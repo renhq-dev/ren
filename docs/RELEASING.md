@@ -113,7 +113,7 @@ REN_ASC_APP_ID=1234567890
 
 ## npm Packages and Homebrew
 
-`node scripts/pack.mjs [--out <dir>]` (after `pnpm run build`) stages and packs two lockstep packages into `.release/`, both at the root `package.json` version and `engines.node >=22.16.0`:
+`node scripts/pack.mjs [--out <dir>]` (after `pnpm run build`) stages and packs two lockstep packages into `.release/`, both at the root `package.json` version and `engines.node >=22.18.0`:
 
 - **`@renhq/daemon`** (`ren-daemon`) bundles `@ren/{cli,server,client,protocol,plugin}` (each package's `files` plus `server/dist/.ren-build`), pnpm-patched dependencies such as `@opencode-ai/sdk`, an esbuild bundle of `@opencode/client`'s Promise entrypoints (without `effect`), and `@anthropic-ai/claude-agent-sdk`'s JavaScript (without its ~353 MB platform binaries; see [docs/UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md)) as `bundleDependencies`. Their manifests lose every dependency and peer so npm never tries to install `@ren/*`; third-party and native dependencies (`node-pty`, `sherpa-onnx-node`, `esbuild`) are hoisted to `@renhq/daemon`, and a conflicting pin is nested under its owner.
 - **`renhq`** (`ren`) ships the web `dist/` and `bin/ren.mjs`, `server/cli.ts` compiled by esbuild for `node22` (Node won't strip types inside `node_modules`), and pins `@renhq/daemon` exactly.

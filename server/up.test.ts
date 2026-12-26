@@ -399,6 +399,28 @@ describe("ren up", { timeout: 15_000 }, () => {
     }
   });
 
+  it("refuses an invalid or out-of-range PORT before touching the daemon", async () => {
+    for (const value of ["abc", "0", "-1", "65536", "70000", "5173abc", "05173"]) {
+      const { code, calls, stderr } = await run(null, [], undefined, () => ({
+        PORT: value,
+      }));
+      expect([value, code, calls]).toEqual([value, 1, []]);
+      expect(stderr).toContain(`up: PORT must be a port number, not ${value}`);
+      await fsp.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("defaults a blank PORT to 5173", async () => {
+    const { code, calls } = await run(
+      "127.0.0.1:6768",
+      [{ localDaemon: "running", daemonVersion: CURRENT, listen: "127.0.0.1:6768" }],
+      undefined,
+      () => ({ PORT: "   " }),
+    );
+    expect(code).toBe(0);
+    expect(calls.at(-1)).toBe("server ws://127.0.0.1:6768 --port 5173 --host 127.0.0.1 true");
+  });
+
   it("refuses the reserved port and socket listeners", async () => {
     const reserved = await run("127.0.0.1:6767", [
       { localDaemon: "running", daemonVersion: CURRENT, listen: "127.0.0.1:6767" },

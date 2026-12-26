@@ -11,6 +11,7 @@ import {
   CliError,
   DEFAULT_SERVICE_URL,
   daemonStatus,
+  parsePort,
   probe,
   reachableHost,
   run,
@@ -68,12 +69,8 @@ function installedUrl(plist: string): string {
   const rawHost = value("HOST");
   const rawPort = value("PORT");
   const host = rawHost || "127.0.0.1";
-  const port = rawPort || "5173";
-  if (/[\s@/?#\\]/.test(host) || !/^\d+$/.test(port)) {
-    return DEFAULT_SERVICE_URL;
-  }
-  const portNum = Number(port);
-  if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+  const portNum = parsePort(rawPort || "5173", { allowLeadingZeros: true });
+  if (/[\s@/?#\\]/.test(host) || portNum === null) {
     return DEFAULT_SERVICE_URL;
   }
   const candidate = `http://${reachableHost(host)}:${portNum}`;
@@ -185,13 +182,14 @@ export function installHint(layout: Layout): string {
 
 export function parseDaemonPort(raw: string, prefix: string): number {
   const trimmed = raw.trim();
-  if (!/^[1-9][0-9]*$/.test(trimmed) || Number(trimmed) > 65535) {
+  const port = parsePort(trimmed);
+  if (port === null) {
     throw new CliError(`${prefix}: REN_DAEMON_PORT must be a port number, not ${trimmed}`);
   }
-  if (trimmed === "6767") {
+  if (port === 6767) {
     throw new CliError(`${prefix}: REN_DAEMON_PORT can't be 6767, which is reserved`);
   }
-  return Number(trimmed);
+  return port;
 }
 
 export async function ensureDaemonHomeConfig(

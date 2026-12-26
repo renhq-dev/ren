@@ -146,7 +146,7 @@ describe("scripts/pack.mjs", () => {
       version: "1.2.3",
       license: "Apache-2.0",
       homepage: "https://renhq.dev",
-      engines: { node: ">=22.16.0" },
+      engines: { node: ">=22.18.0" },
       repository: {
         type: "git",
         url: "https://github.com/renhq-dev/ren.git",
@@ -161,7 +161,7 @@ describe("scripts/pack.mjs", () => {
       name: "renhq",
       bin: { ren: "bin/ren.mjs" },
       files: ["bin", "dist", "NOTICE"],
-      engines: { node: ">=22.16.0" },
+      engines: { node: ">=22.18.0" },
       repository: { type: "git", url: "https://github.com/renhq-dev/ren.git" },
       dependencies: { "@renhq/daemon": "1.2.3" },
     });

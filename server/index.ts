@@ -13,8 +13,13 @@ import {
   resolveDaemonUrl,
   resolveServerMode,
 } from "./devServer.ts";
-import { hasAllowedOrigin, sendCompressed } from "./httpUtils.ts";
-import { canonicalPath, formatHost, resolveStateDir } from "./layout.ts";
+import {
+  hasAllowedOrigin,
+  matchOriginFormPath,
+  parseOriginFormUrl,
+  sendCompressed,
+} from "./httpUtils.ts";
+import { canonicalPath, formatHost, parsePort, resolveStateDir } from "./layout.ts";
 import { isInsideDir } from "./localMediaRoutes.ts";
 import { createLocalRoutes, type LocalRoutesOptions } from "./localRoutes.ts";
 
@@ -42,25 +47,6 @@ const STATIC_MIME: Record<string, string> = {
 
 interface RenServerOptions extends LocalRoutesOptions {
   allowedHosts?: readonly string[];
-}
-
-function isOriginFormUrl(rawUrl: string | undefined): rawUrl is string {
-  return (
-    typeof rawUrl === "string" &&
-    rawUrl.startsWith("/") &&
-    !/^\/[/\\]/.test(rawUrl) &&
-    !/[\r\n]/.test(rawUrl)
-  );
-}
-
-function isWsPath(rawUrl: string | undefined): boolean {
-  if (!isOriginFormUrl(rawUrl)) return false;
-  try {
-    const parsed = new URL(rawUrl, "http://localhost");
-    return parsed.origin === "http://localhost" && parsed.pathname === "/ws";
-  } catch {
-    return false;
-  }
 }
 
 function stripWeakPrefix(tag: string): string {
@@ -96,7 +82,7 @@ function proxyWebSocketUpgrade(
   if (
     req.method !== "GET" ||
     !isAllowedHost(req.headers.host, allowedHosts) ||
-    !isWsPath(req.url) ||
+    !matchOriginFormPath(req.url, "/ws") ||
     !hasAllowedOrigin(req)
   ) {
     socket.destroy();
@@ -189,8 +175,8 @@ export function createRenServer(options: RenServerOptions = {}): {
       return;
     }
 
-    const rawUrl = req.url || "/";
-    if (!isOriginFormUrl(rawUrl)) {
+    const parsed = parseOriginFormUrl(req.url || "/");
+    if (!parsed) {
       res.statusCode = 400;
       res.end("Bad request");
       return;
@@ -198,12 +184,6 @@ export function createRenServer(options: RenServerOptions = {}): {
 
     let pathname: string;
     try {
-      const parsed = new URL(rawUrl, "http://localhost");
-      if (parsed.origin !== "http://localhost") {
-        res.statusCode = 400;
-        res.end("Bad request");
-        return;
-      }
       pathname = decodeURIComponent(parsed.pathname);
     } catch {
       res.statusCode = 400;
@@ -313,9 +293,7 @@ export function parseCliArgs(argv: readonly string[]): {
       host = next;
       i++;
     } else if (arg === "--port" && next) {
-      const parsedPort = /^(?:0|[1-9]\d*)$/.test(next) ? Number(next) : Number.NaN;
-      port =
-        Number.isInteger(parsedPort) && parsedPort >= 0 && parsedPort <= 65535 ? parsedPort : 5173;
+      port = parsePort(next, { allowZero: true }) ?? 5173;
       i++;
     } else if (arg === "--appDir" && next) {
       appDir = path.resolve(next);
@@ -325,7 +303,7 @@ export function parseCliArgs(argv: readonly string[]): {
 
   return {
     host,
-    port: Number.isInteger(port) && port >= 0 && port <= 65535 ? port : 5173,
+    port,
     ...(appDir !== undefined ? { appDir } : {}),
   };
 }

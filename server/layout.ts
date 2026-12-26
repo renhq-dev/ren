@@ -63,6 +63,22 @@ export function reachableHost(host: string): string {
   return host === "0.0.0.0" || host === "::" ? "127.0.0.1" : formatHost(host);
 }
 
+export function parsePort(
+  raw: string | undefined,
+  options: { allowZero?: boolean; allowLeadingZeros?: boolean } = {},
+): number | null {
+  if (typeof raw !== "string") return null;
+  const pattern = options.allowLeadingZeros
+    ? /^\d+$/
+    : options.allowZero
+      ? /^(?:0|[1-9]\d*)$/
+      : /^[1-9]\d*$/;
+  if (!pattern.test(raw)) return null;
+  const port = Number(raw);
+  const min = options.allowZero ? 0 : 1;
+  return Number.isInteger(port) && port >= min && port <= 65535 ? port : null;
+}
+
 export function resolveStateDir(env: Env, home: string): string {
   const explicit = env.REN_STATE_DIR?.trim();
   if (explicit) return explicit;

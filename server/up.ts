@@ -12,6 +12,7 @@ import {
   field,
   formatHost,
   isDaemonOutdated,
+  parsePort,
   reachableHost,
   readJsonFile,
   readVersion,
@@ -149,7 +150,10 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
   const env: Env = { ...ctx.env, REN_STATE_DIR: stateDir };
   const daemonHome = path.join(stateDir, "daemon");
   const app = path.join(stateDir, "app");
-  const port = Number.parseInt(env.PORT?.trim() || "5173", 10);
+  const rawPort = env.PORT?.trim() ?? "";
+  const parsedPort = rawPort ? parsePort(rawPort) : 5173;
+  if (parsedPort === null) return fail(`PORT must be a port number, not ${rawPort}`);
+  const port = parsedPort;
   const host = env.HOST?.trim() || "127.0.0.1";
   const readySeconds = seconds(env, "UP_READY_SECONDS", 30);
   const pnpm = bin(env, "PNPM_BIN", "pnpm");
@@ -210,16 +214,15 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
 
   const listen = (status.listen.split(",")[0] ?? "").trim();
   if (!listen) fail(`ren server in ${daemonHome} publishes no listen address`);
-  const needsHostPort = () =>
+  const needsHostPort = (): never =>
     fail(`ren server in ${daemonHome} listens on ${listen}, and ren needs host:port`);
   if (listen.startsWith("/") || listen.startsWith("unix:") || listen.endsWith(".sock"))
     needsHostPort();
   const colon = listen.lastIndexOf(":");
   let daemonHost = colon > 0 ? listen.slice(0, colon) : "";
-  const daemonPortText = colon > 0 ? listen.slice(colon + 1) : "";
-  if (!daemonHost || !/^[0-9]+$/.test(daemonPortText)) needsHostPort();
-  const daemonPort = Number(daemonPortText);
-  if (daemonPort < 1 || daemonPort > 65535) needsHostPort();
+  const parsedDaemonPort = colon > 0 ? parsePort(listen.slice(colon + 1)) : null;
+  if (!daemonHost || parsedDaemonPort === null) return needsHostPort();
+  const daemonPort = parsedDaemonPort;
   if (wantedPort !== null && daemonPort !== wantedPort) {
     fail(
       `ren server in ${daemonHome} still listens on ${listen}, not port ${wantedPort}; stop it with ren daemon stop, then run up again`,

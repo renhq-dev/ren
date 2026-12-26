@@ -1,5 +1,6 @@
 import fsp from "node:fs/promises";
 import http from "node:http";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -456,6 +457,31 @@ describe("/api/voice-live", () => {
     const extra = connect();
     expect(await extra.closed).toBe(1006);
     for (const client of clients) client.socket.close();
+  });
+
+  it("closes with 1009 and tears down upstream when a client message exceeds 64 KiB", async () => {
+    const client = connect();
+    const upstream = await ready(client);
+    client.socket.send(new Uint8Array(64 * 1024 + 2));
+    expect(await client.closed).toBe(1009);
+    await vi.waitFor(() => expect(upstream.closed).toBe(true));
+    expect(upstream.sent).toHaveLength(1);
+  });
+
+  it("rejects a malformed WebSocket upgrade handshake before opening upstream", async () => {
+    const socket = net.connect(port, "127.0.0.1");
+    const chunks: Buffer[] = [];
+    socket.on("data", (chunk: Buffer) => chunks.push(chunk));
+    const ended = new Promise<void>((resolve) => socket.on("close", () => resolve()));
+    await new Promise<void>((resolve) => socket.on("connect", () => resolve()));
+    socket.write(
+      `GET /api/voice-live HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: http://127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: short\r\n\r\n`,
+    );
+    await ended;
+    const response = Buffer.concat(chunks).toString("utf8");
+    expect(response).toContain("400");
+    expect(response).not.toContain("101");
+    expect(upstreams).toHaveLength(0);
   });
 });
 

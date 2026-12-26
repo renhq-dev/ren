@@ -24,6 +24,7 @@ import {
   hasStrictOrigin,
   isLocalRequest,
   loopbackOnlyAction,
+  rejectUpgrade,
   sameOriginRead,
   sendJson,
   sendText,
@@ -38,7 +39,6 @@ import { createRemoteAccess } from "./remoteAccess.ts";
 import { spawnDetachedServiceRestart } from "./service.ts";
 import { createVoiceLive, isVoiceLivePath, type ConnectUpstream } from "./voiceLive.ts";
 import { createVoiceService } from "./voiceService.ts";
-import { rejectUpgrade } from "./webSocket.ts";
 
 const MAX_REMOTE_ACCESS_BODY_BYTES = 1024;
 

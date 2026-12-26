@@ -1,5 +1,6 @@
 import type http from "node:http";
 import type { Duplex } from "node:stream";
+import { WebSocketServer, type RawData, type WebSocket as WsSocket } from "ws";
 import type { EdgeErrorParams, VoiceLiveErrorReason } from "../src/lib/platform/edgeContract.ts";
 import {
   DEFAULT_GEMINI_MODEL,
@@ -15,19 +16,21 @@ import {
   VOICE_LIVE_PATH,
   type VoiceLiveServerMessage,
 } from "../src/lib/voice/voiceLiveProtocol.ts";
+import { matchOriginFormPath, rejectUpgrade } from "./httpUtils.ts";
 import {
   classifyGeminiFailure,
   GEMINI_QUOTA_MESSAGE,
   GEMINI_RATE_LIMIT_MESSAGE,
   scrubSecrets,
 } from "./voiceService.ts";
-import { acceptWebSocket, rejectUpgrade, WS_NORMAL, type WsConnection } from "./webSocket.ts";
 import { readRecord } from "../src/lib/records.ts";
 
 export const GEMINI_LIVE_URL =
   "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
 
+const WS_NORMAL = 1000;
 const MAX_CLIENT_MESSAGE_BYTES = 64 * 1024;
+const MAX_CLIENT_BUFFERED_BYTES = 1024 * 1024;
 const MAX_SESSIONS = 4;
 const SESSION_MS = 10 * 60 * 1000 - 15000;
 const IDLE_MS = 30000;
@@ -208,24 +211,27 @@ interface VoiceLive {
 }
 
 export function isVoiceLivePath(rawUrl: string | undefined): boolean {
-  if (!rawUrl || !rawUrl.startsWith("/") || /^\/[/\\]/.test(rawUrl) || /[\r\n]/.test(rawUrl)) {
-    return false;
-  }
-  try {
-    const parsed = new URL(rawUrl, "http://localhost");
-    return parsed.origin === "http://localhost" && parsed.pathname === VOICE_LIVE_PATH;
-  } catch {
-    return false;
-  }
+  return matchOriginFormPath(rawUrl, VOICE_LIVE_PATH);
+}
+
+function rawDataToBuffer(data: RawData): Buffer {
+  if (Buffer.isBuffer(data)) return data;
+  if (Array.isArray(data)) return Buffer.concat(data);
+  return Buffer.from(data);
 }
 
 type Phase = "connecting" | "streaming" | "finishing" | "done";
 
 export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
   const connect = options.connect ?? connectGemini;
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: MAX_CLIENT_MESSAGE_BYTES,
+    perMessageDeflate: false,
+  });
   const active = new Set<() => void>();
 
-  const run = (req: http.IncomingMessage, socket: Duplex, head: Buffer) => {
+  const run = (client: WsSocket) => {
     let phase: Phase = "connecting";
     let upstream: Upstream | null = null;
     const finals: string[] = [];
@@ -237,7 +243,13 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
     const send = (message: VoiceLiveServerMessage) => {
-      if (client?.isOpen()) client.sendText(JSON.stringify(message));
+      if (client.readyState !== client.OPEN) return;
+      if (client.bufferedAmount > MAX_CLIENT_BUFFERED_BYTES) {
+        client.terminate();
+        teardown();
+        return;
+      }
+      client.send(JSON.stringify(message));
     };
     const text = () => joinTranscript([...finals, interim]);
     const clearTimer = (name: string) => {
@@ -259,7 +271,9 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
       active.delete(teardown);
       upstream?.close();
       upstream = null;
-      client?.close(WS_NORMAL);
+      if (client.readyState === client.OPEN || client.readyState === client.CONNECTING) {
+        client.close(WS_NORMAL);
+      }
     };
     const fail = (
       message: string,
@@ -363,14 +377,9 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
       }
     };
 
-    const client: WsConnection | null = acceptWebSocket(
-      req,
-      socket,
-      head,
-      { onMessage: onClient, onClose: teardown },
-      MAX_CLIENT_MESSAGE_BYTES,
-    );
-    if (!client) return;
+    client.on("message", (raw, isBinary) => onClient(rawDataToBuffer(raw), isBinary));
+    client.on("close", teardown);
+    client.on("error", teardown);
     active.add(teardown);
     setTimer("session", SESSION_MS, () =>
       phase === "connecting"
@@ -419,11 +428,15 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
 
   return {
     accept(req, socket, head) {
-      if (active.size >= MAX_SESSIONS) rejectUpgrade(socket, 429, "Too Many Requests");
-      else run(req, socket, head);
+      if (active.size >= MAX_SESSIONS) {
+        rejectUpgrade(socket, 429, "Too Many Requests");
+        return;
+      }
+      wss.handleUpgrade(req, socket, head, run);
     },
     close() {
       for (const teardown of active) teardown();
+      wss.close();
     },
   };
 }

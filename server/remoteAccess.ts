@@ -12,6 +12,7 @@ import {
   CLI_ENTRY,
   CliError,
   DEFAULT_SERVICE_URL,
+  parsePort,
   resolveLayout,
   run,
   seconds,
@@ -32,12 +33,6 @@ const MAX_SECTION_DEPTH = 16;
 
 const stillServed = (port: number) =>
   `Tailscale's settings for port ${port} still point to ren's port.`;
-
-function parseTcpPort(raw: string): number | null {
-  if (!/^[1-9]\d*$/.test(raw)) return null;
-  const port = Number(raw);
-  return Number.isInteger(port) && port >= 1 && port <= 65535 ? port : null;
-}
 
 function hasControlOrBackslash(value: string): boolean {
   for (let i = 0; i < value.length; i++) {
@@ -103,7 +98,7 @@ const text = (value: unknown): string | null =>
 function splitHostPort(key: string): { host: string; port: number } | null {
   const colon = key.lastIndexOf(":");
   if (colon <= 0) return null;
-  const port = parseTcpPort(key.slice(colon + 1));
+  const port = parsePort(key.slice(colon + 1));
   return port !== null ? { host: key.slice(0, colon), port } : null;
 }
 
@@ -166,7 +161,7 @@ function readEndpoints({ kind, config }: Section): Endpoint[] {
     return [{ kind, ...address, secure: record(tcpEntry).HTTPS === true, routes }];
   });
   const forwards = Object.entries(tcp).flatMap(([rawPort, handler]) => {
-    const port = parseTcpPort(rawPort);
+    const port = parsePort(rawPort);
     if (port === null) return [];
     const { HTTP: http, HTTPS: https, TCPForward: forward } = record(handler);
     if (http === true || https === true) return [];
