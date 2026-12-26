@@ -414,7 +414,7 @@ describe("LocationFormView", () => {
     expect(addProject).not.toHaveBeenCalled();
   });
 
-  it("hides stale prior-query suggestions while loading and never submits the form on Enter if a selected fill option vanishes", async () => {
+  it("defers inline Add while suggestions load so fast inspection never places submit in slot 0", async () => {
     let resolveDirs!: (dirs: string[]) => void;
     const addProject = vi.fn(async () => {
       throw new Error("should not submit");
@@ -428,6 +428,14 @@ describe("LocationFormView", () => {
             resolveDirs = resolve;
           }),
       );
+    const inspectPath = vi.fn(async (path: string) => ({
+      path,
+      exists: path === "~/Developer",
+      isDirectory: path === "~/Developer",
+      isGit: false,
+      branch: null,
+      repoRoot: null,
+    }));
     const host: LocationHost = {
       addProject,
       cloneProject: vi.fn(async () => {
@@ -439,14 +447,7 @@ describe("LocationFormView", () => {
       setWorktreeBaseBranch: vi.fn(async () => {}),
       suggestBranches: vi.fn(async () => []),
       suggestDirectories,
-      inspectPath: vi.fn(async (path: string) => ({
-        path,
-        exists: path === "~/Developer",
-        isDirectory: path === "~/Developer",
-        isGit: false,
-        branch: null,
-        repoRoot: null,
-      })),
+      inspectPath,
       searchRepositories: vi.fn(async () => []),
     };
 
@@ -480,17 +481,102 @@ describe("LocationFormView", () => {
 
     input.value = "~/Developer/";
     input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await vi.waitFor(() => {
+      expect(inspectPath).toHaveBeenCalledWith("~/Developer");
+      expect(suggestDirectories).toHaveBeenCalledTimes(2);
+    });
+    expect(container.querySelectorAll('[role="option"]')).toHaveLength(0);
+    expect(container.querySelector('[data-add-directory-option="true"]')).toBeNull();
+
+    resolveDirs(["/home/dev/Developer/alpha", "/home/dev/Developer/beta"]);
+    await vi.waitFor(() => expect(container.querySelectorAll('[role="option"]')).toHaveLength(3));
+    const firstOption = container.querySelectorAll<HTMLButtonElement>('[role="option"]')[0]!;
+    expect(firstOption.dataset.addDirectoryOption).toBeUndefined();
+    expect(firstOption.textContent).toContain("alpha");
+    firstOption.click();
+    expect(input.value).toBe("/home/dev/Developer/alpha");
+    expect(addProject).not.toHaveBeenCalled();
+  });
+
+  it("prevents form submission and fills the selected item when Enter fires after that option disappears", async () => {
+    let flowRef!: ReturnType<typeof createLocationFlow>;
+    const addProject = vi.fn(async () => {
+      throw new Error("should not submit");
+    });
+    const suggestDirectories = vi
+      .fn<(query: string) => Promise<string[]>>()
+      .mockResolvedValueOnce(["/home/dev/Developer/alpha", "/home/dev/Developer/beta"])
+      .mockResolvedValueOnce(["/home/dev/Developer/beta"]);
+    const host: LocationHost = {
+      addProject,
+      cloneProject: vi.fn(async () => {
+        throw new Error("unused");
+      }),
+      createDirectory: vi.fn(async () => {
+        throw new Error("unused");
+      }),
+      setWorktreeBaseBranch: vi.fn(async () => {}),
+      suggestBranches: vi.fn(async () => []),
+      suggestDirectories,
+      inspectPath: vi.fn(async (path: string) => ({
+        path,
+        exists: true,
+        isDirectory: true,
+        isGit: false,
+        branch: null,
+        repoRoot: null,
+      })),
+      searchRepositories: vi.fn(async () => []),
+    };
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    dispose = createRoot((rootDispose) => {
+      flowRef = createLocationFlow({
+        host,
+        catalog: () => buildNewThreadCatalog([], [], []),
+        location: () => null,
+        chosenLocation: () => null,
+        worktreeOptions: () => null,
+        connected: () => true,
+        isOpen: () => true,
+        onSelect: () => {},
+        onDone: () => {},
+      });
+      flowRef.openAdd();
+      const unmount = render(() => <LocationFormView flow={flowRef} />, container);
+      return () => {
+        unmount();
+        rootDispose();
+      };
+    });
+
+    const input = container.querySelector<HTMLInputElement>('input[data-field="path"]')!;
+    input.focus();
+    input.value = "~/Developer/";
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await vi.waitFor(() => expect(container.querySelectorAll('[role="option"]')).toHaveLength(3));
+
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    expect(container.querySelector('[data-active="true"]')?.textContent).toContain("alpha");
+
+    flowRef.shownSuggestions.retry();
+    await vi.waitFor(() => expect(suggestDirectories).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(container.querySelectorAll('[role="option"]')).toHaveLength(2));
     expect(
       [...container.querySelectorAll('[role="option"]')].some((el) =>
-        el.textContent?.includes("Desktop"),
+        el.textContent?.includes("alpha"),
       ),
     ).toBe(false);
 
-    await vi.waitFor(() => expect(suggestDirectories).toHaveBeenCalledTimes(2));
-    resolveDirs([]);
-    await vi.waitFor(() =>
-      expect(container.querySelector('[data-add-directory-option="true"]')).not.toBeNull(),
-    );
+    const enter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+    expect(input.value).toBe("/home/dev/Developer/alpha");
     expect(addProject).not.toHaveBeenCalled();
   });
 });

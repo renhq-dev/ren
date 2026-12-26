@@ -476,9 +476,13 @@ export function moveUsageReport(
   reorderUsageReport(sidebar, reportId, target, reports, initialIds);
 }
 
-export function toggleUsageHidden(sidebar: UsagePrefsSidebar, key: string): void {
+export function toggleUsageHidden(
+  sidebar: UsagePrefsSidebar,
+  key: string,
+  nextHidden?: boolean,
+): void {
   const clean = key.trim();
   if (!clean) return;
-  const hidden = !(sidebar.state().usageHidden ?? []).includes(clean);
+  const hidden = nextHidden ?? !(sidebar.state().usageHidden ?? []).includes(clean);
   sidebar.setUsageHidden(clean, hidden);
 }

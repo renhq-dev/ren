@@ -71,7 +71,9 @@ function UnresolvedDetailBlock(props: {
           </Show>
           <Show
             when={!retired()}
-            fallback={<p class={styles.unresolvedDetail}>{t("sidebar.usage.title")}</p>}
+            fallback={
+              <p class={styles.unresolvedDetail}>{t("locations.harnesses.status.ready")}</p>
+            }
           >
             <div class={styles.unresolvedTitle}>{info().title}</div>
             <p class={styles.unresolvedDetail}>{info().detail}</p>
@@ -118,9 +120,10 @@ export function UsageUnresolvedFooter(props: {
   const [expanded, setExpanded] = createSignal(false);
   const unresolvedId = createUniqueId();
   const single = createMemo(() => (props.items.length === 1 ? props.items[0] : null));
-  const allRetired = createMemo(
-    () => props.items.length > 0 && props.items.every((entry) => props.retiredIds?.has(entry.id)),
+  const remainingUnresolved = createMemo(
+    () => props.items.filter((entry) => !props.retiredIds?.has(entry.id)).length,
   );
+  const allRetired = createMemo(() => props.items.length > 0 && remainingUnresolved() === 0);
 
   createEffect(() => {
     if (!props.open || props.items.length === 0) {
@@ -146,7 +149,9 @@ export function UsageUnresolvedFooter(props: {
             <span class={styles.unresolvedLead}>
               <StatusDot tone={allRetired() ? "success" : "warn"} />
               <span class={styles.unresolvedName}>
-                {formatUsageUnresolvedCountLabel(props.items.length)}
+                {allRetired()
+                  ? t("locations.harnesses.status.ready")
+                  : formatUsageUnresolvedCountLabel(remainingUnresolved())}
               </span>
             </span>
             <span class={styles.unresolvedMeta}>
@@ -217,7 +222,7 @@ export function UsageUnresolvedFooter(props: {
               <span class={styles.unresolvedMeta}>
                 <StatusDot tone={retired() ? "success" : "warn"} />
                 <span class={styles.unresolvedStatus}>
-                  {retired() ? t("sidebar.usage.title") : t("sidebar.usage.noUsage")}
+                  {retired() ? t("locations.harnesses.status.ready") : t("sidebar.usage.noUsage")}
                 </span>
                 <DisclosureChevron open={expanded()} down />
               </span>

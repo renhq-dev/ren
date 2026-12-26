@@ -76,7 +76,7 @@ export interface UsageMenuProps {
     reports: readonly UsageReportEntry[],
     displayedIds?: readonly string[],
   ) => void;
-  onToggleHidden: (key: string) => void;
+  onToggleHidden: (key: string, nextHidden?: boolean) => void;
 }
 
 const placeUsage = createAnchoredPlacer({ side: "above", maxHeight: 560 });

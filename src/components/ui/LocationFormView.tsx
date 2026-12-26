@@ -142,6 +142,7 @@ function LocationFormView(props: LocationFormViewProps) {
 
   const pathCheck = () => (view().kind === "add" ? flow.shownPathCheck() : null);
   const addRow = createMemo(() => {
+    if (flow.shownSuggestions.status() === "loading") return null;
     const check = pathCheck();
     return check?.kind === "directory" ? check : null;
   });

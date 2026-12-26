@@ -908,9 +908,10 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     expect(cardIds()).toEqual(["antigravity:1", "codex:acct-1", "copilot:1"]);
   });
 
-  it("keeps a not-fetched card visible in place when refresh returns only a previously hidden metric", () => {
+  it("keeps a not-fetched card visible across visibility edits and passes explicit hidden state on concurrent updates", () => {
     const [liveReports, setLiveReports] = createSignal<UsageReportEntry[]>([
       report("claude", "Claude", 80),
+      report("codex", "Codex", 70),
       {
         id: "antigravity:1",
         sourceId: "antigravity",
@@ -919,6 +920,118 @@ describe("UsageMenu API key, pin/hide & captions", () => {
         fetchedAt: "2026-12-18T11:00:00Z",
         report: { status: "not_fetched" },
       },
+    ]);
+    const [hidden, setHidden] = createSignal<string[]>([
+      usageWindowPinKey("antigravity:1", "weekly"),
+    ]);
+    let savedHidden = [usageWindowPinKey("antigravity:1", "weekly")];
+    const onToggleHidden = vi.fn((key: string, nextHidden?: boolean) => {
+      setHidden((cur) => {
+        const wantHidden = nextHidden ?? !cur.includes(key);
+        savedHidden = wantHidden
+          ? cur.includes(key)
+            ? cur
+            : [...cur, key]
+          : cur.filter((k) => k !== key);
+        return savedHidden;
+      });
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    disposers.push(
+      render(
+        () => (
+          <UsageMenu
+            reports={liveReports()}
+            antigravityKeyView={null}
+            loaded
+            refreshingAll={false}
+            refreshingIds={new Set()}
+            error={null}
+            nowMs={Date.parse("2026-12-18T12:00:00Z")}
+            isMobile={false}
+            leftSidebarVisible
+            onEnsureFresh={() => {}}
+            onRefreshAll={() => {}}
+            onRefreshReport={() => {}}
+            pins={undefined}
+            order={undefined}
+            hidden={hidden()}
+            onTogglePin={() => {}}
+            onMoveReport={() => {}}
+            onToggleHidden={onToggleHidden}
+          />
+        ),
+        host,
+      ),
+    );
+
+    const trigger = host.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!;
+    const cardIds = () =>
+      [...document.querySelectorAll<HTMLElement>("[role=dialog] section[data-reorder-item]")].map(
+        (el) => el.dataset.reorderItem,
+      );
+    trigger.click();
+    expect(cardIds()).toEqual(["claude:1", "codex:1", "antigravity:1"]);
+
+    setHidden((cur) => [...cur, "claude:1"]);
+    savedHidden = [...savedHidden, "claude:1"];
+
+    edit();
+    btn("Hide Claude Code")!.click();
+    expect(onToggleHidden).toHaveBeenCalledWith("claude:1", true);
+    expect(savedHidden).toContain("claude:1");
+
+    edit();
+    expect(cardIds()).toEqual(["codex:1", "antigravity:1"]);
+
+    setLiveReports([
+      report("claude", "Claude", 80),
+      report("codex", "Codex", 70),
+      report("antigravity", "Antigravity", 50),
+    ]);
+    expect(cardIds()).toEqual(["codex:1", "antigravity:1"]);
+
+    trigger.click();
+    trigger.click();
+    expect(cardIds()).toEqual(["codex:1"]);
+  });
+
+  it("updates multi-item unresolved footer count as harnesses recover while keeping slots intact", () => {
+    const codexUnresolved: UsageReportEntry = {
+      id: "codex:__unresolved__",
+      sourceId: "codex",
+      sourceLabel: "Codex",
+      account: {},
+      fetchedAt: "2026-12-18T11:00:00Z",
+      report: { status: "error", error: "No login" },
+      unresolved: {
+        tier: "attention",
+        reason: "no_login",
+        title: "No login",
+        shortReason: "No login",
+        detail: "Sign in to Codex.",
+      },
+    };
+    const copilotUnresolved: UsageReportEntry = {
+      id: "copilot:__unresolved__",
+      sourceId: "copilot",
+      sourceLabel: "Copilot",
+      account: {},
+      fetchedAt: "2026-12-18T11:00:00Z",
+      report: { status: "error", error: "No login" },
+      unresolved: {
+        tier: "attention",
+        reason: "no_login",
+        title: "No login",
+        shortReason: "No login",
+        detail: "Sign in to Copilot.",
+      },
+    };
+    const [liveReports, setLiveReports] = createSignal<UsageReportEntry[]>([
+      report("claude", "Claude", 80),
+      codexUnresolved,
+      copilotUnresolved,
     ]);
     const host = document.createElement("div");
     document.body.append(host);
@@ -940,7 +1053,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
             onRefreshReport={() => {}}
             pins={undefined}
             order={undefined}
-            hidden={[usageWindowPinKey("antigravity:1", "weekly")]}
+            hidden={[]}
             onTogglePin={() => {}}
             onMoveReport={() => {}}
             onToggleHidden={() => {}}
@@ -951,14 +1064,27 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     );
 
     const trigger = host.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!;
-    const cardIds = () =>
-      [...document.querySelectorAll<HTMLElement>("[role=dialog] section[data-reorder-item]")].map(
-        (el) => el.dataset.reorderItem,
-      );
     trigger.click();
-    expect(cardIds()).toEqual(["claude:1", "antigravity:1"]);
 
-    setLiveReports([report("claude", "Claude", 80), report("antigravity", "Antigravity", 50)]);
-    expect(cardIds()).toEqual(["claude:1", "antigravity:1"]);
+    const footer = () => document.querySelector<HTMLElement>('[data-unresolved-footer="multi"]')!;
+    expect(footer().textContent).toContain("2 harnesses without usage");
+    expect(footer().dataset.recovered).toBeUndefined();
+
+    setLiveReports([
+      report("claude", "Claude", 80),
+      report("codex", "Codex", 90, { id: "codex:acct-1" }),
+      copilotUnresolved,
+    ]);
+    expect(footer().textContent).toContain("1 harness without usage");
+    expect(footer().dataset.recovered).toBeUndefined();
+
+    setLiveReports([
+      report("claude", "Claude", 80),
+      report("codex", "Codex", 90, { id: "codex:acct-1" }),
+      report("copilot", "Copilot", 75, { id: "copilot:acct-1" }),
+    ]);
+    expect(footer().dataset.recovered).toBe("true");
+    expect(footer().textContent).toContain("Ready");
+    expect(footer().textContent).not.toContain("without usage");
   });
 });

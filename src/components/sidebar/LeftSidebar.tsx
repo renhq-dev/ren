@@ -265,7 +265,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
             onReorderReport={(id, toIndex, reports, displayedIds) =>
               reorderUsageReport(sidebar, id, toIndex, reports, displayedIds)
             }
-            onToggleHidden={(key) => toggleUsageHidden(sidebar, key)}
+            onToggleHidden={(key, nextHidden) => toggleUsageHidden(sidebar, key, nextHidden)}
           />
         </div>
         <Button

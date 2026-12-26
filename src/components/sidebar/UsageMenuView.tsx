@@ -90,6 +90,10 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
     freezeOpen,
     () => null as readonly string[] | null,
   );
+  const [manualActiveIds, setManualActiveIds] = createKeyedSignal(
+    freezeOpen,
+    () => null as ReadonlySet<string> | null,
+  );
 
   const liveVisibleReports = createMemo(() =>
     orderUsageReports(filterVisibleUsageReports(props.reports), props.order),
@@ -191,18 +195,20 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
       parentHarnessByAccountId: props.parentHarnessByAccountId,
     }),
   );
+  const pinnedActiveIds = createMemo(() =>
+    freezeOpen() ? (manualActiveIds() ?? openSnapshot().activeIds) : undefined,
+  );
   const activeReports = createMemo(() => {
-    const keepOpenActive = freezeOpen() && manualHidden() === null;
-    const openActive = keepOpenActive ? openSnapshot().activeIds : undefined;
-    const source = openActive
-      ? visibleReports().filter((entry) => openActive.has(entry.id))
+    const keepIds = pinnedActiveIds();
+    const source = keepIds
+      ? visibleReports().filter((entry) => keepIds.has(entry.id))
       : visibleReports();
     return filterHiddenUsageReports(source, effectiveHidden(), {
       hasAntigravityKey: props.hasAntigravityKey,
       hasClaudeKey: props.hasClaudeKey,
       accounts: props.alternateAccounts,
       parentHarnessByAccountId: props.parentHarnessByAccountId,
-      keepIds: openActive,
+      keepIds,
     });
   });
   const personalClaudeReportId = createMemo(() =>
@@ -286,12 +292,32 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
     ),
   );
 
+  const commitManualHidden = (nextList: readonly string[], changedKey: string) => {
+    setManualHidden(nextList);
+    if (!freezeOpen()) return;
+    const prevIds = pinnedActiveIds();
+    const unaffectedKeepIds = prevIds
+      ? new Set([...prevIds].filter((id) => id !== changedKey && !changedKey.startsWith(`${id}/`)))
+      : undefined;
+    const nextActive = filterHiddenUsageReports(visibleReports(), nextList, {
+      hasAntigravityKey: props.hasAntigravityKey,
+      hasClaudeKey: props.hasClaudeKey,
+      accounts: props.alternateAccounts,
+      parentHarnessByAccountId: props.parentHarnessByAccountId,
+      keepIds: unaffectedKeepIds,
+    });
+    setManualActiveIds(new Set(nextActive.map((entry) => entry.id)));
+  };
+
   const togglePin = (key: string, rowHidden: boolean, hideKey = key) => {
     const nextPinned = rowHidden ? true : !props.pinnedKeys.has(key);
     if (nextPinned && hideKey) {
       const cur = effectiveHidden() ?? [];
       if (cur.includes(hideKey)) {
-        setManualHidden(cur.filter((item) => item !== hideKey));
+        commitManualHidden(
+          cur.filter((item) => item !== hideKey),
+          hideKey,
+        );
       }
     }
     props.onTogglePin(key, defaultPins(), nextPinned, nextPinned ? hideKey : undefined);
@@ -300,8 +326,9 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
   const toggleHidden = (key: string) => {
     flip.cancel();
     const cur = effectiveHidden() ?? [];
-    setManualHidden(cur.includes(key) ? cur.filter((item) => item !== key) : [...cur, key]);
-    props.onToggleHidden(key);
+    const nextHidden = !cur.includes(key);
+    commitManualHidden(nextHidden ? [...cur, key] : cur.filter((item) => item !== key), key);
+    props.onToggleHidden(key, nextHidden);
   };
 
   const refreshReport = (reportId: string) => {
