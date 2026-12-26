@@ -535,6 +535,23 @@ mod tests {
         None
     }
 
+    fn skip_cfg_test_item(bytes: &[u8], mut i: usize) -> Result<usize, String> {
+        while i < bytes.len() {
+            match bytes[i] {
+                b'(' => i = skip_balanced(bytes, i, b'(', b')').ok_or("unterminated (")?,
+                b'[' => i = skip_balanced(bytes, i, b'[', b']').ok_or("unterminated [")?,
+                b'{' => {
+                    return skip_balanced(bytes, i, b'{', b'}')
+                        .ok_or_else(|| "unterminated cfg(test)".into());
+                }
+                b';' | b',' => return Ok(i + 1),
+                b'}' | b')' | b']' => return Ok(i),
+                _ => i += 1,
+            }
+        }
+        Ok(i)
+    }
+
     fn verify_server_commands_authorize_first(
         sources: &BTreeMap<String, String>,
         permissions: &[&str],
@@ -562,15 +579,7 @@ mod tests {
                 let attr: String = cleaned[i + 2..end - 1].split_whitespace().collect();
                 i = end;
                 if attr == "cfg(test)" {
-                    i = skip_attrs(i)?;
-                    let Some(d) = cleaned[i..].find([';', '{']) else {
-                        break;
-                    };
-                    i = if bytes[i + d] == b';' {
-                        i + d + 1
-                    } else {
-                        skip_balanced(bytes, i + d, b'{', b'}').ok_or("unterminated cfg(test)")?
-                    };
+                    i = skip_cfg_test_item(bytes, skip_attrs(i)?)?;
                     continue;
                 }
                 if attr != "tauri::command" && !attr.starts_with("tauri::command(") {
@@ -656,6 +665,7 @@ mod tests {
             "#[tauri::command]\npub async fn leak<R: Runtime>(webview: Webview<R>) -> Result<(), String> { Ok(()) }",
             "#[cfg(desktop)]\n#[tauri::command]\npub async fn leak<R: Runtime>(webview: Webview<R>) -> Result<(), String> { authorize(&webview)?; Ok(()) }\nconst Q: &str = r#\"\"\"#;\n#[cfg(mobile)]\n#[tauri::command]\npub async fn leak<R: Runtime>(webview: Webview<R>) -> Result<(), String> { trace!(); authorize(&webview)?; Ok(()) }",
             "#[cfg(desktop)]\n#[tauri::command]\npub async fn leak<R: Runtime>(webview: Webview<R>) -> Result<(), String> { authorize(&webview)?; Ok(()) }\n#[cfg(test)]\nfn helper() {}\n#[cfg(mobile)]\n#[tauri::command]\npub async fn leak<R: Runtime>(webview: Webview<R>) -> Result<(), String> { trace!(); authorize(&webview)?; Ok(()) }",
+            "#[cfg(desktop)]\n#[tauri::command]\npub async fn leak<R: Runtime>(webview: Webview<R>) -> Result<(), String> { authorize(&webview)?; Ok(()) }\nstruct S { #[cfg(test)] f: u32 }\nenum E { #[cfg(test)] V(u32, u32), A }\n#[cfg(mobile)]\n#[tauri::command]\npub async fn leak<R: Runtime>(webview: Webview<R>) -> Result<(), String> { trace!(); authorize(&webview)?; Ok(()) }",
         ] {
             assert!(check(body, &["allow-leak"]).unwrap_err().contains("leak"));
         }
