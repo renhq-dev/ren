@@ -370,4 +370,84 @@ describe("WaitingMenu stability", () => {
     await vi.waitFor(() => expect(menu()).not.toBeNull());
     expect(peek).not.toHaveBeenCalled();
   });
+
+  it("recovers keyboard focus inside WaitingMenu when a focused stop button finishes, and keeps Tab dismissal working at zero enabled actions", async () => {
+    const task1: RenAgentBackgroundWorkItem = {
+      id: "bg1",
+      kind: "terminal",
+      description: "Build task 1",
+      canStop: true,
+      startedAt: new Date(Date.now() - 5000).toISOString(),
+    };
+    const task2: RenAgentBackgroundWorkItem = {
+      id: "bg2",
+      kind: "terminal",
+      description: "Build task 2",
+      canStop: true,
+      startedAt: new Date(Date.now() - 3000).toISOString(),
+    };
+    const [open, setOpen] = createSignal(true);
+    const [bgItems, setBgItems] = createSignal<RenAgentBackgroundWorkItem[]>([task1, task2]);
+    const [targets, setTargets] = createSignal<WaitingTargets>({
+      threadIds: [],
+      harnessSubagentIds: [],
+      bgItemIds: ["bg1", "bg2"],
+      commands: [],
+    });
+    const activity: ThreadActivityStore = {
+      subagents: () => [],
+      subagentHostLabel: () => null,
+      waitingPeers: () => [],
+      subscriptions: () => ({ peers: [], quietSubagentIds: new Set<string>() }),
+      harnessSubagents: () => [],
+      runningHarnessSubagents: () => [],
+      bgItems,
+      bgKnown: () => true,
+      stoppingIds: () => ({}),
+      stopWork: vi.fn(async () => {}),
+      stopError: () => null,
+      clearStopError: () => {},
+    };
+    const anchor = document.createElement("button");
+    host.append(anchor);
+
+    dispose = render(
+      () => (
+        <WaitingMenu
+          open={open()}
+          byKeyboard
+          anchor={() => anchor}
+          onClose={() => setOpen(false)}
+          threadId="p"
+          targets={targets()}
+          activity={activity}
+          onPeek={vi.fn()}
+          onOpenSubagent={vi.fn()}
+        />
+      ),
+      host,
+    );
+
+    const menu = () => document.querySelector<HTMLElement>("[data-waiting-menu]");
+    await vi.waitFor(() => expect(menu()).not.toBeNull());
+    const stop1 = menu()!.querySelector<HTMLButtonElement>('button[data-arm*="bg1"]')!;
+    const stop2 = menu()!.querySelector<HTMLButtonElement>('button[data-arm*="bg2"]')!;
+    stop1.focus();
+    expect(document.activeElement).toBe(stop1);
+
+    setBgItems([task2]);
+    setTargets({ threadIds: [], harnessSubagentIds: [], bgItemIds: ["bg2"], commands: [] });
+    expect(stop1.disabled).toBe(true);
+    expect(document.activeElement).toBe(stop2);
+
+    setBgItems([]);
+    setTargets({ threadIds: [], harnessSubagentIds: [], bgItemIds: [], commands: [] });
+    expect(stop2.disabled).toBe(true);
+    expect(menu()!.contains(document.activeElement)).toBe(true);
+
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }),
+    );
+    await vi.waitFor(() => expect(menu()).toBeNull());
+  });
 });

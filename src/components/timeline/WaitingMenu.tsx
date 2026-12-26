@@ -35,6 +35,7 @@ import {
   attachRovingTabIndex,
   createRovingFocus,
   MENU_ITEMS,
+  TOOLBAR_ITEMS,
 } from "../../lib/interaction/rovingFocus";
 import { createOpenSnapshot, createStableOrder } from "../../lib/interaction/stableOrder";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
@@ -53,7 +54,10 @@ import styles from "./WaitingMenu.module.css";
 
 const PrWatchBackgroundRows = lazy(() => import("../rightSidebar/PrWatchBackgroundRows"));
 
-const WAITING_POPUP_FOCUS = [MENU_ITEMS, "a[href]", "button:not(:disabled)", '[tabindex="-1"]'];
+const WAITING_POPUP_FOCUS = [MENU_ITEMS, "a[href]", TOOLBAR_ITEMS, '[tabindex="-1"]'];
+const isDisabledEl = (el: Element): boolean =>
+  el instanceof HTMLElement &&
+  (el.matches(":disabled") || el.getAttribute("aria-disabled") === "true");
 const MAX_CONCISE_COMMAND_TOOLTIP = 180;
 const placeStatusMenu = createAnchoredPlacer({
   side: "above-or-below",
@@ -249,8 +253,8 @@ export default function WaitingMenu(props: WaitingMenuProps) {
   const focusPopupTarget = () => {
     if (!listEl?.isConnected) return;
     for (const selector of WAITING_POPUP_FOCUS) {
-      const el = listEl.querySelector<HTMLElement>(selector);
-      if (el) {
+      for (const el of listEl.querySelectorAll<HTMLElement>(selector)) {
+        if (isDisabledEl(el)) continue;
         el.focus({ preventScroll: true });
         if (typeof el.scrollIntoView === "function") {
           el.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -258,7 +262,10 @@ export default function WaitingMenu(props: WaitingMenuProps) {
         return;
       }
     }
-    if (!asMenu()) listEl.focus({ preventScroll: true });
+    const fallback = asMenu() ? listEl.closest<HTMLElement>("[data-waiting-menu]") : listEl;
+    if (fallback && document.activeElement !== fallback) {
+      fallback.focus({ preventScroll: true });
+    }
   };
 
   bindObserver(
@@ -276,14 +283,28 @@ export default function WaitingMenu(props: WaitingMenuProps) {
 
   createEffect(
     on(
-      [threads, harness, tasks, prRows, commands, popupRole],
+      [threads, harness, tasks, prRows, commands, popupRole, settledTaskIds, settledPrKeys],
       () => {
-        const frame = requestAnimationFrame(() => {
+        if (!isOpen()) return;
+        const recover = () => {
+          if (!listEl?.isConnected) return;
+          const panel = listEl.closest<HTMLElement>("[data-waiting-menu]");
           const active = document.activeElement;
-          if (!listEl?.isConnected || (active && active !== document.body && active !== listEl))
+          const strandedOnDisabled =
+            active !== null && listEl.contains(active) && isDisabledEl(active);
+          if (
+            !strandedOnDisabled &&
+            active &&
+            active !== document.body &&
+            active !== listEl &&
+            active !== panel
+          ) {
             return;
+          }
           focusPopupTarget();
-        });
+        };
+        recover();
+        const frame = requestAnimationFrame(recover);
         onCleanup(() => cancelAnimationFrame(frame));
       },
       { defer: true },
@@ -304,6 +325,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
       data-waiting-menu=""
       data-host-id={hostId() ?? ""}
       role={popupRole()}
+      tabIndex={-1}
       aria-label={t("timeline.waiting.menuLabel")}
     >
       {() => (
