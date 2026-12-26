@@ -1006,4 +1006,164 @@ describe("createShellLayout", () => {
       drawer.cleanup();
     }
   });
+
+  it("mounts the non-passive mobile drawer touchmove listener only while isMobile is true and detaches it cleanly on desktop transitions", () => {
+    class TrackedEl extends EventTarget {
+      readonly anim = new FakeAnimatable();
+      readonly activeListeners = new Map<string, Set<AddEventListenerOptions | undefined>>();
+      parentElement: TrackedEl | null = null;
+      dataset: Record<string, string> = {};
+      style: Record<string, string> = {};
+      attributes: Record<string, string> = {};
+      inert = false;
+      offsetWidth = 300;
+      clientWidth = 300;
+      scrollWidth = 300;
+      clientHeight = 844;
+      scrollHeight = 844;
+      scrollTop = 0;
+      scrollLeft = 0;
+      isConnected = true;
+      override addEventListener(
+        type: string,
+        listener: EventListenerOrEventListenerObject | null,
+        options?: boolean | AddEventListenerOptions,
+      ) {
+        super.addEventListener(type, listener, options);
+        const opt = typeof options === "object" ? options : undefined;
+        const set = this.activeListeners.get(type) ?? new Set();
+        set.add(opt);
+        this.activeListeners.set(type, set);
+        opt?.signal?.addEventListener("abort", () => set.delete(opt));
+      }
+      animate(keyframes: Keyframe[], options: KeyframeAnimationOptions) {
+        return this.anim.animate(keyframes, options);
+      }
+      getAttribute(name: string) {
+        return name in this.attributes ? this.attributes[name] : null;
+      }
+      setAttribute(name: string, value: string) {
+        this.attributes[name] = value;
+      }
+      removeAttribute(name: string) {
+        delete this.attributes[name];
+      }
+      append(...children: TrackedEl[]) {
+        for (const child of children) child.parentElement = this;
+        return this;
+      }
+      closest() {
+        return null;
+      }
+      contains(other: TrackedEl | null) {
+        for (let cur = other; cur; cur = cur.parentElement) if (cur === this) return true;
+        return false;
+      }
+      getBoundingClientRect() {
+        return { left: 0, right: 300, top: 0, bottom: 844 };
+      }
+      setPointerCapture() {}
+      releasePointerCapture() {}
+    }
+
+    const win = Object.assign(new EventTarget(), {
+      innerWidth: 1024,
+      getComputedStyle: () => ({
+        transform: "none",
+        opacity: "1",
+        paddingLeft: "0px",
+        overflowX: "visible",
+        overflowY: "visible",
+        touchAction: "auto",
+      }),
+      getSelection: () => null,
+      matchMedia: () => ({ matches: false, ...listeners }),
+    });
+    const doc = Object.assign(new EventTarget(), {
+      hidden: false,
+      activeElement: null,
+      documentElement: { dataset: {}, style: { setProperty: () => {} } },
+    });
+    class NoopMO {
+      observe() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("window", win);
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("HTMLElement", TrackedEl);
+    vi.stubGlobal("MutationObserver", NoopMO);
+    stubFrames();
+
+    const shell = new TrackedEl();
+    const aside = new TrackedEl();
+    const main = new TrackedEl();
+    const content = new TrackedEl();
+    shell.append(aside, main.append(content));
+
+    const { drawer, setIsMobile } = createRoot((d) => {
+      dispose = d;
+      const [isMobile, setIsMobile] = createSignal(false);
+      return {
+        setIsMobile,
+        drawer: createMobileDrawerController({
+          isMobile,
+          hasBooted: () => true,
+          refs: {
+            shell: () => shell as unknown as HTMLDivElement,
+            aside: () => aside as unknown as HTMLElement,
+            main: () => main as unknown as HTMLElement,
+            scrim: () => undefined,
+            chrome: () => undefined,
+          },
+        }),
+      };
+    });
+
+    const activeTouchMoves = () => shell.activeListeners.get("touchmove")?.size ?? 0;
+    const unbind = drawer.mountDrag();
+    try {
+      expect(activeTouchMoves()).toBe(0);
+
+      setIsMobile(true);
+      expect(activeTouchMoves()).toBe(1);
+      const touchOpts = Array.from(shell.activeListeners.get("touchmove") ?? [])[0];
+      expect(touchOpts?.passive).toBe(false);
+
+      const pd = Object.assign(new Event("pointerdown", { cancelable: true }), {
+        pointerId: 1,
+        isPrimary: true,
+        pointerType: "touch",
+        button: 0,
+        clientX: 40,
+        clientY: 300,
+      });
+      Object.defineProperty(pd, "target", { value: content });
+      shell.dispatchEvent(pd);
+      const pm = Object.assign(new Event("pointermove", { cancelable: true }), {
+        pointerId: 1,
+        isPrimary: true,
+        pointerType: "touch",
+        button: 0,
+        clientX: 120,
+        clientY: 300,
+      });
+      Object.defineProperty(pm, "target", { value: content });
+      win.dispatchEvent(pm);
+      expect(aside.dataset.swiping).toBe("true");
+
+      setIsMobile(false);
+      expect([activeTouchMoves(), aside.dataset.swiping, aside.style.transform]).toEqual([
+        0,
+        undefined,
+        "",
+      ]);
+
+      setIsMobile(true);
+      expect(activeTouchMoves()).toBe(1);
+    } finally {
+      unbind();
+      drawer.cleanup();
+    }
+    expect(activeTouchMoves()).toBe(0);
+  });
 });

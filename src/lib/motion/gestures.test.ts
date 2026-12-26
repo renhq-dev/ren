@@ -21,11 +21,14 @@ import {
 
 class PhasedTarget extends EventTarget {
   readonly captured = new EventTarget();
+  readonly addedListeners: Array<{ type: string; options?: AddEventListenerOptions | undefined }> =
+    [];
   override addEventListener(
     type: string,
     listener: EventListener,
     options?: AddEventListenerOptions,
   ) {
+    this.addedListeners.push({ type, options });
     if (options?.capture) this.captured.addEventListener(type, listener, options);
     else super.addEventListener(type, listener, options);
   }
@@ -47,6 +50,7 @@ class FakeElement extends PhasedTarget {
   scrollTop = 0;
   scrollLeft = 0;
   captureFails = false;
+  tagName = "DIV";
   rect = { left: 0, right: 0, top: 0, bottom: 0 };
   animate(keyframes: Keyframe[], options: KeyframeAnimationOptions) {
     const a = this.anim.animate(keyframes, options);
@@ -75,10 +79,16 @@ class FakeElement extends PhasedTarget {
     return false;
   }
   closest(selector?: string): FakeElement | null {
-    if (selector !== "[data-gesture-ignore]") return null;
-    if ("gestureIgnore" in this.dataset) return this;
+    if (!selector) return null;
+    const matches = (el: FakeElement) => {
+      if (selector === "[data-gesture-ignore]") return "gestureIgnore" in el.dataset;
+      if (selector.includes("textarea") && el.tagName === "TEXTAREA") return true;
+      if (selector.includes("input") && el.tagName === "INPUT") return true;
+      return false;
+    };
+    if (matches(this)) return this;
     for (let c = this.parentElement; c; c = c.parentElement) {
-      if ("gestureIgnore" in c.dataset) return c;
+      if (matches(c)) return c;
     }
     return null;
   }
@@ -118,7 +128,15 @@ describe("gestures", () => {
     expect(rubberbandSlope(0, 220)).toBeCloseTo(0.55, 6);
     expect(rubberbandSlope(220, 220)).toBeLessThan(0.55);
     expect([visibleExtent(420, 100, 300), visibleExtent(90, 130, 360)]).toEqual([320, 1]);
-    expect([releaseCompletes(160, 400, 0), releaseCompletes(14, 400, 3000)]).toEqual([true, false]);
+    expect([
+      releaseCompletes(160, 400, 0),
+      releaseCompletes(14, 400, 3000),
+      releaseCompletes(180, 400, -120),
+      releaseCompletes(180, 400, -340),
+      releaseCompletes(180, 400, -360),
+      releaseCompletes(96, 320, 0, 0.3),
+      releaseCompletes(95, 320, 0, 0.3),
+    ]).toEqual([true, false, true, true, false, true, false]);
     expect([
       classifyAxisDrag(9, 0, 1.2),
       classifyAxisDrag(10, 0, 1.2),
@@ -450,7 +468,7 @@ describe("gestures", () => {
     expect([aside.dataset.swiping, onOpen.mock.calls.length]).toEqual([undefined, 0]);
 
     fire(content, "pointerdown", 40, 300, { pointerId: 5 });
-    vi.advanceTimersByTime(350);
+    vi.advanceTimersByTime(500);
     fire(content, "pointermove", 220, 300, { pointerId: 5 });
     fire(content, "pointerup", 220, 300, { pointerId: 5 });
     expect(onOpen).toHaveBeenCalledTimes(1);
@@ -459,7 +477,7 @@ describe("gestures", () => {
     setOpen(false);
     onOpen.mockClear();
     fire(content, "pointerdown", 40, 300, { pointerId: 6 });
-    vi.advanceTimersByTime(460);
+    vi.advanceTimersByTime(660);
     fire(content, "pointermove", 220, 300, { pointerId: 6 });
     fire(content, "pointerup", 220, 300, { pointerId: 6 });
     expect([aside.dataset.swiping, onOpen.mock.calls.length]).toEqual([undefined, 0]);
@@ -489,13 +507,20 @@ describe("gestures", () => {
     expect([onOpen.mock.calls.length, open]).toEqual([1, true]);
   });
 
-  it("prevents native horizontal pan at scrollLeft 0, skips onOpenCommit on pointercancel, and cancels reversed post-hold sheet/notice drags", () => {
+  it("guards static host touchmove across vertical and horizontal scrollers while ignoring jitter, non-drawer targets, multi-touch, and locks", () => {
     const shell = new FakeElement();
     const aside = Object.assign(new FakeElement(), {
       isConnected: true,
       computed: { transform: "matrix(1, 0, 0, 1, -300, 0)" },
     });
     const main = new FakeElement();
+    const scroller = Object.assign(new FakeElement(), {
+      clientHeight: 500,
+      scrollHeight: 1600,
+      computed: { overflowY: "auto", touchAction: "pan-y" },
+    });
+    const prose = new FakeElement();
+    const textarea = Object.assign(new FakeElement(), { tagName: "TEXTAREA" });
     const table = Object.assign(new FakeElement(), {
       scrollWidth: 680,
       clientWidth: 350,
@@ -503,7 +528,7 @@ describe("gestures", () => {
       computed: { overflowX: "auto", touchAction: "auto" },
     });
     const cell = new FakeElement();
-    shell.append(aside, main.append(table.append(cell)));
+    shell.append(aside, main.append(scroller.append(prose, textarea, table.append(cell))));
     const onOpen = vi.fn();
     const onOpenCommit = vi.fn();
     unbind = bindMobileDrawerDrag({
@@ -519,28 +544,91 @@ describe("gestures", () => {
       onClose: () => {},
     });
 
-    const fireTouchMove = (x: number, y: number) => {
-      const ev = Object.assign(new Event("touchmove", { cancelable: true }), {
-        touches: [{ clientX: x, clientY: y }],
-      });
+    expect(
+      shell.addedListeners.some(
+        (entry) => entry.type === "touchmove" && entry.options?.passive === false,
+      ),
+    ).toBe(true);
+    expect(win.addedListeners.some((entry) => entry.type === "touchmove")).toBe(false);
+
+    const fireTouchMove = (
+      target: FakeElement,
+      touches: Array<{ clientX: number; clientY: number }>,
+    ) => {
+      const ev = Object.assign(new Event("touchmove", { cancelable: true }), { touches });
+      Object.defineProperty(ev, "target", { value: target });
+      for (let cur: FakeElement | null = target; cur; cur = cur.parentElement)
+        cur.dispatchEvent(ev);
       win.dispatchEvent(ev);
       return ev;
     };
 
-    fire(cell, "pointerdown", 60, 200, { pointerId: 1 });
-    expect(fireTouchMove(68, 200).defaultPrevented).toBe(true);
-    expect(fireTouchMove(52, 200).defaultPrevented).toBe(false);
+    fire(prose, "pointerdown", 60, 200, { pointerId: 1 });
+    expect(fireTouchMove(prose, [{ clientX: 64, clientY: 200 }]).defaultPrevented).toBe(false);
+    expect(fireTouchMove(prose, [{ clientX: 66, clientY: 204 }]).defaultPrevented).toBe(true);
+    expect(
+      fireTouchMove(prose, [
+        { clientX: 80, clientY: 200 },
+        { clientX: 140, clientY: 220 },
+      ]).defaultPrevented,
+    ).toBe(false);
     vi.advanceTimersByTime(16);
-    fire(cell, "pointermove", 90, 200, { pointerId: 1 });
-    fire(cell, "pointercancel", 90, 200, { pointerId: 1 });
+    fire(prose, "pointermove", 90, 220, { pointerId: 1 });
+    expect(aside.dataset.swiping).toBe("true");
+    expect(fireTouchMove(prose, [{ clientX: 88, clientY: 320 }]).defaultPrevented).toBe(true);
+    expect(
+      fireTouchMove(prose, [
+        { clientX: 90, clientY: 240 },
+        { clientX: 140, clientY: 260 },
+      ]).defaultPrevented,
+    ).toBe(false);
+    fire(prose, "pointercancel", 0, 0, { pointerId: 1 });
     vi.advanceTimersByTime(64);
     expect([onOpen.mock.calls.length, onOpenCommit.mock.calls.length]).toEqual([0, 0]);
-    expect(fireTouchMove(120, 200).defaultPrevented).toBe(false);
+    expect(aside.anim.last()?.keyframes[0]?.transform).toBe("translate3d(-280.0px, 0, 0)");
+    expect(fireTouchMove(prose, [{ clientX: 120, clientY: 200 }]).defaultPrevented).toBe(false);
+    aside.anim.last()?.finish();
+
+    fire(prose, "pointerdown", 60, 200, { pointerId: 2 });
+    expect(fireTouchMove(prose, [{ clientX: 64, clientY: 214 }]).defaultPrevented).toBe(false);
+    fire(prose, "pointermove", 64, 220, { pointerId: 2 });
+    expect(fireTouchMove(prose, [{ clientX: 120, clientY: 220 }]).defaultPrevented).toBe(false);
+    fire(prose, "pointerup", 120, 220, { pointerId: 2 });
+
+    fire(cell, "pointerdown", 60, 200, { pointerId: 3 });
+    expect(fireTouchMove(cell, [{ clientX: 68, clientY: 200 }]).defaultPrevented).toBe(true);
+    expect(fireTouchMove(cell, [{ clientX: 52, clientY: 200 }]).defaultPrevented).toBe(false);
+    fire(cell, "pointerup", 52, 200, { pointerId: 3 });
 
     table.scrollLeft = 40;
-    fire(cell, "pointerdown", 60, 200, { pointerId: 2 });
-    expect(fireTouchMove(75, 200).defaultPrevented).toBe(false);
-    fire(cell, "pointerup", 75, 200, { pointerId: 2 });
+    fire(cell, "pointerdown", 60, 200, { pointerId: 4 });
+    expect(fireTouchMove(cell, [{ clientX: 75, clientY: 200 }]).defaultPrevented).toBe(false);
+    fire(cell, "pointerup", 75, 200, { pointerId: 4 });
+
+    fire(textarea, "pointerdown", 60, 200, { pointerId: 5 });
+    expect(fireTouchMove(textarea, [{ clientX: 90, clientY: 200 }]).defaultPrevented).toBe(false);
+    fire(textarea, "pointerup", 90, 200, { pointerId: 5 });
+
+    unbind();
+    const row = new FakeElement();
+    aside.append(row);
+    unbind = bindMobileDrawerDrag({
+      shellEl: asEl(shell),
+      mainEl: asEl(main),
+      asideEl: asEl(aside),
+      getScrimEl: () => undefined,
+      isDrawer: () => true,
+      isEnabled: () => true,
+      isOpen: () => true,
+      onOpen,
+      onOpenCommit,
+      onClose: () => {},
+    });
+    fire(row, "pointerdown", 240, 200, { pointerId: 6 });
+    aside.dataset.gestureLock = "true";
+    expect(fireTouchMove(row, [{ clientX: 220, clientY: 200 }]).defaultPrevented).toBe(false);
+    fire(row, "pointerup", 220, 200, { pointerId: 6 });
+    delete aside.dataset.gestureLock;
     unbind();
 
     const sheet = new FakeElement();
@@ -578,6 +666,112 @@ describe("gestures", () => {
     vi.advanceTimersByTime(6);
     fire(notice, "pointerup", 100, 165, { pointerId: 4 });
     expect(onNoticeDismiss).not.toHaveBeenCalled();
+  });
+
+  it("ignores liftoff micro-jitter, incorporates pointerup coordinates across frame gaps, opens on steady ~110px pulls, and cancels deliberate reverse flicks", () => {
+    const shell = new FakeElement();
+    const aside = Object.assign(new FakeElement(), {
+      isConnected: true,
+      offsetWidth: 320,
+      computed: { transform: "matrix(1, 0, 0, 1, -320, 0)" },
+    });
+    const main = new FakeElement();
+    const content = new FakeElement();
+    shell.append(aside, main.append(content));
+    const onOpen = vi.fn();
+    unbind = bindMobileDrawerDrag({
+      shellEl: asEl(shell),
+      mainEl: asEl(main),
+      asideEl: asEl(aside),
+      getScrimEl: () => undefined,
+      isDrawer: () => true,
+      isEnabled: () => true,
+      isOpen: () => false,
+      onOpen,
+      onOpenCommit: () => {},
+      onClose: () => {},
+    });
+
+    fire(content, "pointerdown", 40, 300, { pointerId: 1 });
+    vi.advanceTimersByTime(16);
+    fire(content, "pointermove", 100, 300, { pointerId: 1 });
+    vi.advanceTimersByTime(16);
+    fire(content, "pointermove", 155, 300, { pointerId: 1 });
+    vi.advanceTimersByTime(8);
+    fire(content, "pointermove", 153, 300, { pointerId: 1 });
+    fire(content, "pointerup", 153, 300, { pointerId: 1 });
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    aside.anim.last()?.finish();
+
+    onOpen.mockClear();
+    fire(content, "pointerdown", 40, 300, { pointerId: 2 });
+    vi.advanceTimersByTime(16);
+    fire(content, "pointermove", 120, 300, { pointerId: 2 });
+    vi.advanceTimersByTime(100);
+    fire(content, "pointermove", 220, 300, { pointerId: 2 });
+    vi.advanceTimersByTime(120);
+    fire(content, "pointermove", 310, 300, { pointerId: 2 });
+    vi.advanceTimersByTime(8);
+    fire(content, "pointermove", 308, 300, { pointerId: 2 });
+    fire(content, "pointerup", 308, 300, { pointerId: 2 });
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    aside.anim.last()?.finish();
+
+    onOpen.mockClear();
+    fire(content, "pointerdown", 40, 300, { pointerId: 3 });
+    vi.advanceTimersByTime(16);
+    fire(content, "pointermove", 70, 300, { pointerId: 3 });
+    vi.advanceTimersByTime(50);
+    fire(content, "pointermove", 95, 300, { pointerId: 3 });
+    vi.advanceTimersByTime(87);
+    fire(content, "pointermove", 142, 300, { pointerId: 3 });
+    vi.advanceTimersByTime(5);
+    fire(content, "pointerup", 148, 300, { pointerId: 3 });
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    aside.anim.last()?.finish();
+
+    onOpen.mockClear();
+    fire(content, "pointerdown", 40, 300, { pointerId: 4 });
+    vi.advanceTimersByTime(16);
+    fire(content, "pointermove", 80, 300, { pointerId: 4 });
+    vi.advanceTimersByTime(50);
+    fire(content, "pointermove", 110, 300, { pointerId: 4 });
+    vi.advanceTimersByTime(87);
+    fire(content, "pointermove", 140, 300, { pointerId: 4 });
+    vi.advanceTimersByTime(5);
+    fire(content, "pointerup", 140, 300, { pointerId: 4 });
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    aside.anim.last()?.finish();
+
+    onOpen.mockClear();
+    fire(content, "pointerdown", 40, 300, { pointerId: 5 });
+    vi.advanceTimersByTime(16);
+    fire(content, "pointermove", 150, 300, { pointerId: 5 });
+    vi.advanceTimersByTime(140);
+    fire(content, "pointerup", 150, 300, { pointerId: 5 });
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    aside.anim.last()?.finish();
+
+    onOpen.mockClear();
+    fire(content, "pointerdown", 40, 300, { pointerId: 6 });
+    vi.advanceTimersByTime(16);
+    fire(content, "pointermove", 110, 300, { pointerId: 6 });
+    vi.advanceTimersByTime(140);
+    fire(content, "pointerup", 110, 300, { pointerId: 6 });
+    expect(onOpen).not.toHaveBeenCalled();
+    aside.anim.last()?.finish();
+
+    onOpen.mockClear();
+    fire(content, "pointerdown", 40, 300, { pointerId: 7 });
+    vi.advanceTimersByTime(16);
+    fire(content, "pointermove", 220, 300, { pointerId: 7 });
+    vi.advanceTimersByTime(120);
+    fire(content, "pointermove", 240, 300, { pointerId: 7 });
+    vi.advanceTimersByTime(32);
+    fire(content, "pointermove", 210, 300, { pointerId: 7 });
+    vi.advanceTimersByTime(16);
+    fire(content, "pointerup", 190, 300, { pointerId: 7 });
+    expect(onOpen).not.toHaveBeenCalled();
   });
 
   it("yields to an active sidebar thread drag both on begin and after touch long-press lift", () => {

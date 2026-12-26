@@ -111,6 +111,14 @@ Each note has one home, and other docs link to it instead of repeating it.
 - **Guard:** `src/lib/media/imageLoad.test.ts`, `src/components/ui/ImageLightbox.test.tsx`
 - **Removable when:** Bug `325301` is fixed in every supported Safari, iOS, and iPadOS release.
 
+### Static non-passive `touchmove` guard for mobile drawer drags
+- **Symptom:** On iOS WebKit (seen on iOS 27.3), a `{ passive: false }` `touchmove` listener attached inside `pointerdown` misses WebKit's touch-down `EventRegion` evaluation, so every `touchmove` arrives with `cancelable: false`. Native `UIScrollView` vertical (`touch-action: pan-y`) and horizontal scrollers then steal diagonal thumb arcs and `scrollLeft === 0` drags mid-flight, firing `pointercancel` and snapping the mobile drawer shut.
+- **Upstream:** none linked
+- **Workaround:** While mobile drawer mode is active, `bindMobileDrawerDrag` passes `guardTouchMove: true` to `bindAxisDrag`, which registers a static `{ passive: false }` `touchmove` listener on `hostEl` (`.shell`) before any touch starts, and `createMobileDrawerController` unmounts the drag binding outside mobile mode so desktop and wide iPad carry no non-passive `touchmove` listener. The listener calls `preventDefault()` only for single-touch horizontal drags once committed or once movement reaches `6px` along the drawer axis without an owning scroller or active selection.
+- **Files:** `src/lib/motion/axisDrag.ts`, `src/lib/motion/gestures.ts`, `src/lib/shell/mobileDrawer.ts`
+- **Guard:** `src/lib/motion/gestures.test.ts`, `src/lib/shell/shellLayout.test.ts`
+- **Removable when:** Every supported iOS and iPadOS WebKit release honors `{ passive: false }` `touchmove` listeners attached in `pointerdown` or provides a compositor-safe way to claim horizontal drawer drags over `touch-action: pan-y` and boundary horizontal scrollers without mid-drag `pointercancel`.
+
 ### Native iOS wake, network path, and WebContent termination bridge
 - **Symptom:** On iOS, `WKWebView` can miss or delay `visibilitychange` across lock and switcher transitions, never fires `online` when cellular stays up across Wi-Fi/cellular handoffs or Tailscale tunnel rebuilds, and leaves a blank view if the OS terminates its WebContent process in the background.
 - **Upstream:** none linked

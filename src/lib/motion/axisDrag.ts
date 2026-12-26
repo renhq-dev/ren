@@ -5,7 +5,6 @@ import {
   classifyAxisDrag,
   DRAG_HYSTERESIS_PX,
   hasActiveSelection,
-  hasHorizontalScroller,
   readLiveOpacity,
   scrollerOwnsDrag,
   suppressGhostClick,
@@ -18,6 +17,7 @@ import {
   settleMs,
   SPRING_FLICK,
   SPRING_UI,
+  VELOCITY_WINDOW_MS,
   VelocityTracker,
   type SpringLayer,
   type SpringPreset,
@@ -29,6 +29,8 @@ const REDUCED_RELEASE_MS = 160;
 const RELEASE_CLEANUP_SLACK_MS = 60;
 const COMMIT_SEED_MIN_DT_MS = 8;
 const COMMIT_SEED_MAX_DT_MS = 16;
+const COMMIT_SEED_REVERSAL_PX = 6;
+const TOUCH_GUARD_MIN_PX = 6;
 const ARRIVED_PX = { restDelta: 1, restSpeed: Number.POSITIVE_INFINITY };
 
 export interface AxisDrag {
@@ -63,6 +65,7 @@ export interface AxisDragSurface {
   onScrimClaim?: (() => void) | undefined;
   begin: (e: PointerEvent, inFlight: boolean) => AxisDrag | null;
   onFlightRest?: (() => void) | undefined;
+  guardTouchMove?: boolean | undefined;
 }
 
 export interface BottomSheetDragHandle {
@@ -95,6 +98,7 @@ export function bindAxisDrag({
   onScrimClaim,
   begin,
   onFlightRest,
+  guardTouchMove,
 }: AxisDragSurface): AxisDragControl {
   const tracker = new VelocityTracker();
   const listeners = new AbortController();
@@ -117,8 +121,7 @@ export function bindAxisDrag({
   let startY = 0;
   let startTimeMs = 0;
   let lastPendingTimeMs = 0;
-  let seededSample: { x: number; t: number } | null = null;
-  let touchGuard: AbortController | null = null;
+  let commitSeed: { commitTimeMs: number; peakPos: number; peakTimeMs: number } | null = null;
   let startTarget: Element = hostEl;
   let base = 0;
   let anchor = 0;
@@ -171,11 +174,6 @@ export function bindAxisDrag({
       cancelAnimationFrame(settleFrame);
       settleFrame = 0;
     }
-  };
-
-  const clearTouchGuard = () => {
-    touchGuard?.abort();
-    touchGuard = null;
   };
 
   const afterRelease = (ms: number, settle: () => void) => {
@@ -435,29 +433,42 @@ export function bindAxisDrag({
       elapsed > 0 ? Math.min(COMMIT_SEED_MAX_DT_MS, Math.max(COMMIT_SEED_MIN_DT_MS, elapsed)) : 0;
     tracker.reset();
     tracker.add(base, 0, nowMs - seedDt);
-    seededSample = seedDt > 0 ? { x: base, t: nowMs } : null;
+    commitSeed = seedDt > 0 ? { commitTimeMs: nowMs, peakPos: base, peakTimeMs: nowMs } : null;
   };
 
-  const follow = (following: AxisDrag, e: PointerEvent, nowMs = performance.now()) => {
-    position = base + ((following.axis === "x" ? e.clientX : e.clientY) - anchor);
-    if (seededSample) {
-      if (nowMs > seededSample.t && (position - seededSample.x) * following.direction < 0) {
-        tracker.reset();
-        tracker.add(seededSample.x, 0, seededSample.t);
-        seededSample = null;
+  const recordSample = (active: AxisDrag, nextPosition: number, nowMs: number) => {
+    position = nextPosition;
+    if (commitSeed) {
+      if (nowMs - commitSeed.commitTimeMs > VELOCITY_WINDOW_MS) {
+        commitSeed = null;
       } else {
-        seededSample = { x: position, t: nowMs };
+        const deltaFromPeak = (position - commitSeed.peakPos) * active.direction;
+        if (deltaFromPeak >= 0) {
+          commitSeed.peakPos = position;
+          commitSeed.peakTimeMs = nowMs;
+        } else if (nowMs > commitSeed.peakTimeMs && -deltaFromPeak >= COMMIT_SEED_REVERSAL_PX) {
+          tracker.reset();
+          tracker.add(commitSeed.peakPos, 0, commitSeed.peakTimeMs);
+          commitSeed = null;
+        }
       }
     }
     tracker.add(position, 0, nowMs);
+  };
+
+  const follow = (following: AxisDrag, e: PointerEvent, nowMs = performance.now()) => {
+    recordSample(
+      following,
+      base + ((following.axis === "x" ? e.clientX : e.clientY) - anchor),
+      nowMs,
+    );
     painting = following;
     if (!frame) frame = requestAnimationFrame(paint);
   };
 
   const abort = () => {
     const aborted = drag;
-    clearTouchGuard();
-    seededSample = null;
+    commitSeed = null;
     if (!aborted) return;
     drag = null;
     clearFirstFrameHook();
@@ -472,21 +483,19 @@ export function bindAxisDrag({
   };
 
   const onTouchMove = (e: TouchEvent) => {
-    if (!drag) {
-      clearTouchGuard();
-      return;
-    }
+    if (drag?.axis !== "x") return;
+    if (e.touches.length !== 1) return;
     if (committed) {
       if (e.cancelable) e.preventDefault();
       return;
     }
     const touch = e.touches[0];
-    if (!touch || e.touches.length !== 1) return;
+    if (!touch) return;
     const dx = touch.clientX - startX;
     const dy = touch.clientY - startY;
     const directed = drag.bidirectional ? Math.abs(dx) : dx * drag.direction;
     if (
-      directed > 0 &&
+      directed >= TOUCH_GUARD_MIN_PX &&
       directed >= Math.abs(dy) * drag.lockRatio &&
       (!drag.canCommit || drag.canCommit()) &&
       performance.now() - startTimeMs <= (drag.maxHoldBeforeCommitMs ?? Number.POSITIVE_INFINITY) &&
@@ -503,8 +512,7 @@ export function bindAxisDrag({
       if (!e.isPrimary) return;
       abort();
     }
-    clearTouchGuard();
-    seededSample = null;
+    commitSeed = null;
     const target = e.target as Element;
     const next = begin(e, flight !== null);
     if (!next?.catches?.() && target.closest('input, textarea, select, [contenteditable="true"]'))
@@ -524,18 +532,6 @@ export function bindAxisDrag({
       follow(drag, e, startTimeMs);
       flush();
       drag.onCatch?.();
-      return;
-    }
-    if (
-      drag.axis === "x" &&
-      e.pointerType === "touch" &&
-      hasHorizontalScroller(target, drag.scrollBoundary)
-    ) {
-      touchGuard = new AbortController();
-      window.addEventListener("touchmove", onTouchMove, {
-        passive: false,
-        signal: touchGuard.signal,
-      });
     }
   };
 
@@ -582,7 +578,6 @@ export function bindAxisDrag({
         )
       ) {
         drag = null;
-        clearTouchGuard();
         return;
       }
       const slack =
@@ -596,13 +591,24 @@ export function bindAxisDrag({
     if (!drag || e.pointerId !== pointerId) return;
     const released = drag;
     drag = null;
-    clearTouchGuard();
-    seededSample = null;
-    if (!committed) return;
-    if (e.type !== "pointerup") clearFirstFrameHook();
+    if (!committed) {
+      commitSeed = null;
+      return;
+    }
+    const now = performance.now();
+    if (e.type === "pointerup") {
+      const nextPosition = base + ((released.axis === "x" ? e.clientX : e.clientY) - anchor);
+      if (nextPosition !== position) {
+        recordSample(released, nextPosition, now);
+        painting = released;
+      }
+    } else {
+      clearFirstFrameHook();
+    }
+    commitSeed = null;
     flush();
     stopSuppressing = suppressGhostClick(hostEl);
-    const velocity = tracker.velocity(performance.now()).vx;
+    const velocity = tracker.velocity(now).vx;
     const completed = e.type === "pointerup" && released.shouldComplete(position, velocity);
     release(released, completed, velocity);
   };
@@ -610,6 +616,9 @@ export function bindAxisDrag({
   const { signal } = listeners;
   hostEl.addEventListener("scroll", onScroll, { capture: true, passive: true, signal });
   hostEl.addEventListener("pointerdown", onPointerDown, { signal });
+  if (guardTouchMove) {
+    hostEl.addEventListener("touchmove", onTouchMove, { passive: false, signal });
+  }
   window.addEventListener("pointermove", onPointerMove, { signal });
   window.addEventListener("pointerup", onPointerEnd, { signal });
   window.addEventListener("pointercancel", onPointerEnd, { signal });
@@ -619,7 +628,6 @@ export function bindAxisDrag({
     () => {
       if (drag && !committed && hasActiveSelection()) {
         drag = null;
-        clearTouchGuard();
       }
     },
     { signal },
@@ -641,8 +649,7 @@ export function bindAxisDrag({
   return {
     dispose: () => {
       listeners.abort();
-      clearTouchGuard();
-      seededSample = null;
+      commitSeed = null;
       stopSuppressing?.();
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
@@ -661,8 +668,7 @@ export function bindAxisDrag({
       }
     },
     stop: () => {
-      clearTouchGuard();
-      seededSample = null;
+      commitSeed = null;
       clearFirstFrameHook();
       if (drag && committed) {
         flush();

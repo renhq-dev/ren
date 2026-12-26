@@ -86,6 +86,19 @@ describe("spring math", () => {
     vt.add(300, 0, 30);
     expect(vt.velocity(40).vx).toBeCloseTo(10000, 6);
     expect(vt.velocity(200)).toEqual({ vx: 0, vy: 0 });
+
+    const gapped = new VelocityTracker();
+    gapped.add(0, 0, 16);
+    gapped.add(40, 0, 66);
+    gapped.add(123.7, 0, 153);
+    expect(gapped.velocity(158).vx).toBeCloseTo(((123.7 - 40) / 87) * 1000, 4);
+    expect(gapped.velocity(250)).toEqual({ vx: 0, vy: 0 });
+
+    const stale = new VelocityTracker();
+    stale.add(0, 0, 0);
+    stale.add(100, 0, 185);
+    expect(stale.velocity(190)).toEqual({ vx: 0, vy: 0 });
+
     expect(projectMomentum(0, 1000)).toBeCloseTo(499, 9);
     expect(settleMs(SPRING_UI, 0.2, 1)).toBe(0);
     expect(settleMs({ stiffness: 1, damping: 0.001, mass: 1 }, 400, 0)).toBe(2000);

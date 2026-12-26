@@ -4,7 +4,7 @@ import { projectMomentum } from "./spring";
 export const DRAG_HYSTERESIS_PX = 10;
 export const SCROLL_TOP_COOLDOWN_MS = 100;
 
-const DISMISS_VELOCITY_PX_MS = 0.11;
+const REVERSE_CANCEL_VELOCITY_PX_SEC = 350;
 const DISMISS_RATIO = 0.4;
 const FLICK_MIN_PX = 14;
 const RUBBERBAND_CONSTANT = 0.55;
@@ -28,21 +28,19 @@ export function rubberbandSlope(overshoot: number, dimension: number): number {
   return (RUBBERBAND_CONSTANT * dimension * dimension) / (denom * denom);
 }
 
-function dismissThreshold(dimension: number): number {
-  return Math.max(48, dimension * DISMISS_RATIO);
+function dismissThreshold(dimension: number, ratio = DISMISS_RATIO): number {
+  return Math.max(48, dimension * ratio);
 }
 
 export function releaseCompletes(
   distance: number,
   dimension: number,
   velocityPxPerSec: number,
+  ratio = DISMISS_RATIO,
 ): boolean {
-  if (velocityPxPerSec < -DISMISS_VELOCITY_PX_MS * 1000) return false;
-  const threshold = dismissThreshold(dimension);
-  return (
-    distance >= threshold ||
-    (distance > FLICK_MIN_PX && projectMomentum(distance, velocityPxPerSec) >= threshold)
-  );
+  const threshold = dismissThreshold(dimension, ratio);
+  if (distance >= threshold) return velocityPxPerSec >= -REVERSE_CANCEL_VELOCITY_PX_SEC;
+  return distance > FLICK_MIN_PX && projectMomentum(distance, velocityPxPerSec) >= threshold;
 }
 
 export function classifyAxisDrag(
@@ -96,18 +94,6 @@ export interface ScrollerTopState {
   scrollTop: number;
   scrollLeft: number;
   reachedTopAt: number;
-}
-
-export function hasHorizontalScroller(target: Element, boundary: HTMLElement): boolean {
-  for (let cur: Element | null = target; cur && cur !== boundary; cur = cur.parentElement) {
-    if (!(cur instanceof HTMLElement)) continue;
-    if (cur.scrollWidth <= cur.clientWidth + 1) continue;
-    const style = window.getComputedStyle(cur);
-    if (["auto", "scroll", "overlay"].includes(style.overflowX) && style.touchAction !== "pan-y") {
-      return true;
-    }
-  }
-  return false;
 }
 
 export function scrollerOwnsDrag(

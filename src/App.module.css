@@ -88,7 +88,8 @@
 
 .isDragging [data-selectable="true"],
 .isDragging input,
-.isDragging textarea {
+.isDragging textarea,
+.shell:has(> .leftSidebar[data-swiping="true"]) [data-selectable="true"] {
   -webkit-user-select: none;
   user-select: none;
 }

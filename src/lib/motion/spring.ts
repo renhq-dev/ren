@@ -177,7 +177,7 @@ export interface SpringRectValue {
   radius: number;
 }
 
-const VELOCITY_WINDOW_MS = 90;
+export const VELOCITY_WINDOW_MS = 90;
 
 interface Velocity {
   vx: number;
@@ -213,7 +213,11 @@ export class VelocityTracker {
     const now = nowMs ?? last.t;
     const cutoff = now - this.windowMs;
     if (last.t < cutoff) return { vx: 0, vy: 0 };
-    const first = this.samples.find((sample) => sample.t >= cutoff) ?? last;
+    let first = this.samples.find((sample) => sample.t >= cutoff) ?? last;
+    if (first === last) {
+      const prev = this.samples.at(-2);
+      if (prev && last.t - prev.t <= this.windowMs * 2) first = prev;
+    }
     const dt = last.t - first.t;
     if (dt <= 0) return { vx: 0, vy: 0 };
     return { vx: ((last.x - first.x) / dt) * 1000, vy: ((last.y - first.y) / dt) * 1000 };

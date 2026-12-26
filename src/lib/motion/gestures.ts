@@ -20,6 +20,8 @@ export const DRAWER_OVERSHOOT_LIMIT_PX = 90;
 export const SHEET_OVERSHOOT_LIMIT_PX = 120;
 export const NOTICE_OVERSHOOT_LIMIT_PX = 48;
 
+const DRAWER_OPEN_RATIO = 0.3;
+
 interface BottomSheetDragOptions {
   sheetEl: HTMLElement;
   scrimEl?: HTMLElement | undefined;
@@ -274,9 +276,10 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
     render,
     completeAt: () => 0,
     cancelAt: () => (isOpen() ? 0 : -width),
-    shouldComplete: (x, velocity) => releaseCompletes(x + width, width, velocity),
+    shouldComplete: (x, velocity) =>
+      releaseCompletes(x + width, width, velocity, DRAWER_OPEN_RATIO),
     clearsSelection: true,
-    maxHoldBeforeCommitMs: 450,
+    maxHoldBeforeCommitMs: 650,
     onComplete: () => {
       shownOpen = true;
       onOpen();
@@ -290,6 +293,7 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
     hostEl: shellEl,
     panelEl: asideEl,
     getScrimEl,
+    guardTouchMove: true,
     onFlightRest: () => onSettle?.(isOpen()),
     begin: (e, inFlight) => {
       const target = e.target as Element;
@@ -330,6 +334,7 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
 
   return () => {
     watcher.disconnect();
+    if (!isDrawer()) control.stop();
     control.dispose();
   };
 }
