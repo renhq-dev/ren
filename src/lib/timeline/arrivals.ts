@@ -16,8 +16,12 @@ export function arrivalMotion(
 ): ArrivalMotion | null {
   if (isPrWakeMessage(item)) return "settle";
   if (item.type === "user_message") return "lift";
-  if (item.type === "tool_call" && item.threadMessage) return "settle";
+  if (item.type === "tool_call" && item.threadMessage) return "lift";
   return null;
+}
+
+function isUserSend(item: Pick<TimelineItem, "type" | "messageId">): boolean {
+  return item.type === "user_message" && !isPrWakeMessage(item);
 }
 
 export function liveBlockMotion(block: TimelineBlock): ArrivalMotion | null {
@@ -78,13 +82,13 @@ export function planLiveLanding<T extends ArrivalItem>(
   view: { atLatest: boolean; stuck: boolean },
   matchPromoted: (sent: readonly T[]) => PromotedLanding<T> | null,
 ): LiveLanding<T> {
-  const lifts = arrivals.filter((item) => arrivalMotion(item) === "lift");
-  const match = lifts.length > 0 ? matchPromoted(lifts) : null;
+  const sentItems = arrivals.filter(isUserSend);
+  const match = sentItems.length > 0 ? matchPromoted(sentItems) : null;
   if (match?.landed) return { kind: "scroll", item: match.landed };
-  const sent = lifts.findLast((item) => !match?.replacedKeys.has(item.key));
+  const sent = sentItems.findLast((item) => !match?.replacedKeys.has(item.key));
   if (sent && view.atLatest) return { kind: "scroll", item: sent };
-  const settled = arrivals.some((item) => arrivalMotion(item) === "settle");
-  if (settled && view.stuck) return { kind: "glide" };
+  const incoming = arrivals.some((item) => !isUserSend(item) && arrivalMotion(item) !== null);
+  if (incoming && view.stuck) return { kind: "glide" };
   return { kind: "follow" };
 }
 

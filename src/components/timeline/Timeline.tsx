@@ -372,7 +372,12 @@ export function Timeline(props: TimelineProps) {
   });
   const arrivalFor = (block: TimelineBlock) => {
     const motion = viewport.arrivalFor(block);
-    return motion === "lift" && handoff() ? "handoff" : motion;
+    return motion === "lift" &&
+      block.kind === "item" &&
+      block.item.type === "user_message" &&
+      handoff()
+      ? "handoff"
+      : motion;
   };
   const loadingSlow = createDelayedPending(() => switching() || loading(), PANE_LOADING_DELAY_MS);
   const loadingStalled = createDelayedPending(

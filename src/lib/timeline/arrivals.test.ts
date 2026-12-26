@@ -20,10 +20,10 @@ const threadMessage = (key: string): TimelineItem => ({
 });
 
 describe("arrivalMotion", () => {
-  it("lifts user messages, settles thread messages and PR wakes, and leaves every other row still", () => {
+  it("lifts user and thread messages, settles PR wakes, and leaves every other row still", () => {
     expect(arrivalMotion(userItem("u"))).toBe("lift");
     expect(arrivalMotion(userItem("w", { messageId: "pr-watch:pw_a:1" }))).toBe("settle");
-    expect(arrivalMotion(threadMessage("t"))).toBe("settle");
+    expect(arrivalMotion(threadMessage("t"))).toBe("lift");
     expect(arrivalMotion(reply("r"))).toBeNull();
     expect(arrivalMotion({ type: "tool_call" })).toBeNull();
   });
@@ -122,10 +122,13 @@ describe("planLiveLanding", () => {
     });
   });
 
-  it("glides to a thread message only while following the bottom and never yanks a reader", () => {
+  it("glides to a thread message only while following the bottom, never yanks a reader, and never asks about Send now", () => {
     const card = threadMessage("t1");
-    expect(planLiveLanding([card], atBottom, never)).toEqual({ kind: "glide" });
-    expect(planLiveLanding([card], scrolledUp, never)).toEqual({ kind: "follow" });
+    let asked = 0;
+    const track = () => (asked++, null);
+    expect(planLiveLanding([card], atBottom, track)).toEqual({ kind: "glide" });
+    expect(planLiveLanding([card], scrolledUp, track)).toEqual({ kind: "follow" });
+    expect(asked).toBe(0);
   });
 
   it("follows plain streaming deltas without asking about Send now", () => {

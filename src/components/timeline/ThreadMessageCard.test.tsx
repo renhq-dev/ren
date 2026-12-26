@@ -5,6 +5,7 @@ import { must } from "../../test/assert";
 import { PrimaryHostContext } from "../../lib/daemon/hostRef";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { bindThreadLinks, setThreadLinkHandler } from "../../lib/threads/threadLinks";
+import { arrivalMotion } from "../../lib/timeline/arrivals";
 import { toTimelineItem } from "../../lib/timeline/timeline";
 import { makeToolCall } from "../../test/builders";
 import { TimelineRow } from "./TimelineRow";
@@ -221,5 +222,26 @@ describe("thread message markdown and code blocks", () => {
       ["Take", "/example/clip#1.mp4"],
       ["Final", "/example/clip?.mp4"],
     ]);
+  });
+});
+
+describe("thread message arrival motion", () => {
+  it("forwards lift arrival motion from TimelineRow to the card and clears it on animation end", () => {
+    const item = toTimelineItem(
+      makeToolCall("m5", {
+        name: "agent_message",
+        status: "completed",
+        agentMessage: { event: "finished", sender: { id: "s1", title: "worker" }, text: "Done." },
+      }),
+      "14",
+    );
+    dispose = render(
+      () => <TimelineRow item={item} arrival={arrivalMotion(item)} threads={[]} />,
+      document.body,
+    );
+    const card = document.querySelector<HTMLElement>("[class*='threadMessageCard']")!;
+    expect(card.getAttribute("data-arrive")).toBe("lift");
+    card.dispatchEvent(new Event("animationend"));
+    expect(card.hasAttribute("data-arrive")).toBe(false);
   });
 });
