@@ -552,11 +552,9 @@ export function Markdown(props: MarkdownProps) {
                 styles.newWord ?? "",
                 styles.newChrome ?? "",
                 tableFades.ignoredAttrsFor,
+                prevStaticBlocks ?? undefined,
               );
-              if (prevStaticBlocks) {
-                patcher(prevStaticBlocks, true, false);
-                prevStaticBlocks = null;
-              }
+              prevStaticBlocks = null;
             }
             patcher(next, hydrating || !streamed, streaming);
           });

@@ -81,18 +81,34 @@ describe("Markdown streaming wide table focus", () => {
     spy.mockRestore();
   });
 
-  it("preserves unchanged link nodes and keyboard focus when static markdown refreshes in place", () => {
-    const [text, setText] = createSignal("Read [guide](https://example.com) now.");
+  it("preserves unchanged link nodes, inline image focus, and keyboard focus when static markdown refreshes in place", () => {
+    const [text, setText] = createSignal(
+      "![shot](/assets/demo.png)\n\nRead [guide](https://example.com) now.",
+    );
     dispose = render(() => <Markdown text={text()} />, document.body);
 
+    const img = document.body.querySelector<HTMLImageElement>("img")!;
+    Object.defineProperty(img, "complete", { configurable: true, value: true });
+    Object.defineProperty(img, "naturalWidth", { configurable: true, value: 320 });
+    Object.defineProperty(img, "naturalHeight", { configurable: true, value: 180 });
+    img.dispatchEvent(new Event("load"));
+
+    const zoomBtn = document.body.querySelector<HTMLButtonElement>("button")!;
+    expect(zoomBtn).not.toBeNull();
+    zoomBtn.focus();
+    expect(document.activeElement).toBe(zoomBtn);
+
+    setText("![shot](/assets/demo.png)\n\nRead [guide](https://example.com) updated.");
+    expect(document.body.querySelector("button")).toBe(zoomBtn);
+    expect(document.activeElement).toBe(zoomBtn);
+
     const link = document.body.querySelector<HTMLAnchorElement>("a")!;
-    expect(link).not.toBeNull();
     link.focus();
     expect(document.activeElement).toBe(link);
 
-    setText("Read [guide](https://example.com) updated.");
+    setText("![shot](/assets/demo.png)\n\nRead [guide](https://example.com) again.");
     expect(document.body.querySelector("a")).toBe(link);
     expect(document.activeElement).toBe(link);
-    expect(document.body.textContent).toContain("updated.");
+    expect(document.body.textContent).toContain("again.");
   });
 });

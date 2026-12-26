@@ -406,9 +406,12 @@ export function createBlockPatcher(
   fadeClass: string,
   chromeClass = "",
   ignoredAttrsFor?: IgnoredAttrsFor,
+  initialBlocks?: readonly string[],
 ): BlockPatcher {
-  let shown: BlockSummary[] = [];
-  let shownText = "";
+  let shown: BlockSummary[] = initialBlocks
+    ? initialBlocks.map((html) => ({ html, text: parseBlock(html).text }))
+    : [];
+  let shownText = shown.map((block) => block.text).join("");
   let batches: FadePlan["batches"] = [];
   let hasWordSpans = false;
   let wrapFloor: number | null = null;
