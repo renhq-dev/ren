@@ -77,6 +77,7 @@ const MOVES: Partial<Record<string, SelectMove>> = {
 };
 
 const FADE = 24;
+const REMOVE_POLICIES = ["drop", "keep"] as const;
 const placeSelect = createAnchoredPlacer({
   side: "below-or-above",
   bounds: "clipped",
@@ -117,7 +118,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
     key: (option) => option.value,
     when: open,
     onAdd: "defer",
-    onRemove: () => (props.keepRemoved ? "keep" : "drop"),
+    onRemove: () => REMOVE_POLICIES[props.keepRemoved ? 1 : 0],
   });
   const ordered = createMemo<readonly O[]>(() => {
     const live = liveOptionValues();

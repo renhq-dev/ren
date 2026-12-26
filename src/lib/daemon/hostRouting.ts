@@ -29,6 +29,7 @@ export interface HostSettingsContext {
   isPrimary: boolean;
   client: RenDaemonClient | null;
   connected: boolean;
+  loaded?: boolean | undefined;
   projects: RenProject[];
   locations: RenWorkspace[];
   profiles: HostProfiles;
@@ -149,6 +150,7 @@ export function createHostRouting({
         isPrimary: false,
         client: null,
         connected: false,
+        loaded: false,
         projects: [],
         locations: [],
         profiles: OFFLINE_PROFILES,
@@ -160,6 +162,7 @@ export function createHostRouting({
       isPrimary: false,
       client: peer.client,
       connected: connected(),
+      loaded: peer.catalogLoaded ? peer.catalogLoaded() : peer.threadsLoaded(),
       projects: peer.projects(),
       locations: peer.locations(),
       profiles: peer.profiles,

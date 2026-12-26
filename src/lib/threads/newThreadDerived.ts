@@ -59,7 +59,13 @@ export function createNewThreadDerived(deps: NewThreadDerivedDeps) {
   const { daemon, sidebar, draft } = deps;
 
   const primaryCatalog = createMemo(() =>
-    buildNewThreadCatalog(daemon.projects(), daemon.primaryLocations(), daemon.primaryThreads()),
+    buildNewThreadCatalog(
+      daemon.projects(),
+      daemon.primaryLocations(),
+      daemon.primaryThreads(),
+      undefined,
+      deps.locationsSettled?.() ?? true,
+    ),
   );
   const activeHostId = createMemo(() =>
     deps.remoteHostId(draft().hostId ?? locationHostId(draft().destination)),
@@ -86,13 +92,15 @@ export function createNewThreadDerived(deps: NewThreadDerivedDeps) {
 
   const catalogForHost = (hostId: string | null) => {
     if (!hostId) return primaryCatalog();
+    const ctx = daemon.getHostContext(hostId);
     const hostLocations = daemon.locations().filter((w) => hostIdFromKey(w.id) === hostId);
     const hostThreads = daemon.threads().filter((a) => hostIdFromKey(a.id) === hostId);
     return buildNewThreadCatalog(
-      daemon.getHostContext(hostId).projects,
+      ctx.projects,
       hostLocations,
       hostThreads,
       hostId,
+      ctx.loaded ?? true,
     );
   };
   const catalog = createMemo(() => catalogForHost(activeHostId()));

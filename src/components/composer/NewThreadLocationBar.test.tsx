@@ -1437,14 +1437,34 @@ describe("NewThreadLocationBar", () => {
       { id: "t1", workspaceId: "alpha-root", updatedAt: "2026-12-13T12:00:00.000Z" },
       { id: "t2", workspaceId: "beta-root", updatedAt: "2026-12-13T15:00:00.000Z" },
     ] as unknown as RenAgent[]);
-    const emptyRemote = buildNewThreadCatalog([], [], [], "srv_gpu");
+    const emptyRemote = buildNewThreadCatalog([], [], [], "srv_gpu", false);
+    const stagedProjectsRemote = buildNewThreadCatalog(
+      [
+        {
+          projectId: "demo",
+          projectDisplayName: "demo",
+          projectRootPath: "/srv/demo",
+          projectKind: "git",
+        },
+        {
+          projectId: "gpu-b",
+          projectDisplayName: "gpu-b",
+          projectRootPath: "/srv/gpu-b",
+          projectKind: "non_git",
+        },
+      ] as unknown as RenProject[],
+      [],
+      [],
+      "srv_gpu",
+      false,
+    );
     const loadedRemote = buildNewThreadCatalog(
       [
         {
-          projectId: "gpu-a",
-          projectDisplayName: "gpu-a",
-          projectRootPath: "/srv/gpu-a",
-          projectKind: "non_git",
+          projectId: "demo",
+          projectDisplayName: "demo",
+          projectRootPath: "/srv/demo",
+          projectKind: "git",
         },
         {
           projectId: "gpu-b",
@@ -1455,14 +1475,16 @@ describe("NewThreadLocationBar", () => {
       ] as unknown as RenProject[],
       [
         {
-          id: "gpu-a-root",
-          projectId: "gpu-a",
-          projectDisplayName: "gpu-a",
-          projectRootPath: "/srv/gpu-a",
-          projectKind: "non_git",
-          name: "gpu-a",
-          workspaceKind: "directory",
-          workspaceDirectory: "/srv/gpu-a",
+          id: "demo-wt",
+          projectId: "demo",
+          projectDisplayName: "demo",
+          projectRootPath: "/srv/demo",
+          projectKind: "git",
+          name: "feature",
+          workspaceKind: "worktree",
+          workspaceDirectory: "/srv/.ren-daemon/worktrees/d/feature",
+          worktreeSlug: "feature",
+          branch: "feature",
         },
         {
           id: "gpu-b-root",
@@ -1476,18 +1498,19 @@ describe("NewThreadLocationBar", () => {
         },
       ] as unknown as RenWorkspace[],
       [
-        { id: "g1", workspaceId: "gpu-a-root", updatedAt: "2026-12-13T12:00:00.000Z" },
+        { id: "g1", workspaceId: "demo-wt", updatedAt: "2026-12-13T12:00:00.000Z" },
         { id: "g2", workspaceId: "gpu-b-root", updatedAt: "2026-12-13T11:00:00.000Z" },
       ] as unknown as RenAgent[],
       "srv_gpu",
+      true,
     );
     const swappedRemote = buildNewThreadCatalog(
       [
         {
-          projectId: "gpu-a",
-          projectDisplayName: "gpu-a",
-          projectRootPath: "/srv/gpu-a",
-          projectKind: "non_git",
+          projectId: "demo",
+          projectDisplayName: "demo",
+          projectRootPath: "/srv/demo",
+          projectKind: "git",
         },
         {
           projectId: "gpu-b",
@@ -1498,14 +1521,16 @@ describe("NewThreadLocationBar", () => {
       ] as unknown as RenProject[],
       [
         {
-          id: "gpu-a-root",
-          projectId: "gpu-a",
-          projectDisplayName: "gpu-a",
-          projectRootPath: "/srv/gpu-a",
-          projectKind: "non_git",
-          name: "gpu-a",
-          workspaceKind: "directory",
-          workspaceDirectory: "/srv/gpu-a",
+          id: "demo-wt",
+          projectId: "demo",
+          projectDisplayName: "demo",
+          projectRootPath: "/srv/demo",
+          projectKind: "git",
+          name: "feature",
+          workspaceKind: "worktree",
+          workspaceDirectory: "/srv/.ren-daemon/worktrees/d/feature",
+          worktreeSlug: "feature",
+          branch: "feature",
         },
         {
           id: "gpu-b-root",
@@ -1519,10 +1544,11 @@ describe("NewThreadLocationBar", () => {
         },
       ] as unknown as RenWorkspace[],
       [
-        { id: "g1", workspaceId: "gpu-a-root", updatedAt: "2026-12-13T12:00:00.000Z" },
+        { id: "g1", workspaceId: "demo-wt", updatedAt: "2026-12-13T12:00:00.000Z" },
         { id: "g2", workspaceId: "gpu-b-root", updatedAt: "2026-12-13T16:00:00.000Z" },
       ] as unknown as RenAgent[],
       "srv_gpu",
+      true,
     );
 
     const [catalog, setCatalog] = createSignal(primaryInitial);
@@ -1557,7 +1583,7 @@ describe("NewThreadLocationBar", () => {
 
     const projectNames = () =>
       [...must(picker() ?? undefined, "picker").querySelectorAll<HTMLButtonElement>("button")]
-        .filter((b) => /^(alpha|beta|gpu-a|gpu-b)/.test(b.textContent ?? ""))
+        .filter((b) => /^(alpha|beta|demo|gpu-b)/.test(b.textContent ?? ""))
         .map((b) => (b.textContent ?? "").replace(/(~\/|\/).*$/, ""));
 
     openTarget();
@@ -1575,10 +1601,81 @@ describe("NewThreadLocationBar", () => {
     must(gpuRadio, "GPU Box tab").click();
     expect(projectNames()).toEqual([]);
 
+    setCatalog(stagedProjectsRemote);
+    expect(projectNames()).toEqual(["demo", "gpu-b"]);
+
     setCatalog(loadedRemote);
-    expect(projectNames()).toEqual(["gpu-a", "gpu-b"]);
+    expect(projectNames()).toEqual(["demo", "gpu-b"]);
+    type(search(), "feature");
+    expect(projectNames()).toEqual(["demo"]);
+    type(search(), "");
 
     setCatalog(swappedRemote);
-    expect(projectNames()).toEqual(["gpu-a", "gpu-b"]);
+    expect(projectNames()).toEqual(["demo", "gpu-b"]);
+  });
+
+  it("preserves phone LocationHostSelect presence across peer disconnects and defers first appearance until reopen", () => {
+    stubAnimate();
+    const [peerOnline, setPeerOnline] = createSignal(true);
+    const [hostVal, setHostVal] = createSignal(PRIMARY_HOST_VALUE);
+    const onSelectLocation = vi.fn();
+
+    dispose = render(
+      () => (
+        <NewThreadLocationBar
+          catalog={grouped}
+          location={null}
+          chosenLocation={null}
+          worktreeOptions={null}
+          draftWorktreeOptions={null}
+          defaultBaseBranch={() => "main"}
+          host={OFFLINE_HOST}
+          hostPicker={
+            peerOnline()
+              ? {
+                  value: hostVal(),
+                  label: hostVal() === PRIMARY_HOST_VALUE ? "Mac Studio" : "GPU Box",
+                  isRemote: hostVal() !== PRIMARY_HOST_VALUE,
+                  options: buildHostOptions({
+                    primaryLabel: "Mac Studio",
+                    remoteHosts: [{ serverId: "srv_gpu", label: "GPU Box" }],
+                  }),
+                  onChange: setHostVal,
+                }
+              : null
+          }
+          connected
+          isMobile
+          onSelectLocation={onSelectLocation}
+        />
+      ),
+      document.body,
+    );
+
+    openTarget();
+    const hostSelectTrigger = () =>
+      picker()?.querySelector<HTMLButtonElement>('[data-host-picker] [role="combobox"]') ?? null;
+    must(hostSelectTrigger() ?? undefined, "phone host select").click();
+    const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    expect(options().map((el) => el.textContent)).toEqual(["Mac Studio", "GPU Box"]);
+
+    setPeerOnline(false);
+    expect(hostSelectTrigger()).not.toBeNull();
+    expect(options().map((el) => el.textContent)).toEqual(["Mac Studio", "GPU Box"]);
+    expect(options()[1]?.getAttribute("aria-disabled")).toBe("true");
+    options()[1]?.click();
+    expect(onSelectLocation).not.toHaveBeenCalled();
+
+    press("Escape");
+    press("Escape");
+    openTarget();
+    expect(hostSelectTrigger()).toBeNull();
+
+    setPeerOnline(true);
+    expect(hostSelectTrigger()).toBeNull();
+
+    press("Escape");
+    openTarget();
+    expect(hostSelectTrigger()).not.toBeNull();
   });
 });

@@ -34,6 +34,7 @@ interface CatalogProjectGroup {
 
 export interface NewThreadCatalog {
   hostId?: string | null;
+  loaded?: boolean;
   activeGroups: CatalogProjectGroup[];
   dormantProjects: CatalogProject[];
   onlyProject: CatalogProject | null;
@@ -89,6 +90,7 @@ export function buildNewThreadCatalog(
   locations: readonly RenWorkspace[],
   threads: readonly RenAgent[],
   hostId?: string | null,
+  loaded?: boolean,
 ): NewThreadCatalog {
   const visibleThreads = threads.filter((a) => !a.archivedAt);
   const threadsByLocation = new Map<string, RenAgent[]>();
@@ -223,6 +225,7 @@ export function buildNewThreadCatalog(
 
   return {
     ...(hostId ? { hostId } : {}),
+    ...(loaded === undefined ? {} : { loaded }),
     activeGroups,
     dormantProjects,
     onlyProject: projects.length > 0 && candidates.length === 1 ? (candidates[0] ?? null) : null,

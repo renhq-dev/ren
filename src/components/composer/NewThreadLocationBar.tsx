@@ -213,15 +213,13 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     const pickerHost = props.hostPicker ? hostIdFromValue(props.hostPicker.value) : null;
     return [pickerHost ?? "", props.catalog.hostId ?? "", Number(inList())].join("\0");
   });
-  const hasCatalogData = createMemo(
-    () => props.catalog.projectById.size > 0 || props.catalog.locationById.size > 0,
-  );
+  const catalogReady = createMemo(() => props.catalog.loaded !== false);
   const catalogFrozen = createMemo<{ key: string; frozen: boolean }>(
     (prev) => {
       const key = catalogHostKey();
       if (!open()) return { key, frozen: false };
       const keep = prev.key === key && prev.frozen;
-      return { key, frozen: keep || hasCatalogData() };
+      return { key, frozen: keep || catalogReady() };
     },
     { key: "", frozen: false },
   );
@@ -282,6 +280,19 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     null,
   );
   const sheetOpen = createMemo(() => surface() === "sheet");
+  const initialSheetHostPicker = createOpenSnapshot(() => props.hostPicker ?? null, sheetOpen);
+  const sheetHostPicker = createMemo<DraftHostPicker | null>((prev) => {
+    if (!sheetOpen()) return props.hostPicker ?? null;
+    const initial = initialSheetHostPicker();
+    if (!initial) return null;
+    const live = props.hostPicker;
+    if (live) return live;
+    const retained = prev ?? initial;
+    return {
+      ...retained,
+      options: retained.options.filter((opt) => opt.value === retained.value),
+    };
+  });
   const sheetIsShort = createMemo<boolean>((last) => (sheetOpen() ? isShort() : last), false);
   const listDepth = createMemo(() =>
     sheetStep() === "locations" && browseProject()?.isGit ? 1 : 0,
@@ -600,7 +611,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
 
   const sheetList = () => (
     <>
-      <LocationHostSelect hostPicker={props.hostPicker} onResetQuery={() => changeQuery("")} />
+      <LocationHostSelect hostPicker={sheetHostPicker()} onResetQuery={() => changeQuery("")} />
       <LocationSearchField
         query={query()}
         onQuery={changeQuery}
