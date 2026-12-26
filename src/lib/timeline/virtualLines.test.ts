@@ -145,6 +145,31 @@ describe("computeVirtualWindow", () => {
       totalHeightPx: 0,
     });
   });
+
+  it("retains the previous window while the viewport stays within the overscan safety margin and recenters past it", () => {
+    const offsets = evenOffsets(5000);
+    const initial = computeVirtualWindow({ offsets, scrollTop: 0, viewportHeight: 600 });
+    expect(initial.start).toBe(0);
+    expect(initial.end).toBe(70);
+
+    const withinMargin = computeVirtualWindow({
+      offsets,
+      scrollTop: 600,
+      viewportHeight: 600,
+      previous: initial,
+    });
+    expect(withinMargin).toBe(initial);
+
+    const pastMargin = computeVirtualWindow({
+      offsets,
+      scrollTop: 620,
+      viewportHeight: 600,
+      previous: initial,
+    });
+    expect(pastMargin).not.toBe(initial);
+    expect(pastMargin.start).toBe(0);
+    expect(pastMargin.end).toBe(101);
+  });
 });
 
 describe("computeLineRangeScrollTop", () => {
@@ -387,6 +412,7 @@ describe("virtualLines stateful and property fuzz", () => {
         });
 
         const trace: string[] = [];
+        let prevExpectedWin: ReturnType<typeof computeVirtualWindow> | null = null;
         try {
           for (let step = 0; step < 30; step++) {
             totalOps++;
@@ -397,13 +423,16 @@ describe("virtualLines stateful and property fuzz", () => {
               trace.push(`scrollTo(${target})`);
               scroller.scrollTo(target);
             } else if (roll < 55) {
-              clientHeightVal = rng.pick([0, 200, 500, 900]);
+              const nextVh = rng.pick([0, 200, 500, 900]);
+              if (nextVh !== clientHeightVal) prevExpectedWin = null;
+              clientHeightVal = nextVh;
               trace.push(`viewport(${clientHeightVal})`);
               scroller.setViewportHeight(clientHeightVal);
             } else if (roll < 80) {
               const nextCount = rng.pick([0, 120, 2500, 2501, 3200]);
               trace.push(`items(${nextCount})`);
               setItems(makeItems(nextCount));
+              prevExpectedWin = null;
             } else {
               trace.push("resetScroll");
               scroller.resetScroll();
@@ -419,6 +448,7 @@ describe("virtualLines stateful and property fuzz", () => {
               `virtualized=${isVirt} disagreed with count=${list.length}`,
             );
             if (!isVirt) {
+              prevExpectedWin = null;
               assertVirtualInvariant(
                 win === null && vis.length === list.length,
                 ctx(),
@@ -431,7 +461,9 @@ describe("virtualLines stateful and property fuzz", () => {
                   offsets: buildRowOffsets(list.map((item) => item.h)),
                   scrollTop: Math.max(0, scrollTopVal - 12),
                   viewportHeight: clientHeightVal,
+                  previous: prevExpectedWin,
                 });
+                prevExpectedWin = expectedWin;
                 assertVirtualInvariant(
                   win.start === expectedWin.start &&
                     win.end === expectedWin.end &&

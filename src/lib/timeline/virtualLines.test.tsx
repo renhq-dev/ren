@@ -441,4 +441,58 @@ describe("createVirtualLineScroller scrollFade metrics", () => {
     expect(windowUpdates).toBe(1);
     expect(virtual.viewportHeight()).toBe(400);
   });
+
+  it("retains mounted rows without DOM updates across scroll ticks inside the overscan margin", () => {
+    stubFrames();
+    const items = makeRows(2800);
+    let scrollerEl!: HTMLDivElement;
+    let windowUpdates = 0;
+    let virtual!: ReturnType<typeof createVirtualLineScroller<RowItem>>;
+
+    dispose = render(() => {
+      virtual = createVirtualLineScroller({
+        items: () => items,
+        paddingTop: 8,
+        paddingBottom: 12,
+      });
+      createRenderEffect(() => {
+        virtual.visibleItems();
+        windowUpdates++;
+      });
+      return (
+        <div
+          ref={(el) => {
+            scrollerEl = el;
+            Object.defineProperties(el, {
+              scrollHeight: { get: () => items.length * LINE_HEIGHT_PX + 20, configurable: true },
+              clientHeight: { get: () => 600, configurable: true },
+            });
+            virtual.ref(el);
+          }}
+        >
+          <VirtualRows
+            offsetY={virtual.window()?.topSpacerPx}
+            items={virtual.visibleItems()}
+            render={(item) => <div>{item.label}</div>}
+          />
+        </div>
+      );
+    }, host);
+
+    windowUpdates = 0;
+    const rowsEl = scrollerEl.firstElementChild as HTMLDivElement;
+    const initialTransform = rowsEl.style.transform;
+
+    for (const top of [120, 240, 360, 480, 600]) {
+      scrollerEl.scrollTop = top;
+      scrollerEl.dispatchEvent(new Event("scroll"));
+    }
+    expect(windowUpdates).toBe(0);
+    expect(rowsEl.style.transform).toBe(initialTransform);
+
+    scrollerEl.scrollTop = 1200;
+    scrollerEl.dispatchEvent(new Event("scroll"));
+    expect(windowUpdates).toBe(1);
+    expect(rowsEl.style.transform).not.toBe(initialTransform);
+  });
 });

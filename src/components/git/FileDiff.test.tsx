@@ -118,7 +118,13 @@ describe("FileDiff contract", () => {
     const rowsEl = track.firstElementChild as HTMLElement;
     const expectedHeight = `${2501 * 20}px`;
     expect(track.style.height).toBe(expectedHeight);
-    expect(rowsEl.style.transform).toBe(`translate3d(0px, ${(500 - 1 - 40) * 20}px, 0px)`);
+    const initialTransform = `translate3d(0px, ${(500 - 1 - 40) * 20}px, 0px)`;
+    expect(rowsEl.style.transform).toBe(initialTransform);
+
+    region.scrollTop = 500 * 20 + 200;
+    region.dispatchEvent(new Event("scroll"));
+    expect(track.style.height).toBe(expectedHeight);
+    expect(rowsEl.style.transform).toBe(initialTransform);
 
     region.scrollTop = 1000 * 20;
     region.dispatchEvent(new Event("scroll"));

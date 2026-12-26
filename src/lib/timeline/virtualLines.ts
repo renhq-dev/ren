@@ -66,6 +66,7 @@ export function computeVirtualWindow(input: {
   scrollTop: number;
   viewportHeight: number;
   overscan?: number;
+  previous?: VirtualWindow | null;
 }): VirtualWindow {
   const { offsets } = input;
   const rawOverscan = input.overscan ?? VIRTUAL_OVERSCAN_LINES;
@@ -98,6 +99,18 @@ export function computeVirtualWindow(input: {
       else high = mid;
     }
     lastVisibleExclusive = low;
+  }
+  const prev = input.previous;
+  if (
+    prev?.totalHeightPx === totalHeightPx &&
+    prev.start >= 0 &&
+    prev.end <= totalCount &&
+    prev.start <= prev.end
+  ) {
+    const retainMargin = Math.min(overscan, Math.floor(overscan / 4));
+    const needTop = Math.max(0, firstVisible - retainMargin);
+    const needBottom = Math.min(totalCount, lastVisibleExclusive + retainMargin);
+    if (prev.start <= needTop && prev.end >= needBottom) return prev;
   }
   const start = Math.max(0, firstVisible - overscan);
   const end = Math.min(totalCount, lastVisibleExclusive + overscan);
@@ -409,19 +422,35 @@ export function createVirtualLineScroller<T>(options: {
     return buildRowOffsets(list.map((item) => (measure ? measure(item) : LINE_HEIGHT_PX)));
   });
   const virtualized = createMemo(() => rowOffsets() !== null);
-  const window = createMemo(
-    () => {
+  const windowState = createMemo<{
+    offsets: Float64Array;
+    viewportHeight: number;
+    win: VirtualWindow;
+  } | null>(
+    (prev) => {
       const offsets = rowOffsets();
       if (!offsets) return null;
-      return computeVirtualWindow({
+      const vh = viewportHeight();
+      return {
         offsets,
-        scrollTop: Math.max(0, scrollTop() - options.paddingTop),
-        viewportHeight: viewportHeight(),
-      });
+        viewportHeight: vh,
+        win: computeVirtualWindow({
+          offsets,
+          scrollTop: Math.max(0, scrollTop() - options.paddingTop),
+          viewportHeight: vh,
+          previous: prev?.offsets === offsets && prev.viewportHeight === vh ? prev.win : null,
+        }),
+      };
     },
     null,
-    { equals: sameVirtualWindow },
+    {
+      equals: (a, b) =>
+        a?.offsets === b?.offsets &&
+        a?.viewportHeight === b?.viewportHeight &&
+        sameVirtualWindow(a?.win ?? null, b?.win ?? null),
+    },
   );
+  const window = createMemo(() => windowState()?.win ?? null, null, { equals: sameVirtualWindow });
   const visibleItems = createMemo(() => {
     const win = window();
     const list = options.items();
