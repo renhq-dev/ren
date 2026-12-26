@@ -12,7 +12,7 @@ const MAX_ENDING_CHARS = 180;
 
 const ENVELOPE = /<ren-message\b|^Agent [0-9a-f]{8}-[0-9a-f-]{27}\b/i;
 const SECRET =
-  /(?:^|[^a-z0-9])(?:AIza|sk-|gh[opsur]_|github_pat_|xox[a-z]-|AKIA|eyJ)[a-z0-9_-]|\bBearer\s+\S|\b(?:password|passwd|secret|token|api[_-]?key)\s*[:=]\s*\S|-----BEGIN /i;
+  /(?:^|[^a-z0-9])(?:AIza|sk-|gh[opsur]_|github_pat_|xox[a-z]-|AKIA|eyJ)[a-z0-9_-]|(?:^|[^a-z0-9])Bearer\s+\S|(?:^|[^a-z0-9])(?:password|passwd|secret|token|api[_-]?key)\s*[:=]\s*\S|-----BEGIN\s+/i;
 const MARKDOWN_LINK = /\[[^\]]*\]\([^)]*\)/g;
 const LINK_OR_PATH =
   /^(?:[a-z][a-z0-9+.-]*:\/\/\S+|www\.\S+|(?:~|\.{1,2})?\/[^\s/]+\/\S*|(?:~|\.{1,2})\/\S+|(?=\S*[a-z_-]{3})(?:[^\s/]+\/)+[^\s/]*)$/i;
@@ -81,7 +81,13 @@ export function createHabitPair(
   recordedAt = new Date().toISOString(),
 ): HabitPair | null {
   const reply = exchange.userText.trim();
-  if (!isCleanReply(reply) || SECRET.test(exchange.assistantText)) return null;
+  if (
+    !isCleanReply(reply) ||
+    SECRET.test(exchange.assistantText) ||
+    ENVELOPE.test(exchange.assistantText)
+  ) {
+    return null;
+  }
   const assistantEnding = clipEnding(exchange.assistantText);
   if (!assistantEnding) return null;
   return {

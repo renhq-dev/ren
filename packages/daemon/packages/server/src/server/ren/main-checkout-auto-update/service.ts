@@ -104,15 +104,34 @@ async function isSameDirectory(left: string, right: string): Promise<boolean> {
   return a !== null && a === b;
 }
 
+function matchesRefPattern(pattern: string, ref: string): boolean {
+  if (!pattern || pattern.includes(":")) return false;
+  if (!pattern.includes("*")) return pattern === ref;
+  const parts = pattern.split("*");
+  if (parts.length !== 2) return false;
+  const prefix = parts[0] ?? "";
+  const suffix = parts[1] ?? "";
+  if (ref.length < prefix.length + suffix.length) return false;
+  return ref.startsWith(prefix) && ref.endsWith(suffix);
+}
+
 function fetchSource(refspec: string, ref: string): string | null {
-  const [source = "", destination = ""] = refspec.replace(/^\+/, "").split(":");
-  if (destination === ref) return source;
-  const parts = destination.split("*");
-  const prefix = parts.at(0) ?? "";
-  const suffix = parts.at(1);
-  if (suffix === undefined || ref.length < prefix.length + suffix.length) return null;
+  if (refspec.startsWith("^")) return null;
+  const sides = refspec.replace(/^\+/, "").split(":");
+  if (sides.length !== 2) return null;
+  const [source = "", destination = ""] = sides;
+  if (!destination.includes("*")) {
+    return destination === ref && !source.includes("*") ? source : null;
+  }
+  const destParts = destination.split("*");
+  const srcParts = source.split("*");
+  if (destParts.length !== 2 || srcParts.length !== 2) return null;
+  const prefix = destParts[0] ?? "";
+  const suffix = destParts[1] ?? "";
+  if (ref.length < prefix.length + suffix.length) return null;
   if (!ref.startsWith(prefix) || !ref.endsWith(suffix)) return null;
-  return source.replace("*", () => ref.slice(prefix.length, ref.length - suffix.length));
+  const captured = ref.slice(prefix.length, ref.length - suffix.length);
+  return `${srcParts[0] ?? ""}${captured}${srcParts[1] ?? ""}`;
 }
 
 function tracksOnly(config: string, head: string, branch: string, remoteRef: string): boolean {
@@ -124,7 +143,7 @@ function tracksOnly(config: string, head: string, branch: string, remoteRef: str
     entries.filter((entry) => entry.key === key).map(({ value }) => value);
   const refspecs = values("remote.origin.fetch");
   const isExcluded = refspecs.some(
-    (refspec) => refspec.startsWith("^") && fetchSource(`:${refspec.slice(1)}`, head) !== null,
+    (refspec) => refspec.startsWith("^") && matchesRefPattern(refspec.slice(1), head),
   );
   const sources = refspecs
     .map((refspec) => fetchSource(refspec, remoteRef))

@@ -1,7 +1,5 @@
 import { readFile, realpath, stat } from "node:fs/promises";
-import { homedir } from "node:os";
-import { extname, isAbsolute } from "node:path";
-import { fileURLToPath } from "node:url";
+import { extname } from "node:path";
 import {
   defaultTreeAdapter,
   parse,
@@ -9,13 +7,39 @@ import {
   type DefaultTreeAdapterTypes,
   type ParserOptions,
 } from "parse5";
+import {
+  type AssetRefs,
+  checkAssetRef,
+  DATA_SCRIPT_TYPES,
+  EXTERNAL_URL_RE,
+  HTML_NS,
+  IMAGE_MIME,
+  isSafeSmilTimingList,
+  isUrlAttribute,
+  localImagePath,
+  MAX_HTML_BYTES,
+  MAX_HTML_DEPTH,
+  MAX_IMAGE_BYTES,
+  MODE_META,
+  normalizeUrlCandidate,
+  scanCssSecurity,
+  sniffImageMime,
+  srcsetUrls,
+  SVG_ANIMATIONS,
+  THEME_STYLE,
+  VIEWPORT_HEIGHT_UNIT,
+  viewportError,
+  VisualValidationError,
+} from "./htmlPolicy.js";
 
-export const CANVAS_WIDTH = 640;
-export const MAX_HTML_BYTES = 8 * 1024 * 1024;
-const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
-const MAX_HTML_DEPTH = 512;
+export {
+  CANVAS_WIDTH,
+  MAX_HTML_BYTES,
+  sniffImageMime,
+  srcsetUrls,
+  VisualValidationError,
+} from "./htmlPolicy.js";
 
-export class VisualValidationError extends Error {}
 class HtmlDepthError extends VisualValidationError {
   constructor() {
     super(`HTML nesting depth exceeds ${MAX_HTML_DEPTH} levels.`);
@@ -25,194 +49,10 @@ class HtmlDepthError extends VisualValidationError {
 export type VisualModeOption = "auto" | "static" | "interactive";
 export type VisualMode = "static" | "interactive";
 
-const HTML_NS = "http://www.w3.org/1999/xhtml";
-const MODE_META = '<meta name="ren-visual-mode" content="interactive">';
-const DATA_SCRIPT_TYPES = new Set(["application/json", "application/ld+json"]);
-
 type HtmlNode = DefaultTreeAdapterTypes.Node;
 type HtmlElement = DefaultTreeAdapterTypes.Element;
 type HtmlTemplate = DefaultTreeAdapterTypes.Template;
 type HtmlDocumentType = DefaultTreeAdapterTypes.DocumentType;
-
-const IMAGE_MIME: Record<string, string> = {
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".gif": "image/gif",
-  ".svg": "image/svg+xml",
-  ".avif": "image/avif",
-};
-
-const VIEWPORT_HEIGHT_UNIT =
-  /(?<![\w.+\\-])[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?[sld]?v(?:h|b|max)(?![\w-])/i;
-const VIEWPORT_HEIGHT_UNIT_NAME = /^[sld]?v(?:h|b|max)$/i;
-const EXTERNAL_URL_RE = /^(?:https?:)?\/\//i;
-const CSS_URL_FUNCS = new Set([
-  "src",
-  "image",
-  "image-set",
-  "-webkit-image-set",
-  "cross-fade",
-  "-webkit-cross-fade",
-]);
-const SVG_ANIMATIONS = new Set(["animate", "animatetransform", "animatemotion", "set"]);
-const SMIL_CLOCK =
-  /^[+-]?(?:(?:\d+:)?\d{1,2}:\d{2}(?:\.\d+)?|(?:\d+(?:\.\d+)?|\.\d+)(?:h|min|ms|s)?)$/i;
-const SMIL_SYNCBASE =
-  /^[a-z_][\w.-]*\.(?:begin|end|repeat\(\d+\))(?:\s*[+-]\s*(?:(?:\d+:)?\d{1,2}:\d{2}(?:\.\d+)?|(?:\d+(?:\.\d+)?|\.\d+)(?:h|min|ms|s)?))?$/i;
-const SMIL_WALLCLOCK = /^wallclock\([^)]*\)$/i;
-
-function isSafeSmilTimingList(raw: string | null): boolean {
-  if (!raw) return true;
-  for (const part of raw.split(";")) {
-    const item = part.trim();
-    if (!item) continue;
-    if (
-      item.toLowerCase() !== "indefinite" &&
-      !SMIL_CLOCK.test(item) &&
-      !SMIL_SYNCBASE.test(item) &&
-      !SMIL_WALLCLOCK.test(item)
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
-const THEME_STYLE = `<style id="ren-visual-theme">
-:root {
-  color-scheme: dark;
-  --canvas-width: ${CANVAS_WIDTH}px;
-  --bg: #1a1f26;
-  --surface: #232a32;
-  --surface-subtle: #2d343f;
-  --ink: #eef0f5;
-  --muted: #b4bbca;
-  --hairline: #2b323c;
-  --fill-muted: #4a5468;
-  --ring: #6396d6;
-  --accent: #6ca3e8;
-  --accent-soft: #253141;
-  --success: #65b89e;
-  --success-soft: #243437;
-  --blue: var(--accent);
-  --blue-soft: var(--accent-soft);
-  --warn: #d4ae6a;
-  --warn-soft: #343330;
-  --danger: #d97886;
-  --danger-soft: #352b33;
-  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
-}
-html { box-sizing: border-box; background: var(--bg); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
-*, *::before, *::after { box-sizing: inherit; }
-body { max-width: ${CANVAS_WIDTH}px; margin: 0 auto; padding: 16px; background: var(--bg); color: var(--ink); font-family: var(--font-sans); }
-:where(html) { user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
-:where(input, textarea, [contenteditable]:not([contenteditable="false" i])) { user-select: text; -webkit-user-select: text; }
-:where(input:is([type="range" i], [type="button" i], [type="submit" i], [type="reset" i], [type="checkbox" i], [type="radio" i], [type="color" i], [type="file" i], [type="image" i])) { user-select: none; -webkit-user-select: none; }
-:where(svg text:not([fill]):not([fill]:not([fill="none" i]) *)) { fill: currentColor; }
-code, pre, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-:where(.cols-2) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-:where(.cols-2 > *) { min-width: 0; }
-:where(.cols-2 img) { max-width: 100%; height: auto; display: block; }
-:where(.bars) { display: grid; grid-template-columns: minmax(0, var(--bar-label, 116px)) minmax(0, 1fr) minmax(var(--bar-val, 68px), max-content); gap: 10px; }
-:where(.bars > *) { grid-column: 1 / -1; }
-:where(.bar-row) { display: grid; grid-template-columns: minmax(0, var(--bar-label, 116px)) minmax(0, 1fr) var(--bar-val, 68px); align-items: center; gap: 10px; font-size: 13px; }
-:where(.bars > .bar-row) { grid-template-columns: subgrid; }
-:where(.bar-row > :first-child) { min-width: 0; overflow-wrap: anywhere; }
-:where(.bar-track) { position: relative; height: 10px; background: var(--surface-subtle); border-radius: 0; overflow: hidden; }
-:where(.bar-fill) { position: relative; z-index: 1; height: 100%; background: var(--accent); border-radius: 0; }
-:where(.bar-val) { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
-:where(.table-wrap) { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-:where(table) { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.45; }
-:where(th, td) { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--hairline); }
-:where(th:first-child, td:first-child) { padding-left: 0; }
-:where(th:last-child, td:last-child) { padding-right: 0; }
-:where(th) { vertical-align: bottom; font-weight: 500; color: var(--muted); border-bottom-color: color-mix(in srgb, var(--fill-muted) 65%, var(--hairline)); }
-:where(td) { vertical-align: baseline; font-variant-numeric: tabular-nums; }
-:where(tbody tr:last-child td) { border-bottom: 0; }
-:where(tfoot th, tfoot td) { border-top: 1px solid color-mix(in srgb, var(--fill-muted) 65%, var(--hairline)); border-bottom: 0; font-weight: 500; }
-:where(.num) { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-:where(th[align="right" i], td[align="right" i]) { text-align: right; }
-:where(th[align="center" i], td[align="center" i]) { text-align: center; }
-:where(th[align="left" i], td[align="left" i]) { text-align: left; }
-:where(.stat-strip) { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px 16px; padding: 12px 0; border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); }
-:where(.stat) { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-variant-numeric: tabular-nums; }
-:where(.stat-label) { font-size: 13px; color: var(--muted); }
-:where(.stat-value) { font-size: 20px; font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; color: var(--ink); }
-:where(.stat-note) { font-size: 13px; color: var(--muted); }
-:where(.deltas) { display: grid; grid-template-columns: minmax(0, 1fr) auto 24px auto; column-gap: 8px; }
-:where(.deltas:has(.delta-diff)) { grid-template-columns: minmax(0, 1fr) auto 24px auto auto; }
-:where(.deltas > *) { grid-column: 1 / -1; }
-:where(.delta-row) { display: grid; grid-template-columns: minmax(0, 1fr) auto 24px auto; align-items: baseline; column-gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--hairline); font-size: 13px; font-variant-numeric: tabular-nums; }
-:where(.delta-row:has(.delta-diff)) { grid-template-columns: minmax(0, 1fr) auto 24px auto auto; }
-:where(.deltas > .delta-row) { grid-template-columns: subgrid; }
-:where(.deltas > .delta-row:last-child) { border-bottom: 0; }
-:where(.delta-label) { min-width: 0; overflow-wrap: anywhere; color: var(--ink); }
-:where(.delta-before) { text-align: right; white-space: nowrap; color: var(--muted); }
-:where(.delta-arrow) { text-align: center; color: var(--muted); user-select: none; }
-:where(.delta-after) { text-align: left; white-space: nowrap; font-weight: 500; color: var(--ink); }
-:where(.delta-diff) { text-align: right; white-space: nowrap; color: var(--muted); }
-:where(.ref-line:not(svg *)) { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed var(--fill-muted); pointer-events: none; z-index: 0; transform: translateX(-0.5px); }
-:where(.ref-line-h:not(svg *)) { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--fill-muted); pointer-events: none; z-index: 0; transform: translateY(-0.5px); }
-:where(svg .ref-line, svg .ref-line-h) { stroke: var(--fill-muted); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
-:where(.ref-label) { position: absolute; top: -18px; left: 0; transform: translateX(-50%); font-size: 13px; line-height: 1; color: var(--muted); white-space: nowrap; }
-:where(input:not([type="checkbox" i]):not([type="radio" i]):not([type="range" i]):not([type="color" i]):not([type="file" i]):not([type="hidden" i]):not([type="button" i]):not([type="submit" i]):not([type="reset" i]), select, textarea) { margin: 0; font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ink); background: var(--surface); border: 1px solid var(--hairline); border-radius: 6px; padding: 6px 10px; min-height: 32px; max-width: 100%; }
-:where(input, textarea)::placeholder { color: color-mix(in srgb, var(--muted) 72%, var(--bg)); }
-:where(input:is([type="checkbox" i], [type="radio" i], [type="range" i])) { accent-color: var(--accent); }
-:where(button, input:is([type="button" i], [type="submit" i], [type="reset" i])) { margin: 0; font: inherit; font-size: 13px; font-weight: 500; color: var(--ink); background: var(--surface); border: 1px solid var(--hairline); border-radius: 6px; padding: 6px 12px; min-height: 32px; cursor: pointer; }
-:where(button:hover:not(:disabled), input:is([type="button" i], [type="submit" i], [type="reset" i]):hover:not(:disabled)) { background: var(--surface-subtle); border-color: var(--fill-muted); }
-:where(input:not([type="checkbox" i]):not([type="radio" i]):not([type="range" i]):not([type="button" i]):not([type="submit" i]):not([type="reset" i]):hover:not(:disabled), select:hover:not(:disabled), textarea:hover:not(:disabled)) { border-color: var(--fill-muted); }
-:where(button:disabled, input:disabled, select:disabled, textarea:disabled) { opacity: 0.5; cursor: not-allowed; }
-:where(.field-unit) { display: inline-flex; align-items: center; max-width: 100%; background: var(--surface); border: 1px solid var(--hairline); border-radius: 6px; min-height: 32px; overflow: hidden; }
-:where(.field-unit:hover:not(:has(:disabled))) { border-color: var(--fill-muted); }
-:where(.field-unit > input) { flex: 1 1 auto; min-width: 0; border: 0; border-radius: 0; background: transparent; min-height: 30px; padding: 5px 8px; }
-:where(.field-unit > .unit) { padding: 0 9px; font-size: 13px; color: var(--muted); white-space: nowrap; user-select: none; }
-:where(a, button, input, select, textarea, summary, [tabindex]):where(:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
-:where(.field-unit > input:focus-visible) { outline: none; }
-:where(.field-unit:has(input:focus-visible)) { outline: 2px solid var(--ring); outline-offset: 1px; border-color: var(--accent); }
-:where([aria-invalid="true"]), :where(.field-unit:has([aria-invalid="true"])) { border-color: var(--danger); }
-@media (min-width: 481px) { .mobile-only { display: none !important; } }
-@media (max-width: 480px) {
-  :where(.cols-2) { grid-template-columns: minmax(0, 1fr); }
-  :where(.bars) { display: flex; flex-direction: column; gap: 10px; }
-  :where(.bar-row), :where(.bars > .bar-row) { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
-  :where(.bar-track) { grid-column: 1 / -1; order: 3; }
-  :where(.stat-strip) { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  :where(.stat-strip > .stat + .stat) { padding-top: 10px; border-top: 1px solid var(--hairline); }
-  :where(.deltas), :where(.deltas:has(.delta-diff)) { grid-template-columns: auto 24px minmax(0, 1fr); }
-  :where(.delta-row), :where(.delta-row:has(.delta-diff)) { grid-template-columns: auto 24px minmax(0, 1fr); gap: 4px 8px; }
-  :where(.deltas > .delta-row) { grid-template-columns: subgrid; row-gap: 4px; }
-  :where(.delta-label) { grid-column: 1 / -1; }
-  :where(.delta-before) { text-align: left; }
-  :where(.delta-diff) { grid-column: 1 / -1; text-align: left; justify-self: start; }
-  :where(button, select, input:not([type="checkbox" i]):not([type="radio" i]):not([type="range" i]):not([type="hidden" i])) { min-height: 36px; }
-  :where(.field-unit) { min-height: 36px; }
-  :where(.field-unit > input) { min-height: 34px; }
-  .desktop-only { display: none !important; }
-}
-</style>
-<script id="ren-visual-links">
-document.addEventListener("click", function (event) {
-  if (!event.isTrusted) return;
-  if (typeof event.button === "number" && event.button !== 0) return;
-  var root = document.documentElement;
-  var inRen = Boolean(root && root.dataset && root.dataset.renPlatform);
-  if (event.defaultPrevented && !inRen) return;
-  var target = event.target;
-  if (target && target.nodeType !== 1) target = target.parentNode;
-  var anchor = target && typeof target.closest === "function" ? target.closest("a[href]") : null;
-  if (!anchor) return;
-  var href = (anchor.getAttribute("href") || "").trim();
-  var lower = href.toLowerCase();
-  if (lower.indexOf("https://") !== 0 && lower.indexOf("http://") !== 0) return;
-  if (window.parent && window.parent !== window) {
-    event.preventDefault();
-    window.parent.postMessage({ type: "ren-visual:open-url", url: href }, "*");
-  }
-});
-</script>`;
 
 function parseHtml(
   html: string,
@@ -285,300 +125,6 @@ function styleTextContent(el: HtmlElement): string {
   return out;
 }
 
-interface AssetRefs {
-  external: Set<string>;
-  unresolved: Set<string>;
-}
-
-function normalizeUrlCandidate(raw: string): string {
-  return raw.replace(/[\t\n\r]/g, "").trim();
-}
-
-function checkAssetRef(raw: string, refs: AssetRefs, allowFragment: boolean): void {
-  const value = normalizeUrlCandidate(raw);
-  if (/^data:/i.test(value) || (allowFragment && value.startsWith("#"))) return;
-  if (EXTERNAL_URL_RE.test(value)) refs.external.add(value);
-  else refs.unresolved.add(value || "(empty)");
-}
-
-export function srcsetUrls(srcset: string): string[] {
-  const urls: string[] = [];
-  let i = 0;
-  while (i < srcset.length) {
-    while (i < srcset.length && /[\s,]/.test(srcset.charAt(i))) i += 1;
-    const start = i;
-    while (i < srcset.length && !/\s/.test(srcset.charAt(i))) i += 1;
-    let url = srcset.slice(start, i);
-    if (url.endsWith(",")) {
-      url = url.replace(/,+$/, "");
-    } else {
-      let depth = 0;
-      while (i < srcset.length && (depth > 0 || srcset[i] !== ",")) {
-        if (srcset[i] === "(") depth += 1;
-        else if (srcset[i] === ")") depth = Math.max(0, depth - 1);
-        i += 1;
-      }
-    }
-    if (url) urls.push(url);
-  }
-  return urls;
-}
-
-function scanCssSecurity(css: string, refs: AssetRefs): string | null {
-  const s = css.replace(/\r\n?|\f/g, "\n").replace(/\0/g, "\uFFFD");
-  const len = s.length;
-  let i = 0;
-  let viewportUnit: string | null = null;
-  let expectImportTarget = false;
-  const funcStack: { name: string; argTokens: number }[] = [];
-  const at = (n = 0) => s[i + n] ?? "";
-  const isDigit = (c: string) => c >= "0" && c <= "9";
-  const isHex = (c: string) => isDigit(c) || (c >= "a" && c <= "f") || (c >= "A" && c <= "F");
-  const isWs = (c: string) => c === " " || c === "\t" || c === "\n";
-  const isNameStart = (c: string) =>
-    (c >= "a" && c <= "z") ||
-    (c >= "A" && c <= "Z") ||
-    c === "_" ||
-    (c !== "" && c.charCodeAt(0) >= 0x80);
-  const isName = (c: string) => isNameStart(c) || isDigit(c) || c === "-";
-  const validEscape = (a: string, b: string) => a === "\\" && b !== "\n";
-  const startsIdent = (a: string, b: string, c: string) =>
-    a === "-"
-      ? isNameStart(b) || b === "-" || validEscape(b, c)
-      : isNameStart(a) || validEscape(a, b);
-
-  const readEscape = (): string => {
-    const c = at();
-    if (c === "") return "\uFFFD";
-    if (isHex(c)) {
-      let hex = "";
-      while (hex.length < 6 && isHex(at())) hex += s[i++];
-      if (isWs(at())) i++;
-      const code = Number.parseInt(hex, 16);
-      if (code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return "\uFFFD";
-      return String.fromCodePoint(code);
-    }
-    i++;
-    return c;
-  };
-
-  const readIdent = (): string => {
-    let out = "";
-    while (i < len) {
-      const c = at();
-      if (isName(c)) {
-        out += c;
-        i++;
-      } else if (validEscape(c, at(1))) {
-        i++;
-        out += readEscape();
-      } else {
-        break;
-      }
-    }
-    return out;
-  };
-
-  const readString = (quote: string): string => {
-    let out = "";
-    while (i < len) {
-      const c = at();
-      i++;
-      if (c === quote) return out;
-      if (c === "\n") {
-        i--;
-        return out;
-      }
-      if (c === "\\") {
-        if (at() === "") continue;
-        if (at() === "\n") {
-          i++;
-          continue;
-        }
-        out += readEscape();
-        continue;
-      }
-      out += c;
-    }
-    return out;
-  };
-
-  const readUnquotedUrl = (): string => {
-    while (isWs(at())) i++;
-    let out = "";
-    while (i < len) {
-      const c = at();
-      if (c === ")") {
-        i++;
-        return out.trim();
-      }
-      if (c === "\\") {
-        if (validEscape(c, at(1))) {
-          i++;
-          out += readEscape();
-          continue;
-        }
-        i++;
-        continue;
-      }
-      out += c;
-      i++;
-    }
-    return out.trim();
-  };
-
-  const noteArgToken = () => {
-    const top = funcStack.at(-1);
-    if (top) top.argTokens += 1;
-  };
-
-  while (i < len) {
-    const c = at();
-    if (c === "/" && at(1) === "*") {
-      const end = s.indexOf("*/", i + 2);
-      i = end < 0 ? len : end + 2;
-      continue;
-    }
-    if (c === "<" && s.startsWith("<!--", i)) {
-      i += 4;
-      continue;
-    }
-    if (c === "-" && at(1) === "-" && at(2) === ">") {
-      i += 3;
-      continue;
-    }
-    if (isWs(c)) {
-      i++;
-      continue;
-    }
-    if (c === '"' || c === "'") {
-      i++;
-      const str = readString(c);
-      noteArgToken();
-      const top = funcStack.at(-1);
-      if (expectImportTarget) {
-        expectImportTarget = false;
-        checkAssetRef(str, refs, false);
-      } else if (
-        top &&
-        (top.name === "url" || top.name === "import-url" || CSS_URL_FUNCS.has(top.name))
-      ) {
-        checkAssetRef(str, refs, top.name !== "import-url");
-      }
-      continue;
-    }
-    if (c === "@") {
-      i++;
-      expectImportTarget = false;
-      if (startsIdent(at(), at(1), at(2))) {
-        if (readIdent().toLowerCase() === "import") expectImportTarget = true;
-      }
-      continue;
-    }
-    if (c === ";") {
-      expectImportTarget = false;
-      i++;
-      continue;
-    }
-    if (c === "(") {
-      noteArgToken();
-      funcStack.push({ name: "", argTokens: 0 });
-      i++;
-      continue;
-    }
-    if (c === ")") {
-      const popped = funcStack.pop();
-      if (popped?.name === "attr" && popped.argTokens > 1) {
-        refs.unresolved.add("attr(...)");
-      }
-      i++;
-      continue;
-    }
-    if (
-      isDigit(c) ||
-      ((c === "+" || c === "-") && (isDigit(at(1)) || (at(1) === "." && isDigit(at(2))))) ||
-      (c === "." && isDigit(at(1)))
-    ) {
-      const numStart = i;
-      if (c === "+" || c === "-") i++;
-      while (isDigit(at())) i++;
-      if (at() === "." && isDigit(at(1))) {
-        i++;
-        while (isDigit(at())) i++;
-      }
-      if (
-        (at() === "e" || at() === "E") &&
-        (isDigit(at(1)) || ((at(1) === "+" || at(1) === "-") && isDigit(at(2))))
-      ) {
-        i += 2;
-        while (isDigit(at())) i++;
-      }
-      const numText = s.slice(numStart, i);
-      if (startsIdent(at(), at(1), at(2))) {
-        const unit = readIdent();
-        if (viewportUnit === null && VIEWPORT_HEIGHT_UNIT_NAME.test(unit)) {
-          viewportUnit = `${numText}${unit}`;
-        }
-      }
-      noteArgToken();
-      expectImportTarget = false;
-      continue;
-    }
-    if (startsIdent(c, at(1), at(2))) {
-      const ident = readIdent().toLowerCase();
-      if (at() === "(") {
-        i++;
-        const forImport = expectImportTarget;
-        expectImportTarget = false;
-        if (ident === "url") {
-          while (isWs(at())) i++;
-          if (at() === '"' || at() === "'") {
-            funcStack.push({ name: forImport ? "import-url" : "url", argTokens: 0 });
-          } else {
-            checkAssetRef(readUnquotedUrl(), refs, !forImport);
-          }
-        } else {
-          noteArgToken();
-          funcStack.push({ name: ident, argTokens: 0 });
-        }
-      } else {
-        noteArgToken();
-        expectImportTarget = false;
-      }
-      continue;
-    }
-    noteArgToken();
-    i++;
-  }
-  return viewportUnit;
-}
-
-function viewportError(unit: string): VisualValidationError {
-  return new VisualValidationError(
-    `Viewport-height unit "${unit}" is not allowed; the frame sizes its height from the content.`,
-  );
-}
-
-function isUrlAttribute(tag: string, name: string): boolean {
-  if (name === "src") {
-    return [
-      "img",
-      "input",
-      "script",
-      "audio",
-      "video",
-      "source",
-      "iframe",
-      "embed",
-      "track",
-    ].includes(tag);
-  }
-  if (name === "poster") return tag === "video";
-  if (name === "data") return tag === "object";
-  if (name === "href" || name === "xlink:href") return ["link", "image", "use"].includes(tag);
-  return false;
-}
-
 export function assertSandboxSafe(html: string): void {
   const refs: AssetRefs = { external: new Set(), unresolved: new Set() };
   const doc = parseHtml(html);
@@ -619,43 +165,6 @@ export function assertSandboxSafe(html: string): void {
       `Asset references can't resolve inside visuals; inline them as data: URIs: ${[...refs.unresolved].join(", ")}`,
     );
   }
-}
-
-function localImagePath(raw: string): string | null {
-  if (/^file:\/\//i.test(raw)) {
-    try {
-      return fileURLToPath(raw);
-    } catch {
-      return null;
-    }
-  }
-  if (raw.startsWith("//")) return null;
-  if (raw === "~" || raw.startsWith("~/")) return `${homedir()}${raw.slice(1)}`;
-  return isAbsolute(raw) ? raw : null;
-}
-
-function startsWith(bytes: Buffer, signature: string, offset = 0): boolean {
-  return bytes.subarray(offset, offset + signature.length).toString("latin1") === signature;
-}
-
-const SVG_START_RE =
-  /^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*(?:<!doctype[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>]/i;
-
-export function sniffImageMime(bytes: Buffer): string | null {
-  if (startsWith(bytes, "\x89PNG\r\n\x1a\n")) return "image/png";
-  if (startsWith(bytes, "\xff\xd8\xff")) return "image/jpeg";
-  if (startsWith(bytes, "GIF87a") || startsWith(bytes, "GIF89a")) return "image/gif";
-  if (startsWith(bytes, "RIFF") && startsWith(bytes, "WEBP", 8)) return "image/webp";
-  if (startsWith(bytes, "ftyp", 4)) {
-    const boxEnd = Math.min(bytes.length, bytes.readUInt32BE(0));
-    for (let offset = 8; offset + 4 <= boxEnd; offset += 4) {
-      if (startsWith(bytes, "avif", offset) || startsWith(bytes, "avis", offset))
-        return "image/avif";
-    }
-    return null;
-  }
-  const text = bytes.toString("utf8").replace(/^\ufeff/, "");
-  return SVG_START_RE.test(text) ? "image/svg+xml" : null;
 }
 
 async function inlineImage(raw: string): Promise<{ file: string; load: () => Promise<string> }> {

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { writeFileAtomic } from "../../atomic-file.js";
 import { renStateDir } from "../state-dir.js";
+import { errorCode } from "../utils.js";
 
 export interface StoredVisual {
   path: string;
@@ -42,8 +43,9 @@ export function visualMarkdown(title: string, url: string): string {
 async function readIfExists(file: string): Promise<string | null> {
   try {
     return await readFile(file, "utf8");
-  } catch {
-    return null;
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") return null;
+    throw error;
   }
 }
 

@@ -10,7 +10,7 @@ import { writeJsonAtomic } from "../json-file.js";
 import { renStateDir } from "../state-dir.js";
 import { createSerialQueue } from "../utils.js";
 
-const MAX_THREADS = 100;
+export const MAX_THREADS = 100;
 
 export interface PredictionStore {
   write(threadId: string, entry: PromptPredictionEntry): Promise<void>;
@@ -30,6 +30,11 @@ function isPredictionEntry(value: unknown): value is PromptPredictionEntry {
   );
 }
 
+function updatedAtTimestamp(entry: PromptPredictionEntry): number {
+  const ts = Date.parse(entry.updatedAt);
+  return Number.isFinite(ts) ? ts : Number.NEGATIVE_INFINITY;
+}
+
 function newestEntries(raw: unknown): PromptPredictions {
   if (!isRecord(raw)) return {};
   return Object.fromEntries(
@@ -38,7 +43,7 @@ function newestEntries(raw: unknown): PromptPredictions {
         (entry): entry is [string, PromptPredictionEntry] =>
           Boolean(entry[0]) && isPredictionEntry(entry[1]),
       )
-      .sort((a, b) => Date.parse(b[1].updatedAt) - Date.parse(a[1].updatedAt))
+      .sort((a, b) => updatedAtTimestamp(b[1]) - updatedAtTimestamp(a[1]))
       .slice(0, MAX_THREADS),
   );
 }
@@ -65,7 +70,7 @@ export function createPredictionStore(file: string): PredictionStore {
         const updated = new Map(Object.entries(next)).get(threadId);
         if (updated !== undefined) changes[threadId] = updated;
         for (const id of Object.keys(prev)) {
-          if (!(id in next)) changes[id] = null;
+          if (!Object.hasOwn(next, id)) changes[id] = null;
         }
         if (Object.keys(changes).length > 0) {
           for (const listener of listeners) listener({ type: "update", changes });

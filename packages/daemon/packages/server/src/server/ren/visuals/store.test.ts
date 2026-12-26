@@ -1,4 +1,14 @@
-import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -75,4 +85,30 @@ describe("storeVisual", () => {
     expect(await readFile(first.path, "utf8")).toBe("<p>tampered</p>");
     expect(await readFile(stored.path, "utf8")).toBe("<p>a</p>");
   });
+
+  it("rethrows non-ENOENT directory collision errors instead of treating the target as missing", async () => {
+    const html = "<p>collide</p>";
+    const digest = createHash("sha256").update(html, "utf8").digest("hex");
+    const collisionDir = join(dir, `chart-${digest.slice(0, 16)}.html`);
+    await mkdir(collisionDir);
+    await expect(storeVisual("Chart", html, dir)).rejects.toMatchObject({ code: "EISDIR" });
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "rethrows EACCES read errors instead of treating the target as missing",
+    async () => {
+      const unreadableHtml = "<p>locked</p>";
+      const unreadableDigest = createHash("sha256").update(unreadableHtml, "utf8").digest("hex");
+      const lockedFile = join(dir, `chart-${unreadableDigest.slice(0, 16)}.html`);
+      await writeFile(lockedFile, unreadableHtml);
+      await chmod(lockedFile, 0o000);
+      try {
+        await expect(storeVisual("Chart", unreadableHtml, dir)).rejects.toMatchObject({
+          code: "EACCES",
+        });
+      } finally {
+        await chmod(lockedFile, 0o600);
+      }
+    },
+  );
 });
