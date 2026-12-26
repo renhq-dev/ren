@@ -63,8 +63,9 @@
   min-width: max(100%, calc(var(--pad-compact-x) * 2 + var(--max-cols, 0) * 1ch));
 }
 
-.spacer {
-  flex-shrink: 0;
+.virtualTrack {
+  position: relative;
+  contain: layout style;
 }
 
 .body[data-virtualized="true"] .rows > div {

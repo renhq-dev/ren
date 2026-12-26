@@ -44,6 +44,17 @@ export function findRowRanges(row: Element, pattern: RegExp): Range[] {
   return ranges;
 }
 
+interface PaintedHighlights {
+  highlights: HighlightRegistry;
+  ranges: readonly Range[];
+  matchHighlight: Highlight;
+  activeHighlight: Highlight;
+  active: Range | undefined;
+  activeInRanges: boolean;
+}
+
+let painted: PaintedHighlights | null = null;
+
 function highlightRegistry(): HighlightRegistry | null {
   if (typeof Highlight === "undefined" || typeof CSS === "undefined") return null;
   return (CSS as { highlights?: HighlightRegistry }).highlights ?? null;
@@ -52,11 +63,47 @@ function highlightRegistry(): HighlightRegistry | null {
 export function paintSearchHighlights(ranges: readonly Range[], active: Range | undefined): void {
   const highlights = highlightRegistry();
   if (!highlights) return;
-  highlights.set(MATCH_HIGHLIGHT, new Highlight(...ranges.filter((range) => range !== active)));
-  highlights.set(ACTIVE_HIGHLIGHT, active ? new Highlight(active) : new Highlight());
+  if (
+    painted?.highlights === highlights &&
+    painted.ranges === ranges &&
+    highlights.get(MATCH_HIGHLIGHT) === painted.matchHighlight &&
+    highlights.get(ACTIVE_HIGHLIGHT) === painted.activeHighlight
+  ) {
+    if (painted.active === active) return;
+    if (painted.active) {
+      painted.activeHighlight.delete(painted.active);
+      if (painted.activeInRanges) painted.matchHighlight.add(painted.active);
+    }
+    let activeInRanges = false;
+    if (active) {
+      activeInRanges = painted.matchHighlight.delete(active);
+      painted.activeHighlight.add(active);
+    }
+    painted.active = active;
+    painted.activeInRanges = activeInRanges;
+    return;
+  }
+  const matchHighlight = new Highlight();
+  let activeInRanges = false;
+  for (const range of ranges) {
+    if (range === active) activeInRanges = true;
+    else matchHighlight.add(range);
+  }
+  const activeHighlight = active ? new Highlight(active) : new Highlight();
+  highlights.set(MATCH_HIGHLIGHT, matchHighlight);
+  highlights.set(ACTIVE_HIGHLIGHT, activeHighlight);
+  painted = {
+    highlights,
+    ranges,
+    matchHighlight,
+    activeHighlight,
+    active,
+    activeInRanges,
+  };
 }
 
 export function clearSearchHighlights(): void {
+  painted = null;
   const highlights = highlightRegistry();
   if (!highlights) return;
   highlights.delete(MATCH_HIGHLIGHT);

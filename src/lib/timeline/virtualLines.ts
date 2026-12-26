@@ -199,6 +199,7 @@ function insertFragmentBefore(
 export function VirtualRows<T>(props: {
   items: readonly T[];
   class?: string;
+  offsetY?: number | undefined;
   render: (item: T) => JSX.Element;
 }): HTMLDivElement {
   const container = document.createElement("div");
@@ -219,6 +220,15 @@ export function VirtualRows<T>(props: {
     const className = props.class;
     if (className) container.className = className;
     else container.removeAttribute("class");
+  });
+
+  createRenderEffect(() => {
+    const offset = props.offsetY;
+    if (offset !== undefined) {
+      container.style.transform = `translate3d(0,${offset}px,0)`;
+    } else {
+      container.style.removeProperty("transform");
+    }
   });
 
   createRenderEffect(() => {

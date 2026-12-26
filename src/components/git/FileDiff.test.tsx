@@ -114,6 +114,17 @@ describe("FileDiff contract", () => {
     expect(region.querySelectorAll("[data-kind]").length).toBeLessThan(120);
     expect(region.textContent).toContain("row 501");
 
+    const track = region.firstElementChild!.firstElementChild as HTMLElement;
+    const rowsEl = track.firstElementChild as HTMLElement;
+    const expectedHeight = `${2501 * 20}px`;
+    expect(track.style.height).toBe(expectedHeight);
+    expect(rowsEl.style.transform).toBe(`translate3d(0px, ${(500 - 1 - 40) * 20}px, 0px)`);
+
+    region.scrollTop = 1000 * 20;
+    region.dispatchEvent(new Event("scroll"));
+    expect(track.style.height).toBe(expectedHeight);
+    expect(rowsEl.style.transform).toBe(`translate3d(0px, ${(1000 - 1 - 40) * 20}px, 0px)`);
+
     setActive(diffFile("src/other.ts", rows(2800)));
     expect(region.getAttribute("data-virtualized")).toBe("true");
     expect(region.scrollTop).toBe(0);

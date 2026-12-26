@@ -106,8 +106,9 @@
   min-width: max(100%, calc(50px + var(--gutter) + var(--max-cols, 0) * 1ch));
 }
 
-.spacer {
-  flex-shrink: 0;
+.virtualTrack {
+  position: relative;
+  contain: layout style;
 }
 
 .line {

@@ -1,11 +1,12 @@
-import { createSignal, Show } from "solid-js";
+import { createRoot, createSignal, Show } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bindOverlay } from "../../lib/interaction/overlay";
-import type { TimelineSearch } from "../../lib/timeline/timelineSearch";
+import { clearSearchHighlights, paintSearchHighlights } from "../../lib/timeline/searchHighlight";
+import { SEARCH_DEBOUNCE_MS, type TimelineSearch } from "../../lib/timeline/timelineSearch";
 import { stubMatchMedia } from "../../test/domStubs";
 import { TimelineSearchBar } from "./TimelineSearchBar";
-import { measureTopOverlaysBottom } from "./timelineSearchView";
+import { createTimelineSearchView, measureTopOverlaysBottom } from "./timelineSearchView";
 
 let dispose: (() => void) | null = null;
 
@@ -266,5 +267,250 @@ describe("TimelineSearchBar overlay persistence and focus return", () => {
     expect(repeatEnter.defaultPrevented).toBe(true);
     expect(search.step).not.toHaveBeenCalled();
     window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+  });
+});
+
+class FakeHighlight extends Set<AbstractRange> {
+  constructor(...initial: AbstractRange[]) {
+    super(initial);
+  }
+}
+
+function stubCssHighlights() {
+  const map = new Map<string, FakeHighlight>();
+  let constructs = 0;
+  class TrackedHighlight extends FakeHighlight {
+    constructor(...initial: AbstractRange[]) {
+      super(...initial);
+      constructs++;
+    }
+  }
+  const setSpy = vi.spyOn(map, "set");
+  vi.stubGlobal("Highlight", TrackedHighlight);
+  vi.stubGlobal("CSS", {
+    escape: (v: string) => v,
+    highlights: map,
+  });
+  return {
+    map,
+    setSpy,
+    constructs: () => constructs,
+  };
+}
+
+describe("paintSearchHighlights and timelineSearchView efficiency", () => {
+  afterEach(() => {
+    clearSearchHighlights();
+    vi.useRealTimers();
+  });
+
+  it("mutates Highlight sets in place when active moves within unchanged ranges and rebuilds on new ranges or clear", () => {
+    const { map, setSpy, constructs } = stubCssHighlights();
+    const p = document.createElement("p");
+    p.textContent = "one two three four";
+    document.body.append(p);
+    const makeRange = (start: number, end: number) => {
+      const r = document.createRange();
+      r.setStart(p.firstChild!, start);
+      r.setEnd(p.firstChild!, end);
+      return r;
+    };
+    const [r1, r2, r3, external] = [
+      makeRange(0, 3),
+      makeRange(4, 7),
+      makeRange(8, 13),
+      makeRange(14, 18),
+    ];
+    const ranges = [r1, r2, r3];
+
+    paintSearchHighlights(ranges, r1);
+    const matchH = map.get("ren-search")!;
+    const activeH = map.get("ren-search-active")!;
+    expect(constructs()).toBe(2);
+    expect(setSpy).toHaveBeenCalledTimes(2);
+    expect([...matchH]).toEqual([r2, r3]);
+    expect([...activeH]).toEqual([r1]);
+
+    paintSearchHighlights(ranges, r1);
+    expect(constructs()).toBe(2);
+    expect(setSpy).toHaveBeenCalledTimes(2);
+
+    paintSearchHighlights(ranges, r2);
+    expect(constructs()).toBe(2);
+    expect(setSpy).toHaveBeenCalledTimes(2);
+    expect(map.get("ren-search")).toBe(matchH);
+    expect(map.get("ren-search-active")).toBe(activeH);
+    expect(matchH.has(r1)).toBe(true);
+    expect(matchH.has(r2)).toBe(false);
+    expect(matchH.has(r3)).toBe(true);
+    expect([...activeH]).toEqual([r2]);
+
+    paintSearchHighlights(ranges, external);
+    expect(matchH.has(r2)).toBe(true);
+    expect(matchH.has(external)).toBe(false);
+    expect([...activeH]).toEqual([external]);
+
+    paintSearchHighlights(ranges, undefined);
+    expect(matchH.has(external)).toBe(false);
+    expect(matchH.size).toBe(3);
+    expect(activeH.size).toBe(0);
+
+    paintSearchHighlights(ranges, r3);
+    expect(matchH.has(r3)).toBe(false);
+    expect(matchH.size).toBe(2);
+    expect([...activeH]).toEqual([r3]);
+
+    const nextRanges = [r1, r2, r3];
+    paintSearchHighlights(nextRanges, r1);
+    expect(constructs()).toBe(4);
+    expect(setSpy).toHaveBeenCalledTimes(4);
+    expect(map.get("ren-search")).not.toBe(matchH);
+
+    clearSearchHighlights();
+    expect(map.size).toBe(0);
+    paintSearchHighlights(nextRanges, r1);
+    expect(constructs()).toBe(6);
+  });
+
+  it("keeps Highlight sets intact across match steps and measures overlays once when search pad does not change", async () => {
+    vi.useFakeTimers();
+    stubMatchMedia((q) => q === "(prefers-reduced-motion: reduce)");
+    const { map, setSpy, constructs } = stubCssHighlights();
+
+    const main = document.createElement("main");
+    const scrollEl = document.createElement("div");
+    const columnEl = document.createElement("div");
+    const barEl = document.createElement("div");
+    const overlay = document.createElement("div");
+    overlay.setAttribute("data-floating-notice", "");
+
+    const row1 = document.createElement("div");
+    row1.dataset.timelineKey = "m1";
+    const text1 = document.createElement("p");
+    text1.setAttribute("data-search-text", "");
+    text1.textContent = "anchor first and anchor second";
+    row1.append(text1);
+
+    const row2 = document.createElement("div");
+    row2.dataset.timelineKey = "m2";
+    const text2 = document.createElement("p");
+    text2.setAttribute("data-search-text", "");
+    text2.textContent = "anchor third";
+    row2.append(text2);
+
+    columnEl.append(row1, row2);
+    scrollEl.append(columnEl);
+    main.append(barEl, overlay, scrollEl);
+    document.body.append(main);
+
+    vi.spyOn(scrollEl, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 800, 600));
+    const barRectSpy = vi
+      .spyOn(barEl, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 400, 40));
+    vi.spyOn(overlay, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 40, 400, 20));
+    vi.spyOn(row1, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 120, 600, 40));
+    vi.spyOn(row2, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 900, 600, 40));
+
+    let nextRangeRect = new DOMRect(0, 900, 60, 20);
+    const origRangeRect = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
+    Object.defineProperty(Range.prototype, "getBoundingClientRect", {
+      configurable: true,
+      value: () => nextRangeRect,
+    });
+    try {
+      const holdOffset = vi.fn((update: () => void) => {
+        update();
+        nextRangeRect = new DOMRect(0, 200, 60, 20);
+      });
+      const revealedTops: Array<number | null> = [];
+      const revealTop = vi.fn((resolveTop: () => number | null) => {
+        revealedTops.push(resolveTop());
+      });
+
+      const [open] = createSignal(true);
+      let view!: ReturnType<typeof createTimelineSearchView>;
+      dispose = createRoot((d) => {
+        view = createTimelineSearchView({
+          scrollEl: () => scrollEl,
+          columnEl: () => columnEl,
+          items: () => [
+            { key: "m1", type: "assistant_message", epoch: "e1", seqStart: 1, seqEnd: 1 },
+            { key: "m2", type: "assistant_message", epoch: "e1", seqStart: 2, seqEnd: 2 },
+          ],
+          blocks: () => [],
+          historyVersion: () => "v1",
+          threadId: () => "t1",
+          open,
+          bottomInset: () => 0,
+          search: async () => ({
+            requestId: "r",
+            agentId: "t1",
+            epoch: "e1",
+            locations: [
+              { seq: 1, role: "assistant", count: 2 },
+              { seq: 2, role: "assistant", count: 1 },
+            ],
+            nextCursor: null,
+            error: null,
+          }),
+          session: { ensureLoaded: () => true },
+          anchor: {
+            holdOffset,
+            revealTop,
+            cancelReveal: vi.fn(),
+          },
+        });
+        view.barRef(barEl);
+        return d;
+      });
+
+      view.search.setQuery("anchor");
+      await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+
+      const initialConstructs = constructs();
+      const initialSets = setSpy.mock.calls.length;
+      const matchH = map.get("ren-search")!;
+      expect(matchH.size).toBe(2);
+      expect(map.get("ren-search-active")?.size).toBe(1);
+
+      barRectSpy.mockClear();
+      holdOffset.mockClear();
+      revealedTops.length = 0;
+      nextRangeRect = new DOMRect(0, 900, 60, 20);
+      view.search.step(1);
+
+      expect(constructs()).toBe(initialConstructs);
+      expect(setSpy).toHaveBeenCalledTimes(initialSets);
+      expect(barRectSpy).toHaveBeenCalledTimes(1);
+      expect(holdOffset).not.toHaveBeenCalled();
+      expect(revealedTops).toHaveLength(1);
+      expect(revealedTops[0]).toBeGreaterThan(0);
+
+      barRectSpy.mockClear();
+      holdOffset.mockClear();
+      revealedTops.length = 0;
+      nextRangeRect = new DOMRect(0, 10, 60, 20);
+      view.search.step(1);
+
+      expect(constructs()).toBe(initialConstructs);
+      expect(setSpy).toHaveBeenCalledTimes(initialSets);
+      expect(holdOffset).toHaveBeenCalledTimes(1);
+      expect(scrollEl.hasAttribute("data-search-pad")).toBe(true);
+      expect(barRectSpy).toHaveBeenCalledTimes(2);
+
+      barRectSpy.mockClear();
+      holdOffset.mockClear();
+      nextRangeRect = new DOMRect(0, 10, 60, 20);
+      view.search.step(1);
+
+      expect(holdOffset).not.toHaveBeenCalled();
+      expect(barRectSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      if (origRangeRect) {
+        Object.defineProperty(Range.prototype, "getBoundingClientRect", origRangeRect);
+      } else {
+        delete (Range.prototype as { getBoundingClientRect?: unknown }).getBoundingClientRect;
+      }
+    }
   });
 });

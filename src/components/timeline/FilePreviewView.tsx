@@ -307,19 +307,13 @@ function CodeView(props: {
               fallback={<Index each={shownLines()}>{renderLine}</Index>}
             >
               {(win) => (
-                <>
-                  <div
-                    class={styles.spacer}
-                    style={{ height: `${win().topSpacerPx}px` }}
-                    aria-hidden="true"
+                <div class={styles.virtualTrack} style={{ height: `${win().totalHeightPx}px` }}>
+                  <VirtualRows
+                    offsetY={win().topSpacerPx}
+                    items={virtual.visibleItems()}
+                    render={renderVirtualLine}
                   />
-                  <VirtualRows items={virtual.visibleItems()} render={renderVirtualLine} />
-                  <div
-                    class={styles.spacer}
-                    style={{ height: `${win().bottomSpacerPx}px` }}
-                    aria-hidden="true"
-                  />
-                </>
+                </div>
               )}
             </Show>
           </div>

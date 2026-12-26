@@ -158,21 +158,14 @@ export function FileDiff(props: FileDiffProps) {
               >
                 {(win) => (
                   <div class={styles.lines}>
-                    <div
-                      class={styles.spacer}
-                      style={{ height: `${win().topSpacerPx}px` }}
-                      aria-hidden="true"
-                    />
-                    <VirtualRows
-                      class={styles.rows ?? ""}
-                      items={virtual.visibleItems()}
-                      render={(line) => <DiffRow line={line} />}
-                    />
-                    <div
-                      class={styles.spacer}
-                      style={{ height: `${win().bottomSpacerPx}px` }}
-                      aria-hidden="true"
-                    />
+                    <div class={styles.virtualTrack} style={{ height: `${win().totalHeightPx}px` }}>
+                      <VirtualRows
+                        class={styles.rows ?? ""}
+                        offsetY={win().topSpacerPx}
+                        items={virtual.visibleItems()}
+                        render={(line) => <DiffRow line={line} />}
+                      />
+                    </div>
                   </div>
                 )}
               </Show>

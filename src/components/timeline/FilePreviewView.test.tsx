@@ -197,9 +197,21 @@ describe("FilePreviewView CodeView DOM stability", () => {
         expect(host.querySelector('[aria-label="long-wrap.ts contents"]')).not.toBeNull(),
       );
       const scroller = host.querySelector<HTMLElement>('[aria-label="long-wrap.ts contents"]')!;
+      Object.defineProperty(scroller, "clientHeight", { value: 600, configurable: true });
       expect(scroller.getAttribute("data-virtualized")).toBe("true");
       expect(scroller.getAttribute("data-wrap")).toBeNull();
       expect(scroller.firstElementChild?.getAttribute("translate")).toBe("no");
+
+      const track = scroller.firstElementChild!.firstElementChild as HTMLElement;
+      const rowsEl = track.firstElementChild as HTMLElement;
+      const expectedTrackHeight = `${2600 * 20}px`;
+      expect(track.style.height).toBe(expectedTrackHeight);
+      expect(rowsEl.style.transform).toBe("translate3d(0px, 0px, 0px)");
+
+      scroller.scrollTop = 500 * 20 + 10;
+      scroller.dispatchEvent(new Event("scroll"));
+      expect(track.style.height).toBe(expectedTrackHeight);
+      expect(rowsEl.style.transform).toBe(`translate3d(0px, ${(500 - 40) * 20}px, 0px)`);
 
       const wrapBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Wrap lines"]')!;
       expect(wrapBtn.getAttribute("aria-pressed")).toBe("false");

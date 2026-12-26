@@ -80,15 +80,20 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
   const { session, anchor } = options;
   const [activeSearchKey, setActiveSearchKey] = createSignal<string>();
   let barEl: HTMLElement | undefined;
-  let searchPaint: { results: unknown; ranges: Map<number, Range[]> } | null = null;
+  let searchPaint: {
+    results: unknown;
+    ranges: Map<number, Range[]>;
+    allRanges: readonly Range[];
+  } | null = null;
 
   const rowFor = (key: string) =>
     options.columnEl().querySelector(`[data-timeline-key="${CSS.escape(key)}"]`);
 
-  const setSearchPad = (padded: boolean) => {
+  const setSearchPad = (padded: boolean): boolean => {
     const scrollEl = options.scrollEl();
-    if (scrollEl.hasAttribute("data-search-pad") === padded) return;
+    if (scrollEl.hasAttribute("data-search-pad") === padded) return false;
     anchor.holdOffset(() => scrollEl.toggleAttribute("data-search-pad", padded));
+    return true;
   };
 
   const searchViewport = () => {
@@ -109,8 +114,9 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
             searchViewport(),
             options.scrollEl().scrollTop,
           );
-    if ((resolveTop() ?? 0) < 0) setSearchPad(true);
-    anchor.revealTop(resolveTop, !prefersReducedMotion());
+    const top = resolveTop();
+    const padded = (top ?? 0) < 0 && setSearchPad(true);
+    anchor.revealTop(padded ? resolveTop : () => top, !prefersReducedMotion());
   };
 
   const search = createTimelineSearch({
@@ -185,14 +191,18 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
     if (searchPaint?.results !== results || (active && !searchPaint.ranges.has(active.seq))) {
       const ranges = collectSearchRanges(results, active?.seq);
       search.reconcile(new Map(Array.from(ranges, ([seq, { length }]) => [seq, length])));
-      searchPaint = { results: untrack(search.state).results, ranges };
+      searchPaint = {
+        results: untrack(search.state).results,
+        ranges,
+        allRanges: Array.from(ranges.values()).flat(),
+      };
     }
     const current = untrack(search.state).active;
     const range = current ? searchPaint.ranges.get(current.seq)?.[current.occurrence] : undefined;
     const node = range?.startContainer;
     const el = node instanceof HTMLElement ? node : node?.parentElement;
     setActiveSearchKey(el?.closest<HTMLElement>("[data-timeline-key]")?.dataset.timelineKey);
-    paintSearchHighlights(Array.from(searchPaint.ranges.values()).flat(), range);
+    paintSearchHighlights(searchPaint.allRanges, range);
   };
 
   bindTimelineSearchEffects({

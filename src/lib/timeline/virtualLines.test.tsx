@@ -194,6 +194,31 @@ describe("VirtualRows", () => {
     dispose = null;
     expect(disposed).toEqual(["b-10", "b-11", "b-12"]);
   });
+
+  it("positions rows via translate3d when offsetY is set and clears transform when omitted", () => {
+    const all = makeRows(10);
+    const [offsetY, setOffsetY] = createSignal<number | undefined>(0);
+    dispose = render(
+      () => (
+        <VirtualRows
+          class="rows"
+          offsetY={offsetY()}
+          items={all.slice(0, 4)}
+          render={(item) => <div>{item.label}</div>}
+        />
+      ),
+      host,
+    );
+
+    const container = host.querySelector<HTMLDivElement>(".rows")!;
+    expect(container.style.transform).toBe("translate3d(0px, 0px, 0px)");
+
+    setOffsetY(480);
+    expect(container.style.transform).toBe("translate3d(0px, 480px, 0px)");
+
+    setOffsetY(undefined);
+    expect(container.style.transform).toBe("");
+  });
 });
 
 describe("createVirtualLineScroller scrollFade metrics", () => {
