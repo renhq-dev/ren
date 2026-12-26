@@ -14,7 +14,6 @@ interface AppNoticesOptions {
   hasBooted: () => boolean;
   connState: () => DaemonConnState;
   offlineNotice: () => string | null;
-  hasSetupBanner: () => boolean;
   timelineNotice: () => boolean;
   actionFailure: () => string | null;
   probeServerReachable?: () => Promise<boolean>;
@@ -102,13 +101,8 @@ export function createAppNotices(options: AppNoticesOptions) {
 
   const wantsOffline = () => hasBooted() && !connectionHolds() && options.offlineNotice() !== null;
   const offline = createPresence(wantsOffline);
-  const setupBannerOpen = () => options.hasSetupBanner() && !connectionHolds();
   const statusHolds = () =>
-    connectionHolds() ||
-    wantsOffline() ||
-    offline.mounted() ||
-    setupBannerOpen() ||
-    options.timelineNotice();
+    connectionHolds() || wantsOffline() || offline.mounted() || options.timelineNotice();
 
   const wantedFailure = () => (hasBooted() && !statusHolds() ? options.actionFailure() : null);
   const failure = createPresenceValue(wantedFailure);
@@ -119,7 +113,6 @@ export function createAppNotices(options: AppNoticesOptions) {
     noteReconnectRetry,
     connection,
     offline,
-    setupBannerOpen,
     failure,
   };
 }

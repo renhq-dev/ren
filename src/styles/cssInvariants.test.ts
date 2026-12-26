@@ -80,7 +80,6 @@ const OVERLAY_LAYERS: Readonly<Record<string, readonly string[]>> = {
     ".floatingContent",
     ".floatingDanger",
   ],
-  "src/components/thread/WorktreeSetupBanner.module.css": [".banner", ".glass"],
   "src/components/timeline/TimelineSearchBar.module.css": [".bar", ".barGlass", ".barContent"],
   "src/components/ui/TooltipHost.module.css": [".positioner", ".tooltip", ".glass", ".content"],
   "src/components/ui/LinkPreview.module.css": [".preview", ".glass"],
@@ -1609,21 +1608,6 @@ describe("CSS browser, minifier, and perf invariants", () => {
       SHARED_FLOAT_HINT,
     ).toBe(true);
     expect(
-      composesFrom(
-        "src/components/thread/WorktreeSetupBanner.module.css",
-        ".banner",
-        "FloatingGlass.module.css",
-      ),
-      SHARED_FLOAT_HINT,
-    ).toBe(true);
-    expect(
-      missing("src/components/thread/WorktreeSetupBanner.module.css", [
-        ".cardFrame",
-        '.cardFrame[data-state="open"]',
-      ]),
-      REDUCED_MOTION_HINT,
-    ).toEqual([]);
-    expect(
       missing("src/components/timeline/Timeline.module.css", [
         ".jumpBtn",
         '.jumpBtn[data-state="open"]',
@@ -1767,7 +1751,6 @@ describe("CSS browser, minifier, and perf invariants", () => {
       "--timeline-clearance",
       "--notice-top",
       "--notice-shift",
-      "--setup-shift",
     ] as const;
     const READ_RE = new RegExp(`var\\(\\s*(${FIREWALL_VARS.join("|")})(?:\\s*,|\\s*\\))`);
     for (const name of FIREWALL_VARS)
@@ -1777,7 +1760,6 @@ describe("CSS browser, minifier, and perf invariants", () => {
       ).toBe("0px");
     const allowedFiles = new Set([
       "src/App.module.css",
-      "src/components/thread/WorktreeSetupBanner.module.css",
       "src/components/timeline/TimelineSearchBar.module.css",
     ]);
     const allowedTimeline = new Set([
@@ -1794,7 +1776,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
     ).map(label);
     expect(
       violations,
-      "Do not read runtime timeline offset vars (--timeline-pad-top, --timeline-clearance, --notice-top, --notice-shift, --setup-shift) outside App/Timeline/WorktreeSetupBanner/TimelineSearchBar",
+      "Do not read runtime timeline offset vars (--timeline-pad-top, --timeline-clearance, --notice-top, --notice-shift) outside App/Timeline/TimelineSearchBar",
     ).toEqual([]);
   });
 });

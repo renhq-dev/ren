@@ -62,7 +62,7 @@ import {
   describeBackgroundActionError,
 } from "./lib/threads/threadActions";
 import { createCachedTimelineWarmer, reconcileCachedTimelines } from "./lib/timeline/timelineCache";
-import { createWorktreeSetupStore, type WorktreeSetupStore } from "./lib/locations/worktreeSetup";
+import { createWorktreeSetupStore } from "./lib/locations/worktreeSetup";
 import { createHarnessSubagentStore, isSameIdSet } from "./lib/threads/harnessSubagents";
 import { createShellLayout } from "./lib/shell/shellLayout";
 import { createSelectedThread } from "./lib/threads/selectedThread";
@@ -375,6 +375,16 @@ export default function App() {
         byKeyboard,
       ),
   });
+  const setupWorktreeId = createMemo(() => {
+    const id = readyThread()?.workspaceId;
+    const location = id ? daemon.locations().find((w) => w.id === id) : undefined;
+    return location?.workspaceKind === "worktree" ? location.id : null;
+  });
+  const targetWorktreeSetup = createWorktreeSetupStore({
+    client: () => daemon.getClient(),
+    clientEpoch: () => daemon.clientEpoch(),
+    worktreeId: setupWorktreeId,
+  });
   const rightSidebarState = createRightSidebarState({
     stage,
     thread: readyThread,
@@ -384,8 +394,19 @@ export default function App() {
     relations: presentedRelations,
     instructions,
     prWatch,
+    worktreeSetup: targetWorktreeSetup,
   });
   const { rightSidebar } = rightSidebarState;
+  const worktreeSetup = rightSidebar.worktreeSetup ?? targetWorktreeSetup;
+  createEffect(on(worktreeSetup.worktreeId, () => overlays.closeWorktreeSetup(), { defer: true }));
+  const worktreeSetupName = createMemo(() => rightSidebar.view.location()?.pathLabel ?? null);
+  const worktreeSetupHostId = createMemo(() => {
+    const host = rightSidebar.host();
+    if (host && !host.isPrimary) return host.hostId;
+    const keyHost = hostIdFromKey(presentedReadyThread()?.id ?? null);
+    if (keyHost) return keyHost;
+    return rightSidebar.remote() ? undefined : "";
+  });
   const threadDialogs = createThreadDialogs({
     daemon,
     newThread,
@@ -523,34 +544,6 @@ export default function App() {
     return selectSameWorktreeThreads(excluded, presentedLocation(), map.values());
   });
 
-  const setupWorktreeId = createMemo(() => {
-    const id = readyThread()?.workspaceId;
-    const location = id ? daemon.locations().find((w) => w.id === id) : undefined;
-    return location?.workspaceKind === "worktree" ? location.id : null;
-  });
-  const targetWorktreeSetup = createWorktreeSetupStore({
-    client: () => daemon.getClient(),
-    clientEpoch: () => daemon.clientEpoch(),
-    worktreeId: setupWorktreeId,
-  });
-  const worktreeSetup: WorktreeSetupStore = {
-    ...targetWorktreeSetup,
-    worktreeId: stage.createHeld(targetWorktreeSetup.worktreeId),
-    banner: stage.createHeld(targetWorktreeSetup.banner),
-    starting: stage.createHeld(targetWorktreeSetup.starting),
-    rerunError: stage.createHeld(targetWorktreeSetup.rerunError),
-    expanded: stage.createHeld(targetWorktreeSetup.expanded),
-    setExpanded: ((next: boolean) =>
-      stage.holding() ||
-      targetWorktreeSetup.setExpanded(next)) as WorktreeSetupStore["setExpanded"],
-    dismiss: () => {
-      if (!stage.holding()) targetWorktreeSetup.dismiss();
-    },
-    rerun: async () => {
-      if (!stage.holding()) await targetWorktreeSetup.rerun();
-    },
-  };
-
   const updates = createAppUpdateLifecycle({
     current: __REN_BUNDLE_MANIFEST__,
     version: __REN_VERSION__,
@@ -567,7 +560,6 @@ export default function App() {
     hasBooted,
     connState: daemon.connState,
     offlineNotice: composerHostOffline,
-    hasSetupBanner: () => worktreeSetup.banner() !== null,
     timelineNotice,
     actionFailure,
   });
@@ -869,6 +861,7 @@ export default function App() {
                   onPeekThread={peek.peek}
                   onOpenGit={locationGit.openGit}
                   onOpenFiles={openFiles}
+                  onOpenSetup={overlays.openWorktreeSetup}
                   newThreadOpen={draftPresented()}
                   hasDraft={newThread.hasContent()}
                   hasRightSidebarContent={hasRightSidebarContent()}
@@ -954,7 +947,6 @@ export default function App() {
                   promptPredictions,
                   harnessCatalog,
                   threadActivity,
-                  worktreeSetup,
                   outOfQuotaTail,
                 }}
                 scopes={{
@@ -993,6 +985,7 @@ export default function App() {
                   onOpenSubagent: openUnifiedSubagent,
                   onSelectThread: selectSubagentThread,
                   onOpenFiles: openFiles,
+                  onOpenSetup: overlays.openWorktreeSetup,
                   onOpenTerminals: openTerminals,
                   onMainClick,
                 }}
@@ -1023,6 +1016,7 @@ export default function App() {
                     onPeekThread={peek.peek}
                     onOpenFiles={(path, byKeyboard) => openFiles(path, null, byKeyboard)}
                     onOpenGit={(tab, byKeyboard) => locationGit.openGit(tab, null, byKeyboard)}
+                    onOpenSetup={overlays.openWorktreeSetup}
                     glide={
                       layout.rightSidebarGliding()
                         ? layout.rightSidebarSlot()
@@ -1043,6 +1037,9 @@ export default function App() {
                 navigation,
                 newThread,
                 locationGit,
+                worktreeSetup,
+                worktreeName: worktreeSetupName,
+                worktreeHostId: worktreeSetupHostId,
                 threadDialogs,
                 settings,
                 attention,

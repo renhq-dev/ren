@@ -453,8 +453,8 @@
       "return:template": 1
     },
     "src/components/design/SetupSpecimens.tsx": {
-      "jsx:Button:jsx-text": 4,
-      "jsx:Caption:jsx-text": 33,
+      "jsx:Button:jsx-text": 2,
+      "jsx:Caption:jsx-text": 30,
       "jsx:EditorialCommand:jsx-attr:label:literal": 1,
       "jsx:EditorialStatus:jsx-text": 1,
       "jsx:HostSetupCardView:jsx-attr:harnessLabel:literal": 1,
@@ -474,14 +474,16 @@
       "jsx:TimelineSignInCard:jsx-attr:diagnostic:literal": 1,
       "jsx:TimelineSignInCard:jsx-attr:harnessLabel:literal": 1,
       "literal": 8,
-      "prop:command:literal": 6,
+      "prop:baseRef:literal": 1,
+      "prop:caption:literal": 4,
+      "prop:command:literal": 10,
       "prop:detail:literal": 2,
       "prop:error:literal": 2,
       "prop:error:template": 1,
-      "prop:log:literal": 2,
+      "prop:log:literal": 5,
       "prop:serviceCommand:literal": 1,
-      "prop:status:literal": 13,
-      "prop:title:literal": 1,
+      "prop:status:literal": 19,
+      "prop:title:literal": 2,
       "prop:worktreeId:literal": 1
     },
     "src/components/design/StatesSection.tsx": {
@@ -558,22 +560,17 @@
       "jsx:Section:jsx-attr:title:literal": 1,
       "jsx:Shimmer:literal": 1,
       "jsx:span:jsx-text": 6,
-      "jsx:Specimen:jsx-attr:note:literal": 10,
-      "jsx:Specimen:jsx-attr:source:literal": 11,
-      "jsx:Specimen:jsx-attr:title:literal": 12,
+      "jsx:Specimen:jsx-attr:note:literal": 9,
+      "jsx:Specimen:jsx-attr:source:literal": 10,
+      "jsx:Specimen:jsx-attr:title:literal": 11,
       "jsx:StatusRow:jsx-attr:label:literal": 8,
       "jsx:StatusRow:jsx-attr:tooltip:literal": 1,
       "jsx:Tabs:jsx-attr:aria-label:literal": 2,
       "jsx:textarea:jsx-attr:aria-label:literal": 1,
       "literal": 12,
-      "prop:command:literal": 2,
-      "prop:detail:literal": 1,
       "prop:fileName:literal": 2,
       "prop:label:literal": 7,
-      "prop:log:literal": 2,
-      "prop:status:literal": 4,
-      "prop:title:literal": 1,
-      "prop:worktreeId:literal": 1,
+      "prop:status:literal": 1,
       "template": 9
     },
     "src/components/design/TurnRhythmSpecimen.tsx": {
@@ -635,7 +632,8 @@
     },
     "src/components/rightSidebar/RightSidebar.tsx": {
       "jsx:Keyed:jsx-attr:by:template": 1,
-      "literal": 2
+      "literal": 2,
+      "return:literal": 3
     },
     "src/components/settings/AboutView.tsx": {
       "jsx:Pill:jsx-run": 1,
@@ -790,10 +788,6 @@
     "src/components/thread/ThreadPeekDialog.tsx": {
       "literal": 1
     },
-    "src/components/thread/WorktreeSetupBanner.tsx": {
-      "literal": 4,
-      "prop:disclosureClass:template": 1
-    },
     "src/components/timeline/DirectoryView.tsx": {
       "jsx:span:literal": 1
     },
@@ -858,9 +852,6 @@
     "src/components/timeline/TimelineSearchBar.tsx": {
       "literal": 2
     },
-    "src/components/timeline/timelineSearchView.ts": {
-      "literal": 1
-    },
     "src/components/timeline/timelineViewport.ts": {
       "literal": 1,
       "return:arrivalFor:literal": 1
@@ -878,7 +869,7 @@
       "literal": 1
     },
     "src/components/topBar/RightSidebarButton.tsx": {
-      "return:literal": 2
+      "return:literal": 7
     },
     "src/components/topBar/topBarControls.tsx": {
       "jsx:path:jsx-attr:d:literal": 2,
@@ -1218,7 +1209,7 @@
       "literal": 2
     },
     "src/lib/interaction/inputGuards.ts": {
-      "literal": 3
+      "literal": 4
     },
     "src/lib/interaction/keyboardShortcuts.ts": {
       "literal": 1,
@@ -1298,7 +1289,8 @@
       "prop:action:literal": 3
     },
     "src/lib/locations/worktreeSetup.ts": {
-      "return:template": 1
+      "return:template": 2,
+      "template": 1
     },
     "src/lib/media/directoryPreview.ts": {
       "template": 1
@@ -1675,7 +1667,7 @@
       "return:template": 1
     },
     "src/lib/timeline/timelineEffects.ts": {
-      "literal": 2,
+      "literal": 1,
       "return:literal": 1
     },
     "src/lib/timeline/timelineReconcile.ts": {

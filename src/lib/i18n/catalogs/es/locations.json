@@ -143,7 +143,6 @@
   "locations.setup.failedCommandDetail": "Se detuvo al ejecutar {command}.",
   "locations.setup.failedDetail": "No se pudo completar la configuración del worktree.",
   "locations.setup.failedTitle": "Falló la configuración del worktree",
-  "locations.setup.rerunAction": "Volver a ejecutar configuración",
   "locations.setup.runAction": "Ejecutar configuración",
   "locations.setup.runningTitle": "Configurando worktree…",
   "locations.worktree.choice.pr": "PR #{number}",

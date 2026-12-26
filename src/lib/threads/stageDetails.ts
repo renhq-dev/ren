@@ -7,6 +7,7 @@ import {
   type LocationGitStore,
   type RightSidebarView,
 } from "../git/locationGitStore";
+import type { WorktreeSetupStore } from "../locations/worktreeSetup";
 import { isPrWatchWork } from "../prWatch/prWatchDetails";
 import type { PrWatchStore } from "../prWatch/prWatchStore";
 import type { StageSwitch } from "../timeline/stageSwitch";
@@ -20,7 +21,7 @@ interface StageInstructionsView {
 }
 
 interface RightSidebarStateOptions {
-  stage: Pick<StageSwitch, "createHeld">;
+  stage: Pick<StageSwitch, "createHeld"> & Partial<Pick<StageSwitch, "holding">>;
   thread: Accessor<RenAgent | null>;
   shown: Accessor<boolean>;
   locationGit: Pick<
@@ -31,13 +32,23 @@ interface RightSidebarStateOptions {
   relations: ThreadRelations;
   instructions: StageInstructionsView;
   prWatch: Accessor<Pick<PrWatchStore, "hostState"> | null>;
+  worktreeSetup?: WorktreeSetupStore;
 }
 
-export type RightSidebarState = ReturnType<typeof createRightSidebarState>["rightSidebar"];
+export interface RightSidebarState {
+  view: RightSidebarView;
+  activity: ThreadActivityStore;
+  worktreeSetup?: WorktreeSetupStore | undefined;
+  host: ReturnType<LocationGitStore["host"]> extends infer H ? Accessor<H> : never;
+  remote: Accessor<boolean>;
+  draft: LocationGitStore["draft"];
+  draftTarget: LocationGitStore["draftTarget"];
+}
 
 export function createRightSidebarState(options: RightSidebarStateOptions) {
   const { locationGit, activity, instructions } = options;
   const { createHeld } = options.stage;
+  const holding = () => options.stage.holding?.() ?? false;
   const next = createRightSidebarView({
     location: locationGit.location,
     diff: locationGit.locationDiff,
@@ -87,12 +98,28 @@ export function createRightSidebarState(options: RightSidebarStateOptions) {
     stopWork: activity.stopWork,
     clearStopError: activity.clearStopError,
   };
+  const heldWorktreeSetup: WorktreeSetupStore | undefined = options.worktreeSetup
+    ? {
+        worktreeId: createHeld(options.worktreeSetup.worktreeId),
+        state: createHeld(options.worktreeSetup.state),
+        folded: createHeld(options.worktreeSetup.folded),
+        starting: createHeld(options.worktreeSetup.starting),
+        rerunError: createHeld(options.worktreeSetup.rerunError),
+        dismiss: () => {
+          if (!holding()) options.worktreeSetup?.dismiss();
+        },
+        rerun: async () => {
+          if (!holding()) await options.worktreeSetup?.rerun();
+        },
+      }
+    : undefined;
 
   return {
     settled,
     rightSidebar: {
       view,
       activity: shownActivity,
+      worktreeSetup: heldWorktreeSetup,
       host: createHeld(locationGit.host),
       remote: createHeld(locationGit.remote),
       draft: createHeld(locationGit.draft),

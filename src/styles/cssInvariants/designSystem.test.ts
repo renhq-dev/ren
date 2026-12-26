@@ -154,7 +154,6 @@ const BACKDROP_ANCESTOR_CLASSES: Readonly<Record<string, ReadonlySet<string>>> =
   "src/components/timeline/TimelineSearchBar.module.css": new Set([".bar"]),
   "src/components/ui/TooltipHost.module.css": new Set([".positioner", ".tooltip"]),
   "src/components/ui/LinkPreview.module.css": new Set([".preview"]),
-  "src/components/thread/WorktreeSetupBanner.module.css": new Set([".banner"]),
 };
 
 function findSelectedRailRowOffenders(rules: readonly Rule[]): string[] {

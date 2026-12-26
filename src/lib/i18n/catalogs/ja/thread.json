@@ -63,16 +63,14 @@
   "thread.subagent.loadError": "サブエージェントを読み込めませんでした",
   "thread.subagent.loading": "サブエージェントを読み込み中",
   "thread.subagent.messagesFrom": "{title} のメッセージ",
+  "thread.worktreeSetup.closeLabel": "ワークツリー設定を閉じる",
   "thread.worktreeSetup.commandsSource": "ren.json のコマンド",
   "thread.worktreeSetup.dismiss": "非表示にする",
   "thread.worktreeSetup.dismissLabel": "セットアップ状況を非表示にする",
   "thread.worktreeSetup.exitCode": "終了コード {code}",
   "thread.worktreeSetup.failed": "失敗",
-  "thread.worktreeSetup.hideLog": "セットアップログを隠す",
   "thread.worktreeSetup.logLabel": "セットアップログ",
   "thread.worktreeSetup.regionLabel": "ワークツリーのセットアップ",
-  "thread.worktreeSetup.rerun": "セットアップを再実行",
   "thread.worktreeSetup.run": "セットアップを実行",
-  "thread.worktreeSetup.running": "実行中",
-  "thread.worktreeSetup.showLog": "セットアップログを表示"
+  "thread.worktreeSetup.running": "実行中"
 }

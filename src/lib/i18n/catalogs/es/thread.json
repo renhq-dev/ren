@@ -63,16 +63,14 @@
   "thread.subagent.loadError": "No se pudo cargar el subagente",
   "thread.subagent.loading": "Cargando subagente",
   "thread.subagent.messagesFrom": "Mensajes de {title}",
+  "thread.worktreeSetup.closeLabel": "Cerrar configuración del worktree",
   "thread.worktreeSetup.commandsSource": "Comandos de ren.json",
   "thread.worktreeSetup.dismiss": "Ocultar",
   "thread.worktreeSetup.dismissLabel": "Ocultar estado de configuración",
   "thread.worktreeSetup.exitCode": "Salida {code}",
   "thread.worktreeSetup.failed": "Falló",
-  "thread.worktreeSetup.hideLog": "Ocultar registro de configuración",
   "thread.worktreeSetup.logLabel": "Registro de configuración",
   "thread.worktreeSetup.regionLabel": "Configuración del worktree",
-  "thread.worktreeSetup.rerun": "Volver a ejecutar configuración",
   "thread.worktreeSetup.run": "Ejecutar configuración",
-  "thread.worktreeSetup.running": "En ejecución",
-  "thread.worktreeSetup.showLog": "Mostrar registro de configuración"
+  "thread.worktreeSetup.running": "En ejecución"
 }

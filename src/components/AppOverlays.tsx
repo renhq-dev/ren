@@ -17,6 +17,7 @@ import {
   queryComposerInput,
 } from "../lib/interaction/focusHandoff";
 import { buildNewThreadCatalog } from "../lib/locations/locationCatalog";
+import type { WorktreeSetupStore } from "../lib/locations/worktreeSetup";
 import { fileReadHostId, type FileOrigin } from "../lib/media/filePreview";
 import type { AppUpdatesStore } from "../lib/platform/appUpdates";
 import type { ReleaseMetadata } from "../lib/platform/changelog";
@@ -45,6 +46,7 @@ import { QuickSwitcher } from "./sidebar/QuickSwitcher";
 import { TerminalDialog, type TerminalConnectionState } from "./terminals/TerminalDialog";
 import { ArchiveWarningDialogHost } from "./thread/ArchiveWarningDialog";
 import { ThreadPeekDialog, type ThreadPeekSummary } from "./thread/ThreadPeekDialog";
+import { WorktreeSetupDialog } from "./thread/WorktreeSetupDialog";
 import { FilePreviewDialog } from "./timeline/FilePreviewDialog";
 import { VisualDialog } from "./timeline/VisualDialog";
 import { ContextMenuHost } from "./ui/ContextMenu";
@@ -67,6 +69,9 @@ interface AppOverlaysShell {
   navigation: ThreadNavigation;
   newThread: NewThreadStore;
   locationGit: LocationGitStore;
+  worktreeSetup?: WorktreeSetupStore;
+  worktreeName?: Accessor<string | null>;
+  worktreeHostId?: Accessor<string | undefined>;
   threadDialogs: ThreadDialogs;
   settings: SettingsController;
   attention: ThreadAttention;
@@ -351,6 +356,14 @@ export function AppOverlays(props: AppOverlaysProps) {
     harnessCatalog().refresh();
     await Promise.allSettled([daemon().profiles.refresh(), usage().refreshAll()]);
   };
+  const worktreeSetupReturnFocus = () => {
+    const origin = props.shell.overlays.worktreeSetupReturnFocus();
+    if (origin?.isConnected) return origin;
+    const rightAside = props.shell.layout.rightAside();
+    const trigger = rightAside?.querySelector<HTMLElement>("[data-worktree-setup-trigger]");
+    if (trigger?.isConnected) return trigger;
+    return document.querySelector<HTMLElement>('[data-focus-key="right-sidebar"]');
+  };
 
   return (
     <>
@@ -420,6 +433,20 @@ export function AppOverlays(props: AppOverlaysProps) {
         onViewChange={props.shell.locationGit.setChangesView}
         onClose={props.shell.locationGit.closeChanges}
       />
+      <Show when={props.shell.worktreeSetup}>
+        {(setup) => (
+          <WorktreeSetupDialog
+            open={props.shell.overlays.worktreeSetupOpen()}
+            setup={setup()}
+            worktreeName={props.shell.worktreeName?.() ?? null}
+            hostId={props.shell.worktreeHostId?.()}
+            isMobile={props.shell.layout.isMobile()}
+            byKeyboard={props.shell.overlays.worktreeSetupByKeyboard()}
+            getReturnFocusEl={worktreeSetupReturnFocus}
+            onClose={props.shell.overlays.closeWorktreeSetup}
+          />
+        )}
+      </Show>
       <TerminalDialog
         store={props.shell.threadDialogs.terminals}
         connection={terminalConnection}

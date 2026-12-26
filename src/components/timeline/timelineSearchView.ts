@@ -23,8 +23,7 @@ import type { TimelineBlock } from "../../lib/timeline/turns";
 const SEARCH_MAX_RANGES = 4000;
 const SEARCH_REPAINT_MS = 120;
 const SEARCH_REVEAL_GAP_PX = 16;
-const TOP_OVERLAY_SELECTOR =
-  "[data-worktree-setup]:not([inert]), [data-floating-notice]:not([inert])";
+const TOP_OVERLAY_SELECTOR = "[data-floating-notice]:not([inert])";
 
 export function measureTopOverlaysBottom(
   scrollEl: HTMLElement,

@@ -139,7 +139,6 @@
   "locations.setup.failedCommandDetail": "{command} の実行中に停止しました。",
   "locations.setup.failedDetail": "ワークツリーのセットアップを完了できませんでした。",
   "locations.setup.failedTitle": "ワークツリーのセットアップに失敗しました",
-  "locations.setup.rerunAction": "セットアップを再実行",
   "locations.setup.runAction": "セットアップを実行",
   "locations.setup.runningTitle": "ワークツリーをセットアップ中…",
   "locations.worktree.choice.pr": "PR #{number}",

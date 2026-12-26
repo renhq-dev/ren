@@ -545,10 +545,6 @@
   --notice-shift: 50px;
 }
 
-.mainWrap[data-setup-banner] {
-  --setup-shift: 56px;
-}
-
 .dragBand {
   position: absolute;
   top: 0;

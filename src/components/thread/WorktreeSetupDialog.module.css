@@ -1,0 +1,118 @@
+.bodyFrame {
+  composes: focusFrame from "../../styles/scroll.module.css";
+}
+
+.body {
+  composes: body from "../../styles/scroll.module.css";
+  composes: focusPane from "../../styles/scroll.module.css";
+  touch-action: pan-y;
+  padding: var(--space-4) var(--pad-surface-x) var(--space-5);
+}
+
+.bodySafeBottom {
+  padding-bottom: calc(var(--space-5) + var(--reading-safe-bottom, 0px));
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-prose-leading);
+  letter-spacing: var(--text-sm-tracking);
+  color: var(--text-secondary);
+}
+
+.detail {
+  margin: 0;
+  color: var(--text-secondary);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.sectionLabel {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--text-muted);
+}
+
+.blockedCommands {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  list-style: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-surface);
+}
+
+.blockedCommand {
+  min-width: 0;
+}
+
+.commandList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.command {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.commandHeader {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.commandGlyph {
+  composes: firstLineIcon from "../../styles/layout.module.css";
+  width: 14px;
+}
+
+.commandText {
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.outputWell {
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape, round);
+  background: var(--bg-surface);
+}
+
+.output {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-leading);
+  letter-spacing: 0;
+  color: var(--text-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.footer {
+  padding-bottom: calc(10px + var(--reading-safe-bottom, 0px));
+}

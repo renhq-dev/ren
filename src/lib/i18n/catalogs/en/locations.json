@@ -582,7 +582,6 @@
   },
   "locations.setup.failedDetail": "Worktree setup couldn't finish.",
   "locations.setup.failedTitle": "Worktree setup failed",
-  "locations.setup.rerunAction": "Rerun setup",
   "locations.setup.runAction": "Run setup",
   "locations.setup.runningTitle": "Setting up worktree…",
   "locations.worktree.choice.pr": {

@@ -32,7 +32,6 @@ import {
   focusFirstAvailable,
 } from "../lib/interaction/focusHandoff";
 import { createKeyedSignal } from "../lib/interaction/reactive";
-import type { WorktreeSetupStore } from "../lib/locations/worktreeSetup";
 import { createPresence, PRESENCE_EXIT_MS } from "../lib/motion/presence";
 import { chromeDragRegion } from "../lib/platform/platform";
 import { bindWheelPassthrough } from "../lib/platform/wheelPassthrough";
@@ -62,7 +61,6 @@ import type { StageSwitch } from "../lib/timeline/stageSwitch";
 import type { WorkingStatus } from "../lib/timeline/turnStatus";
 import { AppNewThreadStage } from "./AppNewThreadStage";
 import { Composer, type ComposerHandle } from "./composer/Composer";
-import { WorktreeSetupBanner } from "./thread/WorktreeSetupBanner";
 import type { createOutOfQuotaTail } from "./timeline/OutOfQuotaTail";
 import type { WaitingActions } from "./timeline/StatusRow";
 import { Timeline, type TimelineHandle } from "./timeline/Timeline";
@@ -104,7 +102,6 @@ interface AppMainStageStores {
   promptPredictions: PromptPredictionsStore;
   harnessCatalog: HarnessCatalogSync;
   threadActivity: ThreadActivityStore;
-  worktreeSetup: WorktreeSetupStore;
   outOfQuotaTail: OutOfQuotaTail;
 }
 
@@ -150,6 +147,7 @@ interface AppMainStageActions {
   ) => void;
   onSelectThread: (threadId: string, handOff?: boolean) => void;
   onOpenFiles: (path: string, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
+  onOpenSetup: (returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   onOpenTerminals: (returnFocusEl: HTMLElement, byKeyboard?: boolean) => void;
   onMainClick: (e: MouseEvent) => void;
 }
@@ -448,7 +446,6 @@ export function AppMainStage(props: AppMainStageProps) {
       data-top-bar-title={props.view.topBar()?.title ? "" : undefined}
       data-notice-below-bar={noticeBelowBar() ? "" : undefined}
       data-search-open={searchPresence.mounted() ? "" : undefined}
-      data-setup-banner={props.notices.setupBannerOpen() ? "" : undefined}
       onClick={(e) => props.actions.onMainClick(e)}
     >
       <Show when={chromeDrag}>
@@ -488,6 +485,7 @@ export function AppMainStage(props: AppMainStageProps) {
                 onPeekThread={props.stores.peek.peek}
                 onOpenGit={props.stores.locationGit.openGit}
                 onOpenFiles={props.actions.onOpenFiles}
+                onOpenSetup={props.actions.onOpenSetup}
                 newThreadOpen={props.view.draftPresented()}
                 hasDraft={props.stores.newThread.hasContent()}
                 hasRightSidebarContent={props.view.hasRightSidebarContent()}
@@ -562,11 +560,6 @@ export function AppMainStage(props: AppMainStageProps) {
                 )}
               </Show>
 
-              <WorktreeSetupBanner
-                setup={props.stores.worktreeSetup}
-                open={props.notices.setupBannerOpen()}
-              />
-
               <Show when={props.view.draftPresented()}>
                 <AppNewThreadStage
                   daemon={props.stores.daemon}
@@ -603,11 +596,7 @@ export function AppMainStage(props: AppMainStageProps) {
                       !props.view.hasBooted() ||
                       props.notices.reconnecting() ||
                       props.stores.daemon.connState() === "error" ||
-                      props.view.hostOffline() ||
-                      (props.notices.setupBannerOpen() &&
-                        (props.stores.worktreeSetup.expanded() ||
-                          props.stores.worktreeSetup.banner()?.status === "blocked" ||
-                          props.stores.worktreeSetup.banner()?.status === "failed"))
+                      props.view.hostOffline()
                     }
                     creating={Boolean(props.stores.newThread.selectedPending())}
                     creatingStatus={creatingStatus()}

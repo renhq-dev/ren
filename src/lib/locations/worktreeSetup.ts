@@ -18,20 +18,26 @@ export type { WorktreeSetupSnapshot };
 
 type WorktreeSetupCommand = WorktreeSetupSnapshot["detail"]["commands"][number];
 
-interface WorktreeSetupBannerState {
+export interface WorktreeSetupState {
   status: WorktreeSetupSnapshot["status"];
   title: string;
   badge: string | null;
+  compactBadge: string | null;
   detail: string | null;
+  previewCommand: string | null;
   commands: WorktreeSetupCommand[];
   error: string | null;
-  rerunLabel: string | null;
+  canRun: boolean;
 }
 
-export const FINISHED_LINGER_MS = 6000;
+const ANSI_ESCAPE_RE = new RegExp(
+  `${String.fromCharCode(0x1b)}(?:\\[[0-9;?]*[ -/]*[@-~]|\\][^${String.fromCharCode(0x07)}${String.fromCharCode(0x1b)}]*(?:${String.fromCharCode(0x07)}|${String.fromCharCode(0x1b)}\\\\))`,
+  "g",
+);
 
 export function cleanSetupLog(log: string | undefined): string {
   return (log ?? "")
+    .replace(ANSI_ESCAPE_RE, "")
     .replace(/\r\n/g, "\n")
     .split("\n")
     .map((line) => line.slice(line.lastIndexOf("\r") + 1))
@@ -47,15 +53,29 @@ function formatBlockedSource(source: WorktreeSetupSnapshot["blockedSource"]): st
   return repo ?? num;
 }
 
+function formatCompactBlockedSource(source: WorktreeSetupSnapshot["blockedSource"]): string | null {
+  if (!source) return null;
+  if (typeof source.number === "number") return `#${source.number}`;
+  return source.headRepository.trim() || null;
+}
+
 export function describeWorktreeSetup(
   snapshot: WorktreeSetupSnapshot | null,
   context: { reran: boolean },
   translator: Translator = i18n(),
-): WorktreeSetupBannerState | null {
+): WorktreeSetupState | null {
   if (!snapshot) return null;
   const { status, error } = snapshot;
   const { commands } = snapshot.detail;
-  const base = { status, badge: null as string | null, commands, error, rerunLabel: null };
+  const base = {
+    status,
+    badge: null as string | null,
+    compactBadge: null as string | null,
+    previewCommand: null as string | null,
+    commands,
+    error,
+    canRun: false,
+  };
   if (status === "running") {
     if (commands.length === 0 && !context.reran) return null;
     const current = commands.find((c) => c.status === "running") ?? commands.at(-1);
@@ -63,12 +83,16 @@ export function describeWorktreeSetup(
       ...base,
       title: translator.t("locations.setup.runningTitle"),
       detail: current?.command ?? null,
+      previewCommand: current?.command ?? null,
     };
   }
   if (status === "completed") {
-    return context.reran
-      ? { ...base, title: translator.t("locations.setup.completedTitle"), detail: null }
-      : null;
+    if (commands.length === 0 && !error) return null;
+    return {
+      ...base,
+      title: translator.t("locations.setup.completedTitle"),
+      detail: null,
+    };
   }
   if (status === "blocked") {
     const sourceBadge = formatBlockedSource(snapshot.blockedSource);
@@ -76,10 +100,12 @@ export function describeWorktreeSetup(
       ...base,
       title: translator.t("locations.setup.blockedTitle"),
       badge: sourceBadge,
+      compactBadge: formatCompactBlockedSource(snapshot.blockedSource),
       detail: sourceBadge
         ? translator.t("locations.setup.blockedExternalForkDetail")
         : translator.t("locations.setup.blockedDetail"),
-      rerunLabel: translator.t("locations.setup.runAction"),
+      previewCommand: commands[0]?.command ?? null,
+      canRun: true,
     };
   }
   const failed = commands.find((c) => c.status === "failed");
@@ -91,10 +117,11 @@ export function describeWorktreeSetup(
     ...base,
     title: translator.t("locations.setup.failedTitle"),
     badge: exitBadge,
+    compactBadge: exitBadge,
     detail: failed
       ? translator.t("locations.setup.failedCommandDetail", { command: failed.command })
       : translator.t("locations.setup.failedDetail"),
-    rerunLabel: translator.t("locations.setup.rerunAction"),
+    previewCommand: failed?.command ?? null,
   };
 }
 
@@ -110,7 +137,6 @@ export function createWorktreeSetupStore(options: {
   const [reran, setReran] = createSignal(false);
   const [starting, setStarting] = createSignal(false);
   const [rerunError, setRerunError] = createSignal<string | null>(null);
-  const [wantsLog, setExpanded] = createSignal(false);
   const [observeEpoch, setObserveEpoch] = createSignal(0);
   const [dismissed, setDismissed] = createSignal<ReadonlyMap<string, string>>(new Map());
 
@@ -135,7 +161,6 @@ export function createWorktreeSetupStore(options: {
         setReran(false);
         setStarting(false);
         setRerunError(null);
-        setExpanded(false);
       }),
     ),
   );
@@ -161,32 +186,22 @@ export function createWorktreeSetupStore(options: {
   const dismiss = () => {
     const worktreeId = options.worktreeId();
     const status = snapshot()?.status;
-    if (!worktreeId || !status) return;
-    batch(() => {
-      setDismissal(worktreeId, status);
-      setReran(false);
-      setExpanded(false);
-    });
+    if (!worktreeId || (status !== "failed" && status !== "blocked")) return;
+    setDismissal(worktreeId, status);
   };
 
-  const banner = createMemo(() => {
+  const state = createMemo(() => {
     const current = snapshot();
-    const worktreeId = options.worktreeId();
-    if (!current || !worktreeId || dismissed().get(worktreeId) === current.status) return null;
+    if (!current || !options.worktreeId()) return null;
     return describeWorktreeSetup(current, { reran: reran() }, i18n());
   });
 
-  const expanded = () => {
-    const current = banner();
-    return (
-      wantsLog() && current !== null && (current.commands.length > 0 || Boolean(current.error))
-    );
-  };
-
-  createEffect(() => {
-    if (banner()?.status !== "completed" || expanded()) return;
-    const timer = setTimeout(() => setReran(false), FINISHED_LINGER_MS);
-    onCleanup(() => clearTimeout(timer));
+  const folded = createMemo(() => {
+    const current = state();
+    const worktreeId = options.worktreeId();
+    if (!current || !worktreeId) return false;
+    if (current.status !== "failed" && current.status !== "blocked") return false;
+    return dismissed().get(worktreeId) === current.status;
   });
 
   const rerun = async () => {
@@ -198,7 +213,6 @@ export function createWorktreeSetupStore(options: {
       setStarting(true);
       setRerunError(null);
       setReran(true);
-      setExpanded(false);
       setDismissal(worktreeId, null);
     });
     try {
@@ -217,11 +231,10 @@ export function createWorktreeSetupStore(options: {
 
   return {
     worktreeId: options.worktreeId,
-    banner,
+    state,
+    folded,
     starting,
     rerunError,
-    expanded,
-    setExpanded,
     dismiss,
     rerun,
   };

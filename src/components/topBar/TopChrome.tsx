@@ -31,6 +31,7 @@ interface TopChromeProps {
   onPeekThread?: (threadId: string) => void;
   onOpenGit: (tab: GitTab, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   onOpenFiles: (path: string, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
+  onOpenSetup?: ((returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void) | undefined;
   newThreadOpen: boolean;
   hasDraft?: boolean;
   hasRightSidebarContent: boolean;
@@ -144,6 +145,7 @@ export function TopChrome(props: TopChromeProps) {
           onPeekThread={props.onPeekThread}
           onOpenGit={props.onOpenGit}
           onOpenFiles={props.onOpenFiles}
+          onOpenSetup={props.onOpenSetup}
           thread={props.thread}
           sameWorktreeThreads={props.sameWorktreeThreads}
           docked={layout.rightSidebarSlot()}

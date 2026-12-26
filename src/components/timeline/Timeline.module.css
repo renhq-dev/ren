@@ -48,10 +48,7 @@
 .scroll {
   composes: body from "../../styles/scroll.module.css";
   composes: focusPane from "../../styles/scroll.module.css";
-  --timeline-pad-top: max(
-    calc(var(--space-4) + var(--bar-inset, 0px)),
-    calc(var(--space-4) + var(--timeline-setup-pad, 0px))
-  );
+  --timeline-pad-top: calc(var(--space-4) + var(--bar-inset, 0px));
   position: relative;
   isolation: isolate;
   scrollbar-gutter: stable both-edges;
@@ -63,10 +60,7 @@
 }
 
 .scroll[data-search-pad] {
-  --timeline-pad-top: max(
-    calc(var(--space-4) + var(--bar-inset, 0px) + 52px),
-    calc(var(--space-4) + var(--timeline-setup-pad, 0px))
-  );
+  --timeline-pad-top: calc(var(--space-4) + var(--bar-inset, 0px) + 52px);
 }
 
 .scrollAnchored {
@@ -76,11 +70,9 @@
 .column {
   composes: column from "./TranscriptColumn.module.css";
   --timeline-pad-top: 0px;
-  --timeline-setup-pad: 0px;
   --timeline-clearance: 0px;
   --notice-top: 0px;
   --notice-shift: 0px;
-  --setup-shift: 0px;
 }
 
 .columnHidden {
@@ -117,7 +109,7 @@
 
 .noticeWrap {
   position: absolute;
-  top: calc(var(--notice-top, var(--space-2)) + var(--notice-shift, 0px) + var(--setup-shift, 0px));
+  top: calc(var(--notice-top, var(--space-2)) + var(--notice-shift, 0px));
   left: var(--space-4);
   right: var(--space-4);
   z-index: var(--z-notice);

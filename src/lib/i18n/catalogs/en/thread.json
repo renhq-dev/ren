@@ -108,6 +108,7 @@
       }
     }
   },
+  "thread.worktreeSetup.closeLabel": "Close worktree setup",
   "thread.worktreeSetup.commandsSource": "Commands from ren.json",
   "thread.worktreeSetup.dismiss": "Dismiss",
   "thread.worktreeSetup.dismissLabel": "Dismiss setup status",
@@ -122,11 +123,8 @@
     }
   },
   "thread.worktreeSetup.failed": "Failed",
-  "thread.worktreeSetup.hideLog": "Hide setup log",
   "thread.worktreeSetup.logLabel": "Setup log",
   "thread.worktreeSetup.regionLabel": "Worktree setup",
-  "thread.worktreeSetup.rerun": "Rerun setup",
   "thread.worktreeSetup.run": "Run setup",
-  "thread.worktreeSetup.running": "Running",
-  "thread.worktreeSetup.showLog": "Show setup log"
+  "thread.worktreeSetup.running": "Running"
 }

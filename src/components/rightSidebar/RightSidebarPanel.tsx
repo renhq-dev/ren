@@ -31,6 +31,7 @@ export interface RightSidebarContentProps {
   onPeekThread?: ((threadId: string) => void) | undefined;
   onOpenGit: (tab: GitTab, byKeyboard?: boolean) => void;
   onOpenFiles: (path: string, byKeyboard?: boolean) => void;
+  onOpenSetup?: ((returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void) | undefined;
 }
 
 export function RightSidebarContent(props: RightSidebarContentProps) {
@@ -43,6 +44,7 @@ export function RightSidebarContent(props: RightSidebarContentProps) {
   const draftTarget = createMemo(() => (props.thread ? null : rightSidebar.draftTarget()));
   const onOpenGit = createMemo(() => props.onOpenGit);
   const onOpenFiles = createMemo(() => props.onOpenFiles);
+  const onOpenSetup = createMemo(() => props.onOpenSetup);
 
   return (
     <Show
@@ -60,6 +62,7 @@ export function RightSidebarContent(props: RightSidebarContentProps) {
         remote={rightSidebar.remote()}
         view={rightSidebar.view}
         activity={rightSidebar.activity}
+        worktreeSetup={rightSidebar.worktreeSetup}
         held={props.held}
         sameWorktreeThreads={props.sameWorktreeThreads}
         worktreeBase={worktreeBase()}
@@ -72,6 +75,7 @@ export function RightSidebarContent(props: RightSidebarContentProps) {
         onPeekThread={props.onPeekThread}
         onOpenGit={(git, byKeyboard) => onOpenGit()(git, byKeyboard)}
         onOpenFiles={(path, byKeyboard) => onOpenFiles()(path, byKeyboard)}
+        onOpenSetup={(returnFocusEl, byKeyboard) => onOpenSetup()?.(returnFocusEl, byKeyboard)}
       />
     </Show>
   );
@@ -94,6 +98,7 @@ interface RightSidebarPanelProps {
   onPeekThread?: (threadId: string) => void;
   onOpenGit: (tab: GitTab, byKeyboard?: boolean) => void;
   onOpenFiles: (path: string, byKeyboard?: boolean) => void;
+  onOpenSetup?: (returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   glide: "in" | "out" | undefined;
   onClick: (e: MouseEvent) => void;
 }
@@ -125,6 +130,7 @@ export function RightSidebarPanel(props: RightSidebarPanelProps) {
         onPeekThread={props.onPeekThread}
         onOpenGit={props.onOpenGit}
         onOpenFiles={props.onOpenFiles}
+        onOpenSetup={props.onOpenSetup}
       />
     </aside>
   );

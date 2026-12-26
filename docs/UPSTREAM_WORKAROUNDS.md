@@ -43,7 +43,7 @@ Each note has one home, and other docs link to it instead of repeating it.
 - **Symptom:** WebKit 27.3 offsets the backdrop clip mask of a superellipse surface when `backdrop-filter` and `box-shadow` share one layer.
 - **Upstream:** [WebKit 336500](https://bugs.webkit.org/show_bug.cgi?id=336500), related to [322509](https://bugs.webkit.org/show_bug.cgi?id=322509)
 - **Workaround:** Non-pill `superellipse(1.55)` glass puts the drop shadow on the host (or a fading `::before`, or `SplitDialog`'s `.window::after`), the blur on a shadow-free backing `<span>`, and the bevel on `::before`.
-- **Files:** `src/styles/tokens.css`, `src/components/composer/Composer.module.css`, `src/components/composer/QueueBar.module.css`, `src/components/thread/WorktreeSetupBanner.module.css`, `src/components/ui/LinkPreview.module.css`, `src/components/ui/Overlay.module.css`, `src/components/ui/SearchField.module.css`, `src/components/ui/SplitDialog.module.css`, `src/components/ui/States.module.css`, `src/components/ui/TooltipHost.module.css`
+- **Files:** `src/styles/tokens.css`, `src/components/composer/Composer.module.css`, `src/components/composer/QueueBar.module.css`, `src/components/ui/LinkPreview.module.css`, `src/components/ui/Overlay.module.css`, `src/components/ui/SearchField.module.css`, `src/components/ui/SplitDialog.module.css`, `src/components/ui/States.module.css`, `src/components/ui/TooltipHost.module.css`
 - **Guard:** `src/styles/cssInvariants.test.ts`
 - **Removable when:** Bug `336500` is fixed in every supported Safari, iOS, and iPadOS release.
 

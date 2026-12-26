@@ -3,7 +3,6 @@ import composer from "../composer/Composer.module.css";
 import { ComposerAttachments } from "../composer/ComposerAttachments";
 import { PromptCard } from "../composer/PromptCard";
 import { QueueBar } from "../composer/QueueBar";
-import { WorktreeSetupBanner } from "../thread/WorktreeSetupBanner";
 import { ImageLightbox, type LightboxGallery } from "../ui/ImageLightbox";
 import { Markdown } from "../ui/Markdown";
 import { Shimmer } from "../ui/Shimmer";
@@ -18,7 +17,6 @@ import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { createContentClicks } from "../../lib/shell/contentClicks";
 import { composerPlaceholder } from "../../lib/composer/prompts";
 import { createStepsGroupOpenState } from "../../lib/timeline/stepsGroupOpen";
-import type { WorktreeSetupStore } from "../../lib/locations/worktreeSetup";
 import { buildThreadNameMap, sameThreadNames } from "../../lib/daemon/threads";
 import {
   assistantReply,
@@ -251,33 +249,6 @@ const QUEUE_COUNTS = [
   { id: "4", label: "4" },
 ];
 
-const SETUP_BANNER = {
-  status: "running" as const,
-  title: "Setting up worktree",
-  badge: null,
-  detail: "pnpm install",
-  commands: [
-    {
-      index: 1,
-      command: "git submodule update --init",
-      cwd: "/w",
-      log: "Submodule path 'vendor/sdk': checked out 4f2c9e1",
-      status: "completed" as const,
-      exitCode: 0,
-    },
-    {
-      index: 2,
-      command: "pnpm install --frozen-lockfile",
-      cwd: "/w",
-      log: "Lockfile is up to date, resolution step is skipped\nProgress: resolved 812, reused 812, downloaded 0, added 812\nDone in 6.4s",
-      status: "running" as const,
-      exitCode: null,
-    },
-  ],
-  error: null,
-  rerunLabel: null,
-};
-
 export function TimelineSection() {
   const copy = useCopy();
   const [singleRunningOpen, setSingleRunningOpen] = createSignal(true);
@@ -450,17 +421,6 @@ export function TimelineSection() {
       setQueueStart((start) => start + 1);
       setQueueCount((count) => Math.max(0, count - 1));
     });
-  };
-  const [setupExpanded, setSetupExpanded] = createSignal(true);
-  const setup: WorktreeSetupStore = {
-    worktreeId: () => "design-worktree",
-    banner: () => SETUP_BANNER,
-    starting: () => false,
-    rerunError: () => null,
-    expanded: setupExpanded,
-    setExpanded: setSetupExpanded,
-    dismiss: () => {},
-    rerun: async () => {},
   };
   const queue = {
     items: queued,
@@ -806,20 +766,6 @@ export function TimelineSection() {
               </div>
             </div>
           </WidthFrame>
-        </div>
-      </Specimen>
-
-      <Specimen
-        title="Worktree setup"
-        source="WorktreeSetupBanner.tsx"
-        note="G4 Smoked glass with the quiet uniform rim, so expanded setup logs stay legible over the scrolling stage."
-        wide
-      >
-        <div class={styles.setupStage} data-host-id="">
-          <div class={styles.setupProse} aria-hidden="true">
-            <Markdown text={MARKDOWN_SAMPLE} />
-          </div>
-          <WorktreeSetupBanner setup={setup} open />
         </div>
       </Specimen>
 

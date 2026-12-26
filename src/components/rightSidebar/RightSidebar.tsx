@@ -26,10 +26,17 @@ import GitCommitHorizontal from "lucide-solid/icons/git-commit-horizontal";
 import GitCompareArrows from "lucide-solid/icons/git-compare-arrows";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import ScrollText from "lucide-solid/icons/scroll-text";
+import Terminal from "lucide-solid/icons/terminal";
+import X from "lucide-solid/icons/x";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import type { Translator } from "../../lib/i18n/messages.ts";
 import { i18n, t } from "../../lib/i18n/runtime";
-import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
+import { focusFirstAvailable, isFocusLost } from "../../lib/interaction/focusHandoff";
+import {
+  blockRepeatedEnter,
+  ignoreHeldKey,
+  isKeyboardActivation,
+} from "../../lib/interaction/inputGuards";
 import { createKeyedSignal } from "../../lib/interaction/reactive";
 import {
   createOpenSnapshot,
@@ -44,6 +51,8 @@ import {
   type RightSidebarView,
 } from "../../lib/git/locationGitStore";
 import type { DraftWorktreeBase } from "../../lib/locations/newThreadSidebar";
+import type { WorktreeSetupStore } from "../../lib/locations/worktreeSetup";
+import { createDelayedPending } from "../../lib/pending";
 import { baseName } from "../../lib/git/gitHistory";
 import { isRemoteHostKey, hostIdFromKey, type HostInfo } from "../../lib/daemon/hostRef";
 import { createOfflineRetryClock } from "../../lib/harnesses/hostScope";
@@ -82,11 +91,14 @@ import { DiffCounts } from "../ui/DiffCounts";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { HostGlyph } from "../ui/HostGlyph";
+import { LiveDot } from "../ui/LiveDot";
 import { LocationKindIcon } from "../ui/LocationKindIcon";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
+import { Pill } from "../ui/Pill";
 import { GitHubMark, GitLabMark } from "./RepoHostMark";
 import { SectionHeader } from "../ui/SectionHeader";
 import { ErrorBanner } from "../ui/States";
+import { StatusDot } from "../ui/StatusDot";
 import {
   ACTIVITY_ROW_SELECTOR,
   ArchivedSubagentRow,
@@ -104,6 +116,7 @@ interface RightSidebarProps {
   remote?: boolean;
   view: RightSidebarView;
   activity: ThreadActivityStore;
+  worktreeSetup?: WorktreeSetupStore | undefined;
   sameWorktreeThreads: readonly SidebarNode[];
   worktreeBase?: DraftWorktreeBase | null;
   draftTarget?: DraftTarget | null;
@@ -122,6 +135,7 @@ interface RightSidebarProps {
   onPeekThread?: ((threadId: string) => void) | undefined;
   onOpenGit: (tab: GitTab, byKeyboard?: boolean) => void;
   onOpenFiles: (path: string, byKeyboard?: boolean) => void;
+  onOpenSetup?: ((returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void) | undefined;
 }
 
 type MetaIcon = (props: {
@@ -464,7 +478,64 @@ export function RightSidebar(props: RightSidebarProps) {
   const onOpenSubagent = createMemo(() => props.onOpenSubagent);
   const onOpenGit = createMemo(() => props.onOpenGit);
   const onOpenFiles = createMemo(() => props.onOpenFiles);
+  const onOpenSetup = createMemo(() => props.onOpenSetup);
   const view = createMemo(() => props.view);
+  const worktreeSetup = createMemo(() => props.worktreeSetup);
+  const setupState = createMemo(() => (props.thread ? (worktreeSetup()?.state() ?? null) : null));
+  const setupFolded = createMemo(() =>
+    props.thread ? (worktreeSetup()?.folded() ?? false) : false,
+  );
+  const setupStarting = createMemo(() =>
+    props.thread ? (worktreeSetup()?.starting() ?? false) : false,
+  );
+  const setupStartingSlow = createDelayedPending(setupStarting);
+  const setupRerunError = createMemo(() =>
+    props.thread ? (worktreeSetup()?.rerunError() ?? null) : null,
+  );
+  const rawSetupRank = createMemo<0 | 1 | 2>(() => {
+    const current = setupState();
+    if (!current) return 0;
+    if (current.status === "failed" || current.status === "blocked") {
+      return setupFolded() ? 1 : 2;
+    }
+    return 1;
+  });
+  const stabilizedSetupCap = createMemo<{
+    active: boolean;
+    resetKey: string;
+    cap: 0 | 1 | 2;
+  }>((prev) => {
+    const active = stabilizeDynamic();
+    const resetKey = orderResetKey();
+    const raw = rawSetupRank();
+    if (!active) return { active: false, resetKey, cap: 2 };
+    if (!prev || !prev.active || prev.resetKey !== resetKey) {
+      return { active: true, resetKey, cap: raw };
+    }
+    return { active: true, resetKey, cap: Math.min(prev.cap, raw) as 0 | 1 | 2 };
+  });
+  const setupDisplayMode = createMemo<"none" | "row" | "card">(() => {
+    const rank = Math.min(rawSetupRank(), stabilizedSetupCap().cap);
+    if (rank === 2) return "card";
+    if (rank === 1) return "row";
+    return "none";
+  });
+  let setupCardEl: HTMLDivElement | undefined;
+  let setupRowEl: HTMLButtonElement | undefined;
+  let setupCardOwnedFocus = false;
+
+  const foldSetupCard = () => {
+    const card = setupCardEl;
+    const owned = Boolean(card?.contains(document.activeElement)) || setupCardOwnedFocus;
+    setupCardOwnedFocus = false;
+    worktreeSetup()?.dismiss();
+    if (owned) {
+      queueMicrotask(() => {
+        if (!isFocusLost(card)) return;
+        focusFirstAvailable([setupRowEl ?? null], { reveal: true });
+      });
+    }
+  };
 
   createEffect(
     on(
@@ -687,6 +758,222 @@ export function RightSidebar(props: RightSidebarProps) {
                     else onOpenFiles()(path);
                   }}
                 />
+              </Show>
+              <Show when={setupDisplayMode() !== "none" ? setupState() : null}>
+                {(setup) => (
+                  <Show
+                    when={setupDisplayMode() === "card"}
+                    fallback={
+                      <BaseButton
+                        ref={(el) => {
+                          setupRowEl = el;
+                          onCleanup(() => {
+                            if (setupRowEl === el) setupRowEl = undefined;
+                          });
+                        }}
+                        class={styles.navRow}
+                        data-worktree-setup-row={setup().status}
+                        data-worktree-setup-trigger=""
+                        onClick={(e) => {
+                          onOpenSetup()?.(e.currentTarget, isKeyboardActivation(e));
+                        }}
+                      >
+                        <span class={styles.gitLead}>
+                          <span class={styles.gitIcon} aria-hidden="true">
+                            <Switch
+                              fallback={
+                                <Terminal size={14} strokeWidth={1.85} aria-hidden="true" />
+                              }
+                            >
+                              <Match when={setup().status === "running"}>
+                                <LiveDot />
+                              </Match>
+                              <Match when={setup().status === "failed"}>
+                                <StatusDot tone="danger" />
+                              </Match>
+                              <Match when={setup().status === "blocked"}>
+                                <StatusDot tone="warn" />
+                              </Match>
+                            </Switch>
+                          </span>
+                          <span class={styles.gitLabel}>
+                            {setup().status === "running"
+                              ? t("rightSidebar.location.settingUp")
+                              : t("rightSidebar.location.setup")}
+                          </span>
+                        </span>
+                        <span class={styles.setupMetaGroup}>
+                          <Show
+                            when={
+                              setup().status === "running"
+                                ? setup().detail
+                                : setup().status === "completed"
+                                  ? t("rightSidebar.location.setupFinished")
+                                  : setup().status === "failed"
+                                    ? t("locations.setup.failedBadge")
+                                    : t("rightSidebar.location.setupBlocked")
+                            }
+                          >
+                            {(meta) => (
+                              <span
+                                class={`${styles.gitMetaText} ${
+                                  setup().status === "running" ? styles.setupMetaMono : ""
+                                }`}
+                                translate={setup().status === "running" ? "no" : undefined}
+                                data-tooltip={meta()}
+                                data-tooltip-overflow="true"
+                              >
+                                {meta()}
+                              </span>
+                            )}
+                          </Show>
+                          <span class={styles.navTrailing}>
+                            <ChevronRight
+                              size={13}
+                              strokeWidth={1.85}
+                              class={`${styles.navArrow ?? ""} ${styles.navChevron ?? ""}`}
+                              aria-hidden="true"
+                            />
+                          </span>
+                        </span>
+                      </BaseButton>
+                    }
+                  >
+                    <div
+                      ref={(el) => {
+                        setupCardEl = el;
+                        onCleanup(() => {
+                          const hadFocus =
+                            el.contains(document.activeElement) || setupCardOwnedFocus;
+                          setupCardOwnedFocus = false;
+                          if (setupCardEl === el) setupCardEl = undefined;
+                          if (hadFocus) {
+                            queueMicrotask(() => {
+                              if (!isFocusLost(el)) return;
+                              focusFirstAvailable([setupRowEl ?? null], { reveal: true });
+                            });
+                          }
+                        });
+                      }}
+                      class={styles.setupCard}
+                      data-worktree-setup-card={setup().status}
+                      data-tone={setup().status === "failed" ? "danger" : "warn"}
+                      onFocusIn={() => {
+                        setupCardOwnedFocus = true;
+                      }}
+                      onFocusOut={(e) => {
+                        const next = e.relatedTarget;
+                        if (!(next instanceof Node) || !setupCardEl?.contains(next)) {
+                          setupCardOwnedFocus = false;
+                        }
+                      }}
+                    >
+                      <div class={styles.setupCardHeader}>
+                        <div class={styles.setupCardTitleWrap}>
+                          <StatusDot
+                            tone={setup().status === "failed" ? "danger" : "warn"}
+                            class={styles.setupCardDot}
+                          />
+                          <span class={styles.setupCardTitle}>
+                            {setup().status === "failed"
+                              ? t("rightSidebar.location.setupFailed")
+                              : t("locations.setup.blockedTitle")}
+                          </span>
+                        </div>
+                        <div class={styles.setupCardTrailing}>
+                          <Show when={setup().compactBadge}>
+                            {(badge) => (
+                              <Pill
+                                size="xs"
+                                tone={setup().status === "failed" ? "danger" : "warn"}
+                                class={styles.setupCardBadge}
+                                translate={setup().status === "blocked" ? "no" : undefined}
+                                data-tooltip={
+                                  setup().status === "blocked"
+                                    ? (setup().badge ?? undefined)
+                                    : undefined
+                                }
+                              >
+                                {badge()}
+                              </Pill>
+                            )}
+                          </Show>
+                          <Button
+                            icon
+                            size="xs"
+                            variant="ghost"
+                            class={styles.setupCardDismiss}
+                            aria-label={t("thread.worktreeSetup.dismissLabel")}
+                            data-tooltip={t("thread.worktreeSetup.dismiss")}
+                            onClick={foldSetupCard}
+                          >
+                            <X size={13} strokeWidth={1.85} />
+                          </Button>
+                        </div>
+                      </div>
+                      <Show
+                        when={
+                          setup().previewCommand ??
+                          (setup().status === "blocked"
+                            ? (setup().badge ?? t("thread.worktreeSetup.commandsSource"))
+                            : null)
+                        }
+                      >
+                        {(preview) => (
+                          <div class={styles.setupPreview}>
+                            <code
+                              class={styles.setupPreviewCode}
+                              data-selectable="true"
+                              translate={setup().previewCommand || setup().badge ? "no" : undefined}
+                              data-tooltip={preview()}
+                              data-tooltip-overflow="true"
+                            >
+                              {preview()}
+                            </code>
+                          </div>
+                        )}
+                      </Show>
+                      <Show when={setup().status === "blocked"}>
+                        <ErrorBanner message={setupRerunError()} />
+                      </Show>
+                      <div class={styles.setupCardActions}>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          class={styles.setupActionBtn}
+                          data-worktree-setup-trigger=""
+                          onClick={(e) => {
+                            onOpenSetup()?.(e.currentTarget, isKeyboardActivation(e));
+                          }}
+                        >
+                          {setup().status === "failed"
+                            ? t("rightSidebar.location.viewLog")
+                            : t("rightSidebar.location.inspect")}
+                        </Button>
+                        <Show when={setup().canRun}>
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            class={styles.setupActionBtn}
+                            aria-disabled={setupStarting() ? "true" : undefined}
+                            aria-busy={setupStarting() || undefined}
+                            pending={setupStartingSlow()}
+                            onKeyDown={(e) => {
+                              blockRepeatedEnter(e);
+                            }}
+                            onClick={(e) => {
+                              if (setupStarting()) return;
+                              if (isKeyboardActivation(e)) ignoreHeldKey();
+                              void worktreeSetup()?.rerun();
+                            }}
+                          >
+                            {t("thread.worktreeSetup.run")}
+                          </Button>
+                        </Show>
+                      </div>
+                    </div>
+                  </Show>
+                )}
               </Show>
               <ErrorBanner
                 class={styles.revealError}

@@ -10,7 +10,7 @@ import type { GitTab } from "../../lib/git/locationDiff";
 import rows from "../ui/MenuRows.module.css";
 import { IconBadge } from "../ui/IconBadge";
 import { LiveDot } from "../ui/LiveDot";
-import { AlertGlyph } from "../ui/StateGlyph";
+import { AlertGlyph, FailedGlyph } from "../ui/StateGlyph";
 import { TopBarPopover } from "./TopBarPopover";
 import { RightSidebarContent } from "../rightSidebar/RightSidebarPanel";
 import styles from "./RightSidebarButton.module.css";
@@ -34,9 +34,17 @@ interface RightSidebarButtonProps {
   onPeekThread?: ((threadId: string) => void) | undefined;
   onOpenGit: (tab: GitTab, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   onOpenFiles: (path: string, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
+  onOpenSetup?: ((returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void) | undefined;
 }
 
 const POPOVER_INITIAL_FOCUS = [FIRST_MENU_ITEM, '[role="dialog"][tabindex="-1"]'] as const;
+
+type RightSidebarBadgeKind =
+  | "subagent_needs_input"
+  | "setup_failed"
+  | "setup_blocked"
+  | "subagent_working"
+  | "setup_running";
 
 export function RightSidebarButton(props: RightSidebarButtonProps) {
   let triggerEl: HTMLButtonElement | undefined;
@@ -55,26 +63,52 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
   const subagentTree = createMemo(() =>
     props.thread ? (props.rightSidebar.activity.subagentTree?.() ?? null) : null,
   );
-  const subagentBadgeKind = createMemo<"needs_input" | "working" | null>(() => {
+  const setupState = createMemo(() =>
+    props.thread ? (props.rightSidebar.worktreeSetup?.state() ?? null) : null,
+  );
+  const setupFolded = createMemo(() =>
+    props.thread ? (props.rightSidebar.worktreeSetup?.folded() ?? false) : false,
+  );
+  const badgeKind = createMemo<RightSidebarBadgeKind | null>(() => {
     if (expanded()) return null;
     const tree = subagentTree();
-    if (!tree?.hasTree) return null;
-    if (tree.needsInput) return "needs_input";
-    return tree.activeCount > 0 ? "working" : null;
-  });
-  const subagentTooltipDetail = createMemo(() => {
-    const kind = subagentBadgeKind();
-    if (kind === "needs_input") return t("chrome.topBar.subagentNeedsInput");
-    if (kind === "working") return t("chrome.topBar.activeSubagents");
-    return undefined;
-  });
-  const subagentBadge = createMemo(() => {
-    const kind = subagentBadgeKind();
-    if (kind === "needs_input") return <AlertGlyph size={10} strokeWidth={3.1} />;
-    if (kind === "working") return <LiveDot />;
+    if (tree?.hasTree && tree.needsInput) return "subagent_needs_input";
+    const setup = setupState();
+    const folded = setupFolded();
+    if (setup?.status === "failed" && !folded) return "setup_failed";
+    if (setup?.status === "blocked" && !folded) return "setup_blocked";
+    if (tree?.hasTree && tree.activeCount > 0) return "subagent_working";
+    if (setup?.status === "running") return "setup_running";
     return null;
   });
-  const subagentBadgeIsMark = createMemo(() => subagentBadgeKind() === "needs_input");
+  const badgeTooltipDetail = createMemo(() => {
+    const kind = badgeKind();
+    if (kind === "subagent_needs_input") return t("chrome.topBar.subagentNeedsInput");
+    if (kind === "setup_failed") return t("locations.setup.failedTitle");
+    if (kind === "setup_blocked") return t("locations.setup.blockedTitle");
+    if (kind === "subagent_working") return t("chrome.topBar.activeSubagents");
+    if (kind === "setup_running") return t("locations.setup.runningTitle");
+    return undefined;
+  });
+  const badgeTooltipTone = createMemo<"warn" | "danger" | undefined>(() => {
+    const kind = badgeKind();
+    if (kind === "setup_failed") return "danger";
+    if (kind === "subagent_needs_input" || kind === "setup_blocked") return "warn";
+    return undefined;
+  });
+  const badge = createMemo(() => {
+    const kind = badgeKind();
+    if (kind === "subagent_needs_input" || kind === "setup_blocked") {
+      return <AlertGlyph size={10} strokeWidth={3.1} />;
+    }
+    if (kind === "setup_failed") return <FailedGlyph size={10} />;
+    if (kind === "subagent_working" || kind === "setup_running") return <LiveDot />;
+    return null;
+  });
+  const badgeIsMark = createMemo(() => {
+    const kind = badgeKind();
+    return kind === "subagent_needs_input" || kind === "setup_failed" || kind === "setup_blocked";
+  });
   const closePopover = () => props.layout.setBarPopoverOpen("rightSidebar", false);
   const openedByKeyboard = createMemo(() => props.layout.barPopoverByKeyboard());
   const initialFocus = createMemo(() => (openedByKeyboard() ? POPOVER_INITIAL_FOCUS : undefined));
@@ -107,13 +141,13 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
         expanded() ? t("chrome.topBar.closeRightSidebar") : t("chrome.topBar.openRightSidebar")
       }
       triggerTooltip={t("chrome.topBar.toggleRightSidebar")}
-      triggerTooltipDetail={subagentTooltipDetail()}
-      triggerTooltipTone={subagentBadgeKind() === "needs_input" ? "warn" : undefined}
+      triggerTooltipDetail={badgeTooltipDetail()}
+      triggerTooltipTone={badgeTooltipTone()}
       triggerIcon
       triggerFocusKey="right-sidebar"
       triggerRef={(el) => (triggerEl = el)}
       trigger={
-        <IconBadge badge={subagentBadge()} mark={subagentBadgeIsMark()}>
+        <IconBadge badge={badge()} mark={badgeIsMark()}>
           <PanelRight size={20} strokeWidth={1.75} />
         </IconBadge>
       }
@@ -164,6 +198,13 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
           batch(() => {
             if (byKeyboard) props.onOpenFiles(path, triggerEl ?? null, true);
             else props.onOpenFiles(path, triggerEl ?? null);
+            closePopover();
+          })
+        }
+        onOpenSetup={(_row, byKeyboard) =>
+          batch(() => {
+            if (byKeyboard) props.onOpenSetup?.(triggerEl ?? null, true);
+            else props.onOpenSetup?.(triggerEl ?? null, false);
             closePopover();
           })
         }

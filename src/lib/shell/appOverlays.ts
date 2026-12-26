@@ -13,6 +13,9 @@ export function createAppOverlayStore() {
   const [visualDialog, setVisualDialog] = createSignal<VisualDialogTarget | null>(null);
   const [whatsNewOpen, setWhatsNewOpen] = createSignal(false);
   let whatsNewReturnFocusEl: HTMLElement | null = null;
+  const [worktreeSetupOpen, setWorktreeSetupOpen] = createSignal(false);
+  const [worktreeSetupByKeyboard, setWorktreeSetupByKeyboard] = createSignal(false);
+  let worktreeSetupReturnFocusEl: HTMLElement | null = null;
   const [quickSwitcherOpen, setQuickSwitcherOpen] = createSignal(false);
   const [splashMounted, setSplashMounted] = createSignal(true);
 
@@ -45,6 +48,15 @@ export function createAppOverlayStore() {
     },
     whatsNewReturnFocus: () => whatsNewReturnFocusEl,
     closeWhatsNew: () => setWhatsNewOpen(false),
+    worktreeSetupOpen,
+    worktreeSetupByKeyboard,
+    openWorktreeSetup: (returnFocusEl: HTMLElement | null = null, byKeyboard = false) => {
+      worktreeSetupReturnFocusEl = returnFocusEl;
+      setWorktreeSetupByKeyboard(byKeyboard);
+      setWorktreeSetupOpen(true);
+    },
+    worktreeSetupReturnFocus: () => worktreeSetupReturnFocusEl,
+    closeWorktreeSetup: () => setWorktreeSetupOpen(false),
     quickSwitcherOpen,
     setQuickSwitcherOpen,
     splashMounted,

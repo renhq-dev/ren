@@ -179,22 +179,19 @@ describe("TimelineSearchBar overlay persistence and focus return", () => {
     }
   });
 
-  it("accounts for overlaid WorktreeSetupBanner and FloatingNotice height in measureTopOverlaysBottom", () => {
+  it("accounts for overlaid FloatingNotice height in measureTopOverlaysBottom", () => {
     const main = document.createElement("main");
     const scroll = document.createElement("div");
     vi.spyOn(scroll, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 40, 800, 600));
-    const setupBanner = document.createElement("div");
-    setupBanner.setAttribute("data-worktree-setup", "failed");
-    vi.spyOn(setupBanner, "getBoundingClientRect").mockReturnValue(new DOMRect(40, 48, 500, 180));
     const notice = document.createElement("div");
     notice.setAttribute("data-floating-notice", "");
     vi.spyOn(notice, "getBoundingClientRect").mockReturnValue(new DOMRect(40, 60, 300, 44));
-    main.append(setupBanner, notice, scroll);
+    main.append(notice, scroll);
     document.body.append(main);
 
-    expect(measureTopOverlaysBottom(scroll)).toBe(228);
-    setupBanner.setAttribute("inert", "");
     expect(measureTopOverlaysBottom(scroll)).toBe(104);
+    notice.setAttribute("inert", "");
+    expect(measureTopOverlaysBottom(scroll)).toBe(40);
   });
 
   it("exposes search error reasons in accessible status text and returns focus to the input on Retry", async () => {

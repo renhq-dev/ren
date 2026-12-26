@@ -101,48 +101,13 @@ export function createTimelineStatusArrival(options: {
   };
 }
 
-export function isExcludedTopOverlay(
-  el: HTMLElement,
-  scope: HTMLElement,
-  options?: { ignoreInert?: boolean },
-): boolean {
-  const ignoreInert = options?.ignoreInert ?? false;
+export function isExcludedTopOverlay(el: HTMLElement, scope: HTMLElement): boolean {
   for (let cur: HTMLElement | null = el; cur && cur !== scope; cur = cur.parentElement) {
-    if (
-      (!ignoreInert && cur.hasAttribute("inert")) ||
-      cur.hasAttribute("data-worktree-setup-inline") ||
-      cur.hasAttribute("data-offstage")
-    ) {
+    if (cur.hasAttribute("inert") || cur.hasAttribute("data-offstage")) {
       return true;
     }
   }
   return false;
-}
-
-export function measureSetupBannerBottom(scrollEl: HTMLElement): number {
-  const scrollRect = scrollEl.getBoundingClientRect();
-  let covered = scrollRect.top;
-  const scope = scrollEl.closest("main") ?? scrollEl.parentElement;
-  if (!scope) return covered;
-  for (const el of scope.querySelectorAll<HTMLElement>("[data-worktree-setup]")) {
-    if (isExcludedTopOverlay(el, scope, { ignoreInert: true })) continue;
-    const rect = el.getBoundingClientRect();
-    const parent = el.parentElement;
-    const parentRect = parent?.getBoundingClientRect();
-    const layoutBottom =
-      el.offsetHeight > 0 && el.offsetParent === parent && parentRect
-        ? parentRect.top + el.offsetTop + el.offsetHeight
-        : rect.bottom;
-    const bottom = Math.max(rect.bottom, layoutBottom);
-    if (
-      (rect.height > 0 || el.offsetHeight > 0) &&
-      bottom > covered &&
-      (scrollRect.height <= 0 || rect.top < scrollRect.bottom)
-    ) {
-      covered = Math.max(covered, bottom);
-    }
-  }
-  return covered;
 }
 
 export function createTopOverlayInset(options: {
@@ -150,7 +115,6 @@ export function createTopOverlayInset(options: {
   overlayLayerEl: () => HTMLDivElement | undefined;
   bottomInset: Accessor<number>;
   measureBottom: (scrollEl: HTMLElement) => number;
-  onSync?: (scrollEl: HTMLDivElement, maxCap: number | null) => void;
   onMountScroll?: () => void;
 }): Accessor<number> {
   const [topOverlayInset, setTopOverlayInset] = createSignal(0);
@@ -177,7 +141,6 @@ export function createTopOverlayInset(options: {
           ? Math.max(0, scrollEl.clientHeight - options.bottomInset() - 48)
           : null;
       setTopOverlayInset(maxCap !== null ? Math.min(raw, maxCap) : raw);
-      options.onSync?.(scrollEl, maxCap);
     };
     syncTopOverlaysRef = syncTopOverlays;
     const observeBranch = (el: Element) => {
@@ -187,7 +150,7 @@ export function createTopOverlayInset(options: {
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ["inert", "data-worktree-setup", "data-floating-notice"],
+        attributeFilter: ["inert", "data-floating-notice"],
       });
     };
     const observeAncestors = (scope: HTMLElement) => {
@@ -207,7 +170,6 @@ export function createTopOverlayInset(options: {
                 "data-top-bar-title",
                 "data-notice-below-bar",
                 "data-search-open",
-                "data-setup-banner",
               ],
             });
           } else {
@@ -227,9 +189,7 @@ export function createTopOverlayInset(options: {
       observeAncestors(scope);
       const current = new Set(
         Array.from(
-          scope.querySelectorAll<HTMLElement>(
-            "[data-worktree-setup]:not([inert]), [data-floating-notice]:not([inert])",
-          ),
+          scope.querySelectorAll<HTMLElement>("[data-floating-notice]:not([inert])"),
         ).filter((el) => !isExcludedTopOverlay(el, scope)),
       );
       for (const el of observed) {

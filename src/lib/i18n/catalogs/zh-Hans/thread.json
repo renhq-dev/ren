@@ -63,16 +63,14 @@
   "thread.subagent.loadError": "无法加载子代理",
   "thread.subagent.loading": "正在加载子代理",
   "thread.subagent.messagesFrom": "来自 {title} 的消息",
+  "thread.worktreeSetup.closeLabel": "关闭工作树配置",
   "thread.worktreeSetup.commandsSource": "来自 ren.json 的命令",
   "thread.worktreeSetup.dismiss": "忽略",
   "thread.worktreeSetup.dismissLabel": "忽略配置状态",
   "thread.worktreeSetup.exitCode": "退出码 {code}",
   "thread.worktreeSetup.failed": "失败",
-  "thread.worktreeSetup.hideLog": "隐藏配置日志",
   "thread.worktreeSetup.logLabel": "配置日志",
   "thread.worktreeSetup.regionLabel": "工作树配置",
-  "thread.worktreeSetup.rerun": "重新运行配置",
   "thread.worktreeSetup.run": "运行配置",
-  "thread.worktreeSetup.running": "运行中",
-  "thread.worktreeSetup.showLog": "显示配置日志"
+  "thread.worktreeSetup.running": "运行中"
 }

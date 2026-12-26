@@ -24,14 +24,12 @@ function setup(probeServerReachable: () => Promise<boolean> = async () => false)
     const [hasBooted, setHasBooted] = createSignal(true);
     const [connState, setConnState] = createSignal<DaemonConnState>("connected");
     const [offlineNotice, setOfflineNotice] = createSignal<string | null>(null);
-    const [hasSetupBanner, setSetupBanner] = createSignal(false);
     const [timelineNotice, setTimelineNotice] = createSignal(false);
     const [actionFailure, setActionFailure] = createSignal<string | null>(null);
     const notices = createAppNotices({
       hasBooted,
       connState,
       offlineNotice,
-      hasSetupBanner,
       timelineNotice,
       actionFailure,
       probeServerReachable,
@@ -39,7 +37,6 @@ function setup(probeServerReachable: () => Promise<boolean> = async () => false)
     const shown = () => [
       ...(notices.connection.mounted() ? ["connection"] : []),
       ...(notices.offline.mounted() ? ["offline"] : []),
-      ...(notices.setupBannerOpen() ? ["setup"] : []),
       ...(notices.failure.value() ? ["failure"] : []),
     ];
     return {
@@ -48,7 +45,6 @@ function setup(probeServerReachable: () => Promise<boolean> = async () => false)
       setHasBooted,
       setConnState,
       setOfflineNotice,
-      setSetupBanner,
       setTimelineNotice,
       setActionFailure,
     };
@@ -83,23 +79,6 @@ describe("createAppNotices", () => {
     expect(n.shown()).toEqual(["failure"]);
     vi.advanceTimersByTime(PRESENCE_EXIT_MS);
     expect(n.shown()).toEqual([]);
-  });
-
-  it("lets the setup banner share the screen with an offline host but not with a connection notice", () => {
-    const n = setup();
-    n.setSetupBanner(true);
-    n.setActionFailure("Couldn't archive");
-    expect(n.shown()).toEqual(["setup"]);
-    n.setOfflineNotice("buildbox is offline");
-    expect(n.shown()).toEqual(["offline", "setup"]);
-    n.setConnState("error");
-    expect(n.notices.setupBannerOpen()).toBe(false);
-    vi.advanceTimersByTime(PRESENCE_EXIT_MS);
-    expect(n.shown()).toEqual(["connection"]);
-    n.setConnState("connected");
-    expect(n.notices.setupBannerOpen()).toBe(false);
-    vi.advanceTimersByTime(PRESENCE_EXIT_MS);
-    expect(n.shown()).toEqual(["offline", "setup"]);
   });
 
   it("holds failures behind a timeline notice", () => {

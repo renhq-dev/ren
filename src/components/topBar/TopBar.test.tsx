@@ -3,8 +3,14 @@ import { render } from "solid-js/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DraftDetails } from "../../lib/locations/newThreadSidebar";
+import {
+  describeWorktreeSetup,
+  type WorktreeSetupSnapshot,
+  type WorktreeSetupStore,
+} from "../../lib/locations/worktreeSetup";
 import type { ReturnTarget } from "../../lib/threads/returnTarget";
 import { resolveTopBar } from "../../lib/shell/layout";
+import { RightSidebarButton } from "./RightSidebarButton";
 import { TopBar } from "./TopBar";
 import { TopChrome } from "./TopChrome";
 import { FloatingNotice, NoticeAction } from "../ui/States";
@@ -663,5 +669,183 @@ describe("TopBar & TopChrome", () => {
     expect(buttons(2)).toEqual(["Terminals", "Open right sidebar"]);
     mobileBar.setDraft(null);
     expect(buttons(2)).toEqual(["Terminals"]);
+  });
+
+  it("prioritizes RightSidebarButton IconBadge across subagent and worktree setup states, clears on fold/dock, and closes popover on setup open", () => {
+    const [docked, setDocked] = createSignal(false);
+    const [popover, setPopover] = createSignal<string | null>(null);
+    let lastPopover: string | null = null;
+    const [tree, setTree] = createSignal<{
+      hasTree: boolean;
+      needsInput: boolean;
+      activeCount: number;
+    }>({ hasTree: false, needsInput: false, activeCount: 0 });
+    const [snapshot, setSnapshot] = createSignal<WorktreeSetupSnapshot | null>(null);
+    const [folded, setFolded] = createSignal(false);
+    const onOpenSetup = vi.fn();
+
+    const setup: WorktreeSetupStore = {
+      worktreeId: () => "wt-1",
+      state: () => describeWorktreeSetup(snapshot(), { reran: false }),
+      folded,
+      starting: () => false,
+      rerunError: () => null,
+      dismiss: () => setFolded(true),
+      rerun: async () => {},
+    };
+
+    dispose = render(
+      () => (
+        <RightSidebarButton
+          layout={
+            {
+              barPopover: popover,
+              barPopoverMotion: () => "none",
+              barPopoverByKeyboard: () => false,
+              barPopoverReturnFocus: () => null,
+              setBarPopoverOpen: (name: string, next: boolean) => {
+                lastPopover = next ? name : null;
+                setPopover(lastPopover);
+              },
+            } as unknown as Parameters<typeof RightSidebarButton>[0]["layout"]
+          }
+          thread={thread}
+          rightSidebar={
+            {
+              host: () => null,
+              remote: () => false,
+              draft: () => null,
+              draftTarget: () => null,
+              view: {
+                location: () => ({
+                  kind: "worktree",
+                  isGit: true,
+                  repoHost: "github",
+                  repoLabel: "ren",
+                  repoSlug: "acme/ren",
+                  repoUrl: null,
+                  pathLabel: "wt-1",
+                  rawCwd: "/w",
+                  rootPath: "/r",
+                  branch: "feat",
+                  aheadCount: 0,
+                  behindCount: 0,
+                  isDirty: null,
+                  diffStat: null,
+                }),
+                isGit: () => false,
+                baseRef: () => null,
+                changes: () => ({ kind: "clean" }),
+                error: () => null,
+                retry: () => {},
+              },
+              activity: {
+                subagentTree: () => ({
+                  ...tree(),
+                  activeEntries: [],
+                  completedEntries: [],
+                }),
+                subscriptions: () => ({ peers: [], quietSubagentIds: new Set<string>() }),
+                bgItems: () => [],
+                bgKnown: () => true,
+                stoppingIds: () => ({}),
+                stopWork: async () => {},
+                stopError: () => null,
+                clearStopError: () => {},
+              },
+              worktreeSetup: setup,
+            } as unknown as Parameters<typeof RightSidebarButton>[0]["rightSidebar"]
+          }
+          held={false}
+          sameWorktreeThreads={[]}
+          docked={docked()}
+          onToggle={() => setDocked((v) => !v)}
+          onOpenSubagent={() => {}}
+          onOpenGit={() => {}}
+          onOpenFiles={() => {}}
+          onOpenSetup={onOpenSetup}
+        />
+      ),
+      host,
+    );
+
+    const btn = () => host.querySelector<HTMLButtonElement>("button")!;
+    expect(btn().getAttribute("data-tooltip-detail")).toBeNull();
+
+    setSnapshot({
+      status: "running",
+      detail: {
+        type: "worktree_setup",
+        worktreePath: "/w",
+        branchName: "feat",
+        log: "",
+        commands: [
+          { index: 0, command: "pnpm i", cwd: "/w", status: "running", exitCode: null, log: "" },
+        ],
+      },
+      error: null,
+    });
+    expect(btn().getAttribute("data-tooltip-detail")).toBe("Setting up worktree…");
+    expect(btn().getAttribute("data-tooltip-tone")).toBeNull();
+
+    setTree({ hasTree: true, needsInput: false, activeCount: 1 });
+    expect(btn().getAttribute("data-tooltip-detail")).toBe("Active subagents");
+
+    setSnapshot({
+      status: "blocked",
+      detail: {
+        type: "worktree_setup",
+        worktreePath: "/w",
+        branchName: "pr-1",
+        log: "",
+        commands: [],
+      },
+      error: null,
+    });
+    expect(btn().getAttribute("data-tooltip-detail")).toBe("Setup didn't run");
+    expect(btn().getAttribute("data-tooltip-tone")).toBe("warn");
+    expect(btn().querySelector("[data-alert-glyph]")).not.toBeNull();
+
+    setSnapshot({
+      status: "failed",
+      detail: {
+        type: "worktree_setup",
+        worktreePath: "/w",
+        branchName: "feat",
+        log: "",
+        commands: [
+          { index: 0, command: "pnpm i", cwd: "/w", status: "failed", exitCode: 1, log: "err" },
+        ],
+      },
+      error: null,
+    });
+    expect(btn().getAttribute("data-tooltip-detail")).toBe("Worktree setup failed");
+    expect(btn().getAttribute("data-tooltip-tone")).toBe("danger");
+
+    setTree({ hasTree: true, needsInput: true, activeCount: 1 });
+    expect(btn().getAttribute("data-tooltip-detail")).toBe("Subagent needs input");
+    expect(btn().getAttribute("data-tooltip-tone")).toBe("warn");
+
+    setTree({ hasTree: false, needsInput: false, activeCount: 0 });
+    expect(btn().getAttribute("data-tooltip-detail")).toBe("Worktree setup failed");
+
+    setFolded(true);
+    expect(btn().getAttribute("data-tooltip-detail")).toBeNull();
+    expect(btn().getAttribute("data-tooltip-tone")).toBeNull();
+
+    setFolded(false);
+    expect(btn().getAttribute("data-tooltip-detail")).toBe("Worktree setup failed");
+    setDocked(true);
+    expect(btn().getAttribute("data-tooltip-detail")).toBeNull();
+
+    setDocked(false);
+    setPopover("rightSidebar");
+    const viewLogBtn = [
+      ...document.querySelectorAll<HTMLButtonElement>("[data-worktree-setup-trigger]"),
+    ].find((b) => b.textContent?.trim() === "View log")!;
+    expect(viewLogBtn).not.toBeNull();
+    viewLogBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(onOpenSetup).toHaveBeenCalledWith(btn(), false);
+    expect(lastPopover).toBeNull();
   });
 });

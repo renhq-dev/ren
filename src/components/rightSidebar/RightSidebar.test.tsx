@@ -18,6 +18,11 @@ import {
 import type { ThreadLocationInfo } from "../../lib/locations/location";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { DraftDetails, DraftWorktreeBase } from "../../lib/locations/newThreadSidebar";
+import {
+  describeWorktreeSetup,
+  type WorktreeSetupSnapshot,
+  type WorktreeSetupStore,
+} from "../../lib/locations/worktreeSetup";
 import type { RightSidebarState } from "../../lib/threads/stageDetails";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import { isDisabled } from "../../lib/interaction/inputGuards";
@@ -112,6 +117,7 @@ function mount(
     remote?: boolean;
     hostInfo?: HostInfo;
     activity?: Partial<ThreadActivityStore>;
+    worktreeSetup?: WorktreeSetupStore;
     instructions?: InstructionsStore;
     error?: () => string | null;
     sameWorktreeThreads?: readonly SidebarNode[] | (() => readonly SidebarNode[]);
@@ -124,6 +130,7 @@ function mount(
     onSelectThread?: (id: string, handOff?: boolean) => void;
     onPeekThread?: (id: string) => void;
     onAct?: (action: string) => void;
+    onOpenSetup?: (returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   } = {},
 ) {
   dispose?.();
@@ -145,6 +152,7 @@ function mount(
       host={opts.hostInfo ?? null}
       view={view}
       activity={activity}
+      worktreeSetup={opts.worktreeSetup}
       docked={opts.docked}
       freezeOrder={typeof opts.freezeOrder === "function" ? opts.freezeOrder() : opts.freezeOrder}
       freezeResetKey={opts.freezeResetKey?.()}
@@ -160,6 +168,7 @@ function mount(
       onPeekThread={opts.onPeekThread}
       onOpenGit={(tab) => opts.onAct?.(tab)}
       onOpenFiles={(path) => opts.onAct?.(path)}
+      onOpenSetup={opts.onOpenSetup}
     />
   );
   const withInstructions = () =>
@@ -643,6 +652,7 @@ describe("RightSidebar", () => {
         retry: () => {},
       },
       activity: baseActivity,
+      worktreeSetup: undefined,
     };
     dispose = render(
       () => (
@@ -1362,6 +1372,7 @@ describe("RightSidebar", () => {
         retry: () => {},
       },
       activity: baseActivity,
+      worktreeSetup: undefined,
     };
     dispose = render(
       () => (
@@ -1404,5 +1415,253 @@ describe("RightSidebar", () => {
     expect(host.querySelector('[role="status"]')).toBeNull();
     expect(section("Location")).not.toBeNull();
     expect(section("Git")).not.toBeNull();
+  });
+
+  it("renders Location worktree setup across running, completed, failed, blocked, and folded states with keyboard focus handoff", async () => {
+    const [snapshot, setSnapshot] = createSignal<WorktreeSetupSnapshot | null>(null);
+    const [folded, setFolded] = createSignal(false);
+    const [starting, setStarting] = createSignal(false);
+    const [rerunError, setRerunError] = createSignal<string | null>(null);
+    const rerun = vi.fn(async () => {
+      setStarting(true);
+    });
+    const onOpenSetup = vi.fn();
+    const setup: WorktreeSetupStore = {
+      worktreeId: () => "wt-1",
+      state: () => describeWorktreeSetup(snapshot(), { reran: false }),
+      folded,
+      starting,
+      rerunError,
+      dismiss: () => setFolded(true),
+      rerun,
+    };
+    mount({ docked: true, worktreeSetup: setup, onOpenSetup });
+
+    const locSection = () => section("Location")!;
+    expect(locSection().querySelector("[data-worktree-setup-row]")).toBeNull();
+    expect(locSection().querySelector("[data-worktree-setup-card]")).toBeNull();
+
+    setSnapshot({
+      status: "running",
+      detail: {
+        type: "worktree_setup",
+        worktreePath: "/w",
+        branchName: "feat/x",
+        log: "",
+        commands: [
+          {
+            index: 0,
+            command: "pnpm install",
+            cwd: "/w",
+            status: "running",
+            exitCode: null,
+            log: "",
+          },
+        ],
+      },
+      error: null,
+    });
+    const runningRow = locSection().querySelector<HTMLButtonElement>(
+      '[data-worktree-setup-row="running"]',
+    )!;
+    expect(runningRow).not.toBeNull();
+    expect(runningRow.textContent).toContain("Setting up…");
+    expect(runningRow.textContent).toContain("pnpm install");
+    runningRow.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(onOpenSetup).toHaveBeenCalledWith(runningRow, false);
+    runningRow.click();
+    expect(onOpenSetup).toHaveBeenCalledWith(runningRow, true);
+
+    setSnapshot({
+      status: "completed",
+      detail: {
+        type: "worktree_setup",
+        worktreePath: "/w",
+        branchName: "feat/x",
+        log: "",
+        commands: [
+          {
+            index: 0,
+            command: "pnpm install",
+            cwd: "/w",
+            status: "completed",
+            exitCode: 0,
+            log: "done",
+          },
+        ],
+      },
+      error: null,
+    });
+    const completedRow = locSection().querySelector<HTMLButtonElement>(
+      '[data-worktree-setup-row="completed"]',
+    )!;
+    expect(completedRow).not.toBeNull();
+    expect(completedRow.textContent).toContain("Setup");
+    expect(completedRow.textContent).toContain("Finished");
+
+    setSnapshot({
+      status: "failed",
+      detail: {
+        type: "worktree_setup",
+        worktreePath: "/w",
+        branchName: "feat/x",
+        log: "",
+        commands: [
+          {
+            index: 0,
+            command: "pnpm run build:daemon",
+            cwd: "/w",
+            status: "failed",
+            exitCode: 1,
+            log: "TS error",
+          },
+        ],
+      },
+      error: null,
+    });
+    const failedCard = locSection().querySelector<HTMLElement>(
+      '[data-worktree-setup-card="failed"]',
+    )!;
+    expect(failedCard).not.toBeNull();
+    expect(failedCard.textContent).toContain("Setup failed");
+    expect(failedCard.textContent).toContain("Exit 1");
+    expect(failedCard.textContent).toContain("pnpm run build:daemon");
+    const failedButtons = [...failedCard.querySelectorAll("button")].map((b) =>
+      b.textContent?.trim(),
+    );
+    expect(failedButtons).toContain("View log");
+    expect(failedButtons).not.toContain("Rerun setup");
+    expect(failedButtons).not.toContain("Run setup");
+
+    const dismissFailed = failedCard.querySelector<HTMLButtonElement>(
+      'button[aria-label="Dismiss setup status"]',
+    )!;
+    dismissFailed.focus();
+    dismissFailed.click();
+    await Promise.resolve();
+    const foldedFailedRow = locSection().querySelector<HTMLButtonElement>(
+      '[data-worktree-setup-row="failed"]',
+    )!;
+    expect(foldedFailedRow).not.toBeNull();
+    expect(foldedFailedRow.textContent).toContain("Setup");
+    expect(foldedFailedRow.textContent).toContain("Failed");
+    expect(document.activeElement).toBe(foldedFailedRow);
+    foldedFailedRow.blur();
+
+    setFolded(false);
+    setSnapshot({
+      status: "blocked",
+      blockedSource: {
+        kind: "change_request",
+        forge: "github",
+        number: 42,
+        headRepository: "contributor/ren",
+      },
+      detail: {
+        type: "worktree_setup",
+        worktreePath: "/w",
+        branchName: "pr-42",
+        log: "",
+        commands: [
+          {
+            index: 0,
+            command: "pnpm install --frozen-lockfile",
+            cwd: "/w",
+            status: "completed",
+            exitCode: null,
+            log: "",
+          },
+        ],
+      },
+      error: null,
+    });
+    const blockedCard = locSection().querySelector<HTMLElement>(
+      '[data-worktree-setup-card="blocked"]',
+    )!;
+    expect(blockedCard).not.toBeNull();
+    expect(blockedCard.textContent).toContain("Setup didn't run");
+    expect(blockedCard.textContent).toContain("#42");
+    expect(blockedCard.querySelector('[data-tooltip="contributor/ren #42"]')).not.toBeNull();
+    expect(blockedCard.textContent).toContain("pnpm install --frozen-lockfile");
+
+    const runBtn = [...blockedCard.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent?.trim() === "Run setup",
+    )!;
+    runBtn.click();
+    expect(rerun).toHaveBeenCalledTimes(1);
+    setRerunError("Couldn't start setup.");
+    expect(blockedCard.textContent).toContain("Couldn't start setup.");
+  });
+
+  it("defers expanding a 32px setup row into a taller card while pointer or focus stabilizes the docked sidebar", () => {
+    const [snapshot, setSnapshot] = createSignal<WorktreeSetupSnapshot | null>({
+      status: "running",
+      detail: {
+        type: "worktree_setup",
+        worktreePath: "/w",
+        branchName: "feat/x",
+        log: "",
+        commands: [
+          {
+            index: 0,
+            command: "pnpm install",
+            cwd: "/w",
+            status: "running",
+            exitCode: null,
+            log: "",
+          },
+        ],
+      },
+      error: null,
+    });
+    const [folded, setFolded] = createSignal(false);
+    const setup: WorktreeSetupStore = {
+      worktreeId: () => "wt-1",
+      state: () => describeWorktreeSetup(snapshot(), { reran: false }),
+      folded,
+      starting: () => false,
+      rerunError: () => null,
+      dismiss: () => setFolded(true),
+      rerun: async () => {},
+    };
+    mount({ docked: true, worktreeSetup: setup });
+
+    const root = host.firstElementChild as HTMLElement;
+    root.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+
+    setSnapshot({
+      status: "failed",
+      detail: {
+        type: "worktree_setup",
+        worktreePath: "/w",
+        branchName: "feat/x",
+        log: "",
+        commands: [
+          {
+            index: 0,
+            command: "pnpm install",
+            cwd: "/w",
+            status: "failed",
+            exitCode: 1,
+            log: "err",
+          },
+        ],
+      },
+      error: null,
+    });
+    expect(section("Location")!.querySelector('[data-worktree-setup-card="failed"]')).toBeNull();
+    expect(section("Location")!.querySelector('[data-worktree-setup-row="failed"]')).not.toBeNull();
+
+    root.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }));
+    expect(
+      section("Location")!.querySelector('[data-worktree-setup-card="failed"]'),
+    ).not.toBeNull();
+
+    root.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+    section("Location")!
+      .querySelector<HTMLButtonElement>('button[aria-label="Dismiss setup status"]')!
+      .click();
+    expect(section("Location")!.querySelector('[data-worktree-setup-card="failed"]')).toBeNull();
+    expect(section("Location")!.querySelector('[data-worktree-setup-row="failed"]')).not.toBeNull();
   });
 });

@@ -209,20 +209,6 @@
   color: var(--text-secondary);
 }
 
-.setupStage {
-  position: relative;
-  height: 340px;
-  overflow: hidden;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  corner-shape: var(--corner-shape, round);
-  background: var(--bg-canvas);
-}
-
-.setupProse {
-  padding: var(--space-6) var(--space-4);
-}
-
 .queueControls {
   display: flex;
   flex-wrap: wrap;

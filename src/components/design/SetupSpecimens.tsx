@@ -1,5 +1,7 @@
-import { createMemo, createSignal, Show } from "solid-js";
+import type { RenAgent } from "@ren/client";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import { describeUnreachable } from "../../lib/daemon/reachability";
+import type { RightSidebarView } from "../../lib/git/locationGitStore";
 import type { Harness, HarnessDetail } from "../../lib/harnesses/harnessesAdmin";
 import type { HarnessesStore } from "../../lib/harnesses/harnessesStore";
 import {
@@ -11,14 +13,17 @@ import type { NativeShell } from "../../lib/platform/platform";
 import type { RemoteAccessAction, RemoteAccessStatus } from "../../lib/platform/remoteAccess";
 import type { RemoteAccessStore } from "../../lib/platform/remoteAccessStore";
 import type { HostSetupStep } from "../../lib/threads/hostSetup";
+import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import { HarnessSetupView } from "../firstRun/HarnessSetup";
 import { HostSetupCardView } from "../firstRun/HostSetupCard";
+import { RightSidebar } from "../rightSidebar/RightSidebar";
+import rightSidebarPanelStyles from "../rightSidebar/RightSidebarPanel.module.css";
 import { HarnessesOffWarningCard } from "../settings/HarnessesSettings";
 import { RemoteAccessView } from "../settings/RemoteAccessSettings";
 import { PairServerView } from "../setup/ServerSetup";
 import { SidebarUpdateCard } from "../sidebar/SidebarUpdateCard";
 import { SignInTerminalFailureCard } from "../terminals/TerminalView";
-import { WorktreeSetupBanner } from "../thread/WorktreeSetupBanner";
+import { WorktreeSetupDialog } from "../thread/WorktreeSetupDialog";
 import { OutOfQuotaCard } from "../timeline/OutOfQuotaCard";
 import { TimelineSignInCard } from "../timeline/TimelineMarkers";
 import CircleExclamationPoint from "lucide-solid/icons/circle-exclamation-point";
@@ -354,31 +359,22 @@ const QUOTA_NOW_MS = Date.parse("2026-12-23T12:00:00.000Z");
 const QUOTA_RESETS_AT = "2026-12-23T14:14:00.000Z";
 const noopAsync = () => Promise.resolve();
 
-function createWorktreeSetupSpecimen(
-  getSnapshot: () => WorktreeSetupSnapshot,
-  initialExpanded = false,
-): WorktreeSetupStore & { dismissed: () => boolean; restore: () => void } {
-  const [expanded, setExpanded] = createSignal(initialExpanded);
-  const [dismissed, setDismissed] = createSignal(false);
+function createWorktreeSetupSpecimen(getSnapshot: () => WorktreeSetupSnapshot): WorktreeSetupStore {
+  const [folded, setFolded] = createSignal(false);
   const [starting, setStarting] = createSignal(false);
-  const banner = createMemo(() =>
-    dismissed() ? null : describeWorktreeSetup(getSnapshot(), { reran: false }),
-  );
+  const state = createMemo(() => describeWorktreeSetup(getSnapshot(), { reran: false }));
   return {
     worktreeId: () => "specimen-wt",
-    banner,
+    state,
+    folded,
     starting,
     rerunError: () => null,
-    expanded: () => expanded() && Boolean(banner()?.commands.length || banner()?.error),
-    setExpanded,
-    dismiss: () => setDismissed(true),
+    dismiss: () => setFolded(true),
     rerun: async () => {
       setStarting(true);
       await wait(900);
       setStarting(false);
     },
-    dismissed,
-    restore: () => setDismissed(false),
   };
 }
 
@@ -443,8 +439,138 @@ function OutOfQuotaSpecimens() {
   );
 }
 
+const SETUP_SPECIMEN_THREAD = {
+  id: "specimen-setup-thread",
+  title: "Fix worktree race",
+  status: "idle",
+  provider: "claude",
+  model: "claude-opus-4-1",
+} as unknown as RenAgent;
+
+const SETUP_SPECIMEN_ACTIVITY = {
+  subagents: () => [],
+  harnessSubagents: () => [],
+  runningHarnessSubagents: () => [],
+  subagentTree: () => ({ hasTree: false, activeEntries: [], completedEntries: [] }),
+  subscriptions: () => ({ peers: [], quietSubagentIds: new Set<string>() }),
+  bgItems: () => [],
+  bgKnown: () => true,
+  stoppingIds: () => ({}),
+  stopWork: async () => {},
+  stopError: () => null,
+  clearStopError: () => {},
+} as unknown as ThreadActivityStore;
+
+function createSetupSidebarView(pathLabel: string, branch: string): RightSidebarView {
+  return {
+    location: () => ({
+      kind: "worktree",
+      isGit: true,
+      repoHost: "github",
+      repoLabel: "ren",
+      repoSlug: "hectahertz/ren",
+      repoUrl: "https://github.com/hectahertz/ren",
+      pathLabel,
+      rawCwd: `/Users/dev/.ren/worktrees/${pathLabel}`,
+      rootPath: "/Users/dev/Developer/ren",
+      branch,
+      aheadCount: 2,
+      behindCount: 0,
+      isDirty: true,
+      diffStat: null,
+    }),
+    isGit: () => true,
+    changes: () => ({ kind: "files", files: 2, additions: 12, deletions: 4 }),
+    baseRef: () => "origin/main",
+    error: () => null,
+    retry: () => {},
+  };
+}
+
 function WorktreeSetupSpecimens() {
   const copy = useCopy();
+  const [dialogTarget, setDialogTarget] = createSignal<{
+    setup: WorktreeSetupStore;
+    name: string;
+    opener: HTMLElement | null;
+    byKeyboard: boolean;
+  } | null>(null);
+  const running = createWorktreeSetupSpecimen(() => ({
+    status: "running",
+    detail: {
+      type: "worktree_setup",
+      worktreePath: "/repo/wt",
+      branchName: "feat/editorial",
+      log: "",
+      commands: [
+        {
+          index: 0,
+          command: "git submodule update --init",
+          cwd: "/repo/wt",
+          status: "completed",
+          exitCode: 0,
+          log: "Submodule path 'vendor/sdk': checked out 4f2c9e1",
+        },
+        {
+          index: 1,
+          command: "pnpm install --frozen-lockfile",
+          cwd: "/repo/wt",
+          status: "running",
+          exitCode: null,
+          log: "Progress: resolved 812, reused 812, downloaded 0, added 812",
+        },
+      ],
+    },
+    error: null,
+  }));
+  const completed = createWorktreeSetupSpecimen(() => ({
+    status: "completed",
+    detail: {
+      type: "worktree_setup",
+      worktreePath: "/repo/wt",
+      branchName: "feat/editorial",
+      log: "",
+      commands: [
+        {
+          index: 0,
+          command: "pnpm install --frozen-lockfile",
+          cwd: "/repo/wt",
+          status: "completed",
+          exitCode: 0,
+          log: "Packages: +42\nDone in 2.4s",
+        },
+      ],
+    },
+    error: null,
+  }));
+  const failed = createWorktreeSetupSpecimen(() => ({
+    status: "failed",
+    detail: {
+      type: "worktree_setup",
+      worktreePath: "/repo/wt",
+      branchName: "feat/editorial",
+      log: "",
+      commands: [
+        {
+          index: 0,
+          command: "pnpm install --frozen-lockfile",
+          cwd: "/repo/wt",
+          status: "completed",
+          exitCode: 0,
+          log: "Packages: +42\nDone in 2.4s",
+        },
+        {
+          index: 1,
+          command: "pnpm run build:daemon",
+          cwd: "/repo/wt",
+          status: "failed",
+          exitCode: 1,
+          log: "packages/server/src/index.ts:14:5 - error TS2304: Cannot find name 'DaemonConfig'.",
+        },
+      ],
+    },
+    error: null,
+  }));
   const blocked = createWorktreeSetupSpecimen(() => ({
     status: "blocked",
     blockedSource: {
@@ -461,54 +587,20 @@ function WorktreeSetupSpecimens() {
       worktreePath: "/repo/wt",
       branchName: "pr-42",
       log: "",
-      commands: [],
-    },
-    error: null,
-  }));
-  const failed = createWorktreeSetupSpecimen(
-    () => ({
-      status: "failed",
-      detail: {
-        type: "worktree_setup",
-        worktreePath: "/repo/wt",
-        branchName: "feat/editorial",
-        log: "",
-        commands: [
-          {
-            index: 0,
-            command: "pnpm install --frozen-lockfile",
-            cwd: "/repo/wt",
-            status: "completed",
-            exitCode: 0,
-            log: "Packages: +42\nDone in 2.4s",
-          },
-          {
-            index: 1,
-            command: "pnpm run build:daemon",
-            cwd: "/repo/wt",
-            status: "failed",
-            exitCode: 1,
-            log: "packages/server/src/index.ts:14:5 - error TS2304: Cannot find name 'DaemonConfig'.",
-          },
-        ],
-      },
-      error: null,
-    }),
-    true,
-  );
-  const running = createWorktreeSetupSpecimen(() => ({
-    status: "running",
-    detail: {
-      type: "worktree_setup",
-      worktreePath: "/repo/wt",
-      branchName: "feat/editorial",
-      log: "",
       commands: [
         {
           index: 0,
           command: "pnpm install --frozen-lockfile",
           cwd: "/repo/wt",
-          status: "running",
+          status: "completed",
+          exitCode: null,
+          log: "",
+        },
+        {
+          index: 1,
+          command: "pnpm run build:daemon",
+          cwd: "/repo/wt",
+          status: "completed",
           exitCode: null,
           log: "",
         },
@@ -517,31 +609,89 @@ function WorktreeSetupSpecimens() {
     error: null,
   }));
 
+  const cards = [
+    {
+      id: "running",
+      caption: "Running",
+      name: "goofy-ostrich",
+      branch: "feat/editorial",
+      setup: running,
+    },
+    {
+      id: "completed",
+      caption: "Completed",
+      name: "goofy-ostrich",
+      branch: "feat/editorial",
+      setup: completed,
+    },
+    {
+      id: "failed",
+      caption: "Failed (× folds to row)",
+      name: "goofy-ostrich",
+      branch: "feat/editorial",
+      setup: failed,
+    },
+    {
+      id: "blocked",
+      caption: "Blocked (fork PR)",
+      name: "pr-42-fork",
+      branch: "pr-42",
+      setup: blocked,
+    },
+  ] as const;
+
   return (
     <Specimen
       title="Worktree setup"
-      source="WorktreeSetupBanner.tsx"
-      note="Blocked and failed states render as opaque Tier B cards; running stays a quiet Tier C floating glass pill."
+      source="RightSidebar.tsx WorktreeSetupDialog.tsx"
+      note="Worktree setup lives at the bottom of Right sidebar › Location with zero stage overlay. Click any setup row or card action to open WorktreeSetupDialog."
       wide
     >
-      <div class={s.specimenBody} data-recovery-specimen="worktree-setup">
-        <Caption>Blocked (external fork)</Caption>
-        <Show
-          when={!blocked.dismissed()}
-          fallback={<Button onClick={blocked.restore}>Restore blocked card</Button>}
-        >
-          <WorktreeSetupBanner setup={blocked} open inline as="h3" />
-        </Show>
-        <Caption>Failed (setup log open)</Caption>
-        <Show
-          when={!failed.dismissed()}
-          fallback={<Button onClick={failed.restore}>Restore failed card</Button>}
-        >
-          <WorktreeSetupBanner setup={failed} open inline as="h3" />
-        </Show>
-        <Caption>Running (Tier C pill)</Caption>
-        <WorktreeSetupBanner setup={running} open inline as="h3" />
+      <div class={statesStyles.sidebarUpdateGrid} data-recovery-specimen="worktree-setup">
+        <For each={cards}>
+          {(entry) => (
+            <div class={statesStyles.sidebarUpdateCell}>
+              <Caption>{entry.caption}</Caption>
+              <div class={statesStyles.sidebarFrame}>
+                <RightSidebar
+                  class={rightSidebarPanelStyles.scroll}
+                  thread={SETUP_SPECIMEN_THREAD}
+                  view={createSetupSidebarView(entry.name, entry.branch)}
+                  activity={SETUP_SPECIMEN_ACTIVITY}
+                  worktreeSetup={entry.setup}
+                  sameWorktreeThreads={[]}
+                  docked
+                  onOpenSubagent={() => {}}
+                  onOpenGit={() => {}}
+                  onOpenFiles={() => {}}
+                  onOpenSetup={(opener, byKeyboard) =>
+                    setDialogTarget({
+                      setup: entry.setup,
+                      name: entry.name,
+                      opener: opener ?? null,
+                      byKeyboard: Boolean(byKeyboard),
+                    })
+                  }
+                />
+              </div>
+            </div>
+          )}
+        </For>
       </div>
+      <Show when={dialogTarget()}>
+        {(target) => (
+          <WorktreeSetupDialog
+            open
+            setup={target().setup}
+            worktreeName={target().name}
+            hostId=""
+            isMobile={false}
+            byKeyboard={target().byKeyboard}
+            getReturnFocusEl={() => target().opener}
+            onClose={() => setDialogTarget(null)}
+          />
+        )}
+      </Show>
     </Specimen>
   );
 }

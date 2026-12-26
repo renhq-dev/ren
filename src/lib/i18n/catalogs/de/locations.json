@@ -141,7 +141,6 @@
   "locations.setup.failedCommandDetail": "Beim Ausführen von {command} gestoppt.",
   "locations.setup.failedDetail": "Die Worktree-Einrichtung konnte nicht abgeschlossen werden.",
   "locations.setup.failedTitle": "Worktree-Einrichtung fehlgeschlagen",
-  "locations.setup.rerunAction": "Einrichtung erneut ausführen",
   "locations.setup.runAction": "Einrichtung ausführen",
   "locations.setup.runningTitle": "Worktree wird eingerichtet…",
   "locations.worktree.choice.pr": "PR #{number}",

@@ -143,7 +143,6 @@
   "locations.setup.failedCommandDetail": "Interrompido ao executar {command}.",
   "locations.setup.failedDetail": "Não foi possível concluir a configuração do worktree.",
   "locations.setup.failedTitle": "Falha na configuração do worktree",
-  "locations.setup.rerunAction": "Executar configuração novamente",
   "locations.setup.runAction": "Executar configuração",
   "locations.setup.runningTitle": "Configurando worktree…",
   "locations.worktree.choice.pr": "PR #{number}",

@@ -37,7 +37,7 @@ export function blockRepeatedEnter(e: KeyboardEvent): boolean {
 type KeyTarget = Pick<EventTarget, "addEventListener">;
 
 export function ignoreHeldKey(
-  keyName: string,
+  keyName = "Enter",
   target: KeyTarget | undefined = typeof window !== "undefined" ? window : undefined,
 ): void {
   if (!target || typeof target.addEventListener !== "function") return;
