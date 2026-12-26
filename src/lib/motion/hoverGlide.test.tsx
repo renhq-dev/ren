@@ -350,4 +350,114 @@ describe("attachHoverGlide", () => {
       unrelated.remove();
     }
   });
+
+  it("skips cooldown timers on idle scroll while still gating hover during the cooldown window", () => {
+    addRow("a");
+    const unrelated = document.createElement("div");
+    document.body.append(unrelated);
+    const timeoutSpy = vi.spyOn(globalThis, "setTimeout");
+    try {
+      attach();
+      timeoutSpy.mockClear();
+
+      for (let i = 0; i < 10; i++) {
+        unrelated.dispatchEvent(new Event("scroll", { bubbles: false }));
+      }
+      expect(timeoutSpy).not.toHaveBeenCalled();
+
+      pointer("pointerover", row("a"), 1, 1);
+      move("a", 2);
+      expect(shown()).toBe(false);
+
+      vi.advanceTimersByTime(HOVER_GLIDE_SCROLL_COOLDOWN_MS - 1);
+      move("a", 3);
+      expect(shown()).toBe(false);
+
+      vi.advanceTimersByTime(1);
+      move("a", 4);
+      expect([shown(), y()]).toEqual([true, "0px"]);
+    } finally {
+      unrelated.remove();
+    }
+  });
+
+  it("caches container rect and sibling row shape within a hover session, preserves edge/inline radii, skips no-op resize ticks, and invalidates on park/resize/mutation", async () => {
+    for (let i = 0; i < 6; i++) addRow(`r${i}`, { class: "row" });
+    row("r3").style.borderRadius = "2px";
+    const rectSpy = vi.mocked(Element.prototype.getBoundingClientRect);
+    const styleSpy = vi.spyOn(window, "getComputedStyle").mockImplementation((el) => {
+      const htmlEl = el as HTMLElement;
+      const borderRadius =
+        htmlEl.style.borderRadius ||
+        (htmlEl.previousElementSibling === null
+          ? "12px 12px 0px 0px"
+          : htmlEl.nextElementSibling === null || htmlEl.nextElementSibling === plane()
+            ? "0px 0px 12px 12px"
+            : "0px");
+      return {
+        borderRadius,
+        getPropertyValue: (prop: string) => (prop === "corner-shape" ? "squircle" : ""),
+      } as CSSStyleDeclaration;
+    });
+
+    const handle = attach();
+    rectSpy.mockClear();
+    styleSpy.mockClear();
+
+    for (let i = 0; i < 6; i++) move(`r${i}`, i + 1);
+    const boxRectCalls = rectSpy.mock.instances.filter((inst) => inst === box).length;
+    expect(boxRectCalls).toBe(1);
+    expect(styleSpy).toHaveBeenCalledTimes(4);
+    expect(plane()!.style.borderRadius).toBe("0px 0px 12px 12px");
+
+    move("r0", 10);
+    expect(plane()!.style.borderRadius).toBe("12px 12px 0px 0px");
+    move("r1", 11);
+    expect(plane()!.style.borderRadius).toBe("0px");
+    move("r2", 12);
+    expect(plane()!.style.borderRadius).toBe("0px");
+    move("r3", 13);
+    expect(plane()!.style.borderRadius).toBe("2px");
+    expect(rectSpy.mock.instances.filter((inst) => inst === box).length).toBe(1);
+    expect(styleSpy).toHaveBeenCalledTimes(5);
+
+    rectSpy.mockClear();
+    const roCb = resized.get(row("r3")) as unknown as (entries?: ResizeObserverEntry[]) => void;
+    roCb([
+      {
+        target: row("r3"),
+        borderBoxSize: [{ inlineSize: 200, blockSize: ROW_H }],
+      } as unknown as ResizeObserverEntry,
+    ]);
+    expect(rectSpy).not.toHaveBeenCalled();
+
+    row("r3").setAttribute("data-h", "44");
+    roCb([
+      {
+        target: row("r3"),
+        borderBoxSize: [{ inlineSize: 200, blockSize: 44 }],
+      } as unknown as ResizeObserverEntry,
+    ]);
+    expect(plane()!.style.height).toBe("44px");
+    expect(rectSpy.mock.instances.filter((inst) => inst === box).length).toBe(1);
+
+    rectSpy.mockClear();
+    window.dispatchEvent(new Event("resize"));
+    move("r4", 14);
+    expect(rectSpy.mock.instances.filter((inst) => inst === box).length).toBe(1);
+
+    rectSpy.mockClear();
+    styleSpy.mockClear();
+    handle.reset();
+    move("r1", 15);
+    expect(rectSpy.mock.instances.filter((inst) => inst === box).length).toBe(1);
+    expect(styleSpy).toHaveBeenCalledTimes(1);
+
+    rectSpy.mockClear();
+    styleSpy.mockClear();
+    addRow("r6", { class: "row" });
+    await flush();
+    expect(rectSpy.mock.instances.filter((inst) => inst === box).length).toBe(1);
+    expect(styleSpy).toHaveBeenCalledTimes(1);
+  });
 });

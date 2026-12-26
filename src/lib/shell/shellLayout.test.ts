@@ -931,6 +931,64 @@ describe("createShellLayout", () => {
     expect(rightToggle.running.size).toBe(0);
   });
 
+  it("skips chrome unit getAnimations scans on non-gliding keyboard toggles and only finishes transitions when a morph was armed", () => {
+    const { layout, mainCard } = mountWithPanes();
+    const chromeVars = new Map<string, string>();
+    const finishTransition = vi.fn();
+    const finishNonTransition = vi.fn();
+    const leftGetAnimations = vi.fn(() => [
+      { transitionProperty: "opacity", finish: finishTransition },
+      { finish: finishNonTransition },
+    ]);
+    const rightGetAnimations = vi.fn(() => []);
+    const leftUnit = Object.assign(new FakeAnimatable(), {
+      dataset: { chromeSide: "left" },
+      getBoundingClientRect: () => ({ left: 8, top: 8, width: 38 }),
+      getAnimations: leftGetAnimations,
+    });
+    const rightUnit = Object.assign(new FakeAnimatable(), {
+      dataset: { chromeSide: "right" },
+      getBoundingClientRect: () => ({ left: 900, top: 8, width: 38 }),
+      getAnimations: rightGetAnimations,
+    });
+    layout.refs.shell({
+      style: { setProperty: () => {} },
+      querySelectorAll: (selector: string) => {
+        if (selector.includes('"left"')) return [leftUnit];
+        if (selector.includes('"right"')) return [rightUnit];
+        return [leftUnit, rightUnit];
+      },
+    } as unknown as HTMLDivElement);
+    layout.refs.chrome({
+      style: {
+        setProperty: (k: string, v: string) => chromeVars.set(k, v),
+        removeProperty: (k: string) => chromeVars.delete(k),
+      },
+    } as unknown as HTMLDivElement);
+
+    layout.toggleLeftSidebar("shortcut");
+    layout.toggleLeftSidebar("shortcut");
+    expect(leftGetAnimations).not.toHaveBeenCalled();
+    expect(rightGetAnimations).not.toHaveBeenCalled();
+
+    layout.toggleLeftSidebar({ detail: 1 } as unknown as MouseEvent);
+    expect(chromeVars.get("--chrome-morph-left")).toBe(`${PANE_GLIDE_MS}ms`);
+    expect(mainCard.running.size).toBe(1);
+
+    layout.toggleLeftSidebar("shortcut");
+    expect(leftGetAnimations).toHaveBeenCalledTimes(1);
+    expect(leftGetAnimations).toHaveBeenCalledWith({ subtree: true });
+    expect(rightGetAnimations).not.toHaveBeenCalled();
+    expect(finishTransition).toHaveBeenCalledTimes(1);
+    expect(finishNonTransition).not.toHaveBeenCalled();
+    expect(chromeVars.get("--chrome-morph-left")).toBe("0ms");
+    expect(layout.leftSidebarGliding()).toBe(false);
+
+    leftGetAnimations.mockClear();
+    layout.toggleLeftSidebar("shortcut");
+    expect(leftGetAnimations).not.toHaveBeenCalled();
+  });
+
   it("enforces BarPopoverState and MobileDrawerPhase reducer transitions", () => {
     const opened = reduceBarPopover(INITIAL_BAR_POPOVER, {
       type: "open",

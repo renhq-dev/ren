@@ -22,7 +22,7 @@ interface ComposerDockOptions {
   centerAnchor: Accessor<ComposerStageAnchor | null | undefined>;
   centerLift: Accessor<number | undefined>;
   sessionKey: Accessor<string | null>;
-  measureHeight: (el: HTMLElement, blockSize?: number) => number;
+  measureHeight: (el: HTMLElement, blockSize?: number, paddingTop?: number) => number;
   onHeightChange: (height: number) => void;
   onSettle: () => void;
 }
@@ -31,6 +31,17 @@ export function createComposerDock(options: ComposerDockOptions) {
   const [outerEl, setOuterEl] = createSignal<HTMLDivElement | null>(null);
   const [columnEl, setColumnEl] = createSignal<HTMLDivElement | null>(null);
   const [columnWidth, setColumnWidth] = createSignal<number | null>(null);
+
+  let cachedPaddingEl: HTMLElement | null = null;
+  let cachedPaddingTop: number | undefined;
+
+  const measure = (el: HTMLElement, blockSize?: number, refreshPadding = false) => {
+    if (refreshPadding || cachedPaddingEl !== el || cachedPaddingTop === undefined) {
+      cachedPaddingEl = el;
+      cachedPaddingTop = Number.parseFloat(getComputedStyle(el).paddingTop) || 0;
+    }
+    return options.measureHeight(el, blockSize, cachedPaddingTop);
+  };
 
   createEffect(() => {
     const el = outerEl();
@@ -41,13 +52,9 @@ export function createComposerDock(options: ComposerDockOptions) {
       cancelAnimationFrame(resizeFrame);
       resizeFrame = 0;
     };
-    const ro = new ResizeObserver((entries) => {
-      options.onHeightChange(options.measureHeight(el, entries[0]?.borderBoxSize[0]?.blockSize));
-    });
-    ro.observe(el, { box: "border-box" });
     const sync = () => {
       cancelResize();
-      options.onHeightChange(options.measureHeight(el));
+      options.onHeightChange(measure(el, undefined, true));
       options.onSettle();
     };
     const scheduleSync = () => {
@@ -57,6 +64,15 @@ export function createComposerDock(options: ComposerDockOptions) {
         sync();
       });
     };
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver === "function") {
+      ro = new ResizeObserver((entries) => {
+        options.onHeightChange(measure(el, entries[0]?.borderBoxSize[0]?.blockSize));
+      });
+      ro.observe(el, { box: "border-box" });
+    } else {
+      sync();
+    }
     const offViewport = onVisualViewportResize(scheduleSync);
     const offFlight = addFlightPart({
       el: () => el,
@@ -65,13 +81,16 @@ export function createComposerDock(options: ComposerDockOptions) {
       settle: sync,
     });
     window.addEventListener("resize", scheduleSync);
-    sync();
     onCleanup(() => {
       cancelResize();
-      ro.disconnect();
+      ro?.disconnect();
       offViewport();
       offFlight();
       window.removeEventListener("resize", scheduleSync);
+      if (cachedPaddingEl === el) {
+        cachedPaddingEl = null;
+        cachedPaddingTop = undefined;
+      }
     });
   });
 
@@ -139,7 +158,7 @@ export function createComposerDock(options: ComposerDockOptions) {
   const flushHeight = () => {
     const el = outerEl();
     if (!el?.isConnected) return;
-    options.onHeightChange(options.measureHeight(el));
+    options.onHeightChange(measure(el));
     options.onSettle();
   };
 
@@ -160,6 +179,10 @@ export function createComposerDock(options: ComposerDockOptions) {
   createEffect(() => {
     const el = columnEl();
     if (!el) return;
+    if (typeof ResizeObserver !== "function") {
+      setColumnWidth(el.clientWidth);
+      return;
+    }
     const ro = new ResizeObserver((entries) => {
       setColumnWidth(entries[0]?.contentBoxSize[0]?.inlineSize ?? el.clientWidth);
     });

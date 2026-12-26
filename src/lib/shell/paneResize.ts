@@ -16,6 +16,7 @@ import {
 import {
   glideChrome,
   glidePanes,
+  isPaneGliding,
   livePaneWidth,
   PANE_GLIDE_MS,
   readChromePose,
@@ -66,6 +67,7 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
   let activeDragCleanup: (() => void) | null = null;
   let activeRightGlideWidth: number | null = null;
   let dragTravel = 0;
+  const morphArmed: Record<ShellSidebar, boolean> = { left: false, right: false };
 
   const mainGliding = createMemo(() => leftSidebarGliding() || rightSidebarGliding());
   const widthBeside = (left: boolean) =>
@@ -118,6 +120,8 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
 
   const paneEl = (pane: ShellSidebar) =>
     pane === "left" ? options.refs.aside() : options.refs.rightAside();
+  const isGliding = (pane: ShellSidebar) =>
+    pane === "left" ? leftSidebarGliding() : rightSidebarGliding();
   const setGliding = (pane: ShellSidebar, value: boolean) =>
     (pane === "left" ? setLeftSidebarGliding : setRightSidebarGliding)(value);
   const chromeUnits = (pane?: ShellSidebar) => [
@@ -127,8 +131,10 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
         pane ? `[data-chrome-side="${pane}"]` : "[data-chrome-side]",
       ) ?? []),
   ];
-  const armMorph = (pane: ShellSidebar, ms: number) =>
+  const armMorph = (pane: ShellSidebar, ms: number) => {
+    morphArmed[pane] = ms > 0;
     options.refs.chrome()?.style.setProperty(`--chrome-morph-${pane}`, `${ms}ms`);
+  };
   const endGlide = (pane: ShellSidebar) => {
     if (pane === "right") {
       activeRightGlideWidth = null;
@@ -139,14 +145,22 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
     setGliding(pane, false);
   };
   const settleGlide = (pane: ShellSidebar) => {
-    stopPaneGlide(pane);
+    const armed = morphArmed[pane];
+    const gliding =
+      isPaneGliding(pane) ||
+      isGliding(pane) ||
+      (pane === "right" && activeRightGlideWidth !== null);
     stopChromeGlide(pane);
-    armMorph(pane, 0);
-    for (const unit of chromeUnits(pane)) {
-      const animations =
-        typeof unit.getAnimations === "function" ? unit.getAnimations({ subtree: true }) : [];
-      for (const run of animations) {
-        if ("transitionProperty" in run) run.finish();
+    if (!armed && !gliding) return;
+    stopPaneGlide(pane);
+    if (armed) {
+      armMorph(pane, 0);
+      for (const unit of chromeUnits(pane)) {
+        const animations =
+          typeof unit.getAnimations === "function" ? unit.getAnimations({ subtree: true }) : [];
+        for (const run of animations) {
+          if ("transitionProperty" in run) run.finish();
+        }
       }
     }
     endGlide(pane);
@@ -218,7 +232,11 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
       right: holdsFocus(options.refs.rightAside()),
     };
     for (const pane of ["left", "right"] as const) {
-      if (moved[pane]) armMorph(pane, glide ? PANE_GLIDE_MS : 0);
+      if (!moved[pane]) continue;
+      if (glide) armMorph(pane, PANE_GLIDE_MS);
+      else if (morphArmed[pane]) {
+        options.refs.chrome()?.style.setProperty(`--chrome-morph-${pane}`, "0ms");
+      }
     }
     if (rightTrackWidth !== null) {
       activeRightGlideWidth = rightTrackWidth;

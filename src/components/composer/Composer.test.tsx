@@ -1,4 +1,4 @@
-import { batch, createSignal } from "solid-js";
+import { batch, createRoot, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { must } from "../../test/assert";
@@ -7,6 +7,8 @@ import { DaemonConnectionError } from "@ren/client/internal/daemon-client";
 import type { RenAgent } from "@ren/client";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
+import { createComposerDock } from "../../lib/composer/composerDock";
+import { measureDockHeight } from "./composerSizing";
 import { createKeyboardFlight } from "../../lib/platform/keyboardFlight";
 import { createHostConfigStore, setPrimaryHostConfigStore } from "../../lib/daemon/hostConfigStore";
 import { stubFrames } from "../../test/domStubs";
@@ -943,13 +945,49 @@ describe("Composer", () => {
     expect([tab.defaultPrevented, textarea.value]).toEqual([false, ""]);
   });
 
-  it("coalesces window and visualViewport resize measurements into one frame while keeping mount and keyboard flight synchronous", () => {
+  it("defers mount dock measurement to ResizeObserver, caches paddingTop across ticks, coalesces resize frames, keeps flight synchronous, and falls back without ResizeObserver", () => {
     const frames = stubFrames();
     const vv = new EventTarget();
     const prevVv = Object.getOwnPropertyDescriptor(window, "visualViewport");
     Object.defineProperty(window, "visualViewport", { configurable: true, value: vv });
-    let height = 108;
-    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => height);
+    let height = 132;
+    let paddingTop = "24px";
+    let paddingReads = 0;
+    const realGetComputedStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      const base = realGetComputedStyle(el, pseudo);
+      if (el === host?.firstElementChild) {
+        return new Proxy(base, {
+          get(target, prop, receiver) {
+            if (prop === "paddingTop") {
+              paddingReads++;
+              return paddingTop;
+            }
+            const value = Reflect.get(target, prop, receiver) as unknown;
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        });
+      }
+      return base;
+    });
+    const offsetSpy = vi
+      .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+      .mockImplementation(() => height);
+    const observers: Array<{ el: Element; cb: ResizeObserverCallback }> = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        private cb: ResizeObserverCallback;
+        constructor(cb: ResizeObserverCallback) {
+          this.cb = cb;
+        }
+        observe(el: Element) {
+          observers.push({ el, cb: this.cb });
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
     const flight = createKeyboardFlight({ write: () => {} });
     onTestFinished(() => {
       flight.dispose();
@@ -972,13 +1010,33 @@ describe("Composer", () => {
     } as unknown as RenAgent;
     const onHeightChange = vi.fn();
     mountComposer({ thread, onHeightChange });
+    expect(onHeightChange).not.toHaveBeenCalled();
+    expect(offsetSpy).not.toHaveBeenCalled();
+    expect(paddingReads).toBe(0);
+
+    const outer = host!.firstElementChild as HTMLElement;
+    const outerRo = observers.find((entry) => entry.el === outer)!;
+    outerRo.cb(
+      [{ borderBoxSize: [{ blockSize: 132 }] } as unknown as ResizeObserverEntry],
+      {} as ResizeObserver,
+    );
     expect(onHeightChange).toHaveBeenCalledTimes(1);
     expect(onHeightChange).toHaveBeenLastCalledWith(108);
+    expect(paddingReads).toBe(1);
+
+    outerRo.cb(
+      [{ borderBoxSize: [{ blockSize: 156 }] } as unknown as ResizeObserverEntry],
+      {} as ResizeObserver,
+    );
+    expect(onHeightChange).toHaveBeenCalledTimes(2);
+    expect(onHeightChange).toHaveBeenLastCalledWith(132);
+    expect(paddingReads).toBe(1);
 
     while (frames.pending() > 0) frames.flush();
     onHeightChange.mockClear();
 
-    height = 132;
+    height = 152;
+    paddingTop = "20px";
     window.dispatchEvent(new Event("resize"));
     window.dispatchEvent(new Event("resize"));
     vv.dispatchEvent(new Event("resize"));
@@ -989,11 +1047,12 @@ describe("Composer", () => {
     frames.flush();
     expect(onHeightChange).toHaveBeenCalledTimes(1);
     expect(onHeightChange).toHaveBeenLastCalledWith(132);
+    expect(paddingReads).toBe(2);
     expect(frames.pending()).toBe(1);
     frames.flush();
     expect(frames.pending()).toBe(0);
 
-    height = 148;
+    height = 168;
     onHeightChange.mockClear();
     window.dispatchEvent(new Event("resize"));
     expect(onHeightChange).not.toHaveBeenCalled();
@@ -1007,7 +1066,7 @@ describe("Composer", () => {
     expect(onHeightChange).not.toHaveBeenCalled();
     expect(frames.pending()).toBe(0);
 
-    height = 120;
+    height = 140;
     flight.set(0);
     expect(onHeightChange).toHaveBeenCalledTimes(1);
     expect(onHeightChange).toHaveBeenLastCalledWith(120);
@@ -1021,6 +1080,29 @@ describe("Composer", () => {
     expect(frames.pending()).toBe(0);
     frames.flush();
     expect(onHeightChange).not.toHaveBeenCalled();
+
+    vi.stubGlobal("ResizeObserver", undefined);
+    const fallbackEl = document.createElement("div");
+    Object.defineProperty(fallbackEl, "offsetHeight", { configurable: true, get: () => 132 });
+    const fallbackOnHeight = vi.fn();
+    const fallbackOnSettle = vi.fn();
+    let disposeDock: (() => void) | null = null;
+    createRoot((stop) => {
+      disposeDock = stop;
+      const dock = createComposerDock({
+        centerAnchor: () => null,
+        centerLift: () => 0,
+        sessionKey: () => "t-fallback",
+        measureHeight: measureDockHeight,
+        onHeightChange: fallbackOnHeight,
+        onSettle: fallbackOnSettle,
+      });
+      dock.setOuterEl(fallbackEl);
+    });
+    expect(fallbackOnHeight).toHaveBeenCalledTimes(1);
+    expect(fallbackOnHeight).toHaveBeenLastCalledWith(132);
+    expect(fallbackOnSettle).toHaveBeenCalledTimes(1);
+    disposeDock!();
   });
 
   it("defers fade refresh out of flushHeight and settles once per thread switch on the next frame", async () => {

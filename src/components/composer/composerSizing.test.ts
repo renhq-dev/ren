@@ -196,24 +196,42 @@ describe("createComposerSizing", () => {
     expect(t.textarea.scrollTop).toBe(40);
   });
 
-  it("refreshes fades, coalesces settle frames, and cancels rAF on cleanup", () => {
+  it("settles sync once without scheduling a follow-up rAF, coalesces typing frames without rAF churn, and cancels rAF on cleanup", () => {
     const frames = stubFrames();
-    const t = setup();
+    const rafSpy = vi.spyOn(globalThis, "requestAnimationFrame");
+    const cancelSpy = vi.spyOn(globalThis, "cancelAnimationFrame");
+    const t = setup("abc");
+    t.textarea.scrollHeight = 220;
+    t.textarea.scrollTop = 10;
 
     t.sizing.sync();
     expect(t.inputFade.refresh).toHaveBeenCalledTimes(1);
     expect(t.mentionFade.refresh).toHaveBeenCalledTimes(1);
+    expect(frames.pending()).toBe(0);
     frames.flush();
-    expect(t.inputFade.refresh).toHaveBeenCalledTimes(2);
-    expect(t.mentionFade.refresh).toHaveBeenCalledTimes(2);
+    expect(t.inputFade.refresh).toHaveBeenCalledTimes(1);
+    expect(t.mentionFade.refresh).toHaveBeenCalledTimes(1);
 
+    rafSpy.mockClear();
+    cancelSpy.mockClear();
     t.sizing.scheduleSettle();
+    t.sizing.followCaret();
     t.sizing.scheduleSettle();
+    expect(rafSpy).toHaveBeenCalledTimes(1);
+    expect(cancelSpy).not.toHaveBeenCalled();
     expect(frames.pending()).toBe(1);
 
     frames.flush();
-    expect(t.inputFade.refresh).toHaveBeenCalledTimes(3);
+    expect(t.textarea.scrollTop).toBe(220);
+    expect(t.mentionLayer.scrollTop).toBe(220);
+    expect(t.inputFade.refresh).toHaveBeenCalledTimes(2);
     expect(frames.pending()).toBe(0);
+
+    t.sizing.scheduleSettle();
+    expect(frames.pending()).toBe(1);
+    t.sizing.sync();
+    expect(frames.pending()).toBe(0);
+    expect(t.inputFade.refresh).toHaveBeenCalledTimes(3);
 
     t.sizing.scheduleSettle();
     expect(frames.pending()).toBe(1);
@@ -238,8 +256,12 @@ describe("measureDockHeight", () => {
     expect(measureDockHeight(box(196, "20px"), 196)).toBe(176);
   });
 
-  it("clamps at zero and handles unparsed paddingTop", () => {
+  it("clamps at zero, handles unparsed paddingTop, and uses precomputed paddingTop without calling getComputedStyle", () => {
     expect(measureDockHeight(box(16, "24px"))).toBe(0);
     expect(measureDockHeight(box(108, ""))).toBe(108);
+    const styleSpy = vi.fn(() => ({ paddingTop: "24px" }));
+    vi.stubGlobal("getComputedStyle", styleSpy);
+    expect(measureDockHeight({ offsetHeight: 156 } as HTMLElement, 156, 24)).toBe(132);
+    expect(styleSpy).not.toHaveBeenCalled();
   });
 });

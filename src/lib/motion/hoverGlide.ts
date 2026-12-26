@@ -62,6 +62,21 @@ interface Pose {
   corner: string;
 }
 
+interface ContainerFrame {
+  left: number;
+  top: number;
+  scale: number;
+  scrollLeft: number;
+  scrollTop: number;
+  clientLeft: number;
+  clientTop: number;
+}
+
+interface RowShape {
+  radius: string;
+  corner: string;
+}
+
 const PRESS_TARGET = 'button, a, label, [role="option"], [role="menuitem"]';
 
 const px = (value: number) => `${Math.round(value * 100) / 100}px`;
@@ -108,7 +123,6 @@ export function attachHoverGlide(
   let marked: HTMLElement | null = null;
   let pose: Pose | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let scrolling = false;
   let scrollTimer: ReturnType<typeof setTimeout> | undefined;
   let scrollUntil = 0;
   let inside = false;
@@ -116,28 +130,97 @@ export function attachHoverGlide(
   const glideMotion = createSpringSlot();
   let yielded = cursor !== undefined;
   let last: { x: number; y: number } | null = null;
+  let containerFrame: ContainerFrame | null = null;
+  const shapeCache = new Map<string, RowShape>();
+
+  const clearMeasureCache = () => {
+    containerFrame = null;
+    shapeCache.clear();
+  };
+
+  const invalidateContainerFrame = () => {
+    containerFrame = null;
+  };
+
+  const isScrollCoolingDown = () => scrollUntil > 0 && performance.now() < scrollUntil;
 
   const mutations = new MutationObserver((records) => {
-    sync(records.some((record) => record.type === "childList"));
+    const childList = records.some((record) => record.type === "childList");
+    if (childList) clearMeasureCache();
+    sync(childList);
   });
-  const sizes = new ResizeObserver(() => sync(true));
+  const sizes = new ResizeObserver((entries) => {
+    const entry = entries.find((item) => item.target === row);
+    const boxSize = entry?.borderBoxSize[0];
+    if (
+      entry &&
+      boxSize &&
+      pose &&
+      Math.abs(boxSize.inlineSize - pose.width) < 0.5 &&
+      Math.abs(boxSize.blockSize - pose.height) < 0.5
+    ) {
+      return;
+    }
+    clearMeasureCache();
+    sync(true);
+  });
 
-  const measure = (el: HTMLElement): Pose | null => {
+  const readContainerFrame = (): ContainerFrame => {
+    if (containerFrame) return containerFrame;
     const box = container.getBoundingClientRect();
-    const rect = el.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return null;
     const ratio = container.offsetWidth > 0 ? box.width / container.offsetWidth : 1;
     const scale = Math.abs(ratio - 1) < SCALE_EPSILON ? 1 : ratio;
-    const x = (rect.left - box.left) / scale + container.scrollLeft - container.clientLeft;
-    const y = (rect.top - box.top) / scale + container.scrollTop - container.clientTop;
+    const frame: ContainerFrame = {
+      left: box.left,
+      top: box.top,
+      scale,
+      scrollLeft: container.scrollLeft,
+      scrollTop: container.scrollTop,
+      clientLeft: container.clientLeft,
+      clientTop: container.clientTop,
+    };
+    if (scale === 1 && box.width > 0 && box.height > 0) containerFrame = frame;
+    return frame;
+  };
+
+  const readShape = (el: HTMLElement): RowShape => {
+    if (el.style.cssText !== "") {
+      const computed = getComputedStyle(el);
+      return {
+        radius: computed.borderRadius,
+        corner: computed.getPropertyValue("corner-shape"),
+      };
+    }
+    const isFirst = el.previousElementSibling === null;
+    const next = el.nextElementSibling;
+    const isLast = next === null || (next === plane && next.nextElementSibling === null);
+    const edge = isFirst ? (isLast ? "o" : "f") : isLast ? "l" : "m";
+    const key = `${el.tagName}|${el.className}|${el.parentElement?.className ?? ""}|${edge}`;
+    const cached = shapeCache.get(key);
+    if (cached) return cached;
     const computed = getComputedStyle(el);
+    const shape: RowShape = {
+      radius: computed.borderRadius,
+      corner: computed.getPropertyValue("corner-shape"),
+    };
+    shapeCache.set(key, shape);
+    return shape;
+  };
+
+  const measure = (el: HTMLElement): Pose | null => {
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return null;
+    const frame = readContainerFrame();
+    const x = (rect.left - frame.left) / frame.scale + frame.scrollLeft - frame.clientLeft;
+    const y = (rect.top - frame.top) / frame.scale + frame.scrollTop - frame.clientTop;
+    const shape = readShape(el);
     return {
       x: Math.round(x * 100) / 100,
       y: Math.round(y * 100) / 100,
-      width: Math.round((rect.width / scale) * 100) / 100,
-      height: Math.round((rect.height / scale) * 100) / 100,
-      radius: computed.borderRadius,
-      corner: computed.getPropertyValue("corner-shape"),
+      width: Math.round((rect.width / frame.scale) * 100) / 100,
+      height: Math.round((rect.height / frame.scale) * 100) / 100,
+      radius: shape.radius,
+      corner: shape.corner,
     };
   };
 
@@ -252,8 +335,12 @@ export function attachHoverGlide(
 
   const park = () => {
     clearTimeout(timer);
+    clearTimeout(scrollTimer);
+    scrollTimer = undefined;
     glideMotion.stop();
     clearPressed();
+    clearMeasureCache();
+    window.removeEventListener("resize", invalidateContainerFrame);
     phase = "idle";
     row = null;
     pose = null;
@@ -287,6 +374,9 @@ export function attachHoverGlide(
     clearTimeout(timer);
     mount();
     const cold = phase === "idle" || phase === "fading";
+    if (phase === "idle") {
+      window.addEventListener("resize", invalidateContainerFrame, { passive: true });
+    }
     phase = "on";
     if (cold) {
       tint(next);
@@ -314,7 +404,7 @@ export function attachHoverGlide(
   const clearScrollCooldown = () => {
     clearTimeout(scrollTimer);
     scrollTimer = undefined;
-    scrolling = false;
+    scrollUntil = 0;
   };
 
   const endScrollCooldown = () => {
@@ -324,27 +414,26 @@ export function attachHoverGlide(
       return;
     }
     scrollTimer = undefined;
-    scrolling = false;
     sync(true);
   };
 
   const onScroll = (e: Event) => {
-    scrolling = true;
     scrollUntil = performance.now() + HOVER_GLIDE_SCROLL_COOLDOWN_MS;
-    scrollTimer ??= setTimeout(endScrollCooldown, HOVER_GLIDE_SCROLL_COOLDOWN_MS);
+    if (phase === "idle") return;
+    containerFrame = null;
     const scrolled = e.target;
     if (
-      phase !== "idle" &&
-      (scrolled === document ||
-        (scrolled instanceof Node &&
-          (scrolled.contains(container) || container.contains(scrolled))))
+      scrolled === document ||
+      (scrolled instanceof Node && (scrolled.contains(container) || container.contains(scrolled)))
     ) {
       park();
+      return;
     }
+    scrollTimer ??= setTimeout(endScrollCooldown, HOVER_GLIDE_SCROLL_COOLDOWN_MS);
   };
 
   function sync(layout: boolean) {
-    if (phase === "idle" || !row || scrolling) return;
+    if (phase === "idle" || !row || isScrollCoolingDown()) return;
     if (isSuspended()) {
       park();
       return;
@@ -378,6 +467,7 @@ export function attachHoverGlide(
   let keyTimer: ReturnType<typeof setTimeout> | undefined;
 
   const onKeyDown = (e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey) containerFrame = null;
     if (!(e.target instanceof Node) || !container.contains(e.target)) return;
     if (NAV_KEYS.has(e.key)) {
       yieldPlane();
@@ -429,13 +519,13 @@ export function attachHoverGlide(
   };
 
   const onPointerOver = (e: PointerEvent) => {
-    if (e.pointerType === "touch" || scrolling) return;
+    if (e.pointerType === "touch" || isScrollCoolingDown()) return;
     setInside(true);
     if (!cursor && !yielded) follow(e.target);
   };
 
   const onPointerMove = (e: PointerEvent) => {
-    if (e.pointerType === "touch" || scrolling) return;
+    if (e.pointerType === "touch" || isScrollCoolingDown()) return;
     setInside(true);
     const moved = last !== null && (last.x !== e.clientX || last.y !== e.clientY);
     last = { x: e.clientX, y: e.clientY };
