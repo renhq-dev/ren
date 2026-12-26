@@ -1995,7 +1995,7 @@ interface HostBinding {
   defs: Array<{ node: AstNode; scope: HostScope }>;
   tainted: boolean;
   canTrustFallback: boolean;
-  mutated: boolean;
+  aliasOf: HostBinding | null;
 }
 
 interface HostScope {
@@ -2020,87 +2020,10 @@ function resolveHostBinding(scope: HostScope, name: string): HostBinding | null 
   return null;
 }
 
-function resolveStaticInit(
-  init: AstNode | null,
-  scope: HostScope,
-): { node: AstNode; scope: HostScope } | null {
-  if (!init) return null;
-  let curNode = unwrapExpr(init);
-  let curScope = scope;
-  const seen = new Set<HostBinding>();
-  while (curNode.type === "Identifier" && typeof curNode.name === "string") {
-    const binding = resolveHostBinding(curScope, curNode.name);
-    const def =
-      binding?.kind === "local" &&
-      binding.canTrustFallback &&
-      !binding.mutated &&
-      binding.defs.length === 1 &&
-      !seen.has(binding)
-        ? binding.defs[0]
-        : undefined;
-    if (!binding || !def) return null;
-    seen.add(binding);
-    curNode = unwrapExpr(def.node);
-    curScope = def.scope;
-  }
-  return { node: curNode, scope: curScope };
-}
-
-function staticObjectKey(prop: AstNode): string | null {
-  if (prop.computed === true || !isNode(prop.key)) return null;
-  if (prop.key.type === "Identifier" && typeof prop.key.name === "string") return prop.key.name;
-  if (
-    prop.key.type === "Literal" &&
-    (typeof prop.key.value === "string" || typeof prop.key.value === "number")
-  ) {
-    return String(prop.key.value);
-  }
-  return null;
-}
-
-function staticObjectPropMap(
-  init: AstNode | null,
-  scope: HostScope,
-): { map: Map<string, AstNode>; scope: HostScope } | null {
-  const resolved = resolveStaticInit(init, scope);
-  if (!resolved) return null;
-  const { node: unwrapped, scope: resolvedScope } = resolved;
-  if (unwrapped.type !== "ObjectExpression" || !Array.isArray(unwrapped.properties)) return null;
-  const map = new Map<string, AstNode>();
-  for (const prop of unwrapped.properties) {
-    if (!isNode(prop) || (prop.type !== "Property" && prop.type !== "ObjectProperty")) return null;
-    const key = staticObjectKey(prop);
-    if (key === null || !isNode(prop.value)) return null;
-    map.set(key, prop.value);
-  }
-  return { map, scope: resolvedScope };
-}
-
-function staticArrayElements(
-  init: AstNode | null,
-  scope: HostScope,
-): { elements: Array<AstNode | null>; scope: HostScope } | null {
-  const resolved = resolveStaticInit(init, scope);
-  if (!resolved) return null;
-  const { node: unwrapped, scope: resolvedScope } = resolved;
-  if (unwrapped.type !== "ArrayExpression" || !Array.isArray(unwrapped.elements)) return null;
-  const elements: Array<AstNode | null> = [];
-  for (const el of unwrapped.elements) {
-    if (el === null || el === undefined) {
-      elements.push(null);
-      continue;
-    }
-    if (!isNode(el) || el.type === "SpreadElement") return null;
-    elements.push(el);
-  }
-  return { elements, scope: resolvedScope };
-}
-
 function ensureHostBinding(
   scope: HostScope,
   name: string,
   allBindings: HostBinding[],
-  mutatedPropRoots: ReadonlySet<string>,
 ): HostBinding {
   let binding = scope.bindings.get(name);
   if (!binding) {
@@ -2109,7 +2032,7 @@ function ensureHostBinding(
       defs: [],
       tainted: false,
       canTrustFallback: false,
-      mutated: mutatedPropRoots.has(name),
+      aliasOf: null,
     };
     scope.bindings.set(name, binding);
     allBindings.push(binding);
@@ -2117,15 +2040,10 @@ function ensureHostBinding(
   return binding;
 }
 
-function predeclarePattern(
-  pattern: AstNode,
-  scope: HostScope,
-  allBindings: HostBinding[],
-  mutatedPropRoots: ReadonlySet<string>,
-): void {
+function predeclarePattern(pattern: AstNode, scope: HostScope, allBindings: HostBinding[]): void {
   const names = new Set<string>();
   collectPatternNames(pattern, names);
-  for (const name of names) ensureHostBinding(scope, name, allBindings, mutatedPropRoots);
+  for (const name of names) ensureHostBinding(scope, name, allBindings);
 }
 
 function bindHostPattern(
@@ -2135,173 +2053,65 @@ function bindHostPattern(
   declScope: HostScope,
   mode: "declare" | "assign",
   allBindings: HostBinding[],
-  mutatedPropRoots: ReadonlySet<string>,
   trustDirect: boolean,
+  isConstDirect = false,
 ): void {
   const targetFor = (name: string): HostBinding | null =>
     mode === "assign"
       ? resolveHostBinding(declScope, name)
-      : ensureHostBinding(declScope, name, allBindings, mutatedPropRoots);
+      : ensureHostBinding(declScope, name, allBindings);
 
   if (pattern.type === "Identifier" && typeof pattern.name === "string") {
     const binding = targetFor(pattern.name);
     if (!binding) return;
-    if (mode === "assign") binding.canTrustFallback = false;
-    else if (trustDirect && init !== null && binding.defs.length === 0) {
+    if (mode === "assign") {
+      binding.canTrustFallback = false;
+      binding.aliasOf = null;
+    } else if (trustDirect && init !== null && binding.defs.length === 0) {
       binding.canTrustFallback = true;
+      if (isConstDirect) {
+        const unwrapped = unwrapExpr(init);
+        if (unwrapped.type === "Identifier" && typeof unwrapped.name === "string") {
+          const target = resolveHostBinding(initScope, unwrapped.name);
+          if (target && target !== binding) binding.aliasOf = target;
+        }
+      }
     } else {
       binding.canTrustFallback = false;
+      binding.aliasOf = null;
     }
     if (init) binding.defs.push({ node: init, scope: initScope });
     return;
   }
   if (pattern.type === "AssignmentPattern" && isNode(pattern.left)) {
-    bindHostPattern(
-      pattern.left,
-      init,
-      initScope,
-      declScope,
-      mode,
-      allBindings,
-      mutatedPropRoots,
-      false,
-    );
+    bindHostPattern(pattern.left, init, initScope, declScope, mode, allBindings, false);
     if (isNode(pattern.right)) {
-      bindHostPattern(
-        pattern.left,
-        pattern.right,
-        declScope,
-        declScope,
-        mode,
-        allBindings,
-        mutatedPropRoots,
-        false,
-      );
+      bindHostPattern(pattern.left, pattern.right, initScope, declScope, mode, allBindings, false);
     }
     return;
   }
   if (pattern.type === "RestElement" && isNode(pattern.argument)) {
-    bindHostPattern(
-      pattern.argument,
-      init,
-      initScope,
-      declScope,
-      mode,
-      allBindings,
-      mutatedPropRoots,
-      false,
-    );
+    bindHostPattern(pattern.argument, init, initScope, declScope, mode, allBindings, false);
     return;
   }
   if (pattern.type === "ObjectPattern" && Array.isArray(pattern.properties)) {
-    const obj = staticObjectPropMap(init, initScope);
-    const consumedKeys = new Set<string>();
     for (const prop of pattern.properties) {
       if (!isNode(prop)) continue;
       if (prop.type === "RestElement" && isNode(prop.argument)) {
-        if (obj) {
-          for (const [k, val] of obj.map) {
-            if (!consumedKeys.has(k)) {
-              bindHostPattern(
-                prop.argument,
-                val,
-                obj.scope,
-                declScope,
-                mode,
-                allBindings,
-                mutatedPropRoots,
-                false,
-              );
-            }
-          }
-        } else {
-          bindHostPattern(
-            prop.argument,
-            init,
-            initScope,
-            declScope,
-            mode,
-            allBindings,
-            mutatedPropRoots,
-            false,
-          );
-        }
-        continue;
-      }
-      if ((prop.type === "Property" || prop.type === "ObjectProperty") && isNode(prop.value)) {
-        const key = staticObjectKey(prop);
-        if (obj && key !== null) {
-          consumedKeys.add(key);
-          bindHostPattern(
-            prop.value,
-            obj.map.get(key) ?? null,
-            obj.scope,
-            declScope,
-            mode,
-            allBindings,
-            mutatedPropRoots,
-            false,
-          );
-        } else {
-          bindHostPattern(
-            prop.value,
-            init,
-            initScope,
-            declScope,
-            mode,
-            allBindings,
-            mutatedPropRoots,
-            false,
-          );
-        }
+        bindHostPattern(prop.argument, init, initScope, declScope, mode, allBindings, false);
+      } else if (
+        (prop.type === "Property" || prop.type === "ObjectProperty") &&
+        isNode(prop.value)
+      ) {
+        bindHostPattern(prop.value, init, initScope, declScope, mode, allBindings, false);
       }
     }
     return;
   }
   if (pattern.type === "ArrayPattern" && Array.isArray(pattern.elements)) {
-    const arr = staticArrayElements(init, initScope);
-    for (let i = 0; i < pattern.elements.length; i++) {
-      const el = pattern.elements[i];
-      if (!isNode(el)) continue;
-      if (el.type === "RestElement" && isNode(el.argument)) {
-        if (arr) {
-          for (const rem of arr.elements.slice(i)) {
-            if (rem) {
-              bindHostPattern(
-                el.argument,
-                rem,
-                arr.scope,
-                declScope,
-                mode,
-                allBindings,
-                mutatedPropRoots,
-                false,
-              );
-            }
-          }
-        } else {
-          bindHostPattern(
-            el.argument,
-            init,
-            initScope,
-            declScope,
-            mode,
-            allBindings,
-            mutatedPropRoots,
-            false,
-          );
-        }
-      } else {
-        bindHostPattern(
-          el,
-          arr ? (arr.elements[i] ?? null) : init,
-          arr ? arr.scope : initScope,
-          declScope,
-          mode,
-          allBindings,
-          mutatedPropRoots,
-          false,
-        );
+    for (const el of pattern.elements) {
+      if (isNode(el)) {
+        bindHostPattern(el, init, initScope, declScope, mode, allBindings, false);
       }
     }
   }
@@ -2315,18 +2125,6 @@ function analyzeHostScopes(
   scopeByNode: WeakMap<AstNode, HostScope>;
   allBindings: HostBinding[];
 } {
-  const mutatedPropRoots = new Set<string>();
-  walk(program, (node) => {
-    if (
-      node.type === "AssignmentExpression" &&
-      isNode(node.left) &&
-      node.left.type === "MemberExpression"
-    ) {
-      const root = memberRootIdentifier(node.left);
-      if (root) mutatedPropRoots.add(root);
-    }
-  });
-
   const rootScope = createHostScope(null, true);
   const allBindings: HostBinding[] = [];
   for (const name of previewLocals) {
@@ -2335,13 +2133,14 @@ function analyzeHostScopes(
       defs: [],
       tainted: true,
       canTrustFallback: false,
-      mutated: false,
+      aliasOf: null,
     };
     rootScope.bindings.set(name, binding);
     allBindings.push(binding);
   }
   const scopeByNode = new WeakMap<AstNode, HostScope>();
   const hostAttrs: Array<{ attr: AstNode; scope: HostScope }> = [];
+  const memberWrites: Array<{ target: HostBinding; rhs: AstNode; scope: HostScope }> = [];
 
   const predeclareStmts = (stmts: readonly unknown[], blockScope: HostScope): void => {
     for (const raw of stmts) {
@@ -2357,21 +2156,12 @@ function analyzeHostScopes(
         stmt.id.type === "Identifier" &&
         typeof stmt.id.name === "string"
       ) {
-        bindHostPattern(
-          stmt.id,
-          stmt,
-          blockScope,
-          blockScope,
-          "declare",
-          allBindings,
-          mutatedPropRoots,
-          true,
-        );
+        bindHostPattern(stmt.id, stmt, blockScope, blockScope, "declare", allBindings, true);
       } else if (stmt.type === "VariableDeclaration" && Array.isArray(stmt.declarations)) {
         const targetScope = stmt.kind === "var" ? (blockScope.fnScope ?? blockScope) : blockScope;
         for (const decl of stmt.declarations) {
           if (isNode(decl) && decl.type === "VariableDeclarator" && isNode(decl.id)) {
-            predeclarePattern(decl.id, targetScope, allBindings, mutatedPropRoots);
+            predeclarePattern(decl.id, targetScope, allBindings);
           }
         }
       }
@@ -2392,30 +2182,12 @@ function analyzeHostScopes(
         node.id.type === "Identifier" &&
         typeof node.id.name === "string"
       ) {
-        bindHostPattern(
-          node.id,
-          node,
-          scope,
-          fnScope,
-          "declare",
-          allBindings,
-          mutatedPropRoots,
-          true,
-        );
+        bindHostPattern(node.id, node, scope, fnScope, "declare", allBindings, true);
       }
       const params = Array.isArray(node.params) ? node.params : [];
       for (const param of params) {
         if (isNode(param)) {
-          bindHostPattern(
-            param,
-            null,
-            fnScope,
-            fnScope,
-            "declare",
-            allBindings,
-            mutatedPropRoots,
-            false,
-          );
+          bindHostPattern(param, null, fnScope, fnScope, "declare", allBindings, false);
           visit(param, fnScope);
         }
       }
@@ -2450,16 +2222,7 @@ function analyzeHostScopes(
       const catchScope = createHostScope(scope, false);
       scopeByNode.set(node, catchScope);
       if (isNode(node.param)) {
-        bindHostPattern(
-          node.param,
-          null,
-          catchScope,
-          catchScope,
-          "declare",
-          allBindings,
-          mutatedPropRoots,
-          false,
-        );
+        bindHostPattern(node.param, null, catchScope, catchScope, "declare", allBindings, false);
         visit(node.param, catchScope);
       }
       if (isNode(node.body)) visit(node.body, catchScope);
@@ -2478,6 +2241,7 @@ function analyzeHostScopes(
       const forScope = createHostScope(scope, false);
       scopeByNode.set(node, forScope);
       const right = isNode(node.right) ? node.right : null;
+      const iterSource = node.type === "ForOfStatement" ? right : null;
       if (right) visit(right, scope);
       if (isNode(node.left)) {
         if (node.left.type === "VariableDeclaration" && Array.isArray(node.left.declarations)) {
@@ -2486,28 +2250,18 @@ function analyzeHostScopes(
             if (isNode(decl) && decl.type === "VariableDeclarator" && isNode(decl.id)) {
               bindHostPattern(
                 decl.id,
-                right,
+                iterSource,
                 scope,
                 targetScope,
                 "declare",
                 allBindings,
-                mutatedPropRoots,
                 false,
               );
               visit(decl.id, forScope);
             }
           }
         } else {
-          bindHostPattern(
-            node.left,
-            right,
-            scope,
-            forScope,
-            "assign",
-            allBindings,
-            mutatedPropRoots,
-            false,
-          );
+          bindHostPattern(node.left, iterSource, scope, forScope, "assign", allBindings, false);
           visit(node.left, forScope);
         }
       }
@@ -2519,6 +2273,7 @@ function analyzeHostScopes(
       for (const decl of node.declarations) {
         if (isNode(decl) && decl.type === "VariableDeclarator" && isNode(decl.id)) {
           const init = isNode(decl.init) ? decl.init : null;
+          const isDirect = decl.id.type === "Identifier" && init !== null;
           bindHostPattern(
             decl.id,
             init,
@@ -2526,8 +2281,8 @@ function analyzeHostScopes(
             targetScope,
             "declare",
             allBindings,
-            mutatedPropRoots,
-            decl.id.type === "Identifier" && init !== null,
+            isDirect,
+            isDirect && node.kind === "const",
           );
           visit(decl.id, scope);
           if (init) visit(init, scope);
@@ -2538,23 +2293,10 @@ function analyzeHostScopes(
     if (node.type === "AssignmentExpression" && isNode(node.left) && isNode(node.right)) {
       if (node.left.type === "MemberExpression") {
         const root = memberRootIdentifier(node.left);
-        const binding = root ? resolveHostBinding(scope, root) : null;
-        if (binding) {
-          binding.mutated = true;
-          binding.canTrustFallback = false;
-          binding.defs.push({ node: node.right, scope });
-        }
+        const target = root ? resolveHostBinding(scope, root) : null;
+        if (target) memberWrites.push({ target, rhs: node.right, scope });
       } else {
-        bindHostPattern(
-          node.left,
-          node.right,
-          scope,
-          scope,
-          "assign",
-          allBindings,
-          mutatedPropRoots,
-          false,
-        );
+        bindHostPattern(node.left, node.right, scope, scope, "assign", allBindings, false);
       }
     } else if (node.type === "JSXOpeningElement") {
       const attr = jsxAttributes(node).get("data-host-id");
@@ -2568,6 +2310,16 @@ function analyzeHostScopes(
   predeclareStmts(topStmts, rootScope);
   for (const stmt of topStmts) {
     if (isNode(stmt)) visit(stmt, rootScope);
+  }
+  for (const write of memberWrites) {
+    let cur: HostBinding | null = write.target;
+    const seen = new Set<HostBinding>();
+    while (cur && !seen.has(cur)) {
+      seen.add(cur);
+      cur.canTrustFallback = false;
+      cur.defs.push({ node: write.rhs, scope: write.scope });
+      cur = cur.aliasOf;
+    }
   }
   return { hostAttrs, scopeByNode, allBindings };
 }
@@ -3092,22 +2844,42 @@ describe("design system TSX detector non-vacuity", () => {
             return null;
         }
       }
-      export function ForOfLeak(p: { target?: { local: boolean } }) {
-        const rows = [{ id: previewHostAttr(p.target) }];
-        for (const { id } of rows) {
+      export function ForOfLeak(p: { target?: { local: boolean }; hostId?: string }) {
+        const rows = [["preview", previewHostAttr(p.target)]] as const;
+        for (const [, id] of rows) {
           return <div data-host-id={id ?? ""} />;
         }
+        const map = { key: previewHostAttr(p.target) };
+        for (const key in map) {
+          return <div data-host-id={key ?? ""} />;
+        }
         return null;
+      }
+      export function MutableClosureLeak(p: { hostId?: string; target?: { local: boolean } }) {
+        let attrs = { id: p.hostId };
+        const render = () => {
+          const { id } = attrs;
+          return <div data-host-id={id ?? ""} />;
+        };
+        attrs = { id: previewHostAttr(p.target) };
+        return render();
+      }
+      export function AliasWriteLeak(p: { hostId?: string; target?: { local: boolean } }) {
+        const attrs = { id: p.hostId };
+        const ref = attrs;
+        ref.id = previewHostAttr(p.target);
+        const { id } = attrs;
+        return <div data-host-id={id ?? ""} />;
       }
       export function Sample(p: { hostId?: string; target?: { local: boolean }; remote?: boolean; box?: { id?: string } }) {
         const fnAlias = previewHostAttr;
         const hop1 = fnAlias(p.target);
         const hop2 = hop1;
         const memoHop = createMemo(() => hop2 ?? "");
-        const attrs = { destr: hop2, cleanHost: p.hostId };
-        const { destr, cleanHost } = attrs;
-        const pair = [hop2, p.hostId] as const;
-        const [arrBad, arrClean] = pair;
+        const cleanObj = { cleanHost: p.hostId };
+        const { cleanHost } = cleanObj;
+        const mixed = { destr: hop2, sibling: p.hostId };
+        const { destr, sibling } = mixed;
         const paramDefault = (id = previewHostAttr(p.target)) => id ?? "";
         const destrDefault = createMemo(() => { const { id = previewHostAttr(p.target) } = p.box ?? {}; return id ?? ""; });
         let reassigned: string | undefined = "";
@@ -3120,7 +2892,6 @@ describe("design system TSX detector non-vacuity", () => {
             <div data-host-id="" />
             <div data-host-id={p.hostId ?? ""} />
             <div data-host-id={cleanHost ?? ""} />
-            <div data-host-id={arrClean ?? ""} />
             <div data-host-id={previewHostAttr(p.target)} />
             <div data-host-id={hostAttr(p.target)} />
             <div data-host-id={goodMemo()} />
@@ -3131,7 +2902,7 @@ describe("design system TSX detector non-vacuity", () => {
             <div data-host-id={hop2 ?? ""} />
             <div data-host-id={memoHop()} />
             <div data-host-id={destr ?? ""} />
-            <div data-host-id={arrBad ?? ""} />
+            <div data-host-id={sibling ?? ""} />
             <div data-host-id={paramDefault()} />
             <div data-host-id={destrDefault()} />
             <div data-host-id={reassigned ?? ""} />
@@ -3149,20 +2920,22 @@ describe("design system TSX detector non-vacuity", () => {
       lack(6),
       lack(12),
       lack(20),
-      "s/Host.tsx:49 data-host-id has no value",
-      lack(50),
-      lack(51),
-      lack(52),
-      lack(53),
-      lack(54),
-      lack(55),
-      lack(56),
-      lack(57),
-      lack(58),
-      lack(59),
-      lack(60),
-      lack(61),
-      lack(62),
+      lack(32),
+      lack(42),
+      "s/Host.tsx:68 data-host-id has no value",
+      lack(69),
+      lack(70),
+      lack(71),
+      lack(72),
+      lack(73),
+      lack(74),
+      lack(75),
+      lack(76),
+      lack(77),
+      lack(78),
+      lack(79),
+      lack(80),
+      lack(81),
     ]);
     expect(
       findHostIdOffenders(
