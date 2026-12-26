@@ -237,6 +237,7 @@
   position: relative;
   display: inline-flex;
   align-items: baseline;
+  gap: 6px;
   font-family: var(--font-display);
   font-weight: 600;
   font-size: var(--text-brand);
@@ -247,6 +248,33 @@
   transition:
     color var(--dur-press) var(--ease-out),
     opacity var(--dur-press) var(--ease-out);
+}
+
+.brandMark {
+  position: relative;
+  height: 0.78em;
+  aspect-ratio: 532 / 618;
+  flex-shrink: 0;
+  display: block;
+  background-color: currentColor;
+  -webkit-mask: url("./assets/brand-mark.svg") center / contain no-repeat;
+  mask: url("./assets/brand-mark.svg") center / contain no-repeat;
+}
+
+.brandMark::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-press) var(--ease-out);
+}
+
+.brandWord {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
 }
 
 .brandBloom {
@@ -262,7 +290,8 @@
   transition: opacity var(--dur-press) var(--ease-out);
 }
 
-.brand[data-reconnecting="true"] .brandBloom {
+.brand[data-reconnecting="true"] .brandBloom,
+.brand[data-reconnecting="true"] .brandMark::after {
   animation: breatheBrandBloom var(--dur-loader) var(--ease-activity) infinite;
 }
 
@@ -283,7 +312,17 @@
   background: transparent;
 }
 
-@container (width < 120px) {
+@container (width < 150px) {
+  .brand {
+    transform: none;
+  }
+
+  .brandWord {
+    display: none;
+  }
+}
+
+@container (width < 104px) {
   .brand {
     display: none;
   }
@@ -293,7 +332,8 @@
   color: var(--text-secondary);
 }
 
-:root[data-window-active="false"] .brandBloom {
+:root[data-window-active="false"] .brandBloom,
+:root[data-window-active="false"] .brandMark::after {
   opacity: 0;
   animation: none;
 }
@@ -831,12 +871,14 @@
 @media (prefers-reduced-motion: reduce) {
   .brand,
   .brandBloom,
+  .brandMark::after,
   .paneHeader button,
   .topBar button {
     transition: none;
   }
 
-  .brand[data-reconnecting="true"] .brandBloom {
+  .brand[data-reconnecting="true"] .brandBloom,
+  .brand[data-reconnecting="true"] .brandMark::after {
     animation: none;
   }
 }

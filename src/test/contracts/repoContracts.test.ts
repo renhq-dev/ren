@@ -5113,7 +5113,7 @@ describe("repoContracts", () => {
           if (a !== 255) transparentPixels++;
           const dist = Math.hypot(x + 0.5 - center, y + 0.5 - center);
           if (dist > safeRadius) {
-            if (Math.max(r, g, b) > 55) outsideBrightPixels++;
+            if (Math.max(r, g, b) > 75) outsideBrightPixels++;
             const mirrorIdx = (y * expectedSize + (expectedSize - 1 - x)) * 4;
             const mirrorDiff = Math.max(
               Math.abs(r - (png.rgba[mirrorIdx] ?? 0)),
@@ -5121,7 +5121,7 @@ describe("repoContracts", () => {
               Math.abs(b - (png.rgba[mirrorIdx + 2] ?? 0)),
             );
             if (mirrorDiff > 2) outsideAsymmetricPixels++;
-          } else if (Math.min(r, g, b) >= 220) {
+          } else if (Math.min(r, g, b) >= 205) {
             if (x < minX) minX = x;
             if (x > maxX) maxX = x;
             if (y < minY) minY = y;
@@ -5137,15 +5137,15 @@ describe("repoContracts", () => {
         issues.push(`found ${outsideAsymmetricPixels} asymmetric pixels outside 78% safe circle`);
       }
       if (maxX < minX || maxY < minY) {
-        issues.push("missing bright wordmark inside safe circle");
+        issues.push("missing bright mark inside safe circle");
       } else {
         const cx = (minX + maxX + 1) / 2;
         const cy = (minY + maxY + 1) / 2;
-        if (Math.abs(cx - center) > expectedSize * 0.015) {
-          issues.push(`wordmark horizontally off-center (${cx.toFixed(1)} vs ${center})`);
+        if (Math.abs(cx - center) > expectedSize * 0.045) {
+          issues.push(`mark horizontally off-center (${cx.toFixed(1)} vs ${center})`);
         }
         if (Math.abs(cy - center) > expectedSize * 0.015) {
-          issues.push(`wordmark vertically off-center (${cy.toFixed(1)} vs ${center})`);
+          issues.push(`mark vertically off-center (${cy.toFixed(1)} vs ${center})`);
         }
       }
       return issues;

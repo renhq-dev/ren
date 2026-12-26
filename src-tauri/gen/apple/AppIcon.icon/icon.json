@@ -1,0 +1,77 @@
+{
+  "features": [
+    "refractivity"
+  ],
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "srgb:0.14510,0.18039,0.23922,1.00000",
+          "srgb:0.04706,0.06275,0.09020,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.10196,0.12941,0.18039,1.00000",
+          "srgb:0.03529,0.04706,0.06667,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "blur-material": null,
+      "layers": [
+        {
+          "blend-mode": "normal",
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.94902,0.96078,0.98039,0.96000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.94902,0.96078,0.98039,0.92000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "gray:1.00000,0.96000"
+              }
+            }
+          ],
+          "image-name": "ren-cat.svg",
+          "name": "ren-cat",
+          "opacity": 1
+        }
+      ],
+      "lighting": "individual",
+      "refractivity": {
+        "depth": 0.25,
+        "enabled": true,
+        "strength": -0.1
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.45
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.18
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  }
+}

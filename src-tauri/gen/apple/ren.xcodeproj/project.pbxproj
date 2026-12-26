@@ -15,6 +15,7 @@
 		3B4BC30BD5AA8EDA1D588FC3 /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = A3C875309AFBA6EDF6F5F200 /* libapp.a */; };
 		3C3923E7FDDF0D03100D98CA /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6AA72EA2985430079BB050C9 /* UIKit.framework */; };
 		54DF30DE2EEBC5D2D009BD66 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B6F82F1EC002312592864453 /* QuartzCore.framework */; };
+		6273060A963D15AE04D74F7D /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 3A0E89796604E56A9D0ECB6D /* AppIcon.icon */; };
 		630DFB000472CFFD9F2085D5 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7C9012CD5D9703089D480BDC /* MetalKit.framework */; };
 		AAA37B03B538F6C006715AC7 /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0A4BA2EAE141F482C8928C67 /* Security.framework */; };
 		DE096CD571EEE16C14B7E2B0 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 8A66A6E0CCC4ECCCCF85CC4F /* InfoPlist.strings */; };
@@ -37,6 +38,7 @@
 		1D6E81E3A1585517DCD9D114 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
 		201CF316D7C1E0AB24B2C886 /* keyboard.rs */ = {isa = PBXFileReference; path = keyboard.rs; sourceTree = "<group>"; };
 		30E34830D188AC29C55FB83D /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
+		3A0E89796604E56A9D0ECB6D /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		40A371ADA4C826EFA787A858 /* recovery.rs */ = {isa = PBXFileReference; path = recovery.rs; sourceTree = "<group>"; };
 		55C7D1D7116F8423B46B501D /* auth.rs */ = {isa = PBXFileReference; path = auth.rs; sourceTree = "<group>"; };
 		5AE302D6C607048C0E502F03 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "zh-Hant.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
@@ -183,6 +185,7 @@
 		D0AA44A76DA574743D77F5A5 = {
 			isa = PBXGroup;
 			children = (
+				3A0E89796604E56A9D0ECB6D /* AppIcon.icon */,
 				F75820CB2EBF04BE5495219F /* assets */,
 				B4929221039188281683D072 /* Assets.xcassets */,
 				18F35E5DF44CCCB46FF422D2 /* LaunchScreen.storyboard */,
@@ -272,6 +275,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				6273060A963D15AE04D74F7D /* AppIcon.icon in Resources */,
 				1629C8702859749F3D589E5E /* Assets.xcassets in Resources */,
 				DE096CD571EEE16C14B7E2B0 /* InfoPlist.strings in Resources */,
 				DE11961F44E163B649BE4658 /* LaunchScreen.storyboard in Resources */,
@@ -465,7 +469,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = ren_iOS/ren_iOS.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = "93G3LD2DVJ";
+				DEVELOPMENT_TEAM = 93G3LD2DVJ;
 				ENABLE_BITCODE = NO;
 				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
 				FRAMEWORK_SEARCH_PATHS = (
@@ -480,7 +484,7 @@
 				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = dev.renhq.ren;
-				PRODUCT_NAME = "ren";
+				PRODUCT_NAME = ren;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VALID_ARCHS = arm64;
@@ -497,7 +501,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = ren_iOS/ren_iOS.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = "93G3LD2DVJ";
+				DEVELOPMENT_TEAM = 93G3LD2DVJ;
 				ENABLE_BITCODE = NO;
 				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
 				FRAMEWORK_SEARCH_PATHS = (
@@ -512,7 +516,7 @@
 				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = dev.renhq.ren;
-				PRODUCT_NAME = "ren";
+				PRODUCT_NAME = ren;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VALID_ARCHS = arm64;

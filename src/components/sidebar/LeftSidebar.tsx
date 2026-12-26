@@ -139,9 +139,12 @@ export function LeftSidebar(props: LeftSidebarProps) {
             translate="no"
             data-reconnecting={props.reconnecting ? "true" : undefined}
           >
-            {BRAND_NAME}
-            <span class={styles.brandBloom} aria-hidden="true">
+            <span class={styles.brandMark} aria-hidden="true" />
+            <span class={styles.brandWord}>
               {BRAND_NAME}
+              <span class={styles.brandBloom} aria-hidden="true">
+                {BRAND_NAME}
+              </span>
             </span>
           </span>
           <div class={styles.paneHeaderEnd}>
