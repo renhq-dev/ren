@@ -308,7 +308,7 @@ export function TimelineSection() {
       id: "design-composer-img",
       path: LIGHTBOX_PHOTOS[0].src,
       fileName: "dialog.png",
-      mimeType: "image/svg+xml",
+      mimeType: "image/png",
       size: 12_400,
       role: "image",
     },

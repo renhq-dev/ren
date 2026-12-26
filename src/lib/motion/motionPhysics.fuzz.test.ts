@@ -291,9 +291,17 @@ describe("motion physics numerical stability fuzz", () => {
           SPRING_OVERLAY_IN,
           SPRING_OVERLAY_OUT,
         ]);
-        const s = new Spring(randomNumber(rng), { preset, restDelta: 0.5, restSpeed: 2 });
-        s.setTarget(rng.next() * 2000 - 1000, preset);
-        s.set(rng.next() * 2000 - 1000, rng.next() * 10000 - 5000);
+        const initial = rng.bool(0.3)
+          ? rng.pick([0, -1e16, 1e16, -1e6, 1e6, Number.NaN, Number.POSITIVE_INFINITY])
+          : rng.next() * 2000 - 1000;
+        const target = rng.bool(0.3)
+          ? rng.pick([0, 1e16, -1e16, 1e8, -1e8])
+          : rng.next() * 2000 - 1000;
+        const s = new Spring(initial, { preset, restDelta: 0.5, restSpeed: 2 });
+        s.setTarget(target, preset);
+        if (rng.bool(0.5)) {
+          s.set(s.value, rng.next() * 10000 - 5000);
+        }
         for (let step = 0; step < 30; step++) {
           const dt = rng.bool(0.25) ? rng.pick(BOUNDARY_NUMBERS) : 1 / 60;
           s.step(dt);
@@ -303,11 +311,13 @@ describe("motion physics numerical stability fuzz", () => {
             `non-finite spring state value=${s.value} vel=${s.velocity} target=${s.target}`,
           );
         }
-        s.step(10);
+        for (let frame = 0; frame < 600 && !s.isAtRest(); frame++) {
+          s.step(1 / 60);
+        }
         assertInvariant(
           s.isAtRest(),
-          `spring-converge case=${i}`,
-          `spring did not settle after 10s: val=${s.value} target=${s.target} vel=${s.velocity}`,
+          `spring-converge case=${i} init=${initial} target=${target}`,
+          `spring did not settle at 60Hz: val=${s.value} target=${s.target} vel=${s.velocity}`,
         );
       }
 
@@ -476,7 +486,11 @@ describe("pointerDrag and axisDrag state-machine fuzz", () => {
           removeEventListener: win.removeEventListener.bind(win),
           dispatchEvent: win.dispatchEvent.bind(win),
           matchMedia: () => ({ matches: reducedMotion }),
-          getSelection: () => ({ removeAllRanges: () => {} }),
+          getSelection: () => ({
+            isCollapsed: true,
+            toString: () => "",
+            removeAllRanges: () => {},
+          }),
         });
         vi.stubGlobal("document", doc);
         vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
@@ -759,10 +773,28 @@ describe("pointerDrag and axisDrag state-machine fuzz", () => {
         };
 
         let activePid = 1;
+        const assertNotHolding = (stepCtx: string) => {
+          assertInvariant(
+            !control.isHolding(),
+            stepCtx,
+            "axisDrag remained holding after cancel/stop",
+          );
+          assertInvariant(
+            panelEl.dataset.swiping === undefined,
+            stepCtx,
+            "panelEl.dataset.swiping leaked after cancel/stop",
+          );
+          assertInvariant(
+            hostEl.capturedPointer === null,
+            stepCtx,
+            `pointer capture leaked (${hostEl.capturedPointer}) after cancel/stop`,
+          );
+        };
 
         try {
           for (let step = 0; step < 36; step++) {
             totalSteps++;
+            const stepCtx = `seed=${seed} axisStep=${step}`;
             const roll = rng.int(100);
             if (roll < 22) {
               activePid = rng.pick([1, 2, 3]);
@@ -780,23 +812,38 @@ describe("pointerDrag and axisDrag state-machine fuzz", () => {
               stopInComplete = rng.bool(0.2);
               firePointer(win, "pointerup", 220, 200, { pointerId: activePid });
               stopInComplete = false;
+              assertNotHolding(`${stepCtx} pointerup`);
             } else if (roll < 70) {
               firePointer(win, "pointercancel", 120, 200, { pointerId: activePid });
+              assertNotHolding(`${stepCtx} pointercancel`);
             } else if (roll < 78) {
               firePointer(hostEl, "lostpointercapture", 120, 200, { pointerId: activePid });
+              assertNotHolding(`${stepCtx} lostpointercapture`);
             } else if (roll < 84) {
-              if (rng.bool(0.5)) win.dispatchEvent(new Event("blur"));
-              else {
+              if (rng.bool(0.5)) {
+                win.dispatchEvent(new Event("blur"));
+                assertNotHolding(`${stepCtx} blur`);
+              } else {
                 doc.hidden = !doc.hidden;
                 doc.dispatchEvent(new Event("visibilitychange"));
+                if (doc.hidden) assertNotHolding(`${stepCtx} hidden`);
               }
             } else if (roll < 92) {
               vi.advanceTimersByTime(16);
               flushFrames();
             } else {
               reducedMotion = rng.bool(0.4);
-              if (rng.bool(0.5)) control.stop();
-              else for (const anim of Array.from(DragNodeStub.activeAnimations)) anim.finish();
+              if (rng.bool(0.5)) {
+                control.stop();
+                assertNotHolding(`${stepCtx} stop`);
+                assertInvariant(
+                  !control.isFlying(),
+                  `${stepCtx} stop`,
+                  "still flying after stop()",
+                );
+              } else {
+                for (const anim of Array.from(DragNodeStub.activeAnimations)) anim.finish();
+              }
             }
           }
         } finally {
@@ -805,14 +852,10 @@ describe("pointerDrag and axisDrag state-machine fuzz", () => {
         }
 
         const finalCtx = `seed=${seed} axisFinal`;
-        assertInvariant(
-          !control.isHolding(),
-          finalCtx,
-          "axisDrag still holding after stop+dispose",
-        );
+        assertNotHolding(finalCtx);
         assertInvariant(!control.isFlying(), finalCtx, "axisDrag still flying after stop+dispose");
         assertInvariant(
-          panelEl.dataset.swiping === undefined && panelEl.dataset.gliding === undefined,
+          panelEl.dataset.gliding === undefined,
           finalCtx,
           `panel dataset leaked: ${JSON.stringify(panelEl.dataset)}`,
         );
@@ -840,6 +883,15 @@ describe("pointerDrag and axisDrag state-machine fuzz", () => {
     expect(Number.isFinite(ox) && Number.isFinite(ov)).toBe(true);
     expect(Math.abs(ox)).toBeLessThanOrEqual(100);
 
+    const largeTarget = new Spring(0);
+    largeTarget.setTarget(1e16);
+    for (let i = 0; i < 600 && !largeTarget.isAtRest(); i++) {
+      largeTarget.step(1 / 60);
+    }
+    expect(largeTarget.isAtRest()).toBe(true);
+    expect(largeTarget.value).toBe(1e16);
+    expect(largeTarget.velocity).toBe(0);
+
     expect(
       computeAutoScrollVelocity(
         Number.NaN,
@@ -865,7 +917,7 @@ describe("pointerDrag and axisDrag state-machine fuzz", () => {
       removeEventListener: win.removeEventListener.bind(win),
       dispatchEvent: win.dispatchEvent.bind(win),
       matchMedia: () => ({ matches: false }),
-      getSelection: () => ({ removeAllRanges: () => {} }),
+      getSelection: () => ({ isCollapsed: true, toString: () => "", removeAllRanges: () => {} }),
     });
     vi.stubGlobal("document", doc);
     vi.stubGlobal("requestAnimationFrame", () => 1);
@@ -924,5 +976,59 @@ describe("pointerDrag and axisDrag state-machine fuzz", () => {
     win.dispatchEvent(up);
     expect(phases.at(-1)).toBe("idle");
     expect(DragNodeStub.activeAnimations.size).toBe(0);
+
+    vi.stubGlobal("HTMLElement", DragNodeStub);
+    vi.stubGlobal("MutationObserver", FakeMutationObserver);
+    for (const action of ["stop", "dispose"] as const) {
+      const axisHost = new DragNodeStub();
+      const axisPanel = new DragNodeStub();
+      axisHost.append(axisPanel);
+      const axisCtrl = bindAxisDrag({
+        hostEl: axisHost as unknown as HTMLElement,
+        panelEl: axisPanel as unknown as HTMLElement,
+        getScrimEl: () => undefined,
+        begin: () => ({
+          axis: "x",
+          direction: 1,
+          lockRatio: 1.2,
+          scrollBoundary: axisHost as unknown as HTMLElement,
+          start: () => -300,
+          applied: (p) => p,
+          scrimAt: () => 1,
+          restingAt: () => -300,
+          render: () => {},
+          completeAt: () => 0,
+          cancelAt: () => -300,
+          shouldComplete: () => false,
+          onComplete: () => {},
+        }),
+      });
+      const pd = Object.assign(new Event("pointerdown"), {
+        clientX: 40,
+        clientY: 200,
+        pointerId: 7,
+        pointerType: "touch",
+        button: 0,
+        isPrimary: true,
+      });
+      Object.defineProperty(pd, "target", { value: axisHost });
+      axisHost.dispatchEvent(pd);
+      const pm = Object.assign(new Event("pointermove"), {
+        clientX: 120,
+        clientY: 200,
+        pointerId: 7,
+        pointerType: "touch",
+        button: 0,
+        isPrimary: true,
+      });
+      win.dispatchEvent(pm);
+      expect(axisCtrl.isHolding()).toBe(true);
+      expect(axisHost.capturedPointer).toBe(7);
+      if (action === "stop") axisCtrl.stop();
+      else axisCtrl.dispose();
+      expect(axisCtrl.isHolding()).toBe(false);
+      expect(axisHost.capturedPointer).toBeNull();
+      axisCtrl.dispose();
+    }
   });
 });

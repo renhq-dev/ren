@@ -188,11 +188,16 @@ export class Spring {
   preset: SpringPreset;
   readonly restDelta: number;
   readonly restSpeed: number;
+  private offset = 0;
+  private syncedValue: number;
+  private syncedTarget: number;
 
   constructor(value = 0, options: SpringOptions = {}) {
     const initial = Number.isFinite(value) ? value : 0;
     this.value = initial;
     this.target = initial;
+    this.syncedValue = initial;
+    this.syncedTarget = initial;
     this.preset = options.preset && isValidPreset(options.preset) ? options.preset : SPRING_UI;
     this.restDelta =
       options.restDelta !== undefined &&
@@ -208,12 +213,32 @@ export class Spring {
         : REST_PX.restSpeed;
   }
 
+  private currentOffset(): number {
+    if (this.value !== this.syncedValue || this.target !== this.syncedTarget) {
+      this.offset = this.value - this.target;
+      this.syncedValue = this.value;
+      this.syncedTarget = this.target;
+    }
+    return this.offset;
+  }
+
   isAtRest(): boolean {
-    return this.value === this.target && this.velocity === 0;
+    return this.value === this.target && this.currentOffset() === 0 && this.velocity === 0;
   }
 
   setTarget(target: number, preset?: SpringPreset): void {
-    if (Number.isFinite(target)) this.target = target;
+    if (Number.isFinite(target)) {
+      const prevTarget = this.target;
+      const curOffset = this.currentOffset();
+      const nextOffset =
+        this.value === this.syncedValue && Number.isFinite(prevTarget - target + curOffset)
+          ? prevTarget - target + curOffset
+          : this.value - target;
+      this.target = target;
+      this.offset = nextOffset;
+      this.syncedValue = this.value;
+      this.syncedTarget = target;
+    }
     if (preset && isValidPreset(preset)) this.preset = preset;
   }
 
@@ -222,56 +247,49 @@ export class Spring {
     this.value = next;
     this.target = next;
     this.velocity = 0;
+    this.offset = 0;
+    this.syncedValue = next;
+    this.syncedTarget = next;
   }
 
   set(value: number, velocity = this.velocity): void {
-    if (Number.isFinite(value)) this.value = value;
+    if (Number.isFinite(value)) {
+      this.value = value;
+      this.offset = value - this.target;
+      this.syncedValue = value;
+      this.syncedTarget = this.target;
+    }
     if (Number.isFinite(velocity)) this.velocity = velocity;
   }
 
   step(dtSec: number): void {
-    advance(this, dtSec);
-    if (withinRest(this)) settle(this);
+    if (!Number.isFinite(this.value) || !Number.isFinite(this.target)) {
+      this.target = Number.isFinite(this.target) ? this.target : 0;
+      this.snap(this.target);
+      return;
+    }
+    if (!Number.isFinite(this.velocity)) this.velocity = 0;
+    const delta = this.currentOffset();
+    if ((delta === 0 && this.velocity === 0) || dtSec <= 0) return;
+    if (!Number.isFinite(dtSec) || !Number.isFinite(delta)) {
+      this.snap(this.target);
+      return;
+    }
+    const [x, v] = evaluateSpring(this.preset, delta, this.velocity, dtSec);
+    const nextValue = this.target + x;
+    if (!Number.isFinite(nextValue) || !Number.isFinite(v)) {
+      this.snap(this.target);
+      return;
+    }
+    this.offset = x;
+    this.value = nextValue;
+    this.velocity = v;
+    this.syncedValue = nextValue;
+    this.syncedTarget = this.target;
+    if (Math.abs(this.offset) <= this.restDelta && Math.abs(this.velocity) <= this.restSpeed) {
+      this.snap(this.target);
+    }
   }
-}
-
-function advance(spring: Spring, dtSec: number): void {
-  if (!Number.isFinite(spring.value) || !Number.isFinite(spring.target)) {
-    spring.target = Number.isFinite(spring.target) ? spring.target : 0;
-    settle(spring);
-    return;
-  }
-  if (!Number.isFinite(spring.velocity)) spring.velocity = 0;
-  if (spring.isAtRest() || dtSec <= 0) return;
-  if (!Number.isFinite(dtSec)) {
-    settle(spring);
-    return;
-  }
-  const delta = spring.value - spring.target;
-  if (!Number.isFinite(delta)) {
-    settle(spring);
-    return;
-  }
-  const [x, v] = evaluateSpring(spring.preset, delta, spring.velocity, dtSec);
-  const nextValue = spring.target + x;
-  if (!Number.isFinite(nextValue) || !Number.isFinite(v)) {
-    settle(spring);
-    return;
-  }
-  spring.value = nextValue;
-  spring.velocity = v;
-}
-
-function withinRest(spring: Spring): boolean {
-  return (
-    Math.abs(spring.value - spring.target) <= spring.restDelta &&
-    Math.abs(spring.velocity) <= spring.restSpeed
-  );
-}
-
-function settle(spring: Spring): void {
-  spring.value = spring.target;
-  spring.velocity = 0;
 }
 
 export interface SpringRectValue {

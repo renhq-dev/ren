@@ -197,13 +197,14 @@ export function planPanRelease(
   viewport: Viewport,
   minSpeed: number,
 ): PanRelease {
-  if (scale > MAX_ZOOM || scale < MIN_ZOOM) return { kind: "settle" };
+  if (!Number.isFinite(scale) || scale > MAX_ZOOM || scale < MIN_ZOOM) return { kind: "settle" };
   const { maxX, maxY } = panBounds(scale, viewport);
-  const outX = Math.abs(raw.x) > maxX + EDGE_EPSILON_PX;
-  const outY = Math.abs(raw.y) > maxY + EDGE_EPSILON_PX;
-  const vx = outX ? 0 : velocity.x;
-  const vy = outY ? 0 : velocity.y;
-  if (Math.hypot(vx, vy) >= minSpeed) return { kind: "coast", vx, vy };
+  const outX = Math.abs(safeNum(raw.x)) > maxX + EDGE_EPSILON_PX;
+  const outY = Math.abs(safeNum(raw.y)) > maxY + EDGE_EPSILON_PX;
+  const vx = outX ? 0 : safeNum(velocity.x);
+  const vy = outY ? 0 : safeNum(velocity.y);
+  const threshold = Number.isFinite(minSpeed) && minSpeed >= 0 ? minSpeed : 0;
+  if (Math.hypot(vx, vy) >= threshold) return { kind: "coast", vx, vy };
   return outX || outY ? { kind: "rebound" } : { kind: "rest" };
 }
 

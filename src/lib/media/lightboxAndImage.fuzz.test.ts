@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { runSeeded, type SeededPrng } from "../../test/prng";
 import { stripImageRetryParam } from "../platform/edgeContract";
 import {
@@ -369,13 +369,20 @@ describe("lightboxGeometry and zoom numerical fuzz", () => {
         assertFinitePan(settleView(pose, vp), `${ctx} settleView`);
         const keyed = panByKey(pose, rng.pick(keys), vp);
         if (keyed) assertFinitePan(keyed, `${ctx} panByKey`);
-        planPanRelease(
+        const rel = planPanRelease(
           { x: dx, y: dy },
           { x: pickDim(rng), y: pickDim(rng) },
           pickDim(rng),
           vp,
           0.1,
         );
+        if (rel.kind === "coast") {
+          assertInvariant(
+            Number.isFinite(rel.vx) && Number.isFinite(rel.vy),
+            ctx,
+            `non-finite planPanRelease coast: ${JSON.stringify(rel)}`,
+          );
+        }
         const wheel = lightboxWheel(
           {
             deltaX: dx,
@@ -407,11 +414,17 @@ describe("lightboxGeometry and zoom numerical fuzz", () => {
 });
 
 describe("imageLoad URL rewriting and safety fuzz", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("fuzzes resolveImageSrc, retry/lightbox params, and local media classifiers across adversarial URLs", async () => {
     const origin = "https://ren.local:5173";
+    vi.stubGlobal("window", { location: { origin, href: `${origin}/` } });
     const safeRemoteUrls = [
       "https://cdn.example.com/a.png",
       "https://cdn.example.com/img%201.png?sig=abc&r=1#top",
+      "https://images.example.org/api/thumbnail/11.png?width=360#top",
       "http://images.example.org/pic.webp?w=800#frag",
       "data:image/png;base64,iVBORw0KGgo=",
       "data:image/webp;base64,UklGRh4=",
@@ -438,6 +451,8 @@ describe("imageLoad URL rewriting and safety fuzz", () => {
       "/tmp/a%00.png",
       "/Users/me/a\0b.png",
       "https://example.com/a\nb.png",
+      "/tmp/\ud800.png",
+      "file:///tmp/\ud800.png",
     ];
     const localPaths = [
       "/Users/dev/my shot #1.png",
@@ -484,6 +499,8 @@ describe("imageLoad URL rewriting and safety fuzz", () => {
       "../local-image",
       "/local-image",
       "/local-video",
+      "\ud800",
+      "\udfff",
     ];
 
     await runSeeded("imageLoad-urls", 0x1164_0002, (rng) => {
@@ -627,6 +644,8 @@ describe("imageLoad URL rewriting and safety fuzz", () => {
   });
 
   it("pins regressions for non-finite retry attempt, degenerate containRect, and unsafe image URLs", () => {
+    const appOrigin = "https://ren.local:5173";
+    vi.stubGlobal("window", { location: { origin: appOrigin, href: `${appOrigin}/` } });
     const local = "/local-image?path=%2Ftmp%2Fshot.png#top";
     expect(withImageRetryParam(local, Number.NaN)).toBe(local);
     expect(withImageRetryParam(local, Number.POSITIVE_INFINITY)).toBe(local);
@@ -635,6 +654,35 @@ describe("imageLoad URL rewriting and safety fuzz", () => {
     expect(resolveImageSrc("data:image/svg+xml,<svg onload=alert(1)>")).toBe("");
     expect(resolveImageSrc("  /Users/me/secret.png", true)).toBe("");
     expect(resolveImageSrc("  /etc/passwd", true)).toBe("");
+    expect(resolveImageSrc(`${appOrigin}/api/daemon`, false)).toBe("");
+    expect(resolveImageSrc(`${appOrigin}/local-image?path=%2Ftmp%2Fa.png`, true)).toBe("");
+    expect(
+      resolveImageSrc("https://images.example.org/api/thumbnail/11.png?width=360#top", false),
+    ).toBe("https://images.example.org/api/thumbnail/11.png?width=360#top");
+    expect(
+      resolveImageSrc("https://images.example.org/api/thumbnail/11.png?width=360#top", true),
+    ).toBe("https://images.example.org/api/thumbnail/11.png?width=360#top");
+    expect(resolveImageSrc("/tmp/\ud800.png")).toBe("");
+    expect(resolveImageSrc("file:///tmp/\ud800.png")).toBe("");
+
+    expect(
+      planPanRelease(
+        { x: 0, y: 0 },
+        { x: Number.POSITIVE_INFINITY, y: Number.NaN },
+        2,
+        { vw: 800, vh: 600, cw: 800, ch: 600 },
+        0.1,
+      ),
+    ).toEqual({ kind: "rest" });
+    expect(
+      planPanRelease(
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+        Number.NaN,
+        { vw: 800, vh: 600, cw: 800, ch: 600 },
+        0.1,
+      ),
+    ).toEqual({ kind: "settle" });
 
     expect(
       containRect(

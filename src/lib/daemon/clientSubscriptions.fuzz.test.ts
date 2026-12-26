@@ -152,6 +152,10 @@ const drain = async () => {
 describe("clientSubscriptions stateful fuzz", () => {
   it("preserves disposal silence, zero orphan leaks, and clean renewal across randomized async interleavings", async () => {
     let totalSteps = 0;
+    let totalLiveUpdates = 0;
+    let totalRenewals = 0;
+    let totalRestored = 0;
+    let totalEpochTransitions = 0;
 
     for (const seed of SEEDS) {
       await runSeeded("clientSubscriptions", seed, async (rng) => {
@@ -165,7 +169,6 @@ describe("clientSubscriptions stateful fuzz", () => {
         let failedAfterDispose = 0;
         let updatesBeforeDispose = 0;
         let restoredBeforeDispose = 0;
-        let failedBeforeDispose = 0;
         let seq = 0;
 
         const useRenewed = rng.bool(0.75);
@@ -176,17 +179,22 @@ describe("clientSubscriptions stateful fuzz", () => {
               "providers_snapshot_update",
               () => {
                 if (disposed) updatesAfterDispose++;
-                else updatesBeforeDispose++;
+                else {
+                  updatesBeforeDispose++;
+                  totalLiveUpdates++;
+                }
               },
               {
                 restoreOnInitialConnect,
                 onRestored: () => {
                   if (disposed) restoredAfterDispose++;
-                  else restoredBeforeDispose++;
+                  else {
+                    restoredBeforeDispose++;
+                    totalRestored++;
+                  }
                 },
                 onFailed: () => {
                   if (disposed) failedAfterDispose++;
-                  else failedBeforeDispose++;
                 },
               },
             )
@@ -195,15 +203,20 @@ describe("clientSubscriptions stateful fuzz", () => {
               "providers_snapshot_update",
               () => {
                 if (disposed) updatesAfterDispose++;
-                else updatesBeforeDispose++;
+                else {
+                  updatesBeforeDispose++;
+                  totalLiveUpdates++;
+                }
               },
               () => {
                 if (disposed) failedAfterDispose++;
-                else failedBeforeDispose++;
               },
               () => {
                 if (disposed) restoredAfterDispose++;
-                else restoredBeforeDispose++;
+                else {
+                  restoredBeforeDispose++;
+                  totalRestored++;
+                }
               },
             );
 
@@ -287,12 +300,51 @@ describe("clientSubscriptions stateful fuzz", () => {
             else anySub.emitError();
           } else if (roll < 84) {
             const nextStatus = rng.pick(["disconnected", "connecting", "connected", "connected"]);
-            if (nextStatus === "connected" && rng.bool(0.35)) {
+            if (nextStatus === "connected" && rng.bool(0.35) && !disposed && useRenewed && latest) {
+              const prevEpochSub = latest;
+              const countBefore = harness.allSubs.length;
               harness.bumpEpoch();
+              totalEpochTransitions++;
               trace.push(`epoch(${harness.getEpoch()})`);
+              prevEpochSub.emitError();
+              harness.emitStatus("disconnected");
+              harness.emitStatus("connected");
+              assertInvariant(
+                harness.allSubs.length === countBefore + 1,
+                ctx,
+                `epoch transition did not open replacement subscription`,
+              );
+              assertInvariant(
+                prevEpochSub.released === 1,
+                ctx,
+                `prior-epoch sub ${prevEpochSub.id} was not released`,
+              );
+              totalRenewals++;
+              const beforeStale = updatesBeforeDispose;
+              prevEpochSub.emitUpdate(++seq);
+              prevEpochSub.emitAfterOffUpdate(++seq);
+              assertInvariant(
+                updatesBeforeDispose === beforeStale,
+                ctx,
+                `prior-epoch sub ${prevEpochSub.id} delivered update after epoch renewal`,
+              );
+              const renewedSub = harness.allSubs.at(-1)!;
+              assertInvariant(
+                renewedSub.epoch === harness.getEpoch(),
+                ctx,
+                `renewed sub epoch ${renewedSub.epoch} != current epoch ${harness.getEpoch()}`,
+              );
+              const beforeLive = updatesBeforeDispose;
+              renewedSub.emitUpdate(++seq);
+              assertInvariant(
+                updatesBeforeDispose === beforeLive + 1,
+                ctx,
+                `renewed current-epoch sub ${renewedSub.id} failed to deliver live update`,
+              );
+            } else {
+              trace.push(`status(${nextStatus})`);
+              harness.emitStatus(nextStatus);
             }
-            trace.push(`status(${nextStatus})`);
-            harness.emitStatus(nextStatus);
           } else if (roll < 92 && !disposed && latest) {
             const countBefore = harness.allSubs.length;
             trace.push(`errBurst(${latest.id})`);
@@ -300,6 +352,7 @@ describe("clientSubscriptions stateful fuzz", () => {
             harness.emitStatus("disconnected");
             harness.emitStatus("connected");
             if (useRenewed) {
+              totalRenewals++;
               assertInvariant(
                 harness.allSubs.length === countBefore + 1,
                 ctx,
@@ -309,6 +362,14 @@ describe("clientSubscriptions stateful fuzz", () => {
                 latest.released === 1,
                 ctx,
                 `previous sub ${latest.id} not released on renewal`,
+              );
+              const renewedSub = harness.allSubs.at(-1)!;
+              const beforeSnap = restoredBeforeDispose;
+              renewedSub.emitSnapshot();
+              assertInvariant(
+                restoredBeforeDispose === beforeSnap + 1,
+                ctx,
+                `renewed sub ${renewedSub.id} did not invoke onRestored on snapshot`,
               );
             }
           } else {
@@ -346,13 +407,14 @@ describe("clientSubscriptions stateful fuzz", () => {
           `disposed subscription spawned new upstream sub on reconnect`,
         );
         checkInvariants(finalCtx);
-        expect(
-          updatesBeforeDispose + restoredBeforeDispose + failedBeforeDispose,
-        ).toBeGreaterThanOrEqual(0);
       });
     }
 
     expect(totalSteps).toBe(SEEDS.length * 32);
+    expect(totalLiveUpdates).toBeGreaterThan(0);
+    expect(totalRenewals).toBeGreaterThan(0);
+    expect(totalRestored).toBeGreaterThan(0);
+    expect(totalEpochTransitions).toBeGreaterThan(0);
   });
 
   it("fuzzes hostHomeDir over empty, whitespace, slash-heavy, control-char, and weird paths safely", async () => {

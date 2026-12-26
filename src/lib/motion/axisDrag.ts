@@ -475,6 +475,14 @@ export function bindAxisDrag({
     if (!frame) frame = requestAnimationFrame(paint);
   };
 
+  const releaseCapture = () => {
+    try {
+      hostEl.releasePointerCapture(pointerId);
+    } catch {
+      void 0;
+    }
+  };
+
   const abort = () => {
     const aborted = drag;
     commitSeed = null;
@@ -483,11 +491,7 @@ export function bindAxisDrag({
     clearFirstFrameHook();
     if (!committed) return;
     flush();
-    try {
-      hostEl.releasePointerCapture(pointerId);
-    } catch {
-      void 0;
-    }
+    releaseCapture();
     release(aborted, false, 0);
   };
 
@@ -620,6 +624,7 @@ export function bindAxisDrag({
     }
     commitSeed = null;
     flush();
+    releaseCapture();
     stopSuppressing = suppressGhostClick(hostEl);
     const rawVelocity = tracker.velocity(now).vx;
     const reverseTravel = -(tracker.displacement(now).dx * released.direction);
@@ -672,7 +677,10 @@ export function bindAxisDrag({
       frame = 0;
       clearFirstFrameHook();
       painting = null;
-      if (drag && committed) release(drag, false, 0, true);
+      if (drag && committed) {
+        releaseCapture();
+        release(drag, false, 0, true);
+      }
       drag = null;
       if (flight && !panelEl.isConnected) land();
       else if (flight) retarget(restingAlong(flight), SPRING_UI);
@@ -690,6 +698,7 @@ export function bindAxisDrag({
       clearFirstFrameHook();
       if (drag && committed) {
         flush();
+        releaseCapture();
         release(drag, false, 0, true);
       }
       drag = null;

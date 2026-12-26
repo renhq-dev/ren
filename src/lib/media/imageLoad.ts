@@ -107,17 +107,25 @@ function parseHttpUrlAgainstApp(raw: string): {
   return { normalizedPath, sameOrigin, crossHostRelative };
 }
 
+function safeLocalImageUrl(filePath: string): string {
+  try {
+    return localImageUrl(filePath);
+  } catch {
+    return "";
+  }
+}
+
 export function resolveImageSrc(href: string, remote = false): string {
   const trimmed = href.trim();
   if (!trimmed || hasControlChar(trimmed)) return "";
   const file = parseFileHref(trimmed);
   if (file) {
     if (hasControlChar(file.path)) return "";
-    return remote ? "" : localImageUrl(file.path);
+    return remote ? "" : safeLocalImageUrl(file.path);
   }
   if (isLocalPath(trimmed)) {
     if (hasControlChar(safeDecode(trimmed))) return "";
-    return remote ? "" : localImageUrl(trimmed);
+    return remote ? "" : safeLocalImageUrl(trimmed);
   }
   if (/^data:/i.test(trimmed)) {
     return SAFE_DATA_IMAGE_RE.test(trimmed) ? trimmed : "";
@@ -125,14 +133,17 @@ export function resolveImageSrc(href: string, remote = false): string {
   if (/^blob:/i.test(trimmed)) {
     return trimmed;
   }
+  if (trimmed.startsWith("\\") || trimmed.startsWith("/\\")) return "";
   const isHttp = /^https?:\/\//i.test(trimmed);
-  const isProtoRelative = /^[\\/]{2}/.test(trimmed);
+  const isProtoRelative = trimmed.startsWith("//");
   if (!isHttp && !isProtoRelative && IMAGE_SCHEME_RE.test(trimmed.replace(/\s+/g, ""))) {
     return "";
   }
   const resolved = parseHttpUrlAgainstApp(trimmed);
   if (!resolved || hasControlChar(resolved.normalizedPath)) return "";
-  if (isEdgeRoutePathname(resolved.normalizedPath)) {
+  const targetsAppOrigin =
+    resolved.sameOrigin || (!isHttp && !isProtoRelative && !resolved.crossHostRelative);
+  if (targetsAppOrigin && isEdgeRoutePathname(resolved.normalizedPath)) {
     if (remote) return "";
     const isExactLocalImage =
       resolved.normalizedPath.toLowerCase() === EDGE_ROUTES.localImage.path &&
