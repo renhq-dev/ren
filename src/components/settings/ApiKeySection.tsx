@@ -2,7 +2,7 @@ import {
   createMemo,
   createSignal,
   createUniqueId,
-  For,
+  Index,
   Match,
   onCleanup,
   Show,
@@ -355,7 +355,7 @@ export function ApiKeySection(props: {
               title={t("settings.apiKey.howItWorks")}
             >
               <ol>
-                <For each={copy().steps}>{(step) => <li>{t(step)}</li>}</For>
+                <Index each={copy().steps}>{(step) => <li>{t(step())}</li>}</Index>
               </ol>
             </ExplainerHeading>
             <ErrorBanner

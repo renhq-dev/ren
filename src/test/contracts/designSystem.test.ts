@@ -996,23 +996,181 @@ function memberRootIdentifier(node: AstNode): string | null {
   return current.type === "Identifier" && typeof current.name === "string" ? current.name : null;
 }
 
-function findInteractiveSurfaceForOffenders(file: string, code: string): string[] {
-  if (!code.includes("For")) return [];
+function resolveRelativeTsxImport(
+  fromFile: string,
+  specifier: string,
+  fileSet: ReadonlySet<string>,
+): string | null {
+  if (!specifier.startsWith(".")) return null;
+  const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), specifier));
+  for (const cand of [base, `${base}.tsx`, `${base}.ts`, `${base}/index.tsx`]) {
+    if (fileSet.has(cand)) return cand;
+  }
+  return null;
+}
+
+function extractLazyImportTarget(
+  expr: AstNode,
+  fromFile: string,
+  fileSet: ReadonlySet<string>,
+  lazyLoaders: ReadonlyMap<string, string>,
+): { file: string; exported: string } | null {
+  const unwrapped = unwrapStaticTypeWrappers(expr);
+  if (unwrapped.type === "Identifier" && typeof unwrapped.name === "string") {
+    const target = lazyLoaders.get(unwrapped.name);
+    return target ? { file: target, exported: "default" } : null;
+  }
+  const body = extractSingleReturnExpr(unwrapped);
+  if (!body) return null;
+  if (
+    body.type === "ImportExpression" &&
+    isNode(body.source) &&
+    body.source.type === "Literal" &&
+    typeof body.source.value === "string"
+  ) {
+    const target = resolveRelativeTsxImport(fromFile, body.source.value, fileSet);
+    return target ? { file: target, exported: "default" } : null;
+  }
+  if (
+    body.type === "CallExpression" &&
+    isNode(body.callee) &&
+    body.callee.type === "MemberExpression" &&
+    !body.callee.computed &&
+    isNode(body.callee.property) &&
+    body.callee.property.type === "Identifier" &&
+    body.callee.property.name === "then" &&
+    isNode(body.callee.object) &&
+    body.callee.object.type === "ImportExpression" &&
+    isNode(body.callee.object.source) &&
+    body.callee.object.source.type === "Literal" &&
+    typeof body.callee.object.source.value === "string"
+  ) {
+    const target = resolveRelativeTsxImport(fromFile, body.callee.object.source.value, fileSet);
+    if (!target) return null;
+    let exported = "default";
+    const thenFn =
+      Array.isArray(body.arguments) && isNode(body.arguments[0])
+        ? extractSingleReturnExpr(body.arguments[0])
+        : null;
+    if (thenFn?.type === "ObjectExpression" && Array.isArray(thenFn.properties)) {
+      for (const prop of thenFn.properties) {
+        if (
+          isNode(prop) &&
+          prop.type === "Property" &&
+          !prop.computed &&
+          isNode(prop.key) &&
+          prop.key.type === "Identifier" &&
+          prop.key.name === "default" &&
+          isNode(prop.value) &&
+          prop.value.type === "MemberExpression" &&
+          !prop.value.computed &&
+          isNode(prop.value.property) &&
+          prop.value.property.type === "Identifier" &&
+          typeof prop.value.property.name === "string"
+        ) {
+          exported = prop.value.property.name;
+        }
+      }
+    }
+    return { file: target, exported };
+  }
+  return null;
+}
+
+interface ParsedSurfaceFile {
+  readonly file: string;
+  readonly code: string;
+  readonly program: AstNode;
+  readonly solidForTags: ReadonlySet<string>;
+  readonly moduleConstArrays: Set<string>;
+  readonly components: ReadonlyMap<string, AstNode>;
+  readonly componentByNode: ReadonlyMap<AstNode, string>;
+  readonly imports: ReadonlyMap<string, { file: string; exported: string }>;
+  readonly exports: ReadonlyMap<
+    string,
+    { kind: "local"; name: string } | { kind: "reexport"; file: string; exported: string }
+  >;
+}
+
+function parseSurfaceFile(
+  file: string,
+  code: string,
+  fileSet: ReadonlySet<string>,
+): ParsedSurfaceFile {
   const { program, module } = parseTsx(file, code);
   const solidForTags = solidForTagsForModule(module);
-  if (solidForTags.size === 0) return [];
-
   const moduleConstArrays = new Set<string>();
-  const componentDefs = new Map<string, AstNode>();
+  const components = new Map<string, AstNode>();
+  const componentByNode = new Map<AstNode, string>();
+  const imports = new Map<string, { file: string; exported: string }>();
+  const exports = new Map<
+    string,
+    { kind: "local"; name: string } | { kind: "reexport"; file: string; exported: string }
+  >();
+  const lazyLoaders = new Map<string, string>();
+
+  for (const imp of module.staticImports) {
+    const target = resolveRelativeTsxImport(file, imp.moduleRequest.value, fileSet);
+    if (!target) continue;
+    for (const entry of imp.entries) {
+      if (entry.isType) continue;
+      if (entry.importName.kind === "Name" && entry.importName.name !== null) {
+        imports.set(entry.localName.value, { file: target, exported: entry.importName.name });
+      } else if (entry.importName.kind === "Default") {
+        imports.set(entry.localName.value, { file: target, exported: "default" });
+      }
+    }
+  }
 
   const topLevelStmts = Array.isArray(program.body) ? program.body : [];
   for (const rawStmt of topLevelStmts) {
     if (!isNode(rawStmt)) continue;
+    if (rawStmt.type === "ExportNamedDeclaration" && !isNode(rawStmt.declaration)) {
+      const target =
+        isNode(rawStmt.source) &&
+        rawStmt.source.type === "Literal" &&
+        typeof rawStmt.source.value === "string"
+          ? resolveRelativeTsxImport(file, rawStmt.source.value, fileSet)
+          : null;
+      const specifiers = Array.isArray(rawStmt.specifiers) ? rawStmt.specifiers : [];
+      for (const spec of specifiers) {
+        if (
+          !isNode(spec) ||
+          spec.type !== "ExportSpecifier" ||
+          !isNode(spec.local) ||
+          spec.local.type !== "Identifier" ||
+          typeof spec.local.name !== "string" ||
+          !isNode(spec.exported) ||
+          spec.exported.type !== "Identifier" ||
+          typeof spec.exported.name !== "string"
+        ) {
+          continue;
+        }
+        if (target) {
+          exports.set(spec.exported.name, {
+            kind: "reexport",
+            file: target,
+            exported: spec.local.name,
+          });
+        } else {
+          exports.set(spec.exported.name, { kind: "local", name: spec.local.name });
+        }
+      }
+      continue;
+    }
+
+    const isExportNamed = rawStmt.type === "ExportNamedDeclaration";
+    const isExportDefault = rawStmt.type === "ExportDefaultDeclaration";
     const stmt =
-      (rawStmt.type === "ExportNamedDeclaration" || rawStmt.type === "ExportDefaultDeclaration") &&
-      isNode(rawStmt.declaration)
+      (isExportNamed || isExportDefault) && isNode(rawStmt.declaration)
         ? rawStmt.declaration
         : rawStmt;
+
+    if (isExportDefault && stmt.type === "Identifier" && typeof stmt.name === "string") {
+      exports.set("default", { kind: "local", name: stmt.name });
+      continue;
+    }
+
     if (stmt.type === "VariableDeclaration" && Array.isArray(stmt.declarations)) {
       for (const decl of stmt.declarations) {
         if (
@@ -1025,15 +1183,40 @@ function findInteractiveSurfaceForOffenders(file: string, code: string): string[
         ) {
           continue;
         }
+        const name = decl.id.name;
         if (stmt.kind === "const" && isStaticConstArrayLiteral(decl.init)) {
-          moduleConstArrays.add(decl.id.name);
+          moduleConstArrays.add(name);
+        }
+        const loaderBody = extractSingleReturnExpr(decl.init);
+        if (
+          loaderBody?.type === "ImportExpression" &&
+          isNode(loaderBody.source) &&
+          loaderBody.source.type === "Literal" &&
+          typeof loaderBody.source.value === "string"
+        ) {
+          const target = resolveRelativeTsxImport(file, loaderBody.source.value, fileSet);
+          if (target) lazyLoaders.set(name, target);
         }
         const init = unwrapStaticTypeWrappers(decl.init);
         if (
-          (init.type === "ArrowFunctionExpression" || init.type === "FunctionExpression") &&
-          /^[A-Z]/.test(decl.id.name)
+          init.type === "CallExpression" &&
+          isNode(init.callee) &&
+          init.callee.type === "Identifier" &&
+          init.callee.name === "lazy" &&
+          Array.isArray(init.arguments) &&
+          isNode(init.arguments[0])
         ) {
-          componentDefs.set(decl.id.name, init);
+          const lazyRef = extractLazyImportTarget(init.arguments[0], file, fileSet, lazyLoaders);
+          if (lazyRef) imports.set(name, lazyRef);
+        }
+        if (
+          (init.type === "ArrowFunctionExpression" || init.type === "FunctionExpression") &&
+          /^[A-Z]/.test(name)
+        ) {
+          components.set(name, init);
+          componentByNode.set(init, name);
+          if (isExportNamed) exports.set(name, { kind: "local", name });
+          if (isExportDefault) exports.set("default", { kind: "local", name });
         }
       }
     } else if (
@@ -1043,7 +1226,10 @@ function findInteractiveSurfaceForOffenders(file: string, code: string): string[
       typeof stmt.id.name === "string" &&
       /^[A-Z]/.test(stmt.id.name)
     ) {
-      componentDefs.set(stmt.id.name, stmt);
+      components.set(stmt.id.name, stmt);
+      componentByNode.set(stmt, stmt.id.name);
+      if (isExportNamed) exports.set(stmt.id.name, { kind: "local", name: stmt.id.name });
+      if (isExportDefault) exports.set("default", { kind: "local", name: stmt.id.name });
     }
   }
 
@@ -1071,103 +1257,221 @@ function findInteractiveSurfaceForOffenders(file: string, code: string): string[
     });
   }
 
-  const interactiveByName = new Map<string, string>();
-  const queue: string[] = [];
-  for (const name of componentDefs.keys()) {
-    if (INTERACTIVE_FOR_SURFACE_TAGS.has(name)) {
-      interactiveByName.set(name, name);
-      queue.push(name);
+  return {
+    file,
+    code,
+    program,
+    solidForTags,
+    moduleConstArrays,
+    components,
+    componentByNode,
+    imports,
+    exports,
+  };
+}
+
+function findInteractiveSurfaceForOffenders(
+  files: readonly string[],
+  sources: ReadonlyMap<string, string>,
+): string[] {
+  const fileSet = new Set(files);
+  const parsed = new Map<string, ParsedSurfaceFile>();
+  for (const file of files) {
+    const code = sources.get(file);
+    if (code !== undefined) parsed.set(file, parseSurfaceFile(file, code, fileSet));
+  }
+
+  const componentKey = (file: string, comp: string) => `${file}::${comp}`;
+
+  const resolveExport = (
+    file: string,
+    exported: string,
+    seen = new Set<string>(),
+  ): { file: string; comp: string } | null => {
+    const visitKey = `${file}::${exported}`;
+    if (seen.has(visitKey)) return null;
+    seen.add(visitKey);
+    const info = parsed.get(file);
+    if (!info) return null;
+    const entry = info.exports.get(exported);
+    if (!entry) {
+      return info.components.has(exported) ? { file, comp: exported } : null;
+    }
+    if (entry.kind === "reexport") {
+      return resolveExport(entry.file, entry.exported, seen);
+    }
+    if (info.components.has(entry.name)) return { file, comp: entry.name };
+    const imp = info.imports.get(entry.name);
+    return imp ? resolveExport(imp.file, imp.exported, seen) : null;
+  };
+
+  const resolveTag = (file: string, tag: string): { file: string; comp: string } | null => {
+    const info = parsed.get(file);
+    if (!info) return null;
+    if (info.components.has(tag)) return { file, comp: tag };
+    const imp = info.imports.get(tag);
+    return imp ? resolveExport(imp.file, imp.exported) : null;
+  };
+
+  const wrapperSurfaces = new Map<string, string>();
+  const surfaceForTag = (file: string, tag: string): string | null => {
+    if (INTERACTIVE_FOR_SURFACE_TAGS.has(tag)) return tag;
+    const target = resolveTag(file, tag);
+    return target ? (wrapperSurfaces.get(componentKey(target.file, target.comp)) ?? null) : null;
+  };
+
+  let wrapperChanged = true;
+  while (wrapperChanged) {
+    wrapperChanged = false;
+    for (const info of parsed.values()) {
+      for (const [comp, fnNode] of info.components) {
+        const key = componentKey(info.file, comp);
+        if (wrapperSurfaces.has(key)) continue;
+        let wrappedSurface: string | null = null;
+        walkWithAncestors(fnNode, (node, ancestors) => {
+          if (wrappedSurface) return;
+          const isChildrenAccess =
+            node.type === "MemberExpression" &&
+            !node.computed &&
+            isNode(node.property) &&
+            node.property.type === "Identifier" &&
+            node.property.name === "children";
+          if (!isChildrenAccess) return;
+          for (let i = ancestors.length - 1; i >= 0; i--) {
+            const anc = ancestors[i];
+            if (anc?.type !== "JSXElement" || !isNode(anc.openingElement)) continue;
+            const ancTag = jsxTagName(anc.openingElement);
+            const surf = ancTag ? surfaceForTag(info.file, ancTag) : null;
+            if (surf) {
+              wrappedSurface = surf;
+              break;
+            }
+          }
+        });
+        if (wrappedSurface) {
+          wrapperSurfaces.set(key, wrappedSurface);
+          wrapperChanged = true;
+        }
+      }
     }
   }
 
-  walkWithAncestors(program, (node, ancestors) => {
-    if (node.type !== "JSXOpeningElement") return;
-    const tag = jsxTagName(node);
-    if (!tag || !componentDefs.has(tag) || interactiveByName.has(tag)) return;
-    for (let i = ancestors.length - 1; i >= 0; i--) {
-      const anc = ancestors[i];
-      if (anc?.type !== "JSXElement" || !isNode(anc.openingElement) || anc.openingElement === node)
-        continue;
-      const ancTag = jsxTagName(anc.openingElement);
-      if (ancTag && INTERACTIVE_FOR_SURFACE_TAGS.has(ancTag)) {
-        interactiveByName.set(tag, ancTag);
-        queue.push(tag);
-        break;
+  const reached = new Map<string, string>();
+  const queue: { file: string; comp: string; surface: string }[] = [];
+  const enqueue = (file: string, comp: string, surface: string) => {
+    const key = componentKey(file, comp);
+    if (reached.has(key)) return;
+    reached.set(key, surface);
+    queue.push({ file, comp, surface });
+  };
+
+  for (const info of parsed.values()) {
+    for (const comp of info.components.keys()) {
+      if (INTERACTIVE_FOR_SURFACE_TAGS.has(comp)) {
+        enqueue(info.file, comp, comp);
       }
     }
-  });
-
-  while (queue.length > 0) {
-    const current = queue.shift()!;
-    const surface = interactiveByName.get(current)!;
-    const fnNode = componentDefs.get(current);
-    if (!fnNode) continue;
-    walk(fnNode, (desc) => {
-      if (desc.type !== "JSXOpeningElement") return;
-      const tag = jsxTagName(desc);
-      if (tag && componentDefs.has(tag) && !interactiveByName.has(tag)) {
-        interactiveByName.set(tag, surface);
-        queue.push(tag);
+    walkWithAncestors(info.program, (node, ancestors) => {
+      if (node.type !== "JSXOpeningElement") return;
+      const tag = jsxTagName(node);
+      if (!tag || !/^[A-Z]/.test(tag)) return;
+      let surface: string | null = null;
+      for (let i = ancestors.length - 1; i >= 0; i--) {
+        const anc = ancestors[i];
+        if (
+          anc?.type !== "JSXElement" ||
+          !isNode(anc.openingElement) ||
+          anc.openingElement === node
+        )
+          continue;
+        const ancTag = jsxTagName(anc.openingElement);
+        const surf = ancTag ? surfaceForTag(info.file, ancTag) : null;
+        if (surf) {
+          surface = surf;
+          break;
+        }
       }
+      if (!surface) return;
+      const target = resolveTag(info.file, tag);
+      if (target) enqueue(target.file, target.comp, surface);
     });
   }
 
-  const interactiveFnNodes = new Map<AstNode, string>();
-  for (const [name, surface] of interactiveByName) {
-    const fnNode = componentDefs.get(name);
-    if (fnNode) interactiveFnNodes.set(fnNode, surface);
+  while (queue.length > 0) {
+    const { file, comp, surface } = queue.shift()!;
+    const info = parsed.get(file);
+    const fnNode = info?.components.get(comp);
+    if (!info || !fnNode) continue;
+    walk(fnNode, (desc) => {
+      if (desc.type !== "JSXOpeningElement") return;
+      const tag = jsxTagName(desc);
+      if (!tag || !/^[A-Z]/.test(tag)) return;
+      const target = resolveTag(file, tag);
+      if (target) enqueue(target.file, target.comp, surface);
+    });
   }
 
   const offenders: string[] = [];
-  walkWithAncestors(program, (node, ancestors) => {
-    if (node.type !== "JSXOpeningElement") return;
-    const tag = jsxTagName(node);
-    if (!tag || !solidForTags.has(tag)) return;
+  for (const info of parsed.values()) {
+    if (!info.code.includes("For") || info.solidForTags.size === 0) continue;
+    walkWithAncestors(info.program, (node, ancestors) => {
+      if (node.type !== "JSXOpeningElement") return;
+      const tag = jsxTagName(node);
+      if (!tag || !info.solidForTags.has(tag)) return;
 
-    let surface: string | null = null;
-    for (let i = ancestors.length - 1; i >= 0; i--) {
-      const anc = ancestors[i];
-      if (anc?.type === "JSXElement" && isNode(anc.openingElement) && anc.openingElement !== node) {
-        const ancTag = jsxTagName(anc.openingElement);
-        if (ancTag && INTERACTIVE_FOR_SURFACE_TAGS.has(ancTag)) {
-          surface = ancTag;
-          break;
-        }
-      }
-    }
-    if (!surface) {
+      let surface: string | null = null;
       for (let i = ancestors.length - 1; i >= 0; i--) {
         const anc = ancestors[i];
-        if (!anc) continue;
-        const matched = interactiveFnNodes.get(anc);
-        if (matched) {
-          surface = matched;
-          break;
+        if (
+          anc?.type === "JSXElement" &&
+          isNode(anc.openingElement) &&
+          anc.openingElement !== node
+        ) {
+          const ancTag = jsxTagName(anc.openingElement);
+          const surf = ancTag ? surfaceForTag(info.file, ancTag) : null;
+          if (surf) {
+            surface = surf;
+            break;
+          }
         }
       }
-    }
-    if (!surface) return;
+      if (!surface) {
+        for (let i = ancestors.length - 1; i >= 0; i--) {
+          const anc = ancestors[i];
+          if (!anc) continue;
+          const comp = info.componentByNode.get(anc);
+          const matched = comp ? reached.get(componentKey(info.file, comp)) : undefined;
+          if (matched) {
+            surface = matched;
+            break;
+          }
+        }
+      }
+      if (!surface) return;
 
-    const eachAttr = jsxAttributes(node).get("each");
-    const isStatic =
-      eachAttr !== undefined &&
-      isNode(eachAttr.value) &&
-      eachAttr.value.type === "JSXExpressionContainer" &&
-      isNode(eachAttr.value.expression) &&
-      (() => {
-        const expr = unwrapStaticTypeWrappers(eachAttr.value.expression);
-        if (isStaticConstArrayLiteral(expr)) return true;
-        return (
-          expr.type === "Identifier" &&
-          typeof expr.name === "string" &&
-          moduleConstArrays.has(expr.name) &&
-          !isShadowedInAncestors(expr.name, ancestors)
+      const eachAttr = jsxAttributes(node).get("each");
+      const isStatic =
+        eachAttr !== undefined &&
+        isNode(eachAttr.value) &&
+        eachAttr.value.type === "JSXExpressionContainer" &&
+        isNode(eachAttr.value.expression) &&
+        (() => {
+          const expr = unwrapStaticTypeWrappers(eachAttr.value.expression);
+          if (isStaticConstArrayLiteral(expr)) return true;
+          return (
+            expr.type === "Identifier" &&
+            typeof expr.name === "string" &&
+            info.moduleConstArrays.has(expr.name) &&
+            !isShadowedInAncestors(expr.name, ancestors)
+          );
+        })();
+      if (!isStatic) {
+        offenders.push(
+          `${info.file}:${lineAt(info.code, node.start)} <${tag}> inside <${surface}>`,
         );
-      })();
-    if (!isStatic) {
-      offenders.push(`${file}:${lineAt(code, node.start)} <${tag}> inside <${surface}>`);
-    }
-  });
+      }
+    });
+  }
   return offenders;
 }
 
@@ -2974,21 +3278,50 @@ describe("design system TSX contracts", () => {
   });
 
   it("bans SolidJS <For> over dynamic lists inside interactive picker, menu, popover, and prompt surfaces", () => {
-    const offenders = tsxFiles.flatMap((file) =>
-      file.startsWith("src/components/") && !file.startsWith("src/components/design/")
-        ? findInteractiveSurfaceForOffenders(file, sources.get(file)!)
-        : [],
+    const prodComponentFiles = tsxFiles.filter(
+      (file) => file.startsWith("src/components/") && !file.startsWith("src/components/design/"),
     );
+    const offenders = findInteractiveSurfaceForOffenders(prodComponentFiles, sources);
     expect(
       offenders,
       "Use <Keyed> (src/lib/keyed.ts) instead of SolidJS <For> for dynamic or derived lists inside PickerList, MenuPopover, Popover, and PromptCard surfaces so updates never remount focused or clicked rows",
     ).toEqual([]);
 
-    expect(
-      findInteractiveSurfaceForOffenders(
+    const synthetic = new Map<string, string>([
+      [
+        "synthetic/PickerWrapper.tsx",
+        `
+          export function PickerWrapper(props: { children: unknown }) {
+            return <Popover when={true}>{props.children}</Popover>;
+          }
+        `,
+      ],
+      [
+        "synthetic/ImportedBody.tsx",
+        `
+          import { For } from "solid-js";
+          export function ImportedBody(props: { options: () => string[] }) {
+            return <For each={props.options()}>{(opt) => <button>{opt}</button>}</For>;
+          }
+        `,
+      ],
+      [
+        "synthetic/LazyPanel.tsx",
+        `
+          import { For } from "solid-js";
+          export default function LazyPanel(props: { rows: string[] }) {
+            return <For each={props.rows}>{(row) => <div>{row}</div>}</For>;
+          }
+        `,
+      ],
+      [
         "synthetic/InteractiveFor.tsx",
         `
-          import { For as SolidFor } from "solid-js";
+          import { For as SolidFor, lazy } from "solid-js";
+          import { PickerWrapper } from "./PickerWrapper";
+          import { ImportedBody } from "./ImportedBody";
+          const loadLazy = () => import("./LazyPanel");
+          const LazyPanel = lazy(loadLazy);
           const STATIC_MODES = ["attention", "recent", "name"] as const;
           const STATIC_OPTS = [{ id: "tree" as const, labelKey: "a" as const }];
           const FROZEN_OPTS = Object.freeze(["x", "y"]);
@@ -3031,10 +3364,15 @@ describe("design system TSX contracts", () => {
                   {() => <DynamicMenuHelper items={props.items()} />}
                 </MenuPopover>
                 <Popover when={true}>
+                  <ImportedBody options={props.items} />
+                  <LazyPanel rows={props.items()} />
                   <SolidFor each={MUTATED_OPTS}>{(item) => <div>{item}</div>}</SolidFor>
                   <SolidFor each={REASSIGNABLE}>{(item) => <div>{item}</div>}</SolidFor>
                   <SolidFor each={props.cond ? STATIC_MODES : FROZEN_OPTS}>{(item) => <div>{item}</div>}</SolidFor>
                 </Popover>
+                <PickerWrapper>
+                  <SolidFor each={props.items()}>{(item) => <div>{item}</div>}</SolidFor>
+                </PickerWrapper>
                 <PromptCard actions={props.items()}>
                   <SolidFor each={props.items()}>{(item) => <div>{item}</div>}</SolidFor>
                 </PromptCard>
@@ -3053,16 +3391,21 @@ describe("design system TSX contracts", () => {
             );
           }
         `,
-      ),
-    ).toEqual([
-      "synthetic/InteractiveFor.tsx:11 <SolidFor> inside <PromptCard>",
-      "synthetic/InteractiveFor.tsx:19 <SolidFor> inside <MenuPopover>",
-      "synthetic/InteractiveFor.tsx:31 <SolidFor> inside <PickerList>",
-      "synthetic/InteractiveFor.tsx:39 <SolidFor> inside <PickerList>",
-      "synthetic/InteractiveFor.tsx:45 <SolidFor> inside <Popover>",
-      "synthetic/InteractiveFor.tsx:46 <SolidFor> inside <Popover>",
-      "synthetic/InteractiveFor.tsx:47 <SolidFor> inside <Popover>",
-      "synthetic/InteractiveFor.tsx:50 <SolidFor> inside <PromptCard>",
+      ],
+    ]);
+
+    expect(findInteractiveSurfaceForOffenders([...synthetic.keys()], synthetic)).toEqual([
+      "synthetic/ImportedBody.tsx:4 <For> inside <Popover>",
+      "synthetic/LazyPanel.tsx:4 <For> inside <Popover>",
+      "synthetic/InteractiveFor.tsx:15 <SolidFor> inside <PromptCard>",
+      "synthetic/InteractiveFor.tsx:23 <SolidFor> inside <MenuPopover>",
+      "synthetic/InteractiveFor.tsx:35 <SolidFor> inside <PickerList>",
+      "synthetic/InteractiveFor.tsx:43 <SolidFor> inside <PickerList>",
+      "synthetic/InteractiveFor.tsx:51 <SolidFor> inside <Popover>",
+      "synthetic/InteractiveFor.tsx:52 <SolidFor> inside <Popover>",
+      "synthetic/InteractiveFor.tsx:53 <SolidFor> inside <Popover>",
+      "synthetic/InteractiveFor.tsx:56 <SolidFor> inside <Popover>",
+      "synthetic/InteractiveFor.tsx:59 <SolidFor> inside <PromptCard>",
     ]);
   });
 
