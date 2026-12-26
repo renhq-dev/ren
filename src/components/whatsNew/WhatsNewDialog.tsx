@@ -1,7 +1,6 @@
-import { createMemo, createSignal, onCleanup } from "solid-js";
+import { createMemo } from "solid-js";
 import { t } from "../../lib/i18n/runtime";
 import {
-  createDialogInteractivity,
   createWhatsNewState,
   formatWhatsNewDate,
   type WhatsNewLoader,
@@ -30,24 +29,15 @@ export interface WhatsNewDialogProps {
 }
 
 export function WhatsNewDialog(props: WhatsNewDialogProps) {
-  const [panel, setPanel] = createSignal<HTMLDivElement>();
   const activeMeta = createMemo(() => (props.open ? props.meta : null));
   const onClose = createMemo(() => props.onClose);
   const onClick = createMemo(() => props.onClick);
   const onDisplayed = createMemo(() => props.onDisplayed);
-  let headerEl: HTMLDivElement | undefined;
-
-  const interactive = createDialogInteractivity(
-    () => activeMeta() !== null,
-    panel,
-    () => headerEl,
-  );
 
   const whatsNew = createWhatsNewState({
     open: () => activeMeta() !== null,
     meta: activeMeta,
     loader: () => props.loader,
-    readyToNotify: interactive,
     onDisplayed: () => onDisplayed()?.(),
   });
 
@@ -58,10 +48,6 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
       tone="canvas"
       byKeyboard={props.byKeyboard}
       motion={props.motion ?? (props.byKeyboard ? "none" : undefined)}
-      ref={(el) => {
-        setPanel(el);
-        onCleanup(() => setPanel(undefined));
-      }}
       class={`${styles.panel} ${props.isMobile ? styles.sheet : ""}`}
       aria-label={t("whatsNew.title")}
       returnFocus={props.getReturnFocusEl}
@@ -75,12 +61,6 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
         return (
           <>
             <DialogHeader
-              ref={(el) => {
-                headerEl = el;
-                onCleanup(() => {
-                  if (headerEl === el) headerEl = undefined;
-                });
-              }}
               title={t("whatsNew.title")}
               meta={
                 <Pill size="xs" tone="neutral" translate="no">

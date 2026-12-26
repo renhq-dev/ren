@@ -2,136 +2,135 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { Lexer } from "marked";
 import { ENABLED_LOCALES, PSEUDO_LOCALE, SUPPORTED_LOCALES } from "../../src/lib/i18n/locales.ts";
-import {
-  inlineNodesToPlainText,
-  needsTitleSeparatorSpace,
-  parseChangelogSections,
-  parseReleaseSectionBody,
-  safeExternalHref,
-  tokenizeInlineMarkdown,
-} from "../../src/lib/platform/changelog.ts";
+import { parseChangelogSections, safeExternalHref } from "../../src/lib/platform/changelog.ts";
 import { isNewerVersion, readReleaseVersion } from "../../src/lib/platform/releaseCheck.ts";
 import { pseudoLocalizePlain } from "./pseudo.mjs";
 
-export const ASC_MAX_CHARS = 4000;
 export const WHATS_NEW_VIRTUAL_PREFIX = "virtual:ren-whats-new/";
 const WHATS_NEW_RESOLVED_PREFIX = "\0whats-new-";
 const WHATS_NEW_RESOLVED_SUFFIX = ".js";
 const DEFAULT_LOCALES_REL = "src/lib/i18n/whats-new/locales";
 const SUPPORTED_LOCALE_SET = new Set(SUPPORTED_LOCALES);
-const ALLOWED_EN_OVERRIDE_KEYS = new Set([
-  "version",
-  "locale",
-  "sourceDigest",
-  "storeSummary",
-  "storeEntryIds",
-]);
-const ALLOWED_LOCALE_KEYS = new Set([
-  "version",
-  "locale",
-  "sourceDigest",
-  "intro",
-  "groups",
-  "storeSummary",
-  "storeEntryIds",
-]);
-
-function isPlainObject(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
+const ALLOWED_FRONTMATTER_KEYS = new Set(["version", "locale", "sourceDigest"]);
+const MARKED_OPTS = { gfm: true, breaks: false };
+const FRONTMATTER_RE = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/;
 
 function normalizeVersion(raw) {
   if (typeof raw !== "string") return null;
   return readReleaseVersion(raw.trim().replace(/^v/i, ""));
 }
 
-function slugify(text) {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
-function allocateUniqueId(base, used) {
-  if (!used.has(base)) {
-    used.add(base);
-    return base;
-  }
-  let suffix = 2;
-  while (used.has(`${base}-${suffix}`)) suffix++;
-  const candidate = `${base}-${suffix}`;
-  used.add(candidate);
-  return candidate;
-}
-
-function trimLeadingWhitespace(nodes) {
-  const result = [];
-  let trimming = true;
-  for (const node of nodes) {
-    if (!trimming) {
-      result.push(node);
-      continue;
-    }
-    if (node.kind === "text") {
-      const stripped = node.text.replace(/^\s+/, "");
-      if (stripped) {
-        result.push({ kind: "text", text: stripped });
-        trimming = false;
-      }
-      continue;
-    }
-    trimming = false;
-    result.push(node);
-  }
-  return result;
-}
-
-function appendColonToNodes(nodes) {
-  if (nodes.length === 0) return [{ kind: "text", text: ":" }];
-  const copy = [...nodes];
-  const last = copy.at(-1);
-  if (last?.kind === "text") {
-    copy[copy.length - 1] = { kind: "text", text: `${last.text}:` };
-  } else {
-    copy.push({ kind: "text", text: ":" });
-  }
-  return copy;
-}
-
-function extractLeadingTitle(firstParagraph) {
-  const first = firstParagraph[0];
-  if (first?.kind !== "strong" || first.children.length === 0) {
-    return { title: null, remainder: firstParagraph };
-  }
-  const strongText = inlineNodesToPlainText(first.children);
-  if (strongText.trimEnd().endsWith(":")) {
-    return {
-      title: first.children,
-      remainder: trimLeadingWhitespace(firstParagraph.slice(1)),
-    };
-  }
-  const second = firstParagraph[1];
-  if (second?.kind === "text" && /^\s*:/.test(second.text)) {
-    const afterColon = second.text.replace(/^\s*:\s*/, "");
-    const tail = [
-      ...(afterColon ? [{ kind: "text", text: afterColon }] : []),
-      ...firstParagraph.slice(2),
-    ];
-    return {
-      title: appendColonToNodes(first.children),
-      remainder: trimLeadingWhitespace(tail),
-    };
-  }
-  return { title: null, remainder: firstParagraph };
+function normalizeMarkdown(raw) {
+  return raw.replace(/\r\n?/g, "\n").trim();
 }
 
 function computeSourceDigest(payload) {
   return crypto.createHash("sha256").update(JSON.stringify(payload)).digest("hex");
 }
 
+function codespanText(raw) {
+  let ticks = 0;
+  while (ticks < raw.length && raw[ticks] === "`") ticks++;
+  let content = raw.slice(ticks, raw.length - ticks);
+  if (
+    content.length >= 2 &&
+    content.startsWith(" ") &&
+    content.endsWith(" ") &&
+    content.trim().length > 0
+  ) {
+    content = content.slice(1, -1);
+  }
+  return content;
+}
+
+function sortedMultiset(values) {
+  return [...values].sort((a, b) => a.localeCompare(b));
+}
+
+function collectMarkdownInlineTokens(tokens, context, errors, codes, hrefs, insideLink = false) {
+  for (const token of tokens) {
+    if (token.type === "codespan") {
+      codes.push(codespanText(token.raw));
+      continue;
+    }
+    if (token.type === "html") {
+      errors.push(`${context}: raw HTML is not allowed in release notes`);
+      continue;
+    }
+    if (token.type === "link") {
+      if (insideLink) errors.push(`${context}: nested links are not allowed`);
+      const href = typeof token.href === "string" ? safeExternalHref(token.href) : null;
+      if (href === null) {
+        errors.push(`${context}: link must have a safe http(s) href`);
+      } else {
+        hrefs.push(href);
+      }
+      if (Array.isArray(token.tokens)) {
+        collectMarkdownInlineTokens(token.tokens, context, errors, codes, hrefs, true);
+      }
+      continue;
+    }
+    if (Array.isArray(token.tokens)) {
+      collectMarkdownInlineTokens(token.tokens, context, errors, codes, hrefs, insideLink);
+    }
+    if (token.type === "list" && Array.isArray(token.items)) {
+      for (const item of token.items) {
+        if (Array.isArray(item.tokens)) {
+          collectMarkdownInlineTokens(item.tokens, context, errors, codes, hrefs, insideLink);
+        }
+      }
+    }
+  }
+}
+
+export function analyzeReleaseMarkdown(markdown, context = "release notes", errors = []) {
+  const normalized = normalizeMarkdown(markdown);
+  const tokens = Lexer.lex(normalized, MARKED_OPTS);
+  const codes = [];
+  const hrefs = [];
+  collectMarkdownInlineTokens(tokens, context, errors, codes, hrefs);
+
+  let introCount = 0;
+  const sections = [];
+  let currentSection = null;
+
+  for (const token of tokens) {
+    if (token.type === "space") continue;
+    if (token.type === "heading" && token.depth === 3) {
+      const heading = typeof token.text === "string" ? token.text.trim() : "";
+      if (!heading) errors.push(`${context}: section heading must not be empty`);
+      currentSection = { heading, itemCount: 0 };
+      sections.push(currentSection);
+      continue;
+    }
+    if (!currentSection) {
+      if (token.type === "paragraph") {
+        introCount++;
+      } else if (token.type === "list" && Array.isArray(token.items)) {
+        sections.push({ heading: "", itemCount: token.items.length });
+      }
+      continue;
+    }
+    if (token.type === "list" && Array.isArray(token.items)) {
+      for (const item of token.items) {
+        if (!item.text?.trim()) {
+          errors.push(`${context}: list item in "${currentSection.heading}" must not be empty`);
+          continue;
+        }
+        currentSection.itemCount++;
+      }
+    }
+  }
+
+  const nonEmptySections = sections.filter((section) => section.itemCount > 0);
+  const itemCount = nonEmptySections.reduce((sum, section) => sum + section.itemCount, 0);
+  return { introCount, sections: nonEmptySections, itemCount, codes, hrefs };
+}
+
 export function buildReleaseMetadata(notes) {
-  const itemCount = notes.groups.reduce((sum, group) => sum + group.items.length, 0);
+  const { itemCount } = analyzeReleaseMarkdown(notes.markdown);
   return {
     version: notes.version,
     date: notes.date,
@@ -160,6 +159,19 @@ export function findExactChangelogSection(markdown, version) {
   };
 }
 
+function buildEnglishNotes(version, date, rawBody) {
+  const markdown = normalizeMarkdown(rawBody);
+  if (!markdown) return null;
+  const sourceDigest = computeSourceDigest({ version, date, markdown });
+  return {
+    version,
+    locale: "en",
+    date,
+    sourceDigest,
+    markdown,
+  };
+}
+
 export function parseEnglishWhatsNew(markdown, targetVersion, options = {}) {
   const exact = options.exact === true;
 
@@ -172,598 +184,231 @@ export function parseEnglishWhatsNew(markdown, targetVersion, options = {}) {
     } catch {
       return null;
     }
-    const { intro: rawIntro, groups: rawGroups } = parseReleaseSectionBody(section.body);
-    if (rawIntro.length === 0 && rawGroups.length === 0) return null;
-    return structureSection({
-      version: target,
-      date: section.date,
-      rawIntro,
-      rawGroups,
-    });
+    return buildEnglishNotes(target, section.date, section.body);
   }
 
   const parsedSections = [];
-
   for (const raw of parseChangelogSections(markdown)) {
     const version = normalizeVersion(raw.label);
     if (!version || !raw.body) continue;
-    const { intro: rawIntro, groups: rawGroups } = parseReleaseSectionBody(raw.body);
-    if (rawIntro.length === 0 && rawGroups.length === 0) continue;
-    parsedSections.push({ label: raw.label, version, date: raw.date, rawIntro, rawGroups });
+    parsedSections.push({ label: raw.label, version, date: raw.date, body: raw.body });
   }
 
   const firstSection = parsedSections.at(0);
   if (!firstSection) return null;
 
   const target = normalizeVersion(targetVersion);
-  if (!target) return structureSection(firstSection);
+  if (!target) return buildEnglishNotes(firstSection.version, firstSection.date, firstSection.body);
 
   const literalMatch = parsedSections.find((section) => section.label === target);
-  if (literalMatch) return structureSection(literalMatch);
+  if (literalMatch) {
+    return buildEnglishNotes(literalMatch.version, literalMatch.date, literalMatch.body);
+  }
 
   const exactMatch = parsedSections.find((section) => section.version === target);
-  if (exactMatch) return structureSection(exactMatch);
+  if (exactMatch) {
+    return buildEnglishNotes(exactMatch.version, exactMatch.date, exactMatch.body);
+  }
 
   const latest = parsedSections.reduce((best, section) =>
     isNewerVersion(section.version, best.version) ? section : best,
   );
-  return isNewerVersion(target, latest.version) ? structureSection(latest) : null;
+  return isNewerVersion(target, latest.version)
+    ? buildEnglishNotes(latest.version, latest.date, latest.body)
+    : null;
 }
 
-function structureSection(section) {
-  const intro = section.rawIntro
-    .map((paragraph) => tokenizeInlineMarkdown(paragraph, true))
-    .filter((nodes) => nodes.length > 0);
-
-  const usedGroupIds = new Set();
-  const usedEntryIds = new Set();
-  const groups = [];
-
-  for (const rawGroup of section.rawGroups) {
-    const baseGroupId = slugify(rawGroup.heading) || "group";
-    const groupId = allocateUniqueId(baseGroupId, usedGroupIds);
-    const items = [];
-
-    for (let index = 0; index < rawGroup.items.length; index++) {
-      const rawParagraphs = rawGroup.items[index] ?? [];
-      const tokenized = rawParagraphs
-        .map((paragraph) => tokenizeInlineMarkdown(paragraph, true))
-        .filter((nodes) => nodes.length > 0);
-      if (tokenized.length === 0) continue;
-
-      const { title, remainder } = extractLeadingTitle(tokenized[0] ?? []);
-      const paragraphs = [];
-      if (remainder.length > 0) paragraphs.push(remainder);
-      for (let p = 1; p < tokenized.length; p++) {
-        const next = tokenized[p];
-        if (next && next.length > 0) paragraphs.push(next);
-      }
-
-      const seedText = title
-        ? inlineNodesToPlainText(title)
-        : inlineNodesToPlainText(paragraphs[0] ?? [])
-            .split(/\s+/)
-            .slice(0, 6)
-            .join(" ");
-      const itemSlug = slugify(seedText) || `item-${index + 1}`;
-      const id = allocateUniqueId(`${groupId}.${itemSlug}`, usedEntryIds);
-      items.push({ id, title, paragraphs });
-    }
-
-    if (items.length > 0) {
-      groups.push({ id: groupId, heading: rawGroup.heading, items });
-    }
-  }
-
-  const canonical = {
-    version: section.version,
-    date: section.date,
-    intro,
-    groups,
-  };
-  const sourceDigest = computeSourceDigest(canonical);
-
-  return {
-    version: section.version,
-    locale: "en",
-    date: section.date,
-    sourceDigest,
-    intro,
-    groups,
-  };
-}
-
-function pseudoLocalizeLiteral(text) {
+function pseudoLocalizeLiteral(text, escapeBrackets = false) {
   if (!text.trim()) return text;
   const leading = /^\s*/.exec(text)?.[0] ?? "";
   const trailing = /\s*$/.exec(text)?.[0] ?? "";
   const core = text.slice(leading.length, text.length - trailing.length);
   const escaped = core.replace(/\{/g, "{{").replace(/\}/g, "}}");
-  const transformed = pseudoLocalizePlain(escaped).replace(/\{\{/g, "{").replace(/\}\}/g, "}");
+  let transformed = pseudoLocalizePlain(escaped).replace(/\{\{/g, "{").replace(/\}\}/g, "}");
+  if (escapeBrackets) {
+    transformed = transformed.replace(/[[\]]/g, "\\$&");
+  }
   return `${leading}${transformed}${trailing}`;
 }
 
-function pseudoLocalizeInlineNodes(nodes) {
-  return nodes.map((node) => {
-    if (node.kind === "code") return { ...node };
-    if (node.kind === "text") {
-      return { kind: "text", text: pseudoLocalizeLiteral(node.text) };
+function pseudoLocalizeInlineTokens(tokens, insideLink = false) {
+  let out = "";
+  for (const token of tokens) {
+    if (token.type === "codespan") {
+      out += token.raw;
+      continue;
     }
-    if (node.kind === "strong") {
-      return { kind: "strong", children: pseudoLocalizeInlineNodes(node.children) };
+    if (token.type === "strong" && Array.isArray(token.tokens)) {
+      out += `**${pseudoLocalizeInlineTokens(token.tokens, insideLink)}**`;
+      continue;
     }
-    return {
-      kind: "link",
-      href: node.href,
-      children: pseudoLocalizeInlineNodes(node.children),
-    };
-  });
+    if (token.type === "em" && Array.isArray(token.tokens)) {
+      out += `*${pseudoLocalizeInlineTokens(token.tokens, insideLink)}*`;
+      continue;
+    }
+    if (token.type === "link" && Array.isArray(token.tokens)) {
+      out += `[${pseudoLocalizeInlineTokens(token.tokens, true)}](${token.href})`;
+      continue;
+    }
+    if (token.type === "text" || token.type === "escape") {
+      out += pseudoLocalizeLiteral(token.raw, insideLink);
+      continue;
+    }
+    out += token.raw;
+  }
+  return out;
+}
+
+function pseudoLocalizeMarkdownLine(line) {
+  if (!line.trim()) return line;
+  const heading = /^(#{1,6}[ \t]+)(.+)$/.exec(line);
+  if (heading) {
+    const [, prefix, rest] = heading;
+    return `${prefix}${pseudoLocalizeInlineTokens(Lexer.lexInline(rest, MARKED_OPTS))}`;
+  }
+  const bullet = /^([ \t]*[-*+][ \t]+)(.+)$/.exec(line);
+  if (bullet) {
+    const [, prefix, rest] = bullet;
+    return `${prefix}${pseudoLocalizeInlineTokens(Lexer.lexInline(rest, MARKED_OPTS))}`;
+  }
+  const indented = /^([ \t]*)(.+)$/.exec(line);
+  if (indented) {
+    const [, prefix, rest] = indented;
+    return `${prefix}${pseudoLocalizeInlineTokens(Lexer.lexInline(rest, MARKED_OPTS))}`;
+  }
+  return line;
 }
 
 export function pseudoLocalizeWhatsNew(englishNotes) {
+  const markdown = englishNotes.markdown.split("\n").map(pseudoLocalizeMarkdownLine).join("\n");
   return {
     version: englishNotes.version,
     locale: PSEUDO_LOCALE,
     date: englishNotes.date,
     sourceDigest: englishNotes.sourceDigest,
-    intro: englishNotes.intro.map(pseudoLocalizeInlineNodes),
-    groups: englishNotes.groups.map((group) => ({
-      id: group.id,
-      heading: pseudoLocalizeLiteral(group.heading),
-      items: group.items.map((item) => ({
-        id: item.id,
-        title: item.title ? pseudoLocalizeInlineNodes(item.title) : null,
-        paragraphs: item.paragraphs.map(pseudoLocalizeInlineNodes),
-      })),
-    })),
+    markdown,
   };
 }
 
-function collectTokensFromNodes(nodes, codes, hrefs) {
-  for (const node of nodes) {
-    if (node.kind === "code") {
-      codes.push(node.text);
-    } else if (node.kind === "link") {
-      hrefs.push(node.href);
-      collectTokensFromNodes(node.children, codes, hrefs);
-    } else if (node.kind === "strong") {
-      collectTokensFromNodes(node.children, codes, hrefs);
-    }
-  }
-}
-
-function sortedMultiset(values) {
-  return [...values].sort((a, b) => a.localeCompare(b));
-}
-
-function validateInlineNodes(nodes, context, errors, insideLink = false) {
-  if (!Array.isArray(nodes)) {
-    errors.push(`${context}: expected inline node array`);
-    return;
-  }
-  for (let i = 0; i < nodes.length; i++) {
-    const node = nodes[i];
-    const nodeCtx = `${context}[${i}]`;
-    if (!isPlainObject(node) || typeof node.kind !== "string") {
-      errors.push(`${nodeCtx}: invalid inline node`);
-      continue;
-    }
-    if (node.kind === "text") {
-      if (typeof node.text !== "string" || node.text.length === 0) {
-        errors.push(`${nodeCtx}: text node must have non-empty string "text"`);
-      }
-      continue;
-    }
-    if (node.kind === "code") {
-      if (typeof node.text !== "string" || node.text.length === 0) {
-        errors.push(`${nodeCtx}: code node must have non-empty string "text"`);
-      }
-      continue;
-    }
-    if (node.kind === "strong") {
-      if (!Array.isArray(node.children) || node.children.length === 0) {
-        errors.push(`${nodeCtx}: strong node must have non-empty "children"`);
-      } else {
-        validateInlineNodes(node.children, `${nodeCtx}.children`, errors, insideLink);
-      }
-      continue;
-    }
-    if (node.kind === "link") {
-      if (insideLink) {
-        errors.push(`${nodeCtx}: nested link nodes are not allowed`);
-      }
-      if (typeof node.href !== "string" || safeExternalHref(node.href) === null) {
-        errors.push(`${nodeCtx}: link node must have a safe http(s) href`);
-      }
-      if (!Array.isArray(node.children) || node.children.length === 0) {
-        errors.push(`${nodeCtx}: link node must have non-empty "children"`);
-      } else {
-        validateInlineNodes(node.children, `${nodeCtx}.children`, errors, true);
-      }
-      continue;
-    }
-    errors.push(`${nodeCtx}: unsupported inline node kind "${node.kind}"`);
-  }
-}
-
-function validateTokenParity(englishNodesList, localizedNodesList, context, errors) {
-  const enCodes = [];
-  const enHrefs = [];
-  for (const nodes of englishNodesList) collectTokensFromNodes(nodes, enCodes, enHrefs);
-
-  const locCodes = [];
-  const locHrefs = [];
-  for (const nodes of localizedNodesList) collectTokensFromNodes(nodes, locCodes, locHrefs);
-
-  const enSortedCodes = sortedMultiset(enCodes);
-  const locSortedCodes = sortedMultiset(locCodes);
-  if (
-    enSortedCodes.length !== locSortedCodes.length ||
-    enSortedCodes.some((code, idx) => code !== locSortedCodes[idx])
-  ) {
-    errors.push(
-      `${context}: code span mismatch (expected [${enSortedCodes.join(", ")}], got [${locSortedCodes.join(", ")}])`,
-    );
-  }
-
-  const enSortedHrefs = sortedMultiset(enHrefs);
-  const locSortedHrefs = sortedMultiset(locHrefs);
-  if (
-    enSortedHrefs.length !== locSortedHrefs.length ||
-    enSortedHrefs.some((href, idx) => href !== locSortedHrefs[idx])
-  ) {
-    errors.push(
-      `${context}: link href mismatch (expected [${enSortedHrefs.join(", ")}], got [${locSortedHrefs.join(", ")}])`,
-    );
-  }
-}
-
-function validateStoreConfig(raw, allEntryIds, context, errors) {
-  const hasSummary = raw.storeSummary !== undefined && raw.storeSummary !== null;
-  const hasEntryIds = raw.storeEntryIds !== undefined && raw.storeEntryIds !== null;
-  if (hasSummary && hasEntryIds) {
-    errors.push(`${context}: cannot declare both "storeSummary" and "storeEntryIds"`);
+export function parseLocalizedMarkdownFile(raw, fileRel, errors) {
+  const normalized = raw.replace(/\r\n?/g, "\n");
+  const match = FRONTMATTER_RE.exec(normalized);
+  if (!match) {
+    errors.push(`${fileRel}: missing YAML frontmatter (expected version, locale, sourceDigest)`);
     return null;
   }
-  if (hasSummary) {
-    if (typeof raw.storeSummary !== "string" || raw.storeSummary.trim().length === 0) {
-      errors.push(`${context}: "storeSummary" must be a non-empty string`);
-      return null;
+  const [, header, body] = match;
+  const meta = {};
+  for (const line of header.split("\n")) {
+    if (!line.trim()) continue;
+    const colon = line.indexOf(":");
+    if (colon <= 0) {
+      errors.push(`${fileRel}: invalid frontmatter line "${line}"`);
+      continue;
     }
-    return { storeSummary: raw.storeSummary, storeEntryIds: null };
+    const key = line.slice(0, colon).trim();
+    const value = line.slice(colon + 1).trim();
+    if (!ALLOWED_FRONTMATTER_KEYS.has(key)) {
+      errors.push(`${fileRel}: unknown frontmatter field "${key}"`);
+      continue;
+    }
+    if (Object.hasOwn(meta, key)) {
+      errors.push(`${fileRel}: duplicate frontmatter field "${key}"`);
+      continue;
+    }
+    if (!value) {
+      errors.push(`${fileRel}: frontmatter field "${key}" must not be empty`);
+      continue;
+    }
+    meta[key] = value;
   }
-  if (hasEntryIds) {
-    if (!Array.isArray(raw.storeEntryIds) || raw.storeEntryIds.length === 0) {
-      errors.push(`${context}: "storeEntryIds" must be a non-empty array of entry IDs`);
-      return null;
-    }
-    const seen = new Set();
-    const ids = [];
-    for (const id of raw.storeEntryIds) {
-      if (typeof id !== "string" || !allEntryIds.has(id)) {
-        errors.push(`${context}: unknown entry ID "${String(id)}" in "storeEntryIds"`);
-        continue;
-      }
-      if (seen.has(id)) {
-        errors.push(`${context}: duplicate entry ID "${id}" in "storeEntryIds"`);
-        continue;
-      }
-      seen.add(id);
-      ids.push(id);
-    }
-    return { storeSummary: null, storeEntryIds: ids };
-  }
-  return { storeSummary: null, storeEntryIds: null };
+
+  return {
+    version: meta.version ?? null,
+    locale: meta.locale ?? null,
+    sourceDigest: meta.sourceDigest ?? null,
+    markdown: body.trim(),
+  };
 }
 
-function formatEntryPlainText(entry) {
-  const firstParagraph = entry.paragraphs[0];
-  let firstLine = "";
-  if (entry.title && entry.title.length > 0) {
-    const titleText = inlineNodesToPlainText(entry.title);
-    if (firstParagraph && firstParagraph.length > 0) {
-      const sep = needsTitleSeparatorSpace(entry.title, firstParagraph) ? " " : "";
-      firstLine = `${titleText}${sep}${inlineNodesToPlainText(firstParagraph)}`;
-    } else {
-      firstLine = titleText;
-    }
-  } else if (firstParagraph && firstParagraph.length > 0) {
-    firstLine = inlineNodesToPlainText(firstParagraph);
+function validateTokenParity(enAnalysis, locAnalysis, context, errors) {
+  const enCodes = sortedMultiset(enAnalysis.codes);
+  const locCodes = sortedMultiset(locAnalysis.codes);
+  if (enCodes.length !== locCodes.length || enCodes.some((code, idx) => code !== locCodes[idx])) {
+    errors.push(
+      `${context}: code span mismatch (expected [${enCodes.join(", ")}], got [${locCodes.join(", ")}])`,
+    );
   }
 
-  const lines = [firstLine];
-  for (let i = 1; i < entry.paragraphs.length; i++) {
-    const next = entry.paragraphs[i];
-    if (next && next.length > 0) {
-      lines.push(`  ${inlineNodesToPlainText(next)}`);
-    }
+  const enHrefs = sortedMultiset(enAnalysis.hrefs);
+  const locHrefs = sortedMultiset(locAnalysis.hrefs);
+  if (enHrefs.length !== locHrefs.length || enHrefs.some((href, idx) => href !== locHrefs[idx])) {
+    errors.push(
+      `${context}: link href mismatch (expected [${enHrefs.join(", ")}], got [${locHrefs.join(", ")}])`,
+    );
   }
-  return lines.join("\n");
 }
 
-export function formatAscPlainText(notes, storeConfig) {
-  if (storeConfig?.storeSummary) {
-    return storeConfig.storeSummary.trim();
+function validateLocalizedPayload(locale, raw, english, enAnalysis, fileRel, errors) {
+  const parsed = parseLocalizedMarkdownFile(raw, fileRel, errors);
+  if (!parsed) return null;
+
+  if (parsed.version !== english.version) {
+    errors.push(
+      `${fileRel}: version "${String(parsed.version)}" does not match package version "${english.version}"`,
+    );
   }
-
-  const selectedIds = storeConfig?.storeEntryIds ? new Set(storeConfig.storeEntryIds) : null;
-  const blocks = [];
-
-  if (!selectedIds && notes.intro.length > 0) {
-    blocks.push(notes.intro.map((paragraph) => inlineNodesToPlainText(paragraph)).join("\n\n"));
+  if (parsed.locale !== locale) {
+    errors.push(
+      `${fileRel}: locale "${String(parsed.locale)}" does not match expected "${locale}"`,
+    );
   }
-
-  for (const group of notes.groups) {
-    const items = selectedIds
-      ? group.items.filter((item) => selectedIds.has(item.id))
-      : group.items;
-    if (items.length === 0) continue;
-    const itemLines = items.map((item) => `- ${formatEntryPlainText(item)}`);
-    blocks.push(`${group.heading}\n${itemLines.join("\n")}`);
+  if (parsed.sourceDigest !== english.sourceDigest) {
+    errors.push(
+      `${fileRel}: sourceDigest "${String(parsed.sourceDigest)}" does not match English digest "${english.sourceDigest}"`,
+    );
   }
-
-  return blocks.join("\n\n").trim();
-}
-
-export function exportAscReleaseNotes(notes, storeConfig) {
-  const text = formatAscPlainText(notes, storeConfig);
-  if (!text) {
-    return {
-      ok: false,
-      text: "",
-      length: 0,
-      error: `${notes.locale} v${notes.version}: App Store Connect release notes are empty`,
-    };
-  }
-  if (text.length > ASC_MAX_CHARS) {
-    return {
-      ok: false,
-      text,
-      length: text.length,
-      error: `${notes.locale} v${notes.version}: App Store Connect plain-text notes are ${text.length} characters (limit ${ASC_MAX_CHARS}); add a reviewed "storeSummary" or "storeEntryIds" in src/lib/i18n/whats-new/locales/${notes.locale}.json instead of truncating`,
-    };
-  }
-  return { ok: true, text, length: text.length, error: null };
-}
-
-function validateLocalizedPayload(locale, raw, english, fileRel, errors) {
-  if (!isPlainObject(raw)) {
-    errors.push(`${fileRel}: expected JSON object`);
+  if (!parsed.markdown) {
+    errors.push(`${fileRel}: markdown body must not be empty`);
     return null;
   }
 
-  for (const field of Object.keys(raw)) {
-    if (!ALLOWED_LOCALE_KEYS.has(field)) {
-      errors.push(`${fileRel}: unknown field "${field}"`);
-    }
-  }
+  const beforeErrors = errors.length;
+  const locAnalysis = analyzeReleaseMarkdown(parsed.markdown, fileRel, errors);
 
-  if (raw.version !== english.version) {
+  if (locAnalysis.introCount !== enAnalysis.introCount) {
     errors.push(
-      `${fileRel}: version "${String(raw.version)}" does not match package version "${english.version}"`,
-    );
-  }
-  if (raw.locale !== locale) {
-    errors.push(`${fileRel}: locale "${String(raw.locale)}" does not match expected "${locale}"`);
-  }
-  if (raw.sourceDigest !== english.sourceDigest) {
-    errors.push(
-      `${fileRel}: sourceDigest "${String(raw.sourceDigest)}" does not match English digest "${english.sourceDigest}"`,
+      `${fileRel}: intro paragraph count ${locAnalysis.introCount} does not match English (${enAnalysis.introCount})`,
     );
   }
 
-  const intro = Array.isArray(raw.intro) ? raw.intro : null;
-  if (!intro) {
-    errors.push(`${fileRel}: "intro" must be an array`);
-  } else if (intro.length !== english.intro.length) {
+  if (locAnalysis.sections.length !== enAnalysis.sections.length) {
     errors.push(
-      `${fileRel}: intro paragraph count ${intro.length} does not match English (${english.intro.length})`,
+      `${fileRel}: section count ${locAnalysis.sections.length} does not match English (${enAnalysis.sections.length})`,
     );
   } else {
-    for (let i = 0; i < intro.length; i++) {
-      const paragraph = intro[i];
-      const ctx = `${fileRel}: intro[${i}]`;
-      const beforeCount = errors.length;
-      validateInlineNodes(paragraph, ctx, errors);
-      if (errors.length === beforeCount) {
-        if (inlineNodesToPlainText(paragraph).trim().length === 0) {
-          errors.push(`${ctx}: translation must not be empty`);
-        }
-        validateTokenParity([english.intro[i] ?? []], [paragraph], ctx, errors);
-      }
-    }
-  }
-
-  const allEntryIds = new Set(
-    english.groups.flatMap((group) => group.items.map((item) => item.id)),
-  );
-  const storeConfig = validateStoreConfig(raw, allEntryIds, fileRel, errors);
-
-  if (!Array.isArray(raw.groups)) {
-    errors.push(`${fileRel}: "groups" must be an array`);
-    return null;
-  }
-
-  const enGroupMap = new Map(english.groups.map((group) => [group.id, group]));
-  const seenGroupIds = new Set();
-  const validatedGroups = [];
-
-  for (let g = 0; g < raw.groups.length; g++) {
-    const group = raw.groups[g];
-    const gCtx = `${fileRel}: groups[${g}]`;
-    if (!isPlainObject(group)) {
-      errors.push(`${gCtx}: expected group object`);
-      continue;
-    }
-    if (typeof group.id !== "string" || !enGroupMap.has(group.id)) {
-      errors.push(`${gCtx}: unknown group id "${String(group.id)}"`);
-      continue;
-    }
-    if (seenGroupIds.has(group.id)) {
-      errors.push(`${gCtx}: duplicate group id "${group.id}"`);
-      continue;
-    }
-    seenGroupIds.add(group.id);
-    if (typeof group.heading !== "string" || group.heading.trim().length === 0) {
-      errors.push(`${gCtx}: group "${group.id}" heading must be a non-empty string`);
-    }
-
-    const enGroup = enGroupMap.get(group.id);
-    if (!Array.isArray(group.items)) {
-      errors.push(`${gCtx}: group "${group.id}" items must be an array`);
-      continue;
-    }
-
-    const enItemMap = new Map(enGroup.items.map((item) => [item.id, item]));
-    const seenItemIds = new Set();
-    const validatedItems = [];
-
-    for (let i = 0; i < group.items.length; i++) {
-      const item = group.items[i];
-      const iCtx = `${fileRel}: group "${group.id}" item[${i}]`;
-      if (!isPlainObject(item)) {
-        errors.push(`${iCtx}: expected entry object`);
-        continue;
-      }
-      if (typeof item.id !== "string" || !enItemMap.has(item.id)) {
-        errors.push(`${iCtx}: unknown entry id "${String(item.id)}"`);
-        continue;
-      }
-      if (seenItemIds.has(item.id)) {
-        errors.push(`${iCtx}: duplicate entry id "${item.id}"`);
-        continue;
-      }
-      seenItemIds.add(item.id);
-      const enItem = enItemMap.get(item.id);
-
-      const hasEnTitle = enItem.title !== null;
-      const hasLocTitle = item.title !== null && item.title !== undefined;
-      if (hasEnTitle !== hasLocTitle) {
+    for (let i = 0; i < enAnalysis.sections.length; i++) {
+      const enSec = enAnalysis.sections[i];
+      const locSec = locAnalysis.sections[i];
+      if (locSec.itemCount !== enSec.itemCount) {
         errors.push(
-          `${fileRel}: entry "${item.id}" title presence (${String(hasLocTitle)}) does not match English (${String(hasEnTitle)})`,
+          `${fileRel}: section "${locSec.heading || i}" has ${locSec.itemCount} items, expected ${enSec.itemCount}`,
         );
       }
-
-      const locNodesForParity = [];
-      const enNodesForParity = [];
-      if (enItem.title) enNodesForParity.push(enItem.title);
-      for (const p of enItem.paragraphs) enNodesForParity.push(p);
-
-      const beforeEntryErrors = errors.length;
-      if (hasLocTitle) {
-        validateInlineNodes(item.title, `${fileRel}: entry "${item.id}".title`, errors);
-        if (errors.length === beforeEntryErrors) {
-          if (inlineNodesToPlainText(item.title).trim().length === 0) {
-            errors.push(`${fileRel}: entry "${item.id}" title must not be empty`);
-          }
-          locNodesForParity.push(item.title);
-        }
-      }
-
-      if (!Array.isArray(item.paragraphs)) {
-        errors.push(`${fileRel}: entry "${item.id}".paragraphs must be an array`);
-      } else {
-        if (enItem.paragraphs.length > 0 && item.paragraphs.length === 0) {
-          errors.push(`${fileRel}: entry "${item.id}" must have at least one paragraph`);
-        }
-        for (let p = 0; p < item.paragraphs.length; p++) {
-          const para = item.paragraphs[p];
-          const pBefore = errors.length;
-          validateInlineNodes(para, `${fileRel}: entry "${item.id}".paragraphs[${p}]`, errors);
-          if (errors.length === pBefore) {
-            if (inlineNodesToPlainText(para).trim().length === 0) {
-              errors.push(`${fileRel}: entry "${item.id}".paragraphs[${p}] must not be empty`);
-            }
-            locNodesForParity.push(para);
-          }
-        }
-      }
-
-      if (errors.length === beforeEntryErrors) {
-        validateTokenParity(
-          enNodesForParity,
-          locNodesForParity,
-          `${fileRel}: entry "${item.id}"`,
-          errors,
-        );
-      }
-
-      validatedItems.push({
-        id: item.id,
-        title: hasLocTitle ? item.title : null,
-        paragraphs: Array.isArray(item.paragraphs) ? item.paragraphs : [],
-      });
-    }
-
-    for (const enItem of enGroup.items) {
-      if (!seenItemIds.has(enItem.id)) {
-        errors.push(`${fileRel}: group "${group.id}" is missing entry "${enItem.id}"`);
-      }
-    }
-
-    validatedGroups.push({
-      id: group.id,
-      heading: typeof group.heading === "string" ? group.heading : "",
-      items: validatedItems,
-    });
-  }
-
-  for (const enGroup of english.groups) {
-    if (!seenGroupIds.has(enGroup.id)) {
-      errors.push(`${fileRel}: missing group "${enGroup.id}"`);
     }
   }
 
-  const normalized = {
+  if (errors.length === beforeErrors) {
+    validateTokenParity(enAnalysis, locAnalysis, fileRel, errors);
+  }
+
+  return {
     version: english.version,
     locale,
     date: english.date,
     sourceDigest: english.sourceDigest,
-    intro: intro ?? [],
-    groups: validatedGroups,
+    markdown: parsed.markdown,
   };
-
-  return { notes: normalized, storeConfig };
-}
-
-function readJsonFile(filePath, fileRel, errors) {
-  try {
-    return { ok: true, value: JSON.parse(fs.readFileSync(filePath, "utf8")) };
-  } catch (err) {
-    errors.push(`${fileRel}: invalid JSON: ${err instanceof Error ? err.message : String(err)}`);
-    return { ok: false, value: null };
-  }
-}
-
-function validateEnglishOverride(raw, english, fileRel, errors) {
-  if (!isPlainObject(raw)) {
-    errors.push(`${fileRel}: expected JSON object`);
-    return null;
-  }
-  for (const field of Object.keys(raw)) {
-    if (!ALLOWED_EN_OVERRIDE_KEYS.has(field)) {
-      errors.push(
-        `${fileRel}: unknown field "${field}" (English release prose comes from CHANGELOG.md)`,
-      );
-    }
-  }
-  if (raw.version !== english.version) {
-    errors.push(
-      `${fileRel}: version "${String(raw.version)}" does not match package version "${english.version}"`,
-    );
-  }
-  if (raw.locale !== undefined && raw.locale !== "en") {
-    errors.push(`${fileRel}: locale "${String(raw.locale)}" must be "en"`);
-  }
-  if (raw.sourceDigest !== english.sourceDigest) {
-    errors.push(
-      `${fileRel}: sourceDigest "${String(raw.sourceDigest)}" does not match English digest "${english.sourceDigest}"`,
-    );
-  }
-  const allEntryIds = new Set(
-    english.groups.flatMap((group) => group.items.map((item) => item.id)),
-  );
-  return validateStoreConfig(raw, allEntryIds, fileRel, errors);
 }
 
 export function validateWhatsNew(options = {}) {
@@ -784,14 +429,14 @@ export function validateWhatsNew(options = {}) {
       errors.push(
         `package.json: failed to read version: ${err instanceof Error ? err.message : String(err)}`,
       );
-      return { ok: false, errors, english: null, ascByLocale: new Map() };
+      return { ok: false, errors, english: null, locales: new Map() };
     }
   }
 
   const cleanVersion = normalizeVersion(targetVersion);
   if (!cleanVersion) {
     errors.push(`Invalid release version "${String(targetVersion)}"`);
-    return { ok: false, errors, english: null, ascByLocale: new Map() };
+    return { ok: false, errors, english: null, locales: new Map() };
   }
 
   let markdown;
@@ -801,7 +446,7 @@ export function validateWhatsNew(options = {}) {
     errors.push(
       `CHANGELOG.md: failed to read: ${err instanceof Error ? err.message : String(err)}`,
     );
-    return { ok: false, errors, english: null, ascByLocale: new Map() };
+    return { ok: false, errors, english: null, locales: new Map() };
   }
 
   const english = parseEnglishWhatsNew(markdown, cleanVersion, { exact: true });
@@ -809,33 +454,24 @@ export function validateWhatsNew(options = {}) {
     errors.push(
       `CHANGELOG.md: missing non-empty release section matching exact version ${cleanVersion}`,
     );
-    return { ok: false, errors, english: null, ascByLocale: new Map() };
+    return { ok: false, errors, english: null, locales: new Map() };
   }
 
-  for (let i = 0; i < english.intro.length; i++) {
-    validateInlineNodes(english.intro[i], `CHANGELOG.md: intro[${i}]`, errors);
-  }
-  for (const group of english.groups) {
-    for (const item of group.items) {
-      if (item.title) {
-        validateInlineNodes(item.title, `CHANGELOG.md: entry "${item.id}".title`, errors);
-      }
-      for (let p = 0; p < item.paragraphs.length; p++) {
-        validateInlineNodes(
-          item.paragraphs[p],
-          `CHANGELOG.md: entry "${item.id}".paragraphs[${p}]`,
-          errors,
-        );
-      }
-    }
+  const enAnalysis = analyzeReleaseMarkdown(english.markdown, "CHANGELOG.md", errors);
+  if (enAnalysis.introCount === 0 && enAnalysis.itemCount === 0) {
+    errors.push(`CHANGELOG.md: release section ${cleanVersion} has no prose or list items`);
   }
 
   const presentFiles = new Map();
   if (fs.existsSync(localesDir)) {
     for (const entry of fs.readdirSync(localesDir, { withFileTypes: true })) {
-      if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
-      const locale = entry.name.slice(0, -".json".length);
-      if (!SUPPORTED_LOCALE_SET.has(locale)) {
+      if (!entry.isFile()) continue;
+      if (!entry.name.endsWith(".md")) {
+        errors.push(`${DEFAULT_LOCALES_REL}/${entry.name}: unexpected non-Markdown locale file`);
+        continue;
+      }
+      const locale = entry.name.slice(0, -".md".length);
+      if (locale === "en" || !SUPPORTED_LOCALE_SET.has(locale)) {
         errors.push(`${DEFAULT_LOCALES_REL}/${entry.name}: unsupported locale file`);
         continue;
       }
@@ -843,54 +479,40 @@ export function validateWhatsNew(options = {}) {
     }
   }
 
-  const ascByLocale = new Map();
+  const locales = new Map();
   const checkedLocales = new Set([...requiredLocales, ...presentFiles.keys()]);
 
   for (const locale of checkedLocales) {
     if (locale === "en") {
-      let storeConfig = null;
-      const overridePath = presentFiles.get("en");
-      if (overridePath) {
-        const parsed = readJsonFile(overridePath, `${DEFAULT_LOCALES_REL}/en.json`, errors);
-        if (parsed.ok) {
-          storeConfig = validateEnglishOverride(
-            parsed.value,
-            english,
-            `${DEFAULT_LOCALES_REL}/en.json`,
-            errors,
-          );
-        }
-      }
-      const asc = exportAscReleaseNotes(english, storeConfig);
-      if (!asc.ok && asc.error) errors.push(asc.error);
-      else ascByLocale.set("en", asc.text);
+      locales.set("en", english);
       continue;
     }
 
     const filePath = presentFiles.get(locale);
-    const fileRel = `${DEFAULT_LOCALES_REL}/${locale}.json`;
+    const fileRel = `${DEFAULT_LOCALES_REL}/${locale}.md`;
     if (!filePath) {
       errors.push(`${fileRel}: missing localized release notes for enabled locale "${locale}"`);
       continue;
     }
-    const parsed = readJsonFile(filePath, fileRel, errors);
-    if (!parsed.ok) continue;
+
+    let raw;
+    try {
+      raw = fs.readFileSync(filePath, "utf8");
+    } catch (err) {
+      errors.push(
+        `${fileRel}: failed to read: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      continue;
+    }
+
     const beforeErrors = errors.length;
-    const validated = validateLocalizedPayload(locale, parsed.value, english, fileRel, errors);
+    const validated = validateLocalizedPayload(locale, raw, english, enAnalysis, fileRel, errors);
     if (validated && errors.length === beforeErrors) {
-      const asc = exportAscReleaseNotes(validated.notes, validated.storeConfig);
-      if (!asc.ok && asc.error) errors.push(asc.error);
-      else ascByLocale.set(locale, asc.text);
+      locales.set(locale, validated);
     }
   }
 
-  for (const locale of requiredLocales) {
-    if (!ascByLocale.has(locale) && errors.length === 0) {
-      errors.push(`${DEFAULT_LOCALES_REL}/${locale}.json: failed to produce validated notes`);
-    }
-  }
-
-  return { ok: errors.length === 0, errors, english, ascByLocale };
+  return { ok: errors.length === 0, errors, english, locales };
 }
 
 export function loadWhatsNewBundle(rootDir, options = {}) {
@@ -921,31 +543,40 @@ export function loadWhatsNewBundle(rootDir, options = {}) {
     return { meta: null, english: null, byLocale: new Map(), pseudo: null };
   }
 
-  const meta = buildReleaseMetadata(english);
+  const enAnalysis = analyzeReleaseMarkdown(english.markdown);
+  const meta = {
+    version: english.version,
+    date: english.date,
+    itemCount: enAnalysis.itemCount,
+    sourceDigest: english.sourceDigest,
+  };
   const byLocale = new Map([["en", english]]);
   const pseudo = pseudoLocalizeWhatsNew(english);
 
   for (const locale of SUPPORTED_LOCALES) {
     if (locale === "en") continue;
-    const filePath = path.join(localesDir, `${locale}.json`);
+    const filePath = path.join(localesDir, `${locale}.md`);
     if (!fs.existsSync(filePath)) {
       byLocale.set(locale, null);
       continue;
     }
     const errors = [];
-    const parsed = readJsonFile(filePath, `${DEFAULT_LOCALES_REL}/${locale}.json`, errors);
-    if (!parsed.ok || errors.length > 0) {
+    let raw;
+    try {
+      raw = fs.readFileSync(filePath, "utf8");
+    } catch {
       byLocale.set(locale, null);
       continue;
     }
     const validated = validateLocalizedPayload(
       locale,
-      parsed.value,
+      raw,
       english,
-      `${DEFAULT_LOCALES_REL}/${locale}.json`,
+      enAnalysis,
+      `${DEFAULT_LOCALES_REL}/${locale}.md`,
       errors,
     );
-    byLocale.set(locale, validated && errors.length === 0 ? validated.notes : null);
+    byLocale.set(locale, validated && errors.length === 0 ? validated : null);
   }
 
   return { meta, english, byLocale, pseudo };
@@ -1010,26 +641,22 @@ export function createWhatsNewPlugin(rootDir) {
 function parseCliArgs(argv) {
   const command = argv[0] ?? "";
   let version = null;
-  let locale = "en";
   let changelogPath = null;
   let localesDir = null;
-  let outFile = null;
   let allLocales = false;
   let exact = false;
 
   for (let i = 1; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--version") version = argv[++i] ?? "";
-    else if (arg === "--locale") locale = argv[++i] ?? "";
     else if (arg === "--changelog") changelogPath = argv[++i] ?? "";
     else if (arg === "--locales-dir") localesDir = argv[++i] ?? "";
-    else if (arg === "--out") outFile = argv[++i] ?? "";
     else if (arg === "--all-locales") allLocales = true;
     else if (arg === "--exact") exact = true;
     else throw new Error(`Unknown argument: ${arg}`);
   }
 
-  return { command, version, locale, changelogPath, localesDir, outFile, allLocales, exact };
+  return { command, version, changelogPath, localesDir, allLocales, exact };
 }
 
 function main() {
@@ -1049,33 +676,10 @@ function main() {
       for (const err of result.errors) console.error(`i18n:whats-new:check: ${err}`);
       process.exit(1);
     }
-    const locales = [...result.ascByLocale.keys()].join(", ");
+    const locales = [...result.locales.keys()].join(", ");
     console.log(
       `i18n:whats-new:check: v${result.english.version} verified (${locales}; digest ${result.english.sourceDigest.slice(0, 12)})`,
     );
-    return;
-  }
-
-  if (args.command === "export-asc") {
-    const result = validateWhatsNew({
-      ...opts,
-      requiredLocales: [args.locale],
-    });
-    if (!result.ok) {
-      for (const err of result.errors) console.error(`i18n:whats-new:export-asc: ${err}`);
-      process.exit(1);
-    }
-    const text = result.ascByLocale.get(args.locale);
-    if (!text) {
-      console.error(`i18n:whats-new:export-asc: no release notes for locale "${args.locale}"`);
-      process.exit(1);
-    }
-    if (args.outFile) {
-      fs.mkdirSync(path.dirname(path.resolve(args.outFile)), { recursive: true });
-      fs.writeFileSync(path.resolve(args.outFile), text, "utf8");
-    } else {
-      process.stdout.write(text);
-    }
     return;
   }
 
@@ -1090,7 +694,7 @@ function main() {
   }
 
   console.error(
-    "usage: node scripts/i18n/whats-new.mjs <check|export-asc|extract> [--version <v>] [--locale <loc>] [--all-locales]",
+    "usage: node scripts/i18n/whats-new.mjs <check|extract> [--version <v>] [--all-locales]",
   );
   process.exit(1);
 }

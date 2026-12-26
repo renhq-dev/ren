@@ -24,20 +24,7 @@ function makeNotes(locale: string, heading: string): LocalizedReleaseNotes {
     locale,
     date: META.date,
     sourceDigest: META.sourceDigest,
-    intro: [],
-    groups: [
-      {
-        id: "added",
-        heading,
-        items: [
-          {
-            id: "added.item",
-            title: [{ kind: "text", text: `${heading}:` }],
-            paragraphs: [[{ kind: "text", text: "details" }]],
-          },
-        ],
-      },
-    ],
+    markdown: `### ${heading}\n\n- **${heading}:** details`,
   };
 }
 

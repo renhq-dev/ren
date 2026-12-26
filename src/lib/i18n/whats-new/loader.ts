@@ -38,7 +38,6 @@ export interface WhatsNewStateOptions {
   readonly meta: Accessor<ReleaseMetadata | null>;
   readonly locale?: Accessor<RuntimeLocale>;
   readonly loader?: Accessor<WhatsNewLoader | undefined> | WhatsNewLoader;
-  readonly readyToNotify?: Accessor<boolean>;
   readonly onDisplayed?: () => void;
 }
 
@@ -148,38 +147,6 @@ export function formatWhatsNewDate(iso: string | null | undefined): string | nul
   return i18n().format.date(date, RELEASE_DATE_FORMAT_OPTIONS);
 }
 
-export function createDialogInteractivity(
-  open: Accessor<boolean>,
-  panel: Accessor<HTMLElement | undefined>,
-  content: Accessor<HTMLElement | undefined>,
-): Accessor<boolean> {
-  const [interactive, setInteractive] = createSignal(false);
-
-  const sync = (panelEl: HTMLElement | undefined) => {
-    setInteractive(
-      Boolean(
-        open() && panelEl && panelEl.dataset.catchable !== "true" && !content()?.closest("[inert]"),
-      ),
-    );
-  };
-
-  createEffect(() => {
-    const panelEl = panel();
-    open();
-    sync(panelEl);
-    if (!panelEl || typeof MutationObserver !== "function") return;
-    const observer = new MutationObserver(() => sync(panelEl));
-    observer.observe(panelEl, {
-      attributes: true,
-      attributeFilter: ["data-catchable", "inert"],
-      subtree: true,
-    });
-    onCleanup(() => observer.disconnect());
-  });
-
-  return interactive;
-}
-
 export function createWhatsNewState(options: WhatsNewStateOptions): WhatsNewState {
   const readLoader = (): WhatsNewLoader => {
     const raw = options.loader;
@@ -237,7 +204,6 @@ export function createWhatsNewState(options: WhatsNewStateOptions): WhatsNewStat
   createEffect(() => {
     const current = state();
     if (!options.open() || current.kind !== "ready") return;
-    if (options.readyToNotify && !options.readyToNotify()) return;
     if (notifiedVersion === current.notes.version) return;
     notifiedVersion = current.notes.version;
     untrack(() => {

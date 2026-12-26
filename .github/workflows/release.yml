@@ -38,7 +38,6 @@ jobs:
             exit 1
           fi
       - run: pnpm run verify
-      - run: pnpm run i18n:whats-new:check
       - run: pnpm run test
       - run: pnpm run test:scripts
       - run: pnpm run a11y -- --built

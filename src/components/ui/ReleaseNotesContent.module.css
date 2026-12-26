@@ -14,92 +14,42 @@
     touch-action: pan-y;
   }
 
-  .introBlock {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
+  .body .notes > div {
+    --md-block: var(--space-2);
+    --md-subheading-above: var(--space-6);
+    --md-subheading-below: var(--gap-row);
+    --md-item: var(--gap-row);
+    --md-item-block: var(--gap-inline);
+    --md-item-after-blocks: var(--gap-row);
   }
 
-  .intro {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--text-sm-prose-leading);
-    letter-spacing: var(--text-sm-tracking);
-    color: var(--text-secondary);
-    text-wrap: pretty;
-    overflow-wrap: anywhere;
-  }
-
-  .group {
-    display: flex;
-    flex-direction: column;
-    gap: var(--gap-row);
-  }
-
-  .groupHeading {
-    margin: 0;
-    font-family: var(--font-display);
+  .body .notes h3 {
     font-size: var(--text-prose-h3);
     line-height: var(--text-prose-h3-leading);
     letter-spacing: var(--text-prose-h3-tracking);
-    font-weight: 600;
-    color: var(--text-primary);
-    text-wrap: balance;
   }
 
-  .items {
-    display: flex;
-    flex-direction: column;
-    gap: var(--gap-row);
-    margin: 0;
+  .body .notes ul {
     padding-left: var(--space-4);
     list-style: disc;
   }
 
-  .entry {
-    font-size: var(--text-sm);
-    line-height: var(--text-sm-prose-leading);
-    letter-spacing: var(--text-sm-tracking);
-    color: var(--text-secondary);
+  .body .notes :is(p, li) {
     text-wrap: pretty;
-    overflow-wrap: anywhere;
   }
 
-  .entry::marker {
+  .body .notes li::marker {
     color: var(--text-muted);
-  }
-
-  .entryParagraph {
-    margin: 0;
-  }
-
-  .entryParagraph + .entryParagraph {
-    margin-top: var(--gap-inline);
-  }
-
-  .strong {
-    font-weight: 600;
-    color: var(--text-primary);
-  }
-
-  .code {
-    margin: 0;
-    padding: 0.5px 4px;
-    border-radius: var(--radius-2xs);
-    background: var(--code-inline-bg);
-    color: var(--code-inline-text);
-    font-family: var(--font-mono);
-    font-size: var(--text-code-inline);
-    line-height: 1.25;
-    letter-spacing: 0;
-    -webkit-box-decoration-break: clone;
-    box-decoration-break: clone;
   }
 
   @media (max-width: 767px) {
     .body {
       gap: var(--space-5);
       padding: var(--space-4) var(--pad-dialog-x) var(--space-5);
+    }
+
+    .body .notes > div {
+      --md-subheading-above: var(--space-5);
     }
   }
 }

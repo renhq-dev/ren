@@ -139,8 +139,8 @@
   "whatsNew": {
     "0.3.0": {
       "status": "draft",
-      "sourceDigest": "e27950d379e62a7142cf9f63f5a7aaf71dd6db94703e4d740d16042a8cfa2d80",
-      "translationDigest": "7ea6d222349f97c3697c5018c4d0ed466362a55fde3469a73840bab4f272190a",
+      "sourceDigest": "7d121bcbec0746d66dfb3204d8ab3db4094d57a0b1ff5529f17d5a08fb9356fd",
+      "translationDigest": "2521d85ab02b175a4bd11df4ae6ba9c10fcb69f9a93ac23c969c793e8644e430",
       "glossaryRevision": "1686b367215988e082ce71c6610143a675fe4bee601e95848576f490553ead1a"
     }
   },

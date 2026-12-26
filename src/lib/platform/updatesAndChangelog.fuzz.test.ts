@@ -39,17 +39,12 @@ import {
   CHANGELOG_URL,
   changelogUrlForVersion,
   formatReleaseDate,
-  inlineNodesToPlainText,
   markWhatsNewSeen,
-  needsTitleSeparatorSpace,
   parseChangelogSections,
   parseReleaseDate,
-  parseReleaseSectionBody,
   resolvePostUpdateRelease,
   safeExternalHref,
-  tokenizeInlineMarkdown,
   WHATS_NEW_SEEN_VERSION_KEY,
-  type ChangelogInlineNode,
   type ReleaseMetadata,
 } from "./changelog";
 import type { NativeShell, NativeUpdateStatus } from "./platform";
@@ -260,31 +255,6 @@ function assertValidNativeState(state: NativeChannelState, ctx: string): void {
     default: {
       const unexpected: never = state;
       assertInvariant(false, ctx, `unknown native state ${String(unexpected)}`);
-    }
-  }
-}
-
-function assertValidInlineNodes(
-  nodes: readonly ChangelogInlineNode[],
-  insideLink: boolean,
-  ctx: string,
-): void {
-  for (const node of nodes) {
-    if (node.kind === "text" || node.kind === "code") {
-      assertInvariant(typeof node.text === "string", ctx, `non-string inline text`);
-    } else if (node.kind === "strong") {
-      assertValidInlineNodes(node.children, insideLink, ctx);
-    } else if (node.kind === "link") {
-      assertInvariant(!insideLink, ctx, `nested link node emitted`);
-      const parsed = new URL(node.href);
-      assertInvariant(
-        parsed.protocol === "https:" || parsed.protocol === "http:",
-        ctx,
-        `unsafe link protocol ${parsed.protocol}`,
-      );
-      assertValidInlineNodes(node.children, true, ctx);
-    } else {
-      assertInvariant(false, ctx, `unknown inline node kind`);
     }
   }
 }
@@ -952,37 +922,7 @@ describe("changelog parser, dates, and URLs fuzz", () => {
                   `unsafe compareUrl protocol: ${section.compareUrl}`,
                 );
               }
-              const parsedBody = parseReleaseSectionBody(section.body);
-              for (const intro of parsedBody.intro) {
-                const nodes = tokenizeInlineMarkdown(intro);
-                assertValidInlineNodes(nodes, false, ctx);
-                inlineNodesToPlainText(nodes);
-              }
-              for (const group of parsedBody.groups) {
-                assertInvariant(
-                  group.items.length > 0,
-                  ctx,
-                  `empty group ${group.heading} was not filtered`,
-                );
-                for (const item of group.items) {
-                  assertInvariant(item.length > 0, ctx, `empty item in group ${group.heading}`);
-                  const tokenized = item.map((paragraph) => tokenizeInlineMarkdown(paragraph));
-                  for (const nodes of tokenized) {
-                    assertValidInlineNodes(nodes, false, ctx);
-                  }
-                  if (tokenized[0]) {
-                    needsTitleSeparatorSpace(tokenized[0], tokenized[1]);
-                  }
-                }
-              }
             }
-
-            const rawBody = parseReleaseSectionBody(md);
-            for (const group of rawBody.groups) {
-              assertInvariant(group.items.length > 0, ctx, `empty group in raw body`);
-            }
-            const inline = tokenizeInlineMarkdown(md, rng.bool(0.7));
-            assertValidInlineNodes(inline, false, ctx);
           });
         }
       });
@@ -1187,26 +1127,5 @@ describe("changelog parser, dates, and URLs fuzz", () => {
     expect(changelogUrlForVersion("0.2.0\n#evil")).toBe(CHANGELOG_URL);
     expect(changelogUrlForVersion("0.2.0\0")).toBe(CHANGELOG_URL);
     expect(changelogUrlForVersion("  v0.2.0  ")).toBe(`${CHANGELOG_URL}#v0.2.0`);
-
-    const deepQuotes = `${"> ".repeat(6000)}abc`;
-    const quoteBody = parseReleaseSectionBody(deepQuotes);
-    expect(quoteBody.intro.length).toBeGreaterThan(0);
-    expect(quoteBody.groups).toEqual([]);
-
-    const deepStars = `${"*".repeat(6000)}a${"*".repeat(6000)}`;
-    const deepNodes = tokenizeInlineMarkdown(deepStars);
-    expect(deepNodes.length).toBeGreaterThan(0);
-    assertValidInlineNodes(deepNodes, false, "deep-stars");
-    const maxInlineDepth = (nodes: readonly ChangelogInlineNode[]): number => {
-      let max = 0;
-      for (const node of nodes) {
-        if (node.kind === "strong" || node.kind === "link") {
-          max = Math.max(max, 1 + maxInlineDepth(node.children));
-        }
-      }
-      return max;
-    };
-    expect(maxInlineDepth(deepNodes)).toBeLessThanOrEqual(64);
-    expect(inlineNodesToPlainText(deepNodes)).toContain("a");
   });
 });

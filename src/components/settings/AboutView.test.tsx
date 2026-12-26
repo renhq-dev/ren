@@ -389,36 +389,8 @@ describe("AboutView", () => {
       locale: "en",
       date: "2026-12-24",
       sourceDigest: "digest-020",
-      intro: [
-        [
-          { kind: "text", text: "Overview for " },
-          { kind: "code", text: "ren" },
-          { kind: "text", text: "." },
-        ],
-      ],
-      groups: [
-        {
-          id: "added",
-          heading: "Added",
-          items: [
-            {
-              id: "added.feature",
-              title: [{ kind: "text", text: "Feature:" }],
-              paragraphs: [
-                [
-                  { kind: "text", text: "open " },
-                  {
-                    kind: "link",
-                    href: "https://renhq.dev/docs",
-                    children: [{ kind: "text", text: "docs" }],
-                  },
-                  { kind: "text", text: "." },
-                ],
-              ],
-            },
-          ],
-        },
-      ],
+      markdown:
+        "Overview for `ren`.\n\n### Added\n\n- **Feature:** open [docs](https://renhq.dev/docs).",
     };
 
     const pending = Promise.withResolvers<LazyWhatsNewModule>();
@@ -467,7 +439,7 @@ describe("AboutView", () => {
       "Added",
     ]);
     const item = region.querySelector("li")!;
-    expect(item.textContent).toBe("Feature: open docs.");
+    expect(item.textContent?.trim()).toBe("Feature: open docs.");
     expect(item.querySelector("strong")?.textContent).toBe("Feature:");
     expect(
       [...host.querySelectorAll("button")].find((el) => el.textContent?.trim() === "Done"),
@@ -545,20 +517,7 @@ describe("AboutView", () => {
           locale: "en",
           date: "2026-12-24",
           sourceDigest: "digest-020",
-          intro: [],
-          groups: [
-            {
-              id: "added",
-              heading: "Added",
-              items: [
-                {
-                  id: "added.feature",
-                  title: [{ kind: "text", text: "Feature:" }],
-                  paragraphs: [[{ kind: "text", text: "details" }]],
-                },
-              ],
-            },
-          ],
+          markdown: "### Added\n\n- **Feature:** details",
         },
       }),
     });

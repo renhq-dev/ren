@@ -4,11 +4,7 @@ import path from "node:path";
 import { parseSync } from "vite";
 import { describe, expect, it } from "vitest";
 import { checkGeneratedArtifacts, validateI18nCatalogs } from "../../../scripts/i18n/compile.mjs";
-import {
-  ASC_MAX_CHARS,
-  parseEnglishWhatsNew,
-  validateWhatsNew,
-} from "../../../scripts/i18n/whats-new.mjs";
+import { parseEnglishWhatsNew, validateWhatsNew } from "../../../scripts/i18n/whats-new.mjs";
 import { SUPPORTED_LOCALES } from "../../lib/i18n/locales.ts";
 import { childNodes, isNode, type AstNode } from "../ast";
 import {
@@ -437,17 +433,14 @@ describe("i18n contracts", () => {
     }
   });
 
-  it("validates localized What's new and App Store summaries across all 9 locales", () => {
+  it("validates localized What's new markdown across all 9 locales", () => {
     const validation = validateWhatsNew({ rootDir: ROOT, allLocales: true });
     expect(validation.errors).toEqual([]);
     expect(validation.ok).toBe(true);
 
     for (const locale of SUPPORTED_LOCALES) {
-      const ascText = validation.ascByLocale.get(locale) ?? "";
-      expect(ascText.trim().length, `${locale} ASC summary non-empty`).toBeGreaterThan(0);
-      expect(ascText.length, `${locale} ASC summary <= ${ASC_MAX_CHARS}`).toBeLessThanOrEqual(
-        ASC_MAX_CHARS,
-      );
+      const notes = validation.locales.get(locale);
+      expect(notes?.markdown.trim().length, `${locale} markdown non-empty`).toBeGreaterThan(0);
     }
   });
 
@@ -534,9 +527,10 @@ describe("i18n contracts", () => {
       }
       expect(validStatuses.has(whatsNewEntry.status)).toBe(true);
       expect(whatsNewEntry.sourceDigest).toBe(enWhatsNew.sourceDigest);
-      const localeWhatsNew = JSON.parse(
-        readFileSync(path.join(ROOT, `src/lib/i18n/whats-new/locales/${locale}.json`), "utf8"),
-      );
+      const localeWhatsNew = readFileSync(
+        path.join(ROOT, `src/lib/i18n/whats-new/locales/${locale}.md`),
+        "utf8",
+      ).replace(/\r\n?/g, "\n");
       expect(whatsNewEntry.translationDigest).toBe(sha256Canonical(localeWhatsNew));
       expect(whatsNewEntry.glossaryRevision).toBe(expectedGlossaryRev);
 

@@ -23,79 +23,28 @@ const NOTES: LocalizedReleaseNotes = {
   locale: "en",
   date: "2026-12-24",
   sourceDigest: "digest-020",
-  intro: [
-    [
-      { kind: "text", text: "Overview for " },
-      { kind: "code", text: "ren" },
-      { kind: "text", text: "." },
-    ],
-  ],
-  groups: [
-    {
-      id: "added",
-      heading: "Added",
-      items: [
-        {
-          id: "added.markdown-preview",
-          title: [{ kind: "text", text: "Markdown preview:" }],
-          paragraphs: [
-            [
-              { kind: "text", text: "open " },
-              {
-                kind: "link",
-                href: "https://renhq.dev/docs",
-                children: [{ kind: "text", text: "docs" }],
-              },
-              { kind: "text", text: " with " },
-              { kind: "code", text: "ren" },
-              { kind: "text", text: "." },
-            ],
-          ],
-        },
-        {
-          id: "added.plain",
-          title: null,
-          paragraphs: [[{ kind: "text", text: "Ignore bad links." }]],
-        },
-      ],
-    },
-    {
-      id: "changed",
-      heading: "Changed",
-      items: [
-        {
-          id: "changed.settings",
-          title: [{ kind: "text", text: "Settings:" }],
-          paragraphs: [
-            [{ kind: "text", text: "calm layout." }],
-            [{ kind: "text", text: "Second paragraph detail." }],
-          ],
-        },
-      ],
-    },
-    {
-      id: "fixed",
-      heading: "Fixed",
-      items: [
-        {
-          id: "fixed.scroll",
-          title: null,
-          paragraphs: [[{ kind: "text", text: "Fixed scroll anchor." }]],
-        },
-      ],
-    },
-    {
-      id: "removed",
-      heading: "Removed",
-      items: [
-        {
-          id: "removed.flag",
-          title: null,
-          paragraphs: [[{ kind: "text", text: "Removed legacy flag." }]],
-        },
-      ],
-    },
-  ],
+  markdown: [
+    "Overview for `ren`.",
+    "",
+    "### Added",
+    "",
+    "- **Markdown preview:** open [docs](https://renhq.dev/docs) with `ren`.",
+    "- Ignore [bad links](javascript:alert(1)).",
+    "",
+    "### Changed",
+    "",
+    "- **Settings:** calm layout.",
+    "",
+    "  Second paragraph detail.",
+    "",
+    "### Fixed",
+    "",
+    "- Fixed scroll anchor.",
+    "",
+    "### Removed",
+    "",
+    "- Removed legacy flag.",
+  ].join("\n"),
 };
 
 let container: HTMLDivElement;
@@ -123,7 +72,7 @@ afterEach(async () => {
 });
 
 describe("WhatsNewDialog", () => {
-  it("mounts shell immediately, renders loading then structured notes, and fires onDisplayed only once ready", async () => {
+  it("mounts shell immediately, renders loading then localized markdown, sanitizes unsafe links, and fires onDisplayed only once ready", async () => {
     const pending = Promise.withResolvers<LazyWhatsNewModule>();
     const loader = createWhatsNewLoader({
       enabledLocales: ["en"],
@@ -163,15 +112,13 @@ describe("WhatsNewDialog", () => {
 
     const headings = [...dialog.querySelectorAll("h3")].map((el) => el.textContent?.trim());
     expect(headings).toEqual(["Added", "Changed", "Fixed", "Removed"]);
-    expect(dialog.querySelectorAll("h3 span")).toHaveLength(0);
 
     const items = [...dialog.querySelectorAll("li")];
-    expect(items[0]?.textContent).toBe("Markdown preview: open docs with ren.");
+    expect(items[0]?.textContent?.trim()).toBe("Markdown preview: open docs with ren.");
     expect(items[0]?.querySelector("strong")?.textContent).toBe("Markdown preview:");
-    expect(items[0]?.querySelectorAll("p")).toHaveLength(0);
 
-    expect(items[1]?.textContent).toBe("Ignore bad links.");
-    expect(items[1]?.querySelectorAll("p")).toHaveLength(0);
+    expect(items[1]?.textContent?.trim()).toBe("Ignore bad links.");
+    expect(items[1]?.querySelector("a[href]")).toBeNull();
 
     const multiParagraphs = [...(items[2]?.querySelectorAll("p") ?? [])].map(
       (el) => el.textContent,
@@ -179,10 +126,9 @@ describe("WhatsNewDialog", () => {
     expect(multiParagraphs).toEqual(["Settings: calm layout.", "Second paragraph detail."]);
     expect(items[2]?.querySelector("strong")?.textContent).toBe("Settings:");
 
-    expect([...dialog.querySelectorAll("code")].map((el) => el.textContent)).toEqual([
-      "ren",
-      "ren",
-    ]);
+    const codes = [...dialog.querySelectorAll("code")];
+    expect(codes.map((el) => el.textContent)).toEqual(["ren", "ren"]);
+    expect(codes.every((el) => el.getAttribute("translate") === "no")).toBe(true);
 
     const docsLink = dialog.querySelector<HTMLAnchorElement>('a[href="https://renhq.dev/docs"]');
     expect(docsLink).not.toBeNull();
@@ -255,20 +201,7 @@ describe("WhatsNewDialog", () => {
     const jaNotes: LocalizedReleaseNotes = {
       ...NOTES,
       locale: "ja",
-      intro: [],
-      groups: [
-        {
-          id: "added",
-          heading: "追加",
-          items: [
-            {
-              id: "added.ja",
-              title: [{ kind: "text", text: "機能：" }],
-              paragraphs: [[{ kind: "text", text: "詳細です。" }]],
-            },
-          ],
-        },
-      ],
+      markdown: "### 追加\n\n- **機能**：詳細です。",
     };
     const loader = createWhatsNewLoader({
       enabledLocales: ["en", "ja"],
@@ -303,60 +236,40 @@ describe("WhatsNewDialog", () => {
         t("ui.releaseNotes.regionLabel"),
       ),
     );
-    expect(document.querySelector("li")?.textContent).toBe("機能：詳細です。");
+    expect(document.querySelector("li")?.textContent?.trim()).toBe("機能：詳細です。");
+    expect(document.querySelector("li strong")?.textContent).toBe("機能");
     expect(onDisplayed).toHaveBeenCalledOnce();
   });
 
-  it("does not mark seen when release notes resolve while mobile sheet swipe dismissal is in progress", async () => {
-    const pending = Promise.withResolvers<LazyWhatsNewModule>();
+  it("marks seen immediately when cached notes open and again after close and reopen", async () => {
     const loader = createWhatsNewLoader({
       enabledLocales: ["en"],
-      loadModule: () => pending.promise,
+      loadModule: async () => ({ notes: NOTES }),
     });
+    await loader.load(META, "en");
+
     const onDisplayed = vi.fn();
-
+    const [open, setOpen] = createSignal(true);
     dispose = render(
       () => (
         <WhatsNewDialog
-          open
-          meta={META}
-          loader={loader}
-          isMobile
-          onDisplayed={onDisplayed}
-          onClose={() => {}}
-        />
-      ),
-      container,
-    );
-
-    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
-    dialog.dataset.catchable = "true";
-    pending.resolve({ notes: NOTES });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(dialog.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull();
-    expect(onDisplayed).not.toHaveBeenCalled();
-
-    delete dialog.dataset.catchable;
-    await vi.waitFor(() => expect(onDisplayed).toHaveBeenCalledOnce());
-
-    dispose?.();
-    dispose = null;
-    const cachedOnDisplayed = vi.fn();
-    dispose = render(
-      () => (
-        <WhatsNewDialog
-          open
+          open={open()}
           meta={META}
           loader={loader}
           isMobile={false}
-          onDisplayed={cachedOnDisplayed}
-          onClose={() => {}}
+          onDisplayed={onDisplayed}
+          onClose={() => setOpen(false)}
         />
       ),
       container,
     );
+
     expect(document.querySelector('[role="region"][aria-label="Release notes"]')).not.toBeNull();
-    expect(cachedOnDisplayed).toHaveBeenCalledOnce();
+    expect(onDisplayed).toHaveBeenCalledOnce();
+
+    setOpen(false);
+    setOpen(true);
+    expect(onDisplayed).toHaveBeenCalledTimes(2);
   });
 
   it("closes on Done and Escape and restores focus to the trigger element", async () => {
@@ -422,6 +335,7 @@ describe("WhatsNewDialog", () => {
     });
     const trigger = document.createElement("button");
     trigger.type = "button";
+    trigger.textContent = "Open what's new";
     Object.defineProperty(trigger, "offsetParent", { value: document.body, configurable: true });
     container.append(trigger);
     trigger.focus();

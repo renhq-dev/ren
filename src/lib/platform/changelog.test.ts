@@ -3,13 +3,10 @@ import {
   CHANGELOG_URL,
   changelogUrlForVersion,
   formatReleaseDate,
-  inlineNodesToPlainText,
   markWhatsNewSeen,
-  needsTitleSeparatorSpace,
   parseChangelogSections,
-  parseReleaseSectionBody,
   resolvePostUpdateRelease,
-  tokenizeInlineMarkdown,
+  safeExternalHref,
   WHATS_NEW_SEEN_VERSION_KEY,
   type ReleaseMetadata,
 } from "./changelog";
@@ -22,12 +19,8 @@ const SAMPLE_CHANGELOG = `# Changelog
 
 ### Added
 
-- **Markdown file preview:** render Markdown files
-  with a Preview/Source toggle
-and lazy continuation text.
+- **Markdown file preview:** render Markdown files.
 - Support \`@renhq/daemon\` [release docs](https://renhq.dev/docs).
-
-### Empty Section
 
 ### Fixed
 
@@ -87,109 +80,22 @@ describe("changelog parser and URLs", () => {
     expect(formatReleaseDate(null)).toBeNull();
   });
 
-  it("parses changelog sections and bodies with continuations and skips empty groups", () => {
+  it("validates external hrefs and parses changelog sections with compare links", () => {
+    expect(safeExternalHref("https://renhq.dev/docs")).toBe("https://renhq.dev/docs");
+    expect(safeExternalHref("<http://example.com/a>")).toBe("http://example.com/a");
+    expect(safeExternalHref("javascript:alert(1)")).toBeNull();
+    expect(safeExternalHref("data:text/html,hi")).toBeNull();
+    expect(safeExternalHref("")).toBeNull();
+
     const sections = parseChangelogSections(SAMPLE_CHANGELOG);
     expect(sections.map((section) => section.label)).toEqual(["Unreleased", "0.2.0", "0.1.0"]);
-    const v2 = parseReleaseSectionBody(sections[1]!.body);
-    expect(v2).toEqual({
-      intro: [],
-      groups: [
-        {
-          heading: "Added",
-          items: [
-            [
-              "**Markdown file preview:** render Markdown files with a Preview/Source toggle and lazy continuation text.",
-            ],
-            ["Support `@renhq/daemon` [release docs](https://renhq.dev/docs)."],
-          ],
-        },
-        {
-          heading: "Fixed",
-          items: [["**macOS chrome:** align controls with traffic lights."]],
-        },
-      ],
-    });
-
-    const v1 = parseReleaseSectionBody(sections[2]!.body);
-    expect(v1).toEqual({
-      intro: ["Initial public release of `ren`."],
-      groups: [
-        {
-          heading: "Highlights",
-          items: [["**Local daemon (`@renhq/daemon`):** runs on `127.0.0.1:6768`."]],
-        },
-      ],
-    });
-  });
-
-  it("tokenizes bold, inline code, nested code inside bold/links, and strips unsafe link schemes", () => {
-    expect(tokenizeInlineMarkdown("**Local daemon (`@renhq/daemon`):** runs fast")).toEqual([
-      {
-        kind: "strong",
-        children: [
-          { kind: "text", text: "Local daemon (" },
-          { kind: "code", text: "@renhq/daemon" },
-          { kind: "text", text: "):" },
-        ],
-      },
-      { kind: "text", text: " runs fast" },
-    ]);
-
-    expect(
-      tokenizeInlineMarkdown("See [**ren** `v0.2`](https://renhq.dev/changelog#v0.2.0) now"),
-    ).toEqual([
-      { kind: "text", text: "See " },
-      {
-        kind: "link",
-        href: "https://renhq.dev/changelog#v0.2.0",
-        children: [
-          { kind: "strong", children: [{ kind: "text", text: "ren" }] },
-          { kind: "text", text: " " },
-          { kind: "code", text: "v0.2" },
-        ],
-      },
-      { kind: "text", text: " now" },
-    ]);
-
-    expect(
-      tokenizeInlineMarkdown(
-        "Bad [click `here`](javascript:alert(1)) and [data](data:text/html,x)",
-      ),
-    ).toEqual([
-      { kind: "text", text: "Bad click " },
-      { kind: "code", text: "here" },
-      { kind: "text", text: " and data" },
-    ]);
-
-    expect(tokenizeInlineMarkdown("Use **`a**b`** safely")).toEqual([
-      { kind: "text", text: "Use " },
-      { kind: "strong", children: [{ kind: "code", text: "a**b" }] },
-      { kind: "text", text: " safely" },
-    ]);
-  });
-
-  it("handles title separator spacing cleanly for ASCII vs full-width CJK colons", () => {
-    expect(
-      needsTitleSeparatorSpace(
-        [{ kind: "text", text: "Feature:" }],
-        [{ kind: "text", text: "details." }],
-      ),
-    ).toBe(true);
-    expect(
-      needsTitleSeparatorSpace(
-        [{ kind: "text", text: "機能：" }],
-        [{ kind: "text", text: "詳細です。" }],
-      ),
-    ).toBe(false);
-    expect(
-      needsTitleSeparatorSpace(
-        [{ kind: "text", text: "Feature:" }],
-        [{ kind: "text", text: " already spaced" }],
-      ),
-    ).toBe(false);
-    expect(
-      inlineNodesToPlainText(tokenizeInlineMarkdown("Use `ren` [docs](https://renhq.dev)")),
-    ).toBe("Use ren docs");
+    expect(sections[1]?.date).toBe("2026-12-24");
+    expect(sections[1]?.compareUrl).toBe(
+      "https://github.com/renhq-dev/ren/compare/v0.1.0...v0.2.0",
+    );
+    expect(sections[1]?.body).toContain("### Added");
+    expect(sections[1]?.body).toContain("### Fixed");
+    expect(sections[2]?.body).toContain("Initial public release of `ren`.");
   });
 
   it("handles seenVersion transitions strictly on ReleaseMetadata for fresh install, upgrade, downgrade, mismatch, and dismiss", () => {
