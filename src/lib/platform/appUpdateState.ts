@@ -92,8 +92,11 @@ export function reduceReleaseChannel(
     event.release.latestVersion || event.release.error === undefined
       ? event.release.latestVersion
       : prev.latestVersion;
-  if (event.manual && event.release.error !== undefined) {
-    return { kind: "error", latestVersion };
+  if (event.release.error !== undefined) {
+    if (event.manual) return { kind: "error", latestVersion };
+    if (prev.kind === "error") return { kind: "error", latestVersion };
+    if (prev.kind === "idle" && latestVersion === null) return prev;
+    return { kind: "loaded", latestVersion };
   }
   return { kind: "loaded", latestVersion };
 }
@@ -114,6 +117,22 @@ export type NativeChannelEvent =
   | { type: "finish-install"; status?: NativeUpdateStatus }
   | { type: "install-notice"; message: string; status?: NativeUpdateStatus }
   | { type: "install-error"; message: string; status?: NativeUpdateStatus };
+
+function preserveReadyStatus(
+  prevStatus: NativeUpdateStatus,
+  nextStatus: NativeUpdateStatus,
+): NativeUpdateStatus {
+  if (prevStatus.status !== "ready") return nextStatus;
+  if (nextStatus.status === "ready") {
+    const prevVersion = prevStatus.version.trim();
+    const nextVersion = nextStatus.version.trim();
+    if (prevVersion && (!nextVersion || isNewerVersion(prevVersion, nextVersion))) {
+      return prevStatus;
+    }
+    return nextStatus;
+  }
+  return prevStatus;
+}
 
 export function reduceNativeChannel(
   prev: NativeChannelState,
@@ -140,20 +159,27 @@ export function reduceNativeChannel(
       return { kind: "idle", status: prev.status, noticeError: null };
     case "apply-check": {
       if (prev.kind === "installing") return prev;
-      if (event.manual && event.status.status === "error") {
-        const fallback =
-          event.status.code === "updater_unavailable"
-            ? pt("platform.updates.updaterUnavailable")
-            : event.status.code === "install_failed"
-              ? pt("platform.updates.installFailed")
-              : pt("platform.updates.checkNativeFailed");
-        return {
-          kind: "error",
-          status: event.status,
-          message: event.status.message.trim() || fallback,
-        };
+      const nextStatus = preserveReadyStatus(prev.status, event.status);
+      if (event.status.status === "error") {
+        if (event.manual) {
+          const fallback =
+            event.status.code === "updater_unavailable"
+              ? pt("platform.updates.updaterUnavailable")
+              : event.status.code === "install_failed"
+                ? pt("platform.updates.installFailed")
+                : pt("platform.updates.checkNativeFailed");
+          return {
+            kind: "error",
+            status: nextStatus,
+            message: event.status.message.trim() || fallback,
+          };
+        }
+        if (prev.kind === "error") {
+          return { ...prev, status: nextStatus };
+        }
+        return { kind: "idle", status: nextStatus, noticeError: null };
       }
-      return { kind: "idle", status: event.status, noticeError: null };
+      return { kind: "idle", status: nextStatus, noticeError: null };
     }
     case "start-install":
       if (prev.kind === "installing") return prev;
@@ -164,8 +190,10 @@ export function reduceNativeChannel(
       if (prev.kind !== "installing") return prev;
       return { kind: "idle", status: event.status ?? prev.status, noticeError: null };
     case "install-notice":
+      if (prev.kind !== "installing") return prev;
       return { kind: "idle", status: event.status ?? prev.status, noticeError: event.message };
     case "install-error":
+      if (prev.kind !== "installing") return prev;
       return { kind: "error", status: event.status ?? prev.status, message: event.message };
     default:
       return prev;
@@ -315,15 +343,18 @@ export function isNoticeDismissed(
   },
 ): boolean {
   if (candidate === "native-update-ready") {
-    return current.nativeDismissKey === dismissed.nativeVersion;
+    return dismissed.nativeVersion !== null && current.nativeDismissKey === dismissed.nativeVersion;
   }
   if (candidate === "release-available") {
-    return current.latestVersion === dismissed.releaseVersion;
+    return dismissed.releaseVersion !== null && current.latestVersion === dismissed.releaseVersion;
   }
   if (candidate === "native-update-available") {
-    return current.nativeAvailableVersion === dismissed.nativeAvailableVersion;
+    return (
+      dismissed.nativeAvailableVersion !== null &&
+      current.nativeAvailableVersion === dismissed.nativeAvailableVersion
+    );
   }
-  return current.hostBundleId === dismissed.bundleId;
+  return dismissed.bundleId !== null && current.hostBundleId === dismissed.bundleId;
 }
 
 export function formatAboutVersion(serverVersion: string, shell: NativeShell | null): string {

@@ -56,9 +56,9 @@ interface RawChangelogGroup {
   readonly items: readonly (readonly string[])[];
 }
 
-const SECTION_HEADING_RE = /^## \[([^\]]+)\](?:[ \t]+-[ \t]+([^\n]+?))?[ \t]*$/gm;
-const SECTION_END_RE = /\n(?:## \[|\[[^\]]+\]:[ \t]+\S)/;
-const LINK_DEF_RE = /^\[([^\]]+)\]:[ \t]*(\S+)[ \t]*$/gm;
+const SECTION_HEADING_RE = /^## \[([^\]\n]+)\](?:[ \t]+-[ \t]+([^\n]+?))?[ \t]*$/gm;
+const SECTION_END_RE = /\n(?:## \[|\[[^\]\n]+\]:[ \t]+\S)/;
+const LINK_DEF_RE = /^\[([^\]\n]+)\]:[ \t]*(\S+)[ \t]*$/gm;
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MARKED_OPTS = { gfm: true, breaks: false } as const;
 
@@ -110,7 +110,7 @@ export function parseChangelogSections(markdown: string): ChangelogSection[] {
   let linkMatch: RegExpExecArray | null;
   while ((linkMatch = LINK_DEF_RE.exec(normalized)) !== null) {
     const label = (linkMatch.at(1) ?? "").trim();
-    const url = (linkMatch.at(2) ?? "").trim();
+    const url = safeExternalHref(linkMatch.at(2) ?? "");
     if (label && url && !links.has(label)) links.set(label, url);
   }
 

@@ -109,11 +109,27 @@ export function resolveTreeScope<T extends DiffOrderFile>(
   return first ? classifyDiffFile(first) : "core";
 }
 
+function claimUniqueKey(usedKeys: Set<string>, baseKey: string): string {
+  if (!usedKeys.has(baseKey)) {
+    usedKeys.add(baseKey);
+    return baseKey;
+  }
+  let suffix = 1;
+  let candidate = `${baseKey}\0${suffix}`;
+  while (usedKeys.has(candidate)) {
+    suffix++;
+    candidate = `${baseKey}\0${suffix}`;
+  }
+  usedKeys.add(candidate);
+  return candidate;
+}
+
 function compactDir<T extends FileTreeFile>(
   dir: RawDir<T>,
   scope: string,
   depth: number,
   parentKey: string | null,
+  usedKeys: Set<string>,
 ): FileTreeFolderNode<T> {
   const segments = [dir.segment];
   let current = dir;
@@ -123,13 +139,13 @@ function compactDir<T extends FileTreeFile>(
     segments.push(onlyChild.segment);
     current = onlyChild;
   }
-  const key = folderNodeKey(scope, current.path);
+  const key = claimUniqueKey(usedKeys, folderNodeKey(scope, current.path));
   const childDirs = [...current.dirs.values()]
     .sort((a, b) => compareDiffPaths(a.segment, b.segment))
-    .map((child) => compactDir(child, scope, depth + 1, key));
+    .map((child) => compactDir(child, scope, depth + 1, key, usedKeys));
   const childFiles: FileTreeFileNode<T>[] = current.files.map(({ file, name }) => ({
     kind: "file",
-    key: fileNodeKey(file.path),
+    key: claimUniqueKey(usedKeys, fileNodeKey(file.path)),
     path: file.path,
     name,
     depth: depth + 1,
@@ -177,12 +193,13 @@ export function buildFileTree<T extends FileTreeFile>(
     cursor.files.push({ file, name });
   }
 
+  const usedKeys = new Set<string>();
   const topDirs = [...root.dirs.values()]
     .sort((a, b) => compareDiffPaths(a.segment, b.segment))
-    .map((dir) => compactDir(dir, scope, 0, null));
+    .map((dir) => compactDir(dir, scope, 0, null, usedKeys));
   const rootFiles: FileTreeFileNode<T>[] = root.files.map(({ file, name }) => ({
     kind: "file",
-    key: fileNodeKey(file.path),
+    key: claimUniqueKey(usedKeys, fileNodeKey(file.path)),
     path: file.path,
     name,
     depth: 0,
@@ -333,8 +350,14 @@ function verticalStep(key: string, index: number, count: number): number | null 
   if (count === 0) return null;
   if (key === "Home") return 0;
   if (key === "End") return count - 1;
-  if (key === "ArrowUp") return index <= 0 ? 0 : index - 1;
-  if (key === "ArrowDown") return index < 0 ? 0 : Math.min(count - 1, index + 1);
+  if (key === "ArrowUp") {
+    if (!Number.isFinite(index) || index <= 0) return 0;
+    return Math.min(count - 1, Math.floor(index) - 1);
+  }
+  if (key === "ArrowDown") {
+    if (!Number.isFinite(index) || index < 0) return 0;
+    return Math.min(count - 1, Math.floor(index) + 1);
+  }
   return null;
 }
 
@@ -352,7 +375,7 @@ export function treeKeyIntent(
   const moved = verticalStep(e.key, currentIndex, items.length);
   if (moved !== null) return { kind: "move", index: moved };
 
-  const current = currentIndex >= 0 ? items[currentIndex] : null;
+  const current = Number.isInteger(currentIndex) && currentIndex >= 0 ? items[currentIndex] : null;
   if (!current) return null;
 
   if (current.kind === "folder") {

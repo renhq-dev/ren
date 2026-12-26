@@ -109,6 +109,7 @@ export function trimLocationDiffCache(
   targetBytes: number,
   activeCwd: string | null = null,
 ): number {
+  if (targetBytes === Number.POSITIVE_INFINITY) return 0;
   return diffCache.trim(
     targetBytes,
     (key) => activeCwd !== null && key.split("\0")[1] === activeCwd,
@@ -330,21 +331,41 @@ export function keyedDiffLines(
   if (file.oldPath && file.oldPath !== file.path)
     lines.push(...note(translator.t("format.git.note.renamedFrom", { path: file.oldPath })));
 
+  const usedKeys = new Set<string>();
+  const pushKeyed = (baseKey: string, line: DiffLine) => {
+    let key = baseKey;
+    if (usedKeys.has(key)) {
+      let suffix = 1;
+      key = `${baseKey}\0#${suffix}`;
+      while (usedKeys.has(key)) {
+        suffix++;
+        key = `${baseKey}\0#${suffix}`;
+      }
+    }
+    usedKeys.add(key);
+    lines.push({ key, line });
+  };
+
   let nextOldLine = 1;
   for (const hunk of file.hunks) {
-    const start = hunk.oldStart + (hunk.oldCount === 0 ? 1 : 0);
+    const oldCount = Number.isFinite(hunk.oldCount) ? Math.max(0, Math.floor(hunk.oldCount)) : 0;
+    const oldStart = Number.isFinite(hunk.oldStart)
+      ? Math.max(0, Math.floor(hunk.oldStart))
+      : Math.max(0, nextOldLine - (oldCount === 0 ? 1 : 0));
+    const newStart = Number.isFinite(hunk.newStart) ? Math.max(0, Math.floor(hunk.newStart)) : 1;
+    const start = oldStart + (oldCount === 0 ? 1 : 0);
     if (start > nextOldLine) {
       const count = start - nextOldLine;
-      lines.push({ key: `gap\0${nextOldLine}\0${count}`, line: { kind: "gap", count } });
+      pushKeyed(`gap\0${nextOldLine}\0${count}`, { kind: "gap", count });
     }
-    nextOldLine = start + hunk.oldCount;
-    let oldLine = hunk.oldStart;
-    let newLine = hunk.newStart;
+    nextOldLine = Math.max(nextOldLine, start + oldCount);
+    let oldLine = oldStart;
+    let newLine = newStart;
     for (const line of hunk.lines) {
       if (line.type === "header") continue;
       const text = line.content.replace(/\r?\n$/, "");
       const at = line.type === "add" ? `+${newLine}` : `${oldLine}`;
-      lines.push({ key: `${line.type}\0${at}\0${text}`, line: { kind: line.type, text } });
+      pushKeyed(`${line.type}\0${at}\0${text}`, { kind: line.type, text });
       if (line.type !== "add") oldLine++;
       if (line.type !== "remove") newLine++;
     }
