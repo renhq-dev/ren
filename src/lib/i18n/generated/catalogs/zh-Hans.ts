@@ -417,6 +417,9 @@ export const catalog: CompiledCatalog = {
   "format.harnessSwitch.itemsCarriedOver": {
     other: "已带入 {count} 项",
   },
+  "format.harnessSwitch.itemsCarriedOverCondensed": {
+    other: "已精简带入 {count} 项",
+  },
   "format.harnessSwitch.nothingCarriedOver": "未带入任何内容",
   "format.harnessSwitch.withModel": "{harness}，{model}",
   "format.harnessSwitch.withTag": "{label}（{tag}）",
@@ -2122,8 +2125,6 @@ export const catalog: CompiledCatalog = {
   "timeline.markers.contextCompacted": "上下文已压缩",
   "timeline.markers.error": "错误",
   "timeline.markers.notice": "提示",
-  "timeline.markers.olderContextTrimmed": "已裁剪较早上下文",
-  "timeline.markers.switchTrimmedAria": "{label}，已裁剪较早上下文",
   "timeline.markers.warning": "警告",
   "timeline.media.attachedFile": "已附加文件",
   "timeline.media.attachedImage": "已附加图片",

@@ -412,6 +412,7 @@ export interface PlainMessageArgs {
   "format.git.view.vsBase": { readonly base: string };
   "format.harnessSwitch.aria": { readonly from: string; readonly to: string };
   "format.harnessSwitch.itemsCarriedOver": { readonly count: number };
+  "format.harnessSwitch.itemsCarriedOverCondensed": { readonly count: number };
   "format.harnessSwitch.nothingCarriedOver": never;
   "format.harnessSwitch.withModel": { readonly harness: string; readonly model: string };
   "format.harnessSwitch.withTag": { readonly label: string; readonly tag: string };
@@ -2002,8 +2003,6 @@ export interface PlainMessageArgs {
   "timeline.markers.contextCompacted": never;
   "timeline.markers.error": never;
   "timeline.markers.notice": never;
-  "timeline.markers.olderContextTrimmed": never;
-  "timeline.markers.switchTrimmedAria": { readonly label: string };
   "timeline.markers.warning": never;
   "timeline.media.attachedFile": never;
   "timeline.media.attachedImage": never;

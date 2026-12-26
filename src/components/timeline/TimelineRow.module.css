@@ -546,10 +546,6 @@ button.rule:focus-visible .ruleLabel {
   padding-inline: calc(6px + var(--gap-inline) + 13px);
 }
 
-.ruleLabel[data-trail="warn"] {
-  padding-inline: calc(6px + 2 * var(--gap-inline) + 25px);
-}
-
 .ruleLabel[data-trail] .ruleSide {
   position: relative;
 }
@@ -571,34 +567,17 @@ button.rule:focus-visible .ruleLabel {
   margin-left: 0;
 }
 
-.ruleWarn {
-  flex-shrink: 0;
-  color: var(--warn);
-}
-
 .chapterNote {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--gap-list) var(--space-2);
   width: fit-content;
   max-width: 100%;
-  margin: 6px auto 0;
-  padding: var(--space-1) var(--pad-row-x);
-  border-radius: var(--radius-sm);
-  corner-shape: var(--corner-shape, round);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
+  margin: var(--space-1) auto 0;
   color: var(--text-muted);
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
   font-variant-numeric: tabular-nums;
   text-align: center;
-}
-
-.chapterWarn {
-  color: var(--warn);
+  text-wrap: pretty;
 }
 
 .notice {

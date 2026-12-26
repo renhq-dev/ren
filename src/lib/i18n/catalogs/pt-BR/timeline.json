@@ -31,8 +31,6 @@
   "timeline.markers.contextCompacted": "Contexto compactado",
   "timeline.markers.error": "Erro",
   "timeline.markers.notice": "Aviso",
-  "timeline.markers.olderContextTrimmed": "Contexto anterior reduzido",
-  "timeline.markers.switchTrimmedAria": "{label}, contexto anterior reduzido",
   "timeline.markers.warning": "Alerta",
   "timeline.media.attachedFile": "Arquivo anexado",
   "timeline.media.attachedImage": "Imagem anexada",

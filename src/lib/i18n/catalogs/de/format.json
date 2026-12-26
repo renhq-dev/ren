@@ -32,6 +32,12 @@
       "other": "{count} Elemente übernommen"
     }
   },
+  "format.harnessSwitch.itemsCarriedOverCondensed": {
+    "plural": {
+      "one": "{count} Element übernommen, verdichtet",
+      "other": "{count} Elemente übernommen, verdichtet"
+    }
+  },
   "format.harnessSwitch.nothingCarriedOver": "Nichts übernommen",
   "format.harnessSwitch.withModel": "{harness}, {model}",
   "format.harnessSwitch.withTag": "{label} ({tag})",

@@ -818,7 +818,7 @@
     },
     "src/components/timeline/TimelineMarkers.tsx": {
       "jsx:span:jsx-text": 2,
-      "literal": 5,
+      "literal": 4,
       "prop:error:literal": 1,
       "template": 3
     },

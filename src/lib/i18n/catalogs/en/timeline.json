@@ -116,17 +116,6 @@
   "timeline.markers.contextCompacted": "Context compacted",
   "timeline.markers.error": "Error",
   "timeline.markers.notice": "Notice",
-  "timeline.markers.olderContextTrimmed": "Older context trimmed",
-  "timeline.markers.switchTrimmedAria": {
-    "message": "{label}, older context trimmed",
-    "description": "Accessible label for a harness switch divider when older context was trimmed",
-    "placeholders": {
-      "label": {
-        "type": "string",
-        "description": "Base harness switch accessible label"
-      }
-    }
-  },
   "timeline.markers.warning": "Warning",
   "timeline.media.attachedFile": "Attached file",
   "timeline.media.attachedImage": "Attached image",

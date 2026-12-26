@@ -426,6 +426,9 @@ export const catalog: CompiledCatalog = {
   "format.harnessSwitch.itemsCarriedOver": {
     other: "항목 {count}개 전달됨",
   },
+  "format.harnessSwitch.itemsCarriedOverCondensed": {
+    other: "항목 {count}개 요약해 전달됨",
+  },
   "format.harnessSwitch.nothingCarriedOver": "전달된 항목 없음",
   "format.harnessSwitch.withModel": "{harness}, {model}",
   "format.harnessSwitch.withTag": "{label} ({tag})",
@@ -2204,8 +2207,6 @@ export const catalog: CompiledCatalog = {
   "timeline.markers.contextCompacted": "컨텍스트 압축됨",
   "timeline.markers.error": "오류",
   "timeline.markers.notice": "알림",
-  "timeline.markers.olderContextTrimmed": "이전 컨텍스트 잘림",
-  "timeline.markers.switchTrimmedAria": "{label}, 이전 컨텍스트 잘림",
   "timeline.markers.warning": "경고",
   "timeline.media.attachedFile": "첨부 파일",
   "timeline.media.attachedImage": "첨부 이미지",

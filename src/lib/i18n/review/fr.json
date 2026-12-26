@@ -29,8 +29,8 @@
     },
     "format": {
       "status": "draft",
-      "sourceDigest": "5151c06acac7f07c7fd2e813522ae60f1cd67584cbe3ff427f60edf24d079a3e",
-      "translationDigest": "b0b86b2f482dcb867ec82bf2e686271808668718e5ecb83fa55f030932026b50",
+      "sourceDigest": "15a2a76331e14727edd496cea81409dc1f0fb1712318bdf4d2fe446d418e08f5",
+      "translationDigest": "dd2e073d46bbd6775357d5c239c977d06ee127692ebe817b12960e02e8da213c",
       "glossaryRevision": "1686b367215988e082ce71c6610143a675fe4bee601e95848576f490553ead1a"
     },
     "git": {
@@ -113,8 +113,8 @@
     },
     "timeline": {
       "status": "draft",
-      "sourceDigest": "6c04329952aa7372efbf6fb9087b6dbf24e0f2de43b815f9768402793b71a3a0",
-      "translationDigest": "e03af85315a7ae5f2cdfe9a69c59441c6c7c1b2c00482af8c485c093a7ee1ed1",
+      "sourceDigest": "87852af3744232af81512da7ce1d4f9252c82c164a1496fb79a3fb470d307369",
+      "translationDigest": "170418449b6ec3c9d8ad14e550cea3962ff4bf22c80e7d5f9b4596762312ae15",
       "glossaryRevision": "1686b367215988e082ce71c6610143a675fe4bee601e95848576f490553ead1a"
     },
     "ui": {

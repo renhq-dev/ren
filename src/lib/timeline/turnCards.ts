@@ -92,6 +92,9 @@ export function harnessSwitchSummary(
   if (!context) return null;
   const count = context.includedItems;
   if (count === 0) return translator.t("format.harnessSwitch.nothingCarriedOver");
+  if (context.truncated) {
+    return translator.t("format.harnessSwitch.itemsCarriedOverCondensed", { count });
+  }
   return translator.t("format.harnessSwitch.itemsCarriedOver", { count });
 }
 

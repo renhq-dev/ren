@@ -30,6 +30,11 @@
       "other": "已帶入 {count} 個項目"
     }
   },
+  "format.harnessSwitch.itemsCarriedOverCondensed": {
+    "plural": {
+      "other": "已精簡帶入 {count} 個項目"
+    }
+  },
   "format.harnessSwitch.nothingCarriedOver": "未帶入任何內容",
   "format.harnessSwitch.withModel": "{harness}，{model}",
   "format.harnessSwitch.withTag": "{label}（{tag}）",

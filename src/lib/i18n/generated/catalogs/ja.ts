@@ -433,6 +433,9 @@ export const catalog: CompiledCatalog = {
   "format.harnessSwitch.itemsCarriedOver": {
     other: "{count} 件の項目を引き継ぎました",
   },
+  "format.harnessSwitch.itemsCarriedOverCondensed": {
+    other: "{count} 件の項目を要約して引き継ぎました",
+  },
   "format.harnessSwitch.nothingCarriedOver": "引き継いだ項目はありません",
   "format.harnessSwitch.withModel": "{harness}、{model}",
   "format.harnessSwitch.withTag": "{label}（{tag}）",
@@ -2244,8 +2247,6 @@ export const catalog: CompiledCatalog = {
   "timeline.markers.contextCompacted": "コンテキストを圧縮しました",
   "timeline.markers.error": "エラー",
   "timeline.markers.notice": "お知らせ",
-  "timeline.markers.olderContextTrimmed": "古いコンテキストを切り詰めました",
-  "timeline.markers.switchTrimmedAria": "{label}、古いコンテキストを切り詰めました",
   "timeline.markers.warning": "警告",
   "timeline.media.attachedFile": "添付ファイル",
   "timeline.media.attachedImage": "添付画像",

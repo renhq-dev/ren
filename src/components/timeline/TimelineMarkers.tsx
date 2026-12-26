@@ -157,8 +157,7 @@ export function HarnessSwitchRule(props: {
       parentHarnessByAccountId: parentHarnessByAccountId(),
     });
   const harnessChanged = () => props.change.fromHarness !== props.change.toHarness;
-  const summary = () => harnessSwitchSummary(props.change);
-  const trimmed = () => Boolean(summary() && props.change.context?.truncated);
+  const summary = createMemo(() => harnessSwitchSummary(props.change));
   const switchHarnessOptions = () => ({
     accounts: props.alternateAccounts,
     disabledBaseHarnesses: disabledBases(),
@@ -199,10 +198,6 @@ export function HarnessSwitchRule(props: {
       },
     );
   };
-  const ariaLabel = () => {
-    const label = switchAriaLabel();
-    return trimmed() ? t("timeline.markers.switchTrimmedAria", { label }) : label;
-  };
   const toggle = () => {
     const apply = () => setOpen((value) => !value);
     if (props.holdPosition) props.holdPosition(apply);
@@ -211,20 +206,11 @@ export function HarnessSwitchRule(props: {
   const trailing = () => (
     <Show when={summary()}>
       <span class={styles.ruleTrail}>
-        <Show when={trimmed()}>
-          <TriangleAlert
-            size={12}
-            strokeWidth={2}
-            class={styles.ruleWarn ?? ""}
-            aria-hidden="true"
-            data-rule-trimmed=""
-          />
-        </Show>
         <DisclosureChevron open={open()} rest="open" />
       </span>
     </Show>
   );
-  const trail = createMemo(() => (summary() ? (trimmed() ? "warn" : "chevron") : undefined));
+  const trail = createMemo(() => (summary() ? "chevron" : undefined));
   const modelOnlyLabel = () => (
     <span class={styles.ruleLabel} data-trail={trail()}>
       <Show when={modelOnlyHarness()}>
@@ -308,19 +294,14 @@ export function HarnessSwitchRule(props: {
           class={styles.rule}
           data-disclosure=""
           aria-expanded={open()}
-          aria-label={ariaLabel()}
+          aria-label={switchAriaLabel()}
           onClick={toggle}
         >
           {label}
         </BaseButton>
       </Show>
       <Disclosure open={disclosureOpen()}>
-        <div class={styles.chapterNote}>
-          <span>{summary()}</span>
-          <Show when={trimmed()}>
-            <span class={styles.chapterWarn}>{t("timeline.markers.olderContextTrimmed")}</span>
-          </Show>
-        </div>
+        <Show when={summary()}>{(text) => <div class={styles.chapterNote}>{text()}</div>}</Show>
       </Disclosure>
     </Chapter>
   );

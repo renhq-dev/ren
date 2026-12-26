@@ -30,6 +30,11 @@
       "other": "{count} 件の項目を引き継ぎました"
     }
   },
+  "format.harnessSwitch.itemsCarriedOverCondensed": {
+    "plural": {
+      "other": "{count} 件の項目を要約して引き継ぎました"
+    }
+  },
   "format.harnessSwitch.nothingCarriedOver": "引き継いだ項目はありません",
   "format.harnessSwitch.withModel": "{harness}、{model}",
   "format.harnessSwitch.withTag": "{label}（{tag}）",

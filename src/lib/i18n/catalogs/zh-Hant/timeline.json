@@ -29,8 +29,6 @@
   "timeline.markers.contextCompacted": "內容視窗已壓縮",
   "timeline.markers.error": "錯誤",
   "timeline.markers.notice": "通知",
-  "timeline.markers.olderContextTrimmed": "已裁切較早內容",
-  "timeline.markers.switchTrimmedAria": "{label}，已裁切較早內容",
   "timeline.markers.warning": "警告",
   "timeline.media.attachedFile": "已附加檔案",
   "timeline.media.attachedImage": "已附加圖片",

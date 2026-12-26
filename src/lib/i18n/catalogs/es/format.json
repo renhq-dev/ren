@@ -34,6 +34,13 @@
       "other": "{count} elementos trasladados"
     }
   },
+  "format.harnessSwitch.itemsCarriedOverCondensed": {
+    "plural": {
+      "one": "{count} elemento trasladado, condensado",
+      "many": "{count} de elementos trasladados, condensados",
+      "other": "{count} elementos trasladados, condensados"
+    }
+  },
   "format.harnessSwitch.nothingCarriedOver": "Sin elementos trasladados",
   "format.harnessSwitch.withModel": "{harness}, {model}",
   "format.harnessSwitch.withTag": "{label} ({tag})",

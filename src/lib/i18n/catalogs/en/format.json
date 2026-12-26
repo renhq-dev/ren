@@ -96,6 +96,13 @@
     },
     "description": "Summary of context items carried over during a harness switch"
   },
+  "format.harnessSwitch.itemsCarriedOverCondensed": {
+    "plural": {
+      "one": "{count} item carried over, condensed",
+      "other": "{count} items carried over, condensed"
+    },
+    "description": "Summary of context items carried over during a harness switch when the inline handoff was condensed"
+  },
   "format.harnessSwitch.nothingCarriedOver": "Nothing carried over",
   "format.harnessSwitch.withModel": {
     "message": "{harness}, {model}",

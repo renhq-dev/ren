@@ -69,8 +69,7 @@ const mountSwitch = (
 };
 
 const isCue = (el: Element) =>
-  el.matches("[data-disclosure-chevron], [data-rule-trimmed]") ||
-  el.querySelector("[data-disclosure-chevron]") !== null;
+  el.matches("[data-disclosure-chevron]") || el.querySelector("[data-disclosure-chevron]") !== null;
 
 const marks = (side: Element) =>
   [...side.querySelectorAll(":scope > svg")]
@@ -210,7 +209,7 @@ describe("Harness switch rule", () => {
     expect(rule.getAttribute("aria-label")).toBe("Antigravity / Gemini 3 Pro to Gemini 3 Flash");
   });
 
-  it("trails a hover chevron and opens to the carried count alone, flagging trimmed context inline", () => {
+  it("trails only a chevron and opens to a calm condensed caption without warning marks", () => {
     const rule = mountSwitch(
       { fromHarness: "claude", toHarness: "antigravity", fromModel: null, toModel: null },
       { includedItems: 64, truncated: true },
@@ -220,29 +219,47 @@ describe("Harness switch rule", () => {
     expect(to.lastElementChild?.lastElementChild?.hasAttribute("data-disclosure-chevron")).toBe(
       true,
     );
-    expect(rule.querySelector("[data-rule-trimmed]")).not.toBeNull();
-    expect(rule.getAttribute("aria-label")).toBe(
-      "Claude Code to Antigravity, older context trimmed",
-    );
+    expect(rule.querySelector("[data-rule-trimmed]")).toBeNull();
+    expect(rule.getAttribute("aria-label")).toBe("Claude Code to Antigravity");
 
     rule.click();
     expect(rule.getAttribute("aria-expanded")).toBe("true");
     const note = document.body.textContent ?? "";
-    expect(note).toContain("64 items carried over");
-    expect(note).toContain("Older context trimmed");
+    expect(note).toContain("64 items carried over, condensed");
+    expect(note).not.toContain("Older context trimmed");
     expect(note).not.toContain("Switched from");
   });
 
-  it("draws no chevron or trimmed cue on a switch without carried context", () => {
+  it("omits the condensed qualifier when full history or zero items carried over", () => {
+    const fullRule = mountSwitch(
+      { fromHarness: "claude", toHarness: "antigravity", fromModel: null, toModel: null },
+      { includedItems: 12, truncated: false },
+    );
+    fullRule.click();
+    expect(document.body.textContent).toContain("12 items carried over");
+    expect(document.body.textContent).not.toContain("condensed");
+
+    dispose?.();
+    dispose = null;
+    document.body.replaceChildren();
+
+    const emptyRule = mountSwitch(
+      { fromHarness: "claude", toHarness: "antigravity", fromModel: null, toModel: null },
+      { includedItems: 0, truncated: true },
+    );
+    emptyRule.click();
+    expect(document.body.textContent).toContain("Nothing carried over");
+    expect(document.body.textContent).not.toContain("condensed");
+  });
+
+  it("draws no chevron on a switch without carried context", () => {
     mountSwitch(
       { fromHarness: "claude", toHarness: "antigravity", fromModel: null, toModel: null },
       null,
     );
 
     expect(document.body.querySelector("button")).toBeNull();
-    expect(
-      document.body.querySelector("[data-disclosure-chevron], [data-rule-trimmed]"),
-    ).toBeNull();
+    expect(document.body.querySelector("[data-disclosure-chevron]")).toBeNull();
   });
 
   it("resolves remote-only alternate accounts from host alternateAccounts without local registry entries", () => {

@@ -30,6 +30,11 @@
       "other": "항목 {count}개 전달됨"
     }
   },
+  "format.harnessSwitch.itemsCarriedOverCondensed": {
+    "plural": {
+      "other": "항목 {count}개 요약해 전달됨"
+    }
+  },
   "format.harnessSwitch.nothingCarriedOver": "전달된 항목 없음",
   "format.harnessSwitch.withModel": "{harness}, {model}",
   "format.harnessSwitch.withTag": "{label} ({tag})",

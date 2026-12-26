@@ -76,7 +76,7 @@ Exact token values live in `src/styles/tokens.css`. For surface polarity, `Black
 | --- | --- | --- |
 | `--accent` | Primary action, links, selection, checks, live work | `--accent-hover`, `--accent-active` (never `filter: brightness(...)`), `--accent-border-strong`, `--accent-text` |
 | `--success` | Copy ticks, confirmed results | Standard symmetric ladder |
-| `--warn` | Attention, unresolved permissions, trimmed context | Standard symmetric ladder |
+| `--warn` | Attention, unresolved permissions | Standard symmetric ladder |
 | `--danger` | Stop, destructive primaries, errors | `--danger-hover`, `--danger-active`, `--danger-text` |
 
 - **Tokens only, multi-cue, and zero-shift syntax:** components never carry literal colors (except the syntax palette in `CodeBlock.module.css`) or ad-hoc `color-mix()` expressions; define named tokens in `src/styles/tokens.css`. Diff rows keep `+`/`-` signs (`prefers-contrast: more` switches diffs to blue and amber), and syntax highlighting changes ink only, never weight, style, or background.

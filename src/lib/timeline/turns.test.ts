@@ -630,6 +630,24 @@ describe("labels, headers, and time formatting", () => {
         toHarness: "codex",
         fromModel: null,
         toModel: null,
+        context: { includedItems: 1, truncated: true },
+      }),
+    ).toBe("1 item carried over, condensed");
+    expect(
+      harnessSwitchSummary({
+        fromHarness: "claude",
+        toHarness: "codex",
+        fromModel: null,
+        toModel: null,
+        context: { includedItems: 64, truncated: true },
+      }),
+    ).toBe("64 items carried over, condensed");
+    expect(
+      harnessSwitchSummary({
+        fromHarness: "claude",
+        toHarness: "codex",
+        fromModel: null,
+        toModel: null,
         context: null,
       }),
     ).toBeNull();

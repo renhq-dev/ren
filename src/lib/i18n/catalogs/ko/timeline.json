@@ -29,8 +29,6 @@
   "timeline.markers.contextCompacted": "컨텍스트 압축됨",
   "timeline.markers.error": "오류",
   "timeline.markers.notice": "알림",
-  "timeline.markers.olderContextTrimmed": "이전 컨텍스트 잘림",
-  "timeline.markers.switchTrimmedAria": "{label}, 이전 컨텍스트 잘림",
   "timeline.markers.warning": "경고",
   "timeline.media.attachedFile": "첨부 파일",
   "timeline.media.attachedImage": "첨부 이미지",

@@ -34,6 +34,13 @@
       "other": "{count} itens mantidos"
     }
   },
+  "format.harnessSwitch.itemsCarriedOverCondensed": {
+    "plural": {
+      "one": "{count} item mantido, condensado",
+      "many": "{count} de itens mantidos, condensados",
+      "other": "{count} itens mantidos, condensados"
+    }
+  },
   "format.harnessSwitch.nothingCarriedOver": "Nada mantido",
   "format.harnessSwitch.withModel": "{harness}, {model}",
   "format.harnessSwitch.withTag": "{label} ({tag})",

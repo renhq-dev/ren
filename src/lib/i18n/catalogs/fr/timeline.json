@@ -31,8 +31,6 @@
   "timeline.markers.contextCompacted": "Contexte compacté",
   "timeline.markers.error": "Erreur",
   "timeline.markers.notice": "Avis",
-  "timeline.markers.olderContextTrimmed": "Contexte plus ancien tronqué",
-  "timeline.markers.switchTrimmedAria": "{label}, contexte plus ancien tronqué",
   "timeline.markers.warning": "Avertissement",
   "timeline.media.attachedFile": "Fichier joint",
   "timeline.media.attachedImage": "Image jointe",
