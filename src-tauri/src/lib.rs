@@ -36,16 +36,11 @@ const PLATFORM: &str = if cfg!(target_os = "ios") {
     "macos"
 };
 
+#[cfg(target_os = "macos")]
 pub(crate) const SHELL_BG_RGB: (f64, f64, f64) = (14.0 / 255.0, 17.0 / 255.0, 22.0 / 255.0);
 
 #[cfg(any(target_os = "ios", test))]
-pub(crate) fn chrome_bg_rgb(is_pad: bool) -> (f64, f64, f64) {
-    if is_pad {
-        SHELL_BG_RGB
-    } else {
-        (22.0 / 255.0, 26.0 / 255.0, 32.0 / 255.0)
-    }
-}
+pub(crate) const LAUNCH_BG_RGB: (f64, f64, f64) = (0.0, 0.0, 0.0);
 
 #[derive(Default)]
 struct PageTrack {
@@ -417,7 +412,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{chrome_bg_rgb, main_window_config};
+    use super::{LAUNCH_BG_RGB, main_window_config};
     use tauri::utils::config::{Color, WindowConfig};
 
     pub(crate) struct FuzzRng(u64);
@@ -474,7 +469,7 @@ mod tests {
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         let window: WindowConfig =
             serde_json::from_value(config["app"]["windows"][0].clone()).unwrap();
-        assert_eq!(window.background_color, Some(Color(22, 26, 32, 255)));
+        assert_eq!(window.background_color, Some(Color(0, 0, 0, 255)));
         let expected = if cfg!(target_os = "macos") {
             None
         } else {
@@ -497,18 +492,7 @@ mod tests {
     }
 
     #[test]
-    fn ipad_chrome_matches_the_shell_background() {
-        assert_eq!(
-            chrome_bg_rgb(true),
-            (14.0 / 255.0, 17.0 / 255.0, 22.0 / 255.0)
-        );
-    }
-
-    #[test]
-    fn iphone_chrome_matches_the_canvas_background() {
-        assert_eq!(
-            chrome_bg_rgb(false),
-            (22.0 / 255.0, 26.0 / 255.0, 32.0 / 255.0)
-        );
+    fn ios_launch_background_is_pure_black() {
+        assert_eq!(LAUNCH_BG_RGB, (0.0, 0.0, 0.0));
     }
 }

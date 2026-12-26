@@ -3049,6 +3049,8 @@ function parseCanonicalBootColors(tokensCss: string): { shell: string; canvas: s
   return shell && canvas ? { shell, canvas } : null;
 }
 
+const UNIFIED_BOOT_SPLASH_HEX = "#000000";
+
 function findBootColorMismatches(files: BootColorFiles): string[] {
   const problems: string[] = [];
   const canonical = parseCanonicalBootColors(files.tokensCss);
@@ -3059,12 +3061,15 @@ function findBootColorMismatches(files: BootColorFiles): string[] {
   }
   const { shell, canvas } = canonical;
 
+  const expectedFor = (token: "--bg-shell" | "--bg-canvas" | "unified boot splash"): string =>
+    token === "--bg-shell" ? shell : token === "--bg-canvas" ? canvas : UNIFIED_BOOT_SPLASH_HEX;
+
   const checkHex = (
     label: string,
-    token: "--bg-shell" | "--bg-canvas",
+    token: "--bg-shell" | "--bg-canvas" | "unified boot splash",
     actual: string | undefined,
   ) => {
-    const expected = token === "--bg-shell" ? shell : canvas;
+    const expected = expectedFor(token);
     const normalized = normalizeHex6(actual);
     if (normalized !== expected) {
       problems.push(`${label}: expected ${expected} (${token}), found ${actual ?? "missing"}`);
@@ -3073,10 +3078,10 @@ function findBootColorMismatches(files: BootColorFiles): string[] {
 
   const checkSrgb = (
     label: string,
-    token: "--bg-shell" | "--bg-canvas",
+    token: "--bg-shell" | "--bg-canvas" | "unified boot splash",
     channels: readonly [number, number, number] | null,
   ) => {
-    const expected = token === "--bg-shell" ? shell : canvas;
+    const expected = expectedFor(token);
     if (!channels) {
       problems.push(`${label}: expected ${expected} (${token}), found missing/unparseable sRGB`);
       return;
@@ -3121,7 +3126,7 @@ function findBootColorMismatches(files: BootColorFiles): string[] {
   const splashBlock = /#ren-boot-splash\s*\{([^}]*)\}/.exec(files.indexHtml)?.[1] ?? "";
   checkHex(
     "index.html #ren-boot-splash background",
-    "--bg-canvas",
+    "unified boot splash",
     /\bbackground\s*:\s*(#[0-9a-fA-F]{3,6})\b/i.exec(splashBlock)?.[1],
   );
 
@@ -3133,12 +3138,12 @@ function findBootColorMismatches(files: BootColorFiles): string[] {
         : {};
     checkHex(
       "public/manifest.webmanifest background_color",
-      "--bg-shell",
+      "unified boot splash",
       typeof record.background_color === "string" ? record.background_color : undefined,
     );
     checkHex(
       "public/manifest.webmanifest theme_color",
-      "--bg-shell",
+      "unified boot splash",
       typeof record.theme_color === "string" ? record.theme_color : undefined,
     );
   } catch {
@@ -3176,7 +3181,7 @@ function findBootColorMismatches(files: BootColorFiles): string[] {
     );
     checkHex(
       "src-tauri/tauri.conf.json main window backgroundColor",
-      "--bg-canvas",
+      "unified boot splash",
       typeof mainWindow?.backgroundColor === "string" ? mainWindow.backgroundColor : undefined,
     );
   } catch {
@@ -3189,20 +3194,11 @@ function findBootColorMismatches(files: BootColorFiles): string[] {
   const shellBgRgb = shellBgMatch?.[1] ? parseRustRgbTuple(shellBgMatch[1]) : null;
   checkSrgb("src-tauri/src/lib.rs SHELL_BG_RGB", "--bg-shell", shellBgRgb);
 
-  const chromeFnMatch =
-    /fn\s+chrome_bg_rgb\s*\(\s*is_pad\s*:\s*bool\s*\)\s*->\s*\(f64,\s*f64,\s*f64\)\s*\{\s*if\s+is_pad\s*\{([\s\S]*?)\}\s*else\s*\{([\s\S]*?)\}\s*\}/.exec(
-      files.tauriLibRs,
-    );
-  const padBranch = chromeFnMatch?.[1]?.trim();
-  const phoneBranch = chromeFnMatch?.[2]?.trim();
-  const padRgb =
-    padBranch === "SHELL_BG_RGB" ? shellBgRgb : padBranch ? parseRustRgbTuple(padBranch) : null;
-  checkSrgb("src-tauri/src/lib.rs chrome_bg_rgb(true) iPad", "--bg-shell", padRgb);
-  checkSrgb(
-    "src-tauri/src/lib.rs chrome_bg_rgb(false) iPhone",
-    "--bg-canvas",
-    phoneBranch ? parseRustRgbTuple(phoneBranch) : null,
+  const launchBgMatch = /const\s+LAUNCH_BG_RGB\s*:\s*\(f64,\s*f64,\s*f64\)\s*=\s*([^;]+);/.exec(
+    files.tauriLibRs,
   );
+  const launchBgRgb = launchBgMatch?.[1] ? parseRustRgbTuple(launchBgMatch[1]) : null;
+  checkSrgb("src-tauri/src/lib.rs LAUNCH_BG_RGB", "unified boot splash", launchBgRgb);
 
   const storyboardTag = /<color\b[^>]*key=["']backgroundColor["'][^>]*>/i.exec(
     files.launchStoryboard,
@@ -3216,7 +3212,7 @@ function findBootColorMismatches(files: BootColorFiles): string[] {
   const sbB = storyboardAttr("blue");
   checkSrgb(
     "src-tauri/gen/apple/LaunchScreen.storyboard backgroundColor",
-    "--bg-canvas",
+    "unified boot splash",
     sbR !== null && sbG !== null && sbB !== null ? [sbR, sbG, sbB] : null,
   );
 
@@ -4919,7 +4915,7 @@ describe("repoContracts", () => {
     ]);
   });
 
-  it("keeps Slate --bg-shell and --bg-canvas boot colors synced across all 7 surfaces", () => {
+  it("keeps runtime Slate chrome/surface colors and unified #000000 boot splash surfaces synced", () => {
     const files: BootColorFiles = {
       tokensCss: readFileSync(path.join(ROOT, "src/styles/tokens.css"), "utf8"),
       indexHtml: readFileSync(path.join(ROOT, "index.html"), "utf8"),
@@ -4934,7 +4930,7 @@ describe("repoContracts", () => {
     };
     expect(
       findBootColorMismatches(files),
-      "Sync Slate --bg-shell and --bg-canvas from src/styles/tokens.css across index.html, public/manifest.webmanifest, src/lib/platform/viewport.ts, src-tauri/tauri.conf.json, src-tauri/src/lib.rs (SHELL_BG_RGB / chrome_bg_rgb), and src-tauri/gen/apple/LaunchScreen.storyboard (see docs/DESIGN_SYSTEM.md#color-and-signals)",
+      "Sync runtime Slate --bg-shell/--bg-canvas (index.html, viewport.ts, SHELL_BG_RGB) and unified #000000 boot/splash surfaces (#ren-boot-splash, manifest.webmanifest, tauri.conf.json, LAUNCH_BG_RGB, LaunchScreen.storyboard) — see docs/DESIGN_SYSTEM.md#color-and-signals",
     ).toEqual([]);
 
     const canonical = parseCanonicalBootColors(files.tokensCss)!;
@@ -4949,42 +4945,79 @@ describe("repoContracts", () => {
     );
     expect(
       findBootColorMismatches({ ...files, tokensCss: driftedTokens }),
-      "Boot-color sync check must flag every synced slot across the 6 non-canonical surfaces when canonical tokens change",
-    ).toHaveLength(14);
+      "Boot-color sync check must flag all 7 runtime Slate slots when canonical tokens change",
+    ).toHaveLength(7);
 
-    const [canvasR, canvasG, canvasB] = hexToRgbBytes(canonical.canvas);
+    const [shellR, shellG, shellB] = hexToRgbBytes(canonical.shell);
+    const driftedShellR = shellR < 255 ? shellR + 1 : shellR - 1;
+    const driftedShellHex = rgbBytesToHex(driftedShellR, shellG, shellB);
+    const driftedShellLibRs = files.tauriLibRs.replace(
+      /(const\s+SHELL_BG_RGB\s*:\s*\(f64,\s*f64,\s*f64\)\s*=\s*\(\s*)([^,()]+)(\s*,)/,
+      `$1${driftedShellR}.0 / 255.0$3`,
+    );
+    const expectedShellSrgbSuffix = formatSrgbChannels([
+      driftedShellR / 255,
+      shellG / 255,
+      shellB / 255,
+    ]);
+    expect(
+      findBootColorMismatches({ ...files, tauriLibRs: driftedShellLibRs }),
+      "Boot-color sync check must catch 1-step sRGB drift in SHELL_BG_RGB",
+    ).toEqual([
+      `src-tauri/src/lib.rs SHELL_BG_RGB: expected ${canonical.shell} (--bg-shell), found ${expectedShellSrgbSuffix}`,
+    ]);
+    expect(driftedShellHex).not.toBe(canonical.shell);
+
     const roundedStoryboard = files.launchStoryboard.replace(
       /(<color\b[^>]*key=["']backgroundColor["'][^>]*\bred=["'])[^"']+(["'])/i,
-      `$1${(canvasR / 255).toFixed(6)}$2`,
+      "$10.000000$2",
     );
     expect(
       findBootColorMismatches({ ...files, launchStoryboard: roundedStoryboard }),
       "Boot-color sync check must tolerate rounded sRGB float decimals representing the same byte channel",
     ).toEqual([]);
 
-    const driftedR = canvasR < 255 ? canvasR + 1 : canvasR - 1;
-    const driftedCanvasHex = rgbBytesToHex(driftedR, canvasG, canvasB);
     const driftedStoryboard = files.launchStoryboard.replace(
       /(<color\b[^>]*key=["']backgroundColor["'][^>]*\bred=["'])[^"']+(["'])/i,
-      `$1${driftedR / 255}$2`,
+      `$1${1 / 255}$2`,
     );
-    const driftedLibRs = files.tauriLibRs.replace(
-      /(fn\s+chrome_bg_rgb\s*\(\s*is_pad\s*:\s*bool\s*\)\s*->\s*\(f64,\s*f64,\s*f64\)\s*\{[\s\S]*?else\s*\{\s*\(\s*)([^,()]+)(\s*,)/,
-      `$1${driftedR}.0 / 255.0$3`,
+    const driftedLaunchLibRs = files.tauriLibRs.replace(
+      /(const\s+LAUNCH_BG_RGB\s*:\s*\(f64,\s*f64,\s*f64\)\s*=\s*\(\s*)([^,()]+)(\s*,)/,
+      "$11.0 / 255.0$3",
     );
-    const expectedSrgbSuffix = formatSrgbChannels([driftedR / 255, canvasG / 255, canvasB / 255]);
+    const expectedBlackSrgbSuffix = formatSrgbChannels([1 / 255, 0, 0]);
     expect(
       findBootColorMismatches({
         ...files,
         launchStoryboard: driftedStoryboard,
-        tauriLibRs: driftedLibRs,
+        tauriLibRs: driftedLaunchLibRs,
       }),
-      "Boot-color sync check must catch 1-step sRGB drift in LaunchScreen.storyboard and src-tauri/src/lib.rs",
+      "Boot-color sync check must catch 1-step sRGB drift in LaunchScreen.storyboard and LAUNCH_BG_RGB",
     ).toEqual([
-      `src-tauri/src/lib.rs chrome_bg_rgb(false) iPhone: expected ${canonical.canvas} (--bg-canvas), found ${expectedSrgbSuffix}`,
-      `src-tauri/gen/apple/LaunchScreen.storyboard backgroundColor: expected ${canonical.canvas} (--bg-canvas), found ${expectedSrgbSuffix}`,
+      `src-tauri/src/lib.rs LAUNCH_BG_RGB: expected ${UNIFIED_BOOT_SPLASH_HEX} (unified boot splash), found ${expectedBlackSrgbSuffix}`,
+      `src-tauri/gen/apple/LaunchScreen.storyboard backgroundColor: expected ${UNIFIED_BOOT_SPLASH_HEX} (unified boot splash), found ${expectedBlackSrgbSuffix}`,
     ]);
-    expect(driftedCanvasHex).not.toBe(canonical.canvas);
+
+    const driftedSplashFiles: BootColorFiles = {
+      ...files,
+      indexHtml: files.indexHtml.replace(
+        /(#ren-boot-splash\s*\{[^}]*\bbackground\s*:\s*)#[0-9a-fA-F]{3,6}/,
+        `$1${canonical.canvas}`,
+      ),
+      manifest: files.manifest
+        .replace(/"background_color"\s*:\s*"[^"]+"/, `"background_color": "${canonical.shell}"`)
+        .replace(/"theme_color"\s*:\s*"[^"]+"/, `"theme_color": "${canonical.shell}"`),
+      tauriConf: files.tauriConf.replace(
+        /"backgroundColor"\s*:\s*"[^"]+"/,
+        `"backgroundColor": "${canonical.canvas}"`,
+      ),
+      tauriLibRs: driftedLaunchLibRs,
+      launchStoryboard: driftedStoryboard,
+    };
+    expect(
+      findBootColorMismatches(driftedSplashFiles),
+      "Boot-color sync check must flag all 6 unified #000000 boot/splash slots when any drifts",
+    ).toHaveLength(6);
 
     expect(
       findBootColorMismatches({

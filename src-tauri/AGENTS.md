@@ -35,7 +35,7 @@ With that check and a web fallback, an older app keeps working. Raise `APP_NATIV
 
 ## iOS and iPadOS
 
-- The colors in `chrome_bg_rgb` (`src-tauri/src/lib.rs`) must match the web tokens, `src-tauri/tauri.conf.json`, and the launch screen, or the app flashes at launch. [DESIGN_SYSTEM.md](../docs/DESIGN_SYSTEM.md#color-and-signals) has the full list.
+- `LAUNCH_BG_RGB` (`src-tauri/src/lib.rs`) stays pure black `(0.0, 0.0, 0.0)` to match `#ren-boot-splash`, `src-tauri/tauri.conf.json`, and `LaunchScreen.storyboard` across both surfaces; `SHELL_BG_RGB` stays synced to `Slate` `--bg-shell` for macOS vibrancy. [DESIGN_SYSTEM.md](../docs/DESIGN_SYSTEM.md#color-and-signals) has the full list.
 - The form accessory bar and the iOS 26 scroll edge effects are hidden on purpose. The edge effects tint the chrome with Liquid Glass.
 - The app uses `UIScene` through `TaoSceneDelegate`, declared in `src-tauri/Info.ios.plist`.
 - Keyboard movement is animated natively in `src-tauri/src/keyboard.rs`.

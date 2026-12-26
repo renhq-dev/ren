@@ -79,18 +79,12 @@ fn dispatch_ios_wake(app: &AppHandle, reason: navigation::NativeWakeReason) -> b
 fn prepare_webview(webview: tauri::webview::PlatformWebview) {
     use objc2::rc::Retained;
     use objc2::runtime::{AnyObject, NSObjectProtocol};
-    use objc2::{MainThreadMarker, msg_send, sel};
-    use objc2_ui_kit::{
-        UIColor, UIDevice, UIScrollView, UIScrollViewContentInsetAdjustmentBehavior,
-        UIUserInterfaceIdiom, UIView,
-    };
+    use objc2::{msg_send, sel};
+    use objc2_ui_kit::{UIColor, UIScrollView, UIScrollViewContentInsetAdjustmentBehavior, UIView};
     let Some(view) = (unsafe { webview.inner().cast::<UIView>().as_ref() }) else {
         return;
     };
-    let is_pad = MainThreadMarker::new().is_some_and(|mtm| {
-        UIDevice::currentDevice(mtm).userInterfaceIdiom() == UIUserInterfaceIdiom::Pad
-    });
-    let (red, green, blue) = crate::chrome_bg_rgb(is_pad);
+    let (red, green, blue) = crate::LAUNCH_BG_RGB;
     let bg = UIColor::colorWithRed_green_blue_alpha(red, green, blue, 1.0);
     if let Some(window) = view.window() {
         window.setBackgroundColor(Some(&bg));
