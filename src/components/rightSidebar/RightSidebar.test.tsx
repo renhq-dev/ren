@@ -877,6 +877,8 @@ describe("RightSidebar", () => {
 
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
     expect(toggle().getAttribute("aria-controls")).toBeNull();
+    expect(toggle().firstElementChild?.textContent).toBe("Completed");
+    expect(toggle().lastElementChild?.hasAttribute("data-disclosure-chevron")).toBe(true);
     expect(findRow("Cache review")).toBeUndefined();
     expect(findRow("Subagent completed")).toBeUndefined();
 

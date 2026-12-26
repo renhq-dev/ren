@@ -186,13 +186,9 @@ function NavRow(props: NavRowProps) {
       onClick={(e) => onClick()(e)}
     >
       <span class={styles.gitLead}>
-        <Dynamic
-          component={props.icon}
-          size={14}
-          strokeWidth={1.85}
-          class={styles.gitIcon ?? ""}
-          aria-hidden="true"
-        />
+        <span class={styles.gitIcon} aria-hidden="true">
+          <Dynamic component={props.icon} size={14} strokeWidth={1.85} aria-hidden="true" />
+        </span>
         <span class={styles.gitLabel}>{props.label}</span>
       </span>
       <Show
@@ -209,7 +205,7 @@ function NavRow(props: NavRowProps) {
           </span>
         }
       >
-        {(trailing) => trailing()}
+        {(trailing) => <span class={styles.navTrailing}>{trailing()}</span>}
       </Show>
     </BaseButton>
   );
@@ -663,12 +659,14 @@ export function RightSidebar(props: RightSidebarProps) {
                           </span>
                           <span class={styles.metaVal}>{repo().label}</span>
                         </span>
-                        <ExternalLink
-                          size={13}
-                          strokeWidth={1.85}
-                          class={styles.navArrow ?? ""}
-                          aria-hidden="true"
-                        />
+                        <span class={styles.navTrailing}>
+                          <ExternalLink
+                            size={13}
+                            strokeWidth={1.85}
+                            class={styles.navArrow ?? ""}
+                            aria-hidden="true"
+                          />
+                        </span>
                       </a>
                     )}
                   </Show>
@@ -709,7 +707,7 @@ export function RightSidebar(props: RightSidebarProps) {
                     <ChevronRight
                       size={13}
                       strokeWidth={1.85}
-                      class={styles.navArrow ?? ""}
+                      class={`${styles.navArrow ?? ""} ${styles.navChevron ?? ""}`}
                       aria-hidden="true"
                     />
                   }
@@ -971,8 +969,8 @@ export function RightSidebar(props: RightSidebarProps) {
                     aria-controls={completedOpen() ? completedListId : undefined}
                     onClick={() => setCompletedOpen((open) => !open)}
                   >
-                    <DisclosureChevron open={completedOpen()} />
                     <span>{t("rightSidebar.subagents.completed")}</span>
+                    <DisclosureChevron open={completedOpen()} />
                   </BaseButton>
                   <Disclosure
                     id={completedListId}

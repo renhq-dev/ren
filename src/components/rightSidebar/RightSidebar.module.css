@@ -46,7 +46,10 @@
 
 .metaIcon {
   display: inline-flex;
-  margin-inline: 2px;
+  align-items: center;
+  justify-content: center;
+  width: var(--sidebar-icon-slot);
+  height: var(--sidebar-icon-slot);
   color: var(--text-muted);
   flex-shrink: 0;
 }
@@ -103,10 +106,10 @@
 .pathActions {
   display: flex;
   align-items: center;
-  gap: var(--gap-inline);
+  gap: var(--space-1);
   flex-shrink: 0;
   margin-left: calc(var(--gap-inline) - var(--gap-row));
-  margin-right: -7px;
+  margin-right: calc(-1 * var(--icon-btn-outset-xs));
 }
 
 .repoLead {
@@ -131,7 +134,11 @@
 }
 
 .gitIcon {
-  margin-inline: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--sidebar-icon-slot);
+  height: var(--sidebar-icon-slot);
   color: var(--text-muted);
   flex-shrink: 0;
 }
@@ -162,7 +169,7 @@
 
 .metaRow > .copyBtn {
   margin-left: calc(var(--gap-inline) - var(--gap-row));
-  margin-right: -7px;
+  margin-right: calc(-1 * var(--icon-btn-outset-xs));
 }
 
 @media (any-hover: none) {
@@ -261,11 +268,17 @@
 }
 
 .bgStop {
-  margin: -2px -5px -2px 0;
+  margin: -2px calc(-1 * var(--icon-btn-outset-xs)) -2px 0;
 }
 
 .bgStopArmed {
-  margin-right: -2px;
+  margin-right: 0;
+}
+
+.bgStopArmed::after {
+  content: "";
+  position: absolute;
+  inset: 0 calc(-1 * var(--icon-btn-outset-xs)) 0 0;
 }
 
 .bgIcon {
@@ -428,6 +441,19 @@
   flex-shrink: 1000;
 }
 
+.navTrailing {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.navChevron {
+  transform: translateX(3px);
+}
+
 .navArrow {
   flex-shrink: 0;
   color: var(--text-muted);
@@ -530,7 +556,6 @@
 
 .revealBtn {
   color: var(--copy-ink, var(--text-placeholder));
-  margin-right: -2px;
 }
 
 .revealError {
@@ -544,8 +569,8 @@
     min-height: 44px;
   }
 
-  .revealBtn {
-    margin-right: 12px;
+  .pathActions {
+    gap: var(--space-5);
   }
 }
 

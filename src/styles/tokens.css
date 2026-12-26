@@ -159,6 +159,7 @@
   --pad-popover-field: 10px;
   --pad-row-x: 10px;
   --sidebar-icon-slot: 18px;
+  --icon-btn-outset-xs: 6px;
   --pad-card-frame: var(--space-2);
   --pad-surface-x: var(--space-4);
   --pad-surface-y: var(--space-3);
