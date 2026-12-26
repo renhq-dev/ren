@@ -204,6 +204,7 @@ export type AcpSessionObserverEvent =
       restoration: "parent";
     })
   | Extract<ProviderEvent, { type: "session.config" }>
+  | Extract<ProviderEvent, { type: "session.usage" }>
   | Extract<ProviderEvent, { type: "timeline.item" }>
   | Extract<ProviderEvent, { type: "session.turn" }>
   | Extract<ProviderEvent, { type: "session.closed" }>;
@@ -229,12 +230,19 @@ export interface AcpSessionObserverContext extends AcpContext {
  * disrupt the parent ACP session or sibling observers.
  */
 export interface AcpSessionObserver {
+  onPromptStart?(prompt: {
+    turnId: string;
+    clientMessageId: string;
+    delivery: "auto" | "steer";
+    text: string;
+  }): void;
   onToolCall?(toolCall: AcpToolCallSnapshot): void;
+  onCompactionUpdate?(compaction: { id: string; status: "loading" | "completed" }): void;
   onTurnEnd?(outcome: {
     turnId: string;
     state: "completed" | "failed" | "canceled";
     error?: ProviderError;
-  }): void;
+  }): Promise<void> | void;
   /**
    * Called once during `session.open`, after any history replay settles and before `session.ready`.
    * Await setup or replay finalization that must finish before the first prompt can arrive.

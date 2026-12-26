@@ -732,6 +732,7 @@ class AcpRuntime {
   private lastUsage: ProviderUsage = {};
   private readonly effectiveLaunch?: ProviderLaunch;
   private readonly observers: AcpSessionObserver[] = [];
+  private replayedCompaction: { id: string; status: "loading" | "completed" } | null = null;
   private closeObserversPromise: Promise<void> | null = null;
   private observersClosed = false;
 
@@ -984,7 +985,17 @@ class AcpRuntime {
   ): void {
     if (!sessionCapabilities.includes("session.subsession")) return;
     this.initializeObservers(input, isLoadedReplay);
-    if (isLoadedReplay && this.observers.length > 0) this.replayToolCallsToObservers();
+    if (isLoadedReplay && this.observers.length > 0) {
+      this.replayToolCallsToObservers();
+      if (this.replayedCompaction) {
+        const compaction = this.replayedCompaction;
+        for (const observer of this.observers) {
+          this.runObserverSync("onCompactionUpdate", () =>
+            observer.onCompactionUpdate?.(compaction),
+          );
+        }
+      }
+    }
   }
 
   /**
@@ -1149,6 +1160,10 @@ class AcpRuntime {
       }
     }
     const prompt = toAcpPrompt(input.prompt);
+    const promptText = prompt
+      .filter((part) => part.type === "text")
+      .map((part) => part.text)
+      .join("\n");
     this.replayWindow = null;
     const turnId = `acp:${input.prompt.clientMessageId}`;
     this.fallbackChunkIds.clear();
@@ -1158,10 +1173,7 @@ class AcpRuntime {
       item: {
         type: "user_message",
         id: input.prompt.clientMessageId,
-        text: prompt
-          .filter((part) => part.type === "text")
-          .map((part) => part.text)
-          .join("\n"),
+        text: promptText,
         clientMessageId: input.prompt.clientMessageId,
       },
     });
@@ -1177,6 +1189,16 @@ class AcpRuntime {
       turnId,
       state: "started",
     });
+    for (const observer of this.observers) {
+      this.runObserverSync("onPromptStart", () =>
+        observer.onPromptStart?.({
+          turnId,
+          clientMessageId: input.prompt.clientMessageId,
+          delivery: "auto",
+          text: promptText,
+        }),
+      );
+    }
     const activePrompt: ActivePrompt = {
       turnId,
       settled: Promise.resolve(),
@@ -1203,7 +1225,7 @@ class AcpRuntime {
         if (state === "completed") {
           const turnFailure = this.evaluateTurnEnd(activePrompt, response.stopReason);
           if (turnFailure) {
-            this.finishPromptTurn(turnId, "failed", turnFailure.error);
+            await this.finishPromptTurnAsync(activePrompt, "failed", turnFailure.error);
             return undefined;
           }
         }
@@ -1211,14 +1233,14 @@ class AcpRuntime {
           await this.settleDeferredPrompt(activePrompt);
           return undefined;
         }
-        this.finishPromptTurn(turnId, state);
+        await this.finishPromptTurnAsync(activePrompt, state);
         return undefined;
       },
       async (error): Promise<void> => {
         await this.drainNotifications();
         activePrompt.wirePromptsInFlight -= 1;
         if (activePrompt.retired) return undefined;
-        this.finishPromptTurn(turnId, "failed", toProviderError(error));
+        await this.finishPromptTurnAsync(activePrompt, "failed", toProviderError(error));
         return undefined;
       },
     );
@@ -2184,17 +2206,25 @@ class AcpRuntime {
       return;
     }
     if (update.sessionUpdate === "compaction_update") {
-      if (update.status === "completed") this.pendingCompactions.delete(update.compactionId);
+      const status = update.status === "completed" ? "completed" : "loading";
+      if (status === "completed") this.pendingCompactions.delete(update.compactionId);
       else this.pendingCompactions.add(update.compactionId);
+      const compaction = { id: update.compactionId, status } as const;
+      if (this.replayWindow === "replay") this.replayedCompaction = compaction;
       this.emit({
         type: "timeline.item",
         sessionId: this.options.boundarySessionId,
         item: {
           type: "compaction",
           id: update.compactionId,
-          status: update.status === "completed" ? "completed" : "loading",
+          status,
         },
       });
+      for (const observer of this.observers) {
+        this.runObserverSync("onCompactionUpdate", () =>
+          observer.onCompactionUpdate?.(compaction),
+        );
+      }
       if (this.activePrompt?.deferred) this.scheduleDeferredSettle();
     }
   }
@@ -2445,7 +2475,27 @@ class AcpRuntime {
     ) {
       throw new Error(`ACP session observer cannot emit ${event.type} for the parent session`);
     }
-    for (const admitted of sessionTree.admit(event)) this.emit(admitted);
+    for (const admitted of sessionTree.admit(event)) {
+      if (
+        admitted.type === "session.usage" &&
+        admitted.sessionId === this.options.boundarySessionId
+      ) {
+        const nextUsage: ProviderUsage = { ...admitted.usage };
+        if (
+          nextUsage.contextWindowMaxTokens === undefined &&
+          this.lastUsage.contextWindowMaxTokens !== undefined
+        ) {
+          nextUsage.contextWindowMaxTokens = this.lastUsage.contextWindowMaxTokens;
+        }
+        if (nextUsage.contextWindowUsedTokens === undefined) {
+          delete nextUsage.contextWindowUsedTokens;
+        }
+        this.lastUsage = nextUsage;
+        this.emit({ ...admitted, usage: this.lastUsage });
+        continue;
+      }
+      this.emit(admitted);
+    }
   }
 
   private closeObservers(): Promise<void> | undefined {
@@ -2636,24 +2686,27 @@ class AcpRuntime {
     this.commandWaiter = null;
   }
 
-  private finishPromptTurn(
+  private preparePromptTurnEnd(
     turnId: string,
     state: "completed" | "failed" | "canceled",
     error?: ProviderError,
     options?: { preserveQualifyingOpenTools?: boolean; suppressTrailingToolEcho?: boolean },
-  ): void {
+  ): { turnId: string; state: "completed" | "failed" | "canceled"; error?: ProviderError } {
     this.fallbackChunkIds.clear();
     if (options?.suppressTrailingToolEcho) this.markOpenToolsCanceled();
     this.replacedOpenToolIds.clear();
     this.terminalizeTransientItems(state, options);
     this.finishTurnPermissions(turnId);
-    const outcome =
-      state === "failed"
-        ? { turnId, state, error: error ?? { message: "ACP turn failed" } }
-        : { turnId, state };
-    for (const observer of this.observers) {
-      this.runObserverSync("onTurnEnd", () => observer.onTurnEnd?.(outcome));
-    }
+    return state === "failed"
+      ? { turnId, state, error: error ?? { message: "ACP turn failed" } }
+      : { turnId, state };
+  }
+
+  private emitTurnEnd(
+    turnId: string,
+    state: "completed" | "failed" | "canceled",
+    error?: ProviderError,
+  ): void {
     if (state === "failed") {
       this.emit({
         type: "session.turn",
@@ -2670,6 +2723,35 @@ class AcpRuntime {
       turnId,
       state,
     });
+  }
+
+  private async finishPromptTurnAsync(
+    active: ActivePrompt,
+    state: "completed" | "failed" | "canceled",
+    error?: ProviderError,
+    options?: { preserveQualifyingOpenTools?: boolean; suppressTrailingToolEcho?: boolean },
+  ): Promise<void> {
+    const outcome = this.preparePromptTurnEnd(active.turnId, state, error, options);
+    if (this.observers.length > 0) {
+      await this.runObserverAsync("onTurnEnd", [...this.observers], (observer) =>
+        observer.onTurnEnd?.(outcome),
+      );
+    }
+    if (active.retired || this.retirementFinalized) return;
+    this.emitTurnEnd(active.turnId, state, error);
+  }
+
+  private finishPromptTurn(
+    turnId: string,
+    state: "completed" | "failed" | "canceled",
+    error?: ProviderError,
+    options?: { preserveQualifyingOpenTools?: boolean; suppressTrailingToolEcho?: boolean },
+  ): void {
+    const outcome = this.preparePromptTurnEnd(turnId, state, error, options);
+    for (const observer of this.observers) {
+      this.runObserverSync("onTurnEnd", () => observer.onTurnEnd?.(outcome));
+    }
+    this.emitTurnEnd(turnId, state, error);
   }
 
   private steerDeferredPrompt(input: Extract<ProviderInput, { type: "session.prompt" }>): void {
@@ -2693,6 +2775,10 @@ class AcpRuntime {
       this.finishTurnPermissions(active.turnId);
     }
     const prompt = toAcpPrompt(input.prompt);
+    const promptText = prompt
+      .filter((part) => part.type === "text")
+      .map((part) => part.text)
+      .join("\n");
     active.wirePromptsInFlight += 1;
     this.scheduleDeferredSettle();
     this.replayWindow = null;
@@ -2703,10 +2789,7 @@ class AcpRuntime {
       item: {
         type: "user_message",
         id: input.prompt.clientMessageId,
-        text: prompt
-          .filter((part) => part.type === "text")
-          .map((part) => part.text)
-          .join("\n"),
+        text: promptText,
         clientMessageId: input.prompt.clientMessageId,
       },
     });
@@ -2716,6 +2799,16 @@ class AcpRuntime {
       clientMessageId: input.prompt.clientMessageId,
       result: { type: "steer", turnId: active.turnId },
     });
+    for (const observer of this.observers) {
+      this.runObserverSync("onPromptStart", () =>
+        observer.onPromptStart?.({
+          turnId: active.turnId,
+          clientMessageId: input.prompt.clientMessageId,
+          delivery: "steer",
+          text: promptText,
+        }),
+      );
+    }
     const runSteer = async (): Promise<void> => {
       try {
         if (
@@ -2767,11 +2860,11 @@ class AcpRuntime {
     });
     if (this.closing || this.activeRetirement) return;
     if (outcome.type === "fail") {
-      this.finishPromptTurn(active.turnId, "failed", outcome.error);
+      await this.finishPromptTurnAsync(active, "failed", outcome.error);
       return;
     }
-    this.finishPromptTurn(
-      active.turnId,
+    await this.finishPromptTurnAsync(
+      active,
       outcome.type === "cancel" ? "canceled" : "completed",
       undefined,
       {

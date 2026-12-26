@@ -11126,6 +11126,199 @@ lines.on("line", (line) => {
       await connection.close();
     }
   });
+
+  it("delivers onPromptStart, onCompactionUpdate, awaits async onTurnEnd before session.turn, and resets parent usage while keeping contextWindowMaxTokens", async () => {
+    const executable = await fakeAcp(`
+const readline = require("node:readline");
+const lines = readline.createInterface({ input: process.stdin });
+const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+let promptCount = 0;
+lines.on("line", (line) => {
+  const message = JSON.parse(line);
+  if (message.method === "initialize") {
+    send({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: message.params.protocolVersion } });
+  } else if (message.method === "session/new") {
+    send({ jsonrpc: "2.0", id: message.id, result: { sessionId: "native-usage" } });
+  } else if (message.method === "session/prompt") {
+    promptCount += 1;
+    if (promptCount === 1) {
+      send({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: {
+          sessionId: "native-usage",
+          update: { sessionUpdate: "usage_update", used: 466075, size: 1048576 },
+        },
+      });
+      send({
+        jsonrpc: "2.0",
+        id: message.id,
+        result: { stopReason: "end_turn", usage: { inputTokens: 461040, outputTokens: 5035 } },
+      });
+    } else if (promptCount === 2) {
+      send({
+        jsonrpc: "2.0",
+        id: message.id,
+        result: { stopReason: "end_turn", usage: { inputTokens: 12000, outputTokens: 200 } },
+      });
+    } else {
+      send({
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: {
+          sessionId: "native-usage",
+          update: { sessionUpdate: "compaction_update", compactionId: "native-c1", status: "completed" },
+        },
+      });
+      send({ jsonrpc: "2.0", id: message.id, result: { stopReason: "end_turn" } });
+    }
+  } else if (message.method === "session/close") {
+    send({ jsonrpc: "2.0", id: message.id, result: {} });
+  }
+});
+`);
+    const startedPrompts: Array<{ turnId: string; delivery: string; text: string }> = [];
+    const seenCompactions: Array<{ id: string; status: string }> = [];
+    const transformer: AcpTransformer = {
+      createSessionObserver(context) {
+        return {
+          onPromptStart(prompt) {
+            startedPrompts.push({
+              turnId: prompt.turnId,
+              delivery: prompt.delivery,
+              text: prompt.text,
+            });
+          },
+          onCompactionUpdate(compaction) {
+            seenCompactions.push(compaction);
+          },
+          async onTurnEnd(outcome) {
+            if (outcome.turnId !== "acp:m1") return;
+            await new Promise((resolve) => setTimeout(resolve, 25));
+            context.emit({
+              type: "timeline.item",
+              sessionId: context.sessionId,
+              item: {
+                type: "compaction",
+                id: "obs-c1",
+                status: "completed",
+                trigger: "manual",
+                preTokens: 461040,
+              },
+            });
+            context.emit({
+              type: "session.usage",
+              sessionId: context.sessionId,
+              turnId: outcome.turnId,
+              usage: {},
+            });
+          },
+        };
+      },
+    };
+    const registration = runAcpProvider({
+      id: "observer-usage",
+      label: "Observer Usage",
+      command: [process.execPath, executable],
+      transformers: [transformer],
+    });
+    const connection = await registration.connect({
+      versions: [1],
+      capabilities: ["prompt.message", "prompt.command", "session.subsession"],
+    });
+    const events: ProviderEvent[] = [];
+    connection.onEvent((event) => events.push(event));
+    try {
+      await connection.send(openInput());
+      await waitForEvent(events, (event) => event.type === "session.ready");
+
+      await connection.send({
+        type: "session.prompt",
+        sessionId: "session-1",
+        prompt: {
+          clientMessageId: "m1",
+          delivery: "auto",
+          input: { type: "command", name: "compact", arguments: "" },
+        },
+      });
+      await waitForEvent(
+        events,
+        (event) =>
+          event.type === "session.turn" && event.turnId === "acp:m1" && event.state === "completed",
+      );
+
+      const compactionIndex = events.findIndex(
+        (event) => event.type === "timeline.item" && event.item.type === "compaction",
+      );
+      const usageResetIndex = events.findLastIndex(
+        (event) => event.type === "session.usage" && event.turnId === "acp:m1",
+      );
+      const turnCompletedIndex = events.findIndex(
+        (event) =>
+          event.type === "session.turn" && event.turnId === "acp:m1" && event.state === "completed",
+      );
+      expect(compactionIndex).toBeGreaterThan(-1);
+      expect(usageResetIndex).toBeGreaterThan(compactionIndex);
+      expect(turnCompletedIndex).toBeGreaterThan(usageResetIndex);
+      expect(events[usageResetIndex]).toEqual({
+        type: "session.usage",
+        sessionId: "session-1",
+        turnId: "acp:m1",
+        usage: { contextWindowMaxTokens: 1048576 },
+      });
+
+      await connection.send({
+        type: "session.prompt",
+        sessionId: "session-1",
+        prompt: {
+          clientMessageId: "m2",
+          delivery: "auto",
+          input: { type: "message", content: [{ type: "text", text: "after compact" }] },
+        },
+      });
+      await waitForEvent(
+        events,
+        (event) =>
+          event.type === "session.turn" && event.turnId === "acp:m2" && event.state === "completed",
+      );
+      const turn2Usage = events.findLast(
+        (event) => event.type === "session.usage" && event.turnId === "acp:m2",
+      );
+      expect(turn2Usage).toEqual({
+        type: "session.usage",
+        sessionId: "session-1",
+        turnId: "acp:m2",
+        usage: {
+          contextWindowMaxTokens: 1048576,
+          inputTokens: 12000,
+          outputTokens: 200,
+        },
+      });
+
+      await connection.send({
+        type: "session.prompt",
+        sessionId: "session-1",
+        prompt: {
+          clientMessageId: "m3",
+          delivery: "auto",
+          input: { type: "message", content: [{ type: "text", text: "native" }] },
+        },
+      });
+      await waitForEvent(
+        events,
+        (event) =>
+          event.type === "session.turn" && event.turnId === "acp:m3" && event.state === "completed",
+      );
+      expect(startedPrompts).toEqual([
+        { turnId: "acp:m1", delivery: "auto", text: "/compact" },
+        { turnId: "acp:m2", delivery: "auto", text: "after compact" },
+        { turnId: "acp:m3", delivery: "auto", text: "native" },
+      ]);
+      expect(seenCompactions).toEqual([{ id: "native-c1", status: "completed" }]);
+    } finally {
+      await connection.close();
+    }
+  });
 });
 
 describe("toolCallTimeline", () => {

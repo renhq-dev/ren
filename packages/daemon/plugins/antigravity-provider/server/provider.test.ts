@@ -7210,3 +7210,738 @@ it("prefers already observed PLANNER_RESPONSE model when waking a saved child wi
     await connection.close();
   }
 });
+
+describe("compaction feedback", () => {
+  function compactionItems(events: readonly ProviderEvent[], sessionId: string) {
+    return events.flatMap((event) =>
+      event.type === "timeline.item" &&
+      event.sessionId === sessionId &&
+      event.item.type === "compaction"
+        ? [event.item]
+        : [],
+    );
+  }
+
+  function usageEvents(events: readonly ProviderEvent[], sessionId: string) {
+    return events.flatMap((event) =>
+      event.type === "session.usage" && event.sessionId === sessionId ? [event.usage] : [],
+    );
+  }
+
+  it("emits loading, completed divider with preTokens, and clears stale contextWindowUsedTokens on bare /compact with zero subagents", async () => {
+    const { directory, launch } = await launchAgent(`
+      const { appendFileSync, mkdirSync } = require("node:fs");
+      const path = require("node:path");
+      const { createInterface } = require("node:readline");
+      const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
+      const update = (update) => send({ method: "session/update", params: { sessionId: "agy-compact-bare", update } });
+      const appDataDir = process.argv[process.argv.indexOf("--app-data-dir") + 1];
+      const transcript = path.join(appDataDir, "brain", "agy-compact-bare", ".system_generated", "logs", "transcript.jsonl");
+      const writeLines = (records) => {
+        mkdirSync(path.dirname(transcript), { recursive: true });
+        appendFileSync(transcript, records.map((r) => JSON.stringify(r) + "\\n").join(""));
+      };
+      let turn = 0;
+      createInterface({ input: process.stdin }).on("line", (line) => {
+        const message = JSON.parse(line);
+        if (message.method === "initialize") {
+          send({ id: message.id, result: { protocolVersion: 1 } });
+        } else if (message.method === "session/new") {
+          send({ id: message.id, result: { sessionId: "agy-compact-bare", modes: { currentModeId: "default", availableModes: [{ id: "default", name: "Default" }] } } });
+          update({ sessionUpdate: "available_commands_update", availableCommands: [{ name: "compact", description: "Compact context" }] });
+        } else if (message.method === "session/prompt") {
+          turn += 1;
+          if (turn === 1) {
+            writeLines([
+              { step_index: 10, type: "USER_INPUT", status: "DONE", content: "<USER_REQUEST>\\n/compact\\n</USER_REQUEST>" },
+              {
+                step_index: 11,
+                source: "SYSTEM",
+                type: "CHECKPOINT",
+                status: "DONE",
+                created_at: "2026-12-26T10:46:24Z",
+                input_tokens: 461040,
+                cache_read_tokens: 0,
+                output_tokens: 5035,
+                content: "# Resuming from a compaction\\nSummary",
+              },
+            ]);
+            setTimeout(() => {
+              update({ sessionUpdate: "usage_update", used: 466075, size: 1048576 });
+              send({
+                id: message.id,
+                result: { stopReason: "end_turn", usage: { inputTokens: 461040, outputTokens: 5035, cachedReadTokens: 0 } },
+              });
+            }, 320);
+          } else {
+            writeLines([
+              { step_index: 12, type: "USER_INPUT", status: "DONE", content: "<USER_REQUEST>\\nhello\\n</USER_REQUEST>" },
+              { step_index: 13, type: "PLANNER_RESPONSE", status: "DONE", content: "Hi after compaction" },
+            ]);
+            update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Hi after compaction" } });
+            update({ sessionUpdate: "usage_update", used: 33665, size: 1048576 });
+            send({ id: message.id, result: { stopReason: "end_turn" } });
+          }
+        } else if (message.method === "session/close") {
+          send({ id: message.id, result: {} });
+        }
+      });
+    `);
+    const appDataDir = path.join(directory, "agy-data");
+    const connection = await createAntigravityProvider().connect({
+      launch: { ...launch, args: [...launch.args, "--app-data-dir", appDataDir] },
+      versions: [1],
+      capabilities: ["prompt.message", "prompt.command", "session.subsession"],
+    });
+    const events: ProviderEvent[] = [];
+    connection.onEvent((event) => events.push(event));
+    try {
+      await connection.send({
+        type: "session.open",
+        requestId: "open-bare",
+        sessionId: "root-bare",
+        history: "skip",
+        config: { cwd: directory, env: {}, mcpServers: {}, settings: {}, persist: false },
+      });
+      await expect.poll(() => events.find(isSessionReady)).toBeDefined();
+
+      await connection.send({
+        type: "session.prompt",
+        sessionId: "root-bare",
+        prompt: {
+          clientMessageId: "c-bare-1",
+          delivery: "auto",
+          input: { type: "command", name: "compact", arguments: "" },
+        },
+      });
+      await expect.poll(() => events.find(turnEvent("root-bare", "completed", "acp:c-bare-1"))).toBeDefined();
+
+      const items = compactionItems(events, "root-bare");
+      expect(items).toEqual([
+        {
+          type: "compaction",
+          id: "root-bare:compaction:c-bare-1",
+          status: "loading",
+          trigger: "manual",
+        },
+        {
+          type: "compaction",
+          id: "root-bare:compaction:c-bare-1",
+          status: "completed",
+          trigger: "manual",
+          preTokens: 461040,
+        },
+      ]);
+      const turnDoneIdx = events.findIndex(turnEvent("root-bare", "completed", "acp:c-bare-1"));
+      const lastUsageBeforeTurnDone = events
+        .slice(0, turnDoneIdx)
+        .findLast((event) => event.type === "session.usage" && event.sessionId === "root-bare");
+      expect(lastUsageBeforeTurnDone).toEqual({
+        type: "session.usage",
+        sessionId: "root-bare",
+        turnId: "acp:c-bare-1",
+        usage: { contextWindowMaxTokens: 1048576 },
+      });
+
+      await connection.send({
+        type: "session.prompt",
+        sessionId: "root-bare",
+        prompt: {
+          clientMessageId: "c-bare-2",
+          delivery: "auto",
+          input: { type: "message", content: [{ type: "text", text: "hello" }] },
+        },
+      });
+      await expect.poll(() => events.find(turnEvent("root-bare", "completed", "acp:c-bare-2"))).toBeDefined();
+      expect(usageEvents(events, "root-bare").at(-1)).toMatchObject({
+        contextWindowUsedTokens: 33665,
+        contextWindowMaxTokens: 1048576,
+      });
+    } finally {
+      await connection.close();
+    }
+  });
+
+  it("handles /compact <message> and preserves the follow-up turn post-compaction usage", async () => {
+    const { directory, launch } = await launchAgent(`
+      const { appendFileSync, mkdirSync } = require("node:fs");
+      const path = require("node:path");
+      const { createInterface } = require("node:readline");
+      const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
+      const update = (update) => send({ method: "session/update", params: { sessionId: "agy-compact-msg", update } });
+      const appDataDir = process.argv[process.argv.indexOf("--app-data-dir") + 1];
+      const transcript = path.join(appDataDir, "brain", "agy-compact-msg", ".system_generated", "logs", "transcript.jsonl");
+      const writeLines = (records) => {
+        mkdirSync(path.dirname(transcript), { recursive: true });
+        appendFileSync(transcript, records.map((r) => JSON.stringify(r) + "\\n").join(""));
+      };
+      createInterface({ input: process.stdin }).on("line", (line) => {
+        const message = JSON.parse(line);
+        if (message.method === "initialize") {
+          send({ id: message.id, result: { protocolVersion: 1 } });
+        } else if (message.method === "session/new") {
+          send({ id: message.id, result: { sessionId: "agy-compact-msg", modes: { currentModeId: "default", availableModes: [{ id: "default", name: "Default" }] } } });
+          update({ sessionUpdate: "available_commands_update", availableCommands: [] });
+        } else if (message.method === "session/prompt") {
+          writeLines([
+            { step_index: 20, type: "USER_INPUT", status: "DONE", content: "<USER_REQUEST>\\n/compact summarize progress\\n</USER_REQUEST>" },
+            {
+              step_index: 21,
+              source: "SYSTEM",
+              type: "CHECKPOINT",
+              status: "DONE",
+              input_tokens: 100000,
+              cache_read_tokens: 250000,
+              output_tokens: 4000,
+              content: "# Resuming from a compaction",
+            },
+            { step_index: 22, type: "PLANNER_RESPONSE", status: "DONE", content: "Here is the summary." },
+          ]);
+          update({ sessionUpdate: "usage_update", used: 354000, size: 1048576 });
+          update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Here is the summary." } });
+          update({ sessionUpdate: "usage_update", used: 28400, size: 1048576 });
+          send({ id: message.id, result: { stopReason: "end_turn" } });
+        } else if (message.method === "session/close") {
+          send({ id: message.id, result: {} });
+        }
+      });
+    `);
+    const appDataDir = path.join(directory, "agy-data");
+    const connection = await createAntigravityProvider().connect({
+      launch: { ...launch, args: [...launch.args, "--app-data-dir", appDataDir] },
+      versions: [1],
+      capabilities: ["prompt.message", "session.subsession"],
+    });
+    const events: ProviderEvent[] = [];
+    connection.onEvent((event) => events.push(event));
+    try {
+      await connection.send({
+        type: "session.open",
+        requestId: "open-msg",
+        sessionId: "root-msg",
+        history: "skip",
+        config: { cwd: directory, env: {}, mcpServers: {}, settings: {}, persist: false },
+      });
+      await expect.poll(() => events.find(isSessionReady)).toBeDefined();
+
+      await connection.send({
+        type: "session.prompt",
+        sessionId: "root-msg",
+        prompt: {
+          clientMessageId: "c-msg-1",
+          delivery: "auto",
+          input: { type: "message", content: [{ type: "text", text: "/compact summarize progress" }] },
+        },
+      });
+      await expect.poll(() => events.find(turnEvent("root-msg", "completed", "acp:c-msg-1"))).toBeDefined();
+
+      expect(compactionItems(events, "root-msg")).toEqual([
+        {
+          type: "compaction",
+          id: "root-msg:compaction:c-msg-1",
+          status: "loading",
+          trigger: "manual",
+        },
+        {
+          type: "compaction",
+          id: "root-msg:compaction:c-msg-1",
+          status: "completed",
+          trigger: "manual",
+          preTokens: 350000,
+        },
+      ]);
+      expect(events.some(timelineAssistantText("root-msg", "Here is the summary."))).toBe(true);
+      expect(usageEvents(events, "root-msg").at(-1)).toMatchObject({
+        contextWindowUsedTokens: 28400,
+        contextWindowMaxTokens: 1048576,
+      });
+    } finally {
+      await connection.close();
+    }
+  });
+
+  it("emits auto-compaction mid-turn with preTokens, preserves post-compaction usage, and ignores child CHECKPOINT steps", async () => {
+    const { directory, launch } = await launchAgent(`
+      const { appendFileSync, mkdirSync } = require("node:fs");
+      const path = require("node:path");
+      const { createInterface } = require("node:readline");
+      const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
+      const update = (update) => send({ method: "session/update", params: { sessionId: "agy-auto", update } });
+      const appDataDir = process.argv[process.argv.indexOf("--app-data-dir") + 1];
+      const write = (convId, records) => {
+        const transcript = path.join(appDataDir, "brain", convId, ".system_generated", "logs", "transcript.jsonl");
+        mkdirSync(path.dirname(transcript), { recursive: true });
+        appendFileSync(transcript, records.map((r) => JSON.stringify(r) + "\\n").join(""));
+      };
+      createInterface({ input: process.stdin }).on("line", (line) => {
+        const message = JSON.parse(line);
+        if (message.method === "initialize") {
+          send({ id: message.id, result: { protocolVersion: 1 } });
+        } else if (message.method === "session/new") {
+          send({ id: message.id, result: { sessionId: "agy-auto", modes: { currentModeId: "default", availableModes: [{ id: "default", name: "Default" }] } } });
+          update({ sessionUpdate: "available_commands_update", availableCommands: [] });
+        } else if (message.method === "session/prompt") {
+          write("agy-auto", [
+            { step_index: 660, type: "USER_INPUT", status: "DONE", content: "<USER_REQUEST>\\nKeep working\\n</USER_REQUEST>" },
+            {
+              step_index: 661,
+              source: "SYSTEM",
+              type: "CHECKPOINT",
+              status: "DONE",
+              created_at: "2026-12-24T06:40:37Z",
+              input_tokens: 2808,
+              cache_read_tokens: 511259,
+              output_tokens: 5731,
+              content: "# Resuming from a compaction",
+            },
+          ]);
+          setTimeout(() => {
+            write("agy-auto", [
+              {
+                step_index: 662,
+                type: "PLANNER_RESPONSE",
+                status: "DONE",
+                tool_calls: [{ name: "invoke_subagent", args: { Role: '"Helper"', Prompt: '"Check"' } }],
+              },
+              {
+                step_index: 663,
+                type: "GENERIC",
+                status: "DONE",
+                content: 'Created the following subagent:\\n{"conversationId":"child-ckpt"}\\n',
+              },
+              { step_index: 664, type: "PLANNER_RESPONSE", status: "DONE", content: "All done" },
+            ]);
+            write("child-ckpt", [
+              {
+                step_index: 0,
+                source: "SYSTEM",
+                type: "CHECKPOINT",
+                status: "DONE",
+                input_tokens: 99999,
+                cache_read_tokens: 0,
+                content: "# Child compaction",
+              },
+              { step_index: 1, type: "PLANNER_RESPONSE", status: "DONE", content: "Child reply" },
+            ]);
+            update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "All done" } });
+            update({ sessionUpdate: "usage_update", used: 34200, size: 1048576 });
+            send({ id: message.id, result: { stopReason: "end_turn" } });
+          }, 320);
+        } else if (message.method === "session/close") {
+          send({ id: message.id, result: {} });
+        }
+      });
+    `);
+    const appDataDir = path.join(directory, "agy-data");
+    const connection = await createAntigravityProvider().connect({
+      launch: { ...launch, args: [...launch.args, "--app-data-dir", appDataDir] },
+      versions: [1],
+      capabilities: ["prompt.message", "session.subsession"],
+    });
+    const events: ProviderEvent[] = [];
+    connection.onEvent((event) => events.push(event));
+    try {
+      await connection.send({
+        type: "session.open",
+        requestId: "open-auto",
+        sessionId: "root-auto",
+        history: "skip",
+        config: { cwd: directory, env: {}, mcpServers: {}, settings: {}, persist: false },
+      });
+      await expect.poll(() => events.find(isSessionReady)).toBeDefined();
+
+      await connection.send({
+        type: "session.prompt",
+        sessionId: "root-auto",
+        prompt: {
+          clientMessageId: "auto-1",
+          delivery: "auto",
+          input: { type: "message", content: [{ type: "text", text: "Keep working" }] },
+        },
+      });
+      await expect.poll(() => events.find(turnEvent("root-auto", "completed", "acp:auto-1"))).toBeDefined();
+
+      expect(compactionItems(events, "root-auto")).toEqual([
+        {
+          type: "compaction",
+          id: "root-auto:compaction:step:661",
+          status: "completed",
+          trigger: "auto",
+          preTokens: 514067,
+        },
+      ]);
+      expect(compactionItems(events, "child-ckpt")).toEqual([]);
+      expect(usageEvents(events, "root-auto").at(-1)).toMatchObject({
+        contextWindowUsedTokens: 34200,
+        contextWindowMaxTokens: 1048576,
+      });
+    } finally {
+      await connection.close();
+    }
+  });
+
+  it("does not emit a bogus completed divider or reset usage when /compact is canceled or fails without a DONE CHECKPOINT", async () => {
+    const { directory, launch } = await launchAgent(`
+      const { appendFileSync, mkdirSync } = require("node:fs");
+      const path = require("node:path");
+      const { createInterface } = require("node:readline");
+      const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
+      const update = (update) => send({ method: "session/update", params: { sessionId: "agy-cancel", update } });
+      const appDataDir = process.argv[process.argv.indexOf("--app-data-dir") + 1];
+      const transcript = path.join(appDataDir, "brain", "agy-cancel", ".system_generated", "logs", "transcript.jsonl");
+      const writeLines = (records) => {
+        mkdirSync(path.dirname(transcript), { recursive: true });
+        appendFileSync(transcript, records.map((r) => JSON.stringify(r) + "\\n").join(""));
+      };
+      let turn = 0;
+      createInterface({ input: process.stdin }).on("line", (line) => {
+        const message = JSON.parse(line);
+        if (message.method === "initialize") {
+          send({ id: message.id, result: { protocolVersion: 1 } });
+        } else if (message.method === "session/new") {
+          send({ id: message.id, result: { sessionId: "agy-cancel", modes: { currentModeId: "default", availableModes: [{ id: "default", name: "Default" }] } } });
+          update({ sessionUpdate: "available_commands_update", availableCommands: [] });
+        } else if (message.method === "session/prompt") {
+          turn += 1;
+          if (turn === 1) {
+            update({ sessionUpdate: "usage_update", used: 300000, size: 1048576 });
+            send({ id: message.id, result: { stopReason: "end_turn" } });
+          } else if (turn === 2) {
+            writeLines([
+              { step_index: 5, type: "CHECKPOINT", status: "CANCELED", input_tokens: 300000 },
+            ]);
+            send({ id: message.id, result: { stopReason: "cancelled" } });
+          } else {
+            send({ id: message.id, error: { code: -32000, message: "compact failed" } });
+          }
+        } else if (message.method === "session/close") {
+          send({ id: message.id, result: {} });
+        }
+      });
+    `);
+    const appDataDir = path.join(directory, "agy-data");
+    const connection = await createAntigravityProvider().connect({
+      launch: { ...launch, args: [...launch.args, "--app-data-dir", appDataDir] },
+      versions: [1],
+      capabilities: ["prompt.message", "session.subsession"],
+    });
+    const events: ProviderEvent[] = [];
+    connection.onEvent((event) => events.push(event));
+    try {
+      await connection.send({
+        type: "session.open",
+        requestId: "open-cancel",
+        sessionId: "root-cancel",
+        history: "skip",
+        config: { cwd: directory, env: {}, mcpServers: {}, settings: {}, persist: false },
+      });
+      await expect.poll(() => events.find(isSessionReady)).toBeDefined();
+
+      await connection.send({
+        type: "session.prompt",
+        sessionId: "root-cancel",
+        prompt: {
+          clientMessageId: "warm-1",
+          delivery: "auto",
+          input: { type: "message", content: [{ type: "text", text: "warm up" }] },
+        },
+      });
+      await expect.poll(() => events.find(turnEvent("root-cancel", "completed", "acp:warm-1"))).toBeDefined();
+
+      await connection.send({
+        type: "session.prompt",
+        sessionId: "root-cancel",
+        prompt: {
+          clientMessageId: "cancel-compact",
+          delivery: "auto",
+          input: { type: "message", content: [{ type: "text", text: "/compact" }] },
+        },
+      });
+      await expect.poll(() => events.find(turnEvent("root-cancel", "canceled", "acp:cancel-compact"))).toBeDefined();
+
+      await connection.send({
+        type: "session.prompt",
+        sessionId: "root-cancel",
+        prompt: {
+          clientMessageId: "fail-compact",
+          delivery: "auto",
+          input: { type: "message", content: [{ type: "text", text: "/compact" }] },
+        },
+      });
+      await expect.poll(() => events.find(turnEvent("root-cancel", "failed", "acp:fail-compact"))).toBeDefined();
+
+      expect(compactionItems(events, "root-cancel")).toEqual([
+        {
+          type: "compaction",
+          id: "root-cancel:compaction:cancel-compact",
+          status: "loading",
+          trigger: "manual",
+        },
+        {
+          type: "compaction",
+          id: "root-cancel:compaction:fail-compact",
+          status: "loading",
+          trigger: "manual",
+        },
+      ]);
+      expect(usageEvents(events, "root-cancel")).toEqual([
+        { contextWindowUsedTokens: 300000, contextWindowMaxTokens: 1048576 },
+      ]);
+    } finally {
+      await connection.close();
+    }
+  });
+
+  it("skips historical CHECKPOINTs on history skip and replays them deterministically without resetting usage on history replay", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "paseo-antigravity-compact-"));
+    directories.push(directory);
+    const appDataDir = path.join(directory, "agy-data");
+    await writeTranscriptLines(appDataDir, "agy-root", [
+      { step_index: 1, type: "USER_INPUT", status: "DONE", content: "<USER_REQUEST>\n/compact\n</USER_REQUEST>" },
+      {
+        step_index: 2,
+        source: "SYSTEM",
+        type: "CHECKPOINT",
+        status: "DONE",
+        created_at: "2026-12-26T10:00:00Z",
+        input_tokens: 200000,
+        cache_read_tokens: 50000,
+        output_tokens: 3000,
+        content: "# Resuming",
+      },
+      { step_index: 3, type: "PLANNER_RESPONSE", status: "DONE", content: "After manual" },
+      {
+        step_index: 4,
+        source: "SYSTEM",
+        type: "CHECKPOINT",
+        input_tokens: 0,
+        cache_read_tokens: 0,
+        content: "# Auto without positive tokens",
+      },
+      { step_index: 5, type: "PLANNER_RESPONSE", status: "DONE", content: "After auto" },
+    ]);
+
+    const skipped = observeSubagents({ appDataDir, history: "skip" });
+    await skipped.observer.onReady?.();
+    expect(skipped.events).toEqual([]);
+    await skipped.observer.onClose?.();
+
+    const replayed = observeSubagents({ appDataDir, history: "replay" });
+    await replayed.observer.onReady?.();
+    expect(replayed.events).toEqual([
+      {
+        type: "timeline.item",
+        sessionId: OBSERVER_ROOT_SESSION,
+        timestamp: "2026-12-26T10:00:00Z",
+        item: {
+          type: "compaction",
+          id: `${OBSERVER_ROOT_SESSION}:compaction:step:2`,
+          status: "completed",
+          trigger: "manual",
+          preTokens: 250000,
+        },
+      },
+      {
+        type: "timeline.item",
+        sessionId: OBSERVER_ROOT_SESSION,
+        item: {
+          type: "compaction",
+          id: `${OBSERVER_ROOT_SESSION}:compaction:step:4`,
+          status: "completed",
+          trigger: "auto",
+        },
+      },
+    ]);
+    await replayed.observer.onClose?.();
+  });
+
+  it("suppresses observer compaction markers when native ACP compaction_update is observed", async () => {
+    const { directory, launch } = await launchAgent(`
+      const { appendFileSync, mkdirSync } = require("node:fs");
+      const path = require("node:path");
+      const { createInterface } = require("node:readline");
+      const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
+      const update = (update) => send({ method: "session/update", params: { sessionId: "agy-native-compact", update } });
+      const appDataDir = process.argv[process.argv.indexOf("--app-data-dir") + 1];
+      const transcript = path.join(appDataDir, "brain", "agy-native-compact", ".system_generated", "logs", "transcript.jsonl");
+      const writeLines = (records) => {
+        mkdirSync(path.dirname(transcript), { recursive: true });
+        appendFileSync(transcript, records.map((r) => JSON.stringify(r) + "\\n").join(""));
+      };
+      let turn = 0;
+      createInterface({ input: process.stdin }).on("line", (line) => {
+        const message = JSON.parse(line);
+        if (message.method === "initialize") {
+          send({ id: message.id, result: { protocolVersion: 1 } });
+        } else if (message.method === "session/new") {
+          send({ id: message.id, result: { sessionId: "agy-native-compact", modes: { currentModeId: "default", availableModes: [{ id: "default", name: "Default" }] } } });
+          update({ sessionUpdate: "available_commands_update", availableCommands: [] });
+        } else if (message.method === "session/prompt") {
+          turn += 1;
+          update({ sessionUpdate: "compaction_update", compactionId: "native-" + turn, status: "in_progress" });
+          writeLines([
+            {
+              step_index: turn * 10,
+              source: "SYSTEM",
+              type: "CHECKPOINT",
+              status: "DONE",
+              input_tokens: 150000,
+              cache_read_tokens: 0,
+              content: "# Resuming",
+            },
+          ]);
+          update({ sessionUpdate: "compaction_update", compactionId: "native-" + turn, status: "completed" });
+          send({ id: message.id, result: { stopReason: "end_turn" } });
+        } else if (message.method === "session/close") {
+          send({ id: message.id, result: {} });
+        }
+      });
+    `);
+    const appDataDir = path.join(directory, "agy-data");
+    const connection = await createAntigravityProvider().connect({
+      launch: { ...launch, args: [...launch.args, "--app-data-dir", appDataDir] },
+      versions: [1],
+      capabilities: ["prompt.message", "session.subsession"],
+    });
+    const events: ProviderEvent[] = [];
+    connection.onEvent((event) => events.push(event));
+    try {
+      await connection.send({
+        type: "session.open",
+        requestId: "open-native",
+        sessionId: "root-native",
+        history: "skip",
+        config: { cwd: directory, env: {}, mcpServers: {}, settings: {}, persist: false },
+      });
+      await expect.poll(() => events.find(isSessionReady)).toBeDefined();
+
+      await connection.send({
+        type: "session.prompt",
+        sessionId: "root-native",
+        prompt: {
+          clientMessageId: "n-1",
+          delivery: "auto",
+          input: { type: "message", content: [{ type: "text", text: "auto compact" }] },
+        },
+      });
+      await expect.poll(() => events.find(turnEvent("root-native", "completed", "acp:n-1"))).toBeDefined();
+
+      await connection.send({
+        type: "session.prompt",
+        sessionId: "root-native",
+        prompt: {
+          clientMessageId: "n-2",
+          delivery: "auto",
+          input: { type: "message", content: [{ type: "text", text: "/compact" }] },
+        },
+      });
+      await expect.poll(() => events.find(turnEvent("root-native", "completed", "acp:n-2"))).toBeDefined();
+
+      const completedCompactions = compactionItems(events, "root-native").filter(
+        (item) => item.status === "completed",
+      );
+      expect(completedCompactions).toEqual([
+        { type: "compaction", id: "native-1", status: "completed" },
+        { type: "compaction", id: "native-2", status: "completed" },
+      ]);
+      expect(
+        compactionItems(events, "root-native").some((item) => item.id.includes(":compaction:")),
+      ).toBe(false);
+    } finally {
+      await connection.close();
+    }
+  });
+
+  it("does not trigger loading compaction for non-/compact prompts or leak loading markers on --remote-agent", async () => {
+    const { directory, launch } = await launchAgent(`
+      const { createInterface } = require("node:readline");
+      const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
+      const update = (sessionId, update) => send({ method: "session/update", params: { sessionId, update } });
+      let sessionCounter = 0;
+      createInterface({ input: process.stdin }).on("line", (line) => {
+        const message = JSON.parse(line);
+        if (message.method === "initialize") {
+          send({ id: message.id, result: { protocolVersion: 1 } });
+        } else if (message.method === "session/new") {
+          sessionCounter += 1;
+          const sid = "agy-noncompact-" + sessionCounter;
+          send({ id: message.id, result: { sessionId: sid, modes: { currentModeId: "default", availableModes: [{ id: "default", name: "Default" }] } } });
+          update(sid, { sessionUpdate: "available_commands_update", availableCommands: [] });
+        } else if (message.method === "session/prompt") {
+          send({ id: message.id, result: { stopReason: "end_turn" } });
+        } else if (message.method === "session/close") {
+          send({ id: message.id, result: {} });
+        }
+      });
+    `);
+    const appDataDir = path.join(directory, "agy-data");
+    const localConn = await createAntigravityProvider().connect({
+      launch: { ...launch, args: [...launch.args, "--app-data-dir", appDataDir] },
+      versions: [1],
+      capabilities: ["prompt.message", "session.subsession"],
+    });
+    const localEvents: ProviderEvent[] = [];
+    localConn.onEvent((event) => localEvents.push(event));
+    try {
+      await localConn.send({
+        type: "session.open",
+        requestId: "open-local",
+        sessionId: "root-local",
+        history: "skip",
+        config: { cwd: directory, env: {}, mcpServers: {}, settings: {}, persist: false },
+      });
+      await expect.poll(() => localEvents.find(isSessionReady)).toBeDefined();
+
+      for (const [id, text] of [
+        ["nc-1", "/compacting"],
+        ["nc-2", "explain /compact"],
+      ] as const) {
+        await localConn.send({
+          type: "session.prompt",
+          sessionId: "root-local",
+          prompt: {
+            clientMessageId: id,
+            delivery: "auto",
+            input: { type: "message", content: [{ type: "text", text }] },
+          },
+        });
+        await expect.poll(() => localEvents.find(turnEvent("root-local", "completed", `acp:${id}`))).toBeDefined();
+      }
+      expect(compactionItems(localEvents, "root-local")).toEqual([]);
+    } finally {
+      await localConn.close();
+    }
+
+    const remoteConn = await createAntigravityProvider().connect({
+      launch: { ...launch, args: [...launch.args, "--remote-agent"] },
+      versions: [1],
+      capabilities: ["prompt.message", "session.subsession"],
+    });
+    const remoteEvents: ProviderEvent[] = [];
+    remoteConn.onEvent((event) => remoteEvents.push(event));
+    try {
+      await remoteConn.send({
+        type: "session.open",
+        requestId: "open-remote",
+        sessionId: "root-remote",
+        history: "skip",
+        config: { cwd: directory, env: {}, mcpServers: {}, settings: {}, persist: false },
+      });
+      await expect.poll(() => remoteEvents.find(isSessionReady)).toBeDefined();
+
+      await remoteConn.send({
+        type: "session.prompt",
+        sessionId: "root-remote",
+        prompt: {
+          clientMessageId: "rem-1",
+          delivery: "auto",
+          input: { type: "message", content: [{ type: "text", text: "/compact" }] },
+        },
+      });
+      await expect.poll(() => remoteEvents.find(turnEvent("root-remote", "completed", "acp:rem-1"))).toBeDefined();
+      expect(compactionItems(remoteEvents, "root-remote")).toEqual([]);
+    } finally {
+      await remoteConn.close();
+    }
+  });
+});

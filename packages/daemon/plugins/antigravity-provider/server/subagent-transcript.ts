@@ -24,6 +24,7 @@ const MESSAGE_TIMESTAMP_RE = /\btimestamp=([^\s\]]+)/;
 const SYSTEM_MESSAGE_CONTENT_RE =
   /content=([\s\S]*?)(?:\r?\n<\/SYSTEM_MESSAGE>|<\/SYSTEM_MESSAGE>|$)/;
 const USER_REQUEST_RE = /<USER_REQUEST>\r?\n?([\s\S]*?)\r?\n?<\/USER_REQUEST>/;
+const MANUAL_COMPACT_RE = /^\/compact(?:\s|$)/;
 
 export const createdSubagentSchema = z.object({
   conversationId: z.string().min(1),
@@ -56,6 +57,9 @@ export interface RawTranscriptStep {
   error?: unknown;
   model?: unknown;
   tool_calls?: unknown;
+  input_tokens?: unknown;
+  cache_read_tokens?: unknown;
+  output_tokens?: unknown;
 }
 
 export function buildToolCallItem(params: {
@@ -426,6 +430,22 @@ export function parseManagedSubagentsList(
 export function extractUserInputText(content: string): string {
   const match = USER_REQUEST_RE.exec(content);
   return (match ? match[1]! : content).trim();
+}
+
+export function isManualCompactPrompt(text: string): boolean {
+  return MANUAL_COMPACT_RE.test(text.trimStart());
+}
+
+function finiteNonNegativeNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+export function extractCheckpointPreTokens(step: RawTranscriptStep): number | undefined {
+  const inputTokens = finiteNonNegativeNumber(step.input_tokens);
+  const cacheReadTokens = finiteNonNegativeNumber(step.cache_read_tokens);
+  if (inputTokens === null && cacheReadTokens === null) return undefined;
+  const total = (inputTokens ?? 0) + (cacheReadTokens ?? 0);
+  return Number.isFinite(total) && total > 0 ? total : undefined;
 }
 
 export function extractSystemMessageBody(content: string): string {

@@ -177,6 +177,16 @@ Each note has one home, and other docs link to it instead of repeating it.
 - **Guard:** none
 - **Removable when:** GitHub `macos-latest` acquires `Rust` runs consistently without 15-minute capacity timeouts.
 
+## Harnesses
+
+### Antigravity compaction markers and context usage reset from `CHECKPOINT` steps
+- **Symptom:** `agy 1.6.4` executes manual `/compact` and auto-compaction without emitting ACP `compaction_update`, and sends a `usage_update` carrying the checkpoint summarization call's pre-compaction token total, leaving the timeline silent and the composer context ring stuck at pre-compaction fill.
+- **Upstream:** none linked
+- **Workaround:** `AcpSessionObserver` adds `session.usage`, `onPromptStart`, `onCompactionUpdate`, and awaited `onTurnEnd`, and `AntigravitySubagentObserver` emits a loading compaction item for `/compact` prompts, settles root `CHECKPOINT` transcript steps into completed compaction items with `preTokens = input_tokens + cache_read_tokens`, clears stale `contextWindowUsedTokens` while preserving `contextWindowMaxTokens` when no post-compaction `PLANNER_RESPONSE` follows, and suppresses synthesized compaction once native ACP `compaction_update` is observed.
+- **Files:** `packages/daemon/packages/plugin/src/server/acp.ts`, `packages/daemon/packages/plugin/src/server/acp-internal/connection.ts`, `packages/daemon/plugins/antigravity-provider/server/subagents.ts`, `packages/daemon/plugins/antigravity-provider/server/subagent-transcript.ts`
+- **Guard:** `packages/daemon/packages/plugin/src/server/acp.test.ts`, `packages/daemon/plugins/antigravity-provider/server/provider.test.ts`
+- **Removable when:** `agy` emits native ACP `compaction_update` with `preTokens` on manual and auto-compaction and stops leaving `usage_update` at pre-compaction fill after bare `/compact`.
+
 ## Known Limits
 
 - **File rewinds** don't undo side effects of shell commands.

@@ -511,15 +511,26 @@ describe("ACP session observer SDK boundary", () => {
             title: context.nativeSessionId,
           };
           context.emit(childOpened);
+          context.emit({
+            type: "session.usage",
+            sessionId: context.sessionId,
+            usage: {},
+          });
           // @ts-expect-error observer session.opened must set restoration: "parent"
           context.emit({ type: "session.opened", sessionId: "c", parentSessionId: context.sessionId, capabilities: [], restoration: "core", cwd: context.cwd });
           // @ts-expect-error observer session.opened requires parentSessionId
           context.emit({ type: "session.opened", sessionId: "c", capabilities: [], restoration: "parent", cwd: context.cwd });
           return {
+            onPromptStart(prompt) {
+              void prompt.text;
+            },
             onToolCall(snapshot) {
               void snapshot.id;
             },
-            onTurnEnd(outcome) {
+            onCompactionUpdate(compaction) {
+              void compaction.status;
+            },
+            async onTurnEnd(outcome) {
               void outcome.state;
             },
             async onReady() {},
