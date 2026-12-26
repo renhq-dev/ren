@@ -2113,12 +2113,7 @@ class AcpRuntime {
       return;
     }
     if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") {
-      if (this.replayWindow === null && update.sessionUpdate === "tool_call") {
-        this.suppressStaleCompactionUsage = false;
-        await this.flushObserversBeforeTimelineOutput();
-        if (this.closing) return;
-      }
-      this.reduceToolCall(update, wireSeq);
+      await this.reduceToolCall(update, wireSeq);
       return;
     }
     if (update.sessionUpdate === "plan") {
@@ -2363,10 +2358,10 @@ class AcpRuntime {
     return undefined;
   }
 
-  private reduceToolCall(
+  private async reduceToolCall(
     update: Extract<SessionUpdate, { sessionUpdate: "tool_call" | "tool_call_update" }>,
     wireSeq: number,
-  ): void {
+  ): Promise<void> {
     if (update.status === "completed" || update.status === "failed") {
       this.dropToolPermission(update.toolCallId);
     }
@@ -2395,6 +2390,11 @@ class AcpRuntime {
         publishedToolRow: false,
       });
       return;
+    }
+    if (this.replayWindow === null && update.sessionUpdate === "tool_call") {
+      this.suppressStaleCompactionUsage = false;
+      await this.flushObserversBeforeTimelineOutput();
+      if (this.closing) return;
     }
     const replacement = this.transformToolCallTimeline(snapshot, context);
     if (replacement !== undefined) {

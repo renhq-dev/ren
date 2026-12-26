@@ -8146,16 +8146,29 @@ describe("compaction feedback", () => {
             ]);
             update({ sessionUpdate: "usage_update", used: 225000, size: 1048576 });
             send({ id: message.id, result: { stopReason: "end_turn" } });
+            setTimeout(() => {
+              update({
+                sessionUpdate: "tool_call",
+                toolCallId: "11111111-2222-3333-4444-555555555555:child-call-1",
+                name: "run_command",
+                title: "Child tool",
+                status: "in_progress",
+                rawInput: { CommandLine: "echo child" },
+              });
+              update({ sessionUpdate: "usage_update", used: 466075, size: 1048576 });
+            }, 10);
           } else {
             writeLines([
               { step_index: 7, source: "SYSTEM", type: "CHECKPOINT", status: "DONE", input_tokens: 333000, cache_read_tokens: 0, content: "# Steer 2" },
             ]);
-            send({ id: message.id, result: { stopReason: "end_turn" } });
             setTimeout(() => {
-              update({ sessionUpdate: "tool_call_update", toolCallId: "bg-1", status: "completed" });
-              update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done" } });
-              update({ sessionUpdate: "usage_update", used: 20000, size: 1048576 });
-            }, 30);
+              send({ id: message.id, result: { stopReason: "end_turn" } });
+              setTimeout(() => {
+                update({ sessionUpdate: "tool_call_update", toolCallId: "bg-1", status: "completed" });
+                update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done" } });
+                update({ sessionUpdate: "usage_update", used: 20000, size: 1048576 });
+              }, 30);
+            }, 40);
           }
         } else if (message.method === "session/close") {
           send({ id: message.id, result: {} });
@@ -8261,14 +8274,17 @@ describe("compaction feedback", () => {
           preTokens: 333000,
         },
       ]);
+      const usages = usageEvents(events, "root-steer");
+      const firstClearIdx = usages.findIndex(
+        (usage) =>
+          usage.contextWindowMaxTokens === 1048576 &&
+          usage.contextWindowUsedTokens === undefined,
+      );
+      expect(firstClearIdx).toBeGreaterThan(-1);
       expect(
-        usageEvents(events, "root-steer").some(
-          (usage) =>
-            usage.contextWindowMaxTokens === 1048576 &&
-            usage.contextWindowUsedTokens === undefined,
-        ),
-      ).toBe(true);
-      expect(usageEvents(events, "root-steer").at(-1)).toMatchObject({
+        usages.slice(firstClearIdx).some((usage) => usage.contextWindowUsedTokens === 466075),
+      ).toBe(false);
+      expect(usages.at(-1)).toMatchObject({
         contextWindowUsedTokens: 20000,
         contextWindowMaxTokens: 1048576,
       });
