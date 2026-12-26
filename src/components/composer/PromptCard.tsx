@@ -33,9 +33,12 @@ import {
   canSubmitAnswers,
   describePrompt,
   EMPTY_ANSWER,
+  formatAlwaysAllowScopeParts,
   promptActions,
   readPlanText,
   readQuestions,
+  segmentPlanMarkdown,
+  type PlanSegment,
   type PromptAnswer,
   type PromptQuestion,
   type PromptRequest,
@@ -43,7 +46,6 @@ import {
 import { createDelayedPending } from "../../lib/pending";
 import { haptic } from "../../lib/platform/platform";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
-import { parseMessageSegments } from "../../lib/timeline/segments";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { CodeBlock } from "../timeline/CodeBlock";
 import { Markdown } from "../ui/Markdown";
@@ -78,39 +80,6 @@ interface PromptBodyProps {
   onRespond: PromptCardProps["onRespond"];
 }
 
-type PlanSegment =
-  | { kind: "markdown"; key: string; text: string }
-  | { kind: "code"; key: string; lang: string; code: string };
-
-function segmentPlanMarkdown(text: string): PlanSegment[] {
-  const out: PlanSegment[] = [];
-  let mdParts: string[] = [];
-  let mdIndex = 0;
-
-  const flushMarkdown = () => {
-    if (mdParts.length === 0) return;
-    out.push({ kind: "markdown", key: `md:${mdIndex++}`, text: mdParts.join("\n\n") });
-    mdParts = [];
-  };
-
-  for (const seg of parseMessageSegments(text)) {
-    if (seg.kind === "code") {
-      flushMarkdown();
-      out.push({ kind: "code", key: seg.key, lang: seg.lang, code: seg.code });
-    } else if (seg.kind === "markdown") {
-      mdParts.push(seg.text);
-    } else if (seg.kind === "image") {
-      mdParts.push(`![${seg.alt}](${seg.src})`);
-    } else if (seg.kind === "visual") {
-      mdParts.push(`[${seg.title}](file://${encodeURI(seg.path)})`);
-    } else {
-      mdParts.push(`[${seg.caption || seg.src}](${seg.src})`);
-    }
-  }
-  flushMarkdown();
-  return out;
-}
-
 function reconcileAnswer(question: PromptQuestion, answer: PromptAnswer): PromptAnswer {
   const validOptions = new Set(question.options.map((option) => option.label));
   const selected = answer.selected.filter((label) => validOptions.has(label));
@@ -126,11 +95,14 @@ function PromptBody(props: PromptBodyProps) {
   const planText = createMemo(() => readPlanText(request()));
   const planSegments = createMemo(() => {
     const text = planText();
-    return text ? segmentPlanMarkdown(text) : [];
+    return text ? segmentPlanMarkdown(text, Boolean(props.hostId)) : [];
   });
   const summary = createMemo(() => describePrompt(request(), props.cwd));
   const actions = createMemo(() => promptActions(request()));
-  const alwaysScope = createMemo(() => actions().find((action) => action.scope)?.scope);
+  const alwaysScopeParts = createMemo(() => {
+    const entries = actions().find((action) => action.scopeEntries?.length)?.scopeEntries;
+    return entries ? formatAlwaysAllowScopeParts(entries) : [];
+  });
   const description = createMemo(() =>
     questions().length === 0 && !planText() ? summary().description : null,
   );
@@ -300,7 +272,7 @@ function PromptBody(props: PromptBodyProps) {
                           <Markdown
                             compact
                             segment
-                            text={(seg() as Extract<PlanSegment, { kind: "markdown" }>).text}
+                            blocks={(seg() as Extract<PlanSegment, { kind: "markdown" }>).blocks}
                             listCode={(block) => <CodeBlock lang={block.lang} code={block.code} />}
                             hostId={props.hostId}
                             readFile={props.readFile}
@@ -312,22 +284,26 @@ function PromptBody(props: PromptBodyProps) {
                 </div>
               </div>
             </Show>
-            <Show when={alwaysScope()}>
-              {(scope) => (
-                <div
-                  ref={(el) =>
-                    attachScrollFade(el, {
-                      observeMutations: false,
-                      focusLabel: t("composer.prompt.alwaysAllowScopeLabel"),
-                    })
-                  }
-                  class={styles.scope}
-                  data-selectable="true"
-                  translate="no"
-                >
-                  {t("composer.prompt.alwaysAllowCovers", { scope: scope() })}
-                </div>
-              )}
+            <Show when={alwaysScopeParts().length > 0}>
+              <div
+                ref={(el) =>
+                  attachScrollFade(el, {
+                    observeMutations: false,
+                    focusLabel: t("composer.prompt.alwaysAllowScopeLabel"),
+                  })
+                }
+                class={styles.scope}
+                data-selectable="true"
+                translate="no"
+              >
+                <Index each={alwaysScopeParts()}>
+                  {(part) => (
+                    <Show when={part().translate} fallback={part().text}>
+                      <span translate="yes">{part().text}</span>
+                    </Show>
+                  )}
+                </Index>
+              </div>
             </Show>
             <div class={styles.footer}>
               <Keyed each={actions()} by={(action) => action.id}>

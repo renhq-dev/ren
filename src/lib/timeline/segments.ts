@@ -1,9 +1,12 @@
 import { Lexer, type Token, type Tokens } from "marked";
 import { fileBaseName, parseFileHref, resolveVideoSrc } from "../links";
 
-export type MessageSegment =
+export type MarkdownCodeSegment =
   | { kind: "markdown"; key: string; text: string }
-  | { kind: "code"; key: string; lang: string; code: string }
+  | { kind: "code"; key: string; lang: string; code: string };
+
+export type MessageSegment =
+  | MarkdownCodeSegment
   | { kind: "visual"; key: string; title: string; path: string }
   | { kind: "image"; key: string; alt: string; src: string }
   | { kind: "video"; key: string; caption: string; src: string };
@@ -186,8 +189,9 @@ function canStillChangeKind(line: string): boolean {
   );
 }
 
-export function parseMessageSegments(
+function parseSegments(
   text: string,
+  splitMedia: boolean,
   shownWhileStreaming?: readonly MessageSegment[],
 ): MessageSegment[] {
   const lines = text.split("\n");
@@ -260,44 +264,46 @@ export function parseMessageSegments(
       continue;
     }
 
-    const trimmedLine = line.trim();
-    const visualMatch = VISUAL_LINE_RE.exec(trimmedLine);
-    if (visualMatch?.[1] !== undefined && visualMatch[2] !== undefined) {
-      flushMarkdown();
-      segments.push({
-        kind: "visual",
-        key: `visual:${segIndex++}:${visualMatch[2]}`,
-        title: visualMatch[1],
-        path: decodeFilePath(visualMatch[2]),
-      });
-      i++;
-      continue;
-    }
+    if (splitMedia) {
+      const trimmedLine = line.trim();
+      const visualMatch = VISUAL_LINE_RE.exec(trimmedLine);
+      if (visualMatch?.[1] !== undefined && visualMatch[2] !== undefined) {
+        flushMarkdown();
+        segments.push({
+          kind: "visual",
+          key: `visual:${segIndex++}:${visualMatch[2]}`,
+          title: visualMatch[1],
+          path: decodeFilePath(visualMatch[2]),
+        });
+        i++;
+        continue;
+      }
 
-    const videoMatch = matchVideoLine(trimmedLine);
-    if (videoMatch) {
-      flushMarkdown();
-      segments.push({
-        kind: "video",
-        key: `video:${segIndex++}:${videoMatch.href}`,
-        caption: videoMatch.caption,
-        src: videoMatch.src,
-      });
-      i++;
-      continue;
-    }
+      const videoMatch = matchVideoLine(trimmedLine);
+      if (videoMatch) {
+        flushMarkdown();
+        segments.push({
+          kind: "video",
+          key: `video:${segIndex++}:${videoMatch.href}`,
+          caption: videoMatch.caption,
+          src: videoMatch.src,
+        });
+        i++;
+        continue;
+      }
 
-    const imageMatch = IMAGE_LINE_RE.exec(trimmedLine);
-    if (imageMatch?.[1] !== undefined && imageMatch[2] !== undefined) {
-      flushMarkdown();
-      segments.push({
-        kind: "image",
-        key: `img:${segIndex++}:${imageMatch[2]}`,
-        alt: imageMatch[1],
-        src: imageMatch[2],
-      });
-      i++;
-      continue;
+      const imageMatch = IMAGE_LINE_RE.exec(trimmedLine);
+      if (imageMatch?.[1] !== undefined && imageMatch[2] !== undefined) {
+        flushMarkdown();
+        segments.push({
+          kind: "image",
+          key: `img:${segIndex++}:${imageMatch[2]}`,
+          alt: imageMatch[1],
+          src: imageMatch[2],
+        });
+        i++;
+        continue;
+      }
     }
 
     pushMarkdown(line);
@@ -310,6 +316,19 @@ export function parseMessageSegments(
     if (last && !shownWhileStreaming.some((seg) => seg.key === last.key)) segments.pop();
   }
   return segments;
+}
+
+export function parseMessageSegments(
+  text: string,
+  shownWhileStreaming?: readonly MessageSegment[],
+): MessageSegment[] {
+  return parseSegments(text, true, shownWhileStreaming);
+}
+
+export function parseMarkdownCodeSegments(text: string): MarkdownCodeSegment[] {
+  return parseSegments(text, false).filter(
+    (seg): seg is MarkdownCodeSegment => seg.kind === "markdown" || seg.kind === "code",
+  );
 }
 
 function sameSegment(a: MessageSegment, b: MessageSegment): boolean {

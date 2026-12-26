@@ -989,11 +989,94 @@ describe("PromptCard responses", () => {
       (el) => el.textContent?.includes("Always allow covers"),
     )!;
     expect(scope.getAttribute("translate")).toBe("no");
+    expect(scope.textContent).toBe("Always allow covers Bash(pnpm run verify) for this session");
+    const translatableParts = [...scope.querySelectorAll<HTMLElement>('[translate="yes"]')].map(
+      (el) => el.textContent,
+    );
+    expect(translatableParts).toEqual(["Always allow covers ", " for this session"]);
+    expect(translatableParts.join("")).not.toContain("Bash(pnpm run verify)");
 
     const copyBtn = document.body.querySelector<HTMLButtonElement>('button[aria-label="Copy"]')!;
     expect(copyBtn).not.toBeNull();
     copyBtn.click();
     await Promise.resolve();
     expect(writeText).toHaveBeenCalledWith("pnpm run verify");
+  });
+
+  it("preserves local video links, encoded visual paths, and cross-fence reference links in plan reviews", () => {
+    const richPlan: PromptRequest = {
+      id: "perm-plan-links",
+      provider: "claude",
+      name: "ExitPlanMode",
+      kind: "plan",
+      input: {
+        plan: [
+          "See [the guide][guide].",
+          "",
+          "[Demo](file:///tmp/demo.mp4)",
+          "",
+          '[Flow](file:///tmp/plan%231.html "visual")',
+          "",
+          "```ts",
+          "const ready = true;",
+          "```",
+          "",
+          "[guide]: https://example.org/guide",
+        ].join("\n"),
+      },
+      metadata: {
+        planText: [
+          "See [the guide][guide].",
+          "",
+          "[Demo](file:///tmp/demo.mp4)",
+          "",
+          '[Flow](file:///tmp/plan%231.html "visual")',
+          "",
+          "```ts",
+          "const ready = true;",
+          "```",
+          "",
+          "[guide]: https://example.org/guide",
+        ].join("\n"),
+      },
+    };
+    dispose = render(
+      () => (
+        <PromptCard
+          threadId="t"
+          hostId={null}
+          readFile={null}
+          cwd={null}
+          threads={[]}
+          requests={[richPlan]}
+          disabled={false}
+          onRespond={() => Promise.resolve()}
+        />
+      ),
+      document.body,
+    );
+
+    const guideLink = document.body.querySelector<HTMLAnchorElement>(
+      'a[href="https://example.org/guide"]',
+    );
+    expect(guideLink?.textContent).toBe("the guide");
+
+    const fileButtons = [
+      ...document.body.querySelectorAll<HTMLButtonElement>("button.ren-file-link"),
+    ].map((btn) => ({ text: btn.textContent, path: btn.getAttribute("data-file-path") }));
+    expect(fileButtons).toEqual([
+      { text: "Demo", path: "/tmp/demo.mp4" },
+      { text: "Flow", path: "/tmp/plan#1.html" },
+    ]);
+
+    expect(
+      document.body.querySelector<HTMLButtonElement>('button[aria-label="Copy ts code"]'),
+    ).not.toBeNull();
+
+    const planRegion = document.body.querySelector<HTMLElement>(
+      '[role="region"][aria-label="Plan preview"]',
+    )!;
+    const segmentContainer = planRegion.firstElementChild!;
+    expect(segmentContainer.children).toHaveLength(2);
   });
 });

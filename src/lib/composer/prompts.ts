@@ -2,8 +2,24 @@ import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
 import type { PlainMessageKey } from "../i18n/generated/types.ts";
 import { t } from "../i18n/runtime";
 import { readRecord } from "../records";
+import { extractMarkdownLinks, renderMarkdownBlocks } from "../timeline/markdown";
+import { parseMarkdownCodeSegments } from "../timeline/segments";
 
 export type PromptRequest = RenAgent["pendingPermissions"][number];
+
+export type PlanSegment =
+  | { kind: "markdown"; key: string; blocks: string[] }
+  | { kind: "code"; key: string; lang: string; code: string };
+
+export interface PromptScopeEntry {
+  rules: string;
+  destination: string | null;
+}
+
+export interface PromptScopePart {
+  text: string;
+  translate: boolean;
+}
 
 interface PromptSummary {
   title: string;
@@ -14,7 +30,7 @@ interface PromptSummary {
 interface PromptAction {
   id: string;
   label: string;
-  scope?: string;
+  scopeEntries?: readonly PromptScopeEntry[];
   variant: "primary" | "secondary" | "ghost";
   response: RenAgentPermissionResponse;
 }
@@ -352,6 +368,71 @@ function describeRule(rule: unknown): string {
   return content ? `${tool}(${content})` : tool;
 }
 
+export function segmentPlanMarkdown(text: string, remote: boolean): PlanSegment[] {
+  const docLinks = extractMarkdownLinks(text);
+  const links = Object.keys(docLinks).length > 0 ? docLinks : undefined;
+  const out: PlanSegment[] = [];
+  for (const seg of parseMarkdownCodeSegments(text)) {
+    if (seg.kind === "code") {
+      out.push(seg);
+      continue;
+    }
+    const blocks = renderMarkdownBlocks(seg.text, { remote, ...(links ? { links } : {}) });
+    if (blocks.length > 0) {
+      out.push({ kind: "markdown", key: seg.key, blocks });
+    }
+  }
+  return out;
+}
+
+const SCOPE_PLACEHOLDER = "\uE000";
+const RULES_PLACEHOLDER = "\uE001";
+const RULE_SCOPE_SPLIT_RE = /(\uE000|\uE001)/;
+
+export function formatAlwaysAllowScopeParts(
+  entries: readonly PromptScopeEntry[],
+): PromptScopePart[] {
+  if (entries.length === 0) return [];
+  const raw: PromptScopePart[] = [];
+  const push = (text: string, translate: boolean) => {
+    if (!text) return;
+    const prev = raw.at(-1);
+    if (prev?.translate === translate) {
+      prev.text += text;
+    } else {
+      raw.push({ text, translate });
+    }
+  };
+
+  const covers = t("composer.prompt.alwaysAllowCovers", { scope: SCOPE_PLACEHOLDER });
+  const splitAt = covers.indexOf(SCOPE_PLACEHOLDER);
+  const before = splitAt === -1 ? covers : covers.slice(0, splitAt);
+  const after = splitAt === -1 ? "" : covers.slice(splitAt + 1);
+  push(before, true);
+
+  entries.forEach((entry, index) => {
+    if (index > 0) push(", ", true);
+    if (entry.rules && entry.destination) {
+      const pattern = t("composer.prompt.ruleWithScope", {
+        rules: RULES_PLACEHOLDER,
+        scope: SCOPE_PLACEHOLDER,
+      });
+      for (const piece of pattern.split(RULE_SCOPE_SPLIT_RE)) {
+        if (piece === RULES_PLACEHOLDER) push(entry.rules, false);
+        else if (piece === SCOPE_PLACEHOLDER) push(entry.destination, true);
+        else push(piece, true);
+      }
+    } else if (entry.rules) {
+      push(entry.rules, false);
+    } else if (entry.destination) {
+      push(entry.destination, true);
+    }
+  });
+
+  push(after, true);
+  return raw;
+}
+
 export function promptActions(request: PromptRequest): PromptAction[] {
   if (request.actions && request.actions.length > 0) {
     const primary =
@@ -372,23 +453,19 @@ export function promptActions(request: PromptRequest): PromptAction[] {
   const rules = (request.suggestions ?? []).filter(
     (s) => s.type === "addRules" && s.behavior === "allow" && Array.isArray(s.rules),
   );
+  const scopeEntries: PromptScopeEntry[] = rules
+    .map((s) => ({
+      rules: (s.rules as unknown[]).map(describeRule).filter(Boolean).join(", "),
+      destination: formatRuleDestination(String(s.destination)),
+    }))
+    .filter((entry) => entry.rules || entry.destination);
   const always: PromptAction[] =
     rules.length > 0
       ? [
           {
             id: "always",
             label: t("composer.prompt.action.alwaysAllow"),
-            scope: rules
-              .map((s) => {
-                const ruleText = (s.rules as unknown[]).map(describeRule).join(", ");
-                const scopeText = formatRuleDestination(String(s.destination));
-                if (ruleText && scopeText) {
-                  return t("composer.prompt.ruleWithScope", { rules: ruleText, scope: scopeText });
-                }
-                return ruleText || scopeText || "";
-              })
-              .filter(Boolean)
-              .join(", "),
+            scopeEntries,
             variant: "ghost",
             response: { behavior: "allow", updatedPermissions: rules },
           },

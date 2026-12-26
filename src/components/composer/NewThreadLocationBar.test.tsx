@@ -11,6 +11,7 @@ import {
 import { buildNewThreadCatalog } from "../../lib/locations/locationCatalog";
 import type { NewWorktreeOptions } from "../../lib/locations/worktreeOptions";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
+import { setLocale } from "../../lib/i18n/runtime";
 import { NewThreadLocationBar } from "./NewThreadLocationBar";
 import { stubMatchMedia } from "../../test/domStubs";
 
@@ -1679,5 +1680,61 @@ describe("NewThreadLocationBar", () => {
     press("Escape");
     openTarget();
     expect(hostSelectTrigger()).not.toBeNull();
+  });
+
+  it("middle-truncates and protects base branch tokens in New worktree and branch-off rows while keeping locale framing translatable", async () => {
+    stubAnimate();
+    const defaultBase = "release/2026-q4-platform-hardening";
+    const customBase = "release/2026-q4-custom-hotfix";
+    try {
+      dispose = render(
+        () => (
+          <NewThreadLocationBar
+            catalog={grouped}
+            location={{ kind: "worktree", projectId: "ren", label: "ren" }}
+            chosenLocation={{ kind: "worktree", projectId: "ren", label: "ren" }}
+            worktreeOptions={{ mode: "branch-off", baseBranch: customBase }}
+            draftWorktreeOptions={{ mode: "branch-off", baseBranch: customBase }}
+            defaultBaseBranch={() => defaultBase}
+            host={OFFLINE_HOST}
+            connected
+            isMobile={false}
+            onSelectLocation={() => {}}
+          />
+        ),
+        document.body,
+      );
+
+      openTarget();
+      const newWtRow = row("New worktree");
+      expect(newWtRow.textContent).toContain(`from ${defaultBase}`);
+      const defaultBranchEl = newWtRow.querySelector<HTMLElement>(
+        `[translate="no"][data-tooltip="${defaultBase}"][data-tooltip-overflow="true"]`,
+      );
+      expect(defaultBranchEl).not.toBeNull();
+      expect(defaultBranchEl!.parentElement?.getAttribute("translate")).toBeNull();
+      expect(defaultBranchEl!.parentElement?.textContent).toBe(`from ${defaultBase}`);
+
+      const customRow = row("From branch or PR…");
+      expect(customRow.textContent).toContain(`from ${customBase}`);
+      const customBranchEl = customRow.querySelector<HTMLElement>(
+        `[translate="no"][data-tooltip="${customBase}"][data-tooltip-overflow="true"]`,
+      );
+      expect(customBranchEl).not.toBeNull();
+      expect(customBranchEl!.parentElement?.getAttribute("translate")).toBeNull();
+      expect(customBranchEl!.parentElement?.textContent).toBe(`from ${customBase}`);
+
+      await setLocale("ja");
+      const jaDialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      const jaBranchEl = jaDialog.querySelector<HTMLElement>(
+        `[translate="no"][data-tooltip="${defaultBase}"]`,
+      );
+      expect(jaBranchEl).not.toBeNull();
+      expect(jaBranchEl!.parentElement?.textContent).toBe(`${defaultBase} から`);
+      expect(jaBranchEl!.nextElementSibling?.textContent).toBe(" から");
+      expect(jaBranchEl!.nextElementSibling?.getAttribute("translate")).toBeNull();
+    } finally {
+      await setLocale("en");
+    }
   });
 });

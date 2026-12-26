@@ -91,7 +91,7 @@
 .codeFrame {
   display: flex;
   flex-direction: row;
-  align-items: flex-start;
+  align-items: stretch;
   min-height: calc(var(--text-sm) * var(--text-sm-leading) + 2 * var(--pad-compact-y) + 2px);
   margin: 10px var(--pad-surface-x) 0;
   border-radius: var(--radius-md);
@@ -126,6 +126,7 @@
 
 .codeCopy {
   flex-shrink: 0;
+  align-self: flex-start;
   margin: 4px 5px 4px 0;
 }
 

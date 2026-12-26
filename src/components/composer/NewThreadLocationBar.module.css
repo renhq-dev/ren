@@ -454,6 +454,21 @@
   transition: opacity var(--dur-press) var(--ease-out);
 }
 
+.rowAsideFrom {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.rowAsideAffix {
+  flex: 0 0 auto;
+  white-space: pre;
+}
+
+.rowAsideBranch {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 .rowBehind {
   flex-shrink: 0;
   color: var(--warn);

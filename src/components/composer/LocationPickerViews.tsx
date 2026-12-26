@@ -45,10 +45,19 @@ import styles from "./NewThreadLocationBar.module.css";
 type ProjectList = ReturnType<typeof buildProjectList>;
 type WorktreeList = NonNullable<ReturnType<typeof buildWorktreeList>>;
 
+const BASE_PLACEHOLDER = "\uE000";
+
+function splitFromBaseTemplate(template: string): [string, string] {
+  const index = template.indexOf(BASE_PLACEHOLDER);
+  if (index === -1) return [template, ""];
+  return [template.slice(0, index), template.slice(index + 1)];
+}
+
 interface PickRowProps {
   icon: JSX.Element;
   title: string;
-  aside?: string;
+  aside?: string | undefined;
+  fromBase?: string | undefined;
   behind?: string;
   middleTitle?: boolean;
   middleAside?: boolean;
@@ -60,6 +69,11 @@ interface PickRowProps {
 }
 
 function PickRow(props: PickRowProps) {
+  const fromBaseParts = createMemo(() =>
+    props.fromBase
+      ? splitFromBaseTemplate(t("locations.worktree.fromBase", { base: BASE_PLACEHOLDER }))
+      : null,
+  );
   return (
     <BaseButton
       aria-current={props.selected ? "true" : undefined}
@@ -88,18 +102,39 @@ function PickRow(props: PickRowProps) {
             class={`${rows.rowLabel} ${styles.rowTitle}`}
           />
         </Show>
-        <Show when={props.aside}>
-          {(aside) => (
-            <Show
-              when={props.middleAside}
-              fallback={
-                <span class={styles.rowAside} data-tooltip={aside()} data-tooltip-overflow="true">
-                  {aside()}
-                </span>
-              }
-            >
-              <MiddleTruncate text={aside()} tooltip class={styles.rowAside} />
+        <Show
+          when={props.fromBase}
+          fallback={
+            <Show when={props.aside}>
+              {(aside) => (
+                <Show
+                  when={props.middleAside}
+                  fallback={
+                    <span
+                      class={styles.rowAside}
+                      data-tooltip={aside()}
+                      data-tooltip-overflow="true"
+                    >
+                      {aside()}
+                    </span>
+                  }
+                >
+                  <MiddleTruncate text={aside()} tooltip class={styles.rowAside} />
+                </Show>
+              )}
             </Show>
+          }
+        >
+          {(base) => (
+            <span class={`${styles.rowAside} ${styles.rowAsideFrom}`}>
+              <Show when={fromBaseParts()?.[0]}>
+                {(prefix) => <span class={styles.rowAsideAffix}>{prefix()}</span>}
+              </Show>
+              <MiddleTruncate text={base()} tooltip class={styles.rowAsideBranch} />
+              <Show when={fromBaseParts()?.[1]}>
+                {(suffix) => <span class={styles.rowAsideAffix}>{suffix()}</span>}
+              </Show>
+            </span>
           )}
         </Show>
         <Show when={props.behind}>
@@ -341,6 +376,7 @@ interface LocationPlacesColumnProps {
   browseLabel: string;
   browseChoice: ProjectChoice | null;
   inBrowse: boolean;
+  defaultBase: string | null;
   customWorktree: boolean;
   worktrees: WorktreeList | null;
   query: string;
@@ -400,6 +436,14 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
     const mainSelected = createMemo(() =>
       isChoiceSelected(list().main, props.location, props.catalog.hostId ?? null),
     );
+    const customFromBase = createMemo(() => {
+      const options = props.draftWorktreeOptions;
+      if (!props.customWorktree || !options) return undefined;
+      if (options.mode === "branch-off" && !options.branchName && options.baseBranch) {
+        return options.baseBranch;
+      }
+      return undefined;
+    });
     const customLabel = createMemo(() => {
       const options = props.draftWorktreeOptions;
       return props.customWorktree && options ? describeWorktreeChoice(options) : "";
@@ -417,7 +461,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
         <PickRow
           icon={kindIcon("worktree")}
           title={list().newWorktree.title}
-          aside={list().newWorktree.aside}
+          fromBase={props.defaultBase || undefined}
           selected={newSelected()}
           onClick={() => props.onPick(list().newWorktree.location, newSelected())}
         />
@@ -436,7 +480,8 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
             <GitBranch size={14} strokeWidth={1.85} class={`${rows.rowIcon} ${styles.rowIcon}`} />
           }
           title={t("composer.location.fromBranchOrPr")}
-          aside={customLabel()}
+          aside={customFromBase() ? undefined : customLabel()}
+          fromBase={customFromBase()}
           middleAside={customAsideIsBranch()}
           selected={props.customWorktree}
           drill

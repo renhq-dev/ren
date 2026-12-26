@@ -542,6 +542,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       browseLabel={browseLabel()}
       browseChoice={browseChoice()}
       inBrowse={inBrowse()}
+      defaultBase={baseFor(browseId())}
       customWorktree={customWorktree()}
       worktrees={worktrees()}
       query={query()}

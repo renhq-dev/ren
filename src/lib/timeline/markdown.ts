@@ -1,4 +1,4 @@
-import { marked, Renderer, type Token, type Tokens, type TokensList } from "marked";
+import { Lexer, marked, Renderer, type Token, type Tokens, type TokensList } from "marked";
 import DOMPurify, {
   type Config as DOMPurifyConfig,
   type DOMPurify as DOMPurifyInstance,
@@ -683,9 +683,16 @@ export function markdownCacheStats(): {
   };
 }
 
+export type MarkdownLinks = TokensList["links"];
+
 interface RenderMarkdownOptions {
   remote?: boolean;
   streaming?: boolean;
+  links?: MarkdownLinks | undefined;
+}
+
+export function extractMarkdownLinks(markdown: string): MarkdownLinks {
+  return marked.lexer(markdown).links;
 }
 
 export interface StreamingMarkdownState {
@@ -888,6 +895,15 @@ export function renderMarkdownBlocks(markdown: string, options?: RenderMarkdownO
   const locale = i18n().locale;
   const remote = Boolean(options?.remote);
   const streaming = Boolean(options?.streaming);
+  const sharedLinks = options?.links;
+  if (sharedLinks && Object.keys(sharedLinks).length > 0) {
+    const lexer = new Lexer(marked.defaults);
+    lexer.tokens.links = Object.assign(Object.create(null) as MarkdownLinks, sharedLinks);
+    const tokens = lexer.lex(markdown);
+    const meaningful = tokens.filter((t) => t.type !== "space" && t.type !== "def");
+    if (meaningful.length === 0) return [];
+    return renderTokenList(meaningful, tokens.links, remote);
+  }
   const docKey = `${locale}\0${remote ? "r\0" : ""}${markdown}`;
   const cachedDoc = docBlocksCache.get(docKey);
   if (cachedDoc !== undefined) return cachedDoc;
