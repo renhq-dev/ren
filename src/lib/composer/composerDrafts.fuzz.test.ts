@@ -634,14 +634,15 @@ describe("composerDrafts property and stateful fuzz", () => {
           } else if (action === 4) {
             const ids = new Set<string>();
             const prevRejectedId = draft.rejectedSend?.messageId;
-            const prevFailedId = draft.failedSend?.messageId;
+            const prevLeaves = draft.failedSend
+              ? (draft.failedSend.entries ?? [draft.failedSend])
+              : [];
             if (prevRejectedId && rng.bool(0.7)) ids.add(prevRejectedId);
-            if (prevFailedId && rng.bool(0.7)) ids.add(prevFailedId);
+            for (const leaf of prevLeaves) {
+              if (leaf.messageId && rng.bool(0.6)) ids.add(leaf.messageId);
+            }
             if (rng.bool(0.3)) ids.add("unrelated-id");
             const rejectedConfirmed = Boolean(prevRejectedId && ids.has(prevRejectedId));
-            const hadAnyConfirmedFailed =
-              Boolean(prevFailedId && ids.has(prevFailedId)) ||
-              Boolean(prevRejectedId && ids.has(prevRejectedId));
             const wasRestoredIntoDraft = Boolean(draft.rejectedSend?.restoredIntoDraft);
             draft = reconcileConfirmedSend(draft, ids);
             trace.push(`reconcile(${ids.size})`);
@@ -652,11 +653,29 @@ describe("composerDrafts property and stateful fuzz", () => {
                 `reconcileConfirmedSend lost unconfirmed user draft text`,
               );
             }
-            if (prevFailedText && !hadAnyConfirmedFailed) {
+            const nextLeaves = draft.failedSend
+              ? (draft.failedSend.entries ?? [draft.failedSend])
+              : [];
+            for (const leaf of prevLeaves) {
+              if (leaf.messageId && ids.has(leaf.messageId)) {
+                assertInvariant(
+                  nextLeaves.every((entry) => entry.messageId !== leaf.messageId),
+                  ctx,
+                  `reconcileConfirmedSend kept confirmed failedSend entry ${leaf.messageId}`,
+                );
+              } else if (leaf.text.trim()) {
+                assertInvariant(
+                  (draft.failedSend?.text ?? "").includes(leaf.text.trim()),
+                  ctx,
+                  `reconcileConfirmedSend lost unconfirmed failedSend entry text`,
+                );
+              }
+            }
+            if (nextLeaves.some((entry) => entry.messageId !== undefined)) {
               assertInvariant(
-                (draft.failedSend?.text ?? "").includes(prevFailedText),
+                Boolean(draft.failedSend?.messageId),
                 ctx,
-                `reconcileConfirmedSend lost unconfirmed failedSend text`,
+                `merged failedSend with reconcilable entries lacked top-level messageId`,
               );
             }
           } else {
@@ -785,6 +804,14 @@ describe("composerDrafts property and stateful fuzz", () => {
     );
     expect(afterSecondFailWithNewDraft.text).toBe("third prompt");
     expect(afterSecondFailWithNewDraft.failedSend?.text).toBe("first prompt @Alpha\nsecond prompt");
+    expect(afterSecondFailWithNewDraft.failedSend?.messageId).toBe("m-a");
+    const afterDraftEdit: ThreadDraft = {
+      ...afterSecondFailWithNewDraft,
+      text: "third prompt edited",
+      rejectedSend: null,
+    };
+    expect(afterDraftEdit.failedSend?.messageId).toBe("m-a");
+    expect(reconcileConfirmedSend(afterDraftEdit, new Set(["m-b"])).failedSend).toEqual(failedA);
     const recoveredAll = restoreFailedSend(afterSecondFailWithNewDraft);
     expect(recoveredAll.text).toBe("first prompt @Alpha\nsecond prompt\nthird prompt");
     assertValidMentions(recoveredAll.text, recoveredAll.mentions, "double-reject-nonempty");

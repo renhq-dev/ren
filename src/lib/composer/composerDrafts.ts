@@ -214,11 +214,13 @@ function combineFailedSends(entries: readonly FailedSendSnapshot[]): FailedSendS
     images.push(...next.images);
     attachments = mergeQueueAttachments(attachments, next.attachments);
   }
+  const messageId = entries.find((entry) => entry.messageId !== undefined)?.messageId;
   return {
     text: combined.text,
     mentions: combined.mentions,
     images,
     attachments,
+    ...(messageId !== undefined ? { messageId } : {}),
     entries,
   };
 }
