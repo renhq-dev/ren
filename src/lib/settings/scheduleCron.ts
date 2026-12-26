@@ -69,8 +69,12 @@ function parseCronField(source: string, min: number, max: number): number[] | nu
     const start = isWildcard ? min : Number(match[2]);
     const end = isWildcard ? max : Number(endMatch ?? match[2]);
     if (start < min || end > max || start > end) return null;
-    const step = stepMatch === undefined ? 1 : Number(stepMatch);
-    if (!Number.isSafeInteger(step) || (stepMatch !== undefined && String(step) !== stepMatch)) {
+    const step = stepMatch === undefined ? 1 : Number.parseInt(stepMatch, 10);
+    if (
+      !Number.isInteger(step) ||
+      step <= 0 ||
+      (stepMatch !== undefined && String(step) !== stepMatch)
+    ) {
       return null;
     }
     for (let value = start; value <= end; value += step) values.add(value);
@@ -613,10 +617,10 @@ export function describeCronPreview(
 }
 
 export function isValidTimeZone(timeZone: string): boolean {
-  if (!timeZone) return false;
+  if (!timeZone || /^[+-]/.test(timeZone)) return false;
   try {
-    dateFormat(GREGORIAN_LATIN_LOCALE, { timeZone });
-    return true;
+    const resolved = dateFormat(GREGORIAN_LATIN_LOCALE, { timeZone }).resolvedOptions().timeZone;
+    return !/^[+-]/.test(resolved);
   } catch {
     return false;
   }

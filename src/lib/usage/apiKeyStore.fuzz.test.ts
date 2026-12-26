@@ -822,11 +822,15 @@ describe("apiKeyStore quota-window and out-of-quota fuzz", () => {
       dispose();
     }
 
+    let saveCalledOnA = false;
     const hostAGate = Promise.withResolvers<HarnessKeyView>();
     const hostA = {
       admin: {
         invokePluginRpc: async (_p: string, method: string) => {
-          if (method === "save") return hostAGate.promise;
+          if (method === "save") {
+            saveCalledOnA = true;
+            return hostAGate.promise;
+          }
           return { hasKey: true, hint: "…AAA1", mode: "subscription", keySince: null };
         },
       } as DaemonRpcClient,
@@ -860,6 +864,8 @@ describe("apiKeyStore quota-window and out-of-quota fuzz", () => {
       await drain();
       expect(store.view()?.hint).toBe("…AAA1");
       const saveOnA = store.saveKey("AIzaHostA");
+      await drainMicrotasks();
+      expect(saveCalledOnA).toBe(true);
       setClient(hostB);
       await drain();
       expect(store.view()).toEqual({
@@ -869,16 +875,105 @@ describe("apiKeyStore quota-window and out-of-quota fuzz", () => {
         keySince: null,
       });
       hostAGate.resolve({ hasKey: true, hint: "…AAA2", mode: "subscription", keySince: null });
-      await saveOnA;
+      await expect(saveOnA).rejects.toThrow("Not connected to the primary host.");
       expect(store.view()).toEqual({
         hasKey: false,
         hint: null,
         mode: "subscription",
         keySince: null,
       });
+      const cancelledBeforeStart = store.saveKey("AIzaQueued");
+      setClient(hostA);
+      await expect(cancelledBeforeStart).rejects.toThrow("Not connected to the primary host.");
     } finally {
       store.dispose();
       disposeStore();
+    }
+
+    const planGateA = Promise.withResolvers<readonly ApiKeyThread[]>();
+    let hostBMode: HarnessKeyMode = "subscription";
+    const hostBModeCalls: HarnessKeyMode[] = [];
+    const planHostA = {
+      admin: {
+        invokePluginRpc: async () => ({
+          hasKey: true,
+          hint: "…PLA1",
+          mode: "subscription",
+          keySince: null,
+        }),
+      } as DaemonRpcClient,
+    };
+    const planHostB = {
+      admin: {
+        invokePluginRpc: async (_p: string, method: string, raw: unknown) => {
+          const input = raw as { mode?: HarnessKeyMode };
+          if (method === "mode" && input.mode) {
+            hostBModeCalls.push(input.mode);
+            hostBMode = input.mode;
+            return {
+              hasKey: true,
+              hint: "…PLB1",
+              mode: hostBMode,
+              keySince: hostBMode === "key" ? "2026-12-18T11:30:00.000Z" : null,
+              changed: true,
+            };
+          }
+          return {
+            hasKey: true,
+            hint: "…PLB1",
+            mode: hostBMode,
+            keySince: null,
+          };
+        },
+      } as DaemonRpcClient,
+    };
+    const [planClient, setPlanClient] = createSignal<{ admin: DaemonRpcClient } | null>(planHostA);
+    let planListCalls = 0;
+    const {
+      store: planStore,
+      modeSwitch: planModeSwitch,
+      dispose: disposePlan,
+    } = createRoot((d) => {
+      const store = createAntigravityKeyStore({
+        client: planClient,
+        connected: () => true,
+        listThreads: () => {
+          planListCalls++;
+          if (planListCalls === 1) return planGateA.promise;
+          return Promise.resolve([makeThread("antigravity", "t-b1", "running")]);
+        },
+        threads: () => [makeThread("antigravity", "t-b1", "running")],
+        reports: () => [],
+        refreshThread: async () => {},
+        updateThreadLabels: async () => {},
+        refreshUsage: () => {},
+        sendText: async () => {},
+      });
+      const modeSwitch = createModeSwitch(store, { harnessLabel: "Antigravity" });
+      return { store, modeSwitch, dispose: d };
+    });
+    try {
+      await drain();
+      const staleReq = planModeSwitch.request("key");
+      await drainMicrotasks();
+      setPlanClient(planHostB);
+      await drain();
+      planGateA.resolve([]);
+      await staleReq;
+      expect(hostBModeCalls).toEqual([]);
+      expect(hostBMode).toBe("subscription");
+      expect(planModeSwitch.pending()).toBeNull();
+
+      await planModeSwitch.request("key");
+      expect(planModeSwitch.pending()).toEqual({ target: "key", restart: 1, busy: 1 });
+      setPlanClient(planHostA);
+      await drain();
+      expect(planModeSwitch.pending()).toBeNull();
+      await planModeSwitch.confirm();
+      expect(hostBModeCalls).toEqual([]);
+    } finally {
+      planStore.dispose();
+      disposePlan();
     }
 
     const refreshGate = Promise.withResolvers<void>();

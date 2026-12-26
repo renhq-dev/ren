@@ -3,7 +3,7 @@ import type { RenAgent } from "@ren/client";
 import { browserStorage } from "../platform/browserStorage";
 import { isRecord } from "../records";
 import { threadDisplayName } from "../daemon/threads";
-import { hostIdFromKey } from "../daemon/hostRef";
+import { hostIdFromKey, rawIdFromKey } from "../daemon/hostRef";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import { createPendingThreadsOverlay } from "./pendingThreads";
 import type { NewWorktreeOptions } from "../locations/worktreeOptions";
@@ -73,30 +73,90 @@ export function hasMeaningfulNewThreadDraft(
 }
 
 const FORBIDDEN_OPTION_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-const MAX_OPTION_DEPTH = 16;
 
-function sanitizeOptionValue(value: unknown, depth: number): unknown {
-  if (value === null || typeof value !== "object") return value;
-  if (depth >= MAX_OPTION_DEPTH) return null;
-  if (Array.isArray(value)) return value.map((item) => sanitizeOptionValue(item, depth + 1));
-  const clean: Record<string, unknown> = {};
-  for (const [key, entry] of Object.entries(value)) {
-    if (FORBIDDEN_OPTION_KEYS.has(key)) continue;
-    clean[key] = sanitizeOptionValue(entry, depth + 1);
-  }
-  return clean;
+function isSafeRecordKey(key: string): boolean {
+  const trimmed = key.trim();
+  if (!trimmed) return false;
+  return !FORBIDDEN_OPTION_KEYS.has(trimmed) && !(trimmed in Object.prototype);
+}
+
+function isSafePendingAgentId(id: string): boolean {
+  return isSafeRecordKey(id) && isSafeRecordKey(rawIdFromKey(id));
 }
 
 function sanitizeProviderOptions(
   options: Record<string, unknown> | null,
 ): Record<string, unknown> | null {
   if (!options) return null;
-  const clean: Record<string, unknown> = {};
-  for (const [key, entry] of Object.entries(options)) {
-    if (FORBIDDEN_OPTION_KEYS.has(key)) continue;
-    clean[key] = sanitizeOptionValue(entry, 1);
+  const root: Record<string, unknown> = {};
+  const stack: Array<{
+    source: Record<string, unknown> | unknown[];
+    target: Record<string, unknown> | unknown[];
+  }> = [{ source: options, target: root }];
+  while (stack.length > 0) {
+    const frame = stack.pop();
+    if (!frame) continue;
+    const { source, target } = frame;
+    if (Array.isArray(source) && Array.isArray(target)) {
+      for (const item of source) {
+        if (item === null || typeof item !== "object") {
+          target.push(item);
+        } else if (Array.isArray(item)) {
+          const child: unknown[] = [];
+          target.push(child);
+          stack.push({ source: item, target: child });
+        } else {
+          const child: Record<string, unknown> = {};
+          target.push(child);
+          stack.push({ source: item as Record<string, unknown>, target: child });
+        }
+      }
+      continue;
+    }
+    if (!Array.isArray(source) && !Array.isArray(target)) {
+      for (const [key, entry] of Object.entries(source)) {
+        if (FORBIDDEN_OPTION_KEYS.has(key)) continue;
+        if (entry === null || typeof entry !== "object") {
+          target[key] = entry;
+        } else if (Array.isArray(entry)) {
+          const child: unknown[] = [];
+          target[key] = child;
+          stack.push({ source: entry, target: child });
+        } else {
+          const child: Record<string, unknown> = {};
+          target[key] = child;
+          stack.push({ source: entry as Record<string, unknown>, target: child });
+        }
+      }
+    }
   }
-  return clean;
+  return root;
+}
+
+function destinationWasTruncated(
+  rawDestination: unknown,
+  normalized: NewThreadLocation | null,
+): boolean {
+  if (!isRecord(rawDestination) || !normalized) return false;
+  const check = (rawField: unknown, normalizedField: string | null | undefined) =>
+    typeof rawField === "string" && rawField.trim() !== (normalizedField ?? "");
+  if (normalized.kind === "directory") {
+    return (
+      check(rawDestination.directoryPath, normalized.directoryPath) ||
+      check(rawDestination.projectId, normalized.projectId) ||
+      check(rawDestination.serverId, normalized.serverId)
+    );
+  }
+  if (normalized.kind === "workspace") {
+    return (
+      check(rawDestination.workspaceId, normalized.workspaceId) ||
+      check(rawDestination.projectId, normalized.projectId)
+    );
+  }
+  return (
+    check(rawDestination.projectId, normalized.projectId) ||
+    check(rawDestination.serverId, normalized.serverId)
+  );
 }
 
 function sameLocationIdentity(a: NewThreadLocation | null, b: NewThreadLocation | null): boolean {
@@ -136,9 +196,13 @@ export function loadNewThreadDraft(
     const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed)) return empty;
     const draft = parseNewThreadDraftRecord(parsed);
+    const dropPending =
+      (draft.pendingAgentId !== null && !isSafePendingAgentId(draft.pendingAgentId)) ||
+      destinationWasTruncated(parsed.destination, draft.destination);
     return {
       ...draft,
       providerOptions: sanitizeProviderOptions(draft.providerOptions),
+      ...(dropPending ? { pendingAgentId: null, pendingClientMessageId: null } : {}),
     };
   } catch {
     return empty;
@@ -151,7 +215,7 @@ export function canReusePendingSubmissionIds(
   imageCount = 0,
   target?: PendingSubmissionReuseTarget,
 ): boolean {
-  if (!draft.pendingAgentId?.trim()) return false;
+  if (!draft.pendingAgentId || !isSafePendingAgentId(draft.pendingAgentId)) return false;
   if (draft.pendingHadAttachments || (draft.pendingHadImages && imageCount <= 0)) return false;
 
   const pendingHost: string | null = hostIdFromKey(draft.pendingAgentId);

@@ -75,12 +75,19 @@ function makeThrowingStorage(): Storage {
   };
 }
 
-function hasForbiddenOwnKey(value: unknown, depth = 0): boolean {
-  if (depth > 32 || value === null || typeof value !== "object") return false;
-  if (Array.isArray(value)) return value.some((item) => hasForbiddenOwnKey(item, depth + 1));
-  for (const key of Object.keys(value)) {
-    if (FORBIDDEN_KEYS.has(key)) return true;
-    if (hasForbiddenOwnKey((value as Record<string, unknown>)[key], depth + 1)) return true;
+function hasForbiddenOwnKey(value: unknown): boolean {
+  const stack: unknown[] = [value];
+  while (stack.length > 0) {
+    const cur = stack.pop();
+    if (cur === null || typeof cur !== "object") continue;
+    if (Array.isArray(cur)) {
+      for (const item of cur) stack.push(item);
+      continue;
+    }
+    for (const key of Object.keys(cur)) {
+      if (FORBIDDEN_KEYS.has(key)) return true;
+      stack.push((cur as Record<string, unknown>)[key]);
+    }
   }
   return false;
 }
@@ -230,6 +237,9 @@ function randomCorruptRaw(rng: SeededPrng): string {
       '{"text":"hi","providerOptions":{"list":[{"__proto__":{"polluted":true},"v":1}]}}',
       `{"text":"hi","providerOptions":${'{"a":'.repeat(24)}{"__proto__":{"polluted":true}}${"}".repeat(24)}}`,
       '{"destination":{"kind":"workspace","workspaceId":"w1","__proto__":{"polluted":true}}}',
+      '{"text":"hi","pendingAgentId":"constructor","pendingClientMessageId":"m1"}',
+      '{"text":"hi","pendingAgentId":"toString","pendingClientMessageId":"m1"}',
+      '{"text":"hi","pendingAgentId":"srv_gpu:constructor","pendingClientMessageId":"m1"}',
     ]);
   }
   if (mode < 75) {
@@ -511,7 +521,9 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
           const forcePersistable = rng.bool(0.8);
           const draft = randomValidDraft(rng, forcePersistable);
           const ctx = `seed=${seed} step=${step} draft=${JSON.stringify(draft)}`;
-          const storage = makeMemoryStorage();
+          const storage = makeMemoryStorage(
+            JSON.stringify({ ...createEmptyNewThreadDraft(), text: "Pre-seeded draft" }),
+          );
           saveNewThreadDraft(draft, storage);
 
           const shouldPersist = Boolean(
@@ -573,7 +585,15 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
       await runSeeded("newThreadStore.canReuse", seed, (rng) => {
         for (let step = 0; step < 120; step++) {
           const pendingHost = rng.pick([null, "srv_gpu", "srv_eu"]);
-          const rawId = rng.pick(["", "   ", "ag-1", "ag-2"]);
+          const rawId = rng.pick([
+            "",
+            "   ",
+            "ag-1",
+            "ag-2",
+            "constructor",
+            "toString",
+            "__proto__",
+          ]);
           const pendingAgentId =
             rawId.trim().length > 0
               ? pendingHost
@@ -629,6 +649,16 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
               Boolean(pendingAgentId?.trim()),
               ctx,
               `allowed reuse with blank pendingAgentId`,
+            );
+            assertInvariant(
+              !(pendingAgentId! in Object.prototype) &&
+                pendingAgentId !== "__proto__" &&
+                pendingAgentId !== "prototype" &&
+                !(rawId in Object.prototype) &&
+                rawId !== "__proto__" &&
+                rawId !== "prototype",
+              ctx,
+              `allowed reuse with prototype-colliding pendingAgentId ${JSON.stringify(pendingAgentId)}`,
             );
             assertInvariant(
               !pendingHadAttachments,
@@ -987,5 +1017,58 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
         },
       ),
     ).toBe(false);
+
+    let deep: Record<string, unknown> = { leaf: "ok" };
+    for (let i = 0; i < 20; i++) deep = { nested: deep };
+    const deepDraft: NewThreadDraft = {
+      ...createEmptyNewThreadDraft(),
+      text: "Deep options",
+      providerOptions: deep,
+    };
+    const deepStorage = makeMemoryStorage();
+    saveNewThreadDraft(deepDraft, deepStorage);
+    expect(loadNewThreadDraft(deepStorage).providerOptions).toEqual(deep);
+
+    for (const badId of [
+      "constructor",
+      "__proto__",
+      "toString",
+      "valueOf",
+      "srv_gpu:constructor",
+    ]) {
+      const badStorage = makeMemoryStorage(
+        JSON.stringify({
+          ...createEmptyNewThreadDraft(),
+          text: "Keep text",
+          pendingAgentId: badId,
+          pendingClientMessageId: "msg-1",
+        }),
+      );
+      const loadedBad = loadNewThreadDraft(badStorage);
+      expect(loadedBad.pendingAgentId, badId).toBeNull();
+      expect(loadedBad.pendingClientMessageId, badId).toBeNull();
+      expect(
+        canReusePendingSubmissionIds({
+          pendingAgentId: badId,
+          pendingHadImages: false,
+          pendingHadAttachments: false,
+        }),
+        badId,
+      ).toBe(false);
+    }
+
+    const longDir = `/${"a".repeat(515)}/tail`;
+    const truncatedStorage = makeMemoryStorage(
+      JSON.stringify({
+        ...createEmptyNewThreadDraft(),
+        text: "Long dir",
+        destination: { kind: "directory", directoryPath: longDir },
+        pendingAgentId: "ag-long",
+        pendingClientMessageId: "msg-long",
+      }),
+    );
+    const loadedTruncated = loadNewThreadDraft(truncatedStorage);
+    expect(loadedTruncated.pendingAgentId).toBeNull();
+    expect(loadedTruncated.pendingClientMessageId).toBeNull();
   });
 });

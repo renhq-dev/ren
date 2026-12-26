@@ -116,6 +116,9 @@ const INVALID_TIME_ZONES = [
   "  UTC  ",
   "UTC+99",
   "UTC+05:00",
+  "+00:00",
+  "+05:00",
+  "-03:30",
   "+24:00",
   "-25:00",
   "../etc/UTC",
@@ -503,6 +506,21 @@ describe("scheduleCron adversarial fuzz", () => {
               `expected isValidTimeZone=${expected}, got ${valid}`,
             );
           }
+          if (valid) {
+            assertInvariant(
+              !/^[+-]/.test(zone),
+              ctx,
+              `isValidTimeZone accepted non-IANA offset string ${JSON.stringify(zone)}`,
+            );
+            const resolved = new Intl.DateTimeFormat("en-US", {
+              timeZone: zone,
+            }).resolvedOptions().timeZone;
+            assertInvariant(
+              !/^[+-]/.test(resolved),
+              ctx,
+              `isValidTimeZone accepted offset-resolved zone ${JSON.stringify(resolved)}`,
+            );
+          }
           if (valid) validHits++;
           else invalidHits++;
 
@@ -534,12 +552,19 @@ describe("scheduleCron adversarial fuzz", () => {
     for (const overflow of [
       "*/99999999999999999999 * * * *",
       `*/${"9".repeat(320)} * * * *`,
-      "0-59/9007199254740992 * * * *",
+      "0-59/9007199254740993 * * * *",
       "0 0-23/99999999999999999999 * * *",
     ]) {
       expect(validateCronExpression(overflow), overflow).not.toBeNull();
+      expect(validateProtocolCronExpression(overflow), overflow).not.toBeNull();
       expect(parseCronCadence(overflow), overflow).toEqual({ kind: "unsupported", raw: overflow });
     }
+
+    expect(validateCronExpression("0-59/9007199254740992 * * * *")).toBeNull();
+    expect(validateProtocolCronExpression("0-59/9007199254740992 * * * *")).toBeNull();
+    expect(isValidTimeZone("+05:00")).toBe(false);
+    expect(isValidTimeZone("-03:30")).toBe(false);
+    expect(isValidTimeZone("Etc/GMT+12")).toBe(true);
 
     for (const impossible of [
       "0 9 30 2 *",
