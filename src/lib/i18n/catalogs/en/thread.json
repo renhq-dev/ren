@@ -1,0 +1,132 @@
+{
+  "thread.actions.archive": "Archive",
+  "thread.actions.backToMenu": "Back to thread menu",
+  "thread.actions.confirmArchiveRunning": "Confirm archive (running)",
+  "thread.actions.confirmReloadRunning": "Confirm reload (running)",
+  "thread.actions.detach": "Detach",
+  "thread.actions.findInThread": "Find in thread",
+  "thread.actions.fork": "Fork",
+  "thread.actions.inbox": "Inbox",
+  "thread.actions.markAsRead": "Mark as read",
+  "thread.actions.markAsUnread": "Mark as unread",
+  "thread.actions.menuLabel": "Thread actions",
+  "thread.actions.moveTo": "Move to",
+  "thread.actions.peek": "Peek thread",
+  "thread.actions.pin": "Pin",
+  "thread.actions.pinned": "Pinned",
+  "thread.actions.reload": "Reload",
+  "thread.actions.rename": "Rename",
+  "thread.actions.renameError": "Couldn't rename thread.",
+  "thread.actions.renameInputLabel": "Thread name",
+  "thread.actions.renamePlaceholder": "Thread name…",
+  "thread.actions.unpin": "Unpin",
+  "thread.archiveWarning.archiveThread.closeLabel": "Close archive",
+  "thread.archiveWarning.archiveThread.confirm": "Archive anyway",
+  "thread.archiveWarning.archiveThread.fallbackError": "Couldn't archive this thread.",
+  "thread.archiveWarning.archiveThread.title": "Archive thread",
+  "thread.archiveWarning.archiveThread.warningsLabel": "Archive thread warnings",
+  "thread.archiveWarning.archiveWorktree.closeLabel": "Close archive",
+  "thread.archiveWarning.archiveWorktree.confirm": "Archive anyway",
+  "thread.archiveWarning.archiveWorktree.fallbackError": "Couldn't archive the worktree.",
+  "thread.archiveWarning.archiveWorktree.title": "Archive worktree",
+  "thread.archiveWarning.archiveWorktree.warningsLabel": "Archive worktree warnings",
+  "thread.archiveWarning.leftBehind": "The worktree was archived, but its directory couldn't be deleted.",
+  "thread.archiveWarning.noticeLabel": "Archive notice",
+  "thread.archiveWarning.removeProject.closeLabel": "Close project removal",
+  "thread.archiveWarning.removeProject.confirm": "Remove anyway",
+  "thread.archiveWarning.removeProject.fallbackError": "Couldn't remove the project.",
+  "thread.archiveWarning.removeProject.title": "Remove project",
+  "thread.archiveWarning.removeProject.warningsLabel": "Remove project warnings",
+  "thread.archiveWarning.warningsListLabel": "Warnings",
+  "thread.peek.archivedDetail": "Restore it to read its messages and open it again.",
+  "thread.peek.backToPreviousThread": "Back to previous thread",
+  "thread.peek.backToSubagent": "Back to subagent",
+  "thread.peek.backToTitle": {
+    "message": "Back to {title}",
+    "description": "Back button label returning to a previous thread or subagent in the peek stack",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Title of the previous thread or subagent"
+      }
+    }
+  },
+  "thread.peek.closePeek": "Close peek",
+  "thread.peek.closeSubagent": "Close subagent",
+  "thread.peek.dialogLabel": {
+    "message": "Peek: {title}",
+    "description": "Accessible dialog label when peeking a thread",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Thread title"
+      }
+    }
+  },
+  "thread.peek.messagesIn": {
+    "message": "Messages in {title}",
+    "description": "Accessible scroll region label for messages in a peeked thread",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Thread title"
+      }
+    }
+  },
+  "thread.peek.offlineDetail": "This thread will load once the host reconnects.",
+  "thread.peek.openShort": "Open",
+  "thread.peek.openThread": "Open thread",
+  "thread.peek.readOnly": "Read-only",
+  "thread.peek.restore": "Restore thread",
+  "thread.peek.restoreErrorTitle": "Couldn't restore thread",
+  "thread.peek.restoring": "Restoring thread",
+  "thread.peek.subagentDialogLabel": {
+    "message": "Subagent: {title}",
+    "description": "Accessible dialog label when viewing a subagent transcript",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Subagent title"
+      }
+    }
+  },
+  "thread.peek.subagentFallbackTitle": "Subagent",
+  "thread.peek.subagentUnavailableDetail": "This subagent transcript is no longer available.",
+  "thread.peek.subagentUnavailableTitle": "Subagent unavailable",
+  "thread.peek.threadFallbackTitle": "Thread",
+  "thread.peek.unknownDetail": "It may have been deleted, or it belongs to another host.",
+  "thread.subagent.loadEarlierError": "Couldn't load earlier messages.",
+  "thread.subagent.loadError": "Couldn't load subagent",
+  "thread.subagent.loading": "Loading subagent",
+  "thread.subagent.messagesFrom": {
+    "message": "Messages from {title}",
+    "description": "Accessible scroll region label for a subagent transcript",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Subagent title"
+      }
+    }
+  },
+  "thread.worktreeSetup.commandsSource": "Commands from ren.json",
+  "thread.worktreeSetup.dismiss": "Dismiss",
+  "thread.worktreeSetup.dismissLabel": "Dismiss setup status",
+  "thread.worktreeSetup.exitCode": {
+    "message": "Exit {code}",
+    "description": "Exit status badge for a failed worktree setup command",
+    "placeholders": {
+      "code": {
+        "type": "number",
+        "description": "Numeric process exit code"
+      }
+    }
+  },
+  "thread.worktreeSetup.failed": "Failed",
+  "thread.worktreeSetup.hideLog": "Hide setup log",
+  "thread.worktreeSetup.logLabel": "Setup log",
+  "thread.worktreeSetup.regionLabel": "Worktree setup",
+  "thread.worktreeSetup.rerun": "Rerun setup",
+  "thread.worktreeSetup.run": "Run setup",
+  "thread.worktreeSetup.running": "Running",
+  "thread.worktreeSetup.showLog": "Show setup log"
+}

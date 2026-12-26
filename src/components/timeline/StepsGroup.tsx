@@ -10,6 +10,7 @@ import {
   type Component,
 } from "solid-js";
 import { Dynamic } from "solid-js/web";
+import { t } from "../../lib/i18n/runtime";
 import Activity from "lucide-solid/icons/activity";
 import BookOpen from "lucide-solid/icons/book-open";
 import CalendarClock from "lucide-solid/icons/calendar-clock";
@@ -225,9 +226,18 @@ function StepsGroupHeaderContent(props: {
           <Show when={hasLead()}>
             <span class={styles.groupComma}>, </span>
           </Show>
-          <Show when={!props.exiting} fallback={<span>{props.header.runningCount} running</span>}>
+          <Show
+            when={!props.exiting}
+            fallback={
+              <span>{t("timeline.steps.runningCount", { count: props.header.runningCount })}</span>
+            }
+          >
             <Shimmer active={shimmerActive()} primed class={styles.groupRunningShimmer}>
-              {() => <span>{props.header.runningCount} running</span>}
+              {() => (
+                <span>
+                  {t("timeline.steps.runningCount", { count: props.header.runningCount })}
+                </span>
+              )}
             </Shimmer>
           </Show>
         </span>
@@ -433,7 +443,7 @@ function StepRow(props: StepRowProps) {
                     else open()(event.currentTarget);
                   }}
                 >
-                  Open subagent
+                  {t("timeline.steps.openSubagent")}
                 </Button>
               </div>
             )}
@@ -500,7 +510,7 @@ function StepsList(props: StepsListProps) {
       frameEl,
       contentEl: innerEl,
       suppressEnd: stickToBottom,
-      focusLabel: "Steps",
+      focusLabel: t("timeline.steps.regionLabel"),
     });
     anchor = nextAnchor;
     fade = nextFade;

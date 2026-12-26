@@ -1,5 +1,6 @@
 import { batch, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import { errorText } from "../errorText";
+import { t } from "../i18n/runtime";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { createEnterPhase, createPresence, PRESENCE_EXIT_MS } from "../motion/presence";
 import type { TimelineItem } from "./timeline";
@@ -110,7 +111,7 @@ export async function collectSearchResults(
   for (let page = 0; page < maxPages; page++) {
     const next = await fetchPage(cursor);
     if (!isCurrent()) return null;
-    if (page > 0 && next.epoch !== epoch) throw new Error("History changed, search again");
+    if (page > 0 && next.epoch !== epoch) throw new Error(t("timeline.search.historyChanged"));
     epoch = next.epoch;
     for (const { seq, seqStart, role, count } of next.locations) {
       locations.push({ seq: seqStart ?? seq, role, count: count ?? 1 });
@@ -216,16 +217,20 @@ export function canRetrySearch({
 }
 
 export function formatMatchStatus({ phase, results, active }: SearchState): string {
-  if (phase === "error") return results ? "Couldn't load match" : "Search failed";
+  if (phase === "error") {
+    return results ? t("timeline.search.couldNotLoadMatch") : t("timeline.search.searchFailed");
+  }
   if (!results || phase === "searching") return "";
-  if (!active) return "No matches";
+  if (!active) return t("timeline.search.noMatches");
   let total = 0;
   let position = 0;
   for (const { seq, count } of results.locations) {
     if (seq === active.seq) position = total + active.occurrence + 1;
     total += count;
   }
-  return `${position} of ${total}${results.truncated ? "+" : ""}`;
+  return results.truncated
+    ? t("timeline.search.matchPositionMore", { position, total })
+    : t("timeline.search.matchPosition", { position, total });
 }
 
 export function resolveRevealTop(
@@ -312,7 +317,7 @@ export function createTimelineSearch({ threadId, search, view }: TimelineSearchO
         const loaded = await ready;
         if (!isCurrent()) return;
         if (!loaded) {
-          const error = "This match couldn't be loaded";
+          const error = t("timeline.search.matchLoadFailed");
           setState({ phase: "error", results: loadingResults, active, error });
           return;
         }

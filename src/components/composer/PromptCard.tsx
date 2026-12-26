@@ -16,6 +16,7 @@ import {
   focusFirstAvailable,
   isFocusLost,
 } from "../../lib/interaction/focusHandoff";
+import { t } from "../../lib/i18n/runtime";
 import {
   blockRepeatedEnter,
   isImeKeyEvent,
@@ -183,9 +184,9 @@ function PromptBody(props: PromptBodyProps) {
   const title = createMemo(() => {
     const count = questions().length;
     if (count > 0) {
-      return count === 1 ? "Question" : `${count} questions`;
+      return t("composer.prompt.questions", { count });
     }
-    return planText() ? "Review plan" : summary().title;
+    return planText() ? t("composer.prompt.reviewPlan") : summary().title;
   });
 
   return (
@@ -197,7 +198,7 @@ function PromptBody(props: PromptBodyProps) {
         <div class={styles.headerMain}>
           <span class={styles.title}>{title()}</span>
           <Show when={props.total > 1}>
-            <span class={styles.count}>1 of {props.total}</span>
+            <span class={styles.count}>{t("composer.prompt.counter", { total: props.total })}</span>
           </Show>
         </div>
         <Show when={description()}>{(text) => <div class={styles.description}>{text()}</div>}</Show>
@@ -218,7 +219,7 @@ function PromptBody(props: PromptBodyProps) {
                         class={styles.code}
                         tabIndex={0}
                         role="region"
-                        aria-label="Permission details"
+                        aria-label={t("composer.prompt.permissionDetails")}
                         data-selectable="true"
                       >
                         {body()}
@@ -234,7 +235,7 @@ function PromptBody(props: PromptBodyProps) {
                   class={styles.plan}
                   tabIndex={0}
                   role="region"
-                  aria-label="Plan preview"
+                  aria-label={t("composer.prompt.planPreview")}
                   data-selectable="true"
                 >
                   <Markdown text={text()} hostId={props.hostId} readFile={props.readFile} />
@@ -247,13 +248,13 @@ function PromptBody(props: PromptBodyProps) {
                   ref={(el) =>
                     attachScrollFade(el, {
                       observeMutations: false,
-                      focusLabel: "Always allow scope",
+                      focusLabel: t("composer.prompt.alwaysAllowScopeLabel"),
                     })
                   }
                   class={styles.scope}
                   data-selectable="true"
                 >
-                  Always allow covers {scope()}
+                  {t("composer.prompt.alwaysAllowCovers", { scope: scope() })}
                 </div>
               )}
             </Show>
@@ -298,7 +299,7 @@ function PromptBody(props: PromptBodyProps) {
                 <legend class={styles.legend}>
                   {question().question}
                   <Show when={question().multiSelect}>
-                    <span class={styles.hint}>Choose any</span>
+                    <span class={styles.hint}>{t("composer.prompt.chooseAny")}</span>
                   </Show>
                 </legend>
                 <div
@@ -327,10 +328,14 @@ function PromptBody(props: PromptBodyProps) {
                   <input
                     type={question().secret ? "password" : "text"}
                     class={`${form.input} ${styles.other}`}
-                    aria-label={`Other answer: ${question().question}`}
+                    aria-label={t("composer.prompt.otherAnswerLabel", {
+                      question: question().question,
+                    })}
                     placeholder={
                       question().placeholder ??
-                      (question().options.length > 0 ? "Other…" : "Answer…")
+                      (question().options.length > 0
+                        ? t("composer.prompt.otherPlaceholder")
+                        : t("composer.prompt.answerPlaceholder"))
                     }
                     autocomplete="off"
                     autocapitalize={question().secret ? "off" : undefined}
@@ -372,7 +377,7 @@ function PromptBody(props: PromptBodyProps) {
               )
             }
           >
-            Dismiss
+            {t("composer.prompt.dismiss")}
           </Button>
           <Button
             variant="primary"
@@ -386,7 +391,7 @@ function PromptBody(props: PromptBodyProps) {
             }}
             onClick={(e) => submitAnswers(isKeyboardActivation(e), e.currentTarget)}
           >
-            Send
+            {t("composer.prompt.send")}
           </Button>
         </div>
       </Show>
@@ -538,11 +543,9 @@ export function PromptCard(props: PromptCardProps) {
     const questions = readQuestions(req);
     const label =
       questions.length > 0
-        ? questions.length === 1
-          ? "Question"
-          : `${questions.length} questions`
+        ? t("composer.prompt.questions", { count: questions.length })
         : readPlanText(req)
-          ? "Review plan"
+          ? t("composer.prompt.reviewPlan")
           : describePrompt(req, props.cwd).title;
     announcePolite(label);
   });

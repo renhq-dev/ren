@@ -1,4 +1,5 @@
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
+import { t } from "../i18n/runtime";
 import type { HostOption } from "../daemon/hostOptions";
 import { isFocusableTarget } from "../interaction/focusHandoff";
 import { describeProjectPill, describeWorktreePill } from "../locations/location";
@@ -14,8 +15,6 @@ export interface DraftHostPicker {
   onChange: (value: string) => void;
 }
 
-export const PROJECTS_TITLE = "Projects";
-export const SEARCH_PLACEHOLDER = "Search projects or worktrees…";
 export const COLUMN_ROWS = 'button:not(:disabled):not([aria-disabled="true"])';
 
 interface LocationTriggerInput {
@@ -46,7 +45,11 @@ export function describeLocationTrigger(input: LocationTriggerInput) {
   const showsLocation = projectPill.isGit && !input.hostOnly;
   const triggerKind = showsLocation ? worktreePill.kind : projectPill.kind;
   const unavailable = Boolean(input.unavailable);
-  const hint = projectCue ? "Add project" : unavailable ? "No longer available" : "";
+  const hint = projectCue
+    ? t("composer.location.addProject")
+    : unavailable
+      ? t("composer.location.noLongerAvailable")
+      : "";
   const triggerHost = input.hostPicker?.isRemote ? input.hostPicker.label : "";
   const triggerPathTooltip = showsLocation ? worktreePill.tooltip : projectPill.tooltip;
   const fullTriggerLabel = showsLocation
@@ -59,7 +62,7 @@ export function describeLocationTrigger(input: LocationTriggerInput) {
       ? ""
       : triggerPathTooltip;
   const triggerAria = [
-    `Location: ${projectPill.label}`,
+    t("composer.location.ariaPrefix", { project: projectPill.label }),
     showsLocation ? worktreePill.label : "",
     triggerPathTooltip,
     hint,

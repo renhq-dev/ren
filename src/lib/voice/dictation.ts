@@ -17,6 +17,7 @@ import {
 import type { RenDaemonClient } from "../daemon/daemon";
 import { findSkillTokens, type SkillEntry } from "../composer/skills";
 import { errorText } from "../errorText";
+import { t } from "../i18n/runtime";
 import type { EdgeErrorParams, VoiceLiveErrorReason } from "../platform/edgeContract";
 import type { GeminiFailureCode } from "./voiceConfig";
 
@@ -30,8 +31,7 @@ const CLICK_GUARD_MS = 350;
 export const WAVEFORM_BARS = 72;
 const WAVEFORM_COLUMN_SECONDS = 0.075;
 const SILENT_WAVEFORM: readonly number[] = Array.from({ length: WAVEFORM_BARS }, () => 0);
-export const LIVE_QUOTA_FALLBACK =
-  "Gemini's API key is out of credit, so this take was transcribed on the primary host. Add credit in Google AI Studio to use Gemini Live again.";
+export const liveQuotaFallbackMessage = (): string => t("composer.voice.liveQuotaFallback");
 
 const NO_SPACE_AFTER_RE = /[\s([{<“‘/]$|(?:^|\s)["'`]$/;
 const NO_SPACE_BEFORE_RE = /^(?:[\s,.;:!?…%)\]}>”’]|["'`](?:$|[\s,.;:!?)]))/;
@@ -406,7 +406,7 @@ export function createDictation(options: DictationOptions) {
     if (session !== current) return;
     end(current);
     options.onTranscript(text, current.anchor);
-    if (current.fellBack !== null) options.onNotice?.(LIVE_QUOTA_FALLBACK);
+    if (current.fellBack !== null) options.onNotice?.(liveQuotaFallbackMessage());
   };
 
   const sendQueued = (current: DictationSession, flush = false) => {
@@ -548,7 +548,7 @@ export function bindDictationGuards(
     held: Accessor<boolean>;
     locked: Accessor<boolean>;
     offline: Accessor<boolean>;
-    offlineHostMessage: string;
+    offlineHostMessage: string | (() => string);
   },
 ): void {
   createEffect(on(guards.sessionKey, () => dictation.cancel(), { defer: true }));
@@ -567,7 +567,11 @@ export function bindDictationGuards(
   createEffect(
     on(guards.offline, (offline) => {
       if (offline && dictation.engine() === "host") {
-        dictation.cancel(guards.offlineHostMessage);
+        dictation.cancel(
+          typeof guards.offlineHostMessage === "function"
+            ? guards.offlineHostMessage()
+            : guards.offlineHostMessage,
+        );
       }
     }),
   );

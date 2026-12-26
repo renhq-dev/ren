@@ -12,6 +12,7 @@ import {
 } from "solid-js";
 import LayoutPanelTop from "lucide-solid/icons/layout-panel-top";
 import { reportActionFailure } from "../../lib/actionFailure";
+import { t } from "../../lib/i18n/runtime";
 import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { copyText } from "../../lib/platform/clipboard";
 import { openExternalUrl } from "../../lib/links";
@@ -90,10 +91,10 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
     onCopyText: (text) => {
       void copyText(text).then(
         (copied) => {
-          if (copied) announcePolite("Copied");
-          else reportActionFailure("Couldn't copy");
+          if (copied) announcePolite(t("common.actions.copied"));
+          else reportActionFailure(t("timeline.row.couldNotCopy"));
         },
-        () => reportActionFailure("Couldn't copy"),
+        () => reportActionFailure(t("timeline.row.couldNotCopy")),
       );
     },
     onOpenUrl: (url) => {
@@ -161,7 +162,7 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
     revealGate.dispose();
   });
 
-  const title = () => props.target.title || "Visual";
+  const title = () => props.target.title || t("timeline.visual.title");
 
   return (
     <div
@@ -169,12 +170,12 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
       style={{ height: ready() ? `${height()}px` : undefined }}
     >
       <Show when={!ready() && !(isRemote() && doc() === null)}>
-        <LoadingPane class={styles.pending} label="Loading visual" />
+        <LoadingPane class={styles.pending} label={t("timeline.visual.loading")} />
       </Show>
       <Show when={isRemote() && doc() === null}>
         <MessagePane
-          title="Couldn't load visual"
-          detail="This visual isn't available from the remote host right now."
+          title={t("timeline.visual.loadErrorTitle")}
+          detail={t("timeline.visual.loadErrorDetail")}
         />
       </Show>
       <Show when={mounted() && doc() !== undefined && !(isRemote() && doc() === null)}>
@@ -227,7 +228,7 @@ function VisualDialogContent(props: VisualDialogContentProps) {
 
   onMount(() => {
     if (bodyEl) {
-      const fade = attachScrollFade(bodyEl, { contentEl, focusLabel: "Visual" });
+      const fade = attachScrollFade(bodyEl, { contentEl, focusLabel: t("timeline.visual.title") });
       onCleanup(() => fade.stop());
     }
     if (entry() !== undefined) return;
@@ -238,7 +239,7 @@ function VisualDialogContent(props: VisualDialogContentProps) {
 
   onCleanup(() => docLoad.abort());
 
-  const title = () => props.target.title || "Visual";
+  const title = () => props.target.title || t("timeline.visual.title");
 
   return (
     <>
@@ -256,7 +257,7 @@ function VisualDialogContent(props: VisualDialogContentProps) {
             aria-hidden="true"
           />
         }
-        closeLabel="Close visual"
+        closeLabel={t("timeline.visual.close")}
         onClose={() => props.onClose()}
       />
       <div class={styles.bodyFrame}>
@@ -273,7 +274,9 @@ function VisualDialogContent(props: VisualDialogContentProps) {
             }}
             class={styles.bodyContent}
           >
-            <Switch fallback={<LoadingPane class={styles.loading} label="Loading visual" />}>
+            <Switch
+              fallback={<LoadingPane class={styles.loading} label={t("timeline.visual.loading")} />}
+            >
               <Match when={entry()?.visual}>
                 {(visual) => <VisualShadow class={styles.shadowHost} visual={visual()} />}
               </Match>
@@ -306,7 +309,7 @@ export function VisualDialog(props: VisualDialogProps) {
       when={props.target}
       sheet={props.isMobile}
       byKeyboard={openedByKeyboard()}
-      aria-label={props.target?.title || "Visual"}
+      aria-label={props.target?.title || t("timeline.visual.title")}
       ref={setPanelEl}
       returnFocus={() => props.target?.returnFocus?.()}
       dragHandle={() => headerEl}

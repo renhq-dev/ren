@@ -7,6 +7,7 @@ import Plus from "lucide-solid/icons/plus";
 import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
 import Square from "lucide-solid/icons/square";
 import { deliveryPlan, type DeliveryMode } from "../../lib/composer/composerDelivery";
+import { t } from "../../lib/i18n/runtime";
 import type { createComposerDrafts } from "../../lib/composer/composerDrafts";
 import type { createComposerSettings } from "../../lib/composer/composerSettings";
 import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
@@ -169,8 +170,8 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
           onClick={() => {
             if (!isCreating()) fileInputEl?.click();
           }}
-          aria-label="Attach files"
-          data-tooltip="Attach files"
+          aria-label={t("composer.toolbar.attachFiles")}
+          data-tooltip={t("composer.toolbar.attachFiles")}
         >
           <Plus size={18} strokeWidth={2} />
         </Button>
@@ -250,8 +251,8 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
             class={styles.optionsSlot}
             disabled
             aria-busy="true"
-            aria-label="Loading options"
-            data-tooltip="Loading options"
+            aria-label={t("composer.toolbar.loadingOptions")}
+            data-tooltip={t("composer.toolbar.loadingOptions")}
           >
             <SlidersHorizontal size={16} strokeWidth={1.85} />
           </Button>
@@ -287,8 +288,8 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
               blockRepeatedEnter(e);
             }}
             onClick={(e) => props.dictation.toggle(isKeyboardActivation(e))}
-            aria-label="Dictate"
-            data-tooltip="Dictate"
+            aria-label={t("composer.toolbar.dictate")}
+            data-tooltip={t("composer.toolbar.dictate")}
           >
             <Mic size={17} strokeWidth={2} />
           </Button>
@@ -317,8 +318,8 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
               !props.client
             }
             onClick={() => props.onSubmit("queue")}
-            aria-label="Queue message"
-            data-tooltip="Queue for after current turn"
+            aria-label={t("composer.toolbar.queueMessage")}
+            data-tooltip={t("composer.toolbar.queueTooltip")}
           >
             <ListPlus size={17} strokeWidth={2} />
           </Button>
@@ -349,7 +350,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
               aria-label={sendButton().label}
               data-tooltip={
                 props.drafts.uploading()
-                  ? "Waiting for uploads"
+                  ? t("composer.toolbar.waitingForUploads")
                   : (sendButton().title ?? sendButton().label)
               }
             >
@@ -365,8 +366,12 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
             disabled={props.isOffline || !props.client || stopping() || props.isCreatePending}
             pending={stopSlow()}
             onClick={stopThread}
-            aria-label="Stop thread"
-            data-tooltip={props.isCreatePending ? "Starting thread" : "Stop"}
+            aria-label={t("composer.toolbar.stopThread")}
+            data-tooltip={
+              props.isCreatePending
+                ? t("composer.toolbar.startingThread")
+                : t("composer.toolbar.stop")
+            }
           >
             <Square size={14} fill="currentColor" strokeWidth={0} />
           </Button>

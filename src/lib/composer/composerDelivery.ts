@@ -10,6 +10,7 @@ import {
   type ThreadDraft,
 } from "./composerDrafts";
 import { errorText } from "../errorText";
+import { t } from "../i18n/runtime";
 import { hasPendingUploads } from "./fileAttachments";
 import { imagePreviewRefs, messageSendOptions } from "./images";
 import { serializeMentionsForWire } from "./mentions";
@@ -227,7 +228,7 @@ export function createComposerDelivery(ops: DeliveryOps) {
         attachments: attachedFiles,
         ...(isAmbiguousDeliveryError(err) ? { messageId } : {}),
       };
-      const msg = errorText(err, { fallback: "Couldn't send message." });
+      const msg = errorText(err, { fallback: t("composer.error.sendFailed") });
       ops.updateDraft(targetId, (cur) => restoreRejectedSend(cur, sent, msg));
       ops.onRejected(targetId);
     } finally {
@@ -264,7 +265,8 @@ export function createTextSender(ops: TextSenderOps) {
     threadId: string,
     text: string,
   ): Promise<void> => {
-    if (delivery.sendState(threadId) !== "idle") throw new Error("A message is already sending.");
+    if (delivery.sendState(threadId) !== "idle")
+      throw new Error(t("composer.error.alreadySending"));
     failures.delete(threadId);
     await delivery.deliver({
       client,

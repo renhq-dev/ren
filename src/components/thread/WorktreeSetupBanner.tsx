@@ -24,6 +24,7 @@ import { createEnterPhase, createPresenceValue, PRESENCE_EXIT_MS } from "../../l
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { createDelayedPending } from "../../lib/pending";
 import { cleanSetupLog, type WorktreeSetupStore } from "../../lib/locations/worktreeSetup";
+import { t } from "../../lib/i18n/runtime";
 import { Button } from "../ui/Button";
 import { DiagnosticBlock } from "../ui/Callout";
 import { Disclosure } from "../ui/Disclosure";
@@ -112,14 +113,19 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
                 <StatusDot tone={setupDotTone(command().status)} data-status={command().status} />
               }
             >
-              <LiveDot label="Running" />
+              <LiveDot label={t("thread.worktreeSetup.running")} />
             </Show>
           </span>
           <div class={styles.commandHeader}>
             <code class={styles.commandText}>{command().command}</code>
             <Show when={command().status === "failed"}>
               <span class={styles.exit}>
-                {command().exitCode === null ? "Failed" : `Exit ${command().exitCode}`}
+                {(() => {
+                  const code = command().exitCode;
+                  return code === null
+                    ? t("thread.worktreeSetup.failed")
+                    : t("thread.worktreeSetup.exitCode", { code });
+                })()}
               </span>
             </Show>
           </div>
@@ -144,7 +150,7 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
         class={`${styles.log} ${options.logClass ?? ""}`}
         tabIndex={0}
         role="region"
-        aria-label="Setup log"
+        aria-label={t("thread.worktreeSetup.logLabel")}
         data-selectable="true"
       >
         {renderCommands(() => state().commands)}
@@ -172,14 +178,16 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
               onClick={() => setup.setExpanded((v) => !v)}
             >
               <DisclosureChevron open={setup.expanded()} class={styles.chevron} />
-              {setup.expanded() ? "Hide setup log" : "Show setup log"}
+              {setup.expanded()
+                ? t("thread.worktreeSetup.hideLog")
+                : t("thread.worktreeSetup.showLog")}
             </Button>
           ) : undefined,
         );
         const cardActions = createMemo(() => (
           <>
             <Button variant="ghost" size="sm" onClick={setup.dismiss}>
-              Dismiss
+              {t("thread.worktreeSetup.dismiss")}
             </Button>
             <Button
               variant="primary"
@@ -196,7 +204,10 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
                 void setup.rerun();
               }}
             >
-              {state().rerunLabel ?? (state().status === "blocked" ? "Run setup" : "Rerun setup")}
+              {state().rerunLabel ??
+                (state().status === "blocked"
+                  ? t("thread.worktreeSetup.run")
+                  : t("thread.worktreeSetup.rerun"))}
             </Button>
           </>
         ));
@@ -227,7 +238,8 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
                     class={styles.card}
                     bodyClass={props.inline ? undefined : styles.cardBody}
                     bodyRef={(el) => {
-                      if (!props.inline) attachScrollFade(el, { focusLabel: "Worktree setup" });
+                      if (!props.inline)
+                        attachScrollFade(el, { focusLabel: t("thread.worktreeSetup.regionLabel") });
                     }}
                     icon={
                       <TriangleExclamationPoint size={15} strokeWidth={1.85} aria-hidden="true" />
@@ -235,7 +247,7 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
                     title={state().title}
                     badge={blockedBadge()}
                     detail={state().detail ?? undefined}
-                    meta="Commands from ren.json"
+                    meta={t("thread.worktreeSetup.commandsSource")}
                     actions={cardActions()}
                   >
                     <Show when={state().commands.length > 0}>
@@ -267,7 +279,8 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
                     class={styles.card}
                     bodyClass={props.inline ? undefined : styles.cardBody}
                     bodyRef={(el) => {
-                      if (!props.inline) attachScrollFade(el, { focusLabel: "Worktree setup" });
+                      if (!props.inline)
+                        attachScrollFade(el, { focusLabel: t("thread.worktreeSetup.regionLabel") });
                     }}
                     icon={
                       <CircleExclamationPoint size={15} strokeWidth={1.85} aria-hidden="true" />
@@ -297,7 +310,7 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
                   data-state={entered() ? "open" : "closed"}
                   data-enter={presence.animated() ? "true" : undefined}
                   inert={presence.exiting()}
-                  aria-label="Worktree setup"
+                  aria-label={t("thread.worktreeSetup.regionLabel")}
                 >
                   <span class={styles.glass} aria-hidden="true" />
                   <div class={styles.header}>
@@ -333,8 +346,16 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
                           size="xs"
                           aria-expanded={setup.expanded()}
                           aria-controls={logId}
-                          aria-label={setup.expanded() ? "Hide setup log" : "Show setup log"}
-                          data-tooltip={setup.expanded() ? "Hide setup log" : "Show setup log"}
+                          aria-label={
+                            setup.expanded()
+                              ? t("thread.worktreeSetup.hideLog")
+                              : t("thread.worktreeSetup.showLog")
+                          }
+                          data-tooltip={
+                            setup.expanded()
+                              ? t("thread.worktreeSetup.hideLog")
+                              : t("thread.worktreeSetup.showLog")
+                          }
                           onClick={() => setup.setExpanded((v) => !v)}
                         >
                           <DisclosureChevron down open={setup.expanded()} class={styles.chevron} />
@@ -344,8 +365,8 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
                         <Button
                           icon
                           size="xs"
-                          aria-label="Dismiss setup status"
-                          data-tooltip="Dismiss"
+                          aria-label={t("thread.worktreeSetup.dismissLabel")}
+                          data-tooltip={t("thread.worktreeSetup.dismiss")}
                           onClick={setup.dismiss}
                         >
                           <X size={14} strokeWidth={1.85} />

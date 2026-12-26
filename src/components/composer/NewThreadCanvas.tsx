@@ -13,6 +13,7 @@ import {
   measureComposerAnchor,
   type ComposerStageAnchor,
 } from "../../lib/composer/composerStage";
+import { t } from "../../lib/i18n/runtime";
 import { addFlightPart } from "../../lib/platform/keyboardFlight";
 import { attachScrollFade, SCROLL_FADE_LG } from "../../lib/motion/scrollFade";
 import styles from "./NewThreadCanvas.module.css";
@@ -136,13 +137,17 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
           <div class={styles.hero}>
             <h1
               class={styles.heading}
-              data-tooltip={props.forkSourceTitle ? `Fork of ${props.forkSourceTitle}` : undefined}
+              data-tooltip={
+                props.forkSourceTitle
+                  ? t("composer.newThread.forkOf", { title: props.forkSourceTitle })
+                  : undefined
+              }
               data-tooltip-overflow="true"
             >
-              <Show when={props.forkSourceTitle} fallback="What should we build?">
+              <Show when={props.forkSourceTitle} fallback={t("composer.newThread.prompt")}>
                 {(title) => (
                   <span class={styles.fork}>
-                    <span class={styles.forkLead}>Fork of</span>
+                    <span class={styles.forkLead}>{t("composer.newThread.forkLead")}</span>
                     <span class={styles.forkSource}>{title()}</span>
                   </span>
                 )}

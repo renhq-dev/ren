@@ -19,10 +19,10 @@ import {
   COLUMN_ROWS,
   columnFocusTarget,
   describeLocationTrigger,
-  PROJECTS_TITLE,
   revealSelectedInColumn,
   type DraftHostPicker,
 } from "../../lib/composer/locationTrigger";
+import { t } from "../../lib/i18n/runtime";
 import { preloadSoon } from "../../lib/idle";
 import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
@@ -202,7 +202,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     return [...list.active, ...list.dormant].find((p) => p.projectId === id) ?? null;
   });
   const browseLabel = () => browseProject()?.label ?? "";
-  const locationsTitle = () => `Location in ${browseLabel()}`;
+  const locationsTitle = () => t("composer.location.locationIn", { project: browseLabel() });
   const inBrowse = () => Boolean(browseId()) && projectId() === browseId();
   const worktrees = createMemo(() => {
     const id = browseId();
@@ -264,13 +264,13 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const shownInList = createMemo<boolean>((last) => (sheetOpen() ? inList() : last), true);
   const formTrail = createMemo(() => [
     {
-      label: listDepth() === 1 ? browseLabel() : PROJECTS_TITLE,
+      label: listDepth() === 1 ? browseLabel() : t("composer.location.projects"),
       disabled: flow.shownBusy(),
       onSelect: () => flow.back(),
     },
   ]);
   const locationsTrail = createMemo(() => [
-    { label: PROJECTS_TITLE, onSelect: () => setSheetStep("projects") },
+    { label: t("composer.location.projects"), onSelect: () => setSheetStep("projects") },
   ]);
   const [sheetPanel, setSheetPanel] = createSignal<HTMLDivElement>();
   let sheetBodyEl: HTMLDivElement | undefined;
@@ -515,7 +515,10 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   );
 
   const formView = (surfaceKind?: "dialog") => (
-    <LazyBoundary title="Couldn't load the form" label="Loading form">
+    <LazyBoundary
+      title={t("composer.location.formLoadError")}
+      label={t("composer.location.loadingForm")}
+    >
       <LocationFormView
         flow={flow}
         surface={surfaceKind}
@@ -626,8 +629,8 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
             </span>
             <BaseButton
               class={styles.folderChipRemove}
-              aria-label="Remove folder"
-              data-tooltip="Move to Inbox"
+              aria-label={t("composer.location.removeFolder")}
+              data-tooltip={t("composer.location.moveToInbox")}
               onClick={(e) => {
                 const hadFocus = document.activeElement === e.currentTarget;
                 const byKeyboard = isKeyboardActivation(e);
@@ -659,7 +662,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         onClose={close}
         class={styles.popover}
         role="dialog"
-        aria-label="Choose location"
+        aria-label={t("composer.location.chooseLocation")}
       >
         {() => renderPickerContent("popover", popoverContent)}
       </Popover>
@@ -678,7 +681,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
           <>
             <DialogHeader
               title={formTitle()}
-              closeLabel={`Close ${formTitle()}`}
+              closeLabel={t("composer.location.closeForm", { title: formTitle() })}
               onClose={() => setFormOpen(false)}
             />
             {formView("dialog")}
@@ -700,7 +703,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         }}
         class={styles.sheet}
         data-short={sheetIsShort() ? "true" : undefined}
-        aria-label="Choose location"
+        aria-label={t("composer.location.chooseLocation")}
         returnFocus={() => triggerEl}
         onClose={close}
       >
@@ -723,7 +726,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
                   ? formTitle()
                   : shownSheetDepth() === 1
                     ? locationsTitle()
-                    : PROJECTS_TITLE
+                    : t("composer.location.projects")
               }
               trail={
                 shownSheetDepth() === 2
@@ -732,7 +735,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
                     ? locationsTrail()
                     : undefined
               }
-              closeLabel="Close location picker"
+              closeLabel={t("composer.location.closePicker")}
               onClose={() => close()}
             />
             {renderPickerContent("sheet", () => (

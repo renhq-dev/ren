@@ -1,3 +1,4 @@
+import { t } from "../i18n/runtime";
 import { firstLine, humanizeName, readMcpTool, readText } from "./daemonTools";
 import { fileBaseName } from "../links";
 import { cleanCommand, describeKnownTool, formatHost, INLINE_URL } from "./knownTools";
@@ -84,7 +85,7 @@ function describeDetail(item: TimelineItem): ToolDescription {
       const proxied = PROXIED_MCP_COMMAND.exec(command);
       if (proxied?.[1]) {
         return {
-          verbs: ["Used", "Using"],
+          verbs: [t("timeline.tool.verb.use.done"), t("timeline.tool.verb.use.running")],
           target: proxied[1],
           targetKind: "text",
           icon: "mcp",
@@ -92,7 +93,7 @@ function describeDetail(item: TimelineItem): ToolDescription {
       }
       const cleaned = firstLine(cleanCommand(command));
       return {
-        verbs: ["Ran", "Running"],
+        verbs: [t("timeline.tool.verb.run.done"), t("timeline.tool.verb.run.running")],
         target: cleaned,
         targetKind: "code",
         icon: "terminal",
@@ -100,16 +101,27 @@ function describeDetail(item: TimelineItem): ToolDescription {
       };
     }
     case "edit":
-      return file(["Edited", "Editing"], "edit");
+      return file(
+        [t("timeline.tool.verb.edit.done"), t("timeline.tool.verb.edit.running")],
+        "edit",
+      );
     case "write":
-      return file(["Wrote", "Writing"], "edit");
+      return file(
+        [t("timeline.tool.verb.write.done"), t("timeline.tool.verb.write.running")],
+        "edit",
+      );
     case "read":
-      return file(["Read", "Reading"], "read");
+      return file(
+        [t("timeline.tool.verb.read.done"), t("timeline.tool.verb.read.running")],
+        "read",
+      );
     case "search": {
       const query = raw("query");
       return {
         verbs:
-          detail.toolName === "glob" ? ["Found files", "Finding files"] : ["Searched", "Searching"],
+          detail.toolName === "glob"
+            ? [t("timeline.tool.verb.findFiles.done"), t("timeline.tool.verb.findFiles.running")]
+            : [t("timeline.tool.verb.search.done"), t("timeline.tool.verb.search.running")],
         target: firstLine(readText(query)),
         targetKind: "text",
         icon: "search",
@@ -119,7 +131,7 @@ function describeDetail(item: TimelineItem): ToolDescription {
     case "fetch": {
       const url = raw("url");
       return {
-        verbs: ["Fetched", "Fetching"],
+        verbs: [t("timeline.tool.verb.fetch.done"), t("timeline.tool.verb.fetch.running")],
         target: readText(url),
         targetKind: "text",
         icon: "web",
@@ -128,7 +140,7 @@ function describeDetail(item: TimelineItem): ToolDescription {
     }
     case "sub_agent":
       return {
-        verbs: ["Subagent", "Subagent"],
+        verbs: [t("timeline.tool.verb.subagent.done"), t("timeline.tool.verb.subagent.done")],
         target: firstLine(readText(detail.description)),
         targetKind: "text",
         icon: "subagent",
@@ -136,14 +148,17 @@ function describeDetail(item: TimelineItem): ToolDescription {
       };
     case "worktree_setup":
       return {
-        verbs: ["Set up worktree", "Setting up worktree"],
+        verbs: [
+          t("timeline.tool.verb.setUpWorktree.done"),
+          t("timeline.tool.verb.setUpWorktree.running"),
+        ],
         target: readText(raw("branchName")),
         targetKind: "text",
         icon: "worktree_setup",
       };
     case "plan":
       return {
-        verbs: ["Planned", "Planning"],
+        verbs: [t("timeline.tool.verb.plan.done"), t("timeline.tool.verb.plan.running")],
         target: firstLine(readText(detail.text)),
         targetKind: "text",
         icon: "plan",
@@ -188,7 +203,10 @@ export function describeTool(
   if (item.name === "image_generation") {
     const prompt = readText(readRecord(item.detail?.input)?.prompt);
     return {
-      verbs: ["Image generation", "Generating image"],
+      verbs: [
+        t("timeline.tool.verb.imageGeneration.done"),
+        t("timeline.tool.verb.imageGeneration.running"),
+      ],
       target: firstLine(prompt),
       targetKind: "text",
       icon: "image",

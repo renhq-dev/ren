@@ -3,6 +3,7 @@ import Play from "lucide-solid/icons/play";
 import ScrollText from "lucide-solid/icons/scroll-text";
 import X from "lucide-solid/icons/x";
 import { createAttachmentArrival } from "../../lib/composer/attachmentArrival";
+import { t } from "../../lib/i18n/runtime";
 import type { PendingFileUpload } from "../../lib/composer/fileAttachments";
 import type { ImageAttachment } from "../../lib/composer/images";
 import {
@@ -56,7 +57,7 @@ function RemoveButton(props: {
       data-remove-chip=""
       onClick={() => onRemove()()}
       aria-label={props.label}
-      data-tooltip={props.tooltip ?? "Remove"}
+      data-tooltip={props.tooltip ?? t("composer.attachments.remove")}
     >
       <X size={12} strokeWidth={2} />
     </BaseButton>
@@ -75,7 +76,7 @@ function ImageThumb(props: {
       class={styles.thumbWrap}
       data-enter={props.enter ? "true" : undefined}
       aria-busy={props.image.uploaded === null ? "true" : undefined}
-      data-tooltip={slow() ? "Uploading…" : undefined}
+      data-tooltip={slow() ? t("composer.attachments.uploading") : undefined}
     >
       <ImageZoomTrigger alt={props.image.name} class={styles.thumbTrigger}>
         <img
@@ -95,10 +96,14 @@ function ImageThumb(props: {
           class={styles.thumbRemove}
           label={
             props.image.uploaded === null
-              ? `Cancel upload of ${props.image.name}`
-              : `Remove ${props.image.name}`
+              ? t("composer.attachments.cancelUploadItem", { name: props.image.name })
+              : t("composer.attachments.removeItem", { name: props.image.name })
           }
-          tooltip={props.image.uploaded === null ? "Cancel upload" : "Remove"}
+          tooltip={
+            props.image.uploaded === null
+              ? t("composer.attachments.cancelUpload")
+              : t("composer.attachments.remove")
+          }
           onRemove={() => props.onRemove()}
         />
       </Show>
@@ -109,7 +114,9 @@ function ImageThumb(props: {
 function UploadChip(props: { upload: PendingFileUpload; enter: boolean; onCancel: () => void }) {
   const slow = createDelayedPending(() => true);
   const onCancel = createMemo(() => props.onCancel);
-  const detail = createMemo(() => (slow() ? "Uploading…" : formatBytes(props.upload.size)));
+  const detail = createMemo(() =>
+    slow() ? t("composer.attachments.uploading") : formatBytes(props.upload.size),
+  );
   const kind = createMemo(() =>
     props.upload.mimeType.toLowerCase().startsWith("video/") || isVideoPath(props.upload.fileName)
       ? "video"
@@ -127,8 +134,8 @@ function UploadChip(props: { upload: PendingFileUpload; enter: boolean; onCancel
       data-tooltip={props.upload.fileName}
       data-tooltip-overflow="true"
       onRemove={() => onCancel()()}
-      removeLabel={`Cancel upload of ${props.upload.fileName}`}
-      removeTooltip="Cancel upload"
+      removeLabel={t("composer.attachments.cancelUploadItem", { name: props.upload.fileName })}
+      removeTooltip={t("composer.attachments.cancelUpload")}
     />
   );
 }
@@ -279,7 +286,7 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                     </Show>
                     <RemoveButton
                       class={styles.thumbRemove}
-                      label={`Remove ${meta().label}`}
+                      label={t("composer.attachments.removeItem", { name: meta().label })}
                       onRemove={() => {
                         const drop = onRemoveAttachment();
                         removeWithFocus(() => drop(att));
@@ -347,7 +354,7 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                     <Show when={props.removable}>
                       <RemoveButton
                         class={styles.thumbRemove}
-                        label={`Remove ${meta().label}`}
+                        label={t("composer.attachments.removeItem", { name: meta().label })}
                         onRemove={() => {
                           const drop = onRemoveAttachment();
                           removeWithFocus(() => drop(att));
@@ -381,8 +388,10 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                     kind="text"
                     label={
                       props.systemPromptSource
-                        ? `Instructions from ${props.systemPromptSource}`
-                        : "Instructions"
+                        ? t("composer.attachments.instructionsFrom", {
+                            source: props.systemPromptSource,
+                          })
+                        : t("composer.attachments.instructions")
                     }
                     enter={enter}
                     data-flip-key="system-prompt"
@@ -390,7 +399,7 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                       const clear = onClearSystemPrompt();
                       removeWithFocus(() => clear(), true);
                     }}
-                    removeLabel="Remove instructions"
+                    removeLabel={t("composer.attachments.removeInstructions")}
                   />
                 );
               }}
@@ -423,7 +432,7 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                       const drop = onRemoveAttachment();
                       removeWithFocus(() => drop(att), true);
                     }}
-                    removeLabel={`Remove ${meta().label}`}
+                    removeLabel={t("composer.attachments.removeItem", { name: meta().label })}
                   />
                 );
               }}

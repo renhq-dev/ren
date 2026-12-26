@@ -8,6 +8,7 @@ import ShieldOff from "lucide-solid/icons/shield-off";
 import ShieldPlus from "lucide-solid/icons/shield-plus";
 import ShieldQuestionMark from "lucide-solid/icons/shield-question-mark";
 import type { PermissionOption } from "../../lib/harnesses/models";
+import { t } from "../../lib/i18n/runtime";
 import list from "../ui/PickerList.module.css";
 import { PickerList, PickerOption, PickerOptionText } from "../ui/PickerList";
 import permissionsStyles from "./PermissionsPicker.module.css";
@@ -59,25 +60,36 @@ export function PermissionsPicker(props: PermissionsPickerProps) {
   const currentPermission = () =>
     props.permissions.find((m) => m.id === props.currentPermissionId) ?? null;
   const label = () =>
-    props.unresolved ? "Choose permissions" : (activePermission()?.label ?? "Permissions");
+    props.unresolved
+      ? t("composer.permissions.choose")
+      : (activePermission()?.label ?? t("composer.permissions.title"));
   const heading = () => {
-    if (!props.unresolved) return "Permissions";
+    if (!props.unresolved) return t("composer.permissions.title");
     const current = currentPermission();
-    return current ? `Choose permissions, currently ${current.label}` : "Choose permissions";
+    return current
+      ? t("composer.permissions.chooseCurrently", { current: current.label })
+      : t("composer.permissions.choose");
   };
   const title = () => {
-    const state = props.unresolved ? heading() : `Permissions: ${label()}`;
-    return props.note ? `${state}. ${props.note}.` : state;
+    const state = props.unresolved
+      ? heading()
+      : t("composer.permissions.labelValue", { value: label() });
+    return props.note ? t("composer.permissions.withNote", { state, note: props.note }) : state;
   };
   const unresolvedLines = () => {
     const current = currentPermission();
-    return [current ? `Currently ${current.label}` : null, props.note].filter(
-      (line): line is string => Boolean(line),
-    );
+    return [
+      current ? t("composer.permissions.currently", { current: current.label }) : null,
+      props.note,
+    ].filter((line): line is string => Boolean(line));
   };
   const tooltipDetail = () => {
     const current = currentPermission();
-    const state = props.unresolved ? (current ? `Currently ${current.label}` : null) : label();
+    const state = props.unresolved
+      ? current
+        ? t("composer.permissions.currently", { current: current.label })
+        : null
+      : label();
     return [state, props.note].filter(Boolean).join("\n") || undefined;
   };
 
@@ -97,21 +109,27 @@ export function PermissionsPicker(props: PermissionsPickerProps) {
         open={props.open}
         onOpenChange={props.onOpenChange}
         label={title()}
-        tooltip={props.unresolved ? (unresolvedLines()[0] ?? "Choose permissions") : "Permissions"}
+        tooltip={
+          props.unresolved
+            ? (unresolvedLines()[0] ?? t("composer.permissions.choose"))
+            : t("composer.permissions.title")
+        }
         data-tooltip-detail={props.unresolved ? unresolvedLines()[1] : tooltipDetail()}
         data-tooltip-overflow={
           props.unresolved && unresolvedLines().length === 0 ? "true" : undefined
         }
         data-tooltip-overflow-text={
-          props.unresolved && unresolvedLines().length > 0 ? "Choose permissions" : undefined
+          props.unresolved && unresolvedLines().length > 0
+            ? t("composer.permissions.choose")
+            : undefined
         }
         data-tooltip-overflow-detail={
           props.unresolved && unresolvedLines().length > 0 ? tooltipDetail() : undefined
         }
         data-tooltip-tone={props.note ? "warn" : undefined}
         applying={props.applying}
-        applyingLabel={`Updating permissions to ${label()}…`}
-        applyingTooltip="Updating permissions…"
+        applyingLabel={t("composer.permissions.updatingTo", { label: label() })}
+        applyingTooltip={t("composer.permissions.updating")}
         glyph={
           <PermissionsIcon
             icon={props.unresolved ? "ShieldQuestionMark" : activePermission()?.icon}
@@ -130,7 +148,7 @@ export function PermissionsPicker(props: PermissionsPickerProps) {
         <Show when={props.note}>
           <div class={permissionsStyles.note}>{props.note}</div>
         </Show>
-        <PickerList label="Select permissions">
+        <PickerList label={t("composer.permissions.select")}>
           <For each={props.permissions}>
             {(permission) => (
               <PickerOption

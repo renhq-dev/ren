@@ -2,6 +2,7 @@ import { createMemo, Show, untrack, useContext } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import type { WaitingActivity } from "../../lib/threads/activeWork";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
+import { t } from "../../lib/i18n/runtime";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { Keyed } from "../../lib/keyed";
 import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
@@ -238,7 +239,7 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
       </Keyed>
       <Show when={props.showWorking}>
         <TurnStatusRow
-          label={props.statusLabel ?? "Working…"}
+          label={props.statusLabel ?? t("format.status.working")}
           promptStatus={props.working ? props.promptStatus : null}
           startedAtMs={statusStartMs()}
           resetKey={renderedId()}

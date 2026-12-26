@@ -1,3 +1,5 @@
+import type { PlainMessageArgs, PlainMessageKey } from "../i18n/generated/types.ts";
+import { t } from "../i18n/runtime";
 import { isUuid, type TimelineItem } from "./timeline";
 import type { StepAction, StepIconKind, ToolDescription, ToolVerbs } from "./toolDescription";
 import { fileBaseName } from "../links";
@@ -5,13 +7,23 @@ import { readRecord } from "../records";
 
 type Detail = Record<string, unknown>;
 
+type ZeroParamToolKey = {
+  [K in PlainMessageKey]: [PlainMessageArgs[K]] extends [never] ? K : never;
+}[PlainMessageKey];
+
+export type ToolVerbKeys = readonly [done: ZeroParamToolKey, running: ZeroParamToolKey];
+
+export function translateToolVerbs(keys: ToolVerbKeys): ToolVerbs {
+  return [t(keys[0]), t(keys[1])];
+}
+
 interface DaemonToolTarget {
   target: string;
   targetKind?: "path" | "text";
 }
 
 interface DaemonToolSpec {
-  verbs: ToolVerbs | ((input: Detail | null) => ToolVerbs);
+  verbs: ToolVerbKeys | ((input: Detail | null) => ToolVerbKeys);
   icon: StepIconKind | ((input: Detail | null) => StepIconKind);
   action?: (input: Detail | null) => StepAction | undefined;
   target?: (
@@ -53,7 +65,7 @@ export function humanizeName(name: string): string {
     .trim()
     .toLowerCase();
   const first = words[0];
-  return first ? first.toUpperCase() + words.slice(1) : "Tool";
+  return first ? first.toUpperCase() + words.slice(1) : t("timeline.tool.fallbackName");
 }
 
 export function readMcpTool(
@@ -148,7 +160,9 @@ function createsDetachedThread(input: Detail | null): boolean {
 function createThreadTag(input: Detail | null): string | null {
   const detached = createsDetachedThread(input);
   const subscribed = typeof input?.subscribe === "boolean" ? input.subscribe : !detached;
-  if (detached === subscribed) return subscribed ? "Subscribed" : "No updates";
+  if (detached === subscribed) {
+    return subscribed ? t("timeline.tool.tag.subscribed") : t("timeline.tool.tag.noUpdates");
+  }
   return null;
 }
 
@@ -173,7 +187,7 @@ function pullRequestLabel(value: string): string {
 
 export function pullRequestsLabel(prs: readonly string[]): string {
   if (prs.length === 1 && prs[0] !== undefined) return pullRequestLabel(prs[0]);
-  return prs.length > 1 ? `${prs.length} pull requests` : "";
+  return prs.length > 1 ? t("timeline.tool.pullRequestsCount", { count: prs.length }) : "";
 }
 
 function pullRequestsTarget(input: Detail | null): string {
@@ -187,247 +201,274 @@ function namedTarget(input: Detail | null): string {
   return firstLine(readText(input?.name));
 }
 
-function manageFolderVerbs(input: Detail | null): ToolVerbs {
+function manageFolderVerbs(input: Detail | null): ToolVerbKeys {
   switch (input?.action) {
     case "create":
-      return ["Created folder", "Creating folder"];
+      return ["timeline.tool.verb.createFolder.done", "timeline.tool.verb.createFolder.running"];
     case "rename":
-      return ["Renamed folder", "Renaming folder"];
+      return ["timeline.tool.verb.renameFolder.done", "timeline.tool.verb.renameFolder.running"];
     case "delete":
-      return ["Deleted folder", "Deleting folder"];
+      return ["timeline.tool.verb.deleteFolder.done", "timeline.tool.verb.deleteFolder.running"];
     default:
-      return ["Managed folder", "Managing folder"];
+      return ["timeline.tool.verb.manageFolder.done", "timeline.tool.verb.manageFolder.running"];
   }
 }
 
 const REN_TOOLS: Record<string, DaemonToolSpec> = {
   render_visual: {
-    verbs: ["Rendered visual", "Rendering visual"],
+    verbs: ["timeline.tool.verb.renderVisual.done", "timeline.tool.verb.renderVisual.running"],
     icon: "visual",
     target: (input) => firstLine(readText(input?.title)),
   },
   visual_guide: {
-    verbs: ["Read visual guide", "Reading visual guide"],
+    verbs: [
+      "timeline.tool.verb.readVisualGuide.done",
+      "timeline.tool.verb.readVisualGuide.running",
+    ],
     icon: "visual_guide",
   },
   send_agent_prompt: {
-    verbs: ["Messaged", "Messaging"],
+    verbs: ["timeline.tool.verb.messageThread.done", "timeline.tool.verb.messageThread.running"],
     icon: "message",
     target: resolveThreadTarget,
   },
   create_agent: {
     verbs: (input) =>
       createsDetachedThread(input)
-        ? ["Started thread", "Starting thread"]
-        : ["Started subagent", "Starting subagent"],
+        ? ["timeline.tool.verb.startThread.done", "timeline.tool.verb.startThread.running"]
+        : ["timeline.tool.verb.startSubagent.done", "timeline.tool.verb.startSubagent.running"],
     icon: (input) => (createsDetachedThread(input) ? "thread" : "subagent"),
     action: (input) => (createsDetachedThread(input) ? undefined : "subagent"),
     target: createThreadTarget,
     tag: createThreadTag,
   },
   get_agent_status: {
-    verbs: ["Checked", "Checking"],
+    verbs: ["timeline.tool.verb.checkThread.done", "timeline.tool.verb.checkThread.running"],
     icon: "subagent",
     target: resolveThreadTarget,
   },
   get_agent_activity: {
-    verbs: ["Read activity", "Reading activity"],
+    verbs: ["timeline.tool.verb.readActivity.done", "timeline.tool.verb.readActivity.running"],
     icon: "subagent",
     target: resolveThreadTarget,
   },
   list_agents: {
-    verbs: ["Listed threads", "Listing threads"],
+    verbs: ["timeline.tool.verb.listThreads.done", "timeline.tool.verb.listThreads.running"],
     icon: "subagent",
   },
   subscribe_agent: {
-    verbs: ["Subscribed to", "Subscribing to"],
+    verbs: ["timeline.tool.verb.subscribe.done", "timeline.tool.verb.subscribe.running"],
     icon: "subagent",
     target: resolveThreadTarget,
   },
   unsubscribe_agent: {
-    verbs: ["Unsubscribed from", "Unsubscribing from"],
+    verbs: ["timeline.tool.verb.unsubscribe.done", "timeline.tool.verb.unsubscribe.running"],
     icon: "subagent",
     target: resolveThreadTarget,
   },
   list_agent_subscriptions: {
-    verbs: ["Listed subscriptions", "Listing subscriptions"],
+    verbs: [
+      "timeline.tool.verb.listSubscriptions.done",
+      "timeline.tool.verb.listSubscriptions.running",
+    ],
     icon: "subagent",
   },
   archive_agent: {
-    verbs: ["Archived", "Archiving"],
+    verbs: ["timeline.tool.verb.archiveThread.done", "timeline.tool.verb.archiveThread.running"],
     icon: "subagent",
     target: resolveThreadTarget,
   },
   cancel_agent: {
-    verbs: ["Stopped", "Stopping"],
+    verbs: ["timeline.tool.verb.stopThread.done", "timeline.tool.verb.stopThread.running"],
     icon: "subagent",
     target: resolveThreadTarget,
   },
   kill_agent: {
-    verbs: ["Stopped", "Stopping"],
+    verbs: ["timeline.tool.verb.stopThread.done", "timeline.tool.verb.stopThread.running"],
     icon: "subagent",
     target: resolveThreadTarget,
   },
   update_agent: {
-    verbs: ["Updated", "Updating"],
+    verbs: ["timeline.tool.verb.updateThread.done", "timeline.tool.verb.updateThread.running"],
     icon: "subagent",
     target: resolveThreadTarget,
   },
   set_agent_mode: {
-    verbs: ["Updated", "Updating"],
+    verbs: ["timeline.tool.verb.updateThread.done", "timeline.tool.verb.updateThread.running"],
     icon: "subagent",
     target: resolveThreadTarget,
   },
   create_workspace: {
     verbs: (input) =>
       isLocalIsolation(input)
-        ? ["Opened location", "Opening location"]
-        : ["Created worktree", "Creating worktree"],
+        ? ["timeline.tool.verb.openLocation.done", "timeline.tool.verb.openLocation.running"]
+        : ["timeline.tool.verb.createWorktree.done", "timeline.tool.verb.createWorktree.running"],
     icon: "worktree_setup",
     target: createWorktreeTarget,
   },
   archive_workspace: {
-    verbs: ["Archived worktree", "Archiving worktree"],
+    verbs: [
+      "timeline.tool.verb.archiveWorktree.done",
+      "timeline.tool.verb.archiveWorktree.running",
+    ],
     icon: "worktree_setup",
     target: friendlyWorktreeName,
   },
   update_workspace: {
-    verbs: ["Updated worktree", "Updating worktree"],
+    verbs: ["timeline.tool.verb.updateWorktree.done", "timeline.tool.verb.updateWorktree.running"],
     icon: "worktree_setup",
     target: friendlyWorktreeName,
   },
   list_workspaces: {
-    verbs: ["Listed worktrees", "Listing worktrees"],
+    verbs: ["timeline.tool.verb.listWorktrees.done", "timeline.tool.verb.listWorktrees.running"],
     icon: "worktree_setup",
   },
   inspect_workspace: {
-    verbs: ["Inspected worktree", "Inspecting worktree"],
+    verbs: [
+      "timeline.tool.verb.inspectWorktree.done",
+      "timeline.tool.verb.inspectWorktree.running",
+    ],
     icon: "worktree_setup",
     target: friendlyWorktreeName,
   },
   create_terminal: {
-    verbs: ["Opened terminal", "Opening terminal"],
+    verbs: ["timeline.tool.verb.openTerminal.done", "timeline.tool.verb.openTerminal.running"],
     icon: "terminal",
     target: terminalOpenTarget,
   },
   send_terminal_keys: {
-    verbs: ["Sent to terminal", "Sending to terminal"],
+    verbs: ["timeline.tool.verb.sendTerminal.done", "timeline.tool.verb.sendTerminal.running"],
     icon: "terminal",
   },
   capture_terminal: {
-    verbs: ["Read terminal", "Reading terminal"],
+    verbs: [
+      "timeline.tool.verb.captureTerminal.done",
+      "timeline.tool.verb.captureTerminal.running",
+    ],
     icon: "terminal",
   },
   kill_terminal: {
-    verbs: ["Closed terminal", "Closing terminal"],
+    verbs: ["timeline.tool.verb.closeTerminal.done", "timeline.tool.verb.closeTerminal.running"],
     icon: "terminal",
   },
   list_terminals: {
-    verbs: ["Listed terminals", "Listing terminals"],
+    verbs: ["timeline.tool.verb.listTerminals.done", "timeline.tool.verb.listTerminals.running"],
     icon: "terminal",
   },
   create_schedule: {
-    verbs: ["Scheduled", "Scheduling"],
+    verbs: ["timeline.tool.verb.createSchedule.done", "timeline.tool.verb.createSchedule.running"],
     icon: "schedule",
     target: namedTarget,
   },
   update_schedule: {
-    verbs: ["Updated schedule", "Updating schedule"],
+    verbs: ["timeline.tool.verb.updateSchedule.done", "timeline.tool.verb.updateSchedule.running"],
     icon: "schedule",
     target: namedTarget,
   },
   pause_schedule: {
-    verbs: ["Paused schedule", "Pausing schedule"],
+    verbs: ["timeline.tool.verb.pauseSchedule.done", "timeline.tool.verb.pauseSchedule.running"],
     icon: "schedule",
     target: namedTarget,
   },
   resume_schedule: {
-    verbs: ["Resumed schedule", "Resuming schedule"],
+    verbs: ["timeline.tool.verb.resumeSchedule.done", "timeline.tool.verb.resumeSchedule.running"],
     icon: "schedule",
     target: namedTarget,
   },
   delete_schedule: {
-    verbs: ["Deleted schedule", "Deleting schedule"],
+    verbs: ["timeline.tool.verb.deleteSchedule.done", "timeline.tool.verb.deleteSchedule.running"],
     icon: "schedule",
     target: namedTarget,
   },
   run_schedule_once: {
-    verbs: ["Ran schedule", "Running schedule"],
+    verbs: ["timeline.tool.verb.runSchedule.done", "timeline.tool.verb.runSchedule.running"],
     icon: "schedule",
     target: namedTarget,
   },
   list_schedules: {
-    verbs: ["Listed schedules", "Listing schedules"],
+    verbs: ["timeline.tool.verb.listSchedules.done", "timeline.tool.verb.listSchedules.running"],
     icon: "schedule",
   },
   inspect_schedule: {
-    verbs: ["Inspected schedule", "Inspecting schedule"],
+    verbs: [
+      "timeline.tool.verb.inspectSchedule.done",
+      "timeline.tool.verb.inspectSchedule.running",
+    ],
     icon: "schedule",
     target: namedTarget,
   },
   schedule_logs: {
-    verbs: ["Read schedule logs", "Reading schedule logs"],
+    verbs: [
+      "timeline.tool.verb.readScheduleLogs.done",
+      "timeline.tool.verb.readScheduleLogs.running",
+    ],
     icon: "schedule",
     target: namedTarget,
   },
   create_heartbeat: {
-    verbs: ["Scheduled heartbeat", "Scheduling heartbeat"],
+    verbs: [
+      "timeline.tool.verb.createHeartbeat.done",
+      "timeline.tool.verb.createHeartbeat.running",
+    ],
     icon: "heartbeat",
     target: namedTarget,
   },
   delete_heartbeat: {
-    verbs: ["Removed heartbeat", "Removing heartbeat"],
+    verbs: [
+      "timeline.tool.verb.deleteHeartbeat.done",
+      "timeline.tool.verb.deleteHeartbeat.running",
+    ],
     icon: "heartbeat",
   },
   respond_to_permission: {
-    verbs: ["Answered prompt", "Answering prompt"],
+    verbs: ["timeline.tool.verb.answerPrompt.done", "timeline.tool.verb.answerPrompt.running"],
     icon: "permission",
     target: resolveThreadTarget,
   },
   list_pending_permissions: {
-    verbs: ["Checked prompts", "Checking prompts"],
+    verbs: ["timeline.tool.verb.checkPrompts.done", "timeline.tool.verb.checkPrompts.running"],
     icon: "permission",
   },
   list_providers: {
-    verbs: ["Listed harnesses", "Listing harnesses"],
+    verbs: ["timeline.tool.verb.listHarnesses.done", "timeline.tool.verb.listHarnesses.running"],
     icon: "catalog",
   },
   inspect_provider: {
-    verbs: ["Inspected harness", "Inspecting harness"],
+    verbs: ["timeline.tool.verb.inspectHarness.done", "timeline.tool.verb.inspectHarness.running"],
     icon: "catalog",
   },
   list_models: {
-    verbs: ["Listed models", "Listing models"],
+    verbs: ["timeline.tool.verb.listModels.done", "timeline.tool.verb.listModels.running"],
     icon: "catalog",
   },
   list_profiles: {
-    verbs: ["Listed profiles", "Listing profiles"],
+    verbs: ["timeline.tool.verb.listProfiles.done", "timeline.tool.verb.listProfiles.running"],
     icon: "catalog",
   },
   list_hosts: {
-    verbs: ["Listed hosts", "Listing hosts"],
+    verbs: ["timeline.tool.verb.listHosts.done", "timeline.tool.verb.listHosts.running"],
     icon: "catalog",
   },
   watch_pull_request: {
-    verbs: ["Watching", "Watching"],
+    verbs: ["timeline.tool.verb.watch.running", "timeline.tool.verb.watch.running"],
     icon: "watch",
     target: pullRequestsTarget,
   },
   stop_pull_request_watch: {
-    verbs: ["Stopped watch", "Stopping watch"],
+    verbs: ["timeline.tool.verb.stopWatch.done", "timeline.tool.verb.stopWatch.running"],
     icon: "watch",
     target: (input) => pullRequestLabel(readText(input?.pr)),
   },
   list_pull_request_watches: {
-    verbs: ["Listed watches", "Listing watches"],
+    verbs: ["timeline.tool.verb.listWatches.done", "timeline.tool.verb.listWatches.running"],
     icon: "watch",
   },
   get_sidebar: {
-    verbs: ["Read sidebar", "Reading sidebar"],
+    verbs: ["timeline.tool.verb.readSidebar.done", "timeline.tool.verb.readSidebar.running"],
     icon: "catalog",
   },
   organize_thread: {
-    verbs: ["Organized thread", "Organizing thread"],
+    verbs: ["timeline.tool.verb.organizeThread.done", "timeline.tool.verb.organizeThread.running"],
     icon: "catalog",
     target: (input, threadNames) => resolveThreadTarget(input, threadNames, "threadId"),
   },
@@ -463,7 +504,8 @@ export function describeDaemonTool(
     };
   }
   const input = readRecord(item.detail?.input);
-  const verbs = typeof spec.verbs === "function" ? spec.verbs(input) : spec.verbs;
+  const verbKeys = typeof spec.verbs === "function" ? spec.verbs(input) : spec.verbs;
+  const verbs = translateToolVerbs(verbKeys);
   const rawTarget = spec.target?.(input, threadNames);
   const targetInfo: DaemonToolTarget =
     typeof rawTarget === "string" ? { target: rawTarget } : (rawTarget ?? { target: "" });

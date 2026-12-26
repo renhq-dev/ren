@@ -12,6 +12,7 @@ import {
 } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import ArrowRightToLine from "lucide-solid/icons/arrow-right-to-line";
+import { t } from "../../lib/i18n/runtime";
 import {
   predictionActionForKey,
   submitModeForKey,
@@ -233,7 +234,7 @@ export function ComposerInput(props: ComposerInputProps) {
         index: item ? idx : -1,
         key: item ? item.id : null,
         label: item ? formatMentionAnnouncementLabel(item) : null,
-        empty: "No matching threads",
+        empty: t("composer.mentions.empty"),
       };
     }
     if (skills().open()) {
@@ -247,7 +248,7 @@ export function ComposerInput(props: ComposerInputProps) {
         index: item ? idx : -1,
         key: item ? item.name : null,
         label: item ? `/${item.name}` : null,
-        empty: "No matching skills",
+        empty: t("composer.skills.empty"),
       };
     }
     return null;
@@ -278,11 +279,20 @@ export function ComposerInput(props: ComposerInputProps) {
         text: active.empty,
       };
     }
-    const item = `${active.label}, ${active.index + 1} of ${active.count}`;
+    const item = t("composer.suggestions.itemPosition", {
+      label: active.label,
+      index: active.index + 1,
+      count: active.count,
+    });
     const announceAvailability = !prev || prev.kind !== active.kind || prev.count === 0;
-    const noun = active.kind === "mention" ? "thread" : "skill";
-    const plural = active.count === 1 ? "suggestion" : "suggestions";
-    const nextText = announceAvailability ? `${active.count} ${noun} ${plural}. ${item}` : item;
+    const nextText = announceAvailability
+      ? t(
+          active.kind === "mention"
+            ? "composer.suggestions.threadAvailable"
+            : "composer.suggestions.skillAvailable",
+          { count: active.count, item },
+        )
+      : item;
     return {
       kind: active.kind,
       count: active.count,
@@ -599,7 +609,7 @@ export function ComposerInput(props: ComposerInputProps) {
                     }`}
                     aria-hidden="true"
                   >
-                    Listening…
+                    {t("composer.input.listening")}
                   </span>
                 </Show>
                 <Index each={preview().after}>
@@ -647,7 +657,7 @@ export function ComposerInput(props: ComposerInputProps) {
             name="message"
             rows={1}
             placeholder={activePrediction() ? "" : props.placeholder}
-            aria-label="Message"
+            aria-label={t("composer.input.label")}
             aria-describedby={activePrediction() ? predictionHintId : undefined}
             aria-controls={activeSuggestionListId()}
             enterkeyhint="enter"
@@ -861,7 +871,7 @@ export function ComposerInput(props: ComposerInputProps) {
             {(prediction) => (
               <>
                 <span id={predictionHintId} class={styles.srOnly}>
-                  {`Suggested reply: ${prediction()}. Press Tab to accept, Escape to dismiss.`}
+                  {t("composer.input.suggestedReplyHint", { prediction: prediction() })}
                 </span>
                 <div class={styles.ghostLayer} data-prediction-ghost="">
                   <span class={styles.ghostText} aria-hidden="true">
@@ -872,7 +882,7 @@ export function ComposerInput(props: ComposerInputProps) {
                     size="sm"
                     variant="ghost"
                     class={styles.ghostAccept}
-                    aria-label="Accept suggestion"
+                    aria-label={t("composer.input.acceptSuggestion")}
                     onPointerDown={(e) => e.preventDefault()}
                     onClick={acceptPrediction}
                   >
@@ -904,7 +914,7 @@ export function DictationStatus(props: DictationStatusProps) {
       <Show when={props.transcribing}>
         <span class={styles.transcribing}>
           <Shimmer active class={styles.transcribingLabel}>
-            {() => "Transcribing…"}
+            {() => t("composer.input.transcribing")}
           </Shimmer>
         </span>
       </Show>

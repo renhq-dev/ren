@@ -11,6 +11,7 @@ import type {
   DirectoryLeftBehind,
 } from "../../lib/threads/archiveWarnings";
 import { errorText } from "../../lib/errorText";
+import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending } from "../../lib/pending";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { haptic } from "../../lib/platform/platform";
@@ -24,28 +25,29 @@ import { DiffCounts } from "../ui/DiffCounts";
 import { ErrorBanner } from "../ui/States";
 import styles from "./ArchiveWarningDialog.module.css";
 
-const COPY = {
+const COPY_KEYS = {
   archive: {
-    title: "Archive worktree",
-    closeLabel: "Close archive",
-    fallbackError: "Couldn't archive the worktree.",
-    confirm: "Archive anyway",
+    title: "thread.archiveWarning.archiveWorktree.title",
+    closeLabel: "thread.archiveWarning.archiveWorktree.closeLabel",
+    fallbackError: "thread.archiveWarning.archiveWorktree.fallbackError",
+    confirm: "thread.archiveWarning.archiveWorktree.confirm",
+    warningsLabel: "thread.archiveWarning.archiveWorktree.warningsLabel",
   },
   archiveThread: {
-    title: "Archive thread",
-    closeLabel: "Close archive",
-    fallbackError: "Couldn't archive this thread.",
-    confirm: "Archive anyway",
+    title: "thread.archiveWarning.archiveThread.title",
+    closeLabel: "thread.archiveWarning.archiveThread.closeLabel",
+    fallbackError: "thread.archiveWarning.archiveThread.fallbackError",
+    confirm: "thread.archiveWarning.archiveThread.confirm",
+    warningsLabel: "thread.archiveWarning.archiveThread.warningsLabel",
   },
   remove: {
-    title: "Remove project",
-    closeLabel: "Close project removal",
-    fallbackError: "Couldn't remove the project.",
-    confirm: "Remove anyway",
+    title: "thread.archiveWarning.removeProject.title",
+    closeLabel: "thread.archiveWarning.removeProject.closeLabel",
+    fallbackError: "thread.archiveWarning.removeProject.fallbackError",
+    confirm: "thread.archiveWarning.removeProject.confirm",
+    warningsLabel: "thread.archiveWarning.removeProject.warningsLabel",
   },
 } as const;
-
-const LEFT_BEHIND = "The worktree was archived, but its directory couldn't be deleted.";
 
 const requestGroups = (request: ArchiveConfirmRequest) =>
   "groups" in request ? request.groups : [];
@@ -98,11 +100,22 @@ function ArchiveWarningPanel(props: {
   onClose: () => void;
   focusRef: (el: HTMLButtonElement) => void;
 }) {
-  const copy = createMemo(() => COPY[props.entry.request.action]);
+  const copy = createMemo(() => {
+    const keys = COPY_KEYS[props.entry.request.action];
+    return {
+      title: t(keys.title),
+      closeLabel: t(keys.closeLabel),
+      fallbackError: t(keys.fallbackError),
+      confirm: t(keys.confirm),
+      warningsLabel: t(keys.warningsLabel),
+    };
+  });
   const subject = createMemo(() => props.entry.request.name.trim());
   const groups = createMemo(() => requestGroups(props.entry.request));
   const notice = createMemo(() => props.notice);
-  const bodyLabel = createMemo(() => (notice() ? "Archive notice" : `${copy().title} warnings`));
+  const bodyLabel = createMemo(() =>
+    notice() ? t("thread.archiveWarning.noticeLabel") : copy().warningsLabel,
+  );
   const slow = createDelayedPending(() => props.running);
   const [error, setError] = createSignal<string | null>(null);
   const frames = createAnimationFrames();
@@ -155,7 +168,7 @@ function ArchiveWarningPanel(props: {
           <Show
             when={notice()}
             fallback={
-              <ul class={styles.groups} aria-label="Warnings">
+              <ul class={styles.groups} aria-label={t("thread.archiveWarning.warningsListLabel")}>
                 <For each={groups()}>
                   {(group) => (
                     <li class={styles.group}>
@@ -195,7 +208,7 @@ function ArchiveWarningPanel(props: {
                 icon={<TriangleExclamationPoint size={13} strokeWidth={1.85} aria-hidden="true" />}
               >
                 <div class={styles.noticeText}>
-                  <span>{LEFT_BEHIND}</span>
+                  <span>{t("thread.archiveWarning.leftBehind")}</span>
                   <span class={styles.noticePath} data-selectable="true">
                     {left().path}
                   </span>
@@ -222,7 +235,7 @@ function ArchiveWarningPanel(props: {
                 disabled={props.running}
                 onClick={props.onClose}
               >
-                Cancel
+                {t("common.actions.cancel")}
               </Button>
               <Button
                 variant="primary"
@@ -247,7 +260,7 @@ function ArchiveWarningPanel(props: {
             size="sm"
             onClick={props.onClose}
           >
-            Close
+            {t("common.actions.close")}
           </Button>
         </Show>
       </DialogFooter>
@@ -288,7 +301,7 @@ export function ArchiveWarningDialogHost(props: { sheet: boolean }) {
       when={current()}
       sheet={props.sheet}
       class={styles.panel}
-      aria-label={COPY[current()?.request.action ?? "archive"].title}
+      aria-label={t(COPY_KEYS[current()?.request.action ?? "archive"].title)}
       initialFocus={() => focusEl}
       returnFocus={() => returnFocus()?.()}
       canDismiss={() => !running()}

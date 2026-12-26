@@ -15,6 +15,7 @@ import { isScrollKeyBlocked } from "../../lib/interaction/overlay";
 import { bindBottomAnchor, type BottomAnchor } from "../../lib/motion/scrollAnchor";
 import { attachEdgeFade } from "../../lib/motion/scrollFade";
 import { buildThreadNameMap, sameThreadNames } from "../../lib/daemon/threads";
+import { t } from "../../lib/i18n/runtime";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import { createDelayedPending } from "../../lib/pending";
 import { stepsGroupOpen } from "../../lib/timeline/stepsGroupOpen";
@@ -165,7 +166,7 @@ function Transcript(props: TranscriptProps) {
       class={`${styles.body} ${stickToBottom() ? "" : styles.bodyAnchored}`}
       tabIndex={0}
       role="region"
-      aria-label={`Messages from ${props.subagent.title}`}
+      aria-label={t("thread.subagent.messagesFrom", { title: props.subagent.title })}
       aria-busy={!loaded()}
     >
       <div
@@ -186,14 +187,14 @@ function Transcript(props: TranscriptProps) {
                   pending={olderSlow()}
                   onClick={loadOlder}
                 >
-                  Load earlier messages
+                  {t("timeline.state.loadEarlier")}
                 </Button>
               }
             >
               <ErrorBanner
                 class={styles.loadOlderError}
-                message="Couldn't load earlier messages."
-                action="Retry"
+                message={t("thread.subagent.loadEarlierError")}
+                action={t("timeline.state.retry")}
                 onAction={loadOlder}
               />
             </Show>
@@ -268,21 +269,23 @@ function Transcript(props: TranscriptProps) {
         </Show>
       </div>
       <Show when={loaded() && blocks().length === 0 && !showWorking() && !state().hasOlder}>
-        <MessagePane class={styles.placeholder} title="No messages yet" />
+        <MessagePane class={styles.placeholder} title={t("timeline.state.emptyTitle")} />
       </Show>
       <Show when={!loaded()}>
         <Show
           when={state().error}
-          fallback={<LoadingPane class={styles.placeholder} label="Loading subagent" />}
+          fallback={<LoadingPane class={styles.placeholder} label={t("thread.subagent.loading")} />}
         >
           {(message) => (
             <MessagePane
               class={styles.placeholder}
               error
-              title="Couldn't load subagent"
+              title={t("thread.subagent.loadError")}
               detail={message()}
             >
-              <PaneAction onClick={() => props.timeline.refresh()}>Retry</PaneAction>
+              <PaneAction onClick={() => props.timeline.refresh()}>
+                {t("timeline.state.retry")}
+              </PaneAction>
             </MessagePane>
           )}
         </Show>
@@ -321,7 +324,7 @@ export default function SubagentView(props: SubagentViewProps) {
     <>
       <ReadingError
         message={timeline()?.state().loaded ? timeline()?.state().error : null}
-        action="Retry"
+        action={t("timeline.state.retry")}
         onAction={() => timeline()?.refresh()}
       />
       <ReadingTranscript

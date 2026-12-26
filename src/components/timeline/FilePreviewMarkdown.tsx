@@ -11,6 +11,7 @@ import {
 } from "solid-js";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { Keyed } from "../../lib/keyed";
+import { t } from "../../lib/i18n/runtime";
 import { fileBaseName, isImageFilePath, openExternalUrl, opensLinksOutside } from "../../lib/links";
 import {
   fileReadHostId,
@@ -83,7 +84,9 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
     props.target.origin.kind === "remote" ? props.target.origin.hostId : null,
   );
   const fragment = createMemo(() => props.target.fragment ?? null);
-  const regionLabel = createMemo(() => `${fileBaseName(props.target.path)} preview`);
+  const regionLabel = createMemo(() =>
+    t("timeline.preview.markdownRegion", { name: fileBaseName(props.target.path) }),
+  );
   let scroller: HTMLDivElement | undefined;
   let fadeHandle: ScrollFadeHandle | null = null;
 
@@ -187,7 +190,7 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
       >
         <div class={styles.doc}>
           <Show when={doc().frontmatter.length > 0}>
-            <dl class={styles.frontmatter} aria-label="Document metadata">
+            <dl class={styles.frontmatter} aria-label={t("timeline.preview.metadataLabel")}>
               <For each={doc().frontmatter}>
                 {(entry) => (
                   <div class={styles.metaEntry}>

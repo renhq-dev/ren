@@ -1,5 +1,6 @@
 import { createMemo, Show, useContext, type JSX } from "solid-js";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
+import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import { prWakeCards, type PrWakeCard } from "../../lib/prWatch/prWakeCards";
 import { parseWakeMessageId } from "@ren/protocol/ren/pr-watch";
@@ -121,7 +122,11 @@ function PrWakeCardView(props: {
     <MessageCard
       bodyId={props.bodyId}
       expandable={props.card.body !== null}
-      toggleLabel={(open) => `${open ? "Hide" : "Show"} details for ${label()}`}
+      toggleLabel={(open) =>
+        open
+          ? t("timeline.prWatch.hideDetails", { pr: label() })
+          : t("timeline.prWatch.showDetails", { pr: label() })
+      }
       preview={props.card.preview}
       arrival={props.arrival}
       holdPosition={props.holdPosition}
@@ -202,7 +207,7 @@ export default function PrTimelineRow(props: {
       title: "",
       url: pr ?? "",
       glyph: "open",
-      verb: number ? "watch update" : "Watch update",
+      verb: number ? t("timeline.prWatch.updateLower") : t("timeline.prWatch.update"),
       danger: false,
       preview: "",
       body: null,
@@ -256,7 +261,10 @@ export function QueuedPrWake(props: { messageId: string; hostId: string | null |
         <PrGlyphIcon glyph={first()?.glyph ?? "open"} />
       </span>
       <span class={styles.queuedContent}>
-        <Show when={first()} fallback={<span class={styles.queuedVerb}>Watch update</span>}>
+        <Show
+          when={first()}
+          fallback={<span class={styles.queuedVerb}>{t("timeline.prWatch.update")}</span>}
+        >
           {(card) => (
             <>
               <span
@@ -271,7 +279,9 @@ export function QueuedPrWake(props: { messageId: string; hostId: string | null |
               </span>
               <span class={styles.queuedMeta}>
                 <span class={card().danger ? styles.queuedDanger : undefined}>{card().verb}</span>
-                <Show when={cards().length > 1}>{` and ${cards().length - 1} more`}</Show>
+                <Show when={cards().length > 1}>
+                  {` ${t("timeline.prWatch.andMore", { count: cards().length - 1 })}`}
+                </Show>
               </span>
             </>
           )}

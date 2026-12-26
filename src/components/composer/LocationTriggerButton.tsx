@@ -1,6 +1,7 @@
 import { Show } from "solid-js";
 import Plus from "lucide-solid/icons/plus";
 import type { describeLocationTrigger } from "../../lib/composer/locationTrigger";
+import { t } from "../../lib/i18n/runtime";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
@@ -47,7 +48,9 @@ export function LocationTriggerButton(props: LocationTriggerButtonProps) {
       data-tooltip-overflow={
         props.view.addsProject || props.view.triggerHiddenDetail ? undefined : "true"
       }
-      aria-label={props.view.addsProject ? "Add project" : props.view.triggerAria}
+      aria-label={
+        props.view.addsProject ? t("composer.location.addProject") : props.view.triggerAria
+      }
       onPointerDown={(e) => props.onPointerDown(e)}
       onClick={(e) => props.onClick(e)}
     >
@@ -81,7 +84,7 @@ export function LocationTriggerButton(props: LocationTriggerButtonProps) {
         }
       >
         <Plus size={14} strokeWidth={1.85} class={styles.addProjectIcon ?? ""} aria-hidden="true" />
-        <span class={styles.selectorLabel}>Add project</span>
+        <span class={styles.selectorLabel}>{t("composer.location.addProject")}</span>
       </Show>
     </Button>
   );

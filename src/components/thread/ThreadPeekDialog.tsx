@@ -34,6 +34,7 @@ import {
   type ThreadPeekSummary,
 } from "../../lib/threads/threadPeek";
 import { threadDisplayName } from "../../lib/daemon/threads";
+import { t } from "../../lib/i18n/runtime";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
 import { bindTrailSlide } from "../ui/DialogTrail";
@@ -185,9 +186,9 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
   const title = () => {
     const sub = harnessSubagent();
     if (sub) return sub.title;
-    if (displayHarnessEntry()) return "Subagent";
+    if (displayHarnessEntry()) return t("thread.peek.subagentFallbackTitle");
     const thread = target();
-    return thread ? threadDisplayName(thread) : "Thread";
+    return thread ? threadDisplayName(thread) : t("thread.peek.threadFallbackTitle");
   };
   const hasMeta = createMemo(() => {
     if (displayHarnessEntry()) return true;
@@ -206,21 +207,30 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
       ),
     };
   });
-  const previousTitle = () => {
+  const backLabel = () => {
     const prev = displayPreviousEntry();
-    if (!prev) return "previous thread";
+    if (!prev) return t("thread.peek.backToPreviousThread");
     if (prev.kind === "harness") {
-      return props.harness?.resolve(prev.parentThreadId, prev.subagentId)?.title ?? "subagent";
+      const subTitle = props.harness?.resolve(prev.parentThreadId, prev.subagentId)?.title;
+      return subTitle
+        ? t("thread.peek.backToTitle", { title: subTitle })
+        : t("thread.peek.backToSubagent");
     }
     const thread = props.threads.find((candidate) => candidate.id === prev.threadId);
-    return thread ? threadDisplayName(thread) : "previous thread";
+    return thread
+      ? t("thread.peek.backToTitle", { title: threadDisplayName(thread) })
+      : t("thread.peek.backToPreviousThread");
   };
   const showOpen = createMemo(() => {
     const id = displayThreadId();
     return Boolean(id && live() && props.canOpen(id));
   });
-  const openLabel = createMemo(() => (props.isMobile ? "Open" : "Open thread"));
-  const openAriaLabel = createMemo(() => (props.isMobile ? "Open thread" : undefined));
+  const openLabel = createMemo(() =>
+    props.isMobile ? t("thread.peek.openShort") : t("thread.peek.openThread"),
+  );
+  const openAriaLabel = createMemo(() =>
+    props.isMobile ? t("thread.peek.openThread") : undefined,
+  );
   const openable = () => {
     const id = peek.threadId();
     return Boolean(id && live() && props.canOpen(id));
@@ -266,7 +276,11 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
       promoteExit={peek.exitVariant() === "promote"}
       returnFocus={peek.returnFocusEl}
       restoreFocus={peek.restoreFocus()}
-      aria-label={displayHarnessEntry() ? `Subagent: ${title()}` : `Peek: ${title()}`}
+      aria-label={
+        displayHarnessEntry()
+          ? t("thread.peek.subagentDialogLabel", { title: title() })
+          : t("thread.peek.dialogLabel", { title: title() })
+      }
       ref={(el) => {
         setPanel(el);
         peek.setPanel(el);
@@ -304,8 +318,8 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
                     variant="ghost"
                     disabled={peek.promoting()}
                     onClick={() => peek.back()}
-                    aria-label={`Back to ${previousTitle()}`}
-                    data-tooltip={`Back to ${previousTitle()}`}
+                    aria-label={backLabel()}
+                    data-tooltip={backLabel()}
                   >
                     <ChevronLeft size={16} strokeWidth={1.85} />
                   </Button>
@@ -425,7 +439,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
                 fallback={
                   <Show when={displayHarnessEntry()}>
                     <Pill size="xs" tone="muted">
-                      Read-only
+                      {t("thread.peek.readOnly")}
                     </Pill>
                   </Show>
                 }
@@ -442,20 +456,25 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
                 </Button>
               </Show>
             }
-            closeLabel={displayHarnessEntry() ? "Close subagent" : "Close peek"}
+            closeLabel={
+              displayHarnessEntry() ? t("thread.peek.closeSubagent") : t("thread.peek.closePeek")
+            }
             onClose={() => peek.close()}
           />
           <Switch
             fallback={
               <MessagePane
-                title="Subagent unavailable"
-                detail="This subagent transcript is no longer available."
+                title={t("thread.peek.subagentUnavailableTitle")}
+                detail={t("thread.peek.subagentUnavailableDetail")}
               />
             }
           >
             <Match when={displayThreadId()}>
               {(threadId) => (
-                <LazyBoundary title="Couldn't load thread" label="Loading thread">
+                <LazyBoundary
+                  title={t("timeline.state.loadErrorTitle")}
+                  label={t("threads.link.loading")}
+                >
                   <ThreadPeekView
                     {...props}
                     threadId={threadId()}
@@ -470,7 +489,10 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
             </Match>
             <Match when={harnessView()}>
               {(view) => (
-                <LazyBoundary title="Couldn't load subagent" label="Loading subagent">
+                <LazyBoundary
+                  title={t("thread.subagent.loadError")}
+                  label={t("thread.subagent.loading")}
+                >
                   <SubagentView
                     client={view().bridge.clientFor(view().harness.parentThreadId)}
                     subscription={view().bridge.subscriptionFor(view().harness.parentThreadId)}

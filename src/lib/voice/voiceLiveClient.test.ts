@@ -3,15 +3,15 @@ import { i18n, setLocale } from "../i18n/runtime";
 import {
   createDictation,
   createDictationAnchor,
-  LIVE_QUOTA_FALLBACK,
+  liveQuotaFallbackMessage,
   previewDictation,
 } from "./dictation";
 import type { AudioCaptureHandlers } from "./dictationAudio";
 import {
   createVoiceLiveEngine,
   LIVE_CHUNK_SAMPLES,
-  LIVE_LOST,
-  LIVE_UNREACHABLE,
+  liveLostMessage,
+  liveUnreachableMessage,
   voiceLiveUrl,
 } from "./voiceLiveClient";
 import { must } from "../../test/assert";
@@ -153,8 +153,8 @@ describe("voiceLiveClient & Gemini Live dictation", () => {
 
   it("reports connection drops before/after ready and falls back to host dictation on quota mid-take without retrying Gemini", async () => {
     for (const [ready, msg] of [
-      [false, LIVE_UNREACHABLE],
-      [true, LIVE_LOST],
+      [false, liveUnreachableMessage()],
+      [true, liveLostMessage()],
     ] as const) {
       const t = setup();
       await t.begin();
@@ -178,7 +178,7 @@ describe("voiceLiveClient & Gemini Live dictation", () => {
       fb.onTranscript.mock.calls[0]?.[0],
       fb.onNotice.mock.calls[0]?.[0],
       fb.onError.mock.calls.length,
-    ]).toEqual(["Transcribed on the host.", LIVE_QUOTA_FALLBACK, 0]);
+    ]).toEqual(["Transcribed on the host.", liveQuotaFallbackMessage(), 0]);
 
     const rl = setup();
     await rl.begin();

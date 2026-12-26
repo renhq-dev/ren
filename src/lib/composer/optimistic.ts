@@ -1,6 +1,7 @@
 import { batch, createSignal } from "solid-js";
 import type { RenAgentQueueItem, RenAgentQueuePromoteResult } from "@ren/client";
 import { createByteLru } from "../byteLru";
+import { t } from "../i18n/runtime";
 import { createFreshKeys } from "../timeline/arrivals";
 import {
   buildOptimisticQueueAttachments,
@@ -11,7 +12,7 @@ import { parseUserFiles, type TimelineItem, type UserImageRef } from "../timelin
 import { isMessageEcho } from "../timeline/timelineReconcile";
 
 export const PROMOTE_HANDOFF_DELAY_MS = 45;
-export const QUEUE_NOT_FOUND_ERROR = "Queued message is no longer in the queue.";
+export const queueNotFoundError = (): string => t("composer.queue.notFound");
 
 type PromoteReceipt =
   | {
@@ -118,7 +119,7 @@ function readPromoteReceipt(
     return { accepted: !stayedQueued };
   }
   if (result.reason === "already_dispatching") return { accepted: true };
-  return { accepted: false, error: QUEUE_NOT_FOUND_ERROR };
+  return { accepted: false, error: queueNotFoundError() };
 }
 
 function promotedTimelineItem(

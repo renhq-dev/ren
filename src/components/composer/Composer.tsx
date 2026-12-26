@@ -23,6 +23,7 @@ import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { errorText } from "../../lib/errorText";
+import { t } from "../../lib/i18n/runtime";
 import { createFileDrop } from "../../lib/composer/fileDrop";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import { draftInstructionsChip } from "../../lib/settings/instructions";
@@ -195,7 +196,7 @@ export function Composer(props: ComposerProps) {
   });
   const sendText = (targetId: string, text: string) => {
     const client = props.client;
-    if (!client || isOffline()) return Promise.reject(new Error("Not connected."));
+    if (!client || isOffline()) return Promise.reject(new Error(t("composer.error.notConnected")));
     return textSender(client, targetId, text);
   };
   const sendState = () => delivery.sendState(threadId());
@@ -392,7 +393,7 @@ export function Composer(props: ComposerProps) {
 
   const bannerMessage = () =>
     drafts.error() ||
-    (drafts.failedSend() ? "Couldn't send the previous message." : settings.optionsError());
+    (drafts.failedSend() ? t("composer.error.previousSendFailed") : settings.optionsError());
   const draftIssue = createMemo(() => (bannerMessage() ? null : (props.newThread?.issue ?? null)));
   const resolveIssue = (e?: MouseEvent) => {
     const issue = draftIssue();
@@ -434,7 +435,7 @@ export function Composer(props: ComposerProps) {
   const respondToPrompt: PromptCardProps["onRespond"] = async (requestId, response) => {
     const client = props.client;
     const targetId = threadId();
-    if (held()) throw new Error("Switching threads");
+    if (held()) throw new Error(t("composer.error.switchingThreads"));
     if (!client || !targetId) return;
     drafts.setError(targetId, null);
     props.onEngage(targetId);
@@ -541,14 +542,14 @@ export function Composer(props: ComposerProps) {
             }}
             class={styles.error}
             message={bannerMessage()}
-            action={drafts.failedSend() ? "Restore" : undefined}
+            action={drafts.failedSend() ? t("composer.actions.restore") : undefined}
             onAction={restoreFailedSend}
             onDismiss={dismissError}
           />
           <ErrorBanner
             class={styles.error}
             message={draftIssue()?.message}
-            action={draftIssue()?.action ?? "Choose location"}
+            action={draftIssue()?.action ?? t("composer.actions.chooseLocation")}
             onAction={resolveIssue}
           />
           <Show when={!isDraftMode() && !isCreating()}>
@@ -726,7 +727,7 @@ export function Composer(props: ComposerProps) {
               <Show when={fileDrop.active()}>
                 <div class={styles.dropOverlay}>
                   <Upload size={16} strokeWidth={1.85} class={styles.dropIcon ?? ""} />
-                  <span>Drop files or images to attach</span>
+                  <span>{t("composer.drop.hint")}</span>
                 </div>
               </Show>
             </ComposerPopoverContext.Provider>

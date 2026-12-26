@@ -1,3 +1,4 @@
+import { t } from "../i18n/runtime";
 import type { QueueAttachment } from "./queue";
 import type { UserImageRef } from "../timeline/timeline";
 
@@ -15,7 +16,14 @@ export interface ImageAttachment {
 export function readImagePreview(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error(`Couldn't read ${(file as File).name || "image"}.`));
+    reader.onerror = () =>
+      reject(
+        new Error(
+          t("composer.attachments.readImageFailed", {
+            name: (file as File).name || t("composer.attachments.imageFallbackName"),
+          }),
+        ),
+      );
     reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
     reader.readAsDataURL(file);
   });

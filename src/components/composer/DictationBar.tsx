@@ -4,6 +4,7 @@ import X from "lucide-solid/icons/x";
 import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { formatDictationTime, type DictationPhase } from "../../lib/voice/dictation";
+import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending } from "../../lib/pending";
 import { createEnterPhase, createPresenceValue } from "../../lib/motion/presence";
 import { Button } from "../ui/Button";
@@ -75,7 +76,7 @@ export function DictationBar(props: DictationBarProps) {
           data-phase={view().phase}
           inert={presence.exiting()}
           role="group"
-          aria-label="Dictation"
+          aria-label={t("composer.dictation.groupLabel")}
         >
           <Button
             variant="ghost"
@@ -89,8 +90,8 @@ export function DictationBar(props: DictationBarProps) {
               if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
               props.onDiscard();
             }}
-            aria-label="Discard dictation"
-            data-tooltip="Discard"
+            aria-label={t("composer.dictation.discardLabel")}
+            data-tooltip={t("composer.dictation.discard")}
           >
             <X size={18} strokeWidth={2} />
           </Button>
@@ -106,7 +107,7 @@ export function DictationBar(props: DictationBarProps) {
             <span
               class={styles.time}
               role="timer"
-              aria-label="Recording time"
+              aria-label={t("composer.dictation.recordingTime")}
               aria-hidden={isTranscribing() || undefined}
             >
               {formatDictationTime(view().seconds)}
@@ -126,8 +127,8 @@ export function DictationBar(props: DictationBarProps) {
               blockRepeatedEnter(e);
             }}
             onClick={(e) => props.onFinish(isKeyboardActivation(e))}
-            aria-label="Finish dictation"
-            data-tooltip="Finish dictation"
+            aria-label={t("composer.dictation.finish")}
+            data-tooltip={t("composer.dictation.finish")}
           >
             <Check size={18} strokeWidth={2} />
           </Button>

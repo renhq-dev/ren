@@ -3,6 +3,7 @@ import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import Split from "lucide-solid/icons/split";
 import X from "lucide-solid/icons/x";
 import { createDelayedPending } from "../../lib/pending";
+import { t } from "../../lib/i18n/runtime";
 import {
   focusablesInScope,
   focusFirstAvailable,
@@ -74,9 +75,9 @@ function ForkButton(props: {
       class={styles.action}
       disabled={Boolean(props.blocked) || props.run.forking()}
       pending={forkSlow()}
-      aria-label="Fork from here"
+      aria-label={t("timeline.footer.forkFromHere")}
       aria-description={props.blocked || undefined}
-      data-tooltip={props.blocked || "Fork from here"}
+      data-tooltip={props.blocked || t("timeline.footer.forkFromHere")}
       onClick={() => void props.run.run(props.onFork)}
     >
       <Split size={14} strokeWidth={1.85} />
@@ -96,7 +97,7 @@ export function TurnFooter(props: TurnFooterProps) {
   const meta = createMemo(() => {
     const rel = formatRelativeTime(props.timestamp, nowTick());
     const dur = formatDuration(props.durationMs);
-    if (rel && dur) return `${rel}, ${dur}`;
+    if (rel && dur) return t("timeline.footer.metaPair", { relative: rel, duration: dur });
     return rel || dur;
   });
 
@@ -114,7 +115,7 @@ export function TurnFooter(props: TurnFooterProps) {
 
   const renderCopyBtn = () => (
     <Show when={props.text.trim().length > 0}>
-      <CopyButton text={props.text} label="Copy message" />
+      <CopyButton text={props.text} label={t("timeline.footer.copyMessage")} />
     </Show>
   );
 
@@ -167,8 +168,8 @@ export function TurnFooter(props: TurnFooterProps) {
             icon
             size="xs"
             class={styles.action}
-            aria-label="Dismiss"
-            data-tooltip="Dismiss"
+            aria-label={t("timeline.footer.dismiss")}
+            data-tooltip={t("timeline.footer.dismiss")}
             onClick={(e) => dismissForkError(e.currentTarget)}
           >
             <X size={14} strokeWidth={1.85} />
@@ -211,9 +212,9 @@ export function TurnFooter(props: TurnFooterProps) {
               size="xs"
               class={styles.action}
               disabled={Boolean(props.rewindBlocked)}
-              aria-label="Rewind to here"
+              aria-label={t("timeline.footer.rewindToHere")}
               aria-description={props.rewindBlocked || undefined}
-              data-tooltip={props.rewindBlocked || "Rewind to here"}
+              data-tooltip={props.rewindBlocked || t("timeline.footer.rewindToHere")}
               onClick={() => onRewind()()}
             >
               <RotateCcw size={14} strokeWidth={1.85} />

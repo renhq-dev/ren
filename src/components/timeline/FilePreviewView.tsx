@@ -52,6 +52,7 @@ import {
 } from "../../lib/interaction/focusHandoff";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { formatBytes } from "../../lib/composer/queue";
+import { i18n, t } from "../../lib/i18n/runtime";
 import { tokenize, type CodeToken } from "../../lib/timeline/highlight";
 import { fileBaseName } from "../../lib/links";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
@@ -71,7 +72,6 @@ export type { DirectoryListing };
 
 const CODE_PADDING_TOP_PX = 10;
 const CODE_PADDING_BOTTOM_PX = 14;
-const LINE_NUMBER_FORMAT = new Intl.NumberFormat("en-US");
 
 interface FilePreviewViewProps {
   target: FilePreviewTarget;
@@ -87,19 +87,40 @@ interface FilePreviewViewProps {
 
 type FailureCopy = Record<PreviewFailure, { title: string; detail: string | null }>;
 
-const FAILURE_COPY: FailureCopy = {
-  missing: { title: "File not found", detail: "It may have been moved or deleted." },
-  too_large: { title: "Too large to preview", detail: "Previews stop at 1 MB." },
-  not_file: { title: "Not a file", detail: "This path is a directory or a special file." },
-  error: { title: "Couldn't load the file", detail: null },
-};
-
-const DIRECTORY_FAILURE_COPY: FailureCopy = {
-  ...FAILURE_COPY,
-  missing: { title: "Directory not found", detail: "It may have been moved or deleted." },
-  not_file: { title: "Not a directory", detail: "It may have been replaced by a file." },
-  error: { title: "Couldn't load the directory", detail: null },
-};
+function readFailureCopy(isDirectory: boolean): FailureCopy {
+  if (isDirectory) {
+    return {
+      missing: {
+        title: t("timeline.preview.directoryMissingTitle"),
+        detail: t("timeline.preview.movedOrDeleted"),
+      },
+      too_large: {
+        title: t("timeline.preview.tooLargeTitle"),
+        detail: t("timeline.preview.tooLargeDetail"),
+      },
+      not_file: {
+        title: t("timeline.preview.notDirectoryTitle"),
+        detail: t("timeline.preview.notDirectoryDetail"),
+      },
+      error: { title: t("timeline.preview.directoryLoadErrorTitle"), detail: null },
+    };
+  }
+  return {
+    missing: {
+      title: t("timeline.preview.fileMissingTitle"),
+      detail: t("timeline.preview.movedOrDeleted"),
+    },
+    too_large: {
+      title: t("timeline.preview.tooLargeTitle"),
+      detail: t("timeline.preview.tooLargeDetail"),
+    },
+    not_file: {
+      title: t("timeline.preview.notFileTitle"),
+      detail: t("timeline.preview.notFileDetail"),
+    },
+    error: { title: t("timeline.preview.fileLoadErrorTitle"), detail: null },
+  };
+}
 
 interface PreviewLineEntry {
   lineNumber: number;
@@ -190,7 +211,11 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
     <div class={styles.codePane}>
       <Show when={truncated()}>
         <p class={styles.notice}>
-          {`Showing lines ${LINE_NUMBER_FORMAT.format(view().start + 1)}–${LINE_NUMBER_FORMAT.format(view().end)} of ${LINE_NUMBER_FORMAT.format(lineCount())}`}
+          {t("timeline.preview.showingLines", {
+            start: i18n().format.number(view().start + 1),
+            end: i18n().format.number(view().end),
+            total: i18n().format.number(lineCount()),
+          })}
         </p>
       </Show>
       <div class={styles.scrollerFrame}>
@@ -205,7 +230,7 @@ function CodeView(props: { text: string; size: number; target: FilePreviewTarget
           data-virtualized={virtual.virtualized() ? "true" : undefined}
           tabIndex={0}
           role="region"
-          aria-label={`${fileBaseName(props.target.path)} contents`}
+          aria-label={t("timeline.preview.fileContents", { name: fileBaseName(props.target.path) })}
           data-selectable="true"
         >
           <div class={styles.code}>
@@ -428,15 +453,15 @@ function VideoView(props: { file: LocalFileRef }) {
             </Show>
           </div>
           <Show when={isPending()}>
-            <LoadingPane label="Loading video" class={styles.mediaLoading} />
+            <LoadingPane label={t("timeline.preview.loadingVideo")} class={styles.mediaLoading} />
           </Show>
         </div>
       }
     >
       <MessagePane
         error
-        title="Couldn't load the video"
-        detail="It may have been moved, deleted, or use an unsupported format."
+        title={t("timeline.preview.videoLoadErrorTitle")}
+        detail={t("timeline.preview.videoLoadErrorDetail")}
       >
         <PaneAction
           ref={(el) => {
@@ -447,7 +472,7 @@ function VideoView(props: { file: LocalFileRef }) {
           }}
           onClick={retry}
         >
-          Retry
+          {t("timeline.state.retry")}
         </PaneAction>
       </MessagePane>
     </Show>
@@ -471,10 +496,17 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
       props.onOpenLightbox(directoryImageGallery(props.target, shown.entries, entry));
     else props.onOpen(childTarget(props.target, entry));
   };
-  const failureCopy = () => (loader.listsDirectory() ? DIRECTORY_FAILURE_COPY : FAILURE_COPY);
+  const failureCopy = () => readFailureCopy(loader.listsDirectory());
   const failure = () => {
     const current = loader.effectiveState();
     return current.status === "failed" ? current : null;
+  };
+  const failureDetail = (failed: NonNullable<ReturnType<typeof failure>>) => {
+    const fixed = failureCopy()[failed.reason].detail;
+    if (fixed !== null) return fixed;
+    if (failed.offlineKind === "host") return t("errors.common.hostOffline");
+    if (failed.offlineKind === "disconnected") return t("timeline.preview.notConnected");
+    return failed.message;
   };
 
   return (
@@ -487,10 +519,12 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
               error={failed().reason === "error"}
               icon={<FileQuestion size={18} strokeWidth={1.85} aria-hidden="true" />}
               title={failureCopy()[failed().reason].title}
-              detail={failureCopy()[failed().reason].detail ?? failed().message}
+              detail={failureDetail(failed())}
             >
               <Show when={failed().reason === "error"}>
-                <PaneAction onClick={() => void loader.load()}>Retry</PaneAction>
+                <PaneAction onClick={() => void loader.load()}>
+                  {t("timeline.state.retry")}
+                </PaneAction>
               </Show>
             </MessagePane>
           )}
@@ -547,7 +581,7 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
                   {(binary) => (
                     <MessagePane
                       icon={<FileQuestion size={18} strokeWidth={1.85} aria-hidden="true" />}
-                      title="No preview for this file"
+                      title={t("timeline.preview.noPreviewTitle")}
                       detail={[binary().mime, formatBytes(binary().size)]
                         .filter(Boolean)
                         .join(", ")}
@@ -559,7 +593,13 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
           )}
         </Match>
         <Match when={loader.effectiveState().status === "loading"}>
-          <LoadingPane label={loader.listsDirectory() ? "Loading directory" : "Loading file"} />
+          <LoadingPane
+            label={
+              loader.listsDirectory()
+                ? t("timeline.preview.loadingDirectory")
+                : t("timeline.preview.loadingFile")
+            }
+          />
         </Match>
       </Switch>
     </div>

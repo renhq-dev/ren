@@ -1,7 +1,7 @@
 import { batch, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenAgentQueueItem } from "@ren/client";
-import { createOptimisticStore, QUEUE_NOT_FOUND_ERROR } from "./optimistic";
+import { createOptimisticStore, queueNotFoundError } from "./optimistic";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { createThreadQueue, keyQueueAttachments, type ThreadQueueSource } from "./threadQueue";
 import { must } from "../../test/assert";
@@ -194,7 +194,7 @@ describe("createThreadQueue", () => {
     sent.resolve({ promoted: false, reason: "not_found" });
     await sending;
     expect([ids(), queue.actionFor("m1"), queue.intents.map.size]).toEqual([["m1"], null, 0]);
-    expect(calls.onError.mock.calls).toEqual([["a", QUEUE_NOT_FOUND_ERROR]]);
+    expect(calls.onError.mock.calls).toEqual([["a", queueNotFoundError()]]);
 
     rpc.promote.mockRejectedValueOnce(new Error("offline"));
     await queue.sendNow(must(queue.items()[0]));
@@ -238,7 +238,7 @@ describe("createThreadQueue", () => {
     await queue.withdraw("m1");
     expect(calls.onError.mock.calls).toEqual([
       ["a", "Queued message is already sending."],
-      ["a", QUEUE_NOT_FOUND_ERROR],
+      ["a", queueNotFoundError()],
       ["a", "offline"],
     ]);
     expect([ids(), queue.intents.map.size, queue.actionFor("m1"), calls.onEdit.mock.calls]).toEqual(

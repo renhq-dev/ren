@@ -1,3 +1,4 @@
+import { t } from "../i18n/runtime";
 import { openExternalUrl } from "../links";
 import { onSurfaceChange } from "../surface";
 import { stripVisualBridge } from "./visualBridge";
@@ -351,7 +352,7 @@ export function mountVisualShadow(host: HTMLElement, visual: SanitizedVisual): (
       const addedLabel = !el.hasAttribute("aria-label") && !el.hasAttribute("aria-labelledby");
       if (addedTabIndex) el.setAttribute("tabindex", "0");
       if (addedRole) el.setAttribute("role", "region");
-      if (addedLabel) el.setAttribute("aria-label", "Scrollable visual");
+      if (addedLabel) el.setAttribute("aria-label", t("timeline.visual.scrollableRegion"));
       el.setAttribute("data-ren-scroll-region", "true");
       managed.set(el, { addedTabIndex, addedRole, addedLabel });
     } else if (existing) {

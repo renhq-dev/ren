@@ -3,6 +3,7 @@ import type { RenAgent } from "@ren/client";
 import ArrowDown from "lucide-solid/icons/arrow-down";
 import WifiOff from "lucide-solid/icons/wifi-off";
 import { hasWaitingWork, type WaitingActivity } from "../../lib/timeline/waitingActivity";
+import { t } from "../../lib/i18n/runtime";
 import {
   API_KEY_SPANS_LABEL,
   apiKeySwitchItems,
@@ -258,7 +259,7 @@ export function Timeline(props: TimelineProps) {
             query,
             ...(cursor !== undefined ? { cursor } : {}),
           })
-        : Promise.reject(new Error("Disconnected")),
+        : Promise.reject(new Error(t("timeline.state.disconnected"))),
     session,
     anchor: viewport,
   });
@@ -493,7 +494,7 @@ export function Timeline(props: TimelineProps) {
     if (embedded) return undefined;
     return props.searchOpen ? "calc(var(--bar-inset, 0px) + 52px)" : "var(--bar-inset, 0px)";
   });
-  const scrollLabel = createMemo(() => props.scrollLabel ?? "Thread messages");
+  const scrollLabel = createMemo(() => props.scrollLabel ?? t("timeline.scroll.defaultLabel"));
   const scrollPaddingTop = createMemo(() => {
     const base = embedded
       ? "var(--space-4)"
@@ -565,7 +566,7 @@ export function Timeline(props: TimelineProps) {
             bottomInset={props.bottomInset}
             icon={<WifiOff size={18} strokeWidth={1.85} aria-hidden="true" />}
             title={offline()}
-            detail="Messages will resume automatically when the host reconnects."
+            detail={t("timeline.state.offlineDetail")}
           />
         )}
       </Show>
@@ -578,7 +579,7 @@ export function Timeline(props: TimelineProps) {
           bottomInset={props.bottomInset}
           shown={loadingSlow()}
           slow={loadingStalled()}
-          label="Loading thread"
+          label={t("threads.link.loading")}
         />
       </Show>
 
@@ -590,10 +591,10 @@ export function Timeline(props: TimelineProps) {
             topInset={canvasTopInset()}
             bottomInset={props.bottomInset}
             error
-            title="Couldn't load thread"
+            title={t("timeline.state.loadErrorTitle")}
             detail={msg()}
           >
-            <PaneAction onClick={retry}>Retry</PaneAction>
+            <PaneAction onClick={retry}>{t("timeline.state.retry")}</PaneAction>
           </MessagePane>
         )}
       </Show>
@@ -604,7 +605,7 @@ export function Timeline(props: TimelineProps) {
           class={stateClass}
           topInset={canvasTopInset()}
           bottomInset={props.bottomInset}
-          title="No messages yet"
+          title={t("timeline.state.emptyTitle")}
         />
       </Show>
 
@@ -624,7 +625,7 @@ export function Timeline(props: TimelineProps) {
                 inert={errorPresence.exiting()}
                 action={
                   <NoticeAction danger onClick={retry}>
-                    Retry
+                    {t("timeline.state.retry")}
                   </NoticeAction>
                 }
               >
@@ -643,7 +644,7 @@ export function Timeline(props: TimelineProps) {
               onDismiss={dismissDiverged}
               action={
                 <NoticeDismiss
-                  aria-label="Dismiss notice"
+                  aria-label={t("timeline.state.dismissNotice")}
                   onClick={(e) =>
                     dismissFloatingNotice(e, dismissDiverged, (scope) => {
                       focusFirstAvailable(
@@ -655,7 +656,7 @@ export function Timeline(props: TimelineProps) {
                 />
               }
             >
-              Reloaded, but the harness's history doesn't match the messages here.
+              {t("timeline.state.historyDiverged")}
             </FloatingNotice>
           </div>
         </Show>
@@ -706,15 +707,15 @@ export function Timeline(props: TimelineProps) {
                     pending={olderSlow()}
                     onClick={() => void session.loadOlder()}
                   >
-                    Load earlier messages
+                    {t("timeline.state.loadEarlier")}
                   </Button>
                 }
               >
                 <ErrorBanner
                   class={styles.loadOlderError}
-                  title="Couldn't load earlier messages"
+                  title={t("timeline.state.loadEarlierError")}
                   message={session.olderError()}
-                  action="Retry"
+                  action={t("timeline.state.retry")}
                   onAction={() => void session.loadOlder()}
                 />
               </Show>
@@ -763,7 +764,7 @@ export function Timeline(props: TimelineProps) {
           <ErrorBanner
             class={styles.createError}
             message={props.creatingError}
-            action="Retry"
+            action={t("timeline.state.retry")}
             onAction={() => props.onRetryCreate?.()}
             onDismiss={() => props.onDismissCreate?.()}
           />
@@ -797,8 +798,8 @@ export function Timeline(props: TimelineProps) {
             viewport.glide(!prefersReducedMotion());
             if (byKeyboard) scrollEl.focus({ preventScroll: true });
           }}
-          aria-label="Scroll to latest"
-          data-tooltip="Scroll to latest"
+          aria-label={t("timeline.state.scrollToLatest")}
+          data-tooltip={t("timeline.state.scrollToLatest")}
         >
           <ArrowDown size={16} strokeWidth={1.85} />
         </Button>

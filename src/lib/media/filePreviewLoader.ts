@@ -9,6 +9,7 @@ import {
 } from "solid-js";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { errorText } from "../errorText";
+import { t } from "../i18n/runtime";
 import { fileBaseName, fileDirName, isVideoPath } from "../links";
 import { isLanguageLoaded, loadLanguage, raceGrammar, type Language } from "../timeline/highlight";
 import { computeLineRangeScrollTop, LINE_HEIGHT_PX } from "../timeline/virtualLines";
@@ -42,7 +43,13 @@ export type FilePreviewLoaded =
 export type FilePreviewLoadState =
   | { status: "loading" }
   | { status: "ready"; cacheKey: string; file: FilePreviewLoaded }
-  | { status: "failed"; cacheKey: string; reason: PreviewFailure; message: string };
+  | {
+      status: "failed";
+      cacheKey: string;
+      reason: PreviewFailure;
+      message: string;
+      offlineKind?: "host" | "disconnected";
+    };
 
 export interface DirectoryListing {
   path: string;
@@ -230,7 +237,8 @@ export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
           status: "failed",
           cacheKey,
           reason: "error",
-          message: hostId ? "Host is offline." : "Not connected.",
+          message: hostId ? t("errors.common.hostOffline") : t("timeline.preview.notConnected"),
+          offlineKind: hostId ? "host" : "disconnected",
         });
       return;
     }

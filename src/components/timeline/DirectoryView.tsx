@@ -7,6 +7,7 @@ import Film from "lucide-solid/icons/film";
 import Folder from "lucide-solid/icons/folder";
 import ImageIcon from "lucide-solid/icons/image";
 import { formatBytes } from "../../lib/composer/queue";
+import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import { fileBaseName, isVideoPath } from "../../lib/links";
 import { isImageEntry, type DirectoryEntry } from "../../lib/media/directoryPreview";
@@ -49,7 +50,7 @@ function EntryRow(props: { entry: DirectoryEntry; onSelect: () => void }) {
         strokeWidth={1.85}
         class={styles.icon ?? ""}
         role={directory() ? "img" : undefined}
-        aria-label={directory() ? "Directory" : undefined}
+        aria-label={directory() ? t("timeline.directory.label") : undefined}
         aria-hidden={directory() ? undefined : "true"}
       />
       <Show
@@ -96,7 +97,7 @@ function EntryList(props: DirectoryViewProps) {
       }}
       class={styles.scroller}
       role="group"
-      aria-label={`${fileBaseName(props.path)} contents`}
+      aria-label={t("timeline.directory.contents", { name: fileBaseName(props.path) })}
       onScroll={(e) => props.onScroll(e.currentTarget.scrollTop)}
     >
       <Keyed each={props.entries} by={(entry) => entry.name}>
@@ -113,7 +114,7 @@ export function DirectoryView(props: DirectoryViewProps) {
       fallback={
         <MessagePane
           icon={<Folder size={18} strokeWidth={1.85} aria-hidden="true" />}
-          title="Empty directory"
+          title={t("timeline.directory.empty")}
         />
       }
     >

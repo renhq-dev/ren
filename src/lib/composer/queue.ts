@@ -1,4 +1,5 @@
 import type { RenAgentQueueItem } from "@ren/client";
+import { i18n, t } from "../i18n/runtime";
 import { isVideoPath } from "../links";
 import { resolveImageSrc } from "../media/imageLoad";
 import { isLocalVideoUrl } from "../platform/edgeContract";
@@ -122,9 +123,17 @@ export function sameQueue(
 
 export function formatBytes(bytes: number | undefined): string | undefined {
   if (bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return undefined;
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  const tr = i18n();
+  if (bytes < 1024) return tr.t("composer.bytes.b", { value: tr.format.number(bytes) });
+  if (bytes < 1024 * 1024) {
+    return tr.t("composer.bytes.kb", { value: tr.format.number(Math.round(bytes / 1024)) });
+  }
+  return tr.t("composer.bytes.mb", {
+    value: tr.format.number(bytes / (1024 * 1024), {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    }),
+  });
 }
 
 export function describeQueueAttachment(
@@ -133,11 +142,13 @@ export function describeQueueAttachment(
 ): QueueAttachmentDisplay {
   switch (att.type) {
     case "uploaded_file": {
-      const label = att.fileName.trim() || "Attached file";
+      const label = att.fileName.trim() || t("composer.attachments.attachedFile");
       const isImage = isImageQueueAttachment(att);
       const isVideo = !isImage && isVideoQueueAttachment(att);
       const sizeLabel = (isImage || isVideo) && att.size === 0 ? undefined : formatBytes(att.size);
-      const title = sizeLabel ? `${label} (${sizeLabel})` : label;
+      const title = sizeLabel
+        ? t("composer.attachments.withSize", { label, size: sizeLabel })
+        : label;
       if (isImage) {
         const imageSrc = resolveImageSrc(att.path, remote);
         return {
@@ -170,20 +181,24 @@ export function describeQueueAttachment(
         const sizeLabel = formatBytes(new TextEncoder().encode(att.text).length);
         return {
           kind: "text",
-          label: "Transcript",
-          title: sizeLabel ? `Transcript (${sizeLabel})` : "Transcript",
+          label: t("composer.attachments.transcript"),
+          title: sizeLabel
+            ? t("composer.attachments.transcriptWithSize", { size: sizeLabel })
+            : t("composer.attachments.transcript"),
           sizeLabel,
         };
       }
-      const label = att.title?.trim() || "Pasted text";
+      const label = att.title?.trim() || t("composer.attachments.pastedText");
       return {
         kind: "text",
         label,
         title: label,
       };
     }
-    default:
-      return { kind: "file", label: "Attachment", title: "Attachment" };
+    default: {
+      const label = t("composer.attachments.attachment");
+      return { kind: "file", label, title: label };
+    }
   }
 }
 

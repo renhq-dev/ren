@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AgentTimelineItem } from "@ren/protocol/agent-types";
 import {
+  formatThreadMessageText,
+  formatUserFileName,
   parseUserFiles,
   shouldRefetchOnEvent,
   toTimelineItem,
@@ -156,8 +158,9 @@ describe("timeline reducer & reconciliation", () => {
         kind: "file",
         size: 10,
       },
-      { fileName: "Pasted text", kind: "text" },
+      { fileName: "", kind: "text" },
     ]);
+    expect(formatUserFileName(must(item.files?.[1]))).toBe("Pasted text");
     expect(reconcileTimelineItems([item], [toTimelineItem(raw(10), "e:1")])[0]).toBe(item);
     expect(reconcileTimelineItems([item], [toTimelineItem(raw(11), "e:1")])[0]).not.toBe(item);
 
@@ -426,11 +429,15 @@ describe("timeline markers & incoming agent messages", () => {
       notice("closed", { body: "Was archived before your queued message (msg_1) was delivered." })
         ?.text,
     ).toBe("Was archived before your queued message (msg_1) was delivered.");
-    expect(
-      notice("errored", {
-        body: `Host srv_ci was removed.\n\nStatus of agent ${SENDER} (review) is unknown.\n\nYour subscription to this agent has been removed.`,
-      })?.text,
-    ).toBe("Host srv_ci was removed.\n\nIts status is unknown.");
+    const unknownNotice = notice("errored", {
+      body: `Host srv_ci was removed.\n\nStatus of agent ${SENDER} (review) is unknown.\n\nYour subscription to this agent has been removed.`,
+    });
+    expect(unknownNotice?.text).toBe(
+      `Host srv_ci was removed.\n\nStatus of agent ${SENDER} (review) is unknown.`,
+    );
+    expect(formatThreadMessageText(must(unknownNotice))).toBe(
+      "Host srv_ci was removed.\n\nIts status is unknown.",
+    );
     expect(peer.threadMessage?.text).toBe("Server: srv_x");
     expect(
       call({
@@ -482,8 +489,9 @@ describe("timeline markers & incoming agent messages", () => {
     ])!;
     expect(files).toEqual([
       { id: "clip", path, fileName: "demo.mp4", mimeType: "video/mp4", size: 9, kind: "video" },
-      { fileName: "Pasted text", kind: "text" },
+      { fileName: "", kind: "text" },
     ]);
+    expect(formatUserFileName(must(files[1]))).toBe("Pasted text");
     expect(userVideoSrc(must(files[0]))).toBe(`/local-video?path=${encodeURIComponent(path)}`);
     expect(
       userVideoSrc({ fileName: "x.mp4", kind: "video", path: "//evil.example/x.mp4" }),

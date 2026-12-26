@@ -1,6 +1,7 @@
 import { createEffect, createMemo, onCleanup, Show, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { resolveContextUsage } from "../../lib/threads/activeWork";
+import { t } from "../../lib/i18n/runtime";
 import { ComposerPopover } from "./Picker";
 import styles from "./ContextMeter.module.css";
 
@@ -54,14 +55,22 @@ export function ContextMeter(props: ContextMeterProps) {
           onOpenChange={props.onOpenChange}
           data-tone={alertTone()}
           data-enter={arrivesLater ? "true" : undefined}
-          aria-label={`Context: ${info().usedLabel} of ${info().maxLabel} tokens, ${info().percent}%`}
-          data-tooltip="Context"
-          data-tooltip-detail={`${info().usedLabel} / ${info().maxLabel} (${info().percent}%)`}
+          aria-label={t("composer.context.ariaLabel", {
+            used: info().usedLabel,
+            max: info().maxLabel,
+            percent: info().percent,
+          })}
+          data-tooltip={t("composer.context.tooltip")}
+          data-tooltip-detail={t("composer.context.tooltipDetail", {
+            used: info().usedLabel,
+            max: info().maxLabel,
+            percent: info().percent,
+          })}
           data-tooltip-tone={alertTone()}
           initialFocus={DETAILS_FIRST}
           popoverClass={styles.popover}
           popoverRole="dialog"
-          popoverLabel="Context window"
+          popoverLabel={t("composer.context.window")}
           trigger={
             <>
               <svg class={styles.ring} viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -76,19 +85,23 @@ export function ContextMeter(props: ContextMeterProps) {
                   style={{ "stroke-dashoffset": `${RING_LENGTH * (1 - info().percent / 100)}` }}
                 />
               </svg>
-              <span class={styles.percent}>{info().percent}%</span>
+              <span class={styles.percent}>
+                {t("composer.context.percent", { percent: info().percent })}
+              </span>
             </>
           }
         >
           <div class={styles.details} data-tone={alertTone()} data-context-details="" tabindex={-1}>
             <div class={styles.header}>
-              <span>Context window</span>
-              <span class={styles.value}>{info().percent}%</span>
+              <span>{t("composer.context.window")}</span>
+              <span class={styles.value}>
+                {t("composer.context.percent", { percent: info().percent })}
+              </span>
             </div>
             <div
               class={styles.bar}
               role="progressbar"
-              aria-label="Context window usage"
+              aria-label={t("composer.context.usageLabel")}
               aria-valuenow={info().percent}
               aria-valuemin="0"
               aria-valuemax="100"
@@ -97,10 +110,13 @@ export function ContextMeter(props: ContextMeterProps) {
             </div>
             <div class={styles.footer}>
               <span>
-                {info().usedLabel} / {info().maxLabel} tokens
+                {t("composer.context.tokens", {
+                  used: info().usedLabel,
+                  max: info().maxLabel,
+                })}
               </span>
               <Show when={info().tone === "danger"}>
-                <span>Near limit</span>
+                <span>{t("composer.context.nearLimit")}</span>
               </Show>
             </div>
           </div>

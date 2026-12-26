@@ -1,5 +1,6 @@
 import { Show } from "solid-js";
 import type { SkillEntry } from "../../lib/composer/skills";
+import { t } from "../../lib/i18n/runtime";
 import styles from "./SkillPopover.module.css";
 import { SuggestionPopover, type SuggestionListProps } from "./SuggestionPopover";
 
@@ -7,9 +8,9 @@ export function SkillPopover(props: SuggestionListProps<SkillEntry>) {
   return (
     <SuggestionPopover
       {...props}
-      label="Insert skill"
-      heading="Skills"
-      empty="No matching skills"
+      label={t("composer.skills.label")}
+      heading={t("composer.skills.heading")}
+      empty={t("composer.skills.empty")}
       by={(skill) => skill.name}
     >
       {(item) => (

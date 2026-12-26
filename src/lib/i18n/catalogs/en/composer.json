@@ -1,0 +1,974 @@
+{
+  "composer.actions.chooseLocation": "Choose location",
+  "composer.actions.restore": "Restore",
+  "composer.announcement.messageSent": "Message sent",
+  "composer.attachments.attachedFile": "Attached file",
+  "composer.attachments.attachment": "Attachment",
+  "composer.attachments.cancelUpload": "Cancel upload",
+  "composer.attachments.cancelUploadItem": {
+    "message": "Cancel upload of {name}",
+    "description": "Accessible label for canceling an in-progress file or image upload",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "File or image name"
+      }
+    }
+  },
+  "composer.attachments.fileSizeLimit": {
+    "message": "{name} exceeds the {limitMb} MB limit",
+    "description": "Validation error when an attached file exceeds the maximum upload size",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "File name"
+      },
+      "limitMb": {
+        "type": "number",
+        "description": "Maximum allowed size in megabytes"
+      }
+    }
+  },
+  "composer.attachments.imageFallbackName": "image",
+  "composer.attachments.instructions": "Instructions",
+  "composer.attachments.instructionsFrom": {
+    "message": "Instructions from {source}",
+    "description": "Chip label for a carried system prompt from a source thread or profile",
+    "placeholders": {
+      "source": {
+        "type": "string",
+        "description": "Name of the source of the instructions"
+      }
+    }
+  },
+  "composer.attachments.pastedText": "Pasted text",
+  "composer.attachments.readImageFailed": {
+    "message": "Couldn't read {name}.",
+    "description": "Error when reading an attached image file fails",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Image file name or fallback noun"
+      }
+    }
+  },
+  "composer.attachments.remove": "Remove",
+  "composer.attachments.removeInstructions": "Remove instructions",
+  "composer.attachments.removeItem": {
+    "message": "Remove {name}",
+    "description": "Accessible label for removing an attached file or image",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Attachment label or file name"
+      }
+    }
+  },
+  "composer.attachments.transcript": "Transcript",
+  "composer.attachments.transcriptWithSize": {
+    "message": "Transcript ({size})",
+    "description": "Tooltip title for a forked transcript attachment with its size",
+    "placeholders": {
+      "size": {
+        "type": "string",
+        "description": "Formatted byte size"
+      }
+    }
+  },
+  "composer.attachments.uploadFailed": {
+    "message": "Couldn't upload {name}: {reason}",
+    "description": "Error when uploading a file or image fails",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "File or image name"
+      },
+      "reason": {
+        "type": "string",
+        "description": "Error detail"
+      }
+    }
+  },
+  "composer.attachments.uploadNoFile": "The upload didn't return a file.",
+  "composer.attachments.uploading": "Uploading…",
+  "composer.attachments.withSize": {
+    "message": "{label} ({size})",
+    "description": "Attachment title combining file label and formatted byte size",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Attachment file name or label"
+      },
+      "size": {
+        "type": "string",
+        "description": "Formatted byte size"
+      }
+    }
+  },
+  "composer.bytes.b": {
+    "message": "{value} B",
+    "description": "Byte size in bytes",
+    "placeholders": {
+      "value": {
+        "type": "string",
+        "description": "Formatted integer byte count"
+      }
+    }
+  },
+  "composer.bytes.kb": {
+    "message": "{value} KB",
+    "description": "Byte size in kilobytes",
+    "placeholders": {
+      "value": {
+        "type": "string",
+        "description": "Formatted kilobyte count"
+      }
+    }
+  },
+  "composer.bytes.mb": {
+    "message": "{value} MB",
+    "description": "Byte size in megabytes",
+    "placeholders": {
+      "value": {
+        "type": "string",
+        "description": "Formatted megabyte count"
+      }
+    }
+  },
+  "composer.context.ariaLabel": {
+    "message": "Context: {used} of {max} tokens, {percent}%",
+    "description": "Accessible label for the context window usage trigger",
+    "placeholders": {
+      "used": {
+        "type": "string",
+        "description": "Formatted used token count"
+      },
+      "max": {
+        "type": "string",
+        "description": "Formatted maximum token count"
+      },
+      "percent": {
+        "type": "number",
+        "description": "Percentage of context window used"
+      }
+    }
+  },
+  "composer.context.nearLimit": "Near limit",
+  "composer.context.percent": {
+    "message": "{percent}%",
+    "description": "Context window usage percentage",
+    "placeholders": {
+      "percent": {
+        "type": "number",
+        "description": "Percentage value"
+      }
+    }
+  },
+  "composer.context.tokens": {
+    "message": "{used} / {max} tokens",
+    "description": "Token count summary in the context window popover",
+    "placeholders": {
+      "used": {
+        "type": "string",
+        "description": "Formatted used token count"
+      },
+      "max": {
+        "type": "string",
+        "description": "Formatted maximum token count"
+      }
+    }
+  },
+  "composer.context.tooltip": "Context",
+  "composer.context.tooltipDetail": {
+    "message": "{used} / {max} ({percent}%)",
+    "description": "Tooltip detail showing token usage and percentage",
+    "placeholders": {
+      "used": {
+        "type": "string",
+        "description": "Formatted used token count"
+      },
+      "max": {
+        "type": "string",
+        "description": "Formatted maximum token count"
+      },
+      "percent": {
+        "type": "number",
+        "description": "Percentage value"
+      }
+    }
+  },
+  "composer.context.usageLabel": "Context window usage",
+  "composer.context.window": "Context window",
+  "composer.dictation.connectionLost": "Dictation stopped because the connection was lost.",
+  "composer.dictation.discard": "Discard",
+  "composer.dictation.discardLabel": "Discard dictation",
+  "composer.dictation.finish": "Finish dictation",
+  "composer.dictation.groupLabel": "Dictation",
+  "composer.dictation.recordingTime": "Recording time",
+  "composer.drop.hint": "Drop files or images to attach",
+  "composer.error.alreadySending": "A message is already sending.",
+  "composer.error.loadOptions": {
+    "message": "Couldn't load options. {error}",
+    "description": "Error banner when harness options fail to load",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "composer.error.notConnected": "Not connected.",
+  "composer.error.previousSendFailed": "Couldn't send the previous message.",
+  "composer.error.sendFailed": "Couldn't send message.",
+  "composer.error.stopFailed": "Couldn't stop this thread.",
+  "composer.error.switchingThreads": "Switching threads",
+  "composer.input.acceptSuggestion": "Accept suggestion",
+  "composer.input.label": "Message",
+  "composer.input.listening": "Listening…",
+  "composer.input.noHarnessPlaceholder": "Connect a harness to start…",
+  "composer.input.placeholder": "Ask anything, @ to mention, / for skills",
+  "composer.input.suggestedReplyHint": {
+    "message": "Suggested reply: {prediction}. Press Tab to accept, Escape to dismiss.",
+    "description": "Screen reader hint describing an inline suggested reply",
+    "placeholders": {
+      "prediction": {
+        "type": "string",
+        "description": "Suggested reply text"
+      }
+    }
+  },
+  "composer.input.transcribing": "Transcribing…",
+  "composer.location.addProject": "Add project",
+  "composer.location.addProjectEllipsis": "Add project…",
+  "composer.location.ariaPrefix": {
+    "message": "Location: {project}",
+    "description": "Prefix of the accessible label for the location trigger button",
+    "placeholders": {
+      "project": {
+        "type": "string",
+        "description": "Selected project label"
+      }
+    }
+  },
+  "composer.location.changeBaseBranch": "Change base branch",
+  "composer.location.changeBaseBranchOf": {
+    "message": "Change base branch of {name}",
+    "description": "Accessible label for changing the base branch of a worktree",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Worktree name"
+      }
+    }
+  },
+  "composer.location.chooseHost": "Choose host",
+  "composer.location.chooseLocation": "Choose location",
+  "composer.location.closeForm": {
+    "message": "Close {title}",
+    "description": "Close button label for a location sub-form dialog",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Form dialog title"
+      }
+    }
+  },
+  "composer.location.closePicker": "Close location picker",
+  "composer.location.existingWorktrees": "Existing worktrees",
+  "composer.location.formLoadError": "Couldn't load the form",
+  "composer.location.fromBranchOrPr": "From branch or PR…",
+  "composer.location.host": "Host",
+  "composer.location.hostValue": {
+    "message": "Host: {host}",
+    "description": "Accessible label for the host selector button",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Active host label"
+      }
+    }
+  },
+  "composer.location.loadingForm": "Loading form",
+  "composer.location.locationIn": {
+    "message": "Location in {project}",
+    "description": "Heading for the locations column of a browsed project",
+    "placeholders": {
+      "project": {
+        "type": "string",
+        "description": "Project label"
+      }
+    }
+  },
+  "composer.location.moveToInbox": "Move to Inbox",
+  "composer.location.noLongerAvailable": "No longer available",
+  "composer.location.noMatches": {
+    "message": "No matches for “{query}”",
+    "description": "Empty state when location search yields no results",
+    "placeholders": {
+      "query": {
+        "type": "string",
+        "description": "User search query"
+      }
+    }
+  },
+  "composer.location.noProjectsYet": "No projects yet",
+  "composer.location.otherProjects": {
+    "message": "Other projects ({count})",
+    "description": "Toggle button revealing dormant projects",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of dormant projects"
+      }
+    }
+  },
+  "composer.location.projects": "Projects",
+  "composer.location.removeFolder": "Remove folder",
+  "composer.location.searchLabel": "Search projects or worktrees",
+  "composer.location.searchPlaceholder": "Search projects or worktrees…",
+  "composer.location.uncommittedChanges": "Uncommitted changes",
+  "composer.mentions.current": "current",
+  "composer.mentions.empty": "No matching threads",
+  "composer.mentions.heading": "Threads",
+  "composer.mentions.label": "Mention thread",
+  "composer.mentions.projectThread": {
+    "message": "{project} thread",
+    "description": "Fallback mention label for an untitled thread inside a named project",
+    "placeholders": {
+      "project": {
+        "type": "string",
+        "description": "Project or location name"
+      }
+    }
+  },
+  "composer.mentions.subagentOf": {
+    "message": "Subagent of {title}",
+    "description": "Context label in the mention picker for a subagent thread",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Owning thread title"
+      }
+    }
+  },
+  "composer.mentions.untitledThread": "Untitled thread",
+  "composer.model.allModels": "All models",
+  "composer.model.fallback": "Model",
+  "composer.model.harnessModel": {
+    "message": "{harness} model",
+    "description": "Model picker heading for a single harness",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Harness display name"
+      }
+    }
+  },
+  "composer.model.pickerView": "Model picker view",
+  "composer.model.profiles": "Profiles",
+  "composer.model.selectModel": "Select model",
+  "composer.model.selectProfile": "Select profile",
+  "composer.newThread.forkLead": "Fork of",
+  "composer.newThread.forkOf": {
+    "message": "Fork of {title}",
+    "description": "Tooltip for the new-thread heading when forking a thread",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Source thread title"
+      }
+    }
+  },
+  "composer.newThread.prompt": "What should we build?",
+  "composer.options.activeCount": {
+    "message": "{count} on",
+    "description": "Compact summary showing how many harness options are enabled",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Count of active options"
+      }
+    }
+  },
+  "composer.options.default": "Default",
+  "composer.options.off": "Off",
+  "composer.options.on": "On",
+  "composer.options.optionValue": {
+    "message": "{label}: {value}",
+    "description": "Accessible label combining an option name and its selected value",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Option label"
+      },
+      "value": {
+        "type": "string",
+        "description": "Current option choice label"
+      }
+    }
+  },
+  "composer.options.summaryAria": {
+    "message": "Options: {summary}",
+    "description": "Accessible label for the options overflow button",
+    "placeholders": {
+      "summary": {
+        "type": "string",
+        "description": "Active options summary"
+      }
+    }
+  },
+  "composer.options.title": "Options",
+  "composer.permissions.choose": "Choose permissions",
+  "composer.permissions.chooseCurrently": {
+    "message": "Choose permissions, currently {current}",
+    "description": "Heading when permissions must be chosen while showing the current level",
+    "placeholders": {
+      "current": {
+        "type": "string",
+        "description": "Current permission level label"
+      }
+    }
+  },
+  "composer.permissions.currently": {
+    "message": "Currently {current}",
+    "description": "Tooltip line showing the currently active permission level",
+    "placeholders": {
+      "current": {
+        "type": "string",
+        "description": "Current permission level label"
+      }
+    }
+  },
+  "composer.permissions.labelValue": {
+    "message": "Permissions: {value}",
+    "description": "Accessible label for the permissions picker trigger",
+    "placeholders": {
+      "value": {
+        "type": "string",
+        "description": "Selected permission level label"
+      }
+    }
+  },
+  "composer.permissions.select": "Select permissions",
+  "composer.permissions.title": "Permissions",
+  "composer.permissions.updating": "Updating permissions…",
+  "composer.permissions.updatingTo": {
+    "message": "Updating permissions to {label}…",
+    "description": "Accessible status while updating permissions to a new level",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Target permission level label"
+      }
+    }
+  },
+  "composer.permissions.withNote": {
+    "message": "{state}. {note}.",
+    "description": "Accessible label combining permissions state and a warning note",
+    "placeholders": {
+      "state": {
+        "type": "string",
+        "description": "Permissions state label"
+      },
+      "note": {
+        "type": "string",
+        "description": "Warning note about looser permissions"
+      }
+    }
+  },
+  "composer.prompt.action.allow": "Allow",
+  "composer.prompt.action.alwaysAllow": "Always allow",
+  "composer.prompt.action.deny": "Deny",
+  "composer.prompt.alwaysAllowCovers": {
+    "message": "Always allow covers {scope}",
+    "description": "Explanation of the rules granted by choosing Always allow",
+    "placeholders": {
+      "scope": {
+        "type": "string",
+        "description": "Formatted rule scope description"
+      }
+    }
+  },
+  "composer.prompt.alwaysAllowScopeLabel": "Always allow scope",
+  "composer.prompt.answerPlaceholder": "Answer…",
+  "composer.prompt.chooseAny": "Choose any",
+  "composer.prompt.counter": {
+    "message": "1 of {total}",
+    "description": "Counter showing that the current prompt is the first of multiple pending prompts",
+    "placeholders": {
+      "total": {
+        "type": "number",
+        "description": "Total number of pending prompts"
+      }
+    }
+  },
+  "composer.prompt.dismiss": "Dismiss",
+  "composer.prompt.op.delete": "Delete file",
+  "composer.prompt.op.edit": "Edit file",
+  "composer.prompt.op.fetch": "Fetch URL",
+  "composer.prompt.op.glob": "Find files",
+  "composer.prompt.op.grep": "Search file contents",
+  "composer.prompt.op.read": "Read file",
+  "composer.prompt.op.search": "Search",
+  "composer.prompt.op.shell": "Run command",
+  "composer.prompt.op.webSearch": "Search the web",
+  "composer.prompt.op.write": "Write file",
+  "composer.prompt.otherAnswerLabel": {
+    "message": "Other answer: {question}",
+    "description": "Accessible label for the free-text answer input of a prompt question",
+    "placeholders": {
+      "question": {
+        "type": "string",
+        "description": "Question text"
+      }
+    }
+  },
+  "composer.prompt.otherPlaceholder": "Other…",
+  "composer.prompt.permissionDetails": "Permission details",
+  "composer.prompt.placeholder.permission": "Or say what to do instead…",
+  "composer.prompt.placeholder.plan": "Or say what to change…",
+  "composer.prompt.placeholder.question": "Or answer in your own words…",
+  "composer.prompt.planPreview": "Plan preview",
+  "composer.prompt.questions": {
+    "plural": {
+      "one": "Question",
+      "other": "{count} questions"
+    },
+    "allowMissingCount": true,
+    "description": "Header for a prompt asking one or more questions"
+  },
+  "composer.prompt.reviewPlan": "Review plan",
+  "composer.prompt.ruleScope.project": "in this project",
+  "composer.prompt.ruleScope.session": "for this session",
+  "composer.prompt.ruleScope.user": "in every project",
+  "composer.prompt.ruleWithScope": {
+    "message": "{rules} {scope}",
+    "description": "Joins permission rule names with their scope destination",
+    "placeholders": {
+      "rules": {
+        "type": "string",
+        "description": "Comma-separated rule list"
+      },
+      "scope": {
+        "type": "string",
+        "description": "Rule scope phrase"
+      }
+    }
+  },
+  "composer.prompt.send": "Send",
+  "composer.prompt.status.waitingAnswer": "Waiting for your answer…",
+  "composer.prompt.status.waitingApproval": "Waiting for approval…",
+  "composer.queue.actionsLabel": "Queued message actions",
+  "composer.queue.afterTurn": "Queued, sends after this turn",
+  "composer.queue.alreadySending": "Queued message is already sending.",
+  "composer.queue.collapseStack": {
+    "message": "Collapse stack ({count})",
+    "description": "Button to collapse the expanded stack of queued messages",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of queued messages"
+      }
+    }
+  },
+  "composer.queue.confirmRemove": "Confirm remove",
+  "composer.queue.edit": "Edit",
+  "composer.queue.editMessage": "Edit queued message",
+  "composer.queue.held": "Queued, sends after your next message",
+  "composer.queue.messageActions": "Message actions",
+  "composer.queue.notFound": "Queued message is no longer in the queue.",
+  "composer.queue.removeFromQueue": "Remove from queue",
+  "composer.queue.sending": "Sending",
+  "composer.queue.showAll": {
+    "message": "Show all {count} queued messages",
+    "description": "Button to expand the collapsed stack of queued messages",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of queued messages"
+      }
+    }
+  },
+  "composer.reasoning.labelValue": {
+    "message": "Reasoning: {label}",
+    "description": "Accessible label for the reasoning picker trigger",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Selected reasoning level label"
+      }
+    }
+  },
+  "composer.reasoning.select": "Select reasoning",
+  "composer.reasoning.title": "Reasoning",
+  "composer.reasoning.updating": "Updating reasoning…",
+  "composer.reasoning.updatingTo": {
+    "message": "Updating reasoning to {label}…",
+    "description": "Accessible status while updating reasoning level",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Target reasoning level label"
+      }
+    }
+  },
+  "composer.send.addProjectReason": "Add a project to start a thread",
+  "composer.send.choosePermissions": {
+    "message": "Choose permissions for {harness} before sending",
+    "description": "Send button label when target harness requires choosing permissions",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Target harness name"
+      }
+    }
+  },
+  "composer.send.chooseProjectReason": "Choose a project to start a thread",
+  "composer.send.noPermissions": {
+    "message": "{harness} doesn't list its permissions",
+    "description": "Send button label when target harness lists no permissions",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Target harness name"
+      }
+    }
+  },
+  "composer.send.queueSwitch": {
+    "message": "Queue switch to {harness}",
+    "description": "Send button label when queuing a harness switch",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Target harness name"
+      }
+    }
+  },
+  "composer.send.queueSwitchAfterQueue": {
+    "message": "Queue switch to {harness} for after queued messages",
+    "description": "Tooltip for queuing a harness switch after existing queued messages",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Target harness name"
+      }
+    }
+  },
+  "composer.send.queueSwitchAfterTurn": {
+    "message": "Queue switch to {harness} for after current turn",
+    "description": "Tooltip for queuing a harness switch after the active turn",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Target harness name"
+      }
+    }
+  },
+  "composer.send.sendMessage": "Send message",
+  "composer.send.sendNow": "Send now",
+  "composer.send.sendWithNewSettings": "Send with new settings",
+  "composer.send.startThread": "Start thread",
+  "composer.send.switchAndSend": {
+    "message": "Switch to {harness} and send",
+    "description": "Send button label when switching harnesses immediately on send",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Target harness name"
+      }
+    }
+  },
+  "composer.skills.empty": "No matching skills",
+  "composer.skills.heading": "Skills",
+  "composer.skills.label": "Insert skill",
+  "composer.suggestions.itemPosition": {
+    "message": "{label}, {index} of {count}",
+    "description": "Screen reader announcement for the highlighted suggestion item and its position",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Suggestion item label"
+      },
+      "index": {
+        "type": "number",
+        "description": "1-based position in the list"
+      },
+      "count": {
+        "type": "number",
+        "description": "Total number of matching suggestions"
+      }
+    }
+  },
+  "composer.suggestions.skillAvailable": {
+    "plural": {
+      "one": "{count} skill suggestion. {item}",
+      "other": "{count} skill suggestions. {item}"
+    },
+    "description": "Screen reader announcement when skill suggestions appear",
+    "placeholders": {
+      "item": {
+        "type": "string",
+        "description": "Formatted active suggestion item position"
+      }
+    }
+  },
+  "composer.suggestions.threadAvailable": {
+    "plural": {
+      "one": "{count} thread suggestion. {item}",
+      "other": "{count} thread suggestions. {item}"
+    },
+    "description": "Screen reader announcement when thread mention suggestions appear",
+    "placeholders": {
+      "item": {
+        "type": "string",
+        "description": "Formatted active suggestion item position"
+      }
+    }
+  },
+  "composer.switch.choosePermissionsDetail": {
+    "message": "Choose permissions for {harness} before sending.",
+    "description": "Error detail when a pending harness switch still needs permissions chosen",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Target harness name"
+      }
+    }
+  },
+  "composer.switch.harnessUnavailable": {
+    "message": "{harness} is currently unavailable. Choose another harness.",
+    "description": "Error detail when the target harness model is unavailable",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Target harness name"
+      }
+    }
+  },
+  "composer.switch.looserPermissions": {
+    "message": "{harness} has nothing as strict as {source}",
+    "description": "Warning note when the target harness cannot match the strictness of current permissions",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Target harness name"
+      },
+      "source": {
+        "type": "string",
+        "description": "Source permission and harness description"
+      }
+    }
+  },
+  "composer.switch.needsPermissions": {
+    "message": "{target} needs permissions",
+    "description": "Transfer bar status when target harness requires permissions selection",
+    "placeholders": {
+      "target": {
+        "type": "string",
+        "description": "Target harness display name"
+      }
+    }
+  },
+  "composer.switch.newSettingsNext": "New settings on next message",
+  "composer.switch.newSettingsWithTargetNext": {
+    "message": "New settings ({target}) on next message",
+    "description": "Accessible label for model picker with pending same-harness settings",
+    "placeholders": {
+      "target": {
+        "type": "string",
+        "description": "Target harness and model label"
+      }
+    }
+  },
+  "composer.switch.noPermissionsDetail": {
+    "message": "{harness} doesn't list its permissions, so this thread can't switch to it.",
+    "description": "Error detail when a target harness offers no permissions",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Target harness name"
+      }
+    }
+  },
+  "composer.switch.permissionInHarness": {
+    "message": "{permission} in {harness}",
+    "description": "Describes a permission level within a specific harness",
+    "placeholders": {
+      "permission": {
+        "type": "string",
+        "description": "Permission level label"
+      },
+      "harness": {
+        "type": "string",
+        "description": "Harness display name"
+      }
+    }
+  },
+  "composer.switch.profilePermissionsRemoved": {
+    "message": "{harness} no longer offers the permissions saved in {profile}. Edit the profile to choose others.",
+    "description": "Error when applying a profile whose saved permissions are no longer available",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Harness display name"
+      },
+      "profile": {
+        "type": "string",
+        "description": "Profile name"
+      }
+    }
+  },
+  "composer.switch.queuedSettingsUpdate": "Queued settings update",
+  "composer.switch.queuedSwitchTo": {
+    "message": "Queued switch to {target}",
+    "description": "Transfer bar status when a harness switch is queued",
+    "placeholders": {
+      "target": {
+        "type": "string",
+        "description": "Target harness display name"
+      }
+    }
+  },
+  "composer.switch.switchingNextGeneric": "Switching on next message",
+  "composer.switch.switchingOnNext": {
+    "message": "Switching to {target} on next message",
+    "description": "Status indicating a pending harness switch will apply on the next message",
+    "placeholders": {
+      "target": {
+        "type": "string",
+        "description": "Target harness or model label"
+      }
+    }
+  },
+  "composer.switch.switchingTo": {
+    "message": "Switching to {target}…",
+    "description": "In-progress status while switching to another harness or model",
+    "placeholders": {
+      "target": {
+        "type": "string",
+        "description": "Target harness or model label"
+      }
+    }
+  },
+  "composer.switch.targetNoPermissions": {
+    "message": "{target} has no permissions",
+    "description": "Transfer bar warning when target harness lists no permissions",
+    "placeholders": {
+      "target": {
+        "type": "string",
+        "description": "Target harness display name"
+      }
+    }
+  },
+  "composer.switch.targetUnavailable": {
+    "message": "{target} is unavailable",
+    "description": "Transfer bar warning when target harness is unavailable",
+    "placeholders": {
+      "target": {
+        "type": "string",
+        "description": "Target harness display name"
+      }
+    }
+  },
+  "composer.switch.updatingSettings": "Updating settings…",
+  "composer.toolbar.attachFiles": "Attach files",
+  "composer.toolbar.dictate": "Dictate",
+  "composer.toolbar.loadingOptions": "Loading options",
+  "composer.toolbar.queueMessage": "Queue message",
+  "composer.toolbar.queueTooltip": "Queue for after current turn",
+  "composer.toolbar.startingThread": "Starting thread",
+  "composer.toolbar.stop": "Stop",
+  "composer.toolbar.stopThread": "Stop thread",
+  "composer.toolbar.waitingForUploads": "Waiting for uploads",
+  "composer.transfer.cancelSwitch": "Cancel switch",
+  "composer.transfer.choose": "Choose",
+  "composer.voice.choice.off": "Off",
+  "composer.voice.engine.gemini": "Gemini Live",
+  "composer.voice.engine.host": "Host",
+  "composer.voice.hostAnswered": {
+    "message": "The host answered {status}.",
+    "description": "Fallback HTTP error message when loading voice settings fails",
+    "placeholders": {
+      "status": {
+        "type": "number",
+        "description": "HTTP status code"
+      }
+    }
+  },
+  "composer.voice.hostDictationDisableFailed": {
+    "message": "Couldn't turn host dictation off. {error}",
+    "description": "Error when disabling host dictation fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "composer.voice.hostDictationEnableFailed": {
+    "message": "Couldn't turn host dictation on. {error}",
+    "description": "Error when enabling host dictation fails",
+    "placeholders": {
+      "error": {
+        "type": "string",
+        "description": "Underlying error message"
+      }
+    }
+  },
+  "composer.voice.invalidApiKey": "API keys can't contain spaces.",
+  "composer.voice.invalidModel": "Model names use letters, numbers, and . _ : / - only.",
+  "composer.voice.keyFromEnv": {
+    "message": "Using {envVar} from the environment",
+    "description": "Status indicating the Gemini API key comes from an environment variable",
+    "placeholders": {
+      "envVar": {
+        "type": "string",
+        "description": "Environment variable name"
+      }
+    }
+  },
+  "composer.voice.keyRemovedOnSave": "Removed when you save",
+  "composer.voice.keySaved": "Saved",
+  "composer.voice.keySavedWithHint": {
+    "message": "Saved ({hint})",
+    "description": "Status indicating a saved API key with its redacted suffix hint",
+    "placeholders": {
+      "hint": {
+        "type": "string",
+        "description": "Redacted key suffix hint"
+      }
+    }
+  },
+  "composer.voice.liveCanceled": "Live dictation was cancelled.",
+  "composer.voice.liveLost": "Live dictation stopped because the connection to ren was lost.",
+  "composer.voice.liveQuotaFallback": "Gemini's API key is out of credit, so this take was transcribed on the primary host. Add credit in Google AI Studio to use Gemini Live again.",
+  "composer.voice.liveUnreachable": "Couldn't reach ren for live dictation.",
+  "composer.voice.micBlocked": "Microphone access is blocked. Allow it for this site in your browser settings, then try again.",
+  "composer.voice.micInUse": "The microphone couldn't start. Close other apps using it, then try again.",
+  "composer.voice.micNotFound": "No microphone found. Connect one, then try again.",
+  "composer.voice.micStartFailed": "The microphone couldn't start.",
+  "composer.voice.readSavedFailed": "Couldn't read the saved voice settings.",
+  "composer.voice.saveFailedStatus": {
+    "message": "Couldn't save voice settings ({status}).",
+    "description": "Fallback HTTP error message when saving voice settings fails",
+    "placeholders": {
+      "status": {
+        "type": "number",
+        "description": "HTTP status code"
+      }
+    }
+  },
+  "composer.voice.testFailed": "The test failed.",
+  "composer.voice.testFailedStatus": {
+    "message": "The test failed ({status}).",
+    "description": "Fallback HTTP error message when testing voice settings fails",
+    "placeholders": {
+      "status": {
+        "type": "number",
+        "description": "HTTP status code"
+      }
+    }
+  },
+  "composer.voice.unreachable": "Couldn't reach ren.",
+  "composer.voice.unreadableSettings": "The host sent settings ren can't read."
+}

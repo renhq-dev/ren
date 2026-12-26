@@ -1,4 +1,5 @@
 import { errorText } from "../errorText";
+import { t } from "../i18n/runtime";
 import {
   VOICE_ENGINE_LABELS,
   voiceChoice,
@@ -13,8 +14,15 @@ import {
 export const VOICE_CHOICES: readonly VoiceChoice[] = ["gemini", "host", "off"];
 
 export const VOICE_CHOICE_LABELS: Readonly<Record<VoiceChoice, string>> = {
-  ...VOICE_ENGINE_LABELS,
-  off: "Off",
+  get host() {
+    return VOICE_ENGINE_LABELS.host;
+  },
+  get gemini() {
+    return VOICE_ENGINE_LABELS.gemini;
+  },
+  get off() {
+    return t("composer.voice.choice.off");
+  },
 };
 
 export function choiceEngine(choice: VoiceChoice): VoiceEngine {
@@ -65,7 +73,12 @@ export async function runVoiceSave(
     } catch (err) {
       return {
         ok: false,
-        problem: `Couldn't turn host dictation ${enabled ? "on" : "off"}. ${errorText(err)}`,
+        problem: t(
+          enabled
+            ? "composer.voice.hostDictationEnableFailed"
+            : "composer.voice.hostDictationDisableFailed",
+          { error: errorText(err) },
+        ),
       };
     }
   }

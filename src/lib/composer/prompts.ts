@@ -1,4 +1,6 @@
 import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
+import type { PlainMessageKey } from "../i18n/generated/types.ts";
+import { t } from "../i18n/runtime";
 import { readRecord } from "../records";
 
 export type PromptRequest = RenAgent["pendingPermissions"][number];
@@ -57,10 +59,13 @@ interface PromptOperation {
 }
 
 const ROUTINE_FLAGS = new Set(["replace_all", "run_in_background"]);
-const SEARCH_TITLES: Record<string, string> = {
-  grep: "Search file contents",
-  glob: "Find files",
-  web_search: "Search the web",
+const SEARCH_TITLE_KEYS: Record<
+  string,
+  "composer.prompt.op.grep" | "composer.prompt.op.glob" | "composer.prompt.op.webSearch"
+> = {
+  grep: "composer.prompt.op.grep",
+  glob: "composer.prompt.op.glob",
+  web_search: "composer.prompt.op.webSearch",
 };
 const HEADLINE_KEYS: Record<string, string> = {
   file_path: "filePath",
@@ -167,19 +172,21 @@ export function readPromptOperation(request: PromptRequest): PromptOperation | n
 export function formatPromptOperationTitle(operation: PromptOperation): string {
   switch (operation.kind) {
     case "shell":
-      return "Run command";
+      return t("composer.prompt.op.shell");
     case "delete":
-      return "Delete file";
+      return t("composer.prompt.op.delete");
     case "edit":
-      return "Edit file";
+      return t("composer.prompt.op.edit");
     case "write":
-      return "Write file";
+      return t("composer.prompt.op.write");
     case "read":
-      return "Read file";
+      return t("composer.prompt.op.read");
     case "fetch":
-      return "Fetch URL";
-    case "search":
-      return SEARCH_TITLES[operation.searchTool ?? ""] ?? "Search";
+      return t("composer.prompt.op.fetch");
+    case "search": {
+      const key = SEARCH_TITLE_KEYS[operation.searchTool ?? ""];
+      return key ? t(key) : t("composer.prompt.op.search");
+    }
     default:
       return operation.kind satisfies never;
   }
@@ -320,12 +327,23 @@ export function buildAnswerResponse(
   return { behavior: "allow", updatedInput: { answers: out } };
 }
 
-const RULE_DESTINATIONS: Record<string, string> = {
-  session: "for this session",
-  localSettings: "in this project",
-  projectSettings: "in this project",
-  userSettings: "in every project",
+type RuleDestinationKey =
+  | "composer.prompt.ruleScope.session"
+  | "composer.prompt.ruleScope.project"
+  | "composer.prompt.ruleScope.user";
+
+const RULE_DESTINATION_KEYS: Record<string, RuleDestinationKey> = {
+  session: "composer.prompt.ruleScope.session",
+  localSettings: "composer.prompt.ruleScope.project",
+  projectSettings: "composer.prompt.ruleScope.project",
+  userSettings: "composer.prompt.ruleScope.user",
 };
+
+function formatRuleDestination(destination: string): string | null {
+  const key: (PlainMessageKey & RuleDestinationKey) | undefined =
+    RULE_DESTINATION_KEYS[destination];
+  return key ? t(key) : null;
+}
 
 function describeRule(rule: unknown): string {
   const record = readRecord(rule);
@@ -359,16 +377,17 @@ export function promptActions(request: PromptRequest): PromptAction[] {
       ? [
           {
             id: "always",
-            label: "Always allow",
+            label: t("composer.prompt.action.alwaysAllow"),
             scope: rules
-              .map((s) =>
-                [
-                  (s.rules as unknown[]).map(describeRule).join(", "),
-                  RULE_DESTINATIONS[String(s.destination)],
-                ]
-                  .filter(Boolean)
-                  .join(" "),
-              )
+              .map((s) => {
+                const ruleText = (s.rules as unknown[]).map(describeRule).join(", ");
+                const scopeText = formatRuleDestination(String(s.destination));
+                if (ruleText && scopeText) {
+                  return t("composer.prompt.ruleWithScope", { rules: ruleText, scope: scopeText });
+                }
+                return ruleText || scopeText || "";
+              })
+              .filter(Boolean)
               .join(", "),
             variant: "ghost",
             response: { behavior: "allow", updatedPermissions: rules },
@@ -377,8 +396,18 @@ export function promptActions(request: PromptRequest): PromptAction[] {
       : [];
   return [
     ...always,
-    { id: "deny", label: "Deny", variant: "secondary", response: { behavior: "deny" } },
-    { id: "allow", label: "Allow", variant: "primary", response: { behavior: "allow" } },
+    {
+      id: "deny",
+      label: t("composer.prompt.action.deny"),
+      variant: "secondary",
+      response: { behavior: "deny" },
+    },
+    {
+      id: "allow",
+      label: t("composer.prompt.action.allow"),
+      variant: "primary",
+      response: { behavior: "allow" },
+    },
   ];
 }
 
@@ -387,17 +416,19 @@ export function promptStatusLabel(
 ): string | null {
   const first = requests?.[0];
   if (!first) return null;
-  return first.kind === "question" ? "Waiting for your answer…" : "Waiting for approval…";
+  return first.kind === "question"
+    ? t("composer.prompt.status.waitingAnswer")
+    : t("composer.prompt.status.waitingApproval");
 }
 
 function promptPlaceholder(request: PromptRequest): string {
-  if (request.kind === "question") return "Or answer in your own words…";
-  return request.kind === "plan" ? "Or say what to change…" : "Or say what to do instead…";
+  if (request.kind === "question") return t("composer.prompt.placeholder.question");
+  return request.kind === "plan"
+    ? t("composer.prompt.placeholder.plan")
+    : t("composer.prompt.placeholder.permission");
 }
 
-export const COMPOSER_PLACEHOLDER = "Ask anything, @ to mention, / for skills";
-
-const NO_HARNESS_PLACEHOLDER = "Connect a harness to start…";
+export const COMPOSER_PLACEHOLDER = t("composer.input.placeholder");
 
 export function composerPlaceholder(
   request: PromptRequest | undefined,
@@ -406,5 +437,5 @@ export function composerPlaceholder(
 ): string {
   if (hostOffline) return hostOffline;
   if (request) return promptPlaceholder(request);
-  return noHarnesses ? NO_HARNESS_PLACEHOLDER : COMPOSER_PLACEHOLDER;
+  return noHarnesses ? t("composer.input.noHarnessPlaceholder") : t("composer.input.placeholder");
 }

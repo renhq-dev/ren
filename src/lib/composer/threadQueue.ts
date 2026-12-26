@@ -1,13 +1,10 @@
 import { batch, createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
 import type { RenAgentQueueItem } from "@ren/client";
-import {
-  PROMOTE_HANDOFF_DELAY_MS,
-  QUEUE_NOT_FOUND_ERROR,
-  type OptimisticStore,
-} from "./optimistic";
+import { PROMOTE_HANDOFF_DELAY_MS, queueNotFoundError, type OptimisticStore } from "./optimistic";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { subscribeWithRenewal } from "../daemon/subscriptionRenewal";
 import { errorText } from "../errorText";
+import { t } from "../i18n/runtime";
 import { prefersReducedMotion } from "../platform/media";
 import { haptic } from "../platform/platform";
 import { canRoundTripEdit, landsAsUserMessage, sameQueue, type QueueAttachment } from "./queue";
@@ -247,8 +244,8 @@ export function createThreadQueue(options: ThreadQueueOptions) {
       } else {
         fail(
           res.reason === "already_dispatching"
-            ? "Queued message is already sending."
-            : QUEUE_NOT_FOUND_ERROR,
+            ? t("composer.queue.alreadySending")
+            : queueNotFoundError(),
         );
       }
     } catch (err) {

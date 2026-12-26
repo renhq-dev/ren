@@ -1,6 +1,14 @@
-import { describeDaemonTool, firstLine, readMcpTool, readText } from "./daemonTools";
+import { t } from "../i18n/runtime";
+import {
+  describeDaemonTool,
+  firstLine,
+  readMcpTool,
+  readText,
+  translateToolVerbs,
+  type ToolVerbKeys,
+} from "./daemonTools";
 import type { TimelineItem } from "./timeline";
-import type { StepAction, StepIconKind, ToolDescription, ToolVerbs } from "./toolDescription";
+import type { StepAction, StepIconKind, ToolDescription } from "./toolDescription";
 import { readRecord } from "../records";
 
 type Detail = Record<string, unknown>;
@@ -11,7 +19,7 @@ interface KnownToolTarget {
 }
 
 interface KnownToolSpec {
-  verbs: ToolVerbs | ((input: Detail | null) => ToolVerbs);
+  verbs: ToolVerbKeys | ((input: Detail | null) => ToolVerbKeys);
   icon: StepIconKind;
   action?: StepAction;
   target?: (input: Detail | null, detail: Detail) => string | KnownToolTarget;
@@ -80,7 +88,9 @@ function checklistTarget(input: Detail | null): string {
     null;
   const title = inputLine(current, "title");
   const progress = `${done.length}/${steps.length}`;
-  return title && done.length < steps.length ? `${title} (${progress})` : `${progress} done`;
+  return title && done.length < steps.length
+    ? t("timeline.tool.checklistProgress", { title, progress })
+    : t("timeline.tool.checklistDone", { progress });
 }
 
 function loadedToolsTarget(input: Detail | null): string {
@@ -109,43 +119,46 @@ function loadedToolsTarget(input: Detail | null): string {
   const mcpSummary =
     mcpTools.length === 1
       ? `${serverNames}: ${mcpTools[0]}`
-      : `${serverNames} (${mcpTools.length} tools)`;
+      : t("timeline.tool.loadedMcpTools", { servers: serverNames, count: mcpTools.length });
   return [...(mcpTools.length > 0 ? [mcpSummary] : []), ...otherTools].join(", ");
 }
 
-function manageTaskVerbs(input: Detail | null): ToolVerbs {
+function manageTaskVerbs(input: Detail | null): ToolVerbKeys {
   switch (input?.Action) {
     case "status":
-      return ["Checked task", "Checking task"];
+      return ["timeline.tool.verb.checkTask.done", "timeline.tool.verb.checkTask.running"];
     case "kill":
-      return ["Stopped task", "Stopping task"];
+      return ["timeline.tool.verb.stopTask.done", "timeline.tool.verb.stopTask.running"];
     case "list":
-      return ["Listed tasks", "Listing tasks"];
+      return ["timeline.tool.verb.listTasks.done", "timeline.tool.verb.listTasks.running"];
     case "send_input":
-      return ["Sent to task", "Sending to task"];
+      return ["timeline.tool.verb.sendTask.done", "timeline.tool.verb.sendTask.running"];
     default:
-      return ["Managed task", "Managing task"];
+      return ["timeline.tool.verb.manageTask.done", "timeline.tool.verb.manageTask.running"];
   }
 }
 
-function manageSubagentsVerbs(input: Detail | null): ToolVerbs {
+function manageSubagentsVerbs(input: Detail | null): ToolVerbKeys {
   const ids = input?.ConversationIds;
   switch (input?.Action) {
     case "list":
-      return ["Listed subagents", "Listing subagents"];
+      return ["timeline.tool.verb.listSubagents.done", "timeline.tool.verb.listSubagents.running"];
     case "kill":
     case "kill_all":
       return Array.isArray(ids) && ids.length === 1
-        ? ["Stopped subagent", "Stopping subagent"]
-        : ["Stopped subagents", "Stopping subagents"];
+        ? ["timeline.tool.verb.stopSubagent.done", "timeline.tool.verb.stopSubagent.running"]
+        : ["timeline.tool.verb.stopSubagents.done", "timeline.tool.verb.stopSubagents.running"];
     default:
-      return ["Managed subagents", "Managing subagents"];
+      return [
+        "timeline.tool.verb.manageSubagents.done",
+        "timeline.tool.verb.manageSubagents.running",
+      ];
   }
 }
 
 const SKILL_TOOL: NativeToolSpec = {
   details: ["plain_text", "unknown"],
-  verbs: ["Loaded skill", "Loading skill"],
+  verbs: ["timeline.tool.verb.loadSkill.done", "timeline.tool.verb.loadSkill.running"],
   icon: "visual_guide",
   target: (input, detail) => inputLine(detail, "label") || inputLine(input, "id", "name", "skill"),
 };
@@ -153,13 +166,13 @@ const SKILL_TOOL: NativeToolSpec = {
 const NATIVE_TOOLS: Record<string, NativeToolSpec> = {
   task_notification: {
     details: ["plain_text"],
-    verbs: ["Background task", "Background task"],
+    verbs: ["timeline.tool.verb.backgroundTask", "timeline.tool.verb.backgroundTask"],
     icon: "terminal",
     target: (_input, detail) => ({ target: backgroundTaskTarget(detail), targetKind: "code" }),
   },
   terminal: {
     details: ["plain_text"],
-    verbs: ["Ran", "Running"],
+    verbs: ["timeline.tool.verb.run.done", "timeline.tool.verb.run.running"],
     icon: "terminal",
     action: "command",
     target: (_input, detail) => ({
@@ -169,15 +182,22 @@ const NATIVE_TOOLS: Record<string, NativeToolSpec> = {
   },
   update_steps: {
     details: ["unknown"],
-    verbs: ["Updated checklist", "Updating checklist"],
+    verbs: [
+      "timeline.tool.verb.updateChecklist.done",
+      "timeline.tool.verb.updateChecklist.running",
+    ],
     icon: "plan",
     target: checklistTarget,
   },
   manage_task: { details: ["unknown"], verbs: manageTaskVerbs, icon: "terminal" },
-  TaskStop: { details: ["unknown"], verbs: ["Stopped task", "Stopping task"], icon: "terminal" },
+  TaskStop: {
+    details: ["unknown"],
+    verbs: ["timeline.tool.verb.stopTask.done", "timeline.tool.verb.stopTask.running"],
+    icon: "terminal",
+  },
   ToolSearch: {
     details: ["unknown"],
-    verbs: ["Loaded tools", "Loading tools"],
+    verbs: ["timeline.tool.verb.loadTools.done", "timeline.tool.verb.loadTools.running"],
     icon: "search",
     target: loadedToolsTarget,
   },
@@ -185,25 +205,25 @@ const NATIVE_TOOLS: Record<string, NativeToolSpec> = {
   skill: SKILL_TOOL,
   advisor: {
     details: ["unknown"],
-    verbs: ["Consulted advisor", "Consulting advisor"],
+    verbs: ["timeline.tool.verb.consultAdvisor.done", "timeline.tool.verb.consultAdvisor.running"],
     icon: "thought",
   },
   heartbeat: {
     details: ["plain_text"],
-    verbs: ["Heartbeat", "Heartbeat"],
+    verbs: ["timeline.tool.verb.heartbeat", "timeline.tool.verb.heartbeat"],
     icon: "heartbeat",
     target: (_input, detail) => heartbeatTarget(detail),
   },
   invoke_subagent: {
     details: ["unknown"],
-    verbs: ["Subagent", "Running subagent"],
+    verbs: ["timeline.tool.verb.subagent.done", "timeline.tool.verb.subagent.running"],
     icon: "subagent",
     action: "subagent",
     target: (input) => inputLine(input, "Role", "TypeName"),
   },
   Agent: {
     details: ["unknown"],
-    verbs: ["Subagent", "Running subagent"],
+    verbs: ["timeline.tool.verb.subagent.done", "timeline.tool.verb.subagent.running"],
     icon: "subagent",
     action: "subagent",
     target: (input) => inputLine(input, "description", "subagent_type"),
@@ -212,7 +232,7 @@ const NATIVE_TOOLS: Record<string, NativeToolSpec> = {
 };
 
 const WEB_FETCH: KnownToolSpec = {
-  verbs: ["Fetched", "Fetching"],
+  verbs: ["timeline.tool.verb.fetch.done", "timeline.tool.verb.fetch.running"],
   icon: "web",
   action: "fetch",
   target: hostTarget,
@@ -222,10 +242,11 @@ function describeSpec(spec: KnownToolSpec, detail: Detail): ToolDescription {
   const input = readRecord(detail.input);
   const raw = spec.target?.(input, detail) ?? "";
   const target = typeof raw === "string" ? { target: raw } : raw;
+  const verbKeys = typeof spec.verbs === "function" ? spec.verbs(input) : spec.verbs;
   return {
     targetKind: "text",
     ...target,
-    verbs: typeof spec.verbs === "function" ? spec.verbs(input) : spec.verbs,
+    verbs: translateToolVerbs(verbKeys),
     icon: spec.icon,
     action: spec.action,
   };
@@ -257,7 +278,7 @@ export function describeKnownTool(
   const query = webSearchQuery(item);
   if (query !== null) {
     return {
-      verbs: ["Searched the web", "Searching the web"],
+      verbs: [t("timeline.tool.verb.searchWeb.done"), t("timeline.tool.verb.searchWeb.running")],
       target: query,
       targetKind: "text",
       icon: "web",

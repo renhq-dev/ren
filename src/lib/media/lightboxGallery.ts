@@ -1,3 +1,4 @@
+import { t } from "../i18n/runtime";
 import { fileBaseName } from "../links";
 import { fileOriginFromDom, type FilePreviewTarget } from "./filePreview";
 import { stripImageRetryParam } from "../platform/edgeContract";
@@ -58,12 +59,12 @@ function isZoomableVideo(el: Element | null | undefined): el is HTMLElement {
 
 export function imageZoomLabel(alt?: string | null): string {
   const label = alt?.trim();
-  return label ? `View ${label}` : "View image";
+  return label ? t("timeline.media.viewTarget", { label }) : t("timeline.media.viewImage");
 }
 
 export function videoPlayLabel(label?: string | null): string {
   const name = label?.trim();
-  return name ? `Play ${name}` : "Play video";
+  return name ? t("timeline.media.playTarget", { label: name }) : t("timeline.media.playVideo");
 }
 
 export function resolveZoomableImage(target: Element | null): HTMLImageElement | null {

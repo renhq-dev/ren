@@ -10,7 +10,8 @@ import { createImageLoad, imageAltDetail } from "../../lib/media/imageLoad";
 import { videoPlayLabel } from "../../lib/media/lightboxGallery";
 import { createSaveMediaAction } from "../../lib/media/saveMediaAction";
 import { imageErrorLayout } from "../../lib/timeline/imageErrorLayout";
-import { userVideoSrc, type UserFileRef } from "../../lib/timeline/timeline";
+import { formatUserFileName, userVideoSrc, type UserFileRef } from "../../lib/timeline/timeline";
+import { t } from "../../lib/i18n/runtime";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { FileChip } from "../ui/FileChip";
@@ -165,7 +166,7 @@ export function StandaloneImage(props: {
       </Show>
       <Show when={isLoading()}>
         <div class={styles.imageLoading} aria-busy="true">
-          <DelayedSpinner size={contain() ? 16 : 18} label="Loading image" />
+          <DelayedSpinner size={contain() ? 16 : 18} label={t("timeline.media.loadingImage")} />
         </div>
       </Show>
       <Show when={isError()}>
@@ -226,7 +227,7 @@ export function UserImage(props: {
       </Show>
       <Show when={isLoading()}>
         <div class={styles.userImgLoading} aria-busy="true">
-          <DelayedSpinner size={14} label="Loading image" />
+          <DelayedSpinner size={14} label={t("timeline.media.loadingImage")} />
         </div>
       </Show>
       <Show when={isError()}>
@@ -256,7 +257,7 @@ function VideoSave(props: { src: string; label: string }) {
     <>
       <Show when={save.failed()}>
         <span class={styles.videoSaveError} role="status">
-          Couldn't save
+          {t("timeline.media.couldNotSave")}
         </span>
       </Show>
       <Button
@@ -270,7 +271,7 @@ function VideoSave(props: { src: string; label: string }) {
         aria-label={props.label}
       >
         <Download size={13} strokeWidth={1.85} />
-        Save
+        {t("common.actions.save")}
       </Button>
     </>
   );
@@ -302,7 +303,7 @@ export function StandaloneVideo(props: { src: string; caption: string; arrive?: 
           controls
           playsinline
           preload="metadata"
-          aria-label={props.caption || "Video"}
+          aria-label={props.caption || t("timeline.media.videoFallback")}
           onLoadedMetadata={onLoadedMetadata}
         />
       </div>
@@ -310,7 +311,7 @@ export function StandaloneVideo(props: { src: string; caption: string; arrive?: 
         <Show when={props.caption}>
           <figcaption class={styles.videoCaption}>{props.caption}</figcaption>
         </Show>
-        <VideoSave src={props.src} label="Save video" />
+        <VideoSave src={props.src} label={t("timeline.media.saveVideo")} />
       </div>
     </figure>
   );
@@ -326,7 +327,7 @@ export function UserVideo(props: { file: UserFileRef; hostId?: string | null | u
       : undefined,
   );
   const ariaLabel = createMemo(() => videoPlayLabel(name()));
-  const tooltip = createMemo(() => name() || "Play video");
+  const tooltip = createMemo(() => name() || t("timeline.media.playVideo"));
   const tooltipDetail = createMemo(() => size());
 
   return (
@@ -366,19 +367,23 @@ export function UserVideo(props: { file: UserFileRef; hostId?: string | null | u
 
 export function UserFileChip(props: { file: UserFileRef }) {
   const kind = createMemo(() => props.file.kind ?? "file");
+  const fileName = createMemo(() => formatUserFileName(props.file));
   const size = createMemo(() => formatBytes(props.file.size) || undefined);
-  const actionLabel = createMemo(() =>
-    [`Open ${props.file.fileName}`, size()].filter(Boolean).join(", "),
-  );
+  const actionLabel = createMemo(() => {
+    const sizeText = size();
+    return sizeText
+      ? t("timeline.media.openFileWithSize", { name: fileName(), size: sizeText })
+      : t("timeline.media.openFile", { name: fileName() });
+  });
   return (
     <Show
       when={props.file.path}
       fallback={
         <FileChip
           kind={kind()}
-          label={props.file.fileName}
+          label={fileName()}
           detail={size()}
-          data-tooltip={props.file.fileName}
+          data-tooltip={fileName()}
           data-tooltip-overflow="true"
         />
       }
@@ -387,7 +392,7 @@ export function UserFileChip(props: { file: UserFileRef }) {
         <FileChip
           interactive
           kind={kind()}
-          label={props.file.fileName}
+          label={fileName()}
           detail={size()}
           data-file-path={path()}
           aria-label={actionLabel()}

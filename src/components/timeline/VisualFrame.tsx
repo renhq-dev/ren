@@ -2,6 +2,7 @@ import { Match, onCleanup, Switch, untrack } from "solid-js";
 import Maximize2 from "lucide-solid/icons/maximize-2";
 import Play from "lucide-solid/icons/play";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { t } from "../../lib/i18n/runtime";
 import { createVisualFrameState, VISUAL_LOAD_EVENT } from "../../lib/visuals/visualArrival";
 import { visualDocs } from "../../lib/visuals/visualStore";
 import { bindVisualInspect, openVisualDialog } from "../../lib/visuals/visualInteract";
@@ -38,7 +39,9 @@ function StaticVisual(props: StaticVisualProps) {
   let hostEl: HTMLDivElement | undefined;
   let openBtnEl: HTMLButtonElement | undefined;
   const openLabel = () =>
-    props.title && props.title !== "Visual" ? `Open visual ${props.title}` : "Open visual";
+    props.title && props.title !== t("timeline.visual.title")
+      ? t("timeline.visual.openNamed", { title: props.title })
+      : t("timeline.visual.open");
 
   return (
     <div
@@ -76,7 +79,7 @@ function StaticVisual(props: StaticVisualProps) {
         variant="secondary"
         class={styles.openVisual}
         aria-label={openLabel()}
-        data-tooltip="Open visual"
+        data-tooltip={t("timeline.visual.open")}
         onClick={(e) =>
           props.onOpen(openBtnEl ?? cardEl ?? e.currentTarget, isKeyboardActivation(e))
         }
@@ -103,7 +106,7 @@ export function VisualFrame(props: VisualFrameProps) {
     onLateDoc: () => frameEl?.dispatchEvent(new Event(VISUAL_LOAD_EVENT, { bubbles: true })),
   });
 
-  const titleLabel = () => props.title || "Visual";
+  const titleLabel = () => props.title || t("timeline.visual.title");
 
   const openModal = (trigger: HTMLElement, byKeyboard = false) => {
     openVisualDialog({
@@ -141,7 +144,7 @@ export function VisualFrame(props: VisualFrameProps) {
           data-arrive={arriving() ? "materialize" : undefined}
           onAnimationEnd={settle}
           onAnimationCancel={settle}
-          aria-label={`Open ${titleLabel()}`}
+          aria-label={t("timeline.visual.openTitle", { title: titleLabel() })}
           onClick={(e) => openModal(e.currentTarget, isKeyboardActivation(e))}
         >
           <span class={styles.badge} aria-hidden="true">
@@ -151,10 +154,10 @@ export function VisualFrame(props: VisualFrameProps) {
             <span class={styles.title} data-tooltip={titleLabel()} data-tooltip-overflow="true">
               {titleLabel()}
             </span>
-            <span class={styles.subtitle}>Interactive prototype</span>
+            <span class={styles.subtitle}>{t("timeline.visual.interactivePrototype")}</span>
           </span>
           <span class={styles.cue} aria-hidden="true">
-            Open
+            {t("timeline.visual.openAction")}
             <Maximize2 size={13} strokeWidth={1.85} />
           </span>
         </BaseButton>

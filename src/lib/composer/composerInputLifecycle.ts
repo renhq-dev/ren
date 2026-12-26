@@ -1,6 +1,7 @@
 import { createEffect, on, onCleanup, untrack, type Accessor } from "solid-js";
 import { focusFirstAvailable, isFocusableTarget, isFocusLost } from "../interaction/focusHandoff";
 import { announcePolite } from "../interaction/liveAnnouncement";
+import { t } from "../i18n/runtime";
 import { SCROLL_FADE_SM } from "../motion/scrollFade";
 import { createAnimationFrames } from "../platform/clock";
 import { isCoarsePointer } from "../platform/media";
@@ -125,7 +126,7 @@ export function bindConfirmedSendReconciliation(options: ConfirmedSendReconcilia
     if (untrack(() => options.reconcileConfirmed(id, confirmed))) {
       if (clearedDraft) frames.schedule(options.resizeInput);
       if (hadBanner && !untrack(options.bannerMessage)) {
-        announcePolite("Message sent");
+        announcePolite(t("composer.announcement.messageSent"));
         if (bannerOwned) {
           queueMicrotask(() => {
             if (!isFocusLost(banner)) return;

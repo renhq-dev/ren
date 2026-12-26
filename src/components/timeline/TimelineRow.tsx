@@ -14,6 +14,7 @@ import {
 import type { RenAgent } from "@ren/client";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { reportActionFailure } from "../../lib/actionFailure";
+import { t } from "../../lib/i18n/runtime";
 import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { copyText } from "../../lib/platform/clipboard";
 import { isLocalVideoUrl } from "../../lib/platform/edgeContract";
@@ -197,7 +198,7 @@ function UserMessageRow(props: {
               <Keyed each={images()} by={userImageKey}>
                 {(entry) => {
                   const img = () => entry().img;
-                  const alt = () => img().fileName || "Attached image";
+                  const alt = () => img().fileName || t("timeline.media.attachedImage");
                   return (
                     <UserImage
                       path={img().path}
@@ -513,10 +514,10 @@ export function TimelineRow(props: TimelineRowProps) {
       copy: (value) =>
         void copyText(value).then(
           (copied) => {
-            if (copied) announcePolite("Copied message");
-            else reportActionFailure("Couldn't copy");
+            if (copied) announcePolite(t("timeline.row.copiedMessage"));
+            else reportActionFailure(t("timeline.row.couldNotCopy"));
           },
-          () => reportActionFailure("Couldn't copy"),
+          () => reportActionFailure(t("timeline.row.couldNotCopy")),
         ),
       fork: forkNow ? { run: () => void fork.run(forkNow), blocked: props.forkBlocked } : undefined,
       rewind: rewind ? { run: rewind, blocked: props.rewindBlocked } : undefined,
@@ -548,7 +549,7 @@ export function TimelineRow(props: TimelineRowProps) {
             itemKey={item().key}
             arrival={props.arrival}
             kind={entry().kind}
-            harnessLabel={harnessIdentity().baseLabel || "Harness"}
+            harnessLabel={harnessIdentity().baseLabel || t("timeline.signIn.harnessFallback")}
             accountTag={harnessIdentity().accountTag}
             diagnostic={formatTurnFailureDiagnostic(entry().failed)}
             onOpenHarnesses={openSignInHarnesses()}

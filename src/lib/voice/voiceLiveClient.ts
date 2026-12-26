@@ -1,3 +1,4 @@
+import { t } from "../i18n/runtime";
 import type { EdgeErrorParams, VoiceLiveErrorReason } from "../platform/edgeContract";
 import {
   DictationFailure,
@@ -13,9 +14,9 @@ import {
 } from "./voiceLiveProtocol";
 
 export const LIVE_CHUNK_SAMPLES = VOICE_LIVE_SAMPLE_RATE / 10;
-export const LIVE_UNREACHABLE = "Couldn't reach ren for live dictation.";
-export const LIVE_LOST = "Live dictation stopped because the connection to ren was lost.";
-const LIVE_ABANDONED = "Live dictation was cancelled.";
+export const liveUnreachableMessage = (): string => t("composer.voice.liveUnreachable");
+export const liveLostMessage = (): string => t("composer.voice.liveLost");
+const liveCanceledMessage = (): string => t("composer.voice.liveCanceled");
 
 type SocketFactory = (url: string) => WebSocket;
 
@@ -90,14 +91,14 @@ function openLiveStream(
     }
   };
 
-  const onClose = () => fail(live ? LIVE_LOST : LIVE_UNREACHABLE);
+  const onClose = () => fail(live ? liveLostMessage() : liveUnreachableMessage());
 
   const abandon = () => {
     const pendingOpen = opened;
     const pendingFinish = finishing;
     settle();
-    pendingOpen?.reject(new Error(LIVE_ABANDONED));
-    pendingFinish?.reject(new Error(LIVE_ABANDONED));
+    pendingOpen?.reject(new Error(liveCanceledMessage()));
+    pendingFinish?.reject(new Error(liveCanceledMessage()));
   };
 
   const detach = () => {
@@ -132,7 +133,7 @@ function openLiveStream(
         try {
           socket = makeSocket(makeUrl());
         } catch {
-          fail(LIVE_UNREACHABLE);
+          fail(liveUnreachableMessage());
           return;
         }
         socket.binaryType = "arraybuffer";
@@ -147,7 +148,7 @@ function openLiveStream(
     finish: () =>
       new Promise<string>((resolve, reject) => {
         if (done) {
-          reject(new Error(LIVE_LOST));
+          reject(new Error(liveLostMessage()));
           return;
         }
         finishing = { resolve, reject };

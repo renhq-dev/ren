@@ -1,3 +1,4 @@
+import { t } from "../i18n/runtime";
 import { LOCAL_MEDIA_PATHNAMES } from "../platform/edgeContract";
 import { isCoarsePointer } from "../platform/media";
 import { hasNativeMediaSave, saveNativeMedia } from "../platform/platform";
@@ -126,7 +127,7 @@ function errorName(error: unknown): string {
 
 async function fetchOk(src: string): Promise<Response> {
   const response = await fetch(src);
-  if (!response.ok) throw new Error(`The host answered ${response.status}.`);
+  if (!response.ok) throw new Error(t("timeline.media.hostAnswered", { status: response.status }));
   return response;
 }
 
@@ -141,7 +142,7 @@ async function fetchMedia(src: string): Promise<Blob> {
 }
 
 function tooLarge(): Error {
-  return new Error("This file is too large to save.");
+  return new Error(t("timeline.media.tooLargeToSave"));
 }
 
 export async function readCappedBlob(response: Response, limit: number): Promise<Blob> {

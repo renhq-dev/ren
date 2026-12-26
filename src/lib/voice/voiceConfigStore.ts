@@ -1,5 +1,6 @@
 import { batch, createRoot, createSignal, type Accessor } from "solid-js";
 import { errorText } from "../errorText";
+import { t } from "../i18n/runtime";
 import { callEdgeRoute, type EdgeCallResult, type EdgeFetcher } from "../platform/edgeClient";
 import { onWake, type WakeSource } from "../platform/wake";
 import { readRecord } from "../records";
@@ -20,7 +21,7 @@ function parseVoiceTestResult(raw: unknown): VoiceTestResult | null {
   if (body.ok === true && typeof body.model === "string" && typeof body.latencyMs === "number") {
     return { ok: true, model: body.model, latencyMs: body.latencyMs };
   }
-  const error = typeof body.error === "string" ? body.error : "The test failed.";
+  const error = typeof body.error === "string" ? body.error : t("composer.voice.testFailed");
   return isGeminiFailureCode(body.code)
     ? { ok: false, error, code: body.code }
     : { ok: false, error };
@@ -86,10 +87,11 @@ export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}): V
       const result: VoiceConfigView | string = response.ok
         ? response.data
         : response.kind === "network"
-          ? "Couldn't reach ren."
+          ? t("composer.voice.unreachable")
           : response.kind === "http"
-            ? (formatVoiceHttpError(response) ?? `The host answered ${response.status}.`)
-            : "The host sent settings ren can't read.";
+            ? (formatVoiceHttpError(response) ??
+              t("composer.voice.hostAnswered", { status: response.status }))
+            : t("composer.voice.unreadableSettings");
       if (seq !== loadSeq) return;
       if (typeof result === "string") {
         batch(() => {
@@ -119,10 +121,11 @@ export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}): V
     if (response.kind === "network") throw response.error;
     if (response.kind === "http") {
       throw new Error(
-        formatVoiceHttpError(response) ?? `Couldn't save voice settings (${response.status}).`,
+        formatVoiceHttpError(response) ??
+          t("composer.voice.saveFailedStatus", { status: response.status }),
       );
     }
-    throw new Error("Couldn't read the saved voice settings.");
+    throw new Error(t("composer.voice.readSavedFailed"));
   };
 
   const test = async (request: VoiceTestRequest): Promise<VoiceTestResult> => {
@@ -139,14 +142,16 @@ export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}): V
       parse: parseVoiceTestResult,
     });
     if (response.ok) return response.data;
-    if (response.kind === "network") return { ok: false, error: "Couldn't reach ren." };
+    if (response.kind === "network") return { ok: false, error: t("composer.voice.unreachable") };
     if (response.kind === "http") {
       return {
         ok: false,
-        error: formatVoiceHttpError(response) ?? `The test failed (${response.status}).`,
+        error:
+          formatVoiceHttpError(response) ??
+          t("composer.voice.testFailedStatus", { status: response.status }),
       };
     }
-    return { ok: false, error: "The test failed." };
+    return { ok: false, error: t("composer.voice.testFailed") };
   };
 
   const dispose = (options.onWake ?? onWake)(() => void load());

@@ -9,6 +9,7 @@ import {
   type JSX,
 } from "solid-js";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
+import { t } from "../../lib/i18n/runtime";
 import {
   selectWaitingThreads,
   waitingPopupRole,
@@ -189,7 +190,9 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
   const waitingTooltip = createMemo(() => {
     const current = waitingTarget();
     if (!current || current.kind === "menu" || !current.name) return undefined;
-    return `${current.kind === "thread" ? "Peek" : "Open"} ${current.name}`;
+    return current.kind === "thread"
+      ? t("timeline.status.peekTarget", { name: current.name })
+      : t("timeline.status.openTarget", { name: current.name });
   });
 
   bindObserver(

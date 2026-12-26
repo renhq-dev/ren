@@ -11,6 +11,7 @@ import ChevronDown from "lucide-solid/icons/chevron-down";
 import ChevronUp from "lucide-solid/icons/chevron-up";
 import X from "lucide-solid/icons/x";
 import { isFocusLost } from "../../lib/interaction/focusHandoff";
+import { t } from "../../lib/i18n/runtime";
 import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import { isImeComposing } from "../../lib/interaction/ime";
 import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
@@ -104,7 +105,7 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
     const base = status();
     const reason = errorReason();
     if (!reason || reason === base) return base;
-    return base ? `${base}: ${reason}` : reason;
+    return base ? t("timeline.search.statusWithReason", { status: base, reason }) : reason;
   });
   const canRetry = createMemo(() => canRetrySearch(bar.state()));
   const busy = () => ["searching", "loading"].includes(bar.state().phase);
@@ -210,7 +211,7 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
           });
         }}
         class={styles.wrap}
-        aria-label="Search this thread"
+        aria-label={t("timeline.search.regionLabel")}
         inert={bar.exiting()}
       >
         <div
@@ -234,9 +235,13 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
               onQuery={(value) => search.setQuery(value)}
               clear="none"
               busy={busy()}
-              busyLabel={bar.state().phase === "loading" ? "Loading earlier messages" : "Searching"}
-              placeholder="Find in thread…"
-              aria-label="Find in thread"
+              busyLabel={
+                bar.state().phase === "loading"
+                  ? t("timeline.search.loadingEarlier")
+                  : t("timeline.search.searching")
+              }
+              placeholder={t("timeline.search.placeholder")}
+              aria-label={t("timeline.search.inputLabel")}
               aria-describedby={errorReason() ? statusId : undefined}
               onKeyDown={onKeyDown}
             >
@@ -262,8 +267,8 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
                         class={styles.iconBtn}
                         disabled={!canStep()}
                         onClick={() => search.step(-1)}
-                        aria-label="Previous match"
-                        data-tooltip="Previous match"
+                        aria-label={t("timeline.search.previousMatch")}
+                        data-tooltip={t("timeline.search.previousMatch")}
                       >
                         <ChevronUp size={16} strokeWidth={1.85} />
                       </Button>
@@ -274,8 +279,8 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
                         class={styles.iconBtn}
                         disabled={!canStep()}
                         onClick={() => search.step(1)}
-                        aria-label="Next match"
-                        data-tooltip="Next match"
+                        aria-label={t("timeline.search.nextMatch")}
+                        data-tooltip={t("timeline.search.nextMatch")}
                       >
                         <ChevronDown size={16} strokeWidth={1.85} />
                       </Button>
@@ -300,7 +305,7 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
                     }}
                     onClick={retrySearch}
                   >
-                    Retry
+                    {t("timeline.state.retry")}
                   </Button>
                 </Show>
                 <Button
@@ -309,8 +314,8 @@ export function TimelineSearchBar(props: TimelineSearchBarProps) {
                   variant="ghost"
                   class={styles.iconBtn}
                   onClick={() => close("escape")}
-                  aria-label="Close search"
-                  data-tooltip="Close"
+                  aria-label={t("timeline.search.closeSearch")}
+                  data-tooltip={t("common.actions.close")}
                 >
                   <X size={15} strokeWidth={1.85} />
                 </Button>

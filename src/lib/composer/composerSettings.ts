@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
 import type { RenAgent, RenAgentQueueItem } from "@ren/client";
+import { t } from "../i18n/runtime";
 import { createDraftOptions, type DraftOptionsTarget } from "./newThreadOptions";
 import { hostHarnessCatalog, primaryHarnessCatalog } from "../harnesses/harnesses";
 import { createLiveSettings, type LiveSettings } from "./liveSettings";
@@ -194,7 +195,7 @@ export function createComposerSettings(input: {
   const harnessOptions = () => (usesDraftOptions() ? draftOptions.options() : liveHarnessOptions());
   const optionsError = () => {
     const error = usesDraftOptions() ? draftOptions.error() : null;
-    return error && `Couldn't load options. ${error}`;
+    return error && t("composer.error.loadOptions", { error });
   };
   const optionDefaults = () => (usesDraftOptions() ? draftOptions.defaults() : null);
   const optionsPending = () => usesDraftOptions() && !draftOptions.ready();

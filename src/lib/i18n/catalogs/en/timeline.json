@@ -1,0 +1,783 @@
+{
+  "timeline.card.hideMessageFrom": {
+    "message": "Hide message from {sender}",
+    "description": "Toggle label to collapse an inter-thread message card",
+    "placeholders": {
+      "sender": {
+        "type": "string",
+        "description": "Sender thread name"
+      }
+    }
+  },
+  "timeline.card.peek": "Peek",
+  "timeline.card.peekTarget": {
+    "message": "Peek {label}",
+    "description": "Accessible label to peek a referenced thread",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Thread title or label"
+      }
+    }
+  },
+  "timeline.card.showMessageFrom": {
+    "message": "Show message from {sender}",
+    "description": "Toggle label to expand an inter-thread message card",
+    "placeholders": {
+      "sender": {
+        "type": "string",
+        "description": "Sender thread name"
+      }
+    }
+  },
+  "timeline.code.copied": "Copied code",
+  "timeline.code.copiedLang": {
+    "message": "Copied {lang} code",
+    "description": "Accessible confirmation after copying a code block in a specific language",
+    "placeholders": {
+      "lang": {
+        "type": "string",
+        "description": "Programming language name"
+      }
+    }
+  },
+  "timeline.code.copy": "Copy code",
+  "timeline.code.copyLang": {
+    "message": "Copy {lang} code",
+    "description": "Accessible label to copy a code block in a specific language",
+    "placeholders": {
+      "lang": {
+        "type": "string",
+        "description": "Programming language name"
+      }
+    }
+  },
+  "timeline.code.plainText": "text",
+  "timeline.code.region": "Code",
+  "timeline.code.regionLang": {
+    "message": "{lang} code",
+    "description": "Accessible region label for a code block in a specific language",
+    "placeholders": {
+      "lang": {
+        "type": "string",
+        "description": "Programming language name"
+      }
+    }
+  },
+  "timeline.diff.unchangedLines": {
+    "plural": {
+      "one": "{count} unchanged line",
+      "other": "{count} unchanged lines"
+    },
+    "description": "Collapsed gap indicator between diff hunks in tool details"
+  },
+  "timeline.directory.contents": {
+    "message": "{name} contents",
+    "description": "Accessible label for a directory listing",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Directory name"
+      }
+    }
+  },
+  "timeline.directory.empty": "Empty directory",
+  "timeline.directory.label": "Directory",
+  "timeline.footer.copyMessage": "Copy message",
+  "timeline.footer.dismiss": "Dismiss",
+  "timeline.footer.forkFromHere": "Fork from here",
+  "timeline.footer.metaPair": {
+    "message": "{relative}, {duration}",
+    "description": "Combines relative timestamp and turn duration in the turn footer",
+    "placeholders": {
+      "relative": {
+        "type": "string",
+        "description": "Relative timestamp"
+      },
+      "duration": {
+        "type": "string",
+        "description": "Formatted turn duration"
+      }
+    }
+  },
+  "timeline.footer.rewindToHere": "Rewind to here",
+  "timeline.markdown.task": "Task",
+  "timeline.markdown.threadMentionFallback": "@thread",
+  "timeline.markers.compactedTokens": {
+    "message": "{tokens} tokens",
+    "description": "Token count displayed on a context compaction chapter divider",
+    "placeholders": {
+      "tokens": {
+        "type": "string",
+        "description": "Formatted token count"
+      }
+    }
+  },
+  "timeline.markers.contextCompacted": "Context compacted",
+  "timeline.markers.error": "Error",
+  "timeline.markers.notice": "Notice",
+  "timeline.markers.olderContextTrimmed": "Older context trimmed",
+  "timeline.markers.switchTrimmedAria": {
+    "message": "{label}, older context trimmed",
+    "description": "Accessible label for a harness switch divider when older context was trimmed",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Base harness switch accessible label"
+      }
+    }
+  },
+  "timeline.markers.warning": "Warning",
+  "timeline.media.attachedFile": "Attached file",
+  "timeline.media.attachedImage": "Attached image",
+  "timeline.media.couldNotSave": "Couldn't save",
+  "timeline.media.hostAnswered": {
+    "message": "The host answered {status}.",
+    "description": "Error thrown when fetching media to save fails with an HTTP status",
+    "placeholders": {
+      "status": {
+        "type": "number",
+        "description": "HTTP status code"
+      }
+    }
+  },
+  "timeline.media.loadingImage": "Loading image",
+  "timeline.media.openFile": {
+    "message": "Open {name}",
+    "description": "Accessible label to open an attached file preview",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "File name"
+      }
+    }
+  },
+  "timeline.media.openFileWithSize": {
+    "message": "Open {name}, {size}",
+    "description": "Accessible label to open an attached file preview with its size",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "File name"
+      },
+      "size": {
+        "type": "string",
+        "description": "Formatted file size"
+      }
+    }
+  },
+  "timeline.media.pastedText": "Pasted text",
+  "timeline.media.playTarget": {
+    "message": "Play {label}",
+    "description": "Accessible label to open a named video in the lightbox",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Video label or file name"
+      }
+    }
+  },
+  "timeline.media.playVideo": "Play video",
+  "timeline.media.saveVideo": "Save video",
+  "timeline.media.tooLargeToSave": "This file is too large to save.",
+  "timeline.media.videoFallback": "Video",
+  "timeline.media.viewImage": "View image",
+  "timeline.media.viewTarget": {
+    "message": "View {label}",
+    "description": "Accessible label to open a named image in the lightbox",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Image alt text or file name"
+      }
+    }
+  },
+  "timeline.notice.unknownStatus": "Its status is unknown.",
+  "timeline.prWatch.andMore": {
+    "message": "and {count} more",
+    "description": "Suffix indicating additional pull request watch updates in a queued item",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of additional pull request updates"
+      }
+    }
+  },
+  "timeline.prWatch.hideDetails": {
+    "message": "Hide details for {pr}",
+    "description": "Toggle label to collapse a pull request watch update card",
+    "placeholders": {
+      "pr": {
+        "type": "string",
+        "description": "Pull request number and title"
+      }
+    }
+  },
+  "timeline.prWatch.showDetails": {
+    "message": "Show details for {pr}",
+    "description": "Toggle label to expand a pull request watch update card",
+    "placeholders": {
+      "pr": {
+        "type": "string",
+        "description": "Pull request number and title"
+      }
+    }
+  },
+  "timeline.prWatch.update": "Watch update",
+  "timeline.prWatch.updateLower": "watch update",
+  "timeline.preview.close": "Close preview",
+  "timeline.preview.dialogLabel": "File preview",
+  "timeline.preview.directoryLoadErrorTitle": "Couldn't load the directory",
+  "timeline.preview.directoryMissingTitle": "Directory not found",
+  "timeline.preview.documentView": "Document view",
+  "timeline.preview.fileContents": {
+    "message": "{name} contents",
+    "description": "Accessible label for a file preview scroll region",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "File name"
+      }
+    }
+  },
+  "timeline.preview.fileLoadErrorTitle": "Couldn't load the file",
+  "timeline.preview.fileMissingTitle": "File not found",
+  "timeline.preview.lineRangeMultiple": {
+    "message": "Lines {range}",
+    "description": "Subtitle indicator for a multi-line range in the file preview header",
+    "placeholders": {
+      "range": {
+        "type": "string",
+        "description": "Formatted line range such as 10–20"
+      }
+    }
+  },
+  "timeline.preview.lineRangeSingle": {
+    "message": "Line {range}",
+    "description": "Subtitle indicator for a single line target in the file preview header",
+    "placeholders": {
+      "range": {
+        "type": "string",
+        "description": "Line number"
+      }
+    }
+  },
+  "timeline.preview.loadError": "Couldn't load the preview",
+  "timeline.preview.loadingDirectory": "Loading directory",
+  "timeline.preview.loadingFile": "Loading file",
+  "timeline.preview.loadingVideo": "Loading video",
+  "timeline.preview.markdownRegion": {
+    "message": "{name} preview",
+    "description": "Accessible label for a rendered Markdown document preview region",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "File name"
+      }
+    }
+  },
+  "timeline.preview.metadataLabel": "Document metadata",
+  "timeline.preview.mode.preview": "Preview",
+  "timeline.preview.mode.source": "Source",
+  "timeline.preview.movedOrDeleted": "It may have been moved or deleted.",
+  "timeline.preview.noPreviewTitle": "No preview for this file",
+  "timeline.preview.notConnected": "Not connected.",
+  "timeline.preview.notDirectoryDetail": "It may have been replaced by a file.",
+  "timeline.preview.notDirectoryTitle": "Not a directory",
+  "timeline.preview.notFileDetail": "This path is a directory or a special file.",
+  "timeline.preview.notFileTitle": "Not a file",
+  "timeline.preview.showPreview": "Show preview",
+  "timeline.preview.showSource": "Show source",
+  "timeline.preview.showingLines": {
+    "message": "Showing lines {start}–{end} of {total}",
+    "description": "Notice above a truncated file preview showing the visible line window",
+    "placeholders": {
+      "start": {
+        "type": "string",
+        "description": "Formatted starting line number"
+      },
+      "end": {
+        "type": "string",
+        "description": "Formatted ending line number"
+      },
+      "total": {
+        "type": "string",
+        "description": "Formatted total line count"
+      }
+    }
+  },
+  "timeline.preview.tooLargeDetail": "Previews stop at 1 MB.",
+  "timeline.preview.tooLargeTitle": "Too large to preview",
+  "timeline.preview.videoLoadErrorDetail": "It may have been moved, deleted, or use an unsupported format.",
+  "timeline.preview.videoLoadErrorTitle": "Couldn't load the video",
+  "timeline.quota.claudeAddKey": "Add a Claude API key to continue now, billed per token.",
+  "timeline.quota.claudeHasKey": "Continue on your Claude API key, billed per token.",
+  "timeline.quota.claudeOnGeminiDetail": {
+    "message": "Claude models can't run on a Gemini API key. Send again {until}.",
+    "description": "Explanation shown when an Antigravity thread on a Claude model runs out of quota",
+    "placeholders": {
+      "until": {
+        "type": "string",
+        "description": "Reset timing phrase"
+      }
+    }
+  },
+  "timeline.quota.claudeTitle": "Out of Claude quota",
+  "timeline.quota.continueOnApiKey": "Continue on API key",
+  "timeline.quota.geminiAddKey": "Add a Gemini API key to continue now, billed per token.",
+  "timeline.quota.geminiHasKey": "Continue on your Gemini API key, billed per token.",
+  "timeline.quota.geminiTitle": "Out of Gemini quota",
+  "timeline.quota.saveAndContinue": "Save and continue",
+  "timeline.quota.savedAntigravityHint": "Saved for Antigravity in Settings › Harnesses.",
+  "timeline.quota.savedClaudeHint": "Saved for Claude Code in Settings › Harnesses.",
+  "timeline.quota.savedMeta": "Saved in Settings › Harnesses",
+  "timeline.quota.wait": "Wait",
+  "timeline.quota.whenQuotaResets": "when your quota resets",
+  "timeline.quota.whenSubscriptionResets": {
+    "message": "when your subscription {reset}",
+    "description": "Timing phrase combining subscription reset phrasing",
+    "placeholders": {
+      "reset": {
+        "type": "string",
+        "description": "Formatted reset phrase"
+      }
+    }
+  },
+  "timeline.rewind.bothDesc": "Removes this message and everything after it, puts it back in the composer, and restores files to this point. Earlier messages that share its turn or got no reply may go too.",
+  "timeline.rewind.bothLabel": "Thread and files",
+  "timeline.rewind.closeLabel": "Close rewind",
+  "timeline.rewind.confirm": "Rewind",
+  "timeline.rewind.detailsLabel": "Rewind details",
+  "timeline.rewind.filesOnlyDesc": "Restores files to this point. Messages stay as they are.",
+  "timeline.rewind.filesOnlyLabel": "Files only",
+  "timeline.rewind.messageLabel": "Message to rewind",
+  "timeline.rewind.threadOnlyDesc": "Removes this message and everything after it, then puts it back in the composer. Earlier messages that share its turn or got no reply may go too. Files stay as they are.",
+  "timeline.rewind.threadOnlyLabel": "Thread only",
+  "timeline.rewind.title": "Rewind thread",
+  "timeline.rewind.warning": "Uncommitted file changes made since this message will be reverted. Changes made by commands may stay.",
+  "timeline.rewind.whatToRewind": "What to rewind",
+  "timeline.row.copiedMessage": "Copied message",
+  "timeline.row.couldNotCopy": "Couldn't copy",
+  "timeline.scroll.defaultLabel": "Thread messages",
+  "timeline.search.closeSearch": "Close search",
+  "timeline.search.couldNotLoadMatch": "Couldn't load match",
+  "timeline.search.historyChanged": "History changed, search again",
+  "timeline.search.inputLabel": "Find in thread",
+  "timeline.search.loadingEarlier": "Loading earlier messages",
+  "timeline.search.matchLoadFailed": "This match couldn't be loaded",
+  "timeline.search.matchPosition": {
+    "message": "{position} of {total}",
+    "description": "Active search match counter",
+    "placeholders": {
+      "position": {
+        "type": "number",
+        "description": "1-based index of the active match"
+      },
+      "total": {
+        "type": "number",
+        "description": "Total number of matches"
+      }
+    }
+  },
+  "timeline.search.matchPositionMore": {
+    "message": "{position} of {total}+",
+    "description": "Active search match counter when total results are truncated",
+    "placeholders": {
+      "position": {
+        "type": "number",
+        "description": "1-based index of the active match"
+      },
+      "total": {
+        "type": "number",
+        "description": "Count of matches loaded so far"
+      }
+    }
+  },
+  "timeline.search.nextMatch": "Next match",
+  "timeline.search.noMatches": "No matches",
+  "timeline.search.placeholder": "Find in thread…",
+  "timeline.search.previousMatch": "Previous match",
+  "timeline.search.regionLabel": "Search this thread",
+  "timeline.search.searchFailed": "Search failed",
+  "timeline.search.searching": "Searching",
+  "timeline.search.statusWithReason": {
+    "message": "{status}: {reason}",
+    "description": "Search bar error status with detail reason",
+    "placeholders": {
+      "status": {
+        "type": "string",
+        "description": "Short search error status"
+      },
+      "reason": {
+        "type": "string",
+        "description": "Detailed error reason"
+      }
+    }
+  },
+  "timeline.signIn.apiKeyDetail": "Update or turn off your saved API key in Settings › Harnesses to continue this thread.",
+  "timeline.signIn.apiKeyRejected": {
+    "message": "{harness} API key rejected",
+    "description": "Card title when a harness rejects the saved API key",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Harness display name"
+      }
+    }
+  },
+  "timeline.signIn.directDetail": "Sign in again to continue this thread.",
+  "timeline.signIn.harnessFallback": "Harness",
+  "timeline.signIn.needsSignIn": {
+    "message": "{harness} needs sign-in",
+    "description": "Card title when a harness requires re-authentication",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Harness display name"
+      }
+    }
+  },
+  "timeline.signIn.openHarnesses": "Open harnesses",
+  "timeline.signIn.settingsDetail": "Open Settings › Harnesses to sign in again and continue this thread.",
+  "timeline.signIn.signIn": "Sign in",
+  "timeline.state.disconnected": "Disconnected",
+  "timeline.state.dismissNotice": "Dismiss notice",
+  "timeline.state.emptyTitle": "No messages yet",
+  "timeline.state.historyDiverged": "Reloaded, but the harness's history doesn't match the messages here.",
+  "timeline.state.loadEarlier": "Load earlier messages",
+  "timeline.state.loadEarlierError": "Couldn't load earlier messages",
+  "timeline.state.loadErrorTitle": "Couldn't load thread",
+  "timeline.state.offlineDetail": "Messages will resume automatically when the host reconnects.",
+  "timeline.state.retry": "Retry",
+  "timeline.state.scrollToLatest": "Scroll to latest",
+  "timeline.status.openTarget": {
+    "message": "Open {name}",
+    "description": "Tooltip to open a waited-on subagent from the status row",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Subagent name"
+      }
+    }
+  },
+  "timeline.status.peekTarget": {
+    "message": "Peek {name}",
+    "description": "Tooltip to peek a waited-on thread from the status row",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Thread name"
+      }
+    }
+  },
+  "timeline.steps.detailsLabel": "Step details",
+  "timeline.steps.noDetails": "No details",
+  "timeline.steps.openSubagent": "Open subagent",
+  "timeline.steps.regionLabel": "Steps",
+  "timeline.steps.runningCount": {
+    "message": "{count} running",
+    "description": "Running step count shown in a steps group header",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of currently running steps"
+      }
+    }
+  },
+  "timeline.tool.canceled": "Canceled",
+  "timeline.tool.checklistDone": {
+    "message": "{progress} done",
+    "description": "Completed checklist step target showing finished ratio",
+    "placeholders": {
+      "progress": {
+        "type": "string",
+        "description": "Completed/total ratio such as 3/3"
+      }
+    }
+  },
+  "timeline.tool.checklistProgress": {
+    "message": "{title} ({progress})",
+    "description": "In-progress checklist step target showing active step title and ratio",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Current checklist step title"
+      },
+      "progress": {
+        "type": "string",
+        "description": "Completed/total ratio such as 1/3"
+      }
+    }
+  },
+  "timeline.tool.exitCode": {
+    "message": "Exit {code}",
+    "description": "Command step result showing a non-zero exit code",
+    "placeholders": {
+      "code": {
+        "type": "number",
+        "description": "Process exit code"
+      }
+    }
+  },
+  "timeline.tool.failed": "Failed",
+  "timeline.tool.fallbackName": "Tool",
+  "timeline.tool.fromLine": {
+    "message": "From line {start}",
+    "description": "File read step range when only a starting line offset is provided",
+    "placeholders": {
+      "start": {
+        "type": "number",
+        "description": "Starting line number"
+      }
+    }
+  },
+  "timeline.tool.lineCount": {
+    "plural": {
+      "one": "{count} line",
+      "other": "{count} lines"
+    },
+    "description": "Line count summary for a file write step"
+  },
+  "timeline.tool.linesRange": {
+    "message": "Lines {start}–{end}",
+    "description": "File read step range when both start and end lines are known",
+    "placeholders": {
+      "start": {
+        "type": "number",
+        "description": "Starting line number"
+      },
+      "end": {
+        "type": "number",
+        "description": "Ending line number"
+      }
+    }
+  },
+  "timeline.tool.loadedMcpTools": {
+    "plural": {
+      "one": "{servers} ({count} tool)",
+      "other": "{servers} ({count} tools)"
+    },
+    "description": "Summary of multiple MCP tools loaded from one or more servers",
+    "placeholders": {
+      "servers": {
+        "type": "string",
+        "description": "Comma-separated server names"
+      }
+    }
+  },
+  "timeline.tool.pullRequestsCount": {
+    "plural": {
+      "one": "{count} pull request",
+      "other": "{count} pull requests"
+    },
+    "description": "Target label when watching multiple pull requests"
+  },
+  "timeline.tool.tag.noUpdates": "No updates",
+  "timeline.tool.tag.subscribed": "Subscribed",
+  "timeline.tool.thought": "Thought",
+  "timeline.tool.verb.answerPrompt.done": "Answered prompt",
+  "timeline.tool.verb.answerPrompt.running": "Answering prompt",
+  "timeline.tool.verb.archiveThread.done": "Archived",
+  "timeline.tool.verb.archiveThread.running": "Archiving",
+  "timeline.tool.verb.archiveWorktree.done": "Archived worktree",
+  "timeline.tool.verb.archiveWorktree.running": "Archiving worktree",
+  "timeline.tool.verb.backgroundTask": "Background task",
+  "timeline.tool.verb.captureTerminal.done": "Read terminal",
+  "timeline.tool.verb.captureTerminal.running": "Reading terminal",
+  "timeline.tool.verb.checkPrompts.done": "Checked prompts",
+  "timeline.tool.verb.checkPrompts.running": "Checking prompts",
+  "timeline.tool.verb.checkTask.done": "Checked task",
+  "timeline.tool.verb.checkTask.running": "Checking task",
+  "timeline.tool.verb.checkThread.done": "Checked",
+  "timeline.tool.verb.checkThread.running": "Checking",
+  "timeline.tool.verb.closeTerminal.done": "Closed terminal",
+  "timeline.tool.verb.closeTerminal.running": "Closing terminal",
+  "timeline.tool.verb.consultAdvisor.done": "Consulted advisor",
+  "timeline.tool.verb.consultAdvisor.running": "Consulting advisor",
+  "timeline.tool.verb.createFolder.done": "Created folder",
+  "timeline.tool.verb.createFolder.running": "Creating folder",
+  "timeline.tool.verb.createHeartbeat.done": "Scheduled heartbeat",
+  "timeline.tool.verb.createHeartbeat.running": "Scheduling heartbeat",
+  "timeline.tool.verb.createSchedule.done": "Scheduled",
+  "timeline.tool.verb.createSchedule.running": "Scheduling",
+  "timeline.tool.verb.createWorktree.done": "Created worktree",
+  "timeline.tool.verb.createWorktree.running": "Creating worktree",
+  "timeline.tool.verb.deleteFolder.done": "Deleted folder",
+  "timeline.tool.verb.deleteFolder.running": "Deleting folder",
+  "timeline.tool.verb.deleteHeartbeat.done": "Removed heartbeat",
+  "timeline.tool.verb.deleteHeartbeat.running": "Removing heartbeat",
+  "timeline.tool.verb.deleteSchedule.done": "Deleted schedule",
+  "timeline.tool.verb.deleteSchedule.running": "Deleting schedule",
+  "timeline.tool.verb.edit.done": "Edited",
+  "timeline.tool.verb.edit.running": "Editing",
+  "timeline.tool.verb.fetch.done": "Fetched",
+  "timeline.tool.verb.fetch.running": "Fetching",
+  "timeline.tool.verb.findFiles.done": "Found files",
+  "timeline.tool.verb.findFiles.running": "Finding files",
+  "timeline.tool.verb.heartbeat": "Heartbeat",
+  "timeline.tool.verb.imageGeneration.done": "Image generation",
+  "timeline.tool.verb.imageGeneration.running": "Generating image",
+  "timeline.tool.verb.inspectHarness.done": "Inspected harness",
+  "timeline.tool.verb.inspectHarness.running": "Inspecting harness",
+  "timeline.tool.verb.inspectSchedule.done": "Inspected schedule",
+  "timeline.tool.verb.inspectSchedule.running": "Inspecting schedule",
+  "timeline.tool.verb.inspectWorktree.done": "Inspected worktree",
+  "timeline.tool.verb.inspectWorktree.running": "Inspecting worktree",
+  "timeline.tool.verb.listHarnesses.done": "Listed harnesses",
+  "timeline.tool.verb.listHarnesses.running": "Listing harnesses",
+  "timeline.tool.verb.listHosts.done": "Listed hosts",
+  "timeline.tool.verb.listHosts.running": "Listing hosts",
+  "timeline.tool.verb.listModels.done": "Listed models",
+  "timeline.tool.verb.listModels.running": "Listing models",
+  "timeline.tool.verb.listProfiles.done": "Listed profiles",
+  "timeline.tool.verb.listProfiles.running": "Listing profiles",
+  "timeline.tool.verb.listSchedules.done": "Listed schedules",
+  "timeline.tool.verb.listSchedules.running": "Listing schedules",
+  "timeline.tool.verb.listSubagents.done": "Listed subagents",
+  "timeline.tool.verb.listSubagents.running": "Listing subagents",
+  "timeline.tool.verb.listSubscriptions.done": "Listed subscriptions",
+  "timeline.tool.verb.listSubscriptions.running": "Listing subscriptions",
+  "timeline.tool.verb.listTasks.done": "Listed tasks",
+  "timeline.tool.verb.listTasks.running": "Listing tasks",
+  "timeline.tool.verb.listTerminals.done": "Listed terminals",
+  "timeline.tool.verb.listTerminals.running": "Listing terminals",
+  "timeline.tool.verb.listThreads.done": "Listed threads",
+  "timeline.tool.verb.listThreads.running": "Listing threads",
+  "timeline.tool.verb.listWatches.done": "Listed watches",
+  "timeline.tool.verb.listWatches.running": "Listing watches",
+  "timeline.tool.verb.listWorktrees.done": "Listed worktrees",
+  "timeline.tool.verb.listWorktrees.running": "Listing worktrees",
+  "timeline.tool.verb.loadSkill.done": "Loaded skill",
+  "timeline.tool.verb.loadSkill.running": "Loading skill",
+  "timeline.tool.verb.loadTools.done": "Loaded tools",
+  "timeline.tool.verb.loadTools.running": "Loading tools",
+  "timeline.tool.verb.manageFolder.done": "Managed folder",
+  "timeline.tool.verb.manageFolder.running": "Managing folder",
+  "timeline.tool.verb.manageSubagents.done": "Managed subagents",
+  "timeline.tool.verb.manageSubagents.running": "Managing subagents",
+  "timeline.tool.verb.manageTask.done": "Managed task",
+  "timeline.tool.verb.manageTask.running": "Managing task",
+  "timeline.tool.verb.messageThread.done": "Messaged",
+  "timeline.tool.verb.messageThread.running": "Messaging",
+  "timeline.tool.verb.openLocation.done": "Opened location",
+  "timeline.tool.verb.openLocation.running": "Opening location",
+  "timeline.tool.verb.openTerminal.done": "Opened terminal",
+  "timeline.tool.verb.openTerminal.running": "Opening terminal",
+  "timeline.tool.verb.organizeThread.done": "Organized thread",
+  "timeline.tool.verb.organizeThread.running": "Organizing thread",
+  "timeline.tool.verb.pauseSchedule.done": "Paused schedule",
+  "timeline.tool.verb.pauseSchedule.running": "Pausing schedule",
+  "timeline.tool.verb.plan.done": "Planned",
+  "timeline.tool.verb.plan.running": "Planning",
+  "timeline.tool.verb.read.done": "Read",
+  "timeline.tool.verb.read.running": "Reading",
+  "timeline.tool.verb.readActivity.done": "Read activity",
+  "timeline.tool.verb.readActivity.running": "Reading activity",
+  "timeline.tool.verb.readScheduleLogs.done": "Read schedule logs",
+  "timeline.tool.verb.readScheduleLogs.running": "Reading schedule logs",
+  "timeline.tool.verb.readSidebar.done": "Read sidebar",
+  "timeline.tool.verb.readSidebar.running": "Reading sidebar",
+  "timeline.tool.verb.readVisualGuide.done": "Read visual guide",
+  "timeline.tool.verb.readVisualGuide.running": "Reading visual guide",
+  "timeline.tool.verb.renameFolder.done": "Renamed folder",
+  "timeline.tool.verb.renameFolder.running": "Renaming folder",
+  "timeline.tool.verb.renderVisual.done": "Rendered visual",
+  "timeline.tool.verb.renderVisual.running": "Rendering visual",
+  "timeline.tool.verb.resumeSchedule.done": "Resumed schedule",
+  "timeline.tool.verb.resumeSchedule.running": "Resuming schedule",
+  "timeline.tool.verb.run.done": "Ran",
+  "timeline.tool.verb.run.running": "Running",
+  "timeline.tool.verb.runSchedule.done": "Ran schedule",
+  "timeline.tool.verb.runSchedule.running": "Running schedule",
+  "timeline.tool.verb.search.done": "Searched",
+  "timeline.tool.verb.search.running": "Searching",
+  "timeline.tool.verb.searchWeb.done": "Searched the web",
+  "timeline.tool.verb.searchWeb.running": "Searching the web",
+  "timeline.tool.verb.sendTask.done": "Sent to task",
+  "timeline.tool.verb.sendTask.running": "Sending to task",
+  "timeline.tool.verb.sendTerminal.done": "Sent to terminal",
+  "timeline.tool.verb.sendTerminal.running": "Sending to terminal",
+  "timeline.tool.verb.setUpWorktree.done": "Set up worktree",
+  "timeline.tool.verb.setUpWorktree.running": "Setting up worktree",
+  "timeline.tool.verb.startSubagent.done": "Started subagent",
+  "timeline.tool.verb.startSubagent.running": "Starting subagent",
+  "timeline.tool.verb.startThread.done": "Started thread",
+  "timeline.tool.verb.startThread.running": "Starting thread",
+  "timeline.tool.verb.stopSubagent.done": "Stopped subagent",
+  "timeline.tool.verb.stopSubagent.running": "Stopping subagent",
+  "timeline.tool.verb.stopSubagents.done": "Stopped subagents",
+  "timeline.tool.verb.stopSubagents.running": "Stopping subagents",
+  "timeline.tool.verb.stopTask.done": "Stopped task",
+  "timeline.tool.verb.stopTask.running": "Stopping task",
+  "timeline.tool.verb.stopThread.done": "Stopped",
+  "timeline.tool.verb.stopThread.running": "Stopping",
+  "timeline.tool.verb.stopWatch.done": "Stopped watch",
+  "timeline.tool.verb.stopWatch.running": "Stopping watch",
+  "timeline.tool.verb.subagent.done": "Subagent",
+  "timeline.tool.verb.subagent.running": "Running subagent",
+  "timeline.tool.verb.subscribe.done": "Subscribed to",
+  "timeline.tool.verb.subscribe.running": "Subscribing to",
+  "timeline.tool.verb.unsubscribe.done": "Unsubscribed from",
+  "timeline.tool.verb.unsubscribe.running": "Unsubscribing from",
+  "timeline.tool.verb.updateChecklist.done": "Updated checklist",
+  "timeline.tool.verb.updateChecklist.running": "Updating checklist",
+  "timeline.tool.verb.updateSchedule.done": "Updated schedule",
+  "timeline.tool.verb.updateSchedule.running": "Updating schedule",
+  "timeline.tool.verb.updateThread.done": "Updated",
+  "timeline.tool.verb.updateThread.running": "Updating",
+  "timeline.tool.verb.updateWorktree.done": "Updated worktree",
+  "timeline.tool.verb.updateWorktree.running": "Updating worktree",
+  "timeline.tool.verb.use.done": "Used",
+  "timeline.tool.verb.use.running": "Using",
+  "timeline.tool.verb.watch.done": "Watched",
+  "timeline.tool.verb.watch.running": "Watching",
+  "timeline.tool.verb.write.done": "Wrote",
+  "timeline.tool.verb.write.running": "Writing",
+  "timeline.visual.close": "Close visual",
+  "timeline.visual.interactivePrototype": "Interactive prototype",
+  "timeline.visual.loadErrorDetail": "This visual isn't available from the remote host right now.",
+  "timeline.visual.loadErrorTitle": "Couldn't load visual",
+  "timeline.visual.loading": "Loading visual",
+  "timeline.visual.open": "Open visual",
+  "timeline.visual.openAction": "Open",
+  "timeline.visual.openNamed": {
+    "message": "Open visual {title}",
+    "description": "Accessible label to expand a named visual in a dialog",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Visual title"
+      }
+    }
+  },
+  "timeline.visual.openTitle": {
+    "message": "Open {title}",
+    "description": "Accessible label on an interactive visual card button",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Visual title"
+      }
+    }
+  },
+  "timeline.visual.scrollableRegion": "Scrollable visual",
+  "timeline.visual.title": "Visual",
+  "timeline.waiting.commands": {
+    "plural": {
+      "one": "{count} command",
+      "other": "{count} commands"
+    },
+    "description": "Count of running commands appended to a waiting status label"
+  },
+  "timeline.waiting.label": {
+    "message": "Waiting on {items}…",
+    "description": "Status row label when waiting on subagents, tasks, or commands",
+    "placeholders": {
+      "items": {
+        "type": "string",
+        "description": "Locale-formatted list of waited-on items"
+      }
+    }
+  },
+  "timeline.waiting.menuLabel": "Waiting on"
+}

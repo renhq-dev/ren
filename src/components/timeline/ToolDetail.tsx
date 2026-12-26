@@ -1,5 +1,6 @@
 import { createMemo, createRenderEffect, For, onMount, Show, untrack } from "solid-js";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
+import { t } from "../../lib/i18n/runtime";
 import type { DiffLine } from "../../lib/git/lineDiff";
 import { Keyed } from "../../lib/keyed";
 import { syncTextNode } from "../../lib/timeline/textAppend";
@@ -25,7 +26,7 @@ export function DiffRow(props: { line: DiffLine }) {
       translate={props.line.kind === "gap" ? undefined : "no"}
     >
       {props.line.kind === "gap"
-        ? `${props.line.count} unchanged ${props.line.count === 1 ? "line" : "lines"}`
+        ? t("timeline.diff.unchangedLines", { count: props.line.count })
         : `${SIGNS[props.line.kind]}${props.line.text}`}
     </div>
   );
@@ -71,10 +72,13 @@ export function ToolDetail(props: ToolDetailProps) {
       class={styles.detail}
       tabIndex={0}
       role="region"
-      aria-label="Step details"
+      aria-label={t("timeline.steps.detailsLabel")}
       data-selectable="true"
     >
-      <Show when={keyed().length > 0} fallback={<div class={styles.empty}>No details</div>}>
+      <Show
+        when={keyed().length > 0}
+        fallback={<div class={styles.empty}>{t("timeline.steps.noDetails")}</div>}
+      >
         <Keyed each={keyed()} by={(slot) => slot.key}>
           {(slot) => {
             const section = () => slot().section;

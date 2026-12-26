@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, Index, untrack } from "solid-js";
 import { createCodeBlockLines } from "../../lib/timeline/codeLines";
+import { t } from "../../lib/i18n/runtime";
 import { loadLanguage, normalizeLanguage, type CodeToken } from "../../lib/timeline/highlight";
 import { CopyButton } from "../ui/CopyButton";
 import styles from "./CodeBlock.module.css";
@@ -40,10 +41,14 @@ function CodeLine(props: { tokens: readonly CodeToken[]; arrive: boolean }) {
 export function CodeBlock(props: CodeBlockProps) {
   const language = createMemo(() => normalizeLanguage(props.lang));
   const langLabel = createMemo(() => props.lang.trim());
-  const regionLabel = createMemo(() => (langLabel() ? `${langLabel()} code` : "Code"));
-  const copyAriaLabel = createMemo(() => (langLabel() ? `Copy ${langLabel()} code` : "Copy code"));
+  const regionLabel = createMemo(() =>
+    langLabel() ? t("timeline.code.regionLang", { lang: langLabel() }) : t("timeline.code.region"),
+  );
+  const copyAriaLabel = createMemo(() =>
+    langLabel() ? t("timeline.code.copyLang", { lang: langLabel() }) : t("timeline.code.copy"),
+  );
   const copiedAriaLabel = createMemo(() =>
-    langLabel() ? `Copied ${langLabel()} code` : "Copied code",
+    langLabel() ? t("timeline.code.copiedLang", { lang: langLabel() }) : t("timeline.code.copied"),
   );
   const state = createCodeBlockLines({
     code: () => props.code,
@@ -75,11 +80,11 @@ export function CodeBlock(props: CodeBlockProps) {
           data-tooltip={langLabel() || undefined}
           data-tooltip-overflow="true"
         >
-          {langLabel() || "text"}
+          {langLabel() || t("timeline.code.plainText")}
         </span>
         <CopyButton
           text={props.code}
-          label="Copy code"
+          label={t("timeline.code.copy")}
           aria-label={copyAriaLabel()}
           copiedLabel={copiedAriaLabel()}
         />

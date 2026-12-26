@@ -1,4 +1,6 @@
 import type { RenAgent, RenAgentQueueItem } from "@ren/client";
+import { t } from "../i18n/runtime";
+import { formatNewThreadBlockedReason } from "./firstRun";
 import type { RegisteredAlternateAccount } from "../harnesses/accountRegistry";
 import { resolveHarnessIdentity } from "../harnesses/harnessAccounts";
 import { optionsAreLive, parseHarnessOptions, verifiedOptions } from "../harnesses/options";
@@ -141,7 +143,10 @@ function readLooserThan(context: PickContext, harnessId: string): { looserThan?:
   const strictest = limits.find((source) => permissionRank(source.permission) === limit);
   if (limit === null || lowest === null || lowest <= limit || !strictest?.permission) return {};
   return {
-    looserThan: `${strictest.permission.label} in ${formatHarnessLabel(strictest.harness)}`,
+    looserThan: t("composer.switch.permissionInHarness", {
+      permission: strictest.permission.label,
+      harness: formatHarnessLabel(strictest.harness),
+    }),
   };
 }
 
@@ -223,7 +228,10 @@ export function resolveProfilePick(context: PickContext, profile: Profile): Pick
     if (profile.modeId && !readPermission(context, harnessId, profile.modeId).permission) {
       return {
         kind: "reject",
-        error: `${formatHarnessLabel(harnessId)} no longer offers the permissions saved in ${profile.name}. Edit the profile to choose others.`,
+        error: t("composer.switch.profilePermissionsRemoved", {
+          harness: formatHarnessLabel(harnessId),
+          profile: profile.name,
+        }),
       };
     }
     const settings: LiveSettings = {
@@ -253,7 +261,10 @@ export function resolveProfilePick(context: PickContext, profile: Profile): Pick
 
 export function describeLooserPermissions(target: HarnessSelection | null): string | null {
   if (!target?.looserThan) return null;
-  return `${formatHarnessLabel(target.provider)} has nothing as strict as ${target.looserThan}`;
+  return t("composer.switch.looserPermissions", {
+    harness: formatHarnessLabel(target.provider),
+    source: target.looserThan,
+  });
 }
 
 export function planHarnessSwitch(input: {
@@ -290,12 +301,14 @@ export function planHarnessSwitch(input: {
 export function describePlanProblem(plan: TransferPlan): string | null {
   const harness = formatHarnessLabel(plan.target.provider);
   if (plan.issue === "model") {
-    return `${harness} is currently unavailable. Choose another harness.`;
+    return t("composer.switch.harnessUnavailable", { harness });
   }
   if (plan.issue === "noPermissions") {
-    return `${harness} doesn't list its permissions, so this thread can't switch to it.`;
+    return t("composer.switch.noPermissionsDetail", { harness });
   }
-  return plan.issue === "permissions" ? `Choose permissions for ${harness} before sending.` : null;
+  return plan.issue === "permissions"
+    ? t("composer.switch.choosePermissionsDetail", { harness })
+    : null;
 }
 
 export function buildSwitchPayload(target: HarnessSelection) {
@@ -340,30 +353,36 @@ export function describeSendButton(state: {
   blocked?: string | null | undefined;
 }): { label: string; title?: string } {
   const { draft, running, plan } = state;
-  if (draft && state.blocked) return { label: state.blocked, title: state.blocked };
+  if (draft && state.blocked) {
+    const blocked = formatNewThreadBlockedReason(state.blocked);
+    return { label: blocked, title: blocked };
+  }
   if (!plan) {
-    if (draft) return { label: "Start thread" };
-    return { label: running ? "Send now" : "Send message" };
+    if (draft) return { label: t("composer.send.startThread") };
+    return { label: running ? t("composer.send.sendNow") : t("composer.send.sendMessage") };
   }
   const harness = formatHarnessLabel(plan.target.provider);
   if (plan.issue === "permissions") {
-    const label = `Choose permissions for ${harness} before sending`;
+    const label = t("composer.send.choosePermissions", { harness });
     return { label, title: label };
   }
   if (plan.issue === "noPermissions") {
-    const label = `${harness} doesn't list its permissions`;
+    const label = t("composer.send.noPermissions", { harness });
     return { label, title: label };
   }
   if (plan.delivery === "send") {
-    const label = `Switch to ${harness} and send`;
+    const label = t("composer.send.switchAndSend", { harness });
     return { label, title: label };
   }
   if (!running && !plan.switchQueued) {
-    const label = "Send with new settings";
+    const label = t("composer.send.sendWithNewSettings");
     return { label, title: label };
   }
-  const label = `Queue switch to ${harness}`;
-  return { label, title: `${label} for after ${running ? "current turn" : "queued messages"}` };
+  const label = t("composer.send.queueSwitch", { harness });
+  const title = running
+    ? t("composer.send.queueSwitchAfterTurn", { harness })
+    : t("composer.send.queueSwitchAfterQueue", { harness });
+  return { label, title };
 }
 
 export interface TransferBarView {
@@ -401,19 +420,32 @@ export function describeTransferBar(input: {
     choose,
   });
   if (executing) {
-    return view("accent", plan.sameHarness ? "Updating settings…" : `Switching to ${target}…`);
+    return view(
+      "accent",
+      plan.sameHarness
+        ? t("composer.switch.updatingSettings")
+        : t("composer.switch.switchingTo", { target }),
+    );
   }
-  if (plan.issue === "permissions") return view("warn", `${target} needs permissions`, true);
-  if (plan.issue === "model") return view("warn", `${target} is unavailable`);
-  if (plan.issue === "noPermissions") return view("warn", `${target} has no permissions`);
+  if (plan.issue === "permissions") {
+    return view("warn", t("composer.switch.needsPermissions", { target }), true);
+  }
+  if (plan.issue === "model")
+    return view("warn", t("composer.switch.targetUnavailable", { target }));
+  if (plan.issue === "noPermissions") {
+    return view("warn", t("composer.switch.targetNoPermissions", { target }));
+  }
   const queued = running || plan.switchQueued;
   if (plan.sameHarness) {
-    return view("accent", queued ? "Queued settings update" : "New settings on next message");
+    return view(
+      "accent",
+      queued ? t("composer.switch.queuedSettingsUpdate") : t("composer.switch.newSettingsNext"),
+    );
   }
   return view(
     "accent",
     queued || plan.delivery === "queue"
-      ? `Queued switch to ${target}`
-      : `Switching to ${target} on next message`,
+      ? t("composer.switch.queuedSwitchTo", { target })
+      : t("composer.switch.switchingOnNext", { target }),
   );
 }

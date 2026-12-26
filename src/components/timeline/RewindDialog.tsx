@@ -1,6 +1,7 @@
 import { createMemo, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 import TriangleExclamationPoint from "lucide-solid/icons/triangle-exclamation-point";
 import { createDelayedPending } from "../../lib/pending";
+import { t } from "../../lib/i18n/runtime";
 import { haptic } from "../../lib/platform/platform";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
@@ -36,22 +37,20 @@ interface RewindDialogProps {
   onClose: () => void;
 }
 
-const MODE_COPY: Record<RewindMode, { label: string; description: string }> = {
+const MODE_COPY_KEYS = {
   conversation: {
-    label: "Thread only",
-    description:
-      "Removes this message and everything after it, then puts it back in the composer. Earlier messages that share its turn or got no reply may go too. Files stay as they are.",
+    label: "timeline.rewind.threadOnlyLabel",
+    description: "timeline.rewind.threadOnlyDesc",
   },
   files: {
-    label: "Files only",
-    description: "Restores files to this point. Messages stay as they are.",
+    label: "timeline.rewind.filesOnlyLabel",
+    description: "timeline.rewind.filesOnlyDesc",
   },
   both: {
-    label: "Thread and files",
-    description:
-      "Removes this message and everything after it, puts it back in the composer, and restores files to this point. Earlier messages that share its turn or got no reply may go too.",
+    label: "timeline.rewind.bothLabel",
+    description: "timeline.rewind.bothDesc",
   },
-};
+} as const satisfies Record<RewindMode, { label: string; description: string }>;
 
 interface RewindPanelProps {
   target: RewindTarget;
@@ -84,15 +83,15 @@ function RewindPanel(props: RewindPanelProps) {
   return (
     <>
       <DialogHeader
-        title="Rewind thread"
-        closeLabel="Close rewind"
+        title={t("timeline.rewind.title")}
+        closeLabel={t("timeline.rewind.closeLabel")}
         closeDisabled={props.running}
         onClose={() => props.onClose()}
       />
 
       <div class={styles.bodyFrame}>
         <div
-          ref={(el) => attachScrollFade(el, { focusLabel: "Rewind details" })}
+          ref={(el) => attachScrollFade(el, { focusLabel: t("timeline.rewind.detailsLabel") })}
           class={styles.body}
         >
           <div
@@ -100,7 +99,7 @@ function RewindPanel(props: RewindPanelProps) {
             class={styles.preview}
             tabIndex={0}
             role="region"
-            aria-label="Message to rewind"
+            aria-label={t("timeline.rewind.messageLabel")}
             data-selectable="true"
           >
             {preview()}
@@ -110,8 +109,8 @@ function RewindPanel(props: RewindPanelProps) {
             when={props.target.modes.length > 1}
             fallback={
               <div class={styles.scope}>
-                <span class={styles.scopeLabel}>{MODE_COPY[mode()].label}</span>
-                <span class={styles.scopeDescription}>{MODE_COPY[mode()].description}</span>
+                <span class={styles.scopeLabel}>{t(MODE_COPY_KEYS[mode()].label)}</span>
+                <span class={styles.scopeDescription}>{t(MODE_COPY_KEYS[mode()].description)}</span>
               </div>
             }
           >
@@ -123,7 +122,7 @@ function RewindPanel(props: RewindPanelProps) {
                 })
               }
               role="radiogroup"
-              aria-label="What to rewind"
+              aria-label={t("timeline.rewind.whatToRewind")}
               class={styles.options}
             >
               <For each={props.target.modes}>
@@ -134,8 +133,8 @@ function RewindPanel(props: RewindPanelProps) {
                     name={radioName}
                     checked={mode() === option}
                     disabled={props.running}
-                    label={MODE_COPY[option].label}
-                    description={MODE_COPY[option].description}
+                    label={t(MODE_COPY_KEYS[option].label)}
+                    description={t(MODE_COPY_KEYS[option].description)}
                     onChange={() => {
                       setMode(option);
                       setError(null);
@@ -154,8 +153,7 @@ function RewindPanel(props: RewindPanelProps) {
               class={styles.banner}
               icon={<TriangleExclamationPoint size={13} strokeWidth={1.85} aria-hidden="true" />}
             >
-              Uncommitted file changes made since this message will be reverted. Changes made by
-              commands may stay.
+              {t("timeline.rewind.warning")}
             </Callout>
           </Show>
           <ErrorBanner class={styles.error} message={error()} onDismiss={() => setError(null)} />
@@ -170,7 +168,7 @@ function RewindPanel(props: RewindPanelProps) {
           disabled={props.running}
           onClick={() => props.onClose()}
         >
-          Cancel
+          {t("common.actions.cancel")}
         </Button>
         <Button
           variant="primary"
@@ -181,7 +179,7 @@ function RewindPanel(props: RewindPanelProps) {
           aria-busy={props.running || undefined}
           onClick={() => void confirm()}
         >
-          Rewind
+          {t("timeline.rewind.confirm")}
         </Button>
       </DialogFooter>
     </>
@@ -218,7 +216,7 @@ export function RewindDialog(props: RewindDialogProps) {
       when={activeTarget()}
       sheet={props.sheet}
       class={styles.panel}
-      aria-label="Rewind thread"
+      aria-label={t("timeline.rewind.title")}
       initialFocus={() => cancelEl}
       canDismiss={() => !isRunning()}
       onClose={close}

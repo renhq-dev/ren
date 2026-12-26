@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toTimelineItem, type TimelineItem } from "../../lib/timeline/timeline";
 import { makeToolCall } from "../../test/builders";
 import { createStepsGroupOpenState } from "../../lib/timeline/stepsGroupOpen";
+import { setLocale } from "../../lib/i18n/runtime";
 import { StepsGroup } from "./StepsGroup";
 import { must } from "../../test/assert";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -582,5 +583,32 @@ describe("StepsGroup", () => {
       rectSpy.mockRestore();
       Reflect.deleteProperty(Element.prototype, "animate");
     }
+  });
+
+  it("preserves expanded state while updating step group and row labels on live locale switch", async () => {
+    mountGroup([read("r1"), shell("s1", "pnpm test", "completed", "ok", 0)], true);
+    expect(groupHeader().getAttribute("aria-expanded")).toBe("true");
+    const englishHeader = groupHeader().textContent ?? "";
+    const englishReadVerb = rows()[0]?.textContent ?? "";
+    const englishRunVerb = rows()[1]?.textContent ?? "";
+
+    try {
+      const switched = await setLocale("en-XA");
+      expect(switched.ok).toBe(true);
+      await Promise.resolve();
+      expect(groupHeader().getAttribute("aria-expanded")).toBe("true");
+      expect(groupHeader().textContent).not.toBe(englishHeader);
+      expect(rows()[0]?.textContent).not.toBe(englishReadVerb);
+      expect(rows()[1]?.textContent).not.toBe(englishRunVerb);
+      expect(rows()[0]?.textContent).toContain("App.tsx");
+      expect(rows()[1]?.textContent).toContain("pnpm test");
+    } finally {
+      await setLocale("en");
+    }
+
+    expect(groupHeader().getAttribute("aria-expanded")).toBe("true");
+    expect(groupHeader().textContent).toBe(englishHeader);
+    expect(rows()[0]?.textContent).toBe(englishReadVerb);
+    expect(rows()[1]?.textContent).toBe(englishRunVerb);
   });
 });

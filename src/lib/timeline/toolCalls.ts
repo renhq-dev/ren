@@ -5,6 +5,7 @@ import {
   type DiffLine,
   type LineDiff,
 } from "../git/lineDiff";
+import { t } from "../i18n/runtime";
 import { cleanText, pullRequestsLabel } from "./daemonTools";
 import {
   describeTool,
@@ -54,8 +55,7 @@ const CLAUDE_ERROR_TAGS = /^<tool_use_error>([\s\S]*)<\/tool_use_error>$/;
 const CODEX_EXIT = /^Command exited with code (-?\d+)$/;
 
 function countLines(text: string): string {
-  const count = splitLines(text).length;
-  return `${count} ${count === 1 ? "line" : "lines"}`;
+  return t("timeline.tool.lineCount", { count: splitLines(text).length });
 }
 
 function parseJson(text: string): unknown {
@@ -155,17 +155,25 @@ function readEdit({ unifiedDiff, oldString, newString }: Detail): LineDiff {
 function describeRange({ offset, limit }: Detail): string | null {
   if (typeof offset !== "number" && typeof limit !== "number") return null;
   const start = typeof offset === "number" ? Math.max(1, offset) : 1;
-  return typeof limit === "number" ? `Lines ${start}–${start + limit - 1}` : `From line ${start}`;
+  return typeof limit === "number"
+    ? t("timeline.tool.linesRange", { start, end: start + limit - 1 })
+    : t("timeline.tool.fromLine", { start });
 }
 
 function describeOutcome(item: TimelineItem): ToolStep["result"] {
   const exitCode = readExitCode(item);
   if (item.status === "failed") {
-    const text = exitCode ? `Exit ${exitCode}` : "Failed";
+    const text = exitCode
+      ? t("timeline.tool.exitCode", { code: exitCode })
+      : t("timeline.tool.failed");
     return { kind: "text", text, failed: true };
   }
-  if (item.status === "canceled") return { kind: "text", text: "Canceled", failed: false };
-  return exitCode ? { kind: "text", text: `Exit ${exitCode}`, failed: false } : null;
+  if (item.status === "canceled") {
+    return { kind: "text", text: t("timeline.tool.canceled"), failed: false };
+  }
+  return exitCode
+    ? { kind: "text", text: t("timeline.tool.exitCode", { code: exitCode }), failed: false }
+    : null;
 }
 
 export const STEP_TIMER_MIN_MS = 5_000;
@@ -244,7 +252,7 @@ export function describeStep(
 ): ToolStep {
   if (item.type === "reasoning") {
     const target = (item.text ?? "").slice(0, 300);
-    return { verb: "Thought", target, targetKind: "text", result: null };
+    return { verb: t("timeline.tool.thought"), target, targetKind: "text", result: null };
   }
   const running = isToolRunning(item.status);
   const { verbs, target, targetKind, action, tag } = describeTool(item, threadNames);
@@ -261,7 +269,10 @@ export function describeStep(
   const view = watchView(watch, prWatches);
   return {
     ...step,
-    verb: view.ended && !running ? "Watched" : "Watching",
+    verb:
+      view.ended && !running
+        ? t("timeline.tool.verb.watch.done")
+        : t("timeline.tool.verb.watch.running"),
     target: pullRequestsLabel(view.prs),
   };
 }

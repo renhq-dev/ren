@@ -63,6 +63,7 @@ const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "lib/composer": [
     "lib/daemon",
     "lib/harnesses",
+    "lib/i18n",
     "lib/interaction",
     "lib/locations",
     "lib/media",
@@ -78,7 +79,14 @@ const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
   "lib/i18n": ["lib/platform"],
   "lib/interaction": ["lib/i18n", "lib/motion", "lib/platform"],
   "lib/locations": ["lib/daemon", "lib/i18n", "lib/interaction"],
-  "lib/media": ["lib/daemon", "lib/interaction", "lib/motion", "lib/platform", "lib/timeline"],
+  "lib/media": [
+    "lib/daemon",
+    "lib/i18n",
+    "lib/interaction",
+    "lib/motion",
+    "lib/platform",
+    "lib/timeline",
+  ],
   "lib/motion": ["lib/platform"],
   "lib/platform": [],
   "lib/prWatch": ["lib/daemon", "lib/i18n"],
@@ -146,7 +154,7 @@ const FOLDER_IMPORTS: Readonly<Record<string, readonly string[]>> = {
     "lib/prWatch",
   ],
   "lib/usage": ["lib/daemon", "lib/harnesses", "lib/i18n", "lib/platform", "lib/timeline"],
-  "lib/visuals": ["lib/daemon", "lib/platform", "lib/timeline"],
+  "lib/visuals": ["lib/daemon", "lib/i18n", "lib/platform", "lib/timeline"],
   "lib/voice": ["lib/composer", "lib/daemon", "lib/i18n", "lib/platform"],
 };
 

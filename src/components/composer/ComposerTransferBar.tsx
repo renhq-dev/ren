@@ -2,6 +2,7 @@ import { Show } from "solid-js";
 import ArrowRightLeft from "lucide-solid/icons/arrow-right-left";
 import X from "lucide-solid/icons/x";
 import { ACTION_PENDING_DELAY_MS, createDelayedPending } from "../../lib/pending";
+import { t } from "../../lib/i18n/runtime";
 import type { TransferBarView } from "../../lib/composer/pendingHarnessSwitch";
 import { Button } from "../ui/Button";
 import { Spinner } from "../ui/Spinner";
@@ -39,7 +40,7 @@ export function ComposerTransferBar(props: ComposerTransferBarProps) {
           class={styles.choose}
           onClick={props.onChoose}
         >
-          Choose
+          {t("composer.transfer.choose")}
         </Button>
       </Show>
       <Show when={!props.view.executing}>
@@ -50,8 +51,8 @@ export function ComposerTransferBar(props: ComposerTransferBarProps) {
           icon
           class={styles.cancel}
           onClick={props.onCancel}
-          aria-label="Cancel switch"
-          data-tooltip="Cancel switch"
+          aria-label={t("composer.transfer.cancelSwitch")}
+          data-tooltip={t("composer.transfer.cancelSwitch")}
         >
           <X size={13} strokeWidth={1.85} />
         </Button>

@@ -1,6 +1,7 @@
 import { batch, createEffect, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { errorText } from "../errorText";
+import { t } from "../i18n/runtime";
 import { readStoredItem, writeStoredItem } from "../platform/browserStorage";
 import { isRecord } from "../records";
 import {
@@ -451,7 +452,7 @@ export function createComposerDrafts(input: {
     try {
       await client.cancelAgent(id);
     } catch (err) {
-      stopError = errorText(err, { fallback: "Couldn't stop this thread." });
+      stopError = errorText(err, { fallback: t("composer.error.stopFailed") });
     } finally {
       batch(() => {
         if (stopError !== null) setError(id, stopError);

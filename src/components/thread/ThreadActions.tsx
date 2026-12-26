@@ -10,6 +10,7 @@ import {
 } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { createAnimationFrames } from "../../lib/platform/clock";
+import { t } from "../../lib/i18n/runtime";
 import Archive from "lucide-solid/icons/archive";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import ChevronRight from "lucide-solid/icons/chevron-right";
@@ -83,14 +84,12 @@ interface ThreadActionsProps {
 
 type ThreadActionsView = "main" | "folders";
 
-const POWER_LABELS: Record<ThreadAction, string> = {
-  fork: "Fork",
-  reload: "Reload",
-  detach: "Detach",
-  archive: "Archive",
-};
-
-const CONFIRM_RELOAD_LABEL = "Confirm reload (running)";
+const POWER_LABEL_KEYS = {
+  fork: "thread.actions.fork",
+  reload: "thread.actions.reload",
+  detach: "thread.actions.detach",
+  archive: "thread.actions.archive",
+} as const satisfies Record<ThreadAction, string>;
 
 export function ThreadActions(props: ThreadActionsProps) {
   const frames = createAnimationFrames();
@@ -154,13 +153,13 @@ export function ThreadActions(props: ThreadActionsProps) {
   const rename = () => {
     const id = props.thread.id;
     requestName({
-      title: "Rename",
-      inputLabel: "Thread name",
-      placeholder: "Thread name…",
+      title: t("thread.actions.rename"),
+      inputLabel: t("thread.actions.renameInputLabel"),
+      placeholder: t("thread.actions.renamePlaceholder"),
       maxLength: MAX_THREAD_TITLE_LENGTH,
       initialValue: props.thread.title?.trim() ?? "",
-      submitLabel: "Save",
-      errorFallback: "Couldn't rename thread.",
+      submitLabel: t("common.actions.save"),
+      errorFallback: t("thread.actions.renameError"),
       normalize: normalizeThreadTitle,
       onSubmit: (name) => props.actions.rename(id, name),
     });
@@ -223,15 +222,18 @@ export function ThreadActions(props: ThreadActionsProps) {
   const confirmReload = () => confirm.isArmed("reload") || interrupting();
   useArmAnnouncement(
     () => confirm.isArmed("reload") || confirm.isArmed("archive"),
-    () => (confirm.isArmed("reload") ? CONFIRM_RELOAD_LABEL : "Confirm archive (running)"),
+    () =>
+      confirm.isArmed("reload")
+        ? t("thread.actions.confirmReloadRunning")
+        : t("thread.actions.confirmArchiveRunning"),
   );
 
   const isSlow = (action: ThreadAction) => powerSlow() && powerState()?.pending === action;
 
-  const powerLabel = (action: ThreadAction, confirmLabel?: string) => (
+  const powerLabel = (action: ThreadAction, confirmLabel?: () => string) => (
     <span class={rows.rowLabel}>
-      <Show when={confirmReload() && confirmLabel} fallback={POWER_LABELS[action]}>
-        {(label) => label()}
+      <Show when={confirmReload() && confirmLabel} fallback={t(POWER_LABEL_KEYS[action])}>
+        {(label) => label()()}
       </Show>
     </span>
   );
@@ -286,10 +288,10 @@ export function ThreadActions(props: ThreadActionsProps) {
                     stepBack();
                   }
                 }}
-                aria-label="Back to thread menu"
+                aria-label={t("thread.actions.backToMenu")}
               >
                 <ChevronLeft size={15} strokeWidth={1.85} />
-                <span>Move to</span>
+                <span>{t("thread.actions.moveTo")}</span>
               </BaseButton>
             </div>
             <div
@@ -301,7 +303,7 @@ export function ThreadActions(props: ThreadActionsProps) {
               }}
               class={rows.scroll}
               role="menu"
-              aria-label="Move to"
+              aria-label={t("thread.actions.moveTo")}
               onKeyDown={(e) => {
                 if (
                   !e.defaultPrevented &&
@@ -341,7 +343,7 @@ export function ThreadActions(props: ThreadActionsProps) {
               }}
               class={rows.scroll}
               role="menu"
-              aria-label="Thread actions"
+              aria-label={t("thread.actions.menuLabel")}
               onKeyDown={moveInMenu}
             >
               <Show when={props.canPeek && !isPending()}>
@@ -358,7 +360,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                 >
                   <span class={rows.rowLeft}>
                     <Eye size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
-                    <span class={rows.rowLabel}>Peek thread</span>
+                    <span class={rows.rowLabel}>{t("thread.actions.peek")}</span>
                   </span>
                   <ShortcutHint
                     variant="caps"
@@ -381,7 +383,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                 >
                   <span class={rows.rowLeft}>
                     <Search size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
-                    <span class={rows.rowLabel}>Find in thread</span>
+                    <span class={rows.rowLabel}>{t("thread.actions.findInThread")}</span>
                   </span>
                   <ShortcutHint
                     variant="caps"
@@ -396,7 +398,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                 <BaseButton role="menuitem" class={rows.row} onClick={rename}>
                   <span class={rows.rowLeft}>
                     <Pencil size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
-                    <span class={rows.rowLabel}>Rename</span>
+                    <span class={rows.rowLabel}>{t("thread.actions.rename")}</span>
                   </span>
                 </BaseButton>
               </Show>
@@ -422,7 +424,9 @@ export function ThreadActions(props: ThreadActionsProps) {
                     >
                       <PinOff size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
                     </Show>
-                    <span class={rows.rowLabel}>{shownPinned() ? "Unpin" : "Pin"}</span>
+                    <span class={rows.rowLabel}>
+                      {shownPinned() ? t("thread.actions.unpin") : t("thread.actions.pin")}
+                    </span>
                   </span>
                 </BaseButton>
               </Show>
@@ -444,7 +448,9 @@ export function ThreadActions(props: ThreadActionsProps) {
                   <span class={rows.rowLeft}>
                     <CircleDot size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
                     <span class={rows.rowLabel}>
-                      {shownUnread() ? "Mark as read" : "Mark as unread"}
+                      {shownUnread()
+                        ? t("thread.actions.markAsRead")
+                        : t("thread.actions.markAsUnread")}
                     </span>
                   </span>
                 </BaseButton>
@@ -476,11 +482,13 @@ export function ThreadActions(props: ThreadActionsProps) {
                 >
                   <span class={rows.rowLeft}>
                     <FolderInput size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
-                    <span class={rows.rowLabel}>Move to</span>
+                    <span class={rows.rowLabel}>{t("thread.actions.moveTo")}</span>
                   </span>
                   <span class={rows.rowMeta}>
                     <span class={rows.rowMetaText}>
-                      {isPinned() ? "Pinned" : (currentFolder()?.name ?? "Inbox")}
+                      {isPinned()
+                        ? t("thread.actions.pinned")
+                        : (currentFolder()?.name ?? t("thread.actions.inbox"))}
                     </span>
                     <ChevronRight size={14} strokeWidth={1.85} />
                   </span>
@@ -526,7 +534,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                         class={(confirmReload() ? "" : rows.rowIcon) ?? ""}
                       />
                     ))}
-                    {powerLabel("reload", CONFIRM_RELOAD_LABEL)}
+                    {powerLabel("reload", () => t("thread.actions.confirmReloadRunning"))}
                   </span>
                 </BaseButton>
 
@@ -573,7 +581,9 @@ export function ThreadActions(props: ThreadActionsProps) {
                       />
                     ))}
                     <span class={rows.rowLabel}>
-                      {confirmArchive() ? "Confirm archive (running)" : "Archive"}
+                      {confirmArchive()
+                        ? t("thread.actions.confirmArchiveRunning")
+                        : t("thread.actions.archive")}
                     </span>
                   </span>
                   <Show when={props.showArchiveShortcut && !isPending() && !confirmArchive()}>

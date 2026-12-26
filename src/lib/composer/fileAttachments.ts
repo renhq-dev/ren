@@ -1,4 +1,5 @@
 import { errorText } from "../errorText";
+import { t } from "../i18n/runtime";
 import { readImagePreview, type ImageAttachment, type UploadedFileAttachment } from "./images";
 import type { RenDaemonClient } from "../daemon/daemon";
 import type { QueueAttachment } from "./queue";
@@ -36,7 +37,10 @@ export function partitionFiles(files: Iterable<File>): { images: File[]; others:
 
 export function describeFileRejection(file: Pick<File, "name" | "size">): string | null {
   if (file.size <= MAX_UPLOAD_FILE_BYTES) return null;
-  return `${file.name} exceeds the ${MAX_UPLOAD_FILE_BYTES / MEGABYTE} MB limit`;
+  return t("composer.attachments.fileSizeLimit", {
+    name: file.name,
+    limitMb: MAX_UPLOAD_FILE_BYTES / MEGABYTE,
+  });
 }
 
 export function hasPendingUploads(draft: Pick<FileDraft, "uploads" | "images">): boolean {
@@ -120,7 +124,7 @@ async function uploadFile(
   upload: Pick<PendingFileUpload, "id" | "fileName" | "mimeType">,
   isPending: FileDraftTarget["isPending"],
 ): Promise<UploadedFileAttachment | null> {
-  if (!client) throw new Error("Not connected");
+  if (!client) throw new Error(t("errors.common.notConnected"));
   const bytes = await file.arrayBuffer();
   if (!isPending(upload.id)) return null;
   const result = await client.uploadFile({
@@ -130,7 +134,7 @@ async function uploadFile(
     modifiedAt: new Date(file.lastModified).toISOString(),
   });
   if (result.error !== null || !result.file) {
-    throw new Error(result.error || "The upload didn't return a file.");
+    throw new Error(result.error || t("composer.attachments.uploadNoFile"));
   }
   return result.file;
 }
@@ -156,7 +160,7 @@ export async function attachFiles(
       file,
       upload: {
         id: crypto.randomUUID(),
-        fileName: file.name || "Attached file",
+        fileName: file.name || t("composer.attachments.attachedFile"),
         mimeType: file.type || "application/octet-stream",
         size: file.size,
       },
@@ -179,7 +183,10 @@ export async function attachFiles(
       } catch (err) {
         update((draft) =>
           settleUpload(draft, upload.id, {
-            error: `Couldn't upload ${upload.fileName}: ${failureReason(err)}`,
+            error: t("composer.attachments.uploadFailed", {
+              name: upload.fileName,
+              reason: failureReason(err),
+            }),
           }),
         );
       }
@@ -236,7 +243,10 @@ export async function attachImages(
       } catch (err) {
         update((draft) =>
           settleImage(draft, image.id, {
-            error: `Couldn't upload ${image.name}: ${failureReason(err)}`,
+            error: t("composer.attachments.uploadFailed", {
+              name: image.name,
+              reason: failureReason(err),
+            }),
           }),
         );
       }

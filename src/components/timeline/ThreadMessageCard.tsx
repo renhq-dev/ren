@@ -9,7 +9,8 @@ import {
 } from "../../lib/harnesses/models";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { createSenderModel } from "../../lib/threads/senderLookup";
-import type { ThreadMessage } from "../../lib/timeline/timeline";
+import { formatThreadMessageText, type ThreadMessage } from "../../lib/timeline/timeline";
+import { t } from "../../lib/i18n/runtime";
 import {
   formatThreadMessageVerb,
   threadMessagePreview,
@@ -53,8 +54,9 @@ export function ThreadMessageCard(props: {
     () => props.threads ?? [],
   );
   const senderName = () => threadSenderName(props.message, sender(), senderModel()?.title);
-  const preview = createMemo(() => threadMessagePreview(props.message.text));
-  const expandable = createMemo(() => Boolean(props.message.text));
+  const bodyText = createMemo(() => formatThreadMessageText(props.message));
+  const preview = createMemo(() => threadMessagePreview(bodyText()));
+  const expandable = createMemo(() => Boolean(bodyText()));
   const peek = createMemo(() => {
     const id = senderKey();
     return id ? { threadId: id, label: senderName() } : null;
@@ -70,7 +72,11 @@ export function ThreadMessageCard(props: {
       <MessageCard
         bodyId={bodyId()}
         expandable={expandable()}
-        toggleLabel={(open) => `${open ? "Hide" : "Show"} message from ${senderName()}`}
+        toggleLabel={(open) =>
+          open
+            ? t("timeline.card.hideMessageFrom", { sender: senderName() })
+            : t("timeline.card.showMessageFrom", { sender: senderName() })
+        }
         peek={peek()}
         arrival={props.arrival}
         holdPosition={props.holdPosition}
@@ -131,14 +137,14 @@ export function ThreadMessageCard(props: {
         }
       >
         <Markdown
-          text={props.message.text}
+          text={bodyText()}
           compact
           hostId={props.hostId}
           readFile={props.client?.readFile ?? null}
           connected={props.connected}
         />
       </MessageCard>
-      <TurnFooter text={props.message.text} align="right" timestamp={props.timestamp} />
+      <TurnFooter text={bodyText()} align="right" timestamp={props.timestamp} />
     </div>
   );
 }

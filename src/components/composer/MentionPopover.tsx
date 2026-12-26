@@ -1,5 +1,6 @@
 import { Show } from "solid-js";
 import type { MentionCandidate } from "../../lib/composer/mentions";
+import { t } from "../../lib/i18n/runtime";
 import { Pill } from "../ui/Pill";
 import { StateGlyph } from "../ui/StateGlyph";
 import styles from "./MentionPopover.module.css";
@@ -13,9 +14,9 @@ export function MentionPopover(props: MentionPopoverProps) {
   return (
     <SuggestionPopover
       {...props}
-      label="Mention thread"
-      heading="Threads"
-      empty="No matching threads"
+      label={t("composer.mentions.label")}
+      heading={t("composer.mentions.heading")}
+      empty={t("composer.mentions.empty")}
       by={(candidate) => candidate.id}
     >
       {(item) => (
@@ -28,7 +29,7 @@ export function MentionPopover(props: MentionPopoverProps) {
               </span>
               <Show when={item().id === props.currentThreadId}>
                 <Pill size="xs" tone="neutral">
-                  current
+                  {t("composer.mentions.current")}
                 </Pill>
               </Show>
             </span>

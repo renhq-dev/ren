@@ -5,6 +5,7 @@ import {
   type OutOfQuotaCard as OutOfQuotaCardModel,
 } from "../../lib/usage/apiKeyStore";
 import { formatUsageReset } from "../../lib/usage/usageFormat";
+import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending } from "../../lib/pending";
 import { haptic } from "../../lib/platform/platform";
 import { AccountTag } from "../ui/AccountTag";
@@ -36,7 +37,9 @@ export function OutOfQuotaCard(props: OutOfQuotaCardProps) {
     () => props.card.harness === "antigravity" && props.card.claude,
   );
   const title = createMemo(() =>
-    isClaude() || unsupportedModel() ? "Out of Claude quota" : "Out of Gemini quota",
+    isClaude() || unsupportedModel()
+      ? t("timeline.quota.claudeTitle")
+      : t("timeline.quota.geminiTitle"),
   );
   const resetPhrase = createMemo(() => formatResetPhrase(props.card.resetsAt, props.nowMs));
   const resetInfo = createMemo(() =>
@@ -55,28 +58,24 @@ export function OutOfQuotaCard(props: OutOfQuotaCardProps) {
   );
   const until = createMemo(() => {
     const reset = resetPhrase();
-    return reset ? `when your subscription ${reset}` : "when your quota resets";
+    return reset
+      ? t("timeline.quota.whenSubscriptionResets", { reset })
+      : t("timeline.quota.whenQuotaResets");
   });
   const detail = createMemo(() => {
     if (unsupportedModel()) {
-      return `Claude models can't run on a Gemini API key. Send again ${until()}.`;
+      return t("timeline.quota.claudeOnGeminiDetail", { until: until() });
     }
     if (isClaude()) {
-      return props.hasKey
-        ? "Continue on your Claude API key, billed per token."
-        : "Add a Claude API key to continue now, billed per token.";
+      return props.hasKey ? t("timeline.quota.claudeHasKey") : t("timeline.quota.claudeAddKey");
     }
-    return props.hasKey
-      ? "Continue on your Gemini API key, billed per token."
-      : "Add a Gemini API key to continue now, billed per token.";
+    return props.hasKey ? t("timeline.quota.geminiHasKey") : t("timeline.quota.geminiAddKey");
   });
   const meta = createMemo(() =>
-    !unsupportedModel() && props.hasKey ? "Saved in Settings › Harnesses" : undefined,
+    !unsupportedModel() && props.hasKey ? t("timeline.quota.savedMeta") : undefined,
   );
   const formHint = createMemo(() =>
-    isClaude()
-      ? "Saved for Claude Code in Settings › Harnesses."
-      : "Saved for Antigravity in Settings › Harnesses.",
+    isClaude() ? t("timeline.quota.savedClaudeHint") : t("timeline.quota.savedAntigravityHint"),
   );
 
   const onSaveKey = createMemo(() => props.onSaveKey);
@@ -93,7 +92,7 @@ export function OutOfQuotaCard(props: OutOfQuotaCardProps) {
     if (unsupportedModel()) {
       return (
         <Button variant="secondary" size="sm" onClick={() => onWait()()}>
-          Wait
+          {t("timeline.quota.wait")}
         </Button>
       );
     }
@@ -101,7 +100,7 @@ export function OutOfQuotaCard(props: OutOfQuotaCardProps) {
     return (
       <>
         <Button variant="ghost" size="sm" disabled={props.continuing} onClick={() => onWait()()}>
-          Wait
+          {t("timeline.quota.wait")}
         </Button>
         <Button
           variant="primary"
@@ -114,7 +113,7 @@ export function OutOfQuotaCard(props: OutOfQuotaCardProps) {
             void onContinue()();
           }}
         >
-          Continue on API key
+          {t("timeline.quota.continueOnApiKey")}
         </Button>
       </>
     );
@@ -137,12 +136,12 @@ export function OutOfQuotaCard(props: OutOfQuotaCardProps) {
         <Show when={!unsupportedModel() && !props.hasKey}>
           <ApiKeyForm
             variant={props.card.harness}
-            submitLabel="Save and continue"
+            submitLabel={t("timeline.quota.saveAndContinue")}
             hint={formHint()}
             disabled={!props.connected}
             onSubmit={saveAndContinue}
             onCancel={() => onWait()()}
-            cancelLabel="Wait"
+            cancelLabel={t("timeline.quota.wait")}
           />
         </Show>
       </EditorialCompactCard>

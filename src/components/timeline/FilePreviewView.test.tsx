@@ -14,6 +14,7 @@ import {
   resetMediaCachesForTest,
   setCachedImageDims,
 } from "../../lib/media/mediaCache";
+import { setLocale } from "../../lib/i18n/runtime";
 import { stubMatchMedia } from "../../test/domStubs";
 import FilePreviewView from "./FilePreviewView";
 
@@ -120,6 +121,47 @@ describe("FilePreviewView CodeView DOM stability", () => {
       expect(line1Before.lastElementChild!.textContent).toBe("fn main() {");
       expect(line2Before.getAttribute("data-highlighted")).toBe("true");
     } finally {
+      forgetPreview(previewCacheKey(path, null));
+    }
+  });
+
+  it("formats truncated-line notice counts via active locale while leaving raw line numbers untouched", async () => {
+    const path = "/Users/me/long-file.txt";
+    const text = Array.from({ length: 5005 }, (_, i) => `line ${i + 1}`).join("\n");
+    const readFile = textReader(text);
+    try {
+      dispose = render(
+        () => (
+          <FilePreviewView
+            target={{ path, line: 1000, endLine: 1000, origin: LOCAL_FILE_ORIGIN }}
+            readFile={readFile as unknown as Parameters<typeof FilePreviewView>[0]["readFile"]}
+            listDirectory={null}
+            connected
+            onOpen={() => {}}
+            onOpenLightbox={() => {}}
+            onListing={() => {}}
+          />
+        ),
+        host,
+      );
+      await vi.waitFor(() =>
+        expect(host.querySelector("p")?.textContent).toBe("Showing lines 1–5,000 of 5,005"),
+      );
+      const renderedLine =
+        host.querySelector<HTMLElement>('[data-line="1000"]') ??
+        host.querySelector<HTMLElement>("[data-line]");
+      expect(renderedLine?.querySelector("span")?.textContent).toBe(
+        renderedLine?.getAttribute("data-line"),
+      );
+
+      await setLocale("en", "de-DE");
+      await Promise.resolve();
+      expect(host.querySelector("p")?.textContent).toBe("Showing lines 1–5.000 of 5.005");
+      expect(
+        host.querySelector<HTMLElement>("[data-line]")?.querySelector("span")?.textContent,
+      ).toBe(host.querySelector<HTMLElement>("[data-line]")?.getAttribute("data-line"));
+    } finally {
+      await setLocale("en");
       forgetPreview(previewCacheKey(path, null));
     }
   });

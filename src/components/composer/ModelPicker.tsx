@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, createUniqueId, onCleanup, Show } from "solid-js";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
+import { t } from "../../lib/i18n/runtime";
 import { isElementOverflowing } from "../../lib/interaction/tooltip";
 import { Keyed } from "../../lib/keyed";
 import {
@@ -40,11 +41,6 @@ const placeModelPicker = createAnchoredPlacer({
   sizing: "fixed",
 });
 
-const PICKER_VIEWS: readonly TabItem<"profiles" | "models">[] = [
-  { id: "profiles", label: "Profiles" },
-  { id: "models", label: "All models" },
-];
-
 export interface ModelPickerProps {
   harness: string | null;
   currentHarness: string | null;
@@ -77,6 +73,11 @@ export function ModelPicker(props: ModelPickerProps) {
   const viewUid = createUniqueId();
   const viewTabId = (id: "profiles" | "models") => `${viewUid}-tab-${id}`;
   const viewPanelId = `${viewUid}-panel`;
+
+  const pickerViews = createMemo<readonly TabItem<"profiles" | "models">[]>(() => [
+    { id: "profiles", label: t("composer.model.profiles") },
+    { id: "models", label: t("composer.model.allModels") },
+  ]);
 
   const activeHarnessId = () => props.harness;
   const activeModelId = () => props.value;
@@ -179,7 +180,11 @@ export function ModelPicker(props: ModelPickerProps) {
 
   const activeLabel = () => {
     const id = activeModelId();
-    if (!id) return (activeAccountTag() ? parentHarnessLabel() : harnessLabel()) || "Model";
+    if (!id) {
+      return (
+        (activeAccountTag() ? parentHarnessLabel() : harnessLabel()) || t("composer.model.fallback")
+      );
+    }
     return props.activeModel?.label ?? id;
   };
 
@@ -191,7 +196,7 @@ export function ModelPicker(props: ModelPickerProps) {
       props.harnesses,
     );
 
-  const applyingTitle = () => `Switching to ${activeLabel()}…`;
+  const applyingTitle = () => t("composer.switch.switchingTo", { target: activeLabel() });
 
   const settingsOnly = () =>
     Boolean(props.currentHarness) && activeHarnessId() === props.currentHarness;
@@ -218,8 +223,10 @@ export function ModelPicker(props: ModelPickerProps) {
   const pendingStatus = () => {
     if (props.applying || !props.pending) return "";
     const harness = activeModelId() ? harnessLabel() : "";
-    if (settingsOnly()) return "New settings on next message";
-    return harness ? `Switching to ${harness} on next message` : "Switching on next message";
+    if (settingsOnly()) return t("composer.switch.newSettingsNext");
+    return harness
+      ? t("composer.switch.switchingOnNext", { target: harness })
+      : t("composer.switch.switchingNextGeneric");
   };
 
   const hiddenHarnessOrAccount = () => {
@@ -252,9 +259,9 @@ export function ModelPicker(props: ModelPickerProps) {
     const full = provLabel ? (activeModelId() ? `${provLabel} / ${label}` : provLabel) : label;
     if (!props.pending) return full;
     if (settingsOnly()) {
-      return `New settings (${full}) on next message`;
+      return t("composer.switch.newSettingsWithTargetNext", { target: full });
     }
-    return `Switching to ${full} on next message`;
+    return t("composer.switch.switchingOnNext", { target: full });
   };
 
   return (
@@ -338,7 +345,7 @@ export function ModelPicker(props: ModelPickerProps) {
       place={placeModelPicker}
       haspopup="dialog"
       popoverRole="dialog"
-      popoverLabel="Select model"
+      popoverLabel={t("composer.model.selectModel")}
       popoverClass={`${styles.popover} ${hasProfiles() ? styles.popoverWide : ""}`}
     >
       <div class={list.headingRow}>
@@ -347,15 +354,15 @@ export function ModelPicker(props: ModelPickerProps) {
           fallback={
             <span class={list.heading}>
               {!showHarnessTabs() && parentHarnessLabel()
-                ? `${parentHarnessLabel()} model`
-                : "Model"}
+                ? t("composer.model.harnessModel", { harness: parentHarnessLabel() })
+                : t("composer.model.fallback")}
             </span>
           }
         >
           <Tabs
             variant="underline"
-            aria-label="Model picker view"
-            items={PICKER_VIEWS}
+            aria-label={t("composer.model.pickerView")}
+            items={pickerViews()}
             value={activeView()}
             tabId={viewTabId}
             panelId={(id) => (id === activeView() ? viewPanelId : undefined)}
@@ -387,7 +394,7 @@ export function ModelPicker(props: ModelPickerProps) {
             />
           }
         >
-          <PickerList label="Select profile" class={local.fill}>
+          <PickerList label={t("composer.model.selectProfile")} class={local.fill}>
             <Keyed each={props.profiles} by={(p) => p.id}>
               {(p) => {
                 const targetLabel = () =>

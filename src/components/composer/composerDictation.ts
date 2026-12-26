@@ -12,6 +12,7 @@ import { dictationAvailable } from "../../lib/voice/hostDictation";
 import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import { bindOverlay } from "../../lib/interaction/overlay";
 import { bindObserver } from "../../lib/interaction/reactive";
+import { t } from "../../lib/i18n/runtime";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import type { SkillEntry } from "../../lib/composer/skills";
 import { haptic } from "../../lib/platform/platform";
@@ -147,7 +148,7 @@ export function createComposerDictation(input: {
     held: input.held,
     locked: input.locked,
     offline: input.offline,
-    offlineHostMessage: "Dictation stopped because the connection was lost.",
+    offlineHostMessage: () => t("composer.dictation.connectionLost"),
   });
 
   return {

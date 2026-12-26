@@ -1,3 +1,4 @@
+import { getActiveTranslator } from "../i18n/messages.ts";
 import type {
   GeminiFailureCode,
   GeminiUpdate,
@@ -29,8 +30,12 @@ export const DEFAULT_GEMINI_MODEL = "gemini-transcribe-live-1";
 const GEMINI_KEY_ENV = "GEMINI_API_KEY";
 export const GEMINI_BILLING_URL = "https://aistudio.google.com/billing";
 export const VOICE_ENGINE_LABELS: Readonly<Record<VoiceEngine, string>> = {
-  host: "Host",
-  gemini: "Gemini Live",
+  get host() {
+    return getActiveTranslator().t("composer.voice.engine.host");
+  },
+  get gemini() {
+    return getActiveTranslator().t("composer.voice.engine.gemini");
+  },
 };
 export const MAX_VOICE_CONFIG_BODY_BYTES = 16384;
 const MAX_VOICE_KEY_LENGTH = 512;
@@ -290,13 +295,14 @@ export function voiceDraftProblems(draft: VoiceDraft): {
   apiKey: string | null;
 } {
   if (draft.engine !== "gemini") return { model: null, apiKey: null };
+  const tr = getActiveTranslator();
   return {
     model:
       draft.model.trim() && !isValidVoiceModel(draft.model)
-        ? "Model names use letters, numbers, and . _ : / - only."
+        ? tr.t("composer.voice.invalidModel")
         : null,
     apiKey:
-      draft.apiKey.trim() && !validKey(draft.apiKey) ? "API keys can't contain spaces." : null,
+      draft.apiKey.trim() && !validKey(draft.apiKey) ? tr.t("composer.voice.invalidApiKey") : null,
   };
 }
 
@@ -316,10 +322,17 @@ export function voiceTestRequest(draft: VoiceDraft): VoiceTestRequest {
 
 export function describeVoiceKey(view: VoiceConfigView, draft: VoiceDraft): string | null {
   const saved = view.gemini;
+  const tr = getActiveTranslator();
   if (draft.apiKey.trim()) return null;
-  if (draft.clearKey && saved.source === "saved") return "Removed when you save";
-  if (saved.source === "saved") return `Saved${saved.hint ? ` (${saved.hint})` : ""}`;
-  if (saved.source === "env") return `Using ${GEMINI_KEY_ENV} from the environment`;
+  if (draft.clearKey && saved.source === "saved") return tr.t("composer.voice.keyRemovedOnSave");
+  if (saved.source === "saved") {
+    return saved.hint
+      ? tr.t("composer.voice.keySavedWithHint", { hint: saved.hint })
+      : tr.t("composer.voice.keySaved");
+  }
+  if (saved.source === "env") {
+    return tr.t("composer.voice.keyFromEnv", { envVar: GEMINI_KEY_ENV });
+  }
   return null;
 }
 

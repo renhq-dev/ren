@@ -10,6 +10,7 @@ import { createOptimisticStore } from "../../lib/composer/optimistic";
 import { createKeyboardFlight } from "../../lib/platform/keyboardFlight";
 import { createHostConfigStore, setPrimaryHostConfigStore } from "../../lib/daemon/hostConfigStore";
 import { stubFrames } from "../../test/domStubs";
+import { setLocale } from "../../lib/i18n/runtime";
 import { Composer, type ComposerProps } from "./Composer";
 
 let dispose: (() => void) | null = null;
@@ -1303,5 +1304,43 @@ describe("Composer", () => {
     expect(repeatEnter.defaultPrevented).toBe(true);
     window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
     optimistic.dispose();
+  });
+
+  it("preserves draft text while updating composer chrome on live locale switch", async () => {
+    const thread = {
+      id: "t-locale-switch",
+      provider: "claude",
+      model: "haiku",
+      status: "idle",
+      title: "Locale thread",
+      cwd: "/repo",
+    } as unknown as RenAgent;
+
+    const container = mountComposer({
+      thread,
+      catalog: [entry("claude", "Claude")],
+    });
+    const textarea = container.querySelector<HTMLTextAreaElement>("textarea")!;
+    const submitBtn = () => container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+
+    textarea.value = "unsent draft content";
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    const englishPlaceholder = textarea.placeholder;
+    const englishSubmitLabel = submitBtn().getAttribute("aria-label");
+
+    try {
+      const switched = await setLocale("en-XA");
+      expect(switched.ok).toBe(true);
+      await Promise.resolve();
+      expect(textarea.value).toBe("unsent draft content");
+      expect(textarea.placeholder).not.toBe(englishPlaceholder);
+      expect(submitBtn().getAttribute("aria-label")).not.toBe(englishSubmitLabel);
+    } finally {
+      await setLocale("en");
+    }
+
+    expect(textarea.value).toBe("unsent draft content");
+    expect(textarea.placeholder).toBe(englishPlaceholder);
+    expect(submitBtn().getAttribute("aria-label")).toBe(englishSubmitLabel);
   });
 });

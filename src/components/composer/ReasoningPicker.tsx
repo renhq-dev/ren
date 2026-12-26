@@ -4,6 +4,7 @@ import {
   resolveReasoningGaugeAngle,
   type ModelOption,
 } from "../../lib/harnesses/models";
+import { t } from "../../lib/i18n/runtime";
 import rows from "../ui/MenuRows.module.css";
 import list from "../ui/PickerList.module.css";
 import { PickerList, PickerOption } from "../ui/PickerList";
@@ -57,7 +58,7 @@ export function ReasoningPicker(props: ReasoningPickerProps) {
 
   const activeLabel = () => {
     const id = props.value;
-    if (!id) return "Reasoning";
+    if (!id) return t("composer.reasoning.title");
     const raw = options().find((t) => t.id === id)?.label ?? id;
     return formatReasoningLabel(raw) || id;
   };
@@ -72,12 +73,12 @@ export function ReasoningPicker(props: ReasoningPickerProps) {
         disabled={props.disabled}
         open={props.open}
         onOpenChange={props.onOpenChange}
-        label={`Reasoning: ${activeLabel()}`}
-        tooltip="Reasoning"
+        label={t("composer.reasoning.labelValue", { label: activeLabel() })}
+        tooltip={t("composer.reasoning.title")}
         data-tooltip-overflow-detail={props.value ? activeLabel() : undefined}
         applying={props.applying}
-        applyingLabel={`Updating reasoning to ${activeLabel()}…`}
-        applyingTooltip="Updating reasoning…"
+        applyingLabel={t("composer.reasoning.updatingTo", { label: activeLabel() })}
+        applyingTooltip={t("composer.reasoning.updating")}
         glyph={<ReasoningIcon angle={activeAngle()} />}
         spinnerSize={14}
         trigger={
@@ -87,8 +88,8 @@ export function ReasoningPicker(props: ReasoningPickerProps) {
         }
         popoverClass={`${styles.popover} ${styles.popoverCompact}`}
       >
-        <div class={list.heading}>Reasoning</div>
-        <PickerList label="Select reasoning">
+        <div class={list.heading}>{t("composer.reasoning.title")}</div>
+        <PickerList label={t("composer.reasoning.select")}>
           <For each={options()}>
             {(opt) => (
               <PickerOption

@@ -393,7 +393,7 @@ describe("createTimelineSearch", () => {
     await settle();
     expect([scrolled.at(-1), status(), search.state().results?.locations.length]).toEqual([
       { seq: 500, occurrence: 0 },
-      "1 of 1501",
+      "1 of 1,501",
       1500,
     ]);
 

@@ -5,12 +5,8 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import GitBranch from "lucide-solid/icons/git-branch";
 import Plus from "lucide-solid/icons/plus";
 import Server from "lucide-solid/icons/server";
-import {
-  COLUMN_ROWS,
-  PROJECTS_TITLE,
-  SEARCH_PLACEHOLDER,
-  type DraftHostPicker,
-} from "../../lib/composer/locationTrigger";
+import { COLUMN_ROWS, type DraftHostPicker } from "../../lib/composer/locationTrigger";
+import { t } from "../../lib/i18n/runtime";
 import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { Keyed } from "../../lib/keyed";
 import {
@@ -120,7 +116,7 @@ export function LocationHostSelect(props: LocationHostSelectProps) {
           <Select
             value={hostPicker().value}
             options={hostPicker().options}
-            aria-label="Host"
+            aria-label={t("composer.location.host")}
             class={styles.hostSelect}
             icon={() => (
               <Server
@@ -155,7 +151,7 @@ export function LocationHostRail(props: LocationHostSelectProps) {
               variant="rail"
               stretch
               scrollable
-              aria-label="Host"
+              aria-label={t("composer.location.host")}
               items={items()}
               value={hostPicker().value}
               onChange={(value) => {
@@ -186,8 +182,8 @@ export function LocationSearchField(props: LocationSearchFieldProps) {
         query={props.query}
         onQuery={(next) => props.onQuery(next)}
         inputRef={(el) => props.inputRef(el)}
-        placeholder={SEARCH_PLACEHOLDER}
-        aria-label="Search projects or worktrees"
+        placeholder={t("composer.location.searchPlaceholder")}
+        aria-label={t("composer.location.searchLabel")}
         onKeyDown={(e) => {
           if (
             e.key !== "ArrowDown" ||
@@ -275,7 +271,7 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
       }}
     >
       <Show when={props.mode === "popover"}>
-        <SectionHeader class={styles.groupHeader}>{PROJECTS_TITLE}</SectionHeader>
+        <SectionHeader class={styles.groupHeader}>{t("composer.location.projects")}</SectionHeader>
       </Show>
       {projectRows(() => props.projects.active)}
       <Show
@@ -285,7 +281,7 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
         <Show when={props.projects.dormant.length > 0}>
           <div class={rows.divider} />
           <CollapseToggle open={props.showAllProjects} onToggle={() => props.onToggleShowAll()}>
-            Other projects ({props.projects.dormant.length})
+            {t("composer.location.otherProjects", { count: props.projects.dormant.length })}
           </CollapseToggle>
           <Disclosure open={props.showAllProjects} class={styles.columnGroup}>
             {projectRows(() => props.projects.dormant)}
@@ -294,13 +290,13 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
       </Show>
 
       <Show when={isSearching() && !hasProjects()}>
-        <InlineEmpty>No matches for “{props.query.trim()}”</InlineEmpty>
+        <InlineEmpty>{t("composer.location.noMatches", { query: props.query.trim() })}</InlineEmpty>
       </Show>
 
       <div class={rows.divider} />
       <PickRow
         icon={<Plus size={14} strokeWidth={1.85} class={`${rows.rowIcon} ${styles.rowIcon}`} />}
-        title="Add project…"
+        title={t("composer.location.addProjectEllipsis")}
         selected={false}
         onClick={() => props.onOpenAdd()}
       />
@@ -356,8 +352,8 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
             size="xs"
             variant="ghost"
             class={`${styles.rowAction} ${styles.rowActionQuiet}`}
-            data-tooltip="Change base branch"
-            aria-label={`Change base branch of ${choice().title}`}
+            data-tooltip={t("composer.location.changeBaseBranch")}
+            aria-label={t("composer.location.changeBaseBranchOf", { name: choice().title })}
             onClick={() => {
               const locationId = choice().locationId;
               if (locationId) props.onOpenBase(locationId, choice().title);
@@ -395,7 +391,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
           title={LOCATION_KIND_LABELS.main}
           aside={list().main.aside}
           behind={formatAheadBehind({ behind: list().main.behindCount })}
-          tooltip={list().main.isDirty ? "Uncommitted changes" : undefined}
+          tooltip={list().main.isDirty ? t("composer.location.uncommittedChanges") : undefined}
           selected={mainSelected()}
           onClick={() => props.onPick(list().main.location, mainSelected())}
         />
@@ -403,7 +399,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
           icon={
             <GitBranch size={14} strokeWidth={1.85} class={`${rows.rowIcon} ${styles.rowIcon}`} />
           }
-          title="From branch or PR…"
+          title={t("composer.location.fromBranchOrPr")}
           aside={customLabel()}
           selected={props.customWorktree}
           drill
@@ -415,12 +411,16 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
         />
         <Show when={list().total > 0}>
           <div class={rows.divider} />
-          <SectionHeader class={styles.groupHeader}>Existing worktrees</SectionHeader>
+          <SectionHeader class={styles.groupHeader}>
+            {t("composer.location.existingWorktrees")}
+          </SectionHeader>
           <Keyed each={list().existing} by={(choice) => choice.key}>
             {(choice) => existingRow(choice)}
           </Keyed>
           <Show when={isSearching() && list().existing.length === 0}>
-            <InlineEmpty>No matches for “{props.query.trim()}”</InlineEmpty>
+            <InlineEmpty>
+              {t("composer.location.noMatches", { query: props.query.trim() })}
+            </InlineEmpty>
           </Show>
         </Show>
       </>
@@ -460,7 +460,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
             when={props.browseChoice}
             fallback={
               <Show when={!isSearching()}>
-                <InlineEmpty>No projects yet</InlineEmpty>
+                <InlineEmpty>{t("composer.location.noProjectsYet")}</InlineEmpty>
               </Show>
             }
           >

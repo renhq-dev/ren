@@ -9,6 +9,7 @@ import {
   type JSX,
 } from "solid-js";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
+import { t } from "../../lib/i18n/runtime";
 import {
   hasCardSelection,
   shouldToggleThreadMessageButton,
@@ -148,8 +149,8 @@ export function MessageCard(props: {
                   data-thread-id={peek().threadId}
                   data-thread-card=""
                   data-host-id=""
-                  aria-label={`Peek ${peek().label}`}
-                  data-tooltip="Peek"
+                  aria-label={t("timeline.card.peekTarget", { label: peek().label })}
+                  data-tooltip={t("timeline.card.peek")}
                 />
               )}
             </Match>

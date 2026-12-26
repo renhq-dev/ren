@@ -8,6 +8,7 @@ import Play from "lucide-solid/icons/play";
 import X from "lucide-solid/icons/x";
 import { parseWakeMessageId } from "@ren/protocol/ren/pr-watch";
 import { stripMentionIdsForDisplay } from "../../lib/composer/mentions";
+import { t } from "../../lib/i18n/runtime";
 import {
   canRoundTripEdit,
   describeQueueAttachment,
@@ -40,7 +41,7 @@ import { imageZoomLabel, videoPlayLabel } from "../../lib/media/lightboxGallery"
 import { glassSheen } from "../../lib/motion/glassSheen";
 import { createDelayedPending } from "../../lib/pending";
 import { createSenderModel } from "../../lib/threads/senderLookup";
-import type { ThreadMessage } from "../../lib/timeline/timeline";
+import { formatThreadMessageText, type ThreadMessage } from "../../lib/timeline/timeline";
 import {
   formatThreadMessageVerb,
   threadMessagePreview,
@@ -81,8 +82,8 @@ function isDispatching(item: RenAgentQueueItem): boolean {
 }
 
 function queueCue(item: RenAgentQueueItem): string {
-  if (isDispatching(item)) return "Sending";
-  return item.held ? "Queued, sends after your next message" : "Queued, sends after this turn";
+  if (isDispatching(item)) return t("composer.queue.sending");
+  return item.held ? t("composer.queue.held") : t("composer.queue.afterTurn");
 }
 
 function QueuedThreadMessage(props: {
@@ -101,7 +102,7 @@ function QueuedThreadMessage(props: {
     () => props.threads,
   );
   const name = () => threadSenderName(props.message, sender(), senderModel()?.title);
-  const preview = createMemo(() => threadMessagePreview(props.message.text));
+  const preview = createMemo(() => threadMessagePreview(formatThreadMessageText(props.message)));
   return (
     <div class={styles.threadMessage} data-context-scope="">
       <span class={styles.threadMessageIcon} aria-hidden="true">
@@ -171,7 +172,7 @@ export function QueueBar(props: QueueBarProps) {
       const menu = ctrl.rowMenu();
       return Boolean(menu && ctrl.removal.isArmed(menu.id));
     },
-    () => "Confirm remove",
+    () => t("composer.queue.confirmRemove"),
   );
 
   return (
@@ -223,7 +224,7 @@ export function QueueBar(props: QueueBarProps) {
                   aria-expanded="true"
                   onClick={(e) => ctrl.collapseDeck(isKeyboardActivation(e))}
                 >
-                  {`Collapse stack (${ctrl.deck().total})`}
+                  {t("composer.queue.collapseStack", { count: ctrl.deck().total })}
                 </Button>
               </div>
             </Show>
@@ -296,7 +297,7 @@ export function QueueBar(props: QueueBarProps) {
                           }}
                           class={styles.deckHit}
                           aria-expanded="false"
-                          aria-label={`Show all ${ctrl.deck().total} queued messages`}
+                          aria-label={t("composer.queue.showAll", { count: ctrl.deck().total })}
                           onClick={(e) => {
                             e.stopPropagation();
                             ctrl.expandDeck(isKeyboardActivation(e));
@@ -490,8 +491,8 @@ export function QueueBar(props: QueueBarProps) {
                                 if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
                                 void props.queue.editItem(item());
                               }}
-                              aria-label="Edit queued message"
-                              data-tooltip="Edit"
+                              aria-label={t("composer.queue.editMessage")}
+                              data-tooltip={t("composer.queue.edit")}
                             >
                               <Pencil size={13} strokeWidth={1.85} />
                             </Button>
@@ -510,8 +511,8 @@ export function QueueBar(props: QueueBarProps) {
                                 e.stopPropagation();
                                 ctrl.sendNow(item(), isKeyboardActivation(e));
                               }}
-                              aria-label="Send now"
-                              data-tooltip="Send now"
+                              aria-label={t("composer.send.sendNow")}
+                              data-tooltip={t("composer.send.sendNow")}
                             >
                               <ArrowUp size={14} strokeWidth={1.85} />
                             </Button>
@@ -521,9 +522,9 @@ export function QueueBar(props: QueueBarProps) {
                             armKey={item().id}
                             data-queue-action="remove"
                             icon={<X size={14} strokeWidth={1.85} />}
-                            label="Remove"
-                            confirmLabel="Confirm remove"
-                            aria-label="Remove from queue"
+                            label={t("composer.attachments.remove")}
+                            confirmLabel={t("composer.queue.confirmRemove")}
+                            aria-label={t("composer.queue.removeFromQueue")}
                             disabled={busy() && !removePending()}
                             aria-disabled={removePending() ? "true" : undefined}
                             acting={removePending()}
@@ -540,8 +541,8 @@ export function QueueBar(props: QueueBarProps) {
                               pending={rowSlow() && rowAction() !== "sendNow"}
                               aria-haspopup="menu"
                               aria-expanded={ctrl.rowMenu()?.id === item().id}
-                              aria-label="Queued message actions"
-                              data-tooltip="Message actions"
+                              aria-label={t("composer.queue.actionsLabel")}
+                              data-tooltip={t("composer.queue.messageActions")}
                               onKeyDown={(e) => {
                                 blockRepeatedEnter(e);
                               }}
@@ -579,7 +580,7 @@ export function QueueBar(props: QueueBarProps) {
         onClose={ctrl.closeRowMenu}
         class={styles.menu}
         data-blinking={ctrl.rowMenuBlink.isBlinking() ? "true" : undefined}
-        aria-label="Queued message actions"
+        aria-label={t("composer.queue.actionsLabel")}
         listRef={ctrl.setRowMenuEl}
       >
         {(target) => {
@@ -607,7 +608,7 @@ export function QueueBar(props: QueueBarProps) {
                     class={rows.rowIcon ?? ""}
                     aria-hidden="true"
                   />
-                  <span class={rows.rowLabel}>Edit</span>
+                  <span class={rows.rowLabel}>{t("composer.queue.edit")}</span>
                 </span>
               </BaseButton>
               <BaseButton
@@ -630,7 +631,11 @@ export function QueueBar(props: QueueBarProps) {
                     class={(confirming() ? "" : rows.rowIcon) ?? ""}
                     aria-hidden="true"
                   />
-                  <span class={rows.rowLabel}>{confirming() ? "Confirm remove" : "Remove"}</span>
+                  <span class={rows.rowLabel}>
+                    {confirming()
+                      ? t("composer.queue.confirmRemove")
+                      : t("composer.attachments.remove")}
+                  </span>
                 </span>
               </BaseButton>
             </>

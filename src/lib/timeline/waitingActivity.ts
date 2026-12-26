@@ -1,3 +1,5 @@
+import { i18n } from "../i18n/runtime";
+
 export interface RunningTurnCommand {
   key: string;
   command: string;
@@ -20,6 +22,7 @@ export type WaitingTarget = SingleWaitingTarget | { kind: "menu" };
 
 export interface WaitingActivity {
   label: string;
+  parts?: readonly string[];
   startedAtMs: number | null;
   targets: WaitingTargets;
   target: WaitingTarget | null;
@@ -33,27 +36,48 @@ export function hasWaitingWork(activity: WaitingActivity | null | undefined): bo
   );
 }
 
-function appendWaitingCommands(label: string, commandCount: number, singleTarget: boolean): string {
-  const cmdPart = `${commandCount} ${commandCount === 1 ? "command" : "commands"}`;
+const WAITING_PREFIX_RE = /^Waiting on /;
+const WATCHING_PREFIX_RE = /^Watching /;
+const COMMA_AND_RE = /^(.*),\s+and\s+(.+)$/;
+const BARE_AND_RE = /^(.*)\s+and\s+(.+)$/;
+
+function extractWaitingItems(
+  label: string,
+  parts: readonly string[] | undefined,
+  singleTarget: boolean,
+): string[] {
+  if (parts && parts.length > 0) return [...parts];
   const base = label.replace(/…$/, "");
-  if (base.startsWith("Waiting on ")) {
-    const body = base.slice("Waiting on ".length);
-    if (!singleTarget) {
-      const commaAnd = body.lastIndexOf(", and ");
-      if (commaAnd !== -1) {
-        return `Waiting on ${body.slice(0, commaAnd)}, ${body.slice(commaAnd + ", and ".length)}, and ${cmdPart}…`;
-      }
-      const bareAnd = body.lastIndexOf(" and ");
-      if (bareAnd !== -1) {
-        return `Waiting on ${body.slice(0, bareAnd)}, ${body.slice(bareAnd + " and ".length)}, and ${cmdPart}…`;
-      }
-    }
-    return `Waiting on ${body} and ${cmdPart}…`;
+  if (WATCHING_PREFIX_RE.test(base)) {
+    const body = base.replace(WATCHING_PREFIX_RE, "");
+    return body ? [body] : [];
   }
-  if (base.startsWith("Watching ")) {
-    return `Waiting on ${base.slice("Watching ".length)} and ${cmdPart}…`;
+  if (!WAITING_PREFIX_RE.test(base)) return [];
+  const body = base.replace(WAITING_PREFIX_RE, "");
+  if (!body) return [];
+  if (singleTarget) return [body];
+  const commaAnd = COMMA_AND_RE.exec(body);
+  if (commaAnd?.[1] && commaAnd[2]) {
+    return [...commaAnd[1].split(", "), commaAnd[2]];
   }
-  return `Waiting on ${cmdPart}…`;
+  const bareAnd = BARE_AND_RE.exec(body);
+  if (bareAnd?.[1] && bareAnd[2]) {
+    return [bareAnd[1], bareAnd[2]];
+  }
+  return [body];
+}
+
+function appendWaitingCommands(
+  label: string,
+  parts: readonly string[] | undefined,
+  commandCount: number,
+  singleTarget: boolean,
+): string {
+  const tr = i18n();
+  const cmdPart = tr.t("timeline.waiting.commands", { count: commandCount });
+  const items = [...extractWaitingItems(label, parts, singleTarget), cmdPart];
+  const formatted = tr.format.list(items, { style: "long", type: "conjunction" });
+  return tr.t("timeline.waiting.label", { items: formatted });
 }
 
 export function withRunningCommands(
@@ -75,7 +99,7 @@ export function withRunningCommands(
       ? Math.min(activity.startedAtMs, earliestCommand)
       : (activity.startedAtMs ?? earliestCommand);
   return {
-    label: appendWaitingCommands(activity.label, commands.length, singleTarget),
+    label: appendWaitingCommands(activity.label, activity.parts, commands.length, singleTarget),
     startedAtMs,
     targets: { ...activity.targets, commands },
     target: { kind: "menu" },

@@ -17,6 +17,7 @@ import {
   type WaitingTargets,
 } from "../../lib/threads/activeWork";
 import { formatElapsedSeconds } from "../../lib/timeline/turns";
+import { t } from "../../lib/i18n/runtime";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
@@ -205,7 +206,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
       data-waiting-menu=""
       data-host-id={hostId() ?? ""}
       role={popupRole()}
-      aria-label="Waiting on"
+      aria-label={t("timeline.waiting.menuLabel")}
     >
       {() => (
         <div

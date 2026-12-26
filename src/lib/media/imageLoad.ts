@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
 import type { RenDaemonClient } from "../daemon/daemon";
+import { t } from "../i18n/runtime";
 import { fileBaseName, isAbsoluteFsPath, isLocalPath, parseFileHref } from "../links";
 import {
   IMAGE_RETRY_PARAM,
@@ -87,7 +88,7 @@ export function withLightboxImageParam(src: string, origin?: string | null): str
     : parsed.url.href;
 }
 
-const GENERIC_IMAGE_ALTS = new Set(["image", "attached image"]);
+const GENERIC_IMAGE_ALT_RE = /^(?:image|attached image)$/i;
 
 export function imageAltDetail(
   alt: string,
@@ -95,7 +96,12 @@ export function imageAltDetail(
   remotePath?: string | null,
 ): string | null {
   const trimmedAlt = alt.trim();
-  if (trimmedAlt && !GENERIC_IMAGE_ALTS.has(trimmedAlt.toLowerCase())) {
+  const localizedAttachedImage = t("timeline.media.attachedImage").trim().toLowerCase();
+  if (
+    trimmedAlt &&
+    !GENERIC_IMAGE_ALT_RE.test(trimmedAlt) &&
+    trimmedAlt.toLowerCase() !== localizedAttachedImage
+  ) {
     return trimmedAlt;
   }
   if (remotePath) {

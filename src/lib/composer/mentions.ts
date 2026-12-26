@@ -1,5 +1,6 @@
 import { createMemo, createSignal, type Accessor } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
+import { t } from "../i18n/runtime";
 import { pathBasename } from "../locations/location";
 import {
   formatThreadLink,
@@ -106,7 +107,9 @@ function fallbackMentionTitle(location: RenWorkspace | null): string {
   const project = cleanMentionLabel(
     location?.projectCustomName || location?.projectDisplayName || location?.name || "",
   );
-  return project ? `${project} thread` : "Untitled thread";
+  return project
+    ? t("composer.mentions.projectThread", { project })
+    : t("composer.mentions.untitledThread");
 }
 
 function resolveMentionTitle(
@@ -170,7 +173,7 @@ export function formatMentionContext(
 
   if (parentTitle) {
     return {
-      contextLabel: `Subagent of ${parentTitle}`,
+      contextLabel: t("composer.mentions.subagentOf", { title: parentTitle }),
       locationName,
       projectName,
       branch,
@@ -455,7 +458,7 @@ export function applyMentionSelection(
   candidate: Pick<MentionCandidate, "id" | "title">,
   prevBindings: readonly DraftMentionBinding[],
 ): { text: string; caret: number; bindings: DraftMentionBinding[] } {
-  const label = cleanMentionLabel(candidate.title) || "Untitled thread";
+  const label = cleanMentionLabel(candidate.title) || t("composer.mentions.untitledThread");
   const displayToken = `@${label}`;
   const after = text.slice(trigger.end);
   const reuseLeadingSpace = after.startsWith(" ");

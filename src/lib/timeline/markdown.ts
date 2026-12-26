@@ -5,6 +5,7 @@ import DOMPurify, {
 } from "dompurify";
 import { createByteLru } from "../byteLru";
 import { formatThreadLinkLabel, parseThreadHref } from "../daemon/threadLinks";
+import { i18n, t } from "../i18n/runtime";
 import {
   fileBaseName,
   formatLineRange,
@@ -112,7 +113,7 @@ export function renderFileLink(
 
 function renderThreadLink(threadRef: string, labelHtml: string): string {
   const label = formatThreadLinkLabel(labelHtml.replace(/^(\s*(?:<[^>]+>\s*)*)@+/, "$1"));
-  return `<button type="button" class="${THREAD_LINK_CLASS}" data-thread-id="${escapeAttr(threadRef)}">${label === "@" ? "@thread" : label}</button>`;
+  return `<button type="button" class="${THREAD_LINK_CLASS}" data-thread-id="${escapeAttr(threadRef)}">${label === "@" ? escapeAttr(t("timeline.markdown.threadMentionFallback")) : label}</button>`;
 }
 
 renderer.link = function ({ href, tokens }) {
@@ -147,7 +148,7 @@ export function createBaseMarkdownRenderer(): Renderer {
     return `<${tag}${attrs.length > 0 ? ` ${attrs.join(" ")}` : ""}>${content}</${tag}>\n`;
   };
   next.checkbox = ({ checked }) =>
-    `<input type="checkbox" aria-label="Task" disabled=""${checked ? ' checked=""' : ""}>`;
+    `<input type="checkbox" aria-label="${escapeAttr(t("timeline.markdown.task"))}" disabled=""${checked ? ' checked=""' : ""}>`;
   next.list = function ({ ordered, start, items }) {
     const first = Number(start);
     const body = items.map((item, index) =>
@@ -426,6 +427,7 @@ interface RenderMarkdownOptions {
 }
 
 export interface StreamingMarkdownState {
+  locale: string;
   remote: boolean;
   source: string;
   stableRaw: string;
@@ -451,8 +453,9 @@ function parseMarkdownHtml(markdown: string, remote: boolean): string {
 }
 
 export function renderMarkdown(markdown: string, options?: RenderMarkdownOptions): string {
+  const locale = i18n().locale;
   const remote = Boolean(options?.remote);
-  const key = `${remote ? "rdoc" : "doc"}\0${markdown}`;
+  const key = `${locale}\0${remote ? "rdoc" : "doc"}\0${markdown}`;
   const cached = blockHtmlCache.get(key);
   if (cached !== undefined) return cached;
   const html = parseMarkdownHtml(markdown, remote);
@@ -523,14 +526,24 @@ export function renderStreamingMarkdownBlocks(
   markdown: string,
   options?: Pick<RenderMarkdownOptions, "remote">,
 ): StreamingMarkdownState {
+  const locale = i18n().locale;
   const remote = Boolean(options?.remote);
-  if (prev?.remote === remote && prev.source === markdown) return prev;
+  if (prev?.locale === locale && prev.remote === remote && prev.source === markdown) return prev;
   if (markdown.includes("\r")) {
     const blocks = renderMarkdownBlocks(markdown, { remote, streaming: true });
-    return { remote, source: markdown, stableRaw: "", settledRaw: "", stableBlocks: [], blocks };
+    return {
+      locale,
+      remote,
+      source: markdown,
+      stableRaw: "",
+      settledRaw: "",
+      stableBlocks: [],
+      blocks,
+    };
   }
 
-  const canReuse = prev?.remote === remote && markdown.startsWith(prev.settledRaw);
+  const canReuse =
+    prev?.locale === locale && prev.remote === remote && markdown.startsWith(prev.settledRaw);
   const baseRaw = canReuse ? prev.stableRaw : "";
   const baseBlocks = canReuse ? prev.stableBlocks : [];
   const tail = markdown.slice(baseRaw.length);
@@ -538,7 +551,15 @@ export function renderStreamingMarkdownBlocks(
   const hasRefLinks = Object.keys(tailTokens.links).length > 0;
   if (hasRefLinks || hasHtmlToken(tailTokens)) {
     const blocks = renderMarkdownBlocks(markdown, { remote, streaming: true });
-    return { remote, source: markdown, stableRaw: "", settledRaw: "", stableBlocks: [], blocks };
+    return {
+      locale,
+      remote,
+      source: markdown,
+      stableRaw: "",
+      settledRaw: "",
+      stableBlocks: [],
+      blocks,
+    };
   }
 
   let consumedLen = 0;
@@ -592,13 +613,14 @@ export function renderStreamingMarkdownBlocks(
     const tailBlocks = renderTokenList(remaining, tailTokens.links, remote);
     blocks = stableBlocks.length > 0 ? [...stableBlocks, ...tailBlocks] : tailBlocks;
   }
-  return { remote, source: markdown, stableRaw, settledRaw, stableBlocks, blocks };
+  return { locale, remote, source: markdown, stableRaw, settledRaw, stableBlocks, blocks };
 }
 
 export function renderMarkdownBlocks(markdown: string, options?: RenderMarkdownOptions): string[] {
+  const locale = i18n().locale;
   const remote = Boolean(options?.remote);
   const streaming = Boolean(options?.streaming);
-  const docKey = remote ? `r\0${markdown}` : markdown;
+  const docKey = `${locale}\0${remote ? "r\0" : ""}${markdown}`;
   const cachedDoc = docBlocksCache.get(docKey);
   if (cachedDoc !== undefined) return cachedDoc;
 
@@ -607,14 +629,14 @@ export function renderMarkdownBlocks(markdown: string, options?: RenderMarkdownO
   const meaningful = tokens.filter((t) => t.type !== "space" && t.type !== "def");
   let result: string[];
   if (meaningful.length <= 1) {
-    const singleKey = `${remote ? "rdoc" : "doc"}\0${markdown}`;
+    const singleKey = `${locale}\0${remote ? "rdoc" : "doc"}\0${markdown}`;
     const cachedSingle = blockHtmlCache.get(singleKey);
     if (cachedSingle !== undefined) return [cachedSingle];
     result = [parseMarkdownHtml(markdown, remote)];
   } else {
     const hasHtml = hasHtmlToken(meaningful);
     const cacheBlocks = !streaming && !hasRefLinks && !hasHtml;
-    const prefix = remote ? "r:" : "";
+    const prefix = `${locale}\0${remote ? "r:" : ""}`;
     const blockKey = (tok: Token) => `${prefix}${tok.type}\0${tok.raw}`;
     result = withRenderRemote(remote, () => {
       const blocks = meaningful.map((tok) =>

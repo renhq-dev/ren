@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, on, Show } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import Server from "lucide-solid/icons/server";
 import type { DraftHostPicker } from "../../lib/composer/locationTrigger";
+import { t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
 import { createAnchoredPlacer } from "../../lib/interaction/placement";
@@ -65,7 +66,7 @@ export function LocationHostMenu(props: LocationHostMenuProps) {
             data-host-picker=""
             aria-haspopup="menu"
             aria-expanded={hostOpen()}
-            aria-label={`Host: ${hostPicker().label}`}
+            aria-label={t("composer.location.hostValue", { host: hostPicker().label })}
             data-tooltip={hostPicker().label}
             data-tooltip-overflow="true"
             onClick={(e) => {
@@ -96,7 +97,7 @@ export function LocationHostMenu(props: LocationHostMenuProps) {
         initialFocus={hostMenuFocus()}
         onClose={() => setHostOpen(false)}
         class={styles.hostPopover}
-        aria-label="Choose host"
+        aria-label={t("composer.location.chooseHost")}
         reveal
         scrollFade
         preferred='[role="menuitemradio"][aria-checked="true"]'

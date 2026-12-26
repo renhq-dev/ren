@@ -1,14 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
+import { setLocale } from "../i18n/runtime";
 import {
   DEFAULT_GEMINI_MODEL,
   DEFAULT_VOICE_CONFIG_VIEW,
   NO_VOICE_EDIT,
+  VOICE_ENGINE_LABELS,
   voiceChoice,
   type VoiceConfigView,
 } from "./voiceConfig";
 import {
   hasVoiceSave,
   runVoiceSave,
+  VOICE_CHOICE_LABELS,
   VOICE_CHOICES,
   voiceSavePlan,
   type VoiceSavePlan,
@@ -31,6 +34,37 @@ describe("voiceChoice", () => {
     expect(voiceChoice("host", null)).toBe("host");
     expect(voiceChoice("gemini", false)).toBe("gemini");
     expect(voiceChoice("gemini", true)).toBe("gemini");
+  });
+
+  it("updates voice choice labels on live locale switch without altering persisted choice state", async () => {
+    const english = {
+      host: VOICE_CHOICE_LABELS.host,
+      gemini: VOICE_CHOICE_LABELS.gemini,
+      off: VOICE_CHOICE_LABELS.off,
+    };
+    expect(english).toEqual({ host: "Host", gemini: "Gemini Live", off: "Off" });
+
+    try {
+      const switched = await setLocale("en-XA");
+      expect(switched.ok).toBe(true);
+      expect(VOICE_CHOICE_LABELS.host).not.toBe(english.host);
+      expect(VOICE_CHOICE_LABELS.gemini).not.toBe(english.gemini);
+      expect(VOICE_CHOICE_LABELS.off).not.toBe(english.off);
+      expect(VOICE_ENGINE_LABELS.host).toBe(VOICE_CHOICE_LABELS.host);
+      expect(voiceChoice("host", false)).toBe("off");
+      expect(voiceSavePlan(view("host"), true, "off", NO_VOICE_EDIT)).toEqual({
+        hostDictation: false,
+        voice: {},
+      });
+    } finally {
+      await setLocale("en");
+    }
+
+    expect({
+      host: VOICE_CHOICE_LABELS.host,
+      gemini: VOICE_CHOICE_LABELS.gemini,
+      off: VOICE_CHOICE_LABELS.off,
+    }).toEqual(english);
   });
 });
 

@@ -185,6 +185,7 @@
       "lib/composer": [
         "lib/daemon",
         "lib/harnesses",
+        "lib/i18n",
         "lib/interaction",
         "lib/locations",
         "lib/media",
@@ -224,6 +225,7 @@
       ],
       "lib/media": [
         "lib/daemon",
+        "lib/i18n",
         "lib/interaction",
         "lib/motion",
         "lib/platform",
@@ -315,6 +317,7 @@
       ],
       "lib/visuals": [
         "lib/daemon",
+        "lib/i18n",
         "lib/platform",
         "lib/timeline"
       ],

@@ -6,6 +6,7 @@ import KeyRound from "lucide-solid/icons/key-round";
 import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
 import Undo2 from "lucide-solid/icons/undo-2";
 import type { RegisteredAlternateAccount } from "../../lib/harnesses/accountRegistry";
+import { t } from "../../lib/i18n/runtime";
 import { formatTokenCount } from "../../lib/threads/activeWork";
 import { API_KEY_ON_LABEL, formatApiKeySwitchLabel } from "../../lib/usage/apiKeyFallback";
 import {
@@ -200,7 +201,7 @@ export function HarnessSwitchRule(props: {
   };
   const ariaLabel = () => {
     const label = switchAriaLabel();
-    return trimmed() ? `${label}, older context trimmed` : label;
+    return trimmed() ? t("timeline.markers.switchTrimmedAria", { label }) : label;
   };
   const toggle = () => {
     const apply = () => setOpen((value) => !value);
@@ -317,7 +318,7 @@ export function HarnessSwitchRule(props: {
         <div class={styles.chapterNote}>
           <span>{summary()}</span>
           <Show when={trimmed()}>
-            <span class={styles.chapterWarn}>Older context trimmed</span>
+            <span class={styles.chapterWarn}>{t("timeline.markers.olderContextTrimmed")}</span>
           </Show>
         </div>
       </Disclosure>
@@ -340,10 +341,14 @@ export function CompactionRule(props: {
             class={styles.ruleIcon ?? ""}
             aria-hidden="true"
           />
-          <span class={`${styles.ruleText} ${styles.ruleTo}`}>Context compacted</span>
+          <span class={`${styles.ruleText} ${styles.ruleTo}`}>
+            {t("timeline.markers.contextCompacted")}
+          </span>
           <Show when={props.preTokens}>
             {(tokens) => (
-              <span class={styles.ruleCount}>{`${formatTokenCount(tokens())} tokens`}</span>
+              <span class={styles.ruleCount}>
+                {t("timeline.markers.compactedTokens", { tokens: formatTokenCount(tokens()) })}
+              </span>
             )}
           </Show>
         </span>
@@ -389,11 +394,11 @@ export function ApiKeyRule(props: {
   );
 }
 
-const NOTICE_LABELS: Record<NoticeLevel, string> = {
-  info: "Notice",
-  warning: "Warning",
-  error: "Error",
-};
+const NOTICE_LABEL_KEYS = {
+  info: "timeline.markers.notice",
+  warning: "timeline.markers.warning",
+  error: "timeline.markers.error",
+} as const satisfies Record<NoticeLevel, string>;
 
 function ErrorCardContent(props: { card: TimelineErrorCardContent }) {
   const badge = createMemo(() => {
@@ -411,7 +416,7 @@ function ErrorCardContent(props: { card: TimelineErrorCardContent }) {
         as="h3"
         tone="danger"
         icon={
-          <span class={styles.noticeGlyph} role="img" aria-label={NOTICE_LABELS.error}>
+          <span class={styles.noticeGlyph} role="img" aria-label={t(NOTICE_LABEL_KEYS.error)}>
             <CircleAlert size={15} strokeWidth={1.85} aria-hidden="true" />
           </span>
         }
@@ -475,7 +480,7 @@ export function TimelineNotice(props: {
   const bannerIcon = createMemo(() => {
     const current = level();
     return (
-      <span class={styles.noticeGlyph} role="img" aria-label={NOTICE_LABELS[current]}>
+      <span class={styles.noticeGlyph} role="img" aria-label={t(NOTICE_LABEL_KEYS[current])}>
         <Show
           when={current === "warning"}
           fallback={<Info size={14} strokeWidth={1.85} aria-hidden="true" />}
@@ -549,15 +554,15 @@ export function TimelineSignInCard(props: {
     props.accountTag?.trim() ? <AccountTag label={props.accountTag} /> : undefined,
   );
   const title = createMemo(() =>
-    isApiKey() ? `${props.harnessLabel} API key rejected` : `${props.harnessLabel} needs sign-in`,
+    isApiKey()
+      ? t("timeline.signIn.apiKeyRejected", { harness: props.harnessLabel })
+      : t("timeline.signIn.needsSignIn", { harness: props.harnessLabel }),
   );
   const detail = createMemo(() => {
     if (isApiKey()) {
-      return "Update or turn off your saved API key in Settings › Harnesses to continue this thread.";
+      return t("timeline.signIn.apiKeyDetail");
     }
-    return onSignIn()
-      ? "Sign in again to continue this thread."
-      : "Open Settings › Harnesses to sign in again and continue this thread.";
+    return onSignIn() ? t("timeline.signIn.directDetail") : t("timeline.signIn.settingsDetail");
   });
   const hasActions = createMemo(() => Boolean(onOpenHarnesses() || onSignIn()));
   const actions = createMemo(() =>
@@ -570,14 +575,14 @@ export function TimelineSignInCard(props: {
               size="sm"
               onClick={(e) => run()(e.currentTarget)}
             >
-              Open harnesses
+              {t("timeline.signIn.openHarnesses")}
             </Button>
           )}
         </Show>
         <Show when={onSignIn()}>
           {(run) => (
             <Button variant="primary" size="sm" onClick={(e) => run()(e.currentTarget)}>
-              Sign in
+              {t("timeline.signIn.signIn")}
             </Button>
           )}
         </Show>

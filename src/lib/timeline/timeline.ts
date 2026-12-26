@@ -5,6 +5,8 @@ import type {
   ProviderSwitchTimelineItem,
   ToolCallTimelineItem,
 } from "@ren/protocol/agent-types";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { isVideoPath } from "../links";
 import { localVideoUrl } from "../platform/edgeContract";
 
@@ -174,7 +176,7 @@ function parseUploadedFile(att: FileAttachment): UserFileRef | null {
   return {
     id,
     path,
-    fileName: att.fileName || "Attached file",
+    fileName: att.fileName,
     mimeType,
     size,
     kind: isVideoPath(path) ? "video" : "file",
@@ -183,9 +185,18 @@ function parseUploadedFile(att: FileAttachment): UserFileRef | null {
 
 function parseUserFile(att: SentAttachment): UserFileRef | null {
   if (att.type === "uploaded_file") return parseUploadedFile(att);
-  return att.type === "text"
-    ? { fileName: att.title?.trim() || "Pasted text", kind: "text" }
-    : null;
+  return att.type === "text" ? { fileName: att.title?.trim() ?? "", kind: "text" } : null;
+}
+
+export function formatUserFileName(
+  file: Pick<UserFileRef, "fileName" | "kind">,
+  translator: Translator = i18n(),
+): string {
+  const trimmed = file.fileName.trim();
+  if (trimmed) return trimmed;
+  return file.kind === "text"
+    ? translator.t("timeline.media.pastedText")
+    : translator.t("timeline.media.attachedFile");
 }
 
 export function parseUserFiles(
@@ -235,21 +246,33 @@ const LIFECYCLE_EVENTS: Record<RawThreadMessage["event"], ThreadMessageEvent> = 
   "permission-required": "needs_input",
 };
 
-const NOTICE_SECTIONS: readonly [RegExp, string][] = [
-  [/^Status of agent \S+ \(.*\) is unknown\.$/s, "Its status is unknown."],
-  [/^Your subscription to this agent has been removed\.$/, ""],
-];
+const UNKNOWN_STATUS_SECTION_RE = /^Status of agent \S+ \(.*\) is unknown\.$/s;
+const REMOVED_SUBSCRIPTION_SECTION_RE = /^Your subscription to this agent has been removed\.$/;
 
 function cleanNoticeText(text: string): string {
   return text
     .split("\n\n")
-    .map(
-      (section) =>
-        NOTICE_SECTIONS.find(([pattern]) => pattern.test(section.trim()))?.[1] ?? section,
-    )
-    .filter((section) => section.trim())
+    .filter((section) => {
+      const trimmed = section.trim();
+      return Boolean(trimmed) && !REMOVED_SUBSCRIPTION_SECTION_RE.test(trimmed);
+    })
     .join("\n\n")
     .trim();
+}
+
+export function formatThreadMessageText(
+  message: Pick<ThreadMessage, "event" | "text">,
+  translator: Translator = i18n(),
+): string {
+  if (message.event === "message") return message.text;
+  return message.text
+    .split("\n\n")
+    .map((section) =>
+      UNKNOWN_STATUS_SECTION_RE.test(section.trim())
+        ? translator.t("timeline.notice.unknownStatus")
+        : section,
+    )
+    .join("\n\n");
 }
 
 export function toThreadMessage(

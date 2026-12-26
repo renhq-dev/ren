@@ -1,3 +1,5 @@
+import { t } from "../i18n/runtime";
+
 export interface AudioCaptureHandlers {
   onSamples: (samples: Float32Array, sampleRate: number) => void;
   onEnded: () => void;
@@ -107,15 +109,15 @@ export function canDictate(env: CaptureEnvironment = window): boolean {
 export function describeMicrophoneError(err: unknown): string {
   const { name, message } = err instanceof Error ? err : { name: "", message: String(err) };
   if (name === "NotAllowedError" || name === "SecurityError") {
-    return "Microphone access is blocked. Allow it for this site in your browser settings, then try again.";
+    return t("composer.voice.micBlocked");
   }
   if (name === "NotFoundError" || name === "OverconstrainedError") {
-    return "No microphone found. Connect one, then try again.";
+    return t("composer.voice.micNotFound");
   }
   if (name === "NotReadableError" || name === "AbortError") {
-    return "The microphone couldn't start. Close other apps using it, then try again.";
+    return t("composer.voice.micInUse");
   }
-  return message || "The microphone couldn't start.";
+  return message || t("composer.voice.micStartFailed");
 }
 
 function stopTracks(stream: MediaStream): void {

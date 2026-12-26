@@ -14,6 +14,7 @@ import {
   type ToggleOption,
 } from "../../lib/harnesses/options";
 import { bindObserver } from "../../lib/interaction/reactive";
+import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import { MENU_ITEM_FIRST, SELECTED_OPTION_FIRST } from "../../lib/interaction/menuKeys";
 import {
@@ -235,7 +236,9 @@ function ToggleButton(props: {
       data-labeled={labeled() ? "" : undefined}
       aria-label={props.option.label}
       data-tooltip={props.option.label}
-      data-tooltip-detail={labeled() ? undefined : props.on ? "On" : "Off"}
+      data-tooltip-detail={
+        labeled() ? undefined : props.on ? t("composer.options.on") : t("composer.options.off")
+      }
       data-tooltip-overflow={labeled() ? "true" : undefined}
     >
       <Show
@@ -262,7 +265,9 @@ function SelectButton(props: {
   const choice = () => activeChoiceLabel(props.option, props.values, props.defaults);
   const current = () => {
     const resolved = value();
-    return props.option.choices.find((c) => c.value === resolved)?.label ?? "Default";
+    return (
+      props.option.choices.find((c) => c.value === resolved)?.label ?? t("composer.options.default")
+    );
   };
   const label = () => choice() ?? (hasOptionIcon(props.option) ? null : props.option.label);
   return (
@@ -278,7 +283,10 @@ function SelectButton(props: {
       open={props.open}
       onOpenChange={props.onOpenChange}
       data-labeled={label() ? "" : undefined}
-      aria-label={`${props.option.label}: ${current()}`}
+      aria-label={t("composer.options.optionValue", {
+        label: props.option.label,
+        value: current(),
+      })}
       data-tooltip={!label() || choice() ? props.option.label : current()}
       data-tooltip-detail={!label() ? current() : undefined}
       data-tooltip-overflow-text={label() && !choice() ? props.option.label : undefined}
@@ -382,7 +390,10 @@ export function OptionsPicker(props: OptionsPickerProps) {
   const activeCount = createMemo(() =>
     countActiveOptions(props.options, props.values, props.defaults),
   );
-  const summary = () => (activeCount() > 0 ? `${activeCount()} on` : "Default");
+  const summary = () =>
+    activeCount() > 0
+      ? t("composer.options.activeCount", { count: activeCount() })
+      : t("composer.options.default");
   const slow = createDelayedPending(() => props.pending, PANE_LOADING_DELAY_MS);
   const applyingSlow = createDelayedPending(
     () => props.applying.length > 0,
@@ -407,20 +418,20 @@ export function OptionsPicker(props: OptionsPickerProps) {
         pending={applyingSlow()}
         open={props.open}
         onOpenChange={props.onOpenChange}
-        aria-label={`Options: ${summary()}`}
-        data-tooltip="Options"
+        aria-label={t("composer.options.summaryAria", { summary: summary() })}
+        data-tooltip={t("composer.options.title")}
         data-tooltip-detail={summary()}
         initialFocus={MENU_ITEM_FIRST}
         instantOpen
         popoverClass={picker.popover}
         popoverRole="dialog"
-        popoverLabel="Options"
+        popoverLabel={t("composer.options.title")}
         trigger={<SlidersHorizontal size={16} strokeWidth={1.85} />}
       >
         <div class={list.headingRow}>
-          <div class={list.heading}>Options</div>
+          <div class={list.heading}>{t("composer.options.title")}</div>
           <Show when={slow()}>
-            <DelayedSpinner size={14} label="Loading options" shown />
+            <DelayedSpinner size={14} label={t("composer.toolbar.loadingOptions")} shown />
           </Show>
         </div>
         <div

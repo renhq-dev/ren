@@ -4,11 +4,7 @@ import type { RenAgentQueueItem } from "@ren/client";
 import { findArrivals, planLiveLanding } from "../timeline/arrivals";
 import { imageAttachment, pdfUpload } from "../../test/attachments.fixtures";
 import { imagePreviewRefs } from "./images";
-import {
-  createOptimisticStore,
-  PROMOTE_HANDOFF_DELAY_MS,
-  QUEUE_NOT_FOUND_ERROR,
-} from "./optimistic";
+import { createOptimisticStore, PROMOTE_HANDOFF_DELAY_MS, queueNotFoundError } from "./optimistic";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { landsAsUserMessage } from "./queue";
 import { createThreadQueue } from "./threadQueue";
@@ -342,7 +338,7 @@ describe("send now", () => {
     expect(promote(queueItem("m1")).refuse("not_found")).toEqual({
       accepted: false,
       rolledBack: true,
-      error: QUEUE_NOT_FOUND_ERROR,
+      error: queueNotFoundError(),
     });
     expect(promote(queueItem("m1"), 0).fail("offline")).toEqual({
       accepted: false,

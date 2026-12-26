@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, Match, on, onCleanup, Switch } 
 import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
 import WifiOff from "lucide-solid/icons/wifi-off";
 import { errorText } from "../../lib/errorText";
+import { t } from "../../lib/i18n/runtime";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import type { HostScope } from "../../lib/harnesses/hostScope";
 import type { DaemonConnState } from "../../lib/daemon/daemon";
@@ -41,7 +42,7 @@ export interface ThreadPeekViewProps {
 }
 
 const noop = () => {};
-const reject = () => Promise.reject(new Error("Read-only"));
+const reject = () => Promise.reject(new Error(t("thread.peek.readOnly")));
 
 function ArchivedStage(props: {
   thread: RenAgent;
@@ -64,13 +65,13 @@ function ArchivedStage(props: {
   };
   return (
     <MessagePane
-      title={error() ? "Couldn't restore thread" : "Archived thread"}
-      detail={error() ?? "Restore it to read its messages and open it again."}
+      title={error() ? t("thread.peek.restoreErrorTitle") : t("threads.link.archived")}
+      detail={error() ?? t("thread.peek.archivedDetail")}
       error={Boolean(error())}
     >
       <PaneAction disabled={restoring() || !props.connected} onClick={() => void restore()}>
-        <BusyLabel busy={restoring()} label="Restoring thread">
-          Restore thread
+        <BusyLabel busy={restoring()} label={t("thread.peek.restoring")}>
+          {t("thread.peek.restore")}
         </BusyLabel>
       </PaneAction>
     </MessagePane>
@@ -106,7 +107,7 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
   const promptEmpty = createMemo(() => promptPresence.value() === null && !respondError());
   const peekScrollLabel = createMemo(() => {
     const title = live()?.title?.trim();
-    return title ? `Messages in ${title}` : "Thread messages";
+    return title ? t("thread.peek.messagesIn", { title }) : t("timeline.scroll.defaultLabel");
   });
   const [atBottom, setAtBottom] = createSignal(true);
   let transcriptEl!: HTMLDivElement;
@@ -127,10 +128,7 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
     <div class={styles.body} data-peek-body="">
       <Switch
         fallback={
-          <MessagePane
-            title="Unknown thread"
-            detail="It may have been deleted, or it belongs to another host."
-          />
+          <MessagePane title={t("threads.link.unknown")} detail={t("thread.peek.unknownDetail")} />
         }
       >
         <Match when={!live() && props.scope.offlineNotice()}>
@@ -138,7 +136,7 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
             <MessagePane
               icon={<WifiOff size={18} strokeWidth={1.85} aria-hidden="true" />}
               title={offline()}
-              detail="This thread will load once the host reconnects."
+              detail={t("thread.peek.offlineDetail")}
             />
           )}
         </Match>
@@ -216,7 +214,7 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
           )}
         </Match>
         <Match when={props.lookupPending}>
-          <LoadingPane label="Loading thread" />
+          <LoadingPane label={t("threads.link.loading")} />
         </Match>
       </Switch>
     </div>
