@@ -40,10 +40,24 @@ jobs:
       - run: pnpm run verify
       - run: pnpm run test
       - run: pnpm run test:scripts
-      - run: pnpm run a11y -- --built
+
+  a11y:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/4", "2/4", "3/4", "4/4"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm run build:daemon
+      - run: pnpm run a11y -- --built --shard ${{ matrix.shard }} --concurrency 1
 
   macos-release:
-    needs: check
+    needs: [check, a11y]
     runs-on: xcode-27
     environment: release
     permissions:
