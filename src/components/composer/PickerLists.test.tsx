@@ -146,4 +146,108 @@ describe("picker lists", () => {
     const options = [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];
     expect(document.activeElement).toBe(options[1]);
   });
+
+  it("preserves option DOM nodes and keyboard focus when PermissionsPicker receives fresh option objects", () => {
+    const onChange = vi.fn();
+    const [permissions, setPermissions] = createSignal([
+      { id: "ask", label: "Ask", description: "Confirm edits" },
+      { id: "edit", label: "Edit", description: "Auto-approve edits" },
+      { id: "full", label: "Full access", description: "Run without asking" },
+    ]);
+    dispose = render(
+      () => (
+        <PermissionsPicker
+          permissions={permissions()}
+          value="ask"
+          unresolved={false}
+          currentPermissionId="ask"
+          note={null}
+          onChange={onChange}
+          disabled={false}
+          open
+          onOpenChange={() => {}}
+        />
+      ),
+      document.body,
+    );
+
+    const before = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="listbox"] [role="option"]'),
+    ];
+    const editBtn = must(before[1], "edit option");
+    editBtn.focus();
+    expect(document.activeElement).toBe(editBtn);
+
+    setPermissions([
+      { id: "ask", label: "Ask", description: "Confirm edits" },
+      { id: "edit", label: "Edit", description: "Auto-approve edits (updated)" },
+      { id: "full", label: "Full access", description: "Run without asking" },
+    ]);
+
+    const after = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="listbox"] [role="option"]'),
+    ];
+    expect(after[0]).toBe(before[0]);
+    expect(after[1]).toBe(editBtn);
+    expect(after[2]).toBe(before[2]);
+    expect(document.activeElement).toBe(editBtn);
+    expect(editBtn.textContent).toContain("Auto-approve edits (updated)");
+
+    editBtn.click();
+    expect(onChange).toHaveBeenCalledWith("edit");
+  });
+
+  it("preserves option DOM nodes and keyboard focus when ReasoningPicker receives fresh model entries", () => {
+    const onChange = vi.fn();
+    const [model, setModel] = createSignal({
+      id: "opus",
+      label: "Opus",
+      thinkingOptions: [
+        { id: "low", label: "Low" },
+        { id: "medium", label: "Medium" },
+        { id: "high", label: "High" },
+      ],
+    });
+    dispose = render(
+      () => (
+        <ReasoningPicker
+          activeModel={model()}
+          value="low"
+          onChange={onChange}
+          disabled={false}
+          open
+          onOpenChange={() => {}}
+        />
+      ),
+      document.body,
+    );
+
+    const before = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="listbox"] [role="option"]'),
+    ];
+    const highBtn = must(before[2], "high option");
+    highBtn.focus();
+    expect(document.activeElement).toBe(highBtn);
+
+    setModel({
+      id: "opus",
+      label: "Opus",
+      thinkingOptions: [
+        { id: "low", label: "Low" },
+        { id: "medium", label: "Medium" },
+        { id: "high", label: "High" },
+      ],
+    });
+
+    const after = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="listbox"] [role="option"]'),
+    ];
+    expect(after[0]).toBe(before[0]);
+    expect(after[1]).toBe(before[1]);
+    expect(after[2]).toBe(highBtn);
+    expect(document.activeElement).toBe(highBtn);
+
+    highBtn.click();
+    expect(onChange).toHaveBeenCalledWith("high");
+  });
 });

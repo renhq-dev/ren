@@ -23,6 +23,17 @@ export function formatGitCount(count: number, translator: Translator = i18n()): 
   return translator.format.number(count);
 }
 
+export function diffStructureKey(files: readonly LocationDiffFile[]): string {
+  return files
+    .map((file) => [file.path, file.status === "binary" ? 1 : 0].join("\0"))
+    .sort()
+    .join("\n");
+}
+
+export function isGitPendingRefreshElement(node: EventTarget | null): boolean {
+  return node instanceof HTMLElement && node.hasAttribute("data-git-pending-refresh");
+}
+
 export function formatFileCount(count: number, translator: Translator = i18n()): string {
   return translator.t("format.git.fileCount", { count });
 }

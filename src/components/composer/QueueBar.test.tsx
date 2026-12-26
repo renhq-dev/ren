@@ -842,4 +842,40 @@ describe("QueueBar held-Enter, remove failure focus, and narrow row menu arm ann
     expect(leakedComposerEnter.defaultPrevented).toBe(true);
     window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
   });
+
+  it("keeps Send now and Edit slots mounted and disabled when the lead item enters dispatching", () => {
+    const [items, setItems] = createSignal<RenAgentQueueItem[]>([item("q1"), item("q2")]);
+    dispose = render(
+      () => (
+        <QueueBar
+          client={null}
+          clientEpoch={1}
+          threadId="t1"
+          threads={[]}
+          connState="connected"
+          queue={queueOf(items)}
+        />
+      ),
+      document.body,
+    );
+
+    const leadCard = () => document.body.querySelector<HTMLElement>('[data-flip-key="q1"]')!;
+    const actionKinds = () =>
+      [...leadCard().querySelectorAll<HTMLButtonElement>("[data-queue-action]")].map(
+        (btn) => btn.dataset.queueAction,
+      );
+    const sendBtn = leadCard().querySelector<HTMLButtonElement>('[data-queue-action="send-now"]')!;
+    const editBtn = leadCard().querySelector<HTMLButtonElement>('[data-queue-action="edit"]')!;
+    expect(actionKinds()).toEqual(["edit", "send-now", "remove", "menu"]);
+    expect(sendBtn.getAttribute("aria-busy")).toBeNull();
+
+    setItems([{ ...item("q1"), state: "dispatching" }, item("q2")]);
+
+    expect(actionKinds()).toEqual(["edit", "send-now", "remove", "menu"]);
+    expect(leadCard().querySelector('[data-queue-action="send-now"]')).toBe(sendBtn);
+    expect(leadCard().querySelector('[data-queue-action="edit"]')).toBe(editBtn);
+    expect(sendBtn.getAttribute("aria-busy")).toBe("true");
+    expect(sendBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(editBtn.getAttribute("aria-disabled")).toBe("true");
+  });
 });

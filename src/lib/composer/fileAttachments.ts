@@ -1,5 +1,6 @@
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
+import { isVideoPath } from "../links";
 import { readImagePreview, type ImageAttachment, type UploadedFileAttachment } from "./images";
 import type { RenDaemonClient } from "../daemon/daemon";
 import type { QueueAttachment } from "./queue";
@@ -12,6 +13,15 @@ export interface PendingFileUpload {
   fileName: string;
   mimeType: string;
   size: number;
+  order?: number;
+}
+
+export type FileAttachmentEntry =
+  | { kind: "attachment"; attachment: QueueAttachment }
+  | { kind: "upload"; upload: PendingFileUpload };
+
+export function isVideoUpload(upload: Pick<PendingFileUpload, "fileName" | "mimeType">): boolean {
+  return upload.mimeType.toLowerCase().startsWith("video/") || isVideoPath(upload.fileName);
 }
 
 export interface FileDraft {
@@ -61,12 +71,18 @@ function addDraftError(draft: FileDraft, message: string): FileDraft {
   return { ...draft, error: draft.error ? `${draft.error}; ${message}` : message };
 }
 
+let nextUploadOrder = 0;
+const attachmentOrder = new WeakMap<QueueAttachment, number>();
+
 export function startUploads(
   draft: FileDraft,
   uploads: readonly PendingFileUpload[],
   error: string | null = null,
 ): FileDraft {
-  return { ...draft, uploads: [...draft.uploads, ...uploads], error };
+  const stamped = uploads.map((upload) =>
+    upload.order !== undefined ? upload : { ...upload, order: ++nextUploadOrder },
+  );
+  return { ...draft, uploads: [...draft.uploads, ...stamped], error };
 }
 
 export function cancelUpload(draft: FileDraft, uploadId: string): FileDraft {
@@ -84,11 +100,64 @@ export function settleUpload(
   uploadId: string,
   result: { attachment: QueueAttachment } | { error: string },
 ): FileDraft {
-  if (!isUploadPending(draft, uploadId)) return draft;
+  const upload = draft.uploads.find((u) => u.id === uploadId);
+  if (!upload) return draft;
   const next = cancelUpload(draft, uploadId);
   if ("error" in result) return addDraftError(next, result.error);
   settledUploads.add(result.attachment);
+  const order = upload.order;
+  if (order !== undefined) {
+    attachmentOrder.set(result.attachment, order);
+    const attachments = [...next.attachments];
+    const insertAt = attachments.findIndex((existing) => {
+      const existingOrder = attachmentOrder.get(existing);
+      return existingOrder !== undefined && existingOrder > order;
+    });
+    if (insertAt === -1) attachments.push(result.attachment);
+    else attachments.splice(insertAt, 0, result.attachment);
+    return { ...next, attachments };
+  }
   return { ...next, attachments: [...next.attachments, result.attachment] };
+}
+
+export function fileAttachmentEntryKey(
+  entry: FileAttachmentEntry,
+  keyForAttachment: (attachment: QueueAttachment) => string,
+): string {
+  return entry.kind === "upload"
+    ? ["upload", entry.upload.id].join(":")
+    : keyForAttachment(entry.attachment);
+}
+
+export function orderFileEntries(
+  attachments: readonly QueueAttachment[],
+  uploads: readonly PendingFileUpload[],
+): FileAttachmentEntry[] {
+  if (uploads.length === 0) {
+    return attachments.map((attachment) => ({ kind: "attachment", attachment }));
+  }
+  if (attachments.length === 0) {
+    return uploads.map((upload) => ({ kind: "upload", upload }));
+  }
+  const tagged: Array<{
+    entry: FileAttachmentEntry;
+    order: number;
+    seq: number;
+  }> = [];
+  let seq = 0;
+  let highWater = 0;
+  for (const attachment of attachments) {
+    const recorded = attachmentOrder.get(attachment);
+    const order = recorded ?? highWater;
+    if (recorded !== undefined && recorded > highWater) highWater = recorded;
+    tagged.push({ entry: { kind: "attachment", attachment }, order, seq: seq++ });
+  }
+  for (const upload of uploads) {
+    const order = upload.order ?? Number.MAX_SAFE_INTEGER;
+    tagged.push({ entry: { kind: "upload", upload }, order, seq: seq++ });
+  }
+  tagged.sort((a, b) => a.order - b.order || a.seq - b.seq);
+  return tagged.map((item) => item.entry);
 }
 
 export function startImages(draft: FileDraft, images: readonly ImageAttachment[]): FileDraft {

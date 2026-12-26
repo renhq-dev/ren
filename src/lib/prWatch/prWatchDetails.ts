@@ -140,9 +140,7 @@ export function prWatchRows(
       });
     }
   }
-  return rows.sort(
-    (a, b) => a.rank - b.rank || a.number - b.number || a.repo.localeCompare(b.repo),
-  );
+  return rows.sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number);
 }
 
 const PR_WATCH_WORK_PREFIX = "daemon:change-request-watch:";

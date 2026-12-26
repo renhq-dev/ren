@@ -1,10 +1,11 @@
-import { createEffect, createMemo, For, Show } from "solid-js";
+import { createEffect, createMemo, Show } from "solid-js";
 import {
   formatReasoningLabel,
   resolveReasoningGaugeAngle,
   type ModelOption,
 } from "../../lib/harnesses/models";
 import { t } from "../../lib/i18n/runtime";
+import { Keyed } from "../../lib/keyed";
 import rows from "../ui/MenuRows.module.css";
 import list from "../ui/PickerList.module.css";
 import { PickerList, PickerOption } from "../ui/PickerList";
@@ -90,22 +91,24 @@ export function ReasoningPicker(props: ReasoningPickerProps) {
       >
         <div class={list.heading}>{t("composer.reasoning.title")}</div>
         <PickerList label={t("composer.reasoning.select")}>
-          <For each={options()}>
+          <Keyed each={options()} by={(opt) => opt.id}>
             {(opt) => (
               <PickerOption
-                selected={opt.id === props.value}
+                selected={opt().id === props.value}
                 onPick={() => {
                   props.onOpenChange(false);
-                  props.onChange(opt.id);
+                  props.onChange(opt().id);
                 }}
               >
                 <div class={rows.rowLeft}>
-                  <ReasoningIcon angle={resolveReasoningGaugeAngle(opt.id, options())} />
-                  <span class={list.optionLabel}>{formatReasoningLabel(opt.label) || opt.id}</span>
+                  <ReasoningIcon angle={resolveReasoningGaugeAngle(opt().id, options())} />
+                  <span class={list.optionLabel}>
+                    {formatReasoningLabel(opt().label) || opt().id}
+                  </span>
                 </div>
               </PickerOption>
             )}
-          </For>
+          </Keyed>
         </PickerList>
       </Picker>
     </Show>

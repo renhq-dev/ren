@@ -45,6 +45,24 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 
+.refreshBtn {
+  flex-shrink: 0;
+  color: var(--accent-text);
+}
+
+.mobileRefreshFooter {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-2);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.mobileRefreshBtn {
+  color: var(--accent-text);
+}
+
 .viewPopover {
   z-index: var(--z-menu);
   width: 244px;

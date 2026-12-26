@@ -21,10 +21,17 @@ import {
   resolveTreeScope,
   treeStructureSignature,
 } from "../../lib/git/fileTree";
-import { formatFileCount, gitBack, gitDepth, summarizeDiffFiles } from "../../lib/git/locationDiff";
+import {
+  formatFileCount,
+  gitBack,
+  gitDepth,
+  isGitPendingRefreshElement,
+  summarizeDiffFiles,
+} from "../../lib/git/locationDiff";
 import {
   baseName,
   bindGitHistoryFile,
+  commitsStructureKey,
   findCommitFile,
   groupCommits,
   resolveCommitSelection,
@@ -84,10 +91,74 @@ const commitFileTag = (file: CommitFile) => {
 export function createCommitsState(props: GitViewProps) {
   const frames = createAnimationFrames();
   const active = () => props.view.tab === "commits";
-  const groups = createMemo(() => groupCommits(props.history.commits() ?? []));
+  const [railPointerInside, setRailPointerInside] = createSignal(false);
+  const [railFocusInside, setRailFocusInside] = createSignal(false);
+  const [applyVersion, setApplyVersion] = createSignal(0);
+  const railEngaged = createMemo(() => railPointerInside() || railFocusInside());
+  const heldHistory = createMemo<{
+    commits: readonly GitCommit[] | null;
+    baseRef: string | null;
+    structure: string;
+    appliedVersion: number;
+    pending: boolean;
+  }>(
+    (prev) => {
+      const liveCommits = props.history.commits();
+      const liveBaseRef = props.history.baseRef();
+      const version = applyVersion();
+      const engaged = railEngaged();
+      const liveStructure = commitsStructureKey(liveCommits, liveBaseRef);
+
+      if (
+        !engaged ||
+        liveCommits === null ||
+        prev.commits === null ||
+        prev.commits.length === 0 ||
+        prev.appliedVersion !== version
+      ) {
+        return {
+          commits: liveCommits,
+          baseRef: liveBaseRef,
+          structure: liveStructure,
+          appliedVersion: version,
+          pending: false,
+        };
+      }
+
+      if (liveStructure === prev.structure) {
+        return {
+          commits: liveCommits,
+          baseRef: liveBaseRef,
+          structure: liveStructure,
+          appliedVersion: version,
+          pending: false,
+        };
+      }
+
+      const liveBySha = new Map(liveCommits.map((commit) => [commit.sha, commit]));
+      const refreshed = prev.commits.map((commit) => liveBySha.get(commit.sha) ?? commit);
+      return {
+        commits: refreshed,
+        baseRef: prev.baseRef,
+        structure: prev.structure,
+        appliedVersion: version,
+        pending: true,
+      };
+    },
+    {
+      commits: null,
+      baseRef: null,
+      structure: "",
+      appliedVersion: 0,
+      pending: false,
+    },
+  );
+  const shownCommits = createMemo(() => heldHistory().commits);
+  const shownBaseRef = createMemo(() => heldHistory().baseRef);
+  const groups = createMemo(() => groupCommits(shownCommits() ?? []));
   const selection = createMemo(() =>
     resolveCommitSelection(
-      props.history.commits(),
+      shownCommits(),
       props.view,
       props.isMobile,
       diffOrderMode(),
@@ -115,9 +186,16 @@ export function createCommitsState(props: GitViewProps) {
   const files = () => selection().files;
   const single = createMemo(() => selection().single);
   const depth = createMemo(() => gitDepth(props.view, props.isMobile, single()));
+  bindObserver(
+    () => !active() || (props.isMobile && depth() > 0),
+    () => {
+      setRailPointerInside(false);
+      setRailFocusInside(false);
+    },
+  );
   const overviewDepth = createMemo(() => (props.isMobile ? depth() - 1 : depth()));
   const overviewShown = createMemo(() => overviewDepth() === 0 && path() === null);
-  const listed = createMemo(() => (props.history.commits()?.length ?? 0) > 0);
+  const listed = createMemo(() => (shownCommits()?.length ?? 0) > 0);
   const railHidden = createMemo(() => depth() > 0 || !listed());
   const stageHidden = createMemo(() => depth() === 0 && listed());
   const [stageEl, setStageEl] = createSignal<HTMLElement>();
@@ -129,7 +207,7 @@ export function createCommitsState(props: GitViewProps) {
   const fileMeta = createMemo(() => {
     const sha = commit()?.sha;
     const shown = path();
-    return findCommitFile(props.history.commits(), sha && shown ? { sha, path: shown } : null);
+    return findCommitFile(shownCommits(), sha && shown ? { sha, path: shown } : null);
   });
   const expectedFile = createMemo(() => {
     const meta = fileMeta();
@@ -185,7 +263,12 @@ export function createCommitsState(props: GitViewProps) {
   };
   const back = () => props.onViewChange(gitBack(props.view, props.isMobile, single()));
 
+  const hasPendingCommits = createMemo(() => heldHistory().pending);
+  const applyPendingCommits = () => setApplyVersion((v) => v + 1);
+
   return {
+    shownCommits,
+    shownBaseRef,
     groups,
     selection,
     commit,
@@ -211,6 +294,10 @@ export function createCommitsState(props: GitViewProps) {
     pickFile,
     step,
     back,
+    hasPendingCommits,
+    applyPendingCommits,
+    setRailPointerInside,
+    setRailFocusInside,
   };
 }
 
@@ -461,8 +548,20 @@ export function CommitsRail(props: CommitsPaneProps) {
           attachHoverGlide(el, { rows: `.${styles.row}` });
         }}
         class={styles.list}
+        onPointerEnter={(e) => {
+          if (e.pointerType !== "touch") props.state.setRailPointerInside(true);
+        }}
+        onPointerLeave={() => props.state.setRailPointerInside(false)}
+        onFocusIn={() => props.state.setRailFocusInside(true)}
+        onFocusOut={(e) => {
+          const next = e.relatedTarget;
+          if (isGitPendingRefreshElement(next)) return;
+          if (!(next instanceof Node) || !listEl?.contains(next)) {
+            props.state.setRailFocusInside(false);
+          }
+        }}
       >
-        <Show when={props.history.baseRef() && props.state.groups().own.length === 0}>
+        <Show when={props.state.shownBaseRef() && props.state.groups().own.length === 0}>
           <div class={styles.groupList}>
             <SectionHeader class={styles.group}>{t("git.commits.thisBranchGroup")}</SectionHeader>
             <div class={styles.note}>{t("git.commits.emptyBranch")}</div>
@@ -489,7 +588,7 @@ export function CommitsRail(props: CommitsPaneProps) {
               role="group"
               aria-label={t("git.commits.thisBranchGroup")}
             >
-              <Show when={props.history.baseRef()}>
+              <Show when={props.state.shownBaseRef()}>
                 <SectionHeader class={styles.group} aria-hidden="true">
                   {t("git.commits.thisBranchGroup")}
                 </SectionHeader>
@@ -501,7 +600,7 @@ export function CommitsRail(props: CommitsPaneProps) {
           </Show>
           <Show when={props.state.groups().base.length > 0}>
             <div class={styles.groupList} role="group" aria-label={t("git.commits.baseGroup")}>
-              <Show when={props.history.baseRef()}>
+              <Show when={props.state.shownBaseRef()}>
                 {(ref) => (
                   <SectionHeader class={styles.group} aria-hidden="true" meta={baseName(ref())}>
                     {t("git.commits.baseGroup")}
@@ -706,7 +805,7 @@ export function CommitsStage(props: CommitsPaneProps) {
 
   return (
     <Show
-      when={props.history.commits()}
+      when={props.state.shownCommits()}
       fallback={
         <Show
           when={props.history.error()}

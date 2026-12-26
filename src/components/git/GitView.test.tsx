@@ -380,6 +380,8 @@ describe("GitView changes pane", () => {
     const row = (key: string) =>
       host.querySelector<HTMLElement>(`[aria-label="Changed files"] [data-key="${key}"]`)!;
 
+    const refreshBtn = () => host.querySelector<HTMLButtonElement>("[data-git-pending-refresh]")!;
+
     row("src/b.ts").click();
     row("src/b.ts").focus();
     expect(document.activeElement).toBe(row("src/b.ts"));
@@ -390,6 +392,9 @@ describe("GitView changes pane", () => {
       fixtureFile("src/c.ts"),
       fixtureFile("README.md"),
     ]);
+    expect(host.querySelectorAll('[aria-label="Changed files"] > [role="group"]')).toHaveLength(0);
+    expect(refreshBtn()).not.toBeNull();
+    refreshBtn().click();
     expect(host.querySelectorAll('[aria-label="Changed files"] > [role="group"]')).toHaveLength(2);
     expect(document.activeElement).toBe(row("src/b.ts"));
 
@@ -400,6 +405,8 @@ describe("GitView changes pane", () => {
     expect(stageTitle().textContent).toBe("src/c.ts+2−12 additions, 1 deletion");
 
     setUncommitted([fixtureFile("src/a.ts"), fixtureFile("src/b.ts"), fixtureFile("src/c.ts")]);
+    expect(host.querySelectorAll('[aria-label="Changed files"] > [role="group"]')).toHaveLength(2);
+    refreshBtn().click();
     expect(host.querySelectorAll('[aria-label="Changed files"] > [role="group"]')).toHaveLength(0);
     expect(document.activeElement).toBe(row("src/c.ts"));
 
@@ -409,6 +416,7 @@ describe("GitView changes pane", () => {
       fixtureFile("src/c.ts"),
       fixtureFile("README.md"),
     ]);
+    refreshBtn().click();
     const viewTrigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
     viewTrigger.focus();
     viewTrigger.click();
@@ -456,6 +464,8 @@ describe("GitView changes pane", () => {
     const row = (key: string) =>
       host.querySelector<HTMLElement>(`[aria-label="Changed files"] [data-key="${key}"]`)!;
 
+    const refreshBtn = () => host.querySelector<HTMLButtonElement>("[data-git-pending-refresh]")!;
+
     row("src/lib/b.ts").click();
     row("src/lib/b.ts").focus();
     expect(document.activeElement).toBe(row("src/lib/b.ts"));
@@ -466,6 +476,8 @@ describe("GitView changes pane", () => {
       fixtureFile("src/c.ts"),
       fixtureFile("README.md"),
     ]);
+    expect(host.querySelector('[data-key="d:core:src"]')).toBeNull();
+    refreshBtn().click();
     expect(document.activeElement).toBe(row("src/lib/b.ts"));
 
     row("d:core:src").click();
@@ -475,9 +487,11 @@ describe("GitView changes pane", () => {
       fixtureFile("src/lib/b.ts"),
       fixtureFile("src/c.ts"),
     ]);
+    refreshBtn().click();
     expect(row("d:core:src").getAttribute("aria-expanded")).toBe("false");
 
     setUncommitted([fixtureFile("src/lib/a.ts"), fixtureFile("src/lib/b.ts")]);
+    refreshBtn().click();
     row("src/lib/b.ts").click();
     row("src/lib/b.ts").focus();
     expect(document.activeElement).toBe(row("src/lib/b.ts"));
@@ -486,6 +500,7 @@ describe("GitView changes pane", () => {
       fixtureFile("src/lib/b.ts"),
       fixtureFile("src/c.ts"),
     ]);
+    refreshBtn().click();
     expect(row("d:core:src").getAttribute("aria-expanded")).toBe("true");
     expect(document.activeElement).toBe(row("src/lib/b.ts"));
     row("src/lib/b.ts").dispatchEvent(
@@ -508,6 +523,7 @@ describe("GitView changes pane", () => {
     expect(tabbable.map((el) => el.dataset.key)).toEqual(["src/lib/b.ts"]);
 
     setUncommitted([fixtureFile("src/a.ts"), fixtureFile("d:core:src")]);
+    if (host.querySelector("[data-git-pending-refresh]")) refreshBtn().click();
     expect(host.querySelector('[data-row-kind="folder"][data-key="d:core:src"]')).not.toBeNull();
     expect(host.querySelector('[data-row-kind="file"][data-key="d:core:src"]')).not.toBeNull();
     expect(host.querySelector('[data-row-kind="file"][data-key="src/a.ts"]')).not.toBeNull();
@@ -678,5 +694,79 @@ describe("GitView changes pane", () => {
     mount(files, null, true);
     const mobileFile = host.querySelector<HTMLButtonElement>('[data-key="src/a.ts"]')!;
     expect(mobileFile.getAttribute("aria-selected")).toBeNull();
+  });
+
+  it("holds structural observeDiff updates while ChangesRail is hovered or focused and applies on refresh or leave without dropping focus", async () => {
+    const [uncommitted, setUncommitted] = createSignal<readonly LocationDiffFile[]>([
+      fixtureFile("src/a.ts"),
+      fixtureFile("src/b.ts"),
+    ]);
+    const [view, setView] = createSignal<ChangesView>({ tab: "changes", path: null, sha: null });
+    const baseDiff = fixtureDiff({ uncommitted: [], branch: [], baseRef: null });
+    const liveDiff = {
+      ...baseDiff,
+      files: uncommitted,
+      uncommitted: { ...baseDiff.uncommitted, files: uncommitted },
+    };
+    dispose = render(
+      () => (
+        <GitView
+          view={view()}
+          diff={liveDiff}
+          history={fixtureHistory([])}
+          branch="feature"
+          ahead={0}
+          behind={0}
+          isMobile={false}
+          stageRef={() => {}}
+          onViewChange={setView}
+          onClose={() => {}}
+        />
+      ),
+      host,
+    );
+
+    const railList = host.querySelector<HTMLElement>(
+      '[aria-label="Changed files"]',
+    )!.parentElement!;
+    const fileKeys = () =>
+      [
+        ...host.querySelectorAll<HTMLElement>(
+          '[aria-label="Changed files"] [data-row-kind="file"]',
+        ),
+      ].map((el) => el.dataset.key);
+    const refreshBtn = () => host.querySelector<HTMLButtonElement>("[data-git-pending-refresh]");
+
+    expect(fileKeys()).toEqual(["src/a.ts", "src/b.ts"]);
+    expect(refreshBtn()).toBeNull();
+
+    railList.dispatchEvent(new Event("pointerenter"));
+    setUncommitted([
+      fixtureFile("src/a.ts"),
+      fixtureFile("src/b.ts"),
+      fixtureFile("src/c.ts"),
+      fixtureFile("README.md"),
+    ]);
+    expect(fileKeys()).toEqual(["src/a.ts", "src/b.ts"]);
+    expect(refreshBtn()).not.toBeNull();
+    expect(refreshBtn()!.closest('[aria-label="Changed files"]')).toBeNull();
+
+    railList.dispatchEvent(new Event("pointerleave"));
+    expect(fileKeys()).toEqual(["src/a.ts", "src/b.ts", "src/c.ts", "README.md"]);
+    expect(refreshBtn()).toBeNull();
+
+    const rowB = host.querySelector<HTMLElement>('[data-key="src/b.ts"]')!;
+    rowB.click();
+    rowB.focus();
+    setUncommitted([fixtureFile("src/b.ts"), fixtureFile("src/z.ts")]);
+    expect(fileKeys()).toEqual(["src/a.ts", "src/b.ts", "src/c.ts", "README.md"]);
+    const btn = refreshBtn()!;
+    expect(btn).not.toBeNull();
+    btn.focus();
+    btn.click();
+    await Promise.resolve();
+    expect(fileKeys()).toEqual(["src/b.ts", "src/z.ts"]);
+    expect(refreshBtn()).toBeNull();
+    expect(document.activeElement).toBe(host.querySelector<HTMLElement>('[data-key="src/b.ts"]'));
   });
 });

@@ -8,9 +8,6 @@
       "literal": 1,
       "template": 2
     },
-    "src/components/composer/ComposerAttachments.tsx": {
-      "literal": 2
-    },
     "src/components/composer/composerDictation.ts": {
       "literal": 2
     },

@@ -123,6 +123,14 @@ describe("harnessSubagentTracker & selection", () => {
         at("r2", "running", 4),
       ]).map((s) => s.id),
     ).toEqual(["r2", "r1", "old"]);
+    expect(
+      sortHarnessSubagents([
+        at("r1", "running", 2),
+        at("r2", "failed", 4),
+        at("tie-b", "running", 3),
+        at("tie-a", "failed", 3),
+      ]).map((s) => s.id),
+    ).toEqual(["r2", "tie-a", "tie-b", "r1"]);
   });
 });
 

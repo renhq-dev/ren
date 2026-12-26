@@ -109,9 +109,8 @@ export function selectHarnessSubagents(
 }
 
 export function sortHarnessSubagents(subs: readonly HarnessSubagentInfo[]): HarnessSubagentInfo[] {
-  const isSettled = (sub: HarnessSubagentInfo) => Number(sub.status !== "running");
   return subs.toSorted(
-    (a, b) => isSettled(a) - isSettled(b) || b.createdAt.localeCompare(a.createdAt),
+    (a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id),
   );
 }
 

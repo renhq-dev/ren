@@ -1,6 +1,12 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  settleUpload,
+  startUploads,
+  type FileDraft,
+  type PendingFileUpload,
+} from "../../lib/composer/fileAttachments";
 import { LOCAL_FILE_ORIGIN } from "../../lib/media/filePreview";
 import { collectLightboxGallery } from "../../lib/media/lightboxGallery";
 import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
@@ -54,7 +60,7 @@ describe("ComposerAttachments instructions chip", () => {
 });
 
 describe("ComposerAttachments uploads", () => {
-  it.each([1024, 5 * 1024 * 1024])("waits before calling a %i-byte upload slow", (size) => {
+  it.each([1024, 5 * 1024 * 1024])("waits before calling a %i-byte file upload slow", (size) => {
     vi.useFakeTimers();
     dispose = render(
       () => (
@@ -62,7 +68,7 @@ describe("ComposerAttachments uploads", () => {
           images={[]}
           imageAttachments={[]}
           fileAttachments={[]}
-          uploads={[{ id: "f1", fileName: "clip.mov", mimeType: "video/quicktime", size }]}
+          uploads={[{ id: "f1", fileName: "report.pdf", mimeType: "application/pdf", size }]}
           systemPrompt={null}
           systemPromptSource={null}
           instructions={null}
@@ -80,6 +86,153 @@ describe("ComposerAttachments uploads", () => {
     vi.advanceTimersByTime(1);
     expect(document.body.textContent).toContain("Uploading…");
     vi.useRealTimers();
+  });
+
+  it("renders uploading videos in the preview gallery before and after settle without mounting previews late", () => {
+    vi.useFakeTimers();
+    const pendingVideo: PendingFileUpload = {
+      id: "v1",
+      fileName: "clip.mov",
+      mimeType: "video/quicktime",
+      size: 2 * 1024 * 1024,
+    };
+    const pendingNote: PendingFileUpload = {
+      id: "n1",
+      fileName: "notes.txt",
+      mimeType: "text/plain",
+      size: 512,
+    };
+    let currentDraft = startUploads({ images: [], attachments: [], uploads: [], error: null }, [
+      pendingVideo,
+      pendingNote,
+    ]);
+    const [draft, setDraft] = createSignal<FileDraft>(currentDraft);
+
+    dispose = render(
+      () => (
+        <ComposerAttachments
+          images={draft().images}
+          imageAttachments={[]}
+          fileAttachments={draft().attachments}
+          uploads={draft().uploads}
+          systemPrompt={null}
+          systemPromptSource={null}
+          instructions={null}
+          removable
+          onRemoveImage={() => {}}
+          onRemoveAttachment={() => {}}
+          onCancelUpload={() => {}}
+          onClearSystemPrompt={() => {}}
+        />
+      ),
+      document.body,
+    );
+
+    const gallery = document.body.querySelector("[data-lightbox-gallery]")!;
+    expect(gallery).not.toBeNull();
+    const cancelVideo = gallery.querySelector<HTMLButtonElement>(
+      'button[aria-label="Cancel upload of clip.mov"]',
+    )!;
+    expect(cancelVideo).not.toBeNull();
+    const videoWrap = cancelVideo.parentElement!;
+    vi.advanceTimersByTime(ACTION_PENDING_DELAY_MS - 1);
+    expect(videoWrap.getAttribute("data-tooltip")).toBe("clip.mov");
+    vi.advanceTimersByTime(1);
+    expect(videoWrap.getAttribute("data-tooltip")).toBe("Uploading…");
+
+    const cancelNote = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label="Cancel upload of notes.txt"]',
+    )!;
+    expect(cancelNote.closest("[data-lightbox-gallery]")).toBeNull();
+
+    currentDraft = settleUpload(currentDraft, "v1", {
+      attachment: {
+        type: "uploaded_file",
+        id: "att-v1",
+        fileName: "clip.mov",
+        mimeType: "video/quicktime",
+        size: 2 * 1024 * 1024,
+        path: "/Users/me/clip.mov",
+      },
+    });
+    setDraft(currentDraft);
+
+    expect(document.body.querySelector("[data-lightbox-gallery]")).toBe(gallery);
+    expect(gallery.querySelector('button[aria-label="Play clip.mov"]')).not.toBeNull();
+    expect(document.body.querySelector('button[aria-label="Cancel upload of notes.txt"]')).toBe(
+      cancelNote,
+    );
+    vi.useRealTimers();
+  });
+
+  it("keeps file chip insertion order when a later upload settles before an earlier upload", () => {
+    let currentDraft = startUploads({ images: [], attachments: [], uploads: [], error: null }, [
+      { id: "u-a", fileName: "alpha.txt", mimeType: "text/plain", size: 100 },
+      { id: "u-b", fileName: "beta.txt", mimeType: "text/plain", size: 200 },
+    ]);
+    const [draft, setDraft] = createSignal<FileDraft>(currentDraft);
+
+    dispose = render(
+      () => (
+        <ComposerAttachments
+          images={draft().images}
+          imageAttachments={[]}
+          fileAttachments={draft().attachments}
+          uploads={draft().uploads}
+          systemPrompt={null}
+          systemPromptSource={null}
+          instructions={null}
+          removable
+          onRemoveImage={() => {}}
+          onRemoveAttachment={() => {}}
+          onCancelUpload={() => {}}
+          onClearSystemPrompt={() => {}}
+        />
+      ),
+      document.body,
+    );
+
+    const chipNames = () =>
+      [...document.body.querySelectorAll<HTMLElement>("[data-flip-key]")].map(
+        (el) => el.textContent?.split(" ")[0],
+      );
+    expect(chipNames()).toEqual(["alpha.txt", "beta.txt"]);
+
+    const cancelAlpha = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label="Cancel upload of alpha.txt"]',
+    )!;
+    cancelAlpha.focus();
+
+    currentDraft = settleUpload(currentDraft, "u-b", {
+      attachment: {
+        type: "uploaded_file",
+        id: "att-b",
+        fileName: "beta.txt",
+        mimeType: "text/plain",
+        size: 200,
+        path: "/tmp/beta.txt",
+      },
+    });
+    setDraft(currentDraft);
+
+    expect(chipNames()).toEqual(["alpha.txt", "beta.txt"]);
+    expect(document.body.querySelector('button[aria-label="Cancel upload of alpha.txt"]')).toBe(
+      cancelAlpha,
+    );
+    expect(document.activeElement).toBe(cancelAlpha);
+
+    currentDraft = settleUpload(currentDraft, "u-a", {
+      attachment: {
+        type: "uploaded_file",
+        id: "att-a",
+        fileName: "alpha.txt",
+        mimeType: "text/plain",
+        size: 100,
+        path: "/tmp/alpha.txt",
+      },
+    });
+    setDraft(currentDraft);
+    expect(chipNames()).toEqual(["alpha.txt", "beta.txt"]);
   });
 
   it("places Uploading… tooltip on the pointer-reachable image wrapper when upload is slow", () => {

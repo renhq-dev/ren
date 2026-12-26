@@ -17,6 +17,8 @@ export interface RightSidebarContentProps {
   newThreadOpen?: boolean | undefined;
   sameWorktreeThreads: readonly SidebarNode[];
   docked?: boolean;
+  freezeOrder?: boolean;
+  freezeResetKey?: string | number | undefined;
   showEmpty?: boolean;
   class: string | undefined;
   onOpenSubagent: (
@@ -63,6 +65,8 @@ export function RightSidebarContent(props: RightSidebarContentProps) {
         worktreeBase={worktreeBase()}
         draftTarget={draftTarget()}
         docked={props.docked}
+        freezeOrder={props.freezeOrder}
+        freezeResetKey={props.freezeResetKey}
         onOpenSubagent={props.onOpenSubagent}
         onSelectThread={props.onSelectThread}
         onPeekThread={props.onPeekThread}

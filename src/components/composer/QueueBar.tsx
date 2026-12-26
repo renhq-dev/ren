@@ -269,8 +269,13 @@ export function QueueBar(props: QueueBarProps) {
                           : undefined,
                     });
                   });
-                  const editable = () => !threadMessage() && !prWake() && canRoundTripEdit(item());
-                  const canSendNow = () => item().id === ctrl.leadId() && !isDispatching(item());
+                  const editable = () =>
+                    !threadMessage() &&
+                    !prWake() &&
+                    canRoundTripEdit(
+                      isDispatching(item()) ? { ...item(), state: "queued" } : item(),
+                    );
+                  const canSendNow = () => item().id === ctrl.leadId();
                   const hasText = () => item().text.trim().length > 0;
                   const attachments = createMemo(() => keyQueueAttachments(item().attachments));
                   return (
@@ -504,6 +509,7 @@ export function QueueBar(props: QueueBarProps) {
                               data-queue-action="send-now"
                               class={styles.action}
                               disabled={busy()}
+                              aria-busy={isDispatching(item()) || undefined}
                               onKeyDown={(e) => {
                                 blockRepeatedEnter(e);
                               }}

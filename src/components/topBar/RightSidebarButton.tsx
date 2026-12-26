@@ -41,6 +41,16 @@ const POPOVER_INITIAL_FOCUS = [FIRST_MENU_ITEM, '[role="dialog"][tabindex="-1"]'
 export function RightSidebarButton(props: RightSidebarButtonProps) {
   let triggerEl: HTMLButtonElement | undefined;
   const open = () => props.layout.barPopover() === "rightSidebar";
+  const openState = createMemo<{ open: boolean; session: number }>(
+    (prev) => {
+      const isOpen = open();
+      return {
+        open: isOpen,
+        session: isOpen && !prev.open ? prev.session + 1 : prev.session,
+      };
+    },
+    { open: false, session: 0 },
+  );
   const expanded = () => (props.onToggle ? Boolean(props.docked) : open());
   const subagentTree = createMemo(() =>
     props.thread ? (props.rightSidebar.activity.subagentTree?.() ?? null) : null,
@@ -115,6 +125,8 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
         held={props.held}
         newThreadOpen={props.newThreadOpen}
         sameWorktreeThreads={props.sameWorktreeThreads}
+        freezeOrder
+        freezeResetKey={openState().session}
         onOpenSubagent={(id, _row, byKeyboard, parentThreadId) =>
           batch(() => {
             if (byKeyboard) props.onOpenSubagent(id, triggerEl ?? null, true, parentThreadId);

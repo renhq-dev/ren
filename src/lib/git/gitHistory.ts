@@ -133,6 +133,15 @@ export function scrollRowIntoView(
   return true;
 }
 
+export function commitsStructureKey(
+  commits: readonly GitCommit[] | null,
+  baseRef: string | null,
+): string {
+  if (!commits) return "";
+  const items = commits.map((commit) => [commit.sha, commit.isOnBase ? 1 : 0].join(":")).join(",");
+  return [baseRef ?? "", items].join("\0");
+}
+
 export function groupCommits(commits: readonly GitCommit[]): {
   own: GitCommit[];
   base: GitCommit[];

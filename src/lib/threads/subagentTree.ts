@@ -5,7 +5,7 @@ import { readParentThreadId, threadDisplayName, type ThreadStatusKind } from "..
 import { getSidebarAncestorIds, sortSubagents, type SidebarNode } from "../sidebar/sidebar";
 import { sortHarnessSubagents } from "./harnessSubagents";
 
-type SubagentTreeEntry =
+export type SubagentTreeEntry =
   | {
       kind: "thread";
       key: string;
@@ -33,7 +33,7 @@ interface ArchivedSubagentTreeEntry {
   hostLabel: string | null;
 }
 
-type CompletedSubagentTreeEntry = HarnessSubagentTreeEntry | ArchivedSubagentTreeEntry;
+export type CompletedSubagentTreeEntry = HarnessSubagentTreeEntry | ArchivedSubagentTreeEntry;
 
 export interface SubagentTreeModel {
   rootId: string | null;
@@ -75,6 +75,23 @@ function compareCompletedNewestFirst(
     return bMs - aMs;
   }
   return bTime.localeCompare(aTime) || a.key.localeCompare(b.key);
+}
+
+export function refreshPinnedSubagentEntries(
+  pinned: readonly SubagentTreeEntry[],
+  completed: readonly CompletedSubagentTreeEntry[],
+): readonly SubagentTreeEntry[] {
+  if (pinned.length === 0 || completed.length === 0) return pinned;
+  const completedHarnessByKey = new Map<string, HarnessSubagentTreeEntry>();
+  for (const entry of completed) {
+    if (entry.kind === "harness") completedHarnessByKey.set(entry.key, entry);
+  }
+  if (completedHarnessByKey.size === 0) return pinned;
+  return pinned.map((entry) => {
+    if (entry.kind !== "harness") return entry;
+    const moved = completedHarnessByKey.get(entry.key);
+    return moved ? { ...moved, depth: entry.depth } : entry;
+  });
 }
 
 export function buildSubagentTree(options: {

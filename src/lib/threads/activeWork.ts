@@ -432,6 +432,8 @@ export function selectSameWorktreeThreads(
   return siblings.sort((a, b) => {
     const rankDiff = statusRank(a.effectiveStatus) - statusRank(b.effectiveStatus);
     if (rankDiff !== 0) return rankDiff;
-    return b.latestActivityAt.localeCompare(a.latestActivityAt);
+    return (
+      b.latestActivityAt.localeCompare(a.latestActivityAt) || a.thread.id.localeCompare(b.thread.id)
+    );
   });
 }

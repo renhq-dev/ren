@@ -815,4 +815,107 @@ describe("PromptCard responses", () => {
     expect(group.getAttribute("aria-label")).toBe("Follow-up prompt");
     window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
   });
+
+  it("preserves action and question option DOM nodes across fresh request references and pins the displayed request id", () => {
+    const onRespond = vi.fn(async () => {});
+    const makeApproval = (id: string, command: string): PromptRequest => ({
+      id,
+      provider: "claude",
+      name: "Bash",
+      kind: "tool",
+      title: `Run ${command}`,
+      input: { command },
+    });
+    const [requests, setRequests] = createSignal<PromptRequest[]>([
+      makeApproval("p1", "git status"),
+      makeApproval("p2", "pnpm test"),
+    ]);
+
+    dispose = render(
+      () => (
+        <PromptCard
+          threadId="t"
+          hostId={null}
+          readFile={null}
+          cwd={null}
+          threads={[]}
+          requests={requests()}
+          disabled={false}
+          onRespond={onRespond}
+        />
+      ),
+      document.body,
+    );
+
+    const allowBtn = () =>
+      [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(
+        (b) => b.textContent === "Allow",
+      )!;
+    const beforeBtn = allowBtn();
+    beforeBtn.focus();
+    expect(document.activeElement).toBe(beforeBtn);
+
+    setRequests([
+      makeApproval("p0", "ls -la"),
+      makeApproval("p1", "git status --short"),
+      makeApproval("p2", "pnpm test"),
+    ]);
+    expect(allowBtn()).toBe(beforeBtn);
+    expect(document.activeElement).toBe(beforeBtn);
+    expect(document.body.textContent).toContain("git status --short");
+
+    allowBtn().click();
+    expect(onRespond).toHaveBeenCalledWith("p1", { behavior: "allow" });
+
+    dispose();
+    document.body.replaceChildren();
+
+    const makeQuestion = (desc: string): PromptRequest => ({
+      id: "q1",
+      provider: "claude",
+      name: "AskUserQuestion",
+      kind: "question",
+      input: {
+        questions: [
+          {
+            header: "Choice",
+            question: "Pick one?",
+            options: [
+              { label: "Alpha", description: desc },
+              { label: "Beta", description: "Second" },
+            ],
+          },
+        ],
+      },
+    });
+    const [qReqs, setQReqs] = createSignal<PromptRequest[]>([makeQuestion("First")]);
+    dispose = render(
+      () => (
+        <PromptCard
+          threadId="t"
+          hostId={null}
+          readFile={null}
+          cwd={null}
+          threads={[]}
+          requests={qReqs()}
+          disabled={false}
+          onRespond={onRespond}
+        />
+      ),
+      document.body,
+    );
+
+    const alphaInput = () =>
+      [...document.body.querySelectorAll("label")]
+        .find((el) => el.textContent?.includes("Alpha"))!
+        .querySelector<HTMLInputElement>("input")!;
+    const beforeInput = alphaInput();
+    beforeInput.focus();
+    expect(document.activeElement).toBe(beforeInput);
+
+    setQReqs([makeQuestion("First updated")]);
+    expect(alphaInput()).toBe(beforeInput);
+    expect(document.activeElement).toBe(beforeInput);
+    expect(document.body.textContent).toContain("First updated");
+  });
 });

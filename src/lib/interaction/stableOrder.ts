@@ -17,6 +17,12 @@ interface StableOrderState<T> {
   result: readonly T[];
 }
 
+export function joinResetKey(
+  ...parts: readonly (string | number | boolean | null | undefined)[]
+): string {
+  return parts.map((part) => (part === null || part === undefined ? "" : String(part))).join("\0");
+}
+
 export function createStableOrder<T>(options: StableOrderOptions<T>): Accessor<readonly T[]> {
   const onAdd = options.onAdd ?? "defer";
 

@@ -1,4 +1,4 @@
-import { createEffect, createMemo, For, Show } from "solid-js";
+import { createEffect, createMemo, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import Shield from "lucide-solid/icons/shield";
 import ShieldCheck from "lucide-solid/icons/shield-check";
@@ -9,6 +9,7 @@ import ShieldPlus from "lucide-solid/icons/shield-plus";
 import ShieldQuestionMark from "lucide-solid/icons/shield-question-mark";
 import type { PermissionOption } from "../../lib/harnesses/models";
 import { t } from "../../lib/i18n/runtime";
+import { Keyed } from "../../lib/keyed";
 import list from "../ui/PickerList.module.css";
 import { PickerList, PickerOption, PickerOptionText } from "../ui/PickerList";
 import permissionsStyles from "./PermissionsPicker.module.css";
@@ -149,21 +150,24 @@ export function PermissionsPicker(props: PermissionsPickerProps) {
           <div class={permissionsStyles.note}>{props.note}</div>
         </Show>
         <PickerList label={t("composer.permissions.select")}>
-          <For each={props.permissions}>
+          <Keyed each={props.permissions} by={(permission) => permission.id}>
             {(permission) => (
               <PickerOption
                 class={list.optionTop}
-                selected={permission.id === props.value}
+                selected={permission().id === props.value}
                 onPick={() => {
                   props.onOpenChange(false);
-                  props.onChange(permission.id);
+                  props.onChange(permission().id);
                 }}
               >
-                <PermissionsIcon icon={permission.icon} />
-                <PickerOptionText label={permission.label} description={permission.description} />
+                <PermissionsIcon icon={permission().icon} />
+                <PickerOptionText
+                  label={permission().label}
+                  description={permission().description}
+                />
               </PickerOption>
             )}
-          </For>
+          </Keyed>
         </PickerList>
       </Picker>
     </Show>

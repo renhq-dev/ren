@@ -115,7 +115,7 @@ describe("prStateWord", () => {
 });
 
 describe("prWatchRows", () => {
-  it("lists actively watched PRs by attention and drops closed and finished ones", () => {
+  it("lists actively watched PRs in deterministic repo/number order across status changes and drops closed and finished ones", () => {
     const rows = prWatchRows([
       watch(
         [
@@ -127,20 +127,29 @@ describe("prWatchRows", () => {
           status(5, { state: "closed", watching: false }),
           status(6, { state: "merged", watching: false }),
           status(9, { state: "merged", afterMerge: ["deploy"] }),
+          status(2, {
+            repo: "beta/svc",
+            url: "https://github.com/beta/svc/pull/2",
+            checks: { ...status(2).checks, failed: failed("lint") },
+          }),
         ],
         {
           wakeOn: ["check_failed", "after_merge"],
-          prs: [4, 10, 5, 6, 9].map((n) => `https://github.com/Acme/App/pull/${n}`),
+          prs: [
+            ...[4, 10, 5, 6, 9].map((n) => `https://github.com/Acme/App/pull/${n}`),
+            "https://github.com/beta/svc/pull/2",
+          ],
         },
       ),
       watch([status(11)], { id: "pw_old", status: "ended" }),
     ]);
-    expect(rows.map((row) => [row.number, row.word, row.glyph])).toEqual([
-      [10, "test failed", "open"],
-      [4, "Conflicts", "open"],
-      [9, "Waiting for deploy", "merged"],
+    expect(rows.map((row) => [row.repo, row.number, row.word, row.glyph])).toEqual([
+      ["acme/app", 4, "Conflicts", "open"],
+      ["acme/app", 9, "Waiting for deploy", "merged"],
+      ["acme/app", 10, "test failed", "open"],
+      ["beta/svc", 2, "lint failed", "open"],
     ]);
-    expect(rows[0]).toMatchObject({
+    expect(rows[2]).toMatchObject({
       watchId: "pw_a",
       pr: "https://github.com/Acme/App/pull/10",
       url: "https://github.com/acme/app/pull/10",

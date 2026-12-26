@@ -1,4 +1,4 @@
-import type { RenAgent } from "@ren/client";
+import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
 import { emptyInstructions, type AppliedOpen } from "@ren/protocol/ren/instructions";
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
@@ -7,6 +7,9 @@ import { must } from "../../test/assert";
 import type { HostInfo } from "../../lib/daemon/hostRef";
 import { readTooltipContent } from "../../lib/interaction/tooltip";
 import type { ChangesLine, DraftTarget, RightSidebarView } from "../../lib/git/locationGitStore";
+import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
+import type { PrWatchRow } from "../../lib/prWatch/prWatchDetails";
+import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
 import {
   createInstructionsStore,
   InstructionsContext,
@@ -98,9 +101,13 @@ function mount(
     activity?: Partial<ThreadActivityStore>;
     instructions?: InstructionsStore;
     error?: () => string | null;
-    sameWorktreeThreads?: readonly SidebarNode[];
+    sameWorktreeThreads?: readonly SidebarNode[] | (() => readonly SidebarNode[]);
     worktreeBase?: DraftWorktreeBase | null;
     draftTarget?: DraftTarget | null;
+    docked?: boolean;
+    freezeOrder?: boolean | (() => boolean);
+    freezeResetKey?: () => string | number | undefined;
+    prWatch?: PrWatchStore | null;
     onSelectThread?: (id: string, handOff?: boolean) => void;
     onPeekThread?: (id: string) => void;
     onAct?: (action: string) => void;
@@ -125,7 +132,14 @@ function mount(
       host={opts.hostInfo ?? null}
       view={view}
       activity={activity}
-      sameWorktreeThreads={opts.sameWorktreeThreads ?? []}
+      docked={opts.docked}
+      freezeOrder={typeof opts.freezeOrder === "function" ? opts.freezeOrder() : opts.freezeOrder}
+      freezeResetKey={opts.freezeResetKey?.()}
+      sameWorktreeThreads={
+        typeof opts.sameWorktreeThreads === "function"
+          ? opts.sameWorktreeThreads()
+          : (opts.sameWorktreeThreads ?? [])
+      }
       worktreeBase={opts.worktreeBase ?? null}
       draftTarget={opts.draftTarget ?? null}
       onOpenSubagent={(id) => opts.onAct?.(id)}
@@ -135,14 +149,22 @@ function mount(
       onOpenFiles={(path) => opts.onAct?.(path)}
     />
   );
+  const withInstructions = () =>
+    opts.instructions ? (
+      <InstructionsContext.Provider value={opts.instructions}>
+        {sidebar()}
+      </InstructionsContext.Provider>
+    ) : (
+      sidebar()
+    );
   dispose = render(
     () =>
-      opts.instructions ? (
-        <InstructionsContext.Provider value={opts.instructions}>
-          {sidebar()}
-        </InstructionsContext.Provider>
+      opts.prWatch !== undefined ? (
+        <PrWatchContext.Provider value={() => opts.prWatch ?? null}>
+          {withInstructions()}
+        </PrWatchContext.Provider>
       ) : (
-        sidebar()
+        withInstructions()
       ),
     host,
   );
@@ -867,5 +889,235 @@ describe("RightSidebar", () => {
 
     setCurrent({ ...thread, id: "t2", title: "Other" });
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("freezes section order in popover mode across live updates while refreshing status text in place", async () => {
+    const makeNode = (
+      id: string,
+      title: string,
+      status: SidebarNode["effectiveStatus"],
+    ): SidebarNode => ({
+      thread: { ...thread, id, title },
+      location: null,
+      parentId: null,
+      contextLabel: null,
+      ownStatus: status,
+      effectiveStatus: status,
+      latestActivityAt: "2026-12-14T04:00:00.000Z",
+      children: [],
+    });
+    const makePr = (number: number, word: string): PrWatchRow => ({
+      key: `acme/ren#${number}`,
+      watchId: "pw_1",
+      pr: `https://github.com/acme/ren/pull/${number}`,
+      url: `https://github.com/acme/ren/pull/${number}`,
+      repo: "acme/ren",
+      number,
+      title: `PR ${number}`,
+      glyph: "open",
+      word,
+      danger: false,
+      rank: 4,
+      summary: [],
+    });
+
+    const [siblings, setSiblings] = createSignal<readonly SidebarNode[]>([
+      makeNode("sib-a", "Alpha", "idle"),
+      makeNode("sib-b", "Beta", "idle"),
+    ]);
+    const [bgItems, setBgItems] = createSignal<RenAgentBackgroundWorkItem[]>([
+      {
+        id: "bg-1",
+        kind: "shell",
+        description: "Build",
+        command: "pnpm build",
+        startedAt: "2026-12-14T04:00:00.000Z",
+        canStop: true,
+      },
+      {
+        id: "bg-2",
+        kind: "shell",
+        description: "Test",
+        command: "pnpm test",
+        startedAt: "2026-12-14T04:01:00.000Z",
+        canStop: true,
+      },
+    ]);
+    const [prRows, setPrRows] = createSignal<readonly PrWatchRow[]>([
+      makePr(4, "Checks running"),
+      makePr(9, "In review"),
+    ]);
+    const [freezeReset, setFreezeReset] = createSignal(1);
+    const prWatchStore = {
+      hostState: () => ({ loaded: true }),
+      watchedPrs: () => prRows(),
+      stop: vi.fn(async () => {}),
+    } as unknown as PrWatchStore;
+
+    mount({
+      freezeOrder: true,
+      freezeResetKey: freezeReset,
+      sameWorktreeThreads: siblings,
+      prWatch: prWatchStore,
+      activity: { bgItems },
+    });
+
+    const siblingLabels = () =>
+      [...section("Same worktree")!.querySelectorAll("button")].map((b) => b.textContent);
+    const bgLabels = () =>
+      [...section("Background")!.querySelectorAll("[data-pr-watch-row]")].map((el) =>
+        el.getAttribute("data-pr-watch-row"),
+      );
+    await vi.waitFor(() => expect(bgLabels()).toEqual(["acme/ren#4", "acme/ren#9"]));
+    expect(siblingLabels()).toEqual(["Alpha", "Beta"]);
+
+    setSiblings([makeNode("sib-b", "Beta", "working"), makeNode("sib-a", "Alpha", "idle")]);
+    setBgItems((prev) => [must(prev[1], "second bg item")]);
+    setPrRows([makePr(9, "Ready"), makePr(4, "test failed")]);
+
+    expect(siblingLabels()).toEqual(["Alpha", "Betaworking"]);
+    expect(section("Background")!.textContent).toContain("Build");
+    expect(section("Background")!.textContent).toContain("Test");
+    expect(bgLabels()).toEqual(["acme/ren#4", "acme/ren#9"]);
+    expect(section("Background")!.textContent).toContain("test failed");
+    expect(section("Background")!.textContent).toContain("Ready");
+
+    setFreezeReset(2);
+    expect(siblingLabels()).toEqual(["Betaworking", "Alpha"]);
+    expect(bgLabels()).toEqual(["acme/ren#9", "acme/ren#4"]);
+  });
+
+  it("pauses Same worktree and Subagent tree reorders while docked panel is hovered or focused, updating status in place and applying on leave", () => {
+    const makeNode = (
+      id: string,
+      title: string,
+      status: SidebarNode["effectiveStatus"],
+    ): SidebarNode => ({
+      thread: { ...thread, id, title },
+      location: null,
+      parentId: null,
+      contextLabel: null,
+      ownStatus: status,
+      effectiveStatus: status,
+      latestActivityAt: "2026-12-14T04:00:00.000Z",
+      children: [],
+    });
+    const rootNode = makeNode(thread.id, "Parent", "idle");
+    const [siblings, setSiblings] = createSignal<readonly SidebarNode[]>([
+      makeNode("sib-a", "Alpha", "idle"),
+      makeNode("sib-b", "Beta", "idle"),
+    ]);
+    const [subStatus, setSubStatus] = createSignal<"running" | "completed">("running");
+
+    mount({
+      docked: true,
+      sameWorktreeThreads: siblings,
+      activity: {
+        runningHarnessSubagents: () => [],
+        subagentTree: () => {
+          const h1 = {
+            ...sub(subStatus()),
+            id: "h1",
+            title: "Worker 1",
+          };
+          const h2 = {
+            ...sub("running"),
+            id: "h2",
+            title: "Worker 2",
+          };
+          const activeHarness =
+            subStatus() === "running"
+              ? [
+                  {
+                    kind: "harness" as const,
+                    key: "harness:t1:h1",
+                    parentThreadId: "t1",
+                    subagent: h1,
+                    depth: 1,
+                  },
+                  {
+                    kind: "harness" as const,
+                    key: "harness:t1:h2",
+                    parentThreadId: "t1",
+                    subagent: h2,
+                    depth: 1,
+                  },
+                ]
+              : [
+                  {
+                    kind: "harness" as const,
+                    key: "harness:t1:h2",
+                    parentThreadId: "t1",
+                    subagent: h2,
+                    depth: 1,
+                  },
+                ];
+          const completedHarness =
+            subStatus() === "completed"
+              ? [
+                  {
+                    kind: "harness" as const,
+                    key: "harness:t1:h1",
+                    parentThreadId: "t1",
+                    subagent: h1,
+                    depth: 1,
+                  },
+                ]
+              : [];
+          return {
+            rootId: thread.id,
+            rootTitle: "Parent",
+            hasTree: true,
+            activeCount: subStatus() === "running" ? 2 : 1,
+            needsInput: false,
+            activeEntries: [
+              {
+                kind: "thread",
+                key: `thread:${thread.id}`,
+                node: rootNode,
+                depth: 0,
+                isCurrent: true,
+                isRoot: true,
+                quiet: false,
+                hostLabel: null,
+              },
+              ...activeHarness,
+            ],
+            completedEntries: completedHarness,
+          };
+        },
+      },
+    });
+
+    const rootEl = host.firstElementChild as HTMLElement;
+    const siblingLabels = () =>
+      [...section("Same worktree")!.querySelectorAll("button")].map((b) => b.textContent);
+    const activeSubagentLabels = () =>
+      [...section("Subagent tree")!.querySelectorAll<HTMLButtonElement>("[data-subagent-row]")].map(
+        (b) => b.textContent,
+      );
+
+    expect(siblingLabels()).toEqual(["Alpha", "Beta"]);
+    expect(activeSubagentLabels()).toEqual(["Worker 1working", "Worker 2working"]);
+
+    rootEl.dispatchEvent(new Event("pointerenter"));
+    setSiblings([makeNode("sib-b", "Beta", "working"), makeNode("sib-a", "Alpha", "idle")]);
+    setSubStatus("completed");
+
+    expect(siblingLabels()).toEqual(["Alpha", "Betaworking"]);
+    expect(activeSubagentLabels()).toEqual(["Worker 1", "Worker 2working"]);
+    expect(section("Subagent tree")!.textContent).not.toContain("Completed");
+
+    const alphaBtn = section("Same worktree")!.querySelector<HTMLButtonElement>("button")!;
+    alphaBtn.focus();
+    rootEl.dispatchEvent(new Event("pointerleave"));
+
+    expect(siblingLabels()).toEqual(["Alpha", "Betaworking"]);
+    expect(activeSubagentLabels()).toEqual(["Worker 1", "Worker 2working"]);
+
+    alphaBtn.blur();
+    expect(siblingLabels()).toEqual(["Betaworking", "Alpha"]);
+    expect(activeSubagentLabels()).toEqual(["Worker 2working"]);
+    expect(section("Subagent tree")!.textContent).toContain("Completed");
   });
 });

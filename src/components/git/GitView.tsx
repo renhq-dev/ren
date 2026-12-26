@@ -8,6 +8,8 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
+import RefreshCw from "lucide-solid/icons/refresh-cw";
+import { isFocusLost } from "../../lib/interaction/focusHandoff";
 import { attachRovingTabIndex, LISTBOX_OPTIONS } from "../../lib/interaction/rovingFocus";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
@@ -23,12 +25,14 @@ import {
   treeStructureSignature,
 } from "../../lib/git/fileTree";
 import {
+  diffStructureKey,
   emptyChangesLabel,
   fileChangeTag,
   gitDepth,
   gitViewItems,
   gitViewKey,
   gitViewLabel,
+  isGitPendingRefreshElement,
   selectGitView,
   shownChangePath,
   type ChangesView,
@@ -39,6 +43,7 @@ import {
 import { createDelayedPending, PANE_LOADING_DELAY_MS, useLoadingStart } from "../../lib/pending";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { i18n, t } from "../../lib/i18n/runtime";
+import { Button } from "../ui/Button";
 import { DialogHeader } from "../ui/DialogHeader";
 import { SectionHeader } from "../ui/SectionHeader";
 import split from "../ui/SplitDialog.module.css";
@@ -66,12 +71,23 @@ export type GitViewProps = Omit<GitDialogProps, "view"> & {
 function createChangesState(props: GitViewProps) {
   const active = () => props.view.tab === "changes";
   const depth = createMemo(() => gitDepth(props.view, props.isMobile));
+  const [railPointerInside, setRailPointerInside] = createSignal(false);
+  const [railFocusInside, setRailFocusInside] = createSignal(false);
+  const [applyVersion, setApplyVersion] = createSignal(0);
+  const railEngaged = createMemo(() => railPointerInside() || railFocusInside());
+  bindObserver(
+    () => !active() || depth() === 1,
+    () => {
+      setRailPointerInside(false);
+      setRailFocusInside(false);
+    },
+  );
   const loadSlow = createDelayedPending(
     () => props.diff.loading(),
     PANE_LOADING_DELAY_MS,
     useLoadingStart(),
   );
-  const shown = createMemo<{ source: DiffSource; files: readonly LocationDiffFile[] }>(
+  const liveShown = createMemo<{ source: DiffSource; files: readonly LocationDiffFile[] }>(
     (prev) => {
       const source = props.diff.source();
       const same = prev.source.cwd === source.cwd && prev.source.baseRef === source.baseRef;
@@ -79,6 +95,68 @@ function createChangesState(props: GitViewProps) {
       return { source, files: props.diff.files() };
     },
     { source: { hostId: null, cwd: null, baseRef: null }, files: [] },
+  );
+  const shown = createMemo<{
+    source: DiffSource;
+    mode: DiffMode;
+    files: readonly LocationDiffFile[];
+    structure: string;
+    appliedVersion: number;
+    pending: boolean;
+  }>(
+    (prev) => {
+      const live = liveShown();
+      const mode = props.diff.mode();
+      const version = applyVersion();
+      const engaged = railEngaged();
+      const liveStructure = diffStructureKey(live.files);
+      const sameScope =
+        prev.source.hostId === live.source.hostId &&
+        prev.source.cwd === live.source.cwd &&
+        prev.source.baseRef === live.source.baseRef &&
+        prev.mode === mode;
+
+      if (!engaged || !sameScope || prev.files.length === 0 || prev.appliedVersion !== version) {
+        return {
+          source: live.source,
+          mode,
+          files: live.files,
+          structure: liveStructure,
+          appliedVersion: version,
+          pending: false,
+        };
+      }
+
+      if (liveStructure === prev.structure) {
+        return {
+          source: live.source,
+          mode,
+          files: live.files,
+          structure: liveStructure,
+          appliedVersion: version,
+          pending: false,
+        };
+      }
+
+      const liveByPath = new Map(live.files.map((file) => [file.path, file]));
+      const refreshed = prev.files.map((file) => liveByPath.get(file.path) ?? file);
+      return {
+        source: prev.source,
+        mode: prev.mode,
+        files: refreshed,
+        structure: prev.structure,
+        appliedVersion: version,
+        pending: true,
+      };
+    },
+    {
+      source: { hostId: null, cwd: null, baseRef: null },
+      mode: untrack(() => props.diff.mode()),
+      files: [],
+      structure: "",
+      appliedVersion: 0,
+      pending: false,
+    },
   );
   const ordered = createMemo(() =>
     orderDiffFiles(shown().files, { mode: diffOrderMode(), translator: i18n() }),
@@ -132,6 +210,8 @@ function createChangesState(props: GitViewProps) {
   };
   const railHidden = createMemo(() => depth() === 1 || files().length === 0);
   const stageHidden = createMemo(() => depth() === 0 && files().length > 0);
+  const hasPendingChanges = createMemo(() => shown().pending);
+  const applyPendingChanges = () => setApplyVersion((v) => v + 1);
   return {
     depth,
     loadSlow,
@@ -144,6 +224,10 @@ function createChangesState(props: GitViewProps) {
     fallback,
     railHidden,
     stageHidden,
+    hasPendingChanges,
+    applyPendingChanges,
+    setRailPointerInside,
+    setRailFocusInside,
   };
 }
 
@@ -291,6 +375,18 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
           attachHoverGlide(el, { rows: "[data-git-row]" });
         }}
         class={styles.list}
+        onPointerEnter={(e) => {
+          if (e.pointerType !== "touch") props.state.setRailPointerInside(true);
+        }}
+        onPointerLeave={() => props.state.setRailPointerInside(false)}
+        onFocusIn={() => props.state.setRailFocusInside(true)}
+        onFocusOut={(e) => {
+          const next = e.relatedTarget;
+          if (isGitPendingRefreshElement(next)) return;
+          if (!(next instanceof Node) || !listEl?.contains(next)) {
+            props.state.setRailFocusInside(false);
+          }
+        }}
       >
         <Show when={showDesktopHeader()}>
           <SectionHeader
@@ -410,6 +506,39 @@ export default function GitView(props: GitViewProps) {
   const stageHidden = createMemo(() =>
     isCommits() ? commits.stageHidden() : changes.stageHidden(),
   );
+  let railEl: HTMLDivElement | undefined;
+  const hasPendingRefresh = createMemo(() =>
+    isCommits() ? commits.hasPendingCommits() : changes.hasPendingChanges(),
+  );
+  const applyPendingRefresh = (trigger?: HTMLElement | null) => {
+    const wasFocused = Boolean(trigger && document.activeElement === trigger);
+    if (isCommits()) commits.applyPendingCommits();
+    else changes.applyPendingChanges();
+    if (!wasFocused) return;
+    queueMicrotask(() => {
+      if (!isFocusLost()) return;
+      const target =
+        railEl?.querySelector<HTMLElement>(
+          '[role="option"][aria-selected="true"],[role="treeitem"][aria-selected="true"]',
+        ) ??
+        railEl?.querySelector<HTMLElement>(
+          '[role="option"][tabindex="0"],[role="treeitem"][tabindex="0"]',
+        ) ??
+        railEl?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      target?.focus({ preventScroll: true });
+    });
+  };
+
+  const onRefreshFocusOut = (e: FocusEvent) => {
+    const next = e.relatedTarget;
+    const insideActiveRail = Boolean(
+      next instanceof Node && railEl?.querySelector<HTMLElement>(`.${styles.list}`)?.contains(next),
+    );
+    if (!insideActiveRail) {
+      changes.setRailFocusInside(false);
+      commits.setRailFocusInside(false);
+    }
+  };
 
   return (
     <GitFrame
@@ -419,9 +548,46 @@ export default function GitView(props: GitViewProps) {
       value={value()}
       railHidden={railHidden()}
       stageHidden={stageHidden()}
+      railRef={(el) => {
+        railEl = el;
+      }}
       stageRef={props.stageRef}
       onSelect={(key) =>
         selectGitView({ view: props.view, diff: props.diff, key, onViewChange: props.onViewChange })
+      }
+      railHeaderAction={
+        <Show when={hasPendingRefresh()}>
+          <Button
+            icon
+            size="xs"
+            variant="ghost"
+            class={styles.refreshBtn}
+            data-git-pending-refresh=""
+            aria-label={t("settings.actions.refresh")}
+            data-tooltip={t("settings.actions.refresh")}
+            onClick={(e) => applyPendingRefresh(e.currentTarget)}
+            onFocusOut={onRefreshFocusOut}
+          >
+            <RefreshCw size={14} strokeWidth={1.85} aria-hidden="true" />
+          </Button>
+        </Show>
+      }
+      mobileRailFooter={
+        <Show when={hasPendingRefresh()}>
+          <div class={styles.mobileRefreshFooter}>
+            <Button
+              size="sm"
+              variant="ghost"
+              class={styles.mobileRefreshBtn}
+              data-git-pending-refresh=""
+              onClick={(e) => applyPendingRefresh(e.currentTarget)}
+              onFocusOut={onRefreshFocusOut}
+            >
+              <RefreshCw size={14} strokeWidth={1.85} aria-hidden="true" />
+              <span>{t("settings.actions.refresh")}</span>
+            </Button>
+          </div>
+        </Show>
       }
       header={
         <Show when={isCommits()} fallback={<ChangesHeader {...props} state={changes} />}>

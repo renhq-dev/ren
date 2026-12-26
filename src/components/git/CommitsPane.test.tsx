@@ -293,4 +293,47 @@ describe("CommitsPane", () => {
     expect(shown(overview())).toBe(true);
     expect(host.querySelector('[aria-haspopup="menu"]')).toBeNull();
   });
+
+  it("holds stale-while-revalidate commit prepends while CommitsRail is hovered or focused and updates immediately when cold", async () => {
+    const NEWER = fixtureCommit("ddd4444ffff", false, ["src/new.ts"]);
+    const { history } = open([OWN, BASE], false);
+    const railList = host.querySelector<HTMLElement>('[aria-label="Commits"]')!.parentElement!;
+    const commitKeys = () =>
+      [...host.querySelectorAll<HTMLElement>('[aria-label="Commits"] [role="option"]')].map(
+        (el) => el.dataset.key,
+      );
+    const refreshBtn = () => host.querySelector<HTMLButtonElement>("[data-git-pending-refresh]");
+
+    expect(commitKeys()).toEqual([OWN.sha, BASE.sha]);
+    expect(refreshBtn()).toBeNull();
+
+    railList.dispatchEvent(new Event("pointerenter"));
+    history.setCommits([NEWER, OWN, BASE]);
+    expect(commitKeys()).toEqual([OWN.sha, BASE.sha]);
+    expect(refreshBtn()).not.toBeNull();
+
+    railList.dispatchEvent(new Event("pointerleave"));
+    expect(commitKeys()).toEqual([NEWER.sha, OWN.sha, BASE.sha]);
+    expect(refreshBtn()).toBeNull();
+
+    commitRow(OWN).focus();
+    const LATEST = fixtureCommit("eee5555ffff", false, ["src/latest.ts"]);
+    history.setCommits([LATEST, NEWER, OWN, BASE]);
+    expect(commitKeys()).toEqual([NEWER.sha, OWN.sha, BASE.sha]);
+    const btn = refreshBtn()!;
+    expect(btn).not.toBeNull();
+    btn.focus();
+    btn.click();
+    await Promise.resolve();
+    expect(commitKeys()).toEqual([LATEST.sha, NEWER.sha, OWN.sha, BASE.sha]);
+    expect(refreshBtn()).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+
+    dispose?.();
+    dispose = null;
+    host.replaceChildren();
+    const cold = open([], false);
+    cold.history.setCommits([OWN, BASE]);
+    expect(commitKeys()).toEqual([OWN.sha, BASE.sha]);
+  });
 });

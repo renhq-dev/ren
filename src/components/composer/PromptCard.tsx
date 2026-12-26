@@ -3,7 +3,6 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  For,
   Index,
   onCleanup,
   Show,
@@ -17,6 +16,7 @@ import {
   isFocusLost,
 } from "../../lib/interaction/focusHandoff";
 import { t } from "../../lib/i18n/runtime";
+import { Keyed } from "../../lib/keyed";
 import {
   blockRepeatedEnter,
   isImeKeyEvent,
@@ -259,31 +259,31 @@ function PromptBody(props: PromptBodyProps) {
               )}
             </Show>
             <div class={styles.footer}>
-              <For each={actions()}>
+              <Keyed each={actions()} by={(action) => action.id}>
                 {(action) => (
                   <Button
-                    variant={action.variant}
-                    class={`${styles.action} ${action.variant === "ghost" ? styles.actionStart : ""}`}
+                    variant={action().variant}
+                    class={`${styles.action} ${action().variant === "ghost" ? styles.actionStart : ""}`}
                     disabled={props.disabled}
                     aria-disabled={inFlight() ? "true" : undefined}
-                    pending={pendingFor(action.id)}
-                    aria-busy={busy() === action.id || undefined}
+                    pending={pendingFor(action().id)}
+                    aria-busy={busy() === action().id || undefined}
                     onKeyDown={(e) => {
                       blockRepeatedEnter(e);
                     }}
                     onClick={(e) =>
                       void respond(
-                        action.id,
-                        action.response,
+                        action().id,
+                        action().response,
                         isKeyboardActivation(e),
                         e.currentTarget,
                       )
                     }
                   >
-                    {action.label}
+                    {action().label}
                   </Button>
                 )}
-              </For>
+              </Keyed>
             </div>
           </>
         }
@@ -310,19 +310,19 @@ function PromptBody(props: PromptBodyProps) {
                   }
                   class={styles.options}
                 >
-                  <For each={question().options}>
+                  <Keyed each={question().options} by={(option) => option.label}>
                     {(option) => (
                       <ChoiceRow
                         type={question().multiSelect ? "checkbox" : "radio"}
                         name={`${request().id}:${index}`}
-                        checked={answerAt(index).selected.includes(option.label)}
+                        checked={answerAt(index).selected.includes(option().label)}
                         aria-disabled={inFlight() ? "true" : undefined}
-                        label={option.label}
-                        description={option.description}
-                        onChange={() => toggleOption(index, question(), option.label)}
+                        label={option().label}
+                        description={option().description}
+                        onChange={() => toggleOption(index, question(), option().label)}
                       />
                     )}
-                  </For>
+                  </Keyed>
                 </div>
                 <Show when={question().allowOther}>
                   <input
@@ -401,9 +401,22 @@ function PromptBody(props: PromptBodyProps) {
 
 export function PromptCard(props: PromptCardProps) {
   let cardEl: HTMLDivElement | undefined;
+  const activeRequest = createMemo<{ threadId: string | null; request: PromptRequest | null }>(
+    (prev) => {
+      const tid = props.threadId;
+      const list = props.requests;
+      if (list.length === 0) return { threadId: tid, request: null };
+      const prevId = prev?.threadId === tid ? prev.request?.id : undefined;
+      if (prevId !== undefined) {
+        const pinned = list.find((item) => item.id === prevId);
+        if (pinned) return { threadId: tid, request: pinned };
+      }
+      return { threadId: tid, request: list[0] ?? null };
+    },
+  );
   const presence = createPresenceValue(
     () => {
-      const request = props.requests[0];
+      const request = activeRequest().request;
       return request
         ? {
             request,
@@ -526,10 +539,10 @@ export function PromptCard(props: PromptCardProps) {
   });
 
   let lastAnnouncedThreadId = untrack(() => props.threadId);
-  let lastAnnouncedId = untrack(() => props.requests.at(0)?.id ?? null);
+  let lastAnnouncedId = untrack(() => activeRequest().request?.id ?? null);
   createEffect(() => {
     const tid = props.threadId;
-    const req = props.requests.at(0) ?? null;
+    const req = activeRequest().request;
     if (tid !== lastAnnouncedThreadId) {
       lastAnnouncedThreadId = tid;
       lastAnnouncedId = req?.id ?? null;

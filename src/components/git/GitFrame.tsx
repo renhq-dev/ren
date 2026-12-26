@@ -110,6 +110,9 @@ interface GitFrameProps {
   stageHidden: boolean;
   header: JSX.Element;
   rail: JSX.Element;
+  railRef?: (el: HTMLDivElement | undefined) => void;
+  railHeaderAction?: JSX.Element;
+  mobileRailFooter?: JSX.Element;
   stage: JSX.Element;
   stageRef: (el: HTMLElement) => void;
   onSelect: (key: GitViewKey) => void;
@@ -128,8 +131,15 @@ export function GitFrame(props: GitFrameProps) {
       when={!props.isMobile}
       fallback={
         <div class={styles.split}>
-          <div class={styles.rail} hidden={props.railHidden}>
+          <div
+            ref={(el) => {
+              props.railRef?.(el);
+            }}
+            class={styles.rail}
+            hidden={props.railHidden}
+          >
             {rail()}
+            {props.mobileRailFooter}
           </div>
           <div
             ref={(el) => bindStage(el)}
@@ -143,11 +153,16 @@ export function GitFrame(props: GitFrameProps) {
       }
     >
       <div class={split.headers}>
-        <GitRailHeader branch={props.branch} />
+        <GitRailHeader branch={props.branch} action={props.railHeaderAction} />
         {props.header}
       </div>
       <div class={split.split}>
-        <div class={split.rail}>
+        <div
+          ref={(el) => {
+            props.railRef?.(el);
+          }}
+          class={split.rail}
+        >
           <GitNav
             items={props.items}
             value={props.value}

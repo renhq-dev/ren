@@ -10,6 +10,7 @@ import {
   isFileNameListing,
   isUploadPending,
   MAX_UPLOAD_FILE_BYTES,
+  orderFileEntries,
   partitionFiles,
   readPastedFiles,
   removeAttachment,
@@ -198,5 +199,26 @@ describe("fileAttachments", () => {
     } finally {
       await setLocale("en");
     }
+  });
+
+  it("preserves original insertion order across out-of-order concurrent upload settlement", async () => {
+    const { read, target, calls, client, names } = setup();
+    const pending = attachFiles(client, [file("first.txt"), file("second.txt")], target("t"));
+    await started();
+    expect(calls.map((c) => c.input.fileName)).toEqual(["first.txt", "second.txt"]);
+
+    must(calls[1]).resolve(uploaded("u2", "second.txt"));
+    await started();
+
+    const mid = orderFileEntries(read("t").attachments, read("t").uploads).map((entry) =>
+      entry.kind === "upload"
+        ? `upload:${entry.upload.fileName}`
+        : `att:${entry.attachment.type === "uploaded_file" ? entry.attachment.fileName : ""}`,
+    );
+    expect(mid).toEqual(["upload:first.txt", "att:second.txt"]);
+
+    must(calls[0]).resolve(uploaded("u1", "first.txt"));
+    await pending;
+    expect(names("t")).toEqual(["first.txt", "second.txt"]);
   });
 });
