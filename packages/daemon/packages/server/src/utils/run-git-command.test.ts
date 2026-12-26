@@ -1,4 +1,6 @@
 import { EventEmitter } from "node:events";
+import v8 from "node:v8";
+import vm from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 interface FakeSpawnBehavior {
@@ -435,30 +437,31 @@ describe("runGitCommand", () => {
     }
   });
 
-  it("does not accumulate command metrics across repeated invocations when metrics are stopped", async () => {
-    const { runGitCommand, getGitCommandMetrics } = await loadRunGitCommand(4);
-    const total = 200;
-    enqueueSpawnBehaviors(
-      ...Array.from({ length: total }, (_, index) => ({ stdoutData: `ok-${index}` })),
-    );
+  it("does not retain per-command samples or provenance across repeated invocations", async () => {
+    v8.setFlagsFromString("--expose_gc");
+    const gc = vm.runInNewContext("gc") as () => void;
+    const { createRunGitCommand } = await loadRunGitCommand(4);
+    const runBatch = async (prefix: string, count: number) => {
+      enqueueSpawnBehaviors(...Array.from({ length: count }, () => ({ stdoutData: "ok" })));
+      for (let index = 0; index < count; index += 1) {
+        const run = createRunGitCommand(`${prefix}-${index}-${"x".repeat(4096)}`);
+        await run(["status"], { cwd: process.cwd() });
+      }
+      fakeSpawnController.reset();
+      vi.clearAllMocks();
+    };
 
-    for (let index = 0; index < total; index += 1) {
-      const result = await runGitCommand(["status"], { cwd: process.cwd() });
-      expect(result.stdout).toBe(`ok-${index}`);
-    }
+    await runBatch("warmup", 200);
+    gc();
+    gc();
+    const heapBefore = process.memoryUsage().heapUsed;
 
-    expect(getGitCommandMetrics()).toEqual({
-      commands: [],
-      submissions: [],
-      submitted: 0,
-      started: 0,
-      completed: 0,
-      active: 0,
-      pending: 0,
-      total: 0,
-      failed: 0,
-      maxConcurrent: 0,
-    });
+    await runBatch("probe", 2_000);
+    gc();
+    gc();
+    const heapAfter = process.memoryUsage().heapUsed;
+
+    expect(heapAfter - heapBefore).toBeLessThan(4 * 1024 * 1024);
   });
 
   it("resolves truncated stdout, caps output, and kills the child process", async () => {

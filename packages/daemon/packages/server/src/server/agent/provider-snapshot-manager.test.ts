@@ -1170,40 +1170,18 @@ describe("ProviderSnapshotManager public surface", () => {
   test("getProviderDiagnostic materializes the client and proceeds for an unmaterialized configured provider", async () => {
     const manager = new ProviderSnapshotManager({
       logger: createTestLogger(),
-      extraClients: {},
-    });
-    manager.replacePluginProviders([
-      {
-        id: "unmaterialized-plugin",
-        label: "Unmaterialized Plugin",
-        async connect() {
-          let listener: ((event: ProviderEvent) => void) | undefined;
-          return {
-            version: 1,
-            capabilities: [],
-            async send(input) {
-              if (input.type === "catalog") {
-                listener?.({
-                  type: "catalog",
-                  requestId: input.requestId,
-                  catalog: { models: [], modes: [] },
-                });
-              }
-            },
-            onEvent(next) {
-              listener = next;
-              return () => {
-                listener = undefined;
-              };
-            },
-            async close() {},
-          };
+      providerOverrides: {
+        "custom-acp": {
+          extends: "acp",
+          label: "Custom ACP",
+          command: ["/nonexistent/ren-diagnostic-test-acp"],
         },
       },
-    ]);
+      extraClients: {},
+    });
     try {
-      const result = await manager.getProviderDiagnostic("unmaterialized-plugin");
-      expect(result.provider).toBe("unmaterialized-plugin");
+      const result = await manager.getProviderDiagnostic("custom-acp");
+      expect(result.provider).toBe("custom-acp");
       expect(result.diagnostic).toContain("Models:");
       expect(result.diagnostic).toContain("Status:");
     } finally {

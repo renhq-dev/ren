@@ -1,14 +1,15 @@
-import type {
-  AgentCapabilityFlags,
-  AgentClient,
-  AgentPersistenceHandle,
-  AgentPromptInput,
-  AgentRunOptions,
-  AgentRunResult,
-  AgentSession,
-  AgentSessionConfig,
-  AgentStreamEvent,
-  ConversationRewindCut,
+import {
+  RewindNotAppliedError,
+  type AgentCapabilityFlags,
+  type AgentClient,
+  type AgentPersistenceHandle,
+  type AgentPromptInput,
+  type AgentRunOptions,
+  type AgentRunResult,
+  type AgentSession,
+  type AgentSessionConfig,
+  type AgentStreamEvent,
+  type ConversationRewindCut,
 } from "./agent/agent-sdk-types.js";
 import { randomUUID } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
@@ -746,9 +747,12 @@ class ControllableTestAgentSession implements AgentSession {
         event.item.type === "user_message" &&
         event.item.messageId === input.messageId,
     );
-    if (cutIndex >= 0) {
-      this.history.splice(cutIndex);
+    if (cutIndex < 0) {
+      throw new RewindNotAppliedError(
+        `Rewind target ${input.messageId} was not found in session history`,
+      );
     }
+    this.history.splice(cutIndex);
     return { kind: "at_target" };
   }
 
