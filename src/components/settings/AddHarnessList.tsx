@@ -12,7 +12,7 @@ import { Keyed } from "../../lib/keyed";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { createDelayedPending } from "../../lib/pending";
 import { focusFirstAvailable, isFocusLost } from "../../lib/interaction/focusHandoff";
-import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { createRovingFocus } from "../../lib/interaction/rovingFocus";
 import { Button } from "../ui/Button";
 import buttons from "../ui/Button.module.css";

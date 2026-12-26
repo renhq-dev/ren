@@ -1,7 +1,6 @@
 import { onCleanup } from "solid-js";
 import { containsAcrossShadows } from "./dialog";
-import { isImeKeyEvent } from "./keyGuards";
-
+import { isImeKeyEvent } from "./inputGuards";
 export const WAAPI_SAFETY_EXIT_MS = 1200;
 
 export const canAnimate = (el: HTMLElement | undefined): el is HTMLElement =>

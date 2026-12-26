@@ -2,7 +2,7 @@ import { children, createUniqueId, Show, type JSX } from "solid-js";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { Keyed } from "../../lib/keyed";
 import type { GitViewItem, GitViewKey } from "../../lib/git/locationDiff";
-import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { t } from "../../lib/i18n/runtime";
 import { resolveTabKey } from "../../lib/interaction/tabs";
 import { BaseButton } from "../ui/BaseButton";

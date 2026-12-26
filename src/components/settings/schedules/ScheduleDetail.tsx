@@ -52,7 +52,6 @@ import { ArmedButton } from "../../ui/ArmedButton";
 import { FactList, FactRow, SettingsScroll } from "../SettingsParts";
 import parts from "../SettingsParts.module.css";
 import styles from "./SchedulesSettings.module.css";
-import { LinkPreview } from "../../ui/LinkPreview";
 
 const RUNS_PAGE = 50;
 
@@ -237,7 +236,6 @@ function RunRow(props: {
 }
 
 export function ScheduleDetail(props: ScheduleDetailProps) {
-  let scrollEl: HTMLDivElement | undefined;
   const store = untrack(() => props.store);
   const [runLimit, setRunLimit] = createSignal(RUNS_PAGE);
   const [revealEpoch, setRevealEpoch] = createSignal(0);
@@ -316,12 +314,7 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
 
   return (
     <>
-      <LinkPreview root={() => scrollEl} />
-      <SettingsScroll
-        ref={(el) => {
-          scrollEl = el;
-        }}
-      >
+      <SettingsScroll>
         <div class={list.list}>
           <div class={list.groupCard}>
             <div class={styles.promptBlock}>

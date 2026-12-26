@@ -134,7 +134,7 @@
       "jsx:StopDemo:jsx-attr:label:literal": 4,
       "jsx:Switch:jsx-attr:aria-label:literal": 6,
       "jsx:Tabs:jsx-attr:aria-label:literal": 2,
-      "literal": 6,
+      "literal": 5,
       "prop:danger:literal": 2,
       "prop:ghost:literal": 2,
       "prop:label:literal": 5,
@@ -844,7 +844,7 @@
     },
     "src/components/timeline/TimelineMedia.tsx": {
       "literal": 1,
-      "prop:aspect-ratio:template": 1,
+      "prop:frame:template": 1,
       "return:literal": 1,
       "return:template": 1
     },
@@ -943,6 +943,11 @@
       "prop:d:literal": 11,
       "template": 1
     },
+    "src/components/ui/ImageFrame.tsx": {
+      "literal": 1,
+      "prop:aspect-ratio:template": 1,
+      "return:literal": 2
+    },
     "src/components/ui/ImageLightbox.tsx": {
       "literal": 1
     },
@@ -950,7 +955,7 @@
       "literal": 10
     },
     "src/components/ui/LinkPreview.tsx": {
-      "literal": 1,
+      "literal": 2,
       "template": 1
     },
     "src/components/ui/Localized.tsx": {
@@ -964,8 +969,7 @@
       "template": 1
     },
     "src/components/ui/Markdown.tsx": {
-      "literal": 2,
-      "prop:aspect-ratio:template": 1
+      "literal": 1
     },
     "src/components/ui/menuGlide.ts": {
       "prop:rows:template": 1
@@ -1206,14 +1210,11 @@
       "literal": 1,
       "return:literal": 2
     },
-    "src/lib/interaction/disabled.ts": {
-      "literal": 1
-    },
     "src/lib/interaction/focusHandoff.ts": {
       "literal": 2
     },
-    "src/lib/interaction/heldEnter.ts": {
-      "literal": 1
+    "src/lib/interaction/inputGuards.ts": {
+      "literal": 3
     },
     "src/lib/interaction/keyboardShortcuts.ts": {
       "literal": 1,
@@ -1224,9 +1225,6 @@
       "prop:macKeys:literal": 2,
       "prop:mod:literal": 1,
       "prop:shift:literal": 1
-    },
-    "src/lib/interaction/keyGuards.ts": {
-      "literal": 1
     },
     "src/lib/interaction/linkPreview.ts": {
       "literal": 1,
@@ -1314,7 +1312,7 @@
     },
     "src/lib/media/imageLoad.ts": {
       "literal": 1,
-      "prop:status:literal": 14,
+      "prop:status:literal": 13,
       "return:template": 3,
       "template": 1
     },
@@ -1338,9 +1336,7 @@
       "return:literal": 1
     },
     "src/lib/media/markdownDocument.ts": {
-      "literal": 4,
-      "return:template": 7,
-      "template": 1
+      "literal": 1
     },
     "src/lib/media/previewNavigation.ts": {
       "literal": 1
@@ -1647,9 +1643,9 @@
       "template": 1
     },
     "src/lib/timeline/markdown.ts": {
-      "literal": 5,
-      "return:template": 18,
-      "template": 5,
+      "literal": 8,
+      "return:template": 26,
+      "template": 6,
       "var:description:template": 2
     },
     "src/lib/timeline/searchHighlight.ts": {

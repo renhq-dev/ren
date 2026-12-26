@@ -1,16 +1,18 @@
+import { createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stripImageRetryParam } from "../platform/edgeContract";
 import {
-  createImageLoadController,
+  createImageLoad,
   IMAGE_RETRY_DELAYS_MS,
   imageAltDetail,
   isImageFetchActive,
   isLocalImageUrl,
   isLocalVideoUrl,
+  resolveImageSrc,
   withImageRetryParam,
   withLightboxImageParam,
-  type ImageLoadState,
 } from "./imageLoad";
+import { resolveImageUrl } from "../timeline/imageUrl";
 import { collectLightboxGallery } from "./lightboxGallery";
 import { IMAGE_TARGET, resolveContextTarget, CONTEXT_SCOPE } from "../interaction/contextMenu";
 import { must } from "../../test/assert";
@@ -37,6 +39,14 @@ afterEach(() => {
 });
 
 describe("imageLoad URL helpers", () => {
+  it("enforces explicit allowBlob policy across imageLoad and Markdown URL resolvers", () => {
+    const blobUrl = "blob:http://127.0.0.1:5173/1234-5678";
+    expect(resolveImageSrc(blobUrl, false)).toBe(blobUrl);
+    expect(resolveImageSrc(blobUrl, true)).toBe(blobUrl);
+    expect(resolveImageUrl(blobUrl, { allowBlob: false })).toBe("");
+    expect(resolveImageUrl(blobUrl, { remote: true, allowBlob: false })).toBe("");
+  });
+
   it("appends and strips retry params only for same-origin /local-image URLs", () => {
     const local = "/local-image?path=%2Ftmp%2Fshot.png";
     expect(isLocalImageUrl(local)).toBe(true);
@@ -134,151 +144,166 @@ describe("imageLoad URL helpers", () => {
   });
 });
 
-describe("createImageLoadController", () => {
+describe("createImageLoad", () => {
   it("runs bounded backoff retries before transitioning to error and cleans up wake listeners on load", () => {
     vi.useFakeTimers();
     const wake = createFakeWake();
-    const states: ImageLoadState[] = [];
-    const ctrl = createImageLoadController({
-      wakeSource: wake.wakeSource,
-      onChange: (next) => states.push(next),
+    let dispose!: () => void;
+    const img = createRoot((d) => {
+      dispose = d;
+      return createImageLoad({
+        src: () => "/local-image?path=%2Ftmp%2Fshot.png",
+        wakeSource: wake.wakeSource,
+      });
     });
 
-    expect(ctrl.state()).toEqual({ status: "loading", attempt: 0, reloadKey: 0 });
-    expect(isImageFetchActive(ctrl.state())).toBe(true);
+    expect(img.state()).toEqual({ status: "loading", attempt: 0, reloadKey: 0 });
+    expect(isImageFetchActive(img.state())).toBe(true);
     expect(wake.count()).toBe(0);
 
-    ctrl.onError();
-    expect(ctrl.state()).toEqual({ status: "retrying", attempt: 1, reloadKey: 0, scheduled: true });
-    expect(isImageFetchActive(ctrl.state())).toBe(false);
+    img.handleError(must(img.imgMountKey() ?? undefined));
+    expect(img.state()).toEqual({ status: "retrying", attempt: 1, reloadKey: 0, scheduled: true });
+    expect(isImageFetchActive(img.state())).toBe(false);
     expect(wake.count()).toBe(1);
 
     vi.advanceTimersByTime(IMAGE_RETRY_DELAYS_MS[0] - 1);
-    expect(ctrl.state()).toEqual({ status: "retrying", attempt: 1, reloadKey: 0, scheduled: true });
+    expect(img.state()).toEqual({ status: "retrying", attempt: 1, reloadKey: 0, scheduled: true });
     vi.advanceTimersByTime(1);
-    expect(ctrl.state()).toEqual({
+    expect(img.state()).toEqual({
       status: "retrying",
       attempt: 1,
       reloadKey: 1,
       scheduled: false,
     });
-    expect(isImageFetchActive(ctrl.state())).toBe(true);
+    expect(isImageFetchActive(img.state())).toBe(true);
 
-    ctrl.onError();
-    expect(ctrl.state()).toEqual({ status: "retrying", attempt: 2, reloadKey: 1, scheduled: true });
+    img.handleError(must(img.imgMountKey() ?? undefined));
+    expect(img.state()).toEqual({ status: "retrying", attempt: 2, reloadKey: 1, scheduled: true });
     vi.advanceTimersByTime(IMAGE_RETRY_DELAYS_MS[1]);
-    expect(ctrl.state()).toEqual({
+    expect(img.state()).toEqual({
       status: "retrying",
       attempt: 2,
       reloadKey: 2,
       scheduled: false,
     });
 
-    ctrl.onError();
-    expect(ctrl.state()).toEqual({ status: "retrying", attempt: 3, reloadKey: 2, scheduled: true });
+    img.handleError(must(img.imgMountKey() ?? undefined));
+    expect(img.state()).toEqual({ status: "retrying", attempt: 3, reloadKey: 2, scheduled: true });
     vi.advanceTimersByTime(IMAGE_RETRY_DELAYS_MS[2]);
-    expect(ctrl.state()).toEqual({
+    expect(img.state()).toEqual({
       status: "retrying",
       attempt: 3,
       reloadKey: 3,
       scheduled: false,
     });
 
-    ctrl.onError();
-    expect(ctrl.state()).toEqual({ status: "error", attempt: 3, reloadKey: 3, retryKind: "idle" });
-    expect(isImageFetchActive(ctrl.state())).toBe(false);
+    img.handleError(must(img.imgMountKey() ?? undefined));
+    expect(img.state()).toEqual({ status: "error", attempt: 3, reloadKey: 3, retryKind: "idle" });
+    expect(isImageFetchActive(img.state())).toBe(false);
     expect(wake.count()).toBe(1);
 
-    ctrl.retry();
-    expect(ctrl.state()).toEqual({
+    img.retry();
+    expect(img.state()).toEqual({
       status: "error",
       attempt: 4,
       reloadKey: 4,
       retryKind: "manual",
     });
-    expect(isImageFetchActive(ctrl.state())).toBe(true);
+    expect(isImageFetchActive(img.state())).toBe(true);
 
-    ctrl.onError();
-    expect(ctrl.state()).toEqual({ status: "error", attempt: 4, reloadKey: 4, retryKind: "idle" });
+    img.handleError(must(img.imgMountKey() ?? undefined));
+    expect(img.state()).toEqual({ status: "error", attempt: 4, reloadKey: 4, retryKind: "idle" });
 
     wake.fire();
-    expect(ctrl.state()).toEqual({ status: "error", attempt: 5, reloadKey: 5, retryKind: "auto" });
-    expect(isImageFetchActive(ctrl.state())).toBe(true);
+    expect(img.state()).toEqual({ status: "error", attempt: 5, reloadKey: 5, retryKind: "auto" });
+    expect(isImageFetchActive(img.state())).toBe(true);
 
-    ctrl.retry();
-    expect(ctrl.state()).toEqual({
+    img.retry();
+    expect(img.state()).toEqual({
       status: "error",
       attempt: 5,
       reloadKey: 5,
       retryKind: "manual",
     });
 
-    ctrl.onLoad();
-    expect(ctrl.state()).toEqual({ status: "loaded", attempt: 5, reloadKey: 5 });
+    img.handleLoad(must(img.imgMountKey() ?? undefined));
+    expect(img.state()).toEqual({ status: "loaded", attempt: 5, reloadKey: 5 });
     expect(wake.count()).toBe(0);
-    expect(states.length).toBeGreaterThan(0);
 
-    ctrl.dispose();
+    dispose();
   });
 
   it("accelerates a pending backoff timer immediately on wake or reconnect", () => {
     vi.useFakeTimers();
     const wake = createFakeWake();
-    const ctrl = createImageLoadController({ wakeSource: wake.wakeSource });
+    const [connected, setConnected] = createSignal(false);
+    let dispose!: () => void;
+    const img = createRoot((d) => {
+      dispose = d;
+      return createImageLoad({
+        src: () => "/local-image?path=%2Ftmp%2Fshot.png",
+        connected,
+        wakeSource: wake.wakeSource,
+      });
+    });
 
-    ctrl.onError();
-    expect(ctrl.state()).toEqual({ status: "retrying", attempt: 1, reloadKey: 0, scheduled: true });
+    img.handleError(must(img.imgMountKey() ?? undefined));
+    expect(img.state()).toEqual({ status: "retrying", attempt: 1, reloadKey: 0, scheduled: true });
 
-    ctrl.onReconnect();
-    expect(ctrl.state()).toEqual({
+    setConnected(true);
+    expect(img.state()).toEqual({
       status: "retrying",
       attempt: 1,
       reloadKey: 1,
       scheduled: false,
     });
 
-    ctrl.onError();
-    expect(ctrl.state()).toEqual({ status: "retrying", attempt: 2, reloadKey: 1, scheduled: true });
+    img.handleError(must(img.imgMountKey() ?? undefined));
+    expect(img.state()).toEqual({ status: "retrying", attempt: 2, reloadKey: 1, scheduled: true });
     wake.fire();
-    expect(ctrl.state()).toEqual({
+    expect(img.state()).toEqual({
       status: "retrying",
       attempt: 2,
       reloadKey: 2,
       scheduled: false,
     });
 
-    ctrl.onLoad();
-    expect(ctrl.state()).toEqual({ status: "loaded", attempt: 2, reloadKey: 2 });
+    img.handleLoad(must(img.imgMountKey() ?? undefined));
+    expect(img.state()).toEqual({ status: "loaded", attempt: 2, reloadKey: 2 });
     expect(wake.count()).toBe(0);
+
+    dispose();
   });
 
-  it("cancels timers and wake listeners on reset and dispose", () => {
+  it("cancels timers and wake listeners on src change and dispose", () => {
     vi.useFakeTimers();
     const wake = createFakeWake();
-    const onChange = vi.fn();
-    const ctrl = createImageLoadController({ wakeSource: wake.wakeSource, onChange });
+    const [src, setSrc] = createSignal("/local-image?path=%2Ftmp%2Fa.png");
+    let dispose!: () => void;
+    const img = createRoot((d) => {
+      dispose = d;
+      return createImageLoad({ src, wakeSource: wake.wakeSource });
+    });
 
-    ctrl.onError();
+    img.handleError(must(img.imgMountKey() ?? undefined));
     expect(wake.count()).toBe(1);
-    ctrl.reset();
+    setSrc("/local-image?path=%2Ftmp%2Fb.png");
     expect(wake.count()).toBe(0);
-    expect(ctrl.state()).toEqual({ status: "loading", attempt: 0, reloadKey: 0 });
+    expect(img.state()).toEqual({ status: "loading", attempt: 0, reloadKey: 0 });
 
     vi.advanceTimersByTime(10_000);
-    expect(ctrl.state()).toEqual({ status: "loading", attempt: 0, reloadKey: 0 });
+    expect(img.state()).toEqual({ status: "loading", attempt: 0, reloadKey: 0 });
 
-    ctrl.onError();
+    img.handleError(must(img.imgMountKey() ?? undefined));
     expect(wake.count()).toBe(1);
-    const changesBeforeDispose = onChange.mock.calls.length;
-    ctrl.dispose();
+    const stateBeforeDispose = img.state();
+    dispose();
     expect(wake.count()).toBe(0);
 
     vi.advanceTimersByTime(10_000);
     wake.fire();
-    ctrl.onReconnect();
-    ctrl.retry();
-    ctrl.onLoad();
-    expect(onChange).toHaveBeenCalledTimes(changesBeforeDispose);
+    img.retry();
+    expect(img.state()).toEqual(stateBeforeDispose);
   });
 
   it("strips retry params from lightbox gallery items and context menu image targets", () => {

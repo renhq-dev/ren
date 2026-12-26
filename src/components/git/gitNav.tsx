@@ -20,11 +20,13 @@ import { diffLayoutMode, setDiffLayoutMode, type DiffLayoutMode } from "../../li
 import { isRowVisibleInList, railKeyIntent, scrollRowIntoView } from "../../lib/git/gitHistory";
 import { splitFilePath } from "../../lib/git/locationDiff";
 import { t } from "../../lib/i18n/runtime";
-import { isImeComposing } from "../../lib/interaction/ime";
-import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import {
+  createPressToggle,
+  isImeComposing,
+  isKeyboardActivation,
+} from "../../lib/interaction/inputGuards";
 import { VERTICAL_LIST_KEYS } from "../../lib/interaction/listNav";
 import { createAnchoredPlacer, MENU_GAP, MENU_ORIGIN_INSET } from "../../lib/interaction/placement";
-import { createPressToggle } from "../../lib/interaction/pressToggle";
 import { bindEvent, createKeyedSignal } from "../../lib/interaction/reactive";
 import { MENU_ITEMS } from "../../lib/interaction/rovingFocus";
 import { haptic } from "../../lib/platform/platform";

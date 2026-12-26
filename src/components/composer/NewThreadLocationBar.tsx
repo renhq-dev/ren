@@ -25,10 +25,13 @@ import {
 import { hostIdFromValue } from "../../lib/daemon/hostOptions";
 import { t } from "../../lib/i18n/runtime";
 import { preloadSoon } from "../../lib/idle";
-import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import {
+  createPressToggle,
+  isImeKeyEvent,
+  isKeyboardActivation,
+} from "../../lib/interaction/inputGuards";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
 import { createAnchoredPlacer } from "../../lib/interaction/placement";
-import { createPressToggle } from "../../lib/interaction/pressToggle";
 import {
   bindDeferredFocus,
   bindEvent,

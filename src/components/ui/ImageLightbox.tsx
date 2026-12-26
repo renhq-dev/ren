@@ -9,10 +9,8 @@ import {
   Suspense,
 } from "solid-js";
 import { preloadSoon } from "../../lib/idle";
-import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { closedTooltip } from "../../lib/interaction/tooltip";
-import { isLightboxVideo } from "../../lib/media/lightboxGallery";
-import { pinRemoteImageUrl } from "../../lib/media/remoteMedia";
 import type { ImageLightboxProps } from "./ImageLightboxView";
 
 export type { LightboxGallery } from "../../lib/media/lightboxGallery";
@@ -34,17 +32,6 @@ export function ImageLightbox(props: ImageLightboxProps) {
   preloadSoon(load);
   createEffect(() => {
     if (props.image && !ready()) void load().catch(() => props.onClose());
-  });
-  createEffect(() => {
-    const items =
-      props.items && props.items.length > 0 ? props.items : props.image ? [props.image] : [];
-    if (!props.image || items.length === 0) return;
-    const releases = items
-      .filter((item) => !isLightboxVideo(item))
-      .map((item) => pinRemoteImageUrl(item.src));
-    onCleanup(() => {
-      for (const release of releases) release();
-    });
   });
   createEffect(() => {
     if (!pending()) return;

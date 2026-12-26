@@ -9,7 +9,7 @@ import {
   mergeSavedModelsIntoCatalog,
   MODEL_SEARCH_THRESHOLD,
 } from "../../lib/harnesses/modelPicker";
-import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { t } from "../../lib/i18n/runtime";
 import { SELECTED_OPTION_FIRST } from "../../lib/interaction/menuKeys";
 import {

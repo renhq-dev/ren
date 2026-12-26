@@ -3,7 +3,7 @@ import Check from "lucide-solid/icons/check";
 import Server from "lucide-solid/icons/server";
 import type { DraftHostPicker } from "../../lib/composer/locationTrigger";
 import { t } from "../../lib/i18n/runtime";
-import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
 import { createAnchoredPlacer } from "../../lib/interaction/placement";
 import { createStableOrder } from "../../lib/interaction/stableOrder";

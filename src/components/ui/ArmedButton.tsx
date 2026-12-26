@@ -10,8 +10,13 @@ import {
   type JSX,
 } from "solid-js";
 import type { ArmConfirm } from "../../lib/interaction/confirm";
+import {
+  announcePolite,
+  clearPoliteAnnouncement,
+  primePoliteAnnouncement,
+} from "../../lib/interaction/liveAnnouncement";
 import { createEnterPhase } from "../../lib/motion/presence";
-import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
+import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
 import { createSwapState } from "../../lib/motion/copyIcon";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";
 import { Button, type ButtonProps } from "./Button";
@@ -19,56 +24,11 @@ import buttonStyles from "./Button.module.css";
 import { Spinner } from "./Spinner";
 import styles from "./ArmedButton.module.css";
 
-let liveRegion: { el: HTMLSpanElement; refs: number; owner: symbol | null } | null = null;
-
-function acquireArmLiveRegion(): () => void {
-  if (typeof document === "undefined") return () => {};
-  if (!liveRegion) {
-    const el = document.createElement("span");
-    el.className = styles.srOnly ?? "";
-    el.setAttribute("role", "status");
-    el.setAttribute("aria-live", "polite");
-    el.setAttribute("aria-atomic", "true");
-    el.setAttribute("data-arm-live", "");
-    document.body.append(el);
-    liveRegion = { el, refs: 0, owner: null };
-  } else if (!liveRegion.el.isConnected) {
-    document.body.append(liveRegion.el);
-  }
-  liveRegion.refs += 1;
-  return () => {
-    if (!liveRegion) return;
-    liveRegion.refs -= 1;
-    if (liveRegion.refs <= 0) {
-      liveRegion.el.remove();
-      liveRegion = null;
-    }
-  };
-}
-
-function announceArm(owner: symbol, message: string): void {
-  if (!liveRegion) return;
-  if (!liveRegion.el.isConnected && typeof document !== "undefined") {
-    document.body.append(liveRegion.el);
-  }
-  liveRegion.owner = owner;
-  liveRegion.el.textContent = message;
-}
-
-function clearArmAnnouncement(owner: symbol): void {
-  if (!liveRegion || liveRegion.owner !== owner) return;
-  liveRegion.owner = null;
-  liveRegion.el.textContent = "";
-}
-
 export function useArmAnnouncement(armed: Accessor<boolean>, label: Accessor<string>): void {
   const announcementOwner = Symbol();
   onMount(() => {
-    const release = acquireArmLiveRegion();
-    onCleanup(() => {
-      clearArmAnnouncement(announcementOwner);
-      release();
-    });
+    primePoliteAnnouncement();
+    onCleanup(() => clearPoliteAnnouncement(announcementOwner));
   });
   createEffect(
     on(
@@ -76,9 +36,9 @@ export function useArmAnnouncement(armed: Accessor<boolean>, label: Accessor<str
       (isNowArmed, wasArmed) => {
         if (isNowArmed && !wasArmed) {
           const message = label();
-          if (message) announceArm(announcementOwner, message);
+          if (message) announcePolite(message, announcementOwner);
         } else if (!isNowArmed && wasArmed) {
-          clearArmAnnouncement(announcementOwner);
+          clearPoliteAnnouncement(announcementOwner);
         }
       },
       { defer: true },

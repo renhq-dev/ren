@@ -9,7 +9,7 @@ import {
   type JSX,
 } from "solid-js";
 import { Keyed } from "../../lib/keyed";
-import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import { haptic } from "../../lib/platform/platform";
 import {

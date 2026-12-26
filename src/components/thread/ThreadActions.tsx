@@ -29,7 +29,7 @@ import {
   blockRepeatedEnter,
   isImeKeyEvent,
   isKeyboardActivation,
-} from "../../lib/interaction/keyGuards";
+} from "../../lib/interaction/inputGuards";
 import { shortcutKeysFor } from "../../lib/interaction/keyboardShortcuts";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import {

@@ -4,7 +4,7 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { t } from "../../lib/i18n/runtime";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
-import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { resolveTabKey } from "../../lib/interaction/tabs";
 import { BaseButton } from "../ui/BaseButton";
 import { HostGlyph } from "../ui/HostGlyph";

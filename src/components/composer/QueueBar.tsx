@@ -32,8 +32,11 @@ import {
   resolveTargetDisplay,
   type HarnessCatalogEntry,
 } from "../../lib/harnesses/models";
-import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
-import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import {
+  blockRepeatedEnter,
+  ignoreHeldKey,
+  isKeyboardActivation,
+} from "../../lib/interaction/inputGuards";
 import { placeMenu } from "../../lib/interaction/placement";
 import { Keyed } from "../../lib/keyed";
 import { isAbsoluteFsPath } from "../../lib/links";
@@ -48,12 +51,11 @@ import {
   threadSenderName,
 } from "../../lib/timeline/turnCards";
 import { AccountTag } from "../ui/AccountTag";
-import { ArmedButton, useArmAnnouncement } from "../ui/ArmedButton";
+import { ArmedButton } from "../ui/ArmedButton";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { FileChip } from "../ui/FileChip";
 import { HarnessIcon } from "../ui/HarnessIcon";
-import { LinkPreview } from "../ui/LinkPreview";
 import { MenuPopover } from "../ui/MenuPopover";
 import rows from "../ui/MenuRows.module.css";
 import { ModelIcon } from "../ui/ModelIcon";
@@ -166,14 +168,6 @@ export function QueueBar(props: QueueBarProps) {
     queue: () => props.queue,
     ghostClass: styles.ghost ?? "",
   });
-
-  useArmAnnouncement(
-    () => {
-      const menu = ctrl.rowMenu();
-      return Boolean(menu && ctrl.removal.isArmed(menu.id));
-    },
-    () => t("composer.queue.confirmRemove"),
-  );
 
   return (
     <>
@@ -572,7 +566,6 @@ export function QueueBar(props: QueueBarProps) {
               </Keyed>
             </div>
           </div>
-          <LinkPreview root={ctrl.getBarEl} />
         </div>
       </Show>
       <MenuPopover

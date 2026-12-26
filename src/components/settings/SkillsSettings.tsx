@@ -11,7 +11,7 @@ import {
 import type { BuiltInSkill, HostSkill } from "@ren/protocol/ren/skills";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { createAnimationFrames } from "../../lib/platform/clock";
-import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
+import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { daemonErrorText } from "../../lib/daemon/daemonRpc";
 import { t } from "../../lib/i18n/runtime";

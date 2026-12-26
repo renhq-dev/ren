@@ -1046,9 +1046,9 @@ describe("TerminalDialog phone switcher", () => {
 
     const stopBtn = split.dialog.querySelector<HTMLButtonElement>('[aria-label="Stop two"]')!;
     stopBtn.click();
-    expect(document.body.querySelector("[data-arm-live]")?.textContent).toBe("Confirm stop");
+    expect(document.body.querySelector("[data-live-announce]")?.textContent).toBe("Confirm stop");
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    expect(document.body.querySelector("[data-arm-live]")?.textContent).toBe("");
+    expect(document.body.querySelector("[data-live-announce]")?.textContent).toBe("");
 
     split.dialog.querySelector<HTMLButtonElement>('[aria-label="Hide terminal list"]')!.click();
     paneProps.at(-1)!.onExitFocus?.();

@@ -13,12 +13,12 @@ import Check from "lucide-solid/icons/check";
 import { isCoarsePointer } from "../../lib/platform/media";
 import { t } from "../../lib/i18n/runtime";
 import { createAnimationFrames } from "../../lib/platform/clock";
-import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import {
   blockRepeatedEnter,
+  ignoreHeldKey,
   isImeKeyEvent,
   isKeyboardActivation,
-} from "../../lib/interaction/keyGuards";
+} from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
 import { attachScrollFade, type ScrollFadeHandle } from "../../lib/motion/scrollFade";
 import { haptic } from "../../lib/platform/platform";

@@ -15,7 +15,7 @@ import { cancelHoverGlidesWithin } from "../../lib/motion/hoverGlide";
 import { focusFirstMenuItem } from "../../lib/interaction/menuKeys";
 import { createOpenSession } from "../../lib/interaction/openSession";
 import { isCoarsePointer, prefersReducedMotion } from "../../lib/platform/media";
-import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import {
   bindOverlay,
   tabbableIn,

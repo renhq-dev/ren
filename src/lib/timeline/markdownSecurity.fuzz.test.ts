@@ -15,9 +15,9 @@ const dom = new JSDOM("<!DOCTYPE html><html><body></body></html>", { url: `${APP
 vi.stubGlobal("window", dom.window);
 
 const { default: sharedPurify } = await import("dompurify");
+const { hasControlChar } = await import("./imageUrl");
 const {
   clearMarkdownCache,
-  hasControlChar,
   MARKDOWN_CACHE_MAX_BYTES,
   renderMarkdownBlocks,
   renderStreamingMarkdownBlocks,

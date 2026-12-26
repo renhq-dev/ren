@@ -15,7 +15,7 @@ import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import type { PlainMessageArgs, PlainMessageKey } from "../../lib/i18n/generated/types.ts";
 import { t } from "../../lib/i18n/runtime";
 import { bindDialog } from "../../lib/interaction/dialog";
-import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { hasPopover, wrapFocus } from "../../lib/interaction/overlay";
 import { placeMenu } from "../../lib/interaction/placement";
 import { isMacDesktop } from "../../lib/links";

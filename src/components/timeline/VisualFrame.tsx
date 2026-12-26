@@ -6,7 +6,7 @@ import { t } from "../../lib/i18n/runtime";
 import { createVisualFrameState, VISUAL_LOAD_EVENT } from "../../lib/visuals/visualArrival";
 import { visualDocs } from "../../lib/visuals/visualStore";
 import { bindVisualInspect, openVisualDialog } from "../../lib/visuals/visualInteract";
-import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import {
   shadowSelectionActive,
   visualPathOpens,

@@ -16,7 +16,7 @@ import Inbox from "lucide-solid/icons/inbox";
 import type { SidebarSortMode, SidebarState } from "@ren/protocol/ren/sidebar";
 import type { DaemonConnState } from "../../lib/daemon/daemon";
 import { i18n, t } from "../../lib/i18n/runtime";
-import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { primePoliteAnnouncement } from "../../lib/interaction/liveAnnouncement";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { Keyed } from "../../lib/keyed";

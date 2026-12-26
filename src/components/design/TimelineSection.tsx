@@ -11,7 +11,6 @@ import { StatusRow } from "../timeline/StatusRow";
 import { StepsGroup } from "../timeline/StepsGroup";
 import { TimelineRow } from "../timeline/TimelineRow";
 import { Button } from "../ui/Button";
-import { LinkPreview } from "../ui/LinkPreview";
 import { Tabs } from "../ui/Tabs";
 import { createQueueIntents } from "../../lib/composer/queueRows";
 import type { QueueAttachment } from "../../lib/composer/queue";
@@ -290,7 +289,6 @@ export function TimelineSection() {
   const [answered, setAnswered] = createSignal(false);
   const [gallery, setGallery] = createSignal<LightboxGallery | null>(null);
   const singleSteps = singleStepItems();
-  let previewRoot: HTMLDivElement | undefined;
   const contentClicks = createContentClicks({
     stageHostId: () => null,
     openFilePreview: () => {},
@@ -529,12 +527,7 @@ export function TimelineSection() {
         note="Normal prose on the left, compact on the right (subagent messages and schedule runs). Hover the link for LinkPreview."
         wide
       >
-        <div
-          class={styles.markdownPair}
-          ref={(el) => (previewRoot = el)}
-          data-selectable="true"
-          data-host-id=""
-        >
+        <div class={styles.markdownPair} data-selectable="true" data-host-id="">
           <div class={s.stack}>
             <Caption>normal</Caption>
             <Markdown text={`${markdown()}\n\n${CODE_SAMPLE}`} />
@@ -544,7 +537,6 @@ export function TimelineSection() {
             <Markdown text={`${markdown()}\n\n${CODE_SAMPLE}`} compact />
           </div>
         </div>
-        <LinkPreview root={() => previewRoot} />
       </Specimen>
 
       <Specimen

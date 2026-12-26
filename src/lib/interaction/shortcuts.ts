@@ -1,5 +1,5 @@
 import { isEditableTarget } from "../platform/viewport";
-import { isImeKeyEvent, isModKey } from "./keyGuards";
+import { isImeKeyEvent, isModKey } from "./inputGuards";
 import { isMac, type SingleShortcutAction } from "./keyboardShortcuts";
 
 export type ShortcutAction =

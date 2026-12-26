@@ -1,25 +1,16 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { t } from "../i18n/runtime";
+import { fileBaseName } from "../links";
 import {
-  fileBaseName,
-  isAbsoluteFsPath,
-  isLocalPath,
-  parseFileHref,
-  resolvePosixPath,
-  safeDecode,
-} from "../links";
-import {
-  EDGE_ROUTES,
   IMAGE_RETRY_PARAM,
-  isEdgeRoutePathname,
   isLocalImageUrl as isEdgeLocalImageUrl,
   isLocalVideoUrl as isEdgeLocalVideoUrl,
-  localImageUrl,
   parseLocalImageUrl,
   stripImageRetryParam,
 } from "../platform/edgeContract";
 import { onWake, type WakeSource } from "../platform/wake";
+import { resolveImageUrl } from "../timeline/imageUrl";
 import {
   evictRemoteImage,
   extractLocalMediaPath,
@@ -41,24 +32,6 @@ export type ImageLoadState =
   | { status: "loaded"; attempt: number; reloadKey: number }
   | { status: "error"; attempt: number; reloadKey: number; retryKind: ImageErrorRetryKind };
 
-export interface ImageLoadControllerOptions {
-  delaysMs?: readonly number[] | undefined;
-  wakeSource?: WakeSource | undefined;
-  setTimer?: ((fn: () => void, ms: number) => ReturnType<typeof setTimeout>) | undefined;
-  clearTimer?: ((id: ReturnType<typeof setTimeout>) => void) | undefined;
-  onChange?: ((state: ImageLoadState) => void) | undefined;
-}
-
-export interface ImageLoadController {
-  state: () => ImageLoadState;
-  onLoad: () => void;
-  onError: () => void;
-  retry: () => void;
-  onReconnect: () => void;
-  reset: () => void;
-  dispose: () => void;
-}
-
 export function isLocalImageUrl(src: string, origin?: string | null): boolean {
   return isEdgeLocalImageUrl(src, origin);
 }
@@ -67,100 +40,12 @@ export function isLocalVideoUrl(src: string, origin?: string | null): boolean {
   return isEdgeLocalVideoUrl(src, origin);
 }
 
-const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[A-Za-z0-9+/=]+$/i;
-const IMAGE_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
-
-function hasControlChar(value: string): boolean {
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i);
-    if (code <= 0x1f || code === 0x7f) return true;
-  }
-  return false;
-}
-
-function currentAppOrigin(): string | null {
-  if (typeof window === "undefined") return null;
-  const loc = (window as { location?: { origin?: string } }).location;
-  const origin = loc?.origin;
-  return origin && origin !== "null" ? origin : null;
-}
-
-function parseHttpUrlAgainstApp(raw: string): {
-  normalizedPath: string;
-  sameOrigin: boolean;
-  crossHostRelative: boolean;
-} | null {
-  const appOrigin = currentAppOrigin();
-  const baseStr = appOrigin ? `${appOrigin.replace(/\/+$/, "")}/` : "http://ren.local/";
-  let baseUrl: URL;
-  let parsed: URL;
-  try {
-    baseUrl = new URL(baseStr);
-    parsed = new URL(raw, baseUrl);
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-  const normalizedPath = resolvePosixPath("/", safeDecode(parsed.pathname));
-  const sameOrigin = appOrigin !== null && parsed.origin === baseUrl.origin;
-  const crossHostRelative = !/^https?:\/\//i.test(raw) && parsed.origin !== baseUrl.origin;
-  return { normalizedPath, sameOrigin, crossHostRelative };
-}
-
-function safeLocalImageUrl(filePath: string): string {
-  try {
-    return localImageUrl(filePath);
-  } catch {
-    return "";
-  }
-}
-
 export function resolveImageSrc(href: string, remote = false): string {
-  const trimmed = href.trim();
-  if (!trimmed || hasControlChar(trimmed)) return "";
-  const file = parseFileHref(trimmed);
-  if (file) {
-    if (hasControlChar(file.path)) return "";
-    return remote ? "" : safeLocalImageUrl(file.path);
-  }
-  if (isLocalPath(trimmed)) {
-    if (hasControlChar(safeDecode(trimmed))) return "";
-    return remote ? "" : safeLocalImageUrl(trimmed);
-  }
-  if (/^data:/i.test(trimmed)) {
-    return SAFE_DATA_IMAGE_RE.test(trimmed) ? trimmed : "";
-  }
-  if (/^blob:/i.test(trimmed)) {
-    return trimmed;
-  }
-  if (trimmed.startsWith("\\") || trimmed.startsWith("/\\")) return "";
-  const isHttp = /^https?:\/\//i.test(trimmed);
-  const isProtoRelative = trimmed.startsWith("//");
-  if (!isHttp && !isProtoRelative && IMAGE_SCHEME_RE.test(trimmed.replace(/\s+/g, ""))) {
-    return "";
-  }
-  const resolved = parseHttpUrlAgainstApp(trimmed);
-  if (!resolved || hasControlChar(resolved.normalizedPath)) return "";
-  const targetsAppOrigin =
-    resolved.sameOrigin || (!isHttp && !isProtoRelative && !resolved.crossHostRelative);
-  if (targetsAppOrigin && isEdgeRoutePathname(resolved.normalizedPath)) {
-    if (remote) return "";
-    const isExactLocalImage =
-      resolved.normalizedPath.toLowerCase() === EDGE_ROUTES.localImage.path &&
-      !trimmed.includes("\\") &&
-      (isHttp || isProtoRelative || isLocalImageUrl(trimmed));
-    return isExactLocalImage ? trimmed : "";
-  }
-  if (remote) {
-    if (resolved.sameOrigin || isLocalImageUrl(trimmed)) return "";
-    if (!isHttp && !isProtoRelative && (isAbsoluteFsPath(trimmed) || resolved.crossHostRelative)) {
-      return "";
-    }
-    return trimmed;
-  }
-  const rawPath = trimmed.split(/[?#]/)[0] ?? "";
-  if (hasControlChar(safeDecode(rawPath))) return "";
-  return trimmed;
+  return resolveImageUrl(href, {
+    remote,
+    allowBlob: true,
+    allowCrossOriginEdgePaths: true,
+  });
 }
 
 export function withImageRetryParam(src: string, attempt: number, origin?: string | null): string {
@@ -225,201 +110,6 @@ export function isImageFetchActive(state: ImageLoadState): boolean {
   return state.retryKind !== "idle";
 }
 
-export function createImageLoadController(
-  options: ImageLoadControllerOptions = {},
-): ImageLoadController {
-  const delays = options.delaysMs ?? IMAGE_RETRY_DELAYS_MS;
-  const wakeSource = options.wakeSource ?? onWake;
-  const setTimer = options.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
-  const clearTimer = options.clearTimer ?? ((id) => clearTimeout(id));
-
-  let current: ImageLoadState = { status: "loading", attempt: 0, reloadKey: 0 };
-  let timerId: ReturnType<typeof setTimeout> | null = null;
-  let unbindWake: (() => void) | null = null;
-  let disposed = false;
-
-  const stopTimer = () => {
-    if (timerId !== null) {
-      clearTimer(timerId);
-      timerId = null;
-    }
-  };
-
-  const stopWake = () => {
-    if (unbindWake) {
-      unbindWake();
-      unbindWake = null;
-    }
-  };
-
-  const emit = (next: ImageLoadState) => {
-    current = next;
-    options.onChange?.(next);
-  };
-
-  const triggerRecovery = () => {
-    if (disposed) return;
-    if (current.status === "retrying" && current.scheduled) {
-      stopTimer();
-      emit({
-        status: "retrying",
-        attempt: current.attempt,
-        reloadKey: current.reloadKey + 1,
-        scheduled: false,
-      });
-      return;
-    }
-    if (current.status === "error" && current.retryKind === "idle") {
-      emit({
-        status: "error",
-        attempt: current.attempt + 1,
-        reloadKey: current.reloadKey + 1,
-        retryKind: "auto",
-      });
-    }
-  };
-
-  const ensureWake = () => {
-    if (disposed || unbindWake) return;
-    unbindWake = wakeSource(() => {
-      triggerRecovery();
-    });
-  };
-
-  const scheduleRetry = (attempt: number, delayMs: number) => {
-    stopTimer();
-    ensureWake();
-    emit({
-      status: "retrying",
-      attempt,
-      reloadKey: current.reloadKey,
-      scheduled: true,
-    });
-    timerId = setTimer(() => {
-      timerId = null;
-      if (disposed || current.status !== "retrying" || !current.scheduled) return;
-      emit({
-        status: "retrying",
-        attempt: current.attempt,
-        reloadKey: current.reloadKey + 1,
-        scheduled: false,
-      });
-    }, delayMs);
-  };
-
-  const onLoad = () => {
-    if (disposed || current.status === "loaded") return;
-    stopTimer();
-    stopWake();
-    emit({
-      status: "loaded",
-      attempt: current.attempt,
-      reloadKey: current.reloadKey,
-    });
-  };
-
-  const onError = () => {
-    if (disposed || current.status === "loaded") return;
-    if (current.status === "loading") {
-      if (delays[0] !== undefined) {
-        scheduleRetry(1, delays[0]);
-      } else {
-        ensureWake();
-        emit({ status: "error", attempt: 0, reloadKey: current.reloadKey, retryKind: "idle" });
-      }
-      return;
-    }
-    if (current.status === "retrying") {
-      if (current.scheduled) return;
-      const nextIndex = current.attempt;
-      const nextDelay = delays[nextIndex];
-      if (nextDelay !== undefined) {
-        scheduleRetry(current.attempt + 1, nextDelay);
-      } else {
-        ensureWake();
-        emit({
-          status: "error",
-          attempt: current.attempt,
-          reloadKey: current.reloadKey,
-          retryKind: "idle",
-        });
-      }
-      return;
-    }
-    if (current.retryKind !== "idle") {
-      ensureWake();
-      emit({
-        status: "error",
-        attempt: current.attempt,
-        reloadKey: current.reloadKey,
-        retryKind: "idle",
-      });
-    }
-  };
-
-  const retry = () => {
-    if (disposed || current.status === "loaded") return;
-    if (current.status === "error") {
-      if (current.retryKind === "manual") return;
-      stopTimer();
-      ensureWake();
-      if (current.retryKind === "auto") {
-        emit({
-          status: "error",
-          attempt: current.attempt,
-          reloadKey: current.reloadKey,
-          retryKind: "manual",
-        });
-        return;
-      }
-      emit({
-        status: "error",
-        attempt: current.attempt + 1,
-        reloadKey: current.reloadKey + 1,
-        retryKind: "manual",
-      });
-      return;
-    }
-    if (current.status === "retrying" && current.scheduled) {
-      stopTimer();
-      emit({
-        status: "retrying",
-        attempt: current.attempt,
-        reloadKey: current.reloadKey + 1,
-        scheduled: false,
-      });
-    }
-  };
-
-  const onReconnect = () => {
-    triggerRecovery();
-  };
-
-  const reset = () => {
-    if (disposed) return;
-    stopTimer();
-    stopWake();
-    emit({ status: "loading", attempt: 0, reloadKey: 0 });
-  };
-
-  const dispose = () => {
-    if (disposed) return;
-    disposed = true;
-    stopTimer();
-    stopWake();
-  };
-
-  return {
-    state: () => current,
-    onLoad,
-    onError,
-    retry,
-    onReconnect,
-    reset,
-    dispose,
-  };
-}
-
 export interface CreateImageLoadInput {
   src: () => string;
   remotePath?: () => string | null | undefined;
@@ -431,6 +121,9 @@ export interface CreateImageLoadInput {
 }
 
 export function createImageLoad(input: CreateImageLoadInput) {
+  const delays = input.delaysMs ?? IMAGE_RETRY_DELAYS_MS;
+  const wakeSource = input.wakeSource ?? onWake;
+
   const [state, setState] = createSignal<ImageLoadState>({
     status: "loading",
     attempt: 0,
@@ -439,13 +132,172 @@ export function createImageLoad(input: CreateImageLoadInput) {
   const [reveal, setReveal] = createSignal<ImageReveal>("pending");
   const [blobSrc, setBlobSrc] = createSignal<string | null>(null);
 
-  const ctrl = createImageLoadController({
-    delaysMs: input.delaysMs,
-    wakeSource: input.wakeSource,
-    onChange: setState,
-  });
+  let timerId: ReturnType<typeof setTimeout> | null = null;
+  let unbindWake: (() => void) | null = null;
+  let disposed = false;
 
-  onCleanup(() => ctrl.dispose());
+  const stopTimer = () => {
+    if (timerId !== null) {
+      clearTimeout(timerId);
+      timerId = null;
+    }
+  };
+
+  const stopWake = () => {
+    if (unbindWake) {
+      unbindWake();
+      unbindWake = null;
+    }
+  };
+
+  const triggerRecovery = () => {
+    if (disposed) return;
+    const current = untrack(state);
+    if (current.status === "retrying" && current.scheduled) {
+      stopTimer();
+      setState({
+        status: "retrying",
+        attempt: current.attempt,
+        reloadKey: current.reloadKey + 1,
+        scheduled: false,
+      });
+      return;
+    }
+    if (current.status === "error" && current.retryKind === "idle") {
+      setState({
+        status: "error",
+        attempt: current.attempt + 1,
+        reloadKey: current.reloadKey + 1,
+        retryKind: "auto",
+      });
+    }
+  };
+
+  const ensureWake = () => {
+    if (disposed || unbindWake) return;
+    unbindWake = wakeSource(triggerRecovery);
+  };
+
+  const scheduleRetry = (attempt: number, delayMs: number) => {
+    stopTimer();
+    ensureWake();
+    const current = untrack(state);
+    setState({
+      status: "retrying",
+      attempt,
+      reloadKey: current.reloadKey,
+      scheduled: true,
+    });
+    timerId = setTimeout(() => {
+      timerId = null;
+      const latest = untrack(state);
+      if (disposed || latest.status !== "retrying" || !latest.scheduled) return;
+      setState({
+        status: "retrying",
+        attempt: latest.attempt,
+        reloadKey: latest.reloadKey + 1,
+        scheduled: false,
+      });
+    }, delayMs);
+  };
+
+  const markLoaded = () => {
+    if (disposed) return;
+    const current = untrack(state);
+    if (current.status === "loaded") return;
+    stopTimer();
+    stopWake();
+    setState({ status: "loaded", attempt: current.attempt, reloadKey: current.reloadKey });
+  };
+
+  const markError = () => {
+    if (disposed) return;
+    const current = untrack(state);
+    if (current.status === "loaded") return;
+    if (current.status === "loading") {
+      if (delays[0] !== undefined) {
+        scheduleRetry(1, delays[0]);
+      } else {
+        ensureWake();
+        setState({ status: "error", attempt: 0, reloadKey: current.reloadKey, retryKind: "idle" });
+      }
+      return;
+    }
+    if (current.status === "retrying") {
+      if (current.scheduled) return;
+      const nextDelay = delays[current.attempt];
+      if (nextDelay !== undefined) {
+        scheduleRetry(current.attempt + 1, nextDelay);
+      } else {
+        ensureWake();
+        setState({
+          status: "error",
+          attempt: current.attempt,
+          reloadKey: current.reloadKey,
+          retryKind: "idle",
+        });
+      }
+      return;
+    }
+    if (current.retryKind !== "idle") {
+      ensureWake();
+      setState({
+        status: "error",
+        attempt: current.attempt,
+        reloadKey: current.reloadKey,
+        retryKind: "idle",
+      });
+    }
+  };
+
+  const retry = () => {
+    if (disposed) return;
+    const current = untrack(state);
+    if (current.status === "loaded") return;
+    if (current.status === "error") {
+      if (current.retryKind === "manual") return;
+      stopTimer();
+      ensureWake();
+      if (current.retryKind === "auto") {
+        setState({
+          status: "error",
+          attempt: current.attempt,
+          reloadKey: current.reloadKey,
+          retryKind: "manual",
+        });
+        return;
+      }
+      setState({
+        status: "error",
+        attempt: current.attempt + 1,
+        reloadKey: current.reloadKey + 1,
+        retryKind: "manual",
+      });
+      return;
+    }
+    if (current.status === "retrying" && current.scheduled) {
+      stopTimer();
+      setState({
+        status: "retrying",
+        attempt: current.attempt,
+        reloadKey: current.reloadKey + 1,
+        scheduled: false,
+      });
+    }
+  };
+
+  const reset = () => {
+    if (disposed) return;
+    stopTimer();
+    stopWake();
+    setState({ status: "loading", attempt: 0, reloadKey: 0 });
+  };
+
+  onCleanup(() => {
+    disposed = true;
+    stopTimer();
+    stopWake();
+  });
 
   const hostId = createMemo(() => input.hostId?.() || null);
   const remotePath = createMemo(() => {
@@ -474,7 +326,7 @@ export function createImageLoad(input: CreateImageLoadInput) {
       () => {
         setBlobSrc(null);
         setReveal("pending");
-        ctrl.reset();
+        reset();
       },
       { defer: true },
     ),
@@ -503,7 +355,7 @@ export function createImageLoad(input: CreateImageLoadInput) {
       if (!canonicalSrc()) {
         let alive = true;
         queueMicrotask(() => {
-          if (alive) ctrl.onError();
+          if (alive) markError();
         });
         onCleanup(() => {
           alive = false;
@@ -523,7 +375,7 @@ export function createImageLoad(input: CreateImageLoadInput) {
     if (!reader) {
       let alive = true;
       queueMicrotask(() => {
-        if (alive) ctrl.onError();
+        if (alive) markError();
       });
       onCleanup(() => {
         alive = false;
@@ -534,11 +386,8 @@ export function createImageLoad(input: CreateImageLoadInput) {
     let alive = true;
     void loadRemoteImage(host, path, reader).then((url) => {
       if (!alive) return;
-      if (url) {
-        setBlobSrc(url);
-      } else {
-        ctrl.onError();
-      }
+      if (url) setBlobSrc(url);
+      else markError();
     });
     onCleanup(() => {
       alive = false;
@@ -550,7 +399,7 @@ export function createImageLoad(input: CreateImageLoadInput) {
     on(
       hasReader,
       (ready) => {
-        if (ready) ctrl.onReconnect();
+        if (ready) triggerRecovery();
       },
       { defer: true },
     ),
@@ -561,7 +410,7 @@ export function createImageLoad(input: CreateImageLoadInput) {
     on(
       isConnected,
       (online) => {
-        if (online) ctrl.onReconnect();
+        if (online) triggerRecovery();
       },
       { defer: true },
     ),
@@ -589,7 +438,7 @@ export function createImageLoad(input: CreateImageLoadInput) {
   const handleLoad = (mountKey: string, syncCached?: () => void) => {
     if (!isCurrentMount(mountKey)) return;
     syncCached?.();
-    ctrl.onLoad();
+    markLoaded();
     setReveal((phase) => (phase === "pending" ? "fade" : phase));
   };
 
@@ -604,7 +453,7 @@ export function createImageLoad(input: CreateImageLoadInput) {
       }
       setBlobSrc(null);
     }
-    ctrl.onError();
+    markError();
   };
 
   const syncMountedImg = (
@@ -616,7 +465,7 @@ export function createImageLoad(input: CreateImageLoadInput) {
     if (!img.complete) return;
     if (img.naturalWidth > 0) {
       syncCached?.();
-      ctrl.onLoad();
+      markLoaded();
       setReveal("shown");
     } else {
       handleError(mountKey);
@@ -667,8 +516,7 @@ export function createImageLoad(input: CreateImageLoadInput) {
     },
     handleLoad,
     handleError,
-    syncMountedImg,
     imgRef,
-    retry: () => ctrl.retry(),
+    retry,
   };
 }

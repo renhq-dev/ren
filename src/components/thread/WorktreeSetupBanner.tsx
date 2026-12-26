@@ -17,8 +17,11 @@ import {
   focusFirstAvailable,
   isFocusLost,
 } from "../../lib/interaction/focusHandoff";
-import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
-import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import {
+  blockRepeatedEnter,
+  ignoreHeldKey,
+  isKeyboardActivation,
+} from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
 import { createEnterPhase, createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { attachScrollFade } from "../../lib/motion/scrollFade";

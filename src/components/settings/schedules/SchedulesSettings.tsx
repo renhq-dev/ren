@@ -15,7 +15,7 @@ import Plus from "lucide-solid/icons/plus";
 import type { RegisteredAlternateAccount } from "../../../lib/harnesses/accountRegistry";
 import { resolveHarnessIdentity } from "../../../lib/harnesses/harnessAccounts";
 import { t } from "../../../lib/i18n/runtime";
-import { isKeyboardActivation } from "../../../lib/interaction/keyGuards";
+import { isKeyboardActivation } from "../../../lib/interaction/inputGuards";
 import { createStableOrder } from "../../../lib/interaction/stableOrder";
 import { Keyed } from "../../../lib/keyed";
 import { resolveModelBrand, resolveModelIconLabel } from "../../../lib/harnesses/models";

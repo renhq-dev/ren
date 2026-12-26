@@ -7,7 +7,7 @@ import Plus from "lucide-solid/icons/plus";
 import Server from "lucide-solid/icons/server";
 import { COLUMN_ROWS, type DraftHostPicker } from "../../lib/composer/locationTrigger";
 import { t } from "../../lib/i18n/runtime";
-import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
 import {
   formatAheadBehind,

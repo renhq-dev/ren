@@ -17,7 +17,7 @@ import {
   blockRepeatedEnter,
   isImeKeyEvent,
   isKeyboardActivation,
-} from "../../lib/interaction/keyGuards";
+} from "../../lib/interaction/inputGuards";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
 import {
   createAnchoredPlacer,

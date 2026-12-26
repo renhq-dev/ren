@@ -1,9 +1,12 @@
 import { createSignal, For, onCleanup, onMount } from "solid-js";
 import Shuffle from "lucide-solid/icons/shuffle";
 import { speedRate, type WorkbenchSpeedId } from "./workbenchUrl";
-import { isDisabled } from "../../lib/interaction/disabled";
-import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
-import { blockRepeatedEnter, isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import {
+  blockRepeatedEnter,
+  ignoreHeldKey,
+  isDisabled,
+  isImeKeyEvent,
+} from "../../lib/interaction/inputGuards";
 import { captureRects, playFlip, type FlipHandle } from "../../lib/motion/flip";
 import { rubberband } from "../../lib/motion/gestureMath";
 import {

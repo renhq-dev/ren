@@ -3,7 +3,7 @@ import Ellipsis from "lucide-solid/icons/ellipsis";
 import Folder from "lucide-solid/icons/folder";
 import FolderOpen from "lucide-solid/icons/folder-open";
 import Plus from "lucide-solid/icons/plus";
-import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import type { SidebarFolderGroup } from "../../lib/sidebar/sidebar";

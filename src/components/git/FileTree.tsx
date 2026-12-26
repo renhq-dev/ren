@@ -12,7 +12,7 @@ import {
   type FileTreeNode,
 } from "../../lib/git/fileTree";
 import { scrollRowIntoView } from "../../lib/git/gitHistory";
-import { isImeComposing } from "../../lib/interaction/ime";
+import { isImeComposing } from "../../lib/interaction/inputGuards";
 import { t } from "../../lib/i18n/runtime";
 import { formatFileCount, formatGitCount } from "../../lib/git/locationDiff";
 import { Keyed } from "../../lib/keyed";

@@ -1,50 +1,25 @@
-import { createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
+import { createMemo, createSignal, Show, untrack } from "solid-js";
 import Download from "lucide-solid/icons/download";
 import Play from "lucide-solid/icons/play";
-import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { getCachedImageDims, setCachedImageDims, type ImageDims } from "../../lib/media/mediaCache";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { formatBytes } from "../../lib/composer/queue";
 import { isAbsoluteFsPath } from "../../lib/links";
-import { createImageLoad, imageAltDetail } from "../../lib/media/imageLoad";
+import { createImageLoad } from "../../lib/media/imageLoad";
 import { videoPlayLabel } from "../../lib/media/lightboxGallery";
 import { createSaveMediaAction } from "../../lib/media/saveMediaAction";
-import { imageErrorLayout } from "../../lib/timeline/imageErrorLayout";
 import { formatUserFileName, userVideoSrc, type UserFileRef } from "../../lib/timeline/timeline";
 import { t } from "../../lib/i18n/runtime";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { FileChip } from "../ui/FileChip";
 import { ImageErrorTile } from "../ui/ImageErrorTile";
+import { ImageFrame } from "../ui/ImageFrame";
 import { ImageZoomTrigger } from "../ui/ImageZoomTrigger";
 import { DelayedSpinner } from "../ui/States";
 import styles from "./TimelineRow.module.css";
 
 const VIDEO_FALLBACK_DIMS: ImageDims = { w: 16, h: 9 };
-
-function imageReserveStyle(
-  dims: ImageDims | null,
-): { width: string; "aspect-ratio": string; "--media-ratio": string } | undefined {
-  if (!dims || dims.w <= 0 || dims.h <= 0) return undefined;
-  return {
-    width: `${dims.w}px`,
-    "aspect-ratio": `${dims.w} / ${dims.h}`,
-    "--media-ratio": String(dims.w / dims.h),
-  };
-}
-
-function syncLoadedImageStyle(img: HTMLImageElement, src: string): ImageDims | null {
-  const nw = img.naturalWidth;
-  const nh = img.naturalHeight;
-  setCachedImageDims(src, nw, nh);
-  const dims = nw > 0 && nh > 0 ? { w: nw, h: nh } : null;
-  const next = imageReserveStyle(dims);
-  img.style.width = next ? next.width : "";
-  img.style.aspectRatio = next ? next["aspect-ratio"] : "";
-  if (next) img.style.setProperty("--media-ratio", next["--media-ratio"]);
-  else img.style.removeProperty("--media-ratio");
-  return dims;
-}
 
 export function userFileKey(file: UserFileRef): string {
   return `${file.kind ?? "file"}:${file.id ?? file.path ?? file.fileName}`;
@@ -58,128 +33,27 @@ export function StandaloneImage(props: {
   connected?: boolean | undefined;
   contain?: boolean | undefined;
 }) {
-  const contain = createMemo(() => Boolean(props.contain));
-  const image = createImageLoad({
-    src: () => props.src,
-    hostId: () => props.hostId,
-    readFile: () => props.readFile,
-    connected: () => props.connected ?? true,
-  });
-  const cachedDims = createMemo(() =>
-    contain() ? null : getCachedImageDims(image.canonicalSrc()),
-  );
-  const [loadedDims, setLoadedDims] = createKeyedSignal<ImageDims | null, string>(
-    () => props.src,
-    () => null,
-  );
-  const frameReserve = createMemo(() => {
-    if (contain()) return undefined;
-    if (!image.isLoaded()) return imageReserveStyle(cachedDims());
-    const dims = loadedDims() ?? cachedDims();
-    return dims && dims.w > 0 && dims.h > 0
-      ? { "--media-ratio": String(dims.w / dims.h) }
-      : undefined;
-  });
-  const imgReserve = createMemo(() =>
-    !contain() && image.isLoaded() ? imageReserveStyle(loadedDims() ?? cachedDims()) : undefined,
-  );
-  const errorDetail = createMemo(() =>
-    imageAltDetail(props.alt, image.canonicalSrc() || props.src, image.remotePath()),
-  );
-  const [frameWidth, setFrameWidth] = createSignal(0);
-  const errorLayout = createMemo(() => imageErrorLayout(cachedDims(), contain(), frameWidth()));
-  const fillErrorBox = createMemo(() => Boolean(cachedDims()) && !contain());
-  const isManualRetrying = createMemo(() => image.isManualRetrying());
-  const isLoaded = createMemo(() => image.isLoaded());
-  const isLoading = createMemo(() => image.isLoading());
-  const isError = createMemo(() => image.isError());
-  const imgClass = createMemo(() =>
-    [
-      styles.standaloneImg,
-      contain() ? styles.containImg : "",
-      !isLoaded() ? styles.imageHidden : "",
-    ]
+  const classes = createMemo(() => ({
+    frame: `${styles.standaloneFrame} ${props.contain ? styles.containFrame : ""}`,
+    trigger: [styles.standaloneTrigger, props.contain ? styles.containTrigger : ""]
       .filter(Boolean)
       .join(" "),
-  );
-  const triggerClass = createMemo(() =>
-    [styles.standaloneTrigger, contain() ? styles.containTrigger : ""].filter(Boolean).join(" "),
-  );
-
-  const [frameEl, setFrameEl] = createSignal<HTMLDivElement>();
-  bindObserver(
-    () => (isError() && cachedDims() && !contain() ? frameEl() : null),
-    (el) => {
-      const update = () => setFrameWidth(el.clientWidth);
-      update();
-      if (typeof ResizeObserver === "undefined") return () => setFrameWidth(0);
-      const observer = new ResizeObserver(update);
-      observer.observe(el);
-      return () => {
-        observer.disconnect();
-        setFrameWidth(0);
-      };
-    },
-  );
+    img: [styles.standaloneImg, props.contain ? styles.containImg : ""].filter(Boolean).join(" "),
+    imgHidden: styles.imageHidden ?? "",
+    loading: styles.imageLoading ?? "",
+  }));
 
   return (
-    <div
-      ref={(el) => {
-        setFrameEl(el);
-        onCleanup(() => setFrameEl((cur) => (cur === el ? undefined : cur)));
-      }}
-      class={`${styles.standaloneFrame} ${contain() ? styles.containFrame : ""}`}
-      data-image-state={image.status()}
-      data-sized={cachedDims() ? "true" : undefined}
-      style={frameReserve()}
-    >
-      <Show when={image.imgMountKey()} keyed>
-        {(mountKey) => (
-          <ImageZoomTrigger active={isLoaded()} alt={props.alt} class={triggerClass()}>
-            <img
-              ref={image.imgRef((el) => {
-                if (!untrack(contain)) {
-                  setLoadedDims(syncLoadedImageStyle(el, untrack(image.canonicalSrc)));
-                }
-              })}
-              src={image.displaySrc() || undefined}
-              alt={props.alt}
-              class={imgClass()}
-              style={imgReserve()}
-              data-image-state={image.status()}
-              data-zoomable={isLoaded() ? "true" : undefined}
-              data-reveal={image.reveal() === "shown" ? undefined : image.reveal()}
-              aria-hidden={!isLoaded() ? "true" : undefined}
-              decoding="async"
-              onLoad={(e) => {
-                const target = e.currentTarget;
-                const isContain = contain();
-                const canonical = image.canonicalSrc();
-                image.handleLoad(mountKey, () => {
-                  if (!isContain) setLoadedDims(syncLoadedImageStyle(target, canonical));
-                });
-              }}
-              onError={() => image.handleError(mountKey)}
-            />
-          </ImageZoomTrigger>
-        )}
-      </Show>
-      <Show when={isLoading()}>
-        <div class={styles.imageLoading} aria-busy="true">
-          <DelayedSpinner size={contain() ? 16 : 18} label={t("timeline.media.loadingImage")} />
-        </div>
-      </Show>
-      <Show when={isError()}>
-        <ImageErrorTile
-          layout={errorLayout()}
-          detail={errorDetail()}
-          retrying={isManualRetrying()}
-          bordered
-          fill={fillErrorBox()}
-          onRetry={() => image.retry()}
-        />
-      </Show>
-    </div>
+    <ImageFrame
+      src={props.src}
+      alt={props.alt}
+      loadingLabel={t("timeline.media.loadingImage")}
+      classes={classes()}
+      hostId={props.hostId}
+      readFile={props.readFile}
+      connected={props.connected}
+      contain={props.contain}
+    />
   );
 }
 

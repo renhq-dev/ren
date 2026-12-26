@@ -7,8 +7,7 @@ import {
   type LightboxGallery,
 } from "../media/lightboxGallery";
 import { isImageFilePath, openExternalUrl, opensLinksOutside } from "../links";
-import { isKeyboardActivation } from "../interaction/keyGuards";
-
+import { isKeyboardActivation } from "../interaction/inputGuards";
 interface ContentClicksOptions {
   stageHostId: () => HostIdInput | null;
   openFilePreview: (target: FilePreviewTarget, byKeyboard?: boolean) => void;

@@ -20,7 +20,7 @@ import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { DraftDetails, DraftWorktreeBase } from "../../lib/locations/newThreadSidebar";
 import type { RightSidebarState } from "../../lib/threads/stageDetails";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
-import { isDisabled } from "../../lib/interaction/disabled";
+import { isDisabled } from "../../lib/interaction/inputGuards";
 import { ACTIVITY_ROW_SELECTOR } from "./ActivityRows";
 import { RightSidebar } from "./RightSidebar";
 import { RightSidebarContent } from "./RightSidebarPanel";

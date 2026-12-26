@@ -7,7 +7,7 @@ import {
   createCopyFeedback,
 } from "../../lib/copyFeedback";
 import { must } from "../../test/assert";
-import { CopyAnnouncer, CopyButton } from "./CopyButton";
+import { CopyButton } from "./CopyButton";
 
 let host: HTMLDivElement;
 let dispose: () => void;
@@ -37,7 +37,6 @@ describe("CopyButton", () => {
     dispose = render(
       () => (
         <>
-          <CopyAnnouncer />
           <CopyButton
             text="/Users/dev/ren"
             label="Copy path"
@@ -57,7 +56,7 @@ describe("CopyButton", () => {
       host,
     );
 
-    const announcers = document.body.querySelectorAll<HTMLElement>("[data-copy-announcer]");
+    const announcers = document.body.querySelectorAll<HTMLElement>("[data-live-announce]");
     expect(announcers).toHaveLength(1);
     const announcer = must(announcers[0], "announcer");
     expect(announcer.getAttribute("aria-live")).toBe("polite");

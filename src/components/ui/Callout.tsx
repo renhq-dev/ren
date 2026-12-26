@@ -1,7 +1,7 @@
 import { createMemo, Show, splitProps, type JSX } from "solid-js";
 import X from "lucide-solid/icons/x";
 import { t } from "../../lib/i18n/runtime";
-import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
+import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";
 import styles from "./Callout.module.css";
 

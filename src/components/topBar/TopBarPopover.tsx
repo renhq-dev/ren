@@ -1,5 +1,5 @@
 import { createMemo, createSignal, type JSX } from "solid-js";
-import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { escapeStepsBack } from "../../lib/interaction/overlay";
 import { SLIDE_DOWN, type Place } from "../../lib/interaction/placement";
 import { Button } from "../ui/Button";

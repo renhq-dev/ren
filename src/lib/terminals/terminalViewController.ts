@@ -1,10 +1,13 @@
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { hostIdFromValue, PRIMARY_HOST_VALUE, type HostOption } from "../daemon/hostOptions";
 import { t } from "../i18n/runtime";
-import { ignoreHeldKey } from "../interaction/heldEnter";
-import { isImeKeyEvent, isKeyboardActivation } from "../interaction/keyGuards";
+import {
+  createPressToggle,
+  ignoreHeldKey,
+  isImeKeyEvent,
+  isKeyboardActivation,
+} from "../interaction/inputGuards";
 import { isMac } from "../interaction/keyboardShortcuts";
-import { createPressToggle } from "../interaction/pressToggle";
 import { createKeyedSignal } from "../interaction/reactive";
 import { MENU_ITEMS } from "../interaction/rovingFocus";
 import { createOpenSnapshot, createStableOrder } from "../interaction/stableOrder";

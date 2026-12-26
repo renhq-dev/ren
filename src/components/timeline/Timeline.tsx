@@ -18,7 +18,7 @@ import {
   findNextNoticeAction,
   focusFirstAvailable,
 } from "../../lib/interaction/focusHandoff";
-import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { createKeyedSignal } from "../../lib/interaction/reactive";
 import { addFlightPart } from "../../lib/platform/keyboardFlight";
 import { prefersReducedMotion } from "../../lib/platform/media";
@@ -75,7 +75,6 @@ import {
   PaneAction,
 } from "../ui/States";
 import { RewindDialog, type RewindTarget } from "./RewindDialog";
-import { LinkPreview } from "../ui/LinkPreview";
 import type { WaitingActions } from "./StatusRow";
 import { TimelineBlocks } from "./TimelineBlocks";
 import { TimelineSearchBar } from "./TimelineSearchBar";
@@ -826,8 +825,6 @@ export function Timeline(props: TimelineProps) {
           <ArrowDown size={16} strokeWidth={1.85} />
         </Button>
       </Show>
-
-      <LinkPreview root={() => scrollEl} />
 
       <Show when={!embedded}>
         <RewindDialog

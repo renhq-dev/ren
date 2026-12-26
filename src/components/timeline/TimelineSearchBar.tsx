@@ -12,9 +12,12 @@ import ChevronUp from "lucide-solid/icons/chevron-up";
 import X from "lucide-solid/icons/x";
 import { isFocusLost } from "../../lib/interaction/focusHandoff";
 import { t } from "../../lib/i18n/runtime";
-import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
-import { isImeComposing } from "../../lib/interaction/ime";
-import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import {
+  blockRepeatedEnter,
+  ignoreHeldKey,
+  isImeComposing,
+  isKeyboardActivation,
+} from "../../lib/interaction/inputGuards";
 import {
   bindOverlay,
   canTakeFocus,

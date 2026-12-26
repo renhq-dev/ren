@@ -7,7 +7,7 @@ Contracts, boundaries, and decisions code can't explain. Registries: [FEATURE_MA
 - **Daemon** (`packages/daemon/`, `:6768`): owns threads, terminals, worktrees, credentials.
 - **Edge server** (`server/`, `:5173`): serves web build, proxies `/ws`, handles `/api/*` + `/local-*` (restarts keep sessions/terminals alive); Vite dev (`:5174`) mounts same routes.
 - **Clients:** browser/PWA/Tauri load edge build (same-origin `/api/*`, `/local-*`, `/ws`).
-- **Boundaries** (`repoContracts.test.ts`, [FEATURE_MAP.json](FEATURE_MAP.json)): acyclic `src/lib/` + `src/components/` DAG. Edge routes: `src/lib/platform/edgeContract.ts` (`edgeClient.ts`, `server/localRoutes.ts`, `server/localMediaRoutes.ts`). Shared `SERVER_MODES`/`isLoopbackHost`: `src/lib/platform/devServer.ts`; Node host/origin/compression: `server/devServer.ts`. Single owners: globals (`wake.ts`, `clock.ts`, `media.ts`, `clipboard.ts`, `overlay.ts`, `ime.ts`), `invokePluginRpc` (`daemonRpc.ts`).
+- **Boundaries** (`repoContracts.test.ts`, [FEATURE_MAP.json](FEATURE_MAP.json)): acyclic `src/lib/` + `src/components/` DAG. Edge routes: `src/lib/platform/edgeContract.ts` (`edgeClient.ts`, `server/localRoutes.ts`, `server/localMediaRoutes.ts`). Shared `SERVER_MODES`/`isLoopbackHost`: `src/lib/platform/devServer.ts`; Node host/origin/compression: `server/devServer.ts`. Single owners: globals (`wake.ts`, `clock.ts`, `media.ts`, `clipboard.ts`, `overlay.ts`, `inputGuards.ts`), `invokePluginRpc` (`daemonRpc.ts`).
 
 ### What to restart
 

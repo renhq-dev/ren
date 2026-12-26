@@ -17,7 +17,7 @@ vi.stubGlobal("window", dom.window);
 
 const { default: sharedPurify } = await import("dompurify");
 const { asHostId } = await import("../daemon/hostRef");
-const { hasControlChar } = await import("../timeline/markdown");
+const { hasControlChar } = await import("../timeline/imageUrl");
 const { LOCAL_FILE_ORIGIN } = await import("./filePreview");
 const {
   extractFrontmatter,

@@ -1,7 +1,7 @@
 import ChevronDown from "lucide-solid/icons/chevron-down";
 import ChevronUp from "lucide-solid/icons/chevron-up";
 import { t } from "../../lib/i18n/runtime";
-import { isDisabled } from "../../lib/interaction/disabled";
+import { isDisabled } from "../../lib/interaction/inputGuards";
 import { Button } from "../ui/Button";
 import styles from "./GitStepper.module.css";
 

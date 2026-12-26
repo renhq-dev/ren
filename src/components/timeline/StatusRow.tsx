@@ -19,8 +19,11 @@ import {
 } from "../../lib/threads/activeWork";
 import type { WaitingTarget } from "../../lib/timeline/waitingActivity";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
-import { createPressToggle } from "../../lib/interaction/pressToggle";
-import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import {
+  createPressToggle,
+  isImeKeyEvent,
+  isKeyboardActivation,
+} from "../../lib/interaction/inputGuards";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { BaseButton } from "../ui/BaseButton";
 import { DisclosureChevron } from "../ui/DisclosureChevron";

@@ -19,8 +19,7 @@ import {
   type NewThreadSettingsSource,
 } from "../../lib/composer/composerSettings";
 import { bindConfirmedSendReconciliation } from "../../lib/composer/composerInputLifecycle";
-import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
-import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { ignoreHeldKey, isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { errorText } from "../../lib/errorText";
 import { t } from "../../lib/i18n/runtime";

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activateOnEnter, ignoreHeldKey } from "./heldEnter";
-
+import { activateOnEnter, ignoreHeldKey } from "./inputGuards";
 const key = (type: "keydown" | "keyup", repeat = false, name = "Enter") =>
   Object.assign(new Event(type, { cancelable: true }), { key: name, repeat });
 

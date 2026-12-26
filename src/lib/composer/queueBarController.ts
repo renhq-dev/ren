@@ -16,8 +16,7 @@ import {
   focusFirstAvailable,
   pickNeighbor,
 } from "../interaction/focusHandoff";
-import { ignoreHeldKey } from "../interaction/heldEnter";
-import { isImeKeyEvent, isKeyboardActivation } from "../interaction/keyGuards";
+import { ignoreHeldKey, isImeKeyEvent, isKeyboardActivation } from "../interaction/inputGuards";
 import { createMenuSelectionBlink } from "../interaction/menuBlink";
 import { MENU_ITEM_FIRST } from "../interaction/menuKeys";
 import { attachScrollFade, SCROLL_FADE_SM } from "../motion/scrollFade";

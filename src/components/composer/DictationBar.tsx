@@ -1,8 +1,11 @@
 import { createEffect, createMemo, Index, onCleanup, Show } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import X from "lucide-solid/icons/x";
-import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
-import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import {
+  blockRepeatedEnter,
+  ignoreHeldKey,
+  isKeyboardActivation,
+} from "../../lib/interaction/inputGuards";
 import { formatDictationTime, type DictationPhase } from "../../lib/voice/dictation";
 import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending } from "../../lib/pending";

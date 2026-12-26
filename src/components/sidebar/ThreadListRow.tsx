@@ -1,6 +1,6 @@
 import { createEffect, createMemo, on, Show } from "solid-js";
 import Ellipsis from "lucide-solid/icons/ellipsis";
-import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { createTitleReveal } from "../../lib/motion/titleReveal";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";

@@ -1,39 +1,9 @@
-import { createMemo, onCleanup, splitProps } from "solid-js";
-import { Portal } from "solid-js/web";
-import {
-  clearCopyAnnouncement,
-  copyAnnouncement,
-  createCopyFeedback,
-  type CopyFeedback,
-} from "../../lib/copyFeedback";
+import { createMemo, splitProps } from "solid-js";
+import { createCopyFeedback, type CopyFeedback } from "../../lib/copyFeedback";
 import { t } from "../../lib/i18n/runtime";
 import { Button, type ButtonProps } from "./Button";
 import { CopyIcon } from "./CopyIcon";
 import styles from "./CopyButton.module.css";
-
-let announcerMounts = 0;
-
-export function CopyAnnouncer() {
-  announcerMounts++;
-  onCleanup(() => {
-    announcerMounts = Math.max(0, announcerMounts - 1);
-    if (announcerMounts === 0) clearCopyAnnouncement();
-  });
-
-  return (
-    <Portal>
-      <div
-        class={styles.srOnly}
-        role="status"
-        aria-live="polite"
-        aria-atomic="true"
-        data-copy-announcer=""
-      >
-        {copyAnnouncement()?.message ?? ""}
-      </div>
-    </Portal>
-  );
-}
 
 export interface CopyButtonProps extends Omit<
   ButtonProps,

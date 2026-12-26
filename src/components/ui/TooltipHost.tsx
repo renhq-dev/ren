@@ -8,15 +8,12 @@ import {
   untrack,
 } from "solid-js";
 import { Portal } from "solid-js/web";
-import { isImeComposing } from "../../lib/interaction/ime";
+import { clipsAround, createHoverSurface } from "../../lib/interaction/hoverSurface";
+import { isImeComposing } from "../../lib/interaction/inputGuards";
 import {
   isLinkPreviewTrigger,
-  isPointInBox,
-  isPointInHoverBridge,
   isVisibleWithin,
-  SHARED_HOVER_CHANNEL,
   type ClipBox,
-  type PointerPoint,
 } from "../../lib/interaction/linkPreview";
 import { createEnterPhase, createPresence } from "../../lib/motion/presence";
 import {
@@ -34,7 +31,6 @@ import {
   findFocusTooltipTarget,
   findTooltipTarget,
   isModifierKey,
-  onTooltipDismiss,
   placeTooltip,
   resolveTooltipContent,
   shouldGlideTooltip,
@@ -57,7 +53,6 @@ interface ActiveTooltip {
 }
 
 const NAVIGATION_KEY = /^(Tab|Arrow|Home|End)/;
-const SCROLL_COOLDOWN_MS = 250;
 
 const OBSERVED_ATTRS = [
   "data-tooltip",
@@ -72,22 +67,6 @@ const OBSERVED_ATTRS = [
 function focusedTooltipTarget(focused: EventTarget | null): HTMLElement | null {
   if (!(focused instanceof Element) || !focused.matches(":focus-visible")) return null;
   return isLinkPreviewTrigger(focused) ? null : findFocusTooltipTarget(focused);
-}
-
-function clipsAround(target: HTMLElement): ClipBox[] {
-  const clips: ClipBox[] = [
-    { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight },
-  ];
-  for (
-    let node = target.parentElement;
-    node && node !== document.documentElement;
-    node = node.parentElement
-  ) {
-    const { overflowX, overflowY } = getComputedStyle(node);
-    if (overflowX !== "visible" || overflowY !== "visible")
-      clips.push(node.getBoundingClientRect());
-  }
-  return clips;
 }
 
 export function TooltipHost() {
@@ -110,34 +89,16 @@ export function TooltipHost() {
 
   let restoreDescribedBy: (() => void) | null = null;
   let stopTracking = () => {};
-  let startTracking = (_target: HTMLElement) => {};
   let anchorPos: TooltipAnchor | null = null;
   let currentPos: { left: number; top: number } | null = null;
-  let lastPointer: PointerPoint | null = null;
   const glideMotion = createSpringSlot();
   let handoffState: SpringState | null = null;
   let handoffRaf = 0;
-  let scrolling = false;
   let navigating = false;
-  let scrollTimer: ReturnType<typeof setTimeout> | undefined;
   let positionerEl: HTMLDivElement | undefined;
   let linesEl: HTMLDivElement | undefined;
+  let trackRaf = 0;
   const morph = createTooltipMorph();
-
-  const clearScrollCooldown = () => {
-    clearTimeout(scrollTimer);
-    scrollTimer = undefined;
-    scrolling = false;
-  };
-
-  const markScrolling = () => {
-    scrolling = true;
-    clearTimeout(scrollTimer);
-    scrollTimer = window.setTimeout(() => {
-      scrollTimer = undefined;
-      scrolling = false;
-    }, SCROLL_COOLDOWN_MS);
-  };
 
   const clearHandoff = () => {
     if (handoffRaf) {
@@ -219,22 +180,122 @@ export function TooltipHost() {
     return el.getBoundingClientRect();
   };
 
-  const isPointOverBubble = (point: PointerPoint): boolean => {
-    const box = bubbleBox();
-    return box !== null && isPointInBox(point, box, 1);
+  const surface = createHoverSurface({
+    intent: () => intent,
+    bubbleBox,
+    ignorePointer: (e) => e.pointerType === "touch",
+    findTarget: (node) => findTooltipTarget(node),
+    findOutTarget: (node) =>
+      node instanceof Element ? node.closest<HTMLElement>("[data-tooltip]") : null,
+    findFocusTarget: (node) => focusedTooltipTarget(node),
+    onPointerOverPrecheck: (e, point, shown, isPointInActiveSurface) => {
+      if (!isLinkPreviewTrigger(e.target)) return false;
+      if (shown && isPointInActiveSurface(shown, point)) intent.hold(shown);
+      else if (shown) intent.leave(shown);
+      return true;
+    },
+    leavePendingOnMiss: true,
+    onFocusOut: (e) => {
+      const current = intent.target();
+      if (current && (!(e.relatedTarget instanceof Node) || !current.contains(e.relatedTarget))) {
+        intent.dismiss();
+      }
+    },
+    onPointerDown: () => {
+      navigating = false;
+    },
+    onKeyDown: (e) => {
+      if (isModifierKey(e.key) || isImeComposing(e)) return;
+      navigating = NAVIGATION_KEY.test(e.key);
+      if (intent.dismiss() && e.key === "Escape") claimTooltipEscape(e);
+    },
+  });
+
+  const refreshTarget = (target: HTMLElement) => {
+    if (!target.isConnected) {
+      intent.dismiss();
+      return;
+    }
+    const next = resolveTooltipContent(target);
+    if (!next) {
+      intent.dismiss();
+      return;
+    }
+    const current = untrack(active);
+    if (!current || current.target !== target) return;
+    if (
+      current.content.text !== next.text ||
+      current.content.detail !== next.detail ||
+      current.content.tone !== next.tone ||
+      current.content.overflowOnly !== next.overflowOnly
+    ) {
+      setCached(next);
+      setActive({ target, content: next, glide: null });
+      return;
+    }
+    const rect = target.getBoundingClientRect();
+    if (!isVisibleWithin(rect, clipsAround(target))) {
+      intent.dismiss();
+      return;
+    }
+    const el = untrack(panel);
+    if (
+      el &&
+      anchorPos &&
+      (Math.abs(rect.top - anchorPos.top) > 0.5 ||
+        Math.abs(rect.left - anchorPos.left) > 0.5 ||
+        Math.abs(rect.width - anchorPos.width) > 0.5 ||
+        Math.abs(rect.height - anchorPos.height) > 0.5)
+    ) {
+      setInstant(true);
+      applyPlacement(el, target, next, null);
+    }
   };
 
-  const isPointInActiveSurface = (target: HTMLElement, point: PointerPoint): boolean => {
-    const box = bubbleBox();
-    if (!box) return false;
-    return isPointInHoverBridge(point, target.getBoundingClientRect(), box);
+  const startTracking = (target: HTMLElement) => {
+    stopTracking();
+    const schedule = () => {
+      if (!trackRaf) {
+        trackRaf = requestAnimationFrame(() => {
+          trackRaf = 0;
+          refreshTarget(target);
+        });
+      }
+    };
+    const attrObserver = new MutationObserver(() => refreshTarget(target));
+    attrObserver.observe(target, { attributes: true, attributeFilter: OBSERVED_ATTRS });
+
+    const scope =
+      target.closest<HTMLElement>("[role='dialog'], main, aside, header, footer") ?? document.body;
+    const domObserver = new MutationObserver(() => {
+      if (!target.isConnected) {
+        intent.dismiss();
+        return;
+      }
+      schedule();
+    });
+    domObserver.observe(scope, { childList: true, subtree: true });
+
+    const resizeObserver = new ResizeObserver(schedule);
+    resizeObserver.observe(target);
+    surface.startPointerTracking();
+
+    stopTracking = () => {
+      attrObserver.disconnect();
+      domObserver.disconnect();
+      resizeObserver.disconnect();
+      surface.stopPointerTracking();
+      cancelAnimationFrame(trackRaf);
+      trackRaf = 0;
+      stopTracking = () => {};
+    };
   };
 
   const close = (immediate: boolean) => {
     stopTracking();
     clearDescribedBy();
     clearHandoff();
-    lastPointer = null;
+    surface.clearLastPointer();
     const frozen = glideMotion.stop();
     if (!immediate && frozen) {
       const fx = frozen.value[0];
@@ -261,7 +322,7 @@ export function TooltipHost() {
 
   const intent = createTooltipIntent<HTMLElement>({
     open: (target, immediate) => {
-      if (scrolling) return false;
+      if (surface.isScrolling()) return false;
       if (!navigating && !hasAnyHover()) return false;
       if (!target.isConnected) return false;
       const content = resolveTooltipContent(target);
@@ -287,8 +348,11 @@ export function TooltipHost() {
     },
     close,
     stillFocused: (target) => focusedTooltipTarget(document.activeElement) === target,
-    stillHovered: (target) => lastPointer !== null && isPointInActiveSurface(target, lastPointer),
-    isPointInBubble: isPointInActiveSurface,
+    stillHovered: (target) => {
+      const point = surface.lastPointer();
+      return point !== null && surface.isPointInActiveSurface(target, point);
+    },
+    isPointInBubble: surface.isPointInActiveSurface,
     setTimer: (run, ms) => window.setTimeout(run, ms),
     clearTimer: (id) => window.clearTimeout(id),
     now: () => performance.now(),
@@ -307,309 +371,13 @@ export function TooltipHost() {
   });
 
   onMount(() => {
-    const listeners = new AbortController();
-    const passive = { passive: true, signal: listeners.signal };
-    const capture = { ...passive, capture: true };
-    let deferredTarget: HTMLElement | null = null;
-    let stopDeferredWatch = () => {};
-    const clearDeferred = () => {
-      deferredTarget = null;
-      stopDeferredWatch();
-    };
-    const watchDeferred = (target: HTMLElement) => {
-      clearDeferred();
-      deferredTarget = target;
-      const onDeferredMove = (e: PointerEvent) => {
-        if (e.pointerType === "touch") return;
-        const current = deferredTarget;
-        if (!current || !current.isConnected || scrolling) {
-          clearDeferred();
-          return;
-        }
-        if (!(e.target instanceof Node) || !current.contains(e.target)) {
-          clearDeferred();
-          return;
-        }
-        const point = { x: e.clientX, y: e.clientY };
-        lastPointer = point;
-        if (SHARED_HOVER_CHANNEL.isPointInActiveBubble(point)) return;
-        clearDeferred();
-        intent.hover(current, e.clientY);
-      };
-      document.addEventListener("pointermove", onDeferredMove, { passive: true });
-      stopDeferredWatch = () => {
-        document.removeEventListener("pointermove", onDeferredMove);
-        stopDeferredWatch = () => {};
-      };
-    };
-    const dismiss = () => {
-      clearDeferred();
-      void intent.dismiss();
-    };
-    let trackRaf = 0;
-
-    const refreshTarget = (target: HTMLElement) => {
-      if (!target.isConnected) {
-        intent.dismiss();
-        return;
-      }
-      const next = resolveTooltipContent(target);
-      if (!next) {
-        intent.dismiss();
-        return;
-      }
-      const current = untrack(active);
-      if (!current || current.target !== target) return;
-      if (
-        current.content.text !== next.text ||
-        current.content.detail !== next.detail ||
-        current.content.tone !== next.tone ||
-        current.content.overflowOnly !== next.overflowOnly
-      ) {
-        setCached(next);
-        setActive({ target, content: next, glide: null });
-        return;
-      }
-      const rect = target.getBoundingClientRect();
-      if (!isVisibleWithin(rect, clipsAround(target))) {
-        intent.dismiss();
-        return;
-      }
-      const el = untrack(panel);
-      if (
-        el &&
-        anchorPos &&
-        (Math.abs(rect.top - anchorPos.top) > 0.5 ||
-          Math.abs(rect.left - anchorPos.left) > 0.5 ||
-          Math.abs(rect.width - anchorPos.width) > 0.5 ||
-          Math.abs(rect.height - anchorPos.height) > 0.5)
-      ) {
-        setInstant(true);
-        applyPlacement(el, target, next, null);
-      }
-    };
-
-    startTracking = (target: HTMLElement) => {
-      stopTracking();
-      const schedule = () => {
-        if (!trackRaf) {
-          trackRaf = requestAnimationFrame(() => {
-            trackRaf = 0;
-            refreshTarget(target);
-          });
-        }
-      };
-      const attrObserver = new MutationObserver(() => refreshTarget(target));
-      attrObserver.observe(target, { attributes: true, attributeFilter: OBSERVED_ATTRS });
-
-      const scope =
-        target.closest<HTMLElement>("[role='dialog'], main, aside, header, footer") ??
-        document.body;
-      const domObserver = new MutationObserver(() => {
-        if (!target.isConnected) {
-          intent.dismiss();
-          return;
-        }
-        schedule();
-      });
-      domObserver.observe(scope, { childList: true, subtree: true });
-
-      const resizeObserver = new ResizeObserver(schedule);
-      resizeObserver.observe(target);
-
-      const onPointerMove = (e: PointerEvent) => {
-        if (e.pointerType === "touch") return;
-        const point = { x: e.clientX, y: e.clientY };
-        lastPointer = point;
-        const shown = intent.shown();
-        if (!shown) return;
-        if (
-          (e.target instanceof Node && shown.contains(e.target)) ||
-          isPointInActiveSurface(shown, point)
-        ) {
-          intent.hold(shown);
-        } else {
-          const under = findTooltipTarget(e.target);
-          if (under && under !== shown) intent.hover(under, e.clientY);
-          else intent.leave(shown);
-        }
-      };
-
-      const onDocumentLeave = () => {
-        lastPointer = null;
-        const shown = intent.shown();
-        if (shown) intent.leave(shown);
-      };
-
-      document.addEventListener("pointermove", onPointerMove, { passive: true });
-      document.documentElement.addEventListener("pointerleave", onDocumentLeave, {
-        passive: true,
-      });
-
-      stopTracking = () => {
-        attrObserver.disconnect();
-        domObserver.disconnect();
-        resizeObserver.disconnect();
-        document.removeEventListener("pointermove", onPointerMove);
-        document.documentElement.removeEventListener("pointerleave", onDocumentLeave);
-        cancelAnimationFrame(trackRaf);
-        trackRaf = 0;
-        stopTracking = () => {};
-      };
-    };
-
-    const leave = (target: HTMLElement | null, to: EventTarget | null) => {
-      if (!target || (to instanceof Node && target.contains(to))) return;
-      intent.leave(target);
-    };
-
-    document.addEventListener(
-      "pointerover",
-      (e) => {
-        if (e.pointerType === "touch" || scrolling) return;
-        const point = { x: e.clientX, y: e.clientY };
-        lastPointer = point;
-        const shown = intent.shown();
-        if (isLinkPreviewTrigger(e.target)) {
-          clearDeferred();
-          if (shown && isPointInActiveSurface(shown, point)) {
-            intent.hold(shown);
-            return;
-          }
-          if (shown) intent.leave(shown);
-          return;
-        }
-        const target = findTooltipTarget(e.target);
-        if (target) {
-          if (shown && target !== shown && isPointOverBubble(point)) {
-            intent.hold(shown);
-            return;
-          }
-          if (!shown && SHARED_HOVER_CHANNEL.isPointInActiveBubble(point)) {
-            watchDeferred(target);
-            return;
-          }
-          clearDeferred();
-          intent.hover(target, e.clientY);
-          return;
-        }
-        clearDeferred();
-        if (shown) {
-          if (isPointInActiveSurface(shown, point)) intent.hold(shown);
-          else intent.leave(shown);
-        } else {
-          const pending = intent.target();
-          if (pending) intent.leave(pending);
-        }
-      },
-      passive,
-    );
-
-    document.addEventListener(
-      "pointerout",
-      (e) => {
-        if (e.pointerType === "touch") return;
-        const from =
-          e.target instanceof Element ? e.target.closest<HTMLElement>("[data-tooltip]") : null;
-        if (!from) return;
-        if (
-          from === deferredTarget &&
-          (!(e.relatedTarget instanceof Node) || !from.contains(e.relatedTarget))
-        ) {
-          clearDeferred();
-        }
-        if (e.relatedTarget === null) {
-          lastPointer = null;
-          leave(from, null);
-          return;
-        }
-        const point = { x: e.clientX, y: e.clientY };
-        lastPointer = point;
-        if (intent.shown() === from && isPointInActiveSurface(from, point)) {
-          intent.hold(from);
-          return;
-        }
-        leave(from, e.relatedTarget);
-      },
-      passive,
-    );
-
-    document.addEventListener(
-      "focusin",
-      (e) => {
-        const target = focusedTooltipTarget(e.target);
-        if (target) intent.focus(target);
-      },
-      passive,
-    );
-
-    document.addEventListener(
-      "focusout",
-      (e) => {
-        const current = intent.target();
-        if (current && (!(e.relatedTarget instanceof Node) || !current.contains(e.relatedTarget))) {
-          intent.dismiss();
-        }
-      },
-      passive,
-    );
-
-    document.addEventListener(
-      "pointerdown",
-      () => {
-        navigating = false;
-        intent.dismiss();
-      },
-      capture,
-    );
-    document.addEventListener("click", dismiss, capture);
-    document.addEventListener(
-      "keydown",
-      (e) => {
-        if (isModifierKey(e.key) || isImeComposing(e)) return;
-        navigating = NAVIGATION_KEY.test(e.key);
-        if (intent.dismiss() && e.key === "Escape") claimTooltipEscape(e);
-      },
-      { capture: true, signal: listeners.signal },
-    );
-    window.addEventListener(
-      "scroll",
-      (e) => {
-        markScrolling();
-        const target = intent.target();
-        const scrolled = e.target;
-        if (
-          target &&
-          (scrolled === document || (scrolled instanceof Node && scrolled.contains(target)))
-        ) {
-          intent.scroll();
-        }
-      },
-      capture,
-    );
-    window.addEventListener(
-      "wheel",
-      () => {
-        markScrolling();
-        intent.dismiss();
-      },
-      capture,
-    );
-    window.addEventListener("resize", dismiss, passive);
-    window.addEventListener("blur", dismiss, passive);
-    const stopDismissListener = onTooltipDismiss(dismiss);
-
+    const unmountSurface = surface.mount();
     onCleanup(() => {
-      stopDismissListener();
-      listeners.abort();
-      clearDeferred();
-      clearScrollCooldown();
-      intent.dismiss();
+      unmountSurface();
       clearHandoff();
       glideMotion.stop();
       stopTracking();
       clearDescribedBy();
-      startTracking = () => {};
     });
   });
 

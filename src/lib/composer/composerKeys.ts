@@ -1,4 +1,4 @@
-import { isImeKeyEvent, isModKey } from "../interaction/keyGuards";
+import { isImeKeyEvent, isModKey } from "../interaction/inputGuards";
 import { isMac } from "../interaction/keyboardShortcuts";
 
 type ComposerKeyEvent = Pick<

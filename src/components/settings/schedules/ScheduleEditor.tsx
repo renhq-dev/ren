@@ -9,7 +9,7 @@ import {
 } from "solid-js";
 import { isCoarsePointer } from "../../../lib/platform/media";
 import { t } from "../../../lib/i18n/runtime";
-import { isImeKeyEvent, isKeyboardActivation } from "../../../lib/interaction/keyGuards";
+import { isImeKeyEvent, isKeyboardActivation } from "../../../lib/interaction/inputGuards";
 import {
   permissionsFieldOptions,
   reasoningFieldOptions,

@@ -10,7 +10,7 @@ import { deliveryPlan, type DeliveryMode } from "../../lib/composer/composerDeli
 import { t } from "../../lib/i18n/runtime";
 import type { createComposerDrafts } from "../../lib/composer/composerDrafts";
 import type { createComposerSettings } from "../../lib/composer/composerSettings";
-import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { dictationAvailable } from "../../lib/voice/hostDictation";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import { PrimaryHostContext } from "../../lib/daemon/hostRef";

@@ -1,11 +1,18 @@
 import { createSignal, getOwner, onCleanup } from "solid-js";
 import { i18n } from "./i18n/runtime";
+import {
+  announcePolite,
+  clearPoliteAnnouncement,
+  primePoliteAnnouncement,
+} from "./interaction/liveAnnouncement";
 import { copyText } from "./platform/clipboard";
 
 export const COPY_FEEDBACK_MS = 1500;
 export const COPY_REANNOUNCE_DELAY_MS = 50;
 
 export type CopyFeedback = ReturnType<typeof createCopyFeedback>;
+
+const COPY_ANNOUNCEMENT_OWNER = Symbol("copy-announcement");
 
 const [copyAnnouncement, setCopyAnnouncement] = createSignal<{
   id: number;
@@ -36,13 +43,18 @@ function announceCopy(message?: string): void {
   const id = ++announcementSeq;
   const commit = () => {
     setCopyAnnouncement({ id, message: text });
+    announcePolite(text, COPY_ANNOUNCEMENT_OWNER);
     announcementClearTimer = setTimeout(() => {
       announcementClearTimer = undefined;
-      if (copyAnnouncement()?.id === id) setCopyAnnouncement(null);
+      if (copyAnnouncement()?.id === id) {
+        setCopyAnnouncement(null);
+        clearPoliteAnnouncement(COPY_ANNOUNCEMENT_OWNER);
+      }
     }, COPY_FEEDBACK_MS);
   };
   if (needsClearCycle) {
     setCopyAnnouncement(null);
+    clearPoliteAnnouncement(COPY_ANNOUNCEMENT_OWNER);
     announcementDelayTimer = setTimeout(() => {
       announcementDelayTimer = undefined;
       commit();
@@ -55,9 +67,11 @@ function announceCopy(message?: string): void {
 export function clearCopyAnnouncement(): void {
   stopAnnouncementTimers();
   setCopyAnnouncement(null);
+  clearPoliteAnnouncement(COPY_ANNOUNCEMENT_OWNER);
 }
 
 export function createCopyFeedback(write: (text: string) => Promise<boolean> = copyText) {
+  primePoliteAnnouncement();
   const [copiedKey, setCopiedKey] = createSignal<string | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let token = 0;

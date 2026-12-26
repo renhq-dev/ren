@@ -1,5 +1,5 @@
 import { onCleanup, untrack } from "solid-js";
-import { isImeKeyEvent } from "./keyGuards";
+import { isImeKeyEvent } from "./inputGuards";
 import { isEditableTarget } from "../platform/viewport";
 
 export type OverlayCloseReason = "escape" | "dismiss";

@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
-import { isDisabled } from "../../lib/interaction/disabled";
+import { isDisabled } from "../../lib/interaction/inputGuards";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import type { Harness, HarnessDetail } from "../../lib/harnesses/harnessesAdmin";
 import { emptyInstructions, type InstructionsFile } from "@ren/protocol/ren/instructions";

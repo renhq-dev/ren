@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isDisabled } from "../../lib/interaction/disabled";
+import { isDisabled } from "../../lib/interaction/inputGuards";
 import type {
   HarnessKeyMode as AntigravityKeyMode,
   HarnessKeyView,

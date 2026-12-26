@@ -1,5 +1,4 @@
-import { isImeComposing } from "../interaction/ime";
-
+import { isImeComposing } from "../interaction/inputGuards";
 export interface PasteDraft {
   text: string;
 }

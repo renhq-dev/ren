@@ -35,7 +35,7 @@ import SquarePen from "lucide-solid/icons/square-pen";
 import Workflow from "lucide-solid/icons/workflow";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
-import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
 import type { PrWatchLookup } from "../../lib/prWatch/prWatchCore";
 import { BaseButton } from "../ui/BaseButton";

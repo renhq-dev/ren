@@ -2,7 +2,7 @@ import { batch, createRoot, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { must } from "../../test/assert";
-import { isDisabled } from "../../lib/interaction/disabled";
+import { isDisabled } from "../../lib/interaction/inputGuards";
 import { DaemonConnectionError } from "@ren/client/internal/daemon-client";
 import type { RenAgent } from "@ren/client";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";

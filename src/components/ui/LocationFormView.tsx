@@ -20,7 +20,7 @@ import {
   type LocationFlow,
   type ProjectSource,
 } from "../../lib/locations/locationFlow";
-import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { allEnabled, moveListIndex, VERTICAL_LIST_KEYS } from "../../lib/interaction/listNav";
 import { shortRefName } from "../../lib/locations/location";
 import { shortDisplayPath } from "../../lib/locations/locationCatalog";

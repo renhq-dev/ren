@@ -3,6 +3,7 @@ import { i18n } from "../i18n/runtime";
 
 let politeRegion: HTMLSpanElement | null = null;
 let announceSeq = 0;
+let activeOwner: symbol | null = null;
 
 function createPoliteRegion(): HTMLSpanElement {
   const el = document.createElement("span");
@@ -59,9 +60,10 @@ function commitPoliteMessage(region: HTMLSpanElement, message: string): void {
   region.textContent = region.textContent === message ? `${message}\u00A0` : message;
 }
 
-export function announcePolite(message: string): void {
+export function announcePolite(message: string, owner?: symbol): void {
   const result = ensurePoliteRegion();
   if (!result) return;
+  activeOwner = owner ?? null;
   const seq = ++announceSeq;
   if (!result.inserted) {
     commitPoliteMessage(result.region, message);
@@ -71,6 +73,13 @@ export function announcePolite(message: string): void {
     if (seq !== announceSeq || !result.region.isConnected) return;
     commitPoliteMessage(result.region, message);
   });
+}
+
+export function clearPoliteAnnouncement(owner?: symbol): void {
+  if (owner !== undefined && activeOwner !== owner) return;
+  announceSeq++;
+  activeOwner = null;
+  if (politeRegion) politeRegion.textContent = "";
 }
 
 export function formatMoveAnnouncement(

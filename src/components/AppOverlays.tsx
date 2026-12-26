@@ -49,6 +49,7 @@ import { FilePreviewDialog } from "./timeline/FilePreviewDialog";
 import { VisualDialog } from "./timeline/VisualDialog";
 import { ContextMenuHost } from "./ui/ContextMenu";
 import { ImageLightbox } from "./ui/ImageLightbox";
+import { LinkPreview } from "./ui/LinkPreview";
 import { NameDialogHost } from "./ui/NameDialog";
 import { SplashScreen } from "./ui/SplashScreen";
 import { TooltipHost } from "./ui/TooltipHost";
@@ -355,6 +356,7 @@ export function AppOverlays(props: AppOverlaysProps) {
     <>
       <ContextMenuHost />
       <TooltipHost />
+      <LinkPreview />
       <ImageLightbox
         image={lightboxImage()}
         items={props.shell.overlays.lightboxGallery()?.items}

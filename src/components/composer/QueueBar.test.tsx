@@ -779,7 +779,7 @@ describe("QueueBar held-Enter, remove failure focus, and narrow row menu arm ann
       ...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
     ].find((el) => el.textContent?.includes("Remove"))!;
     menuRemove.click();
-    expect(document.body.querySelector("[data-arm-live]")?.textContent).toBe("Confirm remove");
+    expect(document.body.querySelector("[data-live-announce]")?.textContent).toBe("Confirm remove");
   });
 
   it("blocks held-Enter from withdrawing via narrow menu Edit on open and latches held-Enter across Edit handoff", async () => {

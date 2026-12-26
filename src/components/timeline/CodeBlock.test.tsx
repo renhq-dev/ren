@@ -7,7 +7,6 @@ import {
 } from "../../lib/copyFeedback";
 import { findRowRanges } from "../../lib/timeline/searchHighlight";
 import { buildSearchPattern } from "../../lib/timeline/timelineSearch";
-import { CopyAnnouncer } from "../ui/CopyButton";
 import { CodeBlock } from "./CodeBlock";
 
 const copyMock = vi.hoisted(() => vi.fn(async () => true));
@@ -34,15 +33,7 @@ afterEach(() => {
 
 describe("CodeBlock accessibility", () => {
   it("exposes a language-specific region, concise tooltip, and polite copy announcement when lang is set", async () => {
-    dispose = render(
-      () => (
-        <>
-          <CopyAnnouncer />
-          <CodeBlock lang="typescript" code="const x = 1;" />
-        </>
-      ),
-      host,
-    );
+    dispose = render(() => <CodeBlock lang="typescript" code="const x = 1;" />, host);
 
     const region = host.querySelector<HTMLElement>('[role="region"]')!;
     expect(region).not.toBeNull();
@@ -62,7 +53,7 @@ describe("CodeBlock accessibility", () => {
     expect(pre.getAttribute("data-selectable")).toBe("true");
     expect(pre.hasAttribute("data-search-text")).toBe(true);
 
-    const announcer = document.body.querySelector<HTMLElement>("[data-copy-announcer]")!;
+    const announcer = document.body.querySelector<HTMLElement>("[data-live-announce]")!;
     button.click();
     await Promise.resolve();
     expect(copyMock).toHaveBeenCalledExactlyOnceWith("const x = 1;");
@@ -83,15 +74,7 @@ describe("CodeBlock accessibility", () => {
   });
 
   it("falls back to generic code labels when lang is empty or whitespace", async () => {
-    dispose = render(
-      () => (
-        <>
-          <CopyAnnouncer />
-          <CodeBlock lang="   " code="plain text" />
-        </>
-      ),
-      host,
-    );
+    dispose = render(() => <CodeBlock lang="   " code="plain text" />, host);
 
     const region = host.querySelector<HTMLElement>('[role="region"]')!;
     expect(region.getAttribute("aria-label")).toBe("Code");
@@ -106,7 +89,7 @@ describe("CodeBlock accessibility", () => {
     expect(button.getAttribute("aria-label")).toBe("Copy code");
     expect(button.getAttribute("data-tooltip")).toBe("Copy code");
 
-    const announcer = document.body.querySelector<HTMLElement>("[data-copy-announcer]")!;
+    const announcer = document.body.querySelector<HTMLElement>("[data-live-announce]")!;
     button.click();
     await Promise.resolve();
     expect(button.getAttribute("aria-label")).toBe("Copied code");

@@ -197,4 +197,41 @@ describe("LinkPreview", () => {
     vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS);
     expect(bubble.dataset.state).toBe("closed");
   });
+
+  it("works globally across open modal dialogs while ignoring inert subtrees", () => {
+    dispose?.();
+    dispose = null;
+
+    const modal = document.createElement("div");
+    modal.setAttribute("role", "dialog");
+    const modalScope = document.createElement("div");
+    modalScope.dataset.selectable = "true";
+    const modalLink = document.createElement("a");
+    modalLink.href = "https://modal.example.com/run";
+    modalLink.textContent = "Run";
+    modalLink.getClientRects = () => [new DOMRect(120, 240, 60, 18)] as unknown as DOMRectList;
+    modalLink.getBoundingClientRect = () => new DOMRect(120, 240, 60, 18);
+    modalScope.append(modalLink);
+    modal.append(modalScope);
+    document.body.append(modal);
+
+    scrollEl.inert = true;
+    dispose = render(() => <LinkPreview />, host);
+
+    hoverLink();
+    vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
+    expect(preview()).toBeNull();
+
+    modalLink.dispatchEvent(
+      new PointerEvent("pointerover", { bubbles: true, clientY: 248, pointerType: "mouse" }),
+    );
+    vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
+    expect(preview()?.dataset.state).toBe("open");
+    expect(preview()?.textContent).toContain("modal.example.com");
+
+    const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    modalLink.dispatchEvent(esc);
+    expect(esc.defaultPrevented).toBe(true);
+    expect(preview()?.dataset.state).toBe("closed");
+  });
 });

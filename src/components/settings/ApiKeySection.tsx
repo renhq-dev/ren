@@ -19,13 +19,13 @@ import {
 import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import { createModeSwitch, type ApiKeyStore } from "../../lib/usage/apiKeyStore";
 import { createArmConfirm } from "../../lib/interaction/confirm";
-import { isDisabled } from "../../lib/interaction/disabled";
-import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import {
   blockRepeatedEnter,
+  ignoreHeldKey,
+  isDisabled,
   isImeKeyEvent,
   isKeyboardActivation,
-} from "../../lib/interaction/keyGuards";
+} from "../../lib/interaction/inputGuards";
 import { hasPopover } from "../../lib/interaction/overlay";
 import { closedTooltip } from "../../lib/interaction/tooltip";
 import { errorText } from "../../lib/errorText";

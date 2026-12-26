@@ -158,7 +158,7 @@ describe("ArmedButton", () => {
   it("blocks repeated Enter on ArmedButton and announces arming politely without moving focus", () => {
     const btn = buttonAt(0);
     const compact = buttonAt(2);
-    const live = () => document.body.querySelector<HTMLElement>("[data-arm-live]");
+    const live = () => document.body.querySelector<HTMLElement>("[data-live-announce]");
 
     btn.focus();
     const repeatUnarmed = new KeyboardEvent("keydown", {

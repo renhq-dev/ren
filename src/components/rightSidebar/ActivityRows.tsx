@@ -17,7 +17,7 @@ import {
 } from "../../lib/threads/activeWork";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { t } from "../../lib/i18n/runtime";
-import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { createInterval } from "../../lib/platform/clock";

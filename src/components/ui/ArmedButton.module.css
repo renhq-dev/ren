@@ -148,10 +148,6 @@
     filter: var(--swap-blur);
   }
 
-  .srOnly {
-    composes: srOnly from "../../styles/layout.module.css";
-  }
-
   @media (forced-colors: active) {
     .compact.armed {
       border: 1px solid Highlight;

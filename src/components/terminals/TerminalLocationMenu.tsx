@@ -4,7 +4,7 @@ import type { HostOption } from "../../lib/daemon/hostOptions";
 import type { Translator } from "../../lib/i18n/messages.ts";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
-import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import {
   attachRovingTabIndex,
   createRovingFocus,

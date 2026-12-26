@@ -178,7 +178,7 @@ const TOP_LEVEL_LIB_ALLOWLIST = new Set<string>();
 
 const REDUCED_MOTION_ALLOWLIST = new Set(["src/lib/platform/media.ts"]);
 
-const RAW_IS_COMPOSING_OWNER = "src/lib/interaction/ime.ts";
+const RAW_IS_COMPOSING_OWNER = "src/lib/interaction/inputGuards.ts";
 
 type AllowedIsComposingKind = "input-handler" | "ime-adapter";
 
@@ -4392,12 +4392,12 @@ describe("repoContracts", () => {
     });
   });
 
-  it("bans raw .isComposing accesses outside src/lib/interaction/ime.ts and its exact allowlist", () => {
+  it("bans raw .isComposing accesses outside src/lib/interaction/inputGuards.ts and its exact allowlist", () => {
     const shippedSources = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
     const result = findRawIsComposingAccesses(shippedSources, RAW_IS_COMPOSING_ALLOWLIST);
     expect(
       result.offenders,
-      "Use isImeKeyEvent (src/lib/interaction/keyGuards.ts) or isImeComposing (src/lib/interaction/ime.ts) instead of raw .isComposing so IME keyCode === 229 is never missed",
+      "Use isImeKeyEvent or isImeComposing (src/lib/interaction/inputGuards.ts) instead of raw .isComposing so IME keyCode === 229 is never missed",
     ).toEqual([]);
     expect(
       result.stale,
@@ -4424,7 +4424,7 @@ describe("repoContracts", () => {
       ],
       [
         "src/components/feature/GoodKey.tsx",
-        "import { isImeKeyEvent } from '../../lib/interaction/keyGuards'; export const ok = (e: KeyboardEvent) => isImeKeyEvent(e);",
+        "import { isImeKeyEvent } from '../../lib/interaction/inputGuards'; export const ok = (e: KeyboardEvent) => isImeKeyEvent(e);",
       ],
     ]);
     expect(

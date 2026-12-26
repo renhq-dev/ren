@@ -10,7 +10,7 @@ import {
   type Accessor,
   type JSX,
 } from "solid-js";
-import { isImeKeyEvent, isKeyboardActivation } from "./keyGuards";
+import { isImeKeyEvent, isKeyboardActivation } from "./inputGuards";
 import { bindOverlay, canTakeFocus, popoverOpener, type OverlayCloseReason } from "./overlay";
 import {
   afterFirstPaint,

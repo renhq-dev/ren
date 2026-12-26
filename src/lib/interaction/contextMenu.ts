@@ -1,6 +1,5 @@
 import { stripImageRetryParam } from "../platform/edgeContract";
-import { isImeKeyEvent } from "./keyGuards";
-
+import { isImeKeyEvent } from "./inputGuards";
 export type ContextMenuAction =
   | "copy-message"
   | "fork"

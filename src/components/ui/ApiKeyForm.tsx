@@ -3,12 +3,12 @@ import { normalizeKey } from "@ren/protocol/ren/credentials";
 import { CLAUDE_CONSOLE_KEYS_URL, GEMINI_KEY_URL } from "../../lib/usage/apiKeyFallback";
 import { errorText } from "../../lib/errorText";
 import { i18n, t } from "../../lib/i18n/runtime";
-import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import {
   blockRepeatedEnter,
+  ignoreHeldKey,
   isImeKeyEvent,
   isKeyboardActivation,
-} from "../../lib/interaction/keyGuards";
+} from "../../lib/interaction/inputGuards";
 import { createDelayedPending } from "../../lib/pending";
 import { Button } from "./Button";
 import { InlineExternalLink } from "./InlineLink";

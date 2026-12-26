@@ -19,7 +19,7 @@ import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegist
 import { resolveModelBrand, resolveModelIconLabel } from "../../lib/harnesses/models";
 import { escapeStepsBack, type OverlayCloseReason } from "../../lib/interaction/overlay";
 import { bindDeferredFocus } from "../../lib/interaction/reactive";
-import { isImeKeyEvent, isModKey } from "../../lib/interaction/keyGuards";
+import { isImeKeyEvent, isModKey } from "../../lib/interaction/inputGuards";
 import { harnessSubagentStatusSentence } from "../../lib/threads/activeWork";
 import {
   formatHarnessSubagentModelLabel,

@@ -7,7 +7,6 @@ import {
   on,
   onCleanup,
   runWithOwner,
-  Show,
   untrack,
   type Component,
 } from "solid-js";
@@ -19,23 +18,18 @@ import {
 } from "../../lib/timeline/markdown";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { t } from "../../lib/i18n/runtime";
-import { createImageLoad, imageAltDetail } from "../../lib/media/imageLoad";
-import { getCachedImageDims, setCachedImageDims, type ImageDims } from "../../lib/media/mediaCache";
 import {
   attachScrollFade,
   SCROLL_FADE_SM,
   type ScrollFadeHandle,
 } from "../../lib/motion/scrollFade";
-import { imageErrorLayout } from "../../lib/timeline/imageErrorLayout";
 import {
   createBlockPatcher,
   mountedContent,
   resolveMarkdownStreamed,
 } from "../../lib/timeline/streamFade";
 import { completeStreamingMarkdown } from "../../lib/timeline/streamingMarkdown";
-import { ImageErrorTile } from "./ImageErrorTile";
-import { ImageZoomTrigger } from "./ImageZoomTrigger";
-import { DelayedSpinner } from "./States";
+import { ImageFrame } from "./ImageFrame";
 import styles from "./Markdown.module.css";
 
 type ListCode = Component<{ lang: string; code: string }>;
@@ -56,251 +50,13 @@ interface MarkdownProps {
 
 const FADE_ATTRS = new Set(["style", "data-scroll-fade", "tabindex", "role", "aria-label"]);
 
-function inlineReserveStyle(
-  dims: ImageDims | null,
-): { width: string; "aspect-ratio": string; "--media-ratio": string } | undefined {
-  if (!dims || dims.w <= 0 || dims.h <= 0) return undefined;
-  return {
-    width: `${dims.w}px`,
-    "aspect-ratio": `${dims.w} / ${dims.h}`,
-    "--media-ratio": String(dims.w / dims.h),
-  };
-}
-
-function syncInlineLoadedStyle(img: HTMLImageElement, src: string): ImageDims | null {
-  const nw = img.naturalWidth;
-  const nh = img.naturalHeight;
-  setCachedImageDims(src, nw, nh);
-  const dims = nw > 0 && nh > 0 ? { w: nw, h: nh } : null;
-  const next = inlineReserveStyle(dims);
-  img.style.width = next ? next.width : "";
-  img.style.aspectRatio = next ? next["aspect-ratio"] : "";
-  if (next) img.style.setProperty("--media-ratio", next["--media-ratio"]);
-  else img.style.removeProperty("--media-ratio");
-  return dims;
-}
-
-function parseDimensionAttr(value: string | undefined): number | null {
-  if (!value) return null;
-  const match = /^\s*(\d+(?:\.\d+)?)(?:px)?\s*$/i.exec(value);
-  if (!match) return null;
-  const parsed = Number(match[1]);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-}
-
-function InlineMarkdownImage(props: {
-  src: string;
-  remotePath: string | null;
-  alt: string;
-  blocked?: boolean | undefined;
-  linked?: boolean | undefined;
-  width?: string | undefined;
-  height?: string | undefined;
-  hostId: () => string | null | undefined;
-  readFile: () => RenDaemonClient["readFile"] | null | undefined;
-  connected: () => boolean;
-}) {
-  const isBlocked = createMemo(() => Boolean(props.blocked));
-  const image = createImageLoad({
-    src: () => (props.blocked ? "" : props.src),
-    remotePath: () => (props.blocked ? null : props.remotePath),
-    hostId: () => props.hostId(),
-    readFile: () => props.readFile(),
-    connected: () => props.connected(),
-  });
-  const authoredWidth = createMemo(() => parseDimensionAttr(props.width));
-  const authoredHeight = createMemo(() => parseDimensionAttr(props.height));
-  const hasAuthoredSize = createMemo(() => Boolean(props.width || props.height));
-  const authoredDims = createMemo<ImageDims | null>(() => {
-    const w = authoredWidth();
-    const h = authoredHeight();
-    return w && h ? { w, h } : null;
-  });
-  const cachedDims = createMemo(() =>
-    hasAuthoredSize() || isBlocked() ? null : getCachedImageDims(image.canonicalSrc()),
-  );
-  const [loadedDims, setLoadedDims] = createSignal<ImageDims | null>(null);
-  createEffect(
-    on(
-      () => props.src,
-      () => setLoadedDims(null),
-      { defer: true },
-    ),
-  );
-  const exactDims = createMemo(() => authoredDims() ?? loadedDims() ?? cachedDims());
-  const canReserveErrorBox = createMemo(() => {
-    const d = exactDims();
-    if (!d) return false;
-    return d.w >= 32 && d.h >= 32;
-  });
-  const frameReserve = createMemo(() => {
-    if (isBlocked()) return undefined;
-    const exact = exactDims();
-    if (image.isLoaded()) {
-      return exact && exact.w > 0 && exact.h > 0
-        ? { "--media-ratio": String(exact.w / exact.h) }
-        : undefined;
-    }
-    if (image.isError()) {
-      return canReserveErrorBox() ? inlineReserveStyle(exact) : undefined;
-    }
-    if (exact) return inlineReserveStyle(exact);
-    const w = authoredWidth();
-    if (w && w >= 64) return { width: `${w}px` };
-    return undefined;
-  });
-  const imgReserve = createMemo(() =>
-    !hasAuthoredSize() && image.isLoaded()
-      ? inlineReserveStyle(loadedDims() ?? cachedDims())
-      : undefined,
-  );
-  const errorDetail = createMemo(() =>
-    imageAltDetail(props.alt, image.canonicalSrc() || props.src, image.remotePath()),
-  );
-  const [frameWidth, setFrameWidth] = createSignal(0);
-  const errorLayout = createMemo(() =>
-    imageErrorLayout(
-      isBlocked() || !canReserveErrorBox() ? null : exactDims(),
-      false,
-      frameWidth(),
-    ),
-  );
-  const fillErrorBox = createMemo(() => !isBlocked() && canReserveErrorBox());
-  const isLoaded = createMemo(() => !isBlocked() && image.isLoaded());
-  const isLoading = createMemo(() => !isBlocked() && image.isLoading());
-  const isError = createMemo(() => isBlocked() || image.isError());
-  const statusAttr = createMemo(() => (isBlocked() ? "error" : image.status()));
-  const isManualRetrying = createMemo(() => image.isManualRetrying());
-  const retryInline = (e: MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    image.retry();
-  };
-  const onErrorRetry = createMemo(() => (isBlocked() ? undefined : retryInline));
-  const imgClass = createMemo(() =>
-    [styles.inlineImg, !isLoaded() ? styles.inlineImgHidden : ""].filter(Boolean).join(" "),
-  );
-
-  let frameEl: HTMLSpanElement | undefined;
-  let imgEl: HTMLImageElement | undefined;
-  createEffect(() => {
-    if (!isError() || !canReserveErrorBox() || isBlocked() || !frameEl) {
-      setFrameWidth(0);
-      return;
-    }
-    const el = frameEl;
-    const update = () => setFrameWidth(el.clientWidth);
-    update();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    onCleanup(() => observer.disconnect());
-  });
-  const syncNaturalDims = (
-    el: HTMLImageElement,
-    canonical: string,
-    authored: boolean,
-    hasExactAuthored: boolean,
-  ) => {
-    if (!authored) {
-      setLoadedDims(syncInlineLoadedStyle(el, canonical));
-      return;
-    }
-    if (!hasExactAuthored && el.naturalWidth > 0 && el.naturalHeight > 0) {
-      setLoadedDims({ w: el.naturalWidth, h: el.naturalHeight });
-    }
-  };
-
-  createEffect(() => {
-    if (isBlocked()) return;
-    const key = image.imgMountKey();
-    const src = image.displaySrc();
-    if (!key || !src || !imgEl) return;
-    const el = imgEl;
-    const canonical = image.canonicalSrc();
-    const authored = hasAuthoredSize();
-    const hasExactAuthored = Boolean(authoredDims());
-    image.syncMountedImg(key, el, () => syncNaturalDims(el, canonical, authored, hasExactAuthored));
-  });
-
-  const renderImg = (mountKey: string) => (
-    <img
-      ref={(el) => {
-        imgEl = el;
-      }}
-      src={image.displaySrc() || undefined}
-      alt={props.alt}
-      width={props.width}
-      height={props.height}
-      class={imgClass()}
-      style={imgReserve()}
-      data-remote-image-path={props.remotePath ?? undefined}
-      data-image-state={image.status()}
-      data-zoomable={isLoaded() ? "true" : undefined}
-      data-reveal={image.reveal() === "shown" ? undefined : image.reveal()}
-      aria-hidden={!isLoaded() ? "true" : undefined}
-      decoding="async"
-      onLoad={(e) => {
-        const target = e.currentTarget;
-        const canonical = image.canonicalSrc();
-        const authored = hasAuthoredSize();
-        const hasExactAuthored = Boolean(authoredDims());
-        image.handleLoad(mountKey, () =>
-          syncNaturalDims(target, canonical, authored, hasExactAuthored),
-        );
-      }}
-      onError={() => image.handleError(mountKey)}
-    />
-  );
-
-  return (
-    <span
-      ref={(el) => {
-        frameEl = el;
-      }}
-      class={styles.inlineImageFrame}
-      data-image-state={statusAttr()}
-      data-sized={
-        !isBlocked() && (image.isError() ? canReserveErrorBox() : Boolean(exactDims()))
-          ? "true"
-          : undefined
-      }
-      style={frameReserve()}
-      on:click={(e) => {
-        if (isLoaded()) return;
-        const innerButton = (e.target as Element | null)?.closest("button");
-        if (innerButton && e.currentTarget.contains(innerButton)) return;
-        e.preventDefault();
-        e.stopPropagation();
-      }}
-    >
-      <Show when={!isBlocked() ? image.imgMountKey() : null} keyed>
-        {(mountKey) => (
-          <Show when={!props.linked} fallback={renderImg(mountKey)}>
-            <ImageZoomTrigger active={isLoaded()} alt={props.alt} class={styles.inlineImgTrigger}>
-              {renderImg(mountKey)}
-            </ImageZoomTrigger>
-          </Show>
-        )}
-      </Show>
-      <Show when={isLoading()}>
-        <span class={styles.inlineImageLoading} aria-busy="true">
-          <DelayedSpinner size={18} label={t("ui.markdown.loadingImage")} />
-        </span>
-      </Show>
-      <Show when={isError()}>
-        <ImageErrorTile
-          layout={errorLayout()}
-          detail={errorDetail()}
-          retrying={isManualRetrying()}
-          bordered
-          fill={fillErrorBox()}
-          onRetry={onErrorRetry()}
-        />
-      </Show>
-    </span>
-  );
-}
+const INLINE_IMAGE_CLASSES = {
+  frame: styles.inlineImageFrame ?? "",
+  trigger: styles.inlineImgTrigger ?? "",
+  img: styles.inlineImg ?? "",
+  imgHidden: styles.inlineImgHidden ?? "",
+  loading: styles.inlineImageLoading ?? "",
+};
 
 interface MountedInlineImage {
   sig: string;
@@ -355,17 +111,20 @@ function createMarkdownImages(
       img.replaceWith(host);
       const dispose = render(
         () => (
-          <InlineMarkdownImage
+          <ImageFrame
+            inline
             src={srcAttr}
             remotePath={remotePath}
             alt={alt}
+            loadingLabel={t("ui.markdown.loadingImage")}
+            classes={INLINE_IMAGE_CLASSES}
             blocked={blocked}
             linked={linked}
             width={widthAttr || undefined}
             height={heightAttr || undefined}
-            hostId={hostId}
-            readFile={readFile}
-            connected={connected}
+            hostId={hostId()}
+            readFile={readFile()}
+            connected={connected()}
           />
         ),
         host,

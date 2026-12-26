@@ -3038,7 +3038,7 @@ describe("design system TSX contracts", () => {
     const result = findRawCopyImportOffenders(tsxFiles, sources, RAW_COPY_IMPORT_ALLOWLIST);
     expect(
       result.offenders,
-      "Use createCopyFeedback (src/lib/copyFeedback.ts) or CopyButton (src/components/ui/CopyButton.tsx) so copies emit CopyAnnouncer feedback instead of importing copyText/copyPendingText directly",
+      "Use createCopyFeedback (src/lib/copyFeedback.ts) or CopyButton (src/components/ui/CopyButton.tsx) so copies emit announcePolite feedback instead of importing copyText/copyPendingText directly",
     ).toEqual([]);
     expect(
       result.stale,

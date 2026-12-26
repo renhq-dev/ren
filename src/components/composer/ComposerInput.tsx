@@ -24,8 +24,7 @@ import type { DeliveryMode } from "../../lib/composer/composerDelivery";
 import type { previewDictation } from "../../lib/voice/dictation";
 import { isFileNameListing, readPastedFiles } from "../../lib/composer/fileAttachments";
 import { PrimaryHostContext } from "../../lib/daemon/hostRef";
-import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
-import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import { ignoreHeldKey, isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { bindEvent, createKeyedSignal } from "../../lib/interaction/reactive";
 import {
   applyMentionSelection,

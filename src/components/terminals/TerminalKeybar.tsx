@@ -1,8 +1,11 @@
 import { createSignal, For, onMount, Show } from "solid-js";
 import { t } from "../../lib/i18n/runtime";
-import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
-import { isImeComposing } from "../../lib/interaction/ime";
-import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import {
+  blockRepeatedEnter,
+  ignoreHeldKey,
+  isImeComposing,
+  isKeyboardActivation,
+} from "../../lib/interaction/inputGuards";
 import {
   attachRovingTabIndex,
   createRovingFocus,

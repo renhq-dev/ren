@@ -4,7 +4,7 @@ import ExternalLink from "lucide-solid/icons/external-link";
 import FolderOpen from "lucide-solid/icons/folder-open";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import { t } from "../../lib/i18n/runtime";
-import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
 import { placeClippedMenu, type Place } from "../../lib/interaction/placement";

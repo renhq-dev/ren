@@ -21,7 +21,7 @@ import {
   type HarnessCatalogEntry,
   type ModelOption,
 } from "../../lib/harnesses/models";
-import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { createKeyedSignal } from "../../lib/interaction/reactive";
 import {
   attachRovingTabIndex,

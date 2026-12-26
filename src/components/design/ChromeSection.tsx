@@ -37,7 +37,7 @@ import { describeTransferBar, formatTransferTarget } from "../../lib/composer/pe
 import type { HostInfo } from "../../lib/daemon/hostRef";
 import { formatThreadStatusLabel, type ThreadStatusKind } from "../../lib/daemon/threads";
 import { i18n, t } from "../../lib/i18n/runtime";
-import { isImeComposing } from "../../lib/interaction/ime";
+import { isImeComposing } from "../../lib/interaction/inputGuards";
 import { isMac, shortcutKeysFor } from "../../lib/interaction/keyboardShortcuts";
 import { allEnabled, moveListIndex } from "../../lib/interaction/listNav";
 import { Keyed } from "../../lib/keyed";

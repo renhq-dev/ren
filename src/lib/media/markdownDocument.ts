@@ -1,4 +1,3 @@
-import { Lexer, Marked, type TokensList } from "marked";
 import {
   fileBaseName,
   fileDirName,
@@ -11,27 +10,24 @@ import {
   safeDecode,
 } from "../links";
 import {
-  EDGE_ROUTES,
   isEdgeRoutePathname,
   isLocalImageQueryUrl,
   isLocalImageUrl,
-  localImageUrl,
   parseLocalVideoQueryPath,
 } from "../platform/edgeContract";
 import {
-  createBaseMarkdownRenderer,
-  createWindowSanitizer,
-  escapeAttr,
-  fileLinkMeta,
   hasControlChar,
-  hasHtmlToken,
-  hydrateTrustedElements,
-  MARKDOWN_ALLOWED_ATTR,
-  MARKDOWN_ALLOWED_TAGS,
-  registerTrustedAttrs,
-  renderFileLink,
-  withTrustedRender,
-  type DocumentFileLink,
+  IMAGE_SCHEME_RE,
+  parseHttpUrlAgainstApp,
+  resolveImageUrl,
+  SAFE_DATA_IMAGE_RE,
+  safeLocalImageUrl,
+} from "../timeline/imageUrl";
+import {
+  extractDocumentMarkdownLinks,
+  renderDocumentMarkdownBlocks,
+  type DocumentMarkdownImageTarget,
+  type DocumentMarkdownLinkTarget,
 } from "../timeline/markdown";
 import { parseMessageSegments } from "../timeline/segments";
 import { MAX_HIGHLIGHT_BYTES, type FileOrigin } from "./filePreview";
@@ -50,17 +46,8 @@ export interface ExtractedMarkdown {
   body: string;
 }
 
-export type DocumentLinkTarget =
-  | { kind: "anchor"; href: string }
-  | { kind: "external"; href: string }
-  | { kind: "file"; link: DocumentFileLink };
-
-export type DocumentImageTarget =
-  | { kind: "external"; src: string }
-  | { kind: "local"; src: string }
-  | { kind: "remote"; path: string }
-  | { kind: "video"; link: DocumentFileLink }
-  | { kind: "blocked" };
+export type DocumentLinkTarget = DocumentMarkdownLinkTarget;
+export type DocumentImageTarget = DocumentMarkdownImageTarget;
 
 export type DocumentSegment =
   | { kind: "markdown"; key: string; blocks: readonly string[] }
@@ -81,17 +68,9 @@ const FRONTMATTER_KEY_RE =
   /^(?:([A-Za-z0-9_.-]+)|"([^"\n]+)"|'([^'\n]+)')[ \t]*:(?:[ \t]+(.*)|[ \t]*)$/;
 const BLOCK_SCALAR_RE = /^[|>][+-]?\d*(?:[ \t]+#.*)?$/;
 const FLOW_CLOSE_LINE_RE = /^[ \t]*[\]}][ \t]*(?:#.*)?$/;
-const SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
 const EXTERNAL_HREF_RE = /^(?:https?:\/\/|mailto:)/i;
 const EXTERNAL_IMAGE_RE = /^https?:\/\//i;
-const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[A-Za-z0-9+/=]+$/i;
 const FILE_LINE_SUFFIX_RE = /^([^/:]+\.[^/:]+):(\d+)(?:-(\d+)|:\d+)?$/;
-
-const DOCUMENT_SANITIZE_CONFIG = {
-  ALLOWED_TAGS: MARKDOWN_ALLOWED_TAGS,
-  ALLOWED_ATTR: MARKDOWN_ALLOWED_ATTR,
-  ALLOW_DATA_ATTR: false,
-};
 
 export function isMarkdownFilePath(filePath: string): boolean {
   const name = fileBaseName(filePath);
@@ -102,110 +81,87 @@ export function canPreviewMarkdown(filePath: string, size: number): boolean {
   return isMarkdownFilePath(filePath) && size <= MAX_HIGHLIGHT_BYTES;
 }
 
-function unquoteYamlScalar(raw: string): string {
+function unquoteScalar(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return "";
   if (trimmed.startsWith('"')) {
-    let end = -1;
-    for (let i = 1; i < trimmed.length; i++) {
-      if (trimmed[i] === "\\") {
-        i++;
-        continue;
-      }
-      if (trimmed[i] === '"') {
-        end = i;
-        break;
-      }
+    let i = 1;
+    while (i < trimmed.length && trimmed[i] !== '"') {
+      if (trimmed[i] === "\\") i++;
+      i++;
     }
-    if (end === -1) return "";
-    const trailing = trimmed.slice(end + 1).trim();
+    if (i >= trimmed.length) return "";
+    const trailing = trimmed.slice(i + 1).trim();
     if (trailing && !trailing.startsWith("#")) return "";
     return trimmed
-      .slice(1, end)
+      .slice(1, i)
       .replace(/\\(["\\/nrt])/g, (_, ch: string) =>
         ch === "n" || ch === "r" || ch === "t" ? " " : ch,
       )
       .trim();
   }
   if (trimmed.startsWith("'")) {
-    let end = -1;
-    for (let i = 1; i < trimmed.length; i++) {
+    let i = 1;
+    while (i < trimmed.length) {
       if (trimmed[i] === "'") {
         if (trimmed[i + 1] === "'") {
-          i++;
+          i += 2;
           continue;
         }
-        end = i;
         break;
       }
+      i++;
     }
-    if (end === -1) return "";
-    const trailing = trimmed.slice(end + 1).trim();
+    if (i >= trimmed.length) return "";
+    const trailing = trimmed.slice(i + 1).trim();
     if (trailing && !trailing.startsWith("#")) return "";
-    return trimmed.slice(1, end).replaceAll("''", "'").trim();
+    return trimmed.slice(1, i).replaceAll("''", "'").trim();
   }
   const commentAt = trimmed.search(/[ \t]+#/);
   return (commentAt === -1 ? trimmed : trimmed.slice(0, commentAt)).trim();
 }
 
-function parseYamlFlowArray(raw: string): string | null {
-  const inner = raw.slice(1, -1).trim();
+function parseFlowArray(raw: string): string | null {
+  const closeAt = raw.lastIndexOf("]");
+  if (closeAt <= 0) return null;
+  const trailing = raw.slice(closeAt + 1).trim();
+  if (trailing && !trailing.startsWith("#")) return null;
+  const inner = raw.slice(1, closeAt).trim();
   if (!inner) return null;
   const items: string[] = [];
-  let current = "";
+  let start = 0;
   let quote = "";
-  let itemStarted = false;
-  for (let i = 0; i < inner.length; i++) {
+  let started = false;
+  for (let i = 0; i <= inner.length; i++) {
     const ch = inner[i];
     if (quote) {
-      if (quote === '"' && ch === "\\" && i + 1 < inner.length) {
-        current += ch + inner[i + 1];
-        i++;
-        continue;
-      }
-      if (quote === "'" && ch === "'" && inner[i + 1] === "'") {
-        current += "''";
-        i++;
-        continue;
-      }
-      if (ch === quote) quote = "";
-      current += ch;
+      if (quote === '"' && ch === "\\" && i + 1 < inner.length) i++;
+      else if (quote === "'" && ch === "'" && inner[i + 1] === "'") i++;
+      else if (ch === quote) quote = "";
       continue;
     }
-    if ((ch === '"' || ch === "'") && !itemStarted) {
+    if (i === inner.length || ch === ",") {
+      const val = unquoteScalar(inner.slice(start, i));
+      if (val) items.push(val);
+      start = i + 1;
+      started = false;
+    } else if ((ch === '"' || ch === "'") && !started) {
       quote = ch;
-      itemStarted = true;
-      current += ch;
+      started = true;
     } else if (ch === "[" || ch === "{") {
       return null;
-    } else if (ch === ",") {
-      const value = unquoteYamlScalar(current);
-      if (value) items.push(value);
-      current = "";
-      itemStarted = false;
-    } else {
-      if (ch !== " " && ch !== "\t") itemStarted = true;
-      current += ch;
+    } else if (ch !== " " && ch !== "\t") {
+      started = true;
     }
   }
-  if (quote) return null;
-  const last = unquoteYamlScalar(current);
-  if (last) items.push(last);
-  return items.length > 0 ? items.join(" · ") : null;
+  return quote || items.length === 0 ? null : items.join(" · ");
 }
 
 function parseFrontmatterValue(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed || BLOCK_SCALAR_RE.test(trimmed) || trimmed.startsWith("{")) return null;
-  if (trimmed.startsWith("[")) {
-    const closeAt = trimmed.lastIndexOf("]");
-    if (closeAt <= 0) return null;
-    const trailing = trimmed.slice(closeAt + 1).trim();
-    if (trailing && !trailing.startsWith("#")) return null;
-    return parseYamlFlowArray(trimmed.slice(0, closeAt + 1));
-  }
-  const scalar = unquoteYamlScalar(trimmed);
-  return scalar || null;
+  if (trimmed.startsWith("[")) return parseFlowArray(trimmed);
+  return unquoteScalar(trimmed) || null;
 }
 
 export function extractFrontmatter(source: string): ExtractedMarkdown {
@@ -217,22 +173,14 @@ export function extractFrontmatter(source: string): ExtractedMarkdown {
   if (!/^---[ \t]*$/.test(lines[0] ?? "")) {
     return { entries: [], hasFrontmatter: false, body: normalized };
   }
-  let closeIndex = -1;
-  for (let i = 1; i < lines.length; i++) {
-    if (/^(?:---|\.\.\.)[ \t]*$/.test(lines[i] ?? "")) {
-      closeIndex = i;
-      break;
-    }
-  }
+  const closeIndex = lines.findIndex((line, i) => i > 0 && /^(?:---|\.\.\.)[ \t]*$/.test(line));
   if (closeIndex === -1) {
     return { entries: [], hasFrontmatter: false, body: normalized };
   }
 
   const blockLines = lines.slice(1, closeIndex);
-  const hasNonBlank = blockLines.some((line) => line.trim() !== "");
   const entries: FrontmatterEntry[] = [];
-
-  if (hasNonBlank) {
+  if (blockLines.some((line) => line.trim() !== "")) {
     let seenKey = false;
     for (const line of blockLines) {
       const trimmed = line.trim();
@@ -242,17 +190,13 @@ export function extractFrontmatter(source: string): ExtractedMarkdown {
         continue;
       }
       const match = FRONTMATTER_KEY_RE.exec(line);
-      if (!match) {
-        return { entries: [], hasFrontmatter: false, body: normalized };
-      }
+      if (!match) return { entries: [], hasFrontmatter: false, body: normalized };
       seenKey = true;
       const key = match.at(1) ?? match.at(2) ?? match.at(3) ?? "";
       const value = parseFrontmatterValue(match.at(4) ?? "");
       if (value) entries.push({ key, value });
     }
-    if (!seenKey) {
-      return { entries: [], hasFrontmatter: false, body: normalized };
-    }
+    if (!seenKey) return { entries: [], hasFrontmatter: false, body: normalized };
   }
 
   const body = lines
@@ -277,11 +221,7 @@ function parseFragment(rawFragment: string): {
     const start = Number(range[1]);
     const end = range[2] ? Number(range[2]) : null;
     const line = start > 0 ? start : null;
-    return {
-      line,
-      endLine: line && end && end > line ? end : null,
-      heading: null,
-    };
+    return { line, endLine: line && end && end > line ? end : null, heading: null };
   }
   const heading = safeDecode(rawFragment).trim();
   return { line: null, endLine: null, heading: heading || null };
@@ -297,8 +237,7 @@ export function resolveDocumentLink(href: string, baseDir: string): DocumentLink
   if (fileLink) {
     if (hasControlChar(fileLink.path)) return null;
     const hashAt = trimmed.indexOf("#");
-    const rawFragment = hashAt === -1 ? "" : trimmed.slice(hashAt + 1);
-    const parsed = parseFragment(rawFragment);
+    const parsed = parseFragment(hashAt === -1 ? "" : trimmed.slice(hashAt + 1));
     const fragment =
       !fileLink.line && parsed.heading && isMarkdownFilePath(fileLink.path) ? parsed.heading : null;
     return { kind: "file", link: { ...fileLink, fragment } };
@@ -312,7 +251,7 @@ export function resolveDocumentLink(href: string, baseDir: string): DocumentLink
   const rawPath = withoutHash.split("?")[0];
   if (!rawPath) return null;
 
-  if (SCHEME_RE.test(rawPath.replace(/\s+/g, "")) && !FILE_LINE_SUFFIX_RE.test(rawPath)) {
+  if (IMAGE_SCHEME_RE.test(rawPath.replace(/\s+/g, "")) && !FILE_LINE_SUFFIX_RE.test(rawPath)) {
     return null;
   }
 
@@ -333,46 +272,17 @@ export function resolveDocumentLink(href: string, baseDir: string): DocumentLink
     endLine = line && end && end > line ? end : null;
   }
   const fragment = !line && frag.heading && isMarkdownFilePath(resolvedPath) ? frag.heading : null;
-  return {
-    kind: "file",
-    link: { path: resolvedPath, line, endLine, fragment },
-  };
-}
-
-function isBlockedExternalImageUrl(rawUrl: string, hostMode: DocumentHostMode): boolean {
-  let parsed: URL;
-  try {
-    parsed = new URL(rawUrl);
-  } catch {
-    return true;
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return true;
-  const normalizedPath = resolvePosixPath("/", safeDecode(parsed.pathname));
-  if (hasControlChar(normalizedPath)) return true;
-  if (hostMode === "local") {
-    return (
-      isEdgeRoutePathname(normalizedPath) &&
-      normalizedPath.toLowerCase() !== EDGE_ROUTES.localImage.path
-    );
-  }
-  if (isEdgeRoutePathname(normalizedPath)) return true;
-  const appOrigin =
-    typeof window !== "undefined" && window.location.origin && window.location.origin !== "null"
-      ? window.location.origin
-      : null;
-  return appOrigin !== null && parsed.origin === appOrigin;
+  return { kind: "file", link: { path: resolvedPath, line, endLine, fragment } };
 }
 
 function resolvesToBlockedEdgeRoute(rawUrl: string): boolean {
-  try {
-    const base = new URL("http://ren.local/");
-    const parsed = new URL(rawUrl, base);
-    if (parsed.origin !== base.origin) return true;
-    const normalizedPath = resolvePosixPath("/", safeDecode(parsed.pathname));
-    return hasControlChar(normalizedPath) || isEdgeRoutePathname(normalizedPath);
-  } catch {
-    return true;
-  }
+  const resolved = parseHttpUrlAgainstApp(rawUrl);
+  return (
+    !resolved ||
+    resolved.crossHostRelative ||
+    hasControlChar(resolved.normalizedPath) ||
+    isEdgeRoutePathname(resolved.normalizedPath)
+  );
 }
 
 export function resolveDocumentImage(
@@ -383,9 +293,12 @@ export function resolveDocumentImage(
   const trimmed = href.trim();
   if (!trimmed || hasControlChar(trimmed)) return { kind: "blocked" };
   if (EXTERNAL_IMAGE_RE.test(trimmed)) {
-    return isBlockedExternalImageUrl(trimmed, hostMode)
-      ? { kind: "blocked" }
-      : { kind: "external", src: trimmed };
+    const safe = resolveImageUrl(trimmed, {
+      remote: hostMode !== "local",
+      allowBlob: false,
+      allowProtocolRelative: false,
+    });
+    return safe ? { kind: "external", src: safe } : { kind: "blocked" };
   }
   if (SAFE_DATA_IMAGE_RE.test(trimmed)) {
     return { kind: "external", src: trimmed };
@@ -403,7 +316,7 @@ export function resolveDocumentImage(
   } else if (isAbsoluteFsPath(trimmed)) {
     if (resolvesToBlockedEdgeRoute(trimmed)) return { kind: "blocked" };
     resolvedPath = resolvePosixPath("/", safeDecode(trimmed.split(/[?#]/)[0] ?? ""));
-  } else if (!SCHEME_RE.test(trimmed.replace(/\s+/g, ""))) {
+  } else if (!IMAGE_SCHEME_RE.test(trimmed.replace(/\s+/g, ""))) {
     if (resolvesToBlockedEdgeRoute(trimmed)) return { kind: "blocked" };
     const rawPath = trimmed.split(/[?#]/)[0];
     if (rawPath) {
@@ -422,7 +335,8 @@ export function resolveDocumentImage(
     return { kind: "video", link: { path: resolvedPath, line: null, endLine: null } };
   }
   if (hostMode === "local") {
-    return { kind: "local", src: localImageUrl(resolvedPath) };
+    const localSrc = safeLocalImageUrl(resolvedPath);
+    return localSrc ? { kind: "local", src: localSrc } : { kind: "blocked" };
   }
   if (hostMode === "remote") {
     return { kind: "remote", path: resolvedPath };
@@ -446,231 +360,11 @@ export function findHeadingElement(
   return null;
 }
 
-interface ActiveDocumentContext {
-  baseDir: string;
-  hostMode: DocumentHostMode;
-  slugCounts: Map<string, number>;
-  inHeading: boolean;
-}
-
-let activeContext: ActiveDocumentContext = {
-  baseDir: "/",
-  hostMode: "unresolved",
-  slugCounts: new Map(),
-  inHeading: false,
-};
-
-const documentRenderer = createBaseMarkdownRenderer();
-
-documentRenderer.heading = function ({ tokens, depth }) {
-  const prev = activeContext.inHeading;
-  activeContext.inHeading = true;
-  try {
-    const body = this.parser.parseInline(tokens);
-    return `<h${depth}>${body}</h${depth}>\n`;
-  } finally {
-    activeContext.inHeading = prev;
-  }
-};
-
-documentRenderer.link = function ({ href, tokens }) {
-  const label = this.parser.parseInline(tokens);
-  const resolved = href ? resolveDocumentLink(href, activeContext.baseDir) : null;
-  if (!resolved) return `<a>${label}</a>`;
-  if (resolved.kind === "file") {
-    return renderFileLink(
-      resolved.link,
-      label,
-      tokens.map((token) => token.raw).join(""),
-      activeContext.inHeading,
-    );
-  }
-  if (resolved.kind === "anchor") {
-    return `<a href="${escapeAttr(resolved.href)}">${label}</a>`;
-  }
-  const isHttp = /^https?:\/\//i.test(resolved.href);
-  const targetAttr = isHttp ? ` target="_blank" rel="noopener noreferrer"` : "";
-  return `<a href="${escapeAttr(resolved.href)}"${targetAttr}>${label}</a>`;
-};
-
-documentRenderer.image = ({ href, text }) => {
-  const altAttr = escapeAttr(text || "");
-  const resolved = resolveDocumentImage(href, activeContext.baseDir, activeContext.hostMode);
-  if (resolved.kind === "video") {
-    return renderFileLink(resolved.link, altAttr, text || "");
-  }
-  if (resolved.kind === "remote") {
-    const trust = registerTrustedAttrs("img", { "data-remote-image-path": resolved.path });
-    return `<img ${trust} alt="${altAttr}" decoding="async" />`;
-  }
-  if (resolved.kind === "local" || resolved.kind === "external") {
-    return `<img src="${escapeAttr(resolved.src)}" alt="${altAttr}" decoding="async" />`;
-  }
-  return `<img alt="${altAttr}" decoding="async" />`;
-};
-
-const documentMarked = new Marked({
-  gfm: true,
-  breaks: false,
-  renderer: documentRenderer,
-});
-
-function withDocumentContext<T>(ctx: ActiveDocumentContext, run: () => T): T {
-  const prev = activeContext;
-  activeContext = ctx;
-  try {
-    return run();
-  } finally {
-    activeContext = prev;
-  }
-}
-
 function encodeFilePathUri(filePath: string): string {
   return filePath
     .split("/")
     .map((part) => encodeURIComponent(part))
     .join("/");
-}
-
-function headingSlugText(node: Node): string {
-  if (node.nodeType === 3) return node.textContent ?? "";
-  if (node.nodeType !== 1) return "";
-  const el = node as Element;
-  if (el.tagName === "IMG") return el.getAttribute("alt") ?? "";
-  if (el.classList.contains("ren-file-range")) return "";
-  let out = "";
-  for (const child of Array.from(el.childNodes)) out += headingSlugText(child);
-  return out;
-}
-
-function enforceDocumentHostPolicy(root: ParentNode, ctx: ActiveDocumentContext): void {
-  const doc = root.ownerDocument ?? document;
-  const trusted = hydrateTrustedElements(root, { allowStyle: false });
-
-  for (const heading of Array.from(root.querySelectorAll("h1, h2, h3, h4, h5, h6"))) {
-    const slug = nextHeadingSlug(headingSlugText(heading), ctx.slugCounts);
-    if (slug) heading.setAttribute("data-md-heading", slug);
-    else heading.removeAttribute("data-md-heading");
-  }
-
-  for (const input of Array.from(root.querySelectorAll("input"))) {
-    if (!trusted.has(input)) {
-      input.remove();
-      continue;
-    }
-    input.removeAttribute("src");
-  }
-
-  for (const img of Array.from(root.querySelectorAll("img"))) {
-    if (img.hasAttribute("data-remote-image-path")) {
-      const rawRemote = (img.getAttribute("data-remote-image-path") ?? "").trim();
-      if (!trusted.has(img) || ctx.hostMode !== "remote" || !rawRemote) {
-        img.removeAttribute("data-remote-image-path");
-      } else {
-        const normalizedRemote = resolvePosixPath(ctx.baseDir, rawRemote);
-        if (normalizedRemote === "/" || hasControlChar(normalizedRemote)) {
-          img.removeAttribute("data-remote-image-path");
-        } else {
-          img.setAttribute("data-remote-image-path", normalizedRemote);
-          img.removeAttribute("src");
-        }
-      }
-    }
-    if (img.hasAttribute("src")) {
-      const resolved = resolveDocumentImage(
-        img.getAttribute("src") ?? "",
-        ctx.baseDir,
-        ctx.hostMode,
-      );
-      if (resolved.kind === "local" || resolved.kind === "external") {
-        img.setAttribute("src", resolved.src);
-        img.removeAttribute("data-remote-image-path");
-      } else if (resolved.kind === "remote") {
-        img.removeAttribute("src");
-        img.setAttribute("data-remote-image-path", resolved.path);
-      } else {
-        img.removeAttribute("src");
-        img.removeAttribute("data-remote-image-path");
-      }
-    }
-    img.setAttribute("decoding", "async");
-  }
-
-  for (const anchor of Array.from(root.querySelectorAll("a"))) {
-    if (!anchor.hasAttribute("href")) {
-      anchor.removeAttribute("target");
-      anchor.removeAttribute("rel");
-      continue;
-    }
-    const resolved = resolveDocumentLink(anchor.getAttribute("href") ?? "", ctx.baseDir);
-    if (!resolved) {
-      anchor.removeAttribute("href");
-      anchor.removeAttribute("target");
-      anchor.removeAttribute("rel");
-      continue;
-    }
-    if (resolved.kind === "anchor") {
-      anchor.setAttribute("href", resolved.href);
-      anchor.removeAttribute("target");
-      anchor.removeAttribute("rel");
-      continue;
-    }
-    if (resolved.kind === "external") {
-      anchor.setAttribute("href", resolved.href);
-      if (/^https?:\/\//i.test(resolved.href)) {
-        anchor.setAttribute("target", "_blank");
-        anchor.setAttribute("rel", "noopener noreferrer");
-      } else {
-        anchor.removeAttribute("target");
-        anchor.removeAttribute("rel");
-      }
-      continue;
-    }
-    const { link } = resolved;
-    const { fragment, description } = fileLinkMeta(link);
-    const button = doc.createElement("button");
-    button.setAttribute("type", "button");
-    button.setAttribute("class", "ren-file-link");
-    button.setAttribute("translate", "no");
-    button.setAttribute("data-file-path", link.path);
-    if (link.line) button.setAttribute("data-file-line", String(link.line));
-    if (link.endLine) button.setAttribute("data-file-line-end", String(link.endLine));
-    if (fragment) button.setAttribute("data-file-fragment", fragment);
-    button.setAttribute("aria-description", description);
-    while (anchor.firstChild) button.append(anchor.firstChild);
-    anchor.replaceWith(button);
-  }
-}
-
-const documentSanitizer = createWindowSanitizer<ActiveDocumentContext>({
-  config: DOCUMENT_SANITIZE_CONFIG,
-  postProcessFragment: enforceDocumentHostPolicy,
-});
-
-function lexWithLinks(markdown: string, docLinks: TokensList["links"]): TokensList {
-  const lexer = new Lexer(documentMarked.defaults);
-  lexer.tokens.links = Object.assign(Object.create(null) as TokensList["links"], docLinks);
-  return lexer.lex(markdown);
-}
-
-function renderDocumentMarkdownBlocks(
-  markdown: string,
-  docLinks: TokensList["links"],
-  ctx: ActiveDocumentContext,
-): string[] {
-  return withDocumentContext(ctx, () =>
-    withTrustedRender(documentSanitizer.isActive(), () => {
-      const tokens = lexWithLinks(markdown, docLinks);
-      const meaningful = tokens.filter((t) => t.type !== "space" && t.type !== "def");
-      if (meaningful.length === 0) return [];
-      const raw = meaningful.map((tok) =>
-        documentMarked.parser(Object.assign([tok], { links: tokens.links })),
-      );
-      return hasHtmlToken(meaningful)
-        ? raw.map((html) => documentSanitizer.sanitize(html, ctx))
-        : documentSanitizer.sanitizeBlocks(raw, ctx);
-    }),
-  );
 }
 
 function segmentMarkdownDocument(
@@ -723,13 +417,15 @@ export function renderMarkdownDocument(
   options: RenderMarkdownDocumentOptions,
 ): RenderedMarkdownDocument {
   const extracted = extractFrontmatter(source);
-  const ctx: ActiveDocumentContext = {
+  const ctx = {
     baseDir: fileDirName(options.filePath),
     hostMode: options.origin.kind,
-    slugCounts: new Map(),
-    inHeading: false,
+    slugCounts: new Map<string, number>(),
+    resolveLink: resolveDocumentLink,
+    resolveImage: resolveDocumentImage,
+    nextHeadingSlug,
   };
-  const docLinks = documentMarked.lexer(extracted.body).links;
+  const docLinks = extractDocumentMarkdownLinks(extracted.body);
   const segments: DocumentSegment[] = [];
   for (const seg of segmentMarkdownDocument(extracted.body)) {
     if (seg.kind === "code") {

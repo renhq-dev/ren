@@ -21,10 +21,10 @@ import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import {
   blockRepeatedEnter,
+  ignoreHeldKey,
   isImeKeyEvent,
   isKeyboardActivation,
-} from "../../lib/interaction/keyGuards";
-import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
+} from "../../lib/interaction/inputGuards";
 import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { createEnterPhase, createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
@@ -55,7 +55,6 @@ import { CopyButton } from "../ui/CopyButton";
 import form from "../ui/FormControls.module.css";
 import { AlertGlyph } from "../ui/StateGlyph";
 import styles from "./PromptCard.module.css";
-import { LinkPreview } from "../ui/LinkPreview";
 
 export interface PromptCardProps {
   threadId: string | null;
@@ -656,7 +655,6 @@ export function PromptCard(props: PromptCardProps) {
             </Show>
           )}
         </Show>
-        <LinkPreview root={() => cardEl} />
       </div>
     </Show>
   );

@@ -19,12 +19,12 @@ import { createCopyFeedback } from "../../lib/copyFeedback";
 import type { DiffOrderMode } from "../../lib/git/diffOrder";
 import type { DiffLayoutMode } from "../../lib/git/fileTree";
 import { resolveHarnessBrand } from "../../lib/harnesses/models";
-import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import {
   blockRepeatedEnter,
+  ignoreHeldKey,
   isImeKeyEvent,
   isKeyboardActivation,
-} from "../../lib/interaction/keyGuards";
+} from "../../lib/interaction/inputGuards";
 import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
 import { placeClippedMenu, placeMenu } from "../../lib/interaction/placement";
@@ -50,7 +50,6 @@ import { HarnessIcon } from "../ui/HarnessIcon";
 import { ImageLightbox, type LightboxGallery } from "../ui/ImageLightbox";
 import { LOCAL_FILE_ORIGIN } from "../../lib/media/filePreview";
 import { collectLightboxGallery, imageFileGallery } from "../../lib/media/lightboxGallery";
-import { LinkPreview } from "../ui/LinkPreview";
 import { MenuPopover } from "../ui/MenuPopover";
 import rows from "../ui/MenuRows.module.css";
 import { attachMenuGlide } from "../ui/menuGlide";
@@ -839,14 +838,8 @@ function FooterDemo() {
 
 function TooltipDemo() {
   const copy = createCopyFeedback();
-  let previewRoot: HTMLDivElement | undefined;
   return (
-    <div
-      ref={(el) => {
-        previewRoot = el;
-      }}
-      class={styles.tooltipDemo}
-    >
+    <div class={styles.tooltipDemo}>
       <div class={styles.tooltipGroup}>
         <Caption>Icon buttons gliding within 220px and warm handoff to LinkPreview</Caption>
         <div class={s.row}>
@@ -983,8 +976,6 @@ function TooltipDemo() {
           </span>
         </div>
       </div>
-
-      <LinkPreview root={() => previewRoot} />
     </div>
   );
 }

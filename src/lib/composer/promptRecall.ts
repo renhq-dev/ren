@@ -1,5 +1,5 @@
 import type { TimelineItem } from "../timeline/timeline";
-import { isImeComposing } from "../interaction/ime";
+import { isImeComposing } from "../interaction/inputGuards";
 import { isPrWakeMessage } from "../prWatch/prWatchCore";
 
 export interface RecallKey {

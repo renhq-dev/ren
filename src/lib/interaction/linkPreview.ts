@@ -16,7 +16,7 @@ export function findLinkPreviewTarget(
 ): HTMLElement | null {
   if (!(target instanceof Element)) return null;
   const link = target.closest<HTMLElement>(LINK_PREVIEW_SELECTOR);
-  if (!link) return null;
+  if (!link || link.closest("[inert]")) return null;
   if (root && !root.contains(link)) return null;
   return link.closest(LINK_PREVIEW_SCOPE) ? link : null;
 }

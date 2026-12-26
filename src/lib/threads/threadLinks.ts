@@ -2,7 +2,7 @@ import type { RenAgent } from "@ren/client";
 import { activeStatusSentence, threadDisplayName, type ThreadStatusKind } from "../daemon/threads";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
-import { isImeKeyEvent, isKeyboardActivation, isModKey } from "../interaction/keyGuards";
+import { isImeKeyEvent, isKeyboardActivation, isModKey } from "../interaction/inputGuards";
 import type { ThreadLinkInfo } from "../links";
 
 export type { ThreadLinkInfo };

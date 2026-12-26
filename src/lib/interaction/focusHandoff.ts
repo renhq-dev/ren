@@ -1,5 +1,4 @@
-import { ignoreHeldKey } from "./heldEnter";
-import { isKeyboardActivation } from "./keyGuards";
+import { ignoreHeldKey, isKeyboardActivation } from "./inputGuards";
 import { canTakeFocus, tabbableIn } from "./overlay";
 
 const COMPOSER_INPUT_SELECTOR = '[data-composer-input]:not(:disabled):not([aria-disabled="true"])';

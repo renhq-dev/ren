@@ -12,7 +12,7 @@ import {
   setDiffLayoutMode,
   syncDiffLayoutMode,
 } from "../../lib/git/fileTree";
-import { isDisabled } from "../../lib/interaction/disabled";
+import { isDisabled } from "../../lib/interaction/inputGuards";
 import type { GitCommit } from "../../lib/git/gitHistory";
 import type { ChangesView } from "../../lib/git/locationDiff";
 import { fixtureCommit, fixtureDiff, fixtureHistory } from "./git.fixtures";

@@ -2,7 +2,7 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { asHostId } from "../../lib/daemon/hostRef";
-import { isDisabled } from "../../lib/interaction/disabled";
+import { isDisabled } from "../../lib/interaction/inputGuards";
 import { LOCAL_FILE_ORIGIN } from "../../lib/media/filePreview";
 import {
   imageFileGallery,

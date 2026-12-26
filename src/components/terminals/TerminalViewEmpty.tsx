@@ -1,7 +1,7 @@
 import { createMemo, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import Plus from "lucide-solid/icons/plus";
 import TerminalIcon from "lucide-solid/icons/terminal";
-import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
+import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
 import { t } from "../../lib/i18n/runtime";
 import { isCoarsePointer } from "../../lib/platform/media";
 import type { TerminalLocation } from "../../lib/terminals/terminalLocations";

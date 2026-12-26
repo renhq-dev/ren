@@ -1,7 +1,7 @@
 import { createSignal, untrack } from "solid-js";
 import type { HostAdd, HostSummary, HostUpdate } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isDisabled } from "../../lib/interaction/disabled";
+import { isDisabled } from "../../lib/interaction/inputGuards";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { sortPeerHosts } from "../../lib/daemon/hostsAdmin";
 import { loadServerMode } from "../../lib/daemon/reachability";

@@ -1,5 +1,5 @@
 import { createContext, createSignal, Show, splitProps, useContext, type JSX } from "solid-js";
-import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { SELECTED_OPTION_FIRST } from "../../lib/interaction/menuKeys";
 import { ACTION_PENDING_DELAY_MS, createDelayedPending } from "../../lib/pending";
 import { createAnchoredPlacer, type Place } from "../../lib/interaction/placement";

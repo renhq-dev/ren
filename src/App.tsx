@@ -93,7 +93,6 @@ import { RightSidebarPanel } from "./components/rightSidebar/RightSidebarPanel";
 import { TopChrome } from "./components/topBar/TopChrome";
 import { setVisualDialogHandler } from "./lib/visuals/visualInteract";
 import { guardFileDrops } from "./lib/composer/fileDrop";
-import { CopyAnnouncer } from "./components/ui/CopyButton";
 import { PrWatchContext } from "./lib/prWatch/prWatchContext";
 import {
   InvokedSubagentContext,
@@ -1036,7 +1035,6 @@ export default function App() {
                 </>
               </Show>
             </div>
-            <CopyAnnouncer />
             <AppOverlays
               shell={{
                 daemon,

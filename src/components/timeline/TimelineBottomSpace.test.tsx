@@ -2,7 +2,7 @@ import type { RenAgent } from "@ren/client";
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isDisabled } from "../../lib/interaction/disabled";
+import { isDisabled } from "../../lib/interaction/inputGuards";
 import { resolveWaitingActivity, type WaitingActivity } from "../../lib/threads/activeWork";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
 import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";

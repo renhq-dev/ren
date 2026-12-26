@@ -1,6 +1,6 @@
 import { createSignal, createUniqueId, type JSX } from "solid-js";
 import Info from "lucide-solid/icons/info";
-import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { createAnchoredPlacer, MENU_GAP, MENU_ORIGIN_INSET } from "../../lib/interaction/placement";
 import { Popover } from "../ui/Popover";
 import { SectionAction, SectionHeader } from "../ui/SectionHeader";

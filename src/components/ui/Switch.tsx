@@ -1,5 +1,5 @@
 import { splitProps } from "solid-js";
-import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
+import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
 import { haptic } from "../../lib/platform/platform";
 import { BaseButton, type BaseButtonProps } from "./BaseButton";
 import styles from "./Switch.module.css";

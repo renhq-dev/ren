@@ -7,8 +7,11 @@ import X from "lucide-solid/icons/x";
 import { copyAnnouncement, createCopyFeedback } from "../../lib/copyFeedback";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { focusFirstAvailable } from "../../lib/interaction/focusHandoff";
-import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
-import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
+import {
+  blockRepeatedEnter,
+  ignoreHeldKey,
+  isKeyboardActivation,
+} from "../../lib/interaction/inputGuards";
 import { announcePolite, formatMoveAnnouncement } from "../../lib/interaction/liveAnnouncement";
 import { createDelayedPending } from "../../lib/pending";
 import { ArmedButton } from "../ui/ArmedButton";
@@ -71,7 +74,7 @@ const FOCUS_TAB_ITEMS = [
 
 interface AnnouncementEntry {
   id: number;
-  channel: "CopyAnnouncer" | "announcePolite" | "useArmAnnouncement";
+  channel: "copyFeedback" | "announcePolite" | "useArmAnnouncement";
   message: string;
 }
 
@@ -92,7 +95,7 @@ function LiveAnnouncementDemo() {
     on(
       copyAnnouncement,
       (next) => {
-        if (next?.message) record("CopyAnnouncer", next.message);
+        if (next?.message) record("copyFeedback", next.message);
       },
       { defer: true },
     ),
@@ -173,8 +176,8 @@ function LiveAnnouncementDemo() {
           when={entries().length > 0}
           fallback={
             <span class={styles.announceEmpty}>
-              Trigger any action above to watch CopyAnnouncer, announcePolite, and
-              useArmAnnouncement emit polite status messages.
+              Trigger any action above to watch copyFeedback, announcePolite, and useArmAnnouncement
+              emit polite status messages.
             </span>
           }
         >
@@ -822,8 +825,8 @@ export function ButtonsSection() {
 
       <Specimen
         title="Live announcements"
-        source="CopyAnnouncer.tsx liveAnnouncement.ts ArmedButton.tsx"
-        note="Shared polite live regions announce copy confirmations, reorder moves, and armed confirmations without duplicating hidden status nodes inside each button."
+        source="liveAnnouncement.ts copyFeedback.ts ArmedButton.tsx"
+        note="One shared polite live region announces copy confirmations, reorder moves, and armed confirmations without duplicating hidden status nodes inside each button."
         wide
       >
         <LiveAnnouncementDemo />

@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, type Accessor } from "solid-js";
 import { haptic } from "../platform/platform";
-import { isImeKeyEvent } from "./keyGuards";
+import { isImeKeyEvent } from "./inputGuards";
 import { closedTooltip } from "./tooltip";
 
 export const DEFAULT_ARM_TIMEOUT_MS = 4000;

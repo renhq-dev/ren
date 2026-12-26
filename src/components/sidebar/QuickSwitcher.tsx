@@ -36,9 +36,8 @@ import type {
 } from "../../lib/threads/archiveHistory";
 import { isCoarsePointer } from "../../lib/platform/media";
 import { i18n, t } from "../../lib/i18n/runtime";
-import { isImeComposing } from "../../lib/interaction/ime";
+import { activateOnEnter, isImeComposing } from "../../lib/interaction/inputGuards";
 import { createDeferredClose } from "../../lib/interaction/dialog";
-import { activateOnEnter } from "../../lib/interaction/heldEnter";
 import { allEnabled, moveListIndex } from "../../lib/interaction/listNav";
 import { popoverOpener } from "../../lib/interaction/overlay";
 import { bindObserver } from "../../lib/interaction/reactive";

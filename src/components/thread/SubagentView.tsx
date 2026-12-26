@@ -42,7 +42,6 @@ import type {
   HarnessSubagentSubscription,
 } from "../../lib/threads/harnessSubagents";
 import styles from "./SubagentView.module.css";
-import { LinkPreview } from "../ui/LinkPreview";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 
 interface TranscriptProps {
@@ -290,7 +289,6 @@ function Transcript(props: TranscriptProps) {
           )}
         </Show>
       </Show>
-      <LinkPreview root={() => scrollEl} />
     </div>
   );
 }

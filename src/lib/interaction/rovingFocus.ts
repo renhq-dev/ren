@@ -1,5 +1,5 @@
 import { getOwner, onCleanup } from "solid-js";
-import { isImeKeyEvent } from "./keyGuards";
+import { isImeKeyEvent } from "./inputGuards";
 import { allEnabled, HORIZONTAL_LIST_KEYS, moveListIndex, VERTICAL_LIST_KEYS } from "./listNav";
 import { createTypeahead, isTypeaheadKey, matchTypeahead, type Typeahead } from "./typeahead";
 

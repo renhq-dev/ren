@@ -11,7 +11,7 @@ import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { isPhoneViewport, PHONE_MEDIA_QUERY, subscribeMediaQuery } from "../../lib/platform/media";
 import { setSurface, surface } from "../../lib/surface";
 import { ContextMenuHost } from "../ui/ContextMenu";
-import { CopyAnnouncer } from "../ui/CopyButton";
+import { LinkPreview } from "../ui/LinkPreview";
 import { Tabs } from "../ui/Tabs";
 import { TooltipHost } from "../ui/TooltipHost";
 import { ButtonsSection } from "./ButtonsSection";
@@ -264,8 +264,8 @@ export default function DesignSystemPage() {
         </main>
       </div>
       <ContextMenuHost />
-      <CopyAnnouncer />
       <TooltipHost />
+      <LinkPreview />
     </div>
   );
 }
