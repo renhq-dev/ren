@@ -22,6 +22,7 @@
   }
 
   .edgeFade {
+    --scroll-fade-end-floor: 0px;
     position: relative;
     isolation: isolate;
   }

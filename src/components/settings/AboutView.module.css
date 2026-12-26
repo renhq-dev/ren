@@ -83,6 +83,13 @@
   }
 }
 
+.whatsNewView {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .whatsNewMeta {
   display: flex;
   flex-wrap: wrap;

@@ -169,7 +169,7 @@ export default function AboutView(props: AboutViewProps) {
       ref={(el) => {
         viewEl = el;
       }}
-      class={parts.view}
+      class={activeWhatsNew() ? styles.whatsNewView : parts.view}
     >
       <Show
         when={activeWhatsNew()}

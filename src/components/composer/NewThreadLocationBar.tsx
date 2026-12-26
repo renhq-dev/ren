@@ -62,6 +62,7 @@ import {
   type LocationSurface,
 } from "../../lib/locations/locationSurface";
 import { isCustomWorktree, type NewWorktreeOptions } from "../../lib/locations/worktreeOptions";
+import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { haptic } from "../../lib/platform/platform";
 import {
   getSafeTopInset,
@@ -324,13 +325,21 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     { label: t("composer.location.projects"), onSelect: () => setSheetStep("projects") },
   ]);
   const [sheetPanel, setSheetPanel] = createSignal<HTMLDivElement>();
-  let sheetBodyEl: HTMLDivElement | undefined;
+  const [sheetBodyEl, setSheetBodyEl] = createSignal<HTMLDivElement>();
   bindTrailSlide({
     host: sheetPanel,
-    content: () => sheetBodyEl,
+    content: sheetBodyEl,
     place: () => ({ tab: "location", depth: sheetDepth() }),
     open: sheetOpen,
   });
+
+  bindObserver(
+    () => (sheetOpen() && sheetIsShort() && shownInList() ? (sheetBodyEl() ?? null) : null),
+    (el) => {
+      const fade = attachScrollFade(el);
+      return () => fade.stop();
+    },
+  );
 
   createRenderEffect(() => {
     wasTyping = surface() !== null && isEditableElement(document.activeElement);
@@ -375,13 +384,14 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   bindDeferredFocus(inList, (isList) => {
     if (!open()) return null;
     if (shouldAutoFocus()) return activeInput();
-    return !isList ? sheetBodyEl?.querySelector<HTMLElement>("[data-crumb-back]") : null;
+    return !isList ? sheetBodyEl()?.querySelector<HTMLElement>("[data-crumb-back]") : null;
   });
 
   bindDeferredFocus(sheetDepth, (depth, prev) => {
     if (!sheetOpen() || depth === 2 || prev === 2 || prev === undefined) return null;
     if (searchEl && document.activeElement === searchEl) return null;
-    const back = depth === 1 ? sheetBodyEl?.querySelector<HTMLElement>("[data-crumb-back]") : null;
+    const back =
+      depth === 1 ? sheetBodyEl()?.querySelector<HTMLElement>("[data-crumb-back]") : null;
     return (
       back ??
       columnFocusTarget(
@@ -762,9 +772,9 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         {() => (
           <div
             ref={(el) => {
-              sheetBodyEl = el;
+              setSheetBodyEl(el);
               onCleanup(() => {
-                sheetBodyEl = undefined;
+                setSheetBodyEl((current) => (current === el ? undefined : current));
               });
             }}
             class={styles.sheetBody}

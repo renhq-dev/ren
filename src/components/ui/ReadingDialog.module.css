@@ -46,6 +46,9 @@
   .transcript[data-safe-bottom] {
     --timeline-tail-gap: 40px;
     --peek-safe-bottom: var(--reading-safe-bottom);
+  }
+
+  .transcript[data-safe-bottom]::after {
     --scroll-fade-end-floor: max(
       0px,
       calc(var(--reading-safe-bottom) - var(--scroll-fade-size, 24px))
