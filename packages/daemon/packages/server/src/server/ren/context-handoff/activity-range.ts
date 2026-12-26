@@ -51,19 +51,19 @@ function normalizeRows(rows: readonly ActivityRangeRow[]): NormalizedActivityRow
     (row): row is ActivityRangeRow =>
       isRecord(row) &&
       typeof row.seq === "number" &&
-      Number.isFinite(row.seq) &&
+      Number.isSafeInteger(row.seq) &&
       isValidTimelineItem(row.item),
   );
   if (validRows.length === 0) return [];
   const projectedRows: NormalizedActivityRow[] = [];
   let alreadyProjected = true;
   for (const row of validRows) {
-    if (typeof row.seqStart !== "number" || !Number.isFinite(row.seqStart)) {
+    if (typeof row.seqStart !== "number" || !Number.isSafeInteger(row.seqStart)) {
       alreadyProjected = false;
       break;
     }
     const seqEnd =
-      typeof row.seqEnd === "number" && Number.isFinite(row.seqEnd) ? row.seqEnd : row.seq;
+      typeof row.seqEnd === "number" && Number.isSafeInteger(row.seqEnd) ? row.seqEnd : row.seq;
     projectedRows.push({
       seqStart: row.seqStart,
       seqEnd,

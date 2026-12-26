@@ -313,7 +313,7 @@ export function detect(previous: PrCursor, snap: PrSnapshot, options: DetectOpti
     cursor.mergeCommitSha = snap.mergeCommitSha;
 
   const done = doneFor(snap.state, options);
-  cursor.done = done !== null;
+  cursor.done = done !== null || (previous.done && snap.state === previous.state);
   return { cursor, events, done, error: null };
 }
 

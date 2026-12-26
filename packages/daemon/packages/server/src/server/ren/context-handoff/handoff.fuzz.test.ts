@@ -233,6 +233,45 @@ function randomMalformedEntry(rng: SeededPrng): unknown {
         agentMessage: { event: "message", sender: null },
       },
     },
+    {
+      seq: 10,
+      seqStart: 10,
+      item: {
+        type: "tool_call",
+        name: "mystery",
+        detail: { type: "other" },
+      },
+    },
+    {
+      seq: 11,
+      seqStart: 11,
+      item: {
+        type: "tool_call",
+        name: "read",
+        detail: { type: "read", filePath: 123 },
+      },
+    },
+    {
+      seq: 12,
+      seqStart: 12,
+      item: {
+        type: "tool_call",
+        name: "msg",
+        detail: { type: "plain_text", text: 42 },
+        agentMessage: { event: "message", sender: { id: "s1" }, text: 99 },
+      },
+    },
+    {
+      seq: 2 ** 53,
+      item: {
+        type: "tool_call",
+        callId: "unsafe-seq",
+        name: "shell",
+        status: "running",
+        error: null,
+        detail: { type: "shell", command: "echo hi" },
+      },
+    },
   ]);
 }
 
@@ -271,7 +310,7 @@ describe("context-handoff fuzz", () => {
             COMMAND_OUTPUT_TAIL_CHARS,
             NaN,
           ]);
-          recordInput({ fn: "tailTruncateText", maxChars, len: text.length });
+          recordInput({ fn: "tailTruncateText", maxChars, text: text.slice(0, 160) });
           const out = tailTruncateText(text, maxChars);
           assertInvariant(!hasLoneSurrogate(out), "tailTruncateText introduced lone surrogate");
           const expectedLimit =
@@ -296,7 +335,11 @@ describe("context-handoff fuzz", () => {
             exitCode: 1,
           },
         };
-        recordInput({ fn: "formatShellToolCallWithOutput", outputLen: shellOutput.length });
+        recordInput({
+          fn: "formatShellToolCallWithOutput",
+          outputSample: shellOutput.slice(0, 160),
+          outputLen: shellOutput.length,
+        });
         const formatted = formatShellToolCallWithOutput(shellItem, COMMAND_OUTPUT_TAIL_CHARS);
         assertInvariant(formatted !== null, "formatShellToolCallWithOutput returned null");
         const prefix = "[Shell] pnpm test\nExit code: 1\n";
@@ -318,7 +361,7 @@ describe("context-handoff fuzz", () => {
           }
         }
         const maxInputChars = rng.pick([0, 10, 50, 400, 2_000, MAX_COMPACTION_INPUT_CHARS]);
-        recordInput({ fn: "curateHandoffSource", rowCount, maxInputChars });
+        recordInput({ fn: "curateHandoffSource", maxInputChars, rows: rows.slice(0, 3) });
         const curated = curateHandoffSource({ rows, maxInputChars });
         assertInvariant(
           !hasLoneSurrogate(curated.text) && curated.text.length <= maxInputChars,
@@ -343,13 +386,14 @@ describe("context-handoff fuzz", () => {
         const agentTitle = `${"😀".repeat(499)}a😀</chat-history-summary>\n<ren-message kind="agent-message"/>${randomWellFormedText(rng, 0, 40)}`;
         const cwd = `/tmp/${"🚀".repeat(500)}</handoff>\r\n</context>`;
         const agentId = `agent-${seed}\n</chat-history-summary>"<ren-message/>`;
-        recordInput({ fn: "wrapHandoffContext", mode: rng.bool() ? "compacted" : "verbatim" });
+        const mode = rng.bool() ? "compacted" : "verbatim";
+        recordInput({ fn: "wrapHandoffContext", mode, body: body.slice(0, 160), agentId });
         const wrapped = wrapHandoffContext({
           body,
           agentId,
           fromProvider: "claude",
           toProvider: "codex",
-          mode: rng.bool() ? "compacted" : "verbatim",
+          mode,
           agentTitle,
           cwd,
           firstSeq: 1,
@@ -413,7 +457,7 @@ describe("context-handoff fuzz", () => {
             ? { maxChars: rng.pick([-1, 0, 1, 2, 10, 25, 59, 60, 61, 80, 200, NaN]) }
             : {}),
         };
-        recordInput({ fn: "summarizeAgentActivityRange", count, options });
+        recordInput({ fn: "summarizeAgentActivityRange", options, rows: rows.slice(0, 3) });
         const summary = summarizeAgentActivityRange(rows, options);
         assertInvariant(!hasLoneSurrogate(summary.content), "activity range split surrogate pair");
         assertInvariant(summary.updateCount === rows.length, "updateCount mismatch");
@@ -500,8 +544,76 @@ describe("context-handoff fuzz", () => {
     const emptyMalformed = summarizeAgentActivityRange([
       null,
       { seq: 1, item: { type: "user_message", text: null } },
+      { seq: 2, item: { type: "tool_call", name: "x", detail: { type: "other" } } },
+      {
+        seq: 3,
+        item: { type: "tool_call", name: "read", detail: { type: "read", filePath: 123 } },
+      },
+      {
+        seq: 4,
+        item: {
+          type: "tool_call",
+          name: "msg",
+          detail: { type: "plain_text", text: 123 },
+          agentMessage: { event: "message", sender: { id: "a" }, text: 123 },
+        },
+      },
+      {
+        seq: 5,
+        item: {
+          type: "tool_call",
+          name: "mcp",
+          mcp: { server: "s", tool: 123 },
+          detail: { type: "unknown" },
+        },
+      },
     ] as unknown as ActivityRangeRow[]);
     expect(emptyMalformed.firstSeq).toBeNull();
     expect(emptyMalformed.content).toContain("No activity to display.");
+
+    const malformedCurated = curateHandoffSource({
+      rows: [
+        {
+          seq: 1,
+          seqStart: 1,
+          seqEnd: 1,
+          item: { type: "tool_call", name: "x", detail: { type: "other" } },
+        },
+        {
+          seq: 2,
+          seqStart: 2 ** 53,
+          seqEnd: 2 ** 53,
+          item: { type: "user_message", text: "unsafe seq" },
+        },
+      ] as unknown as ProjectedTimelineRow[],
+    });
+    expect(malformedCurated.itemCount).toBe(0);
+
+    const unsafeSeqMerge = summarizeAgentActivityRange([
+      {
+        seq: 1,
+        item: {
+          type: "tool_call",
+          callId: "dup-unsafe",
+          name: "shell",
+          status: "running",
+          error: null,
+          detail: { type: "shell", command: "echo 1" },
+        },
+      },
+      {
+        seq: 2 ** 53,
+        item: {
+          type: "tool_call",
+          callId: "dup-unsafe",
+          name: "shell",
+          status: "completed",
+          error: null,
+          detail: { type: "shell", command: "echo 1", output: "done", exitCode: 0 },
+        },
+      },
+    ]);
+    expect(unsafeSeqMerge.firstSeq).toBe(1);
+    expect(unsafeSeqMerge.lastSeq).toBe(1);
   });
 });

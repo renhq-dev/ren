@@ -60,6 +60,35 @@ export function repairCuratorEllipsisSplit(text: string): string {
   return text.replace(SPLIT_HIGH_BEFORE_ELLIPSIS, "");
 }
 
+function isOptionalString(value: unknown): boolean {
+  return value === undefined || typeof value === "string";
+}
+
+function isValidToolCallDetail(detail: Record<string, unknown>): boolean {
+  switch (detail.type) {
+    case "shell":
+      return typeof detail.command === "string";
+    case "read":
+    case "edit":
+    case "write":
+      return typeof detail.filePath === "string";
+    case "search":
+      return isOptionalString(detail.query);
+    case "fetch":
+      return isOptionalString(detail.url);
+    case "worktree_setup":
+      return isOptionalString(detail.branchName);
+    case "plain_text":
+      return isOptionalString(detail.label) && isOptionalString(detail.text);
+    case "sub_agent":
+    case "plan":
+    case "unknown":
+      return true;
+    default:
+      return false;
+  }
+}
+
 export function isValidTimelineItem(value: unknown): value is AgentTimelineItem {
   if (!isRecord(value) || typeof value.type !== "string") return false;
   switch (value.type) {
@@ -68,12 +97,29 @@ export function isValidTimelineItem(value: unknown): value is AgentTimelineItem 
     case "reasoning":
       return typeof value.text === "string";
     case "tool_call": {
-      if (typeof value.name !== "string" || !isRecord(value.detail)) return false;
-      if (typeof value.detail.type !== "string") return false;
-      if (value.detail.type === "shell" && typeof value.detail.command !== "string") return false;
+      if (
+        typeof value.name !== "string" ||
+        !isOptionalString(value.callId) ||
+        !isRecord(value.detail) ||
+        !isValidToolCallDetail(value.detail)
+      ) {
+        return false;
+      }
+      if (value.mcp !== undefined) {
+        if (
+          !isRecord(value.mcp) ||
+          typeof value.mcp.server !== "string" ||
+          typeof value.mcp.tool !== "string"
+        ) {
+          return false;
+        }
+      }
       if (value.agentMessage !== undefined) {
         if (!isRecord(value.agentMessage)) return false;
-        if (value.agentMessage.event === "message" && !isRecord(value.agentMessage.sender)) {
+        if (
+          value.agentMessage.event === "message" &&
+          (!isRecord(value.agentMessage.sender) || !isOptionalString(value.agentMessage.text))
+        ) {
           return false;
         }
       }
@@ -152,7 +198,7 @@ function formatRowForHandoff(row: ProjectedTimelineRow): { seq: number; text: st
   if (
     !isRecord(row) ||
     typeof row.seqStart !== "number" ||
-    !Number.isFinite(row.seqStart) ||
+    !Number.isSafeInteger(row.seqStart) ||
     !isValidTimelineItem(row.item)
   ) {
     return null;
@@ -189,15 +235,17 @@ export function curateHandoffSource(input: {
         (row): row is ProjectedTimelineRow =>
           isRecord(row) &&
           typeof row.seqStart === "number" &&
-          Number.isFinite(row.seqStart) &&
+          Number.isSafeInteger(row.seqStart) &&
           isValidTimelineItem(row.item),
       )
     : [];
   const sortedRows = [...validRows].sort((left, right) => {
     const leftEnd =
-      typeof left.seqEnd === "number" && Number.isFinite(left.seqEnd) ? left.seqEnd : left.seqStart;
+      typeof left.seqEnd === "number" && Number.isSafeInteger(left.seqEnd)
+        ? left.seqEnd
+        : left.seqStart;
     const rightEnd =
-      typeof right.seqEnd === "number" && Number.isFinite(right.seqEnd)
+      typeof right.seqEnd === "number" && Number.isSafeInteger(right.seqEnd)
         ? right.seqEnd
         : right.seqStart;
     return left.seqStart - right.seqStart || leftEnd - rightEnd;

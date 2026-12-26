@@ -6,6 +6,7 @@ import {
   detectWorkflow,
   emptyCursor,
   learnAfterMerge,
+  summarize,
   WORKFLOW_GRACE_MS,
   type DetectOptions,
 } from "./detect.js";
@@ -609,7 +610,12 @@ describe("pr-watch parser and state-transition fuzz", () => {
             const wf2 = detectWorkflow(wf1.cursor, currentSnap, runs, opts);
             assertInvariant(wf2.events.length === 0, "detectWorkflow re-evaluation emitted events");
             if (wf1.cursor.done) {
-              const wfLate = detectWorkflow(wf1.cursor, currentSnap, [], {
+              const wfReDetect = detect(wf1.cursor, currentSnap, opts);
+              assertInvariant(
+                wfReDetect.cursor.done && wfReDetect.events.length === 0,
+                "detect cleared done cursor after detectWorkflow completed",
+              );
+              const wfLate = detectWorkflow(wfReDetect.cursor, currentSnap, [], {
                 ...opts,
                 now: now + WORKFLOW_GRACE_MS + 60_000,
               });
@@ -647,11 +653,29 @@ describe("pr-watch parser and state-transition fuzz", () => {
               am2.events.length === 0,
               "detectAfterMerge re-evaluation emitted duplicate events",
             );
+            if (am1.cursor.done) {
+              const amReDetect = detect(am1.cursor, currentSnap, opts);
+              assertInvariant(
+                amReDetect.cursor.done && amReDetect.events.length === 0,
+                "detect cleared done cursor after detectAfterMerge completed",
+              );
+              const amAfterDetect = detectAfterMerge(
+                amReDetect.cursor,
+                currentSnap,
+                commitTargets,
+                opts,
+              );
+              assertInvariant(
+                amAfterDetect.events.length === 0,
+                "detectAfterMerge re-emitted after merged snapshot replay",
+              );
+            }
             cursor = am1.cursor;
           }
 
           const prUrl = currentSnap.url;
           const protoUrl = rng.pick(["toString", "constructor", "__proto__", "valueOf"]);
+          const prStatus = summarize(currentSnap, ignore, null, "2026-12-26T00:00:00.000Z");
           const watch: Watch = {
             id: `pw_${seed}_${step}`,
             agentId: "agent-1",
@@ -666,17 +690,19 @@ describe("pr-watch parser and state-transition fuzz", () => {
             endDetail: null,
             seq: step,
             cursors: { [prUrl]: cursor },
-            statuses: {},
+            statuses: { [prUrl]: prStatus },
             pending: null,
             wakes: [],
           };
           const view = toView(watch);
           assertInvariant(
             view.id === watch.id &&
-              Array.isArray(view.statuses) &&
-              view.statuses.every(
-                (entry) => typeof entry.url === "string" && typeof entry.watching === "boolean",
-              ),
+              view.statuses.length === 1 &&
+              view.statuses[0]?.url === prUrl &&
+              view.statuses[0]?.repo === currentSnap.repo &&
+              view.statuses[0]?.number === currentSnap.number &&
+              view.statuses[0]?.watching === (watch.status === "active" && !cursor.done) &&
+              view.statuses[0]?.checks.total >= 0,
             `malformed view from toView: ${JSON.stringify(view)}`,
           );
 
@@ -830,12 +856,56 @@ describe("pr-watch parser and state-transition fuzz", () => {
     expect(parsed.checks).toEqual([
       expect.objectContaining({ key: "run:ci", name: "ci", state: "success" }),
     ]);
-    expect(parsed.activity.map((a) => a.id)).toEqual([
-      "review:missing:0",
-      "comment:missing:0",
-      "review_comment:missing:0",
-    ]);
+    expect(parsed.activity).toHaveLength(3);
+    expect(parsed.activity[0]?.id).toMatch(/^review:hash:[0-9a-f]{16}$/);
+    expect(parsed.activity[1]?.id).toMatch(/^comment:hash:[0-9a-f]{16}$/);
+    expect(parsed.activity[2]?.id).toMatch(/^review_comment:hash:[0-9a-f]{16}$/);
     expect(parsed.activity[2]?.line).toBeNull();
+
+    const makeCommentPayload = (entries: Array<{ body: string; url: string | null }>) => ({
+      data: {
+        repository: {
+          pullRequest: {
+            number: 7,
+            title: "Shift",
+            state: "OPEN",
+            comments: {
+              nodes: entries.map((entry) => ({
+                databaseId: null,
+                author: { login: "bob" },
+                body: entry.body,
+                createdAt: "2026-12-26T00:00:00Z",
+                url: entry.url,
+              })),
+            },
+          },
+        },
+      },
+    });
+    const shiftOpts: DetectOptions = {
+      wakeOn: ["review_or_comment"],
+      ignore: [],
+      workflow: null,
+      now: 1_000,
+    };
+    const window1 = parsePrSnapshot(
+      { repo: "acme/app", number: 7 },
+      makeCommentPayload([
+        { body: "first", url: "https://gh.test/c1" },
+        { body: "second", url: null },
+      ]),
+    );
+    const window2 = parsePrSnapshot(
+      { repo: "acme/app", number: 7 },
+      makeCommentPayload([
+        { body: "second", url: null },
+        { body: "third", url: "https://gh.test/c3" },
+      ]),
+    );
+    const shiftCursor1 = detect(emptyCursor(), window1, shiftOpts).cursor;
+    const shiftResult = detect(shiftCursor1, window2, shiftOpts);
+    expect(shiftResult.events).toHaveLength(1);
+    expect(shiftResult.events[0]).toMatchObject({ kind: "review_or_comment", excerpt: "third" });
 
     expect(() =>
       parsePrSnapshot(
@@ -867,6 +937,13 @@ describe("pr-watch parser and state-transition fuzz", () => {
     expect(amFirst.events).toHaveLength(1);
     expect(amFirst.cursor.done).toBe(true);
     expect(detectAfterMerge(amFirst.cursor, ref, commit, amOpts).events).toEqual([]);
+    const replayedMerged = detect(
+      amFirst.cursor,
+      snapshot({ state: "merged", mergeCommitSha: "m1" }),
+      amOpts,
+    );
+    expect(replayedMerged.cursor.done).toBe(true);
+    expect(detectAfterMerge(replayedMerged.cursor, ref, commit, amOpts).events).toEqual([]);
 
     const wfOpts: DetectOptions = {
       wakeOn: ["workflow_finished"],

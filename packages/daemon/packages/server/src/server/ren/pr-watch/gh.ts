@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { CheckState, PrRef, PrState } from "@ren/protocol/ren/pr-watch";
 import { isRecord } from "@ren/protocol/ren/records";
 import { execFile } from "node:child_process";
@@ -146,10 +147,20 @@ function finiteNonNegativeInt(value: unknown): number | null {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
-function activityId(prefix: string, raw: unknown, index: number): string {
+function activityId(
+  prefix: string,
+  raw: unknown,
+  url: string | null,
+  fingerprintParts: readonly (string | number | null)[],
+): string {
   if (typeof raw === "number" && Number.isSafeInteger(raw)) return `${prefix}:${raw}`;
   if (typeof raw === "string" && raw.length > 0) return `${prefix}:${raw}`;
-  return `${prefix}:missing:${index}`;
+  if (url) return `${prefix}:url:${url}`;
+  const digest = createHash("sha256")
+    .update(JSON.stringify(fingerprintParts))
+    .digest("hex")
+    .slice(0, 16);
+  return `${prefix}:hash:${digest}`;
 }
 
 function login(value: unknown): string {
@@ -249,44 +260,65 @@ export function parsePrSnapshot(ref: PrRef, payload: unknown): PrSnapshot {
   const hiddenChecks =
     total > contexts.length && hidden ? { count: total - contexts.length, state: hidden } : null;
   const activity: PrActivity[] = [];
-  for (const [index, review] of nodes(pr.reviews).entries()) {
+  for (const review of nodes(pr.reviews)) {
     const state = str(review.state);
     if (state?.toUpperCase() === "PENDING") continue;
+    const author = login(review.author);
+    const body = str(review.body) ?? "";
+    const url = str(review.url);
     activity.push({
-      id: activityId("review", review.databaseId, index),
+      id: activityId("review", review.databaseId, url, [
+        author,
+        state,
+        str(review.submittedAt),
+        body,
+      ]),
       type: "review",
-      author: login(review.author),
+      author,
       state,
-      body: str(review.body) ?? "",
+      body,
       path: null,
       line: null,
-      url: str(review.url),
+      url,
     });
   }
-  for (const [index, comment] of nodes(pr.comments).entries()) {
+  for (const comment of nodes(pr.comments)) {
+    const author = login(comment.author);
+    const body = str(comment.body) ?? "";
+    const url = str(comment.url);
     activity.push({
-      id: activityId("comment", comment.databaseId, index),
+      id: activityId("comment", comment.databaseId, url, [author, str(comment.createdAt), body]),
       type: "comment",
-      author: login(comment.author),
+      author,
       state: null,
-      body: str(comment.body) ?? "",
+      body,
       path: null,
       line: null,
-      url: str(comment.url),
+      url,
     });
   }
-  let reviewCommentIndex = 0;
   for (const thread of nodes(pr.reviewThreads)) {
     for (const comment of nodes(thread.comments)) {
+      const author = login(comment.author);
+      const body = str(comment.body) ?? "";
+      const path = str(comment.path);
+      const line = finiteNonNegativeInt(comment.line);
+      const url = str(comment.url);
       activity.push({
-        id: activityId("review_comment", comment.databaseId, reviewCommentIndex++),
+        id: activityId("review_comment", comment.databaseId, url, [
+          author,
+          str(comment.createdAt),
+          path,
+          line,
+          body,
+        ]),
         type: "review_comment",
-        author: login(comment.author),
+        author,
         state: null,
-        body: str(comment.body) ?? "",
-        path: str(comment.path),
-        line: finiteNonNegativeInt(comment.line),
-        url: str(comment.url),
+        body,
+        path,
+        line,
+        url,
       });
     }
   }
