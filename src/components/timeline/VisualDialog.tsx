@@ -43,7 +43,6 @@ interface VisualDialogProps {
   isMobile: boolean;
   restoreFocus?: boolean | undefined;
   onClose: () => void;
-  onAddDraft?: ((text: string, target: VisualDialogTarget) => void) | undefined;
 }
 
 const DEFAULT_VISUAL_HEIGHT = 280;
@@ -332,17 +331,7 @@ export function VisualDialog(props: VisualDialogProps) {
     (prev) => (props.target ? Boolean(props.target.byKeyboard) : prev),
     false,
   );
-  const onAddDraftProp = createMemo(() => props.onAddDraft);
   let headerEl: HTMLDivElement | undefined;
-
-  const dispatchDraft = (text: string, target: VisualDialogTarget) => {
-    const custom = onAddDraftProp();
-    if (custom) {
-      custom(text, target);
-      return;
-    }
-    addVisualDraft({ text, threadId: target.threadId ?? null, fromDialog: true });
-  };
 
   return (
     <ReadingDialog
@@ -367,7 +356,9 @@ export function VisualDialog(props: VisualDialogProps) {
                 headerEl = el;
               }}
               onClose={() => props.onClose()}
-              onAddDraft={(text) => dispatchDraft(text, target())}
+              onAddDraft={(text) =>
+                addVisualDraft({ text, threadId: target().threadId ?? null, fromDialog: true })
+              }
             />
           )}
         </Show>

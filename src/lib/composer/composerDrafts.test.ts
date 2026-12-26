@@ -821,7 +821,7 @@ describe("composer draft persistence", () => {
     });
   });
 
-  it("appends plain draft text with blank-line separation, preserves mentions and attachments, and clamps safely to MAX_DRAFT_CHARS", () => {
+  it("appends plain draft text preserving indentation, mentions, and attachments without truncating existing unsent text", () => {
     expect(appendDraftText(EMPTY_DRAFT, "   \r\n\t ")).toBeNull();
 
     const first = appendDraftText(
@@ -837,11 +837,12 @@ describe("composer draft persistence", () => {
       rejectedSend: null,
     });
 
+    const indentedMention = { ...alpha, start: 8, end: 14 };
     const withExisting = appendDraftText(
       {
         ...EMPTY_DRAFT,
-        text: "  ask @Alpha  ",
-        mentions: [{ ...alpha, start: 6, end: 12 }],
+        text: "    ask @Alpha  ",
+        mentions: [indentedMention],
         images: [image("i1")],
         attachments: [report],
         error: "stale",
@@ -849,24 +850,32 @@ describe("composer draft persistence", () => {
       "Use Balanced (32px row).",
     );
     expect(withExisting).toMatchObject({
-      text: "ask @Alpha\n\nUse Balanced (32px row).",
-      mentions: [alpha],
+      text: "    ask @Alpha  \n\nUse Balanced (32px row).",
+      mentions: [indentedMention],
       images: [image("i1")],
       attachments: [report],
       error: null,
       rejectedSend: null,
     });
 
-    const nearCap = appendDraftText(
-      { ...EMPTY_DRAFT, text: "a".repeat(32_765), mentions: [] },
+    const overCapText = `${"x".repeat(32_766)} @Alpha`;
+    const overCapMention = { start: 32_767, end: 32_773, label: "Alpha", threadId: "a1" };
+    expect(
+      appendDraftText(
+        { ...EMPTY_DRAFT, text: overCapText, mentions: [overCapMention] },
+        "Use Relaxed.",
+      ),
+    ).toBeNull();
+
+    expect(
+      appendDraftText({ ...EMPTY_DRAFT, text: "a".repeat(32_765), mentions: [] }, "😀overflow"),
+    ).toBeNull();
+
+    const exactEmojiFit = appendDraftText(
+      { ...EMPTY_DRAFT, text: "a".repeat(32_764), mentions: [] },
       "😀overflow",
     );
-    expect(nearCap?.text.length).toBe(32_767);
-    expect(nearCap?.text.endsWith("\n\n")).toBe(true);
-
-    const t = setup();
-    t.drafts.commitText("ask @Alpha", [alpha]);
-    expect(t.drafts.appendDraft("a", "Use Relaxed.")?.text).toBe("ask @Alpha\n\nUse Relaxed.");
-    expect(t.drafts.mentions()).toEqual([alpha]);
+    expect(exactEmojiFit?.text).toBe(`${"a".repeat(32_764)}\n\n😀`);
+    expect(exactEmojiFit?.text.length).toBe(32_768);
   });
 });

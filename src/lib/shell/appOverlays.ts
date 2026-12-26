@@ -74,7 +74,6 @@ export function createAppOverlayStore() {
         setCopiedNotice(null);
       }, durationMs);
     },
-    clearCopiedNotice,
     whatsNewOpen,
     whatsNewByKeyboard,
     openWhatsNew: (returnFocusEl: HTMLElement | null = null, byKeyboard = false) => {

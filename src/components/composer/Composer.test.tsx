@@ -1537,8 +1537,18 @@ describe("Composer", () => {
     }
   });
 
-  it("appends plain visual drafts via ComposerHandle, preserves mentions, focuses caret at end, and rejects mismatched or archived threads", () => {
+  it("appends plain visual drafts via ComposerHandle, preserves indentation and @mentions on send, focuses caret at end, and rejects offline, held, archived, or full drafts", async () => {
     let handle: ComposerHandle | null = null;
+    const sendAgentMessage = vi.fn(async () => ({ messageId: "m-1" }));
+    const client = new Proxy(
+      { sendAgentMessage },
+      {
+        get(target, key) {
+          if (key in target) return target[key as keyof typeof target];
+          return idle();
+        },
+      },
+    ) as unknown as RenDaemonClient;
     const active = {
       id: "t-draft",
       provider: "claude",
@@ -1547,70 +1557,107 @@ describe("Composer", () => {
       title: "Visual draft",
       cwd: "/repo",
     } as unknown as RenAgent;
+    const alphaId = "00010000-0000-4000-8000-0000000000aa";
+    const alphaThread = {
+      id: alphaId,
+      provider: "claude",
+      model: "haiku",
+      status: "idle",
+      title: "Alpha",
+      cwd: "/repo",
+    } as unknown as RenAgent;
     const [thread, setThread] = createSignal<RenAgent | null>(active);
     const [held, setHeld] = createSignal(false);
-
-    host = document.createElement("div");
-    document.body.append(host);
-    const client = idle() as RenDaemonClient;
-    dispose = render(
-      () => (
-        <Composer
-          client={client}
-          dictationClient={client}
-          clientEpoch={1}
-          thread={thread()}
-          threads={thread() ? [thread()!] : []}
-          locations={[]}
-          unreadThreadIds={new Set()}
-          workingThreadIds={new Set()}
-          connState="connected"
-          optimistic={createOptimisticStore()}
-          creating={false}
-          held={held()}
-          newThread={null}
-          harnessCatalog={[entry("claude", "Claude")]}
-          profiles={[]}
-          harnessPrefs={{}}
-          onHarnessSwitched={() => {}}
-          onHeightChange={() => {}}
-          handleRef={(next) => (handle = next)}
-          readSentPrompts={() => []}
-          onEngage={() => {}}
-        />
-      ),
-      host,
+    const [connState, setConnState] = createSignal<"connected" | "reconnecting" | "error">(
+      "connected",
     );
 
-    const textarea = host.querySelector<HTMLTextAreaElement>("textarea")!;
-    expect(handle!.canAppendDraft("t-draft")).toBe(true);
-    expect(handle!.canAppendDraft("t-other")).toBe(false);
-    expect(handle!.appendDraft("t-other", "nope")).toBe(false);
-    expect(textarea.value).toBe("");
+    localStorage.setItem(
+      "ren.drafts.v1",
+      JSON.stringify({ "t-draft": `    ask [@Alpha](thread://${alphaId})  ` }),
+    );
 
-    expect(handle!.appendDraft("t-draft", "Use Balanced (32px).")).toBe(true);
-    expect(textarea.value).toBe("Use Balanced (32px).");
-    expect(document.activeElement).toBe(textarea);
-    expect([textarea.selectionStart, textarea.selectionEnd]).toEqual([
-      textarea.value.length,
-      textarea.value.length,
-    ]);
+    try {
+      host = document.createElement("div");
+      document.body.append(host);
+      dispose = render(
+        () => (
+          <Composer
+            client={client}
+            dictationClient={client}
+            clientEpoch={1}
+            thread={thread()}
+            threads={thread() ? [thread()!, alphaThread] : [alphaThread]}
+            locations={[]}
+            unreadThreadIds={new Set()}
+            workingThreadIds={new Set()}
+            connState={connState()}
+            optimistic={createOptimisticStore()}
+            creating={false}
+            held={held()}
+            newThread={null}
+            harnessCatalog={[entry("claude", "Claude")]}
+            profiles={[]}
+            harnessPrefs={{}}
+            onHarnessSwitched={() => {}}
+            onHeightChange={() => {}}
+            handleRef={(next) => (handle = next)}
+            readSentPrompts={() => []}
+            onEngage={() => {}}
+          />
+        ),
+        host,
+      );
 
-    expect(handle!.appendDraft("t-draft", "Keep spring glide.")).toBe(true);
-    expect(textarea.value).toBe("Use Balanced (32px).\n\nKeep spring glide.");
-    expect([textarea.selectionStart, textarea.selectionEnd]).toEqual([
-      textarea.value.length,
-      textarea.value.length,
-    ]);
+      const textarea = host.querySelector<HTMLTextAreaElement>("textarea")!;
+      expect(textarea.value).toBe("    ask @Alpha  ");
+      expect(handle!.canAppendDraft("t-draft", "Keep spring glide.")).toBe(true);
+      expect(handle!.canAppendDraft("t-other", "nope")).toBe(false);
+      expect(handle!.appendDraft("t-other", "nope")).toBe(false);
 
-    setHeld(true);
-    expect(handle!.canAppendDraft("t-draft")).toBe(false);
-    expect(handle!.appendDraft("t-draft", "blocked while held")).toBe(false);
-    setHeld(false);
+      expect(handle!.appendDraft("t-draft", "Keep spring glide.")).toBe(true);
+      expect(textarea.value).toBe("    ask @Alpha  \n\nKeep spring glide.");
+      expect(document.activeElement).toBe(textarea);
+      expect([textarea.selectionStart, textarea.selectionEnd]).toEqual([
+        textarea.value.length,
+        textarea.value.length,
+      ]);
 
-    setThread({ ...active, archivedAt: "2026-01-01T00:00:00Z" } as unknown as RenAgent);
-    expect(handle!.canAppendDraft("t-draft")).toBe(false);
-    expect(handle!.appendDraft("t-draft", "blocked when archived")).toBe(false);
-    expect(textarea.value).toBe("Use Balanced (32px).\n\nKeep spring glide.");
+      setConnState("reconnecting");
+      expect(handle!.canAppendDraft("t-draft", "blocked offline")).toBe(false);
+      expect(handle!.appendDraft("t-draft", "blocked offline")).toBe(false);
+      setConnState("error");
+      expect(handle!.canAppendDraft("t-draft", "blocked error")).toBe(false);
+      setConnState("connected");
+
+      setHeld(true);
+      expect(handle!.canAppendDraft("t-draft", "blocked while held")).toBe(false);
+      expect(handle!.appendDraft("t-draft", "blocked while held")).toBe(false);
+      setHeld(false);
+
+      setThread({ ...active, archivedAt: "2026-01-01T00:00:00Z" } as unknown as RenAgent);
+      expect(handle!.canAppendDraft("t-draft", "blocked when archived")).toBe(false);
+      expect(handle!.appendDraft("t-draft", "blocked when archived")).toBe(false);
+      setThread(active);
+
+      host
+        .querySelector("form")!
+        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await vi.waitFor(() => expect(sendAgentMessage).toHaveBeenCalledTimes(1));
+      expect(sendAgentMessage).toHaveBeenCalledWith(
+        "t-draft",
+        `ask [@Alpha](thread://${alphaId})  \n\nKeep spring glide.`,
+        expect.any(Object),
+      );
+
+      const huge = "x".repeat(32_770);
+      textarea.value = huge;
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(handle!.canAppendDraft("t-draft", "overflow")).toBe(false);
+      expect(handle!.appendDraft("t-draft", "overflow")).toBe(false);
+      expect(textarea.value).toBe(huge);
+    } finally {
+      localStorage.removeItem("ren.drafts.v1");
+    }
   });
 });

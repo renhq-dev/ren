@@ -820,14 +820,15 @@ export default function App() {
   });
   const canAppendVisualDraft = (
     targetThreadId: string | null | undefined,
+    text: string,
   ): targetThreadId is string => {
     if (!targetThreadId) return false;
     if (draftPresented() || stage.holding()) return false;
     if (presentedId() !== targetThreadId || daemon.selectedId() !== targetThreadId) return false;
     const thread = presentedReadyThread();
     if (!thread || thread.id !== targetThreadId || Boolean(thread.archivedAt)) return false;
-    if (composerScope().offlineNotice()) return false;
-    return mainStage()?.canAppendDraft(targetThreadId) ?? false;
+    if (!composerScope().connected() || composerScope().offlineNotice()) return false;
+    return mainStage()?.canAppendDraft(targetThreadId, text) ?? false;
   };
 
   const copyVisualDraftFallback = (text: string) => {
@@ -848,7 +849,7 @@ export default function App() {
   const handleVisualDraft = (request: VisualDraftRequest) => {
     const text = sanitizeVisualDraftText(request.text);
     if (!text) return;
-    if (canAppendVisualDraft(request.threadId)) {
+    if (canAppendVisualDraft(request.threadId, text)) {
       if (request.fromDialog) overlays.closeVisualDialog({ restoreFocus: false });
       if (mainStage()?.appendDraft(request.threadId, text)) return;
     }

@@ -51,7 +51,7 @@ export interface AppMainStageHandle {
   toggleDictation: () => void;
   stopThread: (threadId: string) => Promise<void>;
   sendText: (threadId: string, text: string) => Promise<void>;
-  canAppendDraft: (threadId: string) => boolean;
+  canAppendDraft: (threadId: string, text?: string) => boolean;
   appendDraft: (threadId: string, text: string) => boolean;
   hasTimelineNotice: Accessor<boolean>;
 }
@@ -309,7 +309,7 @@ export function AppMainStage(props: AppMainStageProps) {
         composer
           ? composer.sendText(threadId, text)
           : Promise.reject(new Error(t("chrome.errors.notConnected"))),
-      canAppendDraft: (threadId) => composer?.canAppendDraft(threadId) ?? false,
+      canAppendDraft: (threadId, text) => composer?.canAppendDraft(threadId, text) ?? false,
       appendDraft: (threadId, text) => composer?.appendDraft(threadId, text) ?? false,
       hasTimelineNotice,
     }),
