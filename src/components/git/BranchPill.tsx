@@ -7,9 +7,7 @@ import { GIT_BRAND } from "../../lib/git/locationDiff";
 import { t } from "../../lib/i18n/runtime";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
-import { IconBadge } from "../ui/IconBadge";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
-import { StatusDot } from "../ui/StatusDot";
 import split from "../ui/SplitDialog.module.css";
 import styles from "./BranchPill.module.css";
 
@@ -45,8 +43,8 @@ export function GitRefreshButton(props: {
       icon
       size="xs"
       variant="ghost"
+      tone={props.pending ? "accent" : undefined}
       disabled={props.disabled}
-      class={`${styles.refreshBtn} ${props.pending ? styles.refreshBtnPending : ""}`}
       data-git-refresh=""
       data-git-pending-refresh={props.pending ? "true" : undefined}
       aria-label={t("settings.actions.refresh")}
@@ -54,9 +52,7 @@ export function GitRefreshButton(props: {
       onClick={(e) => props.onRefresh(e.currentTarget)}
       onFocusOut={(e) => props.onFocusOut?.(e)}
     >
-      <IconBadge badge={props.pending ? <StatusDot tone="accent" /> : undefined}>
-        <RefreshCw size={14} strokeWidth={1.85} aria-hidden="true" />
-      </IconBadge>
+      <RefreshCw size={14} strokeWidth={1.85} aria-hidden="true" />
     </Button>
   );
 }

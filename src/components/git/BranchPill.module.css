@@ -17,15 +17,6 @@
   margin-right: var(--space-1);
 }
 
-.refreshBtn {
-  flex-shrink: 0;
-  color: var(--text-muted);
-}
-
-.refreshBtnPending {
-  color: var(--accent-text);
-}
-
 .branch {
   position: relative;
   display: inline-flex;

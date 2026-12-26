@@ -589,6 +589,8 @@ describe("GitDialog across the phone breakpoint", () => {
 
     const viewMenu = control('[aria-haspopup="menu"]');
     expect(refresh.getAttribute("data-git-pending-refresh")).toBe("true");
+    expect(refresh.getAttribute("data-tone")).toBe("accent");
+    expect(refresh.querySelector("[data-state-glyph]")).toBeNull();
     expect([...actionsRow.children]).toEqual([viewMenu, refresh, close]);
     expect(refresh.nextElementSibling).toBe(close);
   });
