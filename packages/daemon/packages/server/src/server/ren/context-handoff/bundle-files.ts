@@ -19,7 +19,8 @@ import {
   extractInlineDeliveredMessage,
   extractToolOutputText,
   formatToolErrorSummary,
-  isValidTimelineItem,
+  scopeTimelineRowsForCutoff,
+  type HandoffSurface,
 } from "./curate-source.js";
 
 export { extractToolOutputText, formatToolErrorSummary };
@@ -43,8 +44,6 @@ const ALLOWED_STAGING_ENTRIES = new Set([
   "outputs",
 ]);
 
-export type HandoffSurface = "provider_switch" | "fork" | "fresh_thread" | "subagent";
-
 export interface HandoffBundleRef {
   readonly dir: string;
   readonly conversationPath: string;
@@ -64,6 +63,7 @@ export interface MaterializeHandoffBundleInput {
   readonly rows: readonly ProjectedTimelineRow[];
   readonly epoch?: string | null;
   readonly maxSeq?: number | null;
+  readonly prescoped?: boolean;
   readonly agentTitle?: string | null;
   readonly cwd?: string | null;
   readonly onWarn?: (obj: Record<string, unknown>, message: string) => void;
@@ -78,49 +78,6 @@ interface BundleMeta {
   readonly epoch: string | null;
   readonly maxSeq: number | null;
   readonly createdAtMs: number;
-}
-
-export function scopeTimelineRowsForCutoff(
-  rows: readonly ProjectedTimelineRow[],
-  options: {
-    readonly maxSeq?: number | null;
-  } = {},
-): ProjectedTimelineRow[] {
-  const maxSeq = options.maxSeq ?? null;
-  const validRows = Array.isArray(rows)
-    ? rows.filter(
-        (row): row is ProjectedTimelineRow =>
-          isRecord(row) &&
-          typeof row.seqStart === "number" &&
-          Number.isSafeInteger(row.seqStart) &&
-          row.rejected !== true &&
-          isValidTimelineItem(row.item),
-      )
-    : [];
-  const sorted = [...validRows].sort((left, right) => {
-    const leftEnd =
-      typeof left.seqEnd === "number" && Number.isSafeInteger(left.seqEnd)
-        ? left.seqEnd
-        : left.seqStart;
-    const rightEnd =
-      typeof right.seqEnd === "number" && Number.isSafeInteger(right.seqEnd)
-        ? right.seqEnd
-        : right.seqStart;
-    return left.seqStart - right.seqStart || leftEnd - rightEnd;
-  });
-
-  if (maxSeq === null) return sorted;
-
-  const scoped: ProjectedTimelineRow[] = [];
-  for (const row of sorted) {
-    const seqEnd =
-      typeof row.seqEnd === "number" && Number.isSafeInteger(row.seqEnd)
-        ? row.seqEnd
-        : row.seqStart;
-    if (row.seqStart > maxSeq || seqEnd > maxSeq) continue;
-    scoped.push(row);
-  }
-  return scoped;
 }
 
 export function describeToolCallLabel(item: ToolCallTimelineItem): {
@@ -447,7 +404,9 @@ export function materializeHandoffBundle(
 ): HandoffBundleRef | null {
   const baseDir = path.resolve(input.handoffsDir);
   const maxSeq = input.maxSeq ?? null;
-  const scopedRows = scopeTimelineRowsForCutoff(input.rows, { maxSeq });
+  const scopedRows = input.prescoped
+    ? input.rows
+    : scopeTimelineRowsForCutoff(input.rows, { maxSeq });
   if (scopedRows.length === 0) return null;
 
   const bundleName = `${sanitizeSlug(input.agentId, 24)}-${Date.now()}-${randomBytes(4).toString("hex")}`;

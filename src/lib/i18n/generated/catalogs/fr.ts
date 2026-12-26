@@ -902,7 +902,7 @@ export const catalog: CompiledCatalog = {
   "locations.worktree.summary.pullRequest": "Pull request #{number}",
   "platform.localServer.macOnly": "Seule l’app ren.app peut se connecter à ren sur ce Mac.",
   "platform.localServer.notRunning":
-    "ren server ne fonctionne pas sur {address}. Dans Terminal, exécutez {installCommand} (nécessite Node 22.16+), puis {serviceCommand}.",
+    "ren server ne fonctionne pas sur {address}. Dans Terminal, exécutez {installCommand} (nécessite Node 22.18+), puis {serviceCommand}.",
   "platform.localServer.unsupportedPlatform": "ren ne se connecte à ren server que sur ce Mac.",
   "platform.native.relaunchUnavailable": "Cette app ne peut pas se redémarrer elle-même.",
   "platform.native.saveMediaUnavailable": "Cette app ne peut pas enregistrer de médias.",

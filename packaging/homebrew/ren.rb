@@ -28,7 +28,7 @@ cask "ren" do
   ]
 
   caveats <<~EOS
-    ren.app connects to ren's server on this Mac. With Node 22.16 or later, install and start it with:
+    ren.app connects to ren's server on this Mac. With Node 22.18 or later, install and start it with:
       npm install --global renhq
       ren service install
   EOS

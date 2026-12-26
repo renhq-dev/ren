@@ -1,10 +1,9 @@
-import { isRecord } from "@ren/protocol/ren/records";
 import type { AgentTimelineItem } from "../../agent/agent-sdk-types.js";
 import { curateProjectedActivityEntries } from "../../agent/activity-curator.js";
-import { projectTimelineRows } from "../../agent/timeline-projection.js";
 import {
   formatShellToolCallWithOutput,
   isValidTimelineItem,
+  normalizeProjectedTimelineRows,
   repairCuratorEllipsisSplit,
   sliceSafeHead,
 } from "./curate-source.js";
@@ -45,51 +44,6 @@ interface NormalizedActivityRow {
   item: AgentTimelineItem;
 }
 
-function normalizeRows(rows: readonly ActivityRangeRow[]): NormalizedActivityRow[] {
-  if (!Array.isArray(rows) || rows.length === 0) return [];
-  const validRows = rows.filter(
-    (row): row is ActivityRangeRow =>
-      isRecord(row) &&
-      typeof row.seq === "number" &&
-      Number.isSafeInteger(row.seq) &&
-      isValidTimelineItem(row.item),
-  );
-  if (validRows.length === 0) return [];
-  const projectedRows: NormalizedActivityRow[] = [];
-  let alreadyProjected = true;
-  for (const row of validRows) {
-    if (typeof row.seqStart !== "number" || !Number.isSafeInteger(row.seqStart)) {
-      alreadyProjected = false;
-      break;
-    }
-    const seqEnd =
-      typeof row.seqEnd === "number" && Number.isSafeInteger(row.seqEnd) ? row.seqEnd : row.seq;
-    projectedRows.push({
-      seqStart: row.seqStart,
-      seqEnd,
-      item: row.item,
-    });
-  }
-  const normalized: NormalizedActivityRow[] = alreadyProjected
-    ? projectedRows
-    : projectTimelineRows({
-        rows: validRows.map((row) => ({
-          seq: row.seq,
-          timestamp: typeof row.timestamp === "string" ? row.timestamp : "",
-          item: row.item,
-        })),
-        mode: "projected",
-      }).map((entry) => ({
-        seqStart: entry.seqStart,
-        seqEnd: entry.seqEnd,
-        item: entry.item,
-      }));
-
-  return [...normalized].sort(
-    (left, right) => left.seqStart - right.seqStart || left.seqEnd - right.seqEnd,
-  );
-}
-
 function formatActivityRow(row: NormalizedActivityRow, includeShellOutput: boolean): string[] {
   if (!isValidTimelineItem(row.item)) return [];
   if (includeShellOutput && row.item.type === "tool_call" && row.item.detail.type === "shell") {
@@ -120,7 +74,9 @@ export function summarizeAgentActivityRange(
   options: SummarizeActivityRangeOptions = {},
 ): ActivityRangeSummary {
   const safeRows = Array.isArray(rows) ? rows : [];
-  const projected = normalizeRows(safeRows);
+  const projected = normalizeProjectedTimelineRows(safeRows, { validateItems: true }).sort(
+    (left, right) => left.seqStart - right.seqStart || left.seqEnd - right.seqEnd,
+  );
   const afterSeq =
     typeof options.afterSeq === "number" && Number.isFinite(options.afterSeq)
       ? options.afterSeq

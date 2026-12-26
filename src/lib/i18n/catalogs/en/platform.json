@@ -178,7 +178,7 @@
     }
   },
   "platform.localServer.notRunning": {
-    "message": "ren server isn't running on {address}. In Terminal, run {installCommand} (needs Node 22.16+), then {serviceCommand}.",
+    "message": "ren server isn't running on {address}. In Terminal, run {installCommand} (needs Node 22.18+), then {serviceCommand}.",
     "description": "Recovery guidance when macOS ren.app cannot attach to a running ren server on localhost",
     "placeholders": {
       "address": {

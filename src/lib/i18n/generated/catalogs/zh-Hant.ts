@@ -797,7 +797,7 @@ export const catalog: CompiledCatalog = {
   "locations.worktree.summary.pullRequest": "提取要求 #{number}",
   "platform.localServer.macOnly": "只有 ren.app 可以在這台 Mac 上連線至 ren。",
   "platform.localServer.notRunning":
-    "ren server 未在 {address} 上執行。請在終端機執行 {installCommand}（需要 Node 22.16+），然後執行 {serviceCommand}。",
+    "ren server 未在 {address} 上執行。請在終端機執行 {installCommand}（需要 Node 22.18+），然後執行 {serviceCommand}。",
   "platform.localServer.unsupportedPlatform": "ren 僅能在此 Mac 上連線至 ren server。",
   "platform.native.relaunchUnavailable": "此應用程式無法自行重新啟動。",
   "platform.native.saveMediaUnavailable": "此應用程式無法儲存媒體。",

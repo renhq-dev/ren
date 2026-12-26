@@ -5,7 +5,7 @@ import type {
   AgentTimelineItem,
   ToolCallTimelineItem,
 } from "../../agent/agent-sdk-types.js";
-import type { ProjectedTimelineRow } from "../../agent/timeline-projection.js";
+import { projectTimelineRows, type ProjectedTimelineRow } from "../../agent/timeline-projection.js";
 import { curateProjectedActivityEntries } from "../../agent/activity-curator.js";
 import { sliceSafeHead, sliceSafeTail } from "../utils.js";
 import { escapeEnvelopeTags } from "./escape-inline.js";
@@ -35,6 +35,19 @@ export const VERBATIM_HANDOFF_TOKEN_THRESHOLD = 8_000;
 export const COMMAND_OUTPUT_TAIL_CHARS = 2_000;
 export const MAX_COMPACTION_INPUT_CHARS = 180_000;
 
+export type HandoffSurface = "provider_switch" | "fork" | "fresh_thread" | "subagent";
+
+export interface RawOrProjectedTimelineRow {
+  readonly seq: number;
+  readonly seqStart?: number;
+  readonly seqEnd?: number;
+  readonly sourceSeqRanges?: ProjectedTimelineRow["sourceSeqRanges"];
+  readonly collapsed?: ProjectedTimelineRow["collapsed"];
+  readonly timestamp?: string;
+  readonly rejected?: boolean;
+  readonly item: AgentTimelineItem;
+}
+
 export interface BundleHeaderDescriptor {
   readonly conversationPath: string;
   readonly indexPath: string;
@@ -42,6 +55,21 @@ export interface BundleHeaderDescriptor {
   readonly outputFileCount: number;
   readonly conversationChars: number;
   readonly dialogueTurnCount: number;
+}
+
+export interface HandoffHeaderInput {
+  readonly agentId: string;
+  readonly surface: HandoffSurface;
+  readonly fromProvider?: AgentProvider;
+  readonly toProvider?: AgentProvider;
+  readonly agentTitle?: string | null;
+  readonly cwd?: string | null;
+  readonly epoch?: string | null;
+  readonly maxSeq?: number | null;
+  readonly firstSeq?: number | null;
+  readonly lastSeq?: number | null;
+  readonly includeRetrievalHint?: boolean;
+  readonly bundle?: BundleHeaderDescriptor | null;
 }
 
 const TRUNCATED_PREFIX = "[truncated]\n";
@@ -445,22 +473,105 @@ function formatRowForHandoff(
   };
 }
 
-export function curateHandoffSource(input: {
-  readonly rows: readonly ProjectedTimelineRow[];
-  readonly maxInputChars?: number;
-}): CuratedHandoffSource {
-  const maxInputChars = input.maxInputChars ?? MAX_COMPACTION_INPUT_CHARS;
-  const validRows = Array.isArray(input.rows)
-    ? input.rows.filter(
-        (row): row is ProjectedTimelineRow =>
-          isRecord(row) &&
-          typeof row.seqStart === "number" &&
-          Number.isSafeInteger(row.seqStart) &&
-          row.rejected !== true &&
-          isValidTimelineItem(row.item),
-      )
-    : [];
-  const sortedRows = [...validRows].sort((left, right) => {
+export function normalizeProjectedTimelineRows(
+  rows: readonly RawOrProjectedTimelineRow[],
+  options?: { readonly validateItems?: boolean },
+): ProjectedTimelineRow[] {
+  if (!Array.isArray(rows) || rows.length === 0) return [];
+  const typedRows: readonly RawOrProjectedTimelineRow[] = rows;
+  const inputRows: readonly RawOrProjectedTimelineRow[] =
+    options?.validateItems === true
+      ? typedRows.filter(
+          (row): row is RawOrProjectedTimelineRow =>
+            isRecord(row) &&
+            typeof row.seq === "number" &&
+            Number.isSafeInteger(row.seq) &&
+            isValidTimelineItem(row.item),
+        )
+      : typedRows;
+  if (inputRows.length === 0) return [];
+  let alreadyProjected = true;
+  const projected: ProjectedTimelineRow[] = [];
+  for (const row of inputRows) {
+    if (typeof row.seqStart !== "number" || !Number.isSafeInteger(row.seqStart)) {
+      alreadyProjected = false;
+      break;
+    }
+    const seqEnd =
+      typeof row.seqEnd === "number" && Number.isSafeInteger(row.seqEnd) ? row.seqEnd : row.seq;
+    projected.push({
+      seq: row.seq,
+      seqStart: row.seqStart,
+      seqEnd,
+      sourceSeqRanges: row.sourceSeqRanges ?? [{ startSeq: row.seqStart, endSeq: seqEnd }],
+      collapsed: row.collapsed ?? [],
+      timestamp: typeof row.timestamp === "string" ? row.timestamp : "",
+      ...(row.rejected === true ? { rejected: true } : {}),
+      item: row.item,
+    });
+  }
+  if (alreadyProjected) return projected;
+  return projectTimelineRows({
+    rows: inputRows.map((row) => ({
+      seq: row.seq,
+      timestamp: typeof row.timestamp === "string" ? row.timestamp : "",
+      ...(row.rejected === true ? { rejected: true } : {}),
+      item: row.item,
+    })),
+    mode: "projected",
+  }).map((entry) => ({
+    ...entry,
+    seq: entry.seqEnd,
+  }));
+}
+
+export function filterScopedRowsByMaxSeq(
+  rows: readonly ProjectedTimelineRow[],
+  maxSeq: number,
+): ProjectedTimelineRow[] {
+  const scoped: ProjectedTimelineRow[] = [];
+  for (const row of rows) {
+    const seqEnd =
+      typeof row.seqEnd === "number" && Number.isSafeInteger(row.seqEnd)
+        ? row.seqEnd
+        : row.seqStart;
+    if (row.seqStart > maxSeq || seqEnd > maxSeq) continue;
+    scoped.push(row);
+  }
+  return scoped;
+}
+
+function isValidProjectedRow(row: unknown): row is ProjectedTimelineRow {
+  return (
+    isRecord(row) &&
+    typeof row.seqStart === "number" &&
+    Number.isSafeInteger(row.seqStart) &&
+    row.rejected !== true &&
+    isValidTimelineItem(row.item)
+  );
+}
+
+export function scopeTimelineRowsForCutoff(
+  rows: readonly ProjectedTimelineRow[],
+  options: {
+    readonly maxSeq?: number | null;
+  } = {},
+): ProjectedTimelineRow[] {
+  const maxSeq = options.maxSeq ?? null;
+  if (!Array.isArray(rows) || rows.length === 0) return [];
+  const validRows: ProjectedTimelineRow[] = [];
+  for (const row of rows) {
+    if (!isValidProjectedRow(row)) continue;
+    if (maxSeq !== null) {
+      const seqEnd =
+        typeof row.seqEnd === "number" && Number.isSafeInteger(row.seqEnd)
+          ? row.seqEnd
+          : row.seqStart;
+      if (row.seqStart > maxSeq || seqEnd > maxSeq) continue;
+    }
+    validRows.push(row);
+  }
+  validRows.sort((left, right) => {
     const leftEnd =
       typeof left.seqEnd === "number" && Number.isSafeInteger(left.seqEnd)
         ? left.seqEnd
@@ -471,6 +582,16 @@ export function curateHandoffSource(input: {
         : right.seqStart;
     return left.seqStart - right.seqStart || leftEnd - rightEnd;
   });
+  return validRows;
+}
+
+export function curateHandoffSource(input: {
+  readonly rows: readonly ProjectedTimelineRow[];
+  readonly maxInputChars?: number;
+  readonly prescoped?: boolean;
+}): CuratedHandoffSource {
+  const maxInputChars = input.maxInputChars ?? MAX_COMPACTION_INPUT_CHARS;
+  const sortedRows = input.prescoped ? input.rows : scopeTimelineRowsForCutoff(input.rows);
   const formattedRows: Array<{ seq: number; text: string; truncated: boolean }> = [];
   for (const row of sortedRows) {
     const formatted = formatRowForHandoff(row);
@@ -545,7 +666,7 @@ export function sanitizeHeaderValue(value: string | null | undefined, maxChars?:
   return escapeEnvelopeTags(bounded);
 }
 
-function formatBundleChars(chars: number): string {
+export function formatCharSize(chars: number): string {
   if (chars < 1_000) return `${chars} chars`;
   return `${(chars / 1_024).toFixed(1)} KB`;
 }
@@ -557,7 +678,7 @@ export function formatBundleHeaderLines(
   const scopeNote = maxSeq !== undefined && maxSeq !== null ? `, seq <= ${maxSeq}` : "";
   const lines = [
     `Full earlier context (read-only files${scopeNote}):`,
-    `- Conversation (${bundle.dialogueTurnCount} ${bundle.dialogueTurnCount === 1 ? "turn" : "turns"}, ${formatBundleChars(bundle.conversationChars)}): ${sanitizeHeaderValue(bundle.conversationPath)}`,
+    `- Conversation (${bundle.dialogueTurnCount} ${bundle.dialogueTurnCount === 1 ? "turn" : "turns"}, ${formatCharSize(bundle.conversationChars)}): ${sanitizeHeaderValue(bundle.conversationPath)}`,
     `- Event index: ${sanitizeHeaderValue(bundle.indexPath)}`,
   ];
   if (bundle.outputsDir && bundle.outputFileCount > 0) {
@@ -571,12 +692,54 @@ export function formatBundleHeaderLines(
   return lines;
 }
 
+export function buildHandoffHeaderLines(input: HandoffHeaderInput): string[] {
+  const safeAgentId = sanitizeHeaderValue(input.agentId);
+  const lead =
+    input.surface === "provider_switch" && input.fromProvider && input.toProvider
+      ? `Chat history from this ren thread before switching from ${input.fromProvider} to ${input.toProvider}.`
+      : input.surface === "fork"
+        ? "Chat history forked from an earlier ren checkpoint."
+        : input.surface === "fresh_thread"
+          ? "Chat history carried over from a previous ren thread."
+          : "Chat history from this ren thread.";
+  const lines = [lead, `Source thread: ${safeAgentId}`];
+  const title = sanitizeHeaderValue(input.agentTitle, 1_000);
+  const cwd = sanitizeHeaderValue(input.cwd, 1_000);
+  if (title) lines.push(`Conversation: ${title}`);
+  if (cwd) lines.push(`Directory: ${cwd}`);
+  if (input.epoch) lines.push(`Timeline epoch: ${sanitizeHeaderValue(input.epoch)}`);
+  if (input.maxSeq !== undefined && input.maxSeq !== null) {
+    lines.push(`Checkpoint cutoff: seq <= ${input.maxSeq}`);
+  }
+  const isHistoricalCutoff =
+    input.surface === "fork" || (input.maxSeq !== undefined && input.maxSeq !== null);
+  if (input.bundle) {
+    lines.push(...formatBundleHeaderLines(input.bundle, input.maxSeq));
+  } else if (input.includeRetrievalHint !== false && !isHistoricalCutoff) {
+    const range =
+      input.firstSeq !== undefined &&
+      input.firstSeq !== null &&
+      input.lastSeq !== undefined &&
+      input.lastSeq !== null
+        ? ` (seq ${input.firstSeq}–${input.lastSeq})`
+        : "";
+    lines.push(
+      `If you need exact earlier logs or omitted details${range}, call get_agent_activity({ agentId: ${JSON.stringify(safeAgentId)}, afterSeq, beforeSeq }).`,
+    );
+  }
+  return lines;
+}
+
+export function formatHandoffEnvelope(headerLines: readonly string[], body: string): string {
+  return `<chat-history-summary>\n${headerLines.join("\n")}\n\n${escapeEnvelopeTags(body)}\n</chat-history-summary>`;
+}
+
 export function wrapHandoffContext(input: {
   readonly body: string;
   readonly agentId: string;
-  readonly fromProvider: AgentProvider;
-  readonly toProvider: AgentProvider;
-  readonly mode: "verbatim" | "masked" | "compacted" | "fallback";
+  readonly surface?: HandoffSurface;
+  readonly fromProvider?: AgentProvider;
+  readonly toProvider?: AgentProvider;
   readonly agentTitle?: string | null;
   readonly cwd?: string | null;
   readonly epoch?: string | null;
@@ -586,35 +749,10 @@ export function wrapHandoffContext(input: {
   readonly includeRetrievalHint?: boolean;
   readonly bundle?: BundleHeaderDescriptor | null;
 }): string {
-  const safeAgentId = sanitizeHeaderValue(input.agentId);
-  const headerLines = [
-    input.mode === "compacted"
-      ? `Compacted chat history from this ren thread before switching from ${input.fromProvider} to ${input.toProvider}.`
-      : `Chat history from this ren thread before switching from ${input.fromProvider} to ${input.toProvider}.`,
-    `Source thread: ${safeAgentId}`,
-  ];
-  const title = sanitizeHeaderValue(input.agentTitle, 1_000);
-  const cwd = sanitizeHeaderValue(input.cwd, 1_000);
-  if (title) headerLines.push(`Conversation: ${title}`);
-  if (cwd) headerLines.push(`Directory: ${cwd}`);
-  if (input.epoch) headerLines.push(`Timeline epoch: ${sanitizeHeaderValue(input.epoch)}`);
-  if (input.maxSeq !== undefined && input.maxSeq !== null) {
-    headerLines.push(`Checkpoint cutoff: seq <= ${input.maxSeq}`);
-  }
-  const isHistoricalCutoff = input.maxSeq !== undefined && input.maxSeq !== null;
-  const shouldHint =
-    input.includeRetrievalHint ?? (input.mode === "compacted" || input.mode === "fallback");
-  if (input.bundle) {
-    headerLines.push(...formatBundleHeaderLines(input.bundle, input.maxSeq));
-  } else if (shouldHint && !isHistoricalCutoff) {
-    const range =
-      input.firstSeq != null && input.lastSeq != null
-        ? ` (seq ${input.firstSeq}–${input.lastSeq})`
-        : "";
-    headerLines.push(
-      `If you need exact earlier logs or omitted details${range}, call get_agent_activity({ agentId: ${JSON.stringify(safeAgentId)}, afterSeq, beforeSeq }).`,
-    );
-  }
-  const safeBody = escapeEnvelopeTags(input.body);
-  return `<chat-history-summary>\n${headerLines.join("\n")}\n\n${safeBody}\n</chat-history-summary>`;
+  const headerLines = buildHandoffHeaderLines({
+    ...input,
+    surface: input.surface ?? "provider_switch",
+    includeRetrievalHint: input.includeRetrievalHint === true,
+  });
+  return formatHandoffEnvelope(headerLines, input.body);
 }

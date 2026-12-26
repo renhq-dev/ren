@@ -1,6 +1,6 @@
 {
   "platform.localServer.macOnly": "この Mac 上の ren に接続できるのは ren.app のみです。",
-  "platform.localServer.notRunning": "ren server が {address} で実行されていません。ターミナルで {installCommand}（Node 22.16+ が必要）を実行してから、{serviceCommand} を実行してください。",
+  "platform.localServer.notRunning": "ren server が {address} で実行されていません。ターミナルで {installCommand}（Node 22.18+ が必要）を実行してから、{serviceCommand} を実行してください。",
   "platform.localServer.unsupportedPlatform": "ren がローカルの ren server に接続できるのはこの Mac のみです。",
   "platform.native.relaunchUnavailable": "このアプリは自身を再起動できません。",
   "platform.native.saveMediaUnavailable": "このアプリはメディアを保存できません。",

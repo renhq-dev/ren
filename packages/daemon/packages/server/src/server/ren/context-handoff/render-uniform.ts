@@ -4,18 +4,19 @@ import {
   describeToolCallLabel,
   extractToolOutputText,
   formatToolErrorSummary,
-  scopeTimelineRowsForCutoff,
   type HandoffBundleRef,
-  type HandoffSurface,
 } from "./bundle-files.js";
 import {
+  buildHandoffHeaderLines,
   extractInlineDeliveredMessage,
-  formatBundleHeaderLines,
+  formatCharSize,
+  formatHandoffEnvelope,
   headTailTruncateText,
-  sanitizeHeaderValue,
+  scopeTimelineRowsForCutoff,
   sliceSafeHead,
+  type HandoffSurface,
 } from "./curate-source.js";
-import { escapeEnvelopeTags, quoteSlashCommands } from "./escape-inline.js";
+import { quoteSlashCommands } from "./escape-inline.js";
 import { renderWorkspaceGroundingSection, type WorkspaceGrounding } from "./workspace-grounding.js";
 
 export interface RenderUniformHandoffInput {
@@ -28,6 +29,7 @@ export interface RenderUniformHandoffInput {
   readonly cwd?: string | null;
   readonly epoch?: string | null;
   readonly maxSeq?: number | null;
+  readonly prescoped?: boolean;
   readonly workspace?: WorkspaceGrounding | null;
   readonly bundle?: HandoffBundleRef | null;
   readonly budgetChars: number;
@@ -51,47 +53,6 @@ interface TimelineEntry {
   readonly kind: "user" | "assistant" | "tool" | "event";
   readonly prefix: string;
   readonly body: string;
-}
-
-function formatByteSize(chars: number): string {
-  if (chars < 1_000) return `${chars} chars`;
-  return `${(chars / 1_024).toFixed(1)} KB`;
-}
-
-function buildHeaderLines(
-  input: RenderUniformHandoffInput,
-  firstSeq: number | null,
-  lastSeq: number | null,
-): string[] {
-  const safeAgentId = sanitizeHeaderValue(input.agentId);
-  const lead =
-    input.surface === "provider_switch" && input.fromProvider && input.toProvider
-      ? `Chat history from this ren thread before switching from ${input.fromProvider} to ${input.toProvider}.`
-      : input.surface === "fork"
-        ? "Chat history forked from an earlier ren checkpoint."
-        : input.surface === "fresh_thread"
-          ? "Chat history carried over from a previous ren thread."
-          : "Chat history from this ren thread.";
-  const lines = [lead, `Source thread: ${safeAgentId}`];
-  const title = sanitizeHeaderValue(input.agentTitle, 1_000);
-  const cwd = sanitizeHeaderValue(input.cwd, 1_000);
-  if (title) lines.push(`Conversation: ${title}`);
-  if (cwd) lines.push(`Directory: ${cwd}`);
-  if (input.epoch) lines.push(`Timeline epoch: ${sanitizeHeaderValue(input.epoch)}`);
-  if (input.maxSeq !== undefined && input.maxSeq !== null) {
-    lines.push(`Checkpoint cutoff: seq <= ${input.maxSeq}`);
-  }
-  const isHistoricalCutoff =
-    input.surface === "fork" || (input.maxSeq !== undefined && input.maxSeq !== null);
-  if (input.bundle) {
-    lines.push(...formatBundleHeaderLines(input.bundle, input.maxSeq));
-  } else if (input.includeRetrievalHint !== false && !isHistoricalCutoff) {
-    const range = firstSeq !== null && lastSeq !== null ? ` (seq ${firstSeq}–${lastSeq})` : "";
-    lines.push(
-      `If you need exact earlier logs or omitted details${range}, call get_agent_activity({ agentId: ${JSON.stringify(safeAgentId)}, afterSeq, beforeSeq }).`,
-    );
-  }
-  return lines;
 }
 
 function buildEntries(
@@ -186,10 +147,10 @@ function buildEntries(
       if (outputPath) {
         refPart =
           outputChars > 0
-            ? ` (${formatByteSize(outputChars)} -> ${outputPath})`
+            ? ` (${formatCharSize(outputChars)} -> ${outputPath})`
             : ` (-> ${outputPath})`;
       } else if (outputChars > 0) {
-        refPart = ` (${formatByteSize(outputChars)} omitted)`;
+        refPart = ` (${formatCharSize(outputChars)} omitted)`;
       }
       const errPart =
         item.status === "failed" || errText
@@ -233,7 +194,7 @@ function renderTasksSection(
 function formatEntry(
   entry: TimelineEntry,
   options: { readonly assistantCap?: number; readonly allCap?: number },
-): { readonly line: string; readonly truncated: boolean } {
+): string {
   let limit: number | undefined;
   if (entry.kind === "assistant" && options.assistantCap !== undefined) {
     limit = options.assistantCap;
@@ -242,10 +203,30 @@ function formatEntry(
     limit = limit !== undefined ? Math.min(limit, options.allCap) : options.allCap;
   }
   if (limit === undefined || entry.body.length <= limit) {
-    return { line: `${entry.prefix}${entry.body}`, truncated: false };
+    return `${entry.prefix}${entry.body}`;
   }
-  const clipped = headTailTruncateText(entry.body, limit);
-  return { line: `${entry.prefix}${clipped.text}`, truncated: clipped.truncated };
+  return `${entry.prefix}${headTailTruncateText(entry.body, limit).text}`;
+}
+
+function findMaxFitting<T>(
+  lo: number,
+  hi: number,
+  tryValue: (value: number) => T | null,
+): T | null {
+  let low = lo;
+  let high = hi;
+  let best: T | null = null;
+  while (low <= high) {
+    const mid = Math.floor((low + high) / 2);
+    const candidate = tryValue(mid);
+    if (candidate !== null) {
+      best = candidate;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return best;
 }
 
 function strideSelect<T>(items: readonly T[], count: number): T[] {
@@ -272,8 +253,7 @@ function wrapAndEscape(
   headerLines: readonly string[],
   body: string,
 ): { readonly text: string; readonly attachmentText: string } {
-  const safeBody = escapeEnvelopeTags(body);
-  const text = `<chat-history-summary>\n${headerLines.join("\n")}\n\n${safeBody}\n</chat-history-summary>`;
+  const text = formatHandoffEnvelope(headerLines, body);
   return {
     text,
     attachmentText: quoteSlashCommands(text),
@@ -288,9 +268,11 @@ export function renderUniformHandoff(input: RenderUniformHandoffInput): Rendered
       ? Math.floor(input.budgetChars)
       : 0;
   const bundle = input.bundle ?? null;
-  const scopedRows = scopeTimelineRowsForCutoff(input.rows, {
-    maxSeq: input.maxSeq ?? null,
-  });
+  const scopedRows = input.prescoped
+    ? input.rows
+    : scopeTimelineRowsForCutoff(input.rows, {
+        maxSeq: input.maxSeq ?? null,
+      });
 
   const {
     entries,
@@ -302,13 +284,45 @@ export function renderUniformHandoff(input: RenderUniformHandoffInput): Rendered
   } = buildEntries(scopedRows, bundle);
   const firstSeq = entries.at(0)?.seq ?? null;
   const lastSeq = entries.at(-1)?.seq ?? null;
-  const headerLines = buildHeaderLines(input, firstSeq, lastSeq);
+  const headerLines = buildHandoffHeaderLines({
+    ...input,
+    firstSeq,
+    lastSeq,
+  });
   const tasksSection = renderTasksSection(latestTodos);
   const baseOmittedReasons = new Set<string>();
   if (externalizedToolOutput) baseOmittedReasons.add("tool_outputs_externalized");
   if (unbackedToolOutput) baseOmittedReasons.add("tool_outputs_omitted");
   if (bundle?.truncated === true) baseOmittedReasons.add("bundle_size_limit");
   const lostToolOutput = unbackedToolOutput || bundle?.truncated === true;
+
+  let wsWithDiff: string | null | undefined;
+  let wsWithoutDiff: string | null | undefined;
+  const getWorkspaceSection = (includeDiffExcerpt: boolean): string | null => {
+    if (!input.workspace) return null;
+    if (includeDiffExcerpt) {
+      wsWithDiff ??= renderWorkspaceGroundingSection(input.workspace, true);
+      return wsWithDiff;
+    }
+    wsWithoutDiff ??= renderWorkspaceGroundingSection(input.workspace, false);
+    return wsWithoutDiff;
+  };
+
+  const makeResult = (
+    wrapped: { readonly text: string; readonly attachmentText: string },
+    itemCount: number,
+    truncated: boolean,
+  ): RenderedUniformHandoff => ({
+    text: wrapped.text,
+    attachmentText: wrapped.attachmentText,
+    itemCount,
+    dialogueCount,
+    toolCount,
+    firstSeq,
+    lastSeq,
+    truncated,
+    omittedReasons: [...baseOmittedReasons],
+  });
 
   const assemble = (opts: {
     readonly selectedEntries: readonly TimelineEntry[];
@@ -319,30 +333,26 @@ export function renderUniformHandoff(input: RenderUniformHandoffInput): Rendered
     readonly allCap?: number;
   }) => {
     const sections: string[] = [];
-    if (input.workspace) {
-      const ws = renderWorkspaceGroundingSection(input.workspace, opts.includeDiffExcerpt);
-      if (ws) sections.push(ws);
-    }
+    const ws = getWorkspaceSection(opts.includeDiffExcerpt);
+    if (ws) sections.push(ws);
     if (opts.includeTasks && tasksSection) {
       sections.push(tasksSection);
     }
     const historyLines = ["## History"];
     if (opts.note) historyLines.push(opts.note);
-    let anyClipped = false;
     for (const entry of opts.selectedEntries) {
-      const formatted = formatEntry(entry, {
-        ...(opts.assistantCap !== undefined ? { assistantCap: opts.assistantCap } : {}),
-        ...(opts.allCap !== undefined ? { allCap: opts.allCap } : {}),
-      });
-      if (formatted.truncated) anyClipped = true;
-      historyLines.push(formatted.line);
+      historyLines.push(
+        formatEntry(entry, {
+          ...(opts.assistantCap !== undefined ? { assistantCap: opts.assistantCap } : {}),
+          ...(opts.allCap !== undefined ? { allCap: opts.allCap } : {}),
+        }),
+      );
     }
     if (opts.selectedEntries.length === 0 && !opts.note) {
       historyLines.push("No chat history to display.");
     }
     sections.push(historyLines.join("\n\n"));
-    const wrapped = wrapAndEscape(headerLines, sections.join("\n\n"));
-    return { ...wrapped, anyClipped };
+    return wrapAndEscape(headerLines, sections.join("\n\n"));
   };
 
   const full = assemble({
@@ -351,17 +361,7 @@ export function renderUniformHandoff(input: RenderUniformHandoffInput): Rendered
     includeTasks: true,
   });
   if (full.attachmentText.length <= budgetChars) {
-    return {
-      text: full.text,
-      attachmentText: full.attachmentText,
-      itemCount: entries.length,
-      dialogueCount,
-      toolCount,
-      firstSeq,
-      lastSeq,
-      truncated: lostToolOutput,
-      omittedReasons: [...baseOmittedReasons],
-    };
+    return makeResult(full, entries.length, lostToolOutput);
   }
 
   const nonToolEntries = entries.filter((entry) => entry.kind !== "tool");
@@ -382,109 +382,48 @@ export function renderUniformHandoff(input: RenderUniformHandoffInput): Rendered
     });
     if (dialogueOnly.attachmentText.length <= budgetChars) {
       baseOmittedReasons.add("char_budget");
-      return {
-        text: dialogueOnly.text,
-        attachmentText: dialogueOnly.attachmentText,
-        itemCount: nonToolEntries.length,
-        dialogueCount,
-        toolCount,
-        firstSeq,
-        lastSeq,
-        truncated: true,
-        omittedReasons: [...baseOmittedReasons],
-      };
+      return makeResult(dialogueOnly, nonToolEntries.length, true);
     }
   }
 
   baseOmittedReasons.add("char_budget");
 
-  const assistantLengths = nonToolEntries
-    .filter((entry) => entry.kind === "assistant")
-    .map((entry) => entry.body.length);
-  const maxAssistantLen = assistantLengths.reduce((max, len) => Math.max(max, len), 0);
-
+  const maxAssistantLen = nonToolEntries.reduce(
+    (max, entry) => (entry.kind === "assistant" ? Math.max(max, entry.body.length) : max),
+    0,
+  );
   if (maxAssistantLen > 120) {
-    let lo = 120;
-    let hi = maxAssistantLen;
-    let best: { readonly text: string; readonly attachmentText: string } | null = null;
-    while (lo <= hi) {
-      const mid = Math.floor((lo + hi) / 2);
+    const best = findMaxFitting(120, maxAssistantLen, (assistantCap) => {
       const attempt = assemble({
         selectedEntries: nonToolEntries,
         includeDiffExcerpt: false,
         includeTasks: true,
         note: droppedToolsNote,
-        assistantCap: mid,
+        assistantCap,
       });
-      if (attempt.attachmentText.length <= budgetChars) {
-        best = attempt;
-        lo = mid + 1;
-      } else {
-        hi = mid - 1;
-      }
-    }
-    if (best) {
-      return {
-        text: best.text,
-        attachmentText: best.attachmentText,
-        itemCount: nonToolEntries.length,
-        dialogueCount,
-        toolCount,
-        firstSeq,
-        lastSeq,
-        truncated: true,
-        omittedReasons: [...baseOmittedReasons],
-      };
-    }
+      return attempt.attachmentText.length <= budgetChars ? attempt : null;
+    });
+    if (best) return makeResult(best, nonToolEntries.length, true);
   }
 
   const maxAnyLen = nonToolEntries.reduce((max, entry) => Math.max(max, entry.body.length), 0);
   if (nonToolEntries.length > 0 && maxAnyLen > 60) {
-    let lo = 60;
-    let hi = maxAnyLen;
-    let best: { readonly text: string; readonly attachmentText: string } | null = null;
-    while (lo <= hi) {
-      const mid = Math.floor((lo + hi) / 2);
+    const best = findMaxFitting(60, maxAnyLen, (allCap) => {
       const attempt = assemble({
         selectedEntries: nonToolEntries,
         includeDiffExcerpt: false,
         includeTasks: true,
         note: droppedToolsNote,
-        allCap: mid,
+        allCap,
       });
-      if (attempt.attachmentText.length <= budgetChars) {
-        best = attempt;
-        lo = mid + 1;
-      } else {
-        hi = mid - 1;
-      }
-    }
-    if (best) {
-      return {
-        text: best.text,
-        attachmentText: best.attachmentText,
-        itemCount: nonToolEntries.length,
-        dialogueCount,
-        toolCount,
-        firstSeq,
-        lastSeq,
-        truncated: true,
-        omittedReasons: [...baseOmittedReasons],
-      };
-    }
+      return attempt.attachmentText.length <= budgetChars ? attempt : null;
+    });
+    if (best) return makeResult(best, nonToolEntries.length, true);
   }
 
   if (nonToolEntries.length > 1) {
-    let lo = 1;
-    let hi = nonToolEntries.length;
-    let best: {
-      readonly text: string;
-      readonly attachmentText: string;
-      readonly count: number;
-    } | null = null;
-    while (lo <= hi) {
-      const mid = Math.floor((lo + hi) / 2);
-      const sampled = strideSelect(nonToolEntries, mid);
+    const best = findMaxFitting(1, nonToolEntries.length, (count) => {
+      const sampled = strideSelect(nonToolEntries, count);
       const omittedTurns = nonToolEntries.length - sampled.length;
       const sampleNote = bundle
         ? `(Showing ${sampled.length} of ${nonToolEntries.length} dialogue turns evenly across seq ${firstSeq ?? 0}–${lastSeq ?? 0}; read ${bundle.conversationPath} for all turns)`
@@ -496,26 +435,11 @@ export function renderUniformHandoff(input: RenderUniformHandoffInput): Rendered
         note: sampleNote,
         allCap: 60,
       });
-      if (attempt.attachmentText.length <= budgetChars) {
-        best = { ...attempt, count: sampled.length };
-        lo = mid + 1;
-      } else {
-        hi = mid - 1;
-      }
-    }
-    if (best) {
-      return {
-        text: best.text,
-        attachmentText: best.attachmentText,
-        itemCount: best.count,
-        dialogueCount,
-        toolCount,
-        firstSeq,
-        lastSeq,
-        truncated: true,
-        omittedReasons: [...baseOmittedReasons],
-      };
-    }
+      return attempt.attachmentText.length <= budgetChars
+        ? { ...attempt, count: sampled.length }
+        : null;
+    });
+    if (best) return makeResult(best, best.count, true);
   }
 
   const minimal = assemble({
@@ -527,29 +451,9 @@ export function renderUniformHandoff(input: RenderUniformHandoffInput): Rendered
       : "(History omitted inline for budget)",
   });
   if (minimal.attachmentText.length <= budgetChars) {
-    return {
-      text: minimal.text,
-      attachmentText: minimal.attachmentText,
-      itemCount: 0,
-      dialogueCount,
-      toolCount,
-      firstSeq,
-      lastSeq,
-      truncated: true,
-      omittedReasons: [...baseOmittedReasons],
-    };
+    return makeResult(minimal, 0, true);
   }
 
   const clamped = sliceSafeHead(minimal.attachmentText, budgetChars);
-  return {
-    text: clamped,
-    attachmentText: clamped,
-    itemCount: 0,
-    dialogueCount,
-    toolCount,
-    firstSeq,
-    lastSeq,
-    truncated: true,
-    omittedReasons: [...baseOmittedReasons],
-  };
+  return makeResult({ text: clamped, attachmentText: clamped }, 0, true);
 }

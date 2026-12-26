@@ -10,18 +10,13 @@ import type {
 import type { ProjectedTimelineRow } from "../../agent/timeline-projection.js";
 import { prependHandoffAttachment } from "../../agent/provider-switch/handoff-context.js";
 import { withTimeout } from "../../../utils/promise-timeout.js";
-import {
-  materializeHandoffBundle,
-  scopeTimelineRowsForCutoff,
-  type HandoffBundleRef,
-  type HandoffSurface,
-} from "./bundle-files.js";
+import { materializeHandoffBundle, type HandoffBundleRef } from "./bundle-files.js";
 import {
   curateHandoffSource,
-  headTailTruncateText,
-  sliceSafeHead,
+  scopeTimelineRowsForCutoff,
   VERBATIM_HANDOFF_TOKEN_THRESHOLD,
   wrapHandoffContext,
+  type HandoffSurface,
   type TimelineRevision,
 } from "./curate-source.js";
 import {
@@ -252,65 +247,6 @@ function resolveSwitchBudgetChars(input: {
   return DEFAULT_SWITCH_HANDOFF_BUDGET_CHARS;
 }
 
-function clampVerbatimEnvelope(input: {
-  readonly body: string;
-  readonly budgetChars: number;
-  readonly agentId: string;
-  readonly fromProvider: AgentProvider;
-  readonly toProvider: AgentProvider;
-  readonly agentTitle?: string | null;
-  readonly cwd?: string | null;
-  readonly epoch?: string | null;
-  readonly maxSeq?: number | null;
-  readonly firstSeq?: number | null;
-  readonly lastSeq?: number | null;
-  readonly includeRetrievalHint: boolean;
-  readonly bundle: HandoffBundleRef | null;
-}): { readonly text: string; readonly attachmentText: string; readonly budgetTruncated: boolean } {
-  const wrap = (body: string) =>
-    wrapHandoffContext({
-      body,
-      agentId: input.agentId,
-      fromProvider: input.fromProvider,
-      toProvider: input.toProvider,
-      mode: "verbatim",
-      ...(input.agentTitle !== undefined ? { agentTitle: input.agentTitle } : {}),
-      ...(input.cwd !== undefined ? { cwd: input.cwd } : {}),
-      ...(input.epoch !== undefined ? { epoch: input.epoch } : {}),
-      ...(input.maxSeq !== undefined ? { maxSeq: input.maxSeq } : {}),
-      ...(input.firstSeq !== undefined ? { firstSeq: input.firstSeq } : {}),
-      ...(input.lastSeq !== undefined ? { lastSeq: input.lastSeq } : {}),
-      includeRetrievalHint: input.includeRetrievalHint,
-      bundle: input.bundle,
-    });
-
-  const initial = wrap(input.body);
-  const initialEscaped = quoteSlashCommands(initial);
-  if (initialEscaped.length <= input.budgetChars) {
-    return { text: initial, attachmentText: initialEscaped, budgetTruncated: false };
-  }
-
-  const overhead = quoteSlashCommands(wrap("")).length;
-  let trimmedBody = headTailTruncateText(
-    input.body,
-    Math.max(0, input.budgetChars - overhead),
-  ).text;
-  let wrapped = wrap(trimmedBody);
-  let escaped = quoteSlashCommands(wrapped);
-  while (escaped.length > input.budgetChars && trimmedBody.length > 0) {
-    const excess = escaped.length - input.budgetChars;
-    const nextLimit = Math.max(0, trimmedBody.length - excess);
-    trimmedBody = headTailTruncateText(trimmedBody, nextLimit).text;
-    wrapped = wrap(trimmedBody);
-    escaped = quoteSlashCommands(wrapped);
-    if (nextLimit === 0) break;
-  }
-  if (escaped.length > input.budgetChars) {
-    escaped = sliceSafeHead(escaped, input.budgetChars);
-  }
-  return { text: wrapped, attachmentText: escaped, budgetTruncated: true };
-}
-
 export async function prepareProviderSwitchHandoff(
   input: PrepareProviderSwitchHandoffInput,
 ): Promise<PreparedProviderSwitchHandoff> {
@@ -354,7 +290,7 @@ export async function prepareProviderSwitchHandoff(
   }
   const workspaceGrounded = isWorkspaceGrounded(workspace);
 
-  const curated = curateHandoffSource({ rows: scopedRows });
+  const curated = curateHandoffSource({ rows: scopedRows, prescoped: true });
   if (curated.itemCount === 0 && !input.hasOlder) {
     return {
       text: null,
@@ -380,6 +316,7 @@ export async function prepareProviderSwitchHandoff(
       rows: scopedRows,
       epoch: input.epoch ?? null,
       maxSeq,
+      prescoped: true,
       agentTitle: input.agentTitle ?? null,
       cwd: input.cwd ?? null,
       ...(input.onWarn !== undefined ? { onWarn: input.onWarn } : {}),
@@ -395,9 +332,8 @@ export async function prepareProviderSwitchHandoff(
   ) {
     const wsBlock = workspace ? renderWorkspaceGroundingSection(workspace) : null;
     const verbatimBody = wsBlock ? `${wsBlock}\n\n${curated.text}` : curated.text;
-    const probe = clampVerbatimEnvelope({
+    const text = wrapHandoffContext({
       body: verbatimBody,
-      budgetChars,
       agentId: input.agentId,
       fromProvider: input.fromProvider,
       toProvider: input.toProvider,
@@ -410,16 +346,17 @@ export async function prepareProviderSwitchHandoff(
       includeRetrievalHint: false,
       bundle: null,
     });
-    if (!probe.budgetTruncated) {
+    const attachmentText = quoteSlashCommands(text);
+    if (attachmentText.length <= budgetChars) {
       const attachment: TextAgentAttachment = {
         type: "text",
         mimeType: "text/plain",
         contextKind: "chat_history",
         title: "Chat history",
-        text: probe.attachmentText,
+        text: attachmentText,
       };
       return {
-        text: probe.text,
+        text,
         attachment,
         delivery: "inline",
         workspaceGrounded,
@@ -445,6 +382,7 @@ export async function prepareProviderSwitchHandoff(
     cwd: input.cwd ?? null,
     epoch: input.epoch ?? null,
     maxSeq,
+    prescoped: true,
     workspace,
     bundle,
     budgetChars,

@@ -14,9 +14,7 @@ export {
   materializeHandoffBundle,
   pruneExpiredHandoffBundles,
   removeHandoffBundlesForAgent,
-  scopeTimelineRowsForCutoff,
   type HandoffBundleRef,
-  type HandoffSurface,
   type MaterializeHandoffBundleInput,
 } from "./bundle-files.js";
 export {
@@ -32,12 +30,14 @@ export {
   MAX_COMPACTION_INPUT_CHARS,
   repairCuratorEllipsisSplit,
   sanitizeHeaderValue,
+  scopeTimelineRowsForCutoff,
   sliceSafeHead,
   tailTruncateText,
   VERBATIM_HANDOFF_TOKEN_THRESHOLD,
   wrapHandoffContext,
   type BundleHeaderDescriptor,
   type CuratedHandoffSource,
+  type HandoffSurface,
   type TimelineRevision,
 } from "./curate-source.js";
 export {

@@ -797,7 +797,7 @@ export const catalog: CompiledCatalog = {
   "locations.worktree.summary.pullRequest": "拉取请求 #{number}",
   "platform.localServer.macOnly": "只有 ren.app 可以在此 Mac 上连接到 ren。",
   "platform.localServer.notRunning":
-    "ren server 未在 {address} 上运行。请在终端中运行 {installCommand}（需要 Node 22.16+），然后运行 {serviceCommand}。",
+    "ren server 未在 {address} 上运行。请在终端中运行 {installCommand}（需要 Node 22.18+），然后运行 {serviceCommand}。",
   "platform.localServer.unsupportedPlatform": "ren 仅能在此 Mac 上连接到 ren server。",
   "platform.native.relaunchUnavailable": "此应用无法自行重启。",
   "platform.native.saveMediaUnavailable": "此应用无法保存媒体文件。",

@@ -879,7 +879,7 @@ export const catalog: CompiledCatalog = {
   "locations.worktree.summary.pullRequest": "Pull Request #{number}",
   "platform.localServer.macOnly": "Nur ren.app kann sich auf diesem Mac mit ren verbinden.",
   "platform.localServer.notRunning":
-    "ren server läuft nicht unter {address}. Führe im Terminal {installCommand} aus (erfordert Node 22.16+), dann {serviceCommand}.",
+    "ren server läuft nicht unter {address}. Führe im Terminal {installCommand} aus (erfordert Node 22.18+), dann {serviceCommand}.",
   "platform.localServer.unsupportedPlatform":
     "ren verbindet sich nur auf diesem Mac mit ren server.",
   "platform.native.relaunchUnavailable": "Diese App kann sich nicht selbst neu starten.",

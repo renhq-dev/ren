@@ -2,26 +2,21 @@ import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import type { ForkSourceMetadata } from "@ren/protocol/messages";
 import type { AgentTimelineRow } from "../../agent/agent-timeline-store-types.js";
-import { projectTimelineRows, type ProjectedTimelineRow } from "../../agent/timeline-projection.js";
+import type { ProjectedTimelineRow } from "../../agent/timeline-projection.js";
+import { materializeHandoffBundle, type HandoffBundleRef } from "./bundle-files.js";
 import {
-  materializeHandoffBundle,
-  scopeTimelineRowsForCutoff,
-  type HandoffBundleRef,
-} from "./bundle-files.js";
-import {
+  buildHandoffHeaderLines,
   curateHandoffSource,
-  formatBundleHeaderLines,
+  filterScopedRowsByMaxSeq,
+  formatHandoffEnvelope,
   formatTimelineRevision,
   headTailTruncateText,
-  sanitizeHeaderValue,
+  normalizeProjectedTimelineRows,
+  scopeTimelineRowsForCutoff,
   sliceSafeHead,
   VERBATIM_HANDOFF_TOKEN_THRESHOLD,
 } from "./curate-source.js";
-import {
-  escapeEnvelopeTags,
-  formatInlineHandoffAttachment,
-  type TextAgentAttachment,
-} from "./escape-inline.js";
+import { formatInlineHandoffAttachment, type TextAgentAttachment } from "./escape-inline.js";
 import { DEFAULT_HANDOFF_BUDGET_CHARS } from "./prepare-handoff.js";
 import { renderUniformHandoff } from "./render-uniform.js";
 import {
@@ -77,42 +72,6 @@ export type UnifiedForkHandoffResult =
       readonly boundarySeq: null;
       readonly workspaceGrounded: boolean;
     });
-
-function toProjectedRows(
-  rows: readonly (AgentTimelineRow | ProjectedTimelineRow)[],
-): ProjectedTimelineRow[] {
-  let alreadyProjected = rows.length > 0;
-  const projected: ProjectedTimelineRow[] = [];
-  for (const row of rows) {
-    if (!("seqStart" in row) || typeof row.seqStart !== "number") {
-      alreadyProjected = false;
-      break;
-    }
-    projected.push({
-      seq: row.seq,
-      seqStart: row.seqStart,
-      seqEnd: row.seqEnd,
-      sourceSeqRanges: row.sourceSeqRanges,
-      collapsed: row.collapsed,
-      timestamp: row.timestamp,
-      ...(row.rejected === true ? { rejected: true } : {}),
-      item: row.item,
-    });
-  }
-  if (alreadyProjected) return projected;
-  return projectTimelineRows({
-    rows: rows.map((row) => ({
-      seq: row.seq,
-      timestamp: row.timestamp,
-      ...(row.rejected === true ? { rejected: true } : {}),
-      item: row.item,
-    })),
-    mode: "projected",
-  }).map((entry) => ({
-    ...entry,
-    seq: entry.seqEnd,
-  }));
-}
 
 function findMessageRowIndex(rows: readonly ProjectedTimelineRow[], messageId: string): number {
   for (let index = rows.length - 1; index >= 0; index -= 1) {
@@ -308,42 +267,28 @@ function renderVerbatimForkEnvelope(input: {
   readonly cwd?: string | null;
   readonly epoch?: string | null;
   readonly boundarySeq: number | null;
-  readonly workspace: WorkspaceGrounding | null;
+  readonly workspaceSection: string | null;
   readonly body: string;
   readonly budgetChars: number;
   readonly includeRetrievalHint: boolean;
   readonly bundle: HandoffBundleRef | null;
   readonly forkSource?: ForkSourceMetadata;
 }): TextAgentAttachment {
-  const safeAgentId = sanitizeHeaderValue(input.agentId);
-  const lead =
-    input.surface === "fork"
-      ? "Chat history forked from an earlier ren checkpoint."
-      : "Chat history carried over from a previous ren thread.";
-  const headerLines = [lead, `Source thread: ${safeAgentId}`];
-  const title = sanitizeHeaderValue(input.agentTitle, 1_000);
-  const cwd = sanitizeHeaderValue(input.cwd, 1_000);
-  if (title) headerLines.push(`Conversation: ${title}`);
-  if (cwd) headerLines.push(`Directory: ${cwd}`);
-  if (input.epoch) headerLines.push(`Timeline epoch: ${sanitizeHeaderValue(input.epoch)}`);
-  if (input.boundarySeq !== null) {
-    headerLines.push(`Checkpoint cutoff: seq <= ${input.boundarySeq}`);
-  }
-  const isHistoricalCutoff = input.surface === "fork" || input.boundarySeq !== null;
-  if (input.bundle) {
-    headerLines.push(...formatBundleHeaderLines(input.bundle, input.boundarySeq));
-  } else if (input.includeRetrievalHint && !isHistoricalCutoff) {
-    headerLines.push(
-      `If you need exact earlier logs or omitted details, call get_agent_activity({ agentId: ${JSON.stringify(safeAgentId)}, afterSeq, beforeSeq }).`,
-    );
-  }
+  const headerLines = buildHandoffHeaderLines({
+    agentId: input.agentId,
+    surface: input.surface,
+    ...(input.agentTitle !== undefined ? { agentTitle: input.agentTitle } : {}),
+    ...(input.cwd !== undefined ? { cwd: input.cwd } : {}),
+    ...(input.epoch !== undefined ? { epoch: input.epoch } : {}),
+    maxSeq: input.boundarySeq,
+    includeRetrievalHint: input.includeRetrievalHint,
+    bundle: input.bundle,
+  });
 
-  const wsSection = input.workspace ? renderWorkspaceGroundingSection(input.workspace) : null;
-  const fullBody = [wsSection, input.body || "No chat history to display."]
+  const fullBody = [input.workspaceSection, input.body || "No chat history to display."]
     .filter(Boolean)
     .join("\n\n");
-  const wrap = (body: string) =>
-    `<chat-history-summary>\n${headerLines.join("\n")}\n\n${escapeEnvelopeTags(body)}\n</chat-history-summary>`;
+  const wrap = (body: string) => formatHandoffEnvelope(headerLines, body);
 
   const attachmentOptions = input.forkSource ? { forkSource: input.forkSource } : undefined;
   const initial = formatInlineHandoffAttachment(wrap(fullBody), attachmentOptions);
@@ -359,7 +304,7 @@ function renderVerbatimForkEnvelope(input: {
 export async function buildUnifiedForkHandoff(
   input: BuildUnifiedForkHandoffInput,
 ): Promise<UnifiedForkHandoffResult> {
-  const projected = toProjectedRows(input.rows);
+  const projected = normalizeProjectedTimelineRows(input.rows);
   const selection = resolveForkBoundarySelection({
     rows: projected,
     ...(input.cursorBoundary !== undefined ? { cursorBoundary: input.cursorBoundary } : {}),
@@ -391,10 +336,10 @@ export async function buildUnifiedForkHandoff(
   const scopedRows =
     boundarySeq === null
       ? validProjectedRows
-      : scopeTimelineRowsForCutoff(validProjectedRows, { maxSeq: boundarySeq });
+      : filterScopedRowsByMaxSeq(validProjectedRows, boundarySeq);
   const portablePathPattern = portable ? buildPortableHandoffPathPattern(input.handoffsDir) : null;
   const renderRows = scrubRowsForPortable(scopedRows, portablePathPattern);
-  const curated = curateHandoffSource({ rows: renderRows });
+  const curated = curateHandoffSource({ rows: renderRows, prescoped: true });
 
   const rawTitle = typeof input.agentTitle === "string" ? input.agentTitle.trim() : "";
   const effectiveTitle =
@@ -419,9 +364,10 @@ export async function buildUnifiedForkHandoff(
       handoffsDir: input.handoffsDir,
       agentId: input.agentId,
       surface,
-      rows: projected,
+      rows: scopedRows,
       epoch: revision,
       maxSeq: boundarySeq,
+      prescoped: true,
       agentTitle: input.agentTitle ?? null,
       cwd: effectiveCwd,
       ...(input.onWarn !== undefined ? { onWarn: input.onWarn } : {}),
@@ -448,7 +394,8 @@ export async function buildUnifiedForkHandoff(
     !curated.truncatedForInput &&
     !curated.sourceTruncated
   ) {
-    const wsLen = workspace ? (renderWorkspaceGroundingSection(workspace)?.length ?? 0) : 0;
+    const workspaceSection = workspace ? renderWorkspaceGroundingSection(workspace) : null;
+    const wsLen = workspaceSection?.length ?? 0;
     const fitsInlineWithoutBundle = curated.text.length + wsLen + 600 <= budgetChars;
     const bundle = fitsInlineWithoutBundle ? null : materializeBundle();
     const attachment = renderVerbatimForkEnvelope({
@@ -458,7 +405,7 @@ export async function buildUnifiedForkHandoff(
       cwd: effectiveCwd,
       epoch: revision,
       boundarySeq,
-      workspace,
+      workspaceSection,
       body: curated.text,
       budgetChars,
       includeRetrievalHint: includeRetrievalHint && !fitsInlineWithoutBundle,
@@ -479,11 +426,12 @@ export async function buildUnifiedForkHandoff(
   const rendered = renderUniformHandoff({
     agentId: input.agentId,
     surface,
-    rows: portable ? renderRows : projected,
+    rows: renderRows,
     agentTitle: effectiveTitle,
     cwd: effectiveCwd,
     epoch: revision,
     maxSeq: boundarySeq,
+    prescoped: true,
     workspace,
     bundle,
     budgetChars,
