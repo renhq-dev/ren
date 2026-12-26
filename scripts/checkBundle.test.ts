@@ -263,5 +263,19 @@ describe("check-bundle", () => {
     expect(scriptCli.stderr).toContain(
       "assets/en-XA-Djbi2KO5.js (en-XA) leaked into initial static graph",
     );
+
+    const virtualLeak = createDist(
+      {
+        "assets/index-CtmRyyuI.js": 'import "./_i18n-catalog-en-XA-BeT0A49y.js";',
+        "assets/_i18n-catalog-en-XA-BeT0A49y.js": "export const catalog = {};",
+      },
+      '<script type="module" crossorigin src="/assets/index-CtmRyyuI.js"></script>',
+    );
+    expect(measureInitialStaticGraph(virtualLeak)).toEqual({
+      ok: false,
+      error: expect.stringContaining(
+        "assets/_i18n-catalog-en-XA-BeT0A49y.js (en-XA) leaked into initial static graph",
+      ),
+    });
   });
 });

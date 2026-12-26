@@ -336,6 +336,12 @@ describe("qa-webkit cold-boot i18n chunk checks", () => {
       kind: "catalog",
       locale: "en-XA",
     });
+    expect(
+      classifyI18nChunkUrl(`${origin}/assets/_i18n-catalog-en-XA-BeT0A49y.js`, origin),
+    ).toEqual({
+      kind: "catalog",
+      locale: "en-XA",
+    });
     expect(classifyI18nChunkUrl(`${origin}/assets/zh-Hans-CJQO20hK.js`, origin)).toEqual({
       kind: "catalog",
       locale: "zh-Hans",

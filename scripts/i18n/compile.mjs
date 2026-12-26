@@ -678,7 +678,18 @@ function renderCompiledCatalogTs(compiledMap) {
   ].join("\n");
 }
 
-const GENERATED_NORM_RE = /"[^"\\]*(?:\\.[^"\\]*)*"|'[^'\\]*(?:\\.[^'\\]*)*'|;(?=\s*\})|\s+/g;
+const GENERATED_NORM_RE =
+  /"[^"\\]*(?:\\.[^"\\]*)*"|'[^'\\]*(?:\\.[^'\\]*)*'|(?<=[=:])\s*\||[;,](?=\s*\})|\s+/g;
+
+function isIdentChar(code) {
+  return (
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    code === 95 ||
+    code === 36
+  );
+}
 
 function normalizeStringLiteral(lit) {
   const inner = lit.slice(1, -1).replace(/\\(.)|"/g, (match, escaped) => {
@@ -690,15 +701,16 @@ function normalizeStringLiteral(lit) {
 }
 
 function canonicalizeGeneratedTs(code) {
-  return code
-    .replace(GENERATED_NORM_RE, (match) => {
-      const first = match[0];
-      if (first === '"') return match;
-      if (first === "'") return normalizeStringLiteral(match);
-      if (first === ";") return "";
-      return " ";
-    })
-    .trim();
+  return code.replace(GENERATED_NORM_RE, (match, offset, source) => {
+    const first = match[0];
+    if (first === '"') return match;
+    if (first === "'") return normalizeStringLiteral(match);
+    if (first === ";" || first === "," || match.endsWith("|")) return "";
+    const prev = offset > 0 ? source.charCodeAt(offset - 1) : 0;
+    const next =
+      offset + match.length < source.length ? source.charCodeAt(offset + match.length) : 0;
+    return isIdentChar(prev) && isIdentChar(next) ? " " : "";
+  });
 }
 
 function renderGeneratedArtifacts(rootDir) {

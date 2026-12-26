@@ -290,6 +290,35 @@ describe("en-XA pseudo-locale and catalog validator", () => {
     expect(driftCheck.errors).toContain(
       "out-of-date generated file: src/lib/i18n/generated/catalogs/en.ts",
     );
+
+    const emptyRichDir = createTempFixture(
+      Object.fromEntries(
+        SUPPORTED_LOCALES.map((locale) => [
+          `src/lib/i18n/catalogs/${locale}/startup.json`,
+          { "startup.a": "A", "startup.b": "B" },
+        ]),
+      ),
+    );
+    expect((await writeGeneratedArtifacts(emptyRichDir)).ok).toBe(true);
+    expect(checkGeneratedArtifacts(emptyRichDir)).toEqual({ ok: true, errors: [] });
+
+    const multiSlotDir = createTempFixture(
+      Object.fromEntries(
+        SUPPORTED_LOCALES.map((locale) => [
+          `src/lib/i18n/catalogs/${locale}/common.json`,
+          {
+            "common.help.multiSlotLongKeyForWrapCheck": {
+              rich: true,
+              message:
+                "<alpha>a</alpha> <beta>b</beta> <gamma>c</gamma> <delta>d</delta> {first} {second}",
+              slots: { alpha: "A", beta: "B", gamma: "C", delta: "D" },
+            },
+          },
+        ]),
+      ),
+    );
+    expect((await writeGeneratedArtifacts(multiSlotDir)).ok).toBe(true);
+    expect(checkGeneratedArtifacts(multiSlotDir)).toEqual({ ok: true, errors: [] });
   });
 
   it("serves virtual en-XA catalog in serve/gallery/test modes and blocks it in production builds", () => {

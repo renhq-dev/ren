@@ -29,7 +29,9 @@ const LOCALE_PATTERN = [...RUNTIME_LOCALES]
   .sort((a, b) => b.length - a.length)
   .map((locale) => locale.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
   .join("|");
-const BUILT_CATALOG_CHUNK_RE = new RegExp(`^/assets/(${LOCALE_PATTERN})-[A-Za-z0-9_-]{6,12}\\.js$`);
+const BUILT_CATALOG_CHUNK_RE = new RegExp(
+  `^/assets/(?:_?i18n-catalog-)?(${LOCALE_PATTERN})-[A-Za-z0-9_-]{6,12}\\.js$`,
+);
 const DEV_CATALOG_CHUNK_RE = new RegExp(
   `(?:^/src/lib/i18n/generated/catalogs/(${LOCALE_PATTERN})\\.ts$|^/@id/__x00__i18n-catalog-(${LOCALE_PATTERN})\\.js$|virtual:ren-i18n/(${LOCALE_PATTERN})(?:$|[?#]))`,
 );

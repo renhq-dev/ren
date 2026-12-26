@@ -13,7 +13,7 @@ const NON_EN_LOCALE_PATTERN = [...NON_EN_LOCALES]
   .map((locale) => locale.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
   .join("|");
 const NON_EN_LOCALE_INITIAL_CHUNK_RE = new RegExp(
-  `^assets\\/(${NON_EN_LOCALE_PATTERN})-[A-Za-z0-9_-]{6,12}\\.js$`,
+  `^assets\\/(?:_?i18n-catalog-)?(${NON_EN_LOCALE_PATTERN})-[A-Za-z0-9_-]{6,12}\\.js$`,
 );
 
 function extractStaticAssetPaths(html) {
