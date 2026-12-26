@@ -157,6 +157,29 @@ describe("spring math", () => {
       }
     }
   });
+
+  it("handles degenerate time, heavily overdamped presets, invalid presets, and division-by-zero boundaries cleanly", () => {
+    expect(evaluateSpring(SPRING_UI, 100, 0, Number.POSITIVE_INFINITY)).toEqual([0, 0]);
+    expect(evaluateSpring(SPRING_UI, 100, 0, Number.NaN)).toEqual([0, 0]);
+    expect(evaluateSpring(SPRING_UI, 100, 0, -1e6)).toEqual([100, 0]);
+    expect(evaluateSpring({ stiffness: 0, damping: 10, mass: 1 }, 100, 0, 0.1)).toEqual([0, 0]);
+    expect(evaluateSpring({ stiffness: 100, damping: 10, mass: 0 }, 100, 0, 0.1)).toEqual([0, 0]);
+    expect(dampingRatio({ stiffness: 0, damping: 10, mass: 1 })).toBe(1);
+    expect(launchVelocity({ stiffness: 100, damping: 10, mass: 0 }, 0, 1)).toBe(0);
+
+    const [ox, ov] = evaluateSpring({ stiffness: 1, damping: 2e9, mass: 1 }, 100, 0, 1);
+    expect(Number.isFinite(ox) && Number.isFinite(ov)).toBe(true);
+    expect(Math.abs(ox)).toBeLessThanOrEqual(100);
+
+    expect(projectMomentum(40, 1000, 1)).toBe(40);
+    expect(projectMomentum(40, 1000, 0)).toBe(40);
+
+    const zeroWindow = new VelocityTracker(0);
+    zeroWindow.add(0, 0, 100);
+    zeroWindow.add(50, 0, 100);
+    expect(zeroWindow.velocity(100)).toEqual({ vx: 0, vy: 0 });
+    expect(zeroWindow.displacement(100)).toEqual({ dx: 0, dy: 0 });
+  });
 });
 
 describe("animateSpring", () => {

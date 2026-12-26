@@ -7,9 +7,60 @@ import {
 import {
   AUTO_SCROLL_EDGE_PX,
   computeAutoScrollVelocity,
+  createPointerDragEngine,
+  escapeAttrValue,
   MOUSE_DRAG_THRESHOLD_PX,
 } from "./pointerDrag";
+import { FakeAnimatable } from "../../test/waapi";
 import { must } from "../../test/assert";
+
+function decodeCssDoubleQuotedAttr(
+  selector: string,
+): { ok: true; decoded: string } | { ok: false; reason: string } {
+  const prefix = '[data-key="';
+  const suffix = '"]';
+  if (!selector.startsWith(prefix) || !selector.endsWith(suffix)) {
+    return { ok: false, reason: "selector wrapper mismatch" };
+  }
+  const inner = selector.slice(prefix.length, -suffix.length);
+  let decoded = "";
+  let i = 0;
+  while (i < inner.length) {
+    const ch = inner[i]!;
+    const code = inner.charCodeAt(i);
+    if (ch === '"') return { ok: false, reason: `unescaped quote at ${i}` };
+    if (code === 0x0a || code === 0x0d || code === 0x0c) {
+      return { ok: false, reason: `unescaped newline 0x${code.toString(16)} at ${i}` };
+    }
+    if (code === 0x00) return { ok: false, reason: `raw NUL at ${i}` };
+    if (ch === "\\") {
+      if (i + 1 >= inner.length) return { ok: false, reason: "dangling backslash" };
+      const next = inner[i + 1]!;
+      if (/^[0-9a-fA-F]$/.test(next)) {
+        let hex = "";
+        let j = i + 1;
+        while (j < inner.length && hex.length < 6 && /^[0-9a-fA-F]$/.test(inner[j]!)) {
+          hex += inner[j]!;
+          j++;
+        }
+        if (j < inner.length) {
+          const ws = inner.charCodeAt(j);
+          if (ws === 0x20 || ws === 0x09 || ws === 0x0a || ws === 0x0d || ws === 0x0c) j++;
+        }
+        const cp = Number.parseInt(hex, 16);
+        decoded += cp === 0 || cp > 0x10ffff ? "\ufffd" : String.fromCodePoint(cp);
+        i = j;
+      } else {
+        decoded += next;
+        i += 2;
+      }
+    } else {
+      decoded += ch;
+      i++;
+    }
+  }
+  return { ok: true, decoded };
+}
 
 class NodeStub extends EventTarget {
   parentElement: NodeStub | null = null;
@@ -102,6 +153,35 @@ describe("listDrag pure geometry", () => {
     expect(computeAutoScrollVelocity(100, 332, scrollRect, 120, 900, 300)).toBeGreaterThan(0);
     expect(computeAutoScrollVelocity(100, 332, scrollRect, 600, 900, 300)).toBe(0);
     expect(computeAutoScrollVelocity(420, 48, scrollRect, 120, 900, 300)).toBe(0);
+    expect(computeAutoScrollVelocity(Number.NaN, 48, scrollRect, 120, 900, 300)).toBe(0);
+    expect(computeAutoScrollVelocity(100, 48, { ...scrollRect, height: 0 }, 120, 900, 300)).toBe(0);
+  });
+
+  it("escapes CSS attribute selector special characters without allowing selector breakout", () => {
+    expect(escapeAttrValue('a\nb\rc\fd\0e"f\\g')).toBe('a\\a b\\d c\\c d\\0 e\\"f\\\\g');
+    const hostileValues = [
+      '"',
+      "\\",
+      '\\"',
+      "\n",
+      "\r",
+      "\f",
+      "\r\n",
+      "\0",
+      "\t\x01\x1f\x7f",
+      'foo"], [data-evil="1',
+      "a\\\nb",
+      "🚀 日本語",
+      'a\nb\rc\fd\0e"f\\g',
+    ];
+    for (const raw of hostileValues) {
+      const escaped = escapeAttrValue(raw);
+      const parsed = decodeCssDoubleQuotedAttr(`[data-key="${escaped}"]`);
+      expect(parsed, JSON.stringify(raw)).toEqual({
+        ok: true,
+        decoded: raw.replace(/\0/g, "\ufffd"),
+      });
+    }
   });
 
   it("computes vertical drop slots, suppresses no-op same slots, and supports custom indicator origins", () => {
@@ -409,5 +489,44 @@ describe("createListDragController", () => {
     expect(frames).toHaveLength(0);
     dispatchPointer(win, "pointerup", 24, 150);
     h.controller.dispose();
+  });
+
+  it("handles re-entrant dispose() inside onDrop without leaking drag state or settle animations", () => {
+    reducedMotion = false;
+    const listEl = new NodeStub("DIV");
+    const sourceEl = new NodeStub("DIV");
+    listEl.append(sourceEl);
+    const ghostAnim = new FakeAnimatable();
+    const ghostEl = Object.assign(new NodeStub("DIV"), {
+      animate: (keyframes: Keyframe[], options: KeyframeAnimationOptions) =>
+        ghostAnim.animate(keyframes, options),
+    });
+    const phases: string[] = [];
+    let engineRef: ReturnType<typeof createPointerDragEngine<string, string>> | null = null;
+    const engine = createPointerDragEngine<string, string>({
+      listEl: listEl as unknown as HTMLElement,
+      canStart: () => true,
+      resolveDraggable: () => ({ item: "a", sourceEl: sourceEl as unknown as HTMLElement }),
+      resolveSettleRect: () => ({ left: 0, top: 0, width: 100, height: 40 }),
+      hitTest: () => "slot-1",
+      sameTarget: (a, b) => a === b,
+      targetHapticKey: (t) => t,
+      onStateChange: (snap) => {
+        phases.push(snap.phase);
+        if (snap.phase === "dragging") engineRef?.setGhostEl(ghostEl as unknown as HTMLElement);
+      },
+      onDrop: () => {
+        engineRef?.dispose();
+      },
+    });
+    engineRef = engine;
+
+    dispatchPointer(listEl, "pointerdown", 10, 10, { eventTarget: sourceEl });
+    dispatchPointer(win, "pointermove", 10, 10 + MOUSE_DRAG_THRESHOLD_PX + 2);
+    dispatchPointer(win, "pointerup", 10, 40);
+
+    expect(phases.at(-1)).toBe("idle");
+    expect(ghostAnim.running.size).toBe(0);
+    expect(listEl.capturedPointer).toBeNull();
   });
 });

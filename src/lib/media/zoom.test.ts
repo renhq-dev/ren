@@ -9,6 +9,7 @@ import {
   FIT_VIEW,
   isSettled,
   MAX_ZOOM,
+  panByKey,
   pinchZoomElastic,
   planPanRelease,
   pinchZoomFromStart,
@@ -36,6 +37,49 @@ describe("image zoom math", () => {
     const start = { scale: 1, x: 0, y: 0 };
     const result = pinchZoomFromStart(start, 0, 0, 0, 0, 2, 1000, 800, 1000, 800);
     expect(result).toEqual({ scale: 2, x: 0, y: 0 });
+  });
+
+  it("handles zero-dimension viewports and non-finite or zero pinch scales without division-by-zero", () => {
+    expect(clampScale(Number.NaN)).toBe(1);
+    expect(clampScale(Number.POSITIVE_INFINITY)).toBe(1);
+    expect(elasticScale(Number.NaN)).toBe(1);
+    expect(elasticScale(0)).toBeGreaterThan(0);
+
+    const degenerateViewports = [
+      { vw: 0, vh: 0, cw: 0, ch: 0 },
+      { vw: 0, vh: 100, cw: 0, ch: 100 },
+      { vw: 100, vh: 0, cw: 100, ch: 0 },
+    ];
+    for (const vp of degenerateViewports) {
+      const clamped = clampPan(50, -50, 2, vp.vw, vp.vh, vp.cw, vp.ch);
+      expect(Number.isFinite(clamped.x) && Number.isFinite(clamped.y)).toBe(true);
+      expect(Math.abs(clamped.x)).toBeLessThanOrEqual(Math.max(0, (vp.cw * 2 - vp.vw) / 2));
+      expect(Math.abs(clamped.y)).toBeLessThanOrEqual(Math.max(0, (vp.ch * 2 - vp.vh) / 2));
+      const elastic = elasticPan(50, -50, 2, vp);
+      expect(Number.isFinite(elastic.x) && Number.isFinite(elastic.y)).toBe(true);
+      const pinched = pinchZoomFromStart(
+        { scale: 0, x: 0, y: 0 },
+        10,
+        10,
+        20,
+        20,
+        2,
+        vp.vw,
+        vp.vh,
+        vp.cw,
+        vp.ch,
+      );
+      expect(pinched.scale).toBe(2);
+      expect(Number.isFinite(pinched.x) && Number.isFinite(pinched.y)).toBe(true);
+      const pinchedElastic = pinchZoomElastic({ scale: 0, x: 0, y: 0 }, 0, 0, 0, 0, 2, vp);
+      expect(
+        Number.isFinite(pinchedElastic.scale) &&
+          Number.isFinite(pinchedElastic.x) &&
+          Number.isFinite(pinchedElastic.y),
+      ).toBe(true);
+      const keyed = panByKey({ scale: 2, x: 0, y: 0 }, "ArrowLeft", vp);
+      expect(keyed !== null && Number.isFinite(keyed.x) && Number.isFinite(keyed.y)).toBe(true);
+    }
   });
 });
 

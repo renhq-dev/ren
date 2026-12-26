@@ -10,6 +10,7 @@ import {
   SCROLL_TOP_COOLDOWN_MS,
   visibleExtent,
 } from "./gestureMath";
+import { bindAxisDrag } from "./axisDrag";
 import {
   bindBottomSheetDrag,
   bindFloatingNoticeDrag,
@@ -50,6 +51,7 @@ class FakeElement extends PhasedTarget {
   scrollTop = 0;
   scrollLeft = 0;
   captureFails = false;
+  capturedPointer: number | null = null;
   tagName = "DIV";
   rect = { left: 0, right: 0, top: 0, bottom: 0 };
   animate(keyframes: Keyframe[], options: KeyframeAnimationOptions) {
@@ -95,10 +97,13 @@ class FakeElement extends PhasedTarget {
   getBoundingClientRect() {
     return this.rect;
   }
-  setPointerCapture() {
+  setPointerCapture(id: number) {
     if (this.captureFails) throw new Error("NotFoundError");
+    this.capturedPointer = id;
   }
-  releasePointerCapture() {}
+  releasePointerCapture(id: number) {
+    if (this.capturedPointer === id) this.capturedPointer = null;
+  }
 }
 class FakeMO {
   static active = new Set<FakeMO>();
@@ -948,5 +953,42 @@ describe("gestures", () => {
     vi.advanceTimersByTime(16);
     fire(notice, "pointerup", 100, 30, { pointerId: 3 });
     expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears holding state and pointer capture when bindAxisDrag stop() or dispose() is called mid-drag", () => {
+    for (const action of ["stop", "dispose"] as const) {
+      const axisHost = new FakeElement();
+      const axisPanel = new FakeElement();
+      axisHost.append(axisPanel);
+      const axisCtrl = bindAxisDrag({
+        hostEl: asEl(axisHost),
+        panelEl: asEl(axisPanel),
+        getScrimEl: () => undefined,
+        begin: () => ({
+          axis: "x",
+          direction: 1,
+          lockRatio: 1.2,
+          scrollBoundary: asEl(axisHost),
+          start: () => -300,
+          applied: (p) => p,
+          scrimAt: () => 1,
+          restingAt: () => -300,
+          render: () => {},
+          completeAt: () => 0,
+          cancelAt: () => -300,
+          shouldComplete: () => false,
+          onComplete: () => {},
+        }),
+      });
+      fire(axisHost, "pointerdown", 40, 200, { pointerId: 7 });
+      fire(axisHost, "pointermove", 120, 200, { pointerId: 7 });
+      expect(axisCtrl.isHolding()).toBe(true);
+      expect(axisHost.capturedPointer).toBe(7);
+      if (action === "stop") axisCtrl.stop();
+      else axisCtrl.dispose();
+      expect(axisCtrl.isHolding()).toBe(false);
+      expect(axisHost.capturedPointer).toBeNull();
+      axisCtrl.dispose();
+    }
   });
 });

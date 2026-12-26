@@ -494,4 +494,32 @@ describe("tabbableIn", () => {
     expect(events).toEqual(["menu:dismiss", "ctx:escape", "search:escape"]);
     expect(registry.hasPopover()).toBe(false);
   });
+
+  it("detaches listeners before onModalClosed fires so follow-up overlays do not double-bind and throwing listeners do not leak", () => {
+    const { registry, bound } = setup();
+    const second = { remove: null as (() => void) | null };
+    const offFollowup = registry.onModalClosed(() => {
+      if (!second.remove) {
+        second.remove = registry.add({ modal: true, onClose: () => {} });
+      }
+    });
+
+    const rmFirst = registry.add({ modal: true, onClose: () => {} });
+    expect(bound()).toHaveLength(3);
+    rmFirst();
+    expect(bound()).toHaveLength(3);
+    offFollowup();
+    second.remove?.();
+    expect(bound()).toHaveLength(0);
+
+    const offThrow = registry.onModalClosed(() => {
+      throw new Error("listener boom");
+    });
+    const rmThird = registry.add({ modal: true, onClose: () => {} });
+    expect(bound()).toHaveLength(3);
+    expect(() => rmThird()).toThrow("listener boom");
+    offThrow();
+    expect(bound()).toHaveLength(0);
+    expect(registry.hasOpen()).toBe(false);
+  });
 });

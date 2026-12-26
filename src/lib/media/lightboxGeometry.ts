@@ -61,55 +61,21 @@ const UPWARD_RUBBERBAND_MIN_PX = 120;
 const UPWARD_RUBBERBAND_RATIO = 0.25;
 const SWIPE_LOCK_RATIO = 0.75;
 
-function safeFinite(value: number, fallback = 0): number {
-  return Number.isFinite(value) ? value : fallback;
-}
-
-function safeNonNeg(value: number, fallback = 0): number {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
-}
-
-function safeMin(value: number, min: number): number {
-  return Number.isFinite(value) ? Math.max(min, value) : min;
-}
-
-function safeUnit(value: number, fallback = 0): number {
-  return Number.isFinite(value) ? clampUnit(value) : fallback;
-}
-
-function safeRect(box: Rect): Rect {
-  return {
-    left: safeFinite(box.left),
-    top: safeFinite(box.top),
-    width: safeNonNeg(box.width),
-    height: safeNonNeg(box.height),
-  };
-}
-
 export function containRect(natural: Size, box: Rect, upscale: boolean): Rect {
-  const safeBox = safeRect(box);
-  if (
-    !Number.isFinite(natural.width) ||
-    !Number.isFinite(natural.height) ||
-    natural.width <= 0 ||
-    natural.height <= 0
-  ) {
-    return safeBox;
+  const bw = Math.max(0, box.width);
+  const bh = Math.max(0, box.height);
+  if (natural.width <= 0 || natural.height <= 0) {
+    return { left: box.left, top: box.top, width: bw, height: bh };
   }
-  const fit = Math.min(safeBox.width / natural.width, safeBox.height / natural.height);
+  const fit = Math.min(bw / natural.width, bh / natural.height);
   const scale = upscale ? fit : Math.min(1, fit);
-  if (!Number.isFinite(scale) || scale < 0) return safeBox;
   const width = natural.width * scale;
   const height = natural.height * scale;
-  if (!Number.isFinite(width) || !Number.isFinite(height)) return safeBox;
-  const left = safeBox.left + (safeBox.width - width) / 2;
-  const top = safeBox.top + (safeBox.height - height) / 2;
-  if (!Number.isFinite(left) || !Number.isFinite(top)) return safeBox;
   return {
-    left,
-    top,
-    width: Math.max(0, width),
-    height: Math.max(0, height),
+    left: box.left + (bw - width) / 2,
+    top: box.top + (bh - height) / 2,
+    width,
+    height,
   };
 }
 
@@ -118,16 +84,6 @@ export function sourceFitOf(objectFit: string): SourceFit {
 }
 
 export function isRectVisible(rect: Rect, viewport: Size): boolean {
-  if (
-    !Number.isFinite(rect.left) ||
-    !Number.isFinite(rect.top) ||
-    !Number.isFinite(rect.width) ||
-    !Number.isFinite(rect.height) ||
-    !Number.isFinite(viewport.width) ||
-    !Number.isFinite(viewport.height)
-  ) {
-    return false;
-  }
   if (rect.width <= 0 || rect.height <= 0 || viewport.width <= 0 || viewport.height <= 0) {
     return false;
   }
@@ -137,43 +93,35 @@ export function isRectVisible(rect: Rect, viewport: Size): boolean {
 }
 
 export function sourceSpringRect(source: SourceFrame, natural: Size): SpringRectValue {
-  const visible =
-    source.fit === "contain" ? containRect(natural, source.rect, true) : safeRect(source.rect);
+  const visible = source.fit === "contain" ? containRect(natural, source.rect, true) : source.rect;
   return {
     x: visible.left,
     y: visible.top,
     w: visible.width,
     h: visible.height,
-    radius: safeNonNeg(source.radius),
+    radius: Math.max(0, source.radius),
   };
 }
 
 export function targetSpringRect(target: Rect, radius: number): SpringRectValue {
-  const safe = safeRect(target);
   return {
-    x: safe.left,
-    y: safe.top,
-    w: safe.width,
-    h: safe.height,
-    radius: safeNonNeg(radius),
+    x: target.left,
+    y: target.top,
+    w: target.width,
+    h: target.height,
+    radius: Math.max(0, radius),
   };
 }
 
 export function poseToSpringRect(pose: PanState, target: Rect, radius: number): SpringRectValue {
-  const safeTarget = safeRect(target);
-  const scale = safeNonNeg(pose.scale, 1);
-  const rawW = safeTarget.width * scale;
-  const rawH = safeTarget.height * scale;
-  const w = safeMin(rawW, 1);
-  const h = safeMin(rawH, 1);
-  const x = safeTarget.left + safeTarget.width / 2 + safeFinite(pose.x) - w / 2;
-  const y = safeTarget.top + safeTarget.height / 2 + safeFinite(pose.y) - h / 2;
+  const w = Math.max(1, target.width * pose.scale);
+  const h = Math.max(1, target.height * pose.scale);
   return {
-    x: safeFinite(x),
-    y: safeFinite(y),
+    x: target.left + target.width / 2 + pose.x - w / 2,
+    y: target.top + target.height / 2 + pose.y - h / 2,
     w,
     h,
-    radius: safeNonNeg(safeNonNeg(radius) * scale),
+    radius: Math.max(0, radius * pose.scale),
   };
 }
 
@@ -182,42 +130,31 @@ export function transformSpringRect(
   basePose: PanState,
   currentPose: PanState,
 ): SpringRectValue {
-  const bx = safeFinite(baseRect.x);
-  const by = safeFinite(baseRect.y);
-  const bw = safeNonNeg(baseRect.w);
-  const bh = safeNonNeg(baseRect.h);
-  const br = safeNonNeg(baseRect.radius);
-  const denom = safeMin(basePose.scale, 1e-4);
-  const ratio = safeNonNeg(currentPose.scale / denom, 1);
-  const w = safeMin(bw * ratio, 1);
-  const h = safeMin(bh * ratio, 1);
-  const x = bx + bw / 2 + (safeFinite(currentPose.x) - safeFinite(basePose.x)) - w / 2;
-  const y = by + bh / 2 + (safeFinite(currentPose.y) - safeFinite(basePose.y)) - h / 2;
+  const ratio = currentPose.scale / Math.max(1e-4, basePose.scale);
+  const w = Math.max(1, baseRect.w * ratio);
+  const h = Math.max(1, baseRect.h * ratio);
   return {
-    x: safeFinite(x),
-    y: safeFinite(y),
+    x: baseRect.x + baseRect.w / 2 + (currentPose.x - basePose.x) - w / 2,
+    y: baseRect.y + baseRect.h / 2 + (currentPose.y - basePose.y) - h / 2,
     w,
     h,
-    radius: safeNonNeg(br * ratio),
+    radius: Math.max(0, baseRect.radius * ratio),
   };
 }
 
 export function springRectToPose(rect: SpringRectValue, target: Rect): FlightPose {
-  const safeTarget = safeRect(target);
-  const tw = Math.max(1, safeTarget.width);
-  const th = Math.max(1, safeTarget.height);
-  const w = safeMin(rect.w, 1);
-  const h = safeMin(rect.h, 1);
-  const rx = safeFinite(rect.x);
-  const ry = safeFinite(rect.y);
-  const scale = safeMin(Math.max(w / tw, h / th), 1e-4);
+  const tw = Math.max(1, target.width);
+  const th = Math.max(1, target.height);
+  const w = Math.max(1, rect.w);
+  const h = Math.max(1, rect.h);
+  const scale = Math.max(1e-4, Math.max(w / tw, h / th));
   return {
-    x: safeFinite(rx + w / 2 - (safeTarget.left + tw / 2)),
-    y: safeFinite(ry + h / 2 - (safeTarget.top + th / 2)),
+    x: rect.x + w / 2 - (target.left + tw / 2),
+    y: rect.y + h / 2 - (target.top + th / 2),
     scale,
-    insetX: safeNonNeg((tw - w / scale) / 2),
-    insetY: safeNonNeg((th - h / scale) / 2),
-    radius: safeNonNeg(safeNonNeg(rect.radius) / scale),
+    insetX: Math.max(0, (tw - w / scale) / 2),
+    insetY: Math.max(0, (th - h / scale) / 2),
+    radius: Math.max(0, rect.radius / scale),
   };
 }
 
@@ -225,33 +162,27 @@ export function fallbackDismissRect(
   rect: SpringRectValue,
   scaleFactor = FALLBACK_DISMISS_SCALE,
 ): SpringRectValue {
-  const rx = safeFinite(rect.x);
-  const ry = safeFinite(rect.y);
-  const rw = safeNonNeg(rect.w);
-  const rh = safeNonNeg(rect.h);
-  const rr = safeNonNeg(rect.radius);
-  const factor = safeNonNeg(scaleFactor, FALLBACK_DISMISS_SCALE);
-  const w = safeMin(rw * factor, 1);
-  const h = safeMin(rh * factor, 1);
+  const w = Math.max(1, rect.w * scaleFactor);
+  const h = Math.max(1, rect.h * scaleFactor);
   return {
-    x: safeFinite(rx + (rw - w) / 2),
-    y: safeFinite(ry + (rh - h) / 2),
+    x: rect.x + (rect.w - w) / 2,
+    y: rect.y + (rect.h - h) / 2,
     w,
     h,
-    radius: safeNonNeg(rr * factor),
+    radius: Math.max(0, rect.radius * scaleFactor),
   };
 }
 
 export function poseTransform({ x, y, scale }: PanState): string {
-  return `translate3d(${safeFinite(x).toFixed(2)}px, ${safeFinite(y).toFixed(2)}px, 0) scale(${safeNonNeg(scale, 1).toFixed(4)})`;
+  return `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
 }
 
 export function insetClip(insetX: number, insetY: number, radius: number): string {
-  return `inset(${safeNonNeg(insetY).toFixed(2)}px ${safeNonNeg(insetX).toFixed(2)}px round ${safeNonNeg(radius).toFixed(2)}px)`;
+  return `inset(${insetY.toFixed(2)}px ${insetX.toFixed(2)}px round ${radius.toFixed(2)}px)`;
 }
 
 export function hasClipInset({ insetX, insetY }: { insetX: number; insetY: number }): boolean {
-  return safeNonNeg(insetX) >= CLIP_MIN_INSET_PX || safeNonNeg(insetY) >= CLIP_MIN_INSET_PX;
+  return insetX >= CLIP_MIN_INSET_PX || insetY >= CLIP_MIN_INSET_PX;
 }
 
 export interface SwipeGrab {
@@ -261,11 +192,7 @@ export interface SwipeGrab {
 }
 
 export function swipeProgress(dy: number, height: number): number {
-  if (Number.isNaN(dy)) return 0;
-  const absDy = Math.abs(dy);
-  if (!Number.isFinite(absDy)) return 1;
-  const denom = safeMin(height * SWIPE_FULL_RATIO, 1);
-  return Math.min(1, absDy / denom);
+  return Math.min(1, Math.abs(dy) / Math.max(1, height * SWIPE_FULL_RATIO));
 }
 
 export function swipeDismissPose(
@@ -275,16 +202,11 @@ export function swipeDismissPose(
   height: number,
 ): PanState {
   const shrink = 1 - (1 - SWIPE_MIN_SCALE) * swipeProgress(dy, height);
-  const baseScale = safeNonNeg(grab.pose.scale, 1);
-  const scale = safeNonNeg(baseScale * shrink, SWIPE_MIN_SCALE);
+  const scale = grab.pose.scale * shrink;
   return {
     scale,
-    x: safeFinite(
-      safeFinite(grab.pose.x) + safeFinite(dx) + safeFinite(grab.anchorX) * (1 - shrink),
-    ),
-    y: safeFinite(
-      safeFinite(grab.pose.y) + safeFinite(dy) + safeFinite(grab.anchorY) * (1 - shrink),
-    ),
+    x: grab.pose.x + dx + grab.anchorX * (1 - shrink),
+    y: grab.pose.y + dy + grab.anchorY * (1 - shrink),
   };
 }
 
@@ -295,24 +217,19 @@ export function dismissDragPose(
   height: number,
   baseScrim = 1,
 ): { pose: PanState; scrim: number } {
-  const scrimScale = safeUnit(baseScrim, 1);
-  const safeDy = safeFinite(dy);
-  if (safeDy >= 0) {
+  const scrimScale = clampUnit(baseScrim);
+  if (dy >= 0) {
     return {
-      pose: swipeDismissPose(grab, dx, safeDy, height),
-      scrim: safeUnit(scrimScale * (1 - swipeProgress(safeDy, height))),
+      pose: swipeDismissPose(grab, dx, dy, height),
+      scrim: clampUnit(scrimScale * (1 - swipeProgress(dy, height))),
     };
   }
   const dampedY = -rubberband(
-    -safeDy,
-    safeMin(height * UPWARD_RUBBERBAND_RATIO, UPWARD_RUBBERBAND_MIN_PX),
+    -dy,
+    Math.max(UPWARD_RUBBERBAND_MIN_PX, height * UPWARD_RUBBERBAND_RATIO),
   );
   return {
-    pose: {
-      scale: safeNonNeg(grab.pose.scale, 1),
-      x: safeFinite(safeFinite(grab.pose.x) + safeFinite(dx)),
-      y: safeFinite(safeFinite(grab.pose.y) + dampedY),
-    },
+    pose: { scale: grab.pose.scale, x: grab.pose.x + dx, y: grab.pose.y + dampedY },
     scrim: scrimScale,
   };
 }
@@ -322,26 +239,21 @@ export function shouldDismissLightboxDrag(
   vyPxPerSec: number,
   viewportHeight: number,
 ): boolean {
-  if (!Number.isFinite(dy) || !Number.isFinite(vyPxPerSec)) return false;
   if (dy <= 0 || vyPxPerSec < -DISMISS_REVERSE_VELOCITY_PX_S) return false;
-  const scaled = Number.isFinite(viewportHeight)
-    ? viewportHeight * DISMISS_DRAG_RATIO
-    : DISMISS_DRAG_MAX_THRESHOLD_PX;
   const threshold = Math.max(
     DISMISS_DRAG_MIN_THRESHOLD_PX,
-    Math.min(DISMISS_DRAG_MAX_THRESHOLD_PX, scaled),
+    Math.min(DISMISS_DRAG_MAX_THRESHOLD_PX, viewportHeight * DISMISS_DRAG_RATIO),
   );
   if (dy >= threshold) return true;
   return dy > DISMISS_DRAG_MIN_PX && projectMomentum(dy, vyPxPerSec) >= threshold;
 }
 
 export function carouselStride(width: number): number {
-  return safeMin(width, 1) + CAROUSEL_GAP_PX;
+  return Math.max(1, width) + CAROUSEL_GAP_PX;
 }
 
 function carouselRubberbandDimension(stride: number): number {
-  const safeStride = safeMin(stride, 1);
-  return Math.max(1, Math.min(safeStride * CAROUSEL_RUBBERBAND_RATIO, CAROUSEL_RUBBERBAND_MAX_PX));
+  return Math.max(1, Math.min(stride * CAROUSEL_RUBBERBAND_RATIO, CAROUSEL_RUBBERBAND_MAX_PX));
 }
 
 export function carouselOffset(
@@ -350,12 +262,10 @@ export function carouselOffset(
   count: number,
   stride: number,
 ): number {
-  if (!Number.isFinite(rawDx)) return 0;
   const dim = carouselRubberbandDimension(stride);
-  if (!Number.isFinite(count) || count <= 1) return rubberband(rawDx, dim);
-  const idx = safeFinite(index);
-  if (idx <= 0 && rawDx > 0) return rubberband(rawDx, dim);
-  if (idx >= count - 1 && rawDx < 0) return -rubberband(-rawDx, dim);
+  if (count <= 1) return rubberband(rawDx, dim);
+  if (index <= 0 && rawDx > 0) return rubberband(rawDx, dim);
+  if (index >= count - 1 && rawDx < 0) return -rubberband(-rawDx, dim);
   return rawDx;
 }
 
@@ -365,11 +275,8 @@ export function invertCarouselOffset(
   count: number,
   stride: number,
 ): number {
-  if (!Number.isFinite(displayedOffset)) return 0;
-  const idx = safeFinite(index);
-  const safeCount = Number.isFinite(count) ? count : 0;
-  const inLeftBound = (safeCount <= 1 || idx <= 0) && displayedOffset > 0;
-  const inRightBound = (safeCount <= 1 || idx >= safeCount - 1) && displayedOffset < 0;
+  const inLeftBound = (count <= 1 || index <= 0) && displayedOffset > 0;
+  const inRightBound = (count <= 1 || index >= count - 1) && displayedOffset < 0;
   if (!inLeftBound && !inRightBound) return displayedOffset;
   return invertRubberband(displayedOffset, carouselRubberbandDimension(stride));
 }
@@ -381,12 +288,8 @@ export function carouselBoundaryVelocity(
   count: number,
   stride: number,
 ): number {
-  if (!Number.isFinite(vxPxPerSec)) return 0;
-  if (!Number.isFinite(rawDx)) return vxPxPerSec;
-  const idx = safeFinite(index);
-  const safeCount = Number.isFinite(count) ? count : 0;
-  const pushingLeftBound = idx <= 0 && rawDx > 0 && vxPxPerSec > 0;
-  const pushingRightBound = idx >= safeCount - 1 && rawDx < 0 && vxPxPerSec < 0;
+  const pushingLeftBound = index <= 0 && rawDx > 0 && vxPxPerSec > 0;
+  const pushingRightBound = index >= count - 1 && rawDx < 0 && vxPxPerSec < 0;
   if (!pushingLeftBound && !pushingRightBound) return vxPxPerSec;
   return vxPxPerSec * rubberbandSlope(rawDx, carouselRubberbandDimension(stride));
 }
@@ -398,17 +301,7 @@ export function planCarouselSnap(
   index: number,
   count: number,
 ): -1 | 0 | 1 {
-  if (
-    !Number.isFinite(offsetPx) ||
-    !Number.isFinite(vxPxPerSec) ||
-    !Number.isFinite(stridePx) ||
-    !Number.isFinite(index) ||
-    !Number.isFinite(count) ||
-    count <= 1 ||
-    stridePx <= 0
-  ) {
-    return 0;
-  }
+  if (count <= 1 || stridePx <= 0) return 0;
   const threshold = Math.min(stridePx * CAROUSEL_SNAP_RATIO, CAROUSEL_SNAP_MAX_PX);
   const projected = projectMomentum(offsetPx, vxPxPerSec);
   if (projected <= -threshold && index < count - 1 && (offsetPx < 0 || vxPxPerSec < 0)) return 1;
@@ -417,15 +310,12 @@ export function planCarouselSnap(
 }
 
 export function visibleSlideIndices(index: number, count: number): number[] {
-  if (!Number.isFinite(count) || count <= 0) return [];
-  const total = Math.floor(count);
-  if (total <= 0) return [];
-  const raw = Number.isFinite(index) ? Math.trunc(index) : 0;
-  const clamped = Math.max(0, Math.min(total - 1, raw));
+  if (count <= 0) return [];
+  const clamped = Math.max(0, Math.min(count - 1, index));
   const out: number[] = [];
   if (clamped > 0) out.push(clamped - 1);
   out.push(clamped);
-  if (clamped < total - 1) out.push(clamped + 1);
+  if (clamped < count - 1) out.push(clamped + 1);
   return out;
 }
 
@@ -461,11 +351,11 @@ export const ZERO_SPRING_RECT: SpringRectValue = { x: 0, y: 0, w: 0, h: 0, radiu
 
 export function rectFromValues(values: readonly number[]): SpringRectValue {
   return {
-    x: safeFinite(values[0] ?? 0),
-    y: safeFinite(values[1] ?? 0),
-    w: safeNonNeg(values[2] ?? 1, 1),
-    h: safeNonNeg(values[3] ?? 1, 1),
-    radius: safeNonNeg(values[4] ?? 0),
+    x: values[0] ?? 0,
+    y: values[1] ?? 0,
+    w: values[2] ?? 1,
+    h: values[3] ?? 1,
+    radius: values[4] ?? 0,
   };
 }
 
@@ -489,8 +379,8 @@ export function flightFrameFromValues(
     pose,
     clip,
     borderRadius: clip === null ? pose.radius : null,
-    scrim: safeUnit(values[5] ?? 0, 0),
-    opacity: safeUnit(values[6] ?? 1, 1),
+    scrim: clampUnit(values[5] ?? 0),
+    opacity: clampUnit(values[6] ?? 1),
   };
 }
 
@@ -500,7 +390,7 @@ export function flightImgLayerPose(
   useClip: boolean,
 ): Record<string, string> {
   const pose = springRectToPose(rectFromValues(values), target);
-  const opacity = safeUnit(values[6] ?? 1, 1).toFixed(3);
+  const opacity = clampUnit(values[6] ?? 1).toFixed(3);
   return useClip
     ? {
         transform: poseTransform(pose),

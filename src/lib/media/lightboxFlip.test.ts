@@ -139,6 +139,74 @@ describe("SpringRect FLIP geometry", () => {
     );
     expect([moved.w, moved.h, moved.radius]).toEqual([96, 96, 8]);
   });
+
+  it("stays finite across zero-dimension, negative-box, and extreme-aspect boundaries", () => {
+    const pairs: Array<[Size, Rect]> = [
+      [
+        { width: 0, height: 0 },
+        { left: 0, top: 0, width: 0, height: 0 },
+      ],
+      [
+        { width: 0, height: 100 },
+        { left: 0, top: 0, width: 100, height: 100 },
+      ],
+      [
+        { width: 100, height: 0 },
+        { left: 0, top: 0, width: 100, height: 100 },
+      ],
+      [
+        { width: 100, height: 100 },
+        { left: 0, top: 0, width: 0, height: 0 },
+      ],
+      [
+        { width: 100, height: 100 },
+        { left: 10, top: 20, width: -100, height: 200 },
+      ],
+      [
+        { width: 1, height: 100_000 },
+        { left: 0, top: 0, width: 1440, height: 900 },
+      ],
+      [
+        { width: 100_000, height: 1 },
+        { left: 0, top: 0, width: 390, height: 844 },
+      ],
+    ];
+    for (const [natural, box] of pairs) {
+      for (const upscale of [false, true]) {
+        const res = containRect(natural, box, upscale);
+        expect(Number.isFinite(res.left) && Number.isFinite(res.top)).toBe(true);
+        expect(Number.isFinite(res.width) && res.width >= 0).toBe(true);
+        expect(Number.isFinite(res.height) && res.height >= 0).toBe(true);
+      }
+    }
+
+    expect(
+      containRect(
+        { width: 100, height: 100 },
+        { left: 10, top: 20, width: -100, height: 200 },
+        false,
+      ),
+    ).toEqual({ left: 10, top: 120, width: 0, height: 0 });
+    expect(
+      isRectVisible({ left: 0, top: 0, width: 100, height: 100 }, { width: 0, height: 0 }),
+    ).toBe(false);
+
+    const zeroBox: Rect = { left: 0, top: 0, width: 0, height: 0 };
+    const zeroPose = springRectToPose({ x: 0, y: 0, w: 0, h: 0, radius: 0 }, zeroBox);
+    expect(Object.values(zeroPose).every((v) => Number.isFinite(v)) && zeroPose.scale > 0).toBe(
+      true,
+    );
+    const fromZeroScale = transformSpringRect(
+      { x: 0, y: 0, w: 0, h: 0, radius: 4 },
+      { scale: 0, x: 0, y: 0 },
+      { scale: 1, x: 10, y: 20 },
+    );
+    expect(Object.values(fromZeroScale).every((v) => Number.isFinite(v))).toBe(true);
+    expect(swipeProgress(50, 0)).toBe(1);
+    expect(carouselStride(0)).toBe(1 + CAROUSEL_GAP_PX);
+    expect(planCarouselSnap(-100, -500, 0, 0, 3)).toBe(0);
+    expect(visibleSlideIndices(0, 0)).toEqual([]);
+  });
 });
 
 describe("source visibility and concealer", () => {

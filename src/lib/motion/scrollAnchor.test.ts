@@ -884,4 +884,123 @@ describe("scrollAnchor", () => {
     expect([moved.anchor.mode(), moved.pendingRafs()]).toEqual(["reading", 0]);
     moved.anchor.dispose();
   });
+
+  it("stays bounded on zero-height scrollers and keeps predictTop accurate across rapid resize and reading transitions", () => {
+    const empty = makeHarness({ scrollHeight: 0, clientHeight: 0, scrollTop: 0 });
+    expect(empty.anchor.predictTop()).toBe(0);
+    empty.anchor.wheel(-40);
+    empty.anchor.stick();
+    empty.anchor.glide(true);
+    empty.triggerResize();
+    expect([empty.scrollEl.scrollTop, empty.anchor.predictTop(), empty.anchor.mode()]).toEqual([
+      0,
+      0,
+      "follow",
+    ]);
+    expect(empty.lastChange()?.pill ?? false).toBe(false);
+    empty.anchor.dispose();
+    expect(empty.pendingRafs()).toBe(0);
+
+    const h = makeHarness({ scrollHeight: 2400, clientHeight: 500, scrollTop: 1900 });
+    h.flushFrame(16);
+    vi.advanceTimersByTime(600);
+    expect(h.anchor.predictTop()).toBe(1900);
+
+    h.anchor.holdToggle(() => h.setScrollHeight(2600), { isLast: true });
+    expect([h.anchor.mode(), h.scrollEl.scrollTop, h.anchor.predictTop()]).toEqual([
+      "follow",
+      2100,
+      2100,
+    ]);
+
+    h.anchor.wheel(-60);
+    h.scrollEl.scrollTop = 1200;
+    h.scrollEl.emit("scroll");
+    expect([h.anchor.mode(), h.anchor.predictTop()]).toEqual(["reading", 1200]);
+
+    h.anchor.holdToggle(() => h.setScrollHeight(2800), { isLast: true });
+    expect([h.anchor.mode(), h.scrollEl.scrollTop]).toEqual(["reading", 1200]);
+
+    for (const [w, vh] of [
+      [390, 360],
+      [820, 680],
+      [600, 500],
+    ] as const) {
+      h.setClientWidth(w);
+      h.setClientHeight(vh);
+      h.triggerResize();
+      h.scrollEl.emit("scroll");
+      expect(h.anchor.predictTop()).toBe(Math.min(h.scrollEl.scrollTop, 2800 - vh));
+    }
+    expect(h.anchor.mode()).toBe("reading");
+
+    h.anchor.dispose();
+    expect(h.pendingRafs()).toBe(0);
+  });
+
+  it("re-finds a remounted block by data-timeline-key inside holdReadingAnchor when content prepends above", () => {
+    const h = makeHarness({ scrollHeight: 2000, clientHeight: 500, scrollTop: 1500 });
+    h.anchor.dispose();
+
+    const blocks = [
+      { key: "k-0", height: 400, connected: true },
+      { key: "k-1", height: 400, connected: true },
+      { key: "k-2", height: 600, connected: true },
+      { key: "k-3", height: 600, connected: true },
+    ];
+    const blockY = (target: (typeof blocks)[number]) => {
+      let y = 0;
+      for (const b of blocks) {
+        if (b === target) return y;
+        y += b.height;
+      }
+      return y;
+    };
+    const makeChildren = () =>
+      blocks.map((b) => ({
+        get isConnected() {
+          return b.connected;
+        },
+        getAttribute: (attr: string) => (attr === "data-timeline-key" ? b.key : null),
+        getBoundingClientRect: () => {
+          const top = blockY(b) - h.scrollEl.scrollTop;
+          return { top, bottom: top + b.height, height: b.height };
+        },
+      }));
+    let children = makeChildren();
+    (
+      h.scrollEl as unknown as { getBoundingClientRect: () => { top: number } }
+    ).getBoundingClientRect = () => ({ top: 0 });
+    const contentEl = {
+      get children() {
+        return children;
+      },
+    } as unknown as HTMLElement;
+
+    const anchor = bindBottomAnchor({
+      scrollEl: h.scrollEl as unknown as HTMLElement,
+      contentEl,
+      isEnabled: () => true,
+      onChange: () => {},
+    });
+
+    anchor.wheel(-80);
+    h.scrollEl.scrollTop = 900;
+    h.scrollEl.emit("scroll");
+    expect(anchor.mode()).toBe("reading");
+
+    anchor.holdReadingAnchor(() => {
+      blocks.unshift({ key: "k-new", height: 150, connected: true });
+      h.setScrollHeight(2150);
+      const idx = blocks.findIndex((b) => b.key === "k-2");
+      const old = blocks[idx]!;
+      old.connected = false;
+      blocks[idx] = { key: old.key, height: old.height, connected: true };
+      children = makeChildren();
+    });
+
+    expect(anchor.mode()).toBe("reading");
+    expect(h.scrollEl.scrollTop).toBe(1050);
+    anchor.dispose();
+  });
 });

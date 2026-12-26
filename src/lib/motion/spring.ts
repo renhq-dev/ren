@@ -34,98 +34,15 @@ export const REST_UNIT: SpringRest = { restDelta: 0.001, restSpeed: 0.01 };
 export const REST_OVERLAY: SpringRest = { restDelta: 0.015, restSpeed: 0.12 };
 
 const CRITICAL_BAND = 1e-6;
-const MAX_FINITE = Number.MAX_VALUE;
-
-function clampFinite(value: number): number {
-  if (Number.isFinite(value)) return value;
-  if (Number.isNaN(value)) return 0;
-  return value > 0 ? MAX_FINITE : -MAX_FINITE;
-}
-
-function isValidPreset(preset: SpringPreset): boolean {
-  return (
-    Number.isFinite(preset.stiffness) &&
-    Number.isFinite(preset.mass) &&
-    Number.isFinite(preset.damping) &&
-    preset.stiffness > 0 &&
-    preset.mass > 0 &&
-    preset.damping >= 0
-  );
-}
 
 export function dampingRatio(preset: SpringPreset): number {
-  if (!isValidPreset(preset)) return 1;
-  const denom = 2 * Math.sqrt(preset.stiffness) * Math.sqrt(preset.mass);
-  if (!Number.isFinite(denom) || denom <= 0) return 1;
-  const ratio = preset.damping / denom;
-  return Number.isFinite(ratio) ? ratio : MAX_FINITE;
+  if (preset.stiffness <= 0 || preset.mass <= 0) return 1;
+  return preset.damping / (2 * Math.sqrt(preset.stiffness * preset.mass));
 }
 
 export function launchVelocity(preset: SpringPreset, from: number, to: number): number {
-  if (!isValidPreset(preset) || !Number.isFinite(from) || !Number.isFinite(to)) return 0;
-  const w0 = Math.sqrt(preset.stiffness / preset.mass);
-  if (!Number.isFinite(w0)) return 0;
-  const delta = to - from;
-  if (!Number.isFinite(delta)) return clampFinite(delta);
-  return clampFinite(w0 * delta);
-}
-
-function evaluateSpringCore(
-  w0: number,
-  zeta: number,
-  displacement: number,
-  velocity: number,
-  t: number,
-): [displacement: number, velocity: number] {
-  if (Math.abs(zeta - 1) < CRITICAL_BAND) {
-    const decay = Math.exp(-w0 * t);
-    if (decay === 0) return [0, 0];
-    const a = displacement;
-    const b = velocity + w0 * displacement;
-    const poly = a + b * t;
-    const x = decay * poly;
-    const v = decay * (b - w0 * poly);
-    return Number.isFinite(x) && Number.isFinite(v) ? [x, v] : [0, 0];
-  }
-  if (zeta < 1) {
-    const decay = Math.exp(-zeta * w0 * t);
-    if (decay === 0) return [0, 0];
-    const wd = w0 * Math.sqrt(Math.max(0, 1 - zeta * zeta));
-    if (!Number.isFinite(wd) || wd <= 0) return [0, 0];
-    const a = displacement;
-    const b = (velocity + zeta * w0 * displacement) / wd;
-    const angle = wd * t;
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    const x = decay * (a * cos + b * sin);
-    const v = decay * ((wd * b - zeta * w0 * a) * cos - (wd * a + zeta * w0 * b) * sin);
-    return Number.isFinite(x) && Number.isFinite(v) ? [x, v] : [0, 0];
-  }
-  const invZeta = 1 / zeta;
-  const root = zeta * Math.sqrt(Math.max(0, 1 - invZeta * invZeta));
-  const sum = zeta + root;
-  const r1 = -w0 / sum;
-  const r2 = -w0 * sum;
-  if (!Number.isFinite(r1)) return [0, 0];
-  const e1 = Math.exp(r1 * t);
-  if (!Number.isFinite(r2)) {
-    if (e1 === 0) return [0, 0];
-    const x = displacement * e1;
-    const v = r1 * x;
-    return Number.isFinite(x) && Number.isFinite(v) ? [x, v] : [0, 0];
-  }
-  const diff = r2 - r1;
-  if (!Number.isFinite(diff) || diff === 0) return [0, 0];
-  const c2 = (velocity - r1 * displacement) / diff;
-  const c1 = displacement - c2;
-  const e2 = Math.exp(r2 * t);
-  const x1 = e1 === 0 ? 0 : c1 * e1;
-  const x2 = e2 === 0 ? 0 : c2 * e2;
-  const v1 = e1 === 0 ? 0 : r1 * c1 * e1;
-  const v2 = e2 === 0 ? 0 : r2 * c2 * e2;
-  const x = x1 + x2;
-  const v = v1 + v2;
-  return Number.isFinite(x) && Number.isFinite(v) ? [x, v] : [0, 0];
+  if (preset.stiffness <= 0 || preset.mass <= 0) return 0;
+  return Math.sqrt(preset.stiffness / preset.mass) * (to - from);
 }
 
 export function evaluateSpring(
@@ -134,21 +51,41 @@ export function evaluateSpring(
   velocity: number,
   t: number,
 ): [displacement: number, velocity: number] {
-  if (!isValidPreset(preset) || !Number.isFinite(displacement) || !Number.isFinite(velocity)) {
-    return [0, 0];
-  }
-  if (Number.isNaN(t)) return [0, 0];
+  if (preset.stiffness <= 0 || preset.mass <= 0) return [0, 0];
   if (t <= 0) return [displacement, velocity];
   if (!Number.isFinite(t)) return [0, 0];
   const w0 = Math.sqrt(preset.stiffness / preset.mass);
-  if (!Number.isFinite(w0) || w0 <= 0) return [0, 0];
   const zeta = dampingRatio(preset);
-  const scale = Math.max(Math.abs(displacement), Math.abs(velocity));
-  if (scale > 1e100) {
-    const [sx, sv] = evaluateSpringCore(w0, zeta, displacement / scale, velocity / scale, t);
-    return [clampFinite(sx * scale), clampFinite(sv * scale)];
+  if (Math.abs(zeta - 1) < CRITICAL_BAND) {
+    const decay = Math.exp(-w0 * t);
+    if (decay === 0) return [0, 0];
+    const a = displacement;
+    const b = velocity + w0 * displacement;
+    const poly = a + b * t;
+    return [decay * poly, decay * (b - w0 * poly)];
   }
-  return evaluateSpringCore(w0, zeta, displacement, velocity, t);
+  if (zeta < 1) {
+    const decay = Math.exp(-zeta * w0 * t);
+    if (decay === 0) return [0, 0];
+    const wd = w0 * Math.sqrt(1 - zeta * zeta);
+    const a = displacement;
+    const b = (velocity + zeta * w0 * displacement) / wd;
+    const cos = Math.cos(wd * t);
+    const sin = Math.sin(wd * t);
+    return [
+      decay * (a * cos + b * sin),
+      decay * ((wd * b - zeta * w0 * a) * cos - (wd * a + zeta * w0 * b) * sin),
+    ];
+  }
+  const root = Math.sqrt(zeta * zeta - 1);
+  const sum = zeta + root;
+  const r1 = -w0 / sum;
+  const r2 = -w0 * sum;
+  const c2 = (velocity - r1 * displacement) / (r2 - r1);
+  const c1 = displacement - c2;
+  const e1 = Math.exp(r1 * t);
+  const e2 = Math.exp(r2 * t);
+  return [c1 * e1 + c2 * e2, r1 * c1 * e1 + r2 * c2 * e2];
 }
 
 const SETTLE_STEP_SEC = 1 / 120;
@@ -160,19 +97,9 @@ export function settleMs(
   velocity: number,
   rest: SpringRest = REST_PX,
 ): number {
-  if (!isValidPreset(preset) || !Number.isFinite(displacement) || !Number.isFinite(velocity)) {
-    return 0;
-  }
-  const restDelta =
-    Number.isFinite(rest.restDelta) && rest.restDelta >= 0 ? rest.restDelta : REST_PX.restDelta;
-  const restSpeed =
-    rest.restSpeed === Number.POSITIVE_INFINITY ||
-    (Number.isFinite(rest.restSpeed) && rest.restSpeed >= 0)
-      ? rest.restSpeed
-      : REST_PX.restSpeed;
   for (let t = 0; t * 1000 < SETTLE_LIMIT_MS; t += SETTLE_STEP_SEC) {
     const [x, v] = evaluateSpring(preset, displacement, velocity, t);
-    if (Math.abs(x) <= restDelta && Math.abs(v) <= restSpeed) return Math.round(t * 1000);
+    if (Math.abs(x) <= rest.restDelta && Math.abs(v) <= rest.restSpeed) return Math.round(t * 1000);
   }
   return SETTLE_LIMIT_MS;
 }
@@ -210,11 +137,10 @@ export class VelocityTracker {
   private readonly windowMs: number;
 
   constructor(windowMs = VELOCITY_WINDOW_MS) {
-    this.windowMs = Number.isFinite(windowMs) && windowMs > 0 ? windowMs : VELOCITY_WINDOW_MS;
+    this.windowMs = windowMs > 0 ? windowMs : VELOCITY_WINDOW_MS;
   }
 
   add(x: number, y = 0, timeMs = performance.now()): void {
-    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(timeMs)) return;
     const last = this.samples.at(-1);
     if (last && timeMs < last.t) this.samples = [];
     if (timeMs === last?.t) this.samples.pop();
@@ -234,7 +160,6 @@ export class VelocityTracker {
   private resolveWindow(nowMs?: number): { first: Sample; last: Sample; dt: number } | null {
     const last = this.samples.at(-1);
     if (!last) return null;
-    if (nowMs !== undefined && !Number.isFinite(nowMs)) return null;
     const now = nowMs ?? last.t;
     const cutoff = now - this.windowMs;
     if (last.t < cutoff) return null;
@@ -252,24 +177,25 @@ export class VelocityTracker {
       first = prev;
     }
     const dt = last.t - first.t;
-    if (!Number.isFinite(dt) || dt <= 0) return null;
+    if (dt <= 0) return null;
     return { first, last, dt };
   }
 
   velocity(nowMs?: number): Velocity {
     const span = this.resolveWindow(nowMs);
     if (!span) return { vx: 0, vy: 0 };
-    const vx = ((span.last.x - span.first.x) / span.dt) * 1000;
-    const vy = ((span.last.y - span.first.y) / span.dt) * 1000;
-    return { vx: clampFinite(vx), vy: clampFinite(vy) };
+    return {
+      vx: ((span.last.x - span.first.x) / span.dt) * 1000,
+      vy: ((span.last.y - span.first.y) / span.dt) * 1000,
+    };
   }
 
   displacement(nowMs?: number): Displacement {
     const span = this.resolveWindow(nowMs);
     if (!span) return { dx: 0, dy: 0 };
     return {
-      dx: clampFinite(span.last.x - span.first.x),
-      dy: clampFinite(span.last.y - span.first.y),
+      dx: span.last.x - span.first.x,
+      dy: span.last.y - span.first.y,
     };
   }
 
@@ -285,17 +211,8 @@ export function projectMomentum(
   velocityPxPerSec: number,
   decelerationRate = DECELERATION_NORMAL,
 ): number {
-  if (!Number.isFinite(position)) return 0;
-  if (
-    !Number.isFinite(velocityPxPerSec) ||
-    !Number.isFinite(decelerationRate) ||
-    decelerationRate <= 0 ||
-    decelerationRate >= 1
-  ) {
-    return position;
-  }
-  const travel = ((velocityPxPerSec / 1000) * decelerationRate) / (1 - decelerationRate);
-  return clampFinite(position + travel);
+  if (decelerationRate <= 0 || decelerationRate >= 1) return position;
+  return position + ((velocityPxPerSec / 1000) * decelerationRate) / (1 - decelerationRate);
 }
 
 const FRAME_SEC = 1 / 120;
@@ -363,8 +280,7 @@ const animatable = (el: SpringAnimatable | undefined): el is SpringAnimatable =>
 
 export function animateSpring(options: WaapiSpringOptions): WaapiSpringHandle {
   const preset = options.preset ?? SPRING_UI;
-  const rawRate = options.playbackRate ?? 1;
-  const playbackRate = Number.isFinite(rawRate) && rawRate > 0 ? rawRate : 1;
+  const playbackRate = options.playbackRate && options.playbackRate > 0 ? options.playbackRate : 1;
   const channels = options.channels.map((c) => ({
     from: c.from,
     to: c.to,

@@ -363,4 +363,52 @@ describe("createDialogBackdropCoordinator", () => {
     expect(coordinator.getElement()).toBeNull();
     expect(coordinator.getPhase()).toBe("idle");
   });
+
+  it("honors coordinator prefersReducedMotion overrides in both directions", () => {
+    const reduced = setup({ reducedMotion: true });
+    const entry = reduced.coordinator.register({
+      sheet: () => false,
+      motion: () => undefined,
+      onDismiss: () => {},
+      canDismissOnScrim: () => true,
+    });
+    entry.syncOpen(true);
+    entry.syncState(reduced.makeState());
+    expect(reduced.coordinator.getPhase()).toBe("open");
+
+    entry.syncOpen(false);
+    entry.syncState(reduced.makeState({ isOpen: false, visualOpen: false }));
+    expect(reduced.coordinator.getPhase()).toBe("holding-zero-exit");
+    reduced.flushMicrotasks();
+    expect(reduced.coordinator.getPhase()).toBe("idle");
+    expect(reduced.connected.size).toBe(0);
+    entry.dispose();
+
+    vi.stubGlobal("window", {
+      matchMedia: () => ({ matches: true }),
+    });
+    try {
+      const animated = setup({ reducedMotion: false });
+      const animEntry = animated.coordinator.register({
+        sheet: () => false,
+        motion: () => undefined,
+        onDismiss: () => {},
+        canDismissOnScrim: () => true,
+      });
+      animEntry.syncOpen(true);
+      animEntry.syncState(animated.makeState());
+      const el = animated.coordinator.getElement() as unknown as FakeBackdropElement;
+      for (const anim of Array.from(el.anims.running)) anim.finish();
+
+      animEntry.syncOpen(false);
+      animEntry.syncState(animated.makeState({ isOpen: false, visualOpen: false }));
+      expect(animated.coordinator.getPhase()).toBe("exiting");
+      expect(el.anims.running.size).toBe(1);
+      for (const anim of Array.from(el.anims.running)) anim.finish();
+      expect(animated.coordinator.getPhase()).toBe("idle");
+      animEntry.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
