@@ -673,8 +673,12 @@ describe("pointerDrag and axisDrag state-machine fuzz", () => {
   it("fuzzes bindAxisDrag across pointer/cancel/blur/lostpointercapture/multi-pointer/stop sequences with zero leaked state", async () => {
     vi.useFakeTimers();
     let totalSteps = 0;
+    const axisSeeds = [
+      ...Array.from({ length: 25 }, (_, i) => 0x59a1_2001 + i * 4093),
+      0x59a1_3a1e,
+    ];
 
-    for (const seed of Array.from({ length: 25 }, (_, i) => 0x59a1_2001 + i * 4093)) {
+    for (const seed of axisSeeds) {
       await runSeeded("axisDrag", seed, (rng) => {
         DragNodeStub.activeAnimations.clear();
         FakeMutationObserver.active.clear();
@@ -797,11 +801,17 @@ describe("pointerDrag and axisDrag state-machine fuzz", () => {
             const stepCtx = `seed=${seed} axisStep=${step}`;
             const roll = rng.int(100);
             if (roll < 22) {
-              activePid = rng.pick([1, 2, 3]);
+              const nextPid = rng.pick([1, 2, 3]);
+              const isPrimary = rng.bool(0.8);
               firePointer(hostEl, "pointerdown", 40, 200, {
-                pointerId: activePid,
-                isPrimary: rng.bool(0.8),
+                pointerId: nextPid,
+                isPrimary,
               });
+              if (hostEl.capturedPointer !== null) {
+                activePid = hostEl.capturedPointer;
+              } else if (isPrimary || !control.isHolding()) {
+                activePid = nextPid;
+              }
             } else if (roll < 46) {
               const x = 40 + rng.int(260) - 40;
               const y = 200 + rng.int(120) - 60;
@@ -809,15 +819,22 @@ describe("pointerDrag and axisDrag state-machine fuzz", () => {
                 pointerId: rng.bool(0.8) ? activePid : activePid + 1,
               });
             } else if (roll < 60) {
+              const endPid = hostEl.capturedPointer ?? activePid;
               stopInComplete = rng.bool(0.2);
-              firePointer(win, "pointerup", 220, 200, { pointerId: activePid });
+              firePointer(win, "pointerup", 220, 200, { pointerId: endPid });
               stopInComplete = false;
               assertNotHolding(`${stepCtx} pointerup`);
             } else if (roll < 70) {
-              firePointer(win, "pointercancel", 120, 200, { pointerId: activePid });
-              assertNotHolding(`${stepCtx} pointercancel`);
+              const cancelPid = rng.bool(0.8)
+                ? (hostEl.capturedPointer ?? activePid)
+                : activePid + 10;
+              const matchesCaptured =
+                hostEl.capturedPointer === null || cancelPid === hostEl.capturedPointer;
+              firePointer(win, "pointercancel", 120, 200, { pointerId: cancelPid });
+              if (matchesCaptured) assertNotHolding(`${stepCtx} pointercancel`);
             } else if (roll < 78) {
-              firePointer(hostEl, "lostpointercapture", 120, 200, { pointerId: activePid });
+              const lostPid = hostEl.capturedPointer ?? activePid;
+              firePointer(hostEl, "lostpointercapture", 120, 200, { pointerId: lostPid });
               assertNotHolding(`${stepCtx} lostpointercapture`);
             } else if (roll < 84) {
               if (rng.bool(0.5)) {
@@ -872,7 +889,7 @@ describe("pointerDrag and axisDrag state-machine fuzz", () => {
         assertInvariant(frames.size === 0, finalCtx, `leaked ${frames.size} pending rAFs`);
       });
     }
-    expect(totalSteps).toBe(25 * 36);
+    expect(totalSteps).toBe(axisSeeds.length * 36);
   });
 
   it("pins regressions for NaN spring/autoscroll, newline CSS selector breakout, and re-entrant drag disposal", () => {
@@ -891,6 +908,16 @@ describe("pointerDrag and axisDrag state-machine fuzz", () => {
     expect(largeTarget.isAtRest()).toBe(true);
     expect(largeTarget.value).toBe(1e16);
     expect(largeTarget.velocity).toBe(0);
+
+    const retargeted = new Spring(0);
+    retargeted.setTarget(1e16);
+    retargeted.setTarget(1);
+    for (let i = 0; i < 600 && !retargeted.isAtRest(); i++) {
+      retargeted.step(1 / 60);
+    }
+    expect(retargeted.isAtRest()).toBe(true);
+    expect(retargeted.value).toBe(1);
+    expect(retargeted.velocity).toBe(0);
 
     expect(
       computeAutoScrollVelocity(

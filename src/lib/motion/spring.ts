@@ -230,10 +230,16 @@ export class Spring {
     if (Number.isFinite(target)) {
       const prevTarget = this.target;
       const curOffset = this.currentOffset();
-      const nextOffset =
-        this.value === this.syncedValue && Number.isFinite(prevTarget - target + curOffset)
-          ? prevTarget - target + curOffset
-          : this.value - target;
+      let nextOffset: number;
+      if (this.value !== this.syncedValue) {
+        nextOffset = this.value - target;
+      } else {
+        const byDelta = prevTarget - target + curOffset;
+        const byValue = prevTarget + curOffset - target;
+        const preferred =
+          Math.abs(prevTarget - target) <= Math.abs(prevTarget + curOffset) ? byDelta : byValue;
+        nextOffset = Number.isFinite(preferred) ? preferred : this.value - target;
+      }
       this.target = target;
       this.offset = nextOffset;
       this.syncedValue = this.value;
@@ -269,7 +275,11 @@ export class Spring {
       return;
     }
     if (!Number.isFinite(this.velocity)) this.velocity = 0;
-    const delta = this.currentOffset();
+    let delta = this.currentOffset();
+    if (delta === 0 && this.value !== this.target) {
+      delta = this.value - this.target;
+      this.offset = delta;
+    }
     if ((delta === 0 && this.velocity === 0) || dtSec <= 0) return;
     if (!Number.isFinite(dtSec) || !Number.isFinite(delta)) {
       this.snap(this.target);
