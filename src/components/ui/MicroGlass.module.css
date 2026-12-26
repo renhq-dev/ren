@@ -13,9 +13,9 @@
 
   .backdrop {
     position: absolute;
-    inset: 0;
+    inset: -1px;
     z-index: -2;
-    border-radius: calc(var(--radius-sm) - 1px);
+    border-radius: inherit;
     corner-shape: inherit;
     background: var(--glass-smoked-bg);
     -webkit-backdrop-filter: var(--glass-micro-blur);

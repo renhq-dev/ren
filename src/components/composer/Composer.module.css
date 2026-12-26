@@ -73,7 +73,7 @@
   flex-direction: column;
   padding: var(--pad-card-frame);
   z-index: var(--z-raised);
-  border: 1px solid var(--glass-edge);
+  border: 1px solid transparent;
   border-radius: var(--radius-composer);
   corner-shape: var(--corner-shape, round);
   box-shadow: var(--shadow-seated-drop);
@@ -104,10 +104,10 @@
 
 .cardGlass {
   position: absolute;
-  inset: 0;
+  inset: -1px;
   z-index: -2;
-  border-radius: calc(var(--radius-composer) - 1px);
-  corner-shape: var(--corner-shape, round);
+  border-radius: inherit;
+  corner-shape: inherit;
   background: var(--glass-bar-bg);
   -webkit-backdrop-filter: var(--glass-bar-blur);
   backdrop-filter: var(--glass-bar-blur);
@@ -117,9 +117,10 @@
 .card::before {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: -1px;
   z-index: -1;
-  border-radius: calc(var(--radius-composer) - 1px);
+  border: 1px solid var(--glass-edge);
+  border-radius: inherit;
   corner-shape: inherit;
   box-shadow: var(--glass-bevel);
   pointer-events: none;
@@ -129,8 +130,8 @@
   cursor: default;
 }
 
-.card:not(.cardDisabled):focus-within,
-.card:not(.cardDisabled, [data-dictation], .cardDropActive):has(.inputField:focus-visible) {
+.card:not(.cardDisabled):focus-within::before,
+.card:not(.cardDisabled, [data-dictation], .cardDropActive):has(.inputField:focus-visible)::before {
   border-color: var(--glass-border-focus);
 }
 
@@ -145,17 +146,17 @@
 
 .card[data-dictation],
 .card[data-dictation]:focus-within {
-  border-color: var(--accent-border-strong);
   box-shadow: var(--shadow-floating-drop);
 }
 
 .card[data-dictation]::before,
 .card[data-dictation]:focus-within::before {
+  border-color: var(--accent-border-strong);
   box-shadow: var(--glass-bevel);
 }
 
-.card.cardDropActive,
-.card.cardDropActive:focus-within {
+.card.cardDropActive::before,
+.card.cardDropActive:focus-within::before {
   border-color: var(--accent);
 }
 

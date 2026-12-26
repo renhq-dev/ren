@@ -101,11 +101,51 @@ export function createTimelineStatusArrival(options: {
   };
 }
 
+export function isExcludedTopOverlay(el: HTMLElement, scope: HTMLElement): boolean {
+  for (let cur: HTMLElement | null = el; cur && cur !== scope; cur = cur.parentElement) {
+    if (
+      cur.hasAttribute("inert") ||
+      cur.hasAttribute("data-worktree-setup-inline") ||
+      cur.hasAttribute("data-offstage")
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function measureSetupBannerBottom(scrollEl: HTMLElement): number {
+  const scrollRect = scrollEl.getBoundingClientRect();
+  let covered = scrollRect.top;
+  const scope = scrollEl.closest("main") ?? scrollEl.parentElement;
+  if (!scope) return covered;
+  for (const el of scope.querySelectorAll<HTMLElement>("[data-worktree-setup]:not([inert])")) {
+    if (isExcludedTopOverlay(el, scope)) continue;
+    const rect = el.getBoundingClientRect();
+    const parent = el.parentElement;
+    const parentRect = parent?.getBoundingClientRect();
+    const layoutBottom =
+      el.offsetHeight > 0 && el.offsetParent === parent && parentRect
+        ? parentRect.top + el.offsetTop + el.offsetHeight
+        : rect.bottom;
+    const bottom = Math.max(rect.bottom, layoutBottom);
+    if (
+      (rect.height > 0 || el.offsetHeight > 0) &&
+      bottom > covered &&
+      (scrollRect.height <= 0 || rect.top < scrollRect.bottom)
+    ) {
+      covered = Math.max(covered, bottom);
+    }
+  }
+  return covered;
+}
+
 export function createTopOverlayInset(options: {
   scrollEl: () => HTMLDivElement | undefined;
   overlayLayerEl: () => HTMLDivElement | undefined;
   bottomInset: Accessor<number>;
   measureBottom: (scrollEl: HTMLElement) => number;
+  onSync?: (scrollEl: HTMLDivElement, maxCap: number | null) => void;
   onMountScroll?: () => void;
 }): Accessor<number> {
   const [topOverlayInset, setTopOverlayInset] = createSignal(0);
@@ -116,24 +156,25 @@ export function createTopOverlayInset(options: {
   onMount(() => {
     options.onMountScroll?.();
     const scrollEl = options.scrollEl();
-    const scope = scrollEl?.closest("main") ?? scrollEl?.parentElement;
-    if (!scrollEl || !scope) return;
+    if (!scrollEl) return;
+    let disposed = false;
+    let mainBound = false;
     const observed = new Set<HTMLElement>();
     const observedBranches = new WeakSet<Element>();
+    const resolveScope = () => scrollEl.closest("main") ?? scrollEl.parentElement;
     const syncTopOverlays = () => {
+      if (disposed) return;
       const covered = options.measureBottom(scrollEl);
       const scrollRect = scrollEl.getBoundingClientRect();
       const raw = Math.max(0, Math.ceil(covered - scrollRect.top));
       const maxCap =
         scrollEl.clientHeight > 0
           ? Math.max(0, scrollEl.clientHeight - options.bottomInset() - 48)
-          : raw;
-      setTopOverlayInset(Math.min(raw, maxCap));
+          : null;
+      setTopOverlayInset(maxCap !== null ? Math.min(raw, maxCap) : raw);
+      options.onSync?.(scrollEl, maxCap);
     };
     syncTopOverlaysRef = syncTopOverlays;
-    const resizeObserver =
-      typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncTopOverlays) : null;
-    resizeObserver?.observe(scrollEl);
     const observeBranch = (el: Element) => {
       if (!mo || observedBranches.has(el) || el === scrollEl || el.contains(scrollEl)) return;
       observedBranches.add(el);
@@ -144,7 +185,7 @@ export function createTopOverlayInset(options: {
         attributeFilter: ["inert", "data-worktree-setup", "data-floating-notice"],
       });
     };
-    const observeAncestors = () => {
+    const observeAncestors = (scope: HTMLElement) => {
       for (
         let cur: HTMLElement | null = scrollEl.parentElement;
         cur;
@@ -152,7 +193,21 @@ export function createTopOverlayInset(options: {
       ) {
         if (mo && !observedBranches.has(cur)) {
           observedBranches.add(cur);
-          mo.observe(cur, { childList: true });
+          if (cur === scope) {
+            mo.observe(cur, {
+              childList: true,
+              attributes: true,
+              attributeFilter: [
+                "data-top-bar",
+                "data-top-bar-title",
+                "data-notice-below-bar",
+                "data-search-open",
+                "data-setup-banner",
+              ],
+            });
+          } else {
+            mo.observe(cur, { childList: true });
+          }
         }
         for (const child of cur.children) observeBranch(child);
       }
@@ -160,13 +215,17 @@ export function createTopOverlayInset(options: {
       if (overlayLayerEl) observeBranch(overlayLayerEl);
     };
     const rebind = () => {
-      observeAncestors();
+      if (disposed) return;
+      const scope = resolveScope();
+      if (!scope) return;
+      if (scope.tagName === "MAIN") mainBound = true;
+      observeAncestors(scope);
       const current = new Set(
         Array.from(
           scope.querySelectorAll<HTMLElement>(
             "[data-worktree-setup]:not([inert]), [data-floating-notice]:not([inert])",
           ),
-        ).filter((el) => !el.closest("[data-worktree-setup-inline], [data-offstage], [inert]")),
+        ).filter((el) => !isExcludedTopOverlay(el, scope)),
       );
       for (const el of observed) {
         if (!current.has(el)) {
@@ -182,9 +241,19 @@ export function createTopOverlayInset(options: {
       }
       syncTopOverlays();
     };
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            if (!mainBound && scrollEl.closest("main")) rebind();
+            else syncTopOverlays();
+          })
+        : null;
+    resizeObserver?.observe(scrollEl);
     const mo = typeof MutationObserver !== "undefined" ? new MutationObserver(rebind) : null;
     rebind();
+    if (!scrollEl.closest("main")) queueMicrotask(rebind);
     onCleanup(() => {
+      disposed = true;
       syncTopOverlaysRef = undefined;
       resizeObserver?.disconnect();
       mo?.disconnect();

@@ -595,4 +595,194 @@ describe("Timeline bottom space and node stability", () => {
     );
     main.remove();
   });
+
+  it("sets --timeline-setup-pad for active WorktreeSetupBanner, ignores notices and inline/inert banners, and holds reading/bottom scroll anchors", async () => {
+    const main = document.createElement("main");
+    const inner = document.createElement("div");
+    const timelineSlot = document.createElement("div");
+    inner.append(timelineSlot);
+    main.append(inner);
+    document.body.append(main);
+
+    const client = makeClient(() => [
+      { type: "user_message", text: "First prompt", messageId: "u1" },
+      { type: "assistant_message", text: "Reply", messageId: "a1" },
+    ]);
+    dispose = render(
+      () => (
+        <Timeline
+          client={client}
+          threadId="t-setup"
+          thread={{ status: "idle" } as RenAgent}
+          connState="connected"
+          bottomInset={108}
+          searchOpen={false}
+          onCloseSearch={() => {}}
+          isMobile={false}
+          refresh={null}
+          historyDiverged={false}
+          onDismissHistoryDiverged={() => {}}
+          onRewind={() => Promise.resolve()}
+          onFork={() => Promise.resolve()}
+        />
+      ),
+      timelineSlot,
+    );
+    await vi.waitFor(() => expect(timelineSlot.textContent).toContain("Reply"));
+
+    const scroll = timelineSlot.querySelector<HTMLDivElement>("[data-timeline-scroll]")!;
+    const baseScrollHeight = 1600;
+    Object.defineProperty(scroll, "clientHeight", { configurable: true, value: 600 });
+    Object.defineProperty(scroll, "scrollHeight", {
+      configurable: true,
+      get: () => {
+        const pad = Number.parseInt(
+          scroll.style.getPropertyValue("--timeline-setup-pad") || "0",
+          10,
+        );
+        return baseScrollHeight + Math.max(0, pad - 54);
+      },
+    });
+    vi.spyOn(scroll, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 800, 600));
+
+    const notice = document.createElement("div");
+    notice.setAttribute("data-floating-notice", "");
+    vi.spyOn(notice, "getBoundingClientRect").mockReturnValue(new DOMRect(40, 54, 300, 40));
+    inner.append(notice);
+    await vi.waitFor(() =>
+      expect(scroll.style.getPropertyValue("--timeline-scroll-pad-top")).toContain("94px"),
+    );
+    expect(scroll.style.getPropertyValue("--timeline-setup-pad")).toBe("");
+
+    const inlineWrap = document.createElement("div");
+    inlineWrap.setAttribute("data-worktree-setup-inline", "");
+    const inlineBanner = document.createElement("div");
+    inlineBanner.setAttribute("data-worktree-setup", "running");
+    vi.spyOn(inlineBanner, "getBoundingClientRect").mockReturnValue(new DOMRect(40, 54, 420, 40));
+    inlineWrap.append(inlineBanner);
+    inner.append(inlineWrap);
+    await Promise.resolve();
+    expect(scroll.style.getPropertyValue("--timeline-setup-pad")).toBe("");
+
+    scroll.scrollTop = scroll.scrollHeight - scroll.clientHeight;
+    let bannerTop = 54;
+    const bannerWrap = document.createElement("div");
+    const banner = document.createElement("div");
+    banner.setAttribute("data-worktree-setup", "running");
+    vi.spyOn(banner, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(40, bannerTop, 420, 40),
+    );
+    bannerWrap.append(banner);
+    inner.append(bannerWrap);
+
+    await vi.waitFor(() =>
+      expect(scroll.style.getPropertyValue("--timeline-setup-pad")).toBe("94px"),
+    );
+    expect(scroll.scrollTop).toBe(scroll.scrollHeight - scroll.clientHeight);
+
+    bannerTop = 104;
+    main.setAttribute("data-search-open", "");
+    await vi.waitFor(() =>
+      expect(scroll.style.getPropertyValue("--timeline-setup-pad")).toBe("144px"),
+    );
+    expect(scroll.scrollTop).toBe(scroll.scrollHeight - scroll.clientHeight);
+
+    scroll.scrollTop = 300;
+    scroll.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, bubbles: true }));
+    scroll.dispatchEvent(new Event("scroll"));
+    banner.setAttribute("inert", "");
+    await vi.waitFor(() => expect(scroll.style.getPropertyValue("--timeline-setup-pad")).toBe(""));
+    expect(scroll.scrollTop).toBe(210);
+
+    main.remove();
+  });
+
+  it("never applies --timeline-setup-pad to embedded timelines", async () => {
+    const main = document.createElement("main");
+    const banner = document.createElement("div");
+    banner.setAttribute("data-worktree-setup", "running");
+    vi.spyOn(banner, "getBoundingClientRect").mockReturnValue(new DOMRect(40, 54, 420, 40));
+    const slot = document.createElement("div");
+    main.append(banner, slot);
+    document.body.append(main);
+
+    const client = makeClient(() => [{ type: "user_message", text: "Embedded", messageId: "u1" }]);
+    dispose = render(
+      () => (
+        <Timeline
+          embedded
+          client={client}
+          threadId="t-emb"
+          thread={{ status: "idle" } as RenAgent}
+          connState="connected"
+          bottomInset={0}
+          searchOpen={false}
+          onCloseSearch={() => {}}
+          isMobile={false}
+          refresh={null}
+          historyDiverged={false}
+          onDismissHistoryDiverged={() => {}}
+          onRewind={() => Promise.resolve()}
+          onFork={() => Promise.resolve()}
+        />
+      ),
+      slot,
+    );
+    await vi.waitFor(() => expect(slot.textContent).toContain("Embedded"));
+    const scroll = slot.querySelector<HTMLDivElement>("[data-timeline-scroll]")!;
+    expect(scroll.style.getPropertyValue("--timeline-setup-pad")).toBe("");
+    main.remove();
+  });
+
+  it("rebinds to main when Timeline mounts before attachment and ignores shell/main inert during boot or drawer open", async () => {
+    const shell = document.createElement("div");
+    shell.setAttribute("inert", "");
+    const main = document.createElement("main");
+    main.setAttribute("inert", "");
+    const inner = document.createElement("div");
+    const detachedSlot = document.createElement("div");
+    main.append(inner);
+    shell.append(main);
+    document.body.append(shell);
+
+    const client = makeClient(() => [{ type: "user_message", text: "Cold boot", messageId: "u1" }]);
+    dispose = render(
+      () => (
+        <Timeline
+          client={client}
+          threadId="t-cold"
+          thread={{ status: "idle" } as RenAgent}
+          connState="connected"
+          bottomInset={108}
+          searchOpen={false}
+          onCloseSearch={() => {}}
+          isMobile
+          refresh={null}
+          historyDiverged={false}
+          onDismissHistoryDiverged={() => {}}
+          onRewind={() => Promise.resolve()}
+          onFork={() => Promise.resolve()}
+        />
+      ),
+      detachedSlot,
+    );
+
+    inner.append(detachedSlot);
+    const scroll = detachedSlot.querySelector<HTMLDivElement>("[data-timeline-scroll]")!;
+    Object.defineProperty(scroll, "clientHeight", { configurable: true, value: 844 });
+    vi.spyOn(scroll, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 390, 844));
+
+    const bannerWrap = document.createElement("div");
+    const banner = document.createElement("div");
+    banner.setAttribute("data-worktree-setup", "running");
+    vi.spyOn(banner, "getBoundingClientRect").mockReturnValue(new DOMRect(16, 60, 358, 50));
+    bannerWrap.append(banner);
+    inner.append(bannerWrap);
+
+    await vi.waitFor(() =>
+      expect(scroll.style.getPropertyValue("--timeline-setup-pad")).toBe("110px"),
+    );
+    expect(scroll.style.getPropertyValue("--timeline-scroll-pad-top")).toContain("110px");
+    shell.remove();
+  });
 });

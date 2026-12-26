@@ -6,7 +6,10 @@ import {
   paintSearchHighlights,
 } from "../../lib/timeline/searchHighlight";
 import type { TimelineItem } from "../../lib/timeline/timeline";
-import { bindTimelineSearchEffects } from "../../lib/timeline/timelineEffects";
+import {
+  bindTimelineSearchEffects,
+  isExcludedTopOverlay,
+} from "../../lib/timeline/timelineEffects";
 import {
   buildSearchPattern,
   createTimelineSearch,
@@ -36,11 +39,7 @@ export function measureTopOverlaysBottom(
   const scope = scrollEl.closest("main") ?? scrollEl.parentElement;
   if (!scope) return covered;
   for (const el of scope.querySelectorAll<HTMLElement>(TOP_OVERLAY_SELECTOR)) {
-    if (
-      el === exclude ||
-      exclude?.contains(el) ||
-      el.closest("[data-worktree-setup-inline], [data-offstage], [inert]")
-    ) {
+    if (el === exclude || exclude?.contains(el) || isExcludedTopOverlay(el, scope)) {
       continue;
     }
     const rect = el.getBoundingClientRect();

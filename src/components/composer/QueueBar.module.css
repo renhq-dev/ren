@@ -90,7 +90,7 @@
   position: relative;
   z-index: 0;
   flex-shrink: 0;
-  border: 1px solid var(--glass-edge);
+  border: 1px solid transparent;
   border-radius: var(--radius-lg);
   corner-shape: var(--corner-shape, round);
   box-shadow: var(--shadow-seated-drop);
@@ -155,10 +155,10 @@
 
 .glass {
   position: absolute;
-  inset: 0;
+  inset: -1px;
   z-index: -2;
-  border-radius: calc(var(--radius-lg) - 1px);
-  corner-shape: var(--corner-shape, round);
+  border-radius: inherit;
+  corner-shape: inherit;
   background: var(--glass-queue-bg);
   -webkit-backdrop-filter: var(--glass-smoked-blur);
   backdrop-filter: var(--glass-smoked-blur);
@@ -168,9 +168,10 @@
 .card::before {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: -1px;
   z-index: -1;
-  border-radius: calc(var(--radius-lg) - 1px);
+  border: 1px solid var(--glass-edge);
+  border-radius: inherit;
   corner-shape: inherit;
   box-shadow: var(--glass-bevel);
   pointer-events: none;

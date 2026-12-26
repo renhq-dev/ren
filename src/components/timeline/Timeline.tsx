@@ -52,6 +52,7 @@ import {
   bindTimelineOptimisticConfirm,
   createTimelineStatusArrival,
   createTopOverlayInset,
+  measureSetupBannerBottom,
 } from "../../lib/timeline/timelineEffects";
 import { createTimelineSession } from "../../lib/timeline/timelineSession";
 import {
@@ -480,11 +481,37 @@ export function Timeline(props: TimelineProps) {
   onCleanup(() => props.handleRef?.(null));
 
   let overlayLayerEl: HTMLDivElement | undefined;
+  let appliedSetupPad = 0;
+  const syncSetupPad = (el: HTMLDivElement, maxCap: number | null) => {
+    if (embedded) return;
+    const covered = measureSetupBannerBottom(el);
+    const scrollRect = el.getBoundingClientRect();
+    const raw = Math.max(0, Math.ceil(covered - scrollRect.top));
+    const nextPx = maxCap !== null ? Math.min(raw, maxCap) : raw;
+    if (nextPx === appliedSetupPad) return;
+    appliedSetupPad = nextPx;
+    const apply = () => {
+      if (nextPx > 0) el.style.setProperty("--timeline-setup-pad", `${nextPx}px`);
+      else el.style.removeProperty("--timeline-setup-pad");
+    };
+    if (!untrack(session.ready)) {
+      apply();
+      return;
+    }
+    if (viewport.sessionView.isStuck()) {
+      apply();
+      viewport.sessionView.grace();
+      viewport.sessionView.write();
+      return;
+    }
+    viewport.holdOffset(apply);
+  };
   const topOverlayInset = createTopOverlayInset({
     scrollEl: () => scrollEl,
     overlayLayerEl: () => overlayLayerEl,
     bottomInset: () => props.bottomInset,
     measureBottom: measureTopOverlaysBottom,
+    onSync: syncSetupPad,
     onMountScroll: () => props.scrollRef?.(scrollEl, columnEl),
   });
 
