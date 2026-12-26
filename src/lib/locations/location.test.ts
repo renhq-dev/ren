@@ -60,6 +60,11 @@ describe("location resolver & remote parsing", () => {
       slug: "acme/app",
       url: "https://github.com/acme/app",
     });
+    expect(parseRepoRemote("git@github.com:acme/app.GIT")).toEqual({
+      host: "github",
+      slug: "acme/app",
+      url: "https://github.com/acme/app",
+    });
     expect(parseRepoRemote("https://gitlab.com/org/platform/api.git")).toEqual({
       host: "gitlab",
       slug: "org/platform/api",

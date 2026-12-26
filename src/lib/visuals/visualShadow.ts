@@ -62,17 +62,17 @@ export function detectVisualMode(doc: Document): VisualMode {
   }
   if (doc.querySelector("canvas")) return "interactive";
   for (const el of Array.from(doc.querySelectorAll("*"))) {
+    let attrName: string | null = null;
+    let begin: string | null = null;
+    let end: string | null = null;
     for (const attr of Array.from(el.attributes)) {
-      if (attr.name.toLowerCase().startsWith("on")) return "interactive";
+      const lower = attr.name.toLowerCase();
+      if (lower.startsWith("on")) return "interactive";
+      if (lower === "attributename") attrName = attr.value;
+      else if (lower === "begin") begin = attr.value;
+      else if (lower === "end") end = attr.value;
     }
-    if (
-      isInteractiveSvgAnimation(
-        el.localName,
-        el.getAttribute("attributeName"),
-        el.getAttribute("begin"),
-        el.getAttribute("end"),
-      )
-    ) {
+    if (isInteractiveSvgAnimation(el.localName, attrName, begin, end)) {
       return "interactive";
     }
   }

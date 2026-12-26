@@ -594,12 +594,16 @@ describe("visual Shadow DOM mount", () => {
     expect(sanitizedHostile.css).not.toContain("evil.test");
 
     expect(
-      analyzeVisual(
-        served(
+      detectVisualMode(
+        parse(
           '<math><title><svg><set attributeName="onmouseover" to="javascript:alert(1)"/></svg></title></math>',
         ),
-        TOKEN,
       ),
-    ).toEqual({ mode: "interactive", visual: null });
+    ).toBe("interactive");
+    expect(
+      detectVisualMode(
+        parse('<math><title><svg><set attributeName="opacity" to="1"/></svg></title></math>'),
+      ),
+    ).toBe("static");
   });
 });

@@ -168,10 +168,11 @@ export function parseRepoRemote(
   if (!parsed) return null;
   const host = REPO_HOSTS[parsed.host];
   if (!host) return null;
-  const parts = parsed.path.split("/");
+  const slug = parsed.path.replace(/\.git$/i, "");
+  const parts = slug.split("/");
   if (parts.some((part) => !part)) return null;
   if (host === "github" ? parts.length !== 2 : parts.length < 2) return null;
-  return { host, slug: parsed.path, url: `https://${parsed.host}/${parsed.path}` };
+  return { host, slug, url: `https://${parsed.host}/${slug}` };
 }
 
 function countAheadBehind(git: RenWorkspace["gitRuntime"]): { ahead: number; behind: number } {
