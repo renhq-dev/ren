@@ -403,6 +403,54 @@ mod tests {
     use super::{LAUNCH_BG_RGB, main_window_config};
     use tauri::utils::config::{Color, WindowConfig};
 
+    pub(crate) struct FuzzRng(u64);
+
+    impl FuzzRng {
+        pub(crate) const fn new(seed: u64) -> Self {
+            Self(if seed == 0 {
+                0x9e37_79b9_7f4a_7c15
+            } else {
+                seed
+            })
+        }
+
+        pub(crate) fn next_u64(&mut self) -> u64 {
+            let mut x = self.0;
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            self.0 = x;
+            x
+        }
+
+        pub(crate) fn next_u8(&mut self) -> u8 {
+            self.next_u64().to_le_bytes()[0]
+        }
+
+        pub(crate) fn next_usize(&mut self, bound: usize) -> usize {
+            assert!(bound > 0);
+            let bound = u64::try_from(bound).unwrap();
+            usize::try_from(self.next_u64() % bound).unwrap()
+        }
+
+        pub(crate) fn next_bool(&mut self) -> bool {
+            self.next_u64() & 1 == 1
+        }
+
+        pub(crate) fn choose<'a, T>(&mut self, items: &'a [T]) -> &'a T {
+            &items[self.next_usize(items.len())]
+        }
+
+        pub(crate) fn next_bytes(&mut self, max_len: usize) -> Vec<u8> {
+            let len = self.next_usize(max_len + 1);
+            let mut out = Vec::with_capacity(len);
+            for _ in 0..len {
+                out.push(self.next_u8());
+            }
+            out
+        }
+    }
+
     #[test]
     fn only_macos_drops_the_configured_window_background() {
         let config: serde_json::Value =

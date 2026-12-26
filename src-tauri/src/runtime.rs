@@ -435,4 +435,132 @@ mod tests {
             assert_eq!(parsed.port_or_known_default(), Some(boundary_port));
         }
     }
+
+    fn assert_port_helpers(port_num: u16, rng: &mut crate::tests::FuzzRng) {
+        let url_str = Runtime::url_for(port_num);
+        let parsed = Url::parse(&url_str).unwrap();
+        assert_eq!(parsed.scheme(), "http");
+        assert_eq!(parsed.host_str(), Some("127.0.0.1"));
+        assert_eq!(parsed.port_or_known_default(), Some(port_num));
+
+        let code = *rng.choose(&[
+            "local_server_not_installed",
+            "local_server_kickstart_failed",
+            "local_server_timeout",
+        ]);
+        let err = Runtime::missing_error(code, port_num);
+        assert_eq!(err.code, code);
+        assert!(err.message.contains(&format!("localhost:{port_num}")));
+        assert_eq!(
+            err.params
+                .as_ref()
+                .and_then(|params| params.get("port"))
+                .map(String::as_str),
+            Some(port_num.to_string().as_str())
+        );
+    }
+
+    const PLIST_FRAGMENTS: &[&str] = &[
+        "<plist>",
+        "</plist>",
+        "<dict>",
+        "</dict>",
+        "<dict/>",
+        "<key>EnvironmentVariables</key>",
+        "<key>PORT</key>",
+        "<key>OTHER</key>",
+        "<string>",
+        "</string>",
+        "5173",
+        "0",
+        "+5173",
+        "65535",
+        "65536",
+        " \t\r\n ",
+        "日本語",
+        "🚀",
+        "\0",
+    ];
+
+    #[test]
+    fn fuzz_parse_plist_port_url_for_and_missing_error() {
+        let mut rng = crate::tests::FuzzRng::new(0x5275_6e74_696d_0001);
+        let mut valid_hits = 0usize;
+        let mut none_hits = 0usize;
+
+        for _ in 0..500 {
+            match rng.next_usize(5) {
+                0 => {
+                    let port_num =
+                        u16::try_from(1 + rng.next_usize(usize::from(u16::MAX))).unwrap();
+                    let pad_l = rng.choose(&["", " ", "\n\t"]);
+                    let pad_r = rng.choose(&["", " ", "\r\n"]);
+                    let nested = if rng.next_bool() {
+                        "<key>SUB</key><dict><key>A</key><string>1</string></dict>"
+                    } else {
+                        ""
+                    };
+                    let xml = format!(
+                        "<?xml version=\"1.0\"?><plist><dict>{nested}<key>EnvironmentVariables</key>{pad_l}<dict>{nested}<key>PORT</key>{pad_r}<string>{pad_l}{port_num}{pad_r}</string></dict></dict></plist>"
+                    );
+                    assert_eq!(parse_plist_port(&xml), Some(port_num));
+                    assert_port_helpers(port_num, &mut rng);
+                    valid_hits += 1;
+                }
+                1 => {
+                    let bad_port = match rng.next_usize(5) {
+                        0 => "0".to_string(),
+                        1 => format!("+{}", 1 + rng.next_usize(60_000)),
+                        2 => format!("-{}", 1 + rng.next_usize(60_000)),
+                        3 => format!("{}", 65_536 + rng.next_usize(100_000)),
+                        _ => String::from_utf8_lossy(&rng.next_bytes(16)).into_owned(),
+                    };
+                    let xml = format!(
+                        "<dict><key>EnvironmentVariables</key><dict><key>PORT</key><string>{bad_port}</string></dict></dict>"
+                    );
+                    if let Some(port) = parse_plist_port(&xml) {
+                        assert!(port > 0);
+                        valid_hits += 1;
+                    } else {
+                        none_hits += 1;
+                    }
+                }
+                2 => {
+                    let count = rng.next_usize(24);
+                    let mut xml = String::new();
+                    for _ in 0..count {
+                        xml.push_str(rng.choose(PLIST_FRAGMENTS));
+                    }
+                    if let Some(port) = parse_plist_port(&xml) {
+                        assert!(port > 0);
+                        valid_hits += 1;
+                    } else {
+                        none_hits += 1;
+                    }
+                }
+                3 => {
+                    let port_num =
+                        u16::try_from(1 + rng.next_usize(usize::from(u16::MAX))).unwrap();
+                    let xml = format!(
+                        "<dict><key>EnvironmentVariables</key><dict><key>A</key><string>1</string></dict><key>PORT</key><string>{port_num}</string></dict>"
+                    );
+                    assert_eq!(parse_plist_port(&xml), None);
+                    none_hits += 1;
+                }
+                _ => {
+                    let raw = rng.next_bytes(128);
+                    let xml = String::from_utf8_lossy(&raw);
+                    if let Some(port) = parse_plist_port(&xml) {
+                        assert!(port > 0);
+                        valid_hits += 1;
+                    } else {
+                        none_hits += 1;
+                    }
+                }
+            }
+        }
+
+        assert!(valid_hits > 60);
+        assert!(none_hits > 150);
+    }
 }

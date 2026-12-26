@@ -525,7 +525,86 @@ mod tests {
         let shell = shell_script(evil, &url("tauri://localhost"), &[evil], Some(evil));
         assert!(!shell.contains("</script>"));
         assert!(!shell.contains(['\n', '\r', '\0', '\u{2028}', '\u{2029}']));
-        let inner = shell
+        let parsed = parse_shell_script_json(&shell);
+        assert_eq!(parsed["platform"], evil);
+        assert_eq!(parsed["commands"], serde_json::json!([evil]));
+        assert_eq!(parsed["locale"], evil);
+    }
+
+    fn fuzz_nav_url(rng: &mut crate::tests::FuzzRng) -> Url {
+        const SPECIAL: &[&str] = &[
+            "about:blank",
+            "about:srcdoc",
+            "data:text/html,<h1>hi</h1>",
+            "javascript:alert(1)",
+            "file:///etc/hosts",
+            "blob:https://mac.tail1234.ts.net/uuid",
+            "tauri://localhost/",
+            "tauri://localhost/?setup",
+            "tauri://other/",
+            "x-safari-https:/",
+            "x-safari-http:javascript:alert(1)",
+            "vscode://file/tmp/x",
+            "ftp://127.0.0.1:5173/",
+        ];
+        const SCHEMES: &[&str] = &["http", "https", "x-safari-http", "x-safari-https", "tauri"];
+        const HOSTS: &[&str] = &[
+            "127.0.0.1",
+            "[::1]",
+            "localhost",
+            "mac.tail1234.ts.net",
+            "evil.example",
+            "mac.tail1234.ts.net.evil.example",
+            "other",
+        ];
+        const PORTS: &[&str] = &["", ":80", ":443", ":5173", ":5174", ":8080"];
+        const PATHS: &[&str] = &["/", "/?setup", "/?thread=abc", "/local-image?path=/a.png"];
+        if rng.next_usize(3) == 0 {
+            return url(rng.choose(SPECIAL));
+        }
+        let scheme = rng.choose(SCHEMES);
+        let host = rng.choose(HOSTS);
+        let port = rng.choose(PORTS);
+        let path = rng.choose(PATHS);
+        let raw = format!("{scheme}://{host}{port}{path}");
+        Url::parse(&raw).unwrap_or_else(|_| url("about:blank"))
+    }
+
+    fn fuzz_adversarial_text(rng: &mut crate::tests::FuzzRng) -> String {
+        const PIECES: &[&str] = &[
+            "\"",
+            "'",
+            "\\",
+            "</script>",
+            "<script>",
+            "\n",
+            "\r",
+            "\0",
+            "\t",
+            "\u{2028}",
+            "\u{2029}",
+            "});alert(1);//",
+            "en",
+            "zh-Hans",
+            "pt_BR",
+            "Base",
+            "en/../../etc",
+            "日本語",
+            "😀",
+            "-",
+            "_",
+            " ",
+        ];
+        let count = rng.next_usize(10);
+        let mut out = String::new();
+        for _ in 0..count {
+            out.push_str(rng.choose(PIECES));
+        }
+        out
+    }
+
+    fn parse_shell_script_json(script: &str) -> serde_json::Value {
+        let inner = script
             .strip_prefix("Object.defineProperty(window,\"__REN_SHELL__\",{value:Object.freeze({")
             .and_then(|rest| rest.strip_suffix("})});"))
             .expect("shell script wrapper");
@@ -536,9 +615,156 @@ mod tests {
             .replacen(",appVersion:", ",\"appVersion\":", 1)
             .replacen(",commands:Object.freeze(", ",\"commands\":", 1)
             .replacen("),locale:", ",\"locale\":", 1);
-        let parsed: serde_json::Value = serde_json::from_str(&format!("{{{json_like}}}")).unwrap();
-        assert_eq!(parsed["platform"], evil);
-        assert_eq!(parsed["commands"], serde_json::json!([evil]));
-        assert_eq!(parsed["locale"], evil);
+        serde_json::from_str(&format!("{{{json_like}}}")).expect("valid shell JSON payload")
+    }
+
+    #[test]
+    fn fuzz_navigation_origins_and_decisions() {
+        let homes = [url("tauri://localhost"), url("http://127.0.0.1:5174")];
+        let servers = [
+            url("http://127.0.0.1:5173"),
+            url("https://mac.tail1234.ts.net:5173"),
+            url("http://[::1]:5173"),
+            url("https://mac.tail1234.ts.net"),
+        ];
+        let mut rng = crate::tests::FuzzRng::new(0x4e61_7669_675f_0001);
+        let (mut allow_n, mut home_n, mut open_n, mut deny_n) = (0usize, 0usize, 0usize, 0usize);
+
+        for _ in 0..500 {
+            let home = rng.choose(&homes);
+            let pinned = if rng.next_bool() {
+                Some(rng.choose(&servers))
+            } else {
+                None
+            };
+            let target = fuzz_nav_url(&mut rng);
+            let other = fuzz_nav_url(&mut rng);
+
+            assert_eq!(same_origin(&target, &other), same_origin(&other, &target));
+            if same_origin(&target, &other) {
+                assert!(target.host_str().is_some());
+                assert_eq!(target.scheme(), other.scheme());
+                assert_eq!(target.host_str(), other.host_str());
+                assert_eq!(
+                    target.port_or_known_default(),
+                    other.port_or_known_default()
+                );
+            }
+
+            if let Some(ext) = external(&target) {
+                assert!(matches!(ext.scheme(), "http" | "https"));
+                assert!(ext.host_str().is_some());
+            }
+
+            match decide(pinned, &target, home) {
+                Navigation::Allow => {
+                    allow_n += 1;
+                    let safe_inline = matches!(target.scheme(), "about" | "blob" | "data");
+                    let matches_pin = matches!(target.scheme(), "http" | "https")
+                        && pinned.is_some_and(|server| same_origin(server, &target));
+                    assert!(safe_inline || matches_pin, "{pinned:?} -> {target}");
+                }
+                Navigation::Home => {
+                    home_n += 1;
+                    assert!(same_origin(&target, home));
+                }
+                Navigation::Open(opened) => {
+                    open_n += 1;
+                    assert!(matches!(
+                        target.scheme(),
+                        "x-safari-http" | "x-safari-https"
+                    ));
+                    assert!(matches!(opened.scheme(), "http" | "https"));
+                }
+                Navigation::Deny => {
+                    deny_n += 1;
+                    if let Some(server) = pinned
+                        && matches!(target.scheme(), "http" | "https")
+                        && !same_origin(&target, home)
+                    {
+                        assert!(!same_origin(server, &target));
+                    }
+                }
+            }
+
+            let page = if rng.next_bool() { Some(&other) } else { None };
+            if blocks_setup(page, &target, home) {
+                assert!(matches!(target.scheme(), "http" | "https"));
+                assert!(page.is_none_or(|p| same_origin(p, home)));
+            }
+        }
+
+        assert!(allow_n > 0 && home_n > 0 && open_n > 0 && deny_n > 0);
+    }
+
+    #[test]
+    fn fuzz_locale_and_script_escaping() {
+        let homes = [url("tauri://localhost"), url("http://127.0.0.1:5174/")];
+        let mut rng = crate::tests::FuzzRng::new(0x4e61_7669_675f_0002);
+        let mut valid_locales = 0usize;
+
+        for _ in 0..350 {
+            let platform = fuzz_adversarial_text(&mut rng);
+            let cmd_a = fuzz_adversarial_text(&mut rng);
+            let cmd_b = fuzz_adversarial_text(&mut rng);
+            let raw_locale = fuzz_adversarial_text(&mut rng);
+            let expected_origin = fuzz_adversarial_text(&mut rng);
+
+            if let Some(normalized) = normalize_bundle_locale(&raw_locale) {
+                valid_locales += 1;
+                assert!(!normalized.is_empty() && normalized.len() <= 64);
+                assert!(!normalized.eq_ignore_ascii_case("base"));
+                assert!(
+                    normalized
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+                );
+            }
+
+            let home = rng.choose(&homes);
+            let locale = if rng.next_bool() {
+                Some(raw_locale.as_str())
+            } else {
+                None
+            };
+            let cmds = [cmd_a.as_str(), cmd_b.as_str()];
+            let script = shell_script(&platform, home, &cmds, locale);
+            assert!(!script.contains("</script>"));
+            assert!(!script.contains(['\n', '\r', '\0', '\u{2028}', '\u{2029}']));
+            let parsed = parse_shell_script_json(&script);
+            assert_eq!(parsed["platform"], platform);
+            assert_eq!(parsed["home"], home.as_str().trim_end_matches('/'));
+            assert_eq!(parsed["nativeApi"], APP_NATIVE_API);
+            assert_eq!(parsed["appVersion"], APP_VERSION);
+            assert_eq!(parsed["commands"], serde_json::json!(cmds));
+            assert_eq!(
+                parsed["locale"],
+                locale.map_or(serde_json::Value::Null, serde_json::Value::from)
+            );
+
+            let reason = if rng.next_bool() {
+                NativeWakeReason::Foreground
+            } else {
+                NativeWakeReason::Network
+            };
+            let reason_str = match reason {
+                NativeWakeReason::Foreground => "foreground",
+                NativeWakeReason::Network => "network",
+            };
+            let wake = native_wake_script(reason, &expected_origin);
+            assert!(!wake.contains("</script>"));
+            assert!(!wake.contains(['\n', '\r', '\0', '\u{2028}', '\u{2029}']));
+            let suffix = format!(
+                "){{window.dispatchEvent(new CustomEvent('ren-native-wake',{{detail:{{reason:'{reason_str}'}}}}));}}"
+            );
+            let encoded = wake
+                .strip_prefix("if(window.location.origin===")
+                .and_then(|rest| rest.strip_suffix(&suffix))
+                .expect("native wake wrapper");
+            let decoded: String = serde_json::from_str(encoded).expect("valid JSON origin");
+            assert_eq!(decoded, expected_origin);
+        }
+
+        assert!(valid_locales > 0);
     }
 }

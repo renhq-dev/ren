@@ -609,4 +609,189 @@ mod tests {
             sockaddr_fingerprint(&ipv4_diff_len)
         );
     }
+
+    #[test]
+    fn fuzz_sockaddr_fingerprint() {
+        let mut rng = crate::tests::FuzzRng::new(0x4e65_7477_6f72_0001);
+        let mut ipv4_hits = 0usize;
+        let mut ipv6_hits = 0usize;
+        let mut none_hits = 0usize;
+
+        for len in (0..=64).chain([128, 256]) {
+            for variant in 0..4 {
+                let mut buf = Vec::with_capacity(len);
+                for _ in 0..len {
+                    buf.push(rng.next_u8());
+                }
+                if len >= 2 {
+                    match variant {
+                        0 => buf[1] = AF_INET,
+                        1 => buf[1] = AF_INET6,
+                        2 => buf[1] = u8::try_from(len % 256).unwrap(),
+                        _ => {}
+                    }
+                }
+                let first = sockaddr_fingerprint(&buf);
+                let second = sockaddr_fingerprint(&buf);
+                assert_eq!(first, second);
+
+                if len >= SOCKADDR_IN_ADDR_END && buf[1] == AF_INET {
+                    let fp = first.expect("AF_INET fingerprint");
+                    assert_eq!(fp.len(), 7);
+                    assert_eq!(fp[0], AF_INET);
+                    let mut mutated = buf.clone();
+                    mutated[0] = mutated[0].wrapping_add(1);
+                    for byte in &mut mutated[SOCKADDR_IN_ADDR_END..] {
+                        *byte = byte.wrapping_add(1);
+                    }
+                    assert_eq!(sockaddr_fingerprint(&mutated), Some(fp));
+                    ipv4_hits += 1;
+                } else if len >= SOCKADDR_IN6_LEN && buf[1] == AF_INET6 {
+                    let fp = first.expect("AF_INET6 fingerprint");
+                    assert_eq!(fp.len(), 23);
+                    assert_eq!(fp[0], AF_INET6);
+                    let mut mutated = buf.clone();
+                    mutated[0] = mutated[0].wrapping_add(1);
+                    for byte in &mut mutated[4..8] {
+                        *byte = byte.wrapping_add(1);
+                    }
+                    for byte in &mut mutated[SOCKADDR_IN6_LEN..] {
+                        *byte = byte.wrapping_add(1);
+                    }
+                    assert_eq!(sockaddr_fingerprint(&mutated), Some(fp));
+                    ipv6_hits += 1;
+                } else {
+                    assert_eq!(first, None);
+                    none_hits += 1;
+                }
+            }
+        }
+
+        assert!(ipv4_hits > 0 && ipv6_hits > 0 && none_hits > 0);
+    }
+
+    fn random_path_snapshot(rng: &mut crate::tests::FuzzRng) -> PathSnapshot {
+        let status = match rng.next_usize(10) {
+            0..=6 => PathStatus::Satisfied,
+            7 => PathStatus::Unsatisfied,
+            8 => PathStatus::Satisfiable,
+            _ => PathStatus::Invalid,
+        };
+        let flags = PathFlags::EMPTY
+            .with_if(PathFlags::EXPENSIVE, rng.next_bool())
+            .with_if(PathFlags::CONSTRAINED, rng.next_bool())
+            .with_if(PathFlags::IPV4, rng.next_bool())
+            .with_if(PathFlags::IPV6, rng.next_bool());
+        let iface_count = rng.next_usize(4);
+        let mut interfaces = Vec::with_capacity(iface_count);
+        for _ in 0..iface_count {
+            interfaces.push(InterfaceSnapshot {
+                index: u32::from(rng.next_u8() % 4),
+                kind: InterfaceKind::from_raw(i32::from(rng.next_u8() % 6)),
+            });
+        }
+        let gw_count = rng.next_usize(3);
+        let mut gateways = Vec::with_capacity(gw_count);
+        for _ in 0..gw_count {
+            gateways.push(vec![AF_INET, 0, 0, 10, 0, 0, rng.next_u8() % 4]);
+        }
+        PathSnapshot {
+            status,
+            flags,
+            interfaces,
+            gateways,
+        }
+    }
+
+    #[test]
+    fn fuzz_network_monitor_state_machine() {
+        let mut rng = crate::tests::FuzzRng::new(0x4e65_7477_6f72_0002);
+        let (mut wakes, mut zero_delays, mut cleared, mut taken) = (0usize, 0usize, 0usize, 0usize);
+
+        for _ in 0..25 {
+            let mut state = NetworkMonitorState::default();
+            let mut now = Instant::now();
+            let mut last_path: Option<PathSnapshot> = None;
+            let mut pending_gen: Option<u64> = None;
+            let mut first_pending_at: Option<Instant> = None;
+            let mut highest_gen = 0u64;
+
+            for _ in 0..50 {
+                now += Duration::from_millis(u64::from(rng.next_u8()) * 2);
+                match rng.next_usize(10) {
+                    0..=7 => {
+                        let raw = random_path_snapshot(&mut rng);
+                        let normalized = raw.clone().normalized();
+                        let scheduled = state.observe(raw, now);
+                        match last_path.as_ref() {
+                            None => {
+                                assert_eq!(scheduled, None);
+                                last_path = Some(normalized);
+                            }
+                            Some(prev) => {
+                                if normalized.status != PathStatus::Satisfied {
+                                    assert_eq!(scheduled, None);
+                                    if let Some(old) = pending_gen.take() {
+                                        assert!(!state.take_ready(old));
+                                    }
+                                    first_pending_at = None;
+                                } else if prev.status != PathStatus::Satisfied
+                                    || *prev != normalized
+                                {
+                                    let wake = scheduled.expect("expected wake");
+                                    assert!(wake.generation > highest_gen);
+                                    highest_gen = wake.generation;
+                                    assert!(wake.delay <= COALESCE_DELAY);
+                                    let first = *first_pending_at.get_or_insert(now);
+                                    let expected_delay = (now + COALESCE_DELAY)
+                                        .min(first + MAX_COALESCE_DELAY)
+                                        .saturating_duration_since(now);
+                                    assert_eq!(wake.delay, expected_delay);
+                                    if let Some(old) = pending_gen {
+                                        assert!(!state.take_ready(old));
+                                    }
+                                    pending_gen = Some(wake.generation);
+                                    wakes += 1;
+                                    if wake.delay == Duration::ZERO {
+                                        zero_delays += 1;
+                                    }
+                                } else {
+                                    assert_eq!(scheduled, None);
+                                }
+                                last_path = Some(normalized);
+                            }
+                        }
+                    }
+                    8 => {
+                        let target = if rng.next_bool() {
+                            pending_gen.unwrap_or(highest_gen.saturating_add(1))
+                        } else {
+                            highest_gen.saturating_sub(1)
+                        };
+                        let ok = state.take_ready(target);
+                        if pending_gen == Some(target) {
+                            assert!(ok);
+                            assert!(!state.take_ready(target));
+                            pending_gen = None;
+                            first_pending_at = None;
+                            taken += 1;
+                        } else {
+                            assert!(!ok);
+                        }
+                    }
+                    _ => {
+                        state.clear_pending();
+                        state.clear_pending();
+                        if let Some(old) = pending_gen.take() {
+                            assert!(!state.take_ready(old));
+                            cleared += 1;
+                        }
+                        first_pending_at = None;
+                    }
+                }
+            }
+        }
+
+        assert!(wakes > 0 && zero_delays > 0 && cleared > 0 && taken > 0);
+    }
 }
