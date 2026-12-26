@@ -3,8 +3,13 @@ import {
   applyTargetLang,
   checkColdBootI18nChunks,
   classifyI18nChunkUrl,
+  collectCspErrors,
+  evaluateClsBudget,
+  formatCspViolationError,
+  installQaTelemetryInitScript,
   parseArgs,
   resolvePresetTargetUrl,
+  roundCls,
   shouldIgnoreConsoleError,
   shouldIgnoreRequestFailure,
 } from "./qa-webkit.mjs";
@@ -208,6 +213,26 @@ describe("qa-webkit parseArgs", () => {
       /--scenario and --script are mutually exclusive/,
     );
   });
+
+  it("parses valid --max-cls values and rejects empty, negative, or non-finite values", () => {
+    expect(parseArgs(["--url", "http://127.0.0.1:5181", "--max-cls", "0"])).toMatchObject({
+      maxCls: 0,
+    });
+    expect(parseArgs(["--url", "http://127.0.0.1:5181", "--max-cls", "0.1"])).toMatchObject({
+      maxCls: 0.1,
+    });
+    expect(parseArgs(["--preset", "default", "--max-cls", " 0.025 "])).toMatchObject({
+      preset: "default",
+      maxCls: 0.025,
+    });
+    expect(Object.hasOwn(parseArgs(["--url", "http://127.0.0.1:5181"]), "maxCls")).toBe(false);
+
+    for (const bad of ["", "   ", "-0.01", "-1", "abc", "NaN", "Infinity", "-Infinity"]) {
+      expect(() => parseArgs(["--url", "http://127.0.0.1:5181", `--max-cls=${bad}`]), bad).toThrow(
+        /non-negative finite number/,
+      );
+    }
+  });
 });
 
 describe("qa-webkit resolvePresetTargetUrl", () => {
@@ -385,5 +410,345 @@ describe("qa-webkit cold-boot i18n chunk checks", () => {
 
     const wrong = checkColdBootI18nChunks([`${origin}/assets/en-Bk-OoPmH.js`], origin, "de");
     expect(wrong.errors).toEqual(['expected locale catalog chunk "de" at cold boot, loaded "en"']);
+  });
+});
+
+describe("qa-webkit CSP violation formatting and aggregation", () => {
+  it("formats directive, blocked URI, and source file into kind: csp errors", () => {
+    expect(
+      formatCspViolationError("desktop", {
+        violatedDirective: "script-src",
+        blockedURI: "https://evil.example/x.js",
+        sourceFile: "http://127.0.0.1:5181/assets/index.js",
+      }),
+    ).toEqual({
+      viewport: "desktop",
+      kind: "csp",
+      violatedDirective: "script-src",
+      blockedURI: "https://evil.example/x.js",
+      sourceFile: "http://127.0.0.1:5181/assets/index.js",
+      message:
+        'CSP violation (script-src) blocked "https://evil.example/x.js" from http://127.0.0.1:5181/assets/index.js',
+    });
+
+    expect(
+      formatCspViolationError("phone", {
+        effectiveDirective: "style-src",
+        blockedURI: "inline",
+        sourceFile: "",
+      }),
+    ).toEqual({
+      viewport: "phone",
+      kind: "csp",
+      violatedDirective: "style-src",
+      blockedURI: "inline",
+      sourceFile: "",
+      message: 'CSP violation (style-src) blocked "inline"',
+    });
+
+    expect(formatCspViolationError("ipad", {})).toEqual({
+      viewport: "ipad",
+      kind: "csp",
+      violatedDirective: "unknown",
+      blockedURI: "",
+      sourceFile: "",
+      message: "CSP violation (unknown)",
+    });
+  });
+
+  it("aggregates multiple CSP violations and returns empty list when none occurred", () => {
+    expect(collectCspErrors("desktop", [])).toEqual([]);
+    expect(collectCspErrors("desktop", null)).toEqual([]);
+    const errors = collectCspErrors("desktop", [
+      { violatedDirective: "img-src", blockedURI: "https://cdn.example/a.png", sourceFile: "" },
+      {
+        violatedDirective: "connect-src",
+        blockedURI: "wss://other.example/ws",
+        sourceFile: "http://127.0.0.1:5181/app.js",
+      },
+    ]);
+    expect(errors).toHaveLength(2);
+    expect(errors.map((entry) => entry.kind)).toEqual(["csp", "csp"]);
+    expect(errors.map((entry) => entry.violatedDirective)).toEqual(["img-src", "connect-src"]);
+  });
+});
+
+describe("qa-webkit CLS rounding and budget evaluation", () => {
+  it("rounds finite positive CLS values to 4 decimals and clamps invalid or non-positive values to 0", () => {
+    expect(roundCls(0)).toBe(0);
+    expect(roundCls(-0)).toBe(0);
+    expect(roundCls(-0.25)).toBe(0);
+    expect(roundCls(Number.NaN)).toBe(0);
+    expect(roundCls(Number.POSITIVE_INFINITY)).toBe(0);
+    expect(roundCls(0.01234)).toBe(0.0123);
+    expect(roundCls(0.01236)).toBe(0.0124);
+    expect(roundCls(0.1 + 0.2)).toBe(0.3);
+  });
+
+  it("emits rounded cls with no error when budget is omitted or satisfied, and fails when exceeded", () => {
+    expect(evaluateClsBudget("desktop", 0.14567, undefined)).toEqual({
+      cls: 0.1457,
+      error: null,
+    });
+    expect(evaluateClsBudget("desktop", 0.05, 0.05)).toEqual({
+      cls: 0.05,
+      error: null,
+    });
+    expect(evaluateClsBudget("phone", 0, 0)).toEqual({
+      cls: 0,
+      error: null,
+    });
+    expect(evaluateClsBudget("phone", 0.0501, 0.05)).toEqual({
+      cls: 0.0501,
+      error: {
+        viewport: "phone",
+        kind: "cls",
+        cls: 0.0501,
+        maxCls: 0.05,
+        message: "CLS 0.0501 exceeded --max-cls budget 0.05",
+      },
+    });
+    expect(evaluateClsBudget("desktop", 0.0004, 0)).toEqual({
+      cls: 0.0004,
+      error: {
+        viewport: "desktop",
+        kind: "cls",
+        cls: 0.0004,
+        maxCls: 0,
+        message: "CLS 0.0004 exceeded --max-cls budget 0",
+      },
+    });
+    expect(evaluateClsBudget("desktop", 0.00004, 0)).toEqual({
+      cls: 0,
+      error: {
+        viewport: "desktop",
+        kind: "cls",
+        cls: 0,
+        maxCls: 0,
+        message: "CLS 0.00004 exceeded --max-cls budget 0",
+      },
+    });
+    expect(evaluateClsBudget("desktop", 0.123456, 0.123456)).toEqual({
+      cls: 0.1235,
+      error: null,
+    });
+    expect(evaluateClsBudget("desktop", 0.05004, 0.05)).toEqual({
+      cls: 0.05,
+      error: {
+        viewport: "desktop",
+        kind: "cls",
+        cls: 0.05,
+        maxCls: 0.05,
+        message: "CLS 0.05004 exceeded --max-cls budget 0.05",
+      },
+    });
+  });
+});
+
+describe("qa-webkit telemetry init script", () => {
+  it("captures CSP events and non-input layout shifts including buffered flush", () => {
+    const hadDocument = Object.hasOwn(globalThis, "document");
+    const prevDocument = Reflect.get(globalThis, "document");
+    const hadObserver = Object.hasOwn(globalThis, "PerformanceObserver");
+    const prevObserver = Reflect.get(globalThis, "PerformanceObserver");
+    const hadTelemetry = Object.hasOwn(globalThis, "__renQaTelemetry");
+    const prevTelemetry = Reflect.get(globalThis, "__renQaTelemetry");
+    const listeners = new Map<string, Array<(event: unknown) => void>>();
+    const observerState: {
+      callback: ((list: { getEntries: () => unknown[] }) => void) | null;
+      observeArg: unknown;
+    } = { callback: null, observeArg: null };
+    let pendingRecords: unknown[] = [];
+
+    class FakePerformanceObserver {
+      static supportedEntryTypes = ["layout-shift", "paint"];
+      constructor(cb: (list: { getEntries: () => unknown[] }) => void) {
+        observerState.callback = cb;
+      }
+      observe(options: unknown) {
+        observerState.observeArg = options;
+      }
+      takeRecords() {
+        const out = pendingRecords;
+        pendingRecords = [];
+        return out;
+      }
+    }
+
+    try {
+      Reflect.set(globalThis, "document", {
+        addEventListener(type: string, fn: (event: unknown) => void) {
+          const list = listeners.get(type) ?? [];
+          list.push(fn);
+          listeners.set(type, list);
+        },
+      });
+      Reflect.set(globalThis, "PerformanceObserver", FakePerformanceObserver);
+
+      installQaTelemetryInitScript();
+
+      expect(observerState.observeArg).toEqual({ type: "layout-shift", buffered: true });
+      const state = Reflect.get(globalThis, "__renQaTelemetry") as {
+        cspViolations: Array<Record<string, string>>;
+        cls: number;
+        clsSupported: boolean;
+        flush: () => void;
+      };
+      expect(state.clsSupported).toBe(true);
+
+      for (const fn of listeners.get("securitypolicyviolation") ?? []) {
+        fn({
+          violatedDirective: "script-src",
+          blockedURI: "inline",
+          sourceFile: "http://127.0.0.1:5181/index.html",
+        });
+      }
+      expect(state.cspViolations).toEqual([
+        {
+          violatedDirective: "script-src",
+          blockedURI: "inline",
+          sourceFile: "http://127.0.0.1:5181/index.html",
+        },
+      ]);
+
+      observerState.callback?.({
+        getEntries: () => [
+          { value: 0.04, hadRecentInput: false },
+          { value: 0.25, hadRecentInput: true },
+          { value: 0.015, hadRecentInput: false },
+        ],
+      });
+      pendingRecords = [{ value: 0.005, hadRecentInput: false }];
+      state.flush();
+      expect(roundCls(state.cls)).toBe(0.06);
+    } finally {
+      if (hadDocument) Reflect.set(globalThis, "document", prevDocument);
+      else Reflect.deleteProperty(globalThis, "document");
+      if (hadObserver) Reflect.set(globalThis, "PerformanceObserver", prevObserver);
+      else Reflect.deleteProperty(globalThis, "PerformanceObserver");
+      if (hadTelemetry) Reflect.set(globalThis, "__renQaTelemetry", prevTelemetry);
+      else Reflect.deleteProperty(globalThis, "__renQaTelemetry");
+    }
+  });
+
+  it("forwards CSP events to the live collector when exposed and falls back to local queue if forwarding throws", () => {
+    const hadDocument = Object.hasOwn(globalThis, "document");
+    const prevDocument = Reflect.get(globalThis, "document");
+    const hadObserver = Object.hasOwn(globalThis, "PerformanceObserver");
+    const prevObserver = Reflect.get(globalThis, "PerformanceObserver");
+    const hadTelemetry = Object.hasOwn(globalThis, "__renQaTelemetry");
+    const prevTelemetry = Reflect.get(globalThis, "__renQaTelemetry");
+    const hadReporter = Object.hasOwn(globalThis, "__renQaReportCspViolation");
+    const prevReporter = Reflect.get(globalThis, "__renQaReportCspViolation");
+    const listeners: Array<(event: unknown) => void> = [];
+    const forwarded: unknown[] = [];
+
+    try {
+      Reflect.set(globalThis, "document", {
+        addEventListener(type: string, fn: (event: unknown) => void) {
+          if (type === "securitypolicyviolation") listeners.push(fn);
+        },
+      });
+      Reflect.deleteProperty(globalThis, "PerformanceObserver");
+      Reflect.set(globalThis, "__renQaReportCspViolation", (violation: unknown) => {
+        forwarded.push(violation);
+      });
+
+      installQaTelemetryInitScript();
+      const state = Reflect.get(globalThis, "__renQaTelemetry") as {
+        cspViolations: Array<Record<string, string>>;
+      };
+
+      listeners[0]?.({
+        violatedDirective: "script-src",
+        blockedURI: "inline",
+        sourceFile: "http://127.0.0.1:5181/frame.html",
+      });
+      expect(forwarded).toEqual([
+        {
+          violatedDirective: "script-src",
+          blockedURI: "inline",
+          sourceFile: "http://127.0.0.1:5181/frame.html",
+        },
+      ]);
+      expect(state.cspViolations).toEqual([]);
+
+      Reflect.set(globalThis, "__renQaReportCspViolation", () => {
+        throw new Error("binding closed");
+      });
+      listeners[0]?.({
+        violatedDirective: "img-src",
+        blockedURI: "https://evil.example/x.png",
+        sourceFile: "",
+      });
+      expect(state.cspViolations).toEqual([
+        {
+          violatedDirective: "img-src",
+          blockedURI: "https://evil.example/x.png",
+          sourceFile: "",
+        },
+      ]);
+    } finally {
+      if (hadDocument) Reflect.set(globalThis, "document", prevDocument);
+      else Reflect.deleteProperty(globalThis, "document");
+      if (hadObserver) Reflect.set(globalThis, "PerformanceObserver", prevObserver);
+      else Reflect.deleteProperty(globalThis, "PerformanceObserver");
+      if (hadTelemetry) Reflect.set(globalThis, "__renQaTelemetry", prevTelemetry);
+      else Reflect.deleteProperty(globalThis, "__renQaTelemetry");
+      if (hadReporter) Reflect.set(globalThis, "__renQaReportCspViolation", prevReporter);
+      else Reflect.deleteProperty(globalThis, "__renQaReportCspViolation");
+    }
+  });
+
+  it("stays safe when layout-shift is unsupported or PerformanceObserver.observe throws", () => {
+    const hadDocument = Object.hasOwn(globalThis, "document");
+    const prevDocument = Reflect.get(globalThis, "document");
+    const hadObserver = Object.hasOwn(globalThis, "PerformanceObserver");
+    const prevObserver = Reflect.get(globalThis, "PerformanceObserver");
+    const hadTelemetry = Object.hasOwn(globalThis, "__renQaTelemetry");
+    const prevTelemetry = Reflect.get(globalThis, "__renQaTelemetry");
+
+    class WebKitLikeObserver {
+      static supportedEntryTypes = ["mark", "measure", "paint"];
+      observe() {
+        throw new TypeError("layout-shift unsupported");
+      }
+    }
+
+    class ThrowingObserver {
+      observe() {
+        throw new TypeError("unsupported entry type");
+      }
+    }
+
+    try {
+      Reflect.set(globalThis, "document", { addEventListener() {} });
+      Reflect.set(globalThis, "PerformanceObserver", WebKitLikeObserver);
+      installQaTelemetryInitScript();
+      const webkitState = Reflect.get(globalThis, "__renQaTelemetry") as {
+        cls: number;
+        clsSupported: boolean;
+        flush: () => void;
+      };
+      expect(webkitState.clsSupported).toBe(false);
+      expect(webkitState.cls).toBe(0);
+      expect(() => webkitState.flush()).not.toThrow();
+
+      Reflect.set(globalThis, "PerformanceObserver", ThrowingObserver);
+      installQaTelemetryInitScript();
+      const throwingState = Reflect.get(globalThis, "__renQaTelemetry") as {
+        cls: number;
+        clsSupported: boolean;
+      };
+      expect(throwingState.clsSupported).toBe(false);
+      expect(throwingState.cls).toBe(0);
+    } finally {
+      if (hadDocument) Reflect.set(globalThis, "document", prevDocument);
+      else Reflect.deleteProperty(globalThis, "document");
+      if (hadObserver) Reflect.set(globalThis, "PerformanceObserver", prevObserver);
+      else Reflect.deleteProperty(globalThis, "PerformanceObserver");
+      if (hadTelemetry) Reflect.set(globalThis, "__renQaTelemetry", prevTelemetry);
+      else Reflect.deleteProperty(globalThis, "__renQaTelemetry");
+    }
   });
 });

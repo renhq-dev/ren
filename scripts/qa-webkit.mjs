@@ -65,6 +65,133 @@ export function shouldIgnoreConsoleError(text, state) {
   return state === "daemon-down" && DAEMON_SOCKET_ERROR_RE.test(text);
 }
 
+function normalizeRawCls(value) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return 0;
+  return value;
+}
+
+export function roundCls(value) {
+  const normalized = normalizeRawCls(value);
+  if (normalized === 0) return 0;
+  return Math.round(normalized * 10_000) / 10_000;
+}
+
+export function formatCspViolationError(viewport, violation) {
+  const violatedDirective =
+    violation?.violatedDirective || violation?.effectiveDirective || "unknown";
+  const blockedURI = violation?.blockedURI || "";
+  const sourceFile = violation?.sourceFile || "";
+  const parts = [`CSP violation (${violatedDirective})`];
+  if (blockedURI) parts.push(`blocked "${blockedURI}"`);
+  if (sourceFile) parts.push(`from ${sourceFile}`);
+  return {
+    viewport,
+    kind: "csp",
+    violatedDirective,
+    blockedURI,
+    sourceFile,
+    message: parts.join(" "),
+  };
+}
+
+export function collectCspErrors(viewport, violations) {
+  if (!Array.isArray(violations) || violations.length === 0) return [];
+  return violations.map((violation) => formatCspViolationError(viewport, violation));
+}
+
+export function evaluateClsBudget(viewport, rawCls, maxCls) {
+  const actual = normalizeRawCls(rawCls);
+  const cls = roundCls(actual);
+  if (maxCls === undefined || actual <= maxCls) {
+    return { cls, error: null };
+  }
+  const reported = cls > maxCls ? cls : actual;
+  return {
+    cls,
+    error: {
+      viewport,
+      kind: "cls",
+      cls,
+      maxCls,
+      message: `CLS ${reported} exceeded --max-cls budget ${maxCls}`,
+    },
+  };
+}
+
+export function installQaTelemetryInitScript() {
+  const recordShifts = (entries) => {
+    for (const entry of entries) {
+      if (
+        entry &&
+        !entry.hadRecentInput &&
+        typeof entry.value === "number" &&
+        Number.isFinite(entry.value) &&
+        entry.value > 0
+      ) {
+        state.cls += entry.value;
+      }
+    }
+  };
+  let observer = null;
+  const state = {
+    cspViolations: [],
+    cls: 0,
+    clsSupported: false,
+    flush() {
+      if (observer && typeof observer.takeRecords === "function") {
+        try {
+          recordShifts(observer.takeRecords());
+        } catch {
+          observer = null;
+        }
+      }
+    },
+  };
+  globalThis.__renQaTelemetry = state;
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener(
+      "securitypolicyviolation",
+      (event) => {
+        const violation = {
+          violatedDirective: event?.violatedDirective || event?.effectiveDirective || "unknown",
+          blockedURI: event?.blockedURI || "",
+          sourceFile: event?.sourceFile || "",
+        };
+        let reported = false;
+        if (typeof globalThis.__renQaReportCspViolation === "function") {
+          try {
+            globalThis.__renQaReportCspViolation(violation);
+            reported = true;
+          } catch {
+            reported = false;
+          }
+        }
+        if (!reported) {
+          state.cspViolations.push(violation);
+        }
+      },
+      true,
+    );
+  }
+  if (typeof PerformanceObserver === "function") {
+    try {
+      const supported = Array.isArray(PerformanceObserver.supportedEntryTypes)
+        ? PerformanceObserver.supportedEntryTypes.includes("layout-shift")
+        : true;
+      if (supported) {
+        observer = new PerformanceObserver((list) => {
+          recordShifts(list.getEntries());
+        });
+        observer.observe({ type: "layout-shift", buffered: true });
+        state.clsSupported = true;
+      }
+    } catch {
+      observer = null;
+      state.clsSupported = false;
+    }
+  }
+}
+
 export function classifyI18nChunkUrl(rawUrl, origin) {
   let parsed;
   try {
@@ -169,6 +296,7 @@ export function parseArgs(argv) {
       viewports: { type: "string", default: "desktop,phone" },
       axe: { type: "boolean", default: false },
       "wait-ms": { type: "string", default: "400" },
+      "max-cls": { type: "string" },
       script: { type: "string", default: "" },
       scenario: { type: "string" },
       "full-page": { type: "boolean", default: false },
@@ -180,6 +308,17 @@ export function parseArgs(argv) {
     .filter(Boolean);
   if (!names.length) throw new Error("qa-webkit: --viewports must list at least one preset");
   const scenarioArg = values.scenario;
+  let maxCls;
+  if (values["max-cls"] !== undefined) {
+    const trimmed = values["max-cls"].trim();
+    const parsed = trimmed === "" ? Number.NaN : Number(trimmed);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      throw new Error(
+        `qa-webkit: --max-cls must be a non-negative finite number, got "${values["max-cls"]}"`,
+      );
+    }
+    maxCls = parsed;
+  }
   const opts = {
     ...readSandboxOptions(values),
     url: values.url,
@@ -195,6 +334,7 @@ export function parseArgs(argv) {
     ],
     axe: values.axe,
     waitMs: Number(values["wait-ms"]),
+    ...(maxCls !== undefined ? { maxCls } : {}),
     script: values.script,
     ...(scenarioArg !== undefined ? { scenario: scenarioArg.trim() } : {}),
     fullPage: values["full-page"],
@@ -317,6 +457,29 @@ async function failHostProbe(page, lang) {
   await page.waitForSelector('input[aria-invalid="true"]', { timeout: 15_000 });
 }
 
+async function drainQaTelemetry(page) {
+  const cspViolations = [];
+  let mainCls = 0;
+  const mainFrame = page.mainFrame();
+  for (const frame of page.frames()) {
+    try {
+      const frameTelemetry = await frame.evaluate(() => {
+        const state = globalThis.__renQaTelemetry;
+        if (!state) return { cspViolations: [], cls: 0 };
+        if (typeof state.flush === "function") state.flush();
+        const nextCsp = Array.isArray(state.cspViolations) ? state.cspViolations.splice(0) : [];
+        const cls = typeof state.cls === "number" && Number.isFinite(state.cls) ? state.cls : 0;
+        return { cspViolations: nextCsp, cls };
+      });
+      cspViolations.push(...frameTelemetry.cspViolations);
+      if (frame === mainFrame) mainCls = frameTelemetry.cls;
+    } catch {
+      continue;
+    }
+  }
+  return { cspViolations, cls: mainCls };
+}
+
 async function run() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.scenario === "list") {
@@ -352,6 +515,7 @@ async function run() {
     summary = {
       url: targetUrl,
       ...(opts.lang ? { lang: opts.lang } : {}),
+      ...(opts.maxCls !== undefined ? { maxCls: opts.maxCls } : {}),
       ...(scenario ? { scenario: scenario.name } : {}),
       ...(sandbox ? { preset: sandbox.manifest.preset, sandbox: sandbox.manifest } : {}),
       out: outDir,
@@ -376,6 +540,12 @@ async function run() {
       });
       try {
         const page = await context.newPage();
+        const cspViolations = [];
+        await page.exposeFunction("__renQaReportCspViolation", (violation) => {
+          cspViolations.push(violation);
+        });
+        await page.addInitScript(installQaTelemetryInitScript);
+        let maxObservedCls = 0;
         const bootRequests = [];
         let capturingBoot = true;
         const isSameOrigin = (raw) => {
@@ -447,6 +617,9 @@ async function run() {
         }
         if (entry?.failProbe) await failHostProbe(page, opts.lang);
         if (hook) {
+          const preHookTelemetry = await drainQaTelemetry(page);
+          cspViolations.push(...preHookTelemetry.cspViolations);
+          maxObservedCls = Math.max(maxObservedCls, preHookTelemetry.cls);
           await hook({
             page,
             context,
@@ -483,12 +656,19 @@ async function run() {
         const shotName = scenario ? `${scenario.name}-${name}.png` : `${name}.png`;
         const shotPath = path.join(outDir, shotName);
         await page.screenshot({ path: shotPath, fullPage: opts.fullPage });
+        const finalTelemetry = await drainQaTelemetry(page);
+        cspViolations.push(...finalTelemetry.cspViolations);
+        maxObservedCls = Math.max(maxObservedCls, finalTelemetry.cls);
+        summary.errors.push(...collectCspErrors(name, cspViolations));
+        const clsResult = evaluateClsBudget(name, maxObservedCls, opts.maxCls);
+        if (clsResult.error) summary.errors.push(clsResult.error);
         summary.shots.push({
           viewport: name,
           path: shotPath,
           width: viewport.width,
           height: viewport.height,
           dpr: viewport.deviceScaleFactor,
+          cls: clsResult.cls,
         });
       } finally {
         await context.close();

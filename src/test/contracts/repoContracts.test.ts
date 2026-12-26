@@ -22,6 +22,7 @@ const IS_RECORD_DEF = /\b(?:function\s+isRecord\b|(?:const|let|var)\s+isRecord\s
 const ONLINE_LISTENER = /\baddEventListener\s*\(\s*(["'`])online\1\s*,|\bononline\s*=(?!=)/;
 const ONLINE_LISTENER_OWNER = "src/lib/platform/wake.ts";
 const VISIBILITY_LISTENER_OWNER = "src/lib/platform/wake.ts";
+const LOCAL_STORAGE_OWNER = "src/lib/platform/browserStorage.ts";
 const MATCH_MEDIA_OWNER = "src/lib/platform/media.ts";
 const CLIPBOARD_OWNER = "src/lib/platform/clipboard.ts";
 const SET_INTERVAL_OWNER = "src/lib/platform/clock.ts";
@@ -514,6 +515,81 @@ function findFolderCycles(graph: Readonly<Record<string, readonly string[]>>): s
   });
 }
 
+function findDirectLocalStorageUsages(
+  files: ReadonlyMap<string, string>,
+  allowlist: ReadonlySet<string> = new Set([LOCAL_STORAGE_OWNER]),
+): string[] {
+  const offenders: string[] = [];
+  for (const [file, code] of files) {
+    if (allowlist.has(file)) continue;
+    if (DIRECT_LOCAL_STORAGE.test(code)) offenders.push(file);
+  }
+  return offenders.sort();
+}
+
+function findDisallowedReducedMotionQueries(
+  files: ReadonlyMap<string, string>,
+  allowlist: ReadonlySet<string> = REDUCED_MOTION_ALLOWLIST,
+): { offenders: string[]; stale: string[] } {
+  const matched = new Set<string>();
+  const offenders: string[] = [];
+  for (const [file, code] of files) {
+    if (!REDUCED_MOTION_QUERY.test(code)) continue;
+    matched.add(file);
+    if (!allowlist.has(file)) offenders.push(file);
+  }
+  const stale = [...allowlist].filter((file) => !matched.has(file)).sort();
+  return { offenders: offenders.sort(), stale };
+}
+
+function findLibComponentRuntimeImports(
+  files: readonly string[],
+  getRuntimeImports: (file: string) => readonly string[],
+  resolve: (from: string, spec: string) => string | null,
+  allowlist: ReadonlySet<string> = LIB_COMPONENT_RUNTIME_ALLOWLIST,
+): { offenders: string[]; stale: string[] } {
+  const runtimeComponentImporters = new Set<string>();
+  const offenders: string[] = [];
+  for (const file of files) {
+    if (!file.startsWith("src/lib/")) continue;
+    for (const spec of getRuntimeImports(file)) {
+      const target = resolve(file, spec);
+      if (!target?.startsWith("src/components/")) continue;
+      runtimeComponentImporters.add(file);
+      if (!allowlist.has(file)) offenders.push(`${file} -> ${target}`);
+    }
+  }
+  const stale = [...allowlist].filter((file) => !runtimeComponentImporters.has(file)).sort();
+  return { offenders: offenders.sort(), stale };
+}
+
+function findDisallowedReExportBarrels(
+  files: readonly string[],
+  getSpecifiers: (file: string) => ReturnType<typeof collectModuleSpecifiers>,
+  allowlist: ReadonlySet<string> = RUNTIME_REEXPORT_ALLOWLIST,
+): { wildcards: string[]; offenders: string[]; stale: string[] } {
+  const wildcards: string[] = [];
+  const offenders: string[] = [];
+  const withRuntimeReExports = new Set<string>();
+  for (const file of files) {
+    if (file === "src/env.d.ts") continue;
+    const info = getSpecifiers(file);
+    for (const spec of info.wildcardReExports) {
+      wildcards.push(`${file}: export * from ${spec}`);
+    }
+    if (info.runtimeReExports.length > 0) {
+      withRuntimeReExports.add(file);
+      if (!allowlist.has(file)) {
+        for (const spec of new Set([...info.wildcardReExports, ...info.runtimeReExports])) {
+          offenders.push(`${file}: re-exports from ${spec}`);
+        }
+      }
+    }
+  }
+  const stale = [...allowlist].filter((file) => !withRuntimeReExports.has(file)).sort();
+  return { wildcards: wildcards.sort(), offenders: offenders.sort(), stale };
+}
+
 function findDirectOnlineListeners(files: ReadonlyMap<string, string>): string[] {
   const offenders: string[] = [];
   for (const [file, code] of files) {
@@ -523,9 +599,13 @@ function findDirectOnlineListeners(files: ReadonlyMap<string, string>): string[]
   return offenders;
 }
 
-function findDirectVisibilityListeners(files: ReadonlyMap<string, string>): string[] {
+function findDirectVisibilityListeners(
+  files: ReadonlyMap<string, string>,
+  allowlist: ReadonlySet<string> = new Set(),
+): string[] {
   const offenders: string[] = [];
   for (const [file, code] of files) {
+    if (allowlist.has(file)) continue;
     if (!code.includes("visibilitychange")) continue;
     const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
     if (result.errors.length > 0) throw new Error(`${file} does not parse`);
@@ -556,9 +636,13 @@ function findDirectVisibilityListeners(files: ReadonlyMap<string, string>): stri
   return offenders;
 }
 
-function findRawMatchMediaUsages(files: ReadonlyMap<string, string>): string[] {
+function findRawMatchMediaUsages(
+  files: ReadonlyMap<string, string>,
+  allowlist: ReadonlySet<string> = new Set(),
+): string[] {
   const offenders: string[] = [];
   for (const [file, code] of files) {
+    if (allowlist.has(file)) continue;
     if (!code.includes("matchMedia")) continue;
     const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
     if (result.errors.length > 0) throw new Error(`${file} does not parse`);
@@ -853,9 +937,13 @@ function staticStringValue(node: AstNode): string | null {
   return null;
 }
 
-function findRawFetchUsages(files: ReadonlyMap<string, string>): string[] {
+function findRawFetchUsages(
+  files: ReadonlyMap<string, string>,
+  allowlist: ReadonlySet<string> = new Set(),
+): string[] {
   const offenders: string[] = [];
   for (const [file, code] of files) {
+    if (allowlist.has(file)) continue;
     if (!code.includes("fetch")) continue;
     const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
     if (result.errors.length > 0) throw new Error(`${file} does not parse`);
@@ -917,9 +1005,13 @@ function matchesRawEdgePath(text: string): boolean {
   return EDGE_PATH_LITERAL_RE.test(text) || EDGE_HTTP_URL_LITERAL_RE.test(text);
 }
 
-function findRawEdgeRouteLiterals(files: ReadonlyMap<string, string>): string[] {
+function findRawEdgeRouteLiterals(
+  files: ReadonlyMap<string, string>,
+  allowlist: ReadonlySet<string> = new Set(),
+): string[] {
   const offenders: string[] = [];
   for (const [file, code] of files) {
+    if (allowlist.has(file)) continue;
     if (!/api|local-/i.test(code)) continue;
     const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
     if (result.errors.length > 0) throw new Error(`${file} does not parse`);
@@ -1024,9 +1116,14 @@ function findEdgeRouteParityProblems(
   return problems;
 }
 
-function findGlobalCalls(files: ReadonlyMap<string, string>, target: string): string[] {
+function findGlobalCalls(
+  files: ReadonlyMap<string, string>,
+  target: string,
+  allowlist: ReadonlySet<string> = new Set(),
+): string[] {
   const offenders: string[] = [];
   for (const [file, code] of files) {
+    if (allowlist.has(file)) continue;
     if (!code.includes(target)) continue;
     const result = parseSync(file, code, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
     if (result.errors.length > 0) throw new Error(`${file} does not parse`);
@@ -3151,6 +3248,21 @@ describe("repoContracts", () => {
     [...sources].map(([file, code]) => [file, collectModuleSpecifiers(file, code)]),
   );
 
+  it("scans non-empty file sets across src/, server/, daemon ren/, and folder registries", () => {
+    expect(srcFiles.length).toBeGreaterThan(0);
+    expect(serverFiles.length).toBeGreaterThan(0);
+    expect(testFiles.length).toBeGreaterThan(0);
+    expect(shippedSrc.length).toBeGreaterThan(0);
+    expect(shippedServer.length).toBeGreaterThan(0);
+    expect(shippedDaemonRen.length).toBeGreaterThan(0);
+    expect(sources.size).toBe(shippedSrc.length + shippedServer.length);
+    expect(daemonRenSources.size).toBe(shippedDaemonRen.length);
+    expect(listProductFolders().length).toBeGreaterThan(0);
+    expect(listAllSrcFolders().length).toBeGreaterThan(0);
+    expect(sources.has(MAIN_ENTRY_FILE)).toBe(true);
+    expect(specs.get(MAIN_ENTRY_FILE)?.staticRuntimeImports.length ?? 0).toBeGreaterThan(0);
+  });
+
   it("bans ?raw imports and references across all src test files", () => {
     const offenders = testFiles.filter((file) => {
       if (file === "src/test/contracts/repoContracts.test.ts") return false;
@@ -3475,23 +3587,18 @@ describe("repoContracts", () => {
   });
 
   it("keeps src/lib free of runtime imports from src/components outside the allowlist", () => {
-    const runtimeComponentImporters = new Set<string>();
-    const offenders: string[] = [];
-    for (const file of shippedSrc.filter((entry) => entry.startsWith("src/lib/"))) {
-      for (const spec of specs.get(file)!.runtimeImports) {
-        const target = resolveRelative(file, spec);
-        if (!target?.startsWith("src/components/")) continue;
-        runtimeComponentImporters.add(file);
-        if (!LIB_COMPONENT_RUNTIME_ALLOWLIST.has(file)) offenders.push(`${file} -> ${target}`);
-      }
-    }
+    const libFiles = shippedSrc.filter((entry) => entry.startsWith("src/lib/"));
+    expect(libFiles.length).toBeGreaterThan(0);
+    const { offenders, stale } = findLibComponentRuntimeImports(
+      libFiles,
+      (file) => specs.get(file)!.runtimeImports,
+      resolveRelative,
+      LIB_COMPONENT_RUNTIME_ALLOWLIST,
+    );
     expect(
       offenders,
       "Keep src/lib independent of src/components at runtime; invert the dependency, use import type, or move UI code into src/components/",
     ).toEqual([]);
-    const stale = [...LIB_COMPONENT_RUNTIME_ALLOWLIST].filter(
-      (file) => !runtimeComponentImporters.has(file),
-    );
     expect(
       stale,
       "Remove files that no longer runtime-import src/components from LIB_COMPONENT_RUNTIME_ALLOWLIST in src/test/contracts/repoContracts.test.ts",
@@ -3530,24 +3637,20 @@ describe("repoContracts", () => {
 
   it("bans wildcard and new runtime re-export barrels in shipped src and server modules", () => {
     const shipped = [...sources.keys()].filter((file) => file !== "src/env.d.ts");
-    const wildcards = shipped.flatMap((file) =>
-      specs.get(file)!.wildcardReExports.map((spec) => `${file}: export * from ${spec}`),
+    expect(shipped.length).toBeGreaterThan(0);
+    const { wildcards, offenders, stale } = findDisallowedReExportBarrels(
+      shipped,
+      (file) => specs.get(file)!,
+      RUNTIME_REEXPORT_ALLOWLIST,
     );
     expect(
       wildcards,
       "Replace export * wildcard re-exports with direct imports from the owning module",
     ).toEqual([]);
-    const withRuntimeReExports = new Set(
-      shipped.filter((file) => specs.get(file)!.runtimeReExports.length > 0),
-    );
-    const offenders = [...withRuntimeReExports]
-      .filter((file) => !RUNTIME_REEXPORT_ALLOWLIST.has(file))
-      .flatMap((file) => findRuntimeReExports(file, sources.get(file)!));
     expect(
       offenders,
       "Import directly from the owning module instead of adding runtime re-export barrels (export type is allowed)",
     ).toEqual([]);
-    const stale = [...RUNTIME_REEXPORT_ALLOWLIST].filter((file) => !withRuntimeReExports.has(file));
     expect(
       stale,
       "Remove files without runtime re-exports from RUNTIME_REEXPORT_ALLOWLIST in src/test/contracts/repoContracts.test.ts",
@@ -3595,25 +3698,34 @@ describe("repoContracts", () => {
   });
 
   it("routes localStorage access through src/lib/platform/browserStorage.ts", () => {
-    const offenders = shippedSrc.filter(
-      (file) =>
-        file !== "src/lib/platform/browserStorage.ts" &&
-        DIRECT_LOCAL_STORAGE.test(sources.get(file)!),
-    );
+    const shippedSources = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
+    expect(shippedSources.size).toBeGreaterThan(0);
     expect(
-      offenders,
+      findDirectLocalStorageUsages(shippedSources),
       "Use src/lib/platform/browserStorage.ts instead of direct localStorage access",
     ).toEqual([]);
+    expect(
+      findDirectLocalStorageUsages(
+        new Map([[LOCAL_STORAGE_OWNER, sources.get(LOCAL_STORAGE_OWNER) ?? ""]]),
+        new Set(),
+      ),
+      `Keep centralized localStorage access in ${LOCAL_STORAGE_OWNER}`,
+    ).toEqual([LOCAL_STORAGE_OWNER]);
   });
 
   it("centralizes prefers-reduced-motion checks in src/lib/platform/media.ts and src/lib/motion", () => {
-    const matched = shippedSrc.filter((file) => REDUCED_MOTION_QUERY.test(sources.get(file)!));
+    const shippedSources = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
+    expect(shippedSources.size).toBeGreaterThan(0);
+    const { offenders, stale } = findDisallowedReducedMotionQueries(
+      shippedSources,
+      REDUCED_MOTION_ALLOWLIST,
+    );
     expect(
-      matched.filter((file) => !REDUCED_MOTION_ALLOWLIST.has(file)),
+      offenders,
       "Use prefersReducedMotion from src/lib/platform/media.ts (or the motion listeners in src/lib/motion/) instead of querying (prefers-reduced-motion: reduce) directly",
     ).toEqual([]);
     expect(
-      [...REDUCED_MOTION_ALLOWLIST].filter((file) => !matched.includes(file)),
+      stale,
       "Remove files that no longer match prefers-reduced-motion from REDUCED_MOTION_ALLOWLIST in src/test/contracts/repoContracts.test.ts",
     ).toEqual([]);
   });
@@ -3652,13 +3764,10 @@ describe("repoContracts", () => {
   });
 
   it('bans raw "visibilitychange" listeners in shipped src/ outside src/lib/platform/wake.ts', () => {
-    const checkedSources = new Map(
-      shippedSrc
-        .filter((file) => file !== VISIBILITY_LISTENER_OWNER)
-        .map((file) => [file, sources.get(file)!]),
-    );
+    const shippedSources = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
+    expect(shippedSources.size).toBeGreaterThan(0);
     expect(
-      findDirectVisibilityListeners(checkedSources),
+      findDirectVisibilityListeners(shippedSources, new Set([VISIBILITY_LISTENER_OWNER])),
       'Use onWake (for wake recovery) or onVisibilityChange (for hide/presence/gesture cleanup) from src/lib/platform/wake.ts instead of raw "visibilitychange" listeners',
     ).toEqual([]);
     expect(
@@ -3692,13 +3801,10 @@ describe("repoContracts", () => {
   });
 
   it("bans raw matchMedia usages in shipped src/ outside src/lib/platform/media.ts", () => {
-    const checkedSources = new Map(
-      shippedSrc
-        .filter((file) => file !== MATCH_MEDIA_OWNER)
-        .map((file) => [file, sources.get(file)!]),
-    );
+    const shippedSources = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
+    expect(shippedSources.size).toBeGreaterThan(0);
     expect(
-      findRawMatchMediaUsages(checkedSources),
+      findRawMatchMediaUsages(shippedSources, new Set([MATCH_MEDIA_OWNER])),
       "Route media query reads and subscriptions through src/lib/platform/media.ts instead of calling matchMedia directly",
     ).toEqual([]);
     expect(
@@ -3879,13 +3985,10 @@ describe("repoContracts", () => {
 
   it("bans raw fetch() calls and global fetch references in shipped src/ outside edgeClient.ts and its explicit allowlist", () => {
     const allowedFetchFiles = new Set([EDGE_CLIENT_OWNER, ...RAW_FETCH_ALLOWLIST]);
-    const checkedSources = new Map(
-      shippedSrc
-        .filter((file) => !allowedFetchFiles.has(file))
-        .map((file) => [file, sources.get(file)!]),
-    );
+    const shippedSources = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
+    expect(shippedSources.size).toBeGreaterThan(0);
     expect(
-      findRawFetchUsages(checkedSources),
+      findRawFetchUsages(shippedSources, allowedFetchFiles),
       "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling or referencing global fetch() directly in shipped src/",
     ).toEqual([]);
     for (const file of allowedFetchFiles) {
@@ -3944,13 +4047,11 @@ describe("repoContracts", () => {
 
   it("bans raw /api/* and /local-* route literals in shipped src/ and server route modules outside edgeContract.ts", () => {
     const checkedSources = new Map(
-      [
-        ...shippedSrc.filter((file) => file !== EDGE_CONTRACT_OWNER),
-        ...SERVER_EDGE_ROUTE_FILES,
-      ].map((file) => [file, sources.get(file)!]),
+      [...shippedSrc, ...SERVER_EDGE_ROUTE_FILES].map((file) => [file, sources.get(file)!]),
     );
+    expect(checkedSources.size).toBeGreaterThan(0);
     expect(
-      findRawEdgeRouteLiterals(checkedSources),
+      findRawEdgeRouteLiterals(checkedSources, new Set([EDGE_CONTRACT_OWNER])),
       "Import Edge HTTP and local media paths/builders from src/lib/platform/edgeContract.ts instead of hardcoding /api/* or /local-* literals",
     ).toEqual([]);
     expect(
@@ -4096,11 +4197,12 @@ describe("repoContracts", () => {
   it("bans raw setInterval calls in shipped src/ outside src/lib/platform/clock.ts", () => {
     const intervalSources = new Map(
       shippedSrc
-        .filter((file) => file !== SET_INTERVAL_OWNER && !file.startsWith("src/components/design/"))
+        .filter((file) => !file.startsWith("src/components/design/"))
         .map((file) => [file, sources.get(file)!]),
     );
+    expect(intervalSources.size).toBeGreaterThan(0);
     expect(
-      findGlobalCalls(intervalSources, "setInterval"),
+      findGlobalCalls(intervalSources, "setInterval", new Set([SET_INTERVAL_OWNER])),
       "Use createInterval or createSharedClock from src/lib/platform/clock.ts instead of raw setInterval in shipped src/",
     ).toEqual([]);
     expect(
@@ -4194,6 +4296,7 @@ describe("repoContracts", () => {
 
   it("confines raw createEffect calls in feature src/components/ to the ratcheted allowlist", () => {
     const shippedSources = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
+    expect(shippedSrc.filter(isFeatureComponentFile).length).toBeGreaterThan(0);
     const result = findDisallowedComponentEffects(
       shippedSources,
       COMPONENT_CREATE_EFFECT_ALLOWLIST,
@@ -4413,6 +4516,8 @@ describe("repoContracts", () => {
 
   it("bans unchecked JSON.parse(...) as casts in shipped src/, server/, and daemon ren/ files", () => {
     const shippedAll = new Map([...sources, ...daemonRenSources]);
+    expect(shippedAll.size).toBeGreaterThan(0);
+    expect(daemonRenSources.size).toBeGreaterThan(0);
     expect(
       findJsonParseCasts(shippedAll),
       "Assign JSON.parse(...) to `unknown` (e.g. `const parsed: unknown = JSON.parse(...)`) and narrow with `isRecord` / `readRecord` or type guards instead of casting `JSON.parse(...) as T`",
@@ -4442,6 +4547,7 @@ describe("repoContracts", () => {
         ([file]) => !isFixture(file) && !file.startsWith("src/components/design/"),
       ),
     );
+    expect(runtimeFiles.size).toBeGreaterThan(0);
     const result = findDoubleCasts(runtimeFiles);
     expect(
       result.offenders,
@@ -5133,5 +5239,408 @@ describe("repoContracts", () => {
       checkFeatureMap(ROOT, null).ok,
       "Feature map freshness check must fail when docs/FEATURE_MAP.json is missing",
     ).toBe(false);
+  });
+});
+
+describe("repoContracts detector non-vacuity", () => {
+  it("rejects 2-folder and 3-folder cycles in Tarjan SCC detector and passes a DAG", () => {
+    expect(
+      findFolderCycles({
+        "lib/alpha": ["lib/beta"],
+        "lib/beta": ["lib/alpha"],
+      }),
+    ).toEqual([["lib/alpha", "lib/beta"]]);
+    expect(
+      findFolderCycles({
+        "lib/a": ["lib/b"],
+        "lib/b": ["lib/c"],
+        "lib/c": ["lib/a"],
+      }),
+    ).toEqual([["lib/a", "lib/b", "lib/c"]]);
+    expect(
+      findFolderCycles({
+        "lib/platform": [],
+        "lib/daemon": ["lib/platform"],
+        "lib/shell": ["lib/daemon", "lib/platform"],
+      }),
+    ).toEqual([]);
+  });
+
+  it("rejects unchecked JSON.parse and double casts while allowing valid typed narrowing", () => {
+    expect(
+      findJsonParseCasts(
+        new Map([
+          [
+            "src/lib/badParse.ts",
+            'type Foo = { id: string };\nexport const v = JSON.parse("{}") as Foo;\nexport const w = <Foo>JSON.parse("{}");',
+          ],
+        ]),
+      ),
+    ).toEqual(["src/lib/badParse.ts:2", "src/lib/badParse.ts:3"]);
+    expect(
+      findJsonParseCasts(
+        new Map([
+          [
+            "src/lib/cleanParse.ts",
+            'export function parseId(raw: string): string | null {\n  const parsed: unknown = JSON.parse(raw);\n  return typeof parsed === "object" && parsed !== null && "id" in parsed && typeof parsed.id === "string" ? parsed.id : null;\n}',
+          ],
+        ]),
+      ),
+    ).toEqual([]);
+
+    expect(
+      findDoubleCasts(
+        new Map([
+          [
+            "src/lib/badCast.ts",
+            "type Bar = { ok: boolean };\nexport const b = (1 as unknown as Bar);",
+          ],
+        ]),
+      ),
+    ).toEqual({ offenders: ["src/lib/badCast.ts:2"], stale: [] });
+    expect(
+      findDoubleCasts(
+        new Map([
+          [
+            "src/lib/cleanCast.ts",
+            'export function narrow(x: unknown): string {\n  return typeof x === "string" ? x : "";\n}',
+          ],
+        ]),
+      ),
+    ).toEqual({ offenders: [], stale: [] });
+  });
+
+  it("rejects unallowlisted raw fetch() and edge route strings while allowing owners and clean code", () => {
+    const fetchAllowlist = new Set([EDGE_CLIENT_OWNER]);
+    expect(
+      findRawFetchUsages(
+        new Map([
+          [EDGE_CLIENT_OWNER, "export const call = (u: string) => fetch(u);"],
+          ["src/lib/feature/badFetch.ts", 'export const call = () => fetch("/api/daemon");'],
+          [
+            "src/lib/feature/cleanFetch.ts",
+            'export const call = (client: { fetch: (u: string) => void }) => client.fetch("/ok");',
+          ],
+        ]),
+        fetchAllowlist,
+      ),
+    ).toEqual(["src/lib/feature/badFetch.ts:1"]);
+    expect(
+      findRawFetchUsages(
+        new Map([
+          [EDGE_CLIENT_OWNER, "export const call = (u: string) => fetch(u);"],
+          [
+            "src/lib/feature/cleanFetch.ts",
+            'export const call = (client: { fetch: (u: string) => void }) => client.fetch("/ok");',
+          ],
+        ]),
+        fetchAllowlist,
+      ),
+    ).toEqual([]);
+
+    const routeAllowlist = new Set([EDGE_CONTRACT_OWNER]);
+    expect(
+      findRawEdgeRouteLiterals(
+        new Map([
+          [EDGE_CONTRACT_OWNER, 'export const DAEMON = "/api/daemon";'],
+          [
+            "src/lib/feature/badRoute.ts",
+            'export const p = "/api/daemon";\nexport const m = "/local-image?path=a.png";',
+          ],
+          ["src/lib/feature/cleanRoute.ts", 'export const docs = "https://renhq.dev/guide";'],
+        ]),
+        routeAllowlist,
+      ),
+    ).toEqual([
+      'src/lib/feature/badRoute.ts:1 "/api/daemon"',
+      'src/lib/feature/badRoute.ts:2 "/local-image?path=a.png"',
+    ]);
+    expect(
+      findRawEdgeRouteLiterals(
+        new Map([
+          [EDGE_CONTRACT_OWNER, 'export const DAEMON = "/api/daemon";'],
+          ["src/lib/feature/cleanRoute.ts", 'export const docs = "https://renhq.dev/guide";'],
+        ]),
+        routeAllowlist,
+      ),
+    ).toEqual([]);
+  });
+
+  it("rejects raw lifecycle and browser primitives outside owners while allowing clean counterparts", () => {
+    expect(
+      findDirectOnlineListeners(
+        new Map([
+          [ONLINE_LISTENER_OWNER, 'window.addEventListener("online", () => {});'],
+          ["src/lib/badOnline.ts", 'window.addEventListener("online", () => {});'],
+        ]),
+      ),
+    ).toEqual(["src/lib/badOnline.ts"]);
+    expect(
+      findDirectOnlineListeners(
+        new Map([
+          [ONLINE_LISTENER_OWNER, 'window.addEventListener("online", () => {});'],
+          [
+            "src/lib/cleanOnline.ts",
+            "export const wire = (onWake: (fn: () => void) => void) => onWake(() => {});",
+          ],
+        ]),
+      ),
+    ).toEqual([]);
+
+    const visAllowlist = new Set([VISIBILITY_LISTENER_OWNER]);
+    expect(
+      findDirectVisibilityListeners(
+        new Map([
+          [VISIBILITY_LISTENER_OWNER, 'document.addEventListener("visibilitychange", () => {});'],
+          ["src/lib/badVis.ts", 'document.addEventListener("visibilitychange", () => {});'],
+        ]),
+        visAllowlist,
+      ),
+    ).toEqual(["src/lib/badVis.ts:1"]);
+    expect(
+      findDirectVisibilityListeners(
+        new Map([
+          [VISIBILITY_LISTENER_OWNER, 'document.addEventListener("visibilitychange", () => {});'],
+          ["src/lib/cleanVis.ts", 'document.addEventListener("focus", () => {});'],
+        ]),
+        visAllowlist,
+      ),
+    ).toEqual([]);
+
+    expect(
+      findDirectLocalStorageUsages(
+        new Map([
+          [LOCAL_STORAGE_OWNER, "export const get = (k: string) => localStorage.getItem(k);"],
+          ["src/lib/badStorage.ts", 'export const v = localStorage.getItem("theme");'],
+        ]),
+      ),
+    ).toEqual(["src/lib/badStorage.ts"]);
+    expect(
+      findDirectLocalStorageUsages(
+        new Map([
+          [LOCAL_STORAGE_OWNER, "export const get = (k: string) => localStorage.getItem(k);"],
+          [
+            "src/lib/cleanStorage.ts",
+            'export const read = (store: { get: (k: string) => string | null }) => store.get("theme");',
+          ],
+        ]),
+      ),
+    ).toEqual([]);
+
+    const mediaAllowlist = new Set([MATCH_MEDIA_OWNER]);
+    expect(
+      findDisallowedReducedMotionQueries(
+        new Map([
+          [MATCH_MEDIA_OWNER, 'export const q = "(prefers-reduced-motion: reduce)";'],
+          [
+            "src/lib/badMotion.ts",
+            'export const m = matchMedia("(prefers-reduced-motion: reduce)");',
+          ],
+        ]),
+        new Set([MATCH_MEDIA_OWNER, "src/lib/staleMotion.ts"]),
+      ),
+    ).toEqual({
+      offenders: ["src/lib/badMotion.ts"],
+      stale: ["src/lib/staleMotion.ts"],
+    });
+    expect(
+      findDisallowedReducedMotionQueries(
+        new Map([
+          [MATCH_MEDIA_OWNER, 'export const q = "(prefers-reduced-motion: reduce)";'],
+          ["src/lib/cleanMotion.ts", "export const m = () => false;"],
+        ]),
+        mediaAllowlist,
+      ),
+    ).toEqual({ offenders: [], stale: [] });
+    expect(
+      findRawMatchMediaUsages(
+        new Map([
+          [
+            MATCH_MEDIA_OWNER,
+            'export const q = () => matchMedia("(prefers-reduced-motion: reduce)");',
+          ],
+          [
+            "src/lib/badMotion.ts",
+            'export const m = matchMedia("(prefers-reduced-motion: reduce)");',
+          ],
+        ]),
+        mediaAllowlist,
+      ),
+    ).toEqual(["src/lib/badMotion.ts:1"]);
+    expect(
+      findRawMatchMediaUsages(
+        new Map([
+          [
+            MATCH_MEDIA_OWNER,
+            'export const q = () => matchMedia("(prefers-reduced-motion: reduce)");',
+          ],
+          [
+            "src/lib/cleanMotion.ts",
+            "export const m = (prefersReducedMotion: () => boolean) => prefersReducedMotion();",
+          ],
+        ]),
+        mediaAllowlist,
+      ),
+    ).toEqual([]);
+
+    const clockAllowlist = new Set([SET_INTERVAL_OWNER]);
+    expect(
+      findGlobalCalls(
+        new Map([
+          [SET_INTERVAL_OWNER, "export const tick = () => setInterval(() => {}, 1000);"],
+          ["src/lib/badClock.ts", "export const poll = () => setInterval(() => {}, 1000);"],
+        ]),
+        "setInterval",
+        clockAllowlist,
+      ),
+    ).toEqual(["src/lib/badClock.ts:1"]);
+    expect(
+      findGlobalCalls(
+        new Map([
+          [SET_INTERVAL_OWNER, "export const tick = () => setInterval(() => {}, 1000);"],
+          [
+            "src/lib/cleanClock.ts",
+            "export const poll = (createInterval: (fn: () => void, ms: number) => void) => createInterval(() => {}, 1000);",
+          ],
+        ]),
+        "setInterval",
+        clockAllowlist,
+      ),
+    ).toEqual([]);
+  });
+
+  it("rejects src/lib -> src/components runtime imports and runtime re-export barrels while allowing type-only forms", () => {
+    const layerFiles: Record<string, string> = {
+      "src/lib/foo.ts": 'import { Bar } from "../components/Bar";\nexport const x = Bar;\n',
+      "src/lib/dyn.ts": 'export const load = () => import("../components/Bar");\n',
+      "src/lib/clean.ts":
+        'import type { Bar } from "../components/Bar";\nimport { helper } from "./helper";\nexport type B = Bar;\nexport const ok = helper;\n',
+      "src/lib/helper.ts": "export const helper = 1;\n",
+      "src/components/Bar.tsx": "export function Bar() { return null; }\n",
+    };
+    const resolveLayer = (from: string, spec: string) =>
+      resolveViteOrWorkspace(from, spec, (rel) => Object.hasOwn(layerFiles, rel));
+
+    expect(
+      findLibComponentRuntimeImports(
+        ["src/lib/foo.ts", "src/lib/dyn.ts", "src/lib/clean.ts"],
+        (file) => collectModuleSpecifiers(file, layerFiles[file] ?? "").runtimeImports,
+        resolveLayer,
+        new Set(["src/lib/stale.ts"]),
+      ),
+    ).toEqual({
+      offenders: [
+        "src/lib/dyn.ts -> src/components/Bar.tsx",
+        "src/lib/foo.ts -> src/components/Bar.tsx",
+      ],
+      stale: ["src/lib/stale.ts"],
+    });
+    expect(
+      findLibComponentRuntimeImports(
+        ["src/lib/clean.ts", "src/lib/helper.ts"],
+        (file) => collectModuleSpecifiers(file, layerFiles[file] ?? "").runtimeImports,
+        resolveLayer,
+        new Set(),
+      ),
+    ).toEqual({ offenders: [], stale: [] });
+
+    const barrelFiles: Record<string, string> = {
+      "src/lib/starBarrel.ts": 'export * from "./x";\n',
+      "src/lib/namedBarrel.ts": 'export { a } from "./x";\n',
+      "src/lib/typeBarrel.ts": 'export type { T } from "./x";\n',
+    };
+    expect(
+      findDisallowedReExportBarrels(
+        Object.keys(barrelFiles),
+        (file) => collectModuleSpecifiers(file, barrelFiles[file] ?? ""),
+        new Set(["src/lib/staleBarrel.ts"]),
+      ),
+    ).toEqual({
+      wildcards: ["src/lib/starBarrel.ts: export * from ./x"],
+      offenders: [
+        "src/lib/namedBarrel.ts: re-exports from ./x",
+        "src/lib/starBarrel.ts: re-exports from ./x",
+      ],
+      stale: ["src/lib/staleBarrel.ts"],
+    });
+    expect(
+      findDisallowedReExportBarrels(
+        ["src/lib/typeBarrel.ts"],
+        (file) => collectModuleSpecifiers(file, barrelFiles[file] ?? ""),
+        new Set(),
+      ),
+    ).toEqual({ wildcards: [], offenders: [], stale: [] });
+  });
+
+  it("rejects unallowlisted feature-component createEffect calls and stale allowlist entries while allowing clean components", () => {
+    expect(
+      findDisallowedComponentEffects(
+        new Map([
+          [
+            "src/components/feature/Bad.tsx",
+            'import { createEffect } from "solid-js";\nexport function Bad() { createEffect(() => {}); return null; }',
+          ],
+          ["src/components/feature/Clean.tsx", "export function Clean() { return null; }"],
+        ]),
+        { "src/components/feature/Stale.tsx": 1 },
+      ),
+    ).toEqual({
+      offenders: ["src/components/feature/Bad.tsx:2"],
+      stale: ["src/components/feature/Stale.tsx: listed 1, found 0"],
+    });
+    expect(
+      findDisallowedComponentEffects(
+        new Map([
+          [
+            "src/components/feature/Allowed.tsx",
+            'import { createEffect } from "solid-js";\nexport function Allowed() { createEffect(() => {}); return null; }',
+          ],
+          ["src/components/feature/Clean.tsx", "export function Clean() { return null; }"],
+        ]),
+        { "src/components/feature/Allowed.tsx": 1 },
+      ),
+    ).toEqual({ offenders: [], stale: [] });
+  });
+
+  it("rejects static main-entry reachability to blocked packages while ignoring import type and dynamic import()", () => {
+    const badGraph: Record<string, string> = {
+      "src/index.tsx": 'import { boot } from "./boot";\nboot();',
+      "src/boot.ts":
+        'import { Terminal } from "@xterm/xterm";\nexport const boot = () => Terminal;',
+    };
+    const resolveBad = (from: string, spec: string) =>
+      resolveViteOrWorkspace(from, spec, (rel) => Object.hasOwn(badGraph, rel));
+    expect(
+      findBlockedEntryImports(
+        MAIN_ENTRY_FILE,
+        BLOCKED_MAIN_ENTRY_PACKAGES,
+        (file) => collectModuleSpecifiers(file, badGraph[file] ?? "").staticRuntimeImports,
+        resolveBad,
+      ),
+    ).toEqual(["@xterm/*: src/index.tsx -> src/boot.ts -> @xterm/xterm"]);
+
+    const cleanGraph: Record<string, string> = {
+      "src/index.tsx": [
+        'import type { Terminal } from "@xterm/xterm";',
+        'import type { z } from "zod";',
+        'import { boot } from "./boot";',
+        "export type Refs = [Terminal, z.ZodType];",
+        'export const loadLazy = () => import("./lazy");',
+        "boot();",
+      ].join("\n"),
+      "src/boot.ts": 'export const boot = () => () => import("@tauri-apps/api/core");',
+      "src/lazy.ts":
+        'import { Terminal } from "@xterm/xterm";\nimport { z } from "zod";\nexport const lazy = [Terminal, z];',
+    };
+    const resolveClean = (from: string, spec: string) =>
+      resolveViteOrWorkspace(from, spec, (rel) => Object.hasOwn(cleanGraph, rel));
+    expect(
+      findBlockedEntryImports(
+        MAIN_ENTRY_FILE,
+        BLOCKED_MAIN_ENTRY_PACKAGES,
+        (file) => collectModuleSpecifiers(file, cleanGraph[file] ?? "").staticRuntimeImports,
+        resolveClean,
+      ),
+    ).toEqual([]);
   });
 });
