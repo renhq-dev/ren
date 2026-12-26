@@ -2,6 +2,7 @@ import type { RenAgent, RenAgentBackgroundWorkItem, RenWorkspace } from "@ren/cl
 import { parseHostKey, toHostKey } from "../daemon/hostRef";
 import { statusRank, threadDisplayName, type ThreadStatusKind } from "../daemon/threads";
 import type { HarnessSubagentInfo, HarnessSubagentUpdate } from "../daemon/daemon";
+import { i18n, t } from "../i18n/runtime";
 import type { SidebarNode } from "../sidebar/sidebar";
 import { ensureEllipsis, truncateText } from "../timeline/turns";
 import type {
@@ -22,11 +23,17 @@ export interface WaitingPeer {
 
 const WAITING_LABEL_MAX = 44;
 
-const HARNESS_SUBAGENT_STATUS_LABELS: Record<string, string> = {
-  running: "working",
-  completed: "finished",
-  failed: "failed",
-  canceled: "canceled",
+type HarnessSubagentStatusKey =
+  | "timeline.waiting.status.working"
+  | "timeline.waiting.status.finished"
+  | "timeline.waiting.status.failed"
+  | "timeline.waiting.status.canceled";
+
+const HARNESS_SUBAGENT_STATUS_KEYS: Record<string, HarnessSubagentStatusKey> = {
+  running: "timeline.waiting.status.working",
+  completed: "timeline.waiting.status.finished",
+  failed: "timeline.waiting.status.failed",
+  canceled: "timeline.waiting.status.canceled",
 };
 
 const HARNESS_SUBAGENT_KINDS: Record<string, ThreadStatusKind> = {
@@ -39,12 +46,17 @@ export function harnessSubagentKind(status: string): ThreadStatusKind {
   return HARNESS_SUBAGENT_KINDS[status] ?? "idle";
 }
 
+function harnessSubagentStatusLabel(status: string): string {
+  const key = HARNESS_SUBAGENT_STATUS_KEYS[status];
+  return key ? t(key) : status;
+}
+
 export function activeHarnessSubagentLabel(status: string): string | null {
-  return status === "completed" ? null : (HARNESS_SUBAGENT_STATUS_LABELS[status] ?? status);
+  return status === "completed" ? null : harnessSubagentStatusLabel(status);
 }
 
 export function harnessSubagentStatusSentence(status: string): string {
-  const label = (HARNESS_SUBAGENT_STATUS_LABELS[status] ?? status).replace(/_/g, " ");
+  const label = harnessSubagentStatusLabel(status).replace(/_/g, " ");
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
@@ -91,7 +103,9 @@ export function applyHarnessSubagentDelta(
 }
 
 export function formatBgWorkLabel(item: RenAgentBackgroundWorkItem): string {
-  const fallback = isHeartbeatItem(item) ? "Heartbeat" : "Background task";
+  const fallback = isHeartbeatItem(item)
+    ? t("timeline.waiting.heartbeat")
+    : t("timeline.waiting.backgroundTask");
   return (item.description || item.command || fallback).trim();
 }
 
@@ -100,8 +114,11 @@ export function formatBgWorkDetail(item: RenAgentBackgroundWorkItem): string {
   const command = item.command?.trim() ?? "";
   const distinct = command && command !== label ? command : "";
   if (!isHeartbeatItem(item)) return distinct;
-  const kind = item.kind.toLowerCase() === "heartbeat" ? "Heartbeat" : "Schedule";
-  return distinct ? `${kind}, ${distinct}` : kind;
+  const kind =
+    item.kind.toLowerCase() === "heartbeat"
+      ? t("timeline.waiting.heartbeat")
+      : t("timeline.waiting.schedule");
+  return distinct ? t("timeline.waiting.detailPair", { kind, command: distinct }) : kind;
 }
 
 export function formatBgWorkAge(startedAt: string, nowMs: number): string {
@@ -125,29 +142,55 @@ function waitingLabel(text: string): string {
     : ensureEllipsis(truncateText(label, WAITING_LABEL_MAX));
 }
 
-function countedNoun(count: number, noun: string): string {
-  return count === 1 ? `a ${noun}` : `${count} ${noun}s`;
-}
-
 function taskParts(tasks: readonly RenAgentBackgroundWorkItem[]): string[] {
   const prs = tasks.filter(isPrWatchItem).length;
   const others = tasks.length - prs;
   return [
-    ...(others > 0 ? [countedNoun(others, "background task")] : []),
-    ...(prs > 0 ? [countedNoun(prs, "PR")] : []),
+    ...(others > 0 ? [t("timeline.waiting.backgroundTasks", { count: others })] : []),
+    ...(prs > 0 ? [t("timeline.waiting.prs", { count: prs })] : []),
   ];
 }
 
-function onlyTaskLabel(tasks: readonly RenAgentBackgroundWorkItem[]): string {
+function formatWaitingParts(parts: readonly string[]): string {
+  const tr = i18n();
+  const items = tr.format.list(parts, { style: "long", type: "conjunction" });
+  return tr.t("timeline.waiting.label", { items });
+}
+
+function onlyTaskSummary(tasks: readonly RenAgentBackgroundWorkItem[]): {
+  label: string;
+  parts: readonly string[];
+} {
   const firstTask = tasks[0];
-  if (!firstTask) return "";
+  if (!firstTask) return { label: "", parts: [] };
   if (tasks.every(isPrWatchItem)) {
-    if (tasks.length > 1) return `Watching ${tasks.length} PRs…`;
+    if (tasks.length > 1) {
+      return {
+        label: t("timeline.waiting.watchingPrs", { count: tasks.length }),
+        parts: [t("timeline.waiting.prs", { count: tasks.length })],
+      };
+    }
     const number = prWatchNumber(firstTask);
-    return number ? `Watching #${number}…` : "Watching a PR…";
+    if (number) {
+      return {
+        label: t("timeline.waiting.watchingPrNumber", { number }),
+        parts: [`#${number}`],
+      };
+    }
+    return {
+      label: t("timeline.waiting.watchingPr"),
+      parts: [t("timeline.waiting.prs", { count: 1 })],
+    };
   }
-  if (tasks.length === 1) return waitingLabel(`Waiting on ${formatBgWorkLabel(firstTask)}`);
-  return `Waiting on ${joinWaitingParts(taskParts(tasks))}…`;
+  if (tasks.length === 1) {
+    const taskLabel = formatBgWorkLabel(firstTask);
+    return {
+      label: waitingLabel(formatWaitingParts([taskLabel])),
+      parts: [taskLabel],
+    };
+  }
+  const parts = taskParts(tasks);
+  return { label: formatWaitingParts(parts), parts };
 }
 
 function earliestMs(timestamps: readonly (string | null | undefined)[]): number | null {
@@ -160,12 +203,6 @@ function earliestMs(timestamps: readonly (string | null | undefined)[]): number 
 
 function threadWaitStart(thread: Pick<RenAgent, "activeTurn">): string | null {
   return thread.activeTurn?.startedAt ?? null;
-}
-
-function joinWaitingParts(parts: readonly string[]): string {
-  return parts.length < 3
-    ? parts.join(" and ")
-    : `${parts.slice(0, -1).join(", ")}, and ${parts.at(-1)}`;
 }
 
 export function resolveWaitingPeers(
@@ -266,26 +303,33 @@ export function resolveWaitingActivity(
   ]);
 
   if (awaitedCount === 0 && tasks.length > 0) {
-    return { label: onlyTaskLabel(tasks), startedAtMs, targets, target };
+    const { label, parts } = onlyTaskSummary(tasks);
+    return { label, parts, startedAtMs, targets, target };
   }
 
   const name = awaitedCount === 1 && single?.name ? single.name : null;
   if (name && tasks.length === 0) {
-    return { label: waitingLabel(`Waiting on ${name}`), startedAtMs, targets, target };
+    return {
+      label: waitingLabel(formatWaitingParts([name])),
+      parts: [name],
+      startedAtMs,
+      targets,
+      target,
+    };
   }
-  const namedWithTasks = name
-    ? `Waiting on ${name} and ${joinWaitingParts(taskParts(tasks))}…`
-    : null;
-  if (namedWithTasks && namedWithTasks.length <= WAITING_LABEL_MAX) {
-    return { label: namedWithTasks, startedAtMs, targets, target };
+  const namedParts = name ? [name, ...taskParts(tasks)] : null;
+  const namedWithTasks = namedParts ? formatWaitingParts(namedParts) : null;
+  if (namedParts && namedWithTasks && namedWithTasks.length <= WAITING_LABEL_MAX) {
+    return { label: namedWithTasks, parts: namedParts, startedAtMs, targets, target };
   }
 
   const parts: string[] = [];
-  if (subagentCount > 0) parts.push(countedNoun(subagentCount, "subagent"));
-  if (threadCount > 0) parts.push(countedNoun(threadCount, "thread"));
+  if (subagentCount > 0) parts.push(t("timeline.waiting.subagents", { count: subagentCount }));
+  if (threadCount > 0) parts.push(t("timeline.waiting.threads", { count: threadCount }));
   parts.push(...taskParts(tasks));
   return {
-    label: parts.length > 0 ? `Waiting on ${joinWaitingParts(parts)}…` : "Waiting…",
+    label: parts.length > 0 ? formatWaitingParts(parts) : t("timeline.waiting.idle"),
+    parts,
     startedAtMs,
     targets,
     target,
@@ -295,7 +339,7 @@ export function resolveWaitingActivity(
 export function formatStopConfirmLabel(item: RenAgentBackgroundWorkItem): string {
   const raw = formatBgWorkLabel(item);
   const short = raw.length > 22 ? `${raw.slice(0, 21).trimEnd()}…` : raw;
-  return `Stop ${short}?`;
+  return t("timeline.waiting.stopConfirm", { label: short });
 }
 
 export function stopConfirmKey(item: Pick<RenAgentBackgroundWorkItem, "id" | "stopToken">): string {

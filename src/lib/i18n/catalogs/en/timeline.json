@@ -514,7 +514,7 @@
     "description": "Command step result showing a non-zero exit code",
     "placeholders": {
       "code": {
-        "type": "number",
+        "type": "string",
         "description": "Process exit code"
       }
     }
@@ -526,8 +526,8 @@
     "description": "File read step range when only a starting line offset is provided",
     "placeholders": {
       "start": {
-        "type": "number",
-        "description": "Starting line number"
+        "type": "string",
+        "description": "Raw 1-based starting line number"
       }
     }
   },
@@ -543,12 +543,12 @@
     "description": "File read step range when both start and end lines are known",
     "placeholders": {
       "start": {
-        "type": "number",
-        "description": "Starting line number"
+        "type": "string",
+        "description": "Raw 1-based starting line number"
       },
       "end": {
-        "type": "number",
-        "description": "Ending line number"
+        "type": "string",
+        "description": "Raw 1-based ending line number"
       }
     }
   },
@@ -762,6 +762,15 @@
   },
   "timeline.visual.scrollableRegion": "Scrollable visual",
   "timeline.visual.title": "Visual",
+  "timeline.waiting.backgroundTask": "Background task",
+  "timeline.waiting.backgroundTasks": {
+    "plural": {
+      "one": "a background task",
+      "other": "{count} background tasks"
+    },
+    "allowMissingCount": true,
+    "description": "Counted background task noun phrase in a waiting status label"
+  },
   "timeline.waiting.commands": {
     "plural": {
       "one": "{count} command",
@@ -769,6 +778,22 @@
     },
     "description": "Count of running commands appended to a waiting status label"
   },
+  "timeline.waiting.detailPair": {
+    "message": "{kind}, {command}",
+    "description": "Combines a background work kind with its command text",
+    "placeholders": {
+      "kind": {
+        "type": "string",
+        "description": "Localized work kind such as Heartbeat or Schedule"
+      },
+      "command": {
+        "type": "string",
+        "description": "Background command text"
+      }
+    }
+  },
+  "timeline.waiting.heartbeat": "Heartbeat",
+  "timeline.waiting.idle": "Waiting…",
   "timeline.waiting.label": {
     "message": "Waiting on {items}…",
     "description": "Status row label when waiting on subagents, tasks, or commands",
@@ -779,5 +804,65 @@
       }
     }
   },
-  "timeline.waiting.menuLabel": "Waiting on"
+  "timeline.waiting.menuLabel": "Waiting on",
+  "timeline.waiting.prs": {
+    "plural": {
+      "one": "a PR",
+      "other": "{count} PRs"
+    },
+    "allowMissingCount": true,
+    "description": "Counted pull request noun phrase in a waiting status label"
+  },
+  "timeline.waiting.schedule": "Schedule",
+  "timeline.waiting.status.canceled": "canceled",
+  "timeline.waiting.status.failed": "failed",
+  "timeline.waiting.status.finished": "finished",
+  "timeline.waiting.status.working": "working",
+  "timeline.waiting.stopConfirm": {
+    "message": "Stop {label}?",
+    "description": "Armed confirmation label for stopping a background task",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Background task label"
+      }
+    }
+  },
+  "timeline.waiting.subagents": {
+    "plural": {
+      "one": "a subagent",
+      "other": "{count} subagents"
+    },
+    "allowMissingCount": true,
+    "description": "Counted subagent noun phrase in a waiting status label"
+  },
+  "timeline.waiting.threads": {
+    "plural": {
+      "one": "a thread",
+      "other": "{count} threads"
+    },
+    "allowMissingCount": true,
+    "description": "Counted thread noun phrase in a waiting status label"
+  },
+  "timeline.waiting.watchingPr": "Watching a PR…",
+  "timeline.waiting.watchingPrNumber": {
+    "message": "Watching #{number}…",
+    "description": "Waiting status label when watching a single numbered pull request",
+    "placeholders": {
+      "number": {
+        "type": "string",
+        "description": "Raw pull request number"
+      }
+    }
+  },
+  "timeline.waiting.watchingPrs": {
+    "message": "Watching {count} PRs…",
+    "description": "Waiting status label when watching multiple pull requests",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of watched pull requests"
+      }
+    }
+  }
 }

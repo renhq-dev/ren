@@ -55,8 +55,8 @@ export function createComposerDictation(input: {
       }
       input.field()?.replace(spliced.replaced, spliced.inserted, spliced, spliced.end);
     },
-    onError: (message) => {
-      input.onError(message);
+    onError: () => {
+      input.onError(null);
       if (isCoarsePointer() && !byKeyboard) return;
       const activeEl = document.activeElement;
       const owned =
@@ -67,7 +67,7 @@ export function createComposerDictation(input: {
       if (!owned) return;
       input.field()?.focus();
     },
-    onNotice: (message) => input.onError(message),
+    onNotice: () => input.onError(null),
     onQuota: () => void voice.load(),
   });
 
@@ -118,6 +118,7 @@ export function createComposerDictation(input: {
     const selection = input.field()?.selection();
     if (!dictationAvailable() || !ready() || !targetKey || !selection) return;
     if (viaKeyboard) ignoreHeldKey("Enter");
+    dictation.dismissNotice();
     input.onStart();
     input.onError(null);
     byKeyboard = viaKeyboard;
@@ -151,6 +152,10 @@ export function createComposerDictation(input: {
     offlineHostMessage: () => t("composer.dictation.connectionLost"),
   });
 
+  bindObserver(input.sessionKey, () => {
+    dictation.dismissNotice();
+  });
+
   return {
     phase: dictation.phase,
     active,
@@ -159,6 +164,8 @@ export function createComposerDictation(input: {
     preview,
     listening,
     view,
+    notice: dictation.notice,
+    dismissNotice: dictation.dismissNotice,
     shouldFocusFinish,
     toggle,
     discard,

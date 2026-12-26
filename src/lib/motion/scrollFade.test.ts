@@ -355,6 +355,26 @@ describe("scrollFade math & attachments", () => {
     );
     edgeHandle.stop();
     expect(yEl.attrs.get("tabindex")).toBeUndefined();
+
+    let disposeRoot = () => {};
+    const [label, setLabel] = createSignal("Steps");
+    const reactiveEl = createFakeEl({ scrollHeight: 420, clientHeight: 200 });
+    const reactiveFrame = createFakeEl();
+    let reactiveHandle: ReturnType<typeof attachEdgeFade> | null = null;
+    createRoot((dispose) => {
+      disposeRoot = dispose;
+      reactiveHandle = attachEdgeFade(reactiveEl.el as unknown as HTMLElement, {
+        frameEl: reactiveFrame.el as unknown as HTMLElement,
+        focusLabel: label,
+      });
+    });
+    flush();
+    expect(reactiveEl.attrs.get("aria-label")).toBe("Steps");
+    setLabel("Localized steps");
+    flush();
+    expect(reactiveEl.attrs.get("aria-label")).toBe("Localized steps");
+    reactiveHandle!.stop();
+    disposeRoot();
   });
 
   it("suspends scroll-fade mask during :focus-visible on self-ringed scrollers and preserves it on framed panes", () => {

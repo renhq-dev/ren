@@ -53,7 +53,7 @@ function openLiveStream(
   };
 
   const fail = (
-    message: string,
+    message: string | (() => string),
     code?: GeminiFailureCode,
     detail?: {
       readonly reason?: VoiceLiveErrorReason | undefined;
@@ -64,7 +64,10 @@ function openLiveStream(
     const pendingOpen = opened;
     const pendingFinish = finishing;
     settle();
-    const failure = new DictationFailure(message, code, detail);
+    const failure =
+      typeof message === "function"
+        ? new DictationFailure(message(), code, { ...detail, resolveMessage: message })
+        : new DictationFailure(message, code, detail);
     if (pendingOpen) pendingOpen.reject(failure);
     else if (pendingFinish) pendingFinish.reject(failure);
     else events.onError(failure);
@@ -91,14 +94,22 @@ function openLiveStream(
     }
   };
 
-  const onClose = () => fail(live ? liveLostMessage() : liveUnreachableMessage());
+  const onClose = () => fail(live ? liveLostMessage : liveUnreachableMessage);
 
   const abandon = () => {
     const pendingOpen = opened;
     const pendingFinish = finishing;
     settle();
-    pendingOpen?.reject(new Error(liveCanceledMessage()));
-    pendingFinish?.reject(new Error(liveCanceledMessage()));
+    pendingOpen?.reject(
+      new DictationFailure(liveCanceledMessage(), undefined, {
+        resolveMessage: liveCanceledMessage,
+      }),
+    );
+    pendingFinish?.reject(
+      new DictationFailure(liveCanceledMessage(), undefined, {
+        resolveMessage: liveCanceledMessage,
+      }),
+    );
   };
 
   const detach = () => {
@@ -133,7 +144,7 @@ function openLiveStream(
         try {
           socket = makeSocket(makeUrl());
         } catch {
-          fail(liveUnreachableMessage());
+          fail(liveUnreachableMessage);
           return;
         }
         socket.binaryType = "arraybuffer";
@@ -148,7 +159,11 @@ function openLiveStream(
     finish: () =>
       new Promise<string>((resolve, reject) => {
         if (done) {
-          reject(new Error(liveLostMessage()));
+          reject(
+            new DictationFailure(liveLostMessage(), undefined, {
+              resolveMessage: liveLostMessage,
+            }),
+          );
           return;
         }
         finishing = { resolve, reject };

@@ -38,7 +38,7 @@ export function partitionFiles(files: Iterable<File>): { images: File[]; others:
 export function describeFileRejection(file: Pick<File, "name" | "size">): string | null {
   if (file.size <= MAX_UPLOAD_FILE_BYTES) return null;
   return t("composer.attachments.fileSizeLimit", {
-    name: file.name,
+    name: file.name || t("composer.attachments.attachedFile"),
     limitMb: MAX_UPLOAD_FILE_BYTES / MEGABYTE,
   });
 }
@@ -128,7 +128,7 @@ async function uploadFile(
   const bytes = await file.arrayBuffer();
   if (!isPending(upload.id)) return null;
   const result = await client.uploadFile({
-    fileName: upload.fileName,
+    fileName: upload.fileName || "attachment",
     mimeType: upload.mimeType,
     bytes,
     modifiedAt: new Date(file.lastModified).toISOString(),
@@ -160,7 +160,7 @@ export async function attachFiles(
       file,
       upload: {
         id: crypto.randomUUID(),
-        fileName: file.name || t("composer.attachments.attachedFile"),
+        fileName: file.name,
         mimeType: file.type || "application/octet-stream",
         size: file.size,
       },
@@ -184,7 +184,7 @@ export async function attachFiles(
         update((draft) =>
           settleUpload(draft, upload.id, {
             error: t("composer.attachments.uploadFailed", {
-              name: upload.fileName,
+              name: upload.fileName || t("composer.attachments.attachedFile"),
               reason: failureReason(err),
             }),
           }),

@@ -428,8 +428,6 @@ function promptPlaceholder(request: PromptRequest): string {
     : t("composer.prompt.placeholder.permission");
 }
 
-export const COMPOSER_PLACEHOLDER = t("composer.input.placeholder");
-
 export function composerPlaceholder(
   request: PromptRequest | undefined,
   noHarnesses = false,

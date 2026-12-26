@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "../i18n/runtime";
 import {
   createDictation,
   createDictationAnchor,
@@ -14,6 +15,7 @@ import {
   canDictate,
   createDownsampler,
   describeMicrophoneError,
+  MicrophoneError,
   openMicrophone,
   type AudioCaptureHandlers,
 } from "./dictationAudio";
@@ -415,5 +417,49 @@ describe("createDictation", () => {
     unplug.handlers.audio!.onEnded();
     await flush();
     expect(unplug.client.finishDictationStream).toHaveBeenCalledWith(unplug.streamId(), 1);
+  });
+
+  it("updates dictation.notice() reactively on live locale switch for microphone errors", async () => {
+    const micErr = new MicrophoneError(
+      Object.assign(new Error("denied"), { name: "NotAllowedError" }),
+    );
+    const onError = vi.fn();
+    const dictation = createDictation({
+      client: () =>
+        ({
+          startDictationStream: vi.fn(async () => {}),
+          sendDictationStreamChunk: vi.fn(async () => {}),
+          finishDictationStream: vi.fn(async () => ({ text: "" })),
+          cancelDictationStream: vi.fn(async () => {}),
+          subscribeDictationEvents: () => () => {},
+        }) as never,
+      onTranscript: vi.fn(),
+      onError,
+      openCapture: () => ({
+        ready: Promise.reject(micErr),
+        stop: async () => {},
+      }),
+    });
+
+    await dictation.start(
+      createDictationAnchor("t1", { text: "", mentions: [] }, { start: 0, end: 0 }),
+    );
+    const english = dictation.notice();
+    expect(english).toBe(
+      "Microphone access is blocked. Allow it for this site in your browser settings, then try again.",
+    );
+    expect(onError).toHaveBeenCalledExactlyOnceWith(english);
+
+    try {
+      const switched = await setLocale("en-XA");
+      expect(switched.ok).toBe(true);
+      expect(dictation.notice()).not.toBe(english);
+    } finally {
+      await setLocale("en");
+    }
+
+    expect(dictation.notice()).toBe(english);
+    expect(dictation.dismissNotice()).toBe(true);
+    expect(dictation.notice()).toBeNull();
   });
 });

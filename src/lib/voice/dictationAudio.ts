@@ -106,6 +106,15 @@ export function canDictate(env: CaptureEnvironment = window): boolean {
   return env.isSecureContext && Boolean(env.navigator.mediaDevices?.getUserMedia);
 }
 
+export class MicrophoneError extends Error {
+  readonly rawError: unknown;
+
+  constructor(rawError: unknown) {
+    super(describeMicrophoneError(rawError));
+    this.rawError = rawError;
+  }
+}
+
 export function describeMicrophoneError(err: unknown): string {
   const { name, message } = err instanceof Error ? err : { name: "", message: String(err) };
   if (name === "NotAllowedError" || name === "SecurityError") {
@@ -208,7 +217,7 @@ export function openMicrophone(handlers: AudioCaptureHandlers): AudioCapture {
 
   return {
     ready: open().catch((err) => {
-      throw new Error(describeMicrophoneError(err));
+      throw new MicrophoneError(err);
     }),
     stop: async ({ flush = false } = {}) => {
       stopped = true;

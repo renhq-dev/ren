@@ -17,7 +17,11 @@ import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { copyText } from "../../lib/platform/clipboard";
 import { openExternalUrl } from "../../lib/links";
 import { topModalPanel } from "../../lib/interaction/overlay";
-import { attachScrollFade } from "../../lib/motion/scrollFade";
+import {
+  attachScrollFade,
+  bindScrollFadeRefresh,
+  type ScrollFadeHandle,
+} from "../../lib/motion/scrollFade";
 import { surface } from "../../lib/surface";
 import { visualFrameSrc } from "../../lib/visuals/visualDocs";
 import { readBlackVisualThemeVars } from "../../lib/visuals/visualTheme";
@@ -225,17 +229,30 @@ function VisualDialogContent(props: VisualDialogContentProps) {
   const docLoad = new AbortController();
   let bodyEl: HTMLDivElement | undefined;
   let contentEl: HTMLDivElement | undefined;
+  let fade: ScrollFadeHandle | null = null;
 
   onMount(() => {
     if (bodyEl) {
-      const fade = attachScrollFade(bodyEl, { contentEl, focusLabel: t("timeline.visual.title") });
-      onCleanup(() => fade.stop());
+      const nextFade = attachScrollFade(bodyEl, {
+        contentEl,
+        focusLabel: () => t("timeline.visual.title"),
+      });
+      fade = nextFade;
+      onCleanup(() => {
+        if (fade === nextFade) fade = null;
+        nextFade.stop();
+      });
     }
     if (entry() !== undefined) return;
     void visualDocs.fetchDoc(props.target.path, docLoad.signal, remoteSource()).then((next) => {
       if (!docLoad.signal.aborted) setEntry(next);
     });
   });
+
+  bindScrollFadeRefresh(
+    () => t("timeline.visual.title"),
+    () => fade,
+  );
 
   onCleanup(() => docLoad.abort());
 

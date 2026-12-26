@@ -387,12 +387,17 @@ export function Composer(props: ComposerProps) {
     if (drafts.restoreFailed()) frames.schedule(() => field?.refocus(false));
   };
 
+  bindObserver(drafts.error, (err) => {
+    if (err) dictation.dismissNotice();
+  });
+
   const dismissError = () => {
-    if (!drafts.dismissError()) settings.dismissOptionsError();
+    if (!drafts.dismissError() && !dictation.dismissNotice()) settings.dismissOptionsError();
   };
 
   const bannerMessage = () =>
     drafts.error() ||
+    dictation.notice() ||
     (drafts.failedSend() ? t("composer.error.previousSendFailed") : settings.optionsError());
   const draftIssue = createMemo(() => (bannerMessage() ? null : (props.newThread?.issue ?? null)));
   const resolveIssue = (e?: MouseEvent) => {

@@ -72,12 +72,12 @@ function appendWaitingCommands(
   parts: readonly string[] | undefined,
   commandCount: number,
   singleTarget: boolean,
-): string {
+): { label: string; parts: readonly string[] } {
   const tr = i18n();
   const cmdPart = tr.t("timeline.waiting.commands", { count: commandCount });
   const items = [...extractWaitingItems(label, parts, singleTarget), cmdPart];
   const formatted = tr.format.list(items, { style: "long", type: "conjunction" });
-  return tr.t("timeline.waiting.label", { items: formatted });
+  return { label: tr.t("timeline.waiting.label", { items: formatted }), parts: items };
 }
 
 export function withRunningCommands(
@@ -98,8 +98,10 @@ export function withRunningCommands(
     activity.startedAtMs !== null && earliestCommand !== null
       ? Math.min(activity.startedAtMs, earliestCommand)
       : (activity.startedAtMs ?? earliestCommand);
+  const next = appendWaitingCommands(activity.label, activity.parts, commands.length, singleTarget);
   return {
-    label: appendWaitingCommands(activity.label, activity.parts, commands.length, singleTarget),
+    label: next.label,
+    parts: next.parts,
     startedAtMs,
     targets: { ...activity.targets, commands },
     target: { kind: "menu" },

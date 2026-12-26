@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { setLocale } from "../i18n/runtime";
 import { describeDaemonTool } from "./daemonTools";
 import { buildThreadNameMap, sameThreadNames } from "../daemon/threads";
 import type { TimelineItem } from "./timeline";
@@ -38,6 +39,10 @@ describe("describeStep & stepSlot", () => {
     const filePath = `${CWD}/src/a.ts`;
     expect(row(call({ type: "read", filePath }))).toEqual(["Read", "a.ts", null]);
     expect(row(call({ type: "read", filePath, offset: 10, limit: 5 }))[2]).toBe("Lines 10–14");
+    expect(row(call({ type: "read", filePath, offset: 1000, limit: 20 }))[2]).toBe(
+      "Lines 1000–1019",
+    );
+    expect(row(call({ type: "read", filePath, offset: 1200 }))[2]).toBe("From line 1200");
     expect(row(call({ type: "write", filePath, content: "a\nb\n" }))).toEqual([
       "Wrote",
       "a.ts",
@@ -82,6 +87,19 @@ describe("describeStep & stepSlot", () => {
       text: "Exit 1",
       failed: false,
     });
+  });
+
+  it("keeps raw line numbers ungrouped across format locales", async () => {
+    const filePath = `${CWD}/src/a.ts`;
+    try {
+      await setLocale("en", "de-DE");
+      expect(row(call({ type: "read", filePath, offset: 1000, limit: 20 }))[2]).toBe(
+        "Lines 1000–1019",
+      );
+      expect(row(call({ type: "read", filePath, offset: 1200 }))[2]).toBe("From line 1200");
+    } finally {
+      await setLocale("en");
+    }
   });
 
   it("handles ren MCP thread-name resolution, ambiguous prefixes, and unknown UUID omission", () => {

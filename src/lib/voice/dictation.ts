@@ -1,7 +1,9 @@
 import { batch, createEffect, createSignal, on, onCleanup, type Accessor } from "solid-js";
 import {
   createDownsampler,
+  describeMicrophoneError,
   DICTATION_SAMPLE_RATE,
+  MicrophoneError,
   openMicrophone,
   type AudioCapture,
   type AudioCaptureHandlers,
@@ -79,6 +81,7 @@ export class DictationFailure extends Error {
   readonly code: GeminiFailureCode | undefined;
   readonly reason: VoiceLiveErrorReason | undefined;
   readonly params: EdgeErrorParams | undefined;
+  readonly resolveMessage: (() => string) | undefined;
 
   constructor(
     message: string,
@@ -86,12 +89,14 @@ export class DictationFailure extends Error {
     detail?: {
       readonly reason?: VoiceLiveErrorReason | undefined;
       readonly params?: EdgeErrorParams | undefined;
+      readonly resolveMessage?: (() => string) | undefined;
     },
   ) {
     super(message);
     this.code = code;
     this.reason = detail?.reason;
     this.params = detail?.params;
+    this.resolveMessage = detail?.resolveMessage;
   }
 }
 
@@ -328,6 +333,7 @@ export function createDictation(options: DictationOptions) {
   const [partial, setPartial] = createSignal("");
   const [waveform, setWaveform] = createSignal<readonly number[]>(SILENT_WAVEFORM);
   const [seconds, setSeconds] = createSignal(0);
+  const [noticeResolver, setNoticeResolver] = createSignal<(() => string) | null>(null);
   let session: DictationSession | null = null;
   let endedAt = -Infinity;
 
@@ -346,19 +352,30 @@ export function createDictation(options: DictationOptions) {
     });
   };
 
-  const cancel = (message?: string) => {
+  const cancel = (message?: string | (() => string)) => {
     const current = session;
     if (!current) return;
     current.stream.cancel();
     end(current);
-    if (message) options.onError(message);
+    if (!message) return;
+    const resolver = typeof message === "function" ? message : () => message;
+    setNoticeResolver(() => resolver);
+    options.onError(resolver());
   };
 
-  const failureText = (failed: DictationSession, err: unknown) =>
-    failed.fellBack !== null ? `${errorText(failed.fellBack)} ${errorText(err)}` : errorText(err);
+  const resolveErrorText = (err: unknown): string => {
+    if (err instanceof MicrophoneError) return describeMicrophoneError(err.rawError);
+    if (err instanceof DictationFailure && err.resolveMessage) return err.resolveMessage();
+    return errorText(err);
+  };
+
+  const failureResolver = (failed: DictationSession, err: unknown): (() => string) =>
+    failed.fellBack !== null
+      ? () => `${resolveErrorText(failed.fellBack)} ${resolveErrorText(err)}`
+      : () => resolveErrorText(err);
 
   const failIfCurrent = (failed: DictationSession, err: unknown) => {
-    if (session === failed && !recover(failed, err)) cancel(failureText(failed, err));
+    if (session === failed && !recover(failed, err)) cancel(failureResolver(failed, err));
   };
 
   const streamEvents = (current: DictationSession): DictationStreamEvents => ({
@@ -406,7 +423,10 @@ export function createDictation(options: DictationOptions) {
     if (session !== current) return;
     end(current);
     options.onTranscript(text, current.anchor);
-    if (current.fellBack !== null) options.onNotice?.(liveQuotaFallbackMessage());
+    if (current.fellBack !== null) {
+      setNoticeResolver(() => liveQuotaFallbackMessage);
+      options.onNotice?.(liveQuotaFallbackMessage());
+    }
   };
 
   const sendQueued = (current: DictationSession, flush = false) => {
@@ -434,6 +454,7 @@ export function createDictation(options: DictationOptions) {
     if (session) return;
     const picked = pickEngine();
     if (!picked) return;
+    setNoticeResolver(null);
 
     const onSamples = (samples: Float32Array, sampleRate: number) => {
       if (session !== current) return;
@@ -525,23 +546,43 @@ export function createDictation(options: DictationOptions) {
       } catch (err) {
         if (session !== current) return;
         if (!recover(current, err)) {
-          cancel(failureText(current, err));
+          cancel(failureResolver(current, err));
           return;
         }
       }
     }
   };
 
+  const notice = () => noticeResolver()?.() ?? null;
+  const dismissNotice = () => {
+    if (!noticeResolver()) return false;
+    setNoticeResolver(null);
+    return true;
+  };
+
   const blocksClick = ({ detail, timeStamp }: Pick<MouseEvent, "detail" | "timeStamp">) =>
     session === null && detail > 0 && timeStamp - endedAt < CLICK_GUARD_MS;
 
-  return { phase, engine, anchor, partial, waveform, seconds, start, finish, cancel, blocksClick };
+  return {
+    phase,
+    engine,
+    anchor,
+    partial,
+    waveform,
+    seconds,
+    notice,
+    dismissNotice,
+    start,
+    finish,
+    cancel,
+    blocksClick,
+  };
 }
 
 export function bindDictationGuards(
   dictation: {
     engine: Accessor<DictationEngineKind | null>;
-    cancel: (message?: string) => void;
+    cancel: (message?: string | (() => string)) => void;
   },
   guards: {
     sessionKey: Accessor<string | null>;
@@ -567,11 +608,7 @@ export function bindDictationGuards(
   createEffect(
     on(guards.offline, (offline) => {
       if (offline && dictation.engine() === "host") {
-        dictation.cancel(
-          typeof guards.offlineHostMessage === "function"
-            ? guards.offlineHostMessage()
-            : guards.offlineHostMessage,
-        );
+        dictation.cancel(guards.offlineHostMessage);
       }
     }),
   );

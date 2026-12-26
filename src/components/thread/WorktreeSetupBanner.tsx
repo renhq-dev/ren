@@ -124,7 +124,7 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
                   const code = command().exitCode;
                   return code === null
                     ? t("thread.worktreeSetup.failed")
-                    : t("thread.worktreeSetup.exitCode", { code });
+                    : t("thread.worktreeSetup.exitCode", { code: String(code) });
                 })()}
               </span>
             </Show>
@@ -239,7 +239,9 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
                     bodyClass={props.inline ? undefined : styles.cardBody}
                     bodyRef={(el) => {
                       if (!props.inline)
-                        attachScrollFade(el, { focusLabel: t("thread.worktreeSetup.regionLabel") });
+                        attachScrollFade(el, {
+                          focusLabel: () => t("thread.worktreeSetup.regionLabel"),
+                        });
                     }}
                     icon={
                       <TriangleExclamationPoint size={15} strokeWidth={1.85} aria-hidden="true" />
@@ -280,7 +282,9 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
                     bodyClass={props.inline ? undefined : styles.cardBody}
                     bodyRef={(el) => {
                       if (!props.inline)
-                        attachScrollFade(el, { focusLabel: t("thread.worktreeSetup.regionLabel") });
+                        attachScrollFade(el, {
+                          focusLabel: () => t("thread.worktreeSetup.regionLabel"),
+                        });
                     }}
                     icon={
                       <CircleExclamationPoint size={15} strokeWidth={1.85} aria-hidden="true" />

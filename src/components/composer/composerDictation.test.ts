@@ -1,6 +1,7 @@
 import { createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { DictationAnchor } from "../../lib/voice/dictation";
+import { setLocale } from "../../lib/i18n/runtime";
+import { liveQuotaFallbackMessage, type DictationAnchor } from "../../lib/voice/dictation";
 import type * as DictationModule from "../../lib/voice/dictation";
 import type * as DictationAudioModule from "../../lib/voice/dictationAudio";
 import type { DraftMentionBinding } from "../../lib/composer/mentions";
@@ -12,6 +13,7 @@ const fake = vi.hoisted(() => ({
   options: null as null | {
     onTranscript: (transcript: string, anchor: DictationAnchor) => void;
     onError: (message: string) => void;
+    onNotice?: (message: string) => void;
   },
   start: vi.fn(async (_anchor: unknown) => {}),
   cancel: vi.fn(),
@@ -19,6 +21,7 @@ const fake = vi.hoisted(() => ({
   setPartial: (_partial: string) => {},
   setWaveform: (_waveform: readonly number[]) => {},
   setSeconds: (_seconds: number) => {},
+  setNotice: (_resolver: (() => string) | null) => {},
 }));
 
 vi.mock("../../lib/voice/dictation", async (importOriginal) => {
@@ -32,10 +35,12 @@ vi.mock("../../lib/voice/dictation", async (importOriginal) => {
       const [partial, setPartial] = signal("");
       const [waveform, setWaveform] = signal([]);
       const [seconds, setSeconds] = signal(0);
+      const [noticeResolver, setNoticeResolver] = signal<(() => string) | null>(null);
       fake.setPhase = setPhase;
       fake.setPartial = setPartial;
       fake.setWaveform = setWaveform;
       fake.setSeconds = setSeconds;
+      fake.setNotice = (resolver) => setNoticeResolver(() => resolver);
       return {
         phase,
         engine: () => null,
@@ -43,6 +48,12 @@ vi.mock("../../lib/voice/dictation", async (importOriginal) => {
         partial,
         waveform,
         seconds,
+        notice: () => noticeResolver()?.() ?? null,
+        dismissNotice: () => {
+          if (!noticeResolver()) return false;
+          setNoticeResolver(null);
+          return true;
+        },
         start: fake.start,
         finish: vi.fn(),
         cancel: fake.cancel,
@@ -73,6 +84,7 @@ afterEach(() => {
   fake.setPartial("");
   fake.setWaveform([]);
   fake.setSeconds(0);
+  fake.setNotice(null);
   setPrimaryHostConfigStore(null);
 });
 
@@ -366,5 +378,24 @@ describe("createComposerDictation", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("re-evaluates dictation notices and errors reactively on live locale switch", async () => {
+    const t = setup({ text: "hello", mentions: [] }, 5);
+    fake.setNotice(liveQuotaFallbackMessage);
+    const english = t.dictation.notice();
+    expect(english).toContain("Gemini's API key");
+
+    try {
+      const switched = await setLocale("en-XA");
+      expect(switched.ok).toBe(true);
+      expect(t.dictation.notice()).not.toBe(english);
+    } finally {
+      await setLocale("en");
+    }
+
+    expect(t.dictation.notice()).toBe(english);
+    expect(t.dictation.dismissNotice()).toBe(true);
+    expect(t.dictation.notice()).toBeNull();
   });
 });

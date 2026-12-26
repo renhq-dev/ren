@@ -156,15 +156,15 @@ function describeRange({ offset, limit }: Detail): string | null {
   if (typeof offset !== "number" && typeof limit !== "number") return null;
   const start = typeof offset === "number" ? Math.max(1, offset) : 1;
   return typeof limit === "number"
-    ? t("timeline.tool.linesRange", { start, end: start + limit - 1 })
-    : t("timeline.tool.fromLine", { start });
+    ? t("timeline.tool.linesRange", { start: String(start), end: String(start + limit - 1) })
+    : t("timeline.tool.fromLine", { start: String(start) });
 }
 
 function describeOutcome(item: TimelineItem): ToolStep["result"] {
   const exitCode = readExitCode(item);
   if (item.status === "failed") {
     const text = exitCode
-      ? t("timeline.tool.exitCode", { code: exitCode })
+      ? t("timeline.tool.exitCode", { code: String(exitCode) })
       : t("timeline.tool.failed");
     return { kind: "text", text, failed: true };
   }
@@ -172,7 +172,7 @@ function describeOutcome(item: TimelineItem): ToolStep["result"] {
     return { kind: "text", text: t("timeline.tool.canceled"), failed: false };
   }
   return exitCode
-    ? { kind: "text", text: t("timeline.tool.exitCode", { code: exitCode }), failed: false }
+    ? { kind: "text", text: t("timeline.tool.exitCode", { code: String(exitCode) }), failed: false }
     : null;
 }
 

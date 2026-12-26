@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "../i18n/runtime";
 import {
   attachFiles,
   attachImages,
@@ -173,5 +174,21 @@ describe("fileAttachments", () => {
         error: "Couldn't upload off.png: Not connected",
       });
     });
+  });
+
+  it("keeps unnamed file upload metadata language-independent across locales", async () => {
+    const { read, target, calls, client } = setup();
+    try {
+      const switched = await setLocale("en-XA");
+      expect(switched.ok).toBe(true);
+      const pending = attachFiles(client, [file("", "text/plain", "hello")], target("unnamed"));
+      expect(read("unnamed").uploads[0]?.fileName).toBe("");
+      await started();
+      expect(calls[0]?.input.fileName).toBe("attachment");
+      must(calls[0]).resolve(uploaded("u-empty", "attachment"));
+      await pending;
+    } finally {
+      await setLocale("en");
+    }
   });
 });

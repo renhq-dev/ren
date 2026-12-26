@@ -1,7 +1,7 @@
 import composer from "../composer/Composer.module.css";
 import timeline from "../timeline/Timeline.module.css";
 import { TimelineBlocks } from "../timeline/TimelineBlocks";
-import { COMPOSER_PLACEHOLDER } from "../../lib/composer/prompts";
+import { composerPlaceholder } from "../../lib/composer/prompts";
 import type { TimelineBlock } from "../../lib/timeline/turns";
 import { WidthFrame } from "./Specimen";
 import styles from "./TimelineSection.module.css";
@@ -168,7 +168,7 @@ export function TurnRhythmSpecimen() {
                 <textarea
                   class={composer.input}
                   rows={1}
-                  placeholder={COMPOSER_PLACEHOLDER}
+                  placeholder={composerPlaceholder(undefined)}
                   aria-label="Message"
                 />
               </div>

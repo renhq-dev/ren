@@ -114,6 +114,7 @@ function ImageThumb(props: {
 function UploadChip(props: { upload: PendingFileUpload; enter: boolean; onCancel: () => void }) {
   const slow = createDelayedPending(() => true);
   const onCancel = createMemo(() => props.onCancel);
+  const label = createMemo(() => props.upload.fileName || t("composer.attachments.attachedFile"));
   const detail = createMemo(() =>
     slow() ? t("composer.attachments.uploading") : formatBytes(props.upload.size),
   );
@@ -125,16 +126,16 @@ function UploadChip(props: { upload: PendingFileUpload; enter: boolean; onCancel
   return (
     <FileChip
       kind={kind()}
-      label={props.upload.fileName}
+      label={label()}
       detail={detail()}
       busy={slow()}
       enter={props.enter}
       aria-busy="true"
       data-flip-key={`upload:${props.upload.id}`}
-      data-tooltip={props.upload.fileName}
+      data-tooltip={label()}
       data-tooltip-overflow="true"
       onRemove={() => onCancel()()}
-      removeLabel={t("composer.attachments.cancelUploadItem", { name: props.upload.fileName })}
+      removeLabel={t("composer.attachments.cancelUploadItem", { name: label() })}
       removeTooltip={t("composer.attachments.cancelUpload")}
     />
   );

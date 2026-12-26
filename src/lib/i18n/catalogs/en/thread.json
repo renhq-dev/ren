@@ -116,8 +116,8 @@
     "description": "Exit status badge for a failed worktree setup command",
     "placeholders": {
       "code": {
-        "type": "number",
-        "description": "Numeric process exit code"
+        "type": "string",
+        "description": "Raw process exit code"
       }
     }
   },

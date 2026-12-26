@@ -2003,14 +2003,8 @@
       "prop:data:template": 1
     },
     "src/lib/threads/activeWork.ts": {
-      "literal": 8,
-      "prop:label:literal": 1,
-      "prop:label:template": 1,
-      "return:label:literal": 1,
-      "return:label:template": 3,
       "return:literal": 6,
-      "return:template": 13,
-      "template": 3,
+      "return:template": 8,
       "var:label:template": 1
     },
     "src/lib/threads/archiveHistory.ts": {

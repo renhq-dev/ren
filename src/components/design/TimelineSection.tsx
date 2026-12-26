@@ -17,7 +17,7 @@ import { createQueueIntents } from "../../lib/composer/queueRows";
 import type { QueueAttachment } from "../../lib/composer/queue";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { createContentClicks } from "../../lib/shell/contentClicks";
-import { COMPOSER_PLACEHOLDER } from "../../lib/composer/prompts";
+import { composerPlaceholder } from "../../lib/composer/prompts";
 import { createStepsGroupOpenState } from "../../lib/timeline/stepsGroupOpen";
 import type { WorktreeSetupStore } from "../../lib/locations/worktreeSetup";
 import { buildThreadNameMap, sameThreadNames } from "../../lib/daemon/threads";
@@ -790,7 +790,7 @@ export function TimelineSection() {
                       <textarea
                         class={composer.input}
                         rows={1}
-                        placeholder={COMPOSER_PLACEHOLDER}
+                        placeholder={composerPlaceholder(undefined)}
                         aria-label="Message"
                       />
                     </div>

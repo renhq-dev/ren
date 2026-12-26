@@ -510,7 +510,7 @@ function StepsList(props: StepsListProps) {
       frameEl,
       contentEl: innerEl,
       suppressEnd: stickToBottom,
-      focusLabel: t("timeline.steps.regionLabel"),
+      focusLabel: () => t("timeline.steps.regionLabel"),
     });
     anchor = nextAnchor;
     fade = nextFade;
@@ -545,7 +545,7 @@ function StepsList(props: StepsListProps) {
   };
 
   bindScrollFadeRefresh(
-    () => props.expandedKeys,
+    () => [props.expandedKeys, t("timeline.steps.regionLabel")],
     () => fade,
   );
 

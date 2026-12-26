@@ -91,7 +91,9 @@ function RewindPanel(props: RewindPanelProps) {
 
       <div class={styles.bodyFrame}>
         <div
-          ref={(el) => attachScrollFade(el, { focusLabel: t("timeline.rewind.detailsLabel") })}
+          ref={(el) =>
+            attachScrollFade(el, { focusLabel: () => t("timeline.rewind.detailsLabel") })
+          }
           class={styles.body}
         >
           <div

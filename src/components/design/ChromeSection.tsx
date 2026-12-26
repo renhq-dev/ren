@@ -27,7 +27,7 @@ import { findSkillTokens } from "../../lib/composer/skills";
 import { resolveThreadLocation } from "../../lib/locations/location";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { optionsToolbarMode, type OptionValues } from "../../lib/harnesses/options";
-import { COMPOSER_PLACEHOLDER } from "../../lib/composer/prompts";
+import { composerPlaceholder } from "../../lib/composer/prompts";
 import { describeTransferBar, formatTransferTarget } from "../../lib/composer/pendingHarnessSwitch";
 import type { SidebarState } from "@ren/protocol/ren/sidebar";
 import { terminalsButtonLabel } from "../../lib/terminals/terminalsStore";
@@ -352,7 +352,7 @@ function ComposerDictationSpecimen() {
                     class={`${composer.input} ${composer.inputField} ${active() ? composer.inputHidden : ""}`}
                     rows={1}
                     value={text()}
-                    placeholder={COMPOSER_PLACEHOLDER}
+                    placeholder={composerPlaceholder(undefined)}
                     aria-label="Message"
                     readOnly={active()}
                     inert={active()}
@@ -1170,7 +1170,7 @@ function ComposerToolbarSpecimen() {
                     class={composer.input}
                     rows={1}
                     value={text()}
-                    placeholder={COMPOSER_PLACEHOLDER}
+                    placeholder={composerPlaceholder(undefined)}
                     aria-label="Message"
                     onInput={(e) => setText(e.currentTarget.value)}
                   />

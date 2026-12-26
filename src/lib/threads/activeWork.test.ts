@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { must } from "../../test/assert";
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
+import { setLocale } from "../i18n/runtime";
 import type { ThreadStatusKind } from "../daemon/threads";
 import { sortSubagents, type SidebarNode } from "../sidebar/sidebar";
 import { hasWaitingWork, withRunningCommands } from "../timeline/waitingActivity";
@@ -132,6 +133,7 @@ describe("activeWork", () => {
       ),
     ).toEqual({
       label: "Waiting on new thread qa…",
+      parts: ["new thread qa"],
       startedAtMs: null,
       targets: { threadIds: ["c1"], harnessSubagentIds: [], bgItemIds: [] },
       target: { kind: "thread", threadId: "c1", name: "new thread qa" },
@@ -201,6 +203,7 @@ describe("activeWork", () => {
     );
     expect(resolveWaitingActivity(parent([], 1), [], [heartbeat, watch])).toEqual({
       label: "Watching #7…",
+      parts: ["#7"],
       startedAtMs: Date.parse(watch.startedAt),
       targets: { threadIds: [], harnessSubagentIds: [], bgItemIds: [watch.id] },
       target: { kind: "menu" },
@@ -479,6 +482,7 @@ describe("activeWork", () => {
     expect(withRunningCommands(base, [])).toBe(base);
     expect(withRunningCommands(base, [cmd1])).toEqual({
       label: "Waiting on v0224 review and 1 command…",
+      parts: ["v0224 review", "1 command"],
       startedAtMs: 1_000,
       targets: { ...base.targets, commands: [cmd1] },
       target: { kind: "menu" },
@@ -523,5 +527,44 @@ describe("activeWork", () => {
       waitingPopupRole({ hasThreads: true, tasks: [stoppable], commands: [cmd], stopError: null }),
     ).toBe("dialog");
     expect(waitingPopupRole({ hasThreads: false, tasks: [], stopError: null })).toBe("dialog");
+  });
+
+  it("localizes waiting activity and appended commands consistently without mixing locales", async () => {
+    const cmd = {
+      key: "call:c1",
+      command: "pnpm test",
+      rawCommand: "pnpm test",
+      startedAtMs: 1_000,
+    };
+    const watch = task(
+      "daemon:change-request-watch:w1:https://github.com/o/r/pull/7",
+      "Watch PR",
+      "2026-12-14T08:00:00.000Z",
+      "monitor",
+    );
+    const evals = task("bg-1", "Run evals", "2026-12-14T08:30:00.000Z");
+    const rootNode = (): SidebarNode => {
+      const base = node("p", "ren", "waiting");
+      return { ...base, parentId: null, thread: { ...base.thread, waitingOn: 2 }, children: [] };
+    };
+
+    const english = resolveWaitingActivity(rootNode(), [], [watch, evals]);
+    const englishWithCmd = withRunningCommands(english, [cmd]);
+    expect(english?.label).toBe("Waiting on a background task and a PR…");
+    expect(englishWithCmd?.label).toBe("Waiting on a background task, a PR, and 1 command…");
+
+    try {
+      const switched = await setLocale("en-XA");
+      expect(switched.ok).toBe(true);
+      const pseudo = resolveWaitingActivity(rootNode(), [], [watch, evals]);
+      const pseudoWithCmd = withRunningCommands(pseudo, [cmd]);
+      expect(pseudo?.label).not.toBe(english?.label);
+      expect(pseudoWithCmd?.label).not.toBe(englishWithCmd?.label);
+      expect(pseudo?.label).not.toContain("a background task");
+      expect(pseudoWithCmd?.label).not.toContain("a background task");
+      expect(pseudoWithCmd?.label).not.toContain("1 command");
+    } finally {
+      await setLocale("en");
+    }
   });
 });
