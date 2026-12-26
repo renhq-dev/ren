@@ -111,6 +111,29 @@ export function resolveCandidates(
   return resolveConfiguredCandidates(snapshot, configuredProviders);
 }
 
+function stripControlChars(text: string): string {
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) continue;
+    out += text.charAt(i);
+  }
+  return out;
+}
+
+function sliceUtf16Safe(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  let end = maxChars;
+  if (end > 0) {
+    const last = text.charCodeAt(end - 1);
+    const next = text.charCodeAt(end);
+    if (last >= 0xd800 && last <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
+      end -= 1;
+    }
+  }
+  return text.slice(0, end);
+}
+
 export function buildTitlePrompt(
   userPrompt: string,
   styleInstructions?: string | null,
@@ -118,7 +141,7 @@ export function buildTitlePrompt(
 ): string {
   const clippedPrompt =
     userPrompt.length > MAX_PROMPT_CHARS
-      ? `${userPrompt.slice(0, MAX_PROMPT_CHARS)}\n[truncated]`
+      ? `${sliceUtf16Safe(userPrompt, MAX_PROMPT_CHARS)}\n[truncated]`
       : userPrompt;
   const promptTag = `source_prompt_${nonce}`;
   const instructions = styleInstructions?.trim();
@@ -151,8 +174,7 @@ export function parseGeneratedTitle(raw: string | null | undefined): string | nu
 }
 
 export function sanitizeTitle(raw: string): string | null {
-  const collapsed = raw
-    .replace(/[\r\n]+/g, " ")
+  const collapsed = stripControlChars(raw.replace(/[\r\n\t\v\f]+/g, " "))
     .replace(/\s+/g, " ")
     .trim()
     .replace(/^["'`]+|["'`]+$/g, "")
@@ -178,7 +200,7 @@ export function sanitizeTitle(raw: string): string | null {
     clamped = next;
     wordCount += 1;
   }
-  const words = (clamped || firstWord.slice(0, MAX_TITLE_CHARS))
+  const words = (clamped || sliceUtf16Safe(firstWord, MAX_TITLE_CHARS))
     .replace(/[.!?:;,\s]+$/, "")
     .split(" ")
     .filter(Boolean);

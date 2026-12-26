@@ -153,16 +153,41 @@ export function resolvePredictionCandidates(
   return resolvePinnedCandidates(snapshot, configuredModel, helper);
 }
 
+function stripControlChars(text: string): string {
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) continue;
+    out += text.charAt(i);
+  }
+  return out;
+}
+
+function isSurrogatePairAt(text: string, highIndex: number): boolean {
+  if (highIndex < 0 || highIndex + 1 >= text.length) return false;
+  const high = text.charCodeAt(highIndex);
+  const low = text.charCodeAt(highIndex + 1);
+  return high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff;
+}
+
 function clipTail(text: string, maxChars: number): string {
   const trimmed = text.trim();
   if (trimmed.length <= maxChars) return trimmed;
-  return `…${trimmed.slice(trimmed.length - (maxChars - 1)).trimStart()}`;
+  let start = trimmed.length - (maxChars - 1);
+  if (start > 0 && isSurrogatePairAt(trimmed, start - 1)) {
+    start += 1;
+  }
+  return `…${trimmed.slice(start).trimStart()}`;
 }
 
 function clipHead(text: string, maxChars: number): string {
   const normalized = text.replace(/\s+/g, " ").trim();
   if (normalized.length <= maxChars) return normalized;
-  return `${normalized.slice(0, maxChars - 1).trimEnd()}…`;
+  let end = maxChars - 1;
+  if (end > 0 && isSurrogatePairAt(normalized, end - 1)) {
+    end -= 1;
+  }
+  return `${normalized.slice(0, end).trimEnd()}…`;
 }
 
 function isScheduledSystemTrigger(item: TimelineEntryLike["item"] | undefined): boolean {
@@ -232,9 +257,11 @@ export function findObservedExchange(
     } else if (reply && type === "assistant_message" && entryText(entry)) {
       const steered = Boolean(entry.turnId) && entry.turnId === reply.entry.turnId;
       if (steered) continue;
+      const userText = entryText(reply.entry);
+      if (!userText) return null;
       return {
         assistantText: entryText(entry),
-        userText: entryText(reply.entry),
+        userText,
         userSeqEnd: entrySeqEnd(reply.entry, reply.index),
       };
     }
@@ -376,8 +403,7 @@ export function buildPredictionPrompt(
 
 function cleanPrediction(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
-  const text = raw
-    .replace(/[\r\n\t]+/g, " ")
+  const text = stripControlChars(raw.replace(/[\r\n\t\v\f]+/g, " "))
     .replace(/\s+/g, " ")
     .trim()
     .replace(/^["'`“”‘’]+|["'`“”‘’]+$/g, "")

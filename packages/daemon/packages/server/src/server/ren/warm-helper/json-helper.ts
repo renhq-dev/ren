@@ -218,23 +218,114 @@ export function resolvePinnedCandidates(
   );
 }
 
+const MAX_FENCED_CANDIDATES = 16;
+const MAX_OBJECT_CANDIDATES = 64;
+const MAX_OBJECT_SCAN_STEPS = 512_000;
+
+function isJsonObjectStart(text: string, braceIndex: number): boolean {
+  for (let i = braceIndex + 1; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d) continue;
+    return code === 0x22 || code === 0x7d;
+  }
+  return false;
+}
+
+function collectFencedCandidates(trimmed: string): string[] {
+  const candidates: string[] = [];
+  const regex = /```(?:json)?\s*([\s\S]*?)```/gi;
+  let match: RegExpExecArray | null = regex.exec(trimmed);
+  while (match !== null && candidates.length < MAX_FENCED_CANDIDATES) {
+    const inner = match.at(1)?.trim();
+    if (inner) candidates.push(inner);
+    match = regex.exec(trimmed);
+  }
+  return candidates;
+}
+
+function findBalancedObjectEnd(text: string, start: number, budget: { remaining: number }): number {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i++) {
+    if (budget.remaining <= 0) return -1;
+    budget.remaining -= 1;
+    const ch = text.charCodeAt(i);
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === 0x5c) {
+        escaped = true;
+      } else if (ch === 0x22) {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === 0x22) {
+      inString = true;
+    } else if (ch === 0x7b) {
+      depth += 1;
+    } else if (ch === 0x7d) {
+      depth -= 1;
+      if (depth === 0) return i + 1;
+    }
+  }
+  return -1;
+}
+
+function collectObjectCandidates(trimmed: string): string[] {
+  const out: string[] = [];
+  const budget = { remaining: MAX_OBJECT_SCAN_STEPS };
+  for (
+    let i = 0;
+    i < trimmed.length && out.length < MAX_OBJECT_CANDIDATES && budget.remaining > 0;
+    i++
+  ) {
+    if (trimmed.charCodeAt(i) !== 0x7b || !isJsonObjectStart(trimmed, i)) continue;
+    const end = findBalancedObjectEnd(trimmed, i, budget);
+    if (end !== -1) {
+      out.push(trimmed.slice(i, end));
+    }
+  }
+  return out;
+}
+
+function parseJsonSafe(text: string): { ok: true; value: unknown } | { ok: false } {
+  try {
+    const value: unknown = JSON.parse(text, (key, val: unknown) =>
+      key === "__proto__" ? undefined : val,
+    );
+    return { ok: true, value };
+  } catch {
+    return { ok: false };
+  }
+}
+
 export function readJsonReply<T>(
   raw: string | null | undefined,
   read: (value: unknown) => T | null,
 ): T | null {
   const trimmed = raw?.trim();
   if (!trimmed) return null;
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed)?.[1];
-  const braced = trimmed.slice(trimmed.indexOf("{"), trimmed.lastIndexOf("}") + 1);
-  for (const text of [fenced, trimmed, braced]) {
-    if (!text) continue;
-    let value: unknown;
-    try {
-      value = JSON.parse(text);
-    } catch {
-      continue;
-    }
-    const result = read(value);
+  const seen = new Set<string>();
+  const tryCandidate = (text: string): T | null => {
+    if (!text || seen.has(text)) return null;
+    seen.add(text);
+    const parsed = parseJsonSafe(text);
+    if (!parsed.ok) return null;
+    return read(parsed.value);
+  };
+
+  for (const fenced of collectFencedCandidates(trimmed)) {
+    const result = tryCandidate(fenced);
+    if (result !== null) return result;
+  }
+
+  const direct = tryCandidate(trimmed);
+  if (direct !== null) return direct;
+
+  for (const candidate of collectObjectCandidates(trimmed)) {
+    const result = tryCandidate(candidate);
     if (result !== null) return result;
   }
   return null;

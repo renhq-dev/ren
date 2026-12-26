@@ -70,27 +70,41 @@ export function limitKey(providerSpec: string): string {
   return slash === -1 ? providerSpec : providerSpec.slice(0, slash);
 }
 
+interface StoredLimitSkipEntry extends LimitSkipEntry {
+  recordedAt: number;
+}
+
 export function createLimitSkips(): LimitSkips {
-  const entries = new Map<string, LimitSkipEntry>();
+  const entries = new Map<string, StoredLimitSkipEntry>();
+  const isExpired = (entry: StoredLimitSkipEntry, nowMs: number): boolean =>
+    entry.until <= nowMs || nowMs < entry.recordedAt;
   const readEntry = (key: string, nowMs: number): LimitSkipEntry | null => {
+    if (!Number.isFinite(nowMs)) return null;
     const entry = entries.get(key);
     if (!entry) return null;
-    if (entry.until <= nowMs) {
+    if (isExpired(entry, nowMs)) {
       entries.delete(key);
       return null;
     }
-    return entry;
+    return { until: entry.until, reason: entry.reason };
   };
   const recordReason = (key: string, reason: SkipReason, nowMs: number): number => {
+    if (!Number.isFinite(nowMs)) return nowMs;
+    for (const [existingKey, existing] of entries) {
+      if (isExpired(existing, nowMs)) entries.delete(existingKey);
+    }
     const until = nowMs + LIMIT_COOLDOWN_MS;
-    entries.set(key, { until, reason });
+    if (!Number.isFinite(until)) return until;
+    entries.set(key, { recordedAt: nowMs, until, reason });
     return until;
   };
   return {
     record(key, error, nowMs) {
+      if (!Number.isFinite(nowMs)) return null;
       const reason = skipReasonForError(error);
       if (!reason) return null;
-      return recordReason(key, reason, nowMs);
+      const until = recordReason(key, reason, nowMs);
+      return Number.isFinite(until) ? until : null;
     },
     recordReason,
     skipped: readEntry,

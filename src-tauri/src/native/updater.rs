@@ -736,4 +736,258 @@ mod tests {
         });
         assert_eq!(completed, Some(NativeUpdateStatus::Idle));
     }
+
+    #[test]
+    fn fuzz_is_update_check_disabled_value() {
+        const TOKENS: &[&str] = &[
+            "1", "true", "TRUE", "True", "tRuE", "0", "false", "yes", "on", "10", "true1", "1 ",
+            "", " ", "\t", "\n", "\r\n", "\u{00a0}", "\u{2003}", "\0", "tr\0ue",
+        ];
+        let mut rng = crate::tests::FuzzRng::new(0x5570_6461_7465_0001);
+
+        assert!(!is_update_check_disabled_value(None));
+        assert!(!is_update_check_disabled_value(Some(&" ".repeat(65_536))));
+        assert!(is_update_check_disabled_value(Some(&format!(
+            "{}TrUe{}",
+            " ".repeat(4_096),
+            "\t".repeat(4_096)
+        ))));
+
+        let mut true_count = 0usize;
+        let mut false_count = 0usize;
+
+        for _ in 0..4_000 {
+            let candidate = match rng.next_usize(4) {
+                0 => format!(
+                    "{}{}{}",
+                    rng.choose(&["", " ", "\t", "\n", "\r\n", "\u{00a0}", "\u{2003}"]),
+                    rng.choose(TOKENS),
+                    rng.choose(&["", " ", "\t", "\n", "\r\n", "\u{00a0}", "\u{2003}"]),
+                ),
+                1 => {
+                    let raw = rng.next_bytes(48);
+                    String::from_utf8_lossy(&raw).into_owned()
+                }
+                2 => {
+                    let mut s = String::from("true");
+                    let mutated: String = s
+                        .drain(..)
+                        .map(|c| {
+                            if rng.next_bool() {
+                                c.to_ascii_uppercase()
+                            } else {
+                                c
+                            }
+                        })
+                        .collect();
+                    format!(
+                        "{}{mutated}{}",
+                        rng.choose(&["", " ", "\t"]),
+                        rng.choose(&["", " ", "\n"])
+                    )
+                }
+                _ => (*rng.choose(TOKENS)).to_string(),
+            };
+            let first = is_update_check_disabled_value(Some(&candidate));
+            let second = is_update_check_disabled_value(Some(&candidate));
+            assert_eq!(first, second);
+
+            let trimmed = candidate.trim();
+            let expected = trimmed == "1" || trimmed.eq_ignore_ascii_case("true");
+            assert_eq!(first, expected, "mismatch on {candidate:?}");
+            if first {
+                true_count += 1;
+            } else {
+                false_count += 1;
+            }
+        }
+
+        assert!(true_count > 500);
+        assert!(false_count > 1_000);
+    }
+
+    #[test]
+    fn fuzz_background_check_due_boundaries() {
+        let boundary_state = NativeUpdateState::default();
+        let base = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let far_future = UNIX_EPOCH
+            .checked_add(Duration::from_secs(u64::MAX))
+            .or_else(|| UNIX_EPOCH.checked_add(Duration::from_secs(u64::from(u32::MAX) * 1_000)))
+            .unwrap_or(base + Duration::from_hours(1_000_000));
+        let pre_epoch = UNIX_EPOCH
+            .checked_sub(Duration::from_secs(3_600))
+            .unwrap_or(UNIX_EPOCH);
+
+        for ts in [UNIX_EPOCH, pre_epoch, base, far_future] {
+            assert!(boundary_state.is_background_check_due_at(ts));
+        }
+
+        let _ = boundary_state.finish_at(NativeUpdateStatus::Idle, base);
+        assert!(!boundary_state.is_background_check_due_at(base));
+        assert!(!boundary_state.is_background_check_due_at(
+            base + BACKGROUND_UPDATE_TTL.saturating_sub(Duration::from_nanos(1))
+        ));
+        assert!(boundary_state.is_background_check_due_at(base + BACKGROUND_UPDATE_TTL));
+        assert!(boundary_state.is_background_check_due_at(far_future));
+        assert!(boundary_state.is_background_check_due_at(base - Duration::from_nanos(1)));
+        assert!(boundary_state.is_background_check_due_at(UNIX_EPOCH));
+        assert!(boundary_state.is_background_check_due_at(pre_epoch));
+
+        let _ = boundary_state.finish_at(
+            NativeUpdateStatus::Error {
+                message: "net".into(),
+                code: Some(NativeUpdateErrorCode::CheckFailed),
+            },
+            base,
+        );
+        assert!(!boundary_state.is_background_check_due_at(
+            base + BACKGROUND_ERROR_RETRY_TTL.saturating_sub(Duration::from_nanos(1))
+        ));
+        assert!(boundary_state.is_background_check_due_at(base + BACKGROUND_ERROR_RETRY_TTL));
+        assert!(boundary_state.is_background_check_due_at(base - Duration::from_secs(1)));
+
+        let _ = boundary_state.finish_at(
+            NativeUpdateStatus::Ready {
+                version: "1.0.0".into(),
+            },
+            base,
+        );
+        for ts in [UNIX_EPOCH, pre_epoch, base, far_future] {
+            assert!(!boundary_state.is_background_check_due_at(ts));
+        }
+    }
+
+    #[test]
+    fn fuzz_update_state_machine() {
+        let mut rng = crate::tests::FuzzRng::new(0x5570_6461_7465_0002);
+        let base = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let almost_error_ttl = BACKGROUND_ERROR_RETRY_TTL.saturating_sub(Duration::from_secs(1));
+        let almost_update_ttl = BACKGROUND_UPDATE_TTL.saturating_sub(Duration::from_secs(1));
+
+        let mut leader_runs = 0usize;
+        let mut skipped_runs = 0usize;
+        let mut ready_hits = 0usize;
+
+        for _ in 0..80 {
+            let state = NativeUpdateState::default();
+            let mut now = base;
+            let mut expected_status = NativeUpdateStatus::Idle;
+            let mut expected_last_checked: Option<SystemTime> = None;
+
+            for step in 0..40 {
+                now = match rng.next_usize(7) {
+                    0 => now,
+                    1 => now.checked_add(almost_error_ttl).unwrap_or(now),
+                    2 => now.checked_add(BACKGROUND_ERROR_RETRY_TTL).unwrap_or(now),
+                    3 => now.checked_add(almost_update_ttl).unwrap_or(now),
+                    4 => now.checked_add(BACKGROUND_UPDATE_TTL).unwrap_or(now),
+                    5 => now
+                        .checked_sub(Duration::from_secs(1 + u64::from(rng.next_u8()) * 60))
+                        .unwrap_or(UNIX_EPOCH),
+                    _ => now
+                        .checked_add(Duration::from_secs(u64::from(rng.next_u8()) * 120))
+                        .unwrap_or(now),
+                };
+
+                let expected_due = if matches!(expected_status, NativeUpdateStatus::Ready { .. }) {
+                    false
+                } else if let Some(checked) = expected_last_checked {
+                    let ttl = if matches!(expected_status, NativeUpdateStatus::Error { .. }) {
+                        BACKGROUND_ERROR_RETRY_TTL
+                    } else {
+                        BACKGROUND_UPDATE_TTL
+                    };
+                    now.duration_since(checked)
+                        .map_or(true, |elapsed| elapsed >= ttl)
+                } else {
+                    true
+                };
+
+                assert_eq!(state.is_background_check_due_at(now), expected_due);
+                assert_eq!(
+                    state.is_ready(),
+                    matches!(expected_status, NativeUpdateStatus::Ready { .. })
+                );
+
+                let force = rng.next_bool();
+                let next_outcome = match rng.next_usize(10) {
+                    0 => NativeUpdateStatus::Ready {
+                        version: format!("0.{step}.{}", rng.next_u8()),
+                    },
+                    1..=4 => NativeUpdateStatus::Error {
+                        message: format!("err-{step}"),
+                        code: match rng.next_usize(4) {
+                            0 => None,
+                            1 => Some(NativeUpdateErrorCode::UpdaterUnavailable),
+                            2 => Some(NativeUpdateErrorCode::CheckFailed),
+                            _ => Some(NativeUpdateErrorCode::InstallFailed),
+                        },
+                    },
+                    _ => NativeUpdateStatus::Idle,
+                };
+
+                let ran = AtomicUsize::new(0);
+                let (actual_status, is_leader) =
+                    tauri::async_runtime::block_on(state.run_serialized_at(
+                        force,
+                        || now,
+                        || async {
+                            ran.fetch_add(1, Ordering::SeqCst);
+                            if matches!(next_outcome, NativeUpdateStatus::Ready { .. }) {
+                                state.set_installing("pending".into());
+                            }
+                            next_outcome.clone()
+                        },
+                    ));
+
+                let should_run = !matches!(expected_status, NativeUpdateStatus::Ready { .. })
+                    && (force || expected_due);
+                assert_eq!(is_leader, should_run);
+                assert_eq!(ran.load(Ordering::SeqCst), usize::from(should_run));
+                if should_run {
+                    expected_status = next_outcome;
+                    expected_last_checked = Some(now);
+                    leader_runs += 1;
+                } else {
+                    skipped_runs += 1;
+                }
+                if matches!(expected_status, NativeUpdateStatus::Ready { .. }) {
+                    ready_hits += 1;
+                }
+                assert_eq!(actual_status, expected_status);
+                assert_eq!(state.snapshot(), expected_status);
+            }
+        }
+
+        assert!(leader_runs > 400);
+        assert!(skipped_runs > 400);
+        assert!(ready_hits > 100);
+    }
+
+    #[test]
+    fn fuzz_native_update_status_serde_roundtrip() {
+        let mut rng = crate::tests::FuzzRng::new(0x5570_6461_7465_0003);
+        for _ in 0..1_000 {
+            let raw_bytes = rng.next_bytes(64);
+            let text = String::from_utf8_lossy(&raw_bytes).into_owned();
+            let status = match rng.next_usize(5) {
+                0 => NativeUpdateStatus::Idle,
+                1 => NativeUpdateStatus::Checking,
+                2 => NativeUpdateStatus::Installing { version: text },
+                3 => NativeUpdateStatus::Ready { version: text },
+                _ => NativeUpdateStatus::Error {
+                    message: text,
+                    code: match rng.next_usize(4) {
+                        0 => None,
+                        1 => Some(NativeUpdateErrorCode::UpdaterUnavailable),
+                        2 => Some(NativeUpdateErrorCode::CheckFailed),
+                        _ => Some(NativeUpdateErrorCode::InstallFailed),
+                    },
+                },
+            };
+            let encoded = serde_json::to_string(&status).unwrap();
+            let decoded: NativeUpdateStatus = serde_json::from_str(&encoded).unwrap();
+            assert_eq!(decoded, status);
+        }
+    }
 }
