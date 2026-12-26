@@ -39,7 +39,7 @@
 
 .brand {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-2);
   min-width: 0;
 }
@@ -47,13 +47,31 @@
 .wordmark {
   position: relative;
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
+  gap: var(--gap-inline);
   font-family: var(--font-display);
   font-size: var(--text-title);
   line-height: 1;
   font-weight: 600;
   letter-spacing: -0.045em;
   color: var(--text-primary);
+}
+
+.brandMark {
+  height: 0.68em;
+  aspect-ratio: 532 / 618;
+  flex-shrink: 0;
+  display: block;
+  transform: translateY(-0.03em);
+  background-color: currentColor;
+  -webkit-mask: url("../../assets/brand-mark.svg") center / contain no-repeat;
+  mask: url("../../assets/brand-mark.svg") center / contain no-repeat;
+}
+
+.brandWord {
+  display: inline-flex;
+  align-items: baseline;
+  transform: translateY(-0.105em);
 }
 
 .brandTag {

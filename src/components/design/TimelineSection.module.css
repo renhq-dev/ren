@@ -65,7 +65,8 @@
 
 .splashMark {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
+  gap: var(--gap-inline);
   font-family: var(--font-display);
   font-weight: 600;
   font-size: 32px;
@@ -77,13 +78,46 @@
 .mark {
   position: relative;
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
+  gap: var(--gap-inline);
   font-family: var(--font-display);
   font-weight: 600;
   font-size: 27px;
   line-height: 1;
   letter-spacing: -0.045em;
   color: var(--text-primary);
+}
+
+.brandMark {
+  position: relative;
+  height: 0.68em;
+  aspect-ratio: 532 / 618;
+  flex-shrink: 0;
+  display: block;
+  transform: translateY(-0.03em);
+  background-color: currentColor;
+  -webkit-mask: url("../../assets/brand-mark.svg") center / contain no-repeat;
+  mask: url("../../assets/brand-mark.svg") center / contain no-repeat;
+}
+
+.mark .brandMark::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  pointer-events: none;
+  opacity: 0;
+}
+
+.markCompact .brandMark {
+  transform: none;
+}
+
+.brandWord {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  transform: translateY(-0.105em);
 }
 
 .markBloom {
@@ -98,7 +132,8 @@
   opacity: 0;
 }
 
-.mark[data-reconnecting="true"] .markBloom {
+.mark[data-reconnecting="true"] .markBloom,
+.mark[data-reconnecting="true"] .brandMark::after {
   animation: breatheSpecimenBloom var(--dur-loader) var(--ease-activity) infinite;
 }
 
@@ -119,7 +154,8 @@
     color: var(--text-primary);
   }
 
-  .mark[data-reconnecting="true"] .markBloom {
+  .mark[data-reconnecting="true"] .markBloom,
+  .mark[data-reconnecting="true"] .brandMark::after {
     animation: none;
   }
 }

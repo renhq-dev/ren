@@ -186,7 +186,14 @@ function LiveActivity() {
           <div class={styles.brandPanels}>
             <div class={styles.splashStage}>
               <Shimmer active class={styles.splashMark}>
-                {() => "ren"}
+                {() => (
+                  <>
+                    <span class={styles.brandMark} aria-hidden="true" />
+                    <span class={styles.brandWord} translate="no">
+                      ren
+                    </span>
+                  </>
+                )}
               </Shimmer>
               <Shimmer active class={styles.splashHint}>
                 {() => "Still connecting…"}
@@ -194,22 +201,34 @@ function LiveActivity() {
             </div>
             <div class={styles.markRows}>
               <div class={styles.markRow}>
-                <span class={styles.mark}>
-                  ren
-                  <span class={styles.markBloom} aria-hidden="true">
+                <span class={styles.mark} translate="no">
+                  <span class={styles.brandMark} aria-hidden="true" />
+                  <span class={styles.brandWord}>
                     ren
+                    <span class={styles.markBloom} aria-hidden="true">
+                      ren
+                    </span>
                   </span>
                 </span>
                 <Caption>Connected</Caption>
               </div>
               <div class={styles.markRow}>
-                <span class={styles.mark} data-reconnecting="true">
-                  ren
-                  <span class={styles.markBloom} aria-hidden="true">
+                <span class={styles.mark} translate="no" data-reconnecting="true">
+                  <span class={styles.brandMark} aria-hidden="true" />
+                  <span class={styles.brandWord}>
                     ren
+                    <span class={styles.markBloom} aria-hidden="true">
+                      ren
+                    </span>
                   </span>
                 </span>
                 <Caption>Reconnecting</Caption>
+              </div>
+              <div class={styles.markRow}>
+                <span class={`${styles.mark} ${styles.markCompact}`}>
+                  <span class={styles.brandMark} aria-hidden="true" />
+                </span>
+                <Caption>Compact</Caption>
               </div>
               <div class={styles.markRow}>
                 <span class={styles.stillRow}>

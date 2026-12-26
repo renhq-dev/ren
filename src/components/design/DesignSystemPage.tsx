@@ -196,7 +196,10 @@ export default function DesignSystemPage() {
           <span>Back to app</span>
         </a>
         <span class={styles.brand}>
-          <span class={styles.wordmark}>ren</span>
+          <span class={styles.wordmark} translate="no">
+            <span class={styles.brandMark} aria-hidden="true" />
+            <span class={styles.brandWord}>ren</span>
+          </span>
           <span class={styles.brandTag}>Design system</span>
         </span>
         <div class={styles.tools}>
