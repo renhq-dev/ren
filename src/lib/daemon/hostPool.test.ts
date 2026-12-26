@@ -732,6 +732,76 @@ describe("createHostPool", () => {
       cleanup();
     });
   });
+
+  it("holds peer catalogLoaded false across incremental project updates until projects.list resolves", async () => {
+    const peer = makeFakePeer();
+    let resolveList!: (res: { projects: RenProject[] }) => void;
+    peer.listProjects.mockImplementationOnce(
+      () => new Promise((resolve) => (resolveList = resolve)),
+    );
+    const { origin, hostsSub } = makeFakeOrigin();
+
+    await createRoot(async (cleanup) => {
+      const pool = createHostPool({ openChannel: async () => peer.routed });
+      const routing = createHostRouting({
+        hostPool: pool,
+        connection: () => null,
+        connected: () => true,
+        primaryContext: () => ({
+          projects: [],
+          locations: [],
+          profiles: {
+            list: () => [],
+            loaded: () => true,
+            refresh: async () => {},
+            set: () => {},
+            upsert: () => {},
+            remove: () => {},
+          } as never,
+          alternateAccounts: [],
+        }),
+      });
+      pool.attach(origin);
+      hostsSub.emitSnapshot({
+        self: { serverId: "srv_mac", label: "Mac Studio" },
+        hosts: [makeHost({ registrationId: "reg_2", serverId: "srv_gpu", label: "GPU" })],
+      });
+      await flush();
+
+      peer.workspacesSub.emitSnapshot({ entries: [] });
+      peer.agentsSub.emitSnapshot({ entries: [] });
+      await flush();
+      expect(routing.getHostContext("srv_gpu").loaded).toBe(false);
+
+      const alpha = {
+        projectId: "alpha",
+        projectDisplayName: "alpha",
+        projectRootPath: "/srv/alpha",
+        projectKind: "non_git",
+      } as RenProject;
+      const beta = {
+        projectId: "beta",
+        projectDisplayName: "beta",
+        projectRootPath: "/srv/beta",
+        projectKind: "non_git",
+      } as RenProject;
+      must(peer.projectSubs[0]).emitUpdate({
+        type: "project_update",
+        payload: { event: "upsert", project: alpha },
+      });
+      await flush();
+      expect(routing.getHostContext("srv_gpu").loaded).toBe(false);
+
+      resolveList({ projects: [alpha, beta] });
+      await flush();
+      const ctx = routing.getHostContext("srv_gpu");
+      expect(ctx.loaded).toBe(true);
+      expect(ctx.projects.map((p) => p.projectId)).toEqual(["alpha", "beta"]);
+
+      pool.detach();
+      cleanup();
+    });
+  });
 });
 
 describe("createRoutedRenDaemonClient", () => {

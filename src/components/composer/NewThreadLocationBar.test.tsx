@@ -1441,15 +1441,15 @@ describe("NewThreadLocationBar", () => {
     const stagedProjectsRemote = buildNewThreadCatalog(
       [
         {
-          projectId: "demo",
-          projectDisplayName: "demo",
-          projectRootPath: "/srv/demo",
+          projectId: "demo-a",
+          projectDisplayName: "demo-a",
+          projectRootPath: "/srv/demo-a",
           projectKind: "git",
         },
         {
-          projectId: "gpu-b",
-          projectDisplayName: "gpu-b",
-          projectRootPath: "/srv/gpu-b",
+          projectId: "demo-b",
+          projectDisplayName: "demo-b",
+          projectRootPath: "/srv/demo-b",
           projectKind: "non_git",
         },
       ] as unknown as RenProject[],
@@ -1461,24 +1461,24 @@ describe("NewThreadLocationBar", () => {
     const loadedRemote = buildNewThreadCatalog(
       [
         {
-          projectId: "demo",
-          projectDisplayName: "demo",
-          projectRootPath: "/srv/demo",
+          projectId: "demo-a",
+          projectDisplayName: "demo-a",
+          projectRootPath: "/srv/demo-a",
           projectKind: "git",
         },
         {
-          projectId: "gpu-b",
-          projectDisplayName: "gpu-b",
-          projectRootPath: "/srv/gpu-b",
+          projectId: "demo-b",
+          projectDisplayName: "demo-b",
+          projectRootPath: "/srv/demo-b",
           projectKind: "non_git",
         },
       ] as unknown as RenProject[],
       [
         {
-          id: "demo-wt",
-          projectId: "demo",
-          projectDisplayName: "demo",
-          projectRootPath: "/srv/demo",
+          id: "demo-a-wt",
+          projectId: "demo-a",
+          projectDisplayName: "demo-a",
+          projectRootPath: "/srv/demo-a",
           projectKind: "git",
           name: "feature",
           workspaceKind: "worktree",
@@ -1487,19 +1487,19 @@ describe("NewThreadLocationBar", () => {
           branch: "feature",
         },
         {
-          id: "gpu-b-root",
-          projectId: "gpu-b",
-          projectDisplayName: "gpu-b",
-          projectRootPath: "/srv/gpu-b",
+          id: "demo-b-root",
+          projectId: "demo-b",
+          projectDisplayName: "demo-b",
+          projectRootPath: "/srv/demo-b",
           projectKind: "non_git",
-          name: "gpu-b",
+          name: "demo-b",
           workspaceKind: "directory",
-          workspaceDirectory: "/srv/gpu-b",
+          workspaceDirectory: "/srv/demo-b",
         },
       ] as unknown as RenWorkspace[],
       [
-        { id: "g1", workspaceId: "demo-wt", updatedAt: "2026-12-13T12:00:00.000Z" },
-        { id: "g2", workspaceId: "gpu-b-root", updatedAt: "2026-12-13T11:00:00.000Z" },
+        { id: "g1", workspaceId: "demo-a-wt", updatedAt: "2026-12-13T11:00:00.000Z" },
+        { id: "g2", workspaceId: "demo-b-root", updatedAt: "2026-12-13T12:00:00.000Z" },
       ] as unknown as RenAgent[],
       "srv_gpu",
       true,
@@ -1507,24 +1507,24 @@ describe("NewThreadLocationBar", () => {
     const swappedRemote = buildNewThreadCatalog(
       [
         {
-          projectId: "demo",
-          projectDisplayName: "demo",
-          projectRootPath: "/srv/demo",
+          projectId: "demo-a",
+          projectDisplayName: "demo-a",
+          projectRootPath: "/srv/demo-a",
           projectKind: "git",
         },
         {
-          projectId: "gpu-b",
-          projectDisplayName: "gpu-b",
-          projectRootPath: "/srv/gpu-b",
+          projectId: "demo-b",
+          projectDisplayName: "demo-b",
+          projectRootPath: "/srv/demo-b",
           projectKind: "non_git",
         },
       ] as unknown as RenProject[],
       [
         {
-          id: "demo-wt",
-          projectId: "demo",
-          projectDisplayName: "demo",
-          projectRootPath: "/srv/demo",
+          id: "demo-a-wt",
+          projectId: "demo-a",
+          projectDisplayName: "demo-a",
+          projectRootPath: "/srv/demo-a",
           projectKind: "git",
           name: "feature",
           workspaceKind: "worktree",
@@ -1533,19 +1533,19 @@ describe("NewThreadLocationBar", () => {
           branch: "feature",
         },
         {
-          id: "gpu-b-root",
-          projectId: "gpu-b",
-          projectDisplayName: "gpu-b",
-          projectRootPath: "/srv/gpu-b",
+          id: "demo-b-root",
+          projectId: "demo-b",
+          projectDisplayName: "demo-b",
+          projectRootPath: "/srv/demo-b",
           projectKind: "non_git",
-          name: "gpu-b",
+          name: "demo-b",
           workspaceKind: "directory",
-          workspaceDirectory: "/srv/gpu-b",
+          workspaceDirectory: "/srv/demo-b",
         },
       ] as unknown as RenWorkspace[],
       [
-        { id: "g1", workspaceId: "demo-wt", updatedAt: "2026-12-13T12:00:00.000Z" },
-        { id: "g2", workspaceId: "gpu-b-root", updatedAt: "2026-12-13T16:00:00.000Z" },
+        { id: "g1", workspaceId: "demo-a-wt", updatedAt: "2026-12-13T16:00:00.000Z" },
+        { id: "g2", workspaceId: "demo-b-root", updatedAt: "2026-12-13T12:00:00.000Z" },
       ] as unknown as RenAgent[],
       "srv_gpu",
       true,
@@ -1583,7 +1583,7 @@ describe("NewThreadLocationBar", () => {
 
     const projectNames = () =>
       [...must(picker() ?? undefined, "picker").querySelectorAll<HTMLButtonElement>("button")]
-        .filter((b) => /^(alpha|beta|demo|gpu-b)/.test(b.textContent ?? ""))
+        .filter((b) => /^(alpha|beta|demo-a|demo-b)/.test(b.textContent ?? ""))
         .map((b) => (b.textContent ?? "").replace(/(~\/|\/).*$/, ""));
 
     openTarget();
@@ -1602,16 +1602,16 @@ describe("NewThreadLocationBar", () => {
     expect(projectNames()).toEqual([]);
 
     setCatalog(stagedProjectsRemote);
-    expect(projectNames()).toEqual(["demo", "gpu-b"]);
+    expect(projectNames()).toEqual([]);
 
     setCatalog(loadedRemote);
-    expect(projectNames()).toEqual(["demo", "gpu-b"]);
+    expect(projectNames()).toEqual(["demo-b", "demo-a"]);
     type(search(), "feature");
-    expect(projectNames()).toEqual(["demo"]);
+    expect(projectNames()).toEqual(["demo-a"]);
     type(search(), "");
 
     setCatalog(swappedRemote);
-    expect(projectNames()).toEqual(["demo", "gpu-b"]);
+    expect(projectNames()).toEqual(["demo-b", "demo-a"]);
   });
 
   it("preserves phone LocationHostSelect presence across peer disconnects and defers first appearance until reopen", () => {

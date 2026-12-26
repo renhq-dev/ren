@@ -126,6 +126,16 @@ const readIsShort = () => isTooShortForPopover(getVisualViewportBounds().height,
 
 const isKeyboardOpen = () => document.documentElement.dataset.keyboardOpen === "true";
 
+const emptyCatalogFor = (hostId?: string | null): NewThreadCatalog => ({
+  ...(hostId ? { hostId } : {}),
+  loaded: false,
+  activeGroups: [],
+  dormantProjects: [],
+  onlyProject: null,
+  locationById: new Map(),
+  projectById: new Map(),
+});
+
 type SheetStep = "projects" | "locations";
 
 export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
@@ -224,7 +234,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     { key: "", frozen: false },
   );
   const pickerCatalog = createOpenSnapshot(
-    () => props.catalog,
+    () => (catalogReady() ? props.catalog : emptyCatalogFor(props.catalog.hostId)),
     () => catalogFrozen().frozen,
     catalogHostKey,
   );

@@ -1,4 +1,4 @@
-import { batch, createMemo, createSignal, type Accessor, type Setter } from "solid-js";
+import { batch, createMemo, createSignal, type Accessor } from "solid-js";
 import {
   createRenApi,
   type HostAdd,
@@ -140,12 +140,6 @@ function createPeerChannel(
   const threadsLoaded = () => threadsListed() && locationsListed();
   const catalogLoaded = () => projectsListed() && threadsLoaded();
   const [projects, setProjects] = createSignal<RenProject[]>([]);
-  const applyProjects = ((next: RenProject[] | ((prev: RenProject[]) => RenProject[])) =>
-    batch(() => {
-      const updated = setProjects(next);
-      setProjectsListed(true);
-      return updated;
-    })) as Setter<RenProject[]>;
   const [alternateAccounts, setAlternateAccounts] = createSignal<AlternateAccount[]>([]);
   let alive = true;
   let threadsSub: ManagedSub | null = null;
@@ -242,7 +236,7 @@ function createPeerChannel(
     const managed = observeProjects(
       api,
       () => alive,
-      applyProjects,
+      setProjects,
       () => {
         if (projectsSub === managed) projectsSub = null;
       },
@@ -252,7 +246,11 @@ function createPeerChannel(
   const listProjects = () =>
     void api.projects.list().then(
       (res) => {
-        if (alive) applyProjects(res.projects);
+        if (!alive) return;
+        batch(() => {
+          setProjects(res.projects);
+          setProjectsListed(true);
+        });
       },
       () => {
         if (alive) setProjectsListed(true);
