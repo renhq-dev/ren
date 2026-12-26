@@ -1,7 +1,13 @@
 import { createSignal, type Accessor } from "solid-js";
-import { resolveDialogExitMs, type DialogExitVariant } from "./dialog";
+import type { DialogExitVariant } from "./dialog";
 import { hasPopover } from "./overlay";
 import { canAnimate, setGliding } from "./overlayExit";
+import {
+  MODAL_EXIT_MS,
+  PRESENCE_EXIT_MS,
+  PROMOTE_EXIT_MS,
+  SHEET_EXIT_MS,
+} from "../motion/presence";
 import { prefersReducedMotion } from "../platform/media";
 import { registerSheetThemeColor } from "../platform/viewport";
 import {
@@ -96,6 +102,23 @@ const DEFAULT_ENV: BackdropEnvironment = {
 };
 
 const opacityPose = ([p = 0]: readonly number[]): Keyframe => ({ opacity: p.toFixed(4) });
+
+function resolveBackdropExitMs(
+  state: Pick<DialogBackdropState, "sheet" | "hasLeft" | "exitMs" | "exitVariant" | "motion">,
+  reducedMotion: boolean,
+): number {
+  if (state.hasLeft || state.motion === "none") return 0;
+  if (state.exitVariant === "promote") {
+    return reducedMotion ? 0 : (state.exitMs ?? PROMOTE_EXIT_MS);
+  }
+  if (!state.sheet && reducedMotion) return 0;
+  const defaultExitMs = state.sheet
+    ? reducedMotion
+      ? PRESENCE_EXIT_MS
+      : SHEET_EXIT_MS
+    : MODAL_EXIT_MS;
+  return state.exitMs ?? defaultExitMs;
+}
 
 export function createDialogBackdropCoordinator(
   overrides: Partial<BackdropEnvironment> = {},
@@ -568,16 +591,7 @@ export function createDialogBackdropCoordinator(
       return;
     }
 
-    const baseExit =
-      env.prefersReducedMotion() && (!state.sheet || state.exitVariant === "promote")
-        ? 0
-        : resolveDialogExitMs({
-            sheet: state.sheet,
-            hasLeft: state.hasLeft,
-            exitMs: state.exitMs,
-            exitVariant: state.exitVariant,
-            motion: state.motion,
-          });
+    const baseExit = resolveBackdropExitMs(state, env.prefersReducedMotion());
     if (baseExit <= 0) {
       startZeroExitHold();
       return;

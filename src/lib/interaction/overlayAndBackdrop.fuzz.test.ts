@@ -9,7 +9,7 @@ import {
 import { createOverlayRegistry, type OverlayCloseReason } from "./overlay";
 
 const OVERLAY_SEEDS = Array.from({ length: 50 }, (_, i) => 0x41c0_0001 + i * 7331);
-const BACKDROP_SEEDS = Array.from({ length: 45 }, (_, i) => 0x42d0_0001 + i * 6827);
+const BACKDROP_SEEDS = [111, ...Array.from({ length: 45 }, (_, i) => 0x42d0_0001 + i * 6827)];
 const COMBINED_SEEDS = Array.from({ length: 30 }, (_, i) => 0x43e0_0001 + i * 5413);
 
 function assertFuzz(condition: boolean, ctx: string, detail: string): void {
@@ -689,6 +689,7 @@ interface FuzzDialogSlot {
   visualOpen: boolean;
   dismissing: boolean;
   hasLeft: boolean;
+  syncedHasLeft: boolean;
   disposed: boolean;
   dismissCount: number;
   revokedCount: number;
@@ -746,6 +747,7 @@ describe("createDialogBackdropCoordinator state-machine fuzz", () => {
         };
 
         const syncRefState = (slot: FuzzDialogSlot, state: DialogBackdropState) => {
+          slot.syncedHasLeft = state.hasLeft;
           if (!state.mounted && !state.isOpen) {
             if (slot === ref.baseOwner && refOpenStack.length === 0) {
               if (ref.phase === "mounting") {
@@ -800,7 +802,7 @@ describe("createDialogBackdropCoordinator state-machine fuzz", () => {
           if (refOpenStack.includes(slot)) syncRefOpen(slot, false);
           if (slot === ref.baseOwner && refOpenStack.length === 0) {
             if (ref.phase === "open") {
-              if (slot.hasLeft) {
+              if (slot.syncedHasLeft) {
                 ref.phase = "idle";
                 ref.baseOwner = null;
               } else {
@@ -841,6 +843,7 @@ describe("createDialogBackdropCoordinator state-machine fuzz", () => {
             visualOpen: false,
             dismissing: false,
             hasLeft: false,
+            syncedHasLeft: false,
             disposed: false,
             dismissCount: 0,
             revokedCount: 0,
@@ -1137,7 +1140,7 @@ describe("createDialogBackdropCoordinator state-machine fuzz", () => {
     expect(totalSteps).toBe(BACKDROP_SEEDS.length * 55);
   });
 
-  it("regression: honors coordinator prefersReducedMotion when resolving zero-exit hold", () => {
+  it("regression: honors coordinator prefersReducedMotion overrides in both directions", () => {
     const h = createBackdropHarness({ reducedMotion: true });
     const entry = h.coordinator.register({
       sheet: () => false,
@@ -1176,6 +1179,51 @@ describe("createDialogBackdropCoordinator state-machine fuzz", () => {
     expect(h.coordinator.getPhase()).toBe("idle");
     expect(h.connected.size).toBe(0);
     entry.dispose();
+
+    vi.stubGlobal("window", {
+      matchMedia: () => ({ matches: true }),
+    });
+    try {
+      const hAnim = createBackdropHarness({ reducedMotion: false });
+      const animEntry = hAnim.coordinator.register({
+        sheet: () => false,
+        motion: () => undefined,
+        onDismiss: () => {},
+        canDismissOnScrim: () => true,
+      });
+      animEntry.syncOpen(true);
+      animEntry.syncState({
+        isOpen: true,
+        mounted: true,
+        visualOpen: true,
+        dismissing: false,
+        hasLeft: false,
+        sheet: false,
+        motion: undefined,
+        exitMs: undefined,
+        exitVariant: undefined,
+      });
+      hAnim.finishAllAnimations();
+      animEntry.syncOpen(false);
+      animEntry.syncState({
+        isOpen: false,
+        mounted: true,
+        visualOpen: false,
+        dismissing: false,
+        hasLeft: false,
+        sheet: false,
+        motion: undefined,
+        exitMs: undefined,
+        exitVariant: undefined,
+      });
+      expect(hAnim.coordinator.getPhase()).toBe("exiting");
+      expect(hAnim.runningAnimations()).toBe(1);
+      hAnim.finishAllAnimations();
+      expect(hAnim.coordinator.getPhase()).toBe("idle");
+      animEntry.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
