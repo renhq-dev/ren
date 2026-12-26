@@ -1138,6 +1138,42 @@ export const USAGE_REPORTS: UsageReportEntry[] = [
       runsOutAt: "2026-12-14T05:30:00Z",
     }),
   ]),
+  {
+    id: "copilot:__unresolved__",
+    sourceId: "copilot",
+    providerId: "copilot",
+    sourceLabel: "Copilot",
+    account: {},
+    fetchedAt: "2026-12-14T03:52:17.913Z",
+    report: { status: "error", error: "Not signed in" },
+    unresolved: {
+      tier: "attention",
+      reason: "no_login",
+      title: "Not signed in",
+      shortReason: "Not signed in",
+      detail: "Sign in to Copilot to report usage quota.",
+    },
+  },
+  {
+    id: "opencode-go:__unresolved__",
+    sourceId: "opencode-go",
+    providerId: "opencode",
+    sourceLabel: "OpenCode Go",
+    account: {},
+    fetchedAt: "2026-12-14T03:52:17.913Z",
+    defaultEnabled: false,
+    report: {
+      status: "unavailable",
+      problem: { kind: "no_quota", detail: "OpenCode reports quota only for Go." },
+    },
+    unresolved: {
+      tier: "not_reporting",
+      reason: "no_go_login",
+      title: "No OpenCode Go login",
+      shortReason: "No OpenCode Go login",
+      detail: "OpenCode reports quota only for an OpenCode Go login.",
+    },
+  },
 ];
 
 function svgPhotoFixture(width: number, height: number, from: string, to: string): string {

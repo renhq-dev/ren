@@ -2,6 +2,7 @@ import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bindSurface, setSurface } from "../../lib/surface";
 import { stubMatchMedia } from "../../test/domStubs";
+import { ChromeSection } from "./ChromeSection";
 import { FoundationsSection } from "./FoundationsSection";
 import { MotionSection } from "./MotionSection";
 import { ScenariosSection } from "./ScenariosSection";
@@ -195,5 +196,108 @@ describe("design workbench sections and URL state", () => {
       host.querySelector<HTMLElement>('[data-nav="inputs"] span:last-child')?.textContent?.trim(),
     );
     expect(inputsCount).toBeGreaterThanOrEqual(10);
+  });
+
+  it("matches production srOnly separator spans between detail and shortId in ScenariosSection QuickSwitcher preview", () => {
+    dispose = render(() => <ScenariosSection />, host);
+
+    const previewRows = [
+      ...host.querySelectorAll<HTMLButtonElement>('button[data-thread-row="true"]'),
+    ];
+    expect(previewRows).toHaveLength(2);
+    for (const row of previewRows) {
+      const children = [...row.children];
+      const detailIdx = children.findIndex((el) => el.textContent?.includes("ren / "));
+      const shortIdIdx = children.findIndex((el) => /^[a-f0-9]{6}$/.test(el.textContent ?? ""));
+      expect(detailIdx).toBeGreaterThan(0);
+      expect(shortIdIdx).toBe(detailIdx + 2);
+      expect(children[detailIdx + 1]?.textContent).toBe(", ");
+    }
+  });
+
+  it("renders synced ChromeSection specimens (flat stage, LeftSidebar + SortPicker, RightSidebar subagentTree/Instructions/Host/PrWatch/SameWorktree, QuickSwitcher + SwitcherHistory, unresolved Usage)", async () => {
+    dispose = render(() => <ChromeSection />, host);
+
+    const stageSpecimen = host.querySelector<HTMLElement>('[data-specimen="stage-bar"]');
+    expect(stageSpecimen?.textContent).not.toContain("28px corners");
+    expect(stageSpecimen?.querySelector("header[data-docked]")).toBeNull();
+
+    const leftSidebar = host.querySelector<HTMLElement>("[data-specimen-left-sidebar]");
+    const sortPicker = host.querySelector<HTMLElement>("[data-specimen-sort-picker]");
+    expect(leftSidebar?.textContent).toContain("Pinned");
+    expect(leftSidebar?.textContent).toContain("Design");
+    expect(leftSidebar?.textContent).toContain("Release");
+    expect(leftSidebar?.textContent).toContain("Inbox");
+    expect(sortPicker?.querySelectorAll('[role="option"]').length).toBe(3);
+
+    const rightSpecimen = host.querySelector<HTMLElement>('[data-specimen="right-sidebar"]');
+    expect(rightSpecimen?.textContent).toContain("Mac Studio");
+    expect(rightSpecimen?.textContent).toContain("Instructions");
+    expect(rightSpecimen?.textContent).toContain("Claude Code");
+    expect(rightSpecimen?.textContent).toContain("Opus");
+    expect(rightSpecimen?.textContent).toContain("Subagent tree");
+    expect(rightSpecimen?.textContent).toContain("Same worktree");
+    expect(rightSpecimen?.textContent).toContain("Verify a11y contrast");
+    await vi.waitFor(() => {
+      expect(rightSpecimen?.textContent).toContain("#418");
+      expect(rightSpecimen?.textContent).toContain("#412");
+    });
+
+    const completedBtn = [...(rightSpecimen?.querySelectorAll("button") ?? [])].find(
+      (btn) => btn.textContent?.trim() === "Completed",
+    );
+    expect(completedBtn?.getAttribute("aria-expanded")).toBe("false");
+    completedBtn!.click();
+    expect(completedBtn?.getAttribute("aria-expanded")).toBe("true");
+    expect(rightSpecimen?.textContent).toContain("Audit token contrast");
+
+    const remoteTab = [...(rightSpecimen?.querySelectorAll('[role="radio"]') ?? [])].find(
+      (btn) => btn.textContent?.trim() === "Remote",
+    ) as HTMLElement | undefined;
+    expect(remoteTab).toBeTruthy();
+    remoteTab!.click();
+    const rightAside = rightSpecimen?.querySelector("aside");
+    expect(rightAside?.textContent).toContain("GPU Box");
+    expect(rightAside?.querySelector('[data-host-id="srv_gpu"]')).toBeTruthy();
+    expect(rightAside?.textContent).not.toContain("Instructions");
+
+    const switcher = host.querySelector<HTMLElement>("[data-specimen-quick-switcher]");
+    expect(switcher?.textContent).toContain("Lint sweep");
+    expect(switcher?.textContent).toContain("Open Git changes");
+    const archivedTab = [...(switcher?.querySelectorAll('[role="tab"]') ?? [])].find(
+      (btn) => btn.textContent?.trim() === "Archived",
+    ) as HTMLElement | undefined;
+    expect(archivedTab).toBeTruthy();
+    archivedTab!.click();
+    await vi.waitFor(() => {
+      expect(switcher?.textContent).toContain("Migrate surface opacity tokens");
+      expect(switcher?.textContent).toContain("brawny-tiger");
+    });
+    const sessionsTab = [...(switcher?.querySelectorAll('[role="tab"]') ?? [])].find(
+      (btn) => btn.textContent?.trim() === "Sessions",
+    ) as HTMLElement | undefined;
+    expect(sessionsTab).toBeTruthy();
+    sessionsTab!.click();
+    await vi.waitFor(() => {
+      expect(switcher?.textContent).toContain("Refactor right sidebar hover glide");
+    });
+
+    const usageTrigger = host.querySelector<HTMLButtonElement>('[data-tooltip="Usage details"]');
+    expect(usageTrigger).toBeTruthy();
+    usageTrigger!.click();
+    await vi.waitFor(() => {
+      expect(document.querySelector("[data-unresolved-footer]")).toBeTruthy();
+    });
+    const editBtn = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ].find((btn) => btn.textContent?.trim() === "Edit");
+    expect(editBtn).toBeTruthy();
+    editBtn!.click();
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-not-reporting="true"]')).toBeTruthy();
+      expect(document.querySelector('[data-not-reporting="true"]')?.textContent).toContain(
+        "OpenCode Go",
+      );
+    });
   });
 });

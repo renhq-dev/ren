@@ -60,7 +60,7 @@ const OVERLAYS = [
   { trigger: "Open mention picker", surface: '[role="listbox"][aria-label="Mention thread"]' },
   {
     trigger: '[data-design-section="inputs"] [aria-haspopup="listbox"]',
-    surface: '[role="listbox"]',
+    surface: '[role="listbox"][id^="select-"]',
   },
   { trigger: "[data-lightbox-gallery] button", surface: '[role="dialog"]' },
 ];
@@ -71,7 +71,7 @@ const TARGETED_OVERLAYS = [
   { trigger: "Open split window", surface: '[role="dialog"]' },
   {
     trigger: '[data-design-section="inputs"] [aria-haspopup="listbox"]',
-    surface: '[role="listbox"]',
+    surface: '[role="listbox"][id^="select-"]',
   },
 ];
 

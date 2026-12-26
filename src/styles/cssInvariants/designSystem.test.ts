@@ -39,7 +39,17 @@ import {
   type SelectorPartNode,
 } from "./parse";
 
-const SELECTED_RAIL_TARGETS = [
+interface SelectedRailTarget {
+  readonly file: string;
+  readonly base: string;
+  readonly active: string;
+  readonly dockedRadius?: {
+    readonly selector: string;
+    readonly variable: string;
+  };
+}
+
+const SELECTED_RAIL_TARGETS: readonly SelectedRailTarget[] = [
   {
     file: "src/components/sidebar/ThreadList.module.css",
     base: ".rowWrap",
@@ -50,7 +60,16 @@ const SELECTED_RAIL_TARGETS = [
     base: ".railRow",
     active: ".railRowActive",
   },
-] as const;
+  {
+    file: "src/components/rightSidebar/RightSidebar.module.css",
+    base: ".navRow",
+    active: ".navRowActive",
+    dockedRadius: {
+      selector: ".docked",
+      variable: "--right-sidebar-row-radius",
+    },
+  },
+];
 
 const SHARED_MATERIAL_TOKENS = [
   "--bg-surface",
@@ -141,7 +160,7 @@ const BACKDROP_ANCESTOR_CLASSES: Readonly<Record<string, ReadonlySet<string>>> =
 function findSelectedRailRowOffenders(rules: readonly Rule[]): string[] {
   const offenders: string[] = [];
   const filesPresent = new Set(rules.map((r) => r.file));
-  for (const { file, base, active } of SELECTED_RAIL_TARGETS) {
+  for (const { file, base, active, dockedRadius } of SELECTED_RAIL_TARGETS) {
     if (!filesPresent.has(file)) continue;
     const fileRules = rules.filter((r) => r.file === file);
     const hasMedia = (r: Rule) => r.context.some((c) => c.startsWith("@media"));
@@ -150,7 +169,24 @@ function findSelectedRailRowOffenders(rules: readonly Rule[]): string[] {
       .map((r) => r.decls.get("border-radius"))
       .filter((v): v is string => v !== undefined)
       .at(-1);
-    if (baseRadius !== "var(--radius-md)") {
+    if (dockedRadius) {
+      const expectedRef = `var(${dockedRadius.variable})`;
+      if (baseRadius !== expectedRef) {
+        offenders.push(`${file} ${base} border-radius=${baseRadius ?? "missing"}`);
+      }
+      const dockedVar = fileRules
+        .filter(
+          (r) => !hasMedia(r) && splitSelectorList(r.selector).includes(dockedRadius.selector),
+        )
+        .map((r) => r.decls.get(dockedRadius.variable))
+        .filter((v): v is string => v !== undefined)
+        .at(-1);
+      if (dockedVar !== "var(--radius-md)") {
+        offenders.push(
+          `${file} ${dockedRadius.selector} ${dockedRadius.variable}=${dockedVar ?? "missing"}`,
+        );
+      }
+    } else if (baseRadius !== "var(--radius-md)") {
       offenders.push(`${file} ${base} border-radius=${baseRadius ?? "missing"}`);
     }
     const activeBg = fileRules
@@ -1127,6 +1163,14 @@ describe("design system CSS guardrails", () => {
         `,
       ),
       ...parseRules(
+        "src/components/rightSidebar/RightSidebar.module.css",
+        `
+          .docked { --right-sidebar-row-radius: var(--radius-lg); }
+          .navRow { border-radius: var(--radius-sm); }
+          .navRowActive { background: var(--bg-control); box-shadow: var(--specular); }
+        `,
+      ),
+      ...parseRules(
         "src/components/terminals/TerminalDialog.module.css",
         `.railRowActive { background: var(--bg-control); box-shadow: var(--specular); }`,
       ),
@@ -1137,6 +1181,12 @@ describe("design system CSS guardrails", () => {
       "src/components/sidebar/ThreadList.module.css:3 .rowWrapActive background: var(--bg-control)",
       "src/components/sidebar/ThreadList.module.css:3 .rowWrapActive box-shadow: var(--specular)",
       'src/components/sidebar/ThreadList.module.css :root[data-window-active="false"] .rowWrapActive missing inactive-window dimming',
+      "src/components/rightSidebar/RightSidebar.module.css .navRow border-radius=var(--radius-sm)",
+      "src/components/rightSidebar/RightSidebar.module.css .docked --right-sidebar-row-radius=var(--radius-lg)",
+      "src/components/rightSidebar/RightSidebar.module.css .navRowActive background=var(--bg-control)",
+      "src/components/rightSidebar/RightSidebar.module.css:4 .navRowActive background: var(--bg-control)",
+      "src/components/rightSidebar/RightSidebar.module.css:4 .navRowActive box-shadow: var(--specular)",
+      'src/components/rightSidebar/RightSidebar.module.css :root[data-window-active="false"] .navRowActive missing inactive-window dimming',
       "src/components/terminals/TerminalDialog.module.css:1 .railRowActive background: var(--bg-control)",
       "src/components/terminals/TerminalDialog.module.css:1 .railRowActive box-shadow: var(--specular)",
     ]);

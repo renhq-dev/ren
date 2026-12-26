@@ -2,26 +2,33 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  createUniqueId,
   For,
   Index,
   onCleanup,
   onMount,
   Show,
   untrack,
+  type Accessor,
+  type JSX,
 } from "solid-js";
+import { Dynamic } from "solid-js/web";
+import type { RenAgent } from "@ren/client";
+import type { InstructionsFile } from "@ren/protocol/ren/instructions";
+import type { SidebarSortMode, SidebarState } from "@ren/protocol/ren/sidebar";
 import ArrowUp from "lucide-solid/icons/arrow-up";
+import GitCompareArrows from "lucide-solid/icons/git-compare-arrows";
 import ListPlus from "lucide-solid/icons/list-plus";
 import Mic from "lucide-solid/icons/mic";
-import PanelLeft from "lucide-solid/icons/panel-left";
-import PanelRight from "lucide-solid/icons/panel-right";
 import Plus from "lucide-solid/icons/plus";
-import Search from "lucide-solid/icons/search";
 import Settings from "lucide-solid/icons/settings";
 import Square from "lucide-solid/icons/square";
 import SquarePen from "lucide-solid/icons/square-pen";
+import Terminal from "lucide-solid/icons/terminal";
 import { createRightSidebarView } from "../../lib/git/locationGitStore";
 import { WAVEFORM_BARS } from "../../lib/voice/dictation";
 import { glassSheen } from "../../lib/motion/glassSheen";
+import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { splitDraftMentions, type DraftMentionBinding } from "../../lib/composer/mentions";
 import { findSkillTokens } from "../../lib/composer/skills";
 import { resolveThreadLocation } from "../../lib/locations/location";
@@ -29,10 +36,37 @@ import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { optionsToolbarMode, type OptionValues } from "../../lib/harnesses/options";
 import { composerPlaceholder } from "../../lib/composer/prompts";
 import { describeTransferBar, formatTransferTarget } from "../../lib/composer/pendingHarnessSwitch";
-import type { SidebarState } from "@ren/protocol/ren/sidebar";
-import { terminalsButtonLabel } from "../../lib/terminals/terminalsStore";
+import type { HostInfo } from "../../lib/daemon/hostRef";
+import { formatThreadStatusLabel, type ThreadStatusKind } from "../../lib/daemon/threads";
+import { i18n, t } from "../../lib/i18n/runtime";
+import { Keyed } from "../../lib/keyed";
+import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
+import type { PrWatchRow } from "../../lib/prWatch/prWatchDetails";
+import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
+import { InstructionsContext, type InstructionsStore } from "../../lib/settings/instructionsStore";
+import {
+  searchQuickSwitcher,
+  type QuickSwitcherAction,
+  type QuickSwitcherItem,
+} from "../../lib/shell/quickSwitcher";
+import type { ShellLayout } from "../../lib/shell/shellLayout";
+import {
+  buildSidebarSections,
+  deleteSidebarFolder,
+  indexSidebarNodes,
+  moveAndUnpinThread,
+  renameSidebarFolder,
+  type SidebarNode,
+  type SidebarSectionKey,
+} from "../../lib/sidebar/sidebar";
+import type { HistoryTab } from "../../lib/sidebar/switcherHistory";
+import type { HistoryClient } from "../../lib/threads/archiveHistory";
+import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
 import { resolveStageBackTarget, type ReturnTarget } from "../../lib/threads/returnTarget";
+import type { RightSidebarState } from "../../lib/threads/stageDetails";
+import type { SubagentTreeModel } from "../../lib/threads/subagentTree";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
+import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
 import { usageApiKeyKey, usageWindowPinKey } from "../../lib/usage/usagePrefs";
 import { setUsagePin, setUsageUnpinned } from "../../lib/usage/usageSidebar";
 import { DictationStatus } from "../composer/ComposerInput";
@@ -45,20 +79,37 @@ import { PermissionsPicker } from "../composer/PermissionsPicker";
 import { ReasoningPicker } from "../composer/ReasoningPicker";
 import { WAKE_PILL_RESERVE, WakePill } from "../composer/WakePill";
 import { describeWakePill, type WakeTarget } from "../../lib/threads/subscriptions";
-import { moveAndUnpinThread, type SidebarNode } from "../../lib/sidebar/sidebar";
-import type { ThreadStatusKind } from "../../lib/daemon/threads";
 import composer from "../composer/Composer.module.css";
 import slash from "../composer/SlashToken.module.css";
 import { NameDialogHost } from "../ui/NameDialog";
 import { RightSidebar } from "../rightSidebar/RightSidebar";
 import panelStyles from "../rightSidebar/RightSidebarPanel.module.css";
+import { QuickSwitcher, type SwitcherHistoryNav } from "../sidebar/QuickSwitcher";
+import switcherStyles from "../sidebar/QuickSwitcher.module.css";
+import { SortPicker } from "../sidebar/SortPicker";
+import SwitcherHistory from "../sidebar/SwitcherHistory";
+import { ThreadList } from "../sidebar/ThreadList";
 import type { ThreadActionHandlers } from "../thread/ThreadActions";
 import { UsageMenu } from "../sidebar/UsageMenu";
+import { RightSidebarButton } from "../topBar/RightSidebarButton";
 import chrome from "../topBar/TopChrome.module.css";
 import { ThreadTitleMenu } from "../topBar/ThreadTitleMenu";
-import { TerminalsButton } from "../topBar/topBarControls";
+import {
+  LeftSidebarToggleButton,
+  NewThreadButton,
+  QuickSwitcherButton,
+  TerminalsButton,
+} from "../topBar/topBarControls";
+import { AccountTag } from "../ui/AccountTag";
+import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
+import { ShortcutHint } from "../ui/Kbd";
+import { LocationKindIcon } from "../ui/LocationKindIcon";
+import { SearchField } from "../ui/SearchField";
+import { SectionHeader } from "../ui/SectionHeader";
+import { StateGlyph } from "../ui/StateGlyph";
 import { InlineEmpty } from "../ui/States";
+import { SubagentStatusIcon } from "../ui/SubagentStatusIcon";
 import { Tabs } from "../ui/Tabs";
 import { TerminalGlyph } from "../ui/TerminalGlyph";
 import { draftDetailsEmpty } from "../../lib/locations/newThreadSidebar";
@@ -87,6 +138,7 @@ import styles from "./ChromeSection.module.css";
 
 const RIGHT_SIDEBAR_MODES = [
   { id: "thread", label: "Thread" },
+  { id: "remote", label: "Remote" },
   { id: "draft", label: "Empty draft" },
 ];
 
@@ -567,6 +619,24 @@ function ThreadHeaderSpecimen() {
   );
   const showTopBar = () => closed() || isSubagent() || rawReturnTarget() !== null;
   const hasTerminals = () => badge() === "open";
+  const togglePanes = () => setPanes((current) => (current === "closed" ? "open" : "closed"));
+  const specimenLayout = {
+    toggleLeftSidebar: togglePanes,
+    toggleRightSidebar: togglePanes,
+    barPopover: () => null,
+    barPopoverMotion: () => undefined,
+    barPopoverByKeyboard: () => false,
+    barPopoverReturnFocus: () => null,
+    setBarPopoverOpen: () => {},
+  } as unknown as ShellLayout;
+  const specimenNavigation = {
+    openNewThread: () => {},
+  } as unknown as ThreadNavigation;
+  const specimenRightSidebar = {
+    activity: {
+      subagentTree: () => null,
+    },
+  } as unknown as RightSidebarState;
 
   return (
     <div class={s.stack}>
@@ -597,14 +667,7 @@ function ThreadHeaderSpecimen() {
         <div class={styles.shell}>
           <Show when={!closed()}>
             <div class={styles.paneSlice}>
-              <Button
-                icon
-                size="lg"
-                aria-label="Close left sidebar"
-                data-tooltip="Toggle left sidebar"
-              >
-                <PanelLeft size={20} strokeWidth={1.75} />
-              </Button>
+              <LeftSidebarToggleButton layout={specimenLayout} open />
             </div>
             <div class={`${appStyles.resizer} ${styles.resizer}`} aria-hidden="true">
               <span
@@ -620,56 +683,30 @@ function ThreadHeaderSpecimen() {
           <div class={styles.mainWrap}>
             <div class={styles.main}>
               <Show when={showTopBar()}>
-                <header class={styles.topBar} data-docked={!closed() ? "" : undefined}>
+                <header class={styles.topBar}>
                   <div class={styles.barStart}>
                     <Show when={closed()}>
                       <Show
                         when={!phone()}
                         fallback={
-                          <div class={`${chrome.glass} ${chrome.joined}`} data-collapsed="">
+                          <div
+                            class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`}
+                            data-collapsed=""
+                          >
                             <span ref={glassSheen} class={chrome.pillSurface} aria-hidden="true" />
-                            <Button
-                              icon
-                              size="lg"
-                              aria-label="Open left sidebar"
-                              data-tooltip="Toggle left sidebar"
-                            >
-                              <PanelLeft size={20} strokeWidth={1.75} />
-                            </Button>
-                            <Button
-                              icon
-                              size="lg"
-                              aria-label="New thread"
-                              data-tooltip="New thread"
-                            >
-                              <SquarePen size={20} strokeWidth={1.75} />
-                            </Button>
+                            <LeftSidebarToggleButton layout={specimenLayout} open={false} />
+                            <NewThreadButton navigation={specimenNavigation} />
                           </div>
                         }
                       >
-                        <Button
-                          ref={glassSheen}
-                          class={styles.barPill}
-                          icon
-                          size="lg"
-                          aria-label="Open left sidebar"
-                          data-tooltip="Toggle left sidebar"
-                        >
-                          <PanelLeft size={20} strokeWidth={1.75} />
-                        </Button>
-                        <div class={chrome.glass} data-collapsed="">
+                        <div class={`${chrome.glass} ${chrome.frosted}`} data-collapsed="">
                           <span ref={glassSheen} class={chrome.pillSurface} aria-hidden="true" />
-                          <Button
-                            icon
-                            size="lg"
-                            aria-label="Open quick switcher"
-                            data-tooltip="Quick switcher"
-                          >
-                            <Search size={20} strokeWidth={1.75} />
-                          </Button>
-                          <Button icon size="lg" aria-label="New thread" data-tooltip="New thread">
-                            <SquarePen size={20} strokeWidth={1.75} />
-                          </Button>
+                          <LeftSidebarToggleButton layout={specimenLayout} open={false} />
+                        </div>
+                        <div class={`${chrome.glass} ${chrome.frosted}`} data-collapsed="">
+                          <span ref={glassSheen} class={chrome.pillSurface} aria-hidden="true" />
+                          <QuickSwitcherButton onOpen={() => {}} />
+                          <NewThreadButton navigation={specimenNavigation} />
                         </div>
                       </Show>
                     </Show>
@@ -693,41 +730,46 @@ function ThreadHeaderSpecimen() {
                       <Show
                         when={!phone()}
                         fallback={
-                          <div class={`${chrome.glass} ${chrome.joined}`} data-collapsed="">
+                          <div
+                            class={`${chrome.glass} ${chrome.joined} ${chrome.frosted}`}
+                            data-collapsed=""
+                          >
                             <span ref={glassSheen} class={chrome.pillSurface} aria-hidden="true" />
-                            <Button
-                              icon
-                              size="lg"
-                              aria-label={terminalsButtonLabel(hasTerminals())}
-                              data-tooltip="Terminals"
-                            >
-                              <TerminalGlyph badge={hasTerminals()} size={20} />
-                            </Button>
-                            <Button
-                              icon
-                              size="lg"
-                              aria-label="Open right sidebar"
-                              data-tooltip="Toggle right sidebar"
-                            >
-                              <PanelRight size={20} strokeWidth={1.75} />
-                            </Button>
+                            <TerminalsButton hasTerminals={hasTerminals()} onOpen={() => {}} />
+                            <RightSidebarButton
+                              layout={specimenLayout}
+                              thread={thread()}
+                              rightSidebar={specimenRightSidebar}
+                              held={false}
+                              sameWorktreeThreads={[]}
+                              docked={false}
+                              onToggle={togglePanes}
+                              onOpenSubagent={() => {}}
+                              onOpenGit={() => {}}
+                              onOpenFiles={() => {}}
+                            />
                           </div>
                         }
                       >
-                        <div class={chrome.glass} data-collapsed="">
+                        <div class={`${chrome.glass} ${chrome.frosted}`} data-collapsed="">
                           <span ref={glassSheen} class={chrome.pillSurface} aria-hidden="true" />
                           <TerminalsButton hasTerminals={hasTerminals()} onOpen={() => {}} />
                         </div>
-                        <Button
-                          ref={glassSheen}
-                          class={styles.barPill}
-                          icon
-                          size="lg"
-                          aria-label="Open right sidebar"
-                          data-tooltip="Toggle right sidebar"
-                        >
-                          <PanelRight size={20} strokeWidth={1.75} />
-                        </Button>
+                        <div class={`${chrome.glass} ${chrome.frosted}`} data-collapsed="">
+                          <span ref={glassSheen} class={chrome.pillSurface} aria-hidden="true" />
+                          <RightSidebarButton
+                            layout={specimenLayout}
+                            thread={thread()}
+                            rightSidebar={specimenRightSidebar}
+                            held={false}
+                            sameWorktreeThreads={[]}
+                            docked={false}
+                            onToggle={togglePanes}
+                            onOpenSubagent={() => {}}
+                            onOpenGit={() => {}}
+                            onOpenFiles={() => {}}
+                          />
+                        </div>
                       </Show>
                     </Show>
                   </div>
@@ -753,20 +795,232 @@ function ThreadHeaderSpecimen() {
             </div>
             <div class={`${styles.paneSlice} ${styles.paneSliceEnd}`}>
               <TerminalsButton hasTerminals={hasTerminals()} onOpen={() => {}} />
-              <Button
-                icon
-                size="lg"
-                aria-label="Close right sidebar"
-                data-tooltip="Toggle right sidebar"
-              >
-                <PanelRight size={20} strokeWidth={1.75} />
-              </Button>
+              <RightSidebarButton
+                layout={specimenLayout}
+                thread={thread()}
+                rightSidebar={specimenRightSidebar}
+                held={false}
+                sameWorktreeThreads={[]}
+                docked
+                onToggle={togglePanes}
+                onOpenSubagent={() => {}}
+                onOpenGit={() => {}}
+                onOpenFiles={() => {}}
+              />
             </div>
           </Show>
         </div>
       </WidthFrame>
       <NameDialogHost sheet={phone()} />
     </div>
+  );
+}
+
+const LEFT_SIDEBAR_INITIAL_STATE: SidebarState = {
+  ...SIDEBAR_STATE,
+  pinnedIds: ["specimen-ls-pinned-1", "specimen-ls-pinned-2"],
+  unreadIds: ["specimen-ls-inbox-1"],
+  agentFolders: {
+    "specimen-ls-design-1": "f-design",
+    "specimen-ls-design-2": "f-design",
+    "specimen-ls-release-1": "f-release",
+  },
+  sortMode: "attention",
+};
+
+function makeLeftSidebarThread(
+  id: string,
+  title: string,
+  options: {
+    status?: "idle" | "running" | "error";
+    provider?: string;
+    model?: string;
+    requiresAttention?: boolean;
+    updatedAt: string;
+  },
+): RenAgent {
+  return {
+    ...specimenThread(title),
+    id,
+    status: options.status ?? "idle",
+    provider: options.provider ?? "claude",
+    model: options.model ?? "claude-opus-4-1",
+    requiresAttention: options.requiresAttention ?? false,
+    pendingPermissions: [],
+    updatedAt: options.updatedAt,
+    createdAt: options.updatedAt,
+  };
+}
+
+function LeftSidebarSpecimen() {
+  const copy = useCopy();
+  const { phone } = specimenSettings;
+  const [sidebarState, setSidebarState] = createSignal<SidebarState>(LEFT_SIDEBAR_INITIAL_STATE);
+  const [selectedId, setSelectedId] = createSignal<string | null>("specimen-ls-design-1");
+  const [collapsedFolders, setCollapsedFolders] = createSignal<Record<string, boolean>>({});
+  const [collapsedSections, setCollapsedSections] = createSignal<
+    Partial<Record<SidebarSectionKey, boolean>>
+  >({});
+
+  const threads = createMemo<RenAgent[]>(() => [
+    makeLeftSidebarThread(
+      "specimen-ls-pinned-1",
+      copy("Sync workbench specimens", STRESS_THREAD_TITLE),
+      {
+        status: "running",
+        provider: "claude",
+        model: "claude-opus-4-1",
+        updatedAt: "2026-12-26T12:15:00.000Z",
+      },
+    ),
+    makeLeftSidebarThread("specimen-ls-pinned-2", "Approve release checklist", {
+      status: "idle",
+      provider: "codex",
+      model: "gpt-5-codex",
+      requiresAttention: true,
+      updatedAt: "2026-12-26T12:10:00.000Z",
+    }),
+    makeLeftSidebarThread("specimen-ls-design-1", "Tighten the radius ladder", {
+      status: "idle",
+      provider: "claude",
+      model: "claude-sonnet-4-5",
+      updatedAt: "2026-12-26T11:50:00.000Z",
+    }),
+    makeLeftSidebarThread("specimen-ls-design-2", "Audit Slate neutral tokens", {
+      status: "idle",
+      provider: "gemini",
+      model: "gemini-2.5-pro",
+      updatedAt: "2026-12-26T11:20:00.000Z",
+    }),
+    makeLeftSidebarThread("specimen-ls-release-1", "Cut 0.3.0 desktop build", {
+      status: "running",
+      provider: "codex",
+      model: "gpt-5-codex",
+      updatedAt: "2026-12-26T12:05:00.000Z",
+    }),
+    makeLeftSidebarThread("specimen-ls-inbox-1", "Review right-sidebar contract", {
+      status: "idle",
+      provider: "claude",
+      model: "claude-opus-4-1",
+      updatedAt: "2026-12-26T11:40:00.000Z",
+    }),
+    makeLeftSidebarThread("specimen-ls-inbox-2", "Investigate WebKit backdrop fallback", {
+      status: "error",
+      provider: "claude",
+      model: "claude-opus-4-1",
+      updatedAt: "2026-12-26T10:30:00.000Z",
+    }),
+  ]);
+
+  const built = createMemo(() => buildSidebarSections(threads(), [], sidebarState()));
+  const nodeById = createMemo(() => indexSidebarNodes(built()));
+  const toggleIn = (list: string[], id: string) =>
+    list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+  const actions: ThreadActionHandlers = {
+    rename: async () => {},
+    togglePin: (id) =>
+      setSidebarState((prev) => ({ ...prev, pinnedIds: toggleIn(prev.pinnedIds, id) })),
+    setUnread: (id, unread) =>
+      setSidebarState((prev) => ({
+        ...prev,
+        unreadIds: unread
+          ? [...new Set([...prev.unreadIds, id])]
+          : prev.unreadIds.filter((x) => x !== id),
+      })),
+    moveToFolder: (id, folderId) =>
+      setSidebarState((prev) => moveAndUnpinThread(prev, id, folderId)),
+    createFolder: () => {},
+    dismissFailed: () => {},
+    isConnected: () => true,
+    powerState: () => null,
+    runPower: async () => true,
+    clearPowerError: () => {},
+    registerPowerMenu: () => () => {},
+  };
+  const setSortMode = (mode: SidebarSortMode) =>
+    setSidebarState((prev) => ({ ...prev, sortMode: mode }));
+  const specimenLayout = {
+    toggleLeftSidebar: () => {},
+  } as unknown as ShellLayout;
+  const specimenNavigation = {
+    openNewThread: () => {},
+  } as unknown as ThreadNavigation;
+
+  return (
+    <WidthFrame>
+      <div class={styles.leftSidebarShowcase} data-host-id="">
+        <div
+          class={`${styles.leftSidebarPanel} ${phone() ? styles.leftSidebarPanelPhone : ""}`}
+          data-specimen-left-sidebar=""
+        >
+          <div class={appStyles.paneHeader}>
+            <LeftSidebarToggleButton layout={specimenLayout} open />
+            <div class={appStyles.paneHeaderMain}>
+              <span class={appStyles.brand} translate="no">
+                <span class={appStyles.brandMark} aria-hidden="true" />
+                <span class={appStyles.brandWord}>
+                  ren
+                  <span class={appStyles.brandBloom} aria-hidden="true">
+                    ren
+                  </span>
+                </span>
+              </span>
+              <div class={appStyles.paneHeaderEnd}>
+                <QuickSwitcherButton onOpen={() => {}} />
+                <NewThreadButton navigation={specimenNavigation} hasDraft />
+              </div>
+            </div>
+          </div>
+          <div class={appStyles.paneScroll}>
+            <ThreadList
+              sections={built()}
+              nodeById={nodeById()}
+              selectedId={selectedId()}
+              connState="connected"
+              initialLoaded
+              error={null}
+              onRetry={() => {}}
+              sidebarState={sidebarState()}
+              collapsedFolders={collapsedFolders()}
+              collapsedSections={collapsedSections()}
+              visible
+              onSortChange={setSortMode}
+              onSelect={(id) => setSelectedId(id)}
+              onPinThread={(id) =>
+                setSidebarState((prev) => ({
+                  ...prev,
+                  pinnedIds: prev.pinnedIds.includes(id) ? prev.pinnedIds : [...prev.pinnedIds, id],
+                }))
+              }
+              onRenameFolder={(folderId, name) =>
+                setSidebarState((prev) => renameSidebarFolder(prev, folderId, name))
+              }
+              onDeleteFolder={(folderId) =>
+                setSidebarState((prev) => deleteSidebarFolder(prev, folderId))
+              }
+              onToggleFolderCollapsed={(folderId) =>
+                setCollapsedFolders((prev) => ({ ...prev, [folderId]: !prev[folderId] }))
+              }
+              onToggleSectionCollapsed={(section) =>
+                setCollapsedSections((prev) => ({ ...prev, [section]: !prev[section] }))
+              }
+              onExpandFolder={(folderId) =>
+                setCollapsedFolders((prev) => ({ ...prev, [folderId]: false }))
+              }
+              onExpandSection={(section) =>
+                setCollapsedSections((prev) => ({ ...prev, [section]: false }))
+              }
+              onNewThreadIn={() => {}}
+              threadActions={actions}
+              hostLabelFor={(threadId) => (threadId === "specimen-ls-release-1" ? "GPU Box" : null)}
+            />
+          </div>
+        </div>
+        <div class={styles.sortPickerCard} data-specimen-sort-picker="">
+          <SortPicker value={sidebarState().sortMode} onSelect={setSortMode} />
+        </div>
+      </div>
+    </WidthFrame>
   );
 }
 
@@ -831,6 +1085,7 @@ function LeftSidebarFooterSpecimen() {
               onEnsureFresh={() => {}}
               onRefreshAll={() => {}}
               onRefreshReport={() => {}}
+              onOpenHarness={() => {}}
               pins={pins()}
               unpinned={unpinned()}
               order={undefined}
@@ -877,55 +1132,148 @@ const specimenNode = (id: string, title: string, status: ThreadStatusKind): Side
 
 const SPECIMEN_SUBAGENTS = [
   specimenNode("specimen-sub-lint", "Lint sweep", "working"),
-  specimenNode("specimen-sub-qa", "Run QA sweep", "idle"),
+  specimenNode("specimen-sub-qa", "QA gate", "needs_input"),
 ];
+
+const SPECIMEN_ARCHIVED_SUBAGENT = {
+  ...specimenThread("Audit token contrast"),
+  id: "specimen-sub-archived",
+  provider: "codex",
+  model: "gpt-5-codex",
+  archivedAt: "2026-12-14T03:40:00.000Z",
+  updatedAt: "2026-12-14T03:40:00.000Z",
+  createdAt: "2026-12-14T03:10:00.000Z",
+} as unknown as RenAgent;
+
+const SPECIMEN_SAME_WORKTREE_THREADS: readonly SidebarNode[] = [
+  specimenNode("specimen-wt-a11y", "Verify a11y contrast", "idle"),
+  specimenNode("specimen-wt-ipad", "Check iPad popover", "working"),
+];
+
+const SPECIMEN_INSTRUCTIONS_FILE: InstructionsFile = {
+  harnesses: {
+    claude: {
+      text: "Prefer focused diffs and run pnpm run verify before wrapping up.",
+      updatedAt: "2026-12-14T03:00:00.000Z",
+    },
+  },
+  families: {
+    opus: {
+      text: "Keep explanations concise and check visual evidence after CSS changes.",
+      updatedAt: "2026-12-14T04:15:00.000Z",
+    },
+  },
+  models: {},
+};
+
+const SPECIMEN_INSTRUCTIONS_STORE: InstructionsStore = {
+  file: () => SPECIMEN_INSTRUCTIONS_FILE,
+  status: () => "ready",
+  error: () => null,
+  threadPrompt: () => null,
+  threadPromptError: () => null,
+  reload: async () => {},
+  save: async () => SPECIMEN_INSTRUCTIONS_FILE,
+  applied: () => ({ provider: "claude", at: "2026-12-14T04:00:00.000Z" }),
+  loadApplied: async () => {},
+  open: () => {},
+};
+
+const SPECIMEN_PR_ROWS: readonly PrWatchRow[] = [
+  {
+    key: "sam/ren#418",
+    watchId: "pw_specimen",
+    pr: "https://github.com/sam/ren/pull/418",
+    url: "https://github.com/sam/ren/pull/418",
+    repo: "sam/ren",
+    number: 418,
+    title: "Harden sidebar rail invariants",
+    glyph: "open",
+    word: "Checks running",
+    danger: false,
+    rank: 4,
+    summary: ["Checks running on sam/ren#418"],
+  },
+  {
+    key: "sam/ren#412",
+    watchId: "pw_specimen",
+    pr: "https://github.com/sam/ren/pull/412",
+    url: "https://github.com/sam/ren/pull/412",
+    repo: "sam/ren",
+    number: 412,
+    title: "Fix iPad scroll fade",
+    glyph: "open",
+    word: "test failed",
+    danger: true,
+    rank: 1,
+    summary: ["test failed on sam/ren#412"],
+  },
+];
+
+const SPECIMEN_PR_WATCH_STORE = {
+  hostState: () => ({ snapshot: null, available: true }),
+  watchById: () => null,
+  stepState: () => null,
+  wakeFor: () => null,
+  watchesFor: () => [],
+  watchedPrs: () => SPECIMEN_PR_ROWS,
+  statusFor: () => null,
+  stop: async () => {},
+} as unknown as PrWatchStore;
+
+const SPECIMEN_PRIMARY_HOST: HostInfo = {
+  hostId: "srv_mac",
+  label: "Mac Studio",
+  isPrimary: true,
+  status: "online",
+  enabled: true,
+  nextRetryAt: null,
+};
+
+const SPECIMEN_REMOTE_HOST: HostInfo = {
+  hostId: "srv_gpu",
+  label: "GPU Box",
+  isPrimary: false,
+  status: "online",
+  enabled: true,
+  nextRetryAt: null,
+};
 
 const SPECIMEN_SUBSCRIPTIONS = {
   peers: [specimenNode("specimen-peer-captain", "Release captain", "working")],
   quietSubagentIds: new Set(["specimen-sub-lint"]),
 };
 
-const SPECIMEN_ACTIVITY = {
-  subagents: () => SPECIMEN_SUBAGENTS,
-  subagentHostLabel: () => null,
-  subscriptions: () => SPECIMEN_SUBSCRIPTIONS,
-  harnessSubagents: () => SPECIMEN_HARNESS_SUBAGENTS,
-  runningHarnessSubagents: () => [],
-  bgKnown: () => true,
-  bgItems: () => [
-    {
-      id: "specimen-bg-1",
-      kind: "shell",
-      description: "Dev server",
-      command: "pnpm run dev --port 5174",
-      startedAt: new Date(Date.now() - 185_000).toISOString(),
-      canStop: true,
-    },
-    {
-      id: "specimen-bg-2",
-      kind: "monitor",
-      description: "Wait for deploy",
-      startedAt: new Date(Date.now() - 412_000).toISOString(),
-      canStop: true,
-    },
-  ],
-  stoppingIds: () => ({}),
-  stopWork: async () => {},
-  stopError: () => null,
-  clearStopError: () => {},
-} as unknown as ThreadActivityStore;
+const SPECIMEN_BG_ITEMS = [
+  {
+    id: "specimen-bg-1",
+    kind: "shell",
+    description: "Dev server",
+    command: "pnpm run dev --port 5174",
+    startedAt: new Date(Date.now() - 185_000).toISOString(),
+    canStop: true,
+  },
+  {
+    id: "specimen-bg-2",
+    kind: "monitor",
+    description: "Wait for deploy",
+    startedAt: new Date(Date.now() - 412_000).toISOString(),
+    canStop: true,
+  },
+];
 
 function specimenComparison(
   files: () => ReturnType<typeof changedFiles>,
   cwd: () => string,
   baseRef: string | null,
+  hostId: () => string | null,
 ) {
   return {
     files,
     error: () => null,
     loading: () => false,
     settled: () => true,
-    source: () => ({ hostId: null, cwd: cwd(), baseRef }),
+    source: () => ({ hostId: hostId(), cwd: cwd(), baseRef }),
     retry: () => {},
   };
 }
@@ -936,31 +1284,147 @@ function RightSidebarSpecimen() {
   const base = "refs/remotes/origin/main";
   const worktreeSlug = () => copy("brawny-tiger", STRESS_BRANCH.replace(/\//g, "-"));
   const worktreeDirectory = () => `/Users/sam/.ren-daemon/worktrees/ren/${worktreeSlug()}`;
-  const thread = () => ({
-    ...specimenThread("Tighten the radius ladder"),
-    cwd: worktreeDirectory(),
-  });
-  const location = () => {
-    const base = specimenLocation(copy("main", STRESS_BRANCH));
+  const isRemote = () => mode() === "remote";
+  const host = createMemo<HostInfo>(() =>
+    isRemote() ? SPECIMEN_REMOTE_HOST : SPECIMEN_PRIMARY_HOST,
+  );
+  const thread = createMemo(() => {
+    const baseThread = specimenThread("Tighten the radius ladder");
     return {
-      ...base,
+      ...baseThread,
+      id: isRemote() ? `${SPECIMEN_REMOTE_HOST.hostId}:${baseThread.id}` : baseThread.id,
+      cwd: worktreeDirectory(),
+    };
+  });
+  const [selectedTreeId, setSelectedTreeId] = createSignal<string | null>(null);
+  const currentTreeId = createMemo(() => selectedTreeId() ?? thread().id);
+  const subagentTree = createMemo<SubagentTreeModel>(() => {
+    const rootThread = thread();
+    const rootNode: SidebarNode = {
+      thread: rootThread,
+      location: null,
+      parentId: null,
+      contextLabel: null,
+      ownStatus: "working",
+      effectiveStatus: "working",
+      latestActivityAt: "2026-12-14T04:00:00.000Z",
+      children: [],
+    };
+    const runningHarness = SPECIMEN_HARNESS_SUBAGENTS.filter(
+      (sub) => sub.status === "running" || sub.status === "failed",
+    );
+    const completedHarness = SPECIMEN_HARNESS_SUBAGENTS.filter(
+      (sub) => sub.status === "completed" || sub.status === "canceled",
+    );
+    return {
+      rootId: rootThread.id,
+      rootTitle: rootThread.title ?? "Tighten the radius ladder",
+      activeEntries: [
+        {
+          kind: "thread",
+          key: `thread:${rootThread.id}`,
+          node: rootNode,
+          depth: 0,
+          isCurrent: currentTreeId() === rootThread.id,
+          isRoot: true,
+          quiet: false,
+          hostLabel: null,
+        },
+        ...SPECIMEN_SUBAGENTS.map((node, index) => ({
+          kind: "thread" as const,
+          key: `thread:${node.thread.id}`,
+          node,
+          depth: 1,
+          isCurrent: currentTreeId() === node.thread.id,
+          isRoot: false,
+          quiet: SPECIMEN_SUBSCRIPTIONS.quietSubagentIds.has(node.thread.id),
+          hostLabel: index === 1 ? "GPU Box" : null,
+        })),
+        ...runningHarness.map((subagent) => ({
+          kind: "harness" as const,
+          key: `harness:${rootThread.id}:${subagent.id}`,
+          parentThreadId: rootThread.id,
+          subagent,
+          depth: 1,
+        })),
+      ],
+      completedEntries: [
+        {
+          kind: "archived",
+          key: `archived:${SPECIMEN_ARCHIVED_SUBAGENT.id}`,
+          thread: SPECIMEN_ARCHIVED_SUBAGENT,
+          hostLabel: null,
+        },
+        ...completedHarness.map((subagent) => ({
+          kind: "harness" as const,
+          key: `harness:${rootThread.id}:${subagent.id}`,
+          parentThreadId: rootThread.id,
+          subagent,
+          depth: 1,
+        })),
+      ],
+      hasTree: true,
+      activeCount: 3,
+      needsInput: true,
+    };
+  });
+  const activity = {
+    subagents: () => SPECIMEN_SUBAGENTS,
+    subagentHostLabel: () => null,
+    subscriptions: () => SPECIMEN_SUBSCRIPTIONS,
+    harnessSubagents: () => SPECIMEN_HARNESS_SUBAGENTS,
+    runningHarnessSubagents: () =>
+      SPECIMEN_HARNESS_SUBAGENTS.filter((sub) => sub.status === "running"),
+    subagentTree,
+    bgKnown: () => true,
+    bgItems: () => SPECIMEN_BG_ITEMS,
+    stoppingIds: () => ({}),
+    stopWork: async () => {},
+    stopError: () => null,
+    clearStopError: () => {},
+  } as unknown as ThreadActivityStore;
+  const headerLayout = {
+    barPopover: () => null,
+    barPopoverMotion: () => undefined,
+    barPopoverByKeyboard: () => false,
+    barPopoverReturnFocus: () => null,
+    setBarPopoverOpen: () => {},
+  } as unknown as ShellLayout;
+  const headerRightSidebar = {
+    activity,
+  } as unknown as RightSidebarState;
+  const location = () => {
+    const baseLocation = specimenLocation(copy("main", STRESS_BRANCH));
+    return {
+      ...baseLocation,
       workspaceKind: "worktree",
       worktreeSlug: worktreeSlug(),
       workspaceDirectory: worktreeDirectory(),
-      projectRootPath: base.workspaceDirectory,
+      projectRootPath: baseLocation.workspaceDirectory,
       gitRuntime: {
-        ...base.gitRuntime,
+        ...baseLocation.gitRuntime,
         aheadBehind: copy({ ahead: 3, behind: 5 }, { ahead: 128, behind: 46 }),
       },
-    } as typeof base;
+    } as typeof baseLocation;
   };
+  const diffHostId = () => (isRemote() ? SPECIMEN_REMOTE_HOST.hostId : null);
   const view = createRightSidebarView({
     location: () => resolveThreadLocation(thread(), location()),
     diff: {
-      hostId: () => null,
+      hostId: diffHostId,
       baseRef: () => base,
-      uncommitted: specimenComparison(() => changedFiles(copy(0, 128)), worktreeDirectory, null),
-      branch: specimenComparison(() => changedFiles(copy(4, 1_024)), worktreeDirectory, base),
+      uncommitted: specimenComparison(
+        () => changedFiles(copy(0, 128)),
+        worktreeDirectory,
+        null,
+        diffHostId,
+      ),
+      branch: specimenComparison(
+        () => changedFiles(copy(4, 1_024)),
+        worktreeDirectory,
+        base,
+        diffHostId,
+      ),
     },
   });
   return (
@@ -969,7 +1433,10 @@ function RightSidebarSpecimen() {
         <Tabs
           items={RIGHT_SIDEBAR_MODES}
           value={mode()}
-          onChange={setMode}
+          onChange={(next) => {
+            setMode(next);
+            setSelectedTreeId(null);
+          }}
           variant="rail"
           aria-label="Right sidebar state"
         />
@@ -981,33 +1448,585 @@ function RightSidebarSpecimen() {
         >
           <div class={styles.rightSidebarHeader}>
             <TerminalsButton hasTerminals={false} onOpen={() => {}} />
-            <Button
-              icon
-              size="lg"
-              aria-label="Close right sidebar"
-              data-tooltip="Toggle right sidebar"
-            >
-              <PanelRight size={20} strokeWidth={1.75} />
-            </Button>
-          </div>
-          <Show
-            when={mode() === "thread"}
-            fallback={<InlineEmpty class={panelStyles.empty}>{draftDetailsEmpty()}</InlineEmpty>}
-          >
-            <RightSidebar
-              class={styles.rightSidebarBody}
+            <RightSidebarButton
+              layout={headerLayout}
               thread={thread()}
-              view={view}
-              activity={SPECIMEN_ACTIVITY}
-              sameWorktreeThreads={[]}
+              rightSidebar={headerRightSidebar}
+              held={false}
+              sameWorktreeThreads={SPECIMEN_SAME_WORKTREE_THREADS}
               docked
+              onToggle={() => {}}
               onOpenSubagent={() => {}}
               onOpenGit={() => {}}
               onOpenFiles={() => {}}
             />
+          </div>
+          <Show
+            when={mode() !== "draft"}
+            fallback={<InlineEmpty class={panelStyles.empty}>{draftDetailsEmpty()}</InlineEmpty>}
+          >
+            <InstructionsContext.Provider value={SPECIMEN_INSTRUCTIONS_STORE}>
+              <PrWatchContext.Provider value={() => SPECIMEN_PR_WATCH_STORE}>
+                <InvokedSubagentContext.Provider
+                  value={{
+                    forThread: () => SPECIMEN_HARNESS_SUBAGENTS,
+                    open: () => {},
+                    catalog: () => HARNESS_CATALOG,
+                  }}
+                >
+                  <RightSidebar
+                    class={styles.rightSidebarBody}
+                    thread={thread()}
+                    host={host()}
+                    remote={isRemote()}
+                    view={view}
+                    activity={activity}
+                    sameWorktreeThreads={SPECIMEN_SAME_WORKTREE_THREADS}
+                    docked
+                    onOpenSubagent={() => {}}
+                    onSelectThread={(id) => setSelectedTreeId(id)}
+                    onPeekThread={() => {}}
+                    onOpenGit={() => {}}
+                    onOpenFiles={() => {}}
+                  />
+                </InvokedSubagentContext.Provider>
+              </PrWatchContext.Provider>
+            </InstructionsContext.Provider>
           </Show>
         </aside>
       </div>
+    </div>
+  );
+}
+
+type SpecimenSwitcherTab = "active" | HistoryTab;
+
+const SWITCHER_ACTION_ICONS: Partial<Record<QuickSwitcherAction, typeof Terminal>> = {
+  newThread: SquarePen,
+  openGitChanges: GitCompareArrows,
+  openTerminals: Terminal,
+  openSettings: Settings,
+};
+
+const SPECIMEN_HISTORY_CLIENT = {
+  fetchAgentHistory: async ({ search }: { search?: string } = {}) => {
+    const query = search?.trim().toLowerCase() ?? "";
+    const all = [
+      {
+        agent: {
+          ...specimenThread("Migrate surface opacity tokens"),
+          id: "specimen-arch-1",
+          provider: "claude",
+          model: "claude-opus-4-1",
+          archivedAt: "2026-12-25T16:00:00.000Z",
+          updatedAt: "2026-12-25T16:00:00.000Z",
+          persistence: { sessionId: "sess-1" },
+        },
+        project: {
+          projectName: "ren",
+          workspaceName: "w476-tokens",
+          checkout: { currentBranch: "w476-tokens" },
+        },
+      },
+      {
+        agent: {
+          ...specimenThread("Verify legacy harness cleanup"),
+          id: "specimen-arch-2",
+          provider: "codex",
+          model: "gpt-5-codex",
+          archivedAt: "2026-12-23T11:30:00.000Z",
+          updatedAt: "2026-12-23T11:30:00.000Z",
+          persistence: null,
+        },
+        project: {
+          projectName: "ren",
+          workspaceName: "main",
+          checkout: { currentBranch: "main" },
+        },
+      },
+    ];
+    const entries = query
+      ? all.filter((entry) =>
+          `${entry.agent.title} ${entry.project.projectName} ${entry.project.workspaceName}`
+            .toLowerCase()
+            .includes(query),
+        )
+      : all;
+    return { entries, pageInfo: { hasMore: false, nextCursor: null } };
+  },
+  listArchivedWorkspaces: async ({ query }: { query?: string } = {}) => {
+    const q = query?.trim().toLowerCase() ?? "";
+    const all = [
+      {
+        workspaceId: "wks-arch-1",
+        name: "brawny-tiger",
+        branch: "w480-composer-polish",
+        projectName: "ren",
+        archivedAt: "2026-12-24T19:00:00.000Z",
+        agents: [{ id: "specimen-arch-1", title: "Polish PromptCard keyboard flow" }],
+      },
+      {
+        workspaceId: "wks-arch-2",
+        name: "scratch-notes",
+        branch: null,
+        projectName: "notes",
+        archivedAt: "2026-12-22T09:15:00.000Z",
+        agents: [],
+      },
+    ];
+    const workspaces = q
+      ? all.filter((entry) =>
+          `${entry.name} ${entry.branch ?? ""} ${entry.projectName}`.toLowerCase().includes(q),
+        )
+      : all;
+    return { workspaces, hasMore: false };
+  },
+  fetchRecentProviderSessions: async ({ query }: { query?: string } = {}) => {
+    const q = query?.trim().toLowerCase() ?? "";
+    const all = [
+      {
+        providerId: "claude",
+        providerLabel: "Claude Code",
+        providerHandleId: "sess-claude-1",
+        title: "Refactor right sidebar hover glide",
+        cwd: "/Users/sam/Developer/ren",
+        lastActivityAt: "2026-12-26T11:45:00.000Z",
+      },
+      {
+        providerId: "codex",
+        providerLabel: "Codex",
+        providerHandleId: "sess-codex-1",
+        title: "Check forced-colors parity across rails",
+        cwd: "/Users/sam/Developer/ren",
+        lastActivityAt: "2026-12-26T10:15:00.000Z",
+      },
+      {
+        providerId: "gemini",
+        providerLabel: "Antigravity",
+        providerHandleId: "sess-ag-1",
+        title: "Capture WebKit verification screenshots",
+        cwd: "/Users/sam/Developer/ren",
+        lastActivityAt: "2026-12-26T09:05:00.000Z",
+      },
+    ];
+    const entries = q
+      ? all.filter((entry) =>
+          `${entry.title} ${entry.providerLabel} ${entry.cwd}`.toLowerCase().includes(q),
+        )
+      : all;
+    return { entries, providerErrors: [] };
+  },
+} as unknown as HistoryClient;
+
+function QuickSwitcherSpecimen() {
+  const copy = useCopy();
+  const { phone } = specimenSettings;
+  const [tab, setTab] = createSignal<SpecimenSwitcherTab>("active");
+  const [query, setQuery] = createSignal("");
+  const [activeKey, setActiveKey] = createSignal<string | null>("thread:specimen-qs-sub");
+  const [historyNav, setHistoryNav] = createSignal<SwitcherHistoryNav | null>(null);
+  const [modalOpen, setModalOpen] = createSignal(false);
+  const listId = createUniqueId();
+  const historyListId = `${listId}-history`;
+  const optionId = (key: string) => `${listId}-${key}`;
+  const tabId = (id: SpecimenSwitcherTab) => `${listId}-tab-${id}`;
+  const panelId = (id: SpecimenSwitcherTab) => `${listId}-panel-${id}`;
+  let lastPointerPos: { x: number; y: number } | null = null;
+
+  const tabs = createMemo<ReadonlyArray<{ id: SpecimenSwitcherTab; label: string }>>(() => [
+    { id: "active", label: t("switcher.tabs.active") },
+    { id: "archived", label: t("switcher.tabs.archived") },
+    { id: "sessions", label: t("switcher.tabs.sessions") },
+  ]);
+
+  const items = createMemo<readonly QuickSwitcherItem[]>(() => [
+    {
+      kind: "thread",
+      key: "thread:specimen-qs-root",
+      threadId: "specimen-qs-root",
+      title: copy("Tighten the radius ladder", STRESS_THREAD_TITLE),
+      detail: "ren / w491-workbench",
+      shortId: "a3f9c2",
+      parentTitle: null,
+      rootThreadId: "specimen-qs-root",
+      status: "working",
+      model: "claude-opus-4-1",
+      harness: "claude",
+      latestActivityAt: "2026-12-26T12:10:00.000Z",
+      keywords: ["radius", "ladder", "workbench"],
+    },
+    {
+      kind: "thread",
+      key: "thread:specimen-qs-sub",
+      threadId: "specimen-qs-sub",
+      title: "Lint sweep",
+      detail: "ren / w491-workbench",
+      shortId: "d4c81e",
+      parentTitle: "Tighten the radius ladder",
+      rootThreadId: "specimen-qs-root",
+      status: "needs_input",
+      model: "gpt-5-codex",
+      harness: "codex",
+      latestActivityAt: "2026-12-26T12:12:00.000Z",
+      hostLabel: "GPU Box",
+      keywords: ["lint", "sweep"],
+    },
+    {
+      kind: "harnessSubagent",
+      key: "harness:specimen-qs-root:audit",
+      parentThreadId: "specimen-qs-root",
+      rootThreadId: "specimen-qs-root",
+      subagentId: "design-harness-subagent-running",
+      title: "Audit the radius tokens",
+      detail: "Explore, High, 16.5k tokens",
+      shortId: "e91a04",
+      status: "running",
+      createdAt: "2026-12-26T12:11:00.000Z",
+      keywords: ["audit", "tokens"],
+    },
+    {
+      kind: "thread",
+      key: "thread:specimen-qs-neighbor",
+      threadId: "specimen-qs-neighbor",
+      title: "Polish Settings surface polarity",
+      detail: "ren / main",
+      shortId: "b71e0a",
+      parentTitle: null,
+      status: "idle",
+      model: "gemini-2.5-pro",
+      harness: "gemini",
+      latestActivityAt: "2026-12-26T11:30:00.000Z",
+      keywords: ["settings", "polarity"],
+    },
+    {
+      kind: "terminal",
+      key: "terminal:specimen-qs-term",
+      terminalId: "specimen-qs-term",
+      locationKind: "worktree",
+      createdAt: "2026-12-26T12:00:00.000Z",
+      title: "pnpm run dev --port 5174",
+      detail: "ren / w491-workbench",
+      keywords: ["terminal", "dev"],
+    },
+    {
+      kind: "action",
+      key: "action:openGitChanges",
+      action: "openGitChanges",
+      title: "Open Git changes",
+      detail: null,
+      shortcut: ["⌘", "G"],
+      keywords: ["git", "changes"],
+    },
+    {
+      kind: "action",
+      key: "action:openSettings",
+      action: "openSettings",
+      title: "Open Settings",
+      detail: null,
+      shortcut: ["⌘", ","],
+      keywords: ["settings"],
+    },
+  ]);
+
+  const groups = createMemo(() =>
+    searchQuickSwitcher(items(), query(), "specimen-qs-root", i18n()),
+  );
+  const results = createMemo(() => groups().flatMap((group) => group.items));
+  const currentActive = createMemo(
+    () => results().find((item) => item.key === activeKey()) ?? results()[0],
+  );
+  const historyTab = (): HistoryTab | null => {
+    const current = tab();
+    return current === "active" ? null : current;
+  };
+  const controlledListId = () =>
+    tab() === "active" ? (results().length > 0 ? listId : undefined) : historyNav()?.listId();
+  const activeDescendant = () => {
+    if (!controlledListId()) return undefined;
+    if (tab() !== "active") return historyNav()?.activeOptionId();
+    const item = currentActive();
+    return item ? optionId(item.key) : undefined;
+  };
+
+  const renderLeading = (item: Accessor<QuickSwitcherItem>): JSX.Element => {
+    const current = item();
+    if (current.kind === "terminal") {
+      return <TerminalGlyph badge size={16} class={switcherStyles.icon} />;
+    }
+    if (current.kind === "harnessSubagent") {
+      return <SubagentStatusIcon status={current.status} />;
+    }
+    if (current.kind === "action") {
+      const Icon = SWITCHER_ACTION_ICONS[current.action] ?? Settings;
+      return (
+        <Dynamic component={Icon} size={16} strokeWidth={1.85} class={switcherStyles.icon ?? ""} />
+      );
+    }
+    if (current.kind === "thread") {
+      return <StateGlyph kind={current.status} model={current.model} harness={current.harness} />;
+    }
+    return <LocationKindIcon kind="worktree" size={16} class={switcherStyles.icon} />;
+  };
+
+  const historyActions = {
+    client: SPECIMEN_HISTORY_CLIENT,
+    onResume: async () => "specimen-qs-root",
+    onRestore: async () => null,
+    onImport: async () => "specimen-qs-root",
+    onOpenThread: () => {},
+    onOpenWorktree: () => {},
+  };
+
+  return (
+    <div class={s.stack} data-host-id="">
+      <div class={styles.switcherToolbar}>
+        <Caption>Inline Active / Archived / Sessions tabs + live modal</Caption>
+        <Button variant="secondary" size="sm" onClick={() => setModalOpen(true)}>
+          Open switcher modal
+        </Button>
+      </div>
+      <WidthFrame>
+        <div class={styles.switcherPanel} data-specimen-quick-switcher="">
+          <SearchField
+            variant="strip"
+            query={query()}
+            onQuery={setQuery}
+            clear={phone() ? "text" : "icon"}
+            role="combobox"
+            placeholder={
+              tab() === "archived"
+                ? t("switcher.search.placeholder.archived")
+                : tab() === "sessions"
+                  ? t("switcher.search.placeholder.sessions")
+                  : t("switcher.search.placeholder.active")
+            }
+            aria-label="Search quick switcher specimen"
+            aria-expanded={controlledListId() ? "true" : "false"}
+            aria-controls={controlledListId()}
+            aria-autocomplete="list"
+            aria-activedescendant={activeDescendant()}
+          />
+          <div class={switcherStyles.tabsRow}>
+            <Tabs
+              variant="underline"
+              items={tabs()}
+              value={tab()}
+              tabId={tabId}
+              panelId={(id) => (id === tab() ? panelId(id) : undefined)}
+              aria-label="Quick switcher specimen sections"
+              onChange={(next) => {
+                setTab(next);
+                setQuery("");
+              }}
+            />
+          </div>
+          <div
+            class={switcherStyles.results}
+            ref={(el) => {
+              attachHoverGlide(el, {
+                rows: `.${switcherStyles.row}:not(:disabled):not([aria-disabled="true"])`,
+                cursor: '[aria-selected="true"]',
+                isSelected: () => false,
+              });
+            }}
+          >
+            <div
+              id={panelId("active")}
+              role="tabpanel"
+              aria-labelledby={tabId("active")}
+              hidden={tab() !== "active"}
+            >
+              <Show
+                when={results().length > 0}
+                fallback={
+                  <InlineEmpty>
+                    {t("switcher.empty.noMatches", { query: query().trim() })}
+                  </InlineEmpty>
+                }
+              >
+                <div id={listId} role="listbox" aria-label="Quick switcher specimen results">
+                  <Keyed each={groups()} by={(group) => group.id}>
+                    {(group) => (
+                      <div role="group" aria-label={group().label} class={switcherStyles.group}>
+                        <Show when={!query().trim()}>
+                          <SectionHeader class={switcherStyles.groupLabel} aria-hidden="true">
+                            {group().label}
+                          </SectionHeader>
+                        </Show>
+                        <Keyed each={group().items} by={(item) => item.key}>
+                          {(item) => {
+                            const key = item().key;
+                            const active = () => currentActive()?.key === key;
+                            const status = () => {
+                              const current = item();
+                              return current.kind === "thread"
+                                ? formatThreadStatusLabel(current.status, i18n())
+                                : null;
+                            };
+                            const idle = () => {
+                              const current = item();
+                              return current.kind === "thread" && current.status === "idle";
+                            };
+                            const shortId = () => {
+                              const current = item();
+                              return current.kind === "thread" || current.kind === "harnessSubagent"
+                                ? current.shortId
+                                : null;
+                            };
+                            const hostLabel = () => {
+                              const current = item();
+                              return current.kind === "thread" ||
+                                current.kind === "harnessSubagent" ||
+                                current.kind === "project" ||
+                                current.kind === "terminal"
+                                ? (current.hostLabel ?? null)
+                                : null;
+                            };
+                            const locationKind = () => {
+                              const current = item();
+                              return current.kind === "terminal" ? current.locationKind : null;
+                            };
+                            const shortcut = () => {
+                              const current = item();
+                              return current.kind === "action" ? current.shortcut : null;
+                            };
+                            return (
+                              <BaseButton
+                                id={optionId(key)}
+                                role="option"
+                                tabIndex={-1}
+                                aria-selected={active()}
+                                data-thread-row={item().kind === "thread" ? "true" : undefined}
+                                data-thread-row-active={
+                                  item().kind === "thread" && active() ? "true" : undefined
+                                }
+                                class={`${switcherStyles.row} ${active() ? switcherStyles.rowActive : ""} ${idle() ? switcherStyles.rowIdle : ""}`}
+                                onMouseDown={(e) => e.preventDefault()}
+                                onPointerMove={(e) => {
+                                  if (e.pointerType !== "mouse") return;
+                                  const moved =
+                                    lastPointerPos &&
+                                    (lastPointerPos.x !== e.clientX ||
+                                      lastPointerPos.y !== e.clientY);
+                                  lastPointerPos = { x: e.clientX, y: e.clientY };
+                                  if (moved) setActiveKey(key);
+                                }}
+                                onClick={() => setActiveKey(key)}
+                              >
+                                {renderLeading(item)}
+                                <span class={switcherStyles.title}>{item().title}</span>
+                                <Show when={status()}>
+                                  {(label) => (
+                                    <span class={switcherStyles.srOnly}>
+                                      {t("switcher.sr.status", { status: label() })}
+                                    </span>
+                                  )}
+                                </Show>
+                                <Show when={item().detail}>
+                                  {(detail) => (
+                                    <>
+                                      <span class={switcherStyles.srOnly}>
+                                        {t("switcher.sr.separator")}
+                                      </span>
+                                      <Show
+                                        when={locationKind()}
+                                        fallback={
+                                          <span class={switcherStyles.detail}>{detail()}</span>
+                                        }
+                                      >
+                                        {(kind) => (
+                                          <span
+                                            class={`${switcherStyles.detail} ${switcherStyles.location}`}
+                                          >
+                                            <LocationKindIcon
+                                              kind={kind()}
+                                              size={13}
+                                              class={switcherStyles.locationIcon}
+                                            />
+                                            <span class={switcherStyles.locationText}>
+                                              {detail()}
+                                            </span>
+                                          </span>
+                                        )}
+                                      </Show>
+                                    </>
+                                  )}
+                                </Show>
+                                <Show when={shortId()}>
+                                  {(id) => (
+                                    <>
+                                      <span class={switcherStyles.srOnly}>
+                                        {t("switcher.sr.separator")}
+                                      </span>
+                                      <span class={switcherStyles.shortId}>{id()}</span>
+                                    </>
+                                  )}
+                                </Show>
+                                <Show when={hostLabel()}>
+                                  <span class={switcherStyles.srOnly}>
+                                    {t("switcher.sr.separator")}
+                                  </span>
+                                </Show>
+                                <AccountTag
+                                  class={`${switcherStyles.hostTag} ${item().detail || shortId() ? "" : switcherStyles.hostTagEnd}`}
+                                  label={hostLabel()}
+                                />
+                                <Show when={shortcut()}>
+                                  {(keys) => (
+                                    <ShortcutHint
+                                      variant="caps"
+                                      keys={keys()}
+                                      class={switcherStyles.shortcut}
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                </Show>
+                              </BaseButton>
+                            );
+                          }}
+                        </Keyed>
+                      </div>
+                    )}
+                  </Keyed>
+                </div>
+              </Show>
+            </div>
+            <Show when={historyTab()}>
+              {(currentHistoryTab) => (
+                <div
+                  id={panelId(currentHistoryTab())}
+                  role="tabpanel"
+                  aria-labelledby={tabId(currentHistoryTab())}
+                  class={switcherStyles.historyPane}
+                >
+                  <SwitcherHistory
+                    {...historyActions}
+                    tab={currentHistoryTab()}
+                    query={query()}
+                    open
+                    listId={historyListId}
+                    optionId={optionId}
+                    register={(nav) => setHistoryNav(() => nav)}
+                    onBusy={() => {}}
+                    onActionPending={() => {}}
+                    scrollToTop={() => {}}
+                    onPromote={() => false}
+                  />
+                </div>
+              )}
+            </Show>
+          </div>
+        </div>
+      </WidthFrame>
+      <QuickSwitcher
+        open={modalOpen()}
+        isMobile={phone()}
+        items={items()}
+        currentThreadId="specimen-qs-root"
+        history={historyActions}
+        onClose={() => setModalOpen(false)}
+        onSelect={() => setModalOpen(false)}
+      />
     </div>
   );
 }
@@ -1332,28 +2351,44 @@ export function ChromeSection() {
     <Section id="chrome" title="Chrome" source="src/App.tsx">
       <Specimen
         title="Stage bar"
-        source="App.tsx resolveTopBar ThreadTitleMenu TerminalsButton"
-        note="The full-height four-corner stage on the deeper frame, its 28px corners concentric with the 38px bar buttons 8px inside its edge. With the panes closed, the quiet floating bar holds the sidebar toggle in its own glass circle, Search and New thread in one shared glass capsule separated by spacing alone, the real frosted title menu with its ThreadActions centered between equal side tracks, and Terminals in its own glass circle before the right sidebar circle on the right, while a phone groups its 44px buttons into two capsules around the title (Sidebar and New thread left, Terminals and Right sidebar right). Stage-level Back integrates as a leading ‹ segment inside the unified ThreadTitleMenu capsule with a 3px concentric inset and a 6px left hover/active/focus bleed on the title segment so the text keeps 12px visual clearance without widening the resting gap or overlapping hit targets: subagents hide ‹ while Subagent tree is docked in the right sidebar and show the split pill when undocked or on phone, while link/Peek returns keep ‹ visible even with panes open. With both panes open on a top-level thread the stage carries no bar at all, and the right sidebar header mirrors the left sidebar's around the stage. Pin, Mark as unread, and Move to update this page only."
+        source="App.tsx TopChrome.tsx ThreadTitleMenu topBarControls"
+        note="The flat full-height stage (border-radius: 0) on the app frame, separated from open sidebars by 1px vertical hairlines. With panes closed, floating glass capsules from TopChrome hold the sidebar toggle circle, Search and New thread capsule, the frosted ThreadTitleMenu centered between equal side tracks, and Terminals and Right sidebar circles on the right; a phone groups its 44px buttons into two joined capsules around the title. Stage-level Back integrates as a leading ‹ segment inside the unified ThreadTitleMenu capsule with a 3px concentric inset and a 6px left hover/active/focus bleed on the title segment: subagents hide ‹ while Subagent tree is docked in the right sidebar and show the split pill when undocked or on phone, while link/Peek returns keep ‹ visible even with panes open. With both panes open on a top-level thread the stage carries no bar at all, and the right sidebar header mirrors the left sidebar's around the stage. Pin, Mark as unread, and Move to update this page only."
         wide
       >
         <ThreadHeaderSpecimen />
       </Specimen>
       <Specimen
+        title="Left sidebar"
+        source="LeftSidebar.tsx ThreadList.tsx SortPicker.tsx"
+        note="The docked sidebar pairs the real paneHeader (toggle, ren brand mark, Quick switcher, and New thread with background-draft indicator) with ThreadList across Pinned, Folders, and Inbox sections plus SortPicker beside it. Selecting rows exercises the --bg-active rail fill, collapsing folders/sections persists locally, and changing the sort order re-sorts the list live."
+        wide
+      >
+        <LeftSidebarSpecimen />
+      </Specimen>
+      <Specimen
         title="Sidebar footer"
-        source="App.tsx .paneFooter"
-        note="The 260px sidebar's one-row footer pairs the 32px left-clustered usage trigger with the Settings gear on both desktop and phone (44px drawer footer on a phone), aligned to the row ink rail and flush with the stage's bottom edge. While Antigravity runs on its API key, a neutral key pill follows its value, or stands alone after the Antigravity mark when only the key is pinned. The opened card marks the key Off or On beside Spend, and Edit swaps Spend for Pin and Hide: unpinning the key clears the pill from the footer, while hiding the key or the whole card clears it from both."
+        source="App.tsx .paneFooter UsageMenu.tsx UsageUnresolvedSection.tsx"
+        note="The 260px sidebar's one-row footer pairs the 32px left-clustered usage trigger with the Settings gear on both desktop and phone (44px drawer footer on a phone), aligned to the row ink rail and flush with the stage's bottom edge. While Antigravity or Claude runs on its API key, a neutral key pill follows its value, or stands alone after its mark when only the key is pinned. Opening the card shows both available quota cards and unresolved sources (UsageUnresolvedFooter for attention items, and UsageNotReportingSection under Edit alongside Pin and Hide buttons)."
       >
         <LeftSidebarFooterSpecimen />
       </Specimen>
       <Specimen
         title="Right sidebar"
-        source="RightSidebarPanel.tsx RightSidebar.tsx"
-        note="The docked panel beside the stage edge, with no tabs: Terminals at the header's inner edge and the right sidebar toggle at its outer edge, then one scroll of Location, Git, Subagents, Background, and Same worktree. A completed harness subagent shows no status text, and Background shows no count. A remote project renders as a full clickable row ending in a softly visible ExternalLink (0.55 lifting to 1 on hover), while quiet navigation rows (Changes, Commits, Instructions, Subagents, Same worktree, Recent) carry no trailing arrow so metadata sits flush on the right ink rail at rest and on hover. Info rows with utility buttons (worktree/path, local Project, Branch) never trigger hoverGlide or a whole-row hover pill: values stay drag-selectable and unmasked while quiet in-flow utility buttons sit permanently on the right ink rail across desktop and touch, stepping up on row hover, focus-within, and high contrast. Git holds three rows: the branch with a persistent focusable behind count (owning its own tooltip and warn tone when auto-update is blocked) beside Copy branch, then Changes and Commits rows that open the Git dialog's two tabs. When a draft has no chosen location yet, the docked pane shows one line that says to choose one."
+        source="RightSidebarPanel.tsx RightSidebar.tsx PrWatchBackgroundRows.tsx"
+        note="The docked panel beside the stage edge, with no tabs: Terminals at the header's inner edge and the right sidebar toggle at its outer edge, then one scroll of Location (including primary or remote Host), Git, Instructions (live and after-reload layers on local hosts), Subagent tree (active rows with .navRowActive selection plus collapsible Completed disclosure for archived and finished subagents), Subscribed to, Background (command and monitor items plus watched PR cards), and Same worktree. A remote project renders as a full clickable row ending in a softly visible ExternalLink, quiet navigation rows keep metadata flush on the right ink rail, and info rows with utility buttons stay drag-selectable without hoverGlide. Switch to Remote to inspect a non-primary host (hiding local-only Instructions) or Empty draft for the draft placeholder."
         wide
       >
         <WidthFrame>
           <RightSidebarSpecimen />
         </WidthFrame>
+      </Specimen>
+      <Specimen
+        title="Quick switcher"
+        source="QuickSwitcher.tsx SwitcherHistory.tsx"
+        note="Command switcher pairing SearchField, underline Active / Archived / Sessions tabs, grouped Active results (active thread tree, threads with .srOnly-separated detail/shortId/host tags, terminals, and actions with ShortcutHints), and live SwitcherHistory on the Archived and Sessions tabs including unavailable entries. Open the live modal to test Dialog focus and Escape handling."
+        wide
+      >
+        <QuickSwitcherSpecimen />
       </Specimen>
       <Specimen
         title="Composer toolbar"

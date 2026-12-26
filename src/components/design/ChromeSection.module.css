@@ -74,10 +74,6 @@
   column-gap: var(--space-2);
 }
 
-.topBar[data-docked] {
-  grid-template-columns: 1fr minmax(0, auto) 1fr;
-}
-
 .barStart,
 .barEnd {
   min-width: 0;
@@ -94,37 +90,6 @@
   min-width: 0;
   display: flex;
   justify-content: center;
-}
-
-.barPill {
-  composes: onGlass from "../../styles/material.module.css";
-  composes: glassPill from "../../styles/material.module.css";
-}
-
-.barStart > button,
-.barEnd > button {
-  background: var(--glass-pill-bg);
-  border: 1px solid var(--glass-edge);
-  box-shadow: var(--shadow-seated-glass);
-  color: var(--on-glass-text-pill);
-  -webkit-backdrop-filter: var(--glass-pill-blur);
-  backdrop-filter: var(--glass-pill-blur);
-}
-
-@media (any-hover: hover) {
-  .barStart > button:hover:not(:disabled),
-  .barEnd > button:hover:not(:disabled) {
-    background: var(--glass-hover);
-    color: var(--text-primary);
-  }
-}
-
-.barStart > button:active:not(:disabled),
-.barEnd > button:active:not(:disabled) {
-  transform: none;
-  background: var(--glass-active);
-  color: var(--text-primary);
-  transition-duration: var(--dur-press-in);
 }
 
 .stageLines {
@@ -268,4 +233,66 @@
 .leftSidebarFooterPhone {
   width: 295px;
   background: var(--bg-surface);
+}
+
+.leftSidebarShowcase {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.leftSidebarPanel {
+  --stage-top: var(--space-2);
+  --stage-bottom: var(--space-2);
+  --stage-bar-pad: var(--space-2);
+  --chrome-lead: 0px;
+  --safe-corner-left: 0px;
+  width: var(--left-w);
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-shell);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+}
+
+.leftSidebarPanelPhone {
+  width: 295px;
+  background: var(--bg-surface);
+}
+
+.sortPickerCard {
+  width: 248px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  box-shadow: var(--shadow-floating);
+}
+
+.switcherToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.switcherPanel {
+  width: min(580px, 100%);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  corner-shape: var(--corner-shape, round);
+  box-shadow: var(--shadow-floating);
 }

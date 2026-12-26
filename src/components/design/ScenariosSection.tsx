@@ -6,6 +6,7 @@ import type { QuickSwitcherItem } from "../../lib/shell/quickSwitcher";
 import type { SidebarNode, SidebarSections } from "../../lib/sidebar/sidebar";
 import { buildWorkbenchSearch, type WorkbenchScenarioId } from "./workbenchUrl";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
+import { t } from "../../lib/i18n/runtime";
 import { formatThreadStatusLabel, type ThreadStatusKind } from "../../lib/daemon/threads";
 import { PromptCard } from "../composer/PromptCard";
 import { ThreadRow } from "../rightSidebar/ActivityRows";
@@ -15,6 +16,7 @@ import switcherStyles from "../sidebar/QuickSwitcher.module.css";
 import { StatusRow } from "../timeline/StatusRow";
 import type { ThreadActionHandlers } from "../thread/ThreadActions";
 import { AccountTag } from "../ui/AccountTag";
+import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { DiagnosticBlock } from "../ui/Callout";
 import { CopyButton } from "../ui/CopyButton";
@@ -289,8 +291,7 @@ export function ScenariosSection() {
                   }}
                 >
                   <div>
-                    <button
-                      type="button"
+                    <BaseButton
                       data-thread-row="true"
                       data-thread-row-active={previewActiveKey() === "primary" ? "true" : undefined}
                       class={`${switcherStyles.row} ${previewActiveKey() === "primary" ? switcherStyles.rowActive : ""}`}
@@ -307,14 +308,16 @@ export function ScenariosSection() {
                       <StateGlyph kind={statusKind()} model="claude-opus-4-1" harness="claude" />
                       <span class={switcherStyles.title}>{threadTitle()}</span>
                       <span class={switcherStyles.srOnly}>
-                        ({formatThreadStatusLabel(statusKind())})
+                        {t("switcher.sr.status", { status: formatThreadStatusLabel(statusKind()) })}
                       </span>
+                      <span class={switcherStyles.srOnly}>{t("switcher.sr.separator")}</span>
                       <span class={switcherStyles.detail}>ren / w345-ds-workbench</span>
+                      <span class={switcherStyles.srOnly}>{t("switcher.sr.separator")}</span>
                       <span class={switcherStyles.shortId}>a3f9c2</span>
+                      <span class={switcherStyles.srOnly}>{t("switcher.sr.separator")}</span>
                       <AccountTag class={switcherStyles.hostTag} label="Primary" />
-                    </button>
-                    <button
-                      type="button"
+                    </BaseButton>
+                    <BaseButton
                       data-thread-row="true"
                       data-thread-row-active={
                         previewActiveKey() === "neighbor" ? "true" : undefined
@@ -332,10 +335,14 @@ export function ScenariosSection() {
                     >
                       <StateGlyph kind="idle" model="gpt-5-codex" harness="codex" />
                       <span class={switcherStyles.title}>{quietThread.title}</span>
-                      <span class={switcherStyles.srOnly}>(Idle)</span>
+                      <span class={switcherStyles.srOnly}>
+                        {t("switcher.sr.status", { status: formatThreadStatusLabel("idle") })}
+                      </span>
+                      <span class={switcherStyles.srOnly}>{t("switcher.sr.separator")}</span>
                       <span class={switcherStyles.detail}>ren / main</span>
+                      <span class={switcherStyles.srOnly}>{t("switcher.sr.separator")}</span>
                       <span class={switcherStyles.shortId}>b71e0a</span>
-                    </button>
+                    </BaseButton>
                   </div>
                 </div>
               </div>
