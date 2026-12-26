@@ -524,11 +524,15 @@ describe("ACP session observer SDK boundary", () => {
             onPromptStart(prompt) {
               void prompt.text;
             },
+            async onBeforeTimelineOutput() {},
             onToolCall(snapshot) {
               void snapshot.id;
             },
             onCompactionUpdate(compaction) {
               void compaction.status;
+            },
+            async onSteerEnd(outcome) {
+              void outcome.state;
             },
             async onTurnEnd(outcome) {
               void outcome.state;

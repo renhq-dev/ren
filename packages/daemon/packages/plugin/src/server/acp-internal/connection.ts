@@ -730,6 +730,8 @@ class AcpRuntime {
   private autoAccept = false;
   private activePrompt: ActivePrompt | null = null;
   private lastUsage: ProviderUsage = {};
+  private suppressStaleCompactionUsage = false;
+  private observerCompletedCompactionsInTurn = 0;
   private readonly effectiveLaunch?: ProviderLaunch;
   private readonly observers: AcpSessionObserver[] = [];
   private replayedCompaction: { id: string; status: "loading" | "completed" } | null = null;
@@ -850,7 +852,7 @@ class AcpRuntime {
         const load = this.orderedLoad;
         if (load?.responseSequence !== undefined && wireSeq > load.responseSequence) {
           return this.enqueueNotification(async () => {
-            if (await load.liveReady) this.sessionUpdate(notification, wireSeq);
+            if (await load.liveReady) await this.sessionUpdate(notification, wireSeq);
           });
         }
         const result = this.enqueueNotification(() => this.sessionUpdate(notification, wireSeq));
@@ -1165,6 +1167,8 @@ class AcpRuntime {
       .map((part) => part.text)
       .join("\n");
     this.replayWindow = null;
+    this.suppressStaleCompactionUsage = false;
+    this.observerCompletedCompactionsInTurn = 0;
     const turnId = `acp:${input.prompt.clientMessageId}`;
     this.fallbackChunkIds.clear();
     this.emit({
@@ -2025,7 +2029,7 @@ class AcpRuntime {
     return active.lastPromptResponseWireSeq !== null && wireSeq > active.lastPromptResponseWireSeq;
   }
 
-  private sessionUpdate(notification: SessionNotification, wireSeq: number): void {
+  private sessionUpdate(notification: SessionNotification, wireSeq: number): Promise<void> | void {
     if (notification.sessionId !== this.nativeSessionId) return;
     if (this.replayWindow && !this.orderedLoad && isReplayHistoryUpdate(notification.update)) {
       this.lastLoadHistoryAt = performance.now();
@@ -2043,10 +2047,17 @@ class AcpRuntime {
       this.reduceUserMessageChunk(notification.update);
       return;
     }
-    this.reduceUpdate(notification.update, wireSeq);
+    return this.reduceUpdate(notification.update, wireSeq);
   }
 
-  private reduceUpdate(update: SessionUpdate, wireSeq: number): void {
+  private async flushObserversBeforeTimelineOutput(): Promise<void> {
+    if (this.observers.length === 0 || this.closing) return;
+    await this.runObserverAsync("onBeforeTimelineOutput", [...this.observers], (observer) =>
+      observer.onBeforeTimelineOutput?.(),
+    );
+  }
+
+  private async reduceUpdate(update: SessionUpdate, wireSeq: number): Promise<void> {
     if (
       update.sessionUpdate === "agent_message_chunk" ||
       update.sessionUpdate === "agent_thought_chunk" ||
@@ -2056,6 +2067,23 @@ class AcpRuntime {
         this.fallbackChunkIds.clear();
         return;
       }
+      if (update.content.type !== "text") {
+        this.fallbackChunkIds.delete(
+          update.sessionUpdate === "agent_message_chunk"
+            ? "agent_thought_chunk"
+            : "agent_message_chunk",
+        );
+        this.fallbackChunkIds.delete("user_message_chunk");
+        return;
+      }
+      const startsNewItem = update.messageId
+        ? !this.messages.has(JSON.stringify([update.sessionUpdate, update.messageId]))
+        : !this.fallbackChunkIds.has(update.sessionUpdate);
+      if (this.replayWindow === null && startsNewItem) {
+        this.suppressStaleCompactionUsage = false;
+        await this.flushObserversBeforeTimelineOutput();
+        if (this.closing) return;
+      }
       // A chunk of one kind ends every other kind's open item, whatever its
       // content or id: reasoning, then text, then reasoning again are three items.
       this.fallbackChunkIds.delete(
@@ -2064,7 +2092,6 @@ class AcpRuntime {
           : "agent_message_chunk",
       );
       this.fallbackChunkIds.delete("user_message_chunk");
-      if (update.content.type !== "text") return;
       const id = this.resolveChunkId(update.sessionUpdate, update.messageId);
       const text = `${this.messages.get(id) ?? ""}${update.content.text}`;
       this.messages.set(id, text);
@@ -2087,6 +2114,11 @@ class AcpRuntime {
       return;
     }
     if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") {
+      if (this.replayWindow === null && update.sessionUpdate === "tool_call") {
+        this.suppressStaleCompactionUsage = false;
+        await this.flushObserversBeforeTimelineOutput();
+        if (this.closing) return;
+      }
       this.reduceToolCall(update, wireSeq);
       return;
     }
@@ -2191,6 +2223,26 @@ class AcpRuntime {
       return;
     }
     if (update.sessionUpdate === "usage_update") {
+      if (this.suppressStaleCompactionUsage) {
+        const nextCost = update.cost?.currency === "USD" ? update.cost.amount : undefined;
+        const maxChanged = this.lastUsage.contextWindowMaxTokens !== update.size;
+        const costChanged = nextCost !== undefined && this.lastUsage.totalCostUsd !== nextCost;
+        if (maxChanged || costChanged) {
+          this.lastUsage = {
+            ...this.lastUsage,
+            contextWindowMaxTokens: update.size,
+            ...(nextCost !== undefined ? { totalCostUsd: nextCost } : {}),
+          };
+          delete this.lastUsage.contextWindowUsedTokens;
+          this.emit({
+            type: "session.usage",
+            sessionId: this.options.boundarySessionId,
+            usage: this.lastUsage,
+          });
+        }
+        this.noteDeferredUsageUpdate(wireSeq);
+        return;
+      }
       this.lastUsage = {
         ...this.lastUsage,
         contextWindowUsedTokens: update.used,
@@ -2207,10 +2259,23 @@ class AcpRuntime {
     }
     if (update.sessionUpdate === "compaction_update") {
       const status = update.status === "completed" ? "completed" : "loading";
-      if (status === "completed") this.pendingCompactions.delete(update.compactionId);
-      else this.pendingCompactions.add(update.compactionId);
       const compaction = { id: update.compactionId, status } as const;
       if (this.replayWindow === "replay") this.replayedCompaction = compaction;
+      for (const observer of this.observers) {
+        this.runObserverSync("onCompactionUpdate", () =>
+          observer.onCompactionUpdate?.(compaction),
+        );
+      }
+      if (this.observerCompletedCompactionsInTurn > 0) {
+        if (status === "completed") {
+          this.observerCompletedCompactionsInTurn -= 1;
+          this.pendingCompactions.delete(update.compactionId);
+        }
+        if (this.activePrompt?.deferred) this.scheduleDeferredSettle();
+        return;
+      }
+      if (status === "completed") this.pendingCompactions.delete(update.compactionId);
+      else this.pendingCompactions.add(update.compactionId);
       this.emit({
         type: "timeline.item",
         sessionId: this.options.boundarySessionId,
@@ -2220,11 +2285,6 @@ class AcpRuntime {
           status,
         },
       });
-      for (const observer of this.observers) {
-        this.runObserverSync("onCompactionUpdate", () =>
-          observer.onCompactionUpdate?.(compaction),
-        );
-      }
       if (this.activePrompt?.deferred) this.scheduleDeferredSettle();
     }
   }
@@ -2489,10 +2549,22 @@ class AcpRuntime {
         }
         if (nextUsage.contextWindowUsedTokens === undefined) {
           delete nextUsage.contextWindowUsedTokens;
+          this.suppressStaleCompactionUsage = true;
+        } else {
+          this.suppressStaleCompactionUsage = false;
         }
         this.lastUsage = nextUsage;
         this.emit({ ...admitted, usage: this.lastUsage });
         continue;
+      }
+      if (
+        admitted.type === "timeline.item" &&
+        admitted.sessionId === this.options.boundarySessionId &&
+        admitted.item.type === "compaction" &&
+        admitted.item.status === "completed" &&
+        this.activePrompt !== null
+      ) {
+        this.observerCompletedCompactionsInTurn += 1;
       }
       this.emit(admitted);
     }
@@ -2627,7 +2699,7 @@ class AcpRuntime {
     }
   }
 
-  private enqueueNotification(operation: () => void): Promise<void> {
+  private enqueueNotification(operation: () => Promise<void> | void): Promise<void> {
     const result = this.notificationLane.then(operation);
     this.notificationLane = result.catch(() => undefined);
     return result;
@@ -2738,6 +2810,7 @@ class AcpRuntime {
       );
     }
     if (active.retired || this.retirementFinalized) return;
+    this.observerCompletedCompactionsInTurn = 0;
     this.emitTurnEnd(active.turnId, state, error);
   }
 
@@ -2751,6 +2824,7 @@ class AcpRuntime {
     for (const observer of this.observers) {
       this.runObserverSync("onTurnEnd", () => observer.onTurnEnd?.(outcome));
     }
+    this.observerCompletedCompactionsInTurn = 0;
     this.emitTurnEnd(turnId, state, error);
   }
 
@@ -2799,17 +2873,8 @@ class AcpRuntime {
       clientMessageId: input.prompt.clientMessageId,
       result: { type: "steer", turnId: active.turnId },
     });
-    for (const observer of this.observers) {
-      this.runObserverSync("onPromptStart", () =>
-        observer.onPromptStart?.({
-          turnId: active.turnId,
-          clientMessageId: input.prompt.clientMessageId,
-          delivery: "steer",
-          text: promptText,
-        }),
-      );
-    }
     const runSteer = async (): Promise<void> => {
+      let steerStarted = false;
       try {
         if (
           this.closing ||
@@ -2818,6 +2883,19 @@ class AcpRuntime {
           active.deferred !== deferred
         ) {
           return;
+        }
+        steerStarted = true;
+        this.suppressStaleCompactionUsage = false;
+        this.observerCompletedCompactionsInTurn = 0;
+        for (const observer of this.observers) {
+          this.runObserverSync("onPromptStart", () =>
+            observer.onPromptStart?.({
+              turnId: active.turnId,
+              clientMessageId: input.prompt.clientMessageId,
+              delivery: "steer",
+              text: promptText,
+            }),
+          );
         }
         this.fallbackChunkIds.clear();
         active.lastPromptResponseWireSeq = null;
@@ -2829,9 +2907,29 @@ class AcpRuntime {
         await this.drainNotifications();
         if (this.closing || this.activeRetirement || active.deferred !== deferred) return;
         if (response.usage) this.recordTurnUsage(active.turnId, response.usage);
+        if (this.observers.length > 0) {
+          const steerState = response.stopReason === "cancelled" ? "canceled" : "completed";
+          await this.runObserverAsync("onSteerEnd", [...this.observers], (observer) =>
+            observer.onSteerEnd?.({
+              turnId: active.turnId,
+              clientMessageId: input.prompt.clientMessageId,
+              state: steerState,
+            }),
+          );
+        }
+        if (this.closing || this.activeRetirement || active.deferred !== deferred) return;
         this.settleSteerResponse(active, input.prompt.clientMessageId, response.stopReason);
       } catch (error) {
         await this.drainNotifications();
+        if (steerStarted && this.observers.length > 0) {
+          await this.runObserverAsync("onSteerEnd", [...this.observers], (observer) =>
+            observer.onSteerEnd?.({
+              turnId: active.turnId,
+              clientMessageId: input.prompt.clientMessageId,
+              state: "failed",
+            }),
+          );
+        }
         if (this.closing || this.activeRetirement || active.deferred !== deferred) return;
         if (this.processFailed) {
           this.finishDeferredTurn(active, {

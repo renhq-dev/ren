@@ -59,7 +59,6 @@ export interface RawTranscriptStep {
   tool_calls?: unknown;
   input_tokens?: unknown;
   cache_read_tokens?: unknown;
-  output_tokens?: unknown;
 }
 
 export function buildToolCallItem(params: {

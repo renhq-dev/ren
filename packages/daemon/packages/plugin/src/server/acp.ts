@@ -236,8 +236,14 @@ export interface AcpSessionObserver {
     delivery: "auto" | "steer";
     text: string;
   }): void;
+  onBeforeTimelineOutput?(): Promise<void> | void;
   onToolCall?(toolCall: AcpToolCallSnapshot): void;
   onCompactionUpdate?(compaction: { id: string; status: "loading" | "completed" }): void;
+  onSteerEnd?(outcome: {
+    turnId: string;
+    clientMessageId: string;
+    state: "completed" | "failed" | "canceled";
+  }): Promise<void> | void;
   onTurnEnd?(outcome: {
     turnId: string;
     state: "completed" | "failed" | "canceled";

@@ -197,14 +197,18 @@ function isTurnSettled(child: ChildState): boolean {
 
 class AntigravitySubagentObserver implements AcpSessionObserver {
   private readonly rootOwner: TranscriptOwnerState;
+  private readonly rootCompactionReader: JsonlFileReader;
+  private rootCompactionFallbackStepIndex = 0;
   private readonly children = new Map<string, ChildState>();
   private readonly childrenByParent = new Map<string, ChildState[]>();
   private readonly acpInvocations = new Map<string, AcpInvokeInvocation>();
   private readonly baseline: Promise<void> | null;
+  private readonly compactionBaseline: Promise<void> | null;
   private readonly handledTerminalCalls = new Set<string>();
   private readonly seenCheckpointStepIndices = new Set<number>();
   private activeRootTurnId: string | null = null;
-  private activeManualCompact: { id: string; turnId: string } | null = null;
+  private activeManualCompact: { id: string; turnId: string; clientMessageId: string } | null =
+    null;
   private rootLastUserInputWasCompact = false;
   private rootCompactionAwaitingPlanner = false;
   private replayingHistory = false;
@@ -213,9 +217,11 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
   private suppressTranscriptWakes = false;
   private closed = false;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private compactionPollTimer: ReturnType<typeof setInterval> | null = null;
   private lane: Promise<void> = Promise.resolve();
+  private compactionLane: Promise<void> = Promise.resolve();
   private pollQueued = false;
-  private rootPollQueued = false;
+  private compactionPollQueued = false;
 
   constructor(
     private readonly context: AcpSessionObserverContext,
@@ -231,10 +237,15 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
       fallbackStepIndex: 0,
       depth: 0,
     };
+    this.rootCompactionReader = new JsonlFileReader(rootTranscriptPath);
     // Seeding failures must not block the parent session from opening; live polling continues.
     this.baseline =
       context.history === "skip"
         ? this.enqueue(() => this.seedBaseline()).catch(() => undefined)
+        : null;
+    this.compactionBaseline =
+      context.history === "skip"
+        ? this.enqueueCompaction(() => this.seedCompactionBaseline()).catch(() => undefined)
         : null;
   }
 
@@ -252,8 +263,12 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
       this.rootLastUserInputWasCompact = false;
     }
     if (isManualCompactPrompt(prompt.text) && !this.sawNativeCompaction) {
-      const id = `${this.rootOwner.id}:compaction:${prompt.clientMessageId}`;
-      this.activeManualCompact = { id, turnId: prompt.turnId };
+      const id = `${this.context.nativeSessionId}:compaction:${prompt.clientMessageId}`;
+      this.activeManualCompact = {
+        id,
+        turnId: prompt.turnId,
+        clientMessageId: prompt.clientMessageId,
+      };
       this.emitEvent({
         type: "timeline.item",
         sessionId: this.context.sessionId,
@@ -265,13 +280,33 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
         },
       });
     }
-    this.syncPollingTimer();
+    this.syncCompactionPollingTimer();
+  }
+
+  async onBeforeTimelineOutput(): Promise<void> {
+    if (this.closed || this.inReplay) return;
+    await this.enqueueCompaction(() => this.pollRootCompactions(true));
   }
 
   onCompactionUpdate(): void {
     this.sawNativeCompaction = true;
     this.activeManualCompact = null;
     this.rootCompactionAwaitingPlanner = false;
+  }
+
+  async onSteerEnd(outcome: {
+    turnId: string;
+    clientMessageId: string;
+    state: "completed" | "failed" | "canceled";
+  }): Promise<void> {
+    if (this.closed || this.inReplay) return;
+    await this.enqueueCompaction(async () => {
+      await this.pollRootCompactions(true);
+      if (this.activeManualCompact?.clientMessageId === outcome.clientMessageId) {
+        this.activeManualCompact = null;
+      }
+      this.rootLastUserInputWasCompact = false;
+    });
   }
 
   onToolCall(toolCall: AcpToolCallSnapshot): void {
@@ -305,9 +340,10 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
       invocation.finishedAt ??= Date.now();
       this.emitMatchedInvocation(invocation);
     }
+    this.requestPollAfterActivity();
     if (this.inReplay) return;
-    await this.enqueue(async () => {
-      await this.pollAll(false);
+    await this.enqueueCompaction(async () => {
+      await this.pollRootCompactions(true);
       if (this.rootCompactionAwaitingPlanner && !this.sawNativeCompaction) {
         this.emitEvent({
           type: "session.usage",
@@ -324,7 +360,7 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
       if (this.activeRootTurnId === outcome.turnId) {
         this.activeRootTurnId = null;
       }
-      this.syncPollingTimer();
+      this.syncCompactionPollingTimer();
     });
   }
 
@@ -332,21 +368,29 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
     if (this.closed) return;
     if (this.inReplay) {
       this.inReplay = false;
-      await this.enqueue(async () => {
-        this.suppressTranscriptWakes = true;
-        this.replayingHistory = true;
-        try {
-          await this.pollAll(true);
-        } finally {
-          this.replayingHistory = false;
-          this.suppressTranscriptWakes = false;
-          this.rootLastUserInputWasCompact = false;
-          this.rootCompactionAwaitingPlanner = false;
-        }
-      });
+      await Promise.all([
+        this.enqueue(async () => {
+          this.suppressTranscriptWakes = true;
+          try {
+            await this.pollAll(true);
+          } finally {
+            this.suppressTranscriptWakes = false;
+          }
+        }),
+        this.enqueueCompaction(async () => {
+          this.replayingHistory = true;
+          try {
+            await this.pollRootCompactions(true);
+          } finally {
+            this.replayingHistory = false;
+            this.rootLastUserInputWasCompact = false;
+            this.rootCompactionAwaitingPlanner = false;
+          }
+        }),
+      ]);
       return;
     }
-    if (this.baseline) await this.baseline;
+    await Promise.all([this.baseline, this.compactionBaseline]);
   }
 
   async onClose(): Promise<void> {
@@ -356,7 +400,8 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
     this.activeManualCompact = null;
     this.rootCompactionAwaitingPlanner = false;
     this.stopPollingTimer();
-    await this.lane;
+    this.stopCompactionPollingTimer();
+    await Promise.all([this.lane, this.compactionLane]);
     this.closeChildren(this.rootOwner.id, { allowClosed: true });
   }
 
@@ -564,26 +609,118 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
     });
   }
 
-  private scheduleRootPoll(): void {
-    if (this.closed || this.inReplay || this.pollQueued || this.rootPollQueued) return;
-    this.rootPollQueued = true;
-    void this.enqueue(async () => {
-      this.rootPollQueued = false;
-      if (this.pollQueued) return;
-      await this.pollAll(false, { includeIdleChildren: false });
+  private enqueueCompaction(operation: () => Promise<void>): Promise<void> {
+    const next = this.compactionLane.then(() => (this.closed ? undefined : operation()));
+    this.compactionLane = next.catch(() => undefined);
+    return next;
+  }
+
+  private scheduleCompactionPoll(): void {
+    if (this.closed || this.inReplay || this.compactionPollQueued) return;
+    this.compactionPollQueued = true;
+    void this.enqueueCompaction(async () => {
+      this.compactionPollQueued = false;
+      await this.pollRootCompactions(true);
     });
   }
 
-  private hasSubagentPollActivity(now = Date.now()): boolean {
-    const hasRunningChild = [...this.children.values()].some(
-      (child) => child.lifecycle.phase === "running",
-    );
-    if (hasRunningChild) return true;
-    return [...this.acpInvocations.values()].some(
-      (inv) =>
-        inv.matchedChildId === null &&
-        (inv.finishedAt === null || now - inv.finishedAt < UNMATCHED_INVOKE_GRACE_MS),
-    );
+  private syncCompactionPollingTimer(): void {
+    if (this.closed || this.inReplay || this.activeRootTurnId === null) {
+      this.stopCompactionPollingTimer();
+      return;
+    }
+    if (!this.compactionPollTimer) {
+      this.compactionPollTimer = setInterval(() => {
+        this.scheduleCompactionPoll();
+      }, POLL_INTERVAL_MS);
+      this.compactionPollTimer.unref?.();
+    }
+  }
+
+  private stopCompactionPollingTimer(): void {
+    if (this.compactionPollTimer) {
+      clearInterval(this.compactionPollTimer);
+      this.compactionPollTimer = null;
+    }
+  }
+
+  private async seedCompactionBaseline(): Promise<void> {
+    await this.pollRootCompactions(false);
+    this.rootLastUserInputWasCompact = false;
+    this.rootCompactionAwaitingPlanner = false;
+  }
+
+  private nextRootCompactionStepIndex(step: RawTranscriptStep): number {
+    if (typeof step.step_index === "number" && Number.isFinite(step.step_index)) {
+      this.rootCompactionFallbackStepIndex = Math.max(
+        this.rootCompactionFallbackStepIndex,
+        step.step_index + 1,
+      );
+      return step.step_index;
+    }
+    const next = this.rootCompactionFallbackStepIndex;
+    this.rootCompactionFallbackStepIndex += 1;
+    return next;
+  }
+
+  private async pollRootCompactions(emit: boolean): Promise<void> {
+    let lines = await this.rootCompactionReader.readNewLines();
+    while (lines.length > 0 && !this.closed) {
+      for (const line of lines) {
+        if (this.closed) return;
+        const step = parseRawStep(line);
+        if (!step) continue;
+        this.processRootCompactionStep(step, emit);
+      }
+      lines = await this.rootCompactionReader.readNewLines();
+    }
+  }
+
+  private processRootCompactionStep(step: RawTranscriptStep, emit: boolean): void {
+    const stepIndex = this.nextRootCompactionStepIndex(step);
+    const stepStatus = typeof step.status === "string" ? step.status : undefined;
+    if (step.type === "USER_INPUT") {
+      if (typeof step.content === "string") {
+        this.rootLastUserInputWasCompact = isManualCompactPrompt(
+          extractUserInputText(step.content),
+        );
+      }
+      return;
+    }
+    if (step.type === "PLANNER_RESPONSE") {
+      if (stepStatus === undefined || stepStatus === "DONE") {
+        this.rootCompactionAwaitingPlanner = false;
+      }
+      return;
+    }
+    if (step.type !== "CHECKPOINT") return;
+    if (stepStatus !== undefined && stepStatus !== "DONE") return;
+    if (this.seenCheckpointStepIndices.has(stepIndex)) return;
+    this.seenCheckpointStepIndices.add(stepIndex);
+    const pending = this.activeManualCompact;
+    this.activeManualCompact = null;
+    const trigger: "manual" | "auto" =
+      pending !== null || this.rootLastUserInputWasCompact ? "manual" : "auto";
+    this.rootLastUserInputWasCompact = false;
+    if (!emit || this.sawNativeCompaction) return;
+    const id = pending?.id ?? `${this.context.nativeSessionId}:compaction:step:${stepIndex}`;
+    const preTokens = extractCheckpointPreTokens(step);
+    const timestamp = typeof step.created_at === "string" ? step.created_at : undefined;
+    this.emitEvent({
+      type: "timeline.item",
+      sessionId: this.context.sessionId,
+      item: {
+        type: "compaction",
+        id,
+        status: "completed",
+        trigger,
+        ...(preTokens !== undefined ? { preTokens } : {}),
+      },
+      ...(timestamp ? { timestamp } : {}),
+    });
+    if (!this.replayingHistory) {
+      this.rootCompactionAwaitingPlanner = true;
+    }
   }
 
   private syncPollingTimer(): void {
@@ -591,11 +728,19 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
       this.stopPollingTimer();
       return;
     }
-    if (this.activeRootTurnId !== null || this.hasSubagentPollActivity()) {
+    const now = Date.now();
+    const hasRunningChild = [...this.children.values()].some(
+      (child) => child.lifecycle.phase === "running",
+    );
+    const hasPendingInvoke = [...this.acpInvocations.values()].some(
+      (inv) =>
+        inv.matchedChildId === null &&
+        (inv.finishedAt === null || now - inv.finishedAt < UNMATCHED_INVOKE_GRACE_MS),
+    );
+    if (hasRunningChild || hasPendingInvoke) {
       if (!this.pollTimer) {
         this.pollTimer = setInterval(() => {
-          if (this.hasSubagentPollActivity()) this.schedulePoll();
-          else this.scheduleRootPoll();
+          this.schedulePoll();
         }, POLL_INTERVAL_MS);
         this.pollTimer.unref?.();
       }
@@ -630,18 +775,12 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
       }
     }
     await Promise.all([...this.children.values()].map((child) => child.reader.seekToEnd()));
-    this.rootLastUserInputWasCompact = false;
-    this.rootCompactionAwaitingPlanner = false;
   }
 
-  private async pollAll(
-    finalizeReplay: boolean,
-    options?: { includeIdleChildren?: boolean },
-  ): Promise<void> {
-    const includeIdleChildren = options?.includeIdleChildren ?? true;
+  private async pollAll(finalizeReplay: boolean): Promise<void> {
     let progressed = true;
     while (progressed && !this.closed) {
-      progressed = await this.pollOwnersOnce(includeIdleChildren);
+      progressed = await this.pollOwnersOnce();
     }
 
     // Drain any children whose parent received a turn-completion signal after their last read.
@@ -651,13 +790,11 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
   }
 
   /** Reads and processes new lines for the root and every open child. Returns whether any were read. */
-  private async pollOwnersOnce(includeIdleChildren = true): Promise<boolean> {
+  private async pollOwnersOnce(): Promise<boolean> {
     let progressed = false;
     const owners: TranscriptOwnerState[] = [
       this.rootOwner,
-      ...[...this.children.values()].filter((child) =>
-        includeIdleChildren ? isOpenChild(child) : child.lifecycle.phase === "running",
-      ),
+      ...[...this.children.values()].filter(isOpenChild),
     ];
     for (const owner of owners) {
       if (this.closed) return progressed;
@@ -758,9 +895,6 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
       case "PLANNER_RESPONSE":
         this.processPlannerResponse(ctx);
         return;
-      case "CHECKPOINT":
-        this.processCheckpoint(ctx);
-        return;
       case "GENERIC":
         await this.processGenericStep(ctx);
         return;
@@ -768,48 +902,14 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
   }
 
   private processUserInput({ childOwner, step, stepIndex, timestamp, emit }: StepContext): void {
-    if (typeof step.content !== "string") return;
+    if (!childOwner || !emit || typeof step.content !== "string") return;
     const text = extractUserInputText(step.content);
-    if (!childOwner) {
-      this.rootLastUserInputWasCompact = isManualCompactPrompt(text);
-      return;
-    }
-    if (!emit || !text) return;
+    if (!text) return;
     this.emitChildItem(
       childOwner,
       { type: "user_message", id: `${childOwner.id}:user:${stepIndex}`, text },
       timestamp,
     );
-  }
-
-  private processCheckpoint(ctx: StepContext): void {
-    if (ctx.childOwner) return;
-    if (ctx.stepStatus !== undefined && ctx.stepStatus !== "DONE") return;
-    if (this.seenCheckpointStepIndices.has(ctx.stepIndex)) return;
-    this.seenCheckpointStepIndices.add(ctx.stepIndex);
-    const pending = this.activeManualCompact;
-    this.activeManualCompact = null;
-    const trigger: "manual" | "auto" =
-      pending !== null || this.rootLastUserInputWasCompact ? "manual" : "auto";
-    this.rootLastUserInputWasCompact = false;
-    if (!ctx.emit || this.sawNativeCompaction) return;
-    const id = pending?.id ?? `${this.rootOwner.id}:compaction:step:${ctx.stepIndex}`;
-    const preTokens = extractCheckpointPreTokens(ctx.step);
-    this.emitEvent({
-      type: "timeline.item",
-      sessionId: this.context.sessionId,
-      item: {
-        type: "compaction",
-        id,
-        status: "completed",
-        trigger,
-        ...(preTokens !== undefined ? { preTokens } : {}),
-      },
-      ...(ctx.timestamp ? { timestamp: ctx.timestamp } : {}),
-    });
-    if (!this.replayingHistory) {
-      this.rootCompactionAwaitingPlanner = true;
-    }
   }
 
   private async processSystemMessage(ctx: StepContext): Promise<void> {
@@ -925,9 +1025,6 @@ class AntigravitySubagentObserver implements AcpSessionObserver {
 
   private processPlannerResponse(ctx: StepContext): void {
     const { owner, childOwner, step, stepIndex, timestamp, emit } = ctx;
-    if (!childOwner && (ctx.stepStatus === undefined || ctx.stepStatus === "DONE")) {
-      this.rootCompactionAwaitingPlanner = false;
-    }
     const model = trimmedString(step.model);
     if (model && model.toLowerCase() !== "inherit") {
       owner.lastObservedModel = model;
