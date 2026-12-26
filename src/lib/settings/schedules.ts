@@ -248,11 +248,6 @@ export function reconcilePinnedScheduleRuns(
     if (!freshById.has(run.id)) freshById.set(run.id, run);
   }
 
-  const overlapsFresh = prev.pinnedIds.some((id) => freshById.has(id));
-  if (!overlapsFresh) {
-    return capturePinnedScheduleRuns(scheduleId, revealEpoch, freshRuns);
-  }
-
   const knownById = new Map(prev.knownById);
   for (const [id, run] of freshById) {
     knownById.set(id, run);
@@ -273,16 +268,19 @@ export function reconcilePinnedScheduleRuns(
     if (run && keptSet.has(run.id)) lastKeptIndex = i;
   }
 
-  for (let i = lastKeptIndex + 1; i < freshRuns.length; i++) {
-    const run = freshRuns[i];
-    if (run && !keptSet.has(run.id)) {
-      keptIds.push(run.id);
-      keptSet.add(run.id);
+  if (lastKeptIndex >= 0) {
+    for (let i = lastKeptIndex + 1; i < freshRuns.length; i++) {
+      const run = freshRuns[i];
+      if (run && !keptSet.has(run.id)) {
+        keptIds.push(run.id);
+        keptSet.add(run.id);
+      }
     }
   }
 
+  const deferredLimit = lastKeptIndex >= 0 ? lastKeptIndex : freshRuns.length;
   let deferredNewCount = 0;
-  for (let i = 0; i < lastKeptIndex; i++) {
+  for (let i = 0; i < deferredLimit; i++) {
     const run = freshRuns[i];
     if (run && !keptSet.has(run.id)) deferredNewCount += 1;
   }

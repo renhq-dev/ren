@@ -18,7 +18,7 @@
 
 .line {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--gap-list) var(--gap-row);

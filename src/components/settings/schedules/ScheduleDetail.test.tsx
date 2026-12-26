@@ -285,6 +285,15 @@ describe("ScheduleDetail earlier runs", () => {
     expect(rowTexts()[0]).toContain("Run 30");
     expect(rowTexts()[24]).toContain("Run 6");
 
+    const windowRolledOver = Array.from({ length: 25 }, (_, i) => run(55 - i));
+    setCurrent((prev) => ({ ...prev, isRunning: true, runs: windowRolledOver }));
+    expect(rowTexts()).toHaveLength(25);
+    expect(rowTexts()[0]).toContain("Run 30");
+    expect(rowTexts()[24]).toContain("Run 6");
+    expect(
+      [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Refresh"),
+    ).toBeDefined();
+
     const more = [...host.querySelectorAll("button")].find(
       (b) => b.textContent === "Show earlier runs",
     )!;
