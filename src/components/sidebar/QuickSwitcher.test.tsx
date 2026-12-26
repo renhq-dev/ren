@@ -523,6 +523,48 @@ describe("QuickSwitcher search", () => {
     expect(document.getElementById(descId)?.textContent).toContain(
       "Branch is checked out elsewhere",
     );
+
+    dispose?.();
+    dispose = null;
+    document.body.replaceChildren();
+    stubMatchMedia((query) => query === "(pointer: coarse)");
+    let rejectMobileResume!: (err: Error) => void;
+    dispose = render(
+      () => (
+        <QuickSwitcher
+          open
+          isMobile
+          items={[thread("a", "one", null)]}
+          currentThreadId={null}
+          history={{
+            client: client as never,
+            onResume: () =>
+              new Promise<string>((_, reject) => {
+                rejectMobileResume = reject;
+              }),
+            onRestore: async () => null,
+            onImport: async () => "",
+            onOpenThread: () => {},
+            onOpenWorktree: () => {},
+          }}
+          onClose={() => {}}
+          onSelect={() => {}}
+        />
+      ),
+      document.body,
+    );
+    tabNamed("Archived").click();
+    await vi.waitFor(() => expect(option()).not.toBeNull());
+    const mobileInput = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    mobileInput.focus();
+    mobileInput.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    expect(mobileInput.disabled).toBe(true);
+    rejectMobileResume(new Error("Mobile resume failed"));
+    await vi.waitFor(() => expect(option()!.textContent).toContain("Mobile resume failed"));
+    expect(mobileInput.disabled).toBe(false);
+    expect(document.activeElement).toBe(mobileInput);
   });
 
   it("resets scrollTop to 0 before DOM mutation when filtering across Active and Archived tabs", async () => {

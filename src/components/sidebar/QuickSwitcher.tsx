@@ -220,7 +220,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
   let hoverGlide: HoverGlideHandle | undefined;
   let lastPointerPos: { x: number; y: number } | null = null;
   let openedFromEl: HTMLElement | null = null;
-  let lockedWithFocus = false;
+  let lockedFocusTarget: "input" | "dialog" | null = null;
 
   const resetScrollTop = () => {
     if (scrollEl) scrollEl.scrollTop = 0;
@@ -233,7 +233,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
         if (!locked) return;
         const active = document.activeElement;
         if (dialogEl && active instanceof HTMLElement && dialogEl.contains(active)) {
-          lockedWithFocus = true;
+          lockedFocusTarget = active === inputEl ? "input" : "dialog";
           if (active !== dialogEl) dialogEl.focus({ preventScroll: true });
         }
       },
@@ -245,12 +245,13 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
   bindObserver(
     () => !isActionLocked() && props.open,
     () => {
-      if (!lockedWithFocus) return;
-      lockedWithFocus = false;
+      const target = lockedFocusTarget;
+      if (!target) return;
+      lockedFocusTarget = null;
       const active = document.activeElement;
       if (
         (!active || active === document.body || active === dialogEl) &&
-        !(props.isMobile && isCoarsePointer())
+        (target === "input" || !(props.isMobile && isCoarsePointer()))
       ) {
         inputEl?.focus({ preventScroll: true });
       }
@@ -410,7 +411,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       () => props.open,
       (open) => {
         deferredClose.cancel();
-        lockedWithFocus = false;
+        lockedFocusTarget = null;
         if (!open) return;
         resetScrollTop();
         batch(() => {
