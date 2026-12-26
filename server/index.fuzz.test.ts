@@ -28,6 +28,17 @@ function assertInvariant(condition: boolean, detail: string): void {
   if (!condition) throw new Error(`server/index fuzz invariant failed: ${detail}`);
 }
 
+async function withInput<T>(input: unknown, fn: () => Promise<T> | T): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    const serialized = JSON.stringify(input);
+    if (detail.includes("input=")) throw err;
+    throw new Error(`${detail} (input=${serialized})`, { cause: err });
+  }
+}
+
 function assertDocumentSecurityHeaders(headers: http.IncomingHttpHeaders, context: string): void {
   assertInvariant(
     headers["content-security-policy"] === EXPECTED_DOCUMENT_CSP,
@@ -338,6 +349,14 @@ describe("server/index adversarial fuzz", () => {
         path.join(fixture.siblingEvilDir, "secret.txt"),
         path.join(fixture.appDir, "sibling-escape.txt"),
       ),
+      fsp.symlink(
+        path.join(fixture.appDir, "index.html"),
+        path.join(fixture.appDir, "assets", "index-link.html"),
+      ),
+      fsp.symlink(
+        path.join(fixture.appDir, "logo.svg"),
+        path.join(fixture.appDir, "assets", "logo-link.svg"),
+      ),
     ]);
 
     fixture.daemonServer = http.createServer();
@@ -392,40 +411,42 @@ describe("server/index adversarial fuzz", () => {
             headers["If-None-Match"] = randomIfNoneMatch(rng, rootEtag);
           }
 
-          const res = await sendRawHttp(fixture.port, method, reqPath, headers);
-          const bodyText = res.body.toString("utf8");
-          const ctx = `step=${step} method=${method} host=${host} path=${reqPath} inm=${headers["If-None-Match"] ?? ""}`;
+          await withInput({ step, method, host, reqPath, headers }, async () => {
+            const res = await sendRawHttp(fixture.port, method, reqPath, headers);
+            const bodyText = res.body.toString("utf8");
+            const ctx = `step=${step} method=${method} host=${host} path=${reqPath} inm=${headers["If-None-Match"] ?? ""}`;
 
-          assertInvariant(!bodyText.includes(OUTSIDE_SENTINEL), `leaked outside file on ${ctx}`);
+            assertInvariant(!bodyText.includes(OUTSIDE_SENTINEL), `leaked outside file on ${ctx}`);
 
-          if (disallowedHost) {
-            assertInvariant(
-              res.status === 403,
-              `expected 403 for disallowed host on ${ctx}, got ${res.status}`,
-            );
-            continue;
-          }
+            if (disallowedHost) {
+              assertInvariant(
+                res.status === 403,
+                `expected 403 for disallowed host on ${ctx}, got ${res.status}`,
+              );
+              return;
+            }
 
-          if (method !== "GET" && method !== "HEAD") {
-            assertInvariant(
-              res.status === 405 || res.status === 400,
-              `expected 405/400 for non-GET/HEAD on ${ctx}, got ${res.status}`,
-            );
-            continue;
-          }
+            if (method !== "GET" && method !== "HEAD") {
+              assertInvariant(
+                res.status === 405 || res.status === 400,
+                `expected 405/400 for non-GET/HEAD on ${ctx}, got ${res.status}`,
+              );
+              return;
+            }
 
-          const contentType = res.headers["content-type"] ?? "";
-          if (contentType.includes("text/html")) {
-            assertDocumentSecurityHeaders(res.headers, ctx);
-            assertInvariant(
-              res.headers["cache-control"] === "no-cache",
-              `HTML document got unexpected cache-control=${String(res.headers["cache-control"])} on ${ctx}`,
-            );
-          }
+            const contentType = res.headers["content-type"] ?? "";
+            if (contentType.includes("text/html")) {
+              assertDocumentSecurityHeaders(res.headers, ctx);
+              assertInvariant(
+                res.headers["cache-control"] === "no-cache",
+                `HTML document got unexpected cache-control=${String(res.headers["cache-control"])} on ${ctx}`,
+              );
+            }
 
-          if (res.status === 304) {
-            assertInvariant(res.body.length === 0, `304 must have empty body on ${ctx}`);
-          }
+            if (res.status === 304) {
+              assertInvariant(res.body.length === 0, `304 must have empty body on ${ctx}`);
+            }
+          });
         }
       });
     }
@@ -491,25 +512,27 @@ describe("server/index adversarial fuzz", () => {
           }
 
           const hdrs = [`Host: ${host}`, ...(origin !== undefined ? [`Origin: ${origin}`] : [])];
-          const reply = await sendRawUpgrade(fixture.port, method, reqPath, hdrs);
-          const ctx = `step=${step} kind=${kind} method=${method} path=${reqPath} host=${host} origin=${String(origin)}`;
+          await withInput({ step, kind, method, reqPath, host, origin }, async () => {
+            const reply = await sendRawUpgrade(fixture.port, method, reqPath, hdrs);
+            const ctx = `step=${step} kind=${kind} method=${method} path=${reqPath} host=${host} origin=${String(origin)}`;
 
-          if (kind === "valid" || kind === "valid-query") {
-            assertInvariant(
-              reply.includes("101 Switching Protocols"),
-              `valid upgrade failed on ${ctx}: ${JSON.stringify(reply)}`,
-            );
-            assertInvariant(
-              fixture.upgradeCount === beforeCount + 1,
-              `expected upstream connect on ${ctx}`,
-            );
-          } else {
-            assertInvariant(reply === "", `disallowed upgrade returned data on ${ctx}: ${reply}`);
-            assertInvariant(
-              fixture.upgradeCount === beforeCount,
-              `disallowed upgrade reached upstream on ${ctx}`,
-            );
-          }
+            if (kind === "valid" || kind === "valid-query") {
+              assertInvariant(
+                reply.includes("101 Switching Protocols"),
+                `valid upgrade failed on ${ctx}: ${JSON.stringify(reply)}`,
+              );
+              assertInvariant(
+                fixture.upgradeCount === beforeCount + 1,
+                `expected upstream connect on ${ctx}`,
+              );
+            } else {
+              assertInvariant(reply === "", `disallowed upgrade returned data on ${ctx}: ${reply}`);
+              assertInvariant(
+                fixture.upgradeCount === beforeCount,
+                `disallowed upgrade reached upstream on ${ctx}`,
+              );
+            }
+          });
         }
       });
     }
@@ -519,25 +542,27 @@ describe("server/index adversarial fuzz", () => {
   it("never throws or returns invalid ports from parseCliArgs on arbitrary argv", async () => {
     let casesChecked = 0;
     for (const seed of SEEDS) {
-      await runSeeded("index-cli-args", seed, (rng) => {
+      await runSeeded("index-cli-args", seed, async (rng) => {
         for (let step = 0; step < 60; step++) {
           casesChecked += 1;
           const argv = randomArbitraryArgv(rng);
-          const parsed = parseCliArgs(argv);
-          assertInvariant(
-            typeof parsed.host === "string" && parsed.host.length > 0,
-            `invalid host=${JSON.stringify(parsed.host)} for argv=${JSON.stringify(argv)}`,
-          );
-          assertInvariant(
-            Number.isInteger(parsed.port) && parsed.port >= 0 && parsed.port <= 65535,
-            `invalid port=${String(parsed.port)} for argv=${JSON.stringify(argv)}`,
-          );
-          if (parsed.appDir !== undefined) {
+          await withInput({ step, argv }, () => {
+            const parsed = parseCliArgs(argv);
             assertInvariant(
-              typeof parsed.appDir === "string" && path.isAbsolute(parsed.appDir),
-              `non-absolute appDir=${JSON.stringify(parsed.appDir)} for argv=${JSON.stringify(argv)}`,
+              typeof parsed.host === "string" && parsed.host.length > 0,
+              `invalid host=${JSON.stringify(parsed.host)}`,
             );
-          }
+            assertInvariant(
+              Number.isInteger(parsed.port) && parsed.port >= 0 && parsed.port <= 65535,
+              `invalid port=${String(parsed.port)}`,
+            );
+            if (parsed.appDir !== undefined) {
+              assertInvariant(
+                typeof parsed.appDir === "string" && path.isAbsolute(parsed.appDir),
+                `non-absolute appDir=${JSON.stringify(parsed.appDir)}`,
+              );
+            }
+          });
         }
       });
     }
@@ -561,10 +586,14 @@ describe("server/index adversarial fuzz", () => {
     }
     expect(fixture.upgradeCount).toBe(beforeUpgrades);
 
-    const traversedHtml = await sendRawHttp(fixture.port, "GET", "/assets/%2e%2e/index.html");
-    expect(traversedHtml.status).toBe(200);
-    expect(traversedHtml.headers["cache-control"]).toBe("no-cache");
-    assertDocumentSecurityHeaders(traversedHtml.headers, "traversed /assets/%2e%2e/index.html");
+    const linkedHtml = await sendRawHttp(fixture.port, "GET", "/assets/index-link.html");
+    expect(linkedHtml.status).toBe(200);
+    expect(linkedHtml.headers["cache-control"]).toBe("no-cache");
+    assertDocumentSecurityHeaders(linkedHtml.headers, "symlinked /assets/index-link.html");
+
+    const linkedSvg = await sendRawHttp(fixture.port, "GET", "/assets/logo-link.svg");
+    expect(linkedSvg.status).toBe(200);
+    expect(linkedSvg.headers["cache-control"]).toBe("no-cache");
 
     const nulPath = await sendRawHttp(fixture.port, "GET", "/index.html%00.js");
     expect(nulPath.status).toBe(400);

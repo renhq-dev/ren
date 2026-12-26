@@ -69,10 +69,14 @@ function installedUrl(plist: string): string {
   const rawPort = value("PORT");
   const host = rawHost || "127.0.0.1";
   const port = rawPort || "5173";
-  if (/[\s@/?#\\]/.test(host) || !/^[1-9]\d*$/.test(port) || Number(port) > 65535) {
+  if (/[\s@/?#\\]/.test(host) || !/^\d+$/.test(port)) {
     return DEFAULT_SERVICE_URL;
   }
-  const candidate = `http://${reachableHost(host)}:${port}`;
+  const portNum = Number(port);
+  if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+    return DEFAULT_SERVICE_URL;
+  }
+  const candidate = `http://${reachableHost(host)}:${portNum}`;
   try {
     const parsed = new URL(candidate);
     if (

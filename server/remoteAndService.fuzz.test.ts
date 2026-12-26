@@ -16,6 +16,17 @@ function assertInvariant(condition: boolean, detail: string): void {
   if (!condition) throw new Error(`server/remoteAndService fuzz invariant failed: ${detail}`);
 }
 
+async function withInput<T>(input: unknown, fn: () => Promise<T> | T): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    const serialized = JSON.stringify(input);
+    if (detail.includes("input=")) throw err;
+    throw new Error(`${detail} (input=${serialized})`, { cause: err });
+  }
+}
+
 function hasControlOrBackslash(value: string): boolean {
   for (let i = 0; i < value.length; i++) {
     const code = value.charCodeAt(i);
@@ -240,23 +251,25 @@ describe("server/remoteAccess and server/service adversarial fuzz", () => {
   it("findAdminUrl and hasCompleteAdminUrl only accept safe, complete login.tailscale.com HTTPS URLs", async () => {
     let checked = 0;
     for (const seed of SEEDS) {
-      await runSeeded("remote-admin-url", seed, (rng) => {
+      await runSeeded("remote-admin-url", seed, async (rng) => {
         for (let step = 0; step < 60; step++) {
           checked += 1;
           const output = randomAdminOutput(rng);
-          const found = findAdminUrl(output);
-          const complete = hasCompleteAdminUrl(output);
-          const ctx = `step=${step} output=${JSON.stringify(output)}`;
+          await withInput({ step, output }, () => {
+            const found = findAdminUrl(output);
+            const complete = hasCompleteAdminUrl(output);
+            const ctx = `step=${step}`;
 
-          if (found !== null) {
-            assertSafeAdminUrl(found, ctx);
-          }
-          if (complete) {
-            assertInvariant(
-              found !== null,
-              `hasCompleteAdminUrl=true but findAdminUrl=null on ${ctx}`,
-            );
-          }
+            if (found !== null) {
+              assertSafeAdminUrl(found, ctx);
+            }
+            if (complete) {
+              assertInvariant(
+                found !== null,
+                `hasCompleteAdminUrl=true but findAdminUrl=null on ${ctx}`,
+              );
+            }
+          });
         }
       });
     }
@@ -266,7 +279,7 @@ describe("server/remoteAccess and server/service adversarial fuzz", () => {
   it("describeTailscale never throws and always produces valid, contract-compatible TailscaleAccess or null", async () => {
     let checked = 0;
     for (const seed of SEEDS) {
-      await runSeeded("remote-describe-tailscale", seed, (rng) => {
+      await runSeeded("remote-describe-tailscale", seed, async (rng) => {
         for (let step = 0; step < 40; step++) {
           checked += 1;
           const port = rng.bool(0.75)
@@ -284,37 +297,39 @@ describe("server/remoteAccess and server/service adversarial fuzz", () => {
             typeof rawDns === "string" ? rawDns.replace(/\.$/, "") : "mac.tail0a1b2c.ts.net";
           const serve = randomServePayload(rng, hostStr, Number.isInteger(port) ? port : 5173);
 
-          const result = describeTailscale({ status, serve, port });
-          if (result === null) continue;
+          await withInput({ step, port, status, serve }, () => {
+            const result = describeTailscale({ status, serve, port });
+            if (result === null) return;
 
-          const ctx = `step=${step} port=${port} result=${JSON.stringify(result)}`;
-          assertInvariant(VALID_STATES.has(result.state), `invalid state on ${ctx}`);
-          assertInvariant(VALID_EXPOSURES.has(result.exposure), `invalid exposure on ${ctx}`);
-          assertInvariant(
-            Number.isInteger(result.servePort) &&
-              result.servePort >= 1 &&
-              result.servePort <= 65535,
-            `invalid servePort on ${ctx}`,
-          );
-          if (result.url !== null) {
-            const parsed = new URL(result.url);
-            assertInvariant(parsed.protocol === "https:", `non-https url on ${ctx}`);
-            assertInvariant(parsed.hostname === result.dnsName, `host mismatch on ${ctx}`);
+            const ctx = `step=${step} result=${JSON.stringify(result)}`;
+            assertInvariant(VALID_STATES.has(result.state), `invalid state on ${ctx}`);
+            assertInvariant(VALID_EXPOSURES.has(result.exposure), `invalid exposure on ${ctx}`);
             assertInvariant(
-              parsed.username === "" && parsed.password === "",
-              `userinfo in url on ${ctx}`,
+              Number.isInteger(result.servePort) &&
+                result.servePort >= 1 &&
+                result.servePort <= 65535,
+              `invalid servePort on ${ctx}`,
             );
-          }
-          const roundTrip = parseRemoteAccessStatus({
-            ...result,
-            port,
-            command: null,
-            canManage: false,
-            serverMode: null,
-            serviceInstalled: false,
-            serviceCommand: null,
+            if (result.url !== null) {
+              const parsed = new URL(result.url);
+              assertInvariant(parsed.protocol === "https:", `non-https url on ${ctx}`);
+              assertInvariant(parsed.hostname === result.dnsName, `host mismatch on ${ctx}`);
+              assertInvariant(
+                parsed.username === "" && parsed.password === "",
+                `userinfo in url on ${ctx}`,
+              );
+            }
+            const roundTrip = parseRemoteAccessStatus({
+              ...result,
+              port,
+              command: null,
+              canManage: false,
+              serverMode: null,
+              serviceInstalled: false,
+              serviceCommand: null,
+            });
+            assertInvariant(roundTrip !== null, `failed RemoteAccessStatus contract on ${ctx}`);
           });
-          assertInvariant(roundTrip !== null, `failed RemoteAccessStatus contract on ${ctx}`);
         }
       });
     }
@@ -324,41 +339,43 @@ describe("server/remoteAccess and server/service adversarial fuzz", () => {
   it("parseDaemonPort strictly accepts only valid non-reserved TCP ports 1..65535", async () => {
     let checked = 0;
     for (const seed of SEEDS) {
-      await runSeeded("service-daemon-port", seed, (rng) => {
+      await runSeeded("service-daemon-port", seed, async (rng) => {
         for (let step = 0; step < 60; step++) {
           checked += 1;
           const raw = randomDaemonPortInput(rng);
-          const trimmed = raw.trim();
-          const shouldAccept =
-            /^[1-9][0-9]*$/.test(trimmed) &&
-            Number(trimmed) >= 1 &&
-            Number(trimmed) <= 65535 &&
-            trimmed !== "6767";
+          await withInput({ step, raw }, () => {
+            const trimmed = raw.trim();
+            const shouldAccept =
+              /^[1-9][0-9]*$/.test(trimmed) &&
+              Number(trimmed) >= 1 &&
+              Number(trimmed) <= 65535 &&
+              trimmed !== "6767";
 
-          let threw: unknown = null;
-          let parsed: number | null = null;
-          try {
-            parsed = parseDaemonPort(raw, "fuzz");
-          } catch (err) {
-            threw = err;
-          }
+            let threw: unknown = null;
+            let parsed: number | null = null;
+            try {
+              parsed = parseDaemonPort(raw, "fuzz");
+            } catch (err) {
+              threw = err;
+            }
 
-          if (shouldAccept) {
-            assertInvariant(threw === null, `unexpected throw for ${JSON.stringify(raw)}`);
-            assertInvariant(
-              parsed === Number(trimmed) &&
-                Number.isInteger(parsed) &&
-                parsed >= 1 &&
-                parsed <= 65535 &&
-                parsed !== 6767,
-              `bad parsed port ${String(parsed)} for ${JSON.stringify(raw)}`,
-            );
-          } else {
-            assertInvariant(
-              threw instanceof CliError && threw.message.startsWith("fuzz: "),
-              `expected CliError for ${JSON.stringify(raw)}, got parsed=${String(parsed)} threw=${String(threw)}`,
-            );
-          }
+            if (shouldAccept) {
+              assertInvariant(threw === null, `unexpected throw`);
+              assertInvariant(
+                parsed === Number(trimmed) &&
+                  Number.isInteger(parsed) &&
+                  parsed >= 1 &&
+                  parsed <= 65535 &&
+                  parsed !== 6767,
+                `bad parsed port ${String(parsed)}`,
+              );
+            } else {
+              assertInvariant(
+                threw instanceof CliError && threw.message.startsWith("fuzz: "),
+                `expected CliError, got parsed=${String(parsed)} threw=${String(threw)}`,
+              );
+            }
+          });
         }
       });
     }
@@ -396,30 +413,6 @@ describe("server/remoteAccess and server/service adversarial fuzz", () => {
           const xml = rng.bool(0.2)
             ? "<not-valid-plist"
             : `<plist><dict><key>HOST</key><string>${host}</string><key>PORT</key><string>${port}</string></dict></plist>`;
-          await fsp.writeFile(plistPath, xml, "utf8");
-
-          const url = servicePaths({
-            HOME: tmpRoot,
-            REN_STATE_DIR: tmpRoot,
-            REN_LAUNCH_AGENTS_DIR: agentsDir,
-          }).server;
-
-          const parsed = new URL(url);
-          assertInvariant(parsed.protocol === "http:", `non-http server url ${url}`);
-          assertInvariant(
-            parsed.username === "" && parsed.password === "",
-            `userinfo in server url ${url}`,
-          );
-          assertInvariant(
-            parsed.pathname === "/" && parsed.search === "" && parsed.hash === "",
-            `unexpected path/query/hash in server url ${url}`,
-          );
-          const parsedPort = Number(parsed.port || "80");
-          assertInvariant(
-            Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535,
-            `invalid port in server url ${url}`,
-          );
-
           const body = rng.pick([
             '{"address":"127.0.0.1:6768"}',
             '{"address":""}',
@@ -430,26 +423,50 @@ describe("server/remoteAccess and server/service adversarial fuzz", () => {
             "{ broken",
           ]);
           const htmlType = rng.pick(["text/html; charset=utf-8", "application/json", "text/plain"]);
-          const up = await serverUp("http://127.0.0.1:5173", async (input) => {
-            const reqUrl =
-              typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-            if (reqUrl.endsWith("/api/daemon")) {
-              return new Response(body, {
+
+          await withInput({ step, xml, body, htmlType }, async () => {
+            await fsp.writeFile(plistPath, xml, "utf8");
+
+            const url = servicePaths({
+              HOME: tmpRoot,
+              REN_STATE_DIR: tmpRoot,
+              REN_LAUNCH_AGENTS_DIR: agentsDir,
+            }).server;
+
+            const parsed = new URL(url);
+            assertInvariant(parsed.protocol === "http:", `non-http server url ${url}`);
+            assertInvariant(
+              parsed.username === "" && parsed.password === "",
+              `userinfo in server url ${url}`,
+            );
+            assertInvariant(
+              parsed.pathname === "/" && parsed.search === "" && parsed.hash === "",
+              `unexpected path/query/hash in server url ${url}`,
+            );
+            const parsedPort = Number(parsed.port || "80");
+            assertInvariant(
+              Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535,
+              `invalid port in server url ${url}`,
+            );
+
+            const up = await serverUp("http://127.0.0.1:5173", async (input) => {
+              const reqUrl =
+                typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+              if (reqUrl.endsWith("/api/daemon")) {
+                return new Response(body, {
+                  status: 200,
+                  headers: { "Content-Type": "application/json" },
+                });
+              }
+              return new Response("<html></html>", {
                 status: 200,
-                headers: { "Content-Type": "application/json" },
+                headers: { "Content-Type": htmlType },
               });
-            }
-            return new Response("<html></html>", {
-              status: 200,
-              headers: { "Content-Type": htmlType },
             });
+            const expectedUp =
+              body === '{"address":"127.0.0.1:6768"}' && htmlType.startsWith("text/html");
+            assertInvariant(up === expectedUp, `serverUp mismatch`);
           });
-          const expectedUp =
-            body === '{"address":"127.0.0.1:6768"}' && htmlType.startsWith("text/html");
-          assertInvariant(
-            up === expectedUp,
-            `serverUp mismatch for body=${body} htmlType=${htmlType}`,
-          );
         }
       });
     }
@@ -546,5 +563,18 @@ describe("server/remoteAccess and server/service adversarial fuzz", () => {
       }).server;
       expect(url).toBe(DEFAULT_SERVICE_URL);
     }
+
+    await fsp.writeFile(
+      plistPath,
+      "<plist><dict><key>HOST</key><string>127.0.0.1</string><key>PORT</key><string>08080</string></dict></plist>",
+      "utf8",
+    );
+    expect(
+      servicePaths({
+        HOME: tmpRoot,
+        REN_STATE_DIR: tmpRoot,
+        REN_LAUNCH_AGENTS_DIR: agentsDir,
+      }).server,
+    ).toBe("http://127.0.0.1:8080");
   });
 });

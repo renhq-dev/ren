@@ -21,6 +21,17 @@ function assertInvariant(condition: boolean, detail: string): void {
   if (!condition) throw new Error(`server/voice fuzz invariant failed: ${detail}`);
 }
 
+async function withInput<T>(input: unknown, fn: () => Promise<T> | T): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    const serialized = JSON.stringify(input);
+    if (detail.includes("input=")) throw err;
+    throw new Error(`${detail} (input=${serialized})`, { cause: err });
+  }
+}
+
 function randomToken(rng: SeededPrng, length: number, includeSpecial = false): string {
   let out = "";
   for (let i = 0; i < length; i++) {
@@ -203,7 +214,7 @@ describe("server/voice adversarial fuzz", () => {
   it("scrubSecrets never leaks generated raw or encoded secret tokens and bounds output", async () => {
     let checked = 0;
     for (const seed of SEEDS) {
-      await runSeeded("voice-scrub", seed, (rng) => {
+      await runSeeded("voice-scrub", seed, async (rng) => {
         for (let step = 0; step < 35; step++) {
           checked += 1;
           const primaryKey = randomSecret(rng);
@@ -227,29 +238,31 @@ describe("server/voice adversarial fuzz", () => {
             ? `${"x".repeat(230)}${primaryKey}\n${msg}\n${extraStructured}`
             : `${msg}\n${extraStructured}`;
 
-          const scrubbed = scrubSecrets(fullInput, secretsList);
-          const ctx = `step=${step} scrubbed=${JSON.stringify(scrubbed)}`;
+          await withInput({ step, fullInput, secretsList }, () => {
+            const scrubbed = scrubSecrets(fullInput, secretsList);
+            const ctx = `step=${step} scrubbed=${JSON.stringify(scrubbed)}`;
 
-          assertInvariant(scrubbed.length <= 240, `exceeded 240 chars on ${ctx}`);
-          assertInvariant(!/[\r\n]/.test(scrubbed), `uncollapsed newline on ${ctx}`);
+            assertInvariant(scrubbed.length <= 240, `exceeded 240 chars on ${ctx}`);
+            assertInvariant(!/[\r\n]/.test(scrubbed), `uncollapsed newline on ${ctx}`);
 
-          for (const secret of [primaryKey, secondaryKey, unlistedAiza, unlistedToken]) {
-            assertInvariant(!scrubbed.includes(secret), `leaked raw secret ${secret} in ${ctx}`);
-            assertInvariant(
-              !scrubbed.includes(secret.slice(0, 10)),
-              `leaked secret prefix ${secret.slice(0, 10)} in ${ctx}`,
-            );
-            const encoded = encodeURIComponent(secret);
-            assertInvariant(
-              !scrubbed.includes(encoded),
-              `leaked URL-encoded secret ${encoded} in ${ctx}`,
-            );
-            const lowerEncoded = encoded.replace(/%[0-9A-F]{2}/g, (m) => m.toLowerCase());
-            assertInvariant(
-              !scrubbed.includes(lowerEncoded),
-              `leaked lowercase URL-encoded secret ${lowerEncoded} in ${ctx}`,
-            );
-          }
+            for (const secret of [primaryKey, secondaryKey, unlistedAiza, unlistedToken]) {
+              assertInvariant(!scrubbed.includes(secret), `leaked raw secret ${secret} in ${ctx}`);
+              assertInvariant(
+                !scrubbed.includes(secret.slice(0, 10)),
+                `leaked secret prefix ${secret.slice(0, 10)} in ${ctx}`,
+              );
+              const encoded = encodeURIComponent(secret);
+              assertInvariant(
+                !scrubbed.includes(encoded),
+                `leaked URL-encoded secret ${encoded} in ${ctx}`,
+              );
+              const lowerEncoded = encoded.replace(/%[0-9A-F]{2}/g, (m) => m.toLowerCase());
+              assertInvariant(
+                !scrubbed.includes(lowerEncoded),
+                `leaked lowercase URL-encoded secret ${lowerEncoded} in ${ctx}`,
+              );
+            }
+          });
         }
       });
     }
@@ -275,38 +288,43 @@ describe("server/voice adversarial fuzz", () => {
             `Bearer ${unlistedAiza} unauthorized`,
             `{"apiKey":${JSON.stringify(apiKey)}} bad`,
           ]);
-          const code = classifyGeminiFailure({
-            message: wording,
-            httpStatus,
-            ...(rng.bool(0.3) ? { status: "RESOURCE_EXHAUSTED" } : {}),
-            ...(rng.bool(0.3) ? { closeCode: 1011 } : {}),
-          });
-          assertInvariant(
-            code === null || code === "quota" || code === "rate-limit",
-            `invalid failure code ${String(code)}`,
-          );
+          await withInput({ step, httpStatus, wording, apiKey, unlistedAiza }, async () => {
+            const code = classifyGeminiFailure({
+              message: wording,
+              httpStatus,
+              ...(rng.bool(0.3) ? { status: "RESOURCE_EXHAUSTED" } : {}),
+              ...(rng.bool(0.3) ? { closeCode: 1011 } : {}),
+            });
+            assertInvariant(
+              code === null || code === "quota" || code === "rate-limit",
+              `invalid failure code ${String(code)}`,
+            );
 
-          const service = createVoiceService({
-            file,
-            env: { GEMINI_API_KEY: apiKey },
-            fetch: async () =>
-              new Response(JSON.stringify({ error: { message: wording } }), {
-                status: httpStatus,
-                headers: { "Content-Type": "application/json" },
-              }),
+            const service = createVoiceService({
+              file,
+              env: { GEMINI_API_KEY: apiKey },
+              fetch: async () =>
+                new Response(JSON.stringify({ error: { message: wording } }), {
+                  status: httpStatus,
+                  headers: { "Content-Type": "application/json" },
+                }),
+            });
+            const result = await service.test({});
+            assertInvariant(!result.ok, `expected test failure for status=${httpStatus}`);
+            const serialized = JSON.stringify(result);
+            assertInvariant(
+              !serialized.includes(apiKey),
+              `test result leaked apiKey: ${serialized}`,
+            );
+            assertInvariant(
+              !serialized.includes(encodeURIComponent(apiKey)),
+              `test result leaked encoded apiKey: ${serialized}`,
+            );
+            assertInvariant(
+              !serialized.includes(unlistedAiza),
+              `test result leaked unlisted key: ${serialized}`,
+            );
           });
-          const result = await service.test({});
-          assertInvariant(!result.ok, `expected test failure for status=${httpStatus}`);
-          const serialized = JSON.stringify(result);
-          assertInvariant(!serialized.includes(apiKey), `test result leaked apiKey: ${serialized}`);
-          assertInvariant(
-            !serialized.includes(encodeURIComponent(apiKey)),
-            `test result leaked encoded apiKey: ${serialized}`,
-          );
-          assertInvariant(
-            !serialized.includes(unlistedAiza),
-            `test result leaked unlisted key: ${serialized}`,
-          );
         }
       });
     }
@@ -359,7 +377,7 @@ describe("server/voice adversarial fuzz", () => {
     }
 
     for (const seed of SEEDS) {
-      await runSeeded("voice-gemini-event", seed, (rng) => {
+      await runSeeded("voice-gemini-event", seed, async (rng) => {
         for (let step = 0; step < 40; step++) {
           checked += 1;
           let raw: string;
@@ -370,23 +388,28 @@ describe("server/voice adversarial fuzz", () => {
           } else {
             raw = JSON.stringify(randomJsonValue(rng, 4));
           }
-          const event = readGeminiEvent(raw);
-          if (event === null) continue;
-          const ctx = `step=${step} event=${JSON.stringify(event)} raw=${raw.slice(0, 120)}`;
-          assertInvariant(typeof event.setupComplete === "boolean", `bad setupComplete on ${ctx}`);
-          assertInvariant(
-            event.interim === null || typeof event.interim === "string",
-            `bad interim on ${ctx}`,
-          );
-          assertInvariant(
-            event.final === null || typeof event.final === "string",
-            `bad final on ${ctx}`,
-          );
-          assertInvariant(typeof event.turnComplete === "boolean", `bad turnComplete on ${ctx}`);
-          assertInvariant(
-            event.activity === null || event.activity === "start" || event.activity === "end",
-            `bad activity on ${ctx}`,
-          );
+          await withInput({ step, raw }, () => {
+            const event = readGeminiEvent(raw);
+            if (event === null) return;
+            const ctx = `step=${step} event=${JSON.stringify(event)}`;
+            assertInvariant(
+              typeof event.setupComplete === "boolean",
+              `bad setupComplete on ${ctx}`,
+            );
+            assertInvariant(
+              event.interim === null || typeof event.interim === "string",
+              `bad interim on ${ctx}`,
+            );
+            assertInvariant(
+              event.final === null || typeof event.final === "string",
+              `bad final on ${ctx}`,
+            );
+            assertInvariant(typeof event.turnComplete === "boolean", `bad turnComplete on ${ctx}`);
+            assertInvariant(
+              event.activity === null || event.activity === "start" || event.activity === "end",
+              `bad activity on ${ctx}`,
+            );
+          });
         }
       });
     }
@@ -396,30 +419,29 @@ describe("server/voice adversarial fuzz", () => {
   it("isVoiceLivePath accepts only origin-form /api/voice-live paths", async () => {
     let checked = 0;
     for (const seed of SEEDS) {
-      await runSeeded("voice-live-path", seed, (rng) => {
+      await runSeeded("voice-live-path", seed, async (rng) => {
         for (let step = 0; step < 30; step++) {
           checked += 1;
           const candidate = randomVoicePath(rng);
-          const actual = isVoiceLivePath(candidate);
-          let expected = false;
-          if (
-            typeof candidate === "string" &&
-            candidate.startsWith("/") &&
-            !/^\/[/\\]/.test(candidate) &&
-            !/[\r\n]/.test(candidate)
-          ) {
-            try {
-              const parsed = new URL(candidate, "http://localhost");
-              expected =
-                parsed.origin === "http://localhost" && parsed.pathname === "/api/voice-live";
-            } catch {
-              expected = false;
+          await withInput({ step, candidate }, () => {
+            const actual = isVoiceLivePath(candidate);
+            let expected = false;
+            if (
+              typeof candidate === "string" &&
+              candidate.startsWith("/") &&
+              !/^\/[/\\]/.test(candidate) &&
+              !/[\r\n]/.test(candidate)
+            ) {
+              try {
+                const parsed = new URL(candidate, "http://localhost");
+                expected =
+                  parsed.origin === "http://localhost" && parsed.pathname === "/api/voice-live";
+              } catch {
+                expected = false;
+              }
             }
-          }
-          assertInvariant(
-            actual === expected,
-            `step=${step} path=${JSON.stringify(candidate)} expected=${expected} got=${actual}`,
-          );
+            assertInvariant(actual === expected, `expected=${expected} got=${actual}`);
+          });
         }
       });
     }
@@ -429,6 +451,7 @@ describe("server/voice adversarial fuzz", () => {
   it("createVoiceLive session handles adversarial upstream frames, client frames, and secret-bearing close reasons safely", async () => {
     const apiKey = "AIzaSy+LIVEFUZZ/KEY=998877";
     let onConnected: ((handlers: UpstreamHandlers) => void) | null = null;
+    let onUpstreamSend: ((text: string) => void) | null = null;
     const voiceLive = createVoiceLive({
       read: async () => ({ engine: "gemini", gemini: { apiKey } }),
       env: {},
@@ -436,7 +459,9 @@ describe("server/voice adversarial fuzz", () => {
         onConnected?.(handlers);
         onConnected = null;
         return {
-          send: () => {},
+          send: (text) => {
+            onUpstreamSend?.(text);
+          },
           close: () => {},
           backlog: () => 0,
         };
@@ -452,42 +477,96 @@ describe("server/voice adversarial fuzz", () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const port = (server.address() as net.AddressInfo).port;
     let sessionsChecked = 0;
+    let totalForwardedAudio = 0;
 
     try {
       for (const seed of SEEDS.slice(0, 6)) {
         await runSeeded("voice-live-session", seed, async (rng) => {
           sessionsChecked += 1;
+          const upstreamSent: string[] = [];
+          let resolveAudioCount: (() => void) | null = null;
+          let expectedAudioFrames = 0;
+          onUpstreamSend = (text) => {
+            upstreamSent.push(text);
+            if (text.includes('"realtimeInput"') && expectedAudioFrames > 0) {
+              const audioSeen = upstreamSent.filter((msg) =>
+                msg.includes('"realtimeInput"'),
+              ).length;
+              if (audioSeen >= expectedAudioFrames) {
+                resolveAudioCount?.();
+                resolveAudioCount = null;
+              }
+            }
+          };
+
           const connected = new Promise<UpstreamHandlers>((resolve) => {
             onConnected = resolve;
           });
           const ws = new WebSocket(`ws://127.0.0.1:${port}/api/voice-live`);
           const received: string[] = [];
+          let resolveReady: (() => void) | null = null;
+          const ready = new Promise<void>((resolve) => {
+            resolveReady = resolve;
+          });
           ws.addEventListener("message", (event) => {
-            received.push(String(event.data));
+            const payload = String(event.data);
+            received.push(payload);
+            if (payload === '{"type":"ready"}') {
+              resolveReady?.();
+              resolveReady = null;
+            }
           });
           const closed = new Promise<number>((resolve) => {
             ws.addEventListener("close", (event) => resolve(event.code));
           });
 
           const handlers = await connected;
-
           handlers.onOpen();
           handlers.onMessage(JSON.stringify({ setupComplete: {} }));
+          await ready;
+          assertInvariant(ws.readyState === WebSocket.OPEN, "client socket not OPEN after ready");
 
+          const clientInputs: (string | number)[] = [];
+          let validPcmSent = 0;
           for (let step = 0; step < 12; step++) {
-            if (rng.bool(0.3)) {
-              handlers.onMessage("{broken json");
+            const upstreamFrame = rng.bool(0.3)
+              ? "{broken json"
+              : JSON.stringify(randomJsonValue(rng, 3));
+            handlers.onMessage(upstreamFrame);
+
+            if (step === 0 || rng.bool(0.5)) {
+              const byteLen = step === 0 ? 4 : rng.pick([0, 1, 3, 4, 8]);
+              clientInputs.push(byteLen);
+              if (byteLen > 0 && byteLen % 2 === 0) validPcmSent += 1;
+              ws.send(new Uint8Array(byteLen));
             } else {
-              handlers.onMessage(JSON.stringify(randomJsonValue(rng, 3)));
-            }
-            if (ws.readyState === WebSocket.OPEN) {
-              if (rng.bool(0.5)) {
-                ws.send(new Uint8Array(rng.pick([0, 1, 3, 4, 8])));
-              } else {
-                ws.send(rng.pick(["{bad", '{"type":"unknown"}', "123", "null"]));
-              }
+              const textFrame = rng.pick(["{bad", '{"type":"unknown"}', "123", "null"]);
+              clientInputs.push(textFrame);
+              ws.send(textFrame);
             }
           }
+
+          expectedAudioFrames = validPcmSent;
+          const audioFlushed = new Promise<void>((resolve, reject) => {
+            const already = upstreamSent.filter((msg) => msg.includes('"realtimeInput"')).length;
+            if (already >= validPcmSent) {
+              resolve();
+              return;
+            }
+            const timer = setTimeout(
+              () => reject(new Error("timed out waiting for audio frames")),
+              2000,
+            );
+            resolveAudioCount = () => {
+              clearTimeout(timer);
+              resolve();
+            };
+          });
+          await audioFlushed;
+          const forwardedAudio = upstreamSent.filter((msg) =>
+            msg.includes('"realtimeInput"'),
+          ).length;
+          totalForwardedAudio += forwardedAudio;
 
           const closeReason = rng.pick([
             `Upstream rejected ${apiKey}`,
@@ -496,27 +575,36 @@ describe("server/voice adversarial fuzz", () => {
             `x-goog-api-key: ${apiKey}`,
             `{"apiKey":${JSON.stringify(apiKey)}}`,
           ]);
-          handlers.onClose(1011, closeReason);
 
-          await closed;
-          const joined = received.join("\n");
-          assertInvariant(!joined.includes(apiKey), `live session leaked raw key: ${joined}`);
-          assertInvariant(
-            !joined.includes(encodeURIComponent(apiKey)),
-            `live session leaked encoded key: ${joined}`,
-          );
-          assertInvariant(
-            !joined.includes(apiKey.slice(0, 10)),
-            `live session leaked key prefix: ${joined}`,
-          );
+          await withInput({ clientInputs, closeReason, validPcmSent, forwardedAudio }, async () => {
+            assertInvariant(
+              forwardedAudio === validPcmSent && validPcmSent > 0,
+              `expected ${validPcmSent} forwarded PCM frames, got ${forwardedAudio}`,
+            );
+            handlers.onClose(1011, closeReason);
+
+            await closed;
+            const joined = received.join("\n");
+            assertInvariant(!joined.includes(apiKey), `live session leaked raw key: ${joined}`);
+            assertInvariant(
+              !joined.includes(encodeURIComponent(apiKey)),
+              `live session leaked encoded key: ${joined}`,
+            );
+            assertInvariant(
+              !joined.includes(apiKey.slice(0, 10)),
+              `live session leaked key prefix: ${joined}`,
+            );
+          });
         });
       }
     } finally {
+      onUpstreamSend = null;
       voiceLive.close();
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
     expect(sessionsChecked).toBe(6);
+    expect(totalForwardedAudio).toBeGreaterThanOrEqual(6);
   });
 
   it("regressions: scrubs URL-encoded, JSON-escaped, substring-shadowed, and unlisted credential patterns, and rejects non-origin-form voice-live paths", () => {
