@@ -1498,6 +1498,7 @@ describe("newThreadStore", () => {
     );
 
     expect(ctx.store.forkSourceRef()).toEqual({ threadId: "a1", hostId: null, boundary });
+    expect(ctx.store.composerDraft()!.hasForkContext).toBe(true);
     expect(ctx.store.forkContext()).toEqual({
       sourceTitle: "Stream cache latency",
       turnNumber: 3,
@@ -1621,6 +1622,7 @@ describe("newThreadStore", () => {
     ctx.store.clearForkContext();
     expect(ctx.store.forkSourceTitle()).toBeNull();
     expect(ctx.store.forkContext()).toBeNull();
+    expect(ctx.store.composerDraft()!.hasForkContext).toBe(false);
     expect(ctx.store.composerDraft()!.text).toBe("Try ring buffer instead");
     expect(ctx.store.composerDraft()!.attachments).toEqual([
       { type: "text", mimeType: "text/plain", title: "User note", text: "Keep this" },

@@ -186,9 +186,8 @@ describe("NewThreadCanvas", () => {
     expect(stageObservers()[0]?.disconnected).toBe(true);
   });
 
-  it("renders fork scope, opens ReadingDialog preview with Escape focus return, and handles Remove and Retry", async () => {
+  it("renders fork scope, opens ReadingDialog preview with Escape focus return, and preserves focus across Retry and refresh", async () => {
     const onRemoveFork = vi.fn();
-    const onRetryFork = vi.fn();
     const [forkContext, setForkContext] = createSignal<ForkDraftContext | null>({
       sourceTitle: "Stream cache latency",
       turnNumber: 3,
@@ -198,6 +197,9 @@ describe("NewThreadCanvas", () => {
       error: null,
       portable: false,
     });
+    const onRetryFork = vi.fn(() => {
+      setForkContext((prev) => (prev ? { ...prev, refreshing: true, error: null } : prev));
+    });
     const root = document.createElement("div");
     document.body.append(root);
     dispose = render(
@@ -205,6 +207,7 @@ describe("NewThreadCanvas", () => {
         <NewThreadCanvas
           bottomInset={0}
           forkContext={forkContext()}
+          hostSwitchable
           onRemoveFork={onRemoveFork}
           onRetryFork={onRetryFork}
           hostId={null}
@@ -215,19 +218,21 @@ describe("NewThreadCanvas", () => {
     );
 
     const meta = () => root.querySelector<HTMLElement>("[data-fork-meta]");
-    expect(meta()?.textContent).toContain("Up to turn 3 of 5");
+    const liveScope = () => meta()?.querySelector<HTMLElement>('[aria-live="polite"]')?.textContent;
+    expect(liveScope()).toBe("Up to turn 3 of 5");
+    expect(meta()?.querySelectorAll('[aria-hidden="true"]')).toHaveLength(2);
 
-    const previewBtn = [...root.querySelectorAll<HTMLButtonElement>("button")].find(
+    const primaryBtn = [...root.querySelectorAll<HTMLButtonElement>("button")].find(
       (btn) => btn.textContent === "Preview",
     )!;
     const removeBtn = [...root.querySelectorAll<HTMLButtonElement>("button")].find(
       (btn) => btn.textContent === "Remove",
     )!;
-    expect(previewBtn).toBeDefined();
+    expect(primaryBtn).toBeDefined();
     expect(removeBtn).toBeDefined();
 
-    previewBtn.focus();
-    previewBtn.click();
+    primaryBtn.focus();
+    primaryBtn.click();
     const dialog = () => document.body.querySelector<HTMLElement>("[data-fork-preview-dialog]");
     expect(dialog()).not.toBeNull();
     expect(dialog()?.textContent).toContain("Fork of Stream cache latency");
@@ -240,7 +245,7 @@ describe("NewThreadCanvas", () => {
     await vi.waitFor(() => {
       expect(dialog()).toBeNull();
     });
-    expect(document.activeElement).toBe(previewBtn);
+    expect(document.activeElement).toBe(primaryBtn);
 
     setForkContext({
       sourceTitle: "Stream cache latency",
@@ -251,7 +256,7 @@ describe("NewThreadCanvas", () => {
       error: null,
       portable: false,
     });
-    expect(meta()?.textContent).toContain("Full history");
+    expect(liveScope()).toBe("Full history");
 
     setForkContext({
       sourceTitle: "Stream cache latency",
@@ -262,8 +267,7 @@ describe("NewThreadCanvas", () => {
       error: null,
       portable: false,
     });
-    expect(meta()?.textContent).toContain("Up to turn 3");
-    expect(meta()?.textContent).not.toContain("of 3");
+    expect(liveScope()).toBe("Up to turn 3");
 
     setForkContext({
       sourceTitle: "Stream cache latency",
@@ -274,8 +278,10 @@ describe("NewThreadCanvas", () => {
       error: null,
       portable: true,
     });
-    expect(meta()?.textContent).toContain("Updating context…");
-    expect(previewBtn.disabled).toBe(true);
+    expect(liveScope()).toBe("Updating context…");
+    expect(primaryBtn.getAttribute("aria-disabled")).toBe("true");
+    primaryBtn.click();
+    expect(dialog()).toBeNull();
 
     setForkContext({
       sourceTitle: "Stream cache latency",
@@ -286,12 +292,27 @@ describe("NewThreadCanvas", () => {
       error: "Update the ren host to build portable fork context.",
       portable: true,
     });
-    expect(meta()?.textContent).toContain("Couldn't update context");
-    const retryBtn = [...root.querySelectorAll<HTMLButtonElement>("button")].find(
-      (btn) => btn.textContent === "Retry",
-    )!;
-    retryBtn.click();
+    expect(liveScope()).toBe("Couldn't update context");
+    expect(primaryBtn.textContent).toBe("Retry");
+    primaryBtn.focus();
+    primaryBtn.click();
     expect(onRetryFork).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(primaryBtn);
+    expect(primaryBtn.getAttribute("aria-disabled")).toBe("true");
+    expect(liveScope()).toBe("Updating context…");
+
+    setForkContext({
+      sourceTitle: "Stream cache latency",
+      turnNumber: 3,
+      totalTurns: 5,
+      text: "Recovered portable context",
+      refreshing: false,
+      error: null,
+      portable: true,
+    });
+    expect(document.activeElement).toBe(primaryBtn);
+    expect(primaryBtn.textContent).toBe("Preview");
+    expect(primaryBtn.getAttribute("aria-disabled")).toBeNull();
 
     removeBtn.click();
     expect(onRemoveFork).toHaveBeenCalledTimes(1);

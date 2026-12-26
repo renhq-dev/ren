@@ -261,6 +261,7 @@ function UploadChip(props: { upload: PendingFileUpload; enter: boolean; onCancel
 interface ComposerAttachmentsProps {
   sessionKey?: string | null;
   remote?: boolean;
+  hideForkTranscript?: boolean;
   images: readonly ImageAttachment[];
   imageAttachments: readonly QueueAttachment[];
   fileAttachments: readonly QueueAttachment[];
@@ -290,7 +291,9 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
   const onClearSystemPrompt = createMemo(() => props.onClearSystemPrompt);
   const videoAttachments = createMemo(() => props.fileAttachments.filter(isVideoQueueAttachment));
   const otherFileAttachments = createMemo(() =>
-    props.fileAttachments.filter((att) => !isVideoQueueAttachment(att) && !isForkTranscript(att)),
+    props.fileAttachments.filter(
+      (att) => !isVideoQueueAttachment(att) && !(props.hideForkTranscript && isForkTranscript(att)),
+    ),
   );
   const videoUploads = createMemo(() => props.uploads.filter(isVideoUpload));
   const fileUploads = createMemo(() => props.uploads.filter((upload) => !isVideoUpload(upload)));

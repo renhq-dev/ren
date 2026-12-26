@@ -1335,6 +1335,9 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     get blockedReason() {
       return blockedReason();
     },
+    get hasForkContext() {
+      return forkContext() !== null;
+    },
     get needsLocation() {
       return needsLocation();
     },

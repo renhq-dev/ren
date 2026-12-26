@@ -215,9 +215,29 @@
   color: var(--text-muted);
 }
 
+.forkScopeSlot {
+  display: inline-grid;
+  align-items: center;
+  justify-items: center;
+  max-width: 100%;
+}
+
+.forkScopeSlot > * {
+  grid-area: 1 / 1;
+}
+
 .forkScope {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  padding-inline: var(--space-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.forkScopeMeasure {
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
   padding-inline: var(--space-1);
   font-variant-numeric: tabular-nums;
 }

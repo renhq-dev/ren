@@ -610,7 +610,7 @@ describe("ComposerAttachments FileChip FLIP removal", () => {
     expect(document.activeElement).toBe(removeBtn);
   });
 
-  it("omits fork chat_history transcripts from composer chips while rendering real attachments", () => {
+  it("omits fork chat_history transcripts only when hideForkTranscript is enabled and keeps restored transcripts removable otherwise", () => {
     const forkAtt = {
       type: "text" as const,
       mimeType: "text/plain" as const,
@@ -633,13 +633,16 @@ describe("ComposerAttachments FileChip FLIP removal", () => {
       path: "/tmp/spec.md",
     };
 
+    const [hideForkTranscript, setHideForkTranscript] = createSignal(true);
     const [attachments, setAttachments] = createSignal<
       Array<typeof forkAtt | typeof pastedAtt | typeof uploadedAtt>
     >([forkAtt]);
+    const onRemoveAttachment = vi.fn();
 
     dispose = render(
       () => (
         <ComposerAttachments
+          hideForkTranscript={hideForkTranscript()}
           images={[]}
           imageAttachments={[]}
           fileAttachments={attachments()}
@@ -649,7 +652,7 @@ describe("ComposerAttachments FileChip FLIP removal", () => {
           instructions={null}
           removable
           onRemoveImage={() => {}}
-          onRemoveAttachment={() => {}}
+          onRemoveAttachment={onRemoveAttachment}
           onCancelUpload={() => {}}
           onClearSystemPrompt={() => {}}
         />
@@ -665,5 +668,14 @@ describe("ComposerAttachments FileChip FLIP removal", () => {
     expect(document.body.textContent).not.toContain("Chat history");
     expect(document.body.textContent).toContain("Pasted notes");
     expect(document.body.textContent).toContain("spec.md");
+
+    setHideForkTranscript(false);
+    expect(document.body.textContent).toContain("Transcript");
+    const removeTranscript = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label="Remove Transcript"]',
+    )!;
+    expect(removeTranscript).not.toBeNull();
+    removeTranscript.click();
+    expect(onRemoveAttachment).toHaveBeenCalledWith(forkAtt);
   });
 });

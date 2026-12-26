@@ -68,6 +68,7 @@ import styles from "./Composer.module.css";
 interface ComposerNewThreadConfig extends NewThreadDraftSource, NewThreadSettingsSource {
   canSubmit: boolean;
   blockedReason: string | null;
+  hasForkContext?: boolean;
   needsLocation: boolean;
   issue: DraftTargetIssue | null;
   systemPrompt: string | null;
@@ -664,6 +665,7 @@ export function Composer(props: ComposerProps) {
                   <ComposerAttachments
                     sessionKey={sessionKey()}
                     remote={Boolean(props.hostId)}
+                    hideForkTranscript={Boolean(props.newThread?.hasForkContext)}
                     images={drafts.images()}
                     imageAttachments={drafts.imageAttachments()}
                     fileAttachments={drafts.fileAttachments()}

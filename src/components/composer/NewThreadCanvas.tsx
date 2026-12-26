@@ -202,6 +202,10 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
               <Show when={props.forkContext}>
                 {(fork) => {
                   const hasError = () => Boolean(fork().error && fork().text === null);
+                  const canRetry = () => hasError() && Boolean(onRetryFork());
+                  const previewUnavailable = () =>
+                    !canRetry() && (fork().refreshing || fork().text === null);
+                  const reserveRefresh = () => Boolean(props.hostSwitchable) || fork().refreshing;
                   const scopeLabel = () => {
                     if (fork().refreshing) return t("composer.fork.updatingContext");
                     if (hasError()) return t("composer.fork.updateFailed");
@@ -209,40 +213,43 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
                   };
                   return (
                     <div class={styles.forkMeta} data-fork-meta="">
-                      <span
-                        class={`${styles.forkScope} ${hasError() ? styles.forkScopeError : ""}`}
-                        aria-live="polite"
-                      >
-                        {scopeLabel()}
+                      <span class={styles.forkScopeSlot}>
+                        <span
+                          class={`${styles.forkScope} ${hasError() ? styles.forkScopeError : ""}`}
+                          aria-live="polite"
+                        >
+                          {scopeLabel()}
+                        </span>
+                        <Show when={reserveRefresh()}>
+                          <span class={styles.forkScopeMeasure} aria-hidden="true">
+                            {formatForkScope(fork())}
+                          </span>
+                          <span class={styles.forkScopeMeasure} aria-hidden="true">
+                            {t("composer.fork.updatingContext")}
+                          </span>
+                        </Show>
                       </span>
                       <div class={styles.forkActions}>
-                        <Show
-                          when={hasError() && onRetryFork()}
-                          fallback={
-                            <Button
-                              ref={(el) => (previewBtnEl = el)}
-                              variant="ghost"
-                              size="sm"
-                              class={styles.forkAction}
-                              disabled={fork().refreshing || fork().text === null}
-                              aria-haspopup="dialog"
-                              onClick={openPreview}
-                            >
-                              {t("composer.fork.preview")}
-                            </Button>
+                        <Button
+                          ref={(el) => (previewBtnEl = el)}
+                          variant="ghost"
+                          size="sm"
+                          class={styles.forkAction}
+                          disabled={previewUnavailable()}
+                          data-tooltip={
+                            fork().refreshing ? t("composer.fork.updatingContext") : undefined
                           }
+                          aria-haspopup={canRetry() ? undefined : "dialog"}
+                          onClick={(e) => {
+                            if (canRetry()) {
+                              onRetryFork()?.();
+                              return;
+                            }
+                            openPreview(e);
+                          }}
                         >
-                          {(retry) => (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              class={styles.forkAction}
-                              onClick={() => retry()()}
-                            >
-                              {t("composer.fork.retry")}
-                            </Button>
-                          )}
-                        </Show>
+                          {canRetry() ? t("composer.fork.retry") : t("composer.fork.preview")}
+                        </Button>
                         <Show when={onRemoveFork()}>
                           {(remove) => (
                             <Button
