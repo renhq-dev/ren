@@ -1382,4 +1382,73 @@ describe("newThreadStore", () => {
       ctx.store.composerDraft()!.permissionId,
     ]).toEqual(["codex", "gpt", "ask"]);
   });
+
+  it("latches an available global fallback when a project default is unavailable and restores global prefs after leaving a project default reached from remote", async () => {
+    const p2 = {
+      projectId: "p2",
+      projectDisplayName: "acme-mono",
+      projectRootPath: "/acme-mono",
+      projectKind: "git",
+    } as RenProject;
+    ctx.dispose();
+    localStorage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
+    ctx = setup({
+      initialCatalog: [must(catalog[1])],
+      initialSidebar: setProjectDefault(DEFAULT_SIDEBAR_STATE, "p1", {
+        kind: "harness",
+        provider: "claude",
+      }),
+    });
+
+    ctx.store.openDraft();
+    ctx.store.composerDraft()!.onModelChange("codex", "gpt-next");
+    ctx.store.composerDraft()!.onPermissionsChange("full");
+    ctx.store.composerDraft()!.onTextChange("First");
+    void ctx.store.composerDraft()!.onSubmit();
+    const first = must(ctx.calls[0]);
+
+    ctx.store.openDraft();
+    expect([ctx.store.composerDraft()!.modelId, ctx.store.composerDraft()!.permissionId]).toEqual([
+      "gpt",
+      "ask",
+    ]);
+    ctx.store.composerDraft()!.onTextChange("Second");
+    first.resolve();
+    await settle();
+    expect([ctx.store.composerDraft()!.modelId, ctx.store.composerDraft()!.permissionId]).toEqual([
+      "gpt",
+      "ask",
+    ]);
+
+    ctx.dispose();
+    localStorage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
+    ctx = setup({
+      initialProjects: [project, p2],
+      initialWorkspaces: [workspace("w1"), workspace("w2", "p2")],
+      initialCatalog: catalog,
+      remoteCatalog: [must(catalog[0])],
+      initialSidebar: setProjectDefault(
+        {
+          ...DEFAULT_SIDEBAR_STATE,
+          lastProvider: "codex",
+          providerPrefs: { codex: { modelId: "gpt-next", modeId: "full" } },
+        },
+        "p1",
+        { kind: "harness", provider: "claude" },
+      ),
+    });
+
+    ctx.store.openDraft();
+    ctx.store.selectHost("srv_gpu");
+    await settle();
+    ctx.store.selectLocation({ kind: "workspace", workspaceId: "w1", projectId: "p1" });
+    expect(ctx.store.composerDraft()!.provider).toBe("claude");
+
+    ctx.store.selectLocation({ kind: "workspace", workspaceId: "w2", projectId: "p2" });
+    expect([
+      ctx.store.composerDraft()!.provider,
+      ctx.store.composerDraft()!.modelId,
+      ctx.store.composerDraft()!.permissionId,
+    ]).toEqual(["codex", "gpt-next", "full"]);
+  });
 });

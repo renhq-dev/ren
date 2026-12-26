@@ -610,13 +610,15 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     ) {
       return null;
     }
+    const prevUnavailable =
+      Boolean(prev?.choice.provider) && !entries.some((e) => e.provider === prev?.choice.provider);
     if (
       prev &&
       prev.settled &&
       prev.scopeKey === scopeKey &&
       prev.choice.harnessOrigin === "global" &&
       prev.choice.provider &&
-      !hasProjectDef
+      !(hasProjectDef && prevUnavailable)
     ) {
       return prev;
     }
@@ -1334,7 +1336,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
         draft().carriesOptions ||
         (Boolean(draft().providerOptions) &&
           locationCwd(location) !== locationCwd(draftLocation()));
-      const curOrigin = draft().harnessOrigin;
+      const curOrigin = shownDraft().harnessOrigin;
       const choosesAgain =
         curOrigin !== "manual" &&
         (curOrigin === "project" ||
