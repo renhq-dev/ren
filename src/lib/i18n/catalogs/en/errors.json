@@ -21,6 +21,16 @@
   "errors.edge.openLocalLaunchable": "This file can launch a program. Use Reveal in Finder instead.",
   "errors.edge.openLocalMacosOnly": "Opening files is only available on macOS",
   "errors.edge.openLocalPathNotAbsolute": "Path must be absolute",
+  "errors.edge.openLocalStatus": {
+    "message": "Couldn't open ({status}).",
+    "description": "Fallback error when opening a local file fails with an HTTP status code",
+    "placeholders": {
+      "status": {
+        "type": "string",
+        "description": "HTTP status code"
+      }
+    }
+  },
   "errors.edge.payloadTooLarge": "Too large",
   "errors.edge.rangeNotSatisfiable": "Range not satisfiable",
   "errors.edge.remoteAccessFailed": "Couldn't read Tailscale's settings. Try again.",

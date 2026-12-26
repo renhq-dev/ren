@@ -1,0 +1,79 @@
+{
+  "usage.account.default": "デフォルト",
+  "usage.apiKey.alreadyOnKey": "{harness} はすでに API キーに切り替わっています。",
+  "usage.apiKey.alreadyOnSubscription": "{harness} はすでにサブスクリプションに戻っています。",
+  "usage.apiKey.backOnSubscription": "サブスクリプションに戻しました",
+  "usage.apiKey.continueFailed": "API キーで続行できませんでした。",
+  "usage.apiKey.continuedOnKey": "API キーで続行中",
+  "usage.apiKey.ineligible.antigravity": "API キーで続行できるのはローカルの Antigravity スレッドのみです。",
+  "usage.apiKey.ineligible.claude": "API キーで続行できるのは、プライマリホストのデフォルト Claude Code アカウントのスレッドのみです。",
+  "usage.apiKey.listHarnessThreadsFailed": "{harness} のスレッド一覧を取得できませんでした。{error}",
+  "usage.apiKey.listRestartFailed": "再起動するスレッド一覧を取得できませんでした。{error}",
+  "usage.apiKey.notConnected": "プライマリホストに接続されていません。",
+  "usage.apiKey.onKey": "API キー使用中",
+  "usage.apiKey.onKeySince": "{time} から API キー使用中",
+  "usage.apiKey.restartFailed.key": {
+    "plural": {
+      "other": "{count} 件のスレッドを API キーで再起動できませんでした。"
+    }
+  },
+  "usage.apiKey.restartFailed.subscription": {
+    "plural": {
+      "other": "{count} 件のスレッドをサブスクリプションで再起動できませんでした。"
+    }
+  },
+  "usage.apiKey.restartFailedFallback": "スレッドを再起動できませんでした。",
+  "usage.apiKey.restartsThreads": {
+    "plural": {
+      "other": "{count} 件のスレッドを再起動"
+    }
+  },
+  "usage.apiKey.restartsThreadsBusy": {
+    "plural": {
+      "other": "{count} 件のスレッドを再起動（{busy} 件実行中）"
+    }
+  },
+  "usage.apiKey.saveFirst": "先に API キーを保存してください。",
+  "usage.apiKey.switchBackFailed": "元に戻せませんでした。",
+  "usage.apiKey.unreadableSettings": "プライマリホストから ren が読み取れない設定が返されました。",
+  "usage.apiKey.unreachable": "プライマリホストに接続できませんでした。",
+  "usage.apiKey.useKeyFailed": "API キーを使用できませんでした。",
+  "usage.auth.verifyFailed": "サインインを確認できませんでした。",
+  "usage.balance.remaining": "残り {amount}",
+  "usage.balance.remainingOfLimit": "残り {remaining} / {limit}",
+  "usage.balance.used": "{amount} 使用済み",
+  "usage.balance.usedOfLimit": "{used} / {limit} 使用済み",
+  "usage.duration.lessThanMinute": "1分未満",
+  "usage.pace.limitReached": "上限に達しました",
+  "usage.pace.runsOutIn": "あと {duration} で上限に到達",
+  "usage.problem.accessRejected": "アクセスが拒否されました（{status}）",
+  "usage.problem.sessionExpired": "セッションの有効期限切れ",
+  "usage.reset.atTime": "{time} にリセット",
+  "usage.reset.compactWeekdayTime": "{weekday} {time}",
+  "usage.reset.dateAtTime": "{date} {time} にリセット",
+  "usage.reset.inDuration": "{duration} 後にリセット",
+  "usage.reset.phrase.atTime": "{time} にリセット",
+  "usage.reset.phrase.dateAtTime": "{date} {time} にリセット",
+  "usage.reset.phrase.weekdayAtTime": "{weekday} {time} にリセット",
+  "usage.reset.soon": "まもなくリセット",
+  "usage.reset.weekdayAtTime": "{weekday} {time} にリセット",
+  "usage.sidebar.balanceDetail": "{source}、{label}（{value}）",
+  "usage.sidebar.onApiKey": "{labels} は API キーを使用中",
+  "usage.sidebar.sourceWithQualifier": "{source}（{qualifier}）",
+  "usage.sidebar.tooltip": "使用状況：{details}",
+  "usage.sidebar.tooltipEmpty": "使用状況",
+  "usage.sidebar.tooltipWithError": "使用状況：{details}（更新に失敗）",
+  "usage.sidebar.windowDetail": "{source}、{window}（残り {percent}%）",
+  "usage.sidebar.windowDetailWithStatus": "{source}、{window}（残り {percent}%、{status}）",
+  "usage.store.loadFailed": "使用状況を読み込めませんでした。",
+  "usage.store.refreshFailed": "使用状況を更新できませんでした。",
+  "usage.turnFailure.defaultTitle": "ターンに失敗しました",
+  "usage.turnFailure.rateLimit": "レート制限に達しました",
+  "usage.unresolved.count": {
+    "plural": {
+      "other": "使用状況のないハーネス {count} 件"
+    }
+  },
+  "usage.updated.age": "{age} に更新",
+  "usage.updated.justNow": "たった今"
+}

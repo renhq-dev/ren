@@ -1,0 +1,159 @@
+{
+  "format.dateTime.short": "{date}, {time}",
+  "format.git.changeTag.binary": "Binario",
+  "format.git.changeTag.deleted": "Eliminado",
+  "format.git.changeTag.new": "Nuevo",
+  "format.git.changeTag.renamed": "Renombrado",
+  "format.git.empty.againstBase": "Sin cambios respecto a {base}",
+  "format.git.empty.uncommitted": "Sin cambios sin confirmar",
+  "format.git.fileCount": {
+    "plural": {
+      "one": "{count} archivo",
+      "many": "{count} de archivos",
+      "other": "{count} archivos"
+    }
+  },
+  "format.git.loadError": "No se pudieron cargar los cambios",
+  "format.git.note.binaryChanged": "Archivo binario modificado",
+  "format.git.note.deletedBinary": "Archivo binario eliminado",
+  "format.git.note.deletedEmpty": "Archivo vacío eliminado",
+  "format.git.note.emptyNew": "Archivo nuevo vacío",
+  "format.git.note.newBinary": "Archivo binario nuevo",
+  "format.git.note.noLineChanges": "Sin cambios de líneas",
+  "format.git.note.renamedFrom": "Renombrado desde {path}",
+  "format.git.note.tooLarge": "El diff es demasiado grande para mostrarlo",
+  "format.git.view.changedSince": "Todo lo cambiado desde {base}",
+  "format.git.view.commits": "Commits",
+  "format.git.view.uncommitted": "Sin confirmar",
+  "format.git.view.vsBase": "vs {base}",
+  "format.harnessSwitch.aria": "De {from} a {to}",
+  "format.harnessSwitch.itemsCarriedOver": {
+    "plural": {
+      "one": "{count} elemento trasladado",
+      "many": "{count} de elementos trasladados",
+      "other": "{count} elementos trasladados"
+    }
+  },
+  "format.harnessSwitch.nothingCarriedOver": "Sin elementos trasladados",
+  "format.harnessSwitch.withModel": "{harness}, {model}",
+  "format.harnessSwitch.withTag": "{label} ({tag})",
+  "format.relative.justNow": "ahora mismo",
+  "format.status.compacting": "Compactando contexto…",
+  "format.status.creatingWorktree": "Creando worktree…",
+  "format.status.ellipsis": "{label}…",
+  "format.status.starting": "Iniciando…",
+  "format.status.thinking": "Pensando…",
+  "format.status.working": "Trabajando…",
+  "format.steps.cont.editedFile": "editó {fileName}",
+  "format.steps.cont.editedFiles": {
+    "plural": {
+      "one": "editó {count} archivo",
+      "many": "editó {count} de archivos",
+      "other": "editó {count} archivos"
+    }
+  },
+  "format.steps.cont.fetchedPages": {
+    "plural": {
+      "one": "obtuvo {count} página",
+      "many": "obtuvo {count} de páginas",
+      "other": "obtuvo {count} páginas"
+    }
+  },
+  "format.steps.cont.ranCommands": {
+    "plural": {
+      "one": "ejecutó {count} comando",
+      "many": "ejecutó {count} de comandos",
+      "other": "ejecutó {count} comandos"
+    }
+  },
+  "format.steps.cont.ranTests": "ejecutó pruebas",
+  "format.steps.cont.readFile": "leyó {fileName}",
+  "format.steps.cont.readFiles": {
+    "plural": {
+      "one": "leyó {count} archivo",
+      "many": "leyó {count} de archivos",
+      "other": "leyó {count} archivos"
+    }
+  },
+  "format.steps.cont.searchedCodebase": "buscó en el código",
+  "format.steps.cont.searchedWeb": "buscó en la web",
+  "format.steps.cont.startedSubagents": {
+    "plural": {
+      "one": "inició {count} subagente",
+      "many": "inició {count} de subagentes",
+      "other": "inició {count} subagentes"
+    }
+  },
+  "format.steps.lead.editedFile": "Editó {fileName}",
+  "format.steps.lead.editedFiles": {
+    "plural": {
+      "one": "Editó {count} archivo",
+      "many": "Editó {count} de archivos",
+      "other": "Editó {count} archivos"
+    }
+  },
+  "format.steps.lead.fetchedPages": {
+    "plural": {
+      "one": "Obtuvo {count} página",
+      "many": "Obtuvo {count} de páginas",
+      "other": "Obtuvo {count} páginas"
+    }
+  },
+  "format.steps.lead.ranCommands": {
+    "plural": {
+      "one": "Ejecutó {count} comando",
+      "many": "Ejecutó {count} de comandos",
+      "other": "Ejecutó {count} comandos"
+    }
+  },
+  "format.steps.lead.ranTests": "Ejecutó pruebas",
+  "format.steps.lead.readFile": "Leyó {fileName}",
+  "format.steps.lead.readFiles": {
+    "plural": {
+      "one": "Leyó {count} archivo",
+      "many": "Leyó {count} de archivos",
+      "other": "Leyó {count} archivos"
+    }
+  },
+  "format.steps.lead.searchedCodebase": "Buscó en el código",
+  "format.steps.lead.searchedWeb": "Buscó en la web",
+  "format.steps.lead.startedSubagents": {
+    "plural": {
+      "one": "Inició {count} subagente",
+      "many": "Inició {count} de subagentes",
+      "other": "Inició {count} subagentes"
+    }
+  },
+  "format.steps.pair": "{primary}, {secondary}",
+  "format.steps.secondaryHeader": ", {secondary}",
+  "format.steps.thoughts": {
+    "plural": {
+      "one": "Razonamiento",
+      "many": "{count} de razonamientos",
+      "other": "{count} razonamientos"
+    },
+    "allowMissingCount": true
+  },
+  "format.steps.thoughtsCount": {
+    "plural": {
+      "one": "{count} razonamiento",
+      "many": "{count} de razonamientos",
+      "other": "{count} razonamientos"
+    }
+  },
+  "format.steps.toolCalls": {
+    "plural": {
+      "one": "{count} llamada a herramienta",
+      "many": "{count} de llamadas a herramientas",
+      "other": "{count} llamadas a herramientas"
+    }
+  },
+  "format.steps.tools": {
+    "plural": {
+      "one": "{count} herramienta",
+      "many": "{count} de herramientas",
+      "other": "{count} herramientas"
+    }
+  },
+  "format.steps.toolsAndThoughts": "{tools}, {thoughts}"
+}

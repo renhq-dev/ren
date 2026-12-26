@@ -1,0 +1,98 @@
+{
+  "threads.actions.backgroundFailed.archive": "无法归档“{name}”",
+  "threads.actions.backgroundFailed.detach": "无法分离“{name}”",
+  "threads.actions.backgroundFailed.fork": "无法派生“{name}”",
+  "threads.actions.backgroundFailed.reload": "无法重新加载“{name}”",
+  "threads.actions.backgroundFailedWithDetail": "{headline}。{detail}",
+  "threads.actions.failed.archive": "无法归档此线程。",
+  "threads.actions.failed.detach": "无法分离此线程。",
+  "threads.actions.failed.fork": "无法派生此线程。",
+  "threads.actions.failed.reload": "无法重新加载此线程。",
+  "threads.actions.failed.rewind": "无法回退此线程。",
+  "threads.actions.forkBlocked.reconnect": "派生前请先重新连接",
+  "threads.actions.forkBlocked.waitReply": "派生前请等待当前回复完成",
+  "threads.actions.forkedFrom": "派生自 {title}",
+  "threads.actions.messageWithAttachments": "带附件的消息",
+  "threads.actions.remoteLocation": "远程位置",
+  "threads.actions.rewindBlocked.reconnect": "回退前请先重新连接",
+  "threads.actions.rewindBlocked.retryLoad": "回退前请重试加载该线程",
+  "threads.actions.rewindBlocked.stopTurn": "回退前请停止当前轮次",
+  "threads.actions.rewindUnavailable": "之前的回退已使此消息不可用。请回退到更新的消息，或从此处派生。",
+  "threads.archive.emptyWorktreeFailed": "无法归档空工作树",
+  "threads.archive.emptyWorktreeFailedNamed": "无法归档空工作树“{name}”",
+  "threads.archiveWarning.agentsRunning": {
+    "plural": {
+      "other": "仍有 {count} 个线程在运行，将被停止。"
+    }
+  },
+  "threads.archiveWarning.directoryNotEmpty": {
+    "plural": {
+      "other": "其目录中包含 {count} 项内容，将被永久删除。"
+    }
+  },
+  "threads.archiveWarning.thisThreadRunning": "此线程仍在运行，将被停止。",
+  "threads.archiveWarning.uncommittedChanges": {
+    "plural": {
+      "other": "{count} 个文件有未提交的更改，将被删除。"
+    }
+  },
+  "threads.create.chooseDirectory": "请选择一个目录。",
+  "threads.create.chooseLocation": "请选择一个位置。",
+  "threads.create.chooseProject": "请为新工作树选择一个项目。",
+  "threads.documentTitle.app": "ren",
+  "threads.documentTitle.newThread": "新建线程 – ren",
+  "threads.documentTitle.thread": "{title} – ren",
+  "threads.draft.chooseHarness": "选择运行器",
+  "threads.draft.chooseLocation": "选择位置",
+  "threads.draft.harnessModelsLoading": "{harness} 的模型仍在加载中。",
+  "threads.draft.harnessUnavailable": "{harness} 已不可用。请选择其他运行器。",
+  "threads.draft.locationUnavailable": "此位置已不可用。请选择其他位置。",
+  "threads.draft.locationUnavailableNamed": "{location} 已不可用。请选择其他位置。",
+  "threads.draft.modelsLoading": "运行器模型仍在加载中。",
+  "threads.draft.selectedLocationUnavailable": "所选位置已不可用。请选择一个位置。",
+  "threads.history.harnessUnavailable": "{harness} 不可用",
+  "threads.history.loadSessionsFailed": "无法从 {harnesses} 加载会话。",
+  "threads.history.noSavedSession": "没有可继续的内容，未保存会话",
+  "threads.history.resumeFailed": "无法继续此线程。",
+  "threads.history.untitledSession": "未命名会话",
+  "threads.link.archived": "已归档线程",
+  "threads.link.loading": "正在加载线程",
+  "threads.link.statusWithContext": "{status}，{context}",
+  "threads.link.unknown": "未知线程",
+  "threads.messageVerb.canceled": "已取消",
+  "threads.messageVerb.closed": "已关闭",
+  "threads.messageVerb.errored": "出错",
+  "threads.messageVerb.finished": "已完成",
+  "threads.messageVerb.message": "发送了消息",
+  "threads.messageVerb.needsInput": "需要输入",
+  "threads.pending.newThread": "新建线程",
+  "threads.sender.anotherThread": "另一个线程",
+  "threads.signIn.noDirectory": "找不到可用于启动登录的目录。",
+  "threads.signIn.title": "登录到 {label}",
+  "threads.status.failed": "失败",
+  "threads.status.finished": "已完成",
+  "threads.status.idle": "空闲",
+  "threads.status.needsInput": "需要输入",
+  "threads.status.waiting": "等待中",
+  "threads.status.working": "运行中",
+  "threads.statusSentence.failed": "失败",
+  "threads.statusSentence.finished": "已完成",
+  "threads.statusSentence.idle": "空闲",
+  "threads.statusSentence.needsInput": "需要输入",
+  "threads.statusSentence.waiting": "等待中",
+  "threads.statusSentence.working": "运行中",
+  "threads.subagent.loadFailed": "无法加载此子代理。",
+  "threads.subagent.refreshFailed": "无法刷新此子代理。",
+  "threads.wake.labelCount": {
+    "plural": {
+      "other": "唤醒 {count} 个线程"
+    }
+  },
+  "threads.wake.labelSingle": "唤醒 {name}",
+  "threads.wake.tooltipCount": {
+    "plural": {
+      "other": "此处完成后，{count} 个线程将收到回复并开始新轮次"
+    }
+  },
+  "threads.wake.tooltipSingle": "此处完成后，{name} 将收到回复并开始新轮次"
+}

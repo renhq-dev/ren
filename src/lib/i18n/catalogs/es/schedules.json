@@ -1,0 +1,153 @@
+{
+  "schedules.cadence.withZoneComma": "{cadence}, {zone}",
+  "schedules.cadence.withZoneInline": "{cadence} {zone}",
+  "schedules.cron.atTimes.annual": "El {date} a las {times}",
+  "schedules.cron.atTimes.daily": "Todos los días a las {times}",
+  "schedules.cron.atTimes.monthly": "Cada mes el {dates} a las {times}",
+  "schedules.cron.atTimes.weekday": "{weekday} a las {times}",
+  "schedules.cron.atTimes.weekdays": "Días laborables a las {times}",
+  "schedules.cron.atTimes.weekdaysList": "{days} a las {times}",
+  "schedules.cron.atTimes.weekends": "Fines de semana a las {times}",
+  "schedules.cron.pace.everyMinute": "Cada minuto",
+  "schedules.cron.pace.everyMinuteRange": "Cada minuto, de {start} a {end}",
+  "schedules.cron.pace.everyNHours": {
+    "plural": {
+      "one": "Cada hora",
+      "many": "Cada {count} horas",
+      "other": "Cada {count} horas"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.cron.pace.everyNHoursAtMinute": {
+    "plural": {
+      "one": "Cada hora en :{minute}",
+      "many": "Cada {count} horas en :{minute}",
+      "other": "Cada {count} horas en :{minute}"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.cron.pace.everyNHoursFrom": {
+    "plural": {
+      "one": "Cada hora desde las {start}",
+      "many": "Cada {count} horas desde las {start}",
+      "other": "Cada {count} horas desde las {start}"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.cron.pace.everyNMinutes": {
+    "plural": {
+      "one": "Cada minuto",
+      "many": "Cada {count} min",
+      "other": "Cada {count} min"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.cron.pace.everyNMinutesRange": {
+    "plural": {
+      "one": "Cada minuto, de {start} a {end}",
+      "many": "Cada {count} min, de {start} a {end}",
+      "other": "Cada {count} min, de {start} a {end}"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.cron.pace.hourly": "Cada hora",
+  "schedules.cron.pace.hourlyAtMinute": "Cada hora en :{minute}",
+  "schedules.cron.pace.hourlyRange": "Cada hora, de {start} a {end}",
+  "schedules.cron.pace.timesPerDay": {
+    "plural": {
+      "one": "{count} vez al día",
+      "many": "{count} de veces al día",
+      "other": "{count} veces al día"
+    }
+  },
+  "schedules.cron.repeating.annual": "{pace}, el {date}",
+  "schedules.cron.repeating.daysOfWeek": "{pace}, {days}",
+  "schedules.cron.repeating.monthly": "{pace}, los días {dates} de cada mes",
+  "schedules.cron.repeating.weekdays": "{pace}, días laborables",
+  "schedules.cron.repeating.weekends": "{pace}, fines de semana",
+  "schedules.dayTime.long.date": "{date} a las {time}",
+  "schedules.dayTime.long.today": "Hoy a las {time}",
+  "schedules.dayTime.long.tomorrow": "Mañana a las {time}",
+  "schedules.dayTime.long.weekdayDate": "{weekday}, {date} a las {time}",
+  "schedules.dayTime.long.yesterday": "Ayer a las {time}",
+  "schedules.dayTime.short.date": "{date}, {time}",
+  "schedules.dayTime.short.today": "Hoy {time}",
+  "schedules.dayTime.short.tomorrow": "Mañana {time}",
+  "schedules.dayTime.short.weekday": "{weekday} {time}",
+  "schedules.dayTime.short.yesterday": "Ayer {time}",
+  "schedules.ends.afterRuns": {
+    "plural": {
+      "one": "Tras {count} ejecución",
+      "many": "Tras {count} de ejecuciones",
+      "other": "Tras {count} ejecuciones"
+    }
+  },
+  "schedules.interval.days": {
+    "plural": {
+      "one": "Cada día",
+      "many": "Cada {count} días",
+      "other": "Cada {count} días"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.interval.hours": {
+    "plural": {
+      "one": "Cada hora",
+      "many": "Cada {count} horas",
+      "other": "Cada {count} horas"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.interval.minutes": {
+    "plural": {
+      "one": "Cada minuto",
+      "many": "Cada {count} min",
+      "other": "Cada {count} min"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.interval.seconds": {
+    "plural": {
+      "one": "Cada segundo",
+      "many": "Cada {count} s",
+      "other": "Cada {count} s"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.nextRun.noneFinished": "Ninguna, todas las ejecuciones finalizaron",
+  "schedules.nextRun.runningNow": "En ejecución",
+  "schedules.ordinal.few": "{day}",
+  "schedules.ordinal.one": "{day}",
+  "schedules.ordinal.other": "{day}",
+  "schedules.ordinal.two": "{day}",
+  "schedules.preset.custom": "Cron personalizado",
+  "schedules.preset.daily": "Diaria",
+  "schedules.preset.hourly": "Cada hora",
+  "schedules.preset.weekdays": "Días laborables",
+  "schedules.run.failed": "Falló",
+  "schedules.run.noOutput": "Sin salida",
+  "schedules.state.finished": "Finalizada",
+  "schedules.state.noMoreRuns": "Sin más ejecuciones",
+  "schedules.state.paused": "En pausa",
+  "schedules.timeUntil.dueNow": "Ahora mismo",
+  "schedules.validation.chooseHarness": "Elige un harness.",
+  "schedules.validation.chooseProject": "Elige un proyecto.",
+  "schedules.validation.chooseTimeZone": "Elige una zona horaria.",
+  "schedules.validation.enterPrompt": "Introduce una instrucción.",
+  "schedules.validation.enterWhen": "Indica cuándo se ejecuta.",
+  "schedules.validation.field.day": "Revisa el campo de día ({min}-{max}).",
+  "schedules.validation.field.hour": "Revisa el campo de hora ({min}-{max}).",
+  "schedules.validation.field.minute": "Revisa el campo de minuto ({min}-{max}).",
+  "schedules.validation.field.month": "Revisa el campo de mes ({min}-{max}).",
+  "schedules.validation.field.weekday": "Revisa el campo de día de la semana ({min}-{max}).",
+  "schedules.validation.fiveFields": "Usa 5 campos: minuto, hora, día, mes y día de la semana.",
+  "schedules.validation.impossibleDate": "Ese día no existe en esos meses.",
+  "schedules.weekday.recurring.friday": "Los viernes",
+  "schedules.weekday.recurring.monday": "Los lunes",
+  "schedules.weekday.recurring.saturday": "Los sábados",
+  "schedules.weekday.recurring.sunday": "Los domingos",
+  "schedules.weekday.recurring.thursday": "Los jueves",
+  "schedules.weekday.recurring.tuesday": "Los martes",
+  "schedules.weekday.recurring.wednesday": "Los miércoles",
+  "schedules.zone.cityTime": "Hora de {city}"
+}

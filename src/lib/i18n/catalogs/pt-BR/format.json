@@ -1,0 +1,159 @@
+{
+  "format.dateTime.short": "{date}, {time}",
+  "format.git.changeTag.binary": "Binário",
+  "format.git.changeTag.deleted": "Excluído",
+  "format.git.changeTag.new": "Novo",
+  "format.git.changeTag.renamed": "Renomeado",
+  "format.git.empty.againstBase": "Sem alterações em relação a {base}",
+  "format.git.empty.uncommitted": "Sem alterações não confirmadas",
+  "format.git.fileCount": {
+    "plural": {
+      "one": "{count} arquivo",
+      "many": "{count} de arquivos",
+      "other": "{count} arquivos"
+    }
+  },
+  "format.git.loadError": "Não foi possível carregar as alterações",
+  "format.git.note.binaryChanged": "Arquivo binário alterado",
+  "format.git.note.deletedBinary": "Arquivo binário excluído",
+  "format.git.note.deletedEmpty": "Arquivo vazio excluído",
+  "format.git.note.emptyNew": "Novo arquivo vazio",
+  "format.git.note.newBinary": "Novo arquivo binário",
+  "format.git.note.noLineChanges": "Nenhuma linha alterada",
+  "format.git.note.renamedFrom": "Renomeado de {path}",
+  "format.git.note.tooLarge": "Diff grande demais para exibir",
+  "format.git.view.changedSince": "Tudo o que mudou desde {base}",
+  "format.git.view.commits": "Commits",
+  "format.git.view.uncommitted": "Não confirmadas",
+  "format.git.view.vsBase": "vs {base}",
+  "format.harnessSwitch.aria": "{from} para {to}",
+  "format.harnessSwitch.itemsCarriedOver": {
+    "plural": {
+      "one": "{count} item mantido",
+      "many": "{count} de itens mantidos",
+      "other": "{count} itens mantidos"
+    }
+  },
+  "format.harnessSwitch.nothingCarriedOver": "Nada mantido",
+  "format.harnessSwitch.withModel": "{harness}, {model}",
+  "format.harnessSwitch.withTag": "{label} ({tag})",
+  "format.relative.justNow": "agora mesmo",
+  "format.status.compacting": "Compactando contexto…",
+  "format.status.creatingWorktree": "Criando worktree…",
+  "format.status.ellipsis": "{label}…",
+  "format.status.starting": "Iniciando…",
+  "format.status.thinking": "Pensando…",
+  "format.status.working": "Trabalhando…",
+  "format.steps.cont.editedFile": "editou {fileName}",
+  "format.steps.cont.editedFiles": {
+    "plural": {
+      "one": "editou {count} arquivo",
+      "many": "editou {count} de arquivos",
+      "other": "editou {count} arquivos"
+    }
+  },
+  "format.steps.cont.fetchedPages": {
+    "plural": {
+      "one": "buscou {count} página",
+      "many": "buscou {count} de páginas",
+      "other": "buscou {count} páginas"
+    }
+  },
+  "format.steps.cont.ranCommands": {
+    "plural": {
+      "one": "executou {count} comando",
+      "many": "executou {count} de comandos",
+      "other": "executou {count} comandos"
+    }
+  },
+  "format.steps.cont.ranTests": "executou testes",
+  "format.steps.cont.readFile": "leu {fileName}",
+  "format.steps.cont.readFiles": {
+    "plural": {
+      "one": "leu {count} arquivo",
+      "many": "leu {count} de arquivos",
+      "other": "leu {count} arquivos"
+    }
+  },
+  "format.steps.cont.searchedCodebase": "pesquisou no código",
+  "format.steps.cont.searchedWeb": "pesquisou na web",
+  "format.steps.cont.startedSubagents": {
+    "plural": {
+      "one": "iniciou {count} subagente",
+      "many": "iniciou {count} de subagentes",
+      "other": "iniciou {count} subagentes"
+    }
+  },
+  "format.steps.lead.editedFile": "Editou {fileName}",
+  "format.steps.lead.editedFiles": {
+    "plural": {
+      "one": "Editou {count} arquivo",
+      "many": "Editou {count} de arquivos",
+      "other": "Editou {count} arquivos"
+    }
+  },
+  "format.steps.lead.fetchedPages": {
+    "plural": {
+      "one": "Buscou {count} página",
+      "many": "Buscou {count} de páginas",
+      "other": "Buscou {count} páginas"
+    }
+  },
+  "format.steps.lead.ranCommands": {
+    "plural": {
+      "one": "Executou {count} comando",
+      "many": "Executou {count} de comandos",
+      "other": "Executou {count} comandos"
+    }
+  },
+  "format.steps.lead.ranTests": "Executou testes",
+  "format.steps.lead.readFile": "Leu {fileName}",
+  "format.steps.lead.readFiles": {
+    "plural": {
+      "one": "Leu {count} arquivo",
+      "many": "Leu {count} de arquivos",
+      "other": "Leu {count} arquivos"
+    }
+  },
+  "format.steps.lead.searchedCodebase": "Pesquisou no código",
+  "format.steps.lead.searchedWeb": "Pesquisou na web",
+  "format.steps.lead.startedSubagents": {
+    "plural": {
+      "one": "Iniciou {count} subagente",
+      "many": "Iniciou {count} de subagentes",
+      "other": "Iniciou {count} subagentes"
+    }
+  },
+  "format.steps.pair": "{primary}, {secondary}",
+  "format.steps.secondaryHeader": ", {secondary}",
+  "format.steps.thoughts": {
+    "plural": {
+      "one": "{count} reflexão",
+      "many": "{count} de reflexões",
+      "other": "{count} reflexões"
+    },
+    "allowMissingCount": true
+  },
+  "format.steps.thoughtsCount": {
+    "plural": {
+      "one": "{count} reflexão",
+      "many": "{count} de reflexões",
+      "other": "{count} reflexões"
+    }
+  },
+  "format.steps.toolCalls": {
+    "plural": {
+      "one": "{count} chamada de ferramenta",
+      "many": "{count} de chamadas de ferramenta",
+      "other": "{count} chamadas de ferramenta"
+    }
+  },
+  "format.steps.tools": {
+    "plural": {
+      "one": "{count} ferramenta",
+      "many": "{count} de ferramentas",
+      "other": "{count} ferramentas"
+    }
+  },
+  "format.steps.toolsAndThoughts": "{tools}, {thoughts}"
+}

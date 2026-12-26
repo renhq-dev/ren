@@ -1,6 +1,7 @@
 import { batch, createEffect, createMemo, createSignal } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { isRemoteHostKey, hostIdFromKey } from "../daemon/hostRef";
+import { i18n } from "../i18n/runtime";
 import type { ThreadLocationInfo } from "../locations/location";
 import type { createNewThreadStore } from "./newThreadStore";
 import type { createDaemonStore } from "../daemon/daemon";
@@ -148,7 +149,7 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
       const locs = terminals.locations(targetHostId);
       const targetCwd = request.homeDir ?? locs.home?.scope.cwd ?? locs.current?.scope.cwd ?? null;
       if (!targetCwd) {
-        terminals.openDedicatedFailure("Couldn't find a directory to start sign-in.");
+        terminals.openDedicatedFailure(i18n().t("threads.signIn.noDirectory"));
         return;
       }
       const scope = (locs.home?.scope.cwd === targetCwd ? locs.home.scope : null) ??
@@ -158,7 +159,11 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
           projectId: null,
           ...(targetHostId ? { hostId: targetHostId } : {}),
         };
-      terminals.runInTerminal(scope, request.command, `Sign in to ${request.label}`);
+      terminals.runInTerminal(
+        scope,
+        request.command,
+        i18n().t("threads.signIn.title", { label: request.label }),
+      );
     });
   };
 

@@ -7,6 +7,7 @@ import type {
 } from "@ren/client/internal/daemon-client";
 import { readParentThreadId, threadDisplayName } from "../daemon/threads";
 import { formatHarnessLabel } from "../harnesses/models";
+import { i18n } from "../i18n/runtime";
 import { shortDisplayPath } from "../locations/locationCatalog";
 import { errorText } from "../errorText";
 
@@ -92,8 +93,10 @@ function toSearchText(...values: (string | null | undefined)[]): string {
 }
 
 function describeUnavailable(thread: RenAgent, harness: string): string | null {
-  if (thread.providerUnavailable) return `${harness} isn't available`;
-  if (!thread.persistence) return "Nothing to resume, no session was saved";
+  if (thread.providerUnavailable) {
+    return i18n().t("threads.history.harnessUnavailable", { harness });
+  }
+  if (!thread.persistence) return i18n().t("threads.history.noSavedSession");
   return null;
 }
 
@@ -154,7 +157,7 @@ export function toRecentSession(entry: FetchRecentProviderSessionEntry): RecentS
     collapseSpaces(entry.title) ||
     collapseSpaces(entry.firstPromptPreview) ||
     collapseSpaces(entry.lastPromptPreview) ||
-    "Untitled session";
+    i18n().t("threads.history.untitledSession");
   return {
     id: `${entry.providerId}:${entry.providerHandleId}`,
     title,
@@ -180,7 +183,10 @@ export function describeSessionErrors(
 ): string | null {
   if (!errors?.length) return null;
   const names = [...new Set(errors.map((error) => formatHarnessLabel(error.provider)))];
-  return `Couldn't load sessions from ${names.join(", ")}.`;
+  const translator = i18n();
+  return translator.t("threads.history.loadSessionsFailed", {
+    harnesses: translator.format.list(names, { type: "unit", style: "short" }),
+  });
 }
 
 const HISTORY_TERMS = { workspace: "worktree", workspaces: "worktrees" };
@@ -473,7 +479,7 @@ export async function resumeArchivedThread(
 ): Promise<RenAgent> {
   const thread = (await client.fetchAgent(threadId))?.agent;
   if (thread && !thread.archivedAt) return thread;
-  if (!thread?.persistence) throw new Error("This thread couldn't be resumed.");
+  if (!thread?.persistence) throw new Error(i18n().t("threads.history.resumeFailed"));
   return client.resumeAgent(thread.persistence, undefined, { agentId: threadId });
 }
 

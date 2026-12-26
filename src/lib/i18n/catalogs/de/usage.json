@@ -1,0 +1,84 @@
+{
+  "usage.account.default": "Standard",
+  "usage.apiKey.alreadyOnKey": "{harness} nutzt bereits wieder den API-Schlüssel.",
+  "usage.apiKey.alreadyOnSubscription": "{harness} nutzt bereits wieder dein Abonnement.",
+  "usage.apiKey.backOnSubscription": "Zurück im Abonnement",
+  "usage.apiKey.continueFailed": "Fortfahren mit API-Schlüssel fehlgeschlagen.",
+  "usage.apiKey.continuedOnKey": "Mit API-Schlüssel fortgesetzt",
+  "usage.apiKey.ineligible.antigravity": "Nur lokale Antigravity-Threads können mit dem API-Schlüssel fortfahren.",
+  "usage.apiKey.ineligible.claude": "Nur Threads auf dem Standardkonto für Claude Code des primären Hosts können mit dem API-Schlüssel fortfahren.",
+  "usage.apiKey.listHarnessThreadsFailed": "{harness}-Threads konnten nicht aufgelistet werden. {error}",
+  "usage.apiKey.listRestartFailed": "Neu zu startende Threads konnten nicht aufgelistet werden. {error}",
+  "usage.apiKey.notConnected": "Nicht mit dem primären Host verbunden.",
+  "usage.apiKey.onKey": "Über API-Schlüssel",
+  "usage.apiKey.onKeySince": "Über API-Schlüssel seit {time}",
+  "usage.apiKey.restartFailed.key": {
+    "plural": {
+      "one": "{count} Thread konnte nicht über den API-Schlüssel neu gestartet werden.",
+      "other": "{count} Threads konnten nicht über den API-Schlüssel neu gestartet werden."
+    }
+  },
+  "usage.apiKey.restartFailed.subscription": {
+    "plural": {
+      "one": "{count} Thread konnte nicht über dein Abonnement neu gestartet werden.",
+      "other": "{count} Threads konnten nicht über dein Abonnement neu gestartet werden."
+    }
+  },
+  "usage.apiKey.restartFailedFallback": "Threads konnten nicht neu gestartet werden.",
+  "usage.apiKey.restartsThreads": {
+    "plural": {
+      "one": "Startet {count} Thread neu",
+      "other": "Startet {count} Threads neu"
+    }
+  },
+  "usage.apiKey.restartsThreadsBusy": {
+    "plural": {
+      "one": "Startet {count} Thread neu ({busy} aktiv)",
+      "other": "Startet {count} Threads neu ({busy} aktiv)"
+    }
+  },
+  "usage.apiKey.saveFirst": "Speichere zuerst einen API-Schlüssel.",
+  "usage.apiKey.switchBackFailed": "Zurückwechseln fehlgeschlagen.",
+  "usage.apiKey.unreadableSettings": "Der primäre Host hat Einstellungen gesendet, die ren nicht lesen kann.",
+  "usage.apiKey.unreachable": "Primärer Host konnte nicht erreicht werden.",
+  "usage.apiKey.useKeyFailed": "API-Schlüssel konnte nicht verwendet werden.",
+  "usage.auth.verifyFailed": "Anmeldung konnte nicht überprüft werden.",
+  "usage.balance.remaining": "{amount} übrig",
+  "usage.balance.remainingOfLimit": "{remaining} / {limit} übrig",
+  "usage.balance.used": "{amount} genutzt",
+  "usage.balance.usedOfLimit": "{used} / {limit} genutzt",
+  "usage.duration.lessThanMinute": "<1 Min.",
+  "usage.pace.limitReached": "Limit erreicht",
+  "usage.pace.runsOutIn": "Erschöpft in {duration}",
+  "usage.problem.accessRejected": "Zugriff abgelehnt ({status})",
+  "usage.problem.sessionExpired": "Sitzung abgelaufen",
+  "usage.reset.atTime": "Zurücksetzung um {time}",
+  "usage.reset.compactWeekdayTime": "{weekday} {time}",
+  "usage.reset.dateAtTime": "Zurücksetzung am {date} um {time}",
+  "usage.reset.inDuration": "Zurücksetzung in {duration}",
+  "usage.reset.phrase.atTime": "Zurücksetzung um {time}",
+  "usage.reset.phrase.dateAtTime": "Zurücksetzung am {date} um {time}",
+  "usage.reset.phrase.weekdayAtTime": "Zurücksetzung {weekday} um {time}",
+  "usage.reset.soon": "Wird bald zurückgesetzt",
+  "usage.reset.weekdayAtTime": "Zurücksetzung {weekday} um {time}",
+  "usage.sidebar.balanceDetail": "{source}, {label} ({value})",
+  "usage.sidebar.onApiKey": "{labels} über API-Schlüssel",
+  "usage.sidebar.sourceWithQualifier": "{source} ({qualifier})",
+  "usage.sidebar.tooltip": "Nutzung: {details}",
+  "usage.sidebar.tooltipEmpty": "Nutzung",
+  "usage.sidebar.tooltipWithError": "Nutzung: {details}, Aktualisierung fehlgeschlagen",
+  "usage.sidebar.windowDetail": "{source}, {window} ({percent} % übrig)",
+  "usage.sidebar.windowDetailWithStatus": "{source}, {window} ({percent} % übrig, {status})",
+  "usage.store.loadFailed": "Nutzung konnte nicht geladen werden.",
+  "usage.store.refreshFailed": "Nutzung konnte nicht aktualisiert werden.",
+  "usage.turnFailure.defaultTitle": "Durchgang fehlgeschlagen",
+  "usage.turnFailure.rateLimit": "Ratenlimit erreicht",
+  "usage.unresolved.count": {
+    "plural": {
+      "one": "{count} Harness ohne Nutzung",
+      "other": "{count} Harnesses ohne Nutzung"
+    }
+  },
+  "usage.updated.age": "Aktualisiert {age}",
+  "usage.updated.justNow": "Gerade eben"
+}

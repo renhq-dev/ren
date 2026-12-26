@@ -1,4 +1,8 @@
 {
+  "whatsNew.closeLabel": "Cerrar novedades",
+  "whatsNew.done": "Listo",
+  "whatsNew.fullChangelog": "Historial completo",
+  "whatsNew.loadFailed": "No se pudieron cargar las notas de la versión",
   "whatsNew.loading": "Cargando notas de la versión",
-  "whatsNew.loadFailed": "No se pudieron cargar las notas de la versión"
+  "whatsNew.title": "Novedades"
 }

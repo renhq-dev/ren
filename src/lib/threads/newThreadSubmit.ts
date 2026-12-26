@@ -20,6 +20,7 @@ import {
   type ModelOption,
 } from "../harnesses/models";
 import { verifiedOptions } from "../harnesses/options";
+import { i18n } from "../i18n/runtime";
 import {
   resolveCreateLocation,
   resolvePendingLocation,
@@ -117,15 +118,21 @@ export async function submitNewThreadDraft(deps: NewThreadSubmitDeps): Promise<v
     return;
   }
   if (!entry || !model) {
-    const wanted = submitted.provider ? formatHarnessLabel(submitted.provider) : "Harness";
-    deps.setError(`${wanted} models are still loading.`);
+    const translator = i18n();
+    deps.setError(
+      submitted.provider
+        ? translator.t("threads.draft.harnessModelsLoading", {
+            harness: formatHarnessLabel(submitted.provider),
+          })
+        : translator.t("threads.draft.modelsLoading"),
+    );
     return;
   }
 
   const chosen = deps.draftLocation();
   const chosenOptions = deps.worktreeOptions();
   if (!chosen || !deps.locationValid()) {
-    deps.setError("Selected location is no longer available. Choose a location.");
+    deps.setError(i18n().t("threads.draft.selectedLocationUnavailable"));
     return;
   }
 

@@ -1,0 +1,127 @@
+{
+  "format.dateTime.short": "{date} {time}",
+  "format.git.changeTag.binary": "바이너리",
+  "format.git.changeTag.deleted": "삭제됨",
+  "format.git.changeTag.new": "새 파일",
+  "format.git.changeTag.renamed": "이름 변경됨",
+  "format.git.empty.againstBase": "{base} 기준 변경 사항 없음",
+  "format.git.empty.uncommitted": "커밋되지 않은 변경 사항 없음",
+  "format.git.fileCount": {
+    "plural": {
+      "other": "파일 {count}개"
+    }
+  },
+  "format.git.loadError": "변경 사항을 불러올 수 없습니다",
+  "format.git.note.binaryChanged": "바이너리 파일 변경됨",
+  "format.git.note.deletedBinary": "삭제된 바이너리 파일",
+  "format.git.note.deletedEmpty": "삭제된 빈 파일",
+  "format.git.note.emptyNew": "비어 있는 새 파일",
+  "format.git.note.newBinary": "새 바이너리 파일",
+  "format.git.note.noLineChanges": "줄 변경 없음",
+  "format.git.note.renamedFrom": "{path}에서 이름 변경됨",
+  "format.git.note.tooLarge": "변경 내용이 너무 커서 표시할 수 없습니다",
+  "format.git.view.changedSince": "{base} 이후 변경된 모든 항목",
+  "format.git.view.commits": "커밋",
+  "format.git.view.uncommitted": "커밋 전",
+  "format.git.view.vsBase": "vs {base}",
+  "format.harnessSwitch.aria": "{from}에서 {to}로 전환",
+  "format.harnessSwitch.itemsCarriedOver": {
+    "plural": {
+      "other": "항목 {count}개 전달됨"
+    }
+  },
+  "format.harnessSwitch.nothingCarriedOver": "전달된 항목 없음",
+  "format.harnessSwitch.withModel": "{harness}, {model}",
+  "format.harnessSwitch.withTag": "{label} ({tag})",
+  "format.relative.justNow": "방금 전",
+  "format.status.compacting": "컨텍스트 압축 중…",
+  "format.status.creatingWorktree": "워크트리 생성 중…",
+  "format.status.ellipsis": "{label}…",
+  "format.status.starting": "시작하는 중…",
+  "format.status.thinking": "생각하는 중…",
+  "format.status.working": "작업 중…",
+  "format.steps.cont.editedFile": "{fileName} 편집",
+  "format.steps.cont.editedFiles": {
+    "plural": {
+      "other": "파일 {count}개 편집"
+    }
+  },
+  "format.steps.cont.fetchedPages": {
+    "plural": {
+      "other": "페이지 {count}개 가져옴"
+    }
+  },
+  "format.steps.cont.ranCommands": {
+    "plural": {
+      "other": "명령어 {count}개 실행"
+    }
+  },
+  "format.steps.cont.ranTests": "테스트 실행",
+  "format.steps.cont.readFile": "{fileName} 읽음",
+  "format.steps.cont.readFiles": {
+    "plural": {
+      "other": "파일 {count}개 읽음"
+    }
+  },
+  "format.steps.cont.searchedCodebase": "코드베이스 검색",
+  "format.steps.cont.searchedWeb": "웹 검색",
+  "format.steps.cont.startedSubagents": {
+    "plural": {
+      "other": "서브에이전트 {count}개 시작"
+    }
+  },
+  "format.steps.lead.editedFile": "{fileName} 편집",
+  "format.steps.lead.editedFiles": {
+    "plural": {
+      "other": "파일 {count}개 편집"
+    }
+  },
+  "format.steps.lead.fetchedPages": {
+    "plural": {
+      "other": "페이지 {count}개 가져옴"
+    }
+  },
+  "format.steps.lead.ranCommands": {
+    "plural": {
+      "other": "명령어 {count}개 실행"
+    }
+  },
+  "format.steps.lead.ranTests": "테스트 실행",
+  "format.steps.lead.readFile": "{fileName} 읽음",
+  "format.steps.lead.readFiles": {
+    "plural": {
+      "other": "파일 {count}개 읽음"
+    }
+  },
+  "format.steps.lead.searchedCodebase": "코드베이스 검색",
+  "format.steps.lead.searchedWeb": "웹 검색",
+  "format.steps.lead.startedSubagents": {
+    "plural": {
+      "other": "서브에이전트 {count}개 시작"
+    }
+  },
+  "format.steps.pair": "{primary}, {secondary}",
+  "format.steps.secondaryHeader": ", {secondary}",
+  "format.steps.thoughts": {
+    "plural": {
+      "other": "생각 {count}개"
+    },
+    "allowMissingCount": true
+  },
+  "format.steps.thoughtsCount": {
+    "plural": {
+      "other": "생각 {count}개"
+    }
+  },
+  "format.steps.toolCalls": {
+    "plural": {
+      "other": "도구 호출 {count}회"
+    }
+  },
+  "format.steps.tools": {
+    "plural": {
+      "other": "도구 {count}개"
+    }
+  },
+  "format.steps.toolsAndThoughts": "{tools}, {thoughts}"
+}

@@ -1,0 +1,103 @@
+{
+  "threads.actions.backgroundFailed.archive": "„{name}“ konnte nicht archiviert werden",
+  "threads.actions.backgroundFailed.detach": "„{name}“ konnte nicht getrennt werden",
+  "threads.actions.backgroundFailed.fork": "„{name}“ konnte nicht geforkt werden",
+  "threads.actions.backgroundFailed.reload": "„{name}“ konnte nicht neu geladen werden",
+  "threads.actions.backgroundFailedWithDetail": "{headline}. {detail}",
+  "threads.actions.failed.archive": "Dieser Thread konnte nicht archiviert werden.",
+  "threads.actions.failed.detach": "Dieser Thread konnte nicht getrennt werden.",
+  "threads.actions.failed.fork": "Dieser Thread konnte nicht geforkt werden.",
+  "threads.actions.failed.reload": "Dieser Thread konnte nicht neu geladen werden.",
+  "threads.actions.failed.rewind": "Dieser Thread konnte nicht zurückgespult werden.",
+  "threads.actions.forkBlocked.reconnect": "Vor dem Forken erneut verbinden",
+  "threads.actions.forkBlocked.waitReply": "Vor dem Forken auf das Ende dieser Antwort warten",
+  "threads.actions.forkedFrom": "Geforkt von {title}",
+  "threads.actions.messageWithAttachments": "Nachricht mit Anhängen",
+  "threads.actions.remoteLocation": "Remote-Speicherort",
+  "threads.actions.rewindBlocked.reconnect": "Vor dem Zurückspulen erneut verbinden",
+  "threads.actions.rewindBlocked.retryLoad": "Vor dem Zurückspulen den Thread erneut laden",
+  "threads.actions.rewindBlocked.stopTurn": "Vor dem Zurückspulen den laufenden Durchgang stoppen",
+  "threads.actions.rewindUnavailable": "Durch ein früheres Zurückspulen ist diese Nachricht nicht mehr verfügbar. Spule zu einer neueren Nachricht zurück oder forke stattdessen von hier.",
+  "threads.archive.emptyWorktreeFailed": "Der leere Worktree konnte nicht archiviert werden",
+  "threads.archive.emptyWorktreeFailedNamed": "Der leere Worktree „{name}“ konnte nicht archiviert werden",
+  "threads.archiveWarning.agentsRunning": {
+    "plural": {
+      "one": "{count} Thread läuft noch und wird gestoppt.",
+      "other": "{count} Threads laufen noch und werden gestoppt."
+    }
+  },
+  "threads.archiveWarning.directoryNotEmpty": {
+    "plural": {
+      "one": "Das Verzeichnis enthält {count} Element, das dauerhaft gelöscht wird.",
+      "other": "Das Verzeichnis enthält {count} Elemente, die dauerhaft gelöscht werden."
+    }
+  },
+  "threads.archiveWarning.thisThreadRunning": "Dieser Thread läuft noch und wird gestoppt.",
+  "threads.archiveWarning.uncommittedChanges": {
+    "plural": {
+      "one": "{count} Datei hat uncommittete Änderungen, die gelöscht werden.",
+      "other": "{count} Dateien haben uncommittete Änderungen, die gelöscht werden."
+    }
+  },
+  "threads.create.chooseDirectory": "Wähle ein Verzeichnis.",
+  "threads.create.chooseLocation": "Wähle einen Speicherort.",
+  "threads.create.chooseProject": "Wähle ein Projekt für den neuen Worktree.",
+  "threads.documentTitle.app": "ren",
+  "threads.documentTitle.newThread": "Neuer Thread – ren",
+  "threads.documentTitle.thread": "{title} – ren",
+  "threads.draft.chooseHarness": "Harness wählen",
+  "threads.draft.chooseLocation": "Speicherort wählen",
+  "threads.draft.harnessModelsLoading": "{harness}-Modelle werden noch geladen.",
+  "threads.draft.harnessUnavailable": "{harness} ist nicht mehr verfügbar. Wähle einen anderen Harness.",
+  "threads.draft.locationUnavailable": "Dieser Speicherort ist nicht mehr verfügbar. Wähle einen anderen Speicherort.",
+  "threads.draft.locationUnavailableNamed": "{location} ist nicht mehr verfügbar. Wähle einen anderen Speicherort.",
+  "threads.draft.modelsLoading": "Harness-Modelle werden noch geladen.",
+  "threads.draft.selectedLocationUnavailable": "Der ausgewählte Speicherort ist nicht mehr verfügbar. Wähle einen Speicherort.",
+  "threads.history.harnessUnavailable": "{harness} ist nicht verfügbar",
+  "threads.history.loadSessionsFailed": "Sitzungen von {harnesses} konnten nicht geladen werden.",
+  "threads.history.noSavedSession": "Nichts zum Fortsetzen, keine Sitzung gespeichert",
+  "threads.history.resumeFailed": "Dieser Thread konnte nicht fortgesetzt werden.",
+  "threads.history.untitledSession": "Unbenannte Sitzung",
+  "threads.link.archived": "Archivierter Thread",
+  "threads.link.loading": "Thread wird geladen",
+  "threads.link.statusWithContext": "{status}, {context}",
+  "threads.link.unknown": "Unbekannter Thread",
+  "threads.messageVerb.canceled": "wurde abgebrochen",
+  "threads.messageVerb.closed": "wurde geschlossen",
+  "threads.messageVerb.errored": "ist fehlgeschlagen",
+  "threads.messageVerb.finished": "ist abgeschlossen",
+  "threads.messageVerb.message": "hat eine Nachricht gesendet",
+  "threads.messageVerb.needsInput": "benötigt Eingabe",
+  "threads.pending.newThread": "Neuer Thread",
+  "threads.sender.anotherThread": "Ein anderer Thread",
+  "threads.signIn.noDirectory": "Es wurde kein Verzeichnis zum Starten der Anmeldung gefunden.",
+  "threads.signIn.title": "Bei {label} anmelden",
+  "threads.status.failed": "fehlgeschlagen",
+  "threads.status.finished": "abgeschlossen",
+  "threads.status.idle": "inaktiv",
+  "threads.status.needsInput": "benötigt Eingabe",
+  "threads.status.waiting": "wartet",
+  "threads.status.working": "arbeitet",
+  "threads.statusSentence.failed": "Fehlgeschlagen",
+  "threads.statusSentence.finished": "Abgeschlossen",
+  "threads.statusSentence.idle": "Inaktiv",
+  "threads.statusSentence.needsInput": "Benötigt Eingabe",
+  "threads.statusSentence.waiting": "Wartet",
+  "threads.statusSentence.working": "Arbeitet",
+  "threads.subagent.loadFailed": "Dieser Subagent konnte nicht geladen werden.",
+  "threads.subagent.refreshFailed": "Dieser Subagent konnte nicht aktualisiert werden.",
+  "threads.wake.labelCount": {
+    "plural": {
+      "one": "Weckt {count} Thread",
+      "other": "Weckt {count} Threads"
+    }
+  },
+  "threads.wake.labelSingle": "Weckt {name}",
+  "threads.wake.tooltipCount": {
+    "plural": {
+      "one": "Sobald dies fertig ist, erhält {count} Thread die Antwort und startet einen neuen Durchgang",
+      "other": "Sobald dies fertig ist, erhalten {count} Threads die Antwort und starten einen neuen Durchgang"
+    }
+  },
+  "threads.wake.tooltipSingle": "Sobald dies fertig ist, erhält {name} die Antwort und startet einen neuen Durchgang"
+}

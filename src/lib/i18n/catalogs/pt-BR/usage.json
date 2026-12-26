@@ -1,0 +1,89 @@
+{
+  "usage.account.default": "Padrão",
+  "usage.apiKey.alreadyOnKey": "{harness} já está usando a chave de API novamente.",
+  "usage.apiKey.alreadyOnSubscription": "{harness} já está na sua assinatura novamente.",
+  "usage.apiKey.backOnSubscription": "De volta à assinatura",
+  "usage.apiKey.continueFailed": "Não foi possível continuar na chave de API.",
+  "usage.apiKey.continuedOnKey": "Continuando na chave de API",
+  "usage.apiKey.ineligible.antigravity": "Somente threads locais do Antigravity podem continuar na chave de API.",
+  "usage.apiKey.ineligible.claude": "Somente threads na conta padrão do Claude Code no host principal podem continuar na chave de API.",
+  "usage.apiKey.listHarnessThreadsFailed": "Não foi possível listar as threads de {harness}. {error}",
+  "usage.apiKey.listRestartFailed": "Não foi possível listar as threads para reiniciar. {error}",
+  "usage.apiKey.notConnected": "Não conectado ao host principal.",
+  "usage.apiKey.onKey": "Na chave de API",
+  "usage.apiKey.onKeySince": "Na chave de API desde {time}",
+  "usage.apiKey.restartFailed.key": {
+    "plural": {
+      "one": "{count} thread não pôde reiniciar na chave de API.",
+      "many": "{count} de threads não puderam reiniciar na chave de API.",
+      "other": "{count} threads não puderam reiniciar na chave de API."
+    }
+  },
+  "usage.apiKey.restartFailed.subscription": {
+    "plural": {
+      "one": "{count} thread não pôde reiniciar na sua assinatura.",
+      "many": "{count} de threads não puderam reiniciar na sua assinatura.",
+      "other": "{count} threads não puderam reiniciar na sua assinatura."
+    }
+  },
+  "usage.apiKey.restartFailedFallback": "Não foi possível reiniciar as threads.",
+  "usage.apiKey.restartsThreads": {
+    "plural": {
+      "one": "Reinicia {count} thread",
+      "many": "Reinicia {count} de threads",
+      "other": "Reinicia {count} threads"
+    }
+  },
+  "usage.apiKey.restartsThreadsBusy": {
+    "plural": {
+      "one": "Reinicia {count} thread ({busy} em execução)",
+      "many": "Reinicia {count} de threads ({busy} em execução)",
+      "other": "Reinicia {count} threads ({busy} em execução)"
+    }
+  },
+  "usage.apiKey.saveFirst": "Salve primeiro uma chave de API.",
+  "usage.apiKey.switchBackFailed": "Não foi possível voltar.",
+  "usage.apiKey.unreadableSettings": "O host principal enviou configurações que o ren não consegue ler.",
+  "usage.apiKey.unreachable": "Não foi possível alcançar o host principal.",
+  "usage.apiKey.useKeyFailed": "Não foi possível usar a chave de API.",
+  "usage.auth.verifyFailed": "Não foi possível verificar o login.",
+  "usage.balance.remaining": "{amount} restante",
+  "usage.balance.remainingOfLimit": "{remaining} / {limit} restante",
+  "usage.balance.used": "{amount} usado",
+  "usage.balance.usedOfLimit": "{used} / {limit} usado",
+  "usage.duration.lessThanMinute": "<1 min",
+  "usage.pace.limitReached": "Limite atingido",
+  "usage.pace.runsOutIn": "Esgota em {duration}",
+  "usage.problem.accessRejected": "Acesso recusado ({status})",
+  "usage.problem.sessionExpired": "Sessão expirada",
+  "usage.reset.atTime": "Renova às {time}",
+  "usage.reset.compactWeekdayTime": "{weekday} {time}",
+  "usage.reset.dateAtTime": "Renova em {date} às {time}",
+  "usage.reset.inDuration": "Renova em {duration}",
+  "usage.reset.phrase.atTime": "renova às {time}",
+  "usage.reset.phrase.dateAtTime": "renova em {date} às {time}",
+  "usage.reset.phrase.weekdayAtTime": "renova {weekday} às {time}",
+  "usage.reset.soon": "Renova em breve",
+  "usage.reset.weekdayAtTime": "Renova {weekday} às {time}",
+  "usage.sidebar.balanceDetail": "{source}, {label} ({value})",
+  "usage.sidebar.onApiKey": "{labels} na chave de API",
+  "usage.sidebar.sourceWithQualifier": "{source} ({qualifier})",
+  "usage.sidebar.tooltip": "Uso: {details}",
+  "usage.sidebar.tooltipEmpty": "Uso",
+  "usage.sidebar.tooltipWithError": "Uso: {details}, falha ao atualizar",
+  "usage.sidebar.windowDetail": "{source}, {window} ({percent}% restante)",
+  "usage.sidebar.windowDetailWithStatus": "{source}, {window} ({percent}% restante, {status})",
+  "usage.store.loadFailed": "Não foi possível carregar o uso.",
+  "usage.store.refreshFailed": "Não foi possível atualizar o uso.",
+  "usage.turnFailure.defaultTitle": "Falha no turno",
+  "usage.turnFailure.rateLimit": "Limite de taxa atingido",
+  "usage.unresolved.count": {
+    "plural": {
+      "one": "{count} harness sem uso",
+      "many": "{count} de harnesses sem uso",
+      "other": "{count} harnesses sem uso"
+    }
+  },
+  "usage.updated.age": "Atualizado {age}",
+  "usage.updated.justNow": "Agora mesmo"
+}

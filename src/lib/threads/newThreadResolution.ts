@@ -8,6 +8,7 @@ import {
   type HarnessCatalogEntry,
 } from "../harnesses/models";
 import { resolveProfileApplication, type Profile } from "../harnesses/profiles";
+import { i18n } from "../i18n/runtime";
 import { parseHostKey } from "../daemon/hostRef";
 import { getLocationProjectId, type NewThreadCatalog } from "../locations/locationCatalog";
 import { normalizeWorktreeOptions, type NewWorktreeOptions } from "../locations/worktreeOptions";
@@ -47,7 +48,7 @@ export interface NewThreadDraft {
 export interface DraftTargetIssue {
   field: "location" | "harness";
   message: string;
-  action: "Choose location" | "Choose harness";
+  action: string;
 }
 
 export const NO_CHOICE = {
@@ -151,10 +152,13 @@ export function draftTargetIssue(input: {
   const { location, provider: harnessId, harnesses } = input;
   if (location && input.locationsSettled && !input.locationValid) {
     const label = location.label?.trim();
+    const translator = i18n();
     return {
       field: "location",
-      message: `${label || "This location"} is no longer available. Choose another location.`,
-      action: "Choose location",
+      message: label
+        ? translator.t("threads.draft.locationUnavailableNamed", { location: label })
+        : translator.t("threads.draft.locationUnavailable"),
+      action: translator.t("threads.draft.chooseLocation"),
     };
   }
   if (
@@ -163,10 +167,13 @@ export function draftTargetIssue(input: {
     harnesses.length > 0 &&
     !harnesses.some((h) => h.provider === harnessId)
   ) {
+    const translator = i18n();
     return {
       field: "harness",
-      message: `${formatHarnessLabel(harnessId)} is no longer available. Choose another harness.`,
-      action: "Choose harness",
+      message: translator.t("threads.draft.harnessUnavailable", {
+        harness: formatHarnessLabel(harnessId),
+      }),
+      action: translator.t("threads.draft.chooseHarness"),
     };
   }
   return null;

@@ -1,0 +1,108 @@
+{
+  "threads.actions.backgroundFailed.archive": "No se pudo archivar «{name}»",
+  "threads.actions.backgroundFailed.detach": "No se pudo desvincular «{name}»",
+  "threads.actions.backgroundFailed.fork": "No se pudo bifurcar «{name}»",
+  "threads.actions.backgroundFailed.reload": "No se pudo recargar «{name}»",
+  "threads.actions.backgroundFailedWithDetail": "{headline}. {detail}",
+  "threads.actions.failed.archive": "No se pudo archivar este hilo.",
+  "threads.actions.failed.detach": "No se pudo desvincular este hilo.",
+  "threads.actions.failed.fork": "No se pudo bifurcar este hilo.",
+  "threads.actions.failed.reload": "No se pudo recargar este hilo.",
+  "threads.actions.failed.rewind": "No se pudo rebobinar este hilo.",
+  "threads.actions.forkBlocked.reconnect": "Reconéctate antes de bifurcar",
+  "threads.actions.forkBlocked.waitReply": "Espera a que termine esta respuesta antes de bifurcar",
+  "threads.actions.forkedFrom": "Bifurcado de {title}",
+  "threads.actions.messageWithAttachments": "Mensaje con adjuntos",
+  "threads.actions.remoteLocation": "Ubicación remota",
+  "threads.actions.rewindBlocked.reconnect": "Reconéctate antes de rebobinar",
+  "threads.actions.rewindBlocked.retryLoad": "Reintenta cargar el hilo antes de rebobinar",
+  "threads.actions.rewindBlocked.stopTurn": "Detén el turno actual antes de rebobinar",
+  "threads.actions.rewindUnavailable": "Un rebobinado anterior dejó este mensaje no disponible. Rebobina a un mensaje más reciente o bifurca desde aquí.",
+  "threads.archive.emptyWorktreeFailed": "No se pudo archivar el worktree vacío",
+  "threads.archive.emptyWorktreeFailedNamed": "No se pudo archivar el worktree vacío «{name}»",
+  "threads.archiveWarning.agentsRunning": {
+    "plural": {
+      "one": "{count} hilo sigue ejecutándose y se detendrá.",
+      "many": "{count} de hilos siguen ejecutándose y se detendrán.",
+      "other": "{count} hilos siguen ejecutándose y se detendrán."
+    }
+  },
+  "threads.archiveWarning.directoryNotEmpty": {
+    "plural": {
+      "one": "Su directorio tiene {count} elemento que se eliminará permanentemente.",
+      "many": "Su directorio tiene {count} de elementos que se eliminarán permanentemente.",
+      "other": "Su directorio tiene {count} elementos que se eliminarán permanentemente."
+    }
+  },
+  "threads.archiveWarning.thisThreadRunning": "Este hilo sigue ejecutándose y se detendrá.",
+  "threads.archiveWarning.uncommittedChanges": {
+    "plural": {
+      "one": "{count} archivo tiene cambios sin confirmar que se eliminarán.",
+      "many": "{count} de archivos tienen cambios sin confirmar que se eliminarán.",
+      "other": "{count} archivos tienen cambios sin confirmar que se eliminarán."
+    }
+  },
+  "threads.create.chooseDirectory": "Elige un directorio.",
+  "threads.create.chooseLocation": "Elige una ubicación.",
+  "threads.create.chooseProject": "Elige un proyecto para el nuevo worktree.",
+  "threads.documentTitle.app": "ren",
+  "threads.documentTitle.newThread": "Nuevo hilo – ren",
+  "threads.documentTitle.thread": "{title} – ren",
+  "threads.draft.chooseHarness": "Elegir harness",
+  "threads.draft.chooseLocation": "Elegir ubicación",
+  "threads.draft.harnessModelsLoading": "Los modelos de {harness} aún se están cargando.",
+  "threads.draft.harnessUnavailable": "{harness} ya no está disponible. Elige otro harness.",
+  "threads.draft.locationUnavailable": "Esta ubicación ya no está disponible. Elige otra ubicación.",
+  "threads.draft.locationUnavailableNamed": "{location} ya no está disponible. Elige otra ubicación.",
+  "threads.draft.modelsLoading": "Los modelos del harness aún se están cargando.",
+  "threads.draft.selectedLocationUnavailable": "La ubicación seleccionada ya no está disponible. Elige una ubicación.",
+  "threads.history.harnessUnavailable": "{harness} no está disponible",
+  "threads.history.loadSessionsFailed": "No se pudieron cargar las sesiones de {harnesses}.",
+  "threads.history.noSavedSession": "No hay nada que reanudar, no se guardó ninguna sesión",
+  "threads.history.resumeFailed": "No se pudo reanudar este hilo.",
+  "threads.history.untitledSession": "Sesión sin título",
+  "threads.link.archived": "Hilo archivado",
+  "threads.link.loading": "Cargando hilo",
+  "threads.link.statusWithContext": "{status}, {context}",
+  "threads.link.unknown": "Hilo desconocido",
+  "threads.messageVerb.canceled": "se canceló",
+  "threads.messageVerb.closed": "se cerró",
+  "threads.messageVerb.errored": "falló con un error",
+  "threads.messageVerb.finished": "terminó",
+  "threads.messageVerb.message": "envió un mensaje",
+  "threads.messageVerb.needsInput": "necesita respuesta",
+  "threads.pending.newThread": "Nuevo hilo",
+  "threads.sender.anotherThread": "Otro hilo",
+  "threads.signIn.noDirectory": "No se encontró un directorio para iniciar el inicio de sesión.",
+  "threads.signIn.title": "Iniciar sesión en {label}",
+  "threads.status.failed": "falló",
+  "threads.status.finished": "terminado",
+  "threads.status.idle": "inactivo",
+  "threads.status.needsInput": "necesita respuesta",
+  "threads.status.waiting": "en espera",
+  "threads.status.working": "trabajando",
+  "threads.statusSentence.failed": "Falló",
+  "threads.statusSentence.finished": "Terminado",
+  "threads.statusSentence.idle": "Inactivo",
+  "threads.statusSentence.needsInput": "Necesita respuesta",
+  "threads.statusSentence.waiting": "En espera",
+  "threads.statusSentence.working": "Trabajando",
+  "threads.subagent.loadFailed": "No se pudo cargar este subagente.",
+  "threads.subagent.refreshFailed": "No se pudo actualizar este subagente.",
+  "threads.wake.labelCount": {
+    "plural": {
+      "one": "Activa {count} hilo",
+      "many": "Activa {count} de hilos",
+      "other": "Activa {count} hilos"
+    }
+  },
+  "threads.wake.labelSingle": "Activa {name}",
+  "threads.wake.tooltipCount": {
+    "plural": {
+      "one": "Cuando termine, {count} hilo recibe la respuesta e inicia un nuevo turno",
+      "many": "Cuando termine, {count} de hilos reciben la respuesta e inician un nuevo turno",
+      "other": "Cuando termine, {count} hilos reciben la respuesta e inician un nuevo turno"
+    }
+  },
+  "threads.wake.tooltipSingle": "Cuando termine, {name} recibe la respuesta e inicia un nuevo turno"
+}

@@ -1,0 +1,131 @@
+{
+  "schedules.cadence.withZoneComma": "{cadence}（{zone}）",
+  "schedules.cadence.withZoneInline": "{cadence}（{zone}）",
+  "schedules.cron.atTimes.annual": "毎年 {date} {times}",
+  "schedules.cron.atTimes.daily": "毎日 {times}",
+  "schedules.cron.atTimes.monthly": "毎月 {dates} {times}",
+  "schedules.cron.atTimes.weekday": "{weekday} {times}",
+  "schedules.cron.atTimes.weekdays": "平日 {times}",
+  "schedules.cron.atTimes.weekdaysList": "{days} {times}",
+  "schedules.cron.atTimes.weekends": "週末 {times}",
+  "schedules.cron.pace.everyMinute": "毎分",
+  "schedules.cron.pace.everyMinuteRange": "毎分（{start}〜{end}）",
+  "schedules.cron.pace.everyNHours": {
+    "plural": {
+      "other": "{count} 時間ごと"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.cron.pace.everyNHoursAtMinute": {
+    "plural": {
+      "other": "{count} 時間ごと（:{minute}）"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.cron.pace.everyNHoursFrom": {
+    "plural": {
+      "other": "{start} から {count} 時間ごと"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.cron.pace.everyNMinutes": {
+    "plural": {
+      "other": "{count} 分ごと"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.cron.pace.everyNMinutesRange": {
+    "plural": {
+      "other": "{count} 分ごと（{start}〜{end}）"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.cron.pace.hourly": "毎時",
+  "schedules.cron.pace.hourlyAtMinute": "毎時 :{minute}",
+  "schedules.cron.pace.hourlyRange": "毎時（{start}〜{end}）",
+  "schedules.cron.pace.timesPerDay": {
+    "plural": {
+      "other": "1 日 {count} 回"
+    }
+  },
+  "schedules.cron.repeating.annual": "{pace}（{date}）",
+  "schedules.cron.repeating.daysOfWeek": "{pace}（{days}）",
+  "schedules.cron.repeating.monthly": "{pace}（毎月 {dates}）",
+  "schedules.cron.repeating.weekdays": "{pace}（平日）",
+  "schedules.cron.repeating.weekends": "{pace}（週末）",
+  "schedules.dayTime.long.date": "{date} {time}",
+  "schedules.dayTime.long.today": "今日 {time}",
+  "schedules.dayTime.long.tomorrow": "明日 {time}",
+  "schedules.dayTime.long.weekdayDate": "{date}（{weekday}）{time}",
+  "schedules.dayTime.long.yesterday": "昨日 {time}",
+  "schedules.dayTime.short.date": "{date} {time}",
+  "schedules.dayTime.short.today": "今日 {time}",
+  "schedules.dayTime.short.tomorrow": "明日 {time}",
+  "schedules.dayTime.short.weekday": "{weekday} {time}",
+  "schedules.dayTime.short.yesterday": "昨日 {time}",
+  "schedules.ends.afterRuns": {
+    "plural": {
+      "other": "{count} 回実行後"
+    }
+  },
+  "schedules.interval.days": {
+    "plural": {
+      "other": "{count} 日ごと"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.interval.hours": {
+    "plural": {
+      "other": "{count} 時間ごと"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.interval.minutes": {
+    "plural": {
+      "other": "{count} 分ごと"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.interval.seconds": {
+    "plural": {
+      "other": "{count} 秒ごと"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.nextRun.noneFinished": "なし（すべての実行が完了）",
+  "schedules.nextRun.runningNow": "実行中",
+  "schedules.ordinal.few": "{day}日",
+  "schedules.ordinal.one": "{day}日",
+  "schedules.ordinal.other": "{day}日",
+  "schedules.ordinal.two": "{day}日",
+  "schedules.preset.custom": "カスタム cron",
+  "schedules.preset.daily": "毎日",
+  "schedules.preset.hourly": "毎時",
+  "schedules.preset.weekdays": "平日",
+  "schedules.run.failed": "失敗",
+  "schedules.run.noOutput": "出力なし",
+  "schedules.state.finished": "完了",
+  "schedules.state.noMoreRuns": "次回実行なし",
+  "schedules.state.paused": "一時停止中",
+  "schedules.timeUntil.dueNow": "まもなく実行",
+  "schedules.validation.chooseHarness": "ハーネスを選択してください。",
+  "schedules.validation.chooseProject": "プロジェクトを選択してください。",
+  "schedules.validation.chooseTimeZone": "タイムゾーンを選択してください。",
+  "schedules.validation.enterPrompt": "プロンプトを入力してください。",
+  "schedules.validation.enterWhen": "実行タイミングを入力してください。",
+  "schedules.validation.field.day": "日のフィールド（{min}–{max}）を確認してください。",
+  "schedules.validation.field.hour": "時のフィールド（{min}–{max}）を確認してください。",
+  "schedules.validation.field.minute": "分のフィールド（{min}–{max}）を確認してください。",
+  "schedules.validation.field.month": "月のフィールド（{min}–{max}）を確認してください。",
+  "schedules.validation.field.weekday": "曜日のフィールド（{min}–{max}）を確認してください。",
+  "schedules.validation.fiveFields": "分・時・日・月・曜日の 5 つのフィールドを指定してください。",
+  "schedules.validation.impossibleDate": "指定した月にはその日付が存在しません。",
+  "schedules.weekday.recurring.friday": "毎週金曜",
+  "schedules.weekday.recurring.monday": "毎週月曜",
+  "schedules.weekday.recurring.saturday": "毎週土曜",
+  "schedules.weekday.recurring.sunday": "毎週日曜",
+  "schedules.weekday.recurring.thursday": "毎週木曜",
+  "schedules.weekday.recurring.tuesday": "毎週火曜",
+  "schedules.weekday.recurring.wednesday": "毎週水曜",
+  "schedules.zone.cityTime": "{city} 時間"
+}

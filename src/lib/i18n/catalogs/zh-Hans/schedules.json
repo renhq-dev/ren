@@ -1,0 +1,131 @@
+{
+  "schedules.cadence.withZoneComma": "{cadence}，{zone}",
+  "schedules.cadence.withZoneInline": "{cadence} {zone}",
+  "schedules.cron.atTimes.annual": "每年 {date} {times}",
+  "schedules.cron.atTimes.daily": "每天 {times}",
+  "schedules.cron.atTimes.monthly": "每月 {dates} {times}",
+  "schedules.cron.atTimes.weekday": "{weekday} {times}",
+  "schedules.cron.atTimes.weekdays": "工作日 {times}",
+  "schedules.cron.atTimes.weekdaysList": "{days} {times}",
+  "schedules.cron.atTimes.weekends": "周末 {times}",
+  "schedules.cron.pace.everyMinute": "每分钟",
+  "schedules.cron.pace.everyMinuteRange": "每分钟，{start} 至 {end}",
+  "schedules.cron.pace.everyNHours": {
+    "plural": {
+      "other": "每 {count} 小时"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.cron.pace.everyNHoursAtMinute": {
+    "plural": {
+      "other": "每 {count} 小时的 :{minute}"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.cron.pace.everyNHoursFrom": {
+    "plural": {
+      "other": "从 {start} 起每 {count} 小时"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.cron.pace.everyNMinutes": {
+    "plural": {
+      "other": "每 {count} 分钟"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.cron.pace.everyNMinutesRange": {
+    "plural": {
+      "other": "每 {count} 分钟，{start} 至 {end}"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.cron.pace.hourly": "每小时",
+  "schedules.cron.pace.hourlyAtMinute": "每小时的 :{minute}",
+  "schedules.cron.pace.hourlyRange": "每小时，{start} 至 {end}",
+  "schedules.cron.pace.timesPerDay": {
+    "plural": {
+      "other": "每天 {count} 次"
+    }
+  },
+  "schedules.cron.repeating.annual": "{pace}，{date}",
+  "schedules.cron.repeating.daysOfWeek": "{pace}，{days}",
+  "schedules.cron.repeating.monthly": "{pace}，每月 {dates}",
+  "schedules.cron.repeating.weekdays": "{pace}，工作日",
+  "schedules.cron.repeating.weekends": "{pace}，周末",
+  "schedules.dayTime.long.date": "{date} {time}",
+  "schedules.dayTime.long.today": "今天 {time}",
+  "schedules.dayTime.long.tomorrow": "明天 {time}",
+  "schedules.dayTime.long.weekdayDate": "{weekday}，{date} {time}",
+  "schedules.dayTime.long.yesterday": "昨天 {time}",
+  "schedules.dayTime.short.date": "{date} {time}",
+  "schedules.dayTime.short.today": "今天 {time}",
+  "schedules.dayTime.short.tomorrow": "明天 {time}",
+  "schedules.dayTime.short.weekday": "{weekday} {time}",
+  "schedules.dayTime.short.yesterday": "昨天 {time}",
+  "schedules.ends.afterRuns": {
+    "plural": {
+      "other": "运行 {count} 次后结束"
+    }
+  },
+  "schedules.interval.days": {
+    "plural": {
+      "other": "每 {count} 天"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.interval.hours": {
+    "plural": {
+      "other": "每 {count} 小时"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.interval.minutes": {
+    "plural": {
+      "other": "每 {count} 分钟"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.interval.seconds": {
+    "plural": {
+      "other": "每 {count} 秒"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.nextRun.noneFinished": "无，所有运行已完成",
+  "schedules.nextRun.runningNow": "正在运行",
+  "schedules.ordinal.few": "{day} 日",
+  "schedules.ordinal.one": "{day} 日",
+  "schedules.ordinal.other": "{day} 日",
+  "schedules.ordinal.two": "{day} 日",
+  "schedules.preset.custom": "自定义 cron",
+  "schedules.preset.daily": "每天",
+  "schedules.preset.hourly": "每小时",
+  "schedules.preset.weekdays": "工作日",
+  "schedules.run.failed": "失败",
+  "schedules.run.noOutput": "无输出",
+  "schedules.state.finished": "已完成",
+  "schedules.state.noMoreRuns": "无后续运行",
+  "schedules.state.paused": "已暂停",
+  "schedules.timeUntil.dueNow": "即将运行",
+  "schedules.validation.chooseHarness": "请选择一个运行器。",
+  "schedules.validation.chooseProject": "请选择一个项目。",
+  "schedules.validation.chooseTimeZone": "请选择一个时区。",
+  "schedules.validation.enterPrompt": "请输入提示内容。",
+  "schedules.validation.enterWhen": "请输入运行时间。",
+  "schedules.validation.field.day": "请检查日期字段（{min}-{max}）。",
+  "schedules.validation.field.hour": "请检查小时字段（{min}-{max}）。",
+  "schedules.validation.field.minute": "请检查分钟字段（{min}-{max}）。",
+  "schedules.validation.field.month": "请检查月份字段（{min}-{max}）。",
+  "schedules.validation.field.weekday": "请检查星期字段（{min}-{max}）。",
+  "schedules.validation.fiveFields": "请使用 5 个字段：分钟、小时、日期、月份、星期。",
+  "schedules.validation.impossibleDate": "所选月份中不存在该日期。",
+  "schedules.weekday.recurring.friday": "每周五",
+  "schedules.weekday.recurring.monday": "每周一",
+  "schedules.weekday.recurring.saturday": "每周六",
+  "schedules.weekday.recurring.sunday": "每周日",
+  "schedules.weekday.recurring.thursday": "每周四",
+  "schedules.weekday.recurring.tuesday": "每周二",
+  "schedules.weekday.recurring.wednesday": "每周三",
+  "schedules.zone.cityTime": "{city}时间"
+}

@@ -6,7 +6,7 @@ import { haptic } from "../../lib/platform/platform";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import {
-  EMPTY_MESSAGE_LABEL,
+  emptyMessageLabel,
   formatThreadActionError,
   rewindRevertsFiles,
   type RewindMode,
@@ -66,7 +66,7 @@ function RewindPanel(props: RewindPanelProps) {
   const radioName = createUniqueId();
   const [mode, setMode] = createSignal<RewindMode>(untrack(() => props.initialMode));
   const [error, setError] = createSignal<string | null>(null);
-  const preview = () => props.target.preview.trim() || EMPTY_MESSAGE_LABEL;
+  const preview = () => props.target.preview.trim() || emptyMessageLabel();
   const blocked = () => (props.running ? null : props.blocked);
   const runningSlow = createDelayedPending(() => props.running);
 

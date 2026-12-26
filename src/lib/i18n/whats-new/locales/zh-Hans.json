@@ -1,0 +1,273 @@
+{
+  "version": "0.3.0",
+  "locale": "zh-Hans",
+  "sourceDigest": "e27950d379e62a7142cf9f63f5a7aaf71dd6db94703e4d740d16042a8cfa2d80",
+  "intro": [],
+  "groups": [
+    {
+      "id": "added",
+      "heading": "新增",
+      "items": [
+        {
+          "id": "added.black-surface-mode",
+          "title": [{ "kind": "text", "text": "Black 纯黑表面模式：" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "可在 Slate 与全新纯黑 Black 表面外观之间切换，重构层级关系并支持自适应主题的嵌入式可视化图表。"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "added.subagent-tree-and-unified-reading-navigation",
+          "title": [{ "kind": "text", "text": "子代理树与统一阅读导航：" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "在同一棵树中查看运行中、等待中和已完成的子代理（包括运行器子代理和已归档子代理），可从阅读面板和快速切换器在子代理间步进，并通过线程标题栏统一的返回胶囊一键跳回。"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "added.what-s-new-dialog",
+          "title": [{ "kind": "text", "text": "新功能对话框：" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "通过“设置 › 关于”或左侧边栏更新提示离线查看当前运行版本的发行说明。"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "added.git-file-tree-and-smart-diff-order",
+          "title": [{ "kind": "text", "text": "Git 文件树与智能差异排序：" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "在统一的视图弹出层中以紧凑文件树或平铺列表浏览更改，通过排序选择器按智能差异顺序排列 diff，并在移动端使用支持滑动的 Git 步进器逐个查看差异。"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "added.archive-thread-shortcut",
+          "title": [{ "kind": "text", "text": "归档线程快捷键：" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "直接通过键盘归档当前线程，具备浮层状态保护与焦点连续性。"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "added.idle-main-checkout-auto-update",
+          "title": [{ "kind": "text", "text": "空闲主检出自动更新：" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "当项目的最后一个活跃线程进入空闲状态时，自动更新该项目的主检出。"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "added.cli-forwarding",
+          "title": [{ "kind": "text", "text": "CLI 转发：" }],
+          "paragraphs": [
+            [
+              { "kind": "text", "text": "可直接通过 " },
+              { "kind": "code", "text": "ren" },
+              { "kind": "text", "text": " 运行 " },
+              { "kind": "code", "text": "ren-daemon" },
+              { "kind": "text", "text": " 子命令。" }
+            ]
+          ]
+        },
+        {
+          "id": "added.unresolved-harness-diagnostics",
+          "title": [{ "kind": "text", "text": "未解决的运行器诊断：" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "直接在用量弹出层中展示尚未解决的运行器问题。"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "added.drag-starting-threads",
+          "title": [{ "kind": "text", "text": "拖拽启动中的线程：" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "线程仍在启动时即可在左侧边栏中拖拽整理位置。"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "changed",
+      "heading": "变更",
+      "items": [
+        {
+          "id": "changed.new-thread-experience",
+          "title": [{ "kind": "text", "text": "新建线程体验：" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "将居中的新建线程画布作为空状态默认视图，搭配无边框位置栏，移除侧边栏临时草稿行和右侧边栏被动区块。"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "changed.media-tiles-and-unified-lightbox",
+          "title": [{ "kind": "text", "text": "媒体磁贴与统一媒体查看器：" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "统一图片和视频附件磁贴的主舞台尺寸上限，引入支持缩放的统一媒体查看器（包括 iOS 触控板缩放）以及键盘焦点锁定。"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "changed.three-tier-focus-ring-system-and-keyboard-ergonomics",
+          "title": [{ "kind": "text", "text": "三层焦点环体系与键盘人体工学：" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "引入三层焦点环体系（行内控件、带框滚动面板和有界滚动区域）、列表与菜单的漫游 tabindex、长按 Enter 保护、复制与确认操作的实时无障碍播报以及穿透式工具提示。"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "changed.quiet-permanent-copy-rail-and-refined-chrome",
+          "title": [{ "kind": "text", "text": "安静的常驻复制栏与界面精修：" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "用安静的常驻复制栏替代悬停切换按钮，打磨 Slate 悬浮玻璃质感与 AA 级控件对比度，统一角标图标样式，引入编辑风时间线错误卡片，并将启动字标替换为精致的应用图标瓷砖。"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "changed.motion-and-rendering-performance",
+          "title": [{ "kind": "text", "text": "动效与渲染性能：" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "键盘触发的浮层改为瞬时打开并收紧指针弹簧曲线，减少时间线、侧边栏、输入框与弹出层的布局抖动，并隔离响应式追踪以消除 O(N) 级联更新。"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "changed.server-host-and-native-hardening",
+          "title": [{ "kind": "text", "text": "服务端、主机与原生安全加固：" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "强制执行强类型边缘路由安全策略和原生命令映射，在已存储线程中持久化 "
+              },
+              { "kind": "code", "text": "lastUsage" },
+              {
+                "kind": "text",
+                "text": "，统一按主机划分的配置归属，并通过更严格的 Rust/Clippy 检查、防中毒锁和 ACL 同步测试加固原生层。"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fixed",
+      "heading": "修复",
+      "items": [
+        {
+          "id": "fixed.mid-send-disconnect-recovery",
+          "title": [{ "kind": "text", "text": "发送中断线恢复：" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "借助回执、队列墓碑和协议层拒绝标志在断线后恢复发送中的消息，避免失败发送被误判为成功或导致重试死锁。"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "fixed.subagent-and-timeline-continuity",
+          "title": [{ "kind": "text", "text": "子代理与时间线连续性：" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "在已归档子代理下继续保留失败的运行器子代理以便查看和步进，移除滚轮独占锁以让嵌套工具详情流畅衔接滚动，跨分隔线保留配额续接状态，并修复视频预览高度闪烁与黑边尺寸问题。"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "fixed.sidebar-and-host-config-reliability",
+          "title": [{ "kind": "text", "text": "侧边栏与主机配置可靠性：" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "删除目标文件夹时保持线程位置与置顶状态不丢失，重连时重试远程主机配置读取，并修复跨标签页草稿文件夹清理问题。"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "fixed.keyboard-ime-and-touch-polish",
+          "title": [{ "kind": "text", "text": "键盘、输入法与触控优化：" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "在异步切换、对话框和二次确认按钮（按一次 Escape 即可全部取消）间保持焦点连续性，保护输入法组字和重复 Enter 按键，并确保手机端分段胶囊的触控热区互不重叠且撑满高度。"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "fixed.visuals-terminals-and-local-media",
+          "title": [{ "kind": "text", "text": "可视化图表、终端与本地媒体：" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "重连时重新同步终端配色方案，将本地媒体查看器图片 URL 与 WebKit 缩略图缓存隔离，剥离不受信任的 Markdown data 属性，并在输入时保持带框文本框的滚动渐隐同步。"
+              }
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "storeSummary": "新增\n- Black 纯黑表面模式：在 Slate 与全新纯黑 Black 表面外观间自由切换，嵌入式可视化图表自动适配主题。\n- 子代理树与统一阅读导航：在统一树中查看运行中、等待中和已完成子代理，并可通过阅读面板与快速切换器快速跳转。\n- 新功能对话框：在“设置 › 关于”或左侧边栏更新提示中离线查看当前版本说明。\n- Git 文件树与智能差异排序：支持文件树与平铺列表切换，移动端支持滑动步进浏览 diff。\n- 新增归档线程快捷键、空闲主检出自动更新、未解决运行器诊断及拖拽启动中线程。\n\n变更\n- 优化新建线程体验、统一媒体查看器（支持 iOS 触控板缩放）以及三层焦点环与键盘交互。\n- 启用常驻复制栏，提升动画与渲染性能，并全面加固服务端、主机与原生层安全。\n\n修复\n- 修复发送中断线恢复、子代理与时间线连续性、侧边栏与主机配置同步、输入法/键盘/触控细节以及终端和本地媒体问题。"
+}

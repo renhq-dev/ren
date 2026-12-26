@@ -1,4 +1,8 @@
 {
+  "whatsNew.closeLabel": "关闭新功能",
+  "whatsNew.done": "完成",
+  "whatsNew.fullChangelog": "完整更新日志",
+  "whatsNew.loadFailed": "无法加载发行说明",
   "whatsNew.loading": "正在加载发行说明",
-  "whatsNew.loadFailed": "无法加载发行说明"
+  "whatsNew.title": "新功能"
 }

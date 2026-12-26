@@ -9,6 +9,7 @@ import { isForkTranscript, type QueueAttachment } from "../composer/queue";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import type { TimelineCursor, TimelineItem } from "../timeline/timeline";
 import { errorText } from "../errorText";
+import { i18n } from "../i18n/runtime";
 
 export interface ThreadActionHandlers {
   rename: (threadId: string, name: string) => Promise<void>;
@@ -38,23 +39,33 @@ export interface ThreadActionState {
   failed?: ThreadAction;
 }
 
-export const EMPTY_MESSAGE_LABEL = "Message with attachments";
+export function emptyMessageLabel(): string {
+  return i18n().t("threads.actions.messageWithAttachments");
+}
 
-const ACTION_FAILURES: Record<ThreadAction | "rewind", string> = {
-  fork: "Couldn't fork this thread.",
-  reload: "Couldn't reload this thread.",
-  detach: "Couldn't detach this thread.",
-  archive: "Couldn't archive this thread.",
-  rewind: "Couldn't rewind this thread.",
-};
+const ACTION_FAILURE_KEYS = {
+  fork: "threads.actions.failed.fork",
+  reload: "threads.actions.failed.reload",
+  detach: "threads.actions.failed.detach",
+  archive: "threads.actions.failed.archive",
+  rewind: "threads.actions.failed.rewind",
+} as const;
+
+const BACKGROUND_FAILURE_KEYS = {
+  fork: "threads.actions.backgroundFailed.fork",
+  reload: "threads.actions.backgroundFailed.reload",
+  detach: "threads.actions.backgroundFailed.detach",
+  archive: "threads.actions.backgroundFailed.archive",
+} as const;
 
 const STALE_REWIND_TARGET = "is not in the tracked conversation";
 
 export function formatThreadActionError(action: ThreadAction | "rewind", err: unknown): string {
+  const translator = i18n();
   if (action === "rewind" && err instanceof Error && err.message.includes(STALE_REWIND_TARGET)) {
-    return "An earlier rewind made this message unavailable. Rewind to a newer message, or fork from here instead.";
+    return translator.t("threads.actions.rewindUnavailable");
   }
-  return errorText(err, { fallback: ACTION_FAILURES[action] });
+  return errorText(err, { fallback: translator.t(ACTION_FAILURE_KEYS[action]) });
 }
 
 export function describeBackgroundActionError(
@@ -62,8 +73,11 @@ export function describeBackgroundActionError(
   threadName: string,
   message: string,
 ): string {
-  const headline = `Couldn't ${action} “${threadName}”`;
-  return message === ACTION_FAILURES[action] ? headline : `${headline}. ${message}`;
+  const translator = i18n();
+  const headline = translator.t(BACKGROUND_FAILURE_KEYS[action], { name: threadName });
+  return message === translator.t(ACTION_FAILURE_KEYS[action])
+    ? headline
+    : translator.t("threads.actions.backgroundFailedWithDetail", { headline, detail: message });
 }
 
 type InterruptingAction = "archive" | "reload";
@@ -129,14 +143,14 @@ export function rewindBlockedReason(
   turnActive: boolean,
   loadFailed: boolean,
 ): string | null {
-  if (connState !== "connected") return "Reconnect before rewinding";
-  if (loadFailed) return "Retry loading the thread before rewinding";
-  return turnActive ? "Stop the current turn before rewinding" : null;
+  if (connState !== "connected") return i18n().t("threads.actions.rewindBlocked.reconnect");
+  if (loadFailed) return i18n().t("threads.actions.rewindBlocked.retryLoad");
+  return turnActive ? i18n().t("threads.actions.rewindBlocked.stopTurn") : null;
 }
 
 export function forkBlockedReason(connState: DaemonConnState, streaming: boolean): string | null {
-  if (connState !== "connected") return "Reconnect before forking";
-  return streaming ? "Wait for this reply to finish before forking" : null;
+  if (connState !== "connected") return i18n().t("threads.actions.forkBlocked.reconnect");
+  return streaming ? i18n().t("threads.actions.forkBlocked.waitReply") : null;
 }
 
 export function resolveForkBoundary(item: TimelineItem): ForkBoundary | null {
@@ -150,7 +164,11 @@ export function prepareForkAttachment(
   attachment: ForkContextAttachment,
   threadTitle: string,
 ): ForkContextAttachment {
-  return { ...attachment, title: attachment.title?.trim() || `Forked from ${threadTitle}` };
+  return {
+    ...attachment,
+    title:
+      attachment.title?.trim() || i18n().t("threads.actions.forkedFrom", { title: threadTitle }),
+  };
 }
 
 export function replaceForkAttachment(
@@ -186,7 +204,7 @@ export function resolveForkLocation(
     const label =
       remoteLocation?.workspaceDirectory.split("/").filter(Boolean).at(-1) ||
       source.cwd.trim().split("/").filter(Boolean).at(-1) ||
-      "Remote location";
+      i18n().t("threads.actions.remoteLocation");
     return {
       kind: "workspace",
       workspaceId: source.workspaceId,

@@ -365,6 +365,7 @@ export interface PlainMessageArgs {
   "errors.edge.openLocalLaunchable": never;
   "errors.edge.openLocalMacosOnly": never;
   "errors.edge.openLocalPathNotAbsolute": never;
+  "errors.edge.openLocalStatus": { readonly status: string };
   "errors.edge.payloadTooLarge": never;
   "errors.edge.rangeNotSatisfiable": never;
   "errors.edge.remoteAccessFailed": never;
@@ -1890,13 +1891,53 @@ export interface PlainMessageArgs {
   "thread.worktreeSetup.run": never;
   "thread.worktreeSetup.running": never;
   "thread.worktreeSetup.showLog": never;
+  "threads.actions.backgroundFailed.archive": { readonly name: string };
+  "threads.actions.backgroundFailed.detach": { readonly name: string };
+  "threads.actions.backgroundFailed.fork": { readonly name: string };
+  "threads.actions.backgroundFailed.reload": { readonly name: string };
+  "threads.actions.backgroundFailedWithDetail": {
+    readonly detail: string;
+    readonly headline: string;
+  };
+  "threads.actions.failed.archive": never;
+  "threads.actions.failed.detach": never;
+  "threads.actions.failed.fork": never;
+  "threads.actions.failed.reload": never;
+  "threads.actions.failed.rewind": never;
+  "threads.actions.forkBlocked.reconnect": never;
+  "threads.actions.forkBlocked.waitReply": never;
+  "threads.actions.forkedFrom": { readonly title: string };
+  "threads.actions.messageWithAttachments": never;
+  "threads.actions.remoteLocation": never;
+  "threads.actions.rewindBlocked.reconnect": never;
+  "threads.actions.rewindBlocked.retryLoad": never;
+  "threads.actions.rewindBlocked.stopTurn": never;
+  "threads.actions.rewindUnavailable": never;
+  "threads.archive.emptyWorktreeFailed": never;
+  "threads.archive.emptyWorktreeFailedNamed": { readonly name: string };
   "threads.archiveWarning.agentsRunning": { readonly count: number };
   "threads.archiveWarning.directoryNotEmpty": { readonly count: number };
   "threads.archiveWarning.thisThreadRunning": never;
   "threads.archiveWarning.uncommittedChanges": { readonly count: number };
+  "threads.create.chooseDirectory": never;
+  "threads.create.chooseLocation": never;
+  "threads.create.chooseProject": never;
   "threads.documentTitle.app": never;
   "threads.documentTitle.newThread": never;
   "threads.documentTitle.thread": { readonly title: string };
+  "threads.draft.chooseHarness": never;
+  "threads.draft.chooseLocation": never;
+  "threads.draft.harnessModelsLoading": { readonly harness: string };
+  "threads.draft.harnessUnavailable": { readonly harness: string };
+  "threads.draft.locationUnavailable": never;
+  "threads.draft.locationUnavailableNamed": { readonly location: string };
+  "threads.draft.modelsLoading": never;
+  "threads.draft.selectedLocationUnavailable": never;
+  "threads.history.harnessUnavailable": { readonly harness: string };
+  "threads.history.loadSessionsFailed": { readonly harnesses: string };
+  "threads.history.noSavedSession": never;
+  "threads.history.resumeFailed": never;
+  "threads.history.untitledSession": never;
   "threads.link.archived": never;
   "threads.link.loading": never;
   "threads.link.statusWithContext": { readonly context: string; readonly status: string };
@@ -1907,7 +1948,10 @@ export interface PlainMessageArgs {
   "threads.messageVerb.finished": never;
   "threads.messageVerb.message": never;
   "threads.messageVerb.needsInput": never;
+  "threads.pending.newThread": never;
   "threads.sender.anotherThread": never;
+  "threads.signIn.noDirectory": never;
+  "threads.signIn.title": { readonly label: string };
   "threads.status.failed": never;
   "threads.status.finished": never;
   "threads.status.idle": never;
@@ -1920,6 +1964,12 @@ export interface PlainMessageArgs {
   "threads.statusSentence.needsInput": never;
   "threads.statusSentence.waiting": never;
   "threads.statusSentence.working": never;
+  "threads.subagent.loadFailed": never;
+  "threads.subagent.refreshFailed": never;
+  "threads.wake.labelCount": { readonly count: number };
+  "threads.wake.labelSingle": { readonly name: string };
+  "threads.wake.tooltipCount": { readonly count: number };
+  "threads.wake.tooltipSingle": { readonly name: string };
   "timeline.card.hideMessageFrom": { readonly sender: string };
   "timeline.card.peek": never;
   "timeline.card.peekTarget": { readonly label: string };
@@ -2504,8 +2554,12 @@ export interface PlainMessageArgs {
   "usage.unresolved.count": { readonly count: number };
   "usage.updated.age": { readonly age: string };
   "usage.updated.justNow": never;
+  "whatsNew.closeLabel": never;
+  "whatsNew.done": never;
+  "whatsNew.fullChangelog": never;
   "whatsNew.loadFailed": never;
   "whatsNew.loading": never;
+  "whatsNew.title": never;
 }
 
 export interface RichMessageSpec {

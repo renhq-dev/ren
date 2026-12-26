@@ -1,0 +1,512 @@
+{
+  "locale": "fr",
+  "terms": [
+    {
+      "source": "ren",
+      "target": "ren",
+      "doNotTranslate": true,
+      "notes": "Product name, always lowercase."
+    },
+    {
+      "source": "ren server",
+      "target": "ren server",
+      "doNotTranslate": true,
+      "notes": "The software running on a host; never daemon or web server."
+    },
+    {
+      "source": "ren client",
+      "target": "ren client",
+      "doNotTranslate": true,
+      "notes": "The Mac app, iOS/iPadOS app, PWA, or browser tab connecting to a host."
+    },
+    {
+      "source": "Git",
+      "target": "Git",
+      "doNotTranslate": true,
+      "notes": "Version control system brand name."
+    },
+    {
+      "source": "Tailscale",
+      "target": "Tailscale",
+      "doNotTranslate": true,
+      "notes": "Mesh VPN product name."
+    },
+    {
+      "source": "Claude Code",
+      "target": "Claude Code",
+      "doNotTranslate": true,
+      "notes": "Harness product name."
+    },
+    {
+      "source": "Codex",
+      "target": "Codex",
+      "doNotTranslate": true,
+      "notes": "Harness product name."
+    },
+    {
+      "source": "OpenCode",
+      "target": "OpenCode",
+      "doNotTranslate": true,
+      "notes": "Harness product name."
+    },
+    {
+      "source": "Antigravity",
+      "target": "Antigravity",
+      "doNotTranslate": true,
+      "notes": "Harness product name."
+    },
+    {
+      "source": "Paseo",
+      "target": "Paseo",
+      "doNotTranslate": true,
+      "notes": "Upstream daemon project name."
+    },
+    {
+      "source": "Apache License 2.0",
+      "target": "Apache License 2.0",
+      "doNotTranslate": true,
+      "notes": "Open-source license name."
+    },
+    {
+      "source": "TestFlight",
+      "target": "TestFlight",
+      "doNotTranslate": true,
+      "notes": "Apple beta distribution product name."
+    },
+    {
+      "source": "App Store",
+      "target": "App Store",
+      "doNotTranslate": true,
+      "notes": "Apple store product name."
+    },
+    {
+      "source": "CLI",
+      "target": "CLI",
+      "doNotTranslate": true,
+      "notes": "Command-line interface acronym."
+    },
+    {
+      "source": "API",
+      "target": "API",
+      "doNotTranslate": true,
+      "notes": "Application programming interface acronym."
+    },
+    {
+      "source": "URL",
+      "target": "URL",
+      "doNotTranslate": true,
+      "notes": "Uniform resource locator acronym."
+    },
+    {
+      "source": "HTTPS",
+      "target": "HTTPS",
+      "doNotTranslate": true,
+      "notes": "Hypertext transfer protocol secure acronym."
+    },
+    {
+      "source": "Left sidebar",
+      "target": "Barre latérale gauche",
+      "notes": "Left thread and navigation rail."
+    },
+    {
+      "source": "Right sidebar",
+      "target": "Barre latérale droite",
+      "notes": "Docked or popover thread inspector; never Details."
+    },
+    {
+      "source": "Stage",
+      "target": "Scène",
+      "notes": "Main thread canvas holding the timeline and composer."
+    },
+    {
+      "source": "Surface",
+      "target": "Surface",
+      "notes": "App appearance (Slate or Black); never Dark mode or Theme."
+    },
+    {
+      "source": "Quick switcher",
+      "target": "Sélecteur rapide",
+      "notes": "Global search, navigation, and action overlay (Cmd+K); never Command palette."
+    },
+    {
+      "source": "Peek",
+      "target": "Aperçu rapide",
+      "notes": "Floating preview of another thread without leaving the stage."
+    },
+    {
+      "source": "Thread",
+      "target": "Fil",
+      "notes": "Any navigable chat session in ren; never Agent or Conversation."
+    },
+    {
+      "source": "Session",
+      "target": "Session",
+      "notes": "External CLI session imported through Quick switcher; never a ren thread."
+    },
+    {
+      "source": "Subagent",
+      "target": "Sous-agent",
+      "notes": "Delegated worker spawned by a thread; never Child or Parent."
+    },
+    {
+      "source": "Completed",
+      "target": "Terminés",
+      "notes": "Collapsed subsection of completed/canceled/archived subagents; never Finished."
+    },
+    {
+      "source": "Thread actions",
+      "target": "Actions du fil",
+      "notes": "Action trigger and menu for thread operations."
+    },
+    {
+      "source": "Thread menu",
+      "target": "Menu du fil",
+      "notes": "Open menu surface for thread actions."
+    },
+    {
+      "source": "Draft",
+      "target": "Brouillon",
+      "notes": "Unsent text and choices in a composer."
+    },
+    {
+      "source": "Queue",
+      "target": "File d’attente",
+      "notes": "Messages waiting for the current turn to end."
+    },
+    {
+      "source": "Turn",
+      "target": "Tour",
+      "notes": "One user-to-assistant exchange in a thread."
+    },
+    {
+      "source": "Step",
+      "target": "Étape",
+      "notes": "Tool or reasoning work inside a turn."
+    },
+    {
+      "source": "Chapter",
+      "target": "Chapitre",
+      "notes": "Timeline boundary marker for a harness switch, compaction, or API key switch."
+    },
+    {
+      "source": "Prompt",
+      "target": "Demande",
+      "notes": "Interactive harness permission request or question card."
+    },
+    {
+      "source": "Approval",
+      "target": "Approbation",
+      "notes": "Permission approval request from a harness."
+    },
+    {
+      "source": "Prompt predictions",
+      "target": "Prédictions de message",
+      "notes": "Setting for inline suggested replies; never Autocomplete."
+    },
+    {
+      "source": "Suggested reply",
+      "target": "Réponse suggérée",
+      "notes": "Generated inline reply text; never Ghost text."
+    },
+    {
+      "source": "Accept suggestion",
+      "target": "Accepter la suggestion",
+      "notes": "Action accepting a suggested reply."
+    },
+    {
+      "source": "Dictation",
+      "target": "Dictée",
+      "notes": "Voice input feature (Voice dictation in Settings, Dictate in composer)."
+    },
+    {
+      "source": "Visual",
+      "target": "Visuel",
+      "notes": "Inline rendered HTML/SVG figure inside a reply."
+    },
+    {
+      "source": "Background",
+      "target": "Arrière-plan",
+      "notes": "A thread's work outside its turn: tasks, heartbeats, and pull request watches."
+    },
+    {
+      "source": "Pull request",
+      "target": "Pull request",
+      "notes": "Pull request in prose and labels; PR only in compact Git or watch badges."
+    },
+    {
+      "source": "Waiting on",
+      "target": "En attente de",
+      "notes": "Threads, subagents, and background work a waiting thread needs before continuing."
+    },
+    {
+      "source": "Harness",
+      "target": "Harness",
+      "notes": "Agent runtime or CLI such as Claude Code or Codex; never Provider."
+    },
+    {
+      "source": "Default account",
+      "target": "Compte par défaut",
+      "notes": "Primary built-in harness account; never Personal account."
+    },
+    {
+      "source": "Alternate account",
+      "target": "Compte secondaire",
+      "notes": "Additional account extending a parent harness; never Work or Extra account."
+    },
+    {
+      "source": "Model",
+      "target": "Modèle",
+      "notes": "Underlying LLM."
+    },
+    {
+      "source": "Reasoning",
+      "target": "Raisonnement",
+      "notes": "How much the model thinks first; never Effort."
+    },
+    {
+      "source": "Permissions",
+      "target": "Autorisations",
+      "notes": "What the harness may do without asking; never Mode or Permission mode."
+    },
+    {
+      "source": "Options",
+      "target": "Options",
+      "notes": "Extra harness settings; never Controls."
+    },
+    {
+      "source": "Profile",
+      "target": "Profil",
+      "notes": "Named bundle of harness, model, reasoning, permissions, options, notes, and instructions."
+    },
+    {
+      "source": "Usage",
+      "target": "Utilisation",
+      "notes": "Subscription quota meter."
+    },
+    {
+      "source": "API key",
+      "target": "Clé API",
+      "notes": "Pay-per-token fallback API key."
+    },
+    {
+      "source": "Host",
+      "target": "Hôte",
+      "notes": "Machine running ren server."
+    },
+    {
+      "source": "Primary host",
+      "target": "Hôte principal",
+      "notes": "Host serving the client directly; never This host."
+    },
+    {
+      "source": "Remote host",
+      "target": "Hôte distant",
+      "notes": "Host connected through the primary host; never Other host."
+    },
+    {
+      "source": "Remote access",
+      "target": "Accès à distance",
+      "notes": "Tailscale HTTPS access to the primary host from other devices."
+    },
+    {
+      "source": "Background service",
+      "target": "Service d’arrière-plan",
+      "notes": "Optional login service keeping ren server running; never daemon."
+    },
+    {
+      "source": "Folder",
+      "target": "Dossier",
+      "notes": "User sidebar group (Pinned, Folders, Inbox); distinct from filesystem Directory."
+    },
+    {
+      "source": "Project",
+      "target": "Projet",
+      "notes": "Registered Git repository or root directory."
+    },
+    {
+      "source": "Worktree",
+      "target": "Worktree",
+      "notes": "Isolated Git branch checkout; distinct from Directory and Folder."
+    },
+    {
+      "source": "Main checkout",
+      "target": "Checkout principal",
+      "notes": "Primary checkout of a Git project; never Workspace."
+    },
+    {
+      "source": "Directory",
+      "target": "Répertoire",
+      "notes": "Non-Git filesystem location; distinct from sidebar Folder and Worktree."
+    },
+    {
+      "source": "Path",
+      "target": "Chemin",
+      "notes": "Filesystem path shown or copied."
+    },
+    {
+      "source": "Changes",
+      "target": "Modifications",
+      "notes": "Uncommitted files and branch diffs in Git."
+    },
+    {
+      "source": "Files",
+      "target": "Fichiers",
+      "notes": "Read-only listing of a location's directory; never Browse or Explorer."
+    },
+    {
+      "source": "Media viewer",
+      "target": "Visionneuse multimédia",
+      "notes": "Lightbox inspecting images and video."
+    },
+    {
+      "source": "File preview",
+      "target": "Aperçu du fichier",
+      "notes": "Read-only viewer for code, text, and Markdown files."
+    },
+    {
+      "source": "Location",
+      "target": "Emplacement",
+      "notes": "Where a new thread runs (worktree, main checkout, or directory); never Workspace."
+    },
+    {
+      "source": "Skill",
+      "target": "Compétence",
+      "notes": "Composer slash entry and Settings Skills; never Command or Slash command."
+    },
+    {
+      "source": "Command",
+      "target": "Commande",
+      "notes": "Only what a shell or terminal runs; never used for a Skill."
+    },
+    {
+      "source": "Terminal",
+      "target": "Terminal",
+      "notes": "Live host shell; never PTY, Shell, or Console."
+    },
+    {
+      "source": "Schedule",
+      "target": "Planification",
+      "notes": "Recurring task starting a new thread each run; distinct from Heartbeat."
+    },
+    {
+      "source": "Heartbeat",
+      "target": "Heartbeat",
+      "notes": "Recurring wake-up of the same thread; distinct from Schedule."
+    },
+    {
+      "source": "Instructions",
+      "target": "Instructions",
+      "notes": "System text appended on thread open; never Rules or System prompt."
+    },
+    {
+      "source": "Archive",
+      "target": "Archiver",
+      "notes": "Archive a thread or worktree; distinct from Delete, Remove, Discard, Dismiss."
+    },
+    {
+      "source": "Restore",
+      "target": "Restaurer",
+      "notes": "Restore an archived thread or worktree."
+    },
+    {
+      "source": "Resume",
+      "target": "Reprendre",
+      "notes": "Resume an archived thread or paused schedule."
+    },
+    {
+      "source": "Import",
+      "target": "Importer",
+      "notes": "Import an external CLI session into ren."
+    },
+    {
+      "source": "Close",
+      "target": "Fermer",
+      "notes": "Close UI surfaces only; distinct from Dismiss."
+    },
+    {
+      "source": "Delete",
+      "target": "Supprimer",
+      "notes": "Permanent deletion; distinct from Remove, Archive, Discard, Dismiss."
+    },
+    {
+      "source": "Remove",
+      "target": "Retirer",
+      "notes": "Take something off a list without permanent deletion; distinct from Delete."
+    },
+    {
+      "source": "Discard",
+      "target": "Abandonner",
+      "notes": "Drop an unsent draft or dictation; distinct from Delete and Dismiss."
+    },
+    {
+      "source": "Dismiss",
+      "target": "Masquer",
+      "notes": "Hide a notice or suggestion; distinct from Close and Discard."
+    },
+    {
+      "source": "Create",
+      "target": "Créer",
+      "notes": "Make something new; distinct from Add."
+    },
+    {
+      "source": "Add",
+      "target": "Ajouter",
+      "notes": "Connect or attach something that already exists; distinct from Create."
+    },
+    {
+      "source": "Save",
+      "target": "Enregistrer",
+      "notes": "Commit edits."
+    },
+    {
+      "source": "Pause",
+      "target": "Mettre en pause",
+      "notes": "Pause a schedule."
+    },
+    {
+      "source": "Run now",
+      "target": "Exécuter maintenant",
+      "notes": "Trigger a schedule immediately."
+    },
+    {
+      "source": "Allow",
+      "target": "Autoriser",
+      "notes": "Approve a single permission prompt."
+    },
+    {
+      "source": "Always allow",
+      "target": "Toujours autoriser",
+      "notes": "Approve and persist a permission rule."
+    },
+    {
+      "source": "Deny",
+      "target": "Refuser",
+      "notes": "Reject a permission prompt."
+    },
+    {
+      "source": "Stop",
+      "target": "Arrêter",
+      "notes": "End running work or a turn."
+    },
+    {
+      "source": "Rewind",
+      "target": "Rembobiner",
+      "notes": "Roll back a thread conversation and/or files to an earlier turn."
+    },
+    {
+      "source": "Fork",
+      "target": "Dupliquer",
+      "notes": "Branch a new thread from an existing thread turn."
+    },
+    {
+      "source": "Reload",
+      "target": "Recharger",
+      "notes": "Reload a thread or app surface."
+    },
+    {
+      "source": "Detach",
+      "target": "Détacher",
+      "notes": "Disconnect a thread from its active harness runtime."
+    }
+  ]
+}

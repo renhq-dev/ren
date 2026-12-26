@@ -1,0 +1,127 @@
+{
+  "format.dateTime.short": "{date} {time}",
+  "format.git.changeTag.binary": "二進位",
+  "format.git.changeTag.deleted": "已刪除",
+  "format.git.changeTag.new": "新增",
+  "format.git.changeTag.renamed": "已重新命名",
+  "format.git.empty.againstBase": "與 {base} 相比無變更",
+  "format.git.empty.uncommitted": "沒有未提交的變更",
+  "format.git.fileCount": {
+    "plural": {
+      "other": "{count} 個檔案"
+    }
+  },
+  "format.git.loadError": "無法載入變更",
+  "format.git.note.binaryChanged": "二進位檔案已變更",
+  "format.git.note.deletedBinary": "已刪除的二進位檔案",
+  "format.git.note.deletedEmpty": "已刪除的空檔案",
+  "format.git.note.emptyNew": "空的新增檔案",
+  "format.git.note.newBinary": "新增二進位檔案",
+  "format.git.note.noLineChanges": "無行數變更",
+  "format.git.note.renamedFrom": "重新命名自 {path}",
+  "format.git.note.tooLarge": "差異過大，無法顯示",
+  "format.git.view.changedSince": "自 {base} 以來的所有變更",
+  "format.git.view.commits": "提交",
+  "format.git.view.uncommitted": "未提交",
+  "format.git.view.vsBase": "對比 {base}",
+  "format.harnessSwitch.aria": "從 {from} 切換至 {to}",
+  "format.harnessSwitch.itemsCarriedOver": {
+    "plural": {
+      "other": "已帶入 {count} 個項目"
+    }
+  },
+  "format.harnessSwitch.nothingCarriedOver": "未帶入任何內容",
+  "format.harnessSwitch.withModel": "{harness}，{model}",
+  "format.harnessSwitch.withTag": "{label}（{tag}）",
+  "format.relative.justNow": "剛剛",
+  "format.status.compacting": "正在壓縮上下文…",
+  "format.status.creatingWorktree": "正在建立工作樹…",
+  "format.status.ellipsis": "{label}…",
+  "format.status.starting": "正在啟動…",
+  "format.status.thinking": "思考中…",
+  "format.status.working": "處理中…",
+  "format.steps.cont.editedFile": "編輯了 {fileName}",
+  "format.steps.cont.editedFiles": {
+    "plural": {
+      "other": "編輯了 {count} 個檔案"
+    }
+  },
+  "format.steps.cont.fetchedPages": {
+    "plural": {
+      "other": "擷取了 {count} 個網頁"
+    }
+  },
+  "format.steps.cont.ranCommands": {
+    "plural": {
+      "other": "執行了 {count} 項指令"
+    }
+  },
+  "format.steps.cont.ranTests": "執行了測試",
+  "format.steps.cont.readFile": "讀取了 {fileName}",
+  "format.steps.cont.readFiles": {
+    "plural": {
+      "other": "讀取了 {count} 個檔案"
+    }
+  },
+  "format.steps.cont.searchedCodebase": "搜尋了程式碼庫",
+  "format.steps.cont.searchedWeb": "搜尋了網路",
+  "format.steps.cont.startedSubagents": {
+    "plural": {
+      "other": "啟動了 {count} 個子代理"
+    }
+  },
+  "format.steps.lead.editedFile": "編輯了 {fileName}",
+  "format.steps.lead.editedFiles": {
+    "plural": {
+      "other": "編輯了 {count} 個檔案"
+    }
+  },
+  "format.steps.lead.fetchedPages": {
+    "plural": {
+      "other": "擷取了 {count} 個網頁"
+    }
+  },
+  "format.steps.lead.ranCommands": {
+    "plural": {
+      "other": "執行了 {count} 項指令"
+    }
+  },
+  "format.steps.lead.ranTests": "執行了測試",
+  "format.steps.lead.readFile": "讀取了 {fileName}",
+  "format.steps.lead.readFiles": {
+    "plural": {
+      "other": "讀取了 {count} 個檔案"
+    }
+  },
+  "format.steps.lead.searchedCodebase": "搜尋了程式碼庫",
+  "format.steps.lead.searchedWeb": "搜尋了網路",
+  "format.steps.lead.startedSubagents": {
+    "plural": {
+      "other": "啟動了 {count} 個子代理"
+    }
+  },
+  "format.steps.pair": "{primary}，{secondary}",
+  "format.steps.secondaryHeader": "，{secondary}",
+  "format.steps.thoughts": {
+    "plural": {
+      "other": "{count} 次思考"
+    },
+    "allowMissingCount": true
+  },
+  "format.steps.thoughtsCount": {
+    "plural": {
+      "other": "{count} 次思考"
+    }
+  },
+  "format.steps.toolCalls": {
+    "plural": {
+      "other": "{count} 次工具呼叫"
+    }
+  },
+  "format.steps.tools": {
+    "plural": {
+      "other": "{count} 個工具"
+    }
+  },
+  "format.steps.toolsAndThoughts": "{tools}，{thoughts}"
+}

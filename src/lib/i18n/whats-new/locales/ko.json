@@ -1,0 +1,272 @@
+{
+  "version": "0.3.0",
+  "locale": "ko",
+  "sourceDigest": "e27950d379e62a7142cf9f63f5a7aaf71dd6db94703e4d740d16042a8cfa2d80",
+  "intro": [],
+  "groups": [
+    {
+      "id": "added",
+      "heading": "추가됨",
+      "items": [
+        {
+          "id": "added.black-surface-mode",
+          "title": [{ "kind": "text", "text": "Black 서피스 모드:" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "Slate와 새로운 순흑색 Black 다크 서피스 중 선택할 수 있으며, 레이어 계층 구조와 테마에 맞춰 적응하는 인라인 시각 자료를 새롭게 구성했습니다."
+              }
+            ]
+          ]
+        },
+        {
+          "id": "added.subagent-tree-and-unified-reading-navigation",
+          "title": [{ "kind": "text", "text": "서브에이전트 트리와 통합 읽기 탐색:" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "실행 중, 대기 중, 완료됨 상태의 서브에이전트(하네스 및 보관된 서브에이전트 포함)를 하나의 트리에서 살펴보고, 읽기 시트와 빠른 전환기에서 서브에이전트 간 이동하며, 스레드 제목 표시줄의 통합 뒤로 가기 알약 버튼으로 바로 돌아갈 수 있습니다."
+              }
+            ]
+          ]
+        },
+        {
+          "id": "added.what-s-new-dialog",
+          "title": [{ "kind": "text", "text": "새로운 기능 대화상자:" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "설정 › 정보 또는 왼쪽 사이드바 업데이트 알림에서 현재 실행 중인 버전의 릴리스 노트를 오프라인으로 읽을 수 있습니다."
+              }
+            ]
+          ]
+        },
+        {
+          "id": "added.git-file-tree-and-smart-diff-order",
+          "title": [{ "kind": "text", "text": "Git 파일 트리와 스마트 변경 정렬:" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "통합 보기 팝오버에서 변경 사항을 컴팩트 파일 트리나 평면 목록으로 탐색하고, 정렬 선택기에서 스마트 변경 정렬을 적용하며, 모바일에서는 스와이프 가능한 Git 스테퍼로 변경 사항을 넘겨 볼 수 있습니다."
+              }
+            ]
+          ]
+        },
+        {
+          "id": "added.archive-thread-shortcut",
+          "title": [{ "kind": "text", "text": "스레드 보관 단축키:" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "오버레이 상태를 존중하고 포커스 흐름을 유지하면서 키보드에서 현재 스레드를 바로 보관할 수 있습니다."
+              }
+            ]
+          ]
+        },
+        {
+          "id": "added.idle-main-checkout-auto-update",
+          "title": [{ "kind": "text", "text": "유휴 기본 체크아웃 자동 업데이트:" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "프로젝트의 마지막 활성 스레드가 유휴 상태가 되면 해당 프로젝트의 기본 체크아웃을 자동으로 업데이트합니다."
+              }
+            ]
+          ]
+        },
+        {
+          "id": "added.cli-forwarding",
+          "title": [{ "kind": "text", "text": "CLI 전달:" }],
+          "paragraphs": [
+            [
+              { "kind": "code", "text": "ren" },
+              { "kind": "text", "text": "을 통해 " },
+              { "kind": "code", "text": "ren-daemon" },
+              { "kind": "text", "text": " 하위 명령어를 직접 실행할 수 있습니다." }
+            ]
+          ]
+        },
+        {
+          "id": "added.unresolved-harness-diagnostics",
+          "title": [{ "kind": "text", "text": "미해결 하네스 진단:" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "해결되지 않은 하네스 문제를 사용량 팝오버에 바로 표시합니다."
+              }
+            ]
+          ]
+        },
+        {
+          "id": "added.drag-starting-threads",
+          "title": [{ "kind": "text", "text": "시작 중인 스레드 드래그:" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "아직 시작 중인 스레드도 왼쪽 사이드바에서 드래그해 정리할 수 있습니다."
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "changed",
+      "heading": "변경됨",
+      "items": [
+        {
+          "id": "changed.new-thread-experience",
+          "title": [{ "kind": "text", "text": "새 스레드 경험:" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "빈 화면의 기본 뷰로 중앙 정렬된 새 스레드 캔버스와 테두리 없는 위치 표시줄을 사용하며, 사이드바의 임시 초안 행과 수동적인 오른쪽 사이드바 섹션을 제거했습니다."
+              }
+            ]
+          ]
+        },
+        {
+          "id": "changed.media-tiles-and-unified-lightbox",
+          "title": [{ "kind": "text", "text": "미디어 타일과 통합 미디어 뷰어:" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "이미지와 동영상 첨부 타일의 스테이지 최대 크기를 표준화하고, iOS 트랙패드 확대/축소와 키보드 포커스 트랩을 지원하는 통합 라이트박스를 도입했습니다."
+              }
+            ]
+          ]
+        },
+        {
+          "id": "changed.three-tier-focus-ring-system-and-keyboard-ergonomics",
+          "title": [{ "kind": "text", "text": "3단계 포커스 링 시스템과 키보드 사용성:" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "인라인 컨트롤, 프레임 스크롤 창, 경계 스크롤 영역으로 나뉜 3단계 포커스 링 시스템, 목록과 메뉴의 로빙 tabindex, Enter 길게 누르기 방지, 복사 및 확인 실시간 안내, 클릭 통과 툴팁을 도입했습니다."
+              }
+            ]
+          ]
+        },
+        {
+          "id": "changed.quiet-permanent-copy-rail-and-refined-chrome",
+          "title": [{ "kind": "text", "text": "차분한 상시 복사 레일과 정교해진 UI:" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "호버 시 바뀌던 복사 버튼을 차분한 상시 레일로 대체하고, Slate 플로팅 글래스 입체감과 AA 컨트롤 대비를 다듬었으며, 모서리 아이콘 배지 통일, 에디토리얼 타임라인 오류 카드, 정교한 앱 타일 시작 화면을 적용했습니다."
+              }
+            ]
+          ]
+        },
+        {
+          "id": "changed.motion-and-rendering-performance",
+          "title": [{ "kind": "text", "text": "모션 및 렌더링 성능:" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "키보드로 여는 오버레이는 즉시 열리도록 하고 포인터 스프링을 다듬었으며, 타임라인·사이드바·입력창·팝오버 전반의 레이아웃 재계산을 줄이고 반응형 추적을 격리해 O(N) 전파를 제거했습니다."
+              }
+            ]
+          ]
+        },
+        {
+          "id": "changed.server-host-and-native-hardening",
+          "title": [{ "kind": "text", "text": "서버·호스트·네이티브 보안 강화:" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "타입이 지정된 엣지 라우트 보안 정책과 네이티브 명령어 맵을 적용하고, 저장된 스레드에 "
+              },
+              { "kind": "code", "text": "lastUsage" },
+              {
+                "kind": "text",
+                "text": "를 영구 저장하며, 호스트별 설정 소유권을 통합하고 더 엄격한 Rust/Clippy 린트와 포이즌 안전 잠금 및 ACL 동기화 테스트를 적용했습니다."
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fixed",
+      "heading": "수정됨",
+      "items": [
+        {
+          "id": "fixed.mid-send-disconnect-recovery",
+          "title": [{ "kind": "text", "text": "전송 중 연결 끊김 복구:" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "수신 확인, 대기열 툼스톤, 프로토콜 수준 거부 플래그를 사용해 연결이 끊긴 전송 중 메시지를 복구하여 실패한 전송이 잘못 확정되거나 재시도가 교착되지 않도록 했습니다."
+              }
+            ]
+          ]
+        },
+        {
+          "id": "fixed.subagent-and-timeline-continuity",
+          "title": [{ "kind": "text", "text": "서브에이전트 및 타임라인 연속성:" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "보관된 서브에이전트 아래 실패한 하네스 하위 항목을 계속 보고 이동할 수 있게 유지하고, 휠 소유자 잠금을 제거해 중첩된 도구 상세의 스크롤 연결을 매끄럽게 하며, 구분선 너머 할당량 연속성과 동영상 미리 보기 높이 깜빡임 및 여백 문제를 수정했습니다."
+              }
+            ]
+          ]
+        },
+        {
+          "id": "fixed.sidebar-and-host-config-reliability",
+          "title": [{ "kind": "text", "text": "사이드바 및 호스트 설정 안정성:" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "대상 폴더를 삭제해도 스레드 배치와 고정이 유지되도록 하고, 재연결 시 원격 호스트 설정 읽기를 재시도하며, 탭 간 임시 저장 폴더 정리 문제를 수정했습니다."
+              }
+            ]
+          ]
+        },
+        {
+          "id": "fixed.keyboard-ime-and-touch-polish",
+          "title": [{ "kind": "text", "text": "키보드·IME·터치 완성도:" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "비동기 전환, 대화상자, 확인 대기 버튼(한 번의 Escape로 모두 취소) 전반에서 포커스 연속성을 유지하고, IME 조합과 Enter 반복 입력을 보호하며, 모바일 분할 알약 버튼의 터치 영역이 겹치지 않고 전체 높이를 유지하도록 수정했습니다."
+              }
+            ]
+          ]
+        },
+        {
+          "id": "fixed.visuals-terminals-and-local-media",
+          "title": [{ "kind": "text", "text": "시각 자료·터미널·로컬 미디어:" }],
+          "paragraphs": [
+            [
+              {
+                "kind": "text",
+                "text": "재연결 시 터미널 색상 팔레트를 다시 동기화하고, 로컬 라이트박스 이미지 URL을 WebKit 썸네일 캐시에서 격리하며, 신뢰할 수 없는 Markdown data 속성을 제거하고 입력 중에도 프레임 텍스트 영역 스크롤 페이드가 동기화되도록 했습니다."
+              }
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "storeSummary": "추가됨\n- Black 서피스 모드: Slate와 새로운 순흑색 Black 서피스를 선택하고 테마에 적응하는 시각 자료를 확인할 수 있습니다.\n- 서브에이전트 트리와 통합 읽기 탐색: 실행 중·대기 중·완료됨 서브에이전트를 한 트리에서 보고 읽기 시트와 빠른 전환기에서 바로 이동할 수 있습니다.\n- 새로운 기능 대화상자: 설정 › 정보 또는 왼쪽 사이드바 알림에서 오프라인으로 릴리스 노트를 확인할 수 있습니다.\n- Git 파일 트리와 스마트 변경 정렬, 모바일 스와이프 Git 스테퍼를 추가했습니다.\n- 스레드 보관 단축키, 유휴 기본 체크아웃 자동 업데이트, 미해결 하네스 진단, 시작 중인 스레드 드래그를 지원합니다.\n\n변경됨\n- 새 스레드 경험, iOS 트랙패드 확대를 지원하는 통합 미디어 뷰어, 3단계 포커스 링과 키보드 사용성을 개선했습니다.\n- 차분한 상시 복사 레일, 렌더링 성능 최적화, 서버·호스트·네이티브 보안 강화를 적용했습니다.\n\n수정됨\n- 전송 중 연결 끊김 복구, 서브에이전트 및 타임라인 연속성, 사이드바·호스트 설정 안정성, 키보드·IME·터치 완성도, 터미널 및 로컬 미디어 문제를 수정했습니다."
+}

@@ -1,0 +1,98 @@
+{
+  "threads.actions.backgroundFailed.archive": "無法封存「{name}」",
+  "threads.actions.backgroundFailed.detach": "無法中斷「{name}」的連結",
+  "threads.actions.backgroundFailed.fork": "無法分岔「{name}」",
+  "threads.actions.backgroundFailed.reload": "無法重新載入「{name}」",
+  "threads.actions.backgroundFailedWithDetail": "{headline}。{detail}",
+  "threads.actions.failed.archive": "無法封存此討論串。",
+  "threads.actions.failed.detach": "無法中斷此討論串的連結。",
+  "threads.actions.failed.fork": "無法分岔此討論串。",
+  "threads.actions.failed.reload": "無法重新載入此討論串。",
+  "threads.actions.failed.rewind": "無法倒轉此討論串。",
+  "threads.actions.forkBlocked.reconnect": "分岔前請先重新連線",
+  "threads.actions.forkBlocked.waitReply": "分岔前請等待此回覆完成",
+  "threads.actions.forkedFrom": "分岔自 {title}",
+  "threads.actions.messageWithAttachments": "含附件的訊息",
+  "threads.actions.remoteLocation": "遠端位置",
+  "threads.actions.rewindBlocked.reconnect": "倒轉前請先重新連線",
+  "threads.actions.rewindBlocked.retryLoad": "倒轉前請重試載入討論串",
+  "threads.actions.rewindBlocked.stopTurn": "倒轉前請停止目前回合",
+  "threads.actions.rewindUnavailable": "先前的倒轉已使此訊息無法使用。請倒轉至較新的訊息，或改從此處分岔。",
+  "threads.archive.emptyWorktreeFailed": "無法封存空的工作樹",
+  "threads.archive.emptyWorktreeFailedNamed": "無法封存空的工作樹「{name}」",
+  "threads.archiveWarning.agentsRunning": {
+    "plural": {
+      "other": "仍有 {count} 個討論串在執行中，將會被停止。"
+    }
+  },
+  "threads.archiveWarning.directoryNotEmpty": {
+    "plural": {
+      "other": "其目錄中包含 {count} 個項目，將會被永久刪除。"
+    }
+  },
+  "threads.archiveWarning.thisThreadRunning": "此討論串仍在執行中，將會被停止。",
+  "threads.archiveWarning.uncommittedChanges": {
+    "plural": {
+      "other": "{count} 個檔案有未提交的變更，將會被刪除。"
+    }
+  },
+  "threads.create.chooseDirectory": "請選擇目錄。",
+  "threads.create.chooseLocation": "請選擇位置。",
+  "threads.create.chooseProject": "請為新工作樹選擇專案。",
+  "threads.documentTitle.app": "ren",
+  "threads.documentTitle.newThread": "新討論串 – ren",
+  "threads.documentTitle.thread": "{title} – ren",
+  "threads.draft.chooseHarness": "選擇執行器",
+  "threads.draft.chooseLocation": "選擇位置",
+  "threads.draft.harnessModelsLoading": "{harness} 模型仍在載入中。",
+  "threads.draft.harnessUnavailable": "{harness} 已無法使用。請選擇其他執行器。",
+  "threads.draft.locationUnavailable": "此位置已無法使用。請選擇其他位置。",
+  "threads.draft.locationUnavailableNamed": "{location} 已無法使用。請選擇其他位置。",
+  "threads.draft.modelsLoading": "執行器模型仍在載入中。",
+  "threads.draft.selectedLocationUnavailable": "所選位置已無法使用。請選擇位置。",
+  "threads.history.harnessUnavailable": "{harness} 無法使用",
+  "threads.history.loadSessionsFailed": "無法從 {harnesses} 載入工作階段。",
+  "threads.history.noSavedSession": "沒有可繼續的內容，未儲存工作階段",
+  "threads.history.resumeFailed": "無法繼續此討論串。",
+  "threads.history.untitledSession": "未命名工作階段",
+  "threads.link.archived": "已封存討論串",
+  "threads.link.loading": "正在載入討論串",
+  "threads.link.statusWithContext": "{status}，{context}",
+  "threads.link.unknown": "未知討論串",
+  "threads.messageVerb.canceled": "已取消",
+  "threads.messageVerb.closed": "已關閉",
+  "threads.messageVerb.errored": "發生錯誤",
+  "threads.messageVerb.finished": "已完成",
+  "threads.messageVerb.message": "傳送了訊息",
+  "threads.messageVerb.needsInput": "需要輸入",
+  "threads.pending.newThread": "新討論串",
+  "threads.sender.anotherThread": "另一個討論串",
+  "threads.signIn.noDirectory": "找不到可用於開始登入的目錄。",
+  "threads.signIn.title": "登入 {label}",
+  "threads.status.failed": "失敗",
+  "threads.status.finished": "已完成",
+  "threads.status.idle": "閒置",
+  "threads.status.needsInput": "需要輸入",
+  "threads.status.waiting": "等待中",
+  "threads.status.working": "執行中",
+  "threads.statusSentence.failed": "失敗",
+  "threads.statusSentence.finished": "已完成",
+  "threads.statusSentence.idle": "閒置",
+  "threads.statusSentence.needsInput": "需要輸入",
+  "threads.statusSentence.waiting": "等待中",
+  "threads.statusSentence.working": "執行中",
+  "threads.subagent.loadFailed": "無法載入此子代理。",
+  "threads.subagent.refreshFailed": "無法重新整理此子代理。",
+  "threads.wake.labelCount": {
+    "plural": {
+      "other": "喚醒 {count} 個討論串"
+    }
+  },
+  "threads.wake.labelSingle": "喚醒 {name}",
+  "threads.wake.tooltipCount": {
+    "plural": {
+      "other": "此處完成後，{count} 個討論串將收到回覆並開始新回合"
+    }
+  },
+  "threads.wake.tooltipSingle": "此處完成後，{name} 將收到回覆並開始新回合"
+}

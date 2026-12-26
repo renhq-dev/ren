@@ -2,6 +2,7 @@ import type { RenAgent } from "@ren/client";
 import { parseHostKey, toHostKey } from "../daemon/hostRef";
 import type { SidebarNode } from "../sidebar/sidebar";
 import { threadDisplayName } from "../daemon/threads";
+import { i18n } from "../i18n/runtime";
 
 export type SubscribingThread = Pick<RenAgent, "id" | "title" | "subscribedTo">;
 
@@ -51,13 +52,17 @@ export function resolveWakeTargets(
 
 export function describeWakePill(targets: readonly WakeTarget[]): WakePill | null {
   if (targets.length === 0) return null;
+  const translator = i18n();
   const single = targets.length === 1 ? (targets[0]?.name ?? null) : null;
-  const who = single ?? `${targets.length} threads`;
+  if (single !== null) {
+    return {
+      label: translator.t("threads.wake.labelSingle", { name: single }),
+      tooltip: translator.t("threads.wake.tooltipSingle", { name: single }),
+    };
+  }
   return {
-    label: `Wakes ${who}`,
-    tooltip: single
-      ? `When this finishes, ${single} gets the reply and starts a new turn`
-      : `When this finishes, ${who} get the reply and start a new turn`,
+    label: translator.t("threads.wake.labelCount", { count: targets.length }),
+    tooltip: translator.t("threads.wake.tooltipCount", { count: targets.length }),
   };
 }
 

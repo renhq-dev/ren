@@ -1,4 +1,8 @@
 {
+  "whatsNew.closeLabel": "Fermer Nouveautés",
+  "whatsNew.done": "Terminé",
+  "whatsNew.fullChangelog": "Journal complet",
+  "whatsNew.loadFailed": "Impossible de charger les notes de version",
   "whatsNew.loading": "Chargement des notes de version",
-  "whatsNew.loadFailed": "Impossible de charger les notes de version"
+  "whatsNew.title": "Nouveautés"
 }

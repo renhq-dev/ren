@@ -1,0 +1,512 @@
+{
+  "locale": "zh-Hant",
+  "terms": [
+    {
+      "source": "ren",
+      "target": "ren",
+      "doNotTranslate": true,
+      "notes": "Product name, always lowercase."
+    },
+    {
+      "source": "ren server",
+      "target": "ren server",
+      "doNotTranslate": true,
+      "notes": "The software running on a host; never daemon or web server."
+    },
+    {
+      "source": "ren client",
+      "target": "ren client",
+      "doNotTranslate": true,
+      "notes": "The Mac app, iOS/iPadOS app, PWA, or browser tab connecting to a host."
+    },
+    {
+      "source": "Git",
+      "target": "Git",
+      "doNotTranslate": true,
+      "notes": "Version control system brand name."
+    },
+    {
+      "source": "Tailscale",
+      "target": "Tailscale",
+      "doNotTranslate": true,
+      "notes": "Mesh VPN product name."
+    },
+    {
+      "source": "Claude Code",
+      "target": "Claude Code",
+      "doNotTranslate": true,
+      "notes": "Harness product name."
+    },
+    {
+      "source": "Codex",
+      "target": "Codex",
+      "doNotTranslate": true,
+      "notes": "Harness product name."
+    },
+    {
+      "source": "OpenCode",
+      "target": "OpenCode",
+      "doNotTranslate": true,
+      "notes": "Harness product name."
+    },
+    {
+      "source": "Antigravity",
+      "target": "Antigravity",
+      "doNotTranslate": true,
+      "notes": "Harness product name."
+    },
+    {
+      "source": "Paseo",
+      "target": "Paseo",
+      "doNotTranslate": true,
+      "notes": "Upstream daemon project name."
+    },
+    {
+      "source": "Apache License 2.0",
+      "target": "Apache License 2.0",
+      "doNotTranslate": true,
+      "notes": "Open-source license name."
+    },
+    {
+      "source": "TestFlight",
+      "target": "TestFlight",
+      "doNotTranslate": true,
+      "notes": "Apple beta distribution product name."
+    },
+    {
+      "source": "App Store",
+      "target": "App Store",
+      "doNotTranslate": true,
+      "notes": "Apple store product name."
+    },
+    {
+      "source": "CLI",
+      "target": "CLI",
+      "doNotTranslate": true,
+      "notes": "Command-line interface acronym."
+    },
+    {
+      "source": "API",
+      "target": "API",
+      "doNotTranslate": true,
+      "notes": "Application programming interface acronym."
+    },
+    {
+      "source": "URL",
+      "target": "URL",
+      "doNotTranslate": true,
+      "notes": "Uniform resource locator acronym."
+    },
+    {
+      "source": "HTTPS",
+      "target": "HTTPS",
+      "doNotTranslate": true,
+      "notes": "Hypertext transfer protocol secure acronym."
+    },
+    {
+      "source": "Left sidebar",
+      "target": "左側邊欄",
+      "notes": "Left thread and navigation rail."
+    },
+    {
+      "source": "Right sidebar",
+      "target": "右側邊欄",
+      "notes": "Docked or popover thread inspector; never Details."
+    },
+    {
+      "source": "Stage",
+      "target": "主畫布",
+      "notes": "Main thread canvas holding the timeline and composer."
+    },
+    {
+      "source": "Surface",
+      "target": "介面外觀",
+      "notes": "App appearance (Slate or Black); never Dark mode or Theme."
+    },
+    {
+      "source": "Quick switcher",
+      "target": "快速切換器",
+      "notes": "Global search, navigation, and action overlay (Cmd+K); never Command palette."
+    },
+    {
+      "source": "Peek",
+      "target": "快速檢視",
+      "notes": "Floating preview of another thread without leaving the stage."
+    },
+    {
+      "source": "Thread",
+      "target": "討論串",
+      "notes": "Any navigable chat session in ren; never Agent or Conversation."
+    },
+    {
+      "source": "Session",
+      "target": "工作階段",
+      "notes": "External CLI session imported through Quick switcher; never a ren thread."
+    },
+    {
+      "source": "Subagent",
+      "target": "子代理",
+      "notes": "Delegated worker spawned by a thread; never Child or Parent."
+    },
+    {
+      "source": "Completed",
+      "target": "已完成",
+      "notes": "Collapsed subsection of completed/canceled/archived subagents; never Finished."
+    },
+    {
+      "source": "Thread actions",
+      "target": "討論串操作",
+      "notes": "Action trigger and menu for thread operations."
+    },
+    {
+      "source": "Thread menu",
+      "target": "討論串選單",
+      "notes": "Open menu surface for thread actions."
+    },
+    {
+      "source": "Draft",
+      "target": "草稿",
+      "notes": "Unsent text and choices in a composer."
+    },
+    {
+      "source": "Queue",
+      "target": "佇列",
+      "notes": "Messages waiting for the current turn to end."
+    },
+    {
+      "source": "Turn",
+      "target": "回合",
+      "notes": "One user-to-assistant exchange in a thread."
+    },
+    {
+      "source": "Step",
+      "target": "步驟",
+      "notes": "Tool or reasoning work inside a turn."
+    },
+    {
+      "source": "Chapter",
+      "target": "章節",
+      "notes": "Timeline boundary marker for a harness switch, compaction, or API key switch."
+    },
+    {
+      "source": "Prompt",
+      "target": "提示",
+      "notes": "Interactive harness permission request or question card."
+    },
+    {
+      "source": "Approval",
+      "target": "核准",
+      "notes": "Permission approval request from a harness."
+    },
+    {
+      "source": "Prompt predictions",
+      "target": "輸入預測",
+      "notes": "Setting for inline suggested replies; never Autocomplete."
+    },
+    {
+      "source": "Suggested reply",
+      "target": "建議回覆",
+      "notes": "Generated inline reply text; never Ghost text."
+    },
+    {
+      "source": "Accept suggestion",
+      "target": "套用建議",
+      "notes": "Action accepting a suggested reply."
+    },
+    {
+      "source": "Dictation",
+      "target": "聽寫",
+      "notes": "Voice input feature (Voice dictation in Settings, Dictate in composer)."
+    },
+    {
+      "source": "Visual",
+      "target": "視覺化圖表",
+      "notes": "Inline rendered HTML/SVG figure inside a reply."
+    },
+    {
+      "source": "Background",
+      "target": "背景工作",
+      "notes": "A thread's work outside its turn: tasks, heartbeats, and pull request watches."
+    },
+    {
+      "source": "Pull request",
+      "target": "提取要求",
+      "notes": "Pull request in prose and labels; PR only in compact Git or watch badges."
+    },
+    {
+      "source": "Waiting on",
+      "target": "等待中",
+      "notes": "Threads, subagents, and background work a waiting thread needs before continuing."
+    },
+    {
+      "source": "Harness",
+      "target": "執行器",
+      "notes": "Agent runtime or CLI such as Claude Code or Codex; never Provider."
+    },
+    {
+      "source": "Default account",
+      "target": "預設帳號",
+      "notes": "Primary built-in harness account; never Personal account."
+    },
+    {
+      "source": "Alternate account",
+      "target": "備用帳號",
+      "notes": "Additional account extending a parent harness; never Work or Extra account."
+    },
+    {
+      "source": "Model",
+      "target": "模型",
+      "notes": "Underlying LLM."
+    },
+    {
+      "source": "Reasoning",
+      "target": "推理",
+      "notes": "How much the model thinks first; never Effort."
+    },
+    {
+      "source": "Permissions",
+      "target": "權限",
+      "notes": "What the harness may do without asking; never Mode or Permission mode."
+    },
+    {
+      "source": "Options",
+      "target": "選項",
+      "notes": "Extra harness settings; never Controls."
+    },
+    {
+      "source": "Profile",
+      "target": "設定檔",
+      "notes": "Named bundle of harness, model, reasoning, permissions, options, notes, and instructions."
+    },
+    {
+      "source": "Usage",
+      "target": "使用量",
+      "notes": "Subscription quota meter."
+    },
+    {
+      "source": "API key",
+      "target": "API 金鑰",
+      "notes": "Pay-per-token fallback API key."
+    },
+    {
+      "source": "Host",
+      "target": "主機",
+      "notes": "Machine running ren server."
+    },
+    {
+      "source": "Primary host",
+      "target": "主要主機",
+      "notes": "Host serving the client directly; never This host."
+    },
+    {
+      "source": "Remote host",
+      "target": "遠端主機",
+      "notes": "Host connected through the primary host; never Other host."
+    },
+    {
+      "source": "Remote access",
+      "target": "遠端存取",
+      "notes": "Tailscale HTTPS access to the primary host from other devices."
+    },
+    {
+      "source": "Background service",
+      "target": "背景服務",
+      "notes": "Optional login service keeping ren server running; never daemon."
+    },
+    {
+      "source": "Folder",
+      "target": "資料夾",
+      "notes": "User sidebar group (Pinned, Folders, Inbox); distinct from filesystem Directory."
+    },
+    {
+      "source": "Project",
+      "target": "專案",
+      "notes": "Registered Git repository or root directory."
+    },
+    {
+      "source": "Worktree",
+      "target": "工作樹",
+      "notes": "Isolated Git branch checkout; distinct from Directory and Folder."
+    },
+    {
+      "source": "Main checkout",
+      "target": "主簽出",
+      "notes": "Primary checkout of a Git project; never Workspace."
+    },
+    {
+      "source": "Directory",
+      "target": "目錄",
+      "notes": "Non-Git filesystem location; distinct from sidebar Folder and Worktree."
+    },
+    {
+      "source": "Path",
+      "target": "路徑",
+      "notes": "Filesystem path shown or copied."
+    },
+    {
+      "source": "Changes",
+      "target": "變更",
+      "notes": "Uncommitted files and branch diffs in Git."
+    },
+    {
+      "source": "Files",
+      "target": "檔案",
+      "notes": "Read-only listing of a location's directory; never Browse or Explorer."
+    },
+    {
+      "source": "Media viewer",
+      "target": "媒體檢視器",
+      "notes": "Lightbox inspecting images and video."
+    },
+    {
+      "source": "File preview",
+      "target": "檔案預覽",
+      "notes": "Read-only viewer for code, text, and Markdown files."
+    },
+    {
+      "source": "Location",
+      "target": "位置",
+      "notes": "Where a new thread runs (worktree, main checkout, or directory); never Workspace."
+    },
+    {
+      "source": "Skill",
+      "target": "技能",
+      "notes": "Composer slash entry and Settings Skills; never Command or Slash command."
+    },
+    {
+      "source": "Command",
+      "target": "指令",
+      "notes": "Only what a shell or terminal runs; never used for a Skill."
+    },
+    {
+      "source": "Terminal",
+      "target": "終端機",
+      "notes": "Live host shell; never PTY, Shell, or Console."
+    },
+    {
+      "source": "Schedule",
+      "target": "排程",
+      "notes": "Recurring task starting a new thread each run; distinct from Heartbeat."
+    },
+    {
+      "source": "Heartbeat",
+      "target": "心跳",
+      "notes": "Recurring wake-up of the same thread; distinct from Schedule."
+    },
+    {
+      "source": "Instructions",
+      "target": "指示",
+      "notes": "System text appended on thread open; never Rules or System prompt."
+    },
+    {
+      "source": "Archive",
+      "target": "封存",
+      "notes": "Archive a thread or worktree; distinct from Delete, Remove, Discard, Dismiss."
+    },
+    {
+      "source": "Restore",
+      "target": "還原",
+      "notes": "Restore an archived thread or worktree."
+    },
+    {
+      "source": "Resume",
+      "target": "繼續",
+      "notes": "Resume an archived thread or paused schedule."
+    },
+    {
+      "source": "Import",
+      "target": "匯入",
+      "notes": "Import an external CLI session into ren."
+    },
+    {
+      "source": "Close",
+      "target": "關閉",
+      "notes": "Close UI surfaces only; distinct from Dismiss."
+    },
+    {
+      "source": "Delete",
+      "target": "刪除",
+      "notes": "Permanent deletion; distinct from Remove, Archive, Discard, Dismiss."
+    },
+    {
+      "source": "Remove",
+      "target": "移除",
+      "notes": "Take something off a list without permanent deletion; distinct from Delete."
+    },
+    {
+      "source": "Discard",
+      "target": "捨棄",
+      "notes": "Drop an unsent draft or dictation; distinct from Delete and Dismiss."
+    },
+    {
+      "source": "Dismiss",
+      "target": "略過",
+      "notes": "Hide a notice or suggestion; distinct from Close and Discard."
+    },
+    {
+      "source": "Create",
+      "target": "建立",
+      "notes": "Make something new; distinct from Add."
+    },
+    {
+      "source": "Add",
+      "target": "新增",
+      "notes": "Connect or attach something that already exists; distinct from Create."
+    },
+    {
+      "source": "Save",
+      "target": "儲存",
+      "notes": "Commit edits."
+    },
+    {
+      "source": "Pause",
+      "target": "暫停",
+      "notes": "Pause a schedule."
+    },
+    {
+      "source": "Run now",
+      "target": "立即執行",
+      "notes": "Trigger a schedule immediately."
+    },
+    {
+      "source": "Allow",
+      "target": "允許",
+      "notes": "Approve a single permission prompt."
+    },
+    {
+      "source": "Always allow",
+      "target": "一律允許",
+      "notes": "Approve and persist a permission rule."
+    },
+    {
+      "source": "Deny",
+      "target": "拒絕",
+      "notes": "Reject a permission prompt."
+    },
+    {
+      "source": "Stop",
+      "target": "停止",
+      "notes": "End running work or a turn."
+    },
+    {
+      "source": "Rewind",
+      "target": "倒轉",
+      "notes": "Roll back a thread conversation and/or files to an earlier turn."
+    },
+    {
+      "source": "Fork",
+      "target": "分岔",
+      "notes": "Branch a new thread from an existing thread turn."
+    },
+    {
+      "source": "Reload",
+      "target": "重新載入",
+      "notes": "Reload a thread or app surface."
+    },
+    {
+      "source": "Detach",
+      "target": "中斷連結",
+      "notes": "Disconnect a thread from its active harness runtime."
+    }
+  ]
+}

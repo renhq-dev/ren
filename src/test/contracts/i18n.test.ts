@@ -1,9 +1,14 @@
-import { existsSync, readFileSync } from "node:fs";
+import crypto from "node:crypto";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parseSync } from "vite";
 import { describe, expect, it } from "vitest";
 import { checkGeneratedArtifacts, validateI18nCatalogs } from "../../../scripts/i18n/compile.mjs";
-import { validateWhatsNew } from "../../../scripts/i18n/whats-new.mjs";
+import {
+  ASC_MAX_CHARS,
+  parseEnglishWhatsNew,
+  validateWhatsNew,
+} from "../../../scripts/i18n/whats-new.mjs";
 import { SUPPORTED_LOCALES } from "../../lib/i18n/locales.ts";
 import { childNodes, isNode, type AstNode } from "../ast";
 import {
@@ -287,10 +292,260 @@ function inspectWhatsNewLoadersIsolation(code: string): string[] {
   return issues;
 }
 
+function canonicalizeJson(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalizeJson);
+  if (value !== null && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(record).sort((a, b) => a.localeCompare(b))) {
+      out[key] = canonicalizeJson(record[key]);
+    }
+    return out;
+  }
+  return value;
+}
+
+function sha256Canonical(value: unknown): string {
+  return crypto
+    .createHash("sha256")
+    .update(JSON.stringify(canonicalizeJson(value)))
+    .digest("hex");
+}
+
+function normalizeCatalogEntry(raw: unknown): unknown {
+  if (typeof raw === "string") return raw;
+  if (raw !== null && typeof raw === "object") {
+    const obj = raw as Record<string, unknown>;
+    if ("plural" in obj) {
+      return {
+        plural: canonicalizeJson(obj.plural),
+        ...(obj.allowMissingCount === true ? { allowMissingCount: true } : {}),
+      };
+    }
+    if ("message" in obj) {
+      return obj.rich === true ? { rich: true, message: obj.message } : obj.message;
+    }
+  }
+  return raw;
+}
+
+function normalizeDomainCatalog(filePath: string): Record<string, unknown> {
+  const raw = JSON.parse(readFileSync(filePath, "utf8")) as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(raw).sort((a, b) => a.localeCompare(b))) {
+    out[key] = normalizeCatalogEntry(raw[key]);
+  }
+  return out;
+}
+
+function findRuntimeReviewImports(dir: string, issues: string[]): void {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === "test" || entry.name === "review") continue;
+      findRuntimeReviewImports(full, issues);
+      continue;
+    }
+    if (!/\.(?:ts|tsx|js|mjs)$/.test(entry.name) || entry.name.endsWith(".test.ts")) continue;
+    const code = readFileSync(full, "utf8");
+    if (!code.includes("review/")) continue;
+    const rel = path.relative(ROOT, full);
+    const parsed = parseSync(rel, code, { lang: entry.name.endsWith(".tsx") ? "tsx" : "ts" });
+    for (const item of parsed.module.staticImports) {
+      if (item.moduleRequest.value.includes("review/")) {
+        issues.push(`${rel}: static import "${item.moduleRequest.value}"`);
+      }
+    }
+    for (const item of parsed.module.dynamicImports) {
+      const raw = code.slice(item.moduleRequest.start, item.moduleRequest.end).trim();
+      if (raw.includes("review/")) {
+        issues.push(`${rel}: dynamic import ${raw}`);
+      }
+    }
+  }
+}
+
 describe("i18n contracts", () => {
   it("validates all source catalogs and glossaries with zero errors", () => {
     const result = validateI18nCatalogs(ROOT);
     expect(result.errors).toEqual([]);
+
+    const enEntries = result.byLocale.get("en");
+    expect(enEntries).toBeDefined();
+    const expectedKeys = [...(enEntries?.keys() ?? [])].sort((a, b) => a.localeCompare(b));
+    expect(expectedKeys.length).toBeGreaterThan(0);
+
+    for (const locale of SUPPORTED_LOCALES) {
+      const localeKeys = [...(result.byLocale.get(locale)?.keys() ?? [])].sort((a, b) =>
+        a.localeCompare(b),
+      );
+      expect(localeKeys, `${locale} catalog key parity with en`).toEqual(expectedKeys);
+    }
+  });
+
+  it("keeps locked 9-locale glossaries complete, brand-safe, and authentic across zh-Hans vs zh-Hant", () => {
+    interface GlossaryFile {
+      locale: string;
+      terms: { source: string; target: string; doNotTranslate?: boolean; notes?: string }[];
+    }
+    const byLocale = new Map<string, GlossaryFile>();
+    for (const locale of SUPPORTED_LOCALES) {
+      const filePath = path.join(ROOT, "src/lib/i18n/glossaries", `${locale}.json`);
+      expect(existsSync(filePath), `glossary exists for ${locale}`).toBe(true);
+      byLocale.set(locale, JSON.parse(readFileSync(filePath, "utf8")) as GlossaryFile);
+    }
+
+    const enGlossary = byLocale.get("en")!;
+    const expectedSources = enGlossary.terms
+      .map((t) => t.source)
+      .sort((a, b) => a.localeCompare(b));
+    expect(expectedSources.length).toBeGreaterThanOrEqual(80);
+
+    for (const locale of SUPPORTED_LOCALES) {
+      const glossary = byLocale.get(locale)!;
+      expect(glossary.locale).toBe(locale);
+      const sources = glossary.terms.map((t) => t.source).sort((a, b) => a.localeCompare(b));
+      expect(sources, `${locale} glossary source terms match en`).toEqual(expectedSources);
+      for (const term of glossary.terms.filter((t) => t.doNotTranslate)) {
+        expect(term.target, `${locale} DNT term "${term.source}"`).toBe(term.source);
+      }
+    }
+
+    const zhHansMap = new Map(byLocale.get("zh-Hans")!.terms.map((t) => [t.source, t.target]));
+    const zhHantMap = new Map(byLocale.get("zh-Hant")!.terms.map((t) => [t.source, t.target]));
+    for (const key of [
+      "Thread",
+      "Harness",
+      "Project",
+      "Files",
+      "Terminal",
+      "Schedule",
+      "Profile",
+      "Queue",
+      "Archive",
+      "Dismiss",
+      "Folder",
+      "Main checkout",
+    ]) {
+      expect(zhHansMap.get(key), `zh-Hans vs zh-Hant distinction for "${key}"`).not.toBe(
+        zhHantMap.get(key),
+      );
+    }
+  });
+
+  it("validates localized What's new and App Store summaries across all 9 locales", () => {
+    const validation = validateWhatsNew({ rootDir: ROOT, allLocales: true });
+    expect(validation.errors).toEqual([]);
+    expect(validation.ok).toBe(true);
+
+    for (const locale of SUPPORTED_LOCALES) {
+      const ascText = validation.ascByLocale.get(locale) ?? "";
+      expect(ascText.trim().length, `${locale} ASC summary non-empty`).toBeGreaterThan(0);
+      expect(ascText.length, `${locale} ASC summary <= ${ASC_MAX_CHARS}`).toBeLessThanOrEqual(
+        ASC_MAX_CHARS,
+      );
+    }
+  });
+
+  it("binds translation review metadata to live source, translation, and glossary digests outside client bundles", () => {
+    interface ReviewEntry {
+      status: string;
+      sourceDigest: string;
+      translationDigest: string;
+      glossaryRevision: string;
+    }
+    interface ReviewManifest {
+      version: number;
+      locale: string;
+      glossaryRevision: string;
+      catalogs: Record<string, ReviewEntry>;
+      whatsNew: Record<string, ReviewEntry>;
+      native: { infoPlist: ReviewEntry };
+    }
+
+    const pkg = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")) as {
+      version: string;
+    };
+    const changelog = readFileSync(path.join(ROOT, "CHANGELOG.md"), "utf8");
+    const enWhatsNew = parseEnglishWhatsNew(changelog, pkg.version, { exact: true });
+    if (!enWhatsNew) throw new Error(`Missing English What's new for ${pkg.version}`);
+
+    const infoPlist = JSON.parse(
+      readFileSync(path.join(ROOT, "src/lib/i18n/native/infoPlist.json"), "utf8"),
+    ) as Record<string, Record<string, string>>;
+    const enNativeDigest = sha256Canonical(infoPlist.en);
+
+    const domains = readdirSync(path.join(ROOT, "src/lib/i18n/catalogs/en"))
+      .filter((name) => name.endsWith(".json"))
+      .sort((a, b) => a.localeCompare(b))
+      .map((name) => name.slice(0, -".json".length));
+
+    const enDomainDigests = Object.fromEntries(
+      domains.map((domain) => [
+        domain,
+        sha256Canonical(
+          normalizeDomainCatalog(path.join(ROOT, `src/lib/i18n/catalogs/en/${domain}.json`)),
+        ),
+      ]),
+    );
+
+    const validStatuses = new Set(["draft", "reviewed"]);
+    for (const locale of SUPPORTED_LOCALES) {
+      if (locale === "en") continue;
+      const reviewPath = path.join(ROOT, "src/lib/i18n/review", `${locale}.json`);
+      expect(existsSync(reviewPath), `review manifest exists for ${locale}`).toBe(true);
+      const manifest = JSON.parse(readFileSync(reviewPath, "utf8")) as ReviewManifest;
+      const glossary = JSON.parse(
+        readFileSync(path.join(ROOT, "src/lib/i18n/glossaries", `${locale}.json`), "utf8"),
+      );
+      const expectedGlossaryRev = sha256Canonical(glossary);
+
+      expect(manifest.version).toBe(1);
+      expect(manifest.locale).toBe(locale);
+      expect(manifest.glossaryRevision).toBe(expectedGlossaryRev);
+      expect(Object.keys(manifest.catalogs).sort((a, b) => a.localeCompare(b))).toEqual(domains);
+
+      for (const domain of domains) {
+        const entry = manifest.catalogs[domain];
+        if (!entry) throw new Error(`Missing review entry ${locale}.${domain}`);
+        expect(validStatuses.has(entry.status), `${locale}.${domain} status`).toBe(true);
+        expect(entry.sourceDigest, `${locale}.${domain} sourceDigest`).toBe(
+          enDomainDigests[domain],
+        );
+        expect(entry.translationDigest, `${locale}.${domain} translationDigest`).toBe(
+          sha256Canonical(
+            normalizeDomainCatalog(
+              path.join(ROOT, `src/lib/i18n/catalogs/${locale}/${domain}.json`),
+            ),
+          ),
+        );
+        expect(entry.glossaryRevision, `${locale}.${domain} glossaryRevision`).toBe(
+          expectedGlossaryRev,
+        );
+      }
+
+      const whatsNewEntry = manifest.whatsNew[enWhatsNew.version];
+      if (!whatsNewEntry) {
+        throw new Error(`Missing review entry ${locale} whatsNew.${enWhatsNew.version}`);
+      }
+      expect(validStatuses.has(whatsNewEntry.status)).toBe(true);
+      expect(whatsNewEntry.sourceDigest).toBe(enWhatsNew.sourceDigest);
+      const localeWhatsNew = JSON.parse(
+        readFileSync(path.join(ROOT, `src/lib/i18n/whats-new/locales/${locale}.json`), "utf8"),
+      );
+      expect(whatsNewEntry.translationDigest).toBe(sha256Canonical(localeWhatsNew));
+      expect(whatsNewEntry.glossaryRevision).toBe(expectedGlossaryRev);
+
+      const nativeEntry = manifest.native.infoPlist;
+      expect(validStatuses.has(nativeEntry.status)).toBe(true);
+      expect(nativeEntry.sourceDigest).toBe(enNativeDigest);
+      expect(nativeEntry.translationDigest).toBe(sha256Canonical(infoPlist[locale]));
+      expect(nativeEntry.glossaryRevision).toBe(expectedGlossaryRev);
+    }
+
+    const reviewImports: string[] = [];
+    findRuntimeReviewImports(path.join(ROOT, "src"), reviewImports);
+    expect(reviewImports).toEqual([]);
   });
 
   it("keeps checked-in generated i18n declarations and compiled catalogs in sync", async () => {

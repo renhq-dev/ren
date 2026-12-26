@@ -13,6 +13,7 @@ import type {
   RenDaemonClient,
 } from "../daemon/daemon";
 import type { HarnessSubagentSubscription } from "./harnessSubagents";
+import { i18n } from "../i18n/runtime";
 import {
   isToolRunning,
   toTimelineItem,
@@ -145,7 +146,9 @@ export function groupSubagentBlocks<T extends readonly TimelineBlock[]>(
 }
 
 function describeLoadError(loaded: boolean): string {
-  return loaded ? "Couldn't refresh this subagent." : "Couldn't load this subagent.";
+  return loaded
+    ? i18n().t("threads.subagent.refreshFailed")
+    : i18n().t("threads.subagent.loadFailed");
 }
 
 export function createSubagentTimelineLoader(options: {
@@ -364,7 +367,7 @@ export function createSubagentTimeline(options: {
     let currentLoader: SubagentTimelineLoader | null = createSubagentTimelineLoader({
       fetchPage: async (request) => {
         const client = options.client();
-        if (!client) throw new Error("Not connected");
+        if (!client) throw new Error(i18n().t("errors.common.notConnected"));
         return client.fetchProviderSubagentTimeline(threadId, id, request);
       },
       prepare: options.prepare,

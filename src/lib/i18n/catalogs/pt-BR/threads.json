@@ -1,0 +1,108 @@
+{
+  "threads.actions.backgroundFailed.archive": "Não foi possível arquivar “{name}”",
+  "threads.actions.backgroundFailed.detach": "Não foi possível desconectar “{name}”",
+  "threads.actions.backgroundFailed.fork": "Não foi possível bifurcar “{name}”",
+  "threads.actions.backgroundFailed.reload": "Não foi possível recarregar “{name}”",
+  "threads.actions.backgroundFailedWithDetail": "{headline}. {detail}",
+  "threads.actions.failed.archive": "Não foi possível arquivar esta thread.",
+  "threads.actions.failed.detach": "Não foi possível desconectar esta thread.",
+  "threads.actions.failed.fork": "Não foi possível bifurcar esta thread.",
+  "threads.actions.failed.reload": "Não foi possível recarregar esta thread.",
+  "threads.actions.failed.rewind": "Não foi possível retroceder esta thread.",
+  "threads.actions.forkBlocked.reconnect": "Reconecte antes de bifurcar",
+  "threads.actions.forkBlocked.waitReply": "Aguarde esta resposta terminar antes de bifurcar",
+  "threads.actions.forkedFrom": "Bifurcada de {title}",
+  "threads.actions.messageWithAttachments": "Mensagem com anexos",
+  "threads.actions.remoteLocation": "Local remoto",
+  "threads.actions.rewindBlocked.reconnect": "Reconecte antes de retroceder",
+  "threads.actions.rewindBlocked.retryLoad": "Tente carregar a thread novamente antes de retroceder",
+  "threads.actions.rewindBlocked.stopTurn": "Pare o turno atual antes de retroceder",
+  "threads.actions.rewindUnavailable": "Um retrocesso anterior tornou esta mensagem indisponível. Retroceda para uma mensagem mais recente ou bifurque a partir daqui.",
+  "threads.archive.emptyWorktreeFailed": "Não foi possível arquivar o worktree vazio",
+  "threads.archive.emptyWorktreeFailedNamed": "Não foi possível arquivar o worktree vazio “{name}”",
+  "threads.archiveWarning.agentsRunning": {
+    "plural": {
+      "one": "{count} thread ainda está em execução e será parada.",
+      "many": "{count} de threads ainda estão em execução e serão paradas.",
+      "other": "{count} threads ainda estão em execução e serão paradas."
+    }
+  },
+  "threads.archiveWarning.directoryNotEmpty": {
+    "plural": {
+      "one": "O diretório tem {count} item que será excluído permanentemente.",
+      "many": "O diretório tem {count} de itens que serão excluídos permanentemente.",
+      "other": "O diretório tem {count} itens que serão excluídos permanentemente."
+    }
+  },
+  "threads.archiveWarning.thisThreadRunning": "Esta thread ainda está em execução e será parada.",
+  "threads.archiveWarning.uncommittedChanges": {
+    "plural": {
+      "one": "{count} arquivo tem alterações não confirmadas que serão excluídas.",
+      "many": "{count} de arquivos têm alterações não confirmadas que serão excluídas.",
+      "other": "{count} arquivos têm alterações não confirmadas que serão excluídas."
+    }
+  },
+  "threads.create.chooseDirectory": "Escolha um diretório.",
+  "threads.create.chooseLocation": "Escolha um local.",
+  "threads.create.chooseProject": "Escolha um projeto para o novo worktree.",
+  "threads.documentTitle.app": "ren",
+  "threads.documentTitle.newThread": "Nova thread – ren",
+  "threads.documentTitle.thread": "{title} – ren",
+  "threads.draft.chooseHarness": "Escolher harness",
+  "threads.draft.chooseLocation": "Escolher local",
+  "threads.draft.harnessModelsLoading": "Os modelos de {harness} ainda estão carregando.",
+  "threads.draft.harnessUnavailable": "{harness} não está mais disponível. Escolha outro harness.",
+  "threads.draft.locationUnavailable": "Este local não está mais disponível. Escolha outro local.",
+  "threads.draft.locationUnavailableNamed": "{location} não está mais disponível. Escolha outro local.",
+  "threads.draft.modelsLoading": "Os modelos do harness ainda estão carregando.",
+  "threads.draft.selectedLocationUnavailable": "O local selecionado não está mais disponível. Escolha um local.",
+  "threads.history.harnessUnavailable": "{harness} não está disponível",
+  "threads.history.loadSessionsFailed": "Não foi possível carregar sessões de {harnesses}.",
+  "threads.history.noSavedSession": "Nada para retomar, nenhuma sessão foi salva",
+  "threads.history.resumeFailed": "Não foi possível retomar esta thread.",
+  "threads.history.untitledSession": "Sessão sem título",
+  "threads.link.archived": "Thread arquivada",
+  "threads.link.loading": "Carregando thread",
+  "threads.link.statusWithContext": "{status}, {context}",
+  "threads.link.unknown": "Thread desconhecida",
+  "threads.messageVerb.canceled": "foi cancelada",
+  "threads.messageVerb.closed": "foi fechada",
+  "threads.messageVerb.errored": "deu erro",
+  "threads.messageVerb.finished": "terminou",
+  "threads.messageVerb.message": "enviou uma mensagem",
+  "threads.messageVerb.needsInput": "aguarda entrada",
+  "threads.pending.newThread": "Nova thread",
+  "threads.sender.anotherThread": "Outra thread",
+  "threads.signIn.noDirectory": "Não foi possível encontrar um diretório para iniciar o login.",
+  "threads.signIn.title": "Entrar em {label}",
+  "threads.status.failed": "falhou",
+  "threads.status.finished": "concluída",
+  "threads.status.idle": "ociosa",
+  "threads.status.needsInput": "aguarda entrada",
+  "threads.status.waiting": "aguardando",
+  "threads.status.working": "em andamento",
+  "threads.statusSentence.failed": "Falhou",
+  "threads.statusSentence.finished": "Concluída",
+  "threads.statusSentence.idle": "Ociosa",
+  "threads.statusSentence.needsInput": "Aguarda entrada",
+  "threads.statusSentence.waiting": "Aguardando",
+  "threads.statusSentence.working": "Em andamento",
+  "threads.subagent.loadFailed": "Não foi possível carregar este subagente.",
+  "threads.subagent.refreshFailed": "Não foi possível atualizar este subagente.",
+  "threads.wake.labelCount": {
+    "plural": {
+      "one": "Acorda {count} thread",
+      "many": "Acorda {count} de threads",
+      "other": "Acorda {count} threads"
+    }
+  },
+  "threads.wake.labelSingle": "Acorda {name}",
+  "threads.wake.tooltipCount": {
+    "plural": {
+      "one": "Quando terminar, {count} thread recebe a resposta e inicia um novo turno",
+      "many": "Quando terminar, {count} de threads recebem a resposta e iniciam um novo turno",
+      "other": "Quando terminar, {count} threads recebem a resposta e iniciam um novo turno"
+    }
+  },
+  "threads.wake.tooltipSingle": "Quando terminar, {name} recebe a resposta e inicia um novo turno"
+}

@@ -1,4 +1,5 @@
 import { errorText } from "./errorText";
+import { i18n } from "./i18n/runtime";
 import { callEdgeRoute } from "./platform/edgeClient";
 import { localVideoUrl } from "./platform/edgeContract";
 import { isStandaloneDisplay } from "./platform/media";
@@ -224,6 +225,8 @@ export async function openLocalPath(
           error: raw,
         })
       : raw;
-    throw new Error(message || `Couldn't open (${res.status}).`);
+    throw new Error(
+      message || i18n().t("errors.edge.openLocalStatus", { status: String(res.status) }),
+    );
   }
 }

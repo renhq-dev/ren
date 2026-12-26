@@ -1,4 +1,8 @@
 {
+  "whatsNew.closeLabel": "Neuigkeiten schließen",
+  "whatsNew.done": "Fertig",
+  "whatsNew.fullChangelog": "Vollständiges Änderungsprotokoll",
+  "whatsNew.loadFailed": "Versionshinweise konnten nicht geladen werden",
   "whatsNew.loading": "Versionshinweise werden geladen",
-  "whatsNew.loadFailed": "Versionshinweise konnten nicht geladen werden"
+  "whatsNew.title": "Neuigkeiten"
 }

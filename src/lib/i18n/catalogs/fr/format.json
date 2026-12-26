@@ -1,0 +1,159 @@
+{
+  "format.dateTime.short": "{date}, {time}",
+  "format.git.changeTag.binary": "Binaire",
+  "format.git.changeTag.deleted": "Supprimé",
+  "format.git.changeTag.new": "Nouveau",
+  "format.git.changeTag.renamed": "Renommé",
+  "format.git.empty.againstBase": "Aucune modification par rapport à {base}",
+  "format.git.empty.uncommitted": "Aucune modification non validée",
+  "format.git.fileCount": {
+    "plural": {
+      "one": "{count} fichier",
+      "many": "{count} de fichiers",
+      "other": "{count} fichiers"
+    }
+  },
+  "format.git.loadError": "Impossible de charger les modifications",
+  "format.git.note.binaryChanged": "Fichier binaire modifié",
+  "format.git.note.deletedBinary": "Fichier binaire supprimé",
+  "format.git.note.deletedEmpty": "Fichier vide supprimé",
+  "format.git.note.emptyNew": "Nouveau fichier vide",
+  "format.git.note.newBinary": "Nouveau fichier binaire",
+  "format.git.note.noLineChanges": "Aucune ligne modifiée",
+  "format.git.note.renamedFrom": "Renommé depuis {path}",
+  "format.git.note.tooLarge": "Diff trop volumineux pour être affiché",
+  "format.git.view.changedSince": "Tout ce qui a changé depuis {base}",
+  "format.git.view.commits": "Commits",
+  "format.git.view.uncommitted": "Non validées",
+  "format.git.view.vsBase": "vs {base}",
+  "format.harnessSwitch.aria": "{from} vers {to}",
+  "format.harnessSwitch.itemsCarriedOver": {
+    "plural": {
+      "one": "{count} élément transféré",
+      "many": "{count} d’éléments transférés",
+      "other": "{count} éléments transférés"
+    }
+  },
+  "format.harnessSwitch.nothingCarriedOver": "Rien de transféré",
+  "format.harnessSwitch.withModel": "{harness}, {model}",
+  "format.harnessSwitch.withTag": "{label} ({tag})",
+  "format.relative.justNow": "à l’instant",
+  "format.status.compacting": "Compactage du contexte…",
+  "format.status.creatingWorktree": "Création du worktree…",
+  "format.status.ellipsis": "{label}…",
+  "format.status.starting": "Démarrage…",
+  "format.status.thinking": "Réflexion…",
+  "format.status.working": "En cours…",
+  "format.steps.cont.editedFile": "a modifié {fileName}",
+  "format.steps.cont.editedFiles": {
+    "plural": {
+      "one": "a modifié {count} fichier",
+      "many": "a modifié {count} de fichiers",
+      "other": "a modifié {count} fichiers"
+    }
+  },
+  "format.steps.cont.fetchedPages": {
+    "plural": {
+      "one": "a récupéré {count} page",
+      "many": "a récupéré {count} de pages",
+      "other": "a récupéré {count} pages"
+    }
+  },
+  "format.steps.cont.ranCommands": {
+    "plural": {
+      "one": "a exécuté {count} commande",
+      "many": "a exécuté {count} de commandes",
+      "other": "a exécuté {count} commandes"
+    }
+  },
+  "format.steps.cont.ranTests": "a exécuté les tests",
+  "format.steps.cont.readFile": "a lu {fileName}",
+  "format.steps.cont.readFiles": {
+    "plural": {
+      "one": "a lu {count} fichier",
+      "many": "a lu {count} de fichiers",
+      "other": "a lu {count} fichiers"
+    }
+  },
+  "format.steps.cont.searchedCodebase": "a parcouru le code",
+  "format.steps.cont.searchedWeb": "a recherché sur le web",
+  "format.steps.cont.startedSubagents": {
+    "plural": {
+      "one": "a lancé {count} sous-agent",
+      "many": "a lancé {count} de sous-agents",
+      "other": "a lancé {count} sous-agents"
+    }
+  },
+  "format.steps.lead.editedFile": "A modifié {fileName}",
+  "format.steps.lead.editedFiles": {
+    "plural": {
+      "one": "A modifié {count} fichier",
+      "many": "A modifié {count} de fichiers",
+      "other": "A modifié {count} fichiers"
+    }
+  },
+  "format.steps.lead.fetchedPages": {
+    "plural": {
+      "one": "A récupéré {count} page",
+      "many": "A récupéré {count} de pages",
+      "other": "A récupéré {count} pages"
+    }
+  },
+  "format.steps.lead.ranCommands": {
+    "plural": {
+      "one": "A exécuté {count} commande",
+      "many": "A exécuté {count} de commandes",
+      "other": "A exécuté {count} commandes"
+    }
+  },
+  "format.steps.lead.ranTests": "A exécuté les tests",
+  "format.steps.lead.readFile": "A lu {fileName}",
+  "format.steps.lead.readFiles": {
+    "plural": {
+      "one": "A lu {count} fichier",
+      "many": "A lu {count} de fichiers",
+      "other": "A lu {count} fichiers"
+    }
+  },
+  "format.steps.lead.searchedCodebase": "A parcouru le code",
+  "format.steps.lead.searchedWeb": "A recherché sur le web",
+  "format.steps.lead.startedSubagents": {
+    "plural": {
+      "one": "A lancé {count} sous-agent",
+      "many": "A lancé {count} de sous-agents",
+      "other": "A lancé {count} sous-agents"
+    }
+  },
+  "format.steps.pair": "{primary}, {secondary}",
+  "format.steps.secondaryHeader": ", {secondary}",
+  "format.steps.thoughts": {
+    "plural": {
+      "one": "{count} réflexion",
+      "many": "{count} de réflexions",
+      "other": "{count} réflexions"
+    },
+    "allowMissingCount": true
+  },
+  "format.steps.thoughtsCount": {
+    "plural": {
+      "one": "{count} réflexion",
+      "many": "{count} de réflexions",
+      "other": "{count} réflexions"
+    }
+  },
+  "format.steps.toolCalls": {
+    "plural": {
+      "one": "{count} appel d’outil",
+      "many": "{count} d’appels d’outils",
+      "other": "{count} appels d’outils"
+    }
+  },
+  "format.steps.tools": {
+    "plural": {
+      "one": "{count} outil",
+      "many": "{count} d’outils",
+      "other": "{count} outils"
+    }
+  },
+  "format.steps.toolsAndThoughts": "{tools}, {thoughts}"
+}

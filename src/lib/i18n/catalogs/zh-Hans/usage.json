@@ -1,0 +1,79 @@
+{
+  "usage.account.default": "默认",
+  "usage.apiKey.alreadyOnKey": "{harness} 已重新切换为 API 密钥。",
+  "usage.apiKey.alreadyOnSubscription": "{harness} 已重新切换回订阅。",
+  "usage.apiKey.backOnSubscription": "已切回订阅",
+  "usage.apiKey.continueFailed": "无法改用 API 密钥继续。",
+  "usage.apiKey.continuedOnKey": "已改用 API 密钥继续",
+  "usage.apiKey.ineligible.antigravity": "只有本地 Antigravity 线程可以改用 API 密钥继续。",
+  "usage.apiKey.ineligible.claude": "只有主主机默认 Claude Code 账号下的线程可以改用 API 密钥继续。",
+  "usage.apiKey.listHarnessThreadsFailed": "无法列出 {harness} 线程。{error}",
+  "usage.apiKey.listRestartFailed": "无法列出需要重启的线程。{error}",
+  "usage.apiKey.notConnected": "未连接到主主机。",
+  "usage.apiKey.onKey": "使用 API 密钥",
+  "usage.apiKey.onKeySince": "自 {time} 起使用 API 密钥",
+  "usage.apiKey.restartFailed.key": {
+    "plural": {
+      "other": "{count} 个线程未能使用 API 密钥重启。"
+    }
+  },
+  "usage.apiKey.restartFailed.subscription": {
+    "plural": {
+      "other": "{count} 个线程未能切回订阅重启。"
+    }
+  },
+  "usage.apiKey.restartFailedFallback": "无法重启这些线程。",
+  "usage.apiKey.restartsThreads": {
+    "plural": {
+      "other": "重启 {count} 个线程"
+    }
+  },
+  "usage.apiKey.restartsThreadsBusy": {
+    "plural": {
+      "other": "重启 {count} 个线程（{busy} 个运行中）"
+    }
+  },
+  "usage.apiKey.saveFirst": "请先保存 API 密钥。",
+  "usage.apiKey.switchBackFailed": "无法切回。",
+  "usage.apiKey.unreadableSettings": "主主机返回了 ren 无法读取的设置。",
+  "usage.apiKey.unreachable": "无法连接到主主机。",
+  "usage.apiKey.useKeyFailed": "无法使用 API 密钥。",
+  "usage.auth.verifyFailed": "无法验证登录状态。",
+  "usage.balance.remaining": "剩余 {amount}",
+  "usage.balance.remainingOfLimit": "剩余 {remaining} / {limit}",
+  "usage.balance.used": "已用 {amount}",
+  "usage.balance.usedOfLimit": "已用 {used} / {limit}",
+  "usage.duration.lessThanMinute": "<1 分钟",
+  "usage.pace.limitReached": "已达上限",
+  "usage.pace.runsOutIn": "预计 {duration} 后用尽",
+  "usage.problem.accessRejected": "访问被拒绝（{status}）",
+  "usage.problem.sessionExpired": "会话已过期",
+  "usage.reset.atTime": "{time} 重置",
+  "usage.reset.compactWeekdayTime": "{weekday} {time}",
+  "usage.reset.dateAtTime": "{date} {time} 重置",
+  "usage.reset.inDuration": "{duration} 后重置",
+  "usage.reset.phrase.atTime": "{time} 重置",
+  "usage.reset.phrase.dateAtTime": "{date} {time} 重置",
+  "usage.reset.phrase.weekdayAtTime": "{weekday} {time} 重置",
+  "usage.reset.soon": "即将重置",
+  "usage.reset.weekdayAtTime": "{weekday} {time} 重置",
+  "usage.sidebar.balanceDetail": "{source}，{label}（{value}）",
+  "usage.sidebar.onApiKey": "{labels} 正在使用 API 密钥",
+  "usage.sidebar.sourceWithQualifier": "{source}（{qualifier}）",
+  "usage.sidebar.tooltip": "用量：{details}",
+  "usage.sidebar.tooltipEmpty": "用量",
+  "usage.sidebar.tooltipWithError": "用量：{details}，刷新失败",
+  "usage.sidebar.windowDetail": "{source}，{window}（剩余 {percent}%）",
+  "usage.sidebar.windowDetailWithStatus": "{source}，{window}（剩余 {percent}%，{status}）",
+  "usage.store.loadFailed": "无法加载用量。",
+  "usage.store.refreshFailed": "无法刷新用量。",
+  "usage.turnFailure.defaultTitle": "轮次失败",
+  "usage.turnFailure.rateLimit": "已达到速率限制",
+  "usage.unresolved.count": {
+    "plural": {
+      "other": "{count} 个运行器无用量数据"
+    }
+  },
+  "usage.updated.age": "更新于 {age}",
+  "usage.updated.justNow": "刚刚"
+}

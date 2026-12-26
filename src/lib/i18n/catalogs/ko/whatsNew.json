@@ -1,4 +1,8 @@
 {
-  "whatsNew.loading": "릴리스 노트를 불러오는 중",
-  "whatsNew.loadFailed": "릴리스 노트를 불러오지 못했습니다"
+  "whatsNew.closeLabel": "새로운 기능 닫기",
+  "whatsNew.done": "완료",
+  "whatsNew.fullChangelog": "전체 변경 로그",
+  "whatsNew.loadFailed": "릴리스 노트를 불러올 수 없습니다",
+  "whatsNew.loading": "릴리스 노트 불러오는 중",
+  "whatsNew.title": "새로운 기능"
 }

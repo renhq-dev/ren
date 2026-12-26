@@ -39,7 +39,7 @@ import {
 import type { SkillEntry } from "../../lib/composer/skills";
 import {
   canRewindTurn,
-  EMPTY_MESSAGE_LABEL,
+  emptyMessageLabel,
   resolveForkBoundary,
   type ForkBoundary,
   type RewindMode,
@@ -251,7 +251,7 @@ function UserMessageRow(props: {
             </div>
           </Show>
           <Show when={isEmpty()}>
-            <span class={styles.userEmpty}>{EMPTY_MESSAGE_LABEL}</span>
+            <span class={styles.userEmpty}>{emptyMessageLabel()}</span>
           </Show>
         </div>
       </div>

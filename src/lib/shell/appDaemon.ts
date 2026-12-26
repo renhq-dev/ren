@@ -18,6 +18,7 @@ import {
   type RawId,
 } from "../daemon/hostRef";
 import { setRegisteredAlternateAccounts } from "../harnesses/accountRegistry";
+import { i18n } from "../i18n/runtime";
 import { parseAlternateAccounts, parseDisabledBaseHarnesses } from "../harnesses/harnessAccounts";
 import { buildWorktreeSource } from "../locations/worktreeOptions";
 import { requestArchiveConfirm } from "../threads/archiveConfirm";
@@ -112,11 +113,11 @@ export function createAppDaemon(options: AppDaemonOptions) {
 
   const createThread = async (threadOptions: CreateThreadOptions): Promise<void> => {
     const conn = base.activeConnection();
-    if (!conn) throw new Error("Not connected");
+    if (!conn) throw new Error(i18n().t("errors.common.notConnected"));
     const locationRef = threadOptions.locationId ? parseHostKey(threadOptions.locationId) : null;
     const targetHostId = base.remoteHostId(threadOptions.hostId ?? locationRef?.hostId ?? null);
     const peer = targetHostId ? base.hostPool.getChannel(targetHostId) : null;
-    if (targetHostId && !peer) throw new Error("Host is offline.");
+    if (targetHostId && !peer) throw new Error(i18n().t("errors.common.hostOffline"));
     const targetApi = peer ? peer.api : conn.api;
 
     const prompt = threadOptions.prompt?.trim() || undefined;
@@ -150,14 +151,14 @@ export function createAppDaemon(options: AppDaemonOptions) {
     };
 
     if (threadOptions.mode === "worktree") {
-      if (!threadOptions.projectId) throw new Error("Choose a project for the new worktree.");
+      if (!threadOptions.projectId) throw new Error(i18n().t("threads.create.chooseProject"));
       adoptCreatedLocation(
         await targetApi.workspaces.create({
           source: buildWorktreeSource(threadOptions.projectId, threadOptions.worktreeOptions),
         }),
       );
     } else if (threadOptions.mode === "directory") {
-      if (!threadOptions.directoryPath) throw new Error("Choose a directory.");
+      if (!threadOptions.directoryPath) throw new Error(i18n().t("threads.create.chooseDirectory"));
       adoptCreatedLocation(
         await targetApi.workspaces.create({
           source: {
@@ -169,7 +170,7 @@ export function createAppDaemon(options: AppDaemonOptions) {
       );
     }
 
-    if (!rawLocationId) throw new Error("Choose a location.");
+    if (!rawLocationId) throw new Error(i18n().t("threads.create.chooseLocation"));
     const created = await targetApi.workspaces.ref(rawLocationId).agents.create({
       agentId: threadOptions.rawThreadId,
       idempotencyKey: threadOptions.rawThreadId,
@@ -257,8 +258,8 @@ export function createAppDaemon(options: AppDaemonOptions) {
       .catch(() =>
         reportActionFailure(
           name
-            ? `Couldn't archive the empty worktree “${name}”`
-            : "Couldn't archive the empty worktree",
+            ? i18n().t("threads.archive.emptyWorktreeFailedNamed", { name })
+            : i18n().t("threads.archive.emptyWorktreeFailed"),
         ),
       )
       .finally(() => {
@@ -308,7 +309,7 @@ export function createAppDaemon(options: AppDaemonOptions) {
 
   const restoreWorktree = async (worktree: ArchivedWorktree): Promise<HostKey | null> => {
     const conn = base.activeConnection();
-    if (!conn) throw new Error("Not connected");
+    if (!conn) throw new Error(i18n().t("errors.common.notConnected"));
     const thread = await restoreArchivedWorktree(conn.daemon, worktree);
     if (thread) return adoptThread(conn.daemon, thread);
     await base.refreshThreads();
@@ -317,7 +318,7 @@ export function createAppDaemon(options: AppDaemonOptions) {
 
   const importSession = async (session: RecentSession): Promise<HostKey> => {
     const conn = base.activeConnection();
-    if (!conn) throw new Error("Not connected");
+    if (!conn) throw new Error(i18n().t("errors.common.notConnected"));
     return adoptThread(conn.daemon, await importRecentSession(conn.daemon, session));
   };
 

@@ -1,0 +1,89 @@
+{
+  "usage.account.default": "Par défaut",
+  "usage.apiKey.alreadyOnKey": "{harness} utilise déjà de nouveau la clé API.",
+  "usage.apiKey.alreadyOnSubscription": "{harness} utilise déjà de nouveau votre abonnement.",
+  "usage.apiKey.backOnSubscription": "Retour sur l’abonnement",
+  "usage.apiKey.continueFailed": "Impossible de continuer avec la clé API.",
+  "usage.apiKey.continuedOnKey": "Poursuivi avec la clé API",
+  "usage.apiKey.ineligible.antigravity": "Seuls les fils Antigravity locaux peuvent continuer avec la clé API.",
+  "usage.apiKey.ineligible.claude": "Seuls les fils du compte par défaut Claude Code sur l’hôte principal peuvent continuer avec la clé API.",
+  "usage.apiKey.listHarnessThreadsFailed": "Impossible de lister les fils {harness}. {error}",
+  "usage.apiKey.listRestartFailed": "Impossible de lister les fils à redémarrer. {error}",
+  "usage.apiKey.notConnected": "Non connecté à l’hôte principal.",
+  "usage.apiKey.onKey": "Sur clé API",
+  "usage.apiKey.onKeySince": "Sur clé API depuis {time}",
+  "usage.apiKey.restartFailed.key": {
+    "plural": {
+      "one": "{count} fil n’a pas pu redémarrer sur la clé API.",
+      "many": "{count} de fils n’ont pas pu redémarrer sur la clé API.",
+      "other": "{count} fils n’ont pas pu redémarrer sur la clé API."
+    }
+  },
+  "usage.apiKey.restartFailed.subscription": {
+    "plural": {
+      "one": "{count} fil n’a pas pu redémarrer sur votre abonnement.",
+      "many": "{count} de fils n’ont pas pu redémarrer sur votre abonnement.",
+      "other": "{count} fils n’ont pas pu redémarrer sur votre abonnement."
+    }
+  },
+  "usage.apiKey.restartFailedFallback": "Impossible de redémarrer les fils.",
+  "usage.apiKey.restartsThreads": {
+    "plural": {
+      "one": "Redémarre {count} fil",
+      "many": "Redémarre {count} de fils",
+      "other": "Redémarre {count} fils"
+    }
+  },
+  "usage.apiKey.restartsThreadsBusy": {
+    "plural": {
+      "one": "Redémarre {count} fil ({busy} en cours)",
+      "many": "Redémarre {count} de fils ({busy} en cours)",
+      "other": "Redémarre {count} fils ({busy} en cours)"
+    }
+  },
+  "usage.apiKey.saveFirst": "Enregistrez d’abord une clé API.",
+  "usage.apiKey.switchBackFailed": "Impossible de revenir en arrière.",
+  "usage.apiKey.unreadableSettings": "L’hôte principal a envoyé des réglages illisibles par ren.",
+  "usage.apiKey.unreachable": "Impossible de joindre l’hôte principal.",
+  "usage.apiKey.useKeyFailed": "Impossible d’utiliser la clé API.",
+  "usage.auth.verifyFailed": "Impossible de vérifier la connexion.",
+  "usage.balance.remaining": "{amount} restant",
+  "usage.balance.remainingOfLimit": "{remaining} / {limit} restant",
+  "usage.balance.used": "{amount} utilisé",
+  "usage.balance.usedOfLimit": "{used} / {limit} utilisé",
+  "usage.duration.lessThanMinute": "<1 min",
+  "usage.pace.limitReached": "Limite atteinte",
+  "usage.pace.runsOutIn": "Épuisé dans {duration}",
+  "usage.problem.accessRejected": "Accès refusé ({status})",
+  "usage.problem.sessionExpired": "Session expirée",
+  "usage.reset.atTime": "Réinitialisation à {time}",
+  "usage.reset.compactWeekdayTime": "{weekday} {time}",
+  "usage.reset.dateAtTime": "Réinitialisation le {date} à {time}",
+  "usage.reset.inDuration": "Réinitialisation dans {duration}",
+  "usage.reset.phrase.atTime": "réinitialisation à {time}",
+  "usage.reset.phrase.dateAtTime": "réinitialisation le {date} à {time}",
+  "usage.reset.phrase.weekdayAtTime": "réinitialisation {weekday} à {time}",
+  "usage.reset.soon": "Réinitialisation imminente",
+  "usage.reset.weekdayAtTime": "Réinitialisation {weekday} à {time}",
+  "usage.sidebar.balanceDetail": "{source}, {label} ({value})",
+  "usage.sidebar.onApiKey": "{labels} sur clé API",
+  "usage.sidebar.sourceWithQualifier": "{source} ({qualifier})",
+  "usage.sidebar.tooltip": "Utilisation : {details}",
+  "usage.sidebar.tooltipEmpty": "Utilisation",
+  "usage.sidebar.tooltipWithError": "Utilisation : {details}, échec de l’actualisation",
+  "usage.sidebar.windowDetail": "{source}, {window} ({percent} % restant)",
+  "usage.sidebar.windowDetailWithStatus": "{source}, {window} ({percent} % restant, {status})",
+  "usage.store.loadFailed": "Impossible de charger l’utilisation.",
+  "usage.store.refreshFailed": "Impossible d’actualiser l’utilisation.",
+  "usage.turnFailure.defaultTitle": "Échec du tour",
+  "usage.turnFailure.rateLimit": "Limite de débit atteinte",
+  "usage.unresolved.count": {
+    "plural": {
+      "one": "{count} harness sans utilisation",
+      "many": "{count} de harness sans utilisation",
+      "other": "{count} harness sans utilisation"
+    }
+  },
+  "usage.updated.age": "Mis à jour {age}",
+  "usage.updated.justNow": "À l’instant"
+}

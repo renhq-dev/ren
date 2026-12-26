@@ -1,4 +1,4 @@
-"NSCameraUsageDescription" = "ren uses the camera to capture photos and videos for composer attachments.";
-"NSMicrophoneUsageDescription" = "ren uses the microphone for voice dictation in the composer.";
-"NSPhotoLibraryAddUsageDescription" = "ren saves images and videos to your Photos library when you tap Save.";
-"NSLocalNetworkUsageDescription" = "ren connects to the ren server on your Mac over your local network or tailnet.";
+"NSCameraUsageDescription" = "O ren usa a câmera para tirar fotos e gravar vídeos como anexos nas mensagens.";
+"NSMicrophoneUsageDescription" = "O ren usa o microfone para o ditado por voz no campo de mensagem.";
+"NSPhotoLibraryAddUsageDescription" = "O ren salva imagens e vídeos na sua biblioteca do Fotos quando você toca em Salvar.";
+"NSLocalNetworkUsageDescription" = "O ren se conecta ao ren server no seu Mac pela sua rede local ou tailnet.";

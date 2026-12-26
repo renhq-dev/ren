@@ -1,0 +1,108 @@
+{
+  "threads.actions.backgroundFailed.archive": "Impossible d’archiver « {name} »",
+  "threads.actions.backgroundFailed.detach": "Impossible de détacher « {name} »",
+  "threads.actions.backgroundFailed.fork": "Impossible de dupliquer « {name} »",
+  "threads.actions.backgroundFailed.reload": "Impossible de recharger « {name} »",
+  "threads.actions.backgroundFailedWithDetail": "{headline}. {detail}",
+  "threads.actions.failed.archive": "Impossible d’archiver ce fil.",
+  "threads.actions.failed.detach": "Impossible de détacher ce fil.",
+  "threads.actions.failed.fork": "Impossible de dupliquer ce fil.",
+  "threads.actions.failed.reload": "Impossible de recharger ce fil.",
+  "threads.actions.failed.rewind": "Impossible de rembobiner ce fil.",
+  "threads.actions.forkBlocked.reconnect": "Reconnectez-vous avant de dupliquer",
+  "threads.actions.forkBlocked.waitReply": "Attendez la fin de cette réponse avant de dupliquer",
+  "threads.actions.forkedFrom": "Dupliqué depuis {title}",
+  "threads.actions.messageWithAttachments": "Message avec pièces jointes",
+  "threads.actions.remoteLocation": "Emplacement distant",
+  "threads.actions.rewindBlocked.reconnect": "Reconnectez-vous avant de rembobiner",
+  "threads.actions.rewindBlocked.retryLoad": "Rechargez le fil avant de rembobiner",
+  "threads.actions.rewindBlocked.stopTurn": "Arrêtez le tour en cours avant de rembobiner",
+  "threads.actions.rewindUnavailable": "Un rembobinage antérieur a rendu ce message indisponible. Rembobinez vers un message plus récent ou dupliquez à partir d’ici.",
+  "threads.archive.emptyWorktreeFailed": "Impossible d’archiver le worktree vide",
+  "threads.archive.emptyWorktreeFailedNamed": "Impossible d’archiver le worktree vide « {name} »",
+  "threads.archiveWarning.agentsRunning": {
+    "plural": {
+      "one": "{count} fil est encore en cours d’exécution et sera arrêté.",
+      "many": "{count} de fils sont encore en cours d’exécution et seront arrêtés.",
+      "other": "{count} fils sont encore en cours d’exécution et seront arrêtés."
+    }
+  },
+  "threads.archiveWarning.directoryNotEmpty": {
+    "plural": {
+      "one": "Son répertoire contient {count} élément qui sera supprimé définitivement.",
+      "many": "Son répertoire contient {count} d’éléments qui seront supprimés définitivement.",
+      "other": "Son répertoire contient {count} éléments qui seront supprimés définitivement."
+    }
+  },
+  "threads.archiveWarning.thisThreadRunning": "Ce fil est encore en cours d’exécution et sera arrêté.",
+  "threads.archiveWarning.uncommittedChanges": {
+    "plural": {
+      "one": "{count} fichier contient des modifications non validées qui seront supprimées.",
+      "many": "{count} de fichiers contiennent des modifications non validées qui seront supprimées.",
+      "other": "{count} fichiers contiennent des modifications non validées qui seront supprimées."
+    }
+  },
+  "threads.create.chooseDirectory": "Choisissez un répertoire.",
+  "threads.create.chooseLocation": "Choisissez un emplacement.",
+  "threads.create.chooseProject": "Choisissez un projet pour le nouveau worktree.",
+  "threads.documentTitle.app": "ren",
+  "threads.documentTitle.newThread": "Nouveau fil – ren",
+  "threads.documentTitle.thread": "{title} – ren",
+  "threads.draft.chooseHarness": "Choisir un harness",
+  "threads.draft.chooseLocation": "Choisir un emplacement",
+  "threads.draft.harnessModelsLoading": "Les modèles de {harness} sont encore en cours de chargement.",
+  "threads.draft.harnessUnavailable": "{harness} n’est plus disponible. Choisissez un autre harness.",
+  "threads.draft.locationUnavailable": "Cet emplacement n’est plus disponible. Choisissez un autre emplacement.",
+  "threads.draft.locationUnavailableNamed": "{location} n’est plus disponible. Choisissez un autre emplacement.",
+  "threads.draft.modelsLoading": "Les modèles du harness sont encore en cours de chargement.",
+  "threads.draft.selectedLocationUnavailable": "L’emplacement sélectionné n’est plus disponible. Choisissez un emplacement.",
+  "threads.history.harnessUnavailable": "{harness} n’est pas disponible",
+  "threads.history.loadSessionsFailed": "Impossible de charger les sessions depuis {harnesses}.",
+  "threads.history.noSavedSession": "Rien à reprendre, aucune session enregistrée",
+  "threads.history.resumeFailed": "Impossible de reprendre ce fil.",
+  "threads.history.untitledSession": "Session sans titre",
+  "threads.link.archived": "Fil archivé",
+  "threads.link.loading": "Chargement du fil",
+  "threads.link.statusWithContext": "{status}, {context}",
+  "threads.link.unknown": "Fil inconnu",
+  "threads.messageVerb.canceled": "a été annulé",
+  "threads.messageVerb.closed": "a fermé",
+  "threads.messageVerb.errored": "a échoué",
+  "threads.messageVerb.finished": "a terminé",
+  "threads.messageVerb.message": "a envoyé un message",
+  "threads.messageVerb.needsInput": "attend une réponse",
+  "threads.pending.newThread": "Nouveau fil",
+  "threads.sender.anotherThread": "Un autre fil",
+  "threads.signIn.noDirectory": "Impossible de trouver un répertoire pour démarrer la connexion.",
+  "threads.signIn.title": "Se connecter à {label}",
+  "threads.status.failed": "échec",
+  "threads.status.finished": "terminé",
+  "threads.status.idle": "inactif",
+  "threads.status.needsInput": "attend une réponse",
+  "threads.status.waiting": "en attente",
+  "threads.status.working": "en cours",
+  "threads.statusSentence.failed": "Échec",
+  "threads.statusSentence.finished": "Terminé",
+  "threads.statusSentence.idle": "Inactif",
+  "threads.statusSentence.needsInput": "Attend une réponse",
+  "threads.statusSentence.waiting": "En attente",
+  "threads.statusSentence.working": "En cours",
+  "threads.subagent.loadFailed": "Impossible de charger ce sous-agent.",
+  "threads.subagent.refreshFailed": "Impossible d’actualiser ce sous-agent.",
+  "threads.wake.labelCount": {
+    "plural": {
+      "one": "Réveille {count} fil",
+      "many": "Réveille {count} de fils",
+      "other": "Réveille {count} fils"
+    }
+  },
+  "threads.wake.labelSingle": "Réveille {name}",
+  "threads.wake.tooltipCount": {
+    "plural": {
+      "one": "Une fois terminé, {count} fil reçoit la réponse et démarre un nouveau tour",
+      "many": "Une fois terminé, {count} de fils reçoivent la réponse et démarrent un nouveau tour",
+      "other": "Une fois terminé, {count} fils reçoivent la réponse et démarrent un nouveau tour"
+    }
+  },
+  "threads.wake.tooltipSingle": "Une fois terminé, {name} reçoit la réponse et démarre un nouveau tour"
+}

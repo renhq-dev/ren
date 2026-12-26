@@ -3,6 +3,7 @@ import type { RenAgent, RenWorkspace } from "@ren/client";
 import { deriveProvisionalAgentTitle } from "@ren/protocol/agent-title-limits";
 import { hostIdFromKey } from "../daemon/hostRef";
 import { resolveParentHarness } from "../harnesses/models";
+import { i18n } from "../i18n/runtime";
 import type { OptimisticStore } from "../composer/optimistic";
 import type { SidebarState } from "../sidebar/sidebar";
 import type { DraftDetails } from "../locations/newThreadSidebar";
@@ -68,7 +69,7 @@ interface PendingThreadCreation {
 }
 
 export function derivePendingThreadTitle(prompt: string): string {
-  return deriveProvisionalAgentTitle(prompt) ?? "New thread";
+  return deriveProvisionalAgentTitle(prompt) ?? i18n().t("threads.pending.newThread");
 }
 
 export function buildPendingThreadPreview(input: PendingThreadInput): {

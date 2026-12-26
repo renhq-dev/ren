@@ -1,0 +1,127 @@
+{
+  "format.dateTime.short": "{date} {time}",
+  "format.git.changeTag.binary": "バイナリ",
+  "format.git.changeTag.deleted": "削除済み",
+  "format.git.changeTag.new": "新規",
+  "format.git.changeTag.renamed": "名前変更",
+  "format.git.empty.againstBase": "{base} との差分はありません",
+  "format.git.empty.uncommitted": "未コミットの変更はありません",
+  "format.git.fileCount": {
+    "plural": {
+      "other": "{count} 件のファイル"
+    }
+  },
+  "format.git.loadError": "変更を読み込めませんでした",
+  "format.git.note.binaryChanged": "バイナリファイルが変更されました",
+  "format.git.note.deletedBinary": "バイナリファイルが削除されました",
+  "format.git.note.deletedEmpty": "空のファイルが削除されました",
+  "format.git.note.emptyNew": "空の新規ファイル",
+  "format.git.note.newBinary": "新規バイナリファイル",
+  "format.git.note.noLineChanges": "行の変更はありません",
+  "format.git.note.renamedFrom": "{path} から名前変更",
+  "format.git.note.tooLarge": "差分が大きすぎるため表示できません",
+  "format.git.view.changedSince": "{base} 以降に変わったすべての変更",
+  "format.git.view.commits": "コミット",
+  "format.git.view.uncommitted": "未コミット",
+  "format.git.view.vsBase": "vs {base}",
+  "format.harnessSwitch.aria": "{from} から {to} へ",
+  "format.harnessSwitch.itemsCarriedOver": {
+    "plural": {
+      "other": "{count} 件の項目を引き継ぎました"
+    }
+  },
+  "format.harnessSwitch.nothingCarriedOver": "引き継いだ項目はありません",
+  "format.harnessSwitch.withModel": "{harness}、{model}",
+  "format.harnessSwitch.withTag": "{label}（{tag}）",
+  "format.relative.justNow": "たった今",
+  "format.status.compacting": "コンテキストを圧縮中…",
+  "format.status.creatingWorktree": "ワークツリーを作成中…",
+  "format.status.ellipsis": "{label}…",
+  "format.status.starting": "開始中…",
+  "format.status.thinking": "思考中…",
+  "format.status.working": "作業中…",
+  "format.steps.cont.editedFile": "{fileName} を編集",
+  "format.steps.cont.editedFiles": {
+    "plural": {
+      "other": "{count} 件のファイルを編集"
+    }
+  },
+  "format.steps.cont.fetchedPages": {
+    "plural": {
+      "other": "{count} 件のページを取得"
+    }
+  },
+  "format.steps.cont.ranCommands": {
+    "plural": {
+      "other": "{count} 件のコマンドを実行"
+    }
+  },
+  "format.steps.cont.ranTests": "テストを実行",
+  "format.steps.cont.readFile": "{fileName} を読み込み",
+  "format.steps.cont.readFiles": {
+    "plural": {
+      "other": "{count} 件のファイルを読み込み"
+    }
+  },
+  "format.steps.cont.searchedCodebase": "コードベースを検索",
+  "format.steps.cont.searchedWeb": "Web を検索",
+  "format.steps.cont.startedSubagents": {
+    "plural": {
+      "other": "{count} 件のサブエージェントを開始"
+    }
+  },
+  "format.steps.lead.editedFile": "{fileName} を編集",
+  "format.steps.lead.editedFiles": {
+    "plural": {
+      "other": "{count} 件のファイルを編集"
+    }
+  },
+  "format.steps.lead.fetchedPages": {
+    "plural": {
+      "other": "{count} 件のページを取得"
+    }
+  },
+  "format.steps.lead.ranCommands": {
+    "plural": {
+      "other": "{count} 件のコマンドを実行"
+    }
+  },
+  "format.steps.lead.ranTests": "テストを実行",
+  "format.steps.lead.readFile": "{fileName} を読み込み",
+  "format.steps.lead.readFiles": {
+    "plural": {
+      "other": "{count} 件のファイルを読み込み"
+    }
+  },
+  "format.steps.lead.searchedCodebase": "コードベースを検索",
+  "format.steps.lead.searchedWeb": "Web を検索",
+  "format.steps.lead.startedSubagents": {
+    "plural": {
+      "other": "{count} 件のサブエージェントを開始"
+    }
+  },
+  "format.steps.pair": "{primary}、{secondary}",
+  "format.steps.secondaryHeader": "、{secondary}",
+  "format.steps.thoughts": {
+    "plural": {
+      "other": "{count} 件の思考"
+    },
+    "allowMissingCount": true
+  },
+  "format.steps.thoughtsCount": {
+    "plural": {
+      "other": "{count} 件の思考"
+    }
+  },
+  "format.steps.toolCalls": {
+    "plural": {
+      "other": "{count} 件のツール呼び出し"
+    }
+  },
+  "format.steps.tools": {
+    "plural": {
+      "other": "{count} 件のツール"
+    }
+  },
+  "format.steps.toolsAndThoughts": "{tools}、{thoughts}"
+}

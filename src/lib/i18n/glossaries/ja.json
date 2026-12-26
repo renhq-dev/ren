@@ -1,0 +1,512 @@
+{
+  "locale": "ja",
+  "terms": [
+    {
+      "source": "ren",
+      "target": "ren",
+      "doNotTranslate": true,
+      "notes": "Product name, always lowercase."
+    },
+    {
+      "source": "ren server",
+      "target": "ren server",
+      "doNotTranslate": true,
+      "notes": "The software running on a host; never daemon or web server."
+    },
+    {
+      "source": "ren client",
+      "target": "ren client",
+      "doNotTranslate": true,
+      "notes": "The Mac app, iOS/iPadOS app, PWA, or browser tab connecting to a host."
+    },
+    {
+      "source": "Git",
+      "target": "Git",
+      "doNotTranslate": true,
+      "notes": "Version control system brand name."
+    },
+    {
+      "source": "Tailscale",
+      "target": "Tailscale",
+      "doNotTranslate": true,
+      "notes": "Mesh VPN product name."
+    },
+    {
+      "source": "Claude Code",
+      "target": "Claude Code",
+      "doNotTranslate": true,
+      "notes": "Harness product name."
+    },
+    {
+      "source": "Codex",
+      "target": "Codex",
+      "doNotTranslate": true,
+      "notes": "Harness product name."
+    },
+    {
+      "source": "OpenCode",
+      "target": "OpenCode",
+      "doNotTranslate": true,
+      "notes": "Harness product name."
+    },
+    {
+      "source": "Antigravity",
+      "target": "Antigravity",
+      "doNotTranslate": true,
+      "notes": "Harness product name."
+    },
+    {
+      "source": "Paseo",
+      "target": "Paseo",
+      "doNotTranslate": true,
+      "notes": "Upstream daemon project name."
+    },
+    {
+      "source": "Apache License 2.0",
+      "target": "Apache License 2.0",
+      "doNotTranslate": true,
+      "notes": "Open-source license name."
+    },
+    {
+      "source": "TestFlight",
+      "target": "TestFlight",
+      "doNotTranslate": true,
+      "notes": "Apple beta distribution product name."
+    },
+    {
+      "source": "App Store",
+      "target": "App Store",
+      "doNotTranslate": true,
+      "notes": "Apple store product name."
+    },
+    {
+      "source": "CLI",
+      "target": "CLI",
+      "doNotTranslate": true,
+      "notes": "Command-line interface acronym."
+    },
+    {
+      "source": "API",
+      "target": "API",
+      "doNotTranslate": true,
+      "notes": "Application programming interface acronym."
+    },
+    {
+      "source": "URL",
+      "target": "URL",
+      "doNotTranslate": true,
+      "notes": "Uniform resource locator acronym."
+    },
+    {
+      "source": "HTTPS",
+      "target": "HTTPS",
+      "doNotTranslate": true,
+      "notes": "Hypertext transfer protocol secure acronym."
+    },
+    {
+      "source": "Left sidebar",
+      "target": "左サイドバー",
+      "notes": "Left thread and navigation rail."
+    },
+    {
+      "source": "Right sidebar",
+      "target": "右サイドバー",
+      "notes": "Docked or popover thread inspector; never Details."
+    },
+    {
+      "source": "Stage",
+      "target": "ステージ",
+      "notes": "Main thread canvas holding the timeline and composer."
+    },
+    {
+      "source": "Surface",
+      "target": "サーフェス",
+      "notes": "App appearance (Slate or Black); never Dark mode or Theme."
+    },
+    {
+      "source": "Quick switcher",
+      "target": "クイックスイッチャー",
+      "notes": "Global search, navigation, and action overlay (Cmd+K); never Command palette."
+    },
+    {
+      "source": "Peek",
+      "target": "ピーク",
+      "notes": "Floating preview of another thread without leaving the stage."
+    },
+    {
+      "source": "Thread",
+      "target": "スレッド",
+      "notes": "Any navigable chat session in ren; never Agent or Conversation."
+    },
+    {
+      "source": "Session",
+      "target": "セッション",
+      "notes": "External CLI session imported through Quick switcher; never a ren thread."
+    },
+    {
+      "source": "Subagent",
+      "target": "サブエージェント",
+      "notes": "Delegated worker spawned by a thread; never Child or Parent."
+    },
+    {
+      "source": "Completed",
+      "target": "完了済み",
+      "notes": "Collapsed subsection of completed/canceled/archived subagents; never Finished."
+    },
+    {
+      "source": "Thread actions",
+      "target": "スレッド操作",
+      "notes": "Action trigger and menu for thread operations."
+    },
+    {
+      "source": "Thread menu",
+      "target": "スレッドメニュー",
+      "notes": "Open menu surface for thread actions."
+    },
+    {
+      "source": "Draft",
+      "target": "下書き",
+      "notes": "Unsent text and choices in a composer."
+    },
+    {
+      "source": "Queue",
+      "target": "キュー",
+      "notes": "Messages waiting for the current turn to end."
+    },
+    {
+      "source": "Turn",
+      "target": "ターン",
+      "notes": "One user-to-assistant exchange in a thread."
+    },
+    {
+      "source": "Step",
+      "target": "ステップ",
+      "notes": "Tool or reasoning work inside a turn."
+    },
+    {
+      "source": "Chapter",
+      "target": "チャプター",
+      "notes": "Timeline boundary marker for a harness switch, compaction, or API key switch."
+    },
+    {
+      "source": "Prompt",
+      "target": "プロンプト",
+      "notes": "Interactive harness permission request or question card."
+    },
+    {
+      "source": "Approval",
+      "target": "承認",
+      "notes": "Permission approval request from a harness."
+    },
+    {
+      "source": "Prompt predictions",
+      "target": "プロンプト予測",
+      "notes": "Setting for inline suggested replies; never Autocomplete."
+    },
+    {
+      "source": "Suggested reply",
+      "target": "返信候補",
+      "notes": "Generated inline reply text; never Ghost text."
+    },
+    {
+      "source": "Accept suggestion",
+      "target": "候補を採用",
+      "notes": "Action accepting a suggested reply."
+    },
+    {
+      "source": "Dictation",
+      "target": "音声入力",
+      "notes": "Voice input feature (Voice dictation in Settings, Dictate in composer)."
+    },
+    {
+      "source": "Visual",
+      "target": "ビジュアル",
+      "notes": "Inline rendered HTML/SVG figure inside a reply."
+    },
+    {
+      "source": "Background",
+      "target": "バックグラウンド",
+      "notes": "A thread's work outside its turn: tasks, heartbeats, and pull request watches."
+    },
+    {
+      "source": "Pull request",
+      "target": "プルリクエスト",
+      "notes": "Pull request in prose and labels; PR only in compact Git or watch badges."
+    },
+    {
+      "source": "Waiting on",
+      "target": "待機中",
+      "notes": "Threads, subagents, and background work a waiting thread needs before continuing."
+    },
+    {
+      "source": "Harness",
+      "target": "ハーネス",
+      "notes": "Agent runtime or CLI such as Claude Code or Codex; never Provider."
+    },
+    {
+      "source": "Default account",
+      "target": "デフォルトアカウント",
+      "notes": "Primary built-in harness account; never Personal account."
+    },
+    {
+      "source": "Alternate account",
+      "target": "サブアカウント",
+      "notes": "Additional account extending a parent harness; never Work or Extra account."
+    },
+    {
+      "source": "Model",
+      "target": "モデル",
+      "notes": "Underlying LLM."
+    },
+    {
+      "source": "Reasoning",
+      "target": "推論",
+      "notes": "How much the model thinks first; never Effort."
+    },
+    {
+      "source": "Permissions",
+      "target": "権限",
+      "notes": "What the harness may do without asking; never Mode or Permission mode."
+    },
+    {
+      "source": "Options",
+      "target": "オプション",
+      "notes": "Extra harness settings; never Controls."
+    },
+    {
+      "source": "Profile",
+      "target": "プロファイル",
+      "notes": "Named bundle of harness, model, reasoning, permissions, options, notes, and instructions."
+    },
+    {
+      "source": "Usage",
+      "target": "使用状況",
+      "notes": "Subscription quota meter."
+    },
+    {
+      "source": "API key",
+      "target": "API キー",
+      "notes": "Pay-per-token fallback API key."
+    },
+    {
+      "source": "Host",
+      "target": "ホスト",
+      "notes": "Machine running ren server."
+    },
+    {
+      "source": "Primary host",
+      "target": "プライマリホスト",
+      "notes": "Host serving the client directly; never This host."
+    },
+    {
+      "source": "Remote host",
+      "target": "リモートホスト",
+      "notes": "Host connected through the primary host; never Other host."
+    },
+    {
+      "source": "Remote access",
+      "target": "リモートアクセス",
+      "notes": "Tailscale HTTPS access to the primary host from other devices."
+    },
+    {
+      "source": "Background service",
+      "target": "バックグラウンドサービス",
+      "notes": "Optional login service keeping ren server running; never daemon."
+    },
+    {
+      "source": "Folder",
+      "target": "フォルダ",
+      "notes": "User sidebar group (Pinned, Folders, Inbox); distinct from filesystem Directory."
+    },
+    {
+      "source": "Project",
+      "target": "プロジェクト",
+      "notes": "Registered Git repository or root directory."
+    },
+    {
+      "source": "Worktree",
+      "target": "ワークツリー",
+      "notes": "Isolated Git branch checkout; distinct from Directory and Folder."
+    },
+    {
+      "source": "Main checkout",
+      "target": "メインチェックアウト",
+      "notes": "Primary checkout of a Git project; never Workspace."
+    },
+    {
+      "source": "Directory",
+      "target": "ディレクトリ",
+      "notes": "Non-Git filesystem location; distinct from sidebar Folder and Worktree."
+    },
+    {
+      "source": "Path",
+      "target": "パス",
+      "notes": "Filesystem path shown or copied."
+    },
+    {
+      "source": "Changes",
+      "target": "変更",
+      "notes": "Uncommitted files and branch diffs in Git."
+    },
+    {
+      "source": "Files",
+      "target": "ファイル",
+      "notes": "Read-only listing of a location's directory; never Browse or Explorer."
+    },
+    {
+      "source": "Media viewer",
+      "target": "メディアビューア",
+      "notes": "Lightbox inspecting images and video."
+    },
+    {
+      "source": "File preview",
+      "target": "ファイルプレビュー",
+      "notes": "Read-only viewer for code, text, and Markdown files."
+    },
+    {
+      "source": "Location",
+      "target": "場所",
+      "notes": "Where a new thread runs (worktree, main checkout, or directory); never Workspace."
+    },
+    {
+      "source": "Skill",
+      "target": "スキル",
+      "notes": "Composer slash entry and Settings Skills; never Command or Slash command."
+    },
+    {
+      "source": "Command",
+      "target": "コマンド",
+      "notes": "Only what a shell or terminal runs; never used for a Skill."
+    },
+    {
+      "source": "Terminal",
+      "target": "ターミナル",
+      "notes": "Live host shell; never PTY, Shell, or Console."
+    },
+    {
+      "source": "Schedule",
+      "target": "スケジュール",
+      "notes": "Recurring task starting a new thread each run; distinct from Heartbeat."
+    },
+    {
+      "source": "Heartbeat",
+      "target": "ハートビート",
+      "notes": "Recurring wake-up of the same thread; distinct from Schedule."
+    },
+    {
+      "source": "Instructions",
+      "target": "指示",
+      "notes": "System text appended on thread open; never Rules or System prompt."
+    },
+    {
+      "source": "Archive",
+      "target": "アーカイブ",
+      "notes": "Archive a thread or worktree; distinct from Delete, Remove, Discard, Dismiss."
+    },
+    {
+      "source": "Restore",
+      "target": "復元",
+      "notes": "Restore an archived thread or worktree."
+    },
+    {
+      "source": "Resume",
+      "target": "再開",
+      "notes": "Resume an archived thread or paused schedule."
+    },
+    {
+      "source": "Import",
+      "target": "インポート",
+      "notes": "Import an external CLI session into ren."
+    },
+    {
+      "source": "Close",
+      "target": "閉じる",
+      "notes": "Close UI surfaces only; distinct from Dismiss."
+    },
+    {
+      "source": "Delete",
+      "target": "削除",
+      "notes": "Permanent deletion; distinct from Remove, Archive, Discard, Dismiss."
+    },
+    {
+      "source": "Remove",
+      "target": "取り除く",
+      "notes": "Take something off a list without permanent deletion; distinct from Delete."
+    },
+    {
+      "source": "Discard",
+      "target": "破棄",
+      "notes": "Drop an unsent draft or dictation; distinct from Delete and Dismiss."
+    },
+    {
+      "source": "Dismiss",
+      "target": "非表示にする",
+      "notes": "Hide a notice or suggestion; distinct from Close and Discard."
+    },
+    {
+      "source": "Create",
+      "target": "作成",
+      "notes": "Make something new; distinct from Add."
+    },
+    {
+      "source": "Add",
+      "target": "追加",
+      "notes": "Connect or attach something that already exists; distinct from Create."
+    },
+    {
+      "source": "Save",
+      "target": "保存",
+      "notes": "Commit edits."
+    },
+    {
+      "source": "Pause",
+      "target": "一時停止",
+      "notes": "Pause a schedule."
+    },
+    {
+      "source": "Run now",
+      "target": "今すぐ実行",
+      "notes": "Trigger a schedule immediately."
+    },
+    {
+      "source": "Allow",
+      "target": "許可",
+      "notes": "Approve a single permission prompt."
+    },
+    {
+      "source": "Always allow",
+      "target": "常に許可",
+      "notes": "Approve and persist a permission rule."
+    },
+    {
+      "source": "Deny",
+      "target": "拒否",
+      "notes": "Reject a permission prompt."
+    },
+    {
+      "source": "Stop",
+      "target": "停止",
+      "notes": "End running work or a turn."
+    },
+    {
+      "source": "Rewind",
+      "target": "巻き戻す",
+      "notes": "Roll back a thread conversation and/or files to an earlier turn."
+    },
+    {
+      "source": "Fork",
+      "target": "フォーク",
+      "notes": "Branch a new thread from an existing thread turn."
+    },
+    {
+      "source": "Reload",
+      "target": "再読み込み",
+      "notes": "Reload a thread or app surface."
+    },
+    {
+      "source": "Detach",
+      "target": "切り離す",
+      "notes": "Disconnect a thread from its active harness runtime."
+    }
+  ]
+}

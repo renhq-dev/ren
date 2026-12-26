@@ -1,0 +1,98 @@
+{
+  "threads.actions.backgroundFailed.archive": "「{name}」をアーカイブできませんでした",
+  "threads.actions.backgroundFailed.detach": "「{name}」を切り離せませんでした",
+  "threads.actions.backgroundFailed.fork": "「{name}」をフォークできませんでした",
+  "threads.actions.backgroundFailed.reload": "「{name}」を再読み込みできませんでした",
+  "threads.actions.backgroundFailedWithDetail": "{headline}。{detail}",
+  "threads.actions.failed.archive": "このスレッドをアーカイブできませんでした。",
+  "threads.actions.failed.detach": "このスレッドを切り離せませんでした。",
+  "threads.actions.failed.fork": "このスレッドをフォークできませんでした。",
+  "threads.actions.failed.reload": "このスレッドを再読み込みできませんでした。",
+  "threads.actions.failed.rewind": "このスレッドを巻き戻せませんでした。",
+  "threads.actions.forkBlocked.reconnect": "フォークする前に再接続してください",
+  "threads.actions.forkBlocked.waitReply": "フォークする前にこの返信が完了するまでお待ちください",
+  "threads.actions.forkedFrom": "{title} からフォーク",
+  "threads.actions.messageWithAttachments": "添付ファイル付きのメッセージ",
+  "threads.actions.remoteLocation": "リモートの場所",
+  "threads.actions.rewindBlocked.reconnect": "巻き戻す前に再接続してください",
+  "threads.actions.rewindBlocked.retryLoad": "巻き戻す前にスレッドの再読み込みを試してください",
+  "threads.actions.rewindBlocked.stopTurn": "巻き戻す前に現在のターンを停止してください",
+  "threads.actions.rewindUnavailable": "以前の巻き戻しによりこのメッセージは利用できなくなりました。より新しいメッセージへ巻き戻すか、ここからフォークしてください。",
+  "threads.archive.emptyWorktreeFailed": "空のワークツリーをアーカイブできませんでした",
+  "threads.archive.emptyWorktreeFailedNamed": "空のワークツリー「{name}」をアーカイブできませんでした",
+  "threads.archiveWarning.agentsRunning": {
+    "plural": {
+      "other": "{count} 件のスレッドが実行中で、停止されます。"
+    }
+  },
+  "threads.archiveWarning.directoryNotEmpty": {
+    "plural": {
+      "other": "このディレクトリには {count} 件の項目があり、完全に削除されます。"
+    }
+  },
+  "threads.archiveWarning.thisThreadRunning": "このスレッドは実行中で、停止されます。",
+  "threads.archiveWarning.uncommittedChanges": {
+    "plural": {
+      "other": "{count} 件のファイルに未コミットの変更があり、削除されます。"
+    }
+  },
+  "threads.create.chooseDirectory": "ディレクトリを選択してください。",
+  "threads.create.chooseLocation": "場所を選択してください。",
+  "threads.create.chooseProject": "新しいワークツリーのプロジェクトを選択してください。",
+  "threads.documentTitle.app": "ren",
+  "threads.documentTitle.newThread": "新規スレッド – ren",
+  "threads.documentTitle.thread": "{title} – ren",
+  "threads.draft.chooseHarness": "ハーネスを選択",
+  "threads.draft.chooseLocation": "場所を選択",
+  "threads.draft.harnessModelsLoading": "{harness} のモデルを読み込み中です。",
+  "threads.draft.harnessUnavailable": "{harness} は利用できなくなりました。別のハーネスを選択してください。",
+  "threads.draft.locationUnavailable": "この場所は利用できなくなりました。別の場所を選択してください。",
+  "threads.draft.locationUnavailableNamed": "{location} は利用できなくなりました。別の場所を選択してください。",
+  "threads.draft.modelsLoading": "ハーネスのモデルを読み込み中です。",
+  "threads.draft.selectedLocationUnavailable": "選択した場所は利用できなくなりました。場所を選択してください。",
+  "threads.history.harnessUnavailable": "{harness} は利用できません",
+  "threads.history.loadSessionsFailed": "{harnesses} からセッションを読み込めませんでした。",
+  "threads.history.noSavedSession": "保存されたセッションがないため再開できません",
+  "threads.history.resumeFailed": "このスレッドを再開できませんでした。",
+  "threads.history.untitledSession": "無題のセッション",
+  "threads.link.archived": "アーカイブ済みのスレッド",
+  "threads.link.loading": "スレッドを読み込み中",
+  "threads.link.statusWithContext": "{status}、{context}",
+  "threads.link.unknown": "不明なスレッド",
+  "threads.messageVerb.canceled": "キャンセルされました",
+  "threads.messageVerb.closed": "終了しました",
+  "threads.messageVerb.errored": "エラーが発生しました",
+  "threads.messageVerb.finished": "完了しました",
+  "threads.messageVerb.message": "メッセージを送信しました",
+  "threads.messageVerb.needsInput": "入力待ちです",
+  "threads.pending.newThread": "新規スレッド",
+  "threads.sender.anotherThread": "別のスレッド",
+  "threads.signIn.noDirectory": "サインインを開始するディレクトリが見つかりませんでした。",
+  "threads.signIn.title": "{label} にサインイン",
+  "threads.status.failed": "失敗",
+  "threads.status.finished": "完了",
+  "threads.status.idle": "待機中",
+  "threads.status.needsInput": "入力待ち",
+  "threads.status.waiting": "応答待ち",
+  "threads.status.working": "実行中",
+  "threads.statusSentence.failed": "失敗",
+  "threads.statusSentence.finished": "完了",
+  "threads.statusSentence.idle": "待機中",
+  "threads.statusSentence.needsInput": "入力待ち",
+  "threads.statusSentence.waiting": "応答待ち",
+  "threads.statusSentence.working": "実行中",
+  "threads.subagent.loadFailed": "このサブエージェントを読み込めませんでした。",
+  "threads.subagent.refreshFailed": "このサブエージェントを更新できませんでした。",
+  "threads.wake.labelCount": {
+    "plural": {
+      "other": "{count} 件のスレッドを起動"
+    }
+  },
+  "threads.wake.labelSingle": "{name} を起動",
+  "threads.wake.tooltipCount": {
+    "plural": {
+      "other": "これが完了すると、{count} 件のスレッドが返信を受け取り新しいターンを開始します"
+    }
+  },
+  "threads.wake.tooltipSingle": "これが完了すると、{name} が返信を受け取り新しいターンを開始します"
+}

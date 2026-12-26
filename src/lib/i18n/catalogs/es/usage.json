@@ -1,0 +1,89 @@
+{
+  "usage.account.default": "Predeterminada",
+  "usage.apiKey.alreadyOnKey": "{harness} ya está usando la clave API de nuevo.",
+  "usage.apiKey.alreadyOnSubscription": "{harness} ya está en tu suscripción de nuevo.",
+  "usage.apiKey.backOnSubscription": "De vuelta en la suscripción",
+  "usage.apiKey.continueFailed": "No se pudo continuar con la clave API.",
+  "usage.apiKey.continuedOnKey": "Continuando con clave API",
+  "usage.apiKey.ineligible.antigravity": "Solo los hilos locales de Antigravity pueden continuar con la clave API.",
+  "usage.apiKey.ineligible.claude": "Solo los hilos de la cuenta predeterminada de Claude Code en el host principal pueden continuar con la clave API.",
+  "usage.apiKey.listHarnessThreadsFailed": "No se pudieron listar los hilos de {harness}. {error}",
+  "usage.apiKey.listRestartFailed": "No se pudieron listar los hilos para reiniciar. {error}",
+  "usage.apiKey.notConnected": "Sin conexión con el host principal.",
+  "usage.apiKey.onKey": "Con clave API",
+  "usage.apiKey.onKeySince": "Con clave API desde las {time}",
+  "usage.apiKey.restartFailed.key": {
+    "plural": {
+      "one": "{count} hilo no se pudo reiniciar con la clave API.",
+      "many": "{count} de hilos no se pudieron reiniciar con la clave API.",
+      "other": "{count} hilos no se pudieron reiniciar con la clave API."
+    }
+  },
+  "usage.apiKey.restartFailed.subscription": {
+    "plural": {
+      "one": "{count} hilo no se pudo reiniciar en tu suscripción.",
+      "many": "{count} de hilos no se pudieron reiniciar en tu suscripción.",
+      "other": "{count} hilos no se pudieron reiniciar en tu suscripción."
+    }
+  },
+  "usage.apiKey.restartFailedFallback": "No se pudieron reiniciar los hilos.",
+  "usage.apiKey.restartsThreads": {
+    "plural": {
+      "one": "Reinicia {count} hilo",
+      "many": "Reinicia {count} de hilos",
+      "other": "Reinicia {count} hilos"
+    }
+  },
+  "usage.apiKey.restartsThreadsBusy": {
+    "plural": {
+      "one": "Reinicia {count} hilo ({busy} en ejecución)",
+      "many": "Reinicia {count} de hilos ({busy} en ejecución)",
+      "other": "Reinicia {count} hilos ({busy} en ejecución)"
+    }
+  },
+  "usage.apiKey.saveFirst": "Guarda primero una clave API.",
+  "usage.apiKey.switchBackFailed": "No se pudo volver al modo anterior.",
+  "usage.apiKey.unreadableSettings": "El host principal envió ajustes que ren no puede leer.",
+  "usage.apiKey.unreachable": "No se pudo conectar con el host principal.",
+  "usage.apiKey.useKeyFailed": "No se pudo usar la clave API.",
+  "usage.auth.verifyFailed": "No se pudo verificar el inicio de sesión.",
+  "usage.balance.remaining": "{amount} restante",
+  "usage.balance.remainingOfLimit": "{remaining} / {limit} restante",
+  "usage.balance.used": "{amount} usado",
+  "usage.balance.usedOfLimit": "{used} / {limit} usado",
+  "usage.duration.lessThanMinute": "<1 min",
+  "usage.pace.limitReached": "Límite alcanzado",
+  "usage.pace.runsOutIn": "Se agota en {duration}",
+  "usage.problem.accessRejected": "Acceso rechazado ({status})",
+  "usage.problem.sessionExpired": "Sesión caducada",
+  "usage.reset.atTime": "Se restablece a las {time}",
+  "usage.reset.compactWeekdayTime": "{weekday} {time}",
+  "usage.reset.dateAtTime": "Se restablece el {date} a las {time}",
+  "usage.reset.inDuration": "Se restablece en {duration}",
+  "usage.reset.phrase.atTime": "se restablece a las {time}",
+  "usage.reset.phrase.dateAtTime": "se restablece el {date} a las {time}",
+  "usage.reset.phrase.weekdayAtTime": "se restablece el {weekday} a las {time}",
+  "usage.reset.soon": "Se restablece pronto",
+  "usage.reset.weekdayAtTime": "Se restablece el {weekday} a las {time}",
+  "usage.sidebar.balanceDetail": "{source}, {label} ({value})",
+  "usage.sidebar.onApiKey": "{labels} con clave API",
+  "usage.sidebar.sourceWithQualifier": "{source} ({qualifier})",
+  "usage.sidebar.tooltip": "Uso: {details}",
+  "usage.sidebar.tooltipEmpty": "Uso",
+  "usage.sidebar.tooltipWithError": "Uso: {details}, error al actualizar",
+  "usage.sidebar.windowDetail": "{source}, {window} ({percent}% restante)",
+  "usage.sidebar.windowDetailWithStatus": "{source}, {window} ({percent}% restante, {status})",
+  "usage.store.loadFailed": "No se pudo cargar el uso.",
+  "usage.store.refreshFailed": "No se pudo actualizar el uso.",
+  "usage.turnFailure.defaultTitle": "El turno falló",
+  "usage.turnFailure.rateLimit": "Límite de velocidad alcanzado",
+  "usage.unresolved.count": {
+    "plural": {
+      "one": "{count} harness sin uso",
+      "many": "{count} de harness sin uso",
+      "other": "{count} harness sin uso"
+    }
+  },
+  "usage.updated.age": "Actualizado {age}",
+  "usage.updated.justNow": "Ahora mismo"
+}

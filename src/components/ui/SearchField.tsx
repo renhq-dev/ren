@@ -66,6 +66,7 @@ export function SearchField(props: SearchFieldProps) {
       <Show when={local.clear !== "none" && local.query}>
         <BaseButton
           ref={(el) => local.clearRef?.(el)}
+          data-search-clear="true"
           class={`${styles.clear} ${asText() ? styles.clearText : styles.clearIcon}`}
           disabled={Boolean(rest.disabled)}
           onMouseDown={(e) => e.preventDefault()}

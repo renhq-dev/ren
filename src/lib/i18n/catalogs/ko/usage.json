@@ -1,0 +1,79 @@
+{
+  "usage.account.default": "기본",
+  "usage.apiKey.alreadyOnKey": "{harness}이(가) 이미 API 키를 다시 사용 중입니다.",
+  "usage.apiKey.alreadyOnSubscription": "{harness}이(가) 이미 구독으로 다시 전환되었습니다.",
+  "usage.apiKey.backOnSubscription": "구독으로 복귀됨",
+  "usage.apiKey.continueFailed": "API 키로 계속할 수 없습니다.",
+  "usage.apiKey.continuedOnKey": "API 키로 계속 진행 중",
+  "usage.apiKey.ineligible.antigravity": "로컬 Antigravity 스레드만 API 키로 계속할 수 있습니다.",
+  "usage.apiKey.ineligible.claude": "기본 호스트의 기본 Claude Code 계정 스레드만 API 키로 계속할 수 있습니다.",
+  "usage.apiKey.listHarnessThreadsFailed": "{harness} 스레드 목록을 불러올 수 없습니다. {error}",
+  "usage.apiKey.listRestartFailed": "다시 시작할 스레드 목록을 불러올 수 없습니다. {error}",
+  "usage.apiKey.notConnected": "기본 호스트에 연결되지 않았습니다.",
+  "usage.apiKey.onKey": "API 키 사용 중",
+  "usage.apiKey.onKeySince": "{time}부터 API 키 사용 중",
+  "usage.apiKey.restartFailed.key": {
+    "plural": {
+      "other": "스레드 {count}개를 API 키로 다시 시작할 수 없습니다."
+    }
+  },
+  "usage.apiKey.restartFailed.subscription": {
+    "plural": {
+      "other": "스레드 {count}개를 구독으로 다시 시작할 수 없습니다."
+    }
+  },
+  "usage.apiKey.restartFailedFallback": "스레드를 다시 시작할 수 없습니다.",
+  "usage.apiKey.restartsThreads": {
+    "plural": {
+      "other": "스레드 {count}개 다시 시작"
+    }
+  },
+  "usage.apiKey.restartsThreadsBusy": {
+    "plural": {
+      "other": "스레드 {count}개 다시 시작({busy}개 실행 중)"
+    }
+  },
+  "usage.apiKey.saveFirst": "먼저 API 키를 저장하세요.",
+  "usage.apiKey.switchBackFailed": "다시 전환할 수 없습니다.",
+  "usage.apiKey.unreadableSettings": "기본 호스트가 ren에서 읽을 수 없는 설정을 보냈습니다.",
+  "usage.apiKey.unreachable": "기본 호스트에 연결할 수 없습니다.",
+  "usage.apiKey.useKeyFailed": "API 키를 사용할 수 없습니다.",
+  "usage.auth.verifyFailed": "로그인을 확인할 수 없습니다.",
+  "usage.balance.remaining": "{amount} 남음",
+  "usage.balance.remainingOfLimit": "{remaining} / {limit} 남음",
+  "usage.balance.used": "{amount} 사용됨",
+  "usage.balance.usedOfLimit": "{used} / {limit} 사용됨",
+  "usage.duration.lessThanMinute": "1분 미만",
+  "usage.pace.limitReached": "한도 도달",
+  "usage.pace.runsOutIn": "{duration} 후 소진 예상",
+  "usage.problem.accessRejected": "접근 거부됨({status})",
+  "usage.problem.sessionExpired": "세션 만료됨",
+  "usage.reset.atTime": "{time}에 초기화",
+  "usage.reset.compactWeekdayTime": "{weekday} {time}",
+  "usage.reset.dateAtTime": "{date} {time}에 초기화",
+  "usage.reset.inDuration": "{duration} 후 초기화",
+  "usage.reset.phrase.atTime": "{time}에 초기화",
+  "usage.reset.phrase.dateAtTime": "{date} {time}에 초기화",
+  "usage.reset.phrase.weekdayAtTime": "{weekday} {time}에 초기화",
+  "usage.reset.soon": "곧 초기화됨",
+  "usage.reset.weekdayAtTime": "{weekday} {time}에 초기화",
+  "usage.sidebar.balanceDetail": "{source}, {label} ({value})",
+  "usage.sidebar.onApiKey": "{labels} API 키 사용 중",
+  "usage.sidebar.sourceWithQualifier": "{source} ({qualifier})",
+  "usage.sidebar.tooltip": "사용량: {details}",
+  "usage.sidebar.tooltipEmpty": "사용량",
+  "usage.sidebar.tooltipWithError": "사용량: {details}, 새로고침 실패",
+  "usage.sidebar.windowDetail": "{source}, {window} ({percent}% 남음)",
+  "usage.sidebar.windowDetailWithStatus": "{source}, {window} ({percent}% 남음, {status})",
+  "usage.store.loadFailed": "사용량을 불러올 수 없습니다.",
+  "usage.store.refreshFailed": "사용량을 새로고침할 수 없습니다.",
+  "usage.turnFailure.defaultTitle": "턴 실패",
+  "usage.turnFailure.rateLimit": "속도 제한 도달",
+  "usage.unresolved.count": {
+    "plural": {
+      "other": "사용량 없는 하네스 {count}개"
+    }
+  },
+  "usage.updated.age": "{age} 업데이트됨",
+  "usage.updated.justNow": "방금 전"
+}

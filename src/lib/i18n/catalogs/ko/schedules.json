@@ -1,0 +1,131 @@
+{
+  "schedules.cadence.withZoneComma": "{cadence}, {zone}",
+  "schedules.cadence.withZoneInline": "{cadence} {zone}",
+  "schedules.cron.atTimes.annual": "매년 {date} {times}",
+  "schedules.cron.atTimes.daily": "매일 {times}",
+  "schedules.cron.atTimes.monthly": "매월 {dates} {times}",
+  "schedules.cron.atTimes.weekday": "{weekday} {times}",
+  "schedules.cron.atTimes.weekdays": "평일 {times}",
+  "schedules.cron.atTimes.weekdaysList": "{days} {times}",
+  "schedules.cron.atTimes.weekends": "주말 {times}",
+  "schedules.cron.pace.everyMinute": "매분",
+  "schedules.cron.pace.everyMinuteRange": "매분, {start}–{end}",
+  "schedules.cron.pace.everyNHours": {
+    "plural": {
+      "other": "{count}시간마다"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.cron.pace.everyNHoursAtMinute": {
+    "plural": {
+      "other": "{count}시간마다 :{minute}"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.cron.pace.everyNHoursFrom": {
+    "plural": {
+      "other": "{start}부터 {count}시간마다"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.cron.pace.everyNMinutes": {
+    "plural": {
+      "other": "{count}분마다"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.cron.pace.everyNMinutesRange": {
+    "plural": {
+      "other": "{count}분마다, {start}–{end}"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.cron.pace.hourly": "매시간",
+  "schedules.cron.pace.hourlyAtMinute": "매시간 :{minute}",
+  "schedules.cron.pace.hourlyRange": "매시간, {start}–{end}",
+  "schedules.cron.pace.timesPerDay": {
+    "plural": {
+      "other": "하루 {count}회"
+    }
+  },
+  "schedules.cron.repeating.annual": "{pace}, {date}",
+  "schedules.cron.repeating.daysOfWeek": "{pace}, {days}",
+  "schedules.cron.repeating.monthly": "{pace}, 매월 {dates}",
+  "schedules.cron.repeating.weekdays": "{pace}, 평일",
+  "schedules.cron.repeating.weekends": "{pace}, 주말",
+  "schedules.dayTime.long.date": "{date} {time}",
+  "schedules.dayTime.long.today": "오늘 {time}",
+  "schedules.dayTime.long.tomorrow": "내일 {time}",
+  "schedules.dayTime.long.weekdayDate": "{date} ({weekday}) {time}",
+  "schedules.dayTime.long.yesterday": "어제 {time}",
+  "schedules.dayTime.short.date": "{date} {time}",
+  "schedules.dayTime.short.today": "오늘 {time}",
+  "schedules.dayTime.short.tomorrow": "내일 {time}",
+  "schedules.dayTime.short.weekday": "{weekday} {time}",
+  "schedules.dayTime.short.yesterday": "어제 {time}",
+  "schedules.ends.afterRuns": {
+    "plural": {
+      "other": "{count}회 실행 후"
+    }
+  },
+  "schedules.interval.days": {
+    "plural": {
+      "other": "{count}일마다"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.interval.hours": {
+    "plural": {
+      "other": "{count}시간마다"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.interval.minutes": {
+    "plural": {
+      "other": "{count}분마다"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.interval.seconds": {
+    "plural": {
+      "other": "{count}초마다"
+    },
+    "allowMissingCount": true
+  },
+  "schedules.nextRun.noneFinished": "없음, 모든 실행 완료",
+  "schedules.nextRun.runningNow": "지금 실행 중",
+  "schedules.ordinal.few": "{day}일",
+  "schedules.ordinal.one": "{day}일",
+  "schedules.ordinal.other": "{day}일",
+  "schedules.ordinal.two": "{day}일",
+  "schedules.preset.custom": "사용자 지정 cron",
+  "schedules.preset.daily": "매일",
+  "schedules.preset.hourly": "매시간",
+  "schedules.preset.weekdays": "평일",
+  "schedules.run.failed": "실패",
+  "schedules.run.noOutput": "출력 없음",
+  "schedules.state.finished": "완료됨",
+  "schedules.state.noMoreRuns": "더 이상 실행 없음",
+  "schedules.state.paused": "일시 중지됨",
+  "schedules.timeUntil.dueNow": "곧 실행",
+  "schedules.validation.chooseHarness": "하네스를 선택하세요.",
+  "schedules.validation.chooseProject": "프로젝트를 선택하세요.",
+  "schedules.validation.chooseTimeZone": "시간대를 선택하세요.",
+  "schedules.validation.enterPrompt": "프롬프트를 입력하세요.",
+  "schedules.validation.enterWhen": "실행 시점을 입력하세요.",
+  "schedules.validation.field.day": "일 필드({min}-{max})를 확인하세요.",
+  "schedules.validation.field.hour": "시 필드({min}-{max})를 확인하세요.",
+  "schedules.validation.field.minute": "분 필드({min}-{max})를 확인하세요.",
+  "schedules.validation.field.month": "월 필드({min}-{max})를 확인하세요.",
+  "schedules.validation.field.weekday": "요일 필드({min}-{max})를 확인하세요.",
+  "schedules.validation.fiveFields": "분, 시, 일, 월, 요일의 5개 필드를 입력하세요.",
+  "schedules.validation.impossibleDate": "선택한 월에는 해당 날짜가 없습니다.",
+  "schedules.weekday.recurring.friday": "매주 금요일",
+  "schedules.weekday.recurring.monday": "매주 월요일",
+  "schedules.weekday.recurring.saturday": "매주 토요일",
+  "schedules.weekday.recurring.sunday": "매주 일요일",
+  "schedules.weekday.recurring.thursday": "매주 목요일",
+  "schedules.weekday.recurring.tuesday": "매주 화요일",
+  "schedules.weekday.recurring.wednesday": "매주 수요일",
+  "schedules.zone.cityTime": "{city} 시간"
+}

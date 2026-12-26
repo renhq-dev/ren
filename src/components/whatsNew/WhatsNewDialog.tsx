@@ -1,4 +1,5 @@
 import { createMemo, createSignal, onCleanup } from "solid-js";
+import { t } from "../../lib/i18n/runtime";
 import {
   createDialogInteractivity,
   createWhatsNewState,
@@ -58,7 +59,7 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
         onCleanup(() => setPanel(undefined));
       }}
       class={`${styles.panel} ${props.isMobile ? styles.sheet : ""}`}
-      aria-label="What's new"
+      aria-label={t("whatsNew.title")}
       returnFocus={props.getReturnFocusEl}
       onClick={(e) => onClick()?.(e)}
       onClose={() => onClose()()}
@@ -76,14 +77,14 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
                   if (headerEl === el) headerEl = undefined;
                 });
               }}
-              title="What's new"
+              title={t("whatsNew.title")}
               meta={
                 <Pill size="xs" tone="neutral">
                   v{meta().version}
                 </Pill>
               }
               subtitle={releaseDate() ?? undefined}
-              closeLabel="Close what's new"
+              closeLabel={t("whatsNew.closeLabel")}
               onClose={() => onClose()()}
             />
             <ReleaseNotesContent state={whatsNew.state()} onRetry={whatsNew.retry} />
@@ -91,12 +92,12 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
               class={styles.footer}
               start={
                 <InlineExternalLink href={changelogHref()} muted class={styles.footerLink}>
-                  Full changelog
+                  {t("whatsNew.fullChangelog")}
                 </InlineExternalLink>
               }
             >
               <Button variant="secondary" size="sm" onClick={() => onClose()()}>
-                Done
+                {t("whatsNew.done")}
               </Button>
             </DialogFooter>
           </>

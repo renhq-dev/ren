@@ -1,0 +1,79 @@
+{
+  "usage.account.default": "預設",
+  "usage.apiKey.alreadyOnKey": "{harness} 已重新切換至 API 金鑰。",
+  "usage.apiKey.alreadyOnSubscription": "{harness} 已重新切回訂閱。",
+  "usage.apiKey.backOnSubscription": "已切回訂閱",
+  "usage.apiKey.continueFailed": "無法改用 API 金鑰繼續。",
+  "usage.apiKey.continuedOnKey": "已改用 API 金鑰繼續",
+  "usage.apiKey.ineligible.antigravity": "僅本機 Antigravity 討論串可改用 API 金鑰繼續。",
+  "usage.apiKey.ineligible.claude": "僅主要主機預設 Claude Code 帳號下的討論串可改用 API 金鑰繼續。",
+  "usage.apiKey.listHarnessThreadsFailed": "無法列出 {harness} 討論串。{error}",
+  "usage.apiKey.listRestartFailed": "無法列出需要重新啟動的討論串。{error}",
+  "usage.apiKey.notConnected": "未連線至主要主機。",
+  "usage.apiKey.onKey": "使用 API 金鑰",
+  "usage.apiKey.onKeySince": "自 {time} 起使用 API 金鑰",
+  "usage.apiKey.restartFailed.key": {
+    "plural": {
+      "other": "{count} 個討論串無法使用 API 金鑰重新啟動。"
+    }
+  },
+  "usage.apiKey.restartFailed.subscription": {
+    "plural": {
+      "other": "{count} 個討論串無法切回訂閱重新啟動。"
+    }
+  },
+  "usage.apiKey.restartFailedFallback": "無法重新啟動這些討論串。",
+  "usage.apiKey.restartsThreads": {
+    "plural": {
+      "other": "重新啟動 {count} 個討論串"
+    }
+  },
+  "usage.apiKey.restartsThreadsBusy": {
+    "plural": {
+      "other": "重新啟動 {count} 個討論串（{busy} 個執行中）"
+    }
+  },
+  "usage.apiKey.saveFirst": "請先儲存 API 金鑰。",
+  "usage.apiKey.switchBackFailed": "無法切回。",
+  "usage.apiKey.unreadableSettings": "主要主機傳回了 ren 無法讀取的設定。",
+  "usage.apiKey.unreachable": "無法連線至主要主機。",
+  "usage.apiKey.useKeyFailed": "無法使用 API 金鑰。",
+  "usage.auth.verifyFailed": "無法驗證登入狀態。",
+  "usage.balance.remaining": "剩餘 {amount}",
+  "usage.balance.remainingOfLimit": "剩餘 {remaining} / {limit}",
+  "usage.balance.used": "已使用 {amount}",
+  "usage.balance.usedOfLimit": "已使用 {used} / {limit}",
+  "usage.duration.lessThanMinute": "<1 分鐘",
+  "usage.pace.limitReached": "已達上限",
+  "usage.pace.runsOutIn": "預計 {duration} 後用盡",
+  "usage.problem.accessRejected": "存取遭拒（{status}）",
+  "usage.problem.sessionExpired": "工作階段已過期",
+  "usage.reset.atTime": "{time} 重設",
+  "usage.reset.compactWeekdayTime": "{weekday} {time}",
+  "usage.reset.dateAtTime": "{date} {time} 重設",
+  "usage.reset.inDuration": "{duration} 後重設",
+  "usage.reset.phrase.atTime": "{time} 重設",
+  "usage.reset.phrase.dateAtTime": "{date} {time} 重設",
+  "usage.reset.phrase.weekdayAtTime": "{weekday} {time} 重設",
+  "usage.reset.soon": "即將重設",
+  "usage.reset.weekdayAtTime": "{weekday} {time} 重設",
+  "usage.sidebar.balanceDetail": "{source}，{label}（{value}）",
+  "usage.sidebar.onApiKey": "{labels} 正在使用 API 金鑰",
+  "usage.sidebar.sourceWithQualifier": "{source}（{qualifier}）",
+  "usage.sidebar.tooltip": "使用量：{details}",
+  "usage.sidebar.tooltipEmpty": "使用量",
+  "usage.sidebar.tooltipWithError": "使用量：{details}，重新整理失敗",
+  "usage.sidebar.windowDetail": "{source}，{window}（剩餘 {percent}%）",
+  "usage.sidebar.windowDetailWithStatus": "{source}，{window}（剩餘 {percent}%，{status}）",
+  "usage.store.loadFailed": "無法載入使用量。",
+  "usage.store.refreshFailed": "無法重新整理使用量。",
+  "usage.turnFailure.defaultTitle": "回合失敗",
+  "usage.turnFailure.rateLimit": "已達速率上限",
+  "usage.unresolved.count": {
+    "plural": {
+      "other": "{count} 個執行器無使用量資料"
+    }
+  },
+  "usage.updated.age": "更新於 {age}",
+  "usage.updated.justNow": "剛剛"
+}

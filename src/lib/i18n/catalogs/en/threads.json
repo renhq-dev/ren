@@ -1,4 +1,92 @@
 {
+  "threads.actions.backgroundFailed.archive": {
+    "message": "Couldn't archive “{name}”",
+    "description": "Headline when archiving a thread in the background fails",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Thread display name"
+      }
+    }
+  },
+  "threads.actions.backgroundFailed.detach": {
+    "message": "Couldn't detach “{name}”",
+    "description": "Headline when detaching a thread in the background fails",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Thread display name"
+      }
+    }
+  },
+  "threads.actions.backgroundFailed.fork": {
+    "message": "Couldn't fork “{name}”",
+    "description": "Headline when forking a thread in the background fails",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Thread display name"
+      }
+    }
+  },
+  "threads.actions.backgroundFailed.reload": {
+    "message": "Couldn't reload “{name}”",
+    "description": "Headline when reloading a thread in the background fails",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Thread display name"
+      }
+    }
+  },
+  "threads.actions.backgroundFailedWithDetail": {
+    "message": "{headline}. {detail}",
+    "description": "Combines a background thread action failure headline with an underlying error detail",
+    "placeholders": {
+      "headline": {
+        "type": "string",
+        "description": "Action failure headline"
+      },
+      "detail": {
+        "type": "string",
+        "description": "Underlying error detail"
+      }
+    }
+  },
+  "threads.actions.failed.archive": "Couldn't archive this thread.",
+  "threads.actions.failed.detach": "Couldn't detach this thread.",
+  "threads.actions.failed.fork": "Couldn't fork this thread.",
+  "threads.actions.failed.reload": "Couldn't reload this thread.",
+  "threads.actions.failed.rewind": "Couldn't rewind this thread.",
+  "threads.actions.forkBlocked.reconnect": "Reconnect before forking",
+  "threads.actions.forkBlocked.waitReply": "Wait for this reply to finish before forking",
+  "threads.actions.forkedFrom": {
+    "message": "Forked from {title}",
+    "description": "Default title for a transcript attachment forked from another thread",
+    "placeholders": {
+      "title": {
+        "type": "string",
+        "description": "Source thread title"
+      }
+    }
+  },
+  "threads.actions.messageWithAttachments": "Message with attachments",
+  "threads.actions.remoteLocation": "Remote location",
+  "threads.actions.rewindBlocked.reconnect": "Reconnect before rewinding",
+  "threads.actions.rewindBlocked.retryLoad": "Retry loading the thread before rewinding",
+  "threads.actions.rewindBlocked.stopTurn": "Stop the current turn before rewinding",
+  "threads.actions.rewindUnavailable": "An earlier rewind made this message unavailable. Rewind to a newer message, or fork from here instead.",
+  "threads.archive.emptyWorktreeFailed": "Couldn't archive the empty worktree",
+  "threads.archive.emptyWorktreeFailedNamed": {
+    "message": "Couldn't archive the empty worktree “{name}”",
+    "description": "Notice when automatically archiving a named empty worktree fails",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Worktree display name"
+      }
+    }
+  },
   "threads.archiveWarning.agentsRunning": {
     "plural": {
       "one": "{count} thread is still running and will be stopped.",
@@ -21,6 +109,9 @@
     },
     "description": "Archive warning when a worktree has uncommitted file changes"
   },
+  "threads.create.chooseDirectory": "Choose a directory.",
+  "threads.create.chooseLocation": "Choose a location.",
+  "threads.create.chooseProject": "Choose a project for the new worktree.",
   "threads.documentTitle.app": "ren",
   "threads.documentTitle.newThread": "New thread – ren",
   "threads.documentTitle.thread": {
@@ -33,6 +124,64 @@
       }
     }
   },
+  "threads.draft.chooseHarness": "Choose harness",
+  "threads.draft.chooseLocation": "Choose location",
+  "threads.draft.harnessModelsLoading": {
+    "message": "{harness} models are still loading.",
+    "description": "Validation error when submitting a draft while a specific harness's models are still loading",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Harness display name"
+      }
+    }
+  },
+  "threads.draft.harnessUnavailable": {
+    "message": "{harness} is no longer available. Choose another harness.",
+    "description": "Validation banner when the draft's selected harness is no longer available",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Harness display name"
+      }
+    }
+  },
+  "threads.draft.locationUnavailable": "This location is no longer available. Choose another location.",
+  "threads.draft.locationUnavailableNamed": {
+    "message": "{location} is no longer available. Choose another location.",
+    "description": "Validation banner when the draft's named location is no longer available",
+    "placeholders": {
+      "location": {
+        "type": "string",
+        "description": "Location label"
+      }
+    }
+  },
+  "threads.draft.modelsLoading": "Harness models are still loading.",
+  "threads.draft.selectedLocationUnavailable": "Selected location is no longer available. Choose a location.",
+  "threads.history.harnessUnavailable": {
+    "message": "{harness} isn't available",
+    "description": "Reason an archived thread cannot be resumed because its harness is unavailable",
+    "placeholders": {
+      "harness": {
+        "type": "string",
+        "description": "Harness display name"
+      }
+    }
+  },
+  "threads.history.loadSessionsFailed": {
+    "message": "Couldn't load sessions from {harnesses}.",
+    "description": "Notice when loading recent CLI sessions fails for one or more harnesses",
+    "placeholders": {
+      "harnesses": {
+        "type": "string",
+        "description": "Formatted list of harness display names"
+      }
+    }
+  },
+  "threads.history.noSavedSession": "Nothing to resume, no session was saved",
+  "threads.history.resumeFailed": "This thread couldn't be resumed.",
+  "threads.history.untitledSession": "Untitled session",
   "threads.link.archived": "Archived thread",
   "threads.link.loading": "Loading thread",
   "threads.link.statusWithContext": {
@@ -56,7 +205,19 @@
   "threads.messageVerb.finished": "finished",
   "threads.messageVerb.message": "sent a message",
   "threads.messageVerb.needsInput": "needs input",
+  "threads.pending.newThread": "New thread",
   "threads.sender.anotherThread": "Another thread",
+  "threads.signIn.noDirectory": "Couldn't find a directory to start sign-in.",
+  "threads.signIn.title": {
+    "message": "Sign in to {label}",
+    "description": "Terminal title when signing in to a harness account",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Harness or account display label"
+      }
+    }
+  },
   "threads.status.failed": "failed",
   "threads.status.finished": "finished",
   "threads.status.idle": "idle",
@@ -68,5 +229,41 @@
   "threads.statusSentence.idle": "Idle",
   "threads.statusSentence.needsInput": "Needs input",
   "threads.statusSentence.waiting": "Waiting",
-  "threads.statusSentence.working": "Working"
+  "threads.statusSentence.working": "Working",
+  "threads.subagent.loadFailed": "Couldn't load this subagent.",
+  "threads.subagent.refreshFailed": "Couldn't refresh this subagent.",
+  "threads.wake.labelCount": {
+    "plural": {
+      "one": "Wakes {count} thread",
+      "other": "Wakes {count} threads"
+    },
+    "description": "Composer pill label when completing this thread wakes multiple threads"
+  },
+  "threads.wake.labelSingle": {
+    "message": "Wakes {name}",
+    "description": "Composer pill label when completing this thread wakes a named thread",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Subscribed thread title"
+      }
+    }
+  },
+  "threads.wake.tooltipCount": {
+    "plural": {
+      "one": "When this finishes, {count} thread gets the reply and starts a new turn",
+      "other": "When this finishes, {count} threads get the reply and start a new turn"
+    },
+    "description": "Tooltip explaining that multiple subscribed threads will wake when this thread finishes"
+  },
+  "threads.wake.tooltipSingle": {
+    "message": "When this finishes, {name} gets the reply and starts a new turn",
+    "description": "Tooltip explaining that a named subscribed thread will wake when this thread finishes",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Subscribed thread title"
+      }
+    }
+  }
 }

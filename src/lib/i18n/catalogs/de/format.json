@@ -1,0 +1,143 @@
+{
+  "format.dateTime.short": "{date}, {time}",
+  "format.git.changeTag.binary": "Binär",
+  "format.git.changeTag.deleted": "Gelöscht",
+  "format.git.changeTag.new": "Neu",
+  "format.git.changeTag.renamed": "Umbenannt",
+  "format.git.empty.againstBase": "Keine Änderungen gegenüber {base}",
+  "format.git.empty.uncommitted": "Keine uncommitteten Änderungen",
+  "format.git.fileCount": {
+    "plural": {
+      "one": "{count} Datei",
+      "other": "{count} Dateien"
+    }
+  },
+  "format.git.loadError": "Änderungen konnten nicht geladen werden",
+  "format.git.note.binaryChanged": "Binärdatei geändert",
+  "format.git.note.deletedBinary": "Gelöschte Binärdatei",
+  "format.git.note.deletedEmpty": "Gelöschte leere Datei",
+  "format.git.note.emptyNew": "Leere neue Datei",
+  "format.git.note.newBinary": "Neue Binärdatei",
+  "format.git.note.noLineChanges": "Keine Zeilenänderungen",
+  "format.git.note.renamedFrom": "Umbenannt von {path}",
+  "format.git.note.tooLarge": "Diff zu groß zum Anzeigen",
+  "format.git.view.changedSince": "Alle Änderungen seit {base}",
+  "format.git.view.commits": "Commits",
+  "format.git.view.uncommitted": "Uncommittet",
+  "format.git.view.vsBase": "vs {base}",
+  "format.harnessSwitch.aria": "{from} zu {to}",
+  "format.harnessSwitch.itemsCarriedOver": {
+    "plural": {
+      "one": "{count} Element übernommen",
+      "other": "{count} Elemente übernommen"
+    }
+  },
+  "format.harnessSwitch.nothingCarriedOver": "Nichts übernommen",
+  "format.harnessSwitch.withModel": "{harness}, {model}",
+  "format.harnessSwitch.withTag": "{label} ({tag})",
+  "format.relative.justNow": "gerade eben",
+  "format.status.compacting": "Kontext wird verdichtet…",
+  "format.status.creatingWorktree": "Worktree wird erstellt…",
+  "format.status.ellipsis": "{label}…",
+  "format.status.starting": "Wird gestartet…",
+  "format.status.thinking": "Denkt nach…",
+  "format.status.working": "Arbeitet…",
+  "format.steps.cont.editedFile": "{fileName} bearbeitet",
+  "format.steps.cont.editedFiles": {
+    "plural": {
+      "one": "{count} Datei bearbeitet",
+      "other": "{count} Dateien bearbeitet"
+    }
+  },
+  "format.steps.cont.fetchedPages": {
+    "plural": {
+      "one": "{count} Seite abgerufen",
+      "other": "{count} Seiten abgerufen"
+    }
+  },
+  "format.steps.cont.ranCommands": {
+    "plural": {
+      "one": "{count} Befehl ausgeführt",
+      "other": "{count} Befehle ausgeführt"
+    }
+  },
+  "format.steps.cont.ranTests": "Tests ausgeführt",
+  "format.steps.cont.readFile": "{fileName} gelesen",
+  "format.steps.cont.readFiles": {
+    "plural": {
+      "one": "{count} Datei gelesen",
+      "other": "{count} Dateien gelesen"
+    }
+  },
+  "format.steps.cont.searchedCodebase": "Codebasis durchsucht",
+  "format.steps.cont.searchedWeb": "Web durchsucht",
+  "format.steps.cont.startedSubagents": {
+    "plural": {
+      "one": "{count} Subagent gestartet",
+      "other": "{count} Subagents gestartet"
+    }
+  },
+  "format.steps.lead.editedFile": "{fileName} bearbeitet",
+  "format.steps.lead.editedFiles": {
+    "plural": {
+      "one": "{count} Datei bearbeitet",
+      "other": "{count} Dateien bearbeitet"
+    }
+  },
+  "format.steps.lead.fetchedPages": {
+    "plural": {
+      "one": "{count} Seite abgerufen",
+      "other": "{count} Seiten abgerufen"
+    }
+  },
+  "format.steps.lead.ranCommands": {
+    "plural": {
+      "one": "{count} Befehl ausgeführt",
+      "other": "{count} Befehle ausgeführt"
+    }
+  },
+  "format.steps.lead.ranTests": "Tests ausgeführt",
+  "format.steps.lead.readFile": "{fileName} gelesen",
+  "format.steps.lead.readFiles": {
+    "plural": {
+      "one": "{count} Datei gelesen",
+      "other": "{count} Dateien gelesen"
+    }
+  },
+  "format.steps.lead.searchedCodebase": "Codebasis durchsucht",
+  "format.steps.lead.searchedWeb": "Web durchsucht",
+  "format.steps.lead.startedSubagents": {
+    "plural": {
+      "one": "{count} Subagent gestartet",
+      "other": "{count} Subagents gestartet"
+    }
+  },
+  "format.steps.pair": "{primary}, {secondary}",
+  "format.steps.secondaryHeader": ", {secondary}",
+  "format.steps.thoughts": {
+    "plural": {
+      "one": "Gedanke",
+      "other": "{count} Gedanken"
+    },
+    "allowMissingCount": true
+  },
+  "format.steps.thoughtsCount": {
+    "plural": {
+      "one": "{count} Gedanke",
+      "other": "{count} Gedanken"
+    }
+  },
+  "format.steps.toolCalls": {
+    "plural": {
+      "one": "{count} Tool-Aufruf",
+      "other": "{count} Tool-Aufrufe"
+    }
+  },
+  "format.steps.tools": {
+    "plural": {
+      "one": "{count} Tool",
+      "other": "{count} Tools"
+    }
+  },
+  "format.steps.toolsAndThoughts": "{tools}, {thoughts}"
+}

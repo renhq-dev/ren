@@ -352,7 +352,7 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
       if (selected() !== null) goBack();
       else if (query()) {
         const searchEl = viewEl?.querySelector<HTMLInputElement>('input[type="search"]') ?? null;
-        const clearEl = viewEl?.querySelector<HTMLElement>('button[aria-label="Clear search"]');
+        const clearEl = viewEl?.querySelector<HTMLElement>('button[data-search-clear="true"]');
         const restoreSearch = Boolean(clearEl && document.activeElement === clearEl);
         setQuery("");
         if (restoreSearch) searchEl?.focus({ preventScroll: true });

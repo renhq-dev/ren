@@ -1,0 +1,512 @@
+{
+  "locale": "ko",
+  "terms": [
+    {
+      "source": "ren",
+      "target": "ren",
+      "doNotTranslate": true,
+      "notes": "Product name, always lowercase."
+    },
+    {
+      "source": "ren server",
+      "target": "ren server",
+      "doNotTranslate": true,
+      "notes": "The software running on a host; never daemon or web server."
+    },
+    {
+      "source": "ren client",
+      "target": "ren client",
+      "doNotTranslate": true,
+      "notes": "The Mac app, iOS/iPadOS app, PWA, or browser tab connecting to a host."
+    },
+    {
+      "source": "Git",
+      "target": "Git",
+      "doNotTranslate": true,
+      "notes": "Version control system brand name."
+    },
+    {
+      "source": "Tailscale",
+      "target": "Tailscale",
+      "doNotTranslate": true,
+      "notes": "Mesh VPN product name."
+    },
+    {
+      "source": "Claude Code",
+      "target": "Claude Code",
+      "doNotTranslate": true,
+      "notes": "Harness product name."
+    },
+    {
+      "source": "Codex",
+      "target": "Codex",
+      "doNotTranslate": true,
+      "notes": "Harness product name."
+    },
+    {
+      "source": "OpenCode",
+      "target": "OpenCode",
+      "doNotTranslate": true,
+      "notes": "Harness product name."
+    },
+    {
+      "source": "Antigravity",
+      "target": "Antigravity",
+      "doNotTranslate": true,
+      "notes": "Harness product name."
+    },
+    {
+      "source": "Paseo",
+      "target": "Paseo",
+      "doNotTranslate": true,
+      "notes": "Upstream daemon project name."
+    },
+    {
+      "source": "Apache License 2.0",
+      "target": "Apache License 2.0",
+      "doNotTranslate": true,
+      "notes": "Open-source license name."
+    },
+    {
+      "source": "TestFlight",
+      "target": "TestFlight",
+      "doNotTranslate": true,
+      "notes": "Apple beta distribution product name."
+    },
+    {
+      "source": "App Store",
+      "target": "App Store",
+      "doNotTranslate": true,
+      "notes": "Apple store product name."
+    },
+    {
+      "source": "CLI",
+      "target": "CLI",
+      "doNotTranslate": true,
+      "notes": "Command-line interface acronym."
+    },
+    {
+      "source": "API",
+      "target": "API",
+      "doNotTranslate": true,
+      "notes": "Application programming interface acronym."
+    },
+    {
+      "source": "URL",
+      "target": "URL",
+      "doNotTranslate": true,
+      "notes": "Uniform resource locator acronym."
+    },
+    {
+      "source": "HTTPS",
+      "target": "HTTPS",
+      "doNotTranslate": true,
+      "notes": "Hypertext transfer protocol secure acronym."
+    },
+    {
+      "source": "Left sidebar",
+      "target": "왼쪽 사이드바",
+      "notes": "Left thread and navigation rail."
+    },
+    {
+      "source": "Right sidebar",
+      "target": "오른쪽 사이드바",
+      "notes": "Docked or popover thread inspector; never Details."
+    },
+    {
+      "source": "Stage",
+      "target": "스테이지",
+      "notes": "Main thread canvas holding the timeline and composer."
+    },
+    {
+      "source": "Surface",
+      "target": "서피스",
+      "notes": "App appearance (Slate or Black); never Dark mode or Theme."
+    },
+    {
+      "source": "Quick switcher",
+      "target": "빠른 전환기",
+      "notes": "Global search, navigation, and action overlay (Cmd+K); never Command palette."
+    },
+    {
+      "source": "Peek",
+      "target": "미리 보기",
+      "notes": "Floating preview of another thread without leaving the stage."
+    },
+    {
+      "source": "Thread",
+      "target": "스레드",
+      "notes": "Any navigable chat session in ren; never Agent or Conversation."
+    },
+    {
+      "source": "Session",
+      "target": "세션",
+      "notes": "External CLI session imported through Quick switcher; never a ren thread."
+    },
+    {
+      "source": "Subagent",
+      "target": "서브에이전트",
+      "notes": "Delegated worker spawned by a thread; never Child or Parent."
+    },
+    {
+      "source": "Completed",
+      "target": "완료됨",
+      "notes": "Collapsed subsection of completed/canceled/archived subagents; never Finished."
+    },
+    {
+      "source": "Thread actions",
+      "target": "스레드 작업",
+      "notes": "Action trigger and menu for thread operations."
+    },
+    {
+      "source": "Thread menu",
+      "target": "스레드 메뉴",
+      "notes": "Open menu surface for thread actions."
+    },
+    {
+      "source": "Draft",
+      "target": "임시 저장",
+      "notes": "Unsent text and choices in a composer."
+    },
+    {
+      "source": "Queue",
+      "target": "대기열",
+      "notes": "Messages waiting for the current turn to end."
+    },
+    {
+      "source": "Turn",
+      "target": "턴",
+      "notes": "One user-to-assistant exchange in a thread."
+    },
+    {
+      "source": "Step",
+      "target": "단계",
+      "notes": "Tool or reasoning work inside a turn."
+    },
+    {
+      "source": "Chapter",
+      "target": "챕터",
+      "notes": "Timeline boundary marker for a harness switch, compaction, or API key switch."
+    },
+    {
+      "source": "Prompt",
+      "target": "프롬프트",
+      "notes": "Interactive harness permission request or question card."
+    },
+    {
+      "source": "Approval",
+      "target": "승인",
+      "notes": "Permission approval request from a harness."
+    },
+    {
+      "source": "Prompt predictions",
+      "target": "프롬프트 예측",
+      "notes": "Setting for inline suggested replies; never Autocomplete."
+    },
+    {
+      "source": "Suggested reply",
+      "target": "추천 답장",
+      "notes": "Generated inline reply text; never Ghost text."
+    },
+    {
+      "source": "Accept suggestion",
+      "target": "추천 수락",
+      "notes": "Action accepting a suggested reply."
+    },
+    {
+      "source": "Dictation",
+      "target": "받아쓰기",
+      "notes": "Voice input feature (Voice dictation in Settings, Dictate in composer)."
+    },
+    {
+      "source": "Visual",
+      "target": "시각 자료",
+      "notes": "Inline rendered HTML/SVG figure inside a reply."
+    },
+    {
+      "source": "Background",
+      "target": "백그라운드",
+      "notes": "A thread's work outside its turn: tasks, heartbeats, and pull request watches."
+    },
+    {
+      "source": "Pull request",
+      "target": "풀 리퀘스트",
+      "notes": "Pull request in prose and labels; PR only in compact Git or watch badges."
+    },
+    {
+      "source": "Waiting on",
+      "target": "대기 대상",
+      "notes": "Threads, subagents, and background work a waiting thread needs before continuing."
+    },
+    {
+      "source": "Harness",
+      "target": "하네스",
+      "notes": "Agent runtime or CLI such as Claude Code or Codex; never Provider."
+    },
+    {
+      "source": "Default account",
+      "target": "기본 계정",
+      "notes": "Primary built-in harness account; never Personal account."
+    },
+    {
+      "source": "Alternate account",
+      "target": "대체 계정",
+      "notes": "Additional account extending a parent harness; never Work or Extra account."
+    },
+    {
+      "source": "Model",
+      "target": "모델",
+      "notes": "Underlying LLM."
+    },
+    {
+      "source": "Reasoning",
+      "target": "추론",
+      "notes": "How much the model thinks first; never Effort."
+    },
+    {
+      "source": "Permissions",
+      "target": "권한",
+      "notes": "What the harness may do without asking; never Mode or Permission mode."
+    },
+    {
+      "source": "Options",
+      "target": "옵션",
+      "notes": "Extra harness settings; never Controls."
+    },
+    {
+      "source": "Profile",
+      "target": "프로필",
+      "notes": "Named bundle of harness, model, reasoning, permissions, options, notes, and instructions."
+    },
+    {
+      "source": "Usage",
+      "target": "사용량",
+      "notes": "Subscription quota meter."
+    },
+    {
+      "source": "API key",
+      "target": "API 키",
+      "notes": "Pay-per-token fallback API key."
+    },
+    {
+      "source": "Host",
+      "target": "호스트",
+      "notes": "Machine running ren server."
+    },
+    {
+      "source": "Primary host",
+      "target": "기본 호스트",
+      "notes": "Host serving the client directly; never This host."
+    },
+    {
+      "source": "Remote host",
+      "target": "원격 호스트",
+      "notes": "Host connected through the primary host; never Other host."
+    },
+    {
+      "source": "Remote access",
+      "target": "원격 액세스",
+      "notes": "Tailscale HTTPS access to the primary host from other devices."
+    },
+    {
+      "source": "Background service",
+      "target": "백그라운드 서비스",
+      "notes": "Optional login service keeping ren server running; never daemon."
+    },
+    {
+      "source": "Folder",
+      "target": "폴더",
+      "notes": "User sidebar group (Pinned, Folders, Inbox); distinct from filesystem Directory."
+    },
+    {
+      "source": "Project",
+      "target": "프로젝트",
+      "notes": "Registered Git repository or root directory."
+    },
+    {
+      "source": "Worktree",
+      "target": "워크트리",
+      "notes": "Isolated Git branch checkout; distinct from Directory and Folder."
+    },
+    {
+      "source": "Main checkout",
+      "target": "기본 체크아웃",
+      "notes": "Primary checkout of a Git project; never Workspace."
+    },
+    {
+      "source": "Directory",
+      "target": "디렉터리",
+      "notes": "Non-Git filesystem location; distinct from sidebar Folder and Worktree."
+    },
+    {
+      "source": "Path",
+      "target": "경로",
+      "notes": "Filesystem path shown or copied."
+    },
+    {
+      "source": "Changes",
+      "target": "변경 사항",
+      "notes": "Uncommitted files and branch diffs in Git."
+    },
+    {
+      "source": "Files",
+      "target": "파일",
+      "notes": "Read-only listing of a location's directory; never Browse or Explorer."
+    },
+    {
+      "source": "Media viewer",
+      "target": "미디어 뷰어",
+      "notes": "Lightbox inspecting images and video."
+    },
+    {
+      "source": "File preview",
+      "target": "파일 미리 보기",
+      "notes": "Read-only viewer for code, text, and Markdown files."
+    },
+    {
+      "source": "Location",
+      "target": "위치",
+      "notes": "Where a new thread runs (worktree, main checkout, or directory); never Workspace."
+    },
+    {
+      "source": "Skill",
+      "target": "스킬",
+      "notes": "Composer slash entry and Settings Skills; never Command or Slash command."
+    },
+    {
+      "source": "Command",
+      "target": "명령어",
+      "notes": "Only what a shell or terminal runs; never used for a Skill."
+    },
+    {
+      "source": "Terminal",
+      "target": "터미널",
+      "notes": "Live host shell; never PTY, Shell, or Console."
+    },
+    {
+      "source": "Schedule",
+      "target": "예약 작업",
+      "notes": "Recurring task starting a new thread each run; distinct from Heartbeat."
+    },
+    {
+      "source": "Heartbeat",
+      "target": "하트비트",
+      "notes": "Recurring wake-up of the same thread; distinct from Schedule."
+    },
+    {
+      "source": "Instructions",
+      "target": "지침",
+      "notes": "System text appended on thread open; never Rules or System prompt."
+    },
+    {
+      "source": "Archive",
+      "target": "보관",
+      "notes": "Archive a thread or worktree; distinct from Delete, Remove, Discard, Dismiss."
+    },
+    {
+      "source": "Restore",
+      "target": "복원",
+      "notes": "Restore an archived thread or worktree."
+    },
+    {
+      "source": "Resume",
+      "target": "재개",
+      "notes": "Resume an archived thread or paused schedule."
+    },
+    {
+      "source": "Import",
+      "target": "가져오기",
+      "notes": "Import an external CLI session into ren."
+    },
+    {
+      "source": "Close",
+      "target": "닫기",
+      "notes": "Close UI surfaces only; distinct from Dismiss."
+    },
+    {
+      "source": "Delete",
+      "target": "삭제",
+      "notes": "Permanent deletion; distinct from Remove, Archive, Discard, Dismiss."
+    },
+    {
+      "source": "Remove",
+      "target": "제거",
+      "notes": "Take something off a list without permanent deletion; distinct from Delete."
+    },
+    {
+      "source": "Discard",
+      "target": "버리기",
+      "notes": "Drop an unsent draft or dictation; distinct from Delete and Dismiss."
+    },
+    {
+      "source": "Dismiss",
+      "target": "숨기기",
+      "notes": "Hide a notice or suggestion; distinct from Close and Discard."
+    },
+    {
+      "source": "Create",
+      "target": "생성",
+      "notes": "Make something new; distinct from Add."
+    },
+    {
+      "source": "Add",
+      "target": "추가",
+      "notes": "Connect or attach something that already exists; distinct from Create."
+    },
+    {
+      "source": "Save",
+      "target": "저장",
+      "notes": "Commit edits."
+    },
+    {
+      "source": "Pause",
+      "target": "일시 중지",
+      "notes": "Pause a schedule."
+    },
+    {
+      "source": "Run now",
+      "target": "지금 실행",
+      "notes": "Trigger a schedule immediately."
+    },
+    {
+      "source": "Allow",
+      "target": "허용",
+      "notes": "Approve a single permission prompt."
+    },
+    {
+      "source": "Always allow",
+      "target": "항상 허용",
+      "notes": "Approve and persist a permission rule."
+    },
+    {
+      "source": "Deny",
+      "target": "거부",
+      "notes": "Reject a permission prompt."
+    },
+    {
+      "source": "Stop",
+      "target": "중지",
+      "notes": "End running work or a turn."
+    },
+    {
+      "source": "Rewind",
+      "target": "되감기",
+      "notes": "Roll back a thread conversation and/or files to an earlier turn."
+    },
+    {
+      "source": "Fork",
+      "target": "포크",
+      "notes": "Branch a new thread from an existing thread turn."
+    },
+    {
+      "source": "Reload",
+      "target": "다시 불러오기",
+      "notes": "Reload a thread or app surface."
+    },
+    {
+      "source": "Detach",
+      "target": "분리",
+      "notes": "Disconnect a thread from its active harness runtime."
+    }
+  ]
+}
