@@ -103,6 +103,29 @@ export function placeHarness(
   return harness.enabled && inspection !== "installed" ? "unavailable" : "list";
 }
 
+export function reconcilePinnedHarnesses(
+  prevIds: readonly string[],
+  allHarnesses: readonly Harness[],
+  rawListed: readonly Harness[],
+): readonly string[] {
+  const allById = new Map(allHarnesses.map((harness) => [harness.provider, harness]));
+  const nextIds: string[] = [];
+  const seen = new Set<string>();
+  for (const id of prevIds) {
+    if (allById.has(id) && !seen.has(id)) {
+      nextIds.push(id);
+      seen.add(id);
+    }
+  }
+  for (const harness of rawListed) {
+    if (!seen.has(harness.provider)) {
+      nextIds.push(harness.provider);
+      seen.add(harness.provider);
+    }
+  }
+  return nextIds;
+}
+
 export function harnessInstallUrl(
   harness: Harness,
   detail: HarnessDetail | undefined,

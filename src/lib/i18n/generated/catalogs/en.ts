@@ -1357,14 +1357,14 @@ export const catalog: CompiledCatalog = {
   "settings.harnesses.offCount": "{count} off",
   "settings.harnesses.offlineDetail": "Harnesses load once reconnected.",
   "settings.harnesses.offWarning.detailNamedHost": {
-    one: "{count} harness is installed on {host}, but turned off. Turn one on below to start threads.",
+    one: "{count} harness is installed on {host}, but turned off. Turn one on to start threads.",
     other:
-      "{count} harnesses are installed on {host}, but turned off. Turn one on below to start threads.",
+      "{count} harnesses are installed on {host}, but turned off. Turn one on to start threads.",
   },
   "settings.harnesses.offWarning.detailPrimaryHost": {
-    one: "{count} harness is installed on the primary host, but turned off. Turn one on below to start threads.",
+    one: "{count} harness is installed on the primary host, but turned off. Turn one on to start threads.",
     other:
-      "{count} harnesses are installed on the primary host, but turned off. Turn one on below to start threads.",
+      "{count} harnesses are installed on the primary host, but turned off. Turn one on to start threads.",
   },
   "settings.harnesses.offWarning.title": "Turn on a harness to start threads",
   "settings.harnesses.placement.notInstalled": "Not installed",

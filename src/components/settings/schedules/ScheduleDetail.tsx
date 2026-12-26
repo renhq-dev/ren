@@ -26,6 +26,8 @@ import {
   formatRunTime,
   formatScheduleRunDuration,
   formatScheduleRunSnippet,
+  reconcilePinnedScheduleRuns,
+  type PinnedScheduleRunsState,
   type Schedule,
   type ScheduleRun,
   type TimeContext,
@@ -35,6 +37,7 @@ import { BaseButton } from "../../ui/BaseButton";
 import { DiagnosticBlock } from "../../ui/Callout";
 import { Disclosure } from "../../ui/Disclosure";
 import { DisclosureChevron } from "../../ui/DisclosureChevron";
+import { InlineAction } from "../../ui/InlineLink";
 import { Markdown } from "../../ui/Markdown";
 import { AccountTag } from "../../ui/AccountTag";
 import { Button } from "../../ui/Button";
@@ -44,7 +47,7 @@ import { DialogFooter } from "../../ui/DialogFooter";
 import { SectionHeader } from "../../ui/SectionHeader";
 import list from "../../ui/SettingsList.module.css";
 import { FailedGlyph } from "../../ui/StateGlyph";
-import { InlineEmpty } from "../../ui/States";
+import { ErrorBanner, InlineEmpty } from "../../ui/States";
 import { ArmedButton } from "../../ui/ArmedButton";
 import { FactList, FactRow, SettingsScroll } from "../SettingsParts";
 import parts from "../SettingsParts.module.css";
@@ -63,6 +66,7 @@ interface ScheduleDetailProps {
   readFile: RenDaemonClient["readFile"] | null;
   canOpenThread: (threadId: string) => boolean;
   onOpenThread: (threadId: string) => void;
+  loadError?: string | null | undefined;
 }
 
 function Prompt(props: { text: string }) {
@@ -236,6 +240,10 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
   let scrollEl: HTMLDivElement | undefined;
   const store = untrack(() => props.store);
   const [runLimit, setRunLimit] = createSignal(RUNS_PAGE);
+  const [revealEpoch, setRevealEpoch] = createSignal(0);
+  const pinnedRuns = createMemo<PinnedScheduleRunsState>((prev) =>
+    reconcilePinnedScheduleRuns(prev, props.schedule.id, revealEpoch(), props.schedule.runs),
+  );
   const identity = createMemo(() =>
     resolveHarnessIdentity(props.schedule.provider, props.harnessCatalog, props.alternateAccounts),
   );
@@ -276,7 +284,7 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
   };
 
   const showEarlierRuns = async () => {
-    const shown = Math.min(props.schedule.runs.length, runLimit());
+    const shown = Math.min(pinnedRuns().visible.length, runLimit());
     if (props.schedule.hasEarlierRuns && !(await store.loadEarlierRuns(props.schedule.id))) return;
     setRunLimit(shown + RUNS_PAGE);
   };
@@ -420,9 +428,20 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
               </FactRow>
             </FactList>
           </div>
-          <SectionHeader as="h3">{t("settings.schedules.detail.runs")}</SectionHeader>
+          <SectionHeader
+            as="h3"
+            action={
+              <Show when={pinnedRuns().deferredNewCount > 0}>
+                <InlineAction onClick={() => setRevealEpoch((n) => n + 1)}>
+                  {t("settings.actions.refresh")}
+                </InlineAction>
+              </Show>
+            }
+          >
+            {t("settings.schedules.detail.runs")}
+          </SectionHeader>
           <Show
-            when={props.schedule.runs.length > 0}
+            when={pinnedRuns().visible.length > 0}
             fallback={
               <InlineEmpty class={parts.pending}>
                 {t("settings.schedules.detail.noRunsYet")}
@@ -435,11 +454,11 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
               role="list"
               aria-label={t("settings.schedules.detail.runs")}
             >
-              <Keyed each={props.schedule.runs.slice(0, runLimit())} by={(run) => run.id}>
+              <Keyed each={pinnedRuns().visible.slice(0, runLimit())} by={(run) => run.id}>
                 {renderRun}
               </Keyed>
             </div>
-            <Show when={props.schedule.hasEarlierRuns || props.schedule.runs.length > runLimit()}>
+            <Show when={props.schedule.hasEarlierRuns || pinnedRuns().visible.length > runLimit()}>
               <Button
                 size="sm"
                 class={styles.moreRuns}
@@ -451,6 +470,12 @@ export function ScheduleDetail(props: ScheduleDetailProps) {
               </Button>
             </Show>
           </Show>
+          <ErrorBanner
+            class={`${parts.listInset} ${styles.listBanner}`}
+            message={props.loadError}
+            action={t("settings.actions.retry")}
+            onAction={() => store.retry()}
+          />
         </div>
       </SettingsScroll>
       <DialogFooter

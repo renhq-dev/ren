@@ -187,12 +187,12 @@
   "settings.harnesses.offCount": "{count} 件オフ",
   "settings.harnesses.offWarning.detailNamedHost": {
     "plural": {
-      "other": "{host} に {count} 件のハーネスがインストールされていますがオフになっています。スレッドを開始するには下でいずれかをオンにしてください。"
+      "other": "{host} に {count} 件のハーネスがインストールされていますがオフになっています。スレッドを開始するにはいずれかをオンにしてください。"
     }
   },
   "settings.harnesses.offWarning.detailPrimaryHost": {
     "plural": {
-      "other": "プライマリホストに {count} 件のハーネスがインストールされていますがオフになっています。スレッドを開始するには下でいずれかをオンにしてください。"
+      "other": "プライマリホストに {count} 件のハーネスがインストールされていますがオフになっています。スレッドを開始するにはいずれかをオンにしてください。"
     }
   },
   "settings.harnesses.offWarning.title": "スレッドを開始するにはハーネスをオンにしてください",

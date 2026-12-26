@@ -352,4 +352,59 @@ describe("DictationSettings", () => {
     expect(downloads()).toEqual(["Download Absent", "Download Another"]);
     expect(toggle(container, "Other local models")).toBeUndefined();
   });
+
+  it("pins shown and other local model buckets across Download and Delete of the last installed model", async () => {
+    setHostFlag(true);
+    setModels([
+      speechModel("Parakeet", { status: "installed", inUse: true }),
+      speechModel("Whisper", { status: "not_installed" }),
+      speechModel("Tiny", { status: "not_installed" }),
+    ]);
+    const { container } = await open(false, { engine: "host" });
+
+    const section = () =>
+      container.querySelector<HTMLElement>('section[aria-label="Speech to text"]')!;
+    const cardTitles = () =>
+      [...section().querySelectorAll<HTMLElement>("[class*='modelsCard']")].map((card) =>
+        [...card.querySelectorAll<HTMLElement>("[class*='body'] > :first-child")].map(
+          (el) => el.textContent,
+        ),
+      );
+
+    expect(cardTitles()).toEqual([["Parakeet"]]);
+    expect(toggle(container, "Other local models (2)")).toBeDefined();
+
+    toggle(container, "Other local models (2)").click();
+    await tick();
+    expect(cardTitles()).toEqual([["Parakeet"], ["Whisper", "Tiny"]]);
+
+    setModels([
+      speechModel("Parakeet", { status: "installed", inUse: true }),
+      speechModel("Whisper", { status: "downloading", receivedBytes: 500, totalBytes: 1000 }),
+      speechModel("Tiny", { status: "not_installed" }),
+    ]);
+    await tick();
+    expect(cardTitles()).toEqual([["Parakeet"], ["Whisper", "Tiny"]]);
+    expect(section().textContent).toContain("50% downloaded");
+
+    setModels([
+      speechModel("Parakeet", { status: "installed", inUse: true }),
+      speechModel("Whisper", { status: "installed" }),
+      speechModel("Tiny", { status: "not_installed" }),
+    ]);
+    await tick();
+    expect(cardTitles()).toEqual([["Parakeet"], ["Whisper", "Tiny"]]);
+
+    toggle(container, "Other local models (2)").click();
+    await tick();
+    setModels([
+      speechModel("Parakeet", { status: "not_installed", inUse: false }),
+      speechModel("Whisper", { status: "not_installed" }),
+      speechModel("Tiny", { status: "not_installed" }),
+    ]);
+    await tick();
+    expect(cardTitles()).toEqual([["Parakeet"]]);
+    expect(container.querySelector('button[aria-label="Download Parakeet"]')).not.toBeNull();
+    expect(toggle(container, "Other local models (2)")).toBeDefined();
+  });
 });

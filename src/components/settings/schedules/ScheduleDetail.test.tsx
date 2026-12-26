@@ -179,6 +179,69 @@ describe("ScheduleDetail earlier runs", () => {
     expect(more()).toBeUndefined();
     expect(loadEarlierRuns).toHaveBeenCalledTimes(1);
   });
+
+  it("pins clickable run history rows when a background run arrives and reveals it only on Refresh", () => {
+    const baseRun = schedule.runs[0];
+    if (!baseRun) throw new Error("expected seed run");
+    const [current, setCurrent] = createSignal<Schedule>({
+      ...schedule,
+      runs: [
+        { ...baseRun, id: "r2", text: "Second run output" },
+        { ...baseRun, id: "r1", text: "First run output" },
+      ],
+    });
+    dispose = render(
+      () => (
+        <ScheduleDetail
+          schedule={current()}
+          store={store}
+          time={{ nowMs: Date.parse("2026-12-19T08:00:00.000Z"), timeZone: "UTC" }}
+          harnessCatalog={[]}
+          hostId={null}
+          readFile={null}
+          canOpenThread={() => false}
+          onOpenThread={() => {}}
+        />
+      ),
+      host,
+    );
+
+    const rowButtons = () => [
+      ...host.querySelectorAll<HTMLButtonElement>('[role="listitem"] button'),
+    ];
+    const [r2Btn, r1Btn] = rowButtons();
+    expect(rowButtons()).toHaveLength(2);
+    expect(r2Btn?.textContent).toContain("Second run output");
+
+    setCurrent((prev) => ({
+      ...prev,
+      isRunning: true,
+      runs: [
+        {
+          id: "r3",
+          state: "running",
+          startedAt: "2026-12-19T08:00:00.000Z",
+          durationMs: null,
+          text: "",
+          threadId: null,
+        },
+        { ...baseRun, id: "r2", text: "Second run output" },
+        { ...baseRun, id: "r1", text: "First run output" },
+      ],
+    }));
+
+    expect(rowButtons()).toEqual([r2Btn, r1Btn]);
+    expect(host.querySelectorAll('[role="listitem"]')).toHaveLength(2);
+
+    const refreshBtn = [...host.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Refresh",
+    )!;
+    expect(refreshBtn).toBeDefined();
+    refreshBtn.click();
+
+    expect(host.querySelectorAll('[role="listitem"]')).toHaveLength(3);
+    expect(host.querySelector('[role="listitem"]')?.textContent).toContain("Running");
+  });
 });
 
 describe("ScheduleDetail Model fact", () => {

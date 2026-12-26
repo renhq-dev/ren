@@ -480,14 +480,18 @@ export function groupCatalogByParent(
       label: standaloneLabels.get(parentHarnessId) ?? formatHarnessLabel(parentHarnessId),
       accounts: groupAccounts.toSorted((a, b) => {
         if (a.isDefault !== b.isDefault) return a.isDefault ? -1 : 1;
-        return a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
+        return (
+          a.label.localeCompare(b.label, undefined, { sensitivity: "base" }) ||
+          a.harnessId.localeCompare(b.harnessId)
+        );
       }),
     }))
-    .sort((a, b) =>
-      compareHarnesses(
-        { provider: a.parentHarnessId, label: a.label },
-        { provider: b.parentHarnessId, label: b.label },
-      ),
+    .sort(
+      (a, b) =>
+        compareHarnesses(
+          { provider: a.parentHarnessId, label: a.label },
+          { provider: b.parentHarnessId, label: b.label },
+        ) || a.parentHarnessId.localeCompare(b.parentHarnessId),
     );
 }
 

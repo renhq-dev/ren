@@ -606,16 +606,6 @@ function HarnessesView(props: HarnessesViewProps) {
         <SettingsScroll>
           <div class={list.list}>
             <p class={parts.lead}>{leadText()}</p>
-            <Show when={needsHarnessTurnedOn(ctrl.listed())}>
-              <HarnessesOffWarningCard
-                count={ctrl.disabledCount()}
-                hostLabel={props.hostLabel}
-                connected={props.connected}
-                refreshing={ctrl.refresh.busy()}
-                class={styles.offWarning}
-                onRefresh={() => void ctrl.refresh.start()}
-              />
-            </Show>
             <div ref={glideSplitRows} class={list.groupCard} data-harness-group="installed">
               <Keyed each={ctrl.listed()} by={(h) => h.provider}>
                 {renderRow}
@@ -627,6 +617,16 @@ function HarnessesView(props: HarnessesViewProps) {
                 onClick={() => ctrl.setPage({ kind: "add" })}
               />
             </div>
+            <Show when={needsHarnessTurnedOn(ctrl.listed())}>
+              <HarnessesOffWarningCard
+                count={ctrl.disabledCount()}
+                hostLabel={props.hostLabel}
+                connected={props.connected}
+                refreshing={ctrl.refresh.busy()}
+                class={styles.offWarning}
+                onRefresh={() => void ctrl.refresh.start()}
+              />
+            </Show>
             <Show when={props.onOpenProfiles}>
               <p class={parts.crossLink}>
                 <Localized

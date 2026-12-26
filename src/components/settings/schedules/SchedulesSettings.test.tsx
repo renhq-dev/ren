@@ -1,0 +1,183 @@
+import { createSignal } from "solid-js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sortSchedules, type Schedule } from "../../../lib/settings/schedules";
+import type { SchedulesStore } from "../../../lib/settings/schedulesStore";
+import { stubMatchMedia } from "../../../test/domStubs";
+import { mountSettings, type MountedSettings } from "../settingsTrail.fixtures";
+import SchedulesSettings from "./SchedulesSettings";
+
+const makeSchedule = (id: string, patch: Partial<Schedule> = {}): Schedule => ({
+  id,
+  revision: "v1",
+  name: id,
+  title: id,
+  prompt: `Prompt ${id}`,
+  status: "active",
+  cadence: { type: "cron", expression: "0 7 * * *" },
+  nextRunAt: "2026-12-19T09:00:00.000Z",
+  expiresAt: null,
+  maxRuns: null,
+  provider: "claude",
+  model: "opus",
+  thinkingOptionId: undefined,
+  modeId: undefined,
+  options: null,
+  systemPrompt: "",
+  cwd: "/repo",
+  path: "/repo",
+  locationName: "repo",
+  usesWorktree: false,
+  archivesThread: true,
+  isRunning: false,
+  lastRunFailed: false,
+  runs: [],
+  hasEarlierRuns: false,
+  ...patch,
+});
+
+let view: MountedSettings | null = null;
+beforeEach(() => {
+  stubMatchMedia();
+});
+afterEach(() => {
+  view?.close();
+  view = null;
+});
+
+function mountSchedules(initial: readonly Schedule[]) {
+  const [schedules, setSchedules] = createSignal<readonly Schedule[] | null>(
+    sortSchedules(initial),
+  );
+  const [loadError, setLoadError] = createSignal<string | null>(null);
+  const [open, setOpen] = createSignal(true);
+  const retry = vi.fn();
+
+  const store = {
+    schedules,
+    pending: () => null,
+    saving: () => false,
+    startingId: () => null,
+    loadingRunsId: () => null,
+    nowMs: () => Date.parse("2026-12-19T08:00:00.000Z"),
+    connected: () => true,
+    actionError: () => null,
+    loadError,
+    clearActionError: () => {},
+    retry,
+    act: async () => {},
+    runNow: async () => {},
+    loadEarlierRuns: async () => true,
+    create: async () => ({ id: "new", error: null }),
+    update: async () => ({ id: "s1", error: null }),
+  } as unknown as SchedulesStore;
+
+  view = mountSettings((onRegisterCloseGuard) => (
+    <SchedulesSettings
+      client={null}
+      clientEpoch={0}
+      connState="connected"
+      hostId={null}
+      readFile={null}
+      projects={[]}
+      profiles={[]}
+      harnessCatalog={[]}
+      open={open()}
+      isMobile={false}
+      panelEl={() => undefined}
+      keepStore={() => store}
+      canOpenThread={() => false}
+      onOpenThread={() => {}}
+      onReconnect={() => {}}
+      onRegisterCloseGuard={onRegisterCloseGuard}
+      onRequestDialogClose={() => {}}
+    />
+  ));
+
+  return { view, setSchedules, setLoadError, setOpen, retry };
+}
+
+describe("SchedulesSettings stable ordering and error placement", () => {
+  it("pins initial order across poll nextRunAt advances and Pause toggles, appends additions, drops deletes, and places refresh errors below rows", () => {
+    const s1 = makeSchedule("s1", {
+      title: "Morning",
+      status: "active",
+      nextRunAt: "2026-12-19T08:15:00.000Z",
+    });
+    const s2 = makeSchedule("s2", {
+      title: "Evening",
+      status: "active",
+      nextRunAt: "2026-12-19T18:00:00.000Z",
+    });
+    const s3 = makeSchedule("s3", {
+      title: "Paused Job",
+      status: "paused",
+      nextRunAt: null,
+    });
+
+    const { view: mounted, setSchedules, setLoadError, setOpen } = mountSchedules([s3, s2, s1]);
+    const rowIds = () =>
+      [...mounted.container.querySelectorAll<HTMLElement>("[data-schedule-id]")].map(
+        (el) => el.dataset.scheduleId,
+      );
+    expect(rowIds()).toEqual(["s1", "s2", "s3"]);
+
+    setSchedules(
+      sortSchedules([
+        { ...s1, status: "paused", nextRunAt: null },
+        { ...s2, isRunning: true, nextRunAt: "2026-12-20T18:00:00.000Z" },
+        { ...s3, status: "active", nextRunAt: "2026-12-19T08:05:00.000Z" },
+      ]),
+    );
+    expect(rowIds()).toEqual(["s1", "s2", "s3"]);
+    expect(mounted.container.querySelector('[data-schedule-id="s1"]')?.textContent).toContain(
+      "Paused",
+    );
+    expect(mounted.container.querySelector('[data-schedule-id="s2"]')?.textContent).toContain(
+      "Running",
+    );
+
+    const s4 = makeSchedule("s4", {
+      title: "Urgent",
+      status: "active",
+      nextRunAt: "2026-12-19T08:01:00.000Z",
+    });
+    setSchedules(
+      sortSchedules([
+        s4,
+        { ...s1, status: "paused", nextRunAt: null },
+        { ...s2, isRunning: true, nextRunAt: "2026-12-20T18:00:00.000Z" },
+        { ...s3, status: "active", nextRunAt: "2026-12-19T08:05:00.000Z" },
+      ]),
+    );
+    expect(rowIds()).toEqual(["s1", "s2", "s3", "s4"]);
+
+    setSchedules(
+      sortSchedules([
+        s4,
+        { ...s2, isRunning: true, nextRunAt: "2026-12-20T18:00:00.000Z" },
+        { ...s3, status: "active", nextRunAt: "2026-12-19T08:05:00.000Z" },
+      ]),
+    );
+    expect(rowIds()).toEqual(["s2", "s3", "s4"]);
+
+    setLoadError("Poll timed out.");
+    const rows = mounted.container.querySelectorAll<HTMLElement>("[data-schedule-id]");
+    const lastRow = rows[rows.length - 1]!;
+    const alert = mounted.container.querySelector<HTMLElement>('[role="alert"]')!;
+    expect(alert.textContent).toContain("Poll timed out.");
+    expect(Boolean(lastRow.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(
+      true,
+    );
+
+    setOpen(false);
+    setOpen(true);
+    expect(rowIds()).toEqual(["s4", "s3", "s2"]);
+  });
+
+  it("keeps load errors prominent when no schedule rows are shown", () => {
+    const { view: mounted, setLoadError } = mountSchedules([]);
+    setLoadError("Couldn't reach host.");
+    const alert = mounted.container.querySelector<HTMLElement>('[role="alert"]')!;
+    expect(alert.textContent).toContain("Couldn't reach host.");
+  });
+});

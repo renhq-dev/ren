@@ -3,6 +3,7 @@ import type { HostAdd, HostSummary, HostUpdate } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isDisabled } from "../../lib/interaction/disabled";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { sortPeerHosts } from "../../lib/daemon/hostsAdmin";
 import { loadServerMode } from "../../lib/daemon/reachability";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
 import type { NativeShell } from "../../lib/platform/platform";
@@ -106,14 +107,18 @@ function mountHosts(
   const updateHost = vi.fn(async (id: string, patch: HostUpdate) => {
     let updated!: HostSummary;
     setHosts((p) =>
-      p.map((h) =>
-        h.registrationId === id
-          ? (updated = {
-              ...h,
-              ...(patch.label !== undefined ? { label: patch.label } : {}),
-              ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
-            })
-          : h,
+      sortPeerHosts(
+        p.map((h) =>
+          h.registrationId === id
+            ? (updated = {
+                ...h,
+                ...(patch.label !== undefined ? { label: patch.label } : {}),
+                ...(patch.enabled !== undefined
+                  ? { enabled: patch.enabled, status: patch.enabled ? "online" : "disabled" }
+                  : {}),
+              })
+            : h,
+        ),
       ),
     );
     return updated;
@@ -145,7 +150,7 @@ function mountHosts(
     />
   ));
   container = view.container;
-  return { addHost, updateHost, removeHost, setConnected, view };
+  return { addHost, updateHost, removeHost, setConnected, setHosts, view };
 }
 
 const button = (name: string) =>
@@ -504,5 +509,47 @@ describe("HostsSettings contract", () => {
     } finally {
       Element.prototype.scrollIntoView = prevScrollIntoView;
     }
+  });
+
+  it("keeps host rows in stable order when toggled off or cycling volatile statuses", async () => {
+    const initial = sortPeerHosts([
+      PEER_ERROR,
+      PEER_ONLINE,
+      {
+        ...PEER_ONLINE,
+        registrationId: "reg_alpha",
+        serverId: "srv_alpha",
+        label: "Alpha",
+        status: "offline",
+      },
+    ]);
+    const { setHosts } = mountHosts(initial);
+    await settle();
+
+    const rowIds = () =>
+      [...container.querySelectorAll<HTMLElement>("[data-host-row]")].map(
+        (el) => el.dataset.hostRow,
+      );
+    expect(rowIds()).toEqual(["reg_alpha", "reg_gpu", "reg_broken"]);
+
+    container
+      .querySelector<HTMLButtonElement>('[data-host-row="reg_gpu"] [role="switch"]')!
+      .click();
+    await settle();
+    expect(rowIds()).toEqual(["reg_alpha", "reg_gpu", "reg_broken"]);
+
+    setHosts((prev) =>
+      sortPeerHosts(
+        prev.map((h) =>
+          h.registrationId === "reg_alpha"
+            ? { ...h, status: "connecting" }
+            : h.registrationId === "reg_broken"
+              ? { ...h, status: "online", error: null }
+              : h,
+        ),
+      ),
+    );
+    await settle();
+    expect(rowIds()).toEqual(["reg_alpha", "reg_gpu", "reg_broken"]);
   });
 });

@@ -447,4 +447,40 @@ describe("HarnessesSettings", () => {
       expect.objectContaining({ accountId: "claude-work", label: "Work" }),
     );
   });
+
+  it("renders all-off warning below the harness card and pins listed rows across toggles and async detail changes", () => {
+    const s = mount();
+    const rowIds = () =>
+      [
+        ...s.container.querySelectorAll<HTMLElement>(
+          '[data-harness-group="installed"] [data-harness]',
+        ),
+      ].map((el) => el.dataset.harness);
+    expect(rowIds()).toEqual(["antigravity", "claude"]);
+
+    setDetails(
+      new Map([
+        [
+          "claude",
+          {
+            installation: { inspection: { status: "not_installed" } },
+            updateCheck: null,
+          },
+        ],
+      ]),
+    );
+    setHarnessList([
+      { ...must(harnesses[0], "harness 0"), enabled: false },
+      { ...must(harnesses[1], "harness 1"), enabled: false, status: "unavailable" },
+    ]);
+
+    expect(rowIds()).toEqual(["antigravity", "claude"]);
+    const groupCard = s.container.querySelector('[data-harness-group="installed"]')!;
+    const warningHeading = [...s.container.querySelectorAll("h3")].find(
+      (h) => h.textContent === "Turn on a harness to start threads",
+    )!;
+    expect(
+      Boolean(groupCard.compareDocumentPosition(warningHeading) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+  });
 });

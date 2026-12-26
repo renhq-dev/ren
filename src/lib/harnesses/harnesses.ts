@@ -95,7 +95,11 @@ type HarnessSortKey = Pick<HarnessCatalogEntry, "provider" | "label">;
 
 export function compareHarnesses(a: HarnessSortKey, b: HarnessSortKey): number {
   const rank = harnessSortRank(a.provider) - harnessSortRank(b.provider);
-  return rank || a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
+  return (
+    rank ||
+    a.label.localeCompare(b.label, undefined, { sensitivity: "base" }) ||
+    a.provider.localeCompare(b.provider)
+  );
 }
 
 interface HarnessCatalogLoad {

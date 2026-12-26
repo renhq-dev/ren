@@ -1,6 +1,6 @@
 .offWarning {
   width: auto;
-  margin: 0 var(--pad-row-x) var(--space-2);
+  margin: var(--space-3) var(--pad-row-x) 0;
 }
 
 .emptyActions {

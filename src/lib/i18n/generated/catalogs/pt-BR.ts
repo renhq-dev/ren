@@ -1431,16 +1431,16 @@ export const catalog: CompiledCatalog = {
   "settings.harnesses.offCount": "{count} desativados",
   "settings.harnesses.offlineDetail": "Os harnesses carregam ao reconectar.",
   "settings.harnesses.offWarning.detailNamedHost": {
-    one: "{count} harness está instalado em {host}, mas está desativado. Ative um abaixo para iniciar threads.",
-    many: "{count} harnesses estão instalados em {host}, mas estão desativados. Ative um abaixo para iniciar threads.",
+    one: "{count} harness está instalado em {host}, mas está desativado. Ative um para iniciar threads.",
+    many: "{count} harnesses estão instalados em {host}, mas estão desativados. Ative um para iniciar threads.",
     other:
-      "{count} harnesses estão instalados em {host}, mas estão desativados. Ative um abaixo para iniciar threads.",
+      "{count} harnesses estão instalados em {host}, mas estão desativados. Ative um para iniciar threads.",
   },
   "settings.harnesses.offWarning.detailPrimaryHost": {
-    one: "{count} harness está instalado no host principal, mas está desativado. Ative um abaixo para iniciar threads.",
-    many: "{count} harnesses estão instalados no host principal, mas estão desativados. Ative um abaixo para iniciar threads.",
+    one: "{count} harness está instalado no host principal, mas está desativado. Ative um para iniciar threads.",
+    many: "{count} harnesses estão instalados no host principal, mas estão desativados. Ative um para iniciar threads.",
     other:
-      "{count} harnesses estão instalados no host principal, mas estão desativados. Ative um abaixo para iniciar threads.",
+      "{count} harnesses estão instalados no host principal, mas estão desativados. Ative um para iniciar threads.",
   },
   "settings.harnesses.offWarning.title": "Ative um harness para iniciar threads",
   "settings.harnesses.placement.notInstalled": "Não instalado",

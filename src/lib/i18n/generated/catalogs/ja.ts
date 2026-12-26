@@ -1350,11 +1350,11 @@ export const catalog: CompiledCatalog = {
   "settings.harnesses.offlineDetail": "再接続するとハーネスが読み込まれます。",
   "settings.harnesses.offWarning.detailNamedHost": {
     other:
-      "{host} に {count} 件のハーネスがインストールされていますがオフになっています。スレッドを開始するには下でいずれかをオンにしてください。",
+      "{host} に {count} 件のハーネスがインストールされていますがオフになっています。スレッドを開始するにはいずれかをオンにしてください。",
   },
   "settings.harnesses.offWarning.detailPrimaryHost": {
     other:
-      "プライマリホストに {count} 件のハーネスがインストールされていますがオフになっています。スレッドを開始するには下でいずれかをオンにしてください。",
+      "プライマリホストに {count} 件のハーネスがインストールされていますがオフになっています。スレッドを開始するにはいずれかをオンにしてください。",
   },
   "settings.harnesses.offWarning.title": "スレッドを開始するにはハーネスをオンにしてください",
   "settings.harnesses.placement.notInstalled": "未インストール",

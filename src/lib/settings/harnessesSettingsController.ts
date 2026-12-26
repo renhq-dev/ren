@@ -12,6 +12,7 @@ import {
   harnessInstallUrl,
   isActiveHarness,
   placeHarness,
+  reconcilePinnedHarnesses,
   type Harness,
 } from "../harnesses/harnessesAdmin";
 import type { HarnessesStore } from "../harnesses/harnessesStore";
@@ -216,10 +217,22 @@ export function createHarnessesViewController(options: HarnessesViewControllerOp
   const accountsByParent = () => grouped().accountsByParent;
   const placement = (harness: Harness) =>
     placeHarness(harness, store.details().get(harness.provider));
-  const listed = createMemo(() => harnesses().filter((h) => placement(h) === "list"));
+  const rawListed = createMemo(() => harnesses().filter((h) => placement(h) === "list"));
+  const pinnedListedIds = createMemo<readonly string[]>(
+    (prev) => reconcilePinnedHarnesses(prev, harnesses(), rawListed()),
+    [],
+  );
+  const listedIds = createMemo(() => new Set(pinnedListedIds()));
+  const listed = createMemo(() => {
+    const byId = new Map(harnesses().map((h) => [h.provider, h]));
+    return pinnedListedIds()
+      .map((id) => byId.get(id))
+      .filter((h): h is Harness => h !== undefined);
+  });
   const disabledCount = createMemo(() => listed().filter((h) => !h.enabled).length);
   const hosted = createMemo<readonly HostAddHarness[]>(() =>
     harnesses().flatMap((h) => {
+      if (listedIds().has(h.provider)) return [];
       const where = placement(h);
       if (where === "list") return [];
       return [
@@ -235,10 +248,7 @@ export function createHarnessesViewController(options: HarnessesViewControllerOp
     }),
   );
   const find = (harnessId: string) => harnesses().find((h) => h.provider === harnessId);
-  const isListed = (harnessId: string) => {
-    const harness = find(harnessId);
-    return harness !== undefined && placement(harness) === "list";
-  };
+  const isListed = (harnessId: string) => listedIds().has(harnessId);
   const openHarness = createMemo(() => {
     const current = page();
     return current.kind === "harness" ? (find(current.harnessId) ?? null) : null;

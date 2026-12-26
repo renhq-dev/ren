@@ -249,4 +249,42 @@ describe("HarnessSetup", () => {
     expect(linksAfter[0]?.textContent).toContain("Install Claude CLI");
     expect(linksAfter[1]?.textContent).toContain("Install Codex CLI");
   });
+
+  it("pins off-list rows in place across ready and error transitions without yanking rows or swapping cards mid-click", () => {
+    const { root, setHarnesses } = mount(
+      [harness("claude", { label: "Claude Code" }), harness("codex", { label: "Codex" })],
+      details("installed", "claude", "codex"),
+    );
+    const [claudeBefore, codexBefore] = switches(root);
+    expect(switches(root).map((el) => el.getAttribute("aria-label"))).toEqual([
+      "Claude Code enabled",
+      "Codex enabled",
+    ]);
+
+    setHarnesses([
+      harness("claude", { label: "Claude Code", enabled: true, status: "ready" }),
+      harness("codex", { label: "Codex" }),
+    ]);
+    expect(switches(root)).toEqual([claudeBefore, codexBefore]);
+    expect(root.textContent).toContain("Ready");
+
+    setHarnesses([
+      harness("claude", {
+        label: "Claude Code",
+        enabled: true,
+        status: "error",
+        error: "not signed in",
+      }),
+      harness("codex", {
+        label: "Codex",
+        enabled: true,
+        status: "error",
+        error: "missing key",
+      }),
+    ]);
+    expect(switches(root)).toEqual([claudeBefore, codexBefore]);
+    expect(root.textContent).toContain("not signed in");
+    expect(root.textContent).toContain("missing key");
+    expect(root.querySelector("[data-blocked]")).toBeNull();
+  });
 });

@@ -54,6 +54,26 @@ describe("project settings", () => {
         defaultBaseBranch: "",
       },
     ]);
+
+    const tied = [
+      {
+        projectId: "proj-b",
+        projectDisplayName: "Docs",
+        projectRootPath: "/srv/docs-b",
+        projectKind: "git",
+      },
+      {
+        projectId: "proj-a",
+        projectDisplayName: "docs",
+        projectRootPath: "/srv/docs-a",
+        projectKind: "git",
+      },
+    ] as RenProject[];
+    expect(toProjectRows(tied).map((row) => row.projectId)).toEqual(["proj-a", "proj-b"]);
+    expect(toProjectRows(tied.toReversed()).map((row) => row.projectId)).toEqual([
+      "proj-a",
+      "proj-b",
+    ]);
   });
 
   it("renames only on a real change and clears the custom name when emptied", () => {

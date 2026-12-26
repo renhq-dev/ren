@@ -83,20 +83,12 @@ export function describeHostStatus(
 }
 
 export function sortPeerHosts(hosts: readonly HostSummary[]): HostSummary[] {
-  const rank = (host: HostSummary): number => {
-    if (!host.enabled || host.status === "disabled") return 4;
-    if (host.status === "online") return 0;
-    if (host.status === "connecting") return 1;
-    if (host.status === "offline") return 2;
-    return 3;
-  };
-  return hosts.toSorted((a, b) => {
-    const r = rank(a) - rank(b);
-    if (r !== 0) return r;
-    return hostDisplayLabel(a).localeCompare(hostDisplayLabel(b), undefined, {
-      sensitivity: "base",
-    });
-  });
+  return hosts.toSorted(
+    (a, b) =>
+      hostDisplayLabel(a).localeCompare(hostDisplayLabel(b), undefined, {
+        sensitivity: "base",
+      }) || a.registrationId.localeCompare(b.registrationId),
+  );
 }
 
 export function normalizeHostConnection(raw: string): string {

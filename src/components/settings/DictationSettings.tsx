@@ -8,7 +8,8 @@ import { createDelayedPending } from "../../lib/pending";
 import {
   describeSpeechModel,
   isInstalling,
-  splitSpeechModels,
+  reconcilePinnedSpeechModels,
+  type PinnedSpeechModelsState,
   type SpeechModel,
 } from "../../lib/settings/systemAdmin";
 import { getSystemStore, type SystemStore } from "../../lib/settings/systemStore";
@@ -139,7 +140,9 @@ function DaemonDictation(props: { store: SystemStore; connected: boolean }) {
     },
   });
   const models = () => store.models() ?? [];
-  const split = createMemo(() => splitSpeechModels(models()));
+  const split = createMemo<PinnedSpeechModelsState>((prev) =>
+    reconcilePinnedSpeechModels(prev, models()),
+  );
   const empty = () => !store.dictation() && models().length === 0;
   const [othersOpen, setOthersOpen] = createSignal(false);
   const rows = (models: () => readonly SpeechModel[]) => (

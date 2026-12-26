@@ -1427,14 +1427,14 @@ export const catalog: CompiledCatalog = {
   "settings.harnesses.offCount": "[{count} ööff ö]",
   "settings.harnesses.offlineDetail": "[Håårñééššééš lööååd ööñçéé rééçööññééçtééd.]",
   "settings.harnesses.offWarning.detailNamedHost": {
-    one: "[{count} håårñééšš îîš îîñštåållééd ööñ {host}, büüt tüürñééd ööff. Tüürñ ööñéé ööñ béélööw töö štåårt thrééåådš.]",
+    one: "[{count} håårñééšš îîš îîñštåållééd ööñ {host}, büüt tüürñééd ööff. Tüürñ ööñéé ööñ töö štåårt thrééåådš. å]",
     other:
-      "[{count} håårñééššééš ååréé îîñštåållééd ööñ {host}, büüt tüürñééd ööff. Tüürñ ööñéé ööñ béélööw töö štåårt thrééåådš.]",
+      "[{count} håårñééššééš ååréé îîñštåållééd ööñ {host}, büüt tüürñééd ööff. Tüürñ ööñéé ööñ töö štåårt thrééåådš.]",
   },
   "settings.harnesses.offWarning.detailPrimaryHost": {
-    one: "[{count} håårñééšš îîš îîñštåållééd ööñ théé prîîmåårý hööšt, büüt tüürñééd ööff. Tüürñ ööñéé ööñ béélööw töö štåårt thrééåådš. ü]",
+    one: "[{count} håårñééšš îîš îîñštåållééd ööñ théé prîîmåårý hööšt, büüt tüürñééd ööff. Tüürñ ööñéé ööñ töö štåårt thrééåådš. üå]",
     other:
-      "[{count} håårñééššééš ååréé îîñštåållééd ööñ théé prîîmåårý hööšt, büüt tüürñééd ööff. Tüürñ ööñéé ööñ béélööw töö štåårt thrééåådš.]",
+      "[{count} håårñééššééš ååréé îîñštåållééd ööñ théé prîîmåårý hööšt, büüt tüürñééd ööff. Tüürñ ööñéé ööñ töö štåårt thrééåådš. î]",
   },
   "settings.harnesses.offWarning.title": "[Tüürñ ööñ åå håårñééšš töö štåårt thrééåådš ö]",
   "settings.harnesses.placement.notInstalled": "[Ñööt îîñštåållééd îö]",

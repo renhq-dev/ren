@@ -1,13 +1,15 @@
-import type { HostSummary } from "@ren/client";
+import type { HostSummary, RenWorkspace } from "@ren/client";
 import { parseHostTarget } from "@ren/protocol/host-target";
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "../i18n/messages.ts";
+import { sortMergedLocations } from "./daemon";
 import {
   buildHostFacts,
   describeHostError,
   describeHostStatus,
   describeVersionDrift,
   normalizeHostConnection,
+  sortPeerHosts,
   validateHostConnection,
 } from "./hostsAdmin";
 import { must } from "../../test/assert";
@@ -162,5 +164,71 @@ describe("host status", () => {
       value: "オフライン、7秒後に再試行",
       danger: false,
     });
+  });
+
+  it("sorts peer hosts alphabetically with registrationId tiebreaker regardless of volatile status", () => {
+    const hosts = [
+      host({ registrationId: "reg_z", label: "Zeta", status: "online", enabled: true }),
+      host({ registrationId: "reg_b", label: "Alpha", status: "error", enabled: true }),
+      host({ registrationId: "reg_a", label: "alpha", status: "disabled", enabled: false }),
+      host({ registrationId: "reg_c", label: "Beta", status: "connecting", enabled: true }),
+      host({ registrationId: "reg_d", label: "Gamma", status: "offline", enabled: true }),
+    ];
+    expect(sortPeerHosts(hosts).map((entry) => entry.registrationId)).toEqual([
+      "reg_a",
+      "reg_b",
+      "reg_c",
+      "reg_d",
+      "reg_z",
+    ]);
+
+    const toggled = hosts.map((entry) =>
+      entry.registrationId === "reg_z"
+        ? { ...entry, enabled: false, status: "disabled" as const }
+        : entry.registrationId === "reg_a"
+          ? { ...entry, enabled: true, status: "online" as const }
+          : entry,
+    );
+    expect(sortPeerHosts(toggled).map((entry) => entry.registrationId)).toEqual([
+      "reg_a",
+      "reg_b",
+      "reg_c",
+      "reg_d",
+      "reg_z",
+    ]);
+  });
+
+  it("sorts merged locations deterministically by primary first, host order, and id", () => {
+    const loc = (id: string) => ({ id }) as RenWorkspace;
+    const hostOrder = new Map([
+      ["srv_alpha", 0],
+      ["srv_beta", 1],
+    ]);
+    const connectOrderA = [
+      loc("srv_beta:w2"),
+      loc("srv_alpha:w2"),
+      loc("local_2"),
+      loc("srv_beta:w1"),
+      loc("local_1"),
+      loc("srv_alpha:w1"),
+    ];
+    const connectOrderB = [
+      loc("local_2"),
+      loc("srv_alpha:w1"),
+      loc("srv_beta:w1"),
+      loc("local_1"),
+      loc("srv_beta:w2"),
+      loc("srv_alpha:w2"),
+    ];
+    const expected = [
+      "local_1",
+      "local_2",
+      "srv_alpha:w1",
+      "srv_alpha:w2",
+      "srv_beta:w1",
+      "srv_beta:w2",
+    ];
+    expect(sortMergedLocations(connectOrderA, hostOrder).map((w) => w.id)).toEqual(expected);
+    expect(sortMergedLocations(connectOrderB, hostOrder).map((w) => w.id)).toEqual(expected);
   });
 });

@@ -93,6 +93,83 @@ export function splitSpeechModels(models: readonly SpeechModel[]): {
   return shown.length > 0 ? { shown, other: models.filter(isOther) } : { shown: models, other: [] };
 }
 
+export interface PinnedSpeechModelsState {
+  shownIds: readonly string[];
+  otherIds: readonly string[];
+  shown: readonly SpeechModel[];
+  other: readonly SpeechModel[];
+}
+
+export function reconcilePinnedSpeechModels(
+  prev: PinnedSpeechModelsState | undefined,
+  models: readonly SpeechModel[],
+): PinnedSpeechModelsState {
+  if (models.length === 0) {
+    return { shownIds: [], otherIds: [], shown: [], other: [] };
+  }
+  if (!prev || (prev.shownIds.length === 0 && prev.otherIds.length === 0)) {
+    const initial = splitSpeechModels(models);
+    return {
+      shownIds: initial.shown.map((model) => model.id),
+      otherIds: initial.other.map((model) => model.id),
+      shown: initial.shown,
+      other: initial.other,
+    };
+  }
+
+  const byId = new Map<string, SpeechModel>();
+  for (const model of models) {
+    if (!byId.has(model.id)) byId.set(model.id, model);
+  }
+
+  const shownIds: string[] = [];
+  const otherIds: string[] = [];
+  const seen = new Set<string>();
+
+  for (const id of prev.shownIds) {
+    if (byId.has(id) && !seen.has(id)) {
+      shownIds.push(id);
+      seen.add(id);
+    }
+  }
+  for (const id of prev.otherIds) {
+    if (byId.has(id) && !seen.has(id)) {
+      otherIds.push(id);
+      seen.add(id);
+    }
+  }
+
+  if (shownIds.length === 0) {
+    const fallback = splitSpeechModels(models);
+    return {
+      shownIds: fallback.shown.map((model) => model.id),
+      otherIds: fallback.other.map((model) => model.id),
+      shown: fallback.shown,
+      other: fallback.other,
+    };
+  }
+
+  for (const model of models) {
+    if (seen.has(model.id)) continue;
+    seen.add(model.id);
+    if (otherIds.length > 0 && model.status === "not_installed" && !model.inUse) {
+      otherIds.push(model.id);
+    } else {
+      shownIds.push(model.id);
+    }
+  }
+
+  const pick = (ids: readonly string[]) =>
+    ids.map((id) => byId.get(id)).filter((model): model is SpeechModel => model !== undefined);
+
+  return {
+    shownIds,
+    otherIds,
+    shown: pick(shownIds),
+    other: pick(otherIds),
+  };
+}
+
 export function describeSpeechModel(model: SpeechModel): { text: string; danger: boolean } {
   const size = formatBytes(model.downloadSizeBytes) ?? "";
   switch (model.status) {

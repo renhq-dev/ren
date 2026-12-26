@@ -94,7 +94,7 @@ const rankMatch = (entry: SearchableHarness, first: string) => {
 };
 
 const byTitle = (a: SearchableHarness, b: SearchableHarness) =>
-  a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
+  a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) || a.id.localeCompare(b.id);
 
 export function filterHarnesses<T extends SearchableHarness>(
   entries: readonly T[],

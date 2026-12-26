@@ -1328,11 +1328,11 @@ export const catalog: CompiledCatalog = {
   "settings.harnesses.offlineDetail": "다시 연결되면 하네스를 불러옵니다.",
   "settings.harnesses.offWarning.detailNamedHost": {
     other:
-      "{host}에 하네스 {count}개가 설치되어 있지만 꺼져 있습니다. 스레드를 시작하려면 아래에서 하나를 켜세요.",
+      "{host}에 하네스 {count}개가 설치되어 있지만 꺼져 있습니다. 스레드를 시작하려면 하나를 켜세요.",
   },
   "settings.harnesses.offWarning.detailPrimaryHost": {
     other:
-      "기본 호스트에 하네스 {count}개가 설치되어 있지만 꺼져 있습니다. 스레드를 시작하려면 아래에서 하나를 켜세요.",
+      "기본 호스트에 하네스 {count}개가 설치되어 있지만 꺼져 있습니다. 스레드를 시작하려면 하나를 켜세요.",
   },
   "settings.harnesses.offWarning.title": "스레드를 시작하려면 하네스를 켜세요",
   "settings.harnesses.placement.notInstalled": "설치되지 않음",

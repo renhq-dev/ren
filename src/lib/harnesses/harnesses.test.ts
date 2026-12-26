@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveHarnessEntry } from "./models";
 import type { RenDaemonClient } from "../daemon/daemon";
-import { primaryHarnessCatalog } from "./harnesses";
+import { compareHarnesses, primaryHarnessCatalog } from "./harnesses";
 
 const model = (id: string, thinkingOptions: Array<{ id: string; label: string }> = []) => ({
   id,
@@ -196,5 +196,22 @@ describe("harnesses contract", () => {
     ]);
     expect(h.primaryHarnessCatalog.getKnown("codex")?.models.map((m) => m.id)).toEqual(["m"]);
     expect(primaryHarnessCatalog.getKnown("nonexistent")).toBeNull();
+  });
+
+  it("breaks equal harness label ties deterministically by provider id", () => {
+    const list = [
+      { provider: "zeta-acp", label: "Custom" },
+      { provider: "alpha-acp", label: "custom" },
+    ];
+    expect(list.toSorted(compareHarnesses).map((entry) => entry.provider)).toEqual([
+      "alpha-acp",
+      "zeta-acp",
+    ]);
+    expect(
+      list
+        .toReversed()
+        .toSorted(compareHarnesses)
+        .map((entry) => entry.provider),
+    ).toEqual(["alpha-acp", "zeta-acp"]);
   });
 });

@@ -1284,10 +1284,10 @@ export const catalog: CompiledCatalog = {
   "settings.harnesses.offCount": "{count} 個已關閉",
   "settings.harnesses.offlineDetail": "重新連線後將載入執行器。",
   "settings.harnesses.offWarning.detailNamedHost": {
-    other: "{host} 上已安裝 {count} 個執行器，但目前皆已關閉。請在下方開啟一個以開始討論串。",
+    other: "{host} 上已安裝 {count} 個執行器，但目前皆已關閉。請開啟一個以開始討論串。",
   },
   "settings.harnesses.offWarning.detailPrimaryHost": {
-    other: "主要主機上已安裝 {count} 個執行器，但目前皆已關閉。請在下方開啟一個以開始討論串。",
+    other: "主要主機上已安裝 {count} 個執行器，但目前皆已關閉。請開啟一個以開始討論串。",
   },
   "settings.harnesses.offWarning.title": "開啟執行器以開始討論串",
   "settings.harnesses.placement.notInstalled": "未安裝",

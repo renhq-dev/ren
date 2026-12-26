@@ -292,6 +292,31 @@ describe("multi-account harnesses", () => {
       ["claude", true],
       ["claude-work", false],
     ]);
+
+    const tiedAccounts = [
+      { id: "claude-b", parentHarnessId: "claude", label: "Team", configDir: "/b", enabled: true },
+      { id: "claude-a", parentHarnessId: "claude", label: "team", configDir: "/a", enabled: true },
+    ];
+    const tiedCatalog: HarnessCatalogEntry[] = [
+      { provider: "zeta-acp", label: "Shared", models: [], modes: [] },
+      { provider: "alpha-acp", label: "shared", models: [], modes: [] },
+      { provider: "claude-b", label: "Claude Code (Team)", models: [], modes: [] },
+      { provider: "claude-a", label: "Claude Code (team)", models: [], modes: [] },
+    ];
+    const tiedGroups = groupCatalogByParent(
+      tiedCatalog,
+      buildParentHarnessByAccountId(tiedAccounts),
+      tiedAccounts,
+    );
+    expect(tiedGroups.map((group) => group.parentHarnessId)).toEqual([
+      "claude",
+      "alpha-acp",
+      "zeta-acp",
+    ]);
+    expect(tiedGroups[0]?.accounts.map((account) => account.harnessId)).toEqual([
+      "claude-a",
+      "claude-b",
+    ]);
   });
 
   it("describes account sign-in action states", () => {

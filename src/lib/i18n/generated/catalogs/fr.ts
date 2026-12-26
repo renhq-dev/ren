@@ -1454,16 +1454,16 @@ export const catalog: CompiledCatalog = {
   "settings.harnesses.offCount": "{count} désactivés",
   "settings.harnesses.offlineDetail": "Les harnesses chargent après reconnexion.",
   "settings.harnesses.offWarning.detailNamedHost": {
-    one: "{count} harness est installé sur {host}, mais désactivé. Activez-en un ci-dessous pour démarrer des fils.",
-    many: "{count} harnesses sont installés sur {host}, mais désactivés. Activez-en un ci-dessous pour démarrer des fils.",
+    one: "{count} harness est installé sur {host}, mais désactivé. Activez-en un pour démarrer des fils.",
+    many: "{count} harnesses sont installés sur {host}, mais désactivés. Activez-en un pour démarrer des fils.",
     other:
-      "{count} harnesses sont installés sur {host}, mais désactivés. Activez-en un ci-dessous pour démarrer des fils.",
+      "{count} harnesses sont installés sur {host}, mais désactivés. Activez-en un pour démarrer des fils.",
   },
   "settings.harnesses.offWarning.detailPrimaryHost": {
-    one: "{count} harness est installé sur l’hôte principal, mais désactivé. Activez-en un ci-dessous pour démarrer des fils.",
-    many: "{count} harnesses sont installés sur l’hôte principal, mais désactivés. Activez-en un ci-dessous pour démarrer des fils.",
+    one: "{count} harness est installé sur l’hôte principal, mais désactivé. Activez-en un pour démarrer des fils.",
+    many: "{count} harnesses sont installés sur l’hôte principal, mais désactivés. Activez-en un pour démarrer des fils.",
     other:
-      "{count} harnesses sont installés sur l’hôte principal, mais désactivés. Activez-en un ci-dessous pour démarrer des fils.",
+      "{count} harnesses sont installés sur l’hôte principal, mais désactivés. Activez-en un pour démarrer des fils.",
   },
   "settings.harnesses.offWarning.title": "Activez un harness pour démarrer des fils",
   "settings.harnesses.placement.notInstalled": "Non installé",

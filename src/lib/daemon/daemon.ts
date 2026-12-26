@@ -1,4 +1,4 @@
-import { batch, createEffect, createSignal, untrack } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, untrack } from "solid-js";
 import {
   createRenApi,
   type RenAgent,
@@ -107,6 +107,25 @@ export interface DaemonAdmitContext {
   threads: () => RenAgent[];
 }
 
+export function sortMergedLocations(
+  locations: readonly RenWorkspace[],
+  hostOrder?: ReadonlyMap<string, number>,
+): RenWorkspace[] {
+  return locations.toSorted((a, b) => {
+    const hostA = parseHostKey(a.id).hostId;
+    const hostB = parseHostKey(b.id).hostId;
+    if (hostA !== hostB) {
+      if (hostA === null) return -1;
+      if (hostB === null) return 1;
+      const orderA = hostOrder?.get(hostA) ?? Number.MAX_SAFE_INTEGER;
+      const orderB = hostOrder?.get(hostB) ?? Number.MAX_SAFE_INTEGER;
+      if (orderA !== orderB) return orderA - orderB;
+      return hostA.localeCompare(hostB);
+    }
+    return a.id.localeCompare(b.id);
+  });
+}
+
 export interface DaemonStoreOptions {
   reconcileSelectedId: (currentId: string | null) => string | null;
   onThreadsListed?: ((threads: readonly RenAgent[]) => void) | undefined;
@@ -210,6 +229,22 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     }),
   });
 
+  const peerHostOrder = createMemo(() => {
+    const order = new Map<string, number>();
+    for (const [index, host] of hostPool.hosts().entries()) {
+      if (host.serverId) order.set(host.serverId, index);
+    }
+    return order;
+  });
+  const orderedPeerChannels = createMemo(() => {
+    const order = peerHostOrder();
+    return hostPool.listedChannels().toSorted((a, b) => {
+      const orderA = order.get(a.hostId) ?? Number.MAX_SAFE_INTEGER;
+      const orderB = order.get(b.hostId) ?? Number.MAX_SAFE_INTEGER;
+      return orderA - orderB || a.hostId.localeCompare(b.hostId);
+    });
+  });
+
   const mergedThreads = createMergedList<RenAgent>({
     local: primaryThreads,
     peers: hostPool.listedChannels,
@@ -220,10 +255,11 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   });
   const mergedLocations = createMergedList<RenWorkspace>({
     local: primaryLocations,
-    peers: hostPool.listedChannels,
+    peers: orderedPeerChannels,
     peerItems: (peer) => peer.locations(),
     primaryHostId,
     scope: scopeRemoteLocation,
+    sort: (items) => sortMergedLocations(items, peerHostOrder()),
   });
   const threads = mergedThreads.items;
   const locations = mergedLocations.items;

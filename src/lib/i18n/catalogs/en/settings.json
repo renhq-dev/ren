@@ -509,8 +509,8 @@
   },
   "settings.harnesses.offWarning.detailNamedHost": {
     "plural": {
-      "one": "{count} harness is installed on {host}, but turned off. Turn one on below to start threads.",
-      "other": "{count} harnesses are installed on {host}, but turned off. Turn one on below to start threads."
+      "one": "{count} harness is installed on {host}, but turned off. Turn one on to start threads.",
+      "other": "{count} harnesses are installed on {host}, but turned off. Turn one on to start threads."
     },
     "description": "Warning detail when all installed harnesses on a named remote host are turned off",
     "placeholders": {
@@ -522,8 +522,8 @@
   },
   "settings.harnesses.offWarning.detailPrimaryHost": {
     "plural": {
-      "one": "{count} harness is installed on the primary host, but turned off. Turn one on below to start threads.",
-      "other": "{count} harnesses are installed on the primary host, but turned off. Turn one on below to start threads."
+      "one": "{count} harness is installed on the primary host, but turned off. Turn one on to start threads.",
+      "other": "{count} harnesses are installed on the primary host, but turned off. Turn one on to start threads."
     },
     "description": "Warning detail when all installed harnesses on the primary host are turned off"
   },

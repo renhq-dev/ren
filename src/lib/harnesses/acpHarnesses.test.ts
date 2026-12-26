@@ -112,13 +112,19 @@ describe("filterHarnesses", () => {
     entry("vtcode", "VT Code"),
   ];
 
-  it("sorts by title with no query", () => {
+  it("sorts by title with no query and breaks title ties deterministically by id", () => {
     expect(filterHarnesses(catalog, "  ").map((item) => item.title)).toEqual([
       "Amp",
       "Cline",
       "Kilo",
       "Qwen Code",
       "VT Code",
+    ]);
+    const tied = [entry("b-agent", "Same"), entry("a-agent", "same")];
+    expect(filterHarnesses(tied, "").map((item) => item.id)).toEqual(["a-agent", "b-agent"]);
+    expect(filterHarnesses(tied.toReversed(), "").map((item) => item.id)).toEqual([
+      "a-agent",
+      "b-agent",
     ]);
   });
 

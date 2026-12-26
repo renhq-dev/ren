@@ -16,6 +16,7 @@ import type { RegisteredAlternateAccount } from "../../../lib/harnesses/accountR
 import { resolveHarnessIdentity } from "../../../lib/harnesses/harnessAccounts";
 import { t } from "../../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../../lib/interaction/keyGuards";
+import { createStableOrder } from "../../../lib/interaction/stableOrder";
 import { Keyed } from "../../../lib/keyed";
 import { resolveModelBrand, resolveModelIconLabel } from "../../../lib/harnesses/models";
 import { describeCadenceInZone } from "../../../lib/settings/scheduleCron";
@@ -161,6 +162,15 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
     null,
   );
   const projects = createMemo(() => listScheduleProjects(props.projects));
+  const pinnedSchedules = createStableOrder({
+    items: () => store.schedules() ?? [],
+    key: (schedule) => schedule.id,
+    when: () => props.open && store.schedules() !== null,
+    resetKey: () => [props.hostId ?? "", props.clientEpoch].join(":"),
+    onAdd: "append",
+    onRemove: "drop",
+  });
+  const hasScheduleRows = () => pinnedSchedules().length > 0;
   const selected = createMemo(
     () => store.schedules()?.find((schedule) => schedule.id === openId()) ?? null,
   );
@@ -173,10 +183,18 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
     const error = store.actionError();
     return error && error.id !== openId() ? error.title : null;
   };
-  const banner = () =>
-    editing()
-      ? null
-      : (store.actionError()?.message ?? (store.schedules() === null ? null : store.loadError()));
+  const topBanner = () => {
+    if (editing()) return null;
+    if (selected()) return store.actionError()?.message ?? null;
+    if (hasScheduleRows()) return null;
+    return store.actionError()?.message ?? (store.schedules() === null ? null : store.loadError());
+  };
+  const listBanner = () =>
+    !editing() && !selected() && hasScheduleRows()
+      ? (store.actionError()?.message ?? store.loadError())
+      : null;
+  const detailLoadError = () =>
+    !editing() && selected() && !store.actionError() ? store.loadError() : null;
   let listEl: HTMLDivElement | undefined;
   let newEl: HTMLButtonElement | undefined;
   let listScrollTop = 0;
@@ -356,32 +374,39 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
       <ErrorBanner
         class={parts.banner}
         title={bannerTitle()}
-        message={banner()}
+        message={topBanner()}
         action={store.actionError() ? undefined : t("settings.actions.retry")}
         dismissible
         onAction={() => store.retry()}
         onDismiss={() => store.actionError() && store.clearActionError()}
       />
       <Show when={store.schedules()} fallback={renderStage()}>
-        {(schedules) => (
-          <Show when={schedules().length > 0} fallback={editing() ? null : renderEmpty()}>
-            <SettingsScroll
-              ref={(el) => {
-                listEl = el;
-              }}
-              hidden={selected() !== null || editing() !== null}
-            >
-              <div class={list.list}>
-                <p class={parts.lead}>{t("settings.schedules.lead")}</p>
-                <div ref={glideSettingsRows} class={list.groupCard}>
-                  <Keyed each={schedules()} by={(schedule) => schedule.id}>
-                    {renderRow}
-                  </Keyed>
-                </div>
+        <Show when={hasScheduleRows()} fallback={editing() ? null : renderEmpty()}>
+          <SettingsScroll
+            ref={(el) => {
+              listEl = el;
+            }}
+            hidden={selected() !== null || editing() !== null}
+          >
+            <div class={list.list}>
+              <p class={parts.lead}>{t("settings.schedules.lead")}</p>
+              <div ref={glideSettingsRows} class={list.groupCard}>
+                <Keyed each={pinnedSchedules()} by={(schedule) => schedule.id}>
+                  {renderRow}
+                </Keyed>
               </div>
-            </SettingsScroll>
-          </Show>
-        )}
+              <ErrorBanner
+                class={`${parts.listInset} ${styles.listBanner}`}
+                title={bannerTitle()}
+                message={listBanner()}
+                action={store.actionError() ? undefined : t("settings.actions.retry")}
+                dismissible
+                onAction={() => store.retry()}
+                onDismiss={() => store.actionError() && store.clearActionError()}
+              />
+            </div>
+          </SettingsScroll>
+        </Show>
       </Show>
       <Show when={editing() ? null : selected()?.id} keyed>
         {(_id) => (
@@ -397,6 +422,7 @@ export default function SchedulesSettings(props: SchedulesSettingsProps) {
                 readFile={props.readFile}
                 canOpenThread={props.canOpenThread}
                 onOpenThread={props.onOpenThread}
+                loadError={detailLoadError()}
               />
             )}
           </Show>

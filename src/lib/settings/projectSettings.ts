@@ -48,7 +48,11 @@ export function toProjectRows(projects: readonly RenProject[]): ProjectRow[] {
       isGit: project.projectKind === "git",
       defaultBaseBranch: project.projectDefaultBaseBranch ?? "",
     }))
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+    .sort(
+      (a, b) =>
+        a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) ||
+        a.projectId.localeCompare(b.projectId),
+    );
 }
 
 export function readSetupCommand(config: ProjectConfig | null): SetupCommand {

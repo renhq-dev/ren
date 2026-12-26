@@ -199,6 +199,70 @@ export function ProfileEditor(props: ProfileEditorProps) {
             </div>
           </div>
 
+          <div class={form.field}>
+            <label class={form.label} for="profile-notes">
+              {t("settings.profiles.editor.notesLabel")}
+            </label>
+            <div class={form.textareaFrame}>
+              <textarea
+                ref={(el) => {
+                  notesFade = attachScrollFade(el, {
+                    size: SCROLL_FADE_SM,
+                    observeMutations: false,
+                    framedFocus: true,
+                  });
+                }}
+                id="profile-notes"
+                class={form.textarea}
+                disabled={locked()}
+                rows={2}
+                placeholder={t("settings.profiles.editor.notesPlaceholder")}
+                aria-describedby="profile-notes-hint"
+                value={draft().notes}
+                onInput={(e) => {
+                  const notes = e.currentTarget.value;
+                  props.onEdit((cur) => ({ ...cur, notes }));
+                  notesFade?.update();
+                }}
+              />
+            </div>
+            <p id="profile-notes-hint" class={form.hint}>
+              {t("settings.profiles.editor.notesHint")}
+            </p>
+          </div>
+
+          <div class={form.field}>
+            <label class={form.label} for="profile-prompt">
+              {t("settings.nav.instructions")}
+            </label>
+            <div class={form.textareaFrame}>
+              <textarea
+                ref={(el) => {
+                  promptFade = attachScrollFade(el, {
+                    size: SCROLL_FADE_SM,
+                    observeMutations: false,
+                    framedFocus: true,
+                  });
+                }}
+                id="profile-prompt"
+                class={form.textarea}
+                disabled={locked()}
+                rows={3}
+                placeholder={t("settings.profiles.editor.instructionsPlaceholder")}
+                aria-describedby="profile-prompt-hint"
+                value={draft().systemPrompt}
+                onInput={(e) => {
+                  const systemPrompt = e.currentTarget.value;
+                  props.onEdit((cur) => ({ ...cur, systemPrompt }));
+                  promptFade?.update();
+                }}
+              />
+            </div>
+            <p id="profile-prompt-hint" class={form.hint}>
+              {t("settings.profiles.editor.instructionsHint")}
+            </p>
+          </div>
+
           <Show when={props.harnessOptions.error()}>
             {(problem) => (
               <div class={form.field}>
@@ -266,70 +330,6 @@ export function ProfileEditor(props: ProfileEditorProps) {
               </div>
             </div>
           </Show>
-
-          <div class={form.field}>
-            <label class={form.label} for="profile-notes">
-              {t("settings.profiles.editor.notesLabel")}
-            </label>
-            <div class={form.textareaFrame}>
-              <textarea
-                ref={(el) => {
-                  notesFade = attachScrollFade(el, {
-                    size: SCROLL_FADE_SM,
-                    observeMutations: false,
-                    framedFocus: true,
-                  });
-                }}
-                id="profile-notes"
-                class={form.textarea}
-                disabled={locked()}
-                rows={2}
-                placeholder={t("settings.profiles.editor.notesPlaceholder")}
-                aria-describedby="profile-notes-hint"
-                value={draft().notes}
-                onInput={(e) => {
-                  const notes = e.currentTarget.value;
-                  props.onEdit((cur) => ({ ...cur, notes }));
-                  notesFade?.update();
-                }}
-              />
-            </div>
-            <p id="profile-notes-hint" class={form.hint}>
-              {t("settings.profiles.editor.notesHint")}
-            </p>
-          </div>
-
-          <div class={form.field}>
-            <label class={form.label} for="profile-prompt">
-              {t("settings.nav.instructions")}
-            </label>
-            <div class={form.textareaFrame}>
-              <textarea
-                ref={(el) => {
-                  promptFade = attachScrollFade(el, {
-                    size: SCROLL_FADE_SM,
-                    observeMutations: false,
-                    framedFocus: true,
-                  });
-                }}
-                id="profile-prompt"
-                class={form.textarea}
-                disabled={locked()}
-                rows={3}
-                placeholder={t("settings.profiles.editor.instructionsPlaceholder")}
-                aria-describedby="profile-prompt-hint"
-                value={draft().systemPrompt}
-                onInput={(e) => {
-                  const systemPrompt = e.currentTarget.value;
-                  props.onEdit((cur) => ({ ...cur, systemPrompt }));
-                  promptFade?.update();
-                }}
-              />
-            </div>
-            <p id="profile-prompt-hint" class={form.hint}>
-              {t("settings.profiles.editor.instructionsHint")}
-            </p>
-          </div>
         </div>
       </SettingsScroll>
 

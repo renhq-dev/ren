@@ -191,6 +191,95 @@ export function sortSchedules(schedules: readonly Schedule[]): Schedule[] {
   });
 }
 
+export interface PinnedScheduleRunsState {
+  scheduleId: string;
+  revealEpoch: number;
+  pinnedIds: readonly string[];
+  hadRuns: boolean;
+  visible: readonly ScheduleRun[];
+  deferredNewCount: number;
+}
+
+export function reconcilePinnedScheduleRuns(
+  prev: PinnedScheduleRunsState | undefined,
+  scheduleId: string,
+  revealEpoch: number,
+  freshRuns: readonly ScheduleRun[],
+): PinnedScheduleRunsState {
+  const shouldReset =
+    !prev || prev.scheduleId !== scheduleId || prev.revealEpoch !== revealEpoch || !prev.hadRuns;
+  if (shouldReset) {
+    return {
+      scheduleId,
+      revealEpoch,
+      pinnedIds: freshRuns.map((run) => run.id),
+      hadRuns: freshRuns.length > 0,
+      visible: freshRuns,
+      deferredNewCount: 0,
+    };
+  }
+
+  const freshById = new Map<string, ScheduleRun>();
+  for (const run of freshRuns) {
+    if (!freshById.has(run.id)) freshById.set(run.id, run);
+  }
+
+  const keptIds: string[] = [];
+  const keptSet = new Set<string>();
+  for (const id of prev.pinnedIds) {
+    if (freshById.has(id) && !keptSet.has(id)) {
+      keptIds.push(id);
+      keptSet.add(id);
+    }
+  }
+
+  if (keptIds.length === 0) {
+    return {
+      scheduleId,
+      revealEpoch,
+      pinnedIds: freshRuns.map((run) => run.id),
+      hadRuns: freshRuns.length > 0,
+      visible: freshRuns,
+      deferredNewCount: 0,
+    };
+  }
+
+  let lastKeptIndex = -1;
+  for (let i = 0; i < freshRuns.length; i++) {
+    const run = freshRuns[i];
+    if (run && keptSet.has(run.id)) lastKeptIndex = i;
+  }
+
+  for (let i = lastKeptIndex + 1; i < freshRuns.length; i++) {
+    const run = freshRuns[i];
+    if (run && !keptSet.has(run.id)) {
+      keptIds.push(run.id);
+      keptSet.add(run.id);
+    }
+  }
+
+  let deferredNewCount = 0;
+  for (let i = 0; i < lastKeptIndex; i++) {
+    const run = freshRuns[i];
+    if (run && !keptSet.has(run.id)) deferredNewCount += 1;
+  }
+
+  const visible: ScheduleRun[] = [];
+  for (const id of keptIds) {
+    const run = freshById.get(id);
+    if (run) visible.push(run);
+  }
+
+  return {
+    scheduleId,
+    revealEpoch,
+    pinnedIds: keptIds,
+    hadRuns: true,
+    visible,
+    deferredNewCount,
+  };
+}
+
 export function formatClock(ms: number, timeZone: string, locale?: string): string {
   return dateFormat(locale, {
     hour: "2-digit",

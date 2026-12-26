@@ -44,7 +44,17 @@ function HarnessToggleRow(props: {
     const inspection = props.store.details().get(harnessId())?.installation?.inspection;
     return inspection?.status === "installed" ? inspection.version : null;
   };
-  const status = () => (on() ? t("chrome.firstRun.checking") : version());
+  const status = () => {
+    if (!on()) return version();
+    if (switching() !== undefined || props.harness.status === "loading") {
+      return t("chrome.firstRun.checking");
+    }
+    if (props.harness.status === "ready") return t("locations.harnesses.status.ready");
+    if (props.harness.status === "error") {
+      return props.harness.error ?? t("locations.harnesses.status.notWorking");
+    }
+    return t("locations.harnesses.status.unavailable");
+  };
   return (
     <div class={list.row}>
       <AcpIcon
@@ -72,9 +82,34 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
   const state = createMemo(() =>
     describeHarnessSetup(props.store.harnesses() ?? [], props.store.details()),
   );
-  const off = createMemo(() => {
+  const pinnedOffIds = createMemo<readonly string[] | null>((prev) => {
+    const all = props.store.harnesses();
+    if (!all) return null;
     const current = state();
-    return current.kind === "off" ? current.harnesses : null;
+    if (prev && prev.length > 0) {
+      const present = new Set(all.map((harness) => harness.provider));
+      const kept = prev.filter((id) => present.has(id));
+      if (kept.length > 0) {
+        if (current.kind === "off") {
+          const keptSet = new Set(kept);
+          const added = current.harnesses
+            .map((harness) => harness.provider)
+            .filter((id) => !keptSet.has(id));
+          return added.length > 0 ? [...kept, ...added] : kept;
+        }
+        return kept;
+      }
+    }
+    return current.kind === "off" ? current.harnesses.map((harness) => harness.provider) : null;
+  }, null);
+  const off = createMemo(() => {
+    const ids = pinnedOffIds();
+    if (!ids) return null;
+    const byId = new Map((props.store.harnesses() ?? []).map((h) => [h.provider, h]));
+    const rows = ids
+      .map((id) => byId.get(id))
+      .filter((harness): harness is Harness => harness !== undefined);
+    return rows.length > 0 ? rows : null;
   });
   const links = createMemo(() => {
     const current = state();

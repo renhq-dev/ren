@@ -1444,16 +1444,16 @@ export const catalog: CompiledCatalog = {
   "settings.harnesses.offCount": "{count} desactivados",
   "settings.harnesses.offlineDetail": "Los harnesses cargan al reconectar.",
   "settings.harnesses.offWarning.detailNamedHost": {
-    one: "Hay {count} harness instalado en {host}, pero está desactivado. Activa uno abajo para iniciar hilos.",
-    many: "Hay {count} harnesses instalados en {host}, pero están desactivados. Activa uno abajo para iniciar hilos.",
+    one: "Hay {count} harness instalado en {host}, pero está desactivado. Activa uno para iniciar hilos.",
+    many: "Hay {count} harnesses instalados en {host}, pero están desactivados. Activa uno para iniciar hilos.",
     other:
-      "Hay {count} harnesses instalados en {host}, pero están desactivados. Activa uno abajo para iniciar hilos.",
+      "Hay {count} harnesses instalados en {host}, pero están desactivados. Activa uno para iniciar hilos.",
   },
   "settings.harnesses.offWarning.detailPrimaryHost": {
-    one: "Hay {count} harness instalado en el host principal, pero está desactivado. Activa uno abajo para iniciar hilos.",
-    many: "Hay {count} harnesses instalados en el host principal, pero están desactivados. Activa uno abajo para iniciar hilos.",
+    one: "Hay {count} harness instalado en el host principal, pero está desactivado. Activa uno para iniciar hilos.",
+    many: "Hay {count} harnesses instalados en el host principal, pero están desactivados. Activa uno para iniciar hilos.",
     other:
-      "Hay {count} harnesses instalados en el host principal, pero están desactivados. Activa uno abajo para iniciar hilos.",
+      "Hay {count} harnesses instalados en el host principal, pero están desactivados. Activa uno para iniciar hilos.",
   },
   "settings.harnesses.offWarning.title": "Activa un harness para iniciar hilos",
   "settings.harnesses.placement.notInstalled": "No instalado",

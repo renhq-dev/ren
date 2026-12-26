@@ -1281,10 +1281,10 @@ export const catalog: CompiledCatalog = {
   "settings.harnesses.offCount": "{count} 个已关闭",
   "settings.harnesses.offlineDetail": "重新连接后将加载运行器。",
   "settings.harnesses.offWarning.detailNamedHost": {
-    other: "{host} 上已安装 {count} 个运行器，但均已关闭。请在下方开启一个以开始线程。",
+    other: "{host} 上已安装 {count} 个运行器，但均已关闭。请开启一个以开始线程。",
   },
   "settings.harnesses.offWarning.detailPrimaryHost": {
-    other: "主主机上已安装 {count} 个运行器，但均已关闭。请在下方开启一个以开始线程。",
+    other: "主主机上已安装 {count} 个运行器，但均已关闭。请开启一个以开始线程。",
   },
   "settings.harnesses.offWarning.title": "开启一个运行器以开始线程",
   "settings.harnesses.placement.notInstalled": "未安装",

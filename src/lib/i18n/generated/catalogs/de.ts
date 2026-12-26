@@ -1408,14 +1408,14 @@ export const catalog: CompiledCatalog = {
   "settings.harnesses.offCount": "{count} aus",
   "settings.harnesses.offlineDetail": "Harnesses laden nach erneuter Verbindung.",
   "settings.harnesses.offWarning.detailNamedHost": {
-    one: "{count} Harness ist auf {host} installiert, aber deaktiviert. Aktiviere unten eines, um Threads zu starten.",
+    one: "{count} Harness ist auf {host} installiert, aber deaktiviert. Aktiviere eines, um Threads zu starten.",
     other:
-      "{count} Harnesses sind auf {host} installiert, aber deaktiviert. Aktiviere unten eines, um Threads zu starten.",
+      "{count} Harnesses sind auf {host} installiert, aber deaktiviert. Aktiviere eines, um Threads zu starten.",
   },
   "settings.harnesses.offWarning.detailPrimaryHost": {
-    one: "{count} Harness ist auf dem primären Host installiert, aber deaktiviert. Aktiviere unten eines, um Threads zu starten.",
+    one: "{count} Harness ist auf dem primären Host installiert, aber deaktiviert. Aktiviere eines, um Threads zu starten.",
     other:
-      "{count} Harnesses sind auf dem primären Host installiert, aber deaktiviert. Aktiviere unten eines, um Threads zu starten.",
+      "{count} Harnesses sind auf dem primären Host installiert, aber deaktiviert. Aktiviere eines, um Threads zu starten.",
   },
   "settings.harnesses.offWarning.title": "Aktiviere ein Harness, um Threads zu starten",
   "settings.harnesses.placement.notInstalled": "Nicht installiert",
