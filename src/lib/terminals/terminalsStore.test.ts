@@ -106,8 +106,17 @@ describe("terminal helpers", () => {
     );
     expect([ids(groups.local), ids(groups.other)]).toEqual([
       ["old-tree", "new-tree", "inside"],
-      ["sibling", "home", "unknown"],
+      ["home", "sibling", "unknown"],
     ]);
+    const reversed = partitionTerminals(
+      [
+        terminal("unknown", { cwd: undefined }),
+        terminal("home", { workspaceId: "wks_tree", cwd: "/home/me" }),
+        terminal("sibling", { cwd: `${TREE}-2` }),
+      ],
+      SCOPE,
+    );
+    expect(ids(reversed.other)).toEqual(["home", "sibling", "unknown"]);
     expect(ids(partitionTerminals([terminal("u", { cwd: undefined })], null).other)).toEqual(["u"]);
     expect(
       ids(

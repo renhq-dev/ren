@@ -1,8 +1,10 @@
+import { createRoot, createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import {
   applyMentionSelection,
   buildMentionCandidates,
+  createMentions,
   detectMentionTrigger,
   formatUserMessageSegmentsText,
   hasPotentialRichUserText,
@@ -375,5 +377,75 @@ describe("atomic draft mentions, paste, undo & slash tokens", () => {
         parseUserMessageMentions("then /my-yeet now", [], [...skills]),
       ),
     ).toBe(cached);
+  });
+});
+
+describe("createMentions order stability", () => {
+  it("freezes recency ordering while open across background updates, filters against the frozen baseline, and refreshes on trigger change or reopen", () => {
+    createRoot((dispose) => {
+      const ws = makeWorkspace({ id: "ws-1", projectDisplayName: "ren", branch: "main" });
+      const [threads, setThreads] = createSignal<readonly RenAgent[]>([
+        makeAgent({
+          id: "11111111-1111-4000-8000-000000000001",
+          title: "Fix alpha",
+          workspaceId: "ws-1",
+          updatedAt: "2026-12-14T12:00:00.000Z",
+        }),
+        makeAgent({
+          id: "22222222-2222-4000-8000-000000000002",
+          title: "Fix beta",
+          workspaceId: "ws-1",
+          updatedAt: "2026-12-14T11:00:00.000Z",
+        }),
+      ]);
+
+      const mentions = createMentions({
+        threads,
+        locations: () => [ws],
+        threadId: () => null,
+        locked: () => false,
+        buildOptions: () => ({}),
+      });
+
+      mentions.sync("@", 1, []);
+      expect(mentions.open()).toBe(true);
+      expect(mentions.items().map((c) => c.title)).toEqual(["Fix alpha", "Fix beta"]);
+
+      setThreads([
+        makeAgent({
+          id: "11111111-1111-4000-8000-000000000001",
+          title: "Fix alpha",
+          workspaceId: "ws-1",
+          updatedAt: "2026-12-14T12:00:00.000Z",
+        }),
+        makeAgent({
+          id: "22222222-2222-4000-8000-000000000002",
+          title: "Fix beta",
+          workspaceId: "ws-1",
+          updatedAt: "2026-12-14T14:00:00.000Z",
+          attentionTimestamp: "2026-12-14T14:00:00.000Z",
+        }),
+        makeAgent({
+          id: "33333333-3333-4000-8000-000000000003",
+          title: "Fix gamma",
+          workspaceId: "ws-1",
+          updatedAt: "2026-12-14T15:00:00.000Z",
+        }),
+      ]);
+
+      expect(mentions.items().map((c) => c.title)).toEqual(["Fix alpha", "Fix beta"]);
+
+      mentions.sync("@Fix", 4, []);
+      expect(mentions.items().map((c) => c.title)).toEqual(["Fix alpha", "Fix beta"]);
+
+      mentions.sync("check @Fix", 10, []);
+      expect(mentions.items().map((c) => c.title)).toEqual(["Fix gamma", "Fix beta", "Fix alpha"]);
+
+      mentions.close();
+      mentions.sync("@", 1, []);
+      expect(mentions.items().map((c) => c.title)).toEqual(["Fix gamma", "Fix beta", "Fix alpha"]);
+
+      dispose();
+    });
   });
 });

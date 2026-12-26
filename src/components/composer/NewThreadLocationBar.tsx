@@ -35,6 +35,7 @@ import {
   createKeyedSignal,
 } from "../../lib/interaction/reactive";
 import { createRovingFocus } from "../../lib/interaction/rovingFocus";
+import { createOpenSnapshot } from "../../lib/interaction/stableOrder";
 import {
   buildProjectList,
   buildWorktreeList,
@@ -43,7 +44,7 @@ import {
   projectMatchesQuery,
   type ProjectChoice,
 } from "../../lib/locations/location";
-import type { NewThreadCatalog } from "../../lib/locations/locationCatalog";
+import { getLocationProjectId, type NewThreadCatalog } from "../../lib/locations/locationCatalog";
 import {
   createLocationFlow,
   type LocationHost,
@@ -186,47 +187,6 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     onCleanup(onVisualViewportResize(syncShort));
   });
 
-  const projects = createMemo(() => buildProjectList(props.catalog, query()));
-  const selectedDormant = createMemo(() => {
-    const id = projectId();
-    return Boolean(id && props.catalog.dormantProjects.some((p) => p.projectId === id));
-  });
-  const browseId = createMemo(() => pickBrowseProject(projects(), [browsePick(), projectId()]));
-  const browseProject = createMemo(() => {
-    const id = browseId();
-    return id ? (props.catalog.projectById.get(id) ?? null) : null;
-  });
-  const browseChoice = createMemo(() => {
-    const id = browseId();
-    const list = projects();
-    return [...list.active, ...list.dormant].find((p) => p.projectId === id) ?? null;
-  });
-  const browseLabel = () => browseProject()?.label ?? "";
-  const locationsTitle = () => t("composer.location.locationIn", { project: browseLabel() });
-  const inBrowse = () => Boolean(browseId()) && projectId() === browseId();
-  const worktrees = createMemo(() => {
-    const id = browseId();
-    if (!id) return null;
-    const scoped = projectMatchesQuery(props.catalog, id, query()) ? "" : query();
-    return buildWorktreeList(props.catalog, id, scoped, baseFor(id));
-  });
-  const customWorktree = createMemo(
-    () =>
-      inBrowse() &&
-      props.location?.kind === "worktree" &&
-      isCustomWorktree(draftWorktreeOptions(), baseFor(browseId())),
-  );
-
-  const lastLocationEl = () => (lastLocation?.id === browseId() ? lastLocation.el : null);
-
-  const changeQuery = (next: string) => {
-    setQuery(next);
-    lastProjectEl = null;
-    lastLocation = null;
-    if (projectsEl) projectsEl.scrollTop = 0;
-    if (locationsEl) locationsEl.scrollTop = 0;
-  };
-
   const finishPicker = () => {
     setOpen(false);
     setFormOpen(false);
@@ -248,6 +208,55 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     onDone: finishPicker,
   });
   const inList = createMemo(() => flow.view().kind === "list");
+  const catalogResetKey = createMemo(() =>
+    [props.hostPicker?.value ?? "", props.catalog.hostId ?? "", Number(inList())].join("\0"),
+  );
+  const pickerCatalog = createOpenSnapshot(() => props.catalog, open, catalogResetKey);
+  const pickerProjectId = createMemo(() => getLocationProjectId(props.location, pickerCatalog()));
+
+  const projects = createMemo(() => buildProjectList(pickerCatalog(), query()));
+  const selectedDormant = createMemo(() => {
+    const id = projectId();
+    return Boolean(id && props.catalog.dormantProjects.some((p) => p.projectId === id));
+  });
+  const browseId = createMemo(() =>
+    pickBrowseProject(projects(), [browsePick(), pickerProjectId()]),
+  );
+  const browseProject = createMemo(() => {
+    const id = browseId();
+    return id ? (pickerCatalog().projectById.get(id) ?? null) : null;
+  });
+  const browseChoice = createMemo(() => {
+    const id = browseId();
+    const list = projects();
+    return [...list.active, ...list.dormant].find((p) => p.projectId === id) ?? null;
+  });
+  const browseLabel = () => browseProject()?.label ?? "";
+  const locationsTitle = () => t("composer.location.locationIn", { project: browseLabel() });
+  const inBrowse = () => Boolean(browseId()) && pickerProjectId() === browseId();
+  const worktrees = createMemo(() => {
+    const id = browseId();
+    if (!id) return null;
+    const catalog = pickerCatalog();
+    const scoped = projectMatchesQuery(catalog, id, query()) ? "" : query();
+    return buildWorktreeList(catalog, id, scoped, baseFor(id));
+  });
+  const customWorktree = createMemo(
+    () =>
+      inBrowse() &&
+      props.location?.kind === "worktree" &&
+      isCustomWorktree(draftWorktreeOptions(), baseFor(browseId())),
+  );
+
+  const lastLocationEl = () => (lastLocation?.id === browseId() ? lastLocation.el : null);
+
+  const changeQuery = (next: string) => {
+    setQuery(next);
+    lastProjectEl = null;
+    lastLocation = null;
+    if (projectsEl) projectsEl.scrollTop = 0;
+    if (locationsEl) locationsEl.scrollTop = 0;
+  };
   const formDialogOpen = () => formOpen() && !inList();
   const formTitle = createMemo(() => locationFormTitle(flow.formView()));
   const surface = createMemo<LocationSurface | null>(
@@ -411,7 +420,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
 
   const pickProject = (choice: ProjectChoice) => {
     if (
-      !isProjectChoiceSelected(choice, props.location, props.catalog) ||
+      !isProjectChoiceSelected(choice, props.location, pickerCatalog()) ||
       triggerView().unavailable
     ) {
       haptic("select");
@@ -430,7 +439,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       });
     } else if (browseId() !== choice.projectId) {
       setBrowsePick(choice.projectId);
-    } else if (choice.projectId !== projectId() || triggerView().unavailable) {
+    } else if (choice.projectId !== pickerProjectId() || triggerView().unavailable) {
       pickProject(choice);
     }
   };
@@ -460,7 +469,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const projectsColumn = (mode: LocationSurface) => (
     <LocationProjectsColumn
       mode={mode}
-      catalog={props.catalog}
+      catalog={pickerCatalog()}
       location={props.location}
       projects={projects()}
       browseId={browseId()}
@@ -485,7 +494,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const locationsColumn = (mode: LocationSurface) => (
     <LocationPlacesColumn
       mode={mode}
-      catalog={props.catalog}
+      catalog={pickerCatalog()}
       location={props.location}
       draftWorktreeOptions={draftWorktreeOptions()}
       hasBrowseProject={Boolean(browseProject())}

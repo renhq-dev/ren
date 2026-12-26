@@ -212,7 +212,9 @@ export function partitionTerminals(
   const groups: TerminalGroups = { local: [], other: [] };
   const cwd = normalizeFsPath(scope?.cwd);
   const scopeHost = scope?.hostId ?? null;
-  for (const terminal of terminals.toSorted((a, b) => startedAt(a) - startedAt(b))) {
+  for (const terminal of terminals.toSorted(
+    (a, b) => startedAt(a) - startedAt(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  )) {
     const sameHost = (hostIdFromKey(terminal.id) ?? null) === scopeHost;
     const isLocal = sameHost && cwd !== "" && isSameOrDescendantPath(terminal.cwd ?? "", cwd);
     groups[isLocal ? "local" : "other"].push(terminal);

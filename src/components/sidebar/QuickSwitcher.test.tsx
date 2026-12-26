@@ -1013,4 +1013,150 @@ describe("QuickSwitcher search", () => {
       delete (Element.prototype as Partial<Element>).scrollIntoView;
     }
   });
+
+  it("pins row order and membership while open across live thread status/recency updates and nextAttention, updating metadata in place", () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const makeItem = (
+      id: string,
+      title: string,
+      latestActivityAt: string,
+      status: "idle" | "working" | "needs_input" = "idle",
+    ): QuickSwitcherItem => ({
+      kind: "thread",
+      key: `thread:${id}`,
+      title,
+      detail: null,
+      keywords: [],
+      threadId: id,
+      shortId: null,
+      parentTitle: null,
+      status,
+      model: null,
+      harness: "codex",
+      latestActivityAt,
+    });
+    const newThreadAction: QuickSwitcherItem = {
+      kind: "action",
+      key: "action:newThread",
+      title: "New thread",
+      detail: null,
+      keywords: ["new"],
+      action: "newThread",
+      shortcut: null,
+    };
+    const nextAttentionAction: QuickSwitcherItem = {
+      kind: "action",
+      key: "action:nextAttention",
+      title: "Jump to next finished or needs input",
+      detail: null,
+      keywords: ["attention"],
+      action: "nextAttention",
+      shortcut: null,
+    };
+
+    const initialItems: QuickSwitcherItem[] = [
+      makeItem("t1", "Thread 1", "2026-12-14T16:00:00.000Z"),
+      makeItem("t2", "Thread 2", "2026-12-14T15:00:00.000Z"),
+      makeItem("t3", "Thread 3", "2026-12-14T14:00:00.000Z"),
+      makeItem("t4", "Thread 4", "2026-12-14T13:00:00.000Z"),
+      makeItem("t5", "Thread 5", "2026-12-14T12:00:00.000Z"),
+      makeItem("t6", "Thread 6", "2026-12-14T11:00:00.000Z"),
+      makeItem("t7", "Thread 7", "2026-12-14T10:00:00.000Z"),
+      newThreadAction,
+    ];
+
+    const [open, setOpen] = createSignal(true);
+    const [items, setItems] = createSignal<readonly QuickSwitcherItem[]>(initialItems);
+    const onSelect = vi.fn();
+    try {
+      dispose = render(
+        () => (
+          <QuickSwitcher
+            open={open()}
+            isMobile={false}
+            items={items()}
+            currentThreadId={null}
+            history={{
+              client: null,
+              onResume: async () => "",
+              onRestore: async () => null,
+              onImport: async () => "",
+              onOpenThread: () => {},
+              onOpenWorktree: () => {},
+            }}
+            onClose={() => setOpen(false)}
+            onSelect={onSelect}
+          />
+        ),
+        document.body,
+      );
+
+      const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+      input.focus();
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+      );
+      const activeBefore = input.getAttribute("aria-activedescendant");
+      expect(activeBefore).toContain("thread:t2");
+
+      const threadRows = () => [
+        ...document.querySelectorAll<HTMLButtonElement>('[role="option"][data-thread-row]'),
+      ];
+      const allOptions = () => [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+      expect(threadRows().map((el) => el.id.split("-thread:")[1])).toEqual([
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+      ]);
+      expect(allOptions().some((el) => el.id.includes("action:nextAttention"))).toBe(false);
+
+      setItems([
+        makeItem("t1", "Thread 1", "2026-12-14T16:00:00.000Z"),
+        makeItem("t2", "Thread 2", "2026-12-14T15:00:00.000Z"),
+        makeItem("t3", "Thread 3", "2026-12-14T18:00:00.000Z", "needs_input"),
+        makeItem("t4", "Thread 4", "2026-12-14T13:00:00.000Z"),
+        makeItem("t5", "Thread 5", "2026-12-14T12:00:00.000Z"),
+        makeItem("t6", "Thread 6", "2026-12-14T11:00:00.000Z"),
+        makeItem("t7", "Thread 7", "2026-12-14T19:00:00.000Z", "needs_input"),
+        nextAttentionAction,
+        newThreadAction,
+      ]);
+
+      expect(threadRows().map((el) => el.id.split("-thread:")[1])).toEqual([
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+      ]);
+      expect(allOptions().some((el) => el.id.includes("action:nextAttention"))).toBe(false);
+      expect(threadRows()[2]?.textContent).toContain("needs input");
+      expect(input.getAttribute("aria-activedescendant")).toBe(activeBefore);
+
+      input.value = "Thread 7";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(threadRows().map((el) => el.id.split("-thread:")[1])).toEqual(["t7"]);
+
+      input.value = "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(threadRows().map((el) => el.id.split("-thread:")[1])).toEqual([
+        "t7",
+        "t3",
+        "t1",
+        "t2",
+        "t4",
+        "t5",
+      ]);
+      expect(allOptions().some((el) => el.id.includes("action:nextAttention"))).toBe(true);
+
+      must(threadRows()[1], "second thread row").click();
+      expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ key: "thread:t3" }), false);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
 });

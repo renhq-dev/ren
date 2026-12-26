@@ -1,6 +1,7 @@
 import { createMemo, createSignal, type Accessor } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { t } from "../i18n/runtime";
+import { createOpenSnapshot } from "../interaction/stableOrder";
 import { pathBasename } from "../locations/location";
 import {
   formatThreadLink,
@@ -441,8 +442,13 @@ export function createMentions(input: {
   let dismissedStart: number | null = null;
 
   const open = createMemo(() => trigger() !== null && !input.locked());
-  const candidates = createMemo(() =>
-    open() ? buildMentionCandidates(input.threads(), input.locations(), input.buildOptions()) : [],
+  const candidates = createOpenSnapshot(
+    () =>
+      open()
+        ? buildMentionCandidates(input.threads(), input.locations(), input.buildOptions())
+        : [],
+    open,
+    () => trigger()?.start ?? null,
   );
   const items = createMemo(() =>
     open() ? searchMentionCandidates(candidates(), trigger()?.query ?? "", input.threadId()) : [],

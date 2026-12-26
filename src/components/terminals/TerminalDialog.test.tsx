@@ -1362,4 +1362,64 @@ describe("TerminalDialog phone switcher", () => {
       await setLocale("en", "en");
     }
   });
+
+  it("freezes TerminalLocationMenu worktree order while open and refreshes immediately on host tab switch or reopen", () => {
+    const wtOne = place({ locationId: "wks_one", cwd: "/repo/wt-one" }, "wt-one", {
+      detail: "ren",
+    });
+    const wtTwo = place({ locationId: "wks_two", cwd: "/repo/wt-two" }, "wt-two", {
+      detail: "ren",
+    });
+    const wtThree = place({ locationId: "wks_three", cwd: "/repo/wt-three" }, "wt-three", {
+      detail: "ren",
+    });
+    const remoteWt = place(
+      { locationId: "wks_gpu", cwd: "/srv/gpu-wt", hostId: "srv_gpu" },
+      "gpu-wt",
+      { detail: "gpu" },
+    );
+    const [primaryWorktrees, setPrimaryWorktrees] = createSignal([wtOne, wtTwo]);
+    const onlineHosts = buildHostOptions({
+      primaryLabel: "Mac Studio",
+      remoteHosts: [{ serverId: "srv_gpu", label: "GPU Box" }],
+    });
+    const { dialog } = openDialog(false, "t1", {
+      local: [term("t1", { title: "dev" })],
+      onlineHosts,
+      locationsFor: (serverId) =>
+        serverId === "srv_gpu"
+          ? { current: null, worktrees: [remoteWt], home: HOME }
+          : { current: HERE, worktrees: primaryWorktrees(), home: HOME },
+    });
+
+    const createBtn = dialog.querySelector<HTMLButtonElement>('button[aria-label="New terminal"]')!;
+    const menuLabels = () =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]')].map(
+        (el) => el.textContent ?? "",
+      );
+
+    createBtn.click();
+    expect(menuLabels()).toEqual(["lawful-ligerren", "wt-oneren", "wt-tworen", "Home~"]);
+
+    setPrimaryWorktrees([wtThree, wtTwo, wtOne]);
+    expect(menuLabels()).toEqual(["lawful-ligerren", "wt-oneren", "wt-tworen", "Home~"]);
+
+    const gpuTab = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-terminal-host-picker] [role="radio"]'),
+    ].find((el) => el.textContent?.includes("GPU Box"));
+    must(gpuTab, "GPU Box tab").click();
+    expect(menuLabels()).toEqual(["gpu-wtgpu", "Home~"]);
+
+    const primaryTab = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-terminal-host-picker] [role="radio"]'),
+    ].find((el) => el.textContent?.includes("Mac Studio"));
+    must(primaryTab, "Mac Studio tab").click();
+    expect(menuLabels()).toEqual([
+      "lawful-ligerren",
+      "wt-threeren",
+      "wt-tworen",
+      "wt-oneren",
+      "Home~",
+    ]);
+  });
 });

@@ -179,10 +179,15 @@ export function buildNewThreadCatalog(
   const activeGroups: CatalogProjectGroup[] = [];
   const dormantProjects: CatalogProject[] = [];
 
+  const compareIds = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
   for (const proj of projectMap.values()) {
     const projectLocations = (locationsByProject.get(proj.projectId) ?? []).toSorted((a, b) => {
       if (a.latestAt !== b.latestAt) return b.latestAt.localeCompare(a.latestAt);
-      return a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
+      return (
+        a.label.localeCompare(b.label, undefined, { sensitivity: "base" }) ||
+        compareIds(a.location.id, b.location.id)
+      );
     });
 
     if (projectLocations.length > 0 && !isAliasOrNestedProject(proj)) {
@@ -201,10 +206,15 @@ export function buildNewThreadCatalog(
     const aLatest = a.locations[0]?.latestAt ?? "";
     const bLatest = b.locations[0]?.latestAt ?? "";
     if (aLatest !== bLatest) return bLatest.localeCompare(aLatest);
-    return a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
+    return (
+      a.label.localeCompare(b.label, undefined, { sensitivity: "base" }) ||
+      compareIds(a.projectId, b.projectId)
+    );
   });
-  dormantProjects.sort((a, b) =>
-    a.label.localeCompare(b.label, undefined, { sensitivity: "base" }),
+  dormantProjects.sort(
+    (a, b) =>
+      a.label.localeCompare(b.label, undefined, { sensitivity: "base" }) ||
+      compareIds(a.projectId, b.projectId),
   );
 
   const allProjects = [...projectMap.values()];

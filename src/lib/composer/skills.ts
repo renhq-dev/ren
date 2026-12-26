@@ -2,6 +2,7 @@ import { batch, createEffect, createMemo, createSignal, on, onCleanup, untrack }
 import type { SkillEntry, SkillSource } from "../daemon/client";
 import type { TextRange } from "./mentions";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import { createOpenSnapshot } from "../interaction/stableOrder";
 import { createSuggestionList } from "./suggestionList";
 
 export type { SkillEntry, SkillSource };
@@ -427,7 +428,7 @@ export function createSkills(input: {
         if (loaded.length > 0) fetchedAt.set(currentKey, Date.now());
         show(loaded);
       } catch {
-        if (untrack(connected)) show([]);
+        if (untrack(connected) && !cache.read(currentKey)?.length) show([]);
       } finally {
         pending.delete(currentKey);
       }
@@ -438,12 +439,25 @@ export function createSkills(input: {
     const currentKey = key();
     return (currentKey && cache.read(currentKey)) || null;
   });
-  const allowed = createMemo(() => {
+  const liveAllowed = createMemo(() => {
     const current = trigger();
     if (!current) return [];
     const list = skills() ?? [];
     return current.position === "start" ? list : list.filter(isSkill);
   });
+  const snapshotKey = createMemo(() =>
+    [key() ?? "", trigger()?.start ?? "", trigger()?.position ?? ""].join("\0"),
+  );
+  const hasShown = createMemo<{ key: string; shown: boolean }>(
+    (prev) => {
+      const currentKey = snapshotKey();
+      if (!active()) return { key: currentKey, shown: false };
+      const keep = prev.key === currentKey && prev.shown;
+      return { key: currentKey, shown: keep || liveAllowed().length > 0 };
+    },
+    { key: "", shown: false },
+  );
+  const allowed = createOpenSnapshot(liveAllowed, () => hasShown().shown, snapshotKey);
   const items = createMemo(() => {
     const current = trigger();
     if (!current) return [];

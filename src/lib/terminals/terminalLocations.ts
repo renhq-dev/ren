@@ -170,7 +170,15 @@ export function buildTerminalLocations(input: {
   );
   const worktrees = active
     .filter((w) => w.workspaceKind === "worktree")
-    .sort((a, b) => (b.activityAt ?? "").localeCompare(a.activityAt ?? ""))
+    .sort((a, b) => {
+      const byActivity = (b.activityAt ?? "").localeCompare(a.activityAt ?? "");
+      if (byActivity !== 0) return byActivity;
+      const byLabel = worktreeLabel(a).localeCompare(worktreeLabel(b), undefined, {
+        sensitivity: "base",
+      });
+      if (byLabel !== 0) return byLabel;
+      return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    })
     .map((w): TerminalLocation => {
       const dir = normalizeFsPath(w.workspaceDirectory);
       const project = w.projectId ? projectById.get(w.projectId) : undefined;

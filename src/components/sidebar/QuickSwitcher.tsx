@@ -42,6 +42,7 @@ import { activateOnEnter } from "../../lib/interaction/heldEnter";
 import { allEnabled, moveListIndex } from "../../lib/interaction/listNav";
 import { popoverOpener } from "../../lib/interaction/overlay";
 import { bindObserver } from "../../lib/interaction/reactive";
+import { createOpenSnapshot } from "../../lib/interaction/stableOrder";
 import { preloadSoon } from "../../lib/idle";
 import { Keyed } from "../../lib/keyed";
 import { messageSearchHint } from "../../lib/interaction/keyboardShortcuts";
@@ -50,6 +51,7 @@ import {
   defersQuickSwitcherClose,
   searchQuickSwitcher,
   type QuickSwitcherAction,
+  type QuickSwitcherGroup,
   type QuickSwitcherItem,
 } from "../../lib/shell/quickSwitcher";
 import { attachHoverGlide, type HoverGlideHandle } from "../../lib/motion/hoverGlide";
@@ -154,6 +156,23 @@ const ACTION_ICONS: Record<QuickSwitcherAction, typeof Search> = {
 
 const itemKey = (item: QuickSwitcherItem) => item.key;
 
+function resolveGroupLabel(
+  group: QuickSwitcherGroup,
+  byKey: ReadonlyMap<string, QuickSwitcherItem>,
+): string {
+  const translator = i18n();
+  if (group.id === "threads") return translator.t("switcher.group.threads");
+  if (group.id === "terminals") return translator.t("switcher.group.terminals");
+  if (group.id === "actions") return translator.t("switcher.group.actions");
+  if (group.id === "results") return translator.t("switcher.group.results");
+  if (group.id.startsWith("thread-tree:")) {
+    const rootId = group.id.slice("thread-tree:".length);
+    const root = byKey.get(`thread:${rootId}`);
+    if (root) return translator.t("switcher.group.inThread", { title: root.title });
+  }
+  return group.label;
+}
+
 function iconFor(
   item: Extract<QuickSwitcherItem, { kind: "action" } | { kind: "folder" }>,
 ): typeof Search {
@@ -205,22 +224,40 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
 
   bindObserver(isActionLocked, () => hoverGlide?.reset());
 
-  const items = createMemo<readonly QuickSwitcherItem[]>(
+  const liveItems = createMemo<readonly QuickSwitcherItem[]>(
     (prev) => (props.open && !deferredClose.pending() ? props.items : prev),
     [],
   );
+  const liveItemsByKey = createMemo(() => {
+    const map = new Map<string, QuickSwitcherItem>();
+    for (const item of liveItems()) map.set(item.key, item);
+    return map;
+  });
   const tabs = createMemo<ReadonlyArray<{ id: SwitcherTab; label: string }>>(() => [
     { id: "active", label: t("switcher.tabs.active") },
     { id: "archived", label: t("switcher.tabs.archived") },
     { id: "sessions", label: t("switcher.tabs.sessions") },
   ]);
-  const groups = createMemo<ReturnType<typeof searchQuickSwitcher>>(
-    (prev) =>
-      props.open && !deferredClose.pending()
-        ? searchQuickSwitcher(items(), query(), props.currentThreadId, i18n())
-        : prev,
-    [],
+  const pinnedGroups = createOpenSnapshot<ReturnType<typeof searchQuickSwitcher>>(
+    () => searchQuickSwitcher(liveItems(), query(), props.currentThreadId, i18n()),
+    () => props.open,
+    () => [tab(), query()].join("\0"),
   );
+  const groups = createMemo<ReturnType<typeof searchQuickSwitcher>>((prev) => {
+    if (!props.open || deferredClose.pending()) return prev;
+    const byKey = liveItemsByKey();
+    return pinnedGroups().map((group) => ({
+      id: group.id,
+      label: resolveGroupLabel(group, byKey),
+      items: group.items.map((pinned) => {
+        const fresh = byKey.get(pinned.key);
+        if (!fresh) return pinned;
+        return pinned.compactDetail !== undefined && fresh.compactDetail === undefined
+          ? { ...fresh, compactDetail: pinned.compactDetail }
+          : fresh;
+      }),
+    }));
+  }, []);
   const results = createMemo(() => groups().flatMap((group) => group.items));
   const activeItem = createMemo<QuickSwitcherItem | undefined>(
     () => results().find((item) => item.key === activeKey()) ?? results()[0],

@@ -268,7 +268,7 @@ describe("createSkills & createSkillCache", () => {
     vi.useRealTimers();
   });
 
-  it("fetches lazily on first slash, caches for 60s, refreshes behind stale list, and drops expired failed refresh", async () => {
+  it("fetches lazily on first slash, caches for 60s, preserves cached skills on failed refresh, and applies background refreshes on next open", async () => {
     vi.useFakeTimers();
     const { skills, requests, type, names } = setup();
     type("hello");
@@ -285,11 +285,15 @@ describe("createSkills & createSkillCache", () => {
     type("/");
     expect([requests.length, names()]).toEqual([2, ["rewind", "plan"]]);
     await must(requests[1]).fail();
-    expect(skills.open()).toBe(false);
+    expect([skills.open(), names()]).toEqual([true, ["rewind", "plan"]]);
     type("");
     type("/");
-    await must(requests[2]).settle([action("goal")]);
-    expect(names()).toEqual(["goal"]);
+    expect([requests.length, names()]).toEqual([3, ["rewind", "plan"]]);
+    await must(requests[2]).settle([action("goal"), action("plan")]);
+    expect(names()).toEqual(["rewind", "plan"]);
+    type("");
+    type("/");
+    expect(names()).toEqual(["goal", "plan"]);
   });
 
   it("isolates late replies across threads/harnesses, ignores model-only changes, and waits for connection", async () => {
@@ -369,6 +373,9 @@ describe("createSkills & createSkillCache", () => {
     setConnState("connected");
     expect(requests).toHaveLength(3);
     await must(requests[2]).settle([action("plan"), action("goal")]);
+    expect(names()).toEqual(["plan", "review"]);
+    type("");
+    type("/");
     expect(names()).toEqual(["plan", "goal"]);
   });
 
@@ -426,6 +433,9 @@ describe("createSkills & createSkillCache", () => {
     for (const listener of statusListeners) listener({ status: "connected" });
     expect(requests).toHaveLength(3);
     await must(requests[2]).settle([action("plan"), action("review")]);
+    expect(skills.items().map((c) => c.name)).toEqual(["plan"]);
+    skills.sync("", 0);
+    skills.sync("/", 1);
     expect(skills.items().map((c) => c.name)).toEqual(["plan", "review"]);
   });
 });

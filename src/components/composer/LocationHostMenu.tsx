@@ -6,6 +6,7 @@ import { t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
 import { createAnchoredPlacer } from "../../lib/interaction/placement";
+import { createStableOrder } from "../../lib/interaction/stableOrder";
 import { Keyed } from "../../lib/keyed";
 import { haptic } from "../../lib/platform/platform";
 import { BaseButton } from "../ui/BaseButton";
@@ -38,6 +39,23 @@ export function LocationHostMenu(props: LocationHostMenuProps) {
   const [hostOpen, setHostOpen] = createSignal(false);
   const [hostByKeyboard, setHostByKeyboard] = createSignal(false);
   let hostTriggerEl: HTMLButtonElement | undefined;
+
+  const menuOpen = createMemo(
+    () => Boolean(props.hostOnly) && hostOpen() && Boolean(props.hostPicker),
+  );
+  const liveOptionValues = createMemo(() => {
+    const values = new Set<string>();
+    if (!props.hostOnly) return values;
+    for (const opt of props.hostPicker?.options ?? []) values.add(opt.value);
+    return values;
+  });
+  const stableOptions = createStableOrder({
+    items: () => props.hostPicker?.options ?? [],
+    key: (opt) => opt.value,
+    when: menuOpen,
+    onAdd: "defer",
+    onRemove: "keep",
+  });
 
   const hostMenuFocus = createMemo(() =>
     hostByKeyboard()
@@ -83,7 +101,7 @@ export function LocationHostMenu(props: LocationHostMenuProps) {
       </Show>
 
       <MenuPopover
-        when={Boolean(props.hostOnly) && hostOpen() && Boolean(props.hostPicker)}
+        when={menuOpen()}
         anchor={() =>
           on(
             () => props.bottomInset,
@@ -105,15 +123,19 @@ export function LocationHostMenu(props: LocationHostMenuProps) {
         {() => (
           <Show when={props.hostPicker}>
             {(hostPicker) => (
-              <Keyed each={hostPicker().options} by={(opt) => opt.value}>
+              <Keyed each={stableOptions()} by={(opt) => opt.value}>
                 {(opt) => {
                   const active = () => hostPicker().value === opt().value;
+                  const disabled = () =>
+                    Boolean(opt().disabled) || !liveOptionValues().has(opt().value);
                   return (
                     <BaseButton
                       role="menuitemradio"
                       aria-checked={active()}
+                      disabled={disabled()}
                       class={`${rows.row} ${styles.hostRow} ${active() ? rows.rowActive : ""}`}
                       onClick={() => {
+                        if (disabled()) return;
                         if (!active()) haptic("select");
                         hostPicker().onChange(opt().value);
                         setHostOpen(false);

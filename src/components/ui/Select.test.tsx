@@ -418,4 +418,60 @@ describe("Select keyboard", () => {
       if (offsetParent) Object.defineProperty(HTMLElement.prototype, "offsetParent", offsetParent);
     }
   });
+
+  it("pins option order while open across reorders and prepends, refreshes labels in place, and tracks active selection by value", () => {
+    const [options, setOptions] = createSignal([
+      { value: "alpha", label: "Alpha" },
+      { value: "beta", label: "Beta" },
+      { value: "gamma", label: "Gamma" },
+    ]);
+    const onChange = vi.fn();
+    dispose = render(
+      () => <Select aria-label="Host" value="alpha" options={options()} onChange={onChange} />,
+      document.body,
+    );
+
+    const trigger = document.body.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+    const press = (key: string) =>
+      trigger.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    const optionTexts = () =>
+      [...document.querySelectorAll<HTMLElement>('[role="option"]')].map((el) => el.textContent);
+    const activeText = () => {
+      const id = trigger.getAttribute("aria-activedescendant");
+      return id ? document.getElementById(id)?.textContent : null;
+    };
+
+    trigger.focus();
+    press("ArrowDown");
+    expect(optionTexts()).toEqual(["Alpha", "Beta", "Gamma"]);
+
+    press("ArrowDown");
+    expect(activeText()).toBe("Beta");
+
+    setOptions([
+      { value: "new-top", label: "New Top" },
+      { value: "gamma", label: "Gamma" },
+      { value: "beta", label: "Beta (updated)" },
+      { value: "alpha", label: "Alpha" },
+    ]);
+    expect(optionTexts()).toEqual(["Alpha", "Beta (updated)", "Gamma"]);
+    expect(activeText()).toBe("Beta (updated)");
+
+    setOptions([
+      { value: "new-top", label: "New Top" },
+      { value: "gamma", label: "Gamma" },
+      { value: "beta", label: "Beta (updated)" },
+    ]);
+    expect(optionTexts()).toEqual(["Beta (updated)", "Gamma"]);
+    expect(activeText()).toBe("Beta (updated)");
+
+    press("Enter");
+    expect(onChange).toHaveBeenCalledWith(
+      "beta",
+      expect.objectContaining({ value: "beta", label: "Beta (updated)" }),
+    );
+
+    press("ArrowDown");
+    expect(optionTexts()).toEqual(["New Top", "Gamma", "Beta (updated)"]);
+  });
 });

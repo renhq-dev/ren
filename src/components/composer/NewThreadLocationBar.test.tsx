@@ -1104,4 +1104,290 @@ describe("NewThreadLocationBar", () => {
     expect(document.querySelector("[data-folder-chip]")).toBeNull();
     expect(document.activeElement).toBe(document.querySelector('[data-pill="target"]'));
   });
+
+  it.each([false, true])(
+    "freezes project order, dormant membership, worktree order, and browseId while open (mobile: %s) and refreshes on host switch or reopen",
+    (isMobile) => {
+      stubAnimate();
+      const baseProjects = [
+        {
+          projectId: "alpha",
+          projectDisplayName: "alpha",
+          projectRootPath: "/Users/h/alpha",
+          projectKind: "git",
+        },
+        {
+          projectId: "beta",
+          projectDisplayName: "beta",
+          projectRootPath: "/Users/h/beta",
+          projectKind: "non_git",
+        },
+        {
+          projectId: "dormant",
+          projectDisplayName: "dormant",
+          projectRootPath: "/Users/h/dormant",
+          projectKind: "non_git",
+        },
+      ] as unknown as RenProject[];
+      const baseWorkspaces = [
+        {
+          id: "alpha-root",
+          projectId: "alpha",
+          projectDisplayName: "alpha",
+          projectRootPath: "/Users/h/alpha",
+          projectKind: "git",
+          name: "alpha",
+          workspaceKind: "local_checkout",
+          workspaceDirectory: "/Users/h/alpha",
+          branch: "main",
+        },
+        {
+          id: "alpha-wt1",
+          projectId: "alpha",
+          projectDisplayName: "alpha",
+          projectRootPath: "/Users/h/alpha",
+          projectKind: "git",
+          name: "wt-one",
+          workspaceKind: "worktree",
+          workspaceDirectory: "/Users/h/.ren-daemon/worktrees/a/wt-one",
+          worktreeSlug: "wt-one",
+          branch: "wt-one",
+        },
+        {
+          id: "alpha-wt2",
+          projectId: "alpha",
+          projectDisplayName: "alpha",
+          projectRootPath: "/Users/h/alpha",
+          projectKind: "git",
+          name: "wt-two",
+          workspaceKind: "worktree",
+          workspaceDirectory: "/Users/h/.ren-daemon/worktrees/a/wt-two",
+          worktreeSlug: "wt-two",
+          branch: "wt-two",
+        },
+        {
+          id: "beta-root",
+          projectId: "beta",
+          projectDisplayName: "beta",
+          projectRootPath: "/Users/h/beta",
+          projectKind: "non_git",
+          name: "beta",
+          workspaceKind: "directory",
+          workspaceDirectory: "/Users/h/beta",
+        },
+      ] as unknown as RenWorkspace[];
+      const initialCatalog = buildNewThreadCatalog(baseProjects, baseWorkspaces, [
+        { id: "t1", workspaceId: "alpha-wt1", updatedAt: "2026-12-13T12:00:00.000Z" },
+        { id: "t2", workspaceId: "alpha-wt2", updatedAt: "2026-12-13T11:00:00.000Z" },
+        { id: "t3", workspaceId: "beta-root", updatedAt: "2026-12-13T10:00:00.000Z" },
+      ] as unknown as RenAgent[]);
+      const mutatedCatalog = buildNewThreadCatalog(
+        baseProjects,
+        [
+          ...baseWorkspaces,
+          {
+            id: "dormant-root",
+            projectId: "dormant",
+            projectDisplayName: "dormant",
+            projectRootPath: "/Users/h/dormant",
+            projectKind: "non_git",
+            name: "dormant",
+            workspaceKind: "directory",
+            workspaceDirectory: "/Users/h/dormant",
+          } as unknown as RenWorkspace,
+        ],
+        [
+          { id: "t1", workspaceId: "alpha-wt1", updatedAt: "2026-12-13T12:00:00.000Z" },
+          { id: "t2", workspaceId: "alpha-wt2", updatedAt: "2026-12-13T14:00:00.000Z" },
+          { id: "t3", workspaceId: "beta-root", updatedAt: "2026-12-13T15:00:00.000Z" },
+          { id: "t4", workspaceId: "dormant-root", updatedAt: "2026-12-13T16:00:00.000Z" },
+        ] as unknown as RenAgent[],
+      );
+      const remoteCatalog = buildNewThreadCatalog(
+        [
+          {
+            projectId: "gpu-repo",
+            projectDisplayName: "gpu-repo",
+            projectRootPath: "/srv/gpu-repo",
+            projectKind: "non_git",
+          },
+        ] as unknown as RenProject[],
+        [
+          {
+            id: "gpu-root",
+            projectId: "gpu-repo",
+            projectDisplayName: "gpu-repo",
+            projectRootPath: "/srv/gpu-repo",
+            projectKind: "non_git",
+            name: "gpu-repo",
+            workspaceKind: "directory",
+            workspaceDirectory: "/srv/gpu-repo",
+          },
+        ] as unknown as RenWorkspace[],
+        [
+          { id: "g1", workspaceId: "gpu-root", updatedAt: "2026-12-13T17:00:00.000Z" },
+        ] as unknown as RenAgent[],
+        "srv_gpu",
+      );
+
+      const [catalog, setCatalog] = createSignal(initialCatalog);
+      const [hostVal, setHostVal] = createSignal(PRIMARY_HOST_VALUE);
+      const [loc, setLoc] = createSignal<NewThreadLocation | null>(null);
+      const onSelectLocation = vi.fn((next: NewThreadLocation) => setLoc(next));
+      dispose = render(
+        () => (
+          <NewThreadLocationBar
+            catalog={catalog()}
+            location={loc()}
+            chosenLocation={loc()}
+            worktreeOptions={null}
+            draftWorktreeOptions={null}
+            defaultBaseBranch={() => "main"}
+            host={OFFLINE_HOST}
+            hostPicker={hosts((next) => {
+              setHostVal(next);
+              setCatalog(next === "srv_gpu" ? remoteCatalog : mutatedCatalog);
+            }, hostVal())}
+            connected
+            isMobile={isMobile}
+            onSelectLocation={onSelectLocation}
+          />
+        ),
+        document.body,
+      );
+
+      const visibleProjectTexts = () => {
+        const dialog = picker()!;
+        const buttons = [...dialog.querySelectorAll<HTMLButtonElement>("button")];
+        return buttons
+          .filter(
+            (b) =>
+              b.textContent?.startsWith("alpha") ||
+              b.textContent?.startsWith("beta") ||
+              b.textContent?.startsWith("dormant") ||
+              b.textContent?.startsWith("gpu-repo"),
+          )
+          .filter((b) => !b.closest('[aria-hidden="true"]'))
+          .map((b) => b.textContent ?? "");
+      };
+      const visibleWorktreeTexts = () => {
+        const col = picker()?.querySelector('[data-column="places"]');
+        if (!col) return [];
+        return [...col.querySelectorAll<HTMLButtonElement>("button")]
+          .filter((b) => b.textContent?.startsWith("wt-"))
+          .map((b) => b.textContent ?? "");
+      };
+
+      openTarget();
+      expect(visibleProjectTexts().map((s) => s.replace(/~\/.*$/, ""))).toEqual(["alpha", "beta"]);
+      expect(row("Other projects").getAttribute("aria-expanded")).toBe("false");
+      expect([locationsTitle(), visibleWorktreeTexts()]).toEqual(
+        isMobile ? ["", []] : ["Location in alpha", ["wt-one", "wt-two"]],
+      );
+
+      setCatalog(mutatedCatalog);
+
+      expect(visibleProjectTexts().map((s) => s.replace(/~\/.*$/, ""))).toEqual(["alpha", "beta"]);
+      expect(row("Other projects").getAttribute("aria-expanded")).toBe("false");
+      expect([locationsTitle(), visibleWorktreeTexts()]).toEqual(
+        isMobile ? ["", []] : ["Location in alpha", ["wt-one", "wt-two"]],
+      );
+
+      const secondProject = [...picker()!.querySelectorAll<HTMLButtonElement>("button")].filter(
+        (b) => b.textContent?.startsWith("alpha") || b.textContent?.startsWith("beta"),
+      )[1];
+      must(secondProject, "second project row").click();
+      expect(onSelectLocation).toHaveBeenLastCalledWith(
+        expect.objectContaining({ projectId: "beta" }),
+        null,
+      );
+
+      openTarget();
+      expect(visibleProjectTexts().map((s) => s.replace(/~\/.*$/, ""))).toEqual([
+        "dormant",
+        "beta",
+        "alpha",
+      ]);
+
+      const dialog = must(picker() ?? undefined, "open picker");
+      if (!isMobile) {
+        const gpuRadio = [
+          ...dialog.querySelectorAll<HTMLButtonElement>('[data-host-picker] [role="radio"]'),
+        ].find((el) => el.textContent?.includes("GPU Box"));
+        must(gpuRadio, "GPU Box host radio").click();
+      } else {
+        const hostTrigger = dialog.querySelector<HTMLButtonElement>(
+          '[data-host-picker] button[aria-haspopup="listbox"]',
+        );
+        must(hostTrigger ?? undefined, "mobile host select").click();
+        const gpuOpt = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((el) =>
+          el.textContent?.includes("GPU Box"),
+        );
+        must(gpuOpt, "GPU Box option").click();
+      }
+      expect(visibleProjectTexts().map((s) => s.replace(/\/.*$/, ""))).toEqual(["gpu-repo"]);
+    },
+  );
+
+  it("keeps LocationHostMenu option order pinned while open and updates disabled state in place", () => {
+    stubAnimate();
+    const initialOptions = buildHostOptions({
+      primaryLabel: "Mac Studio",
+      remoteHosts: [
+        { serverId: "srv_gpu", label: "GPU Box" },
+        { serverId: "srv_lab", label: "Lab Mini" },
+      ],
+    });
+    const [hostValue, setHostValue] = createSignal("srv_gpu");
+    const [hostOptions, setHostOptions] = createSignal(initialOptions);
+    const onChange = vi.fn((next: string) => setHostValue(next));
+    dispose = render(
+      () => (
+        <NewThreadLocationBar
+          catalog={grouped}
+          location={null}
+          chosenLocation={null}
+          worktreeOptions={null}
+          draftWorktreeOptions={null}
+          defaultBaseBranch={() => "main"}
+          host={OFFLINE_HOST}
+          hostOnly
+          hostPicker={{
+            value: hostValue(),
+            label: "GPU Box",
+            isRemote: true,
+            options: hostOptions(),
+            onChange,
+          }}
+          connected
+          isMobile={false}
+          onSelectLocation={() => {}}
+        />
+      ),
+      document.body,
+    );
+
+    const trigger = document.querySelector<HTMLButtonElement>("[data-host-picker]")!;
+    trigger.click();
+    const menuRows = () => [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'),
+    ];
+    expect(menuRows().map((el) => el.textContent)).toEqual(["Mac Studio", "GPU Box", "Lab Mini"]);
+
+    setHostOptions([
+      ...buildHostOptions({
+        primaryLabel: "Mac Studio",
+        remoteHosts: [{ serverId: "srv_alpha", label: "Alpha Box" }],
+      }),
+      { value: "srv_gpu", label: "GPU Box", online: false, disabled: true },
+    ]);
+
+    expect(menuRows().map((el) => el.textContent)).toEqual(["Mac Studio", "GPU Box", "Lab Mini"]);
+    expect(menuRows()[1]?.disabled).toBe(true);
+    expect(menuRows()[2]?.disabled).toBe(true);
+
+    trigger.click();
+    trigger.click();
+    expect(menuRows().map((el) => el.textContent)).toEqual(["Mac Studio", "Alpha Box", "GPU Box"]);
+  });
 });

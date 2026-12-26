@@ -6,6 +6,7 @@ import { isImeKeyEvent, isKeyboardActivation } from "../interaction/keyGuards";
 import { isMac } from "../interaction/keyboardShortcuts";
 import { createPressToggle } from "../interaction/pressToggle";
 import { MENU_ITEMS } from "../interaction/rovingFocus";
+import { createOpenSnapshot } from "../interaction/stableOrder";
 import { createDelayedPending } from "../pending";
 import { isCoarsePointer } from "../platform/media";
 import { touchKeyboardOpen } from "../platform/viewport";
@@ -136,7 +137,11 @@ export function createTerminalViewController<TSignIn>(
     const value = actions.pickerHost();
     return pickerHosts().some((h) => h.value === value) ? hostIdFromValue(value) : null;
   });
-  const pickerSections = createMemo(() => store.locations(pickerHostId()));
+  const pickerSections = createOpenSnapshot(
+    () => store.locations(pickerHostId()),
+    () => actions.picker() !== null,
+    pickerHostId,
+  );
   const currentLocation = createMemo(() => {
     const hostId = store.quickCreateScope()?.hostId ?? null;
     if (hostId && !store.onlineHosts().some((h) => h.value === hostId)) return null;

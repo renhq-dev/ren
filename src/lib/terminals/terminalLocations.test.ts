@@ -259,4 +259,43 @@ describe("terminalLocations contract", () => {
       detail: "notes",
     });
   });
+
+  it("breaks equal activityAt ties deterministically by worktreeLabel then id", () => {
+    const sameTime = "2026-12-16T10:00:00.000Z";
+    const alphaB = ws({
+      id: "wks_b",
+      projectId: "ren",
+      workspaceDirectory: "/home/me/w/alpha-b",
+      worktreeSlug: "alpha",
+      activityAt: sameTime,
+    });
+    const alphaA = ws({
+      id: "wks_a",
+      projectId: "ren",
+      workspaceDirectory: "/home/me/w/alpha-a",
+      worktreeSlug: "alpha",
+      activityAt: sameTime,
+    });
+    const beta = ws({
+      id: "wks_c",
+      projectId: "ren",
+      workspaceDirectory: "/home/me/w/beta",
+      worktreeSlug: "beta",
+      activityAt: sameTime,
+    });
+
+    const first = buildTerminalLocations({
+      scope: null,
+      locationSources: { locations: [beta, alphaB, alphaA], projects: places.projects },
+      homeDir: "/home/me",
+    });
+    const second = buildTerminalLocations({
+      scope: null,
+      locationSources: { locations: [alphaA, beta, alphaB], projects: places.projects },
+      homeDir: "/home/me",
+    });
+
+    expect(first.worktrees.map((w) => w.scope.locationId)).toEqual(["wks_a", "wks_b", "wks_c"]);
+    expect(second.worktrees.map((w) => w.scope.locationId)).toEqual(["wks_a", "wks_b", "wks_c"]);
+  });
 });
