@@ -1970,44 +1970,404 @@ function hasEmptyStringFallback(node: AstNode): boolean {
   return false;
 }
 
-function isDirectPreviewHostAttrCall(node: AstNode, previewLocals: ReadonlySet<string>): boolean {
+function findOnContextMenuFiles(
+  files: readonly string[],
+  sources: ReadonlyMap<string, string>,
+): string[] {
+  const found: string[] = [];
+  for (const file of files) {
+    if (!file.startsWith("src/components/") || file.startsWith("src/components/design/")) continue;
+    const code = sources.get(file);
+    if (!code?.includes("onContextMenu")) continue;
+    const { program } = parseTsx(file, code);
+    let hasAttr = false;
+    walk(program, (node) => {
+      if (hasAttr || node.type !== "JSXOpeningElement") return;
+      if (jsxAttributes(node).has("onContextMenu")) hasAttr = true;
+    });
+    if (hasAttr) found.push(file);
+  }
+  return found;
+}
+
+interface HostBinding {
+  kind: "import-preview" | "local";
+  defs: Array<{ node: AstNode; scope: HostScope }>;
+  tainted: boolean;
+}
+
+interface HostScope {
+  parent: HostScope | null;
+  fnScope: HostScope | null;
+  bindings: Map<string, HostBinding>;
+}
+
+function createHostScope(parent: HostScope | null, isFnScope: boolean): HostScope {
+  const scope: HostScope = { parent, fnScope: null, bindings: new Map() };
+  scope.fnScope = isFnScope ? scope : (parent?.fnScope ?? scope);
+  return scope;
+}
+
+function resolveHostBinding(scope: HostScope, name: string): HostBinding | null {
+  let cur: HostScope | null = scope;
+  while (cur) {
+    const found = cur.bindings.get(name);
+    if (found) return found;
+    cur = cur.parent;
+  }
+  return null;
+}
+
+function staticObjectKey(prop: AstNode): string | null {
+  if (prop.computed === true || !isNode(prop.key)) return null;
+  if (prop.key.type === "Identifier" && typeof prop.key.name === "string") return prop.key.name;
+  if (
+    prop.key.type === "Literal" &&
+    (typeof prop.key.value === "string" || typeof prop.key.value === "number")
+  ) {
+    return String(prop.key.value);
+  }
+  return null;
+}
+
+function staticObjectPropMap(init: AstNode | null): Map<string, AstNode> | null {
+  if (!init) return null;
+  const unwrapped = unwrapExpr(init);
+  if (unwrapped.type !== "ObjectExpression" || !Array.isArray(unwrapped.properties)) return null;
+  const map = new Map<string, AstNode>();
+  for (const prop of unwrapped.properties) {
+    if (!isNode(prop) || (prop.type !== "Property" && prop.type !== "ObjectProperty")) return null;
+    const key = staticObjectKey(prop);
+    if (key === null || !isNode(prop.value)) return null;
+    map.set(key, prop.value);
+  }
+  return map;
+}
+
+function staticArrayElements(init: AstNode | null): Array<AstNode | null> | null {
+  if (!init) return null;
+  const unwrapped = unwrapExpr(init);
+  if (unwrapped.type !== "ArrayExpression" || !Array.isArray(unwrapped.elements)) return null;
+  const out: Array<AstNode | null> = [];
+  for (const el of unwrapped.elements) {
+    if (el === null || el === undefined) {
+      out.push(null);
+      continue;
+    }
+    if (!isNode(el) || el.type === "SpreadElement") return null;
+    out.push(el);
+  }
+  return out;
+}
+
+function bindHostPattern(
+  pattern: AstNode,
+  init: AstNode | null,
+  initScope: HostScope,
+  declScope: HostScope,
+  mode: "declare" | "assign",
+  allBindings: HostBinding[],
+): void {
+  const targetFor = (name: string): HostBinding | null => {
+    if (mode === "assign") return resolveHostBinding(declScope, name);
+    let binding = declScope.bindings.get(name);
+    if (!binding) {
+      binding = { kind: "local", defs: [], tainted: false };
+      declScope.bindings.set(name, binding);
+      allBindings.push(binding);
+    }
+    return binding;
+  };
+
+  if (pattern.type === "Identifier" && typeof pattern.name === "string") {
+    const binding = targetFor(pattern.name);
+    if (binding && init) binding.defs.push({ node: init, scope: initScope });
+    return;
+  }
+  if (pattern.type === "AssignmentPattern" && isNode(pattern.left)) {
+    bindHostPattern(pattern.left, init, initScope, declScope, mode, allBindings);
+    if (isNode(pattern.right)) {
+      bindHostPattern(pattern.left, pattern.right, declScope, declScope, mode, allBindings);
+    }
+    return;
+  }
+  if (pattern.type === "RestElement" && isNode(pattern.argument)) {
+    bindHostPattern(pattern.argument, init, initScope, declScope, mode, allBindings);
+    return;
+  }
+  if (pattern.type === "ObjectPattern" && Array.isArray(pattern.properties)) {
+    const objMap = staticObjectPropMap(init);
+    const consumedKeys = new Set<string>();
+    for (const prop of pattern.properties) {
+      if (!isNode(prop)) continue;
+      if (prop.type === "RestElement" && isNode(prop.argument)) {
+        if (objMap) {
+          for (const [k, val] of objMap) {
+            if (!consumedKeys.has(k)) {
+              bindHostPattern(prop.argument, val, initScope, declScope, mode, allBindings);
+            }
+          }
+        } else {
+          bindHostPattern(prop.argument, init, initScope, declScope, mode, allBindings);
+        }
+        continue;
+      }
+      if ((prop.type === "Property" || prop.type === "ObjectProperty") && isNode(prop.value)) {
+        const key = staticObjectKey(prop);
+        if (objMap && key !== null) {
+          consumedKeys.add(key);
+          bindHostPattern(
+            prop.value,
+            objMap.get(key) ?? null,
+            initScope,
+            declScope,
+            mode,
+            allBindings,
+          );
+        } else {
+          bindHostPattern(prop.value, init, initScope, declScope, mode, allBindings);
+        }
+      }
+    }
+    return;
+  }
+  if (pattern.type === "ArrayPattern" && Array.isArray(pattern.elements)) {
+    const arrEls = staticArrayElements(init);
+    for (let i = 0; i < pattern.elements.length; i++) {
+      const el = pattern.elements[i];
+      if (!isNode(el)) continue;
+      if (el.type === "RestElement" && isNode(el.argument)) {
+        if (arrEls) {
+          for (const rem of arrEls.slice(i)) {
+            if (rem) bindHostPattern(el.argument, rem, initScope, declScope, mode, allBindings);
+          }
+        } else {
+          bindHostPattern(el.argument, init, initScope, declScope, mode, allBindings);
+        }
+      } else {
+        bindHostPattern(
+          el,
+          arrEls ? (arrEls[i] ?? null) : init,
+          initScope,
+          declScope,
+          mode,
+          allBindings,
+        );
+      }
+    }
+  }
+}
+
+function analyzeHostScopes(
+  program: AstNode,
+  previewLocals: ReadonlySet<string>,
+): {
+  hostAttrs: Array<{ attr: AstNode; scope: HostScope }>;
+  scopeByNode: WeakMap<AstNode, HostScope>;
+  allBindings: HostBinding[];
+} {
+  const rootScope = createHostScope(null, true);
+  const allBindings: HostBinding[] = [];
+  for (const name of previewLocals) {
+    const binding: HostBinding = { kind: "import-preview", defs: [], tainted: true };
+    rootScope.bindings.set(name, binding);
+    allBindings.push(binding);
+  }
+  const scopeByNode = new WeakMap<AstNode, HostScope>();
+  const hostAttrs: Array<{ attr: AstNode; scope: HostScope }> = [];
+
+  const declareStmtBindings = (stmts: readonly unknown[], blockScope: HostScope): void => {
+    for (const raw of stmts) {
+      if (!isNode(raw)) continue;
+      const stmt =
+        (raw.type === "ExportNamedDeclaration" || raw.type === "ExportDefaultDeclaration") &&
+        isNode(raw.declaration)
+          ? raw.declaration
+          : raw;
+      if (
+        stmt.type === "FunctionDeclaration" &&
+        isNode(stmt.id) &&
+        stmt.id.type === "Identifier" &&
+        typeof stmt.id.name === "string"
+      ) {
+        bindHostPattern(stmt.id, stmt, blockScope, blockScope, "declare", allBindings);
+      } else if (stmt.type === "VariableDeclaration" && Array.isArray(stmt.declarations)) {
+        const targetScope = stmt.kind === "var" ? (blockScope.fnScope ?? blockScope) : blockScope;
+        for (const decl of stmt.declarations) {
+          if (isNode(decl) && decl.type === "VariableDeclarator" && isNode(decl.id)) {
+            bindHostPattern(
+              decl.id,
+              isNode(decl.init) ? decl.init : null,
+              blockScope,
+              targetScope,
+              "declare",
+              allBindings,
+            );
+          }
+        }
+      }
+    }
+  };
+
+  const visit = (node: AstNode, scope: HostScope): void => {
+    if (
+      node.type === "FunctionDeclaration" ||
+      node.type === "FunctionExpression" ||
+      node.type === "ArrowFunctionExpression"
+    ) {
+      const fnScope = createHostScope(scope, true);
+      scopeByNode.set(node, fnScope);
+      if (
+        node.type === "FunctionExpression" &&
+        isNode(node.id) &&
+        node.id.type === "Identifier" &&
+        typeof node.id.name === "string"
+      ) {
+        bindHostPattern(node.id, node, scope, fnScope, "declare", allBindings);
+      }
+      const params = Array.isArray(node.params) ? node.params : [];
+      for (const param of params) {
+        if (isNode(param)) {
+          bindHostPattern(param, null, fnScope, fnScope, "declare", allBindings);
+          visit(param, fnScope);
+        }
+      }
+      if (isNode(node.body)) visit(node.body, fnScope);
+      return;
+    }
+    if (node.type === "BlockStatement" && Array.isArray(node.body)) {
+      const blockScope = createHostScope(scope, false);
+      scopeByNode.set(node, blockScope);
+      declareStmtBindings(node.body, blockScope);
+      for (const stmt of node.body) {
+        if (isNode(stmt)) visit(stmt, blockScope);
+      }
+      return;
+    }
+    if (node.type === "CatchClause") {
+      const catchScope = createHostScope(scope, false);
+      scopeByNode.set(node, catchScope);
+      if (isNode(node.param)) {
+        bindHostPattern(node.param, null, catchScope, catchScope, "declare", allBindings);
+        visit(node.param, catchScope);
+      }
+      if (isNode(node.body)) visit(node.body, catchScope);
+      return;
+    }
+    if (
+      node.type === "ForStatement" ||
+      node.type === "ForInStatement" ||
+      node.type === "ForOfStatement"
+    ) {
+      const forScope = createHostScope(scope, false);
+      scopeByNode.set(node, forScope);
+      const initNode = node.type === "ForStatement" ? node.init : node.left;
+      if (isNode(initNode) && initNode.type === "VariableDeclaration") {
+        declareStmtBindings([initNode], forScope);
+      }
+      for (const child of childNodes(node)) visit(child, forScope);
+      return;
+    }
+    if (node.type === "AssignmentExpression" && isNode(node.left) && isNode(node.right)) {
+      bindHostPattern(node.left, node.right, scope, scope, "assign", allBindings);
+    } else if (node.type === "JSXOpeningElement") {
+      const attr = jsxAttributes(node).get("data-host-id");
+      if (attr) hostAttrs.push({ attr, scope });
+    }
+    for (const child of childNodes(node)) visit(child, scope);
+  };
+
+  scopeByNode.set(program, rootScope);
+  const topStmts = Array.isArray(program.body) ? program.body : [];
+  declareStmtBindings(topStmts, rootScope);
+  for (const stmt of topStmts) {
+    if (isNode(stmt)) visit(stmt, rootScope);
+  }
+  return { hostAttrs, scopeByNode, allBindings };
+}
+
+function isDirectPreviewHostAttrCall(node: AstNode, scope: HostScope): boolean {
   const expr = unwrapParens(node);
   return (
     expr.type === "CallExpression" &&
     isNode(expr.callee) &&
     expr.callee.type === "Identifier" &&
     typeof expr.callee.name === "string" &&
-    previewLocals.has(expr.callee.name)
+    resolveHostBinding(scope, expr.callee.name)?.kind === "import-preview"
   );
 }
 
-function nodeReferencesPreview(
-  node: AstNode,
-  previewLocals: ReadonlySet<string>,
-  taintedNames: ReadonlySet<string>,
+function patternDefaultsReferencePreview(
+  pattern: AstNode,
+  scope: HostScope,
+  scopeByNode: WeakMap<AstNode, HostScope>,
 ): boolean {
-  if (previewLocals.size === 0) return false;
-  if (isDirectPreviewHostAttrCall(node, previewLocals)) return true;
+  if (pattern.type === "AssignmentPattern") {
+    return (
+      (isNode(pattern.right) && exprReferencesPreview(pattern.right, scope, scopeByNode)) ||
+      (isNode(pattern.left) && patternDefaultsReferencePreview(pattern.left, scope, scopeByNode))
+    );
+  }
+  if (pattern.type === "RestElement") {
+    return (
+      isNode(pattern.argument) &&
+      patternDefaultsReferencePreview(pattern.argument, scope, scopeByNode)
+    );
+  }
+  if (pattern.type === "ArrayPattern" && Array.isArray(pattern.elements)) {
+    return pattern.elements.some(
+      (el) => isNode(el) && patternDefaultsReferencePreview(el, scope, scopeByNode),
+    );
+  }
+  if (pattern.type === "ObjectPattern" && Array.isArray(pattern.properties)) {
+    return pattern.properties.some((prop) => {
+      if (!isNode(prop)) return false;
+      if (prop.type === "RestElement") {
+        return (
+          isNode(prop.argument) &&
+          patternDefaultsReferencePreview(prop.argument, scope, scopeByNode)
+        );
+      }
+      return (
+        (prop.computed === true &&
+          isNode(prop.key) &&
+          exprReferencesPreview(prop.key, scope, scopeByNode)) ||
+        (isNode(prop.value) && patternDefaultsReferencePreview(prop.value, scope, scopeByNode))
+      );
+    });
+  }
+  return false;
+}
+
+function exprReferencesPreview(
+  node: AstNode,
+  scope: HostScope,
+  scopeByNode: WeakMap<AstNode, HostScope>,
+): boolean {
+  if (isDirectPreviewHostAttrCall(node, scope)) return true;
   if (node.type === "Identifier" && typeof node.name === "string") {
-    return previewLocals.has(node.name) || taintedNames.has(node.name);
+    return resolveHostBinding(scope, node.name)?.tainted === true;
   }
   if (node.type === "MemberExpression") {
     return (
-      (isNode(node.object) && nodeReferencesPreview(node.object, previewLocals, taintedNames)) ||
+      (isNode(node.object) && exprReferencesPreview(node.object, scope, scopeByNode)) ||
       (node.computed === true &&
         isNode(node.property) &&
-        nodeReferencesPreview(node.property, previewLocals, taintedNames))
+        exprReferencesPreview(node.property, scope, scopeByNode))
     );
   }
   if (node.type === "VariableDeclarator") {
-    return isNode(node.init) && nodeReferencesPreview(node.init, previewLocals, taintedNames);
+    return (
+      (isNode(node.init) && exprReferencesPreview(node.init, scope, scopeByNode)) ||
+      (isNode(node.id) && patternDefaultsReferencePreview(node.id, scope, scopeByNode))
+    );
   }
   if (node.type === "Property" || node.type === "ObjectProperty") {
     return (
-      (isNode(node.value) && nodeReferencesPreview(node.value, previewLocals, taintedNames)) ||
+      (isNode(node.value) && exprReferencesPreview(node.value, scope, scopeByNode)) ||
       (node.computed === true &&
         isNode(node.key) &&
-        nodeReferencesPreview(node.key, previewLocals, taintedNames))
+        exprReferencesPreview(node.key, scope, scopeByNode))
     );
   }
   if (
@@ -2015,51 +2375,15 @@ function nodeReferencesPreview(
     node.type === "FunctionExpression" ||
     node.type === "FunctionDeclaration"
   ) {
-    return isNode(node.body) && nodeReferencesPreview(node.body, previewLocals, taintedNames);
-  }
-  return childNodes(node).some((child) =>
-    nodeReferencesPreview(child, previewLocals, taintedNames),
-  );
-}
-
-function collectTaintedPreviewNames(
-  program: AstNode,
-  previewLocals: ReadonlySet<string>,
-): Set<string> {
-  const tainted = new Set<string>();
-  if (previewLocals.size === 0) return tainted;
-  const defs: Array<{ name: string; source: AstNode }> = [];
-  walk(program, (node) => {
-    if (node.type === "VariableDeclarator" && isNode(node.id) && isNode(node.init)) {
-      const names = new Set<string>();
-      collectPatternNames(node.id, names);
-      for (const name of names) defs.push({ name, source: node.init });
-    } else if (node.type === "AssignmentExpression" && isNode(node.left) && isNode(node.right)) {
-      const names = new Set<string>();
-      collectPatternNames(node.left, names);
-      for (const name of names) defs.push({ name, source: node.right });
-    } else if (
-      node.type === "FunctionDeclaration" &&
-      isNode(node.id) &&
-      node.id.type === "Identifier" &&
-      typeof node.id.name === "string" &&
-      isNode(node.body)
-    ) {
-      defs.push({ name: node.id.name, source: node.body });
+    const fnScope = scopeByNode.get(node) ?? scope;
+    const params = Array.isArray(node.params) ? node.params : [];
+    if (params.some((p) => isNode(p) && patternDefaultsReferencePreview(p, fnScope, scopeByNode))) {
+      return true;
     }
-  });
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const def of defs) {
-      if (tainted.has(def.name)) continue;
-      if (nodeReferencesPreview(def.source, previewLocals, tainted)) {
-        tainted.add(def.name);
-        changed = true;
-      }
-    }
+    return isNode(node.body) && exprReferencesPreview(node.body, fnScope, scopeByNode);
   }
-  return tainted;
+  const nextScope = scopeByNode.get(node) ?? scope;
+  return childNodes(node).some((child) => exprReferencesPreview(child, nextScope, scopeByNode));
 }
 
 function findHostIdOffenders(
@@ -2067,6 +2391,12 @@ function findHostIdOffenders(
   code: string,
   options?: { required?: boolean },
 ): { offenders: string[]; checked: number } {
+  if (!code.includes("data-host-id")) {
+    return {
+      offenders: options?.required ? [`${file}: missing data-host-id attribute`] : [],
+      checked: 0,
+    };
+  }
   const { program, module } = parseTsx(file, code);
   const previewLocals = new Set<string>();
   for (const imp of module.staticImports) {
@@ -2082,30 +2412,7 @@ function findHostIdOffenders(
     }
   }
 
-  const taintedPreviewNames = collectTaintedPreviewNames(program, previewLocals);
-  const bindings = new Map<string, AstNode | null>();
-  const hostAttrs: AstNode[] = [];
-  walk(program, (node) => {
-    if (
-      node.type === "VariableDeclarator" &&
-      isNode(node.id) &&
-      node.id.type === "Identifier" &&
-      typeof node.id.name === "string" &&
-      isNode(node.init)
-    ) {
-      bindings.set(node.id.name, bindings.has(node.id.name) ? null : node.init);
-    } else if (
-      node.type === "FunctionDeclaration" &&
-      isNode(node.id) &&
-      node.id.type === "Identifier" &&
-      typeof node.id.name === "string"
-    ) {
-      bindings.set(node.id.name, bindings.has(node.id.name) ? null : node);
-    } else if (node.type === "JSXOpeningElement") {
-      const attr = jsxAttributes(node).get("data-host-id");
-      if (attr) hostAttrs.push(attr);
-    }
-  });
+  const { hostAttrs, scopeByNode, allBindings } = analyzeHostScopes(program, previewLocals);
   if (hostAttrs.length === 0) {
     return {
       offenders: options?.required ? [`${file}: missing data-host-id attribute`] : [],
@@ -2113,8 +2420,22 @@ function findHostIdOffenders(
     };
   }
 
+  if (previewLocals.size > 0) {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const binding of allBindings) {
+        if (binding.tainted) continue;
+        if (binding.defs.some((def) => exprReferencesPreview(def.node, def.scope, scopeByNode))) {
+          binding.tainted = true;
+          changed = true;
+        }
+      }
+    }
+  }
+
   const offenders: string[] = [];
-  for (const attr of hostAttrs) {
+  for (const { attr, scope } of hostAttrs) {
     const val = attr.value;
     if (!isNode(val)) {
       offenders.push(`${file}:${lineAt(code, attr.start)} data-host-id has no value`);
@@ -2123,8 +2444,8 @@ function findHostIdOffenders(
     if (val.type === "Literal" && val.value === "") continue;
     if (val.type === "JSXExpressionContainer" && isNode(val.expression)) {
       const expr = unwrapParens(val.expression);
-      if (isDirectPreviewHostAttrCall(expr, previewLocals)) continue;
-      if (!nodeReferencesPreview(expr, previewLocals, taintedPreviewNames)) {
+      if (isDirectPreviewHostAttrCall(expr, scope)) continue;
+      if (!exprReferencesPreview(expr, scope, scopeByNode)) {
         if (hasEmptyStringFallback(expr)) continue;
         if (
           expr.type === "CallExpression" &&
@@ -2134,11 +2455,13 @@ function findHostIdOffenders(
           Array.isArray(expr.arguments) &&
           expr.arguments.length === 0
         ) {
-          const target = bindings.get(expr.callee.name);
+          const target = resolveHostBinding(scope, expr.callee.name);
+          const soleDef =
+            target && !target.tainted && target.defs.length === 1 ? target.defs[0] : null;
           if (
-            target &&
-            !nodeReferencesPreview(target, previewLocals, taintedPreviewNames) &&
-            hasEmptyStringFallback(target)
+            soleDef &&
+            !exprReferencesPreview(soleDef.node, soleDef.scope, scopeByNode) &&
+            hasEmptyStringFallback(soleDef.node)
           ) {
             continue;
           }
@@ -2288,20 +2611,8 @@ describe("design system TSX contracts", () => {
       "src/components/sidebar/ThreadListRow.tsx",
       "src/components/terminals/TerminalView.tsx",
     ]);
-    const onContextMenuFiles: string[] = [];
-    for (const file of tsxFiles) {
-      if (!file.startsWith("src/components/") || file.startsWith("src/components/design/"))
-        continue;
-      const code = sources.get(file)!;
-      if (!code.includes("onContextMenu")) continue;
-      const { program } = parseTsx(file, code);
-      let found = false;
-      walk(program, (node) => {
-        if (found || node.type !== "JSXOpeningElement") return;
-        if (jsxAttributes(node).has("onContextMenu")) found = true;
-      });
-      if (found) onContextMenuFiles.push(file);
-    }
+    const onContextMenuFiles = findOnContextMenuFiles(tsxFiles, sources);
+    expect(onContextMenuFiles.length).toBeGreaterThan(0);
     expect(
       onContextMenuFiles.filter((file) => !auditedOnContextMenuFiles.has(file)),
       "Every component adding onContextMenu must expose a visible trigger or keyboard path and be audited here",
@@ -2480,13 +2791,16 @@ describe("design system TSX detector non-vacuity", () => {
     const hostCases = `
       import { previewHostAttr, previewHostAttr as hostAttr } from "../../lib/media/filePreview";
       export function MemberClean(p: { host?: string }) { return <div data-host-id={p.host ?? ""} />; }
-      export function SiblingCollision(p: { hostId?: string }) { const host = p.hostId; return <div data-host-id={host ?? ""} />; }
-      export function Sample(p: { hostId?: string; target?: { local: boolean }; remote?: boolean }) {
+      export function SiblingClean(p: { hostId?: string }) { const host = p.hostId; return <div data-host-id={host ?? ""} />; }
+      export function Shadowed() { const previewHostAttr = () => undefined; return <div data-host-id={previewHostAttr()} />; }
+      export function Sample(p: { hostId?: string; target?: { local: boolean }; remote?: boolean; box?: { id?: string } }) {
         const fnAlias = previewHostAttr;
         const hop1 = fnAlias(p.target);
         const hop2 = hop1;
         const memoHop = createMemo(() => hop2 ?? "");
-        const { destr } = { destr: hop2 };
+        const { destr, cleanHost } = { destr: hop2, cleanHost: p.hostId };
+        const paramDefault = (id = previewHostAttr(p.target)) => id ?? "";
+        const destrDefault = createMemo(() => { const { id = previewHostAttr(p.target) } = p.box ?? {}; return id ?? ""; });
         let reassigned: string | undefined = "";
         reassigned = hop2;
         const host = previewHostAttr(p.target);
@@ -2496,6 +2810,7 @@ describe("design system TSX detector non-vacuity", () => {
           <>
             <div data-host-id="" />
             <div data-host-id={p.hostId ?? ""} />
+            <div data-host-id={cleanHost ?? ""} />
             <div data-host-id={previewHostAttr(p.target)} />
             <div data-host-id={hostAttr(p.target)} />
             <div data-host-id={goodMemo()} />
@@ -2506,6 +2821,8 @@ describe("design system TSX detector non-vacuity", () => {
             <div data-host-id={hop2 ?? ""} />
             <div data-host-id={memoHop()} />
             <div data-host-id={destr ?? ""} />
+            <div data-host-id={paramDefault()} />
+            <div data-host-id={destrDefault()} />
             <div data-host-id={reassigned ?? ""} />
             <div data-host-id={host ?? ""} />
             <div data-host-id={earlyUndef()} />
@@ -2517,18 +2834,20 @@ describe("design system TSX detector non-vacuity", () => {
     const lack = (line: number) =>
       `s/Host.tsx:${line} data-host-id lacks explicit "" fallback for local host`;
     expect(findHostIdOffenders("s/Host.tsx", hostCases).offenders).toEqual([
-      lack(4),
-      "s/Host.tsx:23 data-host-id has no value",
-      lack(24),
-      lack(25),
-      lack(26),
-      lack(27),
+      lack(5),
+      "s/Host.tsx:27 data-host-id has no value",
       lack(28),
       lack(29),
       lack(30),
       lack(31),
       lack(32),
       lack(33),
+      lack(34),
+      lack(35),
+      lack(36),
+      lack(37),
+      lack(38),
+      lack(39),
     ]);
     expect(
       findHostIdOffenders(
@@ -2678,5 +2997,14 @@ describe("design system TSX detector non-vacuity", () => {
       offenders: ["src/components/f/a.tsx:1 <span data-tooltip>"],
       stale: ["src/components/f/stale.tsx: listed 1, found 0"],
     });
+    expect(
+      findOnContextMenuFiles(
+        ["src/components/f/bad.tsx", "src/components/f/textOnly.tsx"],
+        new Map([
+          ["src/components/f/bad.tsx", "export const A = () => <div onContextMenu={() => {}} />;"],
+          ["src/components/f/textOnly.tsx", 'export const B = () => <div>{"onContextMenu"}</div>;'],
+        ]),
+      ),
+    ).toEqual(["src/components/f/bad.tsx"]);
   });
 });

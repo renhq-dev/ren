@@ -1170,6 +1170,59 @@ function hasDefinitionListTag(selector: string): boolean {
   });
 }
 
+function findBareImgInsetShadowOffenders(rules: readonly Rule[]): string[] {
+  return rules
+    .filter(
+      (r) =>
+        r.file !== TOKENS &&
+        targetsBareImg(r.selector) &&
+        /inset/.test(r.decls.get("box-shadow") ?? ""),
+    )
+    .map(label);
+}
+
+function findLayeredFadingRimOffenders(rules: readonly Rule[]): string[] {
+  return rules
+    .filter(
+      (r) =>
+        r.file !== MATERIAL &&
+        r.context.includes("@layer primitives") &&
+        r.decls.has("transition") &&
+        r.decls.get("transition")!.includes("opacity") &&
+        isSimpleClassAfterSelector(r.selector),
+    )
+    .map(label);
+}
+
+function findSettingsDefinitionListStyleOffenders(rules: readonly Rule[]): string[] {
+  return rules
+    .filter(
+      (r) => r.file.startsWith("src/components/settings/") && hasDefinitionListTag(r.selector),
+    )
+    .map(label);
+}
+
+const COMPOSITED_OVERLAY_PROPS = new Set(["transform", "opacity", "--go", "visibility", "none"]);
+
+function findOverlayPaintTransitionOffenders(
+  rules: readonly Rule[],
+  layersByFile: Readonly<Record<string, readonly string[]>>,
+): string[] {
+  const targetsLayer = (part: string, layers: readonly string[]) =>
+    layers.some((layer) => part.startsWith(layer) && !/^[\w-]/.test(part.slice(layer.length)));
+  return rules.flatMap((r) => {
+    const layers = layersByFile[r.file];
+    if (!layers || !splitSelectorList(r.selector).some((part) => targetsLayer(part, layers))) {
+      return [];
+    }
+    return r.entries
+      .filter(([property]) => property === "transition" || property === "transition-property")
+      .flatMap(([, value]) => splitTopLevel(value).map((layer) => layer.split(/\s+/)[0] ?? ""))
+      .filter((property) => !COMPOSITED_OVERLAY_PROPS.has(property))
+      .map((property) => `${label(r)} ${property}`);
+  });
+}
+
 const PHONE_MEDIA = `(max-width: ${MOBILE_BREAKPOINT - 1}px)`;
 const TOUCH_SIZE = "44px";
 const NEAR_BREAKPOINT_PX = 4;
@@ -1307,12 +1360,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
 
   it("bans bare img inset shadows, plus-lighter in TS, layered fading rims, and resets blur/rim/bevel under reduced transparency", () => {
     expect(
-      RULES.filter(
-        (r) =>
-          r.file !== TOKENS &&
-          targetsBareImg(r.selector) &&
-          /inset/.test(r.decls.get("box-shadow") ?? ""),
-      ).map(label),
+      findBareImgInsetShadowOffenders(RULES),
       "Apply inset box-shadow to a wrapper or pseudo-element rather than directly on an <img> element",
     ).toEqual([]);
     expect(
@@ -1322,16 +1370,8 @@ describe("CSS browser, minifier, and perf invariants", () => {
       "Do not use plus-lighter in TS/TSX; use standard color tokens from src/styles/tokens.css",
     ).toEqual([]);
 
-    const layeredFadingRims = RULES.filter(
-      (r) =>
-        r.file !== MATERIAL &&
-        r.context.includes("@layer primitives") &&
-        r.decls.has("transition") &&
-        r.decls.get("transition")!.includes("opacity") &&
-        isSimpleClassAfterSelector(r.selector),
-    );
     expect(
-      layeredFadingRims.map(label),
+      findLayeredFadingRimOffenders(RULES),
       "Keep fading ::after rim transitions in src/styles/material.module.css instead of transitioning opacity on @layer primitives ::after selectors",
     ).toEqual([]);
 
@@ -1422,9 +1462,8 @@ describe("CSS browser, minifier, and perf invariants", () => {
       markup,
       "Use FactList and FactRow from src/components/settings/SettingsParts.tsx instead of raw <dl>/<dt>/<dd> markup in settings pages",
     ).toEqual(["src/components/settings/SettingsParts.tsx"]);
-    const styled = RULES.filter((r) => inSettings(r.file) && hasDefinitionListTag(r.selector));
     expect(
-      styled.map(label),
+      findSettingsDefinitionListStyleOffenders(RULES),
       "Use FactList and FactRow from src/components/settings/SettingsParts.tsx instead of styling dl/dt/dd directly in settings CSS",
     ).toEqual([]);
   });
@@ -1565,24 +1604,6 @@ describe("CSS browser, minifier, and perf invariants", () => {
       SHARED_FLOAT_HINT,
     ).toBe(true);
 
-    const composited = new Set(["transform", "opacity", "--go", "visibility", "none"]);
-    const targetsLayer = (part: string, layers: readonly string[]) =>
-      layers.some((layer) => part.startsWith(layer) && !/^[\w-]/.test(part.slice(layer.length)));
-    const overlayPaintTransitions = (
-      rules: readonly Rule[],
-      layersByFile: Readonly<Record<string, readonly string[]>>,
-    ) =>
-      rules.flatMap((r) => {
-        const layers = layersByFile[r.file];
-        if (!layers || !splitSelectorList(r.selector).some((part) => targetsLayer(part, layers)))
-          return [];
-        return r.entries
-          .filter(([property]) => property === "transition" || property === "transition-property")
-          .flatMap(([, value]) => splitTopLevel(value).map((layer) => layer.split(/\s+/)[0] ?? ""))
-          .filter((property) => !composited.has(property))
-          .map((property) => `${label(r)} ${property}`);
-      });
-
     for (const file of Object.keys(OVERLAY_LAYERS)) {
       const hasOwnTransition = RULES.some((r) => r.file === file && r.decls.has("transition"));
       const composesSharedOverlay = RULES.some(
@@ -1600,7 +1621,7 @@ describe("CSS browser, minifier, and perf invariants", () => {
       ).toBe(true);
     }
     expect(
-      overlayPaintTransitions(RULES, OVERLAY_LAYERS),
+      findOverlayPaintTransitionOffenders(RULES, OVERLAY_LAYERS),
       "Transition only composited properties (transform, opacity, --go, visibility) on overlay layers in OVERLAY_LAYERS",
     ).toEqual([]);
   });
@@ -1884,5 +1905,39 @@ describe("cssInvariants detector non-vacuity", () => {
         "el.style.width = '100px'; el.style.setProperty('margin-left', '0');",
       ),
     ).toEqual(["style.width", "style.setProperty('margin-left'"]);
+
+    expect(
+      findBareImgInsetShadowOffenders(
+        parseRules(
+          "s/img.module.css",
+          "img { box-shadow: inset 0 0 0 1px #fff; } .wrap { box-shadow: inset 0 0 0 1px #fff; }",
+        ),
+      ),
+    ).toEqual(["s/img.module.css:1 img"]);
+
+    expect(
+      findLayeredFadingRimOffenders(
+        parseRules(
+          "s/rim.module.css",
+          "@layer primitives { .rim::after { transition: opacity 150ms; } .rim { transition: opacity 150ms; } }",
+        ),
+      ),
+    ).toEqual(["s/rim.module.css:1 .rim::after"]);
+
+    expect(
+      findSettingsDefinitionListStyleOffenders(
+        parseRules(
+          "src/components/settings/X.module.css",
+          ".wrap dt { color: red; } .ok { color: red; }",
+        ),
+      ),
+    ).toEqual(["src/components/settings/X.module.css:1 .wrap dt"]);
+
+    expect(
+      findOverlayPaintTransitionOffenders(
+        parseRules("s/ov.module.css", ".pop { transition: background 150ms, opacity 150ms; }"),
+        { "s/ov.module.css": [".pop"] },
+      ),
+    ).toEqual(["s/ov.module.css:1 .pop background"]);
   });
 });
