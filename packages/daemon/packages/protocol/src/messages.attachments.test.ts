@@ -9,6 +9,7 @@ import {
   CreateAgentRequestMessageSchema,
   WorkspaceCreateRequestSchema,
   SendAgentMessageRequestSchema,
+  ServerInfoStatusPayloadSchema,
   TextAttachmentSchema,
   WorkspaceInitialAgentSchema,
 } from "./messages.js";
@@ -70,6 +71,16 @@ describe("shared messages attachments", () => {
       requestId: "fork-legacy",
     });
     expect(legacyRequest.portable).toBeUndefined();
+
+    expect(
+      ServerInfoStatusPayloadSchema.parse({
+        status: "server_info",
+        serverId: "srv-1",
+        hostname: null,
+        version: "0.22.4",
+        features: { agentForkContextPortable: true },
+      }).features?.agentForkContextPortable,
+    ).toBe(true);
   });
 
   it("preserves optional forkSource metadata on text attachments and stays compatible with legacy payloads", () => {

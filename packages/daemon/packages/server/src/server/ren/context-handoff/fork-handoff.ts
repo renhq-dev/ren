@@ -1,3 +1,5 @@
+import { existsSync, realpathSync } from "node:fs";
+import path from "node:path";
 import type { ForkSourceMetadata } from "@ren/protocol/messages";
 import type { AgentTimelineRow } from "../../agent/agent-timeline-store-types.js";
 import { projectTimelineRows, type ProjectedTimelineRow } from "../../agent/timeline-projection.js";
@@ -182,6 +184,100 @@ function countNonEmptyUserMessages(rows: readonly ProjectedTimelineRow[]): numbe
   return count;
 }
 
+const PORTABLE_HANDOFF_PATH_PLACEHOLDER = "[source-host handoff path omitted]";
+
+function stripTrailingSeparators(value: string): string {
+  return value.replace(/[/\\]+$/u, "");
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
+
+function buildPortableHandoffPathPattern(handoffsDir: string | undefined): RegExp | null {
+  const raw = typeof handoffsDir === "string" ? handoffsDir.trim() : "";
+  if (!raw) return null;
+  const prefixes = new Set<string>();
+  const addPrefix = (candidate: string) => {
+    const normalized = stripTrailingSeparators(candidate);
+    if (normalized.length > 1) prefixes.add(normalized);
+  };
+  addPrefix(raw);
+  const resolved = path.resolve(raw);
+  addPrefix(resolved);
+  try {
+    if (existsSync(resolved)) {
+      addPrefix(realpathSync(resolved));
+    } else {
+      const parent = path.dirname(resolved);
+      if (existsSync(parent)) {
+        addPrefix(path.join(realpathSync(parent), path.basename(resolved)));
+      }
+    }
+  } catch {
+    void 0;
+  }
+  if (prefixes.size === 0) return null;
+  const sorted = [...prefixes].sort((left, right) => right.length - left.length);
+  const boundaryChars = String.raw`[/\\\s"'` + "`" + String.raw`<>)}\].,;:]`;
+  const pathTailChars = String.raw`[^\s"'` + "`" + String.raw`<>)}\],;:]`;
+  return new RegExp(
+    `(?:${sorted.map(escapeRegExp).join("|")})(?=$|${boundaryChars})(?:[/\\\\]${pathTailChars}*)?`,
+    "gu",
+  );
+}
+
+function scrubStringValues(value: unknown, pattern: RegExp): unknown {
+  if (typeof value === "string") {
+    pattern.lastIndex = 0;
+    return pattern.test(value) ? value.replace(pattern, PORTABLE_HANDOFF_PATH_PLACEHOLDER) : value;
+  }
+  if (Array.isArray(value)) {
+    let changed = false;
+    const next: unknown[] = [];
+    for (const entry of value) {
+      const scrubbed = scrubStringValues(entry, pattern);
+      if (scrubbed !== entry) changed = true;
+      next.push(scrubbed);
+    }
+    return changed ? next : value;
+  }
+  if (value !== null && typeof value === "object") {
+    let changed = false;
+    const record = value as Record<string, unknown>;
+    const copy: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(record)) {
+      const scrubbed = scrubStringValues(entry, pattern);
+      if (scrubbed !== entry) changed = true;
+      copy[key] = scrubbed;
+    }
+    return changed ? copy : value;
+  }
+  return value;
+}
+
+function scrubRowsForPortable(
+  rows: readonly ProjectedTimelineRow[],
+  pattern: RegExp | null,
+): readonly ProjectedTimelineRow[] {
+  if (!pattern) return rows;
+  let changed = false;
+  const next: ProjectedTimelineRow[] = [];
+  for (const row of rows) {
+    const scrubbedItem = scrubStringValues(row.item, pattern);
+    if (scrubbedItem === row.item) {
+      next.push(row);
+    } else {
+      changed = true;
+      next.push({
+        ...row,
+        item: scrubbedItem as ProjectedTimelineRow["item"],
+      });
+    }
+  }
+  return changed ? next : rows;
+}
+
 function renderVerbatimForkEnvelope(input: {
   readonly agentId: string;
   readonly surface: "fork" | "fresh_thread";
@@ -273,7 +369,9 @@ export async function buildUnifiedForkHandoff(
     boundarySeq === null
       ? validProjectedRows
       : scopeTimelineRowsForCutoff(validProjectedRows, { maxSeq: boundarySeq });
-  const curated = curateHandoffSource({ rows: scopedRows });
+  const portablePathPattern = portable ? buildPortableHandoffPathPattern(input.handoffsDir) : null;
+  const renderRows = scrubRowsForPortable(scopedRows, portablePathPattern);
+  const curated = curateHandoffSource({ rows: renderRows });
 
   const trimmedTitle = typeof input.agentTitle === "string" ? input.agentTitle.trim() : "";
   const totalUserTurns = countNonEmptyUserMessages(validProjectedRows);
@@ -352,7 +450,7 @@ export async function buildUnifiedForkHandoff(
   const rendered = renderUniformHandoff({
     agentId: input.agentId,
     surface,
-    rows: projected,
+    rows: portable ? renderRows : projected,
     agentTitle: input.agentTitle ?? null,
     cwd: effectiveCwd,
     epoch: revision,

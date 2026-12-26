@@ -3869,6 +3869,12 @@ export class DaemonClientCore {
     agentId: string,
     options: AgentForkContextOptions = {},
   ): Promise<AgentForkContextPayload> {
+    if (
+      options.portable === true &&
+      this.lastServerInfoMessage?.features?.agentForkContextPortable !== true
+    ) {
+      throw new Error("Update the ren host to build portable fork context.");
+    }
     const resolvedRequestId = this.createRequestId(options.requestId);
     const message = this.codec.parseInbound({
       type: "agent.fork_context.request",

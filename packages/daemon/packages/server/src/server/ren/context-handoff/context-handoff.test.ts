@@ -896,6 +896,86 @@ describe("buildUnifiedForkHandoff", () => {
     });
   });
 
+  it("scrubs earlier handoff bundle paths from portable tool history in both verbatim and masked modes", async () => {
+    const dir = makeTempDir("ren-fork-portable-scrub-");
+    const handoffsDir = path.join(dir, "handoffs");
+    const oldBundleReadPath = path.join(handoffsDir, "agent-old-1000-abcd1234", "conversation.md");
+    const oldBundleIndexPath = path.join(handoffsDir, "agent-old-1000-abcd1234", "index.md");
+    const siblingPath = path.join(dir, "handoffs-notes", "keep.md");
+
+    const verbatimRows: ProjectedTimelineRow[] = [
+      makeRow(1, { type: "user_message", text: "Check earlier bundle" }),
+      makeRow(2, {
+        type: "tool_call",
+        callId: "c-shell-bundle",
+        name: "shell",
+        status: "completed",
+        error: null,
+        detail: {
+          type: "shell",
+          command: `cat ${oldBundleIndexPath} ${siblingPath}`,
+          output: `read ${oldBundleIndexPath}`,
+          exitCode: 0,
+        },
+      }),
+      makeRow(3, {
+        type: "assistant_message",
+        text: `Checked ${oldBundleReadPath} and ${siblingPath}.`,
+      }),
+    ];
+
+    const portableVerbatim = await buildUnifiedForkHandoff({
+      agentId: "agent-scrub-v",
+      rows: verbatimRows,
+      epoch: "ep-1",
+      cursorBoundary: { timelineEpoch: "ep-1", cursor: { epoch: "ep-1", seq: 3 } },
+      handoffsDir,
+      portable: true,
+    });
+    expect(portableVerbatim.mode).toBe("verbatim");
+    expect(existsSync(handoffsDir)).toBe(false);
+    expect(portableVerbatim.attachment.text).not.toContain(`${handoffsDir}/`);
+    expect(portableVerbatim.attachment.text).not.toContain(oldBundleIndexPath);
+    expect(portableVerbatim.attachment.text).not.toContain(oldBundleReadPath);
+    expect(portableVerbatim.attachment.text).toContain(siblingPath);
+    expect(
+      verbatimRows[1]?.item.type === "tool_call" && verbatimRows[1].item.detail.type === "shell"
+        ? verbatimRows[1].item.detail.command
+        : "",
+    ).toContain(oldBundleIndexPath);
+
+    const maskedRows: ProjectedTimelineRow[] = [
+      makeRow(1, { type: "user_message", text: "Inspect earlier conversation" }),
+      makeRow(2, {
+        type: "tool_call",
+        callId: "c-read-bundle",
+        name: "read",
+        status: "completed",
+        error: null,
+        detail: {
+          type: "read",
+          filePath: oldBundleReadPath,
+          content: `content from ${oldBundleReadPath}`,
+        },
+      }),
+      makeRow(3, { type: "assistant_message", text: `Summary from ${oldBundleIndexPath}` }),
+    ];
+
+    const portableMasked = await buildUnifiedForkHandoff({
+      agentId: "agent-scrub-m",
+      rows: maskedRows,
+      epoch: "ep-1",
+      cursorBoundary: { timelineEpoch: "ep-1", cursor: { epoch: "ep-1", seq: 3 } },
+      handoffsDir,
+      portable: true,
+    });
+    expect(portableMasked.mode).toBe("masked");
+    expect(existsSync(handoffsDir)).toBe(false);
+    expect(portableMasked.attachment.text).not.toContain(handoffsDir);
+    expect(portableMasked.attachment.text).not.toContain(oldBundleReadPath);
+    expect(portableMasked.attachment.text).not.toContain(oldBundleIndexPath);
+  });
+
   it("emits exact forkSource metadata for whole-thread and checkpoint forks on verbatim and masked paths", async () => {
     const rows: ProjectedTimelineRow[] = [
       makeRow(1, { type: "user_message", text: "Turn one" }),

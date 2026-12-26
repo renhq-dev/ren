@@ -591,7 +591,7 @@ it("generates a messageId for empty input, snapshots mutable options, and waits 
 
 it("forwards portable option on buildAgentForkContext and preserves forkSource metadata", async () => {
   const { client, mock } = createClient();
-  await open(client, mock);
+  await open(client, mock, { ownedSubscriptions: true, agentForkContextPortable: true });
 
   const portablePromise = client.buildAgentForkContext("agent-1", {
     portable: true,
@@ -646,6 +646,41 @@ it("forwards portable option on buildAgentForkContext and preserves forkSource m
     type: "agent.fork_context.response",
     payload: {
       requestId: "fork-standard",
+      agentId: "agent-1",
+      attachment: null,
+      itemCount: 0,
+      boundaryMessageId: null,
+      boundaryCursor: null,
+      error: null,
+    },
+  });
+  await standardPromise;
+});
+
+it("fails closed when buildAgentForkContext requests portable mode on a host without agentForkContextPortable", async () => {
+  const { client, mock } = createClient();
+  await open(client, mock, { ownedSubscriptions: true });
+
+  await expect(
+    client.buildAgentForkContext("agent-1", {
+      portable: true,
+      requestId: "fork-unsupported",
+    }),
+  ).rejects.toThrow("Update the ren host to build portable fork context.");
+  expect(mock.sent).toHaveLength(0);
+
+  const standardPromise = client.buildAgentForkContext("agent-1", {
+    requestId: "fork-standard-legacy",
+  });
+  expect(mock.sent[0]).toEqual({
+    type: "agent.fork_context.request",
+    agentId: "agent-1",
+    requestId: "fork-standard-legacy",
+  });
+  mock.triggerMessage({
+    type: "agent.fork_context.response",
+    payload: {
+      requestId: "fork-standard-legacy",
       agentId: "agent-1",
       attachment: null,
       itemCount: 0,
