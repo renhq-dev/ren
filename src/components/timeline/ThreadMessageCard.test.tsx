@@ -188,7 +188,7 @@ describe("thread message markdown and code blocks", () => {
     expect(document.querySelector("[class*='proseCompact']")).not.toBeNull();
   });
 
-  it("falls back to a host-aware file link instead of dropping local video links on a remote host", () => {
+  it("falls back to host-aware file links (preserving # and ? in filenames) instead of dropping local video links on a remote host", () => {
     const item = toTimelineItem(
       makeToolCall("m4", {
         name: "agent_message",
@@ -196,7 +196,11 @@ describe("thread message markdown and code blocks", () => {
         agentMessage: {
           event: "message",
           sender: { id: "s1", title: "worker" },
-          text: "[Recording](file:///example/clip.mp4)",
+          text: [
+            "[Recording](file:///example/clip.mp4)",
+            "[Take](file:///example/clip%231.mp4)",
+            "[Final](file:///example/clip%3F.mp4)",
+          ].join("\n\n"),
         },
       }),
       "13",
@@ -211,9 +215,11 @@ describe("thread message markdown and code blocks", () => {
     toggle.click();
 
     expect(document.querySelector("video")).toBeNull();
-    const link = document.querySelector<HTMLButtonElement>("button.ren-file-link")!;
-    expect(link).not.toBeNull();
-    expect(link.textContent).toBe("Recording");
-    expect(link.dataset.filePath).toBe("/example/clip.mp4");
+    const links = [...document.querySelectorAll<HTMLButtonElement>("button.ren-file-link")];
+    expect(links.map((el) => [el.textContent, el.dataset.filePath])).toEqual([
+      ["Recording", "/example/clip.mp4"],
+      ["Take", "/example/clip#1.mp4"],
+      ["Final", "/example/clip?.mp4"],
+    ]);
   });
 });

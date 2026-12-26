@@ -39,7 +39,12 @@ function remoteVideoFallbackText(src: string, caption: string): string | null {
   const path = parseLocalVideoQueryPath(src);
   if (!path) return null;
   const label = (caption || fileBaseName(path)).replace(/([\\[\]])/g, "\\$1");
-  const encodedPath = encodeURI(path).replace(/\(/g, "%28").replace(/\)/g, "%29");
+  const encodedPath = path
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/")
+    .replace(/\(/g, "%28")
+    .replace(/\)/g, "%29");
   return ["[", label, "](file://", encodedPath, ")"].join("");
 }
 

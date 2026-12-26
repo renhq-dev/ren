@@ -90,6 +90,67 @@ function offsetInScroller(el: HTMLElement, scroller: HTMLElement): number {
   return y;
 }
 
+export function selectVisibleLineAnchor(input: {
+  scrollTop: number;
+  viewportHeight: number;
+  viewStart: number;
+  paddingTop: number;
+  highlightStart: number | null;
+  highlightTop: number | null;
+  topLine?: { lineNumber: number; top: number; height: number } | null;
+}): VisibleLineAnchor {
+  const {
+    scrollTop,
+    viewportHeight,
+    viewStart,
+    paddingTop,
+    highlightStart,
+    highlightTop,
+    topLine,
+  } = input;
+  if (
+    highlightStart !== null &&
+    highlightTop !== null &&
+    highlightTop >= scrollTop &&
+    (viewportHeight <= 0 || highlightTop < scrollTop + viewportHeight)
+  ) {
+    return {
+      atTop: false,
+      lineNumber: highlightStart,
+      fraction: 0,
+      viewportOffsetPx: highlightTop - scrollTop,
+    };
+  }
+  if (scrollTop <= 0) {
+    return { atTop: true, lineNumber: viewStart + 1, fraction: 0, viewportOffsetPx: 0 };
+  }
+  if (topLine) {
+    const height = Math.max(1, topLine.height);
+    const fraction = Math.max(0, Math.min(0.999, (scrollTop - topLine.top) / height));
+    return { atTop: false, lineNumber: topLine.lineNumber, fraction, viewportOffsetPx: 0 };
+  }
+  const raw = Math.max(0, scrollTop - paddingTop);
+  const rowIndex = Math.floor(raw / LINE_HEIGHT_PX);
+  const fraction = (raw - rowIndex * LINE_HEIGHT_PX) / LINE_HEIGHT_PX;
+  return { atTop: false, lineNumber: viewStart + 1 + rowIndex, fraction, viewportOffsetPx: 0 };
+}
+
+export function resolveWrapAnchorScrollTop(input: {
+  anchor: VisibleLineAnchor;
+  viewStart: number;
+  paddingTop: number;
+  lineBox?: { top: number; height: number } | null;
+}): number {
+  const { anchor, viewStart, paddingTop, lineBox } = input;
+  if (anchor.atTop) return 0;
+  const lineTop = lineBox
+    ? lineBox.top + anchor.fraction * lineBox.height
+    : paddingTop +
+      Math.max(0, anchor.lineNumber - viewStart - 1) * LINE_HEIGHT_PX +
+      anchor.fraction * LINE_HEIGHT_PX;
+  return Math.max(0, lineTop - anchor.viewportOffsetPx);
+}
+
 export function captureVisibleLineAnchor(options: {
   scroller: HTMLElement;
   virtualized: boolean;
@@ -99,30 +160,19 @@ export function captureVisibleLineAnchor(options: {
 }): VisibleLineAnchor {
   const { scroller, virtualized, viewStart, paddingTop, highlightStart } = options;
   const scrollTop = scroller.scrollTop;
-  if (scrollTop <= 0) {
-    return { atTop: true, lineNumber: viewStart + 1, fraction: 0, viewportOffsetPx: 0 };
-  }
-  const room = scroller.clientHeight;
+  let highlightTop: number | null = null;
   if (highlightStart !== null) {
-    let lineTop: number | null = null;
     if (virtualized) {
-      lineTop = paddingTop + Math.max(0, highlightStart - viewStart - 1) * LINE_HEIGHT_PX;
+      highlightTop = paddingTop + Math.max(0, highlightStart - viewStart - 1) * LINE_HEIGHT_PX;
     } else {
       const hlEl = scroller.querySelector<HTMLElement>(`[data-line="${highlightStart}"]`);
       if (hlEl && (hlEl.offsetHeight > 0 || hlEl.offsetTop > 0)) {
-        lineTop = offsetInScroller(hlEl, scroller);
+        highlightTop = offsetInScroller(hlEl, scroller);
       }
     }
-    if (lineTop !== null && lineTop >= scrollTop && (room <= 0 || lineTop < scrollTop + room)) {
-      return {
-        atTop: false,
-        lineNumber: highlightStart,
-        fraction: 0,
-        viewportOffsetPx: lineTop - scrollTop,
-      };
-    }
   }
-  if (!virtualized) {
+  let topLine: { lineNumber: number; top: number; height: number } | null = null;
+  if (!virtualized && scrollTop > 0) {
     const lines = scroller.querySelectorAll<HTMLElement>("[data-line]");
     const last = lines[lines.length - 1];
     if (last && offsetInScroller(last, scroller) + last.offsetHeight > 0) {
@@ -136,18 +186,23 @@ export function captureVisibleLineAnchor(options: {
       }
       const el = lines[low];
       if (el) {
-        const elTop = offsetInScroller(el, scroller);
-        const height = Math.max(1, el.offsetHeight);
-        const lineNumber = Number(el.dataset.line) || viewStart + 1 + low;
-        const fraction = Math.max(0, Math.min(0.999, (scrollTop - elTop) / height));
-        return { atTop: false, lineNumber, fraction, viewportOffsetPx: 0 };
+        topLine = {
+          lineNumber: Number(el.dataset.line) || viewStart + 1 + low,
+          top: offsetInScroller(el, scroller),
+          height: el.offsetHeight,
+        };
       }
     }
   }
-  const raw = Math.max(0, scrollTop - paddingTop);
-  const rowIndex = Math.floor(raw / LINE_HEIGHT_PX);
-  const fraction = (raw - rowIndex * LINE_HEIGHT_PX) / LINE_HEIGHT_PX;
-  return { atTop: false, lineNumber: viewStart + 1 + rowIndex, fraction, viewportOffsetPx: 0 };
+  return selectVisibleLineAnchor({
+    scrollTop,
+    viewportHeight: scroller.clientHeight,
+    viewStart,
+    paddingTop,
+    highlightStart,
+    highlightTop,
+    topLine,
+  });
 }
 
 export function bindLineRangeScroll(options: {
@@ -180,28 +235,31 @@ export function bindLineRangeScroll(options: {
           if (isWrap) scroller.scrollLeft = 0;
           const anchor = options.consumeWrapAnchor?.() ?? null;
           if (!anchor) return;
-          if (anchor.atTop) {
-            options.scrollTo(0);
-            return;
-          }
           if (isVirt) {
             const room = scroller.clientHeight || options.viewportHeight();
             if (room !== options.viewportHeight()) options.setViewportHeight(room);
-            const rowIndex = Math.max(0, anchor.lineNumber - options.viewStart() - 1);
-            const lineTop =
-              options.paddingTop + rowIndex * LINE_HEIGHT_PX + anchor.fraction * LINE_HEIGHT_PX;
-            options.scrollTo(Math.max(0, lineTop - anchor.viewportOffsetPx));
+            options.scrollTo(
+              resolveWrapAnchorScrollTop({
+                anchor,
+                viewStart: options.viewStart(),
+                paddingTop: options.paddingTop,
+              }),
+            );
             return;
           }
           const el = scroller.querySelector<HTMLElement>(`[data-line="${anchor.lineNumber}"]`);
           if (!el) return;
-          const hasLayout = offsetInScroller(el, scroller) > 0 || el.offsetHeight > 0;
-          const lineTop = hasLayout
-            ? offsetInScroller(el, scroller) + anchor.fraction * el.offsetHeight
-            : options.paddingTop +
-              Math.max(0, anchor.lineNumber - options.viewStart() - 1) * LINE_HEIGHT_PX +
-              anchor.fraction * LINE_HEIGHT_PX;
-          options.scrollTo(Math.max(0, lineTop - anchor.viewportOffsetPx));
+          const elTop = offsetInScroller(el, scroller);
+          const lineBox =
+            elTop > 0 || el.offsetHeight > 0 ? { top: elTop, height: el.offsetHeight } : null;
+          options.scrollTo(
+            resolveWrapAnchorScrollTop({
+              anchor,
+              viewStart: options.viewStart(),
+              paddingTop: options.paddingTop,
+              lineBox,
+            }),
+          );
           return;
         }
         if (targetChanged) options.consumeWrapAnchor?.();
