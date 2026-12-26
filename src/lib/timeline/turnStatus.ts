@@ -12,13 +12,7 @@ import {
 import { isThreadMessageItem, isToolRunning, type TimelineItem } from "./timeline";
 import { stepStartMs } from "./toolCalls";
 import { describeTool } from "./toolDescription";
-import {
-  ensureEllipsis,
-  isStepItem,
-  readToolImage,
-  truncateText,
-  type TurnBoundary,
-} from "./turns";
+import { ensureEllipsis, isStepItem, readToolImage, type TurnBoundary } from "./turns";
 import type { RunningTurnCommand } from "./waitingActivity";
 
 interface WorkingStatusOptions {
@@ -26,17 +20,31 @@ interface WorkingStatusOptions {
   boundary?: TurnBoundary | undefined;
 }
 
+function truncateStatusText(text: string, maxLen: number): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= maxLen) return clean;
+  let end = Math.max(1, maxLen - 1);
+  if (end < clean.length) {
+    const prev = clean.charCodeAt(end - 1);
+    const next = clean.charCodeAt(end);
+    if (prev >= 0xd800 && prev <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
+      end -= 1;
+    }
+  }
+  return clean.slice(0, end).trimEnd();
+}
+
 function rawReasoningHeading(text: string | undefined): string | null {
   if (!text) return null;
   const boldMatches = Array.from(text.matchAll(/\*\*([^*\n]{3,64})\*\*/g));
   const lastBold = boldMatches.at(-1)?.[1]?.replace(/\s+/g, " ").trim();
   if (lastBold && !/^working$/i.test(lastBold)) {
-    return truncateText(lastBold, 44);
+    return truncateStatusText(lastBold, 44);
   }
   const headingMatches = Array.from(text.matchAll(/^#{1,4}\s+([^\n]{3,64})$/gm));
   const lastHeading = headingMatches.at(-1)?.[1]?.replace(/\s+/g, " ").trim();
   if (lastHeading && !/^working$/i.test(lastHeading)) {
-    return truncateText(lastHeading, 44);
+    return truncateStatusText(lastHeading, 44);
   }
   return null;
 }
@@ -281,7 +289,7 @@ export function deriveWorkingStatus(
 
   const todo = turnItems.findLast((item) => item.type === "todo")?.activeTodo;
   if (todo) {
-    const cleaned = cleanStatusText(truncateText(todo, 42));
+    const cleaned = cleanStatusText(truncateStatusText(todo, 42));
     return cleaned ? { kind: "todo", label: ensureEllipsis(cleaned) } : { kind: "working" };
   }
 

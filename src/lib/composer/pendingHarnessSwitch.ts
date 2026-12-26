@@ -63,7 +63,7 @@ export function offeredPermissions(
   entry: HarnessCatalogEntry | null,
   thread: (Pick<RenAgent, "provider"> & { availableModes?: RenAgent["availableModes"] }) | null,
 ): readonly PermissionOption[] {
-  const permissions = entry?.modes ?? [];
+  const permissions = entry?.provider === harnessId ? entry.modes : [];
   return thread?.provider === harnessId
     ? mergeLivePermissions(thread.availableModes ?? [], permissions)
     : permissions;
@@ -252,7 +252,7 @@ export function resolveProfilePick(context: PickContext, profile: Profile): Pick
       provider: harnessId,
       modelId,
       thinkingOptionId: reasoningId,
-      permissionId: profile.modeId ?? carryPermission(context, harnessId),
+      permissionId: profile.modeId || carryPermission(context, harnessId),
       providerOptions: options,
       ...readLooserThan(context, harnessId),
     },
@@ -276,7 +276,8 @@ export function planHarnessSwitch(input: {
   switchQueued: boolean;
 }): TransferPlan {
   const { pendingHarnessSwitch, entry, permissions: offered, switchQueued } = input;
-  const model = entry?.models.find((m) => m.id === pendingHarnessSwitch.modelId) ?? null;
+  const matchedEntry = entry?.provider === pendingHarnessSwitch.provider ? entry : null;
+  const model = matchedEntry?.models.find((m) => m.id === pendingHarnessSwitch.modelId) ?? null;
   const permissionId = offered.find((m) => m.id === pendingHarnessSwitch.permissionId)?.id ?? null;
   const sameHarness = pendingHarnessSwitch.provider === input.currentHarness;
   return {

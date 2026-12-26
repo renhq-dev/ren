@@ -80,6 +80,11 @@ export function buildSearchPattern(query: string): RegExp | null {
 }
 
 export function findTextMatches(chunks: readonly string[], pattern: RegExp): TextMatch[] {
+  if (chunks.length === 0) return [];
+  const re = new RegExp(
+    pattern.source,
+    pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`,
+  );
   const matches: TextMatch[] = [];
   let chunk = 0;
   let chunkStart = 0;
@@ -92,7 +97,8 @@ export function findTextMatches(chunks: readonly string[], pattern: RegExp): Tex
     }
     return { chunk, offset: at - chunkStart };
   };
-  for (const match of chunks.join("").matchAll(pattern)) {
+  for (const match of chunks.join("").matchAll(re)) {
+    if (match[0].length === 0) continue;
     const start = locate(match.index, false);
     matches.push({ start, end: locate(match.index + match[0].length, true) });
   }
@@ -114,9 +120,15 @@ export async function collectSearchResults(
     if (page > 0 && next.epoch !== epoch) throw new Error(t("timeline.search.historyChanged"));
     epoch = next.epoch;
     for (const { seq, seqStart, role, count } of next.locations) {
-      locations.push({ seq: seqStart ?? seq, role, count: count ?? 1 });
+      const resolvedCount = count ?? 1;
+      if (!Number.isFinite(resolvedCount) || resolvedCount <= 0) continue;
+      locations.push({ seq: seqStart ?? seq, role, count: Math.floor(resolvedCount) });
     }
-    if (next.nextCursor === null || next.nextCursor <= (cursor ?? -1)) {
+    if (
+      next.nextCursor === null ||
+      !Number.isFinite(next.nextCursor) ||
+      next.nextCursor <= (cursor ?? -1)
+    ) {
       return { query, epoch, locations, truncated: false };
     }
     cursor = next.nextCursor;
@@ -143,9 +155,9 @@ export function nearestMatch(
   locations: readonly SearchLocation[],
   anchorSeq: number | null,
 ): SearchMatch | null {
+  const valid = locations.filter(({ count }) => count > 0);
   const location =
-    (anchorSeq === null ? undefined : locations.find(({ seq }) => seq >= anchorSeq)) ??
-    locations.at(-1);
+    (anchorSeq === null ? undefined : valid.find(({ seq }) => seq >= anchorSeq)) ?? valid.at(-1);
   return location ? { seq: location.seq, occurrence: 0 } : null;
 }
 
@@ -154,9 +166,10 @@ export function retainMatch(
   active: SearchMatch | null,
 ): SearchMatch | null {
   if (!active) return null;
-  const location = locations.find(({ seq }) => seq === active.seq);
+  const location = locations.find(({ seq, count }) => seq === active.seq && count > 0);
   if (!location) return nearestMatch(locations, active.seq);
-  return { seq: active.seq, occurrence: Math.min(active.occurrence, location.count - 1) };
+  const occurrence = Number.isFinite(active.occurrence) ? Math.floor(active.occurrence) : 0;
+  return { seq: active.seq, occurrence: Math.max(0, Math.min(occurrence, location.count - 1)) };
 }
 
 export function retryStep(
@@ -165,16 +178,18 @@ export function retryStep(
   delta: 1 | -1,
   wasLast: boolean,
 ): SearchMatch | null {
-  const kept = locations.find(({ seq }) => seq === target.seq);
+  const valid = locations.filter(({ count }) => count > 0);
+  const kept = valid.find(({ seq }) => seq === target.seq);
   const location =
     kept ??
     (delta > 0
-      ? (locations.find(({ seq }) => seq > target.seq) ?? locations[0])
-      : (locations.findLast(({ seq }) => seq < target.seq) ?? locations.at(-1)));
+      ? (valid.find(({ seq }) => seq > target.seq) ?? valid[0])
+      : (valid.findLast(({ seq }) => seq < target.seq) ?? valid.at(-1)));
   if (!location) return null;
   const last = location.count - 1;
   if (delta < 0 && (!kept || wasLast)) return { seq: location.seq, occurrence: last };
-  return { seq: location.seq, occurrence: kept ? Math.min(target.occurrence, last) : 0 };
+  const occ = Number.isFinite(target.occurrence) ? Math.floor(target.occurrence) : 0;
+  return { seq: location.seq, occurrence: kept ? Math.max(0, Math.min(occ, last)) : 0 };
 }
 
 export function stepMatch(
@@ -182,15 +197,16 @@ export function stepMatch(
   active: SearchMatch,
   delta: 1 | -1,
 ): SearchMatch | null {
-  const index = locations.findIndex(({ seq }) => seq === active.seq);
-  if (index < 0) return nearestMatch(locations, active.seq);
-  const current = locations[index];
+  const valid = locations.filter(({ count }) => count > 0);
+  const index = valid.findIndex(({ seq }) => seq === active.seq);
+  if (index < 0) return nearestMatch(valid, active.seq);
+  const current = valid[index];
   if (!current) return null;
   const occurrence = active.occurrence + delta;
   if (occurrence >= 0 && occurrence < current.count) {
     return { seq: active.seq, occurrence };
   }
-  const next = locations[(index + delta + locations.length) % locations.length];
+  const next = valid[(index + delta + valid.length) % valid.length];
   if (!next) return null;
   return { seq: next.seq, occurrence: delta > 0 ? 0 : next.count - 1 };
 }
@@ -201,7 +217,7 @@ export function applyRenderedCounts(
 ): readonly SearchLocation[] {
   const next = locations.flatMap((location) => {
     const count = counts.get(location.seq) ?? location.count;
-    if (count === 0) return [];
+    if (count <= 0) return [];
     return [count === location.count ? location : { ...location, count }];
   });
   return next.length === locations.length && next.every((location, i) => location === locations[i])

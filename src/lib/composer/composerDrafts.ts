@@ -28,6 +28,60 @@ import { isImageQueueAttachment, mergeQueueAttachments, type QueueAttachment } f
 const DRAFTS_STORAGE_KEY = "ren.drafts.v1";
 const MAX_STORED_DRAFTS = 50;
 const MAX_DRAFT_CHARS = 32_768;
+const FORBIDDEN_DRAFT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function isSafeDraftKey(key: string): boolean {
+  const trimmed = key.trim();
+  if (!trimmed) return false;
+  return (
+    !FORBIDDEN_DRAFT_KEYS.has(key) &&
+    !FORBIDDEN_DRAFT_KEYS.has(trimmed) &&
+    !(key in Object.prototype)
+  );
+}
+
+function isInsideSurrogatePair(text: string, index: number): boolean {
+  if (index <= 0 || index >= text.length) return false;
+  const prev = text.charCodeAt(index - 1);
+  const next = text.charCodeAt(index);
+  return prev >= 0xd800 && prev <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
+}
+
+function sliceUtf16Safe(text: string, maxLength: number): string {
+  if (text.length <= maxLength) return text;
+  const end = isInsideSurrogatePair(text, maxLength) ? maxLength - 1 : maxLength;
+  return text.slice(0, end);
+}
+
+function normalizeMentions(
+  text: string,
+  bindings: readonly DraftMentionBinding[],
+): DraftMentionBinding[] {
+  if (bindings.length === 0 || text.length === 0) return [];
+  const valid = bindings
+    .filter(
+      (b) =>
+        Number.isInteger(b.start) &&
+        Number.isInteger(b.end) &&
+        b.label.length > 0 &&
+        b.start >= 0 &&
+        b.start < b.end &&
+        b.end <= text.length &&
+        b.end - b.start === b.label.length + 1 &&
+        !isInsideSurrogatePair(text, b.start) &&
+        !isInsideSurrogatePair(text, b.end) &&
+        text.slice(b.start, b.end) === `@${b.label}`,
+    )
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+  const out: DraftMentionBinding[] = [];
+  let prevEnd = 0;
+  for (const b of valid) {
+    if (b.start < prevEnd) continue;
+    out.push(b);
+    prevEnd = b.end;
+  }
+  return out;
+}
 
 export interface DraftContent {
   text: string;
@@ -98,13 +152,8 @@ export function trimWithMentions(
   const leading = text.length - text.trimStart().length;
   const trimmed = text.trim();
   if (!trimmed) return { text: "", mentions: [] };
-  const shifted = bindings
-    .map((b) => ({ ...b, start: b.start - leading, end: b.end - leading }))
-    .filter(
-      (b) =>
-        b.start >= 0 && b.end <= trimmed.length && trimmed.slice(b.start, b.end) === `@${b.label}`,
-    );
-  return { text: trimmed, mentions: shifted };
+  const shifted = bindings.map((b) => ({ ...b, start: b.start - leading, end: b.end - leading }));
+  return { text: trimmed, mentions: normalizeMentions(trimmed, shifted) };
 }
 
 export function joinDrafts(
@@ -122,8 +171,10 @@ export function joinDrafts(
       mentions: [...a.mentions, ...shiftMentions(b.mentions, a.text.length + separator.length)],
     };
   }
-  if (hasFirst) return { text: first.text, mentions: [...first.mentions] };
-  if (hasSecond) return { text: second.text, mentions: [...second.mentions] };
+  if (hasFirst)
+    return { text: first.text, mentions: normalizeMentions(first.text, first.mentions) };
+  if (hasSecond)
+    return { text: second.text, mentions: normalizeMentions(second.text, second.mentions) };
   return { text: first.text || second.text, mentions: [] };
 }
 
@@ -159,7 +210,7 @@ export function restoreRejectedSend(
   if (draftIsEmpty) {
     return {
       text: sent.text,
-      mentions: sent.mentions,
+      mentions: normalizeMentions(sent.text, sent.mentions),
       images: sent.images,
       attachments: sent.attachments,
       uploads: [],
@@ -240,8 +291,13 @@ export function parseSavedDrafts(raw: string | null): Record<string, string> {
     let count = 0;
     for (const [id, val] of Object.entries(parsed)) {
       if (count >= MAX_STORED_DRAFTS) break;
-      if (typeof id === "string" && id.trim() && typeof val === "string" && val.length > 0) {
-        out[id] = val.slice(0, MAX_DRAFT_CHARS);
+      if (
+        typeof id === "string" &&
+        isSafeDraftKey(id) &&
+        typeof val === "string" &&
+        val.length > 0
+      ) {
+        out[id] = sliceUtf16Safe(val, MAX_DRAFT_CHARS);
         count++;
       }
     }
@@ -257,10 +313,12 @@ function loadSavedDrafts(): Record<string, string> {
 
 export function serializeDrafts(drafts: Readonly<Record<string, { text: string }>>): string {
   const out: Record<string, string> = {};
-  const entries = Object.entries(drafts).filter(([, d]) => d.text.length > 0);
+  const entries = Object.entries(drafts).filter(
+    ([id, d]) => isSafeDraftKey(id) && d.text.length > 0,
+  );
   const sliced = entries.slice(-MAX_STORED_DRAFTS);
   for (const [id, d] of sliced) {
-    out[id] = d.text.slice(0, MAX_DRAFT_CHARS);
+    out[id] = sliceUtf16Safe(d.text, MAX_DRAFT_CHARS);
   }
   return JSON.stringify(out);
 }
@@ -302,9 +360,12 @@ export function createComposerDrafts(input: {
     mentions: [],
   });
 
+  const readDraft = (map: Readonly<Record<string, ThreadDraft>>, id: string): ThreadDraft =>
+    Object.hasOwn(map, id) ? (map[id] ?? EMPTY_DRAFT) : EMPTY_DRAFT;
+
   const update = (id: string, updater: (cur: ThreadDraft) => ThreadDraft) => {
     setDrafts((prev) => {
-      const cur = prev[id] ?? EMPTY_DRAFT;
+      const cur = readDraft(prev, id);
       const updated = updater(cur);
       const next = { ...prev, [id]: updated };
       if (updated.text !== cur.text || updated.mentions !== cur.mentions) {
@@ -328,7 +389,7 @@ export function createComposerDrafts(input: {
     });
   });
 
-  const snapshot = (id: string): ThreadDraft => drafts()[id] ?? EMPTY_DRAFT;
+  const snapshot = (id: string): ThreadDraft => readDraft(drafts(), id);
 
   const newThreadDraft = (d: NewThreadDraftSource): ActiveDraft => ({
     key: NEW_THREAD_KEY,
