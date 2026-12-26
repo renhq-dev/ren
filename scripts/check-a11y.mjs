@@ -55,6 +55,11 @@ const OVERLAYS = [
     surface: '[role="listbox"][id^="select-"]',
   },
   { trigger: "[data-lightbox-gallery] button", surface: '[role="dialog"]' },
+  {
+    trigger: "Open switcher modal",
+    surface: '[role="dialog"]',
+    ready: '[role="dialog"] [role="listbox"] [role="option"]',
+  },
 ];
 
 const TARGETED_OVERLAYS = [
@@ -64,6 +69,11 @@ const TARGETED_OVERLAYS = [
   {
     trigger: '[data-design-section="inputs"] [aria-haspopup="listbox"]',
     surface: '[role="listbox"][id^="select-"]',
+  },
+  {
+    trigger: "Open switcher modal",
+    surface: '[role="dialog"]',
+    ready: '[role="dialog"] [role="listbox"] [role="option"]',
   },
 ];
 
@@ -713,7 +723,7 @@ async function runSweep(browser, origin, task) {
     await resize(viewport.height);
     for (const overlay of overlays) {
       await call("click", overlay.trigger);
-      await call("waitFor", overlay.surface);
+      await call("waitFor", overlay.ready ?? overlay.surface);
       await runSurface(overlay.trigger, "overlay", overlay.surface);
       await call("dismiss", overlay.surface);
     }

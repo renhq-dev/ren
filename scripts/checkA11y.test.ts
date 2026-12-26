@@ -48,9 +48,9 @@ describe("check-a11y CLI parsing", () => {
 });
 
 describe("check-a11y sharding", () => {
-  it("partitions the full task plan cleanly into 3 balanced shards summing to 102 runs", () => {
+  it("partitions the full task plan cleanly into 3 balanced shards summing to 108 runs", () => {
     const plan: PlannedTask[] = buildTaskPlan(parseA11yArgs([]).viewports);
-    expect(plan.reduce((sum, task) => sum + task.weight, 0)).toBe(102);
+    expect(plan.reduce((sum, task) => sum + task.weight, 0)).toBe(108);
 
     const shards: PlannedTask[][] = [1, 2, 3].map((index) =>
       selectShardTasks(plan, { index, total: 3 }),
@@ -61,7 +61,7 @@ describe("check-a11y sharding", () => {
     expect([...seen].sort(cmp)).toEqual(plan.map((task) => task.name).sort(cmp));
 
     const weights = shards.map((tasks) => tasks.reduce((sum, task) => sum + task.weight, 0));
-    expect(weights.reduce((a, b) => a + b, 0)).toBe(102);
+    expect(weights.reduce((a, b) => a + b, 0)).toBe(108);
     expect(Math.max(...weights) - Math.min(...weights)).toBeLessThanOrEqual(5);
   });
 

@@ -1,3 +1,18 @@
+.rightSidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.pane {
+  background: var(--bg-shell);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape, round);
+  padding: var(--space-2);
+}
+
 .thread {
   display: flex;
   flex-direction: column;

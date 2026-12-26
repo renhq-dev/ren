@@ -105,6 +105,11 @@ export function AntigravityKeySpecimen() {
       store: fakeApiKeyStore("antigravity", true, "key", true),
       state: "failed",
     },
+    {
+      label: "Key removed, a thread couldn't restart",
+      store: fakeApiKeyStore("antigravity", false, "subscription", true),
+      state: "removed",
+    },
   ];
   return (
     <Specimen
@@ -134,11 +139,21 @@ export function AntigravityKeySpecimen() {
 export function ClaudeKeySpecimen() {
   const states = [
     {
+      label: "No key",
+      store: fakeApiKeyStore("claude", false, "subscription", false, 2),
+      state: "none",
+    },
+    {
       label: "Saved, on subscription",
       store: fakeApiKeyStore("claude", true, "subscription", false, 2),
       state: "saved",
     },
     { label: "On API key", store: fakeApiKeyStore("claude", true, "key", false, 2), state: "key" },
+    {
+      label: "A thread couldn't restart",
+      store: fakeApiKeyStore("claude", true, "key", true, 2),
+      state: "failed",
+    },
   ];
   return (
     <Specimen
@@ -235,6 +250,20 @@ export function OutOfQuotaSpecimen() {
               error={null}
               onSaveKey={noop}
               onContinue={continueOnKey}
+              onWait={() => {}}
+            />
+          </div>
+          <div data-design-quota="claude-no-key">
+            <Caption>Default Claude Code account, no key</Caption>
+            <OutOfQuotaCard
+              card={card("claude", false)}
+              hasKey={false}
+              nowMs={NOW_MS}
+              connected
+              continuing={false}
+              error={null}
+              onSaveKey={noop}
+              onContinue={noop}
               onWait={() => {}}
             />
           </div>

@@ -1,12 +1,15 @@
 import type { CheckBrief, EventRef, WakeEvent } from "@ren/protocol/ren/pr-watch";
 import { createMemo, createSignal, For } from "solid-js";
 import { prWakeCards } from "../../lib/prWatch/prWakeCards";
-import type { PrWatchStepState } from "../../lib/prWatch/prWatchCore";
+import { watchSummary, type PrWatchStepState } from "../../lib/prWatch/prWatchCore";
+import type { PrWatchRow } from "../../lib/prWatch/prWatchDetails";
 import type { TimelineItem } from "../../lib/timeline/timeline";
+import { PrWatchRowCard } from "../rightSidebar/PrWatchBackgroundRows";
 import { PrWakeCards } from "../timeline/PrWatchRows";
 import { StepsGroup } from "../timeline/StepsGroup";
 import { TimelineRow } from "../timeline/TimelineRow";
-import { Specimen, useCopy, WidthFrame } from "./Specimen";
+import { SectionHeader } from "../ui/SectionHeader";
+import { Caption, Specimen, useCopy, WidthFrame } from "./Specimen";
 import styles from "./PrWatchSpecimens.module.css";
 
 const REPO = "acme/app";
@@ -178,15 +181,69 @@ function WakeThread() {
   );
 }
 
+function row(number: number, title: string, extra: Partial<PrWatchRow>): PrWatchRow {
+  return {
+    key: `${REPO}#${number}`,
+    watchId: "pw_design",
+    pr: url(number),
+    url: url(number),
+    repo: REPO,
+    number,
+    title,
+    glyph: "open",
+    word: "In review",
+    danger: false,
+    rank: 6,
+    summary: watchSummary(WATCH),
+    ...extra,
+  };
+}
+
+function BackgroundPane() {
+  const copy = useCopy();
+  const title = (normal: string) => copy(normal, LONG);
+  const rows = createMemo(() => [
+    row(7, title("Draft notes"), { word: "Draft", glyph: "draft" }),
+    row(9, title("Ship small fix"), { word: "Waiting for deploy", glyph: "merged" }),
+  ]);
+  return (
+    <div class={styles.rightSidebar}>
+      <Caption>Right sidebar › Background</Caption>
+      <div class={styles.pane}>
+        <SectionHeader>Background</SectionHeader>
+        <For each={rows()}>
+          {(entry) => (
+            <PrWatchRowCard
+              row={entry}
+              armed={entry.number === 9}
+              stopping={false}
+              onStop={() => undefined}
+            />
+          )}
+        </For>
+      </div>
+    </div>
+  );
+}
+
 export function PrWatchSpecimens() {
   return (
-    <Specimen
-      title="PR wakes in the thread"
-      source="PrWatchRows.tsx MessageCard.tsx StepsGroup.tsx"
-      note="The watch call is an ordinary step whose detail says in plain words what wakes the thread and how the watch ends. Each wake is one card per PR, built like a thread message card, sorted by attention with one timestamp under the last card. Only failure verbs carry the danger ink."
-      wide
-    >
-      <WakeThread />
-    </Specimen>
+    <>
+      <Specimen
+        title="PR wakes in the thread"
+        source="PrWatchRows.tsx MessageCard.tsx StepsGroup.tsx"
+        note="The watch call is an ordinary step whose detail says in plain words what wakes the thread and how the watch ends. Each wake is one card per PR, built like a thread message card, sorted by attention with one timestamp under the last card. Only failure verbs carry the danger ink."
+        wide
+      >
+        <WakeThread />
+      </Specimen>
+      <Specimen
+        title="PR watches in Background"
+        source="PrWatchBackgroundRows.tsx"
+        note="Watched PR rows including draft and pre-armed Stop confirmation states."
+      >
+        <BackgroundPane />
+      </Specimen>
+    </>
   );
 }
