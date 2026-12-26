@@ -40,7 +40,6 @@ import { Localized } from "../ui/Localized";
 import { LazyBoundary } from "../ui/LazyBoundary";
 import { LiveDot } from "../ui/LiveDot";
 import list from "../ui/SettingsList.module.css";
-import { Spinner } from "../ui/Spinner";
 import { SplitRow } from "../ui/SplitRow";
 import split from "../ui/SplitRow.module.css";
 import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "../ui/States";
@@ -167,6 +166,11 @@ function HarnessDetail(props: HarnessDetailProps) {
     onAccountsChanged: () => props.onAccountsChanged?.(),
   });
 
+  const hasInstalledVersion = () => {
+    const inspection = props.store.details().get(ctrl.harnessId())?.installation?.inspection;
+    return Boolean(inspection?.status === "installed" && inspection.version?.trim());
+  };
+
   useTrailStep({
     label: () => props.harness.label,
     icon: () => harnessIcon(props.harness),
@@ -241,10 +245,14 @@ function HarnessDetail(props: HarnessDetailProps) {
                     <span class={list.title}>{t("settings.hosts.fact.version")}</span>
                   </span>
                   <span class={`${list.state} ${styles.value}`}>
-                    <span class={styles.current}>
-                      {ctrl.version().next
-                        ? `${ctrl.version().current} → ${ctrl.version().next}`
-                        : ctrl.version().current}
+                    <span
+                      class={styles.current}
+                      translate={hasInstalledVersion() ? "no" : undefined}
+                    >
+                      {ctrl.version().current}
+                      <Show when={ctrl.version().next}>
+                        {(next) => <span translate="no">{` → ${next()}`}</span>}
+                      </Show>
                     </span>
                     <Show when={ctrl.version().note}>{(note) => <span>{note()}</span>}</Show>
                   </span>
@@ -497,15 +505,15 @@ function HarnessesView(props: HarnessesViewProps) {
           icon
           size="xs"
           variant="ghost"
-          class={`${dialogHeader.iconAction} ${ctrl.refresh.busy() ? styles.refreshing : ""}`}
+          class={dialogHeader.iconAction}
           disabled={ctrl.refresh.busy() || !props.connected}
+          pending={ctrl.refresh.slow()}
+          aria-busy={ctrl.refresh.busy() || undefined}
           aria-label={t("settings.harnesses.refreshAria")}
           data-tooltip={t("settings.harnesses.refreshAria")}
           onClick={() => void ctrl.refresh.start()}
         >
-          <Show when={ctrl.refresh.slow()} fallback={<RefreshCw size={14} strokeWidth={1.85} />}>
-            <Spinner fade size={14} label={t("settings.harnesses.refreshing")} />
-          </Show>
+          <RefreshCw size={14} strokeWidth={1.85} aria-hidden="true" />
         </Button>
       </Show>
     ),

@@ -1,9 +1,20 @@
-import { For, onMount, Show, splitProps, type JSX, type ParentProps } from "solid-js";
+import {
+  createSignal,
+  For,
+  onCleanup,
+  onMount,
+  Show,
+  splitProps,
+  type JSX,
+  type ParentProps,
+} from "solid-js";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import Plus from "lucide-solid/icons/plus";
 import type { Fact } from "../../lib/harnesses/harnessesAdmin";
 import { t } from "../../lib/i18n/runtime";
+import { bindObserver } from "../../lib/interaction/reactive";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { subscribeMediaQuery } from "../../lib/platform/media";
 import type { SystemLoadSource, SystemStore } from "../../lib/settings/systemStore";
 import { BaseButton, type BaseButtonProps } from "../ui/BaseButton";
 import { Button, type ButtonProps } from "../ui/Button";
@@ -12,6 +23,8 @@ import list from "../ui/SettingsList.module.css";
 import { SplitRow } from "../ui/SplitRow";
 import { ErrorBanner } from "../ui/States";
 import styles from "./SettingsParts.module.css";
+
+const SHORT_VIEWPORT_QUERY = "(max-height: 420px)";
 
 type ScrollFadeOpts = Parameters<typeof attachScrollFade>[1];
 
@@ -23,14 +36,35 @@ export interface SettingsScrollProps extends Omit<JSX.HTMLAttributes<HTMLDivElem
 export function SettingsScroll(props: SettingsScrollProps) {
   const [local, rest] = splitProps(props, ["class", "ref", "scrollFadeOptions", "hidden"]);
   let scrollEl: HTMLDivElement | undefined;
+  const [mounted, setMounted] = createSignal(false);
+  const [shortViewport, setShortViewport] = createSignal(false);
+
   onMount(() => {
-    if (!scrollEl) return;
-    const opts =
-      typeof local.scrollFadeOptions === "function"
-        ? local.scrollFadeOptions()
-        : local.scrollFadeOptions;
-    attachScrollFade(scrollEl, opts);
+    setMounted(true);
+    onCleanup(subscribeMediaQuery(SHORT_VIEWPORT_QUERY, setShortViewport, { immediate: true }));
   });
+
+  bindObserver(
+    () => {
+      if (!mounted() || !scrollEl || local.hidden) return null;
+      const viewClass = styles.view;
+      const viewEl =
+        shortViewport() && viewClass ? scrollEl.closest<HTMLElement>(`.${viewClass}`) : null;
+      return viewEl ?? scrollEl;
+    },
+    (target) => {
+      const opts =
+        typeof local.scrollFadeOptions === "function"
+          ? local.scrollFadeOptions()
+          : local.scrollFadeOptions;
+      const fade = attachScrollFade(
+        target,
+        target !== scrollEl ? { ...opts, observeMutations: true } : opts,
+      );
+      return () => fade.stop();
+    },
+  );
+
   return (
     <div class={styles.paneFrame} hidden={local.hidden}>
       <div

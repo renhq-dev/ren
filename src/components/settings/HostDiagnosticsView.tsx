@@ -77,7 +77,7 @@ export function HostDiagnosticsView(props: HostDiagnosticsViewProps) {
   return (
     <div class={parts.view}>
       <SettingsScroll tabIndex={0} role="region" aria-label={t("settings.hosts.diagnostics.title")}>
-        <pre class={`${styles.diagnostics} ${parts.mono}`} data-selectable="true">
+        <pre class={`${styles.diagnostics} ${parts.mono}`} data-selectable="true" translate="no">
           {props.text}
         </pre>
       </SettingsScroll>

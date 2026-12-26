@@ -99,7 +99,9 @@ function AntigravityAccountsSection(props: { hasApiKey: boolean }) {
         <div class={list.row} data-account-row="default">
           <span class={list.body}>
             <span class={list.title}>{t("settings.harnesses.accounts.default")}</span>
-            <span class={`${list.subtitle} ${parts.mono}`}>~/.gemini/antigravity-cli</span>
+            <span class={`${list.subtitle} ${parts.mono}`} translate="no">
+              ~/.gemini/antigravity-cli
+            </span>
           </span>
           <span class={list.state}>{t("settings.harnesses.accounts.singleAccount")}</span>
         </div>
@@ -162,7 +164,9 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
           <div class={list.row} data-account-row="default">
             <span class={list.body}>
               <span class={list.title}>{t("settings.harnesses.accounts.default")}</span>
-              <span class={`${list.subtitle} ${parts.mono}`}>{defaultDisplayDir()}</span>
+              <span class={`${list.subtitle} ${parts.mono}`} translate="no">
+                {defaultDisplayDir()}
+              </span>
             </span>
           </div>
           <Keyed each={alternateAccounts()} by={(account) => account.id}>
@@ -294,6 +298,7 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                               class={`${list.subtitle} ${parts.mono}`}
                               data-tooltip={dir()}
                               data-tooltip-overflow="true"
+                              translate="no"
                             >
                               {dir()}
                             </span>
@@ -364,11 +369,12 @@ export function HarnessAccountsSection(props: HarnessAccountsSectionProps) {
                         onClick={() => handleSignIn(account())}
                       >
                         <Show when={signInAction().again} fallback={signInAction().label}>
-                          <LogIn size={14} strokeWidth={1.85} />
+                          <LogIn size={14} strokeWidth={1.85} aria-hidden="true" />
                         </Show>
                       </Button>
                     </Show>
                     <ArmedButton
+                      class={styles.accountRemove}
                       icon={<Trash size={14} strokeWidth={1.85} aria-hidden="true" />}
                       disabled={!props.connected || removing()}
                       pending={removingSlow()}

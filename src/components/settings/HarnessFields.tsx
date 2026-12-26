@@ -82,6 +82,7 @@ export function HarnessFields(props: HarnessFieldsProps) {
             variant="rail"
             stretch
             scrollable
+            invalid={Boolean(props.error)}
             aria-labelledby={id("harness-label")}
             aria-describedby={errorId()}
             items={harnessTabs()}

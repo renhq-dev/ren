@@ -581,4 +581,52 @@ describe("AboutView", () => {
     expect(store.notice()).toBe("update-ready");
     expect(onShowUpdateInSidebar).not.toHaveBeenCalled();
   });
+
+  it("restores focus to Check for updates after fast and slow checks settle to up-to-date or error without stealing moved focus", async () => {
+    vi.useFakeTimers();
+    let hostAnswer: () => Promise<BundleManifest> = () => Promise.resolve(CURRENT);
+    const { button } = mountAbout({ host: () => hostAnswer() });
+
+    const checkBtn = button("Check for updates");
+    checkBtn.focus();
+    checkBtn.click();
+    checkBtn.blur();
+    expect(document.activeElement).toBe(document.body);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.activeElement).toBe(checkBtn);
+
+    hostAnswer = () => Promise.reject(new Error("HTTP 503"));
+    checkBtn.focus();
+    checkBtn.click();
+    checkBtn.blur();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.activeElement).toBe(checkBtn);
+
+    const slowHost = Promise.withResolvers<BundleManifest>();
+    hostAnswer = () => slowHost.promise;
+    checkBtn.focus();
+    checkBtn.click();
+    checkBtn.blur();
+    await vi.advanceTimersByTimeAsync(ACTION_PENDING_DELAY_MS);
+    slowHost.resolve(CURRENT);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(checkBtn.disabled).toBe(true);
+    expect(document.activeElement).toBe(document.body);
+    await vi.advanceTimersByTimeAsync(PENDING_MIN_VISIBLE_MS);
+    expect(checkBtn.disabled).toBe(false);
+    expect(document.activeElement).toBe(checkBtn);
+
+    const movedHost = Promise.withResolvers<BundleManifest>();
+    hostAnswer = () => movedHost.promise;
+    const sourceLink = host.querySelector<HTMLAnchorElement>(
+      'a[href="https://github.com/getpaseo/paseo"]',
+    )!;
+    checkBtn.focus();
+    checkBtn.click();
+    sourceLink.focus();
+    expect(document.activeElement).toBe(sourceLink);
+    movedHost.resolve(CURRENT);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.activeElement).toBe(sourceLink);
+  });
 });

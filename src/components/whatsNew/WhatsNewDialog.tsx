@@ -20,6 +20,8 @@ export interface WhatsNewDialogProps {
   open: boolean;
   meta: ReleaseMetadata | null;
   isMobile: boolean;
+  byKeyboard?: boolean | undefined;
+  motion?: "none" | undefined;
   loader?: WhatsNewLoader | undefined;
   getReturnFocusEl?: () => HTMLElement | null;
   onClick?: (e: MouseEvent) => void;
@@ -54,6 +56,8 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
       when={activeMeta()}
       sheet={props.isMobile}
       tone="canvas"
+      byKeyboard={props.byKeyboard}
+      motion={props.motion ?? (props.byKeyboard ? "none" : undefined)}
       ref={(el) => {
         setPanel(el);
         onCleanup(() => setPanel(undefined));
@@ -79,7 +83,7 @@ export function WhatsNewDialog(props: WhatsNewDialogProps) {
               }}
               title={t("whatsNew.title")}
               meta={
-                <Pill size="xs" tone="neutral">
+                <Pill size="xs" tone="neutral" translate="no">
                   v{meta().version}
                 </Pill>
               }

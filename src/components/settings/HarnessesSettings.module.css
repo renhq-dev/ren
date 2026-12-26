@@ -71,10 +71,6 @@
   flex: 1 0 auto;
 }
 
-button.refreshing:is(:disabled, [aria-disabled="true"]) {
-  opacity: 1;
-}
-
 .accountRow {
   flex-wrap: wrap;
 }
@@ -92,6 +88,11 @@ button.refreshing:is(:disabled, [aria-disabled="true"]) {
   margin-left: auto;
   flex-shrink: 0;
   max-width: 100%;
+}
+
+.accountRemove {
+  min-width: 26px;
+  height: 26px;
 }
 
 .accountHeading {

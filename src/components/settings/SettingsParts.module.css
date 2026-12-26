@@ -1,3 +1,7 @@
+.contentFrame {
+  position: relative;
+}
+
 .view {
   flex: 1;
   min-height: 0;
@@ -178,16 +182,35 @@
 }
 
 @media (max-height: 420px) {
-  .view {
-    overflow-y: auto;
-    overscroll-behavior: contain;
+  .contentFrame:has(.paneFrame > .scroll:focus-visible)::after {
+    content: "";
+    position: absolute;
+    inset: var(--focus-pane-inset, var(--space-1));
+    z-index: 2;
+    border-radius: var(--focus-pane-radius, var(--radius-focus-pane));
+    corner-shape: var(--corner-shape, round);
+    box-shadow: inset 0 0 0 2px var(--ring);
+    outline: var(--focus-region-outline);
+    outline-offset: -2px;
+    pointer-events: none;
   }
 
-  .view > * {
+  .view:not(:has(.view)) {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+
+  .view:not(:has(.view)) > * {
     flex: none;
   }
 
-  .scroll {
+  .view:not(:has(.view)) > .paneFrame::after {
+    display: none;
+  }
+
+  .view:not(:has(.view)) > .paneFrame > .scroll {
     overflow: visible;
   }
 }

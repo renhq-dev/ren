@@ -19,6 +19,7 @@ import {
   formatWhatsNewDate,
   type WhatsNewLoader,
 } from "../../lib/i18n/whats-new/loader";
+import { bindDeferredFocus } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
 import { CHANGELOG_URL, type ReleaseMetadata } from "../../lib/platform/changelog";
 import { usePageCloseGuard, type RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
@@ -63,7 +64,9 @@ export default function AboutView(props: AboutViewProps) {
     onDisplayed: () => onWhatsNewViewed()?.(),
   });
   let viewEl: HTMLDivElement | undefined;
+  let checkButtonEl: HTMLButtonElement | undefined;
   let focusFrame = 0;
+  const [pendingCheckFocus, setPendingCheckFocus] = createSignal(false);
 
   const cancelFocusRestore = () => {
     if (focusFrame) {
@@ -76,6 +79,7 @@ export default function AboutView(props: AboutViewProps) {
   const openWhatsNew = () => {
     if (!whatsNew()) return;
     cancelFocusRestore();
+    setPendingCheckFocus(false);
     setViewingWhatsNew(true);
   };
 
@@ -131,10 +135,32 @@ export default function AboutView(props: AboutViewProps) {
     showUpToDate() ? t("settings.about.upToDate") : t("settings.about.checkForUpdates"),
   );
 
+  bindDeferredFocus(
+    () => pendingCheckFocus() && !visuallyChecking(),
+    (ready) => {
+      if (!ready) return null;
+      setPendingCheckFocus(false);
+      if (
+        !viewEl?.isConnected ||
+        activeWhatsNew() !== null ||
+        (document.activeElement && document.activeElement !== document.body)
+      ) {
+        return null;
+      }
+      return checkButtonEl?.isConnected && !checkButtonEl.disabled ? checkButtonEl : null;
+    },
+    { sync: true },
+  );
+
   const handleCheck = async () => {
+    setPendingCheckFocus(false);
     const outcome = await check.run();
     if (outcome === "offered" && appUpdates().notice() && !activeWhatsNew()) {
       onShowUpdateInSidebar()();
+      return;
+    }
+    if ((outcome === "up-to-date" || outcome === "error") && !activeWhatsNew()) {
+      setPendingCheckFocus(true);
     }
   };
 
@@ -153,7 +179,9 @@ export default function AboutView(props: AboutViewProps) {
               <div class={list.groupCard}>
                 <div class={list.row}>
                   <div class={list.body}>
-                    <span class={list.title}>ren</span>
+                    <span class={list.title} translate="no">
+                      ren
+                    </span>
                     <span
                       class={`${list.subtitle} ${styles.build}`}
                       data-selectable="true"
@@ -166,6 +194,12 @@ export default function AboutView(props: AboutViewProps) {
                     <Show when={showUpToDate()}>{t("settings.about.upToDate")}</Show>
                   </span>
                   <Button
+                    ref={(el) => {
+                      checkButtonEl = el;
+                      onCleanup(() => {
+                        if (checkButtonEl === el) checkButtonEl = undefined;
+                      });
+                    }}
                     variant="secondary"
                     size="sm"
                     class={`${parts.action} ${styles.checkButton}`}
@@ -209,7 +243,7 @@ export default function AboutView(props: AboutViewProps) {
                             t("settings.about.latestReleaseNotes")}
                         </span>
                       </span>
-                      <Pill size="xs" tone="neutral">
+                      <Pill size="xs" tone="neutral" translate="no">
                         v{meta().version}
                       </Pill>
                       <ChevronRight

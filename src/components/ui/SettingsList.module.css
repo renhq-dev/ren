@@ -157,6 +157,10 @@
     display: none;
   }
 
+  :is(button, a).row:is(:disabled, [aria-disabled="true"]) {
+    cursor: default;
+  }
+
   .groupCard > :is(button, a).row:is(:disabled, [aria-disabled="true"]) .title {
     color: var(--text-muted-raised);
   }

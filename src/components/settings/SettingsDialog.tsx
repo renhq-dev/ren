@@ -30,6 +30,7 @@ import { bindTrailSlide, createDialogTrail, DialogTrailContext } from "../ui/Dia
 import { LazyBoundary } from "../ui/LazyBoundary";
 import split from "../ui/SplitDialog.module.css";
 import styles from "./SettingsDialog.module.css";
+import parts from "./SettingsParts.module.css";
 import {
   SettingsIndex,
   SettingsRail,
@@ -354,6 +355,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
       when={props.open}
       sheet={props.isMobile}
       surface={props.isMobile ? "opaque" : "split"}
+      tone="canvas"
       motion={props.motion}
       data-settings-dialog=""
       expandForKeyboard
@@ -404,7 +406,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                     contentEl = undefined;
                   });
                 }}
-                class={styles.content}
+                class={`${styles.content} ${parts.contentFrame}`}
               >
                 <Show
                   when={activePage()}

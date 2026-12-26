@@ -413,4 +413,44 @@ describe("WhatsNewDialog", () => {
     frames.flush();
     expect(document.activeElement).toBe(trigger);
   });
+
+  it("forwards byKeyboard and motion to Dialog", async () => {
+    stubMatchMedia((q) => q === "(pointer: coarse)");
+    const loader = createWhatsNewLoader({
+      enabledLocales: ["en"],
+      loadModule: async () => ({ notes: NOTES }),
+    });
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    Object.defineProperty(trigger, "offsetParent", { value: document.body, configurable: true });
+    container.append(trigger);
+    trigger.focus();
+
+    const [open, setOpen] = createSignal(true);
+    dispose = render(
+      () => (
+        <WhatsNewDialog
+          open={open()}
+          meta={META}
+          loader={loader}
+          isMobile={false}
+          byKeyboard
+          getReturnFocusEl={() => trigger}
+          onClose={() => setOpen(false)}
+        />
+      ),
+      container,
+    );
+    frames.flush();
+
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog.dataset.motion).toBe("none");
+
+    const doneButton = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
+      (el) => el.textContent?.trim() === "Done",
+    )!;
+    doneButton.click();
+    frames.flush();
+    expect(document.activeElement).toBe(trigger);
+  });
 });

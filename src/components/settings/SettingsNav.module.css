@@ -78,6 +78,7 @@
   .hostSelect:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-hover);
     color: var(--text-primary);
+    transition-duration: 0ms;
   }
 }
 

@@ -78,8 +78,16 @@ describe("HarnessFields", () => {
   it("checks no harness and describes the problem until one is chosen", () => {
     mount(HARNESSES, "", "Choose a harness");
     expect(checked("schedule-harness-label")).toBeUndefined();
-    const describedBy = group("schedule-harness-label")!.getAttribute("aria-describedby")!;
+    const harnessGroup = group("schedule-harness-label")!;
+    expect(harnessGroup.getAttribute("aria-invalid")).toBe("true");
+    const describedBy = harnessGroup.getAttribute("aria-describedby")!;
     expect(document.getElementById(describedBy)?.textContent).toBe("Choose a harness");
+
+    dispose?.();
+    dispose = null;
+    document.body.replaceChildren();
+    mount(HARNESSES, "claude");
+    expect(group("schedule-harness-label")!.getAttribute("aria-invalid")).toBeNull();
   });
 
   it("falls back to a labelled select while the catalog is empty", () => {

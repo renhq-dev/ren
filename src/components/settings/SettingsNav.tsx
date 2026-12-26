@@ -268,6 +268,7 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
           aria-label={t("settings.nav.aboutVersionAria", { version: __REN_VERSION__ })}
           aria-current={props.view === "about" ? "page" : undefined}
           disabled={props.disabled}
+          translate="no"
           onClick={() => props.onSelect("about")}
         >
           {`v${__REN_VERSION__}`}
@@ -387,7 +388,7 @@ export function SettingsIndex(props: SettingsNavProps) {
             <span class={list.body}>
               <span class={list.title}>{t("settings.nav.about")}</span>
             </span>
-            <span class={list.state}>{`v${__REN_VERSION__}`}</span>
+            <span class={list.state} translate="no">{`v${__REN_VERSION__}`}</span>
             <ChevronRight
               size={15}
               strokeWidth={1.85}

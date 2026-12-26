@@ -353,7 +353,7 @@ function GeminiForm(props: GeminiFormProps) {
           {t("settings.dictation.gemini.advanced")}
           <Show when={!advancedOpen()}>
             {" "}
-            <span class={styles.modelSummary}>
+            <span class={styles.modelSummary} translate="no">
               {props.draft.model.trim() || DEFAULT_GEMINI_MODEL}
             </span>
           </Show>

@@ -300,6 +300,7 @@
 @media (any-hover: hover) {
   button.run:where(:not([data-hover-glide] *)):hover {
     background: var(--bg-control);
+    transition-duration: 0ms;
   }
 
   button.run:hover :is(.runSnippet:not(.runSnippetFailed), .runDuration) {
@@ -308,6 +309,7 @@
 
   .promptToggle:hover {
     color: var(--text-primary);
+    transition-duration: 0ms;
   }
 }
 

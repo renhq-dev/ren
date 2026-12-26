@@ -143,6 +143,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
               class={`${styles.version} ${parts.mono}`}
               data-selectable="true"
               data-tooltip={buildTooltip()}
+              translate="no"
             >{`v${__REN_VERSION__}`}</span>
           </span>
           <Show
@@ -166,6 +167,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
                 class={`${list.subtitle} ${styles.daemon} ${parts.mono}`}
                 data-selectable="true"
                 data-tooltip={daemon()?.tooltip}
+                translate="no"
               >
                 {text()}
               </span>
@@ -185,6 +187,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
                 class={`${list.subtitle} ${remoteAccess().mono ? `${list.subtitleTruncate} ${parts.mono}` : ""}`}
                 data-tooltip={remoteAccess().mono ? remoteAccess().subtitle : undefined}
                 data-tooltip-overflow={remoteAccess().mono ? "true" : undefined}
+                translate={remoteAccess().mono ? "no" : undefined}
               >
                 {remoteAccess().subtitle}
               </span>
