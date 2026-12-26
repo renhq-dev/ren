@@ -238,9 +238,31 @@ describe("parseTurnFailure", () => {
       expect(rateLimit.title).not.toBe("Turn failed");
       expect(rateLimit.detail).toBeNull();
 
+      const rateLimitWithDiag = resolveTimelineErrorCard({
+        text: "Turn failed",
+        diagnostic: "stderr: slow down",
+        code: "rate_limit",
+      });
+      expect(rateLimitWithDiag.title).toBe(rateLimit.title);
+      expect(rateLimitWithDiag.detail).toBeNull();
+      expect(rateLimitWithDiag.diagnostic).toBe("stderr: slow down");
+
+      const withDetail = resolveTimelineErrorCard({
+        text: "Turn failed",
+        detail: "Connection reset by peer",
+        code: "rate_limit",
+      });
+      expect(withDetail.title).toBe(rateLimit.title);
+      expect(withDetail.detail).toBe("Connection reset by peer");
+
       const errorBox = resolveErrorBoxCard("Turn failed");
       expect(errorBox.title).not.toBe("Turn failed");
       expect(errorBox.detail).toBeNull();
+
+      const multiErrorBox = resolveErrorBoxCard("Turn failed\n\nstderr: slow down");
+      expect(multiErrorBox.title).toBe(errorBox.title);
+      expect(multiErrorBox.detail).toBeNull();
+      expect(multiErrorBox.diagnostic).toBe("stderr: slow down");
     } finally {
       await setLocale("en");
     }

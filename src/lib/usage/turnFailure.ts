@@ -149,22 +149,22 @@ export function resolveTimelineErrorCard(input: {
   }
 
   if (isShortHeading(rawText)) {
+    const resolvedTitle = isDefaultErrorTitle(rawText, fallbackTitle)
+      ? (codeTitle ?? fallbackTitle)
+      : rawText;
     if (rawDetail) {
       const split = splitDetailAndDiagnostic(rawDetail);
       return {
-        title: rawText,
+        title: resolvedTitle,
         detail: split.detail,
         diagnostic: joinBlocks(split.diagnostic, rawDiagnostic),
         code,
       };
     }
     if (rawDiagnostic) {
-      return { title: rawText, detail: null, diagnostic: rawDiagnostic, code };
+      return { title: resolvedTitle, detail: null, diagnostic: rawDiagnostic, code };
     }
-    if (isDefaultErrorTitle(rawText, fallbackTitle)) {
-      return { title: codeTitle ?? fallbackTitle, detail: null, diagnostic: null, code };
-    }
-    return { title: rawText, detail: null, diagnostic: null, code };
+    return { title: resolvedTitle, detail: null, diagnostic: null, code };
   }
 
   const title = codeTitle ?? fallbackTitle;
@@ -222,9 +222,10 @@ export function resolveErrorBoxCard(text: string | undefined): TimelineErrorCard
   if (TECHNICAL_DIAGNOSTIC_RE.test(first)) {
     return { title: fallbackTitle, detail: null, diagnostic: trimmed, code: null };
   }
+  const cleanedFirst = stripCliUsageCredits(first);
   return {
     title: fallbackTitle,
-    detail: stripCliUsageCredits(first),
+    detail: isDefaultErrorTitle(cleanedFirst, fallbackTitle) ? null : cleanedFirst,
     diagnostic: rest.join("\n\n"),
     code: null,
   };
