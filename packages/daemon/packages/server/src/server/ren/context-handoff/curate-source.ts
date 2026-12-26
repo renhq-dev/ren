@@ -1,4 +1,5 @@
 import { isRecord } from "@ren/protocol/ren/records";
+import { isTimelineTurnTrigger } from "@ren/protocol/timeline-turn";
 import type {
   AgentProvider,
   AgentTimelineItem,
@@ -8,9 +9,37 @@ import type { ProjectedTimelineRow } from "../../agent/timeline-projection.js";
 import { curateProjectedActivityEntries } from "../../agent/activity-curator.js";
 import { escapeEnvelopeTags } from "./escape-inline.js";
 
+declare const TIMELINE_REVISION_BRAND: unique symbol;
+
+export type TimelineRevision = string & {
+  readonly [TIMELINE_REVISION_BRAND]: "TimelineRevision";
+};
+
+export function formatTimelineRevision(
+  epoch: string | null | undefined,
+  retirementCount?: number,
+): TimelineRevision | null {
+  const trimmed = typeof epoch === "string" ? epoch.trim() : "";
+  if (!trimmed) return null;
+  const revision =
+    typeof retirementCount === "number" && Number.isFinite(retirementCount) && retirementCount >= 0
+      ? `${trimmed}#r${Math.floor(retirementCount)}`
+      : trimmed;
+  return revision as TimelineRevision;
+}
+
 export const VERBATIM_HANDOFF_TOKEN_THRESHOLD = 8_000;
 export const COMMAND_OUTPUT_TAIL_CHARS = 2_000;
 export const MAX_COMPACTION_INPUT_CHARS = 180_000;
+
+export interface BundleHeaderDescriptor {
+  readonly conversationPath: string;
+  readonly indexPath: string;
+  readonly outputsDir: string | null;
+  readonly outputFileCount: number;
+  readonly conversationChars: number;
+  readonly dialogueTurnCount: number;
+}
 
 const TRUNCATED_PREFIX = "[truncated]\n";
 const SPLIT_HIGH_BEFORE_ELLIPSIS = /[\uD800-\uDBFF](?=\.\.\.$)/;
@@ -30,6 +59,7 @@ export interface CuratedHandoffSource {
   readonly firstSeq: number | null;
   readonly lastSeq: number | null;
   readonly truncatedForInput: boolean;
+  readonly sourceTruncated: boolean;
   readonly omittedBeforeSeq: number | null;
 }
 
@@ -150,6 +180,41 @@ export function isValidTimelineItem(value: unknown): value is AgentTimelineItem 
   }
 }
 
+export function headTailTruncateText(
+  text: string,
+  maxChars: number,
+): { readonly text: string; readonly truncated: boolean } {
+  if (typeof maxChars !== "number" || Number.isNaN(maxChars) || maxChars <= 0) {
+    return { text: "", truncated: text.length > 0 };
+  }
+  const limit = Math.floor(maxChars);
+  if (text.length <= limit) return { text, truncated: false };
+  const sampleMarker = `\n[truncated ${text.length} chars]\n`;
+  if (limit <= sampleMarker.length + 12) {
+    return { text: sliceSafeHead(text, limit), truncated: true };
+  }
+  const available = limit - sampleMarker.length;
+  const headBudget = Math.max(1, Math.ceil(available * 0.55));
+  const tailBudget = Math.max(1, available - headBudget);
+  const head = sliceSafeHead(text, headBudget);
+  let tailStart = Math.max(head.length, text.length - tailBudget);
+  if (
+    tailStart > 0 &&
+    tailStart < text.length &&
+    isLowSurrogate(text.charCodeAt(tailStart)) &&
+    isHighSurrogate(text.charCodeAt(tailStart - 1))
+  ) {
+    tailStart += 1;
+  }
+  const tail = text.slice(tailStart);
+  const omitted = Math.max(1, text.length - head.length - tail.length);
+  const combined = `${head}\n[truncated ${omitted} chars]\n${tail}`;
+  if (combined.length <= limit) {
+    return { text: combined, truncated: true };
+  }
+  return { text: sliceSafeHead(combined, limit), truncated: true };
+}
+
 export function tailTruncateText(text: string, maxChars: number): string {
   if (typeof maxChars !== "number" || Number.isNaN(maxChars) || maxChars <= 0) return "";
   if (text.length <= maxChars) return text;
@@ -202,11 +267,195 @@ function formatToolCallForHandoff(item: ToolCallTimelineItem): string | null {
   return entries.map((entry) => repairCuratorEllipsisSplit(entry.text)).join("\n");
 }
 
-function formatRowForHandoff(row: ProjectedTimelineRow): { seq: number; text: string } | null {
+function stringifyUnknown(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "string") return value;
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return "";
+  }
+}
+
+export function formatToolErrorSummary(error: ToolCallTimelineItem["error"]): string {
+  if (error === null || error === undefined) return "";
+  if (typeof error === "string") return error.trim();
+  return stringifyUnknown(error).trim();
+}
+
+function safeTrim(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+export function extractInlineDeliveredMessage(
+  item: ToolCallTimelineItem,
+): { readonly label: string; readonly body: string } | null {
+  if (isRecord(item.agentMessage) && item.agentMessage.event === "message") {
+    const sender = isRecord(item.agentMessage.sender) ? item.agentMessage.sender : null;
+    const senderLabel = safeTrim(sender?.title) || safeTrim(sender?.id) || "agent";
+    const body = safeTrim(item.agentMessage.text);
+    if (body) {
+      return { label: `[Message received] ${senderLabel}`, body };
+    }
+  }
+  if (isTimelineTurnTrigger(item) && item.detail.type === "plain_text") {
+    const body = safeTrim(item.detail.text);
+    if (body) {
+      const label = safeTrim(item.detail.label) || safeTrim(item.name) || "event";
+      return { label: `[${label}]`, body };
+    }
+  }
+  return null;
+}
+
+export function extractToolOutputText(item: ToolCallTimelineItem): string {
+  const detail = item.detail;
+  switch (detail.type) {
+    case "shell":
+      return typeof detail.output === "string" ? detail.output : "";
+    case "read":
+      return typeof detail.content === "string" ? detail.content : "";
+    case "edit": {
+      if (typeof detail.unifiedDiff === "string" && detail.unifiedDiff.length > 0) {
+        return detail.unifiedDiff;
+      }
+      if (typeof detail.oldString === "string" || typeof detail.newString === "string") {
+        const filePath = typeof detail.filePath === "string" ? detail.filePath : "";
+        const parts: string[] = [`--- ${filePath}`, `+++ ${filePath}`];
+        if (typeof detail.oldString === "string") parts.push(`- ${detail.oldString}`);
+        if (typeof detail.newString === "string") parts.push(`+ ${detail.newString}`);
+        return parts.join("\n");
+      }
+      return "";
+    }
+    case "write":
+      return typeof detail.content === "string" ? detail.content : "";
+    case "search": {
+      const parts: string[] = [];
+      const meta: string[] = [];
+      const mode = safeTrim(detail.mode);
+      if (mode) meta.push(`mode: ${mode}`);
+      if (typeof detail.numMatches === "number" && Number.isFinite(detail.numMatches)) {
+        meta.push(`matches: ${detail.numMatches}`);
+      }
+      if (typeof detail.numFiles === "number" && Number.isFinite(detail.numFiles)) {
+        meta.push(`files: ${detail.numFiles}`);
+      }
+      if (detail.truncated === true) meta.push("truncated: true");
+      if (meta.length > 0) parts.push(meta.join(", "));
+      if (typeof detail.content === "string" && detail.content.trim().length > 0) {
+        parts.push(detail.content);
+      }
+      if (Array.isArray(detail.filePaths)) {
+        const paths = detail.filePaths.filter(
+          (entry): entry is string => typeof entry === "string" && entry.length > 0,
+        );
+        if (paths.length > 0) parts.push(paths.join("\n"));
+      }
+      if (Array.isArray(detail.webResults) && detail.webResults.length > 0) {
+        const formatted = detail.webResults
+          .map((entry) => {
+            if (!isRecord(entry)) return "";
+            const title = safeTrim(entry.title);
+            const url = safeTrim(entry.url);
+            if (title && url) return `- ${title}: ${url}`;
+            return url ? `- ${url}` : title ? `- ${title}` : "";
+          })
+          .filter((line) => line.length > 0);
+        if (formatted.length > 0) parts.push(formatted.join("\n"));
+      }
+      if (Array.isArray(detail.annotations) && detail.annotations.length > 0) {
+        const notes = detail.annotations
+          .map((note) => safeTrim(note))
+          .filter((note) => note.length > 0);
+        if (notes.length > 0) parts.push(notes.join("\n"));
+      }
+      return parts.join("\n\n");
+    }
+    case "fetch": {
+      const statusParts: string[] = [];
+      const hasCode = typeof detail.code === "number" && Number.isFinite(detail.code);
+      const codeText = safeTrim(detail.codeText);
+      const hasBytes = typeof detail.bytes === "number" && Number.isFinite(detail.bytes);
+      if (hasCode || codeText) {
+        const head = hasCode
+          ? `HTTP ${detail.code}${codeText ? ` ${codeText}` : ""}`
+          : `HTTP ${codeText}`;
+        statusParts.push(head);
+      }
+      if (hasBytes) {
+        statusParts.push(`(${detail.bytes} bytes)`);
+      }
+      const statusHeader = statusParts.join(" ");
+      const resultText = typeof detail.result === "string" ? detail.result : "";
+      if (resultText.trim().length > 0) {
+        return statusHeader ? `${statusHeader}\n${resultText}` : resultText;
+      }
+      return statusHeader;
+    }
+    case "plain_text":
+      return typeof detail.text === "string" ? detail.text : "";
+    case "plan":
+      return typeof detail.text === "string" ? detail.text : "";
+    case "worktree_setup": {
+      if (typeof detail.log === "string" && detail.log.trim().length > 0) {
+        return detail.log;
+      }
+      if (Array.isArray(detail.commands) && detail.commands.length > 0) {
+        return detail.commands
+          .map((cmd) => {
+            if (!isRecord(cmd)) return "";
+            const command = safeTrim(cmd.command);
+            const status = safeTrim(cmd.status);
+            const exitCode =
+              typeof cmd.exitCode === "number" && Number.isFinite(cmd.exitCode)
+                ? `, exit ${cmd.exitCode}`
+                : "";
+            const header = `$ ${command} (${status}${exitCode})`.trim();
+            const body = safeTrim(cmd.log);
+            return body ? `${header}\n${body}` : header;
+          })
+          .filter((line) => line.length > 0)
+          .join("\n\n");
+      }
+      return "";
+    }
+    case "sub_agent": {
+      if (typeof detail.log === "string" && detail.log.trim().length > 0) {
+        return detail.log;
+      }
+      if (Array.isArray(detail.actions) && detail.actions.length > 0) {
+        return detail.actions
+          .map((action) => {
+            if (!isRecord(action)) return "";
+            const index =
+              typeof action.index === "number" && Number.isFinite(action.index)
+                ? `#${action.index} `
+                : "";
+            const toolName = safeTrim(action.toolName);
+            const summary = safeTrim(action.summary);
+            return summary ? `${index}${toolName}: ${summary}` : `${index}${toolName}`;
+          })
+          .filter((line) => line.length > 0)
+          .join("\n");
+      }
+      return "";
+    }
+    case "unknown":
+      return stringifyUnknown(detail.output);
+    default:
+      return "";
+  }
+}
+
+function formatRowForHandoff(
+  row: ProjectedTimelineRow,
+): { seq: number; text: string; truncated: boolean } | null {
   if (
     !isRecord(row) ||
     typeof row.seqStart !== "number" ||
     !Number.isSafeInteger(row.seqStart) ||
+    row.rejected === true ||
     !isValidTimelineItem(row.item)
   ) {
     return null;
@@ -216,7 +465,21 @@ function formatRowForHandoff(row: ProjectedTimelineRow): { seq: number; text: st
   const seq = row.seqStart;
   if (item.type === "tool_call") {
     const formatted = formatToolCallForHandoff(item);
-    return formatted ? { seq, text: `[seq ${seq}] ${formatted}` } : null;
+    if (!formatted) return null;
+    const inlineDelivered = extractInlineDeliveredMessage(item);
+    const hasError = formatToolErrorSummary(item.error).length > 0;
+    const rawOutput = extractToolOutputText(item).trim();
+    const fullyRenderedInline =
+      inlineDelivered !== null &&
+      !hasError &&
+      (rawOutput.length === 0 || rawOutput === inlineDelivered.body);
+    const omittedOutput = fullyRenderedInline
+      ? false
+      : item.detail.type === "shell"
+        ? typeof item.detail.output === "string" &&
+          item.detail.output.trim().length > COMMAND_OUTPUT_TAIL_CHARS
+        : rawOutput.length > 0 || hasError;
+    return { seq, text: `[seq ${seq}] ${formatted}`, truncated: omittedOutput };
   }
   const entries = curateProjectedActivityEntries([item], {
     maxItems: 0,
@@ -230,6 +493,7 @@ function formatRowForHandoff(row: ProjectedTimelineRow): { seq: number; text: st
     text: entries
       .map((entry) => `[seq ${seq}] ${repairCuratorEllipsisSplit(entry.text)}`)
       .join("\n"),
+    truncated: false,
   };
 }
 
@@ -244,6 +508,7 @@ export function curateHandoffSource(input: {
           isRecord(row) &&
           typeof row.seqStart === "number" &&
           Number.isSafeInteger(row.seqStart) &&
+          row.rejected !== true &&
           isValidTimelineItem(row.item),
       )
     : [];
@@ -258,7 +523,7 @@ export function curateHandoffSource(input: {
         : right.seqStart;
     return left.seqStart - right.seqStart || leftEnd - rightEnd;
   });
-  const formattedRows: Array<{ seq: number; text: string }> = [];
+  const formattedRows: Array<{ seq: number; text: string; truncated: boolean }> = [];
   for (const row of sortedRows) {
     const formatted = formatRowForHandoff(row);
     if (formatted) {
@@ -274,11 +539,13 @@ export function curateHandoffSource(input: {
       firstSeq: null,
       lastSeq: null,
       truncatedForInput: false,
+      sourceTruncated: false,
       omittedBeforeSeq: null,
     };
   }
 
   const fullText = formattedRows.map((entry) => entry.text).join("\n\n");
+  const anyRowTruncated = formattedRows.some((entry) => entry.truncated);
   if (fullText.length <= maxInputChars) {
     return {
       text: fullText,
@@ -287,6 +554,7 @@ export function curateHandoffSource(input: {
       firstSeq: formattedRows.at(0)?.seq ?? null,
       lastSeq: formattedRows.at(-1)?.seq ?? null,
       truncatedForInput: false,
+      sourceTruncated: anyRowTruncated,
       omittedBeforeSeq: null,
     };
   }
@@ -306,10 +574,10 @@ export function curateHandoffSource(input: {
     kept.push(entry);
     remaining -= cost;
   }
-  kept.reverse();
-  const text = kept.map((entry) => entry.text).join("\n\n");
-  const firstKept = kept.at(0);
-  const lastKept = kept.at(-1);
+  const ordered = [...kept].reverse();
+  const text = ordered.map((entry) => entry.text).join("\n\n");
+  const firstKept = ordered.at(0);
+  const lastKept = ordered.at(-1);
   return {
     text,
     estimatedTokens: estimateTextTokens(text),
@@ -317,15 +585,42 @@ export function curateHandoffSource(input: {
     firstSeq: firstKept?.seq ?? null,
     lastSeq: lastKept?.seq ?? null,
     truncatedForInput: true,
+    sourceTruncated: true,
     omittedBeforeSeq: firstKept?.seq ?? null,
   };
 }
 
-function sanitizeHeaderValue(value: string | null | undefined, maxChars?: number): string {
+export function sanitizeHeaderValue(value: string | null | undefined, maxChars?: number): string {
   if (typeof value !== "string") return "";
   const collapsed = value.replace(/[\r\n]+/g, " ").trim();
   const bounded = maxChars !== undefined ? sliceSafeHead(collapsed, maxChars) : collapsed;
   return escapeEnvelopeTags(bounded);
+}
+
+function formatBundleChars(chars: number): string {
+  if (chars < 1_000) return `${chars} chars`;
+  return `${(chars / 1_024).toFixed(1)} KB`;
+}
+
+export function formatBundleHeaderLines(
+  bundle: BundleHeaderDescriptor,
+  maxSeq?: number | null,
+): string[] {
+  const scopeNote = maxSeq !== undefined && maxSeq !== null ? `, seq <= ${maxSeq}` : "";
+  const lines = [
+    `Full earlier context (read-only files${scopeNote}):`,
+    `- Conversation (${bundle.dialogueTurnCount} ${bundle.dialogueTurnCount === 1 ? "turn" : "turns"}, ${formatBundleChars(bundle.conversationChars)}): ${sanitizeHeaderValue(bundle.conversationPath)}`,
+    `- Event index: ${sanitizeHeaderValue(bundle.indexPath)}`,
+  ];
+  if (bundle.outputsDir && bundle.outputFileCount > 0) {
+    lines.push(
+      `- Raw tool outputs (${bundle.outputFileCount} ${bundle.outputFileCount === 1 ? "file" : "files"}): ${sanitizeHeaderValue(bundle.outputsDir)}`,
+    );
+  }
+  lines.push(
+    "Prefer built-in file read and search tools over shell commands on these paths if you need earlier turns, decisions, or exact logs.",
+  );
+  return lines;
 }
 
 export function wrapHandoffContext(input: {
@@ -333,11 +628,15 @@ export function wrapHandoffContext(input: {
   readonly agentId: string;
   readonly fromProvider: AgentProvider;
   readonly toProvider: AgentProvider;
-  readonly mode: "verbatim" | "compacted";
+  readonly mode: "verbatim" | "masked" | "compacted" | "fallback";
   readonly agentTitle?: string | null;
   readonly cwd?: string | null;
+  readonly epoch?: string | null;
+  readonly maxSeq?: number | null;
   readonly firstSeq?: number | null;
   readonly lastSeq?: number | null;
+  readonly includeRetrievalHint?: boolean;
+  readonly bundle?: BundleHeaderDescriptor | null;
 }): string {
   const safeAgentId = sanitizeHeaderValue(input.agentId);
   const headerLines = [
@@ -350,7 +649,16 @@ export function wrapHandoffContext(input: {
   const cwd = sanitizeHeaderValue(input.cwd, 1_000);
   if (title) headerLines.push(`Conversation: ${title}`);
   if (cwd) headerLines.push(`Directory: ${cwd}`);
-  if (input.mode === "compacted") {
+  if (input.epoch) headerLines.push(`Timeline epoch: ${sanitizeHeaderValue(input.epoch)}`);
+  if (input.maxSeq !== undefined && input.maxSeq !== null) {
+    headerLines.push(`Checkpoint cutoff: seq <= ${input.maxSeq}`);
+  }
+  const isHistoricalCutoff = input.maxSeq !== undefined && input.maxSeq !== null;
+  const shouldHint =
+    input.includeRetrievalHint ?? (input.mode === "compacted" || input.mode === "fallback");
+  if (input.bundle) {
+    headerLines.push(...formatBundleHeaderLines(input.bundle, input.maxSeq));
+  } else if (shouldHint && !isHistoricalCutoff) {
     const range =
       input.firstSeq != null && input.lastSeq != null
         ? ` (seq ${input.firstSeq}–${input.lastSeq})`

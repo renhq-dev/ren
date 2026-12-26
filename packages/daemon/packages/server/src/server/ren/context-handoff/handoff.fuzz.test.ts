@@ -1,20 +1,48 @@
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { AgentTimelineItem, ToolCallTimelineItem } from "../../agent/agent-sdk-types.js";
 import type { ProjectedTimelineRow } from "../../agent/timeline-projection.js";
 import { summarizeAgentActivityRange, type ActivityRangeRow } from "./activity-range.js";
 import {
+  materializeHandoffBundle,
+  pruneExpiredHandoffBundles,
+  removeHandoffBundlesForAgent,
+} from "./bundle-files.js";
+import {
   COMMAND_OUTPUT_TAIL_CHARS,
   curateHandoffSource,
   formatShellToolCallWithOutput,
+  formatTimelineRevision,
+  headTailTruncateText,
   MAX_COMPACTION_INPUT_CHARS,
   tailTruncateText,
   wrapHandoffContext,
 } from "./curate-source.js";
 import {
+  classifySlashPrompt,
   formatInlineHandoffAttachment,
   isSlashCommandPrompt,
   quoteSlashCommands,
 } from "./escape-inline.js";
+import { buildUnifiedForkHandoff } from "./fork-handoff.js";
+import { HandoffDeliveryCache, prepareCachedProviderSwitchHandoff } from "./prepare-handoff.js";
+import { renderUniformHandoff } from "./render-uniform.js";
+import { computeWorkspaceFingerprint, type WorkspaceGrounding } from "./workspace-grounding.js";
 
 const SEEDS = Array.from({ length: 36 }, (_, i) => 0x73c9_0001 + i * 7919);
 
@@ -659,5 +687,700 @@ describe("context-handoff fuzz", () => {
     ]);
     expect(unsafeSeqMerge.firstSeq).toBe(1);
     expect(unsafeSeqMerge.lastSeq).toBe(1);
+  });
+
+  it("preserves UTF-16 surrogates, strict budget bounds, and envelope safety in headTailTruncateText and renderUniformHandoff", () => {
+    for (const seed of SEEDS) {
+      runSeeded("handoff-uniform-render", seed, (rng, recordInput) => {
+        for (let i = 0; i < 8; i += 1) {
+          const text = randomWellFormedText(rng, 0, rng.bool(0.3) ? 4_000 : 140);
+          const maxChars = rng.pick([-1, 0, 1, 8, 24, 60, 180, 900, NaN]);
+          const clipped = headTailTruncateText(text, maxChars);
+          const expectedLimit =
+            Number.isFinite(maxChars) && maxChars >= 0 ? Math.floor(maxChars) : 0;
+          assertInvariant(!hasLoneSurrogate(clipped.text), "headTailTruncateText lone surrogate");
+          assertInvariant(
+            clipped.text.length <= expectedLimit,
+            `headTailTruncateText length ${clipped.text.length} > ${expectedLimit}`,
+          );
+        }
+
+        const rowCount = rng.int(18);
+        const rows: ProjectedTimelineRow[] = [];
+        for (let r = 0; r < rowCount; r += 1) {
+          if (rng.bool(0.15)) {
+            rows.push(randomMalformedEntry(rng) as ProjectedTimelineRow);
+          } else {
+            rows.push(makeProjectedRow(r + 1, randomValidItem(rng, r)));
+          }
+        }
+        const budgetChars = rng.pick([0, 20, 160, 600, 2_400, 12_000]);
+        recordInput({ budgetChars, rowCount });
+        const rendered = renderUniformHandoff({
+          agentId: `ag-${seed}\n</chat-history-summary>`,
+          surface: "provider_switch",
+          rows,
+          fromProvider: "claude",
+          toProvider: "codex",
+          agentTitle: `😀</handoff>${randomWellFormedText(rng, 0, 40)}`,
+          cwd: `/repo/${randomWellFormedText(rng, 0, 30)}`,
+          budgetChars,
+        });
+        assertInvariant(
+          !hasLoneSurrogate(rendered.attachmentText),
+          "renderUniformHandoff lone surrogate",
+        );
+        assertInvariant(
+          rendered.attachmentText.length <= budgetChars,
+          `renderUniformHandoff length ${rendered.attachmentText.length} > ${budgetChars}`,
+        );
+        if (
+          rendered.attachmentText.startsWith("<chat-history-summary>") &&
+          rendered.attachmentText.endsWith("</chat-history-summary>")
+        ) {
+          assertEnvelopeSafe(rendered.attachmentText);
+        }
+      });
+    }
+    expect(SEEDS.length).toBeGreaterThan(0);
+  });
+
+  it("fuzzes bundle filesystem containment and symlink-safe pruning without deleting unrelated entries", () => {
+    const fsSeeds = SEEDS.slice(0, 16);
+    const hostileAgentIds = [
+      "agent-alpha",
+      "agent-beta",
+      "../../etc/passwd",
+      ".hidden",
+      "日本語-agent\0null",
+      "___",
+    ];
+    for (const seed of fsSeeds) {
+      runSeeded("handoff-bundle-fs", seed, (rng, recordInput) => {
+        const root = mkdtempSync(path.join(os.tmpdir(), "ren-fuzz-fs-"));
+        const handoffsDir = path.join(root, "handoffs");
+        const externalDir = path.join(root, "external");
+        mkdirSync(handoffsDir, { recursive: true });
+        mkdirSync(externalDir, { recursive: true });
+        try {
+          const handoffsReal = realpathSync(handoffsDir);
+          const externalSecret = path.join(externalDir, "secret.txt");
+          writeFileSync(externalSecret, `KEEP_${seed}`);
+
+          const unrelatedDir = path.join(handoffsDir, "user-notes");
+          mkdirSync(unrelatedDir, { recursive: true });
+          const unrelatedFile = path.join(unrelatedDir, "keep.txt");
+          writeFileSync(unrelatedFile, `UNRELATED_${seed}`);
+
+          const extMetaPath = path.join(externalDir, "meta.json");
+          const symlinkMetaDirName = `agent-alpha-1000-${(seed >>> 0).toString(16).padStart(8, "0").slice(0, 8)}`;
+          writeFileSync(
+            extMetaPath,
+            JSON.stringify({
+              kind: "ren-handoff-bundle",
+              version: 1,
+              dirName: symlinkMetaDirName,
+              agentId: "agent-alpha",
+              surface: "provider_switch",
+              epoch: null,
+              maxSeq: null,
+              createdAtMs: 1,
+            }),
+          );
+          const symlinkMetaDir = path.join(handoffsDir, symlinkMetaDirName);
+          mkdirSync(symlinkMetaDir, { recursive: true });
+          symlinkSync(extMetaPath, path.join(symlinkMetaDir, "meta.json"));
+          writeFileSync(path.join(symlinkMetaDir, "conversation.md"), "c");
+          writeFileSync(path.join(symlinkMetaDir, "index.md"), "i");
+
+          const extraFileDirName = `agent-beta-1000-${((seed ^ 0x5a5a5a5a) >>> 0).toString(16).padStart(8, "0").slice(0, 8)}`;
+          const extraFileDir = path.join(handoffsDir, extraFileDirName);
+          mkdirSync(extraFileDir, { recursive: true });
+          writeFileSync(
+            path.join(extraFileDir, "meta.json"),
+            JSON.stringify({
+              kind: "ren-handoff-bundle",
+              version: 1,
+              dirName: extraFileDirName,
+              agentId: "agent-beta",
+              surface: "fork",
+              epoch: "ep-1",
+              maxSeq: 2,
+              createdAtMs: 1,
+            }),
+          );
+          writeFileSync(path.join(extraFileDir, "conversation.md"), "c");
+          writeFileSync(path.join(extraFileDir, "index.md"), "i");
+          const extraUserFile = path.join(extraFileDir, "extra.txt");
+          writeFileSync(extraUserFile, "preserve");
+
+          const badStaging = path.join(
+            handoffsDir,
+            `.staging-${(seed >>> 0).toString(16).padStart(12, "0").slice(0, 12)}`,
+          );
+          mkdirSync(badStaging, { recursive: true });
+          writeFileSync(path.join(badStaging, ".ren-handoff-staging"), "ren-handoff-staging:v1\n");
+          writeFileSync(
+            path.join(badStaging, "meta.json"),
+            JSON.stringify({ kind: "foreign", dirName: "foreign" }),
+          );
+          const oldTime = new Date(Date.now() - 10 * 24 * 60 * 60 * 1_000);
+          utimesSync(unrelatedDir, oldTime, oldTime);
+          utimesSync(badStaging, oldTime, oldTime);
+
+          const symlinkRoot = path.join(root, "handoffs-symlink");
+          symlinkSync(handoffsDir, symlinkRoot);
+
+          const decoyNames = new Set([
+            "user-notes",
+            symlinkMetaDirName,
+            extraFileDirName,
+            path.basename(badStaging),
+          ]);
+          const ownedModel = new Map<string, { readonly agentId: string }>();
+
+          for (let step = 0; step < 10; step += 1) {
+            const action = rng.int(4);
+            const agentId = rng.pick(hostileAgentIds);
+            recordInput({ step, action, agentId });
+            if (action === 0 || action === 1) {
+              const rows: ProjectedTimelineRow[] = [
+                makeProjectedRow(1, { type: "user_message", text: `Seed ${seed} step ${step}` }),
+              ];
+              const extraCount = rng.int(4);
+              for (let r = 0; r < extraCount; r += 1) {
+                rows.push(makeProjectedRow(r + 2, randomValidItem(rng, r)));
+              }
+              const bundle = materializeHandoffBundle({
+                handoffsDir,
+                agentId,
+                surface: rng.pick(["provider_switch", "fork", "fresh_thread"]),
+                rows,
+              });
+              assertInvariant(
+                bundle !== null,
+                "materializeHandoffBundle returned null for valid fixture",
+              );
+              const realBundleDir = realpathSync(bundle!.dir);
+              assertInvariant(
+                realBundleDir.startsWith(`${handoffsReal}${path.sep}`),
+                `bundle escaped handoffsDir: ${realBundleDir}`,
+              );
+              assertInvariant(
+                (lstatSync(bundle!.dir).mode & 0o777) === 0o500,
+                "expected 0500 bundle dir mode",
+              );
+              assertInvariant(
+                (lstatSync(bundle!.conversationPath).mode & 0o777) === 0o400,
+                "expected 0400 conversation mode",
+              );
+              ownedModel.set(path.basename(bundle!.dir), { agentId });
+            } else if (action === 2) {
+              const removedFromLink = removeHandoffBundlesForAgent(symlinkRoot, agentId);
+              assertInvariant(removedFromLink === 0, "symlink root deletion must be 0");
+              let expectedRemoved = 0;
+              for (const [dirName, meta] of ownedModel.entries()) {
+                if (meta.agentId === agentId) {
+                  ownedModel.delete(dirName);
+                  expectedRemoved += 1;
+                }
+              }
+              const removed = removeHandoffBundlesForAgent(handoffsDir, agentId);
+              assertInvariant(
+                removed === expectedRemoved,
+                `removeHandoffBundlesForAgent removed ${removed}, expected ${expectedRemoved}`,
+              );
+            } else {
+              const prunedFromLink = pruneExpiredHandoffBundles(symlinkRoot, {
+                maxAgeMs: -1,
+                maxBundles: 0,
+              });
+              assertInvariant(prunedFromLink === 0, "symlink root prune must be 0");
+              const pruneAll = rng.bool(0.5);
+              if (pruneAll) {
+                const expectedRemoved = ownedModel.size;
+                ownedModel.clear();
+                const pruned = pruneExpiredHandoffBundles(handoffsDir, {
+                  maxAgeMs: -1,
+                  maxBundles: 0,
+                });
+                assertInvariant(
+                  pruned === expectedRemoved,
+                  `pruneExpiredHandoffBundles removed ${pruned}, expected ${expectedRemoved}`,
+                );
+              } else {
+                const maxBundles = rng.pick([1, 2, 4]);
+                const expectedRemoved = Math.max(0, ownedModel.size - maxBundles);
+                const pruned = pruneExpiredHandoffBundles(handoffsDir, {
+                  maxAgeMs: 60 * 60 * 1_000,
+                  maxBundles,
+                });
+                assertInvariant(
+                  pruned === expectedRemoved,
+                  `capped prune removed ${pruned}, expected ${expectedRemoved}`,
+                );
+                for (const dirName of ownedModel.keys()) {
+                  if (!existsSync(path.join(handoffsDir, dirName))) {
+                    ownedModel.delete(dirName);
+                  }
+                }
+              }
+            }
+
+            const actualOwned = readdirSync(handoffsDir)
+              .filter((name) => !decoyNames.has(name))
+              .sort();
+            const expectedOwned = [...ownedModel.keys()].sort();
+            assertInvariant(
+              JSON.stringify(actualOwned) === JSON.stringify(expectedOwned),
+              `owned dir mismatch: actual=${JSON.stringify(actualOwned)} expected=${JSON.stringify(expectedOwned)}`,
+            );
+            assertInvariant(
+              readFileSync(externalSecret, "utf8") === `KEEP_${seed}`,
+              "external secret altered or deleted",
+            );
+            assertInvariant(
+              readFileSync(unrelatedFile, "utf8") === `UNRELATED_${seed}`,
+              "unrelated directory altered or deleted",
+            );
+            assertInvariant(existsSync(symlinkMetaDir), "symlink-metadata dir was deleted");
+            assertInvariant(existsSync(extraUserFile), "extra-file dir was deleted");
+            assertInvariant(existsSync(badStaging), "contradictory staging dir was deleted");
+          }
+        } finally {
+          pruneExpiredHandoffBundles(handoffsDir, { maxAgeMs: -1, maxBundles: 0 });
+          rmSync(root, { recursive: true, force: true });
+        }
+      });
+    }
+    expect(fsSeeds.length).toBeGreaterThan(0);
+  });
+
+  it("fuzzes historical fork physical isolation and naive cutoff parity across spanning rows and dirty git", async () => {
+    const forkSeeds = SEEDS.slice(0, 24);
+    const root = mkdtempSync(path.join(os.tmpdir(), "ren-fuzz-fork-"));
+    const repoDir = path.join(root, "repo");
+    const handoffsDir = path.join(root, "handoffs");
+    mkdirSync(repoDir, { recursive: true });
+    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repoDir });
+    execFileSync("git", ["config", "user.name", "Fuzz"], { cwd: repoDir });
+    execFileSync("git", ["config", "user.email", "fuzz@example.com"], { cwd: repoDir });
+    writeFileSync(path.join(repoDir, "app.ts"), "export const v = 1;\n");
+    execFileSync("git", ["add", "app.ts"], { cwd: repoDir });
+    execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: repoDir });
+    writeFileSync(path.join(repoDir, "app.ts"), "export const v = 'LIVE_GIT_SECRET_CANARY_991';\n");
+
+    try {
+      for (const seed of forkSeeds) {
+        const rng = createPrng(seed);
+        const totalSeqs = 6 + rng.int(12);
+        const boundarySeq = 2 + rng.int(totalSeqs - 3);
+        const rows: ProjectedTimelineRow[] = [];
+        const forbiddenCanaries: string[] = ["LIVE_GIT_SECRET_CANARY_991"];
+        const checkpointMarker = `CHECKPOINT_${seed}_${boundarySeq}`;
+
+        for (let s = 1; s <= totalSeqs; s += 1) {
+          if (s === boundarySeq) {
+            rows.push({
+              seq: s,
+              seqStart: s,
+              seqEnd: s,
+              timestamp: "2026-12-26T00:00:00.000Z",
+              item: { type: "user_message", text: checkpointMarker },
+              sourceSeqRanges: [{ startSeq: s, endSeq: s }],
+              collapsed: [],
+            });
+            continue;
+          }
+          const isSpanning = s < boundarySeq && rng.bool(0.35);
+          const seqEnd = isSpanning ? boundarySeq + 1 + rng.int(3) : s;
+          const isPost = seqEnd > boundarySeq;
+          const isRejected = !isPost && rng.bool(0.2);
+          const canary = isPost
+            ? `POST_FORK_CANARY_${seed}_${s}_${seqEnd}`
+            : isRejected
+              ? `REJECTED_CANARY_${seed}_${s}`
+              : null;
+          if (canary) forbiddenCanaries.push(canary);
+
+          const payload = canary ?? `IN_SCOPE_${seed}_${s}`;
+          const variant = rng.int(6);
+          let item: AgentTimelineItem;
+          if (variant === 0) {
+            item = { type: "user_message", text: payload };
+          } else if (variant === 1) {
+            item = { type: "assistant_message", text: `${payload} ${"x".repeat(rng.int(400))}` };
+          } else if (variant === 2) {
+            item = {
+              type: "tool_call",
+              callId: `c-${s}`,
+              name: "read",
+              status: "completed",
+              error: null,
+              detail: { type: "read", filePath: `/path/${payload}.ts`, content: `body:${payload}` },
+            };
+          } else if (variant === 3) {
+            item = {
+              type: "tool_call",
+              callId: `c-${s}`,
+              name: "web_search",
+              status: "completed",
+              error: null,
+              detail: {
+                type: "search",
+                toolName: "web_search",
+                query: payload,
+                numMatches: 1 + rng.int(10),
+                truncated: rng.bool(0.5),
+                webResults: [{ title: payload, url: `https://example.com/${payload}` }],
+              },
+            };
+          } else if (variant === 4) {
+            item = {
+              type: "tool_call",
+              callId: `c-${s}`,
+              name: "fetch",
+              status: "completed",
+              error: null,
+              detail: {
+                type: "fetch",
+                url: `https://example.com/${payload}`,
+                codeText: payload,
+                bytes: rng.int(500),
+              },
+            };
+          } else {
+            item = {
+              type: "tool_call",
+              callId: `c-${s}`,
+              name: "agent_message",
+              status: "completed",
+              error: null,
+              agentMessage: {
+                event: "message",
+                sender: { id: "coord", title: "coordinator" },
+                text: payload,
+              },
+              detail: { type: "plain_text", label: "Message", text: payload },
+            };
+          }
+
+          rows.push({
+            seq: seqEnd,
+            seqStart: s,
+            seqEnd,
+            timestamp: "2026-12-26T00:00:00.000Z",
+            ...(isRejected ? { rejected: true } : {}),
+            item,
+            sourceSeqRanges: [{ startSeq: s, endSeq: seqEnd }],
+            collapsed: [],
+          });
+        }
+
+        const shuffledRows = [...rows].sort(() => rng.next() - 0.5);
+        const naiveInScopeSeqs = rows
+          .filter(
+            (row) =>
+              row.rejected !== true && row.seqStart <= boundarySeq && row.seqEnd <= boundarySeq,
+          )
+          .map((row) => row.seqStart)
+          .sort((a, b) => a - b);
+
+        for (const useBundle of [true, false]) {
+          const result = await buildUnifiedForkHandoff({
+            agentId: `fork-${seed}`,
+            rows: shuffledRows,
+            epoch: "ep-fuzz",
+            retirementCount: rng.int(4),
+            cursorBoundary: {
+              timelineEpoch: "ep-fuzz",
+              cursor: { epoch: "ep-fuzz", seq: boundarySeq },
+            },
+            cwd: repoDir,
+            captureWorkspace: true,
+            ...(useBundle ? { handoffsDir } : {}),
+            budgetChars: rng.pick([1_800, 6_000, 40_000]),
+            verbatimTokenThreshold: rng.pick([1, 8_000]),
+          });
+
+          assertInvariant(result.surface === "fork", `[seed=${seed}] expected fork surface`);
+          assertInvariant(
+            result.boundarySeq === boundarySeq,
+            `[seed=${seed}] boundarySeq mismatch`,
+          );
+          assertInvariant(
+            !result.workspaceGrounded,
+            `[seed=${seed}] fork must never be workspaceGrounded`,
+          );
+          assertInvariant(
+            result.itemCount > 0 && result.itemCount <= naiveInScopeSeqs.length,
+            `[seed=${seed}] itemCount ${result.itemCount} outside 1..${naiveInScopeSeqs.length}`,
+          );
+          assertInvariant(
+            !hasLoneSurrogate(result.attachment.text),
+            `[seed=${seed}] fork lone surrogate`,
+          );
+          if (!result.bundle) {
+            assertInvariant(
+              !result.attachment.text.includes("get_agent_activity"),
+              `[seed=${seed}] bundle-less historical fork leaked get_agent_activity hint`,
+            );
+            assertInvariant(
+              result.attachment.text.includes(checkpointMarker),
+              `[seed=${seed}] bundle-less fork dropped checkpoint marker`,
+            );
+          }
+
+          const surfaces = [result.attachment.text];
+          if (result.bundle) {
+            const convText = readFileSync(result.bundle.conversationPath, "utf8");
+            const indexText = readFileSync(result.bundle.indexPath, "utf8");
+            surfaces.push(convText, indexText);
+            assertInvariant(
+              convText.includes(checkpointMarker),
+              `[seed=${seed}] bundle conversation dropped checkpoint marker`,
+            );
+            const indexedSeqs = [...indexText.matchAll(/^- \[seq (\d+)\] /gmu)]
+              .map((match) => Number(match[1]))
+              .sort((a, b) => a - b);
+            assertInvariant(
+              JSON.stringify(indexedSeqs) === JSON.stringify(naiveInScopeSeqs),
+              `[seed=${seed}] index seqs ${JSON.stringify(indexedSeqs)} != expected ${JSON.stringify(naiveInScopeSeqs)}`,
+            );
+            if (result.bundle.outputsDir && existsSync(result.bundle.outputsDir)) {
+              for (const file of readdirSync(result.bundle.outputsDir)) {
+                surfaces.push(readFileSync(path.join(result.bundle.outputsDir, file), "utf8"));
+              }
+            }
+          }
+          for (const canary of forbiddenCanaries) {
+            for (const text of surfaces) {
+              assertInvariant(
+                !text.includes(canary),
+                `[seed=${seed}] leaked forbidden canary ${canary}`,
+              );
+            }
+          }
+        }
+      }
+    } finally {
+      pruneExpiredHandoffBundles(handoffsDir, { maxAgeMs: -1, maxBundles: 0 });
+      rmSync(root, { recursive: true, force: true });
+    }
+    expect(forkSeeds.length).toBeGreaterThan(0);
+  });
+
+  it("fuzzes HandoffDeliveryCache and classifySlashPrompt state transitions against a reference model", async () => {
+    const cacheSeeds = SEEDS.slice(0, 24);
+    const root = mkdtempSync(path.join(os.tmpdir(), "ren-fuzz-cache-"));
+    const handoffsDir = path.join(root, "handoffs");
+    mkdirSync(handoffsDir, { recursive: true });
+
+    const workspaces: ReadonlyArray<WorkspaceGrounding | null> = [
+      null,
+      { kind: "timed_out", captureMs: 5 },
+      {
+        kind: "git_status_unavailable",
+        repoRoot: "/repo",
+        branch: "main",
+        headSha: "aaaa1111",
+        captureMs: 5,
+        timedOut: false,
+      },
+      {
+        kind: "git_ready",
+        repoRoot: "/repo",
+        branch: "main",
+        headSha: "aaaa1111",
+        stagedFiles: [],
+        unstagedFiles: ["a.ts"],
+        untrackedFiles: [],
+        diffStat: "a.ts | 1 +",
+        diffExcerpt: "+x",
+        truncated: false,
+        captureMs: 5,
+        timedOut: false,
+      },
+      {
+        kind: "git_ready",
+        repoRoot: "/repo",
+        branch: "main",
+        headSha: "bbbb2222",
+        stagedFiles: ["b.ts"],
+        unstagedFiles: [],
+        untrackedFiles: [],
+        diffStat: "b.ts | 2 +",
+        diffExcerpt: "+y",
+        truncated: false,
+        captureMs: 5,
+        timedOut: false,
+      },
+    ];
+
+    try {
+      let observedHits = 0;
+      let observedMisses = 0;
+      for (const seed of cacheSeeds) {
+        const rng = createPrng(seed);
+        const maxEntries = 8;
+        const cache = new HandoffDeliveryCache(maxEntries, 60_000);
+        const refMap = new Map<string, { readonly dir: string; readonly expectedMarker: string }>();
+        const agents = ["ag-1", "ag-2"];
+        const agentRevision = new Map<string, { epoch: string; ret: number }>([
+          ["ag-1", { epoch: "ep-a", ret: 0 }],
+          ["ag-2", { epoch: "ep-b", ret: 0 }],
+        ]);
+        const agentMaxSeq = new Map<string, number>([
+          ["ag-1", 3],
+          ["ag-2", 3],
+        ]);
+
+        for (let step = 0; step < 16; step += 1) {
+          const agentId = rng.pick(agents);
+          const revState = agentRevision.get(agentId)!;
+          if (rng.bool(0.18)) {
+            if (rng.bool(0.5)) {
+              revState.ret += 1;
+            } else {
+              revState.epoch = `ep-${step}`;
+              revState.ret = 0;
+            }
+          }
+          if (rng.bool(0.22)) {
+            agentMaxSeq.set(agentId, (agentMaxSeq.get(agentId) ?? 3) + 1);
+          }
+          if (rng.bool(0.12)) {
+            pruneExpiredHandoffBundles(handoffsDir, { maxAgeMs: -1, maxBundles: 0 });
+          }
+
+          const revision = formatTimelineRevision(revState.epoch, revState.ret);
+          const maxSeq = agentMaxSeq.get(agentId) ?? 3;
+          const ws = rng.pick(workspaces);
+          const wsFp = computeWorkspaceFingerprint(ws);
+          const toProvider = rng.pick(["claude", "codex"] as const);
+          const toModel = rng.pick(["m1", "m2"]);
+          const expectedMarker = `CONTENT_${agentId}_${revision ?? "none"}_${maxSeq}`;
+
+          const rows: ProjectedTimelineRow[] = [
+            makeProjectedRow(1, { type: "user_message", text: `Goal ${seed}` }),
+            {
+              seq: maxSeq,
+              seqStart: 2,
+              seqEnd: maxSeq,
+              timestamp: "2026-12-26T00:00:00.000Z",
+              item: {
+                type: "tool_call",
+                callId: `c-${maxSeq}`,
+                name: "read",
+                status: "completed",
+                error: null,
+                detail: { type: "read", filePath: "x.ts", content: expectedMarker },
+              },
+              sourceSeqRanges: [{ startSeq: 2, endSeq: maxSeq }],
+              collapsed: [],
+            },
+            makeProjectedRow(3, { type: "user_message", text: "Interleaved steer" }),
+          ];
+          const computedBoundarySeq = rows.reduce(
+            (max, row) => Math.max(max, row.seqEnd, row.seqStart, row.seq),
+            0,
+          );
+          assertInvariant(
+            computedBoundarySeq === maxSeq,
+            `[seed=${seed}] boundarySeq ${computedBoundarySeq} != expected maxSeq ${maxSeq}`,
+          );
+
+          const agentPrefix = `[${JSON.stringify(agentId)},`;
+          const keepPrefix = `[${JSON.stringify(agentId)},${JSON.stringify(revision ?? "")},`;
+          for (const existingKey of refMap.keys()) {
+            if (existingKey.startsWith(agentPrefix) && !existingKey.startsWith(keepPrefix)) {
+              refMap.delete(existingKey);
+            }
+          }
+          const refKey = JSON.stringify([
+            agentId,
+            revision ?? "",
+            computedBoundarySeq,
+            toProvider,
+            toModel,
+            wsFp,
+            true,
+          ]);
+          const prev = refMap.get(refKey);
+          const expectedHit = prev !== undefined && existsSync(prev.dir);
+
+          const key = {
+            agentId,
+            revision,
+            boundarySeq: computedBoundarySeq,
+            toProvider,
+            toModel,
+          };
+          const res = await prepareCachedProviderSwitchHandoff(cache, key, {
+            agentId,
+            rows,
+            hasOlder: false,
+            fromProvider: toProvider === "claude" ? "codex" : "claude",
+            toProvider,
+            epoch: revision,
+            nextPrompt: "Continue",
+            workspace: ws,
+            handoffsDir,
+            verbatimTokenThreshold: 50,
+          });
+
+          const actualHit = res.cacheHit === true;
+          assertInvariant(
+            actualHit === expectedHit,
+            `[seed=${seed} step=${step}] cacheHit=${actualHit} != expectedHit=${expectedHit}`,
+          );
+          if (actualHit) {
+            observedHits += 1;
+          } else {
+            observedMisses += 1;
+          }
+          assertInvariant(
+            res.delivery === "inline" && res.bundle !== undefined,
+            `[seed=${seed}] expected inline masked bundle`,
+          );
+          const bundleDir = res.delivery === "inline" && res.bundle ? res.bundle.dir : "";
+          const outFile =
+            res.delivery === "inline" && res.bundle ? res.bundle.outputPathBySeq.get(2) : undefined;
+          assertInvariant(
+            Boolean(outFile && readFileSync(outFile, "utf8").includes(expectedMarker)),
+            `[seed=${seed} step=${step}] delivered bundle lacked expected payload ${expectedMarker}`,
+          );
+
+          refMap.delete(refKey);
+          refMap.set(refKey, { dir: bundleDir, expectedMarker });
+          while (refMap.size > maxEntries) {
+            const oldest = refMap.keys().next().value;
+            if (oldest === undefined) break;
+            refMap.delete(oldest);
+          }
+
+          const pathPrompt = `/Users/${rng.pick(["dev", "alice"])}/src/file_${step}.ts inspect`;
+          assertInvariant(
+            classifySlashPrompt(pathPrompt).kind === "ordinary",
+            `[seed=${seed}] multi-segment path must classify ordinary`,
+          );
+          const unicodeCmd = `/prompts:レビュー_${step}`;
+          assertInvariant(
+            classifySlashPrompt(unicodeCmd).kind === "ambiguous",
+            `[seed=${seed}] unicode slash token without inventory must classify ambiguous`,
+          );
+          assertInvariant(
+            isSlashCommandPrompt(`${unicodeCmd} arg`, new Set([unicodeCmd])),
+            `[seed=${seed}] advertised unicode slash command must classify command`,
+          );
+        }
+      }
+      assertInvariant(observedHits > 0, "expected at least one cache hit during fuzz run");
+      assertInvariant(observedMisses > 0, "expected at least one cache miss during fuzz run");
+    } finally {
+      pruneExpiredHandoffBundles(handoffsDir, { maxAgeMs: -1, maxBundles: 0 });
+      rmSync(root, { recursive: true, force: true });
+    }
+    expect(cacheSeeds.length).toBeGreaterThan(0);
   });
 });

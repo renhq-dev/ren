@@ -14,7 +14,7 @@ import {
   AgentTurnBusyError,
   AgentTurnChangedError,
 } from "./agent-prompt.js";
-import { TimelineProjection } from "./timeline-projection.js";
+import { TimelineProjection, type ProjectedTimelineRow } from "./timeline-projection.js";
 import { lastAssistantMessageText } from "./assistant-message.js";
 import type { PluginLifecycle } from "../plugins/lifecycle/index.js";
 import { describeHookAgent, publishAgentStream } from "../plugins/lifecycle/index.js";
@@ -25,6 +25,7 @@ import type {
   PluginSessionOpenRequest,
 } from "@ren/plugin/server";
 import { randomUUID } from "node:crypto";
+import { mkdirSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { stat } from "node:fs/promises";
 import {
@@ -90,9 +91,13 @@ import type { AgentSubscriptionTarget, AgentWaitingPeer } from "@ren/protocol/me
 import { attachmentFields, type SentAttachment as UploadedImage } from "../ren/sent-attachments.js";
 import {
   applyInlineHandoffToPrompt,
-  formatInlineHandoffAttachment,
+  classifySlashPrompt,
+  formatTimelineRevision,
+  HandoffDeliveryCache,
   isSlashCommandPrompt,
-  prepareProviderSwitchHandoff,
+  prepareCachedProviderSwitchHandoff,
+  removeHandoffBundlesForAgent,
+  resolveKnownCommands,
 } from "../ren/context-handoff/index.js";
 import { sanitizeUsage, toStoredAgentRecord } from "./agent-projections.js";
 import { sanitizeAgentMetrics, withModelMetric } from "./agent-metrics.js";
@@ -115,7 +120,6 @@ import {
   type AgentStorage,
 } from "./agent-storage.js";
 import {
-  buildProviderSwitchHandoff,
   HANDOFF_TAIL_LIMIT,
   prependHandoffAttachment,
   promptHasChatHistoryAttachment,
@@ -660,6 +664,7 @@ export interface AgentManagerOptions {
   providerDefinitions?: ProviderEnabledMap;
   idFactory?: () => string;
   registry?: AgentStorage;
+  handoffsDir?: string;
   onWorkspaceStateMayHaveChanged?: (params: { cwd: string }) => void;
   timeline?: AgentTimeline;
   /** Environment and arguments that sign one launch in. Plugins never see them. */
@@ -1388,6 +1393,8 @@ export class AgentManager {
   private readonly timeline: AgentTimeline;
   private readonly providerSubagents: ProviderSubagentStore;
   private readonly launchCredentials: LaunchCredentialSource | undefined;
+  private readonly handoffsDir: string | null;
+  private readonly handoffDeliveryCache = new HandoffDeliveryCache();
   private readonly pendingProviderStarts = new Set<Promise<unknown>>();
   /**
    * Provider children each parent's current runtime reported running. A stored descriptor's status
@@ -1475,6 +1482,7 @@ export class AgentManager {
     this.timeline = options.timeline ?? new AgentTimeline();
     this.providerSubagents = new ProviderSubagentStore(this.timeline);
     this.launchCredentials = options.launchCredentials;
+    this.handoffsDir = options.handoffsDir ? resolve(options.handoffsDir) : null;
     this.idFactory = options.idFactory ?? (() => randomUUID());
     this.registry = options?.registry;
     this.onWorkspaceStateMayHaveChanged = options?.onWorkspaceStateMayHaveChanged;
@@ -2379,6 +2387,18 @@ export class AgentManager {
     return rows.map((row) => row.item);
   }
 
+  getHandoffsDir(): string | null {
+    return this.handoffsDir;
+  }
+
+  async getTimelineSnapshot(id: string): Promise<{
+    head: TimelineHead;
+    rows: ProjectedTimelineRow[];
+  }> {
+    await this.requireHistory(id);
+    return await this.timeline.readSnapshot({ agentId: id });
+  }
+
   async getTimelineRows(id: string): Promise<AgentTimelineRow[]> {
     await this.requireHistory(id);
     return await this.timeline.readRows({ agentId: id });
@@ -3257,38 +3277,44 @@ export class AgentManager {
     );
     const markerItem = markerRow?.item.type === "provider_switch" ? markerRow.item : null;
     const fromProvider = markerItem ? markerItem.fromProvider : source.fromProvider;
-    const deferInline = isSlashCommandPrompt(input.prompt);
-    const handoff = deferInline
-      ? {
-          attachment: null,
-          summary: markerItem?.context ?? {
-            includedItems: 0,
-            truncated: false,
-            charCount: 0,
-            budgetChars: 0,
-          },
-        }
-      : (() => {
-          const built = buildProviderSwitchHandoff({
-            rows: activeTail.rows.filter((row) => row.seq < activeHead.activeSegmentStartSeq),
-            hasOlder: activeTail.hasOlder,
-            fromProvider,
-            toProvider: input.toProvider,
-            agentTitle: source.persistedTitle,
-            cwd: source.cwd,
-          });
-          return {
-            attachment: built.attachment
-              ? formatInlineHandoffAttachment(built.attachment.text)
-              : null,
-            summary: built.summary,
-          };
-        })();
+    const retrySnapshot = await this.timeline.readSnapshot(scope);
+    const preSegmentRows = retrySnapshot.rows.filter(
+      (row) => row.seqEnd < retrySnapshot.head.activeSegmentStartSeq,
+    );
+    const targetClient = this.clients.get(input.toProvider);
+    const liveSession = this.agents.get(agentId)?.session;
+    const knownCommands =
+      classifySlashPrompt(input.prompt).kind === "ambiguous"
+        ? await resolveKnownCommands({
+            ...(targetClient ? { targetClient } : {}),
+            ...(liveSession ? { targetSession: liveSession } : {}),
+            targetConfig: agent.config,
+          })
+        : undefined;
+    const preparedHandoff = await this.prepareSwitchHandoffForSegment({
+      agentId,
+      rows: preSegmentRows,
+      epoch: retrySnapshot.head.epoch,
+      retirementCount: retrySnapshot.head.retirementCount,
+      fromProvider,
+      toProvider: input.toProvider,
+      agentTitle: source.persistedTitle,
+      cwd: source.cwd,
+      nextPrompt: input.prompt,
+      ...(targetClient ? { targetClient } : {}),
+      targetConfig: agent.config,
+      ...(knownCommands ? { knownCommands } : {}),
+    });
+    const delivered = applyInlineHandoffToPrompt({
+      handoff: preparedHandoff,
+      prompt: input.prompt,
+      ...(knownCommands ? { knownCommands } : {}),
+    });
     const result: SwitchAgentProviderResult = {
       agent,
-      handoffPrompt: prependHandoffAttachment(input.prompt, handoff.attachment),
+      handoffPrompt: delivered.handoffPrompt,
       markerSeq: activeHead.activeSegmentStartSeq,
-      context: handoff.summary,
+      context: delivered.summary,
     };
     if (input.admitFirstTurn) {
       await this.runWithSwitchAdmissionLock(
@@ -3298,6 +3324,92 @@ export class AgentManager {
       );
     }
     return result;
+  }
+
+  private resolveReceiverHasRetrievalTools(input: {
+    agentId: string;
+    targetClient?: AgentClient;
+    targetConfig: AgentSessionConfig;
+  }): boolean {
+    const policy = this.renToolPolicies.get(input.agentId);
+    const disabled = policy?.disabledTools ?? [];
+    if (disabled.includes("get_agent_activity")) return false;
+    const client = input.targetClient;
+    if (!client) return true;
+    const effectiveOptions = this.launchOptionsFor({
+      client,
+      own: input.targetConfig.providerOptions,
+    });
+    const caps = client.resolveCapabilities?.(effectiveOptions) ?? client.capabilities;
+    if (caps.supportsToolInvocations === false) return false;
+    if (input.targetConfig.mcpServers?.[REN_MCP_SERVER_NAME]) {
+      return caps.supportsMcpServers === true;
+    }
+    if (this.mcpBaseUrl !== null || this.renToolCatalogFactory !== null) {
+      const support = this.resolveSessionToolSupport({
+        clientCapabilities: caps,
+        renToolPolicy: policy,
+        purpose: "interactive",
+        internal: input.targetConfig.internal,
+        hasCustomRenMcpServer: false,
+      });
+      return support.capabilities.tools;
+    }
+    if (!this.isGeneralRenToolsEnabled(policy)) return false;
+    return caps.supportsMcpServers === true || caps.supportsNativeRenTools === true;
+  }
+
+  private async prepareSwitchHandoffForSegment(input: {
+    agentId: string;
+    rows: readonly ProjectedTimelineRow[];
+    epoch: string;
+    retirementCount?: number;
+    fromProvider: AgentProvider;
+    toProvider: AgentProvider;
+    agentTitle: string | null;
+    cwd: string;
+    nextPrompt: AgentPromptInput;
+    targetClient?: AgentClient;
+    targetConfig: AgentSessionConfig;
+    knownCommands?: ReadonlySet<string>;
+  }) {
+    const revision = formatTimelineRevision(input.epoch, input.retirementCount);
+    const receiverHasRetrievalTools = this.resolveReceiverHasRetrievalTools({
+      agentId: input.agentId,
+      ...(input.targetClient ? { targetClient: input.targetClient } : {}),
+      targetConfig: input.targetConfig,
+    });
+    const boundarySeq = input.rows.reduce(
+      (max, row) => Math.max(max, row.seqEnd, row.seqStart, row.seq),
+      0,
+    );
+    return await prepareCachedProviderSwitchHandoff(
+      this.handoffDeliveryCache,
+      {
+        agentId: input.agentId,
+        revision,
+        boundarySeq,
+        toProvider: input.toProvider,
+        toModel: input.targetConfig.model ?? null,
+        receiverHasRetrievalTools,
+      },
+      {
+        agentId: input.agentId,
+        rows: input.rows,
+        hasOlder: false,
+        fromProvider: input.fromProvider,
+        toProvider: input.toProvider,
+        epoch: revision,
+        agentTitle: input.agentTitle,
+        cwd: input.cwd,
+        captureWorkspace: true,
+        ...(this.handoffsDir ? { handoffsDir: this.handoffsDir } : {}),
+        receiverHasRetrievalTools,
+        nextPrompt: input.nextPrompt,
+        ...(input.knownCommands ? { knownCommands: input.knownCommands } : {}),
+        onWarn: (obj, msg) => this.logger.warn({ ...obj, agentId: input.agentId }, msg),
+      },
+    );
   }
 
   private async runWithSwitchAdmissionLock<T>(
@@ -3424,27 +3536,54 @@ export class AgentManager {
       if (existingLive) {
         await this.settleOpenRewind(existingLive, { judge: false });
       }
-      const headBeforeHandoff = await this.timeline.describe(scope);
-      const historyRows = headBeforeHandoff ? await this.timeline.readRows(scope) : [];
-      const preparedHandoff = await prepareProviderSwitchHandoff({
+      const promptClass = classifySlashPrompt(input.prompt);
+      let knownCommands: ReadonlySet<string> | undefined;
+      if (promptClass.kind === "ambiguous") {
+        knownCommands = await resolveKnownCommands({
+          targetClient,
+          targetConfig: storedConfig,
+        });
+        if (!knownCommands?.has(promptClass.token)) {
+          targetSession = await targetClient.createSession(providerLaunchConfig, launchContext);
+          await this.requireExternalMcpSupport(targetSession, providerLaunchConfig, launchContext);
+          const sessionCommands = await resolveKnownCommands({
+            targetSession,
+            targetConfig: storedConfig,
+          });
+          if (sessionCommands) {
+            knownCommands = knownCommands
+              ? new Set([...knownCommands, ...sessionCommands])
+              : sessionCommands;
+          }
+        }
+      }
+      const hasTimelineBeforeHandoff = (await this.timeline.describe(scope)) !== null;
+      const snapshotBeforeHandoff = hasTimelineBeforeHandoff
+        ? await this.timeline.readSnapshot(scope)
+        : null;
+      const headBeforeHandoff = snapshotBeforeHandoff?.head ?? null;
+      const historyRows = snapshotBeforeHandoff?.rows ?? [];
+      const preparedHandoff = await this.prepareSwitchHandoffForSegment({
         agentId,
         rows: historyRows,
-        hasOlder: false,
+        epoch: headBeforeHandoff?.epoch ?? "",
+        ...(headBeforeHandoff !== null
+          ? { retirementCount: headBeforeHandoff.retirementCount }
+          : {}),
         fromProvider: source.fromProvider,
         toProvider: input.toProvider,
-        baseProvider:
-          this.providerDefinitions.get(input.toProvider)?.derivedFromProviderId ?? input.toProvider,
         agentTitle: source.persistedTitle,
         cwd: source.cwd,
         nextPrompt: input.prompt,
         targetClient,
         targetConfig: storedConfig,
-        launchEnv: source.launchEnv,
-        onWarn: (obj, msg) => this.logger.warn({ ...obj, agentId }, msg),
+        ...(knownCommands ? { knownCommands } : {}),
       });
 
-      targetSession = await targetClient.createSession(providerLaunchConfig, launchContext);
-      await this.requireExternalMcpSupport(targetSession, providerLaunchConfig, launchContext);
+      if (!targetSession) {
+        targetSession = await targetClient.createSession(providerLaunchConfig, launchContext);
+        await this.requireExternalMcpSupport(targetSession, providerLaunchConfig, launchContext);
+      }
 
       // Re-verify idle right before committing/closing the source session, then immediately
       // reserve exclusive switch admission without yielding so no turn or rewind can sneak in
@@ -3457,7 +3596,8 @@ export class AgentManager {
         headBeforeHandoff &&
         headAfterHandoff &&
         (headBeforeHandoff.seq !== headAfterHandoff.seq ||
-          headBeforeHandoff.epoch !== headAfterHandoff.epoch)
+          headBeforeHandoff.epoch !== headAfterHandoff.epoch ||
+          headBeforeHandoff.retirementCount !== headAfterHandoff.retirementCount)
       ) {
         throw new AgentTurnBusyError(agentId);
       }
@@ -3465,6 +3605,7 @@ export class AgentManager {
       const delivered = applyInlineHandoffToPrompt({
         handoff: preparedHandoff,
         prompt: input.prompt,
+        ...(knownCommands ? { knownCommands } : {}),
       });
       const targetRuntimeInfo = await targetSession.getRuntimeInfo().catch(() => undefined);
       const targetPersistence = normalizePersistenceForConfig(
@@ -5351,47 +5492,73 @@ export class AgentManager {
     agent: ActiveManagedAgent,
     prompt: AgentPromptInput,
   ): Promise<AgentPromptInput> {
-    if (promptHasChatHistoryAttachment(prompt) || isSlashCommandPrompt(prompt)) return prompt;
+    if (promptHasChatHistoryAttachment(prompt)) return prompt;
+    const promptClass = classifySlashPrompt(prompt);
+    if (promptClass.kind === "command") return prompt;
     const scope: TimelineScope = { agentId: agent.id };
     const head = await this.timeline.describe(scope);
     if (!head || head.activeSegmentStartSeq <= 0) return prompt;
     const { rows: promptRows } = await this.timeline.readPrompts(scope);
-    const hasAcceptedSegmentPrompt = promptRows.some(
+    const segmentPrompts = promptRows.filter(
       (row) =>
         row.seqStart > head.activeSegmentStartSeq &&
-        (!row.rejected || row.providerMessageId !== undefined) &&
-        !(row.item.type === "user_message" && isSlashCommandPrompt(row.item.text)),
+        (!row.rejected || row.providerMessageId !== undefined),
+    );
+    const hasDefiniteOrdinaryPrompt = segmentPrompts.some(
+      (row) =>
+        row.item.type === "user_message" && classifySlashPrompt(row.item.text).kind === "ordinary",
+    );
+    if (hasDefiniteOrdinaryPrompt) return prompt;
+
+    const targetClient = this.clients.get(agent.provider);
+    const needsCommandLookup =
+      promptClass.kind === "ambiguous" ||
+      segmentPrompts.some(
+        (row) =>
+          row.item.type === "user_message" &&
+          classifySlashPrompt(row.item.text).kind === "ambiguous",
+      );
+    const knownCommands = needsCommandLookup
+      ? await resolveKnownCommands({
+          ...(targetClient ? { targetClient } : {}),
+          targetSession: agent.session,
+          targetConfig: agent.config,
+        })
+      : undefined;
+    if (isSlashCommandPrompt(prompt, knownCommands)) return prompt;
+    const hasAcceptedSegmentPrompt = segmentPrompts.some(
+      (row) =>
+        row.item.type === "user_message" && !isSlashCommandPrompt(row.item.text, knownCommands),
     );
     if (hasAcceptedSegmentPrompt) return prompt;
 
-    const markerPage = await this.timeline.fetch(scope, {
-      direction: "before",
-      cursor: { epoch: head.epoch, seq: head.activeSegmentStartSeq + 1 },
-      limit: 1,
-    });
-    const markerRow = markerPage.rows.find((r) => r.seqStart === head.activeSegmentStartSeq);
-
-    const beforePage = await this.timeline.fetch(scope, {
-      direction: "before",
-      cursor: { epoch: head.epoch, seq: head.activeSegmentStartSeq },
-      limit: HANDOFF_TAIL_LIMIT,
-      wholeTurns: true,
-    });
+    const snapshot = await this.timeline.readSnapshot(scope);
+    const markerRow = snapshot.rows.find(
+      (row) =>
+        row.seqStart === snapshot.head.activeSegmentStartSeq &&
+        row.item.type === "provider_switch",
+    );
     const fromProvider =
       markerRow?.item.type === "provider_switch" ? markerRow.item.fromProvider : agent.provider;
+    const preSegmentRows = snapshot.rows.filter(
+      (row) => row.seqEnd < snapshot.head.activeSegmentStartSeq,
+    );
     const stored = this.registry ? await this.registry.get(agent.id) : null;
-    const handoff = buildProviderSwitchHandoff({
-      rows: beforePage.rows,
-      hasOlder: beforePage.hasOlder,
+    const preparedHandoff = await this.prepareSwitchHandoffForSegment({
+      agentId: agent.id,
+      rows: preSegmentRows,
+      epoch: snapshot.head.epoch,
+      retirementCount: snapshot.head.retirementCount,
       fromProvider,
       toProvider: agent.provider,
       agentTitle: stored?.title ?? agent.config.title ?? null,
       cwd: agent.cwd,
+      nextPrompt: prompt,
+      ...(targetClient ? { targetClient } : {}),
+      targetConfig: agent.config,
+      ...(knownCommands ? { knownCommands } : {}),
     });
-    const attachment = handoff.attachment
-      ? formatInlineHandoffAttachment(handoff.attachment.text)
-      : null;
-    return prependHandoffAttachment(prompt, attachment);
+    return prependHandoffAttachment(prompt, preparedHandoff.attachment);
   }
 
   private trackPendingSubmittedPrompt(
@@ -5430,12 +5597,27 @@ export class AgentManager {
     try {
       // A rewind still open from an earlier failure must settle before the conversation moves on.
       await this.settleOpenRewind(agent, { judge: false });
+      if (pendingRun.settled) {
+        throw new Error(`Agent ${agentId} run was canceled before its turn started`);
+      }
+      if (this.pendingCancellations.has(agentId)) {
+        throw new AgentTurnStartCanceledError();
+      }
       effectivePrompt = await this.maybeAttachEmptySegmentHandoff(agent, prompt);
+      if (pendingRun.settled) {
+        throw new Error(`Agent ${agentId} run was canceled before its turn started`);
+      }
+      if (this.pendingCancellations.has(agentId)) {
+        throw new AgentTurnStartCanceledError();
+      }
       this.trackPendingSubmittedPrompt(options, effectivePrompt);
       const result = await agent.session.startTurn(effectivePrompt, toProviderRunOptions(options));
       if (pendingRun.settled) {
         this.clearPendingSubmittedPrompt(options);
         throw new Error(`Agent ${agentId} run was canceled before its turn started`);
+      }
+      if (promptHasChatHistoryAttachment(effectivePrompt)) {
+        this.handoffDeliveryCache.invalidateAgent(agentId);
       }
       return { turnId: result.turnId, effectivePrompt };
     } catch (error) {
@@ -6833,6 +7015,7 @@ export class AgentManager {
       );
     }
     if (completion.kind !== "absent") {
+      this.handoffDeliveryCache.invalidateAgent(agent.id);
       this.touchUpdatedAt(agent);
       this.emitState(agent);
     }
@@ -6927,6 +7110,10 @@ export class AgentManager {
   }
 
   async deleteAgentState(agentId: string): Promise<void> {
+    this.handoffDeliveryCache.invalidateAgent(agentId);
+    if (this.handoffsDir) {
+      removeHandoffBundlesForAgent(this.handoffsDir, agentId);
+    }
     await this.discardRetainedAgentState(agentId);
   }
 
@@ -9603,6 +9790,38 @@ export class AgentManager {
       }
     }
     launchConfig = { ...launchConfig, pluginAppendSystemPrompt: launchContext.appendSystemPrompt };
+    if (this.handoffsDir && this.adapterOf(launchConfig.provider) === "claude") {
+      try {
+        mkdirSync(this.handoffsDir, { recursive: true, mode: 0o700 });
+        const effective = this.effectiveOptionsFor(
+          launchConfig.provider,
+          launchConfig.providerOptions,
+        );
+        const rawDirs = effective.additionalDirectories;
+        if (
+          rawDirs === undefined ||
+          (Array.isArray(rawDirs) &&
+            rawDirs.every((entry): entry is string => typeof entry === "string"))
+        ) {
+          const existingDirs = rawDirs ?? [];
+          const mergedDirs = existingDirs.includes(this.handoffsDir)
+            ? existingDirs
+            : [...existingDirs, this.handoffsDir];
+          launchConfig = {
+            ...launchConfig,
+            providerOptions: {
+              ...launchConfig.providerOptions,
+              additionalDirectories: mergedDirs,
+            },
+          };
+        }
+      } catch (error) {
+        this.logger.warn(
+          { err: error, handoffsDir: this.handoffsDir },
+          "Could not ensure handoffs directory for Claude additionalDirectories",
+        );
+      }
+    }
     const merged =
       Object.keys(launchContext.mcpServers ?? {}).length > 0
         ? {

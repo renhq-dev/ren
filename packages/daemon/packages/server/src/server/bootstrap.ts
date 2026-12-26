@@ -111,6 +111,7 @@ import {
 } from "./agent/timeline/index.js";
 import { openDaemonDatabase, type DaemonDatabase } from "./database/index.js";
 import { AgentStorage } from "./agent/agent-storage.js";
+import { pruneExpiredHandoffBundles } from "./ren/context-handoff/index.js";
 import { createAgentMcpServer } from "./agent/mcp-server.js";
 import { OWNER_PERMISSIONS } from "./authorization/index.js";
 import {
@@ -818,12 +819,19 @@ async function assembleRenDaemon({
     if (git) configureGitProcessPolicy(git);
   });
   const initialAgentManagerState = providerSnapshotManager.getAgentManagerProviderState();
+  const handoffsDir = path.join(config.renHome, "handoffs");
+  try {
+    pruneExpiredHandoffBundles(handoffsDir);
+  } catch (error) {
+    logger.warn({ err: error, handoffsDir }, "Could not prune expired handoff bundles at startup");
+  }
   const agentManager: AgentManager = new AgentManager({
     pluginLifecycle: pluginRuntime,
     pluginSessions: pluginRuntime,
     clients: initialAgentManagerState.clients,
     providerDefinitions: initialAgentManagerState.providerDefinitions,
     registry: agentStorage,
+    handoffsDir,
     timeline,
     launchCredentials: renFeatures?.launchCredentials,
     appendSystemPrompt: config.appendSystemPrompt,

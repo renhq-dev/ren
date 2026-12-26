@@ -85,7 +85,7 @@ function normalizeRows(rows: readonly ActivityRangeRow[]): NormalizedActivityRow
         item: entry.item,
       }));
 
-  return normalized.sort(
+  return [...normalized].sort(
     (left, right) => left.seqStart - right.seqStart || left.seqEnd - right.seqEnd,
   );
 }

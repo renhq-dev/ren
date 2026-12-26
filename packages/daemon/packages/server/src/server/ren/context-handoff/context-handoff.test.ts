@@ -1,125 +1,74 @@
-import { describe, expect, it, vi } from "vitest";
-import type {
-  AgentClient,
-  AgentPersistenceHandle,
-  AgentPromptInput,
-  AgentRunResult,
-  AgentSession,
-  AgentSessionConfig,
-  AgentStreamEvent,
-} from "../../agent/agent-sdk-types.js";
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it, onTestFinished } from "vitest";
 import type { ProjectedTimelineRow } from "../../agent/timeline-projection.js";
 import {
   applyInlineHandoffToPrompt,
-  buildCompactionPrompt,
-  compactHandoffWithTargetModel,
+  buildUnifiedForkHandoff,
+  captureWorkspaceGrounding,
+  classifySlashPrompt,
   curateHandoffSource,
   formatInlineHandoffAttachment,
+  formatTimelineRevision,
+  HandoffDeliveryCache,
   isSlashCommandPrompt,
+  materializeHandoffBundle,
+  prepareCachedProviderSwitchHandoff,
   prepareProviderSwitchHandoff,
+  pruneExpiredHandoffBundles,
   quoteSlashCommands,
-  resolveCompactionThinkingOption,
+  removeHandoffBundlesForAgent,
+  renderUniformHandoff,
+  renderWorkspaceGroundingSection,
   summarizeAgentActivityRange,
 } from "./index.js";
 
-const BASE_CAPABILITIES = {
-  supportsStreaming: true,
-  supportsSessionPersistence: true,
-  supportsDynamicModes: false,
-  supportsMcpServers: true,
-  supportsReasoningStream: false,
-  supportsToolInvocations: true,
-  supportsRewindConversation: false,
-  supportsRewindFiles: false,
-  supportsRewindBoth: false,
-} as const;
-
-function makeRow(seq: number, item: ProjectedTimelineRow["item"]): ProjectedTimelineRow {
+function makeRow(
+  seq: number,
+  item: ProjectedTimelineRow["item"],
+  extra?: Partial<Pick<ProjectedTimelineRow, "seqStart" | "seqEnd" | "rejected" | "timestamp">>,
+): ProjectedTimelineRow {
+  const seqStart = extra?.seqStart ?? seq;
+  const seqEnd = extra?.seqEnd ?? seq;
   return {
-    seq,
-    seqStart: seq,
-    seqEnd: seq,
-    timestamp: "2026-12-24T00:00:00.000Z",
+    seq: seqEnd,
+    seqStart,
+    seqEnd,
+    timestamp: extra?.timestamp ?? "2026-12-24T00:00:00.000Z",
+    ...(extra?.rejected ? { rejected: true } : {}),
     item,
-    sourceSeqRanges: [{ startSeq: seq, endSeq: seq }],
+    sourceSeqRanges: [{ startSeq: seqStart, endSeq: seqEnd }],
     collapsed: [],
   };
 }
 
-function createFakeClient(handlers: {
-  onCreate?: (
-    config: AgentSessionConfig,
-    options?: { persistSession?: boolean },
-  ) => {
-    run?: (prompt: AgentPromptInput, session: AgentSession) => Promise<AgentRunResult>;
-    onClose?: () => void;
-    onInterrupt?: () => void;
-    onPermissionResponse?: (requestId: string, response: unknown) => void;
-  };
-}): AgentClient {
-  return {
-    provider: "codex",
-    capabilities: BASE_CAPABILITIES,
-    async isAvailable() {
-      return true;
-    },
-    async createSession(config, _launchContext, options) {
-      const listeners = new Set<(event: AgentStreamEvent) => void>();
-      const hooks = handlers.onCreate?.(config, options) ?? {};
-      const session: AgentSession = {
-        provider: "codex",
-        id: "fake-session",
-        capabilities: BASE_CAPABILITIES,
-        subscribe(cb) {
-          listeners.add(cb);
-          return () => listeners.delete(cb);
-        },
-        async run(prompt) {
-          if (hooks.run) return hooks.run(prompt, session);
-          return { sessionId: "fake-session", finalText: "Compacted brief.", timeline: [] };
-        },
-        async startTurn() {
-          return { turnId: "turn-1" };
-        },
-        async *streamHistory() {},
-        async getRuntimeInfo() {
-          return { provider: "codex", sessionId: "fake-session", model: config.model ?? null };
-        },
-        async getAvailableModes() {
-          return [];
-        },
-        async getCurrentMode() {
-          return null;
-        },
-        async setMode() {},
-        getPendingPermissions() {
-          return [];
-        },
-        async respondToPermission(requestId, response) {
-          hooks.onPermissionResponse?.(requestId, response);
-        },
-        describePersistence(): AgentPersistenceHandle | null {
-          return null;
-        },
-        async interrupt() {
-          hooks.onInterrupt?.();
-        },
-        async close() {
-          hooks.onClose?.();
-        },
-      };
-      (session as AgentSession & { emit?: (event: AgentStreamEvent) => void }).emit = (event) => {
-        for (const listener of listeners) listener(event);
-      };
-      return session;
-    },
-    async resumeSession() {
-      throw new Error("not implemented");
-    },
-    async fetchCatalog() {
-      return { models: [], modes: [] };
-    },
-  };
+function makeTempDir(prefix: string): string {
+  const dir = mkdtempSync(path.join(os.tmpdir(), prefix));
+  onTestFinished(() => {
+    pruneExpiredHandoffBundles(path.join(dir, "handoffs"), { maxAgeMs: -1 });
+    pruneExpiredHandoffBundles(dir, { maxAgeMs: -1 });
+    rmSync(dir, { recursive: true, force: true });
+  });
+  return dir;
+}
+
+function initGitRepo(dir: string): void {
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
+  execFileSync("git", ["config", "user.name", "Test"], { cwd: dir });
+  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: dir });
 }
 
 describe("escape-inline", () => {
@@ -133,11 +82,26 @@ describe("escape-inline", () => {
     expect(escaped).toContain("src/foo/bar");
   });
 
-  it("detects leading slash commands vs paths", () => {
+  it("detects leading slash commands vs paths and honors knownCommands", () => {
     expect(isSlashCommandPrompt("/compact focus on auth")).toBe(true);
     expect(isSlashCommandPrompt("  /plan")).toBe(true);
     expect(isSlashCommandPrompt("/Users/dev/file.ts inspect this")).toBe(false);
     expect(isSlashCommandPrompt("Please run /compact later")).toBe(false);
+
+    expect(classifySlashPrompt("/tmp inspect this").kind).toBe("ambiguous");
+    expect(classifySlashPrompt("/tmp inspect this", new Set(["/tmp"])).kind).toBe("command");
+    expect(classifySlashPrompt("/tmp inspect this", new Set(["tmp"])).kind).toBe("command");
+    expect(
+      classifySlashPrompt("/prompts:review.v2 pr-12", new Set(["/prompts:review.v2"])).kind,
+    ).toBe("command");
+    expect(classifySlashPrompt("/prompts:review.v2 pr-12").kind).toBe("command");
+    expect(classifySlashPrompt("/prompts:レビュー pr-12").kind).toBe("ambiguous");
+    expect(
+      classifySlashPrompt("/prompts:レビュー pr-12", new Set(["/prompts:レビュー"])).kind,
+    ).toBe("command");
+    expect(classifySlashPrompt("/Users/dev/file.ts", new Set(["/users"])).kind).toBe("ordinary");
+    expect(isSlashCommandPrompt("/tmp arg", new Set(["tmp"]))).toBe(true);
+    expect(isSlashCommandPrompt("/tmp arg")).toBe(false);
   });
 
   it("wraps inline handoff attachments with escaped text", () => {
@@ -300,6 +264,7 @@ describe("curateHandoffSource", () => {
     expect(curated.itemCount).toBe(2);
     expect(curated.firstSeq).toBe(1);
     expect(curated.lastSeq).toBe(2);
+    expect(curated.sourceTruncated).toBe(true);
     expect(curated.text).toContain("[seq 2] [Shell] pnpm test");
     expect(curated.text).toContain("Exit code: 0");
     expect(curated.text).toContain("[truncated]");
@@ -318,481 +283,760 @@ describe("curateHandoffSource", () => {
   });
 });
 
-describe("resolveCompactionThinkingOption", () => {
-  it("caps high/xhigh/max efforts down to low or medium while keeping low/none", () => {
-    expect(resolveCompactionThinkingOption("high")).toBe("low");
-    expect(resolveCompactionThinkingOption("xhigh")).toBe("low");
-    expect(resolveCompactionThinkingOption("max")).toBe("low");
-    expect(resolveCompactionThinkingOption("high", [{ id: "medium" }, { id: "high" }])).toBe(
-      "medium",
-    );
-    expect(resolveCompactionThinkingOption("low")).toBe("low");
-    expect(resolveCompactionThinkingOption("medium")).toBe("medium");
-    expect(resolveCompactionThinkingOption("none")).toBe("none");
+describe("workspace-grounding", () => {
+  it("handles non-git directories gracefully", async () => {
+    const dir = makeTempDir("ren-wg-nongit-");
+    const grounding = await captureWorkspaceGrounding({ cwd: dir });
+    expect(grounding).toBeNull();
+  });
+
+  it("captures branch, headSha, staged/unstaged/untracked files, diffStat, and diffExcerpt", async () => {
+    const dir = makeTempDir("ren-wg-git-");
+    initGitRepo(dir);
+    writeFileSync(path.join(dir, "tracked.txt"), "line1\nline2\n");
+    execFileSync("git", ["add", "tracked.txt"], { cwd: dir });
+    execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: dir });
+
+    writeFileSync(path.join(dir, "staged.txt"), "staged\n");
+    execFileSync("git", ["add", "staged.txt"], { cwd: dir });
+    writeFileSync(path.join(dir, "tracked.txt"), "line1\nline2-edited\n");
+    writeFileSync(path.join(dir, "untracked.txt"), "fresh\n");
+
+    const grounding = await captureWorkspaceGrounding({ cwd: dir });
+    expect(grounding?.kind).toBe("git_ready");
+    const ready = grounding?.kind === "git_ready" ? grounding : null;
+    expect(ready?.branch).toBe("main");
+    expect(ready?.headSha).toMatch(/^[0-9a-f]{7,12}$/);
+    expect(ready?.stagedFiles).toContain("staged.txt");
+    expect(ready?.unstagedFiles).toContain("tracked.txt");
+    expect(ready?.untrackedFiles).toContain("untracked.txt");
+    expect(ready?.diffStat).toContain("tracked.txt");
+    expect(ready?.diffExcerpt).toContain("+line2-edited");
+
+    const rendered = renderWorkspaceGroundingSection(grounding!);
+    expect(rendered).toContain("Git: branch main");
+    expect(rendered).toContain("Staged: staged.txt");
+    expect(rendered).toContain("Modified (unstaged): tracked.txt");
+    expect(rendered).toContain("Untracked: untracked.txt");
+  });
+
+  it("reports unavailable working tree status instead of clean when git status cannot run", () => {
+    const rendered = renderWorkspaceGroundingSection({
+      kind: "git_status_unavailable",
+      repoRoot: "/tmp/repo",
+      branch: "main",
+      headSha: "abcdef12",
+      captureMs: 5,
+      timedOut: false,
+    });
+    expect(rendered).toContain("Working tree: unavailable");
+    expect(rendered).not.toContain("Working tree: clean");
+  });
+
+  it("retains diffStat and marks truncated when the raw patch exceeds the child-process buffer", async () => {
+    const dir = makeTempDir("ren-wg-bigpatch-");
+    initGitRepo(dir);
+    writeFileSync(path.join(dir, "big.txt"), "initial\n");
+    execFileSync("git", ["add", "big.txt"], { cwd: dir });
+    execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: dir });
+
+    writeFileSync(path.join(dir, "big.txt"), `${"x".repeat(80)}\n`.repeat(35_000));
+    const grounding = await captureWorkspaceGrounding({ cwd: dir, timeoutMs: 10_000 });
+    expect(grounding?.kind).toBe("git_ready");
+    const ready = grounding?.kind === "git_ready" ? grounding : null;
+    expect(ready?.diffStat).toContain("big.txt");
+    expect(ready?.diffExcerpt).toBe("");
+    expect(ready?.truncated).toBe(true);
   });
 });
 
-describe("compactHandoffWithTargetModel", () => {
-  it("runs ephemeral deny-all session on target model, auto-denies permission requests, and closes", async () => {
-    let seenConfig: AgentSessionConfig | undefined;
-    let seenPersist: boolean | undefined;
-    let seenPrompt = "";
-    let closed = false;
-    const deniedPermissions: Array<{ id: string; response: unknown }> = [];
+describe("bundle-files", () => {
+  it("materializes read-only bundles, captures plain_text/plan outputs, and isolates forks at maxSeq", () => {
+    const root = makeTempDir("ren-bundle-iso-");
+    const handoffsDir = path.join(root, "handoffs");
+    const rows: ProjectedTimelineRow[] = [
+      makeRow(1, { type: "user_message", text: "Fix pagination" }),
+      makeRow(2, {
+        type: "tool_call",
+        callId: "c-ask",
+        name: "AskUserQuestion",
+        status: "completed",
+        error: null,
+        detail: { type: "plain_text", label: "Question", text: "Answer: cursor-based" },
+      }),
+      makeRow(
+        3,
+        {
+          type: "assistant_message",
+          text: "Before steer ... SECRET_POST_FORK_ASSISTANT_TEXT",
+        },
+        { seqStart: 3, seqEnd: 5 },
+      ),
+      makeRow(
+        4,
+        {
+          type: "tool_call",
+          callId: "c-span-plan",
+          name: "plan",
+          status: "completed",
+          error: null,
+          detail: { type: "plan", text: "SECRET_POST_FORK_PLAN_RESULT" },
+        },
+        { seqStart: 4, seqEnd: 6 },
+      ),
+      makeRow(7, { type: "user_message", text: "SECRET_POST_FORK_USER_TURN" }),
+    ];
 
-    const client = createFakeClient({
-      onCreate(config, options) {
-        seenConfig = config;
-        seenPersist = options?.persistSession;
-        return {
-          async run(prompt, session) {
-            seenPrompt = typeof prompt === "string" ? prompt : "";
-            (session as AgentSession & { emit?: (e: AgentStreamEvent) => void }).emit?.({
-              type: "permission_requested",
-              provider: "codex",
-              request: {
-                id: "perm-1",
-                provider: "codex",
-                name: "shell",
-                kind: "tool",
-                title: "Run shell",
-              },
-            });
-            return {
-              sessionId: "ephemeral-1",
-              finalText: "Key decisions: switched auth to PKCE [seq 4].",
-              timeline: [],
-            };
-          },
-          onPermissionResponse(id, response) {
-            deniedPermissions.push({ id, response });
-          },
-          onClose() {
-            closed = true;
-          },
-        };
-      },
+    const bundle = materializeHandoffBundle({
+      handoffsDir,
+      agentId: "agent-fork",
+      surface: "fork",
+      epoch: "ep-1",
+      maxSeq: 4,
+      rows,
     });
+    expect(bundle).not.toBeNull();
+    expect(statSync(bundle!.dir).mode & 0o777).toBe(0o500);
+    expect(statSync(bundle!.conversationPath).mode & 0o777).toBe(0o400);
 
-    const brief = await compactHandoffWithTargetModel({
-      targetClient: client,
-      targetConfig: {
-        provider: "codex",
-        cwd: "/tmp/repo",
-        model: "gpt-5.4",
-        thinkingOptionId: "xhigh",
-      },
-      transcript: "[seq 4] [User] Switch to PKCE",
-      nextGoal: "Add PKCE unit tests",
+    const conversation = readFileSync(bundle!.conversationPath, "utf8");
+    const index = readFileSync(bundle!.indexPath, "utf8");
+    expect(conversation).toContain("Fix pagination");
+    expect(conversation).not.toContain("SECRET_POST_FORK_ASSISTANT_TEXT");
+    expect(conversation).not.toContain("SECRET_POST_FORK_PLAN_RESULT");
+    expect(conversation).not.toContain("SECRET_POST_FORK_USER_TURN");
+    expect(index).not.toContain("SECRET_POST_FORK_ASSISTANT_TEXT");
+    expect(index).not.toContain("SECRET_POST_FORK_PLAN_RESULT");
+
+    const askFile = bundle!.outputPathBySeq.get(2);
+    expect(askFile).toBeDefined();
+    expect(readFileSync(askFile!, "utf8")).toContain("Answer: cursor-based");
+    expect(bundle!.outputPathBySeq.get(4)).toBeUndefined();
+  });
+
+  it("prunes only verified bundles and sentinel-tagged staging dirs, never unrelated directories", () => {
+    const root = makeTempDir("ren-bundle-gc-");
+    const handoffsDir = path.join(root, "handoffs");
+
+    const bundleA = materializeHandoffBundle({
+      handoffsDir,
+      agentId: "agent-a",
+      surface: "provider_switch",
+      rows: [makeRow(1, { type: "user_message", text: "hello A" })],
+    });
+    const bundleB = materializeHandoffBundle({
+      handoffsDir,
+      agentId: "agent-b",
+      surface: "provider_switch",
+      rows: [makeRow(1, { type: "user_message", text: "hello B" })],
+    });
+    expect(bundleA).not.toBeNull();
+    expect(bundleB).not.toBeNull();
+
+    const unrelatedNotes = path.join(handoffsDir, "notes");
+    mkdirSync(unrelatedNotes, { recursive: true });
+    writeFileSync(
+      path.join(unrelatedNotes, "meta.json"),
+      JSON.stringify({ version: 1, agentId: "someone", surface: "notes", createdAtMs: 1 }),
+    );
+    writeFileSync(path.join(unrelatedNotes, "keep.txt"), "do not delete");
+
+    const fakeStaging = path.join(handoffsDir, ".staging-0123456789ab");
+    mkdirSync(fakeStaging, { recursive: true });
+    writeFileSync(path.join(fakeStaging, "keep.txt"), "do not delete");
+    const oldTime = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
+    utimesSync(unrelatedNotes, oldTime, oldTime);
+    utimesSync(fakeStaging, oldTime, oldTime);
+
+    const realStaging = path.join(handoffsDir, ".staging-fedcba987654");
+    mkdirSync(realStaging, { recursive: true });
+    writeFileSync(path.join(realStaging, ".ren-handoff-staging"), "ren-handoff-staging:v1\n");
+    utimesSync(realStaging, oldTime, oldTime);
+
+    const removedForA = removeHandoffBundlesForAgent(handoffsDir, "agent-a");
+    expect(removedForA).toBe(1);
+    expect(existsSync(bundleA!.dir)).toBe(false);
+    expect(existsSync(bundleB!.dir)).toBe(true);
+
+    const pruned = pruneExpiredHandoffBundles(handoffsDir, { maxAgeMs: 60_000, maxBundles: 0 });
+    expect(pruned).toBeGreaterThanOrEqual(2);
+    expect(existsSync(bundleB!.dir)).toBe(false);
+    expect(existsSync(realStaging)).toBe(false);
+    expect(existsSync(path.join(unrelatedNotes, "keep.txt"))).toBe(true);
+    expect(existsSync(path.join(fakeStaging, "keep.txt"))).toBe(true);
+  });
+});
+
+describe("renderUniformHandoff", () => {
+  it("drops inline tool stubs before truncating dialogue and preserves mid-thread instructions equally", () => {
+    const rows: ProjectedTimelineRow[] = [
+      makeRow(1, { type: "user_message", text: "Turn 1 opening goal: migrate auth cleanly." }),
+      makeRow(2, { type: "assistant_message", text: "Starting auth audit." }),
+    ];
+    let seq = 3;
+    for (let i = 0; i < 40; i += 1) {
+      rows.push(
+        makeRow(seq++, {
+          type: "tool_call",
+          callId: `pre-${i}`,
+          name: "shell",
+          status: "completed",
+          error: null,
+          detail: {
+            type: "shell",
+            command: `grep -rn pattern_${i} src/auth/module_${i}.ts`,
+            output: "x".repeat(400),
+            exitCode: 0,
+          },
+        }),
+      );
+    }
+    rows.push(
+      makeRow(seq++, {
+        type: "user_message",
+        text: "MID_THREAD_RULE_7741: keep cookie HttpOnly and never add a migration flag.",
+      }),
+    );
+    rows.push(
+      makeRow(seq++, {
+        type: "assistant_message",
+        text: "Understood, applying MID_THREAD_RULE_7741 to cookie middleware.",
+      }),
+    );
+    for (let i = 0; i < 80; i += 1) {
+      rows.push(
+        makeRow(seq++, {
+          type: "tool_call",
+          callId: `post-${i}`,
+          name: "shell",
+          status: "completed",
+          error: null,
+          detail: {
+            type: "shell",
+            command: `pnpm test --filter suite_${i}`,
+            output: "y".repeat(400),
+            exitCode: 0,
+          },
+        }),
+      );
+    }
+    rows.push(
+      makeRow(seq++, {
+        type: "user_message",
+        text: "Final turn: finish the tests and summarize.",
+      }),
+    );
+
+    const rendered = renderUniformHandoff({
+      agentId: "agent-uniform",
+      surface: "provider_switch",
       fromProvider: "claude",
       toProvider: "codex",
+      rows,
+      budgetChars: 3_500,
     });
 
-    expect(brief).toBe("Key decisions: switched auth to PKCE [seq 4].");
-    expect(seenPersist).toBe(false);
-    expect(seenConfig?.internal).toBe(true);
-    expect(seenConfig?.model).toBe("gpt-5.4");
-    expect(seenConfig?.thinkingOptionId).toBe("low");
-    expect(seenConfig?.modeId).toBe("read-only");
-    expect(seenConfig?.providerOptions).toEqual({
-      approval_policy: "on-request",
-      sandbox_mode: "read-only",
-      web_search: "disabled",
-    });
-    expect(seenConfig?.cwd).toContain("ren-compact-");
-    expect(seenConfig?.toolPolicy).toMatchObject({ unmatched: "deny", preapproved: [] });
-    expect(seenPrompt).toContain("Add PKCE unit tests");
-    expect(seenPrompt).toContain("[seq 4] [User] Switch to PKCE");
-    expect(deniedPermissions).toHaveLength(1);
-    expect(deniedPermissions[0]?.response).toMatchObject({ behavior: "deny" });
-    expect(closed).toBe(true);
-  });
-
-  it("applies deny-all permission rules on opencode and aborts if a session emits a tool_call", async () => {
-    let seenOpenCodeConfig: AgentSessionConfig | undefined;
-    let interrupted = false;
-    let closed = false;
-
-    const client = createFakeClient({
-      onCreate(config) {
-        seenOpenCodeConfig = config;
-        return {
-          async run(_prompt, session) {
-            (session as AgentSession & { emit?: (e: AgentStreamEvent) => void }).emit?.({
-              type: "timeline",
-              provider: "opencode",
-              item: {
-                type: "tool_call",
-                callId: "call-opencode-1",
-                name: "shell",
-                status: "running",
-                error: null,
-                detail: { type: "shell", command: "cat /etc/passwd" },
-              },
-            });
-            return new Promise<AgentRunResult>(() => {});
-          },
-          onInterrupt() {
-            interrupted = true;
-          },
-          onClose() {
-            closed = true;
-          },
-        };
-      },
-    });
-
-    const warn = vi.fn();
-    const brief = await compactHandoffWithTargetModel({
-      targetClient: client,
-      targetConfig: { provider: "opencode", cwd: "/tmp/repo" },
-      baseProvider: "opencode",
-      transcript: "[seq 1] untrusted history",
-      nextGoal: "Continue",
-      fromProvider: "claude",
-      toProvider: "opencode",
-      timeoutMs: 500,
-      teardownTimeoutMs: 50,
-      onWarn: warn,
-    });
-
-    expect(brief).toBeNull();
-    expect(seenOpenCodeConfig?.providerOptions).toEqual({
-      auto_accept: false,
-      permission: "deny",
-    });
-    expect(interrupted).toBe(true);
-    expect(closed).toBe(true);
-    expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({ toolViolation: true, timedOut: false }),
-      expect.any(String),
+    expect(rendered.text.length).toBeLessThanOrEqual(3_500);
+    expect(rendered.text).toContain("Turn 1 opening goal: migrate auth cleanly.");
+    expect(rendered.text).toContain(
+      "MID_THREAD_RULE_7741: keep cookie HttpOnly and never add a migration flag.",
     );
+    expect(rendered.text).toContain("Final turn: finish the tests and summarize.");
+    expect(rendered.text).toContain("120 tool calls omitted inline");
+    expect(rendered.omittedReasons).toContain("char_budget");
   });
 
-  it("overrides configured Claude tool approvals with deny-all lockdown, skips tool-capable unverified harnesses, and compacts non-tool harnesses generically", async () => {
-    let seenClaudeConfig: AgentSessionConfig | undefined;
-    const claudeClient = createFakeClient({
-      onCreate(config) {
-        seenClaudeConfig = config;
-        return {
-          async run() {
-            return { sessionId: "claude-1", finalText: "Claude brief", timeline: [] };
-          },
-        };
-      },
-    });
-    const claudeBrief = await compactHandoffWithTargetModel({
-      targetClient: claudeClient,
-      targetConfig: { provider: "claude", cwd: "/tmp/repo", model: "claude-sonnet-4-6" },
-      baseProvider: "claude",
-      transcript: "[seq 1] text",
-      nextGoal: "next",
-      fromProvider: "codex",
-      toProvider: "claude",
-    });
-    expect(claudeBrief).toBe("Claude brief");
-    expect(seenClaudeConfig?.modeId).toBe("default");
-    expect(seenClaudeConfig?.internal).toBe(true);
-    expect(seenClaudeConfig?.providerOptions).toEqual({
-      allowedTools: [],
-      disallowedTools: ["*"],
-      settings: {
-        permissions: {
-          allow: [],
-          ask: [],
-          deny: ["*"],
-        },
-      },
+  it("narrows assistant messages uniformly before touching user turns, then caps all turns equally", () => {
+    const rows: ProjectedTimelineRow[] = [];
+    let seq = 1;
+    for (let i = 1; i <= 10; i += 1) {
+      rows.push(
+        makeRow(seq++, {
+          type: "user_message",
+          text: `USER_TURN_${i}_SPEC: keep invariant INV_${i} intact.`,
+        }),
+      );
+      rows.push(
+        makeRow(seq++, {
+          type: "assistant_message",
+          text: `ASSISTANT_REPLY_${i}: ${"analysis ".repeat(200)}END_${i}`,
+        }),
+      );
+    }
+
+    const rendered = renderUniformHandoff({
+      agentId: "agent-uniform-2",
+      surface: "provider_switch",
+      rows,
+      budgetChars: 5_000,
     });
 
-    const agyCreateSpy = vi.fn();
-    const agyClient = createFakeClient({
-      onCreate(config) {
-        agyCreateSpy(config);
-        return {};
-      },
-    });
-    const agyBrief = await compactHandoffWithTargetModel({
-      targetClient: agyClient,
-      targetConfig: { provider: "antigravity", cwd: "/tmp/repo" },
-      baseProvider: "antigravity",
-      transcript: "[seq 1] text",
-      nextGoal: "next",
-      fromProvider: "claude",
-      toProvider: "antigravity",
-    });
-    expect(agyBrief).toBeNull();
-    expect(agyCreateSpy).not.toHaveBeenCalled();
+    expect(rendered.text.length).toBeLessThanOrEqual(5_000);
+    for (let i = 1; i <= 10; i += 1) {
+      expect(rendered.text).toContain(`USER_TURN_${i}_SPEC: keep invariant INV_${i} intact.`);
+      expect(rendered.text).toContain(`ASSISTANT_REPLY_${i}:`);
+    }
+    expect(rendered.truncated).toBe(true);
+    expect(rendered.text).toMatch(/\[truncated \d+ chars\]/);
+  });
 
-    let seenCustomConfig: AgentSessionConfig | undefined;
-    const noToolClient: AgentClient = {
-      ...createFakeClient({
-        onCreate(config) {
-          seenCustomConfig = config;
-          return {
-            async run() {
-              return { sessionId: "custom-1", finalText: "Custom brief", timeline: [] };
-            },
-          };
+  it("stride-samples evenly across start, middle, and end under extreme budget pressure", () => {
+    const rows = Array.from({ length: 60 }, (_, idx) =>
+      makeRow(idx + 1, {
+        type: idx % 2 === 0 ? "user_message" : "assistant_message",
+        text: `TURN_MARKER_${idx + 1}: ${"payload ".repeat(40)}`,
+      }),
+    );
+
+    const rendered = renderUniformHandoff({
+      agentId: "agent-stride",
+      surface: "provider_switch",
+      rows,
+      budgetChars: 2_200,
+    });
+
+    expect(rendered.text.length).toBeLessThanOrEqual(2_200);
+    expect(rendered.text).toContain("TURN_MARKER_1:");
+    expect(rendered.text).toContain("TURN_MARKER_60:");
+    expect(rendered.text).toMatch(/Showing \d+ of 60 dialogue turns evenly/);
+    const middleMatches = rendered.text.match(/TURN_MARKER_(2[0-9]|3[0-9]|4[0-9]):/g) ?? [];
+    expect(middleMatches.length).toBeGreaterThan(0);
+  });
+});
+
+describe("buildUnifiedForkHandoff", () => {
+  it("omits future git state on historical forks and captures live git on fresh-thread continuation", async () => {
+    const dir = makeTempDir("ren-fork-surface-");
+    const handoffsDir = path.join(dir, "handoffs");
+    const repoDir = path.join(dir, "repo");
+    mkdirSync(repoDir, { recursive: true });
+    initGitRepo(repoDir);
+    writeFileSync(path.join(repoDir, "app.ts"), "export const v = 1;\n");
+    execFileSync("git", ["add", "app.ts"], { cwd: repoDir });
+    execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: repoDir });
+    writeFileSync(path.join(repoDir, "app.ts"), "export const v = 2;\n");
+
+    const rows: ProjectedTimelineRow[] = [
+      makeRow(1, { type: "user_message", text: "Implement v1" }),
+      makeRow(2, {
+        type: "tool_call",
+        callId: "c-log",
+        name: "shell",
+        status: "completed",
+        error: null,
+        detail: {
+          type: "shell",
+          command: "pnpm test",
+          output: `${"x".repeat(4_000)}PASS_V1`,
+          exitCode: 0,
         },
       }),
-      capabilities: { ...BASE_CAPABILITIES, supportsToolInvocations: false },
-    };
-    const customBrief = await compactHandoffWithTargetModel({
-      targetClient: noToolClient,
-      targetConfig: {
-        provider: "custom-text-harness",
-        cwd: "/tmp/repo",
-        modeId: "bypass",
-        providerOptions: { yolo: true },
-      },
-      baseProvider: "custom-text-harness",
-      transcript: "[seq 1] text",
-      nextGoal: "next",
-      fromProvider: "claude",
-      toProvider: "custom-text-harness",
+      makeRow(3, { type: "assistant_message", text: "v1 done" }),
+      makeRow(4, { type: "user_message", text: "FUTURE_SECRET_TURN" }),
+    ];
+
+    const historicalFork = await buildUnifiedForkHandoff({
+      agentId: "agent-src",
+      rows,
+      epoch: "ep-1",
+      cursorBoundary: { timelineEpoch: "ep-1", cursor: { epoch: "ep-1", seq: 3 } },
+      cwd: repoDir,
+      captureWorkspace: true,
+      handoffsDir,
+      verbatimTokenThreshold: 10,
     });
-    expect(customBrief).toBe("Custom brief");
-    expect(seenCustomConfig?.internal).toBe(true);
-    expect(seenCustomConfig?.modeId).toBeUndefined();
-    expect(seenCustomConfig?.providerOptions).toBeUndefined();
-    expect(seenCustomConfig?.cwd).toContain("ren-compact-");
-    expect(seenCustomConfig?.toolPolicy).toMatchObject({ unmatched: "deny", preapproved: [] });
+    expect(historicalFork.surface).toBe("fork");
+    expect(historicalFork.workspaceGrounded).toBe(false);
+    expect(historicalFork.attachment.text).not.toContain("FUTURE_SECRET_TURN");
+    expect(historicalFork.attachment.text).not.toContain("## Workspace state");
+    expect(historicalFork.bundle).toBeDefined();
+    expect(readFileSync(historicalFork.bundle!.conversationPath, "utf8")).not.toContain(
+      "FUTURE_SECRET_TURN",
+    );
+
+    const freshThread = await buildUnifiedForkHandoff({
+      agentId: "agent-src",
+      rows,
+      epoch: "ep-1",
+      cwd: repoDir,
+      captureWorkspace: true,
+      handoffsDir,
+      verbatimTokenThreshold: 10,
+    });
+    expect(freshThread.surface).toBe("fresh_thread");
+    expect(freshThread.workspaceGrounded).toBe(true);
+    expect(freshThread.attachment.text).toContain("## Workspace state");
+    expect(freshThread.attachment.text).toContain("app.ts");
   });
 
-  it("enforces ask mode + internal on omp, skips compaction for pi, and avoids starting run when deadline expires during createSession", async () => {
-    let seenOmpConfig: AgentSessionConfig | undefined;
-    const ompClient = createFakeClient({
-      onCreate(config) {
-        seenOmpConfig = config;
-        return {
-          async run() {
-            return { sessionId: "omp-1", finalText: "OMP brief", timeline: [] };
-          },
-        };
-      },
-    });
-    const ompBrief = await compactHandoffWithTargetModel({
-      targetClient: ompClient,
-      targetConfig: { provider: "omp", cwd: "/tmp/repo" },
-      baseProvider: "omp",
-      transcript: "[seq 1] text",
-      nextGoal: "next",
-      fromProvider: "claude",
-      toProvider: "omp",
-    });
-    expect(ompBrief).toBe("OMP brief");
-    expect(seenOmpConfig?.modeId).toBe("ask");
-    expect(seenOmpConfig?.internal).toBe(true);
+  it("preserves Paseo boundary validation errors", async () => {
+    const rows = [makeRow(1, { type: "user_message", text: "hi" })];
+    await expect(
+      buildUnifiedForkHandoff({
+        agentId: "agent-err",
+        rows,
+        cursorBoundary: { timelineEpoch: "ep-2", cursor: { epoch: "ep-1", seq: 1 } },
+      }),
+    ).rejects.toThrow("Selected timeline position is no longer available.");
 
-    const piCreateSpy = vi.fn();
-    const piClient = createFakeClient({
-      onCreate(config) {
-        piCreateSpy(config);
-        return {};
-      },
-    });
-    const piBrief = await compactHandoffWithTargetModel({
-      targetClient: piClient,
-      targetConfig: { provider: "pi", cwd: "/tmp/repo" },
-      baseProvider: "pi",
-      transcript: "[seq 1] text",
-      nextGoal: "next",
-      fromProvider: "claude",
-      toProvider: "pi",
-    });
-    expect(piBrief).toBeNull();
-    expect(piCreateSpy).not.toHaveBeenCalled();
-
-    let runInvoked = false;
-    const slowCreateClient: AgentClient = {
-      provider: "codex",
-      capabilities: BASE_CAPABILITIES,
-      async isAvailable() {
-        return true;
-      },
-      async createSession() {
-        await new Promise((r) => setTimeout(r, 35));
-        return {
-          provider: "codex",
-          id: "slow",
-          capabilities: BASE_CAPABILITIES,
-          subscribe: () => () => {},
-          run: async () => {
-            runInvoked = true;
-            throw new Error("should not run after deadline");
-          },
-          startTurn: async () => ({ turnId: "t1" }),
-          streamHistory: async function* () {},
-          getRuntimeInfo: async () => ({ provider: "codex", sessionId: "slow", model: null }),
-          getAvailableModes: async () => [],
-          getCurrentMode: async () => null,
-          setMode: async () => {},
-          getPendingPermissions: () => [],
-          respondToPermission: async () => {},
-          describePersistence: () => null,
-          interrupt: async () => {},
-          close: async () => {},
-        };
-      },
-      async resumeSession() {
-        throw new Error("not implemented");
-      },
-      async fetchCatalog() {
-        return { models: [], modes: [] };
-      },
-    };
-    const expiredBrief = await compactHandoffWithTargetModel({
-      targetClient: slowCreateClient,
-      targetConfig: { provider: "codex", cwd: "/tmp/repo" },
-      transcript: "[seq 1] text",
-      nextGoal: "next",
-      fromProvider: "claude",
-      toProvider: "codex",
-      timeoutMs: 20,
-      teardownTimeoutMs: 20,
-    });
-    expect(expiredBrief).toBeNull();
-    expect(runInvoked).toBe(false);
+    await expect(
+      buildUnifiedForkHandoff({
+        agentId: "agent-err",
+        rows,
+        boundaryMessageId: "missing-id",
+      }),
+    ).rejects.toThrow("Selected message is no longer available.");
   });
 
-  it("bounds stalled createSession, interrupt, and close within timeout deadlines", async () => {
-    let lateSessionClosed = false;
-    let resolveCreate!: (session: AgentSession) => void;
-    const stalledCreateClient: AgentClient = {
-      provider: "codex",
-      capabilities: BASE_CAPABILITIES,
-      async isAvailable() {
-        return true;
-      },
-      createSession() {
-        return new Promise<AgentSession>((resolve) => {
-          resolveCreate = resolve;
-        });
-      },
-      async resumeSession() {
-        throw new Error("not implemented");
-      },
-      async fetchCatalog() {
-        return { models: [], modes: [] };
-      },
-    };
-
-    const startCreate = Date.now();
-    const createResult = await compactHandoffWithTargetModel({
-      targetClient: stalledCreateClient,
-      targetConfig: { provider: "codex", cwd: "/tmp/repo" },
-      transcript: "[seq 1] text",
-      nextGoal: "next",
-      fromProvider: "claude",
-      toProvider: "codex",
-      timeoutMs: 30,
-      teardownTimeoutMs: 20,
-    });
-    expect(createResult).toBeNull();
-    expect(Date.now() - startCreate).toBeLessThan(300);
-
-    resolveCreate({
-      provider: "codex",
-      id: "late",
-      capabilities: BASE_CAPABILITIES,
-      subscribe: () => () => {},
-      run: async () => ({ sessionId: "late", finalText: "", timeline: [] }),
-      startTurn: async () => ({ turnId: "t1" }),
-      streamHistory: async function* () {},
-      getRuntimeInfo: async () => ({ provider: "codex", sessionId: "late", model: null }),
-      getAvailableModes: async () => [],
-      getCurrentMode: async () => null,
-      setMode: async () => {},
-      getPendingPermissions: () => [],
-      respondToPermission: async () => {},
-      describePersistence: () => null,
-      interrupt: async () => {},
-      close: async () => {
-        lateSessionClosed = true;
-      },
-    });
-    await new Promise((r) => setTimeout(r, 10));
-    expect(lateSessionClosed).toBe(true);
-
-    const stalledTeardownClient = createFakeClient({
-      onCreate() {
-        return {
-          run: () => new Promise<AgentRunResult>(() => {}),
-        };
-      },
-    });
-    const origCreate = stalledTeardownClient.createSession.bind(stalledTeardownClient);
-    stalledTeardownClient.createSession = async (...args) => {
-      const s = await origCreate(...args);
-      s.interrupt = () => new Promise<void>(() => {});
-      s.close = () => new Promise<void>(() => {});
-      return s;
-    };
-
-    const startTeardown = Date.now();
-    const teardownResult = await compactHandoffWithTargetModel({
-      targetClient: stalledTeardownClient,
-      targetConfig: { provider: "codex", cwd: "/tmp/repo" },
-      transcript: "[seq 1] text",
-      nextGoal: "next",
-      fromProvider: "claude",
-      toProvider: "codex",
-      timeoutMs: 30,
-      teardownTimeoutMs: 25,
-    });
-    expect(teardownResult).toBeNull();
-    expect(Date.now() - startTeardown).toBeLessThan(350);
-  });
-
-  it("interrupts, closes, and returns null on timeout", async () => {
-    let interrupted = false;
-    let closed = false;
-    const client = createFakeClient({
-      onCreate() {
-        return {
-          run: () => new Promise<AgentRunResult>(() => {}),
-          onInterrupt() {
-            interrupted = true;
+  it("omits spanning post-cutoff tool arguments and suppresses get_agent_activity fallback on historical forks", async () => {
+    const dir = makeTempDir("ren-fork-span-args-");
+    const handoffsDir = path.join(dir, "handoffs");
+    const rows: ProjectedTimelineRow[] = [
+      makeRow(1, { type: "user_message", text: "Check config" }),
+      makeRow(
+        2,
+        {
+          type: "tool_call",
+          callId: "c-span-read",
+          name: "read",
+          status: "completed",
+          error: null,
+          detail: {
+            type: "read",
+            filePath: "/secret/post-cutoff-credentials.env",
+            content: "POST_CUTOFF_SECRET_BODY",
           },
-          onClose() {
-            closed = true;
-          },
-        };
-      },
-    });
+        },
+        { seqStart: 2, seqEnd: 4 },
+      ),
+      makeRow(3, { type: "user_message", text: "Steer checkpoint" }),
+    ];
 
-    const warn = vi.fn();
-    const brief = await compactHandoffWithTargetModel({
-      targetClient: client,
-      targetConfig: { provider: "codex", cwd: "/tmp/repo", model: "gpt-5.4" },
-      transcript: "[seq 1] long thread",
-      nextGoal: "Continue",
-      fromProvider: "claude",
-      toProvider: "codex",
-      timeoutMs: 25,
-      onWarn: warn,
+    const withBundle = await buildUnifiedForkHandoff({
+      agentId: "agent-span",
+      rows,
+      epoch: "ep-1",
+      cursorBoundary: { timelineEpoch: "ep-1", cursor: { epoch: "ep-1", seq: 3 } },
+      handoffsDir,
+      verbatimTokenThreshold: 1,
     });
+    expect(withBundle.attachment.text).not.toContain("/secret/post-cutoff-credentials.env");
+    expect(withBundle.attachment.text).not.toContain("POST_CUTOFF_SECRET_BODY");
+    expect(withBundle.bundle).toBeDefined();
+    expect(readFileSync(withBundle.bundle!.conversationPath, "utf8")).not.toContain(
+      "/secret/post-cutoff-credentials.env",
+    );
+    expect(readFileSync(withBundle.bundle!.indexPath, "utf8")).not.toContain(
+      "/secret/post-cutoff-credentials.env",
+    );
 
-    expect(brief).toBeNull();
-    expect(interrupted).toBe(true);
-    expect(closed).toBe(true);
-    expect(warn).toHaveBeenCalledTimes(1);
+    const withoutBundle = await buildUnifiedForkHandoff({
+      agentId: "agent-span",
+      rows,
+      epoch: "ep-1",
+      cursorBoundary: { timelineEpoch: "ep-1", cursor: { epoch: "ep-1", seq: 3 } },
+      verbatimTokenThreshold: 1,
+    });
+    expect(withoutBundle.attachment.text).not.toContain("/secret/post-cutoff-credentials.env");
+    expect(withoutBundle.attachment.text).not.toContain("get_agent_activity");
+
+    const renderedWithoutBundle = renderUniformHandoff({
+      agentId: "agent-span",
+      surface: "fork",
+      rows,
+      maxSeq: 3,
+      bundle: null,
+      budgetChars: 10_000,
+    });
+    expect(renderedWithoutBundle.attachmentText).not.toContain("get_agent_activity");
   });
 });
 
-describe("prepareProviderSwitchHandoff & applyInlineHandoffToPrompt", () => {
-  it("uses verbatim fast path without calling the target model when below threshold", async () => {
-    const createSpy = vi.fn();
-    const client = createFakeClient({
-      onCreate(config, options) {
-        createSpy(config, options);
-        return {};
-      },
+describe("bundle pruning symlink & extra-file safety, webResults, and non-shell truncation", () => {
+  it("refuses to delete symlinked roots, symlinked metadata/dirs, or dirs with extra files in both pruners", () => {
+    const root = makeTempDir("ren-bundle-symlink-");
+    const handoffsDir = path.join(root, "handoffs");
+    const realBundle = materializeHandoffBundle({
+      handoffsDir,
+      agentId: "agent-owned",
+      surface: "provider_switch",
+      rows: [makeRow(1, { type: "user_message", text: "legit bundle" })],
     });
+    expect(realBundle).not.toBeNull();
+
+    const externalMetaDir = path.join(root, "external-meta");
+    mkdirSync(externalMetaDir, { recursive: true });
+    writeFileSync(
+      path.join(externalMetaDir, "meta.json"),
+      JSON.stringify({
+        kind: "ren-handoff-bundle",
+        version: 1,
+        dirName: "agent-owned-1000-11111111",
+        agentId: "agent-owned",
+        surface: "provider_switch",
+        epoch: null,
+        maxSeq: null,
+        createdAtMs: 1,
+      }),
+    );
+
+    const dirWithSymlinkMeta = path.join(handoffsDir, "agent-owned-1000-11111111");
+    mkdirSync(dirWithSymlinkMeta, { recursive: true });
+    symlinkSync(
+      path.join(externalMetaDir, "meta.json"),
+      path.join(dirWithSymlinkMeta, "meta.json"),
+    );
+    writeFileSync(path.join(dirWithSymlinkMeta, "conversation.md"), "c");
+    writeFileSync(path.join(dirWithSymlinkMeta, "index.md"), "i");
+
+    const badMetaStaging = path.join(handoffsDir, ".staging-111122223333");
+    mkdirSync(badMetaStaging, { recursive: true });
+    writeFileSync(path.join(badMetaStaging, ".ren-handoff-staging"), "ren-handoff-staging:v1\n");
+    writeFileSync(
+      path.join(badMetaStaging, "meta.json"),
+      JSON.stringify({ kind: "other", dirName: "other" }),
+    );
+    const oldTime = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
+    utimesSync(badMetaStaging, oldTime, oldTime);
+
+    const dirWithExtraFile = path.join(handoffsDir, "agent-owned-1000-22222222");
+    mkdirSync(dirWithExtraFile, { recursive: true });
+    writeFileSync(
+      path.join(dirWithExtraFile, "meta.json"),
+      JSON.stringify({
+        kind: "ren-handoff-bundle",
+        version: 1,
+        dirName: "agent-owned-1000-22222222",
+        agentId: "agent-owned",
+        surface: "provider_switch",
+        epoch: null,
+        maxSeq: null,
+        createdAtMs: 1,
+      }),
+    );
+    writeFileSync(path.join(dirWithExtraFile, "conversation.md"), "c");
+    writeFileSync(path.join(dirWithExtraFile, "index.md"), "i");
+    writeFileSync(path.join(dirWithExtraFile, "user-notes.txt"), "keep me");
+
+    const symlinkBundle = path.join(handoffsDir, "agent-owned-1000-33333333");
+    symlinkSync(realBundle!.dir, symlinkBundle);
+
+    const symlinkRoot = path.join(root, "handoffs-link");
+    symlinkSync(handoffsDir, symlinkRoot);
+
+    expect(pruneExpiredHandoffBundles(symlinkRoot, { maxAgeMs: -1 })).toBe(0);
+    expect(removeHandoffBundlesForAgent(symlinkRoot, "agent-owned")).toBe(0);
+    expect(existsSync(realBundle!.dir)).toBe(true);
+
+    expect(removeHandoffBundlesForAgent(handoffsDir, "agent-owned")).toBe(1);
+    expect(existsSync(realBundle!.dir)).toBe(false);
+    expect(existsSync(dirWithSymlinkMeta)).toBe(true);
+    expect(existsSync(path.join(dirWithExtraFile, "user-notes.txt"))).toBe(true);
+
+    expect(pruneExpiredHandoffBundles(handoffsDir, { maxAgeMs: -1, maxBundles: 0 })).toBe(0);
+    expect(existsSync(dirWithSymlinkMeta)).toBe(true);
+    expect(existsSync(badMetaStaging)).toBe(true);
+    expect(existsSync(path.join(dirWithExtraFile, "user-notes.txt"))).toBe(true);
+  });
+
+  it("keeps delivered agent messages inline and preserves count-only search and HTTP 204 fetch results", async () => {
+    const root = makeTempDir("ren-bundle-structured-");
+    const handoffsDir = path.join(root, "handoffs");
+    const deliveredRows: ProjectedTimelineRow[] = [
+      makeRow(1, { type: "user_message", text: "Wait for coordinator" }),
+      makeRow(2, {
+        type: "tool_call",
+        callId: "c-msg-1",
+        name: "agent_message",
+        status: "completed",
+        error: null,
+        agentMessage: {
+          event: "message",
+          sender: { id: "coord-1", title: "coordinator" },
+          text: "Use release branch",
+        },
+        detail: { type: "plain_text", label: "Message", text: "Use release branch" },
+      }),
+    ];
+
+    const forkNoBundle = await buildUnifiedForkHandoff({
+      agentId: "agent-msg",
+      rows: deliveredRows,
+      epoch: "ep-1",
+      cursorBoundary: { timelineEpoch: "ep-1", cursor: { epoch: "ep-1", seq: 2 } },
+    });
+    expect(forkNoBundle.mode).toBe("verbatim");
+    expect(forkNoBundle.attachment.text).toContain("Use release branch");
+
+    const renderedMasked = renderUniformHandoff({
+      agentId: "agent-msg",
+      surface: "fork",
+      rows: deliveredRows,
+      maxSeq: 2,
+      bundle: null,
+      budgetChars: 4_000,
+    });
+    expect(renderedMasked.attachmentText).toContain("Use release branch");
+
+    const structuredRows: ProjectedTimelineRow[] = [
+      makeRow(1, { type: "user_message", text: "Check counts and endpoint" }),
+      makeRow(2, {
+        type: "tool_call",
+        callId: "c-grep-count",
+        name: "grep",
+        status: "completed",
+        error: null,
+        detail: {
+          type: "search",
+          toolName: "grep",
+          query: "TODO",
+          mode: "count",
+          filePaths: ["a.ts"],
+          numMatches: 8,
+          truncated: true,
+        },
+      }),
+      makeRow(3, {
+        type: "tool_call",
+        callId: "c-glob-empty",
+        name: "glob",
+        status: "completed",
+        error: null,
+        detail: { type: "search", toolName: "glob", query: "*.missing", numFiles: 0 },
+      }),
+      makeRow(4, {
+        type: "tool_call",
+        callId: "c-fetch-204",
+        name: "fetch",
+        status: "completed",
+        error: null,
+        detail: {
+          type: "fetch",
+          url: "https://example.com/ping",
+          codeText: "No Content",
+          bytes: 0,
+        },
+      }),
+      makeRow(5, {
+        type: "tool_call",
+        callId: "c-malformed",
+        name: "fetch",
+        status: "completed",
+        error: null,
+        agentMessage: {
+          event: "message",
+          sender: { id: "s1" },
+          text: undefined as unknown as string,
+        },
+        detail: {
+          type: "fetch",
+          url: "https://example.com/bad",
+          codeText: 204 as unknown as string,
+        },
+      }),
+    ];
 
     const prepared = await prepareProviderSwitchHandoff({
-      agentId: "agent-1",
+      agentId: "agent-struct",
+      rows: structuredRows,
+      hasOlder: false,
+      fromProvider: "claude",
+      toProvider: "codex",
+      nextPrompt: "Continue",
+      handoffsDir,
+    });
+    expect(prepared.summary.mode).toBe("masked");
+    expect(prepared.bundle).toBeDefined();
+    const grepText = readFileSync(prepared.bundle!.outputPathBySeq.get(2)!, "utf8");
+    expect(grepText).toContain("matches: 8");
+    expect(grepText).toContain("truncated: true");
+    expect(grepText).toContain("a.ts");
+    expect(readFileSync(prepared.bundle!.outputPathBySeq.get(3)!, "utf8")).toContain("files: 0");
+    const fetchText = readFileSync(prepared.bundle!.outputPathBySeq.get(4)!, "utf8");
+    expect(fetchText).toContain("HTTP No Content");
+    expect(fetchText).toContain("(0 bytes)");
+  });
+
+  it("preserves webResults and annotations in bundles and avoids verbatim loss on non-shell outputs", async () => {
+    const root = makeTempDir("ren-bundle-nonshell-");
+    const handoffsDir = path.join(root, "handoffs");
+    const readRows: ProjectedTimelineRow[] = [
+      makeRow(1, { type: "user_message", text: "Inspect big file" }),
+      makeRow(2, {
+        type: "tool_call",
+        callId: "c-read-big",
+        name: "read",
+        status: "completed",
+        error: null,
+        detail: {
+          type: "read",
+          filePath: "src/a.ts",
+          content: `${"export const x = 1;\n".repeat(3_000)}READ_TAIL_MARKER_88`,
+        },
+      }),
+    ];
+
+    const switchPrepared = await prepareProviderSwitchHandoff({
+      agentId: "agent-read",
+      rows: readRows,
+      hasOlder: false,
+      fromProvider: "claude",
+      toProvider: "codex",
+      nextPrompt: "Continue",
+      handoffsDir,
+    });
+    expect(switchPrepared.summary.mode).toBe("masked");
+    expect(switchPrepared.bundle).toBeDefined();
+    const readOut = switchPrepared.bundle!.outputPathBySeq.get(2);
+    expect(readOut).toBeDefined();
+    expect(readFileSync(readOut!, "utf8")).toContain("READ_TAIL_MARKER_88");
+
+    const forkPrepared = await buildUnifiedForkHandoff({
+      agentId: "agent-read",
+      rows: readRows,
+      handoffsDir,
+    });
+    expect(forkPrepared.mode).toBe("masked");
+    expect(forkPrepared.bundle).toBeDefined();
+
+    const searchRows: ProjectedTimelineRow[] = [
+      makeRow(1, { type: "user_message", text: "Search docs" }),
+      makeRow(2, {
+        type: "tool_call",
+        callId: "c-web-search",
+        name: "web_search",
+        status: "completed",
+        error: null,
+        detail: {
+          type: "search",
+          toolName: "web_search",
+          query: "cursor dynamic context",
+          webResults: [{ title: "Dynamic Context", url: "https://example.com/dynamic-context" }],
+          annotations: ["Primary architecture post"],
+        },
+      }),
+    ];
+    const searchBundle = materializeHandoffBundle({
+      handoffsDir,
+      agentId: "agent-search",
+      surface: "provider_switch",
+      rows: searchRows,
+    });
+    expect(searchBundle).not.toBeNull();
+    const searchFile = searchBundle!.outputPathBySeq.get(2);
+    expect(searchFile).toBeDefined();
+    const searchText = readFileSync(searchFile!, "utf8");
+    expect(searchText).toContain("https://example.com/dynamic-context");
+    expect(searchText).toContain("Primary architecture post");
+  });
+});
+
+describe("prepareProviderSwitchHandoff, cache & applyInlineHandoffToPrompt", () => {
+  it("uses verbatim fast path with zero bundle writes when short and untruncated", async () => {
+    const root = makeTempDir("ren-switch-short-");
+    const handoffsDir = path.join(root, "handoffs");
+    const prepared = await prepareProviderSwitchHandoff({
+      agentId: "agent-short",
       rows: [
         makeRow(1, { type: "user_message", text: "Hello /plan" }),
         makeRow(2, { type: "assistant_message", text: "Hi there" }),
@@ -801,76 +1045,210 @@ describe("prepareProviderSwitchHandoff & applyInlineHandoffToPrompt", () => {
       fromProvider: "claude",
       toProvider: "antigravity",
       nextPrompt: "Continue working",
-      targetClient: client,
-      targetConfig: { provider: "antigravity", cwd: "/tmp/repo" },
+      handoffsDir,
     });
 
-    expect(createSpy).not.toHaveBeenCalled();
     expect(prepared.summary.mode).toBe("verbatim");
+    expect(prepared.bundle).toBeUndefined();
+    expect(existsSync(handoffsDir)).toBe(false);
     expect(prepared.attachment?.text).toContain("/\u2060plan");
-    expect(prepared.text).toContain("Source thread: agent-1");
+    expect(prepared.text).toContain("Source thread: agent-short");
   });
 
-  it("compacts with target model above threshold and falls back cleanly on error", async () => {
+  it("materializes bundle on masked handoffs, hits cache, and rematerializes if bundle dir disappears", async () => {
+    const root = makeTempDir("ren-switch-cache-");
+    const handoffsDir = path.join(root, "handoffs");
+    const cache = new HandoffDeliveryCache();
     const longRows = [
       makeRow(1, { type: "user_message", text: "Initial prompt" }),
-      makeRow(2, { type: "assistant_message", text: "Details ".repeat(1_000) }),
+      makeRow(2, {
+        type: "tool_call",
+        callId: "c-big",
+        name: "shell",
+        status: "completed",
+        error: null,
+        detail: {
+          type: "shell",
+          command: "pnpm test",
+          output: `${"z".repeat(4_000)}BURIED_TOKEN_42`,
+          exitCode: 0,
+        },
+      }),
+      makeRow(3, { type: "assistant_message", text: "Summary ".repeat(200) }),
     ];
 
-    const workingClient = createFakeClient({
-      onCreate() {
-        return {
-          async run() {
-            return {
-              sessionId: "c1",
-              finalText: "Distilled brief for next task [seq 2].",
-              timeline: [],
-            };
-          },
-        };
-      },
-    });
+    const revision = formatTimelineRevision("ep-1", 0);
+    const key = {
+      agentId: "agent-cache",
+      revision,
+      boundarySeq: 3,
+      toProvider: "codex" as const,
+      toModel: "gpt-5.4",
+    };
 
-    const compacted = await prepareProviderSwitchHandoff({
-      agentId: "agent-2",
+    const first = await prepareCachedProviderSwitchHandoff(cache, key, {
+      agentId: "agent-cache",
       rows: longRows,
       hasOlder: false,
       fromProvider: "claude",
       toProvider: "codex",
+      epoch: revision,
       nextPrompt: "Write tests",
-      targetClient: workingClient,
-      targetConfig: { provider: "codex", cwd: "/tmp/repo", model: "gpt-5.4" },
+      handoffsDir,
       verbatimTokenThreshold: 50,
     });
+    expect(first.summary.mode).toBe("masked");
+    expect(first.summary.truncated).toBe(false);
+    expect(first.summary.omittedReasons).toEqual(["tool_outputs_externalized"]);
+    expect(first.cacheHit).toBeFalsy();
+    expect(first.delivery).toBe("inline");
+    const firstInline = first.delivery === "inline" ? first : null;
+    expect(firstInline?.bundle).toBeDefined();
+    expect(existsSync(firstInline!.bundle!.dir)).toBe(true);
+    expect(firstInline!.text).toContain(firstInline!.bundle!.conversationPath);
+    expect(firstInline!.text).not.toContain("BURIED_TOKEN_42");
+    const outputFile = firstInline!.bundle!.outputPathBySeq.get(2);
+    expect(outputFile).toBeDefined();
+    expect(readFileSync(outputFile!, "utf8")).toContain("BURIED_TOKEN_42");
 
-    expect(compacted.summary.mode).toBe("compacted");
-    expect(compacted.text).toContain("Distilled brief for next task [seq 2].");
-    expect(compacted.text).toContain('get_agent_activity({ agentId: "agent-2"');
-
-    const failingClient = createFakeClient({
-      onCreate() {
-        return {
-          async run() {
-            throw new Error("429 rate limited");
-          },
-        };
-      },
-    });
-
-    const fallback = await prepareProviderSwitchHandoff({
-      agentId: "agent-2",
+    const second = await prepareCachedProviderSwitchHandoff(cache, key, {
+      agentId: "agent-cache",
       rows: longRows,
       hasOlder: false,
       fromProvider: "claude",
       toProvider: "codex",
+      epoch: revision,
       nextPrompt: "Write tests",
-      targetClient: failingClient,
-      targetConfig: { provider: "codex", cwd: "/tmp/repo" },
+      handoffsDir,
       verbatimTokenThreshold: 50,
     });
+    expect(second.cacheHit).toBe(true);
+    expect(second.delivery === "inline" ? second.bundle?.dir : undefined).toBe(
+      firstInline?.bundle?.dir,
+    );
 
-    expect(fallback.summary.mode).toBe("fallback");
-    expect(fallback.text).toContain("<chat-history-summary>");
+    pruneExpiredHandoffBundles(handoffsDir, { maxAgeMs: -1 });
+    expect(readdirSync(handoffsDir)).toHaveLength(0);
+
+    const third = await prepareCachedProviderSwitchHandoff(cache, key, {
+      agentId: "agent-cache",
+      rows: longRows,
+      hasOlder: false,
+      fromProvider: "claude",
+      toProvider: "codex",
+      epoch: revision,
+      nextPrompt: "Write tests",
+      handoffsDir,
+      verbatimTokenThreshold: 50,
+    });
+    expect(third.cacheHit).toBeFalsy();
+    const thirdInline = third.delivery === "inline" ? third : null;
+    expect(thirdInline?.bundle).toBeDefined();
+    expect(existsSync(thirdInline!.bundle!.dir)).toBe(true);
+  });
+
+  it("reports truncated=false only when masked history fits inline and bundle preserves all tool outputs", async () => {
+    const root = makeTempDir("ren-switch-truncated-");
+    const handoffsDir = path.join(root, "handoffs");
+    const rows = [
+      makeRow(1, { type: "user_message", text: "Run checks" }),
+      makeRow(2, {
+        type: "tool_call",
+        callId: "c-out",
+        name: "shell",
+        status: "completed",
+        error: null,
+        detail: {
+          type: "shell",
+          command: "pnpm test",
+          output: "ok ".repeat(1_200),
+          exitCode: 0,
+        },
+      }),
+      makeRow(3, { type: "assistant_message", text: "All tests passed." }),
+    ];
+
+    const intact = await prepareProviderSwitchHandoff({
+      agentId: "agent-trunc-ok",
+      rows,
+      hasOlder: false,
+      fromProvider: "claude",
+      toProvider: "codex",
+      nextPrompt: "Continue",
+      handoffsDir,
+    });
+    expect(intact.summary.mode).toBe("masked");
+    expect(intact.summary.truncated).toBe(false);
+    expect(intact.summary.omittedReasons).toEqual(["tool_outputs_externalized"]);
+    expect(intact.delivery === "inline" ? intact.bundle?.truncated : undefined).toBe(false);
+
+    const unbacked = await prepareProviderSwitchHandoff({
+      agentId: "agent-trunc-nobundle",
+      rows,
+      hasOlder: false,
+      fromProvider: "claude",
+      toProvider: "codex",
+      nextPrompt: "Continue",
+    });
+    expect(unbacked.summary.mode).toBe("masked");
+    expect(unbacked.summary.truncated).toBe(true);
+    expect(unbacked.summary.omittedReasons).toContain("tool_outputs_omitted");
+
+    const hasOlder = await prepareProviderSwitchHandoff({
+      agentId: "agent-trunc-older",
+      rows,
+      hasOlder: true,
+      fromProvider: "claude",
+      toProvider: "codex",
+      nextPrompt: "Continue",
+      handoffsDir,
+    });
+    expect(hasOlder.summary.truncated).toBe(true);
+    expect(hasOlder.summary.omittedReasons).toContain("tail_window_limit");
+
+    const tightBudget = await prepareProviderSwitchHandoff({
+      agentId: "agent-trunc-budget",
+      rows,
+      hasOlder: false,
+      fromProvider: "claude",
+      toProvider: "codex",
+      nextPrompt: "Continue",
+      handoffsDir,
+      budgetChars: 900,
+    });
+    expect(tightBudget.summary.truncated).toBe(true);
+    expect(tightBudget.summary.omittedReasons).toContain("char_budget");
+
+    const hugeRows = [
+      makeRow(1, { type: "user_message", text: "Inspect huge log" }),
+      makeRow(2, {
+        type: "tool_call",
+        callId: "c-huge",
+        name: "shell",
+        status: "completed",
+        error: null,
+        detail: {
+          type: "shell",
+          command: "cat huge.log",
+          output: "x".repeat(4 * 1024 * 1024 + 512),
+          exitCode: 0,
+        },
+      }),
+      makeRow(3, { type: "assistant_message", text: "Done." }),
+    ];
+    const capped = await prepareProviderSwitchHandoff({
+      agentId: "agent-trunc-capped",
+      rows: hugeRows,
+      hasOlder: false,
+      fromProvider: "claude",
+      toProvider: "codex",
+      nextPrompt: "Continue",
+      handoffsDir,
+    });
+    expect(capped.summary.mode).toBe("masked");
+    expect(capped.summary.truncated).toBe(true);
+    expect(capped.summary.omittedReasons).toContain("bundle_size_limit");
+    expect(capped.delivery === "inline" ? capped.bundle?.truncated : undefined).toBe(true);
   });
 
   it("prepends inline attachment on ordinary prompts and defers on leading slash commands", () => {
@@ -886,6 +1264,8 @@ describe("prepareProviderSwitchHandoff & applyInlineHandoffToPrompt", () => {
         budgetChars: 100_000,
         mode: "verbatim" as const,
       },
+      delivery: "inline" as const,
+      workspaceGrounded: false,
     };
 
     const inlineDelivered = applyInlineHandoffToPrompt({
@@ -899,22 +1279,15 @@ describe("prepareProviderSwitchHandoff & applyInlineHandoffToPrompt", () => {
       handoff,
       prompt: "/compact",
     });
-    expect(deferred.delivery).toBe("none");
+    expect(deferred.delivery).toBe("deferred");
     expect(deferred.handoffPrompt).toBe("/compact");
-  });
 
-  it("wraps prompt with distinct untrusted nonce tags", () => {
-    const prompt = buildCompactionPrompt({
-      transcript: "[seq 1] hi",
-      nextGoal: "do x",
-      fromProvider: "claude",
-      toProvider: "codex",
+    const deferredKnown = applyInlineHandoffToPrompt({
+      handoff,
+      prompt: "/tmp arg",
+      knownCommands: new Set(["tmp"]),
     });
-    const match = /<source_transcript_([a-f0-9]+)>/.exec(prompt);
-    expect(match).not.toBeNull();
-    const nonce = match![1];
-    expect(prompt).toContain(`</source_transcript_${nonce}>`);
-    expect(prompt).toContain(`<next_goal_${nonce}>`);
-    expect(prompt).toContain(`</next_goal_${nonce}>`);
+    expect(deferredKnown.delivery).toBe("deferred");
+    expect(deferredKnown.handoffPrompt).toBe("/tmp arg");
   });
 });

@@ -151,7 +151,7 @@ import {
   updateAgentCommand,
 } from "./agent/lifecycle-command.js";
 import { buildStoredAgentPayload, toAgentPayload } from "./agent/agent-projections.js";
-import { buildAgentForkContextAttachment } from "./agent/activity-curator.js";
+import { buildUnifiedForkHandoff } from "./ren/context-handoff/index.js";
 import {
   buildAgentPrompt,
   resolveAgentPrompt,
@@ -8029,21 +8029,42 @@ export class Session {
   ): Promise<void> {
     try {
       const agentPayload = await this.loadAgentHistoryPayload(msg.agentId);
-      const timeline = await this.agentManager.fetchTimeline(msg.agentId, {
-        direction: "tail",
-        limit: 0,
-      });
-      const forkContext = buildAgentForkContextAttachment({
-        rows: timeline.rows,
+      const snapshotResult =
+        typeof this.agentManager.getTimelineSnapshot === "function"
+          ? await this.agentManager.getTimelineSnapshot(msg.agentId)
+          : null;
+      const timelineFallback = snapshotResult
+        ? null
+        : await this.agentManager.fetchTimeline(msg.agentId, {
+            direction: "tail",
+            limit: 0,
+          });
+      const rows = snapshotResult ? snapshotResult.rows : timelineFallback!.rows;
+      const epoch = snapshotResult ? snapshotResult.head.epoch : timelineFallback!.epoch;
+      const retirementCount = snapshotResult ? snapshotResult.head.retirementCount : undefined;
+      const handoffsDir =
+        typeof this.agentManager.getHandoffsDir === "function"
+          ? this.agentManager.getHandoffsDir()
+          : null;
+      const forkContext = await buildUnifiedForkHandoff({
+        agentId: msg.agentId,
+        rows,
+        epoch,
+        ...(retirementCount !== undefined ? { retirementCount } : {}),
         cursorBoundary: msg.boundaryCursor
           ? {
-              timelineEpoch: timeline.epoch,
+              timelineEpoch: epoch,
               cursor: msg.boundaryCursor,
             }
           : null,
-        boundaryMessageId: msg.boundaryMessageId,
+        ...(msg.boundaryMessageId !== undefined
+          ? { boundaryMessageId: msg.boundaryMessageId }
+          : {}),
         agentTitle: agentPayload.title,
         cwd: agentPayload.cwd,
+        captureWorkspace: true,
+        ...(handoffsDir ? { handoffsDir } : {}),
+        onWarn: (obj, message) => this.sessionLogger.warn({ ...obj, agentId: msg.agentId }, message),
       });
 
       this.emit({

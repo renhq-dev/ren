@@ -838,7 +838,7 @@ export const AgentTimelineItemPayloadSchema: z.ZodType<AgentTimelineItem, unknow
       charCount: z.number().int().nonnegative(),
       budgetChars: z.number().int().nonnegative(),
       omittedReasons: z.array(z.string()).optional(),
-      mode: z.enum(["verbatim", "compacted", "fallback"]).optional(),
+      mode: z.enum(["verbatim", "masked", "compacted", "fallback"]).optional(),
     }),
   }),
 ]);
