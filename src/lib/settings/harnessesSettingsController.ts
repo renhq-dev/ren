@@ -96,7 +96,7 @@ export function createHarnessDetailController(options: HarnessDetailControllerOp
     const inspection = detail()?.installation?.inspection?.status;
     const notInstalled =
       inspection !== "installed" &&
-      (options.harness().status === "unavailable" || version().current === "Not installed");
+      (options.harness().status === "unavailable" || inspection === "not_installed");
     if (!notInstalled) return null;
     return harnessInstallUrl(options.harness(), detail());
   });

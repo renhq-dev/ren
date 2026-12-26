@@ -296,7 +296,6 @@ export const catalog: CompiledCatalog = {
   "git.commits.thisBranchGroup": "[Thîîš brååñçh åéî]",
   "git.dialog.close": "[Çlööšéé Gîît ö]",
   "git.dialog.tabsLabel": "[Gîît vîîééw î]",
-  "git.dialog.title": "[Gîît ö]",
   "git.diff.loadError": "[Çööüüldñ't lööååd dîîff åé]",
   "git.diff.loading": "[Lööåådîîñg dîîff é]",
   "git.diff.onlyLineEndingsChanged": "[ÖÖñlý lîîñéé ééñdîîñgš çhååñgééd î]",

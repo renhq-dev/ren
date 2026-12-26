@@ -21,6 +21,7 @@ import {
 import { preloadSoon } from "../../lib/idle";
 import { t } from "../../lib/i18n/runtime";
 import {
+  GIT_BRAND,
   gitBack,
   gitDepth,
   gitViewItems,
@@ -126,12 +127,12 @@ function GitPhoneHeader(props: GitWindowProps) {
   );
   const shortSha = createMemo(() => {
     const sha = props.view.sha;
-    return git.selection()?.commit?.shortSha ?? sha?.slice(0, 7) ?? t("git.dialog.title");
+    return git.selection()?.commit?.shortSha ?? sha?.slice(0, 7) ?? GIT_BRAND;
   });
   const title = createMemo(() => {
-    if (depth() === 0) return t("git.dialog.title");
+    if (depth() === 0) return GIT_BRAND;
     if (props.view.tab === "commits" && depth() === 1) return shortSha();
-    return props.view.path ? splitFilePath(props.view.path).name : t("git.dialog.title");
+    return props.view.path ? splitFilePath(props.view.path).name : GIT_BRAND;
   });
   const titlePath = createMemo(() =>
     depth() > 0 && !(props.view.tab === "commits" && depth() === 1)
@@ -431,7 +432,7 @@ export function GitDialog(props: GitDialogProps) {
         onCleanup(() => setPanel(undefined));
       }}
       class={`${styles.panel} ${props.isMobile ? styles.panelSheet : ""}`}
-      aria-label={t("git.dialog.title")}
+      aria-label={GIT_BRAND}
       returnFocus={props.getReturnFocusEl}
       onClose={(reason) => {
         const view = props.view;

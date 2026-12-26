@@ -2,6 +2,7 @@ import { Show } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import GitBranch from "lucide-solid/icons/git-branch";
 import { createCopyFeedback } from "../../lib/copyFeedback";
+import { GIT_BRAND } from "../../lib/git/locationDiff";
 import { t } from "../../lib/i18n/runtime";
 import { BaseButton } from "../ui/BaseButton";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
@@ -32,7 +33,9 @@ export function BranchPill(props: { branch: string; class?: string | undefined }
 export function GitRailHeader(props: { branch: string | null }) {
   return (
     <div class={split.railHeader}>
-      <h2 class={`${split.railTitle} ${styles.railTitle}`}>{t("git.dialog.title")}</h2>
+      <h2 class={`${split.railTitle} ${styles.railTitle}`} translate="no">
+        {GIT_BRAND}
+      </h2>
       <Show when={props.branch}>
         {(name) => <BranchPill branch={name()} class={styles.railBranch} />}
       </Show>

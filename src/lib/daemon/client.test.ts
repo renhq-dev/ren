@@ -8,6 +8,9 @@ import {
   type RenThreadHandle,
   type RoutedRenDaemonClient,
 } from "./client";
+import { toHarnessSubagentInfo } from "./clientSubscriptions";
+import { createTranslator } from "../i18n/messages.ts";
+import { setLocale, t } from "../i18n/runtime";
 import { asHostId } from "./hostRef";
 import { createHostRouting } from "./hostRouting";
 import type { ProjectsHost } from "./projects";
@@ -390,5 +393,42 @@ describe("providers.subscribe renewal", () => {
 
     unsub();
     expect(release).toHaveBeenCalledTimes(2);
+  });
+
+  it("re-evaluates fallback subagent titles when locale changes and honors explicit translators", async () => {
+    const info = toHarnessSubagentInfo({
+      id: "sub_1",
+      title: null,
+      description: null,
+      status: "running",
+      createdAt: "2026-12-26T00:00:00.000Z",
+    });
+    expect(info.title).toBe("Subagent");
+
+    await setLocale("en-XA", "en");
+    try {
+      expect(info.title).toBe(t("locations.daemon.subagentFallback"));
+      expect(info.title).not.toBe("Subagent");
+    } finally {
+      await setLocale("en", "en");
+    }
+    expect(info.title).toBe("Subagent");
+
+    const custom = createTranslator({
+      locale: "ja",
+      catalog: { "locations.daemon.subagentFallback": "サブエージェント" },
+    });
+    expect(
+      toHarnessSubagentInfo(
+        {
+          id: "sub_2",
+          title: null,
+          description: null,
+          status: "running",
+          createdAt: "2026-12-26T00:00:00.000Z",
+        },
+        custom,
+      ).title,
+    ).toBe("サブエージェント");
   });
 });

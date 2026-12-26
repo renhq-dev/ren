@@ -94,10 +94,6 @@
   "git.commits.thisBranchGroup": "This branch",
   "git.dialog.close": "Close Git",
   "git.dialog.tabsLabel": "Git view",
-  "git.dialog.title": {
-    "message": "Git",
-    "description": "Product name for Git; keep untranslated"
-  },
   "git.diff.loadError": "Couldn't load diff",
   "git.diff.loading": "Loading diff",
   "git.diff.onlyLineEndingsChanged": "Only line endings changed",

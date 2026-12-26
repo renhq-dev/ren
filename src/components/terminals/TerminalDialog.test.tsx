@@ -2,6 +2,7 @@ import { createSignal, untrack } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildHostOptions, type HostOption } from "../../lib/daemon/hostOptions";
+import { setLocale, t } from "../../lib/i18n/runtime";
 import { MENU_SELECTION_BLINK_MS } from "../../lib/interaction/menuBlink";
 import type {
   TerminalLocation,
@@ -1344,6 +1345,21 @@ describe("TerminalDialog phone switcher", () => {
       expect(document.activeElement).toBe(remaining[0]);
     } finally {
       HTMLElement.prototype.animate = origAnimate;
+    }
+  });
+
+  it("moves focus to the localized close button when exiting a sign-in terminal under en-XA", async () => {
+    await setLocale("en-XA", "en");
+    try {
+      const signIn = openDialog(true, "t1");
+      paneProps.at(-1)!.onExitFocus?.();
+      expect(document.activeElement).toBe(
+        signIn.dialog.querySelector<HTMLButtonElement>(
+          `button[aria-label="${t("terminals.signIn.close")}"]`,
+        ),
+      );
+    } finally {
+      await setLocale("en", "en");
     }
   });
 });

@@ -17,6 +17,8 @@ import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { formatAheadBehind, shortRefName } from "../locations/location";
 
+export const GIT_BRAND = "Git";
+
 export function formatGitCount(count: number, translator: Translator = i18n()): string {
   return translator.format.number(count);
 }
@@ -216,7 +218,7 @@ export function gitViewItems(input: {
       ...fileCount(input.branch),
     });
   }
-  const commits = formatAheadBehind(input);
+  const commits = formatAheadBehind(input, active);
   items.push({
     id: "commits",
     label: active.t("format.git.view.commits"),

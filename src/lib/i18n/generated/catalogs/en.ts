@@ -290,7 +290,6 @@ export const catalog: CompiledCatalog = {
   "git.commits.thisBranchGroup": "This branch",
   "git.dialog.close": "Close Git",
   "git.dialog.tabsLabel": "Git view",
-  "git.dialog.title": "Git",
   "git.diff.loadError": "Couldn't load diff",
   "git.diff.loading": "Loading diff",
   "git.diff.onlyLineEndingsChanged": "Only line endings changed",

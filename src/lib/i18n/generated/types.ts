@@ -226,7 +226,6 @@ export interface PlainMessageArgs {
   "git.commits.thisBranchGroup": never;
   "git.dialog.close": never;
   "git.dialog.tabsLabel": never;
-  "git.dialog.title": never;
   "git.diff.loadError": never;
   "git.diff.loading": never;
   "git.diff.onlyLineEndingsChanged": never;

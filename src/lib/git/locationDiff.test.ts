@@ -213,6 +213,20 @@ describe("locationDiff pure helpers", () => {
       kind: "note",
       text: pseudo.t("format.git.note.tooLarge"),
     });
+    const pseudoItems = gitViewItems({
+      baseRef: "refs/remotes/origin/main",
+      uncommitted: { files: 1, settled: true },
+      branch: { files: 2, settled: true },
+      ahead: 3,
+      behind: 1,
+      translator: pseudo,
+    });
+    expect(must(pseudoItems[2]).count).toBe(
+      pseudo.t("locations.git.aheadBehind", {
+        ahead: pseudo.t("locations.git.ahead", { count: 3 }),
+        behind: pseudo.t("locations.git.behind", { count: 1 }),
+      }),
+    );
   });
 });
 

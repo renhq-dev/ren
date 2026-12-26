@@ -71,7 +71,7 @@ export function createTerminalViewController<TSignIn>(
   let bodyEl: HTMLDivElement | undefined;
   const [splitHeaderEl, setSplitHeaderEl] = createSignal<HTMLDivElement | undefined>();
 
-  const closeButtonSelector = () => `[data-tooltip="${CSS.escape(t("common.actions.close"))}"]`;
+  const closeButtonSelector = () => `button[aria-label="${CSS.escape(closeLabel())}"]`;
 
   createEffect(() => {
     const el = splitHeaderEl();

@@ -122,23 +122,33 @@ export function toHarnessSubagentInfo(
     createdAt: string;
     toolCallId?: string | null | undefined;
   },
-  translator: Translator = i18n(),
+  translator?: Translator,
 ): HarnessSubagentInfo {
   const type = raw.title?.trim() ?? "";
-  const title =
-    raw.description?.trim() || type || translator.t("locations.daemon.subagentFallback");
+  const explicitTitle = raw.description?.trim() || type;
   const subtitle = raw.subtitle?.trim().replace(/\s*\u00b7\s*/g, ", ") || type;
   const model = raw.model?.trim() || null;
-  return {
+  const base = {
     id: raw.id,
     provider: raw.provider ?? "",
     model,
-    title,
-    subtitle: subtitle && subtitle !== title ? subtitle : null,
+    subtitle: subtitle && subtitle !== explicitTitle ? subtitle : null,
     status: raw.status,
     cwd: raw.cwd ?? null,
     createdAt: raw.createdAt,
     toolCallId: raw.toolCallId ?? null,
+  };
+  if (explicitTitle) {
+    return { ...base, title: explicitTitle };
+  }
+  if (translator) {
+    return { ...base, title: translator.t("locations.daemon.subagentFallback") };
+  }
+  return {
+    ...base,
+    get title() {
+      return i18n().t("locations.daemon.subagentFallback");
+    },
   };
 }
 
