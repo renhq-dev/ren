@@ -136,8 +136,8 @@ describe("design workbench sections and URL state", () => {
       expect(tunedCard?.style.getPropertyValue("--bg-canvas")).not.toBe("#151a20");
       expect(host.textContent).toContain("Cool slate vs graphite over --bg-raised");
       expect(host.textContent).not.toContain("over --bg-canvas");
-      expect(host.textContent).toContain("Base (--bg-raised): primary 14.5:1, muted-raised 5.8:1");
-      expect(host.textContent).toContain("(--bg-canvas) muted 4.8:1");
+      expect(host.textContent).toContain("Base (--bg-raised): primary 14.5:1, muted-raised 6.8:1");
+      expect(host.textContent).toContain("(--bg-canvas) muted 6.0:1");
     } finally {
       setSurface("slate", null);
       unbind();
