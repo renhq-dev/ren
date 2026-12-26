@@ -104,6 +104,10 @@
     touch-action: pan-y;
   }
 
+  .noticeText {
+    composes: focusRegion from "../../styles/scroll.module.css";
+  }
+
   .detail,
   .noticeText {
     white-space: pre-line;
@@ -236,6 +240,12 @@
     display: inline-flex;
     align-items: center;
     gap: inherit;
+  }
+
+  .floating:not(.floatingInline) .noticeText {
+    padding: 3px 5px;
+    margin: -3px -5px;
+    border-radius: var(--radius-sm);
   }
 
   .floating:has(.noticeAction),

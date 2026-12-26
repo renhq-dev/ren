@@ -1,14 +1,16 @@
-button.pill {
+.pill {
   flex: 0 1 auto;
   min-width: 0;
   max-width: 168px;
+  height: var(--composer-btn-size, 32px);
   padding: 0 12px 0 10px;
   gap: var(--gap-inline);
+  border: 1px solid var(--accent-border);
   font-variant-numeric: tabular-nums;
 }
 
-button.pill[aria-disabled="true"] {
-  opacity: 1;
+.icon {
+  flex-shrink: 0;
 }
 
 .text {
@@ -20,7 +22,7 @@ button.pill[aria-disabled="true"] {
 }
 
 @container composer-toolbar (max-width: 574px) {
-  button.pill {
+  .pill {
     flex: 0 0 auto;
     width: var(--composer-btn-size, 32px);
     height: var(--composer-btn-size, 32px);
@@ -33,7 +35,7 @@ button.pill[aria-disabled="true"] {
 }
 
 @container composer-toolbar (max-width: 330px) {
-  button.pill {
+  .pill {
     display: none;
   }
 }

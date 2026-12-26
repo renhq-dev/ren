@@ -364,6 +364,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                   <div class={styles.fileTitle}>
                     <span
                       class={styles.fileName}
+                      translate="no"
                       data-tooltip={img().alt}
                       data-tooltip-overflow="true"
                     >

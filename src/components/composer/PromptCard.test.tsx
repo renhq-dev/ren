@@ -192,10 +192,14 @@ describe("PromptCard responses", () => {
 
     expect(document.body.textContent).toContain("Initial description");
     expect(document.body.textContent).toContain("cwd: /Users/me/repo");
-    expect([...document.body.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
-      "Skip",
-      "Allow once",
-    ]);
+    const actionLabels = () =>
+      [...document.body.querySelectorAll<HTMLButtonElement>("button")]
+        .filter((b) => b.textContent)
+        .map((b) => b.textContent);
+    expect(
+      document.body.querySelector<HTMLButtonElement>('button[aria-label="Copy"]'),
+    ).not.toBeNull();
+    expect(actionLabels()).toEqual(["Skip", "Allow once"]);
 
     setCwd("/Users/me/repo");
     expect(document.body.textContent).not.toContain("cwd: /Users/me/repo");
@@ -209,10 +213,7 @@ describe("PromptCard responses", () => {
       ],
     }));
     expect(document.body.textContent).toContain("Updated description");
-    expect([...document.body.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
-      "Reject",
-      "Approve now",
-    ]);
+    expect(actionLabels()).toEqual(["Reject", "Approve now"]);
   });
 
   it("preserves question answer drafts when a question request updates or remounts with the same id", () => {
@@ -917,5 +918,82 @@ describe("PromptCard responses", () => {
     expect(alphaInput()).toBe(beforeInput);
     expect(document.activeElement).toBe(beforeInput);
     expect(document.body.textContent).toContain("First updated");
+  });
+
+  it("renders plan review fenced code through CodeBlock with Copy and adds Copy plus translate=no to permission details", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+
+    const codePlan: PromptRequest = {
+      id: "perm-plan-code",
+      provider: "claude",
+      name: "ExitPlanMode",
+      kind: "plan",
+      input: {
+        plan: "# Migrate tokens\n\nRun checks:\n\n```sh\npnpm run verify\n```\n",
+      },
+      metadata: {
+        planText: "# Migrate tokens\n\nRun checks:\n\n```sh\npnpm run verify\n```\n",
+      },
+    };
+    const cmdReq: PromptRequest = {
+      id: "perm-cmd-copy",
+      provider: "claude",
+      name: "Bash",
+      kind: "tool",
+      input: { command: "pnpm run verify" },
+      detail: { type: "shell", command: "pnpm run verify" },
+      suggestions: [
+        {
+          type: "addRules",
+          behavior: "allow",
+          destination: "session",
+          rules: [{ toolName: "Bash", ruleContent: "pnpm run verify" }],
+        },
+      ],
+    };
+
+    const [req, setReq] = createSignal<PromptRequest>(codePlan);
+    dispose = render(
+      () => (
+        <PromptCard
+          threadId="t"
+          hostId={null}
+          readFile={null}
+          cwd={null}
+          threads={[]}
+          requests={[req()]}
+          disabled={false}
+          onRespond={() => Promise.resolve()}
+        />
+      ),
+      document.body,
+    );
+
+    const planCodeCopy = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label="Copy sh code"]',
+    )!;
+    expect(planCodeCopy).not.toBeNull();
+    planCodeCopy.click();
+    await Promise.resolve();
+    expect(writeText).toHaveBeenCalledWith("pnpm run verify");
+
+    writeText.mockClear();
+    setReq(cmdReq);
+
+    const pre = document.body.querySelector<HTMLPreElement>(
+      'pre[role="region"][aria-label="Permission details"]',
+    )!;
+    expect(pre.getAttribute("translate")).toBe("no");
+    const scope = [...document.body.querySelectorAll<HTMLElement>('[data-selectable="true"]')].find(
+      (el) => el.textContent?.includes("Always allow covers"),
+    )!;
+    expect(scope.getAttribute("translate")).toBe("no");
+
+    const copyBtn = document.body.querySelector<HTMLButtonElement>('button[aria-label="Copy"]')!;
+    expect(copyBtn).not.toBeNull();
+    copyBtn.click();
+    await Promise.resolve();
+    expect(writeText).toHaveBeenCalledWith("pnpm run verify");
   });
 });

@@ -359,7 +359,7 @@ export function QueueBar(props: QueueBarProps) {
                                   size={12}
                                   class={styles.switchIcon}
                                 />
-                                <span class={styles.switchLabel}>
+                                <span class={styles.switchLabel} translate="no">
                                   {formatTargetDisplayText(
                                     { ...target(), accountTag: null },
                                     { harness: "always" },

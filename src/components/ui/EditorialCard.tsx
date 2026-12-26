@@ -251,7 +251,7 @@ export function EditorialCommand(props: { command: string; label?: string }) {
         <span class={styles.commandLabel}>{props.label}</span>
       </Show>
       <div class={styles.command}>
-        <code class={styles.code} data-selectable="true">
+        <code class={styles.code} data-selectable="true" translate="no">
           {props.command}
         </code>
         <CopyButton

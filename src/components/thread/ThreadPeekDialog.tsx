@@ -380,6 +380,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
                               </Show>
                               <span
                                 class={styles.metaPart}
+                                translate="no"
                                 data-tooltip={model()}
                                 data-tooltip-overflow="true"
                               >
@@ -408,6 +409,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
                               />
                               <span
                                 class={styles.metaPart}
+                                translate="no"
                                 data-tooltip={model().label}
                                 data-tooltip-overflow="true"
                               >

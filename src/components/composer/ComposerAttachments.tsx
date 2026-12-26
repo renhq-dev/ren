@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js";
+import { createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js";
 import Play from "lucide-solid/icons/play";
 import ScrollText from "lucide-solid/icons/scroll-text";
 import X from "lucide-solid/icons/x";
@@ -29,6 +29,7 @@ import {
   isVideoQueueAttachment,
   type QueueAttachment,
 } from "../../lib/composer/queue";
+import { keyQueueAttachments } from "../../lib/composer/threadQueue";
 import { captureRects, playFlip, type FlipHandle } from "../../lib/motion/flip";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import { AttachmentKindIcon } from "../ui/AttachmentKindIcon";
@@ -294,6 +295,7 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
   const fileUploads = createMemo(() => props.uploads.filter((upload) => !isVideoUpload(upload)));
   const videoEntries = createMemo(() => orderFileEntries(videoAttachments(), videoUploads()));
   const fileEntries = createMemo(() => orderFileEntries(otherFileAttachments(), fileUploads()));
+  const imageAttachmentEntries = createMemo(() => keyQueueAttachments(props.imageAttachments));
   const hasMedia = createMemo(
     () => props.images.length > 0 || props.imageAttachments.length > 0 || videoEntries().length > 0,
   );
@@ -368,10 +370,12 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                 );
               }}
             </Keyed>
-            <For each={props.imageAttachments}>
-              {(att) => {
-                const enter = arrival.shouldAnimate(att);
-                const meta = createMemo(() => describeQueueAttachment(att, Boolean(props.remote)));
+            <Keyed each={imageAttachmentEntries()} by={(entry) => entry.key}>
+              {(entry) => {
+                const enter = arrival.shouldAnimate(entry().attachment);
+                const meta = createMemo(() =>
+                  describeQueueAttachment(entry().attachment, Boolean(props.remote)),
+                );
                 const [broken, setBroken] = createSignal(false);
                 const showImage = createMemo(() => Boolean(meta().imageSrc && !broken()));
                 return (
@@ -402,14 +406,15 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
                       class={styles.thumbRemove}
                       label={t("composer.attachments.removeItem", { name: meta().label })}
                       onRemove={() => {
+                        const target = entry().attachment;
                         const drop = onRemoveAttachment();
-                        removeWithFocus(() => drop(att));
+                        removeWithFocus(() => drop(target));
                       }}
                     />
                   </div>
                 );
               }}
-            </For>
+            </Keyed>
             <Keyed each={videoEntries()} by={entryKey}>
               {(entry) => {
                 const initial = entry();

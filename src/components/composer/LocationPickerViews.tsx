@@ -33,6 +33,7 @@ import { CollapseToggle } from "../ui/CollapseToggle";
 import { Disclosure } from "../ui/Disclosure";
 import { LocationKindIcon } from "../ui/LocationKindIcon";
 import rows from "../ui/MenuRows.module.css";
+import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { attachMenuGlide } from "../ui/menuGlide";
 import { SearchField } from "../ui/SearchField";
 import { SectionHeader } from "../ui/SectionHeader";
@@ -49,6 +50,8 @@ interface PickRowProps {
   title: string;
   aside?: string;
   behind?: string;
+  middleTitle?: boolean;
+  middleAside?: boolean;
   selected: boolean;
   browsed?: boolean;
   tooltip?: string | undefined;
@@ -67,18 +70,36 @@ function PickRow(props: PickRowProps) {
     >
       <span class={`${rows.rowLeft} ${styles.rowLeft}`}>
         {props.icon}
-        <span
-          class={`${rows.rowLabel} ${styles.rowTitle}`}
-          data-tooltip={props.title}
-          data-tooltip-overflow="true"
+        <Show
+          when={props.middleTitle}
+          fallback={
+            <span
+              class={`${rows.rowLabel} ${styles.rowTitle}`}
+              data-tooltip={props.title}
+              data-tooltip-overflow="true"
+            >
+              {props.title}
+            </span>
+          }
         >
-          {props.title}
-        </span>
+          <MiddleTruncate
+            text={props.title}
+            tooltip
+            class={`${rows.rowLabel} ${styles.rowTitle}`}
+          />
+        </Show>
         <Show when={props.aside}>
           {(aside) => (
-            <span class={styles.rowAside} data-tooltip={aside()} data-tooltip-overflow="true">
-              {aside()}
-            </span>
+            <Show
+              when={props.middleAside}
+              fallback={
+                <span class={styles.rowAside} data-tooltip={aside()} data-tooltip-overflow="true">
+                  {aside()}
+                </span>
+              }
+            >
+              <MiddleTruncate text={aside()} tooltip class={styles.rowAside} />
+            </Show>
           )}
         </Show>
         <Show when={props.behind}>
@@ -246,6 +267,8 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
             icon={kindIcon(choice().kind)}
             title={choice().label}
             aside={choice().aside}
+            middleTitle
+            middleAside
             selected={selected()}
             browsed={browsed()}
             drill={choice().isGit}
@@ -346,6 +369,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
           icon={kindIcon(choice().kind)}
           title={choice().title}
           aside={choice().aside}
+          middleTitle
           selected={selected()}
           onClick={() => props.onPick(choice().location, selected())}
         />
@@ -380,6 +404,14 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
       const options = props.draftWorktreeOptions;
       return props.customWorktree && options ? describeWorktreeChoice(options) : "";
     });
+    const customAsideIsBranch = createMemo(() => {
+      const options = props.draftWorktreeOptions;
+      if (!props.customWorktree || !options) return false;
+      return (
+        options.mode === "checkout-branch" ||
+        (options.mode === "branch-off" && Boolean(options.branchName))
+      );
+    });
     return (
       <>
         <PickRow
@@ -393,6 +425,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
           icon={kindIcon("main")}
           title={LOCATION_KIND_LABELS.main}
           aside={list().main.aside}
+          middleAside
           behind={formatAheadBehind({ behind: list().main.behindCount })}
           tooltip={list().main.isDirty ? t("composer.location.uncommittedChanges") : undefined}
           selected={mainSelected()}
@@ -404,6 +437,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
           }
           title={t("composer.location.fromBranchOrPr")}
           aside={customLabel()}
+          middleAside={customAsideIsBranch()}
           selected={props.customWorktree}
           drill
           onClick={() => {
@@ -472,6 +506,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
                 icon={kindIcon("directory")}
                 title={LOCATION_KIND_LABELS.directory}
                 aside={shortDisplayPath(choice().path)}
+                middleAside
                 selected={isProjectChoiceSelected(choice(), props.location, props.catalog)}
                 onClick={() => props.onPickProject(choice())}
               />

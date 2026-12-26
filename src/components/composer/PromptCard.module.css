@@ -90,7 +90,8 @@
 
 .codeFrame {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: flex-start;
   min-height: calc(var(--text-sm) * var(--text-sm-leading) + 2 * var(--pad-compact-y) + 2px);
   margin: 10px var(--pad-surface-x) 0;
   border-radius: var(--radius-md);
@@ -109,9 +110,11 @@
 
 .code {
   composes: focusRegion from "../../styles/scroll.module.css";
+  flex: 1;
+  min-width: 0;
   min-height: 0;
   margin: 0;
-  padding: var(--pad-compact-y) var(--pad-compact-x);
+  padding: var(--pad-compact-y) var(--space-2) var(--pad-compact-y) var(--pad-compact-x);
   border-radius: inherit;
   font-family: var(--font-mono);
   font-size: var(--text-sm);
@@ -119,6 +122,11 @@
   color: var(--text-primary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.codeCopy {
+  flex-shrink: 0;
+  margin: 4px 5px 4px 0;
 }
 
 .plan {
@@ -130,7 +138,20 @@
   corner-shape: var(--corner-shape, round);
 }
 
+.planSegments {
+  display: flow-root;
+}
+
+:where(.planSegments) > * {
+  margin-bottom: var(--space-2);
+}
+
+.planSegments > :last-child {
+  margin-bottom: 0;
+}
+
 .questions {
+  composes: focusRegion from "../../styles/scroll.module.css";
   min-height: calc(var(--text-sm) * var(--text-sm-leading) * 2 + 12px);
   display: flex;
   flex-direction: column;

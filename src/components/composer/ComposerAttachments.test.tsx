@@ -562,4 +562,51 @@ describe("ComposerAttachments FileChip FLIP removal", () => {
       Element.prototype.animate = origAnimate;
     }
   });
+
+  it("keeps imageAttachment nodes and focus across cloned updates via Keyed", () => {
+    const makeImage = (fileName: string) => ({
+      type: "uploaded_file" as const,
+      id: "att-img-stable",
+      fileName,
+      mimeType: "image/png",
+      size: 2048,
+      path: "/Users/me/shot.png",
+      role: "image" as const,
+    });
+    const [imageAttachments, setImageAttachments] = createSignal([makeImage("shot.png")]);
+
+    dispose = render(
+      () => (
+        <ComposerAttachments
+          images={[]}
+          imageAttachments={imageAttachments()}
+          fileAttachments={[]}
+          uploads={[]}
+          systemPrompt={null}
+          systemPromptSource={null}
+          instructions={null}
+          removable
+          onRemoveImage={() => {}}
+          onRemoveAttachment={() => {}}
+          onCancelUpload={() => {}}
+          onClearSystemPrompt={() => {}}
+        />
+      ),
+      document.body,
+    );
+
+    const removeBtn = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label="Remove shot.png"]',
+    )!;
+    removeBtn.focus();
+    expect(document.activeElement).toBe(removeBtn);
+
+    setImageAttachments([makeImage("shot-renamed.png")]);
+    expect(
+      document.body.querySelector<HTMLButtonElement>(
+        'button[aria-label="Remove shot-renamed.png"]',
+      ),
+    ).toBe(removeBtn);
+    expect(document.activeElement).toBe(removeBtn);
+  });
 });

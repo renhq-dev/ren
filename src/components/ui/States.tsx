@@ -27,6 +27,7 @@ import {
 import { createSwapState } from "../../lib/motion/copyIcon";
 import { bindFloatingNoticeDrag } from "../../lib/motion/gestures";
 import { glassSheen } from "../../lib/motion/glassSheen";
+import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import { Button } from "./Button";
 import { Callout, DiagnosticBlock } from "./Callout";
 import { Shimmer } from "./Shimmer";
@@ -363,6 +364,15 @@ export function FloatingNotice(props: FloatingNoticeProps) {
       onCleanup(() => observer.disconnect());
     }),
   );
+
+  createEffect(() => {
+    const el = textEl();
+    if (!el || props.inline) return;
+    attachScrollFade(el, {
+      size: SCROLL_FADE_SM,
+      focusLabel: () => t("timeline.markers.notice"),
+    });
+  });
 
   createEffect(() => {
     const el = noticeEl();

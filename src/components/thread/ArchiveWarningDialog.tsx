@@ -209,7 +209,7 @@ function ArchiveWarningPanel(props: {
               >
                 <div class={styles.noticeText}>
                   <span>{t("thread.archiveWarning.leftBehind")}</span>
-                  <span class={styles.noticePath} data-selectable="true">
+                  <span class={styles.noticePath} data-selectable="true" translate="no">
                     {left().path}
                   </span>
                   <span class={styles.noticeReason}>{left().reason}</span>

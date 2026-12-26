@@ -16,12 +16,18 @@ export function SkillPopover(props: SuggestionListProps<SkillEntry>) {
       {(item) => (
         <span class={styles.skill}>
           <span class={styles.signature}>
-            <span class={styles.name} data-tooltip={`/${item().name}`} data-tooltip-overflow="true">
+            <span
+              class={styles.name}
+              translate="no"
+              data-tooltip={`/${item().name}`}
+              data-tooltip-overflow="true"
+            >
               /{item().name}
             </span>
             <Show when={item().argumentHint}>
               <span
                 class={styles.hint}
+                translate="no"
                 data-tooltip={item().argumentHint}
                 data-tooltip-overflow="true"
               >

@@ -117,7 +117,9 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
             </Show>
           </span>
           <div class={styles.commandHeader}>
-            <code class={styles.commandText}>{command().command}</code>
+            <code class={styles.commandText} translate="no">
+              {command().command}
+            </code>
             <Show when={command().status === "failed"}>
               <span class={styles.exit}>
                 {(() => {
@@ -130,7 +132,11 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
             </Show>
           </div>
           <Show when={cleanSetupLog(command().log)}>
-            {(log) => <pre class={styles.output}>{log()}</pre>}
+            {(log) => (
+              <pre class={styles.output} translate="no">
+                {log()}
+              </pre>
+            )}
           </Show>
         </div>
       )}
@@ -165,7 +171,11 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
         const expandable = () => state().commands.length > 0 || Boolean(state().error);
         const blockedBadge = createMemo(() => {
           const badge = state().badge;
-          return badge ? <code class={styles.sourceBadge}>{badge}</code> : undefined;
+          return badge ? (
+            <code class={styles.sourceBadge} translate="no">
+              {badge}
+            </code>
+          ) : undefined;
         });
         const failedMeta = createMemo(() =>
           expandable() ? (
@@ -257,7 +267,9 @@ export function WorktreeSetupBanner(props: WorktreeSetupBannerProps) {
                         <Keyed each={state().commands} by={(command) => String(command.index)}>
                           {(command) => (
                             <li class={styles.blockedCommand}>
-                              <code class={styles.commandText}>{command().command}</code>
+                              <code class={styles.commandText} translate="no">
+                                {command().command}
+                              </code>
                             </li>
                           )}
                         </Keyed>

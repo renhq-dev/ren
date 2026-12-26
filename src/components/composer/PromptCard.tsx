@@ -4,8 +4,10 @@ import {
   createMemo,
   createSignal,
   Index,
+  Match,
   onCleanup,
   Show,
+  Switch,
   untrack,
 } from "solid-js";
 import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
@@ -41,10 +43,13 @@ import {
 import { createDelayedPending } from "../../lib/pending";
 import { haptic } from "../../lib/platform/platform";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { parseMessageSegments } from "../../lib/timeline/segments";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { CodeBlock } from "../timeline/CodeBlock";
 import { Markdown } from "../ui/Markdown";
 import { Button } from "../ui/Button";
 import { ChoiceRow } from "../ui/ChoiceRow";
+import { CopyButton } from "../ui/CopyButton";
 import form from "../ui/FormControls.module.css";
 import { AlertGlyph } from "../ui/StateGlyph";
 import styles from "./PromptCard.module.css";
@@ -73,6 +78,39 @@ interface PromptBodyProps {
   onRespond: PromptCardProps["onRespond"];
 }
 
+type PlanSegment =
+  | { kind: "markdown"; key: string; text: string }
+  | { kind: "code"; key: string; lang: string; code: string };
+
+function segmentPlanMarkdown(text: string): PlanSegment[] {
+  const out: PlanSegment[] = [];
+  let mdParts: string[] = [];
+  let mdIndex = 0;
+
+  const flushMarkdown = () => {
+    if (mdParts.length === 0) return;
+    out.push({ kind: "markdown", key: `md:${mdIndex++}`, text: mdParts.join("\n\n") });
+    mdParts = [];
+  };
+
+  for (const seg of parseMessageSegments(text)) {
+    if (seg.kind === "code") {
+      flushMarkdown();
+      out.push({ kind: "code", key: seg.key, lang: seg.lang, code: seg.code });
+    } else if (seg.kind === "markdown") {
+      mdParts.push(seg.text);
+    } else if (seg.kind === "image") {
+      mdParts.push(`![${seg.alt}](${seg.src})`);
+    } else if (seg.kind === "visual") {
+      mdParts.push(`[${seg.title}](file://${encodeURI(seg.path)})`);
+    } else {
+      mdParts.push(`[${seg.caption || seg.src}](${seg.src})`);
+    }
+  }
+  flushMarkdown();
+  return out;
+}
+
 function reconcileAnswer(question: PromptQuestion, answer: PromptAnswer): PromptAnswer {
   const validOptions = new Set(question.options.map((option) => option.label));
   const selected = answer.selected.filter((label) => validOptions.has(label));
@@ -86,6 +124,10 @@ function PromptBody(props: PromptBodyProps) {
   const onRespond = createMemo(() => props.onRespond);
   const questions = createMemo(() => readQuestions(request()));
   const planText = createMemo(() => readPlanText(request()));
+  const planSegments = createMemo(() => {
+    const text = planText();
+    return text ? segmentPlanMarkdown(text) : [];
+  });
   const summary = createMemo(() => describePrompt(request(), props.cwd));
   const actions = createMemo(() => promptActions(request()));
   const alwaysScope = createMemo(() => actions().find((action) => action.scope)?.scope);
@@ -221,26 +263,54 @@ function PromptBody(props: PromptBodyProps) {
                         role="region"
                         aria-label={t("composer.prompt.permissionDetails")}
                         data-selectable="true"
+                        translate="no"
                       >
                         {body()}
                       </pre>
+                      <CopyButton
+                        text={body()}
+                        copyKey={body()}
+                        label={t("common.actions.copy")}
+                        class={styles.codeCopy}
+                      />
                     </div>
                   )}
                 </Show>
               }
             >
-              {(text) => (
-                <div
-                  ref={attachScrollFade}
-                  class={styles.plan}
-                  tabIndex={0}
-                  role="region"
-                  aria-label={t("composer.prompt.planPreview")}
-                  data-selectable="true"
-                >
-                  <Markdown text={text()} hostId={props.hostId} readFile={props.readFile} />
+              <div
+                ref={attachScrollFade}
+                class={styles.plan}
+                tabIndex={0}
+                role="region"
+                aria-label={t("composer.prompt.planPreview")}
+                data-selectable="true"
+              >
+                <div class={styles.planSegments}>
+                  <Keyed each={planSegments()} by={(seg) => seg.key}>
+                    {(seg) => (
+                      <Switch>
+                        <Match when={seg().kind === "code"}>
+                          <CodeBlock
+                            lang={(seg() as Extract<PlanSegment, { kind: "code" }>).lang}
+                            code={(seg() as Extract<PlanSegment, { kind: "code" }>).code}
+                          />
+                        </Match>
+                        <Match when={seg().kind === "markdown"}>
+                          <Markdown
+                            compact
+                            segment
+                            text={(seg() as Extract<PlanSegment, { kind: "markdown" }>).text}
+                            listCode={(block) => <CodeBlock lang={block.lang} code={block.code} />}
+                            hostId={props.hostId}
+                            readFile={props.readFile}
+                          />
+                        </Match>
+                      </Switch>
+                    )}
+                  </Keyed>
                 </div>
-              )}
+              </div>
             </Show>
             <Show when={alwaysScope()}>
               {(scope) => (
@@ -253,6 +323,7 @@ function PromptBody(props: PromptBodyProps) {
                   }
                   class={styles.scope}
                   data-selectable="true"
+                  translate="no"
                 >
                   {t("composer.prompt.alwaysAllowCovers", { scope: scope() })}
                 </div>
@@ -288,7 +359,14 @@ function PromptBody(props: PromptBodyProps) {
           </>
         }
       >
-        <div ref={attachScrollFade} class={styles.questions}>
+        <div
+          ref={(el) =>
+            attachScrollFade(el, {
+              focusLabel: () => t("composer.prompt.questions", { count: questions().length }),
+            })
+          }
+          class={styles.questions}
+        >
           <Index each={questions()}>
             {(question, index) => (
               <fieldset

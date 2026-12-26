@@ -508,7 +508,10 @@ describe("Composer", () => {
       subscribedTo: [{ agentId: "child", title: "QA sweep" }],
     });
     mountComposer({ thread: child, threads: [child, parent] });
-    expect(host!.querySelector('button[aria-label="Wakes Release captain"]')).not.toBeNull();
+    const wake = host!.querySelector('[role="status"][aria-label="Wakes Release captain"]');
+    expect(wake).not.toBeNull();
+    expect(wake!.tagName).not.toBe("BUTTON");
+    expect(wake!.getAttribute("aria-disabled")).toBeNull();
   });
 
   it("offers a prediction on idle and unloaded threads, and not on running, failed, or archived ones", async () => {

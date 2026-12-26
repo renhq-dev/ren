@@ -115,15 +115,27 @@
   line-height: var(--text-sm-leading);
   letter-spacing: var(--text-sm-tracking);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 .header,
 .footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+
+.header > span,
+.footer > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.value {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .header {
@@ -165,10 +177,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .trigger[data-enter="true"] {
-    animation: none;
-  }
-
   .arc {
     transition: none;
   }

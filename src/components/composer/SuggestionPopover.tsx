@@ -11,6 +11,7 @@ import { Keyed } from "../../lib/keyed";
 import type { OverlayCloseReason } from "../../lib/interaction/overlay";
 import { createAnchoredPlacer } from "../../lib/interaction/placement";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { BaseButton } from "../ui/BaseButton";
 import { ShortcutHint } from "../ui/Kbd";
 import rows from "../ui/MenuRows.module.css";
 import { attachMenuGlide } from "../ui/menuGlide";
@@ -119,8 +120,7 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
                 {(item, index) => {
                   const selected = () => index() === shown().selectedIndex;
                   return (
-                    <button
-                      type="button"
+                    <BaseButton
                       tabIndex={-1}
                       role="option"
                       aria-selected={selected()}
@@ -131,7 +131,7 @@ export function SuggestionPopover<T>(props: SuggestionPopoverProps<T>) {
                       onClick={() => props.onSelect(item())}
                     >
                       {props.children(item)}
-                    </button>
+                    </BaseButton>
                   );
                 }}
               </Keyed>

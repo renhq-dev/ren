@@ -369,12 +369,6 @@
   animation: global(ren-fade-in) var(--dur-press) var(--ease-out) backwards;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .thumbWrap[data-enter="true"] {
-    animation: none;
-  }
-}
-
 @media (max-width: 767px) {
   .thumbRemove::before {
     content: "";
@@ -755,20 +749,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card::before {
-    transition: none;
-  }
-
   .toolbar {
     transition: opacity var(--dur-press) var(--ease-exit);
   }
 
   .controls:has(> [data-state="open"]) > .toolbar {
     transform: none;
-  }
-
-  .ghostLayer {
-    animation: none;
   }
 }
 

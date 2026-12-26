@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -28,6 +28,22 @@
         } catch (e) {}
         var surface = parse(query) || parse(stored) || "slate";
         var root = document.documentElement;
+        if (
+          root.dataset.shell === "ios" ||
+          root.dataset.shell === "macos" ||
+          (window.__REN_SHELL__ &&
+            (window.__REN_SHELL__.platform === "ios" ||
+              window.__REN_SHELL__.platform === "macos")) ||
+          "__TAURI_INTERNALS__" in window
+        ) {
+          var viewport = document.querySelector('meta[name="viewport"]');
+          if (viewport) {
+            var vpContent = viewport.getAttribute("content") || "";
+            if (vpContent.indexOf("user-scalable=no") === -1) {
+              viewport.setAttribute("content", vpContent + ", maximum-scale=1.0, user-scalable=no");
+            }
+          }
+        }
         if (surface === "amoled") root.dataset.surface = "amoled";
         else if (root.dataset.vibrancy === "true") root.dataset.vibrancyActive = "true";
         var meta = document.querySelector('meta[name="theme-color"]');
