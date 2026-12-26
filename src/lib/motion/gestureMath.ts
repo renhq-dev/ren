@@ -11,21 +11,35 @@ const RUBBERBAND_CONSTANT = 0.55;
 const GHOST_CLICK_MS = 100;
 
 export function rubberband(overshoot: number, dimension: number): number {
-  return (
-    (overshoot * dimension * RUBBERBAND_CONSTANT) /
-    (dimension + RUBBERBAND_CONSTANT * Math.abs(overshoot))
-  );
+  if (!Number.isFinite(dimension) || dimension <= 0 || Number.isNaN(overshoot) || overshoot === 0) {
+    return 0;
+  }
+  const abs = Math.abs(overshoot);
+  if (!Number.isFinite(abs)) return Math.sign(overshoot) * dimension;
+  return (Math.sign(overshoot) * dimension) / (1 + dimension / (RUBBERBAND_CONSTANT * abs));
 }
 
 export function invertRubberband(displayed: number, dimension: number): number {
+  if (
+    !Number.isFinite(dimension) ||
+    dimension <= 0 ||
+    !Number.isFinite(displayed) ||
+    displayed === 0
+  ) {
+    return 0;
+  }
   const absY = Math.min(Math.abs(displayed), dimension * 0.99);
   const raw = (absY * dimension) / (RUBBERBAND_CONSTANT * (dimension - absY));
-  return Math.sign(displayed) * raw;
+  return Number.isFinite(raw) ? Math.sign(displayed) * raw : 0;
 }
 
 export function rubberbandSlope(overshoot: number, dimension: number): number {
-  const denom = dimension + RUBBERBAND_CONSTANT * Math.abs(overshoot);
-  return (RUBBERBAND_CONSTANT * dimension * dimension) / (denom * denom);
+  if (!Number.isFinite(dimension) || dimension <= 0 || Number.isNaN(overshoot)) return 0;
+  const abs = Math.abs(overshoot);
+  if (!Number.isFinite(abs)) return 0;
+  const ratio = 1 + (RUBBERBAND_CONSTANT * abs) / dimension;
+  const out = RUBBERBAND_CONSTANT / (ratio * ratio);
+  return Number.isFinite(out) ? out : 0;
 }
 
 function dismissThreshold(dimension: number, ratio = DISMISS_RATIO): number {

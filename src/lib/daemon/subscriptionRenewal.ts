@@ -4,22 +4,38 @@ export function subscribeWithRenewal(
   daemon: Pick<DaemonClient, "subscribeConnectionStatus">,
   open: (lost: () => void, renewed: boolean) => () => void,
 ): () => void {
+  let disposed = false;
   let lost = false;
+  let generation = 0;
   let close = () => {};
   const start = (renewed: boolean) => {
+    if (disposed) return;
+    const gen = ++generation;
     lost = false;
-    close = open(() => {
-      lost = true;
+    const nextClose = open(() => {
+      if (!disposed && gen === generation) lost = true;
     }, renewed);
+    if (gen !== generation) {
+      nextClose();
+      return;
+    }
+    close = nextClose;
   };
   const off = daemon.subscribeConnectionStatus(({ status }) => {
-    if (status !== "connected" || !lost) return;
-    close();
+    if (disposed || status !== "connected" || !lost) return;
+    const prevClose = close;
+    close = () => {};
+    prevClose();
     start(true);
   });
   start(false);
   return () => {
+    if (disposed) return;
+    disposed = true;
+    generation++;
     if (typeof off === "function") off();
-    close();
+    const prevClose = close;
+    close = () => {};
+    prevClose();
   };
 }

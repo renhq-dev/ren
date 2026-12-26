@@ -1,9 +1,18 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { t } from "../i18n/runtime";
-import { fileBaseName, isAbsoluteFsPath, isLocalPath, parseFileHref } from "../links";
 import {
+  fileBaseName,
+  isAbsoluteFsPath,
+  isLocalPath,
+  parseFileHref,
+  resolvePosixPath,
+  safeDecode,
+} from "../links";
+import {
+  EDGE_ROUTES,
   IMAGE_RETRY_PARAM,
+  isEdgeRoutePathname,
   isLocalImageUrl as isEdgeLocalImageUrl,
   isLocalVideoUrl as isEdgeLocalVideoUrl,
   localImageUrl,
@@ -58,18 +67,93 @@ export function isLocalVideoUrl(src: string, origin?: string | null): boolean {
   return isEdgeLocalVideoUrl(src, origin);
 }
 
-export function resolveImageSrc(href: string, remote = false): string {
-  const file = parseFileHref(href);
-  if (file) return remote ? "" : localImageUrl(file.path);
-  if (isLocalPath(href)) {
-    return remote ? "" : localImageUrl(href);
+const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[A-Za-z0-9+/=]+$/i;
+const IMAGE_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
+
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
   }
-  if (remote && (isAbsoluteFsPath(href) || isLocalImageUrl(href))) return "";
-  return href;
+  return false;
+}
+
+function currentAppOrigin(): string | null {
+  if (typeof window === "undefined") return null;
+  const loc = (window as { location?: { origin?: string } }).location;
+  const origin = loc?.origin;
+  return origin && origin !== "null" ? origin : null;
+}
+
+function parseHttpUrlAgainstApp(raw: string): {
+  normalizedPath: string;
+  sameOrigin: boolean;
+  crossHostRelative: boolean;
+} | null {
+  const appOrigin = currentAppOrigin();
+  const baseStr = appOrigin ? `${appOrigin.replace(/\/+$/, "")}/` : "http://ren.local/";
+  let baseUrl: URL;
+  let parsed: URL;
+  try {
+    baseUrl = new URL(baseStr);
+    parsed = new URL(raw, baseUrl);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  const normalizedPath = resolvePosixPath("/", safeDecode(parsed.pathname));
+  const sameOrigin = appOrigin !== null && parsed.origin === baseUrl.origin;
+  const crossHostRelative = !/^https?:\/\//i.test(raw) && parsed.origin !== baseUrl.origin;
+  return { normalizedPath, sameOrigin, crossHostRelative };
+}
+
+export function resolveImageSrc(href: string, remote = false): string {
+  const trimmed = href.trim();
+  if (!trimmed || hasControlChar(trimmed)) return "";
+  const file = parseFileHref(trimmed);
+  if (file) {
+    if (hasControlChar(file.path)) return "";
+    return remote ? "" : localImageUrl(file.path);
+  }
+  if (isLocalPath(trimmed)) {
+    if (hasControlChar(safeDecode(trimmed))) return "";
+    return remote ? "" : localImageUrl(trimmed);
+  }
+  if (/^data:/i.test(trimmed)) {
+    return SAFE_DATA_IMAGE_RE.test(trimmed) ? trimmed : "";
+  }
+  if (/^blob:/i.test(trimmed)) {
+    return trimmed;
+  }
+  const isHttp = /^https?:\/\//i.test(trimmed);
+  const isProtoRelative = /^[\\/]{2}/.test(trimmed);
+  if (!isHttp && !isProtoRelative && IMAGE_SCHEME_RE.test(trimmed.replace(/\s+/g, ""))) {
+    return "";
+  }
+  const resolved = parseHttpUrlAgainstApp(trimmed);
+  if (!resolved || hasControlChar(resolved.normalizedPath)) return "";
+  if (isEdgeRoutePathname(resolved.normalizedPath)) {
+    if (remote) return "";
+    const isExactLocalImage =
+      resolved.normalizedPath.toLowerCase() === EDGE_ROUTES.localImage.path &&
+      !trimmed.includes("\\") &&
+      (isHttp || isProtoRelative || isLocalImageUrl(trimmed));
+    return isExactLocalImage ? trimmed : "";
+  }
+  if (remote) {
+    if (resolved.sameOrigin || isLocalImageUrl(trimmed)) return "";
+    if (!isHttp && !isProtoRelative && (isAbsoluteFsPath(trimmed) || resolved.crossHostRelative)) {
+      return "";
+    }
+    return trimmed;
+  }
+  const rawPath = trimmed.split(/[?#]/)[0] ?? "";
+  if (hasControlChar(safeDecode(rawPath))) return "";
+  return trimmed;
 }
 
 export function withImageRetryParam(src: string, attempt: number, origin?: string | null): string {
-  if (!src || attempt <= 0) return src;
+  if (!src || !Number.isFinite(attempt) || attempt <= 0) return src;
   const parsed = parseLocalImageUrl(src, origin);
   if (!parsed) return src;
   parsed.url.searchParams.set(IMAGE_RETRY_PARAM, String(attempt));

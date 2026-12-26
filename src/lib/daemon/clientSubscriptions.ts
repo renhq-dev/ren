@@ -93,16 +93,23 @@ export function observeWorktreeSetup(
   onSnapshot: (snapshot: WorktreeSetupSnapshot | null) => void,
 ): () => void {
   return subscribeWithRenewal(daemon, (lost) => {
+    let disposed = false;
     const sub = daemon.observeWorkspaceSetup(worktreeId);
     const off = sub.subscribe({
-      snapshot: (res) => onSnapshot(res.snapshot),
+      snapshot: (res) => {
+        if (!disposed) onSnapshot(res.snapshot);
+      },
       update: (msg) => {
-        if (msg.type !== "workspace_setup_progress") return;
+        if (disposed || msg.type !== "workspace_setup_progress") return;
         if (msg.payload.workspaceId === worktreeId) onSnapshot(msg.payload);
       },
-      error: () => lost(),
+      error: () => {
+        if (!disposed) lost();
+      },
     });
     return () => {
+      if (disposed) return;
+      disposed = true;
       off();
       void sub.release().catch(() => {});
     };
@@ -159,17 +166,25 @@ export function subscribeScopedEvent(
   onError?: () => void,
   onSnapshot?: () => void,
 ): { ready: Promise<unknown>; release: () => void } {
+  let disposed = false;
   const obs = api.observeEvents([event]);
+  void Promise.resolve(obs.ready).catch(() => {});
   const off = obs.subscribe({
-    snapshot: () => onSnapshot?.(),
-    update: onUpdate,
+    snapshot: () => {
+      if (!disposed) onSnapshot?.();
+    },
+    update: (msg) => {
+      if (!disposed) onUpdate(msg);
+    },
     error: () => {
-      onError?.();
+      if (!disposed) onError?.();
     },
   });
   return {
     ready: obs.ready,
     release: () => {
+      if (disposed) return;
+      disposed = true;
       off();
       void obs.release().catch(() => {});
     },
@@ -183,11 +198,12 @@ export function subscribeRenewedEvent(
   onUpdate: EventMessageHandler,
   { onRestored, onFailed, restoreOnInitialConnect = false }: SubscriptionLifecycle,
 ): { ready: Promise<unknown>; release: () => void } {
+  let disposed = false;
   let ready: Promise<unknown> = Promise.resolve();
   let disconnectedBeforeEstablish = restoreOnInitialConnect && !daemon.isConnected;
   const offStatus = restoreOnInitialConnect
     ? daemon.subscribeConnectionStatus(({ status }) => {
-        if (status !== "connected") disconnectedBeforeEstablish = true;
+        if (!disposed && status !== "connected") disconnectedBeforeEstablish = true;
       })
     : null;
   const releaseRenewal = subscribeWithRenewal(daemon, (lost, renewed) => {
@@ -195,12 +211,16 @@ export function subscribeRenewedEvent(
     const sub = subscribeScopedEvent(
       api,
       event,
-      onUpdate,
+      (msg) => {
+        if (!disposed) onUpdate(msg);
+      },
       () => {
+        if (disposed) return;
         lost();
         onFailed?.();
       },
       () => {
+        if (disposed) return;
         if (established || disconnectedBeforeEstablish) onRestored?.();
         established = true;
         disconnectedBeforeEstablish = false;
@@ -212,6 +232,8 @@ export function subscribeRenewedEvent(
   return {
     ready,
     release: () => {
+      if (disposed) return;
+      disposed = true;
       offStatus?.();
       releaseRenewal();
     },
@@ -340,6 +362,7 @@ export function subscribeArchivedThreadsForDaemon(
       },
     });
     return () => {
+      if (disposed) return;
       disposed = true;
       off();
       void sub.release().catch(() => {});
@@ -393,11 +416,28 @@ export function subscribeBackgroundWorkForDaemon(
   handler: (items: RenAgentBackgroundWorkItem[]) => void,
 ): () => void {
   return subscribeWithRenewal(daemon, (lost) => {
+    let disposed = false;
     try {
-      return api.agents.ref(threadId).backgroundWork.subscribe(handler, { onError: lost });
+      const off = api.agents.ref(threadId).backgroundWork.subscribe(
+        (items) => {
+          if (!disposed) handler(items);
+        },
+        {
+          onError: () => {
+            if (!disposed) lost();
+          },
+        },
+      );
+      return () => {
+        if (disposed) return;
+        disposed = true;
+        off();
+      };
     } catch {
       lost();
-      return () => {};
+      return () => {
+        disposed = true;
+      };
     }
   });
 }

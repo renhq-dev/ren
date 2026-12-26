@@ -64,7 +64,15 @@ export interface PointerDragEngine {
 }
 
 export function escapeAttrValue(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  let out = "";
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code === 0x5c) out += "\\\\";
+    else if (code === 0x22) out += '\\"';
+    else if (code <= 0x1f || code === 0x7f) out += ["\\", code.toString(16), " "].join("");
+    else out += value[i];
+  }
+  return out;
 }
 
 export function computeAutoScrollVelocity(
@@ -75,6 +83,20 @@ export function computeAutoScrollVelocity(
   scrollHeight: number,
   clientHeight: number,
 ): number {
+  if (
+    !Number.isFinite(clientX) ||
+    !Number.isFinite(clientY) ||
+    !Number.isFinite(scrollRect.left) ||
+    !Number.isFinite(scrollRect.right) ||
+    !Number.isFinite(scrollRect.top) ||
+    !Number.isFinite(scrollRect.bottom) ||
+    !Number.isFinite(scrollRect.height) ||
+    !Number.isFinite(scrollTop) ||
+    !Number.isFinite(scrollHeight) ||
+    !Number.isFinite(clientHeight)
+  ) {
+    return 0;
+  }
   const maxScroll = Math.max(0, scrollHeight - clientHeight);
   if (maxScroll <= 0 || scrollRect.height <= 0) return 0;
   if (clientX < scrollRect.left - 24 || clientX > scrollRect.right + 24) return 0;
@@ -105,6 +127,7 @@ export function createPointerDragEngine<Item, Target>(
   const tracker = new VelocityTracker();
   const settleSlot = createSpringSlot();
 
+  let transitionToken = 0;
   let phase: "idle" | "pending" | "dragging" | "settling" = "idle";
   let activeItem: Item | null = null;
   let pendingSourceEl: HTMLElement | null = null;
@@ -227,6 +250,7 @@ export function createPointerDragEngine<Item, Target>(
   };
 
   const finishToIdle = () => {
+    transitionToken++;
     clearLongPress();
     stopFrames();
     detachDragListeners();
@@ -353,7 +377,9 @@ export function createPointerDragEngine<Item, Target>(
     stopFrames();
     detachDragListeners();
     releaseCapture();
+    const settleToken = transitionToken;
     emitSnapshot();
+    if (transitionToken !== settleToken) return;
 
     const rect = options.resolveSettleRect(item);
     if (!rect || (rect.width === 0 && rect.height === 0)) {
@@ -389,7 +415,9 @@ export function createPointerDragEngine<Item, Target>(
       return;
     }
     clearLongPress();
+    const commitToken = transitionToken;
     options.onDragStart?.(activeItem);
+    if (transitionToken !== commitToken) return;
     const rect = measureRect(sourceEl);
     if (rect.width === 0 && rect.height === 0) {
       finishToIdle();
@@ -402,6 +430,7 @@ export function createPointerDragEngine<Item, Target>(
     ghostY = pointerY - grabOffsetY;
 
     options.onBeforeCommit?.(activeItem, { x: startX, y: startY });
+    if (transitionToken !== commitToken) return;
 
     if (pointerType === "touch") {
       window.getSelection()?.removeAllRanges();
@@ -525,7 +554,9 @@ export function createPointerDragEngine<Item, Target>(
       finishToIdle();
       return;
     }
+    const dropToken = transitionToken;
     options.onDrop(item, target);
+    if (transitionToken !== dropToken) return;
     settleToItem(item, vel.vx, vel.vy);
   };
 

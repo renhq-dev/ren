@@ -19,6 +19,14 @@ export interface PanState {
   y: number;
 }
 
+function safeNum(value: number, fallback = 0): number {
+  return Number.isFinite(value) ? value : fallback;
+}
+
+function safeNonNeg(value: number): number {
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
 export function clampScale(scale: number): number {
   if (!Number.isFinite(scale)) return MIN_ZOOM;
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, scale));
@@ -33,12 +41,18 @@ export function clampPan(
   contentW = viewportW,
   contentH = viewportH,
 ): { x: number; y: number } {
-  if (scale <= 1.001) return { x: 0, y: 0 };
-  const maxX = Math.max(0, (contentW * scale - viewportW) / 2);
-  const maxY = Math.max(0, (contentH * scale - viewportH) / 2);
+  if (!Number.isFinite(scale) || scale <= 1.001) return { x: 0, y: 0 };
+  const vw = safeNonNeg(viewportW);
+  const vh = safeNonNeg(viewportH);
+  const cw = safeNonNeg(contentW);
+  const ch = safeNonNeg(contentH);
+  const rawMaxX = (cw * scale - vw) / 2;
+  const rawMaxY = (ch * scale - vh) / 2;
+  const maxX = Number.isFinite(rawMaxX) ? Math.max(0, rawMaxX) : 0;
+  const maxY = Number.isFinite(rawMaxY) ? Math.max(0, rawMaxY) : 0;
   return {
-    x: Math.min(maxX, Math.max(-maxX, x)),
-    y: Math.min(maxY, Math.max(-maxY, y)),
+    x: Math.min(maxX, Math.max(-maxX, safeNum(x))),
+    y: Math.min(maxY, Math.max(-maxY, safeNum(y))),
   };
 }
 
@@ -54,13 +68,15 @@ export function pinchZoomFromStart(
   contentW = viewportW,
   contentH = viewportH,
 ): PanState {
-  const nextScale = clampScale(startView.scale * scaleFactor);
+  const startScale =
+    Number.isFinite(startView.scale) && startView.scale > 0 ? startView.scale : MIN_ZOOM;
+  const nextScale = clampScale(startScale * scaleFactor);
   if (nextScale <= 1.001) {
     return { scale: 1, x: 0, y: 0 };
   }
-  const ratio = nextScale / startView.scale;
-  const rawX = curOffsetX - (startOffsetX - startView.x) * ratio;
-  const rawY = curOffsetY - (startOffsetY - startView.y) * ratio;
+  const ratio = nextScale / startScale;
+  const rawX = safeNum(curOffsetX) - (safeNum(startOffsetX) - safeNum(startView.x)) * ratio;
+  const rawY = safeNum(curOffsetY) - (safeNum(startOffsetY) - safeNum(startView.y)) * ratio;
   const clamped = clampPan(rawX, rawY, nextScale, viewportW, viewportH, contentW, contentH);
   return { scale: nextScale, x: clamped.x, y: clamped.y };
 }
@@ -78,10 +94,8 @@ export function isZoomed(view: PanState): boolean {
 
 export function panByKey(view: PanState, key: string, viewport: Viewport): PanState | null {
   if (!isZoomed(view)) return null;
-  const step = Math.max(
-    KEY_PAN_MIN_PX,
-    Math.round(Math.min(viewport.vw, viewport.vh) * KEY_PAN_VIEWPORT_RATIO),
-  );
+  const minDim = Math.min(safeNonNeg(viewport.vw), safeNonNeg(viewport.vh));
+  const step = Math.max(KEY_PAN_MIN_PX, Math.round(minDim * KEY_PAN_VIEWPORT_RATIO));
   let dx = 0;
   let dy = 0;
   if (key === "ArrowLeft") dx = step;
@@ -89,21 +103,25 @@ export function panByKey(view: PanState, key: string, viewport: Viewport): PanSt
   else if (key === "ArrowUp") dy = step;
   else if (key === "ArrowDown") dy = -step;
   else return null;
-  return settleView({ ...view, x: view.x + dx, y: view.y + dy }, viewport);
+  return settleView({ ...view, x: safeNum(view.x) + dx, y: safeNum(view.y) + dy }, viewport);
 }
 
 function panBounds(scale: number, { vw, vh, cw, ch }: Viewport): { maxX: number; maxY: number } {
-  if (scale <= 1.001) return { maxX: 0, maxY: 0 };
+  if (!Number.isFinite(scale) || scale <= 1.001) return { maxX: 0, maxY: 0 };
+  const rawMaxX = (safeNonNeg(cw) * scale - safeNonNeg(vw)) / 2;
+  const rawMaxY = (safeNonNeg(ch) * scale - safeNonNeg(vh)) / 2;
   return {
-    maxX: Math.max(0, (cw * scale - vw) / 2),
-    maxY: Math.max(0, (ch * scale - vh) / 2),
+    maxX: Number.isFinite(rawMaxX) ? Math.max(0, rawMaxX) : 0,
+    maxY: Number.isFinite(rawMaxY) ? Math.max(0, rawMaxY) : 0,
   };
 }
 
 function elasticAxis(value: number, max: number, dimension: number): number {
-  if (value > max) return max + rubberband(value - max, dimension);
-  if (value < -max) return -max - rubberband(-max - value, dimension);
-  return value;
+  const safeVal = safeNum(value);
+  const dim = safeNonNeg(dimension);
+  if (safeVal > max) return max + rubberband(safeVal - max, dim);
+  if (safeVal < -max) return -max - rubberband(-max - safeVal, dim);
+  return safeVal;
 }
 
 export function elasticPan(
@@ -118,7 +136,7 @@ export function elasticPan(
 
 export function elasticScale(raw: number): number {
   if (!Number.isFinite(raw)) return MIN_ZOOM;
-  if (raw < MIN_ZOOM) return MIN_ZOOM - rubberband(MIN_ZOOM - raw, MIN_ZOOM);
+  if (raw < MIN_ZOOM) return Math.max(1e-4, MIN_ZOOM - rubberband(MIN_ZOOM - raw, MIN_ZOOM));
   if (raw > MAX_ZOOM) return MAX_ZOOM + rubberband(raw - MAX_ZOOM, MAX_ZOOM);
   return raw;
 }
@@ -132,20 +150,22 @@ export function pinchZoomElastic(
   scaleFactor: number,
   viewport: Viewport,
 ): PanState {
-  const scale = elasticScale(startView.scale * scaleFactor);
-  const ratio = scale / startView.scale;
-  const rawX = curOffsetX - (startOffsetX - startView.x) * ratio;
-  const rawY = curOffsetY - (startOffsetY - startView.y) * ratio;
+  const startScale =
+    Number.isFinite(startView.scale) && startView.scale > 0 ? startView.scale : MIN_ZOOM;
+  const scale = elasticScale(startScale * scaleFactor);
+  const ratio = scale / startScale;
+  const rawX = safeNum(curOffsetX) - (safeNum(startOffsetX) - safeNum(startView.x)) * ratio;
+  const rawY = safeNum(curOffsetY) - (safeNum(startOffsetY) - safeNum(startView.y)) * ratio;
   return { scale, ...elasticPan(rawX, rawY, scale, viewport) };
 }
 
 export function settleView(view: PanState, viewport: Viewport): PanState {
-  if (view.scale <= MIN_ZOOM + 0.001) return FIT_VIEW;
+  if (!Number.isFinite(view.scale) || view.scale <= MIN_ZOOM + 0.001) return FIT_VIEW;
   const scale = Math.min(MAX_ZOOM, view.scale);
   const ratio = scale / view.scale;
   const { x, y } = clampPan(
-    view.x * ratio,
-    view.y * ratio,
+    safeNum(view.x) * ratio,
+    safeNum(view.y) * ratio,
     scale,
     viewport.vw,
     viewport.vh,
@@ -202,17 +222,19 @@ export type WheelIntent =
   | { kind: "none" };
 
 export function classifyWheel(e: WheelInput, zoomed: boolean): WheelIntent {
+  const deltaX = safeNum(e.deltaX);
+  const deltaY = safeNum(e.deltaY);
   if (e.ctrlKey || e.metaKey) {
-    const px = e.deltaMode === 0 ? e.deltaY : e.deltaY * 16;
+    const px = e.deltaMode === 0 ? deltaY : deltaY * 16;
     const clamped = Math.max(-50, Math.min(50, px));
     return { kind: "pinch", factor: Math.exp(-clamped * WHEEL_PINCH_RATE) };
   }
   const step = (): WheelIntent =>
-    e.deltaY === 0
+    deltaY === 0
       ? { kind: "none" }
-      : { kind: "step", factor: e.deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP };
+      : { kind: "step", factor: deltaY < 0 ? WHEEL_STEP : 1 / WHEEL_STEP };
   if (e.deltaMode !== 0) return step();
-  if (zoomed) return { kind: "pan", dx: -e.deltaX, dy: -e.deltaY };
-  if (e.deltaX === 0 && Math.abs(e.deltaY) >= WHEEL_TICK_PX) return step();
+  if (zoomed) return { kind: "pan", dx: -deltaX, dy: -deltaY };
+  if (deltaX === 0 && Math.abs(deltaY) >= WHEEL_TICK_PX) return step();
   return { kind: "none" };
 }

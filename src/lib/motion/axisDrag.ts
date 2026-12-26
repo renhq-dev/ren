@@ -117,6 +117,7 @@ export function bindAxisDrag({
   let stopSuppressing: (() => void) | undefined;
   let finishRelease: (() => void) | undefined;
   let flight: Flight | null = null;
+  let flightToken = 0;
   let pointerId = 0;
   let startX = 0;
   let startY = 0;
@@ -286,7 +287,14 @@ export function bindAxisDrag({
       scrimEl.style.opacity = "";
       scrimEl.style.pointerEvents = "";
     }
+    const startToken = ++flightToken;
     beforeStart?.();
+    if (flightToken !== startToken) {
+      delete panelEl.dataset.gliding;
+      if (scrimEl) delete scrimEl.dataset.gliding;
+      for (const el of layers) el.style.transition = "";
+      return;
+    }
     const hasScrimChannel = Boolean(scrimEl && scrimFrom);
     const channels =
       scrimEl && scrimFrom
@@ -514,9 +522,13 @@ export function bindAxisDrag({
       abort();
     }
     commitSeed = null;
-    const target = e.target as Element;
+    const target = e.target as Element | null;
     const next = begin(e, flight !== null);
-    if (!next?.catches?.() && target.closest('input, textarea, select, [contenteditable="true"]'))
+    if (
+      !next?.catches?.() &&
+      typeof target?.closest === "function" &&
+      target.closest('input, textarea, select, [contenteditable="true"]')
+    )
       return;
     drag = next;
     committed = false;
@@ -525,7 +537,7 @@ export function bindAxisDrag({
     startY = e.clientY;
     startTimeMs = performance.now();
     lastPendingTimeMs = startTimeMs;
-    startTarget = target;
+    startTarget = target ?? hostEl;
     tracker.reset();
     if (!drag) return;
     if (drag.catches?.()) {
@@ -652,6 +664,7 @@ export function bindAxisDrag({
 
   return {
     dispose: () => {
+      flightToken++;
       listeners.abort();
       commitSeed = null;
       stopSuppressing?.();
@@ -672,6 +685,7 @@ export function bindAxisDrag({
       }
     },
     stop: () => {
+      flightToken++;
       commitSeed = null;
       clearFirstFrameHook();
       if (drag && committed) {
