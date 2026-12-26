@@ -99,7 +99,9 @@ export function isValidTimelineItem(value: unknown): value is AgentTimelineItem 
     case "tool_call": {
       if (
         typeof value.name !== "string" ||
+        typeof value.status !== "string" ||
         !isOptionalString(value.callId) ||
+        (value.metadata !== undefined && !isRecord(value.metadata)) ||
         !isRecord(value.detail) ||
         !isValidToolCallDetail(value.detail)
       ) {
@@ -116,11 +118,16 @@ export function isValidTimelineItem(value: unknown): value is AgentTimelineItem 
       }
       if (value.agentMessage !== undefined) {
         if (!isRecord(value.agentMessage)) return false;
-        if (
-          value.agentMessage.event === "message" &&
-          (!isRecord(value.agentMessage.sender) || !isOptionalString(value.agentMessage.text))
-        ) {
-          return false;
+        if (value.agentMessage.event === "message") {
+          const sender = value.agentMessage.sender;
+          if (
+            !isRecord(sender) ||
+            typeof sender.id !== "string" ||
+            !isOptionalString(sender.title) ||
+            !isOptionalString(value.agentMessage.text)
+          ) {
+            return false;
+          }
         }
       }
       return true;
@@ -131,6 +138,7 @@ export function isValidTimelineItem(value: unknown): value is AgentTimelineItem 
         value.items.every((entry) => isRecord(entry) && typeof entry.text === "string")
       );
     case "notification":
+      return typeof value.level === "string" && typeof value.message === "string";
     case "error":
       return typeof value.message === "string";
     case "compaction":

@@ -262,6 +262,17 @@ function randomMalformedEntry(rng: SeededPrng): unknown {
       },
     },
     {
+      seq: 13,
+      seqStart: 13,
+      item: {
+        type: "tool_call",
+        name: "msg",
+        status: "completed",
+        detail: { type: "unknown" },
+        agentMessage: { event: "message", sender: { id: "a", title: { toString: null } } },
+      },
+    },
+    {
       seq: 2 ** 53,
       item: {
         type: "tool_call",
@@ -563,8 +574,29 @@ describe("context-handoff fuzz", () => {
         item: {
           type: "tool_call",
           name: "mcp",
+          status: "completed",
           mcp: { server: "s", tool: 123 },
           detail: { type: "unknown" },
+        },
+      },
+      {
+        seq: 6,
+        item: {
+          type: "tool_call",
+          name: "msg",
+          status: "completed",
+          detail: { type: "unknown" },
+          agentMessage: { event: "message", sender: { id: "a", title: { toString: null } } },
+        },
+      },
+      {
+        seq: 7,
+        item: {
+          type: "tool_call",
+          name: "msg",
+          status: "completed",
+          detail: { type: "unknown" },
+          agentMessage: { event: "message", sender: { id: { toString: null } } },
         },
       },
     ] as unknown as ActivityRangeRow[]);
@@ -577,10 +609,22 @@ describe("context-handoff fuzz", () => {
           seq: 1,
           seqStart: 1,
           seqEnd: 1,
-          item: { type: "tool_call", name: "x", detail: { type: "other" } },
+          item: { type: "tool_call", name: "x", status: "completed", detail: { type: "other" } },
         },
         {
           seq: 2,
+          seqStart: 2,
+          seqEnd: 2,
+          item: {
+            type: "tool_call",
+            name: "msg",
+            status: "completed",
+            detail: { type: "unknown" },
+            agentMessage: { event: "message", sender: { id: "a", title: { toString: null } } },
+          },
+        },
+        {
+          seq: 3,
           seqStart: 2 ** 53,
           seqEnd: 2 ** 53,
           item: { type: "user_message", text: "unsafe seq" },
