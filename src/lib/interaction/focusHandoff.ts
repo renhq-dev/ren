@@ -69,12 +69,17 @@ export function findComposerInput(from?: Element | null): HTMLTextAreaElement | 
 }
 
 export function findNextNoticeAction(scope: ParentNode | null | undefined): HTMLElement | null {
-  if (!scope || typeof (scope as { querySelector?: unknown }).querySelector !== "function") {
+  if (!scope || typeof (scope as { querySelectorAll?: unknown }).querySelectorAll !== "function") {
     return null;
   }
-  return scope.querySelector<HTMLElement>(
-    '[data-floating-notice]:not([inert]) [data-notice-dismiss]:not(:disabled, [aria-disabled="true"]), [data-floating-notice]:not([inert]) button:not(:disabled, [aria-disabled="true"])',
-  );
+  for (const notice of scope.querySelectorAll<HTMLElement>("[data-floating-notice]:not([inert])")) {
+    if (notice.inert) continue;
+    const action = notice.querySelector<HTMLElement>(
+      '[data-notice-dismiss]:not(:disabled, [aria-disabled="true"]), button:not(:disabled, [aria-disabled="true"])',
+    );
+    if (action) return action;
+  }
+  return null;
 }
 
 export function dismissFloatingNotice(

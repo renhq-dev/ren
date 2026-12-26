@@ -247,7 +247,11 @@ describe("createTerminalsStore", () => {
 
   const setup = (
     peerInit: TerminalRemoteHost[] = [],
-    extra: { multiHost?: () => boolean; primaryHostId?: () => string | null } = {},
+    extra: {
+      multiHost?: () => boolean;
+      primaryHostId?: () => string | null;
+      remoteHostLabel?: (hostId: string) => string;
+    } = {},
   ) => {
     const api = makeApi();
     const [client, setClient] = createSignal(api as unknown as RenDaemonClient);
@@ -264,6 +268,7 @@ describe("createTerminalsStore", () => {
         scope,
         locationSources: () => places,
         remoteHosts,
+        ...(extra.remoteHostLabel ? { remoteHostLabel: extra.remoteHostLabel } : {}),
         primaryHostId: extra.primaryHostId ?? (() => "srv_mac"),
         primaryHostLabel: () => "Mac Studio",
         multiHost: extra.multiHost ?? (() => remoteHosts().length > 0),
@@ -704,6 +709,49 @@ describe("createTerminalsStore", () => {
     peerApi.emitUpdate([terminal("t1", { cwd: "/srv/gpu/app" })]);
     expect([peerApi.observeTerminals.mock.calls.length, ids(store.list())]).toEqual([1, ["t1"]]);
     stopTracking();
+  });
+
+  it("retains the active remote terminal across host disconnect while open and reconciles on reconnect or close", () => {
+    const peerApi = makeApi();
+    const peer: TerminalRemoteHost = {
+      hostId: "srv_gpu",
+      hostLabel: "GPU Box",
+      client: peerApi as unknown as RenDaemonClient,
+      locationSources: () => ({ locations: [], projects: [] }),
+    };
+    const { store, snapshot, setRemoteHosts } = setup([peer], {
+      multiHost: () => true,
+      remoteHostLabel: (id) => (id === "srv_gpu" ? "GPU Box" : id),
+    });
+    snapshot([local("local-1")]);
+    peerApi.emitSnapshot([terminal("t1", { cwd: "/srv/gpu/app", title: "train" })]);
+
+    store.open("srv_gpu:t1");
+    expect(store.activeId()).toBe("srv_gpu:t1");
+    expect(store.hostLabelFor("srv_gpu:t1")).toBe("GPU Box");
+
+    setRemoteHosts([]);
+    expect(store.activeId()).toBe("srv_gpu:t1");
+    expect(store.clientForTerminal("srv_gpu:t1")).toBeNull();
+    expect(store.hostLabelFor("srv_gpu:t1")).toBe("GPU Box");
+    expect(ids(store.list())).toContain("srv_gpu:t1");
+
+    setRemoteHosts([peer]);
+    expect(store.activeId()).toBe("srv_gpu:t1");
+    expect(store.clientForTerminal("srv_gpu:t1")).toBe(peer.client);
+
+    peerApi.emitSnapshot([]);
+    expect(store.activeId()).toBeNull();
+    expect(ids(store.list())).toEqual(["local-1"]);
+
+    peerApi.emitSnapshot([terminal("t2", { cwd: "/srv/gpu/app", title: "eval" })]);
+    store.select("srv_gpu:t2");
+    expect(store.activeId()).toBe("srv_gpu:t2");
+    setRemoteHosts([]);
+    expect(store.activeId()).toBe("srv_gpu:t2");
+
+    store.close();
+    expect(ids(store.list())).toEqual(["local-1"]);
   });
 
   it("ignores invalid terminal session and create state-machine transitions", () => {

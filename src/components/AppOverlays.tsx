@@ -5,7 +5,11 @@ import type { BootPhase } from "../lib/boot";
 import type { SkillCache } from "../lib/composer/skills";
 import { hostIdFromKey } from "../lib/daemon/hostRef";
 import type { LocationGitStore } from "../lib/git/locationGitStore";
-import type { HostScope } from "../lib/harnesses/hostScope";
+import {
+  createOfflineRetryClock,
+  describeOfflineHost,
+  type HostScope,
+} from "../lib/harnesses/hostScope";
 import { t } from "../lib/i18n/runtime";
 import {
   focusablesInScope,
@@ -22,6 +26,7 @@ import type {
   SettingsController,
 } from "../lib/settings/settingsController";
 import type { AppDaemonStore } from "../lib/shell/appDaemon";
+import type { createAppNotices } from "../lib/shell/appNotices";
 import type { AppOverlayStore } from "../lib/shell/appOverlays";
 import { buildQuickSwitcherItems, type QuickSwitcherItem } from "../lib/shell/quickSwitcher";
 import type { ShellLayout } from "../lib/shell/shellLayout";
@@ -37,7 +42,7 @@ import type { createUsageStore } from "../lib/usage/usageStore";
 import { GitDialog } from "./git/GitDialog";
 import { SettingsDialog } from "./settings/SettingsDialog";
 import { QuickSwitcher } from "./sidebar/QuickSwitcher";
-import { TerminalDialog } from "./terminals/TerminalDialog";
+import { TerminalDialog, type TerminalConnectionState } from "./terminals/TerminalDialog";
 import { ArchiveWarningDialogHost } from "./thread/ArchiveWarningDialog";
 import { ThreadPeekDialog, type ThreadPeekSummary } from "./thread/ThreadPeekDialog";
 import { FilePreviewDialog } from "./timeline/FilePreviewDialog";
@@ -65,6 +70,10 @@ interface AppOverlaysShell {
   settings: SettingsController;
   attention: ThreadAttention;
   overlays: AppOverlayStore;
+  notices: Pick<
+    ReturnType<typeof createAppNotices>,
+    "reconnecting" | "reconnectAction" | "noteReconnectRetry"
+  >;
 }
 
 interface AppOverlaysThreads {
@@ -134,6 +143,49 @@ export function AppOverlays(props: AppOverlaysProps) {
   const primaryConnected = createMemo(() => props.shell.daemon.connState() === "connected");
   const selectedCwd = createMemo(() => props.threads.selectedThread()?.cwd ?? null);
   const reconnecting = createMemo(() => props.shell.daemon.connState() === "reconnecting");
+  const offlineTerminalHostId = createMemo(() => {
+    const terminals = props.shell.threadDialogs.terminals;
+    if (!terminals.isOpen()) return null;
+    const activeId = terminals.activeId();
+    const hostId = activeId ? hostIdFromKey(activeId) : null;
+    const daemon = props.shell.daemon;
+    return hostId &&
+      daemon.connState() === "connected" &&
+      daemon.hostPool.getChannel(hostId) === null
+      ? hostId
+      : null;
+  });
+  const offlineTerminalPeer = createMemo(() => {
+    const id = offlineTerminalHostId();
+    return id ? (props.shell.daemon.hostPool.hostById().get(id) ?? null) : null;
+  });
+  const offlineTerminalNowMs = createOfflineRetryClock(offlineTerminalPeer);
+  const terminalOfflineHost = createMemo(() => {
+    const id = offlineTerminalHostId();
+    if (!id) return null;
+    return describeOfflineHost(
+      props.shell.daemon.hostPool.hostLabelFor(id),
+      offlineTerminalPeer(),
+      offlineTerminalNowMs(),
+      true,
+    );
+  });
+  const terminalConnection: TerminalConnectionState = {
+    connState: () => props.shell.daemon.connState(),
+    error: () => props.shell.daemon.error(),
+    reconnecting: () => props.shell.notices.reconnecting(),
+    reconnectAction: () => props.shell.notices.reconnectAction(),
+    onRetryConnection: () => {
+      if (props.shell.daemon.connState() !== "error") {
+        props.shell.notices.noteReconnectRetry();
+      }
+      void props.shell.daemon.connect();
+    },
+    onReload: () => window.location.reload(),
+    offlineHost: terminalOfflineHost,
+    onOpenHosts: () =>
+      props.shell.settings.openSettings("hosts", props.shell.threadDialogs.terminalReturnFocus()),
+  };
   const quickSwitcherItems = createMemo(() => {
     if (!props.shell.overlays.quickSwitcherOpen()) return [];
     const daemon = props.shell.daemon;
@@ -367,6 +419,7 @@ export function AppOverlays(props: AppOverlaysProps) {
       />
       <TerminalDialog
         store={props.shell.threadDialogs.terminals}
+        connection={terminalConnection}
         isMobile={props.shell.layout.isMobile()}
         motion={props.shell.threadDialogs.terminalMotion()}
         signInSession={props.shell.threadDialogs.pendingSignIn()}

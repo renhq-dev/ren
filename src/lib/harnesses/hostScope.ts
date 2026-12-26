@@ -15,11 +15,31 @@ export type HostScopeDaemon = Pick<
 
 type RetryingPeer = Pick<HostSummary, "enabled" | "status" | "nextRetryAt">;
 
+export interface OfflineHostPresentation {
+  message: string;
+  busy: boolean;
+  connecting: boolean;
+}
+
 const isAwaitingRetry = (peer: RetryingPeer | null, nowMs: number) =>
   peer !== null &&
   peer.enabled &&
   peer.status === "offline" &&
   formatRetryCountdown(peer.nextRetryAt, nowMs) !== null;
+
+export function describeOfflineHost(
+  hostLabel: string,
+  peer: RetryingPeer | null,
+  nowMs: number,
+  countdown = true,
+): OfflineHostPresentation {
+  const connecting = Boolean(peer?.enabled && peer.status === "connecting");
+  return {
+    message: formatOfflineHostNotice(hostLabel, peer, nowMs, countdown),
+    busy: connecting || isAwaitingRetry(peer, nowMs),
+    connecting,
+  };
+}
 
 export function createOfflineRetryClock(peer: Accessor<RetryingPeer | null>): Accessor<number> {
   const [nowMs, setNowMs] = createSignal(Date.now());

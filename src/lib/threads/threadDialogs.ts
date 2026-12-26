@@ -92,6 +92,7 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
         },
       }));
     },
+    remoteHostLabel: (hostId) => daemon.hostPool.hostLabelFor(hostId),
     primaryHostId: () => daemon.hostPool.primaryHost()?.serverId ?? null,
     primaryHostLabel: () => daemon.hostPool.hostLabelFor(null),
     multiHost: daemon.hostPool.multiHost,

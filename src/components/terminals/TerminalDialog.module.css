@@ -428,17 +428,13 @@ button.railRowMain::after {
 
 .notices {
   position: absolute;
-  inset: 8px 12px auto;
-  z-index: var(--z-floating);
+  inset: var(--space-2) var(--space-3) auto;
+  z-index: var(--z-notice);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--space-2);
   pointer-events: none;
-}
-
-.paneNotices {
-  inset: auto 12px 8px;
 }
 
 .keybar {

@@ -26,16 +26,22 @@ import {
 } from "../../lib/interaction/placement";
 import { Keyed } from "../../lib/keyed";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
+import { createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { createDelayedPending, RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
 import { isCoarsePointer } from "../../lib/platform/media";
-import type { TerminalInfo } from "../../lib/terminals/terminalProtocol";
+import type { ReconnectAction } from "../../lib/shell/appNotices";
+import type { TerminalInfo, TerminalPaneNotice } from "../../lib/terminals/terminalProtocol";
 import {
   terminalAlias,
   terminalShortLabel,
   terminalSpokenName,
   terminalTooltipParts,
 } from "../../lib/terminals/terminalsStore";
-import { createTerminalViewController } from "../../lib/terminals/terminalViewController";
+import {
+  createTerminalViewController,
+  type TerminalViewNotice,
+} from "../../lib/terminals/terminalViewController";
 import { AccountTag } from "../ui/AccountTag";
 import { useArmAnnouncement } from "../ui/ArmedButton";
 import { BaseButton } from "../ui/BaseButton";
@@ -247,6 +253,14 @@ export function SignInTerminalFailureCard(props: {
   );
 }
 
+interface TerminalConnectionNotice {
+  kind: "error" | "reconnecting";
+  message: string;
+  reconnectAction: ReconnectAction;
+  retry?: (() => void) | undefined;
+  reload?: (() => void) | undefined;
+}
+
 export default function TerminalView(props: TerminalViewProps) {
   const railId = createUniqueId();
   const store = untrack(() => props.store);
@@ -260,6 +274,78 @@ export default function TerminalView(props: TerminalViewProps) {
   useArmAnnouncement(ctrl.actions.menuStopConfirm.isArmed, () =>
     t("terminals.actions.confirmStop"),
   );
+
+  const fallbackReconnecting = createDelayedPending(
+    () => !props.connection && store.connState() === "reconnecting",
+    RECONNECT_NOTICE_DELAY_MS,
+  );
+  const wantedConnection = createMemo<TerminalConnectionNotice | null>(() => {
+    const conn = props.connection;
+    if (conn) {
+      const state = conn.connState();
+      if (state === "error") {
+        return {
+          kind: "error",
+          message: conn.error() || t("chrome.notice.disconnected"),
+          reconnectAction: "none",
+          retry: conn.onRetryConnection,
+        };
+      }
+      if (state === "reconnecting" && conn.reconnecting()) {
+        return {
+          kind: "reconnecting",
+          message: t("chrome.notice.reconnecting"),
+          reconnectAction: conn.reconnectAction(),
+          retry: conn.onRetryConnection,
+          reload: conn.onReload,
+        };
+      }
+      return null;
+    }
+    const state = store.connState();
+    if (state === "error") {
+      return {
+        kind: "error",
+        message: t("chrome.notice.disconnected"),
+        reconnectAction: "none",
+      };
+    }
+    if (state === "reconnecting" && fallbackReconnecting()) {
+      return {
+        kind: "reconnecting",
+        message: t("chrome.notice.reconnecting"),
+        reconnectAction: "none",
+      };
+    }
+    return null;
+  });
+  const connectionPresence = createPresenceValue(wantedConnection, PRESENCE_EXIT_MS);
+  const connectionHolds = () => wantedConnection() !== null || connectionPresence.value() !== null;
+
+  const wantedOffline = createMemo(() => {
+    if (connectionHolds()) return null;
+    return props.connection?.offlineHost?.() ?? null;
+  });
+  const offlinePresence = createPresenceValue(wantedOffline, PRESENCE_EXIT_MS);
+  const statusHolds = () =>
+    connectionHolds() || wantedOffline() !== null || offlinePresence.value() !== null;
+
+  const wantedViewNotice = createMemo<TerminalViewNotice | null>(() =>
+    statusHolds() ? null : ctrl.viewNotice(),
+  );
+  const viewNoticePresence = createPresenceValue(wantedViewNotice, PRESENCE_EXIT_MS);
+
+  const wantedPaneNotice = createMemo<TerminalPaneNotice | null>(() =>
+    statusHolds() ? null : ctrl.paneNotice(),
+  );
+  const paneNoticePresence = createPresenceValue(wantedPaneNotice, PRESENCE_EXIT_MS, () =>
+    store.activeId(),
+  );
+
+  const restoreDismissFocus = () => {
+    if (focusFirstAvailable([findNextNoticeAction(ctrl.getBodyEl())])) return;
+    ctrl.actions.exitTerminalFocus();
+  };
 
   const exitHint = () => (
     <Show when={ctrl.shouldMountExitHint()}>
@@ -371,6 +457,7 @@ export default function TerminalView(props: TerminalViewProps) {
                   railGliding={props.railGliding}
                   onExitFocus={ctrl.actions.exitTerminalFocus}
                   onFocusChange={ctrl.handleTerminalFocusChange}
+                  onPaneNotice={ctrl.setPaneNotice}
                 />
               </LazyBoundary>
             );
@@ -379,14 +466,87 @@ export default function TerminalView(props: TerminalViewProps) {
       </Switch>
       <Show when={!ctrl.signInSession() || store.activeId()}>
         <div class={styles.notices}>
-          <Show when={ctrl.notice()}>
-            {(message) => (
+          <Show when={connectionPresence.value()}>
+            {(item) => (
+              <FloatingNotice
+                danger={item().kind === "error"}
+                busy={item().kind === "reconnecting"}
+                state={connectionPresence.visible() ? "open" : "closed"}
+                animated={connectionPresence.animated()}
+                inert={connectionPresence.exiting()}
+                action={
+                  <Switch>
+                    <Match when={item().kind === "error" && item().retry}>
+                      {(retry) => (
+                        <NoticeAction danger onClick={() => retry()()}>
+                          {t("chrome.notice.retry")}
+                        </NoticeAction>
+                      )}
+                    </Match>
+                    <Match when={item().reconnectAction === "retry" && item().retry}>
+                      {(retry) => (
+                        <NoticeAction onClick={() => retry()()}>
+                          {t("chrome.notice.retry")}
+                        </NoticeAction>
+                      )}
+                    </Match>
+                    <Match when={item().reconnectAction === "reload"}>
+                      <>
+                        <Show when={item().retry}>
+                          {(retry) => (
+                            <NoticeAction onClick={() => retry()()}>
+                              {t("chrome.notice.retry")}
+                            </NoticeAction>
+                          )}
+                        </Show>
+                        <Show when={item().reload}>
+                          {(reload) => (
+                            <NoticeAction onClick={() => reload()()}>
+                              {t("chrome.notice.reload")}
+                            </NoticeAction>
+                          )}
+                        </Show>
+                      </>
+                    </Match>
+                  </Switch>
+                }
+              >
+                {item().message}
+              </FloatingNotice>
+            )}
+          </Show>
+          <Show when={offlinePresence.value()}>
+            {(item) => (
+              <FloatingNotice
+                busy={item().busy}
+                state={offlinePresence.visible() ? "open" : "closed"}
+                animated={offlinePresence.animated()}
+                inert={offlinePresence.exiting()}
+                action={
+                  <Show when={!item().connecting && props.connection?.onOpenHosts}>
+                    {(openHosts) => (
+                      <NoticeAction onClick={() => openHosts()()}>
+                        {t("chrome.notice.openHosts")}
+                      </NoticeAction>
+                    )}
+                  </Show>
+                }
+              >
+                {item().message}
+              </FloatingNotice>
+            )}
+          </Show>
+          <Show when={viewNoticePresence.value()}>
+            {(item) => (
               <FloatingNotice
                 danger
-                onDismiss={store.actionError() ? store.clearError : undefined}
+                state={viewNoticePresence.visible() ? "open" : "closed"}
+                animated={viewNoticePresence.animated()}
+                inert={viewNoticePresence.exiting()}
+                onDismiss={item().kind === "action-error" ? store.clearError : undefined}
                 action={
                   <Show
-                    when={store.actionError()}
+                    when={item().kind === "action-error"}
                     fallback={
                       <NoticeAction danger onClick={store.retryList}>
                         {t("terminals.actions.retry")}
@@ -396,16 +556,45 @@ export default function TerminalView(props: TerminalViewProps) {
                     <NoticeDismiss
                       aria-label={t("terminals.actions.dismissError")}
                       onClick={(e) =>
-                        dismissFloatingNotice(e, store.clearError, () => {
-                          if (focusFirstAvailable([findNextNoticeAction(ctrl.getBodyEl())])) return;
-                          ctrl.actions.exitTerminalFocus();
-                        })
+                        dismissFloatingNotice(e, store.clearError, restoreDismissFocus)
                       }
                     />
                   </Show>
                 }
               >
-                {message()}
+                {item().message}
+              </FloatingNotice>
+            )}
+          </Show>
+          <Show when={paneNoticePresence.value()}>
+            {(item) => (
+              <FloatingNotice
+                danger={item().kind === "error"}
+                state={paneNoticePresence.visible() ? "open" : "closed"}
+                animated={paneNoticePresence.animated()}
+                inert={paneNoticePresence.exiting()}
+                onDismiss={item().dismiss}
+                action={
+                  <>
+                    <Show when={item().retry}>
+                      {(retry) => (
+                        <NoticeAction danger={item().kind === "error"} onClick={() => retry()()}>
+                          {t("terminals.actions.retry")}
+                        </NoticeAction>
+                      )}
+                    </Show>
+                    <Show when={item().dismiss}>
+                      {(dismiss) => (
+                        <NoticeDismiss
+                          aria-label={t("terminals.actions.dismissNotice")}
+                          onClick={(e) => dismissFloatingNotice(e, dismiss(), restoreDismissFocus)}
+                        />
+                      )}
+                    </Show>
+                  </>
+                }
+              >
+                {item().message}
               </FloatingNotice>
             )}
           </Show>

@@ -324,6 +324,7 @@ export function createTerminalsStore(options: {
   scope: Accessor<TerminalScope | null>;
   locationSources: Accessor<Omit<LocationSources, "scopeCwd">>;
   remoteHosts: Accessor<readonly TerminalRemoteHost[]>;
+  remoteHostLabel?: (hostId: string) => string;
   primaryHostId: Accessor<string | null>;
   primaryHostLabel: Accessor<string>;
   multiHost: Accessor<boolean>;
@@ -363,7 +364,21 @@ export function createTerminalsStore(options: {
   const client = createMemo(() => (options.connState() === "connected" ? options.client() : null));
   const connected = () => client() !== null;
   const remoteHosts = createMemo(() => (connected() ? options.remoteHosts() : []));
-  const terminals = createMemo<readonly TerminalInfo[]>(() => {
+  const listState = (): TerminalListState => (connected() ? listPhase().kind : "offline");
+  const isOpen = createMemo(() => {
+    const current = sessionState();
+    return current.kind !== "closed" && current.threadId === options.threadId();
+  });
+  const openTargetId = createMemo<string | null>(() => {
+    if (!isOpen()) return null;
+    const current = sessionState();
+    if (current.kind === "closed") return null;
+    if (current.kind === "dedicated") return current.terminalId;
+    const creation = createState();
+    if (creation.kind === "creating") return creation.heldId;
+    return current.selectedId;
+  });
+  const liveTerminals = createMemo<readonly TerminalInfo[]>(() => {
     const local = primaryTerminals();
     const listed = remoteHosts();
     if (listed.length === 0) return local;
@@ -375,10 +390,23 @@ export function createTerminalsStore(options: {
     }
     return merged;
   });
-  const listState = (): TerminalListState => (connected() ? listPhase().kind : "offline");
-  const isOpen = createMemo(() => {
-    const current = sessionState();
-    return current.kind !== "closed" && current.threadId === options.threadId();
+  const retainedRemote = createMemo<TerminalInfo | null>((prev) => {
+    const targetId = openTargetId();
+    if (!targetId) return null;
+    const targetHostId = hostIdFromKey(targetId);
+    if (!targetHostId) return null;
+    const live = liveTerminals().find((t) => t.id === targetId);
+    if (live) return live;
+    if (!prev || prev.id !== targetId) return null;
+    const hostOnline = remoteHosts().some((h) => h.hostId === targetHostId);
+    if (hostOnline && targetHostId in remoteTerminals()) return null;
+    return prev;
+  }, null);
+  const terminals = createMemo<readonly TerminalInfo[]>(() => {
+    const live = liveTerminals();
+    const retained = retainedRemote();
+    if (!retained || live.some((t) => t.id === retained.id)) return live;
+    return [...live, retained];
   });
   const scopeCwd = createMemo(() => normalizeFsPath(options.scope()?.cwd) || null);
   const groups = createMemo(() => partitionTerminals(terminals(), options.scope()));
@@ -386,21 +414,8 @@ export function createTerminalsStore(options: {
   const hasTerminals = createMemo(() => terminals().length > 0);
   const active = createMemo<TerminalInfo | null>((shown) => {
     if (!isOpen()) return shown;
-    const current = sessionState();
-    if (current.kind === "closed") return null;
-    if (current.kind === "dedicated") {
-      return current.terminalId
-        ? (terminals().find((t) => t.id === current.terminalId) ?? null)
-        : null;
-    }
-    const creation = createState();
-    if (creation.kind === "creating") {
-      return creation.heldId ? (terminals().find((t) => t.id === creation.heldId) ?? null) : null;
-    }
-    if (current.selectedId !== null) {
-      return terminals().find((t) => t.id === current.selectedId) ?? null;
-    }
-    return null;
+    const targetId = openTargetId();
+    return targetId ? (terminals().find((t) => t.id === targetId) ?? null) : null;
   }, null);
   const activeId = createMemo(() => active()?.id ?? null);
 
@@ -433,7 +448,11 @@ export function createTerminalsStore(options: {
     if (!options.multiHost()) return null;
     const hostId = hostIdFromKey(terminalKey);
     if (!hostId) return null;
-    return remoteHosts().find((p) => p.hostId === hostId)?.hostLabel ?? hostId;
+    return (
+      remoteHosts().find((p) => p.hostId === hostId)?.hostLabel ??
+      options.remoteHostLabel?.(hostId) ??
+      hostId
+    );
   };
 
   const onlineHosts = createMemo<readonly HostOption[]>(() => {
@@ -857,6 +876,7 @@ export function createTerminalsStore(options: {
 
   return {
     client,
+    connState: options.connState,
     clientForTerminal,
     hostLabelFor,
     onlineHosts,

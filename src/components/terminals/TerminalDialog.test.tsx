@@ -1,20 +1,24 @@
 import { createSignal, untrack } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DaemonConnState } from "../../lib/daemon/daemon";
 import { buildHostOptions, type HostOption } from "../../lib/daemon/hostOptions";
+import type { OfflineHostPresentation } from "../../lib/harnesses/hostScope";
 import { setLocale, t } from "../../lib/i18n/runtime";
 import { MENU_SELECTION_BLINK_MS } from "../../lib/interaction/menuBlink";
+import { PRESENCE_EXIT_MS } from "../../lib/motion/presence";
+import type { ReconnectAction } from "../../lib/shell/appNotices";
 import type {
   TerminalLocation,
   TerminalLocationSections,
   TerminalScope,
 } from "../../lib/terminals/terminalLocations";
-import type { TerminalInfo } from "../../lib/terminals/terminalProtocol";
+import type { TerminalInfo, TerminalPaneNotice } from "../../lib/terminals/terminalProtocol";
 import type { TerminalsStore } from "../../lib/terminals/terminalsStore";
 import { NameDialogHost } from "../ui/NameDialog";
 import { createKeybarState } from "../../lib/terminals/terminalKeybar";
 import { TerminalKeybar } from "./TerminalKeybar";
-import { TerminalDialog } from "./TerminalDialog";
+import { TerminalDialog, type TerminalConnectionState } from "./TerminalDialog";
 import { must } from "../../test/assert";
 import { stubMatchMedia } from "../../test/domStubs";
 
@@ -24,6 +28,7 @@ const paneProps: Array<{
   autofocusOrigin?: Element | null;
   onExitFocus?: () => void;
   onFocusChange?: (focused: boolean) => void;
+  onPaneNotice?: (notice: TerminalPaneNotice | null) => void;
 }> = [];
 
 const panelGate = vi.hoisted(() => {
@@ -45,6 +50,7 @@ vi.mock("./terminalPaneLoader", () => ({
     client: unknown;
     onExitFocus?: () => void;
     onFocusChange?: (focused: boolean) => void;
+    onPaneNotice?: (notice: TerminalPaneNotice | null) => void;
   }) => {
     untrack(() =>
       paneAutofocusCalls.push({ terminalId: props.terminalId, autofocus: props.autofocus }),
@@ -110,6 +116,9 @@ function openDialog(
     onlineHosts?: HostOption[];
     locationsFor?: (serverId?: string | null) => TerminalLocationSections;
     actionError?: string;
+    listState?: "ready" | "failed" | "offline" | "pending";
+    listError?: string | null;
+    connection?: TerminalConnectionState;
     scope?: TerminalScope;
     rename?: (
       id: string,
@@ -144,6 +153,7 @@ function openDialog(
   const store = {
     isOpen: () => true,
     client: () => null,
+    connState: () => "connected",
     clientForTerminal: () => null,
     hostLabelFor: (id: string) => extra?.hostLabelFor?.(id) ?? null,
     onlineHosts,
@@ -154,8 +164,8 @@ function openDialog(
     active: () => all().find((t) => t.id === active()) ?? null,
     activeId: active,
     actionError,
-    listState: () => "ready",
-    listError: () => null,
+    listState: () => extra?.listState ?? "ready",
+    listError: () => extra?.listError ?? null,
     isStopping: () => false,
     isRenaming: () => false,
     quickCreateScope: () => extra?.scope ?? SCOPE,
@@ -174,6 +184,7 @@ function openDialog(
       <>
         <TerminalDialog
           store={store}
+          connection={extra?.connection}
           isMobile={extra?.isMobile ?? false}
           signInSession={
             signIn ? { parentHarnessId: "claude", accountId: "claude-work", label: "Work" } : null
@@ -193,6 +204,7 @@ function openDialog(
     rename,
     activeId: active,
     actionError,
+    setActionError,
     setLocal,
     setOther,
     setActive,
@@ -277,9 +289,21 @@ describe("TerminalDialog behavior", () => {
     expect(failedSignIn.onClose).toHaveBeenCalledTimes(1);
     dispose?.();
 
-    const errored = openDialog(false, null, { actionError: "Couldn't stop the terminal." });
-    errored.dialog.querySelector<HTMLButtonElement>('button[aria-label="Dismiss error"]')!.click();
-    expect(errored.dialog.querySelector('[role="alert"]')).toBeNull();
+    vi.useFakeTimers();
+    try {
+      const errored = openDialog(false, null, { actionError: "Couldn't stop the terminal." });
+      const alert = errored.dialog.querySelector<HTMLElement>('[role="alert"]')!;
+      expect(alert).not.toBeNull();
+      errored.dialog
+        .querySelector<HTMLButtonElement>('button[aria-label="Dismiss error"]')!
+        .click();
+      expect(alert.getAttribute("data-state")).toBe("closed");
+      expect(alert.inert).toBe(true);
+      vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+      expect(errored.dialog.querySelector('[role="alert"]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("glides and reverses the collapsing rail, setting inert on departure and moving focus to toggle", () => {
@@ -1291,23 +1315,181 @@ describe("TerminalDialog phone switcher", () => {
     expect(cue()?.getAttribute("data-visible")).toBe("true");
   });
 
-  it("hands focus to terminal controls when NoticeDismiss closes a focused action error notice", async () => {
-    const { dialog } = openDialog(false, "t1", {
-      local: [term("t1", { title: "dev" })],
-      actionError: "Couldn't stop the terminal.",
-    });
-    const dismissBtn = dialog.querySelector<HTMLButtonElement>(
-      'button[aria-label="Dismiss error"]',
-    )!;
-    dismissBtn.focus();
-    dismissBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
-    await Promise.resolve();
+  it("hands focus to terminal controls and exits via presence when NoticeDismiss closes a focused action error notice", async () => {
+    vi.useFakeTimers();
+    try {
+      const { dialog } = openDialog(false, "t1", {
+        local: [term("t1", { title: "dev" })],
+        actionError: "Couldn't stop the terminal.",
+      });
+      const alert = dialog.querySelector<HTMLElement>('[role="alert"]')!;
+      const dismissBtn = dialog.querySelector<HTMLButtonElement>(
+        'button[aria-label="Dismiss error"]',
+      )!;
+      dismissBtn.focus();
+      dismissBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+      await Promise.resolve();
 
-    expect(dialog.querySelector('[role="alert"]')).toBeNull();
-    expect(document.activeElement).toBe(
-      dialog.querySelector('[data-terminal-row="t1"] > button[aria-keyshortcuts="F2"]'),
-    );
-    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+      expect(alert.getAttribute("data-state")).toBe("closed");
+      expect(alert.inert).toBe(true);
+      expect(document.activeElement).toBe(
+        dialog.querySelector('[data-terminal-row="t1"] > button[aria-keyshortcuts="F2"]'),
+      );
+      vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+      expect(dialog.querySelector('[role="alert"]')).toBeNull();
+      window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stacks view and pane notices in one top container without overlap and hands focus across dismissals", async () => {
+    vi.useFakeTimers();
+    try {
+      const { dialog } = openDialog(false, "t1", {
+        local: [term("t1", { title: "dev" })],
+        actionError: "Couldn't rename this terminal.",
+      });
+      const dismissExited = vi.fn(() => paneProps.at(-1)!.onPaneNotice?.(null));
+      paneProps.at(-1)!.onPaneNotice?.({
+        kind: "exited",
+        message: "Process exited",
+        dismiss: dismissExited,
+      });
+
+      const notices = [...dialog.querySelectorAll<HTMLElement>("[data-floating-notice]")];
+      expect(notices).toHaveLength(2);
+      expect(notices[0]?.parentElement).toBe(notices[1]?.parentElement);
+      expect(notices.map((el) => el.textContent)).toEqual([
+        "Couldn't rename this terminal.",
+        "Process exited",
+      ]);
+
+      const dismissErrorBtn = dialog.querySelector<HTMLButtonElement>(
+        'button[aria-label="Dismiss error"]',
+      )!;
+      const dismissNoticeBtn = dialog.querySelector<HTMLButtonElement>(
+        'button[aria-label="Dismiss notice"]',
+      )!;
+      dismissErrorBtn.focus();
+      dismissErrorBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+      await Promise.resolve();
+
+      expect(notices[0]?.getAttribute("data-state")).toBe("closed");
+      expect(notices[0]?.inert).toBe(true);
+      expect(document.activeElement).toBe(dismissNoticeBtn);
+
+      dismissNoticeBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+      await Promise.resolve();
+      expect(dismissExited).toHaveBeenCalledTimes(1);
+      expect(notices[1]?.getAttribute("data-state")).toBe("closed");
+      expect(notices[1]?.inert).toBe(true);
+      expect(document.activeElement).toBe(
+        dialog.querySelector('[data-terminal-row="t1"] > button[aria-keyshortcuts="F2"]'),
+      );
+
+      vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+      expect(dialog.querySelectorAll("[data-floating-notice]")).toHaveLength(0);
+      window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("renders primary reconnecting/error and remote host offline notices with AppMainStage parity and priority", () => {
+    vi.useFakeTimers();
+    try {
+      const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+      const [connError, setConnError] = createSignal<string | null>(null);
+      const [reconnecting, setReconnecting] = createSignal(false);
+      const [reconnectAction, setReconnectAction] = createSignal<ReconnectAction>("none");
+      const [offlineHost, setOfflineHost] = createSignal<OfflineHostPresentation | null>(null);
+      const onRetryConnection = vi.fn();
+      const onReload = vi.fn();
+      const onOpenHosts = vi.fn();
+
+      const { dialog } = openDialog(false, "srv_gpu:t1", {
+        local: [term("srv_gpu:t1", { title: "train" })],
+        actionError: "Transient error",
+        connection: {
+          connState,
+          error: connError,
+          reconnecting,
+          reconnectAction,
+          onRetryConnection,
+          onReload,
+          offlineHost,
+          onOpenHosts,
+        },
+      });
+
+      expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("Transient error");
+
+      setOfflineHost({
+        message: "GPU Box is offline · retrying in 12s",
+        busy: true,
+        connecting: false,
+      });
+      vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+      const offlineNotice = dialog.querySelector<HTMLElement>("[data-floating-notice]")!;
+      expect(dialog.querySelectorAll("[data-floating-notice]")).toHaveLength(1);
+      expect(offlineNotice.textContent).toContain("GPU Box is offline · retrying in 12s");
+      const openHostsBtn = [...offlineNotice.querySelectorAll<HTMLButtonElement>("button")].find(
+        (b) => b.textContent?.trim() === "Open Hosts",
+      )!;
+      expect(openHostsBtn).toBeDefined();
+      openHostsBtn.click();
+      expect(onOpenHosts).toHaveBeenCalledTimes(1);
+
+      setOfflineHost({ message: "Connecting to GPU Box…", busy: true, connecting: true });
+      expect(offlineNotice.textContent).toContain("Connecting to GPU Box…");
+      expect(offlineNotice.querySelector("button")).toBeNull();
+
+      setConnState("reconnecting");
+      setReconnecting(true);
+      vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+      const reconnNotice = dialog.querySelector<HTMLElement>("[data-floating-notice]")!;
+      expect(dialog.querySelectorAll("[data-floating-notice]")).toHaveLength(1);
+      expect(reconnNotice.textContent).toContain("Reconnecting…");
+      expect(reconnNotice.querySelector("button")).toBeNull();
+
+      setReconnectAction("retry");
+      const retryBtn = [...reconnNotice.querySelectorAll<HTMLButtonElement>("button")].find(
+        (b) => b.textContent?.trim() === "Retry",
+      )!;
+      retryBtn.click();
+      expect(onRetryConnection).toHaveBeenCalledTimes(1);
+
+      setReconnectAction("reload");
+      const reloadBtn = [...reconnNotice.querySelectorAll<HTMLButtonElement>("button")].find(
+        (b) => b.textContent?.trim() === "Reload",
+      )!;
+      reloadBtn.click();
+      expect(onReload).toHaveBeenCalledTimes(1);
+
+      setConnState("error");
+      setConnError("Socket closed");
+      expect(reconnNotice.getAttribute("role")).toBe("alert");
+      expect(reconnNotice.textContent).toContain("Socket closed");
+      const dangerRetry = [...reconnNotice.querySelectorAll<HTMLButtonElement>("button")].find(
+        (b) => b.textContent?.trim() === "Retry",
+      )!;
+      dangerRetry.click();
+      expect(onRetryConnection).toHaveBeenCalledTimes(2);
+
+      setConnError(null);
+      expect(reconnNotice.textContent).toContain("Disconnected");
+
+      setOfflineHost(null);
+      setConnState("connected");
+      setReconnecting(false);
+      expect(reconnNotice.getAttribute("data-state")).toBe("closed");
+      expect(reconnNotice.inert).toBe(true);
+      vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+      expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("Transient error");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("restores keyboard exit focus to the header New terminal button after a rail collapse glide", async () => {

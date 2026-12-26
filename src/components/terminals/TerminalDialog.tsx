@@ -1,5 +1,7 @@
-import { batch, createMemo, createSignal, lazy, onCleanup, Show } from "solid-js";
+import { batch, createMemo, createSignal, lazy, onCleanup, Show, type Accessor } from "solid-js";
 import TerminalIcon from "lucide-solid/icons/terminal";
+import type { DaemonConnState } from "../../lib/daemon/daemon";
+import type { OfflineHostPresentation } from "../../lib/harnesses/hostScope";
 import { isCoarsePointer, prefersReducedMotion } from "../../lib/platform/media";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { preloadSoon } from "../../lib/idle";
@@ -8,6 +10,7 @@ import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { isTerminalFocusExitShortcut } from "../../lib/interaction/shortcuts";
 import { createSpringSlot, REST_UNIT, SPRING_UI, type SpringLayer } from "../../lib/motion/spring";
+import type { ReconnectAction } from "../../lib/shell/appNotices";
 import type { TerminalSignInSession } from "../../lib/terminals/terminalProtocol";
 import type { TerminalsStore } from "../../lib/terminals/terminalsStore";
 import { Dialog } from "../ui/Dialog";
@@ -20,8 +23,20 @@ import { preloadTerminalCanvas } from "./terminalPaneLoader";
 const loadPanel = () => import("./TerminalView");
 const TerminalView = lazy(loadPanel);
 
+export interface TerminalConnectionState {
+  connState: Accessor<DaemonConnState>;
+  error: Accessor<string | null>;
+  reconnecting: Accessor<boolean>;
+  reconnectAction: Accessor<ReconnectAction>;
+  onRetryConnection: () => void;
+  onReload?: () => void;
+  offlineHost?: Accessor<OfflineHostPresentation | null>;
+  onOpenHosts?: () => void;
+}
+
 export interface TerminalDialogProps {
   store: TerminalsStore;
+  connection?: TerminalConnectionState | undefined;
   isMobile: boolean;
   motion?: "none" | undefined;
   signInSession?: TerminalSignInSession | null;

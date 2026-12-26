@@ -5,13 +5,14 @@ import { ignoreHeldKey } from "../interaction/heldEnter";
 import { isImeKeyEvent, isKeyboardActivation } from "../interaction/keyGuards";
 import { isMac } from "../interaction/keyboardShortcuts";
 import { createPressToggle } from "../interaction/pressToggle";
+import { createKeyedSignal } from "../interaction/reactive";
 import { MENU_ITEMS } from "../interaction/rovingFocus";
 import { createOpenSnapshot, createStableOrder } from "../interaction/stableOrder";
 import { createDelayedPending } from "../pending";
 import { isCoarsePointer } from "../platform/media";
 import { touchKeyboardOpen } from "../platform/viewport";
 import type { TerminalLocation } from "./terminalLocations";
-import type { TerminalInfo } from "./terminalProtocol";
+import type { TerminalInfo, TerminalPaneNotice } from "./terminalProtocol";
 import {
   terminalLabel,
   terminalShortLabel,
@@ -26,6 +27,10 @@ const TERMINAL_SWITCHER_FIRST: readonly string[] = [
 ];
 
 export type TerminalCreatePress = MouseEvent & { currentTarget: HTMLButtonElement };
+
+export type TerminalViewNotice =
+  | { kind: "action-error"; message: string }
+  | { kind: "list-error"; message: string };
 
 interface TerminalViewControllerOptions<TSignIn> {
   store: TerminalsStore;
@@ -55,11 +60,21 @@ export function createTerminalViewController<TSignIn>(
     const active = store.active();
     return active ? terminalSpokenName(active) : t("terminals.singleTitle");
   };
-  const notice = () =>
-    store.actionError() ??
-    (store.activeId() && store.listState() === "failed"
-      ? (store.listError() ?? t("terminals.error.loadListNotice"))
-      : null);
+  const viewNotice = createMemo<TerminalViewNotice | null>(() => {
+    const actionError = store.actionError();
+    if (actionError) return { kind: "action-error", message: actionError };
+    if (store.activeId() && store.listState() === "failed") {
+      return {
+        kind: "list-error",
+        message: store.listError() ?? t("terminals.error.loadListNotice"),
+      };
+    }
+    return null;
+  });
+  const [paneNotice, setPaneNotice] = createKeyedSignal<TerminalPaneNotice | null, string | null>(
+    () => store.activeId(),
+    () => null,
+  );
 
   let listEl: HTMLDivElement | undefined;
   let headerEl: HTMLDivElement | undefined;
@@ -323,7 +338,9 @@ export function createTerminalViewController<TSignIn>(
     tabs,
     pickDisabled,
     label,
-    notice,
+    viewNotice,
+    paneNotice,
+    setPaneNotice,
     switcher,
     switcherPress,
     switcherFocus,

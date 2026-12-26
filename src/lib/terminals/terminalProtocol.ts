@@ -33,6 +33,27 @@ export type TerminalStatus =
   | { kind: "exited" }
   | { kind: "error"; message: string };
 
+export interface TerminalPaneNotice {
+  kind: "error" | "exited";
+  message: string;
+  retry?: () => void;
+  dismiss?: () => void;
+}
+
+export function createTerminalPaneNoticeSync<T>(
+  notice: Accessor<T | null>,
+  report: Accessor<((next: T | null) => void) | undefined>,
+): void {
+  createEffect(() => {
+    const publish = report();
+    if (!publish) return;
+    publish(notice());
+  });
+  onCleanup(() => {
+    untrack(report)?.(null);
+  });
+}
+
 export type TerminalKey = "escape" | "tab" | "up" | "down" | "left" | "right" | "interrupt";
 
 export const ARCTIC_INK_TERMINAL_COLORS = {

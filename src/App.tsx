@@ -1047,6 +1047,7 @@ export default function App() {
                 settings,
                 attention,
                 overlays,
+                notices,
               }}
               threads={{
                 peek,

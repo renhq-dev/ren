@@ -2,8 +2,12 @@ import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { PRESENCE_EXIT_MS } from "../../lib/motion/presence";
+import { RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
 import { bindSurface, setSurface } from "../../lib/surface";
 import { createKeybarState } from "../../lib/terminals/terminalKeybar";
+import type * as TerminalProtocol from "../../lib/terminals/terminalProtocol";
+import type { TerminalPaneNotice } from "../../lib/terminals/terminalProtocol";
 import { TerminalKeybar } from "./TerminalKeybar";
 import type { TerminalRenderer } from "../../lib/terminals/terminalRenderer";
 import { stubFrames } from "../../test/domStubs";
@@ -16,7 +20,9 @@ const paletteMock = vi.fn();
 const observers: Array<{ callback: ResizeObserverCallback; el: Element }> = [];
 let keyHandler: ((e: KeyboardEvent) => boolean) | null = null;
 let lastTextarea: HTMLTextAreaElement | null = null;
-const [mockStatus, setMockStatus] = createSignal<{ kind: "live" } | { kind: "exited" }>({
+const [mockStatus, setMockStatus] = createSignal<
+  { kind: "live" } | { kind: "exited" } | { kind: "error"; message: string }
+>({
   kind: "live",
 });
 
@@ -57,35 +63,39 @@ vi.mock("../../lib/terminals/terminalRenderer", () => ({
   },
 }));
 
-vi.mock("../../lib/terminals/terminalProtocol", () => ({
-  attachTerminal: () => () => {},
-  createTerminalOwnership: () => ({
-    attach: attachMock,
-    input() {},
-    focus() {},
-    palette: paletteMock,
-    layout: layoutMock,
-  }),
-  createTerminalStream: (options: {
-    open: () => boolean;
-    client: () => unknown;
-    screen: () => unknown;
-    attach: (client: unknown, screen: unknown, onStatus: (status: unknown) => void) => () => void;
-  }) => {
-    createEffect(() => {
-      const client = options.client();
-      const screen = options.screen();
-      if (!client || !screen || !untrack(options.open)) return;
-      onCleanup(options.attach(client, screen, () => {}));
-    });
-    return {
-      status: mockStatus,
-      live: () => mockStatus().kind === "live",
-    };
-  },
-  encodeTerminalKey: () => "",
-  toControlInput: (s: string) => s,
-}));
+vi.mock("../../lib/terminals/terminalProtocol", async (importOriginal) => {
+  const actual = await importOriginal<typeof TerminalProtocol>();
+  return {
+    ...actual,
+    attachTerminal: () => () => {},
+    createTerminalOwnership: () => ({
+      attach: attachMock,
+      input() {},
+      focus() {},
+      palette: paletteMock,
+      layout: layoutMock,
+    }),
+    createTerminalStream: (options: {
+      open: () => boolean;
+      client: () => unknown;
+      screen: () => unknown;
+      attach: (client: unknown, screen: unknown, onStatus: (status: unknown) => void) => () => void;
+    }) => {
+      createEffect(() => {
+        const client = options.client();
+        const screen = options.screen();
+        if (!client || !screen || !untrack(options.open)) return;
+        onCleanup(options.attach(client, screen, () => {}));
+      });
+      return {
+        status: mockStatus,
+        live: () => mockStatus().kind === "live",
+      };
+    },
+    encodeTerminalKey: () => "",
+    toControlInput: (s: string) => s,
+  };
+});
 
 describe("TerminalCanvas fit deduplication & keyboard exit", () => {
   let host: HTMLDivElement;
@@ -416,38 +426,121 @@ describe("TerminalCanvas fit deduplication & keyboard exit", () => {
     unbindSurface();
   });
 
-  it("hands focus via onExitFocus when NoticeDismiss closes a focused exited notice", async () => {
-    const { default: TerminalCanvas } = await (
-      await import("./TerminalCanvas")
-    ).loadTerminalCanvas();
-    const onExitFocus = vi.fn();
-    setMockStatus({ kind: "exited" });
+  it("hands focus via onExitFocus and exits via presence when NoticeDismiss closes a focused exited notice", async () => {
+    vi.useFakeTimers();
+    try {
+      const { default: TerminalCanvas } = await (
+        await import("./TerminalCanvas")
+      ).loadTerminalCanvas();
+      const onExitFocus = vi.fn();
+      setMockStatus({ kind: "exited" });
 
-    dispose = render(
-      () => (
-        <TerminalCanvas
-          open
-          client={{} as RenDaemonClient}
-          terminalId="t1"
-          label="dev"
-          keybar={false}
-          autofocus={false}
-          onExitFocus={onExitFocus}
-        />
-      ),
-      host,
-    );
+      dispose = render(
+        () => (
+          <TerminalCanvas
+            open
+            client={{} as RenDaemonClient}
+            terminalId="t1"
+            label="dev"
+            keybar={false}
+            autofocus={false}
+            onExitFocus={onExitFocus}
+          />
+        ),
+        host,
+      );
 
-    const dismissBtn = host.querySelector<HTMLButtonElement>(
-      'button[aria-label="Dismiss notice"]',
-    )!;
-    expect(dismissBtn).not.toBeNull();
-    dismissBtn.focus();
-    dismissBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
-    await Promise.resolve();
+      const notice = host.querySelector<HTMLElement>("[data-floating-notice]")!;
+      expect(notice).not.toBeNull();
+      expect(notice.getAttribute("data-state")).toBe("open");
 
-    expect(host.querySelector('button[aria-label="Dismiss notice"]')).toBeNull();
-    expect(onExitFocus).toHaveBeenCalledTimes(1);
-    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+      const dismissBtn = host.querySelector<HTMLButtonElement>(
+        'button[aria-label="Dismiss notice"]',
+      )!;
+      expect(dismissBtn).not.toBeNull();
+      dismissBtn.focus();
+      dismissBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+      await Promise.resolve();
+
+      expect(onExitFocus).toHaveBeenCalledTimes(1);
+      expect(notice.getAttribute("data-state")).toBe("closed");
+      expect(notice.inert).toBe(true);
+
+      vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+      expect(host.querySelector('button[aria-label="Dismiss notice"]')).toBeNull();
+      window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("animates standalone reconnect and stream error notices with presence and publishes pane notices when hosted", async () => {
+    vi.useFakeTimers();
+    try {
+      const { default: TerminalCanvas } = await (
+        await import("./TerminalCanvas")
+      ).loadTerminalCanvas();
+      const fakeClient = {} as RenDaemonClient;
+      const [client, setClient] = createSignal<RenDaemonClient | null>(null);
+
+      dispose = render(
+        () => (
+          <TerminalCanvas
+            open
+            client={client()}
+            terminalId="t1"
+            label="dev"
+            keybar={false}
+            autofocus={false}
+          />
+        ),
+        host,
+      );
+
+      expect(host.querySelector("[data-floating-notice]")).toBeNull();
+      vi.advanceTimersByTime(RECONNECT_NOTICE_DELAY_MS);
+      const reconnecting = host.querySelector<HTMLElement>("[data-floating-notice]")!;
+      expect(reconnecting).not.toBeNull();
+      expect(reconnecting.textContent).toContain("Reconnecting…");
+
+      setClient(fakeClient);
+      expect(reconnecting.getAttribute("data-state")).toBe("closed");
+      expect(reconnecting.inert).toBe(true);
+      vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+      expect(host.querySelector("[data-floating-notice]")).toBeNull();
+
+      dispose();
+      dispose = null;
+
+      const published: Array<TerminalPaneNotice | null> = [];
+      setMockStatus({ kind: "error", message: "Stream closed" });
+      dispose = render(
+        () => (
+          <TerminalCanvas
+            open
+            client={fakeClient}
+            terminalId="t1"
+            label="dev"
+            keybar={false}
+            autofocus={false}
+            onPaneNotice={(next) => published.push(next)}
+          />
+        ),
+        host,
+      );
+
+      expect(host.querySelector("[data-floating-notice]")).toBeNull();
+      expect(published.at(-1)?.kind).toBe("error");
+      expect(published.at(-1)?.message).toBe("Stream closed");
+
+      setMockStatus({ kind: "exited" });
+      expect(published.at(-1)?.kind).toBe("exited");
+      expect(published.at(-1)?.message).toBe("Process exited");
+
+      published.at(-1)?.dismiss?.();
+      expect(published.at(-1)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

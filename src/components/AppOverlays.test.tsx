@@ -145,6 +145,11 @@ describe("AppOverlays", () => {
             } as never,
             attention: { markThreadRead: () => {} } as never,
             overlays,
+            notices: {
+              reconnecting: () => false,
+              reconnectAction: () => "none",
+              noteReconnectRetry: () => {},
+            },
           }}
           threads={{
             peek: {
