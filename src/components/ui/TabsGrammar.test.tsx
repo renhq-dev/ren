@@ -134,4 +134,43 @@ describe("Tabs control grammar", () => {
     expect(ev.defaultPrevented).toBe(false);
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it("renders rail invalid state and aria-hidden ink overlay without duplicating radio buttons", () => {
+    const railHost = mount(() => (
+      <Tabs
+        variant="rail"
+        scrollable
+        invalid
+        items={ITEMS}
+        value="a"
+        aria-label="Harness"
+        onChange={() => {}}
+      />
+    ));
+    const group = railHost.querySelector('[aria-label="Harness"]')!;
+    expect(group.getAttribute("aria-invalid")).toBe("true");
+    expect(group.parentElement?.getAttribute("data-invalid")).toBe("true");
+    expect(group.querySelectorAll('[role="radio"]')).toHaveLength(2);
+    const hiddenOverlay = group.querySelector('div[aria-hidden="true"]');
+    expect(hiddenOverlay?.textContent).toBe("AlphaBeta");
+    expect(hiddenOverlay?.querySelectorAll("button")).toHaveLength(0);
+
+    dispose?.();
+    dispose = null;
+    document.body.replaceChildren();
+
+    const underlineHost = mount(() => (
+      <Tabs
+        variant="underline"
+        invalid
+        items={ITEMS}
+        value="a"
+        aria-label="View"
+        onChange={() => {}}
+      />
+    ));
+    const tablist = underlineHost.querySelector('[aria-label="View"]')!;
+    expect(tablist.hasAttribute("aria-invalid")).toBe(false);
+    expect(tablist.querySelector('div[aria-hidden="true"]')).toBeNull();
+  });
 });

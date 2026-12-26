@@ -45,6 +45,7 @@ interface TabsProps<T extends string> {
   stretch?: boolean;
   scrollable?: boolean;
   disabled?: boolean | undefined;
+  invalid?: boolean | undefined;
   class?: string | undefined;
   "aria-label"?: string | undefined;
   "aria-labelledby"?: string;
@@ -57,6 +58,7 @@ interface TabsProps<T extends string> {
 export function Tabs<T extends string>(props: TabsProps<T>) {
   let list: HTMLDivElement | undefined;
   let indicator: HTMLSpanElement | undefined;
+  let inkLayer: HTMLDivElement | undefined;
   const buttons = new Map<T, HTMLButtonElement>();
   let intent: T | null = null;
   const [visited, setVisited] = createSignal<T | null>(null);
@@ -66,15 +68,28 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
   const controller = createTabIndicator({
     variant: () => props.variant,
     target: () => indicator,
+    clipTarget: () => inkLayer,
     write: (pose, ready) => {
       if (!indicator) return;
       if (!ready) {
         delete indicator.dataset.ready;
+        if (list) delete list.dataset.ready;
         return;
       }
       if (indicator.style.width !== pose.width) indicator.style.width = pose.width;
       indicator.style.transform = pose.transform;
       indicator.dataset.ready = "";
+      if (list) list.dataset.ready = "";
+    },
+    writeClip: (clipPath) => {
+      if (!inkLayer) return;
+      if (clipPath) inkLayer.style.clipPath = clipPath;
+      else inkLayer.style.removeProperty("clip-path");
+    },
+    onMotionChange: (running) => {
+      if (!list) return;
+      if (running) list.dataset.wiping = "";
+      else delete list.dataset.wiping;
     },
   });
 
@@ -83,7 +98,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
     if (!el || !list) return null;
     const tab = el.getBoundingClientRect();
     const box = list.getBoundingClientRect();
-    return measureIndicator(
+    const measured = measureIndicator(
       { left: tab.left, width: tab.width, layoutWidth: parseFloat(getComputedStyle(el).width) },
       {
         left: box.left,
@@ -93,6 +108,24 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
         scrollLeft: list.scrollLeft,
       },
     );
+    if (!measured) return null;
+    if (props.variant !== "rail") return measured;
+    const containerWidth =
+      inkLayer && inkLayer.offsetWidth > 0
+        ? inkLayer.offsetWidth
+        : Math.max(list.scrollWidth, list.clientWidth);
+    const insetY = parseFloat(getComputedStyle(list).paddingTop);
+    const radius = indicator
+      ? parseFloat(getComputedStyle(indicator).borderTopLeftRadius)
+      : Number.NaN;
+    return {
+      ...measured,
+      clip: {
+        containerWidth,
+        insetY: Number.isFinite(insetY) ? insetY : undefined,
+        radius: Number.isFinite(radius) ? radius : undefined,
+      },
+    };
   };
 
   const reveal = (tab: { x: number; width: number }) => {
@@ -209,6 +242,7 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
       aria-labelledby={props["aria-labelledby"]}
       aria-describedby={props["aria-describedby"]}
       aria-disabled={props.disabled || undefined}
+      aria-invalid={props.variant === "rail" && props.invalid ? "true" : undefined}
       class={`${styles.tabs} ${styles[props.variant]} ${props.stretch ? styles.stretch : ""} ${props.scrollable ? styles.scroller : (props.class ?? "")}`}
       onKeyDown={onKeyDown}
       onFocusIn={onFocusIn}
@@ -267,12 +301,42 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
           );
         }}
       </Keyed>
+      <Show when={props.variant === "rail"}>
+        <div
+          ref={(el) => {
+            inkLayer = el;
+            onCleanup(() => {
+              if (inkLayer === el) inkLayer = undefined;
+            });
+          }}
+          class={`${styles.inkLayer} ${props.stretch ? styles.stretch : ""}`}
+          aria-hidden="true"
+        >
+          <Keyed each={props.items} by={(item) => item.id}>
+            {(item) => (
+              <span class={`${styles.inkTab} ${!enabled(item()) ? styles.inkTabDisabled : ""}`}>
+                <Show when={item().icon}>{(icon) => icon()()}</Show>
+                <span class={styles.label} translate={item().noTranslate ? "no" : undefined}>
+                  {item().label}
+                </span>
+                <Show when={item().count}>
+                  {(count) => <span class={styles.count}>{count()}</span>}
+                </Show>
+                <Show when={item().dot}>
+                  <StatusDot tone="accent" />
+                </Show>
+              </span>
+            )}
+          </Keyed>
+        </div>
+      </Show>
     </div>
   );
 
   return (
     <Show when={props.scrollable} fallback={tabs}>
       <div
+        data-invalid={props.variant === "rail" && props.invalid ? "true" : undefined}
         class={`${styles.shell} ${props.variant === "rail" ? styles.railShell : ""} ${props.class ?? ""}`}
       >
         {tabs}

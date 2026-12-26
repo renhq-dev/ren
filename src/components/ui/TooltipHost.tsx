@@ -204,10 +204,13 @@ export function TooltipHost() {
         reducedMotion: prefersReducedMotion,
       });
     }
-    morph.play({
-      lines: linesEl,
-      textChanged: glide.content?.text !== content.text || glide.content.detail !== content.detail,
-    });
+    if (typeof linesEl.animate === "function") {
+      morph.play({
+        lines: linesEl,
+        textChanged:
+          glide.content?.text !== content.text || glide.content.detail !== content.detail,
+      });
+    }
   };
 
   const bubbleBox = (): ClipBox | null => {

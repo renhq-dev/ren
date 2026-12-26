@@ -151,4 +151,15 @@
   .srOnly {
     composes: srOnly from "../../styles/layout.module.css";
   }
+
+  @media (forced-colors: active) {
+    .compact.armed {
+      border: 1px solid Highlight;
+    }
+
+    .compact:is(:disabled, [aria-disabled="true"]):not([aria-busy="true"]) {
+      border-color: GrayText;
+      color: GrayText;
+    }
+  }
 }

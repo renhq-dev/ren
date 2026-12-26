@@ -3,6 +3,7 @@ import { createHoverChannel, createPreviewIntent, PREVIEW_HOVER_DELAY_MS } from 
 import {
   addDescribedBy,
   createTooltipIntent,
+  createTooltipMorph,
   placeTooltip,
   readTooltipContent,
   shouldGlideTooltip,
@@ -116,5 +117,11 @@ describe("tooltip contract", () => {
     expect(link.shown()).toBeNull();
     vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
     expect(link.shown()).toBe("url-2");
+  });
+
+  it("guards lines.animate() when Web Animations API is absent", () => {
+    const morph = createTooltipMorph();
+    expect(() => morph.play({ lines: {}, textChanged: true })).not.toThrow();
+    expect(morph.active()).toBe(false);
   });
 });

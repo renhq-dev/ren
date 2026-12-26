@@ -19,12 +19,13 @@
   }
 
   .thumb {
+    --thumb-move-dur: var(--dur-press);
     width: calc(var(--switch-h) - 6px);
     height: calc(var(--switch-h) - 6px);
     border-radius: var(--radius-full);
     background: var(--thumb-off);
     transition:
-      transform var(--dur-press) var(--ease-out),
+      transform var(--thumb-move-dur) var(--ease-out),
       background var(--dur-press) var(--ease-out);
   }
 
@@ -46,15 +47,18 @@
   @media (any-hover: hover) {
     .switch:hover:not(:disabled, [aria-disabled="true"], [aria-checked="true"]) {
       border-color: var(--border-strong);
+      transition-duration: var(--dur-press), 0ms, var(--dur-press);
     }
 
     .switch:hover:not(:disabled, [aria-disabled="true"], [aria-checked="true"]) .thumb {
       background: var(--text-secondary);
+      transition-duration: var(--thumb-move-dur), 0ms;
     }
 
     .switch[aria-checked="true"]:hover:not(:disabled, [aria-disabled="true"]) {
       background: var(--accent-hover);
       border-color: var(--accent-hover);
+      transition-duration: 0ms, 0ms, var(--dur-press);
     }
   }
 
@@ -73,7 +77,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .thumb {
-      transition: background var(--dur-press) var(--ease-out);
+      --thumb-move-dur: 0ms;
     }
   }
 

@@ -214,7 +214,7 @@ export function shouldGlideTooltip(
 }
 
 interface MorphTarget {
-  animate: (frames: PropertyIndexedKeyframes, options: KeyframeAnimationOptions) => Animation;
+  animate?: (frames: PropertyIndexedKeyframes, options: KeyframeAnimationOptions) => Animation;
 }
 
 interface TooltipMorphInput {
@@ -232,7 +232,7 @@ export function createTooltipMorph() {
 
   const play = ({ lines, textChanged }: TooltipMorphInput) => {
     cancel();
-    if (!textChanged) return;
+    if (!textChanged || typeof lines.animate !== "function") return;
     const animation = lines.animate(
       { opacity: [0, 1] },
       { duration: TOOLTIP_TEXT_FADE_MS, easing: TOOLTIP_GLIDE_EASE },

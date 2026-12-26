@@ -35,6 +35,10 @@ export interface SheenTarget {
   readonly firstElementChild?: Element | { readonly style: SheenStyle } | null;
 }
 
+type SheenRoot = {
+  readonly dataset: Record<string, string | undefined>;
+};
+
 export type SheenHost = Pick<
   Window,
   | "addEventListener"
@@ -43,7 +47,9 @@ export type SheenHost = Pick<
   | "requestAnimationFrame"
   | "cancelAnimationFrame"
 > &
-  Partial<Pick<Window, "setTimeout" | "clearTimeout">>;
+  Partial<Pick<Window, "setTimeout" | "clearTimeout">> & {
+    readonly document?: { readonly documentElement?: SheenRoot | null } | undefined;
+  };
 
 interface SheenOptions {
   perimeter?: boolean;
@@ -61,6 +67,10 @@ interface Lit {
   scaleY: string;
 }
 
+function isDomNode(value: unknown): value is Node {
+  return typeof value === "object" && value !== null && "nodeType" in value;
+}
+
 function beamStyle(el: SheenTarget): SheenStyle | null {
   const child = el.firstElementChild;
   return child && "style" in child ? child.style : null;
@@ -75,6 +85,7 @@ interface GlassSheen {
 export function createGlassSheen(host: SheenHost): GlassSheen {
   const registered = new Map<SheenTarget, Lit>();
   let unsubs: (() => void)[] = [];
+  let rootObserver: MutationObserver | null = null;
   let mediaMatches = { hover: false, reducedMotion: false, reducedTransparency: false };
   let listening = false;
   let frame = 0;
@@ -95,8 +106,18 @@ export function createGlassSheen(host: SheenHost): GlassSheen {
     scrolling = false;
   };
 
+  const rootElement = () => host.document?.documentElement ?? null;
+
+  const isMacNonVibrant = () => {
+    const root = rootElement();
+    return root?.dataset.shell === "macos" && root.dataset.vibrancy !== "true";
+  };
+
   const allowed = () =>
-    mediaMatches.hover && !mediaMatches.reducedMotion && !mediaMatches.reducedTransparency;
+    mediaMatches.hover &&
+    !mediaMatches.reducedMotion &&
+    !mediaMatches.reducedTransparency &&
+    !isMacNonVibrant();
 
   const schedule = () => {
     if (!frame) frame = host.requestAnimationFrame(flush);
@@ -267,9 +288,19 @@ export function createGlassSheen(host: SheenHost): GlassSheen {
           { host, immediate: true },
         ),
       );
+      const root = rootElement();
+      if (typeof MutationObserver === "function" && isDomNode(root)) {
+        rootObserver = new MutationObserver(() => sync());
+        rootObserver.observe(root, {
+          attributes: true,
+          attributeFilter: ["data-shell", "data-vibrancy"],
+        });
+      }
       initialized = true;
       return;
     }
+    rootObserver?.disconnect();
+    rootObserver = null;
     for (const unsub of unsubs) unsub();
     unsubs = [];
     mediaMatches = { hover: false, reducedMotion: false, reducedTransparency: false };

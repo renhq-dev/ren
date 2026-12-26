@@ -47,6 +47,7 @@
   @media (any-hover: hover) {
     .tab:hover:not(:disabled, [aria-disabled="true"], .active) {
       color: var(--tab-hover-ink);
+      transition-duration: 0ms;
     }
   }
 
@@ -146,12 +147,30 @@
     background: var(--bg-surface);
   }
 
+  .rail[aria-invalid="true"],
+  .railShell[data-invalid="true"] {
+    border-color: var(--danger);
+  }
+
   .rail > .tab:focus-visible {
-    outline-offset: 1px;
+    outline-offset: -2px;
   }
 
   .rail > .active .count {
     color: var(--text-secondary);
+  }
+
+  .rail[data-ready]:not([data-wiping]) > .tab.active > * {
+    opacity: 0;
+  }
+
+  .rail[data-wiping] > .tab.active {
+    color: var(--tab-ink);
+    transition-duration: 0ms;
+  }
+
+  .rail[data-wiping] > .active .count {
+    color: var(--text-muted);
   }
 
   .rail > .indicator {
@@ -161,6 +180,59 @@
     corner-shape: var(--corner-shape, round);
     background: var(--bg-control);
     box-shadow: var(--specular);
+  }
+
+  .inkLayer {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    align-items: flex-start;
+    gap: var(--gap-list);
+    padding: var(--rail-frame);
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  .inkLayer.stretch {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(min-content, 1fr);
+    width: auto;
+  }
+
+  .scroller > .inkLayer {
+    right: auto;
+    min-width: 100%;
+    width: max-content;
+  }
+
+  .rail[data-ready] > .inkLayer {
+    opacity: 1;
+  }
+
+  .inkTab {
+    min-width: 0;
+    height: var(--tab-h);
+    padding: 0 var(--tab-pad-x);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--gap-inline);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm-leading);
+    letter-spacing: var(--text-sm-tracking);
+    font-weight: 500;
+    white-space: nowrap;
+    color: var(--text-primary);
+  }
+
+  .inkTabDisabled {
+    opacity: 0.45;
+  }
+
+  .inkTab .count {
+    color: var(--text-secondary);
   }
 
   .shell {
@@ -220,6 +292,14 @@
   }
 
   @media (forced-colors: active) {
+    .inkLayer {
+      display: none;
+    }
+
+    .rail[data-ready]:not([data-wiping]) > .tab.active > * {
+      opacity: 1;
+    }
+
     .underline > .indicator {
       border-bottom: 2px solid Highlight;
       border-radius: 0;

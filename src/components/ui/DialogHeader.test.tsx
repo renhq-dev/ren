@@ -113,4 +113,18 @@ describe("DialogHeader custom title content", () => {
     expect(document.body.querySelector("h2")!.textContent).toBe("abc1234");
     expect(document.body.querySelector("h2 button")).toBeNull();
   });
+
+  it("truncates single-line titles with overflow tooltips and marks the close button with data-dialog-close", () => {
+    dispose = render(
+      () => (
+        <DialogHeader title="Workspace Preferences" closeLabel="Close dialog" onClose={() => {}} />
+      ),
+      document.body,
+    );
+    const title = document.body.querySelector("h2")!;
+    expect(title.getAttribute("data-tooltip")).toBe("Workspace Preferences");
+    expect(title.getAttribute("data-tooltip-overflow")).toBe("true");
+    const close = document.body.querySelector<HTMLButtonElement>("[data-dialog-close]")!;
+    expect(close.getAttribute("aria-label")).toBe("Close dialog");
+  });
 });

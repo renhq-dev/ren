@@ -71,6 +71,9 @@
   .title {
     flex: 1;
     min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-family: var(--font-display);
     font-size: var(--text-base);
     line-height: 1.4;
@@ -85,12 +88,6 @@
     line-height: var(--text-sm-leading);
     letter-spacing: var(--text-sm-tracking);
     font-weight: 500;
-  }
-
-  .truncated {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .titles {
@@ -133,15 +130,11 @@
   }
 
   .heading > .title {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
   }
 
   .sm .heading {
     gap: var(--gap-inline);
-  }
-
-  .sm .heading > .title {
-    flex-shrink: 1;
   }
 
   .trail {
@@ -157,7 +150,7 @@
     display: flex;
     align-items: center;
     gap: var(--gap-inline);
-    flex: 0 1000 auto;
+    flex: 0 1 auto;
     min-width: 0;
     margin-block: -3px;
     padding: 3px 6px;
@@ -176,8 +169,8 @@
   }
 
   .crumb:first-child {
-    margin-left: -5px;
-    padding-left: 0;
+    margin-left: -9px;
+    padding-left: 4px;
   }
 
   .crumb > svg {
@@ -233,16 +226,12 @@
   }
 
   .current {
-    flex: none;
-    max-width: calc(100% - 104px);
+    flex: 0 1 auto;
+    min-width: 0;
     padding-left: 6px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .ancestor ~ .current {
-    max-width: calc(100% - 176px);
   }
 
   .titleIcon {
@@ -281,24 +270,13 @@
       display: none;
     }
 
-    .ancestor ~ .current {
-      max-width: calc(100% - 104px);
-    }
-
     .crumb[data-crumb-back] {
-      margin-left: -5px;
-      padding-left: 0;
+      margin-left: -9px;
+      padding-left: 4px;
     }
 
     .parentChevron {
       display: block;
-    }
-  }
-
-  @media (max-width: 389px) {
-    .current,
-    .ancestor ~ .current {
-      max-width: calc(100% - 72px);
     }
   }
 

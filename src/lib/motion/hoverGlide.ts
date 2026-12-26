@@ -165,7 +165,7 @@ export function attachHoverGlide(
     if (typeof plane.animate !== "function") return;
     const tw = next.width || 1;
     const th = next.height || 1;
-    const scaleChanged = fromW !== next.width || fromH !== next.height || vw !== 0 || vh !== 0;
+    const sizeChanged = fromW !== next.width || fromH !== next.height || vw !== 0 || vh !== 0;
     glideMotion.play({
       channels: [
         { from: fromX, to: next.x, velocity: vx, rest: REST_PX },
@@ -176,11 +176,16 @@ export function attachHoverGlide(
       layers: [
         {
           el: plane,
-          pose: ([x = 0, y = 0, w = tw, h = th]) => ({
-            transform: scaleChanged
-              ? `translate3d(${px(x)}, ${px(y)}, 0) scale(${(w / tw).toFixed(4)}, ${(h / th).toFixed(4)})`
-              : `translate3d(${px(x)}, ${px(y)}, 0)`,
-          }),
+          pose: ([x = 0, y = 0, w = tw, h = th]) =>
+            sizeChanged
+              ? {
+                  transform: `translate3d(${px(x)}, ${px(y)}, 0)`,
+                  width: px(Math.max(0, w)),
+                  height: px(Math.max(0, h)),
+                }
+              : {
+                  transform: `translate3d(${px(x)}, ${px(y)}, 0)`,
+                },
         },
       ],
       preset: SPRING_CONTROL,

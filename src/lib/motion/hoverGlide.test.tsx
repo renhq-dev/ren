@@ -146,8 +146,40 @@ describe("attachHoverGlide", () => {
         return Number(match?.[1]);
       });
       expect(ys.every((val) => val >= 0 && val <= 40)).toBe(true);
+      expect(
+        must(calls[0]).frames.every((frame) => !("width" in frame) && !("height" in frame)),
+      ).toBe(true);
       expect(() => move("a", 3)).not.toThrow();
       expect([y(), shown()]).toEqual(["0px", true]);
+      handle.reset();
+    } finally {
+      Element.prototype.animate = orig;
+    }
+  });
+
+  it("glides across unequal row heights using true width/height without non-uniform scale distortion", () => {
+    addRow("a", { "data-h": "30" });
+    addRow("b", { "data-h": "56" });
+    const orig = Element.prototype.animate;
+    const calls: { frames: Keyframe[]; duration: number }[] = [];
+    Element.prototype.animate = function (frames, options) {
+      calls.push({
+        frames: frames as Keyframe[],
+        duration: Number((options as KeyframeAnimationOptions).duration),
+      });
+      return { currentTime: 0, onfinish: null, cancel() {} } as unknown as Animation;
+    };
+    try {
+      const handle = attach();
+      move("a", 1);
+      expect(plane()!.style.height).toBe("30px");
+      move("b", 2);
+      expect(calls).toHaveLength(1);
+      const frames = must(calls[0]).frames;
+      expect(frames.every((frame) => !String(frame.transform).includes("scale("))).toBe(true);
+      expect(frames[0]).toMatchObject({ width: "200px", height: "30px" });
+      expect(frames.at(-1)).toMatchObject({ width: "200px", height: "56px" });
+      expect(plane()!.style.height).toBe("56px");
       handle.reset();
     } finally {
       Element.prototype.animate = orig;

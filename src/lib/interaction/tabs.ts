@@ -4,6 +4,7 @@ import {
   springChannels,
   SPRING_CONTROL,
   type SpringAnimatable,
+  type SpringLayer,
   type SpringRest,
   type SpringState,
 } from "../motion/spring";
@@ -13,9 +14,16 @@ const REST_TAB: SpringRest = { restDelta: 0.5, restSpeed: 8 };
 
 export type TabsRole = "tablist" | "radiogroup";
 
+export interface TabIndicatorClipBounds {
+  containerWidth: number;
+  insetY?: number | undefined;
+  radius?: number | undefined;
+}
+
 interface TabIndicatorRect {
   x: number;
   width: number;
+  clip?: TabIndicatorClipBounds | undefined;
 }
 
 export interface TabIndicatorPose {
@@ -26,8 +34,11 @@ export interface TabIndicatorPose {
 interface TabIndicatorOptions {
   variant: () => "underline" | "rail";
   write: (pose: TabIndicatorPose, ready: boolean) => void;
+  writeClip?: ((clipPath: string | null) => void) | undefined;
   target?: (() => SpringAnimatable | undefined) | undefined;
+  clipTarget?: (() => SpringAnimatable | undefined) | undefined;
   reducedMotion?: (() => boolean) | undefined;
+  onMotionChange?: ((running: boolean) => void) | undefined;
   onRest?: (() => void) | undefined;
 }
 
@@ -112,6 +123,25 @@ export function indicatorPose(
   return { width: `${UNDERLINE_BASE_PX}px`, transform: `${move} scaleX(${scale})` };
 }
 
+export function indicatorClipPath(
+  tab: { x: number; width: number },
+  clip: TabIndicatorClipBounds,
+): string {
+  const left = Math.max(0, roundPx(tab.x));
+  const right = Math.max(0, roundPx(clip.containerWidth - (tab.x + tab.width)));
+  const insetY =
+    clip.insetY !== undefined ? `${roundPx(Math.max(0, clip.insetY))}px` : "var(--rail-frame)";
+  const radius =
+    clip.radius !== undefined ? `${roundPx(Math.max(0, clip.radius))}px` : "var(--tab-r)";
+  const args = [insetY, `${right}px`, insetY, `${left}px`, "round", radius].join(" ");
+  return ["inset(", args, ")"].join("");
+}
+
+const sameClipBounds = (
+  a: TabIndicatorClipBounds | undefined,
+  b: TabIndicatorClipBounds | undefined,
+) => a?.containerWidth === b?.containerWidth && a?.insetY === b?.insetY && a?.radius === b?.radius;
+
 export function revealScrollLeft(
   view: { scrollLeft: number; clientWidth: number; scrollWidth: number },
   tab: { x: number; width: number },
@@ -127,7 +157,14 @@ export function revealScrollLeft(
 export function createTabIndicator(options: TabIndicatorOptions): TabIndicatorController {
   const reduced = options.reducedMotion ?? prefersReducedMotion;
   let placed: TabIndicatorRect | null = null;
+  let runningMotion = false;
   const motion = createSpringSlot();
+
+  const setRunning = (next: boolean) => {
+    if (next === runningMotion) return;
+    runningMotion = next;
+    options.onMotionChange?.(next);
+  };
 
   const resting = (): SpringState => ({
     value: placed ? [placed.x, placed.width] : [0, 0],
@@ -137,6 +174,15 @@ export function createTabIndicator(options: TabIndicatorOptions): TabIndicatorCo
   const live = (): SpringState => motion.current()?.state() ?? resting();
 
   const halt = (): SpringState => motion.stop() ?? resting();
+
+  const syncClip = (rect: TabIndicatorRect | null) => {
+    if (!options.writeClip) return;
+    if (options.variant() !== "rail" || !rect?.clip || rect.clip.containerWidth <= 0) {
+      options.writeClip(null);
+      return;
+    }
+    options.writeClip(indicatorClipPath(rect, rect.clip));
+  };
 
   const keyframe = ([x = 0, width = 0]: readonly number[]): Keyframe => {
     const pose = indicatorPose(options.variant(), {
@@ -150,14 +196,18 @@ export function createTabIndicator(options: TabIndicatorOptions): TabIndicatorCo
 
   const snapTo = (next: TabIndicatorRect) => {
     halt();
+    setRunning(false);
     placed = next;
     options.write(indicatorPose(options.variant(), next), true);
+    syncClip(next);
   };
 
   const clear = () => {
     halt();
+    setRunning(false);
     placed = null;
     options.write({ width: "", transform: "" }, false);
+    syncClip(null);
   };
 
   return {
@@ -170,30 +220,68 @@ export function createTabIndicator(options: TabIndicatorOptions): TabIndicatorCo
         snapTo(next);
         return;
       }
-      if (placed.x === next.x && placed.width === next.width && !motion.current()) return;
+      if (
+        placed.x === next.x &&
+        placed.width === next.width &&
+        sameClipBounds(placed.clip, next.clip) &&
+        !motion.current()
+      ) {
+        return;
+      }
       const from = halt();
       placed = next;
       options.write(indicatorPose(options.variant(), next), true);
+      syncClip(next);
       const channels = springChannels(from, [next.x, next.width], REST_TAB);
-      if (channels.every((c) => Math.abs(c.from - c.to) <= 0.5 && c.velocity === 0)) return;
-      motion.play({
+      if (channels.every((c) => Math.abs(c.from - c.to) <= 0.5 && c.velocity === 0)) {
+        setRunning(false);
+        return;
+      }
+      const layers: SpringLayer[] = [{ el: options.target?.(), pose: keyframe }];
+      const clipBounds = options.variant() === "rail" ? next.clip : undefined;
+      const clipEl =
+        clipBounds && clipBounds.containerWidth > 0 ? options.clipTarget?.() : undefined;
+      if (clipEl && clipBounds) {
+        layers.push({
+          el: clipEl,
+          pose: ([x = 0, width = 0]) => ({
+            clipPath: indicatorClipPath(
+              { x: roundPx(x), width: Math.max(0, roundPx(width)) },
+              clipBounds,
+            ),
+          }),
+        });
+      }
+      const handle = motion.play({
         channels,
-        layers: [{ el: options.target?.(), pose: keyframe }],
+        layers,
         preset: SPRING_CONTROL,
         reducedMotion: reduced,
-        onRest: options.onRest,
+        onRest: () => {
+          setRunning(false);
+          options.onRest?.();
+        },
       });
+      setRunning(handle.isRunning());
     },
     resize(next) {
       if (!next) {
         clear();
         return;
       }
-      if (placed && placed.x === next.x && placed.width === next.width) return;
+      if (
+        placed &&
+        placed.x === next.x &&
+        placed.width === next.width &&
+        sameClipBounds(placed.clip, next.clip)
+      ) {
+        return;
+      }
       snapTo(next);
     },
     stop: () => {
       halt();
+      setRunning(false);
     },
     isRunning: () => Boolean(motion.current()),
     current: () => {

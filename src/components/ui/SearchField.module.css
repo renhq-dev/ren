@@ -156,6 +156,7 @@
     .clear:hover:not(:disabled, [aria-disabled="true"]) {
       background: var(--bg-hover);
       color: var(--text-primary);
+      transition-duration: 0ms;
     }
   }
 
@@ -180,6 +181,24 @@
 
     .strip > .clearIcon:last-child {
       margin-right: -7px;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .clearGlyph {
+      forced-color-adjust: none;
+    }
+
+    .clearGlyph circle {
+      fill: ButtonText;
+    }
+
+    .clearGlyph path {
+      stroke: Canvas;
+    }
+
+    .clear:is(:disabled, [aria-disabled="true"]) .clearGlyph circle {
+      fill: GrayText;
     }
   }
 }

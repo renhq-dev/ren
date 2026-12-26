@@ -13,6 +13,15 @@
       border-color var(--dur-press) var(--ease-out);
   }
 
+  @media (any-hover: hover) {
+    .trigger:hover:where(
+        :not(:disabled, [aria-disabled="true"], :focus-visible, [aria-invalid="true"])
+      ) {
+      border-color: var(--border-strong);
+      transition-duration: 0ms;
+    }
+  }
+
   .trigger:active:not(:disabled, [aria-disabled="true"]) {
     background: var(--bg-active);
     transition-duration: var(--dur-press-in);

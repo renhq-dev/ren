@@ -41,9 +41,7 @@ export const BACKDROP_FILTER_OWNER_ALLOWLIST = new Set([
   "src/components/ui/SplitDialog.module.css",
 ]);
 
-export const RAW_CUBIC_BEZIER_ALLOWLIST = new Set([
-  "src/components/ui/Overlay.module.css .panel --promote-ease",
-]);
+export const RAW_CUBIC_BEZIER_ALLOWLIST = new Set<string>();
 
 export const NON_TOKEN_FONT_SIZE_ALLOWLIST = new Set<string>();
 

@@ -60,7 +60,7 @@ describe("TerminalLocationMenu", () => {
     expect(mapSpy).toHaveBeenCalledTimes(1);
 
     const picker = document.querySelector<HTMLElement>("[data-terminal-host-picker]")!;
-    const svgsBefore = [...picker.querySelectorAll("svg")];
+    const svgsBefore = [...picker.querySelectorAll('[role="radio"] svg')];
     expect(svgsBefore).toHaveLength(2);
 
     const radios = [...picker.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
@@ -79,7 +79,7 @@ describe("TerminalLocationMenu", () => {
 
     const pickerAfter = document.querySelector<HTMLElement>("[data-terminal-host-picker]")!;
     expect(pickerAfter).toBe(picker);
-    const svgsAfter = [...pickerAfter.querySelectorAll("svg")];
+    const svgsAfter = [...pickerAfter.querySelectorAll('[role="radio"] svg')];
     expect(svgsAfter).toHaveLength(2);
     expect(svgsAfter[0]).toBe(svgsBefore[0]);
     expect(svgsAfter[1]).toBe(svgsBefore[1]);

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createTabIndicator,
+  indicatorClipPath,
   isPointerTabActivation,
   UNDERLINE_BASE_PX,
   type TabIndicatorPose,
@@ -186,6 +187,55 @@ describe("createTabIndicator", () => {
     el.last()!.finish();
     expect(ctrl.isRunning()).toBe(false);
     expect(onRest).toHaveBeenCalledOnce();
+  });
+
+  it("wipes rail clip-path in lockstep with the indicator spring, preserves motion across reversal, and snaps under reduced motion", () => {
+    let reduced = false;
+    const clips: Array<string | null> = [];
+    const motionStates: boolean[] = [];
+    const el = new FakeAnimatable();
+    const clipEl = new FakeAnimatable();
+    const ctrl = createTabIndicator({
+      variant: () => "rail",
+      reducedMotion: () => reduced,
+      target: () => el,
+      clipTarget: () => clipEl,
+      write: () => {},
+      writeClip: (clip) => clips.push(clip),
+      onMotionChange: (running) => motionStates.push(running),
+    });
+
+    const bounds = { containerWidth: 320, insetY: 3, radius: 4 };
+    ctrl.place({ x: 3, width: 64, clip: bounds }, false);
+    expect(clips.at(-1)).toBe("inset(3px 253px 3px 3px round 4px)");
+    expect(motionStates).toEqual([]);
+
+    ctrl.place({ x: 140, width: 96, clip: bounds }, true);
+    expect(motionStates).toEqual([true]);
+    expect(clipEl.animations).toHaveLength(1);
+    expect(clipEl.last()!.ends()).toEqual([
+      { clipPath: "inset(3px 253px 3px 3px round 4px)" },
+      { clipPath: "inset(3px 84px 3px 140px round 4px)" },
+    ]);
+
+    el.last()!.seek(40);
+    ctrl.place({ x: 3, width: 64, clip: bounds }, true);
+    expect(motionStates).toEqual([true]);
+    expect(clipEl.animations).toHaveLength(2);
+
+    el.last()!.finish();
+    expect(motionStates).toEqual([true, false]);
+
+    ctrl.resize({ x: 3, width: 64, clip: { ...bounds, containerWidth: 420 } });
+    expect(clips.at(-1)).toBe("inset(3px 353px 3px 3px round 4px)");
+
+    reduced = true;
+    ctrl.place({ x: 240, width: 80, clip: { ...bounds, containerWidth: 420 } }, true);
+    expect(clipEl.animations).toHaveLength(2);
+    expect(clips.at(-1)).toBe("inset(3px 100px 3px 240px round 4px)");
+    expect(indicatorClipPath({ x: 300, width: 50 }, { containerWidth: 320 })).toBe(
+      "inset(var(--rail-frame) 0px var(--rail-frame) 300px round var(--tab-r))",
+    );
   });
 });
 

@@ -3,7 +3,6 @@
     --footer-pad-x: 14px;
     --footer-ink-x: var(--pad-dialog-x);
     --button-pad-x: 13px;
-    --button-border: 0;
     --button-radius: initial;
     --button-corner: initial;
     display: flex;

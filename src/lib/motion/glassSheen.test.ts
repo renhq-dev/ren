@@ -10,7 +10,13 @@ import {
 
 type Listener = (event: unknown) => void;
 function fakeHost(
-  initial: { hover?: boolean; reducedMotion?: boolean; reducedTransparency?: boolean } = {},
+  initial: {
+    hover?: boolean;
+    reducedMotion?: boolean;
+    reducedTransparency?: boolean;
+    dataset?: Record<string, string | undefined>;
+    nodeType?: number;
+  } = {},
 ) {
   const listeners = new Map<string, Set<Listener>>();
   const media = new Map<string, { matches: boolean; listeners: Set<Listener> }>([
@@ -43,6 +49,14 @@ function fakeHost(
     },
     requestAnimationFrame: (fn: () => void) => (requested++, frames.set(next, fn), next++),
     cancelAnimationFrame: (id: number) => void frames.delete(id),
+    document: initial.dataset
+      ? {
+          documentElement: {
+            dataset: initial.dataset,
+            ...(initial.nodeType !== undefined ? { nodeType: initial.nodeType } : {}),
+          },
+        }
+      : undefined,
   } as unknown as SheenHost;
   return {
     host,
@@ -285,6 +299,50 @@ describe("glassSheen", () => {
       expect([rail.props.size, rail.beamProps.size]).toEqual([0, 0]);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("detaches and clears styles on macOS non-vibrant windows and reacts to vibrancy mutations", () => {
+    const observers: Array<() => void> = [];
+    class FakeObserver {
+      private readonly cb: () => void;
+      constructor(cb: () => void) {
+        this.cb = cb;
+      }
+      observe() {
+        observers.push(this.cb);
+      }
+      disconnect() {
+        const idx = observers.indexOf(this.cb);
+        if (idx >= 0) observers.splice(idx, 1);
+      }
+    }
+    vi.stubGlobal("MutationObserver", FakeObserver);
+    try {
+      const dataset: Record<string, string | undefined> = { shell: "macos" };
+      const env = fakeHost({ dataset, nodeType: 1 });
+      const s = createGlassSheen(env.host);
+      const pill = fakeEl(100, 100, 40, 40);
+      const stop = s.register(pill.el);
+
+      expect([s.listening, env.listeners(), observers.length]).toEqual([false, 0, 1]);
+
+      dataset.vibrancy = "true";
+      for (const cb of observers) cb();
+      expect([s.listening, env.listeners()]).toEqual([true, 4]);
+
+      env.move(120, 120);
+      env.flush();
+      expect(pill.props.get("--go")).toBe("1");
+
+      delete dataset.vibrancy;
+      for (const cb of observers) cb();
+      expect([s.listening, env.listeners(), pill.props.size]).toEqual([false, 0, 0]);
+
+      stop();
+      expect(observers).toHaveLength(0);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

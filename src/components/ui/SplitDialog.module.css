@@ -53,6 +53,10 @@
     }
   }
 
+  :root[data-shell="macos"]:not([data-vibrancy="true"]) .windowRim {
+    display: none;
+  }
+
   .railGlassClip {
     position: absolute;
     inset: 0;
@@ -288,6 +292,7 @@
       --row-muted: var(--text-muted-raised);
       --surface-muted-ink: var(--text-muted-raised);
       color: var(--text-primary);
+      transition-duration: 0ms;
     }
 
     .railRow:hover:where(:not(:disabled, [aria-disabled="true"]):not([data-hover-glide] *)),

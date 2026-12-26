@@ -59,14 +59,8 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
   createEffect(on([() => props.tab, drilled], () => scheduleAnimationFrame(revealTab)));
 
   const twoLine = () => subtitle.toArray().length > 0;
-  const truncates = () => Boolean(props.compact) || twoLine();
   const title = () => (
-    <h2
-      class={styles.title}
-      classList={styles.truncated ? { [styles.truncated]: truncates() } : undefined}
-      data-tooltip={truncates() ? props.title : undefined}
-      data-tooltip-overflow={truncates() ? "true" : undefined}
-    >
+    <h2 class={styles.title} data-tooltip={props.title} data-tooltip-overflow="true">
       {props.titleContent ?? props.title}
     </h2>
   );
@@ -177,6 +171,7 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
             onClick={() => props.onClose()}
             aria-label={props.closeLabel}
             data-tooltip={t("common.actions.close")}
+            data-dialog-close=""
           >
             <X size={16} strokeWidth={1.85} />
           </Button>

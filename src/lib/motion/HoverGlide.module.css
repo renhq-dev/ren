@@ -10,7 +10,7 @@
   }
 
   .plane {
-    --hover-glide-fade: 140ms var(--ease-exit);
+    --hover-glide-fade: var(--dur-press) var(--ease-exit);
     position: absolute;
     top: 0;
     left: 0;
@@ -21,14 +21,13 @@
     opacity: 0;
     pointer-events: none;
     contain: layout style;
-    transform-origin: 0 0;
     transition:
-      background-color 140ms ease,
+      background-color var(--dur-press) var(--ease-out),
       opacity var(--hover-glide-fade);
   }
 
   .plane[data-shown] {
-    --hover-glide-fade: 120ms var(--ease-out);
+    --hover-glide-fade: var(--dur-press) var(--ease-out);
     opacity: 1;
   }
 

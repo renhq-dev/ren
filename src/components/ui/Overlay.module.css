@@ -238,7 +238,6 @@
     --edge-fade-surface: var(--dialog-tone);
     --surface-muted-ink: var(--text-muted-raised);
     --promote-dur: 240ms;
-    --promote-ease: cubic-bezier(0.22, 1, 0.36, 1);
     position: relative;
     display: flex;
     flex-direction: column;
@@ -347,7 +346,9 @@
     }
   }
 
-  :root[data-shell="macos"]:not([data-vibrancy="true"]) .modalGlint {
+  :root[data-shell="macos"]:not([data-vibrancy="true"]) .popoverRim,
+  :root[data-shell="macos"]:not([data-vibrancy="true"]) .modalGlint,
+  :root[data-shell="macos"]:not([data-vibrancy="true"]) .dialogRim {
     display: none;
   }
 
@@ -366,7 +367,7 @@
     transform: scale(1.045);
     transition:
       opacity var(--dur-morph) var(--ease-exit),
-      transform var(--promote-dur) var(--promote-ease);
+      transform var(--promote-dur) var(--ease-out);
   }
 
   .modal:not(.panelLayered)[data-exit="promote"] {
@@ -393,7 +394,7 @@
   }
 
   .panelLayered[data-exit="promote"] {
-    transition: transform var(--promote-dur) var(--promote-ease);
+    transition: transform var(--promote-dur) var(--ease-out);
   }
 
   .dialogGlass {
@@ -535,7 +536,7 @@
     transform: translate3d(0, 0, 0) scale(1.025);
     transition:
       opacity var(--dur-morph) var(--ease-exit),
-      transform var(--promote-dur) var(--promote-ease);
+      transform var(--promote-dur) var(--ease-out);
   }
 
   .panel[data-exiting="true"]:not([data-catchable="true"]),
@@ -560,7 +561,7 @@
   .grabber {
     flex-shrink: 0;
     padding: 8px 0 2px;
-    background: var(--grabber-bg, var(--bg-raised));
+    background: var(--grabber-bg, var(--dialog-tone, var(--bg-raised)));
   }
 
   .grabber::before {
