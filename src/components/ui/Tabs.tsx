@@ -124,6 +124,8 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
       const btn = buttons.get(item.id);
       const mirror = inkTabs.get(item.id);
       if (!btn || !mirror) continue;
+      const rawWidth = getComputedStyle(btn).width;
+      const layoutWidth = parseFloat(rawWidth);
       const rect =
         item.id === props.value
           ? measured
@@ -133,19 +135,18 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
                 {
                   left: btnBox.left,
                   width: btnBox.width,
-                  layoutWidth: parseFloat(getComputedStyle(btn).width),
+                  layoutWidth,
                 },
                 listBox,
               );
             })();
       if (!rect) continue;
       const leftPx = `${rect.x}px`;
-      const widthPx = `${rect.width}px`;
       if (mirror.style.left !== leftPx) mirror.style.left = leftPx;
-      if (mirror.style.width !== widthPx) mirror.style.width = widthPx;
-      maxRight = Math.max(maxRight, rect.x + rect.width);
+      if (mirror.style.width !== rawWidth) mirror.style.width = rawWidth;
+      maxRight = Math.max(maxRight, rect.x + layoutWidth);
     }
-    const containerWidth = Math.round(Math.max(innerWidth, maxRight + paddingRight) * 100) / 100;
+    const containerWidth = Math.max(innerWidth, maxRight + paddingRight);
     if (inkLayer) {
       const layerWidthPx = `${containerWidth}px`;
       if (inkLayer.style.width !== layerWidthPx) inkLayer.style.width = layerWidthPx;
