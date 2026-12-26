@@ -6,6 +6,7 @@ const ANY_FINE_POINTER_QUERY = "(any-pointer: fine)";
 export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 export const REDUCED_TRANSPARENCY_QUERY = "(prefers-reduced-transparency: reduce)";
 const STANDALONE_DISPLAY_QUERY = "(display-mode: standalone)";
+const FULLSCREEN_DISPLAY_QUERY = "(display-mode: fullscreen)";
 export const HIGH_CONTRAST_QUERY = "(prefers-contrast: more)";
 
 type MediaQueryHandle = {
@@ -16,6 +17,25 @@ type MediaQueryHandle = {
 
 export interface MediaQueryHost {
   matchMedia?: (query: string) => MediaQueryHandle;
+}
+
+type StandaloneNavigator = {
+  readonly standalone?: boolean;
+};
+
+type StandaloneHost = MediaQueryHost & {
+  navigator?: Navigator | StandaloneNavigator;
+};
+
+function resolveNavigator(host?: StandaloneHost): StandaloneNavigator | null {
+  if (host) return (host.navigator as StandaloneNavigator | undefined) ?? null;
+  if (typeof window !== "undefined" && "navigator" in window) {
+    return (window.navigator as StandaloneNavigator | undefined) ?? null;
+  }
+  if (typeof navigator !== "undefined") {
+    return navigator as StandaloneNavigator;
+  }
+  return null;
 }
 
 function resolveMatchMedia(host?: MediaQueryHost): ((query: string) => MediaQueryHandle) | null {
@@ -55,6 +75,14 @@ export function hasFinePointer(host?: MediaQueryHost): boolean {
 
 export function isStandaloneDisplay(host?: MediaQueryHost): boolean {
   return matchesMediaQuery(STANDALONE_DISPLAY_QUERY, host);
+}
+
+export function isStandaloneApp(host?: StandaloneHost): boolean {
+  return (
+    isStandaloneDisplay(host) ||
+    matchesMediaQuery(FULLSCREEN_DISPLAY_QUERY, host) ||
+    resolveNavigator(host)?.standalone === true
+  );
 }
 
 export function isPhoneViewport(host?: MediaQueryHost): boolean {

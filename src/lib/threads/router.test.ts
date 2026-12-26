@@ -8,15 +8,20 @@ import {
   readThreadRoute,
 } from "./router";
 import { must } from "../../test/assert";
+import { PHONE_MEDIA_QUERY } from "../platform/media";
 
 const DRAFT = { renView: "draft" };
 const at = (search: string, hash = "") => ({ pathname: "/", search, hash });
 
-function fakeWindow(entries: Array<{ url: string; state?: unknown }>) {
+function fakeWindow(
+  entries: Array<{ url: string; state?: unknown }>,
+  options?: { media?: Record<string, boolean>; navigator?: { standalone?: boolean } },
+) {
   const stack = entries.map((e) => ({ url: e.url, state: e.state ?? null }));
   let index = stack.length - 1;
   const listeners = new Set<() => void>();
   const writes: string[] = [];
+  const media = options?.media ? new Map(Object.entries(options.media)) : null;
   return {
     location: {
       pathname: "/",
@@ -38,8 +43,23 @@ function fakeWindow(entries: Array<{ url: string; state?: unknown }>) {
         writes.push(`replace ${url}`);
       },
     },
+    ...(media
+      ? {
+          matchMedia: (query: string) => ({
+            get matches() {
+              return media.get(query) ?? false;
+            },
+            addEventListener: () => {},
+            removeEventListener: () => {},
+          }),
+        }
+      : {}),
+    ...(options?.navigator ? { navigator: options.navigator } : {}),
     addEventListener: (_t: string, fn: () => void) => listeners.add(fn),
     removeEventListener: (_t: string, fn: () => void) => listeners.delete(fn),
+    setMedia(query: string, matches: boolean) {
+      media?.set(query, matches);
+    },
     go(delta: number) {
       index += delta;
       for (const fn of listeners) fn();
@@ -53,8 +73,12 @@ function fakeWindow(entries: Array<{ url: string; state?: unknown }>) {
 describe("router contract", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  function setup(entries: Array<{ url: string; state?: unknown }>, savedId: string | null = "a2") {
-    const win = fakeWindow(entries);
+  function setup(
+    entries: Array<{ url: string; state?: unknown }>,
+    savedId: string | null = "a2",
+    winOptions?: { media?: Record<string, boolean>; navigator?: { standalone?: boolean } },
+  ) {
+    const win = fakeWindow(entries, winOptions);
     vi.stubGlobal("window", win);
     return createRoot((dispose) => {
       const [agents, setAgents] = createSignal(["a1", "a2", "a3"]);
@@ -122,6 +146,16 @@ describe("router contract", () => {
       url: "/?thread=a2",
       state: null,
     });
+    expect(planHistorySync(at("?thread=a1"), null, "a2", "replace")).toEqual({
+      mode: "replace",
+      url: "/?thread=a2",
+      state: null,
+    });
+    expect(planHistorySync(at("?thread=a1"), null, null, "replace")).toEqual({
+      mode: "replace",
+      url: "/",
+      state: DRAFT,
+    });
     expect(planHistorySync(at("?thread=a1"), DRAFT, "a1", "push")).toEqual({
       mode: "replace",
       url: "/?thread=a1",
@@ -187,6 +221,102 @@ describe("router contract", () => {
     ctx.win.go(-1);
     expect([ctx.newThreadOpen(), ctx.selectedId()]).toEqual([true, null]);
     expect(ctx.win.writes()).toEqual(["replace /"]);
+    ctx.dispose();
+  });
+
+  it("uses replaceState on phone viewports while keeping URL sync, deep links, reloads, and popstate intact", () => {
+    const phone = { media: { [PHONE_MEDIA_QUERY]: true } };
+    const ctx = setup([{ url: "/?thread=a1" }], "a2", phone);
+    ctx.boot();
+    expect(ctx.selectedId()).toBe("a1");
+    ctx.win.writes();
+
+    ctx.open("a3");
+    ctx.openDraft();
+    ctx.open("a2");
+    expect(ctx.win.writes()).toEqual(["replace /?thread=a3", "replace /", "replace /?thread=a2"]);
+    expect(ctx.win.entries()).toEqual([{ url: "/?thread=a2", state: null }]);
+
+    ctx.openDraft();
+    expect(ctx.win.entries()).toEqual([{ url: "/", state: DRAFT }]);
+    ctx.dispose();
+
+    const dead = setup([{ url: "/?thread=gone" }], "a2", phone);
+    dead.boot();
+    expect([dead.newThreadOpen(), dead.selectedId()]).toEqual([true, null]);
+    expect(dead.win.entries()).toEqual([{ url: "/", state: DRAFT }]);
+    dead.dispose();
+
+    const reload = setup([{ url: "/" }], "a2", phone);
+    reload.boot();
+    expect(reload.selectedId()).toBe("a2");
+    expect(reload.win.entries()).toEqual([{ url: "/?thread=a2", state: null }]);
+    reload.dispose();
+
+    const preExisting = setup([{ url: "/?thread=a1" }, { url: "/?thread=a2" }], "a2", phone);
+    preExisting.boot();
+    preExisting.open("a3");
+    expect(preExisting.win.entries()).toEqual([
+      { url: "/?thread=a1", state: null },
+      { url: "/?thread=a3", state: null },
+    ]);
+    preExisting.win.go(-1);
+    expect(preExisting.selectedId()).toBe("a1");
+    preExisting.dispose();
+  });
+
+  it("uses replaceState in standalone and fullscreen PWAs even at desktop width", () => {
+    const modes: Array<{ media?: Record<string, boolean>; navigator?: { standalone?: boolean } }> =
+      [
+        { media: { [PHONE_MEDIA_QUERY]: false, "(display-mode: standalone)": true } },
+        { media: { [PHONE_MEDIA_QUERY]: false, "(display-mode: fullscreen)": true } },
+        { media: { [PHONE_MEDIA_QUERY]: false }, navigator: { standalone: true } },
+      ];
+    for (const mode of modes) {
+      const ctx = setup([{ url: "/?thread=a1" }], "a2", mode);
+      ctx.boot();
+      ctx.win.writes();
+      ctx.open("a3");
+      ctx.openDraft();
+      expect(ctx.win.writes()).toEqual(["replace /?thread=a3", "replace /"]);
+      expect(ctx.win.entries()).toEqual([{ url: "/", state: DRAFT }]);
+      ctx.dispose();
+    }
+  });
+
+  it("keeps pushState on desktop non-standalone viewports and switches mode dynamically across resizes", () => {
+    const ctx = setup([{ url: "/?thread=a1" }], "a2", {
+      media: { [PHONE_MEDIA_QUERY]: false },
+      navigator: { standalone: false },
+    });
+    ctx.boot();
+    ctx.win.writes();
+
+    ctx.open("a2");
+    expect(ctx.win.writes()).toEqual(["push /?thread=a2"]);
+    expect(ctx.win.entries()).toHaveLength(2);
+
+    ctx.win.setMedia(PHONE_MEDIA_QUERY, true);
+    ctx.open("a3");
+    ctx.openDraft();
+    expect(ctx.win.writes()).toEqual(["replace /?thread=a3", "replace /"]);
+    expect(ctx.win.entries()).toEqual([
+      { url: "/?thread=a1", state: null },
+      { url: "/", state: DRAFT },
+    ]);
+
+    ctx.win.setMedia(PHONE_MEDIA_QUERY, false);
+    ctx.open("a2");
+    expect(ctx.win.writes()).toEqual(["push /?thread=a2"]);
+    expect(ctx.win.entries()).toHaveLength(3);
+
+    ctx.win.go(-1);
+    expect([ctx.newThreadOpen(), ctx.selectedId()]).toEqual([true, "a2"]);
+    expect(ctx.showDraft).toHaveBeenLastCalledWith({ clearSelection: false });
+    ctx.win.go(-1);
+    expect([ctx.newThreadOpen(), ctx.selectedId()]).toEqual([false, "a1"]);
+    ctx.win.go(2);
+    expect([ctx.newThreadOpen(), ctx.selectedId()]).toEqual([false, "a2"]);
     ctx.dispose();
   });
 });

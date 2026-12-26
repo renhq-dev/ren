@@ -1,4 +1,5 @@
 import { batch, createEffect, createSignal, onCleanup, untrack } from "solid-js";
+import { isPhoneViewport, isStandaloneApp } from "../platform/media";
 
 interface UrlParts {
   pathname: string;
@@ -108,7 +109,7 @@ export function createThreadRouter(options: ThreadRouterOptions) {
   return {
     settled: () => pendingRoute() === null,
     push: (threadId: string | null) => {
-      sync(threadId, "push");
+      sync(threadId, isPhoneViewport() || isStandaloneApp() ? "replace" : "push");
       if (pendingRoute()) setPendingRoute(readCurrent());
     },
   };

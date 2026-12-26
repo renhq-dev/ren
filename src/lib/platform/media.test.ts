@@ -5,6 +5,7 @@ import {
   hasFinePointer,
   isCoarsePointer,
   isPhoneViewport,
+  isStandaloneApp,
   isStandaloneDisplay,
   PHONE_MEDIA_QUERY,
   prefersReducedMotion,
@@ -85,5 +86,26 @@ describe("media", () => {
     expect(media.listenerCount(ANY_HOVER_QUERY)).toBe(0);
     media.set(ANY_HOVER_QUERY, true);
     expect(seen).toEqual([true, false]);
+  });
+
+  it("detects standalone and fullscreen app display modes and legacy iOS navigator.standalone", () => {
+    const browser = fakeMediaHost({});
+    expect(isStandaloneApp(browser.host)).toBe(false);
+
+    const standalone = fakeMediaHost({ "(display-mode: standalone)": true });
+    expect(isStandaloneApp(standalone.host)).toBe(true);
+
+    const fullscreen = fakeMediaHost({ "(display-mode: fullscreen)": true });
+    expect(isStandaloneApp(fullscreen.host)).toBe(true);
+
+    expect(isStandaloneApp({ navigator: { standalone: true } })).toBe(true);
+    expect(isStandaloneApp({ navigator: { standalone: false } })).toBe(false);
+
+    vi.stubGlobal("navigator", { standalone: true });
+    expect(isStandaloneApp()).toBe(true);
+    expect(isStandaloneApp(browser.host)).toBe(false);
+
+    vi.stubGlobal("window", { navigator: { standalone: false } });
+    expect(isStandaloneApp()).toBe(false);
   });
 });

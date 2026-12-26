@@ -7,12 +7,17 @@ import { createThreadNavigation } from "./threadNavigation";
 import { fakeDaemon, fakeHostPool } from "../../test/fakeDaemon";
 import { makeThread } from "../../test/builders";
 import { must } from "../../test/assert";
+import { PHONE_MEDIA_QUERY } from "../platform/media";
 
-function fakeWindow(entries: Array<{ url: string; state?: unknown }>) {
+function fakeWindow(
+  entries: Array<{ url: string; state?: unknown }>,
+  mediaEntries?: Record<string, boolean>,
+) {
   const stack = entries.map((e) => ({ url: e.url, state: e.state ?? null }));
   let index = stack.length - 1;
   const listeners = new Set<() => void>();
   const writes: string[] = [];
+  const media = mediaEntries ? new Map(Object.entries(mediaEntries)) : null;
   return {
     location: {
       pathname: "/",
@@ -34,6 +39,17 @@ function fakeWindow(entries: Array<{ url: string; state?: unknown }>) {
         writes.push(`replace ${url}`);
       },
     },
+    ...(media
+      ? {
+          matchMedia: (query: string) => ({
+            get matches() {
+              return media.get(query) ?? false;
+            },
+            addEventListener: () => {},
+            removeEventListener: () => {},
+          }),
+        }
+      : {}),
     addEventListener: (_t: string, fn: () => void) => listeners.add(fn),
     removeEventListener: (_t: string, fn: () => void) => listeners.delete(fn),
     go(delta: number) {
@@ -41,6 +57,7 @@ function fakeWindow(entries: Array<{ url: string; state?: unknown }>) {
       for (const fn of listeners) fn();
     },
     current: () => stack[index],
+    entries: () => stack,
     writes: () => writes.splice(0),
   };
 }
@@ -57,9 +74,10 @@ describe("createThreadNavigation contract", () => {
       offlinePeers?: string[];
       sidebar?: Partial<SidebarState>;
       collapsed?: CollapsedSections;
+      media?: Record<string, boolean>;
     } = {},
   ) {
-    const win = fakeWindow(entries);
+    const win = fakeWindow(entries, o.media);
     vi.stubGlobal("window", win);
     return createRoot((dispose) => {
       const [threads, setThreads] = createSignal(
@@ -443,6 +461,36 @@ describe("createThreadNavigation contract", () => {
     expect(ctx.selectLocation).toHaveBeenCalledWith({ kind: "workspace", workspaceId: "w1" });
     expect(ctx.opened()).toEqual([]);
     expect(ctx.nav.canCloseDraft()).toBe(true);
+    ctx.dispose();
+  });
+
+  it("flattens history with replaceState across thread, draft, location, and fork switches on phone viewports", async () => {
+    const ctx = setup([{ url: "/?thread=a" }], {
+      booted: true,
+      media: { [PHONE_MEDIA_QUERY]: true },
+    });
+    ctx.settle();
+    ctx.win.writes();
+
+    ctx.nav.selectThread("b", true);
+    ctx.nav.openNewThread();
+    ctx.nav.selectThread("c", true);
+    ctx.nav.openLocation({ kind: "workspace", workspaceId: "w1" });
+    ctx.nav.selectThread("a", true);
+    const fork = ctx.nav.forkThread("a");
+    must(ctx.forks[0]).resolve({ type: "text", text: "ctx" } as ForkContextAttachment);
+    await fork;
+
+    expect(ctx.win.writes()).toEqual([
+      "replace /?thread=b",
+      "replace /",
+      "replace /?thread=c",
+      "replace /",
+      "replace /?thread=a",
+      "replace /",
+    ]);
+    expect(ctx.win.entries()).toHaveLength(1);
+    expect(ctx.win.current()).toEqual({ url: "/", state: { renView: "draft" } });
     ctx.dispose();
   });
 });
