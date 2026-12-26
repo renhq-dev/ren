@@ -1,6 +1,8 @@
 import Server from "lucide-solid/icons/server";
 import { createMemo, createUniqueId, onCleanup, onMount, Show, type Accessor } from "solid-js";
 import type { HostOption } from "../../lib/daemon/hostOptions";
+import type { Translator } from "../../lib/i18n/messages.ts";
+import { i18n, t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import {
@@ -8,7 +10,7 @@ import {
   createRovingFocus,
   MENU_ITEMS,
 } from "../../lib/interaction/rovingFocus";
-import { LOCATION_KIND_LABELS } from "../../lib/locations/location";
+import { formatLocationKindLabel } from "../../lib/locations/location";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type {
   TerminalLocation,
@@ -23,7 +25,9 @@ import { InlineEmpty } from "../ui/States";
 import { Tabs } from "../ui/Tabs";
 import styles from "./TerminalLocationMenu.module.css";
 
-export const TERMINAL_LOCATION_MENU_TITLE = "New terminal in";
+export function terminalLocationMenuTitle(translator: Translator = i18n()): string {
+  return translator.t("terminals.locationMenu.title");
+}
 
 const hostTabIcon = () => <Server size={13} strokeWidth={1.85} aria-hidden="true" />;
 
@@ -78,7 +82,7 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
       onClick={(e) => props.onPick(location(), isKeyboardActivation(e))}
     >
       <span class={rows.rowLeft}>
-        <span class={styles.kind} role="img" aria-label={LOCATION_KIND_LABELS[location().kind]}>
+        <span class={styles.kind} role="img" aria-label={formatLocationKindLabel(location().kind)}>
           <LocationKindIcon kind={location().kind} class={rows.rowIcon} />
         </span>
         <span class={rows.rowLabel} data-tooltip={location().label} data-tooltip-overflow="true">
@@ -98,7 +102,7 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
   return (
     <>
       <p class={styles.title} aria-hidden="true">
-        {TERMINAL_LOCATION_MENU_TITLE}
+        {terminalLocationMenuTitle()}
       </p>
       <Show when={hostItems()}>
         {(items) => (
@@ -113,7 +117,7 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
               variant="rail"
               stretch
               scrollable
-              aria-label="Host"
+              aria-label={t("terminals.locationMenu.host")}
               items={items()}
               value={props.selectedHost ?? ""}
               onChange={(value) => props.onHostChange?.(value)}
@@ -123,7 +127,7 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
       </Show>
       <Show
         when={hasLocationsAboveHome() || props.sections.home}
-        fallback={<InlineEmpty>No locations</InlineEmpty>}
+        fallback={<InlineEmpty>{t("terminals.locationMenu.empty")}</InlineEmpty>}
       >
         <div
           ref={(el) => {
@@ -134,14 +138,14 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
           }}
           class={rows.scroll}
           role="menu"
-          aria-label={TERMINAL_LOCATION_MENU_TITLE}
+          aria-label={terminalLocationMenuTitle()}
           onKeyDown={moveInMenu}
         >
           <Show when={props.sections.current}>
             {(current) => (
               <div class={styles.group} role="group" aria-labelledby={currentId}>
                 <SectionHeader id={currentId} class={styles.heading}>
-                  This thread
+                  {t("terminals.locationMenu.thisThread")}
                 </SectionHeader>
                 {row(current)}
               </div>
@@ -150,7 +154,7 @@ export function TerminalLocationMenu(props: TerminalLocationMenuProps) {
           <Show when={hasWorktrees()}>
             <div class={styles.group} role="group" aria-labelledby={worktreesId}>
               <SectionHeader id={worktreesId} class={styles.heading}>
-                Worktrees
+                {t("terminals.locationMenu.worktrees")}
               </SectionHeader>
               <Keyed each={props.sections.worktrees} by={(location) => location.key}>
                 {(location) => row(location)}

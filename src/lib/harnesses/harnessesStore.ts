@@ -8,6 +8,7 @@ import {
 } from "./acpHarnesses";
 import { setRegisteredAlternateAccounts } from "./accountRegistry";
 import { errorText } from "../errorText";
+import { i18n } from "../i18n/runtime";
 import {
   parseDisabledBaseHarnesses,
   parseAlternateAccounts,
@@ -259,7 +260,7 @@ export function createHarnessesStore(
         await load(true);
       } catch (err) {
         setActionFailure({
-          message: `Couldn't refresh harnesses. ${errorText(err)}`,
+          message: i18n().t("locations.harnesses.error.refreshFailed", { detail: errorText(err) }),
           harnessId: null,
         });
       }
@@ -280,7 +281,12 @@ export function createHarnessesStore(
         batch(() => {
           setSwitch(harnessId, null);
           setActionFailure({
-            message: `Couldn't turn ${label} ${enabled ? "on" : "off"}. ${errorText(err)}`,
+            message: i18n().t(
+              enabled
+                ? "locations.harnesses.error.turnOnFailed"
+                : "locations.harnesses.error.turnOffFailed",
+              { label, detail: errorText(err) },
+            ),
             harnessId,
           });
         });
@@ -324,7 +330,10 @@ export function createHarnessesStore(
         void accountFlow.probeAccount(draft.spec.parentHarnessId, target.id, "setup", options);
         return { ok: true, id: target.id, configDir: draft.configDir };
       } catch (err) {
-        const message = `Couldn't add ${draft.label}. ${errorText(err)}`;
+        const message = i18n().t("locations.harnesses.error.addFailed", {
+          label: draft.label,
+          detail: errorText(err),
+        });
         setActionFailure({ message, harnessId: draft.spec.parentHarnessId });
         return { ok: false, error: message };
       }
@@ -347,7 +356,10 @@ export function createHarnessesStore(
         return true;
       } catch (err) {
         setActionFailure({
-          message: `Couldn't remove ${label}. ${errorText(err)}`,
+          message: i18n().t("locations.harnesses.error.removeFailed", {
+            label,
+            detail: errorText(err),
+          }),
           harnessId: parentHarnessId,
         });
         return false;
@@ -383,7 +395,13 @@ export function createHarnessesStore(
         }
         return { ok: true };
       } catch (err) {
-        return { ok: false, error: `Couldn't add ${entry.title}. ${errorText(err)}` };
+        return {
+          ok: false,
+          error: i18n().t("locations.harnesses.error.addFailed", {
+            label: entry.title,
+            detail: errorText(err),
+          }),
+        };
       } finally {
         setAddingHarness(null);
       }
@@ -396,7 +414,7 @@ export function createHarnessesStore(
       });
       try {
         const patch = buildAcpRemovePatch(harnessId, await readHarnessConfigs());
-        if (!patch) throw new Error("It isn't an added harness.");
+        if (!patch) throw new Error(i18n().t("locations.harnesses.error.notAdded"));
         await patchHarnessConfigs(patch);
         diagnostics.delete(harnessId);
         discovery.invalidateDetail(harnessId);
@@ -404,7 +422,13 @@ export function createHarnessesStore(
         await load(false);
         return true;
       } catch (err) {
-        setActionFailure({ message: `Couldn't remove ${label}. ${errorText(err)}`, harnessId });
+        setActionFailure({
+          message: i18n().t("locations.harnesses.error.removeFailed", {
+            label,
+            detail: errorText(err),
+          }),
+          harnessId,
+        });
         return false;
       } finally {
         setRemovingHarness(null);

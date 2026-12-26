@@ -38,6 +38,7 @@ import {
 } from "../../lib/git/locationDiff";
 import { createDelayedPending, PANE_LOADING_DELAY_MS, useLoadingStart } from "../../lib/pending";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
+import { i18n, t } from "../../lib/i18n/runtime";
 import { DialogHeader } from "../ui/DialogHeader";
 import { SectionHeader } from "../ui/SectionHeader";
 import split from "../ui/SplitDialog.module.css";
@@ -79,7 +80,9 @@ function createChangesState(props: GitViewProps) {
     },
     { source: { hostId: null, cwd: null, baseRef: null }, files: [] },
   );
-  const ordered = createMemo(() => orderDiffFiles(shown().files, { mode: diffOrderMode() }));
+  const ordered = createMemo(() =>
+    orderDiffFiles(shown().files, { mode: diffOrderMode(), translator: i18n() }),
+  );
   const files = createMemo(() => orderFilesForLayout(ordered(), diffLayoutMode(), diffOrderMode()));
   let shownMode: DiffMode | null = null;
   const path = createMemo<string | null>((prev) => {
@@ -121,7 +124,9 @@ function createChangesState(props: GitViewProps) {
     const error = props.diff.error();
     if (error) return error;
     if (files().length > 0) {
-      return `File no longer has ${isBranch() ? "changes on this branch" : "uncommitted changes"}`;
+      return isBranch()
+        ? t("git.changes.fileNoLongerOnBranch")
+        : t("git.changes.fileNoLongerUncommitted");
     }
     return emptyChangesLabel(isBranch() ? props.diff.baseRef() : null);
   };
@@ -165,7 +170,7 @@ function ChangesHeader(props: GitViewProps & { state: ChangesState }) {
           )}
         </Show>
       }
-      closeLabel="Close Git"
+      closeLabel={t("git.dialog.close")}
       class={split.paneHeader}
       onClose={() => props.onClose()}
     />
@@ -185,7 +190,7 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
     const ordered = props.state.ordered();
     const first = ordered.grouped ? ordered.groups[0] : undefined;
     if (first) return { label: first.label, count: String(first.files.length) };
-    return { label: "Files", count: String(ordered.files.length) };
+    return { label: t("git.changes.filesHeading"), count: String(ordered.files.length) };
   });
   const orderResetKey = createMemo(() => props.diff.mode());
   const structureKey = createMemo(() =>
@@ -260,7 +265,11 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
   const renderFile = (entry: Accessor<LocationDiffFile>) => (
     <FileRow
       path={entry().path}
-      tooltip={entry().oldPath ? `${entry().oldPath} → ${entry().path}` : entry().path}
+      tooltip={
+        entry().oldPath
+          ? t("git.diff.renamedPath", { from: entry().oldPath ?? "", to: entry().path })
+          : entry().path
+      }
       tooltipOverflow={!entry().oldPath}
       additions={entry().additions}
       deletions={entry().deletions}
@@ -299,7 +308,7 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
               ref={(el) => attachRovingTabIndex(el, { items: LISTBOX_OPTIONS })}
               class={styles.listItems}
               role="listbox"
-              aria-label="Changed files"
+              aria-label={t("git.changes.changedFilesAria")}
               aria-orientation="vertical"
               onKeyDown={(e) => {
                 if (!listEl) return;
@@ -349,7 +358,7 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
             isMobile={isMobile()}
             follow={!isMobile()}
             drill={isMobile()}
-            ariaLabel="Changed files"
+            ariaLabel={t("git.changes.changedFilesAria")}
             scrollContainer={() => listEl}
           />
         </Show>

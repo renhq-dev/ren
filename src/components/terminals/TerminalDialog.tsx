@@ -3,6 +3,7 @@ import TerminalIcon from "lucide-solid/icons/terminal";
 import { isCoarsePointer, prefersReducedMotion } from "../../lib/platform/media";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { preloadSoon } from "../../lib/idle";
+import { t } from "../../lib/i18n/runtime";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { isTerminalFocusExitShortcut } from "../../lib/interaction/shortcuts";
@@ -175,7 +176,11 @@ export function TerminalDialog(props: TerminalDialogProps) {
         <DialogHeader
           ref={setChrome}
           class={styles.bar}
-          title={props.signInSession ? `Sign in to ${props.signInSession.label}` : "Terminals"}
+          title={
+            props.signInSession
+              ? t("terminals.signIn.title", { label: props.signInSession.label })
+              : t("terminals.title")
+          }
           titleContent={
             props.signInSession ? (
               <span class={styles.signInBar}>
@@ -185,11 +190,13 @@ export function TerminalDialog(props: TerminalDialogProps) {
                   class={styles.signInIcon ?? ""}
                   aria-hidden="true"
                 />
-                <span class={styles.signInTitle}>{`Sign in to ${props.signInSession.label}`}</span>
+                <span class={styles.signInTitle}>
+                  {t("terminals.signIn.title", { label: props.signInSession.label })}
+                </span>
               </span>
             ) : undefined
           }
-          closeLabel={props.signInSession ? "Close sign-in" : "Close terminals"}
+          closeLabel={props.signInSession ? t("terminals.signIn.close") : t("terminals.close")}
           onClose={() => props.onClose()}
         />
       }
@@ -197,15 +204,19 @@ export function TerminalDialog(props: TerminalDialogProps) {
       <div class={`${split.headers} ${railCollapsed() ? styles.splitCollapsed : ""}`}>
         <Show when={!railCollapsed()}>
           <div class={split.railHeader}>
-            <h2 class={`${split.railTitle} ${styles.railTitle}`}>Terminals</h2>
+            <h2 class={`${split.railTitle} ${styles.railTitle}`}>{t("terminals.title")}</h2>
           </div>
         </Show>
         <DialogHeader
           ref={setChrome}
           class={`${split.paneHeader} ${styles.paneHeader}`}
-          title={railCollapsed() ? "Terminals" : "Terminal"}
-          titleContent={railCollapsed() ? undefined : <span class={styles.srOnly}>Terminal</span>}
-          closeLabel="Close terminals"
+          title={railCollapsed() ? t("terminals.title") : t("terminals.singleTitle")}
+          titleContent={
+            railCollapsed() ? undefined : (
+              <span class={styles.srOnly}>{t("terminals.singleTitle")}</span>
+            )
+          }
+          closeLabel={t("terminals.close")}
           onClose={() => props.onClose()}
         />
       </div>
@@ -237,7 +248,11 @@ export function TerminalDialog(props: TerminalDialogProps) {
         return isTerminalKeyTarget(e);
       }}
       class={`${styles.panel} ${isSplit() ? "" : styles.panelOpaque} ${props.isMobile ? styles.panelSheet : ""}`}
-      aria-label={props.signInSession ? `Sign in to ${props.signInSession.label}` : "Terminals"}
+      aria-label={
+        props.signInSession
+          ? t("terminals.signIn.title", { label: props.signInSession.label })
+          : t("terminals.title")
+      }
       returnFocus={props.getReturnFocusEl}
       initialFocus={() => (isCoarsePointer() ? null : findInitialFocus(panelEl))}
       ref={(el) => {
@@ -247,8 +262,8 @@ export function TerminalDialog(props: TerminalDialogProps) {
     >
       {(_open) => (
         <LazyBoundary
-          title="Couldn't load terminals"
-          label="Loading terminals"
+          title={t("terminals.error.loadTitle")}
+          label={t("terminals.loading.list")}
           stageClass={loadingStageClass()}
           header={loadingHeader()}
         >

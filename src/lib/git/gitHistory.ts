@@ -16,6 +16,7 @@ import type { LocationDiffFile } from "./locationDiff";
 import { orderDiffFiles, type DiffOrderMode, type OrderDiffOptions } from "./diffOrder";
 import { orderFilesForLayout, type DiffLayoutMode } from "./fileTree";
 import { errorText } from "../errorText";
+import { i18n } from "../i18n/runtime";
 
 export type { GitHistoryClient };
 
@@ -327,7 +328,7 @@ export function createGitHistoryStore(options: {
 
   const requireClient = () => {
     const client = options.client();
-    if (!client) throw new Error("Not connected");
+    if (!client) throw new Error(i18n().t("errors.common.notConnected"));
     return client;
   };
 

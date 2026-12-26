@@ -1,4 +1,6 @@
 import { normalizePosixPath, resolvePosixPath } from "../links";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import type { AlternateAccount } from "../daemon/hostRouting";
 import {
   buildParentHarnessByAccountId,
@@ -225,31 +227,39 @@ type ExpandedConfigDir = { path: string; error: null } | { path: null; error: st
 export function expandAccountConfigDir(
   rawPath: string,
   homeDir: string | null | undefined,
+  translator: Translator = i18n(),
 ): ExpandedConfigDir {
   const trimmed = rawPath.trim();
-  if (!trimmed) return { path: null, error: "Enter a config directory." };
-  if (/[\0\r\n]/.test(trimmed)) return { path: null, error: "Enter a valid directory path." };
+  if (!trimmed) {
+    return { path: null, error: translator.t("locations.harnesses.accounts.configDirRequired") };
+  }
+  if (/[\0\r\n]/.test(trimmed)) {
+    return { path: null, error: translator.t("locations.harnesses.accounts.configDirInvalid") };
+  }
 
   const cleanHome = normalizePosixPath(homeDir);
   let expanded: string;
   if (trimmed === "~" || trimmed.startsWith("~/")) {
     if (!cleanHome.startsWith("/") || cleanHome === "/") {
-      return { path: null, error: "Enter a full path starting with /." };
+      return { path: null, error: translator.t("locations.harnesses.accounts.configDirFullPath") };
     }
     expanded = trimmed === "~" ? cleanHome : `${cleanHome}/${trimmed.slice(2)}`;
   } else if (trimmed.startsWith("/")) {
     expanded = trimmed;
   } else {
-    return { path: null, error: "Enter a path starting with ~/ or /." };
+    return { path: null, error: translator.t("locations.harnesses.accounts.configDirPrefix") };
   }
 
   if (expanded.split("/").some((segment) => segment === "." || segment === "..")) {
-    return { path: null, error: "Enter a path without . or .. segments." };
+    return { path: null, error: translator.t("locations.harnesses.accounts.configDirDotSegment") };
   }
 
   const normalized = normalizePosixPath(expanded) || "/";
   if (normalized === "/" || (cleanHome && normalized === cleanHome)) {
-    return { path: null, error: "Choose a subdirectory for this account." };
+    return {
+      path: null,
+      error: translator.t("locations.harnesses.accounts.configDirSubdirectory"),
+    };
   }
   return { path: normalized, error: null };
 }
@@ -260,31 +270,32 @@ export function findAccountConfigDirConflict(
   accounts: readonly Pick<AlternateAccount, "configDir">[],
   homeDir: string | null | undefined,
   parentConfiguredDir?: string | null,
+  translator: Translator = i18n(),
 ): string | null {
   const target = normalizeDirForComparison(expandedPath);
   const spec = getAccountHarnessSpec(parentHarnessId);
   if (spec) {
     if (parentConfiguredDir) {
-      const expandedParent = expandAccountConfigDir(parentConfiguredDir, homeDir);
+      const expandedParent = expandAccountConfigDir(parentConfiguredDir, homeDir, translator);
       const comparedParent = expandedParent.path ?? normalizeDirForComparison(parentConfiguredDir);
       if (comparedParent === target) {
-        return "That directory is already used by the Default account.";
+        return translator.t("locations.harnesses.accounts.configDirConflictDefault");
       }
     }
     const cleanHome = normalizePosixPath(homeDir);
     if (cleanHome.startsWith("/") && cleanHome !== "/") {
       const defaultAbs = normalizeDirForComparison(`${cleanHome}/${spec.defaultDir.slice(2)}`);
       if (target === defaultAbs) {
-        return "That directory is already used by the Default account.";
+        return translator.t("locations.harnesses.accounts.configDirConflictDefault");
       }
     }
   }
   for (const account of accounts) {
     if (!account.configDir) continue;
-    const existing = expandAccountConfigDir(account.configDir, homeDir);
+    const existing = expandAccountConfigDir(account.configDir, homeDir, translator);
     const compared = existing.path ?? normalizeDirForComparison(account.configDir);
     if (compared === target) {
-      return "That directory is already used by another account.";
+      return translator.t("locations.harnesses.accounts.configDirConflictOther");
     }
   }
   return null;
@@ -424,6 +435,7 @@ export function groupCatalogByParent(
   entries: readonly HarnessCatalogEntry[],
   parentHarnessByAccountId?: ReadonlyMap<string, string>,
   accounts?: readonly RegisteredAlternateAccount[],
+  translator: Translator = i18n(),
 ): GroupedHarnessParent[] {
   const effectiveMap = parentHarnessByAccountId ?? registeredParentHarnessByAccountId();
   const effectiveAccounts = accounts ?? registeredAlternateAccounts();
@@ -445,12 +457,18 @@ export function groupCatalogByParent(
     if (!groupableParent) {
       standaloneLabels.set(
         clean,
-        entry.label || formatHarnessLabel(entry.provider, undefined, effectiveMap),
+        entry.label || formatHarnessLabel(entry.provider, undefined, effectiveMap, translator),
       );
     }
     const label = isDefault
-      ? "Default"
-      : formatAccountLabel(entry.provider, ext?.label ?? entry.accountLabel, parent, effectiveMap);
+      ? translator.t("locations.harnesses.account.default")
+      : formatAccountLabel(
+          entry.provider,
+          ext?.label ?? entry.accountLabel,
+          parent,
+          effectiveMap,
+          translator,
+        );
     const list = groups.get(parent) ?? [];
     list.push({ harnessId: entry.provider, label, isDefault, entry });
     groups.set(parent, list);
@@ -517,12 +535,17 @@ export type AccountVerificationState =
   | { kind: "not_signed_in"; afterSignIn: boolean }
   | { kind: "error"; message: string };
 
-export function describeAccountSignInAction(state: AccountVerificationState | null) {
+export function describeAccountSignInAction(
+  state: AccountVerificationState | null,
+  translator: Translator = i18n(),
+) {
   const again = state?.kind === "signed_in";
   const retry = state?.kind === "error" || (state?.kind === "not_signed_in" && state.afterSignIn);
   return {
     again,
-    label: retry ? "Try again" : "Sign in",
+    label: retry
+      ? translator.t("locations.harnesses.accounts.tryAgain")
+      : translator.t("locations.harnesses.accounts.signIn"),
     disabled: state?.kind === "checking_sign_in",
   };
 }

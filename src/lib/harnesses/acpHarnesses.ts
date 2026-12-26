@@ -1,4 +1,6 @@
 import type { AcpCatalogEntry } from "@ren/protocol/acp-catalog";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { isRecord, readRecord } from "../records";
 
 type AcpHarnessConfig = {
@@ -189,8 +191,8 @@ export function buildAddHarnessRows(
   return query.trim() ? matches : matches.toSorted((a, b) => majorRank(a) - majorRank(b));
 }
 
-export function describeAcpRemoval(label: string): string {
-  return `Threads on ${label} keep their history but can't start new turns.`;
+export function describeAcpRemoval(label: string, translator: Translator = i18n()): string {
+  return translator.t("locations.harnesses.acp.removalNotice", { label });
 }
 
 export function installLinkHost(href: string): string {

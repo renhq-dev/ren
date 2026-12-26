@@ -2,6 +2,7 @@ import { createMemo, Match, onCleanup, onMount, Show, Switch } from "solid-js";
 import Plus from "lucide-solid/icons/plus";
 import TerminalIcon from "lucide-solid/icons/terminal";
 import { blockRepeatedEnter } from "../../lib/interaction/keyGuards";
+import { t } from "../../lib/i18n/runtime";
 import { isCoarsePointer } from "../../lib/platform/media";
 import type { TerminalLocation } from "../../lib/terminals/terminalLocations";
 import type { TerminalsStore } from "../../lib/terminals/terminalsStore";
@@ -25,24 +26,24 @@ interface EmptyStateProps extends PickerTriggerProps {
 
 export function TerminalEmptyState(props: EmptyStateProps) {
   return (
-    <Switch fallback={<LoadingPane label="Loading terminals" />}>
+    <Switch fallback={<LoadingPane label={t("terminals.loading.list")} />}>
       <Match when={props.store.listState() === "ready"}>
         <ConfirmedEmpty {...props} />
       </Match>
       <Match when={props.store.listState() === "failed"}>
         <MessagePane
           error
-          title="Couldn't load terminals"
-          detail={props.store.listError() ?? "The host's terminal list didn't load."}
+          title={t("terminals.error.loadTitle")}
+          detail={props.store.listError() ?? t("terminals.error.loadListDetail")}
         >
-          <PaneAction onClick={props.store.retryList}>Retry</PaneAction>
+          <PaneAction onClick={props.store.retryList}>{t("terminals.actions.retry")}</PaneAction>
         </MessagePane>
       </Match>
       <Match when={props.store.listState() === "offline"}>
         <MessagePane
           icon={<TerminalIcon size={18} strokeWidth={1.85} aria-hidden="true" />}
-          title="Not connected"
-          detail="Terminals show here once the host reconnects."
+          title={t("errors.common.notConnected")}
+          detail={t("terminals.empty.offlineDetail")}
         />
       </Match>
     </Switch>
@@ -66,8 +67,8 @@ function ConfirmedEmpty(props: EmptyStateProps) {
       icon={
         props.hasTabs ? undefined : <TerminalIcon size={18} strokeWidth={1.85} aria-hidden="true" />
       }
-      title={props.hasTabs ? "Choose a terminal" : "No terminals running"}
-      detail={props.hasTabs ? null : "Terminals keep running after you close this window."}
+      title={props.hasTabs ? t("terminals.empty.chooseTitle") : t("terminals.empty.noneTitle")}
+      detail={props.hasTabs ? null : t("terminals.empty.noneDetail")}
     >
       <PaneAction
         ref={(el) => {
@@ -85,14 +86,14 @@ function ConfirmedEmpty(props: EmptyStateProps) {
         onClick={(e) => props.onPress(e)}
       >
         <Plus size={15} strokeWidth={1.85} aria-hidden="true" />
-        <Show when={props.location} fallback="New terminal">
+        <Show when={props.location} fallback={t("terminals.actions.new")}>
           {(location) => (
             <span
               class={styles.emptyCreateLabel}
               data-tooltip={location().label}
               data-tooltip-overflow="true"
             >
-              {`New terminal in ${location().label}`}
+              {t("terminals.actions.newIn", { location: location().label })}
             </span>
           )}
         </Show>
@@ -127,8 +128,8 @@ export function TerminalCreateButton(props: TerminalCreateButtonProps) {
       onClick={(e) => props.onPress(e)}
       aria-haspopup={props.opensPicker ? "dialog" : undefined}
       aria-expanded={props.opensPicker ? props.pickerTrigger === buttonEl : undefined}
-      aria-label="New terminal"
-      data-tooltip="New terminal"
+      aria-label={t("terminals.actions.new")}
+      data-tooltip={t("terminals.actions.new")}
     >
       <Plus size={15} strokeWidth={1.85} />
     </Button>

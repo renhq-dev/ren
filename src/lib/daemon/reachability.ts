@@ -1,4 +1,6 @@
 import { createEffect, createSignal, on, onCleanup, type Accessor } from "solid-js";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import type { ServerMode } from "../platform/devServer";
 import { callEdgeRoute, type EdgeFetcher } from "../platform/edgeClient";
 import { parseDaemonInfo } from "../platform/edgeContract";
@@ -68,9 +70,6 @@ export function createServerMode(
   return mode;
 }
 
-const DAEMON_HINT = "Start ren on the primary host and try again.";
-const START_HINT = "Check that ren is running on the primary host, then retry.";
-
 export interface UnreachableCopy {
   title: string;
   command: string | null;
@@ -80,17 +79,20 @@ export interface UnreachableCopy {
 export function describeUnreachable(
   unreachable: Unreachable | null,
   dev: boolean,
+  translator: Translator = i18n(),
 ): UnreachableCopy {
   if (unreachable?.kind === "daemon") {
     const ownDaemon = unreachable.address.split(":").pop() !== APP_DAEMON_PORT;
     const command = ownDaemon ? (dev ? DEV_START_COMMAND : PROD_START_COMMAND) : null;
     return {
-      title: `Couldn't reach ren at ${unreachable.address}`,
+      title: translator.t("locations.reachability.unreachableAt", { address: unreachable.address }),
       command,
-      hint: command ? START_HINT : DAEMON_HINT,
+      hint: command
+        ? translator.t("locations.reachability.startHint")
+        : translator.t("locations.reachability.daemonHint"),
     };
   }
-  return { title: "Couldn't reach ren", command: null, hint: null };
+  return { title: translator.t("locations.reachability.unreachable"), command: null, hint: null };
 }
 
 export function createReachProbe(

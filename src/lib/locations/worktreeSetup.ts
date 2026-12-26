@@ -11,6 +11,8 @@ import {
 import type { WorktreeSetupSnapshot } from "../daemon/client";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { errorText } from "../errorText";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 
 export type { WorktreeSetupSnapshot };
 
@@ -48,6 +50,7 @@ function formatBlockedSource(source: WorktreeSetupSnapshot["blockedSource"]): st
 export function describeWorktreeSetup(
   snapshot: WorktreeSetupSnapshot | null,
   context: { reran: boolean },
+  translator: Translator = i18n(),
 ): WorktreeSetupBannerState | null {
   if (!snapshot) return null;
   const { status, error } = snapshot;
@@ -56,31 +59,42 @@ export function describeWorktreeSetup(
   if (status === "running") {
     if (commands.length === 0 && !context.reran) return null;
     const current = commands.find((c) => c.status === "running") ?? commands.at(-1);
-    return { ...base, title: "Setting up worktree…", detail: current?.command ?? null };
+    return {
+      ...base,
+      title: translator.t("locations.setup.runningTitle"),
+      detail: current?.command ?? null,
+    };
   }
   if (status === "completed") {
-    return context.reran ? { ...base, title: "Setup finished", detail: null } : null;
+    return context.reran
+      ? { ...base, title: translator.t("locations.setup.completedTitle"), detail: null }
+      : null;
   }
   if (status === "blocked") {
     const sourceBadge = formatBlockedSource(snapshot.blockedSource);
     return {
       ...base,
-      title: "Setup didn't run",
+      title: translator.t("locations.setup.blockedTitle"),
       badge: sourceBadge,
       detail: sourceBadge
-        ? "Automatic setup doesn't run on external forks until you confirm."
-        : "Automatic setup was held back until you confirm.",
-      rerunLabel: "Run setup",
+        ? translator.t("locations.setup.blockedExternalForkDetail")
+        : translator.t("locations.setup.blockedDetail"),
+      rerunLabel: translator.t("locations.setup.runAction"),
     };
   }
   const failed = commands.find((c) => c.status === "failed");
-  const exitBadge = failed?.exitCode != null ? `Exit ${failed.exitCode}` : "Failed";
+  const exitBadge =
+    failed?.exitCode != null
+      ? translator.t("locations.setup.exitCodeBadge", { code: String(failed.exitCode) })
+      : translator.t("locations.setup.failedBadge");
   return {
     ...base,
-    title: "Worktree setup failed",
+    title: translator.t("locations.setup.failedTitle"),
     badge: exitBadge,
-    detail: failed ? `Stopped while running ${failed.command}.` : "Worktree setup couldn't finish.",
-    rerunLabel: "Rerun setup",
+    detail: failed
+      ? translator.t("locations.setup.failedCommandDetail", { command: failed.command })
+      : translator.t("locations.setup.failedDetail"),
+    rerunLabel: translator.t("locations.setup.rerunAction"),
   };
 }
 
@@ -159,7 +173,7 @@ export function createWorktreeSetupStore(options: {
     const current = snapshot();
     const worktreeId = options.worktreeId();
     if (!current || !worktreeId || dismissed().get(worktreeId) === current.status) return null;
-    return describeWorktreeSetup(current, { reran: reran() });
+    return describeWorktreeSetup(current, { reran: reran() }, i18n());
   });
 
   const expanded = () => {

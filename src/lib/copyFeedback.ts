@@ -1,4 +1,5 @@
 import { createSignal, getOwner, onCleanup } from "solid-js";
+import { i18n } from "./i18n/runtime";
 import { copyText } from "./platform/clipboard";
 
 export const COPY_FEEDBACK_MS = 1500;
@@ -27,8 +28,8 @@ function stopAnnouncementTimers(): void {
   }
 }
 
-function announceCopy(message = "Copied"): void {
-  const text = message.trim() || "Copied";
+function announceCopy(message?: string): void {
+  const text = message?.trim() || i18n().t("common.actions.copied");
   const current = copyAnnouncement();
   const needsClearCycle = current?.message === text || announcementDelayTimer !== undefined;
   stopAnnouncementTimers();

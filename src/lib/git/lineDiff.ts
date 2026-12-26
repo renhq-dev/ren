@@ -1,3 +1,6 @@
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
+
 export type DiffLine =
   | { kind: "context" | "add" | "remove" | "note"; text: string }
   | { kind: "gap"; count: number };
@@ -127,12 +130,18 @@ function countChanges(lines: DiffLine[]): LineDiff {
   };
 }
 
-export function diffLines(oldText: string, newText: string): LineDiff {
+export function diffLines(
+  oldText: string,
+  newText: string,
+  translator: Translator = i18n(),
+): LineDiff {
   if (oldText === newText) return { added: 0, removed: 0, lines: [] };
   const before = splitLines(oldText);
   const after = splitLines(newText);
   if (before.length === after.length && before.every((line, i) => line === after[i])) {
-    const lines: DiffLine[] = [{ kind: "note", text: "Only line endings changed" }];
+    const lines: DiffLine[] = [
+      { kind: "note", text: translator.t("git.diff.onlyLineEndingsChanged") },
+    ];
     return { added: 0, removed: 0, lines };
   }
   const shortest = Math.min(before.length, after.length);

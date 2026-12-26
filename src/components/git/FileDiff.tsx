@@ -7,6 +7,7 @@ import {
   type KeyedDiffLine,
   type LocationDiffFile,
 } from "../../lib/git/locationDiff";
+import { t } from "../../lib/i18n/runtime";
 import {
   createVirtualLineScroller,
   DIFF_META_HEIGHT_PX,
@@ -88,7 +89,11 @@ export function FileDiff(props: FileDiffProps) {
               {(shown) => (
                 <h3
                   class={styles.title}
-                  data-tooltip={props.file?.oldPath ? `${props.file.oldPath} → ${path()}` : path()}
+                  data-tooltip={
+                    props.file?.oldPath
+                      ? t("git.diff.renamedPath", { from: props.file.oldPath, to: path() })
+                      : path()
+                  }
                   data-tooltip-overflow={props.file?.oldPath ? undefined : "true"}
                 >
                   <span class={styles.dir} translate="no">
@@ -114,7 +119,11 @@ export function FileDiff(props: FileDiffProps) {
           data-virtualized={virtual.virtualized() ? "true" : undefined}
           tabIndex={0}
           role="region"
-          aria-label={props.path ? `Diff for ${props.path}` : "Diff"}
+          aria-label={
+            props.path
+              ? t("git.diff.regionForPathAria", { path: props.path })
+              : t("git.diff.regionAria")
+          }
           data-selectable="true"
         >
           <Show
@@ -123,15 +132,17 @@ export function FileDiff(props: FileDiffProps) {
             fallback={
               <Show
                 when={!props.loading}
-                fallback={<LoadingPane label="Loading diff" shown={props.loadingShown} />}
+                fallback={<LoadingPane label={t("git.diff.loading")} shown={props.loadingShown} />}
               >
                 <MessagePane
                   error={props.isError}
-                  title={props.isError ? "Couldn't load diff" : props.fallback}
+                  title={props.isError ? t("git.diff.loadError") : props.fallback}
                   detail={props.isError ? props.fallback : null}
                 >
                   <Show when={props.onRetry}>
-                    {(onRetry) => <PaneAction onClick={() => onRetry()()}>Retry</PaneAction>}
+                    {(onRetry) => (
+                      <PaneAction onClick={() => onRetry()()}>{t("git.actions.retry")}</PaneAction>
+                    )}
                   </Show>
                 </MessagePane>
               </Show>

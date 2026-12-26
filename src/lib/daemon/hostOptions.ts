@@ -1,7 +1,12 @@
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { hostDisplayLabel } from "./hostRef";
 
 export const PRIMARY_HOST_VALUE = "__self__";
-export const PRIMARY_HOST_LABEL = "Primary host";
+
+export function primaryHostLabel(translator: Translator = i18n()): string {
+  return translator.t("locations.host.primary");
+}
 
 export interface HostOption {
   value: string;

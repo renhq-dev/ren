@@ -10,6 +10,7 @@ import {
 } from "solid-js";
 import CloudUpload from "lucide-solid/icons/cloud-upload";
 import { createCopyFeedback } from "../../lib/copyFeedback";
+import { i18n, t } from "../../lib/i18n/runtime";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { diffOrderMode, orderDiffFiles } from "../../lib/git/diffOrder";
 import {
@@ -65,19 +66,20 @@ import {
 import { GitStepper } from "./GitStepper";
 import styles from "./GitView.module.css";
 
-const FILE_STATUS_LABELS = {
-  added: "New",
-  deleted: "Deleted",
-  renamed: "Renamed",
+const FILE_STATUS_KEYS = {
+  added: "format.git.changeTag.new",
+  deleted: "format.git.changeTag.deleted",
+  renamed: "format.git.changeTag.renamed",
   modified: null,
 } as const;
 
 type CommitFile = GitCommit["files"][number];
 
-const commitFileTag = (file: CommitFile) =>
-  file.additions === 0 && file.deletions === 0
-    ? FILE_STATUS_LABELS[file.status ?? "modified"]
-    : null;
+const commitFileTag = (file: CommitFile) => {
+  if (file.additions !== 0 || file.deletions !== 0) return null;
+  const key = FILE_STATUS_KEYS[file.status ?? "modified"];
+  return key ? t(key) : null;
+};
 
 export function createCommitsState(props: GitViewProps) {
   const frames = createAnimationFrames();
@@ -94,7 +96,7 @@ export function createCommitsState(props: GitViewProps) {
   );
   const commit = createMemo(() => selection().commit);
   const ordered = createMemo(() =>
-    orderDiffFiles(commit()?.files ?? [], { mode: diffOrderMode() }),
+    orderDiffFiles(commit()?.files ?? [], { mode: diffOrderMode(), translator: i18n() }),
   );
   const collapse = createTreeCollapseState(() => commit()?.sha ?? "");
   const path = createMemo(() => selection().path);
@@ -221,9 +223,13 @@ function ShaButton(props: { commit: GitCommit }) {
   return (
     <BaseButton
       class={styles.sha}
-      aria-label={copied() ? "Copied commit SHA" : `Copy commit SHA ${props.commit.shortSha}`}
-      data-tooltip={copied() ? "Copied" : "Copy commit SHA"}
-      onClick={() => void copy.copy(props.commit.sha, "sha", "Copied commit SHA")}
+      aria-label={
+        copied()
+          ? t("git.commits.copiedShaAria")
+          : t("git.commits.copyShaAria", { sha: props.commit.shortSha })
+      }
+      data-tooltip={copied() ? t("common.actions.copied") : t("git.commits.copyShaTooltip")}
+      onClick={() => void copy.copy(props.commit.sha, "sha", t("git.commits.copiedShaAria"))}
     >
       <span translate="no">{props.commit.shortSha}</span>
       <CopyIcon copied={copied()} size={11} checkClass={styles.copied} />
@@ -243,7 +249,7 @@ function Unpushed(props: { commit: GitCommit; class?: string | undefined }) {
   return (
     <Show when={!props.commit.isOnRemote}>
       <Pill size="sm" tone="neutral" class={props.class}>
-        Not pushed
+        {t("git.commits.notPushed")}
       </Pill>
     </Show>
   );
@@ -255,7 +261,7 @@ function CommitBanner(props: { commit: GitCommit }) {
   return (
     <div class={styles.banner}>
       <p class={styles.commitSubject} data-selectable="true">
-        {props.commit.subject || "No message"}
+        {props.commit.subject || t("git.commits.noMessage")}
       </p>
       <div class={styles.bannerMeta}>
         <ShaButton commit={props.commit} />
@@ -273,10 +279,10 @@ function CommitSummary(props: { commit: GitCommit; resetKey: string }) {
   return (
     <div class={styles.summary}>
       <p class={styles.commitSubject} data-selectable="true">
-        {props.commit.subject || "No message"}
+        {props.commit.subject || t("git.commits.noMessage")}
       </p>
       <div class={styles.summaryMeta}>
-        <span>{`${formatFileCount(props.commit.files.length)} changed`}</span>
+        <span>{t("git.commits.filesChanged", { count: props.commit.files.length })}</span>
         <DiffCounts added={totals().additions} removed={totals().deletions} hideZero />
         <Show when={props.commit.files.length > 1}>
           <DiffViewButton variant="section" class={styles.summaryOrder} resetKey={props.resetKey} />
@@ -292,10 +298,10 @@ function CommitStrip(props: { commit: GitCommit }) {
       <span
         class={styles.stripSubject}
         data-selectable="true"
-        data-tooltip={props.commit.subject || "No message"}
+        data-tooltip={props.commit.subject || t("git.commits.noMessage")}
         data-tooltip-overflow="true"
       >
-        {props.commit.subject || "No message"}
+        {props.commit.subject || t("git.commits.noMessage")}
       </span>
       <span class={styles.stripMeta}>
         <span class={styles.author}>{props.commit.authorName}</span>
@@ -319,7 +325,7 @@ function CommitTitle(props: { state: CommitsState }) {
     </Show>
   );
   return (
-    <Show when={props.state.commit()} fallback="Commits">
+    <Show when={props.state.commit()} fallback={t("format.git.view.commits")}>
       {(commit) => (
         <Show when={props.state.path() === null || props.state.single()} fallback={fileTitle()}>
           <span class={styles.commitTitle}>
@@ -353,7 +359,7 @@ export function CommitsHeader(props: CommitsPaneProps) {
   });
   const title = createMemo(() => {
     const commit = props.state.commit();
-    if (!commit) return "Commits";
+    if (!commit) return t("format.git.view.commits");
     return props.state.path() ?? commit.shortSha;
   });
 
@@ -378,7 +384,7 @@ export function CommitsHeader(props: CommitsPaneProps) {
           />
         </Show>
       }
-      closeLabel="Close Git"
+      closeLabel={t("git.dialog.close")}
       class={split.paneHeader}
       onClose={() => props.onClose()}
     />
@@ -409,7 +415,7 @@ export function CommitsRail(props: CommitsPaneProps) {
         drill={props.isMobile}
         tooltip={entry().subject}
         tooltipOverflow
-        primary={entry().subject || "No message"}
+        primary={entry().subject || t("git.commits.noMessage")}
         secondary={
           <span class={styles.commitMeta}>
             <span class={styles.commitSha} translate="no">
@@ -418,7 +424,7 @@ export function CommitsRail(props: CommitsPaneProps) {
             <span data-tooltip={formatFullTimestamp(entry().authorDate)}>
               {formatRelativeTime(entry().authorDate)}
             </span>
-            {`, ${formatFileCount(entry().files.length)}`}
+            {t("git.commits.metaFilesSuffix", { files: formatFileCount(entry().files.length) })}
           </span>
         }
         end={
@@ -426,8 +432,8 @@ export function CommitsRail(props: CommitsPaneProps) {
             <span
               class={styles.unpushedCue}
               role="img"
-              aria-label="Not pushed"
-              data-tooltip="Not pushed"
+              aria-label={t("git.commits.notPushed")}
+              data-tooltip={t("git.commits.notPushed")}
             >
               <CloudUpload size={13} strokeWidth={1.85} aria-hidden="true" />
             </span>
@@ -443,7 +449,7 @@ export function CommitsRail(props: CommitsPaneProps) {
       <ErrorBanner
         class={styles.error}
         message={props.history.error()}
-        action="Retry"
+        action={t("git.actions.retry")}
         dismissible
         onAction={() => void props.history.load()}
       />
@@ -458,15 +464,15 @@ export function CommitsRail(props: CommitsPaneProps) {
       >
         <Show when={props.history.baseRef() && props.state.groups().own.length === 0}>
           <div class={styles.groupList}>
-            <SectionHeader class={styles.group}>This branch</SectionHeader>
-            <div class={styles.note}>No commits on this branch yet</div>
+            <SectionHeader class={styles.group}>{t("git.commits.thisBranchGroup")}</SectionHeader>
+            <div class={styles.note}>{t("git.commits.emptyBranch")}</div>
           </div>
         </Show>
         <div
           ref={(el) => attachRovingTabIndex(el, { items: LISTBOX_OPTIONS })}
           class={styles.listItems}
           role="listbox"
-          aria-label="Commits"
+          aria-label={t("git.commits.listAria")}
           aria-orientation="vertical"
           onKeyDown={(e) => {
             if (!listEl) return;
@@ -478,10 +484,14 @@ export function CommitsRail(props: CommitsPaneProps) {
           }}
         >
           <Show when={props.state.groups().own.length > 0}>
-            <div class={styles.groupList} role="group" aria-label="This branch">
+            <div
+              class={styles.groupList}
+              role="group"
+              aria-label={t("git.commits.thisBranchGroup")}
+            >
               <Show when={props.history.baseRef()}>
                 <SectionHeader class={styles.group} aria-hidden="true">
-                  This branch
+                  {t("git.commits.thisBranchGroup")}
                 </SectionHeader>
               </Show>
               <Keyed each={props.state.groups().own} by={(entry) => entry.sha}>
@@ -490,11 +500,11 @@ export function CommitsRail(props: CommitsPaneProps) {
             </div>
           </Show>
           <Show when={props.state.groups().base.length > 0}>
-            <div class={styles.groupList} role="group" aria-label="Base">
+            <div class={styles.groupList} role="group" aria-label={t("git.commits.baseGroup")}>
               <Show when={props.history.baseRef()}>
                 {(ref) => (
                   <SectionHeader class={styles.group} aria-hidden="true" meta={baseName(ref())}>
-                    Base
+                    {t("git.commits.baseGroup")}
                   </SectionHeader>
                 )}
               </Show>
@@ -609,7 +619,7 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
             class={styles.listItems}
             role="listbox"
             tabIndex={-1}
-            aria-label={`Files in commit ${props.commit.shortSha}`}
+            aria-label={t("git.commits.filesInCommitAria", { sha: props.commit.shortSha })}
             aria-orientation="vertical"
             onKeyDown={(e) => {
               if (!filesEl) return;
@@ -662,7 +672,7 @@ function CommitFiles(props: CommitsPaneProps & { commit: GitCommit }) {
           follow={false}
           drill={true}
           back={isMobile() ? () => props.state.back() : undefined}
-          ariaLabel={`Files in commit ${props.commit.shortSha}`}
+          ariaLabel={t("git.commits.filesInCommitAria", { sha: props.commit.shortSha })}
           scrollContainer={() => filesEl}
         />
       </Show>
@@ -681,7 +691,7 @@ export function CommitsStage(props: CommitsPaneProps) {
       file={props.state.shownFile()}
       expected={props.state.expectedFile()}
       loading={props.history.fileLoading()}
-      fallback={props.history.fileError() ?? "No text changes to show"}
+      fallback={props.history.fileError() ?? t("git.commits.noTextChanges")}
       isError={props.history.fileError() !== null}
       onRetry={
         props.history.fileError()
@@ -698,19 +708,27 @@ export function CommitsStage(props: CommitsPaneProps) {
     <Show
       when={props.history.commits()}
       fallback={
-        <Show when={props.history.error()} fallback={<LoadingPane label="Loading commits" />}>
+        <Show
+          when={props.history.error()}
+          fallback={<LoadingPane label={t("git.commits.loading")} />}
+        >
           {(message) => (
-            <MessagePane error title="Couldn't load commits" detail={message()}>
-              <PaneAction onClick={() => void props.history.load()}>Retry</PaneAction>
+            <MessagePane error title={t("git.commits.loadError")} detail={message()}>
+              <PaneAction onClick={() => void props.history.load()}>
+                {t("git.actions.retry")}
+              </PaneAction>
             </MessagePane>
           )}
         </Show>
       }
     >
-      <Show when={props.state.listed()} fallback={<MessagePane title="No commits yet" />}>
+      <Show
+        when={props.state.listed()}
+        fallback={<MessagePane title={t("git.commits.emptyList")} />}
+      >
         <Show
           when={props.state.commit()}
-          fallback={<MessagePane title="Commit no longer listed" />}
+          fallback={<MessagePane title={t("git.commits.notListed")} />}
         >
           {(commit) => (
             <div
@@ -729,7 +747,7 @@ export function CommitsStage(props: CommitsPaneProps) {
                 </Show>
                 <Show
                   when={commit().files.length > 0}
-                  fallback={<MessagePane title="No files changed" />}
+                  fallback={<MessagePane title={t("git.commits.emptyFiles")} />}
                 >
                   <CommitFiles {...props} commit={commit()} />
                 </Show>

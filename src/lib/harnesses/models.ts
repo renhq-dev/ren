@@ -1,3 +1,5 @@
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import {
   buildParentHarnessByAccountId,
   deriveAccountLabelFromId,
@@ -93,11 +95,12 @@ export function formatAccountLabel(
   configLabel?: string | null,
   parentHarnessId?: string | null,
   parentHarnessByAccountId?: ReadonlyMap<string, string>,
+  translator: Translator = i18n(),
 ): string {
   const clean = harnessId.trim().toLowerCase();
   const parent =
     parentHarnessId?.trim().toLowerCase() ?? resolveParentHarness(clean, parentHarnessByAccountId);
-  if (!parent || parent === clean) return "Default";
+  if (!parent || parent === clean) return translator.t("locations.harnesses.account.default");
   const explicit =
     configLabel?.trim() ||
     (parentHarnessByAccountId === undefined ? registeredAccountLabels().get(clean) : "") ||
@@ -157,12 +160,13 @@ export function formatHarnessLabel(
   harnessId: string,
   fallback?: string | null,
   parentHarnessByAccountId?: ReadonlyMap<string, string>,
+  translator: Translator = i18n(),
 ): string {
   const clean = harnessId.trim().toLowerCase();
   if (HARNESSES[clean]) return HARNESSES[clean].label;
   const parent = resolveParentHarness(clean, parentHarnessByAccountId);
   if (parent) {
-    const parentLabel = formatHarnessLabel(parent);
+    const parentLabel = formatHarnessLabel(parent, undefined, undefined, translator);
     const account = (
       fallback?.trim() ||
       (parentHarnessByAccountId === undefined ? registeredAccountLabels().get(clean) : "") ||
@@ -170,10 +174,12 @@ export function formatHarnessLabel(
     ).trim();
     if (!account || account.toLowerCase() === parentLabel.toLowerCase()) return parentLabel;
     if (account.toLowerCase().startsWith(parentLabel.toLowerCase())) return account;
-    return `${parentLabel} (${account})`;
+    return translator.t("format.harnessSwitch.withTag", { label: parentLabel, tag: account });
   }
   if (fallback?.trim()) return fallback.trim();
-  return harnessId ? harnessId.charAt(0).toUpperCase() + harnessId.slice(1) : "Harness";
+  return harnessId
+    ? harnessId.charAt(0).toUpperCase() + harnessId.slice(1)
+    : translator.t("locations.harnesses.fallbackName");
 }
 
 export function formatBaseHarnessLabel(
@@ -516,15 +522,18 @@ export function resolveTargetDisplay(input: TargetDisplayInput): TargetDisplay {
 
 export function formatTargetDisplayText(
   display: TargetDisplay,
-  options?: { harness?: "always" | "ambiguous" },
+  options?: { harness?: "always" | "ambiguous"; translator?: Translator },
 ): string {
+  const active = options?.translator ?? i18n();
   const showHarness = options?.harness === "always" || display.ambiguousHarness;
   const base = display.modelLabel
     ? showHarness
       ? `${display.harnessLabel} / ${display.modelLabel}`
       : display.modelLabel
     : display.harnessLabel;
-  return display.accountTag ? `${base} (${display.accountTag})` : base;
+  return display.accountTag
+    ? active.t("format.harnessSwitch.withTag", { label: base, tag: display.accountTag })
+    : base;
 }
 
 export function splitLegacyModels(

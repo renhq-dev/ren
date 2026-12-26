@@ -1,5 +1,7 @@
 import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
 import { readParentThreadId } from "../daemon/threads";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { formatHomePath, normalizePosixPath } from "../links";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import type { NewWorktreeOptions } from "./worktreeOptions";
@@ -279,11 +281,12 @@ export function resolveCreateLocation(
 export function formatLocationLabel(
   location: NewThreadLocation | null,
   catalog: NewThreadCatalog,
+  translator: Translator = i18n(),
 ): string {
-  if (!location) return "Choose location";
+  if (!location) return translator.t("locations.picker.chooseLocation");
   if (location.kind === "workspace") {
     const entry = catalog.locationById.get(location.workspaceId);
-    if (!entry) return location.label || "Location";
+    if (!entry) return location.label || translator.t("locations.fallback.location");
     if (entry.label.toLowerCase() === entry.projectLabel.toLowerCase()) {
       return entry.projectLabel;
     }
@@ -291,14 +294,19 @@ export function formatLocationLabel(
   }
   if (location.kind === "worktree") {
     const proj = catalog.projectById.get(location.projectId);
-    return proj?.label || location.label || "Project";
+    return proj?.label || location.label || translator.t("locations.fallback.project");
   }
   const proj = location.projectId ? catalog.projectById.get(location.projectId) : null;
   const path = normalizeFsPath(location.directoryPath);
   if (proj?.isGit && path && path !== proj.rootPath) {
     return `${proj.label} / ${path.slice(path.lastIndexOf("/") + 1)}`;
   }
-  return proj?.label || location.label || shortDisplayPath(location.directoryPath) || "Directory";
+  return (
+    proj?.label ||
+    location.label ||
+    shortDisplayPath(location.directoryPath) ||
+    translator.t("locations.kind.directory")
+  );
 }
 
 export function newWorktreeLocation(

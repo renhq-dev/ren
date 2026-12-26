@@ -206,6 +206,7 @@
       ],
       "lib/harnesses": [
         "lib/daemon",
+        "lib/i18n",
         "lib/platform"
       ],
       "lib/i18n": [
@@ -218,6 +219,7 @@
       ],
       "lib/locations": [
         "lib/daemon",
+        "lib/i18n",
         "lib/interaction"
       ],
       "lib/media": [
@@ -275,6 +277,7 @@
       ],
       "lib/terminals": [
         "lib/daemon",
+        "lib/i18n",
         "lib/interaction",
         "lib/locations",
         "lib/platform"

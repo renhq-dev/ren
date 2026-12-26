@@ -61,7 +61,7 @@ import { Button } from "../ui/Button";
 import { InlineEmpty } from "../ui/States";
 import { Tabs } from "../ui/Tabs";
 import { TerminalGlyph } from "../ui/TerminalGlyph";
-import { DRAFT_DETAILS_EMPTY } from "../../lib/locations/newThreadSidebar";
+import { draftDetailsEmpty } from "../../lib/locations/newThreadSidebar";
 import { fakeClaudeKeyView, fakeKeyView } from "./AntigravitySpecimens";
 import { HostsSpecimen } from "./HostsSpecimen";
 import {
@@ -992,7 +992,7 @@ function RightSidebarSpecimen() {
           </div>
           <Show
             when={mode() === "thread"}
-            fallback={<InlineEmpty class={panelStyles.empty}>{DRAFT_DETAILS_EMPTY}</InlineEmpty>}
+            fallback={<InlineEmpty class={panelStyles.empty}>{draftDetailsEmpty()}</InlineEmpty>}
           >
             <RightSidebar
               class={styles.rightSidebarBody}

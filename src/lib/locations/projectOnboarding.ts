@@ -4,6 +4,8 @@ import {
   type CloneRequest,
   type NewDirectoryRequest,
 } from "../daemon/projectOnboarding";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import type { NewThreadCatalog } from "./locationCatalog";
 
 export type { CloneProtocol, CloneRequest, NewDirectoryRequest };
@@ -38,36 +40,60 @@ export function typedDirectoryPath(raw: string): string | null {
   }
 }
 
-export function describeDirectory(found: { isGit: boolean; branch: string | null }): string {
-  if (!found.isGit) return "Directory";
-  return found.branch ? `Git repository on ${found.branch}` : "Git repository";
+export function describeDirectory(
+  found: { isGit: boolean; branch: string | null },
+  translator: Translator = i18n(),
+): string {
+  if (!found.isGit) return translator.t("locations.kind.directory");
+  return found.branch
+    ? translator.t("locations.onboarding.gitRepoOnBranch", { branch: found.branch })
+    : translator.t("locations.onboarding.gitRepo");
 }
 
-export function parseCloneRequest(input: {
-  repository: string;
-  targetDirectory: string;
-  protocol: CloneProtocol;
-}): CloneRequest {
-  if (!input.repository.trim()) throw new Error("Repository is required.");
+export function parseCloneRequest(
+  input: {
+    repository: string;
+    targetDirectory: string;
+    protocol: CloneProtocol;
+  },
+  translator: Translator = i18n(),
+): CloneRequest {
+  if (!input.repository.trim()) {
+    throw new Error(translator.t("locations.onboarding.error.repoRequired"));
+  }
   const ref = parseGithubRepo(input.repository);
-  if (!ref) throw new Error("Enter a repository as owner/repo or a GitHub URL.");
+  if (!ref) throw new Error(translator.t("locations.onboarding.error.repoInvalid"));
   return {
     repo: ref.repo,
-    targetDirectory: parseDirectoryPath(input.targetDirectory, "Directory"),
+    targetDirectory: parseDirectoryPath(
+      input.targetDirectory,
+      translator.t("locations.kind.directory"),
+      translator,
+    ),
     cloneProtocol: ref.protocol ?? input.protocol,
   };
 }
 
-export function parseNewDirectory(input: {
-  directoryName: string;
-  parentDirectory: string;
-}): NewDirectoryRequest {
+export function parseNewDirectory(
+  input: {
+    directoryName: string;
+    parentDirectory: string;
+  },
+  translator: Translator = i18n(),
+): NewDirectoryRequest {
   const name = input.directoryName.trim();
-  if (!name) throw new Error("Name is required.");
+  if (!name) throw new Error(translator.t("locations.onboarding.error.nameRequired"));
   if (name === "." || name === ".." || /[/\\\0]/.test(name)) {
-    throw new Error("Name must be one directory name, without slashes.");
+    throw new Error(translator.t("locations.onboarding.error.nameInvalid"));
   }
-  return { parentPath: parseDirectoryPath(input.parentDirectory, "Directory"), name };
+  return {
+    parentPath: parseDirectoryPath(
+      input.parentDirectory,
+      translator.t("locations.kind.directory"),
+      translator,
+    ),
+    name,
+  };
 }
 
 export function suggestCloneDirectory(catalog: NewThreadCatalog): string {

@@ -57,6 +57,7 @@ describe("harnesses contract", () => {
         }),
     });
     vi.resetModules();
+    await (await import("../i18n/runtime")).initI18n();
     const restored = await import("./harnesses");
     expect(restored.primaryHarnessCatalog.getKnown("pi")).toMatchObject({
       models: [{ id: "p" }],
@@ -96,6 +97,7 @@ describe("harnesses contract", () => {
 
   it("isolates host catalogs, drops stale/disconnected loads, and hands live subscribers the newest snapshot", async () => {
     vi.resetModules();
+    await (await import("../i18n/runtime")).initI18n();
     const h = await import("./harnesses");
     let finish!: () => void;
     const snapshot = vi
@@ -162,6 +164,7 @@ describe("harnesses contract", () => {
 
   it("normalizes thinking labels without mutating ids and keeps newer catalog entries over slow lookups", async () => {
     vi.resetModules();
+    await (await import("../i18n/runtime")).initI18n();
     const h = await import("./harnesses");
     let entries: unknown[] = [];
     let finish!: (res: unknown) => void;

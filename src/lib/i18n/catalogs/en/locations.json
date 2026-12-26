@@ -1,0 +1,665 @@
+{
+  "locations.daemon.error.couldNotConnect": "Couldn't connect",
+  "locations.daemon.error.historyDidNotLoad": "This thread's history didn't load.",
+  "locations.daemon.subagentFallback": "Subagent",
+  "locations.draft.baseBranch": "Base branch",
+  "locations.draft.branch": "Branch",
+  "locations.draft.chooseToSeeDetails": "Choose a location to see its details",
+  "locations.draft.defaultBranch": "Default branch",
+  "locations.draft.prNumber": {
+    "message": "#{number}",
+    "description": "Formatted pull request number in draft thread details",
+    "placeholders": {
+      "number": {
+        "type": "string",
+        "description": "Pull request number"
+      }
+    }
+  },
+  "locations.draft.pullRequest": "Pull request",
+  "locations.fallback.location": "Location",
+  "locations.fallback.project": "Project",
+  "locations.flow.addProject": "Add project",
+  "locations.flow.baseBranchOf": {
+    "message": "Base branch of {label}",
+    "description": "Title for editing the base branch of a worktree",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Worktree display name"
+      }
+    }
+  },
+  "locations.flow.error.addProject": "Couldn't add the project",
+  "locations.flow.error.cloneRepository": "Couldn't clone the repository",
+  "locations.flow.error.createDirectory": "Couldn't create the directory",
+  "locations.flow.error.saveBaseBranch": "Couldn't save the base branch",
+  "locations.flow.error.withDetail": {
+    "message": "{action}. {detail}",
+    "description": "Action failure message combining a summary with an error detail",
+    "placeholders": {
+      "action": {
+        "type": "string",
+        "description": "Summary of the failed action"
+      },
+      "detail": {
+        "type": "string",
+        "description": "Error detail"
+      }
+    }
+  },
+  "locations.flow.newWorktreeIn": {
+    "message": "New worktree in {label}",
+    "description": "Title for creating a new worktree in a project",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Project display name"
+      }
+    }
+  },
+  "locations.git.ahead": {
+    "message": "{count} ahead",
+    "description": "Number of commits ahead of the remote branch",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Commit count ahead"
+      }
+    }
+  },
+  "locations.git.aheadBehind": {
+    "message": "{ahead}, {behind}",
+    "description": "Combined ahead and behind commit counts",
+    "placeholders": {
+      "ahead": {
+        "type": "string",
+        "description": "Formatted ahead count"
+      },
+      "behind": {
+        "type": "string",
+        "description": "Formatted behind count"
+      }
+    }
+  },
+  "locations.git.behind": {
+    "message": "{count} behind",
+    "description": "Number of commits behind the remote branch",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Commit count behind"
+      }
+    }
+  },
+  "locations.harnesses.account.default": "Default",
+  "locations.harnesses.accountCount": {
+    "plural": {
+      "one": "{count} account",
+      "other": "{count} accounts"
+    },
+    "description": "Number of accounts configured for a harness"
+  },
+  "locations.harnesses.accounts.configDirConflictDefault": "That directory is already used by the Default account.",
+  "locations.harnesses.accounts.configDirConflictOther": "That directory is already used by another account.",
+  "locations.harnesses.accounts.configDirDotSegment": "Enter a path without . or .. segments.",
+  "locations.harnesses.accounts.configDirFullPath": "Enter a full path starting with /.",
+  "locations.harnesses.accounts.configDirInvalid": "Enter a valid directory path.",
+  "locations.harnesses.accounts.configDirPrefix": "Enter a path starting with ~/ or /.",
+  "locations.harnesses.accounts.configDirRequired": "Enter a config directory.",
+  "locations.harnesses.accounts.configDirSubdirectory": "Choose a subdirectory for this account.",
+  "locations.harnesses.accounts.nameAlphanumeric": "Use letters or numbers in the account name.",
+  "locations.harnesses.accounts.nameRequired": "Enter a name for this account.",
+  "locations.harnesses.accounts.signIn": "Sign in",
+  "locations.harnesses.accounts.tryAgain": "Try again",
+  "locations.harnesses.accounts.unsupported": "This harness doesn't support multiple accounts.",
+  "locations.harnesses.accounts.verifyFailed": "Couldn't verify sign-in.",
+  "locations.harnesses.acp.removalNotice": {
+    "message": "Threads on {label} keep their history but can't start new turns.",
+    "description": "Confirmation notice shown before removing an added harness",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Harness display name"
+      }
+    }
+  },
+  "locations.harnesses.error.addFailed": {
+    "message": "Couldn't add {label}. {detail}",
+    "description": "Error shown when adding a harness or account fails",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Harness or account display name"
+      },
+      "detail": {
+        "type": "string",
+        "description": "Error detail"
+      }
+    }
+  },
+  "locations.harnesses.error.checkFailed": {
+    "message": "Couldn't check {label}. {detail}",
+    "description": "Error shown when inspecting a harness fails",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Harness display name"
+      },
+      "detail": {
+        "type": "string",
+        "description": "Error detail"
+      }
+    }
+  },
+  "locations.harnesses.error.checkUpdatesFailed": {
+    "message": "Couldn't check for updates. {detail}",
+    "description": "Error shown when checking for harness updates fails",
+    "placeholders": {
+      "detail": {
+        "type": "string",
+        "description": "Error detail"
+      }
+    }
+  },
+  "locations.harnesses.error.followUpdateFailed": {
+    "message": "Couldn't follow the update of {label}. {detail}",
+    "description": "Error shown when tracking a harness update stream fails",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Harness display name"
+      },
+      "detail": {
+        "type": "string",
+        "description": "Error detail"
+      }
+    }
+  },
+  "locations.harnesses.error.hostDidNotStart": "The host didn't start it.",
+  "locations.harnesses.error.notAdded": "It isn't an added harness.",
+  "locations.harnesses.error.notWorking": {
+    "message": "{label} isn't working.",
+    "description": "Problem summary when a harness reports an error without detail",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Harness display name"
+      }
+    }
+  },
+  "locations.harnesses.error.notWorkingDetail": {
+    "message": "{label} isn't working. {detail}",
+    "description": "Problem summary when a harness reports an error with detail",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Harness display name"
+      },
+      "detail": {
+        "type": "string",
+        "description": "Error detail"
+      }
+    }
+  },
+  "locations.harnesses.error.refreshFailed": {
+    "message": "Couldn't refresh harnesses. {detail}",
+    "description": "Error shown when refreshing the harness list fails",
+    "placeholders": {
+      "detail": {
+        "type": "string",
+        "description": "Error detail"
+      }
+    }
+  },
+  "locations.harnesses.error.removeFailed": {
+    "message": "Couldn't remove {label}. {detail}",
+    "description": "Error shown when removing a harness or account fails",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Harness or account display name"
+      },
+      "detail": {
+        "type": "string",
+        "description": "Error detail"
+      }
+    }
+  },
+  "locations.harnesses.error.turnOffFailed": {
+    "message": "Couldn't turn {label} off. {detail}",
+    "description": "Error shown when disabling a harness fails",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Harness display name"
+      },
+      "detail": {
+        "type": "string",
+        "description": "Error detail"
+      }
+    }
+  },
+  "locations.harnesses.error.turnOnFailed": {
+    "message": "Couldn't turn {label} on. {detail}",
+    "description": "Error shown when enabling a harness fails",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Harness display name"
+      },
+      "detail": {
+        "type": "string",
+        "description": "Error detail"
+      }
+    }
+  },
+  "locations.harnesses.error.updateFailed": {
+    "message": "Couldn't update {label}. {detail}",
+    "description": "Error shown when updating a harness fails",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Harness display name"
+      },
+      "detail": {
+        "type": "string",
+        "description": "Error detail"
+      }
+    }
+  },
+  "locations.harnesses.fallbackName": "Harness",
+  "locations.harnesses.model.default": "Harness default",
+  "locations.harnesses.modelCount": {
+    "plural": {
+      "one": "{count} model",
+      "other": "{count} models"
+    },
+    "description": "Number of models available on a harness"
+  },
+  "locations.harnesses.modelsAvailable": {
+    "message": "{count} available",
+    "description": "Summary of available model count on a harness",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of available models"
+      }
+    }
+  },
+  "locations.harnesses.status.checking": "Checking…",
+  "locations.harnesses.status.notInstalled": "Not installed",
+  "locations.harnesses.status.notWorking": "Not working",
+  "locations.harnesses.status.ready": "Ready",
+  "locations.harnesses.status.unavailable": "Unavailable",
+  "locations.harnesses.status.unknown": "Unknown",
+  "locations.harnesses.status.upToDate": "Up to date",
+  "locations.harnesses.status.updateAvailable": "Update available",
+  "locations.harnesses.status.updating": "Updating…",
+  "locations.harnesses.status.versionAvailable": {
+    "message": "{version} available",
+    "description": "Status showing a specific newer harness version is available",
+    "placeholders": {
+      "version": {
+        "type": "string",
+        "description": "Available version number"
+      }
+    }
+  },
+  "locations.host.error.duplicateHost": "Another entry already connects to the same host. Remove the duplicate.",
+  "locations.host.error.selfHost": "This connection reaches the primary host. Remove it or replace the connection.",
+  "locations.host.error.serverIdMismatch": "Host identity changed. Verify the host and replace its connection.",
+  "locations.host.error.settingsUnavailable": "Host settings are unavailable.",
+  "locations.host.error.unsupportedCapability": "Update ren on the remote host to connect it. Retrying automatically.",
+  "locations.host.fact.error": "Error",
+  "locations.host.fact.hostId": "Host ID",
+  "locations.host.fact.offlineRetryingIn": {
+    "message": "Offline, retrying in {countdown}",
+    "description": "Host status fact value while offline and waiting to retry",
+    "placeholders": {
+      "countdown": {
+        "type": "string",
+        "description": "Formatted retry countdown duration"
+      }
+    }
+  },
+  "locations.host.fact.status": "Status",
+  "locations.host.fact.target": "Target",
+  "locations.host.fact.version": "Version",
+  "locations.host.fallbackName": "Host",
+  "locations.host.notice.connecting": {
+    "message": "Connecting to {host}…",
+    "description": "Notice shown while connecting to a remote host",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Host display label"
+      }
+    }
+  },
+  "locations.host.notice.offline": {
+    "message": "{host} is offline",
+    "description": "Notice shown when a remote host is offline",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Host display label"
+      }
+    }
+  },
+  "locations.host.notice.offlineRetryingIn": {
+    "message": "{host} is offline, retrying in {countdown}",
+    "description": "Notice shown when a remote host is offline with a retry countdown",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Host display label"
+      },
+      "countdown": {
+        "type": "string",
+        "description": "Formatted retry countdown duration"
+      }
+    }
+  },
+  "locations.host.primary": "Primary host",
+  "locations.host.retryDuration.hours": {
+    "message": "{hours}h",
+    "description": "Compact retry countdown duration in whole hours",
+    "placeholders": {
+      "hours": {
+        "type": "number",
+        "description": "Number of hours"
+      }
+    }
+  },
+  "locations.host.retryDuration.hoursMinutes": {
+    "message": "{hours}h {minutes}m",
+    "description": "Compact retry countdown duration in hours and minutes",
+    "placeholders": {
+      "hours": {
+        "type": "number",
+        "description": "Number of hours"
+      },
+      "minutes": {
+        "type": "number",
+        "description": "Number of minutes"
+      }
+    }
+  },
+  "locations.host.retryDuration.minutes": {
+    "message": "{minutes}m",
+    "description": "Compact retry countdown duration in whole minutes",
+    "placeholders": {
+      "minutes": {
+        "type": "number",
+        "description": "Number of minutes"
+      }
+    }
+  },
+  "locations.host.retryDuration.minutesSeconds": {
+    "message": "{minutes}m {seconds}s",
+    "description": "Compact retry countdown duration in minutes and seconds",
+    "placeholders": {
+      "minutes": {
+        "type": "number",
+        "description": "Number of minutes"
+      },
+      "seconds": {
+        "type": "number",
+        "description": "Number of seconds"
+      }
+    }
+  },
+  "locations.host.retryDuration.seconds": {
+    "message": "{seconds}s",
+    "description": "Compact retry countdown duration in seconds",
+    "placeholders": {
+      "seconds": {
+        "type": "number",
+        "description": "Number of seconds"
+      }
+    }
+  },
+  "locations.host.status.connecting": "Connecting…",
+  "locations.host.status.disabled": "Disabled",
+  "locations.host.status.error": "Error",
+  "locations.host.status.offline": "Offline",
+  "locations.host.status.online": "Online",
+  "locations.host.status.retryingIn": {
+    "message": "Retrying in {countdown}",
+    "description": "Host status label while waiting to reconnect",
+    "placeholders": {
+      "countdown": {
+        "type": "string",
+        "description": "Formatted retry countdown duration"
+      }
+    }
+  },
+  "locations.host.validation.invalid": "Enter a valid SSH target, host:port, or wss:// URL.",
+  "locations.host.validation.required": "Enter a host address or SSH target.",
+  "locations.host.versionDrift": {
+    "message": "v{version}, update available",
+    "description": "Label indicating a remote host runs an older version than the primary host",
+    "placeholders": {
+      "version": {
+        "type": "string",
+        "description": "Remote host version number"
+      }
+    }
+  },
+  "locations.kind.directory": "Directory",
+  "locations.kind.main": "Main checkout",
+  "locations.kind.worktree": "Worktree",
+  "locations.onboarding.error.addProjectFailed": "Couldn't add the project.",
+  "locations.onboarding.error.alreadyExists": {
+    "message": "{path} already exists.",
+    "description": "Error when creating a project directory that already exists",
+    "placeholders": {
+      "path": {
+        "type": "string",
+        "description": "Target directory path"
+      }
+    }
+  },
+  "locations.onboarding.error.cloneFailed": {
+    "message": "Couldn't clone {repo}.",
+    "description": "Error when cloning a GitHub repository fails",
+    "placeholders": {
+      "repo": {
+        "type": "string",
+        "description": "Repository slug (owner/repo)"
+      }
+    }
+  },
+  "locations.onboarding.error.createFailed": {
+    "message": "Couldn't create {path}.",
+    "description": "Error when creating a new project directory fails",
+    "placeholders": {
+      "path": {
+        "type": "string",
+        "description": "Target directory path"
+      }
+    }
+  },
+  "locations.onboarding.error.fieldRequired": {
+    "message": "{field} is required.",
+    "description": "Validation error when a required path field is empty",
+    "placeholders": {
+      "field": {
+        "type": "string",
+        "description": "Field display name"
+      }
+    }
+  },
+  "locations.onboarding.error.nameInvalid": "Name must be one directory name, without slashes.",
+  "locations.onboarding.error.nameRequired": "Name is required.",
+  "locations.onboarding.error.noDirectoryAt": {
+    "message": "No directory at {path}.",
+    "description": "Error when a specified filesystem directory does not exist",
+    "placeholders": {
+      "path": {
+        "type": "string",
+        "description": "Display path"
+      }
+    }
+  },
+  "locations.onboarding.error.noPermission": {
+    "message": "No permission to create {path}.",
+    "description": "Error when the host lacks permission to create a directory",
+    "placeholders": {
+      "path": {
+        "type": "string",
+        "description": "Target directory path"
+      }
+    }
+  },
+  "locations.onboarding.error.pathPrefix": {
+    "message": "{field} must start with / or ~/.",
+    "description": "Validation error when a path field is neither absolute nor home-relative",
+    "placeholders": {
+      "field": {
+        "type": "string",
+        "description": "Field display name"
+      }
+    }
+  },
+  "locations.onboarding.error.repoInvalid": "Enter a repository as owner/repo or a GitHub URL.",
+  "locations.onboarding.error.repoRequired": "Repository is required.",
+  "locations.onboarding.field.path": "Path",
+  "locations.onboarding.gitRepo": "Git repository",
+  "locations.onboarding.gitRepoOnBranch": {
+    "message": "Git repository on {branch}",
+    "description": "Metadata describing a probed local Git repository and its current branch",
+    "placeholders": {
+      "branch": {
+        "type": "string",
+        "description": "Active Git branch name"
+      }
+    }
+  },
+  "locations.picker.chooseLocation": "Choose location",
+  "locations.picker.chooseProject": "Choose project",
+  "locations.profiles.error.deletedElsewhere": "This profile was deleted on another device.",
+  "locations.projects.error.baseBranchRequired": "Base branch is required.",
+  "locations.reachability.daemonHint": "Start ren on the primary host and try again.",
+  "locations.reachability.startHint": "Check that ren is running on the primary host, then retry.",
+  "locations.reachability.unreachable": "Couldn't reach ren",
+  "locations.reachability.unreachableAt": {
+    "message": "Couldn't reach ren at {address}",
+    "description": "Title shown when the browser cannot reach ren at a known address",
+    "placeholders": {
+      "address": {
+        "type": "string",
+        "description": "Host and port address"
+      }
+    }
+  },
+  "locations.setup.blockedDetail": "Automatic setup was held back until you confirm.",
+  "locations.setup.blockedExternalForkDetail": "Automatic setup doesn't run on external forks until you confirm.",
+  "locations.setup.blockedTitle": "Setup didn't run",
+  "locations.setup.completedTitle": "Setup finished",
+  "locations.setup.error.notBlocked": "Setup didn't start. Only setup that was blocked can rerun.",
+  "locations.setup.exitCodeBadge": {
+    "message": "Exit {code}",
+    "description": "Badge showing the non-zero exit code of a failed worktree setup command",
+    "placeholders": {
+      "code": {
+        "type": "string",
+        "description": "Numeric process exit code"
+      }
+    }
+  },
+  "locations.setup.failedBadge": "Failed",
+  "locations.setup.failedCommandDetail": {
+    "message": "Stopped while running {command}.",
+    "description": "Error detail naming the command that failed during worktree setup",
+    "placeholders": {
+      "command": {
+        "type": "string",
+        "description": "Setup command string"
+      }
+    }
+  },
+  "locations.setup.failedDetail": "Worktree setup couldn't finish.",
+  "locations.setup.failedTitle": "Worktree setup failed",
+  "locations.setup.rerunAction": "Rerun setup",
+  "locations.setup.runAction": "Run setup",
+  "locations.setup.runningTitle": "Setting up worktree…",
+  "locations.worktree.choice.pr": {
+    "message": "PR #{number}",
+    "description": "Compact pill label for a worktree created from a pull request",
+    "placeholders": {
+      "number": {
+        "type": "string",
+        "description": "Pull request number"
+      }
+    }
+  },
+  "locations.worktree.error.branchRequired": "Choose a branch to check out.",
+  "locations.worktree.error.invalidBranch": {
+    "message": "{branch} isn't a valid branch name.",
+    "description": "Validation error for an invalid Git branch name",
+    "placeholders": {
+      "branch": {
+        "type": "string",
+        "description": "Entered branch name"
+      }
+    }
+  },
+  "locations.worktree.error.invalidPrNumber": "Enter a pull request number, like 123.",
+  "locations.worktree.fromBase": {
+    "message": "from {base}",
+    "description": "Secondary label naming the base branch a new worktree branches from",
+    "placeholders": {
+      "base": {
+        "type": "string",
+        "description": "Base branch name"
+      }
+    }
+  },
+  "locations.worktree.new": "New worktree",
+  "locations.worktree.summary.branchFrom": {
+    "message": "{branch} from {base}",
+    "description": "Tooltip summarizing a custom worktree branch and its base branch",
+    "placeholders": {
+      "branch": {
+        "type": "string",
+        "description": "New branch name"
+      },
+      "base": {
+        "type": "string",
+        "description": "Base branch name"
+      }
+    }
+  },
+  "locations.worktree.summary.existingBranch": {
+    "message": "Existing branch {branch}",
+    "description": "Tooltip summarizing a worktree checking out an existing branch",
+    "placeholders": {
+      "branch": {
+        "type": "string",
+        "description": "Existing branch name"
+      }
+    }
+  },
+  "locations.worktree.summary.newBranchFrom": {
+    "message": "New branch from {base}",
+    "description": "Tooltip summarizing a new worktree branched from a base branch",
+    "placeholders": {
+      "base": {
+        "type": "string",
+        "description": "Base branch name"
+      }
+    }
+  },
+  "locations.worktree.summary.pullRequest": {
+    "message": "Pull request #{number}",
+    "description": "Tooltip summarizing a worktree checking out a pull request",
+    "placeholders": {
+      "number": {
+        "type": "string",
+        "description": "Pull request number"
+      }
+    }
+  }
+}

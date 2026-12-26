@@ -14,6 +14,7 @@ import {
 import { PARENT_AGENT_ID_LABEL, PARENT_SERVER_ID_LABEL } from "@ren/protocol/agent-labels";
 import { createWebDeflateRawCodec } from "@ren/protocol/web-frame-codec";
 import { errorText } from "../errorText";
+import { i18n } from "../i18n/runtime";
 import { readStoredItem, writeStoredItem } from "../platform/browserStorage";
 import { createHostPool, type HostPool, type PeerChannel } from "./hostPool";
 import {
@@ -275,7 +276,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     const hostId = remoteHostId(keyHostId);
     if (!hostId) {
       const conn = activeConn();
-      if (!conn) throw new Error("Not connected");
+      if (!conn) throw new Error(i18n().t("errors.common.notConnected"));
       return {
         hostId,
         rawId,
@@ -286,7 +287,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
       };
     }
     const peer = hostPool.getChannel(hostId);
-    if (!peer) throw new Error("Host is offline.");
+    if (!peer) throw new Error(i18n().t("errors.common.hostOffline"));
     return { hostId, rawId, daemon: peer.daemon, api: peer.api, threadList: peer.threadList, peer };
   };
 
@@ -382,7 +383,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   ): Promise<ForkContextAttachment> => {
     const target = resolveThreadTarget(threadId);
     const { attachment } = await target.daemon.buildAgentForkContext(target.rawId, boundary);
-    if (!attachment) throw new Error("This thread's history didn't load.");
+    if (!attachment) throw new Error(i18n().t("locations.daemon.error.historyDidNotLoad"));
     return attachment;
   };
 
@@ -418,7 +419,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
 
   const listAllThreads = async (): Promise<RenAgent[]> => {
     const conn = activeConn();
-    if (!conn) throw new Error("Not connected");
+    if (!conn) throw new Error(i18n().t("errors.common.notConnected"));
     const all: RenAgent[] = [];
     let cursor: string | null = null;
     do {
@@ -438,7 +439,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   const handleBootSubError = (err: unknown) => {
     if (!bootCommitted && err instanceof DaemonRpcError) {
       batch(() => {
-        setError(errorText(err, { fallback: "Couldn't connect" }));
+        setError(errorText(err, { fallback: i18n().t("locations.daemon.error.couldNotConnect") }));
         setConnState("error");
       });
     }

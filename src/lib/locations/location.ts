@@ -15,6 +15,8 @@ import {
   type NewWorktreeOptions,
 } from "./worktreeOptions";
 import { formatHomePath } from "../links";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { locationKey, type NewThreadLocation } from "@ren/protocol/ren/sidebar";
 
 type CatalogGroup = NewThreadCatalog["activeGroups"][number];
@@ -70,10 +72,29 @@ export function shortRefName(ref: string): string {
 
 export type LocationKind = "worktree" | "main" | "directory";
 
+const LOCATION_KIND_KEYS = {
+  worktree: "locations.kind.worktree",
+  main: "locations.kind.main",
+  directory: "locations.kind.directory",
+} as const;
+
+export function formatLocationKindLabel(
+  kind: LocationKind,
+  translator: Translator = i18n(),
+): string {
+  return translator.t(LOCATION_KIND_KEYS[kind]);
+}
+
 export const LOCATION_KIND_LABELS: Record<LocationKind, string> = {
-  worktree: "Worktree",
-  main: "Main checkout",
-  directory: "Directory",
+  get worktree() {
+    return formatLocationKindLabel("worktree");
+  },
+  get main() {
+    return formatLocationKindLabel("main");
+  },
+  get directory() {
+    return formatLocationKindLabel("directory");
+  },
 };
 
 export function resolveLocationKind(
@@ -160,14 +181,20 @@ function countAheadBehind(git: RenWorkspace["gitRuntime"]): { ahead: number; beh
   return git?.aheadBehind ?? { ahead: git?.aheadOfOrigin ?? 0, behind: git?.behindOfOrigin ?? 0 };
 }
 
-export function formatAheadBehind(counts: {
-  ahead?: number | undefined;
-  behind?: number | undefined;
-}): string {
+export function formatAheadBehind(
+  counts: {
+    ahead?: number | undefined;
+    behind?: number | undefined;
+  },
+  translator: Translator = i18n(),
+): string {
   const { ahead = 0, behind = 0 } = counts;
-  return [ahead > 0 && `${ahead} ahead`, behind > 0 && `${behind} behind`]
-    .filter(Boolean)
-    .join(", ");
+  const aheadText = ahead > 0 ? translator.t("locations.git.ahead", { count: ahead }) : "";
+  const behindText = behind > 0 ? translator.t("locations.git.behind", { count: behind }) : "";
+  if (aheadText && behindText) {
+    return translator.t("locations.git.aheadBehind", { ahead: aheadText, behind: behindText });
+  }
+  return aheadText || behindText;
 }
 
 function resolvePathLabel(
@@ -189,6 +216,7 @@ function resolvePathLabel(
 export function resolveThreadLocation(
   thread: Pick<RenAgent, "cwd"> | null,
   location: RenWorkspace | null,
+  translator: Translator = i18n(),
 ): ThreadLocationInfo | null {
   if (!thread) return null;
 
@@ -204,7 +232,10 @@ export function resolveThreadLocation(
   const branch = location?.gitRuntime?.currentBranch || location?.branch || null;
   const isGit = Boolean(branch || location?.projectKind === "git");
   const repoLabel =
-    locationName || (isGit || !displayCwd ? pathBasename(rawCwd) || "Project" : null);
+    locationName ||
+    (isGit || !displayCwd
+      ? pathBasename(rawCwd) || translator.t("locations.fallback.project")
+      : null);
 
   const counts = countAheadBehind(location?.gitRuntime);
   const rawDiff = location?.diffStat;
@@ -252,6 +283,7 @@ export function describeLocationRows(
     ThreadLocationInfo,
     "kind" | "pathLabel" | "rawCwd" | "rootPath" | "repoLabel" | "repoUrl"
   >,
+  translator: Translator = i18n(),
 ): LocationRows {
   const root = normalizeFsPath(info.rootPath);
   const cwd = normalizeFsPath(info.rawCwd);
@@ -265,7 +297,9 @@ export function describeLocationRows(
     project,
     location: { ...target, kind: info.kind, label },
   });
-  if (atRoot && info.kind === "main") return withLocation(LOCATION_KIND_LABELS.main);
+  if (atRoot && info.kind === "main") {
+    return withLocation(formatLocationKindLabel("main", translator));
+  }
   return info.pathLabel ? withLocation(info.pathLabel) : { project, location: null };
 }
 
@@ -417,6 +451,7 @@ export function buildWorktreeList(
   projectId: string,
   query = "",
   defaultBase: string | null = null,
+  translator: Translator = i18n(),
 ): WorktreeList | null {
   const project = catalog.projectById.get(projectId);
   if (!project?.isGit) return null;
@@ -447,8 +482,8 @@ export function buildWorktreeList(
       key: `new:${projectId}`,
       role: "new-worktree",
       kind: "worktree",
-      title: "New worktree",
-      aside: defaultBase ? `from ${defaultBase}` : "",
+      title: translator.t("locations.worktree.new"),
+      aside: defaultBase ? translator.t("locations.worktree.fromBase", { base: defaultBase }) : "",
       path: "",
       location: projectNewThreadLocation(project, catalog.hostId),
       locationIds: [],
@@ -459,7 +494,7 @@ export function buildWorktreeList(
       key: `main:${projectId}`,
       role: "main",
       kind: "main",
-      title: LOCATION_KIND_LABELS.main,
+      title: formatLocationKindLabel("main", translator),
       aside: checkoutBranch(root),
       path: rootPath,
       location: root
@@ -504,6 +539,7 @@ interface ProjectPill {
 export function describeProjectPill(
   location: NewThreadLocation | null,
   catalog: NewThreadCatalog,
+  translator: Translator = i18n(),
 ): ProjectPill {
   const projectId = getLocationProjectId(location, catalog);
   const project = projectId ? catalog.projectById.get(projectId) : undefined;
@@ -531,7 +567,9 @@ export function describeProjectPill(
     projectId: null,
     isGit: false,
     kind: "directory",
-    label: location ? formatLocationLabel(location, catalog) : "Choose project",
+    label: location
+      ? formatLocationLabel(location, catalog, translator)
+      : translator.t("locations.picker.chooseProject"),
     tooltip: path,
   };
 }
@@ -547,17 +585,22 @@ export function describeWorktreePill(
   catalog: NewThreadCatalog,
   options: NewWorktreeOptions | null,
   defaultBase: string | null,
+  translator: Translator = i18n(),
 ): WorktreePill {
   if (location?.kind === "worktree") {
     if (options && isCustomWorktree(options, defaultBase)) {
       return {
         kind: "worktree",
-        label: describeWorktreeChoice(options),
-        tooltip: describeWorktreeOptions(options),
+        label: describeWorktreeChoice(options, translator),
+        tooltip: describeWorktreeOptions(options, translator),
       };
     }
     const base = (options?.mode === "branch-off" && options.baseBranch) || defaultBase;
-    return { kind: "worktree", label: "New worktree", tooltip: base ? `from ${base}` : "" };
+    return {
+      kind: "worktree",
+      label: translator.t("locations.worktree.new"),
+      tooltip: base ? translator.t("locations.worktree.fromBase", { base }) : "",
+    };
   }
   if (location?.kind === "workspace") {
     const entry = catalog.locationById.get(location.workspaceId);
@@ -566,7 +609,7 @@ export function describeWorktreePill(
     const path = normalizeFsPath(entry?.location.workspaceDirectory);
     const tooltip = path ? formatHomePath(path) : "";
     if (entry && !entry.isWorktree && path === project?.rootPath) {
-      return { kind: "main", label: LOCATION_KIND_LABELS.main, tooltip };
+      return { kind: "main", label: formatLocationKindLabel("main", translator), tooltip };
     }
     return {
       kind,
@@ -574,7 +617,7 @@ export function describeWorktreePill(
         ? entry.isWorktree
           ? worktreeName(entry)
           : entry.label
-        : location.label || "Location",
+        : location.label || translator.t("locations.fallback.location"),
       tooltip,
     };
   }
@@ -582,8 +625,12 @@ export function describeWorktreePill(
   const path = normalizeFsPath(location?.directoryPath);
   const tooltip = path ? formatHomePath(path) : "";
   if (path === project?.rootPath)
-    return { kind: "main", label: LOCATION_KIND_LABELS.main, tooltip };
-  return { kind: "worktree", label: pathBasename(path) || "Location", tooltip };
+    return { kind: "main", label: formatLocationKindLabel("main", translator), tooltip };
+  return {
+    kind: "worktree",
+    label: pathBasename(path) || translator.t("locations.fallback.location"),
+    tooltip,
+  };
 }
 
 function worktreeName(entry: CatalogLocation): string {

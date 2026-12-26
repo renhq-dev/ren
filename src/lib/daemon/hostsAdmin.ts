@@ -1,5 +1,7 @@
 import type { HostSummary } from "@ren/client";
 import { errorText } from "../errorText";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { isNewerVersion } from "../platform/releaseCheck";
 import { hostDisplayLabel } from "./hostRef";
 
@@ -27,41 +29,57 @@ interface HostStatusPresentation {
 export function formatRetryCountdown(
   nextRetryAt: string | null | undefined,
   nowMs: number,
+  translator: Translator = i18n(),
 ): string | null {
   if (!nextRetryAt) return null;
   const targetMs = Date.parse(nextRetryAt);
   if (!Number.isFinite(targetMs) || !Number.isFinite(nowMs)) return null;
   const diffSec = Math.ceil((targetMs - nowMs) / 1000);
   if (diffSec <= 0) return null;
-  if (diffSec < 60) return `${diffSec}s`;
+  if (diffSec < 60) {
+    return translator.t("locations.host.retryDuration.seconds", { seconds: diffSec });
+  }
   const mins = Math.floor(diffSec / 60);
   const remSec = diffSec % 60;
-  if (mins < 60) return remSec > 0 ? `${mins}m ${remSec}s` : `${mins}m`;
+  if (mins < 60) {
+    return remSec > 0
+      ? translator.t("locations.host.retryDuration.minutesSeconds", {
+          minutes: mins,
+          seconds: remSec,
+        })
+      : translator.t("locations.host.retryDuration.minutes", { minutes: mins });
+  }
   const hours = Math.floor(mins / 60);
   const remMin = mins % 60;
-  return remMin > 0 ? `${hours}h ${remMin}m` : `${hours}h`;
+  return remMin > 0
+    ? translator.t("locations.host.retryDuration.hoursMinutes", { hours, minutes: remMin })
+    : translator.t("locations.host.retryDuration.hours", { hours });
 }
 
 export function describeHostStatus(
   host: Pick<HostSummary, "status" | "enabled" | "nextRetryAt">,
   nowMs: number,
+  translator: Translator = i18n(),
 ): HostStatusPresentation {
   if (!host.enabled || host.status === "disabled") {
-    return { tone: "disabled", label: "Disabled" };
+    return { tone: "disabled", label: translator.t("locations.host.status.disabled") };
   }
   if (host.status === "online") {
-    return { tone: "online", label: "Online" };
+    return { tone: "online", label: translator.t("locations.host.status.online") };
   }
   if (host.status === "connecting") {
-    return { tone: "connecting", label: "Connecting…" };
+    return { tone: "connecting", label: translator.t("locations.host.status.connecting") };
   }
   if (host.status === "error") {
-    return { tone: "error", label: "Error" };
+    return { tone: "error", label: translator.t("locations.host.status.error") };
   }
-  const retry = formatRetryCountdown(host.nextRetryAt, nowMs);
+  const retry = formatRetryCountdown(host.nextRetryAt, nowMs, translator);
   return retry
-    ? { tone: "retrying", label: `Retrying in ${retry}` }
-    : { tone: "offline", label: "Offline" };
+    ? {
+        tone: "retrying",
+        label: translator.t("locations.host.status.retryingIn", { countdown: retry }),
+      }
+    : { tone: "offline", label: translator.t("locations.host.status.offline") };
 }
 
 export function sortPeerHosts(hosts: readonly HostSummary[]): HostSummary[] {
@@ -87,11 +105,14 @@ export function normalizeHostConnection(raw: string): string {
   return sshCommand ? `ssh://${sshCommand[1]}` : trimmed;
 }
 
-export function validateHostConnection(raw: string): string | null {
+export function validateHostConnection(
+  raw: string,
+  translator: Translator = i18n(),
+): string | null {
   const normalized = normalizeHostConnection(raw);
-  if (!normalized) return "Enter a host address or SSH target.";
+  if (!normalized) return translator.t("locations.host.validation.required");
   if (/\s/.test(normalized)) {
-    return "Enter a valid SSH target, host:port, or wss:// URL.";
+    return translator.t("locations.host.validation.invalid");
   }
   return null;
 }
@@ -99,54 +120,77 @@ export function validateHostConnection(raw: string): string | null {
 export function describeVersionDrift(
   host: Pick<HostSummary, "status" | "enabled" | "version">,
   primaryDaemonVersion: string | null | undefined,
+  translator: Translator = i18n(),
 ): string | null {
   if (!host.enabled || host.status !== "online" || !host.version || !primaryDaemonVersion)
     return null;
   return isNewerVersion(primaryDaemonVersion, host.version)
-    ? `v${host.version}, update available`
+    ? translator.t("locations.host.versionDrift", { version: host.version })
     : null;
 }
 
-const HOST_ERROR_MESSAGES: Partial<Record<string, string>> = {
-  server_id_mismatch: "Host identity changed. Verify the host and replace its connection.",
-  self_host: "This connection reaches the primary host. Remove it or replace the connection.",
-  duplicate_host: "Another entry already connects to the same host. Remove the duplicate.",
-  unsupported_capability: "Update ren on the remote host to connect it. Retrying automatically.",
-};
+const HOST_ERROR_KEYS = {
+  server_id_mismatch: "locations.host.error.serverIdMismatch",
+  self_host: "locations.host.error.selfHost",
+  duplicate_host: "locations.host.error.duplicateHost",
+  unsupported_capability: "locations.host.error.unsupportedCapability",
+} as const;
 
-export function describeHostError(error: HostSummary["error"] | null | undefined): string | null {
+type KnownHostErrorCode = keyof typeof HOST_ERROR_KEYS;
+
+export function describeHostError(
+  error: HostSummary["error"] | null | undefined,
+  translator: Translator = i18n(),
+): string | null {
   if (!error) return null;
-  const mapped = HOST_ERROR_MESSAGES[error.code];
-  if (mapped) return mapped;
-  return errorText(error.message, { fallback: "" }) || null;
+  if (Object.hasOwn(HOST_ERROR_KEYS, error.code)) {
+    return translator.t(HOST_ERROR_KEYS[error.code as KnownHostErrorCode]);
+  }
+  return errorText(error.message, { fallback: "", translator }) || null;
 }
 
 export function buildHostFacts(
   host: HostSummary,
   nowMs: number,
   daemon: readonly HostFact[] = [],
+  translator: Translator = i18n(),
 ): HostFact[] {
-  const status = describeHostStatus(host, nowMs);
-  const retry = formatRetryCountdown(host.nextRetryAt, nowMs);
+  const status = describeHostStatus(host, nowMs, translator);
+  const retry = formatRetryCountdown(host.nextRetryAt, nowMs, translator);
   const facts: HostFact[] = [
     {
-      label: "Status",
-      value: status.tone === "retrying" ? `Offline, retrying in ${retry}` : status.label,
+      label: translator.t("locations.host.fact.status"),
+      value:
+        status.tone === "retrying" && retry
+          ? translator.t("locations.host.fact.offlineRetryingIn", { countdown: retry })
+          : status.label,
       danger: status.tone === "error",
     },
-    { label: "Target", value: host.targetDescription, mono: true },
+    {
+      label: translator.t("locations.host.fact.target"),
+      value: host.targetDescription,
+      mono: true,
+    },
   ];
   if (host.serverId) {
-    facts.push({ label: "Host ID", value: host.serverId, mono: true });
+    facts.push({
+      label: translator.t("locations.host.fact.hostId"),
+      value: host.serverId,
+      mono: true,
+    });
   }
   if (daemon.length > 0) {
     facts.push(...daemon);
   } else if (host.version) {
-    facts.push({ label: "Version", value: host.version, mono: true });
+    facts.push({
+      label: translator.t("locations.host.fact.version"),
+      value: host.version,
+      mono: true,
+    });
   }
-  const error = describeHostError(host.error);
+  const error = describeHostError(host.error, translator);
   if (error) {
-    facts.push({ label: "Error", value: error, danger: true });
+    facts.push({ label: translator.t("locations.host.fact.error"), value: error, danger: true });
   }
   return facts;
 }
@@ -156,15 +200,21 @@ export function formatOfflineHostNotice(
   host: Pick<HostSummary, "status" | "enabled" | "nextRetryAt"> | null | undefined,
   nowMs: number,
   countdown = true,
+  translator: Translator = i18n(),
 ): string {
   if (host?.enabled && host.status === "connecting") {
-    return `Connecting to ${hostLabel}…`;
+    return translator.t("locations.host.notice.connecting", { host: hostLabel });
   }
   const retry =
     countdown && host?.enabled && host.status === "offline"
-      ? formatRetryCountdown(host.nextRetryAt, nowMs)
+      ? formatRetryCountdown(host.nextRetryAt, nowMs, translator)
       : null;
-  return retry ? `${hostLabel} is offline, retrying in ${retry}` : `${hostLabel} is offline`;
+  return retry
+    ? translator.t("locations.host.notice.offlineRetryingIn", {
+        host: hostLabel,
+        countdown: retry,
+      })
+    : translator.t("locations.host.notice.offline", { host: hostLabel });
 }
 
 export function hasPendingRetryCountdown(hosts: readonly HostSummary[], nowMs: number): boolean {

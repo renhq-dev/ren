@@ -2,6 +2,8 @@ import { safeHttpUrl } from "./acpHarnesses";
 import { compareHarnesses } from "./harnesses";
 import { formatHarnessLabel } from "./models";
 import type { AdminClient, RenDaemonClient } from "../daemon/daemon";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 
 type HarnessEntry = Awaited<
   ReturnType<RenDaemonClient["providers"]["snapshot"]>
@@ -119,11 +121,17 @@ export function canUpdateHarness(detail: HarnessDetail | undefined): boolean {
 export function describeFailedChecks(
   harnesses: readonly Harness[],
   failures: ReadonlyMap<string, string>,
+  translator: Translator = i18n(),
 ): string | null {
   return (
     harnesses
       .filter((harness) => isActiveHarness(harness) && failures.has(harness.provider))
-      .map((harness) => `Couldn't check ${harness.label}. ${failures.get(harness.provider)}`)
+      .map((harness) =>
+        translator.t("locations.harnesses.error.checkFailed", {
+          label: harness.label,
+          detail: failures.get(harness.provider) ?? "",
+        }),
+      )
       .join("\n") || null
   );
 }
@@ -133,18 +141,18 @@ function installedVersion(detail: HarnessDetail | undefined): string | null {
   return (inspection?.status === "installed" && inspection.version?.trim()) || null;
 }
 
-function describeStatus(harness: Harness, detail: HarnessDetail | undefined): string | null {
+function describeStatus(
+  harness: Harness,
+  detail: HarnessDetail | undefined,
+  translator: Translator,
+): string | null {
   if (!harness.enabled) return null;
-  if (harness.status === "ready") return "Ready";
-  if (harness.status === "loading") return "Checking…";
-  if (harness.status === "error") return "Not working";
+  if (harness.status === "ready") return translator.t("locations.harnesses.status.ready");
+  if (harness.status === "loading") return translator.t("locations.harnesses.status.checking");
+  if (harness.status === "error") return translator.t("locations.harnesses.status.notWorking");
   return detail?.installation?.inspection?.status === "not_installed"
-    ? "Not installed"
-    : "Unavailable";
-}
-
-function count(total: number, noun: string): string {
-  return `${total} ${noun}${total === 1 ? "" : "s"}`;
+    ? translator.t("locations.harnesses.status.notInstalled")
+    : translator.t("locations.harnesses.status.unavailable");
 }
 
 function nextHarnessVersion(detail: HarnessDetail | undefined): string | null {
@@ -159,30 +167,64 @@ export function describeHarness(
   detail: HarnessDetail | undefined,
   updating = false,
   accountCount = 1,
+  translator: Translator = i18n(),
 ): { text: string | null; tone: HarnessTone } {
-  if (!isActiveHarness(harness)) return { text: describeStatus(harness, detail), tone: "muted" };
-  if (harness.status === "error") return { text: harness.error ?? "Not working", tone: "danger" };
-  if (updating) return { text: "Updating…", tone: "notable" };
+  if (!isActiveHarness(harness)) {
+    return { text: describeStatus(harness, detail, translator), tone: "muted" };
+  }
+  if (harness.status === "error") {
+    return {
+      text: harness.error ?? translator.t("locations.harnesses.status.notWorking"),
+      tone: "danger",
+    };
+  }
+  if (updating)
+    return { text: translator.t("locations.harnesses.status.updating"), tone: "notable" };
   if (canUpdateHarness(detail)) {
     const next = nextHarnessVersion(detail);
-    return { text: next ? `${next} available` : "Update available", tone: "notable" };
+    return {
+      text: next
+        ? translator.t("locations.harnesses.status.versionAvailable", { version: next })
+        : translator.t("locations.harnesses.status.updateAvailable"),
+      tone: "notable",
+    };
   }
-  if (harness.status === "loading") return { text: "Checking…", tone: "muted" };
+  if (harness.status === "loading") {
+    return { text: translator.t("locations.harnesses.status.checking"), tone: "muted" };
+  }
   const version = installedVersion(detail);
-  const models = harness.modelCount > 0 ? count(harness.modelCount, "model") : null;
-  const accounts = accountCount > 1 ? count(accountCount, "account") : null;
-  return { text: [version, models, accounts].filter(Boolean).join(", ") || "Ready", tone: "muted" };
+  const models =
+    harness.modelCount > 0
+      ? translator.t("locations.harnesses.modelCount", { count: harness.modelCount })
+      : null;
+  const accounts =
+    accountCount > 1
+      ? translator.t("locations.harnesses.accountCount", { count: accountCount })
+      : null;
+  return {
+    text:
+      [version, models, accounts].filter(Boolean).join(", ") ||
+      translator.t("locations.harnesses.status.ready"),
+    tone: "muted",
+  };
 }
 
-export function describeHarnessVersion(detail: HarnessDetail | undefined): {
+export function describeHarnessVersion(
+  detail: HarnessDetail | undefined,
+  translator: Translator = i18n(),
+): {
   current: string;
   next: string | null;
   note: string | null;
 } {
   if (detail?.installation?.inspection?.status === "not_installed") {
-    return { current: "Not installed", next: null, note: null };
+    return {
+      current: translator.t("locations.harnesses.status.notInstalled"),
+      next: null,
+      note: null,
+    };
   }
-  const current = installedVersion(detail) ?? "Unknown";
+  const current = installedVersion(detail) ?? translator.t("locations.harnesses.status.unknown");
   const status = detail?.updateCheck?.status;
   const next = nextHarnessVersion(detail);
   return {
@@ -190,30 +232,43 @@ export function describeHarnessVersion(detail: HarnessDetail | undefined): {
     next,
     note:
       status === "current"
-        ? "Up to date"
+        ? translator.t("locations.harnesses.status.upToDate")
         : status === "available" && !next
-          ? "Update available"
+          ? translator.t("locations.harnesses.status.updateAvailable")
           : null,
   };
 }
 
-export function describeHarnessModels(harness: Harness): string | null {
-  return harness.modelCount > 0 ? `${harness.modelCount} available` : null;
+export function describeHarnessModels(
+  harness: Harness,
+  translator: Translator = i18n(),
+): string | null {
+  return harness.modelCount > 0
+    ? translator.t("locations.harnesses.modelsAvailable", { count: harness.modelCount })
+    : null;
 }
 
 export function describeHarnessProblems(
   harness: Harness,
   detail: HarnessDetail | undefined,
+  translator: Translator = i18n(),
 ): string[] {
   const problems: string[] = [];
   if (harness.status === "error") {
     problems.push(
       harness.error
-        ? `${harness.label} isn't working. ${harness.error}`
-        : `${harness.label} isn't working.`,
+        ? translator.t("locations.harnesses.error.notWorkingDetail", {
+            label: harness.label,
+            detail: harness.error,
+          })
+        : translator.t("locations.harnesses.error.notWorking", { label: harness.label }),
     );
   }
   const check = detail?.updateCheck;
-  if (check?.status === "error") problems.push(`Couldn't check for updates. ${check.message}`);
+  if (check?.status === "error") {
+    problems.push(
+      translator.t("locations.harnesses.error.checkUpdatesFailed", { detail: check.message }),
+    );
+  }
   return problems;
 }

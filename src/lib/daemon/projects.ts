@@ -1,6 +1,7 @@
 import type { Accessor, Setter } from "solid-js";
 import type { RenAgent, RenApi, RenProject, RenProjectUpdate, RenWorkspace } from "@ren/client";
 import type { DaemonClient, PathInspection } from "@ren/client/internal/daemon-client";
+import { i18n } from "../i18n/runtime";
 import { rawIdFromKey, type HostId, type HostKeyInput } from "./hostRef";
 import { subscribeScopedEvent, type ManagedSub } from "./clientSubscriptions";
 import {
@@ -111,7 +112,7 @@ export function createProjectsHost<C extends ProjectsConnection>(
 ): ProjectsHost {
   const requireConnection = (): C => {
     const conn = deps.connection();
-    if (!conn) throw new Error("Not connected");
+    if (!conn) throw new Error(i18n().t("errors.common.notConnected"));
     return conn;
   };
 
@@ -217,7 +218,7 @@ export function createProjectsHost<C extends ProjectsConnection>(
 
   const setWorktreeBaseBranch = async (worktreeId: HostKeyInput, rawBaseRef: string) => {
     const requested = rawBaseRef.trim();
-    if (!requested) throw new Error("Base branch is required.");
+    if (!requested) throw new Error(i18n().t("locations.projects.error.baseBranchRequired"));
     const conn = requireConnection();
     const rawWorktreeId = rawIdFromKey(worktreeId);
     const { baseRef } = await conn.daemon.setWorkspaceBaseBranch({

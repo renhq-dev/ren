@@ -9,6 +9,8 @@ import {
   type Accessor,
 } from "solid-js";
 import { errorText } from "../errorText";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { hostHomeDir } from "../daemon/client";
 import { buildHostOptions, type HostOption } from "../daemon/hostOptions";
 import { parseHostKey, rawIdFromKey, hostIdFromKey, toHostKey } from "../daemon/hostRef";
@@ -235,9 +237,14 @@ export function terminalAlias(terminal: Pick<TerminalInfo, "name" | "title">): s
   return name === terminalLabel(terminal) || GENERIC_TERMINAL_NAME.test(name) ? "" : name;
 }
 
-export function terminalSpokenName(terminal: Pick<TerminalInfo, "name" | "title">): string {
+export function terminalSpokenName(
+  terminal: Pick<TerminalInfo, "name" | "title">,
+  translator: Translator = i18n(),
+): string {
   const alias = terminalAlias(terminal);
-  return alias ? `${terminalLabel(terminal)}, ${alias}` : terminalLabel(terminal);
+  return alias
+    ? translator.t("terminals.item.spokenWithAlias", { label: terminalLabel(terminal), alias })
+    : terminalLabel(terminal);
 }
 
 export function terminalLocationTag(
@@ -266,8 +273,11 @@ export function readTerminalRename(current: string, draft: string): string | nul
   return title;
 }
 
-export function terminalsButtonLabel(hasTerminals: boolean): string {
-  return hasTerminals ? "Terminals, idle" : "Terminals";
+export function terminalsButtonLabel(
+  hasTerminals: boolean,
+  translator: Translator = i18n(),
+): string {
+  return hasTerminals ? translator.t("terminals.button.idleAria") : translator.t("terminals.title");
 }
 
 function pickRecentTerminal(
@@ -643,13 +653,17 @@ export function createTerminalsStore(options: {
       dispatchCreate({ type: "start", heldId: held, dedicated: isDedicated });
     });
     try {
-      if (!host) throw new Error(targetHostId ? "Host is offline." : "Not connected");
+      if (!host) {
+        throw new Error(
+          i18n().t(targetHostId ? "errors.common.hostOffline" : "errors.common.notConnected"),
+        );
+      }
       const res = await host.createTerminal(scope.cwd, createOptions?.name, undefined, {
         ...(scope.locationId ? { workspaceId: rawIdFromKey(scope.locationId) } : {}),
         defaultColors: activeTerminalColors(),
       });
       const { terminal: rawTerminal } = res;
-      if (!rawTerminal) throw new Error(res.error ?? "Couldn't start a terminal.");
+      if (!rawTerminal) throw new Error(res.error ?? i18n().t("terminals.error.startFailed"));
       if (createOptions?.initialInput) {
         try {
           host.sendTerminalInput(rawTerminal.id, {
@@ -730,9 +744,13 @@ export function createTerminalsStore(options: {
         });
       });
     try {
-      if (!host) throw new Error(targetHostId ? "Host is offline." : "Not connected");
+      if (!host) {
+        throw new Error(
+          i18n().t(targetHostId ? "errors.common.hostOffline" : "errors.common.notConnected"),
+        );
+      }
       const res = await host.killTerminal(rawId);
-      if (!res.success) throw new Error("Couldn't stop this terminal.");
+      if (!res.success) throw new Error(i18n().t("terminals.error.stopFailed"));
       settle(() => {
         const currentOrder = untrack(ordered);
         const liveNeighbor = neighborOf(terminalId, currentOrder);
@@ -768,9 +786,13 @@ export function createTerminalsStore(options: {
       setRenamingIds((prev) => new Set(prev).add(terminalId));
     });
     try {
-      if (!host) throw new Error(targetHostId ? "Host is offline." : "Not connected");
+      if (!host) {
+        throw new Error(
+          i18n().t(targetHostId ? "errors.common.hostOffline" : "errors.common.notConnected"),
+        );
+      }
       const res = await host.renameTerminal({ terminalId: rawId, title });
-      if (!res.success) throw new Error(res.error ?? "Couldn't rename this terminal.");
+      if (!res.success) throw new Error(res.error ?? i18n().t("terminals.error.renameThisFailed"));
       patchHostTerminals(targetHostId, (prev) =>
         prev.map((t) => (t.id === terminalId ? { ...t, title } : t)),
       );

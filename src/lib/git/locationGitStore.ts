@@ -10,7 +10,6 @@ import type { NewWorktreeOptions } from "../locations/worktreeOptions";
 import {
   createLocationDiffStore,
   defaultDiffMode,
-  formatGitCount,
   summarizeDiffFiles,
   type ChangesView,
   type DiffComparison,
@@ -18,6 +17,8 @@ import {
   type GitTab,
   type LocationDiffFile,
 } from "./locationDiff";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import type { createDaemonStore } from "../daemon/daemon";
 import { AMBIENT_LOADING_DELAY_MS, createDelayedPending } from "../pending";
 
@@ -112,6 +113,7 @@ export function describeChanges(
   uncommitted: GitSummary,
   branch: GitSummary,
   baseRef: string | null,
+  translator: Translator = i18n(),
 ): ChangesLine {
   const shown = baseRef ? [uncommitted, branch] : [uncommitted];
   if (shown.some((summary) => summary.state === "error")) return { kind: "error" };
@@ -131,12 +133,15 @@ export function describeChanges(
     uncommitted.deletions === branch.deletions;
   if (same) return files(uncommitted);
   if (uncommitted.files > 0) {
-    const text = `${formatGitCount(uncommitted.files)} uncommitted`;
+    const text = translator.t("git.changes.uncommittedCount", { count: uncommitted.files });
     return branch.files > 0
       ? {
           kind: "summary",
           text,
-          secondary: `${formatGitCount(branch.files)} vs ${baseName(baseRef)}`,
+          secondary: translator.t("git.changes.vsBaseCount", {
+            count: branch.files,
+            base: baseName(baseRef),
+          }),
           additions: uncommitted.additions,
           deletions: uncommitted.deletions,
         }
@@ -149,7 +154,10 @@ export function describeChanges(
   }
   return {
     kind: "summary",
-    text: `${formatGitCount(branch.files)} vs ${baseName(baseRef)}`,
+    text: translator.t("git.changes.vsBaseCount", {
+      count: branch.files,
+      base: baseName(baseRef),
+    }),
     additions: branch.additions,
     deletions: branch.deletions,
   };
@@ -178,7 +186,7 @@ export function createRightSidebarView(options: {
     () => uncommitted().error ?? (options.diff.baseRef() ? branch().error : null),
   );
   const shownChanges = createMemo<{ checkout: string | null; line: ChangesLine }>((prev) => {
-    const line = describeChanges(uncommitted(), branch(), options.diff.baseRef());
+    const line = describeChanges(uncommitted(), branch(), options.diff.baseRef(), i18n());
     const holds =
       line.kind === "pending" &&
       prev?.checkout === checkout() &&

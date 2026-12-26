@@ -1,6 +1,6 @@
 import { createMemo, Show, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import { DRAFT_DETAILS_EMPTY } from "../../lib/locations/newThreadSidebar";
+import { draftDetailsEmpty } from "../../lib/locations/newThreadSidebar";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { RightSidebarState } from "../../lib/threads/stageDetails";
 import type { GitTab } from "../../lib/git/locationDiff";
@@ -47,7 +47,7 @@ export function RightSidebarContent(props: RightSidebarContentProps) {
       when={hasContent()}
       fallback={
         <Show when={showEmpty()}>
-          <InlineEmpty class={styles.empty}>{DRAFT_DETAILS_EMPTY}</InlineEmpty>
+          <InlineEmpty class={styles.empty}>{draftDetailsEmpty()}</InlineEmpty>
         </Show>
       }
     >

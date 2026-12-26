@@ -13,6 +13,7 @@ import {
   type SendMessageOptions,
 } from "@ren/client/internal/daemon-client";
 import { normalizePosixPath } from "../links";
+import { i18n } from "../i18n/runtime";
 import {
   parseHostKey,
   scopeRemoteThread,
@@ -287,7 +288,7 @@ export function createRenDaemonClient({
     },
     listProviderSubagents: async (threadId) => {
       const { subagents } = await daemon.listProviderSubagents(threadId);
-      return subagents.map(toHarnessSubagentInfo);
+      return subagents.map((subagent) => toHarnessSubagentInfo(subagent));
     },
     subscribeProviderSubagents: (handler, onTimeline, lifecycle) =>
       subscribeProviderSubagentsForDaemon(daemon, api, handler, onTimeline, lifecycle),
@@ -367,7 +368,7 @@ export function createRenDaemonClient({
       const res = await daemon.runWorkspaceSetup(worktreeId);
       if (res.error) throw new Error(res.error);
       if (!res.started) {
-        throw new Error("Setup didn't start. Only setup that was blocked can rerun.");
+        throw new Error(i18n().t("locations.setup.error.notBlocked"));
       }
     },
     observeTerminals: (input) => daemon.observeTerminals(input),

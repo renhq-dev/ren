@@ -1,0 +1,142 @@
+{
+  "terminals.actions.confirmStop": "Confirm stop",
+  "terminals.actions.dismissError": "Dismiss error",
+  "terminals.actions.dismissNotice": "Dismiss notice",
+  "terminals.actions.hideList": "Hide terminal list",
+  "terminals.actions.menuAria": "Terminal actions",
+  "terminals.actions.new": "New terminal",
+  "terminals.actions.newIn": {
+    "message": "New terminal in {location}",
+    "description": "Primary button label to open a terminal in a specific location",
+    "placeholders": {
+      "location": {
+        "type": "string",
+        "description": "Location display name"
+      }
+    }
+  },
+  "terminals.actions.rename": "Rename",
+  "terminals.actions.retry": "Retry",
+  "terminals.actions.showList": "Show terminal list",
+  "terminals.actions.stop": "Stop terminal",
+  "terminals.actions.stopping": "Stopping",
+  "terminals.actions.toggleList": "Toggle terminal list",
+  "terminals.actions.tryAgain": "Try again",
+  "terminals.button.idleAria": "Terminals, idle",
+  "terminals.canvas.hintDefault": "Press Control+Shift+Escape or F6 to leave the terminal, or Control+backtick to close.",
+  "terminals.canvas.hintEscapeCloses": "Press Control+Shift+Escape or F6 to leave the terminal, or Escape to close.",
+  "terminals.canvas.processExited": "Process exited",
+  "terminals.canvas.reconnecting": "Reconnecting…",
+  "terminals.close": "Close terminals",
+  "terminals.empty.chooseTitle": "Choose a terminal",
+  "terminals.empty.list": "No terminals",
+  "terminals.empty.noneDetail": "Terminals keep running after you close this window.",
+  "terminals.empty.noneTitle": "No terminals running",
+  "terminals.empty.offlineDetail": "Terminals show here once the host reconnects.",
+  "terminals.error.loadListDetail": "The host's terminal list didn't load.",
+  "terminals.error.loadListNotice": "Couldn't load terminals.",
+  "terminals.error.loadSingleTitle": "Couldn't load the terminal",
+  "terminals.error.loadTitle": "Couldn't load terminals",
+  "terminals.error.renameFailed": "Couldn't rename terminal.",
+  "terminals.error.renameThisFailed": "Couldn't rename this terminal.",
+  "terminals.error.startFailed": "Couldn't start a terminal.",
+  "terminals.error.stopFailed": "Couldn't stop this terminal.",
+  "terminals.exitHint.mac": "⌃⇧Esc or F6 to leave",
+  "terminals.exitHint.other": "Ctrl+Shift+Esc or F6 to leave",
+  "terminals.item.confirmStopAria": {
+    "message": "Confirm stop {name}",
+    "description": "Accessible label for confirming terminal stop",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Spoken terminal name"
+      }
+    }
+  },
+  "terminals.item.spokenWithAlias": {
+    "message": "{label}, {alias}",
+    "description": "Spoken terminal name combining its display title and alias",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Primary terminal label"
+      },
+      "alias": {
+        "type": "string",
+        "description": "Secondary terminal alias"
+      }
+    }
+  },
+  "terminals.item.stopAria": {
+    "message": "Stop {name}",
+    "description": "Accessible label for stopping a terminal",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Spoken terminal name"
+      }
+    }
+  },
+  "terminals.item.stoppingAria": {
+    "message": "Stopping {name}",
+    "description": "Accessible label while a terminal is stopping",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Spoken terminal name"
+      }
+    }
+  },
+  "terminals.keybar.ctrl": "Ctrl",
+  "terminals.keybar.downAria": "Down",
+  "terminals.keybar.esc": "Esc",
+  "terminals.keybar.insert": "Insert",
+  "terminals.keybar.interruptAria": "Control C",
+  "terminals.keybar.leftAria": "Left",
+  "terminals.keybar.paste": "Paste",
+  "terminals.keybar.pasteInputAria": "Text to paste",
+  "terminals.keybar.pastePlaceholder": "Paste here",
+  "terminals.keybar.rightAria": "Right",
+  "terminals.keybar.tab": "Tab",
+  "terminals.keybar.toolbarAria": "Terminal keys",
+  "terminals.keybar.upAria": "Up",
+  "terminals.loading.list": "Loading terminals",
+  "terminals.loading.single": "Loading terminal",
+  "terminals.loading.starting": "Starting terminal",
+  "terminals.locationMenu.empty": "No locations",
+  "terminals.locationMenu.host": "Host",
+  "terminals.locationMenu.thisThread": "This thread",
+  "terminals.locationMenu.title": "New terminal in",
+  "terminals.locationMenu.worktrees": "Worktrees",
+  "terminals.locations.home": "Home",
+  "terminals.rename.inputLabel": "Terminal name",
+  "terminals.rename.placeholder": "Terminal name",
+  "terminals.rename.title": "Rename terminal",
+  "terminals.signIn.close": "Close sign-in",
+  "terminals.signIn.failedDetail": "The sign-in terminal didn't start. Try again or close this window.",
+  "terminals.signIn.failedDetailNamed": {
+    "message": "The sign-in terminal for {label} didn't start. Try again or close this window.",
+    "description": "Failure description when a harness sign-in terminal fails to start",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Harness or account display name"
+      }
+    }
+  },
+  "terminals.signIn.failedTitle": "Couldn't start sign-in terminal",
+  "terminals.signIn.title": {
+    "message": "Sign in to {label}",
+    "description": "Dialog title for signing in to a harness or account in a terminal",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Harness or account display name"
+      }
+    }
+  },
+  "terminals.singleTitle": "Terminal",
+  "terminals.switcher.multipleSuffix": " terminals, switch terminal",
+  "terminals.switcher.singleSuffix": ", switch terminal",
+  "terminals.title": "Terminals"
+}

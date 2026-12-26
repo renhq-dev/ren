@@ -19,6 +19,7 @@ import {
   type GitHistoryStore,
 } from "../../lib/git/gitHistory";
 import { preloadSoon } from "../../lib/idle";
+import { t } from "../../lib/i18n/runtime";
 import {
   gitBack,
   gitDepth,
@@ -98,7 +99,7 @@ function GitLoadingHeader(props: GitWindowProps) {
         <GitRailHeader branch={props.branch} />
         <DialogHeader
           title={label()}
-          closeLabel="Close Git"
+          closeLabel={t("git.dialog.close")}
           class={split.paneHeader}
           onClose={() => props.onClose()}
         />
@@ -125,12 +126,12 @@ function GitPhoneHeader(props: GitWindowProps) {
   );
   const shortSha = createMemo(() => {
     const sha = props.view.sha;
-    return git.selection()?.commit?.shortSha ?? sha?.slice(0, 7) ?? "Git";
+    return git.selection()?.commit?.shortSha ?? sha?.slice(0, 7) ?? t("git.dialog.title");
   });
   const title = createMemo(() => {
-    if (depth() === 0) return "Git";
+    if (depth() === 0) return t("git.dialog.title");
     if (props.view.tab === "commits" && depth() === 1) return shortSha();
-    return props.view.path ? splitFilePath(props.view.path).name : "Git";
+    return props.view.path ? splitFilePath(props.view.path).name : t("git.dialog.title");
   });
   const titlePath = createMemo(() =>
     depth() > 0 && !(props.view.tab === "commits" && depth() === 1)
@@ -211,12 +212,14 @@ function GitPhoneHeader(props: GitWindowProps) {
   let prevStepper = untrack(stepper);
   let focusWasInStepper = false;
 
+  const closeSelector = () => `[aria-label="${CSS.escape(t("git.dialog.close"))}"]`;
+
   createComputed(() => {
     const next = stepper();
     if (prevStepper && !next) {
       const active = document.activeElement;
       focusWasInStepper = Boolean(
-        active && headerEl?.contains(active) && active.closest('[aria-label="Step through files"]'),
+        active && headerEl?.contains(active) && active.closest("[data-git-stepper]"),
       );
     } else if (next) {
       focusWasInStepper = false;
@@ -234,7 +237,7 @@ function GitPhoneHeader(props: GitWindowProps) {
       const fallback =
         headerEl?.querySelector<HTMLElement>("[data-crumb-back]") ??
         headerEl?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
-        headerEl?.querySelector<HTMLElement>('[aria-label="Close Git"]');
+        headerEl?.querySelector<HTMLElement>(closeSelector());
       fallback?.focus({ preventScroll: true });
     },
     { defer: true },
@@ -258,7 +261,7 @@ function GitPhoneHeader(props: GitWindowProps) {
         if (active && active !== document.body && dialog?.contains(active)) return;
         const fallback =
           headerEl?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
-          headerEl?.querySelector<HTMLElement>('[aria-label="Close Git"]');
+          headerEl?.querySelector<HTMLElement>(closeSelector());
         fallback?.focus({ preventScroll: true });
       });
     }
@@ -293,8 +296,8 @@ function GitPhoneHeader(props: GitWindowProps) {
       trail={trail()}
       tabs={tabs()}
       tab={value()}
-      tabsLabel="Git view"
-      closeLabel="Close Git"
+      tabsLabel={t("git.dialog.tabsLabel")}
+      closeLabel={t("git.dialog.close")}
       class={styles.header}
       action={
         <Show
@@ -379,8 +382,8 @@ function GitWindow(
         class={styles.body}
       >
         <LazyBoundary
-          title="Couldn't load changes"
-          label="Loading changes"
+          title={t("format.git.loadError")}
+          label={t("git.changes.loading")}
           header={<GitLoadingHeader {...props} />}
           stageClass={props.isMobile ? undefined : split.paneOnly}
         >
@@ -428,7 +431,7 @@ export function GitDialog(props: GitDialogProps) {
         onCleanup(() => setPanel(undefined));
       }}
       class={`${styles.panel} ${props.isMobile ? styles.panelSheet : ""}`}
-      aria-label="Git"
+      aria-label={t("git.dialog.title")}
       returnFocus={props.getReturnFocusEl}
       onClose={(reason) => {
         const view = props.view;

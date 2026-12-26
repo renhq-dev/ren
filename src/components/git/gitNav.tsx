@@ -18,6 +18,7 @@ import { diffOrderMode, setDiffOrderMode, type DiffOrderMode } from "../../lib/g
 import { diffLayoutMode, setDiffLayoutMode, type DiffLayoutMode } from "../../lib/git/fileTree";
 import { isRowVisibleInList, railKeyIntent, scrollRowIntoView } from "../../lib/git/gitHistory";
 import { splitFilePath } from "../../lib/git/locationDiff";
+import { t } from "../../lib/i18n/runtime";
 import { isImeComposing } from "../../lib/interaction/ime";
 import { isKeyboardActivation } from "../../lib/interaction/keyGuards";
 import { placeClippedMenu } from "../../lib/interaction/placement";
@@ -36,22 +37,40 @@ import { SectionAction } from "../ui/SectionHeader";
 import split from "../ui/SplitDialog.module.css";
 import styles from "./GitView.module.css";
 
-const DIFF_LAYOUT_OPTIONS: readonly { id: DiffLayoutMode; label: string; description: string }[] = [
-  { id: "tree", label: "Tree", description: "Grouped by directory" },
-  { id: "list", label: "List", description: "Flat file rows" },
+const DIFF_LAYOUT_OPTIONS = [
+  {
+    id: "tree" as const,
+    labelKey: "git.viewMenu.layout.tree" as const,
+    descriptionKey: "git.viewMenu.layout.treeDescription" as const,
+  },
+  {
+    id: "list" as const,
+    labelKey: "git.viewMenu.layout.list" as const,
+    descriptionKey: "git.viewMenu.layout.listDescription" as const,
+  },
 ];
 
-const DIFF_ORDER_OPTIONS: readonly { id: DiffOrderMode; label: string; description: string }[] = [
-  { id: "smart", label: "Smart", description: "Core first, supporting below" },
-  { id: "path", label: "Path", description: "Alphabetical by path" },
+const DIFF_ORDER_OPTIONS = [
+  {
+    id: "smart" as const,
+    labelKey: "git.viewMenu.order.smart" as const,
+    descriptionKey: "git.viewMenu.order.smartDescription" as const,
+  },
+  {
+    id: "path" as const,
+    labelKey: "git.viewMenu.order.path" as const,
+    descriptionKey: "git.viewMenu.order.pathDescription" as const,
+  },
 ];
 
 function diffLayoutLabel(mode: DiffLayoutMode): string {
-  return DIFF_LAYOUT_OPTIONS.find((opt) => opt.id === mode)?.label ?? "Tree";
+  const opt = DIFF_LAYOUT_OPTIONS.find((item) => item.id === mode);
+  return t(opt ? opt.labelKey : "git.viewMenu.layout.tree");
 }
 
 function diffOrderLabel(mode: DiffOrderMode): string {
-  return DIFF_ORDER_OPTIONS.find((opt) => opt.id === mode)?.label ?? "Smart";
+  const opt = DIFF_ORDER_OPTIONS.find((item) => item.id === mode);
+  return t(opt ? opt.labelKey : "git.viewMenu.order.smart");
 }
 
 function ViewRadioOption(props: {
@@ -90,14 +109,14 @@ function DiffViewPicker(props: {
   return (
     <>
       <div class={styles.viewHeading} aria-hidden="true">
-        Layout
+        {t("git.viewMenu.layout.heading")}
       </div>
-      <div class={styles.viewGroup} role="group" aria-label="Layout">
+      <div class={styles.viewGroup} role="group" aria-label={t("git.viewMenu.layout.heading")}>
         <For each={DIFF_LAYOUT_OPTIONS}>
           {(opt) => (
             <ViewRadioOption
-              label={opt.label}
-              description={opt.description}
+              label={t(opt.labelKey)}
+              description={t(opt.descriptionKey)}
               selected={opt.id === diffLayoutMode()}
               onPick={() => onSelectLayout()(opt.id)}
             />
@@ -106,14 +125,14 @@ function DiffViewPicker(props: {
       </div>
       <div class={rows.divider} role="separator" />
       <div class={styles.viewHeading} aria-hidden="true">
-        Order
+        {t("git.viewMenu.order.heading")}
       </div>
-      <div class={styles.viewGroup} role="group" aria-label="Order">
+      <div class={styles.viewGroup} role="group" aria-label={t("git.viewMenu.order.heading")}>
         <For each={DIFF_ORDER_OPTIONS}>
           {(opt) => (
             <ViewRadioOption
-              label={opt.label}
-              description={opt.description}
+              label={t(opt.labelKey)}
+              description={t(opt.descriptionKey)}
               selected={opt.id === diffOrderMode()}
               onPick={() => onSelectOrder()(opt.id)}
             />
@@ -150,10 +169,13 @@ export function DiffViewButton(props: {
   );
 
   const isSection = createMemo(() => props.variant === "section");
-  const detail = createMemo(
-    () => `${diffLayoutLabel(diffLayoutMode())} · ${diffOrderLabel(diffOrderMode())}`,
+  const detail = createMemo(() =>
+    t("git.viewMenu.summary", {
+      layout: diffLayoutLabel(diffLayoutMode()),
+      order: diffOrderLabel(diffOrderMode()),
+    }),
   );
-  const ariaLabel = createMemo(() => `View files: ${detail()}`);
+  const ariaLabel = createMemo(() => t("git.viewMenu.ariaLabel", { detail: detail() }));
   const toggle = (e: MouseEvent) => {
     if (trigger.closes(e)) {
       setOpen(false);
@@ -193,7 +215,7 @@ export function DiffViewButton(props: {
             aria-haspopup="menu"
             aria-expanded={open()}
             aria-label={ariaLabel()}
-            data-tooltip="View files"
+            data-tooltip={t("git.viewMenu.tooltip")}
             data-tooltip-detail={detail()}
             onPointerDown={trigger.press}
             onClick={toggle}
@@ -208,7 +230,7 @@ export function DiffViewButton(props: {
           aria-haspopup="menu"
           aria-expanded={open()}
           aria-label={ariaLabel()}
-          data-tooltip="View files"
+          data-tooltip={t("git.viewMenu.tooltip")}
           data-tooltip-detail={detail()}
           onPointerDown={trigger.press}
           onClick={toggle}
@@ -221,7 +243,7 @@ export function DiffViewButton(props: {
         anchor={() => triggerEl}
         place={placeClippedMenu}
         portal="dialog"
-        aria-label="View files"
+        aria-label={t("git.viewMenu.tooltip")}
         motion={popoverMotion()}
         byKeyboard={openedByKeyboard()}
         scrollFade
@@ -501,7 +523,11 @@ export function FileTitle(props: {
     <span class={styles.fileTitle}>
       <span
         class={styles.filePath}
-        data-tooltip={props.oldPath ? `${props.oldPath} → ${props.path}` : props.path}
+        data-tooltip={
+          props.oldPath
+            ? t("git.diff.renamedPath", { from: props.oldPath, to: props.path })
+            : props.path
+        }
         data-tooltip-overflow={!props.oldPath ? "true" : undefined}
       >
         <Show when={parts().dir}>

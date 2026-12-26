@@ -1,5 +1,6 @@
 import type { HostSummary, RenAgent, RenWorkspace } from "@ren/client";
 import { createContext, type Accessor } from "solid-js";
+import { getActiveTranslator, type Translator } from "../i18n/messages.ts";
 
 const HOST_KEY_SEPARATOR = ":";
 
@@ -106,18 +107,21 @@ export function crossHostLabel(
   return hostId === hostIdFromKey(anchorKey) ? null : hostLabelFor(hostId);
 }
 
-export function hostDisplayLabel(host: {
-  label?: string | null;
-  targetDescription?: string | null;
-  serverId?: string | null;
-  registrationId?: string | null;
-}): string {
+export function hostDisplayLabel(
+  host: {
+    label?: string | null;
+    targetDescription?: string | null;
+    serverId?: string | null;
+    registrationId?: string | null;
+  },
+  translator: Translator = getActiveTranslator(),
+): string {
   return (
     host.label?.trim() ||
     host.targetDescription?.trim() ||
     host.serverId?.trim() ||
     host.registrationId?.trim() ||
-    "Host"
+    translator.t("locations.host.fallbackName")
   );
 }
 

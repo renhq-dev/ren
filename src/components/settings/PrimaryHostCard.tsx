@@ -2,7 +2,7 @@ import { createMemo, Show } from "solid-js";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
 import type { HostDirectory } from "@ren/client";
-import { PRIMARY_HOST_LABEL } from "../../lib/daemon/hostOptions";
+import { primaryHostLabel } from "../../lib/daemon/hostOptions";
 import { createServerMode } from "../../lib/daemon/reachability";
 import { formatBuildTooltip, isIosShell } from "../../lib/platform/appUpdateState";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
@@ -135,7 +135,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
         </span>
         <div class={list.body}>
           <span class={styles.line}>
-            <span class={list.title}>{hostLabel() || PRIMARY_HOST_LABEL}</span>
+            <span class={list.title}>{hostLabel() || primaryHostLabel()}</span>
             <span
               class={`${styles.version} ${parts.mono}`}
               data-selectable="true"

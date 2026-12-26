@@ -1,0 +1,221 @@
+{
+  "git.actions.retry": "Retry",
+  "git.branch.copiedAria": "Copied branch",
+  "git.branch.copyAria": {
+    "message": "Copy branch {branch}",
+    "description": "Accessible label for the button that copies the active Git branch name",
+    "placeholders": {
+      "branch": {
+        "type": "string",
+        "description": "Git branch name"
+      }
+    }
+  },
+  "git.branch.copyTooltip": "Copy branch",
+  "git.changes.changedFilesAria": "Changed files",
+  "git.changes.fileNoLongerOnBranch": "File no longer has changes on this branch",
+  "git.changes.fileNoLongerUncommitted": "File no longer has uncommitted changes",
+  "git.changes.filesHeading": "Files",
+  "git.changes.loading": "Loading changes",
+  "git.changes.uncommittedCount": {
+    "message": "{count} uncommitted",
+    "description": "Summary count of uncommitted changed files in the right sidebar",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of uncommitted files"
+      }
+    }
+  },
+  "git.changes.vsBaseCount": {
+    "message": "{count} vs {base}",
+    "description": "Summary count of files changed compared to a base branch",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of changed files"
+      },
+      "base": {
+        "type": "string",
+        "description": "Short base branch name"
+      }
+    }
+  },
+  "git.commits.baseGroup": "Base",
+  "git.commits.copiedShaAria": "Copied commit SHA",
+  "git.commits.copyShaAria": {
+    "message": "Copy commit SHA {sha}",
+    "description": "Accessible label for the button that copies a commit SHA",
+    "placeholders": {
+      "sha": {
+        "type": "string",
+        "description": "Short commit SHA"
+      }
+    }
+  },
+  "git.commits.copyShaTooltip": "Copy commit SHA",
+  "git.commits.emptyBranch": "No commits on this branch yet",
+  "git.commits.emptyFiles": "No files changed",
+  "git.commits.emptyList": "No commits yet",
+  "git.commits.filesChanged": {
+    "plural": {
+      "one": "{count} file changed",
+      "other": "{count} files changed"
+    },
+    "description": "Count of changed files shown in a commit summary"
+  },
+  "git.commits.filesInCommitAria": {
+    "message": "Files in commit {sha}",
+    "description": "Accessible label for the list or tree of files modified in a commit",
+    "placeholders": {
+      "sha": {
+        "type": "string",
+        "description": "Short commit SHA"
+      }
+    }
+  },
+  "git.commits.listAria": "Commits",
+  "git.commits.loadError": "Couldn't load commits",
+  "git.commits.loading": "Loading commits",
+  "git.commits.metaFilesSuffix": {
+    "message": ", {files}",
+    "description": "Inline suffix joining the commit file count after the commit timestamp",
+    "placeholders": {
+      "files": {
+        "type": "string",
+        "description": "Formatted changed file count"
+      }
+    }
+  },
+  "git.commits.noMessage": "No message",
+  "git.commits.noTextChanges": "No text changes to show",
+  "git.commits.notListed": "Commit no longer listed",
+  "git.commits.notPushed": "Not pushed",
+  "git.commits.thisBranchGroup": "This branch",
+  "git.dialog.close": "Close Git",
+  "git.dialog.tabsLabel": "Git view",
+  "git.dialog.title": {
+    "message": "Git",
+    "description": "Product name for Git; keep untranslated"
+  },
+  "git.diff.loadError": "Couldn't load diff",
+  "git.diff.loading": "Loading diff",
+  "git.diff.onlyLineEndingsChanged": "Only line endings changed",
+  "git.diff.regionAria": "Diff",
+  "git.diff.regionForPathAria": {
+    "message": "Diff for {path}",
+    "description": "Accessible label for a file diff region naming the file path",
+    "placeholders": {
+      "path": {
+        "type": "string",
+        "description": "Relative file path"
+      }
+    }
+  },
+  "git.diff.renamedPath": {
+    "message": "{from} → {to}",
+    "description": "Tooltip showing a renamed file's previous and current paths",
+    "placeholders": {
+      "from": {
+        "type": "string",
+        "description": "Previous relative file path"
+      },
+      "to": {
+        "type": "string",
+        "description": "Current relative file path"
+      }
+    }
+  },
+  "git.fileTree.folderCountSr": {
+    "message": ", {files}",
+    "description": "Screen-reader suffix announcing the number of files inside a collapsed folder",
+    "placeholders": {
+      "files": {
+        "type": "string",
+        "description": "Formatted file count"
+      }
+    }
+  },
+  "git.nav.tabCountAria": {
+    "message": "{label}, {count}",
+    "description": "Accessible label combining a Git view tab name with its count summary",
+    "placeholders": {
+      "label": {
+        "type": "string",
+        "description": "Tab display label"
+      },
+      "count": {
+        "type": "string",
+        "description": "Count or ahead/behind summary"
+      }
+    }
+  },
+  "git.order.bucket.core": "Core",
+  "git.order.bucket.supporting": "Supporting",
+  "git.stepper.count": {
+    "message": "{current} / {total}",
+    "description": "Compact visual counter for stepping through files in the Git dialog",
+    "placeholders": {
+      "current": {
+        "type": "number",
+        "description": "1-based index of the active file"
+      },
+      "total": {
+        "type": "number",
+        "description": "Total number of files"
+      }
+    }
+  },
+  "git.stepper.groupAria": "Step through files",
+  "git.stepper.next": "Next file",
+  "git.stepper.previous": "Previous file",
+  "git.stepper.status": {
+    "message": "File {current} of {total}",
+    "description": "Live status announcement for stepping through files in the Git dialog",
+    "placeholders": {
+      "current": {
+        "type": "number",
+        "description": "1-based index of the active file"
+      },
+      "total": {
+        "type": "number",
+        "description": "Total number of files"
+      }
+    }
+  },
+  "git.viewMenu.ariaLabel": {
+    "message": "View files: {detail}",
+    "description": "Accessible label for the file view layout and order menu trigger",
+    "placeholders": {
+      "detail": {
+        "type": "string",
+        "description": "Current layout and order summary"
+      }
+    }
+  },
+  "git.viewMenu.layout.heading": "Layout",
+  "git.viewMenu.layout.list": "List",
+  "git.viewMenu.layout.listDescription": "Flat file rows",
+  "git.viewMenu.layout.tree": "Tree",
+  "git.viewMenu.layout.treeDescription": "Grouped by directory",
+  "git.viewMenu.order.heading": "Order",
+  "git.viewMenu.order.path": "Path",
+  "git.viewMenu.order.pathDescription": "Alphabetical by path",
+  "git.viewMenu.order.smart": "Smart",
+  "git.viewMenu.order.smartDescription": "Core first, supporting below",
+  "git.viewMenu.summary": {
+    "message": "{layout} · {order}",
+    "description": "Summary combining the active file layout and file order",
+    "placeholders": {
+      "layout": {
+        "type": "string",
+        "description": "Active file layout label"
+      },
+      "order": {
+        "type": "string",
+        "description": "Active file order label"
+      }
+    }
+  },
+  "git.viewMenu.tooltip": "View files"
+}

@@ -1,4 +1,6 @@
 import { createSignal } from "solid-js";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { browserStorage, readStoredItem, writeStoredItem } from "../platform/browserStorage";
 
 export const DIFF_ORDER_STORAGE_KEY = "ren.gitDiffOrder.v1";
@@ -22,11 +24,12 @@ type DiffRankedOrder =
 export interface OrderDiffOptions {
   mode: DiffOrderMode;
   rankedOrder?: DiffRankedOrder | null;
+  translator?: Translator;
 }
 
 interface DiffFileGroup<T extends DiffOrderFile> {
   id: DiffOrderBucket;
-  label: "Core" | "Supporting";
+  label: string;
   files: readonly T[];
 }
 
@@ -185,10 +188,11 @@ export function orderDiffFiles<T extends DiffOrderFile>(
 
   const ordered = [...core, ...supporting];
   const grouped = core.length > 0 && supporting.length > 0;
+  const active = options.translator ?? i18n();
   const groups: DiffFileGroup<T>[] = grouped
     ? [
-        { id: "core", label: "Core", files: core },
-        { id: "supporting", label: "Supporting", files: supporting },
+        { id: "core", label: active.t("git.order.bucket.core"), files: core },
+        { id: "supporting", label: active.t("git.order.bucket.supporting"), files: supporting },
       ]
     : [];
   return { files: ordered, groups, grouped };

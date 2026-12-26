@@ -1,4 +1,5 @@
 import type { RenProject, RenWorkspace } from "@ren/client";
+import { i18n } from "../i18n/runtime";
 import type { HostPool } from "./hostPool";
 import {
   asHostId,
@@ -48,7 +49,7 @@ interface HostRoutingDeps {
 }
 
 const rejectOffline = async () => {
-  throw new Error("Host is offline.");
+  throw new Error(i18n().t("errors.common.hostOffline"));
 };
 
 const OFFLINE_PROFILES: HostProfiles = {
@@ -87,7 +88,7 @@ export function createHostRouting({
         const remoteId = remoteHostId(hostId);
         if (!remoteId) return primary;
         const peer = hostPool.getChannel(remoteId);
-        if (!peer) throw new Error("Host is offline.");
+        if (!peer) throw new Error(i18n().t("errors.common.hostOffline"));
         return peer.client;
       },
       resolvePrimaryHostId: primaryHostId,

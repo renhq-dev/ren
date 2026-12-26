@@ -1,6 +1,8 @@
 import type { RenProject } from "@ren/client";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { formatHomePath, normalizePosixPath } from "../links";
 
 export type CloneProtocol = "https" | "ssh";
@@ -21,11 +23,19 @@ export interface OnboardedLocation {
   project: RenProject;
 }
 
-export function parseDirectoryPath(raw: string, field = "Path"): string {
+export function parseDirectoryPath(
+  raw: string,
+  field?: string,
+  translator: Translator = i18n(),
+): string {
+  const fieldLabel = field ?? translator.t("locations.onboarding.field.path");
   const path = normalizePosixPath(raw);
-  if (!path) throw new Error(`${field} is required.`);
+  if (!path)
+    throw new Error(
+      translator.t("locations.onboarding.error.fieldRequired", { field: fieldLabel }),
+    );
   if (path !== "~" && !path.startsWith("/") && !path.startsWith("~/")) {
-    throw new Error(`${field} must start with / or ~/.`);
+    throw new Error(translator.t("locations.onboarding.error.pathPrefix", { field: fieldLabel }));
   }
   return path;
 }
@@ -47,9 +57,12 @@ function rejection(
   payload: { error: string | null; errorCode?: string | null | undefined },
   path: string,
   fallback: string,
+  translator: Translator,
 ): Error {
   if (payload.errorCode === "directory_not_found") {
-    return new Error(`No directory at ${shortDisplayPath(path)}.`);
+    return new Error(
+      translator.t("locations.onboarding.error.noDirectoryAt", { path: shortDisplayPath(path) }),
+    );
   }
   return new Error(payload.error || fallback);
 }
@@ -57,20 +70,31 @@ function rejection(
 export async function addLocalProject(
   daemon: Pick<DaemonClient, "addProject">,
   rawPath: string,
+  translator: Translator = i18n(),
 ): Promise<OnboardedLocation> {
-  const path = parseDirectoryPath(rawPath);
+  const path = parseDirectoryPath(rawPath, undefined, translator);
   const res = await daemon.addProject(path);
-  if (res.error || !res.project) throw rejection(res, path, "Couldn't add the project.");
+  if (res.error || !res.project) {
+    throw rejection(
+      res,
+      path,
+      translator.t("locations.onboarding.error.addProjectFailed"),
+      translator,
+    );
+  }
   return projectLocation(res.project);
 }
 
 export async function cloneGithubRepo(
   daemon: Pick<DaemonClient, "cloneGithubProject">,
   request: CloneRequest,
+  translator: Translator = i18n(),
 ): Promise<OnboardedLocation> {
   const res = await daemon.cloneGithubProject(request);
   if (res.error || !res.project) {
-    throw new Error(res.error || `Couldn't clone ${request.repo}.`);
+    throw new Error(
+      res.error || translator.t("locations.onboarding.error.cloneFailed", { repo: request.repo }),
+    );
   }
   return projectLocation(res.project);
 }
@@ -78,14 +102,25 @@ export async function cloneGithubRepo(
 export async function createDirectoryProject(
   daemon: Pick<DaemonClient, "createProjectDirectory">,
   request: NewDirectoryRequest,
+  translator: Translator = i18n(),
 ): Promise<OnboardedLocation> {
   const res = await daemon.createProjectDirectory(request);
   if (!res.error && res.project) return projectLocation(res.project);
   const target = shortDisplayPath(`${request.parentPath.replace(/\/+$/, "")}/${request.name}`);
-  if (res.errorCode === "directory_exists") throw new Error(`${target} already exists.`);
-  if (res.errorCode === "parent_directory_not_found") {
-    throw new Error(`No directory at ${shortDisplayPath(request.parentPath)}.`);
+  if (res.errorCode === "directory_exists") {
+    throw new Error(translator.t("locations.onboarding.error.alreadyExists", { path: target }));
   }
-  if (res.errorCode === "permission_denied") throw new Error(`No permission to create ${target}.`);
-  throw new Error(res.error || `Couldn't create ${target}.`);
+  if (res.errorCode === "parent_directory_not_found") {
+    throw new Error(
+      translator.t("locations.onboarding.error.noDirectoryAt", {
+        path: shortDisplayPath(request.parentPath),
+      }),
+    );
+  }
+  if (res.errorCode === "permission_denied") {
+    throw new Error(translator.t("locations.onboarding.error.noPermission", { path: target }));
+  }
+  throw new Error(
+    res.error || translator.t("locations.onboarding.error.createFailed", { path: target }),
+  );
 }

@@ -1,5 +1,7 @@
 import { createSignal } from "solid-js";
 import { errorText } from "../errorText";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import type { UsageReportEntry } from "../daemon/client";
 import { buildParentHarnessByAccountId } from "./accountRegistry";
 import {
@@ -43,7 +45,10 @@ function defaultEvaluateAccountAuth(input: AccountAuthInput): AccountAuthOutcome
   const harness = input.harnesses.find((entry) => entry.provider.trim().toLowerCase() === cleanId);
   if (harness?.authStatus === "not_signed_in") return { kind: "not_signed_in" };
   if (harness && (harness.status === "error" || harness.error)) {
-    return { kind: "error", message: harness.error ?? "Couldn't verify sign-in." };
+    return {
+      kind: "error",
+      message: harness.error ?? i18n().t("locations.harnesses.accounts.verifyFailed"),
+    };
   }
   if (harness?.authStatus === "ready") return { kind: "signed_in" };
   const failure = input.refreshError?.trim();
@@ -58,12 +63,19 @@ export function validateAddAccountDraft(
   parentHarnessId: string,
   input: { name: string; configDir: string },
   homeDir: string | null,
+  translator: Translator = i18n(),
 ): ValidatedAddAccountDraft {
   const spec = getAccountHarnessSpec(parentHarnessId);
-  if (!spec) return { ok: false, error: "This harness doesn't support multiple accounts." };
+  if (!spec) return { ok: false, error: translator.t("locations.harnesses.accounts.unsupported") };
   const label = input.name.trim();
-  if (!label) return { ok: false, error: "Enter a name for this account.", field: "name" };
-  const expanded = expandAccountConfigDir(input.configDir.trim(), homeDir);
+  if (!label) {
+    return {
+      ok: false,
+      error: translator.t("locations.harnesses.accounts.nameRequired"),
+      field: "name",
+    };
+  }
+  const expanded = expandAccountConfigDir(input.configDir.trim(), homeDir, translator);
   if (expanded.path === null) {
     return { ok: false, error: expanded.error, field: "configDir" };
   }
@@ -83,7 +95,9 @@ export function resolveAddAccountTarget(input: {
   fallbackAccounts: readonly AlternateAccount[];
   fallbackConfigDirs: ReadonlyMap<string, string>;
   harnesses: readonly Harness[] | null;
+  translator?: Translator;
 }): ResolvedAddAccountTarget {
+  const active = input.translator ?? i18n();
   const existingAccounts = input.existingConfig
     ? parseAlternateAccounts(input.existingConfig)
     : input.fallbackAccounts;
@@ -96,6 +110,7 @@ export function resolveAddAccountTarget(input: {
     existingAccounts,
     input.homeDir,
     parentDirs.get(input.spec.parentHarnessId) ?? null,
+    active,
   );
   if (conflict) return { ok: false, error: conflict, field: "configDir" };
 
@@ -108,7 +123,7 @@ export function resolveAddAccountTarget(input: {
   if (!id) {
     return {
       ok: false,
-      error: "Use letters or numbers in the account name.",
+      error: active.t("locations.harnesses.accounts.nameAlphanumeric"),
       field: "name",
     };
   }

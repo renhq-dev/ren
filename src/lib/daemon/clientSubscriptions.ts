@@ -1,6 +1,8 @@
 import type { RenAgent, RenAgentBackgroundWorkItem, RenApi } from "@ren/client";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import type { AgentTimelineItem } from "@ren/protocol/agent-types";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { isRecord, readRecord } from "../records";
 import type { HostIdInput } from "./hostRef";
 import { subscribeWithRenewal } from "./subscriptionRenewal";
@@ -107,20 +109,24 @@ export function observeWorktreeSetup(
   });
 }
 
-export function toHarnessSubagentInfo(raw: {
-  id: string;
-  provider?: string | undefined;
-  model?: string | null | undefined;
-  title: string | null;
-  description: string | null;
-  subtitle?: string | null | undefined;
-  status: string;
-  cwd?: string | null | undefined;
-  createdAt: string;
-  toolCallId?: string | null | undefined;
-}): HarnessSubagentInfo {
+export function toHarnessSubagentInfo(
+  raw: {
+    id: string;
+    provider?: string | undefined;
+    model?: string | null | undefined;
+    title: string | null;
+    description: string | null;
+    subtitle?: string | null | undefined;
+    status: string;
+    cwd?: string | null | undefined;
+    createdAt: string;
+    toolCallId?: string | null | undefined;
+  },
+  translator: Translator = i18n(),
+): HarnessSubagentInfo {
   const type = raw.title?.trim() ?? "";
-  const title = raw.description?.trim() || type || "Subagent";
+  const title =
+    raw.description?.trim() || type || translator.t("locations.daemon.subagentFallback");
   const subtitle = raw.subtitle?.trim().replace(/\s*\u00b7\s*/g, ", ") || type;
   const model = raw.model?.trim() || null;
   return {

@@ -23,7 +23,8 @@ import type { AlternateAccount } from "./hostRouting";
 import { sortPeerHosts } from "./hostsAdmin";
 import { createRenDaemonClient, type ManagedSub, type RenDaemonClient } from "./client";
 import { peekHostConfigStore } from "./hostConfigStore";
-import { PRIMARY_HOST_LABEL } from "./hostOptions";
+import { i18n } from "../i18n/runtime";
+import { primaryHostLabel } from "./hostOptions";
 import { observePluginNotices } from "./pluginNotices";
 import { createProfilesStore, type HostProfiles } from "./profiles";
 import { createProjectsHost, observeProjects } from "./projects";
@@ -594,7 +595,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
 
   const addHost = async (input: HostAdd): Promise<HostSummary> => {
     const origin = activeOrigin;
-    if (!origin) throw new Error("Not connected");
+    if (!origin) throw new Error(i18n().t("errors.common.notConnected"));
     const added = await origin.api.hosts.add(input);
     void refreshHosts().catch(() => {});
     return added;
@@ -602,7 +603,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
 
   const updateHost = async (registrationId: string, patch: HostUpdate): Promise<HostSummary> => {
     const origin = activeOrigin;
-    if (!origin) throw new Error("Not connected");
+    if (!origin) throw new Error(i18n().t("errors.common.notConnected"));
     const updated = await origin.api.hosts.update(registrationId, patch);
     await refreshHosts().catch(() => {});
     return updated;
@@ -610,7 +611,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
 
   const removeHost = async (registrationId: string): Promise<void> => {
     const origin = activeOrigin;
-    if (!origin) throw new Error("Not connected");
+    if (!origin) throw new Error(i18n().t("errors.common.notConnected"));
     await origin.api.hosts.remove(registrationId);
     void refreshHosts().catch(() => {});
   };
@@ -628,7 +629,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
   const hostLabelFor = (hostId: HostIdInput | null): string => {
     const primary = primaryHost();
     if (!hostId || hostId === primary?.serverId) {
-      return primary?.label.trim() || PRIMARY_HOST_LABEL;
+      return primary?.label.trim() || primaryHostLabel();
     }
     const peer = hostById().get(hostId);
     return peer ? hostDisplayLabel(peer) : hostId;
@@ -639,7 +640,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
     if (!hostId || hostId === primary?.serverId) {
       return {
         hostId: primary?.serverId ?? "self",
-        label: primary?.label.trim() || PRIMARY_HOST_LABEL,
+        label: primary?.label.trim() || primaryHostLabel(),
         isPrimary: true,
         status: "online",
         enabled: true,

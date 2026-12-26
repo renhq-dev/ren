@@ -1,5 +1,6 @@
 import { batch, createSignal, type Accessor } from "solid-js";
 import { errorText } from "../errorText";
+import { i18n } from "../i18n/runtime";
 import type { RenDaemonClient } from "./client";
 
 export type DaemonConfig = Awaited<ReturnType<RenDaemonClient["config"]["get"]>>["config"];
@@ -67,7 +68,7 @@ export function createHostConfigStore(client: RenDaemonClient): HostConfigStore 
       seq: ++seq,
       promise: api
         ? api.get().then((res) => res.config)
-        : Promise.reject(new Error("Host settings are unavailable.")),
+        : Promise.reject(new Error(i18n().t("locations.host.error.settingsUnavailable"))),
     };
     if (!active) inFlight = request;
     const { seq: mySeq, promise } = request;
@@ -116,7 +117,7 @@ export function createHostConfigStore(client: RenDaemonClient): HostConfigStore 
 
   const patch = async (change: DaemonConfigPatch): Promise<DaemonConfig> => {
     const api = configApiOf(client);
-    if (!api) throw new Error("Host settings are unavailable.");
+    if (!api) throw new Error(i18n().t("locations.host.error.settingsUnavailable"));
     const writeId = ++patchSeq;
     seq++;
     inFlight = null;

@@ -1,4 +1,6 @@
 import type { RenProject, RenWorkspace } from "@ren/client";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { fileBaseName, formatHomePath } from "../links";
 import type { LocationKind } from "../locations/location";
 import { isSameOrDescendantPath, normalizeFsPath } from "../locations/locationCatalog";
@@ -157,7 +159,9 @@ export function buildTerminalLocations(input: {
   locationSources: Omit<LocationSources, "scopeCwd">;
   homeDir: string | null;
   hostId?: string | null | undefined;
+  translator?: Translator;
 }): TerminalLocationSections {
+  const activeTranslator = input.translator ?? i18n();
   const hostField = input.hostId ? { hostId: input.hostId } : {};
   const { projects } = input.locationSources;
   const projectById = new Map(projects.map((p) => [p.projectId, p]));
@@ -193,7 +197,7 @@ export function buildTerminalLocations(input: {
       ...hostField,
     },
     kind: "directory",
-    label: "Home",
+    label: activeTranslator.t("terminals.locations.home"),
     detail: "~",
     path: "~",
   };

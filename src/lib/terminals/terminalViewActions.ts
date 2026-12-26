@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { t } from "../i18n/runtime";
 import { requestName } from "../interaction/namePrompt";
 import { isCoarsePointer } from "../platform/media";
 import { PRIMARY_HOST_VALUE } from "../daemon/hostOptions";
@@ -258,13 +259,13 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
       );
     };
     requestName({
-      title: "Rename terminal",
-      inputLabel: "Terminal name",
-      placeholder: "Terminal name",
+      title: t("terminals.rename.title"),
+      inputLabel: t("terminals.rename.inputLabel"),
+      placeholder: t("terminals.rename.placeholder"),
       maxLength: TERMINAL_TITLE_MAX,
       initialValue: currentLabel,
-      submitLabel: "Save",
-      errorFallback: "Couldn't rename terminal.",
+      submitLabel: t("common.actions.save"),
+      errorFallback: t("terminals.error.renameFailed"),
       normalize: (value) => value.trim() || null,
       returnFocus,
       onSubmit: async (title) => {
@@ -272,7 +273,7 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
         if (!next) return;
         const ok = await store.rename(terminal.id, next);
         if (!ok) {
-          const message = store.actionError() ?? store.error() ?? "Couldn't rename terminal.";
+          const message = store.actionError() ?? store.error() ?? t("terminals.error.renameFailed");
           if (store.actionError()) store.clearError();
           throw new Error(message);
         }

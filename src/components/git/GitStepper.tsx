@@ -1,5 +1,6 @@
 import ChevronDown from "lucide-solid/icons/chevron-down";
 import ChevronUp from "lucide-solid/icons/chevron-up";
+import { t } from "../../lib/i18n/runtime";
 import { isDisabled } from "../../lib/interaction/disabled";
 import { Button } from "../ui/Button";
 import styles from "./GitStepper.module.css";
@@ -17,12 +18,17 @@ export function GitStepper(props: {
     if (from && isDisabled(from)) (delta < 0 ? nextEl : prevEl)?.focus({ preventScroll: true });
   };
   return (
-    <div class={styles.stepper} role="group" aria-label="Step through files">
+    <div
+      class={styles.stepper}
+      role="group"
+      data-git-stepper=""
+      aria-label={t("git.stepper.groupAria")}
+    >
       <span class={styles.count} aria-hidden="true">
-        {props.index + 1} / {props.total}
+        {t("git.stepper.count", { current: props.index + 1, total: props.total })}
       </span>
       <span class={styles.srOnly} role="status" aria-live="polite" aria-atomic="true">
-        File {props.index + 1} of {props.total}
+        {t("git.stepper.status", { current: props.index + 1, total: props.total })}
       </span>
       <Button
         icon
@@ -31,8 +37,8 @@ export function GitStepper(props: {
         ref={(el: HTMLButtonElement) => {
           prevEl = el;
         }}
-        aria-label="Previous file"
-        data-tooltip="Previous file"
+        aria-label={t("git.stepper.previous")}
+        data-tooltip={t("git.stepper.previous")}
         disabled={props.index <= 0}
         onClick={() => step(-1)}
       >
@@ -45,8 +51,8 @@ export function GitStepper(props: {
         ref={(el: HTMLButtonElement) => {
           nextEl = el;
         }}
-        aria-label="Next file"
-        data-tooltip="Next file"
+        aria-label={t("git.stepper.next")}
+        data-tooltip={t("git.stepper.next")}
         disabled={props.index >= props.total - 1}
         onClick={() => step(1)}
       >

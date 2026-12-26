@@ -7,15 +7,19 @@ import {
 } from "./location";
 import { isLocationValid, resolvePendingLocation, type NewThreadCatalog } from "./locationCatalog";
 import type { NewWorktreeOptions } from "./worktreeOptions";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 
-export const DRAFT_DETAILS_EMPTY = "Choose a location to see its details";
+export function draftDetailsEmpty(translator: Translator = i18n()): string {
+  return translator.t("locations.draft.chooseToSeeDetails");
+}
 
 type DraftWorktreeBaseKind = "pr" | "branch";
 
 export interface DraftWorktreeBase {
   kind: DraftWorktreeBaseKind;
-  label: "Base branch" | "Branch" | "Pull request";
+  label: string;
   value: string;
 }
 
@@ -27,14 +31,25 @@ export interface DraftDetails {
   worktreeBase: DraftWorktreeBase | null;
 }
 
-export function draftWorktreeBase(options: NewWorktreeOptions | null): DraftWorktreeBase {
+export function draftWorktreeBase(
+  options: NewWorktreeOptions | null,
+  translator: Translator = i18n(),
+): DraftWorktreeBase {
   if (options?.mode === "checkout-branch") {
-    return { kind: "branch", label: "Branch", value: options.branch };
+    return { kind: "branch", label: translator.t("locations.draft.branch"), value: options.branch };
   }
   if (options?.mode === "checkout-pr") {
-    return { kind: "pr", label: "Pull request", value: `#${options.prNumber}` };
+    return {
+      kind: "pr",
+      label: translator.t("locations.draft.pullRequest"),
+      value: translator.t("locations.draft.prNumber", { number: String(options.prNumber) }),
+    };
   }
-  return { kind: "branch", label: "Base branch", value: options?.baseBranch || "Default branch" };
+  return {
+    kind: "branch",
+    label: translator.t("locations.draft.baseBranch"),
+    value: options?.baseBranch || translator.t("locations.draft.defaultBranch"),
+  };
 }
 
 function projectRemote(catalog: NewThreadCatalog, projectId: string | null) {
@@ -50,6 +65,7 @@ export function resolveDraftDetails(
   location: NewThreadLocation | null,
   catalog: NewThreadCatalog,
   worktreeOptions: NewWorktreeOptions | null,
+  translator: Translator = i18n(),
 ): DraftDetails | null {
   if (!location || !isLocationValid(location, catalog)) return null;
   const { projectId, projectLabel } = resolvePendingLocation(location, catalog);
@@ -62,6 +78,7 @@ export function resolveDraftDetails(
     const info = resolveThreadLocation(
       { cwd: existingLocation.workspaceDirectory },
       existingLocation,
+      translator,
     );
     return (
       info && {
@@ -90,7 +107,7 @@ export function resolveDraftDetails(
         ...repo,
         branch: null,
         kind: "worktree",
-        pathLabel: "New worktree",
+        pathLabel: translator.t("locations.worktree.new"),
         isGit: true,
         isDirty: null,
         aheadCount: 0,
@@ -101,13 +118,14 @@ export function resolveDraftDetails(
       locationRecord: null,
       projectId,
       projectLabel,
-      worktreeBase: draftWorktreeBase(worktreeOptions),
+      worktreeBase: draftWorktreeBase(worktreeOptions, translator),
     };
   }
 
   const info = resolveThreadLocation(
     { cwd: location.kind === "directory" ? location.directoryPath : "" },
     null,
+    translator,
   );
   if (!info) return null;
   return {

@@ -1,6 +1,7 @@
 import { batch, createSignal } from "solid-js";
 import type { AdminClient } from "../daemon/daemon";
 import { errorText } from "../errorText";
+import { i18n } from "../i18n/runtime";
 import { isActiveHarness, type Harness, type HarnessDetail } from "./harnessesAdmin";
 
 type HarnessUpdatePhase = "updating" | "updated";
@@ -56,11 +57,17 @@ export function createHarnessDiscovery(options: HarnessDiscoveryOptions) {
       return next;
     });
 
-  const failUpdate = (harnessId: string, message: string, problem = "Couldn't update") => {
+  const failUpdate = (harnessId: string, detail: string, kind: "update" | "follow" = "update") => {
     const label = options.getHarnesses()?.find((h) => h.provider === harnessId)?.label ?? harnessId;
+    const message = i18n().t(
+      kind === "follow"
+        ? "locations.harnesses.error.followUpdateFailed"
+        : "locations.harnesses.error.updateFailed",
+      { label, detail },
+    );
     batch(() => {
       setPhase(harnessId, null);
-      options.onActionFailure({ message: `${problem} ${label}. ${message}`, harnessId });
+      options.onActionFailure({ message, harnessId });
     });
   };
 
@@ -108,7 +115,7 @@ export function createHarnessDiscovery(options: HarnessDiscoveryOptions) {
       error: (err) => {
         observed.delete(harnessId);
         if (tracked.delete(harnessId)) {
-          failUpdate(harnessId, errorText(err), "Couldn't follow the update of");
+          failUpdate(harnessId, errorText(err), "follow");
         }
       },
     });
@@ -262,7 +269,9 @@ export function createHarnessDiscovery(options: HarnessDiscoveryOptions) {
     });
     try {
       const res = await admin.updateProvider(harnessId);
-      if (res.error || !res.update) throw new Error(res.error ?? "The host didn't start it.");
+      if (res.error || !res.update) {
+        throw new Error(res.error ?? i18n().t("locations.harnesses.error.hostDidNotStart"));
+      }
       const { operation } = res.update;
       if (operation.status !== "running") {
         settle(harnessId, operation);

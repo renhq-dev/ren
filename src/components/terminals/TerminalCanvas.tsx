@@ -15,6 +15,7 @@ import {
 import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
 import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
 import { bindObserver } from "../../lib/interaction/reactive";
+import { t } from "../../lib/i18n/runtime";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { createDelayedPending, RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
 import { createAnimationFrames } from "../../lib/platform/clock";
@@ -95,18 +96,18 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
   const notice = (): PaneNotice | null => {
     const current = status();
     if (!props.client) {
-      return offline() ? { message: "Reconnecting…", busy: true } : null;
+      return offline() ? { message: t("terminals.canvas.reconnecting"), busy: true } : null;
     }
     if (current.kind === "error") {
       return {
         message: current.message,
         danger: true,
-        action: { label: "Retry", run: () => setAttempt((n) => n + 1) },
+        action: { label: t("terminals.actions.retry"), run: () => setAttempt((n) => n + 1) },
       };
     }
     if (current.kind !== "exited" || dismissed() === current) return null;
     return {
-      message: "Process exited",
+      message: t("terminals.canvas.processExited"),
       dismiss: () => setDismissed(current),
     };
   };
@@ -273,8 +274,8 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
     textarea.setAttribute("aria-label", props.label);
     if (hintEl) {
       hintEl.textContent = escapeCloses()
-        ? "Press Control+Shift+Escape or F6 to leave the terminal, or Escape to close."
-        : "Press Control+Shift+Escape or F6 to leave the terminal, or Control+backtick to close.";
+        ? t("terminals.canvas.hintEscapeCloses")
+        : t("terminals.canvas.hintDefault");
     }
   });
 
@@ -326,7 +327,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
           {...{ [SHADOW_FOCUS_HOST]: "" }}
         />
         <Show when={!revealed()}>
-          <LoadingPane class={styles.replay} label="Loading terminal" />
+          <LoadingPane class={styles.replay} label={t("terminals.loading.single")} />
         </Show>
         <div class={`${styles.notices} ${styles.paneNotices}`}>
           <Show when={notice()}>
@@ -347,7 +348,7 @@ function TerminalScreen(props: TerminalCanvasProps & { createRenderer: CreateRen
                     <Show when={current().dismiss}>
                       {(dismiss) => (
                         <NoticeDismiss
-                          aria-label="Dismiss notice"
+                          aria-label={t("terminals.actions.dismissNotice")}
                           onClick={(e) => {
                             const exit = onExitFocus();
                             dismissFloatingNotice(e, dismiss(), (scope) => {

@@ -1,6 +1,7 @@
 import type { HostSummary } from "@ren/client";
 import { parseHostTarget } from "@ren/protocol/host-target";
 import { describe, expect, it } from "vitest";
+import { createTranslator } from "../i18n/messages.ts";
 import {
   buildHostFacts,
   describeHostError,
@@ -140,5 +141,26 @@ describe("host status", () => {
       "Authentication rejected.",
     );
     expect(describeHostError(null)).toBeNull();
+  });
+
+  it("formats host status and facts with an explicit translator snapshot", () => {
+    const custom = createTranslator({
+      locale: "ja",
+      catalog: {
+        "locations.host.retryDuration.seconds": "{seconds}秒",
+        "locations.host.status.retryingIn": "{countdown}後に再試行",
+        "locations.host.fact.status": "ステータス",
+        "locations.host.fact.offlineRetryingIn": "オフライン、{countdown}後に再試行",
+        "locations.host.fact.target": "接続先",
+        "locations.host.fact.hostId": "ホストID",
+      },
+    });
+    const retrying = host({ status: "offline", nextRetryAt: "2026-12-20T10:00:07.000Z" });
+    expect(describeHostStatus(retrying, now, custom).label).toBe("7秒後に再試行");
+    expect(buildHostFacts(retrying, now, [], custom)[0]).toEqual({
+      label: "ステータス",
+      value: "オフライン、7秒後に再試行",
+      danger: false,
+    });
   });
 });

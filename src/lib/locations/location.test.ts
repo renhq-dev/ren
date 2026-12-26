@@ -7,8 +7,10 @@ import {
   describeLocationRows,
   describeProjectPill,
   describeWorktreePill,
+  formatAheadBehind,
   isChoiceSelected,
   isProjectChoiceSelected,
+  LOCATION_KIND_LABELS,
   newThreadLocationKind,
   parseRepoRemote,
   pathBasename,
@@ -17,6 +19,8 @@ import {
   resolveLocationKind,
 } from "./location";
 import { formatHomePath } from "../links";
+import { createTranslator } from "../i18n/messages.ts";
+import { setLocale } from "../i18n/runtime";
 import { buildNewThreadCatalog } from "./locationCatalog";
 
 const makeWorkspace = (overrides: Partial<RenWorkspace>): RenWorkspace => ({
@@ -290,5 +294,39 @@ describe("location lists, pills, and Details rows", () => {
       project: { path: "/Users/h/code/project", tooltip: "~/code/project" },
       location: null,
     });
+  });
+
+  it("supports explicit translator snapshots and reactive LOCATION_KIND_LABELS", async () => {
+    const custom = createTranslator({
+      locale: "ja",
+      catalog: {
+        "locations.git.ahead": "{count} 先行",
+        "locations.git.behind": "{count} 遅れ",
+        "locations.git.aheadBehind": "{ahead}・{behind}",
+        "locations.kind.main": "メインチェックアウト",
+      },
+    });
+    expect(formatAheadBehind({ ahead: 2, behind: 1 }, custom)).toBe("2 先行・1 遅れ");
+    expect(
+      describeLocationRows(
+        {
+          kind: "main",
+          rawCwd: "/Users/h/code/project",
+          pathLabel: "project",
+          rootPath: "/Users/h/code/project",
+          repoLabel: "project",
+          repoUrl: null,
+        },
+        custom,
+      ).location?.label,
+    ).toBe("メインチェックアウト");
+
+    await setLocale("en-XA", "en");
+    try {
+      expect(LOCATION_KIND_LABELS.main).not.toBe("Main checkout");
+    } finally {
+      await setLocale("en", "en");
+    }
+    expect(LOCATION_KIND_LABELS.main).toBe("Main checkout");
   });
 });

@@ -36,6 +36,8 @@ import {
 } from "./suggestions";
 import { reportActionFailure } from "../actionFailure";
 import { errorText } from "../errorText";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 
 type PathCheck =
   | { kind: "directory"; path: string; name: string; meta: string }
@@ -54,7 +56,7 @@ export type LocationHost = Pick<
   | "searchRepositories"
 >;
 
-const hostOffline = () => Promise.reject(new Error("Host is offline."));
+const hostOffline = () => Promise.reject(new Error(i18n().t("errors.common.hostOffline")));
 
 export const offlineLocationHost: LocationHost = {
   addProject: hostOffline,
@@ -77,10 +79,14 @@ type LocationView =
 
 type LocationFormKind = Exclude<LocationView, { kind: "list" }>;
 
-export function locationFormTitle(view: LocationFormKind): string {
-  if (view.kind === "worktree") return `New worktree in ${view.label}`;
-  if (view.kind === "base") return `Base branch of ${view.label}`;
-  return "Add project";
+export function locationFormTitle(view: LocationFormKind, translator: Translator = i18n()): string {
+  if (view.kind === "worktree") {
+    return translator.t("locations.flow.newWorktreeIn", { label: view.label });
+  }
+  if (view.kind === "base") {
+    return translator.t("locations.flow.baseBranchOf", { label: view.label });
+  }
+  return translator.t("locations.flow.addProject");
 }
 
 interface LocationForm extends NewWorktreeForm {
@@ -366,7 +372,11 @@ export function createLocationFlow(options: LocationFlowOptions) {
       await task(live);
     } catch (err) {
       const unseen = !live() || !options.isOpen();
-      if (unseen) reportActionFailure(`${failure}. ${errorText(err)}`);
+      if (unseen) {
+        reportActionFailure(
+          i18n().t("locations.flow.error.withDetail", { action: failure, detail: errorText(err) }),
+        );
+      }
       if (!live()) return;
       failedWhileClosed = unseen;
       setError(errorText(err));
@@ -379,12 +389,13 @@ export function createLocationFlow(options: LocationFlowOptions) {
     const value = form();
     const before = chosenKey();
     const host = getHost();
+    const active = i18n();
     const failure =
       value.source === "directory"
-        ? "Couldn't add the project"
+        ? active.t("locations.flow.error.addProject")
         : value.source === "create"
-          ? "Couldn't create the directory"
-          : "Couldn't clone the repository";
+          ? active.t("locations.flow.error.createDirectory")
+          : active.t("locations.flow.error.cloneRepository");
     return run(failure, async (live) => {
       const location = await (value.source === "directory"
         ? host.addProject(value.path)
@@ -404,7 +415,7 @@ export function createLocationFlow(options: LocationFlowOptions) {
     const ref = pickedRef() ?? form().baseRef.trim();
     const existingBase = currentBase();
     const host = getHost();
-    return run("Couldn't save the base branch", async (live) => {
+    return run(i18n().t("locations.flow.error.saveBaseBranch"), async (live) => {
       if (ref !== existingBase) await host.setWorktreeBaseBranch(worktreeId, ref);
       if (live()) show(LIST);
     });

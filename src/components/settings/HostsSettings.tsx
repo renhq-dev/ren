@@ -1,6 +1,6 @@
 import { createMemo, Match, Show, Switch } from "solid-js";
 import type { HostAdd, HostSummary, HostUpdate } from "@ren/client";
-import { PRIMARY_HOST_LABEL } from "../../lib/daemon/hostOptions";
+import { primaryHostLabel } from "../../lib/daemon/hostOptions";
 import { hostDisplayLabel } from "../../lib/daemon/hostRef";
 import {
   describeHostError,
@@ -401,8 +401,8 @@ export default function HostsSettings(props: HostsSettingsProps) {
                 there.
               </p>
 
-              <section class={styles.section} aria-label={PRIMARY_HOST_LABEL}>
-                <SectionHeader as="h3">{PRIMARY_HOST_LABEL}</SectionHeader>
+              <section class={styles.section} aria-label={primaryHostLabel()}>
+                <SectionHeader as="h3">{primaryHostLabel()}</SectionHeader>
                 <PrimaryHostCard
                   host={props.data.primaryHost}
                   store={ctrl.primaryStore()}

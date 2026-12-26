@@ -3,6 +3,7 @@ import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { Keyed } from "../../lib/keyed";
 import type { GitViewItem, GitViewKey } from "../../lib/git/locationDiff";
 import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import { t } from "../../lib/i18n/runtime";
 import { resolveTabKey } from "../../lib/interaction/tabs";
 import split from "../ui/SplitDialog.module.css";
 import { GitRailHeader } from "./BranchPill";
@@ -57,7 +58,7 @@ function GitNav(props: {
       class={`${split.railNav} ${styles.nav}`}
       role="tablist"
       aria-orientation="vertical"
-      aria-label="Git view"
+      aria-label={t("git.dialog.tabsLabel")}
       onKeyDown={onKeyDown}
     >
       <Keyed each={props.items} by={(item) => item.id}>
@@ -75,7 +76,12 @@ function GitNav(props: {
               tabIndex={active() ? 0 : -1}
               data-git-view={item().id}
               aria-label={
-                item().count ? `${item().label}, ${item().countLabel ?? item().count}` : undefined
+                item().count
+                  ? t("git.nav.tabCountAria", {
+                      label: item().label,
+                      count: item().countLabel ?? item().count ?? "",
+                    })
+                  : undefined
               }
               data-tooltip={item().tooltip ?? item().label}
               data-tooltip-overflow={item().tooltip ? undefined : "true"}

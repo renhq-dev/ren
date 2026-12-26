@@ -74,10 +74,7 @@ import {
   type ArchiveConfirmRequest,
   type ProceedResult,
 } from "../../lib/threads/archiveWarnings";
-import {
-  TERMINAL_LOCATION_MENU_TITLE,
-  TerminalLocationMenu,
-} from "../terminals/TerminalLocationMenu";
+import { terminalLocationMenuTitle, TerminalLocationMenu } from "../terminals/TerminalLocationMenu";
 import {
   LIGHTBOX_PHOTOS,
   LINKED_IMAGE_PATH,
@@ -1374,7 +1371,7 @@ export function OverlaysSection() {
         <div
           class={`${s.panel} ${styles.locationMenu}`}
           role="group"
-          aria-label={TERMINAL_LOCATION_MENU_TITLE}
+          aria-label={terminalLocationMenuTitle()}
         >
           <TerminalLocationMenu
             sections={terminalLocationSections(copy(false, true))}

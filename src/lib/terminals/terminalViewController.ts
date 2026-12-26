@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { hostIdFromValue } from "../daemon/hostOptions";
+import { t } from "../i18n/runtime";
 import { ignoreHeldKey } from "../interaction/heldEnter";
 import { isImeKeyEvent, isKeyboardActivation } from "../interaction/keyGuards";
 import { isMac } from "../interaction/keyboardShortcuts";
@@ -42,19 +43,21 @@ export function createTerminalViewController<TSignIn>(
     null,
   );
   const isSplitMode = createMemo(() => !options.isMobile() && !signInSession());
-  const closeLabel = createMemo(() => (signInSession() ? "Close sign-in" : "Close terminals"));
+  const closeLabel = createMemo(() =>
+    signInSession() ? t("terminals.signIn.close") : t("terminals.close"),
+  );
   const creatingSlow = createDelayedPending(() => store.creating());
   const keybar = () => options.isMobile() || touchKeyboardOpen();
   const tabs = createMemo(() => [...store.groups().local, ...store.groups().other]);
   const pickDisabled = createMemo(() => !store.connected() || store.creating());
   const label = () => {
     const active = store.active();
-    return active ? terminalSpokenName(active) : "Terminal";
+    return active ? terminalSpokenName(active) : t("terminals.singleTitle");
   };
   const notice = () =>
     store.actionError() ??
     (store.activeId() && store.listState() === "failed"
-      ? (store.listError() ?? "Couldn't load terminals.")
+      ? (store.listError() ?? t("terminals.error.loadListNotice"))
       : null);
 
   let listEl: HTMLDivElement | undefined;
@@ -68,9 +71,11 @@ export function createTerminalViewController<TSignIn>(
   let bodyEl: HTMLDivElement | undefined;
   const [splitHeaderEl, setSplitHeaderEl] = createSignal<HTMLDivElement | undefined>();
 
+  const closeButtonSelector = () => `[data-tooltip="${CSS.escape(t("common.actions.close"))}"]`;
+
   createEffect(() => {
     const el = splitHeaderEl();
-    const btn = el?.querySelector<HTMLButtonElement>('[data-tooltip="Close"]') ?? undefined;
+    const btn = el?.querySelector<HTMLButtonElement>(closeButtonSelector()) ?? undefined;
     closeEl = btn;
     options.onStageCloseRef?.(btn);
     onCleanup(() => {
@@ -95,7 +100,7 @@ export function createTerminalViewController<TSignIn>(
     getToggleEl: () => toggleBtnEl,
     getCreateEl: () => createBtnEl ?? createEl,
     getCloseEl: () =>
-      closeEl ?? headerEl?.querySelector<HTMLButtonElement>('[data-tooltip="Close"]') ?? undefined,
+      closeEl ?? headerEl?.querySelector<HTMLButtonElement>(closeButtonSelector()) ?? undefined,
   });
 
   createEffect(() => {
@@ -115,12 +120,12 @@ export function createTerminalViewController<TSignIn>(
   });
   const activeTitle = createMemo(() => {
     const active = store.active();
-    return active ? terminalShortLabel(active) : "Terminals";
+    return active ? terminalShortLabel(active) : t("terminals.title");
   });
   const paneTitle = createMemo(() => {
     const active = store.active();
     if (active) return terminalLabel(active);
-    return options.railCollapsed() ? "Terminals" : "Terminal";
+    return options.railCollapsed() ? t("terminals.title") : t("terminals.singleTitle");
   });
   const activeHostLabel = createMemo(() => {
     const id = store.activeId();
@@ -186,7 +191,8 @@ export function createTerminalViewController<TSignIn>(
     return cur ? (pickerByKeyboard() ? "none" : undefined) : prev;
   });
 
-  const exitHintLabel = () => (isMac() ? "⌃⇧Esc or F6 to leave" : "Ctrl+Shift+Esc or F6 to leave");
+  const exitHintLabel = () =>
+    isMac() ? t("terminals.exitHint.mac") : t("terminals.exitHint.other");
   const showExitHint = () => terminalFocused() && (!isCoarsePointer() || keyboardExitCue());
   const shouldMountExitHint = () =>
     Boolean(store.active()) && (!isCoarsePointer() || keyboardExitCue());

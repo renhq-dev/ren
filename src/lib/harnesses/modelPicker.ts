@@ -1,3 +1,5 @@
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 import { formatHarnessLabel, type HarnessCatalogEntry, type ModelOption } from "./models";
 
 export const MODEL_SEARCH_THRESHOLD = 10;
@@ -33,6 +35,7 @@ export function mergeSavedModelsIntoCatalog(
   catalog: readonly HarnessCatalogEntry[],
   saved: ReadonlyArray<SavedModelRef | null | undefined>,
   disabledHarnessIds?: ReadonlySet<string>,
+  translator: Translator = i18n(),
 ): HarnessCatalogEntry[] {
   const entries: HarnessCatalogEntry[] = catalog.map((entry) => ({
     ...entry,
@@ -49,7 +52,7 @@ export function mergeSavedModelsIntoCatalog(
       if (!existing.models.some((model) => model.id === modelId)) {
         existing.models.push({
           id: modelId,
-          label: modelId || "Harness default",
+          label: modelId || translator.t("locations.harnesses.model.default"),
           thinkingOptions: [],
         });
       }
@@ -58,11 +61,11 @@ export function mergeSavedModelsIntoCatalog(
     if (disabledHarnessIds?.has(cleanHarnessId)) continue;
     const created: HarnessCatalogEntry = {
       provider: pick.provider,
-      label: formatHarnessLabel(pick.provider),
+      label: formatHarnessLabel(pick.provider, undefined, undefined, translator),
       models: [
         {
           id: modelId,
-          label: modelId || "Harness default",
+          label: modelId || translator.t("locations.harnesses.model.default"),
           thinkingOptions: [],
         },
       ],

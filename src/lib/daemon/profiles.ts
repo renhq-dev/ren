@@ -1,6 +1,7 @@
 import { batch, createSignal, type Accessor } from "solid-js";
 import type { RenApi } from "@ren/client";
 import { errorText } from "../errorText";
+import { i18n } from "../i18n/runtime";
 import { readRecord } from "../records";
 import {
   deleteProfile,
@@ -100,7 +101,7 @@ export function createProfilesStore(
 
   const refresh = async (): Promise<Profile[]> => {
     const conn = connection();
-    if (!conn) throw new Error("Not connected");
+    if (!conn) throw new Error(i18n().t("errors.common.notConnected"));
     const start = epoch;
     try {
       const fetched = await fetchDaemonConfig(conn.api);
@@ -117,11 +118,11 @@ export function createProfilesStore(
   };
 
   const mutate = (change: (fresh: Profile[]) => Profile[]): Promise<Profile[]> => {
-    if (!connection()) return Promise.reject(new Error("Not connected"));
+    if (!connection()) return Promise.reject(new Error(i18n().t("errors.common.notConnected")));
     const seq = ++mutationSeq;
     return enqueueWrite(async () => {
       const conn = connection();
-      if (!conn) throw new Error("Not connected");
+      if (!conn) throw new Error(i18n().t("errors.common.notConnected"));
       const { profiles: fresh } = await fetchDaemonConfig(conn.api);
       committed = fresh;
       const prevById = new Map(fresh.map((p) => [p.id, p]));
@@ -141,7 +142,7 @@ export function createProfilesStore(
     optimisticNext: (current: Profile[]) => Profile[],
     remoteNext: (fresh: Profile[]) => Profile[],
   ): Promise<Profile[]> => {
-    if (!connection()) return Promise.reject(new Error("Not connected"));
+    if (!connection()) return Promise.reject(new Error(i18n().t("errors.common.notConnected")));
     const previous = profiles();
     const optimistic = optimisticNext(previous);
     if (sameOrder(previous, optimistic)) return Promise.resolve(previous);
@@ -157,7 +158,7 @@ export function createProfilesStore(
       let freshSnapshot: Profile[] | null = null;
       try {
         const conn = connection();
-        if (!conn) throw new Error("Not connected");
+        if (!conn) throw new Error(i18n().t("errors.common.notConnected"));
         const { profiles: fresh } = await fetchDaemonConfig(conn.api);
         committed = fresh;
         freshSnapshot = fresh;
@@ -189,7 +190,7 @@ export function createProfilesStore(
       if (input.id) {
         const existing = fresh.find((p) => p.id === input.id);
         if (!existing) {
-          throw new Error("This profile was deleted on another device.");
+          throw new Error(i18n().t("locations.profiles.error.deletedElsewhere"));
         }
         return upsertProfile(fresh, mergeEditedProfile(existing, input, base));
       }

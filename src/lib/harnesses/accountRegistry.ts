@@ -1,4 +1,6 @@
 import { batch, createSignal } from "solid-js";
+import type { Translator } from "../i18n/messages.ts";
+import { i18n } from "../i18n/runtime";
 
 export interface RegisteredAlternateAccount {
   id: string;
@@ -96,6 +98,7 @@ export function resolveAccountTag(
   harnessId: string | null | undefined,
   accounts?: readonly RegisteredAlternateAccount[],
   disabledBaseHarnesses?: ReadonlySet<string> | readonly string[],
+  translator: Translator = i18n(),
 ): string | null {
   const trimmed = (harnessId ?? "").trim();
   const clean = trimmed.toLowerCase();
@@ -131,7 +134,7 @@ export function resolveAccountTag(
   }
 
   if (totalEnabledForParent(clean) > 1) {
-    return "Default";
+    return translator.t("locations.harnesses.account.default");
   }
 
   return null;

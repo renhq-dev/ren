@@ -1,4 +1,5 @@
 import { For, onMount, Show } from "solid-js";
+import { t } from "../../lib/i18n/runtime";
 import { ignoreHeldKey } from "../../lib/interaction/heldEnter";
 import { isImeComposing } from "../../lib/interaction/ime";
 import { blockRepeatedEnter, isKeyboardActivation } from "../../lib/interaction/keyGuards";
@@ -25,17 +26,33 @@ interface TerminalKeybarProps {
   onDone: () => void;
 }
 
-const LEADING_KEYS: ReadonlyArray<{ key: TerminalKey; label: string; name?: string }> = [
-  { key: "escape", label: "Esc" },
-  { key: "tab", label: "Tab" },
+type KeycapDef =
+  | {
+      readonly key: TerminalKey;
+      readonly labelKey: "terminals.keybar.esc" | "terminals.keybar.tab";
+    }
+  | {
+      readonly key: TerminalKey;
+      readonly glyph: string;
+      readonly nameKey:
+        | "terminals.keybar.upAria"
+        | "terminals.keybar.downAria"
+        | "terminals.keybar.leftAria"
+        | "terminals.keybar.rightAria"
+        | "terminals.keybar.interruptAria";
+    };
+
+const LEADING_KEYS: readonly KeycapDef[] = [
+  { key: "escape", labelKey: "terminals.keybar.esc" },
+  { key: "tab", labelKey: "terminals.keybar.tab" },
 ];
 
-const TRAILING_KEYS: typeof LEADING_KEYS = [
-  { key: "up", label: "↑", name: "Up" },
-  { key: "down", label: "↓", name: "Down" },
-  { key: "left", label: "←", name: "Left" },
-  { key: "right", label: "→", name: "Right" },
-  { key: "interrupt", label: "^C", name: "Control C" },
+const TRAILING_KEYS: readonly KeycapDef[] = [
+  { key: "up", glyph: "↑", nameKey: "terminals.keybar.upAria" },
+  { key: "down", glyph: "↓", nameKey: "terminals.keybar.downAria" },
+  { key: "left", glyph: "←", nameKey: "terminals.keybar.leftAria" },
+  { key: "right", glyph: "→", nameKey: "terminals.keybar.rightAria" },
+  { key: "interrupt", glyph: "^C", nameKey: "terminals.keybar.interruptAria" },
 ];
 
 export function TerminalKeybar(props: TerminalKeybarProps) {
@@ -55,16 +72,16 @@ export function TerminalKeybar(props: TerminalKeybarProps) {
     });
   };
 
-  const keys = (group: typeof LEADING_KEYS) => (
+  const keys = (group: readonly KeycapDef[]) => (
     <For each={group}>
-      {({ key, label, name }) => (
+      {(item) => (
         <BaseButton
           class={styles.key}
           disabled={props.disabled}
-          aria-label={name}
-          onClick={() => props.onKey(key)}
+          aria-label={"nameKey" in item ? t(item.nameKey) : undefined}
+          onClick={() => props.onKey(item.key)}
         >
-          {label}
+          {"labelKey" in item ? t(item.labelKey) : item.glyph}
         </BaseButton>
       )}
     </For>
@@ -81,7 +98,7 @@ export function TerminalKeybar(props: TerminalKeybarProps) {
           }}
           class={styles.keybar}
           role="toolbar"
-          aria-label="Terminal keys"
+          aria-label={t("terminals.keybar.toolbarAria")}
           onKeyDown={moveInToolbar}
           onMouseDown={(e) => e.preventDefault()}
         >
@@ -92,7 +109,7 @@ export function TerminalKeybar(props: TerminalKeybarProps) {
             aria-pressed={props.state.ctrl()}
             onClick={() => props.state.toggleCtrl()}
           >
-            Ctrl
+            {t("terminals.keybar.ctrl")}
           </BaseButton>
           {keys(TRAILING_KEYS)}
           <BaseButton
@@ -106,7 +123,7 @@ export function TerminalKeybar(props: TerminalKeybarProps) {
               openPaste();
             }}
           >
-            Paste
+            {t("terminals.keybar.paste")}
           </BaseButton>
         </div>
       }
@@ -185,8 +202,8 @@ function PasteField(props: PasteFieldProps) {
         class={`${form.input} ${styles.pasteField}`}
         rows={1}
         value={props.text}
-        placeholder="Paste here"
-        aria-label="Text to paste"
+        placeholder={t("terminals.keybar.pastePlaceholder")}
+        aria-label={t("terminals.keybar.pasteInputAria")}
         autocapitalize="off"
         autocorrect="off"
         spellcheck="false"
@@ -204,7 +221,7 @@ function PasteField(props: PasteFieldProps) {
           props.onClose();
         }}
       >
-        Cancel
+        {t("common.actions.cancel")}
       </Button>
       <Button
         variant="primary"
@@ -216,7 +233,7 @@ function PasteField(props: PasteFieldProps) {
         }}
         onClick={(e) => insert(isKeyboardActivation(e))}
       >
-        Insert
+        {t("terminals.keybar.insert")}
       </Button>
     </div>
   );

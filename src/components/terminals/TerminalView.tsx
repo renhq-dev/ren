@@ -6,6 +6,7 @@ import Square from "lucide-solid/icons/square";
 import TerminalIcon from "lucide-solid/icons/terminal";
 import { hostValue } from "../../lib/daemon/hostOptions";
 import { rawIdFromKey } from "../../lib/daemon/hostRef";
+import { t } from "../../lib/i18n/runtime";
 import {
   dismissFloatingNotice,
   findNextNoticeAction,
@@ -54,7 +55,7 @@ import { StatusDot } from "../ui/StatusDot";
 import { StopButton } from "../ui/StopButton";
 import type { TerminalDialogProps } from "./TerminalDialog";
 import styles from "./TerminalDialog.module.css";
-import { TERMINAL_LOCATION_MENU_TITLE, TerminalLocationMenu } from "./TerminalLocationMenu";
+import { terminalLocationMenuTitle, TerminalLocationMenu } from "./TerminalLocationMenu";
 import { TerminalCanvas } from "./terminalPaneLoader";
 import { TerminalCreateButton, TerminalEmptyState } from "./TerminalViewEmpty";
 
@@ -112,10 +113,10 @@ function TerminalListItem(props: TerminalListItemProps) {
   const showClose = () => !inMenu() || props.selected;
   const stopAriaLabel = () =>
     props.stopping
-      ? `Stopping ${spoken()}`
+      ? t("terminals.item.stoppingAria", { name: spoken() })
       : props.armed
-        ? `Confirm stop ${spoken()}`
-        : `Stop ${spoken()}`;
+        ? t("terminals.item.confirmStopAria", { name: spoken() })
+        : t("terminals.item.stopAria", { name: spoken() });
 
   const rowClass = () =>
     inMenu()
@@ -184,12 +185,12 @@ function TerminalListItem(props: TerminalListItemProps) {
           data-arm={props.terminal.id}
           disabled={props.stopping || !props.connected}
           aria-label={stopAriaLabel()}
-          data-tooltip={props.stopping || props.armed ? undefined : "Stop terminal"}
+          data-tooltip={props.stopping || props.armed ? undefined : t("terminals.actions.stop")}
           onClick={(e) => props.onClosePress(isKeyboardActivation(e))}
           onBlur={() => props.onCloseBlur()}
           armed={props.armed}
           stopping={props.stopping}
-          confirmLabel="Confirm stop"
+          confirmLabel={t("terminals.actions.confirmStop")}
         />
       </Show>
     </div>
@@ -208,13 +209,13 @@ export function SignInTerminalFailureCard(props: {
   const onRetry = createMemo(() => props.onRetry);
   const detail = createMemo(() =>
     props.label
-      ? `The sign-in terminal for ${props.label} didn't start. Try again or close this window.`
-      : "The sign-in terminal didn't start. Try again or close this window.",
+      ? t("terminals.signIn.failedDetailNamed", { label: props.label })
+      : t("terminals.signIn.failedDetail"),
   );
   const actions = createMemo(() => (
     <>
       <Button variant="ghost" size="sm" onClick={() => onClose()()}>
-        Close
+        {t("common.actions.close")}
       </Button>
       <Show when={onRetry()}>
         {(retry) => (
@@ -225,7 +226,7 @@ export function SignInTerminalFailureCard(props: {
             pending={props.retrying}
             onClick={() => retry()()}
           >
-            Try again
+            {t("terminals.actions.tryAgain")}
           </Button>
         )}
       </Show>
@@ -237,7 +238,7 @@ export function SignInTerminalFailureCard(props: {
       as={props.as ?? "h3"}
       tone="danger"
       icon={<TerminalIcon size={15} strokeWidth={1.85} aria-hidden="true" />}
-      title="Couldn't start sign-in terminal"
+      title={t("terminals.signIn.failedTitle")}
       detail={detail()}
       actions={actions()}
     >
@@ -256,7 +257,9 @@ export default function TerminalView(props: TerminalViewProps) {
     railCollapsed: () => props.railCollapsed,
     onStageCloseRef: (el) => props.stageCloseRef?.(el),
   });
-  useArmAnnouncement(ctrl.actions.menuStopConfirm.isArmed, () => "Confirm stop");
+  useArmAnnouncement(ctrl.actions.menuStopConfirm.isArmed, () =>
+    t("terminals.actions.confirmStop"),
+  );
 
   const exitHint = () => (
     <Show when={ctrl.shouldMountExitHint()}>
@@ -346,13 +349,16 @@ export default function TerminalView(props: TerminalViewProps) {
         }
       >
         <Match when={store.creating() && !store.activeId()}>
-          <LoadingPane label="Starting terminal" />
+          <LoadingPane label={t("terminals.loading.starting")} />
         </Match>
         <Match when={store.activeId()} keyed>
           {(id) => {
             const client = createMemo(() => store.clientForTerminal(id));
             return (
-              <LazyBoundary title="Couldn't load the terminal" label="Loading terminal">
+              <LazyBoundary
+                title={t("terminals.error.loadSingleTitle")}
+                label={t("terminals.loading.single")}
+              >
                 <TerminalCanvas
                   open={store.isOpen()}
                   client={client()}
@@ -383,12 +389,12 @@ export default function TerminalView(props: TerminalViewProps) {
                     when={store.actionError()}
                     fallback={
                       <NoticeAction danger onClick={store.retryList}>
-                        Retry
+                        {t("terminals.actions.retry")}
                       </NoticeAction>
                     }
                   >
                     <NoticeDismiss
-                      aria-label="Dismiss error"
+                      aria-label={t("terminals.actions.dismissError")}
                       onClick={(e) =>
                         dismissFloatingNotice(e, store.clearError, () => {
                           if (focusFirstAvailable([findNextNoticeAction(ctrl.getBodyEl())])) return;
@@ -410,7 +416,7 @@ export default function TerminalView(props: TerminalViewProps) {
 
   const signInLabel = () => {
     const session = ctrl.signInSession();
-    return session ? `Sign in to ${session.label}` : null;
+    return session ? t("terminals.signIn.title", { label: session.label }) : null;
   };
 
   return (
@@ -426,7 +432,10 @@ export default function TerminalView(props: TerminalViewProps) {
                 onCleanup(() => ctrl.clearHeaderEl(el));
               }}
               class={styles.bar}
-              title={signInLabel() ?? (ctrl.tabs().length > 0 ? ctrl.activeTitle() : "Terminals")}
+              title={
+                signInLabel() ??
+                (ctrl.tabs().length > 0 ? ctrl.activeTitle() : t("terminals.title"))
+              }
               titleContent={
                 signInLabel() ? (
                   <span class={styles.signInBar}>
@@ -469,8 +478,8 @@ export default function TerminalView(props: TerminalViewProps) {
                       </Show>
                       <span class={styles.srOnly}>
                         {ctrl.tabs().length > 1
-                          ? " terminals, switch terminal"
-                          : ", switch terminal"}
+                          ? t("terminals.switcher.multipleSuffix")
+                          : t("terminals.switcher.singleSuffix")}
                       </span>
                       <ChevronsUpDown
                         size={14}
@@ -509,7 +518,7 @@ export default function TerminalView(props: TerminalViewProps) {
               inert={props.railCollapsed}
             >
               <div class={split.railHeader}>
-                <h2 class={`${split.railTitle} ${styles.railTitle}`}>Terminals</h2>
+                <h2 class={`${split.railTitle} ${styles.railTitle}`}>{t("terminals.title")}</h2>
                 {createButton("ghost")}
               </div>
               <div
@@ -523,14 +532,14 @@ export default function TerminalView(props: TerminalViewProps) {
                 }}
                 class={`${split.railNav} ${styles.railNav}`}
                 role="group"
-                aria-label="Terminals"
+                aria-label={t("terminals.title")}
                 onKeyDown={ctrl.actions.onRailKeyDown}
               >
                 <Show
                   when={ctrl.tabs().length > 0}
                   fallback={
                     <Show when={store.listState() === "ready" && !store.creating()}>
-                      <InlineEmpty>No terminals</InlineEmpty>
+                      <InlineEmpty>{t("terminals.empty.list")}</InlineEmpty>
                     </Show>
                   }
                 >
@@ -571,10 +580,14 @@ export default function TerminalView(props: TerminalViewProps) {
                         props.stageToggleRef?.(undefined);
                       });
                     }}
-                    aria-label={props.railCollapsed ? "Show terminal list" : "Hide terminal list"}
+                    aria-label={
+                      props.railCollapsed
+                        ? t("terminals.actions.showList")
+                        : t("terminals.actions.hideList")
+                    }
                     aria-expanded={!props.railCollapsed}
                     aria-controls={!props.railCollapsed ? railId : undefined}
-                    data-tooltip="Toggle terminal list"
+                    data-tooltip={t("terminals.actions.toggleList")}
                     onClick={() => props.onToggleRail()}
                   >
                     <PanelLeft size={15} strokeWidth={1.85} />
@@ -585,7 +598,7 @@ export default function TerminalView(props: TerminalViewProps) {
               title={ctrl.paneTitle()}
               titleContent={
                 !store.active() && !props.railCollapsed ? (
-                  <span class={styles.srOnly}>Terminal</span>
+                  <span class={styles.srOnly}>{t("terminals.singleTitle")}</span>
                 ) : (
                   <span
                     class={styles.paneTitle}
@@ -607,7 +620,7 @@ export default function TerminalView(props: TerminalViewProps) {
                 </Show>
               }
               action={exitHint()}
-              closeLabel="Close terminals"
+              closeLabel={t("terminals.close")}
               onClose={() => props.onClose()}
             />
             {stageBody}
@@ -624,7 +637,7 @@ export default function TerminalView(props: TerminalViewProps) {
         onClose={() => ctrl.actions.closeContextMenu()}
         class={styles.tabActions}
         data-blinking={ctrl.actions.menuBlink.isBlinking() ? "true" : undefined}
-        aria-label="Terminal actions"
+        aria-label={t("terminals.actions.menuAria")}
         reveal
         listRef={(el) => {
           ctrl.actions.setContextMenuEl(el);
@@ -659,7 +672,7 @@ export default function TerminalView(props: TerminalViewProps) {
                     class={rows.rowIcon ?? ""}
                     aria-hidden="true"
                   />
-                  <span class={rows.rowLabel}>Rename</span>
+                  <span class={rows.rowLabel}>{t("terminals.actions.rename")}</span>
                 </span>
                 <ShortcutHint variant="caps" keys={["F2"]} aria-hidden="true" />
               </BaseButton>
@@ -686,8 +699,15 @@ export default function TerminalView(props: TerminalViewProps) {
                     aria-hidden="true"
                   />
                   <span class={rows.rowLabel}>
-                    <BusyLabel busy={stopping()} label="Stopping" size={13} inheritColor>
-                      {confirming() ? "Confirm stop" : "Stop terminal"}
+                    <BusyLabel
+                      busy={stopping()}
+                      label={t("terminals.actions.stopping")}
+                      size={13}
+                      inheritColor
+                    >
+                      {confirming()
+                        ? t("terminals.actions.confirmStop")
+                        : t("terminals.actions.stop")}
                     </BusyLabel>
                   </span>
                 </span>
@@ -705,7 +725,7 @@ export default function TerminalView(props: TerminalViewProps) {
         onClose={ctrl.closeSwitcher}
         initialFocus={ctrl.switcherFocus()}
         class={styles.switcherMenu}
-        aria-label="Terminals"
+        aria-label={t("terminals.title")}
         reveal
         scrollFade
         glide={{
@@ -732,7 +752,7 @@ export default function TerminalView(props: TerminalViewProps) {
         onClose={() => ctrl.actions.setPicker(null)}
         class={styles.locationMenu}
         role="dialog"
-        aria-label={TERMINAL_LOCATION_MENU_TITLE}
+        aria-label={terminalLocationMenuTitle()}
       >
         {() => (
           <TerminalLocationMenu

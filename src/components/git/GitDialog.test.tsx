@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
+import { setLocale, t } from "../../lib/i18n/runtime";
 import {
   DIFF_ORDER_STORAGE_KEY,
   setDiffOrderMode,
@@ -546,4 +547,29 @@ describe("GitDialog across the phone breakpoint", () => {
       },
     );
   }
+
+  it("restores focus from the mobile stepper when stepping collapses under a non-English locale", async () => {
+    await setLocale("en-XA", "en");
+    try {
+      const { diff } = await open(true, {
+        start: { tab: "changes", path: "src/a.ts", sha: null },
+        uncommitted: [fixtureFile("src/a.ts"), fixtureFile("src/b.ts")],
+      });
+      const stepper = control("[data-git-stepper]");
+      const nextBtn = must(
+        stepper.querySelector<HTMLButtonElement>(`[aria-label="${t("git.stepper.next")}"]`) ??
+          undefined,
+        "localized next file button",
+      );
+      nextBtn.focus();
+      expect(document.activeElement).toBe(nextBtn);
+
+      diff.setUncommitted([fixtureFile("src/a.ts")]);
+
+      expect(control("[data-git-stepper]")).toBeNull();
+      expect(document.activeElement).toBe(control("[data-crumb-back]"));
+    } finally {
+      await setLocale("en", "en");
+    }
+  });
 });

@@ -13,6 +13,7 @@ import {
 } from "../../lib/git/fileTree";
 import { scrollRowIntoView } from "../../lib/git/gitHistory";
 import { isImeComposing } from "../../lib/interaction/ime";
+import { t } from "../../lib/i18n/runtime";
 import { formatFileCount, formatGitCount } from "../../lib/git/locationDiff";
 import { Keyed } from "../../lib/keyed";
 import { DiffCounts } from "../ui/DiffCounts";
@@ -128,7 +129,9 @@ function FolderRow<T extends FileTreeFileDisplay>(props: {
           <span class={styles.folderCount} aria-hidden="true">
             {countLabel()}
           </span>
-          <span class={styles.srOnly}>, {countSrLabel()}</span>
+          <span class={styles.srOnly}>
+            {t("git.fileTree.folderCountSr", { files: countSrLabel() })}
+          </span>
         </Show>
       </button>
       <Show when={!isCollapsed()}>
@@ -167,9 +170,10 @@ function TreeFileRow<T extends FileTreeFileDisplay>(props: {
   const selected = createMemo(() => !props.isMobile && nodePath() === props.selectedPath);
   const tabbable = createMemo(() => nodeKey() === props.tabbableKey);
   const hasCounts = createMemo(() => file().additions > 0 || file().deletions > 0);
-  const tooltip = createMemo(() =>
-    file().oldPath ? `${file().oldPath} → ${nodePath()}` : nodePath(),
-  );
+  const tooltip = createMemo(() => {
+    const oldPath = file().oldPath;
+    return oldPath ? t("git.diff.renamedPath", { from: oldPath, to: nodePath() }) : nodePath();
+  });
   const tooltipOverflow = createMemo(() => (!file().oldPath ? "true" : undefined));
   const rowClass = createMemo(
     () =>

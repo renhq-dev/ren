@@ -7,6 +7,7 @@ import {
   copyAnnouncement,
   createCopyFeedback,
 } from "./copyFeedback";
+import { setLocale, t } from "./i18n/runtime";
 
 describe("createCopyFeedback", () => {
   let dispose = () => {};
@@ -100,5 +101,17 @@ describe("createCopyFeedback", () => {
     expect(feedback.isCopied("path")).toBe(false);
     expect(copyAnnouncement()).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("reads the default copied announcement from the active locale", async () => {
+    await setLocale("en-XA", "en");
+    try {
+      const feedback = setup();
+      await feedback.copy("hello");
+      expect(copyAnnouncement()?.message).toBe(t("common.actions.copied"));
+      expect(copyAnnouncement()?.message).not.toBe("Copied");
+    } finally {
+      await setLocale("en", "en");
+    }
   });
 });
