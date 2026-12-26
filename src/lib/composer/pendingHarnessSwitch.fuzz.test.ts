@@ -685,7 +685,7 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
 
         for (let step = 0; step < 25; step++) {
           sessionSteps++;
-          const ctx = `seed=${seed} step=${step} trace=${trace.slice(-8).join(" -> ")}`;
+          const ctx = () => `seed=${seed} step=${step} trace=${trace.slice(-8).join(" -> ")}`;
           const roll = rng.int(100);
 
           if (roll < 55) {
@@ -708,7 +708,7 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
               `pick(${targetEntry.provider}:${targetModel.id}->${action?.kind ?? "null"})`,
             );
             if (action?.kind === "switch") {
-              assertPermissionSafety(pickCtx, action.target, targetEntry, undefined, ctx);
+              assertPermissionSafety(pickCtx, action.target, targetEntry, undefined, ctx());
               pendingHarnessSwitch = action.target;
             } else if (action?.kind === "live") {
               pendingHarnessSwitch = null;
@@ -730,11 +730,12 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
             });
             if (plan.issue === null) {
               const payload = buildSwitchPayload(plan.target);
+              trace.push(`apply(${payload.provider}:${payload.modeId})`);
               assertInvariant(
                 payload.provider === entry!.provider &&
                   payload.model !== null &&
                   payload.modeId !== null,
-                ctx,
+                ctx(),
                 `invalid switch payload ${JSON.stringify(payload)}`,
               );
               thread = Object.assign({}, thread, {
@@ -766,12 +767,11 @@ describe("pendingHarnessSwitch permission-safety and settlement fuzz", () => {
                     thread,
                     sending: "idle",
                   }),
-                  ctx,
+                  ctx(),
                   `transfer did not settle after applying its own payload`,
                 );
                 pendingHarnessSwitch = null;
               }
-              trace.push(`apply(${payload.provider}:${payload.modeId})`);
             } else {
               pendingHarnessSwitch = null;
               trace.push(`blocked(${plan.issue})`);

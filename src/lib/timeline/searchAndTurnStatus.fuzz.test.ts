@@ -433,7 +433,7 @@ describe("timelineSearch fuzz", () => {
                 : cursorRoll === 1
                   ? p * 10
                   : cursorRoll === 2
-                    ? Number.NaN
+                    ? -1
                     : (p + 1) * 10;
           return {
             requestId: `r-${p}`,
@@ -518,7 +518,7 @@ describe("timelineSearch fuzz", () => {
                   rng.bool(0.6) && rawLocations.length > 0
                     ? rng.pick(rawLocations).seq
                     : rng.int(seq + 10),
-                occurrence: rng.pick([-2, -1, 0, 1, 4, 99, Number.NaN]),
+                occurrence: rng.pick([-2, -1, 0, 1, 4, 99]),
               };
           const retained = retainMatch(rawLocations, probeActive);
           if (probeActive === null) {

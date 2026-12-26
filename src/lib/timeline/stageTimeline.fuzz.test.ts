@@ -238,7 +238,7 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
         try {
           for (let step = 0; step < 28; step++) {
             totalSteps++;
-            const ctx = `seed=${seed} step=${step} trace=${trace.slice(-8).join(",")}`;
+            const ctx = () => `seed=${seed} step=${step} trace=${trace.slice(-8).join(",")}`;
             const roll = rng.int(100);
 
             if (roll < 24) {
@@ -338,7 +338,7 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
             }
 
             await drain();
-            checkInvariants(ctx);
+            checkInvariants(ctx());
           }
 
           const finalThread = rng.pick(threads);
@@ -520,20 +520,24 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
           }
           await drain();
 
-          const ctx = `seed=${seed}`;
+          const trace: string[] = ["initialLoad"];
+          const ctx = () => `seed=${seed} trace=${trace.join(" -> ")}`;
           assertInvariant(
             session.ready() && !session.behind(),
-            ctx,
+            ctx(),
             `initial load of ${t1} should be ready and not behind`,
           );
 
           const activeSub = subs.find((s) => !s.released && s.threadId === t1);
           if (rng.bool(0.5) && activeSub) {
+            trace.push("subscription_restored");
             activeSub.emit({ type: "subscription_restored" });
           } else {
+            trace.push("refreshReq");
             setRefreshReq({ threadId: t1 });
           }
           await drain();
+          trace.push("tailFail");
           for (const req of requests) {
             if (!req.settled && req.threadId === t1) req.reject(new Error("reconnect tail failed"));
           }
@@ -541,11 +545,12 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
 
           assertInvariant(
             session.behind(),
-            ctx,
+            ctx(),
             `behind should be true after missed-events tail failure`,
           );
 
           if (activeSub && rng.bool(0.9)) {
+            trace.push("liveDelta");
             activeSub.emit(
               { type: "timeline", item: { type: "assistant_message", text: `${t1}:delta` } },
               { seq: 50, seqStart: 50 },
@@ -555,10 +560,11 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
           }
           assertInvariant(
             session.behind(),
-            ctx,
+            ctx(),
             `behind cleared prematurely on live delta without tail refetch`,
           );
 
+          trace.push(`select(${t2})`);
           setSelectedId(t2);
           await drain();
           for (const sub of subs) {
@@ -573,14 +579,16 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
           }
           await drain();
 
+          trace.push(`reopen(${t1})`);
           setSelectedId(t1);
           await drain();
           assertInvariant(
             session.renderedThreadId() === t1 && session.behind(),
-            ctx,
+            ctx(),
             `behind lock dropped when reopening cached ${t1} before refetch succeeded`,
           );
 
+          trace.push("tailRecover");
           for (let guard = 0; guard < 6; guard++) {
             for (const sub of subs) {
               if (!sub.readySettled) {
@@ -602,7 +610,7 @@ describe("stageSwitch + timelineSession state-machine fuzz", () => {
           }
           assertInvariant(
             !session.behind(),
-            ctx,
+            ctx(),
             `behind lock did not clear after ${t1} tail refetch succeeded`,
           );
           verified++;

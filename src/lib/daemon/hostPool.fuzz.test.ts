@@ -308,7 +308,7 @@ describe("createHostPool state-machine fuzz", () => {
 
           for (let step = 0; step < 30; step++) {
             totalSteps++;
-            const ctx = `seed=${seed} step=${step} trace=${trace.slice(-8).join(",")}`;
+            const ctx = () => `seed=${seed} step=${step} trace=${trace.slice(-8).join(",")}`;
             const roll = rng.int(100);
 
             if (roll < 30) {
@@ -380,7 +380,7 @@ describe("createHostPool state-machine fuzz", () => {
             }
 
             await drain();
-            checkInvariants(ctx);
+            checkInvariants(ctx());
           }
 
           for (const id of PEER_IDS) {

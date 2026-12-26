@@ -99,11 +99,12 @@ describe("createHostConfigStore state-machine fuzz", () => {
 
         for (let step = 0; step < 35; step++) {
           totalSteps++;
-          const ctx = `seed=${seed} step=${step} trace=${trace.slice(-8).join(",")}`;
+          const ctx = () => `seed=${seed} step=${step} trace=${trace.slice(-8).join(",")}`;
           const roll = rng.int(100);
 
           if (roll < 20) {
             const reuseLoaded = rng.bool();
+            trace.push(`capture(${reuseLoaded})`);
             const beforeGets = gets.length;
             const hadActive = activeGetId !== null;
             const capPromise = store.capture({ reuseLoaded });
@@ -111,17 +112,17 @@ describe("createHostConfigStore state-machine fuzz", () => {
             if (hadActive) {
               assertInvariant(
                 !issuedNewGet,
-                ctx,
+                ctx(),
                 `capture({reuseLoaded:${reuseLoaded}}) failed to coalesce with in-flight get`,
               );
             } else if (reuseLoaded && store.loaded()) {
               assertInvariant(
                 !issuedNewGet,
-                ctx,
+                ctx(),
                 `capture({reuseLoaded:true}) ignored loaded config`,
               );
             } else {
-              assertInvariant(issuedNewGet, ctx, `capture did not issue a new get when idle`);
+              assertInvariant(issuedNewGet, ctx(), `capture did not issue a new get when idle`);
               modelSeq++;
               activeGetId = getCounter;
             }
@@ -133,8 +134,8 @@ describe("createHostConfigStore state-machine fuzz", () => {
                 return result;
               }),
             );
-            trace.push(`capture(${reuseLoaded})`);
           } else if (roll < 32) {
+            trace.push("refresh");
             const beforeGets = gets.length;
             const hadActive = activeGetId !== null;
             const refPromise = store.refresh().catch(absorbInjected);
@@ -142,14 +143,13 @@ describe("createHostConfigStore state-machine fuzz", () => {
             if (hadActive) {
               assertInvariant(
                 gets.length === beforeGets,
-                ctx,
+                ctx(),
                 `refresh failed to coalesce with in-flight get`,
               );
             } else {
               modelSeq++;
               activeGetId = getCounter;
             }
-            trace.push("refresh");
           } else if (roll < 48) {
             const tag = `patch-${patchCounter + 1}`;
             modelSeq++;
@@ -177,7 +177,7 @@ describe("createHostConfigStore state-machine fuzz", () => {
               if (!isCurrent) {
                 assertInvariant(
                   store.config() === beforeCfg && store.error() === beforeErr,
-                  ctx,
+                  ctx(),
                   `stale get ${g.id} mutated config or error`,
                 );
               }
@@ -200,13 +200,13 @@ describe("createHostConfigStore state-machine fuzz", () => {
                   activeGetId = null;
                   assertInvariant(
                     store.config()?.appendSystemPrompt === p.tag && store.error() === null,
-                    ctx,
+                    ctx(),
                     `patch ${p.tag} did not commit cleanly: cfg=${store.config()?.appendSystemPrompt} err=${store.error()}`,
                   );
                 } else {
                   assertInvariant(
                     store.config() === beforeCfg,
-                    ctx,
+                    ctx(),
                     `out-of-order or pre-clear patch ${p.tag} overwrote newer state`,
                   );
                 }
@@ -216,7 +216,7 @@ describe("createHostConfigStore state-machine fuzz", () => {
                 await drain();
                 assertInvariant(
                   store.config() === beforeCfg,
-                  ctx,
+                  ctx(),
                   `failed patch ${p.id} mutated confirmed config`,
                 );
               }
@@ -229,7 +229,7 @@ describe("createHostConfigStore state-machine fuzz", () => {
             trace.push(`cancelPending(${reported})`);
             assertInvariant(
               reported === hadPending,
-              ctx,
+              ctx(),
               `cancelPending returned ${reported}, expected ${hadPending}`,
             );
           } else if (roll < 95) {
@@ -241,7 +241,7 @@ describe("createHostConfigStore state-machine fuzz", () => {
             trace.push("clear");
             assertInvariant(
               store.config() === null && !store.loaded() && store.error() === null,
-              ctx,
+              ctx(),
               `clear did not reset config/loaded/error`,
             );
           } else if (settledCaptures.length > 0) {
@@ -249,17 +249,17 @@ describe("createHostConfigStore state-machine fuzz", () => {
             const beforeCfg = store.config();
             const beforeErr = store.error();
             const expectedCurrent = old.seqAtStart === modelSeq;
+            trace.push(`lateCommit(cur=${expectedCurrent})`);
             assertInvariant(
               old.result.isCurrent() === expectedCurrent,
-              ctx,
+              ctx(),
               `capture.isCurrent()=${old.result.isCurrent()} disagreed with model expected=${expectedCurrent} (seqAtStart=${old.seqAtStart}, modelSeq=${modelSeq})`,
             );
             old.result.commit();
-            trace.push(`lateCommit(cur=${expectedCurrent})`);
             if (!expectedCurrent) {
               assertInvariant(
                 store.config() === beforeCfg && store.error() === beforeErr,
-                ctx,
+                ctx(),
                 `stale capture.commit() mutated state`,
               );
             }
@@ -268,7 +268,7 @@ describe("createHostConfigStore state-machine fuzz", () => {
           await drain();
           assertInvariant(
             store.loaded() === (store.config() !== null),
-            ctx,
+            ctx(),
             `loaded() disagrees with config() !== null`,
           );
         }

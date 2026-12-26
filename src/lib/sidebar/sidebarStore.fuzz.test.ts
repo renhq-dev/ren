@@ -148,7 +148,7 @@ describe("createSidebarStore state-machine fuzz", () => {
           host.sync();
           for (let step = 0; step < 28; step++) {
             totalSteps++;
-            const ctx = `seed=${seed} step=${step} trace=${trace.slice(-8).join(",")}`;
+            const ctx = () => `seed=${seed} step=${step} trace=${trace.slice(-8).join(",")}`;
             const roll = rng.int(100);
             const before = store.state();
 
@@ -167,14 +167,14 @@ describe("createSidebarStore state-machine fuzz", () => {
                 store.moveThreadToFolder(tid, folder);
                 assertInvariant(
                   store.state().pinnedIds.includes(tid) === before.pinnedIds.includes(tid),
-                  ctx,
+                  ctx(),
                   `moveThreadToFolder altered pin state for ${tid}`,
                 );
               } else {
                 store.moveAndUnpinThread(tid, folder);
                 assertInvariant(
                   !store.state().pinnedIds.includes(tid),
-                  ctx,
+                  ctx(),
                   `moveAndUnpinThread kept ${tid} pinned`,
                 );
               }
@@ -185,7 +185,7 @@ describe("createSidebarStore state-machine fuzz", () => {
               store.createFolder(`Folder ${folderSeq}`, { id: fid, moveThreadId: moveTid });
               assertInvariant(
                 store.state().folders.some((f) => f.id === fid),
-                ctx,
+                ctx(),
                 `created folder ${fid} missing optimistically`,
               );
             } else if (roll < 43 && before.folders.length > 0) {
@@ -196,12 +196,12 @@ describe("createSidebarStore state-machine fuzz", () => {
               const after = store.state();
               assertInvariant(
                 !after.folders.some((f) => f.id === target.id),
-                ctx,
+                ctx(),
                 `deleted folder ${target.id} still present`,
               );
               assertInvariant(
                 JSON.stringify(after.pinnedIds) === JSON.stringify(prevPins),
-                ctx,
+                ctx(),
                 `deleteFolder changed pinnedIds`,
               );
             } else if (roll < 51 && before.folders.length > 1) {
@@ -215,12 +215,12 @@ describe("createSidebarStore state-machine fuzz", () => {
               const afterIds = new Set(after.folders.map((f) => f.id));
               assertInvariant(
                 afterIds.size === prevIds.size && [...prevIds].every((id) => afterIds.has(id)),
-                ctx,
+                ctx(),
                 `moveFolder lost or duplicated folders`,
               );
               assertInvariant(
                 JSON.stringify(after.pinnedIds) === JSON.stringify(prevPins),
-                ctx,
+                ctx(),
                 `moveFolder changed pinnedIds`,
               );
             } else if (roll < 58 && before.folders.length > 0) {
@@ -230,7 +230,7 @@ describe("createSidebarStore state-machine fuzz", () => {
               store.renameFolder(target.id, `Renamed ${step}`);
               assertInvariant(
                 JSON.stringify(store.state().pinnedIds) === JSON.stringify(prevPins),
-                ctx,
+                ctx(),
                 `renameFolder changed pinnedIds`,
               );
             } else if (roll < 64) {
@@ -240,7 +240,7 @@ describe("createSidebarStore state-machine fuzz", () => {
               store.setSortMode(mode);
               assertInvariant(
                 JSON.stringify(store.state().pinnedIds) === JSON.stringify(prevPins),
-                ctx,
+                ctx(),
                 `setSortMode changed pinnedIds`,
               );
             } else if (roll < 70) {
@@ -284,7 +284,7 @@ describe("createSidebarStore state-machine fuzz", () => {
               await drain();
             }
 
-            checkStructuralInvariants(store.state(), ctx);
+            checkStructuralInvariants(store.state(), ctx());
           }
 
           if (!clientConnected) {

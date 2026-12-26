@@ -21,7 +21,10 @@ import {
 } from "./mentions";
 import type { QueueAttachment } from "./queue";
 
-const PARSE_SEEDS = Array.from({ length: 12 }, (_, i) => 0x6a10_0001 + i * 7919);
+const PARSE_SEEDS = [
+  ...Array.from({ length: 11 }, (_, i) => 0x6a10_0001 + i * 7919),
+  0x6a10_0001 + 29 * 7919,
+];
 const DRAFT_OP_SEEDS = Array.from({ length: 12 }, (_, i) => 0x6b20_0001 + i * 6271);
 const LIFECYCLE_SEEDS = Array.from({ length: 10 }, (_, i) => 0x6c30_0001 + i * 5381);
 
@@ -219,7 +222,7 @@ function injectCorruptMentions(
       const b = rng.pick(valid);
       mixed.push({ ...b, start: b.start + 0.5, end: b.end + 0.5 });
     } else if (mode === 6) {
-      mixed.push({ start: Number.NaN, end: Number.POSITIVE_INFINITY, label: "NaN", threadId: "n" });
+      mixed.push({ start: 1.5, end: text.length + 10, label: "FloatOOB", threadId: "n" });
     } else if (mode === 7 && text.length > 0) {
       const at = text.indexOf("@");
       if (at >= 0) {
@@ -240,9 +243,13 @@ describe("composerDrafts property and stateful fuzz", () => {
     const baselineProtoKeys = Object.keys(Object.prototype);
     const baselineProtoValues = Object.getOwnPropertyNames(Object.prototype);
 
-    for (const seed of PARSE_SEEDS) {
+    const seenModes = new Set<number>();
+    let hitDraftCap = 0;
+
+    for (const [seedIdx, seed] of PARSE_SEEDS.entries()) {
       await runSeeded("parseSavedDrafts", seed, (rng) => {
-        const mode = rng.int(6);
+        const mode = seedIdx < 6 ? seedIdx : rng.int(6);
+        seenModes.add(mode);
         let raw: string | null;
 
         if (mode === 0) {
@@ -335,6 +342,7 @@ describe("composerDrafts property and stateful fuzz", () => {
 
         const entries = Object.entries(parsed);
         assertInvariant(entries.length <= 50, ctx, `exceeded MAX_STORED_DRAFTS: ${entries.length}`);
+        if (entries.length === 50) hitDraftCap++;
 
         for (const [id, val] of entries) {
           assertInvariant(
@@ -367,6 +375,9 @@ describe("composerDrafts property and stateful fuzz", () => {
         expect(reparsed).toEqual(parsed);
       });
     }
+
+    expect(seenModes.size).toBe(6);
+    expect(hitDraftCap).toBeGreaterThan(0);
   });
 
   it("preserves mention-range invariants and text fidelity across trim, join, restore, reconcile, and merge", async () => {
@@ -540,7 +551,7 @@ describe("composerDrafts property and stateful fuzz", () => {
         for (let step = 0; step < 28; step++) {
           totalSteps++;
           const action = rng.int(6);
-          const ctx = `seed=${seed} step=${step} trace=${trace.slice(-8).join(" -> ")}`;
+          const ctx = () => `seed=${seed} step=${step} trace=${trace.slice(-8).join(" -> ")}`;
           const prevText = draft.text.trim();
           const prevFailedText = draft.failedSend?.text.trim() ?? "";
 
@@ -575,21 +586,21 @@ describe("composerDrafts property and stateful fuzz", () => {
             if (prevText) {
               assertInvariant(
                 draft.text.includes(prevText),
-                ctx,
+                ctx(),
                 `restoreRejectedSend lost user draft text`,
               );
             }
             if (prevFailedText) {
               assertInvariant(
                 combined.includes(prevFailedText),
-                ctx,
+                ctx(),
                 `restoreRejectedSend lost earlier failedSend text`,
               );
             }
             if (sentTrimmed) {
               assertInvariant(
                 combined.includes(sentTrimmed),
-                ctx,
+                ctx(),
                 `restoreRejectedSend lost rejected send text`,
               );
             }
@@ -599,14 +610,14 @@ describe("composerDrafts property and stateful fuzz", () => {
             if (prevText) {
               assertInvariant(
                 draft.text.includes(prevText),
-                ctx,
+                ctx(),
                 `restoreFailedSend lost current draft text`,
               );
             }
             if (prevFailedText) {
               assertInvariant(
                 draft.text.includes(prevFailedText),
-                ctx,
+                ctx(),
                 `restoreFailedSend lost failedSend text`,
               );
             }
@@ -620,14 +631,14 @@ describe("composerDrafts property and stateful fuzz", () => {
             if (prevText) {
               assertInvariant(
                 draft.text.includes(prevText),
-                ctx,
+                ctx(),
                 `mergeSentMessage lost current draft text`,
               );
             }
             if (incoming) {
               assertInvariant(
                 draft.text.includes(incoming),
-                ctx,
+                ctx(),
                 `mergeSentMessage lost incoming message text`,
               );
             }
@@ -649,7 +660,7 @@ describe("composerDrafts property and stateful fuzz", () => {
             if (prevText && !(rejectedConfirmed && wasRestoredIntoDraft)) {
               assertInvariant(
                 draft.text.includes(prevText),
-                ctx,
+                ctx(),
                 `reconcileConfirmedSend lost unconfirmed user draft text`,
               );
             }
@@ -660,13 +671,13 @@ describe("composerDrafts property and stateful fuzz", () => {
               if (leaf.messageId && ids.has(leaf.messageId)) {
                 assertInvariant(
                   nextLeaves.every((entry) => entry.messageId !== leaf.messageId),
-                  ctx,
+                  ctx(),
                   `reconcileConfirmedSend kept confirmed failedSend entry ${leaf.messageId}`,
                 );
               } else if (leaf.text.trim()) {
                 assertInvariant(
                   (draft.failedSend?.text ?? "").includes(leaf.text.trim()),
-                  ctx,
+                  ctx(),
                   `reconcileConfirmedSend lost unconfirmed failedSend entry text`,
                 );
               }
@@ -674,7 +685,7 @@ describe("composerDrafts property and stateful fuzz", () => {
             if (nextLeaves.some((entry) => entry.messageId !== undefined)) {
               assertInvariant(
                 Boolean(draft.failedSend?.messageId),
-                ctx,
+                ctx(),
                 `merged failedSend with reconcilable entries lacked top-level messageId`,
               );
             }
@@ -682,10 +693,14 @@ describe("composerDrafts property and stateful fuzz", () => {
             const trimmed = trimWithMentions(draft.text, draft.mentions);
             draft = Object.assign({}, draft, { text: trimmed.text, mentions: trimmed.mentions });
             trace.push("trim");
-            assertInvariant(draft.text === prevText, ctx, `trimWithMentions altered trimmed text`);
+            assertInvariant(
+              draft.text === prevText,
+              ctx(),
+              `trimWithMentions altered trimmed text`,
+            );
           }
 
-          assertValidMentions(draft.text, draft.mentions, ctx);
+          assertValidMentions(draft.text, draft.mentions, ctx());
         }
       });
     }

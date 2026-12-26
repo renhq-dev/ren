@@ -264,7 +264,8 @@ describe("clientSubscriptions stateful fuzz", () => {
         const steps = 28;
         for (let step = 0; step < steps; step++) {
           totalSteps++;
-          const ctx = `seed=${seed} renewed=${useRenewed} step=${step} disposed=${disposed} trace=${trace.slice(-10).join(",")}`;
+          const ctx = () =>
+            `seed=${seed} renewed=${useRenewed} step=${step} disposed=${disposed} trace=${trace.slice(-10).join(",")}`;
           const roll = rng.int(100);
           const latest = harness.allSubs.at(-1);
           const anySub = harness.allSubs.length > 0 ? rng.pick(harness.allSubs) : undefined;
@@ -306,12 +307,12 @@ describe("clientSubscriptions stateful fuzz", () => {
               harness.emitStatus("connected");
               assertInvariant(
                 harness.allSubs.length === countBefore + 1,
-                ctx,
+                ctx(),
                 `epoch transition did not open replacement subscription`,
               );
               assertInvariant(
                 prevEpochSub.released === 1,
-                ctx,
+                ctx(),
                 `prior-epoch sub ${prevEpochSub.id} was not released`,
               );
               totalRenewals++;
@@ -320,20 +321,20 @@ describe("clientSubscriptions stateful fuzz", () => {
               prevEpochSub.emitAfterOffUpdate(++seq);
               assertInvariant(
                 updatesBeforeDispose === beforeStale,
-                ctx,
+                ctx(),
                 `prior-epoch sub ${prevEpochSub.id} delivered update after epoch renewal`,
               );
               const renewedSub = harness.allSubs.at(-1)!;
               assertInvariant(
                 renewedSub.epoch === harness.getEpoch(),
-                ctx,
+                ctx(),
                 `renewed sub epoch ${renewedSub.epoch} != current epoch ${harness.getEpoch()}`,
               );
               const beforeLive = updatesBeforeDispose;
               renewedSub.emitUpdate(++seq);
               assertInvariant(
                 updatesBeforeDispose === beforeLive + 1,
-                ctx,
+                ctx(),
                 `renewed current-epoch sub ${renewedSub.id} failed to deliver live update`,
               );
             } else {
@@ -350,12 +351,12 @@ describe("clientSubscriptions stateful fuzz", () => {
               totalRenewals++;
               assertInvariant(
                 harness.allSubs.length === countBefore + 1,
-                ctx,
+                ctx(),
                 `transient error did not renew on reconnect`,
               );
               assertInvariant(
                 latest.released === 1,
-                ctx,
+                ctx(),
                 `previous sub ${latest.id} not released on renewal`,
               );
               const renewedSub = harness.allSubs.at(-1)!;
@@ -363,7 +364,7 @@ describe("clientSubscriptions stateful fuzz", () => {
               renewedSub.emitSnapshot();
               assertInvariant(
                 restoredBeforeDispose === beforeSnap + 1,
-                ctx,
+                ctx(),
                 `renewed sub ${renewedSub.id} did not invoke onRestored on snapshot`,
               );
             }
@@ -375,7 +376,7 @@ describe("clientSubscriptions stateful fuzz", () => {
           }
 
           await drain();
-          checkInvariants(ctx);
+          checkInvariants(ctx());
         }
 
         const subsBeforeFinalDispose = harness.allSubs.length;

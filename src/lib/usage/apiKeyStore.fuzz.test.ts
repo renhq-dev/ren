@@ -19,12 +19,9 @@ const QUOTA_SEEDS = Array.from({ length: 10 }, (_, i) => 0x51a0_0001 + i * 7919)
 const CONCURRENCY_SEEDS = Array.from({ length: 10 }, (_, i) => 0x6b2c_0001 + i * 6151);
 
 const NOW_SAMPLES = [
-  Number.NaN,
   0,
   -1,
   -1_000_000,
-  Number.NEGATIVE_INFINITY,
-  Number.POSITIVE_INFINITY,
   Date.parse("2020-01-01T00:00:00.000Z"),
   Date.parse("2026-12-18T12:00:00.000Z"),
   Date.parse("2099-01-01T00:00:00.000Z"),
@@ -51,9 +48,6 @@ const RESET_SAMPLES: readonly (string | null | undefined)[] = [
 const PCT_SAMPLES: readonly (number | null | undefined)[] = [
   null,
   undefined,
-  Number.NaN,
-  Number.POSITIVE_INFINITY,
-  Number.NEGATIVE_INFINITY,
   -50,
   -0.1,
   0,

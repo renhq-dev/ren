@@ -814,6 +814,9 @@ describe("mergeTimelineItem anchors", () => {
     expect(mergeTimelineTailPage([], [], "e1", 10)).toEqual([]);
     expect(mergeOptimisticItems([], [])).toEqual([]);
 
+    const single = toTimelineItem({ type: "notification", level: "info", message: "hi" }, "e1:1");
+    expect(reconcileTimelineItems([single], [single])[0]).toBe(single);
+
     const large = Array.from({ length: 600 }, (_, i) =>
       assistant(i + 1, i + 1, `line-${i}`, `m-${i}`),
     );

@@ -756,7 +756,14 @@ describe("composer draft persistence", () => {
       "second prompt",
       failedA,
     ]);
-    expect(restoreFailedSend(afterSecondFailEmpty).text).toBe("first prompt @Alpha\nsecond prompt");
+    const recoveredEmpty = restoreFailedSend(afterSecondFailEmpty);
+    expect(recoveredEmpty.text).toBe("first prompt @Alpha\nsecond prompt");
+    expect(recoveredEmpty.mentions).toEqual([
+      { start: 13, end: 19, label: "Alpha", threadId: "a1" },
+    ]);
+    expect(
+      recoveredEmpty.text.slice(recoveredEmpty.mentions[0]!.start, recoveredEmpty.mentions[0]!.end),
+    ).toBe("@Alpha");
     expect(reconcileConfirmedSend(afterSecondFailEmpty, new Set(["m-b"]))).toMatchObject({
       text: "",
       failedSend: failedA,
@@ -776,9 +783,12 @@ describe("composer draft persistence", () => {
         new Set(["m-b"]),
       ).failedSend,
     ).toEqual(failedA);
-    expect(restoreFailedSend(afterSecondFailWithNewDraft).text).toBe(
-      "first prompt @Alpha\nsecond prompt\nthird prompt",
-    );
+    const recoveredAll = restoreFailedSend(afterSecondFailWithNewDraft);
+    expect(recoveredAll.text).toBe("first prompt @Alpha\nsecond prompt\nthird prompt");
+    expect(recoveredAll.mentions).toEqual([{ start: 13, end: 19, label: "Alpha", threadId: "a1" }]);
+    expect(
+      recoveredAll.text.slice(recoveredAll.mentions[0]!.start, recoveredAll.mentions[0]!.end),
+    ).toBe("@Alpha");
 
     const confirmOnlyA = reconcileConfirmedSend(afterSecondFailWithNewDraft, new Set(["m-a"]));
     expect([confirmOnlyA.text, confirmOnlyA.failedSend]).toEqual(["third prompt", failedB]);

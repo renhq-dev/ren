@@ -558,10 +558,14 @@ describe("apiKeyStore", () => {
     expect(switchedTargets).toEqual([]);
 
     const plan3 = Promise.withResolvers<{ restart: number; busy: number }>();
+    let calls2 = 0;
     const ms2 = createRoot((d) => {
       disposers.push(d);
       return createModeSwitch({
-        planModeSwitch: () => plan3.promise,
+        planModeSwitch: () => {
+          calls2++;
+          return plan3.promise;
+        },
         switchMode: async (target) => {
           switchedTargets.push(target);
         },
@@ -574,6 +578,7 @@ describe("apiKeyStore", () => {
     ms2.cancel();
     plan3.resolve({ restart: 3, busy: 1 });
     await r3;
+    expect(calls2).toBe(1);
     expect(ms2.pending()).toBeNull();
     expect(ms2.busy()).toBe(false);
     expect(switchedTargets).toEqual([]);

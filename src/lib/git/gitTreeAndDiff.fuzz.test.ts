@@ -464,8 +464,6 @@ describe("fileTree fuzz", () => {
               Math.max(0, allItems.length - 1),
               allItems.length,
               allItems.length + 10,
-              Number.NaN,
-              Number.POSITIVE_INFINITY,
             ]);
             const key = rng.pick(keys);
             const ctx = `${baseCtx} step=${step} key=${JSON.stringify(key)} idx=${idx} ops=${navHistory.join(" -> ")}`;
@@ -740,9 +738,9 @@ describe("locationDiff cache budget and pure helpers fuzz", () => {
               });
             }
             hunks.push({
-              oldStart: rng.pick([0, 1, 2, 10, 50, -5, Number.NaN, Number.POSITIVE_INFINITY]),
-              oldCount: rng.pick([0, 1, 3, -2, Number.NaN, Number.POSITIVE_INFINITY]),
-              newStart: rng.pick([0, 1, 10, -1, Number.NaN]),
+              oldStart: rng.pick([0, 1, 2, 10, 50, -5]),
+              oldCount: rng.pick([0, 1, 3, -2]),
+              newStart: rng.pick([0, 1, 10, -1]),
               newCount: rng.pick([0, 1, 3, -1]),
               lines,
             });

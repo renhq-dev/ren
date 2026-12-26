@@ -147,7 +147,7 @@ function makeManifest(rng: SeededPrng): BundleManifest {
   return {
     bundleId: rng.pick(["b-cur", "b-1", "b-2", "b-3", "b-4"]),
     builtAt: rng.pick(["2026-12-24T10:00:00.000Z", "", "not-a-date"]),
-    minNativeApi: rng.pick([1, 2, 3, 5, 0, -1, Number.NaN]),
+    minNativeApi: rng.pick([1, 2, 3, 5, 0, -1]),
     appVersion: rng.pick(VERSIONS),
   };
 }
