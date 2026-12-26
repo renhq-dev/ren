@@ -292,4 +292,125 @@ describe("LocationFormView", () => {
     expect(repoInput.getAttribute("aria-invalid")).toBeNull();
     expect(repoInput.getAttribute("aria-describedby")).toBeNull();
   });
+
+  it("keeps suggestion rows in place and preserves arrow-selected highlight + Enter fill when inspectPath resolves after suggestDirectories", async () => {
+    const probeResolvers = new Map<
+      string,
+      (info: {
+        path: string;
+        exists: boolean;
+        isDirectory: boolean;
+        isGit: boolean;
+        branch: string | null;
+        repoRoot: string | null;
+      }) => void
+    >();
+    const addProject = vi.fn(async () => {
+      throw new Error("should not submit");
+    });
+    const host: LocationHost = {
+      addProject,
+      cloneProject: vi.fn(async () => {
+        throw new Error("unused");
+      }),
+      createDirectory: vi.fn(async () => {
+        throw new Error("unused");
+      }),
+      setWorktreeBaseBranch: vi.fn(async () => {}),
+      suggestBranches: vi.fn(async () => []),
+      suggestDirectories: vi.fn(async () => [
+        "/home/dev/Developer/alpha",
+        "/home/dev/Developer/beta",
+      ]),
+      inspectPath: vi.fn(
+        (path: string) =>
+          new Promise<Awaited<ReturnType<LocationHost["inspectPath"]>>>((resolve) => {
+            probeResolvers.set(path, resolve);
+          }),
+      ),
+      searchRepositories: vi.fn(async () => []),
+    };
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    dispose = createRoot((rootDispose) => {
+      const flow = createLocationFlow({
+        host,
+        catalog: () => buildNewThreadCatalog([], [], []),
+        location: () => null,
+        chosenLocation: () => null,
+        worktreeOptions: () => null,
+        connected: () => true,
+        isOpen: () => true,
+        onSelect: () => {},
+        onDone: () => {},
+      });
+      flow.openAdd();
+      const unmount = render(() => <LocationFormView flow={flow} />, container);
+      return () => {
+        unmount();
+        rootDispose();
+      };
+    });
+
+    const input = container.querySelector<HTMLInputElement>('input[data-field="path"]')!;
+    input.focus();
+    input.value = "~/Developer";
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+
+    await vi.waitFor(() => expect(container.querySelectorAll('[role="option"]')).toHaveLength(2));
+    const optionsBefore = [...container.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+    expect(optionsBefore.map((el) => el.textContent?.trim())).toEqual([
+      "~/Developer/alpha",
+      "~/Developer/beta",
+    ]);
+
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    expect(input.getAttribute("aria-activedescendant")).toBe(optionsBefore[1]?.id);
+
+    await vi.waitFor(() => expect(probeResolvers.has("~/Developer")).toBe(true));
+    probeResolvers.get("~/Developer")!({
+      path: "~/Developer",
+      exists: true,
+      isDirectory: true,
+      isGit: false,
+      branch: null,
+      repoRoot: null,
+    });
+
+    await vi.waitFor(() => expect(container.querySelectorAll('[role="option"]')).toHaveLength(3));
+    const optionsAfter = [...container.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+    expect(optionsAfter[0]).toBe(optionsBefore[0]);
+    expect(optionsAfter[1]).toBe(optionsBefore[1]);
+    expect(optionsAfter[2]?.textContent?.trim()).toMatch(/^Add “Developer”/);
+    expect(input.getAttribute("aria-activedescendant")).toBe(optionsAfter[1]?.id);
+
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    input.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+    expect(input.value).toBe("/home/dev/Developer/beta");
+    expect(addProject).not.toHaveBeenCalled();
+
+    probeResolvers.delete("~/Developer");
+    input.value = "~/Developer";
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await vi.waitFor(() => expect(probeResolvers.has("~/Developer")).toBe(true));
+    probeResolvers.get("~/Developer")!({
+      path: "~/Developer",
+      exists: true,
+      isDirectory: true,
+      isGit: false,
+      branch: null,
+      repoRoot: null,
+    });
+    await vi.waitFor(() => expect(container.querySelectorAll('[role="option"]')).toHaveLength(3));
+    container.querySelectorAll<HTMLButtonElement>('[role="option"]')[0]!.click();
+    expect(input.value).toBe("/home/dev/Developer/alpha");
+    expect(addProject).not.toHaveBeenCalled();
+  });
 });

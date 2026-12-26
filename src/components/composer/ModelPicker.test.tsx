@@ -224,4 +224,53 @@ describe("ModelPicker contract", () => {
     });
     expect(document.querySelector("[data-account-tag]")).toBeNull();
   });
+
+  it("pins profile chrome and profile order while open across live profile updates", () => {
+    const [profiles, setProfiles] = createSignal([
+      { id: "p1", name: "Fast", provider: "claude", model: "sonnet", effort: null, mode: null },
+      { id: "p2", name: "Deep", provider: "claude", model: "opus", effort: null, mode: null },
+    ]);
+    mount({
+      get profiles() {
+        return profiles();
+      },
+    });
+
+    const profileNames = () =>
+      [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')].map((el) =>
+        el.querySelector("[class*='profileName']")?.textContent?.trim(),
+      );
+
+    expect(profileNames()).toEqual(["Fast", "Deep"]);
+    expect(
+      document.querySelector('[role="tablist"][aria-label="Model picker view"]'),
+    ).not.toBeNull();
+
+    setProfiles([
+      { id: "p3", name: "New", provider: "claude", model: "haiku", effort: null, mode: null },
+      {
+        id: "p2",
+        name: "Deep Renamed",
+        provider: "claude",
+        model: "opus",
+        effort: null,
+        mode: null,
+      },
+      {
+        id: "p1",
+        name: "Fast Renamed",
+        provider: "claude",
+        model: "sonnet",
+        effort: null,
+        mode: null,
+      },
+    ]);
+    expect(profileNames()).toEqual(["Fast Renamed", "Deep Renamed"]);
+
+    setProfiles([]);
+    expect(
+      document.querySelector('[role="tablist"][aria-label="Model picker view"]'),
+    ).not.toBeNull();
+    expect(profileNames()).toEqual(["Fast Renamed", "Deep Renamed"]);
+  });
 });

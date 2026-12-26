@@ -42,8 +42,8 @@ const HARNESS_SUBAGENT_KINDS: Record<string, ThreadStatusKind> = {
   failed: "failed",
 };
 
-export function harnessSubagentKind(status: string): ThreadStatusKind {
-  return HARNESS_SUBAGENT_KINDS[status] ?? "idle";
+export function harnessSubagentKind(status: string, settled = false): ThreadStatusKind {
+  return HARNESS_SUBAGENT_KINDS[settled && status === "running" ? "" : status] ?? "idle";
 }
 
 function harnessSubagentStatusLabel(status: string): string {
@@ -88,6 +88,12 @@ export function selectRunningHarnessSubagents(
   subs: readonly HarnessSubagentInfo[],
 ): HarnessSubagentInfo[] {
   return subs.filter((s) => s.status === "running");
+}
+
+export function settleWaitingThread(node: SidebarNode): SidebarNode {
+  return node.effectiveStatus === "working" || node.effectiveStatus === "waiting"
+    ? { ...node, effectiveStatus: "idle" }
+    : node;
 }
 
 export function applyHarnessSubagentDelta(

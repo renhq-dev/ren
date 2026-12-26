@@ -753,4 +753,137 @@ describe("UsageMenu API key, pin/hide & captions", () => {
       .click();
     expect(remoteOpened).toEqual([{ harnessId: "claude", hostId: "srv_gpu" }]);
   });
+
+  it("keeps card order and section membership pinned while open during streamed updates and renders refresh errors below cards", () => {
+    const claudeInit = report("claude", "Claude", 80);
+    const antigravityPending: UsageReportEntry = {
+      id: "antigravity:1",
+      sourceId: "antigravity",
+      sourceLabel: "Antigravity",
+      account: {},
+      fetchedAt: "2026-12-18T11:00:00Z",
+      report: { status: "not_fetched" },
+    };
+    const codexUnresolved: UsageReportEntry = {
+      id: "codex:__unresolved__",
+      sourceId: "codex",
+      providerId: "codex",
+      sourceLabel: "Codex",
+      account: {},
+      fetchedAt: "2026-12-18T11:00:00Z",
+      defaultEnabled: false,
+      report: { status: "unavailable", problem: { kind: "no_quota", detail: "Sign in" } },
+      unresolved: {
+        tier: "attention",
+        reason: "no_login",
+        title: "No login",
+        shortReason: "No login",
+        detail: "Sign in to Codex.",
+      },
+    };
+    const copilotOptionalPending: UsageReportEntry = {
+      id: "copilot:1",
+      sourceId: "copilot",
+      sourceLabel: "Copilot",
+      account: {},
+      fetchedAt: "2026-12-18T11:00:00Z",
+      defaultEnabled: false,
+      report: { status: "not_fetched" },
+    };
+
+    const [liveReports, setLiveReports] = createSignal<UsageReportEntry[]>([
+      antigravityPending,
+      claudeInit,
+      codexUnresolved,
+      copilotOptionalPending,
+    ]);
+    const [order, setOrder] = createSignal<string[] | undefined>(undefined);
+    const [error, setError] = createSignal<string | null>(null);
+    const host = document.createElement("div");
+    document.body.append(host);
+    disposers.push(
+      render(
+        () => (
+          <UsageMenu
+            reports={liveReports()}
+            antigravityKeyView={null}
+            loaded
+            refreshingAll={false}
+            refreshingIds={new Set()}
+            error={error()}
+            nowMs={Date.parse("2026-12-18T12:00:00Z")}
+            isMobile={false}
+            leftSidebarVisible
+            onEnsureFresh={() => {}}
+            onRefreshAll={() => {}}
+            onRefreshReport={() => {}}
+            pins={undefined}
+            order={order()}
+            hidden={[]}
+            onTogglePin={() => {}}
+            onMoveReport={(id, delta, list) =>
+              setOrder((cur) => moveUsageSource(cur, list, id, delta))
+            }
+            onReorderReport={(id, toIndex, list) =>
+              setOrder((cur) => reorderUsageSource(cur, list, id, toIndex))
+            }
+            onToggleHidden={() => {}}
+          />
+        ),
+        host,
+      ),
+    );
+
+    const trigger = host.querySelector<HTMLButtonElement>("button[aria-haspopup=dialog]")!;
+    const cardIds = () =>
+      [...document.querySelectorAll<HTMLElement>("[role=dialog] section[data-reorder-item]")].map(
+        (el) => el.dataset.reorderItem,
+      );
+
+    trigger.click();
+    expect(cardIds()).toEqual(["claude:1", "antigravity:1"]);
+    expect(document.querySelector('[data-unresolved-footer="single"]')).not.toBeNull();
+
+    setLiveReports([
+      report("antigravity", "Antigravity", 42),
+      {
+        ...claudeInit,
+        unresolved: {
+          tier: "attention",
+          reason: "keychain_error",
+          title: "Auth expired",
+          shortReason: "Auth expired",
+          detail: "Re-authenticate.",
+        },
+      },
+      report("codex", "Codex", 91, { id: "codex:__unresolved__" }),
+      report("copilot", "Copilot", 75, { defaultEnabled: false }),
+    ]);
+    setError("Couldn't refresh usage.");
+
+    expect(cardIds()).toEqual(["claude:1", "antigravity:1"]);
+    const antigravityCard = document.querySelector<HTMLElement>(
+      '[data-reorder-item="antigravity:1"]',
+    )!;
+    expect(antigravityCard.textContent).toContain("42%");
+    const unresolvedFooter = document.querySelector<HTMLElement>(
+      '[data-unresolved-footer="single"]',
+    )!;
+    expect(unresolvedFooter).not.toBeNull();
+    expect(unresolvedFooter.textContent).toContain("Codex");
+
+    const cardsWrap = document.querySelector<HTMLElement>("[role=dialog] [class*='cards']")!;
+    const alert = document.querySelector<HTMLElement>("[role=dialog] [role='alert']")!;
+    expect(
+      cardsWrap.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    edit();
+    btn("Move Antigravity up")!.click();
+    expect(cardIds()).toEqual(["antigravity:1", "claude:1"]);
+
+    trigger.click();
+    trigger.click();
+    expect(cardIds()).toContain("copilot:1");
+  });
 });

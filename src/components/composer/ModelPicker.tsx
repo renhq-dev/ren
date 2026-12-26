@@ -24,6 +24,7 @@ import {
   type Profile,
 } from "../../lib/harnesses/profiles";
 import { createAnchoredPlacer } from "../../lib/interaction/placement";
+import { createOpenSnapshot, createStableOrder } from "../../lib/interaction/stableOrder";
 import { AccountTag } from "../ui/AccountTag";
 import { ModelIcon } from "../ui/ModelIcon";
 import { ModelPickerBody } from "../ui/ModelPickerBody";
@@ -82,8 +83,7 @@ export function ModelPicker(props: ModelPickerProps) {
   const activeHarnessId = () => props.harness;
   const activeModelId = () => props.value;
 
-  const hasProfiles = () => props.profiles.length > 0;
-  const activeView = () => (hasProfiles() ? pickerView() : "models");
+  const liveHasProfiles = () => props.profiles.length > 0;
 
   const tabEntries = createMemo<readonly HarnessCatalogEntry[]>(() => {
     const { entry, harnesses: entries } = props;
@@ -142,8 +142,19 @@ export function ModelPicker(props: ModelPickerProps) {
       tabEntries().some((entry) => entry.models.length > 0) || Boolean(props.entry?.models.length),
   );
 
-  const canOpen = () => hasProfiles() || hasAnyModels() || tabEntries().length > 0 || props.pending;
+  const canOpen = () =>
+    liveHasProfiles() || hasAnyModels() || tabEntries().length > 0 || props.pending;
   const isOpen = () => props.open && canOpen();
+  const hasProfiles = createOpenSnapshot(liveHasProfiles, isOpen);
+  const activeView = () => (hasProfiles() ? pickerView() : "models");
+  const openShowHarnessTabs = createOpenSnapshot(showHarnessTabs, isOpen);
+  const pinnedProfiles = createStableOrder({
+    items: () => props.profiles,
+    key: (profile) => profile.id,
+    when: isOpen,
+    onAdd: "defer",
+    onRemove: "keep",
+  });
 
   createEffect(() => {
     if (props.open && !canOpen()) props.onOpenChange(false);
@@ -271,7 +282,7 @@ export function ModelPicker(props: ModelPickerProps) {
       disabled={props.disabled || !canOpen()}
       open={isOpen()}
       onOpenChange={(open) => {
-        if (open) setPickerView(hasProfiles() ? "profiles" : "models");
+        if (open) setPickerView(liveHasProfiles() ? "profiles" : "models");
         props.onOpenChange(open);
       }}
       triggerRef={(el) => {
@@ -353,7 +364,7 @@ export function ModelPicker(props: ModelPickerProps) {
           when={hasProfiles()}
           fallback={
             <span class={list.heading}>
-              {!showHarnessTabs() && parentHarnessLabel()
+              {!openShowHarnessTabs() && parentHarnessLabel()
                 ? t("composer.model.harnessModel", { harness: parentHarnessLabel() })
                 : t("composer.model.fallback")}
             </span>
@@ -385,7 +396,8 @@ export function ModelPicker(props: ModelPickerProps) {
               alternateAccounts={props.alternateAccounts}
               activeHarnessId={activeHarnessId()}
               activeModelId={activeModelId()}
-              showHarnessTabs={showHarnessTabs()}
+              showHarnessTabs={openShowHarnessTabs()}
+              open={isOpen()}
               listClass={local.fill}
               onSelectModel={(nextHarnessId, modelId) => {
                 props.onOpenChange(false);
@@ -395,7 +407,7 @@ export function ModelPicker(props: ModelPickerProps) {
           }
         >
           <PickerList label={t("composer.model.selectProfile")} class={local.fill}>
-            <Keyed each={props.profiles} by={(p) => p.id}>
+            <Keyed each={pinnedProfiles()} by={(p) => p.id}>
               {(p) => {
                 const targetLabel = () =>
                   formatProfileTarget(p(), props.harnesses, {

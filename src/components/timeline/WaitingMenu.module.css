@@ -15,6 +15,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+.list [data-settled="true"] {
+  color: var(--text-muted);
+  opacity: 0.72;
+}
+
 .commandRow {
   display: flex;
   align-items: center;

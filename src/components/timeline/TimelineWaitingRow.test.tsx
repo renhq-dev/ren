@@ -208,7 +208,7 @@ describe("Timeline waiting row", () => {
     expect(rowButton()).toBeNull();
   });
 
-  it("opens live-updating waiting menu, preserves focus when focused row ends, and switches to dialog role on read-only/stop-error", async () => {
+  it("keeps open WaitingMenu rows and role stable across live updates and supports dialog role when opened with read-only tasks", async () => {
     const qa = child("c1", "qa");
     const docs = child("c22", "docs");
     const t = mount({ children: [qa, docs], bg: [task("b1", "evals")] });
@@ -219,20 +219,25 @@ describe("Timeline waiting row", () => {
       (el) => el.dataset.threadId === "c1",
     )!;
     t.setChildren([qa]);
-    await vi.waitFor(() => expect(menu()!.querySelectorAll("[data-thread-id]")).toHaveLength(1));
-    expect(
-      [...menu()!.querySelectorAll<HTMLElement>("button")].find(
-        (el) => el.dataset.threadId === "c1",
-      ),
-    ).toBe(qaRow);
+    await Promise.resolve();
+    const rowsAfter = [...menu()!.querySelectorAll<HTMLElement>("[data-thread-id]")];
+    expect(rowsAfter.map((el) => el.dataset.threadId)).toEqual(["c1", "c22"]);
+    expect(rowsAfter[0]).toBe(qaRow);
+    expect(must(rowsAfter[1], "settled docs row").dataset.settled).toBe("true");
 
     t.setStopError("Couldn't stop task.");
-    await vi.waitFor(() => expect(menu()?.getAttribute("role")).toBe("dialog"));
+    await Promise.resolve();
+    expect(menu()?.getAttribute("role")).toBe("menu");
     menu()!.querySelector<HTMLButtonElement>("[role='alert'] button")!.click();
-    await vi.waitFor(() => expect(menu()?.getAttribute("role")).toBe("menu"));
+    await Promise.resolve();
+    expect(menu()?.getAttribute("role")).toBe("menu");
 
     t.setChildren([]);
     t.setBg([]);
+    await Promise.resolve();
+    expect(menu()).not.toBeNull();
+    btn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    btn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     await vi.waitFor(() => expect(menu()).toBeNull());
     dispose!();
 
@@ -452,7 +457,7 @@ describe("Timeline waiting row", () => {
     expect(menu()!.getAttribute("data-host-id")).toBe("srv_gpu");
   });
 
-  it("drives WaitingMenu roving tabIndex across menu/dialog role transitions and passes anchor returnFocusEl on ThreadRow peek", async () => {
+  it("keeps WaitingMenu roving tabIndex intact across mid-open stopError and passes anchor returnFocusEl on ThreadRow peek", async () => {
     const mounted = mount({
       children: [child("c1", "qa"), child("c2", "docs")],
       bg: [task("bg1", "build", true)],
@@ -468,11 +473,10 @@ describe("Timeline waiting row", () => {
 
     mounted.setStopError("Couldn't stop");
     await Promise.resolve();
-    expect(menu()!.getAttribute("role")).toBe("dialog");
-    expect(items().every((el) => !el.hasAttribute("tabindex"))).toBe(true);
+    expect(menu()!.getAttribute("role")).toBe("menu");
+    expect(items().map((el) => el.tabIndex)).toEqual([0, -1]);
 
     mounted.setStopError(null);
-    await Promise.resolve();
     await Promise.resolve();
     expect(menu()!.getAttribute("role")).toBe("menu");
     expect(items().map((el) => el.tabIndex)).toEqual([0, -1]);

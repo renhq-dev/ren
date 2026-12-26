@@ -43,6 +43,7 @@ import {
   createRovingFocus,
   MENU_ITEMS,
 } from "../../lib/interaction/rovingFocus";
+import { createOpenSnapshot, createStableOrder } from "../../lib/interaction/stableOrder";
 import { BaseButton } from "../ui/BaseButton";
 import { FolderMenuRows, requestNewFolder } from "../ui/FolderMenuRows";
 import { useArmAnnouncement } from "../ui/ArmedButton";
@@ -99,10 +100,35 @@ export function ThreadActions(props: ThreadActionsProps) {
   const peekClose = createDeferredClose();
   const blink = createMenuSelectionBlink();
   const threadId = createMemo(() => props.thread.id);
-  const pendingState = createMemo(() => props.pendingState);
-  const isPending = createMemo(() => pendingState() !== undefined);
-  const isStarting = createMemo(() => pendingState() === "starting");
-  const isFailedPending = createMemo(() => pendingState() === "failed");
+  const livePendingState = createMemo(() => props.pendingState);
+  const liveIsPending = createMemo(() => livePendingState() !== undefined);
+  const liveIsFailedPending = createMemo(() => livePendingState() === "failed");
+  const liveCanDetach = createMemo(() => canDetachThread(props.thread, liveIsPending()));
+  const menuSnapshot = createOpenSnapshot(
+    () => {
+      const pending = props.pendingState;
+      const isPending = pending !== undefined;
+      return {
+        isPending,
+        isStarting: pending === "starting",
+        isSubagent: Boolean(props.isSubagent),
+        canPeek: Boolean(props.canPeek) && !isPending,
+        canFindInThread: Boolean(props.onFindInThread) && !isPending,
+        canDetach: !isPending && canDetachThread(props.thread, isPending),
+        showArchiveShortcut: Boolean(props.showArchiveShortcut) && !isPending,
+      };
+    },
+    () => true,
+    threadId,
+  );
+  const stableFolders = createStableOrder({
+    items: () => props.sidebarState.folders,
+    key: (folder) => folder.id,
+    when: () => true,
+    resetKey: threadId,
+    onAdd: "defer",
+    onRemove: "keep",
+  });
   let disposed = false;
   let moveToEl: HTMLButtonElement | undefined;
   let mainEl: HTMLDivElement | undefined;
@@ -173,6 +199,10 @@ export function ThreadActions(props: ThreadActionsProps) {
   };
 
   const moveTo = (folderId: string | null) => {
+    if (folderId !== null && !props.sidebarState.folders.some((f) => f.id === folderId)) {
+      props.onClose();
+      return;
+    }
     const key = `folder:${folderId ?? "inbox"}`;
     blink.trigger(
       key,
@@ -184,7 +214,7 @@ export function ThreadActions(props: ThreadActionsProps) {
 
   bindPowerMenuLifecycle({
     threadId,
-    disabled: isPending,
+    disabled: () => menuSnapshot().isPending || liveIsPending(),
     isVisible: () =>
       view() === "main" && !mainEl?.closest('[inert], [data-popover-exiting="true"]'),
     actions: () => props.actions,
@@ -204,15 +234,15 @@ export function ThreadActions(props: ThreadActionsProps) {
     view,
     onConfirm: (action) => {
       if (action === "archive") {
-        if (isFailedPending()) {
+        if (liveIsFailedPending()) {
           props.actions.dismissFailed(props.thread.id);
           props.onClose();
           return;
         }
-        if (!isPending()) void runPower("archive");
+        if (!liveIsPending()) void runPower("archive");
         return;
       }
-      if (isPending()) return;
+      if (liveIsPending()) return;
       setInterrupting(isRunning());
       void runPower("reload").finally(() => setInterrupting(false));
     },
@@ -322,7 +352,7 @@ export function ThreadActions(props: ThreadActionsProps) {
               }}
             >
               <FolderMenuRows
-                folders={props.sidebarState.folders}
+                folders={stableFolders()}
                 currentId={isPinned() ? undefined : (currentFolder()?.id ?? null)}
                 blinkingKey={blink.blinkingKey()}
                 onPick={moveTo}
@@ -346,7 +376,7 @@ export function ThreadActions(props: ThreadActionsProps) {
               aria-label={t("thread.actions.menuLabel")}
               onKeyDown={moveInMenu}
             >
-              <Show when={props.canPeek && !isPending()}>
+              <Show when={menuSnapshot().canPeek}>
                 <BaseButton
                   role="menuitem"
                   class={rows.row}
@@ -370,7 +400,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                 </BaseButton>
                 <div class={rows.divider} role="separator" />
               </Show>
-              <Show when={props.onFindInThread && !isPending()}>
+              <Show when={menuSnapshot().canFindInThread}>
                 <BaseButton
                   role="menuitem"
                   class={rows.row}
@@ -394,7 +424,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                 <div class={rows.divider} role="separator" />
               </Show>
 
-              <Show when={!isPending()}>
+              <Show when={!menuSnapshot().isPending}>
                 <BaseButton role="menuitem" class={rows.row} onClick={rename}>
                   <span class={rows.rowLeft}>
                     <Pencil size={15} strokeWidth={1.85} class={rows.rowIcon ?? ""} />
@@ -403,7 +433,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                 </BaseButton>
               </Show>
 
-              <Show when={!props.isSubagent}>
+              <Show when={!menuSnapshot().isSubagent}>
                 <BaseButton
                   role="menuitem"
                   class={rows.row}
@@ -431,7 +461,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                 </BaseButton>
               </Show>
 
-              <Show when={!isStarting()}>
+              <Show when={!menuSnapshot().isStarting}>
                 <BaseButton
                   role="menuitem"
                   class={rows.row}
@@ -456,7 +486,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                 </BaseButton>
               </Show>
 
-              <Show when={!props.isSubagent}>
+              <Show when={!menuSnapshot().isSubagent}>
                 <BaseButton
                   role="menuitem"
                   ref={(el) => {
@@ -495,7 +525,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                 </BaseButton>
               </Show>
 
-              <Show when={!isPending()}>
+              <Show when={!menuSnapshot().isPending}>
                 <div class={rows.divider} role="separator" />
 
                 <BaseButton
@@ -538,12 +568,14 @@ export function ThreadActions(props: ThreadActionsProps) {
                   </span>
                 </BaseButton>
 
-                <Show when={canDetachThread(props.thread, isPending())}>
+                <Show when={menuSnapshot().canDetach}>
                   <BaseButton
                     role="menuitem"
                     class={`${rows.row} ${styles.powerRow}`}
-                    aria-disabled={powerDisabled() ? "true" : undefined}
-                    onClick={() => void runPower("detach")}
+                    aria-disabled={powerDisabled() || !liveCanDetach() ? "true" : undefined}
+                    onClick={() => {
+                      if (liveCanDetach()) void runPower("detach");
+                    }}
                   >
                     <span class={rows.rowLeft}>
                       {powerIcon("detach", () => (
@@ -555,19 +587,19 @@ export function ThreadActions(props: ThreadActionsProps) {
                 </Show>
               </Show>
 
-              <Show when={!isStarting()}>
+              <Show when={!menuSnapshot().isStarting}>
                 <div class={rows.divider} role="separator" />
 
                 <BaseButton
                   role="menuitem"
                   class={`${rows.row} ${styles.powerRow} ${confirmArchive() ? rows.rowDanger : ""}`}
                   data-arm="archive"
-                  aria-disabled={!isFailedPending() && powerDisabled() ? "true" : undefined}
+                  aria-disabled={!liveIsFailedPending() && powerDisabled() ? "true" : undefined}
                   onKeyDown={(e) => {
                     blockRepeatedEnter(e);
                   }}
                   onClick={() => {
-                    if (!isFailedPending() && powerDisabled()) return;
+                    if (!liveIsFailedPending() && powerDisabled()) return;
                     confirm.press("archive");
                   }}
                   onBlur={confirm.blur}
@@ -586,7 +618,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                         : t("thread.actions.archive")}
                     </span>
                   </span>
-                  <Show when={props.showArchiveShortcut && !isPending() && !confirmArchive()}>
+                  <Show when={menuSnapshot().showArchiveShortcut && !confirmArchive()}>
                     <ShortcutHint
                       variant="caps"
                       keys={shortcutKeysFor("archiveThread")}
@@ -596,7 +628,7 @@ export function ThreadActions(props: ThreadActionsProps) {
                 </BaseButton>
               </Show>
             </div>
-            <Show when={!isPending()}>
+            <Show when={!menuSnapshot().isPending}>
               <ErrorBanner
                 class={styles.powerError}
                 message={powerState()?.error}

@@ -655,7 +655,7 @@ describe("NewThreadLocationBar", () => {
     type(document.querySelector<HTMLInputElement>('[data-field="path"]')!, "/Users/h/project/");
     await vi.waitFor(() => expect(document.querySelectorAll('[role="option"]')).toHaveLength(2));
     expect(fake.inspectPath).toHaveBeenLastCalledWith("/Users/h/project");
-    document.querySelector<HTMLButtonElement>('[role="option"]')!.click();
+    document.querySelector<HTMLButtonElement>('[data-add-directory-option="true"]')!.click();
     await vi.waitFor(() => expect(fake.addProject).toHaveBeenCalledWith("/Users/h/project/"));
     await vi.waitFor(() => expect(onSelectLocation).toHaveBeenCalled());
   });

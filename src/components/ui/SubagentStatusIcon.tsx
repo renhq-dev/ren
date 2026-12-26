@@ -10,10 +10,14 @@ const ICON_CLASSES: Record<string, string | undefined> = {
   completed: styles.iconCompleted,
 };
 
-export function SubagentStatusIcon(props: { status: string }) {
+export function SubagentStatusIcon(props: { status: string; settled?: boolean | undefined }) {
+  const iconClass = () =>
+    props.settled && props.status === "running"
+      ? (styles.iconCompleted ?? "")
+      : (ICON_CLASSES[props.status] ?? "");
   return (
-    <GlyphSlot kind={harnessSubagentKind(props.status)}>
-      <span class={`${styles.icon} ${ICON_CLASSES[props.status] ?? ""}`}>
+    <GlyphSlot kind={harnessSubagentKind(props.status, props.settled)}>
+      <span class={`${styles.icon} ${iconClass()}`}>
         <Workflow size={15} strokeWidth={1.85} />
       </span>
     </GlyphSlot>

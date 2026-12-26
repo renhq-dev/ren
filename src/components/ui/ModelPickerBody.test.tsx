@@ -1,3 +1,4 @@
+import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
@@ -246,5 +247,75 @@ describe("ModelPickerBody", () => {
     search.dispatchEvent(imeEnter);
     expect(imeEnter.defaultPrevented).toBe(false);
     expect(onSelectModel).not.toHaveBeenCalled();
+  });
+
+  it("pins browsedHarness, model buckets, and search bar across live catalog and activeModelId updates while open", () => {
+    const [entries, setEntries] = createSignal<readonly HarnessCatalogEntry[]>([CODEX]);
+    const [activeModelId, setActiveModelId] = createSignal<string | null>("opus");
+    const [showTabs, setShowTabs] = createSignal(false);
+
+    dispose = render(
+      () => (
+        <ModelPickerBody
+          entries={entries()}
+          activeHarnessId="claude"
+          activeModelId={activeModelId()}
+          showHarnessTabs={showTabs()}
+          onSelectModel={() => {}}
+        />
+      ),
+      document.body,
+    );
+
+    const primaryLabels = () =>
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          '[role="listbox"][aria-label="Select model"] [role="option"]',
+        ),
+      ].map((el) => el.textContent);
+
+    expect(primaryLabels()).toEqual(["GPT-5"]);
+
+    setEntries([CODEX, CLAUDE]);
+    setShowTabs(true);
+    expect(primaryLabels()).toEqual(["GPT-5"]);
+    expect(document.querySelector('[role="tablist"][aria-label="Select harness"]')).toBeNull();
+
+    dispose();
+    const [claudeEntries, setClaudeEntries] = createSignal<readonly HarnessCatalogEntry[]>([
+      CLAUDE,
+    ]);
+    setActiveModelId("opus");
+    dispose = render(
+      () => (
+        <ModelPickerBody
+          entries={claudeEntries()}
+          activeHarnessId="claude"
+          activeModelId={activeModelId()}
+          showHarnessTabs={false}
+          onSelectModel={() => {}}
+        />
+      ),
+      document.body,
+    );
+
+    expect(primaryLabels()).toEqual(["Opus", "Sonnet"]);
+    expect(document.querySelector('input[type="search"]')).toBeNull();
+
+    setActiveModelId("old-opus");
+    setClaudeEntries([
+      {
+        ...CLAUDE,
+        models: [
+          model("sonnet", "Sonnet Updated"),
+          ...Array.from({ length: 10 }, (_, i) => model(`extra-${i}`, `Extra ${i}`)),
+          model("opus", "Opus Updated"),
+          model("old-opus", "Old Opus", true),
+        ],
+      },
+    ]);
+
+    expect(primaryLabels()).toEqual(["Opus Updated", "Sonnet Updated"]);
+    expect(document.querySelector('input[type="search"]')).toBeNull();
   });
 });

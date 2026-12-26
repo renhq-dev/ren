@@ -11,19 +11,21 @@ import {
   focusFirstAvailable,
   isFocusLost,
 } from "../../lib/interaction/focusHandoff";
-import { bindObserver } from "../../lib/interaction/reactive";
+import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
+import { createOpenSnapshot } from "../../lib/interaction/stableOrder";
 import { createReactiveListDrag } from "../../lib/motion/listDrag";
 import { Keyed } from "../../lib/keyed";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { countUsageReportsBySource } from "../../lib/usage/usageIdentity";
 import {
   defaultUsagePins,
-  filterActiveUsageReports,
+  filterHiddenUsageReports,
   findDefaultClaudeUsageReport,
+  isUsageKeyHidden,
   orderUsageReports,
   selectUnresolvedUsageReports,
 } from "../../lib/usage/usagePrefs";
-import { filterVisibleUsageReports } from "../../lib/usage/usageReconcile";
+import { filterVisibleUsageReports, type UsageReportEntry } from "../../lib/usage/usageReconcile";
 import { resolveUsageDragGhost } from "../../lib/usage/usageView";
 import { Button } from "../ui/Button";
 import { DialogFooter } from "../ui/DialogFooter";
@@ -53,22 +55,108 @@ interface UsageMenuViewProps extends UsageMenuProps {
   onClose: () => void;
 }
 
+function reorderIdList(
+  ids: readonly string[],
+  reportId: string,
+  toIndex: number,
+): readonly string[] {
+  const from = ids.indexOf(reportId);
+  if (from === -1 || ids.length < 2) return ids;
+  const target = Math.max(0, Math.min(ids.length - 1, Math.trunc(toIndex)));
+  if (target === from) return ids;
+  const next = [...ids];
+  next.splice(from, 1);
+  next.splice(target, 0, reportId);
+  return next;
+}
+
 export default function UsageMenuView(props: UsageMenuViewProps) {
   const frames = createAnimationFrames();
   let scrollEl: HTMLDivElement | undefined;
   const [cardsEl, setCardsEl] = createSignal<HTMLDivElement>();
   const flip = createFlipController();
 
-  const visibleReports = createMemo(() =>
+  const isOpen = createMemo(() => props.open);
+  const snapshotReady = createMemo(() => props.loaded || props.reports.length > 0);
+  const freezeOpen = createMemo<boolean>(
+    (prev) => (isOpen() ? prev || snapshotReady() : false),
+    false,
+  );
+  const [manualOrder, setManualOrder] = createKeyedSignal(
+    freezeOpen,
+    () => null as readonly string[] | null,
+  );
+
+  const liveVisibleReports = createMemo(() =>
     orderUsageReports(filterVisibleUsageReports(props.reports), props.order),
   );
-  const visibleReportIds = createMemo(() => visibleReports().map((entry) => entry.id));
-  const unresolvedGroups = createMemo(() =>
+  const liveUnresolvedGroups = createMemo(() =>
     selectUnresolvedUsageReports(props.reports, props.hiddenKeys),
   );
-  const attentionUnresolved = createMemo(() => unresolvedGroups().attention);
-  const attentionAllUnresolved = createMemo(() => unresolvedGroups().attentionAll);
-  const notReportingUnresolved = createMemo(() => unresolvedGroups().notReporting);
+  const openSnapshot = createOpenSnapshot(
+    () => ({
+      visibleIds: liveVisibleReports().map((entry) => entry.id),
+      notReportingIds: liveUnresolvedGroups().notReporting.map((entry) => entry.id),
+      attentionAllIds: liveUnresolvedGroups().attentionAll.map((entry) => entry.id),
+    }),
+    freezeOpen,
+  );
+
+  const trackedEntries = createMemo<{
+    active: boolean;
+    byId: ReadonlyMap<string, UsageReportEntry>;
+    unresolvedById: ReadonlyMap<string, UsageReportEntry>;
+  }>(
+    (prev) => {
+      const active = freezeOpen();
+      const byId = new Map<string, UsageReportEntry>(active && prev.active ? prev.byId : []);
+      const unresolvedById = new Map<string, UsageReportEntry>(
+        active && prev.active ? prev.unresolvedById : [],
+      );
+      for (const entry of props.reports) {
+        byId.set(entry.id, entry);
+        if (entry.unresolved) unresolvedById.set(entry.id, entry);
+      }
+      return { active, byId, unresolvedById };
+    },
+    { active: false, byId: new Map(), unresolvedById: new Map() },
+  );
+
+  const pinnedVisibleIds = createMemo(() => manualOrder() ?? openSnapshot().visibleIds);
+  const visibleReports = createMemo<UsageReportEntry[]>(() => {
+    if (!freezeOpen()) return liveVisibleReports();
+    const byId = trackedEntries().byId;
+    const list: UsageReportEntry[] = [];
+    for (const id of pinnedVisibleIds()) {
+      const entry = byId.get(id);
+      if (entry) list.push(entry);
+    }
+    return list;
+  });
+  const visibleReportIds = createMemo(() => visibleReports().map((entry) => entry.id));
+  const attentionAllUnresolved = createMemo<UsageReportEntry[]>(() => {
+    if (!freezeOpen()) return liveUnresolvedGroups().attentionAll;
+    const byId = trackedEntries().unresolvedById;
+    const list: UsageReportEntry[] = [];
+    for (const id of openSnapshot().attentionAllIds) {
+      const entry = byId.get(id);
+      if (entry) list.push(entry);
+    }
+    return list;
+  });
+  const attentionUnresolved = createMemo(() =>
+    attentionAllUnresolved().filter((entry) => !isUsageKeyHidden(props.hiddenKeys, entry.id)),
+  );
+  const notReportingUnresolved = createMemo<UsageReportEntry[]>(() => {
+    if (!freezeOpen()) return liveUnresolvedGroups().notReporting;
+    const byId = trackedEntries().unresolvedById;
+    const list: UsageReportEntry[] = [];
+    for (const id of openSnapshot().notReportingIds) {
+      const entry = byId.get(id);
+      if (entry) list.push(entry);
+    }
+    return list;
+  });
   const defaultPins = createMemo(() =>
     defaultUsagePins(props.reports, {
       hasAntigravityKey: props.hasAntigravityKey,
@@ -78,7 +166,7 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
     }),
   );
   const activeReports = createMemo(() =>
-    filterActiveUsageReports(visibleReports(), props.hidden, {
+    filterHiddenUsageReports(visibleReports(), props.hidden, {
       hasAntigravityKey: props.hasAntigravityKey,
       hasClaudeKey: props.hasClaudeKey,
       accounts: props.alternateAccounts,
@@ -97,7 +185,6 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
   const sourceCounts = createMemo(() =>
     countUsageReportsBySource(visibleReports(), props.parentHarnessByAccountId),
   );
-  const isOpen = createMemo(() => props.open);
   const canReorder = createMemo(() => visibleReports().length > 1);
   const canEdit = createMemo(
     () => visibleReports().length > 0 || notReportingUnresolved().length > 0,
@@ -120,8 +207,11 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
   );
   const reorderReport = (reportId: string, toIndex: number) => {
     const container = scrollEl;
+    const beforeReports = visibleReports();
     const armed = flip.capture(container);
-    props.onReorderReport?.(reportId, toIndex, visibleReports());
+    const nextIds = reorderIdList(pinnedVisibleIds(), reportId, toIndex);
+    setManualOrder(nextIds);
+    props.onReorderReport?.(reportId, toIndex, beforeReports);
     if (armed) flip.commit(container);
   };
 
@@ -175,8 +265,15 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
 
   const moveReport = (reportId: string, delta: -1 | 1) => {
     const container = scrollEl;
+    const beforeReports = visibleReports();
+    const currentIds = pinnedVisibleIds();
+    const from = currentIds.indexOf(reportId);
+    const target = from + delta;
     const armed = flip.capture(container);
-    props.onMoveReport(reportId, delta, visibleReports());
+    if (from !== -1 && target >= 0 && target < currentIds.length) {
+      setManualOrder(reorderIdList(currentIds, reportId, target));
+    }
+    props.onMoveReport(reportId, delta, beforeReports);
     const moved = container?.querySelector<HTMLElement>(`[${FLIP_KEY}="${CSS.escape(reportId)}"]`);
     if (container && moved && rowLeavesScrollport(container, moved)) {
       flip.cancel();
@@ -250,14 +347,6 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
         }}
         class={styles.scroll}
       >
-        <ErrorBanner
-          message={props.error}
-          action={t("sidebar.actions.retry")}
-          disabled={props.refreshingAll}
-          dismissible
-          onAction={() => void props.onRefreshAll()}
-        />
-
         <Show
           when={hasAnySurface()}
           fallback={
@@ -376,6 +465,14 @@ export default function UsageMenuView(props: UsageMenuViewProps) {
             </Show>
           </Show>
         </Show>
+
+        <ErrorBanner
+          message={props.error}
+          action={t("sidebar.actions.retry")}
+          disabled={props.refreshingAll}
+          dismissible
+          onAction={() => void props.onRefreshAll()}
+        />
       </div>
       <UsageDragGhost
         ghost={dragGhost()}

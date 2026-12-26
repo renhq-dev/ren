@@ -1,5 +1,5 @@
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
-import { createMemo, createSignal, createUniqueId, Show, untrack, type JSX } from "solid-js";
+import { createMemo, createSignal, createUniqueId, Show, type JSX } from "solid-js";
 import {
   getAccountHarnessSpec,
   groupCatalogByParent,
@@ -22,11 +22,13 @@ import {
   type ModelOption,
 } from "../../lib/harnesses/models";
 import { isImeKeyEvent } from "../../lib/interaction/keyGuards";
+import { createKeyedSignal } from "../../lib/interaction/reactive";
 import {
   attachRovingTabIndex,
   createRovingFocus,
   LISTBOX_OPTIONS,
 } from "../../lib/interaction/rovingFocus";
+import { createOpenSnapshot, createStableOrder } from "../../lib/interaction/stableOrder";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { CollapseToggle } from "./CollapseToggle";
 import { Disclosure } from "./Disclosure";
@@ -54,6 +56,7 @@ export interface ModelPickerBodyProps {
   activeHarnessId: string | null;
   activeModelId: string | null;
   showHarnessTabs: boolean;
+  open?: boolean | undefined;
   specialOption?: ModelPickerSpecialOption;
   isModelDisabled?: ((harness: string, modelId: string) => boolean) | undefined;
   onSelectModel: (harnessId: string, modelId: string) => void;
@@ -62,9 +65,8 @@ export interface ModelPickerBodyProps {
 }
 
 export function ModelPickerBody(props: ModelPickerBodyProps) {
-  const [viewedHarness, setViewedHarness] = createSignal<string | null>(
-    untrack(() => props.activeHarnessId),
-  );
+  const isOpen = () => props.open ?? true;
+  const [pickedHarness, setPickedHarness] = createKeyedSignal(isOpen, () => null as string | null);
   const [showLegacy, setShowLegacy] = createSignal(false);
   const [query, setQuery] = createSignal("");
   const pickerUid = createUniqueId();
@@ -81,9 +83,16 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
     () => new Map(props.entries.map((entry) => [entry.provider, entry])),
   );
 
-  const parentGroups = createMemo(() =>
+  const liveParentGroups = createMemo(() =>
     groupCatalogByParent(props.entries, parentHarnessByAccountId(), props.alternateAccounts),
   );
+  const parentGroups = createStableOrder({
+    items: liveParentGroups,
+    key: (group) => group.parentHarnessId,
+    when: isOpen,
+    onAdd: "defer",
+    onRemove: "keep",
+  });
   const parentGroupById = createMemo(
     () => new Map(parentGroups().map((group) => [group.parentHarnessId, group])),
   );
@@ -110,15 +119,17 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
     return clean || null;
   };
 
-  const browsedHarness = createMemo(() => {
+  const initialHarness = createOpenSnapshot(() => {
     const entries = props.entries;
-    if (entries.length === 0) return props.activeHarnessId;
-    const viewed = viewedHarness();
-    if (viewed && entryById().has(viewed)) return viewed;
     const active = props.activeHarnessId;
-    if (active && entryById().has(active)) return active;
+    if (entries.length === 0) return active;
+    if (active && entries.some((entry) => entry.provider === active)) return active;
     return entries[0]?.provider ?? active;
-  });
+  }, isOpen);
+
+  const browsedHarness = createMemo(() => pickedHarness() ?? initialHarness());
+
+  const showHarnessTabs = createOpenSnapshot(() => props.showHarnessTabs, isOpen);
 
   const browsedParent = createMemo(() => resolveParentFor(browsedHarness()));
   const browsedGroup = createMemo(() => {
@@ -145,10 +156,20 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
     })),
   );
 
+  const liveGroupAccounts = createMemo(() => browsedGroup()?.accounts ?? []);
+  const pinnedGroupAccounts = createStableOrder({
+    items: liveGroupAccounts,
+    key: (acct) => acct.harnessId,
+    when: isOpen,
+    resetKey: browsedParent,
+    onAdd: "defer",
+    onRemove: "keep",
+  });
+
   const accountTabs = createMemo((): TabItem<string>[] => {
-    const group = browsedGroup();
-    if (!group || group.accounts.length <= 1) return [];
-    return group.accounts.map((acct) => ({
+    const accounts = pinnedGroupAccounts();
+    if (accounts.length <= 1) return [];
+    return accounts.map((acct) => ({
       id: acct.harnessId,
       label: acct.label,
       dot: acct.harnessId === props.activeHarnessId && acct.harnessId !== browsedHarness(),
@@ -163,30 +184,78 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
       active && group.accounts.some((acct) => acct.harnessId === active)
         ? active
         : (group.accounts[0]?.harnessId ?? nextParent);
-    setViewedHarness(nextHarnessId);
+    setPickedHarness(nextHarnessId);
     setShowLegacy(false);
     setQuery("");
   };
 
   const handleAccountTabChange = (nextHarnessId: string) => {
-    setViewedHarness(nextHarnessId);
+    setPickedHarness(nextHarnessId);
     setShowLegacy(false);
     setQuery("");
   };
 
-  const browsedModels = createMemo<readonly ModelOption[]>(
+  const liveBrowsedModels = createMemo<readonly ModelOption[]>(
     () => entryById().get(browsedHarness() ?? "")?.models ?? [],
   );
+  const modelsFrozen = createMemo<{ key: string | null; frozen: boolean }>(
+    (prev) => {
+      const key = browsedHarness();
+      if (!isOpen()) return { key, frozen: false };
+      const keep = prev.key === key && prev.frozen;
+      return { key, frozen: keep || liveBrowsedModels().length > 0 };
+    },
+    { key: null, frozen: false },
+  );
+  const modelsFreezeActive = () => modelsFrozen().frozen;
+  const browsedModels = createStableOrder({
+    items: liveBrowsedModels,
+    key: (model) => model.id,
+    when: modelsFreezeActive,
+    resetKey: browsedHarness,
+    onAdd: "defer",
+    onRemove: "keep",
+  });
 
-  const showSearch = createMemo(() => browsedModels().length > MODEL_SEARCH_THRESHOLD);
+  const showSearch = createOpenSnapshot(
+    () => browsedModels().length > MODEL_SEARCH_THRESHOLD,
+    modelsFreezeActive,
+    browsedHarness,
+  );
   const searching = createMemo(() => showSearch() && query().trim().length > 0);
 
-  const groups = createMemo(() =>
-    splitLegacyModels(
-      browsedModels(),
-      browsedHarness() === props.activeHarnessId ? props.activeModelId : null,
-    ),
+  const pinnedBuckets = createOpenSnapshot(
+    () => {
+      const split = splitLegacyModels(
+        browsedModels(),
+        browsedHarness() === props.activeHarnessId ? props.activeModelId : null,
+      );
+      return {
+        primaryIds: new Set(split.primary.map((model) => model.id)),
+        legacyIds: new Set(split.legacy.map((model) => model.id)),
+      };
+    },
+    modelsFreezeActive,
+    browsedHarness,
   );
+
+  const groups = createMemo(() => {
+    const models = browsedModels();
+    if (!modelsFreezeActive()) {
+      return splitLegacyModels(
+        models,
+        browsedHarness() === props.activeHarnessId ? props.activeModelId : null,
+      );
+    }
+    const { primaryIds, legacyIds } = pinnedBuckets();
+    const primary: ModelOption[] = [];
+    const legacy: ModelOption[] = [];
+    for (const model of models) {
+      if (primaryIds.has(model.id)) primary.push(model);
+      else if (legacyIds.has(model.id)) legacy.push(model);
+    }
+    return { primary, legacy };
+  });
 
   const filteredPrimary = createMemo(() =>
     searching() ? filterModelOptions(groups().primary, query()) : groups().primary,
@@ -197,7 +266,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
 
   const inlineSpecialVisible = createMemo(() => {
     const special = props.specialOption;
-    if (!special || props.showHarnessTabs) return false;
+    if (!special || showHarnessTabs()) return false;
     return !searching() || matchesSpecialOption(special.label, special.detail, query());
   });
 
@@ -352,12 +421,12 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
   const panelId = `${pickerUid}-panel`;
   const panelLabelledBy = () => {
     const parent = browsedParent();
-    return props.showHarnessTabs && parent ? tabId(parent) : undefined;
+    return showHarnessTabs() && parent ? tabId(parent) : undefined;
   };
 
   return (
     <div class={styles.body} onKeyDown={onBodyKeyDown}>
-      <Show when={props.showHarnessTabs && props.specialOption}>
+      <Show when={showHarnessTabs() && props.specialOption}>
         {(special) => (
           <div
             ref={(el) => {
@@ -375,7 +444,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
         )}
       </Show>
 
-      <Show when={props.showHarnessTabs}>
+      <Show when={showHarnessTabs()}>
         <Tabs
           variant="underline"
           stretch
@@ -391,8 +460,8 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
       </Show>
 
       <div
-        id={props.showHarnessTabs ? panelId : undefined}
-        role={props.showHarnessTabs ? "tabpanel" : undefined}
+        id={showHarnessTabs() ? panelId : undefined}
+        role={showHarnessTabs() ? "tabpanel" : undefined}
         aria-labelledby={panelLabelledBy()}
         class={styles.panel}
       >

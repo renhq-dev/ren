@@ -62,6 +62,7 @@ interface ThreadRowProps {
   disabled?: boolean | undefined;
   hostLabel?: string | null;
   age?: string | null | undefined;
+  settled?: boolean;
   depth?: number;
   active?: boolean;
   role?: RowRole;
@@ -83,6 +84,7 @@ export function ThreadRow(props: ThreadRowProps) {
       class={`${styles.navRow} ${inkClass(props.node.effectiveStatus)} ${props.active ? styles.navRowActive : ""}`}
       style={clampedDepth() > 0 ? { "--tree-depth": String(clampedDepth()) } : undefined}
       aria-current={props.active ? "page" : undefined}
+      data-settled={props.settled ? "true" : undefined}
       data-tooltip={threadDisplayName(props.node.thread)}
       data-tooltip-detail={props.quiet ? t("rightSidebar.activity.noUpdatesDetail") : undefined}
       data-tooltip-overflow={props.quiet ? undefined : "true"}
@@ -124,24 +126,29 @@ export function ThreadRow(props: ThreadRowProps) {
           {(host) => <AccountTag label={host()} class={styles.navHostTag} />}
         </Show>
         <Show
-          when={props.age && props.node.effectiveStatus !== "needs_input" ? props.age : null}
-          fallback={
-            <Show when={activeStatusLabel(props.node.effectiveStatus)}>
-              {(label) => (
-                <span
-                  class={`${rows.rowMetaText} ${props.node.effectiveStatus === "needs_input" ? styles.navMetaWarn : ""}`}
-                >
-                  {label()}
-                </span>
-              )}
-            </Show>
-          }
+          when={!props.settled}
+          fallback={<span class={rows.rowMetaText}>{t("timeline.waiting.status.finished")}</span>}
         >
-          {(age) => (
-            <span class={rows.rowMetaText} data-waiting-age="">
-              {age()}
-            </span>
-          )}
+          <Show
+            when={props.age && props.node.effectiveStatus !== "needs_input" ? props.age : null}
+            fallback={
+              <Show when={activeStatusLabel(props.node.effectiveStatus)}>
+                {(label) => (
+                  <span
+                    class={`${rows.rowMetaText} ${props.node.effectiveStatus === "needs_input" ? styles.navMetaWarn : ""}`}
+                  >
+                    {label()}
+                  </span>
+                )}
+              </Show>
+            }
+          >
+            {(age) => (
+              <span class={rows.rowMetaText} data-waiting-age="">
+                {age()}
+              </span>
+            )}
+          </Show>
         </Show>
       </span>
     </BaseButton>
@@ -198,6 +205,7 @@ interface HarnessSubagentRowProps {
   catalog?: readonly HarnessCatalogEntry[];
   parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
   age?: string | null;
+  settled?: boolean;
   depth?: number;
   role?: RowRole;
   onOpen: (
@@ -220,16 +228,19 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
       props.parentHarnessByAccountId,
     ),
   );
-  const metaLabel = createMemo(
-    () => modelLabel() ?? activeHarnessSubagentLabel(props.subagent.status),
+  const metaLabel = createMemo(() =>
+    props.settled
+      ? t("timeline.waiting.status.finished")
+      : (modelLabel() ?? activeHarnessSubagentLabel(props.subagent.status)),
   );
   const subtitle = createMemo(() => props.subagent.subtitle?.trim() || "");
   return (
     <BaseButton
       role={props.role}
-      class={`${styles.navRow} ${inkClass(harnessSubagentKind(props.subagent.status))}`}
+      class={`${styles.navRow} ${inkClass(harnessSubagentKind(props.subagent.status, props.settled))}`}
       style={clampedDepth() > 0 ? { "--tree-depth": String(clampedDepth()) } : undefined}
       data-subagent-row="true"
+      data-settled={props.settled ? "true" : undefined}
       data-tooltip={subtitle() || undefined}
       onClick={(e) => {
         if (isKeyboardActivation(e)) open()(subagentId(), e.currentTarget, true, parentThreadId());
@@ -237,7 +248,7 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
       }}
     >
       <span class={rows.rowLeft}>
-        <SubagentStatusIcon status={props.subagent.status} />
+        <SubagentStatusIcon status={props.subagent.status} settled={props.settled} />
         <span
           class={`${rows.rowLabel} ${styles.navLabel}`}
           data-tooltip={props.subagent.title}
@@ -255,7 +266,7 @@ export function HarnessSubagentRow(props: HarnessSubagentRowProps) {
             </span>
           )}
         </Show>
-        <Show when={props.age}>
+        <Show when={!props.settled ? props.age : null}>
           {(age) => (
             <span class={rows.rowMetaText} data-waiting-age="">
               {age()}

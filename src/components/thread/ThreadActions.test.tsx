@@ -367,4 +367,129 @@ describe("ThreadActions Move to", () => {
     expect(alert).not.toBeNull();
     expect(alert.closest('[role="menu"]')).toBeNull();
   });
+
+  it("pins menu structure across starting settle and detach changes, and pins FolderMenuRows order across cross-client folder sync", () => {
+    const [thread, setThread] = createSignal<RenAgent>({
+      id: "t1",
+      status: "initializing",
+    } as RenAgent);
+    const [pendingState, setPendingState] = createSignal<ThreadPendingState | undefined>(
+      "starting",
+    );
+    const [sidebarState, setSidebarState] = createSignal<SidebarState>({
+      ...DEFAULT_SIDEBAR_STATE,
+      folders: [
+        { id: "f1", name: "Work" },
+        { id: "f2", name: "Personal" },
+      ],
+      agentFolders: { t1: "f1" },
+    });
+    const runPower = vi.fn(async () => true);
+    const actions = {
+      moveToFolder,
+      isConnected: () => true,
+      powerState: () => null,
+      registerPowerMenu: () => () => {},
+      clearPowerError: vi.fn(),
+      runPower,
+      dismissFailed: vi.fn(),
+    } as unknown as ThreadActionHandlers;
+
+    dispose = render(
+      () => (
+        <ThreadActions
+          thread={thread()}
+          sidebarState={sidebarState()}
+          pendingState={pendingState()}
+          canPeek
+          onFindInThread={() => {}}
+          actions={actions}
+          onClose={() => {}}
+        />
+      ),
+      root,
+    );
+
+    const menuLabels = () =>
+      [...root.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].map((el) =>
+        el.textContent?.trim(),
+      );
+
+    expect(menuLabels()).toEqual(["Pin", "Move toWork"]);
+    setPendingState(undefined);
+    setThread({
+      id: "t1",
+      status: "idle",
+      labels: { "ren.parent-agent-id": "parent-1" },
+    } as unknown as RenAgent);
+    expect(menuLabels()).toEqual(["Pin", "Move toWork"]);
+
+    button("Move to").click();
+    const folderLabels = () =>
+      [...root.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].map((el) =>
+        el.textContent?.trim(),
+      );
+    expect(folderLabels()).toEqual(["Inbox", "Work", "Personal"]);
+
+    setSidebarState((prev) => ({
+      ...prev,
+      folders: [
+        { id: "f3", name: "Urgent" },
+        { id: "f2", name: "Personal Renamed" },
+        { id: "f1", name: "Work Renamed" },
+      ],
+    }));
+    expect(folderLabels()).toEqual(["Inbox", "Work Renamed", "Personal Renamed"]);
+
+    dispose();
+    const [detachThread, setDetachThread] = createSignal<RenAgent>({
+      id: "t2",
+      status: "idle",
+      labels: { "ren.parent-agent-id": "parent-1" },
+    } as unknown as RenAgent);
+    dispose = render(
+      () => (
+        <ThreadActions
+          thread={detachThread()}
+          sidebarState={sidebarState()}
+          actions={actions}
+          onClose={() => {}}
+        />
+      ),
+      root,
+    );
+    expect(menuLabels()).toContain("Detach");
+    const archiveBefore = button("Archive");
+    setDetachThread({ id: "t2", status: "idle", labels: {} } as unknown as RenAgent);
+    expect(menuLabels()).toContain("Detach");
+    expect(button("Detach").getAttribute("aria-disabled")).toBe("true");
+    expect(button("Archive")).toBe(archiveBefore);
+    button("Detach").click();
+    expect(runPower).not.toHaveBeenCalled();
+
+    dispose();
+    const [attachThread, setAttachThread] = createSignal<RenAgent>({
+      id: "t3",
+      status: "idle",
+      labels: {},
+    } as unknown as RenAgent);
+    dispose = render(
+      () => (
+        <ThreadActions
+          thread={attachThread()}
+          sidebarState={sidebarState()}
+          actions={actions}
+          onClose={() => {}}
+        />
+      ),
+      root,
+    );
+    expect(menuLabels()).not.toContain("Detach");
+    setAttachThread({
+      id: "t3",
+      status: "idle",
+      labels: { "ren.parent-agent-id": "parent-1" },
+    } as unknown as RenAgent);
+    expect(menuLabels()).not.toContain("Detach");
+  });
 });

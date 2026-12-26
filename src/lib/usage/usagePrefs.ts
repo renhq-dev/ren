@@ -382,13 +382,12 @@ export function resolveApiKeyReportIdSet(
   return new Set(targets.flatMap((target) => target.reportIds));
 }
 
-export function filterActiveUsageReports(
-  reports: readonly UsageReportEntry[],
+export function filterHiddenUsageReports(
+  visible: readonly UsageReportEntry[],
   hidden?: readonly string[],
   options: UsageApiKeyOptions = {},
 ): UsageReportEntry[] {
-  const visible = filterVisibleUsageReports(reports);
-  if (!hidden || hidden.length === 0) return visible;
+  if (!hidden || hidden.length === 0) return [...visible];
   const hiddenSet = new Set(hidden);
   const active: UsageReportEntry[] = [];
   const apiKeyIds = resolveApiKeyReportIdSet(visible, options);
@@ -429,6 +428,14 @@ export function filterActiveUsageReports(
   }
 
   return active;
+}
+
+export function filterActiveUsageReports(
+  reports: readonly UsageReportEntry[],
+  hidden?: readonly string[],
+  options: UsageApiKeyOptions = {},
+): UsageReportEntry[] {
+  return filterHiddenUsageReports(filterVisibleUsageReports(reports), hidden, options);
 }
 
 export interface ValidUsageWindow {

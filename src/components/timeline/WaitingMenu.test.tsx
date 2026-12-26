@@ -1,0 +1,314 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { must } from "../../test/assert";
+import {
+  resolveWaitingActivity,
+  type RunningTurnCommand,
+  type WaitingTargets,
+} from "../../lib/threads/activeWork";
+import type { HarnessSubagentInfo } from "../../lib/daemon/daemon";
+import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
+import { prWatchWorkItemId, type PrWatchRow } from "../../lib/prWatch/prWatchDetails";
+import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
+import type { SidebarNode } from "../../lib/sidebar/sidebar";
+import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
+import { stubMatchMedia } from "../../test/domStubs";
+import { TurnStatusRow } from "./StatusRow";
+import WaitingMenu from "./WaitingMenu";
+
+let host: HTMLDivElement;
+let dispose: (() => void) | null = null;
+
+beforeEach(() => {
+  stubMatchMedia();
+  vi.stubGlobal("CSS", { escape: (v: string) => v, supports: () => false });
+  host = document.createElement("div");
+  document.body.append(host);
+});
+
+afterEach(() => {
+  dispose?.();
+  dispose = null;
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
+
+const makeChild = (
+  id: string,
+  title: string,
+  status: SidebarNode["effectiveStatus"] = "working",
+): SidebarNode => ({
+  thread: {
+    id,
+    title,
+    provider: "codex",
+    model: "gpt-6.3-astra",
+    createdAt: "2026-12-19T09:00:00.000Z",
+    activeTurn: status === "working" ? { startedAt: "2026-12-19T09:00:00.000Z" } : undefined,
+  } as RenAgent,
+  location: null,
+  parentId: "p",
+  contextLabel: null,
+  ownStatus: status,
+  effectiveStatus: status,
+  latestActivityAt: "2026-12-19T09:00:00.000Z",
+  children: [],
+});
+
+const makeTask = (id: string, description: string, canStop = true): RenAgentBackgroundWorkItem => ({
+  id,
+  kind: "shell",
+  description,
+  startedAt: "2026-12-19T09:00:00.000Z",
+  canStop,
+});
+
+const makePr = (number: number, title: string, rank: number, word = "In review"): PrWatchRow => ({
+  key: `acme/app#${number}`,
+  watchId: `pw_${number}`,
+  pr: `https://github.com/acme/app/pull/${number}`,
+  url: `https://github.com/acme/app/pull/${number}`,
+  repo: "acme/app",
+  number,
+  title,
+  glyph: "open",
+  word,
+  danger: false,
+  rank,
+  summary: [],
+});
+
+describe("WaitingMenu stability", () => {
+  it("freezes row order, holds finished rows in place without shifting targets, and locks popupRole while open", async () => {
+    const anchor = document.createElement("button");
+    host.append(anchor);
+    const [open, setOpen] = createSignal(true);
+    const [subagents, setSubagents] = createSignal<SidebarNode[]>([
+      makeChild("c1", "First worker"),
+      makeChild("c2", "Second worker"),
+    ]);
+    const initialHarness: HarnessSubagentInfo = {
+      id: "h1",
+      provider: "claude",
+      model: null,
+      title: "Code scan",
+      subtitle: null,
+      status: "running",
+      cwd: null,
+      createdAt: "2026-12-19T09:00:00.000Z",
+    };
+    const [harness, setHarness] = createSignal<HarnessSubagentInfo[]>([initialHarness]);
+    const pr1 = makePr(101, "Alpha PR", 5, "In review");
+    const pr2 = makePr(102, "Beta PR", 6, "Checks running");
+    const [prRows, setPrRows] = createSignal<PrWatchRow[]>([pr1, pr2]);
+    const [bgItems, setBgItems] = createSignal<RenAgentBackgroundWorkItem[]>([
+      makeTask("bg1", "Build bundle"),
+      {
+        id: prWatchWorkItemId(pr1),
+        kind: "monitor",
+        description: "Watch #101",
+        startedAt: "2026-12-19T09:00:00.000Z",
+        canStop: true,
+      },
+      {
+        id: prWatchWorkItemId(pr2),
+        kind: "monitor",
+        description: "Watch #102",
+        startedAt: "2026-12-19T09:00:00.000Z",
+        canStop: true,
+      },
+    ]);
+    const initialCommands: RunningTurnCommand[] = [
+      { key: "cmd1", command: "pnpm test", rawCommand: "pnpm test", startedAtMs: 1_000 },
+    ];
+    const [targets, setTargets] = createSignal<WaitingTargets>({
+      threadIds: ["c1", "c2"],
+      harnessSubagentIds: ["h1"],
+      bgItemIds: ["bg1", prWatchWorkItemId(pr1), prWatchWorkItemId(pr2)],
+      commands: initialCommands,
+    });
+    const [stopError, setStopError] = createSignal<string | null>(null);
+    const peek = vi.fn();
+    const openSubagent = vi.fn();
+    const stopWork = vi.fn(async () => {});
+    const stopPr = vi.fn(async () => {});
+
+    const activity: ThreadActivityStore = {
+      subagents,
+      subagentHostLabel: () => null,
+      waitingPeers: () => [],
+      subscriptions: () => ({ peers: [], quietSubagentIds: new Set<string>() }),
+      harnessSubagents: harness,
+      runningHarnessSubagents: harness,
+      bgItems,
+      bgKnown: () => true,
+      stoppingIds: () => ({}),
+      stopWork,
+      stopError,
+      clearStopError: () => setStopError(null),
+    };
+    const prStore = {
+      watchedPrs: (threadId: string) => (threadId === "p" ? prRows() : []),
+      stop: stopPr,
+    } as unknown as PrWatchStore;
+
+    dispose = render(
+      () => (
+        <PrWatchContext.Provider value={() => prStore}>
+          <WaitingMenu
+            open={open()}
+            anchor={() => anchor}
+            targets={targets()}
+            activity={activity}
+            threadId="p"
+            onPeek={peek}
+            onOpenSubagent={openSubagent}
+            onClose={() => setOpen(false)}
+          />
+        </PrWatchContext.Provider>
+      ),
+      host,
+    );
+
+    const menu = () => document.querySelector<HTMLElement>("[data-waiting-menu]")!;
+    await vi.waitFor(() => expect(menu().querySelectorAll("[data-pr-watch-row]")).toHaveLength(2));
+    expect(
+      [...menu().querySelectorAll<HTMLElement>("[data-thread-id]")].map(
+        (el) => el.dataset.threadId,
+      ),
+    ).toEqual(["c1", "c2"]);
+    expect(
+      [...menu().querySelectorAll<HTMLElement>("[data-pr-watch-row]")].map(
+        (el) => el.dataset.prWatchRow,
+      ),
+    ).toEqual(["acme/app#101", "acme/app#102"]);
+
+    const updatedPr2 = makePr(102, "Beta PR", 0, "Checks failed");
+    setSubagents([
+      makeChild("c0", "New prepended worker"),
+      makeChild("c1", "First worker", "idle"),
+      makeChild("c2", "Second worker"),
+    ]);
+    setHarness([{ ...initialHarness, status: "completed" }]);
+    setPrRows([updatedPr2]);
+    setBgItems([
+      {
+        id: prWatchWorkItemId(updatedPr2),
+        kind: "monitor",
+        description: "Watch #102",
+        startedAt: "2026-12-19T09:00:00.000Z",
+        canStop: true,
+      },
+    ]);
+    setTargets({
+      threadIds: ["c0", "c2"],
+      harnessSubagentIds: [],
+      bgItemIds: [prWatchWorkItemId(updatedPr2)],
+      commands: [],
+    });
+    setStopError("Couldn't stop task.");
+
+    const threadRows = [...menu().querySelectorAll<HTMLElement>("[data-thread-id]")];
+    expect(threadRows.map((el) => el.dataset.threadId)).toEqual(["c1", "c2"]);
+    expect(must(threadRows[0], "slot 1").dataset.settled).toBe("true");
+    expect(must(threadRows[0], "slot 1").textContent).toContain("finished");
+    expect(must(threadRows[1], "slot 2").dataset.settled).toBeUndefined();
+
+    const prRowEls = [...menu().querySelectorAll<HTMLElement>("[data-pr-watch-row]")];
+    expect(prRowEls.map((el) => el.dataset.prWatchRow)).toEqual(["acme/app#101", "acme/app#102"]);
+    expect(must(prRowEls[0], "pr slot 1").textContent).toContain("Completed");
+    expect(
+      must(prRowEls[0], "pr slot 1").querySelector<HTMLButtonElement>("button[data-arm]")?.disabled,
+    ).toBe(true);
+    expect(must(prRowEls[1], "pr slot 2").textContent).toContain("Checks failed");
+
+    const settledBgStop = menu().querySelector<HTMLButtonElement>('button[data-arm*="bg1"]')!;
+    expect(settledBgStop.disabled).toBe(true);
+    settledBgStop.click();
+    settledBgStop.click();
+    expect(stopWork).not.toHaveBeenCalled();
+
+    const settledCmd = menu().querySelector<HTMLElement>("[data-waiting-command]")!;
+    expect(settledCmd.dataset.settled).toBe("true");
+    expect(settledCmd.textContent).toContain("finished");
+
+    must(threadRows[1], "slot 2").dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+    );
+    expect(peek).toHaveBeenCalledExactlyOnceWith("c2", anchor);
+  });
+
+  it("keeps popupRole locked to menu on mid-open stopError, keeps TurnStatusRow open when items drop to 0, and honors menu press when items drop 2->1", async () => {
+    const [children, setChildren] = createSignal<SidebarNode[]>([
+      makeChild("c1", "Alpha"),
+      makeChild("c2", "Beta"),
+    ]);
+    const [bg, setBg] = createSignal<RenAgentBackgroundWorkItem[]>([makeTask("b1", "build")]);
+    const [stopError, setStopError] = createSignal<string | null>(null);
+    const peek = vi.fn();
+    const openSubagent = vi.fn();
+
+    const peers = () =>
+      children().map((n) => ({ threadId: n.thread.id, name: n.thread.title ?? "", node: n }));
+    const activity: ThreadActivityStore = {
+      subagents: children,
+      subagentHostLabel: () => null,
+      waitingPeers: peers,
+      subscriptions: () => ({ peers: [], quietSubagentIds: new Set<string>() }),
+      harnessSubagents: () => [],
+      runningHarnessSubagents: () => [],
+      bgItems: bg,
+      bgKnown: () => true,
+      stoppingIds: () => ({}),
+      stopWork: vi.fn(async () => {}),
+      stopError,
+      clearStopError: () => setStopError(null),
+    };
+    const parentNode = (): SidebarNode => ({
+      ...makeChild("p", "parent", "waiting"),
+      parentId: null,
+      children: children(),
+    });
+
+    dispose = render(
+      () => (
+        <TurnStatusRow
+          label="Waiting…"
+          resetKey="p"
+          waiting={resolveWaitingActivity(parentNode(), [], bg(), peers())}
+          waitingActions={{ activity, threadId: "p", peek, openSubagent }}
+        />
+      ),
+      host,
+    );
+
+    const pill = () => host.querySelector<HTMLElement>('[role="button"]')!;
+    const menu = () => document.querySelector<HTMLElement>("[data-waiting-menu]");
+
+    pill().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    setBg([]);
+    setChildren([makeChild("c2", "Beta")]);
+    pill().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    await vi.waitFor(() => expect(menu()).not.toBeNull());
+    expect(peek).not.toHaveBeenCalled();
+    expect(menu()!.getAttribute("role")).toBe("menu");
+
+    setStopError("Couldn't stop task.");
+    await Promise.resolve();
+    expect(menu()!.getAttribute("role")).toBe("menu");
+
+    setChildren([]);
+    await Promise.resolve();
+    expect(menu()).not.toBeNull();
+    expect(menu()!.querySelector<HTMLElement>('[data-thread-id="c2"]')?.dataset.settled).toBe(
+      "true",
+    );
+
+    pill().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    pill().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    await vi.waitFor(() => expect(menu()).toBeNull());
+  });
+});

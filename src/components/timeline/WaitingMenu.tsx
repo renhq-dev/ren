@@ -12,6 +12,7 @@ import {
 import SquareTerminal from "lucide-solid/icons/square-terminal";
 import {
   selectWaitingThreads,
+  settleWaitingThread,
   waitingPopupRole,
   type RunningTurnCommand,
   type WaitingTargets,
@@ -35,6 +36,7 @@ import {
   createRovingFocus,
   MENU_ITEMS,
 } from "../../lib/interaction/rovingFocus";
+import { createOpenSnapshot, createStableOrder } from "../../lib/interaction/stableOrder";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { threadLinkIntent } from "../../lib/threads/threadLinks";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
@@ -97,15 +99,62 @@ export default function WaitingMenu(props: WaitingMenuProps) {
   const peek = createMemo(() => props.onPeek);
   const openSubagent = createMemo(() => props.onOpenSubagent);
   const anchor = createMemo(() => props.anchor);
+  const isOpen = () => props.open;
+  const sessionKey = () => props.threadId;
   const threadIds = createMemo(() => new Set(props.targets.threadIds));
   const harnessIds = createMemo(() => new Set(props.targets.harnessSubagentIds));
   const bgIds = createMemo(() => new Set(props.targets.bgItemIds));
-  const threads = createMemo(() =>
+  const allKnownThreads = createMemo(() => {
+    const map = new Map<string, ReturnType<typeof selectWaitingThreads>[number]>();
+    for (const node of props.activity.subagents()) map.set(node.thread.id, node);
+    for (const peer of props.activity.waitingPeers()) {
+      if (peer.node) map.set(peer.node.thread.id, peer.node);
+    }
+    return map;
+  });
+  const liveThreads = createMemo(() =>
     selectWaitingThreads(props.activity.subagents(), props.activity.waitingPeers(), threadIds()),
   );
-  const harness = createMemo(() =>
+  const liveThreadIds = createMemo(() => new Set(liveThreads().map((n) => n.thread.id)));
+  const pinnedThreads = createStableOrder({
+    items: liveThreads,
+    key: (n) => n.thread.id,
+    when: isOpen,
+    resetKey: sessionKey,
+    onAdd: "defer",
+    onRemove: "keep",
+  });
+  const threads = createMemo(() => {
+    const live = liveThreadIds();
+    const knownMap = allKnownThreads();
+    return pinnedThreads().map((n) => {
+      if (!isOpen() || live.has(n.thread.id)) return n;
+      return settleWaitingThread(knownMap.get(n.thread.id) ?? n);
+    });
+  });
+  const allKnownHarness = createMemo(
+    () => new Map(props.activity.harnessSubagents().map((s) => [s.id, s])),
+  );
+  const liveHarness = createMemo(() =>
     props.activity.harnessSubagents().filter((s) => harnessIds().has(s.id)),
   );
+  const liveHarnessIds = createMemo(() => new Set(liveHarness().map((s) => s.id)));
+  const pinnedHarness = createStableOrder({
+    items: liveHarness,
+    key: (s) => s.id,
+    when: isOpen,
+    resetKey: sessionKey,
+    onAdd: "defer",
+    onRemove: "keep",
+  });
+  const harness = createMemo(() => {
+    const live = liveHarnessIds();
+    const knownMap = allKnownHarness();
+    return pinnedHarness().map((s) => {
+      if (!isOpen() || live.has(s.id)) return s;
+      return knownMap.get(s.id) ?? s;
+    });
+  });
   const waitingWork = createMemo(() => props.activity.bgItems().filter((b) => bgIds().has(b.id)));
   const prWatch = useContext(PrWatchContext);
   const invokedSubagents = useContext(InvokedSubagentContext);
@@ -117,17 +166,64 @@ export default function WaitingMenu(props: WaitingMenuProps) {
       ? buildParentHarnessByAccountId(invokedSubagents.alternateAccounts())
       : undefined,
   );
-  const prRows = createMemo(() =>
+  const livePrRows = createMemo(() =>
     props.threadId
       ? (prWatch()?.watchedPrs(props.threadId) ?? []).filter((row) =>
           bgIds().has(prWatchWorkItemId(row)),
         )
       : [],
   );
-  const tasks = createMemo(() => withoutPrWatchWork(waitingWork(), prRows()));
-  const commands = createMemo(() => props.targets.commands ?? []);
+  const livePrKeys = createMemo(() => new Set(livePrRows().map((row) => row.key)));
+  const prRows = createStableOrder({
+    items: livePrRows,
+    key: (row) => row.key,
+    when: isOpen,
+    resetKey: sessionKey,
+    onAdd: "defer",
+    onRemove: "keep",
+  });
+  const settledPrKeys = createMemo(() => {
+    if (!isOpen()) return new Set<string>();
+    const live = livePrKeys();
+    return new Set(
+      prRows()
+        .filter((row) => !live.has(row.key))
+        .map((row) => row.key),
+    );
+  });
+  const liveTasks = createMemo(() => withoutPrWatchWork(waitingWork(), livePrRows()));
+  const liveTaskIds = createMemo(() => new Set(liveTasks().map((item) => item.id)));
+  const tasks = createStableOrder({
+    items: liveTasks,
+    key: (item) => item.id,
+    when: isOpen,
+    resetKey: sessionKey,
+    onAdd: "defer",
+    onRemove: "keep",
+  });
+  const settledTaskIds = createMemo(() => {
+    if (!isOpen()) return new Set<string>();
+    const live = liveTaskIds();
+    return new Set(
+      tasks()
+        .filter((item) => !live.has(item.id))
+        .map((item) => item.id),
+    );
+  });
+  const liveCommands = createMemo(() => props.targets.commands ?? []);
+  const liveCommandKeys = createMemo(() => new Set(liveCommands().map((c) => c.key)));
+  const commands = createStableOrder({
+    items: liveCommands,
+    key: (c) => c.key,
+    when: isOpen,
+    resetKey: sessionKey,
+    onAdd: "defer",
+    onRemove: "keep",
+  });
   const hasTimedRows = createMemo(
-    () => props.open && (commands().length > 0 || threads().length > 0 || harness().length > 0),
+    () =>
+      props.open &&
+      (liveCommands().length > 0 || liveThreads().length > 0 || liveHarness().length > 0),
   );
   const [nowMs, setNowMs] = createSignal(Date.now());
   createInterval(() => setNowMs(Date.now()), 1000, { when: hasTimedRows, immediate: true });
@@ -138,14 +234,15 @@ export default function WaitingMenu(props: WaitingMenuProps) {
   };
   const hostId = createMemo(() => hostIdFromKey(props.threadId));
   const hasThreads = createMemo(() => threads().length + harness().length > 0);
-  const popupRole = createMemo(() =>
+  const livePopupRole = createMemo(() =>
     waitingPopupRole({
-      hasThreads: hasThreads(),
+      hasThreads: liveThreads().length + liveHarness().length > 0,
       tasks: waitingWork(),
-      commands: commands(),
+      commands: liveCommands(),
       stopError: props.activity.stopError(),
     }),
   );
+  const popupRole = createOpenSnapshot(livePopupRole, isOpen, sessionKey);
   const asMenu = () => popupRole() === "menu";
 
   const focusPopupTarget = () => {
@@ -228,43 +325,51 @@ export default function WaitingMenu(props: WaitingMenuProps) {
           }}
         >
           <Keyed each={threads()} by={(n) => n.thread.id}>
-            {(n) => (
-              <ThreadRow
-                node={n()}
-                age={formatAge(n().thread.activeTurn?.startedAt)}
-                role={asMenu() ? "menuitem" : undefined}
-                onPick={(e) => {
-                  const returnFocusEl = anchor()();
-                  const openPeek = peek();
-                  if (openPeek && threadLinkIntent(e) === "peek") {
-                    e.preventDefault();
-                    const byKeyboard = isKeyboardActivation(e);
+            {(n) => {
+              const settled = () => isOpen() && !liveThreadIds().has(n().thread.id);
+              return (
+                <ThreadRow
+                  node={n()}
+                  age={settled() ? null : formatAge(n().thread.activeTurn?.startedAt)}
+                  settled={settled()}
+                  role={asMenu() ? "menuitem" : undefined}
+                  onPick={(e) => {
+                    const returnFocusEl = anchor()();
+                    const openPeek = peek();
+                    if (openPeek && threadLinkIntent(e) === "peek") {
+                      e.preventDefault();
+                      const byKeyboard = isKeyboardActivation(e);
+                      close()();
+                      if (byKeyboard) openPeek(n().thread.id, returnFocusEl, true);
+                      else openPeek(n().thread.id, returnFocusEl);
+                      return;
+                    }
                     close()();
-                    if (byKeyboard) openPeek(n().thread.id, returnFocusEl, true);
-                    else openPeek(n().thread.id, returnFocusEl);
-                    return;
-                  }
-                  close()();
-                }}
-              />
-            )}
+                  }}
+                />
+              );
+            }}
           </Keyed>
           <Keyed each={harness()} by={(s) => s.id}>
-            {(s) => (
-              <HarnessSubagentRow
-                subagent={s()}
-                catalog={subagentCatalog()}
-                parentHarnessByAccountId={subagentParentHarnesses()}
-                age={formatAge(s().createdAt)}
-                role={asMenu() ? "menuitem" : undefined}
-                onOpen={(id, _row, byKeyboard) => {
-                  const returnFocusEl = anchor()();
-                  close()();
-                  if (byKeyboard) openSubagent()(id, returnFocusEl, true);
-                  else openSubagent()(id, returnFocusEl);
-                }}
-              />
-            )}
+            {(s) => {
+              const settled = () => isOpen() && !liveHarnessIds().has(s().id);
+              return (
+                <HarnessSubagentRow
+                  subagent={s()}
+                  catalog={subagentCatalog()}
+                  parentHarnessByAccountId={subagentParentHarnesses()}
+                  age={settled() ? null : formatAge(s().createdAt)}
+                  settled={settled()}
+                  role={asMenu() ? "menuitem" : undefined}
+                  onOpen={(id, _row, byKeyboard) => {
+                    const returnFocusEl = anchor()();
+                    close()();
+                    if (byKeyboard) openSubagent()(id, returnFocusEl, true);
+                    else openSubagent()(id, returnFocusEl);
+                  }}
+                />
+              );
+            }}
           </Keyed>
           <Show when={hasThreads() && tasks().length + prRows().length + commands().length > 0}>
             <div class={rows.divider} role="separator" />
@@ -274,18 +379,25 @@ export default function WaitingMenu(props: WaitingMenuProps) {
             activity={props.activity}
             threadId={props.threadId}
             role={asMenu() ? "menuitem" : undefined}
+            endedIds={settledTaskIds()}
           />
           <Show when={prRows().length > 0 && props.threadId}>
             {(threadKey) => (
               <Suspense>
-                <PrWatchBackgroundRows threadKey={threadKey()} rows={prRows()} />
+                <PrWatchBackgroundRows
+                  threadKey={threadKey()}
+                  rows={prRows()}
+                  endedKeys={settledPrKeys()}
+                />
               </Suspense>
             )}
           </Show>
           <Keyed each={commands()} by={(c) => c.key}>
             {(cmd) => {
+              const settled = () => isOpen() && !liveCommandKeys().has(cmd().key);
               const tip = () => conciseCommandTooltip(cmd());
               const age = () => {
+                if (settled()) return t("timeline.waiting.status.finished");
                 const startedAtMs = cmd().startedAtMs;
                 return startedAtMs !== null ? formatElapsedSeconds(nowMs() - startedAtMs) : null;
               };
@@ -294,6 +406,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
                   class={styles.commandRow}
                   role={asMenu() ? "none" : undefined}
                   data-waiting-command=""
+                  data-settled={settled() ? "true" : undefined}
                 >
                   <span class={styles.commandIcon} aria-hidden="true">
                     <SquareTerminal size={14} strokeWidth={1.85} />

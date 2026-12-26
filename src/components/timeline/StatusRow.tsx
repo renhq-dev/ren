@@ -9,6 +9,7 @@ import {
   type JSX,
 } from "solid-js";
 import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
+import { createOpenSnapshot } from "../../lib/interaction/stableOrder";
 import { t } from "../../lib/i18n/runtime";
 import {
   selectWaitingThreads,
@@ -16,6 +17,7 @@ import {
   type WaitingActivity,
   type WaitingTargets,
 } from "../../lib/threads/activeWork";
+import type { WaitingTarget } from "../../lib/timeline/waitingActivity";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import { createPressToggle } from "../../lib/interaction/pressToggle";
 import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/keyGuards";
@@ -147,8 +149,15 @@ interface TurnStatusRowProps {
   arrival?: ArrivalMotion | null;
 }
 
+const EMPTY_WAITING_TARGETS: WaitingTargets = {
+  threadIds: [],
+  harnessSubagentIds: [],
+  bgItemIds: [],
+};
+
 export function TurnStatusRow(props: TurnStatusRowProps) {
   let triggerEl: HTMLElement | undefined;
+  let pressedTarget: WaitingTarget | null = null;
   const [arriving, setArriving] = createSignal(untrack(() => props.arrival ?? null));
   const [menuUsed, setMenuUsed] = createSignal(false);
   const [menuByKeyboard, setMenuByKeyboard] = createSignal(false);
@@ -160,17 +169,16 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
   const waitingTarget = createMemo(() =>
     actions() && !props.promptStatus ? (props.waiting?.target ?? null) : null,
   );
-  const menuResetKey = createMemo(() => (waitingTarget() ? (props.resetKey ?? "") : null));
+  const menuResetKey = createMemo(() => (actions() ? (props.resetKey ?? "") : null));
   const [rawMenuOpen, setMenuOpen] = createKeyedSignal(menuResetKey, () => false);
-  const menuOpen = createMemo(() => Boolean(waitingTarget()) && rawMenuOpen());
+  const menuOpen = createMemo(() => Boolean(actions()) && rawMenuOpen());
   const trigger = createPressToggle(menuOpen);
-  const waitingTargets = createMemo<WaitingTargets | null>(
-    (prev) => props.waiting?.targets ?? prev,
-    null,
+  const waitingTargets = createMemo<WaitingTargets>(
+    () => props.waiting?.targets ?? EMPTY_WAITING_TARGETS,
   );
   const waitingMenuMode = createMemo(() => menuOpen() || waitingTarget()?.kind === "menu");
-  const waitingMenuRole = createMemo<"menu" | "dialog">(() => {
-    const current = menuOpen() ? waitingTargets() : (props.waiting?.targets ?? null);
+  const liveWaitingMenuRole = createMemo<"menu" | "dialog">(() => {
+    const current = props.waiting?.targets ?? null;
     const run = actions();
     if (!current || !run) return "menu";
     const threadIds = new Set(current.threadIds);
@@ -187,7 +195,9 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
       stopError: run.activity.stopError(),
     });
   });
+  const waitingMenuRole = createOpenSnapshot(liveWaitingMenuRole, menuOpen, menuResetKey);
   const waitingTooltip = createMemo(() => {
+    if (menuOpen()) return undefined;
     const current = waitingTarget();
     if (!current || current.kind === "menu" || !current.name) return undefined;
     return current.kind === "thread"
@@ -203,14 +213,17 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
   );
 
   const openWaiting = (e?: MouseEvent) => {
-    const current = waitingTarget();
     const run = actions();
-    if (!current || !run) return;
+    if (!run) return;
     if (trigger.closes(e) || menuOpen()) {
+      pressedTarget = null;
       setMenuOpen(false);
       return;
     }
     const byKeyboard = !e || isKeyboardActivation(e);
+    const current = (!byKeyboard && pressedTarget) || waitingTarget();
+    pressedTarget = null;
+    if (!current) return;
     if (current.kind === "thread") {
       if (byKeyboard) run.peek(current.threadId, true);
       else run.peek(current.threadId);
@@ -218,6 +231,7 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
       if (byKeyboard) run.openSubagent(current.subagentId, triggerEl, true);
       else run.openSubagent(current.subagentId, triggerEl);
     } else {
+      if (!props.waiting?.targets) return;
       setMenuByKeyboard(byKeyboard);
       setMenuUsed(true);
       setMenuOpen(true);
@@ -229,7 +243,7 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
   const tone = () => (props.promptStatus ? "warn" : props.waitingBackground ? "wait" : undefined);
   const shimmer = () => !props.promptStatus && !props.waitingBackground;
   const onClick = createMemo<((e?: MouseEvent) => void) | undefined>(() =>
-    waitingTarget() ? openWaiting : undefined,
+    waitingTarget() || menuOpen() ? openWaiting : undefined,
   );
 
   return (
@@ -249,49 +263,54 @@ export function TurnStatusRow(props: TurnStatusRowProps) {
         resetKey={props.resetKey}
         tooltip={waitingTooltip()}
         expanded={waitingMenuMode() ? menuOpen() : undefined}
-        haspopup={waitingTarget() ? (waitingMenuMode() ? waitingMenuRole() : "dialog") : undefined}
+        haspopup={
+          waitingTarget() || menuOpen()
+            ? waitingMenuMode()
+              ? waitingMenuRole()
+              : "dialog"
+            : undefined
+        }
         buttonRef={(el) => {
           triggerEl = el;
         }}
-        onPointerDown={trigger.press}
+        onPointerDown={() => {
+          trigger.press();
+          pressedTarget = menuOpen() ? null : waitingTarget();
+        }}
         onClick={onClick()}
       />
 
       <Show when={menuUsed() ? actions() : null}>
         {(currentActions) => (
-          <Show when={waitingTargets()}>
-            {(menuTargets) => (
-              <ErrorBoundary
-                fallback={() => {
-                  setMenuOpen(false);
-                  setMenuUsed(false);
-                  return null;
-                }}
-              >
-                <Suspense>
-                  <WaitingMenu
-                    open={menuOpen()}
-                    byKeyboard={menuByKeyboard()}
-                    anchor={() => triggerEl}
-                    targets={menuTargets()}
-                    activity={currentActions().activity}
-                    threadId={currentActions().threadId}
-                    onPeek={(id, el, byKeyboard) =>
-                      byKeyboard || menuByKeyboard()
-                        ? actions()?.peek(id, true, el)
-                        : actions()?.peek(id, false, el)
-                    }
-                    onOpenSubagent={(id, el, byKeyboard) =>
-                      byKeyboard || menuByKeyboard()
-                        ? actions()?.openSubagent(id, el, true)
-                        : actions()?.openSubagent(id, el)
-                    }
-                    onClose={() => setMenuOpen(false)}
-                  />
-                </Suspense>
-              </ErrorBoundary>
-            )}
-          </Show>
+          <ErrorBoundary
+            fallback={() => {
+              setMenuOpen(false);
+              setMenuUsed(false);
+              return null;
+            }}
+          >
+            <Suspense>
+              <WaitingMenu
+                open={menuOpen()}
+                byKeyboard={menuByKeyboard()}
+                anchor={() => triggerEl}
+                targets={waitingTargets()}
+                activity={currentActions().activity}
+                threadId={currentActions().threadId}
+                onPeek={(id, el, byKeyboard) =>
+                  byKeyboard || menuByKeyboard()
+                    ? actions()?.peek(id, true, el)
+                    : actions()?.peek(id, false, el)
+                }
+                onOpenSubagent={(id, el, byKeyboard) =>
+                  byKeyboard || menuByKeyboard()
+                    ? actions()?.openSubagent(id, el, true)
+                    : actions()?.openSubagent(id, el)
+                }
+                onClose={() => setMenuOpen(false)}
+              />
+            </Suspense>
+          </ErrorBoundary>
         )}
       </Show>
     </div>
