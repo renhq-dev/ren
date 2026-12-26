@@ -3,7 +3,7 @@ import { prefersReducedMotion } from "../../lib/platform/media";
 import { createPresenceValue } from "../../lib/motion/presence";
 import { createInterval } from "../../lib/platform/clock";
 import { STATUS_TIMER_EXIT_MS } from "../../lib/timeline/statusRow";
-import { formatElapsedSeconds } from "../../lib/timeline/turns";
+import { formatElapsedSeconds } from "../../lib/timeFormat";
 import styles from "./ElapsedTimer.module.css";
 
 interface ElapsedClockOptions {

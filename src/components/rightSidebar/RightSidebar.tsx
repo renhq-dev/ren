@@ -61,7 +61,7 @@ import { baseName } from "../../lib/git/gitHistory";
 import { isRemoteHostKey, hostIdFromKey, type HostInfo } from "../../lib/daemon/hostRef";
 import { createOfflineRetryClock } from "../../lib/harnesses/hostScope";
 import { describeHostStatus } from "../../lib/daemon/hostsAdmin";
-import { truncateText } from "../../lib/timeline/turns";
+import { truncateText } from "../../lib/timeFormat";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
 import { attachHoverGlide, type HoverGlideHandle } from "../../lib/motion/hoverGlide";

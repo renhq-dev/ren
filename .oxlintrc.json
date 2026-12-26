@@ -745,7 +745,8 @@
     },
     {
       "files": [
-        "src/lib/voice/dictationAudio.ts"
+        "src/lib/voice/dictationAudio.ts",
+        "src/lib/voice/dictationTap.worklet.js"
       ],
       "rules": {
         "unicorn/require-post-message-target-origin": "off"

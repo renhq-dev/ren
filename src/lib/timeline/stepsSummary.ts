@@ -1,7 +1,7 @@
 import { HUNK_HEADER } from "../git/lineDiff";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
-import { readText } from "./daemonTools";
+import { readText } from "./toolMeta";
 import { fileBaseName } from "../links";
 import type { TimelineItem } from "./timeline";
 import { describeStep, stepSlot } from "./toolCalls";

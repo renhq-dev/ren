@@ -91,27 +91,41 @@ describe("audio DSP, encoding, waveform, and availability", () => {
 });
 
 describe("openMicrophone", () => {
+  type TapProcessor = {
+    port: { onmessage?: (e: { data: unknown }) => void; postMessage: (d: unknown) => void };
+    process: (inputs: Float32Array[][]) => boolean;
+  };
+  let tapProcessorClass: (new () => TapProcessor) | null = null;
+
+  async function loadTapProcessor(): Promise<new () => TapProcessor> {
+    if (tapProcessorClass) return tapProcessorClass;
+    const registered: { ctor: (new () => TapProcessor) | null } = { ctor: null };
+    class WorkletProcessor {
+      port = { postMessage: () => {} };
+    }
+    vi.stubGlobal("AudioWorkletProcessor", WorkletProcessor);
+    vi.stubGlobal("registerProcessor", (name: string, ctor: new () => TapProcessor) => {
+      if (name === "ren-dictation-tap") registered.ctor = ctor;
+    });
+    await import("./dictationTap.worklet.js");
+    if (!registered.ctor) throw new Error("tap worklet did not register");
+    tapProcessorClass = registered.ctor;
+    return registered.ctor;
+  }
+
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
   async function openFake({ answersFlush = true } = {}) {
-    let createProcessor!: () => {
-      port: { onmessage?: (e: { data: unknown }) => void; postMessage: (d: unknown) => void };
-      process: (inputs: Float32Array[][]) => boolean;
-    };
-    let processor!: ReturnType<typeof createProcessor>;
-    const module = { source: "" };
+    let createProcessor!: () => TapProcessor;
+    let processor!: TapProcessor;
     const track = { stop: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() };
     const close = vi.fn(async () => {});
     const node = { connect: () => {}, disconnect: () => {} };
     vi.stubGlobal("navigator", {
       mediaDevices: { getUserMedia: async () => ({ getTracks: () => [track] }) },
-    });
-    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
-      void (blob as Blob).text().then((t) => (module.source = t));
-      return "blob:tap";
     });
     vi.stubGlobal(
       "AudioContext",
@@ -119,17 +133,11 @@ describe("openMicrophone", () => {
         sampleRate = 48000;
         destination = node;
         audioWorklet = {
-          addModule: async () => {
-            await flush();
-            class WorkletProcessor {
-              port = { postMessage: () => {} };
-            }
-            new Function("AudioWorkletProcessor", "registerProcessor", module.source)(
-              WorkletProcessor,
-              (_n: string, P: new () => typeof processor) => {
-                createProcessor = () => new P();
-              },
-            );
+          addModule: async (url: string) => {
+            expect(url).toMatch(/dictationTap\.worklet\.js/);
+            expect(url).not.toMatch(/^(?:blob|data):/);
+            const Processor = await loadTapProcessor();
+            createProcessor = () => new Processor();
           },
         };
         resume = async () => {};

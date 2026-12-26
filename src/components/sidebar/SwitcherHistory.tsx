@@ -46,7 +46,7 @@ import {
   type HistoryTab,
   type HistoryView,
 } from "../../lib/sidebar/switcherHistory";
-import { formatRelativeTime } from "../../lib/timeline/turns";
+import { formatRelativeTime } from "../../lib/timeFormat";
 import { AccountTag } from "../ui/AccountTag";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";

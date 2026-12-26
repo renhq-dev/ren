@@ -110,8 +110,6 @@ export interface AppUpdatesStore {
   nativeBusy: Accessor<boolean>;
   nativeFailed: Accessor<boolean>;
   nativeError: Accessor<string | null>;
-  dismissedBundleId: Accessor<string | null>;
-  dismissedReleaseVersion: Accessor<string | null>;
   dismissedNativeVersion: Accessor<string | null>;
   notice: Accessor<AppUpdateNotice | null>;
   checkNow: () => Promise<AppUpdateState>;
@@ -195,12 +193,9 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
   const nativeInstalling = () => nativeChannel().kind === "installing";
   const nativeFailed = () => nativeChannel().kind === "error";
   const nativeError = () => readNativeChannelError(nativeChannel());
-  const dismissedBundleId = () => dismissed().bundleId;
-  const dismissedReleaseVersion = () => dismissed().releaseVersion;
   const dismissedNativeVersion = () => dismissed().nativeVersion;
 
   let releaseSeq = 0;
-  let manualReleaseSeq = 0;
   let manualReleasePending = 0;
   let nativeActionSeq = 0;
   let dismissSeq = 0;
@@ -251,7 +246,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
 
   const requestNativeCheck = async (automatic = false): Promise<NativeUpdateStatus | null> => {
     if (!triggerNativeCheck) return null;
-    dispatchNative({ type: "start-check", automatic });
+    dispatchNative({ type: "start-check" });
     try {
       return await triggerNativeCheck(automatic ? { automatic: true } : undefined).catch((err) => ({
         status: "error" as const,
@@ -279,10 +274,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
   const requestRelease = async (force: boolean): Promise<() => void> => {
     if (!force && manualReleasePending > 0) return () => {};
     const seq = ++releaseSeq;
-    if (force) {
-      manualReleaseSeq = seq;
-      manualReleasePending++;
-    }
+    if (force) manualReleasePending++;
     const release = await (
       force ? fetchRelease(true) : fetchRelease(false, { priority: "low" })
     ).then(
@@ -291,7 +283,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     );
     return () => {
       if (force) manualReleasePending--;
-      if (seq !== releaseSeq || (!force && seq < manualReleaseSeq)) return;
+      if (seq !== releaseSeq) return;
       if (!release.ok) {
         dispatchRelease({ type: "network-error", manual: force });
         return;
@@ -499,8 +491,6 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     nativeBusy,
     nativeFailed,
     nativeError,
-    dismissedBundleId,
-    dismissedReleaseVersion,
     dismissedNativeVersion,
     notice,
     checkNow,

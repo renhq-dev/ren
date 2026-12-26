@@ -125,4 +125,4 @@ Don't reintroduce without new evidence.
 - **`field-sizing: content` on Composer:** no Safari 17 / Firefox 128 support; breaks grid-autogrow precision.
 - **`AbortSignal.any()`:** needs Safari 17.4+, above 17.0 floor.
 - **Native `<dialog>`/`popover`/Anchor Positioning/`<input switch>`:** incomplete on Safari 17.0; loses WAAPI springs, focus, Escape layering.
-- **Strict `script-src` CSP & Trusted Types:** deferred until `VisualDialog` `srcdoc` + `dictationAudio` Worklet refactor.
+- **Strict `script-src` CSP & Trusted Types:** deferred until `VisualDialog` `srcdoc` refactor.

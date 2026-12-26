@@ -27,7 +27,8 @@ import { containsAcrossShadows } from "../../lib/interaction/dialog";
 import {
   bindExitingFocus,
   canAnimate,
-  setGliding,
+  createOverlayMotion,
+  layeredSurfaceLayers,
   WAAPI_SAFETY_EXIT_MS,
 } from "../../lib/interaction/overlayExit";
 import {
@@ -37,13 +38,7 @@ import {
   type PlacementMetrics,
 } from "../../lib/interaction/placement";
 import { createPresenceController, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
-import {
-  createSpringSlot,
-  playOverlaySpring,
-  SPRING_OVERLAY_IN,
-  SPRING_OVERLAY_OUT,
-  type SpringLayer,
-} from "../../lib/motion/spring";
+import { SPRING_OVERLAY_IN, SPRING_OVERLAY_OUT } from "../../lib/motion/spring";
 import { dismissActiveTooltips } from "../../lib/interaction/tooltip";
 import {
   isEditableElement,
@@ -231,24 +226,13 @@ export function Popover<T>(props: PopoverProps<T>) {
   let glassEl: HTMLSpanElement | undefined;
   let bodyEl: HTMLDivElement | undefined;
   let rimEl: HTMLSpanElement | undefined;
-  const popoverMotion = createSpringSlot();
-  let popoverGlidingEls: (HTMLElement | undefined)[] = [];
+  const popoverMotion = createOverlayMotion();
   let hasEntered = false;
   let pendingRestore: (() => void) | null = null;
   let restoreFrame = 0;
   let restoreToken = 0;
   let restoreMode: "frame" | "press" | "now" | "none" = "frame";
   let restoreAfterPress = false;
-
-  const releaseGliding = () => {
-    setGliding(popoverGlidingEls, false);
-    popoverGlidingEls = [];
-  };
-
-  const stopPopoverMotion = () => {
-    popoverMotion.stop();
-    releaseGliding();
-  };
 
   const usesWaapiExit = () =>
     canAnimate(untrack(panel)) &&
@@ -521,74 +505,40 @@ export function Popover<T>(props: PopoverProps<T>) {
     const isMounted = presence.mounted();
     const open = presence.visible() && placed();
     const panelEl = panel();
-    if (!isMounted || !panelEl) {
-      stopPopoverMotion();
-      return;
-    }
-    if (prefersReducedMotion() || local.motion === "none") {
-      stopPopoverMotion();
-      if (!open && !untrack(session.isOpen)) presence.finishExit();
-      return;
-    }
-    if (!canAnimate(panelEl)) {
-      stopPopoverMotion();
-      return;
-    }
-    const target = open ? 1 : 0;
-    const prev = popoverMotion.current();
-    if (prev?.target()[0] === target) return;
-    if (!prev && !open && (!untrack(presence.exiting) || !hasEntered)) {
-      if (untrack(presence.exiting)) presence.finishExit();
-      return;
-    }
     const instantOpen = Boolean(untrack(() => local.instantOpen));
-    if (open && instantOpen) {
-      stopPopoverMotion();
-      return;
-    }
-    const preset = open ? SPRING_OVERLAY_IN : SPRING_OVERLAY_OUT;
-    const opacity = ([p = 0]: readonly number[]): Keyframe => ({ opacity: p.toFixed(4) });
-    const els: (HTMLElement | undefined)[] = [panelEl, glassEl, bodyEl, rimEl];
-    const animLayers: SpringLayer[] = [
-      { el: panelEl, pseudoElement: "::before", pose: opacity },
-      { el: panelEl, pseudoElement: "::after", pose: opacity },
-    ];
-    if (!instantOpen) {
-      const rawShift = Number.parseFloat(panelEl.style.getPropertyValue("--popover-shift"));
-      const shift = Number.isFinite(rawShift) ? rawShift : 4;
-      animLayers.unshift({
-        el: panelEl,
-        pose: ([p = 0]) => {
-          const ty = (1 - p) * shift;
-          const scale = 0.97 + p * 0.03;
-          return { transform: `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})` };
-        },
-      });
-    }
-    for (const el of [glassEl, bodyEl, rimEl]) {
-      if (el) animLayers.push({ el, pose: opacity });
-    }
-    playOverlaySpring({
-      slot: popoverMotion,
+    popoverMotion.sync({
+      mounted: isMounted,
       open,
-      preset,
-      launch: true,
-      layers: animLayers,
-      reducedMotion: prefersReducedMotion,
-      onStart: () => {
-        setGliding(popoverGlidingEls, false);
-        popoverGlidingEls = els;
-        setGliding(els, true);
-      },
-      onRest: () => {
-        releaseGliding();
-        if (!open && !untrack(session.isOpen)) presence.finishExit();
+      panelEl,
+      reduced: prefersReducedMotion() || local.motion === "none",
+      exiting: untrack(presence.exiting),
+      hasEntered,
+      instantOpen,
+      preset: open ? SPRING_OVERLAY_IN : SPRING_OVERLAY_OUT,
+      isSessionOpen: () => untrack(session.isOpen),
+      onExitRest: presence.finishExit,
+      buildLayers: (el) => {
+        const rawShift = Number.parseFloat(el.style.getPropertyValue("--popover-shift"));
+        const shift = Number.isFinite(rawShift) ? rawShift : 4;
+        return layeredSurfaceLayers({
+          panelEl: el,
+          panelPose: instantOpen
+            ? undefined
+            : ([p = 0]) => {
+                const ty = (1 - p) * shift;
+                const scale = 0.97 + p * 0.03;
+                return {
+                  transform: `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`,
+                };
+              },
+          opacityEls: [glassEl, bodyEl, rimEl],
+        });
       },
     });
   });
 
   onCleanup(() => {
-    stopPopoverMotion();
+    popoverMotion.stop();
     cancelRestore();
   });
 

@@ -1,4 +1,5 @@
 import { t } from "../i18n/runtime";
+import tapWorkletUrl from "./dictationTap.worklet.js?url&no-inline";
 
 export interface AudioCaptureHandlers {
   onSamples: (samples: Float32Array, sampleRate: number) => void;
@@ -18,35 +19,8 @@ interface Tap {
 export const DICTATION_SAMPLE_RATE = 16000;
 const FILTER_LOBES = 8;
 const FILTER_ROLLOFF = 0.9;
-const BATCH_FRAMES = 2048;
 const FLUSH_TIMEOUT_MS = 100;
 const TAP_NAME = "ren-dictation-tap";
-const TAP_SOURCE = `
-registerProcessor("${TAP_NAME}", class extends AudioWorkletProcessor {
-  constructor() {
-    super();
-    this.batch = new Float32Array(${BATCH_FRAMES});
-    this.size = 0;
-    this.port.onmessage = ({ data }) => {
-      if (data.type !== "flush") return;
-      if (this.size > 0) this.port.postMessage(this.batch.slice(0, this.size));
-      this.size = 0;
-      this.port.postMessage({ type: "flushed" });
-    };
-  }
-  process([input]) {
-    const channel = input[0];
-    if (!channel) return true;
-    this.batch.set(channel, this.size);
-    this.size += channel.length;
-    if (this.size >= this.batch.length) {
-      this.port.postMessage(this.batch);
-      this.size = 0;
-    }
-    return true;
-  }
-});
-`;
 
 function toPcm16(sample: number): number {
   const clamped = Math.max(-1, Math.min(1, sample));
@@ -137,12 +111,7 @@ async function createWorkletTap(
   context: AudioContext,
   onBatch: (samples: Float32Array) => void,
 ): Promise<Tap> {
-  const url = URL.createObjectURL(new Blob([TAP_SOURCE], { type: "text/javascript" }));
-  try {
-    await context.audioWorklet.addModule(url);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  await context.audioWorklet.addModule(tapWorkletUrl);
   const node = new AudioWorkletNode(context, TAP_NAME, {
     channelCount: 1,
     channelCountMode: "explicit",

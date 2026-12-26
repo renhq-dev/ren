@@ -3,3 +3,5 @@ declare module "solid-js/dist/dev.js" {
 }
 
 declare module "jsdom";
+
+declare module "*.worklet.js";

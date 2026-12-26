@@ -2,7 +2,7 @@ import { CRON_FIELD_BOUNDS, parseCronFieldValues } from "@ren/protocol/schedule/
 import { dateFormat, GREGORIAN_LATIN_LOCALE } from "../dateFormat";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
-import { formatDuration } from "../timeline/turns";
+import { formatDuration } from "../timeFormat";
 import {
   DAY_MS,
   formatClock,

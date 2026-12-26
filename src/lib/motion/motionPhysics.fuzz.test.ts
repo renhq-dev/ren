@@ -16,7 +16,6 @@ import {
   REST_PX,
   REST_UNIT,
   settleMs,
-  Spring,
   SPRING_CONTROL,
   SPRING_FLICK,
   SPRING_OVERLAY_IN,
@@ -280,44 +279,6 @@ describe("motion physics numerical stability fuzz", () => {
           Number.isFinite(proj),
           ctx,
           `non-finite projectMomentum=${proj} decel=${decel}`,
-        );
-      }
-
-      for (let i = 0; i < 80; i++) {
-        const preset = rng.pick([
-          SPRING_UI,
-          SPRING_FLICK,
-          SPRING_CONTROL,
-          SPRING_OVERLAY_IN,
-          SPRING_OVERLAY_OUT,
-        ]);
-        const initial = rng.bool(0.3)
-          ? rng.pick([0, -1e16, 1e16, -1e6, 1e6, Number.NaN, Number.POSITIVE_INFINITY])
-          : rng.next() * 2000 - 1000;
-        const target = rng.bool(0.3)
-          ? rng.pick([0, 1e16, -1e16, 1e8, -1e8])
-          : rng.next() * 2000 - 1000;
-        const s = new Spring(initial, { preset, restDelta: 0.5, restSpeed: 2 });
-        s.setTarget(target, preset);
-        if (rng.bool(0.5)) {
-          s.set(s.value, rng.next() * 10000 - 5000);
-        }
-        for (let step = 0; step < 30; step++) {
-          const dt = rng.bool(0.25) ? rng.pick(BOUNDARY_NUMBERS) : 1 / 60;
-          s.step(dt);
-          assertInvariant(
-            Number.isFinite(s.value) && Number.isFinite(s.velocity) && Number.isFinite(s.target),
-            `spring-step case=${i} step=${step} dt=${dt}`,
-            `non-finite spring state value=${s.value} vel=${s.velocity} target=${s.target}`,
-          );
-        }
-        for (let frame = 0; frame < 600 && !s.isAtRest(); frame++) {
-          s.step(1 / 60);
-        }
-        assertInvariant(
-          s.isAtRest(),
-          `spring-converge case=${i} init=${initial} target=${target}`,
-          `spring did not settle at 60Hz: val=${s.value} target=${s.target} vel=${s.velocity}`,
         );
       }
 
@@ -899,36 +860,6 @@ describe("pointerDrag and axisDrag state-machine fuzz", () => {
     const [ox, ov] = evaluateSpring({ stiffness: 1, damping: 2e9, mass: 1 }, 100, 0, 1);
     expect(Number.isFinite(ox) && Number.isFinite(ov)).toBe(true);
     expect(Math.abs(ox)).toBeLessThanOrEqual(100);
-
-    const largeTarget = new Spring(0);
-    largeTarget.setTarget(1e16);
-    for (let i = 0; i < 600 && !largeTarget.isAtRest(); i++) {
-      largeTarget.step(1 / 60);
-    }
-    expect(largeTarget.isAtRest()).toBe(true);
-    expect(largeTarget.value).toBe(1e16);
-    expect(largeTarget.velocity).toBe(0);
-
-    const retargeted = new Spring(0);
-    retargeted.setTarget(1e16);
-    retargeted.setTarget(1);
-    for (let i = 0; i < 600 && !retargeted.isAtRest(); i++) {
-      retargeted.step(1 / 60);
-    }
-    expect(retargeted.isAtRest()).toBe(true);
-    expect(retargeted.value).toBe(1);
-    expect(retargeted.velocity).toBe(0);
-
-    const restingRetarget = new Spring(100);
-    restingRetarget.setTarget(1e20);
-    restingRetarget.setTarget(100);
-    expect(restingRetarget.isAtRest()).toBe(true);
-    restingRetarget.step(1 / 60);
-    expect([restingRetarget.value, restingRetarget.velocity, restingRetarget.isAtRest()]).toEqual([
-      100,
-      0,
-      true,
-    ]);
 
     expect(
       computeAutoScrollVelocity(

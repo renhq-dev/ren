@@ -1,82 +1,30 @@
-import type { PlainMessageArgs, PlainMessageKey } from "../i18n/generated/types.ts";
 import { t } from "../i18n/runtime";
-import { isUuid, type TimelineItem } from "./timeline";
-import type { StepAction, StepIconKind, ToolDescription, ToolVerbs } from "./toolDescription";
 import { fileBaseName } from "../links";
 import { readRecord } from "../records";
+import { isUuid, type TimelineItem } from "./timeline";
+import {
+  cleanText,
+  describeToolSpec,
+  firstLine,
+  humanizeName,
+  readMcpTool,
+  readText,
+  singleVerb,
+  verbPair,
+  type Detail,
+  type McpToolRef,
+  type ToolDescription,
+  type ToolSpec,
+  type ToolTarget,
+  type ToolVerbKeys,
+} from "./toolMeta";
 
-type Detail = Record<string, unknown>;
+type DaemonToolSpec = ToolSpec<ReadonlyMap<string, string> | undefined>;
 
-type ZeroParamToolKey = {
-  [K in PlainMessageKey]: [PlainMessageArgs[K]] extends [never] ? K : never;
-}[PlainMessageKey];
-
-export type ToolVerbKeys = readonly [done: ZeroParamToolKey, running: ZeroParamToolKey];
-
-export function translateToolVerbs(keys: ToolVerbKeys): ToolVerbs {
-  return [t(keys[0]), t(keys[1])];
-}
-
-interface DaemonToolTarget {
-  target: string;
-  targetKind?: "path" | "text";
-}
-
-interface DaemonToolSpec {
-  verbs: ToolVerbKeys | ((input: Detail | null) => ToolVerbKeys);
-  icon: StepIconKind | ((input: Detail | null) => StepIconKind);
-  action?: (input: Detail | null) => StepAction | undefined;
-  target?: (
-    input: Detail | null,
-    threadNames?: ReadonlyMap<string, string>,
-  ) => string | DaemonToolTarget;
-  tag?: (input: Detail | null) => string | null;
-}
-
-const MCP_NAME = /^mcp__(.+?)__(.+)$/;
 const REN_NAME = /^ren_(.+)$/;
 const OPAQUE_WORKSPACE_ID = /^wks_[0-9a-z]+$/i;
 const MIN_THREAD_PREFIX_LEN = 4;
-
-export function cleanText(text: string): string {
-  if (!text.includes("\r")) return text.trimEnd();
-  return text
-    .split("\n")
-    .map((line) => {
-      const end = line.trimEnd();
-      return end.slice(end.lastIndexOf("\r") + 1);
-    })
-    .join("\n")
-    .trimEnd();
-}
-
-export function readText(value: unknown): string {
-  return typeof value === "string" ? cleanText(value) : "";
-}
-
-export function firstLine(text: string): string {
-  return text.trim().split("\n", 1)[0] ?? "";
-}
-
-export function humanizeName(name: string): string {
-  const words = name
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/[_-]+/g, " ")
-    .trim()
-    .toLowerCase();
-  const first = words[0];
-  return first ? first.toUpperCase() + words.slice(1) : t("timeline.tool.fallbackName");
-}
-
-export function readMcpTool(
-  item: Pick<TimelineItem, "name" | "mcp">,
-): { server: string; tool: string } | null {
-  const match = MCP_NAME.exec(item.name ?? "");
-  const namedServer = match?.at(1);
-  const namedTool = match?.at(2);
-  const server = item.mcp?.server ?? namedServer;
-  return server ? { server, tool: item.mcp?.tool ?? namedTool ?? "" } : null;
-}
+const PR_NUMBER = /(?:\/pull\/|#)(\d+)\/?$|^(\d+)$/;
 
 function resolveThreadTarget(
   input: Detail | null,
@@ -120,7 +68,7 @@ function readPrNumber(value: unknown): string {
   return "";
 }
 
-function createWorktreeTarget(input: Detail | null): string | DaemonToolTarget {
+function createWorktreeTarget(input: Detail | null): string | ToolTarget {
   if (isLocalIsolation(input)) {
     const label = friendlyWorktreeName(input);
     if (label) return label;
@@ -166,7 +114,7 @@ function createThreadTag(input: Detail | null): string | null {
   return null;
 }
 
-function terminalOpenTarget(input: Detail | null): DaemonToolTarget {
+function terminalOpenTarget(input: Detail | null): ToolTarget {
   const name = firstLine(readText(input?.name));
   if (name) return { target: name };
   const cwd = readText(input?.cwd);
@@ -176,8 +124,6 @@ function terminalOpenTarget(input: Detail | null): DaemonToolTarget {
     targetKind: "path",
   };
 }
-
-const PR_NUMBER = /(?:\/pull\/|#)(\d+)\/?$|^(\d+)$/;
 
 function pullRequestLabel(value: string): string {
   const ref = value.trim();
@@ -204,271 +150,134 @@ function namedTarget(input: Detail | null): string {
 function manageFolderVerbs(input: Detail | null): ToolVerbKeys {
   switch (input?.action) {
     case "create":
-      return ["timeline.tool.verb.createFolder.done", "timeline.tool.verb.createFolder.running"];
+      return verbPair("createFolder");
     case "rename":
-      return ["timeline.tool.verb.renameFolder.done", "timeline.tool.verb.renameFolder.running"];
+      return verbPair("renameFolder");
     case "delete":
-      return ["timeline.tool.verb.deleteFolder.done", "timeline.tool.verb.deleteFolder.running"];
+      return verbPair("deleteFolder");
     default:
-      return ["timeline.tool.verb.manageFolder.done", "timeline.tool.verb.manageFolder.running"];
+      return verbPair("manageFolder");
   }
 }
 
 const REN_TOOLS: Record<string, DaemonToolSpec> = {
   render_visual: {
-    verbs: ["timeline.tool.verb.renderVisual.done", "timeline.tool.verb.renderVisual.running"],
+    verbs: verbPair("renderVisual"),
     icon: "visual",
     target: (input) => firstLine(readText(input?.title)),
   },
-  visual_guide: {
-    verbs: [
-      "timeline.tool.verb.readVisualGuide.done",
-      "timeline.tool.verb.readVisualGuide.running",
-    ],
-    icon: "visual_guide",
-  },
+  visual_guide: { verbs: verbPair("readVisualGuide"), icon: "visual_guide" },
   send_agent_prompt: {
-    verbs: ["timeline.tool.verb.messageThread.done", "timeline.tool.verb.messageThread.running"],
+    verbs: verbPair("messageThread"),
     icon: "message",
     target: resolveThreadTarget,
   },
   create_agent: {
     verbs: (input) =>
-      createsDetachedThread(input)
-        ? ["timeline.tool.verb.startThread.done", "timeline.tool.verb.startThread.running"]
-        : ["timeline.tool.verb.startSubagent.done", "timeline.tool.verb.startSubagent.running"],
+      createsDetachedThread(input) ? verbPair("startThread") : verbPair("startSubagent"),
     icon: (input) => (createsDetachedThread(input) ? "thread" : "subagent"),
     action: (input) => (createsDetachedThread(input) ? undefined : "subagent"),
     target: createThreadTarget,
     tag: createThreadTag,
   },
   get_agent_status: {
-    verbs: ["timeline.tool.verb.checkThread.done", "timeline.tool.verb.checkThread.running"],
+    verbs: verbPair("checkThread"),
     icon: "subagent",
     target: resolveThreadTarget,
   },
   get_agent_activity: {
-    verbs: ["timeline.tool.verb.readActivity.done", "timeline.tool.verb.readActivity.running"],
+    verbs: verbPair("readActivity"),
     icon: "subagent",
     target: resolveThreadTarget,
   },
-  list_agents: {
-    verbs: ["timeline.tool.verb.listThreads.done", "timeline.tool.verb.listThreads.running"],
-    icon: "subagent",
-  },
-  subscribe_agent: {
-    verbs: ["timeline.tool.verb.subscribe.done", "timeline.tool.verb.subscribe.running"],
-    icon: "subagent",
-    target: resolveThreadTarget,
-  },
+  list_agents: { verbs: verbPair("listThreads"), icon: "subagent" },
+  subscribe_agent: { verbs: verbPair("subscribe"), icon: "subagent", target: resolveThreadTarget },
   unsubscribe_agent: {
-    verbs: ["timeline.tool.verb.unsubscribe.done", "timeline.tool.verb.unsubscribe.running"],
+    verbs: verbPair("unsubscribe"),
     icon: "subagent",
     target: resolveThreadTarget,
   },
-  list_agent_subscriptions: {
-    verbs: [
-      "timeline.tool.verb.listSubscriptions.done",
-      "timeline.tool.verb.listSubscriptions.running",
-    ],
-    icon: "subagent",
-  },
+  list_agent_subscriptions: { verbs: verbPair("listSubscriptions"), icon: "subagent" },
   archive_agent: {
-    verbs: ["timeline.tool.verb.archiveThread.done", "timeline.tool.verb.archiveThread.running"],
+    verbs: verbPair("archiveThread"),
     icon: "subagent",
     target: resolveThreadTarget,
   },
-  cancel_agent: {
-    verbs: ["timeline.tool.verb.stopThread.done", "timeline.tool.verb.stopThread.running"],
-    icon: "subagent",
-    target: resolveThreadTarget,
-  },
-  kill_agent: {
-    verbs: ["timeline.tool.verb.stopThread.done", "timeline.tool.verb.stopThread.running"],
-    icon: "subagent",
-    target: resolveThreadTarget,
-  },
-  update_agent: {
-    verbs: ["timeline.tool.verb.updateThread.done", "timeline.tool.verb.updateThread.running"],
-    icon: "subagent",
-    target: resolveThreadTarget,
-  },
+  cancel_agent: { verbs: verbPair("stopThread"), icon: "subagent", target: resolveThreadTarget },
+  kill_agent: { verbs: verbPair("stopThread"), icon: "subagent", target: resolveThreadTarget },
+  update_agent: { verbs: verbPair("updateThread"), icon: "subagent", target: resolveThreadTarget },
   set_agent_mode: {
-    verbs: ["timeline.tool.verb.updateThread.done", "timeline.tool.verb.updateThread.running"],
+    verbs: verbPair("updateThread"),
     icon: "subagent",
     target: resolveThreadTarget,
   },
   create_workspace: {
     verbs: (input) =>
-      isLocalIsolation(input)
-        ? ["timeline.tool.verb.openLocation.done", "timeline.tool.verb.openLocation.running"]
-        : ["timeline.tool.verb.createWorktree.done", "timeline.tool.verb.createWorktree.running"],
+      isLocalIsolation(input) ? verbPair("openLocation") : verbPair("createWorktree"),
     icon: "worktree_setup",
     target: createWorktreeTarget,
   },
   archive_workspace: {
-    verbs: [
-      "timeline.tool.verb.archiveWorktree.done",
-      "timeline.tool.verb.archiveWorktree.running",
-    ],
+    verbs: verbPair("archiveWorktree"),
     icon: "worktree_setup",
     target: friendlyWorktreeName,
   },
   update_workspace: {
-    verbs: ["timeline.tool.verb.updateWorktree.done", "timeline.tool.verb.updateWorktree.running"],
+    verbs: verbPair("updateWorktree"),
     icon: "worktree_setup",
     target: friendlyWorktreeName,
   },
-  list_workspaces: {
-    verbs: ["timeline.tool.verb.listWorktrees.done", "timeline.tool.verb.listWorktrees.running"],
-    icon: "worktree_setup",
-  },
+  list_workspaces: { verbs: verbPair("listWorktrees"), icon: "worktree_setup" },
   inspect_workspace: {
-    verbs: [
-      "timeline.tool.verb.inspectWorktree.done",
-      "timeline.tool.verb.inspectWorktree.running",
-    ],
+    verbs: verbPair("inspectWorktree"),
     icon: "worktree_setup",
     target: friendlyWorktreeName,
   },
   create_terminal: {
-    verbs: ["timeline.tool.verb.openTerminal.done", "timeline.tool.verb.openTerminal.running"],
+    verbs: verbPair("openTerminal"),
     icon: "terminal",
     target: terminalOpenTarget,
   },
-  send_terminal_keys: {
-    verbs: ["timeline.tool.verb.sendTerminal.done", "timeline.tool.verb.sendTerminal.running"],
-    icon: "terminal",
-  },
-  capture_terminal: {
-    verbs: [
-      "timeline.tool.verb.captureTerminal.done",
-      "timeline.tool.verb.captureTerminal.running",
-    ],
-    icon: "terminal",
-  },
-  kill_terminal: {
-    verbs: ["timeline.tool.verb.closeTerminal.done", "timeline.tool.verb.closeTerminal.running"],
-    icon: "terminal",
-  },
-  list_terminals: {
-    verbs: ["timeline.tool.verb.listTerminals.done", "timeline.tool.verb.listTerminals.running"],
-    icon: "terminal",
-  },
-  create_schedule: {
-    verbs: ["timeline.tool.verb.createSchedule.done", "timeline.tool.verb.createSchedule.running"],
-    icon: "schedule",
-    target: namedTarget,
-  },
-  update_schedule: {
-    verbs: ["timeline.tool.verb.updateSchedule.done", "timeline.tool.verb.updateSchedule.running"],
-    icon: "schedule",
-    target: namedTarget,
-  },
-  pause_schedule: {
-    verbs: ["timeline.tool.verb.pauseSchedule.done", "timeline.tool.verb.pauseSchedule.running"],
-    icon: "schedule",
-    target: namedTarget,
-  },
-  resume_schedule: {
-    verbs: ["timeline.tool.verb.resumeSchedule.done", "timeline.tool.verb.resumeSchedule.running"],
-    icon: "schedule",
-    target: namedTarget,
-  },
-  delete_schedule: {
-    verbs: ["timeline.tool.verb.deleteSchedule.done", "timeline.tool.verb.deleteSchedule.running"],
-    icon: "schedule",
-    target: namedTarget,
-  },
-  run_schedule_once: {
-    verbs: ["timeline.tool.verb.runSchedule.done", "timeline.tool.verb.runSchedule.running"],
-    icon: "schedule",
-    target: namedTarget,
-  },
-  list_schedules: {
-    verbs: ["timeline.tool.verb.listSchedules.done", "timeline.tool.verb.listSchedules.running"],
-    icon: "schedule",
-  },
-  inspect_schedule: {
-    verbs: [
-      "timeline.tool.verb.inspectSchedule.done",
-      "timeline.tool.verb.inspectSchedule.running",
-    ],
-    icon: "schedule",
-    target: namedTarget,
-  },
-  schedule_logs: {
-    verbs: [
-      "timeline.tool.verb.readScheduleLogs.done",
-      "timeline.tool.verb.readScheduleLogs.running",
-    ],
-    icon: "schedule",
-    target: namedTarget,
-  },
-  create_heartbeat: {
-    verbs: [
-      "timeline.tool.verb.createHeartbeat.done",
-      "timeline.tool.verb.createHeartbeat.running",
-    ],
-    icon: "heartbeat",
-    target: namedTarget,
-  },
-  delete_heartbeat: {
-    verbs: [
-      "timeline.tool.verb.deleteHeartbeat.done",
-      "timeline.tool.verb.deleteHeartbeat.running",
-    ],
-    icon: "heartbeat",
-  },
+  send_terminal_keys: { verbs: verbPair("sendTerminal"), icon: "terminal" },
+  capture_terminal: { verbs: verbPair("captureTerminal"), icon: "terminal" },
+  kill_terminal: { verbs: verbPair("closeTerminal"), icon: "terminal" },
+  list_terminals: { verbs: verbPair("listTerminals"), icon: "terminal" },
+  create_schedule: { verbs: verbPair("createSchedule"), icon: "schedule", target: namedTarget },
+  update_schedule: { verbs: verbPair("updateSchedule"), icon: "schedule", target: namedTarget },
+  pause_schedule: { verbs: verbPair("pauseSchedule"), icon: "schedule", target: namedTarget },
+  resume_schedule: { verbs: verbPair("resumeSchedule"), icon: "schedule", target: namedTarget },
+  delete_schedule: { verbs: verbPair("deleteSchedule"), icon: "schedule", target: namedTarget },
+  run_schedule_once: { verbs: verbPair("runSchedule"), icon: "schedule", target: namedTarget },
+  list_schedules: { verbs: verbPair("listSchedules"), icon: "schedule" },
+  inspect_schedule: { verbs: verbPair("inspectSchedule"), icon: "schedule", target: namedTarget },
+  schedule_logs: { verbs: verbPair("readScheduleLogs"), icon: "schedule", target: namedTarget },
+  create_heartbeat: { verbs: verbPair("createHeartbeat"), icon: "heartbeat", target: namedTarget },
+  delete_heartbeat: { verbs: verbPair("deleteHeartbeat"), icon: "heartbeat" },
   respond_to_permission: {
-    verbs: ["timeline.tool.verb.answerPrompt.done", "timeline.tool.verb.answerPrompt.running"],
+    verbs: verbPair("answerPrompt"),
     icon: "permission",
     target: resolveThreadTarget,
   },
-  list_pending_permissions: {
-    verbs: ["timeline.tool.verb.checkPrompts.done", "timeline.tool.verb.checkPrompts.running"],
-    icon: "permission",
-  },
-  list_providers: {
-    verbs: ["timeline.tool.verb.listHarnesses.done", "timeline.tool.verb.listHarnesses.running"],
-    icon: "catalog",
-  },
-  inspect_provider: {
-    verbs: ["timeline.tool.verb.inspectHarness.done", "timeline.tool.verb.inspectHarness.running"],
-    icon: "catalog",
-  },
-  list_models: {
-    verbs: ["timeline.tool.verb.listModels.done", "timeline.tool.verb.listModels.running"],
-    icon: "catalog",
-  },
-  list_profiles: {
-    verbs: ["timeline.tool.verb.listProfiles.done", "timeline.tool.verb.listProfiles.running"],
-    icon: "catalog",
-  },
-  list_hosts: {
-    verbs: ["timeline.tool.verb.listHosts.done", "timeline.tool.verb.listHosts.running"],
-    icon: "catalog",
-  },
+  list_pending_permissions: { verbs: verbPair("checkPrompts"), icon: "permission" },
+  list_providers: { verbs: verbPair("listHarnesses"), icon: "catalog" },
+  inspect_provider: { verbs: verbPair("inspectHarness"), icon: "catalog" },
+  list_models: { verbs: verbPair("listModels"), icon: "catalog" },
+  list_profiles: { verbs: verbPair("listProfiles"), icon: "catalog" },
+  list_hosts: { verbs: verbPair("listHosts"), icon: "catalog" },
   watch_pull_request: {
-    verbs: ["timeline.tool.verb.watch.running", "timeline.tool.verb.watch.running"],
+    verbs: singleVerb("timeline.tool.verb.watch.running"),
     icon: "watch",
     target: pullRequestsTarget,
   },
   stop_pull_request_watch: {
-    verbs: ["timeline.tool.verb.stopWatch.done", "timeline.tool.verb.stopWatch.running"],
+    verbs: verbPair("stopWatch"),
     icon: "watch",
     target: (input) => pullRequestLabel(readText(input?.pr)),
   },
-  list_pull_request_watches: {
-    verbs: ["timeline.tool.verb.listWatches.done", "timeline.tool.verb.listWatches.running"],
-    icon: "watch",
-  },
-  get_sidebar: {
-    verbs: ["timeline.tool.verb.readSidebar.done", "timeline.tool.verb.readSidebar.running"],
-    icon: "catalog",
-  },
+  list_pull_request_watches: { verbs: verbPair("listWatches"), icon: "watch" },
+  get_sidebar: { verbs: verbPair("readSidebar"), icon: "catalog" },
   organize_thread: {
-    verbs: ["timeline.tool.verb.organizeThread.done", "timeline.tool.verb.organizeThread.running"],
+    verbs: verbPair("organizeThread"),
     icon: "catalog",
     target: (input, threadNames) => resolveThreadTarget(input, threadNames, "threadId"),
   },
@@ -479,8 +288,10 @@ const REN_TOOLS: Record<string, DaemonToolSpec> = {
   },
 };
 
-function readDaemonTool(item: Pick<TimelineItem, "name" | "mcp">): string | null {
-  const mcp = readMcpTool(item);
+function readDaemonTool(
+  item: Pick<TimelineItem, "name" | "mcp">,
+  mcp: McpToolRef | null,
+): string | null {
   if (mcp) return mcp.server === "ren" ? mcp.tool : null;
   const tool = REN_NAME.exec(item.name ?? "")?.[1];
   return tool && Object.prototype.hasOwnProperty.call(REN_TOOLS, tool) ? tool : null;
@@ -489,9 +300,10 @@ function readDaemonTool(item: Pick<TimelineItem, "name" | "mcp">): string | null
 export function describeDaemonTool(
   item: TimelineItem,
   threadNames?: ReadonlyMap<string, string>,
+  mcp: McpToolRef | null = readMcpTool(item),
 ): ToolDescription | null {
   if (item.type !== "tool_call") return null;
-  const tool = readDaemonTool(item);
+  const tool = readDaemonTool(item, mcp);
   if (tool === null) return null;
   const spec = Object.prototype.hasOwnProperty.call(REN_TOOLS, tool) ? REN_TOOLS[tool] : undefined;
   if (!spec) {
@@ -503,19 +315,5 @@ export function describeDaemonTool(
       icon: "mcp",
     };
   }
-  const input = readRecord(item.detail?.input);
-  const verbKeys = typeof spec.verbs === "function" ? spec.verbs(input) : spec.verbs;
-  const verbs = translateToolVerbs(verbKeys);
-  const rawTarget = spec.target?.(input, threadNames);
-  const targetInfo: DaemonToolTarget =
-    typeof rawTarget === "string" ? { target: rawTarget } : (rawTarget ?? { target: "" });
-  const tag = spec.tag?.(input);
-  return {
-    verbs,
-    target: targetInfo.target,
-    targetKind: targetInfo.targetKind ?? "text",
-    icon: typeof spec.icon === "function" ? spec.icon(input) : spec.icon,
-    action: spec.action?.(input),
-    ...(tag ? { tag } : {}),
-  };
+  return describeToolSpec(spec, readRecord(item.detail?.input), threadNames);
 }

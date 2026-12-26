@@ -27,15 +27,10 @@ type KeyTailStore = Pick<
   "view" | "saveKey" | "continuation" | "continueThread" | "dismissContinuation" | "busy" | "load"
 >;
 
-type ClaudeTailStore = Pick<
-  ApiKeyStore,
-  "view" | "saveKey" | "continuation" | "continueThread" | "dismissContinuation" | "busy" | "load"
->;
-
 interface OutOfQuotaTailDeps {
   threads: () => readonly RenAgent[];
   store: KeyTailStore;
-  claudeStore?: ClaudeTailStore;
+  claudeStore?: KeyTailStore;
   reports: () => readonly UsageReportEntry[];
   accounts?: () => readonly UsageAccountRef[];
   parentHarnessByAccountId?: () => ReadonlyMap<string, string>;
@@ -65,7 +60,7 @@ export function createOutOfQuotaTail(deps: OutOfQuotaTailDeps) {
         ? null
         : (deps.threads().find((candidate) => candidate.id === threadId) ?? null),
     );
-    const activeStore = createMemo<KeyTailStore | ClaudeTailStore | null>(() => {
+    const activeStore = createMemo<KeyTailStore | null>(() => {
       const current = thread();
       if (!current) return null;
       if (isAntigravityThread(current)) return deps.store;

@@ -1141,9 +1141,7 @@ describe("macOS native updater bridge", () => {
       { type: "start-install" },
     );
     expect(installing.kind).toBe("installing");
-    expect(reduceNativeChannel(installing, { type: "start-check", automatic: false })).toBe(
-      installing,
-    );
+    expect(reduceNativeChannel(installing, { type: "start-check" })).toBe(installing);
     expect(
       reduceNativeChannel(installing, {
         type: "apply-check",

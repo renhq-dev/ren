@@ -4,7 +4,7 @@ import { statusRank, threadDisplayName, type ThreadStatusKind } from "../daemon/
 import type { HarnessSubagentInfo, HarnessSubagentUpdate } from "../daemon/daemon";
 import { i18n, t } from "../i18n/runtime";
 import type { SidebarNode } from "../sidebar/sidebar";
-import { ensureEllipsis, truncateText } from "../timeline/turns";
+import { ensureEllipsis, truncateText } from "../timeFormat";
 import type {
   RunningTurnCommand,
   SingleWaitingTarget,

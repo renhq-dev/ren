@@ -6,7 +6,8 @@ import {
   type LineDiff,
 } from "../git/lineDiff";
 import { t } from "../i18n/runtime";
-import { cleanText, pullRequestsLabel } from "./daemonTools";
+import { pullRequestsLabel } from "./daemonTools";
+import { cleanText } from "./toolMeta";
 import {
   describeTool,
   PROXIED_MCP_COMMAND,

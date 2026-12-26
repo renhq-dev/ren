@@ -1,12 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toTimelineItem, type TimelineItem } from "./timeline";
 import { makeToolCall } from "../../test/builders";
+import { formatDuration, formatElapsedSeconds, formatRelativeTime } from "../timeFormat";
 import {
   createEmptyStatusSlotHold,
   createTurnFooterHold,
-  formatDuration,
-  formatElapsedSeconds,
-  formatRelativeTime,
   groupTimelineBlocks,
   holdsTurnFooter,
   isChapterItem,

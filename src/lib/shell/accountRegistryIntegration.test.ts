@@ -10,8 +10,8 @@ import {
   resolveModelLabel,
   resolveSwitchHarnessLabel,
 } from "../timeline/turnCards";
-import { profileDraft, selectDraftHarness } from "./profileEditor";
-import { newScheduleDraft, pickScheduleHarness } from "./scheduleDraft";
+import { profileDraft, selectDraftHarness } from "../settings/profileEditor";
+import { newScheduleDraft, pickScheduleHarness } from "../settings/scheduleDraft";
 
 const CLAUDE_DEFAULT: HarnessCatalogEntry = {
   provider: "claude",

@@ -33,11 +33,7 @@ import { t } from "../i18n/runtime";
 import { isRemoteHostKey } from "../daemon/hostRef";
 import type { TimelineItem } from "../timeline/timeline";
 import { findDefaultClaudeUsageReport, isAntigravitySource } from "./usagePrefs";
-import {
-  formatUsageResetPhrase,
-  resolveWindowRemainingPct,
-  type UsageResetFormatOptions,
-} from "./usageFormat";
+import { resolveWindowRemainingPct } from "./usageFormat";
 import {
   getEffectiveAvailableReport,
   type UsageReportEntry,
@@ -168,14 +164,6 @@ export function isDefaultClaudeThread(
     !thread.internal &&
     Boolean(thread.workspaceId)
   );
-}
-
-export function formatResetPhrase(
-  resetsAt: string | null | undefined,
-  nowMs: number,
-  options?: UsageResetFormatOptions,
-): string | null {
-  return formatUsageResetPhrase(resetsAt, nowMs, options);
 }
 
 function isGeminiWindow(window: UsageReportWindow): boolean {
@@ -340,15 +328,55 @@ function createApiKeyStore<T extends ApiKeyThread>(
   const isLive = (thread: T) =>
     isThread(thread) && !thread.archivedAt && thread.status !== "closed";
 
-  const runRpc = async <R>(
-    call: (client: { admin: DaemonRpcClient }) => Promise<R>,
+  type CredentialCall =
+    | { method: "view" }
+    | { method: "remove" }
+    | { method: "save"; apiKey: string }
+    | { method: "mode"; mode: HarnessKeyMode };
+
+  const invokeCredential = (client: { admin: DaemonRpcClient }, req: CredentialCall) => {
+    if (req.method === "view")
+      return invokeRenAdminRpc(client, CREDENTIALS_PLUGIN_ID, "view", { harness: spec.harness });
+    if (req.method === "remove")
+      return invokeRenAdminRpc(client, CREDENTIALS_PLUGIN_ID, "remove", { harness: spec.harness });
+    if (req.method === "save")
+      return invokeRenAdminRpc(client, CREDENTIALS_PLUGIN_ID, "save", {
+        harness: spec.harness,
+        apiKey: req.apiKey,
+      });
+    return invokeRenAdminRpc(client, CREDENTIALS_PLUGIN_ID, "mode", {
+      harness: spec.harness,
+      mode: req.mode,
+    });
+  };
+
+  const callCredentialRpc = async <R>(
+    req: CredentialCall,
+    parse: (raw: unknown) => R | null,
   ): Promise<R> => {
     const client = options.client();
     if (!client || !options.connected()) throw new Error(t("usage.apiKey.notConnected"));
+    let raw: unknown;
     try {
-      return await call(client);
+      raw = await invokeCredential(client, req);
     } catch (err) {
       throw new Error(daemonErrorText(err), { cause: err });
+    }
+    return readable(parse(raw));
+  };
+
+  const withSwitchCount = async <R>(run: (release: () => void) => Promise<R>): Promise<R> => {
+    setSwitchCount((n) => n + 1);
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      setSwitchCount((n) => n - 1);
+    };
+    try {
+      return await run(release);
+    } finally {
+      release();
     }
   };
 
@@ -367,13 +395,7 @@ function createApiKeyStore<T extends ApiKeyThread>(
     const epoch = currentEpoch();
     const seq = ++loadSeq;
     try {
-      const next = readable(
-        parseKeyView(
-          await runRpc((client) =>
-            invokeRenAdminRpc(client, CREDENTIALS_PLUGIN_ID, "view", { harness: spec.harness }),
-          ),
-        ),
-      );
+      const next = await callCredentialRpc({ method: "view" }, parseKeyView);
       if (epoch === currentEpoch() && seq === loadSeq) commit(next);
       return next;
     } catch (err) {
@@ -390,19 +412,7 @@ function createApiKeyStore<T extends ApiKeyThread>(
   };
 
   const putMode = async (mode: HarnessKeyMode, epoch: number) =>
-    apply(
-      readable(
-        parseKeyChange(
-          await runRpc((client) =>
-            invokeRenAdminRpc(client, CREDENTIALS_PLUGIN_ID, "mode", {
-              harness: spec.harness,
-              mode,
-            }),
-          ),
-        ),
-      ),
-      epoch,
-    );
+    apply(await callCredentialRpc({ method: "mode", mode }, parseKeyChange), epoch);
 
   const setContinuation = (threadId: string, state: ContinuationState | null) =>
     setContinuations((prev) => {
@@ -424,16 +434,7 @@ function createApiKeyStore<T extends ApiKeyThread>(
     const epoch = currentEpoch();
     return exclusive(async () => {
       if (epoch !== currentEpoch()) throw new Error(t("usage.apiKey.notConnected"));
-      const saved = readable(
-        parseKeyView(
-          await runRpc((client) =>
-            invokeRenAdminRpc(client, CREDENTIALS_PLUGIN_ID, "save", {
-              harness: spec.harness,
-              apiKey,
-            }),
-          ),
-        ),
-      );
+      const saved = await callCredentialRpc({ method: "save", apiKey }, parseKeyView);
       if (epoch !== currentEpoch()) throw new Error(t("usage.apiKey.notConnected"));
       apply(saved, epoch);
     });
@@ -522,27 +523,18 @@ function createApiKeyStore<T extends ApiKeyThread>(
   ) => {
     if (switching()) return;
     const epoch = currentEpoch();
-    setSwitchCount((n) => n + 1);
-    let released = false;
-    const releaseSwitch = () => {
-      if (released) return;
-      released = true;
-      setSwitchCount((n) => n - 1);
-    };
-    try {
-      await exclusive(async () => {
+    await withSwitchCount((release) =>
+      exclusive(async () => {
         try {
           if (epoch !== currentEpoch()) return;
           await write(epoch);
           if (epoch !== currentEpoch()) return;
           await restartThreads(target, epoch, retryIds);
         } finally {
-          releaseSwitch();
+          release();
         }
-      });
-    } finally {
-      releaseSwitch();
-    }
+      }),
+    );
   };
 
   const switchMode = (target: HarnessKeyMode) =>
@@ -575,22 +567,11 @@ function createApiKeyStore<T extends ApiKeyThread>(
     const epoch = currentEpoch();
     await exclusive(async () => {
       if (epoch !== currentEpoch()) throw new Error(t("usage.apiKey.notConnected"));
-      const removed = readable(
-        parseKeyChange(
-          await runRpc((client) =>
-            invokeRenAdminRpc(client, CREDENTIALS_PLUGIN_ID, "remove", { harness: spec.harness }),
-          ),
-        ),
-      );
+      const removed = await callCredentialRpc({ method: "remove" }, parseKeyChange);
       if (epoch !== currentEpoch()) throw new Error(t("usage.apiKey.notConnected"));
       apply(removed, epoch);
       if (removed.changed && epoch === currentEpoch()) {
-        setSwitchCount((n) => n + 1);
-        try {
-          await restartThreads("subscription", epoch);
-        } finally {
-          setSwitchCount((n) => n - 1);
-        }
+        await withSwitchCount(() => restartThreads("subscription", epoch));
       }
     });
   };

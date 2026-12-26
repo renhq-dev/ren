@@ -21,7 +21,7 @@ import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import { createInterval } from "../../lib/platform/clock";
-import { formatFullTimestamp } from "../../lib/timeline/turns";
+import { formatFullTimestamp } from "../../lib/timeFormat";
 import { Keyed } from "../../lib/keyed";
 import type { HarnessSubagentInfo } from "../../lib/daemon/daemon";
 import { formatHarnessSubagentModelLabel } from "../../lib/threads/harnessSubagents";

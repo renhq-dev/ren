@@ -11,7 +11,7 @@ import {
 } from "../../lib/interaction/focusHandoff";
 import { createSharedClock } from "../../lib/platform/clock";
 import { formatThreadActionError } from "../../lib/threads/threadActions";
-import { formatDuration, formatFullTimestamp, formatRelativeTime } from "../../lib/timeline/turns";
+import { formatDuration, formatFullTimestamp, formatRelativeTime } from "../../lib/timeFormat";
 import { Button } from "../ui/Button";
 import { CopyButton } from "../ui/CopyButton";
 import styles from "./TurnFooter.module.css";

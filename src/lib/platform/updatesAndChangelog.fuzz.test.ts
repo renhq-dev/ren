@@ -236,11 +236,7 @@ function assertValidNativeState(state: NativeChannelState, ctx: string): void {
       );
       return;
     case "checking":
-      assertInvariant(
-        typeof state.automatic === "boolean" && err === null && busy,
-        ctx,
-        `invalid checking native state`,
-      );
+      assertInvariant(err === null && busy, ctx, `invalid checking native state`);
       return;
     case "installing":
       assertInvariant(err === null && busy, ctx, `invalid installing native state`);
@@ -477,7 +473,7 @@ describe("appUpdateState reducers and coordination fuzz", () => {
           const roll = rng.int(9);
           let event: NativeChannelEvent;
           if (roll === 0) event = { type: "sync", status: makeNativeStatus(rng) };
-          else if (roll === 1) event = { type: "start-check", automatic: rng.bool(0.5) };
+          else if (roll === 1) event = { type: "start-check" };
           else if (roll === 2) event = { type: "end-check" };
           else if (roll === 3) {
             event = {
@@ -867,7 +863,6 @@ describe("appUpdateState reducers and coordination fuzz", () => {
     const syncedInstalling: NativeChannelState = {
       kind: "checking",
       status: { status: "installing", version: "0.30.0" },
-      automatic: false,
     };
     const afterStaleCheck = reduceNativeChannel(syncedInstalling, {
       type: "apply-check",

@@ -27,7 +27,7 @@ import {
 import { attachRovingTabIndex, LISTBOX_OPTIONS } from "../../lib/interaction/rovingFocus";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
-import { formatFullTimestamp, formatRelativeTime } from "../../lib/timeline/turns";
+import { formatFullTimestamp, formatRelativeTime } from "../../lib/timeFormat";
 import { BaseButton } from "../ui/BaseButton";
 import { CopyIcon } from "../ui/CopyIcon";
 import { DialogHeader, type Crumb } from "../ui/DialogHeader";

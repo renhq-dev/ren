@@ -1,6 +1,6 @@
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
-import { readText } from "./daemonTools";
+import { readText } from "./toolMeta";
 import {
   formatStepsSecondaryHeader,
   formatStepsSecondaryTooltip,
@@ -12,7 +12,8 @@ import {
 import { isThreadMessageItem, isToolRunning, type TimelineItem } from "./timeline";
 import { stepStartMs } from "./toolCalls";
 import { describeTool } from "./toolDescription";
-import { ensureEllipsis, isStepItem, readToolImage, type TurnBoundary } from "./turns";
+import { ensureEllipsis } from "../timeFormat";
+import { isStepItem, readToolImage, type TurnBoundary } from "./turns";
 import type { RunningTurnCommand } from "./waitingActivity";
 
 interface WorkingStatusOptions {

@@ -1,10 +1,7 @@
 import { createMemo, Show } from "solid-js";
 import TimerReset from "lucide-solid/icons/timer-reset";
-import {
-  formatResetPhrase,
-  type OutOfQuotaCard as OutOfQuotaCardModel,
-} from "../../lib/usage/apiKeyStore";
-import { formatUsageReset } from "../../lib/usage/usageFormat";
+import type { OutOfQuotaCard as OutOfQuotaCardModel } from "../../lib/usage/apiKeyStore";
+import { formatUsageReset, formatUsageResetPhrase } from "../../lib/usage/usageFormat";
 import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending } from "../../lib/pending";
 import { haptic } from "../../lib/platform/platform";
@@ -41,7 +38,7 @@ export function OutOfQuotaCard(props: OutOfQuotaCardProps) {
       ? t("timeline.quota.claudeTitle")
       : t("timeline.quota.geminiTitle"),
   );
-  const resetPhrase = createMemo(() => formatResetPhrase(props.card.resetsAt, props.nowMs));
+  const resetPhrase = createMemo(() => formatUsageResetPhrase(props.card.resetsAt, props.nowMs));
   const resetInfo = createMemo(() =>
     resetPhrase() ? formatUsageReset(props.card.resetsAt, props.nowMs) : null,
   );

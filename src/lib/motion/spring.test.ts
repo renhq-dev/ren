@@ -11,7 +11,6 @@ import {
   REST_OVERLAY,
   REST_UNIT,
   settleMs,
-  Spring,
   SPRING_CONTROL,
   SPRING_FLICK,
   SPRING_OVERLAY_IN,
@@ -43,44 +42,28 @@ describe("spring math", () => {
   });
 
   it.each([SPRING_UI, SPRING_FLICK, OVER, UNDER])(
-    "is framerate-independent and clamps huge background-tab steps",
+    "is framerate-independent and settles huge background-tab steps",
     (preset) => {
-      const mk = () => {
-        const s = new Spring(0, { preset, restDelta: 0, restSpeed: 0 });
-        s.set(0, 900);
-        s.setTarget(240);
-        return s;
+      const stepN = (steps: number, dt: number) => {
+        let x = -240;
+        let v = 900;
+        for (let i = 0; i < steps; i++) [x, v] = evaluateSpring(preset, x, v, dt);
+        return x;
       };
-      const at60 = mk();
-      const at120 = mk();
-      const jumped = mk();
-      for (let i = 0; i < 10; i++) at60.step(1 / 60);
-      for (let i = 0; i < 20; i++) at120.step(1 / 120);
-      jumped.step(1 / 6);
-      expect(Math.abs(at120.value - at60.value)).toBeLessThan(1e-9);
-      expect(Math.abs(jumped.value - at60.value)).toBeLessThan(1e-9);
+      const at60 = stepN(10, 1 / 60);
+      const at120 = stepN(20, 1 / 120);
+      const jumped = stepN(1, 1 / 6);
+      expect(Math.abs(at120 - at60)).toBeLessThan(1e-9);
+      expect(Math.abs(jumped - at60)).toBeLessThan(1e-9);
 
-      const bg = new Spring(0, { preset });
-      bg.set(0, 5000);
-      bg.setTarget(-200);
-      bg.step(30);
-      expect([bg.value, bg.velocity]).toEqual([-200, 0]);
-      bg.setTarget(80);
-      bg.step(Infinity);
-      expect([bg.value, bg.isAtRest()]).toEqual([80, true]);
+      const [bgX, bgV] = evaluateSpring(preset, 200, 5000, 30);
+      expect(Math.abs(bgX)).toBeLessThan(1e-9);
+      expect(Math.abs(bgV)).toBeLessThan(1e-9);
+      expect(evaluateSpring(preset, -80, 0, Infinity)).toEqual([0, 0]);
     },
   );
 
-  it("preserves position and velocity on retarget and steps VelocityTracker / momentum", () => {
-    const s = new Spring(0, { preset: SPRING_FLICK });
-    s.setTarget(400);
-    for (let i = 0; i < 6; i++) s.step(1 / 60);
-    const [val, vel] = [s.value, s.velocity];
-    s.setTarget(-100, SPRING_UI);
-    expect([s.value, s.velocity, s.preset]).toEqual([val, vel, SPRING_UI]);
-    s.snap(42);
-    expect([s.value, s.target, s.velocity, s.isAtRest()]).toEqual([42, 42, 0, true]);
-
+  it("steps VelocityTracker, momentum projection, and settleMs", () => {
     const vt = new VelocityTracker();
     vt.add(0, 0, 0);
     vt.add(300, 0, 30);

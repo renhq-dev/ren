@@ -1,45 +1,26 @@
-import { t } from "../i18n/runtime";
-import { firstLine, humanizeName, readMcpTool, readText } from "./daemonTools";
 import { fileBaseName } from "../links";
-import { cleanCommand, describeKnownTool, formatHost, INLINE_URL } from "./knownTools";
-import { isUuid, type TimelineItem } from "./timeline";
 import { readRecord } from "../records";
+import { describeDaemonTool } from "./daemonTools";
+import { describeKnownTool } from "./knownTools";
+import { isUuid, type TimelineItem } from "./timeline";
+import {
+  cleanCommand,
+  firstLine,
+  formatHost,
+  humanizeName,
+  INLINE_URL,
+  readMcpTool,
+  readText,
+  singleVerb,
+  translateToolVerbs,
+  verbPair,
+  type StepAction,
+  type StepIconKind,
+  type ToolDescription,
+  type ToolVerbs,
+} from "./toolMeta";
 
-export type StepAction = "edit" | "command" | "subagent" | "web" | "fetch" | "read" | "search";
-
-export type StepIconKind =
-  | "thought"
-  | "read"
-  | "edit"
-  | "terminal"
-  | "search"
-  | "web"
-  | "subagent"
-  | "thread"
-  | "message"
-  | "visual"
-  | "visual_guide"
-  | "image"
-  | "plan"
-  | "worktree_setup"
-  | "schedule"
-  | "heartbeat"
-  | "permission"
-  | "catalog"
-  | "watch"
-  | "wait"
-  | "mcp";
-
-export type ToolVerbs = [done: string, running: string];
-
-export interface ToolDescription {
-  verbs: ToolVerbs;
-  target: string;
-  targetKind: "path" | "code" | "text";
-  icon: StepIconKind;
-  action?: StepAction | undefined;
-  tag?: string | undefined;
-}
+export type { StepAction, StepIconKind, ToolDescription };
 
 const MCP_ARGUMENT_MAX = 80;
 
@@ -85,7 +66,7 @@ function describeDetail(item: TimelineItem): ToolDescription {
       const proxied = PROXIED_MCP_COMMAND.exec(command);
       if (proxied?.[1]) {
         return {
-          verbs: [t("timeline.tool.verb.use.done"), t("timeline.tool.verb.use.running")],
+          verbs: translateToolVerbs(verbPair("use")),
           target: proxied[1],
           targetKind: "text",
           icon: "mcp",
@@ -93,7 +74,7 @@ function describeDetail(item: TimelineItem): ToolDescription {
       }
       const cleaned = firstLine(cleanCommand(command));
       return {
-        verbs: [t("timeline.tool.verb.run.done"), t("timeline.tool.verb.run.running")],
+        verbs: translateToolVerbs(verbPair("run")),
         target: cleaned,
         targetKind: "code",
         icon: "terminal",
@@ -101,27 +82,17 @@ function describeDetail(item: TimelineItem): ToolDescription {
       };
     }
     case "edit":
-      return file(
-        [t("timeline.tool.verb.edit.done"), t("timeline.tool.verb.edit.running")],
-        "edit",
-      );
+      return file(translateToolVerbs(verbPair("edit")), "edit");
     case "write":
-      return file(
-        [t("timeline.tool.verb.write.done"), t("timeline.tool.verb.write.running")],
-        "edit",
-      );
+      return file(translateToolVerbs(verbPair("write")), "edit");
     case "read":
-      return file(
-        [t("timeline.tool.verb.read.done"), t("timeline.tool.verb.read.running")],
-        "read",
-      );
+      return file(translateToolVerbs(verbPair("read")), "read");
     case "search": {
       const query = raw("query");
       return {
-        verbs:
-          detail.toolName === "glob"
-            ? [t("timeline.tool.verb.findFiles.done"), t("timeline.tool.verb.findFiles.running")]
-            : [t("timeline.tool.verb.search.done"), t("timeline.tool.verb.search.running")],
+        verbs: translateToolVerbs(
+          detail.toolName === "glob" ? verbPair("findFiles") : verbPair("search"),
+        ),
         target: firstLine(readText(query)),
         targetKind: "text",
         icon: "search",
@@ -131,7 +102,7 @@ function describeDetail(item: TimelineItem): ToolDescription {
     case "fetch": {
       const url = raw("url");
       return {
-        verbs: [t("timeline.tool.verb.fetch.done"), t("timeline.tool.verb.fetch.running")],
+        verbs: translateToolVerbs(verbPair("fetch")),
         target: readText(url),
         targetKind: "text",
         icon: "web",
@@ -140,7 +111,7 @@ function describeDetail(item: TimelineItem): ToolDescription {
     }
     case "sub_agent":
       return {
-        verbs: [t("timeline.tool.verb.subagent.done"), t("timeline.tool.verb.subagent.done")],
+        verbs: translateToolVerbs(singleVerb("timeline.tool.verb.subagent.done")),
         target: firstLine(readText(detail.description)),
         targetKind: "text",
         icon: "subagent",
@@ -148,17 +119,14 @@ function describeDetail(item: TimelineItem): ToolDescription {
       };
     case "worktree_setup":
       return {
-        verbs: [
-          t("timeline.tool.verb.setUpWorktree.done"),
-          t("timeline.tool.verb.setUpWorktree.running"),
-        ],
+        verbs: translateToolVerbs(verbPair("setUpWorktree")),
         target: readText(raw("branchName")),
         targetKind: "text",
         icon: "worktree_setup",
       };
     case "plan":
       return {
-        verbs: [t("timeline.tool.verb.plan.done"), t("timeline.tool.verb.plan.running")],
+        verbs: translateToolVerbs(verbPair("plan")),
         target: firstLine(readText(detail.text)),
         targetKind: "text",
         icon: "plan",
@@ -187,9 +155,9 @@ export function describeTool(
   item: TimelineItem,
   threadNames?: ReadonlyMap<string, string>,
 ): ToolDescription {
-  const known = describeKnownTool(item, threadNames);
-  if (known) return known;
   const mcp = readMcpTool(item);
+  const daemon = describeDaemonTool(item, threadNames, mcp);
+  if (daemon) return daemon;
   if (mcp) {
     const name = humanizeName(mcp.tool);
     return {
@@ -200,17 +168,7 @@ export function describeTool(
       tag: mcp.server,
     };
   }
-  if (item.name === "image_generation") {
-    const prompt = readText(readRecord(item.detail?.input)?.prompt);
-    return {
-      verbs: [
-        t("timeline.tool.verb.imageGeneration.done"),
-        t("timeline.tool.verb.imageGeneration.running"),
-      ],
-      target: firstLine(prompt),
-      targetKind: "text",
-      icon: "image",
-    };
-  }
+  const known = describeKnownTool(item, mcp);
+  if (known) return known;
   return describeDetail(item);
 }

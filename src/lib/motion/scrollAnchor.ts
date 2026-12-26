@@ -1,7 +1,7 @@
 import { prefersReducedMotion } from "../platform/media";
 import { isEditableTarget } from "../platform/viewport";
 import { onVisibilityChange } from "../platform/wake";
-import { Spring, type SpringPreset, type SpringRest } from "./spring";
+import { evaluateSpring, type SpringPreset, type SpringRest } from "./spring";
 
 type ScrollMode = "follow" | "reading";
 
@@ -233,10 +233,9 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   let lastTouchY = 0;
   const activeTouchIds = new Set<number>();
   let initRaf = 0;
-  const chaseSpring = new Spring(scrollEl.scrollTop, {
-    preset: FOLLOW_CHASE_SPRING,
-    ...FOLLOW_CHASE_REST,
-  });
+  let chaseValue = scrollEl.scrollTop;
+  let chaseOffset = 0;
+  let chaseVelocity = 0;
   let chasing = false;
   let chaseRaf = 0;
   let chaseLastMs = 0;
@@ -262,6 +261,8 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     if (chaseRaf) cancelAnimationFrame(chaseRaf);
     chaseRaf = 0;
     chasing = false;
+    chaseOffset = 0;
+    chaseVelocity = 0;
     chaseLastMs = 0;
     chaseTarget = 0;
   };
@@ -284,17 +285,41 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       snapBottom();
       return;
     }
+    const targetChanged = target !== chaseTarget;
     chaseTarget = target;
     const dt = Math.min(0.05, Math.max(0, (now - chaseLastMs) / 1000));
     chaseLastMs = now;
-    if (cur.scrollTop > chaseSpring.value) chaseSpring.set(cur.scrollTop);
-    chaseSpring.setTarget(target);
-    chaseSpring.step(dt);
-    if (chaseSpring.isAtRest()) {
+    if (cur.scrollTop > chaseValue) {
+      chaseValue = cur.scrollTop;
+      chaseOffset = chaseValue - target;
+    } else if (targetChanged) {
+      chaseOffset = chaseValue - target;
+    }
+    if (dt > 0) {
+      const [offset, velocity] = evaluateSpring(
+        FOLLOW_CHASE_SPRING,
+        chaseOffset,
+        chaseVelocity,
+        dt,
+      );
+      const nextValue = target + offset;
+      if (
+        !Number.isFinite(nextValue) ||
+        !Number.isFinite(velocity) ||
+        (Math.abs(offset) <= FOLLOW_CHASE_REST.restDelta &&
+          Math.abs(velocity) <= FOLLOW_CHASE_REST.restSpeed)
+      ) {
+        snapBottom();
+        return;
+      }
+      chaseOffset = offset;
+      chaseValue = nextValue;
+      chaseVelocity = velocity;
+    } else if (chaseValue === target && chaseOffset === 0 && chaseVelocity === 0) {
       snapBottom();
       return;
     }
-    setTop(chaseSpring.value);
+    setTop(chaseValue);
     chaseRaf = requestAnimationFrame(stepChase);
   };
   const chaseBottom = () => {
@@ -316,12 +341,15 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     clearSmooth();
     deferredFollow = false;
     if (!chasing) {
-      chaseSpring.snap(cur.scrollTop);
+      chaseValue = cur.scrollTop;
+      chaseVelocity = 0;
+      chaseOffset = cur.scrollTop - target;
       chasing = true;
       chaseLastMs = now;
+    } else if (target !== chaseTarget) {
+      chaseOffset = chaseValue - target;
     }
     chaseTarget = target;
-    chaseSpring.setTarget(target);
     if (!chaseRaf) chaseRaf = requestAnimationFrame(stepChase);
   };
   const grace = (ms = 300) => {

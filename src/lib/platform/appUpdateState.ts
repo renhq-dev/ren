@@ -103,13 +103,13 @@ export function reduceReleaseChannel(
 
 export type NativeChannelState =
   | { kind: "idle"; status: NativeUpdateStatus; noticeError: string | null }
-  | { kind: "checking"; status: NativeUpdateStatus; automatic: boolean }
+  | { kind: "checking"; status: NativeUpdateStatus }
   | { kind: "installing"; status: NativeUpdateStatus }
   | { kind: "error"; status: NativeUpdateStatus; message: string };
 
 export type NativeChannelEvent =
   | { type: "sync"; status: NativeUpdateStatus }
-  | { type: "start-check"; automatic: boolean }
+  | { type: "start-check" }
   | { type: "end-check" }
   | { type: "apply-check"; status: NativeUpdateStatus; manual: boolean }
   | { type: "start-install" }
@@ -164,7 +164,7 @@ export function reduceNativeChannel(
     }
     case "start-check":
       if (prev.kind === "installing") return prev;
-      return { kind: "checking", status: prev.status, automatic: event.automatic };
+      return { kind: "checking", status: prev.status };
     case "end-check":
       if (prev.kind !== "checking") return prev;
       return { kind: "idle", status: prev.status, noticeError: null };

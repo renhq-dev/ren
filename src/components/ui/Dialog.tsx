@@ -35,13 +35,13 @@ import {
 import {
   bindExitingFocus,
   canAnimate,
-  setGliding,
+  createOverlayMotion,
+  layeredSurfaceLayers,
+  opacityPose,
   WAAPI_SAFETY_EXIT_MS,
 } from "../../lib/interaction/overlayExit";
 import { createEnterPhase, createPresenceController } from "../../lib/motion/presence";
 import {
-  createSpringSlot,
-  playOverlaySpring,
   SPRING_OVERLAY_IN,
   SPRING_OVERLAY_OUT,
   SPRING_UI,
@@ -130,23 +130,10 @@ export function Dialog<T>(props: DialogProps<T>) {
   let railGlassEl: HTMLSpanElement | undefined;
   let contentEl: HTMLDivElement | undefined;
   let windowRimEl: HTMLSpanElement | undefined;
-  const modalMotion = createSpringSlot();
-  let modalGlidingEls: (HTMLElement | undefined)[] = [];
+  const modalMotion = createOverlayMotion();
   let hasEntered = false;
-  let lastModalTarget: number | null = null;
   let flushRestore: (() => void) | undefined;
   let sheetDragControl: BottomSheetDragHandle | null = null;
-
-  const releaseGliding = () => {
-    setGliding(modalGlidingEls, false);
-    modalGlidingEls = [];
-  };
-
-  const stopModalMotion = () => {
-    modalMotion.stop();
-    releaseGliding();
-    lastModalTarget = null;
-  };
 
   const usesWaapiExit = () =>
     canAnimate(untrack(panel)) &&
@@ -211,7 +198,7 @@ export function Dialog<T>(props: DialogProps<T>) {
     canDismissOnScrim: () => session.isOpen() && !untrack(host)?.inert,
     onRevokeSheetScrim: () => sheetDragControl?.detachScrim() ?? null,
     onLockstepExitRest: () => {
-      stopModalMotion();
+      modalMotion.stop();
       if (!untrack(session.isOpen)) {
         presence.finishExit();
         flushRestore?.();
@@ -348,90 +335,54 @@ export function Dialog<T>(props: DialogProps<T>) {
     const stacked = isStacked();
     const scrimEl = stacked ? scrim() : undefined;
     const exitKind = activeExit();
-    if (!isMounted || local.sheet || !panelEl || (stacked && !scrimEl)) {
-      stopModalMotion();
-      return;
-    }
-    if (prefersReducedMotion() || local.exitMs === 0 || local.motion === "none") {
-      stopModalMotion();
-      if (!open && !untrack(session.isOpen)) {
-        presence.finishExit();
-        flushRestore?.();
-      }
-      return;
-    }
-    if (!canAnimate(panelEl)) {
-      stopModalMotion();
-      return;
-    }
-    const target = open ? 1 : 0;
-    const prev = modalMotion.current();
-    if (prev?.target()[0] === target || (!prev && lastModalTarget === target)) return;
-    if (!prev && !open && (!untrack(presence.exiting) || !hasEntered)) {
-      if (untrack(presence.exiting)) {
-        presence.finishExit();
-        flushRestore?.();
-      }
-      return;
-    }
-    lastModalTarget = target;
     const promote = exitKind === "promote";
-    const preset = promote ? SPRING_UI : open ? SPRING_OVERLAY_IN : SPRING_OVERLAY_OUT;
-    const opacity = ([p = 0]: readonly number[]): Keyframe => ({ opacity: p.toFixed(4) });
-    const els: (HTMLElement | undefined)[] = scrimEl ? [scrimEl, panelEl] : [panelEl];
-    const animLayers: SpringLayer[] = scrimEl ? [{ el: scrimEl, pose: opacity }] : [];
-    const panelPose = ([p = 0]: readonly number[]): Keyframe => {
-      if (promote) {
-        const scale = 1 + (1 - p) * 0.045;
-        return { transform: `translate3d(0, 0, 0) scale(${scale.toFixed(4)})` };
-      }
-      const ty = (1 - p) * 6;
-      const scale = 0.98 + p * 0.02;
-      return { transform: `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})` };
-    };
-    if (isOpaqueModal()) {
-      animLayers.push({
-        el: panelEl,
-        pose: ([p = 0]) => ({ ...panelPose([p]), opacity: p.toFixed(4) }),
-      });
-    } else {
-      animLayers.push({ el: panelEl, pose: panelPose });
-      const opacityEls = isGlass()
-        ? [dialogGlassEl, contentEl, dialogRimEl]
-        : [railGlassEl, contentEl, windowRimEl];
-      for (const el of opacityEls) {
-        if (!el) continue;
-        els.push(el);
-        animLayers.push({ el, pose: opacity });
-      }
-      animLayers.push(
-        { el: panelEl, pseudoElement: "::before", pose: opacity },
-        { el: panelEl, pseudoElement: "::after", pose: opacity },
-      );
-    }
-    playOverlaySpring({
-      slot: modalMotion,
+    modalMotion.sync({
+      mounted: isMounted,
       open,
-      preset,
+      panelEl,
+      ready: !local.sheet && (!stacked || Boolean(scrimEl)),
+      reduced: prefersReducedMotion() || local.exitMs === 0 || local.motion === "none",
+      exiting: untrack(presence.exiting),
+      hasEntered,
+      preset: promote ? SPRING_UI : open ? SPRING_OVERLAY_IN : SPRING_OVERLAY_OUT,
       launch: !promote,
-      layers: animLayers,
-      reducedMotion: prefersReducedMotion,
-      onStart: () => {
-        setGliding(modalGlidingEls, false);
-        modalGlidingEls = els;
-        setGliding(els, true);
+      isSessionOpen: () => untrack(session.isOpen),
+      onExitRest: () => {
+        presence.finishExit();
+        flushRestore?.();
       },
-      onRest: () => {
-        releaseGliding();
-        if (!open && !untrack(session.isOpen)) {
-          presence.finishExit();
-          flushRestore?.();
+      buildLayers: (el) => {
+        const panelPose = ([p = 0]: readonly number[]): Keyframe => {
+          if (promote) {
+            const scale = 1 + (1 - p) * 0.045;
+            return { transform: `translate3d(0, 0, 0) scale(${scale.toFixed(4)})` };
+          }
+          const ty = (1 - p) * 6;
+          const scale = 0.98 + p * 0.02;
+          return { transform: `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})` };
+        };
+        if (isOpaqueModal()) {
+          const els: (HTMLElement | undefined)[] = scrimEl ? [scrimEl, el] : [el];
+          const layers: SpringLayer[] = scrimEl ? [{ el: scrimEl, pose: opacityPose }] : [];
+          layers.push({
+            el,
+            pose: ([p = 0]) => ({ ...panelPose([p]), opacity: p.toFixed(4) }),
+          });
+          return { els, layers };
         }
+        return layeredSurfaceLayers({
+          panelEl: el,
+          panelPose,
+          scrimEl,
+          opacityEls: isGlass()
+            ? [dialogGlassEl, contentEl, dialogRimEl]
+            : [railGlassEl, contentEl, windowRimEl],
+        });
       },
     });
   });
 
-  onCleanup(stopModalMotion);
+  onCleanup(modalMotion.stop);
 
   const onKeyDown = forwardKeyDown(() => local.onKeyDown, dismissal.isActive);
   const focusEdge = (from: "start" | "end") => (

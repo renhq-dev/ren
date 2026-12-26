@@ -53,8 +53,7 @@
       "lib/locations",
       "lib/platform",
       "lib/sidebar",
-      "lib/threads",
-      "lib/timeline"
+      "lib/threads"
     ],
     "lib/shell": [
       "lib/composer",

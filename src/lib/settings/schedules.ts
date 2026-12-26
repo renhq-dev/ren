@@ -3,7 +3,7 @@ import type { SchedulesClient } from "../daemon/client";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { fileBaseName, formatHomePath } from "../links";
-import { formatDuration } from "../timeline/turns";
+import { formatDuration } from "../timeFormat";
 
 export type { SchedulesClient };
 

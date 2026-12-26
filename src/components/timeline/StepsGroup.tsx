@@ -62,7 +62,8 @@ import {
 } from "../../lib/timeline/toolCalls";
 import type { StepIconKind } from "../../lib/timeline/toolDescription";
 import { createStepsHeaderHold } from "../../lib/timeline/statusRow";
-import { formatElapsedSeconds, readToolImage, type ToolImage } from "../../lib/timeline/turns";
+import { formatElapsedSeconds } from "../../lib/timeFormat";
+import { readToolImage, type ToolImage } from "../../lib/timeline/turns";
 import {
   computeStepRevealDelta,
   formatStepsGroupHeader,

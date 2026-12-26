@@ -1095,15 +1095,15 @@
     "src/lib/threads/threadPeek.ts": {
       "return:template": 2
     },
+    "src/lib/timeFormat.ts": {
+      "return:template": 1
+    },
     "src/lib/timeline/arrivals.ts": {
       "return:literal": 5
     },
     "src/lib/timeline/daemonTools.ts": {
-      "literal": 1,
       "prop:action:literal": 1,
       "prop:icon:literal": 2,
-      "prop:verbs:literal": 8,
-      "return:literal": 8,
       "return:template": 3
     },
     "src/lib/timeline/highlight.ts": {
@@ -1116,7 +1116,6 @@
     "src/lib/timeline/knownTools.ts": {
       "literal": 4,
       "prop:action:literal": 5,
-      "return:literal": 18,
       "template": 1
     },
     "src/lib/timeline/markdown.ts": {
@@ -1168,13 +1167,17 @@
       "literal": 2,
       "prop:action:literal": 4
     },
+    "src/lib/timeline/toolMeta.ts": {
+      "literal": 1,
+      "return:template": 2
+    },
     "src/lib/timeline/turnCards.ts": {
       "literal": 1,
       "prop:message:literal": 1
     },
     "src/lib/timeline/turns.ts": {
       "return:literal": 4,
-      "return:template": 2
+      "return:template": 1
     },
     "src/lib/usage/apiKeyFallback.ts": {
       "prop:name:literal": 2,
@@ -1237,8 +1240,7 @@
       "template": 1
     },
     "src/lib/voice/dictationAudio.ts": {
-      "literal": 6,
-      "template": 1
+      "literal": 6
     },
     "src/lib/voice/voiceChoice.ts": {
       "return:literal": 1

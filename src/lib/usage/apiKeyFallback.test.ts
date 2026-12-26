@@ -27,11 +27,11 @@ import {
 import {
   findExhaustedClaudeQuotaWindow,
   findExhaustedQuotaWindow,
-  formatResetPhrase,
   isDefaultClaudeThread,
   resolveOutOfQuotaCard,
   type OutOfQuotaInput,
 } from "./apiKeyStore";
+import { formatUsageResetPhrase } from "./usageFormat";
 import type { TimelineItem } from "../timeline/timeline";
 import { groupTimelineBlocks } from "../timeline/turns";
 import type { UsageReportEntry } from "./usageReconcile";
@@ -331,7 +331,7 @@ describe("apiKeyFallback contract", () => {
     );
     expect(formatKeySince(null, { translator: pseudo })).toBe(pseudo.t("usage.apiKey.onKey"));
     expect(
-      formatResetPhrase("2026-12-18T11:00:00Z", NOW, { locale: "en-US", timeZone: "UTC" }),
+      formatUsageResetPhrase("2026-12-18T11:00:00Z", NOW, { locale: "en-US", timeZone: "UTC" }),
     ).toBeNull();
     try {
       vi.stubEnv("TZ", "America/New_York");
