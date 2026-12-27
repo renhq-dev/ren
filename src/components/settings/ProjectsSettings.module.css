@@ -17,7 +17,3 @@
   flex-shrink: 0;
   color: var(--accent-text);
 }
-
-.projectSelect {
-  max-width: 50%;
-}

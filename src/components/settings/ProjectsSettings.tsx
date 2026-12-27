@@ -497,13 +497,15 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                         {t("settings.projects.section.newThreads")}
                       </SectionHeader>
                       <div class={list.groupCard}>
-                        <div class={list.row}>
-                          <label for="default-project" class={list.body}>
-                            {t("settings.projects.defaultProject")}
-                          </label>
+                        <div class={`${list.row} ${parts.selectRow}`}>
+                          <div class={list.body}>
+                            <label for="default-project" class={list.title}>
+                              {t("settings.projects.defaultProject")}
+                            </label>
+                          </div>
                           <Select
                             id="default-project"
-                            class={styles.projectSelect}
+                            class={parts.rowSelect}
                             options={projectOptions()}
                             value={pinnedProject()}
                             disabled={!props.connected}
@@ -518,58 +520,62 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                 </Show>
                 <div ref={glideSettingsRows} class={list.groupCard}>
                   <Keyed each={ctrl.rows()} by={(row) => row.projectId}>
-                    {(row) => (
-                      <BaseButton
-                        class={list.row}
-                        data-project-row={row().projectId}
-                        data-tooltip={row().rootPath}
-                        onClick={() => ctrl.openEdit(row().projectId)}
-                      >
-                        <LocationKindIcon
-                          kind={projectLocationKind(row().isGit)}
-                          size={18}
-                          class={list.icon}
-                        />
-                        <span class={list.body}>
-                          <span class={styles.projectName}>
-                            <span
-                              class={list.title}
-                              data-tooltip={row().name}
-                              data-tooltip-overflow="true"
-                            >
-                              {row().name}
+                    {(row) => {
+                      const summary = createMemo(() => subtitle(row()));
+                      return (
+                        <BaseButton
+                          class={list.row}
+                          data-project-row={row().projectId}
+                          data-tooltip={summary() ? row().rootPath : undefined}
+                          data-tooltip-overflow-text={summary() ? row().name : undefined}
+                          onClick={() => ctrl.openEdit(row().projectId)}
+                        >
+                          <LocationKindIcon
+                            kind={projectLocationKind(row().isGit)}
+                            size={18}
+                            class={list.icon}
+                          />
+                          <span class={list.body}>
+                            <span class={styles.projectName}>
+                              <span
+                                class={list.title}
+                                data-tooltip={summary() ? undefined : row().name}
+                                data-tooltip-overflow="true"
+                              >
+                                {row().name}
+                              </span>
+                              <Show when={row().projectId === pinnedProject()}>
+                                <Star
+                                  size={13}
+                                  fill="currentColor"
+                                  class={styles.star ?? ""}
+                                  aria-label={t("settings.projects.defaultProject")}
+                                  role="img"
+                                />
+                              </Show>
                             </span>
-                            <Show when={row().projectId === pinnedProject()}>
-                              <Star
-                                size={13}
-                                fill="currentColor"
-                                class={styles.star ?? ""}
-                                aria-label={t("settings.projects.defaultProject")}
-                                role="img"
-                              />
+                            <Show
+                              when={summary()}
+                              fallback={
+                                <MiddleTruncate
+                                  text={row().path}
+                                  tooltip
+                                  class={`${list.subtitle} ${styles.rowPath}`}
+                                />
+                              }
+                            >
+                              {(text) => <span class={list.subtitle}>{text()}</span>}
                             </Show>
                           </span>
-                          <Show
-                            when={subtitle(row())}
-                            fallback={
-                              <MiddleTruncate
-                                text={row().path}
-                                tooltip
-                                class={`${list.subtitle} ${styles.rowPath}`}
-                              />
-                            }
-                          >
-                            {(summary) => <span class={list.subtitle}>{summary()}</span>}
-                          </Show>
-                        </span>
-                        <ChevronRight
-                          size={15}
-                          strokeWidth={1.85}
-                          class={list.chevron ?? ""}
-                          aria-hidden="true"
-                        />
-                      </BaseButton>
-                    )}
+                          <ChevronRight
+                            size={15}
+                            strokeWidth={1.85}
+                            class={list.chevron ?? ""}
+                            aria-hidden="true"
+                          />
+                        </BaseButton>
+                      );
+                    }}
                   </Keyed>
                 </div>
                 <Show when={ctrl.system()?.mainCheckoutAutoUpdate()}>

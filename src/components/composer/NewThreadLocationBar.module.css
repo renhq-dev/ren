@@ -337,6 +337,10 @@
     calc(var(--pad-popover-frame) + var(--sheet-safe-bottom, 0px));
 }
 
+.places > .scroll:not(:last-child) {
+  --sheet-safe-bottom: 0px;
+}
+
 .column {
   display: flex;
   flex-direction: column;
@@ -401,19 +405,22 @@
     pointer-events: auto;
   }
 
+  .rowWrap:has(.rowActionQuiet[aria-pressed]):not(:has(.check, .drill)) > .row {
+    padding-right: calc(var(--pad-row-x) + var(--space-6));
+  }
+
   .rowWrap:has(.rowActionQuiet[aria-pressed="true"]) :is(.drill, .check),
-  .rowWrap:has(.rowActionQuiet):hover .drill,
-  .rowWrap:has(.rowActionQuiet):focus-within .drill,
-  .rowWrap:has(.rowActionQuiet):hover .rowAside,
-  .rowWrap:has(.rowActionQuiet):focus-within .rowAside,
-  .rowWrap:has(.rowActionQuiet):hover .check,
-  .rowWrap:has(.rowActionQuiet):focus-within .check {
+  .rowWrap:has(.rowActionQuiet):is(:hover, :focus-within) :is(.drill, .check),
+  .rowWrap:has(.rowActionQuiet:not([aria-pressed])):is(:hover, :focus-within) .rowAside {
     opacity: 0;
     pointer-events: none;
   }
 
-  .rowWrap:has(.rowActionQuiet):not(:has(.check, .drill)):hover .rowLeft,
-  .rowWrap:has(.rowActionQuiet):not(:has(.check, .drill)):focus-within .rowLeft {
+  .rowWrap:has(.rowActionQuiet:not([aria-pressed])):not(:has(.check, .drill)):is(
+      :hover,
+      :focus-within
+    )
+    .rowLeft {
     -webkit-mask-image: linear-gradient(to left, transparent 22px, #000 50px);
     mask-image: linear-gradient(to left, transparent 22px, #000 50px);
   }
