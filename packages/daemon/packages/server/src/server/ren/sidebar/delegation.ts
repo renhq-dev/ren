@@ -77,9 +77,7 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
   function reconcile(peerId: string) {
     const peer = peers.get(peerId);
     if (!peer) return;
-    const enabled =
-      policyFor(peerId) ??
-      (!controller && !outbox?.entries.length && outbox?.controllerId !== peerId);
+    const enabled = policyFor(peerId) ?? !outbox;
     if (!enabled) {
       peer.control?.release();
     } else if (!peer.control) {

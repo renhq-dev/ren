@@ -316,3 +316,27 @@ it("routes both ways while only the first host controls the sidebar", async () =
   await a.api.hosts.update(forward.registrationId, { enabled: false });
   await b.api.hosts.update(back.registrationId, { enabled: false });
 }, 30000);
+
+it("keeps peer-to-peer links routing-only while their shared controller is offline", async () => {
+  const a = await start();
+  const b = await start();
+  const c = await start();
+  const first = await a.api.hosts.add({ connection: b.address });
+  const second = await a.api.hosts.add({ connection: c.address });
+  await expect
+    .poll(a.delegation, { timeout: 10000 })
+    .toMatchObject({ controlledPeers: expect.arrayContaining([b.id, c.id]) });
+  for (const host of [first, second])
+    await a.api.hosts.update(host.registrationId, { enabled: false });
+  for (const peer of [b, c])
+    await expect
+      .poll(peer.delegation)
+      .toMatchObject({ inboundConnected: false, outboxPendingCount: 0 });
+  const route = await b.api.hosts.add({ connection: c.address });
+  await expect.poll(async () => (await b.api.hosts.list()).hosts[0]?.status).toBe("online");
+  const remote = await b.api.hosts.client(c.id);
+  expect((await remote.workspaces.list()).entries).toEqual([]);
+  const authority = await c.delegation();
+  await b.api.hosts.update(route.registrationId, { enabled: false });
+  expect(authority).toMatchObject({ inboundControllerId: a.id, inboundConnected: false });
+}, 30000);
