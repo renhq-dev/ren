@@ -296,7 +296,12 @@ function collectCssNodeViolations(
           violations.push("unsafe attr() func");
         }
       } else {
-        collectCssNodeViolations(node.kids, inFontFace, violations, checkBlockedProps);
+        collectCssNodeViolations(
+          node.kids,
+          inFontFace,
+          violations,
+          fn === "selector" ? false : checkBlockedProps,
+        );
       }
     }
     if (node.t === "block") {
@@ -748,6 +753,9 @@ describe("visualShadow & visualCss adversarial security fuzzing", () => {
     expect(sanitizeStylesheet("@media screen @import{.a{color:red}}")).toBe("");
     expect(sanitizeStylesheet(".a:is(@import){color:red}")).toBe("");
     expect(sanitizeStylesheet(".behavior:hover{color:red}")).toBe(".behavior:hover{color:red}");
+    expect(sanitizeStylesheet("@supports selector(.behavior:hover){.x{color:red}}")).toBe(
+      "@supports selector(.behavior:hover){.x{color:red}}",
+    );
     expect(
       sanitizeStylesheet('.a{--x:@import "https://evil.test/x.css";--y:{behavior:url(#x)}}'),
     ).toBe(".a{}");

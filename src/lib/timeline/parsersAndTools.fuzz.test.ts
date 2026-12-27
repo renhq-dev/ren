@@ -121,8 +121,9 @@ describe("timeline parser, streaming, and tool-call fuzzing", () => {
       completeStreamingMarkdown("_a ".repeat(15_000) + "a* ".repeat(15_000)).length,
     ).toBeGreaterThan(0);
     expect(
-      completeStreamingMarkdown(`${"_a ".repeat(10_000)}${"**b** ".repeat(10_000)}`).length,
+      completeStreamingMarkdown(`*x ${"_a ".repeat(10_000)}${"**b** ".repeat(10_000)}`).length,
     ).toBeGreaterThan(0);
+    expect(completeStreamingMarkdown(`a ${"[a](".repeat(15_000)}`).length).toBeGreaterThan(0);
     expect(completeStreamingMarkdown("a ".repeat(15_000)).length).toBe(30_000);
     expect(completeStreamingMarkdown('[a](https://x.test "a `b") [c](https://y.test)')).toBe(
       '[a](https://x.test "a `b") [c](https://y.test)',
@@ -264,7 +265,16 @@ describe("timeline parser, streaming, and tool-call fuzzing", () => {
         type: "tool_call",
         name: "unknown",
         status: "completed",
-        detail: { type: "unknown", output: circular, extra: 123n, nested: deepArray },
+        detail: { type: "unknown", output: circular, extra: 123n },
+      }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      describeStepSections({
+        key: "arr",
+        type: "tool_call",
+        name: "unknown",
+        status: "completed",
+        detail: { type: "unknown", output: deepArray },
       }).length,
     ).toBeGreaterThan(0);
 

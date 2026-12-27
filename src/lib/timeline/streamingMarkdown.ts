@@ -105,7 +105,8 @@ function buildBracketCloseMap(text: string): Map<number, number> {
         map.set(openIdx, i);
         if (stack.length === 0 && text[i + 1] === "(") {
           const close = findBracketClose(text, i + 2, "(", ")");
-          if (close !== -1) i = close;
+          if (close === -1) return map;
+          i = close;
         }
       }
     }

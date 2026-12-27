@@ -215,7 +215,7 @@ export function cssNodesAreSafe(
         if (args.length !== 1 || args[0]?.t !== "ident") return false;
         continue;
       }
-      if (!cssNodesAreSafe(node.kids, kind, allowSelectorColon)) return false;
+      if (!cssNodesAreSafe(node.kids, kind, allowSelectorColon || fn === "selector")) return false;
     }
   }
   return true;
