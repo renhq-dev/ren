@@ -281,7 +281,7 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
     const up = `${retry} ${upHint(layout)}`;
     return fail(
       darwin
-        ? `port ${port} is already in use; stop the other program, or try ${up} or ${retry} ${installHint(layout)} (ren.app only connects to port 5173)`
+        ? `port ${port} is already in use; stop the other program, or try ${up} or ${retry} ${installHint(layout)} (ren.app uses the LaunchAgent's configured port, default 5173)`
         : `port ${port} is already in use; stop the other program or try ${up}`,
     );
   }

@@ -271,6 +271,7 @@ export async function loadBootstrapCatalog(options: {
 
 type SetupComponent = Component<{ screen: Exclude<LaunchScreen, "app"> }>;
 type DesignComponent = Component;
+const designEnabled = import.meta.env.DEV || import.meta.env.MODE === "gallery";
 
 export interface BootClientOptions {
   readonly root: HTMLElement;
@@ -300,7 +301,9 @@ export function bootClient(options: BootClientOptions): BootClientHandle {
   const loadApp = options.loadApp ?? (() => Promise.resolve(App));
   const loadDesign =
     options.loadDesign ??
-    (() => import("./components/design/DesignSystemPage").then((mod) => mod.default));
+    (designEnabled
+      ? () => import("./components/design/DesignSystemPage").then((mod) => mod.default)
+      : undefined);
   const loadSetup =
     options.loadSetup ??
     (() => import("./components/setup/ServerSetup").then((mod) => mod.default));
@@ -375,7 +378,7 @@ export function bootClient(options: BootClientOptions): BootClientHandle {
     const loadScreen = async (): Promise<ScreenLoad> => {
       try {
         if (options.screen === "app") {
-          if (options.design) {
+          if (options.design && loadDesign) {
             const DesignPage = await loadDesign();
             return {
               ok: true,
@@ -481,9 +484,7 @@ if (root) {
   if (shell) document.documentElement.dataset.shell = shell.platform;
 
   const design =
-    screen === "app" &&
-    (import.meta.env.DEV || import.meta.env.MODE === "gallery") &&
-    new URLSearchParams(location.search).has("design");
+    screen === "app" && designEnabled && new URLSearchParams(location.search).has("design");
 
   bootClient({ root, screen, design });
 }

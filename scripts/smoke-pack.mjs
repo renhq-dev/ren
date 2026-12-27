@@ -1,5 +1,6 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -25,6 +26,33 @@ function getFreePort() {
 
 function run(cmd, args, options = {}) {
   return execFileSync(cmd, args, { encoding: "utf8", ...options });
+}
+
+function checkPlugin(daemonBin, home, directory) {
+  run(daemonBin, ["plugin", "init", directory, "--home", home]);
+  writeFileSync(
+    path.join(directory, "server/sdk.ts"),
+    `import type { PluginHookContext, PluginHookWorkspace } from "@ren/plugin/server";
+import type { AcpOptions } from "@ren/plugin/server/acp";
+
+export function inspect(context: PluginHookContext, workspace: PluginHookWorkspace) {
+  return { ren: context.ren, metadata: workspace.metadata };
+}
+export const options: AcpOptions = {
+  loadReplayEndsAtResponse: (info) => Boolean(info?.name),
+};
+`,
+  );
+  run("npm", ["install", "--ignore-scripts", "--no-fund", "--no-audit"], { cwd: directory });
+  const files = run("npm", ["run", "typecheck", "--", "--listFiles"], { cwd: directory });
+  for (const file of [
+    "@ren/plugin/dist/server/lifecycle.d.ts",
+    "@ren/client/dist/index.d.ts",
+    "@ren/protocol/dist/agent-types.d.ts",
+    "@ren/plugin/node_modules/@agentclientprotocol/sdk/dist/acp.d.ts",
+  ]) {
+    assert.ok(files.includes(file), `smoke-pack: plugin typecheck missed ${file}`);
+  }
 }
 
 async function main() {
@@ -59,11 +87,40 @@ async function main() {
       ["install", "--global", "--prefix", prefix, "--no-fund", "--no-audit", daemonTgz, appTgz],
       { stdio: "inherit" },
     );
-    if (existsSync(path.join(prefix, "lib/node_modules/@renhq/daemon/node_modules/react"))) {
+    const daemon = path.join(prefix, "lib/node_modules/@renhq/daemon");
+    if (existsSync(path.join(daemon, "node_modules/react"))) {
       throw new Error("smoke-pack: @renhq/daemon installed react");
     }
     run(renBin, ["--version"], { stdio: "inherit" });
     run(daemonBin, ["--version"], { stdio: "inherit" });
+    run(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `import assert from "node:assert/strict";
+       import { query, forkSession } from "@anthropic-ai/claude-agent-sdk";
+       import { createOpencodeClient } from "@opencode-ai/sdk/v2/client";
+       import { OpenCode } from "@opencode/client";
+       import { runAcpProvider } from "@ren/plugin/server/acp";
+       for (const fn of [query, forkSession, createOpencodeClient, OpenCode.make, runAcpProvider])
+         assert.equal(typeof fn, "function");`,
+      ],
+      { cwd: daemon },
+    );
+    run(daemonBin, ["--help"]);
+    const plugin = path.join(work, "smoke-plugin");
+    checkPlugin(daemonBin, home, plugin);
+    const expectFailure = (args, pattern) => {
+      const result = spawnSync(daemonBin, ["--home", home, "--json", ...args], {
+        encoding: "utf8",
+        env: smokeEnv,
+        cwd: work,
+      });
+      assert.equal(result.status, 1, result.stderr);
+      assert.match(result.stdout + result.stderr, pattern);
+    };
+    expectFailure(["daemon", "set-password"], /PASSWORD_TTY_REQUIRED/);
 
     const port = await getFreePort();
     run(daemonBin, [
@@ -83,6 +140,10 @@ async function main() {
     if (status.localDaemon !== "running" || !/^[0-9a-f]{12}$/.test(status.renBuild ?? "")) {
       throw new Error(`smoke-pack: unexpected daemon status: ${JSON.stringify(status)}`);
     }
+    expectFailure(
+      ["run", "smoke", "--provider", "smoke", "--image", path.join(plugin, "package.json")],
+      /application\/json/,
+    );
     const agents = JSON.parse(run(renBin, ["ls", "--json"], { env: smokeEnv }));
     if (!Array.isArray(agents)) {
       throw new Error(`smoke-pack: unexpected ren ls --json output: ${JSON.stringify(agents)}`);

@@ -12,6 +12,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { build } from "esbuild";
 import { describe, expect, it } from "vitest";
 import {
   appManifest,
@@ -23,6 +24,7 @@ import {
   parsePackArgs,
   planDependencies,
   rewriteReadmeForNpm,
+  stageDaemon,
   vendoredManifest,
   vendorPackage,
 } from "./pack.mjs";
@@ -80,7 +82,6 @@ describe("scripts/pack.mjs", () => {
       "@agentclientprotocol/sdk": "0.17.1",
       "@xterm/addon-serialize": "0.14.0",
       "@xterm/xterm": "6.1.0-beta.336",
-      commander: "12.1.0",
       "cross-spawn": "7.0.6",
       zod: "4.6.7",
     });
@@ -88,6 +89,10 @@ describe("scripts/pack.mjs", () => {
     expect(plan.nested).toEqual([
       { owner: "@ren/plugin", name: "@agentclientprotocol/sdk", version: "1.4.0" },
     ]);
+    expect(
+      planDependencies([{ name: "@ren/server", dependencies: { commander: "12.1.0" } }])
+        .dependencies,
+    ).toEqual({ commander: "12.1.0" });
   });
 
   it("refuses a vendored package or extension whose pin conflicts with the daemon's", () => {
@@ -128,11 +133,20 @@ describe("scripts/pack.mjs", () => {
     });
     expect(
       vendoredManifest(
-        { name: "@ren/server", files: ["dist/server", "!dist/**/*.map"] },
+        {
+          name: "@ren/server",
+          files: ["dist/server", "!dist/**/*.map"],
+          exports: {
+            ".": { types: "./dist/server/index.d.ts", default: "./dist/server/index.js" },
+          },
+        },
         [],
         ["dist/.ren-build"],
-      ).files,
-    ).toEqual(["dist/server", "!dist/**/*.map", "dist/.ren-build"]);
+      ),
+    ).toMatchObject({
+      files: ["dist/server", "!dist/**/*.map", "dist/.ren-build"],
+      exports: { ".": { default: "./dist/server/index.js" } },
+    });
   });
 
   it("publishes @renhq/daemon with its bundle and renhq pinned to the same version", () => {
@@ -182,7 +196,7 @@ describe("scripts/pack.mjs", () => {
       expect(vendored).toMatchObject({
         name: CLAUDE_SDK,
         version: source.version,
-        exports: source.exports,
+        exports: { ".": { default: "./sdk.mjs" } },
       });
       expect(vendored).not.toHaveProperty("optionalDependencies");
       expect(vendored).not.toHaveProperty("peerDependencies");
@@ -191,7 +205,9 @@ describe("scripts/pack.mjs", () => {
       expect(existsSync(path.join(target, "README.md"))).toBe(true);
 
       const files = listFiles(target);
-      expect(files).toContain("sdk.mjs");
+      expect(readFileSync(path.join(target, "sdk.mjs"))).toEqual(
+        readFileSync(path.join(CLAUDE_SDK_SOURCE, "sdk.mjs")),
+      );
       expect(
         files.filter((file) => file.includes("node_modules") || /(^|\/)claude(\.exe)?$/.test(file)),
       ).toEqual([]);
@@ -215,6 +231,85 @@ describe("scripts/pack.mjs", () => {
       ).toEqual([]);
     } finally {
       rmSync(target, { recursive: true, force: true });
+    }
+  });
+
+  it("stages the daemon with intact runtime exports and no imports of omitted files or CLI dependencies", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "ren-pack-test-"));
+    try {
+      await stageDaemon(root, "1.2.3");
+      const modules = path.join(root, "node_modules");
+      const files = listFiles(modules);
+      const acp = "@ren/plugin/node_modules/@agentclientprotocol/sdk";
+      const runtime = ["@ren/server", CLAUDE_SDK, "@opencode-ai/sdk"];
+      const readPackage = (name: string) =>
+        JSON.parse(readFileSync(path.join(modules, name, "package.json"), "utf8"));
+      for (const name of runtime) {
+        expect(readPackage(name)).not.toHaveProperty("types");
+        expect(
+          files.filter((file) => file.startsWith(name + "/") && file.endsWith(".d.ts")),
+        ).toEqual([]);
+      }
+      for (const name of [...runtime, acp]) {
+        const manifest = readPackage(name);
+        expect(manifest.exports["."]).toBeDefined();
+        for (const entry of Object.values(manifest.exports)) {
+          const targets =
+            typeof entry === "string" ? [entry] : Object.values(entry as Record<string, string>);
+          expect(targets.length).toBeGreaterThan(0);
+          for (const target of targets) expect(files).toContain(path.join(name, target));
+        }
+      }
+      expect(files).toContain(`${acp}/LICENSE`);
+      expect(files).toContain(`${acp}/dist/acp.d.ts`);
+      expect(
+        files.filter(
+          (file) => file.startsWith(acp + "/dist/") && /\.map$|\.test\.|\/examples\//.test(file),
+        ),
+      ).toEqual([]);
+      expect(
+        files.filter(
+          (file) =>
+            file.startsWith("@ren/server/dist/") &&
+            /\/test-(utils|fixtures)\/|\/timeline\/testing\.js|\/pr-watch\/testkit\.js|-fixture-test\.js|\/test-(rewind-|server-manager)|replay-memory\.fixture\.js/.test(
+              file,
+            ),
+        ),
+      ).toEqual([]);
+      expect(files).not.toContain(`${CLAUDE_SDK}/browser-sdk.js`);
+      expect(files).not.toContain(`${CLAUDE_SDK}/bridge.mjs`);
+      const dependencies = JSON.parse(
+        readFileSync(path.join(root, "package.json"), "utf8"),
+      ).dependencies;
+      const bundled = ["@clack/prompts", "chalk", "commander", "mime-types"];
+      for (const name of bundled) expect(dependencies).not.toHaveProperty(name);
+      const { metafile } = await build({
+        absWorkingDir: modules,
+        entryPoints: files.filter((file) => /\.[cm]?js$/.test(file)),
+        platform: "node",
+        format: "esm",
+        bundle: true,
+        external: ["*"],
+        metafile: true,
+        write: false,
+        outdir: "out",
+      });
+      const broken: string[] = [];
+      for (const [file, input] of Object.entries(metafile.inputs)) {
+        for (const { path: specifier } of input.imports) {
+          if (
+            (specifier.startsWith(".") &&
+              !existsSync(path.resolve(modules, path.dirname(file), specifier))) ||
+            (file.startsWith("@ren/cli/") &&
+              bundled.some((name) => specifier === name || specifier.startsWith(name + "/"))) ||
+            /^@anthropic-ai\/claude-agent-sdk\/(browser|bridge|sdk-tools)/.test(specifier)
+          )
+            broken.push(`${file} imports ${specifier}`);
+        }
+      }
+      expect(broken).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 

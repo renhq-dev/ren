@@ -532,7 +532,7 @@ describe("ren up", { timeout: 15_000 }, () => {
         expect(code).toBe(1);
         expect(stderr).toBe(
           install
-            ? `up: port ${port} is already in use; stop the other program, or try PORT=${next} ${up} or PORT=${next} ${install} (ren.app only connects to port 5173)\n`
+            ? `up: port ${port} is already in use; stop the other program, or try PORT=${next} ${up} or PORT=${next} ${install} (ren.app uses the LaunchAgent's configured port, default 5173)\n`
             : `up: port ${port} is already in use; stop the other program or try PORT=${next} ${up}\n`,
         );
         expect(stdout).not.toContain(`http://127.0.0.1:${port}`);
