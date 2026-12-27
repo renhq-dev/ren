@@ -573,6 +573,7 @@ export interface DaemonClientConfig {
    * processes a wakeup per client every 10 s.
    */
   livenessHeartbeat?: boolean;
+  livenessHeartbeatIntervalMs?: number;
   /** Keeps synced resource state between subscriptions. Defaults to 64 entries in memory. */
   syncPersistence?: SyncPersistence;
   /** Retry delays after a synced resource fails. Defaults to 1 s doubling up to 30 s. */
@@ -2529,7 +2530,14 @@ export class DaemonClientCore {
     this.livenessHeartbeatTimer = null;
   }
 
-  private scheduleNextLivenessHeartbeat(delayMs = LIVENESS_HEARTBEAT_INTERVAL_MS): void {
+  private livenessHeartbeatIntervalMs(): number {
+    const configured = this.config.livenessHeartbeatIntervalMs;
+    return typeof configured === "number" && Number.isFinite(configured) && configured > 0
+      ? configured
+      : LIVENESS_HEARTBEAT_INTERVAL_MS;
+  }
+
+  private scheduleNextLivenessHeartbeat(delayMs = this.livenessHeartbeatIntervalMs()): void {
     if (
       this.config.livenessHeartbeat === false ||
       this.connectionState.status !== "connected" ||
@@ -2550,6 +2558,7 @@ export class DaemonClientCore {
    * for the next pong, so replacing the probe they joined does not fail them.
    */
   private verifyConnectionOnForeground(): void {
+    if (this.config.livenessHeartbeat === false) return;
     // A cycle already running keeps its deadline and its window count.
     if (this.pingProbe?.role === "foreground") return;
     this.rejectPingProbe(new Error("Probe superseded by foreground check"));
@@ -2580,13 +2589,11 @@ export class DaemonClientCore {
           this.tickLivenessHeartbeat(check);
           return;
         }
+        const intervalMs = this.livenessHeartbeatIntervalMs();
         const delayMs =
           !byPong && probe.lastActivityAt !== null
-            ? Math.max(
-                0,
-                LIVENESS_HEARTBEAT_INTERVAL_MS - Math.max(0, perfNow() - probe.lastActivityAt),
-              )
-            : LIVENESS_HEARTBEAT_INTERVAL_MS;
+            ? Math.max(0, intervalMs - Math.max(0, perfNow() - probe.lastActivityAt))
+            : intervalMs;
         this.scheduleNextLivenessHeartbeat(delayMs);
         return;
       });

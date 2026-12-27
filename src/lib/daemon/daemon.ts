@@ -10,6 +10,8 @@ import { createWebDeflateRawCodec } from "@ren/protocol/web-frame-codec";
 import { errorText } from "../errorText";
 import { i18n } from "../i18n/runtime";
 import { readStoredItem, writeStoredItem } from "../platform/browserStorage";
+import { isCoarsePointer } from "../platform/media";
+import { nativeShell } from "../platform/platform";
 import { createHostPool, type HostPool, type PeerChannel } from "./hostPool";
 import {
   isRemoteHostKey,
@@ -41,6 +43,13 @@ export type {
 
 const THREAD_PAGE_SIZE = 200;
 const BROWSER_CONNECT_TIMEOUT_MS = 8_000;
+export const MOBILE_LIVENESS_HEARTBEAT_INTERVAL_MS = 20_000;
+
+export function resolveLivenessHeartbeatIntervalMs(): number | undefined {
+  return nativeShell()?.platform === "ios" || isCoarsePointer()
+    ? MOBILE_LIVENESS_HEARTBEAT_INTERVAL_MS
+    : undefined;
+}
 export type { HostSettingsContext } from "./hostRouting";
 export type { HostProfiles, ProfileInput } from "./profiles";
 export type { ProjectsHost } from "./projects";
@@ -490,12 +499,14 @@ export function createDaemonStore(options: DaemonStoreOptions) {
 
   const openConnection = (): DaemonConnection => {
     const codec = createWebDeflateRawCodec();
+    const livenessHeartbeatIntervalMs = resolveLivenessHeartbeatIntervalMs();
     const daemon = new DaemonClient({
       url: defaultDaemonWsUrl(),
       clientId: crypto.randomUUID(),
       clientType: "browser",
       connectTimeoutMs: BROWSER_CONNECT_TIMEOUT_MS,
       frameCodecs: codec ? [codec] : [],
+      ...(livenessHeartbeatIntervalMs !== undefined ? { livenessHeartbeatIntervalMs } : {}),
       reconnect: {
         enabled: true,
         baseDelayMs: 400,

@@ -1,4 +1,4 @@
-import { createMemo, Show, untrack } from "solid-js";
+import { createMemo, createSignal, Show, untrack } from "solid-js";
 import Settings from "lucide-solid/icons/settings";
 import type { HarnessKeyView } from "@ren/protocol/ren/credentials";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
@@ -9,6 +9,7 @@ import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending } from "../../lib/pending";
 import type { AppUpdatesStore, ManualCheckFeedback } from "../../lib/platform/appUpdates";
 import type { ReleaseMetadata } from "../../lib/platform/changelog";
+import { bindObserver } from "../../lib/interaction/reactive";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { SidebarStore } from "../../lib/sidebar/sidebarStore";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
@@ -92,8 +93,15 @@ export function LeftSidebar(props: LeftSidebarProps) {
     usage: props.usage,
     appUpdates: props.appUpdates,
   }));
-  let scrollEl: HTMLDivElement | undefined;
+  const [scrollEl, setScrollEl] = createSignal<HTMLDivElement | undefined>();
   let settingsBtnEl: HTMLButtonElement | undefined;
+  bindObserver(
+    () => (layout.leftSidebarPresent() ? scrollEl() : undefined),
+    (el) => {
+      const fade = attachScrollFade(el);
+      return () => fade.stop();
+    },
+  );
   const loaded = createMemo(() => daemon.initialLoaded() && sidebar.initialSettled());
   const checkSlow = createDelayedPending(() => appUpdates.manualChecking());
   const nativeBusy = createMemo(() => appUpdates.nativeBusy());
@@ -161,9 +169,8 @@ export function LeftSidebar(props: LeftSidebarProps) {
 
       <div
         ref={(el) => {
-          scrollEl = el;
+          setScrollEl(el);
           layout.refs.paneScroll(el);
-          attachScrollFade(el);
         }}
         class={styles.paneScroll}
       >
@@ -203,7 +210,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
           searchActive={props.searchActive}
           onRegisterFlip={props.onRegisterFlip}
           hostLabelFor={hostLabelFor}
-          scrollContainer={() => scrollEl}
+          scrollContainer={scrollEl}
         />
       </div>
 

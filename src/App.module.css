@@ -140,17 +140,21 @@
   border-right: 1px solid var(--border-subtle);
   touch-action: pan-y;
   transform: translate3d(-100%, 0, 0);
+  visibility: hidden;
   contain: layout style paint;
   transition:
     transform var(--dur-drawer) var(--ease-drawer),
-    box-shadow 0s linear var(--dur-drawer);
+    box-shadow 0s linear var(--dur-drawer),
+    visibility 0s linear var(--dur-drawer);
 }
 
 .leftSidebar.isDrawer:is(.isOpen, [data-swiping="true"], [data-gliding="true"]) {
+  visibility: visible;
   box-shadow: var(--shadow-drawer);
   transition:
     transform var(--dur-drawer) var(--ease-drawer),
-    box-shadow 0s;
+    box-shadow 0s,
+    visibility 0s;
 }
 
 .leftSidebar.isDrawer.isOpen {
@@ -294,6 +298,12 @@
 .brand[data-reconnecting="true"] .brandBloom,
 .brand[data-reconnecting="true"] .brandMark::after {
   animation: breatheBrandBloom var(--dur-loader) var(--ease-activity) infinite;
+}
+
+.leftSidebar.isDrawer:not(.isOpen, [data-swiping="true"], [data-gliding="true"]) *,
+.leftSidebar.isDrawer:not(.isOpen, [data-swiping="true"], [data-gliding="true"]) *::before,
+.leftSidebar.isDrawer:not(.isOpen, [data-swiping="true"], [data-gliding="true"]) *::after {
+  animation: none;
 }
 
 :root[data-shell="macos"] .paneHeaderEnd {
@@ -857,13 +867,17 @@
     pointer-events: none;
     transition:
       opacity var(--dur-press) var(--ease-out),
-      box-shadow 0s linear var(--dur-press);
+      box-shadow 0s linear var(--dur-press),
+      visibility 0s linear var(--dur-press);
   }
 
   .leftSidebar.isDrawer.isOpen {
     opacity: 1;
     pointer-events: auto;
-    transition: opacity var(--dur-press) var(--ease-out);
+    transition:
+      opacity var(--dur-press) var(--ease-out),
+      box-shadow 0s,
+      visibility 0s;
   }
 
   .leftSidebar.isDrawer.isOpen:not([data-swiping="true"]) {

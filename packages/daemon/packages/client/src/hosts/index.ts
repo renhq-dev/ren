@@ -200,6 +200,7 @@ export async function openRoutedHostClient(
     capabilities: { [CLIENT_CAPS.workspaceArchiveWarnings]: true },
     ...(frameCodecs.length > 0 ? { frameCodecs } : {}),
     transportFactory: createHostChannelTransport(origin, serverId, scopeId, routeId),
+    livenessHeartbeat: false,
     // Initial acquisition has a deadline; established scopes restore demand on loss.
     reconnect: { enabled: false },
   });

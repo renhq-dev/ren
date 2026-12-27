@@ -6,6 +6,8 @@ import {
   DaemonRpcError,
   type DaemonTransport,
 } from "./daemon-client.js";
+import { openRoutedHostClient } from "./hosts/index.js";
+import { createRenApi } from "./index.js";
 
 const clients: DaemonClient[] = [];
 
@@ -690,4 +692,259 @@ it("fails closed when buildAgentForkContext requests portable mode on a host wit
     },
   });
   await standardPromise;
+});
+
+function createHeartbeatHarness(config?: {
+  livenessHeartbeat?: boolean;
+  livenessHeartbeatIntervalMs?: number;
+  reconnect?: { enabled: boolean; baseDelayMs?: number; maxDelayMs?: number };
+}) {
+  const attempts: Array<{
+    frames: Record<string, unknown>[];
+    triggerOpen: (features?: Record<string, boolean>) => void;
+    triggerRaw: (frame: unknown) => void;
+    triggerClose: (event?: { code?: number; reason?: string }) => void;
+  }> = [];
+
+  const client = new DaemonClient({
+    url: "ws://test",
+    clientId: "ren_heartbeat_test",
+    logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    reconnect: config?.reconnect ?? { enabled: false },
+    ...(config?.livenessHeartbeat !== undefined
+      ? { livenessHeartbeat: config.livenessHeartbeat }
+      : {}),
+    ...(config?.livenessHeartbeatIntervalMs !== undefined
+      ? { livenessHeartbeatIntervalMs: config.livenessHeartbeatIntervalMs }
+      : {}),
+    transportFactory: () => {
+      const frames: Record<string, unknown>[] = [];
+      let receive: (data: unknown, binary: boolean) => void | Promise<void> = () => {};
+      let opened = () => {};
+      let closed: (event: { code?: number; reason?: string }) => void = () => {};
+      const triggerRaw = (frame: unknown) => {
+        void receive(JSON.stringify(frame), false);
+      };
+      const triggerOpen = (
+        features: Record<string, boolean> = { ownedSubscriptions: true, connectedHosts: true },
+      ) => {
+        opened();
+        triggerRaw({
+          type: "session",
+          message: {
+            type: "status",
+            payload: {
+              status: "server_info",
+              serverId: "srv_origin",
+              hostname: null,
+              version: null,
+              features,
+            },
+          },
+        });
+      };
+      const triggerClose = (event: { code?: number; reason?: string } = { code: 1006 }) => {
+        closed(event);
+      };
+      attempts.push({ frames, triggerOpen, triggerRaw, triggerClose });
+      return {
+        send: (data) => {
+          const raw = typeof data === "string" ? data : new TextDecoder().decode(data);
+          frames.push(JSON.parse(raw) as Record<string, unknown>);
+        },
+        close: () => {},
+        onMessage: (handler) => {
+          receive = handler;
+          return () => {};
+        },
+        onOpen: (handler) => {
+          opened = handler;
+          return () => {};
+        },
+        onClose: (handler) => {
+          closed = handler;
+          return () => {};
+        },
+        onError: () => () => {},
+      };
+    },
+  });
+  clients.push(client);
+  return { client, attempts };
+}
+
+it("honors custom livenessHeartbeatIntervalMs for scheduled and activity-adjusted probes and falls back to 10s when invalid", async () => {
+  vi.useFakeTimers();
+  try {
+    const custom = createHeartbeatHarness({ livenessHeartbeatIntervalMs: 20_000 });
+    const c1 = custom.client.connect();
+    custom.attempts[0].triggerOpen();
+    await c1;
+
+    const pingCount = (frames: Record<string, unknown>[]) =>
+      frames.filter((frame) => frame.type === "ping").length;
+
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(pingCount(custom.attempts[0].frames)).toBe(0);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(pingCount(custom.attempts[0].frames)).toBe(1);
+    custom.attempts[0].triggerRaw({ type: "pong" });
+    await vi.advanceTimersByTimeAsync(0);
+
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(pingCount(custom.attempts[0].frames)).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(pingCount(custom.attempts[0].frames)).toBe(2);
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    custom.attempts[0].triggerRaw({
+      type: "session",
+      message: { type: "status", payload: { status: "ready" } },
+    });
+    await vi.advanceTimersByTimeAsync(5_500);
+    await vi.advanceTimersByTimeAsync(14_499);
+    expect(pingCount(custom.attempts[0].frames)).toBe(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(pingCount(custom.attempts[0].frames)).toBe(3);
+
+    for (const invalid of [0, -5_000, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const fallback = createHeartbeatHarness({ livenessHeartbeatIntervalMs: invalid });
+      const conn = fallback.client.connect();
+      fallback.attempts[0].triggerOpen();
+      await conn;
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(pingCount(fallback.attempts[0].frames)).toBe(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(pingCount(fallback.attempts[0].frames)).toBe(1);
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("skips top-level ping probes on ensureConnected({ verify: true }) when livenessHeartbeat is false while still reconnecting disconnected clients immediately", async () => {
+  vi.useFakeTimers();
+  try {
+    const { client, attempts } = createHeartbeatHarness({
+      livenessHeartbeat: false,
+      reconnect: { enabled: true, baseDelayMs: 10_000, maxDelayMs: 60_000 },
+    });
+    const connecting = client.connect();
+    attempts[0].triggerOpen();
+    await connecting;
+
+    client.ensureConnected({ verify: true });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(attempts[0].frames.filter((frame) => frame.type === "ping")).toEqual([]);
+    expect(client.getConnectionState()).toEqual({ status: "connected" });
+
+    attempts[0].triggerClose({ code: 1006 });
+    expect(client.getConnectionState().status).toBe("disconnected");
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(attempts).toHaveLength(1);
+
+    client.ensureConnected({ verify: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(attempts).toHaveLength(2);
+    attempts[1].triggerOpen();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(client.getConnectionState()).toEqual({ status: "connected" });
+    expect(attempts[1].frames.filter((frame) => frame.type === "ping")).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("disables liveness heartbeat pings on openRoutedHostClient peer channels", async () => {
+  vi.useFakeTimers();
+  try {
+    const { client: origin, attempts } = createHeartbeatHarness({
+      livenessHeartbeat: false,
+      reconnect: { enabled: true, baseDelayMs: 50, maxDelayMs: 100 },
+    });
+    const connecting = origin.connect();
+    attempts[0].triggerOpen({ ownedSubscriptions: true, connectedHosts: true });
+    await connecting;
+
+    const controller = new AbortController();
+    const routedPromise = openRoutedHostClient(origin, "srv_peer", {
+      signal: controller.signal,
+      api: createRenApi,
+    });
+
+    await vi.waitFor(() =>
+      expect(
+        attempts[0].frames.some(
+          (frame) =>
+            frame.type === "session" &&
+            (frame.message as { type?: string }).type === "hosts.route.open.request",
+        ),
+      ).toBe(true),
+    );
+    const openReq = attempts[0].frames.find(
+      (frame) =>
+        frame.type === "session" &&
+        (frame.message as { type?: string }).type === "hosts.route.open.request",
+    )!.message as { requestId: string };
+    attempts[0].triggerRaw({
+      type: "session",
+      message: {
+        type: "hosts.route.open.response",
+        payload: { requestId: openReq.requestId, routeId: "route-1", error: null },
+      },
+    });
+
+    await vi.waitFor(() =>
+      expect(
+        attempts[0].frames.some(
+          (frame) =>
+            frame.type === "session" &&
+            (frame.message as { type?: string }).type === "hosts.route.frame.request",
+        ),
+      ).toBe(true),
+    );
+    attempts[0].triggerRaw({
+      type: "session",
+      message: {
+        type: "hosts.route.frame",
+        payload: {
+          subscriptionId: "route-1",
+          data: JSON.stringify({
+            type: "session",
+            message: {
+              type: "status",
+              payload: {
+                status: "server_info",
+                serverId: "srv_peer",
+                hostname: null,
+                version: null,
+                features: { ownedSubscriptions: true },
+              },
+            },
+          }),
+          binary: false,
+        },
+      },
+    });
+
+    const routed = await routedPromise;
+    await vi.advanceTimersByTimeAsync(60_000);
+    routed.daemon.ensureConnected({ verify: true });
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    const routedPayloads = attempts[0].frames
+      .filter(
+        (frame) =>
+          frame.type === "session" &&
+          (frame.message as { type?: string }).type === "hosts.route.frame.request",
+      )
+      .map((frame) => JSON.parse((frame.message as { data: string }).data) as { type?: string });
+
+    expect(routedPayloads.filter((payload) => payload.type === "ping")).toEqual([]);
+    await routed.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
 });

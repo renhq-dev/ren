@@ -21,6 +21,126 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function createLeftSidebarProps(
+  overrides: {
+    isMobile?: () => boolean;
+    leftSidebarOpen?: () => boolean;
+    leftSidebarVisible?: () => boolean;
+    leftSidebarPresent?: () => boolean;
+    paneScrollRef?: (el: HTMLDivElement) => void;
+    newThreadOpen?: () => boolean;
+    hasContent?: () => boolean;
+    manualChecking?: () => boolean;
+    updateFeedback?: () => ManualCheckFeedback;
+    onCheckForUpdates?: () => void;
+    onOpenSettings?: (el: HTMLElement, byKeyboard?: boolean) => void;
+  } = {},
+) {
+  const emptyState = {
+    folders: [],
+    agentFolders: {},
+    pinnedIds: [],
+    unreadIds: [],
+    sortMode: "attention",
+  };
+  return {
+    layout: {
+      refs: { aside: () => {}, paneScroll: overrides.paneScrollRef ?? (() => {}) },
+      isMobile: overrides.isMobile ?? (() => false),
+      leftSidebarOpen: overrides.leftSidebarOpen ?? (() => true),
+      leftSidebarVisible: overrides.leftSidebarVisible ?? (() => true),
+      leftSidebarPresent: overrides.leftSidebarPresent ?? (() => true),
+      leftSidebarGliding: () => false,
+      mobileLeftSidebarMotion: () => "none",
+      toggleLeftSidebar: () => {},
+    },
+    navigation: {
+      displayedSections: () => ({ pinned: [], folders: [], inbox: [] }),
+      sidebarNodeMap: () => new Map(),
+      openNewThread: () => {},
+      selectThread: () => {},
+    },
+    daemon: {
+      selectedId: () => null,
+      connState: () => "connected",
+      error: () => null,
+      connect: async () => {},
+      initialLoaded: () => true,
+      alternateAccounts: () => [],
+      hostPool: {
+        primaryHost: () => null,
+        multiHost: () => false,
+        hostLabelFor: () => null,
+      },
+    },
+    sidebar: {
+      state: () => emptyState,
+      initialSettled: () => true,
+      collapsedFolders: () => new Set(),
+      collapsedSections: () => new Set(),
+      toggleFolderCollapsed: () => {},
+      toggleSectionCollapsed: () => {},
+      expandFolder: () => {},
+      expandSection: () => {},
+    },
+    newThread: {
+      newThreadOpen: overrides.newThreadOpen ?? (() => false),
+      hasContent: overrides.hasContent ?? (() => false),
+      creatingThreadIds: () => new Set(),
+      pendingThreadIds: () => new Set(),
+      effectiveSidebarState: () => emptyState,
+    },
+    usage: {
+      reports: () => [],
+      loaded: () => true,
+      refreshingAll: () => false,
+      refreshingIds: () => new Set(),
+      error: () => null,
+      nowMs: () => 0,
+      setClockActive: () => {},
+      syncClock: () => {},
+      ensureFresh: () => {},
+      refreshAll: () => {},
+      refreshReport: () => {},
+    },
+    appUpdates: {
+      current: { bundleId: "abc", builtAt: "" },
+      shell: null,
+      notice: () => null,
+      latestVersion: () => null,
+      hostManifest: () => null,
+      nativeUpdateStatus: () => null,
+      nativeVersion: () => null,
+      nativeBusy: () => false,
+      nativeError: () => null,
+      manualChecking: overrides.manualChecking ?? (() => false),
+      reload: async () => {},
+      checkNow: async () => {},
+      relaunchApp: async () => {},
+      installNativeUpdate: async () => {},
+      dismiss: () => {},
+    },
+    get updateFeedback() {
+      return overrides.updateFeedback?.() ?? { kind: "idle" };
+    },
+    onCheckForUpdates: overrides.onCheckForUpdates ?? (() => {}),
+    onDismissUpdateError: () => {},
+    antigravityKeyView: null,
+    claudeKeyView: null,
+    reconnecting: false,
+    listVisible: true,
+    searchActive: false,
+    findInThreadId: null,
+    threadActions: {},
+    onRegisterFlip: () => {},
+    onFindInThread: () => {},
+    onPeekThread: () => {},
+    onOpenQuickSwitcher: () => {},
+    onOpenSettings: overrides.onOpenSettings ?? (() => {}),
+    onClick: () => {},
+  } as unknown as Parameters<typeof LeftSidebar>[0];
+}
+
 describe("LeftSidebar", () => {
   it("renders Settings in the footer on both desktop and mobile without a version button and shows the draft dot on mobile NewThreadButton only for background drafts", () => {
     const [isMobile, setIsMobile] = createSignal(false);
@@ -34,111 +154,19 @@ describe("LeftSidebar", () => {
     });
     const onOpenSettings = vi.fn();
     const onCheckForUpdates = vi.fn();
-    const emptyState = {
-      folders: [],
-      agentFolders: {},
-      pinnedIds: [],
-      unreadIds: [],
-      sortMode: "attention",
-    };
 
     dispose = render(
       () => (
         <LeftSidebar
-          {...({
-            layout: {
-              refs: { aside: () => {}, paneScroll: () => {} },
-              isMobile,
-              leftSidebarOpen: () => true,
-              leftSidebarVisible: () => true,
-              leftSidebarPresent: () => true,
-              leftSidebarGliding: () => false,
-              mobileLeftSidebarMotion: () => "none",
-              toggleLeftSidebar: () => {},
-            },
-            navigation: {
-              displayedSections: () => ({ pinned: [], folders: [], inbox: [] }),
-              sidebarNodeMap: () => new Map(),
-              openNewThread: () => {},
-              selectThread: () => {},
-            },
-            daemon: {
-              selectedId: () => null,
-              connState: () => "connected",
-              error: () => null,
-              connect: async () => {},
-              initialLoaded: () => true,
-              alternateAccounts: () => [],
-              hostPool: {
-                primaryHost: () => null,
-                multiHost: () => false,
-                hostLabelFor: () => null,
-              },
-            },
-            sidebar: {
-              state: () => emptyState,
-              initialSettled: () => true,
-              collapsedFolders: () => new Set(),
-              collapsedSections: () => new Set(),
-              toggleFolderCollapsed: () => {},
-              toggleSectionCollapsed: () => {},
-              expandFolder: () => {},
-              expandSection: () => {},
-            },
-            newThread: {
-              newThreadOpen,
-              hasContent,
-              creatingThreadIds: () => new Set(),
-              pendingThreadIds: () => new Set(),
-              effectiveSidebarState: () => emptyState,
-            },
-            usage: {
-              reports: () => [],
-              loaded: () => true,
-              refreshingAll: () => false,
-              refreshingIds: () => new Set(),
-              error: () => null,
-              nowMs: () => 0,
-              setClockActive: () => {},
-              syncClock: () => {},
-              ensureFresh: () => {},
-              refreshAll: () => {},
-              refreshReport: () => {},
-            },
-            appUpdates: {
-              current: { bundleId: "abc", builtAt: "" },
-              shell: null,
-              notice: () => null,
-              latestVersion: () => null,
-              hostManifest: () => null,
-              nativeUpdateStatus: () => null,
-              nativeVersion: () => null,
-              nativeBusy: () => false,
-              nativeError: () => null,
-              manualChecking,
-              reload: async () => {},
-              checkNow: async () => {},
-              relaunchApp: async () => {},
-              installNativeUpdate: async () => {},
-              dismiss: () => {},
-            },
-            updateFeedback: updateFeedback(),
+          {...createLeftSidebarProps({
+            isMobile,
+            newThreadOpen,
+            hasContent,
+            manualChecking,
+            updateFeedback,
             onCheckForUpdates,
-            onDismissUpdateError: () => {},
-            antigravityKeyView: null,
-            claudeKeyView: null,
-            reconnecting: false,
-            listVisible: true,
-            searchActive: false,
-            findInThreadId: null,
-            threadActions: {},
-            onRegisterFlip: () => {},
-            onFindInThread: () => {},
-            onPeekThread: () => {},
-            onOpenQuickSwitcher: () => {},
             onOpenSettings,
-            onClick: () => {},
-          } as unknown as Parameters<typeof LeftSidebar>[0])}
+          })}
         />
       ),
       host,
@@ -199,5 +227,121 @@ describe("LeftSidebar", () => {
     expect(host.querySelector("[data-draft-active]")).toBeNull();
     setNewThreadOpen(false);
     expect(host.querySelector("[data-draft-active]")).not.toBeNull();
+  });
+
+  it("attaches and disposes paneScroll scroll-fade observers strictly with leftSidebarPresent", async () => {
+    const [leftSidebarPresent, setLeftSidebarPresent] = createSignal(false);
+    const [leftSidebarVisible, setLeftSidebarVisible] = createSignal(false);
+    const frameCallbacks = new Map<number, FrameRequestCallback>();
+    let nextFrameId = 1;
+    let scheduledFrames = 0;
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      scheduledFrames += 1;
+      const id = nextFrameId++;
+      frameCallbacks.set(id, cb);
+      return id;
+    });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => {
+      frameCallbacks.delete(id);
+    });
+    const flushFrames = () => {
+      const pending = [...frameCallbacks.values()];
+      frameCallbacks.clear();
+      for (const cb of pending) cb(0);
+    };
+
+    const observedTargets = new Set<Node>();
+    let observeCalls = 0;
+    const NativeMutationObserver = globalThis.MutationObserver;
+    class TrackingMutationObserver {
+      private inner: MutationObserver;
+      private targets = new Set<Node>();
+      constructor(cb: MutationCallback) {
+        this.inner = new NativeMutationObserver(cb);
+      }
+      observe(target: Node, options?: MutationObserverInit) {
+        observeCalls += 1;
+        this.targets.add(target);
+        observedTargets.add(target);
+        this.inner.observe(target, options);
+      }
+      disconnect() {
+        for (const target of this.targets) observedTargets.delete(target);
+        this.targets.clear();
+        this.inner.disconnect();
+      }
+      takeRecords() {
+        return this.inner.takeRecords();
+      }
+    }
+    vi.stubGlobal("MutationObserver", TrackingMutationObserver);
+
+    let paneScrollEl: HTMLDivElement | undefined;
+
+    dispose = render(
+      () => (
+        <LeftSidebar
+          {...createLeftSidebarProps({
+            isMobile: () => true,
+            leftSidebarOpen: leftSidebarVisible,
+            leftSidebarVisible,
+            leftSidebarPresent,
+            paneScrollRef: (el) => {
+              paneScrollEl = el;
+            },
+          })}
+        />
+      ),
+      host,
+    );
+
+    expect(paneScrollEl).toBeDefined();
+    Object.defineProperties(paneScrollEl!, {
+      scrollHeight: { value: 600, configurable: true },
+      clientHeight: { value: 200, configurable: true },
+      scrollTop: { value: 0, writable: true, configurable: true },
+    });
+
+    flushFrames();
+    expect(observedTargets.has(paneScrollEl!)).toBe(false);
+    expect(paneScrollEl!.hasAttribute("data-scroll-fade")).toBe(false);
+
+    const framesBeforeHiddenMutation = scheduledFrames;
+    const probeNode = document.createElement("span");
+    paneScrollEl!.append(probeNode);
+    await Promise.resolve();
+    expect(scheduledFrames).toBe(framesBeforeHiddenMutation);
+    expect(paneScrollEl!.hasAttribute("data-scroll-fade")).toBe(false);
+
+    setLeftSidebarVisible(true);
+    setLeftSidebarPresent(true);
+    expect(observedTargets.has(paneScrollEl!)).toBe(true);
+    flushFrames();
+    expect(paneScrollEl!.getAttribute("data-scroll-fade")).toBe("y");
+
+    const framesBeforeOpenMutation = scheduledFrames;
+    probeNode.textContent = "updated";
+    await Promise.resolve();
+    expect(scheduledFrames).toBeGreaterThan(framesBeforeOpenMutation);
+    flushFrames();
+
+    setLeftSidebarVisible(false);
+    setLeftSidebarPresent(false);
+    expect(observedTargets.has(paneScrollEl!)).toBe(false);
+    expect(paneScrollEl!.hasAttribute("data-scroll-fade")).toBe(false);
+
+    const framesAfterHide = scheduledFrames;
+    probeNode.textContent = "updated while hidden";
+    await Promise.resolve();
+    expect(scheduledFrames).toBe(framesAfterHide);
+    expect(paneScrollEl!.hasAttribute("data-scroll-fade")).toBe(false);
+
+    const observesBeforeReopen = observeCalls;
+    setLeftSidebarVisible(true);
+    setLeftSidebarPresent(true);
+    expect(observeCalls).toBe(observesBeforeReopen + 1);
+    expect(observedTargets.has(paneScrollEl!)).toBe(true);
+    flushFrames();
+    expect(paneScrollEl!.getAttribute("data-scroll-fade")).toBe("y");
   });
 });
