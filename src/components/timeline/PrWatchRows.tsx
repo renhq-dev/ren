@@ -1,5 +1,4 @@
 import { createMemo, Show, useContext, type JSX } from "solid-js";
-import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import { prWakeCards, type PrWakeCard } from "../../lib/prWatch/prWakeCards";
@@ -8,13 +7,13 @@ import { prNumberFromUrl } from "../../lib/prWatch/prWatch";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import { PrGlyphIcon } from "../ui/PrGlyphIcon";
-import { MessageCard } from "./MessageCard";
+import { MessageCard, type MessageCardMotion, type MessageCardRowProps } from "./MessageCard";
 import { TurnFooter } from "./TurnFooter";
 import inlineLink from "../ui/InlineLink.module.css";
 import row from "./TimelineRow.module.css";
 import styles from "./PrWatchRows.module.css";
 
-function PrSender(props: { number: number; title: string; url: string | null }) {
+function PrSender(props: Pick<PrWakeCard, "number" | "title"> & { url: PrWakeCard["url"] | null }) {
   const label = () => (props.title ? `#${props.number} ${props.title}` : `#${props.number}`);
   const content = () => (
     <>
@@ -109,13 +108,13 @@ function CardBody(props: { card: PrWakeCard }) {
   );
 }
 
-function PrWakeCardView(props: {
-  card: PrWakeCard;
-  bodyId: string;
-  arrival?: ArrivalMotion | null | undefined;
-  holdPosition?: ((apply: () => void) => void) | undefined;
-  initialOpen?: boolean | undefined;
-}) {
+function PrWakeCardView(
+  props: MessageCardMotion & {
+    card: PrWakeCard;
+    bodyId: string;
+    initialOpen?: boolean | undefined;
+  },
+) {
   const label = () =>
     props.card.title ? `#${props.card.number} ${props.card.title}` : `#${props.card.number}`;
   return (
@@ -138,17 +137,14 @@ function PrWakeCardView(props: {
   );
 }
 
-export function PrWakeCards(props: {
-  itemKey: string;
+interface PrWakeCardsProps extends MessageCardRowProps {
   cards: readonly PrWakeCard[];
   fallback?: JSX.Element | undefined;
-  timestamp?: string | undefined;
-  isTurnStart?: boolean | undefined;
   searchActive?: boolean | undefined;
-  arrival?: ArrivalMotion | null | undefined;
-  holdPosition?: ((apply: () => void) => void) | undefined;
   openKeys?: readonly string[] | undefined;
-}) {
+}
+
+export function PrWakeCards(props: PrWakeCardsProps) {
   const bodyId = (card: PrWakeCard) =>
     `pr-wake-${`${props.itemKey}-${card.key}`.replace(/[^\w-]/g, "_")}`;
   return (
@@ -180,14 +176,12 @@ function fallbackNumber(text: string | undefined, pr: string | undefined): numbe
   return prNumberFromUrl(pr) ?? (fromText ? Number(fromText) : null);
 }
 
-export default function PrTimelineRow(props: {
-  item: TimelineItem;
-  hostId: string | null | undefined;
-  isTurnStart?: boolean | undefined;
-  searchActive?: boolean | undefined;
-  arrival?: ArrivalMotion | null | undefined;
-  holdPosition?: ((apply: () => void) => void) | undefined;
-}) {
+export default function PrTimelineRow(
+  props: Pick<PrWakeCardsProps, "arrival" | "holdPosition" | "isTurnStart" | "searchActive"> & {
+    item: TimelineItem;
+    hostId: string | null | undefined;
+  },
+) {
   const store = useContext(PrWatchContext);
   const cards = createMemo(() => {
     const current = store();

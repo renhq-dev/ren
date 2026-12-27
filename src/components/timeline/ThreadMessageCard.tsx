@@ -1,6 +1,5 @@
 import { createMemo, Match, Show, Switch, useContext } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { PrimaryHostContext, senderThreadKey } from "../../lib/daemon/hostRef";
 import {
   resolveModelBrand,
@@ -24,7 +23,7 @@ import { ModelIcon } from "../ui/ModelIcon";
 import { ThreadLink } from "../ui/ThreadLink";
 import { Markdown } from "../ui/Markdown";
 import { CodeBlock } from "./CodeBlock";
-import { MessageCard } from "./MessageCard";
+import { MessageCard, type MessageCardRowProps } from "./MessageCard";
 import { StandaloneImage, StandaloneVideo } from "./TimelineMedia";
 import styles from "./TimelineRow.module.css";
 import { TurnFooter } from "./TurnFooter";
@@ -48,21 +47,18 @@ function remoteVideoFallbackText(src: string, caption: string): string | null {
   return ["[", label, "](file://", encodedPath, ")"].join("");
 }
 
-export function ThreadMessageCard(props: {
-  itemKey: string;
-  arrival?: ArrivalMotion | null | undefined;
+interface ThreadMessageCardProps extends MessageCardRowProps {
   message: ThreadMessage;
-  timestamp?: string | undefined;
-  isTurnStart?: boolean | undefined;
   hostId?: string | null | undefined;
   draftThreadId?: string | null | undefined;
   connected?: boolean | undefined;
   client?: RenDaemonClient | null | undefined;
   threads?: readonly RenAgent[] | undefined;
-  holdPosition?: ((apply: () => void) => void) | undefined;
   catalog: readonly HarnessCatalogEntry[];
   parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
-}) {
+}
+
+export function ThreadMessageCard(props: ThreadMessageCardProps) {
   const primaryHostId = useContext(PrimaryHostContext);
   const senderKey = createMemo(() => senderThreadKey(props.message, props.hostId, primaryHostId()));
   const sender = createMemo(() => {

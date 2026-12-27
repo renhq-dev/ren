@@ -5,6 +5,7 @@ import {
   findRowRanges,
   paintSearchHighlights,
 } from "../../lib/timeline/searchHighlight";
+import type { BottomAnchor } from "../../lib/motion/scrollAnchor";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import {
   bindTimelineSearchEffects,
@@ -16,6 +17,7 @@ import {
   createTimelineSearch,
   findLocationItem,
   resolveRevealTop,
+  type TimelineSearch,
 } from "../../lib/timeline/timelineSearch";
 import type { TimelineSession } from "../../lib/timeline/timelineSession";
 import type { TimelineBlock } from "../../lib/timeline/turns";
@@ -54,7 +56,6 @@ export function measureTopOverlaysBottom(
   return covered;
 }
 
-type TimelineSearch = ReturnType<typeof createTimelineSearch>;
 type SearchResults = NonNullable<ReturnType<TimelineSearch["state"]>["results"]>;
 
 interface TimelineSearchViewOptions {
@@ -68,11 +69,7 @@ interface TimelineSearchViewOptions {
   bottomInset: () => number;
   search: Parameters<typeof createTimelineSearch>[0]["search"];
   session: Pick<TimelineSession, "ensureLoaded">;
-  anchor: {
-    holdOffset: (update: () => void) => void;
-    revealTop: (resolveTop: () => number | null, smooth: boolean) => void;
-    cancelReveal: () => void;
-  };
+  anchor: Pick<BottomAnchor, "holdOffset" | "cancelReveal"> & { revealTop: BottomAnchor["reveal"] };
 }
 
 export function createTimelineSearchView(options: TimelineSearchViewOptions) {

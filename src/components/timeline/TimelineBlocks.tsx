@@ -1,15 +1,15 @@
 import { createMemo, Show, untrack, useContext } from "solid-js";
-import type { RenAgent } from "@ren/client";
 import type { WaitingActivity } from "../../lib/threads/activeWork";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
 import { createKeyedSignal } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { Keyed } from "../../lib/keyed";
-import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
+import type { DaemonConnState } from "../../lib/daemon/daemon";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
+import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import {
   InvokedSubagentContext,
@@ -21,24 +21,33 @@ import {
   matchInvokedSubagent,
 } from "../../lib/threads/harnessSubagents";
 import type { PrWatchLookup } from "../../lib/prWatch/prWatchCore";
-import type { SkillEntry } from "../../lib/composer/skills";
-import {
-  forkBlockedReason,
-  type ForkBoundary,
-  type RewindMode,
-} from "../../lib/threads/threadActions";
+import { forkBlockedReason } from "../../lib/threads/threadActions";
 import { buildThreadNameMap, sameThreadNames } from "../../lib/daemon/threads";
 import { stepsGroupOpen } from "../../lib/timeline/stepsGroupOpen";
-import type { TimelineItem } from "../../lib/timeline/timeline";
 import { resolveBlockHarnessIds, type TimelineBlock } from "../../lib/timeline/turns";
 import { StepsGroup, type StepSubagentModel, type StepSubagentOpener } from "./StepsGroup";
 import { TurnStatusRow, type WaitingActions } from "./StatusRow";
-import { TimelineRow } from "./TimelineRow";
+import type { createTimelineViewport } from "./timelineViewport";
+import { TimelineRow, type TimelineRowProps } from "./TimelineRow";
 
-interface TimelineBlocksProps {
+interface TimelineBlocksProps
+  extends
+    Pick<
+      TimelineRowProps,
+      | "draftThreadId"
+      | "threads"
+      | "connected"
+      | "onRewind"
+      | "onFork"
+      | "onOpenHarnesses"
+      | "onSignInHarness"
+      | "canSignInHarness"
+    >,
+    Required<
+      Pick<TimelineRowProps, "client" | "skills" | "rewindModes" | "rewindBlocked" | "hydrating">
+    > {
   blocks: readonly TimelineBlock[];
   renderedId: string | null;
-  draftThreadId?: string | null | undefined;
   cwd: string | null;
   working: boolean;
   showWorking?: boolean;
@@ -51,32 +60,15 @@ interface TimelineBlocksProps {
   statusArrival?: () => ArrivalMotion | null;
   waitingActivity?: WaitingActivity | null;
   waitingActions?: WaitingActions | undefined;
-  hydrating: boolean;
   isSearchActive: (key: string) => boolean;
-  holdToggle: (apply: () => void, options: { isLast: boolean }) => void;
+  holdToggle: ReturnType<typeof createTimelineViewport>["holdToggle"];
   arrivalFor?: (block: TimelineBlock) => ArrivalMotion | null;
-  client: RenDaemonClient | null;
   clientThreadId: string | null;
-  threads?: readonly RenAgent[] | undefined;
-  skills: readonly SkillEntry[] | null;
   connState: DaemonConnState;
-  connected?: boolean;
-  rewindModes: readonly RewindMode[];
-  rewindBlocked: string | null;
-  onRewind?: ((item: TimelineItem, preview: string) => void) | undefined;
-  onFork?: ((boundary: ForkBoundary) => Promise<void>) | undefined;
-  onOpenHarnesses?: ((harnessId: string | null, opener: HTMLElement) => void) | undefined;
-  onSignInHarness?: ((harnessId: string, opener: HTMLElement) => void) | undefined;
-  canSignInHarness?: ((harnessId: string) => boolean) | undefined;
 }
 
 const buildPrWatchLookup =
-  (
-    store: {
-      stepState: (hostId: string | null | undefined, watchId: string) => ReturnType<PrWatchLookup>;
-    },
-    host: string | null,
-  ): PrWatchLookup =>
+  (store: Pick<PrWatchStore, "stepState">, host: string | null): PrWatchLookup =>
   (watchId) =>
     store.stepState(host, watchId);
 

@@ -2,7 +2,6 @@ import { createMemo, createSignal, Show, untrack } from "solid-js";
 import Download from "lucide-solid/icons/download";
 import Play from "lucide-solid/icons/play";
 import { getCachedImageDims, setCachedImageDims, type ImageDims } from "../../lib/media/mediaCache";
-import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { formatBytes } from "../../lib/composer/queue";
 import { isAbsoluteFsPath } from "../../lib/links";
 import { createImageLoad } from "../../lib/media/imageLoad";
@@ -14,7 +13,7 @@ import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { FileChip } from "../ui/FileChip";
 import { ImageErrorTile } from "../ui/ImageErrorTile";
-import { ImageFrame } from "../ui/ImageFrame";
+import { ImageFrame, type ImageFrameProps } from "../ui/ImageFrame";
 import { ImageZoomTrigger } from "../ui/ImageZoomTrigger";
 import { DelayedSpinner } from "../ui/States";
 import styles from "./TimelineRow.module.css";
@@ -25,14 +24,11 @@ export function userFileKey(file: UserFileRef): string {
   return `${file.kind ?? "file"}:${file.id ?? file.path ?? file.fileName}`;
 }
 
-export function StandaloneImage(props: {
-  src: string;
-  alt: string;
-  hostId?: string | null | undefined;
-  readFile?: RenDaemonClient["readFile"] | null | undefined;
-  connected?: boolean | undefined;
-  contain?: boolean | undefined;
-}) {
+type TimelineImageProps = Pick<ImageFrameProps, "alt" | "hostId" | "readFile" | "connected">;
+
+export function StandaloneImage(
+  props: TimelineImageProps & Pick<ImageFrameProps, "src" | "contain">,
+) {
   const classes = createMemo(() => ({
     frame: `${styles.standaloneFrame} ${props.contain ? styles.containFrame : ""}`,
     trigger: [styles.standaloneTrigger, props.contain ? styles.containTrigger : ""]
@@ -57,13 +53,7 @@ export function StandaloneImage(props: {
   );
 }
 
-export function UserImage(props: {
-  path: string;
-  alt: string;
-  hostId?: string | null | undefined;
-  readFile?: RenDaemonClient["readFile"] | null | undefined;
-  connected?: boolean | undefined;
-}) {
+export function UserImage(props: TimelineImageProps & { path: string }) {
   const image = createImageLoad({
     src: () => props.path,
     hostId: () => props.hostId,

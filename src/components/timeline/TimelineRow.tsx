@@ -86,7 +86,7 @@ import { VisualFrame } from "./VisualFrame";
 
 const PrTimelineRow = lazy(() => import("./PrWatchRows"));
 
-interface TimelineRowProps {
+export interface TimelineRowProps {
   item: TimelineItem;
   threadId?: string | null;
   draftThreadId?: string | null | undefined;
@@ -124,12 +124,14 @@ type MessageMenuBuilder = (
 
 const userImageKey = (entry: { key: string }) => entry.key;
 
-function UserMessageRow(props: {
+interface MessageRowProps {
   row: TimelineRowProps;
   fork: ReturnType<typeof createForkRun>;
   forkAction: () => (() => Promise<void>) | undefined;
   messageMenu: MessageMenuBuilder;
-}) {
+}
+
+function UserMessageRow(props: MessageRowProps) {
   const item = () => props.row.item;
   const images = createMemo(() => {
     const list = item().images;
@@ -280,12 +282,7 @@ function UserMessageRow(props: {
   );
 }
 
-function AssistantMessageRow(props: {
-  row: TimelineRowProps;
-  fork: ReturnType<typeof createForkRun>;
-  forkAction: () => (() => Promise<void>) | undefined;
-  messageMenu: MessageMenuBuilder;
-}) {
+function AssistantMessageRow(props: MessageRowProps) {
   const item = () => props.row.item;
   let wasHeld = untrack(() => Boolean(props.row.footerHeld));
   createComputed(() => {

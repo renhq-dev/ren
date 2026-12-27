@@ -342,18 +342,20 @@ function StepsGroupHeaderRow(props: {
   );
 }
 
-interface StepRowProps {
-  item: () => TimelineItem;
+interface StepContext extends Pick<
+  StepsGroupProps,
+  "cwd" | "prWatches" | "subagentOpener" | "subagentModel"
+> {
   imagesByCall: () => ReadonlyMap<string, ToolImage[]>;
-  hostId?: string | null | undefined;
-  readFile?: RenDaemonClient["readFile"] | null | undefined;
-  connected?: boolean | undefined;
-  cwd: string | null;
-  threadNames?: ReadonlyMap<string, string> | undefined;
-  prWatches?: PrWatchLookup | undefined;
-  subagentOpener?: StepSubagentOpener | undefined;
-  subagentModel?: StepSubagentModel | undefined;
+  hostId?: StepsGroupProps["hostId"];
+  readFile?: StepsGroupProps["readFile"];
+  connected?: StepsGroupProps["connected"];
+  threadNames?: StepsGroupProps["threadNames"];
   paused: boolean;
+}
+
+interface StepRowProps extends StepContext {
+  item: () => TimelineItem;
   open: boolean;
   standalone?: boolean;
   onCleanupFocused?: () => void;
@@ -535,18 +537,8 @@ function StepRow(props: StepRowProps) {
   );
 }
 
-interface StepsListProps {
+interface StepsListProps extends StepContext {
   items: readonly TimelineItem[];
-  imagesByCall: () => ReadonlyMap<string, ToolImage[]>;
-  hostId?: string | null | undefined;
-  readFile?: RenDaemonClient["readFile"] | null | undefined;
-  connected?: boolean | undefined;
-  cwd: string | null;
-  threadNames?: ReadonlyMap<string, string> | undefined;
-  prWatches?: PrWatchLookup | undefined;
-  subagentOpener?: StepSubagentOpener | undefined;
-  subagentModel?: StepSubagentModel | undefined;
-  paused: boolean;
   expandedKeys: Record<string, boolean>;
   onToggleItem: (key: string) => void;
 }

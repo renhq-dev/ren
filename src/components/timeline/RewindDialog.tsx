@@ -52,14 +52,12 @@ const MODE_COPY_KEYS = {
   },
 } as const satisfies Record<RewindMode, { label: string; description: string }>;
 
-interface RewindPanelProps {
+interface RewindPanelProps extends Pick<RewindDialogProps, "blocked" | "onClose"> {
   target: RewindTarget;
   initialMode: RewindMode;
-  blocked: string | null;
   running: boolean;
   cancelRef: (el: HTMLButtonElement) => void;
   onConfirm: (mode: RewindMode) => Promise<void>;
-  onClose: () => void;
 }
 
 function RewindPanel(props: RewindPanelProps) {

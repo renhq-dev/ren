@@ -36,18 +36,29 @@ interface MessageCardPeek {
   label: string;
 }
 
-export function MessageCard(props: {
+export interface MessageCardMotion {
+  arrival?: ArrivalMotion | null | undefined;
+  holdPosition?: ((apply: () => void) => void) | undefined;
+}
+
+export interface MessageCardRowProps extends MessageCardMotion {
+  itemKey: string;
+  timestamp?: string | undefined;
+  isTurnStart?: boolean | undefined;
+}
+
+interface MessageCardProps extends MessageCardMotion {
   bodyId: string;
   expandable: boolean;
   toggleLabel: (open: boolean) => string;
   head: JSX.Element;
   preview?: string | null | undefined;
   peek?: MessageCardPeek | null | undefined;
-  arrival?: ArrivalMotion | null | undefined;
-  holdPosition?: ((apply: () => void) => void) | undefined;
   initialOpen?: boolean | undefined;
   children?: JSX.Element | undefined;
-}) {
+}
+
+export function MessageCard(props: MessageCardProps) {
   const [open, setOpen] = createSignal(untrack(() => props.initialOpen ?? false));
   const arrival = createArrival(untrack(() => props.arrival));
   const expandable = createMemo(() => props.expandable);

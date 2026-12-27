@@ -49,11 +49,16 @@ import { ThreadLink } from "../ui/ThreadLink";
 import { createArrival } from "./MessageCard";
 import styles from "./TimelineRow.module.css";
 
-function Chapter(props: {
+interface MarkerProps {
   itemKey: string;
   arrival?: ArrivalMotion | null | undefined;
-  children: JSX.Element;
-}) {
+}
+
+function Chapter(
+  props: MarkerProps & {
+    children: JSX.Element;
+  },
+) {
   const arrival = createArrival(untrack(() => props.arrival));
   return (
     <div
@@ -132,13 +137,13 @@ function HarnessSwitchSide(props: {
   );
 }
 
-export function HarnessSwitchRule(props: {
-  itemKey: string;
-  arrival?: ArrivalMotion | null | undefined;
-  change: HarnessSwitch;
-  catalog: readonly HarnessCatalogEntry[];
-  alternateAccounts?: readonly RegisteredAlternateAccount[] | undefined;
-}) {
+export function HarnessSwitchRule(
+  props: MarkerProps & {
+    change: HarnessSwitch;
+    catalog: readonly HarnessCatalogEntry[];
+    alternateAccounts?: readonly RegisteredAlternateAccount[] | undefined;
+  },
+) {
   const fromIdentity = createMemo(() =>
     resolveHarnessIdentity(props.change.fromHarness, props.catalog, props.alternateAccounts),
   );
@@ -279,11 +284,11 @@ export function HarnessSwitchRule(props: {
   );
 }
 
-export function CompactionRule(props: {
-  itemKey: string;
-  arrival?: ArrivalMotion | null | undefined;
-  preTokens?: number | undefined;
-}) {
+export function CompactionRule(
+  props: MarkerProps & {
+    preTokens?: number | undefined;
+  },
+) {
   return (
     <Chapter itemKey={props.itemKey} arrival={props.arrival}>
       <div class={styles.rule}>
@@ -310,11 +315,11 @@ export function CompactionRule(props: {
   );
 }
 
-export function ApiKeyRule(props: {
-  itemKey: string;
-  arrival?: ArrivalMotion | null | undefined;
-  text: string;
-}) {
+export function ApiKeyRule(
+  props: MarkerProps & {
+    text: string;
+  },
+) {
   const on = () => props.text === API_KEY_ON_LABEL || props.itemKey.endsWith(":on");
   return (
     <Chapter itemKey={props.itemKey} arrival={props.arrival}>
@@ -347,14 +352,14 @@ export function ApiKeyRule(props: {
   );
 }
 
-export function ForkChapterRule(props: {
-  itemKey: string;
-  arrival?: ArrivalMotion | null | undefined;
-  origin: ForkOrigin;
-  threadId?: string | null | undefined;
-  hostId?: string | null | undefined;
-  threads?: readonly RenAgent[] | undefined;
-}) {
+export function ForkChapterRule(
+  props: MarkerProps & {
+    origin: ForkOrigin;
+    threadId?: string | null | undefined;
+    hostId?: string | null | undefined;
+    threads?: readonly RenAgent[] | undefined;
+  },
+) {
   const primaryHostId = useContext(PrimaryHostContext);
   const sameHostSource = createMemo(() => {
     const raw = props.origin.sourceAgentId?.trim();
@@ -493,11 +498,11 @@ function ErrorCardContent(props: { card: TimelineErrorCardContent }) {
   );
 }
 
-export function TimelineErrorCard(props: {
-  itemKey: string;
-  arrival?: ArrivalMotion | null | undefined;
-  card: TimelineErrorCardContent;
-}) {
+export function TimelineErrorCard(
+  props: MarkerProps & {
+    card: TimelineErrorCardContent;
+  },
+) {
   const arrival = createArrival(untrack(() => props.arrival));
   return (
     <div
@@ -513,15 +518,15 @@ export function TimelineErrorCard(props: {
   );
 }
 
-export function TimelineNotice(props: {
-  itemKey: string;
-  arrival?: ArrivalMotion | null | undefined;
-  level?: NoticeLevel | undefined;
-  text: string;
-  detail?: string | null | undefined;
-  diagnostic?: string | null | undefined;
-  code?: string | null | undefined;
-}) {
+export function TimelineNotice(
+  props: MarkerProps & {
+    level?: NoticeLevel | undefined;
+    text: string;
+    detail?: string | null | undefined;
+    diagnostic?: string | null | undefined;
+    code?: string | null | undefined;
+  },
+) {
   const arrival = createArrival(untrack(() => props.arrival));
   const level = createMemo<NoticeLevel>(() => props.level ?? "info");
   const errorCard = createMemo(() =>
@@ -596,17 +601,17 @@ export function TimelineNotice(props: {
   );
 }
 
-export function TimelineSignInCard(props: {
-  itemKey: string;
-  arrival?: ArrivalMotion | null | undefined;
-  kind?: "sign_in" | "api_key" | undefined;
-  harnessLabel: string;
-  accountTag?: string | null | undefined;
-  diagnostic: string;
-  as?: "h2" | "h3" | undefined;
-  onOpenHarnesses?: ((opener: HTMLElement) => void) | undefined;
-  onSignIn?: ((opener: HTMLElement) => void) | undefined;
-}) {
+export function TimelineSignInCard(
+  props: MarkerProps & {
+    kind?: "sign_in" | "api_key" | undefined;
+    harnessLabel: string;
+    accountTag?: string | null | undefined;
+    diagnostic: string;
+    as?: "h2" | "h3" | undefined;
+    onOpenHarnesses?: ((opener: HTMLElement) => void) | undefined;
+    onSignIn?: ((opener: HTMLElement) => void) | undefined;
+  },
+) {
   const arrival = createArrival(untrack(() => props.arrival));
   const isApiKey = createMemo(() => props.kind === "api_key");
   const onOpenHarnesses = createMemo(() => props.onOpenHarnesses);
