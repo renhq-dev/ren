@@ -15,10 +15,6 @@ function normalizePath(rawPath, root = ROOT) {
   return rel.replace(/\\/g, "/").replace(/^\.\//, "");
 }
 
-export function isRenDaemonPath(rawPath, root = ROOT) {
-  return REN_DAEMON_PATH_RE.test(normalizePath(rawPath, root));
-}
-
 function isSkippableUpstreamDaemonPath(rawPath, root = ROOT) {
   const normalized = normalizePath(rawPath, root);
   return UPSTREAM_DAEMON_SOURCE_RE.test(normalized) && !REN_DAEMON_PATH_RE.test(normalized);

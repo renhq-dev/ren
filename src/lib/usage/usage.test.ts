@@ -17,7 +17,7 @@ import {
 } from "./usageIdentity";
 import {
   defaultUsagePins,
-  filterActiveUsageReports,
+  filterHiddenUsageReports,
   findDefaultClaudeUsageReport,
   orderUsageReports,
   resolveUsageHarnessId,
@@ -335,12 +335,11 @@ describe("usage pins, hide, and order", () => {
   });
 
   it("filters hidden sections/rows and unifies Extra usage status+spend under one hide key", () => {
-    expect(filterActiveUsageReports(REPORTS, ["codex:1"]).map((r) => r.id)).toEqual([
-      "claude:1",
-      "antigravity:1",
-    ]);
     expect(
-      filterActiveUsageReports(REPORTS, [
+      filterHiddenUsageReports(filterVisibleUsageReports(REPORTS), ["codex:1"]).map((r) => r.id),
+    ).toEqual(["claude:1", "antigravity:1"]);
+    expect(
+      filterHiddenUsageReports(filterVisibleUsageReports(REPORTS), [
         usageWindowPinKey("codex:1", "weekly"),
         usageBalancePinKey("codex:1", "credits"),
       ]).map((r) => r.id),
@@ -366,7 +365,7 @@ describe("usage pins, hide, and order", () => {
       withExtra.report.status === "available" ? withExtra.report : null,
     );
     expect(rows.map((r) => r.hideKey)).toEqual([extraKey, null]);
-    const hidden = filterActiveUsageReports([withExtra], [extraKey]);
+    const hidden = filterHiddenUsageReports(filterVisibleUsageReports([withExtra]), [extraKey]);
     const hiddenReport = must(hidden[0]).report;
     expect(
       resolveUsageMetaRows(

@@ -455,14 +455,6 @@ export function filterHiddenUsageReports(
   return active;
 }
 
-export function filterActiveUsageReports(
-  reports: readonly UsageReportEntry[],
-  hidden?: readonly string[],
-  options: UsageApiKeyOptions = {},
-): UsageReportEntry[] {
-  return filterHiddenUsageReports(filterVisibleUsageReports(reports), hidden, options);
-}
-
 export interface ValidUsageWindow {
   window: UsageReportWindow;
   remainingPct: number;

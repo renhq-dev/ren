@@ -68,10 +68,6 @@ export function classifyTurnFailure(failure: TurnFailure | null | undefined): Tu
   return "generic";
 }
 
-export function isSignInTurnFailure(failure: TurnFailure | null | undefined): boolean {
-  return classifyTurnFailure(failure) === "sign_in";
-}
-
 export function formatTurnFailureDiagnostic(failure: TurnFailure): string {
   const head = failure.code ? `${failure.code}: ${failure.lead}` : failure.lead;
   return [head, failure.detail, failure.diagnostic].filter(Boolean).join("\n");

@@ -3,7 +3,6 @@ import { setLocale } from "../i18n/runtime";
 import {
   classifyTurnFailure,
   formatTurnFailureDiagnostic,
-  isSignInTurnFailure,
   parseTurnFailure,
   resolveErrorBoxCard,
   resolveTimelineErrorCard,
@@ -89,7 +88,7 @@ describe("parseTurnFailure", () => {
       "[System Error] OAuth token expired",
     ];
     for (const sample of authSamples) {
-      expect(isSignInTurnFailure(parseTurnFailure(sample)), sample).toBe(true);
+      expect(classifyTurnFailure(parseTurnFailure(sample)), sample).toBe("sign_in");
     }
 
     const nonAuthSamples = [
@@ -99,7 +98,7 @@ describe("parseTurnFailure", () => {
       "[System Error] You have exhausted your quota on this model.",
     ];
     for (const sample of nonAuthSamples) {
-      expect(isSignInTurnFailure(parseTurnFailure(sample)), sample).toBe(false);
+      expect(classifyTurnFailure(parseTurnFailure(sample)), sample).toBe("generic");
     }
 
     const apiKeySamples = [
@@ -109,7 +108,6 @@ describe("parseTurnFailure", () => {
     ];
     for (const sample of apiKeySamples) {
       expect(classifyTurnFailure(parseTurnFailure(sample)), sample).toBe("api_key");
-      expect(isSignInTurnFailure(parseTurnFailure(sample)), sample).toBe(false);
     }
 
     expect(

@@ -2,11 +2,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
-import {
-  checkDaemonRenTypes,
-  isRenDaemonPath,
-  partitionTscOutput,
-} from "./check-daemon-ren-types.mjs";
+import { checkDaemonRenTypes, partitionTscOutput } from "./check-daemon-ren-types.mjs";
 
 function makeFakeTsc(body: string): string {
   const dir = mkdtempSync(path.join(tmpdir(), "ren-fake-tsc-"));
@@ -18,24 +14,15 @@ function makeFakeTsc(body: string): string {
 }
 
 describe("scripts/check-daemon-ren-types.mjs", () => {
-  it("recognizes daemon ren/ paths and excludes upstream Paseo paths", () => {
-    expect(isRenDaemonPath("packages/daemon/packages/protocol/src/ren/sidebar.ts")).toBe(true);
-    expect(
-      isRenDaemonPath("packages/daemon/packages/server/src/server/ren/pr-watch/service.ts"),
-    ).toBe(true);
-    expect(isRenDaemonPath("packages/daemon/packages/client/src/ren/requests.ts")).toBe(true);
-    expect(isRenDaemonPath("packages/daemon/packages/server/src/server/bootstrap.ts")).toBe(false);
-    expect(isRenDaemonPath("packages/daemon/packages/client/src/daemon-client-core.ts")).toBe(
-      false,
-    );
-  });
-
   it("partitions ren/, upstream Paseo, global, and unexpected tsc lines cleanly", () => {
     const sample = [
       "packages/daemon/packages/server/src/server/bootstrap.ts(10,5): error TS2379: Upstream error.",
       "  Types of property 'x' are incompatible.",
+      "packages/daemon/packages/client/src/daemon-client-core.ts(1,1): error TS2379: Upstream.",
       "packages/daemon/packages/protocol/src/ren/sidebar.ts(12,3): error TS2322: Ren error.",
       "  Type 'undefined' is not assignable to type 'string'.",
+      "packages/daemon/packages/client/src/ren/requests.ts(1,1): error TS2322: Ren client error.",
+      "packages/daemon/packages/server/src/server/ren/pr-watch/service.ts(1,1): error TS2322: Ren server error.",
       "packages/daemon/tsconfig.ren.json(19,35): error TS5024: Compiler option 'noUncheckedIndexedAccess' requires a value of type boolean.",
       "error TS5058: The specified path does not exist.",
       "Unexpected crash banner",
@@ -45,10 +32,13 @@ describe("scripts/check-daemon-ren-types.mjs", () => {
     expect(partitioned.skippedUpstream).toEqual([
       "packages/daemon/packages/server/src/server/bootstrap.ts(10,5): error TS2379: Upstream error.",
       "  Types of property 'x' are incompatible.",
+      "packages/daemon/packages/client/src/daemon-client-core.ts(1,1): error TS2379: Upstream.",
     ]);
     expect(partitioned.renDiagnostics).toEqual([
       "packages/daemon/packages/protocol/src/ren/sidebar.ts(12,3): error TS2322: Ren error.",
       "  Type 'undefined' is not assignable to type 'string'.",
+      "packages/daemon/packages/client/src/ren/requests.ts(1,1): error TS2322: Ren client error.",
+      "packages/daemon/packages/server/src/server/ren/pr-watch/service.ts(1,1): error TS2322: Ren server error.",
       "packages/daemon/tsconfig.ren.json(19,35): error TS5024: Compiler option 'noUncheckedIndexedAccess' requires a value of type boolean.",
       "error TS5058: The specified path does not exist.",
     ]);
