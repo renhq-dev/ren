@@ -74,7 +74,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use syn::ext::IdentExt;
     use syn::visit::{self, Visit};
-    use syn::{Attribute, Stmt, parse_quote};
+    use syn::{Attribute, Meta, Stmt, UseTree, parse_quote};
     use tauri::ipc::RuntimeCapability;
     use tauri::utils::acl::capability::{CapabilityFile, PermissionEntry};
     use tauri::utils::url::UrlPattern;
@@ -471,6 +471,31 @@ mod tests {
             && segments[1].ident.unraw() == "command"
     }
 
+    fn supported_command(attr: &Attribute) -> bool {
+        if !command_attr(attr) || !matches!(attr.style, syn::AttrStyle::Outer) {
+            return false;
+        }
+        match &attr.meta {
+            Meta::Path(_) => true,
+            Meta::List(list) if matches!(list.delimiter, syn::MacroDelimiter::Paren(_)) => !list
+                .tokens
+                .clone()
+                .into_iter()
+                .any(|token| matches!(token, TokenTree::Ident(id) if id.unraw() == "rename")),
+            _ => false,
+        }
+    }
+
+    fn imports_command(tree: &UseTree) -> bool {
+        match tree {
+            UseTree::Group(group) => group.items.iter().any(imports_command),
+            UseTree::Glob(_) => true,
+            UseTree::Name(name) => name.ident.unraw() == "command" || name.ident == "self",
+            UseTree::Rename(rename) => rename.ident.unraw() == "command" || rename.ident == "self",
+            UseTree::Path(path) => path.ident.unraw() == "command",
+        }
+    }
+
     fn contains_command(tokens: TokenStream) -> bool {
         use TokenTree::{Group, Ident, Punct};
         let tokens: Vec<_> = tokens.into_iter().collect();
@@ -504,7 +529,6 @@ mod tests {
             visit_file: File,
             visit_item_const: ItemConst,
             visit_item_enum: ItemEnum,
-            visit_item_extern_crate: ItemExternCrate,
             visit_item_foreign_mod: ItemForeignMod,
             visit_item_impl: ItemImpl,
             visit_item_macro: ItemMacro,
@@ -532,22 +556,29 @@ mod tests {
             visit_variant: Variant,
         }
 
+        fn visit_item_extern_crate(&mut self, item: &'ast syn::ItemExternCrate) {
+            if !test_only(&item.attrs) {
+                self.unsupported |= item.ident.unraw() == "tauri";
+                visit::visit_item_extern_crate(self, item);
+            }
+        }
+
+        fn visit_use_tree(&mut self, tree: &'ast UseTree) {
+            self.unsupported |= match tree {
+                UseTree::Path(path) => path.ident.unraw() == "tauri" && imports_command(&path.tree),
+                UseTree::Name(name) => name.ident.unraw() == "tauri",
+                UseTree::Rename(rename) => rename.ident.unraw() == "tauri",
+                _ => false,
+            };
+            visit::visit_use_tree(self, tree);
+        }
+
         fn visit_item_fn(&mut self, function: &'ast syn::ItemFn) {
             if test_only(&function.attrs) {
                 return;
             }
             for attr in &function.attrs {
-                if command_attr(attr)
-                    && matches!(attr.style, syn::AttrStyle::Outer)
-                    && matches!(
-                        &attr.meta,
-                        syn::Meta::Path(_)
-                            | syn::Meta::List(syn::MetaList {
-                                delimiter: syn::MacroDelimiter::Paren(_),
-                                ..
-                            })
-                    )
-                {
+                if supported_command(attr) {
                     self.functions.push(function);
                     visit::visit_attribute(self, attr);
                 } else {
@@ -596,7 +627,9 @@ mod tests {
             let mut commands = Commands::default();
             commands.visit_file(&ast);
             if commands.unsupported {
-                return Err(format!("{file}: unsupported tauri::command placement"));
+                return Err(format!(
+                    "{file}: unsupported tauri::command attribute or import"
+                ));
             }
             for function in commands.functions {
                 let name = function.sig.ident.unraw().to_string();
@@ -660,8 +693,19 @@ mod tests {
             "wrap!({ #[tauri::command] fn leak() {} });",
             "#[cfg_attr(mobile, tauri::command)] fn leak() {}",
             "#[tauri::command] struct Unexpected;",
+            r#"#[tauri::command(rename = "leak")] fn other() {}"#,
+            "use tauri::command; #[command] fn leak() {}",
+            "use tauri::{Runtime, command as cmd}; #[cmd] fn leak() {}",
+            "use tauri::*; #[command] fn leak() {}",
+            "use tauri as t; #[t::command] fn leak() {}",
+            "use tauri::{self as t}; #[t::command] fn leak() {}",
+            "use tauri; #[self::tauri::command] fn leak() {}",
+            "#[macro_use] extern crate tauri; #[command] fn leak() {}",
+            "extern crate tauri as t; #[t::command] fn leak() {}",
         ] {
-            assert!(check(&format!("{valid} {unsupported}"), &["allow-leak"]).is_err());
+            let source =
+                format!("#[cfg(desktop)] {valid} #[cfg(mobile)] mod mobile {{ {unsupported} }}");
+            assert!(check(&source, &["allow-leak"]).is_err(), "{unsupported}");
         }
         for stmt in [
             "#[cfg(desktop)] authorize(&webview)?;",
