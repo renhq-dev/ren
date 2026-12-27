@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildTaskPlan,
   parseA11yArgs,
@@ -75,18 +75,23 @@ describe("check-a11y sharding", () => {
 });
 
 describe("check-a11y runWithConcurrency", () => {
-  it("bounds in-flight tasks and preserves input result order", async () => {
+  it("bounds in-flight tasks and preserves input result order", async ({ onTestFinished }) => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     let active = 0;
     let peak = 0;
     const delays = [30, 5, 25, 10, 15, 5];
-    const results = await runWithConcurrency(delays, 2, async (delay: number, index: number) => {
+    const results = runWithConcurrency(delays, 2, async (delay: number, index: number) => {
       active++;
       peak = Math.max(peak, active);
       await new Promise((resolve) => setTimeout(resolve, delay));
       active--;
       return `${index}:${delay}`;
     });
-    expect(peak).toBeLessThanOrEqual(2);
-    expect(results).toEqual(["0:30", "1:5", "2:25", "3:10", "4:15", "5:5"]);
+    await vi.runAllTimersAsync();
+    expect(peak).toBe(2);
+    expect(await results).toEqual(["0:30", "1:5", "2:25", "3:10", "4:15", "5:5"]);
   });
 });

@@ -26,6 +26,7 @@ interface FakeUpstream {
   handlers: UpstreamHandlers;
   emit: (message: unknown) => void;
   backlog: number;
+  audioEnded: Promise<void>;
 }
 
 interface Client {
@@ -104,6 +105,7 @@ describe("/api/voice-live", () => {
         appVersion: "0",
       },
       voiceLiveConnect: (url, apiKey, handlers) => {
+        const audioEnded = Promise.withResolvers<void>();
         const upstream: FakeUpstream = {
           url,
           apiKey,
@@ -112,10 +114,14 @@ describe("/api/voice-live", () => {
           handlers,
           emit: (message) => handlers.onMessage(JSON.stringify(message)),
           backlog: 0,
+          audioEnded: audioEnded.promise,
         };
         upstreams.push(upstream);
         return {
-          send: (text) => upstream.sent.push(text),
+          send: (text) => {
+            upstream.sent.push(text);
+            if (text === GEMINI_AUDIO_END) audioEnded.resolve();
+          },
           close: () => {
             upstream.closed = true;
           },
@@ -133,6 +139,7 @@ describe("/api/voice-live", () => {
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
     closeRoutes();
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -199,7 +206,8 @@ describe("/api/voice-live", () => {
     upstream.emit(interim("add a test for the empty"));
     await vi.waitFor(() => expect(client.messages).toHaveLength(2));
     client.socket.send(JSON.stringify({ type: "finish" }));
-    await vi.waitFor(() => expect(upstream.sent).toContain(GEMINI_AUDIO_END));
+    await upstream.audioEnded;
+    expect(upstream.sent).toContain(GEMINI_AUDIO_END);
     upstream.emit(final("Add a test for the empty input case."));
     upstream.emit(generationComplete);
     expect(await client.closed).toBe(1000);
@@ -211,38 +219,51 @@ describe("/api/voice-live", () => {
   });
 
   it("settles quickly after finish when nothing is pending", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const client = connect();
     const upstream = await ready(client);
     upstream.emit(final("Done talking."));
     await vi.waitFor(() => expect(client.messages).toHaveLength(2));
-    const stopped = performance.now();
     client.socket.send(JSON.stringify({ type: "finish" }));
+    await upstream.audioEnded;
+    expect(upstream.sent).toContain(GEMINI_AUDIO_END);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(upstream.closed).toBe(true);
     expect(await client.closed).toBe(1000);
-    expect(performance.now() - stopped).toBeLessThan(1500);
     expect(client.messages.at(-1)).toEqual({ type: "final", text: "Done talking." });
   });
 
   it("waits for a first transcription that lands after Done when nothing was confirmed", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const client = connect();
     const upstream = await ready(client);
     client.socket.send(JSON.stringify({ type: "finish" }));
-    await vi.waitFor(() => expect(upstream.sent).toContain(GEMINI_AUDIO_END));
-    await new Promise((resolve) => setTimeout(resolve, 900));
+    await upstream.audioEnded;
+    expect(upstream.sent).toContain(GEMINI_AUDIO_END);
+    await vi.advanceTimersByTimeAsync(900);
+    expect(upstream.closed).toBe(false);
     upstream.emit(final("Short one."));
+    await vi.advanceTimersByTimeAsync(600);
+    expect(upstream.closed).toBe(true);
     expect(await client.closed).toBe(1000);
     expect(client.messages.at(-1)).toEqual({ type: "final", text: "Short one." });
   });
 
   it("holds the settle while Gemini hears trailing speech after a finished segment", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const client = connect();
     const upstream = await ready(client);
     upstream.emit(final("First part."));
     await vi.waitFor(() => expect(client.messages).toHaveLength(2));
     client.socket.send(JSON.stringify({ type: "finish" }));
-    await vi.waitFor(() => expect(upstream.sent).toContain(GEMINI_AUDIO_END));
+    await upstream.audioEnded;
+    expect(upstream.sent).toContain(GEMINI_AUDIO_END);
     upstream.emit({ serverContent: {}, voiceActivity: { type: "ACTIVITY_START" } });
-    await new Promise((resolve) => setTimeout(resolve, 1700));
+    await vi.advanceTimersByTimeAsync(1700);
+    expect(upstream.closed).toBe(false);
     upstream.emit(final("Second part."));
+    await vi.advanceTimersByTimeAsync(600);
+    expect(upstream.closed).toBe(true);
     expect(await client.closed).toBe(1000);
     expect(client.messages.at(-1)).toEqual({ type: "final", text: "First part. Second part." });
   });
@@ -346,7 +367,8 @@ describe("/api/voice-live", () => {
     const empty = connect();
     const emptyUpstream = await ready(empty);
     empty.socket.send(JSON.stringify({ type: "finish" }));
-    await vi.waitFor(() => expect(emptyUpstream.sent).toContain(GEMINI_AUDIO_END));
+    await emptyUpstream.audioEnded;
+    expect(emptyUpstream.sent).toContain(GEMINI_AUDIO_END);
     emptyUpstream.emit(generationComplete);
     expect(await empty.closed).toBe(1000);
     expect(empty.messages.at(-1)).toEqual({ type: "final", text: "" });
@@ -375,7 +397,8 @@ describe("/api/voice-live", () => {
     second.socket.send(Buffer.from(Int16Array.from([1, -2, 3, -4]).buffer));
     await vi.waitFor(() => expect(secondUpstream.sent).toHaveLength(2));
     second.socket.send(JSON.stringify({ type: "finish" }));
-    await vi.waitFor(() => expect(secondUpstream.sent).toContain(GEMINI_AUDIO_END));
+    await secondUpstream.audioEnded;
+    expect(secondUpstream.sent).toContain(GEMINI_AUDIO_END);
     secondUpstream.emit(generationComplete);
     expect(await second.closed).toBe(1000);
     expect(await view()).toBeUndefined();

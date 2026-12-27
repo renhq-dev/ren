@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { once } from "node:events";
+import { readFileSync, unwatchFile, watchFile } from "node:fs";
 import fsp from "node:fs/promises";
 import http from "node:http";
 import net from "node:net";
@@ -786,29 +787,27 @@ describe("watchForUpgrade", () => {
     const manifest = path.join(dir, "package.json");
     await fsp.writeFile(manifest, JSON.stringify({ name: "renhq", version: "1.0.0" }));
     const seen: string[] = [];
-    const upgraded = new Promise<void>((resolve) => {
-      watchForUpgrade(
-        manifest,
-        "1.0.0",
-        (version) => {
-          seen.push(version);
-          resolve();
-        },
-        20,
-      );
-    });
-    await new Promise((resolve) => setTimeout(resolve, 60));
-    await fsp.writeFile(
-      manifest,
-      JSON.stringify({ name: "renhq", version: "1.0.0", touched: true }),
-    );
-    await new Promise((resolve) => setTimeout(resolve, 60));
-    expect(seen).toEqual([]);
-    await fsp.writeFile(manifest, JSON.stringify({ name: "renhq", version: "1.1.0" }));
-    await upgraded;
-    await fsp.writeFile(manifest, JSON.stringify({ name: "renhq", version: "1.2.0" }));
-    await new Promise((resolve) => setTimeout(resolve, 60));
-    expect(seen).toEqual(["1.1.0"]);
-    await fsp.rm(dir, { recursive: true, force: true });
+    const stop = watchForUpgrade(manifest, "1.0.0", (version) => seen.push(version), 20);
+    const observe = () => {};
+    const watcher = watchFile(manifest, observe);
+    const rewrite = async (version: string) => {
+      const next = path.join(dir, "next.json");
+      await fsp.writeFile(next, JSON.stringify({ name: "renhq", version, touched: true }));
+      const changed = once(watcher, "change");
+      await fsp.rename(next, manifest);
+      await changed;
+    };
+    try {
+      await rewrite("1.0.0");
+      expect(seen).toEqual([]);
+      await rewrite("1.1.0");
+      expect(seen).toEqual(["1.1.0"]);
+      await rewrite("1.2.0");
+      expect(seen).toEqual(["1.1.0"]);
+    } finally {
+      stop();
+      unwatchFile(manifest, observe);
+      await fsp.rm(dir, { recursive: true, force: true });
+    }
   });
 });

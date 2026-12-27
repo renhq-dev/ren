@@ -1,7 +1,23 @@
+import type * as ChildProcess from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { GROUPS, runPlan, runTask, TASKS } from "./run-parallel.mjs";
+
+let active = 0;
+let peak = 0;
+
+vi.mock("node:child_process", async (importOriginal) => {
+  const { spawn } = await importOriginal<typeof ChildProcess>();
+  return {
+    spawn(...args: Parameters<typeof spawn>) {
+      const child = spawn(...args);
+      peak = Math.max(peak, ++active);
+      child.once("close", () => active--);
+      return child;
+    },
+  };
+});
 
 const nodeEval = (code: string): [string, string[]] => [process.execPath, ["-e", code]];
 
@@ -24,26 +40,23 @@ describe("scripts/run-parallel.mjs", () => {
   });
 
   it("runs parallel tasks concurrently and collects every failure", async () => {
-    const start = performance.now();
+    peak = 0;
     const result = await runPlan(
-      { prereqs: [], parallel: ["slow-ok", "slow-fail", "fast-fail"] },
+      { prereqs: [], parallel: ["ok", "first-fail", "second-fail"] },
       {
         taskMap: {
-          "slow-ok": [nodeEval("setTimeout(() => console.log('ok'), 150)")],
-          "slow-fail": [
-            nodeEval("setTimeout(() => { console.error('bad-1'); process.exit(1); }, 150)"),
-          ],
-          "fast-fail": [nodeEval("console.error('bad-2'); process.exit(3)")],
+          ok: [nodeEval("console.log('ok')")],
+          "first-fail": [nodeEval("console.error('bad-1'); process.exit(1)")],
+          "second-fail": [nodeEval("console.error('bad-2'); process.exit(3)")],
         },
       },
     );
-    const elapsed = performance.now() - start;
     expect(result.ok).toBe(false);
-    expect(elapsed).toBeLessThan(1500);
+    expect(peak).toBe(3);
     expect(result.results.map((r) => [r.name, r.code])).toEqual([
-      ["slow-ok", 0],
-      ["slow-fail", 1],
-      ["fast-fail", 3],
+      ["ok", 0],
+      ["first-fail", 1],
+      ["second-fail", 3],
     ]);
     expect(result.results[1].output).toContain("bad-1");
     expect(result.results[2].output).toContain("bad-2");

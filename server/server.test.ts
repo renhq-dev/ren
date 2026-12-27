@@ -458,8 +458,9 @@ describe("standalone ren server", () => {
   });
 
   it("keeps saving while an unfinished PUT holds its socket open, and after it drops", async () => {
+    const received = new Promise<void>((resolve) => ren.server.once("request", () => resolve()));
     const stalled = openChunkedPut('{"engine":');
-    await new Promise((r) => setTimeout(r, 50));
+    await received;
     expect((await putVoice('{"engine":"host"}')).status).toBe(200);
     expect(stalled.socket.destroyed).toBe(false);
 
@@ -823,17 +824,17 @@ describe("standalone ren server", () => {
     const videoPath = path.join(imageDir, "late.mp4");
     await fsp.writeFile(videoPath, Buffer.alloc(2048));
     const realVideo = await fsp.realpath(videoPath);
-    let release = () => {};
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    let reached = () => {};
-    const statReached = new Promise<void>((resolve) => (reached = resolve));
+    const closed = new Promise<void>((resolve) => {
+      ren.server.once("request", (_req, res) => res.once("close", resolve));
+    });
+    const gate = Promise.withResolvers<void>();
+    const reached = Promise.withResolvers<void>();
     const realStat = fsp.stat.bind(fsp);
-    const statSpy = vi.spyOn(fsp, "stat").mockImplementation(async (file: fs.PathLike) => {
-      if (String(file) === realVideo) {
-        reached();
-        await gate;
-      }
-      return realStat(file);
+    const lookup = gate.promise.then(() => realStat(realVideo));
+    const statSpy = vi.spyOn(fsp, "stat").mockImplementation((file: fs.PathLike) => {
+      if (String(file) !== realVideo) return realStat(file);
+      reached.resolve();
+      return lookup;
     });
     const streamSpy = vi.spyOn(fs, "createReadStream");
     try {
@@ -844,14 +845,15 @@ describe("standalone ren server", () => {
       });
       req.on("error", () => {});
       req.end();
-      await statReached;
+      await reached.promise;
       req.destroy();
-      await new Promise((resolve) => setTimeout(resolve, 60));
-      release();
-      await new Promise((resolve) => setTimeout(resolve, 60));
+      await closed;
+      gate.resolve();
+      await lookup;
+      await new Promise<void>((resolve) => setImmediate(resolve));
       expect(streamSpy).not.toHaveBeenCalled();
     } finally {
-      release();
+      gate.resolve();
       statSpy.mockRestore();
       streamSpy.mockRestore();
     }
