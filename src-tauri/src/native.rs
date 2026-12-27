@@ -427,4 +427,45 @@ mod tests {
             }))
         );
     }
+
+    #[test]
+    fn fuzz_ipc_serde_deserialization() {
+        let mut rng = crate::tests::FuzzRng::new(0x4e61_7469_7665_0001);
+        let fragments = [
+            "\"",
+            "{",
+            "}",
+            "[",
+            "]",
+            ":",
+            ",",
+            "status",
+            "idle",
+            "ready",
+            "error",
+            "version",
+            "message",
+            "code",
+            "selection",
+            "impactLight",
+            "success",
+            "null",
+            "true",
+            "123",
+            "\\u0000",
+        ];
+        for _ in 0..400 {
+            let input = if rng.next_bool() {
+                String::from_utf8_lossy(&rng.next_bytes(64)).into_owned()
+            } else {
+                let mut out = String::new();
+                for _ in 0..=rng.next_usize(12) {
+                    out.push_str(rng.choose(&fragments));
+                }
+                out
+            };
+            let _ = serde_json::from_str::<HapticStyle>(&input);
+            let _ = serde_json::from_str::<NativeUpdateStatus>(&input);
+        }
+    }
 }

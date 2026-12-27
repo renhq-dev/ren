@@ -89,6 +89,7 @@ export function abortOnClose(res: http.ServerResponse): AbortSignal {
 }
 
 export function rejectUpgrade(socket: Duplex, status: number, message: string): void {
+  socket.on("error", () => {});
   if (socket.writable)
     socket.write(`HTTP/1.1 ${status} ${message}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
   socket.destroy();
@@ -378,10 +379,8 @@ export function createRouteDispatcher(routes: readonly EdgeRoute[]): HttpMiddlew
   }
 
   return (req, res, next) => {
-    let url: URL;
-    try {
-      url = new URL(req.url || "/", "http://localhost");
-    } catch {
+    const url = parseOriginFormUrl(req.url || "/");
+    if (!url) {
       sendText(res, 400, "Bad request", "edge.bad_request");
       return;
     }

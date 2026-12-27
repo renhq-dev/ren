@@ -459,4 +459,65 @@ mod tests {
 
         assert!(now_permits > 0 && defer_permits > 0 && deny_permits > 0 && taken_deferred > 0);
     }
+
+    #[test]
+    fn fuzz_terminate_recovery_action_and_commit() {
+        let mut rng = crate::tests::FuzzRng::new(0x5265_636f_7665_0002);
+        let urls = [
+            "http://127.0.0.1:5173/",
+            "http://127.0.0.1:5173/thread/1",
+            "http://[::1]:5173/",
+            "https://evil.example/",
+            "about:blank",
+            "about:blank#hash",
+            "about:srcdoc",
+            "tauri://localhost/",
+            "data:text/html,hi",
+        ];
+        for _ in 0..400 {
+            let page = if rng.next_usize(5) == 0 {
+                None
+            } else {
+                Some(url(rng.choose(&urls)))
+            };
+            let pinned = if rng.next_usize(4) == 0 {
+                None
+            } else {
+                Some(url(rng.choose(&urls)))
+            };
+            let home = url(rng.choose(&urls));
+            let dev = rng.next_bool();
+            let action = terminate_recovery_action(page.as_ref(), pinned.as_ref(), &home, dev);
+            match action {
+                TerminateAction::Reload => {
+                    let p = page.as_ref().expect("Reload requires current page");
+                    assert!(crate::native::caller_allowed(
+                        p,
+                        pinned.as_ref(),
+                        &home,
+                        dev
+                    ));
+                }
+                TerminateAction::Navigate(target) => {
+                    assert!(
+                        pinned.as_ref().is_some_and(|pin| pin == &target)
+                            || target == home
+                            || page.as_ref().is_some_and(
+                                |p| p == &target && crate::navigation::same_origin(p, &home)
+                            )
+                    );
+                }
+                TerminateAction::Ignore => {}
+            }
+            if let Some(ref p) = page {
+                let trusted = is_trusted_recovery_commit(p, pinned.as_ref(), &home, dev);
+                if p.as_str() == "about:blank"
+                    || (!crate::native::caller_allowed(p, pinned.as_ref(), &home, dev)
+                        && !crate::navigation::same_origin(p, &home))
+                {
+                    assert!(!trusted);
+                }
+            }
+        }
+    }
 }

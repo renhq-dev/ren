@@ -69,7 +69,7 @@ fn parse_plist_port(xml: &str) -> Option<u16> {
         }
     }
     let env_body = &after_dict[..env_end?];
-    let after_port = env_body.split_once("<key>PORT</key>")?.1.trim_start();
+    let after_port = find_top_level_key(env_body, "<key>PORT</key>")?.trim_start();
     let raw = after_port
         .strip_prefix("<string>")?
         .split_once("</string>")?
@@ -79,6 +79,41 @@ fn parse_plist_port(xml: &str) -> Option<u16> {
         return None;
     }
     raw.parse::<u16>().ok().filter(|&port| port > 0)
+}
+
+fn find_top_level_key<'a>(body: &'a str, key_tag: &str) -> Option<&'a str> {
+    let mut depth = 0usize;
+    let mut cursor = body;
+    while !cursor.is_empty() {
+        let next_open = cursor.find("<dict>");
+        let next_close = cursor.find("</dict>");
+        let next_key = if depth == 0 {
+            cursor.find(key_tag)
+        } else {
+            None
+        };
+        let mut best: Option<(usize, u8)> = None;
+        for (pos, kind) in [(next_open, 0u8), (next_close, 1u8), (next_key, 2u8)] {
+            if let Some(pos) = pos
+                && best.is_none_or(|(best_pos, _)| pos < best_pos)
+            {
+                best = Some((pos, kind));
+            }
+        }
+        let (pos, kind) = best?;
+        match kind {
+            0 => {
+                depth += 1;
+                cursor = &cursor[pos + "<dict>".len()..];
+            }
+            1 => {
+                depth = depth.saturating_sub(1);
+                cursor = &cursor[pos + "</dict>".len()..];
+            }
+            _ => return Some(&cursor[pos + key_tag.len()..]),
+        }
+    }
+    None
 }
 
 fn read_plist_port(plist: &Path) -> Option<u16> {
@@ -496,7 +531,7 @@ mod tests {
                     let pad_l = rng.choose(&["", " ", "\n\t"]);
                     let pad_r = rng.choose(&["", " ", "\r\n"]);
                     let nested = if rng.next_bool() {
-                        "<key>SUB</key><dict><key>A</key><string>1</string></dict>"
+                        "<key>SUB</key><dict><key>PORT</key><string>9999</string></dict>"
                     } else {
                         ""
                     };
@@ -504,6 +539,8 @@ mod tests {
                         "<?xml version=\"1.0\"?><plist><dict>{nested}<key>EnvironmentVariables</key>{pad_l}<dict>{nested}<key>PORT</key>{pad_r}<string>{pad_l}{port_num}{pad_r}</string></dict></dict></plist>"
                     );
                     assert_eq!(parse_plist_port(&xml), Some(port_num));
+                    let nested_only = "<dict><key>EnvironmentVariables</key><dict><key>SUB</key><dict><key>PORT</key><string>9999</string></dict></dict></dict>";
+                    assert_eq!(parse_plist_port(nested_only), None);
                     assert_port_helpers(port_num, &mut rng);
                     valid_hits += 1;
                 }

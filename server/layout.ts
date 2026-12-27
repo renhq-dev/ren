@@ -98,7 +98,10 @@ export function field(value: unknown, key: string): string {
   let current = value;
   for (const part of key.split(".")) {
     current =
-      current && typeof current === "object"
+      current &&
+      typeof current === "object" &&
+      !Array.isArray(current) &&
+      Object.hasOwn(current, part)
         ? (current as Record<string, unknown>)[part]
         : undefined;
   }
@@ -225,16 +228,30 @@ export function run(
     }
     let stdout = "";
     let stderr = "";
-    const child = spawn(file, args, {
-      cwd: options.cwd,
-      env: options.env,
-      stdio: options.inherit ? "inherit" : ["ignore", "pipe", "pipe"],
-    });
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(file, args, {
+        cwd: options.cwd,
+        env: options.env,
+        stdio: options.inherit ? "inherit" : ["ignore", "pipe", "pipe"],
+      });
+    } catch (error) {
+      resolve({
+        code: 127,
+        stdout: "",
+        stderr: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
+    let done = false;
     const finish = (code: number) => {
+      if (done) return;
+      done = true;
       clearTimeout(timer);
       resolve({ code, stdout, stderr });
     };
     const stop = () => {
+      if (done) return;
       child.kill();
       finish(TIMED_OUT);
     };

@@ -46,7 +46,7 @@ export interface VisualAnalysis {
 }
 
 const CSS_SCAN =
-  /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?:-webkit-)?(?:image-set|cross-fade)\(|(?:-moz-)?element\(|(?:src|image|expression)\(|url\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^)\s]*))\s*\)|url\(/gi;
+  /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?:-webkit-)?(?:image-set|cross-fade)\(|(?:-moz-)?element\(|(?:src|image|expression)\(|url\(\s*(?:"((?:[^"\\]|\\.)*)"\s*|'((?:[^'\\]|\\.)*)'\s*|([^)\s]+)\s*)?\)|url\(/gi;
 
 export function detectVisualMode(doc: Document): VisualMode {
   for (const meta of Array.from(doc.querySelectorAll("meta[name]"))) {

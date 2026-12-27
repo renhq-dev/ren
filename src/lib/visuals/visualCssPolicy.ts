@@ -42,8 +42,22 @@ const SVG_DANGEROUS_SCHEME =
 const SVG_HREF_ATTR =
   /(?:^|[\s/"'>])(?:[^\s<>/:"'=]+:)?href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]*))/gi;
 const SVG_CSS_IMPORT = /@import\b/i;
-const SVG_CSS_URL = /url\s*\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]*))\s*\)/gi;
+const SVG_CSS_URL = /url\s*\(\s*(?:"([^"]*)"\s*|'([^']*)'\s*|([^)\s]+)\s*)?\)/gi;
 const RASTER_BASE64_IMAGE = /^data:image\/(?:png|jpeg|gif|webp|avif);base64,[a-z0-9+/]*={0,2}$/i;
+
+function unescapeCssText(raw: string): string {
+  return raw
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(
+      /\\(?:([0-9a-f]{1,6})[\t\n\f\r ]?|([\s\S]))/gi,
+      (match, hex: string | undefined, ch: string | undefined) => {
+        if (ch !== undefined) return ch;
+        if (hex === undefined) return match;
+        const code = Number.parseInt(hex, 16);
+        return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "";
+      },
+    );
+}
 
 function decodeEntities(raw: string): string {
   return raw.replace(
@@ -104,6 +118,7 @@ function stripControlsAndSpace(raw: string): string {
 function hasUnsafeSvgPayload(svg: string): boolean {
   const cleaned = svg.replace(/\0/g, "");
   const normalized = decodeEntities(cleaned);
+  const cssNormalized = unescapeCssText(normalized);
   const compact = stripControlsAndSpace(normalized);
   if (
     SVG_DANGEROUS_TAG.test(cleaned) ||
@@ -112,7 +127,8 @@ function hasUnsafeSvgPayload(svg: string): boolean {
     SVG_EVENT_ATTR.test(normalized) ||
     SVG_DANGEROUS_SCHEME.test(normalized) ||
     SVG_DANGEROUS_SCHEME.test(compact) ||
-    SVG_CSS_IMPORT.test(normalized)
+    SVG_CSS_IMPORT.test(normalized) ||
+    SVG_CSS_IMPORT.test(cssNormalized)
   ) {
     return true;
   }
@@ -122,6 +138,8 @@ function hasUnsafeSvgPayload(svg: string): boolean {
       if (!target) continue;
       if (!target.startsWith("#") && !RASTER_BASE64_IMAGE.test(target)) return true;
     }
+  }
+  for (const text of [cleaned, normalized, cssNormalized]) {
     for (const match of text.matchAll(SVG_CSS_URL)) {
       const target = (match[1] ?? match[2] ?? match[3] ?? "").trim();
       if (!target.startsWith("#")) return true;
@@ -134,9 +152,9 @@ export function isSafeSvgDataUrl(raw: string): boolean {
   if (!SVG_IMAGE_DATA.test(raw)) return false;
   const comma = raw.indexOf(",");
   if (comma < 0) return false;
-  const header = raw.slice("data:image/svg+xml".length, comma);
+  const header = raw.slice("data:image/svg+xml".length, comma).replace(/[\t\n\r]/g, "");
   const body = raw.slice(comma + 1);
-  const decoded = /;base64(?:$|;)/i.test(header)
+  const decoded = /;\s*base64\s*(?:$|;)/i.test(header)
     ? decodeBase64Utf8(body)
     : decodePercentLenient(body);
   if (decoded === null) return false;
@@ -161,11 +179,20 @@ export function isSafeCssUrl(raw: string, kind: CssUrlKind): boolean {
 }
 
 export function cssNodesAreSafe(nodes: readonly CssNode[], kind: CssUrlKind): boolean {
-  for (const node of nodes) {
-    if (node.t === "bad") return false;
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i];
+    if (!node) continue;
+    if (node.t === "bad" || node.t === "at" || node.t === "}" || node.t === "{") return false;
     if (node.t === "delim" && node.v === "\\") return false;
+    if (node.t === "ident" && BLOCKED_CSS_PROPERTIES.has(node.v.toLowerCase())) {
+      let next = i + 1;
+      while (nodes[next]?.t === "ws") next++;
+      if (nodes[next]?.t === ":") return false;
+    }
     if (node.t === "url" && !isSafeCssUrl(node.v, kind)) return false;
-    if (node.t === "block" && !cssNodesAreSafe(node.kids, kind)) return false;
+    if (node.t === "block") {
+      if (node.open === "{" || !cssNodesAreSafe(node.kids, kind)) return false;
+    }
     if (node.t === "func") {
       const fn = node.v.toLowerCase();
       if (BLOCKED_CSS_FUNCTIONS.has(fn)) return false;

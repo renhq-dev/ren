@@ -156,34 +156,47 @@ function parsedVisualIsSafe(doc: ParsedVisual, policy: string): boolean {
   return true;
 }
 
-const THEME_STYLE_OPEN_RE =
-  /<style\b[^>]*\bid\s*=\s*(?:"ren-visual-theme"|'ren-visual-theme'|ren-visual-theme(?=\s|\/|>))[^>]*>/gi;
-const STYLE_CLOSE_RE = /<\/style\s*>/i;
+const THEME_STYLE_ID_RE =
+  /(?:^|[\s/])id\s*=\s*(?:"ren-visual-theme"|'ren-visual-theme'|ren-visual-theme(?=\s|\/|$))/i;
+const STYLE_CLOSE_RE = /<\/style\s*>/gi;
 const MAX_THEME_STYLE_PROBES = 4;
 
 function findThemeStyleEnds(html: string, limit = MAX_THEME_STYLE_PROBES): number[] {
   const ends: number[] = [];
+  const lower = html.toLowerCase();
   const dashClose = forwardFinder(html, "-->");
   const bangClose = forwardFinder(html, "--!>");
   let commentEnd = 0;
   let nextComment = html.indexOf("<!--");
-  THEME_STYLE_OPEN_RE.lastIndex = 0;
-  let open: RegExpExecArray | null;
-  while (ends.length < limit && (open = THEME_STYLE_OPEN_RE.exec(html)) !== null) {
-    while (nextComment >= 0 && nextComment < open.index) {
+  let pos = 0;
+  while (ends.length < limit) {
+    const start = lower.indexOf("<style", pos);
+    if (start < 0) break;
+    while (nextComment >= 0 && nextComment < start) {
       const body = nextComment + 4;
       if (html.startsWith(">", body)) commentEnd = body + 1;
       else if (html.startsWith("->", body)) commentEnd = body + 2;
       else commentEnd = Math.min(dashClose(body) + 3, bangClose(body) + 4);
       nextComment = commentEnd < html.length ? html.indexOf("<!--", commentEnd) : -1;
     }
-    if (open.index < commentEnd) {
-      THEME_STYLE_OPEN_RE.lastIndex = commentEnd;
+    if (start < commentEnd) {
+      pos = commentEnd;
       continue;
     }
-    const afterOpen = open.index + open[0].length;
-    const close = STYLE_CLOSE_RE.exec(html.slice(afterOpen));
-    if (close) ends.push(afterOpen + close.index + close[0].length);
+    const boundary = html[start + 6];
+    if (boundary === undefined) break;
+    if (boundary !== ">" && boundary !== "/" && !/\s/.test(boundary)) {
+      pos = start + 6;
+      continue;
+    }
+    const gt = html.indexOf(">", start + 6);
+    if (gt < 0) break;
+    pos = gt + 1;
+    if (!THEME_STYLE_ID_RE.test(html.slice(start + 6, gt))) continue;
+    STYLE_CLOSE_RE.lastIndex = pos;
+    const close = STYLE_CLOSE_RE.exec(html);
+    if (!close) break;
+    ends.push(close.index + close[0].length);
   }
   return ends;
 }

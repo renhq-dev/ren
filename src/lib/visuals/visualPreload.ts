@@ -33,6 +33,9 @@ export async function preloadVisuals(
   const deadline = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, waitMs);
   });
-  await Promise.race([Promise.all(loads), deadline]);
-  clearTimeout(timer);
+  try {
+    await Promise.race([Promise.all(loads), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
 }

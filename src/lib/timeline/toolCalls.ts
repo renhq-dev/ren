@@ -24,7 +24,7 @@ import {
   type PrWatchLookup,
 } from "../prWatch/prWatchCore";
 import { isToolRunning, type TimelineItem } from "./timeline";
-import { readRecord } from "../records";
+import { isInsideSurrogatePair, readRecord } from "../records";
 
 type StepSlotStatus = "running" | "failed" | "canceled" | "completed";
 
@@ -72,9 +72,18 @@ function formatRaw(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
+function safeStringify(value: unknown, space?: number): string {
+  try {
+    const encoded: unknown = JSON.stringify(value, null, space);
+    return typeof encoded === "string" ? encoded : "";
+  } catch {
+    return String(value);
+  }
+}
+
 function formatValue(value: unknown): string {
   if (value === null || value === undefined) return "";
-  return typeof value === "string" ? cleanText(value) : JSON.stringify(value, null, 2);
+  return typeof value === "string" ? cleanText(value) : safeStringify(value, 2);
 }
 
 function omitNulls(record: Detail): Detail {
@@ -84,7 +93,7 @@ function omitNulls(record: Detail): Detail {
 function describeFields(record: Detail): ToolSection[] {
   const fields = Object.entries(record)
     .filter(([, value]) => value !== undefined)
-    .map(([key, value]): [string, string] => [key, formatValue(value) || JSON.stringify(value)]);
+    .map(([key, value]): [string, string] => [key, formatValue(value) || safeStringify(value)]);
   return fields.length > 0 ? [{ kind: "fields", fields }] : [];
 }
 
@@ -107,13 +116,21 @@ function readTextBlocks(value: unknown): string | null {
   return texts.every((text): text is string => text !== null) ? texts.join("\n") : null;
 }
 
+const MAX_OUTPUT_UNWRAP_DEPTH = 64;
+
 function describeResult(value: unknown): ToolSection[] {
-  const record = readRecord(value);
-  if (record && "output" in record && Object.keys(record).length === 1) {
-    return describeResult(record.output);
+  let current = value;
+  const seen = new Set<object>();
+  for (let depth = 0; depth < MAX_OUTPUT_UNWRAP_DEPTH; depth++) {
+    const rec = readRecord(current);
+    if (!rec || !("output" in rec) || Object.keys(rec).length !== 1 || seen.has(rec)) break;
+    seen.add(rec);
+    current = rec.output;
   }
-  const text = readTextBlocks(record ? record.content : value);
-  if (text === null) return describeValue(typeof value === "string" ? parseJson(value) : value);
+  const record = readRecord(current);
+  const text = readTextBlocks(record ? record.content : current);
+  if (text === null)
+    return describeValue(typeof current === "string" ? parseJson(current) : current);
   const result = parseJson(text);
   const { content: _content, structuredContent, ...rest } = record ?? {};
   const repeated = formatValue(structuredContent) === formatValue(result);
@@ -132,20 +149,26 @@ function readError(error: unknown): string {
     .filter(Boolean)
     .join("\n")
     .replace(CLAUDE_ERROR_TAGS, "$1");
-  return typeof exit_code === "number" ? `Exit code ${exit_code}\n${text}`.trimEnd() : text;
+  return typeof exit_code === "number" && Number.isSafeInteger(exit_code)
+    ? `Exit code ${exit_code}\n${text}`.trimEnd()
+    : text;
 }
 
 function splitExitCode(error: string): { exitCode: number | null; text: string } {
   const match = EXIT_PREFIX.exec(error) ?? CODEX_EXIT.exec(error);
-  return match
-    ? { exitCode: Number(match[1]), text: error.slice(match[0].length) }
+  if (!match) return { exitCode: null, text: error };
+  const exitCode = Number(match[1]);
+  return Number.isSafeInteger(exitCode)
+    ? { exitCode, text: error.slice(match[0].length) }
     : { exitCode: null, text: error };
 }
 
 function readExitCode(item: TimelineItem): number | null {
   if (item.detail?.type !== "shell") return null;
   const { exitCode } = item.detail;
-  return typeof exitCode === "number" ? exitCode : splitExitCode(readError(item.error)).exitCode;
+  return typeof exitCode === "number" && Number.isSafeInteger(exitCode)
+    ? exitCode
+    : splitExitCode(readError(item.error)).exitCode;
 }
 
 function readEdit({ unifiedDiff, oldString, newString }: Detail): LineDiff {
@@ -154,10 +177,13 @@ function readEdit({ unifiedDiff, oldString, newString }: Detail): LineDiff {
 }
 
 function describeRange({ offset, limit }: Detail): string | null {
-  if (typeof offset !== "number" && typeof limit !== "number") return null;
-  const start = typeof offset === "number" ? Math.max(1, offset) : 1;
-  return typeof limit === "number"
-    ? t("timeline.tool.linesRange", { start: String(start), end: String(start + limit - 1) })
+  const validOffset = typeof offset === "number" && Number.isFinite(offset) ? offset : null;
+  const validLimit =
+    typeof limit === "number" && Number.isFinite(limit) && limit > 0 ? limit : null;
+  if (validOffset === null && validLimit === null) return null;
+  const start = validOffset !== null ? Math.max(1, validOffset) : 1;
+  return validLimit !== null
+    ? t("timeline.tool.linesRange", { start: String(start), end: String(start + validLimit - 1) })
     : t("timeline.tool.fromLine", { start: String(start) });
 }
 
@@ -252,7 +278,9 @@ export function describeStep(
   prWatches?: PrWatchLookup,
 ): ToolStep {
   if (item.type === "reasoning") {
-    const target = (item.text ?? "").slice(0, 300);
+    const raw = item.text ?? "";
+    const cut = raw.length > 300 && isInsideSurrogatePair(raw, 300) ? 299 : 300;
+    const target = raw.slice(0, cut);
     return { verb: t("timeline.tool.thought"), target, targetKind: "text", result: null };
   }
   const running = isToolRunning(item.status);
@@ -383,17 +411,23 @@ export function stripImagePlaceholders(
       out.push(section);
       continue;
     }
-    let text = section.text;
-    for (
-      let at = text.indexOf(IMAGE_PLACEHOLDER);
-      at !== -1 && left > 0;
-      at = text.indexOf(IMAGE_PLACEHOLDER, at)
-    ) {
-      text = text.slice(0, at) + text.slice(at + IMAGE_PLACEHOLDER.length);
-      left--;
+    const original = section.text;
+    let at = original.indexOf(IMAGE_PLACEHOLDER);
+    if (at === -1) {
+      out.push(section);
+      continue;
     }
-    if (text === section.text) out.push(section);
-    else if (text.trim()) out.push({ ...section, text });
+    const parts: string[] = [];
+    let cursor = 0;
+    while (at !== -1 && left > 0) {
+      if (at > cursor) parts.push(original.slice(cursor, at));
+      cursor = at + IMAGE_PLACEHOLDER.length;
+      left--;
+      at = original.indexOf(IMAGE_PLACEHOLDER, cursor);
+    }
+    if (cursor < original.length) parts.push(original.slice(cursor));
+    const text = parts.join("");
+    if (text.trim()) out.push({ ...section, text });
   }
   return out;
 }
@@ -410,9 +444,9 @@ export function describeStepSections(
   if (watch) return watch;
   const error = readError(item.error);
   if (!error) return describeDetail(detail);
-  const rendered = JSON.stringify(describeResult(error));
+  const rendered = safeStringify(describeResult(error));
   const unrepeated = Object.entries(detail).filter(
-    ([, value]) => JSON.stringify(describeResult(value)) !== rendered,
+    ([key, value]) => key === "type" || safeStringify(describeResult(value)) !== rendered,
   );
   return [...describeDetail(Object.fromEntries(unrepeated)), { kind: "error", text: error }];
 }

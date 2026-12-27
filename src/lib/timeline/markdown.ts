@@ -111,7 +111,7 @@ renderer.image = ({ href, text }) => {
     ? remoteImageFile(href)
     : (parseFileHref(href) ??
       (isLocalPath(href) ? { path: href, line: null, endLine: null } : null));
-  if (file && isVideoPath(file.path))
+  if (file && !hasControlChar(file.path) && isVideoPath(file.path))
     return renderFileLink(file, escapeAttr(text || ""), text || "");
   const altAttr = escapeAttr(text || "");
   if (renderRemoteImages && file) {
@@ -573,7 +573,7 @@ function postProcessFragment(
         if (resolved.kind === "local" || resolved.kind === "external") {
           img.setAttribute("src", resolved.src);
           img.removeAttribute("data-remote-image-path");
-        } else if (resolved.kind === "remote") {
+        } else if (resolved.kind === "remote" && !hasControlChar(resolved.path)) {
           img.removeAttribute("src");
           img.setAttribute("data-remote-image-path", resolved.path);
         } else {
@@ -709,8 +709,24 @@ function sanitizeHtmlBlocks(
   return rawBlocks.map((html) => sanitizeHtml(html, docCtx));
 }
 
+function fallbackPlainBlock(markdown: string): string[] {
+  const text = markdown.trim();
+  if (!text) return [""];
+  if (typeof document !== "undefined") {
+    const p = document.createElement("p");
+    p.textContent = text;
+    return [p.outerHTML];
+  }
+  return [escapeAttr(text)];
+}
+
 export function extractDocumentMarkdownLinks(markdown: string): MarkdownLinks {
-  return documentMarked.lexer(markdown).links;
+  try {
+    return documentMarked.lexer(markdown).links;
+  } catch (err) {
+    if (err instanceof RangeError) return Object.create(null) as MarkdownLinks;
+    throw err;
+  }
 }
 
 export function renderDocumentMarkdownBlocks(
@@ -734,6 +750,9 @@ export function renderDocumentMarkdownBlocks(
         ? raw.map((html) => sanitizeHtml(html, ctx))
         : sanitizeHtmlBlocks(raw, ctx);
     });
+  } catch (err) {
+    if (err instanceof RangeError) return fallbackPlainBlock(markdown);
+    throw err;
   } finally {
     activeDocumentCtx = prev;
   }
@@ -765,7 +784,12 @@ interface RenderMarkdownOptions {
 }
 
 export function extractMarkdownLinks(markdown: string): MarkdownLinks {
-  return marked.lexer(markdown).links;
+  try {
+    return marked.lexer(markdown).links;
+  } catch (err) {
+    if (err instanceof RangeError) return Object.create(null) as MarkdownLinks;
+    throw err;
+  }
 }
 
 export interface StreamingMarkdownState {
@@ -797,22 +821,27 @@ function parseTokensHtml(tokens: TokensList, remote: boolean): string {
 }
 
 function hasHtmlToken(tokens: readonly unknown[]): boolean {
-  for (const raw of tokens) {
-    if (!raw || typeof raw !== "object") continue;
-    const tok = raw as {
-      type?: unknown;
-      tokens?: readonly unknown[];
-      items?: readonly unknown[];
-      header?: readonly unknown[];
-      rows?: readonly (readonly unknown[])[];
-    };
-    if (tok.type === "html") return true;
-    if (Array.isArray(tok.tokens) && hasHtmlToken(tok.tokens)) return true;
-    if (Array.isArray(tok.items) && hasHtmlToken(tok.items)) return true;
-    if (Array.isArray(tok.header) && hasHtmlToken(tok.header)) return true;
-    if (Array.isArray(tok.rows)) {
-      for (const row of tok.rows) {
-        if (Array.isArray(row) && hasHtmlToken(row)) return true;
+  const stack: (readonly unknown[])[] = [tokens];
+  while (stack.length > 0) {
+    const list = stack.pop();
+    if (!list) continue;
+    for (const raw of list) {
+      if (!raw || typeof raw !== "object") continue;
+      const tok = raw as {
+        type?: unknown;
+        tokens?: readonly unknown[];
+        items?: readonly unknown[];
+        header?: readonly unknown[];
+        rows?: readonly (readonly unknown[])[];
+      };
+      if (tok.type === "html") return true;
+      if (Array.isArray(tok.tokens)) stack.push(tok.tokens);
+      if (Array.isArray(tok.items)) stack.push(tok.items);
+      if (Array.isArray(tok.header)) stack.push(tok.header);
+      if (Array.isArray(tok.rows)) {
+        for (const row of tok.rows) {
+          if (Array.isArray(row)) stack.push(row);
+        }
       }
     }
   }
@@ -880,7 +909,23 @@ export function renderStreamingMarkdownBlocks(
   const baseRaw = canReuse ? prev.stableRaw : "";
   const baseBlocks = canReuse ? prev.stableBlocks : [];
   const tail = markdown.slice(baseRaw.length);
-  const tailTokens: TokensList = marked.lexer(tail);
+  let tailTokens: TokensList;
+  try {
+    tailTokens = marked.lexer(tail);
+  } catch (err) {
+    if (err instanceof RangeError) {
+      return {
+        locale,
+        remote,
+        source: markdown,
+        stableRaw: "",
+        settledRaw: "",
+        stableBlocks: [],
+        blocks: fallbackPlainBlock(markdown),
+      };
+    }
+    throw err;
+  }
   const hasRefLinks = Object.keys(tailTokens.links).length > 0;
   if (hasRefLinks || hasHtmlToken(tailTokens)) {
     const blocks = renderMarkdownBlocks(markdown, { remote, streaming: true });
@@ -940,11 +985,26 @@ export function renderStreamingMarkdownBlocks(
       : baseBlocks;
   const remaining = tailTokens.slice(i).filter((t) => t.type !== "space" && t.type !== "def");
   let blocks: string[];
-  if (stableBlocks.length === 0 && remaining.length <= 1) {
-    blocks = [parseTokensHtml(tailTokens, remote)];
-  } else {
-    const tailBlocks = renderTokenList(remaining, tailTokens.links, remote);
-    blocks = stableBlocks.length > 0 ? [...stableBlocks, ...tailBlocks] : tailBlocks;
+  try {
+    if (stableBlocks.length === 0 && remaining.length <= 1) {
+      blocks = [parseTokensHtml(tailTokens, remote)];
+    } else {
+      const tailBlocks = renderTokenList(remaining, tailTokens.links, remote);
+      blocks = stableBlocks.length > 0 ? [...stableBlocks, ...tailBlocks] : tailBlocks;
+    }
+  } catch (err) {
+    if (err instanceof RangeError) {
+      return {
+        locale,
+        remote,
+        source: markdown,
+        stableRaw: "",
+        settledRaw: "",
+        stableBlocks: [],
+        blocks: fallbackPlainBlock(markdown),
+      };
+    }
+    throw err;
   }
   return { locale, remote, source: markdown, stableRaw, settledRaw, stableBlocks, blocks };
 }
@@ -955,32 +1015,42 @@ export function renderMarkdownBlocks(markdown: string, options?: RenderMarkdownO
   const streaming = Boolean(options?.streaming);
   const sharedLinks = options?.links;
   if (sharedLinks && Object.keys(sharedLinks).length > 0) {
-    const lexer = new Lexer(marked.defaults);
-    lexer.tokens.links = Object.assign(Object.create(null) as MarkdownLinks, sharedLinks);
-    const tokens = lexer.lex(markdown);
-    const meaningful = tokens.filter((t) => t.type !== "space" && t.type !== "def");
-    if (meaningful.length === 0) return [];
-    return renderTokenList(meaningful, tokens.links, remote);
+    try {
+      const lexer = new Lexer(marked.defaults);
+      lexer.tokens.links = Object.assign(Object.create(null) as MarkdownLinks, sharedLinks);
+      const tokens = lexer.lex(markdown);
+      const meaningful = tokens.filter((t) => t.type !== "space" && t.type !== "def");
+      if (meaningful.length === 0) return [];
+      return renderTokenList(meaningful, tokens.links, remote);
+    } catch (err) {
+      if (err instanceof RangeError) return fallbackPlainBlock(markdown);
+      throw err;
+    }
   }
   const docKey = `${locale}\0${remote ? "r\0" : ""}${markdown}`;
   const cachedDoc = docBlocksCache.get(docKey);
   if (cachedDoc !== undefined) return cachedDoc;
 
-  const tokens: TokensList = marked.lexer(markdown);
-  const meaningful = tokens.filter((t) => t.type !== "space" && t.type !== "def");
   let result: string[];
-  if (meaningful.length <= 1) {
-    result = [parseTokensHtml(tokens, remote)];
-  } else {
-    const hasHtml = hasHtmlToken(meaningful);
-    result = withRenderRemote(remote, () =>
-      withTrustedRender(getPurify() !== null, () => {
-        const raw = meaningful.map((tok) =>
-          marked.parser(Object.assign([tok], { links: tokens.links })),
-        );
-        return hasHtml ? raw.map((html) => sanitizeHtml(html)) : sanitizeHtmlBlocks(raw);
-      }),
-    );
+  try {
+    const tokens: TokensList = marked.lexer(markdown);
+    const meaningful = tokens.filter((t) => t.type !== "space" && t.type !== "def");
+    if (meaningful.length <= 1) {
+      result = [parseTokensHtml(tokens, remote)];
+    } else {
+      const hasHtml = hasHtmlToken(meaningful);
+      result = withRenderRemote(remote, () =>
+        withTrustedRender(getPurify() !== null, () => {
+          const raw = meaningful.map((tok) =>
+            marked.parser(Object.assign([tok], { links: tokens.links })),
+          );
+          return hasHtml ? raw.map((html) => sanitizeHtml(html)) : sanitizeHtmlBlocks(raw);
+        }),
+      );
+    }
+  } catch (err) {
+    if (err instanceof RangeError) result = fallbackPlainBlock(markdown);
+    else throw err;
   }
   if (!streaming) {
     docBlocksCache.set(docKey, result);

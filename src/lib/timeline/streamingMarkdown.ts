@@ -69,24 +69,67 @@ function isPartialLink(text: string, at: number): boolean {
   return text[labelEnd + 1] === "(" && findBracketClose(text, labelEnd + 2, "(", ")") === -1;
 }
 
-function isFileLabel(label: string, closed: boolean): boolean {
-  const text = label.trim().toLowerCase();
+function buildBracketCloseMap(text: string): Map<number, number> {
+  const map = new Map<number, number>();
+  const stack: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "`") {
+      const run = runLength(text, i, "`");
+      const close = findCodeClose(text, i + run, run);
+      if (close === -1) break;
+      i = close + run - 1;
+    } else if (ch === "\\") {
+      i++;
+    } else if (ch === "[") {
+      stack.push(i);
+    } else if (ch === "]") {
+      const openIdx = stack.pop();
+      if (openIdx !== undefined) map.set(openIdx, i);
+    }
+  }
+  return map;
+}
+
+function isFileLabelRange(text: string, start: number, end: number, closed: boolean): boolean {
+  let from = start;
+  while (from < end && /\s/.test(text[from] ?? "")) from++;
+  let to = end;
+  if (closed) {
+    while (to > from && /\s/.test(text[to - 1] ?? "")) to--;
+  }
+  const len = to - from;
+  if (len <= 0) return !closed;
+  const head = text.slice(from, Math.min(to, from + 10)).toLowerCase();
   return FILE_LABEL_PREFIXES.some(
-    (prefix) => text.startsWith(prefix) || (!closed && prefix.startsWith(text)),
+    (prefix) =>
+      head.startsWith(prefix) || (!closed && len <= prefix.length && prefix.startsWith(head)),
   );
 }
 
 function completeInline(line: string): string {
   let out = "";
   const open: string[] = [];
+  const openCounts: Record<string, number> = { "*": 0, _: 0, "~": 0 };
+  let bracketCloses: Map<number, number> | null = null;
+  let trimmedEnd = -1;
   let openedAt = -1;
   let i = 0;
+  const popOpenTo = (target: number) => {
+    while (open.length > target) {
+      const popped = open.pop();
+      const key = popped?.[0];
+      if (key && key in openCounts) openCounts[key] = (openCounts[key] ?? 1) - 1;
+    }
+  };
   const finish = (initial: string, code = ""): string => {
     if (code) return initial + code + open.reverse().join("");
     let text = initial;
     while (text.length === openedAt && open.length > 0) {
       const marker = open.pop();
       if (!marker) break;
+      const key = marker[0];
+      if (key && key in openCounts) openCounts[key] = (openCounts[key] ?? 1) - 1;
       text = text.slice(0, -marker.length);
       const top = open[open.length - 1];
       if (top !== undefined && text.endsWith(top)) openedAt = text.length;
@@ -117,19 +160,20 @@ function completeInline(line: string): string {
     }
     if (ch === "[" || (ch === "!" && line[i + 1] === "[")) {
       const image = ch === "!";
-      const labelStart = i + (image ? 2 : 1);
-      const labelEnd = findBracketClose(line, labelStart, "[", "]");
+      const openAt = image ? i + 1 : i;
+      const labelStart = openAt + 1;
+      bracketCloses ??= buildBracketCloseMap(line);
+      const labelEnd = bracketCloses.get(openAt) ?? -1;
       if (labelEnd === -1) {
-        if (image || isFileLabel(line.slice(labelStart), false)) return finish(out);
+        if (trimmedEnd === -1) trimmedEnd = line.trimEnd().length;
+        if (image || isFileLabelRange(line, labelStart, trimmedEnd, false)) return finish(out);
         i = labelStart;
         continue;
       }
-      const label = line.slice(labelStart, labelEnd);
-      const held = image || isFileLabel(label, true);
       const after = line.at(labelEnd + 1);
       if (after === undefined) {
-        if (held) return finish(out);
-        out += label;
+        if (image || isFileLabelRange(line, labelStart, labelEnd, true)) return finish(out);
+        out += line.slice(labelStart, labelEnd);
         i = labelEnd + 1;
         continue;
       }
@@ -140,8 +184,8 @@ function completeInline(line: string): string {
           i = close + 1;
           continue;
         }
-        if (held) return finish(out);
-        return finish(`${out}[${label}](${PENDING_LINK_HREF})`);
+        if (image || isFileLabelRange(line, labelStart, labelEnd, true)) return finish(out);
+        return finish(`${out}[${line.slice(labelStart, labelEnd)}](${PENDING_LINK_HREF})`);
       }
       out += ch;
       i++;
@@ -149,10 +193,10 @@ function completeInline(line: string): string {
     }
     if (ch === "<" && PARTIAL_TAG_RE.test(line.slice(i))) return finish(out);
     if (isSpace(prev) || prev === "(" || prev === "<") {
-      const url = URL_START_RE.exec(line.slice(i));
+      const url = URL_START_RE.exec(line.slice(i, i + 8));
       if (url) {
-        let end = line.slice(i).search(/[\s<]/);
-        end = end === -1 ? line.length : i + end;
+        let end = i + url[0].length;
+        while (end < line.length && !/[\s<]/.test(line[end] ?? "")) end++;
         while (end > i + url[0].length && URL_TRAILING_RE.test(line[end - 1] ?? "")) end--;
         out += line.slice(i, end);
         i = end;
@@ -169,10 +213,10 @@ function completeInline(line: string): string {
           out += raw;
           continue;
         }
-        const strike = open.lastIndexOf("~~");
+        const strike = (openCounts["~"] ?? 0) > 0 ? open.lastIndexOf("~~") : -1;
         if (strike === -1) break;
         out += "~~";
-        open.length = strike;
+        popOpenTo(strike);
         continue;
       }
       const left = !isSpace(next) && (!isPunct(next) || isSpace(prev) || isPunct(prev));
@@ -180,19 +224,20 @@ function completeInline(line: string): string {
       const canOpen = ch === "_" ? left && (!right || isPunct(prev)) : left;
       const canClose = ch === "_" ? right && (!left || isPunct(next)) : right;
       const sameChar = (token: string) => token[0] === ch;
-      let opener = canClose ? open.findLastIndex(sameChar) : -1;
+      let opener = canClose && (openCounts[ch] ?? 0) > 0 ? open.findLastIndex(sameChar) : -1;
       if (opener !== -1) {
         let remaining = run;
         while (remaining > 0 && opener !== -1) {
           remaining -= open[opener]?.length ?? 0;
-          open.length = opener;
-          opener = open.findLastIndex(sameChar);
+          popOpenTo(opener);
+          opener = (openCounts[ch] ?? 0) > 0 ? open.findLastIndex(sameChar) : -1;
         }
         out += raw + (next === undefined && remaining < 0 ? ch.repeat(-remaining) : "");
         continue;
       }
       if (canOpen) {
         open.push(ch === "~" ? "~~" : ch.repeat(Math.min(run, 3)));
+        openCounts[ch] = (openCounts[ch] ?? 0) + 1;
         out += raw;
         openedAt = out.length;
         continue;

@@ -85,7 +85,7 @@ async function updatePackage(ctx: UpdateContext, options: UpdateOptions): Promis
   }
   const view = await run([npm, "view", PACKAGE_NAME, "version"], { env });
   const latest = view.stdout.trim().split("\n").at(-1)?.trim() ?? "";
-  if (view.code !== 0 || !/^\d+\.\d+\.\d+/.test(latest))
+  if (view.code !== 0 || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(latest))
     fail(`couldn't read the latest ${PACKAGE_NAME} version from npm`);
   const current = layout.version;
   if (options.check) {
@@ -206,7 +206,9 @@ async function updateCheckout(ctx: UpdateContext, options: UpdateOptions): Promi
   }
   if ((await run([git, "fetch", "--quiet", "origin", "main"], inRoot)).code !== 0)
     fail("git fetch origin main failed");
-  const behind = Number((await text("rev-list", "--count", "HEAD..origin/main")) ?? "0");
+  const behindRaw = (await text("rev-list", "--count", "HEAD..origin/main")) ?? "0";
+  if (!/^\d+$/.test(behindRaw)) fail("couldn't count commits behind origin/main");
+  const behind = Number(behindRaw);
   if (options.check) {
     out(
       behind > 0

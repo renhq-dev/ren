@@ -332,7 +332,9 @@ if (import.meta.main) {
   });
 
   const shutdown = () => {
-    void close().finally(() => process.exit(0));
+    void close()
+      .catch(() => {})
+      .finally(() => process.exit(0));
   };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);

@@ -139,4 +139,18 @@ mod tests {
         assert!(sync.should_sync(true, true));
         assert!(sync.should_sync(false, false));
     }
+
+    #[test]
+    fn fuzz_fullscreen_sync() {
+        let mut rng = crate::tests::FuzzRng::new(0x4d61_6346_756c_0001);
+        let sync = FullscreenSync::new();
+        let mut model: Option<bool> = None;
+        for _ in 0..400 {
+            let next = rng.next_bool();
+            let force = rng.next_bool();
+            let expected = force || model != Some(next);
+            assert_eq!(sync.should_sync(next, force), expected);
+            model = Some(next);
+        }
+    }
 }

@@ -132,4 +132,45 @@ mod tests {
         assert!(pinch_script(PinchPhase::Change, f64::NAN, 1.0, 1.0).is_none());
         assert!(pinch_script(PinchPhase::Change, 1.0, f64::INFINITY, 1.0).is_none());
     }
+
+    #[test]
+    fn fuzz_pinch_script() {
+        let mut rng = crate::tests::FuzzRng::new(0x5472_6163_6b70_0001);
+        let phases = [PinchPhase::Start, PinchPhase::Change, PinchPhase::End];
+        let specials = [
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            0.0,
+            -0.0,
+            -1.0,
+            1.0,
+            2.5,
+            f64::MAX,
+        ];
+        for _ in 0..400 {
+            let phase = *rng.choose(&phases);
+            let scale = if rng.next_bool() {
+                *rng.choose(&specials)
+            } else {
+                f64::from_bits(rng.next_u64())
+            };
+            let x = if rng.next_bool() {
+                *rng.choose(&specials)
+            } else {
+                f64::from_bits(rng.next_u64())
+            };
+            let y = if rng.next_bool() {
+                *rng.choose(&specials)
+            } else {
+                f64::from_bits(rng.next_u64())
+            };
+            let out = pinch_script(phase, scale, x, y);
+            let finite = scale.is_finite() && x.is_finite() && y.is_finite();
+            assert_eq!(out.is_some(), finite);
+            if let Some(script) = out {
+                assert!(script.starts_with(&format!("({})", PINCH_SCRIPT.trim())));
+            }
+        }
+    }
 }

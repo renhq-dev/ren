@@ -1,3 +1,4 @@
+import type * as LinksModule from "../links";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runSeeded, type SeededPrng } from "../../test/prng";
 import { injectVisualBridge, stripVisualBridge, VISUAL_CSP } from "./visualBridge";
@@ -23,9 +24,20 @@ import {
   sanitizeVisual,
   verifyCss,
 } from "./visualShadow";
+import {
+  clampVisualHeight,
+  createVisualDialogMessageSession,
+  sanitizeVisualDraftText,
+  VISUAL_MAX_COPY_CHARS,
+  VISUAL_MAX_DRAFT_CHARS,
+} from "./visualInteract";
+import { preloadVisuals } from "./visualPreload";
 import { safeImageSrc, safeLinkHref, SVG_ANIMATABLE_ATTRS } from "./visualShadowPolicy";
 
-vi.mock("../links", () => ({ openExternalUrl: vi.fn(() => true) }));
+vi.mock("../links", async (importOriginal) => ({
+  ...(await importOriginal<typeof LinksModule>()),
+  openExternalUrl: vi.fn(() => true),
+}));
 
 const BANNED_ELEMENTS = new Set([
   "script",
@@ -243,10 +255,17 @@ function collectCssNodeViolations(
   inFontFace: boolean,
   violations: string[],
 ): void {
-  for (const node of nodes) {
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i];
+    if (!node) continue;
     if (node.t === "at") {
       const name = node.v.toLowerCase();
       if (!ALLOWED_AT_RULES.has(name)) violations.push(`disallowed @${name}`);
+    }
+    if (node.t === "ident" && BLOCKED_CSS_PROPERTIES.has(node.v.toLowerCase())) {
+      let next = i + 1;
+      while (nodes[next]?.t === "ws") next++;
+      if (nodes[next]?.t === ":") violations.push(`blocked prop ${node.v.toLowerCase()}`);
     }
     if (node.t === "url") {
       if (!isSafeCssUrl(node.v, inFontFace ? "font" : "image")) {
@@ -297,11 +316,12 @@ function collectCssViolations(css: string, checkSheet = true): string[] {
         continue;
       }
     }
+    if (node.t === "ident" && BLOCKED_CSS_PROPERTIES.has(node.v.toLowerCase())) {
+      let next = i + 1;
+      while (nodes[next]?.t === "ws") next++;
+      if (nodes[next]?.t === ":") violations.push(`blocked prop ${node.v.toLowerCase()}`);
+    }
     collectCssNodeViolations([node], false, violations);
-  }
-  const lower = css.toLowerCase();
-  for (const prop of BLOCKED_CSS_PROPERTIES) {
-    if (lower.includes(`${prop}:`)) violations.push(`blocked prop ${prop}`);
   }
   if (checkSheet && !verifyCss(css)) violations.push("verifyCss failed");
   return violations;
@@ -707,5 +727,178 @@ describe("visualShadow & visualCss adversarial security fuzzing", () => {
       tok,
     );
     expect(analyzeVisual(forgedBridge, tok)).toEqual({ mode: "interactive", visual: null });
+  });
+
+  it("blocks SVG base64 whitespace/CSS-escape bypasses, CSS breakouts, and ReDoS inputs", () => {
+    const scriptB64 = btoa("<svg><script>alert(1)</script></svg>");
+    for (const variant of [
+      `data:image/svg+xml; base64,${scriptB64}`,
+      `data:image/svg+xml;\tbase64,${scriptB64}`,
+      `data:image/svg+xml;base64 ,${scriptB64}`,
+      `data:image/svg+xml;ba\tse64,${scriptB64}`,
+      "data:image/svg+xml,<svg><style>@\\69 mport 'https://evil.test/x.css';</style></svg>",
+      "data:image/svg+xml,<svg><style>rect{fill:url/*c*/(https://evil.test/x)}</style></svg>",
+      "data:image/svg+xml,<svg><style>rect{fill:\\75 rl(https://evil.test/x)}</style></svg>",
+    ]) {
+      expect(isSafeSvgDataUrl(variant), variant).toBe(false);
+    }
+
+    expect(sanitizeInlineStyle('color:red } @import "https://evil.test/x.css"')).toBe("");
+    expect(sanitizeStylesheet("@layer foo @import;")).toBe("");
+    expect(sanitizeStylesheet("@media screen @import{.a{color:red}}")).toBe("");
+    expect(sanitizeStylesheet(".a:is(@import){color:red}")).toBe("");
+    expect(
+      sanitizeStylesheet('.a{--x:@import "https://evil.test/x.css";--y:{behavior:url(#x)}}'),
+    ).toBe(".a{}");
+
+    const started = performance.now();
+    expect(isSafeSvgDataUrl(`data:image/svg+xml,url(${" ".repeat(25_000)}x`)).toBe(true);
+    const themeReDosHtml = injectVisualBridge(
+      `<!DOCTYPE html><html><head><style id="ren-visual-theme"></style></head><body><div data-x="${"<style ".repeat(15_000)}"></div></body></html>`,
+      "tok1234567890",
+    );
+    expect(prepareVisualDoc(themeReDosHtml, VISUAL_CSP, "tok1234567890")).not.toBeNull();
+    const unclosedThemeHtml = injectVisualBridge(
+      `<!DOCTYPE html><html><head><style id="ren-visual-theme"></style></head><body><div data-x='${'<style id="ren-visual-theme">'.repeat(5_000)}'></div></body></html>`,
+      "tok1234567890",
+    );
+    expect(prepareVisualDoc(unclosedThemeHtml, VISUAL_CSP, "tok1234567890")).not.toBeNull();
+
+    const prevSheet = globalThis.CSSStyleSheet;
+    try {
+      class FakeStyleSheet {
+        cssRules: unknown[] = [];
+        replaceSync(css: string) {
+          this.cssRules = [{ cssText: css, style: { cssText: css } }];
+        }
+      }
+      (globalThis as { CSSStyleSheet?: unknown }).CSSStyleSheet = FakeStyleSheet;
+      expect(verifyCss(`.a{--x:url(${" ".repeat(25_000)}x}`)).toBe(false);
+    } finally {
+      (globalThis as { CSSStyleSheet?: unknown }).CSSStyleSheet = prevSheet;
+    }
+    expect(performance.now() - started).toBeLessThan(1500);
+  });
+
+  it("fuzzes arbitrary CSS token streams, postMessage sessions, draft sanitization, and preload cleanup", async () => {
+    await runSeeded("visual-tokens-and-interact-fuzz", 0x715a_0427, (rng) => {
+      const tokens = [
+        "{",
+        "}",
+        "(",
+        ")",
+        "[",
+        "]",
+        ";",
+        ":",
+        ",",
+        "\\",
+        "@import",
+        "@layer",
+        "@media",
+        "@supports",
+        " behavior:url(#x)",
+        " -moz-binding:url(#x)",
+        " --x:",
+        " url(",
+        '"',
+        "'",
+        "/*",
+        "*/",
+        ":is(",
+        " color:red",
+        " ",
+        "\n",
+        "\u0000",
+      ];
+      for (let i = 0; i < 200; i++) {
+        let css = "";
+        const n = 2 + rng.int(24);
+        for (let k = 0; k < n; k++) css += rng.pick(tokens);
+        const sheet = sanitizeStylesheet(css);
+        const inline = sanitizeInlineStyle(css);
+        expect(collectCssViolations(sheet, false)).toEqual([]);
+        expect(collectCssViolations(`.x{${inline}}`, false)).toEqual([]);
+        expect(() => cssValueIsSafe(css)).not.toThrow();
+      }
+
+      expect(clampVisualHeight(Number.NaN)).toBe(33);
+      expect(clampVisualHeight(Number.POSITIVE_INFINITY)).toBe(33);
+      const surrogateRaw = `${"\x00".repeat(32_760)}aaaaaaa😀`;
+      const cleanedDraft = sanitizeVisualDraftText(surrogateRaw);
+      expect(cleanedDraft).toBe("aaaaaaa");
+      expect(cleanedDraft?.isWellFormed()).toBe(true);
+
+      const frameWin = {} as MessageEventSource;
+      const otherWin = {} as MessageEventSource;
+      const calls: string[] = [];
+      const session = createVisualDialogMessageSession("tok-1", () => frameWin, {
+        onResize: (h) => calls.push(`resize:${h}`),
+        onCopyText: (t) => calls.push(`copy:${t.length}`),
+        onOpenUrl: (u) => calls.push(`open:${u}`),
+        onEscape: () => calls.push("escape"),
+        onAddDraft: (d) => calls.push(`draft:${d.length}`),
+      });
+      session.handleMessage({
+        origin: "null",
+        source: frameWin,
+        data: { type: "ren-visual:ready", token: "tok-1" },
+      });
+      expect(session.isTrusted()).toBe(true);
+      session.handleMessage({
+        origin: "null",
+        source: frameWin,
+        data: { type: "ren-visual:copy-text", text: " ".repeat(VISUAL_MAX_COPY_CHARS + 5000) },
+      });
+      expect(calls).toEqual([]);
+
+      const msgTypes = [
+        "ren-visual:ready",
+        "ren-visual:resize",
+        "ren-visual:escape",
+        "ren-visual:add-draft",
+        "ren-visual:copy-text",
+        "ren-visual:open-url",
+        "__proto__",
+      ];
+      for (let i = 0; i < 200; i++) {
+        session.handleMessage({
+          origin: rng.pick(["null", "https://evil.test", "http://localhost:5173"]),
+          source: rng.pick([frameWin, otherWin, null]),
+          data: rng.bool(0.15)
+            ? rng.bool(0.25)
+              ? undefined
+              : rng.pick([null, 42, "str", []])
+            : {
+                type: rng.pick(msgTypes),
+                token: rng.bool(0.25) ? undefined : rng.pick(["tok-1", "bad", 123]),
+                height: rng.pick([Number.NaN, Number.POSITIVE_INFINITY, -10, 0, 50, 999_999]),
+                text: rng.pick(["", "   ", "hello", "😀".repeat(VISUAL_MAX_DRAFT_CHARS), 123]),
+                url: rng.pick(["https://example.test", "javascript:alert(1)", 123]),
+              },
+        });
+      }
+      session.onFrameLoad();
+      session.onFrameLoad();
+      expect(session.isTrusted()).toBe(false);
+    });
+
+    await expect(
+      preloadVisuals(
+        [
+          {
+            key: "v1",
+            type: "assistant_message",
+            text: '[chart](file:///tmp/chart.html "visual")',
+          },
+        ],
+        null,
+        {
+          peek: () => null,
+          fetchDoc: () => Promise.reject(new Error("boom")),
+        },
+        50,
+      ),
+    ).rejects.toThrow("boom");
   });
 });

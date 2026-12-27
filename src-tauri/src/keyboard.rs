@@ -46,21 +46,25 @@ pub(crate) fn keyboard_inset(
         return 0.0;
     }
     let shared_width = (frame.x + frame.width).min(view_width) - frame.x.max(0.0);
-    if shared_width <= 0.0 || frame.y + frame.height < view_height - 1.0 {
+    let bottom = frame.y + frame.height;
+    if shared_width <= 0.0 || bottom <= 0.0 || bottom < view_height - 1.0 {
         return 0.0;
     }
     (view_height - frame.y).clamp(0.0, view_height)
 }
 
+const MAX_JS_SAFE_INT: f64 = 9_007_199_254_740_991.0;
+
 #[expect(clippy::cast_possible_truncation)]
 pub(crate) fn keyboard_script(inset: f64, duration_secs: f64, curve: i64) -> String {
     let inset = if inset.is_finite() {
-        inset.max(0.0).round() as i64
+        inset.clamp(0.0, MAX_JS_SAFE_INT).round() as i64
     } else {
         0
     };
-    let duration = if duration_secs.is_finite() {
-        (duration_secs.max(0.0) * 1000.0).round() as i64
+    let duration_ms = duration_secs.max(0.0) * 1000.0;
+    let duration = if duration_secs.is_finite() && duration_ms.is_finite() {
+        duration_ms.min(MAX_JS_SAFE_INT).round() as i64
     } else {
         0
     };
@@ -315,5 +319,78 @@ mod tests {
                 .ends_with("(0,0,\"cubic-bezier(0.42, 0, 0.58, 1)\")")
         );
         assert!(keyboard_script(-20.0, -1.0, 3).ends_with("(0,0,\"linear\")"));
+        assert!(
+            keyboard_script(f64::MAX, f64::MAX, 3).ends_with("(9007199254740991,0,\"linear\")")
+        );
+        assert_eq!(
+            keyboard_inset(402.0, 0.5, Some(frame(0.0, -10.0, 402.0, 10.0))),
+            0.0
+        );
+    }
+
+    #[test]
+    fn fuzz_keyboard_inset_and_script() {
+        let mut rng = crate::tests::FuzzRng::new(0x4b65_7962_6f61_0001);
+        let specials = [
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            0.0,
+            -0.0,
+            0.5,
+            1.0,
+            -10.0,
+            402.0,
+            874.0,
+            1e306,
+            f64::MAX,
+            f64::MIN,
+            f64::MIN_POSITIVE,
+        ];
+        let next_f64 = |rng: &mut crate::tests::FuzzRng| -> f64 {
+            match rng.next_usize(3) {
+                0 => *rng.choose(&specials),
+                1 => f64::from_bits(rng.next_u64()),
+                _ => {
+                    let raw = f64::from(u16::try_from(rng.next_usize(4000)).unwrap());
+                    raw - 1000.0
+                }
+            }
+        };
+
+        for _ in 0..500 {
+            let vw = next_f64(&mut rng);
+            let vh = next_f64(&mut rng);
+            let kb = if rng.next_usize(8) == 0 {
+                None
+            } else {
+                Some(frame(
+                    next_f64(&mut rng),
+                    next_f64(&mut rng),
+                    next_f64(&mut rng),
+                    next_f64(&mut rng),
+                ))
+            };
+            let inset = keyboard_inset(vw, vh, kb);
+            assert!(inset.is_finite());
+            assert!(inset >= 0.0);
+            if vh.is_finite() && vh > 0.0 {
+                assert!(inset <= vh);
+            } else {
+                assert_eq!(inset, 0.0);
+            }
+
+            let dur = next_f64(&mut rng);
+            let curve = i64::from_le_bytes(rng.next_u64().to_le_bytes());
+            let script = keyboard_script(inset, dur, curve);
+            assert!(script.starts_with(&format!("({})(", KEYBOARD_SCRIPT.trim())));
+            assert!(script.ends_with(&format!(",\"{}\")", curve_easing(curve))));
+            let suffix = &script[KEYBOARD_SCRIPT.trim().len() + 3..];
+            let mut parts = suffix.split(',');
+            let parsed_inset: i64 = parts.next().unwrap().parse().unwrap();
+            let parsed_dur: i64 = parts.next().unwrap().parse().unwrap();
+            assert!((0..=9_007_199_254_740_991).contains(&parsed_inset));
+            assert!((0..=9_007_199_254_740_991).contains(&parsed_dur));
+        }
     }
 }

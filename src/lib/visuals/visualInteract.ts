@@ -27,8 +27,12 @@ function stripDraftControlChars(text: string): string {
 
 export function sanitizeVisualDraftText(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
-  const bounded =
-    raw.length > VISUAL_MAX_RAW_DRAFT_CHARS ? raw.slice(0, VISUAL_MAX_RAW_DRAFT_CHARS) : raw;
+  const rawEnd =
+    raw.length > VISUAL_MAX_RAW_DRAFT_CHARS &&
+    isInsideSurrogatePair(raw, VISUAL_MAX_RAW_DRAFT_CHARS)
+      ? VISUAL_MAX_RAW_DRAFT_CHARS - 1
+      : VISUAL_MAX_RAW_DRAFT_CHARS;
+  const bounded = raw.length > VISUAL_MAX_RAW_DRAFT_CHARS ? raw.slice(0, rawEnd) : raw;
   const cleaned = stripDraftControlChars(bounded.replace(/\r\n?/g, "\n")).trim();
   if (!cleaned) return null;
   if (cleaned.length <= VISUAL_MAX_DRAFT_CHARS) return cleaned;
@@ -223,6 +227,7 @@ export function addVisualDraft(request: VisualDraftRequest): boolean {
 }
 
 export function clampVisualHeight(heightPx: number): number {
+  if (!Number.isFinite(heightPx)) return 33;
   return Math.max(33, Math.min(Math.ceil(heightPx), MAX_VISUAL_HEIGHT));
 }
 
@@ -301,7 +306,7 @@ export function createVisualDialogMessageSession(
       }
 
       if (data.type === "ren-visual:copy-text" && typeof data.text === "string") {
-        if (data.text.trim() && data.text.length <= VISUAL_MAX_COPY_CHARS) {
+        if (data.text.length <= VISUAL_MAX_COPY_CHARS && data.text.trim()) {
           callbacks.onCopyText(data.text);
         }
         return;

@@ -41,6 +41,7 @@ const FINISH_MS = 4000;
 const SETTLE_MS = 600;
 const GRACE_MS = 1500;
 const MAX_UPSTREAM_BACKLOG = 1024 * 1024;
+const MAX_TRANSCRIPT_CHARS = 100000;
 
 export interface UpstreamHandlers {
   onOpen: () => void;
@@ -245,6 +246,7 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
     let phase: Phase = "connecting";
     let upstream: Upstream | null = null;
     const finals: string[] = [];
+    let finalsChars = 0;
     let interim = "";
     let speaking = false;
     let apiKey: string | null = null;
@@ -347,7 +349,10 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
       }
       if (event.final !== null) {
         if (event.final.trim()) {
-          finals.push(event.final);
+          if (finalsChars < MAX_TRANSCRIPT_CHARS) {
+            finals.push(event.final);
+            finalsChars += event.final.length;
+          }
           hadActivity = true;
         }
         interim = "";
@@ -414,10 +419,15 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
           return;
         }
         apiKey = target.apiKey;
-        upstream = connect(GEMINI_LIVE_URL, target.apiKey, {
-          onOpen: () => upstream?.send(geminiSetup(target.model)),
+        const syncState = { opened: false, closed: false };
+        const created = connect(GEMINI_LIVE_URL, target.apiKey, {
+          onOpen: () => {
+            if (upstream) upstream.send(geminiSetup(target.model));
+            else syncState.opened = true;
+          },
           onMessage: onUpstream,
           onClose: (code, reason) => {
+            syncState.closed = true;
             upstream = null;
             if (phase === "done") return;
             if (phase !== "connecting" && code === WS_NORMAL) {
@@ -432,6 +442,10 @@ export function createVoiceLive(options: VoiceLiveOptions): VoiceLive {
             });
           },
         });
+        if (!syncState.closed) {
+          upstream = created;
+          if (syncState.opened) upstream.send(geminiSetup(target.model));
+        }
       })
       .catch(() => fail("Couldn't read voice settings.", { reason: "voice.settings_read_failed" }));
   };

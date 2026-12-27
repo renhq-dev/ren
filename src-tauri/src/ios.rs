@@ -22,6 +22,19 @@ struct ForegroundWakeGate {
     inner: Mutex<ForegroundWakeInner>,
 }
 
+struct WakeInFlightGuard<'a> {
+    inner: &'a Mutex<ForegroundWakeInner>,
+    active: bool,
+}
+
+impl Drop for WakeInFlightGuard<'_> {
+    fn drop(&mut self) {
+        if self.active {
+            lock_unpoisoned(self.inner).in_flight = false;
+        }
+    }
+}
+
 impl ForegroundWakeGate {
     fn try_wake_at(&self, now: Instant, dispatch: impl FnOnce() -> bool) -> bool {
         {
@@ -35,9 +48,14 @@ impl ForegroundWakeGate {
             }
             inner.in_flight = true;
         }
+        let mut guard = WakeInFlightGuard {
+            inner: &self.inner,
+            active: true,
+        };
         let dispatched = dispatch();
         let mut inner = lock_unpoisoned(&self.inner);
         inner.in_flight = false;
+        guard.active = false;
         if dispatched {
             inner.last_wake = Some(now);
         }
@@ -279,5 +297,41 @@ mod tests {
             t0 + TERMINATE_COOLDOWN + Duration::from_secs(2),
             |_, _, _| {}
         ));
+    }
+
+    #[test]
+    fn fuzz_foreground_wake_gate_and_unwind_recovery() {
+        let mut rng = crate::tests::FuzzRng::new(0x496f_7357_616b_0001);
+        let gate = ForegroundWakeGate::default();
+        let t0 = Instant::now();
+        let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            gate.try_wake_at(t0, || {
+                std::panic::resume_unwind(Box::new("simulated dispatch panic"))
+            });
+        }));
+        assert!(res.is_err());
+        assert!(gate.try_wake_at(t0, || true));
+
+        let gate = ForegroundWakeGate::default();
+        let mut now = Instant::now();
+        let mut last_wake: Option<Instant> = None;
+        for _ in 0..400 {
+            let step_ms = u64::try_from(rng.next_usize(800)).unwrap();
+            now += Duration::from_millis(step_ms);
+            let allow = rng.next_bool();
+            let expected_called = last_wake
+                .is_none_or(|prev| now.saturating_duration_since(prev) >= FOREGROUND_WAKE_DEDUP);
+            let mut called = false;
+            let got = gate.try_wake_at(now, || {
+                called = true;
+                assert!(!gate.try_wake_at(now, || true));
+                allow
+            });
+            assert_eq!(called, expected_called);
+            assert_eq!(got, expected_called && allow);
+            if got {
+                last_wake = Some(now);
+            }
+        }
     }
 }

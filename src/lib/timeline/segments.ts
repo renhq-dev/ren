@@ -75,7 +75,15 @@ function indentOf(line: string): string {
 
 function dedent(line: string, width: number): string {
   let at = 0;
-  while (/[ \t]/.test(line[at] ?? "") && columnsOf(line.slice(0, at + 1)) <= width) at++;
+  let column = 0;
+  while (at < line.length) {
+    const ch = line[at];
+    if (ch !== " " && ch !== "\t") break;
+    const next = column + (ch === "\t" ? 4 - (column % 4) : 1);
+    if (next > width) break;
+    column = next;
+    at++;
+  }
   return line.slice(at);
 }
 
@@ -167,7 +175,11 @@ function readListFence(
   if (streaming && !ended && isPartialFenceClose(code.at(-1) ?? "", fence.char, fence.len))
     code[code.length - 1] = "";
   const runs = code.join("\n").match(fence.char === "`" ? /`{3,}/g : /~{3,}/g) ?? [];
-  const marks = fence.char.repeat(Math.max(fence.len, ...runs.map((run) => run.length + 1)));
+  let markLen = fence.len;
+  for (const run of runs) {
+    if (run.length + 1 > markLen) markLen = run.length + 1;
+  }
+  const marks = fence.char.repeat(markLen);
   return {
     end: closed ? end + 1 : codeEnd,
     lines: [
@@ -200,18 +212,24 @@ function parseSegments(
   let segIndex = 0;
   let endsUnsettled = false;
   let context: string[] = [];
+  let hasListContext = false;
 
   const flushMarkdown = () => {
     const joined = mdBuffer.join("\n").trim();
     mdBuffer = [];
     context = [];
+    hasListContext = false;
     if (joined) {
       segments.push({ kind: "markdown", key: `md:${segIndex++}`, text: joined });
     }
   };
 
   const pushMarkdown = (line: string) => {
-    if (/^#{1,6}\s/.test(line) || (/^\S/.test(line) && !context.at(-1)?.trim())) context = [];
+    if (/^#{1,6}\s/.test(line) || (/^\S/.test(line) && !context.at(-1)?.trim())) {
+      context = [];
+      hasListContext = false;
+    }
+    if (ITEM_MARKER_RE.test(line)) hasListContext = true;
     context.push(line);
     mdBuffer.push(line);
   };
@@ -221,12 +239,13 @@ function parseSegments(
     const line = lines[i] ?? "";
     endsUnsettled = i === lines.length - 1 && canStillChangeKind(line);
 
-    if (LIST_FENCE_RE.test(line)) {
+    if (LIST_FENCE_RE.test(line) && (hasListContext || ITEM_MARKER_RE.test(line))) {
       const item = findListItem([...context, line]);
       const listFence = item && readListFence(lines, i, item, Boolean(shownWhileStreaming));
       if (listFence) {
         mdBuffer.push(...listFence.lines);
         context = listFence.context;
+        hasListContext = true;
         endsUnsettled = false;
         i = listFence.end;
         continue;

@@ -790,4 +790,68 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn fuzz_origin_pattern_and_server_capability() {
+        let mut rng = crate::tests::FuzzRng::new(0x4361_7061_6269_0001);
+        let schemes = ["http", "https", "tauri", "file", "javascript", "ws"];
+        let hosts = [
+            "127.0.0.1",
+            "localhost",
+            "[::1]",
+            "[::ffff:127.0.0.1]",
+            "[fe80::1]",
+            "ren.tailnet.ts.net",
+            "xn--bcher-kva.example",
+            "a*b.example",
+            "a(b).example",
+            "192.168.1.10",
+        ];
+        let ports = ["", ":80", ":443", ":5173", ":65535"];
+        let paths = ["", "/", "/thread/1?x=2#h", "/api/daemon"];
+        let mut accepted = 0usize;
+        let mut rejected = 0usize;
+
+        for _ in 0..400 {
+            let userinfo = if rng.next_usize(6) == 0 {
+                "user:pass@"
+            } else {
+                ""
+            };
+            let raw = format!(
+                "{}://{}{}{}{}",
+                rng.choose(&schemes),
+                userinfo,
+                rng.choose(&hosts),
+                rng.choose(&ports),
+                rng.choose(&paths)
+            );
+            let Ok(url) = Url::parse(&raw) else {
+                continue;
+            };
+            match origin_pattern(&url) {
+                Some(pattern) => {
+                    accepted += 1;
+                    let compiled: UrlPattern = pattern
+                        .parse()
+                        .expect("origin_pattern output must parse as UrlPattern");
+                    let same_page = url.join("/some/path?q=1").unwrap();
+                    assert!(
+                        compiled.test(&same_page),
+                        "pattern {pattern} must match same-origin {same_page}"
+                    );
+                    let foreign = Url::parse("https://evil.example:9999/").unwrap();
+                    assert!(
+                        !compiled.test(&foreign),
+                        "pattern {pattern} must not match cross-origin {foreign}"
+                    );
+                    let _ = server_capability(0, pattern);
+                }
+                None => {
+                    rejected += 1;
+                }
+            }
+        }
+        assert!(accepted > 0 && rejected > 0);
+    }
 }

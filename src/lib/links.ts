@@ -137,11 +137,11 @@ export function parseFileHref(href: string): FileLink | null {
   const range = LINE_FRAGMENT_RE.exec(fragment) ?? suffix;
   const start = range ? Number(range[1]) : null;
   const end = range?.[2] ? Number(range[2]) : null;
-  const line = start && start > 0 ? start : null;
+  const line = start !== null && Number.isSafeInteger(start) && start > 0 ? start : null;
   return {
     path,
     line,
-    endLine: line && end && end > line ? end : null,
+    endLine: line && end !== null && Number.isSafeInteger(end) && end > line ? end : null,
   };
 }
 
@@ -181,11 +181,19 @@ export function isAbsoluteFsPath(value: string): boolean {
   return value.startsWith("/") && !value.startsWith("//");
 }
 
+function safeLocalVideoUrl(filePath: string): string | null {
+  try {
+    return localVideoUrl(filePath);
+  } catch {
+    return null;
+  }
+}
+
 export function resolveVideoSrc(href: string): string | null {
   const file = parseFileHref(href);
-  if (file) return isVideoPath(file.path) ? localVideoUrl(file.path) : null;
+  if (file) return isVideoPath(file.path) ? safeLocalVideoUrl(file.path) : null;
   if (isLocalPath(href)) {
-    return isVideoPath(href) ? localVideoUrl(href) : null;
+    return isVideoPath(href) ? safeLocalVideoUrl(href) : null;
   }
   if (!/^https?:\/\//i.test(href)) return null;
   try {

@@ -2,9 +2,10 @@ import { existsSync, unwatchFile, watchFile } from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import type { ServerMode } from "../src/lib/platform/devServer.ts";
-import { resolveServerMode } from "./devServer.ts";
+import { parseDaemonTarget, resolveServerMode } from "./devServer.ts";
 import { copyAtomic, writeAtomic } from "./fsAtomic.ts";
 import { createRenServer } from "./index.ts";
+import { isInsideDir } from "./localMediaRoutes.ts";
 import {
   bin,
   CliError,
@@ -90,9 +91,15 @@ export async function syncApp(
   if (existsSync(path.join(app, "index.html")) && bundleId(app) === incomingId) return false;
 
   const assets = path.join(app, "assets");
+  const resolvedAssets = path.resolve(assets);
   const currentFile = path.join(stateDir, CURRENT_ASSETS);
   const recorded = await fsp.readFile(currentFile, "utf8").then(
-    (text) => text.split("\n").filter(Boolean),
+    (text) =>
+      text
+        .split(/\r?\n/)
+        .filter(
+          (rel) => Boolean(rel) && isInsideDir(path.resolve(resolvedAssets, rel), resolvedAssets),
+        ),
     () => null,
   );
   const outgoing = new Set(recorded ?? (await listFiles(assets, { allowMissing: true })));
@@ -235,6 +242,11 @@ export async function runUp(ctx: UpContext): Promise<(() => Promise<void>) | nul
   }
   if (daemonHost === "0.0.0.0") daemonHost = "127.0.0.1";
   if (daemonHost === "[::]") daemonHost = "[::1]";
+  try {
+    parseDaemonTarget(`ws://${daemonHost}:${daemonPort}`);
+  } catch {
+    needsHostPort();
+  }
 
   if (layout.appSource) {
     if (await syncApp(layout.appSource, app, stateDir))

@@ -108,7 +108,9 @@ function holdUp(stop: () => Promise<void>, layout: Layout, io: Io, env: Env): Pr
       unwatch();
       process.off("SIGINT", onSignal);
       process.off("SIGTERM", onSignal);
-      void stop().finally(() => resolve(code));
+      void stop()
+        .catch(() => {})
+        .finally(() => resolve(code));
     };
     const onSignal = (signal: NodeJS.Signals) => {
       if (signal === "SIGINT") {

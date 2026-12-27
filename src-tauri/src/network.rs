@@ -794,4 +794,62 @@ mod tests {
 
         assert!(wakes > 0 && zero_delays > 0 && cleared > 0 && taken > 0);
     }
+
+    #[test]
+    fn fuzz_path_enums_and_snapshot_normalization() {
+        let mut rng = crate::tests::FuzzRng::new(0x4e65_7477_6f72_0003);
+        let raw_ints = [i32::MIN, -1, 0, 1, 2, 3, 4, 5, 100, i32::MAX];
+        for _ in 0..400 {
+            let raw_status = if rng.next_bool() {
+                *rng.choose(&raw_ints)
+            } else {
+                i32::from_le_bytes(rng.next_u64().to_le_bytes()[..4].try_into().unwrap())
+            };
+            let raw_iface = if rng.next_bool() {
+                *rng.choose(&raw_ints)
+            } else {
+                i32::from_le_bytes(rng.next_u64().to_le_bytes()[..4].try_into().unwrap())
+            };
+            let status = PathStatus::from_raw(raw_status);
+            let _ = InterfaceKind::from_raw(raw_iface);
+            let flags = PathFlags::EMPTY
+                .with_if(PathFlags::IPV4, rng.next_bool())
+                .with_if(PathFlags::IPV6, rng.next_bool())
+                .with_if(PathFlags::EXPENSIVE, rng.next_bool())
+                .with_if(PathFlags::CONSTRAINED, rng.next_bool());
+            let count = rng.next_usize(6);
+            let mut interfaces = Vec::with_capacity(count);
+            for _ in 0..count {
+                interfaces.push(InterfaceSnapshot {
+                    index: u32::try_from(rng.next_usize(16)).unwrap(),
+                    kind: InterfaceKind::from_raw(i32::try_from(rng.next_usize(6)).unwrap()),
+                });
+            }
+            let gw_count = rng.next_usize(6);
+            let mut gateways = Vec::with_capacity(gw_count);
+            for _ in 0..gw_count {
+                gateways.push(rng.next_bytes(8));
+            }
+            let mut rev_interfaces = interfaces.clone();
+            rev_interfaces.reverse();
+            let mut rev_gateways = gateways.clone();
+            rev_gateways.reverse();
+            let a = PathSnapshot {
+                status,
+                flags,
+                interfaces,
+                gateways,
+            }
+            .normalized();
+            let b = PathSnapshot {
+                status,
+                flags,
+                interfaces: rev_interfaces,
+                gateways: rev_gateways,
+            }
+            .normalized();
+            assert_eq!(a, b);
+            assert_eq!(a.clone().normalized(), a);
+        }
+    }
 }

@@ -14,7 +14,7 @@ import {
   type VoiceTestRequest,
   type VoiceTestResult,
 } from "../src/lib/voice/voiceConfig.ts";
-import { isRecord } from "../src/lib/records.ts";
+import { isInsideSurrogatePair, isRecord } from "../src/lib/records.ts";
 import { writeAtomic } from "./fsAtomic.ts";
 
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
@@ -73,10 +73,14 @@ function expandSecretVariants(secrets: readonly (string | null | undefined)[]): 
     const trimmed = secret.trim();
     if (trimmed !== secret) add(trimmed);
     for (const base of trimmed !== secret && trimmed.length >= 4 ? [secret, trimmed] : [secret]) {
-      const encoded = encodeURIComponent(base);
-      if (encoded !== base) {
-        add(encoded);
-        add(encoded.replace(/%[0-9A-F]{2}/g, (match) => match.toLowerCase()));
+      try {
+        const encoded = encodeURIComponent(base);
+        if (encoded !== base) {
+          add(encoded);
+          add(encoded.replace(/%[0-9A-F]{2}/g, (match) => match.toLowerCase()));
+        }
+      } catch {
+        continue;
       }
       const jsonEscaped = JSON.stringify(base).slice(1, -1);
       if (jsonEscaped !== base) add(jsonEscaped);
@@ -101,7 +105,11 @@ export function scrubSecrets(
     .replace(BEARER_TOKEN_RE, "$1…")
     .replace(GOOGLE_KEY_RE, "…");
   out = out.replace(/\s+/g, " ").trim();
-  return out.length > MAX_ERROR_CHARS ? `${out.slice(0, MAX_ERROR_CHARS - 1)}…` : out;
+  if (out.length <= MAX_ERROR_CHARS) return out;
+  const cut = isInsideSurrogatePair(out, MAX_ERROR_CHARS - 1)
+    ? MAX_ERROR_CHARS - 2
+    : MAX_ERROR_CHARS - 1;
+  return `${out.slice(0, cut)}…`;
 }
 
 function upstreamError(body: string): { message: string; status?: string } {
@@ -195,8 +203,15 @@ export function createVoiceService(options: VoiceServiceOptions): VoiceService {
   let writeChain: Promise<unknown> = Promise.resolve();
   const depletedKeys = new Set<string>();
   const noteOutcome = (outcome: GeminiFailureCode | "ok", apiKey: string) => {
-    if (outcome === "quota") depletedKeys.add(apiKey);
-    else if (outcome === "ok") depletedKeys.delete(apiKey);
+    if (outcome === "quota") {
+      if (depletedKeys.size >= 64 && !depletedKeys.has(apiKey)) {
+        const oldest = depletedKeys.values().next().value;
+        if (oldest !== undefined) depletedKeys.delete(oldest);
+      }
+      depletedKeys.add(apiKey);
+    } else if (outcome === "ok") {
+      depletedKeys.delete(apiKey);
+    }
   };
   const redact = (stored: StoredVoiceConfig) => {
     const target = resolveVoiceTarget(stored, options.env);

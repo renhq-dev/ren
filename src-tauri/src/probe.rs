@@ -151,12 +151,14 @@ pub(crate) fn no_redirect_client() -> Result<&'static reqwest::Client, String> {
         .map_err(Clone::clone)
 }
 
+const MAX_DAEMON_INFO_BYTES: usize = 64 * 1024;
+
 pub fn is_html(content_type: Option<&str>) -> bool {
     content_type.is_some_and(|value| {
         value
-            .trim_start()
-            .to_ascii_lowercase()
-            .starts_with("text/html")
+            .split(';')
+            .next()
+            .is_some_and(|media_type| media_type.trim().eq_ignore_ascii_case("text/html"))
     })
 }
 
@@ -194,7 +196,7 @@ pub async fn probe(server: &str, timeout: Duration) -> Result<Url, SetupError> {
             [("server", server)],
         )
     })?;
-    let response = client
+    let mut response = client
         .get(target)
         .timeout(timeout)
         .header("Accept", "application/json")
@@ -205,7 +207,13 @@ pub async fn probe(server: &str, timeout: Duration) -> Result<Url, SetupError> {
     if !status.is_success() {
         return Err(http_status(status.as_u16()));
     }
-    let body = response.bytes().await.map_err(|_| unreachable())?;
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| unreachable())? {
+        if body.len().saturating_add(chunk.len()) > MAX_DAEMON_INFO_BYTES {
+            return Err(not_ren());
+        }
+        body.extend_from_slice(&chunk);
+    }
     if !is_daemon_info(&body) {
         return Err(not_ren());
     }
@@ -758,5 +766,89 @@ mod tests {
         }
         assert!(accepted > 0);
         assert!(rejected > 0);
+    }
+
+    #[test]
+    fn fuzz_is_html() {
+        let mut rng = crate::tests::FuzzRng::new(0x5072_6f62_655f_0003);
+        assert!(is_html(Some("text/html")));
+        assert!(is_html(Some("  TEXT/HTML ; charset=utf-8 ")));
+        assert!(!is_html(Some("text/htmlx")));
+        assert!(!is_html(Some("text/html+xml")));
+        assert!(!is_html(Some("text/html/evil")));
+        assert!(!is_html(None));
+
+        let bases = [
+            "text/html",
+            "TEXT/HTML",
+            "Text/Html",
+            "text/htmlx",
+            "text/html+xml",
+            "text/html-custom",
+            "text/html/evil",
+            "text/plain",
+            "application/xhtml+xml",
+            "",
+        ];
+        let pads = ["", " ", "\t", "  \t "];
+        let params = [
+            "",
+            "; charset=utf-8",
+            ";charset=UTF-8",
+            "; boundary=x",
+            ";",
+            " extra",
+        ];
+        let mut accepted = 0usize;
+        let mut rejected = 0usize;
+        for _ in 0..400 {
+            let candidate = if rng.next_usize(5) == 0 {
+                String::from_utf8_lossy(&rng.next_bytes(32)).into_owned()
+            } else {
+                format!(
+                    "{}{}{}{}",
+                    rng.choose(&pads),
+                    rng.choose(&bases),
+                    rng.choose(&pads),
+                    rng.choose(&params)
+                )
+            };
+            let actual = is_html(Some(&candidate));
+            let expected = candidate
+                .split(';')
+                .next()
+                .is_some_and(|head| head.trim().eq_ignore_ascii_case("text/html"));
+            assert_eq!(actual, expected, "mismatch on {candidate:?}");
+            if actual {
+                accepted += 1;
+            } else {
+                rejected += 1;
+            }
+        }
+        assert!(accepted > 0 && rejected > 0);
+    }
+
+    #[test]
+    fn rejects_oversized_daemon_info_body() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let body = format!(
+            "{{\"address\":\"127.0.0.1:6768\",\"pad\":\"{}\"}}",
+            "a".repeat(MAX_DAEMON_INFO_BYTES + 1024)
+        );
+        let response = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(response.as_bytes());
+            }
+        });
+        let err = run(&format!("http://{addr}")).unwrap_err();
+        assert_eq!(err.code, "not_ren_server");
     }
 }

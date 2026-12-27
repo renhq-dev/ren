@@ -353,7 +353,7 @@ export async function runRestart(args: readonly string[], ctx: ServiceContext): 
   }
   if (args[0] === "--detached" && args.length <= 2) {
     const rawUid = args.at(1);
-    if (rawUid !== undefined && !/^\d+$/.test(rawUid)) {
+    if (rawUid !== undefined && (!/^\d+$/.test(rawUid) || !Number.isSafeInteger(Number(rawUid)))) {
       throw new CliError("usage: ren restart", 2);
     }
     const paths = servicePaths(ctx.env);

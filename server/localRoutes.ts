@@ -198,7 +198,9 @@ export function createLocalRoutes(options: LocalRoutesOptions = {}): {
           return;
         }
         res.once("finish", () => {
-          void Promise.resolve(restartService()).catch(() => {});
+          void Promise.resolve()
+            .then(() => restartService())
+            .catch(() => {});
         });
         sendJson(res, 202, { ok: true, mode: "service" });
       },
