@@ -1,5 +1,13 @@
-import { createEffect, createRenderEffect, createRoot, createSignal, untrack } from "solid-js";
+import {
+  createComponent,
+  createEffect,
+  createRenderEffect,
+  createRoot,
+  createSignal,
+  untrack,
+} from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { PrimaryHostContext } from "../daemon/hostRef";
 import { createComposerDelivery } from "./composerDelivery";
 import {
   appendDraftText,
@@ -15,7 +23,7 @@ import {
   type NewThreadDraftSource,
   type ThreadDraft,
 } from "./composerDrafts";
-import type { DraftMentionBinding } from "./mentions";
+import { serializeMentionsForWire, type DraftMentionBinding } from "./mentions";
 import { attachFiles, attachImages } from "./fileAttachments";
 import type * as FileAttachmentsModule from "./fileAttachments";
 import type { ImageAttachment } from "./images";
@@ -279,6 +287,37 @@ describe("composerDrafts contract", () => {
     expect(t.drafts.error()).toBeNull();
     t.setThreadId("a");
     expect(t.drafts.error()).toBe("thread is not running");
+  });
+
+  it("restores a remote queue or rewind result to the primary frame before resending", async () => {
+    const id = "srv_mini:thread";
+    const home = "11111111-1111-4000-8000-000000000001";
+    const peer = "22222222-2222-4000-8000-000000000002";
+    const wire = `[@Home](thread://srv_mac:${home}) [@Mini](thread://${peer})`;
+    let t!: ReturnType<typeof setup>;
+    createRoot((cleanup) => {
+      createComponent(PrimaryHostContext.Provider, {
+        value: () => "srv_mac",
+        get children() {
+          t = setup();
+          return null;
+        },
+      });
+      const stop = dispose;
+      dispose = () => {
+        stop();
+        cleanup();
+      };
+    });
+    t.drafts.restoreMessage(id, { text: wire });
+    const restored = t.drafts.snapshot(id);
+    expect(serializeMentionsForWire(restored.text, restored.mentions)).toBe(
+      `[@Home](thread://${home}) [@Mini](thread://srv_mini:${peer})`,
+    );
+    const sent = t.send(id);
+    expect(t.client.sendAgentMessage).toHaveBeenCalledWith(id, wire, expect.anything());
+    must(t.sends[0]).resolve({ messageId: "resent" });
+    await sent;
   });
 
   it("routes new-thread draft files with their originating session id and merges queued messages", () => {

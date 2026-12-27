@@ -18,10 +18,10 @@ const THREAD_DESTINATION = new RegExp(`(?<=\\]\\(thread://)${THREAD_REF_SOURCE}(
 
 export function rebaseThreadLinksForHost(
   text: string,
-  primaryHostId: string | null,
+  sourceHostId: string | null,
   targetHostId: string | null,
 ): string {
-  if (!targetHostId || targetHostId === primaryHostId || !/thread:\/\//i.test(text)) return text;
+  if (!targetHostId || targetHostId === sourceHostId || !/thread:\/\//i.test(text)) return text;
   const indexed = text.replace(THREAD_DESTINATION, (_, offset: number) => String(offset));
   const links = new Set<string>();
   void threadMarkdown.walkTokens(threadMarkdown.lexer(indexed), (token) => {
@@ -32,7 +32,7 @@ export function rebaseThreadLinksForHost(
   return text.replace(THREAD_DESTINATION, (ref, offset: number) => {
     if (!links.has(String(offset))) return ref;
     const { hostId, rawId } = parseHostKey(ref);
-    return toHostKey(hostId ?? primaryHostId, rawId, targetHostId);
+    return toHostKey(hostId ?? sourceHostId, rawId, targetHostId);
   });
 }
 

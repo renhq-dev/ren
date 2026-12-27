@@ -6,9 +6,12 @@ import {
   on,
   onCleanup,
   untrack,
+  useContext,
   type Accessor,
 } from "solid-js";
 import type { RenAgent } from "@ren/client";
+import { hostIdFromKey, PrimaryHostContext } from "../daemon/hostRef";
+import { rebaseThreadLinksForHost } from "../daemon/threadLinks";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
 import { readStoredItem, writeStoredItem } from "../platform/browserStorage";
@@ -413,6 +416,7 @@ export function createComposerDrafts(input: {
   client: Accessor<RenDaemonClient | null>;
   creating: Accessor<boolean>;
 }) {
+  const primaryHostId = useContext(PrimaryHostContext);
   const [drafts, setDrafts] = createSignal<Record<string, ThreadDraft>>(buildInitialDrafts());
   const [readingByKey, setReadingByKey] = createSignal<Record<string, number>>({});
   let persistTimer: ReturnType<typeof setTimeout> | null = null;
@@ -690,7 +694,11 @@ export function createComposerDrafts(input: {
     if (!message.text.trim() && !message.attachments?.length) return null;
     let selectFrom: number | null = null;
     update(targetId, (cur) => {
-      const merged = mergeSentMessage(cur, message, input.threads());
+      const source = hostIdFromKey(targetId);
+      const restored = source
+        ? { ...message, text: rebaseThreadLinksForHost(message.text, source, primaryHostId()) }
+        : message;
+      const merged = mergeSentMessage(cur, restored, input.threads());
       selectFrom = merged.selectFrom;
       return merged.draft;
     });

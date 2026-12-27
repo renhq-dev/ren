@@ -857,7 +857,7 @@ export function stripMentionIdsForDisplay(
   wireText: string,
   threads: readonly Pick<RenAgent, "id">[] = [],
 ): string {
-  return hydrateDraftFromWireText(wireText, threads).text;
+  return formatUserMessageSegmentsText(parseUserMessageMentions(wireText, threads));
 }
 
 export function hasPotentialRichUserText(text: string): boolean {

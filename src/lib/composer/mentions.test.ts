@@ -233,6 +233,7 @@ describe("wire parsing, hydration & reference stability", () => {
     const { text, bindings } = hydrateDraftFromWireText(wire, [{ id: `srv_mac:${id}` }]);
     expect(text).toBe("@Home");
     expect(serializeMentionsForWire(text, bindings)).toBe(wire);
+    expect(stripMentionIdsForDisplay(wire, agents)).toBe("@Home");
     expect(parseUserMessageMentions(wire, agents)).toEqual([
       { kind: "mention", label: "@Home", threadId: `srv_mac:${id}` },
     ]);
