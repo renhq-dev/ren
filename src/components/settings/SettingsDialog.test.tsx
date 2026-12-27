@@ -174,6 +174,7 @@ beforeEach(async () => {
   host = document.createElement("div");
   document.body.append(host);
   await preloadSettings();
+  vi.useFakeTimers();
 });
 
 afterEach(() => {
@@ -181,12 +182,13 @@ afterEach(() => {
   dispose = null;
   host.remove();
   window.removeEventListener("error", onError);
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(Element.prototype, "animate");
   Reflect.deleteProperty(Element.prototype, "scrollIntoView");
 });
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
+const settle = () => vi.advanceTimersByTimeAsync(32);
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
 const all = (selector: string) => [...dialog().querySelectorAll<HTMLElement>(selector)];
 const row = (tab: SettingsPage) =>
@@ -1013,7 +1015,6 @@ describe("SettingsDialog", () => {
   });
 
   it("staggers background Settings tab preloads with general and harnesses first while preloading all tabs immediately on open", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const idleCallbacks: IdleRequestCallback[] = [];
     vi.stubGlobal("requestIdleCallback", (cb: IdleRequestCallback) => {
       idleCallbacks.push(cb);
@@ -1047,7 +1048,6 @@ describe("SettingsDialog", () => {
       expect(new Set(loaded)).toEqual(new Set(Object.keys(SETTINGS_PAGE_DESCRIPTORS)));
     } finally {
       for (const spy of spies) spy.mockRestore();
-      vi.useRealTimers();
     }
   });
 

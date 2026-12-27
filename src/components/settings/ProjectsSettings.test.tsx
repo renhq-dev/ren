@@ -1,6 +1,6 @@
 import { createRoot, createSignal } from "solid-js";
 import { render } from "solid-js/web";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenProject } from "@ren/client";
 import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
@@ -33,14 +33,17 @@ const ren = (): RenProject => ({
 
 let dispose: (() => void) | null = null;
 
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
 afterEach(() => {
   dispose?.();
   dispose = null;
   document.body.replaceChildren();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
-
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function mount(remote = false) {
   const [projects, setProjects] = createSignal<RenProject[]>([ren()]);
@@ -61,7 +64,7 @@ function mount(remote = false) {
     setDefaultBaseBranch,
     readProjectConfig: () => {
       configReads();
-      return wait(25).then(() => ({
+      return new Promise((resolve) => setTimeout(resolve, 25)).then(() => ({
         ok: true,
         config: { worktree: { setup: "pnpm install" } },
         revision: { mtimeMs: 1, size: 1 },
@@ -190,11 +193,11 @@ describe("ProjectsSettings", () => {
 
   it("lists projects once per connection, however often the list replies", async () => {
     const { listed, setConnState } = mount();
-    await wait(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(listed).toHaveBeenCalledTimes(1);
     setConnState("reconnecting");
     setConnState("connected");
-    await wait(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(listed).toHaveBeenCalledTimes(2);
   });
 
@@ -215,7 +218,7 @@ describe("ProjectsSettings", () => {
       () => true,
       setProjects,
     );
-    await wait(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(listed).toHaveBeenCalledTimes(1);
     const peer = {
       projectId: "p2",
@@ -228,12 +231,12 @@ describe("ProjectsSettings", () => {
         type: "project.update",
         payload: { kind: "upsert", project: { ...peer, projectDisplayName: `gpu-lab ${i}` } },
       });
-      await wait(5);
+      await vi.advanceTimersByTimeAsync(5);
     }
-    await wait(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(root.textContent).toContain("gpu-lab 4");
     push!({ type: "project.update", payload: { kind: "remove", projectId: "p2" } });
-    await wait(40);
+    await vi.advanceTimersByTimeAsync(40);
     expect(root.textContent).not.toContain("gpu-lab");
     expect(listed).toHaveBeenCalledTimes(1);
     expect(configReads).not.toHaveBeenCalled();
@@ -244,7 +247,7 @@ describe("ProjectsSettings", () => {
     const { root, configReads } = mount();
     const row = [...root.querySelectorAll("button")].find((b) => b.textContent?.includes("ren"));
     row!.click();
-    await wait(60);
+    await vi.advanceTimersByTimeAsync(60);
     const field = root.querySelector<HTMLTextAreaElement>("#setup-p1")!;
     expect(field.disabled).toBe(false);
     expect(field.value).toBe("pnpm install");
@@ -253,12 +256,12 @@ describe("ProjectsSettings", () => {
 
   it("saves the base branch on the host and keeps the edit when the host refuses it", async () => {
     const { root, setDefaultBaseBranch, setProjects } = mount();
-    await wait(40);
+    await vi.advanceTimersByTimeAsync(40);
     setProjects([{ ...ren(), projectDefaultBaseBranch: "develop" }]);
     const row = () =>
       [...root.querySelectorAll("button")].find((b) => b.textContent?.includes("ren"));
     row()!.click();
-    await wait(60);
+    await vi.advanceTimersByTimeAsync(60);
     const field = () =>
       root.querySelector<HTMLInputElement>('input[placeholder="Repository default"]');
     expect(field()!.value).toBe("develop");
@@ -268,7 +271,7 @@ describe("ProjectsSettings", () => {
     const save = () =>
       [...root.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save")!;
     save().click();
-    await wait(10);
+    await vi.advanceTimersByTimeAsync(10);
     expect(setDefaultBaseBranch).toHaveBeenLastCalledWith("p1", "release");
     expect([field()!.value, root.querySelector('[role="alert"]')?.textContent]).toEqual([
       "release",
@@ -278,7 +281,7 @@ describe("ProjectsSettings", () => {
     const errId = field()!.getAttribute("aria-describedby")!;
     expect(root.querySelector(`#${CSS.escape(errId)}`)?.textContent).toContain("Project not found");
     save().click();
-    await wait(10);
+    await vi.advanceTimersByTimeAsync(10);
     expect(setDefaultBaseBranch).toHaveBeenCalledTimes(2);
     expect(field()).toBeNull();
   });
@@ -287,7 +290,7 @@ describe("ProjectsSettings", () => {
     const { root } = mount();
     const row = [...root.querySelectorAll("button")].find((b) => b.textContent?.includes("ren"));
     row!.click();
-    await wait(60);
+    await vi.advanceTimersByTimeAsync(60);
     expect(root.querySelector("[data-project-path]")?.textContent).toBe("/ren");
   });
 
@@ -349,14 +352,14 @@ describe("ProjectsSettings", () => {
       ),
       root,
     );
-    await wait(30);
+    await vi.advanceTimersByTimeAsync(30);
     expect([...root.querySelectorAll("h3")].map((h) => h.textContent?.trim())).toContain("Git");
     const sw = root.querySelector<HTMLButtonElement>(
       '[role="switch"][aria-label="Keep main checkout up to date"]',
     )!;
     expect(sw.getAttribute("aria-checked")).toBe("true");
     sw.click();
-    await wait(30);
+    await vi.advanceTimersByTimeAsync(30);
     expect(toggle).toHaveBeenCalledWith({ ren: { mainCheckoutAutoUpdate: { enabled: false } } });
   });
 
@@ -437,14 +440,14 @@ describe("ProjectsSettings", () => {
       return { root, stop };
     };
     const first = mountRemote();
-    await wait(30);
+    await vi.advanceTimersByTimeAsync(30);
     expect(arePromptPredictionsEnabled()).toBe(true);
     const sw1 = first.root.querySelector<HTMLButtonElement>(
       '[role="switch"][aria-label="Keep main checkout up to date"]',
     )!;
     expect(sw1.getAttribute("aria-checked")).toBe("true");
     sw1.click();
-    await wait(30);
+    await vi.advanceTimersByTimeAsync(30);
     expect(arePromptPredictionsEnabled()).toBe(true);
     expect(remoteAutoUpdate).toBe(false);
     first.stop();
@@ -453,7 +456,7 @@ describe("ProjectsSettings", () => {
     remoteAutoUpdate = true;
     const second = mountRemote();
     dispose = () => second.stop();
-    await wait(30);
+    await vi.advanceTimersByTimeAsync(30);
     expect(configGets).toBe(2);
     const sw2 = second.root.querySelector<HTMLButtonElement>(
       '[role="switch"][aria-label="Keep main checkout up to date"]',
@@ -541,12 +544,12 @@ describe("ProjectsSettings", () => {
         ),
         root,
       );
-      await wait(30);
+      await vi.advanceTimersByTimeAsync(30);
 
       const scroller = root.querySelector<HTMLDivElement>("[class*='scroll']")!;
       scroller.scrollTop = 90;
       root.querySelector<HTMLButtonElement>('[data-project-row="p1"]')!.click();
-      await wait(30);
+      await vi.advanceTimersByTimeAsync(30);
 
       const nameInput = root.querySelector<HTMLInputElement>("#project-name-p1")!;
       nameInput.value = "BadName";
@@ -554,7 +557,7 @@ describe("ProjectsSettings", () => {
       root
         .querySelector<HTMLFormElement>("form")!
         .dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
-      await wait(30);
+      await vi.advanceTimersByTimeAsync(30);
       expect(document.activeElement).toBe(nameInput);
 
       const cancelBtn = [...root.querySelectorAll("button")].find(
@@ -565,18 +568,18 @@ describe("ProjectsSettings", () => {
         (b) => b.textContent === "Discard",
       )!;
       discardBtn.click();
-      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+      vi.advanceTimersToNextFrame();
       expect(root.querySelector<HTMLDivElement>("[class*='scroll']")!.scrollTop).toBe(90);
       expect(document.activeElement).toBe(root.querySelector('[data-project-row="p1"]'));
       expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
 
       root.querySelector<HTMLButtonElement>('[data-project-row="p1"]')!.click();
-      await wait(30);
+      await vi.advanceTimersByTimeAsync(30);
       const removeBtn = root.querySelector<HTMLButtonElement>('[data-arm="p1"]')!;
       removeBtn.click();
       removeBtn.click();
-      await wait(30);
-      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+      await vi.advanceTimersByTimeAsync(30);
+      vi.advanceTimersToNextFrame();
       expect(root.querySelector('[data-project-row="p1"]')).toBeNull();
       expect(document.activeElement).toBe(root.querySelector('[data-project-row="p2"]'));
     } finally {

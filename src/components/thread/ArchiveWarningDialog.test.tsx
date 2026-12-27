@@ -8,11 +8,13 @@ import {
   type ProceedResult,
 } from "../../lib/threads/archiveWarnings";
 import { ArchiveWarningDialogHost } from "./ArchiveWarningDialog";
+import { MODAL_EXIT_MS } from "../../lib/motion/presence";
 import { stubMatchMedia } from "../../test/domStubs";
 
 let dispose: (() => void) | null = null;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   stubMatchMedia();
   const host = document.createElement("div");
   document.body.append(host);
@@ -23,11 +25,12 @@ afterEach(() => {
   dispose?.();
   dispose = null;
   document.body.innerHTML = "";
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
-const closed = () => new Promise((resolve) => setTimeout(resolve, 400));
+const settle = () => vi.advanceTimersByTimeAsync(16);
+const closed = () => vi.advanceTimersByTimeAsync(MODAL_EXIT_MS);
 const dialog = () => document.querySelector('[role="dialog"]');
 const button = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(

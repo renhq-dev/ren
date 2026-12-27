@@ -2,6 +2,7 @@ import { createRoot, createSignal, For } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MENU_ITEM_FIRST, SELECTED_OPTION_FIRST } from "../../lib/interaction/menuKeys";
+import { PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { bindOverlay } from "../../lib/interaction/overlay";
 import type { Place } from "../../lib/interaction/placement";
 import { Popover, type VirtualAnchor } from "./Popover";
@@ -11,6 +12,7 @@ import { stubMatchMedia } from "../../test/domStubs";
 let dispose: (() => void) | null = null;
 const offsetParent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetParent");
 beforeEach(() => {
+  vi.useFakeTimers();
   stubMatchMedia();
   Object.defineProperty(HTMLElement.prototype, "offsetParent", {
     configurable: true,
@@ -23,13 +25,14 @@ afterEach(() => {
   dispose?.();
   dispose = null;
   document.body.replaceChildren();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   if (offsetParent) Object.defineProperty(HTMLElement.prototype, "offsetParent", offsetParent);
 });
 
 const place: Place = () => ({ left: 0, top: 0 });
-const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
-const exit = () => new Promise((r) => setTimeout(r, 200));
+const frame = () => vi.advanceTimersByTimeAsync(16);
+const exit = () => vi.advanceTimersByTimeAsync(PRESENCE_EXIT_MS);
 
 type FakeAnim = {
   finish: () => void;

@@ -5,11 +5,13 @@ import { clearNameRequest, requestName } from "../../lib/interaction/namePrompt"
 import { ApiKeyForm } from "./ApiKeyForm";
 import { requestNewFolder } from "./FolderMenuRows";
 import { NameDialogHost } from "./NameDialog";
+import { MODAL_EXIT_MS } from "../../lib/motion/presence";
 import { stubMatchMedia } from "../../test/domStubs";
 
 let dispose: (() => void) | null = null;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   stubMatchMedia();
   const host = document.createElement("div");
   document.body.append(host);
@@ -22,10 +24,11 @@ afterEach(async () => {
   dispose = null;
   document.body.innerHTML = "";
   await setLocale("en", "en");
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+const settle = () => vi.advanceTimersByTimeAsync(16);
 const escape = () =>
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 const dialog = () => document.querySelector('[role="dialog"]');
@@ -61,7 +64,7 @@ describe("NameDialog", () => {
   it("closes on Escape when nothing was typed", async () => {
     await open("Work");
     escape();
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await vi.advanceTimersByTimeAsync(MODAL_EXIT_MS);
     expect(strip()).toBe(false);
     expect(dialog()).toBeNull();
   });
@@ -94,7 +97,7 @@ describe("NameDialog", () => {
     expect(dialog()).not.toBeNull();
 
     button("Discard")!.click();
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await vi.advanceTimersByTimeAsync(MODAL_EXIT_MS);
     expect(dialog()).toBeNull();
   });
 
@@ -103,7 +106,7 @@ describe("NameDialog", () => {
     await open("Work");
     type("Clients");
     document.querySelector<HTMLFormElement>('[role="dialog"] form')!.requestSubmit();
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await vi.advanceTimersByTimeAsync(MODAL_EXIT_MS);
     expect(dialog()).toBeNull();
     expect(warn.mock.calls.flat().join(" ")).not.toContain("createRoot");
     warn.mockRestore();
