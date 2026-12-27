@@ -1,7 +1,11 @@
 import { createRoot } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createLocationFlow, type LocationHost } from "../../lib/locations/locationFlow";
+import {
+  createLocationFlow,
+  type LocationFlow,
+  type LocationHost,
+} from "../../lib/locations/locationFlow";
 import { buildNewThreadCatalog } from "../../lib/locations/locationCatalog";
 import LocationFormView from "./LocationFormView";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -19,20 +23,62 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function mountLocationForm(
+  overrides: Partial<LocationHost>,
+  initialForm?: Parameters<LocationFlow["patch"]>[0],
+) {
+  const host: LocationHost = {
+    addProject: vi.fn(async () => {
+      throw new Error("unused");
+    }),
+    cloneProject: vi.fn(async () => {
+      throw new Error("unused");
+    }),
+    createDirectory: vi.fn(async () => {
+      throw new Error("unused");
+    }),
+    setWorktreeBaseBranch: vi.fn(async () => {}),
+    suggestBranches: vi.fn(async () => []),
+    suggestDirectories: vi.fn(async () => []),
+    inspectPath: vi.fn(async (path: string) => ({
+      path,
+      exists: false,
+      isDirectory: false,
+      isGit: false,
+      branch: null,
+      repoRoot: null,
+    })),
+    searchRepositories: vi.fn(async () => []),
+    ...overrides,
+  };
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  return createRoot((rootDispose) => {
+    const flow = createLocationFlow({
+      host,
+      catalog: () => buildNewThreadCatalog([], [], []),
+      location: () => null,
+      chosenLocation: () => null,
+      worktreeOptions: () => null,
+      connected: () => true,
+      isOpen: () => true,
+      onSelect: () => {},
+      onDone: () => {},
+    });
+    flow.openAdd();
+    if (initialForm) flow.patch(initialForm);
+    const unmount = render(() => <LocationFormView flow={flow} />, container);
+    dispose = () => {
+      unmount();
+      rootDispose();
+    };
+    return { container, flow, host };
+  });
+}
+
 describe("LocationFormView", () => {
   it("deduplicates ~/my-repo against a Linux /home/<user>/my-repo directory suggestion", async () => {
-    const host: LocationHost = {
-      addProject: vi.fn(async () => {
-        throw new Error("unused");
-      }),
-      cloneProject: vi.fn(async () => {
-        throw new Error("unused");
-      }),
-      createDirectory: vi.fn(async () => {
-        throw new Error("unused");
-      }),
-      setWorktreeBaseBranch: vi.fn(async () => {}),
-      suggestBranches: vi.fn(async () => []),
+    const { container } = mountLocationForm({
       suggestDirectories: vi.fn(async () => ["/home/dev/my-repo", "/home/dev/other-repo"]),
       inspectPath: vi.fn(async (path: string) => ({
         path,
@@ -42,29 +88,6 @@ describe("LocationFormView", () => {
         branch: "main",
         repoRoot: path,
       })),
-      searchRepositories: vi.fn(async () => []),
-    };
-
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    dispose = createRoot((rootDispose) => {
-      const flow = createLocationFlow({
-        host,
-        catalog: () => buildNewThreadCatalog([], [], []),
-        location: () => null,
-        chosenLocation: () => null,
-        worktreeOptions: () => null,
-        connected: () => true,
-        isOpen: () => true,
-        onSelect: () => {},
-        onDone: () => {},
-      });
-      flow.openAdd();
-      const unmount = render(() => <LocationFormView flow={flow} />, container);
-      return () => {
-        unmount();
-        rootDispose();
-      };
     });
 
     const input = container.querySelector<HTMLInputElement>('input[data-field="path"]')!;
@@ -90,52 +113,13 @@ describe("LocationFormView", () => {
     const addProject = vi.fn(async () => {
       throw new Error("should not submit");
     });
-    const host: LocationHost = {
+    const { container } = mountLocationForm({
       addProject,
-      cloneProject: vi.fn(async () => {
-        throw new Error("unused");
-      }),
-      createDirectory: vi.fn(async () => {
-        throw new Error("unused");
-      }),
-      setWorktreeBaseBranch: vi.fn(async () => {}),
-      suggestBranches: vi.fn(async () => []),
       suggestDirectories: vi.fn(async () => [
         "/home/dev/alpha",
         "/home/dev/beta",
         "/home/dev/gamma",
       ]),
-      inspectPath: vi.fn(async (path: string) => ({
-        path,
-        exists: false,
-        isDirectory: false,
-        isGit: false,
-        branch: null,
-        repoRoot: null,
-      })),
-      searchRepositories: vi.fn(async () => []),
-    };
-
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    dispose = createRoot((rootDispose) => {
-      const flow = createLocationFlow({
-        host,
-        catalog: () => buildNewThreadCatalog([], [], []),
-        location: () => null,
-        chosenLocation: () => null,
-        worktreeOptions: () => null,
-        connected: () => true,
-        isOpen: () => true,
-        onSelect: () => {},
-        onDone: () => {},
-      });
-      flow.openAdd();
-      const unmount = render(() => <LocationFormView flow={flow} />, container);
-      return () => {
-        unmount();
-        rootDispose();
-      };
     });
 
     const input = container.querySelector<HTMLInputElement>('input[data-field="path"]')!;
@@ -190,52 +174,17 @@ describe("LocationFormView", () => {
   });
 
   it("links form errors via aria-invalid and aria-describedby and omits combobox role on directoryName", async () => {
-    const host: LocationHost = {
-      addProject: vi.fn(async () => {
-        throw new Error("Path does not exist");
-      }),
-      cloneProject: vi.fn(async () => {
-        throw new Error("unused");
-      }),
-      createDirectory: vi.fn(async () => {
-        throw new Error("Invalid name");
-      }),
-      setWorktreeBaseBranch: vi.fn(async () => {}),
-      suggestBranches: vi.fn(async () => []),
-      suggestDirectories: vi.fn(async () => []),
-      inspectPath: vi.fn(async (path: string) => ({
-        path,
-        exists: false,
-        isDirectory: false,
-        isGit: false,
-        branch: null,
-        repoRoot: null,
-      })),
-      searchRepositories: vi.fn(async () => []),
-    };
-
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    dispose = createRoot((rootDispose) => {
-      const flow = createLocationFlow({
-        host,
-        catalog: () => buildNewThreadCatalog([], [], []),
-        location: () => null,
-        chosenLocation: () => null,
-        worktreeOptions: () => null,
-        connected: () => true,
-        isOpen: () => true,
-        onSelect: () => {},
-        onDone: () => {},
-      });
-      flow.openAdd();
-      flow.patch({ source: "create", directoryName: "demo", parentDirectory: "/tmp" });
-      const unmount = render(() => <LocationFormView flow={flow} />, container);
-      return () => {
-        unmount();
-        rootDispose();
-      };
-    });
+    const { container, host } = mountLocationForm(
+      {
+        addProject: vi.fn(async () => {
+          throw new Error("Path does not exist");
+        }),
+        createDirectory: vi.fn(async () => {
+          throw new Error("Invalid name");
+        }),
+      },
+      { source: "create", directoryName: "demo", parentDirectory: "/tmp" },
+    );
 
     const dirName = container.querySelector<HTMLInputElement>('input[data-field="directoryName"]')!;
     const parentDir = container.querySelector<HTMLInputElement>(
@@ -256,7 +205,7 @@ describe("LocationFormView", () => {
     expect(parentDir.getAttribute("aria-invalid")).toBeNull();
     expect(parentDir.getAttribute("aria-describedby")).toBeNull();
 
-    (host.createDirectory as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+    vi.mocked(host.createDirectory).mockRejectedValueOnce(
       new Error("No permission to create /tmp/demo."),
     );
     dirName.value = "demo2";
@@ -269,7 +218,7 @@ describe("LocationFormView", () => {
     expect(dirName.getAttribute("aria-invalid")).toBeNull();
     expect(dirName.getAttribute("aria-describedby")).toBeNull();
 
-    (host.cloneProject as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+    vi.mocked(host.cloneProject).mockRejectedValueOnce(
       new Error("Checkout path already exists: /code/b"),
     );
     const cloneTab = [...container.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
@@ -308,16 +257,8 @@ describe("LocationFormView", () => {
     const addProject = vi.fn(async () => {
       throw new Error("should not submit");
     });
-    const host: LocationHost = {
+    const { container } = mountLocationForm({
       addProject,
-      cloneProject: vi.fn(async () => {
-        throw new Error("unused");
-      }),
-      createDirectory: vi.fn(async () => {
-        throw new Error("unused");
-      }),
-      setWorktreeBaseBranch: vi.fn(async () => {}),
-      suggestBranches: vi.fn(async () => []),
       suggestDirectories: vi.fn(async () => [
         "/home/dev/Developer/alpha",
         "/home/dev/Developer/beta",
@@ -328,29 +269,6 @@ describe("LocationFormView", () => {
             probeResolvers.set(path, resolve);
           }),
       ),
-      searchRepositories: vi.fn(async () => []),
-    };
-
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    dispose = createRoot((rootDispose) => {
-      const flow = createLocationFlow({
-        host,
-        catalog: () => buildNewThreadCatalog([], [], []),
-        location: () => null,
-        chosenLocation: () => null,
-        worktreeOptions: () => null,
-        connected: () => true,
-        isOpen: () => true,
-        onSelect: () => {},
-        onDone: () => {},
-      });
-      flow.openAdd();
-      const unmount = render(() => <LocationFormView flow={flow} />, container);
-      return () => {
-        unmount();
-        rootDispose();
-      };
     });
 
     const input = container.querySelector<HTMLInputElement>('input[data-field="path"]')!;
@@ -436,41 +354,10 @@ describe("LocationFormView", () => {
       branch: null,
       repoRoot: null,
     }));
-    const host: LocationHost = {
+    const { container } = mountLocationForm({
       addProject,
-      cloneProject: vi.fn(async () => {
-        throw new Error("unused");
-      }),
-      createDirectory: vi.fn(async () => {
-        throw new Error("unused");
-      }),
-      setWorktreeBaseBranch: vi.fn(async () => {}),
-      suggestBranches: vi.fn(async () => []),
       suggestDirectories,
       inspectPath,
-      searchRepositories: vi.fn(async () => []),
-    };
-
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    dispose = createRoot((rootDispose) => {
-      const flow = createLocationFlow({
-        host,
-        catalog: () => buildNewThreadCatalog([], [], []),
-        location: () => null,
-        chosenLocation: () => null,
-        worktreeOptions: () => null,
-        connected: () => true,
-        isOpen: () => true,
-        onSelect: () => {},
-        onDone: () => {},
-      });
-      flow.openAdd();
-      const unmount = render(() => <LocationFormView flow={flow} />, container);
-      return () => {
-        unmount();
-        rootDispose();
-      };
     });
 
     const input = container.querySelector<HTMLInputElement>('input[data-field="path"]')!;
@@ -499,7 +386,6 @@ describe("LocationFormView", () => {
   });
 
   it("prevents form submission and fills the selected item when Enter fires after that option disappears", async () => {
-    let flowRef!: ReturnType<typeof createLocationFlow>;
     const addProject = vi.fn(async () => {
       throw new Error("should not submit");
     });
@@ -507,16 +393,8 @@ describe("LocationFormView", () => {
       .fn<(query: string) => Promise<string[]>>()
       .mockResolvedValueOnce(["/home/dev/Developer/alpha", "/home/dev/Developer/beta"])
       .mockResolvedValueOnce(["/home/dev/Developer/beta"]);
-    const host: LocationHost = {
+    const { container, flow } = mountLocationForm({
       addProject,
-      cloneProject: vi.fn(async () => {
-        throw new Error("unused");
-      }),
-      createDirectory: vi.fn(async () => {
-        throw new Error("unused");
-      }),
-      setWorktreeBaseBranch: vi.fn(async () => {}),
-      suggestBranches: vi.fn(async () => []),
       suggestDirectories,
       inspectPath: vi.fn(async (path: string) => ({
         path,
@@ -526,29 +404,6 @@ describe("LocationFormView", () => {
         branch: null,
         repoRoot: null,
       })),
-      searchRepositories: vi.fn(async () => []),
-    };
-
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    dispose = createRoot((rootDispose) => {
-      flowRef = createLocationFlow({
-        host,
-        catalog: () => buildNewThreadCatalog([], [], []),
-        location: () => null,
-        chosenLocation: () => null,
-        worktreeOptions: () => null,
-        connected: () => true,
-        isOpen: () => true,
-        onSelect: () => {},
-        onDone: () => {},
-      });
-      flowRef.openAdd();
-      const unmount = render(() => <LocationFormView flow={flowRef} />, container);
-      return () => {
-        unmount();
-        rootDispose();
-      };
     });
 
     const input = container.querySelector<HTMLInputElement>('input[data-field="path"]')!;
@@ -560,7 +415,7 @@ describe("LocationFormView", () => {
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     expect(container.querySelector('[data-active="true"]')?.textContent).toContain("alpha");
 
-    flowRef.shownSuggestions.retry();
+    flow.shownSuggestions.retry();
     await vi.waitFor(() => expect(suggestDirectories).toHaveBeenCalledTimes(2));
     await vi.waitFor(() => expect(container.querySelectorAll('[role="option"]')).toHaveLength(2));
     expect(

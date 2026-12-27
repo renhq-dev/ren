@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { createRoot, createSignal, mergeProps, type ComponentProps } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
@@ -18,10 +18,15 @@ beforeEach(() => {
   stubMatchMedia();
 });
 
-afterEach(() => {
+function unmountSwitcher() {
   dispose?.();
   dispose = null;
   document.body.replaceChildren();
+}
+
+afterEach(() => {
+  unmountSwitcher();
+  delete (Element.prototype as Partial<Element>).scrollIntoView;
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -46,30 +51,53 @@ const thread = (
   latestActivityAt: "2026-12-14T10:00:00.000Z",
 });
 
+type SwitcherProps = ComponentProps<typeof QuickSwitcher>;
+
+function mountSwitcher(
+  options: Partial<Omit<SwitcherProps, "history">> & {
+    history?: Partial<SwitcherProps["history"]>;
+  } = {},
+) {
+  Element.prototype.scrollIntoView = vi.fn();
+  const history = mergeProps(
+    {
+      client: null,
+      onResume: async () => "",
+      onRestore: async () => null,
+      onImport: async () => "",
+      onOpenThread: () => {},
+      onOpenWorktree: () => {},
+    },
+    options.history ?? {},
+  );
+  dispose = render(
+    () => (
+      <QuickSwitcher
+        open
+        isMobile={false}
+        items={[thread("a", "one", null)]}
+        currentThreadId={null}
+        onClose={() => {}}
+        onSelect={() => {}}
+        {...options}
+        history={history}
+      />
+    ),
+    document.body,
+  );
+  const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+  const type = (value: string) => {
+    input.value = value;
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  };
+  return { input, type };
+}
+
 describe("QuickSwitcher keys", () => {
   it("moves the active result with wrapping arrows while focus stays in the search field", () => {
-    Element.prototype.scrollIntoView = vi.fn();
-    dispose = render(
-      () => (
-        <QuickSwitcher
-          open
-          isMobile={false}
-          items={[thread("a", "one", null), thread("b", "two", null), thread("c", "three", null)]}
-          currentThreadId={null}
-          history={{
-            client: null,
-            onResume: async () => "",
-            onRestore: async () => null,
-            onImport: async () => "",
-            onOpenThread: () => {},
-            onOpenWorktree: () => {},
-          }}
-          onClose={() => {}}
-          onSelect={() => {}}
-        />
-      ),
-      document.body,
-    );
+    mountSwitcher({
+      items: [thread("a", "one", null), thread("b", "two", null), thread("c", "three", null)],
+    });
     const input = document.querySelector<HTMLInputElement>(
       'input[aria-activedescendant], input[role="combobox"]',
     )!;
@@ -89,11 +117,9 @@ describe("QuickSwitcher keys", () => {
     press("ArrowDown");
     expect(active()).toBe(rows[1]);
     expect(document.activeElement).toBe(input);
-    delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 
   it("updates only the leaving and entering rows when moving active selection", () => {
-    Element.prototype.scrollIntoView = vi.fn();
     const statusReads = new Map<string, number>();
     const trackedThread = (id: string, title: string): QuickSwitcherItem => {
       const item = thread(id, id, null, title);
@@ -106,34 +132,17 @@ describe("QuickSwitcher keys", () => {
       });
       return item;
     };
-    dispose = render(
-      () => (
-        <QuickSwitcher
-          open
-          isMobile={false}
-          items={[
-            trackedThread("a", "Alpha"),
-            trackedThread("b", "Beta"),
-            trackedThread("c", "Charlie"),
-            trackedThread("d", "Delta"),
-            trackedThread("e", "Echo"),
-          ]}
-          currentThreadId={null}
-          history={{
-            client: null,
-            onResume: async () => "",
-            onRestore: async () => null,
-            onImport: async () => "",
-            onOpenThread: () => {},
-            onOpenWorktree: () => {},
-          }}
-          onClose={() => {}}
-          onSelect={() => {}}
-        />
-      ),
-      document.body,
-    );
-    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    const { input } = mountSwitcher({
+      get items() {
+        return [
+          trackedThread("a", "Alpha"),
+          trackedThread("b", "Beta"),
+          trackedThread("c", "Charlie"),
+          trackedThread("d", "Delta"),
+          trackedThread("e", "Echo"),
+        ];
+      },
+    });
     statusReads.clear();
 
     input.dispatchEvent(
@@ -146,98 +155,45 @@ describe("QuickSwitcher keys", () => {
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
     expect([...statusReads.keys()].sort()).toEqual(["b", "c"]);
-    delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 
   it("opens with motion=none and unmounts immediately on close", () => {
     vi.useFakeTimers();
-    Element.prototype.scrollIntoView = vi.fn();
     const [open, setOpen] = createSignal(true);
     const sourceItems = [thread("a", "one", null, "Alpha"), thread("b", "two", null, "Beta")];
-    dispose = render(
-      () => (
-        <QuickSwitcher
-          open={open()}
-          isMobile={false}
-          items={open() ? sourceItems : []}
-          currentThreadId={null}
-          history={{
-            client: null,
-            onResume: async () => "",
-            onRestore: async () => null,
-            onImport: async () => "",
-            onOpenThread: () => {},
-            onOpenWorktree: () => {},
-          }}
-          onClose={() => setOpen(false)}
-          onSelect={() => {}}
-        />
-      ),
-      document.body,
-    );
+    mountSwitcher({
+      get open() {
+        return open();
+      },
+      get items() {
+        return open() ? sourceItems : [];
+      },
+      onClose: () => setOpen(false),
+    });
     expect(document.querySelector('[role="dialog"]')?.getAttribute("data-motion")).toBe("none");
     expect(document.querySelectorAll('[role="option"]')).toHaveLength(2);
     setOpen(false);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 });
 
 describe("QuickSwitcher search", () => {
-  const mount = (isMobile = false) => {
-    Element.prototype.scrollIntoView = vi.fn();
-    dispose = render(
-      () => (
-        <QuickSwitcher
-          open
-          isMobile={isMobile}
-          items={[thread("a", "one", null)]}
-          currentThreadId={null}
-          history={{
-            client: null,
-            onResume: async () => "",
-            onRestore: async () => null,
-            onImport: async () => "",
-            onOpenThread: () => {},
-            onOpenWorktree: () => {},
-          }}
-          onClose={() => {}}
-          onSelect={() => {}}
-        />
-      ),
-      document.body,
-    );
-    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
-    const type = (value: string) => {
-      input.value = value;
-      input.dispatchEvent(new InputEvent("input", { bubbles: true }));
-    };
-    return { input, type };
-  };
-
-  afterEach(() => {
-    delete (Element.prototype as Partial<Element>).scrollIntoView;
-  });
-
   it("points an empty Active search at Find in thread, but not on a phone", () => {
-    const { type } = mount();
+    const { type } = mountSwitcher();
     type("hello");
     const empty = [...document.querySelectorAll('[role="status"]')].find((el) =>
       el.textContent?.includes("No matches for “hello”"),
     );
     expect(empty?.textContent).toMatch(/Press (⌘F|Ctrl\+F) in a thread to search its messages\./);
-    dispose?.();
-    dispose = null;
-    document.body.replaceChildren();
+    unmountSwitcher();
 
-    const phone = mount(true);
+    const phone = mountSwitcher({ isMobile: true });
     phone.type("hello");
     expect(document.body.textContent).toContain("No matches for “hello”");
     expect(document.body.textContent).not.toContain("search its messages");
   });
 
   it("shows quiet empty lines on Archived without the Find in thread hint, scoped to the host it reads", async () => {
-    Element.prototype.scrollIntoView = vi.fn();
     const client = {
       fetchAgentHistory: async () => ({
         entries: [],
@@ -246,28 +202,9 @@ describe("QuickSwitcher search", () => {
       listArchivedWorkspaces: async () => ({ workspaces: [], hasMore: false }),
       fetchRecentProviderSessions: async () => ({ entries: [], providerErrors: [] }),
     };
-    dispose = render(
-      () => (
-        <QuickSwitcher
-          open
-          isMobile={false}
-          items={[thread("a", "one", null)]}
-          currentThreadId={null}
-          history={{
-            client: client as never,
-            hostLabel: "Mac Studio",
-            onResume: async () => "",
-            onRestore: async () => null,
-            onImport: async () => "",
-            onOpenThread: () => {},
-            onOpenWorktree: () => {},
-          }}
-          onClose={() => {}}
-          onSelect={() => {}}
-        />
-      ),
-      document.body,
-    );
+    mountSwitcher({
+      history: { client: client as never, hostLabel: "Mac Studio" },
+    });
     const shown = () => {
       const copy = document.body.cloneNode(true) as HTMLElement;
       for (const el of copy.querySelectorAll("[hidden]")) el.remove();
@@ -295,7 +232,7 @@ describe("QuickSwitcher search", () => {
   });
 
   it("clears the query and focuses the field when the tab changes", () => {
-    const { input, type } = mount();
+    const { input, type } = mountSwitcher();
     type("history");
     (document.activeElement as HTMLElement | null)?.blur();
     const archived = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
@@ -308,7 +245,6 @@ describe("QuickSwitcher search", () => {
   });
 
   it("locks navigation while resuming, keeps busy state through close, and prunes the resumed item from cache", async () => {
-    Element.prototype.scrollIntoView = vi.fn();
     let resolveResume!: (id: string) => void;
     const onResume = vi.fn(
       () =>
@@ -359,27 +295,13 @@ describe("QuickSwitcher search", () => {
     };
     const [open, setOpen] = createSignal(true);
     const onClose = vi.fn(() => setOpen(false));
-    dispose = render(
-      () => (
-        <QuickSwitcher
-          open={open()}
-          isMobile={false}
-          items={[thread("a", "one", null)]}
-          currentThreadId={null}
-          history={{
-            client: client as never,
-            onResume,
-            onRestore: async () => null,
-            onImport: async () => "",
-            onOpenThread,
-            onOpenWorktree: () => {},
-          }}
-          onClose={onClose}
-          onSelect={() => {}}
-        />
-      ),
-      document.body,
-    );
+    mountSwitcher({
+      get open() {
+        return open();
+      },
+      history: { client: client as never, onResume, onOpenThread },
+      onClose,
+    });
 
     const tabNamed = (name: string) =>
       [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
@@ -432,7 +354,6 @@ describe("QuickSwitcher search", () => {
   });
 
   it("unlocks navigation and shows an inline error when resume fails", async () => {
-    Element.prototype.scrollIntoView = vi.fn();
     let rejectResume!: (err: Error) => void;
     const onResume = vi.fn(
       () =>
@@ -463,27 +384,9 @@ describe("QuickSwitcher search", () => {
       listArchivedWorkspaces: async () => ({ workspaces: [], hasMore: false }),
       fetchRecentProviderSessions: async () => ({ entries: [], providerErrors: [] }),
     };
-    dispose = render(
-      () => (
-        <QuickSwitcher
-          open
-          isMobile={false}
-          items={[thread("a", "one", null)]}
-          currentThreadId={null}
-          history={{
-            client: client as never,
-            onResume,
-            onRestore: async () => null,
-            onImport: async () => "",
-            onOpenThread: () => {},
-            onOpenWorktree: () => {},
-          }}
-          onClose={() => {}}
-          onSelect={() => {}}
-        />
-      ),
-      document.body,
-    );
+    mountSwitcher({
+      history: { client: client as never, onResume },
+    });
 
     const tabNamed = (name: string) =>
       [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
@@ -524,35 +427,19 @@ describe("QuickSwitcher search", () => {
       "Branch is checked out elsewhere",
     );
 
-    dispose?.();
-    dispose = null;
-    document.body.replaceChildren();
+    unmountSwitcher();
     stubMatchMedia((query) => query === "(pointer: coarse)");
     let rejectMobileResume!: (err: Error) => void;
-    dispose = render(
-      () => (
-        <QuickSwitcher
-          open
-          isMobile
-          items={[thread("a", "one", null)]}
-          currentThreadId={null}
-          history={{
-            client: client as never,
-            onResume: () =>
-              new Promise<string>((_, reject) => {
-                rejectMobileResume = reject;
-              }),
-            onRestore: async () => null,
-            onImport: async () => "",
-            onOpenThread: () => {},
-            onOpenWorktree: () => {},
-          }}
-          onClose={() => {}}
-          onSelect={() => {}}
-        />
-      ),
-      document.body,
-    );
+    mountSwitcher({
+      isMobile: true,
+      history: {
+        client: client as never,
+        onResume: () =>
+          new Promise<string>((_, reject) => {
+            rejectMobileResume = reject;
+          }),
+      },
+    });
     tabNamed("Archived").click();
     await vi.waitFor(() => expect(option()).not.toBeNull());
     const mobileInput = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
@@ -568,7 +455,6 @@ describe("QuickSwitcher search", () => {
   });
 
   it("resets scrollTop to 0 before DOM mutation when filtering across Active and Archived tabs", async () => {
-    Element.prototype.scrollIntoView = vi.fn();
     const client = {
       fetchAgentHistory: async () => ({
         entries: [],
@@ -577,34 +463,15 @@ describe("QuickSwitcher search", () => {
       listArchivedWorkspaces: async () => ({ workspaces: [], hasMore: false }),
       fetchRecentProviderSessions: async () => ({ entries: [], providerErrors: [] }),
     };
-    dispose = render(
-      () => (
-        <QuickSwitcher
-          open
-          isMobile={false}
-          items={[
-            thread("a", "one", null, "Alpha"),
-            thread("b", "two", null, "Beta"),
-            thread("c", "three", null, "Gamma"),
-            thread("d", "four", null, "Delta"),
-          ]}
-          currentThreadId={null}
-          history={{
-            client: client as never,
-            onResume: async () => "",
-            onRestore: async () => null,
-            onImport: async () => "",
-            onOpenThread: () => {},
-            onOpenWorktree: () => {},
-          }}
-          onClose={() => {}}
-          onSelect={() => {}}
-        />
-      ),
-      document.body,
-    );
-
-    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    const { input, type } = mountSwitcher({
+      items: [
+        thread("a", "one", null, "Alpha"),
+        thread("b", "two", null, "Beta"),
+        thread("c", "three", null, "Gamma"),
+        thread("d", "four", null, "Delta"),
+      ],
+      history: { client: client as never },
+    });
     const listbox = document.querySelector<HTMLElement>('[role="listbox"][aria-label="Results"]')!;
     const scrollEl = listbox.parentElement!.parentElement as HTMLDivElement;
     const optionCount = () => listbox.querySelectorAll('[role="option"]').length;
@@ -612,10 +479,6 @@ describe("QuickSwitcher search", () => {
       document.querySelector('button[aria-label="Clear search"]') !== null;
     const activeText = () =>
       document.getElementById(input.getAttribute("aria-activedescendant") ?? "")?.textContent;
-    const type = (value: string) => {
-      input.value = value;
-      input.dispatchEvent(new InputEvent("input", { bubbles: true }));
-    };
 
     let scrollPos = 0;
     const writes: { value: number; optionsAtWrite: number; clearShownAtWrite: boolean }[] = [];
@@ -671,7 +534,6 @@ describe("QuickSwitcher search", () => {
   });
 
   it("syncs aria-expanded and single-listbox aria-controls across tabs, pairs tabpanels, and guards modifiers and zero-match arrows", async () => {
-    Element.prototype.scrollIntoView = vi.fn();
     const client = {
       fetchAgentHistory: async () => ({
         entries: [
@@ -708,29 +570,10 @@ describe("QuickSwitcher search", () => {
       }),
       fetchRecentProviderSessions: async () => ({ entries: [], providerErrors: [] }),
     };
-    dispose = render(
-      () => (
-        <QuickSwitcher
-          open
-          isMobile={false}
-          items={[thread("a", "one", null, "Alpha"), thread("b", "two", null, "Beta")]}
-          currentThreadId={null}
-          history={{
-            client: client as never,
-            onResume: async () => "",
-            onRestore: async () => null,
-            onImport: async () => "",
-            onOpenThread: () => {},
-            onOpenWorktree: () => {},
-          }}
-          onClose={() => {}}
-          onSelect={() => {}}
-        />
-      ),
-      document.body,
-    );
-
-    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    const { input } = mountSwitcher({
+      items: [thread("a", "one", null, "Alpha"), thread("b", "two", null, "Beta")],
+      history: { client: client as never },
+    });
     const tabNamed = (name: string) =>
       [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
         (tab) => tab.textContent === name,
@@ -795,11 +638,9 @@ describe("QuickSwitcher search", () => {
     tabNamed("Sessions").click();
     await vi.waitFor(() => expect(input.getAttribute("aria-expanded")).toBe("false"));
     expect(input.getAttribute("aria-controls")).toBeNull();
-    delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 
   it("steps long lists with PageDown/PageUp and peeks threads on Alt+Enter while forwarding the original opener", () => {
-    Element.prototype.scrollIntoView = vi.fn();
     const opener = document.createElement("button");
     document.body.append(opener);
     opener.focus();
@@ -820,29 +661,13 @@ describe("QuickSwitcher search", () => {
       harness: "claude",
       latestActivityAt: `2026-12-14T10:${String(20 - i).padStart(2, "0")}:00.000Z`,
     }));
-    dispose = render(
-      () => (
-        <QuickSwitcher
-          open
-          isMobile={false}
-          items={threads}
-          currentThreadId="t1"
-          history={{
-            client: null,
-            onResume: async () => "",
-            onRestore: async () => null,
-            onImport: async () => "",
-            onOpenThread: () => {},
-            onOpenWorktree: () => {},
-          }}
-          onClose={onClose}
-          onSelect={onSelect}
-          onPeekThread={onPeekThread}
-        />
-      ),
-      document.body,
-    );
-    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    const { input } = mountSwitcher({
+      items: threads,
+      currentThreadId: "t1",
+      onClose,
+      onSelect,
+      onPeekThread,
+    });
     input.value = "Match thread";
     input.dispatchEvent(new InputEvent("input", { bubbles: true }));
 
@@ -876,11 +701,9 @@ describe("QuickSwitcher search", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onSelect).not.toHaveBeenCalled();
     opener.remove();
-    delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 
   it("forwards the popover opener to Peek when Quick Switcher opens from inside a popover menu", () => {
-    Element.prototype.scrollIntoView = vi.fn();
     const trigger = document.createElement("button");
     const menu = document.createElement("div");
     const menuItem = document.createElement("button");
@@ -904,30 +727,12 @@ describe("QuickSwitcher search", () => {
 
     const onPeekThread = vi.fn();
     const onClose = vi.fn();
-    dispose = render(
-      () => (
-        <QuickSwitcher
-          open
-          isMobile={false}
-          items={[thread("t1", "Current", null), thread("t2", "Other", null)]}
-          currentThreadId="t1"
-          history={{
-            client: null,
-            onResume: async () => "",
-            onRestore: async () => null,
-            onImport: async () => "",
-            onOpenThread: () => {},
-            onOpenWorktree: () => {},
-          }}
-          onClose={onClose}
-          onSelect={() => {}}
-          onPeekThread={onPeekThread}
-        />
-      ),
-      document.body,
-    );
-
-    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    const { input } = mountSwitcher({
+      items: [thread("t1", "Current", null), thread("t2", "Other", null)],
+      currentThreadId: "t1",
+      onClose,
+      onPeekThread,
+    });
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
@@ -945,7 +750,6 @@ describe("QuickSwitcher search", () => {
     releasePopover();
     trigger.remove();
     menu.remove();
-    delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 
   it("keeps the contextual thread group mounted when its display label changes", () => {
@@ -958,27 +762,12 @@ describe("QuickSwitcher search", () => {
         parentTitle: rootTitle(),
       },
     ];
-    dispose = render(
-      () => (
-        <QuickSwitcher
-          open
-          isMobile={false}
-          items={items()}
-          currentThreadId="root"
-          history={{
-            client: null,
-            onResume: async () => "",
-            onRestore: async () => null,
-            onImport: async () => "",
-            onOpenThread: () => {},
-            onOpenWorktree: () => {},
-          }}
-          onClose={() => {}}
-          onSelect={() => {}}
-        />
-      ),
-      document.body,
-    );
+    mountSwitcher({
+      get items() {
+        return items();
+      },
+      currentThreadId: "root",
+    });
     const groupBefore = document.querySelector<HTMLElement>('[role="group"]');
     expect(groupBefore?.getAttribute("aria-label")).toBe("In Auth overhaul");
 
@@ -989,7 +778,6 @@ describe("QuickSwitcher search", () => {
   });
 
   it("updates labels reactively across locale switches without remounting groups or losing active selection", async () => {
-    Element.prototype.scrollIntoView = vi.fn();
     const agents = [makeThread("t1", { title: "Alpha" }), makeThread("t2", { title: "Beta" })];
     const sections = buildSidebarSections(agents, [], DEFAULT_SIDEBAR_STATE);
     const catalog = buildNewThreadCatalog([], [], agents);
@@ -1005,29 +793,11 @@ describe("QuickSwitcher search", () => {
       });
 
     try {
-      dispose = render(
-        () => (
-          <QuickSwitcher
-            open
-            isMobile={false}
-            items={reactiveItems()}
-            currentThreadId={null}
-            history={{
-              client: null,
-              onResume: async () => "",
-              onRestore: async () => null,
-              onImport: async () => "",
-              onOpenThread: () => {},
-              onOpenWorktree: () => {},
-            }}
-            onClose={() => {}}
-            onSelect={() => {}}
-          />
-        ),
-        document.body,
-      );
-
-      const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+      const { input } = mountSwitcher({
+        get items() {
+          return reactiveItems();
+        },
+      });
       input.focus();
       input.dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
@@ -1062,12 +832,10 @@ describe("QuickSwitcher search", () => {
       expect(cronRows[0]?.id).toContain("action:openSchedules");
     } finally {
       await setLocale("en");
-      delete (Element.prototype as Partial<Element>).scrollIntoView;
     }
   });
 
   it("pins row order and membership while open across live thread status/recency updates and nextAttention, updating metadata in place", () => {
-    Element.prototype.scrollIntoView = vi.fn();
     const makeItem = (
       id: string,
       title: string,
@@ -1120,100 +888,82 @@ describe("QuickSwitcher search", () => {
     const [open, setOpen] = createSignal(true);
     const [items, setItems] = createSignal<readonly QuickSwitcherItem[]>(initialItems);
     const onSelect = vi.fn();
-    try {
-      dispose = render(
-        () => (
-          <QuickSwitcher
-            open={open()}
-            isMobile={false}
-            items={items()}
-            currentThreadId={null}
-            history={{
-              client: null,
-              onResume: async () => "",
-              onRestore: async () => null,
-              onImport: async () => "",
-              onOpenThread: () => {},
-              onOpenWorktree: () => {},
-            }}
-            onClose={() => setOpen(false)}
-            onSelect={onSelect}
-          />
-        ),
-        document.body,
-      );
+    const { input } = mountSwitcher({
+      get open() {
+        return open();
+      },
+      get items() {
+        return items();
+      },
+      onClose: () => setOpen(false),
+      onSelect,
+    });
+    input.focus();
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+    );
+    const activeBefore = input.getAttribute("aria-activedescendant");
+    expect(activeBefore).toContain("thread:t2");
 
-      const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
-      input.focus();
-      input.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
-      );
-      const activeBefore = input.getAttribute("aria-activedescendant");
-      expect(activeBefore).toContain("thread:t2");
+    const threadRows = () => [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="option"][data-thread-row]'),
+    ];
+    const allOptions = () => [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+    expect(threadRows().map((el) => el.id.split("-thread:")[1])).toEqual([
+      "t1",
+      "t2",
+      "t3",
+      "t4",
+      "t5",
+      "t6",
+    ]);
+    expect(allOptions().some((el) => el.id.includes("action:nextAttention"))).toBe(false);
 
-      const threadRows = () => [
-        ...document.querySelectorAll<HTMLButtonElement>('[role="option"][data-thread-row]'),
-      ];
-      const allOptions = () => [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
-      expect(threadRows().map((el) => el.id.split("-thread:")[1])).toEqual([
-        "t1",
-        "t2",
-        "t3",
-        "t4",
-        "t5",
-        "t6",
-      ]);
-      expect(allOptions().some((el) => el.id.includes("action:nextAttention"))).toBe(false);
+    setItems([
+      makeItem("t1", "Thread 1", "2026-12-14T16:00:00.000Z"),
+      makeItem("t2", "Thread 2", "2026-12-14T15:00:00.000Z"),
+      makeItem("t3", "Thread 3", "2026-12-14T18:00:00.000Z", "needs_input"),
+      makeItem("t4", "Thread 4", "2026-12-14T13:00:00.000Z"),
+      makeItem("t5", "Thread 5", "2026-12-14T12:00:00.000Z"),
+      makeItem("t6", "Thread 6", "2026-12-14T11:00:00.000Z"),
+      makeItem("t7", "Thread 7", "2026-12-14T19:00:00.000Z", "needs_input"),
+      nextAttentionAction,
+      newThreadAction,
+    ]);
 
-      setItems([
-        makeItem("t1", "Thread 1", "2026-12-14T16:00:00.000Z"),
-        makeItem("t2", "Thread 2", "2026-12-14T15:00:00.000Z"),
-        makeItem("t3", "Thread 3", "2026-12-14T18:00:00.000Z", "needs_input"),
-        makeItem("t4", "Thread 4", "2026-12-14T13:00:00.000Z"),
-        makeItem("t5", "Thread 5", "2026-12-14T12:00:00.000Z"),
-        makeItem("t6", "Thread 6", "2026-12-14T11:00:00.000Z"),
-        makeItem("t7", "Thread 7", "2026-12-14T19:00:00.000Z", "needs_input"),
-        nextAttentionAction,
-        newThreadAction,
-      ]);
+    expect(threadRows().map((el) => el.id.split("-thread:")[1])).toEqual([
+      "t1",
+      "t2",
+      "t3",
+      "t4",
+      "t5",
+      "t6",
+    ]);
+    expect(allOptions().some((el) => el.id.includes("action:nextAttention"))).toBe(false);
+    expect(threadRows()[2]?.textContent).toContain("needs input");
+    expect(input.getAttribute("aria-activedescendant")).toBe(activeBefore);
 
-      expect(threadRows().map((el) => el.id.split("-thread:")[1])).toEqual([
-        "t1",
-        "t2",
-        "t3",
-        "t4",
-        "t5",
-        "t6",
-      ]);
-      expect(allOptions().some((el) => el.id.includes("action:nextAttention"))).toBe(false);
-      expect(threadRows()[2]?.textContent).toContain("needs input");
-      expect(input.getAttribute("aria-activedescendant")).toBe(activeBefore);
+    input.value = "Thread 7";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(threadRows().map((el) => el.id.split("-thread:")[1])).toEqual(["t7"]);
 
-      input.value = "Thread 7";
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-      expect(threadRows().map((el) => el.id.split("-thread:")[1])).toEqual(["t7"]);
+    input.value = "";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(threadRows().map((el) => el.id.split("-thread:")[1])).toEqual([
+      "t7",
+      "t3",
+      "t1",
+      "t2",
+      "t4",
+      "t5",
+    ]);
+    expect(allOptions().some((el) => el.id.includes("action:nextAttention"))).toBe(true);
 
-      input.value = "";
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-      expect(threadRows().map((el) => el.id.split("-thread:")[1])).toEqual([
-        "t7",
-        "t3",
-        "t1",
-        "t2",
-        "t4",
-        "t5",
-      ]);
-      expect(allOptions().some((el) => el.id.includes("action:nextAttention"))).toBe(true);
-
-      must(threadRows()[1], "second thread row").click();
-      expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ key: "thread:t3" }), false);
-    } finally {
-      delete (Element.prototype as Partial<Element>).scrollIntoView;
-    }
+    must(threadRows()[1], "second thread row").click();
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ key: "thread:t3" }), false);
   });
 
   it("recomputes phone disambiguation when a live title rename creates a collision while open", () => {
-    Element.prototype.scrollIntoView = vi.fn();
     const [secondTitle, setSecondTitle] = createSignal("Test");
     const items = (): QuickSwitcherItem[] => [
       {
@@ -1247,41 +997,22 @@ describe("QuickSwitcher search", () => {
         latestActivityAt: "2026-12-14T11:00:00.000Z",
       },
     ];
-    try {
-      dispose = render(
-        () => (
-          <QuickSwitcher
-            open
-            isMobile
-            items={items()}
-            currentThreadId={null}
-            history={{
-              client: null,
-              onResume: async () => "",
-              onRestore: async () => null,
-              onImport: async () => "",
-              onOpenThread: () => {},
-              onOpenWorktree: () => {},
-            }}
-            onClose={() => {}}
-            onSelect={() => {}}
-          />
-        ),
-        document.body,
+    mountSwitcher({
+      isMobile: true,
+      get items() {
+        return items();
+      },
+    });
+
+    const rowTexts = () =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="option"][data-thread-row]')].map(
+        (el) => el.textContent ?? "",
       );
+    expect(rowTexts()[0]).not.toContain(", feat-auth");
+    expect(rowTexts()[1]).not.toContain(", feat-billing");
 
-      const rowTexts = () =>
-        [...document.querySelectorAll<HTMLButtonElement>('[role="option"][data-thread-row]')].map(
-          (el) => el.textContent ?? "",
-        );
-      expect(rowTexts()[0]).not.toContain(", feat-auth");
-      expect(rowTexts()[1]).not.toContain(", feat-billing");
-
-      setSecondTitle("Review");
-      expect(rowTexts()[0]).toContain(", feat-auth");
-      expect(rowTexts()[1]).toContain(", feat-billing");
-    } finally {
-      delete (Element.prototype as Partial<Element>).scrollIntoView;
-    }
+    setSecondTitle("Review");
+    expect(rowTexts()[0]).toContain(", feat-auth");
+    expect(rowTexts()[1]).toContain(", feat-billing");
   });
 });
