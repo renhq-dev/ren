@@ -27,8 +27,8 @@ import {
 
 export { extractToolOutputText, formatToolErrorSummary };
 
-export const DEFAULT_HANDOFF_BUNDLE_TTL_MS = 7 * 24 * 60 * 60 * 1_000;
-export const DEFAULT_MAX_HANDOFF_BUNDLES = 256;
+const DEFAULT_HANDOFF_BUNDLE_TTL_MS = 7 * 24 * 60 * 60 * 1_000;
+const DEFAULT_MAX_HANDOFF_BUNDLES = 256;
 const MAX_BUNDLE_FILE_BYTES = 4 * 1024 * 1024;
 const MAX_BUNDLE_TOTAL_BYTES = 32 * 1024 * 1024;
 const MAX_BUNDLE_META_BYTES = 64 * 1024;

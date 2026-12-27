@@ -26,9 +26,7 @@ import {
   type WorkspaceGrounding,
 } from "./workspace-grounding.js";
 
-export const DEFAULT_FORK_HANDOFF_BUDGET_CHARS = DEFAULT_HANDOFF_BUDGET_CHARS;
-
-export interface UnifiedForkCursorBoundary {
+interface UnifiedForkCursorBoundary {
   readonly timelineEpoch: string;
   readonly cursor: { readonly epoch: string; readonly seq: number };
 }

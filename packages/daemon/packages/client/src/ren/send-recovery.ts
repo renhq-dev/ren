@@ -1,7 +1,7 @@
 import type { ConnectionState } from "../daemon-client-core.js";
 import { DaemonConnectionError } from "../daemon-connection-error.js";
 
-export const SEND_RECONNECT_RECOVERY_TIMEOUT_MS = 15_000;
+const SEND_RECONNECT_RECOVERY_TIMEOUT_MS = 15_000;
 const MAX_SEND_RECONNECT_ATTEMPTS = 5;
 
 export interface SendReconnectRecoveryDeps {

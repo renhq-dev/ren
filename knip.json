@@ -3,7 +3,8 @@
   "includeEntryExports": true,
   "ignoreWorkspaces": [
     "packages/daemon",
-    "packages/daemon/**"
+    "packages/daemon/plugins",
+    "packages/daemon/packages/{cli,plugin}"
   ],
   "workspaces": {
     ".": {
@@ -19,6 +20,38 @@
       ],
       "ignoreDependencies": [
         "@ren/cli"
+      ]
+    },
+    "packages/daemon/packages/*": {
+      "includeEntryExports": false,
+      "entry": [
+        "src/**/*.ts",
+        "!src/**/ren/**/*.ts"
+      ],
+      "project": [
+        "src/**/ren/**/*.ts"
+      ],
+      "ignore": [
+        "package.json",
+        "src/!(server|ren)/**",
+        "src/server/!(ren)/**"
+      ]
+    },
+    "packages/daemon/packages/protocol": {
+      "ignoreExportsUsedInFile": true,
+      "entry": [
+        "src/**/*.ts",
+        "!src/ren/**/*.ts"
+      ],
+      "project": [
+        "src/ren/**/*.ts"
+      ],
+      "ignore": [
+        "package.json",
+        "src/*.ts",
+        "src/!(ren)/**",
+        "scripts/**",
+        "*.ts"
       ]
     }
   }

@@ -1,8 +1,6 @@
 import type { input as ZodInput, output as ZodOutput, ZodType } from "zod";
 import type { REN_PLUGIN_RPC_SCHEMAS } from "./plugin-rpc-schemas.js";
 
-export type EmptyRpcInput = Record<string, never>;
-
 type SchemaEntry = { readonly input: ZodType; readonly output: ZodType };
 
 type RpcMethodEntry<Entry extends SchemaEntry> = {

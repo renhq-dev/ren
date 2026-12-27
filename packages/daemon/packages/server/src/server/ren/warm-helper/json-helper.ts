@@ -46,7 +46,7 @@ export function describeCandidate(candidate: HelperCandidate): string {
   return candidate.model ? `${candidate.provider}/${candidate.model}` : candidate.provider;
 }
 
-export function selectSafeModeId(entry: ProviderSnapshotEntry | undefined): string | undefined {
+function selectSafeModeId(entry: ProviderSnapshotEntry | undefined): string | undefined {
   const modes = entry?.modes ?? [];
   return SAFE_MODE_PREFERENCE.find((preferred) => modes.some((mode) => mode.id === preferred));
 }
@@ -378,7 +378,7 @@ export function readJsonReply<T>(
   return null;
 }
 
-export async function runJsonHelper<T>(
+async function runJsonHelper<T>(
   ren: RenApi,
   helper: WarmHelper,
   request: JsonHelperRequest<T>,

@@ -32,8 +32,8 @@ export function formatTimelineRevision(
 }
 
 export const VERBATIM_HANDOFF_TOKEN_THRESHOLD = 8_000;
-export const COMMAND_OUTPUT_TAIL_CHARS = 2_000;
-export const MAX_COMPACTION_INPUT_CHARS = 180_000;
+const COMMAND_OUTPUT_TAIL_CHARS = 2_000;
+const MAX_COMPACTION_INPUT_CHARS = 180_000;
 
 export type HandoffSurface = "provider_switch" | "fork" | "fresh_thread" | "subagent";
 
@@ -94,7 +94,7 @@ export interface CuratedHandoffSource {
   readonly omittedBeforeSeq: number | null;
 }
 
-export function estimateTextTokens(text: string): number {
+function estimateTextTokens(text: string): number {
   return Math.ceil(Buffer.byteLength(text, "utf8") / 4);
 }
 
@@ -659,7 +659,7 @@ export function curateHandoffSource(input: {
   };
 }
 
-export function sanitizeHeaderValue(value: string | null | undefined, maxChars?: number): string {
+function sanitizeHeaderValue(value: string | null | undefined, maxChars?: number): string {
   if (typeof value !== "string") return "";
   const collapsed = value.replace(/[\r\n]+/g, " ").trim();
   const bounded = maxChars !== undefined ? sliceSafeHead(collapsed, maxChars) : collapsed;
@@ -671,10 +671,7 @@ export function formatCharSize(chars: number): string {
   return `${(chars / 1_024).toFixed(1)} KB`;
 }
 
-export function formatBundleHeaderLines(
-  bundle: BundleHeaderDescriptor,
-  maxSeq?: number | null,
-): string[] {
+function formatBundleHeaderLines(bundle: BundleHeaderDescriptor, maxSeq?: number | null): string[] {
   const scopeNote = maxSeq !== undefined && maxSeq !== null ? `, seq <= ${maxSeq}` : "";
   const lines = [
     `Full earlier context (read-only files${scopeNote}):`,

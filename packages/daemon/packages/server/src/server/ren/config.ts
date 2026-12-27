@@ -7,8 +7,8 @@ import { PROMPT_PREDICTIONS_PLUGIN_ID } from "@ren/protocol/ren/prompt-predictio
 import { SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
 import { SKILLS_PLUGIN_ID } from "@ren/protocol/ren/skills";
 
-export const THREAD_LINKS_PLUGIN_ID = "ren-thread-links";
-export const VISUALS_PLUGIN_ID = "ren-visuals";
+const THREAD_LINKS_PLUGIN_ID = "ren-thread-links";
+const VISUALS_PLUGIN_ID = "ren-visuals";
 
 export const NATIVE_REN_PLUGIN_IDS = [
   CREDENTIALS_PLUGIN_ID,

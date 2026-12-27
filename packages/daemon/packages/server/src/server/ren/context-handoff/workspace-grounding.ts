@@ -4,10 +4,10 @@ import { isRecord } from "@ren/protocol/ren/records";
 
 const execFileAsync = promisify(execFile);
 
-export const DEFAULT_WORKSPACE_GROUNDING_TIMEOUT_MS = 1_500;
-export const MAX_GROUNDING_FILES_PER_BUCKET = 25;
-export const MAX_GROUNDING_DIFF_STAT_CHARS = 2_000;
-export const MAX_GROUNDING_DIFF_EXCERPT_CHARS = 3_000;
+const DEFAULT_WORKSPACE_GROUNDING_TIMEOUT_MS = 1_500;
+const MAX_GROUNDING_FILES_PER_BUCKET = 25;
+const MAX_GROUNDING_DIFF_STAT_CHARS = 2_000;
+const MAX_GROUNDING_DIFF_EXCERPT_CHARS = 3_000;
 const GIT_MAX_BUFFER_BYTES = 2 * 1024 * 1024;
 
 export type WorkspaceGrounding =

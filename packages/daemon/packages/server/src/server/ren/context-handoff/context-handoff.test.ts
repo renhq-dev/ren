@@ -21,9 +21,6 @@ import {
   captureWorkspaceGrounding,
   classifySlashPrompt,
   curateHandoffSource,
-  DEFAULT_FORK_HANDOFF_BUDGET_CHARS,
-  DEFAULT_HANDOFF_BUDGET_CHARS,
-  DEFAULT_SWITCH_HANDOFF_BUDGET_CHARS,
   formatInlineHandoffAttachment,
   formatTimelineRevision,
   HandoffDeliveryCache,
@@ -755,10 +752,6 @@ describe("buildUnifiedForkHandoff", () => {
   });
 
   it("unifies the default fork handoff budget with provider switches at 100 KB", async () => {
-    expect(DEFAULT_HANDOFF_BUDGET_CHARS).toBe(100_000);
-    expect(DEFAULT_FORK_HANDOFF_BUDGET_CHARS).toBe(100_000);
-    expect(DEFAULT_SWITCH_HANDOFF_BUDGET_CHARS).toBe(100_000);
-
     const rows: ProjectedTimelineRow[] = [];
     for (let i = 1; i <= 15; i += 1) {
       rows.push(
@@ -780,6 +773,15 @@ describe("buildUnifiedForkHandoff", () => {
       rows,
     });
     expect(result.mode).toBe("masked");
+    const switched = await prepareProviderSwitchHandoff({
+      agentId: "agent-budget",
+      rows,
+      hasOlder: false,
+      fromProvider: "claude",
+      toProvider: "codex",
+      nextPrompt: "Continue",
+    });
+    expect(switched.summary.budgetChars).toBe(100_000);
     expect(result.attachment.text.length).toBeGreaterThan(60_000);
     expect(result.attachment.text.length).toBeLessThanOrEqual(100_000);
     expect(result.attachment.text).toContain("TURN_15_END");
