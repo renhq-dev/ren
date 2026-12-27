@@ -43,13 +43,16 @@ export function applyLocationDelta(prev: RenWorkspace[], update: LocationUpdate)
   return prev;
 }
 
-function reuseUnchanged<T extends { id: string }>(prev: readonly T[], next: readonly T[]): T[] {
+function reuseUnchanged<T extends { id: string }>(prev: T[], next: readonly T[]): T[] {
   const byId = new Map(prev.map((item) => [item.id, item]));
-  return next.map((item) => {
+  const result = next.map((item) => {
     const current = byId.get(item.id);
     if (!current || current === item) return item;
     return JSON.stringify(current) === JSON.stringify(item) ? current : item;
   });
+  return result.length === prev.length && result.every((item, i) => item === prev[i])
+    ? prev
+    : result;
 }
 
 interface ThreadListDeps {

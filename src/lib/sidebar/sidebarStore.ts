@@ -170,7 +170,11 @@ function replayIntents(base: SidebarState, intents: readonly SidebarIntent[]): S
   return acc;
 }
 
-function createSyncedSidebar(client: Accessor<PluginRpcClient | null>, primary: boolean) {
+function createSyncedSidebar(
+  client: Accessor<PluginRpcClient | null>,
+  onSynced?: (state: SidebarState) => void,
+) {
+  const primary = Boolean(onSynced);
   const initialCached = normalizeSidebarState(primary ? readStoredJson(STATE_CACHE_KEY) : null);
   const [state, setState] = createSignal<SidebarState>(initialCached);
   const [initialSettled, setInitialSettled] = createSignal(false);
@@ -184,8 +188,8 @@ function createSyncedSidebar(client: Accessor<PluginRpcClient | null>, primary: 
   const recomputeOptimistic = () => {
     const next = replayIntents(serverBase, pendingIntents);
     if (!sameSidebarState(untrack(state), next)) setState(next);
-    if (primary && serverLoaded && pendingIntents.length === 0) {
-      writeStoredJson(STATE_CACHE_KEY, next);
+    if (serverLoaded && pendingIntents.length === 0) {
+      onSynced?.(next);
     }
   };
 
@@ -351,11 +355,24 @@ export function createSidebarStore(
   client: Accessor<PluginRpcClient | null>,
   channels: Accessor<readonly PeerChannel[]> = () => [],
 ) {
-  const primary = createSyncedSidebar(client, true);
+  const localUi = loadLocalUi();
+  const [collapsedFolders, setCollapsedFolders] = createSignal(localUi.collapsedFolders);
+  const [collapsedSections, setCollapsedSections] = createSignal(localUi.collapsedSections);
+  const primary = createSyncedSidebar(client, (state) => {
+    writeStoredJson(STATE_CACHE_KEY, state);
+    const ids = new Set(state.folders.map((folder) => folder.id));
+    const current = untrack(collapsedFolders);
+    const removed = Object.keys(current).filter((id) => !ids.has(id));
+    if (!removed.length) return;
+    const next = { ...current };
+    for (const id of removed) delete next[id];
+    setCollapsedFolders(next);
+    saveLocalUi({ collapsedFolders: next });
+  });
   const peers = createMemo(
     mapArray(channels, (channel) => ({
       hostId: channel.hostId,
-      store: createSyncedSidebar(() => channel.client.admin, false),
+      store: createSyncedSidebar(() => channel.client.admin),
     })),
   );
   const peer = (
@@ -373,10 +390,6 @@ export function createSidebarStore(
     const store = peers().find((entry) => entry.hostId === hostId)?.store;
     return store?.initialSettled() ? store : null;
   };
-
-  const localUi = loadLocalUi();
-  const [collapsedFolders, setCollapsedFolders] = createSignal(localUi.collapsedFolders);
-  const [collapsedSections, setCollapsedSections] = createSignal(localUi.collapsedSections);
 
   const toggleFolderCollapsed = (folderId: string) => {
     setCollapsedFolders((prev) => {

@@ -1,4 +1,5 @@
 import { batch, createMemo, createSignal, onCleanup } from "solid-js";
+import { createByteLru } from "../byteLru";
 import type { RenAgent } from "@ren/client";
 import type { ThreadStatusKind } from "../daemon/threads";
 import {
@@ -84,12 +85,14 @@ export function routeThreadLink(input: ThreadLinkRouteInput): ThreadLinkRoute {
 }
 
 export function createThreadLookup(fetchThread: (threadId: string) => Promise<RenAgent | null>) {
-  const [entries, setEntries] = createSignal<ReadonlyMap<string, RenAgent | null>>(new Map());
+  const entries = createByteLru<RenAgent | null>({ maxEntries: 128 });
+  const [revision, changed] = createSignal(undefined, { equals: false });
   const inflight = new Set<string>();
   let generation = 0;
 
   const request = (threadId: string) => {
-    if (entries().has(threadId) || inflight.has(threadId)) return;
+    revision();
+    if (entries.has(threadId) || inflight.has(threadId)) return;
     const current = generation;
     inflight.add(threadId);
     void fetchThread(threadId)
@@ -97,17 +100,24 @@ export function createThreadLookup(fetchThread: (threadId: string) => Promise<Re
       .then((thread) => {
         if (current !== generation) return;
         inflight.delete(threadId);
-        setEntries((prev) => new Map(prev).set(threadId, thread));
+        entries.set(threadId, thread);
+        changed();
       });
   };
 
   const reset = () => {
     generation++;
     inflight.clear();
-    setEntries(new Map());
+    entries.clear();
+    changed();
   };
 
-  return { get: (threadId: string) => entries().get(threadId), request, reset };
+  const get = (threadId: string) => {
+    revision();
+    return entries.get(threadId);
+  };
+
+  return { get, request, reset };
 }
 
 export type ThreadLookup = ReturnType<typeof createThreadLookup>;

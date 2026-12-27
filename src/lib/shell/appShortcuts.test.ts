@@ -307,6 +307,16 @@ describe("createAppShortcuts", () => {
     ctx.dispose();
   });
 
+  it("cancels shortcuts deferred until the switcher closes on disposal", () => {
+    const ctx = setup();
+    ctx.setSwitcherOpen(true);
+    press(CTRL_BACKQUOTE);
+    expect(frames.pending()).toBe(1);
+    ctx.dispose();
+    frames.flush();
+    expect(ctx.openTerminal).not.toHaveBeenCalled();
+  });
+
   it("handles Ctrl+` terminal, Cmd+K -> Cmd+N handoff, Cmd+. stop, Opt+Space dictation, and repeat suppression", () => {
     const ctx = setup();
     ctx.setSwitcherOpen(true);

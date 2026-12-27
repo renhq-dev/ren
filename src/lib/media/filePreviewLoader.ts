@@ -7,6 +7,7 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
+import { createByteLru } from "../byteLru";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
@@ -314,7 +315,9 @@ export interface FilePreviewLoaderOptions {
 }
 
 export function createFilePreviewLoader(options: FilePreviewLoaderOptions) {
-  const listings = new Map<string, { entries: readonly DirectoryEntry[]; scrollTop: number }>();
+  const listings = createByteLru<{ entries: readonly DirectoryEntry[]; scrollTop: number }>({
+    maxEntries: 32,
+  });
   const listsDirectory = () => options.target().kind === "directory";
   const readHostId = createMemo(() => fileReadHostId(options.target().origin));
   const currentCacheKey = createMemo(() => previewCacheKey(options.target().path, readHostId()));

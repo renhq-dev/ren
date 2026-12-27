@@ -108,6 +108,15 @@ function mountWithPanes() {
 }
 
 describe("createShellLayout", () => {
+  it("cancels a queued folder reveal on teardown", () => {
+    const frames = stubFrames();
+    const layout = mount();
+    layout.revealFolder("work");
+    expect(frames.pending()).toBe(1);
+    dispose?.();
+    expect(frames.pending()).toBe(0);
+  });
+
   it("floors keyboard resizing at the macOS shell minimum only in the macOS shell", () => {
     const shrink = () => {
       const layout = mount();

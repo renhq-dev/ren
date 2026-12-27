@@ -271,6 +271,17 @@ describe("archiveWorktreeIfEmpty", () => {
       expect(archive).toHaveBeenCalledOnce();
     });
 
+    it("releases a cancelled cleanup without waiting for the host to reconnect", async () => {
+      const { client, archive, listeners } = droppingClient();
+      const controller = new AbortController();
+      const done = archiveWorktreeIfEmpty(client, "ws-a", { ...guard, signal: controller.signal });
+      await vi.waitFor(() => expect(listeners.size).toBe(1));
+      controller.abort();
+      await vi.waitFor(() => expect(listeners.size).toBe(0));
+      await done;
+      expect(archive).toHaveBeenCalledOnce();
+    });
+
     it("stops waiting when the connection is disposed", async () => {
       const { client, archive, listeners, emit } = droppingClient();
       const done = archiveWorktreeIfEmpty(client, "ws-a", guard);

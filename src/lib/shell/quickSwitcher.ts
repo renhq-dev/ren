@@ -675,8 +675,12 @@ function suggestItems(
   const inTree: QuickSwitcherItem[] = [...inTreeThreads, ...inTreeHarness];
 
   const threads = threadItems
-    .filter((item) => item.parentTitle === null && item.threadId !== currentThreadId)
-    .filter((item) => !inTreeThreads.some((entry) => entry.threadId === item.threadId))
+    .filter(
+      (item) =>
+        item.parentTitle === null &&
+        item.threadId !== currentThreadId &&
+        item.threadId !== currentRootId,
+    )
     .sort((a, b) => attentionTier(a) - attentionTier(b) || compareRecent(a, b))
     .slice(0, MAX_RECENT_THREADS);
   const terminals = items

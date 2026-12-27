@@ -170,6 +170,34 @@ describe("sidebar state, grouping, and sorting", () => {
     expect(readParentThreadId(makeThread("ren"), wsChild)).toBeNull();
   });
 
+  it("keeps cycles and their descendants at the root while nesting children of missing-parent roots", () => {
+    const child = (id: string, parent: string) =>
+      makeThread(id, { labels: { "ren.parent-agent-id": parent } });
+    const sections = buildSidebarSections(
+      [
+        child("before", "a"),
+        child("a", "b"),
+        child("b", "a"),
+        child("after", "b"),
+        child("self", "self"),
+        child("leaf", "middle"),
+        child("middle", "top"),
+        child("top", "missing"),
+      ],
+      [],
+      DEFAULT_SIDEBAR_STATE,
+    );
+    expect(sections.inbox.map((n) => n.thread.id).sort()).toEqual([
+      "a",
+      "after",
+      "b",
+      "before",
+      "self",
+      "top",
+    ]);
+    expect(getSidebarAncestorIds(indexSidebarNodes(sections), "leaf")).toEqual(["middle", "top"]);
+  });
+
   it("rolls a parent up to waiting while its subagents work, and floors running native subagents at waiting", () => {
     const parent = makeThread("parent", { status: "idle", waitingOn: 1 });
     const child = makeThread("child", {

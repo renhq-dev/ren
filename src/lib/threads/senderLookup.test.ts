@@ -128,6 +128,26 @@ describe("createSenderLookup", () => {
     expect(lookup.generation()).toBe(0);
   });
 
+  it("evicts cold sender metadata and failed requests independently", async () => {
+    const lookup = createSenderLookup();
+    const { api } = client(async (id) => {
+      if (id.startsWith("fail")) throw new Error("offline");
+      return archived("model");
+    });
+    for (let i = 0; i < 512; i++) {
+      await lookup.resolve(api, String(i), []);
+      await lookup.resolve(api, "fail" + i, []);
+    }
+    expect(lookup.peek(api, "0", [])?.model).toBe("model");
+    expect(lookup.peek(api, "fail0", [])).toBeNull();
+    await lookup.resolve(api, "new", []);
+    await lookup.resolve(api, "fail-new", []);
+    expect(lookup.peek(api, "1", [])).toBeUndefined();
+    expect(lookup.peek(api, "fail1", [])).toBeUndefined();
+    expect(lookup.peek(api, "0", [])?.model).toBe("model");
+    expect(lookup.peek(api, "fail0", [])).toBeNull();
+  });
+
   it("starts fresh for a new client", async () => {
     const lookup = createSenderLookup();
     const before = client(async () => null);

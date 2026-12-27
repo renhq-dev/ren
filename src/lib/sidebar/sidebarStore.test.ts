@@ -178,6 +178,36 @@ describe("createSidebarStore", () => {
     dispose();
   });
 
+  it("prunes folder collapse only after a confirmed removal and preserves rejected edits", async () => {
+    storage.set(
+      UI_KEY,
+      JSON.stringify({
+        collapsedFolders: { work: true, gone: true },
+        collapsedSections: { inbox: true },
+      }),
+    );
+    const host = fakeHost({ folders: [{ id: "work", name: "Work" }] });
+    const { store, setClient, dispose } = mount(null);
+    expect(store.collapsedFolders()).toEqual({ work: true, gone: true });
+    setClient(host.plugin.client);
+    host.sync();
+    expect(store.collapsedFolders()).toEqual({ work: true });
+    host.before = async () => {
+      throw rejection();
+    };
+    store.deleteFolder("work");
+    expect(store.collapsedFolders()).toEqual({ work: true });
+    await settle();
+    expect(store.collapsedFolders()).toEqual({ work: true });
+    host.plugin.push({ ...host.state, rev: 4, folders: [] });
+    expect(store.collapsedFolders()).toEqual({});
+    expect(JSON.parse(storage.get(UI_KEY)!)).toEqual({
+      collapsedFolders: {},
+      collapsedSections: { inbox: true },
+    });
+    dispose();
+  });
+
   it("keeps section and folder collapse side by side, starting from values saved before sections collapsed", () => {
     storage.set(UI_KEY, JSON.stringify({ collapsedFolders: { work: true } }));
     const { store, dispose } = mount(null);

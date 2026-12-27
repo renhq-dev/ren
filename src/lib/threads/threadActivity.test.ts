@@ -64,6 +64,15 @@ it("follows one thread's background work and shows its last known items at once 
   expect([stop.mock.calls.length, store.stoppingIds()]).toEqual([0, {}]);
   void store.stopWork("b", item);
   expect([ref.mock.calls, stop.mock.calls]).toEqual([[["b"]], [[item]]]);
+  for (let i = 0; i < 128; i++) {
+    setThreadId(String(i));
+    must(subs.at(-1)).emit([]);
+    if (i === 100) setThreadId("a");
+  }
+  setThreadId("a");
+  expect(shown()).toEqual(["bash_1"]);
+  setThreadId("b");
+  expect(store.bgKnown()).toBe(false);
   dispose();
   expect(subs.every((sub) => vi.mocked(sub.release).mock.calls.length === 1)).toBe(true);
 

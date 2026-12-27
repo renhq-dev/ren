@@ -306,6 +306,28 @@ describe("createHostPool", () => {
     dispose();
   });
 
+  it("forgets removed host epochs and keeps existing readers live across re-registration", async () => {
+    const { origin, hostsSub } = makeFakeOrigin();
+    const self = { serverId: "srv_mac", label: "Mac" };
+    await createRoot(async (dispose) => {
+      const pool = createHostPool({ openChannel: async () => makeFakePeer().routed });
+      pool.attach(origin);
+      const peer = createMemo(() => pool.getChannel("srv_linux"));
+      const epoch = createMemo(() => pool.peerEpochFor("srv_linux"));
+      for (let i = 0; i < 2; i++) {
+        hostsSub.emitSnapshot({ self, hosts: [makeHost()] });
+        await flush();
+        expect(untrack(peer)).not.toBeNull();
+        expect(untrack(epoch)).toBe(1);
+        hostsSub.emitSnapshot({ self, hosts: [] });
+        expect(untrack(peer)).toBeNull();
+        expect(untrack(epoch)).toBe(0);
+      }
+      pool.detach();
+      dispose();
+    });
+  });
+
   it("backs off directory failures without losing peers and pauses failed resource retries offline", async () => {
     vi.useFakeTimers();
     const { origin, hostsSub } = makeFakeOrigin();

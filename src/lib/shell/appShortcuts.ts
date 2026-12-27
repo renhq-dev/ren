@@ -1,5 +1,6 @@
 import { createEffect, onCleanup, onMount } from "solid-js";
 import type { RenAgent } from "@ren/client";
+import { createAnimationFrames } from "../platform/clock";
 import { isCoarsePointer } from "../platform/media";
 import { createDeferredClose } from "../interaction/dialog";
 import { focusFirstAvailable, isFocusLost, queryComposerInput } from "../interaction/focusHandoff";
@@ -64,6 +65,7 @@ function escapeSelectorValue(value: string): string {
 }
 
 export function createAppShortcuts(options: AppShortcutsOptions) {
+  const frames = createAnimationFrames();
   const switcherHandoff = createDeferredClose();
   createEffect(() => {
     if (!options.quickSwitcherOpen()) switcherHandoff.cancel();
@@ -105,7 +107,7 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
       options.afterSwitch(() => {
         if (isModalOpen()) return;
         const scheduleMainFallback = () => {
-          requestAnimationFrame(() => {
+          frames.schedule(() => {
             if (isModalOpen() || !isFocusLost(rowEl)) return;
             focusMainFallback();
           });
@@ -285,7 +287,7 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
     } else if (switcherOpen) {
       switcherHandoff.cancel();
       options.setQuickSwitcherOpen(false);
-      requestAnimationFrame(() => runShortcut(action));
+      frames.schedule(() => runShortcut(action));
     } else runShortcut(action);
   };
 

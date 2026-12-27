@@ -1,5 +1,46 @@
+import { createRoot, createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
-import { resolveWrapAnchorScrollTop, selectVisibleLineAnchor } from "./filePreviewLoader";
+import {
+  createFilePreviewLoader,
+  resolveWrapAnchorScrollTop,
+  selectVisibleLineAnchor,
+} from "./filePreviewLoader";
+
+it("bounds directory listings and restores recent scroll positions when offline", async () => {
+  const [path, setPath] = createSignal("/0");
+  const [connected, setConnected] = createSignal(true);
+  const { loader, dispose } = createRoot((dispose) => ({
+    dispose,
+    loader: createFilePreviewLoader({
+      target: () => ({
+        path: path(),
+        kind: "directory",
+        origin: { kind: "local" },
+        line: null,
+        endLine: null,
+      }),
+      mode: () => undefined,
+      readFile: () => null,
+      listDirectory: () => (connected() ? async (cwd) => ({ path: cwd, entries: [] }) : null),
+      connected,
+      onListing: () => {},
+    }),
+  }));
+  for (let i = 0; i <= 32; i++) {
+    setPath("/" + i);
+    await Promise.resolve();
+    await Promise.resolve();
+    loader.rememberScroll(i + 1);
+  }
+  setConnected(false);
+  setPath("/1");
+  expect(loader.listing()?.path).toBe("/1");
+  expect(loader.scrollTopFor("/1")).toBe(2);
+  setPath("/0");
+  expect(loader.listing()).toBeNull();
+  expect(loader.scrollTopFor("/0")).toBe(0);
+  dispose();
+});
 
 describe("wrap anchor preservation", () => {
   it("preserves a visible highlight near the top of the file even when scrollTop is 0", () => {

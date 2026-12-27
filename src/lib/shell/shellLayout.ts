@@ -1,4 +1,5 @@
 import { batch, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { createAnimationFrames } from "../platform/clock";
 import { isModalOpen } from "../interaction/overlay";
 import { MOBILE_BREAKPOINT, PHONE_MEDIA_QUERY, subscribeMediaQuery } from "../platform/media";
 import { bindVisualViewport, onVisualViewportResize } from "../platform/viewport";
@@ -22,6 +23,7 @@ interface ShellLayoutOptions {
 export type ShellLayout = ReturnType<typeof createShellLayout>;
 
 export function createShellLayout(options: ShellLayoutOptions) {
+  const frames = createAnimationFrames();
   const [viewportWidth, setViewportWidth] = createSignal(window.innerWidth);
   const [isMobile, setIsMobile] = createSignal(
     typeof window !== "undefined" ? window.innerWidth < MOBILE_BREAKPOINT : false,
@@ -193,7 +195,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
     } else if (!isMobile()) {
       panes.commitPanes({ left: true }, revealOptions?.focus ? "shortcut" : undefined);
     }
-    requestAnimationFrame(() => {
+    frames.schedule(() => {
       const folderEl = asideEl?.querySelector<HTMLElement>(
         `[data-folder-id="${CSS.escape(folderId)}"]`,
       );

@@ -238,19 +238,29 @@ export function createHostPool(options: HostPoolOptions = {}) {
   });
 
   const epochs = new Map<HostId, ReturnType<typeof createSignal<number>>>();
-  const epoch = (id: HostId) => {
-    let entry = epochs.get(id);
-    if (!entry) {
-      const [read, write] = createSignal(0);
-      entry = [read, write];
-      epochs.set(id, entry);
+  const readEpoch = (id: HostId) => {
+    const entry = epochs.get(id);
+    if (entry) return entry[0]();
+    peerEpoch();
+    return 0;
+  };
+
+  const pruneEpochs = () => {
+    const registered = hostById();
+    for (const [id, [, invalidate]] of epochs) {
+      if (registered.has(id)) continue;
+      epochs.delete(id);
+      invalidate(0);
     }
-    return entry;
   };
 
   const publishChannels = (...changed: HostId[]) => {
     batch(() => {
-      for (const id of changed) epoch(id)[1]((n) => n + 1);
+      for (const id of changed) {
+        const entry = epochs.get(id);
+        if (entry) entry[1]((n) => n + 1);
+        else epochs.set(id, createSignal(1));
+      }
       setConnectedChannels([...channels.values()].filter((peer) => peer.connected()));
       setPeerEpoch((n) => n + 1);
     });
@@ -409,6 +419,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
       setHosts(sortPeerHosts(directory.hosts));
       setLoaded(true);
       reconcilePeers();
+      pruneEpochs();
     });
   };
 
@@ -464,6 +475,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
       for (const { hostId } of droppedChannels()) forgetDropped(hostId);
       setLoaded(false);
       setHosts([]);
+      pruneEpochs();
     });
   };
 
@@ -501,14 +513,14 @@ export function createHostPool(options: HostPoolOptions = {}) {
 
   const getChannel = (hostId: HostIdInput): PeerChannel | null => {
     const id = asHostId(hostId);
-    epoch(id)[0]();
+    readEpoch(id);
     const peer = channels.get(id);
     return peer?.connected() ? peer : null;
   };
 
   const peerEpochFor = (hostId: HostIdInput | null): number => {
     if (!hostId || hostId === primaryHost()?.serverId) return 0;
-    return epoch(asHostId(hostId))[0]();
+    return readEpoch(asHostId(hostId));
   };
 
   const hostLabelFor = (hostId: HostIdInput | null): string => {

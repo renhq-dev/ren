@@ -465,6 +465,13 @@ describe("quickSwitcher", () => {
       "Explore oauth",
     ]);
 
+    const fromChild = searchQuickSwitcher(items, "", "child");
+    expect(fromChild[0]?.items.map((item) => item.title)).toEqual([
+      "Auth overhaul",
+      "Explore oauth",
+    ]);
+    expect(fromChild[1]?.items.map((item) => item.title)).toEqual(["Other work"]);
+
     const renamedItems = buildQuickSwitcherItems({
       sections: buildSidebarSections(
         [{ ...root, title: "Renamed root" }, child, other],

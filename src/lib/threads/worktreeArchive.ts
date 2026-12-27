@@ -14,16 +14,24 @@ export interface WorktreeArchiveClient extends SafeArchiveClient {
   subscribeConnectionStatus: AdminClient["subscribeConnectionStatus"];
 }
 
-async function untilReconnected(client: WorktreeArchiveClient): Promise<boolean> {
+async function untilReconnected(
+  client: WorktreeArchiveClient,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if (signal?.aborted) return false;
   let unsubscribe = () => {};
+  let cancel = () => {};
   try {
     return await new Promise<boolean>((resolve) => {
+      cancel = () => resolve(false);
+      signal?.addEventListener("abort", cancel);
       unsubscribe = client.subscribeConnectionStatus(({ status }) => {
         if (status === "connected") resolve(true);
         else if (status === "disposed") resolve(false);
       });
     });
   } finally {
+    signal?.removeEventListener("abort", cancel);
     unsubscribe();
   }
 }
@@ -68,6 +76,6 @@ export async function archiveWorktreeIfEmpty(
     } catch (err) {
       if (!client.isConnectionLost(err)) throw err;
     }
-    reconnected = await untilReconnected(client);
+    reconnected = await untilReconnected(client, guard.signal);
   } while (reconnected);
 }

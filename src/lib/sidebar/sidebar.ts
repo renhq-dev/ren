@@ -482,9 +482,7 @@ export function buildSidebarSections(
   const locationById = new Map<string, RenWorkspace>();
   for (const w of locations) locationById.set(w.id, w);
 
-  const threadById = new Map<string, RenAgent>();
-  for (const a of visible) threadById.set(a.id, a);
-
+  const primaryHostId = options.primaryHostId ?? null;
   const unreadSet = new Set(state.unreadIds);
 
   const nodeById = new Map<string, SidebarNode>();
@@ -498,7 +496,7 @@ export function buildSidebarSections(
     nodeById.set(a.id, {
       thread: a,
       location,
-      parentId: null,
+      parentId: readParentThreadId(a, location, primaryHostId),
       contextLabel: locationContextLabel(a, location),
       ownStatus,
       effectiveStatus: ownStatus,
@@ -507,40 +505,30 @@ export function buildSidebarSections(
     });
   }
 
-  const primaryHostId = options.primaryHostId ?? null;
-  const subagentSet = new Set<string>();
-  const createsCycle = (threadId: string, parentThreadId: string): boolean => {
-    let cur: string | null = parentThreadId;
-    const seen = new Set<string>([threadId]);
-    while (cur) {
-      if (seen.has(cur)) return true;
-      seen.add(cur);
-      const a = threadById.get(cur);
-      if (!a) break;
-      const location = a.workspaceId ? (locationById.get(a.workspaceId) ?? null) : null;
-      cur = readParentThreadId(a, location, primaryHostId);
+  const acyclic = new Map<SidebarNode, boolean>();
+  const hasValidChain = (node: SidebarNode) => {
+    const path: SidebarNode[] = [];
+    let current: SidebarNode | undefined = node;
+    while (current?.parentId && !acyclic.has(current)) {
+      acyclic.set(current, false);
+      path.push(current);
+      current = nodeById.get(current.parentId);
     }
-    return false;
+    if (current && acyclic.get(current) === false) return false;
+    for (const entry of path) acyclic.set(entry, true);
+    return true;
   };
 
-  for (const a of visible) {
-    const node = nodeById.get(a.id);
-    if (!node) continue;
-    const parentThreadId = readParentThreadId(a, node.location, primaryHostId);
-    const parentNode =
-      parentThreadId && parentThreadId !== a.id ? nodeById.get(parentThreadId) : undefined;
-    if (parentThreadId && parentNode && !createsCycle(a.id, parentThreadId)) {
-      node.parentId = parentThreadId;
-      parentNode.children.push(node);
-      subagentSet.add(a.id);
+  const roots: SidebarNode[] = [];
+  for (const node of nodeById.values()) {
+    const parent = node.parentId ? nodeById.get(node.parentId) : undefined;
+    if (parent && hasValidChain(node)) {
+      parent.children.push(node);
+    } else {
+      node.parentId = null;
+      roots.push(node);
     }
   }
-
-  const roots = visible.flatMap((a) => {
-    if (subagentSet.has(a.id)) return [];
-    const node = nodeById.get(a.id);
-    return node ? [node] : [];
-  });
   for (const root of roots) computeRollups(root);
   sortChildren(roots, state.sortMode);
 
@@ -548,7 +536,7 @@ export function buildSidebarSections(
   const pinned: SidebarNode[] = [];
   for (const id of state.pinnedIds) {
     const node = nodeById.get(id);
-    if (node && !subagentSet.has(id)) {
+    if (node && !node.parentId) {
       pinned.push(node);
     }
   }

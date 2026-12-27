@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
+import { createByteLru } from "../byteLru";
 import type { RenAgent } from "@ren/client";
 import type { RenDaemonClient } from "../daemon/daemon";
 
@@ -62,21 +63,21 @@ function sameLiveThread(a: LiveThread | undefined, b: LiveThread | undefined): b
 }
 
 export function createSenderLookup() {
-  const resolved = new WeakMap<SenderLookupClient, Map<string, SenderModel | null>>();
-  const inflight = new WeakMap<SenderLookupClient, Map<string, Promise<SenderModel | null>>>();
-  const failed = new WeakMap<SenderLookupClient, Set<string>>();
+  const createCache = () => ({
+    resolved: createByteLru<SenderModel | null>({ maxEntries: 512 }),
+    failed: createByteLru<true>({ maxEntries: 512 }),
+    inflight: new Map<string, Promise<SenderModel | null>>(),
+  });
+  const caches = new WeakMap<SenderLookupClient, ReturnType<typeof createCache>>();
   const [generation, setGeneration] = createSignal(0);
 
-  const scoped = <T>(
-    maps: WeakMap<SenderLookupClient, Map<string, T>>,
-    client: SenderLookupClient,
-  ) => {
-    let map = maps.get(client);
-    if (!map) {
-      map = new Map();
-      maps.set(client, map);
+  const scoped = (client: SenderLookupClient) => {
+    let cache = caches.get(client);
+    if (!cache) {
+      cache = createCache();
+      caches.set(client, cache);
     }
-    return map;
+    return cache;
   };
 
   const peek = (
@@ -87,12 +88,13 @@ export function createSenderLookup() {
     const live = findLiveThread(threads, senderId);
     if (live) {
       const model = toSenderModel(live);
-      if (client) scoped(resolved, client).set(senderId, model);
+      if (client) scoped(client).resolved.set(senderId, model);
       return model;
     }
     if (!client) return undefined;
-    if (failed.get(client)?.has(senderId)) return null;
-    return resolved.get(client)?.get(senderId);
+    const cache = caches.get(client);
+    if (cache?.failed.get(senderId)) return null;
+    return cache?.resolved.get(senderId);
   };
 
   const resolve = (
@@ -102,16 +104,12 @@ export function createSenderLookup() {
   ): Promise<SenderModel | null> => {
     const known = peek(client, senderId, threads);
     if (known !== undefined) return Promise.resolve(known);
-    const pending = scoped(inflight, client);
+    const { inflight: pending, resolved, failed } = scoped(client);
     const existing = pending.get(senderId);
     if (existing) return existing;
     const settle = (model: SenderModel | null, ok: boolean) => {
-      if (ok) scoped(resolved, client).set(senderId, model);
-      else {
-        let ids = failed.get(client);
-        if (!ids) failed.set(client, (ids = new Set()));
-        ids.add(senderId);
-      }
+      if (ok) resolved.set(senderId, model);
+      else failed.set(senderId, true);
       pending.delete(senderId);
       return model;
     };
@@ -124,8 +122,9 @@ export function createSenderLookup() {
   };
 
   const reconnected = (client: SenderLookupClient) => {
-    if (!failed.get(client)?.size) return;
-    failed.delete(client);
+    const failed = caches.get(client)?.failed;
+    if (!failed?.size) return;
+    failed.clear();
     setGeneration((n) => n + 1);
   };
 

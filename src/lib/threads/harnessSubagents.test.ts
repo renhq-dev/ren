@@ -91,6 +91,27 @@ describe("harnessSubagentTracker & selection", () => {
     expect(statuses(agents).unread).toBe("finished");
   });
 
+  it("forgets removed parents, ignores their late snapshots and reloads them on return", async () => {
+    const { tracker, requests, settle, current } = setupTracker(
+      new Map([
+        ["gone", [sub("a", "running")]],
+        ["closed", [sub("b", "completed")]],
+      ]),
+    );
+    tracker.sync(["gone"]);
+    const first = must(settle.get("gone"));
+    tracker.retain(new Map([["closed", makeThread("closed", { status: "closed" })]]));
+    expect([...current().keys()]).toEqual(["closed"]);
+    first.resolve([sub("stale", "running")]);
+    await flush();
+    expect(current().has("gone")).toBe(false);
+    tracker.sync(["gone"]);
+    expect(requests).toEqual(["gone", "gone"]);
+    must(settle.get("gone")).resolve([sub("fresh", "completed")]);
+    await flush();
+    expect(current().get("gone")).toEqual([sub("fresh", "completed")]);
+  });
+
   it("retries failed snapshots, sorts running before settled newest-first, and hides running state on closed threads", async () => {
     const stale = new Map([
       ["ended", [sub("s1", "running")]],

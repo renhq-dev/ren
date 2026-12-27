@@ -151,6 +151,24 @@ describe("threadPeek", () => {
       }));
   });
 
+  it("evicts old thread lookups and misses while keeping recently read previews", async () => {
+    const lookup = createThreadLookup(async (id) => (id === A ? ({ id } as RenAgent) : null));
+    lookup.request(A);
+    lookup.request(B);
+    for (let i = 0; i < 126; i++) lookup.request(String(i));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(lookup.get(B)).toBeNull();
+    expect(lookup.get(A)?.id).toBe(A);
+    lookup.request(C);
+    lookup.request("extra");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(lookup.get("0")).toBeUndefined();
+    expect(lookup.get(A)?.id).toBe(A);
+    expect(lookup.get(B)).toBeNull();
+  });
+
   it("caches lookups/misses, drops pre-reset replies, and resolves remote Default tag before catalog loads", async () => {
     await createRoot(async (dispose) => {
       const replies = new Map<string, (t: RenAgent | null) => void>();

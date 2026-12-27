@@ -7,6 +7,7 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
+import { createByteLru } from "../byteLru";
 import type { RenAgentBackgroundWorkItem } from "@ren/client";
 import { resolveWaitingPeers, selectRunningHarnessSubagents, type WaitingPeer } from "./activeWork";
 import { errorText } from "../errorText";
@@ -86,7 +87,7 @@ export function createThreadActivityStore(
     clientEpoch: Accessor<number>;
   },
 ): ThreadActivityStore {
-  const bgWorkCache = new Map<string, RenAgentBackgroundWorkItem[]>();
+  const bgWorkCache = createByteLru<RenAgentBackgroundWorkItem[]>({ maxEntries: 128 });
   const [bgItems, setBgItems] = createSignal<RenAgentBackgroundWorkItem[]>([]);
   const [bgKnownId, setBgKnownId] = createSignal<string | null>(null);
   const [stoppingIds, setStoppingIds] = createSignal<Record<string, boolean>>({});

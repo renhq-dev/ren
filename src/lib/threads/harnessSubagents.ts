@@ -27,6 +27,7 @@ export type HarnessSubagentsByThread = ReadonlyMap<string, readonly HarnessSubag
 
 interface HarnessSubagentTracker {
   apply(update: HarnessSubagentUpdate): void;
+  retain(listed: ReadonlyMap<string, unknown>): void;
   sync(threadIds: Iterable<string>): void;
   resync(threadIds: Iterable<string>): void;
   dispose(): void;
@@ -73,6 +74,23 @@ export function createHarnessSubagentTracker(options: {
       const threadId = update.parentAgentId;
       pendingDeltas.get(threadId)?.push(update);
       replace(threadId, applyHarnessSubagentDelta(current.get(threadId) ?? [], update));
+    },
+    retain: (listed) => {
+      for (const id of requested) {
+        if (listed.has(id)) continue;
+        requested.delete(id);
+        pendingDeltas.delete(id);
+      }
+      let next: Map<string, readonly HarnessSubagentInfo[]> | undefined;
+      for (const id of current.keys()) {
+        if (listed.has(id)) continue;
+        next ??= new Map(current);
+        next.delete(id);
+      }
+      if (next) {
+        current = next;
+        options.onChange(next);
+      }
     },
     sync: (threadIds) => {
       for (const threadId of threadIds) {
@@ -181,6 +199,14 @@ export function createHarnessSubagentStore(options: {
   const connected = createMemo(() => options.connState() === "connected");
   const timelineHandlers = new Set<(event: HarnessSubagentTimelineEvent) => void>();
 
+  const threadsById = createMemo(() => {
+    const map = new Map<string, Pick<RenAgent, "id" | "status">>();
+    for (const thread of options.threads()) {
+      if (!map.has(thread.id)) map.set(thread.id, thread);
+    }
+    return map;
+  });
+
   const trackedThreadIds = () => {
     const activeId = options.activeThreadId();
     const extraId = options.extraThreadId?.() ?? null;
@@ -233,7 +259,9 @@ export function createHarnessSubagentStore(options: {
       onChange: setByThread,
     });
     const subscription = client.subscribeProviderSubagents(
-      (event) => tracker.apply(event),
+      (event) => {
+        if (untrack(threadsById).has(event.parentAgentId)) tracker.apply(event);
+      },
       (event) => {
         for (const handler of timelineHandlers) handler(event);
       },
@@ -280,15 +308,10 @@ export function createHarnessSubagentStore(options: {
   };
 
   createEffect(() => {
-    readyTracker()?.sync(trackedThreadIds());
-  });
-
-  const threadsById = createMemo(() => {
-    const map = new Map<string, Pick<RenAgent, "id" | "status">>();
-    for (const thread of options.threads()) {
-      if (!map.has(thread.id)) map.set(thread.id, thread);
-    }
-    return map;
+    const tracker = readyTracker();
+    if (!tracker) return;
+    tracker.retain(threadsById());
+    tracker.sync(trackedThreadIds());
   });
 
   const runningThreadIds = createMemo<ReadonlySet<string>>(
