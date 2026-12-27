@@ -1,9 +1,7 @@
-import { createMemo, onCleanup, Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
 import { createArmConfirm } from "../../lib/interaction/confirm";
-import { focusFirstAvailable, isFocusLost } from "../../lib/interaction/focusHandoff";
-import { isCoarsePointer } from "../../lib/platform/media";
 import { createDelayedPending } from "../../lib/pending";
 import { scheduleReadout } from "../../lib/settings/schedules";
 import {
@@ -34,7 +32,6 @@ interface HeartbeatDialogProps extends HeartbeatSource {
 export function HeartbeatDialog(props: HeartbeatDialogProps) {
   const target = createMemo(() => props.target);
   const current = createMemo<HeartbeatTarget | undefined>((previous) => target() ?? previous);
-  const returnFocus = createMemo(() => props.getReturnFocusEl);
   const close = createMemo(() => props.onClose);
   return (
     <ReadingDialog
@@ -44,18 +41,12 @@ export function HeartbeatDialog(props: HeartbeatDialogProps) {
       byKeyboard={props.byKeyboard}
       aria-label={current()?.title ?? t("timeline.waiting.heartbeat")}
       data-host-id={hostIdFromKey(current()?.threadId) ?? ""}
-      returnFocus={returnFocus()}
+      returnFocus={props.getReturnFocusEl}
       onClose={() => close()()}
     >
       {(value) => (
         <Show keyed when={value()}>
           {(item) => {
-            onCleanup(() => {
-              if (target() || !isCoarsePointer()) return;
-              queueMicrotask(() => {
-                if (isFocusLost()) focusFirstAvailable([returnFocus()()]);
-              });
-            });
             const store = createHeartbeatDialog(item, {
               getClientForHost: props.getClientForHost,
               bgItems: props.bgItems,
