@@ -7,6 +7,7 @@ import {
   TOP_LEVEL_QUEUED_PROMPT_GUIDANCE,
 } from "../agent-messages/guidance.js";
 import {
+  blockedWorkspaceArchive,
   createHostResolver,
   type HostOperation,
   type HostOperations,
@@ -843,6 +844,9 @@ function createToolCatalog(
     ["list_workspaces", "listWorkspaces"],
     ["inspect_workspace", "inspectWorkspace"],
     ["update_workspace", "updateWorkspace"],
+    ["archive_workspace", "archiveWorkspace"],
+    ["archive_agent", "archiveAgent"],
+    ["cancel_agent", "cancelAgent"],
     ["send_agent_prompt", "sendPrompt"],
     ["get_agent_status", "getStatus"],
     ["get_agent_activity", "getActivity"],
@@ -866,6 +870,10 @@ function createToolCatalog(
         localHostOperations.get("inspect_workspace")!(args, context),
       updateWorkspace: (args, context) =>
         localHostOperations.get("update_workspace")!(args, context),
+      archiveWorkspace: (args, context) =>
+        localHostOperations.get("archive_workspace")!(args, context),
+      archiveAgent: (args, context) => localHostOperations.get("archive_agent")!(args, context),
+      cancelAgent: (args, context) => localHostOperations.get("cancel_agent")!(args, context),
       sendPrompt: (args, context) => localHostOperations.get("send_agent_prompt")!(args, context),
       getStatus: (args, context) => localHostOperations.get("get_agent_status")!(args, context),
       getActivity: (args, context) => localHostOperations.get("get_agent_activity")!(args, context),
@@ -1799,7 +1807,7 @@ function createToolCatalog(
       inputSchema: { workspaceId: z.string().min(1), force: z.boolean().optional() },
       outputSchema: {
         workspaceId: z.string(),
-        archivedAgentIds: z.array(z.string()),
+        archivedAgentIds: z.array(z.string()).optional(),
         removedDirectory: z.boolean(),
         directoryLeftBehind: z.object({ path: z.string(), reason: z.string() }).optional(),
       },
@@ -1829,21 +1837,7 @@ function createToolCatalog(
         scope: { kind: "workspace", workspaceId: workspace.workspaceId },
       });
       if (result.status === "blocked") {
-        const message = [
-          "Archive blocked:",
-          ...result.warnings.map((warning) => `- ${warning.message}`),
-          "Nothing was changed.",
-        ].join("\n");
-        return {
-          isError: true,
-          content: [{ type: "text", text: message }],
-          structuredContent: ensureValidJson({
-            workspaceId,
-            blocked: true,
-            warnings: result.warnings,
-            error: message,
-          }),
-        };
+        return blockedWorkspaceArchive(workspaceId, result.warnings);
       }
       return {
         content: [],

@@ -142,6 +142,7 @@ These keep their `paseo` names, because something outside this fork reads them o
   - `detachAgent` clears `ren.parent-server-id` and the workspace's `metadata.parentAgentId` / `parentWorkspaceId` (`workspace-parent-links.ts`).
   - `resumeAgent` (optional `agentId`) and `importAgent` reopen an archived thread under its own ID and recreate its worktree, and an `agentId` that is already active returns that thread (`restoreArchivedAgent` in `ren/session/resume-agent.ts`, `openImportWorkspace` in `ren/workspace-provisioning.ts`).
   - `boundaryMessageId` accepts user messages, by `messageId` or `clientMessageId` (`agent/activity-curator.ts`).
+  - `archive_workspace`, `archive_agent`, and `cancel_agent` accept `serverId` through `HostOperations` (`agent/tools/ren-tools.ts`, `agent/host-operations/index.ts`). Routed clients request archive warnings and require peer support for unforced workspace archives. Remote cancellation reports whether the agent appeared active before the request because the RPC only acknowledges completion.
   - Agent snapshots carry `waitingPeers` beside `waitingOn` (`agent/agent-subscriptions`).
   - Agent snapshots and list items carry `subscribedTo`, the agents a thread subscribes to (empty when none, `serverId` only for a remote target), and republish when that set changes (`agent/agent-subscriptions`).
   - `waitingOn` and `localWaitingOn` count the provider subagents the live session reports running, and hold a `finished` notification while the provider will wake the parent (`agent/agent-manager.ts`).

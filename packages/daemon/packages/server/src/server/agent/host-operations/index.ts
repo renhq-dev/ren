@@ -6,6 +6,7 @@ import type {
   AgentActiveTurnBehavior,
   AgentSnapshotPayload,
   DaemonPermission,
+  WorkspaceArchiveWarning,
 } from "@ren/protocol/messages";
 import { resolveWorkspaceIsolation } from "@ren/protocol/workspace-isolation";
 import { randomUUID } from "node:crypto";
@@ -31,6 +32,7 @@ import {
   inheritWorkspaceBackground,
   type BackgroundCaller,
 } from "../create-agent/intent.js";
+import { ensureValidJson } from "../../json-utils.js";
 import { applyRecordPatch } from "../../record-patch.js";
 import {
   RenToolInputError,
@@ -72,6 +74,9 @@ export interface HostOperations {
   listWorkspaces: HostOperation;
   inspectWorkspace: HostOperation;
   updateWorkspace: HostOperation;
+  archiveWorkspace: HostOperation;
+  archiveAgent: HostOperation;
+  cancelAgent: HostOperation;
   sendPrompt: HostOperation;
   getStatus: HostOperation;
   getActivity: HostOperation;
@@ -227,7 +232,10 @@ export function createToolHosts(
       const client = new RoutedToolClient({
         url: "ws://host-route/ws",
         clientId: randomUUID(),
-        capabilities: { [CLIENT_CAPS.projectlessWorkspaces]: true },
+        capabilities: {
+          [CLIENT_CAPS.projectlessWorkspaces]: true,
+          [CLIENT_CAPS.workspaceArchiveWarnings]: true,
+        },
         transportFactory,
         reconnect: { enabled: false },
       });
@@ -274,6 +282,33 @@ const result = (structuredContent: unknown): RenToolResult => ({
   content: [],
   structuredContent,
 });
+
+export function blockedWorkspaceArchive(
+  workspaceId: string,
+  warnings: WorkspaceArchiveWarning[],
+): RenToolResult {
+  const message = [
+    "Archive blocked:",
+    ...warnings.map((warning) => `- ${warning.message}`),
+    "Nothing was changed.",
+  ].join("\n");
+  return {
+    isError: true,
+    content: [{ type: "text", text: message }],
+    structuredContent: ensureValidJson({
+      workspaceId,
+      blocked: true,
+      warnings,
+      error: message,
+    }),
+  };
+}
+
+async function requireRemoteAgent(client: DaemonClient, agentId: string) {
+  const agent = (await client.fetchAgent(agentId))?.agent;
+  if (!agent) throw new Error(`Agent ${agentId} not found`);
+  return agent;
+}
 
 interface ParsedListAgentsArgs {
   query?: string;
@@ -484,9 +519,18 @@ export function createHostResolver(input: {
               guidance: receipt.deliveryStatus === "queued" ? queuedGuidance : dispatchedGuidance,
             });
           },
+          async archiveAgent(args) {
+            const agent = await requireRemoteAgent(client, args.agentId as string);
+            await client.archiveAgent(agent.id);
+            return result({ success: true });
+          },
+          async cancelAgent(args) {
+            const agent = await requireRemoteAgent(client, args.agentId as string);
+            await client.cancelAgent(agent.id);
+            return result({ success: agent.status === "running" || Boolean(agent.activeTurn) });
+          },
           async getStatus(args) {
-            const agent = (await client.fetchAgent(args.agentId as string))?.agent;
-            if (!agent) throw new Error(`Agent ${args.agentId} not found`);
+            const agent = await requireRemoteAgent(client, args.agentId as string);
             return result({ status: agent.status, snapshot: agent });
           },
           async getActivity(args) {
@@ -495,8 +539,7 @@ export function createHostResolver(input: {
             const afterSeq = args.afterSeq as number | undefined;
             const beforeSeq = args.beforeSeq as number | undefined;
             const maxChars = args.maxChars as number | undefined;
-            const agent = (await client.fetchAgent(requestedId))?.agent;
-            if (!agent) throw new Error(`Agent ${requestedId} not found`);
+            const agent = await requireRemoteAgent(client, requestedId);
 
             const summary = await fetchRemoteAgentActivity(client, agent.id, {
               limit,
@@ -551,6 +594,27 @@ export function createHostResolver(input: {
             if (response.error || !response.workspace)
               throw new Error(response.error ?? "Workspace creation failed");
             return result(workspaceSummary(response.workspace));
+          },
+          async archiveWorkspace(args) {
+            const workspaceId = args.workspaceId as string;
+            const force = args.force === true;
+            if (!force && !client.getLastServerInfoMessage()?.features?.workspaceArchiveWarnings) {
+              throw new Error("Update the host to support workspace archive warnings");
+            }
+            const payload = await client.archiveWorkspace(workspaceId, undefined, { force });
+            if (payload.warnings?.length) {
+              return blockedWorkspaceArchive(workspaceId, payload.warnings);
+            }
+            if (payload.error || payload.archivedAt === null) {
+              throw new Error(payload.error ?? `Workspace ${workspaceId} was not archived`);
+            }
+            return result({
+              workspaceId,
+              removedDirectory: payload.removedDirectory ?? false,
+              ...(payload.directoryLeftBehind
+                ? { directoryLeftBehind: payload.directoryLeftBehind }
+                : {}),
+            });
           },
           async updateWorkspace(args) {
             const workspaceId = typeof args.workspaceId === "string" ? args.workspaceId.trim() : "";

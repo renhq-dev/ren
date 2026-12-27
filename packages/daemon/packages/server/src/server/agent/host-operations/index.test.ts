@@ -403,6 +403,36 @@ test("a remote worktree that branches off a pull request is refused, as on the l
   expect(socket.requests.map((request) => request.type)).not.toContain("workspace.create.request");
 });
 
+test("unforced workspace archive requires remote warning support before sending", async () => {
+  const { client, socket } = await olderHost();
+  await expect(
+    resolverFor(client, null).use("srv_older", (host) =>
+      host.archiveWorkspace({ workspaceId: "wks_older" }, {}),
+    ),
+  ).rejects.toThrow(/archive warnings/);
+  expect(socket.requests.map((request) => request.type)).not.toContain("archive_workspace_request");
+});
+
+test("remote archive preserves a leftover directory and defaults missing removal details", async () => {
+  const directoryLeftBehind = { path: "/repo", reason: "busy" };
+  const client = {
+    getLastServerInfoMessage: () => ({ features: { workspaceArchiveWarnings: true } }),
+    archiveWorkspace: async () => ({
+      archivedAt: new Date().toISOString(),
+      error: null,
+      directoryLeftBehind,
+    }),
+  } as unknown as DaemonClient;
+  const response = await resolverFor(client, null).use("srv_remote", (host) =>
+    host.archiveWorkspace({ workspaceId: "wks_remote" }, {}),
+  );
+  expect(response.structuredContent).toEqual({
+    workspaceId: "wks_remote",
+    removedDirectory: false,
+    directoryLeftBehind,
+  });
+});
+
 test("remote updateWorkspace requires an explicit workspaceId and forwards metadata and title", async () => {
   const socket = new OlderHostSocket();
   const baseSend = socket.send.bind(socket);
@@ -1006,6 +1036,7 @@ test("routed host client advertises projectless_workspaces and rounds-trip isola
     host.createWorkspace({ isolation: "managed", title: "Remote standalone" }, {} as never),
   );
   expect(hellos.at(-1)?.projectless_workspaces).toBe(true);
+  expect(hellos.at(-1)?.workspace_archive_warnings).toBe(true);
   expect(created.structuredContent).toMatchObject({
     workspaceId: "wks_managed_remote_1",
     projectId: null,

@@ -257,6 +257,126 @@ test("routed APIs receive archive warnings, so a non-forced archive keeps a non-
   await remote.dispose();
 });
 
+async function cleanupHosts() {
+  const a = await daemon();
+  const b = await daemon();
+  const { ren } = await api(a);
+  const { registrationId } = await ren.hosts.add({ connection: `127.0.0.1:${b.port}` });
+  const directory = await online(ren);
+  const serverId = directory.hosts[0]!.serverId!;
+  const mcp = new Client({ name: "fleet-cleanup", version: "1" });
+  cleanup.push(() => mcp.close());
+  await mcp.connect(mcpTransport(a));
+  const call = (name: string, args: Record<string, unknown>) =>
+    mcp.callTool({ name, arguments: { serverId, ...args } });
+  return { a, b, ren, registrationId, serverId, call };
+}
+
+test("MCP archives clean remote workspaces and preserves warnings until explicit force", async () => {
+  const { serverId, call } = await cleanupHosts();
+  const create = async () => {
+    const response = await call("create_workspace", { isolation: "managed" });
+    return z.object({ workspaceId: z.string(), cwd: z.string() }).parse(response.structuredContent);
+  };
+  const clean = await create();
+  const archived = await call("archive_workspace", { workspaceId: clean.workspaceId });
+  expect(archived.structuredContent).toEqual({
+    serverId,
+    workspaceId: clean.workspaceId,
+    removedDirectory: true,
+  });
+  expect(existsSync(clean.cwd)).toBe(false);
+
+  const { workspaceId, cwd } = await create();
+  const file = join(cwd, "notes.md");
+  await writeFile(file, "keep");
+  const blocked = await call("archive_workspace", { workspaceId });
+  expect(blocked).toMatchObject({
+    isError: true,
+    content: [{ type: "text", text: expect.stringMatching(/^Archive blocked:\n/) }],
+    structuredContent: {
+      serverId,
+      workspaceId,
+      blocked: true,
+      warnings: [{ code: "directory.not_empty", message: expect.any(String) }],
+      error: expect.stringMatching(/^Archive blocked:\n/),
+    },
+  });
+  expect(await readFile(file, "utf8")).toBe("keep");
+  const forced = await call("archive_workspace", { workspaceId, force: true });
+  expect(forced.structuredContent).toEqual({ serverId, workspaceId, removedDirectory: true });
+  expect(existsSync(cwd)).toBe(false);
+});
+
+test("MCP cancels a running remote agent and archives the idle agent by prefix", async () => {
+  const { b, serverId, call } = await cleanupHosts();
+  const { client, ren } = await api(b);
+  const workspace = await ren.workspaces.create({ source: { kind: "directory", path: b.workDir } });
+  const agent = await workspace.agents.create({
+    config: { provider: "claude/claude-test", modeId: "default" },
+    title: "Remote cleanup",
+    prompt: "Run rm -f permission.txt",
+  });
+  const snapshot = async () => (await client.fetchAgent(agent.id))?.agent;
+  await expect
+    .poll(async () => (await snapshot())?.pendingPermissions, { timeout: 10000 })
+    .toHaveLength(1);
+  expect((await snapshot())?.status).toBe("running");
+  const agentId = agent.id.slice(0, 7);
+  expect((await call("cancel_agent", { agentId })).structuredContent).toEqual({
+    serverId,
+    success: true,
+  });
+  await expect.poll(snapshot).toMatchObject({ status: "idle", pendingPermissions: [] });
+  expect((await call("cancel_agent", { agentId: agent.id })).structuredContent).toEqual({
+    serverId,
+    success: false,
+  });
+  expect((await call("archive_agent", { agentId })).structuredContent).toEqual({
+    serverId,
+    success: true,
+  });
+  expect((await snapshot())?.archivedAt).toBeTruthy();
+});
+
+test("MCP cleanup scopes missing targets and unreachable or removed hosts to the peer", async () => {
+  const { a, serverId, ren, registrationId, call } = await cleanupHosts();
+  const workspace = await ren.workspaces.create({ source: { kind: "directory", path: a.workDir } });
+  const agent = await workspace.agents.create({
+    config: { provider: "claude/claude-test" },
+    title: "Local only",
+  });
+  const targets = [
+    ["archive_workspace", { workspaceId: workspace.id }],
+    ["archive_agent", { agentId: agent.id }],
+    ["cancel_agent", { agentId: agent.id }],
+  ] as const;
+  for (const [name, args] of targets) {
+    expect(await call(name, args)).toMatchObject({
+      isError: true,
+      structuredContent: { serverId, error: expect.stringMatching(/not found/i) },
+    });
+  }
+  await ren.hosts.update(registrationId, { connection: "127.0.0.1:1" });
+  for (const code of ["host_offline", "host_unknown"]) {
+    if (code === "host_unknown") await ren.hosts.remove(registrationId);
+    for (const [name, args] of targets) {
+      expect(await call(name, args)).toMatchObject({
+        isError: true,
+        structuredContent: { serverId, code, error: expect.any(String) },
+      });
+    }
+  }
+  const local = await call("archive_workspace", {
+    serverId: a.daemon.getServerId(),
+    workspaceId: workspace.id,
+  });
+  expect(local.structuredContent).toMatchObject({
+    archivedAgentIds: [agent.id],
+    removedDirectory: false,
+  });
+});
+
 test("routed authority isolates simultaneous sessions and preserves ordinary permission RPC errors", async () => {
   const b = await daemon();
   const a = await daemon();
