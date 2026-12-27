@@ -114,6 +114,7 @@ export function sidebarView(
 export function applyMutation(
   snapshot: SidebarState,
   operation: SidebarMutation,
+  createdId?: string,
 ): { changed: boolean; result: SidebarResult } {
   const { folders, rev } = snapshot;
   const fail = (error: string) => ({ changed: false, result: { error } });
@@ -160,8 +161,12 @@ export function applyMutation(
   if (action === "create") {
     const existing = folders.find((entry) => entry.name.toLowerCase() === lower);
     if (existing) return { changed: false, result: { folder: existing, created: false, rev } };
+    const ids = new Set(folders.map((entry) => entry.id));
     const created = {
-      id: generateFolderId(new Set(folders.map((entry) => entry.id))),
+      id:
+        createdId && /^[0-9a-f]{8}$/.test(createdId) && !ids.has(createdId)
+          ? createdId
+          : generateFolderId(ids),
       name: valid.name,
     };
     folders.push(created);

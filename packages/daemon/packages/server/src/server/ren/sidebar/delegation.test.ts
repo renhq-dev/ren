@@ -21,7 +21,11 @@ it("recovers a bounded peer queue across restart and keeps replay ahead of new c
   const peer = () => createSidebarDelegation(createSidebarStore(join(dir, "peer.json")), file);
   const initial = peer();
   const signal = new AbortController().signal;
-  const release = await initial.attach("primary", { signal, push: async () => undefined });
+  const release = await initial.attach("primary", {
+    linkId: randomUUID(),
+    signal,
+    push: async () => undefined,
+  });
   release?.();
   const restarted = peer();
   await Promise.all(
@@ -47,11 +51,13 @@ it("recovers a bounded peer queue across restart and keeps replay ahead of new c
     );
     resumed.reply({ requestId: request.requestId, result });
   };
-  await expect(resumed.attach("other", { signal, push })).rejects.toThrow(/controller/);
-  const disconnect = await resumed.attach("primary", { signal, push });
+  await expect(resumed.attach("other", { linkId: randomUUID(), signal, push })).rejects.toThrow(
+    /controller/,
+  );
+  const disconnect = await resumed.attach("primary", { linkId: randomUUID(), signal, push });
   await resumed.run({ kind: "organize", threadId: "thread", pinned: false });
   disconnect?.();
-  await resumed.attach("primary", { signal, push });
+  await resumed.attach("primary", { linkId: randomUUID(), signal, push });
   expect(await resumed.run()).toMatchObject({ pinnedIds: [] });
   expect(delivered).toEqual(Array.from({ length: 257 }, (_, index) => index + 2));
   expect(JSON.parse(await readFile(file, "utf8")).entries).toEqual([]);

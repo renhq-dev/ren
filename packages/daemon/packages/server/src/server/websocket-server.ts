@@ -3067,7 +3067,7 @@ export class VoiceAssistantWebSocketServer {
     if (
       (rpc.type === "plugin.rpc.subscribe.request" || rpc.type === "plugin.rpc.invoke.request") &&
       rpc.pluginId === SIDEBAR_PLUGIN_ID &&
-      (rpc.method === "delegate" || rpc.method === "reply") &&
+      (rpc.method === "delegate" || rpc.method === "reply" || rpc.method === "folders") &&
       !this.daemonLinks.has(ws)
     ) {
       activeConnection.session.delivery.protocolFailure(ws, {

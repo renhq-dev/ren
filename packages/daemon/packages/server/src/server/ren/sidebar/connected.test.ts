@@ -72,6 +72,11 @@ it("routes a peer agent's sidebar tools over a one-way link and replays offline 
   }
   await call("organize_thread", { pinned: true });
   await expect(readOutbox()).rejects.toMatchObject({ code: "ENOENT" });
+  const overnightChild = await peer.client.createAgent({
+    provider: "claude",
+    cwd: peer.instance.workDir,
+    labels: { [PARENT_AGENT_ID_LABEL]: parent.id },
+  });
   const host = await primary.api.hosts.add({ connection: peer.address });
   await expect.poll(readOutbox, { timeout: 10000 }).toMatchObject({ controllerId: primary.id });
   expect((await peer.api.hosts.list()).hosts).toEqual([]);
@@ -111,23 +116,52 @@ it("routes a peer agent's sidebar tools over a one-way link and replays offline 
   expect(await call("manage_folder", { action: "delete", folder: "work" })).toMatchObject({
     removedThreads: 3,
   });
+  await expect.poll(() => events.at(-1)?.folders).toEqual([]);
+  const beforeSleep = events.at(-1)!;
+  const existing = { id: "from-ui", name: "Overnight" };
+  await primary.client.invokePluginRpc(SIDEBAR_PLUGIN_ID, "save", {
+    ...beforeSleep,
+    folders: [existing],
+  });
+  await expect.poll(readOutbox).toMatchObject({ folders: [existing] });
   await primary.api.hosts.update(host.registrationId, { enabled: false });
-  await call("manage_folder", { action: "create", name: "ren queue" });
+  expect(
+    await call("organize_thread", {
+      threadId: overnightChild.id,
+      folder: "Overnight",
+      detach: true,
+    }),
+  ).toMatchObject({
+    folder: existing,
+    detached: true,
+  });
+  expect(manager.getAgent(overnightChild.id)?.labels[PARENT_AGENT_ID_LABEL]).toBeUndefined();
+  const queued = (await call("manage_folder", { action: "create", name: "ren queue" })) as {
+    folder: { id: string };
+  };
   await call("organize_thread", { folder: "ren queue", unread: true });
-  expect((await readOutbox()).entries).toHaveLength(2);
+  expect((await readOutbox()).entries).toHaveLength(3);
   await primary.api.hosts.update(host.registrationId, { enabled: true });
   await expect.poll(readOutbox, { timeout: 10000 }).toMatchObject({ entries: [] });
   const moved = `${peer.id}:${parent.id}`;
   await expect.poll(() => events.at(-1)?.unreadIds).toContain(moved);
   const state = events.at(-1)!;
-  expect(state.folders[0]?.name).toBe("ren queue");
-  expect(state.agentFolders[moved]).toBe(state.folders[0]?.id);
+  expect(state.agentFolders[`${peer.id}:${overnightChild.id}`]).toBe(existing.id);
+  expect(state.folders).toContainEqual({ id: queued.folder.id, name: "ren queue" });
+  expect(state.agentFolders[moved]).toBe(queued.folder.id);
   expect(await call("get_sidebar")).toMatchObject({
     rev: state.rev,
-    agentFolders: { [parent.id]: state.folders[0]?.id },
+    agentFolders: { [parent.id]: queued.folder.id },
   });
+  await primary.api.hosts.update(host.registrationId, { enabled: false });
+  await call("organize_thread", { threadId: child.id, folder: queued.folder.id });
+  await call("manage_folder", { action: "rename", folder: existing.id, name: "Tonight" });
+  await primary.api.hosts.update(host.registrationId, { enabled: true });
+  await expect.poll(readOutbox, { timeout: 10000 }).toMatchObject({ entries: [] });
+  await expect.poll(() => events.at(-1)?.agentFolders[scoped]).toBe(queued.folder.id);
+  expect(events.at(-1)?.folders).toContainEqual({ id: existing.id, name: "Tonight" });
   const lost = vi.spyOn(LinkClient.prototype, "invokePluginRpc").mockResolvedValueOnce(null);
-  await call("organize_thread", { pinned: true });
+  await call("organize_thread", { folder: "Tonight", pinned: true });
   expect(lost).toHaveBeenCalledWith(SIDEBAR_PLUGIN_ID, "reply", expect.anything());
   lost.mockRestore();
   expect((await readOutbox()).entries).toHaveLength(1);

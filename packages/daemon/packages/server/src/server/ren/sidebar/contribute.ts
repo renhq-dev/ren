@@ -30,9 +30,14 @@ export function contributeSidebar(
     handleRenRpcs(server, SIDEBAR_PLUGIN_ID, {
       save: (next) => store.save(next),
       reply: delegation.reply,
+      folders: delegation.folders,
     });
-    server.handle(delegationSubscription, ({ controllerId }, ctx) =>
-      delegation.attach(controllerId, ctx),
+    server.handle(delegationSubscription, ({ controllerId, linkId }, ctx) =>
+      delegation.attach(controllerId, {
+        linkId,
+        signal: ctx.signal,
+        push: (request) => ctx.push(request),
+      }),
     );
     server.handle(stateSubscription, async (_input, ctx) =>
       store.subscribe((state) => void ctx.push(state).catch(() => undefined)),

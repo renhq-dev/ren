@@ -1,6 +1,7 @@
+import { randomUUID } from "node:crypto";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import { SidebarRequestSchema } from "@ren/protocol/ren/plugin-rpc-schemas";
-import { SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
+import { SIDEBAR_PLUGIN_ID, type SidebarState } from "@ren/protocol/ren/sidebar";
 import type { z } from "zod";
 import { errorText } from "../utils.js";
 import { applyMutation, sidebarView, type SidebarResult } from "./operations.js";
@@ -30,7 +31,7 @@ export async function serveSidebarRequest(
         if (scoped.kind === "organize")
           scoped.threadId = translate(scoped.threadId, peerId, primaryId);
         if (scoped.folder) scoped.folder = folderIds.get(scoped.folder.trim()) ?? scoped.folder;
-        const applied = applyMutation(state, scoped);
+        const applied = applyMutation(state, scoped, createdId);
         if (!replay) {
           if ("threadId" in applied.result)
             applied.result.threadId = project(applied.result.threadId);
@@ -52,8 +53,10 @@ export function controlSidebar(
   peerId: string,
   client: DaemonClient,
 ): () => void {
+  const linkId = randomUUID();
   const subscription = client.observePluginRpc(SIDEBAR_PLUGIN_ID, "delegate", {
     controllerId: primaryId,
+    linkId,
   });
   let active = true;
   const stop = subscription.subscribe({
@@ -72,9 +75,21 @@ export function controlSidebar(
         .catch(() => undefined);
     },
   });
-  void subscription.ready.catch(() => undefined);
+  let previous: string | undefined;
+  const sendFolders = ({ folders }: SidebarState) => {
+    const key = JSON.stringify(folders);
+    if (!active || previous === key) return;
+    previous = key;
+    void client.invokePluginRpc(SIDEBAR_PLUGIN_ID, "folders", { linkId, folders }).catch(() => {
+      previous = undefined;
+    });
+  };
+  const forwarding = subscription.ready
+    .then(() => store.subscribe(sendFolders))
+    .catch(() => undefined);
   return () => {
     active = false;
+    void forwarding.then((unsubscribe) => unsubscribe?.());
     stop();
     void subscription.release().catch(() => undefined);
   };

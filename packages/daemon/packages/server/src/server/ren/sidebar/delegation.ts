@@ -1,11 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
-  SidebarControllerSchema,
+  SidebarFolderSchema,
   SidebarEntriesSchema,
   type SidebarReplySchema,
   type SidebarRequestSchema,
 } from "@ren/protocol/ren/plugin-rpc-schemas";
+import {
+  normalizeSidebarState,
+  type SidebarState,
+  type SidebarFolder,
+} from "@ren/protocol/ren/sidebar";
 import { z } from "zod";
 import { writeJsonAtomic } from "../json-file.js";
 import { createSerialQueue, errorCode } from "../utils.js";
@@ -17,18 +22,38 @@ import {
 } from "./operations.js";
 import type { SidebarStore } from "./store.js";
 
-const OutboxSchema = SidebarControllerSchema.extend({
+const OutboxSchema = z.object({
+  controllerId: z.string().min(1),
+  folders: z.array(SidebarFolderSchema).default([]),
   streamId: z.uuid(),
   seq: z.int().nonnegative(),
   entries: SidebarEntriesSchema,
 });
 type Outbox = z.infer<typeof OutboxSchema>;
 type Controller = {
+  linkId: string;
   push(request: z.infer<typeof SidebarRequestSchema>): Promise<void>;
   signal: AbortSignal;
 };
 
 const TIMEOUT_MS = 5000;
+
+function restoreFolders(state: SidebarState, folders: SidebarFolder[]) {
+  if (!folders.length) return;
+  const known = new Set(folders.map(({ id }) => id));
+  const ids = new Map(folders.map(({ name, id }) => [name.toLowerCase(), id]));
+  const remap = new Map<string, string>();
+  const local = state.folders.filter(({ name, id }) => {
+    if (known.has(id)) return false;
+    const replacement = ids.get(name.toLowerCase());
+    if (replacement) remap.set(id, replacement);
+    return !replacement;
+  });
+  state.folders = [...structuredClone(folders), ...local];
+  for (const [thread, id] of Object.entries(state.agentFolders)) {
+    state.agentFolders[thread] = remap.get(id) ?? id;
+  }
+}
 
 export function createSidebarDelegation(store: SidebarStore, file: string) {
   const enqueue = createSerialQueue();
@@ -95,12 +120,21 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
           if (result) return result;
         }
       }
-      if (!operation) return sidebarView(await store.read());
-      const result = await store.mutate((state) => applyMutation(state, operation));
+      const folders = box?.folders ?? [];
+      if (!operation) {
+        const state = await store.read();
+        restoreFolders(state, folders);
+        return sidebarView(state);
+      }
+      const { result, changed } = await store.mutate((state) => {
+        restoreFolders(state, folders);
+        const applied = applyMutation(state, operation);
+        return { result: applied, changed: applied.changed };
+      });
       if (box && !("error" in result)) {
         const createdId = "created" in result ? result.folder.id : undefined;
         const entries = [...box.entries, { seq, operation, createdId }].slice(-256);
-        await save({ ...box, seq, entries });
+        await save({ ...box, seq, entries, folders: changed ? [] : folders });
       }
       return result;
     });
@@ -108,13 +142,26 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
 
   return {
     run,
+    folders: ({ linkId, folders }: { linkId: string; folders: SidebarFolder[] }) =>
+      enqueue(async () => {
+        if (controller?.linkId === linkId && outbox && !outbox.entries.length) {
+          await save({ ...outbox, folders: normalizeSidebarState({ folders }).folders });
+        }
+        return null;
+      }),
     attach(controllerId: string, next: Controller) {
       return enqueue(async () => {
         let box = await load();
         if (box?.controllerId !== controllerId) {
           if (controller || box?.entries.length)
             throw new Error("Sidebar already has a controller.");
-          box = await save({ controllerId, streamId: randomUUID(), seq: 0, entries: [] });
+          box = await save({
+            controllerId,
+            streamId: randomUUID(),
+            seq: 0,
+            entries: [],
+            folders: [],
+          });
         }
         if (next.signal.aborted) return undefined;
         controller = next;

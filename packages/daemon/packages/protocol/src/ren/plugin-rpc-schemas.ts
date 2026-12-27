@@ -302,6 +302,7 @@ export const SidebarSaveResultSchema = z.object({
 
 export const SidebarControllerSchema = z.object({
   controllerId: z.string().min(1),
+  linkId: z.uuid(),
 });
 
 export const SidebarMutationSchema = z.discriminatedUnion("kind", [
@@ -444,6 +445,10 @@ export const REN_PLUGIN_RPC_SCHEMAS = {
     },
   },
   "ren-sidebar": {
+    folders: {
+      input: z.object({ linkId: z.uuid(), folders: z.array(SidebarFolderSchema) }),
+      output: z.null(),
+    },
     reply: {
       input: SidebarReplySchema,
       output: z.null(),
