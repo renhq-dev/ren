@@ -364,6 +364,9 @@ mod share_sheet {
 mod tests {
     use super::*;
     use crate::native::test_support::url;
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicUsize;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     #[test]
     fn media_names_keep_only_a_clean_basename() {
@@ -493,26 +496,49 @@ mod tests {
         assert!(media_source(&page, Some("/a.png"), Some("aGk=")).is_err());
     }
 
-    fn serve_once(
-        response: &'static str,
-    ) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
-        use std::io::Read;
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = listener.local_addr().unwrap();
-        let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let counted = hits.clone();
-        std::thread::spawn(move || {
-            for stream in listener.incoming() {
-                let Ok(mut stream) = stream else {
-                    return;
-                };
-                counted.fetch_add(1, Ordering::SeqCst);
-                let mut buf = [0u8; 2048];
-                let _ = stream.read(&mut buf);
-                let _ = stream.write_all(response.as_bytes());
+    struct TestServer {
+        origin: String,
+        hits: Arc<AtomicUsize>,
+        worker: tauri::async_runtime::JoinHandle<()>,
+    }
+
+    impl Drop for TestServer {
+        fn drop(&mut self) {
+            self.worker.abort();
+            if let Err(tauri::Error::JoinError(err)) =
+                tauri::async_runtime::block_on(&mut self.worker)
+                && err.is_panic()
+                && !std::thread::panicking()
+            {
+                std::panic::resume_unwind(err.into_panic());
             }
+        }
+    }
+
+    fn serve_once(response: impl Into<String>) -> TestServer {
+        let response = response.into();
+        let listener =
+            tauri::async_runtime::block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let hits = Arc::new(AtomicUsize::new(0));
+        let counted = hits.clone();
+        let worker = tauri::async_runtime::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            counted.fetch_add(1, Ordering::SeqCst);
+            let mut request = [0; 2048];
+            let mut len = 0;
+            while !request[..len].ends_with(b"\r\n\r\n") {
+                let read = stream.read(&mut request[len..]).await.unwrap();
+                assert_ne!(read, 0, "incomplete request headers");
+                len += read;
+            }
+            stream.write_all(response.as_bytes()).await.unwrap();
         });
-        (format!("http://{addr}"), hits)
+        TestServer {
+            origin,
+            hits,
+            worker,
+        }
     }
 
     fn temp_dir(label: &str) -> PathBuf {
@@ -531,14 +557,21 @@ mod tests {
         names
     }
 
-    fn save_remote(server: &str, path: &str, dest: &Path) -> Result<(), String> {
-        let target = resolve_media_url(&url(server), path)?;
-        tauri::async_runtime::block_on(write_media(MediaSource::Remote(target), dest))
+    fn save_remote(server: &TestServer, path: &str, dest: &Path) -> Result<(), String> {
+        let target = resolve_media_url(&url(&server.origin), path)?;
+        tauri::async_runtime::block_on(async {
+            tokio::time::timeout(
+                Duration::from_secs(5),
+                write_media(MediaSource::Remote(target), dest),
+            )
+            .await
+            .expect("media download timed out")
+        })
     }
 
     #[test]
     fn streams_same_origin_media_to_the_chosen_file() {
-        let (server, _) = serve_once(
+        let server = serve_once(
             "HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nContent-Length: 11\r\nConnection: close\r\n\r\nhello video",
         );
         let dir = temp_dir("stream");
@@ -554,26 +587,26 @@ mod tests {
 
     #[test]
     fn never_follows_a_redirect() {
-        let (elsewhere, followed) =
+        let elsewhere =
             serve_once("HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nsecret");
-        let redirect: &'static str = Box::leak(
-            format!("HTTP/1.1 302 Found\r\nLocation: {elsewhere}/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").into_boxed_str(),
-        );
-        let (server, _) = serve_once(redirect);
+        let server = serve_once(format!(
+            "HTTP/1.1 302 Found\r\nLocation: {}/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            elsewhere.origin
+        ));
         let dir = temp_dir("redirect");
         let dest = dir.join("a.png");
         assert_eq!(
             save_remote(&server, "/local-image?path=%2Fa.png", &dest),
             Err(NOT_SAME_ORIGIN.into())
         );
-        assert_eq!(followed.load(Ordering::SeqCst), 0);
+        assert_eq!(elsewhere.hits.load(Ordering::SeqCst), 0);
         assert_eq!(entries(&dir), Vec::<String>::new());
         std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn a_failed_download_leaves_nothing_behind() {
-        let (server, _) =
+        let server =
             serve_once("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         let dir = temp_dir("missing");
         let dest = dir.join("a.png");
@@ -589,7 +622,7 @@ mod tests {
 
     #[test]
     fn a_cut_off_download_leaves_nothing_behind() {
-        let (server, _) = serve_once(
+        let server = serve_once(
             "HTTP/1.1 200 OK\r\nContent-Length: 1000\r\nConnection: close\r\n\r\npartial",
         );
         let dir = temp_dir("cut");

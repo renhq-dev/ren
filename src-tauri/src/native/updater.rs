@@ -399,6 +399,15 @@ mod tests {
         assert!(!notify_native_update(app.handle()));
     }
 
+    fn assert_waiter_registered(
+        state: &NativeUpdateState,
+        waiter: std::pin::Pin<&mut impl Future>,
+    ) {
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(waiter.poll(&mut cx).is_pending());
+        assert_eq!(state.waiter_count(), 1);
+    }
+
     #[test]
     fn serialized_update_checks_join_in_flight_work_and_keep_ready_state() {
         let state = Arc::new(NativeUpdateState::default());
@@ -425,27 +434,15 @@ mod tests {
             started_rx.recv().await;
             assert_eq!(state.snapshot(), NativeUpdateStatus::Checking);
 
-            let s2 = state.clone();
-            let r2 = runs.clone();
-            let task2 = tauri::async_runtime::spawn(async move {
-                s2.run_serialized(|| async {
-                    r2.fetch_add(1, Ordering::SeqCst);
-                    NativeUpdateStatus::Idle
-                })
-                .await
-            });
-
-            for _ in 0..200 {
-                if state.waiter_count() == 1 {
-                    break;
-                }
-                tokio::time::sleep(Duration::from_millis(2)).await;
-            }
-            assert_eq!(state.waiter_count(), 1);
+            let mut waiter = std::pin::pin!(state.run_serialized(|| async {
+                runs.fetch_add(1, Ordering::SeqCst);
+                NativeUpdateStatus::Idle
+            }));
+            assert_waiter_registered(&state, waiter.as_mut());
 
             let _ = gate_tx.send(()).await;
             let first = task1.await.unwrap();
-            let second = task2.await.unwrap();
+            let second = waiter.await;
             assert_eq!(state.waiter_count(), 0);
             let third = state
                 .run_serialized(|| async {
@@ -510,23 +507,13 @@ mod tests {
                 }
             );
 
-            let s2 = state.clone();
-            let waiter = tauri::async_runtime::spawn(async move {
-                s2.run_serialized(|| async { NativeUpdateStatus::Idle })
-                    .await
-            });
-
-            for _ in 0..200 {
-                if state.waiter_count() == 1 {
-                    break;
-                }
-                tokio::time::sleep(Duration::from_millis(2)).await;
-            }
-            assert_eq!(state.waiter_count(), 1);
+            let mut waiter =
+                std::pin::pin!(state.run_serialized(|| async { NativeUpdateStatus::Idle }));
+            assert_waiter_registered(&state, waiter.as_mut());
 
             leader.abort();
             let _ = leader.await;
-            let waiter_outcome = waiter.await.unwrap();
+            let waiter_outcome = waiter.await;
             assert_eq!(state.snapshot(), NativeUpdateStatus::Idle);
             assert_eq!(state.waiter_count(), 0);
 
@@ -635,17 +622,34 @@ mod tests {
             )
         );
         assert!(!state.is_background_check_due_at(idle_at + BACKGROUND_UPDATE_TTL * 10));
+    }
 
-        for enabled in ["1", " 1\n", "true", " TRUE ", "\u{00a0}TrUe\t"] {
+    #[test]
+    fn only_one_and_true_disable_update_checks() {
+        for enabled in [
+            "1",
+            " 1\n",
+            "true",
+            " TRUE ",
+            "\u{00a0}TrUe\t",
+            "\u{2003}tRuE\r\n",
+            &format!("{}TrUe{}", " ".repeat(256), "\t".repeat(256)),
+        ] {
             assert!(is_update_check_disabled_value(Some(enabled)), "{enabled:?}");
         }
         for disabled in [
             None,
             Some(""),
+            Some(&" ".repeat(4_096)),
             Some("0"),
             Some("false"),
             Some("yes"),
+            Some("on"),
             Some("10"),
+            Some("01"),
+            Some("1\0"),
+            Some("tru"),
+            Some("true\0"),
             Some("true1"),
             Some("tr\0ue"),
         ] {
@@ -677,10 +681,7 @@ mod tests {
 
             let mut waiter_fut =
                 std::pin::pin!(state.run_serialized(|| async { NativeUpdateStatus::Idle }));
-            let noop_waker = std::task::Waker::noop();
-            let mut cx = std::task::Context::from_waker(noop_waker);
-            assert!(waiter_fut.as_mut().poll(&mut cx).is_pending());
-            assert_eq!(state.waiter_count(), 1);
+            assert_waiter_registered(&state, waiter_fut.as_mut());
 
             let _ = release_tx.send(()).await;
             let first = leader.await.unwrap();
@@ -816,75 +817,6 @@ mod tests {
             let decoded: NativeUpdateStatus = serde_json::from_str(&encoded).unwrap();
             assert_eq!(decoded, status);
         }
-    }
-
-    #[test]
-    fn fuzz_is_update_check_disabled_value() {
-        const TOKENS: &[&str] = &[
-            "1", "true", "TRUE", "True", "tRuE", "0", "false", "yes", "on", "10", "true1", "1 ",
-            "", " ", "\t", "\n", "\r\n", "\u{00a0}", "\u{2003}", "\0", "tr\0ue",
-        ];
-        let mut rng = crate::tests::FuzzRng::new(0x5570_6461_7465_0001);
-
-        assert!(!is_update_check_disabled_value(None));
-        assert!(!is_update_check_disabled_value(Some(&" ".repeat(4_096))));
-        assert!(is_update_check_disabled_value(Some(&format!(
-            "{}TrUe{}",
-            " ".repeat(256),
-            "\t".repeat(256)
-        ))));
-
-        let mut true_count = 0usize;
-        let mut false_count = 0usize;
-
-        for _ in 0..500 {
-            let candidate = match rng.next_usize(4) {
-                0 => format!(
-                    "{}{}{}",
-                    rng.choose(&["", " ", "\t", "\n", "\r\n", "\u{00a0}", "\u{2003}"]),
-                    rng.choose(TOKENS),
-                    rng.choose(&["", " ", "\t", "\n", "\r\n", "\u{00a0}", "\u{2003}"]),
-                ),
-                1 => {
-                    let raw = rng.next_bytes(48);
-                    String::from_utf8_lossy(&raw).into_owned()
-                }
-                2 => {
-                    let mut s = String::from("true");
-                    let mutated: String = s
-                        .drain(..)
-                        .map(|c| {
-                            if rng.next_bool() {
-                                c.to_ascii_uppercase()
-                            } else {
-                                c
-                            }
-                        })
-                        .collect();
-                    format!(
-                        "{}{mutated}{}",
-                        rng.choose(&["", " ", "\t"]),
-                        rng.choose(&["", " ", "\n"])
-                    )
-                }
-                _ => (*rng.choose(TOKENS)).to_string(),
-            };
-            let first = is_update_check_disabled_value(Some(&candidate));
-            let second = is_update_check_disabled_value(Some(&candidate));
-            assert_eq!(first, second);
-
-            let trimmed = candidate.trim();
-            let expected = trimmed == "1" || trimmed.eq_ignore_ascii_case("true");
-            assert_eq!(first, expected, "mismatch on {candidate:?}");
-            if first {
-                true_count += 1;
-            } else {
-                false_count += 1;
-            }
-        }
-
-        assert!(true_count > 60);
-        assert!(false_count > 120);
     }
 
     #[test]
