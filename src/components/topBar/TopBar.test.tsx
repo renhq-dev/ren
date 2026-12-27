@@ -26,6 +26,8 @@ const thread = {
   labels: {},
   pendingPermissions: [],
 } as unknown as RenAgent;
+const sidebarActions = { onOpenSubagent: () => {}, onOpenGit: () => {}, onOpenFiles: () => {} };
+
 let host: HTMLDivElement;
 let dispose: (() => void) | null = null;
 const calls = {
@@ -112,6 +114,7 @@ function mount(scene: {
       setBarPopoverOpen: calls.setBarPopoverOpen,
     },
     navigation: { openNewThread: calls.openNewThread, selectThread: calls.selectThread },
+    actions: sidebarActions,
     rightSidebar: {
       host: () => null,
       remote: () => false,
@@ -230,9 +233,7 @@ function mountChrome(
         sameWorktreeThreads={[]}
         hasTerminals={hasTerminals()}
         updateDot={updateDot()}
-        onOpenSubagent={() => {}}
-        onOpenGit={() => {}}
-        onOpenFiles={() => {}}
+        actions={sidebarActions}
         onOpenQuickSwitcher={() => {}}
         onOpenTerminals={calls.openTerminals}
         onClick={() => {}}
@@ -671,10 +672,7 @@ describe("TopBar & TopChrome", () => {
           sameWorktreeThreads={[]}
           docked={docked()}
           onToggle={() => setDocked((v) => !v)}
-          onOpenSubagent={() => {}}
-          onOpenGit={() => {}}
-          onOpenFiles={() => {}}
-          onOpenSetup={onOpenSetup}
+          actions={{ ...sidebarActions, onOpenSetup }}
         />
       ),
       host,

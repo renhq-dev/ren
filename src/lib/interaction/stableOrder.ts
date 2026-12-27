@@ -15,6 +15,7 @@ interface StableOrderState<T> {
   pinnedKeys: readonly string[];
   lastSeen: ReadonlyMap<string, T>;
   result: readonly T[];
+  settledKeys?: ReadonlySet<string>;
 }
 
 export function joinResetKey(
@@ -24,9 +25,14 @@ export function joinResetKey(
 }
 
 export function createStableOrder<T>(options: StableOrderOptions<T>): Accessor<readonly T[]> {
+  const state = createOrderState(options);
+  return createMemo(() => state().result);
+}
+
+function createOrderState<T>(options: StableOrderOptions<T>) {
   const onAdd = options.onAdd ?? "defer";
 
-  const state = createMemo<StableOrderState<T>>((prev) => {
+  return createMemo<StableOrderState<T>>((prev) => {
     const active = options.when();
     const onRemove =
       typeof options.onRemove === "function" ? options.onRemove() : (options.onRemove ?? "drop");
@@ -77,6 +83,7 @@ export function createStableOrder<T>(options: StableOrderOptions<T>): Accessor<r
     const nextLastSeen = new Map(prev.lastSeen);
     const result: T[] = [];
 
+    let settledKeys: Set<string> | undefined;
     for (const k of nextKeys) {
       const fresh = freshByKey.get(k);
       if (fresh !== undefined) {
@@ -86,6 +93,7 @@ export function createStableOrder<T>(options: StableOrderOptions<T>): Accessor<r
         const kept = prev.lastSeen.get(k);
         if (kept !== undefined) {
           result.push(kept);
+          (settledKeys ??= new Set()).add(k);
         }
       }
     }
@@ -108,10 +116,28 @@ export function createStableOrder<T>(options: StableOrderOptions<T>): Accessor<r
       pinnedKeys: nextKeys,
       lastSeen: nextLastSeen,
       result,
+      ...(settledKeys && { settledKeys }),
     };
   });
+}
 
-  return createMemo(() => state().result);
+export function createFrozenSection<T>(
+  live: Accessor<readonly T[]>,
+  key: (item: T) => string,
+  when: Accessor<boolean>,
+  resetKey: Accessor<unknown>,
+  settle?: (item: T) => T,
+) {
+  const state = createOrderState({ items: live, key, when, resetKey, onRemove: "keep" });
+  const empty = new Set<string>();
+  const settledKeys = createMemo(() => state().settledKeys ?? empty);
+  const isSettled = (itemKey: string) => settledKeys().has(itemKey);
+  const items = createMemo(() => {
+    const pinned = state().result;
+    if (!settle || !settledKeys().size) return pinned;
+    return pinned.map((item) => (isSettled(key(item)) ? settle(item) : item));
+  });
+  return { live, items, isSettled, settledKeys };
 }
 
 interface SnapshotState<T> {

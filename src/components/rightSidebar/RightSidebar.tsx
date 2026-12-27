@@ -12,6 +12,7 @@ import {
   Suspense,
   Switch,
   useContext,
+  type Accessor,
   type JSX,
 } from "solid-js";
 import type { RenAgent } from "@ren/client";
@@ -43,11 +44,7 @@ import {
   isKeyboardActivation,
 } from "../../lib/interaction/inputGuards";
 import { createKeyedSignal } from "../../lib/interaction/reactive";
-import {
-  createOpenSnapshot,
-  createStableOrder,
-  joinResetKey,
-} from "../../lib/interaction/stableOrder";
+import { joinResetKey } from "../../lib/interaction/stableOrder";
 import { formatFileCount, formatGitCount } from "../../lib/git/locationDiff";
 import {
   resolveRepoRow,
@@ -71,8 +68,8 @@ import { useInstructions } from "../../lib/settings/instructionsStore";
 import { Keyed } from "../../lib/keyed";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
-import { isPrWatchWork, withoutPrWatchWork } from "../../lib/prWatch/prWatchDetails";
-import { refreshPinnedSubagentEntries } from "../../lib/threads/subagentTree";
+import { createSidebarActivity } from "../../lib/threads/sidebarActivity";
+import type { SubagentTreeModel } from "../../lib/threads/subagentTree";
 import { isMacDesktop, openLocalPath } from "../../lib/links";
 import {
   LOCAL_FILE_ORIGIN,
@@ -114,6 +111,21 @@ import styles from "./RightSidebar.module.css";
 
 const PrWatchBackgroundRows = lazy(() => import("./PrWatchBackgroundRows"));
 
+export interface RightSidebarActions {
+  onOpenSubagent: (
+    subagentId: string,
+    returnFocusEl?: HTMLElement | null,
+    byKeyboard?: boolean,
+    parentThreadId?: string,
+  ) => void;
+  onSelectThread?: ((threadId: string, handOff?: boolean) => void) | undefined;
+  onPeekThread?: ((threadId: string) => void) | undefined;
+  onOpenGit: (tab: GitTab, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
+  onOpenFiles: (path: string, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
+  onOpenHeartbeat?: OpenHeartbeat | undefined;
+  onOpenSetup?: ((returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void) | undefined;
+}
+
 interface RightSidebarProps {
   thread: RenAgent | null;
   host?: HostInfo | null;
@@ -129,18 +141,7 @@ interface RightSidebarProps {
   freezeResetKey?: string | number | undefined;
   held?: boolean;
   class: string | undefined;
-  onOpenSubagent: (
-    subagentId: string,
-    returnFocusEl?: HTMLElement | null,
-    byKeyboard?: boolean,
-    parentThreadId?: string,
-  ) => void;
-  onSelectThread?: ((threadId: string, handOff?: boolean) => void) | undefined;
-  onPeekThread?: ((threadId: string) => void) | undefined;
-  onOpenGit: (tab: GitTab, byKeyboard?: boolean) => void;
-  onOpenFiles: (path: string, byKeyboard?: boolean) => void;
-  onOpenHeartbeat?: OpenHeartbeat | undefined;
-  onOpenSetup?: ((returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void) | undefined;
+  actions: RightSidebarActions;
 }
 
 type MetaIcon = (props: {
@@ -322,41 +323,16 @@ export function RightSidebar(props: RightSidebarProps) {
   );
   const stabilizeDynamic = createMemo(() => popoverFrozen() || dockedPaused());
   const orderResetKey = createMemo(() => joinResetKey(threadId(), props.freezeResetKey));
-  const rawSiblings = createMemo(() => props.sameWorktreeThreads);
-  const liveSiblingIds = createMemo(() => new Set(rawSiblings().map((n) => n.thread.id)));
-  const siblings = createStableOrder({
-    items: rawSiblings,
-    key: (n) => n.thread.id,
-    when: stabilizeDynamic,
-    resetKey: orderResetKey,
-    onAdd: "defer",
-    onRemove: "keep",
-  });
-  const rawSubagentTree = createMemo(() =>
-    props.thread ? (props.activity.subagentTree?.() ?? null) : null,
-  );
-  const pinnedActiveTreeEntries = createStableOrder({
-    items: () => rawSubagentTree()?.activeEntries ?? [],
-    key: (entry) => entry.key,
-    when: stabilizeDynamic,
-    resetKey: orderResetKey,
-    onAdd: "defer",
-    onRemove: "keep",
-  });
-  const activeTreeEntries = createMemo(() => {
-    const pinned = pinnedActiveTreeEntries();
-    const tree = rawSubagentTree();
-    if (!stabilizeDynamic() || !tree) return pinned;
-    return refreshPinnedSubagentEntries(pinned, tree.completedEntries);
-  });
-  const completedEntries = createStableOrder({
-    items: () => rawSubagentTree()?.completedEntries ?? [],
-    key: (entry) => entry.key,
-    when: stabilizeDynamic,
-    resetKey: orderResetKey,
-    onAdd: "defer",
-    onRemove: "keep",
-  });
+  const { siblings, hasSubagentTree, activeTreeEntries, completedEntries, prs, background } =
+    createSidebarActivity({
+      threadId,
+      activity: () => props.activity,
+      siblings: () => props.sameWorktreeThreads,
+      prWatch,
+      popoverFrozen,
+      stabilizeDynamic,
+      resetKey: orderResetKey,
+    });
   const subscriptions = createMemo(() => props.activity.subscriptions());
   const instructionRows = createMemo(() => {
     const thread = props.thread;
@@ -384,56 +360,6 @@ export function RightSidebar(props: RightSidebarProps) {
       state: applied === undefined ? null : layer.state,
       preview: file ? firstLine(instructionsEntry(file, layer.scope, layer.key)?.text) : undefined,
     }));
-  });
-  const rawPrRows = createMemo(() =>
-    props.thread ? (prWatch()?.watchedPrs(props.thread.id, i18n()) ?? []) : [],
-  );
-  const prResetKey = createMemo(() => {
-    const id = threadId();
-    const loaded = Boolean(id && prWatch()?.hostState(hostIdFromKey(id)));
-    return joinResetKey(orderResetKey(), loaded);
-  });
-  const prRows = createStableOrder({
-    items: rawPrRows,
-    key: (row) => row.key,
-    when: popoverFrozen,
-    resetKey: prResetKey,
-    onAdd: "defer",
-    onRemove: "keep",
-  });
-  const endedPrKeys = createMemo<ReadonlySet<string>>(() => {
-    if (!popoverFrozen()) return new Set();
-    const live = new Set(rawPrRows().map((row) => row.key));
-    const ended = new Set<string>();
-    for (const row of prRows()) {
-      if (!live.has(row.key)) ended.add(row.key);
-    }
-    return ended;
-  });
-  const rawBgItems = createMemo(() => {
-    if (!props.thread) return [];
-    const items = withoutPrWatchWork(props.activity.bgItems(), rawPrRows());
-    return prWatch()?.hostState(hostIdFromKey(props.thread.id))
-      ? items
-      : items.filter((item) => !isPrWatchWork(item));
-  });
-  const bgResetKey = createMemo(() => joinResetKey(orderResetKey(), props.activity.bgKnown()));
-  const bgItems = createStableOrder({
-    items: rawBgItems,
-    key: (item) => item.id,
-    when: popoverFrozen,
-    resetKey: bgResetKey,
-    onAdd: "defer",
-    onRemove: "keep",
-  });
-  const endedBgIds = createMemo<ReadonlySet<string>>(() => {
-    if (!popoverFrozen()) return new Set();
-    const live = new Set(rawBgItems().map((item) => item.id));
-    const ended = new Set<string>();
-    for (const item of bgItems()) {
-      if (!live.has(item.id)) ended.add(item.id);
-    }
-    return ended;
   });
   const stopError = createMemo(() => (props.thread ? props.activity.stopError() : null));
 
@@ -464,26 +390,37 @@ export function RightSidebar(props: RightSidebarProps) {
     updateBlocked() ? t("rightSidebar.git.updateBlocked") : undefined,
   );
   const behindTone = createMemo(() => (updateBlocked() ? "warn" : undefined));
-  const hasSubagentTree = createOpenSnapshot(
-    () => Boolean(rawSubagentTree()?.hasTree),
-    stabilizeDynamic,
-    orderResetKey,
-  );
   const [completedOpen, setCompletedOpen] = createKeyedSignal(
     () => (completedEntries().length > 0 ? (threadId() ?? "") : null),
     () => false,
   );
   const completedListId = createUniqueId();
-  const sameHostAsSelected = (parentThreadId: string) =>
-    hostIdFromKey(parentThreadId) === hostIdFromKey(threadId());
   const hasSubscribedTo = createMemo(() => threadId() !== null && subscriptions().peers.length > 0);
   const hasBackground = createMemo(
-    () => bgItems().length > 0 || Boolean(stopError()) || prRows().length > 0,
+    () => background.items().length > 0 || Boolean(stopError()) || prs.items().length > 0,
   );
-  const onOpenSubagent = createMemo(() => props.onOpenSubagent);
-  const onOpenGit = createMemo(() => props.onOpenGit);
-  const onOpenFiles = createMemo(() => props.onOpenFiles);
-  const onOpenSetup = createMemo(() => props.onOpenSetup);
+  const actions = createMemo(() => props.actions);
+  const harnessRow = (
+    entry: Accessor<SubagentTreeModel["completedEntries"][number]>,
+    depth?: number,
+  ) => {
+    const rowDepth = createMemo(() => depth ?? entry().depth);
+    const sameHost = createMemo(
+      () => hostIdFromKey(entry().parentThreadId) === hostIdFromKey(threadId()),
+    );
+    const catalog = createMemo(() => (sameHost() ? subagentCatalog() : []));
+    const parentHarnesses = createMemo(() => (sameHost() ? subagentParentHarnesses() : undefined));
+    return (
+      <HarnessSubagentRow
+        subagent={entry().subagent}
+        parentThreadId={entry().parentThreadId}
+        depth={rowDepth()}
+        catalog={catalog()}
+        parentHarnessByAccountId={parentHarnesses()}
+        onOpen={actions().onOpenSubagent}
+      />
+    );
+  };
   const view = createMemo(() => props.view);
   const worktreeSetup = createMemo(() => props.worktreeSetup);
   const setupState = createMemo(() => (props.thread ? (worktreeSetup()?.state() ?? null) : null));
@@ -776,8 +713,7 @@ export function RightSidebar(props: RightSidebarProps) {
                   onClick={(e) => {
                     const path = info().rawCwd.trim();
                     if (!path) return;
-                    if (isKeyboardActivation(e)) onOpenFiles()(path, true);
-                    else onOpenFiles()(path);
+                    actions().onOpenFiles(path, null, isKeyboardActivation(e));
                   }}
                 />
               </Show>
@@ -817,7 +753,7 @@ export function RightSidebar(props: RightSidebarProps) {
                           }
                         }}
                         onClick={(e) => {
-                          onOpenSetup()?.(e.currentTarget, isKeyboardActivation(e));
+                          actions().onOpenSetup?.(e.currentTarget, isKeyboardActivation(e));
                         }}
                       >
                         <span class={styles.gitLead}>
@@ -982,7 +918,7 @@ export function RightSidebar(props: RightSidebarProps) {
                           class={styles.setupActionBtn}
                           data-worktree-setup-trigger=""
                           onClick={(e) => {
-                            onOpenSetup()?.(e.currentTarget, isKeyboardActivation(e));
+                            actions().onOpenSetup?.(e.currentTarget, isKeyboardActivation(e));
                           }}
                         >
                           {setup().status === "failed"
@@ -1113,9 +1049,7 @@ export function RightSidebar(props: RightSidebarProps) {
             }
             metaText={changesMetaText()}
             disabled={gitDisabled()}
-            onClick={(e) =>
-              isKeyboardActivation(e) ? onOpenGit()("changes", true) : onOpenGit()("changes")
-            }
+            onClick={(e) => actions().onOpenGit("changes", null, isKeyboardActivation(e))}
           />
           <NavRow
             icon={GitCommitHorizontal}
@@ -1124,9 +1058,7 @@ export function RightSidebar(props: RightSidebarProps) {
             meta={aheadText()}
             metaText={aheadText()}
             disabled={gitDisabled()}
-            onClick={(e) =>
-              isKeyboardActivation(e) ? onOpenGit()("commits", true) : onOpenGit()("commits")
-            }
+            onClick={(e) => actions().onOpenGit("commits", null, isKeyboardActivation(e))}
           />
           <ErrorBanner
             class={styles.notice}
@@ -1194,27 +1126,12 @@ export function RightSidebar(props: RightSidebarProps) {
                         active={t().isCurrent}
                         quiet={t().quiet}
                         hostLabel={t().hostLabel}
-                        onDirectSelect={props.onSelectThread}
-                        onPeek={props.onPeekThread}
+                        onDirectSelect={actions().onSelectThread}
+                        onPeek={actions().onPeekThread}
                       />
                     )}
                   </Match>
-                  <Match when={harnessEntry()}>
-                    {(h) => (
-                      <HarnessSubagentRow
-                        subagent={h().subagent}
-                        parentThreadId={h().parentThreadId}
-                        depth={h().depth}
-                        catalog={sameHostAsSelected(h().parentThreadId) ? subagentCatalog() : []}
-                        parentHarnessByAccountId={
-                          sameHostAsSelected(h().parentThreadId)
-                            ? subagentParentHarnesses()
-                            : undefined
-                        }
-                        onOpen={onOpenSubagent()}
-                      />
-                    )}
-                  </Match>
+                  <Match when={harnessEntry()}>{(h) => harnessRow(h)}</Match>
                 </Switch>
               );
             }}
@@ -1233,23 +1150,7 @@ export function RightSidebar(props: RightSidebarProps) {
               </BaseButton>
               <Disclosure id={completedListId} open={completedOpen()} class={styles.completedList}>
                 <Keyed each={completedEntries()} by={(entry) => entry.key}>
-                  {(entry) => {
-                    const sameHost = createMemo(() => sameHostAsSelected(entry().parentThreadId));
-                    const catalog = createMemo(() => (sameHost() ? subagentCatalog() : []));
-                    const parentHarnesses = createMemo(() =>
-                      sameHost() ? subagentParentHarnesses() : undefined,
-                    );
-                    return (
-                      <HarnessSubagentRow
-                        subagent={entry().subagent}
-                        parentThreadId={entry().parentThreadId}
-                        depth={1}
-                        catalog={catalog()}
-                        parentHarnessByAccountId={parentHarnesses()}
-                        onOpen={onOpenSubagent()}
-                      />
-                    );
-                  }}
+                  {(entry) => harnessRow(entry, 1)}
                 </Keyed>
               </Disclosure>
             </div>
@@ -1272,20 +1173,20 @@ export function RightSidebar(props: RightSidebarProps) {
           <SectionHeader>{t("rightSidebar.section.background")}</SectionHeader>
 
           <BackgroundRows
-            items={bgItems()}
-            onOpenHeartbeat={props.onOpenHeartbeat}
-            endedIds={endedBgIds()}
+            items={background.items()}
+            onOpenHeartbeat={actions().onOpenHeartbeat}
+            endedIds={background.settledKeys()}
             activity={props.activity}
             threadId={threadId()}
           />
 
-          <Show when={prRows().length > 0 && props.thread}>
+          <Show when={prs.items().length > 0 && props.thread}>
             {(shown) => (
               <Suspense>
                 <PrWatchBackgroundRows
                   threadKey={shown().id}
-                  rows={prRows()}
-                  endedKeys={endedPrKeys()}
+                  rows={prs.items()}
+                  endedKeys={prs.settledKeys()}
                 />
               </Suspense>
             )}
@@ -1293,17 +1194,12 @@ export function RightSidebar(props: RightSidebarProps) {
         </section>
       </Show>
 
-      <Show when={siblings().length > 0}>
+      <Show when={siblings.items().length > 0}>
         <section class={styles.section} aria-label={t("rightSidebar.section.sameWorktree")}>
           <SectionHeader>{t("rightSidebar.section.sameWorktree")}</SectionHeader>
 
-          <Keyed each={siblings()} by={(n) => n.thread.id}>
-            {(n) => (
-              <ThreadRow
-                node={n()}
-                disabled={stabilizeDynamic() && !liveSiblingIds().has(n().thread.id)}
-              />
-            )}
+          <Keyed each={siblings.items()} by={(n) => n.thread.id}>
+            {(n) => <ThreadRow node={n()} disabled={siblings.isSettled(n().thread.id)} />}
           </Keyed>
         </section>
       </Show>

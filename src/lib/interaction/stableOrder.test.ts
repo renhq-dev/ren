@@ -1,6 +1,6 @@
 import { createRoot, createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
-import { createOpenSnapshot, createStableOrder } from "./stableOrder";
+import { createFrozenSection, createOpenSnapshot, createStableOrder } from "./stableOrder";
 
 interface Row {
   id: string;
@@ -9,6 +9,42 @@ interface Row {
 }
 
 const row = (id: string, label: string, status = "idle"): Row => ({ id, label, status });
+
+describe("createFrozenSection", () => {
+  it("marks only retained removals, refreshes their projection and clears it on return or reset", () => {
+    createRoot((dispose) => {
+      const [live, setLive] = createSignal([row("a", "Alpha"), row("b", "Beta")]);
+      const [open, setOpen] = createSignal(true);
+      const [session, setSession] = createSignal(1);
+      const [final, setFinal] = createSignal("finished");
+      const section = createFrozenSection(
+        live,
+        (item) => item.id,
+        open,
+        session,
+        (item) => ({ ...item, status: final() }),
+      );
+
+      setLive([row("c", "New"), row("a", "Updated")]);
+      expect(section.items()).toEqual([row("a", "Updated"), row("b", "Beta", "finished")]);
+      expect(section.settledKeys()).toEqual(new Set(["b"]));
+      setFinal("failed");
+      expect(section.items()[1]?.status).toBe("failed");
+      setLive([row("b", "Returned")]);
+      expect(section.isSettled("b")).toBe(false);
+      expect(section.items()[1]).toEqual(row("b", "Returned"));
+      setSession(2);
+      expect(section.items()).toEqual([row("b", "Returned")]);
+      expect(section.settledKeys().size).toBe(0);
+      setLive([]);
+      expect(section.isSettled("b")).toBe(true);
+      setOpen(false);
+      expect(section.items()).toEqual([]);
+      expect(section.isSettled("b")).toBe(false);
+      dispose();
+    });
+  });
+});
 
 describe("createStableOrder", () => {
   it("pins key order while open, refreshes metadata in place, defers new items, and refreshes on reopen", () => {

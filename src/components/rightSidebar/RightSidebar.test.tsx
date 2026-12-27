@@ -1,6 +1,6 @@
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
 import { emptyInstructions, type AppliedOpen } from "@ren/protocol/ren/instructions";
-import { createSignal } from "solid-js";
+import { batch, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
@@ -28,7 +28,12 @@ import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import { isDisabled } from "../../lib/interaction/inputGuards";
 import { ACTIVITY_ROW_SELECTOR } from "./ActivityRows";
 import { RightSidebar } from "./RightSidebar";
-import { RightSidebarContent } from "./RightSidebarPanel";
+import { createStageSwitch, type StageSwitch } from "../../lib/timeline/stageSwitch";
+import {
+  InvokedSubagentContext,
+  invokedSubagentsForStage,
+} from "../../lib/threads/invokedSubagentContext";
+import { RightSidebarContent, RightSidebarPanel } from "./RightSidebarPanel";
 
 const thread = {
   id: "t1",
@@ -92,6 +97,8 @@ const baseActivity = {
   clearStopError: () => {},
 } as unknown as ThreadActivityStore;
 
+const sidebarActions = { onOpenSubagent: () => {}, onOpenGit: () => {}, onOpenFiles: () => {} };
+
 let host: HTMLDivElement;
 let dispose: (() => void) | undefined;
 
@@ -130,7 +137,7 @@ function mount(
     onSelectThread?: (id: string, handOff?: boolean) => void;
     onPeekThread?: (id: string) => void;
     onAct?: (action: string) => void;
-    onOpenHeartbeat?: Parameters<typeof RightSidebar>[0]["onOpenHeartbeat"];
+    onOpenHeartbeat?: Parameters<typeof RightSidebar>[0]["actions"]["onOpenHeartbeat"];
     onOpenSetup?: (returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   } = {},
 ) {
@@ -164,13 +171,15 @@ function mount(
       }
       worktreeBase={opts.worktreeBase ?? null}
       draftTarget={opts.draftTarget ?? null}
-      onOpenSubagent={(id) => opts.onAct?.(id)}
-      onSelectThread={opts.onSelectThread}
-      onPeekThread={opts.onPeekThread}
-      onOpenGit={(tab) => opts.onAct?.(tab)}
-      onOpenFiles={(path) => opts.onAct?.(path)}
-      onOpenHeartbeat={opts.onOpenHeartbeat}
-      onOpenSetup={opts.onOpenSetup}
+      actions={{
+        onOpenSubagent: (id) => opts.onAct?.(id),
+        onSelectThread: opts.onSelectThread,
+        onPeekThread: opts.onPeekThread,
+        onOpenGit: (tab) => opts.onAct?.(tab),
+        onOpenFiles: (path) => opts.onAct?.(path),
+        onOpenHeartbeat: opts.onOpenHeartbeat,
+        onOpenSetup: opts.onOpenSetup,
+      }}
     />
   );
   const withInstructions = () =>
@@ -198,6 +207,123 @@ function mount(
 const section = (label: string) => host.querySelector(`section[aria-label="${label}"]`);
 
 describe("RightSidebar", () => {
+  it("keeps both subagent sections on the presented host during a held switch and passes the docked row as the keyboard return target", () => {
+    const [selectedId, select] = createSignal("srv_a:t1");
+    let stage: StageSwitch;
+    const onOpenSubagent = vi.fn();
+    const scope = (id: () => string) => {
+      const provider = () => (id() === "srv_a:t1" ? "claude" : "codex");
+      return {
+        catalog: () => [
+          {
+            provider: provider(),
+            label: provider(),
+            modes: [],
+            models: [{ id: "custom", label: provider() + " model", thinkingOptions: [] }],
+          },
+        ],
+        alternateAccounts: () => [{ id: "shared", label: "Shared", parentHarnessId: provider() }],
+      };
+    };
+    function Scene() {
+      stage = createStageSwitch({
+        selectedId,
+        newThreadOpen: () => false,
+        isPending: () => false,
+        sentThreadId: () => null,
+        hasBooted: () => true,
+        reachable: () => true,
+        settled: () => false,
+      });
+      const presentedId = () => stage.presented().threadId!;
+      const actions = { ...sidebarActions, onOpenSubagent };
+      const app = {
+        presentedId,
+        peek: { threadId: () => null },
+        harnessSubagents: { forThread: () => [] },
+        threadScope: scope(selectedId),
+        presentedScope: scope(presentedId),
+        rightSidebarActions: actions,
+      };
+      const invoked = invokedSubagentsForStage(app);
+      const entry = (status: string, parentThreadId = presentedId()) => ({
+        kind: "harness" as const,
+        key: parentThreadId + status,
+        depth: 1,
+        parentThreadId,
+        subagent: { ...sub(status), provider: "shared", model: "custom" },
+      });
+      const activity = {
+        ...baseActivity,
+        subagentTree: () => ({
+          rootId: presentedId(),
+          rootTitle: "Parent",
+          hasTree: true,
+          activeCount: 2,
+          needsInput: false,
+          activeEntries: [entry("running"), entry("running", "srv_c:other")],
+          completedEntries: [entry("completed")],
+        }),
+      };
+      return (
+        <InvokedSubagentContext.Provider value={invoked}>
+          <RightSidebarPanel
+            thread={{ ...thread, id: presentedId() }}
+            rightSidebar={{
+              host: () => null,
+              remote: () => true,
+              draft: () => null,
+              draftTarget: () => null,
+              view: {
+                location: () => baseLoc,
+                isGit: () => true,
+                baseRef: () => null,
+                changes: () => ({ kind: "clean" }),
+                error: () => null,
+                retry: () => {},
+              },
+              activity,
+            }}
+            held={stage.holding()}
+            sameWorktreeThreads={[]}
+            showEmpty={false}
+            glide={undefined}
+            actions={actions}
+            onClick={() => {}}
+          />
+        </InvokedSubagentContext.Provider>
+      );
+    }
+    dispose = render(() => <Scene />, host);
+    const expand = () =>
+      section("Subagent tree")!
+        .querySelector<HTMLButtonElement>("button[aria-expanded=false]")!
+        .click();
+    const rows = () => [...host.querySelectorAll<HTMLButtonElement>("[data-subagent-row]")];
+    const labels = () => rows().map((row) => row.textContent);
+    expand();
+    const first = labels();
+    expect(first).toEqual([
+      "Subagent runningclaude model",
+      "Subagent runningcustom",
+      "Subagent completedclaude model",
+    ]);
+    select("srv_b:t2");
+    expect(stage!.holding()).toBe(true);
+    expect(labels()).toEqual(first);
+    stage!.gate.commit("srv_b:t2");
+    expand();
+    expect(labels()).toEqual([
+      "Subagent runningcodex model",
+      "Subagent runningcustom",
+      "Subagent completedcodex model",
+    ]);
+    const completed = rows()[2];
+    completed.focus();
+    completed.click();
+    expect(onOpenSubagent).toHaveBeenCalledWith("completed", completed, true, "srv_b:t2");
+  });
+
   it("opens a live heartbeat independently of Stop and retires both actions in a frozen list", () => {
     const startedAt = new Date(Date.now() - 42 * 60_000).toISOString();
     const item = {
@@ -711,11 +837,9 @@ describe("RightSidebar", () => {
           thread={currentThread()}
           rightSidebar={rightSidebar}
           held={false}
-          newThreadOpen={newThreadOpen()}
+          showEmpty={newThreadOpen()}
           sameWorktreeThreads={[]}
-          onOpenSubagent={() => {}}
-          onOpenGit={() => {}}
-          onOpenFiles={() => {}}
+          actions={sidebarActions}
         />
       ),
       host,
@@ -1049,13 +1173,12 @@ describe("RightSidebar", () => {
         canStop: true,
       },
     ]);
-    const [prRows, setPrRows] = createSignal<readonly PrWatchRow[]>([
-      makePr(4, "Checks running"),
-      makePr(9, "In review"),
-    ]);
+    const [prRows, setPrRows] = createSignal<readonly PrWatchRow[]>([]);
+    const [loaded, setLoaded] = createSignal(false);
+    const [current, setCurrent] = createSignal(thread);
     const [freezeReset, setFreezeReset] = createSignal(1);
     const prWatchStore = {
-      hostState: () => ({ loaded: true }),
+      hostState: () => (loaded() ? { loaded: true } : null),
       watchedPrs: () => prRows(),
       stop: vi.fn(async () => {}),
     } as unknown as PrWatchStore;
@@ -1065,6 +1188,7 @@ describe("RightSidebar", () => {
       freezeResetKey: freezeReset,
       sameWorktreeThreads: siblings,
       prWatch: prWatchStore,
+      thread: current,
       activity: { bgItems },
     });
 
@@ -1074,11 +1198,16 @@ describe("RightSidebar", () => {
       [...section("Background")!.querySelectorAll("[data-pr-watch-row]")].map((el) =>
         el.getAttribute("data-pr-watch-row"),
       );
+    expect(bgLabels()).toEqual([]);
+    setBgItems((prev) => [must(prev[1], "second bg item")]);
+    batch(() => {
+      setPrRows([makePr(4, "Checks running"), makePr(9, "In review")]);
+      setLoaded(true);
+    });
     await vi.waitFor(() => expect(bgLabels()).toEqual(["acme/ren#4", "acme/ren#9"]));
     expect(siblingLabels()).toEqual(["Alpha", "Beta"]);
 
     setSiblings([makeNode("sib-b", "Beta", "working"), makeNode("sib-a", "Alpha", "idle")]);
-    setBgItems((prev) => [must(prev[1], "second bg item")]);
     setPrRows([makePr(9, "Ready"), makePr(4, "test failed")]);
 
     expect(siblingLabels()).toEqual(["Alpha", "Betaworking"]);
@@ -1091,6 +1220,14 @@ describe("RightSidebar", () => {
     setFreezeReset(2);
     expect(siblingLabels()).toEqual(["Betaworking", "Alpha"]);
     expect(bgLabels()).toEqual(["acme/ren#9", "acme/ren#4"]);
+    batch(() => {
+      setCurrent({ ...thread, id: "another" });
+      setSiblings([]);
+      setPrRows([]);
+      setBgItems([]);
+    });
+    expect(section("Same worktree")).toBeNull();
+    expect(section("Background")).toBeNull();
   });
 
   it("pauses Same worktree and Subagent tree reorders while docked panel is hovered or focused, updating status in place and applying on leave", () => {
@@ -1407,13 +1544,10 @@ describe("RightSidebar", () => {
           thread={null}
           rightSidebar={rightSidebar}
           held={false}
-          newThreadOpen
           docked
           showEmpty={showEmpty()}
           sameWorktreeThreads={[]}
-          onOpenSubagent={() => {}}
-          onOpenGit={() => {}}
-          onOpenFiles={() => {}}
+          actions={sidebarActions}
         />
       ),
       host,

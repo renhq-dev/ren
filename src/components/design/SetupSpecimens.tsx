@@ -599,17 +599,18 @@ function WorktreeSetupSpecimens() {
                   worktreeSetup={entry.setup}
                   sameWorktreeThreads={[]}
                   docked
-                  onOpenSubagent={() => {}}
-                  onOpenGit={() => {}}
-                  onOpenFiles={() => {}}
-                  onOpenSetup={(opener, byKeyboard) =>
-                    setDialogTarget({
-                      setup: entry.setup,
-                      name: entry.name,
-                      opener: opener ?? null,
-                      byKeyboard: Boolean(byKeyboard),
-                    })
-                  }
+                  actions={{
+                    onOpenSubagent: () => {},
+                    onOpenGit: () => {},
+                    onOpenFiles: () => {},
+                    onOpenSetup: (opener, byKeyboard) =>
+                      setDialogTarget({
+                        setup: entry.setup,
+                        name: entry.name,
+                        opener: opener ?? null,
+                        byKeyboard: Boolean(byKeyboard),
+                      }),
+                  }}
                 />
               </div>
             </div>

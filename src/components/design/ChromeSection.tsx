@@ -102,6 +102,12 @@ import s from "./Specimen.module.css";
 import appStyles from "../../App.module.css";
 import styles from "./ChromeSection.module.css";
 
+const SPECIMEN_SIDEBAR_ACTIONS = {
+  onOpenSubagent: () => {},
+  onOpenGit: () => {},
+  onOpenFiles: () => {},
+};
+
 const RIGHT_SIDEBAR_MODES = [
   { id: "thread", label: "Thread" },
   { id: "remote", label: "Remote" },
@@ -578,9 +584,7 @@ function ThreadHeaderSpecimen() {
                               sameWorktreeThreads={[]}
                               docked={false}
                               onToggle={togglePanes}
-                              onOpenSubagent={() => {}}
-                              onOpenGit={() => {}}
-                              onOpenFiles={() => {}}
+                              actions={SPECIMEN_SIDEBAR_ACTIONS}
                             />
                           </div>
                         }
@@ -599,9 +603,7 @@ function ThreadHeaderSpecimen() {
                             sameWorktreeThreads={[]}
                             docked={false}
                             onToggle={togglePanes}
-                            onOpenSubagent={() => {}}
-                            onOpenGit={() => {}}
-                            onOpenFiles={() => {}}
+                            actions={SPECIMEN_SIDEBAR_ACTIONS}
                           />
                         </div>
                       </Show>
@@ -637,9 +639,7 @@ function ThreadHeaderSpecimen() {
                 sameWorktreeThreads={[]}
                 docked
                 onToggle={togglePanes}
-                onOpenSubagent={() => {}}
-                onOpenGit={() => {}}
-                onOpenFiles={() => {}}
+                actions={SPECIMEN_SIDEBAR_ACTIONS}
               />
             </div>
           </Show>
@@ -1272,9 +1272,7 @@ function RightSidebarSpecimen() {
               sameWorktreeThreads={SPECIMEN_SAME_WORKTREE_THREADS}
               docked
               onToggle={() => {}}
-              onOpenSubagent={() => {}}
-              onOpenGit={() => {}}
-              onOpenFiles={() => {}}
+              actions={SPECIMEN_SIDEBAR_ACTIONS}
             />
           </div>
           <Show
@@ -1299,11 +1297,11 @@ function RightSidebarSpecimen() {
                     activity={activity}
                     sameWorktreeThreads={SPECIMEN_SAME_WORKTREE_THREADS}
                     docked
-                    onOpenSubagent={() => {}}
-                    onSelectThread={(id) => setSelectedTreeId(id)}
-                    onPeekThread={() => {}}
-                    onOpenGit={() => {}}
-                    onOpenFiles={() => {}}
+                    actions={{
+                      ...SPECIMEN_SIDEBAR_ACTIONS,
+                      onSelectThread: (id) => setSelectedTreeId(id),
+                      onPeekThread: () => {},
+                    }}
                   />
                 </InvokedSubagentContext.Provider>
               </PrWatchContext.Provider>

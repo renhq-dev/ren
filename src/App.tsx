@@ -101,7 +101,7 @@ import { guardFileDrops } from "./lib/composer/fileDrop";
 import { PrWatchContext } from "./lib/prWatch/prWatchContext";
 import {
   InvokedSubagentContext,
-  type InvokedSubagents,
+  invokedSubagentsForStage,
 } from "./lib/threads/invokedSubagentContext";
 import type { PrWatchStore } from "./lib/prWatch/prWatchStore";
 import styles from "./App.module.css";
@@ -847,17 +847,6 @@ export default function App() {
     reloadThread: threadRefresh.reload,
   });
 
-  const invokedSubagents: InvokedSubagents = {
-    forThread: (threadId) =>
-      threadId === presentedId() || threadId === peek.threadId()
-        ? harnessSubagents.forThread(threadId)
-        : [],
-    open: (subagentId, returnFocusEl, byKeyboard, parentThreadId) =>
-      openUnifiedSubagent(subagentId, returnFocusEl, byKeyboard, parentThreadId),
-    catalog: () => threadScope.catalog(),
-    alternateAccounts: () => threadScope.alternateAccounts(),
-  };
-
   const skipToMain = (e: MouseEvent) => {
     e.preventDefault();
     if (layout.isMobile() && layout.mobileLeftSidebarOpen()) {
@@ -939,16 +928,23 @@ export default function App() {
     threadActions: threadActions.handlers,
     setDiverged,
     onReadyTimelineChange: setReadyTimelineThreadId,
-    onOpenSubagent: openUnifiedSubagent,
-    onSelectThread: selectSubagentThread,
-    onOpenFiles: openFiles,
-    onOpenSetup: overlays.openWorktreeSetup,
+    rightSidebarActions: {
+      onOpenSubagent: openUnifiedSubagent,
+      onSelectThread: selectSubagentThread,
+      onPeekThread: peek.peek,
+      onOpenGit: locationGit.openGit,
+      onOpenFiles: openFiles,
+      onOpenHeartbeat: overlays.openHeartbeat,
+      onOpenSetup: overlays.openWorktreeSetup,
+    },
     onOpenTerminals: openTerminals,
     onMainClick,
     onDialogClick,
     summarizeThread: threadLinks.summarizeThread,
     onOpenPeekedThread: threadLinks.openThread,
   };
+
+  const invokedSubagents = invokedSubagentsForStage(appContext);
 
   return (
     <PrimaryHostContext.Provider value={primaryHostId}>
@@ -969,13 +965,7 @@ export default function App() {
                     navigation={navigation}
                     rightSidebar={rightSidebar}
                     held={stage.holding()}
-                    onOpenSubagent={openUnifiedSubagent}
-                    onSelectThread={selectSubagentThread}
-                    onPeekThread={peek.peek}
-                    onOpenGit={locationGit.openGit}
-                    onOpenFiles={openFiles}
-                    onOpenHeartbeat={overlays.openHeartbeat}
-                    onOpenSetup={overlays.openWorktreeSetup}
+                    actions={appContext.rightSidebarActions}
                     newThreadOpen={draftPresented()}
                     hasDraft={newThread.hasContent()}
                     hasRightSidebarContent={hasRightSidebarContent()}
@@ -1065,15 +1055,9 @@ export default function App() {
                       thread={presentedReadyThread()}
                       rightSidebar={rightSidebar}
                       held={stage.holding()}
-                      newThreadOpen={draftPresented()}
+                      showEmpty={draftPresented()}
                       sameWorktreeThreads={sameWorktreeThreads()}
-                      onOpenSubagent={openUnifiedSubagent}
-                      onSelectThread={selectSubagentThread}
-                      onPeekThread={peek.peek}
-                      onOpenFiles={(path, byKeyboard) => openFiles(path, null, byKeyboard)}
-                      onOpenGit={(tab, byKeyboard) => locationGit.openGit(tab, null, byKeyboard)}
-                      onOpenHeartbeat={overlays.openHeartbeat}
-                      onOpenSetup={overlays.openWorktreeSetup}
+                      actions={appContext.rightSidebarActions}
                       glide={
                         layout.rightSidebarGliding()
                           ? layout.rightSidebarSlot()

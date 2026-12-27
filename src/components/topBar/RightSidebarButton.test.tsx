@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createEffect, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -97,6 +97,8 @@ const activity = {
   clearStopError: () => {},
 } as unknown as ThreadActivityStore;
 
+const sidebarActions = { onOpenSubagent: () => {}, onOpenGit: () => {}, onOpenFiles: () => {} };
+
 let host: HTMLDivElement;
 let dispose: (() => void) | undefined;
 
@@ -143,9 +145,7 @@ const mount = (
         sameWorktreeThreads={[]}
         docked={extra.docked}
         onToggle={extra.onToggle}
-        onOpenSubagent={() => {}}
-        onOpenGit={() => {}}
-        onOpenFiles={() => {}}
+        actions={sidebarActions}
       />
     ),
     host,
@@ -218,9 +218,7 @@ describe("RightSidebarButton", () => {
           }}
           held={false}
           sameWorktreeThreads={[]}
-          onOpenSubagent={() => {}}
-          onOpenGit={() => {}}
-          onOpenFiles={() => {}}
+          actions={sidebarActions}
         />
       ),
       host,
@@ -232,6 +230,75 @@ describe("RightSidebarButton", () => {
     expect(lastPopover.props?.returnFocus?.()).toBe(
       host.querySelector<HTMLButtonElement>("[data-mock-trigger]"),
     );
+  });
+
+  it("keeps missing heartbeat actions inert and batches keyboard handoff to the trigger with close", () => {
+    const [enabled, setEnabled] = createSignal(false);
+    const [open, setOpen] = createSignal(true);
+    const [origin, setOrigin] = createSignal<HTMLElement | null>(null);
+    const transitions: boolean[] = [];
+    const onOpenHeartbeat = vi.fn((_target, el) => setOrigin(el));
+    const actions = {
+      ...sidebarActions,
+      get onOpenHeartbeat() {
+        return enabled() ? onOpenHeartbeat : undefined;
+      },
+    };
+    dispose = render(() => {
+      createEffect(() => {
+        if (origin()) transitions.push(open());
+      });
+      return (
+        <RightSidebarButton
+          layout={
+            {
+              barPopover: () => (open() ? "rightSidebar" : null),
+              barPopoverByKeyboard: () => true,
+              barPopoverReturnFocus: () => null,
+              barPopoverMotion: () => "none",
+              setBarPopoverOpen: (_name: string, next: boolean) => setOpen(next),
+            } as unknown as ShellLayout
+          }
+          thread={{ id: "t1" } as RenAgent}
+          rightSidebar={{
+            host: () => null,
+            remote: () => false,
+            draft: () => null,
+            draftTarget: () => null,
+            view,
+            activity: {
+              ...activity,
+              bgItems: () => [
+                {
+                  id: "heartbeat:h1",
+                  kind: "heartbeat",
+                  description: "Watch CI",
+                  startedAt: new Date().toISOString(),
+                  canStop: false,
+                },
+              ],
+            },
+          }}
+          held={false}
+          sameWorktreeThreads={[]}
+          actions={actions}
+        />
+      );
+    }, host);
+    const background = host.querySelector('section[aria-label="Background"]')!;
+    expect(background.querySelector("button")).toBeNull();
+    setEnabled(true);
+    const row = background.querySelector("button")!;
+    row.focus();
+    row.click();
+    expect(onOpenHeartbeat).toHaveBeenCalledWith(
+      expect.objectContaining({ scheduleId: "h1" }),
+      host.querySelector("[data-mock-trigger]"),
+      true,
+    );
+    expect(transitions).toEqual([false]);
+    setEnabled(false);
+    expect(background.querySelector("button")).toBeNull();
   });
 
   it("shows LiveDot for collapsed active subagents, AlertGlyph for needs-input, and hides badges when expanded", () => {
@@ -282,9 +349,7 @@ describe("RightSidebarButton", () => {
           sameWorktreeThreads={[]}
           docked={docked()}
           onToggle={() => {}}
-          onOpenSubagent={() => {}}
-          onOpenGit={() => {}}
-          onOpenFiles={() => {}}
+          actions={sidebarActions}
         />
       ),
       host,

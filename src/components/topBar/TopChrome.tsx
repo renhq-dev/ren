@@ -107,14 +107,7 @@ export function TopChrome(props: TopChromeProps) {
           layout={layout}
           rightSidebar={rightSidebar}
           held={props.held}
-          newThreadOpen={props.newThreadOpen}
-          onOpenSubagent={props.onOpenSubagent}
-          onSelectThread={props.onSelectThread}
-          onPeekThread={props.onPeekThread}
-          onOpenGit={props.onOpenGit}
-          onOpenFiles={props.onOpenFiles}
-          onOpenHeartbeat={props.onOpenHeartbeat}
-          onOpenSetup={props.onOpenSetup}
+          actions={props.actions}
           thread={props.thread}
           sameWorktreeThreads={props.sameWorktreeThreads}
           docked={layout.rightSidebarSlot()}

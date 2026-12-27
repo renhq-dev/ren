@@ -8,7 +8,6 @@ import {
   Show,
   Suspense,
   useContext,
-  type Accessor,
 } from "solid-js";
 import SquareTerminal from "lucide-solid/icons/square-terminal";
 import {
@@ -38,7 +37,7 @@ import {
   MENU_ITEMS,
   TOOLBAR_ITEMS,
 } from "../../lib/interaction/rovingFocus";
-import { createOpenSnapshot, createStableOrder } from "../../lib/interaction/stableOrder";
+import { createFrozenSection, createOpenSnapshot } from "../../lib/interaction/stableOrder";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { threadLinkIntent } from "../../lib/threads/threadLinks";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
@@ -79,40 +78,6 @@ function conciseCommandTooltip(cmd: RunningTurnCommand): string | undefined {
   const short = cmd.command.trim();
   if (short && !short.includes("\n") && short.length <= MAX_CONCISE_COMMAND_TOOLTIP) return short;
   return undefined;
-}
-
-function createFrozenSection<T>(
-  live: Accessor<readonly T[]>,
-  key: (item: T) => string,
-  when: Accessor<boolean>,
-  resetKey: Accessor<string | null>,
-  settle?: (item: T) => T,
-) {
-  const liveKeys = createMemo(() => new Set(live().map(key)));
-  const pinned = createStableOrder({
-    items: live,
-    key,
-    when,
-    resetKey,
-    onAdd: "defer",
-    onRemove: "keep",
-  });
-  const items = createMemo(() => {
-    if (!settle) return pinned();
-    const current = liveKeys();
-    return pinned().map((item) => (!when() || current.has(key(item)) ? item : settle(item)));
-  });
-  const isSettled = (itemKey: string) => when() && !liveKeys().has(itemKey);
-  const settledKeys = createMemo(() => {
-    if (!when()) return new Set<string>();
-    const current = liveKeys();
-    return new Set(
-      pinned()
-        .filter((item) => !current.has(key(item)))
-        .map(key),
-    );
-  });
-  return { live, items, isSettled, settledKeys };
 }
 
 interface WaitingMenuProps {

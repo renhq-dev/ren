@@ -1,4 +1,3 @@
-import type { OpenHeartbeat } from "../../lib/threads/heartbeatDialog";
 import { batch, createMemo } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import PanelRight from "lucide-solid/icons/panel-right";
@@ -7,7 +6,7 @@ import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import type { RightSidebarState } from "../../lib/threads/stageDetails";
-import type { GitTab } from "../../lib/git/locationDiff";
+import type { RightSidebarActions } from "../rightSidebar/RightSidebar";
 import rows from "../ui/MenuRows.module.css";
 import { IconBadge } from "../ui/IconBadge";
 import { LiveDot } from "../ui/LiveDot";
@@ -21,22 +20,10 @@ export interface RightSidebarButtonProps {
   thread: RenAgent | null;
   rightSidebar: RightSidebarState;
   held: boolean;
-  newThreadOpen?: boolean;
   sameWorktreeThreads: readonly SidebarNode[];
   onToggle?: ((e: MouseEvent) => void) | undefined;
   docked?: boolean | undefined;
-  onOpenSubagent: (
-    subagentId: string,
-    returnFocusEl?: HTMLElement | null,
-    byKeyboard?: boolean,
-    parentThreadId?: string,
-  ) => void;
-  onSelectThread?: ((threadId: string, handOff?: boolean) => void) | undefined;
-  onPeekThread?: ((threadId: string) => void) | undefined;
-  onOpenGit: (tab: GitTab, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
-  onOpenFiles: (path: string, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
-  onOpenHeartbeat?: OpenHeartbeat | undefined;
-  onOpenSetup?: ((returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void) | undefined;
+  actions: RightSidebarActions;
 }
 
 const POPOVER_INITIAL_FOCUS = [FIRST_MENU_ITEM, '[role="dialog"][tabindex="-1"]'] as const;
@@ -111,8 +98,40 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
     const kind = badgeKind();
     return kind === "subagent_needs_input" || kind === "setup_failed" || kind === "setup_blocked";
   });
-  const openHeartbeat = createMemo(() => props.onOpenHeartbeat);
-  const closePopover = () => props.layout.setBarPopoverOpen("rightSidebar", false);
+  const actions = createMemo<RightSidebarActions>(() => {
+    const {
+      onOpenSubagent,
+      onSelectThread,
+      onPeekThread,
+      onOpenGit,
+      onOpenFiles,
+      onOpenHeartbeat,
+      onOpenSetup,
+    } = props.actions;
+    const layout = props.layout;
+    const run = (action: () => void) =>
+      batch(() => {
+        action();
+        layout.setBarPopoverOpen("rightSidebar", false);
+      });
+    return {
+      onOpenSubagent: (id, _row, byKeyboard, parentId) =>
+        run(() => onOpenSubagent(id, triggerEl ?? null, byKeyboard, parentId)),
+      onSelectThread: onSelectThread && ((id, handOff) => run(() => onSelectThread(id, handOff))),
+      onPeekThread: onPeekThread && ((id) => run(() => onPeekThread(id))),
+      onOpenGit: (tab, _row, byKeyboard) =>
+        run(() => onOpenGit(tab, triggerEl ?? null, byKeyboard)),
+      onOpenFiles: (path, _row, byKeyboard) =>
+        run(() => onOpenFiles(path, triggerEl ?? null, byKeyboard)),
+      onOpenHeartbeat:
+        onOpenHeartbeat &&
+        ((target, _row, byKeyboard) =>
+          run(() => onOpenHeartbeat(target, triggerEl ?? null, byKeyboard))),
+      onOpenSetup:
+        onOpenSetup &&
+        ((_row, byKeyboard) => run(() => onOpenSetup(triggerEl ?? null, byKeyboard))),
+    };
+  });
   const openedByKeyboard = createMemo(() => props.layout.barPopoverByKeyboard());
   const initialFocus = createMemo(() => (openedByKeyboard() ? POPOVER_INITIAL_FOCUS : undefined));
   const returnFocus = () => {
@@ -160,65 +179,11 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
         thread={props.thread}
         rightSidebar={props.rightSidebar}
         held={props.held}
-        newThreadOpen={props.newThreadOpen}
         sameWorktreeThreads={props.sameWorktreeThreads}
         showEmpty={false}
         freezeOrder
         freezeResetKey={openState().session}
-        onOpenSubagent={(id, _row, byKeyboard, parentThreadId) =>
-          batch(() => {
-            if (byKeyboard) props.onOpenSubagent(id, triggerEl ?? null, true, parentThreadId);
-            else props.onOpenSubagent(id, triggerEl ?? null, false, parentThreadId);
-            closePopover();
-          })
-        }
-        onSelectThread={
-          props.onSelectThread
-            ? (id, handOff) =>
-                batch(() => {
-                  props.onSelectThread?.(id, handOff);
-                  closePopover();
-                })
-            : undefined
-        }
-        onPeekThread={
-          props.onPeekThread
-            ? (id) =>
-                batch(() => {
-                  props.onPeekThread?.(id);
-                  closePopover();
-                })
-            : undefined
-        }
-        onOpenGit={(git, byKeyboard) =>
-          batch(() => {
-            if (byKeyboard) props.onOpenGit(git, triggerEl ?? null, true);
-            else props.onOpenGit(git, triggerEl ?? null);
-            closePopover();
-          })
-        }
-        onOpenFiles={(path, byKeyboard) =>
-          batch(() => {
-            if (byKeyboard) props.onOpenFiles(path, triggerEl ?? null, true);
-            else props.onOpenFiles(path, triggerEl ?? null);
-            closePopover();
-          })
-        }
-        onOpenHeartbeat={
-          openHeartbeat() &&
-          ((target, _row, byKeyboard) =>
-            batch(() => {
-              openHeartbeat()?.(target, triggerEl ?? null, byKeyboard);
-              closePopover();
-            }))
-        }
-        onOpenSetup={(_row, byKeyboard) =>
-          batch(() => {
-            if (byKeyboard) props.onOpenSetup?.(triggerEl ?? null, true);
-            else props.onOpenSetup?.(triggerEl ?? null, false);
-            closePopover();
-          })
-        }
+        actions={actions()}
       />
     </TopBarPopover>
   );

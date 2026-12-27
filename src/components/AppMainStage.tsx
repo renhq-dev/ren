@@ -288,7 +288,7 @@ export function AppMainStage(props: AppMainStageProps) {
     peek: (threadId, byKeyboard, returnFocusEl) =>
       app.peek.peek(threadId, byKeyboard, returnFocusEl),
     openSubagent: (subagentId, returnFocusEl, byKeyboard) =>
-      app.onOpenSubagent(subagentId, returnFocusEl, byKeyboard),
+      app.rightSidebarActions.onOpenSubagent(subagentId, returnFocusEl, byKeyboard),
   };
 
   const presentedHarnessScope: HarnessScope = {
@@ -366,13 +366,7 @@ export function AppMainStage(props: AppMainStageProps) {
                 rightSidebar={app.rightSidebar}
                 held={app.stage.holding()}
                 afterSwitch={app.stage.afterSwitch}
-                onOpenSubagent={app.onOpenSubagent}
-                onSelectThread={app.onSelectThread}
-                onPeekThread={app.peek.peek}
-                onOpenGit={app.locationGit.openGit}
-                onOpenFiles={app.onOpenFiles}
-                onOpenHeartbeat={app.overlays.openHeartbeat}
-                onOpenSetup={app.onOpenSetup}
+                actions={app.rightSidebarActions}
                 newThreadOpen={app.draftPresented()}
                 hasDraft={app.newThread.hasContent()}
                 hasRightSidebarContent={app.hasRightSidebarContent()}

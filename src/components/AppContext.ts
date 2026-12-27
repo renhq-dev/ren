@@ -34,6 +34,7 @@ import type { ThreadLookup, ThreadPeek } from "../lib/threads/threadPeek";
 import type { StageSwitch } from "../lib/timeline/stageSwitch";
 import type { ApiKeyStore } from "../lib/usage/apiKeyStore";
 import type { createUsageStore } from "../lib/usage/usageStore";
+import type { RightSidebarActions } from "./rightSidebar/RightSidebar";
 import type { ThreadPeekSummary } from "./thread/ThreadPeekDialog";
 import type { createOutOfQuotaTail } from "./timeline/OutOfQuotaTail";
 
@@ -101,15 +102,7 @@ export interface AppContextValue {
   threadActions: ReturnType<typeof createThreadActionHandlers>["handlers"];
   setDiverged: (threadId: string, diverged: boolean) => void;
   onReadyTimelineChange: (id: string | null) => void;
-  onOpenSubagent: (
-    subagentId: string,
-    returnFocusEl?: HTMLElement | null,
-    byKeyboard?: boolean,
-    parentThreadId?: string,
-  ) => void;
-  onSelectThread: (threadId: string, handOff?: boolean) => void;
-  onOpenFiles: (path: string, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
-  onOpenSetup: (returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
+  rightSidebarActions: RightSidebarActions;
   onOpenTerminals: (returnFocusEl: HTMLElement, byKeyboard?: boolean) => void;
   onMainClick: (e: MouseEvent) => void;
   onDialogClick: (e: MouseEvent) => void;
