@@ -2008,6 +2008,19 @@ describe("stale cached thread switch", () => {
     ]);
   });
 
+  it("changes the prompt connection key when the same client reconnects", async () => {
+    const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+    const t = mount(nextThread(), { connState });
+    await loadInitial(t, users(100, 119), { hasOlder: true });
+    const source = () => t.session.promptSource(t.session.items());
+    const before = source();
+    setConnState("reconnecting");
+    expect(source().client).toBeNull();
+    setConnState("connected");
+    expect(source().client).toBe(before.client);
+    expect(source().connection).not.toBe(before.connection);
+  });
+
   it("keeps a reader in place when a second drop fails the catch-up after a reconnect", async () => {
     const [connState, setConnState] = createSignal<DaemonConnState>("connected");
     const t = mount(nextThread(), { connState });

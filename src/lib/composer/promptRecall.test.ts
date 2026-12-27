@@ -1,3 +1,4 @@
+import { DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { describe, expect, it, vi } from "vitest";
 import {
   collectSentPrompts,
@@ -127,7 +128,7 @@ describe("prompt history", () => {
     version: "ep:10",
     items: [{ key: "ten", type: "user_message", text: "recent", seqStart: 10 }],
     beforeSeq: 10,
-    connection: 1,
+    connection: "1:0",
     client: { fetchAgentPrompts: vi.fn() },
   });
 
@@ -196,15 +197,42 @@ describe("prompt history", () => {
     const source = local();
     let online = false;
     const read = createPromptHistory(() => ({ ...source, client: online ? source.client : null }));
-    const fetch = source.client.fetchAgentPrompts.mockRejectedValue(new Error("Unsupported"));
+    const fetch = source.client.fetchAgentPrompts
+      .mockRejectedValueOnce(
+        new DaemonRpcError({ requestId: "r", error: "Unknown request", code: "unknown_schema" }),
+      )
+      .mockResolvedValueOnce({
+        epoch: "ep",
+        prompts: [{ seqStart: 1, text: "older" }],
+        hasOlder: false,
+        nextBeforeSeq: null,
+      });
     expect(read("one", 0)?.prompts).toEqual(["recent"]);
     expect(fetch).not.toHaveBeenCalled();
     online = true;
     expect(await read("one", 1)?.pending).toBe(false);
     expect(read("two", 1)?.pending).toBeNull();
     expect(fetch).toHaveBeenCalledTimes(1);
-    source.connection++;
-    expect(await read("one", 1)?.pending).toBe(false);
-    expect(fetch).toHaveBeenCalledTimes(2);
+    source.connection = "1:1";
+    expect(await read("one", 1)?.pending).toBe(true);
+    expect(read("one", 1)?.prompts.at(-1)).toBe("older");
+  });
+
+  it("keeps healthy threads available after a thread error or timeout", async () => {
+    const source = local();
+    const read = createPromptHistory(() => source);
+    source.client.fetchAgentPrompts
+      .mockRejectedValueOnce(new Error("Unknown agent"))
+      .mockRejectedValueOnce(new Error("Timeout"))
+      .mockResolvedValueOnce({
+        epoch: "ep",
+        prompts: [{ seqStart: 2, text: "older" }],
+        hasOlder: false,
+        nextBeforeSeq: null,
+      });
+    expect(await read("deleted", 1)?.pending).toBe(false);
+    expect(await read("healthy", 1)?.pending).toBe(false);
+    expect(await read("healthy", 1)?.pending).toBe(true);
+    expect(read("healthy", 1)?.prompts).toEqual(["recent", "older"]);
   });
 });

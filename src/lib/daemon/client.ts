@@ -9,6 +9,7 @@ import type {
 import {
   AgentProviderSwitchError,
   DaemonConnectionError,
+  DaemonRpcError,
   type AgentMessageReceipt,
   type DaemonClient,
   type SendMessageOptions,
@@ -244,6 +245,13 @@ interface ClientDeps {
 
 export function isDaemonConnectionError(err: unknown): err is DaemonConnectionError {
   return err instanceof DaemonConnectionError;
+}
+
+export function isUnsupportedDaemonRequest(err: unknown): boolean {
+  return (
+    err instanceof DaemonRpcError &&
+    (err.code === "unknown_schema" || err.code === "invalid_message")
+  );
 }
 
 export function isAgentProviderSwitchError(err: unknown): err is AgentProviderSwitchError {

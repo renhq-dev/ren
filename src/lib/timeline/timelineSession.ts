@@ -1400,7 +1400,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       version: `${confirmedMaxSeq}:${pendingPromptRetirements.length}`,
       beforeSeq: hasNetworkOlder && olderCursor?.epoch === confirmedEpoch ? olderCursor.seq : null,
       client: options.connState() === "connected" ? options.client() : null,
-      connection: options.clientEpoch() ?? connDrops,
+      connection: `${options.clientEpoch() ?? 0}:${connDrops}`,
     }),
     loadOlder,
     ensureLoaded,

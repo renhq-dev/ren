@@ -1,5 +1,5 @@
 import { createEffect } from "solid-js";
-import type { RenDaemonClient } from "../daemon/daemon";
+import { isUnsupportedDaemonRequest, type RenDaemonClient } from "../daemon/client";
 import type { TimelineItem } from "../timeline/timeline";
 import { isImeComposing } from "../interaction/inputGuards";
 import { isPrWakeMessage } from "../prWatch/prWatchCore";
@@ -167,10 +167,11 @@ interface PromptSource {
   version: string;
   beforeSeq: number | null;
   client: PromptClient | null;
-  connection: number;
+  connection: string;
 }
 
 interface PromptCache {
+  connection: string;
   epoch: string;
   version: string;
   start: number;
@@ -191,7 +192,7 @@ export function createPromptHistory(
   source: (threadId: string) => PromptSource | null,
 ): ReadSentPrompts {
   const cache = new Map<string, PromptCache>();
-  const unavailable = new WeakMap<PromptClient, number>();
+  const unavailable = new WeakMap<PromptClient, string>();
 
   return (threadId, index) => {
     const local = source(threadId);
@@ -203,9 +204,12 @@ export function createPromptHistory(
     }
     const prior = cache.get(threadId);
     const entry: PromptCache =
-      prior?.epoch === epoch && prior.version === version && prior.start >= beforeSeq
+      prior?.epoch === epoch &&
+      prior.connection === connection &&
+      prior.version === version &&
+      prior.start >= beforeSeq
         ? prior
-        : { epoch, version, start: beforeSeq, beforeSeq, older: [], loading: null };
+        : { connection, epoch, version, start: beforeSeq, beforeSeq, older: [], loading: null };
     cache.delete(threadId);
     cache.set(threadId, entry);
     if (cache.size > 12) {
@@ -253,8 +257,8 @@ export function createPromptHistory(
           const next = page.nextBeforeSeq;
           entry.beforeSeq = page.hasOlder && next !== null && next < cursor ? next : null;
           return true;
-        } catch {
-          unavailable.set(client, connection);
+        } catch (error) {
+          if (isUnsupportedDaemonRequest(error)) unavailable.set(client, connection);
           return false;
         }
       };
