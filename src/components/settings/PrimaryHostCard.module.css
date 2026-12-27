@@ -34,9 +34,9 @@
 }
 
 .loading {
-  justify-content: flex-start;
+  display: inline-flex;
+  align-items: center;
   min-height: calc(var(--text-sm) * var(--text-sm-leading));
-  padding: 0;
 }
 
 .daemon {

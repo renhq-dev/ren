@@ -384,7 +384,7 @@ export default function GeneralSettings(props: GeneralSettingsProps) {
                     }
                   >
                     <InlineLoading
-                      class={parts.pending}
+                      class={parts.pendingLoading}
                       label={t("settings.general.loadingHostPrefs")}
                     />
                   </Show>

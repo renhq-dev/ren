@@ -63,10 +63,14 @@
   color: var(--text-muted);
 }
 
-.pending {
+.pending,
+.pendingLoading {
   min-height: 48px;
-  justify-content: flex-start;
   padding: 0 var(--pad-row-x);
+}
+
+.pending {
+  justify-content: flex-start;
 }
 
 .toolButton {
@@ -180,7 +184,8 @@
     display: none;
   }
 
-  .pending {
+  .pending,
+  .pendingLoading {
     min-height: 56px;
   }
 }
@@ -207,7 +212,8 @@
     scrollbar-color: var(--scrollbar-thumb) transparent;
   }
 
-  .view:not(:has(.view)) > * {
+  .view:not(:has(.view))
+    > :not([aria-busy="true"]):not(:has(> .scroll > [aria-busy="true"]:only-child)) {
     flex: none;
   }
 

@@ -176,7 +176,7 @@ function DaemonDictation(props: {
             </InlineEmpty>
           </Match>
           <Match when={props.connected}>
-            <InlineLoading class={parts.pending} label={t("settings.dictation.loading")} />
+            <InlineLoading class={parts.pendingLoading} label={t("settings.dictation.loading")} />
           </Match>
           <Match when={true}>
             <InlineEmpty class={parts.pending}>{t("settings.dictation.loadsOffline")}</InlineEmpty>

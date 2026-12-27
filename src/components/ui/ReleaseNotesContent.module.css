@@ -33,7 +33,6 @@
   }
 
   .inlineLoading {
-    justify-content: flex-start;
     padding: var(--space-2) 0;
   }
 

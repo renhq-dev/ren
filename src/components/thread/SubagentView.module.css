@@ -43,4 +43,5 @@
 .placeholder {
   position: absolute;
   inset: 0;
+  min-height: 0;
 }

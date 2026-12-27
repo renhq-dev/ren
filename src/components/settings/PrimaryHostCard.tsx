@@ -17,7 +17,7 @@ import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { HostGlyph } from "../ui/HostGlyph";
 import list from "../ui/SettingsList.module.css";
-import { InlineLoading } from "../ui/States";
+import { DelayedSpinner } from "../ui/States";
 import { HostSystemActions } from "./HostSystemActions";
 import styles from "./PrimaryHostCard.module.css";
 import { glideSettingsRows } from "./settingsGlide";
@@ -149,7 +149,9 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
           <Show
             when={!isLoading()}
             fallback={
-              <InlineLoading class={styles.loading} label={t("settings.hosts.loadingDetails")} />
+              <span class={styles.loading} aria-busy="true">
+                <DelayedSpinner size={14} label={t("settings.hosts.loadingDetails")} />
+              </span>
             }
           >
             <span class={styles.summary} data-host-summary="" data-selectable="true">

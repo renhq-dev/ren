@@ -1,6 +1,7 @@
 @layer primitives {
   .pane {
     flex: 1 0 auto;
+    align-self: stretch;
     min-width: 0;
     min-height: 160px;
     display: flex;
@@ -19,6 +20,26 @@
 
   .pane > * {
     max-width: 300px;
+  }
+
+  .pane::before {
+    content: "";
+    flex: var(--optical-center-top) 1 0;
+  }
+
+  .pane::after {
+    content: "";
+    flex: var(--optical-center-bottom) 1 0;
+  }
+
+  @media (max-height: 420px) {
+    .pane {
+      min-height: 0;
+    }
+  }
+
+  :global(:root[data-keyboard-open="true"]) .pane {
+    min-height: 0;
   }
 
   .canvas {
@@ -157,6 +178,8 @@
 
   .fade {
     display: inline-flex;
+    align-items: center;
+    justify-content: center;
     animation: global(ren-fade-in) var(--dur-popover) var(--ease-out) backwards;
   }
 
@@ -189,6 +212,8 @@
 
   .busyLabelSpinner {
     display: inline-flex;
+    align-items: center;
+    justify-content: center;
     opacity: 0;
     transform: var(--swap-scale);
     filter: var(--swap-blur);

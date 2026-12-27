@@ -813,6 +813,121 @@ function findThinFocusRingOffenders(
   };
 }
 
+function findSpinnerSurfaceCenteringOffenders(rules: readonly Rule[]): string[] {
+  const offenders: string[] = [];
+  const baseDecls = (file: string, selector: string) =>
+    new Map(
+      rules
+        .filter(
+          (r) =>
+            r.file === file &&
+            !r.context.some((c) => c.startsWith("@media")) &&
+            splitSelectorList(r.selector).includes(selector),
+        )
+        .flatMap((r) => r.entries),
+    );
+
+  const statesFile = "src/components/ui/States.module.css";
+  if (rules.some((r) => r.file === statesFile)) {
+    const pane = baseDecls(statesFile, ".pane");
+    if (pane.get("align-items") !== "center") {
+      offenders.push(`${statesFile} .pane align-items=${pane.get("align-items") ?? "missing"}`);
+    }
+    if (pane.get("justify-content") !== "center") {
+      offenders.push(
+        `${statesFile} .pane justify-content=${pane.get("justify-content") ?? "missing"}`,
+      );
+    }
+    if (pane.get("align-self") !== "stretch") {
+      offenders.push(`${statesFile} .pane align-self=${pane.get("align-self") ?? "missing"}`);
+    }
+    const paneBefore = baseDecls(statesFile, ".pane::before");
+    if (paneBefore.get("flex") !== "var(--optical-center-top) 1 0") {
+      offenders.push(`${statesFile} .pane::before flex=${paneBefore.get("flex") ?? "missing"}`);
+    }
+    const paneAfter = baseDecls(statesFile, ".pane::after");
+    if (paneAfter.get("flex") !== "var(--optical-center-bottom) 1 0") {
+      offenders.push(`${statesFile} .pane::after flex=${paneAfter.get("flex") ?? "missing"}`);
+    }
+    const shortPane = new Map(
+      rules
+        .filter(
+          (r) =>
+            r.file === statesFile &&
+            r.context.includes("@media (max-height: 420px)") &&
+            splitSelectorList(r.selector).includes(".pane"),
+        )
+        .flatMap((r) => r.entries),
+    );
+    if (shortPane.get("min-height") !== "0") {
+      offenders.push(
+        `${statesFile} @media (max-height: 420px) .pane min-height=${shortPane.get("min-height") ?? "missing"}`,
+      );
+    }
+    const kbPane = new Map(
+      rules
+        .filter(
+          (r) =>
+            r.file === statesFile &&
+            !r.context.some((c) => c.startsWith("@media")) &&
+            splitSelectorList(r.selector).includes(
+              ':global(:root[data-keyboard-open="true"]) .pane',
+            ),
+        )
+        .flatMap((r) => r.entries),
+    );
+    if (kbPane.get("min-height") !== "0") {
+      offenders.push(
+        `${statesFile} :global(:root[data-keyboard-open="true"]) .pane min-height=${kbPane.get("min-height") ?? "missing"}`,
+      );
+    }
+    const inline = baseDecls(statesFile, ".inline");
+    if (inline.get("align-items") !== "center") {
+      offenders.push(`${statesFile} .inline align-items=${inline.get("align-items") ?? "missing"}`);
+    }
+    if (inline.get("justify-content") !== "center") {
+      offenders.push(
+        `${statesFile} .inline justify-content=${inline.get("justify-content") ?? "missing"}`,
+      );
+    }
+    const busy = baseDecls(statesFile, ".busyLabel");
+    if (busy.get("place-items") !== "center") {
+      offenders.push(
+        `${statesFile} .busyLabel place-items=${busy.get("place-items") ?? "missing"}`,
+      );
+    }
+  }
+
+  const buttonFile = "src/components/ui/Button.module.css";
+  if (rules.some((r) => r.file === buttonFile)) {
+    const overlay = baseDecls(buttonFile, ".overlay");
+    if (overlay.get("align-items") !== "center") {
+      offenders.push(
+        `${buttonFile} .overlay align-items=${overlay.get("align-items") ?? "missing"}`,
+      );
+    }
+    if (overlay.get("justify-content") !== "center") {
+      offenders.push(
+        `${buttonFile} .overlay justify-content=${overlay.get("justify-content") ?? "missing"}`,
+      );
+    }
+  }
+
+  const settingsPartsFile = "src/components/settings/SettingsParts.module.css";
+  for (const r of rules) {
+    if (
+      r.file === settingsPartsFile &&
+      r.context.includes("@media (max-height: 420px)") &&
+      r.decls.get("flex") === "none" &&
+      splitSelectorList(r.selector).some((sel) => />\s*\*$/.test(sel))
+    ) {
+      offenders.push(`${label(r)} flex: none overrides loading pane growth`);
+    }
+  }
+
+  return offenders;
+}
+
 describe("design system CSS guardrails", () => {
   it("keeps selected rail and sidebar rows aligned on --bg-active, --radius-md, and inactive-window dimming", () => {
     expect(
@@ -1204,6 +1319,13 @@ describe("design system CSS guardrails", () => {
     expect(sheenOffenders).toEqual([]);
   });
 
+  it("keeps loading pane, inline loading, and button spinner overlays centered", () => {
+    expect(
+      findSpinnerSurfaceCenteringOffenders(RULES),
+      "Keep .pane (with align-self: stretch and short-viewport min-height: 0), .inline, .busyLabel in States.module.css, .overlay in Button.module.css, and short-viewport SettingsParts loading panes centered",
+    ).toEqual([]);
+  });
+
   it("scans a non-empty set of CSS sources and parsed rules", () => {
     expect(Object.keys(CSS_SOURCES).length).toBeGreaterThan(0);
     expect(RULES.length).toBeGreaterThan(0);
@@ -1372,5 +1494,29 @@ describe("design system CSS detector non-vacuity", () => {
         new Set(),
       ),
     ).toEqual([`${f}:1 .bad filter: var(--swap-blur)`]);
+    expect(
+      findSpinnerSurfaceCenteringOffenders([
+        ...parseRules(
+          "src/components/ui/States.module.css",
+          "@layer primitives { .pane { display: flex; align-items: flex-start; } .inline { display: flex; } .busyLabel { display: inline-grid; } }",
+        ),
+        ...parseRules(
+          "src/components/settings/SettingsParts.module.css",
+          "@media (max-height: 420px) { .view:not(:has(.view)) > * { flex: none; } }",
+        ),
+      ]),
+    ).toEqual([
+      "src/components/ui/States.module.css .pane align-items=flex-start",
+      "src/components/ui/States.module.css .pane justify-content=missing",
+      "src/components/ui/States.module.css .pane align-self=missing",
+      "src/components/ui/States.module.css .pane::before flex=missing",
+      "src/components/ui/States.module.css .pane::after flex=missing",
+      "src/components/ui/States.module.css @media (max-height: 420px) .pane min-height=missing",
+      'src/components/ui/States.module.css :global(:root[data-keyboard-open="true"]) .pane min-height=missing',
+      "src/components/ui/States.module.css .inline align-items=missing",
+      "src/components/ui/States.module.css .inline justify-content=missing",
+      "src/components/ui/States.module.css .busyLabel place-items=missing",
+      "src/components/settings/SettingsParts.module.css:1 .view:not(:has(.view)) > * flex: none overrides loading pane growth",
+    ]);
   });
 });

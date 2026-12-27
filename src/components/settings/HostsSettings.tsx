@@ -427,7 +427,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
                     when={props.data.loaded}
                     fallback={
                       <InlineLoading
-                        class={parts.pending}
+                        class={parts.pendingLoading}
                         label={t("settings.hosts.loadingRemote")}
                       />
                     }

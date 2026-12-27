@@ -81,9 +81,10 @@
   padding-block: 3px;
 }
 
-.bodyStage {
+.body.bodyStage {
   display: flex;
   flex-direction: column;
+  padding-block: 0 var(--sheet-safe-bottom, 0px);
 }
 
 @media (max-height: 420px) {
