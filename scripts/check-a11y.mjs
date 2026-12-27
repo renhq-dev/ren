@@ -362,6 +362,10 @@ window.__a11y = (() => {
       const s = stage();
       return Math.ceil(s.getBoundingClientRect().top + s.scrollHeight + 1);
     },
+    interactionHeight() {
+      const chrome = document.querySelector('[data-design-section="chrome"]');
+      return Math.ceil(innerHeight - stage().clientHeight + 2 * chrome.getBoundingClientRect().height);
+    },
     async click(label) {
       const el = button(label);
       if (!el) throw new Error("no control matching " + label);
@@ -373,6 +377,7 @@ window.__a11y = (() => {
     point(selector) {
       const el = document.querySelector(selector);
       if (!el) return null;
+      el.scrollIntoView({ block: "center", behavior: "instant" });
       const r = el.getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + Math.min(r.height / 2, 12) };
     },
@@ -600,17 +605,12 @@ async function openGallery(browser, origin, viewport, options = {}) {
 }
 
 async function runSweep(browser, origin, task) {
-  const { viewport } = task;
-  const isViewport = task.kind === "viewport";
-  const sweep = isViewport ? null : task.sweep;
-  const label = task.name;
-  const interactive = isViewport ? !viewport.mobile : sweep.interactive;
-  const overlays = isViewport ? OVERLAYS : sweep.overlays;
+  const { viewport, sweep, label } = task;
   const runs = [];
   const violations = [];
   const inkFailures = [];
   const coverage = [];
-  const page = await openGallery(browser, origin, viewport, sweep ?? undefined);
+  const page = await openGallery(browser, origin, viewport, sweep);
   const call = (method, ...args) =>
     page.evaluate(([name, params]) => window.__a11y[name](...params), [method, args]);
   const resize = (height) => page.setViewportSize({ width: viewport.width, height });
@@ -667,7 +667,7 @@ async function runSweep(browser, origin, task) {
   };
 
   const runInteractiveStates = async () => {
-    for (const item of INTERACTIVE_STATES) {
+    for (const item of task.checks) {
       const point = await call("point", item.target);
       let counts = { contrastChecked: 0, contrastIncomplete: 0 };
       let inks = 0;
@@ -702,14 +702,15 @@ async function runSweep(browser, origin, task) {
 
   try {
     await call("ready");
-    if (isViewport) {
-      for (const mode of COPY_MODES) {
-        await call("click", mode);
-        await runFullPage(mode.toLowerCase());
-        if (interactive && mode === COPY_MODES[0]) await runInteractiveStates();
-      }
-      await call("click", COPY_MODES[0]);
-      for (const interaction of INTERACTIONS) {
+    if (task.kind === "page") {
+      if (!sweep) await call("click", task.mode);
+      await runFullPage(task.mode.toLowerCase());
+    } else if (task.kind === "states") {
+      await runInteractiveStates();
+    } else if (task.kind === "interactions") {
+      await resize(await call("interactionHeight"));
+      await call("ready");
+      for (const interaction of task.checks) {
         for (const step of interaction.steps) await call("click", step);
         await call("waitFor", interaction.ready);
         await runSurface(interaction.name, "interaction", interaction.scope);
@@ -717,15 +718,12 @@ async function runSweep(browser, origin, task) {
         for (const step of interaction.reset) await call("click", step);
       }
     } else {
-      await runFullPage("normal");
-      if (interactive) await runInteractiveStates();
-    }
-    await resize(viewport.height);
-    for (const overlay of overlays) {
-      await call("click", overlay.trigger);
-      await call("waitFor", overlay.ready ?? overlay.surface);
-      await runSurface(overlay.trigger, "overlay", overlay.surface);
-      await call("dismiss", overlay.surface);
+      for (const overlay of task.checks) {
+        await call("click", overlay.trigger);
+        await call("waitFor", overlay.ready ?? overlay.surface);
+        await runSurface(overlay.trigger, "overlay", overlay.surface);
+        await call("dismiss", overlay.surface);
+      }
     }
     return { runs, violations, inkFailures, coverage };
   } finally {
@@ -830,28 +828,44 @@ export function parseA11yArgs(argv) {
 }
 
 export function buildTaskPlan(viewports) {
-  const desktopViewport = viewports.find((viewport) => viewport.name === "desktop");
-  return [
-    ...viewports.map((viewport) => ({
-      name: viewport.name,
-      kind: "viewport",
-      viewport,
-      weight:
-        COPY_MODES.length +
-        (viewport.mobile ? 0 : INTERACTIVE_STATES.length) +
-        INTERACTIONS.length +
-        OVERLAYS.length,
-    })),
-    ...(desktopViewport
-      ? PREFERENCE_SWEEPS.map((sweep) => ({
-          name: `${desktopViewport.name}:${sweep.name}`,
-          kind: "preference",
-          viewport: desktopViewport,
-          sweep,
-          weight: 1 + (sweep.interactive ? INTERACTIVE_STATES.length : 0) + sweep.overlays.length,
-        }))
-      : []),
-  ];
+  const tasks = [];
+  for (const viewport of viewports) {
+    const sweeps = viewport.mobile ? [undefined] : [undefined, ...PREFERENCE_SWEEPS];
+    for (const sweep of sweeps) {
+      const label = sweep ? `${viewport.name}:${sweep.name}` : viewport.name;
+      const base = { viewport, sweep, label };
+      for (const mode of sweep ? [COPY_MODES[0]] : COPY_MODES) {
+        tasks.push({ ...base, name: `${label}:${mode}`, kind: "page", mode, weight: 3 });
+      }
+      if (sweep?.interactive ?? !viewport.mobile) {
+        tasks.push({
+          ...base,
+          name: `${label}:states`,
+          kind: "states",
+          checks: INTERACTIVE_STATES,
+          weight: 13,
+        });
+      }
+      if (!sweep) {
+        tasks.push({
+          ...base,
+          name: `${label}:interactions`,
+          kind: "interactions",
+          checks: INTERACTIONS,
+          weight: 7,
+        });
+      }
+      const overlays = sweep?.overlays ?? OVERLAYS;
+      tasks.push({
+        ...base,
+        name: `${label}:overlays`,
+        kind: "overlays",
+        checks: overlays,
+        weight: overlays.length,
+      });
+    }
+  }
+  return tasks;
 }
 
 export function selectShardTasks(tasks, shard) {
@@ -917,9 +931,12 @@ async function main() {
   try {
     gallery = await serveGallery(args.built);
     const { origin } = gallery;
-    const results = await runWithConcurrency(tasks, args.concurrency, (task) =>
-      runSweep(browser, origin, task),
-    );
+    const results = await runWithConcurrency(tasks, args.concurrency, async (task) => {
+      console.time(task.name);
+      const result = await runSweep(browser, origin, task);
+      console.timeEnd(task.name);
+      return result;
+    });
     for (const key of Object.keys(report)) report[key] = results.flatMap((result) => result[key]);
   } finally {
     await browser.close();

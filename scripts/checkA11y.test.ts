@@ -48,27 +48,39 @@ describe("check-a11y CLI parsing", () => {
 });
 
 describe("check-a11y sharding", () => {
-  it("partitions the full task plan cleanly into 3 balanced shards summing to 108 runs", () => {
+  it("retains all 108 checks across the viewport and preference sweeps", () => {
+    const plan = buildTaskPlan(parseA11yArgs([]).viewports);
+    const counts: Record<string, number> = {};
+    for (const task of plan) {
+      const runs = "checks" in task ? task.checks.length : 1;
+      counts[task.label] = (counts[task.label] ?? 0) + runs;
+    }
+    expect(counts).toEqual({
+      desktop: 31,
+      phone: 14,
+      "desktop:black": 28,
+      "desktop:high-contrast": 23,
+      "desktop:reduced-transparency": 6,
+      "desktop:black-high-contrast-reduced-transparency": 6,
+    });
+  });
+
+  it.each([3, 4])("partitions every task exactly once across %i balanced shards", (total) => {
     const plan: PlannedTask[] = buildTaskPlan(parseA11yArgs([]).viewports);
-    expect(plan.reduce((sum, task) => sum + task.weight, 0)).toBe(108);
-
-    const shards: PlannedTask[][] = [1, 2, 3].map((index) =>
-      selectShardTasks(plan, { index, total: 3 }),
+    const shards: PlannedTask[][] = Array.from({ length: total }, (_, i) =>
+      selectShardTasks(plan, { index: i + 1, total }),
     );
-    const seen = shards.flatMap((tasks) => tasks.map((task) => task.name));
+    const seen = shards.flat().map((task) => task.name);
     expect(new Set(seen).size).toBe(plan.length);
-    const cmp = (a: string, b: string) => a.localeCompare(b);
-    expect([...seen].sort(cmp)).toEqual(plan.map((task) => task.name).sort(cmp));
-
+    expect(seen.sort()).toEqual(plan.map((task) => task.name).sort());
     const weights = shards.map((tasks) => tasks.reduce((sum, task) => sum + task.weight, 0));
-    expect(weights.reduce((a, b) => a + b, 0)).toBe(108);
     expect(Math.max(...weights) - Math.min(...weights)).toBeLessThanOrEqual(5);
   });
 
   it("rejects shard totals larger than the available task count", () => {
     const phoneOnly = buildTaskPlan(parseA11yArgs(["--viewport", "phone"]).viewports);
-    expect(phoneOnly).toHaveLength(1);
-    expect(() => selectShardTasks(phoneOnly, { index: 2, total: 2 })).toThrow(
+    expect(phoneOnly).toHaveLength(4);
+    expect(() => selectShardTasks(phoneOnly, { index: 1, total: phoneOnly.length + 1 })).toThrow(
       /exceeds available task count/,
     );
   });
