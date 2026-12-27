@@ -367,11 +367,15 @@ test("MCP cleanup scopes missing targets and unreachable or removed hosts to the
       });
     }
   }
+  const self = a.daemon.getServerId();
+  const idle = await call("cancel_agent", { serverId: self, agentId: agent.id });
+  expect(idle.structuredContent).toEqual({ success: false });
   const local = await call("archive_workspace", {
-    serverId: a.daemon.getServerId(),
+    serverId: self,
     workspaceId: workspace.id,
   });
-  expect(local.structuredContent).toMatchObject({
+  expect(local.structuredContent).toEqual({
+    workspaceId: workspace.id,
     archivedAgentIds: [agent.id],
     removedDirectory: false,
   });

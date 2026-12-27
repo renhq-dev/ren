@@ -939,10 +939,16 @@ function createToolCatalog(
                 },
               }
             : context;
+        const execute = () =>
+          hostResolver.use(serverId, (host) => host[operation](input, operationContext));
+        if (
+          destination === options.serverId &&
+          (name === "archive_workspace" || name === "archive_agent" || name === "cancel_agent")
+        ) {
+          return execute();
+        }
         try {
-          const response = await hostResolver.use(serverId, (host) =>
-            host[operation](input, operationContext),
-          );
+          const response = await execute();
           const remoteCreateMeta = await registerRemoteCreation(name, destination, input, response);
           return {
             ...response,
