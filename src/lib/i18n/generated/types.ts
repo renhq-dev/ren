@@ -165,6 +165,7 @@ export interface PlainMessageArgs {
   "composer.input.listening": never;
   "composer.input.noHarnessPlaceholder": never;
   "composer.input.placeholder": never;
+  "composer.input.queuePlaceholder": never;
   "composer.input.suggestedReplyHint": { readonly prediction: string };
   "composer.input.transcribing": never;
   "composer.location.addProject": never;

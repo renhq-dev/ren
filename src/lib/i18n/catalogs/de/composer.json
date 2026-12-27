@@ -66,6 +66,7 @@
   "composer.input.listening": "Hört zu…",
   "composer.input.noHarnessPlaceholder": "Verbinde ein Harness zum Starten…",
   "composer.input.placeholder": "Frag alles, @ zum Erwähnen, / für Skills",
+  "composer.input.queuePlaceholder": "Einreihen, @ erwähnen, / für Skills",
   "composer.input.suggestedReplyHint": "Vorgeschlagene Antwort: {prediction}. Drücke Tab zum Übernehmen oder Escape zum Ausblenden.",
   "composer.input.transcribing": "Wird transkribiert…",
   "composer.location.addProject": "Projekt hinzufügen",

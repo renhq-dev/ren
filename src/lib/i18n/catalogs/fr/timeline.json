@@ -180,7 +180,7 @@
   "timeline.tool.exitCode": "Code {code}",
   "timeline.tool.failed": "Échec",
   "timeline.tool.fallbackName": "Outil",
-  "timeline.tool.fromLine": "À partir de la ligne {start}",
+  "timeline.tool.fromLine": "L{start}+",
   "timeline.tool.lineCount": {
     "plural": {
       "one": "{count} ligne",
@@ -188,7 +188,7 @@
       "other": "{count} lignes"
     }
   },
-  "timeline.tool.linesRange": "Lignes {start}–{end}",
+  "timeline.tool.linesRange": "{start}–{end}",
   "timeline.tool.loadedMcpTools": {
     "plural": {
       "one": "{servers} ({count} outil)",

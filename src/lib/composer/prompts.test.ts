@@ -68,6 +68,16 @@ const leaves = (val: unknown, key = ""): [string, string | number | boolean | nu
       : Object.entries(val).flatMap(([k, v]) => leaves(v, Array.isArray(val) ? key : k));
 
 describe("prompts contract", () => {
+  it("only offers queueing when no prompt or input lock takes precedence", () => {
+    const queued = composerPlaceholder(undefined, false, null, true);
+    expect(queued).not.toBe(composerPlaceholder(undefined));
+    expect(composerPlaceholder(plan, false, null, true)).toBe(composerPlaceholder(plan));
+    expect(composerPlaceholder(undefined, true, null, true)).toBe(
+      composerPlaceholder(undefined, true),
+    );
+    expect(composerPlaceholder(plan, true, "offline", true)).toBe("offline");
+  });
+
   it.each(Object.entries(fixtures as unknown as Record<string, PromptRequest>))(
     "hides nothing from %s",
     (_name, req) => {

@@ -570,7 +570,7 @@
   "timeline.tool.failed": "Failed",
   "timeline.tool.fallbackName": "Tool",
   "timeline.tool.fromLine": {
-    "message": "From line {start}",
+    "message": "L{start}+",
     "description": "File read step range when only a starting line offset is provided",
     "placeholders": {
       "start": {
@@ -587,7 +587,7 @@
     "description": "Line count summary for a file write step"
   },
   "timeline.tool.linesRange": {
-    "message": "Lines {start}–{end}",
+    "message": "{start}–{end}",
     "description": "File read step range when both start and end lines are known",
     "placeholders": {
       "start": {

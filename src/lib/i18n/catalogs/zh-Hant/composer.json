@@ -66,6 +66,7 @@
   "composer.input.listening": "聆聽中…",
   "composer.input.noHarnessPlaceholder": "連線執行器以開始…",
   "composer.input.placeholder": "輸入任何問題，@ 提及討論串，/ 使用技能",
+  "composer.input.queuePlaceholder": "加入佇列，@ 提及討論串，/ 使用技能",
   "composer.input.suggestedReplyHint": "建議回覆：{prediction}。按 Tab 套用，按 Escape 略過。",
   "composer.input.transcribing": "轉錄中…",
   "composer.location.addProject": "新增專案",

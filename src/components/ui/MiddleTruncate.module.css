@@ -4,23 +4,44 @@
   }
 
   .root {
+    position: relative;
     display: inline-flex;
     align-items: baseline;
     min-width: 0;
     overflow: hidden;
-    white-space: nowrap;
-  }
-
-  .start {
-    min-width: 0;
-    flex: 0 1 auto;
-    overflow: hidden;
-    text-overflow: ellipsis;
     white-space: pre;
   }
 
-  .end {
-    flex: 0 0 auto;
-    white-space: pre;
+  .full {
+    flex: none;
+  }
+
+  .full:has(+ [data-start]) {
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    forced-color-adjust: none;
+  }
+
+  [data-selectable="true"] .full:has(+ [data-start]) {
+    -webkit-user-select: all;
+    user-select: all;
+  }
+
+  .display {
+    --ellipsis: "…";
+    position: absolute;
+    inset: 0 auto auto 0;
+    pointer-events: none;
+  }
+
+  .display::before {
+    content: var(--ellipsis);
+    visibility: hidden;
+  }
+
+  .display[data-start]::after {
+    content: attr(data-start) var(--ellipsis) attr(data-end);
+    position: absolute;
+    inset: 0 auto auto 0;
   }
 }

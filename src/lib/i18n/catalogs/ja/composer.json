@@ -66,6 +66,7 @@
   "composer.input.listening": "聞き取り中…",
   "composer.input.noHarnessPlaceholder": "開始するにはハーネスを接続…",
   "composer.input.placeholder": "何でも質問、@ でメンション、/ でスキル",
+  "composer.input.queuePlaceholder": "次に送信、@ でメンション、/ でスキル",
   "composer.input.suggestedReplyHint": "返信候補: {prediction}。Tab で採用、Escape で非表示にします。",
   "composer.input.transcribing": "文字起こし中…",
   "composer.location.addProject": "プロジェクトを追加",

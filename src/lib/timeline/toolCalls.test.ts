@@ -36,11 +36,9 @@ describe("describeStep & stepSlot", () => {
   it("formats file targets basename-first, hides missing write/edit counts, and reports running/exit codes across harnesses", () => {
     const filePath = `${CWD}/src/a.ts`;
     expect(row(call({ type: "read", filePath }))).toEqual(["Read", "a.ts", null]);
-    expect(row(call({ type: "read", filePath, offset: 10, limit: 5 }))[2]).toBe("Lines 10–14");
-    expect(row(call({ type: "read", filePath, offset: 1000, limit: 20 }))[2]).toBe(
-      "Lines 1000–1019",
-    );
-    expect(row(call({ type: "read", filePath, offset: 1200 }))[2]).toBe("From line 1200");
+    expect(row(call({ type: "read", filePath, offset: 10, limit: 5 }))[2]).toBe("10–14");
+    expect(row(call({ type: "read", filePath, offset: 1000, limit: 20 }))[2]).toBe("1000–1019");
+    expect(row(call({ type: "read", filePath, offset: 1200 }))[2]).toBe("L1200+");
     expect(row(call({ type: "write", filePath, content: "a\nb\n" }))).toEqual([
       "Wrote",
       "a.ts",
@@ -91,10 +89,8 @@ describe("describeStep & stepSlot", () => {
     const filePath = `${CWD}/src/a.ts`;
     try {
       await setLocale("en", "de-DE");
-      expect(row(call({ type: "read", filePath, offset: 1000, limit: 20 }))[2]).toBe(
-        "Lines 1000–1019",
-      );
-      expect(row(call({ type: "read", filePath, offset: 1200 }))[2]).toBe("From line 1200");
+      expect(row(call({ type: "read", filePath, offset: 1000, limit: 20 }))[2]).toBe("1000–1019");
+      expect(row(call({ type: "read", filePath, offset: 1200 }))[2]).toBe("L1200+");
     } finally {
       await setLocale("en");
     }

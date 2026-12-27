@@ -42,16 +42,7 @@
 }
 
 @media (max-width: 767px) {
-  .column > [data-steps-group]:has(+ [data-steps-group]),
-  .column > [data-steps-group]:has(+ [data-working-status] button) {
-    margin-bottom: var(--space-6);
-  }
-
-  .column > [data-steps-group] + [data-working-status] {
-    padding-bottom: calc(var(--space-6) - var(--space-1));
-  }
-
-  .column > [data-steps-group] + [data-working-status]:has(button) {
-    padding-bottom: 0;
+  .column > [data-steps-group]:has(+ :is([data-steps-group], [data-working-status])) {
+    margin-bottom: var(--space-4);
   }
 }

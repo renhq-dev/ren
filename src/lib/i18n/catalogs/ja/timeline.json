@@ -178,13 +178,13 @@
   "timeline.tool.exitCode": "終了コード {code}",
   "timeline.tool.failed": "失敗",
   "timeline.tool.fallbackName": "ツール",
-  "timeline.tool.fromLine": "{start} 行目から",
+  "timeline.tool.fromLine": "L{start}+",
   "timeline.tool.lineCount": {
     "plural": {
       "other": "{count} 行"
     }
   },
-  "timeline.tool.linesRange": "{start}–{end} 行",
+  "timeline.tool.linesRange": "{start}–{end}",
   "timeline.tool.loadedMcpTools": {
     "plural": {
       "other": "{servers} ({count} ツール)"

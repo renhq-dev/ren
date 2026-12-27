@@ -286,6 +286,7 @@
   "composer.input.listening": "Listening…",
   "composer.input.noHarnessPlaceholder": "Connect a harness to start…",
   "composer.input.placeholder": "Ask anything, @ to mention, / for skills",
+  "composer.input.queuePlaceholder": "Queue next, @ to mention, / for skills",
   "composer.input.suggestedReplyHint": {
     "message": "Suggested reply: {prediction}. Press Tab to accept, Escape to dismiss.",
     "description": "Screen reader hint describing an inline suggested reply",

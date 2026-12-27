@@ -3,7 +3,7 @@ import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CopyPathButton } from "./FileActions";
 import { FileChip } from "./FileChip";
-import { MiddleTruncate, splitMiddleText } from "./MiddleTruncate";
+import { fitMiddleText, MiddleTruncate, splitMiddleText } from "./MiddleTruncate";
 
 let dispose: (() => void) | null = null;
 
@@ -84,7 +84,18 @@ describe("splitMiddleText", () => {
 });
 
 describe("MiddleTruncate", () => {
-  it("keeps boundary and consecutive spaces intact across split spans and tooltips", () => {
+  it("fits complete graphemes around the ellipsis and preserves the filename tail", () => {
+    const fit = (text: string, budget: number) =>
+      fitMiddleText(text, budget, (start, end) => end - start);
+    expect(fit("seq-0003-shell-curl-logs_fan.txt", 25)).toEqual({
+      start: "seq-0003-shell-cu",
+      end: "_fan.txt",
+    });
+    expect(fit("seq-0003-shell-curl-logs_fan.txt", 4)).toEqual({ start: "", end: ".txt" });
+    expect(fit("a👩‍💻-notes.txt", 5)).toEqual({ start: "a", end: ".txt" });
+  });
+
+  it("keeps boundary and consecutive spaces intact in labels and tooltips", () => {
     const samples = [
       "Default branch",
       "Pasted text",
@@ -108,8 +119,6 @@ describe("MiddleTruncate", () => {
       expect(el.textContent).toBe(text);
       expect(el.getAttribute("data-tooltip")).toBe(text);
       expect(el.getAttribute("data-tooltip-overflow")).toBe("true");
-      expect(el.children).toHaveLength(2);
-      expect(`${el.children[0]?.textContent ?? ""}${el.children[1]?.textContent ?? ""}`).toBe(text);
     }
   });
 
@@ -147,8 +156,10 @@ describe("MiddleTruncate", () => {
     expect(el.textContent).not.toContain("...");
     expect(el.getAttribute("data-tooltip")).toBe(fullPath);
     expect(el.getAttribute("data-tooltip-overflow")).toBe("true");
-    expect(el.children).toHaveLength(2);
-    expect(el.children[1]?.textContent).toBe("cate.tsx");
+    const selection = window.getSelection()!;
+    selection.selectAllChildren(el);
+    expect(selection.toString()).toBe(fullPath);
+    selection.removeAllRanges();
   });
 
   it("wires into CopyPathButton and FileChip with translate=no and full copy", async () => {

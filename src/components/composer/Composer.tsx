@@ -698,6 +698,7 @@ export function Composer(props: ComposerProps) {
                     prompts()[0],
                     props.noHarnesses,
                     props.hostOffline ?? null,
+                    canQueue(),
                   )}
                   prediction={prediction()}
                   predictionKey={

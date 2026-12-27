@@ -179,14 +179,14 @@
   "timeline.tool.exitCode": "Exit {code}",
   "timeline.tool.failed": "Fehlgeschlagen",
   "timeline.tool.fallbackName": "Werkzeug",
-  "timeline.tool.fromLine": "Ab Zeile {start}",
+  "timeline.tool.fromLine": "L{start}+",
   "timeline.tool.lineCount": {
     "plural": {
       "one": "{count} Zeile",
       "other": "{count} Zeilen"
     }
   },
-  "timeline.tool.linesRange": "Zeilen {start}–{end}",
+  "timeline.tool.linesRange": "{start}–{end}",
   "timeline.tool.loadedMcpTools": {
     "plural": {
       "one": "{servers} ({count} Werkzeug)",

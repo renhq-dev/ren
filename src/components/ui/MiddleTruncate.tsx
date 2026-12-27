@@ -1,4 +1,4 @@
-import { createMemo, Show, splitProps, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, splitProps, type JSX } from "solid-js";
 import styles from "./MiddleTruncate.module.css";
 
 const TAIL_MIN_WIDTH = 4;
@@ -81,6 +81,34 @@ export function splitMiddleText(text: string): { start: string; end: string } {
   };
 }
 
+export function fitMiddleText(
+  text: string,
+  budget: number,
+  measure: (start: number, end: number) => number,
+) {
+  const parts = splitMiddleText(text);
+  let tail = parts.end;
+  for (const grapheme of splitGraphemes(tail)) {
+    if (measure(text.length - tail.length, text.length) <= budget) break;
+    tail = tail.slice(grapheme.length);
+  }
+  const remaining = budget - measure(text.length - tail.length, text.length);
+  const ends = [0];
+  let offset = 0;
+  for (const grapheme of splitGraphemes(parts.start)) {
+    offset += grapheme.length;
+    ends.push(offset);
+  }
+  let low = 0;
+  let high = ends.length - 1;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (measure(0, ends[mid] ?? 0) <= remaining) low = mid;
+    else high = mid - 1;
+  }
+  return { start: text.slice(0, ends[low]).trimEnd(), end: tail.trimStart() };
+}
+
 export interface MiddleTruncateProps extends Omit<
   JSX.HTMLAttributes<HTMLSpanElement>,
   "children" | "title"
@@ -92,18 +120,65 @@ export interface MiddleTruncateProps extends Omit<
 
 export function MiddleTruncate(props: MiddleTruncateProps) {
   const [local, rest] = splitProps(props, ["text", "tooltip", "class"]);
-  const parts = createMemo(() => splitMiddleText(local.text.replace(/\r\n|\r|\n/g, " ")));
+  const text = createMemo(() => local.text.replace(/\r\n|\r|\n/g, " "));
+  const [label, setLabel] = createSignal<ReturnType<typeof fitMiddleText>>();
+  let root!: HTMLSpanElement;
+  let full!: HTMLSpanElement;
+  let display!: HTMLSpanElement;
+
+  createEffect(() => {
+    const value = text();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const width = root.getBoundingClientRect().width;
+      const node = full.firstChild;
+      if (!width || !node || full.getBoundingClientRect().width <= width) {
+        setLabel(undefined);
+        return;
+      }
+      const range = document.createRange();
+      const budget = width - display.getBoundingClientRect().width;
+      setLabel(
+        fitMiddleText(value, budget, (start, end) => {
+          range.setStart(node, start);
+          range.setEnd(node, end);
+          return range.getBoundingClientRect().width;
+        }),
+      );
+    });
+    observer.observe(root);
+    observer.observe(full);
+    onCleanup(() => observer.disconnect());
+  });
 
   return (
     <span
       {...rest}
+      ref={(el) => {
+        root = el;
+      }}
       translate="no"
       class={`${styles.root} ${local.class ?? ""}`}
       data-tooltip={local.tooltip ? local.text : undefined}
       data-tooltip-overflow={local.tooltip ? "true" : undefined}
     >
-      <span class={styles.start}>{parts().start}</span>
-      <Show when={parts().end}>{(end) => <span class={styles.end}>{end()}</span>}</Show>
+      <span
+        ref={(el) => {
+          full = el;
+        }}
+        class={styles.full}
+      >
+        {text()}
+      </span>
+      <span
+        ref={(el) => {
+          display = el;
+        }}
+        class={styles.display}
+        aria-hidden="true"
+        data-start={label()?.start}
+        data-end={label()?.end}
+      />
     </span>
   );
 }

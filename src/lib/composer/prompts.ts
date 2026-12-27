@@ -509,8 +509,10 @@ export function composerPlaceholder(
   request: PromptRequest | undefined,
   noHarnesses = false,
   hostOffline: string | null = null,
+  canQueue = false,
 ): string {
   if (hostOffline) return hostOffline;
   if (request) return promptPlaceholder(request);
-  return noHarnesses ? t("composer.input.noHarnessPlaceholder") : t("composer.input.placeholder");
+  if (noHarnesses) return t("composer.input.noHarnessPlaceholder");
+  return canQueue ? t("composer.input.queuePlaceholder") : t("composer.input.placeholder");
 }

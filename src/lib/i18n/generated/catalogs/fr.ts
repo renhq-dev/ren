@@ -171,6 +171,7 @@ export const catalog: CompiledCatalog = {
   "composer.input.listening": "Écoute…",
   "composer.input.noHarnessPlaceholder": "Connectez un harness pour commencer…",
   "composer.input.placeholder": "Demandez, @ mentionner, / compétences",
+  "composer.input.queuePlaceholder": "En file, @ mentionner, / compétences",
   "composer.input.suggestedReplyHint":
     "Réponse suggérée : {prediction}. Appuyez sur Tab pour accepter ou sur Échap pour masquer.",
   "composer.input.transcribing": "Transcription…",
@@ -2575,13 +2576,13 @@ export const catalog: CompiledCatalog = {
   "timeline.tool.exitCode": "Code {code}",
   "timeline.tool.failed": "Échec",
   "timeline.tool.fallbackName": "Outil",
-  "timeline.tool.fromLine": "À partir de la ligne {start}",
+  "timeline.tool.fromLine": "L{start}+",
   "timeline.tool.lineCount": {
     one: "{count} ligne",
     many: "{count} lignes",
     other: "{count} lignes",
   },
-  "timeline.tool.linesRange": "Lignes {start}–{end}",
+  "timeline.tool.linesRange": "{start}–{end}",
   "timeline.tool.loadedMcpTools": {
     one: "{servers} ({count} outil)",
     many: "{servers} ({count} outils)",

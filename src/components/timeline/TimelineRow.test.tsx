@@ -248,10 +248,11 @@ describe("ForkChapterRule and forked Turn 1", () => {
       const chapter = host.querySelector<HTMLElement>("[data-fork-chapter]")!;
       expect(chapter).not.toBeNull();
       expect(chapter.hasAttribute("aria-expanded")).toBe(false);
-      expect(chapter.textContent).toBe("Forked from Stream cache latency, turn 3");
+      expect(chapter.textContent).toBe("Forked from @Stream cache latency, turn 3");
       const link = chapter.querySelector<HTMLButtonElement>('button[data-thread-id="src-live"]')!;
       expect(link).not.toBeNull();
-      expect(link.textContent).toBe("Stream cache latency");
+      expect(link.textContent).toBe("@Stream cache latency");
+      expect(link.dataset.hostId).toBe("");
       link.click();
       expect(follow).toHaveBeenCalledWith("src-live", "peek", undefined, true);
 
@@ -311,7 +312,8 @@ describe("ForkChapterRule and forked Turn 1", () => {
       const remoteLink = host.querySelector<HTMLButtonElement>(
         'button[data-thread-id="srv_gpu:src-remote"]',
       )!;
-      expect(remoteLink).not.toBeNull();
+      expect(remoteLink.textContent).toBe("@Remote cache thread");
+      expect(remoteLink.dataset.hostId).toBe("srv_gpu");
       remoteLink.click();
       expect(follow).toHaveBeenCalledWith("srv_gpu:src-remote", "peek", "srv_gpu", true);
 

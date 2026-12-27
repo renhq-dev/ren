@@ -11,6 +11,17 @@
   margin-left: calc(-1 * var(--icon-btn-outset-xs));
 }
 
+@media (max-width: 767px) {
+  .footer {
+    --icon-hit-w: 40px;
+    gap: var(--space-2);
+  }
+
+  .footer > :is(button, .actionReserve) + :is(button, .actionReserve) {
+    margin-inline-start: calc(var(--icon-hit-w) - var(--turn-footer-h));
+  }
+}
+
 .reserve {
   height: var(--turn-footer-h);
   margin-top: var(--turn-attach-gap);

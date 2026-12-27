@@ -164,6 +164,7 @@ export const catalog: CompiledCatalog = {
   "composer.input.listening": "正在聆听…",
   "composer.input.noHarnessPlaceholder": "连接运行器后即可开始…",
   "composer.input.placeholder": "输入任意内容，@ 提及线程，/ 调用技能",
+  "composer.input.queuePlaceholder": "加入队列，@ 提及线程，/ 调用技能",
   "composer.input.suggestedReplyHint": "建议回复：{prediction}。按 Tab 采纳，按 Escape 忽略。",
   "composer.input.transcribing": "正在转写…",
   "composer.location.addProject": "添加项目",
@@ -2298,11 +2299,11 @@ export const catalog: CompiledCatalog = {
   "timeline.tool.exitCode": "退出码 {code}",
   "timeline.tool.failed": "失败",
   "timeline.tool.fallbackName": "工具",
-  "timeline.tool.fromLine": "从第 {start} 行起",
+  "timeline.tool.fromLine": "L{start}+",
   "timeline.tool.lineCount": {
     other: "{count} 行",
   },
-  "timeline.tool.linesRange": "第 {start}–{end} 行",
+  "timeline.tool.linesRange": "{start}–{end}",
   "timeline.tool.loadedMcpTools": {
     other: "{servers}（{count} 个工具）",
   },

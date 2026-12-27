@@ -168,6 +168,7 @@ export const catalog: CompiledCatalog = {
   "composer.input.listening": "聞き取り中…",
   "composer.input.noHarnessPlaceholder": "開始するにはハーネスを接続…",
   "composer.input.placeholder": "何でも質問、@ でメンション、/ でスキル",
+  "composer.input.queuePlaceholder": "次に送信、@ でメンション、/ でスキル",
   "composer.input.suggestedReplyHint":
     "返信候補: {prediction}。Tab で採用、Escape で非表示にします。",
   "composer.input.transcribing": "文字起こし中…",
@@ -2427,11 +2428,11 @@ export const catalog: CompiledCatalog = {
   "timeline.tool.exitCode": "終了コード {code}",
   "timeline.tool.failed": "失敗",
   "timeline.tool.fallbackName": "ツール",
-  "timeline.tool.fromLine": "{start} 行目から",
+  "timeline.tool.fromLine": "L{start}+",
   "timeline.tool.lineCount": {
     other: "{count} 行",
   },
-  "timeline.tool.linesRange": "{start}–{end} 行",
+  "timeline.tool.linesRange": "{start}–{end}",
   "timeline.tool.loadedMcpTools": {
     other: "{servers} ({count} ツール)",
   },

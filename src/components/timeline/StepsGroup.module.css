@@ -129,7 +129,7 @@
 
 .listFrame {
   composes: edgeFade from "../../styles/scroll.module.css";
-  --scroll-fade-size: 10px;
+  --scroll-fade-size: 24px;
   margin-top: 0;
   margin-left: -8px;
 }
@@ -171,7 +171,7 @@
   max-height: min(320px, calc(var(--vv-height, 100dvh) * 0.45));
   overscroll-behavior-y: auto;
   overflow-anchor: none;
-  scroll-padding-block: 10px;
+  scroll-padding-block: var(--scroll-fade-size);
   touch-action: pan-y;
 }
 
@@ -247,8 +247,6 @@
 }
 
 .stepBtn .stepContent {
-  --shimmer-crest: var(--text-secondary);
-  --shimmer-crest-muted: var(--text-muted-raised);
   display: inline-flex;
   align-items: center;
   gap: var(--gap-inline);
@@ -268,18 +266,22 @@
 }
 
 .verb {
-  color: var(--text-muted-raised);
+  color: var(--text-muted);
   flex-shrink: 0;
   max-width: min(100%, 26ch);
   transition: color var(--dur-press) var(--ease-out);
 }
 
-[data-shimmer-copy] .verb {
+.target {
+  color: var(--text-secondary);
+}
+
+[data-shimmer-copy] .target {
   color: inherit;
 }
 
-[data-shimmer-copy] .target,
-[data-shimmer-copy] .result {
+[data-shimmer-copy] .verb,
+[data-shimmer-copy] .result:not(.resultFailed) {
   color: var(--shimmer-crest-muted);
 }
 
@@ -311,6 +313,7 @@
 }
 
 .result {
+  color: var(--text-placeholder);
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
 }
@@ -365,7 +368,7 @@
     transition-duration: 0ms;
   }
 
-  .stepBtn:hover .verb,
+  .stepBtn:hover :is(.verb, .target, .result:not(.resultFailed)),
   .stepBtn:hover .statusSlot:not(.statusSlotFailed, .statusSlotCanceled) {
     color: var(--text-primary);
     transition-duration: 0ms;
@@ -392,7 +395,7 @@
   outline-offset: -2px;
 }
 
-.stepBtn:focus-visible .verb,
+.stepBtn:focus-visible :is(.verb, .target, .result:not(.resultFailed)),
 .stepBtn:focus-visible .statusSlot:not(.statusSlotFailed, .statusSlotCanceled) {
   color: var(--text-primary);
 }
@@ -412,7 +415,8 @@
   transition-duration: var(--dur-press-in);
 }
 
-.stepBtn:active:not(:disabled, [aria-disabled="true"]) .verb,
+.stepBtn:active:not(:disabled, [aria-disabled="true"])
+  :is(.verb, .target, .result:not(.resultFailed)),
 .stepBtn:active:not(:disabled, [aria-disabled="true"])
   .statusSlot:not(.statusSlotFailed, .statusSlotCanceled) {
   color: var(--text-primary);
@@ -432,6 +436,10 @@
 }
 
 @media (max-width: 767px) {
+  .group {
+    margin-bottom: var(--space-4);
+  }
+
   .groupHeader {
     position: relative;
     min-height: 20px;
@@ -444,7 +452,7 @@
   }
 
   .listDisclosure {
-    margin-top: var(--space-3);
+    margin-top: var(--space-1);
   }
 
   .list {
@@ -459,13 +467,13 @@
 
   .stepBtn {
     width: 100%;
-    min-height: 44px;
+    min-height: 36px;
     padding-block: 0;
     grid-template-columns: 15px minmax(0, max-content) auto;
     justify-content: start;
   }
 
-  .stepBtn::before {
+  .singleStepBtn::before {
     content: "";
     position: absolute;
     inset: min(0px, calc(50% - 22px)) -4px;

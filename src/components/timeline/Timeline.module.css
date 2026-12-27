@@ -198,7 +198,7 @@
 
 @media (max-width: 767px) {
   .column > [data-steps-group] + .workingSlot[data-slot="reserve"] {
-    height: calc(var(--space-6) + 20px);
+    height: calc(var(--space-4) + 20px);
   }
 
   .jumpBtn::before {

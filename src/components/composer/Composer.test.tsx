@@ -12,7 +12,7 @@ import { measureDockHeight } from "./composerSizing";
 import { createKeyboardFlight } from "../../lib/platform/keyboardFlight";
 import { createHostConfigStore, setPrimaryHostConfigStore } from "../../lib/daemon/hostConfigStore";
 import { stubFrames } from "../../test/domStubs";
-import { setLocale } from "../../lib/i18n/runtime";
+import { setLocale, t } from "../../lib/i18n/runtime";
 import { Composer, type ComposerHandle, type ComposerProps } from "./Composer";
 
 let dispose: (() => void) | null = null;
@@ -140,6 +140,32 @@ function mountComposer(
 }
 
 describe("Composer", () => {
+  it("tracks queue availability across active, idle and draft threads", () => {
+    const [running, setRunning] = createSignal(true);
+    const [draft, setDraft] = createSignal<ComposerProps["newThread"]>(null);
+    const container = mountComposer({
+      get thread() {
+        return {
+          id: "t-queue",
+          provider: "claude",
+          model: "haiku",
+          cwd: "/repo",
+          status: running() ? "running" : "idle",
+        } as RenAgent;
+      },
+      get draft() {
+        return draft();
+      },
+    });
+    const placeholder = () => container.querySelector("textarea")!.placeholder;
+    expect(placeholder()).toBe(t("composer.input.queuePlaceholder"));
+    setRunning(false);
+    expect(placeholder()).toBe(t("composer.input.placeholder"));
+    setRunning(true);
+    setDraft(newThreadDraft(async () => {}));
+    expect(placeholder()).toBe(t("composer.input.placeholder"));
+  });
+
   it("keeps focus and editable input during new-thread handoff, blocks premature drops, and prevents button blur", async () => {
     const pending = {
       id: "t-new",

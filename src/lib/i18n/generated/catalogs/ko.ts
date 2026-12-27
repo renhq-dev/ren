@@ -165,6 +165,7 @@ export const catalog: CompiledCatalog = {
   "composer.input.listening": "듣는 중…",
   "composer.input.noHarnessPlaceholder": "시작하려면 하네스를 연결하세요…",
   "composer.input.placeholder": "무엇이든 물어보세요. @로 멘션, /로 스킬",
+  "composer.input.queuePlaceholder": "대기열에 추가, @로 멘션, /로 스킬",
   "composer.input.suggestedReplyHint":
     "추천 답장: {prediction}. 수락하려면 Tab, 숨기려면 Escape를 누르세요.",
   "composer.input.transcribing": "텍스트로 변환 중…",
@@ -2384,11 +2385,11 @@ export const catalog: CompiledCatalog = {
   "timeline.tool.exitCode": "종료 코드 {code}",
   "timeline.tool.failed": "실패",
   "timeline.tool.fallbackName": "도구",
-  "timeline.tool.fromLine": "{start}번째 줄부터",
+  "timeline.tool.fromLine": "L{start}+",
   "timeline.tool.lineCount": {
     other: "{count}줄",
   },
-  "timeline.tool.linesRange": "{start}–{end}줄",
+  "timeline.tool.linesRange": "{start}–{end}",
   "timeline.tool.loadedMcpTools": {
     other: "{servers} (도구 {count}개)",
   },

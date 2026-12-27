@@ -531,48 +531,13 @@
 }
 
 .ruleForkLink {
-  display: inline-flex;
-  align-items: baseline;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 100%;
-  margin: 0 -2px;
-  padding: 0 2px;
-  border: 0;
-  border-radius: var(--radius-2xs);
-  background: transparent;
-  font: inherit;
   font-weight: 500;
-  color: var(--text-secondary);
-  text-decoration: none;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: color var(--dur-press) var(--ease-out);
 }
 
-.ruleForkSourceLabel {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-@media (any-hover: hover) {
-  .ruleForkLink:hover {
-    color: var(--text-primary);
-    text-decoration: underline;
-    text-underline-offset: 2px;
+@media (forced-colors: active) {
+  .ruleForkLink {
+    color: LinkText;
   }
-}
-
-.ruleForkLink:active {
-  color: var(--text-primary);
-  transition-duration: var(--dur-press-in);
-}
-
-.ruleForkLink:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 @media (max-width: 767px) {

@@ -16,7 +16,6 @@ import {
 import { threadDisplayName } from "../../lib/daemon/threads";
 import type { RegisteredAlternateAccount } from "../../lib/harnesses/accountRegistry";
 import { t } from "../../lib/i18n/runtime";
-import { THREAD_LINK_CLASS } from "../../lib/links";
 import { formatTokenCount } from "../../lib/threads/activeWork";
 import { API_KEY_ON_LABEL, formatApiKeySwitchLabel } from "../../lib/usage/apiKeyFallback";
 import {
@@ -40,13 +39,13 @@ import {
   resolveSwitchHarnessLabel,
 } from "../../lib/timeline/turnCards";
 import { AccountTag } from "../ui/AccountTag";
-import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { Callout, DiagnosticBlock, type CalloutTone } from "../ui/Callout";
 import { EditorialCompactCard } from "../ui/EditorialCard";
 import { HarnessIcon } from "../ui/HarnessIcon";
 import { Localized } from "../ui/Localized";
 import { ModelIcon } from "../ui/ModelIcon";
+import { ThreadLink } from "../ui/ThreadLink";
 import { createArrival } from "./MessageCard";
 import styles from "./TimelineRow.module.css";
 
@@ -398,13 +397,13 @@ export function ForkChapterRule(props: {
       }
     >
       {(live) => (
-        <BaseButton
-          class={`${THREAD_LINK_CLASS} ${styles.ruleForkLink}`}
-          data-thread-id={live().id}
+        <ThreadLink
+          class={styles.ruleForkLink}
+          threadId={live().id}
+          label={sourceTitle() ?? threadDisplayName(live())}
           data-host-id={props.hostId ?? ""}
-        >
-          <span class={styles.ruleForkSourceLabel}>{children}</span>
-        </BaseButton>
+          truncate
+        />
       )}
     </Show>
   );

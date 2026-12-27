@@ -66,6 +66,7 @@
   "composer.input.listening": "듣는 중…",
   "composer.input.noHarnessPlaceholder": "시작하려면 하네스를 연결하세요…",
   "composer.input.placeholder": "무엇이든 물어보세요. @로 멘션, /로 스킬",
+  "composer.input.queuePlaceholder": "대기열에 추가, @로 멘션, /로 스킬",
   "composer.input.suggestedReplyHint": "추천 답장: {prediction}. 수락하려면 Tab, 숨기려면 Escape를 누르세요.",
   "composer.input.transcribing": "텍스트로 변환 중…",
   "composer.location.addProject": "프로젝트 추가",

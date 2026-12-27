@@ -178,13 +178,13 @@
   "timeline.tool.exitCode": "結束碼 {code}",
   "timeline.tool.failed": "失敗",
   "timeline.tool.fallbackName": "工具",
-  "timeline.tool.fromLine": "從第 {start} 行開始",
+  "timeline.tool.fromLine": "L{start}+",
   "timeline.tool.lineCount": {
     "plural": {
       "other": "{count} 行"
     }
   },
-  "timeline.tool.linesRange": "第 {start}–{end} 行",
+  "timeline.tool.linesRange": "{start}–{end}",
   "timeline.tool.loadedMcpTools": {
     "plural": {
       "other": "{servers}（{count} 個工具）"
