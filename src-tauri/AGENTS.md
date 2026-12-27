@@ -7,9 +7,9 @@ Related: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) for the server and daem
 ## Security
 
 - `ServerPin` and `navigation::decide` keep the window on one server origin. Pages from it count as remote content.
-- `capability::grant_server` gives that origin `SERVER_PERMISSIONS`. A grant is never removed, so a previously pinned server keeps its permissions. Each command that server pages can call must therefore check the current pin with `authorize` or `authorized_page` (`caller_allowed`).
+- `capability::grant_server` gives that origin `SERVER_PERMISSIONS`. A grant is never removed, so a previously pinned server keeps its permissions. Each command that server pages can call must therefore check the current pin with `authorize` or `authorized_page` in `src-tauri/src/native/auth.rs` (`caller_allowed`).
 - `probe_server` and `local_server` have no such check. Only the ACL keeps server pages away from them, so leave them out of `SERVER_PERMISSIONS`.
-- Run plugin operations from Rust, in `src-tauri/src/native.rs`. A direct plugin permission can't check `ServerPin`.
+- Run plugin operations from Rust, in `src-tauri/src/native.rs` or its submodules. A direct plugin permission can't check `ServerPin`.
 - `save_media` accepts only same-origin URLs, and redirects stay disabled so one can't lead to another host.
 - Plain `http` is allowed only for localhost, `.local`, private, and tailnet addresses (`src-tauri/src/probe.rs`).
 
@@ -21,16 +21,16 @@ The ACL also applies to local pages, so a command missing from one of these list
 2. `src-tauri/capabilities/default.json`.
 3. `SERVER_PERMISSIONS` in `src-tauri/src/capability.rs`, if server pages call it.
 4. `generate_handler!` in `src-tauri/src/lib.rs`, on every target. Add a stub where it isn't supported, as `local_server` does.
-5. `SHELL_COMMANDS` in `src-tauri/src/native.rs`, if web code checks for it through `window.__REN_SHELL__.commands`.
+5. For commands advertised through `window.__REN_SHELL__.commands`, keep the target lists in `SHELL_COMMANDS` (`src-tauri/src/native.rs`) in sync with `NATIVE_COMMAND_MAP` in `src/lib/platform/platform.ts`.
 
 With that check and a web fallback, an older app keeps working. Raise `APP_NATIVE_API` (`src-tauri/src/navigation.rs`) and `MIN_NATIVE_API` (`src/lib/platform/bundleManifest.ts`) together only when a web change needs a new command and has no fallback, because older apps then refuse to reload until they are updated.
 
 ## macOS
 
-- The app attaches to the edge server on `127.0.0.1:5173`, or asks `launchctl` to start `dev.renhq.server`. It never spawns, owns, or stops the server or the daemon.
+- The app probes `127.0.0.1` on the LaunchAgent's configured `PORT` (default `5173`). If needed, it asks `launchctl` to start `dev.renhq.server`. It never spawns, owns, or stops the server or the daemon.
 - `dragDropEnabled` stays `false`, so files dropped from Finder reach the page's HTML5 drop events.
 - Headers set `data-tauri-drag-region="deep"`. Popovers inside them opt out with `"false"`.
-- Key vibrancy styles on `data-vibrancy="true"`, not on `data-shell`.
+- The shell reports `data-vibrancy="true"`. Use `data-vibrancy-active="true"` for translucent surfaces on Slate.
 - The window is built hidden and shown through `run_on_main_thread`.
 
 ## iOS and iPadOS
@@ -38,7 +38,7 @@ With that check and a web fallback, an older app keeps working. Raise `APP_NATIV
 - `LAUNCH_BG_RGB` (`src-tauri/src/lib.rs`) stays pure black `(0.0, 0.0, 0.0)` to match `#ren-boot-splash`, `src-tauri/tauri.conf.json`, and `LaunchScreen.storyboard` across both surfaces; `SHELL_BG_RGB` stays synced to `Slate` `--bg-shell` for macOS vibrancy. [DESIGN_SYSTEM.md](../docs/DESIGN_SYSTEM.md#color-and-signals) has the full list.
 - The form accessory bar and the iOS 26 scroll edge effects are hidden on purpose. The edge effects tint the chrome with Liquid Glass.
 - The app uses `UIScene` through `TaoSceneDelegate`, declared in `src-tauri/Info.ios.plist`.
-- Keyboard movement is animated natively in `src-tauri/src/keyboard.rs`.
+- `src-tauri/src/ios.rs` installs the keyboard and trackpad observers. `src-tauri/src/keyboard.rs` supplies keyboard timing and insets to the [web animation](../docs/UPSTREAM_WORKAROUNDS.md#native-keyboard-flight).
 
 ## Verification
 

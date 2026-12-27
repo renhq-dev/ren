@@ -15,7 +15,7 @@ No test covers these:
 - **Page pinning:** pin only `body`, never `html`. The boot splash has no safe-area padding.
 - **Released drags** keep an inline `transition: none` until the spring's `onfinish`.
 - **Sheet heights:** any override of height, max height, or bottom padding includes `var(--sheet-overshoot)`.
-- **Reduced transparency** never matches in WebKit on macOS. Key vibrancy on `data-vibrancy="true"`.
+- **Reduced transparency** never matches in WebKit on macOS. Use [the shell signal](../UPSTREAM_WORKAROUNDS.md#reduced-transparency-from-the-native-shell) and key translucent surfaces on `data-vibrancy-active="true"`.
 - **Hover on iPad:** use `@media (any-hover: hover)`, because its primary pointer stays coarse and hoverless even with a trackpad.
 - **Copying after a wait:** pass a pending `ClipboardItem` inside the tap (`copyPendingText`). Keep copy and download as separate taps. The native iOS clipboard goes first, to avoid the paste bubble.
 - **Context menu:** the macOS app hides WebKit's `Reload` item outside fields, selections, links, and terminals.

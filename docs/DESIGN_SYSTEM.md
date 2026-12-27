@@ -11,7 +11,7 @@ Related: [TERMINOLOGY.md](TERMINOLOGY.md) for UI terms and copy, [ARCHITECTURE.m
 `ren` is a quiet, reading-first dark workspace for AI coding threads across macOS, iPadOS, and iOS. Conversation prose and active work lead; surrounding chrome recedes into a cool-neutral perceptual ladder with restrained chroma, no pure-white ink, and no decorative color.
 
 - **Quiet chrome, clear focus:** passive reading surfaces stay calmer than active input (`Composer`), selected navigation (`--bg-active`), and transient overlays (`Popover`, `QuickSwitcher`). Hierarchy starts with ink, weight, and spacing before borders.
-- **Native material honesty:** floating chrome uses calibrated glass (`glassMicro`, `glassPill`, `glassBar`, `glassSmoked`) and macOS vibrancy (`data-vibrancy="true"`) on `Slate`; reading surfaces, confirmations, and phone sheets stay opaque. Pure-black `Black` (`data-surface="amoled"`) replaces drop shadows and vibrancy with monotonic lifted fills.
+- **Native material honesty:** floating chrome uses calibrated glass (`glassMicro`, `glassPill`, `glassBar`, `glassSmoked`) and macOS vibrancy (`data-vibrancy-active="true"`) on `Slate`; reading surfaces, confirmations, and phone sheets stay opaque. Pure-black `Black` (`data-surface="amoled"`) replaces drop shadows and vibrancy with monotonic lifted fills.
 - **Optical precision and stability:** concentric radii, optical alignment, zero layout shift on hover or pending states, instantaneous `:focus-visible` rings, and critically damped springs (`SPRING_CONTROL`) keep desktop and touch controls immediate.
 
 ## Decision Order

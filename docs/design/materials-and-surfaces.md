@@ -32,7 +32,7 @@ Specimens: `/?design&specimen=elevation-materials`, `/?design&specimen=border-ri
 - **Callers never paint the dialog shell.** They pick a body with `tone` and a size with `--dialog-w`, `--dialog-h`, and `--sheet-h`. `--dialog-w` applies only to centered dialogs, because sheets always span the phone.
 - **On glass or vibrancy,** compose `.onGlass` or `.onVibrancy` for fills and inks. Don't paint opaque fills there.
 - **Composer and top fades:** the bottom and the desktop top are plain canvas gradients, invisible over the bare canvas, and the phone top is a progressive blur.
-- **macOS vibrancy:** the macOS shell paints the translucent `--bg-shell` wash natively between `NSVisualEffectView` and the web view when `data-vibrancy="true"` is set outside fullscreen and `Black`, and `.shell` stays transparent. Everything between `.shell` and the window stays transparent, while `.main` and opaque dialogs keep their own fill. Fullscreen, reduced transparency, and `Black` (`data-surface="amoled"`) stay opaque.
+- **macOS vibrancy:** the macOS shell paints the translucent `--bg-shell` wash natively between `NSVisualEffectView` and the web view when vibrancy is enabled outside fullscreen. The web view exposes it through a transparent `.shell` only on windowed `Slate` (`data-vibrancy-active="true"`). Everything between `.shell` and the window stays transparent, while `.main` and opaque dialogs keep their own fill. Fullscreen, reduced transparency, and `Black` (`data-surface="amoled"`) stay opaque.
 
 ## Scrollbars and Forced Colors
 
