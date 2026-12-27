@@ -14,7 +14,7 @@ export const PANE_GLIDE_MS = 220;
 const SPRING_PANE: SpringPreset = { stiffness: 961, damping: 62, mass: 1 };
 const PANE_REST: SpringRest = { restDelta: 0.5, restSpeed: 8 };
 
-export type ChromeSide = "left" | "right";
+export type ChromeSide = (typeof SIDES)[number];
 
 const SIDES = ["left", "right"] as const;
 
@@ -39,11 +39,7 @@ export interface PaneGlideRequest {
   onSettle: () => void;
 }
 
-interface Track {
-  to: number;
-  width: number;
-  onSettle: () => void;
-}
+type Track = Omit<PaneGlideRequest, "from">;
 
 const px = (value: number) => `${Math.round(value * 1000) / 1000}px`;
 

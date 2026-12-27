@@ -19,11 +19,8 @@ export interface ReleaseMetadata {
   readonly sourceDigest: string;
 }
 
-export interface LocalizedReleaseNotes {
-  readonly version: string;
+export interface LocalizedReleaseNotes extends Omit<ReleaseMetadata, "itemCount"> {
   readonly locale: string;
-  readonly date: string | null;
-  readonly sourceDigest: string;
   readonly markdown: string;
 }
 

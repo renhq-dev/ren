@@ -69,14 +69,12 @@ export interface PromptCardProps {
 
 const answerDrafts = new Map<string, PromptAnswer[]>();
 
-interface PromptBodyProps {
+interface PromptBodyProps extends Pick<
+  PromptCardProps,
+  "cwd" | "hostId" | "readFile" | "disabled" | "onRespond"
+> {
   request: PromptRequest;
-  cwd: string | null;
-  hostId: string | null;
-  readFile: RenDaemonClient["readFile"] | null;
   total: number;
-  disabled: boolean;
-  onRespond: PromptCardProps["onRespond"];
 }
 
 function reconcileAnswer(question: PromptQuestion, answer: PromptAnswer): PromptAnswer {

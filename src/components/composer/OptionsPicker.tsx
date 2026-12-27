@@ -197,14 +197,7 @@ function SelectRow(props: OptionRowProps<SelectOption>) {
   );
 }
 
-interface OptionButtonsProps {
-  options: readonly HarnessOption[];
-  values: OptionValues | null;
-  defaults: OptionValues | null;
-  onChange: (patch: OptionValues) => void;
-  pending: boolean;
-  applying: readonly string[];
-  disabled: boolean;
+interface OptionButtonsProps extends Omit<OptionsPickerProps, "open" | "onOpenChange"> {
   openKey: string | null;
   onOpenChange: (key: string, open: boolean) => void;
   class?: string;

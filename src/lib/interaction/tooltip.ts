@@ -2,9 +2,11 @@ import {
   createPreviewIntent,
   SHARED_HOVER_CHANNEL,
   SHARED_WARM_MS,
+  type ClipBox,
   type HoverChannel,
   type PointerPoint,
   type PreviewIntent,
+  type PreviewIntentOptions,
 } from "./linkPreview";
 import { clamp } from "../math";
 
@@ -20,11 +22,7 @@ export interface TooltipContent {
   overflowDetail: string | null;
 }
 
-export interface TooltipAnchor {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
+export interface TooltipAnchor extends ClipBox {
   width: number;
   height: number;
 }
@@ -259,15 +257,13 @@ export function addDescribedBy(el: Element, id: string): () => void {
   };
 }
 
-interface TooltipIntentOptions<T> {
+interface TooltipIntentOptions<T> extends Pick<
+  PreviewIntentOptions<T>,
+  "close" | "stillFocused" | "setTimer" | "clearTimer" | "now"
+> {
   open: (target: T, instant: boolean) => boolean;
-  close: (instant: boolean) => void;
-  stillFocused: (target: T) => boolean;
   stillHovered?: (target: T) => boolean;
   isPointInBubble?: (target: T, point: PointerPoint) => boolean;
-  setTimer: (run: () => void, ms: number) => number;
-  clearTimer: (id: number) => void;
-  now: () => number;
   allowWarm?: (target: T) => boolean;
   channel?: HoverChannel;
 }

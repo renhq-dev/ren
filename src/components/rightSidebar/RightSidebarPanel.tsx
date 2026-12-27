@@ -84,25 +84,22 @@ export function RightSidebarContent(props: RightSidebarContentProps) {
   );
 }
 
-interface RightSidebarPanelProps {
+interface RightSidebarPanelProps extends Pick<
+  RightSidebarContentProps,
+  | "thread"
+  | "rightSidebar"
+  | "held"
+  | "sameWorktreeThreads"
+  | "onOpenSubagent"
+  | "onOpenGit"
+  | "onOpenFiles"
+  | "onOpenHeartbeat"
+> {
   ref?: (el: HTMLElement) => void;
-  thread: RenAgent | null;
-  rightSidebar: RightSidebarState;
-  held: boolean;
   newThreadOpen: boolean;
-  sameWorktreeThreads: readonly SidebarNode[];
-  onOpenSubagent: (
-    subagentId: string,
-    returnFocusEl?: HTMLElement | null,
-    byKeyboard?: boolean,
-    parentThreadId?: string,
-  ) => void;
-  onSelectThread?: (threadId: string, handOff?: boolean) => void;
-  onPeekThread?: (threadId: string) => void;
-  onOpenGit: (tab: GitTab, byKeyboard?: boolean) => void;
-  onOpenFiles: (path: string, byKeyboard?: boolean) => void;
-  onOpenHeartbeat?: OpenHeartbeat | undefined;
-  onOpenSetup?: (returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
+  onSelectThread?: NonNullable<RightSidebarContentProps["onSelectThread"]>;
+  onPeekThread?: NonNullable<RightSidebarContentProps["onPeekThread"]>;
+  onOpenSetup?: NonNullable<RightSidebarContentProps["onOpenSetup"]>;
   glide: "in" | "out" | undefined;
   onClick: (e: MouseEvent) => void;
 }

@@ -29,15 +29,9 @@ export interface TransferPlan {
   delivery: "send" | "queue";
 }
 
-type HomeThread = Pick<
-  RenAgent,
-  "provider" | "model" | "thinkingOptionId" | "currentModeId" | "availableModes"
->;
-
-type LiveThread = Pick<
-  RenAgent,
-  "provider" | "model" | "thinkingOptionId" | "currentModeId" | "options" | "controls"
->;
+type ThreadSettings = Pick<RenAgent, "provider" | "model" | "thinkingOptionId" | "currentModeId">;
+type HomeThread = ThreadSettings & Pick<RenAgent, "availableModes">;
+type LiveThread = ThreadSettings & Pick<RenAgent, "options" | "controls">;
 
 export interface PickContext {
   thread: HomeThread;

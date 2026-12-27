@@ -37,11 +37,7 @@ export function describeThreadPreview(info: ThreadLinkInfo): LinkPreviewText {
   return { kind: "thread", head: info.title, tail: info.detail, glyph: info.glyph };
 }
 
-interface PreviewAnchor {
-  left: number;
-  top: number;
-  bottom: number;
-}
+type PreviewAnchor = Pick<ClipBox, "left" | "top" | "bottom">;
 
 interface PreviewPlacement {
   left: number;
@@ -221,7 +217,7 @@ export function createHoverChannel(): HoverChannel {
 
 export const SHARED_HOVER_CHANNEL = createHoverChannel();
 
-interface PreviewIntentOptions<T> {
+export interface PreviewIntentOptions<T> {
   open: (target: T, instant: boolean, pointerY: number | null) => boolean;
   close: (instant: boolean) => void;
   stillFocused: (target: T) => boolean;

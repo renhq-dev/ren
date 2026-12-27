@@ -84,9 +84,7 @@ export interface DraftContent {
   mentions: DraftMentionBinding[];
 }
 
-interface FailedSendSnapshot extends DraftContent {
-  images: ImageAttachment[];
-  attachments: QueueAttachment[];
+interface FailedSendSnapshot extends DraftContent, Pick<FileDraft, "images" | "attachments"> {
   messageId?: string;
   entries?: readonly FailedSendSnapshot[];
 }

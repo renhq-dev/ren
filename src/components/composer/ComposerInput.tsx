@@ -20,6 +20,7 @@ import {
 } from "../../lib/composer/composerKeys";
 import { bindComposerInputLifecycle } from "../../lib/composer/composerInputLifecycle";
 import { createAnimationFrames } from "../../lib/platform/clock";
+import type { DraftContent } from "../../lib/composer/composerDrafts";
 import type { DeliveryMode } from "../../lib/composer/composerDelivery";
 import type { previewDictation } from "../../lib/voice/dictation";
 import { isFileNameListing, readPastedFiles } from "../../lib/composer/fileAttachments";
@@ -68,8 +69,6 @@ import { MentionPopover } from "./MentionPopover";
 import slash from "./SlashToken.module.css";
 import styles from "./Composer.module.css";
 
-type DraftText = { text: string; mentions: DraftMentionBinding[] };
-
 type ActiveSuggestion = {
   kind: "mention" | "skill";
   listId: string;
@@ -80,14 +79,7 @@ type ActiveSuggestion = {
   empty: string;
 };
 
-type SuggestionAnnouncementState = {
-  kind: "mention" | "skill";
-  count: number;
-  index: number;
-  key: string | null;
-  label: string | null;
-  text: string;
-};
+type SuggestionAnnouncementState = Omit<ActiveSuggestion, "listId" | "empty"> & { text: string };
 
 function formatMentionAnnouncementLabel(candidate: MentionCandidate): string {
   return [candidate.title, candidate.contextLabel, candidate.disambiguator]
@@ -98,7 +90,7 @@ function formatMentionAnnouncementLabel(candidate: MentionCandidate): string {
 export interface ComposerInputHandle {
   element: () => HTMLTextAreaElement | undefined;
   selection: () => TextRange | null;
-  replace: (range: TextRange, inserted: string, next: DraftText, caret: number) => void;
+  replace: (range: TextRange, inserted: string, next: DraftContent, caret: number) => void;
   focus: () => void;
   focusRange: (start: number, end: number) => void;
   refocus: (toEnd: boolean, selectFrom?: number) => void;
@@ -109,10 +101,8 @@ export interface ComposerInputHandle {
   reset: () => void;
 }
 
-interface ComposerInputProps {
+interface ComposerInputProps extends DraftContent {
   ref: (handle: ComposerInputHandle) => void;
-  text: string;
-  mentions: DraftMentionBinding[];
   sessionKey: string | null;
   threadId: string | null;
   draftMode: boolean;
@@ -381,7 +371,7 @@ export function ComposerInput(props: ComposerInputProps) {
 
   const layered = createMemo(() => hasTokens() && !recording());
 
-  const replace = (range: TextRange, inserted: string, next: DraftText, caret: number) => {
+  const replace = (range: TextRange, inserted: string, next: DraftContent, caret: number) => {
     const prev = { text: text(), mentions: mentions() };
     focusRange(range.start, range.end);
     if (document.activeElement === textareaEl && typeof document.execCommand === "function") {
@@ -453,7 +443,7 @@ export function ComposerInput(props: ComposerInputProps) {
       Boolean(mentionList.trigger()) ||
       skills().open(),
   );
-  const recall = createPromptRecall<DraftText>(recallBlocked);
+  const recall = createPromptRecall<DraftContent>(recallBlocked);
   onCleanup(recall.reset);
 
   const recallInput = (el: HTMLTextAreaElement) => ({

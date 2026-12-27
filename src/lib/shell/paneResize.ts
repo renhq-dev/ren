@@ -30,7 +30,7 @@ import { isPointerGlideIntent, type GlideIntent } from "./mobileDrawer";
 
 const DOUBLE_CLICK_SLOP_PX = 4;
 
-export type ShellSidebar = "left" | "right";
+export type ShellSidebar = ChromeSide;
 
 interface PaneResizeRefs {
   shell: () => HTMLDivElement | undefined;

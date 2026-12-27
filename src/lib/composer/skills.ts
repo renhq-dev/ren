@@ -10,9 +10,7 @@ export type { SkillEntry, SkillSource };
 
 type SkillPosition = "start" | "inline";
 
-interface SkillTrigger {
-  start: number;
-  end: number;
+interface SkillTrigger extends TextRange {
   query: string;
   position: SkillPosition;
 }

@@ -37,12 +37,9 @@ interface ShortcutGroup {
   rows: readonly ShortcutRow[];
 }
 
-interface ShortcutRowDef {
-  readonly id?: ShortcutId;
+interface ShortcutRowDef extends Readonly<Pick<ShortcutRow, "id" | "keys" | "macKeys">> {
   readonly actionKey: ZeroParamKey;
   readonly subtitleKey?: ZeroParamKey;
-  readonly keys: readonly ShortcutPart[];
-  readonly macKeys?: readonly ShortcutPart[];
 }
 
 interface ShortcutGroupDef {

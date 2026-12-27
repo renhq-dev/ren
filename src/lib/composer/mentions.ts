@@ -42,15 +42,11 @@ interface MentionBuildOptions extends ThreadStatusFloors {
   primaryHostId?: string | null;
 }
 
-export interface MentionTrigger {
-  start: number;
-  end: number;
+export interface MentionTrigger extends TextRange {
   query: string;
 }
 
-export interface DraftMentionBinding {
-  start: number;
-  end: number;
+export interface DraftMentionBinding extends TextRange {
   label: string;
   threadId: string;
 }

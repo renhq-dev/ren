@@ -218,9 +218,7 @@ function mergeKeywords(
   return out;
 }
 
-type SwitcherZeroArgKey = {
-  [K in PlainMessageKey]: K extends `switcher.${string}` ? K : never;
-}[PlainMessageKey];
+type SwitcherZeroArgKey = Extract<PlainMessageKey, `switcher.${string}`>;
 
 const SUBAGENT_ENGLISH_ALIASES = ["subagent", "in"] as const;
 const CHILD_SUBAGENT_ENGLISH_ALIASES = ["subagent", "of"] as const;
