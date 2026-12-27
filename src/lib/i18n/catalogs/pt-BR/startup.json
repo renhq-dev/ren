@@ -4,5 +4,9 @@
   "startup.connectionFailed": "Não foi possível conectar ao ren server.",
   "startup.somethingWentWrong": "Algo deu errado.",
   "startup.reload": "Recarregar",
-  "startup.retry": "Tentar novamente"
+  "startup.retry": "Tentar novamente",
+  "startup.details": "Detalhes técnicos",
+  "startup.copy": "Copiar",
+  "startup.copied": "Copiado",
+  "startup.copyFailed": "Não foi possível copiar. Selecione o texto e copie manualmente."
 }

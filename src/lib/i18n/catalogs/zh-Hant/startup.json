@@ -4,5 +4,9 @@
   "startup.connectionFailed": "無法連線至 ren server。",
   "startup.somethingWentWrong": "發生錯誤。",
   "startup.reload": "重新載入",
-  "startup.retry": "重試"
+  "startup.retry": "重試",
+  "startup.details": "技術詳細資料",
+  "startup.copy": "複製",
+  "startup.copied": "已複製",
+  "startup.copyFailed": "無法複製。請選取文字並手動複製。"
 }

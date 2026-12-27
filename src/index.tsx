@@ -1,5 +1,5 @@
 import "./lib/platform/polyfills";
-import { createMemo, ErrorBoundary, For, type Component, type JSX } from "solid-js";
+import { createMemo, createSignal, ErrorBoundary, For, type Component, type JSX } from "solid-js";
 import { render } from "solid-js/web";
 import "./styles/global.css";
 import App from "./App";
@@ -13,6 +13,7 @@ import {
 import type { RuntimeLocale } from "./lib/i18n/locales";
 import { startupText, type StartupMessageKey } from "./lib/i18n/startup";
 import { nativeShell, previewShell, startScreen, type LaunchScreen } from "./lib/platform/platform";
+import { copyText } from "./lib/platform/clipboard";
 import { bindThemeColor } from "./lib/platform/themeColor";
 import { bindSurface } from "./lib/surface";
 import { bindContextMenus } from "./lib/interaction/contextMenu";
@@ -32,7 +33,31 @@ export function applyInitialBootLocale(doc: Document, locale: RuntimeLocale): vo
   }
 }
 
+function recoveryButton(label: string, onClick: () => void) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{
+        height: "32px",
+        padding: "0 var(--space-4)",
+        border: "1px solid var(--border-default)",
+        "border-radius": "var(--radius-md)",
+        background: "var(--bg-control)",
+        color: "var(--text-primary)",
+        "font-family": "inherit",
+        "font-size": "var(--text-sm)",
+        "font-weight": "500",
+        cursor: "pointer",
+      }}
+    >
+      {label}
+    </button>
+  );
+}
+
 function RecoveryView(props: {
+  children?: JSX.Element;
   message: string;
   reloadLabel: string;
   retryLabel?: string;
@@ -56,7 +81,8 @@ function RecoveryView(props: {
         display: "flex",
         "flex-direction": "column",
         "align-items": "center",
-        "justify-content": "center",
+        "justify-content": "safe center",
+        overflow: "auto",
         gap: "var(--space-4)",
         padding: "var(--space-6)",
         background: "var(--bg-canvas)",
@@ -83,30 +109,68 @@ function RecoveryView(props: {
           "justify-content": "center",
         }}
       >
-        <For each={actions()}>
-          {(action) => (
-            <button
-              type="button"
-              onClick={() => action.onClick()}
-              style={{
-                height: "32px",
-                padding: "0 var(--space-4)",
-                border: "1px solid var(--border-default)",
-                "border-radius": "var(--radius-md)",
-                background: "var(--bg-control)",
-                color: "var(--text-primary)",
-                "font-family": "inherit",
-                "font-size": "var(--text-sm)",
-                "font-weight": "500",
-                cursor: "pointer",
-              }}
-            >
-              {action.label}
-            </button>
-          )}
-        </For>
+        <For each={actions()}>{(action) => recoveryButton(action.label, action.onClick)}</For>
       </div>
+      {props.children}
     </div>
+  );
+}
+
+function crashDetails(error: unknown): string {
+  let text = Error.name;
+  try {
+    text = error instanceof Error ? Error.prototype.toString.call(error) : String(error);
+    const stack = error instanceof Error && error.stack;
+    if (typeof stack === "string" && stack) {
+      text = stack.startsWith(text) ? stack : [text, stack].join("\n");
+    }
+  } catch {
+    void 0;
+  }
+  try {
+    const id = __REN_BUNDLE_MANIFEST__.bundleId;
+    return id ? [text, `bundleId=${id}`].join("\n\n") : text;
+  } catch {
+    return text;
+  }
+}
+
+function crashDisclosure(locale: RuntimeLocale, error: unknown) {
+  const details = crashDetails(error);
+  const [feedback, setFeedback] = createSignal("");
+  const copy = async () => {
+    const copied = await copyText(details).catch(() => false);
+    setFeedback(startupText(locale, copied ? "startup.copied" : "startup.copyFailed"));
+  };
+  return (
+    <details style={{ width: "min(100%, 64ch)", "font-size": "var(--text-sm)" }}>
+      <summary style={{ cursor: "pointer", color: "var(--text-secondary)" }}>
+        {startupText(locale, "startup.details")}
+      </summary>
+      <pre
+        data-selectable="true"
+        translate="no"
+        style={{
+          "max-height": "40dvh",
+          overflow: "auto",
+          "white-space": "pre-wrap",
+          "overflow-wrap": "anywhere",
+          "text-align": "start",
+          "font-family": "var(--font-mono)",
+          "line-height": "var(--text-sm-leading)",
+          padding: "var(--space-3)",
+          margin: "var(--space-3) 0",
+          background: "var(--bg-raised)",
+          "border-radius": "var(--radius-md)",
+        }}
+      >
+        {details}
+      </pre>
+      {recoveryButton(startupText(locale, "startup.copy"), () => void copy())}
+      <div role="status" style={{ "min-height": "2lh", "margin-top": "var(--space-2)" }}>
+        {feedback()}
+      </div>
+    </details>
   );
 }
 
@@ -114,7 +178,12 @@ export function RootErrorBoundary(props: { children: JSX.Element; onReload?: () 
   const reload = createMemo(() => props.onReload ?? (() => location.reload()));
   return (
     <ErrorBoundary
-      fallback={() => {
+      fallback={(error: unknown) => {
+        try {
+          globalThis.console.error(error);
+        } catch {
+          void 0;
+        }
         removeBootSplash();
         const locale = i18n().locale;
         return (
@@ -122,7 +191,9 @@ export function RootErrorBoundary(props: { children: JSX.Element; onReload?: () 
             message={startupText(locale, "startup.somethingWentWrong")}
             reloadLabel={startupText(locale, "startup.reload")}
             onReload={() => reload()()}
-          />
+          >
+            {crashDisclosure(locale, error)}
+          </RecoveryView>
         );
       }}
     >

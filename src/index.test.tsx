@@ -1,6 +1,6 @@
 import { lazy, Suspense, type JSX } from "solid-js";
 import { render } from "solid-js/web";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyInitialBootLocale,
   bootClient,
@@ -37,19 +37,23 @@ afterEach(async () => {
   document.documentElement.lang = "en";
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   await setLocale("en", "en");
 });
 
 describe("RootErrorBoundary", () => {
-  it("renders a Reload fallback and clears the boot splash on an uncaught render error", () => {
-    installSplash();
+  const logged = vi.fn();
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(logged);
+  });
 
+  function renderCrash(error: unknown) {
     host = document.createElement("div");
     document.body.append(host);
 
     const onReload = vi.fn();
     function Crash(): JSX.Element {
-      throw new Error("render boom");
+      throw error;
     }
 
     dispose = render(
@@ -61,6 +65,34 @@ describe("RootErrorBoundary", () => {
       host,
     );
 
+    return onReload;
+  }
+
+  it("logs the error and exposes the stack and bundle for copying without blocking Reload", async () => {
+    installSplash();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const error = new TypeError("render boom");
+    error.stack = "Crash@ren.js:42:1";
+    const onReload = renderCrash(error);
+
+    expect(logged).toHaveBeenCalledWith(error);
+    const details = host.querySelector("details");
+    expect(details?.open).toBe(false);
+    details?.querySelector("summary")?.click();
+    expect(details?.open).toBe(true);
+    const text = details?.querySelector("pre")?.textContent;
+    expect(text).toContain("TypeError: render boom");
+    expect(text).toContain(error.stack);
+    expect(text).toContain(__REN_BUNDLE_MANIFEST__.bundleId);
+    details?.querySelector("button")?.click();
+    expect(writeText).toHaveBeenCalledWith(text);
+    await vi.waitFor(() =>
+      expect(details?.querySelector('[role="status"]')?.textContent).toBe(
+        startupText("en", "startup.copied"),
+      ),
+    );
+
     expect(document.getElementById("ren-boot-splash")).toBeNull();
     expect(document.getElementById("ren-boot-splash-style")).toBeNull();
     const alert = host.querySelector<HTMLElement>('[role="alert"]');
@@ -70,6 +102,45 @@ describe("RootErrorBoundary", () => {
     expect(reload?.textContent).toBe("Reload");
     reload?.click();
     expect(onReload).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["missing", "denied"])(
+    "keeps diagnostics and Reload available when clipboard access is %s",
+    async (access) => {
+      const writeText = vi.fn().mockRejectedValue(new Error("denied"));
+      vi.stubGlobal("navigator", access === "missing" ? {} : { clipboard: { writeText } });
+      const onReload = renderCrash("plain thrown value");
+      const details = host.querySelector("details");
+      details?.querySelector("summary")?.click();
+      details?.querySelector("button")?.click();
+      await vi.waitFor(() =>
+        expect(details?.querySelector('[role="status"]')?.textContent).toBe(
+          startupText("en", "startup.copyFailed"),
+        ),
+      );
+      expect(details?.querySelector("pre")?.textContent).toContain("plain thrown value");
+      host.querySelector("button")?.click();
+      expect(onReload).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each(["null", "circular"])("preserves recovery for %s values", (kind) => {
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+    const onReload = renderCrash(kind === "null" ? null : circular);
+    expect(host.querySelector("details pre")?.textContent).toBeTruthy();
+    host.querySelector("button")?.click();
+    expect(onReload).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the message when reading the stack throws", () => {
+    const error = Object.defineProperty(new Error("still readable"), "stack", {
+      get() {
+        throw new Error("unreadable");
+      },
+    });
+    renderCrash(error);
+    expect(host.querySelector("details pre")?.textContent).toContain("still readable");
   });
 
   it("catches a rejected lazy chunk inside Suspense", async () => {

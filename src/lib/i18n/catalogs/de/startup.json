@@ -4,5 +4,9 @@
   "startup.connectionFailed": "Verbindung zu ren server konnte nicht hergestellt werden.",
   "startup.somethingWentWrong": "Etwas ist schiefgelaufen.",
   "startup.reload": "Neu laden",
-  "startup.retry": "Erneut versuchen"
+  "startup.retry": "Erneut versuchen",
+  "startup.details": "Technische Details",
+  "startup.copy": "Kopieren",
+  "startup.copied": "Kopiert",
+  "startup.copyFailed": "Kopieren nicht möglich. Markiere den Text und kopiere ihn manuell."
 }

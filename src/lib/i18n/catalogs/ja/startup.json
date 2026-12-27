@@ -4,5 +4,9 @@
   "startup.connectionFailed": "ren server に接続できませんでした。",
   "startup.somethingWentWrong": "問題が発生しました。",
   "startup.reload": "再読み込み",
-  "startup.retry": "再試行"
+  "startup.retry": "再試行",
+  "startup.details": "技術的な詳細",
+  "startup.copy": "コピー",
+  "startup.copied": "コピーしました",
+  "startup.copyFailed": "コピーできませんでした。テキストを選択して手動でコピーしてください。"
 }

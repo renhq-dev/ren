@@ -1693,6 +1693,10 @@ export interface PlainMessageArgs {
   "sidebar.usage.updatedAge": { readonly age: string };
   "startup.catalogLoadFailed": never;
   "startup.connectionFailed": never;
+  "startup.copied": never;
+  "startup.copy": never;
+  "startup.copyFailed": never;
+  "startup.details": never;
   "startup.reload": never;
   "startup.retry": never;
   "startup.somethingWentWrong": never;
@@ -2659,6 +2663,10 @@ export type MessageKey = PlainMessageKey | RichMessageKey;
 export type StartupMessageKey =
   | "startup.catalogLoadFailed"
   | "startup.connectionFailed"
+  | "startup.copied"
+  | "startup.copy"
+  | "startup.copyFailed"
+  | "startup.details"
   | "startup.reload"
   | "startup.retry"
   | "startup.somethingWentWrong"

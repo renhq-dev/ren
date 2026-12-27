@@ -4,5 +4,9 @@
   "startup.connectionFailed": "ren server에 연결하지 못했습니다.",
   "startup.somethingWentWrong": "문제가 발생했습니다.",
   "startup.reload": "다시 불러오기",
-  "startup.retry": "다시 시도"
+  "startup.retry": "다시 시도",
+  "startup.details": "기술 세부 정보",
+  "startup.copy": "복사",
+  "startup.copied": "복사됨",
+  "startup.copyFailed": "복사할 수 없습니다. 텍스트를 선택해 직접 복사하세요."
 }
