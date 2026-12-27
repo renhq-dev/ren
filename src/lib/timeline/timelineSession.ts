@@ -132,7 +132,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
   let pagedOlder = false;
   let showingFallback = false;
   let connDrops = 0;
-  let pendingPromptRetirements: LoadRunState["pendingRetirements"] = [];
+  let pendingRetirements: LoadRunState["pendingRetirements"] = [];
   let confirmedEpoch = "";
   let confirmedMaxSeq = -1;
   let activeRefetch: ((missedEvents?: boolean) => Promise<void>) | null = null;
@@ -519,7 +519,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     expandedOlder = false;
     slicedOnReopen = false;
     pagedOlder = false;
-    pendingPromptRetirements = [];
+    pendingRetirements = [];
     confirmedEpoch = "";
     confirmedMaxSeq = -1;
     activeRefetch = null;
@@ -602,9 +602,15 @@ export function createTimelineSession(options: TimelineSessionOptions) {
             batch(() => {
               expandedOlder = true;
               commitItems(session, (prev) => {
-                const safeChunk = stripReplacedTimelineKeys(peeled.chunk, prev);
+                const safeChunk = stripReplacedTimelineKeys(
+                  pruneRetiredTimelineItems(peeled.chunk, pendingRetirements),
+                  prev,
+                );
                 const next = reconcileTimelineItems(prev, [...safeChunk, ...prev]);
-                bufferedOlder = stripReplacedTimelineKeys(peeled.remaining, next);
+                bufferedOlder = stripReplacedTimelineKeys(
+                  pruneRetiredTimelineItems(peeled.remaining, pendingRetirements),
+                  next,
+                );
                 syncOlderAvailability();
                 return next;
               });
@@ -800,7 +806,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       recentLive: [],
     };
 
-    pendingPromptRetirements = run.pendingRetirements;
+    pendingRetirements = run.pendingRetirements;
     detachSession = () => releaseThreadSession(threadId, session);
 
     const currentTimelineFloor = () =>
@@ -1160,6 +1166,13 @@ export function createTimelineSession(options: TimelineSessionOptions) {
             pendingLive = pendingLive.filter((p) => p.seq < retireFrom);
             dropRetired(run.earlyEvents, retireFrom);
             dropRetired(run.recentLive, retireFrom);
+            if (untrack(renderedThreadId) === threadId) {
+              batch(() => {
+                const kept = pruneRetiredTimelineItems(untrack(items), [retirement]);
+                setItems(kept);
+                setStreamingItemKey((key) => settledStreamingKey(kept, key));
+              });
+            }
           }
           void activeRefetch?.(
             inner.type === "subscription_restored" ||
@@ -1395,9 +1408,9 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     turnCompletions,
     historyVersion,
     promptSource: (displayed: TimelineItem[]) => ({
-      items: pruneRetiredTimelineItems(fullCachedItems(displayed), pendingPromptRetirements),
+      items: pruneRetiredTimelineItems(fullCachedItems(displayed), pendingRetirements),
       epoch: confirmedEpoch,
-      version: `${confirmedMaxSeq}:${pendingPromptRetirements.length}`,
+      version: `${confirmedMaxSeq}:${pendingRetirements.length}`,
       beforeSeq: hasNetworkOlder && olderCursor?.epoch === confirmedEpoch ? olderCursor.seq : null,
       client: options.connState() === "connected" ? options.client() : null,
       connection: `${options.clientEpoch() ?? 0}:${connDrops}`,

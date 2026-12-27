@@ -1,0 +1,230 @@
+import { createRoot, createSignal } from "solid-js";
+import { afterEach, vi } from "vitest";
+import type { RenAgent } from "@ren/client";
+import type { DaemonConnState, RenDaemonClient } from "../lib/daemon/daemon";
+import type {
+  RawTimelinePageResult,
+  TimelineItem,
+  TimelineOptimisticStore,
+  TimelinePageFetchOptions,
+} from "../lib/timeline/timeline";
+import { createTimelineSession, type TimelineSession } from "../lib/timeline/timelineSession";
+import { createStageSwitch, type StageSwitch } from "../lib/timeline/stageSwitch";
+
+export type FakeAgent = { status: string; updatedAt?: string };
+export const EPOCH = "e1";
+const DEFAULT_CONNECTION: DaemonConnState = "connected";
+
+interface FakeSub {
+  threadId: string;
+  emit: (event: Record<string, unknown>, meta?: { seq?: number; seqStart?: number }) => void;
+  ready: PromiseWithResolvers<void>;
+  release: ReturnType<typeof vi.fn>;
+}
+interface FakeRequest {
+  threadId: string;
+  opts: TimelinePageFetchOptions;
+  respond: (result: RawTimelinePageResult<FakeAgent>) => void;
+  fail: (err: unknown) => void;
+}
+
+export const drain = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
+
+export const disposers: (() => void)[] = [];
+afterEach(() => {
+  while (disposers.length) disposers.pop()!();
+  vi.useRealTimers();
+});
+
+export function mount(
+  initialThread: string,
+  mountOptions: {
+    measure?: (items: readonly TimelineItem[]) => Promise<void>;
+    status?: (threadId: string | null) => RenAgent["status"] | null;
+    connState?: () => DaemonConnState;
+    settled?: (threadId: string) => boolean;
+    draftOpen?: (() => boolean) | undefined;
+    sending?: ((threadId: string) => boolean) | undefined;
+    optimistic?: TimelineOptimisticStore | undefined;
+  } = {},
+) {
+  const subs: FakeSub[] = [];
+  const requests: FakeRequest[] = [];
+  const frames = new Map<number, () => void>();
+  let frameId = 0;
+  const statuses: string[] = [];
+  const readyCalls: (string | null)[] = [];
+  const clearStarting = vi.fn();
+  const holdOffset = vi.fn((update: () => void) => update());
+  const holdReadingAnchor = vi.fn((update: () => void) => update());
+  const measured: TimelineItem[][] = [];
+  const landed: string[][] = [];
+  const landedFrom: string[] = [];
+  const land = vi.fn();
+  const follow = vi.fn();
+  const grace = vi.fn();
+  const write = vi.fn();
+  const sync = vi.fn();
+  let stuck = true;
+  const reveals: boolean[] = [];
+
+  const [primaryHost, setPrimaryHost] = createSignal({});
+  const client = {
+    agents: {
+      ref: (threadId: string) =>
+        primaryHost() && {
+          timeline: {
+            subscribe: (handler: (ev: unknown) => void) => {
+              const ready = Promise.withResolvers<void>();
+              const release = vi.fn();
+              subs.push({
+                threadId,
+                ready,
+                release,
+                emit: (event, meta = {}) =>
+                  handler({
+                    agentId: threadId,
+                    event,
+                    epoch: EPOCH,
+                    timestamp: "2026-12-16T00:00:00.000Z",
+                    ...meta,
+                  }),
+              });
+              return Object.assign(() => release(), { ready: ready.promise });
+            },
+            refetch: (opts: TimelinePageFetchOptions) => {
+              const result = Promise.withResolvers<RawTimelinePageResult<FakeAgent>>();
+              requests.push({ threadId, opts, respond: result.resolve, fail: result.reject });
+              return result.promise;
+            },
+          },
+        },
+    },
+  } as unknown as RenDaemonClient;
+
+  const optimistic: TimelineOptimisticStore = mountOptions.optimistic ?? {
+    messagesFor: (id: string) => (mountOptions.sending?.(id) ? [{ state: "sending" }] : []),
+    clearStarting,
+  };
+  const [threadId, setThreadId] = createSignal<string | null>(initialThread);
+  const [refresh, setRefresh] = createSignal<{ threadId: string } | null>(null);
+  const [clientEpoch, setClientEpoch] = createSignal(1);
+  let session!: TimelineSession;
+  let stage: StageSwitch | undefined;
+  let unmount!: () => void;
+
+  createRoot((dispose) => {
+    unmount = () => {
+      session.dispose();
+      dispose();
+    };
+    disposers.push(unmount);
+    const { settled, draftOpen } = mountOptions;
+    if (settled) {
+      stage = createStageSwitch({
+        newThreadOpen: () => draftOpen?.() ?? false,
+        selectedId: threadId,
+        isPending: () => false,
+        sentThreadId: () => null,
+        hasBooted: () => true,
+        reachable: () => true,
+        settled: () => settled(threadId() ?? ""),
+      });
+    }
+    session = createTimelineSession({
+      stage: stage?.gate,
+      client: () => client,
+      clientEpoch,
+      threadId: () => (draftOpen?.() ? null : threadId()),
+      creating: () => false,
+      connState: () => mountOptions.connState?.() ?? DEFAULT_CONNECTION,
+      threadStatus: () => mountOptions.status?.(threadId()) ?? null,
+      refresh,
+      optimistic: () => optimistic,
+      onTurnStatusChange: (status) => statuses.push(status),
+      onReadyChange: (id) => readyCalls.push(id),
+      onLiveMessages: () => {},
+      view: {
+        measure: (batchItems) => {
+          measured.push([...batchItems]);
+          return mountOptions.measure ? mountOptions.measure(batchItems) : Promise.resolve();
+        },
+        requestFrame: (run) => {
+          frames.set(++frameId, run);
+          return frameId;
+        },
+        cancelFrame: (id) => frames.delete(id),
+        reveal: (isCurrent, shown, arrive) => {
+          reveals.push(arrive);
+          frames.set(++frameId, () => {
+            if (isCurrent()) shown();
+          });
+        },
+        grace,
+        stick: () => {
+          stuck = true;
+        },
+        write,
+        sync,
+        follow,
+        isStuck: () => stuck,
+        holdOffset,
+        holdReadingAnchor,
+        landLive: (_threadId, items, snapshot) => {
+          landedFrom.push(snapshot ? "snapshot" : "live");
+          landed.push(items.map((item) => [item.type, item.text].join(":")));
+          return land;
+        },
+        reset: () => {},
+      },
+    });
+  });
+
+  const flushFrames = () => {
+    while (frames.size > 0) {
+      const [id, run] = frames.entries().next().value!;
+      frames.delete(id);
+      run();
+    }
+  };
+  const live = (seq: number, item: Record<string, unknown>, seqStart?: number) =>
+    subs
+      .at(-1)!
+      .emit({ type: "timeline", item }, { seq, ...(seqStart !== undefined ? { seqStart } : {}) });
+  const texts = () => session.items().map((item) => [item.seqStart, item.text].join(":"));
+  return {
+    session,
+    stage: stage!,
+    client,
+    subs,
+    requests,
+    statuses,
+    readyCalls,
+    clearStarting,
+    holdOffset,
+    holdReadingAnchor,
+    measured,
+    landed,
+    landedFrom,
+    land,
+    follow,
+    grace,
+    write,
+    sync,
+    reveals,
+    setStuck: (value: boolean) => {
+      stuck = value;
+    },
+    isStuck: () => stuck,
+    flushFrames,
+    live,
+    texts,
+    setThreadId,
+    unmount,
+    resync: () => setRefresh({ threadId: threadId()! }),
+    reconnect: () => setClientEpoch((n) => n + 1),
+    relistHosts: () => setPrimaryHost({}),
+  };
+}

@@ -1,7 +1,7 @@
 import { batch, createEffect, createRoot, createSignal } from "solid-js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { RenAgent } from "@ren/client";
-import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import type { DaemonConnState } from "../daemon/daemon";
 import {
   timelineAtBottom,
   toTimelineItem,
@@ -9,16 +9,9 @@ import {
   type RawTimelinePageResult,
   type TimelineItem,
   type TimelineOptimisticStore,
-  type TimelinePageFetchOptions,
 } from "./timeline";
 import { makeTimelineEntry, makeTimelinePage, makeToolCall } from "../../test/builders";
-import {
-  createTimelineSession,
-  RECONNECT_HOLD_MS,
-  SWITCH_HOLD_MS,
-  SWITCH_LEAVE_MS,
-  type TimelineSession,
-} from "./timelineSession";
+import { RECONNECT_HOLD_MS, SWITCH_HOLD_MS, SWITCH_LEAVE_MS } from "./timelineSession";
 import { applyLiveBatch } from "./timelineState";
 import {
   createCachedTimelineWarmer,
@@ -27,12 +20,10 @@ import {
   reconcileCachedTimelines,
 } from "./timelineCache";
 import { ARRIVAL_AFTER_MS } from "./threadArrival";
-import { createStageSwitch, STAGE_SETTLE_MS, type StageSwitch } from "./stageSwitch";
+import { STAGE_SETTLE_MS } from "./stageSwitch";
 import { must } from "../../test/assert";
+import { disposers, drain, mount, EPOCH, type FakeAgent } from "../../test/timelineSession";
 
-type FakeAgent = { status: string; updatedAt?: string };
-
-const EPOCH = "e1";
 let threadCounter = 0;
 const nextThread = () => `thread-${++threadCounter}`;
 
@@ -68,223 +59,9 @@ function page(
   });
 }
 
-interface FakeSub {
-  threadId: string;
-  emit: (event: Record<string, unknown>, meta?: { seq?: number; seqStart?: number }) => void;
-  ready: PromiseWithResolvers<void>;
-  release: ReturnType<typeof vi.fn>;
-}
-interface FakeRequest {
-  threadId: string;
-  opts: TimelinePageFetchOptions;
-  respond: (result: RawTimelinePageResult<FakeAgent>) => void;
-  fail: (err: unknown) => void;
-}
-
 const settle = async () => {
   for (let i = 0; i < 4; i++) await new Promise((resolve) => setTimeout(resolve, 0));
 };
-const drain = async () => {
-  for (let i = 0; i < 20; i++) await Promise.resolve();
-};
-
-const disposers: (() => void)[] = [];
-afterEach(() => {
-  while (disposers.length) disposers.pop()!();
-  vi.useRealTimers();
-});
-
-function mount(
-  initialThread: string,
-  mountOptions: {
-    measure?: (items: readonly TimelineItem[]) => Promise<void>;
-    status?: (threadId: string | null) => RenAgent["status"] | null;
-    connState?: () => DaemonConnState;
-    settled?: (threadId: string) => boolean;
-    draftOpen?: (() => boolean) | undefined;
-    sending?: ((threadId: string) => boolean) | undefined;
-    optimistic?: TimelineOptimisticStore | undefined;
-  } = {},
-) {
-  const subs: FakeSub[] = [];
-  const requests: FakeRequest[] = [];
-  const frames = new Map<number, () => void>();
-  let frameId = 0;
-  const statuses: string[] = [];
-  const readyCalls: (string | null)[] = [];
-  const clearStarting = vi.fn();
-  const holdOffset = vi.fn((update: () => void) => update());
-  const holdReadingAnchor = vi.fn((update: () => void) => update());
-  const measured: TimelineItem[][] = [];
-  const landed: string[][] = [];
-  const landedFrom: string[] = [];
-  const land = vi.fn();
-  const follow = vi.fn();
-  const grace = vi.fn();
-  const write = vi.fn();
-  const sync = vi.fn();
-  let stuck = true;
-  const reveals: boolean[] = [];
-
-  const [primaryHost, setPrimaryHost] = createSignal({});
-  const client = {
-    agents: {
-      ref: (threadId: string) =>
-        primaryHost() && {
-          timeline: {
-            subscribe: (handler: (ev: unknown) => void) => {
-              const ready = Promise.withResolvers<void>();
-              const release = vi.fn();
-              subs.push({
-                threadId,
-                ready,
-                release,
-                emit: (event, meta = {}) =>
-                  handler({
-                    agentId: threadId,
-                    event,
-                    epoch: EPOCH,
-                    timestamp: "2026-12-16T00:00:00.000Z",
-                    ...meta,
-                  }),
-              });
-              return Object.assign(() => release(), { ready: ready.promise });
-            },
-            refetch: (opts: TimelinePageFetchOptions) => {
-              const result = Promise.withResolvers<RawTimelinePageResult<FakeAgent>>();
-              requests.push({ threadId, opts, respond: result.resolve, fail: result.reject });
-              return result.promise;
-            },
-          },
-        },
-    },
-  } as unknown as RenDaemonClient;
-
-  const optimistic: TimelineOptimisticStore = mountOptions.optimistic ?? {
-    messagesFor: (id: string) => (mountOptions.sending?.(id) ? [{ state: "sending" }] : []),
-    clearStarting,
-  };
-  const [threadId, setThreadId] = createSignal<string | null>(initialThread);
-  const [refresh, setRefresh] = createSignal<{ threadId: string } | null>(null);
-  const [clientEpoch, setClientEpoch] = createSignal(1);
-  let session!: TimelineSession;
-  let stage: StageSwitch | undefined;
-  let unmount!: () => void;
-
-  createRoot((dispose) => {
-    unmount = () => {
-      session.dispose();
-      dispose();
-    };
-    disposers.push(unmount);
-    const { settled, draftOpen } = mountOptions;
-    if (settled) {
-      stage = createStageSwitch({
-        newThreadOpen: () => draftOpen?.() ?? false,
-        selectedId: threadId,
-        isPending: () => false,
-        sentThreadId: () => null,
-        hasBooted: () => true,
-        reachable: () => true,
-        settled: () => settled(threadId() ?? ""),
-      });
-    }
-    session = createTimelineSession({
-      stage: stage?.gate,
-      client: () => client,
-      clientEpoch,
-      threadId: () => (draftOpen?.() ? null : threadId()),
-      creating: () => false,
-      connState: () => mountOptions.connState?.() ?? "connected",
-      threadStatus: () => mountOptions.status?.(threadId()) ?? null,
-      refresh,
-      optimistic: () => optimistic,
-      onTurnStatusChange: (status) => statuses.push(status),
-      onReadyChange: (id) => readyCalls.push(id),
-      onLiveMessages: () => {},
-      view: {
-        measure: (batchItems) => {
-          measured.push([...batchItems]);
-          return mountOptions.measure ? mountOptions.measure(batchItems) : Promise.resolve();
-        },
-        requestFrame: (run) => {
-          frames.set(++frameId, run);
-          return frameId;
-        },
-        cancelFrame: (id) => frames.delete(id),
-        reveal: (isCurrent, shown, arrive) => {
-          reveals.push(arrive);
-          frames.set(++frameId, () => {
-            if (isCurrent()) shown();
-          });
-        },
-        grace,
-        stick: () => {
-          stuck = true;
-        },
-        write,
-        sync,
-        follow,
-        isStuck: () => stuck,
-        holdOffset,
-        holdReadingAnchor,
-        landLive: (_threadId, items, snapshot) => {
-          landedFrom.push(snapshot ? "snapshot" : "live");
-          landed.push(items.map((item) => `${item.type}:${item.text ?? ""}`));
-          return land;
-        },
-        reset: () => {},
-      },
-    });
-  });
-
-  const flushFrames = () => {
-    while (frames.size > 0) {
-      const [id, run] = frames.entries().next().value!;
-      frames.delete(id);
-      run();
-    }
-  };
-  const live = (seq: number, item: Record<string, unknown>, seqStart?: number) =>
-    subs
-      .at(-1)!
-      .emit({ type: "timeline", item }, { seq, ...(seqStart !== undefined ? { seqStart } : {}) });
-  const texts = () => session.items().map((item) => `${item.seqStart}:${item.text}`);
-  return {
-    session,
-    stage: stage!,
-    client,
-    subs,
-    requests,
-    statuses,
-    readyCalls,
-    clearStarting,
-    holdOffset,
-    holdReadingAnchor,
-    measured,
-    landed,
-    landedFrom,
-    land,
-    follow,
-    grace,
-    write,
-    sync,
-    reveals,
-    setStuck: (value: boolean) => {
-      stuck = value;
-    },
-    isStuck: () => stuck,
-    flushFrames,
-    live,
-    texts,
-    setThreadId,
-    unmount,
-    resync: () => setRefresh({ threadId: threadId()! }),
-    reconnect: () => setClientEpoch((n) => n + 1),
-    relistHosts: () => setPrimaryHost({}),
-  };
-}
-
 async function loadInitial(
   t: ReturnType<typeof mount>,
   entries: RawTimelinePageEntry[],
@@ -936,6 +713,47 @@ describe("createTimelineSession streaming & pagination", () => {
     live.flushFrames();
     expect(live.session.items().map((i) => i.seqStart)).toEqual(
       [...users(100, 109), ...users(121, 140)].map((e) => e.seqStart),
+    );
+  });
+
+  it.each(["live", "older"])(
+    "does not restore rewound rows after %s commits while catch-up is pending",
+    async (source) => {
+      const a = nextThread();
+      const t = mount(a);
+      await loadInitial(t, users(21, 40), { hasOlder: true });
+      t.live(41, { type: "assistant_message", text: "answer" });
+      t.flushFrames();
+      expect(t.session.streamingItemKey()).not.toBeNull();
+      if (source === "older") void t.session.loadOlder();
+      t.subs.at(-1)!.emit({ type: "rewind", retireFromSeq: 35, seq: 42 });
+      expect(t.session.streamingItemKey()).toBeNull();
+      if (source === "older") {
+        t.requests[1]!.respond(page(users(1, 20)));
+        await drain();
+      } else {
+        t.live(43, { type: "user_message", text: "new turn" });
+        t.flushFrames();
+      }
+      t.setThreadId(nextThread());
+      t.setThreadId(a);
+      expect(t.session.items().some((item) => item.seqStart! >= 35 && item.seqStart! <= 41)).toBe(
+        false,
+      );
+      expect(t.session.items().at(-1)?.seqStart).toBe(source === "older" ? 34 : 43);
+    },
+  );
+
+  it("drops retired rows from both parts of an older page that arrives after a deep rewind", async () => {
+    const t = mount(nextThread());
+    await loadInitial(t, users(41, 60), { hasOlder: true });
+    const older = t.session.loadOlder();
+    t.subs.at(-1)!.emit({ type: "rewind", retireFromSeq: 15, seq: 61 });
+    t.requests[1]!.respond(page(users(1, 40), { startCursor: null }));
+    await older;
+    await t.session.loadOlder();
+    expect(t.session.items().map((item) => item.seqStart)).toEqual(
+      users(1, 14).map((entry) => entry.seqStart),
     );
   });
 
