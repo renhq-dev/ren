@@ -1,4 +1,4 @@
-import { createMemo, lazy, Match, Show, Switch, untrack } from "solid-js";
+import { createMemo, lazy, Match, mergeProps, Show, Switch, untrack } from "solid-js";
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import Copy from "lucide-solid/icons/copy";
 import ExternalLink from "lucide-solid/icons/external-link";
@@ -479,7 +479,7 @@ interface HarnessesViewProps extends HarnessesSettingsProps {
 }
 
 function HarnessesView(props: HarnessesViewProps) {
-  const store = untrack(() => props.store);
+  const store = mergeProps(() => props.store);
   const ctrl = createHarnessesViewController({
     store,
     accounts: () => props.accounts,
@@ -691,15 +691,11 @@ export const warm = (client: RenDaemonClient, options?: { syncGlobalRegistry?: b
 
 export default function HarnessesSettings(props: HarnessesSettingsProps) {
   return (
-    <Show
-      when={props.client}
-      keyed
-      fallback={<MessagePane title={t("errors.common.notConnected")} />}
-    >
+    <Show when={props.client} fallback={<MessagePane title={t("errors.common.notConnected")} />}>
       {(client) => (
         <HarnessesView
           {...props}
-          store={getHarnessesStore(client, { syncGlobalRegistry: props.syncGlobalRegistry })}
+          store={getHarnessesStore(client(), { syncGlobalRegistry: props.syncGlobalRegistry })}
         />
       )}
     </Show>

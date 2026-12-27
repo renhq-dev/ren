@@ -418,7 +418,10 @@ describe("createSettingsController", () => {
     const client = settings.client();
     const guard = vi.fn(() => true);
     settings.registerCloseGuard(guard);
+    const schedules = settings.schedulesForHost("srv_gpu");
+    expect(schedules.connState).toBe("connected");
     setOnline(false);
+    expect(schedules.connState).toBe("reconnecting");
     expect(settings.selectedHostId()).toBe("srv_gpu");
     expect(settings.connected()).toBe(false);
     expect(settings.client()).toBeNull();
@@ -428,6 +431,7 @@ describe("createSettingsController", () => {
     expect(guard).toHaveBeenCalledWith("close", false);
     expect(settings.selectedHostId()).toBe("srv_gpu");
     setOnline(true);
+    expect(schedules.connState).toBe("connected");
     expect(settings.connected()).toBe(true);
     expect(settings.client()).toBe(client);
     expect(settings.hostScope()?.offlineNotice).toBeNull();
@@ -619,7 +623,7 @@ describe("settings host accessors & remote catalog", () => {
         );
         const peer = settings.schedulesForHost("srv_gpu");
         expect(settings.schedulesForHost("srv_gpu")).toBe(peer);
-        expect(peer.connState).toBe("error");
+        expect(peer.connState).toBe("reconnecting");
         disposeRoot();
       };
     });

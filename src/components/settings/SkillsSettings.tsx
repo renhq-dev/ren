@@ -1,4 +1,4 @@
-import { createMemo, createSignal, onCleanup, Show, untrack, type JSX } from "solid-js";
+import { createMemo, createSignal, mergeProps, onCleanup, Show, type JSX } from "solid-js";
 import type { BuiltInSkill, HostSkill } from "@ren/protocol/ren/skills";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
@@ -291,8 +291,8 @@ function SkillDetail(props: {
 }
 
 function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
-  const client = untrack(() => props.client);
-  const store = getHostSkillsStore(client);
+  const currentStore = createMemo(() => getHostSkillsStore(props.client));
+  const store = mergeProps(() => currentStore());
   const [query, setQuery] = createSignal("");
   const [selected, setSelected] = createSignal<string | null>(null);
   let viewEl: HTMLDivElement | undefined;
@@ -301,9 +301,9 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
   const turningOn = createDelayedPending(() => store.switching().size > 1);
 
   bindHostResource(
-    () => props.connected,
-    () => {
-      void store.reload();
+    () => props.connected && currentStore(),
+    (current) => {
+      void current.reload();
     },
   );
 
@@ -490,7 +490,7 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
               skill={skill()}
               store={store}
               harnessCatalog={props.harnessCatalog}
-              client={client}
+              client={props.client}
               hostId={props.hostId}
               connected={props.connected}
             />
@@ -503,12 +503,8 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
 
 export default function SkillsSettings(props: SkillsSettingsProps) {
   return (
-    <Show
-      when={props.client}
-      keyed
-      fallback={<MessagePane title={t("errors.common.notConnected")} />}
-    >
-      {(client) => <SkillsView {...props} client={client} />}
+    <Show when={props.client} fallback={<MessagePane title={t("errors.common.notConnected")} />}>
+      {(client) => <SkillsView {...props} client={client()} />}
     </Show>
   );
 }

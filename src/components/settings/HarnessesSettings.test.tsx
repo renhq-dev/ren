@@ -58,9 +58,10 @@ const harnessStore = fakeStore({
   addAccount,
   open: () => {},
 });
+const replacements = new WeakMap<RenDaemonClient, typeof harnessStore>();
 vi.mock("../../lib/harnesses/harnessesStore", async (load) => ({
   ...(await load<object>()),
-  getHarnessesStore: () => harnessStore,
+  getHarnessesStore: (client: RenDaemonClient) => replacements.get(client) ?? harnessStore,
 }));
 const { default: HarnessesSettings } = await import("./HarnessesSettings");
 
@@ -167,6 +168,52 @@ describe("HarnessesSettings", () => {
     setDetails(new Map());
     setPhases(new Map());
     expect(s.container.querySelector("[data-version-row] button")).toBeNull();
+  });
+
+  it("retains the account draft while the replacement peer store loads and submits there", async () => {
+    const [client, setClient] = createSignal({} as RenDaemonClient);
+    const [connected, setConnected] = createSignal(true);
+    const s = (view = mountSettings((guard) => (
+      <HarnessesSettings
+        client={client()}
+        connected={connected()}
+        onRegisterCloseGuard={guard}
+        onRequestDialogClose={() => {}}
+      />
+    )));
+    s.click('[data-harness="claude"]');
+    s.click("[data-add-account]");
+    const name = s.container.querySelector<HTMLInputElement>("[data-account-name-input]")!;
+    name.value = "Alt";
+    name.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    const submit = () =>
+      s.container
+        .querySelector("form")!
+        .dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
+    setConnected(false);
+    submit();
+    expect(addAccount).not.toHaveBeenCalled();
+    const replacement = {} as RenDaemonClient;
+    const [fresh, setFresh] = createSignal<Harness[] | null>(null);
+    const save = vi.fn(async () => ({ ok: true }));
+    replacements.set(
+      replacement,
+      fakeStore({ ...harnessStore, harnesses: fresh, addAccount: save }),
+    );
+    setClient(replacement);
+    setConnected(true);
+    expect(name.isConnected).toBe(true);
+    setFresh([...harnesses]);
+    expect(name.value).toBe("Alt");
+    submit();
+    await vi.waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        "claude",
+        expect.objectContaining({ name: "Alt" }),
+        expect.anything(),
+      ),
+    );
+    expect(addAccount).not.toHaveBeenCalled();
   });
 
   it("guards dirty Add account form across Escape, Back, Discard, and submit without showing usage %", async () => {

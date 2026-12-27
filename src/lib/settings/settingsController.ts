@@ -375,7 +375,9 @@ export function createSettingsController(options: SettingsControllerOptions) {
         return daemon.epochForHost(hostId);
       },
       get connState() {
-        return connected() ? daemon.connState() : "error";
+        const state = daemon.connState();
+        if (hostId && state === "connected" && !connected()) return "reconnecting";
+        return state;
       },
       get harnessCatalog() {
         return hostId

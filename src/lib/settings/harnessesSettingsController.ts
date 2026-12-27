@@ -245,10 +245,12 @@ export function createHarnessesViewController(options: HarnessesViewControllerOp
   );
   const find = (harnessId: string) => harnesses().find((h) => h.provider === harnessId);
   const isListed = (harnessId: string) => listedIds().has(harnessId);
-  const openHarness = createMemo(() => {
+  const openHarness = createMemo<Harness | null>((previous) => {
     const current = page();
-    return current.kind === "harness" ? (find(current.harnessId) ?? null) : null;
-  });
+    if (current.kind !== "harness") return null;
+    if (!store.harnesses() && previous?.provider === current.harnessId) return previous;
+    return find(current.harnessId) ?? null;
+  }, null);
   const openHarnessId = createMemo(() => openHarness()?.provider ?? null);
   const loadProblem = () => {
     const loadError = store.loadError();
@@ -312,17 +314,20 @@ export function createHarnessesViewController(options: HarnessesViewControllerOp
     if (current.kind === "harness" && current.harnessId === harnessId) leaveHarness(current);
   };
 
-  const watchToggle = createSettledToggles(store.switching, (harnessIds) => {
-    if (!viewEl?.contains(document.activeElement)) {
-      const harnessId = harnessIds.at(-1);
-      if (!harnessId) return;
-      focusInView(
-        isListed(harnessId)
-          ? `[data-harness-switch="${CSS.escape(harnessId)}"]`
-          : "[data-add-harness]",
-      );
-    }
-  });
+  const watchToggle = createSettledToggles(
+    () => store.switching(),
+    (harnessIds) => {
+      if (!viewEl?.contains(document.activeElement)) {
+        const harnessId = harnessIds.at(-1);
+        if (!harnessId) return;
+        focusInView(
+          isListed(harnessId)
+            ? `[data-harness-switch="${CSS.escape(harnessId)}"]`
+            : "[data-add-harness]",
+        );
+      }
+    },
+  );
   const toggleHarness = (harnessId: string, enabled: boolean) => {
     void store.setEnabled(harnessId, enabled);
     watchToggle(harnessId);

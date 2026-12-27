@@ -1,3 +1,4 @@
+import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BuiltInSkill, HostSkill, HostSkills } from "@ren/protocol/ren/skills";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
@@ -45,9 +46,10 @@ async function open(state: { on: string[]; edited?: string[]; personal?: HostSki
   const invokePluginRpc = async (_plugin: string, method: string, input: never) =>
     method === "list" ? list() : method === "read" ? { body: "# Steps to follow" } : set(input);
   const client = { admin: { invokePluginRpc } } as unknown as RenDaemonClient;
+  const [current, setCurrent] = createSignal(client);
   const mounted = mountSettings((guard) => (
     <SkillsSettings
-      client={client}
+      client={current()}
       connected
       harnessCatalog={catalog}
       hostId={null}
@@ -60,6 +62,7 @@ async function open(state: { on: string[]; edited?: string[]; personal?: HostSki
   await vi.waitFor(() => expect(container.querySelector("[data-skill]")).not.toBeNull());
   return {
     ...mounted,
+    reconnect: () => setCurrent({ ...client }),
     set,
     names: () =>
       [...container.querySelectorAll<HTMLElement>("[data-skill]")].map((row) => row.dataset.skill),
@@ -196,9 +199,12 @@ describe("SkillsSettings", () => {
     expect([s.escape(), s.names().length, s.escape()]).toEqual([true, 4, false]);
   });
 
-  it("opens a built-in skill without a way to change it", async () => {
+  it("keeps a read-only built-in skill open through a client change", async () => {
     const s = await open({ on: ["ren"] });
     s.click('[data-skill="ren"]');
+    await vi.waitFor(() => expect(s.container.textContent).toContain("Steps to follow"));
+    s.reconnect();
+    await settle();
     await vi.waitFor(() => expect(s.container.textContent).toContain("Steps to follow"));
     expect(s.container.querySelector('[role="switch"]')).toBeNull();
   });
