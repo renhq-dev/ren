@@ -2,6 +2,7 @@ import { batch, createSignal, getOwner, onCleanup } from "solid-js";
 import { COPY_FEEDBACK_MS } from "../copyFeedback";
 import type { FilePreviewTarget } from "../media/filePreview";
 import type { LightboxGallery } from "../media/lightboxGallery";
+import type { HeartbeatTarget, OpenHeartbeat } from "../threads/heartbeatDialog";
 import type { VisualDialogTarget } from "../visuals/visualInteract";
 
 export type AppOverlayStore = ReturnType<typeof createAppOverlayStore>;
@@ -18,6 +19,14 @@ export function createAppOverlayStore() {
   const [whatsNewOpen, setWhatsNewOpen] = createSignal(false);
   const [whatsNewByKeyboard, setWhatsNewByKeyboard] = createSignal(false);
   let whatsNewReturnFocusEl: HTMLElement | null = null;
+  const [heartbeat, setHeartbeat] = createSignal<HeartbeatTarget | null>(null);
+  const [heartbeatByKeyboard, setHeartbeatByKeyboard] = createSignal(false);
+  let heartbeatReturnFocusEl: HTMLElement | null = null;
+  const openHeartbeat: OpenHeartbeat = (target, origin, byKeyboard) => {
+    heartbeatReturnFocusEl = origin;
+    setHeartbeatByKeyboard(byKeyboard);
+    setHeartbeat(target);
+  };
   const [worktreeSetupOpen, setWorktreeSetupOpen] = createSignal(false);
   const [worktreeSetupByKeyboard, setWorktreeSetupByKeyboard] = createSignal(false);
   let worktreeSetupReturnFocusEl: HTMLElement | null = null;
@@ -83,6 +92,11 @@ export function createAppOverlayStore() {
     },
     whatsNewReturnFocus: () => whatsNewReturnFocusEl,
     closeWhatsNew: () => setWhatsNewOpen(false),
+    heartbeat,
+    heartbeatByKeyboard,
+    openHeartbeat,
+    heartbeatReturnFocus: () => heartbeatReturnFocusEl,
+    closeHeartbeat: () => setHeartbeat(null),
     worktreeSetupOpen,
     worktreeSetupByKeyboard,
     openWorktreeSetup: (returnFocusEl: HTMLElement | null = null, byKeyboard = false) => {

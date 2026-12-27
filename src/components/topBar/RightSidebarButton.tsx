@@ -1,3 +1,4 @@
+import type { OpenHeartbeat } from "../../lib/threads/heartbeatDialog";
 import { batch, createMemo } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import PanelRight from "lucide-solid/icons/panel-right";
@@ -34,6 +35,7 @@ export interface RightSidebarButtonProps {
   onPeekThread?: ((threadId: string) => void) | undefined;
   onOpenGit: (tab: GitTab, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   onOpenFiles: (path: string, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
+  onOpenHeartbeat?: OpenHeartbeat | undefined;
   onOpenSetup?: ((returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void) | undefined;
 }
 
@@ -109,6 +111,7 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
     const kind = badgeKind();
     return kind === "subagent_needs_input" || kind === "setup_failed" || kind === "setup_blocked";
   });
+  const openHeartbeat = createMemo(() => props.onOpenHeartbeat);
   const closePopover = () => props.layout.setBarPopoverOpen("rightSidebar", false);
   const openedByKeyboard = createMemo(() => props.layout.barPopoverByKeyboard());
   const initialFocus = createMemo(() => (openedByKeyboard() ? POPOVER_INITIAL_FOCUS : undefined));
@@ -200,6 +203,14 @@ export function RightSidebarButton(props: RightSidebarButtonProps) {
             else props.onOpenFiles(path, triggerEl ?? null);
             closePopover();
           })
+        }
+        onOpenHeartbeat={
+          openHeartbeat() &&
+          ((target, _row, byKeyboard) =>
+            batch(() => {
+              openHeartbeat()?.(target, triggerEl ?? null, byKeyboard);
+              closePopover();
+            }))
         }
         onOpenSetup={(_row, byKeyboard) =>
           batch(() => {

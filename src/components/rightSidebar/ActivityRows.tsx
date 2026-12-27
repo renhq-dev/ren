@@ -1,8 +1,10 @@
+import type { OpenHeartbeat } from "../../lib/threads/heartbeatDialog";
 import { createEffect, createMemo, createSignal, Show, type Accessor } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import type { RenAgentBackgroundWorkItem } from "@ren/client";
 import Activity from "lucide-solid/icons/activity";
 import BellOff from "lucide-solid/icons/bell-off";
+import ChevronRight from "lucide-solid/icons/chevron-right";
 import Clock from "lucide-solid/icons/clock";
 import Terminal from "lucide-solid/icons/terminal";
 import {
@@ -11,12 +13,16 @@ import {
   formatBgWorkAge,
   formatBgWorkDetail,
   formatBgWorkLabel,
+  formatHeartbeatCountdown,
+  heartbeatScheduleId,
   formatStopConfirmLabel,
   harnessSubagentKind,
   stopConfirmKey,
 } from "../../lib/threads/activeWork";
+import { describeRepeats } from "../../lib/settings/scheduleCron";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { t } from "../../lib/i18n/runtime";
+import { isElementOverflowing } from "../../lib/interaction/tooltip";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
@@ -240,6 +246,7 @@ interface BackgroundRowsProps {
   activity: ThreadActivityStore;
   threadId: string | null;
   role?: RowRole;
+  onOpenHeartbeat?: OpenHeartbeat | undefined;
   hideError?: boolean | undefined;
 }
 
@@ -283,6 +290,8 @@ export function BackgroundRows(props: BackgroundRowsProps) {
         {(it) => (
           <BackgroundRow
             item={it}
+            threadId={threadId()}
+            onOpenHeartbeat={props.onOpenHeartbeat}
             ended={() => isEnded(it().id)}
             activity={props.activity}
             role={props.role}
@@ -299,6 +308,8 @@ const BG_ICONS = { heartbeat: Activity, terminal: Terminal, wait: Clock };
 const MAX_CONCISE_COMMAND_TOOLTIP = 180;
 
 interface BackgroundRowProps {
+  threadId: string | null;
+  onOpenHeartbeat: OpenHeartbeat | undefined;
   item: Accessor<RenAgentBackgroundWorkItem>;
   ended: Accessor<boolean>;
   activity: ThreadActivityStore;
@@ -312,11 +323,28 @@ function BackgroundRow(props: BackgroundRowProps) {
   const ended = () => props.ended();
   const confirm = createMemo(() => props.confirm);
   const label = () => formatBgWorkLabel(it());
-  const detail = () => formatBgWorkDetail(it());
+  const open = createMemo(() => props.onOpenHeartbeat);
+  const threadId = createMemo(() => props.threadId);
+  const heartbeat = createMemo(() => (open() && threadId() ? heartbeatScheduleId(it()) : null));
+  const clickable = () => heartbeat() && !ended();
+  const schedule = createMemo(() => (heartbeat() ? it().schedule : undefined));
+  const nextRunAt = createMemo(() => {
+    const next = schedule()?.nextRunAt;
+    return next && Number.isFinite(Date.parse(next)) ? next : null;
+  });
+  const detail = createMemo(() => {
+    const summary = schedule();
+    return summary ? describeRepeats(summary.cadence).label : formatBgWorkDetail(it());
+  });
   const stopping = () => !ended() && (props.activity.stoppingIds()[it().id] ?? false);
   const armed = () => !ended() && props.confirm.isArmed(stopConfirmKey(it()));
   const confirming = () => armed() || stopping();
-  const startedAt = () => formatFullTimestamp(it().startedAt);
+  const timestamp = createMemo(() => formatFullTimestamp(nextRunAt() ?? it().startedAt));
+  const timeLabel = () =>
+    nextRunAt() ? t("settings.schedules.detail.nextRun") : t("rightSidebar.activity.started");
+  let labelEl: HTMLSpanElement | undefined;
+  const [clipped, setClipped] = createSignal(false);
+  const checkLabel = () => setClipped(Boolean(labelEl && isElementOverflowing(labelEl)));
   const stopLabel = () =>
     stopping()
       ? t("rightSidebar.activity.stopping", { label: label() })
@@ -324,28 +352,65 @@ function BackgroundRow(props: BackgroundRowProps) {
         ? formatStopConfirmLabel(it())
         : t("rightSidebar.activity.stopTarget", { label: label() });
   const commandTooltip = () => {
-    if (confirming()) return undefined;
+    if (heartbeat() || confirming()) return undefined;
     const raw = it().command?.trim() ?? "";
     if (!raw || raw.includes("\n") || raw.length > MAX_CONCISE_COMMAND_TOOLTIP) return undefined;
     return raw;
   };
   const commandInDetail = () => Boolean(commandTooltip() && detail());
   return (
-    <div class={styles.bgCard} role={props.role ? "none" : undefined}>
+    <div
+      class={`${styles.bgCard} ${clickable() ? styles.bgPrCard : ""}`}
+      role={props.role ? "none" : undefined}
+    >
+      <Show when={clickable()}>
+        <BaseButton
+          class={styles.bgPrLink}
+          aria-label={label()}
+          aria-haspopup="dialog"
+          onPointerOver={checkLabel}
+          onFocus={checkLabel}
+          data-tooltip={clipped() ? label() : timeLabel()}
+          data-tooltip-detail={timestamp()}
+          onClick={(e) => {
+            const scheduleId = heartbeat();
+            const thread = threadId();
+            if (scheduleId && thread && !ended()) {
+              open()?.(
+                { threadId: thread, scheduleId, title: label() },
+                e.currentTarget,
+                isKeyboardActivation(e),
+              );
+            }
+          }}
+        />
+      </Show>
       <span class={styles.bgIcon} aria-hidden="true">
         <Dynamic component={BG_ICONS[backgroundWorkIconKind(it())]} size={14} strokeWidth={1.85} />
       </span>
       <div class={styles.bgTop}>
         <span
+          ref={(el) => {
+            labelEl = el;
+          }}
           class={styles.bgLabel}
-          data-tooltip={!commandInDetail() ? commandTooltip() : undefined}
-          data-tooltip-overflow={!commandInDetail() && commandTooltip() ? "true" : undefined}
+          data-tooltip={heartbeat() ? label() : !commandInDetail() ? commandTooltip() : undefined}
+          data-tooltip-overflow="true"
         >
           {label()}
         </span>
+        <Show when={clickable() && !confirming()}>
+          <ChevronRight
+            size={13}
+            strokeWidth={1.85}
+            class={`${styles.navArrow} ${styles.bgPrArrow}`}
+            aria-hidden="true"
+          />
+        </Show>
         <Show when={it().canStop}>
           <StopButton
-            class={`${styles.bgStop} ${confirming() ? styles.bgStopArmed : ""}`}
+            confirmLabel={heartbeat() ? t("thread.heartbeat.confirmStop") : undefined}
+            class={`${styles.bgStop} ${clickable() ? styles.bgPrStop : ""} ${confirming() ? styles.bgStopArmed : ""}`}
             role={props.role}
             data-arm={stopConfirmKey(it())}
             disabled={ended()}
@@ -374,10 +439,12 @@ function BackgroundRow(props: BackgroundRowProps) {
         >
           <span
             class={styles.bgAge}
-            data-tooltip={startedAt() ? t("rightSidebar.activity.started") : undefined}
-            data-tooltip-detail={startedAt()}
+            data-tooltip={!heartbeat() && timestamp() ? timeLabel() : undefined}
+            data-tooltip-detail={heartbeat() ? undefined : timestamp()}
           >
-            {formatBgWorkAge(it().startedAt, props.nowMs())}
+            <Show when={nextRunAt()} fallback={formatBgWorkAge(it().startedAt, props.nowMs())}>
+              {(next) => formatHeartbeatCountdown(next(), props.nowMs())}
+            </Show>
           </span>
         </Show>
       </div>

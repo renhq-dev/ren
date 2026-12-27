@@ -130,6 +130,7 @@ function mount(
     onSelectThread?: (id: string, handOff?: boolean) => void;
     onPeekThread?: (id: string) => void;
     onAct?: (action: string) => void;
+    onOpenHeartbeat?: Parameters<typeof RightSidebar>[0]["onOpenHeartbeat"];
     onOpenSetup?: (returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   } = {},
 ) {
@@ -168,6 +169,7 @@ function mount(
       onPeekThread={opts.onPeekThread}
       onOpenGit={(tab) => opts.onAct?.(tab)}
       onOpenFiles={(path) => opts.onAct?.(path)}
+      onOpenHeartbeat={opts.onOpenHeartbeat}
       onOpenSetup={opts.onOpenSetup}
     />
   );
@@ -196,6 +198,54 @@ function mount(
 const section = (label: string) => host.querySelector(`section[aria-label="${label}"]`);
 
 describe("RightSidebar", () => {
+  it("opens a live heartbeat independently of Stop and retires both actions in a frozen list", () => {
+    const startedAt = new Date(Date.now() - 42 * 60_000).toISOString();
+    const item = {
+      id: "heartbeat:h1",
+      kind: "heartbeat",
+      description: "Watch CI",
+      startedAt,
+      canStop: true,
+    };
+    const provider = { ...item, id: "provider:heartbeat:h1", description: "Wait", canStop: false };
+    const [bgItems, setItems] = createSignal<RenAgentBackgroundWorkItem[]>([item, provider]);
+    const onOpenHeartbeat = vi.fn();
+    const stopWork = vi.fn();
+    mount({ freezeOrder: true, activity: { bgItems, stopWork }, onOpenHeartbeat });
+    const background = section("Background")!;
+    const buttons = () => [...background.querySelectorAll("button")];
+    expect(buttons()).toHaveLength(2);
+    const [card, stop] = buttons();
+    expect(background.textContent).toContain("Heartbeat42m");
+    card.click();
+    expect(onOpenHeartbeat).toHaveBeenCalledWith(
+      { threadId: thread.id, scheduleId: "h1", title: "Watch CI" },
+      card,
+      true,
+    );
+    setItems([
+      {
+        ...item,
+        schedule: {
+          cadence: { type: "every", everyMs: 3600000 },
+          nextRunAt: new Date(Date.now() + 60000).toISOString(),
+        },
+      },
+      provider,
+    ]);
+    expect(buttons()[0]).toBe(card);
+    expect(background.textContent).toContain("Every hour");
+    stop.click();
+    expect(stopWork).not.toHaveBeenCalled();
+    setItems([provider]);
+    expect(background.textContent).toContain("Completed");
+    expect(buttons()).toEqual([stop]);
+    expect(stop.disabled).toBe(true);
+    stop.click();
+    expect(onOpenHeartbeat).toHaveBeenCalledTimes(1);
+    expect(stopWork).not.toHaveBeenCalled();
+  });
+
   it("keeps Changes single-line with no spinner, shows diff counts or zero-line text, and preserves scope/file detail in tooltips", () => {
     const [line, setLine] = createSignal<ChangesLine>({ kind: "clean" });
     mount({ changes: line });

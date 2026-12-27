@@ -645,6 +645,7 @@ export class ScheduleService {
       kind: "heartbeat",
       countsAsRunning: false,
       description: name,
+      schedule: { cadence: schedule.cadence, nextRunAt: schedule.nextRunAt },
       startedAt: createdAt,
       stop,
     });

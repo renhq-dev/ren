@@ -1,3 +1,4 @@
+import type { OpenHeartbeat } from "../../lib/threads/heartbeatDialog";
 import {
   createEffect,
   createMemo,
@@ -138,6 +139,7 @@ interface RightSidebarProps {
   onPeekThread?: ((threadId: string) => void) | undefined;
   onOpenGit: (tab: GitTab, byKeyboard?: boolean) => void;
   onOpenFiles: (path: string, byKeyboard?: boolean) => void;
+  onOpenHeartbeat?: OpenHeartbeat | undefined;
   onOpenSetup?: ((returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void) | undefined;
 }
 
@@ -1271,6 +1273,7 @@ export function RightSidebar(props: RightSidebarProps) {
 
           <BackgroundRows
             items={bgItems()}
+            onOpenHeartbeat={props.onOpenHeartbeat}
             endedIds={endedBgIds()}
             activity={props.activity}
             threadId={threadId()}

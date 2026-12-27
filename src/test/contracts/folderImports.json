@@ -9,7 +9,7 @@
     "components/setup": [],
     "components/sidebar": ["components/settings", "components/thread", "components/topBar"],
     "components/terminals": [],
-    "components/thread": ["components/composer", "components/timeline"],
+    "components/thread": ["components/composer", "components/settings", "components/timeline"],
     "components/timeline": ["components/rightSidebar"],
     "components/topBar": ["components/rightSidebar", "components/terminals", "components/thread"],
     "components/ui": [],

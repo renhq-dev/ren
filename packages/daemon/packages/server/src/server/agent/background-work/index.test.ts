@@ -48,6 +48,28 @@ describe("AgentBackgroundWorkStore", () => {
     expect(store.summary("agent-a")).toBeUndefined();
   });
 
+  test("publishes timing changes but skips equivalent heartbeat summaries", () => {
+    const store = new AgentBackgroundWorkStore();
+    const publish = (expression: string, nextRunAt: string | null) =>
+      store.setDaemonBackgroundWork({
+        agentId: "agent-a",
+        namespace: "heartbeat",
+        id: "hb",
+        kind: "heartbeat",
+        description: null,
+        startedAt: T0,
+        schedule: { cadence: { type: "cron", expression }, nextRunAt },
+        stop: async () => {},
+      });
+    const first = publish("*/5 * * * *", T1);
+    expect(first?.[0]?.schedule?.nextRunAt).toBe(T1);
+    expect(publish("*/5 * * * *", T1)).toBeNull();
+    expect(publish("*/10 * * * *", T1)).toHaveLength(1);
+    const final = publish("*/10 * * * *", null);
+    expect(final?.[0]?.schedule?.nextRunAt).toBeNull();
+    expect(final?.[0]?.stopToken).toBe(first?.[0]?.stopToken);
+  });
+
   test("counts the heartbeats among daemon work, apart from what counts as running", () => {
     const store = new AgentBackgroundWorkStore();
     const stop = async () => {};

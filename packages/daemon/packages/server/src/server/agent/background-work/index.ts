@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { AgentBackgroundWorkSummary } from "@ren/protocol/messages";
+import { isDeepStrictEqual } from "node:util";
+import type { AgentBackgroundWorkItemPayload, AgentBackgroundWorkSummary } from "@ren/protocol/messages";
 
 export interface AgentBackgroundWorkInput {
   id: string;
@@ -10,7 +11,9 @@ export interface AgentBackgroundWorkInput {
   canStop?: boolean;
 }
 
-export interface AgentBackgroundWorkItem extends AgentBackgroundWorkInput {
+type ScheduleSummary = Pick<AgentBackgroundWorkItemPayload, "schedule">;
+
+export interface AgentBackgroundWorkItem extends AgentBackgroundWorkInput, ScheduleSummary {
   startedAt: string;
   stopToken?: string;
 }
@@ -21,7 +24,7 @@ export interface DaemonBackgroundWorkKey {
   id: string;
 }
 
-export interface DaemonBackgroundWorkInput extends DaemonBackgroundWorkKey {
+export interface DaemonBackgroundWorkInput extends DaemonBackgroundWorkKey, ScheduleSummary {
   kind: string;
   description: string | null;
   startedAt: string;
@@ -112,6 +115,7 @@ export class AgentBackgroundWorkStore {
       kind,
       description,
       startedAt,
+      ...(input.schedule ? { schedule: input.schedule } : {}),
       canStop: true,
       stopToken: previous?.item.stopToken ?? randomUUID(),
     };
@@ -194,7 +198,8 @@ function sameItems(
         item.command === other.command &&
         item.canStop === other.canStop &&
         item.stopToken === other.stopToken &&
-        item.startedAt === other.startedAt
+        item.startedAt === other.startedAt &&
+        isDeepStrictEqual(item.schedule, other.schedule)
       );
     })
   );

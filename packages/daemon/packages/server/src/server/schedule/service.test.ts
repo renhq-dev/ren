@@ -750,6 +750,7 @@ describe("ScheduleService", () => {
     expect(items).toEqual([
       expect.objectContaining({
         kind: "heartbeat",
+        schedule: { cadence: input.cadence, nextRunAt: created.nextRunAt },
         description: null,
         canStop: true,
         startedAt: created.createdAt,
@@ -760,7 +761,12 @@ describe("ScheduleService", () => {
     expect(manager.listAgentBackgroundWork(agent.id)).toEqual([
       expect.objectContaining({ description: "Status check", startedAt: created.createdAt }),
     ]);
-    const replacement = await service.createOrReplace({ ...input, name: "Status check" });
+    const cadence = { type: "every", everyMs: 120_000 } as const;
+    const replacement = await service.createOrReplace({ ...input, cadence, name: "Status check" });
+    expect(manager.listAgentBackgroundWork(agent.id)[0]?.schedule).toEqual({
+      cadence,
+      nextRunAt: replacement.nextRunAt,
+    });
     expect(replacement.id).toBe(created.id);
     expect(manager.listAgentBackgroundWork(agent.id)).toHaveLength(1);
     await service.pause(created.id);

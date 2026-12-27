@@ -11,6 +11,9 @@ import {
   backgroundWorkIconKind,
   formatBgWorkAge,
   formatBgWorkDetail,
+  formatBgWorkLabel,
+  formatHeartbeatCountdown,
+  heartbeatScheduleId,
   formatStopConfirmLabel,
   formatTokenCount,
   harnessSubagentStatusSentence,
@@ -47,6 +50,16 @@ const task = (
 ) => ({ id, kind, description, startedAt }) as RenAgentBackgroundWorkItem;
 
 describe("activeWork", () => {
+  it("identifies only daemon heartbeat ids and counts down through the due time", () => {
+    const item = task("heartbeat:pulse", "  ", undefined, "heartbeat");
+    expect(heartbeatScheduleId(item)).toBe("pulse");
+    expect(heartbeatScheduleId({ ...item, id: "provider:heartbeat:pulse" })).toBeNull();
+    expect(formatBgWorkLabel(item)).toBe("Heartbeat");
+    const due = Date.parse(item.startedAt);
+    expect(formatHeartbeatCountdown(item.startedAt, due - 9 * 60_000)).toMatch(/in 9 ?m/);
+    expect(formatHeartbeatCountdown(item.startedAt, due)).toBe("Due now");
+  });
+
   it("sorts subagents newest first and replays provider subagent deltas without reviving removed entries", () => {
     const child = (id: string, createdAt: string) => ({
       ...node(id, id, "idle"),

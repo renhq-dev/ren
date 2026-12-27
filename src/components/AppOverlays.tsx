@@ -21,6 +21,7 @@ import { SettingsDialog } from "./settings/SettingsDialog";
 import { QuickSwitcher } from "./sidebar/QuickSwitcher";
 import { TerminalDialog, type TerminalConnectionState } from "./terminals/TerminalDialog";
 import { ArchiveWarningDialogHost } from "./thread/ArchiveWarningDialog";
+import { HeartbeatDialog } from "./thread/HeartbeatDialog";
 import { ThreadPeekDialog } from "./thread/ThreadPeekDialog";
 import { WorktreeSetupDialog } from "./thread/WorktreeSetupDialog";
 import { FilePreviewDialog } from "./timeline/FilePreviewDialog";
@@ -264,6 +265,12 @@ export function AppOverlays() {
     app.harnessCatalog.refresh();
     await Promise.allSettled([app.daemon.profiles.refresh(), app.usage.refreshAll()]);
   };
+  const heartbeatReturnFocus = () => {
+    const origin = app.overlays.heartbeatReturnFocus();
+    return origin?.isConnected
+      ? origin
+      : document.querySelector<HTMLElement>('[data-focus-key="right-sidebar"]');
+  };
   const worktreeSetupReturnFocus = () => {
     const origin = app.overlays.worktreeSetupReturnFocus();
     if (origin?.isConnected) return origin;
@@ -342,6 +349,18 @@ export function AppOverlays() {
         getReturnFocusEl={app.locationGit.changesReturnFocus}
         onViewChange={app.locationGit.setChangesView}
         onClose={app.locationGit.closeChanges}
+      />
+      <HeartbeatDialog
+        target={app.overlays.heartbeat()}
+        getClientForHost={(hostId) => {
+          app.daemon.epochForHost(hostId);
+          return primaryConnected() ? app.daemon.getClientForHost(hostId) : null;
+        }}
+        bgItems={() => app.threadActivity.bgItems()}
+        isMobile={app.layout.isMobile()}
+        byKeyboard={app.overlays.heartbeatByKeyboard()}
+        getReturnFocusEl={heartbeatReturnFocus}
+        onClose={app.overlays.closeHeartbeat}
       />
       <Show when={app.worktreeSetup}>
         {(setup) => (

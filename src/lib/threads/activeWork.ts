@@ -108,7 +108,23 @@ export function applyHarnessSubagentDelta(
   return list.map((s, i) => (i === idx ? ev.subagent : s));
 }
 
+export function heartbeatScheduleId(item: RenAgentBackgroundWorkItem): string | null {
+  const prefix = "heartbeat:";
+  return item.id.startsWith(prefix) ? item.id.slice(prefix.length) || null : null;
+}
+
+export function formatHeartbeatCountdown(nextRunAt: string, nowMs: number): string {
+  const minutes = Math.ceil((Date.parse(nextRunAt) - nowMs) / 60_000);
+  if (minutes <= 0) return t("schedules.timeUntil.dueNow");
+  const format = i18n().format;
+  if (minutes < 60) return format.relativeTime(minutes, "minute", { style: "narrow" });
+  if (minutes < 1440)
+    return format.relativeTime(Math.floor(minutes / 60), "hour", { style: "narrow" });
+  return format.relativeTime(Math.floor(minutes / 1440), "day", { style: "narrow" });
+}
+
 export function formatBgWorkLabel(item: RenAgentBackgroundWorkItem): string {
+  if (heartbeatScheduleId(item)) return item.description?.trim() || t("timeline.waiting.heartbeat");
   const fallback = isHeartbeatItem(item)
     ? t("timeline.waiting.heartbeat")
     : t("timeline.waiting.backgroundTask");

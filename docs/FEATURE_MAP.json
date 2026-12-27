@@ -170,6 +170,7 @@
       "components/terminals": [],
       "components/thread": [
         "components/composer",
+        "components/settings",
         "components/timeline"
       ],
       "components/timeline": [

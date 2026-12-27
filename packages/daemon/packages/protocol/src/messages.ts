@@ -64,6 +64,7 @@ import { MAX_EXPLICIT_AGENT_TITLE_CHARS } from "./agent-title-limits.js";
 import { AgentProviderSchema } from "./provider-manifest.js";
 import { ProviderRenToolsPolicySchema } from "./provider-config.js";
 import { TOOL_CALL_ICON_NAMES } from "./agent-types.js";
+import { ScheduleCadenceSchema } from "./schedule/types.js";
 import {
   ScheduleCreateRequestSchema,
   ScheduleListRequestSchema,
@@ -4012,6 +4013,10 @@ export const AgentBackgroundWorkItemSchema = z.object({
   startedAt: z.string(),
   canStop: z.boolean().optional(),
   stopToken: z.string().optional(),
+  schedule: z.object({
+    cadence: ScheduleCadenceSchema,
+    nextRunAt: z.string().nullable(),
+  }).optional(),
 });
 
 export type AgentBackgroundWorkItemPayload = z.infer<typeof AgentBackgroundWorkItemSchema>;

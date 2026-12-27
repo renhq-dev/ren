@@ -1,3 +1,4 @@
+import type { OpenHeartbeat } from "../../lib/threads/heartbeatDialog";
 import { createMemo, Show, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { draftDetailsEmpty } from "../../lib/locations/newThreadSidebar";
@@ -31,6 +32,7 @@ export interface RightSidebarContentProps {
   onPeekThread?: ((threadId: string) => void) | undefined;
   onOpenGit: (tab: GitTab, byKeyboard?: boolean) => void;
   onOpenFiles: (path: string, byKeyboard?: boolean) => void;
+  onOpenHeartbeat?: OpenHeartbeat | undefined;
   onOpenSetup?: ((returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void) | undefined;
 }
 
@@ -75,6 +77,7 @@ export function RightSidebarContent(props: RightSidebarContentProps) {
         onPeekThread={props.onPeekThread}
         onOpenGit={(git, byKeyboard) => onOpenGit()(git, byKeyboard)}
         onOpenFiles={(path, byKeyboard) => onOpenFiles()(path, byKeyboard)}
+        onOpenHeartbeat={props.onOpenHeartbeat}
         onOpenSetup={(returnFocusEl, byKeyboard) => onOpenSetup()?.(returnFocusEl, byKeyboard)}
       />
     </Show>
@@ -98,6 +101,7 @@ interface RightSidebarPanelProps {
   onPeekThread?: (threadId: string) => void;
   onOpenGit: (tab: GitTab, byKeyboard?: boolean) => void;
   onOpenFiles: (path: string, byKeyboard?: boolean) => void;
+  onOpenHeartbeat?: OpenHeartbeat | undefined;
   onOpenSetup?: (returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
   glide: "in" | "out" | undefined;
   onClick: (e: MouseEvent) => void;
@@ -130,6 +134,7 @@ export function RightSidebarPanel(props: RightSidebarPanelProps) {
         onPeekThread={props.onPeekThread}
         onOpenGit={props.onOpenGit}
         onOpenFiles={props.onOpenFiles}
+        onOpenHeartbeat={props.onOpenHeartbeat}
         onOpenSetup={props.onOpenSetup}
       />
     </aside>

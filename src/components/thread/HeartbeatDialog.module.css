@@ -1,0 +1,12 @@
+.column {
+  width: 100%;
+  max-width: calc(var(--column-max-w) + 2 * (var(--space-3) + var(--pad-row-x)));
+  margin-inline: auto;
+  font-size: var(--text-sm);
+  line-height: var(--text-sm-prose-leading);
+  letter-spacing: var(--text-sm-tracking);
+}
+
+.footer {
+  background: var(--bg-raised);
+}

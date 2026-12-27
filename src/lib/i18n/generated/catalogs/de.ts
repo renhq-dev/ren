@@ -2181,6 +2181,10 @@ export const catalog: CompiledCatalog = {
   "thread.archiveWarning.removeProject.title": "Projekt entfernen",
   "thread.archiveWarning.removeProject.warningsLabel": "Warnungen beim Entfernen des Projekts",
   "thread.archiveWarning.warningsListLabel": "Warnungen",
+  "thread.heartbeat.confirmStop": "Stoppen bestätigen",
+  "thread.heartbeat.loadFailed": "Heartbeat konnte nicht geladen werden",
+  "thread.heartbeat.loading": "Heartbeat wird geladen",
+  "thread.heartbeat.removed": "Dieser Heartbeat wurde entfernt.",
   "thread.peek.archivedDetail":
     "Stelle ihn wieder her, um seine Nachrichten zu lesen und ihn erneut zu öffnen.",
   "thread.peek.backToPreviousThread": "Zurück zum vorherigen Thread",

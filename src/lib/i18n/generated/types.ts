@@ -1875,6 +1875,10 @@ export interface PlainMessageArgs {
   "thread.archiveWarning.removeProject.title": never;
   "thread.archiveWarning.removeProject.warningsLabel": never;
   "thread.archiveWarning.warningsListLabel": never;
+  "thread.heartbeat.confirmStop": never;
+  "thread.heartbeat.loadFailed": never;
+  "thread.heartbeat.loading": never;
+  "thread.heartbeat.removed": never;
   "thread.peek.archivedDetail": never;
   "thread.peek.backToPreviousThread": never;
   "thread.peek.backToSubagent": never;

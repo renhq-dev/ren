@@ -371,6 +371,7 @@ export function AppMainStage(props: AppMainStageProps) {
                 onPeekThread={app.peek.peek}
                 onOpenGit={app.locationGit.openGit}
                 onOpenFiles={app.onOpenFiles}
+                onOpenHeartbeat={app.overlays.openHeartbeat}
                 onOpenSetup={app.onOpenSetup}
                 newThreadOpen={app.draftPresented()}
                 hasDraft={app.newThread.hasContent()}

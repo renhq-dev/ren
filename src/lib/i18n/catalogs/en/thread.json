@@ -73,6 +73,10 @@
       }
     }
   },
+  "thread.heartbeat.confirmStop": "Confirm stop",
+  "thread.heartbeat.loadFailed": "Couldn’t load heartbeat",
+  "thread.heartbeat.loading": "Loading heartbeat",
+  "thread.heartbeat.removed": "This heartbeat was removed.",
   "thread.peek.offlineDetail": "This thread will load once the host reconnects.",
   "thread.peek.openShort": "Open",
   "thread.peek.openThread": "Open thread",

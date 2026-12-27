@@ -971,6 +971,7 @@ export default function App() {
                     onPeekThread={peek.peek}
                     onOpenGit={locationGit.openGit}
                     onOpenFiles={openFiles}
+                    onOpenHeartbeat={overlays.openHeartbeat}
                     onOpenSetup={overlays.openWorktreeSetup}
                     newThreadOpen={draftPresented()}
                     hasDraft={newThread.hasContent()}
@@ -1066,6 +1067,7 @@ export default function App() {
                       onPeekThread={peek.peek}
                       onOpenFiles={(path, byKeyboard) => openFiles(path, null, byKeyboard)}
                       onOpenGit={(tab, byKeyboard) => locationGit.openGit(tab, null, byKeyboard)}
+                      onOpenHeartbeat={overlays.openHeartbeat}
                       onOpenSetup={overlays.openWorktreeSetup}
                       glide={
                         layout.rightSidebarGliding()

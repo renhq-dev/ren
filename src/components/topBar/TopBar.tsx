@@ -172,6 +172,7 @@ export function TopBar(props: TopBarProps) {
                       onPeekThread={props.onPeekThread}
                       onOpenGit={props.onOpenGit}
                       onOpenFiles={props.onOpenFiles}
+                      onOpenHeartbeat={props.onOpenHeartbeat}
                       onOpenSetup={props.onOpenSetup}
                       thread={props.thread}
                       sameWorktreeThreads={props.sameWorktreeThreads}

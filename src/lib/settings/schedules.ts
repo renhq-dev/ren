@@ -3,7 +3,7 @@ import type { SchedulesClient } from "../daemon/client";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { fileBaseName, formatHomePath } from "../links";
-import { formatDuration } from "../timeFormat";
+import { formatDuration, formatElapsedSeconds } from "../timeFormat";
 
 export type { SchedulesClient };
 
@@ -83,7 +83,10 @@ export function formatScheduleRunDuration(
   run: Pick<ScheduleRun, "durationMs">,
   translator: Translator = i18n(),
 ): string {
-  return run.durationMs === null ? "" : formatDuration(run.durationMs, translator);
+  if (run.durationMs === null) return "";
+  return run.durationMs < 1000
+    ? formatElapsedSeconds(run.durationMs, translator)
+    : formatDuration(run.durationMs, translator);
 }
 
 export function formatScheduleRunSnippet(
@@ -128,10 +131,7 @@ export function applyScheduleState(
   return { ...schedule, status: stored.status, nextRunAt: upcomingRunAt(stored) };
 }
 
-export function toSchedule(stored: StoredSchedule): Schedule | null {
-  if (stored.target.type !== "new-agent") return null;
-  const { config } = stored.target;
-  const path = formatHomePath(config.cwd);
+export function scheduleReadout(stored: StoredSchedule) {
   const runs = stored.runs
     .map(toScheduleRun)
     .reverse()
@@ -139,15 +139,28 @@ export function toSchedule(stored: StoredSchedule): Schedule | null {
   const isRunning = runs.some((run) => run.state === "running");
   return {
     id: stored.id,
-    revision: stored.updatedAt,
-    name: stored.name?.trim() ?? "",
-    title: stored.name?.trim() || stored.prompt.replace(/\s+/g, " ").trim(),
     prompt: stored.prompt.trim(),
     status: stored.status,
     cadence: stored.cadence,
     nextRunAt: upcomingRunAt(stored),
     expiresAt: stored.expiresAt,
     maxRuns: stored.maxRuns,
+    runs,
+    isRunning,
+    hasEarlierRuns: stored.hasEarlierRuns ?? false,
+  };
+}
+
+export function toSchedule(stored: StoredSchedule): Schedule | null {
+  if (stored.target.type !== "new-agent") return null;
+  const { config } = stored.target;
+  const path = formatHomePath(config.cwd);
+  const readout = scheduleReadout(stored);
+  return {
+    ...readout,
+    revision: stored.updatedAt,
+    name: stored.name?.trim() ?? "",
+    title: stored.name?.trim() || stored.prompt.replace(/\s+/g, " ").trim(),
     provider: config.provider,
     model: config.model,
     thinkingOptionId: config.thinkingOptionId,
@@ -159,10 +172,7 @@ export function toSchedule(stored: StoredSchedule): Schedule | null {
     locationName: fileBaseName(path),
     usesWorktree: config.isolation === "worktree",
     archivesThread: config.archiveOnFinish ?? true,
-    isRunning,
-    lastRunFailed: !isRunning && runs[0]?.state === "failed",
-    runs,
-    hasEarlierRuns: stored.hasEarlierRuns ?? false,
+    lastRunFailed: !readout.isRunning && readout.runs[0]?.state === "failed",
   };
 }
 
@@ -412,7 +422,7 @@ export function formatScheduleState(schedule: Schedule, context: TimeContext): s
 }
 
 export function describeNextRun(
-  schedule: Schedule,
+  schedule: Pick<Schedule, "isRunning" | "status" | "nextRunAt">,
   context: TimeContext,
 ): { text: string; side: string | null } {
   const active = context.translator ?? i18n();
