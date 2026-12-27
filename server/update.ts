@@ -20,8 +20,7 @@ import {
   SERVICE_LABEL,
   xmlEscape,
   type Env,
-  type Io,
-  type Layout,
+  type CliContext,
 } from "./layout.ts";
 import {
   installHint,
@@ -31,13 +30,7 @@ import {
   waitFor,
 } from "./service.ts";
 
-interface UpdateContext extends Io {
-  layout: Layout;
-  env: Env;
-  uid: number;
-  execPath: string;
-  fetch?: typeof fetch;
-}
+type UpdateContext = Omit<CliContext, "platform">;
 
 interface UpdateOptions {
   check: boolean;

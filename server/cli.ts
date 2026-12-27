@@ -9,6 +9,7 @@ import {
   resolveLayout,
   run,
   stateDirOf,
+  type CliContext,
   type Env,
   type Io,
   type Layout,
@@ -49,13 +50,9 @@ export const USAGE = `usage: ren <command>
                              manage hosts, plugins, projects, providers, and workspaces
   --version                  print ren server versions`;
 
-interface CliOptions {
+interface CliOptions extends Partial<Pick<CliContext, "env" | "platform" | "uid" | "execPath">> {
   entry?: string;
-  env?: Env;
   io?: Io;
-  platform?: NodeJS.Platform;
-  uid?: number;
-  execPath?: string;
   onUp?: (stop: () => Promise<void>, layout: Layout, io: Io) => Promise<number>;
 }
 

@@ -24,7 +24,7 @@ import {
   type DaemonStatus,
   type Env,
   type Io,
-  type Layout,
+  type CliContext,
 } from "./layout.ts";
 import { inspectTailscale } from "./remoteAccess.ts";
 import {
@@ -48,12 +48,8 @@ interface ServeOptions {
   serverMode: Exclude<ServerMode, "dev">;
 }
 
-interface UpContext extends Io {
-  layout: Layout;
-  env: Env;
-  platform: NodeJS.Platform;
+interface UpContext extends Omit<CliContext, "uid" | "execPath"> {
   serve: (options: ServeOptions) => Promise<() => Promise<void>>;
-  fetch?: typeof fetch;
 }
 
 const fail = (message: string): never => {

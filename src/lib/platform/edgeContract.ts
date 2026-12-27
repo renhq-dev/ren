@@ -115,10 +115,7 @@ export interface VoiceConfigView {
   gemini: GeminiView;
 }
 
-export interface VoiceTestRequest {
-  apiKey?: string;
-  model?: string;
-}
+export type VoiceTestRequest = GeminiUpdate;
 
 export type VoiceTestResult =
   | { ok: true; model: string; latencyMs: number }

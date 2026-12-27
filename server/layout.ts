@@ -35,6 +35,15 @@ export interface Io {
   err: (line: string) => void;
 }
 
+export interface CliContext extends Io {
+  layout: Layout;
+  env: Env;
+  platform: NodeJS.Platform;
+  uid: number;
+  execPath: string;
+  fetch?: typeof fetch;
+}
+
 export class CliError extends Error {
   readonly code: number;
   constructor(message: string, code = 1) {

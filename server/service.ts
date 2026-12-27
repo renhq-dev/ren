@@ -22,18 +22,9 @@ import {
   tryRealpath,
   xmlEscape,
   type Env,
-  type Io,
+  type CliContext,
   type Layout,
 } from "./layout.ts";
-
-interface ServiceContext extends Io {
-  layout: Layout;
-  env: Env;
-  platform: NodeJS.Platform;
-  uid: number;
-  execPath: string;
-  fetch?: typeof fetch;
-}
 
 const KEPT_ENV = ["PORT", "HOST", "REN_ALLOWED_HOSTS", "REN_NO_UPDATE_CHECK"] as const;
 const SERVICE_COMMANDS = ["install", "uninstall", "restart", "status"] as const;
@@ -109,7 +100,7 @@ export function servicePaths(env: Env) {
   };
 }
 
-function plistArguments(ctx: Pick<ServiceContext, "layout" | "env" | "execPath">): string[] {
+function plistArguments(ctx: Pick<CliContext, "layout" | "env" | "execPath">): string[] {
   return [stableNode(ctx.env.PATH ?? "", ctx.execPath), ctx.layout.entry, "up"];
 }
 
@@ -193,7 +184,7 @@ export function parseDaemonPort(raw: string, prefix: string): number {
 }
 
 export async function ensureDaemonHomeConfig(
-  ctx: Pick<ServiceContext, "layout" | "out">,
+  ctx: Pick<CliContext, "layout" | "out">,
   env: Env,
   daemonHome: string,
   prefix: string,
@@ -253,7 +244,7 @@ export async function settleDaemonStatus(
 }
 
 export async function restartDaemonKeepingTerminals(
-  ctx: Pick<ServiceContext, "layout" | "err">,
+  ctx: Pick<CliContext, "layout" | "err">,
   env: Env,
   daemonHome: string,
   prefix: string,
@@ -281,7 +272,7 @@ export async function restartDaemonKeepingTerminals(
 }
 
 export async function kickstartService(
-  ctx: Pick<ServiceContext, "layout" | "uid">,
+  ctx: Pick<CliContext, "layout" | "uid">,
   env: Env,
   prefix: string,
 ): Promise<void> {
@@ -294,7 +285,7 @@ export async function kickstartService(
   }
 }
 
-async function runDetachedServiceRestart(ctx: ServiceContext): Promise<void> {
+async function runDetachedServiceRestart(ctx: CliContext): Promise<void> {
   const paths = servicePaths(ctx.env);
   const env: Env = { ...ctx.env, REN_STATE_DIR: paths.stateDir };
   const launchctl = bin(env, "LAUNCHCTL_BIN", "launchctl");
@@ -325,7 +316,7 @@ async function runDetachedServiceRestart(ctx: ServiceContext): Promise<void> {
   }
 }
 
-async function restartInstalledService(ctx: ServiceContext, prefix: string): Promise<void> {
+async function restartInstalledService(ctx: CliContext, prefix: string): Promise<void> {
   const { layout, out } = ctx;
   const paths = servicePaths(ctx.env);
   const env: Env = { ...ctx.env, REN_STATE_DIR: paths.stateDir };
@@ -346,7 +337,7 @@ async function restartInstalledService(ctx: ServiceContext, prefix: string): Pro
   }
 }
 
-export async function runRestart(args: readonly string[], ctx: ServiceContext): Promise<void> {
+export async function runRestart(args: readonly string[], ctx: CliContext): Promise<void> {
   if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
     ctx.out("usage: ren restart\n\nRestart ren on this host while keeping running terminals open.");
     return;
@@ -425,7 +416,7 @@ export function spawnDetachedServiceRestart(options: {
   child.unref();
 }
 
-export async function runService(command: string | undefined, ctx: ServiceContext): Promise<void> {
+export async function runService(command: string | undefined, ctx: CliContext): Promise<void> {
   if (!SERVICE_COMMANDS.includes(command as (typeof SERVICE_COMMANDS)[number])) {
     throw new CliError(`usage: ren service ${SERVICE_COMMANDS.join("|")}`, 2);
   }

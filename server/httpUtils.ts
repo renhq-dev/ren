@@ -244,38 +244,23 @@ interface JsonMutationContext<T> extends RouteRequestContext {
   readonly body: T;
 }
 
-type ReadRoute = {
-  readonly [ROUTE_POLICY_BRAND]: "read";
+type Route<
+  Kind extends string,
+  Method extends ReadMethod | MutationMethod,
+  Origin extends "allowed" | "strict",
+  Locality extends RouteLocalityPolicy,
+> = {
+  readonly [ROUTE_POLICY_BRAND]: Kind;
   readonly path: RoutePath;
-  readonly methods: readonly ReadMethod[];
-  readonly policy: {
-    readonly origin: "allowed";
-    readonly locality: "any";
-  };
+  readonly methods: readonly Method[];
+  readonly policy: { readonly origin: Origin; readonly locality: Locality };
   readonly dispatch: (ctx: RouteRequestContext) => void | Promise<void>;
 };
 
-type LoopbackActionRoute = {
-  readonly [ROUTE_POLICY_BRAND]: "loopback-action";
-  readonly path: RoutePath;
-  readonly methods: readonly MutationMethod[];
-  readonly policy: {
-    readonly origin: "strict";
-    readonly locality: "loopback";
-  };
-  readonly dispatch: (ctx: RouteRequestContext) => void | Promise<void>;
-};
-
-type JsonMutationRoute = {
-  readonly [ROUTE_POLICY_BRAND]: "json-mutation";
-  readonly path: RoutePath;
-  readonly methods: readonly MutationMethod[];
-  readonly policy: {
-    readonly origin: "strict";
-    readonly locality: RouteLocalityPolicy;
-  };
+type ReadRoute = Route<"read", ReadMethod, "allowed", "any">;
+type LoopbackActionRoute = Route<"loopback-action", MutationMethod, "strict", "loopback">;
+type JsonMutationRoute = Route<"json-mutation", MutationMethod, "strict", RouteLocalityPolicy> & {
   readonly maxBytes: number;
-  readonly dispatch: (ctx: RouteRequestContext) => void | Promise<void>;
 };
 
 export type EdgeRoute = ReadRoute | LoopbackActionRoute | JsonMutationRoute;
@@ -283,13 +268,13 @@ export type EdgeRoute = ReadRoute | LoopbackActionRoute | JsonMutationRoute;
 interface SameOriginReadOptions {
   readonly path: RoutePath;
   readonly methods?: readonly [ReadMethod, ...ReadMethod[]];
-  readonly handle: (ctx: RouteRequestContext) => void | Promise<void>;
+  readonly handle: EdgeRoute["dispatch"];
 }
 
 interface LoopbackOnlyActionOptions {
   readonly path: RoutePath;
   readonly method: MutationMethod;
-  readonly handle: (ctx: RouteRequestContext) => void | Promise<void>;
+  readonly handle: EdgeRoute["dispatch"];
 }
 
 interface StrictJsonMutationOptions<T> {
