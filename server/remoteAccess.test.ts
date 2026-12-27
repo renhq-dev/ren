@@ -120,6 +120,28 @@ async function start(
 }
 
 describe("reading remote access", () => {
+  it(
+    "reaps a stuck status command and skips the serve query after timeout",
+    { timeout: 3000 },
+    async () => {
+      const { request } = await start("ready", {}, { TAILSCALE_SECONDS: "0.5" });
+      const log = path.join(dir, "queries");
+      await script(
+        "tailscale",
+        `echo "$1 $$" >> "${log}"
+if [ "$1" = status ]; then
+  trap '' TERM
+  exec sleep 5
+fi`,
+      );
+      expect((await request("GET", {})).status).toBe(502);
+      const queries = (await fsp.readFile(log, "utf8")).trim();
+      const pid = Number(queries.split(/\s+/)[1]);
+      expect(queries).toBe(`status ${pid}`);
+      expect(() => process.kill(pid, 0)).toThrow(/ESRCH/);
+    },
+  );
+
   it("reports a host without Tailscale", async () => {
     const { read } = await start("missing");
     expect(await read()).toMatchObject({

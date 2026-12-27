@@ -252,17 +252,21 @@ export function run(
       });
       return;
     }
-    let done = false;
+    let phase: "running" | "stopping" | "done" = "running";
+    let killTimer: NodeJS.Timeout | undefined;
     const finish = (code: number) => {
-      if (done) return;
-      done = true;
+      if (phase === "done") return;
       clearTimeout(timer);
-      resolve({ code, stdout, stderr });
+      clearTimeout(killTimer);
+      resolve({ code: phase === "stopping" ? TIMED_OUT : code, stdout, stderr });
+      phase = "done";
     };
     const stop = () => {
-      if (done) return;
-      child.kill();
-      finish(TIMED_OUT);
+      if (phase !== "running") return;
+      phase = "stopping";
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      if (child.kill()) killTimer = setTimeout(() => child.kill("SIGKILL"), 250);
     };
     const timer = options.timeoutMs === undefined ? undefined : setTimeout(stop, options.timeoutMs);
     child.stdout?.on("data", (chunk: Buffer) => {

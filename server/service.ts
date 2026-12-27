@@ -502,11 +502,12 @@ export async function runService(command: string | undefined, ctx: CliContext): 
   if (command === "install") {
     if (layout.mode === "checkout" && !existsSync(path.join(paths.stateDir, "app/index.html"))) {
       out(`service: deploying ren into ${path.join(paths.stateDir, "app")}`);
-      await run([bin(env, "PNPM_BIN", "pnpm"), "run", "deploy"], {
+      const deployed = await run([bin(env, "PNPM_BIN", "pnpm"), "run", "deploy"], {
         env,
         cwd: layout.root,
         inherit: true,
       });
+      if (deployed.code !== 0) fail("pnpm run deploy failed");
       if (!existsSync(path.join(paths.stateDir, "app/index.html"))) {
         fail(`pnpm run deploy didn't publish ${path.join(paths.stateDir, "app/index.html")}`);
       }

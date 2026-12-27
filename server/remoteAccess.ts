@@ -294,15 +294,13 @@ export async function inspectTailscale(
     const query = (...args: string[]) => run([cli.file, ...args], { env: cli.env, timeoutMs });
     const status = await query("status", "--json", "--peers=false");
     if (status.code === 127) continue;
+    if (status.code === TIMED_OUT) return null;
     const serve = await query("serve", "status", "--json");
-    const access =
-      status.code === TIMED_OUT
-        ? null
-        : describeTailscale({
-            status: status.code === 0 ? status.stdout : "",
-            serve: serve.code === 0 ? serve.stdout : "",
-            port,
-          });
+    const access = describeTailscale({
+      status: status.code === 0 ? status.stdout : "",
+      serve: serve.code === 0 ? serve.stdout : "",
+      port,
+    });
     if (!access) return null;
     return { access, cli };
   }

@@ -51,7 +51,10 @@ export function createReleaseChecker(options: ReleaseCheckerOptions) {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(RELEASE_TIMEOUT_MS),
     });
-    if (!res.ok) throw new Error(`npm answered ${res.status}`);
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
+      throw new Error(`npm answered ${res.status}`);
+    }
     const body: unknown = await res.json();
     const latestVersion = readReleaseVersion(isRecord(body) ? body.version : null);
     if (!latestVersion) throw new Error("npm sent an invalid version");

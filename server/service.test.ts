@@ -352,6 +352,15 @@ describe("ren service", () => {
     expect(stdout).toContain("LaunchAgent: installed, not loaded");
   });
 
+  it("stops before installing when deploy fails after writing index.html", async () => {
+    await fsp.appendFile(path.join(bin, "pnpm"), "exit 1\n");
+    const { code, calls, stderr } = await run("install");
+    expect(code).toBe(1);
+    expect(calls).toEqual(["pnpm run deploy"]);
+    expect(stderr).toContain("deploy failed");
+    await expect(fsp.stat(plist)).rejects.toThrow(/ENOENT/);
+  });
+
   it("fails when the deploy doesn't publish the app, before writing a plist", async () => {
     await fsp.writeFile(
       path.join(bin, "pnpm"),

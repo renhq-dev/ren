@@ -411,6 +411,12 @@ describe("voice service replies", () => {
       testTimeoutMs: 50,
     });
 
+  it("releases the response reader after a model check", async () => {
+    const response = jsonResponse(200, {});
+    expect(await service(async () => response).test({})).toMatchObject({ ok: true });
+    expect(response.body?.locked).toBe(false);
+  });
+
   it("reports a test whose body stalls after the headers as a timeout, never ok", async () => {
     expect(await service(stalledAfterHeaders).test({})).toEqual({
       ok: false,

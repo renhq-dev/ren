@@ -154,18 +154,12 @@ function linkSignals(outer: AbortSignal | undefined, timeoutMs: number): AbortSi
 class ReplyTooLargeError extends Error {}
 
 async function readLimited(res: Response, max: number): Promise<string> {
-  const reader = res.body?.getReader();
-  if (!reader) return "";
+  if (!res.body) return "";
   const chunks: Uint8Array[] = [];
   let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
+  for await (const value of res.body) {
     size += value.byteLength;
-    if (size > max) {
-      await reader.cancel().catch(() => {});
-      throw new ReplyTooLargeError();
-    }
+    if (size > max) throw new ReplyTooLargeError();
     chunks.push(value);
   }
   return Buffer.concat(chunks).toString("utf8");

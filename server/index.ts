@@ -24,6 +24,7 @@ import { isInsideDir } from "./localMediaRoutes.ts";
 import { createLocalRoutes, type LocalRoutesOptions } from "./localRoutes.ts";
 
 const DOCUMENT_CSP = "frame-ancestors 'none'; object-src 'none'; base-uri 'none'";
+const TUNNEL_CLOSE_GRACE_MS = 1000;
 
 const STATIC_MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -94,7 +95,9 @@ function proxyWebSocketUpgrade(
   tuneTunnelSocket(upstream);
   activeSockets.add(socket);
   activeSockets.add(upstream);
+  let closeTimer: NodeJS.Timeout | undefined;
   const cleanup = () => {
+    clearTimeout(closeTimer);
     activeSockets.delete(socket);
     activeSockets.delete(upstream);
     if (!socket.destroyed) socket.destroy();
@@ -103,6 +106,9 @@ function proxyWebSocketUpgrade(
 
   socket.on("error", cleanup);
   upstream.on("error", cleanup);
+  socket.once("end", () => {
+    closeTimer = setTimeout(cleanup, TUNNEL_CLOSE_GRACE_MS).unref();
+  });
   socket.on("close", cleanup);
   upstream.on("close", cleanup);
 
@@ -126,10 +132,7 @@ function proxyWebSocketUpgrade(
   });
 }
 
-async function resolveStaticFile(
-  appRoot: string,
-  pathname: string,
-): Promise<{ filePath: string; isIndex: boolean } | null> {
+async function resolveStaticFile(appRoot: string, pathname: string) {
   const tryFile = async (rel: string, isIndex: boolean) => {
     const candidate = path.resolve(appRoot, rel);
     if (!isInsideDir(candidate, appRoot)) return null;
@@ -138,7 +141,7 @@ async function resolveStaticFile(
       if (!isInsideDir(real, appRoot)) return null;
       const stat = await fsp.stat(real);
       if (!stat.isFile()) return null;
-      return { filePath: real, isIndex };
+      return { filePath: real, isIndex, stat };
     } catch {
       return null;
     }
@@ -205,7 +208,7 @@ export function createRenServer(options: RenServerOptions = {}): {
     }
 
     try {
-      const stat = await fsp.stat(resolved.filePath);
+      const { stat } = resolved;
       const ext = path.extname(resolved.filePath).toLowerCase();
       const mime = STATIC_MIME[ext] ?? "application/octet-stream";
       const etag = `"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
@@ -235,6 +238,14 @@ export function createRenServer(options: RenServerOptions = {}): {
 
       sendCompressed(res, await fsp.readFile(resolved.filePath));
     } catch {
+      if (res.destroyed || res.writableEnded) return;
+      if (res.headersSent) {
+        res.destroy();
+        return;
+      }
+      res.removeHeader("ETag");
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
       res.statusCode = 500;
       res.end("Internal error");
     }

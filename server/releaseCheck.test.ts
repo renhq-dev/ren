@@ -93,6 +93,15 @@ describe("release checker", () => {
     });
   });
 
+  it("cancels an unread registry error body without losing the response status", async () => {
+    const cancel = vi.fn(async () => {
+      throw new Error("connection reset");
+    });
+    answer = async () => new Response(new ReadableStream({ cancel }), { status: 503 });
+    expect(await checker()(true)).toMatchObject({ error: "npm answered 503" });
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
   it("rejects versions that aren't a plain release, and ignores a damaged cache file", async () => {
     await fsp.writeFile(cacheFile, "{ nope");
     for (const version of ["1.2", "1.2.3-beta.1", "v1.2.3", "01.2.3", 3, undefined]) {

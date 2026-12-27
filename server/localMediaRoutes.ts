@@ -123,6 +123,7 @@ const imageMime = (file: string) => IMAGE_MIME[path.extname(file).toLowerCase()]
 const videoMime = (file: string) => VIDEO_MIME[path.extname(file).toLowerCase()];
 
 function failVideo(res: http.ServerResponse): void {
+  if (res.destroyed || res.writableEnded) return;
   if (res.headersSent) {
     res.destroy();
     return;
@@ -136,13 +137,13 @@ function failVideo(res: http.ServerResponse): void {
   res.end(body);
 }
 
-async function sendVideo(
+function sendVideo(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   file: string,
   mime: string,
-): Promise<void> {
-  const { size } = await fsp.stat(file);
+  size: number,
+): void {
   if (res.destroyed || res.closed || req.destroyed) return;
   res.setHeader("X-Content-Type-Options", "nosniff");
   const range = parseByteRange(req.headers.range, size);
@@ -154,13 +155,14 @@ async function sendVideo(
   }
   const start = range?.start ?? 0;
   const end = range?.end ?? size - 1;
+  const length = end - start + 1;
   const writeHead = () => {
     res.statusCode = range ? 206 : 200;
     res.setHeader("Content-Type", mime);
     res.setHeader("Accept-Ranges", "bytes");
     res.setHeader("Cache-Control", "private, max-age=3600, no-transform");
     if (range) res.setHeader("Content-Range", `bytes ${start}-${end}/${size}`);
-    res.setHeader("Content-Length", size === 0 ? 0 : end - start + 1);
+    res.setHeader("Content-Length", length);
   };
   if (req.method === "HEAD" || size === 0) {
     writeHead();
@@ -170,9 +172,13 @@ async function sendVideo(
   const stream = fs.createReadStream(file, { start, end });
   res.on("close", () => stream.destroy());
   stream.on("error", () => failVideo(res));
+  stream.on("end", () => {
+    if (stream.bytesRead === length) res.end();
+    else failVideo(res);
+  });
   stream.on("open", () => {
     writeHead();
-    stream.pipe(res);
+    stream.pipe(res, { end: false });
   });
 }
 
@@ -218,7 +224,7 @@ async function resolveLocalFile<T>(
   res: http.ServerResponse,
   rawPath: string,
   match: (real: string) => T | null | undefined,
-): Promise<{ real: string; value: T } | null> {
+): Promise<{ real: string; value: T; size: number } | null> {
   let real: string;
   try {
     real = await fsp.realpath(path.resolve(rawPath));
@@ -227,11 +233,12 @@ async function resolveLocalFile<T>(
     return null;
   }
   const value = match(real);
-  if (value == null || !(await fsp.stat(real)).isFile()) {
-    sendText(res, 403, "Forbidden", "edge.forbidden");
-    return null;
+  if (value != null) {
+    const stat = await fsp.stat(real);
+    if (stat.isFile()) return { real, value, size: stat.size };
   }
-  return { real, value };
+  sendText(res, 403, "Forbidden", "edge.forbidden");
+  return null;
 }
 
 export function createLocalMediaRoutes(ctx: LocalMediaContext): readonly EdgeRoute[] {
@@ -271,7 +278,7 @@ export function createLocalMediaRoutes(ctx: LocalMediaContext): readonly EdgeRou
             ctx.mediaRoots.some((root) => isInsideDir(file, root)) ? videoMime(file) : null,
           );
           if (!found) return;
-          await sendVideo(req, res, found.real, found.value);
+          sendVideo(req, res, found.real, found.value, found.size);
         } catch {
           failVideo(res);
         }

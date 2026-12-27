@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import http from "node:http";
@@ -287,6 +288,16 @@ describe("standalone ren server", () => {
       undefined,
       "Accept-Encoding",
     ]);
+  });
+
+  it("does not cache a failed asset read as immutable JavaScript", async () => {
+    const file = path.join(appDir, "assets", "app-abc123.js");
+    await fsp.chmod(file, 0o000);
+    const res = await httpRequest(port, "/assets/app-abc123.js");
+    expect(res.status).toBe(500);
+    expect(res.headers["cache-control"]).toBe("no-store");
+    expect(res.headers.etag).toBeUndefined();
+    expect(res.headers["content-type"]).toContain("text/plain");
   });
 
   it("applies Stage A security headers strictly to main HTML responses without leaking to assets or media routes", async () => {
@@ -820,6 +831,40 @@ describe("standalone ren server", () => {
     }
   });
 
+  const truncatedVideo = async (size: number) => {
+    const file = path.join(imageDir, "changing.mp4");
+    await fsp.writeFile(file, Buffer.alloc(100));
+    const open = fs.createReadStream;
+    const spy = vi.spyOn(fs, "createReadStream").mockImplementationOnce((name, options) => {
+      fs.truncateSync(file, size);
+      return open(name, options);
+    });
+    try {
+      return await httpRequest(port, `/local-video?path=${encodeURIComponent(file)}`, {
+        headers: { Range: "bytes=50-99", Connection: "close" },
+      });
+    } finally {
+      spy.mockRestore();
+    }
+  };
+
+  it("answers 500 if the requested video range disappears before open", async () => {
+    const res = await truncatedVideo(50);
+    expect(res.status).toBe(500);
+    expect(res.headers["content-range"]).toBeUndefined();
+    expect(res.body.toString()).toBe("Internal error");
+  });
+
+  it("aborts an incomplete video response after sending part of the range", async () => {
+    const finished = new Promise<boolean>((resolve) => {
+      ren.server.once("request", (_req, res) =>
+        res.once("close", () => resolve(res.writableFinished)),
+      );
+    });
+    await expect(truncatedVideo(75)).rejects.toMatchObject({ code: "ECONNRESET" });
+    expect(await finished).toBe(false);
+  });
+
   it("never opens a video stream once the client hangs up during the lookup", async () => {
     const videoPath = path.join(imageDir, "late.mp4");
     await fsp.writeFile(videoPath, Buffer.alloc(2048));
@@ -948,6 +993,33 @@ describe("standalone ren server", () => {
     expect(openCalls).toEqual(
       ["build", ...launchers].map((name) => ["-R", path.join(realImageDir, name)]),
     );
+  });
+
+  it("forwards the last /ws reply but releases the tunnel if the daemon stays open", async () => {
+    daemonServer.removeAllListeners("upgrade");
+    const upgraded = once(daemonServer, "upgrade");
+    const client = net.connect(port, "127.0.0.1");
+    client.write(
+      "GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n",
+    );
+    const [, daemon] = (await upgraded) as [http.IncomingMessage, net.Socket];
+    try {
+      daemon.resume();
+      let reply = "";
+      client.on("data", (chunk) => {
+        reply += chunk.toString();
+      });
+      const ended = once(daemon, "end");
+      const closed = once(client, "close", { signal: AbortSignal.timeout(3000) });
+      client.end();
+      await ended;
+      daemon.write("last reply");
+      await closed;
+      expect(reply).toBe("last reply");
+    } finally {
+      daemon.destroy();
+      client.destroy();
+    }
   });
 
   it("proxies same-origin /ws upgrades, strips Origin, rejects bad upgrades, and closes active tunnels on shutdown", async () => {
