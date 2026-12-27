@@ -35,14 +35,7 @@ pub enum MediaSource {
 }
 
 fn truncate_to(text: &str, max: usize) -> &str {
-    if text.len() <= max {
-        return text;
-    }
-    let mut end = max;
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    &text[..end]
+    &text[..text.floor_char_boundary(max)]
 }
 
 pub fn media_file_name(raw: &str) -> String {
@@ -136,8 +129,8 @@ fn unique_token() -> String {
 
 pub fn partial_path(dest: &Path) -> Option<PathBuf> {
     let parent = dest.parent()?;
-    let name = dest.file_name()?.to_string_lossy();
-    Some(parent.join(format!(".{name}.{}.part", unique_token())))
+    dest.file_name()?;
+    Some(parent.join(format!(".ren-{}.part", unique_token())))
 }
 
 pub async fn download_media(
@@ -157,37 +150,51 @@ pub async fn download_media(
     if !status.is_success() {
         return Err(format!("The server answered {}.", status.as_u16()));
     }
+    if status == reqwest::StatusCode::PARTIAL_CONTENT {
+        return Err(DOWNLOAD_FAILED.into());
+    }
+    let mut empty = true;
     while let Some(chunk) = response
         .chunk()
         .await
         .map_err(|_| DOWNLOAD_FAILED.to_string())?
     {
+        empty &= chunk.is_empty();
         file.write_all(&chunk)
             .map_err(|_| WRITE_FAILED.to_string())?;
+    }
+    if empty {
+        return Err("This file is empty.".into());
     }
     Ok(())
 }
 
+struct PartialFile<'a>(Option<&'a Path>);
+
+impl Drop for PartialFile<'_> {
+    fn drop(&mut self) {
+        if let Some(path) = self.0 {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
 pub async fn write_media(source: MediaSource, dest: &Path) -> Result<(), String> {
     let partial = partial_path(dest).ok_or_else(|| WRITE_FAILED.to_string())?;
-    let written = async {
-        let mut file = std::fs::File::create(&partial).map_err(|_| WRITE_FAILED.to_string())?;
-        match source {
-            MediaSource::Remote(url) => {
-                download_media(no_redirect_client()?, url, &mut file).await?;
-            }
-            MediaSource::Inline(bytes) => file
-                .write_all(&bytes)
-                .map_err(|_| WRITE_FAILED.to_string())?,
+    let mut file = std::fs::File::create_new(&partial).map_err(|_| WRITE_FAILED.to_string())?;
+    let mut cleanup = PartialFile(Some(&partial));
+    match source {
+        MediaSource::Remote(url) => {
+            download_media(no_redirect_client()?, url, &mut file).await?;
         }
-        file.sync_all().map_err(|_| WRITE_FAILED.to_string())?;
-        std::fs::rename(&partial, dest).map_err(|_| WRITE_FAILED.to_string())
+        MediaSource::Inline(bytes) => file
+            .write_all(&bytes)
+            .map_err(|_| WRITE_FAILED.to_string())?,
     }
-    .await;
-    if written.is_err() {
-        let _ = std::fs::remove_file(&partial);
-    }
-    written
+    file.sync_all().map_err(|_| WRITE_FAILED.to_string())?;
+    std::fs::rename(&partial, dest).map_err(|_| WRITE_FAILED.to_string())?;
+    cleanup.0 = None;
+    Ok(())
 }
 
 #[cfg(any(target_os = "ios", test))]
@@ -214,10 +221,46 @@ pub fn prune_share_dir(root: &Path, max_age: Duration) {
 
 #[cfg(any(target_os = "ios", test))]
 pub fn share_dir(root: &Path) -> Result<PathBuf, String> {
-    prune_share_dir(root, Duration::from_hours(1));
+    static PRUNE: std::sync::Once = std::sync::Once::new();
+    PRUNE.call_once(|| prune_share_dir(root, Duration::from_hours(1)));
     let dir = root.join(unique_token());
     std::fs::create_dir_all(&dir).map_err(|_| WRITE_FAILED.to_string())?;
     Ok(dir)
+}
+
+#[cfg(any(target_os = "ios", test))]
+struct MediaShare {
+    dir: PathBuf,
+    sender: tokio::sync::mpsc::Sender<Result<bool, String>>,
+}
+
+#[cfg(any(target_os = "ios", test))]
+impl Drop for MediaShare {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+#[cfg(any(target_os = "ios", test))]
+async fn share_media(
+    root: &Path,
+    source: MediaSource,
+    name: &str,
+    present: impl FnOnce(PathBuf, MediaShare) -> Result<(), String>,
+) -> Result<SaveOutcome, String> {
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
+    let share = MediaShare {
+        dir: share_dir(root)?,
+        sender,
+    };
+    let dest = share.dir.join(name);
+    write_media(source, &dest).await?;
+    present(dest, share)?;
+    let saved = receiver
+        .recv()
+        .await
+        .ok_or_else(|| "Couldn't open the share sheet.".to_string())??;
+    Ok(SaveOutcome { saved })
 }
 
 #[tauri::command]
@@ -253,21 +296,19 @@ pub async fn save_media<R: Runtime>(
     }
     #[cfg(target_os = "ios")]
     {
-        let dir = share_dir(&std::env::temp_dir().join("ren-save-media"))?;
-        let dest = dir.join(&name);
-        if let Err(err) = write_media(source, &dest).await {
-            let _ = std::fs::remove_dir_all(&dir);
-            return Err(err);
-        }
-        let (sender, receiver) = std::sync::mpsc::sync_channel::<Result<bool, String>>(1);
-        webview
-            .with_webview(move |platform| share_sheet::present(platform, &dest, sender))
-            .map_err(|err| err.to_string())?;
-        let saved = tauri::async_runtime::spawn_blocking(move || receiver.recv())
-            .await
-            .map_err(|err| err.to_string())?
-            .map_err(|_| "Couldn't open the share sheet.".to_string())??;
-        Ok(SaveOutcome { saved })
+        share_media(
+            &std::env::temp_dir().join("ren-save-media"),
+            source,
+            &name,
+            |dest, share| {
+                webview
+                    .with_webview(move |platform| {
+                        let _ = share_sheet::present(&platform, &dest, share);
+                    })
+                    .map_err(|err| err.to_string())
+            },
+        )
+        .await
     }
 }
 
@@ -275,7 +316,6 @@ pub async fn save_media<R: Runtime>(
 #[allow(unsafe_code)]
 mod share_sheet {
     use std::path::Path;
-    use std::sync::mpsc::SyncSender;
 
     use block2::RcBlock;
     use objc2::rc::Retained;
@@ -287,32 +327,19 @@ mod share_sheet {
         UIActivityType, UIActivityViewController, UIPopoverArrowDirection, UIView, UIViewController,
     };
 
-    const UNAVAILABLE: &str = "Couldn't open the share sheet.";
-
-    pub fn present(
-        webview: tauri::webview::PlatformWebview,
-        file: &Path,
-        done: SyncSender<Result<bool, String>>,
-    ) {
-        if let Err(err) = try_present(&webview, file, &done) {
-            let _ = done.try_send(Err(err.into()));
-        }
-    }
-
-    fn try_present(
+    pub(super) fn present(
         webview: &tauri::webview::PlatformWebview,
         file: &Path,
-        done: &SyncSender<Result<bool, String>>,
-    ) -> Result<(), &'static str> {
-        let mtm = MainThreadMarker::new().ok_or(UNAVAILABLE)?;
-        let view = unsafe { webview.inner().cast::<UIView>().as_ref() }.ok_or(UNAVAILABLE)?;
+        share: super::MediaShare,
+    ) -> Option<()> {
+        let mtm = MainThreadMarker::new()?;
+        let view = unsafe { webview.inner().cast::<UIView>().as_ref() }?;
         let root = unsafe {
             webview
                 .view_controller()
                 .cast::<UIViewController>()
                 .as_ref()
-        }
-        .ok_or(UNAVAILABLE)?;
+        }?;
         let mut host: Retained<UIViewController> = root.retain();
         while let Some(next) = host.presentedViewController() {
             if next.isBeingDismissed() {
@@ -320,7 +347,7 @@ mod share_sheet {
             }
             host = next;
         }
-        let path = NSString::from_str(file.to_str().ok_or(UNAVAILABLE)?);
+        let path = NSString::from_str(file.to_str()?);
         let url = NSURL::fileURLWithPath(&path);
         let items: Retained<NSArray> =
             unsafe { Retained::cast_unchecked(NSArray::from_retained_slice(&[url])) };
@@ -331,7 +358,6 @@ mod share_sheet {
                 None,
             )
         };
-        let sender = done.clone();
         let finished = RcBlock::new(
             move |_activity: *mut UIActivityType,
                   completed: Bool,
@@ -342,7 +368,7 @@ mod share_sheet {
                     (false, Some(error)) => Err(error.localizedDescription().to_string()),
                     (false, None) => Ok(false),
                 };
-                let _ = sender.try_send(outcome);
+                let _ = share.sender.try_send(outcome);
             },
         );
         unsafe { sheet.setCompletionWithItemsHandler(RcBlock::as_ptr(&finished)) };
@@ -356,7 +382,7 @@ mod share_sheet {
             popover.setPermittedArrowDirections(UIPopoverArrowDirection::empty());
         }
         host.presentViewController_animated_completion(&sheet, true, None);
-        Ok(())
+        Some(())
     }
 }
 
@@ -636,6 +662,60 @@ mod tests {
     }
 
     #[test]
+    fn incomplete_success_responses_never_replace_the_destination() {
+        let dir = temp_dir("incomplete");
+        let dest = dir.join("clip.mp4");
+        std::fs::write(&dest, b"original").unwrap();
+        for response in [
+            "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-2/9\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc",
+        ] {
+            let server = serve_once(response);
+            assert!(save_remote(&server, "/clip.mp4", &dest).is_err());
+            assert_eq!(std::fs::read(&dest).unwrap(), b"original");
+            assert_eq!(entries(&dir), ["clip.mp4"]);
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn cancelling_a_pending_save_removes_only_its_partial_file() {
+        let dir = temp_dir("cancel");
+        let dest = dir.join("clip.mp4");
+        std::fs::write(&dest, b"original").unwrap();
+        tauri::async_runtime::block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let target = url(&format!(
+                "http://{}/clip.mp4",
+                listener.local_addr().unwrap()
+            ));
+            let mut save = Box::pin(write_media(MediaSource::Remote(target), &dest));
+            std::future::poll_fn(|cx| {
+                assert!(save.as_mut().poll(cx).is_pending());
+                std::task::Poll::Ready(())
+            })
+            .await;
+            assert_eq!(entries(&dir).len(), 2);
+        });
+        assert_eq!(entries(&dir), ["clip.mp4"]);
+        assert_eq!(std::fs::read(&dest).unwrap(), b"original");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_long_user_chosen_name_leaves_room_for_staging() {
+        let dir = temp_dir("long");
+        let dest = dir.join(format!("{}.png", "a".repeat(250)));
+        std::fs::write(&dest, b"original").unwrap();
+        tauri::async_runtime::block_on(write_media(MediaSource::Inline(b"new".to_vec()), &dest))
+            .unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), b"new");
+        assert_eq!(entries(&dir).len(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn inline_media_replaces_the_chosen_file_atomically() {
         let dir = temp_dir("inline");
         let dest = dir.join("a.png");
@@ -650,6 +730,38 @@ mod tests {
         assert_eq!(std::fs::read(&dest).unwrap(), b"new");
         assert_eq!(entries(&dir), vec!["a.png".to_string()]);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn share_staging_lasts_until_the_sheet_releases_it() {
+        let root = temp_dir("sheet");
+        let source = || MediaSource::Inline(b"photo".to_vec());
+        let mut sheet = None;
+        let outcome =
+            tauri::async_runtime::block_on(share_media(&root, source(), "a.png", |path, share| {
+                assert_eq!(std::fs::read(path).unwrap(), b"photo");
+                share.sender.try_send(Ok(false)).unwrap();
+                sheet = Some(share);
+                Ok(())
+            }));
+        assert_eq!(outcome, Ok(SaveOutcome { saved: false }));
+        let active = &sheet.as_ref().unwrap().dir;
+        std::fs::File::open(active)
+            .unwrap()
+            .set_modified(UNIX_EPOCH)
+            .unwrap();
+        for result in [Ok(()), Err("unavailable".to_string())] {
+            let outcome =
+                tauri::async_runtime::block_on(share_media(&root, source(), "b.png", |_, _| {
+                    result
+                }));
+            assert!(outcome.is_err());
+            assert_eq!(entries(&root).len(), 1);
+            assert!(active.join("a.png").is_file());
+        }
+        drop(sheet);
+        assert_eq!(entries(&root), Vec::<String>::new());
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

@@ -132,12 +132,10 @@ impl NetworkMonitorState {
             self.clear_pending();
             return None;
         }
-        let became_satisfied = previous.status != PathStatus::Satisfied;
-        let fingerprint_changed = *previous != snapshot;
-        self.last_path = Some(snapshot);
-        if !became_satisfied && !fingerprint_changed {
+        if *previous == snapshot {
             return None;
         }
+        self.last_path = Some(snapshot);
         self.next_generation = self.next_generation.wrapping_add(1);
         let generation = self.next_generation;
         let first = *self.first_pending_at.get_or_insert(now);
@@ -317,7 +315,6 @@ mod ios {
             interfaces: interfaces.into_inner(),
             gateways: gateways.into_inner(),
         }
-        .normalized()
     }
 
     pub fn observe(on_wake: impl Fn() + Send + Sync + 'static) -> Option<NetworkMonitor> {

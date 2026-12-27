@@ -136,13 +136,22 @@ fn install_crypto() {
     }
 }
 
+pub(crate) fn with_network_timeouts(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+    network_timeouts(builder, Duration::from_mins(1))
+}
+
+fn network_timeouts(builder: reqwest::ClientBuilder, idle: Duration) -> reqwest::ClientBuilder {
+    builder
+        .connect_timeout(Duration::from_secs(10))
+        .read_timeout(idle)
+}
+
 pub(crate) fn no_redirect_client() -> Result<&'static reqwest::Client, String> {
     static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
     CLIENT
         .get_or_init(|| {
             install_crypto();
-            reqwest::Client::builder()
-                .connect_timeout(Duration::from_secs(10))
+            with_network_timeouts(reqwest::Client::builder())
                 .redirect(reqwest::redirect::Policy::none())
                 .build()
                 .map_err(|err| err.to_string())
@@ -273,6 +282,26 @@ mod tests {
 
     fn run(server: &str) -> Result<Url, SetupError> {
         tauri::async_runtime::block_on(probe(server, Duration::from_secs(2)))
+    }
+
+    #[test]
+    fn a_connected_server_cannot_stall_downloads_indefinitely() {
+        install_crypto();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        tauri::async_runtime::block_on(async {
+            let client = network_timeouts(
+                reqwest::Client::builder().no_proxy(),
+                Duration::from_millis(100),
+            )
+            .build()
+            .unwrap();
+            let err = tokio::time::timeout(Duration::from_secs(5), client.get(url).send())
+                .await
+                .expect("stalled waiting for response headers")
+                .unwrap_err();
+            assert!(err.is_timeout(), "{err}");
+        });
     }
 
     #[test]

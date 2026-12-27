@@ -260,7 +260,11 @@ mod desktop {
         let (status, completed_leader) = state
             .run_serialized_at(bypass_ttl, SystemTime::now, || async {
                 notify_native_update(app);
-                let updater = match app.updater() {
+                let updater = match app
+                    .updater_builder()
+                    .configure_client(crate::probe::with_network_timeouts)
+                    .build()
+                {
                     Ok(updater) => updater,
                     Err(err) => {
                         return NativeUpdateStatus::Error {

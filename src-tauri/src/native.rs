@@ -141,9 +141,9 @@ pub(crate) mod test_support {
 
     pub(crate) fn pin(app: &App<MockRuntime>, server: &str) {
         use tauri::Manager;
-        let server = url(server);
-        capability::grant_server(app.handle(), &server).unwrap();
-        *app.state::<ServerPin>().0.lock().unwrap() = Some(server);
+        app.state::<ServerPin>()
+            .set(app.handle(), url(server))
+            .unwrap();
     }
 }
 
@@ -237,6 +237,20 @@ mod tests {
         main.navigate(url("http://127.0.0.1:5173/")).unwrap();
         let refused_v4 = invoke(&main, "haptic_tap", tap()).unwrap_err();
         assert!(refused_v4.contains("not allowed"), "{refused_v4}");
+    }
+
+    #[test]
+    fn a_server_without_a_capability_pattern_cannot_replace_a_working_pin() {
+        let app = app();
+        let main = window(&app, "http://[::1]:5173/");
+        pin(&app, "http://[::1]:5173");
+        let unsupported = url("https://[2001:db8::1]:5173/");
+        let err = app
+            .state::<crate::ServerPin>()
+            .set(app.handle(), unsupported)
+            .unwrap_err();
+        assert_eq!(err.code, "pin_failed");
+        assert_eq!(invoke(&main, "haptic_tap", tap()), Ok(()));
     }
 
     #[test]

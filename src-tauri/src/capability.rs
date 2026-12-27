@@ -52,9 +52,9 @@ pub fn server_capability(index: usize, pattern: String) -> CapabilityBuilder {
 }
 
 pub fn grant_server<R: Runtime>(app: &AppHandle<R>, server: &Url) -> Result<(), String> {
-    let Some(pattern) = origin_pattern(server) else {
-        return Ok(());
-    };
+    let pattern = origin_pattern(server).ok_or_else(|| {
+        "Use a server hostname or IP address supported by ren's native features.".to_string()
+    })?;
     let grants = app.state::<ServerGrants>();
     let mut granted = crate::lock_unpoisoned(&grants.0);
     if granted.contains(&pattern) {
