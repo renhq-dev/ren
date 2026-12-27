@@ -24,12 +24,12 @@ export interface ThreadListFolderProps {
   group: SidebarFolderGroup;
   collapsed: boolean;
   dropActive: boolean;
-  menuActive: boolean;
+  menuId: string | undefined;
   dragBusy: boolean;
   dragPhase: "dragging" | "settling" | undefined;
   isSelectedThread: (id: string) => boolean;
   isPeekableThread?: (id: string) => boolean;
-  isThreadMenuOpen: (id: string) => boolean;
+  threadMenuIdFor: (id: string) => string | undefined;
   dragSourcePhase: (key: string) => "dragging" | "settling" | undefined;
   hostLabelFor?: ((threadId: string) => string | null) | undefined;
   onToggleCollapsed: (folderId: string) => void;
@@ -52,7 +52,7 @@ export function ThreadListFolder(props: ThreadListFolderProps) {
   const itemsId = createUniqueId();
   const key = createMemo(() => `folder:${fid()}`);
   const collapsed = createMemo(() => props.collapsed);
-  const menuActive = createMemo(() => props.menuActive);
+  const menuActive = createMemo(() => Boolean(props.menuId));
   const dragBusy = createMemo(() => props.dragBusy);
   const onToggleCollapsed = createMemo(() => props.onToggleCollapsed);
   const onOpenMenu = createMemo(() => props.onOpenMenu);
@@ -142,6 +142,7 @@ export function ThreadListFolder(props: ThreadListFolderProps) {
           data-tooltip={t("sidebar.folder.actions")}
           aria-haspopup="menu"
           aria-expanded={menuActive()}
+          aria-controls={props.menuId}
           onClick={(e) => {
             e.stopPropagation();
             if (menuActive()) onCloseMenu()();
@@ -178,7 +179,7 @@ export function ThreadListFolder(props: ThreadListFolderProps) {
                   active={props.isSelectedThread(id())}
                   peekable={props.isPeekableThread ? props.isPeekableThread(id()) : undefined}
                   hostLabel={props.hostLabelFor?.(id()) ?? null}
-                  menuActive={props.isThreadMenuOpen(id())}
+                  menuId={props.threadMenuIdFor(id())}
                   dragBusy={props.dragBusy}
                   dragPhase={props.dragSourcePhase(`thread:${id()}`)}
                   onSelect={props.onSelectThread}

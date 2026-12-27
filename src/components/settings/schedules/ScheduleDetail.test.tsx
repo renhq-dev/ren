@@ -416,10 +416,16 @@ describe("ScheduleDetail Model fact", () => {
       ),
       host,
     );
-    host.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
+    const toggle = host.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+    toggle.click();
     const block = host.querySelector<HTMLElement>('[role="list"] [data-selectable="true"]');
     expect(block?.tagName).toBe("DIV");
     expect(block?.textContent).toBe("Error: exit code 1");
+    expect(document.getElementById(toggle.getAttribute("aria-controls")!)?.contains(block)).toBe(
+      true,
+    );
+    toggle.click();
+    expect(toggle.hasAttribute("aria-controls")).toBe(false);
 
     dispose();
     host.replaceChildren();

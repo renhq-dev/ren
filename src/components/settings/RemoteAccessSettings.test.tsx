@@ -90,7 +90,9 @@ describe("RemoteAccessSettings", () => {
     expect(el.textContent).not.toContain("tailscale serve --https=5173 off");
     disclosure.click();
     expect(disclosure.getAttribute("aria-expanded")).toBe("true");
-    expect(el.textContent).toContain("tailscale serve --https=5173 off");
+    expect(
+      document.getElementById(disclosure.getAttribute("aria-controls")!)?.textContent,
+    ).toContain("tailscale serve --https=5173 off");
     toggle.click();
     await vi.waitFor(() => expect(store.status()?.state).toBe("ready"));
     expect(actions).toEqual(["enable", "disable"]);
@@ -165,7 +167,10 @@ describe("RemoteAccessSettings", () => {
     await vi.waitFor(() => expect(button(el, "Install")).toBeUndefined());
     expect(actions).toEqual(["install-service"]);
     expect(el.textContent).toContain("takes over");
-    expect(document.activeElement).toBe(el.querySelector('[data-access-row="service"]'));
+    const service = el.querySelector('[data-access-row="service"]')!;
+    expect(document.activeElement).toBe(service);
+    expect(service.getAttribute("role")).toBe("group");
+    expect(service.getAttribute("aria-label")).toBeTruthy();
     view!.close();
     const failed = await open(terminal, () => ({ error: "LaunchAgent failed." }));
     const retryInstall = button(failed.el, "Install")!;

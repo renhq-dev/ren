@@ -1,4 +1,13 @@
-import { createMemo, createSignal, Match, onCleanup, Show, Switch, type JSX } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  createUniqueId,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+  type JSX,
+} from "solid-js";
 import Lock from "lucide-solid/icons/lock";
 import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
 import Server from "lucide-solid/icons/server";
@@ -219,10 +228,12 @@ function AccessCommand(props: { status: RemoteAccessStatus }) {
 }
 
 function ActiveTurnOffCommand(props: { command: string }) {
+  const commandId = createUniqueId();
   const [open, setOpen] = createSignal(false);
   return (
     <div class={styles.commandDisclosure}>
       <CollapseToggle
+        controlsId={commandId}
         open={open()}
         bleed
         class={styles.commandToggle}
@@ -230,7 +241,7 @@ function ActiveTurnOffCommand(props: { command: string }) {
       >
         {t("settings.remoteAccess.commandTurnOff")}
       </CollapseToggle>
-      <Disclosure open={open()}>
+      <Disclosure id={commandId} open={open()}>
         <EditorialCommand command={props.command} />
       </Disclosure>
     </div>
@@ -391,7 +402,13 @@ function ServiceSection(props: AccessProps) {
   return (
     <section>
       <SectionHeader as="h3">{t("settings.remoteAccess.service.heading")}</SectionHeader>
-      <div class={`${parts.listInset} ${styles.access}`} data-access-row="service" tabIndex={-1}>
+      <div
+        class={`${parts.listInset} ${styles.access}`}
+        data-access-row="service"
+        role="group"
+        aria-label={t("settings.remoteAccess.service.heading")}
+        tabIndex={-1}
+      >
         <EditorialCompactCard
           as="h3"
           tone="neutral"
@@ -433,7 +450,13 @@ function ManageAccess(props: AccessProps & { onCheck: () => void; checkingSlow: 
 
   return (
     <>
-      <div class={`${parts.listInset} ${styles.access}`} data-access-row="access" tabIndex={-1}>
+      <div
+        class={`${parts.listInset} ${styles.access}`}
+        data-access-row="access"
+        role="group"
+        aria-label={access().title}
+        tabIndex={-1}
+      >
         <EditorialSplitCard
           as="h3"
           tone={accessTone(props.status)}

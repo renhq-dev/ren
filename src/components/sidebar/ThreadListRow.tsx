@@ -25,7 +25,7 @@ export interface ThreadListRowProps {
   active: boolean;
   peekable?: boolean | undefined;
   hostLabel: string | null;
-  menuActive: boolean;
+  menuId: string | undefined;
   dragBusy: boolean;
   dragPhase: "dragging" | "settling" | undefined;
   onSelect: (threadId: string) => void;
@@ -54,7 +54,7 @@ export function ThreadListRow(props: ThreadListRowProps) {
     displayTitle: name,
   });
   const ink = createMemo(() => THREAD_STATUS_INK[kind()]);
-  const menuActive = createMemo(() => props.menuActive);
+  const menuActive = createMemo(() => Boolean(props.menuId));
   const dragBusy = createMemo(() => props.dragBusy);
   const onSelect = createMemo(() => props.onSelect);
   const onPeek = createMemo(() => props.onPeek);
@@ -152,6 +152,7 @@ export function ThreadListRow(props: ThreadListRowProps) {
         data-tooltip={t("sidebar.thread.actions")}
         aria-haspopup="dialog"
         aria-expanded={menuActive()}
+        aria-controls={props.menuId}
         onClick={(e) => {
           e.stopPropagation();
           if (menuActive()) onCloseMenu()();

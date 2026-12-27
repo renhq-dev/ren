@@ -1462,11 +1462,14 @@ describe("design system CSS detector non-vacuity", () => {
     ).toEqual(["src/components/ui/Overlay.module.css:1 .panel will-change: opacity"]);
     expect(
       findThinFocusRingOffenders(
-        parseRules(f, ".bad:focus-visible { outline: 1.5px solid var(--ring); }"),
-        new Set([`${f} .stale`]),
+        parseRules(
+          f,
+          ".link:focus-visible, .file:focus-visible { outline: 1.5px solid var(--ring); } .link:focus-visible, .bad:focus-visible { outline: 1.5px solid var(--ring); }",
+        ),
+        new Set([`${f} .link:focus-visible, .file:focus-visible`, `${f} .stale`]),
       ),
     ).toEqual({
-      offenders: [`${f}:1 .bad:focus-visible`],
+      offenders: [`${f}:1 .link:focus-visible, .bad:focus-visible`],
       stale: [`${f} .stale`],
     });
     expect(

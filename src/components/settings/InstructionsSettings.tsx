@@ -2,6 +2,7 @@ import { shouldCollapseList } from "../../lib/collapsibleList";
 import {
   createMemo,
   createSignal,
+  createUniqueId,
   Match,
   onMount,
   Show,
@@ -412,6 +413,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
       </Keyed>
     </div>
   );
+  const inactiveId = createUniqueId();
   const inactiveOpen = () => inactiveChoice() ?? false;
   const editing = createMemo(() => {
     const current = page();
@@ -659,6 +661,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
                         </Match>
                         <Match when={shouldCollapseList(inactiveRows().length)}>
                           <CollapseToggle
+                            controlsId={inactiveId}
                             open={inactiveOpen()}
                             onToggle={() => setInactiveChoice(!inactiveOpen())}
                           >
@@ -666,7 +669,9 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
                               count: inactiveRows().length,
                             })}
                           </CollapseToggle>
-                          <Disclosure open={inactiveOpen()}>{inactiveCard()}</Disclosure>
+                          <Disclosure id={inactiveId} open={inactiveOpen()}>
+                            {inactiveCard()}
+                          </Disclosure>
                         </Match>
                       </Switch>
                       <p class={parts.crossLink}>

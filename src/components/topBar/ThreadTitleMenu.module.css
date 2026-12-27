@@ -17,7 +17,7 @@
 
 .backSegment {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-raised);
   flex-shrink: 0;
   width: calc(var(--button-lg) - 6px);
   height: 100%;
@@ -75,7 +75,7 @@
 .splitTrigger .hostTag,
 .splitTrigger .chevron {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-raised);
 }
 
 @media (any-hover: hover) {

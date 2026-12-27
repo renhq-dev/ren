@@ -255,7 +255,7 @@
     }
 
     .titles .crumb {
-      z-index: 1;
+      z-index: var(--z-raised);
       margin-bottom: 0;
       padding-bottom: 0;
     }

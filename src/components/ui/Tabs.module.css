@@ -19,7 +19,7 @@
 
   .tab {
     position: relative;
-    z-index: 1;
+    z-index: var(--z-raised);
     min-width: 0;
     height: var(--tab-h);
     padding: 0 var(--tab-pad-x);

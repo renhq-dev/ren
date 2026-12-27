@@ -1,5 +1,10 @@
-.access:focus {
-  outline: none;
+.access:focus-visible {
+  border-radius: var(--radius-xl);
+  corner-shape: var(--corner-shape, round);
+}
+
+.access[data-access-row="service"]:focus-visible {
+  border-radius: var(--radius-lg);
 }
 
 .access + * {

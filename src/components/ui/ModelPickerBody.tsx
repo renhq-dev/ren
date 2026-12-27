@@ -407,6 +407,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
     );
   };
 
+  const legacyId = createUniqueId();
   const legacyOpen = () => searching() || showLegacy();
   const hasPrimaryRows = () => inlineSpecialVisible() || groups().visible.length > 0;
   const hasAnyVisibleRow = () => hasPrimaryRows() || groups().collapsed.length > 0;
@@ -515,6 +516,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
 
           <Show when={shouldCollapseList(groups().collapsed.length)}>
             <CollapseToggle
+              controlsId={legacyId}
               open={legacyOpen()}
               onToggle={() => {
                 if (!searching()) setShowLegacy((v) => !v);
@@ -522,7 +524,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
             >
               {t("ui.modelPicker.earlierModelsCount", { count: groups().collapsed.length })}
             </CollapseToggle>
-            <Disclosure open={legacyOpen()}>
+            <Disclosure id={legacyId} open={legacyOpen()}>
               <div
                 role="listbox"
                 aria-label={t("ui.modelPicker.earlierModels")}

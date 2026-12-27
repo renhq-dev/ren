@@ -59,6 +59,9 @@ describe("ThreadTitleMenu", () => {
 
     const menu = document.querySelector<HTMLElement>("[role='menu'][aria-label='Thread actions']")!;
     expect(menu).not.toBeNull();
+    expect(document.getElementById(trigger.getAttribute("aria-controls")!)).toBe(
+      menu.closest('[role="dialog"]'),
+    );
     const findItem = menu.querySelector<HTMLButtonElement>("[role='menuitem']")!;
     expect(document.activeElement).toBe(findItem);
     expect(trigger.querySelector("[data-disclosure-chevron]")?.getAttribute("data-open")).toBe(
@@ -67,6 +70,7 @@ describe("ThreadTitleMenu", () => {
 
     findItem.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     expect(onFindInThread).toHaveBeenLastCalledWith(true);
+    expect(trigger.hasAttribute("aria-controls")).toBe(false);
 
     setOpen(true);
     await frame();

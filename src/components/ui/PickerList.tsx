@@ -12,9 +12,9 @@ import { attachMenuGlide } from "./menuGlide";
 import styles from "./PickerList.module.css";
 
 interface PickerListProps {
+  id?: string | undefined;
   label: string;
   class?: string | undefined;
-  ref?: (el: HTMLDivElement) => void;
   children: JSX.Element;
 }
 
@@ -23,12 +23,12 @@ export function PickerList(props: PickerListProps) {
   return (
     <div
       ref={(el) => {
-        props.ref?.(el);
         attachScrollFade(el);
         attachMenuGlide(el);
         attachRovingTabIndex(el, { items: LISTBOX_OPTIONS });
       }}
       class={`${styles.scroll} ${props.class ?? ""}`}
+      id={props.id}
       role="listbox"
       aria-label={props.label}
       onKeyDown={moveInList}

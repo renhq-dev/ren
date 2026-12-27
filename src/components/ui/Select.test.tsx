@@ -155,7 +155,9 @@ describe("Select keyboard", () => {
     expect(trigger.getAttribute("aria-activedescendant")).toBeNull();
 
     trigger.click();
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog).not.toBeNull();
+    expect(document.getElementById(trigger.getAttribute("aria-controls")!)).toBe(dialog);
     const comboboxes = [...document.querySelectorAll('[role="combobox"]')];
     expect(comboboxes).toHaveLength(1);
     const search = comboboxes[0] as HTMLInputElement;
@@ -173,6 +175,13 @@ describe("Select keyboard", () => {
     const status = document.querySelector<HTMLElement>('[role="status"]')!;
     expect(status.textContent).toBe("No matches");
     expect(emptyListbox.contains(status)).toBe(false);
+
+    search.focus();
+    search.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement).toBe(trigger);
+    expect(trigger.hasAttribute("aria-controls")).toBe(false);
   });
 
   it("opens with zero-motion from keyboard activation, instantOpen on pointer clicks, and turns DisclosureChevron", () => {

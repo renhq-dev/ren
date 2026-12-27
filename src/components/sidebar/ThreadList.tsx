@@ -96,6 +96,7 @@ interface ThreadListProps {
 export function ThreadList(props: ThreadListProps) {
   onMount(primePoliteAnnouncement);
   const sectionListId = createUniqueId();
+  const menuIds = { agent: createUniqueId(), folder: createUniqueId(), sort: createUniqueId() };
   const [openMenu, setOpenMenu] = createSignal<ThreadListOpenMenu | null>(null);
   const [dragState, setDragState] = createSignal<SidebarDragSnapshot>({ phase: "idle" });
 
@@ -213,6 +214,8 @@ export function ThreadList(props: ThreadListProps) {
   });
   const isThreadMenuOpen = createSelector<string | null, string>(openThreadMenuId);
 
+  const threadMenuIdFor = (id: string) => (isThreadMenuOpen(id) ? menuIds.agent : undefined);
+
   const openFolderMenuId = createMemo(() => {
     const m = openMenu();
     return m?.kind === "folder" ? m.folderId : null;
@@ -320,6 +323,7 @@ export function ThreadList(props: ThreadListProps) {
         <SectionAction
           aria-haspopup="listbox"
           aria-expanded={isSortMenuOpen()}
+          aria-controls={isSortMenuOpen() ? menuIds.sort : undefined}
           aria-label={t("sidebar.threadList.sortButtonAria", {
             order: sortModeLabel(props.sidebarState.sortMode, i18n()),
           })}
@@ -356,7 +360,7 @@ export function ThreadList(props: ThreadListProps) {
         active={isSelectedThread(id())}
         peekable={isPeekableThread(id())}
         hostLabel={props.hostLabelFor?.(id()) ?? null}
-        menuActive={isThreadMenuOpen(id())}
+        menuId={threadMenuIdFor(id())}
         dragBusy={dragBusy()}
         dragPhase={dragSourcePhase(`thread:${id()}`)}
         onSelect={props.onSelect}
@@ -483,12 +487,12 @@ export function ThreadList(props: ThreadListProps) {
                       group={g()}
                       collapsed={props.collapsedFolders[fid()] ?? false}
                       dropActive={isFolderDropActive(fid())}
-                      menuActive={isFolderMenuOpen(fid())}
+                      menuId={isFolderMenuOpen(fid()) ? menuIds.folder : undefined}
                       dragBusy={dragBusy()}
                       dragPhase={dragSourcePhase(`folder:${fid()}`)}
                       isSelectedThread={isSelectedThread}
                       isPeekableThread={isPeekableThread}
-                      isThreadMenuOpen={isThreadMenuOpen}
+                      threadMenuIdFor={threadMenuIdFor}
                       dragSourcePhase={dragSourcePhase}
                       hostLabelFor={props.hostLabelFor}
                       onToggleCollapsed={props.onToggleFolderCollapsed}
@@ -556,6 +560,7 @@ export function ThreadList(props: ThreadListProps) {
       />
 
       <ThreadListMenus
+        menuIds={menuIds}
         openMenu={openMenu()}
         visible={props.visible}
         nodeById={props.nodeById}

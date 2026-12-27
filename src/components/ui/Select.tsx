@@ -91,6 +91,7 @@ const placeSelect = createAnchoredPlacer({
 export function Select<O extends SelectOption>(props: SelectProps<O>) {
   const frames = createAnimationFrames();
   const uid = createUniqueId();
+  const dialogId = `select-dialog-${uid}`;
   const listId = `select-${uid}`;
   const optionId = (index: number) => `${listId}-${index}`;
   const [open, setOpen] = createSignal(false);
@@ -340,7 +341,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
         aria-disabled={props.disabled || undefined}
         aria-haspopup={props.searchable ? "dialog" : "listbox"}
         aria-expanded={open()}
-        aria-controls={open() && !props.searchable ? listId : undefined}
+        aria-controls={open() ? (props.searchable ? dialogId : listId) : undefined}
         aria-activedescendant={props.searchable ? undefined : activeId()}
         aria-invalid={props.invalid ? "true" : undefined}
         aria-label={props["aria-label"]}
@@ -372,6 +373,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
         <DisclosureChevron down open={open()} class={styles.chevron} />
       </BaseButton>
       <Popover
+        id={props.searchable ? dialogId : undefined}
         when={open()}
         anchor={() => triggerEl}
         place={placeSelect}

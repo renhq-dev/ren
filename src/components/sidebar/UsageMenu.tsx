@@ -89,6 +89,7 @@ export function UsageMenu(props: UsageMenuProps) {
     openedByKeyboard() ? "none" : undefined,
   );
   const popoverId = createUniqueId();
+  const sheetId = `${popoverId}-sheet`;
   let sheetEl: HTMLDivElement | undefined;
   const [editing, setEditing] = createSignal(false);
   const [dragging, setDragging] = createSignal(false);
@@ -294,6 +295,7 @@ export function UsageMenu(props: UsageMenuProps) {
         }}
         onFocus={() => props.onSyncClock?.()}
         aria-expanded={open()}
+        aria-controls={open() ? (props.isMobile ? sheetId : popoverId) : undefined}
         aria-haspopup="dialog"
         aria-label={triggerTooltip()}
         data-tooltip={t("sidebar.usage.detailsTooltip")}
@@ -382,6 +384,7 @@ export function UsageMenu(props: UsageMenuProps) {
       </Popover>
 
       <Dialog
+        id={sheetId}
         when={open() && props.isMobile}
         sheet
         motion={overlayMotion()}

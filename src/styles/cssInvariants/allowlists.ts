@@ -11,9 +11,6 @@ export const RADIUS_FULL_BADGE_ALLOWLIST = new Set([
   "src/components/design/FoundationsSection.module.css .materialChip",
   "src/components/git/BranchPill.module.css .branch",
   "src/components/ui/ArmedButton.module.css .compact",
-  "src/components/ui/ImageLightbox.module.css .counter",
-  "src/components/ui/ImageLightbox.module.css .fileInfo",
-  "src/components/ui/ImageLightbox.module.css .saveError",
   "src/components/ui/SearchField.module.css .clear",
   "src/components/ui/Switch.module.css .switch",
 ]);
@@ -25,7 +22,6 @@ export const BACKDROP_FILTER_OWNER_ALLOWLIST = new Set([
   "src/components/topBar/TopChrome.module.css",
   "src/components/ui/FloatingGlass.module.css",
   "src/components/ui/GlassPillButton.module.css",
-  "src/components/ui/ImageLightbox.module.css",
   "src/components/ui/MicroGlass.module.css",
   "src/components/ui/Overlay.module.css",
   "src/components/ui/SplitDialog.module.css",
@@ -34,14 +30,12 @@ export const BACKDROP_FILTER_OWNER_ALLOWLIST = new Set([
 export const INLINE_PROSE_RING_ALLOWLIST = new Set([
   "src/components/timeline/TimelineRow.module.css .threadMessagePrLink:focus-visible",
   "src/components/ui/InlineLink.module.css .link:focus-visible",
-  "src/components/ui/Markdown.module.css .prose :global(.ren-file-link):focus-visible",
-  "src/components/ui/Markdown.module.css .prose a[href]:focus-visible, .prose :global(.ren-thread-link):focus-visible",
+  "src/components/ui/Markdown.module.css .prose a[href]:focus-visible, .prose :global(.ren-thread-link):focus-visible, .prose :global(.ren-file-link):focus-visible",
 ]);
 
 export const OUTLINE_NONE_SHELL_ALLOWLIST = new Set([
   "src/components/composer/ContextMeter.module.css .details",
   "src/components/git/FileTree.module.css .tree",
-  "src/components/settings/RemoteAccessSettings.module.css .access:focus",
   "src/components/timeline/TimelineRow.module.css .imageHidden",
   "src/components/ui/ImageLightbox.module.css .overlay",
   "src/components/ui/Markdown.module.css .prose .inlineImgHidden",

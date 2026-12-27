@@ -4,6 +4,7 @@ import styles from "./CollapseToggle.module.css";
 
 interface CollapseToggleProps {
   open: boolean;
+  controlsId?: string;
   onToggle: () => void;
   bleed?: boolean;
   class?: string | undefined;
@@ -16,6 +17,7 @@ export function CollapseToggle(props: CollapseToggleProps) {
       type="button"
       class={`${styles.toggle} ${props.bleed ? styles.bleed : ""} ${props.class ?? ""}`}
       aria-expanded={props.open}
+      aria-controls={props.open ? props.controlsId : undefined}
       onClick={() => props.onToggle()}
     >
       <span class={styles.label}>{props.children}</span>

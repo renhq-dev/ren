@@ -36,6 +36,18 @@ describe("FileActionsMenu", () => {
     const trigger = document.querySelector<HTMLButtonElement>('button[aria-label="File actions"]')!;
     trigger.focus();
 
+    for (const init of [{ isComposing: true }, { keyCode: 229 }]) {
+      const event = new KeyboardEvent("keydown", {
+        key: "ArrowDown",
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      });
+      trigger.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    }
+
     trigger.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
@@ -44,6 +56,9 @@ describe("FileActionsMenu", () => {
       ...document.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]'),
     ];
     expect(items).toHaveLength(3);
+    expect(document.getElementById(trigger.getAttribute("aria-controls")!)).toBe(
+      items[0]?.closest('[role="menu"]'),
+    );
     expect(document.activeElement).toBe(items[0]);
     expect(items.map((el) => el.tabIndex)).toEqual([0, -1, -1]);
 
@@ -57,6 +72,7 @@ describe("FileActionsMenu", () => {
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
     );
     expect(document.activeElement).toBe(trigger);
+    expect(trigger.hasAttribute("aria-controls")).toBe(false);
 
     trigger.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
@@ -67,6 +83,17 @@ describe("FileActionsMenu", () => {
     ];
     expect(document.activeElement).toBe(reopened.at(-1));
     expect(reopened.map((el) => el.tabIndex)).toEqual([-1, -1, 0]);
+
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    trigger.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
+    );
+    const first = document.querySelector<HTMLButtonElement>('[role="menuitem"]')!;
+    first.focus();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(document.activeElement).toBe(first);
   });
 
   it("announces localized copied feedback when copying a path", async () => {

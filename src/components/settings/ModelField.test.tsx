@@ -83,6 +83,7 @@ describe("ModelField", () => {
     trigger.click();
     const popover = dialog.querySelector<HTMLElement>("[data-popover]")!;
     expect(popover).toBeTruthy();
+    expect(document.getElementById(trigger.getAttribute("aria-controls")!)).toBe(popover);
     expect(popover.querySelector('[role="tablist"]')).toBeTruthy();
     expect(popover.querySelector('[role="radiogroup"]')).toBeTruthy();
 

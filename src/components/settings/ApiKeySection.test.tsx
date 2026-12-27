@@ -275,9 +275,9 @@ describe("KeySection contracts", () => {
       'button[aria-label="How the API key works"]',
     )!;
     explainerTrigger.click();
-    expect(
-      document.querySelector('[role="dialog"][aria-label="How the API key works"]'),
-    ).not.toBeNull();
+    const dialog = document.querySelector('[role="dialog"][aria-label="How the API key works"]');
+    expect(dialog).not.toBeNull();
+    expect(document.getElementById(explainerTrigger.getAttribute("aria-controls")!)).toBe(dialog);
 
     document.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
@@ -288,6 +288,7 @@ describe("KeySection contracts", () => {
         '[role="dialog"][aria-label="How the API key works"]:not([data-popover-exiting])',
       ),
     ).toBeNull();
+    expect(explainerTrigger.hasAttribute("aria-controls")).toBe(false);
     expect(t.button("Cancel")).not.toBeNull();
 
     document.dispatchEvent(

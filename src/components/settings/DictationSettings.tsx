@@ -1,5 +1,14 @@
 import { shouldCollapseList } from "../../lib/collapsibleList";
-import { createMemo, createSignal, For, Match, Show, Switch, untrack } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  Match,
+  Show,
+  Switch,
+  untrack,
+} from "solid-js";
 import { createAction } from "../../lib/actionStatus";
 import { t } from "../../lib/i18n/runtime";
 import { createArmConfirm, type ArmConfirm } from "../../lib/interaction/confirm";
@@ -151,6 +160,7 @@ function DaemonDictation(props: {
     reconcilePinnedSpeechModels(prev, models()),
   );
   const empty = () => !store.dictation() && models().length === 0;
+  const othersId = createUniqueId();
   const [othersOpen, setOthersOpen] = createSignal(false);
   const rows = (models: () => readonly SpeechModel[]) => (
     <div class={`${list.groupCard} ${parts.formCard} ${styles.modelsCard}`}>
@@ -192,6 +202,7 @@ function DaemonDictation(props: {
           {rows(() => split().shown)}
           <Show when={shouldCollapseList(split().other.length)}>
             <CollapseToggle
+              controlsId={othersId}
               open={othersOpen()}
               bleed
               class={styles.modelsToggle}
@@ -199,7 +210,9 @@ function DaemonDictation(props: {
             >
               {t("settings.dictation.otherLocalModels", { count: split().other.length })}
             </CollapseToggle>
-            <Disclosure open={othersOpen()}>{rows(() => split().other)}</Disclosure>
+            <Disclosure id={othersId} open={othersOpen()}>
+              {rows(() => split().other)}
+            </Disclosure>
           </Show>
         </section>
       </Show>
@@ -350,7 +363,12 @@ function GeminiForm(props: GeminiFormProps) {
         </Switch>
       </div>
       <div class={styles.advanced}>
-        <CollapseToggle open={advancedOpen()} bleed onToggle={toggleAdvanced}>
+        <CollapseToggle
+          controlsId={fieldId("advanced")}
+          open={advancedOpen()}
+          bleed
+          onToggle={toggleAdvanced}
+        >
           {t("settings.dictation.gemini.advanced")}
           <Show when={!advancedOpen()}>
             {" "}
@@ -359,7 +377,7 @@ function GeminiForm(props: GeminiFormProps) {
             </span>
           </Show>
         </CollapseToggle>
-        <Disclosure open={advancedOpen()} class={styles.advancedFields}>
+        <Disclosure id={fieldId("advanced")} open={advancedOpen()} class={styles.advancedFields}>
           <div class={form.field}>
             <label class={form.label} for={fieldId("model")}>
               {t("settings.fields.model")}

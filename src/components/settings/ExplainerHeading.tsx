@@ -24,9 +24,10 @@ const placeExplainer = createAnchoredPlacer({
 });
 
 export function ExplainerHeading(props: ExplainerHeadingProps) {
+  const popoverId = createUniqueId();
   const [open, setOpen] = createSignal(false);
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
-  const bodyId = `${createUniqueId()}-body`;
+  const bodyId = `${popoverId}-body`;
   let button: HTMLButtonElement | undefined;
 
   return (
@@ -40,6 +41,7 @@ export function ExplainerHeading(props: ExplainerHeadingProps) {
             }}
             aria-label={props.title}
             aria-expanded={open()}
+            aria-controls={open() ? popoverId : undefined}
             aria-haspopup="dialog"
             data-tooltip={props.title}
             onClick={(e: MouseEvent) => {
@@ -52,6 +54,7 @@ export function ExplainerHeading(props: ExplainerHeadingProps) {
         </span>
       </SectionHeader>
       <Popover
+        id={popoverId}
         when={open()}
         anchor={() => button}
         place={placeExplainer}

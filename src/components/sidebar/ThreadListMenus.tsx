@@ -10,7 +10,7 @@ import { t } from "../../lib/i18n/runtime";
 import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
 import { announcePolite, formatMoveAnnouncement } from "../../lib/interaction/liveAnnouncement";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
-import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
+import { MENU_ITEM_FIRST, SELECTED_OPTION_FIRST } from "../../lib/interaction/menuKeys";
 import { escapeStepsBack } from "../../lib/interaction/overlay";
 import { placeMenu } from "../../lib/interaction/placement";
 import { bindEvent, bindObserver } from "../../lib/interaction/reactive";
@@ -44,6 +44,7 @@ export type ThreadListOpenMenu = ThreadListMenuTarget & {
 
 export interface ThreadListMenusProps {
   openMenu: ThreadListOpenMenu | null;
+  menuIds: Record<ThreadListMenuTarget["kind"], string>;
   visible: boolean;
   nodeById: ReadonlyMap<string, SidebarNode>;
   sidebarState: SidebarState;
@@ -99,6 +100,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
   );
 
   const menuFocus = createMemo(() => (openMenu()?.byKeyboard ? MENU_ITEM_FIRST : undefined));
+  const sortFocus = createMemo(() => (openMenu()?.byKeyboard ? SELECTED_OPTION_FIRST : undefined));
   const menuMotion = createMemo<"none" | undefined>((prev) => {
     const cur = openMenu();
     return cur ? (cur.byKeyboard ? "none" : undefined) : prev;
@@ -217,6 +219,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
     <>
       <Popover
         when={threadMenu()}
+        id={props.menuIds.agent}
         anchor={() => openMenu()?.anchor}
         place={placeMenu}
         portal
@@ -282,6 +285,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
 
       <MenuPopover
         when={folderMenu()}
+        id={props.menuIds.folder}
         anchor={() => openMenu()?.anchor}
         place={placeMenu}
         portal
@@ -412,6 +416,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
 
       <Popover
         when={sortMenu()}
+        initialFocus={sortFocus()}
         anchor={() => openMenu()?.anchor}
         place={placeMenu}
         portal
@@ -426,7 +431,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
         {() => (
           <SortPicker
             value={sortMode()}
-            byKeyboard={Boolean(openMenu()?.byKeyboard)}
+            listId={props.menuIds.sort}
             onSelect={(mode) => {
               closeSortMenu();
               if (mode !== sortMode()) onSortChange()(mode);

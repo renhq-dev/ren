@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, onCleanup, Show } from "solid-js";
 import {
   registeredDisabledBaseHarnesses,
   registeredAlternateAccounts,
@@ -64,6 +64,7 @@ interface SingleModelFieldProps extends ModelFieldCommonProps {
 type ModelFieldProps = CombinedModelFieldProps | SingleModelFieldProps;
 
 export function ModelField(props: ModelFieldProps) {
+  const popoverId = createUniqueId();
   const [open, setOpen] = createSignal(false);
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   const [width, setWidth] = createSignal(0);
@@ -264,6 +265,7 @@ export function ModelField(props: ModelFieldProps) {
         aria-disabled={props.disabled || undefined}
         aria-haspopup="dialog"
         aria-expanded={open()}
+        aria-controls={open() ? popoverId : undefined}
         aria-describedby={props["aria-describedby"]}
         onClick={(e) => {
           if (open()) {
@@ -336,6 +338,7 @@ export function ModelField(props: ModelFieldProps) {
       </BaseButton>
 
       <Popover
+        id={popoverId}
         when={open()}
         anchor={() => triggerEl}
         place={(metrics) => place()(metrics)}

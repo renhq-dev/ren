@@ -524,6 +524,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     desktop.trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     let popover = document.querySelector<HTMLElement>("[data-popover]")!;
     expect(popover.getAttribute("data-motion")).toBeNull();
+    expect(document.getElementById(desktop.trigger.getAttribute("aria-controls")!)).toBe(popover);
     desktop.trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
 
     desktop.trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
@@ -536,6 +537,7 @@ describe("UsageMenu API key, pin/hide & captions", () => {
     mobile.trigger.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     const sheet = document.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(sheet.getAttribute("data-motion")).toBe("none");
+    expect(document.getElementById(mobile.trigger.getAttribute("aria-controls")!)).toBe(sheet);
   });
 
   it("renders Option A unresolved footer (1 and 2+), Edit-mode Not reporting, hide/restore, empty-state fallback, and never touches the trigger pill", () => {

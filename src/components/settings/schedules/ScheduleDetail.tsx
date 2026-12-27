@@ -2,6 +2,7 @@ import { effectiveVisibleLimit } from "../../../lib/collapsibleList";
 import {
   createMemo,
   createSignal,
+  createUniqueId,
   onCleanup,
   Show,
   untrack,
@@ -80,6 +81,7 @@ interface ScheduleDetailProps {
 
 function Prompt(props: { text: string }) {
   const [expanded, setExpanded] = createSignal(false);
+  const promptId = createUniqueId();
   const [overflows, setOverflows] = createSignal(false);
 
   const watchOverflow = (el: HTMLElement) => {
@@ -93,6 +95,7 @@ function Prompt(props: { text: string }) {
   return (
     <>
       <p
+        id={promptId}
         ref={watchOverflow}
         class={`${styles.promptText} ${expanded() ? "" : styles.promptClamped}`}
         data-selectable="true"
@@ -102,6 +105,7 @@ function Prompt(props: { text: string }) {
       <Show when={overflows()}>
         <BaseButton
           class={styles.promptToggle}
+          aria-controls={promptId}
           aria-expanded={expanded()}
           onClick={() => setExpanded((open) => !open)}
         >
@@ -122,6 +126,7 @@ function RunRow(props: {
   threads: ThreadLinks | undefined;
 }) {
   const [expanded, setExpanded] = createSignal(false);
+  const outputId = createUniqueId();
   const failed = () => props.run.state === "failed";
   const snippet = createMemo(() => formatScheduleRunSnippet(props.run));
   const duration = createMemo(() => formatScheduleRunDuration(props.run));
@@ -153,6 +158,7 @@ function RunRow(props: {
     >
       <BaseButton
         class={styles.run}
+        aria-controls={expanded() ? outputId : undefined}
         aria-expanded={expanded()}
         onClick={() => setExpanded((open) => !open)}
       >
@@ -193,7 +199,7 @@ function RunRow(props: {
           <span class={styles.runDuration}>{duration()}</span>
         </span>
       </BaseButton>
-      <Disclosure open={expanded()} class={styles.runDisclosure}>
+      <Disclosure id={outputId} open={expanded()} class={styles.runDisclosure}>
         <div class={styles.output} data-host-id={props.hostId ?? ""}>
           <Show
             when={!failed() && props.run.text}

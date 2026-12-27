@@ -282,13 +282,15 @@
   }
 
   .prose a[href]:focus-visible,
-  .prose :global(.ren-thread-link):focus-visible {
+  .prose :global(.ren-thread-link):focus-visible,
+  .prose :global(.ren-file-link):focus-visible {
     outline: 1.5px solid var(--ring);
     outline-offset: 0;
     border-radius: var(--radius-2xs);
   }
 
-  .prose a[href]:has(> code):focus-visible {
+  .prose a[href]:has(> code):focus-visible,
+  .prose :global(.ren-file-link):focus-visible {
     outline-offset: 1px;
   }
 
@@ -366,11 +368,6 @@
     .prose a[href]:hover code {
       background: var(--file-link-bg-hover);
     }
-  }
-
-  .prose :global(.ren-file-link):focus-visible {
-    outline: 1.5px solid var(--ring);
-    outline-offset: 1px;
   }
 
   .prose :global(.ren-file-link):active,
@@ -699,6 +696,13 @@
 
   .newChrome {
     animation: global(ren-fade-in) var(--dur-reveal) var(--ease-reveal) backwards;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .newWord,
+    .newChrome {
+      animation: none;
+    }
   }
 
   @media (forced-colors: active) {

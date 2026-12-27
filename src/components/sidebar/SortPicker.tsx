@@ -1,4 +1,4 @@
-import { For, onCleanup, onMount } from "solid-js";
+import { For } from "solid-js";
 import type { Translator } from "../../lib/i18n/messages.ts";
 import { i18n, t } from "../../lib/i18n/runtime";
 import type { SidebarSortMode } from "../../lib/sidebar/sidebar";
@@ -19,30 +19,15 @@ function sortModeDescription(mode: SidebarSortMode, translator: Translator): str
 
 export interface SortPickerProps {
   value: SidebarSortMode;
-  byKeyboard?: boolean;
+  listId?: string;
   onSelect: (mode: SidebarSortMode) => void;
 }
 
 export function SortPicker(props: SortPickerProps) {
-  let listEl: HTMLDivElement | undefined;
-
-  onMount(() => {
-    if (!props.byKeyboard) return;
-    const raf = requestAnimationFrame(() =>
-      listEl?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true }),
-    );
-    onCleanup(() => cancelAnimationFrame(raf));
-  });
-
   return (
     <>
       <div class={styles.heading}>{t("sidebar.sort.heading")}</div>
-      <PickerList
-        ref={(el) => {
-          listEl = el;
-        }}
-        label={t("sidebar.sort.listLabel")}
-      >
+      <PickerList id={props.listId} label={t("sidebar.sort.listLabel")}>
         <For each={SORT_MODES}>
           {(mode) => {
             const description = () => sortModeDescription(mode, i18n());

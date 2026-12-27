@@ -1,10 +1,18 @@
-import { createMemo, createSignal, onCleanup, Show, splitProps, untrack } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  createUniqueId,
+  onCleanup,
+  Show,
+  splitProps,
+  untrack,
+} from "solid-js";
 import Ellipsis from "lucide-solid/icons/ellipsis";
 import ExternalLink from "lucide-solid/icons/external-link";
 import FolderOpen from "lucide-solid/icons/folder-open";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import { t } from "../../lib/i18n/runtime";
-import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
+import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
 import { placeClippedMenu, type Place } from "../../lib/interaction/placement";
@@ -52,11 +60,18 @@ interface FileActionsMenuProps extends Pick<IconButtonProps, "class" | "style"> 
   onError: (message: string | null) => void;
 }
 
+const MENU_ITEM_LAST = ['[role="menuitem"]:last-child'];
+
 export function FileActionsMenu(props: FileActionsMenuProps) {
   const [button] = splitProps(props, ["size", "variant", "style"]);
+  const popoverId = createUniqueId();
   const [open, setOpen] = createSignal(false);
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   const [openEdge, setOpenEdge] = createSignal<"first" | "last">("first");
+  const initialFocus = createMemo(() => {
+    if (!openedByKeyboard()) return undefined;
+    return openEdge() === "first" ? MENU_ITEM_FIRST : MENU_ITEM_LAST;
+  });
   const popoverMotion = createMemo<"none" | undefined>(() =>
     openedByKeyboard() ? "none" : undefined,
   );
@@ -99,7 +114,8 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
   };
 
   const enterMenu = (e: KeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    if (e.defaultPrevented || isImeKeyEvent(e) || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey)
+      return;
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
     const edge = e.key === "ArrowUp" ? "last" : "first";
@@ -128,6 +144,7 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
         data-tooltip={t("ui.fileActions.menuLabel")}
         aria-haspopup="menu"
         aria-expanded={open()}
+        aria-controls={open() ? popoverId : undefined}
         onClick={(e) => {
           feedback.reset();
           if (blink.isBlinking()) {
@@ -151,23 +168,20 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
         <Ellipsis size={props.iconSize ?? 16} strokeWidth={props.iconSize === 18 ? 2 : 1.85} />
       </Button>
       <MenuPopover
+        id={popoverId}
         when={open()}
         anchor={() => triggerEl}
         place={props.place ?? placeClippedMenu}
         portal="dialog"
         motion={popoverMotion()}
         byKeyboard={openedByKeyboard()}
-        initialFocus={openedByKeyboard() && openEdge() === "first" ? MENU_ITEM_FIRST : undefined}
+        initialFocus={initialFocus()}
         onClose={closeMenu}
         class={styles.menu}
         data-blinking={blink.isBlinking() ? "true" : undefined}
         aria-label={t("ui.fileActions.menuLabel")}
         listRef={(el) => {
           menuEl = el;
-          if (untrack(openedByKeyboard) && untrack(openEdge) === "last") {
-            const frame = requestAnimationFrame(() => focusMenuEdge("last"));
-            onCleanup(() => cancelAnimationFrame(frame));
-          }
         }}
       >
         {() => (

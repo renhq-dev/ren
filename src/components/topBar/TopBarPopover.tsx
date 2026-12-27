@@ -1,4 +1,4 @@
-import { createMemo, createSignal, type JSX } from "solid-js";
+import { createMemo, createSignal, createUniqueId, type JSX } from "solid-js";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { escapeStepsBack } from "../../lib/interaction/overlay";
 import { SLIDE_DOWN, type Place } from "../../lib/interaction/placement";
@@ -46,6 +46,7 @@ const ALIGN = {
 };
 
 export function TopBarPopover(props: TopBarPopoverProps) {
+  const popoverId = createUniqueId();
   let triggerEl: HTMLButtonElement | undefined;
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   const effectiveByKeyboard = createMemo(() => Boolean(props.byKeyboard) || openedByKeyboard());
@@ -76,6 +77,7 @@ export function TopBarPopover(props: TopBarPopoverProps) {
         }}
         aria-haspopup={props.onTriggerClick ? undefined : "dialog"}
         aria-expanded={props.expanded ?? props.open}
+        aria-controls={props.open ? popoverId : undefined}
         aria-label={props.triggerLabel}
         data-tooltip={props.triggerTooltip}
         data-tooltip-detail={props.triggerTooltipDetail}
@@ -85,6 +87,7 @@ export function TopBarPopover(props: TopBarPopoverProps) {
         {props.trigger}
       </Button>
       <Popover
+        id={popoverId}
         when={props.open}
         anchor={() => triggerEl}
         place={placeBarPopover}

@@ -860,7 +860,9 @@ describe("ThreadList contract", () => {
       actionsBtn.click();
       const btnPop = document.querySelector<HTMLElement>('[data-sidebar-menu="true"]')!;
       expect(btnPop.hasAttribute("data-instant-open")).toBe(true);
+      expect(document.getElementById(actionsBtn.getAttribute("aria-controls")!)).toBe(btnPop);
       actionsBtn.click();
+      expect(actionsBtn.hasAttribute("aria-controls")).toBe(false);
       vi.advanceTimersByTime(250);
 
       const threadRow = listEl().querySelector<HTMLElement>('[data-drag-key="thread:t1"]')!;
@@ -897,6 +899,8 @@ describe("ThreadList contract", () => {
       );
       const folderPop = document.querySelector<HTMLElement>('[data-sidebar-menu="true"]')!;
       expect(folderPop.hasAttribute("data-instant-open")).toBe(true);
+      const folderAction = folderRow.querySelector('[aria-haspopup="menu"]')!;
+      expect(document.getElementById(folderAction.getAttribute("aria-controls")!)).toBe(folderPop);
 
       const delBtn = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
         (el) => el.textContent?.includes("Delete folder"),
@@ -1027,6 +1031,23 @@ describe("ThreadList contract", () => {
     }
   });
 
+  it("keeps focus on a sort option reached before initial focus runs", async () => {
+    mountList({ threads: [makeThread("t1", "Alpha")] });
+    const sort = listEl().querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
+    sort.focus();
+    sort.click();
+    const option = document.querySelector<HTMLElement>(
+      '[data-sort-menu] [role="option"][aria-selected="false"]',
+    )!;
+    option.focus();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(document.activeElement).toBe(option);
+    option.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    expect(document.activeElement).toBe(sort);
+  });
+
   it("gates SortPicker initial focus on byKeyboard, guards scroll-close focus, and wires disclosure aria-controls", async () => {
     const outside = document.createElement("button");
     document.body.append(outside);
@@ -1065,6 +1086,9 @@ describe("ThreadList contract", () => {
       '[data-sort-menu] [role="option"][aria-selected="true"]',
     )!;
     expect(document.activeElement).toBe(selectedOption);
+    expect(document.getElementById(sortBtn.getAttribute("aria-controls")!)).toBe(
+      selectedOption.closest('[role="listbox"]'),
+    );
 
     listEl().dispatchEvent(new Event("scroll", { bubbles: true }));
     expect(document.querySelector('[data-sort-menu][data-state="open"]')).toBeNull();

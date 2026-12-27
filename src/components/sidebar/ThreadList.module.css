@@ -265,7 +265,7 @@
 .rowAction {
   --btn-ghost-hover: var(--bg-control);
   position: relative;
-  z-index: 1;
+  z-index: var(--z-raised);
   margin-right: calc(var(--pad-row-x) - var(--icon-btn-outset-xs));
   flex-shrink: 0;
   color: var(--surface-muted-ink);
@@ -467,7 +467,7 @@
 @media (max-width: 767px) {
   .sectionItems {
     position: relative;
-    z-index: 1;
+    z-index: var(--z-raised);
   }
 
   .rowWrap,
