@@ -1,3 +1,4 @@
+import { partitionCollapsibleList } from "../collapsibleList";
 import type { HostFact } from "../daemon/hostsAdmin";
 import {
   formatTargetDisplayText,
@@ -79,7 +80,9 @@ export function splitSpeechModels(models: readonly SpeechModel[]): {
 } {
   const isOther = (model: SpeechModel) => model.status === "not_installed" && !model.inUse;
   const shown = models.filter((model) => !isOther(model));
-  return shown.length > 0 ? { shown, other: models.filter(isOther) } : { shown: models, other: [] };
+  if (!shown.length) return { shown: models, other: [] };
+  const { visible, collapsed } = partitionCollapsibleList(shown, models.filter(isOther));
+  return { shown: visible, other: collapsed };
 }
 
 export interface PinnedSpeechModelsState {
@@ -151,11 +154,12 @@ export function reconcilePinnedSpeechModels(
   const pick = (ids: readonly string[]) =>
     ids.map((id) => byId.get(id)).filter((model): model is SpeechModel => model !== undefined);
 
+  const { visible, collapsed } = partitionCollapsibleList(shownIds, otherIds);
   return {
-    shownIds,
-    otherIds,
-    shown: pick(shownIds),
-    other: pick(otherIds),
+    shownIds: visible,
+    otherIds: collapsed,
+    shown: pick(visible),
+    other: pick(collapsed),
   };
 }
 

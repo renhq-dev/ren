@@ -295,13 +295,8 @@ describe("RightSidebar", () => {
       );
     }
     dispose = render(() => <Scene />, host);
-    const expand = () =>
-      section("Subagent tree")!
-        .querySelector<HTMLButtonElement>("button[aria-expanded=false]")!
-        .click();
     const rows = () => [...host.querySelectorAll<HTMLButtonElement>("[data-subagent-row]")];
     const labels = () => rows().map((row) => row.textContent);
-    expand();
     const first = labels();
     expect(first).toEqual([
       "Subagent runningclaude model",
@@ -312,7 +307,6 @@ describe("RightSidebar", () => {
     expect(stage!.holding()).toBe(true);
     expect(labels()).toEqual(first);
     stage!.gate.commit("srv_b:t2");
-    expand();
     expect(labels()).toEqual([
       "Subagent runningcodex model",
       "Subagent runningcustom",
@@ -1034,7 +1028,8 @@ describe("RightSidebar", () => {
     expect(onPeekThread).toHaveBeenCalledWith("child");
   });
 
-  it("keeps Completed collapsed by default, expands to show completed harness subagents, opens them, and resets on thread change", () => {
+  it("pins a single completion under focus, then collapses two and resets on thread change", () => {
+    const [done, setDone] = createSignal(["completed"]);
     const onSelectThread = vi.fn();
     const onPeekThread = vi.fn();
     const onAct = vi.fn();
@@ -1052,6 +1047,7 @@ describe("RightSidebar", () => {
 
     mount({
       thread: current,
+      docked: true,
       onSelectThread,
       onPeekThread,
       onAct,
@@ -1075,15 +1071,13 @@ describe("RightSidebar", () => {
               hostLabel: null,
             },
           ],
-          completedEntries: [
-            {
-              kind: "harness",
-              key: "harness:t1:h-done",
-              parentThreadId: thread.id,
-              subagent: sub("completed"),
-              depth: 1,
-            },
-          ],
+          completedEntries: done().map((id) => ({
+            kind: "harness" as const,
+            key: "harness:t1:" + id,
+            parentThreadId: thread.id,
+            subagent: sub(id),
+            depth: 1,
+          })),
         }),
       },
     });
@@ -1097,6 +1091,14 @@ describe("RightSidebar", () => {
         btn.textContent?.includes(label),
       );
 
+    expect(section("Subagent tree")!.querySelector("h3")?.textContent).toBe("Completed");
+    expect(toggle()).toBeUndefined();
+    const single = findRow("Subagent completed")!;
+    single.focus();
+    setDone(["completed", "canceled"]);
+    expect(document.activeElement).toBe(single);
+    expect(toggle()).toBeUndefined();
+    single.blur();
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
     expect(toggle().getAttribute("aria-controls")).toBeNull();
     expect(toggle().firstElementChild?.textContent).toBe("Completed");
@@ -1360,7 +1362,7 @@ describe("RightSidebar", () => {
 
     alphaBtn.blur();
     expect(siblingLabels()).toEqual(["Betaworking", "Alpha"]);
-    expect(activeSubagentLabels()).toEqual(["Worker 2working"]);
+    expect(activeSubagentLabels()).toEqual(["Worker 2working", "Worker 1"]);
     expect(section("Subagent tree")!.textContent).toContain("Completed");
   });
 

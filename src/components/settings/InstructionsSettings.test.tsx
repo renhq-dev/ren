@@ -115,14 +115,28 @@ const type = (el: HTMLElement, value: string) => {
 };
 
 describe("InstructionsSettings", () => {
+  it("collapses two inactive harnesses and restores focus after editing", async () => {
+    const { view } = mount({ harnessCatalog: [] });
+    await vi.waitFor(() =>
+      expect(btn(view.container, "Inactive (2)")?.getAttribute("aria-expanded")).toBe("false"),
+    );
+    expect(row(view.container, "harness:gemini")).toBeNull();
+    btn(view.container, "Inactive (2)")!.click();
+    row(view.container, "harness:gemini")!.click();
+    btn(view.container, "Cancel")!.click();
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(row(view.container, "harness:gemini")),
+    );
+  });
+
   it("lists every-thread, active/inactive harnesses, and models; saves harness edits and guards discard", async () => {
     const { view, save, patch } = mount({ appendSystemPrompt: "Answer in English." });
     await vi.waitFor(() => expect(row(view.container, "harness:claude")).not.toBeNull());
     expect(row(view.container, "thread:all")?.textContent).toContain("Answer in English.");
-    expect(row(view.container, "harness:gemini")).toBeNull();
-    [...view.container.querySelectorAll("button")]
-      .find((b) => b.textContent?.includes("Inactive (1)"))
-      ?.click();
+    expect(
+      [...view.container.querySelectorAll("h3")].some((h) => h.textContent === "Inactive"),
+    ).toBe(true);
+    expect(btn(view.container, "Inactive (1)")).toBeUndefined();
     expect(row(view.container, "harness:gemini")?.textContent).toBe("Gemini CLIOld harness");
 
     view.click('[data-instructions-row="harness:claude"]');

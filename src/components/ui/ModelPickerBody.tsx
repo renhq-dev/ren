@@ -1,3 +1,4 @@
+import { partitionCollapsibleList, shouldCollapseList } from "../../lib/collapsibleList";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { createMemo, createSignal, createUniqueId, Show, type JSX } from "solid-js";
 import {
@@ -233,8 +234,8 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
         browsedHarness() === props.activeHarnessId ? props.activeModelId : null,
       );
       return {
-        primaryIds: new Set(split.primary.map((model) => model.id)),
-        legacyIds: new Set(split.legacy.map((model) => model.id)),
+        primaryIds: split.primary.map((model) => model.id),
+        legacyIds: split.legacy.map((model) => model.id),
       };
     },
     modelsFreezeActive,
@@ -242,29 +243,17 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
   );
 
   const groups = createMemo(() => {
-    const models = browsedModels();
-    if (!modelsFreezeActive()) {
-      return splitLegacyModels(
-        models,
-        browsedHarness() === props.activeHarnessId ? props.activeModelId : null,
-      );
-    }
+    const byId = new Map(browsedModels().map((model) => [model.id, model]));
+    const pick = (id: string) => byId.get(id) ?? [];
     const { primaryIds, legacyIds } = pinnedBuckets();
-    const primary: ModelOption[] = [];
-    const legacy: ModelOption[] = [];
-    for (const model of models) {
-      if (primaryIds.has(model.id)) primary.push(model);
-      else if (legacyIds.has(model.id)) legacy.push(model);
-    }
-    return { primary, legacy };
+    const primary = primaryIds.flatMap(pick);
+    const legacy = legacyIds.flatMap(pick);
+    if (!searching()) return { visible: primary, collapsed: legacy };
+    return partitionCollapsibleList(
+      filterModelOptions(primary, query()),
+      filterModelOptions(legacy, query()),
+    );
   });
-
-  const filteredPrimary = createMemo(() =>
-    searching() ? filterModelOptions(groups().primary, query()) : groups().primary,
-  );
-  const filteredLegacy = createMemo(() =>
-    searching() ? filterModelOptions(groups().legacy, query()) : groups().legacy,
-  );
 
   const inlineSpecialVisible = createMemo(() => {
     const special = props.specialOption;
@@ -419,8 +408,8 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
   };
 
   const legacyOpen = () => searching() || showLegacy();
-  const hasPrimaryRows = () => inlineSpecialVisible() || filteredPrimary().length > 0;
-  const hasAnyVisibleRow = () => hasPrimaryRows() || filteredLegacy().length > 0;
+  const hasPrimaryRows = () => inlineSpecialVisible() || groups().visible.length > 0;
+  const hasAnyVisibleRow = () => hasPrimaryRows() || groups().collapsed.length > 0;
   const tabId = (id: string) => `${pickerUid}-tab-${id}`;
   const panelId = `${pickerUid}-panel`;
   const panelLabelledBy = () => {
@@ -518,20 +507,20 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
                 {(special) => renderSpecialRow(special(), false)}
               </Show>
 
-              <Keyed each={filteredPrimary()} by={modelKey}>
+              <Keyed each={groups().visible} by={modelKey}>
                 {renderOption}
               </Keyed>
             </div>
           </Show>
 
-          <Show when={filteredLegacy().length > 0}>
+          <Show when={shouldCollapseList(groups().collapsed.length)}>
             <CollapseToggle
               open={legacyOpen()}
               onToggle={() => {
                 if (!searching()) setShowLegacy((v) => !v);
               }}
             >
-              {t("ui.modelPicker.earlierModelsCount", { count: filteredLegacy().length })}
+              {t("ui.modelPicker.earlierModelsCount", { count: groups().collapsed.length })}
             </CollapseToggle>
             <Disclosure open={legacyOpen()}>
               <div
@@ -539,7 +528,7 @@ export function ModelPickerBody(props: ModelPickerBodyProps) {
                 aria-label={t("ui.modelPicker.earlierModels")}
                 class={styles.optionGroup}
               >
-                <Keyed each={filteredLegacy()} by={modelKey}>
+                <Keyed each={groups().collapsed} by={modelKey}>
                   {renderOption}
                 </Keyed>
               </div>

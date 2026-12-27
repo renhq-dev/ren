@@ -67,6 +67,16 @@ Specimens: `/?design&specimen=variant-and-size`, `/?design&specimen=pills`, `/?d
 - **Error details:** `MessagePane` keeps readable prose under the title and moves technical text into a selectable `DiagnosticBlock`.
 - **Wheel events and nested scrollers:** `bindWheelPassthrough` belongs only on the macOS drag bands. Never attach non-passive `wheel` listeners or JS wheel-owner locks to scrollers — leave scroll momentum and trackpad latching to the browser so native async scrolling cannot desync or drop off the compositor. Nested vertical scrollers inside the timeline (`StepsList` and `ToolDetail`) set `overscroll-behavior-y: auto` so scrolling chains cleanly back to the timeline at their top and bottom edges, while `.thin` keeps `overscroll-behavior: contain` for sidebars, dialogs, and popovers.
 
+## Collapsed Lists
+
+A toggle costs a row. Only collapse a list, show an overflow button, or fold a gap when it hides at least two items (`shouldCollapseList` in `src/lib/collapsibleList.ts`).
+
+- Append a single peer to its list without a divider. Use `partitionCollapsibleList` for secondary groups and `effectiveVisibleLimit` for local pagination.
+- Keep a distinct status such as Completed or Inactive under a muted, static heading with the row visible. Omit the count and chevron.
+- Decide when pinning the list ([Stable Click Targets](#stable-click-targets)). Reapply the threshold to search results.
+
+Detail disclosures, user-managed folders and sections, decks with a visible front item, and remote pagination with an unknown remaining count are outside this rule.
+
 ## Stable Click Targets
 
 Interactive rows must never reorder beneath a pointer or active keyboard focus. Every list falls into one of four surface classes:

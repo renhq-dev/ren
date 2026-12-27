@@ -1,3 +1,4 @@
+import { shouldCollapseList } from "../../lib/collapsibleList";
 import {
   batch,
   createMemo,
@@ -221,6 +222,9 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     const id = projectId();
     return id ? { hostId: draftHostId(), projectId: id } : null;
   });
+  const dormantCount = createMemo(() =>
+    projects().reduce((sum, group) => sum + group.dormant.length, 0),
+  );
   const showAllProjects = createMemo(
     () => expanded() ?? (picker.grouped() && !projects().some((group) => group.active.length)),
   );
@@ -228,7 +232,10 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     pickBrowseProject(
       projects(),
       [browsePick(), selectedProject()],
-      !picker.grouped() || showAllProjects() || !!query().trim(),
+      !picker.grouped() ||
+        !shouldCollapseList(dormantCount()) ||
+        showAllProjects() ||
+        !!query().trim(),
     ),
   );
   const browseGroup = createMemo(() =>
@@ -559,6 +566,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       browseChoice={browseChoice()}
       onBrowse={setBrowsePick}
       query={query()}
+      dormantCount={dormantCount()}
       showAllProjects={showAllProjects()}
       onToggleShowAll={() => setShowAllProjects(!showAllProjects())}
       onChooseProject={chooseProject}

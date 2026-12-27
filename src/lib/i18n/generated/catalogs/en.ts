@@ -1479,6 +1479,7 @@ export const catalog: CompiledCatalog = {
   "settings.instructions.addTitle": "Add harness or model",
   "settings.instructions.chipLabel": "Instructions: {layers}",
   "settings.instructions.everyThread": "Every thread",
+  "settings.instructions.inactive": "Inactive",
   "settings.instructions.inactiveCount": "Inactive ({count})",
   "settings.instructions.lead":
     "What your threads should always know. They read this when they start and follow it throughout.",

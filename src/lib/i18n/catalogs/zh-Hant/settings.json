@@ -277,6 +277,7 @@
   "settings.instructions.addTitle": "新增執行器或模型",
   "settings.instructions.chipLabel": "指示：{layers}",
   "settings.instructions.everyThread": "每個討論串",
+  "settings.instructions.inactive": "未啟用",
   "settings.instructions.inactiveCount": "未啟用 ({count})",
   "settings.instructions.lead": "討論串應該始終了解的事項。它們會在啟動時讀取並全程遵循。",
   "settings.instructions.loadEveryThreadFailed": "無法載入所有討論串的指示。{error}",

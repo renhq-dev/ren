@@ -1,3 +1,4 @@
+import { partitionCollapsibleList } from "../collapsibleList";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import {
@@ -539,7 +540,7 @@ export function formatTargetDisplayText(
 export function splitLegacyModels(
   models: readonly ModelOption[],
   activeModelId?: string | null,
-): { primary: ModelOption[]; legacy: ModelOption[] } {
+): { primary: readonly ModelOption[]; legacy: readonly ModelOption[] } {
   const primary: ModelOption[] = [];
   const legacy: ModelOption[] = [];
   for (const m of models) {
@@ -549,7 +550,8 @@ export function splitLegacyModels(
       primary.push(m);
     }
   }
-  return { primary, legacy };
+  const { visible, collapsed } = partitionCollapsibleList(primary, legacy);
+  return { primary: visible, legacy: collapsed };
 }
 
 const REASONING_GAUGE_MIN_ANGLE = -105;

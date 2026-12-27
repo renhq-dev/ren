@@ -277,6 +277,7 @@
   "settings.instructions.addTitle": "添加运行器或模型",
   "settings.instructions.chipLabel": "指令说明：{layers}",
   "settings.instructions.everyThread": "每个线程",
+  "settings.instructions.inactive": "未激活",
   "settings.instructions.inactiveCount": "未激活 ({count})",
   "settings.instructions.lead": "线程应当始终牢记的事项。它们会在启动时读取并全程遵守。",
   "settings.instructions.loadEveryThreadFailed": "无法加载所有线程的指令说明。{error}",

@@ -65,7 +65,10 @@ describe("systemAdmin speech and daemon", () => {
       model({ id: "extracting", status: "extracting" }),
       model({ id: "failed", status: "failed" }),
     ];
-    expect(splitSpeechModels([absent, ...relevant])).toEqual({ shown: relevant, other: [absent] });
+    expect(splitSpeechModels([absent, ...relevant])).toEqual({
+      shown: [...relevant, absent],
+      other: [],
+    });
     expect(splitSpeechModels([absent])).toEqual({ shown: [absent], other: [] });
 
     expect(diagnosticsFileName(new Date("2026-12-15T09:08:07.123Z"))).toBe(

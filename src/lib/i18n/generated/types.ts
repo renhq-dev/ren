@@ -1321,6 +1321,7 @@ export interface PlainMessageArgs {
   "settings.instructions.addTitle": never;
   "settings.instructions.chipLabel": { readonly layers: string };
   "settings.instructions.everyThread": never;
+  "settings.instructions.inactive": never;
   "settings.instructions.inactiveCount": { readonly count: number };
   "settings.instructions.lead": never;
   "settings.instructions.loadEveryThreadFailed": { readonly error: string };

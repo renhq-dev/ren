@@ -1449,6 +1449,7 @@ export const catalog: CompiledCatalog = {
   "settings.instructions.addTitle": "하네스 또는 모델 추가",
   "settings.instructions.chipLabel": "지침: {layers}",
   "settings.instructions.everyThread": "모든 스레드",
+  "settings.instructions.inactive": "비활성",
   "settings.instructions.inactiveCount": "비활성 ({count})",
   "settings.instructions.lead":
     "스레드가 항상 알아야 할 내용입니다. 시작할 때 읽고 끝까지 따릅니다.",

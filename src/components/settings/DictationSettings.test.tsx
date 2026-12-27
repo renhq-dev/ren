@@ -347,7 +347,7 @@ describe("DictationSettings", () => {
     expect(modelField(container)?.value).toBe("good-model");
   });
 
-  it("shows only relevant local models under Host, with the rest one click away", async () => {
+  it("appends a single other local model directly after the chosen one", async () => {
     setHostFlag(true);
     setModels([speechModel("Absent"), speechModel("Chosen", { inUse: true })]);
     const { container } = await open(false, { engine: "host" });
@@ -355,9 +355,7 @@ describe("DictationSettings", () => {
       [...container.querySelectorAll('button[aria-label^="Download "]')].map((b) =>
         b.getAttribute("aria-label"),
       );
-    expect(downloads()).toEqual(["Download Chosen"]);
-    toggle(container, "Other local models (1)").click();
-    await tick();
+    expect(toggle(container, "Other local models")).toBeUndefined();
     expect(downloads()).toEqual(["Download Chosen", "Download Absent"]);
 
     setModels([speechModel("Absent"), speechModel("Another")]);

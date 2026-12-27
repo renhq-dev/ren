@@ -756,6 +756,7 @@
     }
   },
   "settings.instructions.everyThread": "Every thread",
+  "settings.instructions.inactive": "Inactive",
   "settings.instructions.inactiveCount": {
     "message": "Inactive ({count})",
     "description": "Disclosure button label for instructions configured for uninstalled or inactive harnesses",

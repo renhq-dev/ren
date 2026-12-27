@@ -1,3 +1,4 @@
+import { effectiveVisibleLimit } from "../../../lib/collapsibleList";
 import {
   createMemo,
   createSignal,
@@ -265,6 +266,9 @@ export function ScheduleReadout(props: {
   const nextRun = createMemo(() => describeNextRun(props.schedule, props.time));
   const cadence = createMemo(() => describeRepeats(props.schedule.cadence));
 
+  const visibleLimit = createMemo(() =>
+    effectiveVisibleLimit(pinnedRuns().visible.length, runLimit(), props.schedule.hasEarlierRuns),
+  );
   const loadingRunsSlow = createDelayedPending(
     () => props.threads?.store.loadingRunsId() === props.schedule.id,
   );
@@ -368,11 +372,11 @@ export function ScheduleReadout(props: {
           role="list"
           aria-label={t("settings.schedules.detail.runs")}
         >
-          <Keyed each={pinnedRuns().visible.slice(0, runLimit())} by={(run) => run.id}>
+          <Keyed each={pinnedRuns().visible.slice(0, visibleLimit())} by={(run) => run.id}>
             {renderRun}
           </Keyed>
         </div>
-        <Show when={props.schedule.hasEarlierRuns || pinnedRuns().visible.length > runLimit()}>
+        <Show when={props.schedule.hasEarlierRuns || pinnedRuns().visible.length > visibleLimit()}>
           <Button
             size="sm"
             class={styles.moreRuns}

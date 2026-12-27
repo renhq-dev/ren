@@ -283,6 +283,7 @@
   "settings.instructions.addTitle": "Adicionar harness ou modelo",
   "settings.instructions.chipLabel": "Instruções: {layers}",
   "settings.instructions.everyThread": "Toda thread",
+  "settings.instructions.inactive": "Inativos",
   "settings.instructions.inactiveCount": "Inativos ({count})",
   "settings.instructions.lead": "O que suas threads devem sempre saber. Elas leem isso ao começar e seguem durante toda a conversa.",
   "settings.instructions.loadEveryThreadFailed": "Não foi possível carregar as instruções para toda thread. {error}",

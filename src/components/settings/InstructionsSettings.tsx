@@ -1,3 +1,4 @@
+import { shouldCollapseList } from "../../lib/collapsibleList";
 import {
   createMemo,
   createSignal,
@@ -394,6 +395,23 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
   );
   const harnessName = (harnessId: string) =>
     harnessNames().get(harnessId) ?? formatHarnessLabel(harnessId);
+  const inactiveRows = () => harnesses()?.missing ?? [];
+  const inactiveCard = () => (
+    <div ref={glideSettingsRows} class={list.groupCard}>
+      <Keyed each={inactiveRows()} by={targetId}>
+        {(row) => (
+          <SavedRow
+            target={row()}
+            label={row().label}
+            text={row().text}
+            icon={harnessRowIcon(row(), true)}
+            muted
+            onOpen={() => open(row())}
+          />
+        )}
+      </Keyed>
+    </div>
+  );
   const inactiveOpen = () => inactiveChoice() ?? false;
   const editing = createMemo(() => {
     const current = page();
@@ -423,7 +441,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
     if (from.kind === "edit") {
       if (
         from.target.scope === "harness" &&
-        harnesses()?.missing.some((row) => row.key === from.target.key)
+        inactiveRows().some((row) => row.key === from.target.key)
       ) {
         setInactiveChoice(true);
       }
@@ -458,7 +476,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
         return;
       }
       setPage({ kind: "list" });
-      if (entry.scope === "harness" && harnesses()?.missing.some((row) => row.key === entry.key)) {
+      if (entry.scope === "harness" && inactiveRows().some((row) => row.key === entry.key)) {
         setInactiveChoice(true);
       }
       focusRow(targetId(entry));
@@ -632,32 +650,25 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
                           />
                         </Show>
                       </div>
-                      <Show when={rows().missing.length > 0}>
-                        <CollapseToggle
-                          open={inactiveOpen()}
-                          onToggle={() => setInactiveChoice(!inactiveOpen())}
-                        >
-                          {t("settings.instructions.inactiveCount", {
-                            count: rows().missing.length,
-                          })}
-                        </CollapseToggle>
-                        <Disclosure open={inactiveOpen()}>
-                          <div ref={glideSettingsRows} class={list.groupCard}>
-                            <Keyed each={rows().missing} by={targetId}>
-                              {(row) => (
-                                <SavedRow
-                                  target={row()}
-                                  label={row().label}
-                                  text={row().text}
-                                  icon={harnessRowIcon(row(), true)}
-                                  muted
-                                  onOpen={() => open(row())}
-                                />
-                              )}
-                            </Keyed>
-                          </div>
-                        </Disclosure>
-                      </Show>
+                      <Switch>
+                        <Match when={inactiveRows().length === 1}>
+                          <SectionHeader as="h3">
+                            {t("settings.instructions.inactive")}
+                          </SectionHeader>
+                          {inactiveCard()}
+                        </Match>
+                        <Match when={shouldCollapseList(inactiveRows().length)}>
+                          <CollapseToggle
+                            open={inactiveOpen()}
+                            onToggle={() => setInactiveChoice(!inactiveOpen())}
+                          >
+                            {t("settings.instructions.inactiveCount", {
+                              count: inactiveRows().length,
+                            })}
+                          </CollapseToggle>
+                          <Disclosure open={inactiveOpen()}>{inactiveCard()}</Disclosure>
+                        </Match>
+                      </Switch>
                       <p class={parts.crossLink}>
                         <Localized
                           id="settings.instructions.useSkillPrompt"

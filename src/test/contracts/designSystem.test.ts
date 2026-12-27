@@ -455,6 +455,45 @@ function jsxTagName(opening: AstNode): string | null {
   return typeof opening.name.name === "string" ? opening.name.name : null;
 }
 
+function findSingleItemToggleOffenders(file: string, code: string): string[] {
+  if (!code.includes("CollapseToggle")) return [];
+  const offenders: string[] = [];
+  walk(parseTsx(file, code).program, (node) => {
+    if (
+      node.type !== "JSXElement" ||
+      !isNode(node.openingElement) ||
+      jsxTagName(node.openingElement) !== "Show"
+    )
+      return;
+    const when = jsxAttributes(node.openingElement).get("when")?.value;
+    if (!isNode(when) || !isNode(when.expression)) return;
+    const toggle = childNodes(node).some(
+      (child) =>
+        child.type === "JSXElement" &&
+        isNode(child.openingElement) &&
+        jsxTagName(child.openingElement) === "CollapseToggle",
+    );
+    if (!toggle) return;
+    walk(when.expression, (condition) => {
+      if (
+        condition.type !== "BinaryExpression" ||
+        condition.operator !== ">" ||
+        !isNode(condition.right) ||
+        unwrapExpr(condition.right).value !== 0 ||
+        !isNode(condition.left)
+      )
+        return;
+      const left = unwrapExpr(condition.left);
+      if (/(?:\.length|[\w$]*Count\s*\(\s*\))$/.test(code.slice(left.start, left.end))) {
+        offenders.push(
+          `${file}:${lineAt(code, condition.start)} use shouldCollapseList for list toggles`,
+        );
+      }
+    });
+  });
+  return offenders;
+}
+
 function findTextareaComboboxOffenders(file: string, code: string): string[] {
   const offenders: string[] = [];
   const { program } = parseTsx(file, code);
@@ -2737,6 +2776,12 @@ describe("design system TSX contracts", () => {
     tsxFiles.map((file) => [file, readFileSync(path.join(ROOT, file), "utf8")]),
   );
 
+  it("requires list toggles to hide at least two items", () => {
+    expect(
+      tsxFiles.flatMap((file) => findSingleItemToggleOffenders(file, sources.get(file)!)),
+    ).toEqual([]);
+  });
+
   it("bans native title= attributes on HTML elements in favor of data-tooltip", () => {
     const offenders = tsxFiles.flatMap((file) => findHtmlTitleOffenders(file, sources.get(file)!));
     expect(
@@ -3052,6 +3097,16 @@ describe("design system TSX contracts", () => {
 });
 
 describe("design system TSX detector non-vacuity", () => {
+  it("recognizes direct length and count checks on list toggles", () => {
+    const check = (when: string) =>
+      findSingleItemToggleOffenders("Toggle.tsx", `<Show when={${when}}><CollapseToggle /></Show>`);
+    expect(check("rows().other.length > 0")).toHaveLength(1);
+    expect(check("!searching() && dormantCount() > 0")).toHaveLength(1);
+    expect(check("shouldCollapseList(rows().length)")).toEqual([]);
+    expect(check("rows().length >= 2")).toEqual([]);
+    expect(check("dormantCount() > 1")).toEqual([]);
+  });
+
   it("tracks multi-hop previewHostAttr aliases and catches missing or leaky data-host-id fallbacks", () => {
     expect(
       findHostIdOffenders("s/Missing.tsx", "export const A = () => <div />;", { required: true })

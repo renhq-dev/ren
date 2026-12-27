@@ -1,3 +1,4 @@
+import { shouldCollapseList } from "../../lib/collapsibleList";
 import type { OpenHeartbeat } from "../../lib/threads/heartbeatDialog";
 import {
   createEffect,
@@ -390,8 +391,9 @@ export function RightSidebar(props: RightSidebarProps) {
     updateBlocked() ? t("rightSidebar.git.updateBlocked") : undefined,
   );
   const behindTone = createMemo(() => (updateBlocked() ? "warn" : undefined));
+  const collapsibleCompleted = createMemo(() => shouldCollapseList(completedEntries().length));
   const [completedOpen, setCompletedOpen] = createKeyedSignal(
-    () => (completedEntries().length > 0 ? (threadId() ?? "") : null),
+    () => (collapsibleCompleted() ? (threadId() ?? "") : null),
     () => false,
   );
   const completedListId = createUniqueId();
@@ -400,6 +402,11 @@ export function RightSidebar(props: RightSidebarProps) {
     () => background.items().length > 0 || Boolean(stopError()) || prs.items().length > 0,
   );
   const actions = createMemo(() => props.actions);
+  const completedRows = () => (
+    <Keyed each={completedEntries()} by={(entry) => entry.key}>
+      {(entry) => harnessRow(entry, 1)}
+    </Keyed>
+  );
   const harnessRow = (
     entry: Accessor<SubagentTreeModel["completedEntries"][number]>,
     depth?: number,
@@ -1139,20 +1146,34 @@ export function RightSidebar(props: RightSidebarProps) {
 
           <Show when={completedEntries().length > 0}>
             <div class={styles.completedWrap}>
-              <BaseButton
-                class={styles.completedToggle}
-                aria-expanded={completedOpen()}
-                aria-controls={completedOpen() ? completedListId : undefined}
-                onClick={() => setCompletedOpen((open) => !open)}
+              <Show
+                when={collapsibleCompleted()}
+                fallback={
+                  <>
+                    <SectionHeader as="h3" class={styles.completedHeader}>
+                      {t("rightSidebar.subagents.completed")}
+                    </SectionHeader>
+                    {completedRows()}
+                  </>
+                }
               >
-                <span>{t("rightSidebar.subagents.completed")}</span>
-                <DisclosureChevron open={completedOpen()} />
-              </BaseButton>
-              <Disclosure id={completedListId} open={completedOpen()} class={styles.completedList}>
-                <Keyed each={completedEntries()} by={(entry) => entry.key}>
-                  {(entry) => harnessRow(entry, 1)}
-                </Keyed>
-              </Disclosure>
+                <BaseButton
+                  class={styles.completedToggle}
+                  aria-expanded={completedOpen()}
+                  aria-controls={completedOpen() ? completedListId : undefined}
+                  onClick={() => setCompletedOpen((open) => !open)}
+                >
+                  <span>{t("rightSidebar.subagents.completed")}</span>
+                  <DisclosureChevron open={completedOpen()} />
+                </BaseButton>
+                <Disclosure
+                  id={completedListId}
+                  open={completedOpen()}
+                  class={styles.completedList}
+                >
+                  {completedRows()}
+                </Disclosure>
+              </Show>
             </div>
           </Show>
         </section>

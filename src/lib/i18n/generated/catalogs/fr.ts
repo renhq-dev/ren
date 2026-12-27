@@ -1586,6 +1586,7 @@ export const catalog: CompiledCatalog = {
   "settings.instructions.addTitle": "Ajouter un harness ou un modèle",
   "settings.instructions.chipLabel": "Instructions : {layers}",
   "settings.instructions.everyThread": "Chaque fil",
+  "settings.instructions.inactive": "Inactifs",
   "settings.instructions.inactiveCount": "Inactifs ({count})",
   "settings.instructions.lead":
     "Ce que vos fils doivent toujours savoir. Ils les lisent au démarrage et les suivent tout du long.",

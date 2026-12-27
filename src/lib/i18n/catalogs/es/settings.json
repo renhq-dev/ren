@@ -283,6 +283,7 @@
   "settings.instructions.addTitle": "Añadir harness o modelo",
   "settings.instructions.chipLabel": "Instrucciones: {layers}",
   "settings.instructions.everyThread": "Todos los hilos",
+  "settings.instructions.inactive": "Inactivos",
   "settings.instructions.inactiveCount": "Inactivos ({count})",
   "settings.instructions.lead": "Lo que tus hilos deben saber siempre. Lo leen al empezar y lo siguen en todo momento.",
   "settings.instructions.loadEveryThreadFailed": "No se pudieron cargar las instrucciones para todos los hilos. {error}",

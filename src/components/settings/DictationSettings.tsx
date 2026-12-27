@@ -1,3 +1,4 @@
+import { shouldCollapseList } from "../../lib/collapsibleList";
 import { createMemo, createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 import { createAction } from "../../lib/actionStatus";
 import { t } from "../../lib/i18n/runtime";
@@ -189,7 +190,7 @@ function DaemonDictation(props: {
             {t("settings.dictation.speechToText")}
           </SectionHeader>
           {rows(() => split().shown)}
-          <Show when={split().other.length > 0}>
+          <Show when={shouldCollapseList(split().other.length)}>
             <CollapseToggle
               open={othersOpen()}
               bleed

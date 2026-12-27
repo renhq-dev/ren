@@ -317,7 +317,7 @@ describe("NewThreadLocationBar", () => {
     expect(row("New worktree").getAttribute("aria-current")).toBe("true");
     expect(row("sort-fix")).toBeTruthy();
 
-    row("Other projects").click();
+    expect(row("Other projects")).toBeUndefined();
     row("fresh").click();
     expect(locationsTitle()).toBe("Location in fresh");
     expect(onSelectLocation).not.toHaveBeenCalled();
@@ -699,6 +699,40 @@ describe("NewThreadLocationBar", () => {
     },
   );
 
+  it.each([true, false])(
+    "browses one dormant project across hosts (active projects: %s)",
+    (active) => {
+      mount(null, {
+        isMobile: false,
+        list: active ? grouped : buildNewThreadCatalog([], [], []),
+        hostPicker: {
+          ...hosts(vi.fn()),
+          catalogForHost: (id) =>
+            buildNewThreadCatalog(
+              !active && id === "srv_gpu"
+                ? [
+                    {
+                      projectId: "fresh",
+                      projectDisplayName: "fresh",
+                      projectRootPath: "/srv/fresh",
+                      projectKind: "git",
+                    },
+                  ]
+                : [],
+              [],
+              [],
+              id,
+            ),
+        },
+      });
+      openTarget();
+      expect(row("Other projects")).toBeUndefined();
+      row("fresh").focus();
+      expect(row("fresh").dataset.browsed).toBe("true");
+      expect(picker()!.textContent).toContain(active ? "fresh · Mac Studio" : "fresh · GPU Box");
+    },
+  );
+
   it("opens an entirely dormant host list expanded and keeps its disclosure in arrow navigation", () => {
     const dormant = (hostId: string | null) =>
       buildNewThreadCatalog(
@@ -790,7 +824,7 @@ describe("NewThreadLocationBar", () => {
 
     picker()!.querySelector<HTMLButtonElement>("[data-crumb-back]")!.click();
     expect(sheetView()).toBe("list");
-    row("Other projects").click();
+    expect(row("Other projects")).toBeUndefined();
     row("fresh").click();
     expect(sheetView()).toBe("places");
     expect(picker()!.textContent).toContain("Location in fresh");
@@ -1524,16 +1558,24 @@ describe("NewThreadLocationBar", () => {
       };
 
       openTarget();
-      expect(visibleProjectTexts().map((s) => s.replace(/~\/.*$/, ""))).toEqual(["alpha", "beta"]);
-      expect(row("Other projects").getAttribute("aria-expanded")).toBe("false");
+      expect(visibleProjectTexts().map((s) => s.replace(/~\/.*$/, ""))).toEqual([
+        "alpha",
+        "beta",
+        "dormant",
+      ]);
+      expect(row("Other projects")).toBeUndefined();
       expect([locationsTitle(), visibleWorktreeTexts()]).toEqual(
         isMobile ? ["", []] : ["Location in alpha", ["wt-one", "wt-two"]],
       );
 
       setCatalog(mutatedCatalog);
 
-      expect(visibleProjectTexts().map((s) => s.replace(/~\/.*$/, ""))).toEqual(["alpha", "beta"]);
-      expect(row("Other projects").getAttribute("aria-expanded")).toBe("false");
+      expect(visibleProjectTexts().map((s) => s.replace(/~\/.*$/, ""))).toEqual([
+        "alpha",
+        "beta",
+        "dormant",
+      ]);
+      expect(row("Other projects")).toBeUndefined();
       expect([locationsTitle(), visibleWorktreeTexts()]).toEqual(
         isMobile ? ["", []] : ["Location in alpha", ["wt-one", "wt-two"]],
       );

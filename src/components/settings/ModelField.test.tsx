@@ -92,7 +92,7 @@ describe("ModelField", () => {
     expect(onSelect).toHaveBeenCalledWith(null);
   });
 
-  it("renders Harness default and earlier models disclosure in single-harness mode", () => {
+  it("renders Harness default and a single earlier model inline in single-harness mode", () => {
     const onSelect = vi.fn();
     dispose = render(
       () => (
@@ -117,7 +117,8 @@ describe("ModelField", () => {
     const popover = document.querySelector<HTMLElement>('[role="dialog"] [data-popover]')!;
     expect(popover.querySelector('[role="tablist"]')).toBeNull();
     expect(popover.textContent).toContain("Harness default");
-    expect(popover.textContent).toContain("Earlier models (1)");
+    expect(popover.querySelector('[role="listbox"]')?.textContent).toContain("Old Claude");
+    expect(popover.textContent).not.toContain("Earlier models");
 
     const opus = [...popover.querySelectorAll<HTMLButtonElement>('[role="option"]')].find((el) =>
       el.textContent?.includes("Opus 5.5"),
@@ -206,6 +207,7 @@ describe("ModelField", () => {
             thinkingOptions: [],
           })),
           { id: "claude-old", label: "Legacy Claude", legacy: true, thinkingOptions: [] },
+          { id: "claude-older", label: "Previous Claude", legacy: true, thinkingOptions: [] },
         ],
         modes: [],
       },
@@ -251,6 +253,8 @@ describe("ModelField", () => {
     const toggle = [...popover.querySelectorAll("button")].find((el) =>
       el.textContent?.includes("Earlier models"),
     )!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(popover.textContent).not.toContain("Previous Claude");
     expect(toggle.closest('[role="listbox"]')).toBeNull();
 
     const activeTab = popover.querySelector<HTMLButtonElement>(

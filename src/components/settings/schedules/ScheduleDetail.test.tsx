@@ -134,10 +134,10 @@ describe("ScheduleDetail run output", () => {
 });
 
 describe("ScheduleDetail earlier runs", () => {
-  it("fetches the runs the list left out and shows the next page", async () => {
+  it.each([76, 77])("fetches %i runs and shows a lone local remainder inline", async (count) => {
     const baseRun = schedule.runs[0];
     if (!baseRun) throw new Error("expected seed run");
-    const runs = Array.from({ length: 80 }, (_, index) => ({
+    const runs = Array.from({ length: count }, (_, index) => ({
       ...baseRun,
       id: `r${index}`,
     }));
@@ -173,9 +173,9 @@ describe("ScheduleDetail earlier runs", () => {
 
     expect(shown()).toBe(25);
     more()!.click();
-    await vi.waitFor(() => expect(shown()).toBe(75));
-    more()!.click();
-    await vi.waitFor(() => expect(shown()).toBe(80));
+    await vi.waitFor(() => expect(shown()).toBe(count === 76 ? 76 : 75));
+    if (count === 77) more()!.click();
+    expect(shown()).toBe(count);
     expect(more()).toBeUndefined();
     expect(loadEarlierRuns).toHaveBeenCalledTimes(1);
   });

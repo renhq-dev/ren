@@ -1,3 +1,4 @@
+import { MIN_COLLAPSIBLE_LIST_ITEMS } from "../../lib/collapsibleList";
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js";
 import Pin from "lucide-solid/icons/pin";
 import Plus from "lucide-solid/icons/plus";
@@ -600,7 +601,7 @@ export function ButtonsSection() {
       <Specimen
         title="Collapsibles"
         source="DisclosureChevron.tsx CollapseToggle.tsx Disclosure.tsx"
-        note="Position sets the meaning. Text rows and list toggles put a right chevron after the text and turn it 90 degrees; top-level timeline rows keep it visible at rest while quiet inner rows and sidebar folders hide it until hover or focus. Cards put a down chevron at the right edge and flip it. Only scanned logs such as schedule runs lead with one. A static right chevron at the right edge opens a page."
+        note={`Collapse lists only when hiding at least ${MIN_COLLAPSIBLE_LIST_ITEMS} items. Show one item inline or under a static status heading. Text rows and list toggles put a right chevron after the text and turn it 90 degrees; top-level timeline rows keep it visible at rest while quiet inner rows and sidebar folders hide it until hover or focus. Cards put a down chevron at the right edge and flip it. Only scanned logs such as schedule runs lead with one. A static right chevron at the right edge opens a page.`}
       >
         <Caption>Timeline row</Caption>
         <StatusRow

@@ -280,6 +280,7 @@
   "settings.instructions.addTitle": "Harness oder Modell hinzufügen",
   "settings.instructions.chipLabel": "Anweisungen: {layers}",
   "settings.instructions.everyThread": "Jeder Thread",
+  "settings.instructions.inactive": "Inaktiv",
   "settings.instructions.inactiveCount": "Inaktiv ({count})",
   "settings.instructions.lead": "Was deine Threads immer wissen sollten. Sie lesen dies beim Start und befolgen es durchgehend.",
   "settings.instructions.loadEveryThreadFailed": "Anweisungen für jeden Thread konnten nicht geladen werden. {error}",

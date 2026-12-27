@@ -1474,6 +1474,7 @@ export const catalog: CompiledCatalog = {
   "settings.instructions.addTitle": "ハーネスまたはモデルを追加",
   "settings.instructions.chipLabel": "指示: {layers}",
   "settings.instructions.everyThread": "すべてのスレッド",
+  "settings.instructions.inactive": "非アクティブ",
   "settings.instructions.inactiveCount": "非アクティブ ({count})",
   "settings.instructions.lead":
     "スレッドが常に把握しておくべき内容です。開始時に読み込まれ、全体を通して従います。",

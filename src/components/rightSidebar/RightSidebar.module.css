@@ -463,14 +463,18 @@
   margin-top: var(--space-1);
 }
 
+.completedHeader,
+.completedToggle {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+}
+
 .completedToggle {
   position: relative;
   isolation: isolate;
-  display: flex;
-  align-items: center;
   gap: var(--gap-inline);
   width: 100%;
-  min-height: 28px;
   padding: 4px var(--pad-row-x);
   border-radius: var(--right-sidebar-row-radius);
   corner-shape: var(--corner-shape, round);

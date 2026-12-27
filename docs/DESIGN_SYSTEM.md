@@ -39,6 +39,7 @@ When two rules or patterns seem to pull in different directions, resolve them in
 
 ### Don't
 
+- **Don't hide a single list item.** Show it inline or under a static status heading ([Collapsed Lists](design/controls-and-dialogs.md#collapsed-lists)).
 - **Don't add light mode, theme pickers, or custom app icons:** `ren` is dark-only with two cool-neutral surfaces (`Slate` and optional `Black` via `data-surface="amoled"`).
 - **Don't mutate Git or turn `ren` into an IDE:** Git views stay read-only (no stage, commit, push, discard, or hunk-reject), and the app stays a single-window reading room (no multi-window manager, file editor, or embedded browser).
 - **Don't add resting underlines on prose links, glass on glass, or native `title=` tooltips:** keep prose links color-only at rest, keep reading surfaces/confirmations/phone sheets opaque, never stack glass inside glass, and never put `data-tooltip` on a raw `<button disabled>` (use `BaseButton` / `aria-disabled`).

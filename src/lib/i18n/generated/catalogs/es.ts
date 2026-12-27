@@ -1573,6 +1573,7 @@ export const catalog: CompiledCatalog = {
   "settings.instructions.addTitle": "Añadir harness o modelo",
   "settings.instructions.chipLabel": "Instrucciones: {layers}",
   "settings.instructions.everyThread": "Todos los hilos",
+  "settings.instructions.inactive": "Inactivos",
   "settings.instructions.inactiveCount": "Inactivos ({count})",
   "settings.instructions.lead":
     "Lo que tus hilos deben saber siempre. Lo leen al empezar y lo siguen en todo momento.",

@@ -1,3 +1,4 @@
+import { shouldCollapseList } from "../../lib/collapsibleList";
 import { createMemo, onCleanup, Show, type JSX } from "solid-js";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { DEFAULT_PROJECT_LOCATION, type ProjectLocationDefaults } from "../../lib/sidebar/sidebar";
@@ -244,6 +245,7 @@ interface LocationProjectsColumnProps {
   onBrowse: (choice: ProjectChoice) => void;
   query: string;
   showAllProjects: boolean;
+  dormantCount: number;
   onToggleShowAll: () => void;
   onChooseProject: (choice: ProjectChoice, mode: LocationSurface) => void;
   onOpenAdd: (catalog: NewThreadCatalog) => void;
@@ -255,9 +257,7 @@ interface LocationProjectsColumnProps {
 
 export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
   const isSearching = createMemo(() => props.query.trim().length > 0);
-  const dormantCount = createMemo(() =>
-    props.projects.reduce((sum, group) => sum + group.dormant.length, 0),
-  );
+  const collapsible = createMemo(() => shouldCollapseList(props.dormantCount));
   const hasActive = createMemo(() => props.projects.some((group) => group.active.length > 0));
   const projectRows = (group: () => HostProjects, list: () => readonly ProjectChoice[]) => (
     <Keyed each={list()} by={(choice) => choice.projectId}>
@@ -328,7 +328,7 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
   );
   const otherProjects = () => (
     <CollapseToggle open={props.showAllProjects} onToggle={() => props.onToggleShowAll()}>
-      {t("composer.location.otherProjects", { count: dormantCount() })}
+      {t("composer.location.otherProjects", { count: props.dormantCount })}
     </CollapseToggle>
   );
   const sections = (dormant: boolean) => (
@@ -340,7 +340,9 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
             (!hasActive() && !isSearching() && (!props.grouped || props.showAllProjects))
           )
             return group().dormant;
-          return isSearching() ? [...group().active, ...group().dormant] : group().active;
+          return isSearching() || !collapsible()
+            ? [...group().active, ...group().dormant]
+            : group().active;
         });
         const addLabel = () =>
           t("composer.location.hostDetail", {
@@ -408,18 +410,18 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
       <Show when={!props.grouped && props.mode === "popover"}>
         <SectionHeader class={styles.groupHeader}>{t("composer.location.projects")}</SectionHeader>
       </Show>
-      <Show when={props.grouped && !isSearching() && !hasActive() && dormantCount() > 0}>
+      <Show when={props.grouped && !isSearching() && !hasActive() && collapsible()}>
         {otherProjects()}
       </Show>
       {sections(false)}
-      <Show when={!isSearching() && hasActive() && dormantCount() > 0}>
+      <Show when={!isSearching() && hasActive() && collapsible()}>
         <div class={rows.divider} />
         {otherProjects()}
         <Disclosure open={props.showAllProjects} class={styles.columnGroup}>
           {sections(true)}
         </Disclosure>
       </Show>
-      <Show when={isSearching() && !hasActive() && !dormantCount()}>
+      <Show when={isSearching() && !hasActive() && !props.dormantCount}>
         <InlineEmpty>{t("composer.location.noMatches", { query: props.query.trim() })}</InlineEmpty>
       </Show>
       <Show when={!props.grouped && props.projects[0]}>

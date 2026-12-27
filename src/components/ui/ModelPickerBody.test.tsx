@@ -51,7 +51,7 @@ const CODEX: HarnessCatalogEntry = {
 };
 
 describe("ModelPickerBody", () => {
-  it("renders special option above harness tabs, browses accounts without committing, and discloses earlier models", () => {
+  it("renders special option above harness tabs, browses accounts without committing, and appends a lone earlier model", () => {
     const onSelectModel = vi.fn();
     const onSelectSpecial = vi.fn();
     dispose = render(
@@ -96,15 +96,9 @@ describe("ModelPickerBody", () => {
     expect([...list.querySelectorAll('[role="option"]')].map((el) => el.textContent)).toEqual([
       "Opus",
       "Sonnet",
+      "Old Opus",
     ]);
-    const toggle = document.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
-    expect(toggle.textContent).toContain("Earlier models (1)");
-    toggle.click();
-    expect(
-      [
-        ...document.querySelectorAll('[role="listbox"]:not([aria-label="Auto"]) [role="option"]'),
-      ].map((el) => el.textContent),
-    ).toEqual(["Opus", "Sonnet", "Old Opus"]);
+    expect(document.querySelector("button[aria-expanded]")).toBeNull();
 
     const workTab = [
       ...document.querySelectorAll<HTMLElement>('[role="radiogroup"] [role="radio"]'),
@@ -141,6 +135,7 @@ describe("ModelPickerBody", () => {
       models: [
         ...Array.from({ length: 10 }, (_, i) => model(`m-${i}`, `Model ${i}`)),
         model("vintage-x", "Vintage X", true),
+        model("vintage-y", "Vintage Y", true),
       ],
       modes: [],
     };
@@ -164,15 +159,23 @@ describe("ModelPickerBody", () => {
 
     const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
     expect(search).toBeTruthy();
-    const list = document.querySelector<HTMLElement>(
-      '[role="listbox"][aria-label="Select model"]',
-    )!;
-    expect(list.textContent).not.toContain("Vintage X");
+    expect(document.body.textContent).not.toContain("Vintage X");
+    expect(document.querySelector("button[aria-expanded=false]")?.textContent).toContain(
+      "Earlier models (2)",
+    );
 
     search.value = "vintage";
     search.dispatchEvent(new Event("input", { bubbles: true }));
     expect(document.body.textContent).toContain("Vintage X");
     expect(document.body.textContent).not.toContain("Harness default");
+    expect(document.querySelector("button[aria-expanded=true]")).not.toBeNull();
+
+    search.value = "vintage x";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(document.querySelector("button[aria-expanded]")).toBeNull();
+    expect(document.querySelector('[role="listbox"][aria-label="Select model"]')?.textContent).toBe(
+      "Vintage X",
+    );
   });
 
   it("disables rows matching isModelDisabled and keeps selected legacy models visible", () => {
@@ -180,7 +183,9 @@ describe("ModelPickerBody", () => {
     dispose = render(
       () => (
         <ModelPickerBody
-          entries={[CLAUDE]}
+          entries={[
+            { ...CLAUDE, models: [model("old-sonnet", "Old Sonnet", true), ...CLAUDE.models] },
+          ]}
           activeHarnessId="claude"
           activeModelId="old-opus"
           showHarnessTabs={false}
@@ -192,7 +197,12 @@ describe("ModelPickerBody", () => {
     );
 
     const options = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
-    expect(options.map((el) => el.textContent)).toEqual(["Opus", "Sonnet", "Old Opus"]);
+    expect(options.map((el) => el.textContent)).toEqual([
+      "Opus",
+      "Sonnet",
+      "Old Opus",
+      "Old Sonnet",
+    ]);
     const secondOption = must(options[1], "disabled option");
     expect(secondOption.disabled).toBe(true);
     secondOption.click();
@@ -299,7 +309,7 @@ describe("ModelPickerBody", () => {
 
     dispose();
     const [claudeEntries, setClaudeEntries] = createSignal<readonly HarnessCatalogEntry[]>([
-      CLAUDE,
+      { ...CLAUDE, models: [...CLAUDE.models, model("old-sonnet", "Old Sonnet", true)] },
     ]);
     setActiveModelId("opus");
     dispose = render(
@@ -359,10 +369,10 @@ describe("ModelPickerBody", () => {
     expect(options()).toHaveLength(0);
 
     setEntries([CLAUDE]);
-    expect(options().map((el) => el.textContent)).toEqual(["Opus", "Sonnet"]);
+    expect(options().map((el) => el.textContent)).toEqual(["Opus", "Sonnet", "Old Opus"]);
 
     setEntries([{ ...CLAUDE, models: [model("sonnet", "Sonnet")] }]);
-    expect(options().map((el) => el.textContent)).toEqual(["Opus", "Sonnet"]);
+    expect(options().map((el) => el.textContent)).toEqual(["Opus", "Sonnet", "Old Opus"]);
     expect(must(options()[0], "removed opus").disabled).toBe(true);
     must(options()[0], "removed opus").click();
     expect(onSelectModel).not.toHaveBeenCalled();
