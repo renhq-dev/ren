@@ -298,6 +298,8 @@ export const catalog: CompiledCatalog = {
   "composer.skills.empty": "没有匹配的技能",
   "composer.skills.heading": "技能",
   "composer.skills.label": "插入技能",
+  "composer.skills.loading": "正在加载技能…",
+  "composer.skills.unavailable": "技能不可用",
   "composer.suggestions.itemPosition": "{label}，第 {index} 项，共 {count} 项",
   "composer.suggestions.skillAvailable": {
     other: "{count} 条技能建议。{item}",

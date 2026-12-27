@@ -1,16 +1,38 @@
 import { Show } from "solid-js";
 import type { SkillEntry } from "../../lib/composer/skills";
 import { t } from "../../lib/i18n/runtime";
+import { Button } from "../ui/Button";
 import styles from "./SkillPopover.module.css";
 import { SuggestionPopover, type SuggestionListProps } from "./SuggestionPopover";
 
-export function SkillPopover(props: SuggestionListProps<SkillEntry>) {
+export function SkillPopover(
+  props: SuggestionListProps<SkillEntry> & {
+    empty: string;
+    onRetry: (() => void) | undefined;
+  },
+) {
   return (
     <SuggestionPopover
       {...props}
       label={t("composer.skills.label")}
       heading={t("composer.skills.heading")}
-      empty={t("composer.skills.empty")}
+      empty={
+        <span class={styles.message}>
+          <span aria-hidden="true">{props.empty}</span>
+          <Show when={props.onRetry}>
+            {(retry) => (
+              <Button
+                size="sm"
+                tone="accent"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => retry()()}
+              >
+                {t("ui.actions.retry")}
+              </Button>
+            )}
+          </Show>
+        </span>
+      }
       by={(skill) => skill.name}
     >
       {(item) => (

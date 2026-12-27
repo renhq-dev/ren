@@ -366,6 +366,9 @@ test("preserves skills in a plugin session's command list", async () => {
       },
       { name: "diagnose", description: "Diagnose a bug", argumentHint: "", kind: "skill" },
     ]);
+    expect(session.draftCommands?.()).toEqual(await session.listCommands!());
+    harness.emit({ type: "session.closed", sessionId: open.sessionId });
+    expect(session.draftCommands?.()).toBeUndefined();
   } finally {
     await session.close();
   }

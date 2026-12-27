@@ -29,6 +29,7 @@ import { createFileDrop } from "../../lib/composer/fileDrop";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import { draftInstructionsChip } from "../../lib/settings/instructions";
 import { useInstructions } from "../../lib/settings/instructionsStore";
+import { verifiedOptions } from "../../lib/harnesses/options";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { DraftProjectDefault, DraftTargetIssue } from "../../lib/threads/newThreadStore";
 import type { OptimisticStore } from "../../lib/composer/optimistic";
@@ -258,6 +259,8 @@ export function Composer(props: ComposerProps) {
   });
 
   const skills = createSkills({
+    hostId: () => props.hostId ?? null,
+    clientEpoch: () => props.clientEpoch,
     client: () => props.client,
     connState: () => props.connState,
     session: sessionKey,
@@ -270,9 +273,13 @@ export function Composer(props: ComposerProps) {
         return { threadId: thread.id, harnessId: thread.provider };
       }
       if (!chosen?.provider || !chosen.modelId) return null;
+      const providerOptions = verifiedOptions(chosen);
       return {
         harnessId: chosen.provider,
         model: chosen.modelId,
+        ...(chosen.permissionId && { modeId: chosen.permissionId }),
+        ...(chosen.thinkingOptionId && { thinkingOptionId: chosen.thinkingOptionId }),
+        ...(providerOptions && { providerOptions }),
         cwd: (props.newThread ?? thread)?.cwd || ".",
       };
     },

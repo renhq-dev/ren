@@ -1,4 +1,5 @@
-import { batch, createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { hostIdFromKey } from "../daemon/hostRef";
 import type { SkillEntry, SkillSource } from "../daemon/client";
 import type { TextRange } from "./mentions";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
@@ -335,8 +336,12 @@ export function applySkill(
   };
 }
 
-function sourceKey(source: SkillSource): string {
-  return JSON.stringify([source.harnessId, "threadId" in source ? source.threadId : source.cwd]);
+function sourceKey(source: SkillSource, hostId: string | null): string {
+  return JSON.stringify([
+    hostId,
+    source.harnessId,
+    "threadId" in source ? source.threadId : source.cwd,
+  ]);
 }
 
 export function createSkillCache() {
@@ -347,9 +352,12 @@ export function createSkillCache() {
     write: (key: string, skills: readonly SkillEntry[]) =>
       setLists((prev) => ({ ...prev, [key]: skills })),
     forThread: (thread: { id: string; provider: string; cwd: string }) => {
-      const own = read(sourceKey({ threadId: thread.id, harnessId: thread.provider }));
+      const hostId = hostIdFromKey(thread.id);
+      const own = read(sourceKey({ threadId: thread.id, harnessId: thread.provider }, hostId));
       if (own?.length) return own;
-      const draft = read(sourceKey({ harnessId: thread.provider, model: "", cwd: thread.cwd }));
+      const draft = read(
+        sourceKey({ harnessId: thread.provider, model: "", cwd: thread.cwd }, hostId),
+      );
       return draft?.length ? draft : null;
     },
   };
@@ -361,6 +369,8 @@ type SkillsClient = Pick<RenDaemonClient, "listSkills"> & Partial<Pick<RenDaemon
 
 export function createSkills(input: {
   client: () => SkillsClient | null;
+  hostId?: () => string | null;
+  clientEpoch?: () => number;
   connState: () => DaemonConnState;
   session: () => string | null;
   source: () => SkillSource | null;
@@ -372,13 +382,12 @@ export function createSkills(input: {
   } | null>(null);
   const cache = input.cache ?? createSkillCache();
   const fetchedAt = new Map<string, number>();
-  const pending = new Set<string>();
+  const client = createMemo(input.client);
   let dismissed = false;
 
-  const [reconnectAttempt, setReconnectAttempt] = createSignal(0);
   const [clientConnected, setClientConnected] = createSignal(true);
   createEffect(() => {
-    const statusSource = input.client()?.admin;
+    const statusSource = client()?.admin;
     if (!statusSource || typeof statusSource.subscribeConnectionStatus !== "function") {
       setClientConnected(true);
       return;
@@ -394,7 +403,7 @@ export function createSkills(input: {
   const connected = createMemo(() => input.connState() === "connected" && clientConnected());
   const key = createMemo(() => {
     const source = input.source();
-    return source && sourceKey(source);
+    return source && sourceKey(source, input.hostId?.() ?? null);
   });
   const trigger = createMemo(() => {
     const current = typed();
@@ -402,38 +411,51 @@ export function createSkills(input: {
   });
   const active = createMemo(() => trigger() !== null);
 
-  createEffect(
-    on(
-      connected,
-      (isConnected) => {
-        if (isConnected) setReconnectAttempt((n) => n + 1);
-      },
-      { defer: true },
-    ),
-  );
+  const scope = createMemo(() => ({
+    key: key(),
+    client: client(),
+    epoch: input.clientEpoch?.(),
+    connected: connected(),
+  }));
+  const [state, setState] = createSignal<"loading" | "unavailable">("loading");
+  let pending: ReturnType<typeof scope> | null = null;
+  onCleanup(() => (pending = null));
 
-  createEffect(() => {
-    const client = input.client();
-    const currentKey = key();
-    void reconnectAttempt();
-    if (!active() || !client || !currentKey || !untrack(connected)) return;
-    const source = untrack(input.source);
-    const isFresh = Date.now() - (fetchedAt.get(currentKey) ?? -Infinity) < REFRESH_AFTER_MS;
-    if (!source || isFresh || pending.has(currentKey)) return;
-    const show = (skills: readonly SkillEntry[]) => cache.write(currentKey, skills);
-    pending.add(currentKey);
-    void (async () => {
-      try {
-        const loaded = await client.listSkills(source);
-        if (loaded.length > 0) fetchedAt.set(currentKey, Date.now());
-        show(loaded);
-      } catch {
-        if (untrack(connected) && !cache.read(currentKey)?.length) show([]);
-      } finally {
-        pending.delete(currentKey);
-      }
-    })();
-  });
+  const load = async () => {
+    const current = scope();
+    const source = input.source();
+    const { key, client, connected } = current;
+    if (!client || !key || !connected || !source || pending === current) return;
+    if (Date.now() - (fetchedAt.get(key) ?? -Infinity) < REFRESH_AFTER_MS) return;
+    pending = current;
+    setState("loading");
+    try {
+      const loaded = await client.listSkills(source);
+      if (pending !== current) return;
+      if (loaded.length) {
+        fetchedAt.set(key, Date.now());
+        cache.write(key, loaded);
+      } else setState("unavailable");
+    } catch {
+      if (pending === current) setState("unavailable");
+    } finally {
+      if (pending === current) pending = null;
+    }
+  };
+
+  createEffect(
+    on(scope, () => {
+      pending = null;
+      setState("loading");
+      const source = input.source();
+      if (active() || (source && "cwd" in source && source.cwd && source.cwd !== ".")) void load();
+    }),
+  );
+  createEffect(
+    on(active, (show) => {
+      if (show) void load();
+    }),
+  );
 
   const skills = createMemo(() => {
     const currentKey = key();
@@ -463,7 +485,8 @@ export function createSkills(input: {
     if (!current) return [];
     return searchSkills(allowed(), current.query);
   });
-  const open = () => allowed().length > 0;
+  const open = () => active() && (allowed().length > 0 || !skills()?.length);
+  const loadState = () => (!active() || skills()?.length ? null : state());
   const { reset, ...list } = createSuggestionList(items, (skill) => skill.name);
 
   const sync = (text: string, caret: number, exclude: readonly TextRange[] = []) => {
@@ -488,6 +511,8 @@ export function createSkills(input: {
     skills,
     items,
     open,
+    loadState,
+    retry: () => void load(),
     sync,
     followSelection: (
       text: string,
@@ -500,10 +525,5 @@ export function createSkills(input: {
       else close();
     },
     close,
-    dismissPending: () => {
-      if (!trigger() || open()) return false;
-      close({ dismiss: true });
-      return true;
-    },
   };
 }

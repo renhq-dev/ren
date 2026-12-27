@@ -761,6 +761,8 @@
   "composer.skills.empty": "No matching skills",
   "composer.skills.heading": "Skills",
   "composer.skills.label": "Insert skill",
+  "composer.skills.loading": "Loading skills…",
+  "composer.skills.unavailable": "Skills unavailable",
   "composer.suggestions.itemPosition": {
     "message": "{label}, {index} of {count}",
     "description": "Screen reader announcement for the highlighted suggestion item and its position",

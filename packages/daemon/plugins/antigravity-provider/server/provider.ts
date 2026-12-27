@@ -241,6 +241,7 @@ export function createAntigravityProvider(): ProviderRegistration {
       // agy 1.5.14 lists thinking options for the selected model only, and none for Orchestrator.
       perModelThinkingOptions: true,
       waitForInitialCommands: true,
+      initialCommandsTimeoutMs: 5_000,
       // COMPAT(antigravityLateLoadReplay): added in v0.18.0, remove once agy >=1.5.15 is required.
       loadReplayQuietPeriodMs: 200,
       loadReplayEndsAtResponse: antigravityLoadReplayEndsAtResponse,

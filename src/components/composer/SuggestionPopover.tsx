@@ -44,7 +44,7 @@ export interface SuggestionListProps<T> {
 interface SuggestionPopoverProps<T> extends SuggestionListProps<T> {
   label: string;
   heading: string;
-  empty?: string;
+  empty?: JSX.Element;
   by: (item: T) => string;
   children: (item: Accessor<T>) => JSX.Element;
 }

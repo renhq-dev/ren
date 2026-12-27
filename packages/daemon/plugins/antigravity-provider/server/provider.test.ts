@@ -364,7 +364,7 @@ describe("diagnostic", () => {
   });
 });
 
-it("publishes Antigravity skills separately from built-in commands", async () => {
+it("waits for delayed Antigravity skills and separates them from built-in commands", async () => {
   const { directory, launch } = await launchAgent(`
     const { createInterface } = require("node:readline");
     const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
@@ -377,12 +377,12 @@ it("publishes Antigravity skills separately from built-in commands", async () =>
         send({ id, result: { sessionId: "native", modes: {
           currentModeId: "default", availableModes: [{ id: "default", name: "Default" }],
         } } });
-        send({ method: "session/update", params: { sessionId: "native", update: {
+        setTimeout(() => send({ method: "session/update", params: { sessionId: "native", update: {
           sessionUpdate: "available_commands_update",
           availableCommands: ["goal", "compact", "schedule", "browser", "plan", "grill-me",
             "teamwork", "learn", "boost", "agy-customizations", "antigravity-guide", "diagnose"]
             .map(name => ({ name, description: name })),
-        } } });
+        } } }), 1200);
       }
     });
   `);
@@ -401,12 +401,9 @@ it("publishes Antigravity skills separately from built-in commands", async () =>
       history: "skip",
       config: { cwd: directory, env: {}, mcpServers: {}, settings: {}, persist: false },
     });
-    await expect
-      .poll(() =>
-        events.find(
-          (event) => event.type === "session.commands" || event.type === "request.failed",
-        ),
-      )
+    await expect.poll(() => events.find(isSettledEvent), { timeout: 3_000 })
+      .toMatchObject({ type: "session.ready" });
+    expect(events.find((event) => event.type === "session.commands" || event.type === "session.ready"))
       .toMatchObject({ type: "session.commands" });
     await expect
       .poll(() => events.find((event) => event.type === "session.commands")?.commands)
@@ -463,6 +460,9 @@ it.each([true, false])(
             } } });
             break;
           case "session/load":
+            send({ method: "session/update", params: { sessionId: params.sessionId, update: {
+              sessionUpdate: "available_commands_update", availableCommands: [],
+            } } });
             send({ method: "session/update", params: { sessionId: params.sessionId, update: {
               sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Saved reply" },
             } } });
@@ -681,6 +681,7 @@ it.each(["live", "replay"] as const)(
           break;
         case "session/load":
         case "session/prompt":
+          if (method === "session/load") update({ sessionUpdate: "available_commands_update", availableCommands: [] });
           for (const { rawOutput, content, ...tool } of tools) {
             const completed = { status: "completed", rawOutput, content };
             if (method === "session/load") {
@@ -843,6 +844,9 @@ it("offers each model its own thinking options and opens Orchestrator with its d
       if (method === "session/new") {
         model = "gemini-4-neon";
         send({ id, result: { sessionId: "native", configOptions: configOptions() } });
+        send({ method: "session/update", params: { sessionId: "native", update: {
+          sessionUpdate: "available_commands_update", availableCommands: [],
+        } } });
       }
       if (method === "session/set_config_option") {
         if (params.configId === "thought_level" && !thinking[model]) {
@@ -1048,6 +1052,9 @@ it("keeps a turn open for backgrounded run_command calls but not IsDaemon comman
             { id: "mode", name: "Mode", category: "mode", type: "select", currentValue: "default",
               options: [{ value: "default", name: "Default" }] },
           ] } });
+          send({ method: "session/update", params: { sessionId: "agy-session", update: {
+            sessionUpdate: "available_commands_update", availableCommands: [],
+          } } });
           break;
         case "session/prompt":
           turn += 1;
@@ -6175,6 +6182,7 @@ it.each(["live", "replay"] as const)(
             break;
           case "session/load":
           case "session/prompt":
+            if (method === "session/load") update({ sessionUpdate: "available_commands_update", availableCommands: [] });
             for (const call of calls) {
               if (method === "session/load") {
                 update({

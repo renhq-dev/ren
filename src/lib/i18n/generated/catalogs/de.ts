@@ -308,6 +308,8 @@ export const catalog: CompiledCatalog = {
   "composer.skills.empty": "Keine passenden Skills",
   "composer.skills.heading": "Skills",
   "composer.skills.label": "Skill einfügen",
+  "composer.skills.loading": "Skills werden geladen…",
+  "composer.skills.unavailable": "Skills nicht verfügbar",
   "composer.suggestions.itemPosition": "{label}, {index} von {count}",
   "composer.suggestions.skillAvailable": {
     one: "{count} Skill-Vorschlag. {item}",

@@ -300,6 +300,8 @@ export const catalog: CompiledCatalog = {
   "composer.skills.empty": "일치하는 스킬 없음",
   "composer.skills.heading": "스킬",
   "composer.skills.label": "스킬 삽입",
+  "composer.skills.loading": "스킬 불러오는 중…",
+  "composer.skills.unavailable": "스킬을 사용할 수 없습니다",
   "composer.suggestions.itemPosition": "{label}, {count}개 중 {index}번째",
   "composer.suggestions.skillAvailable": {
     other: "스킬 제안 {count}개. {item}",

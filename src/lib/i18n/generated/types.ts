@@ -297,6 +297,8 @@ export interface PlainMessageArgs {
   "composer.skills.empty": never;
   "composer.skills.heading": never;
   "composer.skills.label": never;
+  "composer.skills.loading": never;
+  "composer.skills.unavailable": never;
   "composer.suggestions.itemPosition": {
     readonly count: number;
     readonly index: number;

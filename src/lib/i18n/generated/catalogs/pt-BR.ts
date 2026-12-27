@@ -309,6 +309,8 @@ export const catalog: CompiledCatalog = {
   "composer.skills.empty": "Nenhuma habilidade correspondente",
   "composer.skills.heading": "Habilidades",
   "composer.skills.label": "Inserir habilidade",
+  "composer.skills.loading": "Carregando habilidades…",
+  "composer.skills.unavailable": "Habilidades indisponíveis",
   "composer.suggestions.itemPosition": "{label}, {index} de {count}",
   "composer.suggestions.skillAvailable": {
     one: "{count} sugestão de habilidade. {item}",

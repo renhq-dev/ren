@@ -194,6 +194,7 @@ import { withTimeout } from "../../utils/promise-timeout.js";
 import { buildSessionConfig, extractAttention } from "../persistence-hooks.js";
 import { addLaunchCredentials, type LaunchCredentialSource } from "../ren/credentials/launch.js";
 import { splitDraftConfig } from "../ren/agent-manager/draft-config.js";
+import { DraftProbes } from "../ren/agent-manager/draft-probes.js";
 import { resolveDraftControls, type ResolvedDraftControls } from "../ren/agent-manager/draft-options.js";
 import { loadForRewind } from "../ren/agent-manager/load-for-rewind.js";
 import { clearParentWorkspaceLinks } from "../ren/agent-manager/parent-links.js";
@@ -1385,7 +1386,20 @@ export class AgentManager {
     { generation: number; promise: Promise<ProviderAvailability> }
   >();
   private readonly providerAvailabilityGeneration = new Map<AgentProvider, number>();
-  private readonly draftCommandsInFlight = new Map<string, Promise<AgentSlashCommand[]>>();
+  private readonly draftProbes = new DraftProbes(
+    (task) => this.trackAgentRegistrationOperation(task),
+    async (session) => {
+      try {
+        await withTimeout(
+          session.close(),
+          this.rescueTimeouts.reloadSessionCloseMs,
+          "Draft close timed out",
+        );
+      } catch (err) {
+        this.logger.warn({ err, provider: session.provider }, "Failed to close draft session");
+      }
+    },
+  );
   private readonly draftControlsInFlight = new Map<string, Promise<AgentDraftControls>>();
   private readonly providerEnabled = new Map<AgentProvider, boolean>();
   private readonly providerDefinitions = new Map<AgentProvider, ProviderEnabledFlag>();
@@ -2265,45 +2279,23 @@ export class AgentManager {
     if (!normalizedConfig.model) {
       return [];
     }
-    await this.requireProviderAvailableForSession(normalizedConfig.provider);
-
-    const requestKey = this.draftRequestKey(normalizedConfig);
-    const existing = this.draftCommandsInFlight.get(requestKey);
-    if (existing) {
-      return existing;
+    const cached = this.draftProbes.cached(normalizedConfig);
+    if (cached) return cached;
+    for (const agent of this.agents.values()) {
+      if (
+        agent.provider !== normalizedConfig.provider ||
+        agent.cwd !== normalizedConfig.cwd ||
+        agent.lifecycle !== "idle" ||
+        agent.launchEnv ||
+        this.savedKeySessions.has(agent.session) ||
+        this.inFlightAgentCloses.has(agent.id)
+      ) continue;
+      const commands = agent.session.draftCommands?.();
+      if (commands?.length) return this.draftProbes.store(normalizedConfig, commands);
     }
 
-    const pending = (async (): Promise<AgentSlashCommand[]> => {
-      if (client.listCommands) {
-        return await client.listCommands(normalizedConfig);
-      }
-
-      const session = await client.createSession(normalizedConfig);
-      try {
-        if (!session.listCommands) {
-          throw new Error(
-            `Provider '${normalizedConfig.provider}' does not support listing commands`,
-          );
-        }
-        return await session.listCommands();
-      } finally {
-        try {
-          await session.close();
-        } catch (error) {
-          this.logger.warn(
-            { err: error, provider: normalizedConfig.provider },
-            "Failed to close draft command listing session",
-          );
-        }
-      }
-    })().finally(() => {
-      if (this.draftCommandsInFlight.get(requestKey) === pending) {
-        this.draftCommandsInFlight.delete(requestKey);
-      }
-    });
-
-    this.draftCommandsInFlight.set(requestKey, pending);
-    return pending;
+    await this.requireProviderAvailableForSession(normalizedConfig.provider);
+    return this.draftProbes.commands(client, normalizedConfig, this.draftRequestKey(normalizedConfig));
   }
 
   async listDraftControls(config: AgentSessionConfig): Promise<ResolvedDraftControls> {
@@ -2336,24 +2328,11 @@ export class AgentManager {
         return await client.listControls(normalizedConfig);
       }
 
-      const session = await client.createSession(normalizedConfig);
-      try {
-        // The options a session opens with, as create would report them, so the controls'
-        // selection matches what the first turn runs with.
-        return {
-          controls: session.controls ?? [],
-          options: this.openedEffectiveOptions({ session, launchedOptions: options }),
-        };
-      } finally {
-        try {
-          await session.close();
-        } catch (error) {
-          this.logger.warn(
-            { err: error, provider: normalizedConfig.provider },
-            "Failed to close draft feature listing session",
-          );
-        }
-      }
+      const session = await this.draftProbes.open(client, normalizedConfig, requestKey).session;
+      return {
+        controls: session.controls ?? [],
+        options: this.openedEffectiveOptions({ session, launchedOptions: options }),
+      };
     })().finally(() => {
       if (this.draftControlsInFlight.get(requestKey) === pending) {
         this.draftControlsInFlight.delete(requestKey);

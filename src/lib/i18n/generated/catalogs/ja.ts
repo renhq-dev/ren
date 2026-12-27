@@ -303,6 +303,8 @@ export const catalog: CompiledCatalog = {
   "composer.skills.empty": "一致するスキルがありません",
   "composer.skills.heading": "スキル",
   "composer.skills.label": "スキルを挿入",
+  "composer.skills.loading": "スキルを読み込んでいます…",
+  "composer.skills.unavailable": "スキルを利用できません",
   "composer.suggestions.itemPosition": "{label}、{index} / {count}",
   "composer.suggestions.skillAvailable": {
     other: "スキル候補 {count} 件。{item}",

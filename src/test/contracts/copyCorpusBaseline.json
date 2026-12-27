@@ -13,7 +13,7 @@
     },
     "src/components/composer/ComposerInput.tsx": {
       "jsx:div:literal": 2,
-      "literal": 12,
+      "literal": 11,
       "prop:label:template": 1,
       "prop:text:template": 1
     },

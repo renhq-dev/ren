@@ -236,10 +236,13 @@ function setup(initial: SkillSource | null = claude, cache = createSkillCache())
   return createRoot((disposeRoot) => {
     dispose = disposeRoot;
     const [source, setSource] = createSignal(initial);
+    const [hostId, setHostId] = createSignal<string | null>(null);
+    const [client, setClient] = createSignal({ listSkills });
     const [session, setSession] = createSignal("a1");
     const [connState, setConnState] = createSignal<DaemonConnState>("connected");
     const skills = createSkills({
-      client: () => ({ listSkills }),
+      client,
+      hostId,
       connState,
       session,
       source,
@@ -249,6 +252,8 @@ function setup(initial: SkillSource | null = claude, cache = createSkillCache())
       skills,
       requests,
       setSource,
+      setHostId,
+      replaceClient: () => setClient({ listSkills }),
       setConnState,
       cache,
       openThread: (threadId: string) =>
@@ -296,6 +301,57 @@ describe("createSkills & createSkillCache", () => {
     expect(names()).toEqual(["goal", "plan"]);
   });
 
+  it("prefetches a resolved draft once and lets an explicit slash probe an unselected location", async () => {
+    const { skills, type, requests, setSource, names } = setup(null);
+    setSource({ ...codexDraft, cwd: "." });
+    expect(requests).toHaveLength(0);
+    type("/");
+    expect(requests).toHaveLength(1);
+    type("");
+    setSource(codexDraft);
+    expect(requests).toHaveLength(2);
+    expect(skills.open()).toBe(false);
+    type("/re");
+    expect([skills.open(), skills.loadState()]).toEqual([true, "loading"]);
+    await must(requests[1]).settle([skill("review")]);
+    expect(names()).toEqual(["review"]);
+    expect(requests).toHaveLength(2);
+  });
+
+  it("retries failed and empty lookups with the query still present", async () => {
+    const { skills, requests, type, names } = setup(codexDraft);
+    type("/re");
+    await must(requests[0]).fail();
+    expect([skills.open(), skills.loadState()]).toEqual([true, "unavailable"]);
+    skills.retry();
+    await must(requests[1]).settle([]);
+    expect([skills.open(), skills.loadState()]).toEqual([true, "unavailable"]);
+    skills.retry();
+    await must(requests[2]).settle([skill("review"), skill("goal")]);
+    expect(names()).toEqual(["review"]);
+  });
+
+  it("isolates identical draft paths by host and ignores replaced transports' late replies", async () => {
+    const { requests, cache, type, names, setHostId, setConnState, replaceClient } =
+      setup(codexDraft);
+    type("/");
+    await must(requests[0]).settle([skill("local")]);
+    setHostId("peer");
+    expect(names()).toEqual([]);
+    replaceClient();
+    setConnState("reconnecting");
+    setConnState("connected");
+    await must(requests[3]).settle([skill("remote")]);
+    await must(requests[1]).settle([skill("stale")]);
+    await must(requests[2]).fail();
+    expect(names()).toEqual(["remote"]);
+    const thread = { provider: "codex", cwd: "/ren" };
+    expect(cache.forThread({ ...thread, id: "peer:t" })).toEqual([skill("remote")]);
+    expect(cache.forThread({ ...thread, id: "t" })).toEqual([skill("local")]);
+    setHostId(null);
+    expect(names()).toEqual(["local"]);
+  });
+
   it("isolates late replies across threads/harnesses, ignores model-only changes, and waits for connection", async () => {
     const { skills, requests, openThread, setSource, setConnState, type, names } = setup(null);
     setConnState("reconnecting");
@@ -321,10 +377,11 @@ describe("createSkills & createSkillCache", () => {
     expect(names()).toEqual(["goal"]);
   });
 
-  it("supports dismissPending, caret-leave dismissal, inline skill filtering, and keyboard wrap", async () => {
+  it("supports loading dismissal, caret-leave dismissal, inline skill filtering, and keyboard wrap", async () => {
     const { skills, requests, type, names } = setup();
     type("/re");
-    expect(skills.dismissPending()).toBe(true);
+    expect(skills.open()).toBe(true);
+    skills.close({ dismiss: true });
     await must(requests[0]).settle([action("review"), skill("my-yeet"), skill("my-review")]);
     expect(skills.open()).toBe(false);
     type("");
@@ -345,12 +402,12 @@ describe("createSkills & createSkillCache", () => {
   it("falls back from thread cache to harness draft cache at the same cwd", () => {
     const cache = createSkillCache();
     const thread = { id: "a1", provider: "codex", cwd: "/ren" };
-    cache.write(JSON.stringify(["codex", "/ren"]), [skill("draft")]);
+    cache.write(JSON.stringify([null, "codex", "/ren"]), [skill("draft")]);
     expect(cache.forThread(thread)?.map((c) => c.name)).toEqual(["draft"]);
     expect(cache.forThread({ ...thread, cwd: "/other" })).toBeNull();
-    cache.write(JSON.stringify(["codex", "a1"]), [skill("own")]);
+    cache.write(JSON.stringify([null, "codex", "a1"]), [skill("own")]);
     expect(cache.forThread(thread)?.map((c) => c.name)).toEqual(["own"]);
-    cache.write(JSON.stringify(["codex", "a1"]), []);
+    cache.write(JSON.stringify([null, "codex", "a1"]), []);
     expect(cache.forThread(thread)?.map((c) => c.name)).toEqual(["draft"]);
   });
 

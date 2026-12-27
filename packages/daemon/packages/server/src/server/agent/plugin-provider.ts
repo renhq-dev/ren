@@ -886,6 +886,10 @@ class ProviderRuntimeSession {
     readonly restoration: "core" | "parent",
   ) {}
 
+  get live(): boolean {
+    return !this.terminal && !this.closePromise && !this.closeFailure && !this.runtime.isClosed;
+  }
+
   get providerId(): string {
     return this.providerSessionId;
   }
@@ -1814,6 +1818,15 @@ class PluginAgentSession implements AgentSession {
   }
 
   async listCommands(): Promise<AgentSlashCommand[]> {
+    return this.commandSnapshot();
+  }
+
+  draftCommands(): AgentSlashCommand[] | undefined {
+    if (this.closed || this.closePromise || this.replay || !this.bridge.live) return;
+    return this.commandSnapshot();
+  }
+
+  private commandSnapshot(): AgentSlashCommand[] {
     return this.bridge.commands.map((command) => ({
       ...command,
       argumentHint: command.argumentHint ?? "",

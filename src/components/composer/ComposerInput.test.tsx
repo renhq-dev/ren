@@ -49,6 +49,7 @@ const mount = (
   threads: RenAgent[] = [],
   locations: RenWorkspace[] = [],
   options: {
+    listSkills?: () => Promise<SkillEntry[]>;
     readSentPrompts?: ReadSentPrompts;
     thread?: () => string;
     prediction?: () => string | null;
@@ -62,7 +63,7 @@ const mount = (
   document.body.append(host);
   dispose = render(() => {
     const skills = createSkills({
-      client: () => ({ listSkills: async () => entries }),
+      client: () => ({ listSkills: options.listSkills ?? (async () => entries) }),
       connState: () => "connected",
       session: () => "thread-1",
       source: () => ({ threadId: "thread-1", harnessId: "codex" }),
@@ -886,6 +887,45 @@ describe("ComposerInput skill list", () => {
     expect(popover.querySelector(`.${suggestions.heading}`)!.textContent).toBe("Skills");
     expect(list()!.querySelector(`.${suggestions.heading}`)).toBeNull();
     expect(rows()).toEqual(expected);
+  });
+
+  it("keeps a cold slash through blur, announces failure and retries without submitting", async () => {
+    const request = Promise.withResolvers<SkillEntry[]>();
+    const listSkills = vi.fn(async () => ENTRIES).mockReturnValueOnce(request.promise);
+    const view = mount([], "", [], [], { listSkills });
+    await type(view, "/comp");
+    const announcement = host!.querySelector('[role="status"]')!;
+    const loading = announcement.textContent;
+    expect(loading).toBeTruthy();
+    expect(rows()).toEqual([]);
+    view.textarea.blur();
+    view.textarea.focus();
+    request.reject(new Error("offline"));
+    const retry = () =>
+      document.querySelector<HTMLButtonElement>("[data-suggestion-popover] button");
+    await vi.waitFor(() => expect(retry()).not.toBeNull());
+    expect(announcement.textContent).not.toBe(loading);
+    retry()!.click();
+    await vi.waitFor(() => expect(rows()).toEqual([["/compact", "Compact the thread"]]));
+    expect(document.activeElement).toBe(view.textarea);
+    expect(view.text()).toBe("/comp");
+    expect(view.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("dismisses a loading slash with Escape and ignores late completion", async () => {
+    const request = Promise.withResolvers<SkillEntry[]>();
+    const view = mount([], "", [], [], { listSkills: () => request.promise });
+    await type(view, "/");
+    view.textarea.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    await vi.waitFor(() => expect(list()).toBeNull());
+    request.resolve(ENTRIES);
+    await request.promise;
+    view.textarea.blur();
+    view.textarea.focus();
+    expect(list()).toBeNull();
+    expect(view.text()).toBe("/");
   });
 
   it("inserts the picked skill and highlights it, including fuzzy slash queries", async () => {

@@ -96,7 +96,14 @@ export type SkillEntry = RenAgentCommandsResult["commands"][number];
 
 export type SkillSource =
   | { threadId: string; harnessId: string }
-  | { harnessId: string; model: string; cwd: string };
+  | {
+      harnessId: string;
+      model: string;
+      cwd: string;
+      modeId?: string;
+      thinkingOptionId?: string;
+      providerOptions?: Record<string, unknown>;
+    };
 
 export type AdminClient = Pick<
   DaemonClient,
@@ -305,10 +312,11 @@ export function createRenDaemonClient({
     sendAgentMessage: (threadId, text, sendOptions) =>
       daemon.sendAgentMessage(threadId, text, sendOptions),
     listSkills: async (source) => {
+      const { harnessId, ...target } = source;
       const res = await daemon.listCommands(
-        "threadId" in source
-          ? { agentId: source.threadId }
-          : { draftConfig: { provider: source.harnessId, model: source.model, cwd: source.cwd } },
+        "threadId" in target
+          ? { agentId: target.threadId }
+          : { draftConfig: { provider: harnessId, ...target } },
       );
       if (res.error) throw new Error(res.error);
       return res.commands;

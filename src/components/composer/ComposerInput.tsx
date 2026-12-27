@@ -175,6 +175,17 @@ export function ComposerInput(props: ComposerInputProps) {
   const prediction = createMemo(() => props.prediction ?? null);
   const predictionKey = createMemo(() => props.predictionKey ?? null);
   const skills = createMemo(() => props.skills);
+  const skillMessage = createMemo(() => {
+    const status = skills().loadState();
+    if (status === "loading") return t("composer.skills.loading");
+    if (status === "unavailable") return t("composer.skills.unavailable");
+    return t("composer.skills.empty");
+  });
+  let resumeSkills: string | null = null;
+  const retrySkills = () => {
+    skills().retry();
+    textareaEl?.focus({ preventScroll: true });
+  };
   const slashRanges = createMemo(() => findSkillTokens(text(), skills().skills(), mentions()));
   const hasTokens = () => mentions().length > 0 || slashRanges().length > 0;
 
@@ -251,7 +262,7 @@ export function ComposerInput(props: ComposerInputProps) {
         index: item ? idx : -1,
         key: item ? item.name : null,
         label: item ? `/${item.name}` : null,
-        empty: t("composer.skills.empty"),
+        empty: skillMessage(),
       };
     }
     return null;
@@ -268,7 +279,8 @@ export function ComposerInput(props: ComposerInputProps) {
       prev.count === active.count &&
       prev.index === active.index &&
       prev.key === active.key &&
-      prev.label === active.label
+      prev.label === active.label &&
+      (active.count > 0 || prev.text === active.empty)
     ) {
       return prev;
     }
@@ -588,7 +600,12 @@ export function ComposerInput(props: ComposerInputProps) {
         listId={skillListId}
         open={skills().open()}
         anchor={suggestionAnchor}
-        onClose={(reason) => skills().close({ dismiss: reason === "escape" })}
+        empty={skillMessage()}
+        onRetry={skills().loadState() === "unavailable" ? retrySkills : undefined}
+        onClose={(reason) => {
+          resumeSkills = reason === "dismiss" && skills().loadState() ? sessionKey() : null;
+          skills().close({ dismiss: reason === "escape" });
+        }}
         items={skills().items()}
         query={skills().trigger()?.query ?? ""}
         selectedIndex={skills().selectedIndex()}
@@ -738,11 +755,11 @@ export function ComposerInput(props: ComposerInputProps) {
             }}
             onFocus={(e) => {
               captureSelection(e.currentTarget);
+              if (resumeSkills && resumeSkills === sessionKey())
+                syncSuggestionsFromSelection(e.currentTarget);
+              resumeSkills = null;
             }}
-            onBlur={() => {
-              recall.cancelPending();
-              if (skills().trigger() && !skills().open()) skills().close();
-            }}
+            onBlur={() => recall.cancelPending()}
             onSelect={(e) => {
               captureSelection(e.currentTarget);
             }}
@@ -849,10 +866,6 @@ export function ComposerInput(props: ComposerInputProps) {
                   e.preventDefault();
                   return;
                 }
-              }
-              if (e.key === "Escape" && !isImeKeyEvent(e) && skills().dismissPending()) {
-                e.preventDefault();
-                return;
               }
               const predictionAction = predictionActionForKey(
                 e,
