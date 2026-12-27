@@ -67,8 +67,7 @@ export function createPredictionStore(file: string): PredictionStore {
         const next = newestEntries({ ...prev, [threadId]: entry });
         await writeJsonAtomic(file, next);
         const changeEntries: Array<[string, PromptPredictionEntry | null]> = [];
-        const updated = new Map(Object.entries(next)).get(threadId);
-        if (updated !== undefined) changeEntries.push([threadId, updated]);
+        if (Object.hasOwn(next, threadId)) changeEntries.push([threadId, entry]);
         for (const id of Object.keys(prev)) {
           if (!Object.hasOwn(next, id)) changeEntries.push([id, null]);
         }

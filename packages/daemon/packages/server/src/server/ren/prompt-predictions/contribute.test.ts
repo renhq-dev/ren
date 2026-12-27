@@ -42,7 +42,7 @@ const snapshotRen = {
 };
 
 function mount(limits?: LimitSkips) {
-  let beforeHook: BeforeHook | null = null;
+  const hooks = new Map<string, BeforeHook>();
   let afterHook: AfterHook | null = null;
   const removeBefore = vi.fn();
   const removeAfter = vi.fn();
@@ -53,15 +53,12 @@ function mount(limits?: LimitSkips) {
       return () => undefined;
     },
     addHook: (name: string, handler: unknown) => {
-      if (name === "agent.turn.before") {
-        beforeHook = handler as BeforeHook;
-        return removeBefore;
-      }
       if (name === "agent.turn.after") {
         afterHook = handler as AfterHook;
         return removeAfter;
       }
-      throw new Error(`unexpected hook ${name}`);
+      hooks.set(name, handler as BeforeHook);
+      return removeBefore;
     },
   } as unknown as PluginServerContext;
   const dispose = createPromptPredictions({ deleteThread: async () => undefined }, limits)(server);
@@ -78,8 +75,8 @@ function mount(limits?: LimitSkips) {
     ...agent,
   });
   return {
-    fireBefore: (agent: Partial<PluginHookAgent> = {}) =>
-      beforeHook!({ agent: makeAgent(agent), turnId: "turn-2" }),
+    fireBefore: (agent: Partial<PluginHookAgent> = {}, name = "agent.turn.before") =>
+      hooks.get(name)!({ agent: makeAgent(agent), turnId: "turn-2" }),
     fireAfter: (
       agent: Partial<PluginHookAgent> = {},
       outcome: PluginTurnOutcome = { kind: "completed" },
@@ -193,6 +190,24 @@ describe("prompt predictions plugin hooks", () => {
     await fireAfter({}, { kind: "canceled", reason: "user" });
     expect(generatePromptPredictions).not.toHaveBeenCalled();
   });
+
+  it.each(["agent.close.after", "agent.archive.after"])(
+    "cancels predictions only for the ending thread on %s",
+    async (event) => {
+      const gate = Promise.withResolvers<void>();
+      generatePromptPredictions.mockReset().mockReturnValue(gate.promise);
+      const { fireBefore, fireAfter, dispose } = mount();
+      await fireAfter();
+      await fireAfter({ id: "t2" });
+      await fireBefore({}, event);
+      expect(generatePromptPredictions.mock.calls.map((call) => call[5].aborted)).toEqual([
+        true,
+        false,
+      ]);
+      gate.resolve();
+      await dispose();
+    },
+  );
 
   it("keeps the replacement cancellable after the previous prediction finishes", async () => {
     const first = Promise.withResolvers<void>();

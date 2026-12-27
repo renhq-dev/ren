@@ -114,24 +114,22 @@ export function createWakeDelivery(deps: WakeDeliveryDeps) {
       void flush(watch);
       return;
     }
-    if (!batchTimers.has(watch.id)) {
-      const delay = Math.max(0, watch.pending.firstAt + deps.batchMs - deps.now());
-      batchTimers.set(
-        watch.id,
-        setTimeout(() => void flush(watch), delay),
-      );
-    }
+    scheduleBatch(watch);
+  };
+
+  const scheduleBatch = (watch: Watch) => {
+    if (!watch.pending || batchTimers.has(watch.id)) return;
+    const delay = Math.max(0, watch.pending.firstAt + deps.batchMs - deps.now());
+    batchTimers.set(
+      watch.id,
+      setTimeout(() => void flush(watch), delay),
+    );
   };
 
   const restore = (watches: readonly Watch[]) => {
     for (const watch of watches) {
       for (const wake of watch.wakes) if (!wake.sent) void sendWake(watch, wake);
-      if (watch.status !== "active" || !watch.pending) continue;
-      const delay = Math.max(0, watch.pending.firstAt + deps.batchMs - deps.now());
-      batchTimers.set(
-        watch.id,
-        setTimeout(() => void flush(watch), delay),
-      );
+      if (watch.status === "active") scheduleBatch(watch);
     }
   };
 

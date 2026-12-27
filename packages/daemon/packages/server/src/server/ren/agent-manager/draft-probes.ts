@@ -14,7 +14,9 @@ type Probe = { session: Promise<AgentSession>; commands: Promise<Commands> };
 const commandKey = ({ provider, cwd }: AgentSessionConfig) => JSON.stringify([provider, cwd]);
 
 export class DraftProbes {
-  private readonly cache = new Map<string, { commands: Commands; expires: number }>();
+  private readonly cache = new LRUCache<string, { commands: Commands; expires: number }>({
+    max: 64,
+  });
   private readonly pending = new Map<string, Promise<Commands>>();
   private readonly controlsCache = new LRUCache<string, AgentDraftControls>({
     max: 64,
@@ -36,11 +38,7 @@ export class DraftProbes {
 
   store(config: AgentSessionConfig, commands: Commands) {
     if (commands.length) {
-      const now = Date.now();
-      for (const [id, entry] of this.cache) {
-        if (entry.expires <= now) this.cache.delete(id);
-      }
-      this.cache.set(commandKey(config), { commands, expires: now + 60_000 });
+      this.cache.set(commandKey(config), { commands, expires: Date.now() + 60_000 });
     }
     return commands;
   }

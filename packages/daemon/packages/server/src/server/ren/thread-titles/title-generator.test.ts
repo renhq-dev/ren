@@ -1,13 +1,13 @@
 import type { RenApi, RenProviderSnapshotResult } from "@ren/client";
 import type { PluginHookAgent } from "@ren/plugin/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { resolveConfiguredCandidates } from "../warm-helper/json-helper.js";
 import { createWarmHelper } from "../warm-helper/warm-helper.js";
 import {
   DONE_METADATA_KEY,
   buildTitlePrompt,
   generateThreadTitle,
   parseGeneratedTitle,
-  resolveCandidates,
   sanitizeTitle,
   shouldTitle,
 } from "./title-generator.js";
@@ -69,11 +69,12 @@ function fakeRen(options: FakeOptions = {}) {
       archive: async () => ({}),
     };
   });
+  const refresh = vi.fn(async () => ({ agent: thread, project: null }));
   const ren = {
     agents: {
       ref: () => ({
         setMetadata,
-        refresh: async () => ({ agent: thread, project: null }),
+        refresh,
         timeline: {
           refetch: async () => ({
             hasOlder: false,
@@ -120,7 +121,7 @@ function fakeRen(options: FakeOptions = {}) {
       snapshot: async () => snapshot([]),
     },
   };
-  return { ren: ren as unknown as RenApi, setMetadata, created, create };
+  return { ren: ren as unknown as RenApi, setMetadata, created, create, refresh };
 }
 
 const signal = () => new AbortController().signal;
@@ -203,7 +204,7 @@ describe("buildTitlePrompt", () => {
   });
 });
 
-describe("resolveCandidates", () => {
+describe("resolveConfiguredCandidates", () => {
   const snap = snapshot([
     {
       provider: "claude",
@@ -223,7 +224,7 @@ describe("resolveCandidates", () => {
 
   it("keeps the configured order and drops reasoning the model doesn't offer", () => {
     expect(
-      resolveCandidates(snap, [
+      resolveConfiguredCandidates(snap, [
         { provider: "claude", model: "sonnet", thinkingOptionId: "low" },
         { provider: "claude", model: "haiku", thinkingOptionId: "low" },
       ]),
@@ -234,9 +235,9 @@ describe("resolveCandidates", () => {
   });
 
   it("resolves a nested model ID under its host harness", () => {
-    expect(resolveCandidates(snap, [{ provider: "openrouter", model: "minimax-m3" }])).toEqual([
-      { provider: "opencode", model: "openrouter/minimax-m3" },
-    ]);
+    expect(
+      resolveConfiguredCandidates(snap, [{ provider: "openrouter", model: "minimax-m3" }]),
+    ).toEqual([{ provider: "opencode", model: "openrouter/minimax-m3" }]);
   });
 
   it("tries each harness's best curated model on Auto before a second one from the same harness", () => {
@@ -256,7 +257,7 @@ describe("resolveCandidates", () => {
         modes: [{ id: "plan" }],
       },
     ]);
-    expect(resolveCandidates(auto, [])).toEqual([
+    expect(resolveConfiguredCandidates(auto, [])).toEqual([
       { provider: "claude", model: "claude-haiku-5-5", modeId: "plan" },
       { provider: "codex", model: "gpt-5.4-mini" },
       { provider: "claude", model: "claude-haiku-4-5", modeId: "plan" },
@@ -427,6 +428,27 @@ describe("generateThreadTitle", () => {
     ]);
     expect(renameThread).toHaveBeenCalledWith("t2", "sea");
     await helper.dispose();
+  });
+
+  it.each([1, 2])("does not write when cancelled during refresh %i", async (step) => {
+    const controller = new AbortController();
+    const { ren, setMetadata, refresh } = fakeRen({ title: step === 1 ? "named" : null });
+    const read = refresh.getMockImplementation()!;
+    refresh.mockImplementation(async () => {
+      if (refresh.mock.calls.length === step) controller.abort();
+      return read();
+    });
+    await generateThreadTitle(
+      hookThread(),
+      "turn-1",
+      ren,
+      controller.signal,
+      oneShotHelper(),
+      renameThread,
+    );
+    expect(refresh).toHaveBeenCalledTimes(step);
+    expect(renameThread).not.toHaveBeenCalled();
+    expect(setMetadata).not.toHaveBeenCalled();
   });
 
   it("leaves a thread someone already named", async () => {

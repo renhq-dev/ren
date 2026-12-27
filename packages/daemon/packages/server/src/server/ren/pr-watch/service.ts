@@ -48,12 +48,14 @@ export function createWatchService(deps: WatchServiceDeps) {
     deps.log ??
     ((message: string, error?: unknown) => console.error(`[ren-pr-watch] ${message}`, error ?? ""));
   let state: WatchStateFile = { version: 1, watches: [] };
-  let disposed = false;
+  const lifetime = new AbortController();
+  const isDisposed = () => lifetime.signal.aborted;
   const enqueueSave = createSerialQueue();
   const subscribers = new Set<(snapshot: WatchSnapshot) => void>();
   let notifyTimer: ReturnType<typeof setTimeout> | null = null;
 
   const save = () => {
+    if (isDisposed()) return Promise.resolve();
     state = prune(state, now());
     const snapshot = state;
     return enqueueSave(() => deps.storage.save(snapshot)).catch((error) =>
@@ -66,7 +68,7 @@ export function createWatchService(deps: WatchServiceDeps) {
   });
 
   const notify = () => {
-    if (notifyTimer || disposed) return;
+    if (notifyTimer || isDisposed()) return;
     notifyTimer = setTimeout(() => {
       notifyTimer = null;
       const current = snapshot();
@@ -78,10 +80,6 @@ export function createWatchService(deps: WatchServiceDeps) {
     state.watches.filter(
       (watch) => watch.status === "active" && watch.prs.includes(url) && !watch.cursors[url]?.done,
     );
-
-  const assertAlive = () => {
-    if (disposed) throw new Error("Pull request watch service is disposed.");
-  };
 
   const finish = (watch: Watch, reason: EndReason, detail: string | null = null) => {
     watch.status = "ended";
@@ -97,7 +95,7 @@ export function createWatchService(deps: WatchServiceDeps) {
     now,
     batchMs,
     log,
-    isDisposed: () => disposed,
+    isDisposed,
     hasWatch: (watch) => state.watches.includes(watch),
     onFinish: finish,
     save,
@@ -114,9 +112,9 @@ export function createWatchService(deps: WatchServiceDeps) {
   const poller = createPrPoller({
     run: deps.run,
     now,
-    isDisposed: () => disposed,
+    isDisposed,
     activeWatchesFor,
-    applySnapshot: (url, snap, targets) => evaluator.applySnapshot(url, snap, targets),
+    applySnapshot: evaluator.applySnapshot,
     queue: delivery.queue,
     notify,
     save,
@@ -142,9 +140,9 @@ export function createWatchService(deps: WatchServiceDeps) {
   };
 
   const start = async () => {
-    assertAlive();
+    lifetime.signal.throwIfAborted();
     const loaded = await deps.storage.load();
-    assertAlive();
+    lifetime.signal.throwIfAborted();
     state = prune(loaded, now());
     delivery.restore(state.watches);
     for (const watch of state.watches) {
@@ -157,22 +155,28 @@ export function createWatchService(deps: WatchServiceDeps) {
     notify();
   };
 
-  const create = async (input: CreateWatchInput, signal?: AbortSignal): Promise<WatchView> => {
-    assertAlive();
-    signal?.throwIfAborted();
+  const create = async (input: CreateWatchInput, caller?: AbortSignal): Promise<WatchView> => {
+    const batch = new AbortController();
+    const signal = AbortSignal.any([lifetime.signal, batch.signal, ...(caller ? [caller] : [])]);
+    signal.throwIfAborted();
     const prs = [...new Set(input.prs)];
-    const snaps = await Promise.all(
-      prs.map((url) => {
-        const ref = refFromUrl(url);
-        if (!ref) throw new GhError("not_found", `${url} isn't a GitHub pull request URL.`);
-        return fetchPr(deps.run, ref, signal);
-      }),
+    const refs = prs.map((url) => {
+      const ref = refFromUrl(url);
+      if (!ref) throw new GhError("not_found", `${url} isn't a GitHub pull request URL.`);
+      return ref;
+    });
+    const snaps = await Promise.all(refs.map((ref) => fetchPr(deps.run, ref, signal))).catch(
+      (error: unknown) => {
+        batch.abort();
+        throw error;
+      },
     );
-    const threadActive = (await deps.isThreadActive?.(input.agentId)) ?? true;
-    assertAlive();
-    signal?.throwIfAborted();
-    if (!threadActive)
-      throw new Error("This thread was archived or deleted, so nothing is watched.");
+    const checkThread = (active: boolean | undefined) => {
+      signal.throwIfAborted();
+      if (active === false)
+        throw new Error("This thread was archived or deleted, so nothing is watched.");
+    };
+    checkThread(await deps.isThreadActive?.(input.agentId));
     const watch: Watch = {
       id: newWatchId(),
       agentId: input.agentId,
@@ -201,25 +205,12 @@ export function createWatchService(deps: WatchServiceDeps) {
       if (outcome.done) baselineDone = outcome.done;
     }
     await evaluator.learnBase(watch, snaps, signal);
-    if (disposed || signal?.aborted) {
-      forget([watch]);
-      assertAlive();
-      await save();
-      notify();
-      signal?.throwIfAborted();
-    }
-    const stillActive = (await deps.isThreadActive?.(input.agentId)) ?? true;
-    assertAlive();
-    signal?.throwIfAborted();
-    if (!stillActive) {
-      forget([watch]);
-      throw new Error("This thread was archived or deleted, so nothing is watched.");
-    }
+    checkThread(await deps.isThreadActive?.(input.agentId));
     const removedUrls: string[] = [];
     for (const existing of state.watches) {
       if (existing.status !== "active" || existing.agentId !== input.agentId) continue;
-      if (!existing.prs.some((url) => prs.some((entry) => samePr(entry, url)))) continue;
       const removed = existing.prs.filter((url) => prs.some((entry) => samePr(entry, url)));
+      if (!removed.length) continue;
       removedUrls.push(...removed);
       removePrs(existing, removed);
       if (existing.prs.every((url) => existing.cursors[url]?.done))
@@ -253,7 +244,7 @@ export function createWatchService(deps: WatchServiceDeps) {
     reason: EndReason = "stopped",
     pr: string | null = null,
   ): Promise<WatchView | null> => {
-    assertAlive();
+    lifetime.signal.throwIfAborted();
     const watch = state.watches.find((entry) => entry.id === watchId);
     if (!watch) return null;
     if (watch.status === "active" && pr) {
@@ -285,7 +276,7 @@ export function createWatchService(deps: WatchServiceDeps) {
   };
 
   const stopForAgent = async (agentId: string, reason: EndReason) => {
-    assertAlive();
+    lifetime.signal.throwIfAborted();
     const owned = state.watches.filter((watch) => watch.agentId === agentId);
     const ids = owned.filter((watch) => watch.status === "active").map((watch) => watch.id);
     let dropped = false;
@@ -305,7 +296,7 @@ export function createWatchService(deps: WatchServiceDeps) {
   };
 
   const deleteForAgent = async (agentId: string) => {
-    assertAlive();
+    lifetime.signal.throwIfAborted();
     const owned = state.watches.filter((watch) => watch.agentId === agentId);
     if (owned.length === 0) return;
     forget(owned);
@@ -319,7 +310,7 @@ export function createWatchService(deps: WatchServiceDeps) {
   };
 
   const dispose = async () => {
-    disposed = true;
+    lifetime.abort(new Error("Pull request watch service is disposed."));
     poller.dispose();
     delivery.dispose();
     if (notifyTimer) clearTimeout(notifyTimer);

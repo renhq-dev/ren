@@ -485,7 +485,7 @@ export async function generatePromptPredictions(
   if (!thread || !isInteractiveTopLevelThread(thread) || isCancelled()) return;
 
   const context = await readContext(ren, hookThread.id, turnId, signal);
-  if (!context) return;
+  if (!context || isCancelled()) return;
   const habits = await loadHabitExamples(thread, context.observed);
   if (isCancelled()) return;
 

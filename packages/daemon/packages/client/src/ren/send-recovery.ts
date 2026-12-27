@@ -25,60 +25,32 @@ function waitForReconnect(
   timeoutMs: number,
   lastError: Error,
 ): Promise<void> {
-  const status = deps.getStatus();
-  if (status === "connected" && deps.getGeneration() > afterGeneration) return Promise.resolve();
-  if (status === "disposed") {
-    return Promise.reject(
-      new DaemonConnectionError("Daemon client closed", "DAEMON_CONNECTION_LOST", {
-        cause: lastError,
-      }),
-    );
-  }
-  if (!deps.canReconnect()) return Promise.reject(deps.getTerminalError?.() ?? lastError);
-
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let unsubscribeStatus: (() => void) | undefined;
+  let unsubscribeDisabled: (() => void) | undefined;
   return new Promise<void>((resolve, reject) => {
-    let settled = false;
-    let unsubscribeStatus = () => {};
-    let unsubscribeDisabled = () => {};
-    const timer = setTimeout(() => {
-      fail(lastError);
-    }, timeoutMs);
-
-    const cleanup = () => {
-      clearTimeout(timer);
-      unsubscribeStatus();
-      unsubscribeDisabled();
-    };
-    const succeed = () => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      resolve();
-    };
-    const fail = (err: Error) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      reject(err);
-    };
-
-    const checkState = (nextStatus: ConnectionState["status"]) => {
-      if (nextStatus === "connected" && deps.getGeneration() > afterGeneration) {
-        succeed();
-      } else if (nextStatus === "disposed") {
-        fail(
+    const checkState = (status: ConnectionState["status"]) => {
+      if (status === "connected" && deps.getGeneration() > afterGeneration) {
+        resolve();
+      } else if (status === "disposed") {
+        reject(
           new DaemonConnectionError("Daemon client closed", "DAEMON_CONNECTION_LOST", {
             cause: lastError,
           }),
         );
       } else if (!deps.canReconnect()) {
-        fail(deps.getTerminalError?.() ?? lastError);
+        reject(deps.getTerminalError?.() ?? lastError);
       }
     };
 
+    timer = setTimeout(() => reject(lastError), timeoutMs);
     unsubscribeStatus = deps.subscribeStatus((next) => checkState(next.status));
     unsubscribeDisabled = deps.subscribeReconnectDisabled(() => checkState(deps.getStatus()));
     checkState(deps.getStatus());
+  }).finally(() => {
+    clearTimeout(timer);
+    unsubscribeStatus?.();
+    unsubscribeDisabled?.();
   });
 }
 

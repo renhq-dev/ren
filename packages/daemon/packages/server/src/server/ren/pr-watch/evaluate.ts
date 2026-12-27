@@ -109,7 +109,7 @@ export function createSnapshotEvaluator(deps: SnapshotEvaluatorDeps) {
     workflow: string,
     sha: string,
     cache: Map<string, WorkflowRun[]>,
-    signal?: AbortSignal,
+    signal: AbortSignal,
   ) => {
     const key = `${snap.repo}\0${workflow}\0${sha}`;
     const cached = cache.get(key);
@@ -123,7 +123,7 @@ export function createSnapshotEvaluator(deps: SnapshotEvaluatorDeps) {
     repo: string,
     expression: string,
     cache: Map<string, CommitTargets | null>,
-    signal?: AbortSignal,
+    signal: AbortSignal,
   ) => {
     const key = `${repo}\0${expression}`;
     if (cache.has(key)) return cache.get(key) ?? null;
@@ -141,8 +141,9 @@ export function createSnapshotEvaluator(deps: SnapshotEvaluatorDeps) {
     runCache: Map<string, WorkflowRun[]>,
     commitCache: Map<string, CommitTargets | null>,
     emit: boolean,
-    signal?: AbortSignal,
+    signal: AbortSignal,
   ): Promise<{ done: PrDone; error: string | null } | null> => {
+    signal.throwIfAborted();
     if (!isActive(watch) || !watch.prs.includes(url) || ownEntry(watch.cursors, url)?.done)
       return null;
     const options = optionsFor(watch);
@@ -178,6 +179,7 @@ export function createSnapshotEvaluator(deps: SnapshotEvaluatorDeps) {
         done = result.done ?? done;
         error = result.error;
       } catch (failure) {
+        signal.throwIfAborted();
         const message = errorText(failure);
         const kind = failure instanceof GhError ? failure.kind : "transient";
         if (kind === "not_found") error = message;
@@ -191,6 +193,7 @@ export function createSnapshotEvaluator(deps: SnapshotEvaluatorDeps) {
           }
         }
       }
+      signal.throwIfAborted();
       if (!isActive(watch) || !watch.prs.includes(url)) return null;
     }
     if (
@@ -213,9 +216,11 @@ export function createSnapshotEvaluator(deps: SnapshotEvaluatorDeps) {
           done = result.done ?? done;
         }
       } catch (failure) {
+        signal.throwIfAborted();
         deps.log(`Couldn't read the runs after merge for ${url}`, failure);
         if (failure instanceof GhError && failure.kind === "not_found") error = failure.message;
       }
+      signal.throwIfAborted();
       if (!isActive(watch) || !watch.prs.includes(url)) return null;
     }
     watch.cursors[url] = cursor;
@@ -252,7 +257,7 @@ export function createSnapshotEvaluator(deps: SnapshotEvaluatorDeps) {
     url: string,
     snap: PrSnapshot,
     targets: readonly Watch[],
-    signal?: AbortSignal,
+    signal: AbortSignal,
   ) => {
     const runCache = new Map<string, WorkflowRun[]>();
     const commitCache = new Map<string, CommitTargets | null>();
@@ -265,7 +270,7 @@ export function createSnapshotEvaluator(deps: SnapshotEvaluatorDeps) {
     url: string,
     snap: PrSnapshot,
     watch: Watch,
-    signal?: AbortSignal,
+    signal: AbortSignal,
   ): Promise<{ done: PrDone; error: string | null }> => {
     const outcome = await evaluateWatch(
       url,
@@ -279,10 +284,11 @@ export function createSnapshotEvaluator(deps: SnapshotEvaluatorDeps) {
     return outcome ?? { done: null, error: null };
   };
 
-  const learnBase = async (watch: Watch, snaps: readonly PrSnapshot[], signal?: AbortSignal) => {
+  const learnBase = async (watch: Watch, snaps: readonly PrSnapshot[], signal: AbortSignal) => {
     if (!wantsAfterMerge(watch)) return;
     const cache = new Map<string, CommitTargets | null>();
     for (const snap of snaps) {
+      signal.throwIfAborted();
       const url = watch.prs.find((entry) => samePr(entry, snap.url));
       const cursor = url ? ownEntry(watch.cursors, url) : undefined;
       if (!url || !cursor || cursor.done || snap.state !== "open" || !snap.baseRef) continue;
@@ -297,6 +303,7 @@ export function createSnapshotEvaluator(deps: SnapshotEvaluatorDeps) {
           );
         }
       } catch (failure) {
+        signal.throwIfAborted();
         deps.log(`Couldn't read the runs on ${snap.repo} ${snap.baseRef}`, failure);
       }
     }

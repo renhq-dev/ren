@@ -234,7 +234,9 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
       }),
     attach(controllerId: string, next: Controller) {
       return enqueue(async () => {
+        const isCancelled = () => next.signal.aborted;
         let box = await load();
+        if (isCancelled()) return undefined;
         const peer = peers.get(controllerId);
         if (
           policyFor(controllerId) ||
@@ -252,7 +254,7 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
             folders: null,
           });
         }
-        if (next.signal.aborted) return undefined;
+        if (isCancelled()) return undefined;
         controller = next;
         for (const peerId of peers.keys()) reconcile(peerId);
         folderRev = -1;

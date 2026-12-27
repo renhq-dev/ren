@@ -1,14 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import type { RenApi, RenProviderSnapshotResult } from "@ren/client";
+import type { RenApi } from "@ren/client";
 import type { PluginHookAgent } from "@ren/plugin/server";
 import { deriveProvisionalAgentTitle } from "@ren/protocol/agent-title-limits";
 import { asRecord } from "@ren/protocol/ren/records";
 import { loadSnapshot } from "../auto-rpc.js";
 import { sliceSafeHead, stripControlChars } from "../utils.js";
 import {
-  type ConfiguredCandidate,
-  type HelperCandidate,
   readJsonReply,
   resolveConfiguredCandidates,
   runJsonHelperWithFallback,
@@ -103,13 +101,6 @@ async function readFirstPrompt(
     }
   }
   return { prompt: null, isFirstTurn: true };
-}
-
-export function resolveCandidates(
-  snapshot: RenProviderSnapshotResult,
-  configuredProviders: readonly ConfiguredCandidate[],
-): HelperCandidate[] {
-  return resolveConfiguredCandidates(snapshot, configuredProviders);
 }
 
 export function buildTitlePrompt(
@@ -213,11 +204,13 @@ export async function generateThreadTitle(
   warmHelper: WarmHelper,
   renameThread: (threadId: string, title: string) => Promise<void>,
 ): Promise<void> {
+  const isCancelled = () => signal.aborted;
   const ref = ren.agents.ref(hookThread.id);
   const markDone = (value: string | true) =>
     ref.setMetadata({ [DONE_METADATA_KEY]: value }).catch(() => undefined);
 
   const first = await readFirstPrompt(ren, hookThread.id, turnId, signal);
+  if (isCancelled()) return;
   if (!first.isFirstTurn) {
     await markDone("not-first-turn");
     return;
@@ -226,7 +219,7 @@ export async function generateThreadTitle(
 
   const provisionalTitle = deriveProvisionalAgentTitle(first.prompt);
   const thread = (await ref.refresh())?.agent;
-  if (!thread || thread.archivedAt) return;
+  if (!thread || thread.archivedAt || isCancelled()) return;
   if (thread.metadata?.[DONE_METADATA_KEY]) return;
   if (!isTitleStillProvisional(thread.title, provisionalTitle)) {
     await markDone("explicit-title");
@@ -234,7 +227,7 @@ export async function generateThreadTitle(
   }
 
   const { config } = await ren.config.get();
-  const candidates = resolveCandidates(
+  const candidates = resolveConfiguredCandidates(
     await loadSnapshot(ren, thread.cwd),
     config.metadataGeneration.providers,
   );
@@ -259,15 +252,15 @@ export async function generateThreadTitle(
     },
     signal,
   );
-  if (!generatedTitle || signal.aborted) return;
+  if (!generatedTitle || isCancelled()) return;
 
   const latest = (await ref.refresh())?.agent;
-  if (!latest || latest.archivedAt) return;
+  if (!latest || latest.archivedAt || isCancelled()) return;
   if (!isTitleStillProvisional(latest.title, provisionalTitle)) {
     await markDone("renamed-concurrently");
     return;
   }
 
   await renameThread(hookThread.id, generatedTitle);
-  await markDone(true);
+  if (!isCancelled()) await markDone(true);
 }

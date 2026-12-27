@@ -1,4 +1,6 @@
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { createTestLogger } from "../../../test-utils/test-logger.js";
 import { AgentManager } from "../../agent/agent-manager.js";
@@ -42,6 +44,23 @@ it("caches nonempty commands by directory across models for one minute", async (
   clock.mockReturnValue(now + 60_000);
   await manager.listDraftCommands(draft);
   expect(list).toHaveBeenCalledTimes(5);
+});
+
+it("bounds command snapshots while retaining frequently visited directories", async ({
+  onTestFinished,
+}) => {
+  const root = await mkdtemp(join(tmpdir(), "draft-commands-"));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  const { manager, list } = setup();
+  const lookup = (i: number) => manager.listDraftCommands({ ...draft, cwd: join(root, String(i)) });
+  for (let i = 0; i <= 64; i++) await mkdir(join(root, String(i)));
+  for (let i = 0; i < 64; i++) await lookup(i);
+  await lookup(0);
+  await lookup(64);
+  await lookup(0);
+  expect(list).toHaveBeenCalledTimes(65);
+  await lookup(1);
+  expect(list).toHaveBeenCalledTimes(66);
 });
 
 it("shares a nonpersistent probe with controls and drains close only at shutdown", async () => {

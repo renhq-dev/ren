@@ -11,6 +11,7 @@ const AUTH_FAILURES_TO_END = 3;
 
 interface Poller {
   url: string;
+  controller: AbortController;
   timer: ReturnType<typeof setTimeout> | null;
   running: Promise<void> | null;
   failures: number;
@@ -20,7 +21,12 @@ interface Poller {
 export interface PrPollerDeps extends Pick<SnapshotEvaluatorDeps, "run" | "now" | "queue"> {
   isDisposed: () => boolean;
   activeWatchesFor: (url: string) => Watch[];
-  applySnapshot: (url: string, snap: PrSnapshot, targets: readonly Watch[]) => Promise<void>;
+  applySnapshot: (
+    url: string,
+    snap: PrSnapshot,
+    targets: readonly Watch[],
+    signal: AbortSignal,
+  ) => Promise<void>;
   notify: () => void;
   save: () => Promise<void>;
 }
@@ -71,6 +77,7 @@ export function createPrPoller(deps: PrPollerDeps) {
     const poller = pollers.get(url);
     if (!poller) return;
     if (poller.timer) clearTimeout(poller.timer);
+    poller.controller.abort();
     pollers.delete(url);
   };
 
@@ -81,17 +88,19 @@ export function createPrPoller(deps: PrPollerDeps) {
       return;
     }
     const targets = deps.activeWatchesFor(poller.url);
+    const { signal } = poller.controller;
+    let delay: number;
     try {
-      const snap = await fetchPr(deps.run, ref);
+      const snap = await fetchPr(deps.run, ref, signal);
+      signal.throwIfAborted();
       poller.failures = 0;
       poller.authFailures = 0;
-      await deps.applySnapshot(poller.url, snap, targets);
-      release(poller.url);
-      if (pollers.get(poller.url) !== poller) return;
-      schedule(poller, anyPending(poller.url) ? PENDING_POLL_MS : IDLE_POLL_MS);
+      await deps.applySnapshot(poller.url, snap, targets, signal);
+      delay = anyPending(poller.url) ? PENDING_POLL_MS : IDLE_POLL_MS;
     } catch (error) {
+      if (signal.aborted) return;
       const failure = error instanceof GhError ? error : new GhError("transient", String(error));
-      let delay = Math.min(MAX_BACKOFF_MS, PENDING_POLL_MS * 2 ** Math.min(poller.failures + 1, 6));
+      delay = Math.min(MAX_BACKOFF_MS, PENDING_POLL_MS * 2 ** Math.min(poller.failures + 1, 6));
       if (failure.kind === "rate_limit") delay = RATE_LIMIT_BACKOFF_MS;
       if (failure.kind === "missing" || failure.kind === "auth") {
         poller.authFailures += 1;
@@ -103,10 +112,9 @@ export function createPrPoller(deps: PrPollerDeps) {
         markError(poller.url, failure.message, targets);
         poller.failures += 1;
       }
-      release(poller.url);
-      if (pollers.get(poller.url) !== poller) return;
-      schedule(poller, delay);
     }
+    release(poller.url);
+    if (!signal.aborted) schedule(poller, delay);
   };
 
   const pollNow = (url: string): Promise<void> => {
@@ -130,6 +138,7 @@ export function createPrPoller(deps: PrPollerDeps) {
     if (!poller) {
       poller = {
         url,
+        controller: new AbortController(),
         timer: null,
         running: null,
         failures: 0,
@@ -142,6 +151,7 @@ export function createPrPoller(deps: PrPollerDeps) {
 
   const dispose = () => {
     for (const poller of pollers.values()) {
+      poller.controller.abort();
       if (poller.timer) clearTimeout(poller.timer);
     }
     pollers.clear();

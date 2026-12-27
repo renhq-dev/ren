@@ -1012,15 +1012,18 @@ describe("generatePromptPredictions and persistence", () => {
       maxUses: 5,
       deleteThread: async () => undefined,
     });
-    const run = () =>
-      generatePromptPredictions(
-        hookAgent(),
-        "turn-2",
-        ren,
-        helper,
-        store,
-        new AbortController().signal,
-      );
+    const run = (signal = new AbortController().signal) =>
+      generatePromptPredictions(hookAgent(), "turn-2", ren, helper, store, signal);
+
+    const before = await readFile(habitsFile, "utf8");
+    const cancelled = new AbortController();
+    const readPage = refetch.getMockImplementation()!;
+    refetch.mockImplementationOnce(readPage).mockImplementationOnce(async (options) => {
+      cancelled.abort();
+      return readPage(options);
+    });
+    await run(cancelled.signal);
+    expect(await readFile(habitsFile, "utf8")).toEqual(before);
 
     await run();
     await run();

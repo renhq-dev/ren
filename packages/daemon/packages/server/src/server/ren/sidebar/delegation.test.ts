@@ -16,6 +16,24 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
+it("ignores an attachment cancelled before it can claim the offline queue", async () => {
+  const file = join(dir, "sidebar-outbox.json");
+  const peer = createSidebarDelegation(createSidebarStore(join(dir, "peer.json")), file);
+  const controller = new AbortController();
+  const attaching = peer.attach("primary", {
+    linkId: randomUUID(),
+    signal: controller.signal,
+    push: async () => undefined,
+  });
+  controller.abort();
+  await attaching;
+  await peer.run({ kind: "organize", threadId: "thread", pinned: true });
+  expect(await peer.getDelegationStatus()).toMatchObject({
+    inboundControllerId: null,
+    outboxPendingCount: 0,
+  });
+});
+
 it("recovers a bounded peer queue across restart and keeps replay ahead of new calls", async () => {
   const file = join(dir, "sidebar-outbox.json");
   const peer = () => createSidebarDelegation(createSidebarStore(join(dir, "peer.json")), file);

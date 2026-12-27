@@ -3,6 +3,7 @@ import type { PluginServerContext } from "@ren/plugin/server";
 import { z } from "zod";
 import { generatePromptPredictions, LOG_PREFIX, shouldPredictHook } from "./predictor.js";
 import type { LimitSkips } from "../warm-helper/limits.js";
+import { createThreadTasks } from "../warm-helper/thread-tasks.js";
 import { createWarmHelper } from "../warm-helper/warm-helper.js";
 import { createPredictionStore, defaultPredictionsFile } from "./store.js";
 
@@ -29,36 +30,21 @@ export function createPromptPredictions(host: PromptPredictionsHost, limits?: Li
       ...(limits !== undefined ? { limits } : {}),
     });
     const store = createPredictionStore(defaultPredictionsFile());
-    const inFlight = new Map<string, AbortController>();
-
-    const cancel = (threadId: string) => {
-      inFlight.get(threadId)?.abort();
-      inFlight.delete(threadId);
-    };
+    const tasks = createThreadTasks(server, LOG_PREFIX);
 
     const removeBeforeHook = server.addHook("agent.turn.before", async ({ agent }) => {
       if (agent.background) return;
-      cancel(agent.id);
+      tasks.cancel(agent.id);
     });
 
     const removeAfterHook = server.addHook(
       "agent.turn.after",
       async ({ agent, turnId, outcome }, { ren }) => {
         if (!shouldPredictHook(agent, outcome)) return;
-
-        cancel(agent.id);
-        const controller = new AbortController();
-        inFlight.set(agent.id, controller);
-
-        void generatePromptPredictions(agent, turnId, ren, warmHelper, store, controller.signal)
-          .catch((error: unknown) => {
-            if (!controller.signal.aborted) {
-              console.error(`${LOG_PREFIX} Failed for thread ${agent.id}:`, error);
-            }
-          })
-          .finally(() => {
-            if (inFlight.get(agent.id) === controller) inFlight.delete(agent.id);
-          });
+        tasks.cancel(agent.id);
+        tasks.run(agent.id, (signal) =>
+          generatePromptPredictions(agent, turnId, ren, warmHelper, store, signal),
+        );
       },
     );
 
@@ -69,8 +55,7 @@ export function createPromptPredictions(host: PromptPredictionsHost, limits?: Li
     return () => {
       removeBeforeHook();
       removeAfterHook();
-      for (const controller of inFlight.values()) controller.abort();
-      inFlight.clear();
+      tasks.dispose();
       return warmHelper.dispose();
     };
   };

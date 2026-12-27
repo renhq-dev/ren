@@ -6,6 +6,7 @@ import {
   shouldTitle,
 } from "./title-generator.js";
 import type { LimitSkips } from "../warm-helper/limits.js";
+import { createThreadTasks } from "../warm-helper/thread-tasks.js";
 import { createWarmHelper } from "../warm-helper/warm-helper.js";
 
 const HELPER_MAX_USES = 15;
@@ -24,48 +25,23 @@ export function createThreadTitles(host: ThreadTitlesHost, limits?: LimitSkips) 
       deleteThread: (threadId) => host.deleteThread(threadId),
       ...(limits !== undefined ? { limits } : {}),
     });
-    const inFlight = new Map<string, AbortController>();
+    const tasks = createThreadTasks(server, LOG_PREFIX);
 
     const removeTurnHook = server.addHook(
       "agent.turn.before",
       async ({ agent, turnId }, { ren }) => {
-        if (!shouldTitle(agent) || inFlight.has(agent.id)) return;
-
-        const controller = new AbortController();
-        inFlight.set(agent.id, controller);
-
-        void generateThreadTitle(
-          agent,
-          turnId,
-          ren,
-          controller.signal,
-          warmHelper,
-          (threadId, title) => host.renameThread(threadId, title),
-        )
-          .catch((error: unknown) => {
-            if (!controller.signal.aborted) {
-              console.error(`${LOG_PREFIX} Failed for thread ${agent.id}:`, error);
-            }
-          })
-          .finally(() => {
-            if (inFlight.get(agent.id) === controller) inFlight.delete(agent.id);
-          });
+        if (!shouldTitle(agent)) return;
+        tasks.run(agent.id, (signal) =>
+          generateThreadTitle(agent, turnId, ren, signal, warmHelper, (threadId, title) =>
+            host.renameThread(threadId, title),
+          ),
+        );
       },
     );
 
-    const stopTitling = async ({ agent }: { agent: { id: string } }) => {
-      inFlight.get(agent.id)?.abort();
-      inFlight.delete(agent.id);
-    };
-    const removeCloseHook = server.addHook("agent.close.after", stopTitling);
-    const removeArchiveHook = server.addHook("agent.archive.after", stopTitling);
-
     return () => {
       removeTurnHook();
-      removeCloseHook();
-      removeArchiveHook();
-      for (const controller of inFlight.values()) controller.abort();
-      inFlight.clear();
+      tasks.dispose();
       return warmHelper.dispose();
     };
   };

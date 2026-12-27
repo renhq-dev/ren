@@ -1112,6 +1112,109 @@ describe("watch service", () => {
     await afterReplace.dispose();
   });
 
+  it("discards a late poll instead of overwriting a restarted service", async () => {
+    const first = await start();
+    const watch = await first.create({ agentId: "t1", prs: [URL], wakeOn: ["merged_or_closed"] });
+    gh.snap = snapshot({ state: "closed" });
+    const gate = Promise.withResolvers<void>();
+    gh.gate = gate.promise;
+    const polling = first.pollNow(URL);
+    await first.dispose();
+    const next = await start();
+    await next.stop(watch.id);
+    gate.resolve();
+    await polling;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stored!.watches[0]?.endReason).toBe("stopped");
+    expect(first.snapshot().watches[0]?.statuses[0]?.state).toBe("open");
+  });
+
+  it("does not resurrect a deleted watch when an old send succeeds after disposal", async () => {
+    const gate = Promise.withResolvers<void>();
+    gh.sendGate = gate.promise;
+    const first = await start();
+    await first.create({ agentId: "t1", prs: [URL], wakeOn: ["merged_or_closed"] });
+    gh.snap = snapshot({ state: "closed" });
+    await first.pollNow(URL);
+    await vi.advanceTimersByTimeAsync(0);
+    await first.dispose();
+    gh.sendGate = null;
+    const next = await start();
+    await vi.advanceTimersByTimeAsync(0);
+    await next.deleteForAgent("t1");
+    gate.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(gh.sends).toHaveLength(2);
+    expect(stored!.watches).toEqual([]);
+  });
+
+  it("cancels a shared workflow lookup only after the last watcher stops", async () => {
+    const gate = Promise.withResolvers<void>();
+    const lookup = Promise.withResolvers<AbortSignal | undefined>();
+    const service = await start({
+      run: async (args, options) => {
+        if (args[0] === "run") {
+          lookup.resolve(options?.signal);
+          await gate.promise;
+        }
+        return gh.runner(args, options);
+      },
+    });
+    const watch = (agentId: string) =>
+      service.create({ agentId, prs: [URL], wakeOn: ["workflow_finished"], workflow: "deploy" });
+    const first = await watch("t1");
+    const second = await watch("t2");
+    gh.snap = snapshot({ state: "merged", mergeCommitSha: "merge123" });
+    const polling = service.pollNow(URL);
+    const signal = await lookup.promise;
+    await service.stop(first.id);
+    expect(signal?.aborted).toBe(false);
+    await service.stop(second.id);
+    expect(signal?.aborted).toBe(true);
+    gate.resolve();
+    await polling;
+    expect(gh.sends).toEqual([]);
+  });
+
+  it("validates every URL before launching parallel reads", async () => {
+    const service = await start();
+    await expect(
+      service.create({
+        agentId: "t1",
+        prs: [URL, "invalid"],
+        wakeOn: ["check_failed"],
+      }),
+    ).rejects.toThrow(/pull request URL/);
+    expect(gh.fetches).toEqual([]);
+  });
+
+  it("aborts outstanding baseline reads when a sibling fails or the service closes", async () => {
+    const reads: AbortSignal[] = [];
+    const service = await start({
+      run: async (args, options) => {
+        if (args.includes("number=8")) throw new GhError("not_found", "missing PR");
+        if (options?.signal) reads.push(options.signal);
+        return gh.runner(args, options);
+      },
+    });
+    const gate = Promise.withResolvers<void>();
+    gh.gate = gate.promise;
+    const input = { agentId: "t1", prs: [URL] };
+    await expect(
+      service.create({
+        ...input,
+        prs: [URL, "https://github.com/acme/app/pull/8"],
+        wakeOn: ["check_failed"],
+      }),
+    ).rejects.toThrow("missing PR");
+    gh.gate = gate.promise;
+    const creating = service.create({ ...input, wakeOn: ["check_failed"] });
+    await service.dispose();
+    gate.resolve();
+    await expect(creating).rejects.toThrow(/disposed/i);
+    expect(reads.map((signal) => signal.aborted)).toEqual([true, true]);
+  });
+
   it("rejects startup and mutations after disposal without overwriting storage", async () => {
     let releaseLoad = () => undefined as void;
     const loadGate = new Promise<void>((resolve) => (releaseLoad = resolve));
