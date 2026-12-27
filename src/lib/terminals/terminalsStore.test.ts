@@ -219,21 +219,40 @@ describe("createTerminalsStore", () => {
   const makeApi = (created: TerminalInfo = local("new")) => {
     let obs: Observer | undefined;
     const release = vi.fn(async () => {});
+    let ready = true;
+    let notify: ((state: { status: string }) => void) | undefined;
+    const admin = {
+      getLastServerInfoMessage: () => (ready ? { homeDir: "/home/me" } : null),
+      subscribeConnectionStatus: (listener: (state: { status: string }) => void) => {
+        notify = listener;
+        listener({ status: ready ? "connected" : "connecting" });
+        return () => {
+          notify = undefined;
+        };
+      },
+    };
     return {
-      admin: { getLastServerInfoMessage: () => ({ homeDir: "/home/me" }) },
+      admin,
+      setReady: (value: boolean) => {
+        ready = value;
+        notify?.({ status: ready ? "connected" : "disconnected" });
+      },
       emitSnapshot: (terminals: TerminalInfo[]) => obs?.snapshot({ terminals }),
       emitUpdate: (terminals: TerminalInfo[]) => obs?.update({ terminals }),
       emitError: (err: unknown) => obs?.error(err),
       release,
-      observeTerminals: vi.fn(() => ({
-        subscribe: (next: Observer) => {
-          obs = next;
-          return () => {
-            obs = undefined;
-          };
-        },
-        release,
-      })),
+      observeTerminals: vi.fn(() => {
+        if (!admin.getLastServerInfoMessage()) throw new Error("Missing terminal collection");
+        return {
+          subscribe: (next: Observer) => {
+            obs = next;
+            return () => {
+              obs = undefined;
+            };
+          },
+          release,
+        };
+      }),
       createTerminal: vi.fn(async () => ({
         terminal: created as TerminalInfo | null,
         error: null as string | null,
@@ -643,6 +662,69 @@ describe("createTerminalsStore", () => {
     await store.create({ locationId: "srv_gpu:wks_gpu", cwd: "/srv/gpu/app", hostId: "srv_gpu" });
     expect(store.error()).toBe("Host is offline.");
     expect(api.createTerminal).not.toHaveBeenCalled();
+  });
+
+  const remote = (hostId: string, api: ReturnType<typeof makeApi>): TerminalRemoteHost => ({
+    hostId,
+    hostLabel: hostId,
+    client: api as unknown as RenDaemonClient,
+    locationSources: () => places,
+  });
+
+  it("retains a peer subscription while the primary reconnects ahead of the routed handshake", async () => {
+    const peer = makeApi();
+    const { store, setConnState, snapshot } = setup([remote("srv_gpu", peer)]);
+    snapshot([local("shell")]);
+    peer.emitSnapshot([terminal("one")]);
+
+    peer.setReady(false);
+    setConnState("reconnecting");
+    expect(store.listState()).toBe("offline");
+    expect(store.onlineHosts()).toEqual([]);
+    expect(store.isTerminalOnline("srv_gpu:one")).toBe(false);
+    expect(ids(store.list())).toEqual(["shell"]);
+    await store.stop("srv_gpu:one");
+    expect(peer.killTerminal).not.toHaveBeenCalled();
+
+    expect(() => setConnState("connected")).not.toThrow();
+    expect(peer.admin.getLastServerInfoMessage()).toBeNull();
+    peer.setReady(true);
+    expect(peer.release).not.toHaveBeenCalled();
+    expect(peer.observeTerminals).toHaveBeenCalledTimes(1);
+    peer.emitSnapshot([terminal("two")]);
+    expect(ids(store.list())).toEqual(["shell", "srv_gpu:two"]);
+    peer.emitUpdate([terminal("three")]);
+    expect(ids(store.list())).toEqual(["shell", "srv_gpu:three"]);
+  });
+
+  it("isolates unsupported peers and retries a newly attached peer when its handshake finishes", () => {
+    const old = makeApi();
+    old.observeTerminals.mockImplementation(() => {
+      throw new Error("Update the host to list terminals across workspaces.");
+    });
+    const pending = makeApi();
+    pending.setReady(false);
+    const healthy = makeApi();
+    const { store, snapshot, setRemoteHosts } = setup([
+      remote("srv_old", old),
+      remote("srv_pending", pending),
+      remote("srv_gpu", healthy),
+    ]);
+    snapshot([local("shell")]);
+    healthy.emitSnapshot([terminal("one")]);
+    expect(store.listState()).toBe("ready");
+    expect(ids(store.list())).toEqual(["shell", "srv_gpu:one"]);
+    expect(old.observeTerminals).toHaveBeenCalledTimes(1);
+    expect(pending.observeTerminals).toHaveBeenCalledTimes(1);
+
+    pending.setReady(true);
+    pending.emitSnapshot([terminal("two")]);
+    expect(ids(store.list())).toEqual(["shell", "srv_pending:two", "srv_gpu:one"]);
+    expect(healthy.observeTerminals).toHaveBeenCalledTimes(1);
+    setRemoteHosts([]);
+    old.setReady(true);
+    expect(old.observeTerminals).toHaveBeenCalledTimes(1);
+    expect(pending.release).toHaveBeenCalledTimes(1);
   });
 
   it("keeps remote subscriptions and terminal lists isolated from location updates and reads latest primaryHostId", () => {

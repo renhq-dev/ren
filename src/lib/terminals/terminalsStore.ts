@@ -11,6 +11,7 @@ import {
 import { errorText } from "../errorText";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
+import { subscribeWithRenewal } from "../daemon/subscriptionRenewal";
 import { hostHomeDir } from "../daemon/client";
 import { buildHostOptions, type HostOption } from "../daemon/hostOptions";
 import { parseHostKey, rawIdFromKey, hostIdFromKey, toHostKey } from "../daemon/hostRef";
@@ -516,7 +517,7 @@ export function createTerminalsStore(options: {
   };
 
   createEffect(() => {
-    const currentRemoteHosts = remoteHosts();
+    const currentRemoteHosts = options.remoteHosts();
     const wanted = new Map(currentRemoteHosts.map((remoteHost) => [remoteHost.hostId, remoteHost]));
     for (const hostId of remoteSubs.keys()) {
       const next = wanted.get(hostId);
@@ -535,20 +536,26 @@ export function createTerminalsStore(options: {
         );
         setRemoteTerminals((prev) => ({ ...prev, [remoteHost.hostId]: scoped }));
       };
-      const obs = remoteHost.client.observeTerminals({});
-      const off = obs.subscribe({
-        snapshot: applyRemote,
-        update: applyRemote,
-        error: () => {},
-      });
-      remoteSubs.set(remoteHost.hostId, {
-        client: remoteHost.client,
-        release: () => {
+      const release = subscribeWithRenewal(remoteHost.client.admin, (lost) => {
+        let obs: ReturnType<RenDaemonClient["observeTerminals"]>;
+        try {
+          obs = remoteHost.client.observeTerminals({});
+        } catch {
+          lost();
+          return () => {};
+        }
+        const off = obs.subscribe({
+          snapshot: applyRemote,
+          update: applyRemote,
+          error: () => {},
+        });
+        return () => {
           alive = false;
           off();
           void obs.release().catch(() => {});
-        },
+        };
       });
+      remoteSubs.set(remoteHost.hostId, { client: remoteHost.client, release });
     }
   });
   onCleanup(() => {

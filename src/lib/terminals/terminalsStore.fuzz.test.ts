@@ -352,7 +352,10 @@ function makeFakeHostApi(prefix: string) {
   const renameCalls: Array<PendingCall<{ success: boolean; error: string | null }>> = [];
 
   const api = {
-    admin: { getLastServerInfoMessage: () => ({ homeDir: "/home/me" }) },
+    admin: {
+      getLastServerInfoMessage: () => ({ homeDir: "/home/me" }),
+      subscribeConnectionStatus: () => () => {},
+    },
     observeTerminals: vi.fn(() => {
       activeSubs++;
       let released = false;

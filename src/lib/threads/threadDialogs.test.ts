@@ -98,7 +98,10 @@ describe("createThreadDialogs", () => {
       observeTerminals: observePrimary,
     } as unknown as RenDaemonClient;
     const peerClient = {
-      admin: { getLastServerInfoMessage: () => ({ homeDir: "/srv/me" }) },
+      admin: {
+        getLastServerInfoMessage: () => ({ homeDir: "/srv/me" }),
+        subscribeConnectionStatus: () => () => {},
+      },
       observeTerminals: observePeer,
     } as unknown as RenDaemonClient;
 
