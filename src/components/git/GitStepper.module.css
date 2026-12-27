@@ -24,6 +24,7 @@
     --icon-hit-w: calc(var(--dialog-close-size) + var(--gap-list));
   }
 
+  button:has(+ .stepper),
   .stepper + button {
     --icon-hit-w: calc(var(--dialog-close-size) + var(--space-2));
   }

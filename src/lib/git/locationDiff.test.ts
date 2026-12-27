@@ -4,6 +4,7 @@ import type { DiffState } from "@ren/client";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import {
   clearLocationDiffCache,
+  createDiffListing,
   createLocationDiffStore,
   defaultDiffMode,
   emptyChangesLabel,
@@ -233,17 +234,17 @@ describe("locationDiff pure helpers", () => {
 describe("createLocationDiffStore & byte cache", () => {
   it("resubscribes both comparisons without mixing whitespace modes or accepting late snapshots", () => {
     const { observeDiff, observers, release } = makeObserve();
-    const { store, dispose } = createRoot((dispose) => ({
-      dispose,
-      store: createLocationDiffStore({
+    const { store, listing, dispose } = createRoot((dispose) => {
+      const store = createLocationDiffStore({
         client: () => ({ observeDiff }),
         clientEpoch: () => 1,
         connState: () => "connected",
         cwd: () => "/repo",
         baseRef: () => "main",
         enabled: () => true,
-      }),
-    }));
+      });
+      return { store, listing: createDiffListing(() => store), dispose };
+    });
     try {
       const modes = () => observeDiff.mock.calls.map(([compare]) => compare.ignoreWhitespace);
       expect(modes()).toEqual([false, false]);
@@ -259,7 +260,10 @@ describe("createLocationDiffStore & byte cache", () => {
       expect(release).toHaveBeenCalledTimes(2);
       must(observers[0]).snapshot(ready([exact]));
       expect([store.files(), store.branch.files()]).toEqual([[], []]);
+      expect(listing().files.map((file) => file.path)).toEqual([exact.path]);
+      expect(listing().source.ignoreWhitespace).toBe(false);
       must(observers[2]).snapshot(ready([filtered]));
+      expect(listing().source.ignoreWhitespace).toBe(true);
       expect(store.files()).toEqual([filtered]);
       expect(keyedDiffLines(filtered)).not.toEqual(ordinaryNote);
       expect(keyedDiffLines(filtered)[0]?.line).toMatchObject({ kind: "note" });

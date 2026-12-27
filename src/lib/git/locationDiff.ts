@@ -80,6 +80,26 @@ export interface DiffComparison {
   retry: () => void;
 }
 
+export function createDiffListing(
+  comparison: Accessor<DiffComparison>,
+  loadSlow?: Accessor<boolean>,
+) {
+  return createMemo<{ source: DiffSource; files: readonly LocationDiffFile[] }>(
+    (prev) => {
+      const diff = comparison();
+      const source = diff.source();
+      const same =
+        prev.source.hostId === source.hostId &&
+        prev.source.cwd === source.cwd &&
+        prev.source.baseRef === source.baseRef;
+      const filtering = prev.source.ignoreWhitespace !== source.ignoreWhitespace;
+      if (same && diff.loading() && (filtering || loadSlow?.() === false)) return prev;
+      return { source, files: diff.files() };
+    },
+    { source: { hostId: null, cwd: null, baseRef: null }, files: [] },
+  );
+}
+
 export interface LocationDiffStore extends DiffComparison {
   mode: Accessor<DiffMode>;
   setMode: (mode: DiffMode) => void;

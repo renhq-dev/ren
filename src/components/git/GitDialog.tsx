@@ -21,6 +21,7 @@ import {
 import { preloadSoon } from "../../lib/idle";
 import { t } from "../../lib/i18n/runtime";
 import {
+  createDiffListing,
   GIT_BRAND,
   gitBack,
   gitDepth,
@@ -164,9 +165,10 @@ function GitPhoneHeader(
     }
     return crumbs;
   });
+  const listing = createDiffListing(() => props.diff);
   const changesFiles = createMemo(() => {
     if (props.view.tab !== "changes") return [];
-    const ordered = orderDiffFiles(props.diff.files(), { mode: diffOrderMode() });
+    const ordered = orderDiffFiles(listing().files, { mode: diffOrderMode() });
     return orderFilesForLayout(ordered, diffLayoutMode(), diffOrderMode());
   });
   const stepper = createMemo(() => {
@@ -210,11 +212,6 @@ function GitPhoneHeader(
   );
   const fileCount = createMemo(() =>
     props.view.tab === "commits" ? (git.selection()?.total ?? 0) : changesFiles().length,
-  );
-  const showView = createMemo(
-    (shown: boolean) =>
-      fileCount() > 0 || (shown && props.view.tab === "changes" && props.diff.loading()),
-    false,
   );
   const orderResetKey = createMemo(
     () => `${value()}:${depth()}:${git.selection()?.commit?.sha ?? ""}`,
@@ -312,7 +309,7 @@ function GitPhoneHeader(
       class={styles.header}
       action={
         <>
-          <Show when={showView()}>
+          <Show when={fileCount() > 0}>
             <DiffViewButton
               variant="header"
               multiple={fileCount() > 1 && !props.view.path}

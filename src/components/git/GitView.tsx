@@ -9,6 +9,7 @@ import {
 } from "../../lib/git/fileTree";
 import { createHeldRail } from "../../lib/git/gitHistory";
 import {
+  createDiffListing,
   diffStructureKey,
   emptyChangesLabel,
   fileChangeTag,
@@ -58,19 +59,7 @@ function createChangesState(props: GitViewProps) {
     PANE_LOADING_DELAY_MS,
     useLoadingStart(),
   );
-  const liveShown = createMemo<{ source: DiffSource; files: readonly LocationDiffFile[] }>(
-    (prev) => {
-      const source = props.diff.source();
-      const same =
-        prev.source.hostId === source.hostId &&
-        prev.source.cwd === source.cwd &&
-        prev.source.baseRef === source.baseRef;
-      const filtering = prev.source.ignoreWhitespace !== source.ignoreWhitespace;
-      if (same && props.diff.loading() && (filtering || !loadSlow())) return prev;
-      return { source, files: props.diff.files() };
-    },
-    { source: { hostId: null, cwd: null, baseRef: null }, files: [] },
-  );
+  const liveShown = createDiffListing(() => props.diff, loadSlow);
   const held = createHeldRail<{
     source: DiffSource;
     mode: DiffMode;
@@ -161,22 +150,24 @@ function createChangesState(props: GitViewProps) {
 type ChangesState = ReturnType<typeof createChangesState>;
 
 function ChangesHeader(props: GitViewProps & { state: ChangesState }) {
-  const file = createMemo(() => (props.state.files().length > 0 ? props.state.file() : null));
+  const file = () => props.state.file();
+  const tag = createMemo(() => {
+    const shown = file();
+    return shown ? fileChangeTag(shown) : null;
+  });
   const label = createMemo(() => gitViewLabel(props.diff.mode(), props.diff.baseRef()));
   return (
     <DialogHeader
-      title={file()?.path ?? label()}
+      title={props.state.diffPath() ?? label()}
       titleContent={
-        <Show when={file()} fallback={label()}>
-          {(shown) => (
+        <Show when={props.state.diffPath()} fallback={label()}>
+          {(path) => (
             <FileTitle
-              path={shown().path}
-              oldPath={shown().oldPath ?? undefined}
-              additions={shown().additions}
-              deletions={shown().deletions}
-              tag={
-                shown().additions === 0 && shown().deletions === 0 ? fileChangeTag(shown()) : null
-              }
+              path={path()}
+              oldPath={file()?.oldPath ?? undefined}
+              additions={file()?.additions ?? 0}
+              deletions={file()?.deletions ?? 0}
+              tag={tag()}
             />
           )}
         </Show>

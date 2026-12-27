@@ -108,7 +108,7 @@ function ViewOption(props: {
     <BaseButton
       role={checkbox() ? "menuitemcheckbox" : "menuitemradio"}
       aria-checked={selected()}
-      class={`${rows.row} ${picker.optionTop} ${selected() ? rows.rowActive : ""}`}
+      class={`${rows.row} ${props.description ? picker.optionTop : ""} ${selected() ? rows.rowActive : ""}`}
       onClick={() => {
         if (checkbox() || !selected()) haptic("select");
         onPick()();
