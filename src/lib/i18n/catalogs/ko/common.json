@@ -24,6 +24,5 @@
     "rich": true,
     "message": "<docs>ren 문서</docs> 열기."
   },
-  "settings.language.title": "언어",
-  "settings.language.followSystem": "시스템 설정 따르기"
+  "settings.language.title": "언어"
 }

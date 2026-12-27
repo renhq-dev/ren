@@ -38,7 +38,7 @@ export const LOCALE_AUTONYMS: Readonly<Record<Locale, string>> = Object.freeze({
 
 export const PSEUDO_LOCALE_AUTONYM = "Pseudo (en-XA)";
 
-export type LocaleResolutionSource = "query" | "native" | "storage" | "navigator" | "default";
+type LocaleResolutionSource = "query" | "native" | "storage" | "navigator" | "default";
 
 export interface ResolveLocaleInput {
   readonly search?: string | null;

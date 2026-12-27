@@ -530,7 +530,6 @@
   "settings.harnesses.placement.notInstalled": "Not installed",
   "settings.harnesses.placement.unavailable": "Unavailable",
   "settings.harnesses.refreshAria": "Refresh harnesses",
-  "settings.harnesses.refreshing": "Refreshing harnesses",
   "settings.harnesses.runDiagnosticFailed": {
     "message": "Couldn't run the diagnostic. {error}",
     "description": "Error banner shown when running a harness diagnostic fails",

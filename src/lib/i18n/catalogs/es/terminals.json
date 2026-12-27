@@ -17,7 +17,6 @@
   "terminals.canvas.hintDefault": "Pulsa Control+Shift+Escape o F6 para salir del terminal, o Control+acento grave para cerrar.",
   "terminals.canvas.hintEscapeCloses": "Pulsa Control+Shift+Escape o F6 para salir del terminal, o Escape para cerrar.",
   "terminals.canvas.processExited": "El proceso finalizó",
-  "terminals.canvas.reconnecting": "Reconectando…",
   "terminals.close": "Cerrar terminales",
   "terminals.empty.chooseTitle": "Elige un terminal",
   "terminals.empty.list": "Sin terminales",

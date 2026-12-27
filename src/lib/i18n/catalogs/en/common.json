@@ -51,6 +51,5 @@
       "docs": "Link to ren documentation"
     }
   },
-  "settings.language.title": "Language",
-  "settings.language.followSystem": "Follow system"
+  "settings.language.title": "Language"
 }

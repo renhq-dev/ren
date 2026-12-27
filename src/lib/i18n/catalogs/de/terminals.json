@@ -17,7 +17,6 @@
   "terminals.canvas.hintDefault": "Drücke Strg+Umschalt+Esc oder F6 zum Verlassen des Terminals oder Strg+Gravis zum Schließen.",
   "terminals.canvas.hintEscapeCloses": "Drücke Strg+Umschalt+Esc oder F6 zum Verlassen des Terminals oder Esc zum Schließen.",
   "terminals.canvas.processExited": "Prozess beendet",
-  "terminals.canvas.reconnecting": "Verbindung wird wiederhergestellt…",
   "terminals.close": "Terminals schließen",
   "terminals.empty.chooseTitle": "Terminal auswählen",
   "terminals.empty.list": "Keine Terminals",

@@ -180,7 +180,6 @@ export interface PlainMessageArgs {
   "composer.location.existingWorktrees": never;
   "composer.location.formLoadError": never;
   "composer.location.fromBranchOrPr": never;
-  "composer.location.host": never;
   "composer.location.hostDetail": { readonly detail: string; readonly label: string };
   "composer.location.hostValue": { readonly host: string };
   "composer.location.loadingForm": never;
@@ -764,7 +763,6 @@ export interface PlainMessageArgs {
   "locations.setup.failedCommandDetail": { readonly command: string };
   "locations.setup.failedDetail": never;
   "locations.setup.failedTitle": never;
-  "locations.setup.runAction": never;
   "locations.setup.runningTitle": never;
   "locations.worktree.choice.pr": { readonly number: string };
   "locations.worktree.error.branchRequired": never;
@@ -1245,7 +1243,6 @@ export interface PlainMessageArgs {
   "settings.harnesses.placement.notInstalled": never;
   "settings.harnesses.placement.unavailable": never;
   "settings.harnesses.refreshAria": never;
-  "settings.harnesses.refreshing": never;
   "settings.harnesses.runDiagnosticFailed": { readonly error: string };
   "settings.harnesses.searchAria": never;
   "settings.harnesses.searchPlaceholder": never;
@@ -1344,7 +1341,6 @@ export interface PlainMessageArgs {
   "settings.instructions.section.global": never;
   "settings.instructions.tooLong": { readonly max: number };
   "settings.instructions.turnOnHarness": never;
-  "settings.language.followSystem": never;
   "settings.language.title": never;
   "settings.modelField.selectModel": never;
   "settings.nav.about": never;
@@ -1711,7 +1707,6 @@ export interface PlainMessageArgs {
   "sidebar.usage.unpinTooltip": never;
   "sidebar.usage.updatedAge": { readonly age: string };
   "startup.catalogLoadFailed": never;
-  "startup.connectionFailed": never;
   "startup.copied": never;
   "startup.copy": never;
   "startup.copyFailed": never;
@@ -1820,7 +1815,6 @@ export interface PlainMessageArgs {
   "terminals.canvas.hintDefault": never;
   "terminals.canvas.hintEscapeCloses": never;
   "terminals.canvas.processExited": never;
-  "terminals.canvas.reconnecting": never;
   "terminals.close": never;
   "terminals.empty.chooseTitle": never;
   "terminals.empty.list": never;
@@ -2681,7 +2675,6 @@ export type MessageKey = PlainMessageKey | RichMessageKey;
 
 export type StartupMessageKey =
   | "startup.catalogLoadFailed"
-  | "startup.connectionFailed"
   | "startup.copied"
   | "startup.copy"
   | "startup.copyFailed"

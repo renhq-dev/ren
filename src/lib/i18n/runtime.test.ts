@@ -9,7 +9,6 @@ import {
   createI18nRuntime,
   defaultCatalogLoader,
   i18n,
-  i18nError,
   i18nStatus,
   initI18n,
   localePreference,
@@ -82,7 +81,7 @@ describe("i18n SolidJS runtime", () => {
     expect(result).toEqual({ ok: true, locale: "ja", formatLocale: "ja-JP" });
     expect(runtime.i18n().locale).toBe("ja");
     expect(runtime.i18n().formatLocale).toBe("ja-JP");
-    expect(runtime.source()).toBe("navigator");
+    expect(runtime.resolveInitialLocale().source).toBe("navigator");
     expect(runtime.status()).toBe("ready");
     expect(doc.documentElement.lang).toBe("ja");
     expect(observed).toEqual(["common.actions.save", "保存"]);
@@ -159,7 +158,6 @@ describe("i18n SolidJS runtime", () => {
     expect(doc.documentElement.lang).toBe("en");
     expect(runtime.status()).toBe("error");
     expect(runtime.pendingPreference()).toBeNull();
-    expect(runtime.error()).toBe(startupText("en", "startup.catalogLoadFailed"));
   });
 
   it("ignores stale load rejections after a newer switch succeeds", async () => {
@@ -187,7 +185,6 @@ describe("i18n SolidJS runtime", () => {
     expect(await slowJa).toEqual({ ok: false, stale: true });
     expect(runtime.i18n().locale).toBe("es");
     expect(runtime.status()).toBe("ready");
-    expect(runtime.error()).toBeNull();
   });
 
   it("clears stored preference and re-resolves system locale when switching back to system", async () => {
@@ -233,6 +230,10 @@ describe("i18n SolidJS runtime", () => {
     expect(enMod.catalog["common.actions.cancel"]).toBe("Cancel");
     const pseudoMod = await defaultCatalogLoader("en-XA");
     expect(typeof pseudoMod.catalog["common.actions.cancel"]).toBe("string");
+    expect(pseudoMod.catalog["common.items.count"]).toMatchObject({
+      one: expect.stringMatching(/^\[.*\{count\}.*\]$/),
+      other: expect.stringMatching(/^\[.*\{count\}.*\]$/),
+    });
 
     const initResult = await initI18n();
     expect(initResult.ok).toBe(true);
@@ -240,7 +241,6 @@ describe("i18n SolidJS runtime", () => {
     expect(t("common.actions.cancel")).toBe("Cancel");
     expect(localePreference()).toBe("system");
     expect(i18nStatus()).toBe("ready");
-    expect(i18nError()).toBeNull();
 
     const switched = await setLocale("ja");
     expect(switched.ok).toBe(true);

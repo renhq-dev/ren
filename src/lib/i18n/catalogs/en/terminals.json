@@ -26,7 +26,6 @@
   "terminals.canvas.hintDefault": "Press Control+Shift+Escape or F6 to leave the terminal, or Control+backtick to close.",
   "terminals.canvas.hintEscapeCloses": "Press Control+Shift+Escape or F6 to leave the terminal, or Escape to close.",
   "terminals.canvas.processExited": "Process exited",
-  "terminals.canvas.reconnecting": "Reconnecting…",
   "terminals.close": "Close terminals",
   "terminals.empty.chooseTitle": "Choose a terminal",
   "terminals.empty.list": "No terminals",

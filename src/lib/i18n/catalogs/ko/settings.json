@@ -198,7 +198,6 @@
   "settings.harnesses.placement.notInstalled": "설치되지 않음",
   "settings.harnesses.placement.unavailable": "사용 불가",
   "settings.harnesses.refreshAria": "하네스 새로고침",
-  "settings.harnesses.refreshing": "하네스 새로고침 중",
   "settings.harnesses.runDiagnosticFailed": "진단을 실행할 수 없습니다. {error}",
   "settings.harnesses.searchAria": "하네스 검색",
   "settings.harnesses.searchPlaceholder": "하네스 검색…",

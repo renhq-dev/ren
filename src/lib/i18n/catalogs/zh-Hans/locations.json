@@ -140,7 +140,6 @@
   "locations.setup.failedCommandDetail": "运行 {command} 时停止。",
   "locations.setup.failedDetail": "工作树初始化未能完成。",
   "locations.setup.failedTitle": "工作树初始化失败",
-  "locations.setup.runAction": "运行初始化",
   "locations.setup.runningTitle": "正在初始化工作树…",
   "locations.worktree.choice.pr": "PR #{number}",
   "locations.worktree.error.branchRequired": "请选择要检出的分支。",

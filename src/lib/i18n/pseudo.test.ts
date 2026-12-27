@@ -12,7 +12,6 @@ import {
 import {
   createPseudoCatalogPlugin,
   pseudoLocalizePlain,
-  pseudoLocalizePlural,
   pseudoLocalizeRich,
 } from "../../../scripts/i18n/pseudo.mjs";
 import { SUPPORTED_LOCALES } from "./locales.ts";
@@ -111,15 +110,6 @@ describe("en-XA pseudo-locale and catalog validator", () => {
     expect(rich).toContain("</docs>");
     expect(rich).toContain("{topic}");
     expect(rich).not.toContain("<dööçš>");
-
-    const plural: Record<string, string> = pseudoLocalizePlural({
-      one: "{count} item",
-      other: "{count} items",
-    });
-    expect(plural.one).toContain("{count}");
-    expect(plural.other).toContain("{count}");
-    expect(plural.one?.startsWith("[")).toBe(true);
-    expect(plural.other?.endsWith("]")).toBe(true);
   });
 
   it("rejects missing CLDR plural categories, forbidden markup, placeholder type drift, and locale drift", () => {

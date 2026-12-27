@@ -24,6 +24,5 @@
     "rich": true,
     "message": "打开<docs>ren 文档</docs>。"
   },
-  "settings.language.title": "语言",
-  "settings.language.followSystem": "跟随系统"
+  "settings.language.title": "语言"
 }

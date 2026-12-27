@@ -17,7 +17,6 @@
   "terminals.canvas.hintDefault": "Appuyez sur Contrôle+Maj+Échap ou F6 pour quitter le terminal, ou sur Contrôle+accent grave pour fermer.",
   "terminals.canvas.hintEscapeCloses": "Appuyez sur Contrôle+Maj+Échap ou F6 pour quitter le terminal, ou sur Échap pour fermer.",
   "terminals.canvas.processExited": "Processus terminé",
-  "terminals.canvas.reconnecting": "Reconnexion…",
   "terminals.close": "Fermer les terminaux",
   "terminals.empty.chooseTitle": "Choisir un terminal",
   "terminals.empty.list": "Aucun terminal",

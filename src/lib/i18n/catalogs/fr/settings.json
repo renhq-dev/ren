@@ -202,7 +202,6 @@
   "settings.harnesses.placement.notInstalled": "Non installé",
   "settings.harnesses.placement.unavailable": "Indisponible",
   "settings.harnesses.refreshAria": "Actualiser les harnesses",
-  "settings.harnesses.refreshing": "Actualisation des harnesses",
   "settings.harnesses.runDiagnosticFailed": "Impossible d’exécuter le diagnostic. {error}",
   "settings.harnesses.searchAria": "Rechercher des harnesses",
   "settings.harnesses.searchPlaceholder": "Rechercher des harnesses…",

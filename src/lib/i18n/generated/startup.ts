@@ -6,7 +6,6 @@ export const STARTUP_CATALOGS: Readonly<
 > = {
   en: {
     "startup.catalogLoadFailed": "Couldn't load language pack.",
-    "startup.connectionFailed": "Couldn't connect to ren server.",
     "startup.copied": "Copied",
     "startup.copy": "Copy",
     "startup.copyFailed": "Couldn't copy. Select the text and copy it manually.",
@@ -18,7 +17,6 @@ export const STARTUP_CATALOGS: Readonly<
   },
   ja: {
     "startup.catalogLoadFailed": "言語パックを読み込めませんでした。",
-    "startup.connectionFailed": "ren server に接続できませんでした。",
     "startup.copied": "コピーしました",
     "startup.copy": "コピー",
     "startup.copyFailed": "コピーできませんでした。テキストを選択して手動でコピーしてください。",
@@ -30,7 +28,6 @@ export const STARTUP_CATALOGS: Readonly<
   },
   es: {
     "startup.catalogLoadFailed": "No se pudo cargar el paquete de idioma.",
-    "startup.connectionFailed": "No se pudo conectar con ren server.",
     "startup.copied": "Copiado",
     "startup.copy": "Copiar",
     "startup.copyFailed": "No se pudo copiar. Selecciona el texto y cópialo manualmente.",
@@ -42,7 +39,6 @@ export const STARTUP_CATALOGS: Readonly<
   },
   "zh-Hans": {
     "startup.catalogLoadFailed": "无法加载语言包。",
-    "startup.connectionFailed": "无法连接到 ren server。",
     "startup.copied": "已复制",
     "startup.copy": "复制",
     "startup.copyFailed": "无法复制。请选择文本并手动复制。",
@@ -54,7 +50,6 @@ export const STARTUP_CATALOGS: Readonly<
   },
   "zh-Hant": {
     "startup.catalogLoadFailed": "無法載入語言套件。",
-    "startup.connectionFailed": "無法連線至 ren server。",
     "startup.copied": "已複製",
     "startup.copy": "複製",
     "startup.copyFailed": "無法複製。請選取文字並手動複製。",
@@ -66,7 +61,6 @@ export const STARTUP_CATALOGS: Readonly<
   },
   ko: {
     "startup.catalogLoadFailed": "언어 팩을 불러오지 못했습니다.",
-    "startup.connectionFailed": "ren server에 연결하지 못했습니다.",
     "startup.copied": "복사됨",
     "startup.copy": "복사",
     "startup.copyFailed": "복사할 수 없습니다. 텍스트를 선택해 직접 복사하세요.",
@@ -78,7 +72,6 @@ export const STARTUP_CATALOGS: Readonly<
   },
   de: {
     "startup.catalogLoadFailed": "Sprachpaket konnte nicht geladen werden.",
-    "startup.connectionFailed": "Verbindung zu ren server konnte nicht hergestellt werden.",
     "startup.copied": "Kopiert",
     "startup.copy": "Kopieren",
     "startup.copyFailed": "Kopieren nicht möglich. Markiere den Text und kopiere ihn manuell.",
@@ -90,7 +83,6 @@ export const STARTUP_CATALOGS: Readonly<
   },
   fr: {
     "startup.catalogLoadFailed": "Impossible de charger le pack de langue.",
-    "startup.connectionFailed": "Impossible de se connecter à ren server.",
     "startup.copied": "Copié",
     "startup.copy": "Copier",
     "startup.copyFailed": "Copie impossible. Sélectionnez le texte et copiez-le manuellement.",
@@ -102,7 +94,6 @@ export const STARTUP_CATALOGS: Readonly<
   },
   "pt-BR": {
     "startup.catalogLoadFailed": "Não foi possível carregar o pacote de idioma.",
-    "startup.connectionFailed": "Não foi possível conectar ao ren server.",
     "startup.copied": "Copiado",
     "startup.copy": "Copiar",
     "startup.copyFailed": "Não foi possível copiar. Selecione o texto e copie manualmente.",

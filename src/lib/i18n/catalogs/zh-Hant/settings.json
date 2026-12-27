@@ -198,7 +198,6 @@
   "settings.harnesses.placement.notInstalled": "未安裝",
   "settings.harnesses.placement.unavailable": "無法使用",
   "settings.harnesses.refreshAria": "重新整理執行器",
-  "settings.harnesses.refreshing": "正在重新整理執行器",
   "settings.harnesses.runDiagnosticFailed": "無法執行診斷。{error}",
   "settings.harnesses.searchAria": "搜尋執行器",
   "settings.harnesses.searchPlaceholder": "搜尋執行器…",

@@ -15,7 +15,6 @@ import {
   resolveLocale,
   type LanguagePreference,
   type Locale,
-  type LocaleResolutionSource,
   type ResolvedLocale,
   type RuntimeLocale,
 } from "./locales.ts";
@@ -62,8 +61,6 @@ export interface I18nRuntime {
   readonly preference: Accessor<LanguagePreference>;
   readonly pendingPreference: Accessor<LanguagePreference | null>;
   readonly status: Accessor<I18nLoadStatus>;
-  readonly error: Accessor<string | null>;
-  readonly source: Accessor<LocaleResolutionSource>;
   readonly resolveInitialLocale: () => ResolvedLocale;
   readonly init: () => Promise<I18nSwitchResult>;
   readonly setLocale: (locale: RuntimeLocale, formatLocale?: string) => Promise<I18nSwitchResult>;
@@ -171,22 +168,18 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
   const [status, setStatus] = createSignal<I18nLoadStatus>(
     options.initialCatalog ? "ready" : "idle",
   );
-  const [error, setError] = createSignal<string | null>(null);
-  const [source, setSource] = createSignal<LocaleResolutionSource>("default");
 
   let loadSeq = 0;
 
   async function commitLocale(
     targetLocale: RuntimeLocale,
     targetFormatLocale: string,
-    nextSource: LocaleResolutionSource,
     nextPreference?: LanguagePreference,
     persistPreference = false,
   ): Promise<I18nSwitchResult> {
     const seq = ++loadSeq;
     setPendingPreference(nextPreference ?? null);
     setStatus("loading");
-    setError(null);
 
     try {
       let catalog = catalogCache.get(targetLocale);
@@ -219,7 +212,6 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
       });
 
       setTranslator(nextTranslator);
-      setSource(nextSource);
       if (nextPreference !== undefined) {
         setPreference(nextPreference);
         if (persistPreference) {
@@ -229,7 +221,6 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
       setPendingPreference(null);
       applyHtmlLang(doc, targetLocale);
       setStatus("ready");
-      setError(null);
       return { ok: true, locale: targetLocale, formatLocale: targetFormatLocale };
     } catch {
       if (seq !== loadSeq) {
@@ -239,7 +230,6 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
       const message = startupText(currentLocale, "startup.catalogLoadFailed");
       setPendingPreference(null);
       setStatus("error");
-      setError(message);
       applyHtmlLang(doc, currentLocale);
       return { ok: false, stale: false, error: message };
     }
@@ -266,7 +256,7 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
     const stored = readStorage();
     const pref = parseLanguagePreference(stored, enabledLocales) ?? "system";
     const resolved = resolveFromEnvironment(stored);
-    return commitLocale(resolved.locale, resolved.formatLocale, resolved.source, pref, false);
+    return commitLocale(resolved.locale, resolved.formatLocale, pref);
   }
 
   function failImmediate(): I18nSwitchResult {
@@ -275,7 +265,6 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
     const message = startupText(currentLocale, "startup.catalogLoadFailed");
     setPendingPreference(null);
     setStatus("error");
-    setError(message);
     applyHtmlLang(doc, currentLocale);
     return { ok: false, stale: false, error: message };
   }
@@ -286,16 +275,16 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
   ): Promise<I18nSwitchResult> {
     if (!isRuntimeLocale(locale)) return failImmediate();
     const resolvedFormat = formatLocale ?? (locale === PSEUDO_LOCALE ? "en" : locale);
-    return commitLocale(locale, resolvedFormat, "query");
+    return commitLocale(locale, resolvedFormat);
   }
 
   async function setLanguagePreference(nextPref: LanguagePreference): Promise<I18nSwitchResult> {
     if (nextPref === "system") {
       const resolved = resolveFromEnvironment("system");
-      return commitLocale(resolved.locale, resolved.formatLocale, resolved.source, "system", true);
+      return commitLocale(resolved.locale, resolved.formatLocale, "system", true);
     }
     if (!enabledLocales.includes(nextPref)) return failImmediate();
-    return commitLocale(nextPref, nextPref, "storage", nextPref, true);
+    return commitLocale(nextPref, nextPref, nextPref, true);
   }
 
   function translate<K extends PlainMessageKey>(key: K, ...args: PlainTranslateArgs<K>): string {
@@ -308,8 +297,6 @@ export function createI18nRuntime(options: I18nRuntimeOptions = {}): I18nRuntime
     preference,
     pendingPreference,
     status,
-    error,
-    source,
     resolveInitialLocale,
     init,
     setLocale,
@@ -328,7 +315,6 @@ export const t = defaultRuntime.t;
 export const localePreference = defaultRuntime.preference;
 export const pendingLocalePreference = defaultRuntime.pendingPreference;
 export const i18nStatus = defaultRuntime.status;
-export const i18nError = defaultRuntime.error;
 export const resolveInitialLocale = defaultRuntime.resolveInitialLocale;
 export const initI18n = defaultRuntime.init;
 export const setLocale = defaultRuntime.setLocale;

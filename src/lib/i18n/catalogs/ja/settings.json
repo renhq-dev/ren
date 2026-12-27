@@ -198,7 +198,6 @@
   "settings.harnesses.placement.notInstalled": "未インストール",
   "settings.harnesses.placement.unavailable": "利用不可",
   "settings.harnesses.refreshAria": "ハーネスを更新",
-  "settings.harnesses.refreshing": "ハーネスを更新中",
   "settings.harnesses.runDiagnosticFailed": "診断を実行できませんでした。{error}",
   "settings.harnesses.searchAria": "ハーネスを検索",
   "settings.harnesses.searchPlaceholder": "ハーネスを検索…",

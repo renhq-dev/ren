@@ -337,7 +337,6 @@
   "composer.location.existingWorktrees": "Existing worktrees",
   "composer.location.formLoadError": "Couldn't load the form",
   "composer.location.fromBranchOrPr": "From branch or PR…",
-  "composer.location.host": "Host",
   "composer.location.hostDetail": {
     "message": "{label} · {detail}",
     "description": "Picker heading or action with host context, or host name with its status",

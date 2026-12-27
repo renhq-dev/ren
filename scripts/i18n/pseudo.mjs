@@ -182,14 +182,6 @@ export function pseudoLocalizeRich(template) {
   return `[${body}${expansionPadding(totalTranslatable, totalAdded)}]`;
 }
 
-export function pseudoLocalizePlural(plural) {
-  const result = {};
-  for (const [category, branch] of Object.entries(plural)) {
-    result[category] = pseudoLocalizePlain(branch);
-  }
-  return result;
-}
-
 function buildPseudoCatalogFromEnJson(rootDir) {
   const enDir = path.join(rootDir, "src/lib/i18n/catalogs/en");
   const files = readdirSync(enDir, { withFileTypes: true })

@@ -17,7 +17,6 @@
   "terminals.canvas.hintDefault": "按下 Control+Shift+Escape 或 F6 離開終端機，或按 Control+反引號關閉。",
   "terminals.canvas.hintEscapeCloses": "按下 Control+Shift+Escape 或 F6 離開終端機，或按 Escape 關閉。",
   "terminals.canvas.processExited": "處理程序已結束",
-  "terminals.canvas.reconnecting": "正在重新連線…",
   "terminals.close": "關閉終端機",
   "terminals.empty.chooseTitle": "選擇終端機",
   "terminals.empty.list": "沒有終端機",

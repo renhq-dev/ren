@@ -198,7 +198,6 @@
   "settings.harnesses.placement.notInstalled": "未安装",
   "settings.harnesses.placement.unavailable": "不可用",
   "settings.harnesses.refreshAria": "刷新运行器",
-  "settings.harnesses.refreshing": "正在刷新运行器",
   "settings.harnesses.runDiagnosticFailed": "无法运行诊断。{error}",
   "settings.harnesses.searchAria": "搜索运行器",
   "settings.harnesses.searchPlaceholder": "搜索运行器…",

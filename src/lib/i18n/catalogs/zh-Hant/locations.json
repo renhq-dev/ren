@@ -140,7 +140,6 @@
   "locations.setup.failedCommandDetail": "執行 {command} 時中止。",
   "locations.setup.failedDetail": "無法完成工作樹設定。",
   "locations.setup.failedTitle": "工作樹設定失敗",
-  "locations.setup.runAction": "執行設定",
   "locations.setup.runningTitle": "正在設定工作樹…",
   "locations.worktree.choice.pr": "PR #{number}",
   "locations.worktree.error.branchRequired": "請選擇要簽出的分支。",

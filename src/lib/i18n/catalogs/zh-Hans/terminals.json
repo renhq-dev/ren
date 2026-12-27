@@ -17,7 +17,6 @@
   "terminals.canvas.hintDefault": "按 Control+Shift+Escape 或 F6 离开终端，或按 Control+反引号关闭。",
   "terminals.canvas.hintEscapeCloses": "按 Control+Shift+Escape 或 F6 离开终端，或按 Escape 关闭。",
   "terminals.canvas.processExited": "进程已退出",
-  "terminals.canvas.reconnecting": "正在重新连接…",
   "terminals.close": "关闭终端",
   "terminals.empty.chooseTitle": "选择一个终端",
   "terminals.empty.list": "没有终端",

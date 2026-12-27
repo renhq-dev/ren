@@ -17,7 +17,6 @@
   "terminals.canvas.hintDefault": "ターミナルから抜けるには Control+Shift+Escape または F6、閉じるには Control+バッククォートを押します。",
   "terminals.canvas.hintEscapeCloses": "ターミナルから抜けるには Control+Shift+Escape または F6、閉じるには Escape を押します。",
   "terminals.canvas.processExited": "プロセスが終了しました",
-  "terminals.canvas.reconnecting": "再接続中…",
   "terminals.close": "ターミナルを閉じる",
   "terminals.empty.chooseTitle": "ターミナルを選択",
   "terminals.empty.list": "ターミナルなし",

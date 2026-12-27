@@ -24,6 +24,5 @@
     "rich": true,
     "message": "<docs>renドキュメント</docs>を開く。"
   },
-  "settings.language.title": "言語",
-  "settings.language.followSystem": "システムに従う"
+  "settings.language.title": "言語"
 }

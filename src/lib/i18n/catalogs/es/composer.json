@@ -81,7 +81,6 @@
   "composer.location.existingWorktrees": "Worktrees existentes",
   "composer.location.formLoadError": "No se pudo cargar el formulario",
   "composer.location.fromBranchOrPr": "Desde rama o PR…",
-  "composer.location.host": "Host",
   "composer.location.hostDetail": "{label} · {detail}",
   "composer.location.hostValue": "Host: {host}",
   "composer.location.loadingForm": "Cargando formulario",

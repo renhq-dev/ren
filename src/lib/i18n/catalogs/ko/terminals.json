@@ -17,7 +17,6 @@
   "terminals.canvas.hintDefault": "터미널에서 나가려면 Control+Shift+Escape 또는 F6, 닫으려면 Control+백틱을 누르세요.",
   "terminals.canvas.hintEscapeCloses": "터미널에서 나가려면 Control+Shift+Escape 또는 F6, 닫으려면 Escape를 누르세요.",
   "terminals.canvas.processExited": "프로세스가 종료됨",
-  "terminals.canvas.reconnecting": "다시 연결 중…",
   "terminals.close": "터미널 닫기",
   "terminals.empty.chooseTitle": "터미널 선택",
   "terminals.empty.list": "터미널 없음",

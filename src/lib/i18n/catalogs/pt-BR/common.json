@@ -28,6 +28,5 @@
     "rich": true,
     "message": "Abrir a <docs>documentação do ren</docs>."
   },
-  "settings.language.title": "Idioma",
-  "settings.language.followSystem": "Seguir o sistema"
+  "settings.language.title": "Idioma"
 }
