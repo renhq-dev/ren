@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AgentTimelineItem } from "../../agent/agent-sdk-types.js";
 import { createHostResolver, type HostOperations } from "../../agent/host-operations/index.js";
 
@@ -81,7 +81,7 @@ function createFakeRemoteResolver(rows: readonly FakeTimelineRow[]) {
     callerPolicy: { assertMutableLabels: () => {} },
   });
 
-  return resolver;
+  return { resolver, fetchTimeline: vi.spyOn(fakeClient, "fetchAgentTimeline") };
 }
 
 function parseResult(response: { structuredContent?: unknown }) {
@@ -110,7 +110,7 @@ describe("remote get_agent_activity pagination", () => {
         item: { type: "notification", level: "info", message: "trailing status" },
       },
     ];
-    const resolver = createFakeRemoteResolver(rows);
+    const { resolver } = createFakeRemoteResolver(rows);
     const res = await resolver.use("srv_remote", (host) =>
       host.getActivity({ agentId: "ag-1", limit: 1 }, {}),
     );
@@ -118,6 +118,60 @@ describe("remote get_agent_activity pagination", () => {
     expect(data.firstSeq).toBe(1);
     expect(data.lastSeq).toBe(1);
     expect(data.content).toContain("[seq 1] [User] Latest real prompt");
+  });
+
+  it("pages forward between exclusive bounds and stops on the page crossing beforeSeq", async () => {
+    const rows = Array.from({ length: 110 }, (_, index): FakeTimelineRow => {
+      const seq = index + 1;
+      return {
+        seqStart: seq,
+        seqEnd: seq === 1 ? 2 : seq,
+        timestamp: "2026-12-24T00:00:00.000Z",
+        item:
+          seq === 1 || (seq >= 51 && seq <= 53)
+            ? { type: "user_message", text: `message-${seq}` }
+            : { type: "notification", level: "info", message: "ping" },
+      };
+    });
+    const { resolver, fetchTimeline } = createFakeRemoteResolver(rows);
+    const res = await resolver.use("srv_remote", (host) =>
+      host.getActivity({ agentId: "ag-1", afterSeq: 1, beforeSeq: 53, limit: 3 }, {}),
+    );
+    expect(parseResult(res)).toMatchObject({
+      firstSeq: 51,
+      lastSeq: 52,
+      hasOlder: true,
+      hasNewer: true,
+    });
+    expect(fetchTimeline.mock.calls.map(([, options]) => options)).toEqual([
+      { direction: "tail", limit: 1 },
+      { direction: "after", cursor: { epoch: "epoch-1", seq: 1 }, limit: 50 },
+      { direction: "after", cursor: { epoch: "epoch-1", seq: 50 }, limit: 50 },
+    ]);
+  });
+
+  it.each(["after", "before"] as const)("stops when the %s cursor stalls", async (direction) => {
+    const { resolver, fetchTimeline } = createFakeRemoteResolver([]);
+    const cursor = { epoch: "epoch-1", seq: 5 };
+    fetchTimeline.mockResolvedValue({
+      epoch: cursor.epoch,
+      window: { minSeq: 1, maxSeq: 10, nextSeq: 11 },
+      entries: [],
+      startCursor: cursor,
+      endCursor: cursor,
+      hasOlder: true,
+      hasNewer: true,
+    });
+    const bounds = direction === "after" ? { afterSeq: 5 } : { beforeSeq: 5 };
+    const res = await resolver.use("srv_remote", (host) =>
+      host.getActivity({ agentId: "ag-1", ...bounds, limit: 1 }, {}),
+    );
+    expect(fetchTimeline).toHaveBeenCalledTimes(2);
+    expect(fetchTimeline).toHaveBeenLastCalledWith("ag-1", { direction, cursor, limit: 50 });
+    expect(parseResult(res)).toMatchObject({
+      firstSeq: direction === "before" ? 5 : null,
+      lastSeq: direction === "after" ? 5 : null,
+    });
   });
 
   it("advances past long runs of non-renderable notifications in both directions without stalling", async () => {
@@ -144,7 +198,7 @@ describe("remote get_agent_activity pagination", () => {
       item: { type: "assistant_message", text: "End message" },
     });
 
-    const resolver = createFakeRemoteResolver(rows);
+    const { resolver } = createFakeRemoteResolver(rows);
 
     const fwd1 = parseResult(
       await resolver.use("srv_remote", (host) =>

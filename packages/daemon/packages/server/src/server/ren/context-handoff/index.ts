@@ -1,5 +1,5 @@
 export {
-  isRenderableActivityItem,
+  fetchRemoteAgentActivity,
   summarizeAgentActivityRange,
   type ActivityRangeRow,
   type ActivityRangeSummary,
