@@ -1,4 +1,6 @@
-import { createEffect } from "solid-js";
+import { createEffect, useContext } from "solid-js";
+import { hostIdFromKey, PrimaryHostContext } from "../daemon/hostRef";
+import { rebaseThreadLinksForHost } from "../daemon/threadLinks";
 import { isUnsupportedDaemonRequest, type RenDaemonClient } from "../daemon/client";
 import type { TimelineItem } from "../timeline/timeline";
 import { isImeComposing } from "../interaction/inputGuards";
@@ -145,15 +147,16 @@ export function createPromptRecall<T extends RecallEntry>(
 }
 
 export function collectSentPrompts(
-  items: readonly Pick<TimelineItem, "type" | "text" | "messageId">[],
+  items: readonly Pick<TimelineItem, "type" | "text" | "messageId" | "seqStart">[],
+  restore: (wire: string) => string = (wire) => wire,
 ): string[] {
   const prompts: string[] = [];
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i];
     if (item?.type !== "user_message" || isPrWakeMessage(item)) continue;
-    const text = item.text;
-    if (!text?.trim() || text === prompts.at(-1)) continue;
-    prompts.push(text);
+    if (!item.text?.trim()) continue;
+    const text = item.seqStart === undefined ? item.text : restore(item.text);
+    if (text !== prompts.at(-1)) prompts.push(text);
   }
   return prompts;
 }
@@ -191,13 +194,17 @@ export type ReadSentPrompts = (
 export function createPromptHistory(
   source: (threadId: string) => PromptSource | null,
 ): ReadSentPrompts {
+  const primaryHostId = useContext(PrimaryHostContext);
   const cache = new Map<string, PromptCache>();
   const unavailable = new WeakMap<PromptClient, string>();
 
   return (threadId, index) => {
     const local = source(threadId);
     if (!local) return null;
-    const prompts = collectSentPrompts(local.items);
+    const host = hostIdFromKey(threadId);
+    const restore = (wire: string) =>
+      host ? rebaseThreadLinksForHost(wire, host, primaryHostId()) : wire;
+    const prompts = collectSentPrompts(local.items, restore);
     const { client, connection, beforeSeq, epoch, version } = local;
     if (!client || beforeSeq === null || !epoch || unavailable.get(client) === connection) {
       return { prompts, pending: null };
@@ -218,7 +225,9 @@ export function createPromptHistory(
     }
 
     for (const row of entry.older) {
-      if (row.seqStart < beforeSeq && row.text !== prompts.at(-1)) prompts.push(row.text);
+      if (row.seqStart >= beforeSeq) continue;
+      const text = restore(row.text);
+      if (text !== prompts.at(-1)) prompts.push(text);
     }
 
     const cursor = entry.beforeSeq === null ? null : Math.min(beforeSeq, entry.beforeSeq);

@@ -1,4 +1,6 @@
 import { DaemonRpcError } from "@ren/client/internal/daemon-client";
+import { createComponent } from "solid-js";
+import { PrimaryHostContext } from "../daemon/hostRef";
 import { describe, expect, it, vi } from "vitest";
 import {
   collectSentPrompts,
@@ -130,6 +132,30 @@ describe("prompt history", () => {
     beforeSeq: 10,
     connection: "1:0",
     client: { fetchAgentPrompts: vi.fn() },
+  });
+
+  it("projects confirmed and paged remote prompts into the draft frame, keeping optimistic IDs", async () => {
+    const source = local();
+    const wire = "[@Home](thread://srv_mac:a) [@Peer](thread://b)";
+    const draft = "[@Home](thread://a) [@Peer](thread://srv_mini:b)";
+    source.items[0]!.text = wire;
+    source.client.fetchAgentPrompts.mockResolvedValueOnce({
+      epoch: "ep",
+      prompts: [{ seqStart: 9, text: `older ${wire}` }],
+      hasOlder: false,
+      nextBeforeSeq: null,
+    });
+    const pending = { key: "sending", type: "user_message", text: `next ${draft}` };
+    let read!: ReturnType<typeof createPromptHistory>;
+    createComponent(PrimaryHostContext.Provider, {
+      value: () => "srv_mac",
+      get children() {
+        read = createPromptHistory(() => ({ ...source, items: [...source.items, pending] }));
+        return null;
+      },
+    });
+    expect(await read("srv_mini:thread", 2)?.pending).toBe(true);
+    expect(read("srv_mini:thread", 2)?.prompts).toEqual([`next ${draft}`, draft, `older ${draft}`]);
   });
 
   it("prefetches once and walks filtered pages across the local seam without shifting indices", async () => {
