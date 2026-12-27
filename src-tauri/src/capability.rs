@@ -69,8 +69,12 @@ pub fn grant_server<R: Runtime>(app: &AppHandle<R>, server: &Url) -> Result<(), 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proc_macro2::{TokenStream, TokenTree};
     use std::collections::{BTreeMap, BTreeSet};
     use std::path::{Path, PathBuf};
+    use syn::ext::IdentExt;
+    use syn::visit::{self, Visit};
+    use syn::{Attribute, Stmt, parse_quote};
     use tauri::ipc::RuntimeCapability;
     use tauri::utils::acl::capability::{CapabilityFile, PermissionEntry};
     use tauri::utils::url::UrlPattern;
@@ -453,193 +457,159 @@ mod tests {
             .any(|word| word == "unsafe")
     }
 
-    fn strip_comments_and_strings(source: &str) -> String {
-        let bytes = source.as_bytes();
-        let is_id = |ch: u8| ch.is_ascii_alphanumeric() || ch == b'_';
-        let (mut out, mut i) = (String::with_capacity(source.len()), 0);
-        while i < bytes.len() {
-            let raw = (i == 0 || !is_id(bytes[i - 1]))
-                && (bytes[i] == b'r'
-                    || matches!(bytes[i], b'b' | b'c') && bytes.get(i + 1) == Some(&b'r'));
-            if raw {
-                let start = i + 1 + usize::from(bytes[i] != b'r');
-                let hashes = bytes[start..].iter().take_while(|&&ch| ch == b'#').count();
-                if bytes.get(start + hashes) == Some(&b'"') {
-                    let end = format!("\"{}", "#".repeat(hashes));
-                    out.push_str("\"\"");
-                    i = source[start + hashes + 1..]
-                        .find(&end)
-                        .map_or(bytes.len(), |off| start + hashes + 1 + off + end.len());
-                    continue;
-                }
-            }
-            if bytes[i] == b'\'' {
-                if bytes.get(i + 1) == Some(&b'\\')
-                    && let Some(off) = source.get(i + 3..).and_then(|rest| rest.find('\''))
-                    && !source[i + 3..i + 3 + off].contains('\n')
-                {
-                    out.push_str("''");
-                    i += 4 + off;
-                    continue;
-                }
-                if let Some(ch) = source[i + 1..].chars().next()
-                    && bytes.get(i + 1 + ch.len_utf8()) == Some(&b'\'')
-                {
-                    out.push_str("''");
-                    i += 2 + ch.len_utf8();
-                    continue;
-                }
-            }
-            if bytes[i] == b'"' {
-                out.push_str("\"\"");
-                i += 1;
-                while i < bytes.len() && bytes[i] != b'"' {
-                    i += 1 + usize::from(bytes[i] == b'\\' && i + 1 < bytes.len());
-                }
-                i = (i + 1).min(bytes.len());
-            } else if bytes[i..].starts_with(b"//") {
-                i += source[i..].find('\n').unwrap_or(bytes.len() - i);
-            } else if bytes[i..].starts_with(b"/*") {
-                let (mut pos, mut depth) = (i + 2, 1usize);
-                while pos < bytes.len() && depth > 0 {
-                    let open = bytes[pos..].starts_with(b"/*");
-                    let close = bytes[pos..].starts_with(b"*/");
-                    depth = depth + usize::from(open) - usize::from(close);
-                    pos += 1 + usize::from(open || close);
-                }
-                out.push(' ');
-                i = pos;
-            } else {
-                let ch = source[i..].chars().next().unwrap();
-                out.push(ch);
-                i += ch.len_utf8();
-            }
-        }
-        out
+    fn test_only(attrs: &[Attribute]) -> bool {
+        attrs.iter().any(|attr| {
+            attr.path().is_ident("cfg")
+                && attr.parse_args::<syn::Ident>().is_ok_and(|id| id == "test")
+        })
     }
 
-    fn skip_balanced(bytes: &[u8], start: usize, open: u8, close: u8) -> Option<usize> {
-        let mut depth = 0usize;
-        for (offset, &b) in bytes.get(start..)?.iter().enumerate() {
-            depth = if b == open {
-                depth + 1
-            } else if b == close {
-                depth.checked_sub(1)?
-            } else {
-                depth
-            };
-            if depth == 0 && b == close {
-                return Some(start + offset + 1);
-            }
-        }
-        None
+    fn command_attr(attr: &Attribute) -> bool {
+        let segments = &attr.path().segments;
+        segments.len() == 2
+            && segments[0].ident.unraw() == "tauri"
+            && segments[1].ident.unraw() == "command"
     }
 
-    fn skip_cfg_test_item(bytes: &[u8], mut i: usize) -> Result<usize, String> {
-        while i < bytes.len() {
-            match bytes[i] {
-                b'(' => i = skip_balanced(bytes, i, b'(', b')').ok_or("unterminated (")?,
-                b'[' => i = skip_balanced(bytes, i, b'[', b']').ok_or("unterminated [")?,
-                b'{' => {
-                    return skip_balanced(bytes, i, b'{', b'}')
-                        .ok_or_else(|| "unterminated cfg(test)".into());
+    fn contains_command(tokens: TokenStream) -> bool {
+        use TokenTree::{Group, Ident, Punct};
+        let tokens: Vec<_> = tokens.into_iter().collect();
+        tokens.windows(4).any(|window| {
+            matches!(window, [Ident(ns), Punct(a), Punct(b), Ident(name)]
+                if ns.unraw() == "tauri" && a.as_char() == ':' && b.as_char() == ':'
+                    && name.unraw() == "command")
+        }) || tokens
+            .iter()
+            .any(|token| matches!(token, Group(g) if contains_command(g.stream())))
+    }
+
+    #[derive(Default)]
+    struct Commands<'ast> {
+        functions: Vec<&'ast syn::ItemFn>,
+        unsupported: bool,
+    }
+
+    macro_rules! visit_unless_test {
+        ($($method:ident: $node:ident),* $(,)?) => {
+            $(fn $method(&mut self, node: &'ast syn::$node) {
+                if !test_only(&node.attrs) {
+                    visit::$method(self, node);
                 }
-                b';' | b',' => return Ok(i + 1),
-                b'}' | b')' | b']' => return Ok(i),
-                _ => i += 1,
-            }
+            })*
+        };
+    }
+
+    impl<'ast> Visit<'ast> for Commands<'ast> {
+        visit_unless_test! {
+            visit_file: File,
+            visit_item_const: ItemConst,
+            visit_item_enum: ItemEnum,
+            visit_item_extern_crate: ItemExternCrate,
+            visit_item_foreign_mod: ItemForeignMod,
+            visit_item_impl: ItemImpl,
+            visit_item_macro: ItemMacro,
+            visit_item_mod: ItemMod,
+            visit_item_static: ItemStatic,
+            visit_item_struct: ItemStruct,
+            visit_item_trait: ItemTrait,
+            visit_item_trait_alias: ItemTraitAlias,
+            visit_item_type: ItemType,
+            visit_item_union: ItemUnion,
+            visit_item_use: ItemUse,
+            visit_impl_item_const: ImplItemConst,
+            visit_impl_item_fn: ImplItemFn,
+            visit_impl_item_macro: ImplItemMacro,
+            visit_impl_item_type: ImplItemType,
+            visit_trait_item_const: TraitItemConst,
+            visit_trait_item_fn: TraitItemFn,
+            visit_trait_item_macro: TraitItemMacro,
+            visit_trait_item_type: TraitItemType,
+            visit_foreign_item_fn: ForeignItemFn,
+            visit_foreign_item_macro: ForeignItemMacro,
+            visit_foreign_item_static: ForeignItemStatic,
+            visit_foreign_item_type: ForeignItemType,
+            visit_field: Field,
+            visit_variant: Variant,
         }
-        Ok(i)
+
+        fn visit_item_fn(&mut self, function: &'ast syn::ItemFn) {
+            if test_only(&function.attrs) {
+                return;
+            }
+            for attr in &function.attrs {
+                if command_attr(attr)
+                    && matches!(attr.style, syn::AttrStyle::Outer)
+                    && matches!(
+                        &attr.meta,
+                        syn::Meta::Path(_)
+                            | syn::Meta::List(syn::MetaList {
+                                delimiter: syn::MacroDelimiter::Paren(_),
+                                ..
+                            })
+                    )
+                {
+                    self.functions.push(function);
+                    visit::visit_attribute(self, attr);
+                } else {
+                    self.visit_attribute(attr);
+                }
+            }
+            self.visit_visibility(&function.vis);
+            self.visit_signature(&function.sig);
+            self.visit_block(&function.block);
+        }
+
+        fn visit_attribute(&mut self, attr: &'ast Attribute) {
+            self.unsupported |= command_attr(attr);
+            visit::visit_attribute(self, attr);
+        }
+
+        fn visit_token_stream(&mut self, tokens: &'ast TokenStream) {
+            self.unsupported |= contains_command(tokens.clone());
+        }
+    }
+
+    fn authorizes_first(stmt: &Stmt) -> bool {
+        if let Stmt::Local(local) = stmt
+            && let syn::Pat::Ident(binding) = &local.pat
+        {
+            let name = &binding.ident;
+            let mutable = &binding.mutability;
+            return *stmt == parse_quote!(let #mutable #name = authorized_page(&webview)?;);
+        }
+        *stmt == parse_quote!(authorize(&webview)?;)
+            || *stmt == parse_quote!(authorized_page(&webview)?;)
     }
 
     fn verify_server_commands_authorize_first(
         sources: &BTreeMap<String, String>,
         permissions: &[&str],
     ) -> Result<(), String> {
-        let is_id = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
-        let mut by_cmd: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+        let required: BTreeSet<_> = permissions
+            .iter()
+            .filter_map(|p| p.strip_prefix("allow-"))
+            .map(|name| name.replace('-', "_"))
+            .collect();
+        let mut found = BTreeSet::new();
         for (file, source) in sources {
-            let cleaned = strip_comments_and_strings(source);
-            let bytes = cleaned.as_bytes();
-            let skip_ws = |p: usize| p + cleaned[p..].len() - cleaned[p..].trim_start().len();
-            let skip_attrs = |mut p: usize| -> Result<usize, String> {
-                while {
-                    p = skip_ws(p);
-                    bytes[p..].starts_with(b"#[")
-                } {
-                    p = skip_balanced(bytes, p + 1, b'[', b']').ok_or("unterminated attribute")?;
+            let ast = syn::parse_file(source).map_err(|err| format!("{file}: {err}"))?;
+            let mut commands = Commands::default();
+            commands.visit_file(&ast);
+            if commands.unsupported {
+                return Err(format!("{file}: unsupported tauri::command placement"));
+            }
+            for function in commands.functions {
+                let name = function.sig.ident.unraw().to_string();
+                if required.contains(&name) {
+                    if !function.block.stmts.first().is_some_and(authorizes_first) {
+                        return Err(format!("{file}: {name} must authorize first"));
+                    }
+                    found.insert(name);
                 }
-                Ok(p)
-            };
-            let mut i = 0;
-            while let Some(rel) = cleaned[i..].find("#[") {
-                i += rel;
-                let end =
-                    skip_balanced(bytes, i + 1, b'[', b']').ok_or("unterminated attribute")?;
-                let attr: String = cleaned[i + 2..end - 1].split_whitespace().collect();
-                i = end;
-                if attr == "cfg(test)" {
-                    i = skip_cfg_test_item(bytes, skip_attrs(i)?)?;
-                    continue;
-                }
-                if attr != "tauri::command" && !attr.starts_with("tauri::command(") {
-                    continue;
-                }
-                i = skip_attrs(i)?;
-                let fn_pos = (i..bytes.len().saturating_sub(2))
-                    .find(|&p| {
-                        (p == 0 || !is_id(bytes[p - 1]))
-                            && bytes[p..].starts_with(b"fn")
-                            && bytes[p + 2].is_ascii_whitespace()
-                    })
-                    .ok_or("missing fn after #[tauri::command]")?;
-                let ns = skip_ws(fn_pos + 2);
-                let nl = cleaned[ns..].bytes().take_while(|&b| is_id(b)).count();
-                if nl == 0 {
-                    return Err("empty fn name after #[tauri::command]".into());
-                }
-                let cmd = cleaned[ns..ns + nl].to_string();
-                i = skip_ws(ns + nl);
-                if bytes.get(i) == Some(&b'<') {
-                    i = skip_balanced(bytes, i, b'<', b'>')
-                        .ok_or(format!("bad generics: {cmd}"))?;
-                }
-                let lp = i + cleaned[i..].find('(').ok_or(format!("no params: {cmd}"))?;
-                i = skip_balanced(bytes, lp, b'(', b')').ok_or(format!("bad params: {cmd}"))?;
-                let s = skip_ws(i + cleaned[i..].find('{').ok_or(format!("no body: {cmd}"))? + 1);
-                let e = cleaned[s..]
-                    .find([';', '{', '}'])
-                    .map_or(bytes.len(), |d| s + d + usize::from(bytes[s + d] == b';'));
-                by_cmd
-                    .entry(cmd)
-                    .or_default()
-                    .push((file.clone(), cleaned[s..e].trim().to_string()));
-                i = e;
             }
         }
-        for kebab in permissions.iter().filter_map(|p| p.strip_prefix("allow-")) {
-            let cmd = kebab.replace('-', "_");
-            for (file, stmt) in by_cmd.get(&cmd).ok_or(format!("missing fn {cmd}"))? {
-                let compact: String = stmt.split_whitespace().collect();
-                let norm = stmt.split_whitespace().collect::<Vec<_>>().join(" ");
-                let auth_page = norm
-                    .strip_prefix("let ")
-                    .and_then(|r| r.strip_prefix("mut ").unwrap_or(r).split_once('='))
-                    .is_some_and(|(lhs, rhs)| {
-                        let l = lhs.trim();
-                        !l.is_empty()
-                            && l.bytes().all(is_id)
-                            && rhs.split_whitespace().collect::<String>()
-                                == "authorized_page(&webview)?;"
-                    });
-                if !matches!(
-                    compact.as_str(),
-                    "authorize(&webview)?;" | "authorized_page(&webview)?;"
-                ) && !auth_page
-                {
-                    return Err(format!("{file}: {cmd} pre-auth statement {stmt:?}"));
-                }
-            }
+        if let Some(name) = required.difference(&found).next() {
+            return Err(format!("missing fn {name}"));
         }
         Ok(())
     }
@@ -669,6 +639,39 @@ mod tests {
             "#[cfg(desktop)]\n#[tauri::command]\npub async fn leak<R: Runtime>(webview: Webview<R>) -> Result<(), String> { authorize(&webview)?; Ok(()) }\nenum E { #[cfg(test)] V(u32, u32), A }\n#[cfg(mobile)]\n#[tauri::command]\npub async fn leak<R: Runtime>(webview: Webview<R>) -> Result<(), String> { trace!(); authorize(&webview)?; Ok(()) }",
         ] {
             assert!(check(body, &["allow-leak"]).unwrap_err().contains("leak"));
+        }
+
+        let valid = "#[tauri::command] fn leak() { let mut p = authorized_page(&webview)?; }";
+        check(
+            r##"
+                #[cfg(test)] mod tests { #[tauri::command] fn leak() {} }
+                #[tauri::command] #[cfg(test)] fn leak() {}
+                struct S { #[cfg(test)] f: ty!(#[tauri::command]) }
+                enum E { #[cfg(test)] V(ty!(#[tauri::command])), A }
+                log!("#[tauri::command]");
+                mod nested { #[tauri::command] fn leak() { let mut p = authorized_page(&webview)?; } }
+            "##,
+            &["allow-leak"],
+        )
+        .unwrap();
+        assert!(check(&format!("#[cfg(test)] {valid}"), &["allow-leak"]).is_err());
+        assert!(check(&format!("{valid} fn broken( {{"), &["allow-leak"]).is_err());
+        for unsupported in [
+            "wrap!({ #[tauri::command] fn leak() {} });",
+            "#[cfg_attr(mobile, tauri::command)] fn leak() {}",
+            "#[tauri::command] struct Unexpected;",
+        ] {
+            assert!(check(&format!("{valid} {unsupported}"), &["allow-leak"]).is_err());
+        }
+        for stmt in [
+            "#[cfg(desktop)] authorize(&webview)?;",
+            "authorize(&mut webview)?;",
+            "authorize(&webview)?",
+            "let p = authorize(&webview)?;",
+            "let ref p = authorized_page(&webview)?;",
+        ] {
+            let source = format!("#[tauri::command] fn leak() {{ {stmt} }}");
+            assert!(check(&source, &["allow-leak"]).is_err(), "{stmt}");
         }
     }
 
