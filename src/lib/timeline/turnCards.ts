@@ -79,13 +79,7 @@ export function formatHarnessSwitchAriaLabel(
   });
 }
 
-type ZeroParamMessageKey =
-  | "threads.messageVerb.message"
-  | "threads.messageVerb.finished"
-  | "threads.messageVerb.errored"
-  | "threads.messageVerb.canceled"
-  | "threads.messageVerb.closed"
-  | "threads.messageVerb.needsInput";
+type ZeroParamMessageKey = Extract<PlainMessageKey, `threads.messageVerb.${string}`>;
 
 const THREAD_MESSAGE_VERB_KEYS: Readonly<Record<ThreadMessageEvent, ZeroParamMessageKey>> = {
   message: "threads.messageVerb.message",
@@ -153,11 +147,10 @@ export interface CardClickTarget {
   closest(selector: string): unknown;
 }
 
-export interface CardClickEventLike {
-  defaultPrevented: boolean;
-  detail: number;
-  clientX: number;
-  clientY: number;
+export interface CardClickEventLike extends Pick<
+  MouseEvent,
+  "defaultPrevented" | "detail" | "clientX" | "clientY"
+> {
   target: EventTarget | CardClickTarget | null;
 }
 

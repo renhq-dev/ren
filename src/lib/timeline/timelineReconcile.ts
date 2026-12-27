@@ -1,6 +1,7 @@
 import { isRecord } from "../records";
 import {
   isToolRunning,
+  type OptimisticTimelineEntry,
   type TimelineItem,
   type TimelineRetirement,
   type UserImageRef,
@@ -455,11 +456,6 @@ export function mergeTimelineTailPage(
     prev,
     olderPrefix.length === 0 ? incoming : [...olderPrefix, ...incoming],
   );
-}
-
-interface OptimisticTimelineEntry {
-  id: string;
-  item: TimelineItem;
 }
 
 export function isMessageEcho(

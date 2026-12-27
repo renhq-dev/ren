@@ -3,6 +3,7 @@ import {
   API_KEY_SWITCH_TYPE,
   FORK_ORIGIN_TYPE,
   isThreadMessageItem,
+  type TimelineCursor,
   type TimelineItem,
 } from "./timeline";
 
@@ -45,10 +46,7 @@ export function resolveBlockHarnessIds(
   return result;
 }
 
-export interface TimelineTurnFloor {
-  epoch: string;
-  seq: number;
-}
+export type TimelineTurnFloor = TimelineCursor;
 
 export interface TurnBoundary {
   floor?: TimelineTurnFloor | null;

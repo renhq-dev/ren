@@ -1,5 +1,6 @@
 import type { RenThreadHandle } from "../daemon/client";
-import type { TimelineItem, TimelineRetirement } from "./timeline";
+import type { BottomAnchor } from "../motion/scrollAnchor";
+import type { TimelineCursor, TimelineItem, TimelineRetirement } from "./timeline";
 import { sliceCachedTimelineTail } from "./timelinePaging";
 import { mergeTimelineItem } from "./timelineReconcile";
 import { isStepItem, type TimelineTurnFloor } from "./turns";
@@ -201,10 +202,8 @@ export type OlderPageState =
   | { kind: "loading" }
   | { kind: "error"; message: string };
 
-export interface PendingLiveEntry {
+export interface PendingLiveEntry extends TimelineCursor {
   item: TimelineItem;
-  epoch: string;
-  seq: number;
   allowAppend: boolean;
 }
 
@@ -237,7 +236,10 @@ export interface LoadRunState {
   recentLive: PendingLiveEntry[];
 }
 
-export interface TimelineSessionView {
+export interface TimelineSessionView extends Pick<
+  BottomAnchor,
+  "grace" | "stick" | "write" | "sync" | "follow" | "isStuck" | "holdOffset"
+> {
   measure: (items: readonly TimelineItem[], threadId: string) => Promise<void>;
   requestFrame: (run: () => void) => number;
   cancelFrame: (id: number) => void;
@@ -247,15 +249,8 @@ export interface TimelineSessionView {
     arrive: boolean,
     fromOpacity?: number,
   ) => void;
-  grace: (ms?: number) => void;
-  stick: () => void;
-  write: () => void;
   beforeWrite?: () => void;
-  sync: () => void;
-  follow: () => void;
-  isStuck: () => boolean;
-  holdOffset: (update: () => void) => void;
-  holdReadingAnchor?: (update: () => void) => void;
+  holdReadingAnchor?: BottomAnchor["holdReadingAnchor"];
   landLive?: (threadId: string, items: readonly TimelineItem[], snapshot?: boolean) => () => void;
   reset: () => void;
 }

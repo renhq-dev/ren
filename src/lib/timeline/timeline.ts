@@ -1,10 +1,13 @@
-import type { RenAgentQueueItem, RenAgentTimelineHandle } from "@ren/client";
+import type { RenAgentTimelineHandle, RenAgentTimelineRefetchOptions } from "@ren/client";
 import type {
   AgentTaskItem,
   AgentTimelineItem,
+  McpToolIdentity,
   ProviderSwitchTimelineItem,
   ToolCallTimelineItem,
+  UploadedImage,
 } from "@ren/protocol/agent-types";
+import type { AgentAttachment as SentAttachment } from "@ren/protocol/messages";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { isVideoPath } from "../links";
@@ -20,8 +23,15 @@ export interface ForkOrigin {
   totalTurns: number | null;
 }
 
+export interface OptimisticTimelineEntry {
+  id: string;
+  item: TimelineItem;
+}
+
 export interface TimelineOptimisticStore {
-  messagesFor: (threadId: string) => readonly { id?: string; item?: TimelineItem; state: string }[];
+  messagesFor: (
+    threadId: string,
+  ) => readonly (Partial<OptimisticTimelineEntry> & { state: string })[];
   sendingNowMaskFor?: (threadId: string) => ReadonlySet<string>;
   clearStarting: (threadId: string) => void;
   confirmPromotedItems?: (threadId: string, items: readonly TimelineItem[]) => void;
@@ -41,43 +51,32 @@ export function timelineAtBottom(state: TimelineBottomState): boolean {
   return state.ready && !state.failed && !state.recovering && !state.searching && state.atLatest;
 }
 
-export interface UserImageRef {
-  id: string;
-  path: string;
-  fileName?: string;
-  mimeType?: string;
-}
+export type UserImageRef = Pick<UploadedImage, "id" | "path"> &
+  Partial<Pick<UploadedImage, "fileName" | "mimeType">>;
 
 type UserFileKind = "video" | "file" | "text";
 
-type SentAttachment = NonNullable<RenAgentQueueItem["attachments"]>[number];
+type FileAttachment = Extract<SentAttachment, { type: "uploaded_file" }>;
 
-export interface UserFileRef {
-  id?: string;
-  path?: string;
-  fileName: string;
-  mimeType?: string;
-  size?: number;
+export interface UserFileRef
+  extends
+    Pick<FileAttachment, "fileName">,
+    Partial<Pick<FileAttachment, "id" | "path" | "mimeType" | "size">> {
   kind?: UserFileKind;
 }
 
-interface McpToolIdentity {
-  server: string;
-  tool: string;
-}
+export type NoticeLevel = Extract<AgentTimelineItem, { type: "notification" }>["level"];
 
-export type NoticeLevel = "info" | "warning" | "error";
+type HarnessSwitchContext = Pick<
+  ProviderSwitchTimelineItem["context"],
+  "includedItems" | "truncated"
+>;
 
-interface HarnessSwitchContext {
-  includedItems: number;
-  truncated: boolean;
-}
-
-export interface HarnessSwitch {
-  fromHarness: string;
-  toHarness: string;
-  fromModel: string | null;
-  toModel: string | null;
+export interface HarnessSwitch extends Required<
+  Pick<ProviderSwitchTimelineItem, "fromModel" | "toModel">
+> {
+  fromHarness: ProviderSwitchTimelineItem["fromProvider"];
+  toHarness: ProviderSwitchTimelineItem["toProvider"];
   context: HarnessSwitchContext | null;
 }
 
@@ -89,12 +88,11 @@ export type ThreadMessageEvent =
   | "closed"
   | "needs_input";
 
-export interface ThreadMessage {
+export interface ThreadMessage extends Pick<RawThreadMessage, "text"> {
   event: ThreadMessageEvent;
   senderId: string | null;
   senderTitle: string | null;
   senderServerId?: string;
-  text: string;
 }
 
 export interface TimelineItem {
@@ -126,28 +124,18 @@ export interface TimelineItem {
   forkOrigin?: ForkOrigin;
 }
 
-interface TimelineItemMeta {
-  epoch?: string | undefined;
-  seqStart?: number | undefined;
-  seqEnd?: number | undefined;
-  rejected?: boolean | undefined;
-}
+type TimelineItemMeta = {
+  [K in "epoch" | "seqStart" | "seqEnd" | "rejected"]?: TimelineItem[K] | undefined;
+};
 
-export interface TimelineCursor {
-  epoch: string;
-  seq: number;
-}
+export type TimelineCursor = NonNullable<FetchedPage["startCursor"]>;
+export type TimelineRetirement = NonNullable<FetchedPage["retirements"]>[number];
 
-export interface TimelineRetirement {
-  seq: number;
-  retireFromSeq: number;
-}
-
-export interface TimelinePageFetchOptions {
-  direction: "tail" | "before";
-  cursor?: TimelineCursor;
-  limit: number;
-  wholeTurns: boolean;
+export interface TimelinePageFetchOptions
+  extends
+    Pick<RenAgentTimelineRefetchOptions, "cursor">,
+    Required<Pick<RenAgentTimelineRefetchOptions, "limit" | "wholeTurns">> {
+  direction: Extract<RenAgentTimelineRefetchOptions["direction"], "tail" | "before">;
 }
 
 type FetchedPage = Awaited<ReturnType<RenAgentTimelineHandle["refetch"]>>;
@@ -178,8 +166,6 @@ const REFETCH_EVENT_TYPES = new Set([
 export function shouldRefetchOnEvent(eventType: string | undefined): boolean {
   return typeof eventType === "string" && REFETCH_EVENT_TYPES.has(eventType);
 }
-
-type FileAttachment = Extract<SentAttachment, { type: "uploaded_file" }>;
 
 function parseUploadedFile(att: FileAttachment): UserFileRef | null {
   const { id, path, size } = att;
@@ -359,7 +345,9 @@ export function formatThreadMessageText(
 }
 
 export function toThreadMessage(
-  sender: { id: string; title?: string | null | undefined; serverId?: string | undefined },
+  sender: Pick<RawThreadMessage["sender"], "id" | "serverId"> & {
+    title?: string | null | undefined;
+  },
   event: RawThreadMessage["event"],
   text: string,
   canceled = false,
