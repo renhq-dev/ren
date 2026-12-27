@@ -163,7 +163,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.line[data-kind="gap"]:first-child {
+.section[data-kind="diff"] > .line[data-kind="gap"]:first-child {
   border-top: 0;
 }
 
