@@ -30,11 +30,12 @@ interface Call {
 let dispose = () => {};
 afterEach(() => dispose());
 
-function setup() {
+function controlledClient() {
   const calls: Call[] = [];
   const pushes: ((entry: UsageReportEntry) => void)[] = [];
-  const client = {
-    listUsageReports: (_opts: unknown, onReport: (entry: UsageReportEntry) => void) =>
+  const restored = vi.fn<() => void>();
+  const listUsageReports = vi.fn(
+    (_opts: unknown, onReport: (entry: UsageReportEntry) => void) =>
       new Promise((resolve, reject) =>
         calls.push({
           onReport,
@@ -42,18 +43,39 @@ function setup() {
           reject,
         }),
       ),
-    subscribeUsageReportChanges: (listener: (entry: UsageReportEntry) => void) => {
+  );
+  const client = {
+    listUsageReports,
+    subscribeUsageReportChanges: (
+      listener: (entry: UsageReportEntry) => void,
+      restore?: () => void,
+    ) => {
+      if (restore) restored.mockImplementation(restore);
       pushes.push(listener);
       return () => {};
     },
   } as unknown as RenDaemonClient;
+  return { client, calls, pushes, listUsageReports, restored };
+}
+
+function setup(peer?: RenDaemonClient) {
+  const { client, calls, pushes } = controlledClient();
   return createRoot((d) => {
     dispose = d;
-    const [connState] = createSignal<DaemonConnState>("connected");
-    const store = createUsageStore({ getClient: () => client, clientEpoch: () => 1, connState });
+    const [active, setPeer] = createSignal(peer);
+    const store = createUsageStore({
+      getClient: () => client,
+      clientEpoch: () => 1,
+      connState: () => "connected",
+      getPeers: () => {
+        const current = active();
+        return current ? [{ serverId: "gpu", hostLabel: "GPU", client: current }] : [];
+      },
+      isPeerExpected: () => true,
+    });
     const ids = () => store.reports().map((entry) => entry.sourceId);
     const push = (entry: UsageReportEntry) => pushes.forEach((listener) => listener(entry));
-    return { store, calls, ids, push };
+    return { store, calls, ids, push, setPeer };
   });
 }
 
@@ -108,7 +130,88 @@ describe("createUsageStore", () => {
     expect(must(store.reports()[0]).fetchedAt).toBe("2026-12-13T15:00:00.000Z");
   });
 
-  it("keeps every report and subscription through a reconnect, and refetches quietly once restored", async () => {
+  it("streams peer sources before completion and preserves primary precedence", async () => {
+    const peer = controlledClient();
+    const { calls, ids, store } = setup(peer.client);
+    const request = must(peer.calls[0]);
+    request.onReport(report("claude"));
+    expect(ids()).toEqual(["claude"]);
+    expect(store.loaded()).toBe(true);
+    must(calls[0]).resolve([report("claude")]);
+    request.resolve([report("claude"), report("codex")]);
+    await settle();
+    expect(store.reports().map((entry) => entry.id)).toEqual(["claude:1", "codex:1@gpu"]);
+  });
+
+  it("coalesces automatic lists, retries failure and skips fresh reconnects until expiry", async () => {
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    onTestFinished(() => {
+      clock.mockRestore();
+    });
+    const peer = controlledClient();
+    const { store, setPeer, ids } = setup(peer.client);
+    peer.restored();
+    expect(peer.calls).toHaveLength(1);
+    must(peer.calls[0]).reject(new Error("offline"));
+    await settle();
+    peer.restored();
+    must(peer.calls[1]).resolve([report("claude")]);
+    await settle();
+    setPeer(undefined);
+    expect(ids()).toEqual(["claude"]);
+    const next = controlledClient();
+    clock.mockReturnValue(now + 59_999);
+    setPeer(next.client);
+    next.restored();
+    expect(next.calls).toHaveLength(0);
+    void store.refreshReport("claude:1@gpu");
+    expect(next.listUsageReports).toHaveBeenCalledWith(
+      { forceRefresh: true, reportIds: ["claude:1"] },
+      expect.any(Function),
+    );
+    must(next.calls[0]).resolve([report("claude")]);
+    await settle();
+    clock.mockReturnValue(now + 60_000);
+    next.restored();
+    expect(next.listUsageReports).toHaveBeenLastCalledWith(
+      { forceRefresh: false },
+      expect.any(Function),
+    );
+    void store.refreshAll();
+    expect(next.listUsageReports).toHaveBeenLastCalledWith(
+      { forceRefresh: true },
+      expect.any(Function),
+    );
+    must(next.calls[2]).resolve([report("codex")]);
+    await settle();
+    must(next.calls[1]).resolve([report("claude")]);
+    await settle();
+    expect(ids()).toEqual(["codex"]);
+  });
+
+  it("ignores streams, final lists and targeted refreshes from a replaced client", async () => {
+    const old = controlledClient();
+    const current = controlledClient();
+    const { store, setPeer, ids } = setup(old.client);
+    must(old.calls[0]).onReport(report("claude"));
+    void store.refreshReport("claude:1@gpu");
+    expect(old.calls).toHaveLength(2);
+    setPeer(current.client);
+    must(current.calls[0]).resolve([report("codex")]);
+    await settle();
+    for (const call of old.calls) {
+      call.onReport(report("claude"));
+      expect(ids()).toEqual(["codex"]);
+      call.resolve([report("claude")]);
+      await settle();
+      expect(ids()).toEqual(["codex"]);
+    }
+    old.restored();
+    expect(old.calls).toHaveLength(2);
+  });
+
+  it("keeps reports and subscriptions through reconnect without reloading a fresh peer", async () => {
     const makeClient = (source: string) => {
       const subs: { onRestored?: () => void; release: ReturnType<typeof vi.fn> }[] = [];
       const list = vi.fn(async () => ({ reports: [report(source)] }));
@@ -151,7 +254,7 @@ describe("createUsageStore", () => {
       const peerCalls = peer.list.mock.calls.length;
       must(peer.subs[0]).onRestored?.();
       await settle();
-      expect(peer.list.mock.calls.length).toBe(peerCalls + 1);
+      expect(peer.list.mock.calls.length).toBe(peerCalls);
       expect(store.reports().map((entry) => entry.sourceId)).toEqual(shown);
       for (const { subs } of [primary, peer]) {
         expect([subs.length, must(subs[0]).release.mock.calls.length]).toEqual([1, 0]);

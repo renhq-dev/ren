@@ -39,7 +39,8 @@ export function createUsageStore(options: UsageStoreOptions) {
     cached.peers,
   );
   const [listed, setListed] = createSignal(cached.primary.length > 0);
-  const loaded = () => listed() || cached.peers.size > 0;
+  const loaded = () =>
+    listed() || [...peerUsageById().values()].some((peer) => peer.reports.length > 0);
   const [refreshingAll, setRefreshingAll] = createSignal(false);
   const [refreshingIds, setRefreshingIds] = createSignal<Set<string>>(new Set());
   const [error, setError] = createSignal<string | null>(null);
@@ -69,7 +70,11 @@ export function createUsageStore(options: UsageStoreOptions) {
   let fullFetchInFlight = false;
   let lastFetchedAt = 0;
   let unsubChanges: (() => void) | null = null;
-  const peerUnsubs = new Map<string, { client: RenDaemonClient; release: () => void }>();
+  const peerUnsubs = new Map<
+    string,
+    { client: RenDaemonClient; release: () => void; request?: symbol }
+  >();
+  const peerFetchedAt = new Map<string, number>();
   let disposed = false;
   const bufferedPushes = new Map<string, UsageReportEntry>();
 
@@ -102,16 +107,46 @@ export function createUsageStore(options: UsageStoreOptions) {
     });
   };
 
+  const isCurrentPeer = (peer: UsagePeerClient) =>
+    !disposed && peerUnsubs.get(peer.serverId)?.client === peer.client;
+
+  const applyPeerReport = (peer: UsagePeerClient, report: UsageReportEntry) => {
+    batch(() => {
+      setPeerList(peer, (prev) => mergeUsageReport(prev, report));
+      setNowMs(Date.now());
+    });
+  };
+
   const fetchPeerReports = async (peer: UsagePeerClient, forceRefresh: boolean) => {
+    const { serverId, client } = peer;
+    const subscription = peerUnsubs.get(serverId);
+    if (disposed || subscription?.client !== client) return;
+    const fetchedAt = peerFetchedAt.get(serverId);
+    if (
+      !forceRefresh &&
+      (subscription.request ||
+        (fetchedAt !== undefined && Date.now() - fetchedAt < SOFT_REFRESH_STALE_MS))
+    )
+      return;
+    const request = Symbol();
+    subscription.request = request;
+    const current = () =>
+      !disposed && peerUnsubs.get(serverId) === subscription && subscription.request === request;
     try {
-      const res = await peer.client.listUsageReports({ forceRefresh });
-      if (disposed) return;
+      const res = await client.listUsageReports({ forceRefresh }, (report) => {
+        if (current()) applyPeerReport(peer, report);
+      });
+      if (!current()) return;
+      const now = Date.now();
+      peerFetchedAt.set(serverId, now);
       batch(() => {
         setPeerList(peer, (prev) => reconcileUsageReportList(prev, res.reports));
-        setNowMs(Date.now());
+        setNowMs(now);
       });
     } catch {
       return;
+    } finally {
+      if (subscription.request === request) delete subscription.request;
     }
   };
 
@@ -191,6 +226,7 @@ export function createUsageStore(options: UsageStoreOptions) {
     const client = peer ? peer.client : options.getClient();
     const targetId = peer ? (entry.rawReportId ?? reportId) : reportId;
     if (!client) return;
+    const current = () => (peer ? isCurrentPeer(peer) : !disposed);
     if (refreshingIds().has(reportId)) return;
     setRefreshingIds((prev) => {
       const next = new Set(prev);
@@ -202,18 +238,15 @@ export function createUsageStore(options: UsageStoreOptions) {
       const res = await client.listUsageReports(
         { forceRefresh: true, reportIds: [targetId] },
         (report) => {
-          if (disposed) return;
+          if (!current()) return;
           if (peer) {
-            batch(() => {
-              setPeerList(peer, (prev) => mergeUsageReport(prev, report));
-              setNowMs(Date.now());
-            });
+            applyPeerReport(peer, report);
           } else {
             applyStreamedReport(report);
           }
         },
       );
-      if (disposed) return;
+      if (!current()) return;
       batch(() => {
         const replaceSourceId = entry.unresolved ? entry.sourceId : undefined;
         if (peer) {
@@ -228,7 +261,7 @@ export function createUsageStore(options: UsageStoreOptions) {
         setNowMs(Date.now());
       });
     } catch (err) {
-      if (disposed) return;
+      if (!current()) return;
       setError(errorText(err, { fallback: t("usage.store.refreshFailed") }));
     } finally {
       if (!disposed) {
@@ -292,7 +325,7 @@ export function createUsageStore(options: UsageStoreOptions) {
       if (peerUnsubs.has(peer.serverId)) continue;
       const release = peer.client.subscribeUsageReportChanges(
         (report) => {
-          if (disposed) return;
+          if (!isCurrentPeer(peer)) return;
           batch(() => {
             setPeerList(peer, (prev) => applyPushedUsageReport(prev, report));
             setNowMs(Date.now());
@@ -311,6 +344,7 @@ export function createUsageStore(options: UsageStoreOptions) {
     const isGone = (id: string) => !activeIds.has(id) && !options.isPeerExpected?.(id);
     const gone = new Set([...untrack(peerUsageById).keys()].filter(isGone));
     if (gone.size > 0) {
+      for (const id of gone) peerFetchedAt.delete(id);
       setPeerUsageById((prev) => new Map([...prev].filter(([id]) => !gone.has(id))));
     }
   });

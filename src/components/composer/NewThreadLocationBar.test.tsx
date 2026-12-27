@@ -1,5 +1,5 @@
 import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
-import { createSignal, untrack } from "solid-js";
+import { createRoot, createSignal, untrack } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { must } from "../../test/assert";
@@ -8,7 +8,12 @@ import {
   offlineLocationHost as OFFLINE_HOST,
   type LocationHost,
 } from "../../lib/locations/locationFlow";
-import { buildNewThreadCatalog } from "../../lib/locations/locationCatalog";
+import { createDraftOptions } from "../../lib/composer/newThreadOptions";
+import {
+  buildNewThreadCatalog,
+  locationHostId,
+  resolvePendingLocation,
+} from "../../lib/locations/locationCatalog";
 import type { NewWorktreeOptions } from "../../lib/locations/worktreeOptions";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { setLocale } from "../../lib/i18n/runtime";
@@ -206,7 +211,7 @@ function mount(
     ),
     document.body,
   );
-  return { onSelectLocation, fake, wtOpts };
+  return { onSelectLocation, fake, wtOpts, loc };
 }
 
 describe("NewThreadLocationBar", () => {
@@ -546,7 +551,7 @@ describe("NewThreadLocationBar", () => {
         "srv_gpu",
       );
       const pickerHosts = hosts(onChange);
-      const { onSelectLocation } = mount(
+      const { onSelectLocation, loc } = mount(
         { kind: "worktree", projectId: "ren" },
         {
           isMobile,
@@ -565,6 +570,36 @@ describe("NewThreadLocationBar", () => {
           },
         },
       );
+      const client = () => ({
+        providers: {
+          listControls: vi.fn(async () => ({
+            provider: "codex",
+            requestId: "test",
+            fetchedAt: "",
+            controls: [],
+          })),
+        },
+      });
+      const localClient = client();
+      const peerClient = client();
+      const remoteDraft = () => locationHostId(loc()) === "srv_gpu";
+      createRoot((cleanup) => {
+        onTestFinished(cleanup);
+        createDraftOptions({
+          client: () => (remoteDraft() ? peerClient : localClient),
+          clientEpoch: () => 1,
+          connState: () => "connected",
+          target: () => ({
+            provider: "codex",
+            modelId: "test",
+            permissionId: "plan",
+            thinkingOptionId: "high",
+            cwd: resolvePendingLocation(loc()!, remoteDraft() ? peer : grouped).rootPath,
+          }),
+          onOptionsChange: vi.fn(),
+        });
+      });
+      expect(localClient.providers.listControls).toHaveBeenCalledOnce();
       openTarget();
       const column = () => picker()!.querySelector('[data-column="projects"]')!;
       const projectRows = () => [
@@ -589,7 +624,12 @@ describe("NewThreadLocationBar", () => {
       expect(row("Main checkout").textContent).toContain("Default");
       expect(onChange).not.toHaveBeenCalled();
       expect(onSelectLocation).not.toHaveBeenCalled();
+      expect(peerClient.providers.listControls).not.toHaveBeenCalled();
+      expect(localClient.providers.listControls).toHaveBeenCalledOnce();
       row("feature").click();
+      expect(peerClient.providers.listControls).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ provider: "codex/test", cwd: "/srv/feature" }),
+      );
       expect(onSelectLocation).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ kind: "workspace", workspaceId: "srv_gpu:tree" }),
         null,
