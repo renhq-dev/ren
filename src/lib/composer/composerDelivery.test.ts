@@ -1,4 +1,5 @@
-import { createRoot } from "solid-js";
+import { createComponent, createRoot } from "solid-js";
+import { PrimaryHostContext } from "../daemon/hostRef";
 import { DaemonConnectionError, DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { imageAttachment, pdfUpload } from "../../test/attachments.fixtures";
@@ -87,7 +88,15 @@ function setup() {
   };
   const delivery = createRoot((d) => {
     dispose = d;
-    return createComposerDelivery(ops);
+    let result!: ReturnType<typeof createComposerDelivery>;
+    createComponent(PrimaryHostContext.Provider, {
+      value: () => "srv_mac",
+      get children() {
+        result = createComposerDelivery(ops);
+        return null;
+      },
+    });
+    return result;
   });
   const request = (patch: Partial<DeliveryRequest> = {}): DeliveryRequest => ({
     client: client as never,
@@ -117,6 +126,40 @@ function setup() {
 }
 
 describe("composerDelivery contract", () => {
+  it("rebases remote sends and queued switches without changing the displayed or rejected draft", async () => {
+    const t = setup();
+    const threadId = "srv_mini:thread";
+    const draft = {
+      ...EMPTY_DRAFT,
+      text: "@home @mini @gpu `[@sample](thread://c57a)`",
+      mentions: [
+        { start: 0, end: 5, label: "home", threadId: "c57a" },
+        { start: 6, end: 11, label: "mini", threadId: "srv_mini:8c17" },
+        { start: 12, end: 16, label: "gpu", threadId: "srv_gpu:9999" },
+      ],
+    };
+    const shown =
+      "[@home](thread://c57a) [@mini](thread://srv_mini:8c17) [@gpu](thread://srv_gpu:9999) `[@sample](thread://c57a)`";
+    const wire =
+      "[@home](thread://srv_mac:c57a) [@mini](thread://8c17) [@gpu](thread://srv_gpu:9999) `[@sample](thread://c57a)`";
+    const send = t.delivery.deliver(t.request({ threadId, draft }));
+    expect(t.client.sendAgentMessage).toHaveBeenCalledWith(threadId, wire, expect.anything());
+    expect(t.ops.optimistic.startSend.mock.calls[0]?.[0].item.text).toBe(shown);
+    must(t.sends[0]).reject(new Error("offline"));
+    await send;
+    expect(t.drafts[threadId]).toMatchObject({ text: draft.text, mentions: draft.mentions });
+    const queue = t.delivery.deliver(
+      t.request({ threadId, draft, plan: planFor(codexSwitch(), { delivery: "queue" }) }),
+    );
+    expect(t.client.switchAgentProvider).toHaveBeenCalledWith(
+      threadId,
+      expect.objectContaining({ text: wire }),
+    );
+    expect(t.ops.optimistic.startQueue.mock.calls[0]?.[0].text).toBe(shown);
+    must(t.switches[0]).resolve({ deliveryStatus: "queued" });
+    await queue;
+  });
+
   it("drops the pending switch plan on pending prompt, steers without consuming switch, then runs switch on next send", async () => {
     const t = setup();
     const target = codexSwitch({ providerOptions: { fast: true }, carriesOptions: true });

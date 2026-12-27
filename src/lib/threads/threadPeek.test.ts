@@ -15,7 +15,6 @@ import { stubFrames } from "../../test/domStubs";
 const A = "aaaaaaaa-1111-4111-8111-111111111111";
 const B = "bbbbbbbb-2222-4222-8222-222222222222";
 const C = "cccccccc-3333-4333-8333-333333333333";
-const threads = [{ id: A }, { id: B }, { id: C }];
 
 describe("threadPeek", () => {
   it("caps peek stack depth and routes thread links across peek/open/close/unknown", () => {
@@ -36,24 +35,28 @@ describe("threadPeek", () => {
       pushPeekEntry(harnessStack, { kind: "harness", parentThreadId: A, subagentId: "s1" }),
     ).toEqual(harnessStack);
 
-    const base = { threads, isSelectable: () => true, stageThreadId: A, peeking: false };
-    expect(routeThreadLink({ ...base, ref: "bbbbbbbb", intent: "peek" })).toEqual({
+    const base = { isSelectable: () => true, stageThreadId: A, peeking: false };
+    expect(routeThreadLink({ ...base, threadId: B, intent: "peek" })).toEqual({
       kind: "peek",
       threadId: B,
     });
-    expect(routeThreadLink({ ...base, ref: B, intent: "open" })).toEqual({
+    expect(routeThreadLink({ ...base, threadId: B, intent: "open" })).toEqual({
       kind: "open",
       threadId: B,
     });
     expect(
-      routeThreadLink({ ...base, ref: C, intent: "open", isSelectable: (id) => id !== C }),
+      routeThreadLink({ ...base, threadId: C, intent: "open", isSelectable: (id) => id !== C }),
     ).toEqual({ kind: "peek", threadId: C });
-    expect(routeThreadLink({ ...base, ref: A, intent: "peek" })).toEqual({ kind: "none" });
-    expect(routeThreadLink({ ...base, ref: A, intent: "peek", peeking: true })).toEqual({
+    expect(routeThreadLink({ ...base, threadId: A, intent: "peek" })).toEqual({ kind: "none" });
+    expect(routeThreadLink({ ...base, threadId: A, intent: "peek", peeking: true })).toEqual({
       kind: "close",
     });
     expect(
-      routeThreadLink({ ...base, ref: "dddddddd-4444-4444-8444-444444444444", intent: "peek" }),
+      routeThreadLink({
+        ...base,
+        threadId: "dddddddd-4444-4444-8444-444444444444",
+        intent: "peek",
+      }),
     ).toEqual({ kind: "peek", threadId: "dddddddd-4444-4444-8444-444444444444" });
   });
 

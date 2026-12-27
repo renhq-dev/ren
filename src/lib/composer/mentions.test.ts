@@ -228,6 +228,16 @@ describe("wire parsing, hydration & reference stability", () => {
     makeAgent({ id: "deadbeef-cafe-4000-8000-000000000002", title: "All letters" }),
   ];
 
+  it("keeps qualified IDs intact in drafts and echoed remote messages", () => {
+    const wire = `[@Home](thread://srv_mac:${id})`;
+    const { text, bindings } = hydrateDraftFromWireText(wire, [{ id: `srv_mac:${id}` }]);
+    expect(text).toBe("@Home");
+    expect(serializeMentionsForWire(text, bindings)).toBe(wire);
+    expect(parseUserMessageMentions(wire, agents)).toEqual([
+      { kind: "mention", label: "@Home", threadId: `srv_mac:${id}` },
+    ]);
+  });
+
   it("parses canonical and archived mentions while preserving prose hashes and plain links", () => {
     const wire = `Review @foo (note) on commit (ab12cd3), check [@Sidebar swipe](thread://${id}), and [@Archived task](thread://deadbeef-0000).`;
     const segments = parseUserMessageMentions(wire, agents);

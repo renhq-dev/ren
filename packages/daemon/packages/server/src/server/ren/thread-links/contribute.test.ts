@@ -33,9 +33,10 @@ function makeRequest(overrides: Partial<PluginSessionOpenRequest> = {}): PluginS
 describe("thread links prompt nudge", () => {
   it("returns the nudge for interactive sessions that accept appended prompts", () => {
     expect(threadLinksPromptNudge(makeRequest())).toBe(THREAD_LINK_NUDGE);
-    expect(THREAD_LINK_NUDGE).toBe(
-      "When referring to another ren thread or agent, link it as [@<title>](thread://<agent-id>) using its full agent ID.",
-    );
+    expect(THREAD_LINK_NUDGE).toContain("[@<title>](thread://<agent-id>)");
+    expect(THREAD_LINK_NUDGE).toContain("[@<title>](thread://<server-id>:<agent-id>)");
+    for (const key of ["serverId", "agentId", "get_agent_activity", "get_agent_status"])
+      expect(THREAD_LINK_NUDGE).toContain(key);
   });
 
   it("nudges harnesses without tools, since it only needs appended instructions", () => {

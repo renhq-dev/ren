@@ -1,4 +1,5 @@
-import { parseHostKey } from "./hostRef";
+import { Marked } from "marked";
+import { parseHostKey, toHostKey } from "./hostRef";
 
 export const THREAD_HREF_SOURCE = "thread:\\/\\/([\\w-]+(?::[\\w-]+)?)\\/?";
 
@@ -9,6 +10,33 @@ const FULL_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 export function parseThreadHref(href: string | null | undefined): string | null {
   const match = THREAD_HREF_RE.exec((href ?? "").trim());
   return match?.[1] ?? null;
+}
+
+const threadMarkdown = new Marked();
+const THREAD_DESTINATION = new RegExp(`(?<=\\]\\()${THREAD_HREF_SOURCE}(?=\\))`, "gi");
+
+export function rebaseThreadLinksForHost(
+  text: string,
+  primaryHostId: string | null,
+  targetHostId: string | null,
+): string {
+  if (!targetHostId || targetHostId === primaryHostId || !/thread:\/\//i.test(text)) return text;
+  const indexed = text.replace(THREAD_DESTINATION, (_, _ref, offset) => `thread://${offset}`);
+  const links = new Set<string>();
+  void threadMarkdown.walkTokens(threadMarkdown.lexer(indexed), (token) => {
+    if (token.type === "link" && typeof token.href === "string") links.add(token.href);
+  });
+  return text.replace(THREAD_DESTINATION, (href, ref: string, offset) => {
+    if (!links.has(`thread://${offset}`)) return href;
+    const { hostId, rawId } = parseHostKey(ref);
+    const scoped = toHostKey(hostId ?? primaryHostId, rawId, targetHostId);
+    return scoped === ref ? href : `thread://${scoped}${href.endsWith("/") ? "/" : ""}`;
+  });
+}
+
+export function normalizeThreadRefForPrimary(ref: string, primaryHostId: string | null): string {
+  const { hostId, rawId } = parseHostKey(ref);
+  return toHostKey(hostId, rawId, primaryHostId);
 }
 
 export function isFullThreadId(id: string): boolean {
@@ -27,12 +55,18 @@ export function formatThreadLink(label: string, threadId: string): string {
   return `[${formatThreadLinkLabel(label)}](thread://${threadId})`;
 }
 
-export function resolveThreadRef(ref: string, threads: readonly { id: string }[]): string | null {
-  const lower = ref.toLowerCase();
+export function resolveThreadRef(
+  ref: string,
+  threads: readonly { id: string }[],
+  primaryHostId: string | null = null,
+): string | null {
+  const key = normalizeThreadRefForPrimary(ref, primaryHostId);
+  const lower = key.toLowerCase();
   let prefixMatch: string | null = null;
   let rawExactMatch: string | null = null;
   let rawExactAmbiguous = false;
   for (const thread of threads) {
+    if (key !== ref && parseHostKey(thread.id).hostId) continue;
     const idLower = thread.id.toLowerCase();
     if (idLower === lower) return thread.id;
     const rawLower = parseHostKey(thread.id).rawId.toLowerCase();

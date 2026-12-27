@@ -6,6 +6,7 @@ import { createOpenSnapshot } from "../interaction/stableOrder";
 import { pathBasename } from "../locations/location";
 import {
   formatThreadLink,
+  isFullThreadId,
   isUuidPrefix,
   resolveThreadRef,
   THREAD_HREF_SOURCE,
@@ -792,6 +793,7 @@ export function hasPotentialWireMention(text: string): boolean {
 function scanWireMentions(
   wireText: string,
   threads: readonly Pick<RenAgent, "id">[],
+  mode: "draft" | "message",
 ): ScannedWireMatch[] {
   if (!mightHaveLinkMention(wireText)) return [];
   LINK_MENTION_RE.lastIndex = 0;
@@ -802,7 +804,8 @@ function scanWireMentions(
     if (!full || rawLabel === undefined || ref === undefined) continue;
     const label = cleanMentionLabel(rawLabel);
     const resolved = resolveThreadRef(ref, threads);
-    if (!label || (!resolved && !isUuidPrefix(ref))) continue;
+    if (!label || (!resolved && !isUuidPrefix(ref) && !(mode === "message" && isFullThreadId(ref))))
+      continue;
     matches.push({
       matchStart: match.index,
       matchEnd: match.index + full.length,
@@ -817,7 +820,7 @@ export function hydrateDraftFromWireText(
   wireText: string,
   threads: readonly Pick<RenAgent, "id">[] = [],
 ): { text: string; bindings: DraftMentionBinding[] } {
-  const matches = scanWireMentions(wireText, threads);
+  const matches = scanWireMentions(wireText, threads, "draft");
   if (matches.length === 0) return { text: wireText, bindings: [] };
 
   let text = "";
@@ -867,7 +870,7 @@ export function parseUserMessageMentions(
   skills: readonly SkillEntry[] | null = null,
 ): UserMessageSegment[] {
   if (!wireText) return [];
-  const matches = scanWireMentions(wireText, threads);
+  const matches = scanWireMentions(wireText, threads, "message");
   const slashes = findSentSkillTokens(
     wireText,
     skills,

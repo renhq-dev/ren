@@ -7,6 +7,7 @@ import {
   isFullThreadId,
   parseThreadHref,
   resolveThreadRef,
+  rebaseThreadLinksForHost,
 } from "../daemon/threadLinks";
 import {
   bindThreadLinks,
@@ -30,6 +31,27 @@ describe("thread hrefs", () => {
   it("writes the canonical link with the full ID", () => {
     expect(formatThreadLink("captain", ID)).toBe(`[@captain](thread://${ID})`);
     expect(formatThreadLink("@captain", ID)).toBe(`[@captain](thread://${ID})`);
+  });
+
+  it("translates Markdown destinations only, even when the same link occurs in code", () => {
+    const link = "[@home](thread://c57a)";
+    const code = [
+      "`" + link + "`",
+      "`` ` " + link + " ``",
+      "```md",
+      link,
+      "```",
+      "> ~~~",
+      "> " + link,
+      "> ~~~",
+    ].join("\r\n");
+    const text = `${code}\r\n\r\n${link} [@mini](thread://srv_mini:8c17) [@gpu](thread://srv_gpu:9999)`;
+    expect(rebaseThreadLinksForHost(text, "srv_mac", "srv_mini")).toBe(
+      `${code}\r\n\r\n[@home](thread://srv_mac:c57a) [@mini](thread://8c17) [@gpu](thread://srv_gpu:9999)`,
+    );
+    expect(rebaseThreadLinksForHost(text, "srv_mac", null)).toBe(text);
+    expect(rebaseThreadLinksForHost(text, "srv_mac", "srv_mac")).toBe(text);
+    expect(rebaseThreadLinksForHost(text, null, "srv_mini")).toBe(text.replace("srv_mini:", ""));
   });
 
   it("labels a thread link with exactly one leading @", () => {

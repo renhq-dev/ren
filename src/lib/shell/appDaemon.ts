@@ -17,6 +17,7 @@ import {
   type HostKeyInput,
   type RawId,
 } from "../daemon/hostRef";
+import { rebaseThreadLinksForHost } from "../daemon/threadLinks";
 import { setRegisteredAlternateAccounts } from "../harnesses/accountRegistry";
 import { i18n } from "../i18n/runtime";
 import { parseAlternateAccounts, parseDisabledBaseHarnesses } from "../harnesses/harnessAccounts";
@@ -120,7 +121,11 @@ export function createAppDaemon(options: AppDaemonOptions) {
     if (targetHostId && !peer) throw new Error(i18n().t("errors.common.hostOffline"));
     const targetApi = peer ? peer.api : conn.api;
 
-    const prompt = threadOptions.prompt?.trim() || undefined;
+    const prompt = rebaseThreadLinksForHost(
+      threadOptions.prompt?.trim() ?? "",
+      base.primaryHostId(),
+      targetHostId,
+    );
     const threadConfig = {
       provider: threadOptions.harnessModel,
       ...(threadOptions.permissionId ? { modeId: threadOptions.permissionId } : {}),

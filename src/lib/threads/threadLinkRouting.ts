@@ -1,6 +1,10 @@
 import type { RenAgent } from "@ren/client";
 import type { createDaemonStore } from "../daemon/daemon";
-import { isFullThreadId, resolveThreadRef } from "../daemon/threadLinks";
+import {
+  isFullThreadId,
+  normalizeThreadRefForPrimary,
+  resolveThreadRef,
+} from "../daemon/threadLinks";
 import { getThreadStatusKind } from "../daemon/threads";
 import { hostHarnessCatalog } from "../harnesses/harnesses";
 import { isRemoteHostKey, hostIdFromKey, toHostKey } from "../daemon/hostRef";
@@ -86,21 +90,21 @@ export function createThreadLinkRouting(options: ThreadLinkRoutingOptions) {
   };
 
   const resolve = (ref: string, sourceHostId?: string | null) => {
-    const resolved = resolveThreadRef(ref, daemon.threads());
+    const primary = daemon.hostPool.primaryHost()?.serverId ?? null;
+    const resolved = resolveThreadRef(ref, daemon.threads(), primary);
     if (resolved) return resolved;
     if (sourceHostId && !isRemoteHostKey(ref)) {
-      return toHostKey(sourceHostId, ref, daemon.hostPool.primaryHost()?.serverId ?? null);
+      return toHostKey(sourceHostId, ref, primary);
     }
-    return ref;
+    return normalizeThreadRefForPrimary(ref, primary);
   };
 
   const linkHandler: ThreadLinkHandler = {
     resolve,
     follow: (ref, intent, sourceHostId, byKeyboard) => {
       const route = routeThreadLink({
-        ref: resolve(ref, sourceHostId),
+        threadId: resolve(ref, sourceHostId),
         intent,
-        threads: daemon.threads(),
         isSelectable: navigation.isSelectable,
         stageThreadId: daemon.selectedId(),
         peeking: peek.open(),

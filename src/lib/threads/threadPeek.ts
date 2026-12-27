@@ -1,6 +1,5 @@
 import { batch, createMemo, createSignal, onCleanup } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import { resolveThreadRef } from "../daemon/threadLinks";
 import type { ThreadStatusKind } from "../daemon/threads";
 import {
   hostDisabledBaseHarnesses,
@@ -71,16 +70,15 @@ type ThreadLinkRoute =
   | { kind: "none" };
 
 interface ThreadLinkRouteInput {
-  ref: string;
+  threadId: string;
   intent: ThreadLinkIntent;
-  threads: readonly { id: string }[];
   isSelectable: (threadId: string) => boolean;
   stageThreadId: string | null;
   peeking: boolean;
 }
 
 export function routeThreadLink(input: ThreadLinkRouteInput): ThreadLinkRoute {
-  const threadId = resolveThreadRef(input.ref, input.threads) ?? input.ref;
+  const { threadId } = input;
   if (input.intent === "open" && input.isSelectable(threadId)) return { kind: "open", threadId };
   if (threadId === input.stageThreadId) return input.peeking ? { kind: "close" } : { kind: "none" };
   return { kind: "peek", threadId };

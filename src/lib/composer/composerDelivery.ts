@@ -1,4 +1,6 @@
-import { batch, createSignal } from "solid-js";
+import { batch, createSignal, useContext } from "solid-js";
+import { hostIdFromKey, PrimaryHostContext } from "../daemon/hostRef";
+import { rebaseThreadLinksForHost } from "../daemon/threadLinks";
 import {
   EMPTY_DRAFT,
   restoreRejectedSend,
@@ -72,6 +74,7 @@ export function deliveryPlan(
 }
 
 export function createComposerDelivery(ops: DeliveryOps) {
+  const primaryHostId = useContext(PrimaryHostContext);
   const [sendingByThread, setSendingByThread] = createSignal<Record<string, SendState>>({});
   const sendState = (id: string | null): SendState => sendingByThread()[id ?? ""] ?? "idle";
 
@@ -157,16 +160,17 @@ export function createComposerDelivery(ops: DeliveryOps) {
     );
 
     try {
+      const wireText = rebaseThreadLinksForHost(text, primaryHostId(), hostIdFromKey(targetId));
       let deliveryStatus: "queued" | undefined;
       if (switchPayload) {
         const res = await client.switchAgentProvider(targetId, {
           ...switchPayload,
-          text,
+          text: wireText,
           ...sharedSendOptions,
         });
         deliveryStatus = res.deliveryStatus;
       } else {
-        const receipt = await client.sendAgentMessage(targetId, text, {
+        const receipt = await client.sendAgentMessage(targetId, wireText, {
           ...sharedSendOptions,
           ...(mode === "send" || steersPrompt ? { activeTurnBehavior: "steer" as const } : {}),
         });

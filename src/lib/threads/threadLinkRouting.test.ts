@@ -104,6 +104,30 @@ describe("createThreadLinkRouting", () => {
     expect(linkHandler.resolve(UNLISTED, null)).toBe(UNLISTED);
   });
 
+  it("resolves primary links from a peer once, including archived IDs shared with a peer", async () => {
+    const ctx = setup();
+    const { linkHandler } = ctx;
+    ctx.state.threads.push(thread(UNLISTED, { title: "Home" }));
+    expect(linkHandler.resolve(`self:${UNLISTED}`, "gpu")).toBe(UNLISTED);
+    expect(linkHandler.describe(`self:${UNLISTED}`, "gpu").title).toBe("Home");
+    linkHandler.follow(`self:${UNLISTED.slice(0, 8)}`, "peek", "gpu");
+    expect(ctx.peek).toHaveBeenCalledWith(UNLISTED);
+    linkHandler.follow(`self:${UNLISTED}`, "open", "gpu");
+    expect(ctx.selectThread).toHaveBeenCalledWith(UNLISTED, true);
+    ctx.state.selectable = false;
+    const archived = `self:${REMOTE}`;
+    expect(linkHandler.describe(archived, "gpu").title).toBe("Loading thread");
+    await Promise.resolve();
+    expect(ctx.request.mock.calls).toEqual([[REMOTE]]);
+    ctx.looked.set(
+      REMOTE,
+      thread(REMOTE, { title: "Archived", archivedAt: "2026-12-01T00:00:00.000Z" }),
+    );
+    expect(linkHandler.describe(archived, "gpu").title).toBe("Archived");
+    linkHandler.follow(archived, "peek", "gpu");
+    expect(ctx.peek).toHaveBeenLastCalledWith(REMOTE);
+  });
+
   it("peeks, opens with a way back, and closes the peek on a link to the open thread", () => {
     const ctx = setup();
     ctx.linkHandler.follow(REMOTE, "peek", "gpu");
