@@ -1,6 +1,6 @@
 import { batch, createEffect, createMemo, on, untrack } from "solid-js";
-import type { createNewThreadStore } from "./newThreadStore";
-import type { createDaemonStore } from "../daemon/daemon";
+import type { NewThreadStore } from "./newThreadStore";
+import type { DaemonStore } from "../daemon/daemon";
 import { isRemoteHostKey, parseHostKey } from "../daemon/hostRef";
 import { parentReturnTarget } from "./returnTarget";
 import { createThreadRouter, parseThreadIdFromSearch, readThreadRoute } from "./router";
@@ -14,12 +14,8 @@ import {
   type LockedFocusTier,
   type SidebarNode,
 } from "../sidebar/sidebar";
-import type { createSidebarStore } from "../sidebar/sidebarStore";
+import type { SidebarStore } from "../sidebar/sidebarStore";
 import type { ForkBoundary } from "./threadActions";
-
-type DaemonStore = ReturnType<typeof createDaemonStore>;
-type SidebarStore = ReturnType<typeof createSidebarStore>;
-type NewThreadStore = ReturnType<typeof createNewThreadStore>;
 
 export interface ThreadNavigationOptions {
   daemon: Pick<

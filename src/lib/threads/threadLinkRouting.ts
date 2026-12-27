@@ -1,5 +1,5 @@
 import type { RenAgent } from "@ren/client";
-import type { createDaemonStore } from "../daemon/daemon";
+import type { DaemonStore } from "../daemon/daemon";
 import {
   isFullThreadId,
   normalizeThreadRefForPrimary,
@@ -12,7 +12,7 @@ import type { HostScope } from "../harnesses/hostScope";
 import { focusOpenedThread } from "./mainFocus";
 import { formatMentionContext } from "../composer/mentions";
 import type { HarnessCatalogEntry } from "../harnesses/models";
-import type { createNewThreadStore } from "./newThreadStore";
+import type { NewThreadStore } from "./newThreadStore";
 import { describeThreadTarget, type ThreadLinkHandler } from "./threadLinks";
 import type { ThreadNavigation } from "./threadNavigation";
 import {
@@ -25,14 +25,14 @@ import {
 
 interface ThreadLinkRoutingOptions {
   daemon: Pick<
-    ReturnType<typeof createDaemonStore>,
+    DaemonStore,
     "threads" | "selectedId" | "hostPool" | "getHostContext" | "getClientForThread"
   >;
   navigation: Pick<
     ThreadNavigation,
     "sidebarNodeMap" | "isSelectable" | "routeThreadId" | "selectThread"
   >;
-  visibleLocations: ReturnType<typeof createNewThreadStore>["visibleLocations"];
+  visibleLocations: NewThreadStore["visibleLocations"];
   peek: ThreadPeek;
   threadLookup: ThreadLookup;
   unreadThreadIds: () => ReadonlySet<string>;

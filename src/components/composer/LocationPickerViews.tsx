@@ -20,11 +20,11 @@ import {
   isProjectChoiceSelected,
   LOCATION_KIND_LABELS,
   sameProject,
-  type buildProjectList,
-  type buildWorktreeList,
   type LocationChoice,
   type LocationKind,
   type ProjectChoice,
+  type ProjectList,
+  type WorktreeList,
 } from "../../lib/locations/location";
 import { shortDisplayPath, type NewThreadCatalog } from "../../lib/locations/locationCatalog";
 import type { LocationSurface } from "../../lib/locations/locationSurface";
@@ -45,9 +45,6 @@ import { SearchField } from "../ui/SearchField";
 import { SectionAction, SectionHeader } from "../ui/SectionHeader";
 import { InlineEmpty } from "../ui/States";
 import styles from "./NewThreadLocationBar.module.css";
-
-type ProjectList = ReturnType<typeof buildProjectList>;
-type WorktreeList = NonNullable<ReturnType<typeof buildWorktreeList>>;
 
 const BASE_PLACEHOLDER = "\uE000";
 

@@ -7,12 +7,7 @@ import {
 } from "../interaction/focusHandoff";
 import { threadDisplayName } from "../daemon/threads";
 import type { SidebarFolderGroup, SidebarNode } from "./sidebar";
-import type { SidebarDragSnapshot } from "./threadDrag";
-
-type ThreadDropBucket =
-  | { kind: "pinned" }
-  | { kind: "inbox" }
-  | { kind: "folder"; folderId: string };
+import type { SidebarDragSnapshot, ThreadDropBucket } from "./threadDrag";
 
 export type ThreadListMenuTarget =
   | { kind: "agent"; threadId: string }

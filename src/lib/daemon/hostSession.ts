@@ -11,7 +11,7 @@ import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import { readRecord } from "../records";
 import { createRenDaemonClient, type ManagedSub, type RenDaemonClient } from "./client";
 import { getHostConfigStore, type DaemonConfig, type HostConfigStore } from "./hostConfigStore";
-import type { HostId } from "./hostRef";
+import type { HostConnection, HostId } from "./hostRef";
 import type { AlternateAccount } from "./hostRouting";
 import { observePluginNotices } from "./pluginNotices";
 import { createProfilesStore } from "./profiles";
@@ -19,9 +19,7 @@ import { createProjectsHost, observeProjects } from "./projects";
 import { observeWithRenewal } from "./subscriptionRenewal";
 import { createThreadList } from "./threadList";
 
-export interface HostSessionConnection {
-  daemon: DaemonClient;
-  api: RenApi;
+export interface HostSessionConnection extends HostConnection {
   client: RenDaemonClient;
 }
 
@@ -37,12 +35,12 @@ export interface HostSessionObserverHooks {
 
 interface HostSessionOptions {
   hostId?: HostId | null;
-  connection: () => {
-    daemon: DaemonClient;
-    api: RenApi;
-    primaryClient?: RenDaemonClient;
-    client?: RenDaemonClient;
-  } | null;
+  connection: () =>
+    | (HostConnection & {
+        primaryClient?: RenDaemonClient;
+        client?: RenDaemonClient;
+      })
+    | null;
   admitThread: (thread: RenAgent) => RenAgent;
   onThreadsApplied?: () => void;
   refreshThreads?: () => Promise<void>;

@@ -2,7 +2,7 @@ import type { Accessor, Setter } from "solid-js";
 import type { RenAgent, RenApi, RenProject, RenProjectUpdate, RenWorkspace } from "@ren/client";
 import type { DaemonClient, PathInspection } from "@ren/client/internal/daemon-client";
 import { i18n } from "../i18n/runtime";
-import { rawIdFromKey, type HostId, type HostKeyInput } from "./hostRef";
+import { rawIdFromKey, type HostConnection, type HostId, type HostKeyInput } from "./hostRef";
 import { subscribeScopedEvent, type ManagedSub } from "./clientSubscriptions";
 import {
   addLocalProject,
@@ -31,10 +31,10 @@ type ProjectConfigResult =
 
 const SUGGESTION_LIMIT = 30;
 
-interface GithubRepository {
-  nameWithOwner: string;
-  description: string | null;
-}
+type GithubRepository = Pick<
+  Awaited<ReturnType<DaemonClient["searchGithubRepositories"]>>["repositories"][number],
+  "nameWithOwner" | "description"
+>;
 
 export interface ProjectsHost {
   projects: () => RenProject[];
@@ -90,12 +90,7 @@ export function observeProjects(
   );
 }
 
-interface ProjectsConnection {
-  daemon: DaemonClient;
-  api: RenApi;
-}
-
-interface ProjectsHostDeps<C extends ProjectsConnection> {
+interface ProjectsHostDeps<C extends HostConnection> {
   hostId?: HostId | null;
   connection: () => C | null;
   projects: Accessor<RenProject[]>;
@@ -107,7 +102,7 @@ interface ProjectsHostDeps<C extends ProjectsConnection> {
   refreshThreads: () => Promise<void>;
 }
 
-export function createProjectsHost<C extends ProjectsConnection>(
+export function createProjectsHost<C extends HostConnection>(
   deps: ProjectsHostDeps<C>,
 ): ProjectsHost {
   const requireConnection = (): C => {

@@ -1,15 +1,12 @@
 import { createMemo } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
-import type { createDaemonStore } from "../daemon/daemon";
+import type { DaemonStore } from "../daemon/daemon";
 import { hostIdFromKey, isRemoteHostKey } from "../daemon/hostRef";
-import type { createNewThreadStore } from "./newThreadStore";
+import type { NewThreadStore } from "./newThreadStore";
 
 interface SelectedThreadOptions {
-  daemon: Pick<ReturnType<typeof createDaemonStore>, "selectedId" | "connState" | "hostPool">;
-  newThread: Pick<
-    ReturnType<typeof createNewThreadStore>,
-    "visibleThreads" | "visibleLocations" | "newThreadOpen"
-  >;
+  daemon: Pick<DaemonStore, "selectedId" | "connState" | "hostPool">;
+  newThread: Pick<NewThreadStore, "visibleThreads" | "visibleLocations" | "newThreadOpen">;
 }
 
 export function createSelectedThread(options: SelectedThreadOptions) {

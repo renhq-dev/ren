@@ -1,3 +1,4 @@
+import type { RoutedHostClient } from "@ren/client/internal/hosts";
 import type { HostSummary, RenAgent, RenWorkspace } from "@ren/client";
 import { createContext, type Accessor } from "solid-js";
 import { getActiveTranslator, type Translator } from "../i18n/messages.ts";
@@ -25,7 +26,9 @@ export type HostIdInput = string & {
   readonly [RAW_ID_BRAND]?: never;
 };
 
-interface ParsedHostKey {
+export type HostConnection = Pick<RoutedHostClient, "daemon" | "api">;
+
+export interface ParsedHostKey {
   hostId: HostId | null;
   rawId: RawId;
 }

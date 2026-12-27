@@ -47,11 +47,11 @@ export interface ArchivedWorktree extends HistoryItem {
   lastThreadId: string | null;
 }
 
-export interface RecentSession extends HistoryItem {
-  providerId: string;
-  providerHandleId: string;
+export interface RecentSession
+  extends
+    HistoryItem,
+    Pick<FetchRecentProviderSessionEntry, "providerId" | "providerHandleId" | "cwd"> {
   harness: string;
-  cwd: string;
 }
 
 interface HistoryPage<T, C> {

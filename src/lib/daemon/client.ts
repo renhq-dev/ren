@@ -20,6 +20,7 @@ import {
   parseHostKey,
   scopeRemoteThread,
   toHostKey,
+  type HostConnection,
   type HostId,
   type HostKeyInput,
   type RawId,
@@ -234,9 +235,7 @@ export interface RenDaemonClient extends HistoryClient {
   sendTerminalInput: DaemonClient["sendTerminalInput"];
 }
 
-interface ClientDeps {
-  daemon: DaemonClient;
-  api: RenApi;
+interface ClientDeps extends HostConnection {
   projectsHost: ProjectsHost;
   confirmLocalThread: (
     threadId: string,

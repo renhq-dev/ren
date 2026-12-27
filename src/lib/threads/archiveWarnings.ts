@@ -1,4 +1,4 @@
-import type { RenArchiveWarning, RenWorkspace } from "@ren/client";
+import type { RenArchiveWarning, RenWorkspace, RenWorkspaceArchiveResult } from "@ren/client";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 
@@ -43,15 +43,13 @@ export type ArchiveConfirmRequest = ArchiveWarningRequest | ArchiveLeftBehindReq
 
 export type ArchiveConfirm = (request: ArchiveConfirmRequest) => Promise<boolean>;
 
-type SafeArchiveOutcome = "archived" | "kept";
+type SafeArchiveOutcome = ProceedResult["status"];
 
 interface InspectResult {
-  results: readonly { workspaceId: string; warnings: readonly RenArchiveWarning[] }[];
+  results: readonly BlockedWorktree[];
 }
 
-export interface SafeArchiveResult {
-  archivedAt: string | null;
-  error: string | null;
+export interface SafeArchiveResult extends Pick<RenWorkspaceArchiveResult, "archivedAt" | "error"> {
   warnings?: readonly RenArchiveWarning[] | undefined;
   directoryLeftBehind?: DirectoryLeftBehind | undefined;
 }

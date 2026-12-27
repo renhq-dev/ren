@@ -1,16 +1,13 @@
-import type { createDaemonStore } from "../daemon/daemon";
+import type { DaemonStore } from "../daemon/daemon";
 import type { HostKeyInput } from "../daemon/hostRef";
-import type { createNewThreadStore } from "./newThreadStore";
+import type { NewThreadStore } from "./newThreadStore";
 import type { SidebarStore } from "../sidebar/sidebarStore";
 import type { createThreadActionState, ThreadAction, ThreadActionHandlers } from "./threadActions";
 
 type SidebarFlip = <T>(mutate: () => T) => T;
 
 interface ThreadActionHandlersOptions {
-  daemon: Pick<
-    ReturnType<typeof createDaemonStore>,
-    "renameThread" | "connState" | "detachThread"
-  > & {
+  daemon: Pick<DaemonStore, "renameThread" | "connState" | "detachThread"> & {
     clearThreadAttention: (threadId: HostKeyInput) => Promise<void>;
     archiveThread: (threadId: HostKeyInput) => Promise<void>;
   };
@@ -26,7 +23,7 @@ interface ThreadActionHandlersOptions {
     | "expandSection"
   >;
   newThread: Pick<
-    ReturnType<typeof createNewThreadStore>,
+    NewThreadStore,
     "pendingThreadIds" | "movePendingToFolder" | "dismissFailed" | "effectiveSidebarState"
   >;
   actionState: ReturnType<typeof createThreadActionState>;

@@ -13,6 +13,7 @@ import {
   resolveTargetDisplay,
   type HarnessCatalogEntry,
 } from "../harnesses/models";
+import type { SubagentTreeTarget } from "./subagentTree";
 import type { ThreadLinkIntent } from "./threadLinks";
 
 export interface ThreadPeekSummary {
@@ -46,9 +47,7 @@ export function resolvePeekTarget(input: {
 
 export const MAX_PEEK_DEPTH = 12;
 
-export type PeekEntry =
-  | { kind: "thread"; threadId: string }
-  | { kind: "harness"; parentThreadId: string; subagentId: string };
+export type PeekEntry = SubagentTreeTarget;
 
 export function peekEntryKey(entry: PeekEntry): string {
   return entry.kind === "thread"

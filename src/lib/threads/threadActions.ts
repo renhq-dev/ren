@@ -4,7 +4,7 @@ import { PARENT_AGENT_ID_LABEL } from "@ren/protocol/agent-labels";
 import { createArmConfirm } from "../interaction/confirm";
 import { isRemoteHostKey, parseHostKey } from "../daemon/hostRef";
 import { formatLocationLabel, type NewThreadCatalog } from "../locations/locationCatalog";
-import type { DaemonConnState } from "../daemon/daemon";
+import type { DaemonConnState, ForkContextAttachment, RewindMode } from "../daemon/daemon";
 import { isForkTranscript, type QueueAttachment } from "../composer/queue";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import type { TimelineCursor, TimelineItem } from "../timeline/timeline";
@@ -25,16 +25,11 @@ export interface ThreadActionHandlers {
   registerPowerMenu: (threadId: string) => () => void;
 }
 
-export type RewindMode = "conversation" | "files" | "both";
+export type { ForkContextAttachment, RewindMode };
 
 export type ForkBoundary = { boundaryMessageId: string } | { boundaryCursor: TimelineCursor };
 
-export type ForkContextOptions =
-  | { boundaryMessageId: string; portable?: boolean }
-  | { boundaryCursor: TimelineCursor; portable?: boolean }
-  | { portable?: boolean };
-
-export type ForkContextAttachment = Extract<QueueAttachment, { type: "text" }>;
+export type ForkContextOptions = (ForkBoundary & { portable?: boolean }) | { portable?: boolean };
 
 export type ThreadAction = "fork" | "reload" | "detach" | "archive";
 

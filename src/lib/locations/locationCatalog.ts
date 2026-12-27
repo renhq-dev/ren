@@ -11,7 +11,7 @@ import type {
 } from "@ren/protocol/ren/sidebar";
 import type { NewWorktreeOptions } from "./worktreeOptions";
 
-interface CatalogLocation {
+export interface CatalogLocation {
   location: RenWorkspace;
   projectId: string;
   projectLabel: string;
@@ -22,7 +22,7 @@ interface CatalogLocation {
   isWorktree: boolean;
 }
 
-interface CatalogProject {
+export interface CatalogProject {
   projectId: string;
   label: string;
   rootPath: string;
@@ -30,10 +30,7 @@ interface CatalogProject {
   defaultBaseBranch: string | null;
 }
 
-interface CatalogProjectGroup {
-  projectId: string;
-  label: string;
-  isGit: boolean;
+interface CatalogProjectGroup extends Pick<CatalogProject, "projectId" | "label" | "isGit"> {
   locations: CatalogLocation[];
 }
 

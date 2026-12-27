@@ -7,7 +7,7 @@ import {
   type HostId,
   type HostIdInput,
   type HostKeyInput,
-  type RawId,
+  type ParsedHostKey,
 } from "./hostRef";
 import {
   createRoutedRenDaemonClient,
@@ -36,9 +36,7 @@ export interface HostSettingsContext {
   alternateAccounts: AlternateAccount[];
 }
 
-interface ResolvedHostRoute {
-  hostId: HostId | null;
-  rawId: RawId;
+interface ResolvedHostRoute extends ParsedHostKey {
   client: RenDaemonClient;
 }
 

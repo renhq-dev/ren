@@ -10,6 +10,8 @@ import {
   projectNewThreadLocation,
   projectRootLocation,
   shortDisplayPath,
+  type CatalogLocation,
+  type CatalogProject,
   type NewThreadCatalog,
 } from "./locationCatalog";
 import {
@@ -27,10 +29,6 @@ import {
   type NewThreadLocation,
   type ProjectLocationMode,
 } from "@ren/protocol/ren/sidebar";
-
-type CatalogGroup = NewThreadCatalog["activeGroups"][number];
-type CatalogProject = NewThreadCatalog["dormantProjects"][number];
-type CatalogLocation = CatalogGroup["locations"][number];
 
 type LocationChoiceRole = "main" | "new-worktree" | "existing";
 
@@ -53,7 +51,7 @@ interface MainCheckoutChoice extends LocationChoice {
   isDirty: boolean;
 }
 
-interface WorktreeList {
+export interface WorktreeList {
   newWorktree: LocationChoice;
   main: MainCheckoutChoice;
   existing: LocationChoice[];
@@ -74,7 +72,7 @@ export interface ProjectChoice extends ProjectRef {
   location: NewThreadLocation;
 }
 
-interface ProjectList {
+export interface ProjectList {
   active: ProjectChoice[];
   dormant: ProjectChoice[];
 }

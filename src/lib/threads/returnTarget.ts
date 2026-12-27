@@ -2,9 +2,7 @@ import { createEffect, createMemo, createSignal } from "solid-js";
 
 export type ReturnTargetSource = "origin" | "parent";
 
-export interface ReturnTarget {
-  id: string;
-  title: string;
+export interface ReturnTarget extends DescribedReturnTarget {
   source: ReturnTargetSource;
 }
 

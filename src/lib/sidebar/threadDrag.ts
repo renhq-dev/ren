@@ -21,7 +21,7 @@ const FOLDER_Y_TOLERANCE_PX = 4;
 const IGNORED_START_SELECTOR =
   'button[data-arm], [data-drag-ignore], input, textarea, select, [contenteditable="true"]';
 
-type ThreadDropBucket =
+export type ThreadDropBucket =
   | { kind: "pinned" }
   | { kind: "inbox" }
   | { kind: "folder"; folderId: string };
@@ -41,9 +41,7 @@ type SidebarDragItem =
     };
 
 type SidebarDropTarget =
-  | { kind: "pinned" }
-  | { kind: "inbox" }
-  | { kind: "folder"; folderId: string }
+  | ThreadDropBucket
   | {
       kind: "folder-slot";
       insertIndex: number;

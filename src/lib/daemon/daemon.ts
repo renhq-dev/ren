@@ -1,5 +1,5 @@
 import { batch, createEffect, createMemo, createSignal, untrack } from "solid-js";
-import { createRenApi, type RenAgent, type RenApi, type RenWorkspace } from "@ren/client";
+import { createRenApi, type RenAgent, type RenWorkspace } from "@ren/client";
 import { DaemonClient, DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { PARENT_AGENT_ID_LABEL, PARENT_SERVER_ID_LABEL } from "@ren/protocol/agent-labels";
 import { createWebDeflateRawCodec } from "@ren/protocol/web-frame-codec";
@@ -17,7 +17,8 @@ import {
   type HostId,
   type HostIdInput,
   type HostKeyInput,
-  type RawId,
+  type HostConnection,
+  type ParsedHostKey,
 } from "./hostRef";
 import {
   isDaemonConnectionError,
@@ -56,7 +57,7 @@ export type { ProjectsHost } from "./projects";
 
 export type DaemonConnState = "connecting" | "reconnecting" | "connected" | "error";
 
-export type RewindMode = "conversation" | "files" | "both";
+export type RewindMode = Parameters<DaemonClient["rewindAgent"]>[2];
 export type ForkBoundary = Parameters<DaemonClient["buildAgentForkContext"]>[1];
 export type ForkContextAttachment = NonNullable<
   Awaited<ReturnType<DaemonClient["buildAgentForkContext"]>>["attachment"]
@@ -78,18 +79,12 @@ function saveSelectedThreadId(id: string | null): void {
   writeStoredItem(SELECTED_THREAD_KEY, id || null);
 }
 
-export interface DaemonConnection {
-  daemon: DaemonClient;
-  api: RenApi;
+export interface DaemonConnection extends HostConnection {
   primaryClient: RenDaemonClient;
   client: RoutedRenDaemonClient;
 }
 
-export interface ResolvedThreadTarget {
-  hostId: HostId | null;
-  rawId: RawId;
-  daemon: DaemonClient;
-  api: RenApi;
+export interface ResolvedThreadTarget extends ParsedHostKey, HostConnection {
   threadList: ThreadList;
   peer: PeerChannel | null;
 }
@@ -137,6 +132,8 @@ export interface DaemonStoreOptions {
     | ((harnessConfigs: Record<string, unknown> | undefined) => void)
     | undefined;
 }
+
+export type DaemonStore = ReturnType<typeof createDaemonStore>;
 
 export function createDaemonStore(options: DaemonStoreOptions) {
   const [connState, setConnState] = createSignal<DaemonConnState>("connecting");

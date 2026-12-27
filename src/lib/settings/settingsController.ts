@@ -31,11 +31,9 @@ import { hostIdFromKey, isRemoteHostKey, parseHostKey, toHostKey } from "../daem
 import { createHostScope, type HostScopeDaemon } from "../harnesses/hostScope";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import { primaryHarnessCatalog } from "../harnesses/harnesses";
-import type { createDaemonStore, RenDaemonClient } from "../daemon/daemon";
+import type { DaemonStore, RenDaemonClient } from "../daemon/daemon";
 import type { RegisterCloseGuard, SettingsCloseGuard } from "./settingsDirtyGuard";
 import type { SidebarStore } from "../sidebar/sidebarStore";
-
-type DaemonStore = ReturnType<typeof createDaemonStore>;
 
 export function createHarnessCatalogSync(daemon: Pick<DaemonStore, "getClient">) {
   const [catalog, setCatalog] = createSignal(primaryHarnessCatalog.getCached());

@@ -1,11 +1,11 @@
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { resolveBootPhase, SLOW_BOOT_MS } from "../boot";
-import type { createDaemonStore } from "./daemon";
+import type { DaemonStore } from "./daemon";
 import { createReachProbe, describeUnreachable } from "./reachability";
 
 interface AppBootOptions {
   daemon: Pick<
-    ReturnType<typeof createDaemonStore>,
+    DaemonStore,
     "connState" | "initialLoaded" | "selectedId" | "threads" | "error" | "clientEpoch"
   >;
   hasBooted: () => boolean;

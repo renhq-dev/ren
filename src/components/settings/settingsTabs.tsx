@@ -11,6 +11,7 @@ import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
 import SquareCode from "lucide-solid/icons/square-code";
 import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import type { SignInAccountRequest } from "../../lib/threads/threadDialogs";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { AppUpdatesStore } from "../../lib/platform/appUpdates";
@@ -74,13 +75,7 @@ const hostEntryPageFor = <T extends HostSettingsEntryPage["tab"]>(
   tab: T,
 ) => (entry?.tab === tab ? entry.page : null) as HostEntryPageFor<T> | null;
 
-export interface SignInAccountRequest {
-  parentHarnessId: string;
-  accountId: string;
-  label: string;
-  command: string;
-  homeDir: string | null;
-}
+export type { SignInAccountRequest };
 
 export interface AdminSettingsProps {
   client: RenDaemonClient | null;

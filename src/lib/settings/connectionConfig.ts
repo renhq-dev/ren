@@ -1,5 +1,5 @@
 import { createEffect, onCleanup, untrack } from "solid-js";
-import type { createDaemonStore } from "../daemon/daemon";
+import type { DaemonStore } from "../daemon/daemon";
 import {
   getHostConfigStore,
   primaryHostConfigStore,
@@ -8,10 +8,7 @@ import {
 import type { InstructionsStore } from "./instructionsStore";
 
 export function createConnectionConfigSync(options: {
-  daemon: Pick<
-    ReturnType<typeof createDaemonStore>,
-    "connState" | "getClient" | "getClientForHost"
-  >;
+  daemon: Pick<DaemonStore, "connState" | "getClient" | "getClientForHost">;
   instructions: Pick<InstructionsStore, "reload">;
 }): void {
   const { daemon, instructions } = options;

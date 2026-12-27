@@ -6,16 +6,11 @@ import { resolveParentHarness } from "../harnesses/models";
 import { i18n } from "../i18n/runtime";
 import type { OptimisticStore } from "../composer/optimistic";
 import type { SidebarState } from "../sidebar/sidebar";
+import type { PendingLocationInfo } from "../locations/locationCatalog";
 import type { DraftDetails } from "../locations/newThreadSidebar";
 
-export interface PendingThreadInput {
+export interface PendingThreadInput extends PendingLocationInfo {
   threadId: string;
-  locationId: string | null;
-  projectId: string | null;
-  projectLabel: string;
-  rootPath: string;
-  isGit: boolean;
-  workspaceKind: "worktree" | "directory";
   harnessId: string;
   modelId: string;
   thinkingOptionId: string | null;

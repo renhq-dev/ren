@@ -333,18 +333,11 @@ export interface SidebarFolderGroup {
   nodes: SidebarNode[];
 }
 
-export type SidebarSectionKey = "pinned" | "folders" | "inbox";
+export type SidebarSectionKey = keyof SidebarSections;
 
-interface SidebarVisibilityInput {
-  pinned: number;
-  folders: number;
-  inbox: number;
-}
+type SidebarVisibilityInput = Record<SidebarSectionKey, number>;
 
-interface SidebarVisibility {
-  pinned: boolean;
-  folders: boolean;
-  inbox: boolean;
+interface SidebarVisibility extends Record<SidebarSectionKey, boolean> {
   sortOn: SidebarSectionKey | null;
   newFolderOn: SidebarSectionKey | null;
   empty: boolean;

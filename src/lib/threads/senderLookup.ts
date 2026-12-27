@@ -33,7 +33,7 @@ function findLiveThread(threads: readonly LiveThread[], senderId: string): LiveT
   return byId.get(senderId);
 }
 
-function toSenderModel(thread: Pick<RenAgent, "title" | "model" | "provider">): SenderModel {
+function toSenderModel(thread: Omit<LiveThread, "id">): SenderModel {
   const title = thread.title?.trim() || undefined;
   const model = thread.model ?? undefined;
   const provider = thread.provider || undefined;

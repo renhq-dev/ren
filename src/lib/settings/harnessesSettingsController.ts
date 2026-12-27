@@ -25,6 +25,7 @@ import { copyPendingText } from "../platform/clipboard";
 import { harnessInstructionsSummary, parentHarnessOf } from "./instructions";
 import { useInstructions } from "./instructionsStore";
 import { bindVanishedDetailFallback } from "./hostResource";
+import type { HarnessesEntryPage } from "./settingsData";
 import { usePageCloseGuard, type RegisterCloseGuard } from "./settingsDirtyGuard";
 import { clearSearchOnEscape, createSettingsDrilldown } from "./settingsListPage";
 
@@ -32,11 +33,6 @@ export type HarnessesPage =
   | { kind: "list" }
   | { kind: "add" }
   | { kind: "harness"; harnessId: string; fromAdd?: boolean };
-
-interface HarnessesEntryTarget {
-  harnessId: string;
-  verifyAccountId?: string;
-}
 
 type AddAccountInput = Parameters<HarnessesStore["addAccount"]>[1];
 type AccountVerifyContext = NonNullable<Parameters<HarnessesStore["verifyAccountSignIn"]>[2]>;
@@ -181,7 +177,7 @@ export function createHarnessDetailController(options: HarnessDetailControllerOp
 interface HarnessesViewControllerOptions {
   store: HarnessesStore;
   accounts: () => readonly AlternateAccount[] | undefined;
-  entryPage: () => HarnessesEntryTarget | null | undefined;
+  entryPage: () => HarnessesEntryPage | null | undefined;
   onEntryPageShown?: () => void;
   onAccountsChanged?: () => void | Promise<void>;
   getUsageReports: UsageReportsReader;

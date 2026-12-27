@@ -5,18 +5,9 @@ import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { formatHomePath, normalizePosixPath } from "../links";
 
-export type CloneProtocol = "https" | "ssh";
-
-export interface CloneRequest {
-  repo: string;
-  targetDirectory: string;
-  cloneProtocol: CloneProtocol;
-}
-
-export interface NewDirectoryRequest {
-  parentPath: string;
-  name: string;
-}
+export type CloneRequest = Required<Parameters<DaemonClient["cloneGithubProject"]>[0]>;
+export type CloneProtocol = CloneRequest["cloneProtocol"];
+export type NewDirectoryRequest = Parameters<DaemonClient["createProjectDirectory"]>[0];
 
 export interface OnboardedLocation {
   location: NewThreadLocation;

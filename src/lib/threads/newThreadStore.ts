@@ -17,7 +17,7 @@ import {
 import type { OptimisticStore } from "../composer/optimistic";
 import { isForkTranscript, type QueueAttachment } from "../composer/queue";
 import type { DraftContent } from "../composer/composerDrafts";
-import type { createDaemonStore } from "../daemon/daemon";
+import type { DaemonStore } from "../daemon/daemon";
 import {
   hostIdFromKey,
   isRemoteHostKey,
@@ -48,6 +48,7 @@ import {
   resolveCreateLocation,
   resolveDefaultLocation,
   resolvePendingLocation,
+  type CreateLocationTarget,
 } from "../locations/locationCatalog";
 import { resolveDraftDetails } from "../locations/newThreadSidebar";
 import { withDefaultBase, type NewWorktreeOptions } from "../locations/worktreeOptions";
@@ -116,14 +117,10 @@ export interface ForkDraftContext {
   portable: boolean;
 }
 
-export interface CreateThreadOptions {
-  mode: "reuse" | "worktree" | "directory";
+export interface CreateThreadOptions extends CreateLocationTarget {
   rawThreadId: RawIdInput;
   hostId?: HostIdInput;
   locationId?: HostKeyInput;
-  projectId?: string;
-  directoryPath?: string;
-  worktreeOptions?: NewWorktreeOptions | null;
   harnessModel: string;
   permissionId?: string | null;
   thinkingOptionId?: string | null;
@@ -399,7 +396,7 @@ export function clearNewThreadDraftIfFor(
 
 interface NewThreadStoreOptions {
   daemon: Pick<
-    ReturnType<typeof createDaemonStore>,
+    DaemonStore,
     | "threads"
     | "primaryThreads"
     | "locations"
@@ -412,7 +409,7 @@ interface NewThreadStoreOptions {
     | "getClientForHost"
   > &
     HostScopeDaemon & {
-      buildForkContext?: ReturnType<typeof createDaemonStore>["buildForkContext"];
+      buildForkContext?: DaemonStore["buildForkContext"];
       createThread: (options: CreateThreadOptions) => Promise<void>;
     };
   sidebar: Pick<
@@ -436,6 +433,8 @@ interface NewThreadStoreOptions {
   draftPresented?: () => boolean;
   onLaunch?: () => void;
 }
+
+export type NewThreadStore = ReturnType<typeof createNewThreadStore>;
 
 export function createNewThreadStore(options: NewThreadStoreOptions) {
   const { daemon, sidebar, optimistic } = options;

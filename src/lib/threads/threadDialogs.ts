@@ -3,33 +3,27 @@ import type { RenAgent } from "@ren/client";
 import { isRemoteHostKey, hostIdFromKey } from "../daemon/hostRef";
 import { i18n } from "../i18n/runtime";
 import type { ThreadLocationInfo } from "../locations/location";
-import type { createNewThreadStore } from "./newThreadStore";
-import type { createDaemonStore } from "../daemon/daemon";
+import type { NewThreadStore } from "./newThreadStore";
+import type { DaemonStore } from "../daemon/daemon";
 import type { TerminalSignInSession } from "../terminals/terminalProtocol";
 import { createTerminalsStore, draftTerminalScope } from "../terminals/terminalsStore";
 
-interface HarnessesEntryTarget {
+export interface HarnessesEntryTarget {
   harnessId: string;
   verifyAccountId?: string;
 }
 
-export interface SignInAccountRequest {
-  parentHarnessId: string;
-  accountId: string;
-  label: string;
+export interface SignInAccountRequest extends TerminalSignInSession {
   command: string;
   homeDir: string | null;
 }
 
 interface ThreadDialogsOptions {
   daemon: Pick<
-    ReturnType<typeof createDaemonStore>,
+    DaemonStore,
     "connState" | "locations" | "projects" | "getClientForHost" | "hostPool"
   >;
-  newThread: Pick<
-    ReturnType<typeof createNewThreadStore>,
-    "newThreadOpen" | "location" | "catalog"
-  >;
+  newThread: Pick<NewThreadStore, "newThreadOpen" | "location" | "catalog">;
   readyThread: () => RenAgent | null;
   readyThreadId: () => string | undefined;
   threadLocation: () => ThreadLocationInfo | null;

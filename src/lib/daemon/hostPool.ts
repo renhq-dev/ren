@@ -6,15 +6,14 @@ import {
   type HostSummary,
   type HostUpdate,
   type RenAgent,
-  type RenApi,
   type RenProject,
   type RenWorkspace,
 } from "@ren/client";
-import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import { openRoutedHostClient, type RoutedHostClient } from "@ren/client/internal/hosts";
 import {
   asHostId,
   hostDisplayLabel,
+  type HostConnection,
   type HostId,
   type HostIdInput,
   type HostInfo,
@@ -22,7 +21,6 @@ import {
 import type { AlternateAccount } from "./hostRouting";
 import { sortPeerHosts } from "./hostsAdmin";
 import { observeWithRenewal } from "./subscriptionRenewal";
-import type { RenDaemonClient } from "./client";
 import { getHostConfigStore } from "./hostConfigStore";
 import { i18n } from "../i18n/runtime";
 import { primaryHostLabel } from "./hostOptions";
@@ -32,16 +30,10 @@ import type { ThreadList } from "./threadList";
 
 export type RoutedHostChannel = RoutedHostClient;
 
-export interface HostPoolOrigin {
-  daemon: DaemonClient;
-  api: RenApi;
-}
+export type HostPoolOrigin = HostConnection;
 
-export interface PeerChannel {
+export interface PeerChannel extends HostSessionConnection {
   hostId: HostId;
-  daemon: DaemonClient;
-  api: RenApi;
-  client: RenDaemonClient;
   threadList: ThreadList;
   threads: Accessor<RenAgent[]>;
   connected: Accessor<boolean>;

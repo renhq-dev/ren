@@ -8,15 +8,13 @@ import type { HostOption } from "../daemon/hostOptions";
 import type { Profile } from "../daemon/profileRecords";
 import type { RegisteredAlternateAccount } from "../harnesses/accountRegistry";
 import type { HarnessCatalogEntry } from "../harnesses/models";
+import type { HarnessesEntryTarget } from "../threads/threadDialogs";
 import type { InstructionsTargetRequest } from "./instructionsStore";
 
 export type GeneralEntryPage = "dictation";
 export type HostsEntryPage = "remote-access";
 export type ProfilesEntryPage = "new-profile";
-export interface HarnessesEntryPage {
-  harnessId: string;
-  verifyAccountId?: string;
-}
+export type HarnessesEntryPage = HarnessesEntryTarget;
 
 export type AppSettingsEntryPage =
   | { tab: "general"; page: GeneralEntryPage }

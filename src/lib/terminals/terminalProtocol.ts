@@ -16,10 +16,7 @@ export interface TerminalSignInSession {
   label: string;
 }
 
-interface TerminalSize {
-  rows: number;
-  cols: number;
-}
+type TerminalSize = Pick<Extract<TerminalMessage, { type: "resize" }>, "rows" | "cols">;
 
 interface TerminalScreen {
   reset: () => void;

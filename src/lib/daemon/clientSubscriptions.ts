@@ -5,7 +5,10 @@ import type {
   SubscriptionObserver,
 } from "@ren/client";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
-import type { AgentTimelineItem } from "@ren/protocol/agent-types";
+import type {
+  ProviderSubagentDescriptorPayload,
+  SessionOutboundMessage,
+} from "@ren/protocol/messages";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { isRecord, readRecord } from "../records";
@@ -23,30 +26,28 @@ export type UsageReportEntry = UsageListReportsResult["reports"][number] & {
 type SetupObservation = ReturnType<DaemonClient["observeWorkspaceSetup"]>;
 export type WorktreeSetupSnapshot = NonNullable<Awaited<SetupObservation["ready"]>["snapshot"]>;
 
-export interface HarnessSubagentInfo {
-  id: string;
-  provider: string;
+export interface HarnessSubagentInfo extends Pick<
+  ProviderSubagentDescriptorPayload,
+  "id" | "provider" | "createdAt"
+> {
   model: string | null;
   title: string;
   subtitle: string | null;
   status: string;
   cwd: string | null;
-  createdAt: string;
   toolCallId?: string | null;
 }
 
-interface HarnessSubagentRef {
-  parentAgentId: string;
-  subagentId: string;
-}
+type SubagentUpdate = Extract<
+  SessionOutboundMessage,
+  { type: "agent.provider_subagents.update" }
+>["payload"];
+type SubagentTimeline = Extract<SubagentUpdate, { kind: "timeline" }>;
+type HarnessSubagentRef = Pick<SubagentTimeline, "parentAgentId" | "subagentId">;
 
-export interface HarnessSubagentRow {
-  item: AgentTimelineItem;
-  timestamp: string;
-  epoch: string;
-  seqStart: number;
-  seq: number;
-}
+export type HarnessSubagentRow = Pick<SubagentTimeline, "item" | "timestamp" | "epoch" | "seq"> & {
+  seqStart: NonNullable<SubagentTimeline["seqStart"]>;
+};
 
 export interface HarnessSubagentTimelineEvent extends HarnessSubagentRef {
   row?: HarnessSubagentRow;
@@ -142,16 +143,12 @@ export function observeWorktreeSetup(
 }
 
 export function toHarnessSubagentInfo(
-  raw: {
-    id: string;
+  raw: Pick<
+    ProviderSubagentDescriptorPayload,
+    "id" | "model" | "title" | "description" | "subtitle" | "cwd" | "createdAt"
+  > & {
     provider?: string | undefined;
-    model?: string | null | undefined;
-    title: string | null;
-    description: string | null;
-    subtitle?: string | null | undefined;
     status: string;
-    cwd?: string | null | undefined;
-    createdAt: string;
     toolCallId?: string | null | undefined;
   },
   translator?: Translator,
