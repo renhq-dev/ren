@@ -1,8 +1,13 @@
 import type { RenThreadHandle } from "../daemon/client";
 import type { BottomAnchor } from "../motion/scrollAnchor";
 import type { TimelineCursor, TimelineItem, TimelineRetirement } from "./timeline";
-import { sliceCachedTimelineTail } from "./timelinePaging";
-import { mergeTimelineItem } from "./timelineReconcile";
+import { sliceCachedTimelineTail, TIMELINE_BATCH_LIMIT } from "./timelinePaging";
+import {
+  filterTimelineOlderPrefix,
+  mergeTimelineItem,
+  mergeTimelineTailPage,
+  stripReplacedTimelineKeys,
+} from "./timelineReconcile";
 import { isStepItem, type TimelineTurnFloor } from "./turns";
 
 export type TimelinePhase =
@@ -297,6 +302,67 @@ export function settledStreamingKey(
     if (!item || !isStepItem(item)) return null;
   }
   return key;
+}
+
+interface TimelineTailState {
+  visible: TimelineItem[];
+  bufferedOlder: TimelineItem[];
+  olderCursor: TimelineCursor | null;
+  hasNetworkOlder: boolean;
+  expandedOlder: boolean;
+  streamingKey: string | null;
+}
+
+export function computeTimelineTail(
+  current: TimelineTailState,
+  page: {
+    items: readonly TimelineItem[];
+    epoch: string;
+    startCursor: TimelineCursor | null;
+    hasOlder: boolean;
+  },
+  options: {
+    pageMinSeq: number;
+    reset: boolean;
+    retirements: readonly TimelineRetirement[] | undefined;
+    uncovered: readonly PendingLiveEntry[];
+    slice: boolean;
+  },
+): TimelineTailState {
+  const { pageMinSeq, reset, retirements, uncovered, slice } = options;
+  const prefix = filterTimelineOlderPrefix(
+    current.bufferedOlder,
+    page.items,
+    page.epoch,
+    pageMinSeq,
+    reset,
+    retirements,
+  );
+  const base = mergeTimelineTailPage(
+    current.visible,
+    page.items,
+    page.epoch,
+    pageMinSeq,
+    reset,
+    retirements,
+  );
+  const usePageCursor = reset || (prefix.length === 0 && base.length === page.items.length);
+  const { items, streamingKey } = applyLiveBatch(base, uncovered);
+  const { older, visible } = slice ? sliceCachedTimelineTail(items) : { older: [], visible: items };
+  const kept = uncovered.length || older.length ? stripReplacedTimelineKeys(prefix, items) : prefix;
+  return {
+    visible,
+    bufferedOlder: older.length ? [...kept, ...older] : kept,
+    olderCursor: usePageCursor ? page.startCursor : current.olderCursor,
+    hasNetworkOlder: usePageCursor
+      ? Boolean(page.hasOlder && page.startCursor)
+      : current.hasNetworkOlder,
+    expandedOlder: reset ? items.length > TIMELINE_BATCH_LIMIT : current.expandedOlder,
+    streamingKey: settledStreamingKey(
+      visible,
+      streamingKey === undefined ? current.streamingKey : streamingKey,
+    ),
+  };
 }
 
 export function computeTimelineFloor(

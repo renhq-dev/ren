@@ -32,8 +32,6 @@ import {
   TIMELINE_BATCH_LIMIT,
 } from "./timelinePaging";
 import {
-  filterTimelineOlderPrefix,
-  mergeTimelineTailPage,
   pruneRetiredTimelineItems,
   reconcileTimelineItems,
   stripReplacedTimelineKeys,
@@ -42,6 +40,7 @@ import { findLocationItem, type SearchLocation } from "./timelineSearch";
 import {
   applyLiveBatch,
   computeTimelineFloor,
+  computeTimelineTail,
   dropRetired,
   peelBufferedOlder,
   phaseIsLeaving,
@@ -155,11 +154,15 @@ export function createTimelineSession(options: TimelineSessionOptions) {
   const resetOlderPage = () =>
     setOlderPage((prev) => (prev.kind === "exhausted" ? prev : { kind: "exhausted" }));
 
-  const syncOlderAvailability = () => {
+  const syncOlderAvailability = (cursorChanged = false) => {
     const available = hasAnyOlder();
-    setOlderPage((prev) =>
-      !available ? { kind: "exhausted" } : prev.kind === "exhausted" ? { kind: "idle" } : prev,
-    );
+    setOlderPage((prev) => {
+      if (!available) return { kind: "exhausted" };
+      if (prev.kind === "exhausted" || (cursorChanged && prev.kind === "error")) {
+        return { kind: "idle" };
+      }
+      return prev;
+    });
   };
 
   const finishOlderLoad = () => {
@@ -895,7 +898,6 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       run.initialDone = true;
       showingFallback = false;
       setHydratingSnapshot(true);
-      let settledKey: string | null | undefined;
       const commitTail = () => {
         session.live =
           Boolean(unsub) && startDrops === connDrops && untrack(options.connState) === "connected";
@@ -912,72 +914,39 @@ export function createTimelineSession(options: TimelineSessionOptions) {
           }
           if (swapsStage) dispatchPhase({ type: "mark-ready", threadId });
           commitItems(session, (prev) => {
-            if (isReset) {
-              bufferedOlder = [];
-            } else {
-              bufferedOlder = filterTimelineOlderPrefix(
+            const considerSlice = wasInitial && !pagedOlder && (slicedOnReopen || coldOverPage);
+            const next = computeTimelineTail(
+              {
+                visible: prev,
                 bufferedOlder,
-                page.items,
-                epoch,
+                olderCursor,
+                hasNetworkOlder,
+                expandedOlder,
+                streamingKey: untrack(streamingItemKey),
+              },
+              page,
+              {
                 pageMinSeq,
-                false,
-                allRetirements,
-              );
-            }
-            const base = mergeTimelineTailPage(
-              prev,
-              page.items,
-              epoch,
-              pageMinSeq,
-              isReset,
-              allRetirements,
+                reset: isReset,
+                retirements: allRetirements,
+                uncovered,
+                slice: considerSlice && !page.reset && !page.gapReset && view.isStuck(),
+              },
             );
-            const live = uncovered.length > 0 ? applyLiveBatch(base, uncovered) : undefined;
-            const applied = live ? live.items : base;
-            if (isReset || (bufferedOlder.length === 0 && base.length === page.items.length)) {
-              if (!sameTimelineCursor(olderCursor, page.startCursor)) {
-                clearOlderError();
-              }
-              olderCursor = page.startCursor;
-              hasNetworkOlder = Boolean(page.hasOlder && olderCursor);
-            }
-            if (isReset) {
-              expandedOlder = applied.length > TIMELINE_BATCH_LIMIT;
-            }
-            if (uncovered.length > 0) {
-              bufferedOlder = stripReplacedTimelineKeys(bufferedOlder, applied);
-            }
-            let visible = applied;
-            if (wasInitial && !pagedOlder && (slicedOnReopen || coldOverPage)) {
-              slicedOnReopen = false;
-              if (!page.reset && !page.gapReset && view.isStuck()) {
-                const sliced = sliceCachedTimelineTail(applied);
-                if (sliced.older.length > 0) {
-                  const priorOlder =
-                    bufferedOlder.length > 0
-                      ? stripReplacedTimelineKeys(bufferedOlder, [
-                          ...sliced.older,
-                          ...sliced.visible,
-                        ])
-                      : [];
-                  bufferedOlder =
-                    priorOlder.length > 0 ? [...priorOlder, ...sliced.older] : sliced.older;
-                  visible = sliced.visible;
-                }
-              }
-            }
-            settledKey = settledStreamingKey(
-              visible,
-              live?.streamingKey !== undefined ? live.streamingKey : untrack(streamingItemKey),
-            );
-            syncOlderAvailability();
-            return visible;
+            const cursorChanged = !sameTimelineCursor(olderCursor, next.olderCursor);
+            if (considerSlice) slicedOnReopen = false;
+            bufferedOlder = next.bufferedOlder;
+            olderCursor = next.olderCursor;
+            hasNetworkOlder = next.hasNetworkOlder;
+            expandedOlder = next.expandedOlder;
+            syncOlderAvailability(cursorChanged);
+            setStreamingItemKey(next.streamingKey);
+            return next.visible;
           });
           stampCachedTimeline(threadId, page.agent?.updatedAt);
           if (pendingStatus !== null && !isTurnActive(pendingStatus) && !untrack(streamBusy)) {
             setTurnFloor(currentTimelineFloor());
           }
-          if (settledKey !== undefined) setStreamingItemKey(settledKey);
           dispatchPhase({ type: "stop-loading" });
           setHandoffPending(false);
           setSessionBehind(session, session.behind && !unsub);
