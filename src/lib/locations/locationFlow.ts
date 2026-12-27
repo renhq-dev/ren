@@ -161,6 +161,7 @@ export function createLocationFlow(options: LocationFlowOptions) {
   const getHost = (): LocationHost =>
     typeof options.host === "function" ? options.host() : options.host;
   const [view, setView] = createSignal<LocationView>(LIST);
+  const inList = createMemo(() => view().kind === "list");
   const [form, setForm] = createSignal(createForm(options.catalog()));
   const [field, setField] = createSignal<LocationField>("branchName");
   const [pickedRef, setPickedRef] = createSignal<string | null>(null);
@@ -325,7 +326,7 @@ export function createLocationFlow(options: LocationFlowOptions) {
     return { kind: "directory", path: found.value, name: found.label, meta: found.meta ?? "" };
   });
 
-  const settled = () => view().kind === "list" || !options.isOpen();
+  const settled = () => inList() || !options.isOpen();
   const retain = <T>(read: Accessor<T>) =>
     createMemo<T>((last) => (settled() ? last : read()), untrack(read));
   const shownForm = retain(form);
@@ -443,6 +444,7 @@ export function createLocationFlow(options: LocationFlowOptions) {
 
   return {
     view,
+    inList,
     formView,
     form,
     shownForm,

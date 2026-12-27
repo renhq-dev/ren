@@ -1,6 +1,10 @@
 import { createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
-import { createSuggestionList } from "./suggestionList";
+import {
+  createSuggestionList,
+  nextSuggestionAnnouncement,
+  type ActiveSuggestion,
+} from "./suggestionList";
 
 let dispose = () => {};
 afterEach(() => dispose());
@@ -44,4 +48,24 @@ describe("createSuggestionList", () => {
     list.reset();
     expect(list.selectedIndex()).toBe(0);
   });
+});
+
+it("repeats identical spoken text for a different selection but skips an unchanged item", () => {
+  const item: ActiveSuggestion = {
+    kind: "mention",
+    key: "one",
+    label: "Review",
+    index: 0,
+    count: 1,
+    listId: "mentions",
+    empty: "",
+    move: () => {},
+    accept: () => {},
+  };
+  const first = nextSuggestionAnnouncement(null, item);
+  const second = nextSuggestionAnnouncement(first, { ...item, key: "two" });
+  const third = nextSuggestionAnnouncement(second, item);
+  expect(third?.text.trim()).toBe(second?.text);
+  expect(third?.text).not.toBe(second?.text);
+  expect(nextSuggestionAnnouncement(third, item)).toBe(third);
 });

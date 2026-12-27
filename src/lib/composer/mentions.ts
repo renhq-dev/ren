@@ -424,6 +424,12 @@ export function detectMentionTrigger(
   return { start: atIdx, end: caret, query: text.slice(atIdx + 1, caret) };
 }
 
+export function formatMentionAnnouncementLabel(candidate: MentionCandidate): string {
+  return [candidate.title, candidate.contextLabel, candidate.disambiguator]
+    .filter(Boolean)
+    .join(", ");
+}
+
 export function createMentions(input: {
   threads: Accessor<readonly RenAgent[]>;
   locations: Accessor<readonly RenWorkspace[]>;

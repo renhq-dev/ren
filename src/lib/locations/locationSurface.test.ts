@@ -12,6 +12,7 @@ import { createLocationFlow, type LocationHost } from "./locationFlow";
 import {
   isTooShortForPopover,
   locationEscapeStep,
+  openLocationPresentation,
   pickLocationSurface,
   type LocationSurface,
 } from "./locationSurface";
@@ -155,7 +156,7 @@ describe("locationSurface contract", () => {
         onSelect: vi.fn(),
         onDone: () => setOpen(false),
       });
-      const inList = createMemo(() => flow.view().kind === "list");
+      const { inList } = flow;
       const surface = createMemo<LocationSurface | null>(
         (last) =>
           pickLocationSurface(
@@ -173,7 +174,7 @@ describe("locationSurface contract", () => {
         else setOpen(false);
         return step;
       };
-      return { dispose, flow, inList, surface, open, setWidth, setHeight, escape };
+      return { dispose, flow, inList, surface, open, setOpen, setWidth, setHeight, escape };
     });
 
     ctx.flow.openAdd();
@@ -182,9 +183,12 @@ describe("locationSurface contract", () => {
     fail(new Error("Not a directory"));
     await Promise.resolve();
     await Promise.resolve();
-    ctx.setWidth(900);
     ctx.setHeight(170);
+    ctx.setWidth(900);
+    expect(openLocationPresentation(ctx.surface(), ctx.inList())).toBe("picker");
+    ctx.setHeight(800);
     expect(ctx.surface()).toBe("sheet");
+    expect(ctx.flow.shownForm().path).toBe("/code/missing");
     expect(ctx.flow.shownError()).toBe("Not a directory");
 
     ctx.flow.submit();
@@ -194,6 +198,9 @@ describe("locationSurface contract", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(ctx.inList()).toBe(true);
+    expect(ctx.surface()).toBeNull();
+    ctx.setOpen(true);
+    expect(ctx.surface()).toBe("popover");
     expect(ctx.escape()).toBe("clear");
     expect(ctx.escape()).toBe("close");
     expect(ctx.open()).toBe(false);

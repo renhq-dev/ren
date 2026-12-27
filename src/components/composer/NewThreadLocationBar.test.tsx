@@ -434,6 +434,50 @@ describe("NewThreadLocationBar", () => {
     expect(setProjectLocation).toHaveBeenCalledWith("ren", "main");
   });
 
+  it("uses the current draft target and callbacks when choosing an already rendered project", () => {
+    const previous = {
+      location: { kind: "workspace" as const, projectId: "notes", workspaceId: "notes-root" },
+      select: vi.fn(),
+      done: vi.fn(),
+    };
+    const [target, setTarget] = createSignal(previous);
+    dispose = render(
+      () => (
+        <NewThreadLocationBar
+          catalog={grouped}
+          location={target().location}
+          chosenLocation={target().location}
+          worktreeOptions={null}
+          draftWorktreeOptions={null}
+          defaultBaseBranch={() => "main"}
+          host={OFFLINE_HOST}
+          connected
+          isMobile={false}
+          onSelectLocation={target().select}
+          onDonePicker={target().done}
+        />
+      ),
+      document.body,
+    );
+    openTarget();
+    const notes = row("notes");
+    const current = {
+      location: { kind: "workspace" as const, projectId: "ren", workspaceId: "root" },
+      select: vi.fn(),
+      done: vi.fn(),
+    };
+    setTarget(current);
+    expect(row("notes")).toBe(notes);
+    notes.click();
+    expect(current.select).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining(previous.location),
+      null,
+    );
+    expect(current.done).toHaveBeenCalledOnce();
+    expect(previous.select).not.toHaveBeenCalled();
+    expect(previous.done).not.toHaveBeenCalled();
+  });
+
   it("commits a location from the second column and closes", () => {
     const { onSelectLocation, wtOpts } = mount(
       { kind: "worktree", projectId: "ren", label: "ren" },
@@ -526,7 +570,7 @@ describe("NewThreadLocationBar", () => {
 
   it.each([false, true])(
     "searches both hosts and previews duplicate projects without switching the draft (mobile: %s)",
-    (isMobile) => {
+    async (isMobile) => {
       const onChange = vi.fn();
       const peer = buildNewThreadCatalog(
         [
@@ -628,6 +672,18 @@ describe("NewThreadLocationBar", () => {
       expect(picker()!.textContent).toContain("ren · GPU Box");
       expect(row("New worktree").textContent).toContain("trunk");
       expect(row("Main checkout").textContent).toContain("Default");
+      expect(onChange).not.toHaveBeenCalled();
+      expect(onSelectLocation).not.toHaveBeenCalled();
+      row("From branch or PR").click();
+      await vi.waitFor(() =>
+        expect(document.querySelector('[data-host-id="srv_gpu"] form')).toBeTruthy(),
+      );
+      expect(expanded()).toBe(String(isMobile));
+      press("Escape");
+      await frame();
+      expect(expanded()).toBe("true");
+      expect(search().value).toBe("ren");
+      expect(row("feature")).toBeTruthy();
       expect(onChange).not.toHaveBeenCalled();
       expect(onSelectLocation).not.toHaveBeenCalled();
       expect(peerClient.providers.listControls).not.toHaveBeenCalled();
@@ -810,31 +866,36 @@ describe("NewThreadLocationBar", () => {
     expect(pill.getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("retains phone Add project draft across close/reopen and clears it on Cancel", async () => {
-    mount(null);
-    const byName = (name: string) =>
-      [...(picker()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
-        (el) => (el.getAttribute("aria-label") ?? el.textContent?.trim()) === name,
-      );
-    const pathInput = () => picker()?.querySelector<HTMLInputElement>('[data-field="path"]');
-    const openForm = async () => {
-      openTarget();
+  it.each([false, true])(
+    "retains Add project across close/reopen and clears it on Cancel (mobile: %s)",
+    async (isMobile) => {
+      mount(null, { isMobile });
+      const byName = (name: string) =>
+        [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+          (el) => (el.getAttribute("aria-label") ?? el.textContent?.trim()) === name,
+        );
+      const pathInput = () => document.querySelector<HTMLInputElement>('[data-field="path"]');
+      const openForm = async () => {
+        openTarget();
+        byName("Add project…")!.click();
+        await vi.waitFor(() => expect(pathInput()).toBeTruthy());
+      };
+      await openForm();
+      const form = document.querySelector("form")!;
+      expect(form.querySelectorAll('button[type="submit"]')).toHaveLength(1);
+      type(pathInput()!, "~/Developer/kept");
+      byName(isMobile ? "Close location picker" : "Close Add project")!.click();
+      await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+      await openForm();
+      expect(pathInput()!.value).toBe("~/Developer/kept");
+      byName("Cancel")!.click();
+      await vi.waitFor(() => expect(pathInput()).toBeNull());
+      if (!isMobile) openTarget();
+      await vi.waitFor(() => expect(byName("Add project…")).toBeTruthy());
       byName("Add project…")!.click();
-      await vi.waitFor(() => expect(pathInput()).toBeTruthy());
-    };
-    await openForm();
-    const form = picker()!.querySelector("form")!;
-    expect(form.querySelectorAll('button[type="submit"]')).toHaveLength(1);
-    type(pathInput()!, "~/Developer/kept");
-    byName("Close location picker")!.click();
-    await vi.waitFor(() => expect(picker()).toBeNull());
-    await openForm();
-    expect(pathInput()!.value).toBe("~/Developer/kept");
-    byName("Cancel")!.click();
-    await vi.waitFor(() => expect(byName("Add project…")).toBeTruthy());
-    byName("Add project…")!.click();
-    await vi.waitFor(() => expect(pathInput()?.value).toBe(""));
-  });
+      await vi.waitFor(() => expect(pathInput()?.value).toBe(""));
+    },
+  );
 
   it("targets an empty peer's add form without switching hosts until it succeeds", async () => {
     const onChange = vi.fn();

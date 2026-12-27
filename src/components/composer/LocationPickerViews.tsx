@@ -391,10 +391,11 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
   return (
     <div
       ref={(el) => {
+        const cleanup = props.onCleanupRef;
         props.onRef(el);
         attachScrollFade(el);
         attachColumnGlide(el);
-        onCleanup(() => props.onCleanupRef(el));
+        onCleanup(() => cleanup(el));
       }}
       data-column="projects"
       class={`${styles.scroll} ${styles.column}`}
@@ -633,10 +634,11 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
       <div
         ref={(el) => {
           placesEl = el;
+          const cleanup = props.onCleanupRef;
           props.onRef(el);
           attachScrollFade(el);
           attachColumnGlide(el);
-          onCleanup(() => props.onCleanupRef(el));
+          onCleanup(() => cleanup(el));
         }}
         class={`${styles.scroll} ${styles.column}`}
         data-column="places"

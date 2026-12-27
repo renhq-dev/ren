@@ -13,11 +13,13 @@ import {
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import ArrowRightToLine from "lucide-solid/icons/arrow-right-to-line";
 import { t } from "../../lib/i18n/runtime";
+import { predictionActionForKey, submitModeForKey } from "../../lib/composer/composerKeys";
 import {
-  predictionActionForKey,
-  submitModeForKey,
-  suggestionActionForKey,
-} from "../../lib/composer/composerKeys";
+  handleSuggestionKey,
+  nextSuggestionAnnouncement,
+  type ActiveSuggestion,
+  type SuggestionAnnouncement,
+} from "../../lib/composer/suggestionList";
 import { bindComposerInputLifecycle } from "../../lib/composer/composerInputLifecycle";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import type { DraftContent } from "../../lib/composer/composerDrafts";
@@ -31,6 +33,7 @@ import {
   applyMentionSelection,
   coverTouchedMentions,
   createMentions,
+  formatMentionAnnouncementLabel,
   hydrateDraftFromWireText,
   reconcileMentionBindings,
   resolveAtomicMentionEdit,
@@ -68,24 +71,6 @@ import { Shimmer } from "../ui/Shimmer";
 import { MentionPopover } from "./MentionPopover";
 import slash from "./SlashToken.module.css";
 import styles from "./Composer.module.css";
-
-type ActiveSuggestion = {
-  kind: "mention" | "skill";
-  listId: string;
-  count: number;
-  index: number;
-  key: string | null;
-  label: string | null;
-  empty: string;
-};
-
-type SuggestionAnnouncementState = Omit<ActiveSuggestion, "listId" | "empty"> & { text: string };
-
-function formatMentionAnnouncementLabel(candidate: MentionCandidate): string {
-  return [candidate.title, candidate.contextLabel, candidate.disambiguator]
-    .filter(Boolean)
-    .join(", ");
-}
 
 export interface ComposerInputHandle {
   element: () => HTMLTextAreaElement | undefined;
@@ -152,6 +137,11 @@ export function ComposerInput(props: ComposerInputProps) {
   let lastSelection: TextRange | null = null;
   let settledCaret: number | null = null;
 
+  const threads = createMemo(() => props.threads);
+  const onCommit = createMemo(() => props.onCommit);
+  const onSubmit = createMemo(() => props.onSubmit);
+  const onFiles = createMemo(() => props.onFiles);
+  const anchorRect = createMemo(() => props.anchorRect);
   const text = createMemo(() => props.text);
   const mentions = createMemo(() => props.mentions);
   const threadId = createMemo(() => props.threadId);
@@ -176,11 +166,14 @@ export function ComposerInput(props: ComposerInputProps) {
     skills().retry();
     textareaEl?.focus({ preventScroll: true });
   };
+  const skillRetry = createMemo(() =>
+    skills().loadState() === "unavailable" ? retrySkills : undefined,
+  );
   const slashRanges = createMemo(() => findSkillTokens(text(), skills().skills(), mentions()));
   const hasTokens = () => mentions().length > 0 || slashRanges().length > 0;
 
   const mentionList = createMentions({
-    threads: () => props.threads,
+    threads,
     locations: () => props.locations,
     threadId,
     locked: creating,
@@ -226,89 +219,7 @@ export function ComposerInput(props: ComposerInputProps) {
     }
     return pred;
   });
-  const activeSuggestion = createMemo<ActiveSuggestion | null>(() => {
-    if (mentionList.open()) {
-      const items = mentionList.items();
-      const idx = mentionList.selectedIndex();
-      const item = idx >= 0 && idx < items.length ? items[idx] : undefined;
-      return {
-        kind: "mention",
-        listId: mentionListId,
-        count: items.length,
-        index: item ? idx : -1,
-        key: item ? item.id : null,
-        label: item ? formatMentionAnnouncementLabel(item) : null,
-        empty: t("composer.mentions.empty"),
-      };
-    }
-    if (skills().open()) {
-      const items = skills().items();
-      const idx = skills().selectedIndex();
-      const item = idx >= 0 && idx < items.length ? items[idx] : undefined;
-      return {
-        kind: "skill",
-        listId: skillListId,
-        count: items.length,
-        index: item ? idx : -1,
-        key: item ? item.name : null,
-        label: item ? `/${item.name}` : null,
-        empty: skillMessage(),
-      };
-    }
-    return null;
-  });
-  const activeSuggestionListId = createMemo(() => activeSuggestion()?.listId);
   const [syncingSuggestions, setSyncingSuggestions] = createSignal(false);
-  const suggestionAnnouncement = createMemo<SuggestionAnnouncementState | null>((prev) => {
-    if (syncingSuggestions()) return prev ?? null;
-    const active = activeSuggestion();
-    if (!active) return null;
-    if (
-      prev &&
-      prev.kind === active.kind &&
-      prev.count === active.count &&
-      prev.index === active.index &&
-      prev.key === active.key &&
-      prev.label === active.label &&
-      (active.count > 0 || prev.text === active.empty)
-    ) {
-      return prev;
-    }
-    if (active.count === 0 || !active.label) {
-      return {
-        kind: active.kind,
-        count: 0,
-        index: -1,
-        key: null,
-        label: null,
-        text: active.empty,
-      };
-    }
-    const item = t("composer.suggestions.itemPosition", {
-      label: active.label,
-      index: active.index + 1,
-      count: active.count,
-    });
-    const announceAvailability = !prev || prev.kind !== active.kind || prev.count === 0;
-    const nextText = announceAvailability
-      ? t(
-          active.kind === "mention"
-            ? "composer.suggestions.threadAvailable"
-            : "composer.suggestions.skillAvailable",
-          { count: active.count, item },
-        )
-      : item;
-    return {
-      kind: active.kind,
-      count: active.count,
-      index: active.index,
-      key: active.key,
-      label: active.label,
-      text: prev?.text === nextText ? `${nextText}\u00A0` : nextText,
-    };
-  });
-  const suggestionAnnouncementText = createMemo(() => suggestionAnnouncement()?.text ?? "");
-
   const closeSuggestions = () => {
     batch(() => {
       mentionList.close();
@@ -381,7 +292,7 @@ export function ComposerInput(props: ComposerInputProps) {
     }
     if (text() !== next.text) {
       trackMentionHistory(mentionHistory, prev.text, prev.mentions, next.text);
-      props.onCommit(next.text, next.mentions);
+      onCommit()(next.text, next.mentions);
     }
     sizing.clearComposing();
     closeSuggestions();
@@ -394,7 +305,7 @@ export function ComposerInput(props: ComposerInputProps) {
     if (!trig || creating()) return;
     const applied = applyMentionSelection(text(), trig, candidate, mentions());
     trackMentionHistory(mentionHistory, text(), mentions(), applied.text);
-    props.onCommit(applied.text, applied.bindings);
+    onCommit()(applied.text, applied.bindings);
 
     mentionList.close();
     lastSelection = { start: applied.caret, end: applied.caret };
@@ -420,6 +331,45 @@ export function ComposerInput(props: ComposerInputProps) {
     replace(trig, applied.inserted, { text: applied.text, mentions: nextMentions }, applied.caret);
   };
 
+  const activeSuggestion = createMemo<ActiveSuggestion | null>(() => {
+    if (mentionList.open()) {
+      const item = mentionList.selected();
+      return {
+        kind: "mention",
+        listId: mentionListId,
+        move: mentionList.move,
+        accept: item ? selectMentionCandidate.bind(null, item) : null,
+        count: mentionList.items().length,
+        index: item ? mentionList.selectedIndex() : -1,
+        key: item ? item.id : null,
+        label: item ? formatMentionAnnouncementLabel(item) : null,
+        empty: t("composer.mentions.empty"),
+      };
+    }
+    const skillList = skills();
+    if (skillList.open()) {
+      const item = skillList.selected();
+      return {
+        kind: "skill",
+        listId: skillListId,
+        move: skillList.move,
+        accept: item ? selectSkill.bind(null, item) : null,
+        count: skillList.items().length,
+        index: item ? skillList.selectedIndex() : -1,
+        key: item ? item.name : null,
+        label: item ? `/${item.name}` : null,
+        empty: skillMessage(),
+      };
+    }
+    return null;
+  });
+  const activeSuggestionListId = createMemo(() => activeSuggestion()?.listId);
+  const suggestionAnnouncement = createMemo<SuggestionAnnouncement | null>(
+    (prev) => (syncingSuggestions() ? prev : nextSuggestionAnnouncement(prev, activeSuggestion())),
+    null,
+  );
+  const suggestionAnnouncementText = createMemo(() => suggestionAnnouncement()?.text ?? "");
+
   const acceptPrediction = () => {
     const value = activePrediction();
     if (!value || creating() || recording()) return;
@@ -429,11 +379,10 @@ export function ComposerInput(props: ComposerInputProps) {
   const suggestionAnchor = () =>
     textareaEl && {
       element: textareaEl,
-      rect: props.anchorRect,
+      rect: anchorRect(),
     };
 
   const readSentPrompts = createMemo(() => props.readSentPrompts);
-  const threads = createMemo(() => props.threads);
   const recallBlocked = createMemo(
     () =>
       recording() ||
@@ -591,7 +540,7 @@ export function ComposerInput(props: ComposerInputProps) {
         open={skills().open()}
         anchor={suggestionAnchor}
         empty={skillMessage()}
-        onRetry={skills().loadState() === "unavailable" ? retrySkills : undefined}
+        onRetry={skillRetry()}
         onClose={(reason) => {
           resumeSkills = reason === "dismiss" && skills().loadState() ? sessionKey() : null;
           skills().close({ dismiss: reason === "escape" });
@@ -777,7 +726,7 @@ export function ComposerInput(props: ComposerInputProps) {
                 insertedMentions ??
                 restored ??
                 reconcileMentionBindings(text(), val, mentions(), editHint);
-              props.onCommit(val, nextMentions);
+              onCommit()(val, nextMentions);
               sizing.syncInput(val, e.isComposing);
               syncSuggestions(val, caret, nextMentions);
               sizing.followCaret();
@@ -806,7 +755,7 @@ export function ComposerInput(props: ComposerInputProps) {
               const pasted = e.clipboardData?.getData("text/plain") ?? "";
               if (files.length > 0 && isFileNameListing(pasted, files)) {
                 e.preventDefault();
-                props.onFiles(files);
+                onFiles()(files);
                 return;
               }
               const el = e.currentTarget;
@@ -815,7 +764,7 @@ export function ComposerInput(props: ComposerInputProps) {
                 mentions(),
               );
               selectRange(el, range.start, range.end);
-              const paste = resolveMentionPaste(el.value, range, pasted, mentions(), props.threads);
+              const paste = resolveMentionPaste(el.value, range, pasted, mentions(), threads());
               if (!paste && files.length === 0) return;
               e.preventDefault();
               insertedMentions = paste?.bindings ?? null;
@@ -825,44 +774,12 @@ export function ComposerInput(props: ComposerInputProps) {
                 paste?.inserted ?? pasted.replace(/\r\n?/g, "\n"),
               );
               insertedMentions = null;
-              if (files.length > 0) props.onFiles(files);
+              if (files.length > 0) onFiles()(files);
             }}
             onKeyDown={(e) => {
               if (held() || e.defaultPrevented) return;
               captureSelection(e.currentTarget);
-              const action = suggestionActionForKey(e);
-              const mention = mentionList.selected();
-              if (mentionList.open()) {
-                if (action && mentionList.items().length > 0) {
-                  e.preventDefault();
-                  if (action !== "accept") mentionList.move(action);
-                  else if (mention) {
-                    selectMentionCandidate(mention);
-                    ignoreHeldKey(e.key);
-                  }
-                  return;
-                }
-                if (action === "accept" && e.key === "Enter") {
-                  e.preventDefault();
-                  return;
-                }
-              }
-              const skill = skills().selected();
-              if (skills().open()) {
-                if (action && skill) {
-                  e.preventDefault();
-                  if (action !== "accept") skills().move(action);
-                  else {
-                    selectSkill(skill);
-                    ignoreHeldKey(e.key);
-                  }
-                  return;
-                }
-                if (action === "accept" && e.key === "Enter") {
-                  e.preventDefault();
-                  return;
-                }
-              }
+              if (handleSuggestionKey(e, activeSuggestion())) return;
               const predictionAction = predictionActionForKey(
                 e,
                 Boolean(activePrediction()) && !menuOpen(),
@@ -905,7 +822,7 @@ export function ComposerInput(props: ComposerInputProps) {
               if (!mode) return;
               e.preventDefault();
               ignoreHeldKey("Enter");
-              props.onSubmit(mode);
+              onSubmit()(mode);
             }}
           />
           <span

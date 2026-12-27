@@ -1,9 +1,8 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import type { ReadSentPrompts } from "../../lib/composer/promptRecall";
-import type { DraftMentionBinding } from "../../lib/composer/mentions";
 import { createSkills, type SkillEntry } from "../../lib/composer/skills";
 import slash from "./SlashToken.module.css";
 import { ComposerInput, type ComposerInputHandle } from "./ComposerInput";
@@ -58,6 +57,9 @@ const mount = (
 ) => {
   const onSubmit = vi.fn();
   const [text, setText] = createSignal(initialText);
+  const [inputs, setInputs] = createSignal<
+    Pick<Parameters<typeof ComposerInput>[0], "threads" | "onCommit" | "onFiles" | "onSubmit">
+  >({ threads, onCommit: setText, onFiles: () => {}, onSubmit });
   let handle: ComposerInputHandle | undefined;
   host = document.createElement("div");
   document.body.append(host);
@@ -77,7 +79,6 @@ const mount = (
         threadId={options.thread?.() ?? "thread-1"}
         draftMode={false}
         focusKey={0}
-        threads={threads}
         locations={locations}
         unreadThreadIds={new Set()}
         workingThreadIds={new Set()}
@@ -94,9 +95,7 @@ const mount = (
         listening={false}
         anchorRect={() => new DOMRect()}
         readSentPrompts={options.readSentPrompts ?? (() => null)}
-        onCommit={(next: string, _mentions: DraftMentionBinding[]) => setText(next)}
-        onFiles={() => {}}
-        onSubmit={onSubmit}
+        {...inputs()}
       >
         {null}
       </ComposerInput>
@@ -106,8 +105,40 @@ const mount = (
   const ghost = () => host!.querySelector("[data-prediction-ghost]");
   const accept = () =>
     host!.querySelector<HTMLButtonElement>('button[aria-label="Accept suggestion"]');
-  return { text, textarea, ghost, accept, onSubmit, handle: () => handle! };
+  return { text, textarea, ghost, accept, onSubmit, setInputs, handle: () => handle! };
 };
+
+it("pastes a newly available thread and file and submits through replacement callbacks", () => {
+  const view = mount();
+  const id = "d8537852-fa2e-4000-8000-000000000001";
+  const file = new File(["hello"], "hello.txt");
+  const onCommit = vi.fn();
+  const onFiles = vi.fn();
+  const onSubmit = vi.fn();
+  view.setInputs({ threads: [{ id, title: "Review" } as RenAgent], onCommit, onFiles, onSubmit });
+  const insert = vi.spyOn(document, "execCommand").mockImplementation((_command, _ui, value) => {
+    view.textarea.value = value ?? "";
+    view.textarea.dispatchEvent(
+      new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }),
+    );
+    return true;
+  });
+  onTestFinished(() => insert.mockRestore());
+  view.textarea.focus();
+  view.textarea.dispatchEvent(
+    Object.assign(new Event("paste", { bubbles: true, cancelable: true }), {
+      clipboardData: { files: [file], getData: () => `[@Review](thread://${id})` },
+    }),
+  );
+  expect(onCommit).toHaveBeenCalledExactlyOnceWith("@Review", [
+    expect.objectContaining({ threadId: id }),
+  ]);
+  expect(onFiles).toHaveBeenCalledExactlyOnceWith([file]);
+  view.textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter" }));
+  expect(onSubmit).toHaveBeenCalledExactlyOnceWith("send");
+  expect(view.onSubmit).not.toHaveBeenCalled();
+});
 
 describe("ComposerInput prompt recall", () => {
   it.each(["arrive", "edit", "down", "blur", "switch", "caret"])(
@@ -912,11 +943,36 @@ describe("ComposerInput skill list", () => {
     await vi.waitFor(() => expect(retry()).not.toBeNull());
     expect(announcement.textContent).toBeTruthy();
     expect(announcement.textContent).not.toBe(loading);
+    for (const key of ["Tab", "ArrowDown", "Enter"]) {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      view.textarea.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(key === "Enter");
+    }
     retry()!.click();
     await vi.waitFor(() => expect(rows()).toEqual([["/compact", "Compact the thread"]]));
     expect(document.activeElement).toBe(view.textarea);
     expect(view.text()).toBe("/comp");
     expect(view.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("accepts the hovered skill announced after keyboard navigation and leaves IME Enter alone", async () => {
+    const view = mount(ENTRIES);
+    await type(view, "/");
+    await vi.waitFor(() => expect(rows()).toHaveLength(3));
+    const key = (key: string, isComposing = false) =>
+      view.textarea.dispatchEvent(
+        new KeyboardEvent("keydown", { key, isComposing, bubbles: true, cancelable: true }),
+      );
+    key("ArrowDown");
+    const option = list()!.querySelectorAll('[role="option"]')[2]!;
+    option.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }));
+    expect(option.getAttribute("aria-selected")).toBe("true");
+    expect(host!.querySelector("[data-suggestion-status]")!.textContent).toContain("/my-yeet");
+    expect(key("Enter", true)).toBe(true);
+    expect(view.text()).toBe("/");
+    expect(key("Tab")).toBe(false);
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Tab" }));
+    expect(view.text()).toBe("/my-yeet ");
   });
 
   it("dismisses a loading slash with Escape and ignores late completion", async () => {
@@ -933,6 +989,11 @@ describe("ComposerInput skill list", () => {
     view.textarea.focus();
     expect(list()).toBeNull();
     expect(view.text()).toBe("/");
+    view.textarea.value = "";
+    view.textarea.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    view.textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Tab" }));
+    expect(view.text()).toBe(PREDICTION);
   });
 
   it("inserts the picked skill and highlights it, including fuzzy slash queries", async () => {

@@ -59,9 +59,12 @@ import {
   retainedAddProject,
 } from "../../lib/locations/locationFlow";
 import {
+  afterDetachedFormBack,
   isTooShortForPopover,
   locationEscapeStep,
+  openLocationPresentation,
   pickLocationSurface,
+  type LocationPresentation,
   type LocationSurface,
 } from "../../lib/locations/locationSurface";
 import { isCustomWorktree, type NewWorktreeOptions } from "../../lib/locations/worktreeOptions";
@@ -137,9 +140,25 @@ type SheetStep = "projects" | "locations";
 export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const frames = createAnimationFrames();
   const hostOnly = createMemo(() => Boolean(props.hostOnly));
-  const [open, setOpen] = createKeyedSignal(hostOnly, () => false);
+  const hostPicker = createMemo(() => props.hostPicker ?? null);
+  const draftCatalog = createMemo(() => props.catalog);
+  const draftLocation = createMemo(() => props.location);
+  const chosenLocation = createMemo(() => props.chosenLocation);
+  const defaultBaseBranch = createMemo(() => props.defaultBaseBranch);
+  const connected = createMemo(() => props.connected);
+  const isMobile = createMemo(() => props.isMobile);
+  const onSelectLocation = createMemo(() => props.onSelectLocation);
+  const onDonePicker = createMemo(() => props.onDonePicker);
+  const onClearFolder = createMemo(() => props.onClearFolder);
+  const folderName = createMemo(() => (!hostOnly() && onClearFolder() ? props.folderName : null));
+  const bottomInset = createMemo(() => props.bottomInset);
+  const [presentation, setPresentation] = createKeyedSignal(
+    hostOnly,
+    (): LocationPresentation => "closed",
+  );
+  const pickerOpen = createMemo(() => presentation() === "picker");
+  const active = createMemo(() => presentation() !== "closed");
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
-  const [formOpen, setFormOpen] = createKeyedSignal(hostOnly, () => false);
   const [isShort, setIsShort] = createSignal(readIsShort());
   const [query, setQuery] = createSignal("");
   const [expanded, setShowAllProjects] = createSignal<boolean>();
@@ -168,27 +187,23 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   let wasTyping = false;
   let keyboardWasOpen = isKeyboardOpen();
 
+  const pickerMotion = createMemo(() => (openedByKeyboard() ? ("none" as const) : undefined));
   const triggerView = createMemo(() =>
     describeLocationTrigger({
-      catalog: props.catalog,
-      location: props.location,
+      catalog: draftCatalog(),
+      location: draftLocation(),
       worktreeOptions: props.worktreeOptions,
-      defaultBaseBranch: (id) => props.defaultBaseBranch(id),
-      connected: props.connected,
-      hostPicker: props.hostPicker,
-      hostOnly: props.hostOnly,
+      defaultBaseBranch: defaultBaseBranch(),
+      connected: connected(),
+      hostPicker: hostPicker(),
+      hostOnly: hostOnly(),
       quietProjectCue: props.quietProjectCue,
       unavailable: props.unavailable,
     }),
   );
   const projectId = createMemo(() => triggerView().projectId);
-  const draftHostId = createMemo(() => props.catalog.hostId ?? null);
-  const hostPicker = createMemo(() => props.hostPicker ?? null);
-  const picker = createPickerCatalogs(
-    () => open() || formOpen(),
-    hostPicker,
-    () => props.catalog,
-  );
+  const draftHostId = createMemo(() => draftCatalog().hostId ?? null);
+  const picker = createPickerCatalogs(active, hostPicker, draftCatalog);
   const projects = createMemo(() =>
     picker.catalogs().map(({ hostId, label, catalog }) => {
       const defaults =
@@ -219,7 +234,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const browseGroup = createMemo(() =>
     projects().find((group) => group.hostId === browseChoice()?.hostId),
   );
-  const pickerCatalog = createMemo(() => browseGroup()?.catalog ?? props.catalog);
+  const pickerCatalog = createMemo(() => browseGroup()?.catalog ?? draftCatalog());
   const browseId = createMemo(() => browseChoice()?.projectId ?? null);
   const browseLabel = () => browseChoice()?.label ?? "";
   const locationsTitle = () =>
@@ -232,7 +247,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const inBrowse = () => sameProject(selectedProject(), browseChoice());
   const baseFor = (catalog: NewThreadCatalog, id: string) =>
     (catalog.hostId ?? null) === draftHostId()
-      ? props.defaultBaseBranch(id)
+      ? defaultBaseBranch()(id)
       : (catalog.projectById.get(id)?.defaultBaseBranch ?? null);
   const browseBase = createMemo(() => {
     const id = browseId();
@@ -250,14 +265,12 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   });
 
   const finishPicker = () => {
-    setOpen(false);
-    setFormOpen(false);
-    props.onDonePicker?.();
+    setPresentation("closed");
+    onDonePicker()?.();
   };
 
-  const connected = createMemo(() => props.connected);
   const [formTarget, setFormTarget] = createSignal<NewThreadCatalog>();
-  const formCatalog = () => formTarget() ?? props.catalog;
+  const formCatalog = () => formTarget() ?? draftCatalog();
   const formHostId = createMemo(() => formCatalog().hostId ?? null);
   const formInDraft = () => formHostId() === draftHostId();
   const formHost = createMemo(() =>
@@ -269,19 +282,19 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     host: formHost,
     retainAdd: retainedAddProject,
     catalog: formCatalog,
-    location: () => (formInDraft() ? props.location : null),
-    chosenLocation: () => props.chosenLocation,
+    location: () => (formInDraft() ? draftLocation() : null),
+    chosenLocation,
     worktreeOptions: draftWorktreeOptions,
     defaultBaseBranch: (id) => baseFor(formCatalog(), id),
     connected: () => (formInDraft() ? connected() : formHost() !== offlineLocationHost),
-    isOpen: () => open() || formOpen(),
-    onSelect: (location, options) => props.onSelectLocation(location, options),
+    isOpen: active,
+    onSelect: (location, options) => onSelectLocation()(location, options),
     onDone: finishPicker,
   });
-  const inList = createMemo(() => flow.view().kind === "list");
+  const { inList } = flow;
   const selectedDormant = createMemo(() => {
     const id = projectId();
-    return Boolean(id && props.catalog.dormantProjects.some((p) => p.projectId === id));
+    return Boolean(id && draftCatalog().dormantProjects.some((p) => p.projectId === id));
   });
   const worktrees = createMemo(() => {
     const id = browseId();
@@ -293,7 +306,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const customWorktree = createMemo(
     () =>
       inBrowse() &&
-      props.location?.kind === "worktree" &&
+      draftLocation()?.kind === "worktree" &&
       isCustomWorktree(draftWorktreeOptions(), browseBase()),
   );
 
@@ -307,10 +320,11 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     if (projectsEl) projectsEl.scrollTop = 0;
     if (locationsEl) locationsEl.scrollTop = 0;
   };
-  const formDialogOpen = () => formOpen() && !inList();
+  const formDialogOpen = createMemo(() => presentation() === "detached-form" && !inList());
   const formTitle = createMemo(() => locationFormTitle(flow.formView()));
   const surface = createMemo<LocationSurface | null>(
-    (last) => pickLocationSurface(open(), props.isMobile, isShort(), last === "sheet" && !inList()),
+    (last) =>
+      pickLocationSurface(pickerOpen(), isMobile(), isShort(), last === "sheet" && !inList()),
     null,
   );
   const sheetOpen = createMemo(() => surface() === "sheet");
@@ -353,23 +367,20 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   });
 
   bindObserver(inList, () => {
-    setFormOpen(false);
+    if (presentation() === "detached-form") setPresentation("closed");
   });
 
   const openForm = (catalog: NewThreadCatalog, show: () => void) =>
     batch(() => {
       setFormTarget(catalog);
       show();
-      if (surface() !== "popover") return;
-      setOpen(false);
-      setFormOpen(true);
+      setPresentation(openLocationPresentation(surface(), inList()));
     });
 
   const closeForm = () =>
     batch(() => {
       flow.back();
-      if (inList() && picker.grouped()) setOpen(true);
-      setFormOpen(false);
+      setPresentation(afterDetachedFormBack(inList(), picker.grouped()));
     });
 
   const shouldAutoFocus = () => openedByKeyboard() || !isCoarsePointer();
@@ -392,7 +403,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       : formEl?.querySelector<HTMLInputElement>(`[data-field="${flow.field()}"]`);
 
   bindDeferredFocus(inList, (isList) => {
-    if (!open()) return null;
+    if (!pickerOpen()) return null;
     if (shouldAutoFocus()) return activeInput();
     return !isList ? sheetBodyEl()?.querySelector<HTMLElement>("[data-crumb-back]") : null;
   });
@@ -414,7 +425,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const formModeKey = createMemo(() => `${flow.form().mode}:${flow.form().source}`);
   bindDeferredFocus(
     formModeKey,
-    () => (open() && !inList() && shouldAutoFocus() ? activeInput() : null),
+    () => (pickerOpen() && !inList() && shouldAutoFocus() ? activeInput() : null),
     { sync: true },
   );
 
@@ -425,7 +436,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       return;
     }
     if (step === "close") {
-      setOpen(false);
+      setPresentation("closed");
       return;
     }
     changeQuery("");
@@ -433,8 +444,8 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   };
 
   const openPicker = (byKeyboard = false) => {
-    if (open()) {
-      setOpen(false);
+    if (pickerOpen()) {
+      setPresentation("closed");
       return;
     }
     void preloadForm().catch(() => {});
@@ -453,26 +464,26 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       setFormTarget(undefined);
       if (triggerView().projectCue && connected() && !hostPicker()) flow.openAdd();
     }
-    if (!inList() && pickLocationSurface(true, props.isMobile, isShort()) === "popover") {
-      setFormOpen(true);
-      return;
-    }
-    const active = document.activeElement;
-    if (!byKeyboard && isCoarsePointer() && isEditableElement(active))
-      (active as HTMLElement).blur();
-    setOpen(true);
+    const next = openLocationPresentation(
+      pickLocationSurface(true, isMobile(), isShort()),
+      inList(),
+    );
+    const focused = document.activeElement;
+    if (next === "picker" && !byKeyboard && isCoarsePointer() && isEditableElement(focused))
+      (focused as HTMLElement).blur();
+    setPresentation(next);
   };
 
-  const trigger = createPressToggle(open);
+  const trigger = createPressToggle(pickerOpen);
   const clickTrigger = (e: MouseEvent) => {
-    if (trigger.closes(e)) setOpen(false);
+    if (trigger.closes(e)) setPresentation("closed");
     else openPicker(isKeyboardActivation(e));
   };
 
   bindObserver(
     () => props.openRequest,
     (req) => {
-      if (props.hostOnly || open() || formOpen()) return;
+      if (hostOnly() || active()) return;
       openPicker(req.byKeyboard);
     },
     { defer: true },
@@ -480,18 +491,18 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
 
   const pick = (location: NewThreadLocation, selected: boolean) => {
     if (!selected) haptic("select");
-    props.onSelectLocation(location, null);
+    onSelectLocation()(location, null);
     finishPicker();
   };
 
   const pickProject = (choice: ProjectChoice) => {
     if (
       choice.isGit ||
-      !isProjectChoiceSelected(choice, props.location, props.catalog) ||
+      !isProjectChoiceSelected(choice, draftLocation(), draftCatalog()) ||
       triggerView().unavailable
     ) {
       haptic("select");
-      props.onSelectLocation(choice.location, null);
+      onSelectLocation()(choice.location, null);
     }
     finishPicker();
   };
@@ -541,7 +552,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const projectsColumn = (mode: LocationSurface) => (
     <LocationProjectsColumn
       mode={mode}
-      location={props.location}
+      location={draftLocation()}
       projects={projects()}
       grouped={picker.grouped()}
       offline={picker.offline()}
@@ -570,7 +581,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       defaults={browseGroup()?.defaults ?? null}
       mode={mode}
       catalog={pickerCatalog()}
-      location={props.location}
+      location={draftLocation()}
       draftWorktreeOptions={draftWorktreeOptions()}
       grouped={picker.grouped()}
       locationsTitle={locationsTitle()}
@@ -625,7 +636,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       const keepTyping = wasTyping && (isSheet || !keyboardClosed);
       if (keepTyping) activeInput()?.focus({ preventScroll: true });
       const focusSearch =
-        keepTyping || openedByKeyboard() || (!isCoarsePointer() && !(isSheet && props.isMobile));
+        keepTyping || openedByKeyboard() || (!isCoarsePointer() && !(isSheet && isMobile()));
       const raf = requestAnimationFrame(() => {
         if (inList()) {
           revealSelectedInColumn(projectsEl);
@@ -676,18 +687,18 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   return (
     <div class={styles.wrap}>
       <LocationHostMenu
-        hostOnly={props.hostOnly}
-        hostPicker={props.hostPicker}
-        bottomInset={props.bottomInset}
-        pickerOpen={open()}
-        onBeforeOpen={() => setOpen(false)}
-        onDonePicker={props.onDonePicker}
+        hostOnly={hostOnly()}
+        hostPicker={hostPicker()}
+        bottomInset={bottomInset()}
+        pickerOpen={pickerOpen()}
+        onBeforeOpen={() => setPresentation("closed")}
+        onDonePicker={onDonePicker()}
       />
 
-      <Show when={!props.hostOnly}>
+      <Show when={!hostOnly()}>
         <LocationTriggerButton
           view={triggerView()}
-          open={open()}
+          open={pickerOpen()}
           buttonRef={(el) => {
             triggerEl = el;
           }}
@@ -696,7 +707,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         />
       </Show>
 
-      <Show when={!props.hostOnly && props.onClearFolder ? props.folderName : null}>
+      <Show when={folderName()}>
         {(folder) => (
           <Pill class={styles.folderChip} data-folder-chip="">
             <Folder
@@ -719,7 +730,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
               onClick={(e) => {
                 const hadFocus = document.activeElement === e.currentTarget;
                 const byKeyboard = isKeyboardActivation(e);
-                props.onClearFolder?.();
+                onClearFolder()?.();
                 if (hadFocus && (byKeyboard || !isCoarsePointer())) {
                   triggerEl?.focus({ preventScroll: true });
                 }
@@ -733,16 +744,11 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
 
       <Popover
         when={surface() === "popover"}
-        anchor={() =>
-          on(
-            () => props.bottomInset,
-            () => triggerEl,
-          )(undefined)
-        }
+        anchor={() => on(bottomInset, () => triggerEl)(undefined)}
         place={placeTargetPicker}
         portal
         byKeyboard={openedByKeyboard()}
-        motion={openedByKeyboard() ? "none" : undefined}
+        motion={pickerMotion()}
         instantOpen
         onClose={close}
         class={styles.popover}
@@ -754,21 +760,21 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
 
       <Dialog
         when={formDialogOpen()}
-        sheet={props.isMobile}
+        sheet={isMobile()}
         byKeyboard={openedByKeyboard()}
-        motion={openedByKeyboard() ? "none" : undefined}
+        motion={pickerMotion()}
         data-host-id={formHostId() ?? ""}
         class={styles.formDialog}
         aria-label={formTitle()}
         returnFocus={() => triggerEl}
-        onClose={(reason) => (reason === "dismiss" ? setFormOpen(false) : closeForm())}
+        onClose={(reason) => (reason === "dismiss" ? setPresentation("closed") : closeForm())}
       >
         {() => (
           <>
             <DialogHeader
               title={formTitle()}
               closeLabel={t("composer.location.closeForm", { title: formTitle() })}
-              onClose={() => setFormOpen(false)}
+              onClose={() => setPresentation("closed")}
             />
             {formView("dialog")}
           </>
@@ -779,8 +785,8 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         when={sheetOpen()}
         sheet
         byKeyboard={openedByKeyboard()}
-        motion={openedByKeyboard() ? "none" : undefined}
-        exitMs={open() ? 0 : undefined}
+        motion={pickerMotion()}
+        exitMs={pickerOpen() ? 0 : undefined}
         grabber={!sheetIsShort()}
         expandForKeyboard
         ref={(el) => {

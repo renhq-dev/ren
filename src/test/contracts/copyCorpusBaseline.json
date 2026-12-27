@@ -13,9 +13,8 @@
     },
     "src/components/composer/ComposerInput.tsx": {
       "jsx:div:literal": 2,
-      "literal": 11,
-      "prop:label:template": 1,
-      "prop:text:template": 1
+      "literal": 8,
+      "prop:label:template": 1
     },
     "src/components/composer/composerSizing.ts": {
       "return:template": 2
@@ -43,7 +42,7 @@
       "var:value:literal": 1
     },
     "src/components/composer/NewThreadLocationBar.tsx": {
-      "literal": 7,
+      "literal": 9,
       "template": 1
     },
     "src/components/composer/OptionsPicker.tsx": {
@@ -534,7 +533,7 @@
       "template": 1
     },
     "src/lib/composer/mentions.ts": {
-      "literal": 1,
+      "literal": 2,
       "prop:contextLabel:template": 1,
       "prop:label:template": 1,
       "template": 2
@@ -570,6 +569,10 @@
     },
     "src/lib/composer/skills.ts": {
       "template": 1
+    },
+    "src/lib/composer/suggestionList.ts": {
+      "literal": 1,
+      "prop:text:template": 1
     },
     "src/lib/daemon/clientSubscriptions.ts": {
       "literal": 1
@@ -766,7 +769,7 @@
       "return:literal": 15
     },
     "src/lib/locations/locationSurface.ts": {
-      "return:literal": 5
+      "return:literal": 9
     },
     "src/lib/locations/worktreeOptions.ts": {
       "prop:action:literal": 3
