@@ -82,6 +82,7 @@
   "composer.location.formLoadError": "Não foi possível carregar o formulário",
   "composer.location.fromBranchOrPr": "A partir de branch ou PR…",
   "composer.location.host": "Host",
+  "composer.location.hostDetail": "{label} · {detail}",
   "composer.location.hostValue": "Host: {host}",
   "composer.location.loadingForm": "Carregando formulário",
   "composer.location.locationIn": "Local em {project}",

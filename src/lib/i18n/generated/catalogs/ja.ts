@@ -185,6 +185,7 @@ export const catalog: CompiledCatalog = {
   "composer.location.formLoadError": "フォームを読み込めませんでした",
   "composer.location.fromBranchOrPr": "ブランチまたは PR から…",
   "composer.location.host": "ホスト",
+  "composer.location.hostDetail": "{label} · {detail}",
   "composer.location.hostValue": "ホスト: {host}",
   "composer.location.loadingForm": "フォームを読み込み中",
   "composer.location.locationIn": "{project} 内の場所",

@@ -182,6 +182,7 @@ export const catalog: CompiledCatalog = {
   "composer.location.formLoadError": "양식을 불러올 수 없음",
   "composer.location.fromBranchOrPr": "브랜치 또는 PR에서…",
   "composer.location.host": "호스트",
+  "composer.location.hostDetail": "{label} · {detail}",
   "composer.location.hostValue": "호스트: {host}",
   "composer.location.loadingForm": "양식 불러오는 중",
   "composer.location.locationIn": "{project} 내 위치",

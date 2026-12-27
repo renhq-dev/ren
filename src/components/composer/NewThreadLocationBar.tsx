@@ -19,11 +19,11 @@ import { createAnimationFrames } from "../../lib/platform/clock";
 import {
   COLUMN_ROWS,
   columnFocusTarget,
+  createPickerCatalogs,
   describeLocationTrigger,
   revealSelectedInColumn,
   type DraftHostPicker,
 } from "../../lib/composer/locationTrigger";
-import { hostIdFromValue } from "../../lib/daemon/hostOptions";
 import { t } from "../../lib/i18n/runtime";
 import { preloadSoon } from "../../lib/idle";
 import {
@@ -40,20 +40,22 @@ import {
   createKeyedSignal,
 } from "../../lib/interaction/reactive";
 import { createRovingFocus } from "../../lib/interaction/rovingFocus";
-import { createOpenSnapshot } from "../../lib/interaction/stableOrder";
 import {
   buildProjectList,
   buildWorktreeList,
   isProjectChoiceSelected,
   pickBrowseProject,
   projectMatchesQuery,
+  sameProject,
+  type ProjectRef,
   type ProjectChoice,
 } from "../../lib/locations/location";
-import { getLocationProjectId, type NewThreadCatalog } from "../../lib/locations/locationCatalog";
+import type { NewThreadCatalog } from "../../lib/locations/locationCatalog";
 import {
   createLocationFlow,
   type LocationHost,
   locationFormTitle,
+  offlineLocationHost,
   retainedAddProject,
 } from "../../lib/locations/locationFlow";
 import {
@@ -80,8 +82,6 @@ import { Pill } from "../ui/Pill";
 import { Popover } from "../ui/Popover";
 import { LocationHostMenu } from "./LocationHostMenu";
 import {
-  LocationHostRail,
-  LocationHostSelect,
   LocationPlacesColumn,
   LocationProjectsColumn,
   LocationSearchField,
@@ -132,16 +132,6 @@ const readIsShort = () => isTooShortForPopover(getVisualViewportBounds().height,
 
 const isKeyboardOpen = () => document.documentElement.dataset.keyboardOpen === "true";
 
-const emptyCatalogFor = (hostId?: string | null): NewThreadCatalog => ({
-  ...(hostId ? { hostId } : {}),
-  loaded: false,
-  activeGroups: [],
-  dormantProjects: [],
-  onlyProject: null,
-  locationById: new Map(),
-  projectById: new Map(),
-});
-
 type SheetStep = "projects" | "locations";
 
 export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
@@ -153,7 +143,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const [isShort, setIsShort] = createSignal(readIsShort());
   const [query, setQuery] = createSignal("");
   const [showAllProjects, setShowAllProjects] = createSignal(false);
-  const [browsePick, setBrowsePick] = createSignal<string | null>(null);
+  const [browsePick, setBrowsePick] = createSignal<ProjectRef | null>(null);
   const [sheetStep, setSheetStep] = createSignal<SheetStep>("locations");
   const preloadForm = () => LocationFormView.preload();
   preloadSoon(preloadForm);
@@ -172,7 +162,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   let projectsEl: HTMLDivElement | undefined;
   let locationsEl: HTMLDivElement | undefined;
   let lastProjectEl: HTMLElement | null = null;
-  let lastLocation: { id: string | null; el: HTMLElement } | null = null;
+  let lastLocation: { project: ProjectRef | null; el: HTMLElement } | null = null;
   let searchEl: HTMLInputElement | undefined;
   let formEl: HTMLFormElement | undefined;
   let wasTyping = false;
@@ -192,7 +182,55 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     }),
   );
   const projectId = createMemo(() => triggerView().projectId);
-  const baseFor = (id: string | null) => (id ? props.defaultBaseBranch(id) : null);
+  const draftHostId = createMemo(() => props.catalog.hostId ?? null);
+  const hostPicker = createMemo(() => props.hostPicker ?? null);
+  const picker = createPickerCatalogs(
+    () => open() || formOpen(),
+    hostPicker,
+    () => props.catalog,
+  );
+  const projects = createMemo(() =>
+    picker.catalogs().map(({ hostId, label, catalog }) => {
+      const defaults =
+        hostId === draftHostId() ? props.defaults : hostPicker()?.defaultsForHost(hostId);
+      return {
+        hostId,
+        label,
+        catalog: catalog(),
+        defaults,
+        ...buildProjectList(catalog(), query(), defaults?.locations),
+      };
+    }),
+  );
+  const selectedProject = createMemo(() => {
+    const id = projectId();
+    return id ? { hostId: draftHostId(), projectId: id } : null;
+  });
+  const browseChoice = createMemo(() =>
+    pickBrowseProject(projects(), [browsePick(), selectedProject()]),
+  );
+  const browseGroup = createMemo(() =>
+    projects().find((group) => group.hostId === browseChoice()?.hostId),
+  );
+  const pickerCatalog = createMemo(() => browseGroup()?.catalog ?? props.catalog);
+  const browseId = createMemo(() => browseChoice()?.projectId ?? null);
+  const browseLabel = () => browseChoice()?.label ?? "";
+  const locationsTitle = () =>
+    picker.grouped()
+      ? t("composer.location.hostDetail", {
+          label: browseLabel(),
+          detail: browseGroup()?.label ?? "",
+        })
+      : t("composer.location.locationIn", { project: browseLabel() });
+  const inBrowse = () => sameProject(selectedProject(), browseChoice());
+  const baseFor = (catalog: NewThreadCatalog, id: string) =>
+    (catalog.hostId ?? null) === draftHostId()
+      ? props.defaultBaseBranch(id)
+      : (catalog.projectById.get(id)?.defaultBaseBranch ?? null);
+  const browseBase = createMemo(() => {
+    const id = browseId();
+    return id ? baseFor(pickerCatalog(), id) : null;
+  });
   const draftWorktreeOptions = createMemo(() => props.draftWorktreeOptions);
 
   const syncShort = () => {
@@ -211,79 +249,49 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   };
 
   const connected = createMemo(() => props.connected);
+  const [formTarget, setFormTarget] = createSignal<NewThreadCatalog>();
+  const formCatalog = () => formTarget() ?? props.catalog;
+  const formHostId = createMemo(() => formCatalog().hostId ?? null);
+  const formInDraft = () => formHostId() === draftHostId();
+  const formHost = createMemo(() =>
+    formInDraft()
+      ? props.host
+      : (hostPicker()?.projectsHostFor(formHostId()) ?? offlineLocationHost),
+  );
   const flow = createLocationFlow({
-    host: () => props.host,
+    host: formHost,
     retainAdd: retainedAddProject,
-    catalog: () => props.catalog,
-    location: () => props.location,
+    catalog: formCatalog,
+    location: () => (formInDraft() ? props.location : null),
     chosenLocation: () => props.chosenLocation,
     worktreeOptions: draftWorktreeOptions,
-    defaultBaseBranch: (id) => props.defaultBaseBranch(id),
-    connected,
+    defaultBaseBranch: (id) => baseFor(formCatalog(), id),
+    connected: () => (formInDraft() ? connected() : formHost() !== offlineLocationHost),
     isOpen: () => open() || formOpen(),
     onSelect: (location, options) => props.onSelectLocation(location, options),
     onDone: finishPicker,
   });
   const inList = createMemo(() => flow.view().kind === "list");
-  const catalogHostKey = createMemo(() => {
-    const pickerHost = props.hostPicker ? hostIdFromValue(props.hostPicker.value) : null;
-    return [pickerHost ?? "", props.catalog.hostId ?? "", Number(inList())].join("\0");
-  });
-  const catalogReady = createMemo(() => props.catalog.loaded !== false);
-  const catalogFrozen = createMemo<{ key: string; frozen: boolean }>(
-    (prev) => {
-      const key = catalogHostKey();
-      if (!open()) return { key, frozen: false };
-      const keep = prev.key === key && prev.frozen;
-      return { key, frozen: keep || catalogReady() };
-    },
-    { key: "", frozen: false },
-  );
-  const pickerCatalog = createOpenSnapshot(
-    () => (catalogReady() ? props.catalog : emptyCatalogFor(props.catalog.hostId)),
-    () => catalogFrozen().frozen,
-    catalogHostKey,
-  );
-  const pickerProjectId = createMemo(() => getLocationProjectId(props.location, pickerCatalog()));
-
-  const defaults = createMemo(() => props.defaults ?? null);
-  const projects = createMemo(() =>
-    buildProjectList(pickerCatalog(), query(), defaults()?.locations),
-  );
   const selectedDormant = createMemo(() => {
     const id = projectId();
     return Boolean(id && props.catalog.dormantProjects.some((p) => p.projectId === id));
   });
-  const browseId = createMemo(() =>
-    pickBrowseProject(projects(), [browsePick(), pickerProjectId()]),
-  );
-  const browseProject = createMemo(() => {
-    const id = browseId();
-    return id ? (pickerCatalog().projectById.get(id) ?? null) : null;
-  });
-  const browseChoice = createMemo(() => {
-    const id = browseId();
-    const list = projects();
-    return [...list.active, ...list.dormant].find((p) => p.projectId === id) ?? null;
-  });
-  const browseLabel = () => browseProject()?.label ?? "";
-  const locationsTitle = () => t("composer.location.locationIn", { project: browseLabel() });
-  const inBrowse = () => Boolean(browseId()) && pickerProjectId() === browseId();
   const worktrees = createMemo(() => {
     const id = browseId();
     if (!id) return null;
     const catalog = pickerCatalog();
     const scoped = projectMatchesQuery(catalog, id, query()) ? "" : query();
-    return buildWorktreeList(catalog, id, scoped, baseFor(id));
+    return buildWorktreeList(catalog, id, scoped, browseBase());
   });
   const customWorktree = createMemo(
     () =>
       inBrowse() &&
       props.location?.kind === "worktree" &&
-      isCustomWorktree(draftWorktreeOptions(), baseFor(browseId())),
+      isCustomWorktree(draftWorktreeOptions(), browseBase()),
   );
 
-  const lastLocationEl = () => (lastLocation?.id === browseId() ? lastLocation.el : null);
+  const lastLocationEl = () =>
+    lastLocation && sameProject(lastLocation.project, browseChoice()) ? lastLocation.el : null;
 
   const changeQuery = (next: string) => {
     setQuery(next);
@@ -299,22 +307,9 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     null,
   );
   const sheetOpen = createMemo(() => surface() === "sheet");
-  const initialSheetHostPicker = createOpenSnapshot(() => props.hostPicker ?? null, sheetOpen);
-  const sheetHostPicker = createMemo<DraftHostPicker | null>((prev) => {
-    if (!sheetOpen()) return props.hostPicker ?? null;
-    const initial = initialSheetHostPicker();
-    if (!initial) return null;
-    const live = props.hostPicker;
-    if (live) return live;
-    const retained = prev ?? initial;
-    return {
-      ...retained,
-      options: retained.options.filter((opt) => opt.value === retained.value),
-    };
-  });
   const sheetIsShort = createMemo<boolean>((last) => (sheetOpen() ? isShort() : last), false);
   const listDepth = createMemo(() =>
-    sheetStep() === "locations" && browseProject()?.isGit ? 1 : 0,
+    sheetStep() === "locations" && browseChoice()?.isGit ? 1 : 0,
   );
   const sheetDepth = createMemo(() => (inList() ? listDepth() : 2));
   const shownSheetDepth = createMemo<number>((last) => (sheetOpen() ? sheetDepth() : last), 0);
@@ -354,18 +349,21 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     setFormOpen(false);
   });
 
-  const openForm = (show: () => void) =>
+  const openForm = (catalog: NewThreadCatalog, show: () => void) =>
     batch(() => {
+      setFormTarget(catalog);
       show();
       if (surface() !== "popover") return;
       setOpen(false);
       setFormOpen(true);
     });
 
-  const closeForm = () => {
-    flow.back();
-    setFormOpen(false);
-  };
+  const closeForm = () =>
+    batch(() => {
+      flow.back();
+      if (inList() && picker.grouped()) setOpen(true);
+      setFormOpen(false);
+    });
 
   const shouldAutoFocus = () => openedByKeyboard() || !isCoarsePointer();
 
@@ -439,11 +437,14 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       setOpenedByKeyboard(byKeyboard);
       setQuery("");
       setBrowsePick(null);
-      setSheetStep(triggerView().projectPill.isGit ? "locations" : "projects");
+      setSheetStep(!hostPicker() && triggerView().projectPill.isGit ? "locations" : "projects");
       if (selectedDormant()) setShowAllProjects(true);
     });
     flow.reopen();
-    if (triggerView().projectCue && connected() && inList() && !props.hostPicker) flow.openAdd();
+    if (inList()) {
+      setFormTarget(undefined);
+      if (triggerView().projectCue && connected() && !hostPicker()) flow.openAdd();
+    }
     if (!inList() && pickLocationSurface(true, props.isMobile, isShort()) === "popover") {
       setFormOpen(true);
       return;
@@ -478,7 +479,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const pickProject = (choice: ProjectChoice) => {
     if (
       choice.isGit ||
-      !isProjectChoiceSelected(choice, props.location, pickerCatalog()) ||
+      !isProjectChoiceSelected(choice, props.location, props.catalog) ||
       triggerView().unavailable
     ) {
       haptic("select");
@@ -492,11 +493,14 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       pickProject(choice);
     } else if (mode === "sheet") {
       batch(() => {
-        setBrowsePick(choice.projectId);
+        setBrowsePick(choice);
         setSheetStep("locations");
       });
-    } else if (browseId() !== choice.projectId) {
-      setBrowsePick(choice.projectId);
+    } else if (
+      !sameProject(browseChoice(), choice) ||
+      (choice.hostId !== draftHostId() && !sameProject(browsePick(), choice))
+    ) {
+      setBrowsePick(choice);
     } else {
       pickProject(choice);
     }
@@ -518,25 +522,28 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     }
   };
 
-  const searchArrowDown = (mode: LocationSurface) =>
-    columnFocusTarget(
-      mode === "sheet" && sheetDepth() === 0 ? projectsEl : locationsEl,
-      mode === "sheet" && sheetDepth() === 0 ? lastProjectEl : lastLocationEl(),
-    ) ?? columnFocusTarget(projectsEl, lastProjectEl);
+  const searchArrowDown = (mode: LocationSurface) => {
+    const projectsFirst = mode === "sheet" ? sheetDepth() === 0 : picker.grouped();
+    return (
+      (projectsFirst ? undefined : columnFocusTarget(locationsEl, lastLocationEl())) ??
+      columnFocusTarget(projectsEl, lastProjectEl)
+    );
+  };
 
   const projectsColumn = (mode: LocationSurface) => (
     <LocationProjectsColumn
-      defaults={defaults()}
       mode={mode}
-      catalog={pickerCatalog()}
       location={props.location}
       projects={projects()}
-      browseId={browseId()}
+      grouped={picker.grouped()}
+      offline={picker.offline()}
+      browseChoice={browseChoice()}
+      onBrowse={setBrowsePick}
       query={query()}
       showAllProjects={showAllProjects()}
       onToggleShowAll={() => setShowAllProjects((v) => !v)}
       onChooseProject={chooseProject}
-      onOpenAdd={() => openForm(() => flow.openAdd())}
+      onOpenAdd={(catalog) => openForm(catalog, flow.openAdd)}
       onKeyDown={onColumnKeyDown}
       onFocusRow={(row) => {
         lastProjectEl = row;
@@ -552,28 +559,30 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
 
   const locationsColumn = (mode: LocationSurface) => (
     <LocationPlacesColumn
-      defaults={defaults()}
+      defaults={browseGroup()?.defaults ?? null}
       mode={mode}
       catalog={pickerCatalog()}
       location={props.location}
       draftWorktreeOptions={draftWorktreeOptions()}
-      hasBrowseProject={Boolean(browseProject())}
+      grouped={picker.grouped()}
       locationsTitle={locationsTitle()}
       browseId={browseId()}
       browseLabel={browseLabel()}
       browseChoice={browseChoice()}
       inBrowse={inBrowse()}
-      defaultBase={baseFor(browseId())}
+      defaultBase={browseBase()}
       customWorktree={customWorktree()}
       worktrees={worktrees()}
       query={query()}
       onPick={pick}
       onPickProject={pickProject}
-      onOpenWorktree={(id, label) => openForm(() => flow.openWorktree(id, label))}
-      onOpenBase={(locationId, title) => openForm(() => flow.openBase(locationId, title))}
+      onOpenWorktree={(id, label) => openForm(pickerCatalog(), () => flow.openWorktree(id, label))}
+      onOpenBase={(locationId, title) =>
+        openForm(pickerCatalog(), () => flow.openBase(locationId, title))
+      }
       onKeyDown={onColumnKeyDown}
       onFocusRow={(row) => {
-        lastLocation = { id: browseId(), el: row };
+        lastLocation = { project: browseChoice(), el: row };
       }}
       onRef={(el) => {
         locationsEl = el;
@@ -592,7 +601,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       <LocationFormView
         flow={flow}
         surface={surfaceKind}
-        allowBrowse={!props.hostPicker?.isRemote}
+        allowBrowse={!formHostId()}
         ref={(el) => {
           formEl = el;
           if (surfaceKind === "dialog") focusFormField();
@@ -632,7 +641,6 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
           }}
           onArrowDown={() => searchArrowDown("popover")}
         />
-        <LocationHostRail hostPicker={props.hostPicker} onResetQuery={() => changeQuery("")} />
       </div>
       <div class={styles.columns} onKeyDown={crossColumn}>
         {projectsColumn("popover")}
@@ -643,7 +651,6 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
 
   const sheetList = () => (
     <>
-      <LocationHostSelect hostPicker={sheetHostPicker()} onResetQuery={() => changeQuery("")} />
       <LocationSearchField
         query={query()}
         onQuery={changeQuery}
@@ -742,6 +749,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         sheet={props.isMobile}
         byKeyboard={openedByKeyboard()}
         motion={openedByKeyboard() ? "none" : undefined}
+        data-host-id={formHostId() ?? ""}
         class={styles.formDialog}
         aria-label={formTitle()}
         returnFocus={() => triggerEl}
@@ -785,6 +793,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
                 setSheetBodyEl((current) => (current === el ? undefined : current));
               });
             }}
+            data-host-id={(shownInList() ? browseChoice()?.hostId : formHostId()) ?? ""}
             class={styles.sheetBody}
             data-view={
               shownSheetDepth() === 2 ? "form" : shownSheetDepth() === 1 ? "places" : "list"

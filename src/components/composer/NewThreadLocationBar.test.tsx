@@ -150,6 +150,9 @@ const hosts = (onChange: (value: string) => void, value = PRIMARY_HOST_VALUE) =>
     ],
   }),
   onChange,
+  catalogForHost: (id: string | null) => buildNewThreadCatalog([], [], [], id),
+  defaultsForHost: () => null,
+  projectsHostFor: () => OFFLINE_HOST,
 });
 
 function mount(
@@ -510,26 +513,118 @@ describe("NewThreadLocationBar", () => {
     expect(document.activeElement?.textContent).toBe("New worktreefrom main");
   });
 
-  it("switches hosts from the rail inside the picker and shows no host UI on a single host", () => {
-    mount({ kind: "worktree", projectId: "ren", label: "ren" }, { isMobile: false });
-    openTarget();
-    expect(document.querySelector("[data-host-picker]")).toBeNull();
-    dispose?.();
-    document.body.replaceChildren();
+  it.each([false, true])(
+    "searches both hosts and previews duplicate projects without switching the draft (mobile: %s)",
+    (isMobile) => {
+      const onChange = vi.fn();
+      const peer = buildNewThreadCatalog(
+        [
+          {
+            projectId: "ren",
+            projectDisplayName: "ren",
+            projectRootPath: "/srv/ren",
+            projectKind: "git",
+            projectDefaultBaseBranch: "trunk",
+          },
+          {
+            projectId: "fresh",
+            projectDisplayName: "fresh",
+            projectRootPath: "/srv/fresh",
+            projectKind: "git",
+          },
+        ],
+        [
+          {
+            ...grouped.locationById.get("tree")!.location,
+            id: "srv_gpu:tree",
+            workspaceDirectory: "/srv/feature",
+            worktreeSlug: "feature",
+            branch: "feature",
+          },
+        ],
+        [],
+        "srv_gpu",
+      );
+      const pickerHosts = hosts(onChange);
+      const { onSelectLocation } = mount(
+        { kind: "worktree", projectId: "ren" },
+        {
+          isMobile,
+          hostPicker: {
+            ...pickerHosts,
+            options: pickerHosts.options.map((o) =>
+              o.value === "srv_lab" ? { ...o, online: false } : o,
+            ),
+            catalogForHost: () => peer,
+            defaultsForHost: () => ({
+              defaultProjectId: "ren",
+              locations: { ren: "main" },
+              setDefaultProject: vi.fn(),
+              setProjectLocation: vi.fn(),
+            }),
+          },
+        },
+      );
+      openTarget();
+      const column = () => picker()!.querySelector('[data-column="projects"]')!;
+      const projectRows = () => [
+        ...column().querySelectorAll<HTMLButtonElement>("[data-picker-row]"),
+      ];
+      expect(column().textContent).toContain("Lab Mini · Offline");
+      expect(row("Other projects").textContent).toContain("2");
+      type(search(), "fresh");
+      expect(projectRows()).toHaveLength(2);
+      type(search(), "feature");
+      expect(projectRows()).toHaveLength(1);
+      type(search(), "ren");
+      const [local, remote] = projectRows();
+      expect(
+        projectRows().map((r) => r.closest("[data-host-id]")?.getAttribute("data-host-id")),
+      ).toEqual(["", "srv_gpu"]);
+      expect(local!.getAttribute("aria-current")).toBe("true");
+      expect(remote!.hasAttribute("aria-current")).toBe(false);
+      remote!.click();
+      expect(picker()!.textContent).toContain("ren · GPU Box");
+      expect(row("New worktree").textContent).toContain("trunk");
+      expect(row("Main checkout").textContent).toContain("Default");
+      expect(onChange).not.toHaveBeenCalled();
+      expect(onSelectLocation).not.toHaveBeenCalled();
+      row("feature").click();
+      expect(onSelectLocation).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ kind: "workspace", workspaceId: "srv_gpu:tree" }),
+        null,
+      );
+    },
+  );
 
-    const onChange = vi.fn();
-    mount(
-      { kind: "worktree", projectId: "ren", label: "ren" },
-      { isMobile: false, hostPicker: hosts(onChange) },
+  it("arrows between host groups and places without landing on header or star actions", () => {
+    const peer = buildNewThreadCatalog(
+      [],
+      [{ ...grouped.locationById.get("tree")!.location, id: "srv_gpu:tree" }],
+      [],
+      "srv_gpu",
     );
-    expect(document.querySelector("[data-host-picker]")).toBeNull();
+    mount(
+      { kind: "worktree", projectId: "ren" },
+      { isMobile: false, hostPicker: { ...hosts(vi.fn()), catalogForHost: () => peer } },
+    );
     openTarget();
-    const rail = picker()!.querySelector("[data-host-picker]")!;
-    const radios = [...rail.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
-    expect(radios.map((r) => r.textContent)).toEqual(["Mac Studio", "GPU Box", "Lab Mini"]);
-    expect(radios[0]?.getAttribute("aria-checked")).toBe("true");
-    must(radios[1], "second host radio").click();
-    expect(onChange).toHaveBeenCalledExactlyOnceWith("srv_gpu");
+    type(search(), "ren");
+    const [local, remote] = picker()!.querySelectorAll<HTMLButtonElement>(
+      '[data-column="projects"] [data-picker-row]',
+    );
+    search().focus();
+    press("ArrowDown");
+    expect(document.activeElement).toBe(local);
+    press("ArrowDown");
+    expect(document.activeElement).toBe(remote);
+    expect(picker()!.textContent).toContain("ren · GPU Box");
+    press("ArrowRight");
+    expect(document.activeElement).toBe(row("New worktree"));
+    press("ArrowLeft");
+    expect(document.activeElement).toBe(remote);
+    press("ArrowUp");
+    expect(document.activeElement).toBe(local);
   });
 
   it("opens From branch or PR in a form and steps back out of it on Escape", async () => {
@@ -583,17 +678,6 @@ describe("NewThreadLocationBar", () => {
     await frame();
     expect(sheetView()).toBe("places");
     expect(document.activeElement).toBe(search());
-  });
-
-  it("puts a host selector in the phone sheet only when another host exists", () => {
-    mount({ kind: "worktree", projectId: "ren", label: "ren" });
-    openTarget();
-    expect(picker()!.querySelector("[data-host-picker]")).toBeNull();
-    dispose?.();
-    document.body.replaceChildren();
-    mount({ kind: "worktree", projectId: "ren", label: "ren" }, { hostPicker: hosts(vi.fn()) });
-    openTarget();
-    expect(picker()!.querySelector("[data-host-picker]")).not.toBeNull();
   });
 
   it("renders a host-only pill when no harnesses exist and switches hosts from its menu", async () => {
@@ -664,22 +748,45 @@ describe("NewThreadLocationBar", () => {
     await vi.waitFor(() => expect(pathInput()?.value).toBe(""));
   });
 
-  it("opens the picker with its host rail instead of Add project on an empty host when another host exists", async () => {
+  it("targets an empty peer's add form without switching hosts until it succeeds", async () => {
     const onChange = vi.fn();
-    mount(null, {
+    const added = { kind: "directory" as const, directoryPath: "/srv/repo", serverId: "srv_gpu" };
+    const remote = {
+      ...OFFLINE_HOST,
+      addProject: vi.fn(async () => added),
+      suggestDirectories: async () => [],
+      inspectPath: async (path: string) => ({
+        path,
+        exists: true,
+        isDirectory: true,
+        isGit: false,
+        branch: null,
+        repoRoot: null,
+      }),
+    };
+    const { onSelectLocation } = mount(null, {
       list: buildNewThreadCatalog([], [], []),
       isMobile: false,
-      hostPicker: hosts(onChange),
+      hostPicker: {
+        ...hosts(onChange),
+        projectsHostFor: (id) => (id === "srv_gpu" ? remote : OFFLINE_HOST),
+      },
     });
-    expect(document.querySelector('[data-pill="target"]')!.textContent).toContain("Add project");
     openTarget();
-    await vi.waitFor(() => expect(search()).toBeTruthy());
-    expect(document.querySelector('[data-field="path"]')).toBeNull();
-    const radios = [
-      ...picker()!.querySelectorAll<HTMLButtonElement>('[data-host-picker] [role="radio"]'),
-    ];
-    must(radios[1], "second host radio").click();
-    expect(onChange).toHaveBeenCalledExactlyOnceWith("srv_gpu");
+    const group = picker()!.querySelector('[data-host-id="srv_gpu"]')!;
+    expect(group.querySelector("[data-picker-row]")).toBeTruthy();
+    group.querySelector<HTMLButtonElement>('button[aria-label*="GPU Box"]')!.click();
+    const field = () => document.querySelector<HTMLInputElement>('[data-field="path"]');
+    await vi.waitFor(() => expect(field()).toBeTruthy());
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onSelectLocation).not.toHaveBeenCalled();
+    type(field()!, "/srv/repo");
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-add-directory-option="true"]')).toBeTruthy(),
+    );
+    document.querySelector<HTMLButtonElement>('[data-add-directory-option="true"]')!.click();
+    await vi.waitFor(() => expect(remote.addProject).toHaveBeenCalledWith("/srv/repo"));
+    expect(onSelectLocation).toHaveBeenCalledExactlyOnceWith(added, null);
   });
 
   it("cues Add project on the first run, adds a typed directory, and keeps the list while offline", async () => {
@@ -891,53 +998,6 @@ describe("NewThreadLocationBar", () => {
     setReq({ seq: 2, byKeyboard: true });
     await new Promise((r) => requestAnimationFrame(() => r(undefined)));
     expect(document.activeElement).toBe(searchEl());
-  });
-
-  it("memoizes host rail tab items across Tabs reads and host selection changes", () => {
-    stubAnimate();
-    const hostOptions = buildHostOptions({
-      primaryLabel: "Mac Studio",
-      remoteHosts: [
-        { serverId: "srv_gpu", label: "GPU Box" },
-        { serverId: "srv_lab", label: "Lab Mini" },
-      ],
-    });
-    const mapSpy = vi.spyOn(hostOptions, "map");
-    const [selectedHost, setSelectedHost] = createSignal(PRIMARY_HOST_VALUE);
-    dispose = render(
-      () => (
-        <NewThreadLocationBar
-          catalog={grouped}
-          location={{ kind: "worktree", projectId: "ren", label: "ren" }}
-          chosenLocation={{ kind: "worktree", projectId: "ren", label: "ren" }}
-          worktreeOptions={null}
-          draftWorktreeOptions={null}
-          defaultBaseBranch={() => "main"}
-          host={OFFLINE_HOST}
-          hostPicker={{
-            value: selectedHost(),
-            label: selectedHost() === PRIMARY_HOST_VALUE ? "Mac Studio" : "GPU Box",
-            isRemote: selectedHost() !== PRIMARY_HOST_VALUE,
-            options: hostOptions,
-            onChange: setSelectedHost,
-          }}
-          connected
-          isMobile={false}
-          onSelectLocation={() => {}}
-        />
-      ),
-      document.body,
-    );
-
-    openTarget();
-    expect(mapSpy).toHaveBeenCalledTimes(1);
-
-    const radios = [
-      ...picker()!.querySelectorAll<HTMLButtonElement>('[data-host-picker] [role="radio"]'),
-    ];
-    must(radios[1], "second host radio").click();
-    expect(radios[1]?.getAttribute("aria-checked")).toBe("true");
-    expect(mapSpy).toHaveBeenCalledTimes(1);
   });
 
   it("anchors the portaled target picker flush-left above the trigger inside main and flips below when top chrome crowds it", () => {
@@ -1175,7 +1235,7 @@ describe("NewThreadLocationBar", () => {
   });
 
   it.each([false, true])(
-    "freezes project order, dormant membership, worktree order, and browseId while open (mobile: %s) and refreshes on host switch or reopen",
+    "freezes project order, dormant membership, worktree order, and browseId while open (mobile: %s) and refreshes on reopen",
     (isMobile) => {
       stubAnimate();
       const baseProjects = [
@@ -1272,35 +1332,7 @@ describe("NewThreadLocationBar", () => {
           { id: "t4", workspaceId: "dormant-root", updatedAt: "2026-12-13T16:00:00.000Z" },
         ] as unknown as RenAgent[],
       );
-      const remoteCatalog = buildNewThreadCatalog(
-        [
-          {
-            projectId: "gpu-repo",
-            projectDisplayName: "gpu-repo",
-            projectRootPath: "/srv/gpu-repo",
-            projectKind: "non_git",
-          },
-        ] as unknown as RenProject[],
-        [
-          {
-            id: "gpu-root",
-            projectId: "gpu-repo",
-            projectDisplayName: "gpu-repo",
-            projectRootPath: "/srv/gpu-repo",
-            projectKind: "non_git",
-            name: "gpu-repo",
-            workspaceKind: "directory",
-            workspaceDirectory: "/srv/gpu-repo",
-          },
-        ] as unknown as RenWorkspace[],
-        [
-          { id: "g1", workspaceId: "gpu-root", updatedAt: "2026-12-13T17:00:00.000Z" },
-        ] as unknown as RenAgent[],
-        "srv_gpu",
-      );
-
       const [catalog, setCatalog] = createSignal(initialCatalog);
-      const [hostVal, setHostVal] = createSignal(PRIMARY_HOST_VALUE);
       const [loc, setLoc] = createSignal<NewThreadLocation | null>(null);
       const onSelectLocation = vi.fn((next: NewThreadLocation) => setLoc(next));
       dispose = render(
@@ -1313,10 +1345,6 @@ describe("NewThreadLocationBar", () => {
             draftWorktreeOptions={null}
             defaultBaseBranch={() => "main"}
             host={OFFLINE_HOST}
-            hostPicker={hosts((next) => {
-              setHostVal(next);
-              setCatalog(next === "srv_gpu" ? remoteCatalog : mutatedCatalog);
-            }, hostVal())}
             connected
             isMobile={isMobile}
             onSelectLocation={onSelectLocation}
@@ -1333,8 +1361,7 @@ describe("NewThreadLocationBar", () => {
             (b) =>
               b.textContent?.startsWith("alpha") ||
               b.textContent?.startsWith("beta") ||
-              b.textContent?.startsWith("dormant") ||
-              b.textContent?.startsWith("gpu-repo"),
+              b.textContent?.startsWith("dormant"),
           )
           .filter((b) => !b.closest('[aria-hidden="true"]'))
           .map((b) => b.textContent ?? "");
@@ -1377,24 +1404,6 @@ describe("NewThreadLocationBar", () => {
         "beta",
         "alpha",
       ]);
-
-      const dialog = must(picker() ?? undefined, "open picker");
-      if (!isMobile) {
-        const gpuRadio = [
-          ...dialog.querySelectorAll<HTMLButtonElement>('[data-host-picker] [role="radio"]'),
-        ].find((el) => el.textContent?.includes("GPU Box"));
-        must(gpuRadio, "GPU Box host radio").click();
-      } else {
-        const hostTrigger = dialog.querySelector<HTMLButtonElement>(
-          '[data-host-picker] button[aria-haspopup="listbox"]',
-        );
-        must(hostTrigger ?? undefined, "mobile host select").click();
-        const gpuOpt = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((el) =>
-          el.textContent?.includes("GPU Box"),
-        );
-        must(gpuOpt, "GPU Box option").click();
-      }
-      expect(visibleProjectTexts().map((s) => s.replace(/\/.*$/, ""))).toEqual(["gpu-repo"]);
     },
   );
 
@@ -1422,6 +1431,7 @@ describe("NewThreadLocationBar", () => {
           host={OFFLINE_HOST}
           hostOnly
           hostPicker={{
+            ...hosts(onChange),
             value: hostValue(),
             label: "GPU Box",
             isRemote: true,
@@ -1622,7 +1632,7 @@ describe("NewThreadLocationBar", () => {
 
     const [catalog, setCatalog] = createSignal(primaryInitial);
     const [peerOnline, setPeerOnline] = createSignal(false);
-    const [hostVal, setHostVal] = createSignal(PRIMARY_HOST_VALUE);
+    const [remote, setRemote] = createSignal(emptyRemote);
 
     dispose = render(
       () => (
@@ -1636,10 +1646,11 @@ describe("NewThreadLocationBar", () => {
           host={OFFLINE_HOST}
           hostPicker={
             peerOnline()
-              ? hosts((next) => {
-                  setHostVal(next);
-                  setCatalog(next === "srv_gpu" ? emptyRemote : primarySwapped);
-                }, hostVal())
+              ? {
+                  ...hosts(vi.fn()),
+                  catalogForHost: (id) =>
+                    id === "srv_gpu" ? remote() : buildNewThreadCatalog([], [], [], id),
+                }
               : null
           }
           connected
@@ -1662,92 +1673,20 @@ describe("NewThreadLocationBar", () => {
     setPeerOnline(true);
     expect(projectNames()).toEqual(["alpha", "beta"]);
 
-    const gpuRadio = [
-      ...must(picker() ?? undefined, "picker").querySelectorAll<HTMLButtonElement>(
-        '[data-host-picker] [role="radio"]',
-      ),
-    ].find((el) => el.textContent?.includes("GPU Box"));
-    must(gpuRadio, "GPU Box tab").click();
-    expect(projectNames()).toEqual([]);
-
-    setCatalog(stagedProjectsRemote);
-    expect(projectNames()).toEqual([]);
-    expect(row("Add project")).toBeUndefined();
-
-    setCatalog(loadedRemote);
-    expect(projectNames()).toEqual(["demo-b", "demo-a"]);
-    expect(row("Add project")).toBeDefined();
+    expect(picker()!.textContent).not.toContain("GPU Box");
+    openTarget();
+    openTarget();
+    expect(picker()!.textContent).toContain("GPU Box");
+    setRemote(stagedProjectsRemote);
+    expect(projectNames()).toEqual(["beta", "alpha"]);
+    setRemote(loadedRemote);
+    expect(projectNames()).toEqual(["beta", "alpha", "demo-b", "demo-a"]);
     type(search(), "feature");
     expect(projectNames()).toEqual(["demo-a"]);
     type(search(), "");
-
-    setCatalog(swappedRemote);
-    expect(projectNames()).toEqual(["demo-b", "demo-a"]);
-  });
-
-  it("preserves phone LocationHostSelect presence across peer disconnects and defers first appearance until reopen", () => {
-    stubAnimate();
-    const [peerOnline, setPeerOnline] = createSignal(true);
-    const [hostVal, setHostVal] = createSignal(PRIMARY_HOST_VALUE);
-    const onSelectLocation = vi.fn();
-
-    dispose = render(
-      () => (
-        <NewThreadLocationBar
-          catalog={grouped}
-          location={null}
-          chosenLocation={null}
-          worktreeOptions={null}
-          draftWorktreeOptions={null}
-          defaultBaseBranch={() => "main"}
-          host={OFFLINE_HOST}
-          hostPicker={
-            peerOnline()
-              ? {
-                  value: hostVal(),
-                  label: hostVal() === PRIMARY_HOST_VALUE ? "Mac Studio" : "GPU Box",
-                  isRemote: hostVal() !== PRIMARY_HOST_VALUE,
-                  options: buildHostOptions({
-                    primaryLabel: "Mac Studio",
-                    remoteHosts: [{ serverId: "srv_gpu", label: "GPU Box" }],
-                  }),
-                  onChange: setHostVal,
-                }
-              : null
-          }
-          connected
-          isMobile
-          onSelectLocation={onSelectLocation}
-        />
-      ),
-      document.body,
-    );
-
-    openTarget();
-    const hostSelectTrigger = () =>
-      picker()?.querySelector<HTMLButtonElement>('[data-host-picker] [role="combobox"]') ?? null;
-    must(hostSelectTrigger() ?? undefined, "phone host select").click();
-    const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
-    expect(options().map((el) => el.textContent)).toEqual(["Mac Studio", "GPU Box"]);
-
+    setRemote(swappedRemote);
     setPeerOnline(false);
-    expect(hostSelectTrigger()).not.toBeNull();
-    expect(options().map((el) => el.textContent)).toEqual(["Mac Studio", "GPU Box"]);
-    expect(options()[1]?.getAttribute("aria-disabled")).toBe("true");
-    options()[1]?.click();
-    expect(onSelectLocation).not.toHaveBeenCalled();
-
-    press("Escape");
-    press("Escape");
-    openTarget();
-    expect(hostSelectTrigger()).toBeNull();
-
-    setPeerOnline(true);
-    expect(hostSelectTrigger()).toBeNull();
-
-    press("Escape");
-    openTarget();
-    expect(hostSelectTrigger()).not.toBeNull();
+    expect(projectNames()).toEqual(["beta", "alpha", "demo-b", "demo-a"]);
   });
 
   it("middle-truncates and protects base branch tokens in New worktree and branch-off rows while keeping locale framing translatable", async () => {

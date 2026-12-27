@@ -24,15 +24,6 @@
   padding: 6px var(--pad-row-x);
 }
 
-.hostBar {
-  padding: 2px var(--pad-popover-field) 4px;
-  flex-shrink: 0;
-}
-
-.hostSelect {
-  width: 100%;
-}
-
 .selector {
   min-width: 0;
   max-width: 100%;
@@ -232,21 +223,6 @@
 
 .topBar .search {
   border-radius: var(--radius-lg);
-}
-
-.hostRail {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 60%;
-}
-
-.hostRail > div,
-.hostRail [role="radiogroup"] {
-  --rail-r: var(--radius-lg);
-}
-
-.hostRail [role="radiogroup"] {
-  grid-auto-columns: max-content;
 }
 
 .columns {
@@ -518,6 +494,21 @@
   flex-shrink: 0;
 }
 
+.placesHeader {
+  margin: var(--pad-popover-frame) var(--pad-popover-frame) 0;
+  flex-shrink: 0;
+}
+
+.columns .placesHeader + .column {
+  padding-top: var(--gap-list);
+}
+
+.hostHeader,
+.placesHeader {
+  min-height: 32px;
+}
+
+.hostHeader > span:first-child,
 .groupHeader > span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -532,6 +523,7 @@
 
 @media (max-width: 767px) {
   .row,
+  .hostHeader,
   .hostRow {
     min-height: 44px;
   }

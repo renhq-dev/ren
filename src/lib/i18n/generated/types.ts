@@ -181,6 +181,7 @@ export interface PlainMessageArgs {
   "composer.location.formLoadError": never;
   "composer.location.fromBranchOrPr": never;
   "composer.location.host": never;
+  "composer.location.hostDetail": { readonly detail: string; readonly label: string };
   "composer.location.hostValue": { readonly host: string };
   "composer.location.loadingForm": never;
   "composer.location.locationIn": { readonly project: string };

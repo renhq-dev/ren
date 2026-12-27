@@ -8,8 +8,9 @@ import Check from "lucide-solid/icons/check";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import GitBranch from "lucide-solid/icons/git-branch";
 import Plus from "lucide-solid/icons/plus";
-import Server from "lucide-solid/icons/server";
-import { COLUMN_ROWS, type DraftHostPicker } from "../../lib/composer/locationTrigger";
+import type { HostOption } from "../../lib/daemon/hostOptions";
+import { attachRovingTabIndex } from "../../lib/interaction/rovingFocus";
+import { COLUMN_ROWS } from "../../lib/composer/locationTrigger";
 import { t } from "../../lib/i18n/runtime";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
@@ -18,6 +19,7 @@ import {
   isChoiceSelected,
   isProjectChoiceSelected,
   LOCATION_KIND_LABELS,
+  sameProject,
   type buildProjectList,
   type buildWorktreeList,
   type LocationChoice,
@@ -40,10 +42,8 @@ import rows from "../ui/MenuRows.module.css";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { attachMenuGlide } from "../ui/menuGlide";
 import { SearchField } from "../ui/SearchField";
-import { SectionHeader } from "../ui/SectionHeader";
-import { Select } from "../ui/Select";
+import { SectionAction, SectionHeader } from "../ui/SectionHeader";
 import { InlineEmpty } from "../ui/States";
-import { Tabs } from "../ui/Tabs";
 import styles from "./NewThreadLocationBar.module.css";
 
 type ProjectList = ReturnType<typeof buildProjectList>;
@@ -70,6 +70,7 @@ interface PickRowProps {
   tooltip?: string | undefined;
   drill?: boolean;
   isDefault?: boolean;
+  onFocus?: () => void;
   onClick: () => void;
 }
 
@@ -97,6 +98,10 @@ function PickRow(props: PickRowProps) {
   );
   return (
     <BaseButton
+      data-picker-row=""
+      onFocus={(e) => {
+        if (e.currentTarget.matches(":focus-visible")) props.onFocus?.();
+      }}
       aria-current={props.selected ? "true" : undefined}
       data-browsed={props.browsed ? "true" : undefined}
       class={`${rows.row} ${styles.row} ${props.selected || props.browsed ? rows.rowActive : ""}`}
@@ -171,70 +176,6 @@ const kindIcon = (kind: LocationKind) => (
   <LocationKindIcon kind={kind} class={`${rows.rowIcon} ${styles.rowIcon}`} />
 );
 
-interface LocationHostSelectProps {
-  hostPicker?: DraftHostPicker | null | undefined;
-  onResetQuery: () => void;
-}
-
-export function LocationHostSelect(props: LocationHostSelectProps) {
-  return (
-    <Show when={props.hostPicker}>
-      {(hostPicker) => (
-        <div class={styles.hostBar} data-host-picker="">
-          <Select
-            value={hostPicker().value}
-            options={hostPicker().options}
-            keepRemoved
-            aria-label={t("composer.location.host")}
-            class={styles.hostSelect}
-            icon={() => (
-              <Server
-                size={13}
-                strokeWidth={1.85}
-                class={styles.hostIcon ?? ""}
-                aria-hidden="true"
-              />
-            )}
-            onChange={(value) => {
-              props.onResetQuery();
-              hostPicker().onChange(value);
-            }}
-          />
-        </div>
-      )}
-    </Show>
-  );
-}
-
-export function LocationHostRail(props: LocationHostSelectProps) {
-  return (
-    <Show when={props.hostPicker}>
-      {(hostPicker) => {
-        const options = createMemo(() => hostPicker().options);
-        const items = createMemo(() =>
-          options().map((opt) => ({ id: opt.value, label: opt.label })),
-        );
-        return (
-          <div class={styles.hostRail} data-host-picker="">
-            <Tabs
-              variant="rail"
-              stretch
-              scrollable
-              aria-label={t("composer.location.host")}
-              items={items()}
-              value={hostPicker().value}
-              onChange={(value) => {
-                props.onResetQuery();
-                hostPicker().onChange(value);
-              }}
-            />
-          </div>
-        );
-      }}
-    </Show>
-  );
-}
-
 interface LocationSearchFieldProps {
   query: string;
   onQuery: (next: string) => void;
@@ -278,6 +219,7 @@ export function LocationSearchField(props: LocationSearchFieldProps) {
 }
 
 function attachColumnGlide(el: HTMLDivElement) {
+  attachRovingTabIndex(el, { items: COLUMN_ROWS });
   attachMenuGlide(el, {
     rows: `.${styles.rowWrap},.${rows.row}:not(:disabled,[aria-disabled="true"],.${styles.rowWrap}>*)`,
     isSelected: (row) =>
@@ -288,18 +230,26 @@ function attachColumnGlide(el: HTMLDivElement) {
   });
 }
 
-interface LocationProjectsColumnProps {
-  defaults: ProjectLocationDefaults | null;
-  mode: LocationSurface;
+interface HostProjects extends ProjectList {
+  hostId: string | null;
+  label: string;
   catalog: NewThreadCatalog;
+  defaults: ProjectLocationDefaults | null | undefined;
+}
+
+interface LocationProjectsColumnProps {
+  mode: LocationSurface;
   location: NewThreadLocation | null;
-  projects: ProjectList;
-  browseId: string | null;
+  projects: readonly HostProjects[];
+  grouped: boolean;
+  offline: readonly HostOption[];
+  browseChoice: ProjectChoice | null;
+  onBrowse: (choice: ProjectChoice) => void;
   query: string;
   showAllProjects: boolean;
   onToggleShowAll: () => void;
   onChooseProject: (choice: ProjectChoice, mode: LocationSurface) => void;
-  onOpenAdd: () => void;
+  onOpenAdd: (catalog: NewThreadCatalog) => void;
   onKeyDown: (e: KeyboardEvent) => void;
   onFocusRow: (row: HTMLElement) => void;
   onRef: (el: HTMLDivElement) => void;
@@ -308,20 +258,21 @@ interface LocationProjectsColumnProps {
 
 export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
   const isSearching = createMemo(() => props.query.trim().length > 0);
-  const hasProjects = createMemo(
-    () => props.projects.active.length > 0 || props.projects.dormant.length > 0,
+  const dormantCount = createMemo(() =>
+    props.projects.reduce((sum, group) => sum + group.dormant.length, 0),
   );
-
-  const projectRows = (list: () => readonly ProjectChoice[]) => (
+  const hasActive = createMemo(() => props.projects.some((group) => group.active.length > 0));
+  const projectRows = (group: () => HostProjects, list: () => readonly ProjectChoice[]) => (
     <Keyed each={list()} by={(choice) => choice.projectId}>
       {(choice) => {
         const selected = createMemo(() =>
-          isProjectChoiceSelected(choice(), props.location, props.catalog),
+          isProjectChoiceSelected(choice(), props.location, group().catalog),
         );
         const browsed = createMemo(
-          () => props.mode === "popover" && choice().isGit && props.browseId === choice().projectId,
+          () =>
+            props.mode === "popover" && choice().isGit && sameProject(props.browseChoice, choice()),
         );
-        const pinned = createMemo(() => props.defaults?.defaultProjectId === choice().projectId);
+        const pinned = createMemo(() => group().defaults?.defaultProjectId === choice().projectId);
         const pinLabel = createMemo(() =>
           pinned()
             ? t("composer.location.unpin", { project: choice().label })
@@ -338,9 +289,12 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
               selected={selected()}
               browsed={browsed()}
               drill={choice().isGit}
+              onFocus={() => {
+                if (props.grouped && props.mode === "popover") props.onBrowse(choice());
+              }}
               onClick={() => props.onChooseProject(choice(), props.mode)}
             />
-            <Show when={props.defaults}>
+            <Show when={group().defaults}>
               {(defaults) => (
                 <Button
                   icon
@@ -367,6 +321,65 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
     </Keyed>
   );
 
+  const addRow = (group: () => HostProjects) => (
+    <PickRow
+      icon={<Plus size={14} strokeWidth={1.85} class={`${rows.rowIcon} ${styles.rowIcon}`} />}
+      title={t("composer.location.addProjectEllipsis")}
+      selected={false}
+      onClick={() => props.onOpenAdd(group().catalog)}
+    />
+  );
+  const sections = (dormant: boolean) => (
+    <Keyed each={props.projects} by={(group) => group.hostId ?? ""}>
+      {(group) => {
+        const list = createMemo(() => {
+          if (dormant) return group().dormant;
+          return isSearching() ? [...group().active, ...group().dormant] : group().active;
+        });
+        const addLabel = () =>
+          t("composer.location.hostDetail", {
+            label: t("composer.location.addProject"),
+            detail: group().label,
+          });
+        return (
+          <Show when={list().length || (!dormant && !isSearching())}>
+            <div class={styles.columnGroup} data-host-id={group().hostId ?? ""}>
+              <Show when={props.grouped}>
+                <SectionHeader
+                  class={styles.hostHeader}
+                  action={
+                    <SectionAction
+                      aria-label={addLabel()}
+                      data-tooltip={addLabel()}
+                      onClick={() => props.onOpenAdd(group().catalog)}
+                    >
+                      <Plus size={14} strokeWidth={1.85} />
+                    </SectionAction>
+                  }
+                >
+                  <span translate="no" data-tooltip={group().label} data-tooltip-overflow="true">
+                    {group().label}
+                  </span>
+                </SectionHeader>
+              </Show>
+              {projectRows(group, list)}
+              <Show
+                when={
+                  props.grouped &&
+                  !dormant &&
+                  !group().catalog.projectById.size &&
+                  group().catalog.loaded !== false
+                }
+              >
+                {addRow(group)}
+              </Show>
+            </div>
+          </Show>
+        );
+      }}
+    </Keyed>
+  );
+
   return (
     <div
       ref={(el) => {
@@ -383,37 +396,43 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
         if (row) props.onFocusRow(row);
       }}
     >
-      <Show when={props.mode === "popover"}>
+      <Show when={!props.grouped && props.mode === "popover"}>
         <SectionHeader class={styles.groupHeader}>{t("composer.location.projects")}</SectionHeader>
       </Show>
-      {projectRows(() => props.projects.active)}
-      <Show
-        when={!isSearching() && props.projects.active.length > 0}
-        fallback={projectRows(() => props.projects.dormant)}
-      >
-        <Show when={props.projects.dormant.length > 0}>
+      {sections(false)}
+      <Show when={!isSearching() && dormantCount() > 0}>
+        <Show when={props.grouped || hasActive()} fallback={sections(true)}>
           <div class={rows.divider} />
           <CollapseToggle open={props.showAllProjects} onToggle={() => props.onToggleShowAll()}>
-            {t("composer.location.otherProjects", { count: props.projects.dormant.length })}
+            {t("composer.location.otherProjects", { count: dormantCount() })}
           </CollapseToggle>
           <Disclosure open={props.showAllProjects} class={styles.columnGroup}>
-            {projectRows(() => props.projects.dormant)}
+            {sections(true)}
           </Disclosure>
         </Show>
       </Show>
-
-      <Show when={isSearching() && !hasProjects()}>
+      <Show when={isSearching() && !hasActive() && !dormantCount()}>
         <InlineEmpty>{t("composer.location.noMatches", { query: props.query.trim() })}</InlineEmpty>
       </Show>
-
-      <Show when={props.catalog.loaded !== false}>
-        <div class={rows.divider} />
-        <PickRow
-          icon={<Plus size={14} strokeWidth={1.85} class={`${rows.rowIcon} ${styles.rowIcon}`} />}
-          title={t("composer.location.addProjectEllipsis")}
-          selected={false}
-          onClick={() => props.onOpenAdd()}
-        />
+      <Show when={!props.grouped && props.projects[0]}>
+        {(group) => (
+          <Show when={group().catalog.loaded !== false}>
+            <div class={rows.divider} />
+            {addRow(group)}
+          </Show>
+        )}
+      </Show>
+      <Show when={!isSearching()}>
+        <Keyed each={props.offline} by={(host) => host.value}>
+          {(host) => (
+            <SectionHeader class={styles.groupHeader}>
+              {t("composer.location.hostDetail", {
+                label: host().label,
+                detail: t("locations.host.status.offline"),
+              })}
+            </SectionHeader>
+          )}
+        </Keyed>
       </Show>
     </div>
   );
@@ -425,7 +444,7 @@ interface LocationPlacesColumnProps {
   catalog: NewThreadCatalog;
   location: NewThreadLocation | null;
   draftWorktreeOptions: NewWorktreeOptions | null;
-  hasBrowseProject: boolean;
+  grouped: boolean;
   locationsTitle: string;
   browseId: string | null;
   browseLabel: string;
@@ -596,7 +615,14 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
   };
 
   return (
-    <div class={styles.places}>
+    <div class={styles.places} data-host-id={props.catalog.hostId ?? ""}>
+      <Show when={props.mode === "popover" && props.grouped && props.browseChoice}>
+        <SectionHeader class={`${styles.groupHeader} ${styles.placesHeader}`}>
+          <span translate="no" data-tooltip={props.locationsTitle} data-tooltip-overflow="true">
+            {props.locationsTitle}
+          </span>
+        </SectionHeader>
+      </Show>
       <div
         ref={(el) => {
           placesEl = el;
@@ -614,7 +640,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
           if (row) props.onFocusRow(row);
         }}
       >
-        <Show when={props.mode === "popover" && props.hasBrowseProject}>
+        <Show when={props.mode === "popover" && !props.grouped && props.browseChoice}>
           <SectionHeader class={styles.groupHeader}>{props.locationsTitle}</SectionHeader>
         </Show>
         <Show

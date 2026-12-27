@@ -1,9 +1,13 @@
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { t } from "../i18n/runtime";
-import type { HostOption } from "../daemon/hostOptions";
+import { createMemo, mapArray, type Accessor } from "solid-js";
+import { hostIdFromValue, hostValue, type HostOption } from "../daemon/hostOptions";
+import { createOpenSnapshot } from "../interaction/stableOrder";
+import type { LocationHost } from "../locations/locationFlow";
+import type { ProjectLocationDefaults } from "../sidebar/sidebar";
 import { isFocusableTarget } from "../interaction/focusHandoff";
 import { describeProjectPill, describeWorktreePill } from "../locations/location";
-import type { NewThreadCatalog } from "../locations/locationCatalog";
+import { buildNewThreadCatalog, type NewThreadCatalog } from "../locations/locationCatalog";
 import type { NewWorktreeOptions } from "../locations/worktreeOptions";
 import { needsProjectCue } from "./firstRun";
 
@@ -13,9 +17,39 @@ export interface DraftHostPicker {
   isRemote: boolean;
   options: readonly HostOption[];
   onChange: (value: string) => void;
+  catalogForHost: (id: string | null) => NewThreadCatalog;
+  defaultsForHost: (id: string | null) => ProjectLocationDefaults | null;
+  projectsHostFor: (id: string | null) => LocationHost;
 }
 
-export const COLUMN_ROWS = 'button:not(:disabled):not([aria-disabled="true"])';
+export const COLUMN_ROWS = 'button[data-picker-row]:not(:disabled):not([aria-disabled="true"])';
+
+export function createPickerCatalogs(
+  open: Accessor<boolean>,
+  picker: Accessor<DraftHostPicker | null>,
+  catalog: Accessor<NewThreadCatalog>,
+) {
+  const hosts = createOpenSnapshot(() => {
+    if (!open()) return [];
+    return (
+      picker()?.options ?? [{ value: hostValue(catalog().hostId ?? null), label: "", online: true }]
+    );
+  }, open);
+  const online = createMemo(() => hosts().filter((h) => h.online));
+  const offline = createMemo(() => hosts().filter((h) => !h.online));
+  const catalogs = mapArray(online, (option) => {
+    const hostId = hostIdFromValue(option.value);
+    const current = () =>
+      (catalog().hostId ?? null) === hostId ? catalog() : picker()?.catalogForHost(hostId);
+    const ready = createMemo<boolean>((loaded) => loaded || current()?.loaded !== false, false);
+    const snapshot = createOpenSnapshot(
+      () => (ready() ? current() : null) ?? buildNewThreadCatalog([], [], [], hostId, false),
+      ready,
+    );
+    return { hostId, label: option.label, catalog: snapshot };
+  });
+  return { catalogs, offline, grouped: () => hosts().length > 1 };
+}
 
 interface LocationTriggerInput {
   catalog: NewThreadCatalog;

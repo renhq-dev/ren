@@ -188,6 +188,7 @@ export const catalog: CompiledCatalog = {
   "composer.location.formLoadError": "Impossible de charger le formulaire",
   "composer.location.fromBranchOrPr": "Depuis une branche ou une PR…",
   "composer.location.host": "Hôte",
+  "composer.location.hostDetail": "{label} · {detail}",
   "composer.location.hostValue": "Hôte : {host}",
   "composer.location.loadingForm": "Chargement du formulaire",
   "composer.location.locationIn": "Emplacement dans {project}",

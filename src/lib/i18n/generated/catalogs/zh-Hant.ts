@@ -180,6 +180,7 @@ export const catalog: CompiledCatalog = {
   "composer.location.formLoadError": "無法載入表單",
   "composer.location.fromBranchOrPr": "從分支或 PR…",
   "composer.location.host": "主機",
+  "composer.location.hostDetail": "{label} · {detail}",
   "composer.location.hostValue": "主機：{host}",
   "composer.location.loadingForm": "正在載入表單",
   "composer.location.locationIn": "{project} 中的位置",

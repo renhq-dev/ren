@@ -39,35 +39,36 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
   const selectDraftLocation: NewThreadStore["selectLocation"] = (...args) => {
     if (!app.stage.holding()) app.newThread.selectLocation(...args);
   };
+  const projectsHostFor = (hostId: string | null): LocationHost => {
+    if (!hostId) return app.daemon.projectsHost;
+    return app.daemon.getHostContext(hostId).client?.projects ?? offlineLocationHost;
+  };
   const newThreadHostPicker = createMemo<DraftHostPicker | null>(() => {
     if (app.daemon.connState() !== "connected") return null;
-    const onlineHosts = app.daemon.hostPool.onlinePeers();
+    const pool = app.daemon.hostPool;
     const activeHost = app.newThread.newThreadHostId();
-    if (onlineHosts.length === 0 && !activeHost) return null;
-    const offlineHost =
-      activeHost && !onlineHosts.some((host) => host.serverId === activeHost)
-        ? (app.daemon.hostPool.hostById().get(activeHost) ?? { serverId: activeHost })
-        : null;
+    const peers = pool
+      .hosts()
+      .filter((host) => host.enabled && host.serverId !== pool.primaryHost()?.serverId);
+    if (!peers.length && !activeHost) return null;
     return {
       value: hostValue(activeHost),
       label: app.daemon.hostPool.hostLabelFor(activeHost),
       isRemote: Boolean(activeHost),
       options: buildHostOptions({
         primaryLabel: app.daemon.hostPool.hostLabelFor(null),
-        remoteHosts: offlineHost ? [...onlineHosts, offlineHost] : onlineHosts,
-        isOnline: (host) => host !== offlineHost,
-      }),
+        remoteHosts: peers,
+        isOnline: (host) =>
+          host.status === "online" && !!host.serverId && !!pool.getChannel(host.serverId),
+      }).map((option) => (option.online ? option : { ...option, disabled: true })),
+      catalogForHost: app.newThread.catalogForHost,
+      defaultsForHost: app.settings.projectDefaultsFor,
+      projectsHostFor,
       onChange: (value) => {
         if (!app.stage.holding()) app.newThread.selectHost(hostIdFromValue(value));
       },
     };
   });
-  const draftProjectsHost = createMemo<LocationHost>(() => {
-    const hostId = app.newThread.newThreadHostId();
-    if (!hostId) return app.daemon.projectsHost;
-    return app.daemon.getHostContext(hostId).client?.projects ?? offlineLocationHost;
-  });
-
   const noProject = createMemo(
     () =>
       app.daemon.initialLoaded() &&
@@ -171,7 +172,7 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
           worktreeOptions={app.newThread.worktreeOptions()}
           draftWorktreeOptions={app.newThread.draftWorktreeOptions()}
           defaultBaseBranch={app.newThread.defaultBaseBranch}
-          host={draftProjectsHost()}
+          host={projectsHostFor(app.newThread.newThreadHostId())}
           hostPicker={newThreadHostPicker()}
           hostOnly={app.harnessBlocked()}
           quietProjectCue={showHostSetup()}
