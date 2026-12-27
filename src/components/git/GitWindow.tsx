@@ -1,0 +1,333 @@
+import { createComputed, createMemo, createSignal, on, onCleanup, Show, untrack } from "solid-js";
+import { diffOrderMode, orderDiffFiles } from "../../lib/git/diffOrder";
+import { bindDeferredFocus, bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
+import { scheduleAnimationFrame } from "../../lib/platform/clock";
+import { diffLayoutMode, orderFilesForLayout } from "../../lib/git/fileTree";
+import { resolveCommitSelection, stepCommitFile } from "../../lib/git/gitHistory";
+import { t } from "../../lib/i18n/runtime";
+import {
+  createDiffListing,
+  GIT_BRAND,
+  gitBack,
+  gitDepth,
+  gitViewItems,
+  gitViewKey,
+  gitViewLabel,
+  selectGitView,
+  splitFilePath,
+  type GitViewKey,
+} from "../../lib/git/locationDiff";
+import { BaseButton } from "../ui/BaseButton";
+import { DialogHeader, type Crumb } from "../ui/DialogHeader";
+import { FileName } from "../ui/FileName";
+import type { TabItem } from "../ui/Tabs";
+import { BranchPill, GitRefreshButton } from "./BranchPill";
+import { DiffViewButton } from "./gitNav";
+import { GitStepper } from "./GitStepper";
+import GitView, { type GitRefreshControl } from "./GitView";
+import type { GitWindowProps } from "./GitDialog";
+import styles from "./GitDialog.module.css";
+
+function GitPhoneHeader(
+  props: GitWindowProps & { refreshControl: () => GitRefreshControl | null },
+) {
+  const selection = createMemo(() => {
+    const view = props.view;
+    return view.tab === "commits"
+      ? resolveCommitSelection(
+          props.history.commits(),
+          view,
+          props.isMobile,
+          diffOrderMode(),
+          diffLayoutMode(),
+        )
+      : null;
+  });
+
+  const depth = createMemo(() => gitDepth(props.view, props.isMobile));
+  const value = createMemo(() => gitViewKey(props.view.tab, props.diff.mode()));
+  const tabs = createMemo<TabItem<GitViewKey>[]>(() =>
+    gitViewItems({
+      baseRef: props.diff.baseRef(),
+      uncommitted: {
+        files: props.diff.uncommitted.files().length,
+        settled: props.diff.uncommitted.settled(),
+      },
+      branch: { files: props.diff.branch.files().length, settled: props.diff.branch.settled() },
+      ahead: props.ahead,
+      behind: props.behind,
+    }),
+  );
+  const shortSha = createMemo(() => {
+    const sha = props.view.sha;
+    return selection()?.commit?.shortSha ?? sha?.slice(0, 7) ?? GIT_BRAND;
+  });
+  const title = createMemo(() => {
+    if (depth() === 0) return GIT_BRAND;
+    if (props.view.tab === "commits" && depth() === 1) return shortSha();
+    return props.view.path ? splitFilePath(props.view.path).name : GIT_BRAND;
+  });
+  const titlePath = createMemo(() =>
+    depth() > 0 && !(props.view.tab === "commits" && depth() === 1)
+      ? (props.view.path ?? undefined)
+      : undefined,
+  );
+  const trail = createMemo<Crumb[] | undefined>(() => {
+    if (depth() === 0) return undefined;
+    const root = () => props.onViewChange({ tab: props.view.tab, path: null, sha: null });
+    const crumbs: Crumb[] = [
+      {
+        label: gitViewLabel(value(), props.diff.baseRef()),
+        noTranslate: value() === "branch",
+        onSelect: root,
+      },
+    ];
+    if (depth() === 2) {
+      crumbs.push({
+        label: shortSha(),
+        noTranslate: true,
+        onSelect: () => props.onViewChange(gitBack(props.view, true)),
+      });
+    }
+    return crumbs;
+  });
+  const listing = createDiffListing(() => props.diff);
+  const changesFiles = createMemo(() => {
+    if (props.view.tab !== "changes") return [];
+    const ordered = orderDiffFiles(listing().files, { mode: diffOrderMode() });
+    return orderFilesForLayout(ordered, diffLayoutMode(), diffOrderMode());
+  });
+  const stepper = createMemo(() => {
+    if (props.view.tab === "changes") {
+      const currentPath = props.view.path;
+      if (depth() !== 1 || !currentPath) return null;
+      const files = changesFiles();
+      const index = files.findIndex((file) => file.path === currentPath);
+      if (files.length < 2 || index < 0) return null;
+      return {
+        kind: "changes" as const,
+        index,
+        total: files.length,
+        files,
+        path: currentPath,
+      };
+    }
+    const selected = selection();
+    if (depth() !== 2 || !selected?.commit || selected.total < 2 || selected.index < 0) return null;
+    return {
+      kind: "commits" as const,
+      index: selected.index,
+      total: selected.total,
+      files: selected.files,
+      sha: selected.commit.sha,
+      path: selected.path ?? props.view.path,
+    };
+  });
+  bindObserver(
+    () =>
+      props.view.tab === "changes" &&
+      Boolean(props.view.path) &&
+      !props.diff.loading() &&
+      props.diff.settled() &&
+      props.diff.error() === null &&
+      !changesFiles().some((file) => file.path === props.view.path),
+    () => {
+      props.onViewChange({ tab: "changes", path: null, sha: null });
+    },
+  );
+  const fileCount = createMemo(() =>
+    props.view.tab === "commits" ? (selection()?.total ?? 0) : changesFiles().length,
+  );
+  const orderResetKey = createMemo(() => `${value()}:${depth()}:${selection()?.commit?.sha ?? ""}`);
+  let headerEl: HTMLDivElement | undefined;
+  let prevStepper = untrack(stepper);
+  let focusWasInStepper = false;
+
+  const closeSelector = () => `[aria-label="${CSS.escape(t("git.dialog.close"))}"]`;
+
+  createComputed(() => {
+    const next = stepper();
+    if (prevStepper && !next) {
+      const active = document.activeElement;
+      focusWasInStepper = Boolean(
+        active && headerEl?.contains(active) && active.closest("[data-git-stepper]"),
+      );
+    } else if (next) {
+      focusWasInStepper = false;
+    }
+    prevStepper = next;
+  });
+
+  bindObserver(
+    () => !stepper(),
+    () => {
+      if (!focusWasInStepper) return;
+      focusWasInStepper = false;
+      const active = document.activeElement;
+      if (active && active !== document.body && active.isConnected) return;
+      const fallback =
+        headerEl?.querySelector<HTMLElement>("[data-crumb-back]") ??
+        headerEl?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
+        headerEl?.querySelector<HTMLElement>(closeSelector());
+      fallback?.focus({ preventScroll: true });
+    },
+    { defer: true },
+  );
+
+  let prevDepth = untrack(depth);
+  bindObserver(depth, (next) => {
+    const prev = prevDepth;
+    prevDepth = next;
+    if (next > prev) {
+      scheduleAnimationFrame(() =>
+        headerEl?.querySelector<HTMLElement>("[data-crumb-back]")?.focus({ preventScroll: true }),
+      );
+      return;
+    }
+    if (next === 0 && prev > 0) {
+      queueMicrotask(() => {
+        const dialog = headerEl?.closest<HTMLElement>('[role="dialog"]');
+        const active = document.activeElement;
+        if (active && active !== document.body && dialog?.contains(active)) return;
+        const fallback =
+          headerEl?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
+          headerEl?.querySelector<HTMLElement>(closeSelector());
+        fallback?.focus({ preventScroll: true });
+      });
+    }
+  });
+
+  const [pathShown, setPathShown] = createKeyedSignal(titlePath, () => false);
+  const titleContent = createMemo(() => {
+    const path = titlePath();
+    if (!path) return undefined;
+    return (
+      <BaseButton
+        class={styles.titlePath}
+        translate="no"
+        aria-expanded={pathShown()}
+        onClick={() => setPathShown((shown) => !shown)}
+      >
+        <Show when={pathShown()} fallback={<FileName name={title()} />}>
+          {path}
+        </Show>
+      </BaseButton>
+    );
+  });
+
+  return (
+    <DialogHeader<GitViewKey>
+      ref={(el) => {
+        headerEl = el;
+      }}
+      title={title()}
+      titleContent={titleContent()}
+      meta={<Show when={props.branch}>{(name) => <BranchPill branch={name()} />}</Show>}
+      trail={trail()}
+      tabs={tabs()}
+      tab={value()}
+      tabsLabel={t("git.dialog.tabsLabel")}
+      closeLabel={t("git.dialog.close")}
+      class={styles.header}
+      action={
+        <>
+          <Show when={fileCount() > 0}>
+            <DiffViewButton
+              variant="header"
+              multiple={fileCount() > 1 && !props.view.path}
+              resetKey={orderResetKey()}
+            />
+          </Show>
+          <Show when={depth() === 0}>
+            <GitRefreshButton
+              pending={Boolean(props.refreshControl()?.pending())}
+              onRefresh={(trigger) => props.refreshControl()?.refresh(trigger)}
+              onFocusOut={() => props.refreshControl()?.clearFocusHold()}
+            />
+          </Show>
+          <Show when={stepper()}>
+            {(step) => (
+              <GitStepper
+                index={step().index}
+                total={step().total}
+                onStep={(delta) => {
+                  const current = step();
+                  const anchorIndex = current.path
+                    ? current.files.findIndex((file) => file.path === current.path)
+                    : current.index;
+                  const next = stepCommitFile(current.files, anchorIndex, delta);
+                  if (!next) return;
+                  if (current.kind === "changes") {
+                    props.onViewChange({ tab: "changes", sha: null, path: next });
+                  } else {
+                    props.onViewChange({ tab: "commits", sha: current.sha, path: next });
+                  }
+                }}
+              />
+            )}
+          </Show>
+        </>
+      }
+      onTabChange={(key) =>
+        selectGitView({ view: props.view, diff: props.diff, key, onViewChange: props.onViewChange })
+      }
+      onClose={() => props.onClose()}
+    />
+  );
+}
+
+export default function GitWindow(
+  props: GitWindowProps & {
+    panel: () => HTMLElement | undefined;
+    bodyRef: (el: HTMLDivElement | undefined) => void;
+    stageRef: (el: HTMLElement) => void;
+  },
+) {
+  let focused: Element | null = null;
+  const [refreshControl, setRefreshControl] = createSignal<GitRefreshControl | null>(null);
+
+  createComputed(
+    on(
+      () => props.isMobile,
+      () => {
+        focused = document.activeElement;
+      },
+      { defer: true },
+    ),
+  );
+
+  bindDeferredFocus(
+    () => props.isMobile,
+    () => {
+      if (!focused || focused.isConnected) return null;
+      const label = focused.getAttribute("aria-label");
+      const twin = focused.matches('[role="tab"]')
+        ? '[role="tab"][aria-selected="true"]'
+        : label && `[aria-label="${CSS.escape(label)}"]`;
+      return twin ? props.panel()?.querySelector<HTMLElement>(twin) : null;
+    },
+    { sync: true },
+  );
+
+  return (
+    <>
+      <Show when={props.isMobile}>
+        <GitPhoneHeader {...props} refreshControl={refreshControl} />
+      </Show>
+      <div
+        ref={(el) => {
+          props.bodyRef(el);
+          onCleanup(() => props.bodyRef(undefined));
+        }}
+        class={styles.body}
+      >
+        <GitView
+          {...props}
+          view={props.view}
+          stageRef={props.stageRef}
+          onRefreshControl={setRefreshControl}
+        />
+      </div>
+    </>
+  );
+}

@@ -207,7 +207,7 @@ function mount(
 const section = (label: string) => host.querySelector(`section[aria-label="${label}"]`);
 
 describe("RightSidebar", () => {
-  it("keeps both subagent sections on the presented host during a held switch and passes the docked row as the keyboard return target", () => {
+  it("keeps both subagent sections on the presented host during a held switch and passes the docked row as the keyboard return target", async () => {
     const [selectedId, select] = createSignal("srv_a:t1");
     let stage: StageSwitch;
     const onOpenSubagent = vi.fn();
@@ -295,6 +295,11 @@ describe("RightSidebar", () => {
       );
     }
     dispose = render(() => <Scene />, host);
+    const aside = host.querySelector("aside")!;
+    aside.focus();
+    await vi.waitUntil(() => section("Subagent tree"));
+    expect(aside.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(aside);
     const rows = () => [...host.querySelectorAll<HTMLButtonElement>("[data-subagent-row]")];
     const labels = () => rows().map((row) => row.textContent);
     const first = labels();
@@ -790,7 +795,7 @@ describe("RightSidebar", () => {
     expect(baseIconSvg({ kind: "branch", label: "Pull request", value: "main" })).toBe(branchSvg);
   });
 
-  it("preserves the PR worktreeBase icon and disabled rows across RightSidebarContent Draft -> Creating -> Ready", () => {
+  it("preserves the PR worktreeBase icon and disabled rows across RightSidebarContent Draft -> Creating -> Ready", async () => {
     const [currentThread, setCurrentThread] = createSignal<RenAgent | null>(null);
     const [newThreadOpen, setNewThreadOpen] = createSignal(true);
     const draftLoc: ThreadLocationInfo = {
@@ -840,6 +845,7 @@ describe("RightSidebar", () => {
     );
 
     const gitIcon = () => section("Git")!.querySelector<HTMLElement>('[role="img"]')!;
+    await vi.waitUntil(() => section("Git"));
     const draftSvg = gitIcon().querySelector("svg")!.innerHTML;
     expect(gitIcon().getAttribute("aria-label")).toBe("Pull request");
     expect(section("Git")!.textContent).toContain("#42");
@@ -1520,7 +1526,7 @@ describe("RightSidebar", () => {
     ).toEqual(["Beta"]);
   });
 
-  it("renders the empty draft hint when showEmpty is enabled, swaps cleanly to draft details, and omits empty state when showEmpty is false", () => {
+  it("renders the empty draft hint when showEmpty is enabled, swaps cleanly to draft details, and omits empty state when showEmpty is false", async () => {
     const [draft, setDraft] = createSignal<DraftDetails | null>(null);
     const [showEmpty, setShowEmpty] = createSignal(true);
     const rightSidebar: RightSidebarState = {
@@ -1575,7 +1581,7 @@ describe("RightSidebar", () => {
       worktreeBase: null,
     });
     expect(host.querySelector('[role="status"]')).toBeNull();
-    expect(section("Location")).not.toBeNull();
+    await vi.waitUntil(() => section("Location"));
     expect(section("Git")).not.toBeNull();
   });
 

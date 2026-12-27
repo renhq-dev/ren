@@ -172,7 +172,7 @@ export function AppOverlays() {
       frames.schedule(() => {
         const right = layout.rightAside();
         if (!right) return;
-        focusFirstAvailable(focusablesInScope(right), { reveal: true });
+        focusFirstAvailable([...focusablesInScope(right), right], { reveal: true });
       });
     }
   };

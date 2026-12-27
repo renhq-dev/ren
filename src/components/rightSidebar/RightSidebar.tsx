@@ -9,6 +9,7 @@ import {
   Match,
   on,
   onCleanup,
+  onMount,
   Show,
   Suspense,
   Switch,
@@ -275,6 +276,11 @@ export function RightSidebar(props: RightSidebarProps) {
   const [focusInside, setFocusInside] = createSignal(false);
   const copy = createCopyFeedback();
   let rootEl: HTMLDivElement | undefined;
+  onMount(() => {
+    if (rootEl?.closest(props.docked ? "aside" : '[role="dialog"]') === document.activeElement) {
+      focusFirstAvailable(focusablesInScope(rootEl), { reveal: true });
+    }
+  });
   let glide: HoverGlideHandle | undefined;
   const instructions = useInstructions();
   const prWatch = useContext(PrWatchContext);

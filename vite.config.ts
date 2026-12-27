@@ -58,6 +58,10 @@ export default defineConfig({
     __REN_BUNDLE_MANIFEST__: JSON.stringify(BUNDLE_MANIFEST),
     __REN_WHATS_NEW_META__: JSON.stringify(WHATS_NEW_META),
   },
+  css:
+    process.env.NODE_ENV === "production"
+      ? { modules: { generateScopedName: "_[hash:base64:6]" } }
+      : {},
   plugins: [
     solid(),
     whatsNewPlugin,

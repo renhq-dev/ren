@@ -114,6 +114,54 @@ const menuOption = (label: string) =>
   )!;
 
 describe("GitDialog on desktop", () => {
+  it("can escape before Git loads and restores the opener on click and keyboard reopens", async () => {
+    const opener = document.createElement("button");
+    opener.style.position = "fixed";
+    host.append(opener);
+    opener.focus();
+    const [view, setView] = createSignal<ChangesView | null>(null);
+    const show = () => setView({ tab: "changes", path: null, sha: null });
+    opener.onclick = show;
+    const diff = fixtureDiff({ uncommitted: [fixtureFile("a.ts")], baseRef: null });
+    const history = fixtureHistory([]);
+    dispose = render(
+      () => (
+        <GitDialog
+          view={view()}
+          diff={diff}
+          history={history}
+          branch="main"
+          ahead={0}
+          behind={0}
+          isMobile={false}
+          motion="none"
+          onViewChange={setView}
+          onClose={() => setView(null)}
+        />
+      ),
+      host,
+    );
+    const dialog = () => document.querySelector('[role="dialog"]');
+    show();
+    expect(dialog()).not.toBeNull();
+    escape();
+    await vi.waitFor(() => expect(document.activeElement).toBe(opener));
+    expect(dialog()).toBeNull();
+
+    for (const keyboard of [false, true]) {
+      if (keyboard) show();
+      else opener.click();
+      await vi.waitFor(() => {
+        expect(control("[data-git-pane]")).toBeTruthy();
+        expect(dialog()?.contains(document.activeElement)).toBe(true);
+      });
+      if (keyboard) escape();
+      else control(`[aria-label="${t("git.dialog.close")}"]`).click();
+      await vi.waitFor(() => expect(document.activeElement).toBe(opener));
+      expect(dialog()).toBeNull();
+    }
+  });
+
   it.each([false, true])(
     "shows how far behind the branch is on Commits (phone: %s)",
     async (mobile) => {

@@ -1,4 +1,4 @@
-import { createMemo, createUniqueId, For, Show } from "solid-js";
+import { createMemo, createUniqueId, For, Show, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
@@ -15,6 +15,8 @@ import list from "../ui/SettingsList.module.css";
 import split from "../ui/SplitDialog.module.css";
 import { glideSettingsRows } from "./settingsGlide";
 import styles from "./SettingsNav.module.css";
+import dialog from "./SettingsDialog.module.css";
+import parts from "./SettingsParts.module.css";
 import type { SettingsHostScope } from "../../lib/settings/settingsData";
 import {
   SETTINGS_GROUPS,
@@ -400,5 +402,32 @@ export function SettingsIndex(props: SettingsNavProps) {
         </div>
       </div>
     </nav>
+  );
+}
+
+export default function SettingsBody(
+  props: SettingsNavProps & {
+    isMobile: boolean;
+    view: SettingsView;
+    disabled: boolean;
+    contentRef: (el: HTMLDivElement) => void;
+    header: JSX.Element;
+    children: JSX.Element;
+  },
+) {
+  return (
+    <div class={props.isMobile ? dialog.body : split.split}>
+      <Show when={!props.isMobile}>
+        <SettingsRail {...props} />
+      </Show>
+      <div class={`${dialog.stage} ${props.isMobile ? "" : split.pane}`}>
+        {props.header}
+        <div ref={props.contentRef} class={`${dialog.content} ${parts.contentFrame}`}>
+          <Show when={props.view !== "index"} fallback={<SettingsIndex {...props} />}>
+            {props.children}
+          </Show>
+        </div>
+      </div>
+    </div>
   );
 }

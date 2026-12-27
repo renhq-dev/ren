@@ -155,9 +155,9 @@ const mount = (
 const reveal = () => host.querySelector('[aria-label="Reveal in Finder"]');
 
 describe("RightSidebarButton", () => {
-  it("never offers Reveal in Finder in the popover for a draft on another host, even with no Host row", () => {
+  it("never offers Reveal in Finder in the popover for a draft on another host, even with no Host row", async () => {
     mount(false);
-    expect(reveal()).not.toBeNull();
+    await vi.waitFor(() => expect(reveal()).not.toBeNull());
     mount(true);
     expect(host.querySelector("[data-host-row]")).toBeNull();
     expect(host.textContent).toContain("~/project");
@@ -232,7 +232,7 @@ describe("RightSidebarButton", () => {
     );
   });
 
-  it("keeps missing heartbeat actions inert and batches keyboard handoff to the trigger with close", () => {
+  it("keeps missing heartbeat actions inert and batches keyboard handoff to the trigger with close", async () => {
     const [enabled, setEnabled] = createSignal(false);
     const [open, setOpen] = createSignal(true);
     const [origin, setOrigin] = createSignal<HTMLElement | null>(null);
@@ -285,7 +285,9 @@ describe("RightSidebarButton", () => {
         />
       );
     }, host);
-    const background = host.querySelector('section[aria-label="Background"]')!;
+    const background = await vi.waitUntil(() =>
+      host.querySelector('section[aria-label="Background"]'),
+    );
     expect(background.querySelector("button")).toBeNull();
     setEnabled(true);
     const row = background.querySelector("button")!;

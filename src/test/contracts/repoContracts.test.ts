@@ -98,7 +98,6 @@ const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/composer/SuggestionPopover.tsx": 2,
   "src/components/firstRun/HostSetupCard.tsx": 1,
   "src/components/git/FileDiff.tsx": 1,
-  "src/components/git/GitDialog.tsx": 1,
   "src/components/git/GitView.tsx": 2,
   "src/components/git/gitNav.tsx": 3,
   "src/components/rightSidebar/ActivityRows.tsx": 1,

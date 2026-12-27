@@ -29,6 +29,10 @@
     "src/components/composer/LocationHostMenu.tsx": {
       "literal": 1
     },
+    "src/components/composer/LocationPicker.tsx": {
+      "literal": 8,
+      "template": 1
+    },
     "src/components/composer/LocationPickerViews.tsx": {
       "literal": 1
     },
@@ -42,8 +46,7 @@
       "var:value:literal": 1
     },
     "src/components/composer/NewThreadLocationBar.tsx": {
-      "literal": 9,
-      "template": 1
+      "literal": 1
     },
     "src/components/composer/OptionsPicker.tsx": {
       "jsx:ComposerPopover:jsx-attr:popoverClass:template": 1
@@ -87,9 +90,6 @@
       "prop:status:literal": 2,
       "prop:subject:template": 1
     },
-    "src/components/git/GitDialog.tsx": {
-      "template": 2
-    },
     "src/components/git/GitFrame.tsx": {
       "literal": 6,
       "template": 1
@@ -101,6 +101,9 @@
     "src/components/git/GitView.tsx": {
       "prop:collapseScopeKey:template": 1,
       "template": 1
+    },
+    "src/components/git/GitWindow.tsx": {
+      "template": 2
     },
     "src/components/rightSidebar/ActivityRows.tsx": {
       "template": 1

@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { PSEUDO_LOCALE, SUPPORTED_LOCALES } from "../src/lib/i18n/locales.ts";
 import { measureInitialStaticGraph } from "./check-bundle.mjs";
@@ -129,6 +130,39 @@ describe("check-bundle", () => {
     expect(result.stderr).toContain("assets/index-abc123.js (+ 1 static chunks)");
     expect(result.stderr).toContain("over the 3000.0 kB limit");
   });
+
+  it("counts gzip per static response and excludes dynamically imported panels", () => {
+    const entry = 'import "./shared.js"; export const load = () => import("./GitWindow-Z1.js");';
+    const shared = "export const ready = true;";
+    const dir = createDist(
+      {
+        "assets/index-a.js": entry,
+        "assets/shared.js": shared,
+        "assets/GitWindow-Z1.js": "export default 1;",
+      },
+      '<link rel="modulepreload" href="/assets/shared.js"><script type="module" src="/assets/index-a.js"></script>',
+    );
+    expect(measureInitialStaticGraph(dir)).toMatchObject({
+      ok: true,
+      totalBytes: entry.length + shared.length,
+      gzipBytes: gzipSync(entry).length + gzipSync(shared).length,
+    });
+  });
+
+  it.each(["SettingsNav", "GitWindow", "HeartbeatView", "RightSidebar", "LocationPicker"])(
+    "rejects preloading the %s surface at startup",
+    (name) => {
+      const file = `assets/${name}-abc_def.js`;
+      const dir = createDist(
+        { "assets/index-a.js": "", [file]: "export default 1;" },
+        `<link rel="modulepreload" href="/${file}"><script type="module" src="/assets/index-a.js"></script>`,
+      );
+      expect(measureInitialStaticGraph(dir)).toMatchObject({
+        ok: false,
+        error: expect.stringContaining(file),
+      });
+    },
+  );
 
   it("rejects lazy whats-new release-note chunks that leak into the initial static graph or modulepreload", () => {
     const staticLeak = createDist(

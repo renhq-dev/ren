@@ -1,12 +1,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { gzipSync } from "node:zlib";
 import { parseSync } from "vite";
 import { PSEUDO_LOCALE, SUPPORTED_LOCALES } from "../src/lib/i18n/locales.ts";
 
 const LIMIT = 3_000_000;
 const BUDGET = 2_000_000;
 const LAZY_ONLY_INITIAL_CHUNK_RE = /^assets\/_?whats-new-[^/]+\.js$/;
+const LAZY_SURFACE_RE =
+  /^assets\/(?:SettingsNav|GitWindow|HeartbeatView|RightSidebar|LocationPicker)-[^/]+\.js$/;
 const NON_EN_LOCALES = [...SUPPORTED_LOCALES.filter((locale) => locale !== "en"), PSEUDO_LOCALE];
 const NON_EN_LOCALE_PATTERN = [...NON_EN_LOCALES]
   .sort((a, b) => b.length - a.length)
@@ -75,6 +78,7 @@ export function measureInitialStaticGraph(outDir) {
   }
 
   const visited = new Map();
+  let gzipBytes = 0;
   const queue = [entry, ...scripts, ...preloads];
 
   while (queue.length > 0) {
@@ -84,6 +88,12 @@ export function measureInitialStaticGraph(outDir) {
       return {
         ok: false,
         error: `check-bundle: lazy release-note chunk ${relAsset} leaked into initial static graph`,
+      };
+    }
+    if (LAZY_SURFACE_RE.test(relAsset)) {
+      return {
+        ok: false,
+        error: `check-bundle: lazy UI chunk ${relAsset} leaked into initial static graph`,
       };
     }
     const leakedLocale = NON_EN_LOCALE_INITIAL_CHUNK_RE.exec(relAsset)?.[1];
@@ -100,10 +110,10 @@ export function measureInitialStaticGraph(outDir) {
         error: `check-bundle: missing static chunk ${relAsset} referenced in initial graph`,
       };
     }
-    const stat = fs.statSync(fullPath);
-    visited.set(relAsset, stat.size);
-
-    const code = fs.readFileSync(fullPath, "utf8");
+    const bytes = fs.readFileSync(fullPath);
+    visited.set(relAsset, bytes.length);
+    gzipBytes += gzipSync(bytes).length;
+    const code = bytes.toString("utf8");
     for (const spec of collectStaticImportSpecifiers(relAsset, code)) {
       const target = resolveRelativeAsset(relAsset, spec);
       if (target && !visited.has(target)) queue.push(target);
@@ -118,6 +128,7 @@ export function measureInitialStaticGraph(outDir) {
     entry,
     chunks: [...visited.entries()].map(([file, bytes]) => ({ file, bytes })),
     totalBytes,
+    gzipBytes,
   };
 }
 
@@ -132,7 +143,7 @@ function main() {
     process.exit(1);
   }
 
-  const { entry, chunks, totalBytes } = measurement;
+  const { entry, chunks, totalBytes, gzipBytes } = measurement;
   const label = chunks.length === 1 ? entry : `${entry} (+ ${chunks.length - 1} static chunks)`;
 
   if (totalBytes >= LIMIT) {
@@ -143,7 +154,7 @@ function main() {
   }
 
   console.log(
-    `check-bundle: ${label} is ${kb(totalBytes)} (limit ${kb(LIMIT)}, budget ${kb(BUDGET)})`,
+    `check-bundle: ${label} is ${kb(totalBytes)} (limit ${kb(LIMIT)}, budget ${kb(BUDGET)}) — ${totalBytes} B raw, ${gzipBytes} B gzip`,
   );
 
   if (totalBytes > BUDGET) {

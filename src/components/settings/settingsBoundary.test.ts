@@ -194,7 +194,8 @@ describe("Settings entry boundary", () => {
   it("walks the real entry closure", () => {
     expect(closure).toContain("src/App.tsx");
     expect(closure).toContain("src/components/settings/SettingsDialog.tsx");
-    expect(closure).toContain("src/components/settings/SettingsNav.tsx");
+    expect(closure).not.toContain("src/components/settings/SettingsNav.tsx");
+    expect(dynamic).toContain("src/components/settings/SettingsNav.tsx");
     expect(closure).toContain(REGISTRY_FILE);
     expect(closure).toContain("src/lib/daemon/hostPool.ts");
   });

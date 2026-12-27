@@ -1,7 +1,7 @@
 import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
 import { createRoot, createSignal, untrack } from "solid-js";
 import { render } from "solid-js/web";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { must } from "../../test/assert";
 import { buildHostOptions, PRIMARY_HOST_VALUE } from "../../lib/daemon/hostOptions";
 import {
@@ -17,7 +17,7 @@ import {
 import type { NewWorktreeOptions } from "../../lib/locations/worktreeOptions";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { setLocale } from "../../lib/i18n/runtime";
-import { NewThreadLocationBar } from "./NewThreadLocationBar";
+import { NewThreadLocationBar, preloadLocationPicker } from "./NewThreadLocationBar";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 
 const grouped = buildNewThreadCatalog(
@@ -220,7 +220,30 @@ function mount(
   return { onSelectLocation, fake, wtOpts, loc };
 }
 
+it("keeps the trigger mounted and cancels an opening request while the picker loads", async () => {
+  mount({ kind: "workspace", workspaceId: "root", projectId: "ren" }, { isMobile: false });
+  const target = document.querySelector<HTMLButtonElement>('[data-pill="target"]')!;
+  target.focus();
+  openTarget();
+  expect(expanded()).toBe("true");
+  expect(picker()).toBeNull();
+  press("Escape");
+  expect(expanded()).toBe("false");
+  await preloadLocationPicker();
+  await frame();
+  expect(picker()).toBeNull();
+  expect(document.activeElement).toBe(target);
+  openTarget();
+  await vi.waitFor(() => expect(picker()).not.toBeNull());
+  press("Escape");
+  await vi.waitFor(() => expect(picker()).toBeNull());
+  expect(expanded()).toBe("false");
+});
+
 describe("NewThreadLocationBar", () => {
+  beforeAll(async () => {
+    await preloadLocationPicker();
+  });
   it.each([
     ["root", "ren", "ren/Main checkout", "~/ren", "ren / Main checkout"],
     ["tree", "ren", "ren/sort-fix", "~/.ren-daemon/worktrees/x/sort-fix", "ren / sort-fix"],

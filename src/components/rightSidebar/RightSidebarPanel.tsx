@@ -1,4 +1,4 @@
-import { createMemo, Show, untrack } from "solid-js";
+import { createMemo, lazy, Show, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { draftDetailsEmpty } from "../../lib/locations/newThreadSidebar";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
@@ -6,8 +6,15 @@ import type { RightSidebarState } from "../../lib/threads/stageDetails";
 import { chromeDragRegion } from "../../lib/platform/platform";
 import { t } from "../../lib/i18n/runtime";
 import { InlineEmpty } from "../ui/States";
-import { RightSidebar, type RightSidebarActions } from "./RightSidebar";
+import { LazyBoundary } from "../ui/LazyBoundary";
+import type { RightSidebarActions } from "./RightSidebar";
 import styles from "./RightSidebarPanel.module.css";
+
+const RightSidebar = lazy(() =>
+  import("./RightSidebar").then((mod) => ({ default: mod.RightSidebar })),
+);
+
+export const preloadRightSidebar = () => RightSidebar.preload();
 
 export interface RightSidebarContentProps {
   thread: RenAgent | null;
@@ -39,23 +46,25 @@ export function RightSidebarContent(props: RightSidebarContentProps) {
         </Show>
       }
     >
-      <RightSidebar
-        class={props.class}
-        thread={props.thread}
-        host={rightSidebar.host()}
-        remote={rightSidebar.remote()}
-        view={rightSidebar.view}
-        activity={rightSidebar.activity}
-        worktreeSetup={rightSidebar.worktreeSetup}
-        held={props.held}
-        sameWorktreeThreads={props.sameWorktreeThreads}
-        worktreeBase={worktreeBase()}
-        draftTarget={draftTarget()}
-        docked={props.docked}
-        freezeOrder={props.freezeOrder}
-        freezeResetKey={props.freezeResetKey}
-        actions={props.actions}
-      />
+      <LazyBoundary title={t("startup.somethingWentWrong")} label={t("rightSidebar.landmark")}>
+        <RightSidebar
+          class={props.class}
+          thread={props.thread}
+          host={rightSidebar.host()}
+          remote={rightSidebar.remote()}
+          view={rightSidebar.view}
+          activity={rightSidebar.activity}
+          worktreeSetup={rightSidebar.worktreeSetup}
+          held={props.held}
+          sameWorktreeThreads={props.sameWorktreeThreads}
+          worktreeBase={worktreeBase()}
+          draftTarget={draftTarget()}
+          docked={props.docked}
+          freezeOrder={props.freezeOrder}
+          freezeResetKey={props.freezeResetKey}
+          actions={props.actions}
+        />
+      </LazyBoundary>
     </Show>
   );
 }
@@ -73,6 +82,7 @@ export function RightSidebarPanel(props: RightSidebarPanelProps) {
   return (
     <aside
       ref={props.ref}
+      tabIndex={-1}
       class={styles.panel}
       data-glide={props.glide}
       aria-label={t("rightSidebar.landmark")}

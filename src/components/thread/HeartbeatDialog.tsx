@@ -1,25 +1,18 @@
-import { createMemo, Show } from "solid-js";
+import { createMemo, lazy, Show } from "solid-js";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
-import { createArmConfirm } from "../../lib/interaction/confirm";
-import { createDelayedPending } from "../../lib/pending";
-import { scheduleReadout } from "../../lib/settings/schedules";
 import {
   createHeartbeatDialog,
   type HeartbeatSource,
   type HeartbeatTarget,
 } from "../../lib/threads/heartbeatDialog";
-import { SettingsScroll } from "../settings/SettingsParts";
-import { ScheduleReadout } from "../settings/schedules/ScheduleDetail";
-import { ArmedButton } from "../ui/ArmedButton";
-import { Button } from "../ui/Button";
-import { DialogFooter } from "../ui/DialogFooter";
+import { LazyBoundary } from "../ui/LazyBoundary";
 import { LiveDot } from "../ui/LiveDot";
 import { Pill } from "../ui/Pill";
 import { ReadingDialog, ReadingHeader, ReadingError } from "../ui/ReadingDialog";
-import list from "../ui/SettingsList.module.css";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/States";
-import styles from "./HeartbeatDialog.module.css";
+
+const HeartbeatView = lazy(() => import("./HeartbeatView"));
 
 interface HeartbeatDialogProps extends HeartbeatSource {
   target: HeartbeatTarget | null;
@@ -47,21 +40,13 @@ export function HeartbeatDialog(props: HeartbeatDialogProps) {
       {(value) => (
         <Show keyed when={value()}>
           {(item) => {
+            void HeartbeatView.preload().catch(() => {});
             const store = createHeartbeatDialog(item, {
               getClientForHost: props.getClientForHost,
               bgItems: props.bgItems,
               open: () => target() === item,
               onClose: () => close()(),
             });
-            const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-            const time = createMemo(() => ({ nowMs: store.nowMs(), timeZone }));
-            const schedule = createMemo(() => {
-              const snapshot = store.snapshot();
-              return snapshot && scheduleReadout(snapshot);
-            });
-            const pendingSlow = createDelayedPending(() => store.pending() !== null);
-            const disabled = () => !store.client() || Boolean(store.pending());
-            const confirm = createArmConfirm({ onConfirm: () => store.write("stop") });
             const meta = createMemo(() => {
               if (store.removed()) return undefined;
               if (store.finished())
@@ -88,7 +73,7 @@ export function HeartbeatDialog(props: HeartbeatDialogProps) {
                   onClose={() => close()()}
                 />
                 <Show
-                  when={schedule()}
+                  when={store.snapshot()}
                   fallback={
                     <Show
                       when={store.error() || store.removed()}
@@ -122,42 +107,12 @@ export function HeartbeatDialog(props: HeartbeatDialogProps) {
                         action={t("rightSidebar.actions.retry")}
                         onAction={() => void store.inspect()}
                       />
-                      <SettingsScroll role="region" aria-label={item.title} tabIndex={0}>
-                        <div class={`${list.list} ${styles.column}`}>
-                          <ScheduleReadout
-                            schedule={data()}
-                            time={time()}
-                            hostId={store.hostId}
-                            readFile={store.client()?.readFile ?? null}
-                          />
-                        </div>
-                      </SettingsScroll>
-                      <Show when={!store.removed() && !store.finished()}>
-                        <DialogFooter
-                          class={styles.footer}
-                          start={
-                            <ArmedButton
-                              aria-disabled={disabled()}
-                              pending={store.pending() === "stop" && pendingSlow()}
-                              confirm={confirm}
-                              armKey={item.scheduleId}
-                              label={t("rightSidebar.activity.stop")}
-                              confirmLabel={t("thread.heartbeat.confirmStop")}
-                              acting={store.pending() === "stop"}
-                            />
-                          }
-                        >
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            aria-disabled={disabled() || store.running()}
-                            pending={store.pending() === "run" && pendingSlow()}
-                            onClick={() => void store.write("run")}
-                          >
-                            {t("settings.schedules.detail.runNow")}
-                          </Button>
-                        </DialogFooter>
-                      </Show>
+                      <LazyBoundary
+                        title={t("thread.heartbeat.loadFailed")}
+                        label={t("thread.heartbeat.loading")}
+                      >
+                        <HeartbeatView item={item} store={store} snapshot={data()} />
+                      </LazyBoundary>
                     </>
                   )}
                 </Show>

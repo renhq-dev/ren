@@ -68,6 +68,7 @@ const flush = () => vi.advanceTimersByTimeAsync(0);
 
 function mount() {
   const opener = document.createElement("button");
+  opener.style.position = "fixed";
   const host = document.createElement("div");
   document.body.append(opener, host);
   opener.focus();
@@ -105,7 +106,7 @@ function mount() {
     host,
   );
   return {
-    open: () => overlays.openHeartbeat(target, opener, true),
+    open: (byKeyboard = true) => overlays.openHeartbeat(target, opener, byKeyboard),
     opener,
     inspect,
     runOnce,
@@ -116,6 +117,34 @@ function mount() {
 }
 
 describe("HeartbeatDialog", () => {
+  it("dismisses before the first readout resolves and restores focus on subsequent opens", async () => {
+    const ctx = mount();
+    ctx.opener.onclick = () => ctx.open(false);
+    const escape = () =>
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    ctx.open();
+    expect(dialog()).not.toBeNull();
+    escape();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(ctx.opener);
+
+    for (const keyboard of [false, true]) {
+      if (keyboard) ctx.open();
+      else ctx.opener.click();
+      await vi.advanceTimersByTimeAsync(32);
+      expect(dialog()?.querySelector('[role="region"]')).toBeTruthy();
+      expect(dialog()?.contains(document.activeElement)).toBe(true);
+      if (keyboard) escape();
+      else button("Close")!.click();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(ctx.opener);
+    }
+  });
+
   it("delays loading, retries on the owning host and keeps expanded history visible after removal", async () => {
     const ctx = mount();
     const pending = Promise.withResolvers<typeof result>();

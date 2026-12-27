@@ -581,7 +581,7 @@ describe("TopBar & TopChrome", () => {
     expect(buttons(2)).toEqual(["Terminals"]);
   });
 
-  it("prioritizes RightSidebarButton IconBadge across subagent and worktree setup states, clears on fold/dock, and closes popover on setup open", () => {
+  it("prioritizes RightSidebarButton IconBadge across subagent and worktree setup states, clears on fold/dock, and closes popover on setup open", async () => {
     const [docked, setDocked] = createSignal(false);
     const [popover, setPopover] = createSignal<string | null>(null);
     let lastPopover: string | null = null;
@@ -749,10 +749,11 @@ describe("TopBar & TopChrome", () => {
 
     setDocked(false);
     setPopover("rightSidebar");
-    const viewLogBtn = [
-      ...document.querySelectorAll<HTMLButtonElement>("[data-worktree-setup-trigger]"),
-    ].find((b) => b.textContent?.trim() === "View log")!;
-    expect(viewLogBtn).not.toBeNull();
+    const viewLogBtn = await vi.waitUntil(() =>
+      [...document.querySelectorAll<HTMLButtonElement>("[data-worktree-setup-trigger]")].find(
+        (b) => b.textContent?.trim() === "View log",
+      ),
+    );
     viewLogBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     expect(onOpenSetup).toHaveBeenCalledWith(btn(), false);
     expect(lastPopover).toBeNull();

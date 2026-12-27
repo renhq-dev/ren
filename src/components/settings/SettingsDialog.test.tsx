@@ -369,6 +369,37 @@ function makeTogglePool(peerClient: RenDaemonClient, initialOnline = true) {
 }
 
 describe("SettingsDialog", () => {
+  it("dismisses immediately on a cold open and restores focus after reopening Settings", async ({
+    onTestFinished,
+  }) => {
+    const { settings } = await open(false, undefined, { closed: true });
+    const opener = document.createElement("button");
+    opener.style.position = "fixed";
+    host.before(opener);
+    onTestFinished(() => opener.remove());
+    opener.focus();
+    opener.onclick = () => settings.openSettings(null, opener);
+    settings.openSettings(null, opener, undefined, true);
+    expect(dialog()).not.toBeNull();
+    key("Escape");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(opener);
+
+    for (const keyboard of [false, true]) {
+      if (keyboard) settings.openSettings(null, opener, undefined, true);
+      else opener.click();
+      await settle();
+      expect(row("general")).toBeTruthy();
+      expect(dialog().contains(document.activeElement)).toBe(true);
+      if (keyboard) key("Escape");
+      else button("Close settings").click();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(opener);
+    }
+  });
+
   it("navigates sidebar sections with arrow keys, Home, and End on one Tab stop", async () => {
     const { settings } = await open(false);
     row("general").focus();

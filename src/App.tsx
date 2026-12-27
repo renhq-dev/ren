@@ -12,6 +12,7 @@ import {
 import { selectSameWorktreeThreads } from "./lib/threads/activeWork";
 import { formatDocumentTitle, isTurnActive, threadDisplayName } from "./lib/daemon/threads";
 import { asHostId, PrimaryHostContext, hostIdFromKey } from "./lib/daemon/hostRef";
+import { preloadSoon } from "./lib/idle";
 import { t } from "./lib/i18n/runtime";
 import { LOCAL_FILE_ORIGIN, type FileOrigin } from "./lib/media/filePreview";
 import { createHostScope } from "./lib/harnesses/hostScope";
@@ -89,7 +90,10 @@ import { AppContext, type AppContextValue } from "./components/AppContext";
 import { AppMainStage, type AppMainStageHandle } from "./components/AppMainStage";
 import { AppOverlays } from "./components/AppOverlays";
 import { createOutOfQuotaTail } from "./components/timeline/OutOfQuotaTail";
-import { RightSidebarPanel } from "./components/rightSidebar/RightSidebarPanel";
+import {
+  preloadRightSidebar,
+  RightSidebarPanel,
+} from "./components/rightSidebar/RightSidebarPanel";
 import { TopChrome } from "./components/topBar/TopChrome";
 import {
   sanitizeVisualDraftText,
@@ -110,6 +114,7 @@ export default function App() {
   const [mainStage, setMainStage] = createSignal<AppMainStageHandle | null>(null);
   const overlays = createAppOverlayStore();
   const [readyTimelineThreadId, setReadyTimelineThreadId] = createSignal<string | null>(null);
+  preloadSoon(preloadRightSidebar);
   const [hasBooted, setHasBooted] = createSignal(false);
   const [timelineRefresh, setTimelineRefresh] = createSignal<{ threadId: string } | null>(null);
   const [divergedIds, setDivergedIds] = createSignal<ReadonlySet<string>>(new Set());
