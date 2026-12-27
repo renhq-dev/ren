@@ -28,6 +28,8 @@ import {
   type HelloClientPlatform,
   type WSHelloMessage,
 } from "@ren/protocol/messages";
+import { controlSidebar } from "../ren/sidebar/controller.js";
+import type { SidebarStore } from "../ren/sidebar/store.js";
 import { webSocketProxyAgent } from "../network/index.js";
 
 function resolveNodeHostOs(platform: NodeJS.Platform): {
@@ -73,6 +75,7 @@ export interface ConnectedHostsOptions {
   home: string;
   self: HostDirectory["self"] & { version?: string };
   logger?: Logger;
+  sidebar?: SidebarStore | undefined;
 }
 
 export class ConnectedHosts {
@@ -87,7 +90,9 @@ export class ConnectedHosts {
   private readonly home: string;
   private readonly self: HostDirectory["self"] & { version?: string };
   private readonly logger?: Logger;
+  private readonly sidebar: SidebarStore | undefined;
   constructor(options: ConnectedHostsOptions) {
+    this.sidebar = options.sidebar;
     this.home = options.home;
     this.self = options.self;
     this.logger = options.logger;
@@ -313,6 +318,7 @@ export class ConnectedHosts {
       },
       hostLink: true,
     });
+    let releaseSidebar: (() => void) | undefined;
     const live: Live = {
       client,
       accepted: false,
@@ -321,6 +327,7 @@ export class ConnectedHosts {
       stop: () => {
         stopped = true;
         clearTimeout(retry);
+        releaseSidebar?.();
         void client.close();
       },
     };
@@ -377,6 +384,13 @@ export class ConnectedHosts {
           live.permissions = info.permissions ? [...info.permissions] : undefined;
           live.connectedAt = next.lastOnlineAt;
           attempts = 0;
+          if (
+            this.sidebar &&
+            info.features?.pluginSubscriptions &&
+            live.permissions?.includes("daemon.manage")
+          ) {
+            releaseSidebar = controlSidebar(this.sidebar, this.self.serverId, info.serverId, client);
+          }
           this.logger?.info({ registrationId: row.registrationId }, "Connected host is online");
           this.changed();
         });
@@ -399,6 +413,8 @@ export class ConnectedHosts {
     };
     client.subscribeConnectionStatus((state) => {
       if (stopped || row.status === "error") return;
+      releaseSidebar?.();
+      releaseSidebar = undefined;
       live.accepted = false;
       live.version = null;
       live.permissions = undefined;

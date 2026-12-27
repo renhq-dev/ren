@@ -7,9 +7,16 @@ import {
   type SidebarState,
 } from "@ren/protocol/ren/sidebar";
 import { isRecord } from "@ren/protocol/ren/records";
+import { z } from "zod";
 import { writeJsonAtomic } from "../json-file.js";
 import { renStateDir } from "../state-dir.js";
 import { createSerialQueue } from "../utils.js";
+
+const ReceiptsSchema = z.record(
+  z.string(),
+  z.object({ streamId: z.uuid(), seq: z.int().positive() }),
+);
+type Receipts = z.infer<typeof ReceiptsSchema>;
 
 interface SidebarMutationResult<T> {
   result: T;
@@ -19,7 +26,11 @@ interface SidebarMutationResult<T> {
 export interface SidebarStore {
   read(): Promise<SidebarState>;
   mutate<T>(
-    fn: (state: SidebarState) => SidebarMutationResult<T> | Promise<SidebarMutationResult<T>>,
+    fn: (
+      state: SidebarState,
+      lastSeq: number,
+    ) => SidebarMutationResult<T> | Promise<SidebarMutationResult<T>>,
+    delivery?: { peerId: string; streamId: string; seq: number },
   ): Promise<T>;
   save(next: { rev: number }): Promise<{ saved: boolean; state: SidebarState }>;
   subscribe(listener: (state: SidebarState) => void): Promise<() => void>;
@@ -41,7 +52,7 @@ export function createSidebarStore(file: string): SidebarStore {
   const listeners = new Set<(state: SidebarState) => void>();
   const enqueue = createSerialQueue();
 
-  const read = async (): Promise<SidebarState> => {
+  const load = async () => {
     const text = await readFile(file, "utf8").catch((error: NodeJS.ErrnoException) => {
       if (error.code === "ENOENT") return "";
       throw error;
@@ -50,30 +61,53 @@ export function createSidebarStore(file: string): SidebarStore {
     if (!isRecord(raw)) {
       throw new Error("sidebar.json must contain a JSON object.");
     }
-    return normalizeSidebarState(raw);
+    return {
+      state: normalizeSidebarState(raw),
+      receipts: ReceiptsSchema.parse(raw.sidebarReceipts ?? {}),
+    };
   };
 
-  const write = async (next: unknown, rev: number): Promise<SidebarState> => {
+  const read = async () => (await load()).state;
+
+  const write = async (
+    next: unknown,
+    rev: number,
+    receipts: Receipts,
+    publish = true,
+  ): Promise<SidebarState> => {
     const state = normalizeSidebarState(next, rev);
-    await writeJsonAtomic(file, state);
-    for (const listener of listeners) listener(state);
+    await writeJsonAtomic(
+      file,
+      Object.keys(receipts).length ? { ...state, sidebarReceipts: receipts } : state,
+    );
+    if (publish) for (const listener of listeners) listener(state);
     return state;
   };
 
   return {
     read,
-    mutate: (fn) =>
+    mutate: (fn, delivery) =>
       enqueue(async () => {
-        const state = await read();
-        const { result, changed } = await fn(state);
-        if (changed) await write(state, state.rev + 1);
+        const { state, receipts } = await load();
+        const prior = delivery && receipts[delivery.peerId];
+        const lastSeq = prior && prior.streamId === delivery.streamId ? prior.seq : 0;
+        const { result, changed } = await fn(state, lastSeq);
+        if (delivery && delivery.seq > lastSeq) {
+          const { peerId, streamId, seq } = delivery;
+          await write(
+            state,
+            state.rev + Number(changed),
+            { ...receipts, [peerId]: { streamId, seq } },
+            changed,
+          );
+        } else if (changed) await write(state, state.rev + 1, receipts);
         return result;
       }),
     save: (next) =>
       enqueue(async () => {
-        const current = await read();
+        const { state: current, receipts } = await load();
         if (next.rev !== current.rev) return { saved: false, state: current };
-        return { saved: true, state: await write(next, current.rev + 1) };
+        return { saved: true, state: await write(next, current.rev + 1, receipts) };
       }),
     subscribe: (listener) =>
       enqueue(async () => {

@@ -39,6 +39,7 @@ Contracts, boundaries, and decisions code can't explain. Registries: [FEATURE_MA
 Never read/open another host's paths or IDs locally.
 
 - Primary (`self`) IDs stay bare (`sidebar.json`, `localStorage`, URLs); remote IDs use `<hostId>:<id>` (`hostRef.ts`). Cross-host parents: `ren.parent-server-id`, `ren.parent-agent-id`.
+- Peer sidebar tools use the primary over `ConnectedHosts`. Offline writes replay on reconnect (last 256).
 - `getClientForThread`/`getClientForHost` return `null` offline — never fall back to primary.
 - Remote Git/previews/images/visuals use that host's client; `/local-*`, `/api/open-local`, `Reveal in Finder`, `Open in default app` are local-only.
 - Ancestor `data-host-id` sets provenance (`contentHostId`): `"<hostId>"` remote; `""` primary; absent = unresolved (not local — previews use composer host, local actions hidden). Set on all thread/workspace surfaces (`GitDialog`, `TerminalDialog`, `ThreadPeekDialog` + subagent peeks, `FilePreviewDialog`, `VisualDialog`, `RightSidebar`, sender links, `/?design` specimens), `""` locally.

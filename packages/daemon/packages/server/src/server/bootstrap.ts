@@ -1672,6 +1672,7 @@ async function assembleRenDaemon({
                 startPaused: true,
                 projectConfigStore,
                 mainCheckoutAutoUpdate,
+                sidebar: renFeatures?.sidebar,
               },
               workspaceAutoName,
               workspaceRuntimeStore,

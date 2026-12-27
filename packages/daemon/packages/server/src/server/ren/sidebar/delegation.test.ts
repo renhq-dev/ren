@@ -1,0 +1,106 @@
+import { randomUUID } from "node:crypto";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { SidebarRequestSchema } from "@ren/protocol/ren/plugin-rpc-schemas";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { serveSidebarRequest } from "./controller.js";
+import { createSidebarDelegation } from "./delegation.js";
+import { createSidebarStore } from "./store.js";
+
+let dir: string;
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "ren-sidebar-replay-"));
+});
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+it("recovers a bounded peer queue across restart and keeps replay ahead of new calls", async () => {
+  const file = join(dir, "sidebar-outbox.json");
+  const peer = () => createSidebarDelegation(createSidebarStore(join(dir, "peer.json")), file);
+  const initial = peer();
+  const signal = new AbortController().signal;
+  const release = await initial.attach("primary", { signal, push: async () => undefined });
+  release?.();
+  const restarted = peer();
+  await Promise.all(
+    Array.from({ length: 257 }, (_, index) =>
+      restarted.run({ kind: "organize", threadId: "thread", pinned: index % 2 === 0 }),
+    ),
+  );
+  const box = JSON.parse(await readFile(file, "utf8"));
+  expect(box.entries).toHaveLength(256);
+  expect(box.entries[0].seq).toBe(2);
+  expect(box.entries.at(-1).seq).toBe(257);
+
+  const resumed = peer();
+  const primary = createSidebarStore(join(dir, "primary.json"));
+  const delivered: number[] = [];
+  const push: Parameters<typeof resumed.attach>[1]["push"] = async (request) => {
+    delivered.push(...request.entries.map(({ seq }) => seq));
+    const result = await serveSidebarRequest(
+      primary,
+      "primary",
+      "peer",
+      SidebarRequestSchema.parse(request),
+    );
+    resumed.reply({ requestId: request.requestId, result });
+  };
+  await expect(resumed.attach("other", { signal, push })).rejects.toThrow(/controller/);
+  const disconnect = await resumed.attach("primary", { signal, push });
+  await resumed.run({ kind: "organize", threadId: "thread", pinned: false });
+  disconnect?.();
+  await resumed.attach("primary", { signal, push });
+  expect(await resumed.run()).toMatchObject({ pinnedIds: [] });
+  expect(delivered).toEqual(Array.from({ length: 257 }, (_, index) => index + 2));
+  expect(JSON.parse(await readFile(file, "utf8")).entries).toEqual([]);
+});
+
+it("skips stale replay entries, resolves offline folder IDs and ignores duplicate delivery after primary restart", async () => {
+  const file = join(dir, "primary.json");
+  const request = SidebarRequestSchema.parse({
+    streamId: randomUUID(),
+    requestId: randomUUID(),
+    replay: true,
+    entries: [
+      { seq: 1, operation: { kind: "folder", action: "delete", folder: "gone" } },
+      {
+        seq: 2,
+        operation: { kind: "folder", action: "create", name: "Inbox 2" },
+        createdId: "local",
+      },
+      {
+        seq: 3,
+        operation: { kind: "organize", threadId: "thread", folder: "local", unread: true },
+      },
+      { seq: 4, operation: { kind: "folder", action: "rename", folder: "local", name: "Later" } },
+    ],
+  });
+  const store = createSidebarStore(file);
+  expect(await serveSidebarRequest(store, "primary", "peer", request)).toEqual({ ackSeq: 4 });
+  const state = await store.read();
+  expect(state.folders).toEqual([{ id: state.agentFolders["peer:thread"], name: "Later" }]);
+  expect(state.unreadIds).toEqual(["peer:thread"]);
+  state.unreadIds = [];
+  const saved = await store.save(state);
+  const restarted = createSidebarStore(file);
+  expect(await serveSidebarRequest(restarted, "primary", "peer", request)).toEqual({ ackSeq: 4 });
+  expect(await restarted.read()).toEqual(saved.state);
+});
+
+it("rejects unordered batches and unsafe keys before applying a peer request", () => {
+  const request = { streamId: randomUUID(), requestId: randomUUID(), replay: true };
+  const entry = (seq: number, threadId: string) => ({
+    seq,
+    operation: { kind: "organize", threadId, pinned: true },
+  });
+  for (const entries of [
+    [entry(2, "a"), entry(1, "b")],
+    [entry(1, "__proto__")],
+    [entry(1, "primary:constructor")],
+    [entry(1, "prototype")],
+  ]) {
+    expect(SidebarRequestSchema.safeParse({ ...request, entries }).success).toBe(false);
+  }
+});

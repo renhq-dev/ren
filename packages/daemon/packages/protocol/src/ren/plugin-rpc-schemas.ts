@@ -300,6 +300,81 @@ export const SidebarSaveResultSchema = z.object({
   state: SidebarStateSchema,
 });
 
+export const SidebarControllerSchema = z.object({
+  controllerId: z.string().min(1),
+});
+
+export const SidebarMutationSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("organize"),
+    threadId: z
+      .string()
+      .trim()
+      .min(1)
+      .refine((id) =>
+        id.split(":").every((part) => part.trim() && !FORBIDDEN_RECORD_KEYS.has(part.trim())),
+      ),
+    folder: z.string().nullable().optional(),
+    pinned: z.boolean().optional(),
+    unread: z.boolean().optional(),
+    detached: z.boolean().optional(),
+  }),
+  z.object({
+    kind: z.literal("folder"),
+    action: z.enum(["create", "rename", "delete"]),
+    name: z.string().optional(),
+    folder: z.string().optional(),
+  }),
+]);
+
+export const SidebarEntriesSchema = z
+  .array(
+    z.object({
+      seq: z.int().positive(),
+      operation: SidebarMutationSchema,
+      createdId: z.string().min(1).max(64).optional(),
+    }),
+  )
+  .max(256)
+  .refine((entries) => entries.every((entry, index) => entry.seq > (entries[index - 1]?.seq ?? 0)));
+
+export const SidebarRequestSchema = z
+  .object({
+    requestId: z.uuid(),
+    streamId: z.uuid(),
+    entries: SidebarEntriesSchema,
+    replay: z.boolean(),
+  })
+  .refine(({ entries, replay }) => (replay ? entries.length > 0 : entries.length <= 1));
+
+const SidebarViewSchema = SidebarStateSchema.pick({
+  rev: true,
+  folders: true,
+  agentFolders: true,
+  pinnedIds: true,
+  unreadIds: true,
+});
+
+export const SidebarReplySchema = z.object({
+  requestId: z.uuid(),
+  result: z.union([
+    z.object({ error: z.string() }),
+    z.object({ ackSeq: z.int().positive() }),
+    SidebarViewSchema,
+    z.object({
+      threadId: z.string(),
+      folder: SidebarFolderSchema.nullable(),
+      pinned: z.boolean(),
+      unread: z.boolean(),
+      detached: z.boolean(),
+      rev: z.number(),
+    }),
+    z.object({ folder: SidebarFolderSchema, created: z.boolean(), rev: z.number() }),
+    z.object({ folder: SidebarFolderSchema, renamed: z.boolean(), rev: z.number() }),
+    z.object({ deleted: SidebarFolderSchema, removedThreads: z.number(), rev: z.number() }),
+  ]),
+});
+
 export const HostSkillSchema = z.object({
   name: z.string(),
   description: z.string(),
@@ -369,6 +444,10 @@ export const REN_PLUGIN_RPC_SCHEMAS = {
     },
   },
   "ren-sidebar": {
+    reply: {
+      input: SidebarReplySchema,
+      output: z.null(),
+    },
     save: {
       input: SidebarSaveInputSchema,
       output: SidebarSaveResultSchema,

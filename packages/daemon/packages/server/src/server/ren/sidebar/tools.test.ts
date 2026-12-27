@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenToolContext } from "../tools.js";
+import { createSidebarDelegation } from "./delegation.js";
 import { createSidebarStore } from "./store.js";
 import { createSidebarTools } from "./tools.js";
 
@@ -18,7 +19,7 @@ async function setup(initial?: Record<string, unknown>) {
   const store = createSidebarStore(file);
   const detach = vi.fn(async (_threadId: string): Promise<void> => undefined);
   const [getSidebar, organizeThread, manageFolder] = createSidebarTools({
-    store,
+    run: createSidebarDelegation(store, join(dir, "sidebar-outbox.json")).run,
     detachThread: detach,
   });
   if (!getSidebar || !organizeThread || !manageFolder) throw new Error("Missing sidebar tools");

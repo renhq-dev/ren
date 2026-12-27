@@ -22,7 +22,8 @@ import { runQueuedProviderSwitch } from "./agent/provider-switch-turn.js";
 import { loadAgentHistory } from "./agent/agent-loading.js";
 import { createToolHosts } from "./agent/host-operations/index.js";
 import { DaemonLinkEndpoint, VirtualHostSocket } from "./connected-hosts/index.js";
-import { ConnectedHosts } from "./connected-hosts/index.js";
+import { SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
+import { ConnectedHosts, type ConnectedHostsOptions } from "./connected-hosts/index.js";
 import {
   buildConnectedClientsSnapshot,
   type ConnectedClientIdentity,
@@ -201,6 +202,7 @@ interface WebSocketConnectionIdentity {
 }
 
 interface WebSocketServerConfig {
+  sidebar?: ConnectedHostsOptions["sidebar"];
   allowedOrigins?: Set<string>;
   hostnames?: HostnamesConfig;
   getAllowedOrigins?: () => Set<string>;
@@ -626,6 +628,7 @@ export class VoiceAssistantWebSocketServer {
   private readonly workspaceAutoName: WorkspaceAutoName;
   private readonly renHome: string;
   private readonly connectedHosts: ConnectedHosts;
+  private readonly daemonLinks = new WeakSet<WebSocketLike>();
 
   toolHosts(permissions: readonly DaemonPermission[]) {
     return createToolHosts(this.connectedHosts, permissions);
@@ -881,6 +884,7 @@ export class VoiceAssistantWebSocketServer {
     this.workspaceAutoName = workspaceAutoName;
     this.renHome = renHome;
     this.connectedHosts = new ConnectedHosts({
+      sidebar: wsConfig.sidebar,
       home: renHome,
       self: { serverId, label: getHostName(), version: this.daemonVersion },
       logger: logger.child({ module: "connected-hosts" }),
@@ -1998,6 +2002,14 @@ export class VoiceAssistantWebSocketServer {
       clientId,
       admitted.authMethod ?? "unprotected",
     );
+    if (
+      message.hostLink &&
+      message.clientInfo?.appKind === "daemon" &&
+      !message.routed &&
+      !pending.identity.origin
+    ) {
+      this.daemonLinks.add(ws);
+    }
     const existing = pluginId ? undefined : this.externalSessionsByKey.get(sessionKey);
     if (existing) {
       this.resumeSession({ ws, message, pending, existing });
@@ -3051,6 +3063,21 @@ export class VoiceAssistantWebSocketServer {
     activeConnection: SessionConnection,
     message: Extract<WSInboundMessage, { type: "session" }>,
   ): Promise<void> {
+    const rpc = message.message;
+    if (
+      (rpc.type === "plugin.rpc.subscribe.request" || rpc.type === "plugin.rpc.invoke.request") &&
+      rpc.pluginId === SIDEBAR_PLUGIN_ID &&
+      (rpc.method === "delegate" || rpc.method === "reply") &&
+      !this.daemonLinks.has(ws)
+    ) {
+      activeConnection.session.delivery.protocolFailure(ws, {
+        requestId: rpc.requestId,
+        requestType: rpc.type,
+        code: "invalid_message",
+        error: "Sidebar delegation requires a direct daemon link.",
+      });
+      return;
+    }
     const link =
       message.message.type === "hosts.link.open.request" || this.hostLinks.has(ws)
         ? this.hostLink(ws, activeConnection)

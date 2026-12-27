@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { AUTO_MODEL_PLUGIN_ID, THREAD_TITLES_PLUGIN_ID } from "@ren/protocol/ren/auto-model";
 import type { RenConfig, RenFeature } from "@ren/protocol/ren/config";
 import { CREDENTIALS_PLUGIN_ID } from "@ren/protocol/ren/credentials";
@@ -16,6 +17,8 @@ import { launchCredentials, type LaunchCredentialSource } from "./credentials/la
 import { contributeInstructions } from "./instructions/contribute.js";
 import { createPrWatch, type PrWatchHost } from "./pr-watch/contribute.js";
 import { createPromptPredictions } from "./prompt-predictions/contribute.js";
+import { createSidebarDelegation } from "./sidebar/delegation.js";
+import { renStateDir } from "./state-dir.js";
 import { contributeSidebar } from "./sidebar/contribute.js";
 import { createSidebarStore, defaultStateFile } from "./sidebar/store.js";
 import { createSidebarTools } from "./sidebar/tools.js";
@@ -34,6 +37,7 @@ export interface RenHost extends PrWatchHost, SkillsHost {
 }
 
 export interface RenFeatures {
+  sidebar: ReturnType<typeof createSidebarStore>;
   plugins: readonly NativePlugin[];
   launchCredentials: LaunchCredentialSource;
   prWatchesRestored(): Promise<void>;
@@ -49,8 +53,9 @@ export function createRenFeatures(host: RenHost): RenFeatures {
   const prWatch = createPrWatch(host);
   const visualTools = createVisualTools();
   const sidebar = createSidebarStore(defaultStateFile());
+  const delegation = createSidebarDelegation(sidebar, join(renStateDir(), "sidebar-outbox.json"));
   const sidebarTools = createSidebarTools({
-    store: sidebar,
+    run: delegation.run,
     detachThread: (threadId) => host.detachThread(threadId),
   });
 
@@ -63,7 +68,7 @@ export function createRenFeatures(host: RenHost): RenFeatures {
       }),
     },
     [PR_WATCH_PLUGIN_ID]: { contribute: prWatch.contribute },
-    [SIDEBAR_PLUGIN_ID]: { contribute: contributeSidebar(sidebar) },
+    [SIDEBAR_PLUGIN_ID]: { contribute: contributeSidebar(sidebar, delegation) },
     [SKILLS_PLUGIN_ID]: { contribute: contributeSkills(host) },
     [AUTO_MODEL_PLUGIN_ID]: { contribute: contributeAutoModel(limits) },
     [THREAD_TITLES_PLUGIN_ID]: {
@@ -77,6 +82,7 @@ export function createRenFeatures(host: RenHost): RenFeatures {
   } satisfies Record<NativeRenPluginId, Omit<NativePlugin, "id">>;
 
   return {
+    sidebar,
     launchCredentials,
     prWatchesRestored: () => prWatch.restored(),
     plugins: NATIVE_REN_PLUGIN_IDS.map((id) => ({ id, ...pluginsById[id] })),
