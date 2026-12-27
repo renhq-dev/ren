@@ -11,14 +11,14 @@ Contracts, boundaries, and decisions code can't explain. Registries: [FEATURE_MA
 
 ### What to restart
 
-- **Edge server:** Node loads `server/` + transitive `src/lib` once at startup (shared files keep `.ts` for Node); restart `ren-app` (`pnpm run service:restart`) after edits.
+- **Edge server:** Node loads `server/` + transitive `src/lib` once (keep `.ts` on shared files); restart `ren-app` (`pnpm run service:restart`) after edits.
 - **Daemon:** `pnpm run build:daemon`, restart in `Settings › Hosts`. `ren up` auto-restarts on version/`renBuild` mismatch with `--keep-terminals` ([Versioning](../packages/daemon/UPSTREAM.md#versioning)).
 
 ## Browser Support
 
 - **Floor:** Chrome/Edge 121+, Firefox 128+, Safari & iOS/iPadOS WKWebView 17+ (`macOS 14.0+`, `iOS 17.0+`); `vite.config.ts` sets `build.target` + `build.cssTarget` to match.
-- **Policy:** required interactions, a11y, and data integrity must work at floor. Use newer features progressively only if unsupported browsers stay functional; prefer small fallbacks over polyfills; keep [UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md) until **Removable when** holds.
-- **External guidance:** `GoogleChrome/modern-web-guidance` is on-demand reference only (not always-on or blocking CI).
+- **Policy:** required interactions, a11y, and data integrity must work at floor. Add newer features progressively only when unsupported browsers stay functional; prefer small fallbacks over polyfills; track in [UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md) until removable.
+- **External guidance:** `GoogleChrome/modern-web-guidance` is on-demand reference only (never blocking CI).
 - **Arrays:** `.toSorted()`/`.toReversed()` on existing arrays; `.sort()`/`.reverse()` on fresh arrays.
 
 ## Security Boundaries
@@ -39,7 +39,7 @@ Contracts, boundaries, and decisions code can't explain. Registries: [FEATURE_MA
 Never read/open another host's paths or IDs locally.
 
 - Primary (`self`) IDs stay bare (`sidebar.json`, `localStorage`, URLs); remote IDs use `<hostId>:<id>` (`hostRef.ts`). Cross-host parents: `ren.parent-server-id`, `ren.parent-agent-id`.
-- Peer sidebar tools use the primary over `ConnectedHosts`. Offline writes replay on reconnect (last 256).
+- Peer sidebar tools delegate to primary over `ConnectedHosts` (offline writes replay, last 256).
 - `getClientForThread`/`getClientForHost` return `null` offline — never fall back to primary.
 - Remote Git/previews/images/visuals use that host's client; `/local-*`, `/api/open-local`, `Reveal in Finder`, `Open in default app` are local-only.
 - Ancestor `data-host-id` sets provenance (`contentHostId`): `"<hostId>"` remote; `""` primary; absent = unresolved (not local — previews use composer host, local actions hidden). Set on all thread/workspace surfaces (`GitDialog`, `TerminalDialog`, `ThreadPeekDialog` + subagent peeks, `FilePreviewDialog`, `VisualDialog`, `RightSidebar`, sender links, `/?design` specimens), `""` locally.
@@ -68,10 +68,10 @@ Never read/open another host's paths or IDs locally.
 
 ## State
 
-- **Synced state/config:** The primary sidebar owns folders, pins, unreads, sort and usage prefs. Each daemon stores its own project defaults and harness prefs in `<stateDir>/sidebar.json` (daemon-only writes, `rev` replay). Only primary caches state and collapse in `localStorage`. `/api/daemon` advertises address + `serverMode`. Alternate accounts use `extends` (`resolveHarnessIdentity`). Primary daemon owns Antigravity/Claude API keys. Built-in skills write `~/.agents`, `~/.claude`, `~/.gemini`, prompting before overwriting user edits.
+- **Synced state/config:** Primary owns folders/pins/unreads/sort/usage prefs; each daemon stores its own project defaults + harness prefs in `<stateDir>/sidebar.json` (daemon-only writes, `rev` replay). Only primary caches state/collapse in `localStorage`. `/api/daemon` advertises address + `serverMode`. Alternate accounts use `extends` (`resolveHarnessIdentity`). Primary daemon owns Antigravity/Claude API keys. Built-in skills write `~/.agents`, `~/.claude`, `~/.gemini`, prompting before overwriting user edits.
 - **Shortcuts:** `resolveShortcut` matches logical `e.key` for `mod`, `e.code` for Option (`isModKey`: `⌘` w/o `⌃` Apple; `Ctrl` w/o `Meta` else). Ignores IME (`isImeKeyEvent`, `keyCode === 229`), editable targets (unmodified/Alt nav), modals, live terminals (except terminal/exit). While holding, blocks thread actions (`stopTurn`, `archiveThread`, `findInThread`, `toggleDictation`), keeps layout/nav, defers `focusComposer` to `afterSwitch`.
 - **Overlays/backdrop:** `bindOverlay` evicts transient popovers, keeping `persistent` ones (`TimelineSearchBar`). `registerDialogBackdrop` (`dialogBackdrop.ts`) owns shared backdrop + phone `registerSheetThemeColor`; stacked dialogs (`depth >= 2`) paint scrims; `ImageLightbox` owns its backdrop.
-- **Drafts:** Passive `NewThreadCanvas` fallback leaves focus alone (return to active parent first). `+`, `⌘N`, folder `+`, Fork and `openLocation` focus input. Drafts show a `NewThreadButton` dot and `hasExplicitFolder` chip, no sidebar row. Location uses explicit context, then sole or pinned project, else unset. Each host supplies its own pin, Git checkout and profile/harness. Manual picks win.
+- **Drafts:** Passive `NewThreadCanvas` fallback leaves focus alone (return to active parent first). `+`, `⌘N`, folder `+`, Fork and `openLocation` focus input. Drafts show a `NewThreadButton` dot and `hasExplicitFolder` chip, no sidebar row. Location: explicit context, then sole/pinned project, else unset; each host owns its pin, Git checkout, and profile/harness (manual picks win).
 - **Stage switch** (`createStageSwitch`): target vs. presented thread. Sidebar/URL/focus/loading follow target at once; stage + right sidebar commit together on timeline load (`<= 150 ms` wait for visible right sidebar; slow timeline commits loading first; drafts/launches/boot/unreachable hosts commit at once). Read per-thread state by presented ID, target-only stores via `createHeld`. While holding, composer/thread shortcuts/right sidebar don't act (never `inert` composer). Leaving draft mounts timeline offstage (`visibility: hidden`) to measure rows.
 
 ## Native Daemon Features
@@ -82,7 +82,7 @@ In-process plugins in `packages/daemon/packages/server/src/server/ren/` (IDs/RPC
 - **API key launches:** interactive only, post-plugin hooks, never background/internal/plugin-wrapped; Claude adds `--allow-account-switch`, Antigravity isolates `--cli_dir_name`; usage skips key sessions.
 - **PR watches** show in `waitingOn` (`withoutPrWatchWork` filters right sidebar); archive ends watches, delete drops them.
 
-- **Dictation:** `Off` = `host` in `voice.json` + `features.dictation.enabled: false`; save patches daemon before `voice.json`; patch `features.dictation` (top-level `speech` ignored). Gemini Live quota exhaustion replays audio once to host dictation; 460 MB local model downloads on demand (first use before ready fails asking to retry).
+- **Dictation:** `Off` = `host` in `voice.json` + `features.dictation.enabled: false`; save patches daemon before `voice.json`; patch `features.dictation` (top-level `speech` ignored). Gemini Live quota exhaustion replays audio once to host dictation; 460 MB local model downloads on demand (fails asking to retry until ready).
 
 - **Bundle:** `@ren/client` checks envelopes/defaults only (no Zod in browser); `scripts/check-bundle.mjs` fails at 3 MB. Lazy-load dialog bodies in `LazyBoundary` (pass fallback `header` if body owns it), keep `Dialog` shell in main chunk, mount `ImageLightboxView` closed then pass image, and keep `@xterm/*` behind `loadTerminalRenderer` and `@tauri-apps/api` out of main chunk (`platform.ts` reads `window.__TAURI_INTERNALS__`). Open clients never auto-reload on deploy (offer `Reload`, or native update if `minNativeApi` exceeds shell).
 
@@ -114,7 +114,7 @@ Don't reintroduce without new evidence.
 - **Byte cap / background eviction for cached timelines:** breaks instant warm switches.
 - **Projecting only timeline tail:** extra bookkeeping, no gain over `mergeOptimisticItems`/`groupTimelineBlocks`/`reconcileTimelineBlocks`.
 - **Runway element, halting momentum, JS sent-message morphing:** replaced by 2 scroll modes + CSS `data-arrive`.
-- **JS wheel-owner locking on timeline scroller:** breaks WebKit momentum (sawtooth snap-backs over nested scrollers) and disables passive compositor wheel scrolling.
+- **JS wheel-owner locking on timeline scroller:** breaks WebKit momentum (sawtooth snap-backs over nested scrollers) and passive compositor wheel scrolling.
 - **Virtualizing short files/diffs:** only above `src/lib/timeline/virtualLines.ts` threshold (skips `attachScrollFade` observer).
 - **Caching Markdown while streaming:** holds intermediate drafts.
 - **Reusing streaming `list`/`blockquote`/indented code early:** end unknown until next block starts.
