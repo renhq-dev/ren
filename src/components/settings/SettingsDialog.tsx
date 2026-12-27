@@ -99,7 +99,7 @@ interface SettingsDialogProps extends AdminSettingsProps {
     nextTab?: SettingsView | null,
     departing?: boolean,
   ) => boolean;
-  projectDefaults: ProjectDefaults;
+  projectDefaults: ProjectDefaults | null;
   harnessCatalog: readonly HarnessCatalogEntry[];
   primaryHarnessCatalog: readonly HarnessCatalogEntry[];
   alternateAccounts: readonly AlternateAccount[];

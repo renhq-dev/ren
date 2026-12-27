@@ -117,7 +117,8 @@ interface SettingsControllerOptions {
     | "setDefaultProject"
     | "setProjectLocation"
     | "clearProjectDefaults"
-  >;
+  > &
+    Partial<Pick<SidebarStore, "peer">>;
   harnessCatalog: () => readonly HarnessCatalogEntry[];
   refreshCatalog: () => void;
   currentLocation: () => RenWorkspace | null;
@@ -294,20 +295,25 @@ export function createSettingsController(options: SettingsControllerOptions) {
     close();
   };
 
-  const projectDefaults: ProjectDefaults = {
-    get defaultProjectId() {
-      return sidebar.state().defaultProjectId ?? null;
-    },
-    get locations() {
-      return sidebar.state().projectLocationDefaults ?? {};
-    },
-    setDefaultProject: sidebar.setDefaultProject,
-    setProjectLocation: sidebar.setProjectLocation,
-    clearProjectDefaults: sidebar.clearProjectDefaults,
-    get harnesses() {
-      return sidebar.state().projectDefaults ?? {};
-    },
-    setHarness: (projectId, value) => sidebar.setProjectDefault(projectId, value),
+  const projectDefaultsFor = (hostId: string | null): ProjectDefaults | null => {
+    if (hostId && !daemon.getClientForHost(hostId)) return null;
+    const store = hostId ? sidebar.peer?.(hostId) : sidebar;
+    if (!store) return null;
+    return {
+      get defaultProjectId() {
+        return store.state().defaultProjectId ?? null;
+      },
+      get locations() {
+        return store.state().projectLocationDefaults ?? {};
+      },
+      setDefaultProject: store.setDefaultProject,
+      setProjectLocation: store.setProjectLocation,
+      clearProjectDefaults: store.clearProjectDefaults,
+      get harnesses() {
+        return store.state().projectDefaults ?? {};
+      },
+      setHarness: store.setProjectDefault,
+    };
   };
 
   const owner = getOwner();
@@ -434,7 +440,10 @@ export function createSettingsController(options: SettingsControllerOptions) {
     },
     clearEntryPage: () => setEntryPage(null),
     registerCloseGuard,
-    projectDefaults,
+    projectDefaultsFor,
+    get projectDefaults() {
+      return projectDefaultsFor(selectedHostId());
+    },
     schedulesForHost,
     profiles,
   };

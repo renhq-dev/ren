@@ -38,6 +38,8 @@ import {
   setThreadUnread,
 } from "../sidebar/sidebar";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
+import { createSidebarStore } from "../sidebar/sidebarStore";
+import { fakePluginClient } from "../../test/fakePluginClient";
 import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
 import { must } from "../../test/assert";
 
@@ -154,6 +156,8 @@ function setup(
     initialAgents?: RenAgent[];
     initialSelected?: string | null;
     remoteCatalog?: HarnessCatalogEntry[];
+    remoteProfiles?: Profile[];
+    secondPeer?: ReturnType<typeof fakePeer>;
     buildForkContext?: ReturnType<typeof fakeDaemon>["buildForkContext"];
   } = {},
 ) {
@@ -186,9 +190,24 @@ function setup(
       reject: (err: Error) => void;
     }> = [];
     const optimistic = createOptimisticStore();
+    const plugin = fakePluginClient(async (_, _method, state) => ({ saved: true, state }));
     const peers = opts.remoteCatalog
-      ? [fakePeer("srv_gpu", hostClient(opts.remoteCatalog), { projects: remoteProjects })]
+      ? [
+          fakePeer(
+            "srv_gpu",
+            Object.assign(hostClient(opts.remoteCatalog), { admin: plugin.client }),
+            {
+              projects: remoteProjects,
+              profiles: fakeProfiles({ list: () => opts.remoteProfiles ?? [] }),
+            },
+          ),
+        ]
       : [];
+    if (opts.secondPeer) peers.push(opts.secondPeer);
+    const { peer } = createSidebarStore(
+      () => null,
+      () => peers,
+    );
     const store = createNewThreadStore({
       daemon: fakeDaemon({
         getClient: () => hostClient([]),
@@ -205,6 +224,7 @@ function setup(
           new Promise<void>((resolve, reject) => calls.push({ options, resolve, reject })),
       }),
       sidebar: {
+        peer,
         state: sidebarState,
         moveThreadToFolder: (threadId, folderId) =>
           void setSidebarState((cur) => moveThreadToFolder(cur, threadId, folderId)),
@@ -246,6 +266,8 @@ function setup(
       setSidebarSettled,
       setProjects,
       setRemoteProjects,
+      plugin,
+      peer,
       setConnState,
       setAgents,
       setWorkspaces,
@@ -1101,6 +1123,111 @@ describe("newThreadStore", () => {
     expect(ctx.store.composerDraft()!.projectDefault).toBeNull();
     ctx.setRemoteProjects([project, p2]);
     expect(ctx.store.location()).toBeNull();
+  });
+
+  it("waits for peer defaults, applies its profile and checkout, and honors manual changes", async () => {
+    const profile = {
+      id: "shared",
+      name: "Build",
+      provider: "codex",
+      model: "gpt-next",
+      systemPrompt: "Peer",
+    } as Profile;
+    reopen({
+      ...twoProjects,
+      initialSidebar: { defaultProjectId: "p1" },
+      remoteCatalog: catalog,
+      remoteProfiles: [profile],
+    });
+    ctx.setProfiles([{ ...profile, systemPrompt: "Primary" }]);
+    ctx.setRemoteProjects([project, p2]);
+    ctx.store.openDraft();
+    ctx.store.selectHost("srv_gpu");
+    await settle();
+    const draft = ctx.store.composerDraft()!;
+    expect(ctx.store.location()).toBeNull();
+    ctx.plugin.push({
+      rev: 7,
+      defaultProjectId: "p2",
+      projectLocationDefaults: { p2: "main" },
+      projectDefaults: {
+        p2: { kind: "profile", profileId: "shared" },
+        p1: { kind: "harness", provider: "claude" },
+      },
+      providerPrefs: { claude: { modelId: "haiku" } },
+    });
+    expect(ctx.store.location()).toMatchObject({
+      kind: "directory",
+      projectId: "p2",
+      serverId: "srv_gpu",
+    });
+    expect(draft).toMatchObject({
+      modelId: "gpt-next",
+      systemPrompt: "Peer",
+      matchedProfileId: "shared",
+    });
+    ctx.store.selectLocation({ kind: "worktree", projectId: "p1", serverId: "srv_gpu" });
+    expect([draft.modelId, draft.systemPrompt]).toEqual(["haiku", null]);
+    draft.onModelChange("claude", "opus");
+    ctx.store.selectLocation({ kind: "worktree", projectId: "p2", serverId: "srv_gpu" });
+    expect(draft.modelId).toBe("opus");
+    draft.projectDefault!.set({ kind: "harness", provider: "claude" });
+    expect(ctx.peer("srv_gpu")!.state().projectDefaults?.p2).toEqual({
+      kind: "harness",
+      provider: "claude",
+    });
+    expect(ctx.sidebarState().projectDefaults).toBeUndefined();
+    ctx.store.selectHost(null);
+    expect(ctx.store.location()).toMatchObject({ kind: "worktree", projectId: "p1" });
+  });
+
+  it("never settles on the previous peer's catalog when switching between peers", async () => {
+    const plugin = fakePluginClient();
+    const secondPeer = fakePeer(
+      "other",
+      Object.assign(hostClient([catalog[1]!]), { admin: plugin.client }),
+      { projects: () => [project] },
+    );
+    reopen({ remoteCatalog: [catalog[0]!], secondPeer });
+    ctx.setRemoteProjects([project]);
+    ctx.plugin.push({ rev: 3 });
+    plugin.push({ rev: 3 });
+    ctx.store.openDraft();
+    ctx.store.selectHost("srv_gpu");
+    await settle();
+    const draft = ctx.store.composerDraft()!;
+    expect(draft.provider).toBe("claude");
+    ctx.store.selectHost("other");
+    await settle();
+    expect([draft.provider, draft.modelId, draft.issue]).toEqual(["codex", "gpt", null]);
+  });
+
+  it("uses and records only peer harness preferences when a remote launch settles on primary", async () => {
+    reopen({ remoteCatalog: catalog, initialSidebar: { lastProvider: "claude" } });
+    ctx.setRemoteProjects([project]);
+    ctx.plugin.push({
+      rev: 3,
+      lastProvider: "codex",
+      providerPrefs: { codex: { modelId: "gpt-next" } },
+      recentDestinations: [{ kind: "worktree", projectId: "other" }],
+    });
+    const before = ctx.sidebarState();
+    ctx.store.openDraft();
+    ctx.store.selectHost("srv_gpu");
+    await settle();
+    const draft = ctx.store.composerDraft()!;
+    expect([draft.provider, draft.modelId]).toEqual(["codex", "gpt-next"]);
+    draft.onModelChange("codex", "gpt");
+    draft.onTextChange("Build");
+    void draft.onSubmit();
+    ctx.store.openDraft();
+    must(ctx.calls[0]).resolve();
+    await settle();
+    expect(ctx.peer("srv_gpu")!.state()).toMatchObject({
+      providerPrefs: { codex: { modelId: "gpt" } },
+      recentDestinations: [{ kind: "worktree", projectId: "other" }],
+    });
+    expect(ctx.sidebarState()).toEqual(before);
   });
 
   it("asks for a project only when several exist, then applies the chosen project's default", () => {

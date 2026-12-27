@@ -203,15 +203,13 @@ export function resolveGlobalDraftHarness(
 }
 
 export function resolveProjectDraftHarness(
-  hostId: string | null,
   location: NewThreadLocation | null,
-  primaryCatalog: NewThreadCatalog,
+  catalog: NewThreadCatalog,
   sidebarState: Pick<SidebarState, "projectDefaults" | "providerPrefs">,
   profiles: readonly Profile[],
   entries: readonly HarnessCatalogEntry[],
 ) {
-  if (hostId) return null;
-  const projectId = getLocationProjectId(location, primaryCatalog);
+  const projectId = getLocationProjectId(location, catalog);
   const projectDefault = projectId ? sidebarState.projectDefaults?.[projectId] : undefined;
   if (!projectDefault) return null;
   if (projectDefault.kind === "profile") {
@@ -252,13 +250,11 @@ export function resolveProjectDraftHarness(
 }
 
 export function hasConfiguredProjectDefault(
-  hostId: string | null,
   location: NewThreadLocation | null,
-  primaryCatalog: NewThreadCatalog,
+  catalog: NewThreadCatalog,
   sidebarState: Pick<SidebarState, "projectDefaults">,
 ): boolean {
-  if (hostId) return false;
-  const projectId = getLocationProjectId(location, primaryCatalog);
+  const projectId = getLocationProjectId(location, catalog);
   return Boolean(projectId && sidebarState.projectDefaults?.[projectId]);
 }
 
@@ -337,15 +333,8 @@ export function resolveHostSwitchPatch(
     destination,
     worktreeOptions,
     createdWorkspaceId: null,
-    provider: null,
-    modelId: null,
-    thinkingOptionId: null,
-    modeId: null,
-    harnessOrigin: "global",
-    providerOptions: null,
-    carriesOptions: false,
-    systemPrompt: null,
-    systemPromptSource: null,
+    ...NO_CHOICE,
+    harnessOrigin: hostId ? undefined : "global",
   };
 }
 

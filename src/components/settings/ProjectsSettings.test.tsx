@@ -15,7 +15,9 @@ import { createHostConfigStore, setPrimaryHostConfigStore } from "../../lib/daem
 import { arePromptPredictionsEnabled } from "../../lib/settings/promptPredictionsStore";
 import { createSettingsController } from "../../lib/settings/settingsController";
 import ProjectsSettings from "./ProjectsSettings";
-import { fakeDaemon } from "../../test/fakeDaemon";
+import { createSidebarStore } from "../../lib/sidebar/sidebarStore";
+import { fakePluginClient } from "../../test/fakePluginClient";
+import { fakeDaemon, fakeHostPool, fakePeer } from "../../test/fakeDaemon";
 
 vi.mock("../../lib/harnesses/harnesses", () => ({
   primaryHarnessCatalog: { getCached: () => [], load: async () => null },
@@ -40,13 +42,15 @@ afterEach(() => {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function mount() {
+function mount(remote = false) {
   const [projects, setProjects] = createSignal<RenProject[]>([ren()]);
   const [connState, setConnState] = createSignal<DaemonConnState>("connected");
   const listed = vi.fn();
   const configReads = vi.fn();
   const setDefaultBaseBranch = vi.fn(async (_projectId: string, _branch: string) => {});
+  const removeProject = vi.fn(async () => ({ deleted: true, warnings: [] }));
   const projectsHost = {
+    removeProject,
     projects,
     locations: () => [],
     threads: () => [],
@@ -65,13 +69,20 @@ function mount() {
     },
   };
   const client = { projects: projectsHost, providers: {} } as unknown as RenDaemonClient;
+  const plugin = fakePluginClient(async (_, _method, state) => ({ saved: true, state }));
+  const channel = fakePeer("gpu", { ...client, admin: plugin.client } as RenDaemonClient);
+  const hostPool = fakeHostPool({
+    onlinePeers: () => [{ serverId: "gpu" }] as never,
+    connectedChannels: () => (remote ? [channel] : []),
+  });
   const root = document.createElement("div");
   document.body.append(root);
   dispose = createRoot((disposeRoot) => {
     const [state, setState] = createSignal(DEFAULT_SIDEBAR_STATE);
     const settings = createSettingsController({
-      daemon: fakeDaemon({ getClient: () => client, connState, projects }),
+      daemon: fakeDaemon({ getClient: () => client, connState, projects, hostPool }),
       sidebar: {
+        peer: createSidebarStore(() => null, hostPool.connectedChannels).peer,
         state,
         setProjectLocation: (id, mode) => setState(setProjectLocation(state(), id, mode)),
         setDefaultProject: (id) => setState(setDefaultProject(state(), id)),
@@ -87,6 +98,7 @@ function mount() {
       beforeOpen: () => {},
       isMobile: () => false,
     });
+    if (remote) settings.setSelectedHostId("gpu");
     const disposeView = render(
       () => (
         <ProjectsSettings
@@ -108,7 +120,16 @@ function mount() {
       disposeRoot();
     };
   });
-  return { root, listed, configReads, setDefaultBaseBranch, setConnState, setProjects };
+  return {
+    root,
+    plugin,
+    removeProject,
+    listed,
+    configReads,
+    setDefaultBaseBranch,
+    setConnState,
+    setProjects,
+  };
 }
 
 describe("ProjectsSettings", () => {
@@ -128,6 +149,32 @@ describe("ProjectsSettings", () => {
     await vi.waitFor(() => expect(row().textContent).toContain("Main checkout"));
     row().click();
     expect(root.querySelectorAll('[role="radio"]')[1]?.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("saves a peer checkout and clears the pin and both defaults on peer removal", async () => {
+    const { root, plugin, removeProject } = mount(true);
+    plugin.push({
+      rev: 4,
+      defaultProjectId: "p1",
+      projectDefaults: { p1: { kind: "harness", provider: "codex" } },
+    });
+    const row = () => root.querySelector<HTMLButtonElement>("[data-project-row]");
+    row()!.click();
+    root.querySelectorAll<HTMLButtonElement>('[role="radio"]')[1]!.click();
+    root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+    await vi.waitFor(() => expect(row()?.textContent).toContain("Main checkout"));
+    expect(plugin.invoke).toHaveBeenCalledWith(
+      "ren-sidebar",
+      "save",
+      expect.objectContaining({ rev: 4, projectLocationDefaults: { p1: "main" } }),
+    );
+    row()!.click();
+    const remove = root.querySelector<HTMLButtonElement>('[data-arm="p1"]')!;
+    remove.click();
+    remove.click();
+    await vi.waitFor(() => expect(plugin.invoke).toHaveBeenCalledTimes(2));
+    expect(removeProject).toHaveBeenCalledOnce();
+    expect(plugin.invoke.mock.calls[1]?.[2]).toEqual({ ...DEFAULT_SIDEBAR_STATE, rev: 4 });
   });
 
   it("lists projects once per connection, however often the list replies", async () => {

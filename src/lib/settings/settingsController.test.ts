@@ -8,6 +8,8 @@ import { createHostScope } from "../harnesses/hostScope";
 import { createHarnessCatalogSync, createSettingsController } from "./settingsController";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { setProjectDefault, type SidebarState } from "../sidebar/sidebar";
+import { createSidebarStore } from "../sidebar/sidebarStore";
+import { fakePluginClient } from "../../test/fakePluginClient";
 import { stubFrames } from "../../test/domStubs";
 import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
 import { must } from "../../test/assert";
@@ -259,6 +261,19 @@ describe("createSettingsController", () => {
       const refreshCatalog = vi.fn();
       const beforeOpen = vi.fn();
       const openThread = vi.fn();
+      const plugin = fakePluginClient(async (_, _method, state) => ({ saved: true, state }));
+      const channels = options.onlinePeer
+        ? [
+            fakePeer(
+              options.onlinePeer,
+              Object.assign(fakeClient().client, { admin: plugin.client }),
+            ),
+          ]
+        : [];
+      const { peer } = createSidebarStore(
+        () => null,
+        () => channels,
+      );
       const settings = createSettingsController({
         daemon: fakeDaemon({
           getClient: () =>
@@ -290,12 +305,13 @@ describe("createSettingsController", () => {
                         lastError: null,
                       },
                     ] as never,
-                  connectedChannels: () => [fakePeer(options.onlinePeer!, fakeClient().client)],
+                  connectedChannels: () => channels,
                 }
               : {},
           ),
         }),
         sidebar: {
+          peer,
           state,
           setDefaultProject: () => {},
           setProjectLocation: () => {},
@@ -313,6 +329,7 @@ describe("createSettingsController", () => {
       });
       return {
         settings,
+        plugin,
         state,
         setMobile,
         setWorkspace,
@@ -427,6 +444,32 @@ describe("createSettingsController", () => {
     phone.dispose();
   });
 
+  it("keeps settings edits bound to their host even if removal finishes after a switch", () => {
+    const ctx = setup({ onlinePeer: "gpu" });
+    const { settings } = ctx;
+    settings.projectDefaults!.setHarness("p1", { kind: "harness", provider: "claude" });
+    const primary = ctx.state();
+    settings.setSelectedHostId("gpu");
+    expect(settings.projectDefaults).toBeNull();
+    expect(settings.projectDefaultsFor("offline")).toBeNull();
+    ctx.plugin.push({ rev: 6, defaultProjectId: "p1" });
+    const defaults = settings.projectDefaults!;
+    expect(defaults.defaultProjectId).toBe("p1");
+    expect(defaults.harnesses).toEqual({});
+    defaults.setHarness("p1", { kind: "profile", profileId: "build" });
+    defaults.setProjectLocation("p1", "main");
+    settings.setSelectedHostId(null);
+    expect(settings.projectDefaultsFor("gpu")?.locations.p1).toBe("main");
+    defaults.clearProjectDefaults("p1");
+    expect(settings.projectDefaultsFor("gpu")).toMatchObject({
+      defaultProjectId: null,
+      locations: {},
+      harnesses: {},
+    });
+    expect(ctx.state()).toBe(primary);
+    ctx.dispose();
+  });
+
   it("keeps schedule/profile/project bindings live and defers schedule-thread close by two frames", () => {
     const frames = stubFrames();
     try {
@@ -434,7 +477,7 @@ describe("createSettingsController", () => {
       expect(ctx.settings.profiles.defaultCwd).toBe("/first");
       ctx.setWorkspace({ workspaceDirectory: "/picked" } as RenWorkspace);
       expect(ctx.settings.profiles.defaultCwd).toBe("/picked");
-      ctx.settings.projectDefaults.setHarness("p1", { kind: "harness", provider: "claude" });
+      ctx.settings.projectDefaults!.setHarness("p1", { kind: "harness", provider: "claude" });
       expect(ctx.state().projectDefaults).toEqual({ p1: { kind: "harness", provider: "claude" } });
 
       ctx.settings.openSettings("schedules");

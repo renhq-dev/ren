@@ -412,12 +412,7 @@ export function buildProjectList(
       location:
         !isGit && roots[0]
           ? existingNewThreadLocation(roots[0])
-          : projectNewThreadLocation(
-              project,
-              catalog.hostId,
-              catalog.hostId ? undefined : defaults?.[projectId],
-              roots[0],
-            ),
+          : projectNewThreadLocation(project, catalog.hostId, defaults?.[projectId], roots[0]),
     };
   };
   const active: ProjectChoice[] = [];

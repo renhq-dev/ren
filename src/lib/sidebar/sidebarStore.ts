@@ -1,9 +1,19 @@
-import { batch, createEffect, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  mapArray,
+  onCleanup,
+  untrack,
+  type Accessor,
+} from "solid-js";
 import {
   type ProjectLocationMode,
   normalizeSidebarState,
   SIDEBAR_PLUGIN_ID,
 } from "@ren/protocol/ren/sidebar";
+import type { PeerChannel } from "../daemon/hostPool";
 import { reportActionFailure } from "../actionFailure";
 import { invokeRenRpc } from "../daemon/daemonRpc";
 import { i18n } from "../i18n/runtime";
@@ -160,14 +170,10 @@ function replayIntents(base: SidebarState, intents: readonly SidebarIntent[]): S
   return acc;
 }
 
-export function createSidebarStore(client: Accessor<PluginRpcClient | null>) {
-  const initialCached = normalizeSidebarState(readStoredJson(STATE_CACHE_KEY));
+function createSyncedSidebar(client: Accessor<PluginRpcClient | null>, primary: boolean) {
+  const initialCached = normalizeSidebarState(primary ? readStoredJson(STATE_CACHE_KEY) : null);
   const [state, setState] = createSignal<SidebarState>(initialCached);
   const [initialSettled, setInitialSettled] = createSignal(false);
-  const localUi = loadLocalUi();
-  const [collapsedFolders, setCollapsedFolders] = createSignal(localUi.collapsedFolders);
-  const [collapsedSections, setCollapsedSections] = createSignal(localUi.collapsedSections);
-
   let serverBase: SidebarState = initialCached;
   let serverLoaded = false;
   let pendingIntents: SidebarIntent[] = [];
@@ -178,7 +184,7 @@ export function createSidebarStore(client: Accessor<PluginRpcClient | null>) {
   const recomputeOptimistic = () => {
     const next = replayIntents(serverBase, pendingIntents);
     if (!sameSidebarState(untrack(state), next)) setState(next);
-    if (serverLoaded && pendingIntents.length === 0) {
+    if (primary && serverLoaded && pendingIntents.length === 0) {
       writeStoredJson(STATE_CACHE_KEY, next);
     }
   };
@@ -238,6 +244,7 @@ export function createSidebarStore(client: Accessor<PluginRpcClient | null>) {
   };
 
   const dispatch = (intent: SidebarIntent) => {
+    if (!primary && (!connected || !serverLoaded)) return;
     pendingIntents = [...pendingIntents, intent];
     recomputeOptimistic();
     void flush();
@@ -303,7 +310,7 @@ export function createSidebarStore(client: Accessor<PluginRpcClient | null>) {
     onCleanup(
       subscribePlugin(current, SIDEBAR_PLUGIN_ID, {
         onEvent: applyRemote,
-        onUnavailable: () => setInitialSettled(true),
+        onUnavailable: () => setInitialSettled(primary),
       }),
     );
   });
@@ -311,6 +318,65 @@ export function createSidebarStore(client: Accessor<PluginRpcClient | null>) {
   onCleanup(() => {
     connected = null;
   });
+
+  return {
+    state,
+    initialSettled,
+    setSortMode,
+    setThreadPinned: setThreadPinnedAction,
+    moveThreadToFolder: moveThreadToFolderAction,
+    moveAndUnpinThread: moveAndUnpinThreadAction,
+    landDetachedThread: landDetachedThreadAction,
+    setThreadUnread: setThreadUnreadAction,
+    createFolder,
+    renameFolder,
+    moveFolder,
+    deleteFolder,
+    setDefaultProject: (projectId: string | null) =>
+      dispatch({ kind: "setDefaultProject", projectId }),
+    setProjectLocation: (projectId: string, mode: ProjectLocationMode) =>
+      dispatch({ kind: "setProjectLocation", projectId, mode }),
+    clearProjectDefaults: (projectId: string) =>
+      dispatch({ kind: "clearProjectDefaults", projectId }),
+    setProjectDefault: setProjectDefaultAction,
+    recordNewThreadChoice: recordNewThreadChoiceAction,
+    recordHarnessPref: recordHarnessPrefAction,
+    setUsagePinned,
+    reorderUsage,
+    setUsageHidden: setUsageHiddenAction,
+  };
+}
+
+export function createSidebarStore(
+  client: Accessor<PluginRpcClient | null>,
+  channels: Accessor<readonly PeerChannel[]> = () => [],
+) {
+  const primary = createSyncedSidebar(client, true);
+  const peers = createMemo(
+    mapArray(channels, (channel) => ({
+      hostId: channel.hostId,
+      store: createSyncedSidebar(() => channel.client.admin, false),
+    })),
+  );
+  const peer = (
+    hostId: string,
+  ): Pick<
+    typeof primary,
+    | "state"
+    | "initialSettled"
+    | "setDefaultProject"
+    | "setProjectLocation"
+    | "setProjectDefault"
+    | "clearProjectDefaults"
+    | "recordHarnessPref"
+  > | null => {
+    const store = peers().find((entry) => entry.hostId === hostId)?.store;
+    return store?.initialSettled() ? store : null;
+  };
+
+  const localUi = loadLocalUi();
+  const [collapsedFolders, setCollapsedFolders] = createSignal(localUi.collapsedFolders);
+  const [collapsedSections, setCollapsedSections] = createSignal(localUi.collapsedSections);
 
   const toggleFolderCollapsed = (folderId: string) => {
     setCollapsedFolders((prev) => {
@@ -339,32 +405,10 @@ export function createSidebarStore(client: Accessor<PluginRpcClient | null>) {
     });
 
   return {
-    state,
-    initialSettled,
+    ...primary,
+    peer,
     collapsedFolders,
     collapsedSections,
-    setSortMode,
-    setThreadPinned: setThreadPinnedAction,
-    moveThreadToFolder: moveThreadToFolderAction,
-    moveAndUnpinThread: moveAndUnpinThreadAction,
-    landDetachedThread: landDetachedThreadAction,
-    setThreadUnread: setThreadUnreadAction,
-    createFolder,
-    renameFolder,
-    moveFolder,
-    deleteFolder,
-    setDefaultProject: (projectId: string | null) =>
-      dispatch({ kind: "setDefaultProject", projectId }),
-    setProjectLocation: (projectId: string, mode: ProjectLocationMode) =>
-      dispatch({ kind: "setProjectLocation", projectId, mode }),
-    clearProjectDefaults: (projectId: string) =>
-      dispatch({ kind: "clearProjectDefaults", projectId }),
-    setProjectDefault: setProjectDefaultAction,
-    recordNewThreadChoice: recordNewThreadChoiceAction,
-    recordHarnessPref: recordHarnessPrefAction,
-    setUsagePinned,
-    reorderUsage,
-    setUsageHidden: setUsageHiddenAction,
     toggleFolderCollapsed,
     toggleSectionCollapsed,
     expandFolder,

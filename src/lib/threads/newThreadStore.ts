@@ -404,7 +404,6 @@ interface NewThreadStoreOptions {
     | "locations"
     | "primaryLocations"
     | "projects"
-    | "profiles"
     | "connState"
     | "selectedId"
     | "setSelectedId"
@@ -427,6 +426,7 @@ interface NewThreadStoreOptions {
     | "expandSection"
   > & {
     initialSettled?: () => boolean;
+    peer?: SidebarStore["peer"];
   };
   optimistic: OptimisticStore;
   harnessCatalog: () => readonly HarnessCatalogEntry[];
@@ -556,10 +556,18 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   };
   const catalog = createMemo(() => catalogForHost(activeHostId()));
 
+  const draftSidebar = createMemo(() => {
+    const hostId = activeHostId();
+    if (!hostId) return sidebar;
+    return daemon.getClientForHost(hostId) ? sidebar.peer?.(hostId) : null;
+  });
   const locationDefaults = createOpenSnapshot(
-    () => (activeHostId() ? undefined : sidebar.state()),
-    () => draftShown() && (sidebar.initialSettled?.() ?? true),
-    () => activeHostId() ?? sessionId(),
+    () => draftSidebar()?.state(),
+    () => {
+      const store = draftSidebar();
+      return draftShown() && !!store && (store.initialSettled?.() ?? true);
+    },
+    () => [sessionId(), activeHostId() ?? ""].join("\0"),
   );
   const draftLocation = createMemo<NewThreadLocation | null>(
     () => draft().destination ?? resolveDefaultLocation(catalog(), locationDefaults()),
@@ -602,16 +610,6 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   const locationCwd = (location: NewThreadLocation | null) =>
     (location && resolvePendingLocation(location, catalog()).rootPath) || ".";
 
-  const resolveProjectSeed = (hostId: string | null, location: NewThreadLocation | null) =>
-    resolveProjectDraftHarness(
-      hostId,
-      location,
-      primaryCatalog(),
-      sidebar.state(),
-      daemon.profiles.list(),
-      options.harnessCatalog(),
-    );
-
   const autoChoice = createMemo<{
     scopeKey: string;
     settled: boolean;
@@ -623,16 +621,26 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       cur.pendingAgentId ||
       cur.createdWorkspaceId ||
       forkSourceTitle() ||
-      activeHostId() !== null
+      (activeHostId() && !draftShown())
     ) {
       return null;
     }
+    const state = draftSidebar()?.state();
+    if (!state) return null;
     const loc = draftLocation();
-    const entries = options.harnessCatalog();
-    const projectSeed = resolveProjectSeed(null, loc);
-    const projectId = getLocationProjectId(loc, primaryCatalog()) ?? "";
-    const hasProjectDef = hasConfiguredProjectDefault(null, loc, primaryCatalog(), sidebar.state());
-    const scopeKey = `${sessionId()}\0${projectId}\0${hasProjectDef ? 1 : 0}`;
+    const entries = harnessCatalog();
+    const projectSeed = resolveProjectDraftHarness(
+      loc,
+      catalog(),
+      state,
+      hostScope.profiles(),
+      entries,
+    );
+    const projectId = getLocationProjectId(loc, catalog()) ?? "";
+    const hasProjectDef = hasConfiguredProjectDefault(loc, catalog(), state);
+    const scopeKey = [sessionId(), activeHostId() ?? "", projectId, Number(hasProjectDef)].join(
+      "\0",
+    );
     if (projectSeed) {
       if (
         prev &&
@@ -683,7 +691,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     ) {
       return prev;
     }
-    const choice = resolveGlobalDraftHarness(entries, sidebar.state());
+    const choice = resolveGlobalDraftHarness(entries, state);
     const settled =
       newThreadOpen() && harnessesSettled() && entries.length > 0 && Boolean(choice.provider);
     return { scopeKey, settled, choice };
@@ -1100,7 +1108,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       shownDraft: shownDraft(),
       entry: harnessEntry(),
       harnessCatalog: harnessCatalog(),
-      providerPrefs: sidebar.state().providerPrefs,
+      providerPrefs: draftSidebar()?.state().providerPrefs ?? {},
       reasoningId: reasoningId(),
       permissionId: permissionId(),
     });
@@ -1228,13 +1236,18 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
           (target.kind !== "workspace" && Boolean(target.serverId));
         const finalFolderId = pendingThreads.pendingCreations()[threadId]?.folderId ?? null;
         const isPinned = sidebar.state().pinnedIds.includes(threadId);
-        sidebar.recordNewThreadChoice({
-          location: isRemoteTarget ? null : target,
-          threadId,
-          folderId: finalFolderId,
-          harness: harnessId,
-          pref,
-        });
+        if (isRemoteTarget) {
+          if (finalFolderId) sidebar.moveThreadToFolder(threadId, finalFolderId);
+          if (targetHostId) sidebar.peer?.(targetHostId)?.recordHarnessPref(harnessId, pref);
+        } else {
+          sidebar.recordNewThreadChoice({
+            location: target,
+            threadId,
+            folderId: finalFolderId,
+            harness: harnessId,
+            pref,
+          });
+        }
         if (finalFolderId && !isPinned) sidebar.expandFolder(finalFolderId);
         pendingThreads.clearPending(threadId);
       });
@@ -1314,24 +1327,26 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   };
 
   const draftProject = createMemo(() => {
-    if (activeHostId() || !locationValid()) return null;
+    if (!locationValid()) return null;
     const id = getLocationProjectId(draftLocation(), catalog());
     return id ? catalog().projectById.get(id) : null;
   });
   const setDraftProjectDefault = (value: ProjectDefault | null) => {
     const project = draftProject();
-    if (!project) return;
+    const store = draftSidebar();
+    if (!project || !store) return;
     batch(() => {
       editChoice({ harnessOrigin: "manual" });
-      sidebar.setProjectDefault(project.projectId, value);
+      store.setProjectDefault(project.projectId, value);
     });
   };
   const draftProjectDefault = createMemo<DraftProjectDefault | null>(() => {
     const project = draftProject();
-    if (!project) return null;
+    const store = draftSidebar();
+    if (!project || !store) return null;
     return {
       label: project.label,
-      value: sidebar.state().projectDefaults?.[project.projectId] ?? null,
+      value: store.state().projectDefaults?.[project.projectId] ?? null,
       set: setDraftProjectDefault,
     };
   });
@@ -1538,10 +1553,11 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
         (Boolean(draft().providerOptions) &&
           locationCwd(location) !== locationCwd(draftLocation()));
       const curOrigin = shownDraft().harnessOrigin;
+      const state = draftSidebar()?.state();
       const choosesAgain =
         curOrigin !== "manual" &&
         (curOrigin === "project" ||
-          hasConfiguredProjectDefault(nextHost, location, primaryCatalog(), sidebar.state()));
+          (state && hasConfiguredProjectDefault(location, catalog(), state)));
       batch(() => {
         setPassiveFallback(false);
         editDraft({

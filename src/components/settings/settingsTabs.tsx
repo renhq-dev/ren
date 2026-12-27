@@ -123,7 +123,7 @@ export interface HostSettingsPageDeps {
   readonly remoteHostLabel: string | null;
   readonly isMobile: boolean;
   readonly panelEl: () => HTMLElement | undefined;
-  readonly projectDefaults: ProjectDefaults;
+  readonly projectDefaults: ProjectDefaults | null;
   readonly harnessCatalog: readonly HarnessCatalogEntry[];
   readonly instructionsCatalog: readonly HarnessCatalogEntry[] | undefined;
   readonly alternateAccounts: readonly AlternateAccount[];
@@ -296,7 +296,7 @@ export const SETTINGS_PAGE_DESCRIPTORS = {
       <Page
         client={deps.client}
         connected={deps.connected}
-        defaults={deps.isRemote ? null : deps.projectDefaults}
+        defaults={deps.projectDefaults}
         harnessCatalog={deps.harnessCatalog}
         profiles={deps.profiles.profiles.list()}
         alternateAccounts={deps.alternateAccounts}

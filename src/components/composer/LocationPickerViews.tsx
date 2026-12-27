@@ -497,7 +497,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
     const id = browseId();
     const list = props.worktrees;
     if (!id || !mode || !list || !props.inBrowse || props.customWorktree) return null;
-    const main = isChoiceSelected(list.main, props.location);
+    const main = isChoiceSelected(list.main, props.location, props.catalog.hostId ?? null);
     if (!main && (props.location?.kind !== "worktree" || mode === "worktree")) return null;
     const reset = main && mode === "main";
     return {

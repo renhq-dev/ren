@@ -9,6 +9,9 @@ import type {
 } from "@ren/client";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import { describe, expect, it, vi } from "vitest";
+import { SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
+import { subscribePlugin } from "./pluginSubscription";
+import { fakePluginClient } from "../../test/fakePluginClient";
 import { actionFailure, dismissActionFailure } from "../actionFailure";
 import { createHostRouting } from "./hostRouting";
 import { getHostConfigStore } from "./hostConfigStore";
@@ -255,6 +258,37 @@ describe("createHostPool", () => {
     expect([opened, subscribe.mock.calls.length]).toEqual([1, 1]);
     hostsSub.emitSnapshot(directory());
     expect([opened, release.mock.calls.length]).toEqual([1, 0]);
+    pool.detach();
+    cleanup();
+  });
+
+  it("routes sidebar snapshots through the peer admin and drops the client when offline", async () => {
+    const peer = makeFakePeer();
+    const plugin = fakePluginClient();
+    Object.assign(peer.routed.daemon, { observePluginRpc: plugin.client.observePluginRpc });
+    const { origin, hostsSub } = makeFakeOrigin();
+    const { pool, cleanup } = createRoot((cleanup) => ({
+      pool: createHostPool({ openChannel: async () => peer.routed }),
+      cleanup,
+    }));
+    const routing = createHostRouting({
+      hostPool: pool,
+      connection: () => null,
+      connected: () => true,
+      primaryContext: vi.fn(),
+    });
+    pool.attach(origin);
+    const self = { serverId: "srv_mac", label: "Mac Studio" };
+    hostsSub.emitSnapshot({ self, hosts: [makeHost()] });
+    await flush();
+    const admin = routing.getHostContext("srv_linux").client!.admin;
+    const onEvent = vi.fn();
+    const unsubscribe = subscribePlugin(admin, SIDEBAR_PLUGIN_ID, { onEvent });
+    plugin.push({ rev: 2, defaultProjectId: "linux" });
+    expect(onEvent).toHaveBeenCalledWith({ rev: 2, defaultProjectId: "linux" });
+    unsubscribe();
+    hostsSub.emitSnapshot({ self, hosts: [makeHost({ status: "offline" })] });
+    expect(routing.getHostContext("srv_linux").client).toBeNull();
     pool.detach();
     cleanup();
   });

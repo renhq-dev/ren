@@ -1,6 +1,8 @@
 import { createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DaemonRpcError } from "@ren/client/internal/daemon-client";
+import { fakePeer } from "../../test/fakeDaemon";
+import type { RenDaemonClient } from "../daemon/client";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { actionFailure, dismissActionFailure } from "../actionFailure";
 import type { PluginRpcClient } from "../daemon/pluginSubscription";
@@ -56,6 +58,47 @@ describe("createSidebarStore", () => {
   afterEach(() => {
     dismissActionFailure();
     vi.unstubAllGlobals();
+  });
+
+  it("replays peer defaults against the latest peer revision without accessing the browser cache", async () => {
+    const host = fakeHost({
+      folders: [{ id: "work", name: "Work" }],
+      agentFolders: { t1: "work" },
+      pinnedIds: ["t2"],
+      recentDestinations: [{ kind: "worktree", projectId: "recent" }],
+      usageHidden: ["hidden"],
+    });
+    const [channels, setChannels] = createSignal<ReturnType<typeof fakePeer>[]>([]);
+    const { store, dispose } = createRoot((dispose) => ({
+      store: createSidebarStore(() => null, channels),
+      dispose,
+    }));
+    const read = vi.spyOn(localStorage, "getItem");
+    const write = vi.spyOn(localStorage, "setItem");
+    setChannels([fakePeer("peer", { admin: host.plugin.client } as RenDaemonClient)]);
+    expect(store.peer("peer")).toBeNull();
+    host.sync();
+    const peer = store.peer("peer")!;
+    const concurrent = { ...host.state, rev: 4, unreadIds: ["new"] };
+    host.state = concurrent;
+    peer.setDefaultProject("p");
+    peer.setProjectLocation("p", "main");
+    await settle();
+    expect(host.saves.map((s) => s.rev)).toEqual([3, 4]);
+    expect(host.state).toEqual({
+      ...concurrent,
+      rev: 5,
+      defaultProjectId: "p",
+      projectLocationDefaults: { p: "main" },
+    });
+    expect(store.state().defaultProjectId).toBeUndefined();
+    setChannels([]);
+    expect(host.plugin.subs[0]?.released).toBe(true);
+    peer.setDefaultProject("orphan");
+    expect(peer.state().defaultProjectId).toBe("p");
+    expect(read).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+    dispose();
   });
 
   it("shows the cached sidebar until the host answers, then follows its changes and caches them", () => {

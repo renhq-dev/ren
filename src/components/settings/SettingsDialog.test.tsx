@@ -22,6 +22,8 @@ import {
 import { preloadSettings, SETTINGS_PAGE_DESCRIPTORS } from "./settingsTabs";
 import { fakeStore } from "./settingsTrail.fixtures";
 import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
+import { createSidebarStore } from "../../lib/sidebar/sidebarStore";
+import { fakePluginClient } from "../../test/fakePluginClient";
 import { stubMatchMedia } from "../../test/domStubs";
 
 const systemStore = fakeStore({
@@ -265,6 +267,7 @@ async function open(
         ...extra?.daemon,
       }),
       sidebar: {
+        peer: createSidebarStore(() => null, extra?.daemon?.hostPool?.connectedChannels).peer,
         state: () => DEFAULT_SIDEBAR_STATE,
         setDefaultProject: () => {},
         setProjectLocation: () => {},
@@ -712,7 +715,9 @@ describe("SettingsDialog", () => {
   });
 
   it("keeps every tab visible on remote hosts, scopes projects, and falls back to self when offline", async () => {
+    const plugin = fakePluginClient();
     const peerClient = {
+      admin: plugin.client,
       projects: {
         projects: () => [
           {
@@ -752,6 +757,15 @@ describe("SettingsDialog", () => {
     expect(settings.selectedHostId()).toBe("srv_gpu");
     expect(all("[data-settings-tab]").length).toBe(8);
     expect(dialog().querySelector('[data-project-row="rp1"]')).not.toBeNull();
+
+    expect(dialog().querySelector("#default-project")).toBeNull();
+    await step(() =>
+      plugin.push({ rev: 3, defaultProjectId: "rp1", projectLocationDefaults: { rp1: "main" } }),
+    );
+    expect(dialog().querySelector("#default-project")).not.toBeNull();
+    const project = dialog().querySelector('[data-project-row="rp1"]')!;
+    expect(project.querySelector('[role="img"]')).not.toBeNull();
+    expect(project.textContent).toContain("Main checkout");
 
     await step(() => row("instructions").click());
     expect(dialog().querySelector("[data-switch-primary]")).toBeNull();

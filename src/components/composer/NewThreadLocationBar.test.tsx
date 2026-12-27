@@ -388,6 +388,38 @@ describe("NewThreadLocationBar", () => {
     },
   );
 
+  it("pins a peer project and recognizes its remote Main directory in the checkout footer", () => {
+    const list = buildNewThreadCatalog(
+      [
+        {
+          projectId: "ren",
+          projectKind: "git",
+          projectRootPath: "/srv/ren",
+          projectDisplayName: "ren",
+        },
+      ],
+      [],
+      [],
+      "srv_gpu",
+    );
+    const setDefaultProject = vi.fn();
+    const setProjectLocation = vi.fn();
+    mount(
+      { kind: "directory", directoryPath: "/srv/ren", projectId: "ren", serverId: "srv_gpu" },
+      {
+        list,
+        isMobile: false,
+        hostPicker: hosts(vi.fn(), "srv_gpu"),
+        defaults: { defaultProjectId: null, locations: {}, setDefaultProject, setProjectLocation },
+      },
+    );
+    openTarget();
+    document.querySelector<HTMLButtonElement>('[aria-label="Set ren as default project"]')!.click();
+    row("Use Main checkout").click();
+    expect(setDefaultProject).toHaveBeenCalledWith("ren");
+    expect(setProjectLocation).toHaveBeenCalledWith("ren", "main");
+  });
+
   it("commits a location from the second column and closes", () => {
     const { onSelectLocation, wtOpts } = mount(
       { kind: "worktree", projectId: "ren", label: "ren" },

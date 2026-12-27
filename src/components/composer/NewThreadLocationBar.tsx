@@ -93,7 +93,7 @@ export type { DraftHostPicker } from "../../lib/composer/locationTrigger";
 
 interface NewThreadLocationBarProps {
   catalog: NewThreadCatalog;
-  defaults?: ProjectLocationDefaults | undefined;
+  defaults?: ProjectLocationDefaults | null | undefined;
   location: NewThreadLocation | null;
   chosenLocation: NewThreadLocation | null;
   worktreeOptions: NewWorktreeOptions | null;
@@ -246,9 +246,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   );
   const pickerProjectId = createMemo(() => getLocationProjectId(props.location, pickerCatalog()));
 
-  const defaults = createMemo(() =>
-    pickerCatalog().hostId || props.hostPicker?.isRemote ? null : (props.defaults ?? null),
-  );
+  const defaults = createMemo(() => props.defaults ?? null);
   const projects = createMemo(() =>
     buildProjectList(pickerCatalog(), query(), defaults()?.locations),
   );

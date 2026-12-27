@@ -377,8 +377,8 @@ export function projectNewThreadLocation(
   mode: ProjectLocationMode = "worktree",
   root?: CatalogLocation,
 ): NewThreadLocation {
-  if (project.isGit && !hostId && mode === "main") {
-    return root ? existingNewThreadLocation(root) : projectRootLocation(project);
+  if (project.isGit && mode === "main") {
+    return root ? existingNewThreadLocation(root) : projectRootLocation(project, hostId);
   }
   return project.isGit
     ? newWorktreeLocation(project, hostId)
@@ -389,10 +389,10 @@ export function resolveDefaultLocation(
   catalog: NewThreadCatalog,
   defaults?: Pick<SidebarState, "defaultProjectId" | "projectLocationDefaults">,
 ): NewThreadLocation | null {
-  const pinned = !catalog.hostId && defaults?.defaultProjectId;
+  const pinned = defaults?.defaultProjectId;
   const project = catalog.onlyProject ?? (pinned ? catalog.projectById.get(pinned) : null);
   if (!project) return null;
-  const mode = catalog.hostId ? undefined : defaults?.projectLocationDefaults?.[project.projectId];
+  const mode = defaults?.projectLocationDefaults?.[project.projectId];
   const root =
     mode === "main"
       ? rootEntries(project, projectLocations(catalog, project.projectId))[0]

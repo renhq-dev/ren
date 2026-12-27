@@ -47,9 +47,16 @@ it("uses the saved checkout for project picks without changing the explicit New 
     list.main.location,
   );
   expect(list.newWorktree.location.kind).toBe("worktree");
-  expect(
-    buildProjectList({ ...catalog, hostId: "peer" }, "", { prj_1: "main" }).active[0]?.location,
-  ).toMatchObject({ kind: "worktree", serverId: "peer" });
+  const peer = buildNewThreadCatalog([], [makeWorkspace({ id: "peer:feature" })], [], "peer");
+  expect(buildProjectList(peer, "", { prj_1: "main" }).active[0]?.location).toMatchObject({
+    kind: "directory",
+    serverId: "peer",
+    directoryPath: "/Users/dev/Developer/repo",
+  });
+  expect(buildWorktreeList(peer, "prj_1")!.newWorktree.location).toMatchObject({
+    kind: "worktree",
+    serverId: "peer",
+  });
 });
 
 describe("pathBasename", () => {

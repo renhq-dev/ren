@@ -165,7 +165,7 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
       selector={
         <NewThreadLocationBar
           catalog={app.newThread.catalog()}
-          defaults={app.settings.projectDefaults}
+          defaults={app.settings.projectDefaultsFor(app.newThread.catalog().hostId ?? null)}
           location={app.newThread.location()}
           chosenLocation={app.newThread.chosenLocation()}
           worktreeOptions={app.newThread.worktreeOptions()}

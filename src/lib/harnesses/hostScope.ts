@@ -85,16 +85,21 @@ export function createHostScope(options: HostScopeOptions): HostScope {
   const alternateAccounts = createMemo(() => context().alternateAccounts);
   const profiles = createMemo(() => context().profiles.list());
 
-  const [remoteCatalog, setRemoteCatalog] = createSignal<readonly HarnessCatalogEntry[]>([]);
-  const [remoteCatalogLoaded, setRemoteCatalogLoaded] = createSignal(false);
-  const enabled = createMemo(() => options.enabled?.() ?? true);
+  const remoteClient = createMemo(() =>
+    hostId() && (options.enabled?.() ?? true) ? client() : null,
+  );
+  const remote = createMemo(() => {
+    const reachable = remoteClient();
+    const [entries, setEntries] = createSignal<readonly HarnessCatalogEntry[]>(
+      reachable ? hostHarnessCatalog(reachable).getCached() : [],
+    );
+    const [loaded, setLoaded] = createSignal(false);
+    return { reachable, entries, setEntries, loaded, setLoaded };
+  });
+  const remoteCatalog = () => remote().entries();
+  const remoteCatalogLoaded = () => remote().loaded();
   createEffect(() => {
-    const host = client();
-    const reachable = enabled() && hostId() !== null ? host : null;
-    batch(() => {
-      setRemoteCatalog(reachable ? hostHarnessCatalog(reachable).getCached() : []);
-      setRemoteCatalogLoaded(false);
-    });
+    const { reachable, setEntries, setLoaded } = remote();
     if (!reachable) return;
     let cancelled = false;
     const isCurrent = () => !cancelled;
@@ -104,8 +109,8 @@ export function createHostScope(options: HostScopeOptions): HostScope {
         .then((result) => {
           if (!result || !isCurrent()) return;
           batch(() => {
-            setRemoteCatalog(result.entries);
-            if (result.settled) setRemoteCatalogLoaded(true);
+            setEntries(result.entries);
+            if (result.settled) setLoaded(true);
           });
         });
     };

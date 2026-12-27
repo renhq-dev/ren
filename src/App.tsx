@@ -135,7 +135,7 @@ export default function App() {
     connState: daemon.connState,
   });
   const primaryAdmin = createMemo(() => daemon.getClientForHost(null)?.admin ?? null);
-  const sidebar = createSidebarStore(primaryAdmin);
+  const sidebar = createSidebarStore(primaryAdmin, daemon.hostPool.connectedChannels);
   const harnessCatalog = createHarnessCatalogSync(daemon);
   const usage = createUsageStore({
     getClient: daemon.getClient,
