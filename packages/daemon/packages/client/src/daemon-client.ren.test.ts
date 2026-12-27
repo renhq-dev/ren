@@ -4,6 +4,7 @@ import {
   DaemonClient,
   DaemonConnectionError,
   DaemonRpcError,
+  type DaemonClientConfig,
   type DaemonTransport,
 } from "./daemon-client.js";
 import { openRoutedHostClient } from "./hosts/index.js";
@@ -16,14 +17,25 @@ afterEach(async () => {
   clients.length = 0;
 });
 
-function createClient() {
+function createAttempt(serverId: string, defaultFeatures: Record<string, boolean>) {
+  const frames: Record<string, unknown>[] = [];
   const sent: Record<string, unknown>[] = [];
   let receive: (data: unknown, binary: boolean) => void | Promise<void> = () => {};
   let opened = () => {};
+  let closed: (event?: unknown) => void = () => {};
+  let closing = false;
+
   const transport: DaemonTransport = {
     send: (data) => {
+      if (closing) {
+        throw new DaemonConnectionError(
+          "WebSocket not open (readyState=2)",
+          "DAEMON_CONNECTION_LOST",
+        );
+      }
       const raw = typeof data === "string" ? data : new TextDecoder().decode(data);
       const frame = JSON.parse(raw);
+      frames.push(frame);
       if (frame.type === "session") sent.push(frame.message);
     },
     close: () => {},
@@ -35,34 +47,61 @@ function createClient() {
       opened = handler;
       return () => {};
     },
-    onClose: () => () => {},
+    onClose: (handler) => {
+      closed = handler;
+      return () => {};
+    },
     onError: () => () => {},
   };
-  const client = new DaemonClient({
-    url: "ws://test",
-    clientId: "ren_unit_test",
-    logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-    reconnect: { enabled: false },
-    transportFactory: () => transport,
-  });
-  clients.push(client);
-  const triggerMessage = (message: unknown) => {
-    void receive(JSON.stringify({ type: "session", message }), false);
+  const triggerRaw = (frame: unknown) => {
+    void receive(JSON.stringify(frame), false);
   };
-  const triggerOpen = (features: Record<string, boolean> = { ownedSubscriptions: true }) => {
+  const triggerMessage = (message: unknown) => triggerRaw({ type: "session", message });
+  const triggerOpen = (features = defaultFeatures) => {
     opened();
     triggerMessage({
       type: "status",
       payload: {
         status: "server_info",
-        serverId: "srv_test",
+        serverId,
         hostname: null,
         version: null,
         features,
       },
     });
   };
-  return { client, mock: { sent, triggerMessage, triggerOpen } };
+  return {
+    transport,
+    frames,
+    sent,
+    triggerRaw,
+    triggerMessage,
+    triggerOpen,
+    triggerClose: (event: { code?: number; reason?: string } = { code: 1006 }) => closed(event),
+    startClosing: () => {
+      closing = true;
+    },
+  };
+}
+
+function createTestClient(config: Omit<DaemonClientConfig, "url" | "logger">) {
+  const client = new DaemonClient({
+    url: "ws://test",
+    logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    reconnect: { enabled: false },
+    ...config,
+  });
+  clients.push(client);
+  return client;
+}
+
+function createClient() {
+  const mock = createAttempt("srv_test", { ownedSubscriptions: true });
+  const client = createTestClient({
+    clientId: "ren_unit_test",
+    transportFactory: () => mock.transport,
+  });
+  return { client, mock };
 }
 
 async function open(
@@ -161,79 +200,36 @@ it("inspectPath returns the inspection and throws when the host could not look",
   await expect(denied).rejects.toThrow("EACCES: permission denied");
 });
 
-function createReconnectableClient(reconnect: {
-  enabled: boolean;
-  baseDelayMs?: number;
-  maxDelayMs?: number;
-}) {
-  const attempts: Array<{
-    sent: Record<string, unknown>[];
-    triggerOpen: (features?: Record<string, boolean>) => void;
-    triggerMessage: (message: unknown) => void;
-    triggerClose: (event?: { code?: number; reason?: string }) => void;
-  }> = [];
+type HarnessOptions = Pick<
+  DaemonClientConfig,
+  "reconnect" | "livenessHeartbeat" | "livenessHeartbeatIntervalMs"
+>;
 
-  const client = new DaemonClient({
-    url: "ws://test",
-    clientId: "ren_reconnect_test",
-    logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-    reconnect,
+function createHarness(
+  config: HarnessOptions & { clientId: string },
+  serverId: string,
+  features: Record<string, boolean>,
+) {
+  const attempts: ReturnType<typeof createAttempt>[] = [];
+  const client = createTestClient({
+    ...config,
     transportFactory: () => {
-      const sent: Record<string, unknown>[] = [];
-      let receive: (data: unknown, binary: boolean) => void | Promise<void> = () => {};
-      let opened = () => {};
-      let closed: (event: { code?: number; reason?: string }) => void = () => {};
-      const triggerMessage = (message: unknown) => {
-        void receive(JSON.stringify({ type: "session", message }), false);
-      };
-      const triggerOpen = (
-        features: Record<string, boolean> = {
-          ownedSubscriptions: true,
-          providerSwitching: true,
-        },
-      ) => {
-        opened();
-        triggerMessage({
-          type: "status",
-          payload: {
-            status: "server_info",
-            serverId: "srv_test",
-            hostname: null,
-            version: null,
-            features,
-          },
-        });
-      };
-      const triggerClose = (event: { code?: number; reason?: string } = { code: 1006 }) => {
-        closed(event);
-      };
-      attempts.push({ sent, triggerOpen, triggerMessage, triggerClose });
-      const transport: DaemonTransport = {
-        send: (data) => {
-          const raw = typeof data === "string" ? data : new TextDecoder().decode(data);
-          const frame = JSON.parse(raw);
-          if (frame.type === "session") sent.push(frame.message);
-        },
-        close: () => {},
-        onMessage: (handler) => {
-          receive = handler;
-          return () => {};
-        },
-        onOpen: (handler) => {
-          opened = handler;
-          return () => {};
-        },
-        onClose: (handler) => {
-          closed = handler;
-          return () => {};
-        },
-        onError: () => () => {},
-      };
-      return transport;
+      const attempt = createAttempt(serverId, features);
+      attempts.push(attempt);
+      return attempt.transport;
     },
   });
-  clients.push(client);
   return { client, attempts };
+}
+
+function createReconnectableClient(
+  reconnect: DaemonClientConfig["reconnect"],
+  clientId = "ren_reconnect_test",
+) {
+  return createHarness({ clientId, reconnect }, "srv_test", {
+    ownedSubscriptions: true,
+    providerSwitching: true,
+  });
 }
 
 it("retries sendAgentMessage with the same messageId after a transient code 1006 disconnect", async () => {
@@ -473,85 +469,10 @@ it("rejects sendAgentMessage cleanly when reconnect is disabled, timed out, clos
 it("generates a messageId for empty input, snapshots mutable options, and waits for a new generation on closing-socket send failure", async () => {
   vi.useFakeTimers();
   try {
-    const attempts: Array<{
-      sent: Record<string, unknown>[];
-      triggerOpen: () => void;
-      triggerMessage: (message: unknown) => void;
-      triggerClose: (event?: { code?: number; reason?: string }) => void;
-      failNextSend: () => void;
-    }> = [];
-
-    const client = new DaemonClient({
-      url: "ws://test",
-      clientId: "ren_edge_cases_test",
-      logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-      reconnect: { enabled: true, baseDelayMs: 50, maxDelayMs: 100 },
-      transportFactory: () => {
-        const sent: Record<string, unknown>[] = [];
-        let receive: (data: unknown, binary: boolean) => void | Promise<void> = () => {};
-        let opened = () => {};
-        let closed: (event: { code?: number; reason?: string }) => void = () => {};
-        let closing = false;
-        const triggerMessage = (message: unknown) => {
-          void receive(JSON.stringify({ type: "session", message }), false);
-        };
-        const triggerOpen = () => {
-          opened();
-          triggerMessage({
-            type: "status",
-            payload: {
-              status: "server_info",
-              serverId: "srv_test",
-              hostname: null,
-              version: null,
-              features: { ownedSubscriptions: true, providerSwitching: true },
-            },
-          });
-        };
-        const triggerClose = (event: { code?: number; reason?: string } = { code: 1006 }) => {
-          closed(event);
-        };
-        attempts.push({
-          sent,
-          triggerOpen,
-          triggerMessage,
-          triggerClose,
-          failNextSend: () => {
-            closing = true;
-          },
-        });
-        const transport: DaemonTransport = {
-          send: (data) => {
-            if (closing) {
-              throw new DaemonConnectionError(
-                "WebSocket not open (readyState=2)",
-                "DAEMON_CONNECTION_LOST",
-              );
-            }
-            const raw = typeof data === "string" ? data : new TextDecoder().decode(data);
-            const frame = JSON.parse(raw);
-            if (frame.type === "session") sent.push(frame.message);
-          },
-          close: () => {},
-          onMessage: (handler) => {
-            receive = handler;
-            return () => {};
-          },
-          onOpen: (handler) => {
-            opened = handler;
-            return () => {};
-          },
-          onClose: (handler) => {
-            closed = handler;
-            return () => {};
-          },
-          onError: () => () => {},
-        };
-        return transport;
-      },
-    });
-    clients.push(client);
-
+    const { client, attempts } = createReconnectableClient(
+      { enabled: true, baseDelayMs: 50, maxDelayMs: 100 },
+      "ren_edge_cases_test",
+    );
     const connecting = client.connect();
     attempts[0].triggerOpen();
     await connecting;
@@ -560,7 +481,7 @@ it("generates a messageId for empty input, snapshots mutable options, and waits 
       messageId: "",
       sessionMode: "plan",
     };
-    attempts[0].failNextSend();
+    attempts[0].startClosing();
     const send = client.sendAgentMessage("agent-1", "keep payload", mutableOptions);
     mutableOptions.sessionMode = "auto";
 
@@ -694,83 +615,11 @@ it("fails closed when buildAgentForkContext requests portable mode on a host wit
   await standardPromise;
 });
 
-function createHeartbeatHarness(config?: {
-  livenessHeartbeat?: boolean;
-  livenessHeartbeatIntervalMs?: number;
-  reconnect?: { enabled: boolean; baseDelayMs?: number; maxDelayMs?: number };
-}) {
-  const attempts: Array<{
-    frames: Record<string, unknown>[];
-    triggerOpen: (features?: Record<string, boolean>) => void;
-    triggerRaw: (frame: unknown) => void;
-    triggerClose: (event?: { code?: number; reason?: string }) => void;
-  }> = [];
-
-  const client = new DaemonClient({
-    url: "ws://test",
-    clientId: "ren_heartbeat_test",
-    logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-    reconnect: config?.reconnect ?? { enabled: false },
-    ...(config?.livenessHeartbeat !== undefined
-      ? { livenessHeartbeat: config.livenessHeartbeat }
-      : {}),
-    ...(config?.livenessHeartbeatIntervalMs !== undefined
-      ? { livenessHeartbeatIntervalMs: config.livenessHeartbeatIntervalMs }
-      : {}),
-    transportFactory: () => {
-      const frames: Record<string, unknown>[] = [];
-      let receive: (data: unknown, binary: boolean) => void | Promise<void> = () => {};
-      let opened = () => {};
-      let closed: (event: { code?: number; reason?: string }) => void = () => {};
-      const triggerRaw = (frame: unknown) => {
-        void receive(JSON.stringify(frame), false);
-      };
-      const triggerOpen = (
-        features: Record<string, boolean> = { ownedSubscriptions: true, connectedHosts: true },
-      ) => {
-        opened();
-        triggerRaw({
-          type: "session",
-          message: {
-            type: "status",
-            payload: {
-              status: "server_info",
-              serverId: "srv_origin",
-              hostname: null,
-              version: null,
-              features,
-            },
-          },
-        });
-      };
-      const triggerClose = (event: { code?: number; reason?: string } = { code: 1006 }) => {
-        closed(event);
-      };
-      attempts.push({ frames, triggerOpen, triggerRaw, triggerClose });
-      return {
-        send: (data) => {
-          const raw = typeof data === "string" ? data : new TextDecoder().decode(data);
-          frames.push(JSON.parse(raw) as Record<string, unknown>);
-        },
-        close: () => {},
-        onMessage: (handler) => {
-          receive = handler;
-          return () => {};
-        },
-        onOpen: (handler) => {
-          opened = handler;
-          return () => {};
-        },
-        onClose: (handler) => {
-          closed = handler;
-          return () => {};
-        },
-        onError: () => () => {},
-      };
-    },
+function createHeartbeatHarness(config: HarnessOptions = {}) {
+  return createHarness({ clientId: "ren_heartbeat_test", ...config }, "srv_origin", {
+    ownedSubscriptions: true,
+    connectedHosts: true,
   });
-  clients.push(client);
-  return { client, attempts };
 }
 
 it("honors custom livenessHeartbeatIntervalMs for scheduled and activity-adjusted probes and falls back to 10s when invalid", async () => {
