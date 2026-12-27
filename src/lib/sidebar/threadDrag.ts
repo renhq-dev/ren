@@ -1,7 +1,9 @@
 import { clamp } from "../math";
 import { computeVerticalSlotTarget } from "../motion/listDrag";
 import {
+  type ActivePointerDrag,
   createPointerDragEngine,
+  type DragRect,
   escapeAttrValue,
   MOUSE_DRAG_THRESHOLD_PX,
 } from "../motion/pointerDrag";
@@ -61,13 +63,10 @@ interface FloatingPinRect {
 
 export type SidebarDragSnapshot =
   | { phase: "idle" }
-  | {
-      phase: "dragging" | "settling";
+  | (ActivePointerDrag<SidebarDropTarget> & {
       item: SidebarDragItem;
-      target: SidebarDropTarget | null;
-      rect: { width: number; height: number };
       floatingPinRect: FloatingPinRect | null;
-    };
+    });
 
 interface SidebarDragOptions {
   listEl: HTMLElement;
@@ -161,6 +160,12 @@ function targetHapticKey(target: SidebarDropTarget | null): string | null {
   return target.kind;
 }
 
+function measureSidebarRow(el: HTMLElement): DragRect {
+  const { left, top, width, height } = el.getBoundingClientRect();
+  const indent = parseFloat(getComputedStyle(el).paddingLeft) || 0;
+  return { left, top, width, height, indent };
+}
+
 export function createSidebarDragController(options: SidebarDragOptions): SidebarDragController {
   const { listEl } = options;
 
@@ -215,7 +220,7 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
         }
         if (floatingPinArmed && insidePin) {
           return {
-            target: item.sourceBucket.kind === "pinned" ? null : { kind: "pinned" },
+            target: { kind: "pinned" },
             expandCandidate: null,
           };
         }
@@ -279,9 +284,7 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
       if (!folderId) continue;
       const expandCandidate: SidebarExpandCandidate | null =
         el.dataset.collapsed === "true" ? { kind: "folder", folderId } : null;
-      const candidateTarget: SidebarDropTarget = { kind: "folder", folderId };
-      const same = isSameThreadBucket(item.sourceBucket, candidateTarget);
-      return { target: same ? null : candidateTarget, expandCandidate };
+      return { target: { kind: "folder", folderId }, expandCandidate };
     }
 
     const pinnedZones = listEl.querySelectorAll<HTMLElement>('[data-drop-zone="pinned"]');
@@ -290,8 +293,7 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
       if (rect.width <= 0 || rect.height <= 0 || !pointInRect(pointerX, pointerY, rect)) continue;
       const expandCandidate: SidebarExpandCandidate | null =
         el.dataset.collapsed === "true" ? { kind: "section", section: "pinned" } : null;
-      const same = isSameThreadBucket(item.sourceBucket, { kind: "pinned" });
-      return { target: same ? null : { kind: "pinned" }, expandCandidate };
+      return { target: { kind: "pinned" }, expandCandidate };
     }
 
     const inboxZones = listEl.querySelectorAll<HTMLElement>('[data-drop-zone="inbox"]');
@@ -300,8 +302,7 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
       if (rect.width <= 0 || rect.height <= 0 || !pointInRect(pointerX, pointerY, rect)) continue;
       const expandCandidate: SidebarExpandCandidate | null =
         el.dataset.collapsed === "true" ? { kind: "section", section: "inbox" } : null;
-      const same = isSameThreadBucket(item.sourceBucket, { kind: "inbox" });
-      return { target: same ? null : { kind: "inbox" }, expandCandidate };
+      return { target: { kind: "inbox" }, expandCandidate };
     }
 
     const foldersHeader = listEl.querySelector<HTMLElement>('[data-expand-section="folders"]');
@@ -358,11 +359,12 @@ export function createSidebarDragController(options: SidebarDragOptions): Sideba
       }
       return null;
     },
+    measureSourceRect: measureSidebarRow,
     resolveSettleRect: (item) => {
       const destEl = listEl.querySelector<HTMLElement>(
         `[data-drag-key="${escapeAttrValue(item.sourceKey)}"]`,
       );
-      return destEl?.getBoundingClientRect() ?? null;
+      return destEl ? measureSidebarRow(destEl) : null;
     },
     hitTest: (item, pointer) => {
       const { target, expandCandidate } = hitTestSidebar(

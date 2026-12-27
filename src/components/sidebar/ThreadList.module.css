@@ -622,7 +622,27 @@
 .dragGhost {
   composes: dragGhost from "./sidebarDrag.module.css";
   gap: var(--gap-row);
-  padding: 0 var(--pad-row-x);
+  padding: 0 calc(var(--pad-row-x) - 1px);
+}
+
+@media (any-hover: none) {
+  .dragGhost:has(.dragGhostClip) {
+    padding-right: calc(
+      var(--gap-inline) + 26px + var(--pad-row-x) - var(--icon-btn-outset-xs) - 1px
+    );
+  }
+}
+
+.dragGhostClip {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.dragGhostLead {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-row);
 }
 
 .dragGhostName {

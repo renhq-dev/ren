@@ -3,7 +3,7 @@ import { prefersReducedMotion } from "../platform/media";
 import { haptic } from "../platform/platform";
 import { onVisibilityChange } from "../platform/wake";
 import { suppressGhostClick } from "./gestureMath";
-import { createSpringSlot, REST_PX, SPRING_UI, VelocityTracker } from "./spring";
+import { createSpringSlot, REST_PX, SPRING_CONTROL, SPRING_UI, VelocityTracker } from "./spring";
 
 export const MOUSE_DRAG_THRESHOLD_PX = 6;
 export const AUTO_SCROLL_EDGE_PX = 40;
@@ -11,18 +11,20 @@ export const AUTO_SCROLL_EDGE_PX = 40;
 const AUTO_SCROLL_MIN_PX_SEC = 120;
 const AUTO_SCROLL_MAX_EXTRA_PX_SEC = 420;
 const MAX_RELEASE_VELOCITY_PX_SEC = 1800;
+const LEAD_REST = { ...REST_PX, restSpeed: 8 };
 
 export interface DragRect {
   left: number;
   top: number;
   width: number;
   height: number;
+  indent?: number;
 }
 
 export interface ActivePointerDrag<Target> {
   phase: "dragging" | "settling";
   target: Target | null;
-  rect: Pick<DragRect, "width" | "height">;
+  rect: Pick<DragRect, "width" | "height" | "indent">;
 }
 
 type PointerDragState<Item, Target> =
@@ -119,6 +121,10 @@ function defaultMeasureRect(el: HTMLElement): DragRect {
   return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
 }
 
+function ghostPose(x = 0, y = 0) {
+  return { transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)` };
+}
+
 export function createPointerDragEngine<Item, Target>(
   options: PointerDragOptions<Item, Target>,
 ): PointerDragEngine {
@@ -143,7 +149,7 @@ export function createPointerDragEngine<Item, Target>(
   let grabOffsetY = 0;
   let ghostX = 0;
   let ghostY = 0;
-  let sourceSize = { width: 0, height: 0 };
+  let sourceSize: ActivePointerDrag<Target>["rect"] = { width: 0, height: 0 };
   let ghostEl: HTMLElement | undefined;
   let longPressTimer: ReturnType<typeof setTimeout> | undefined;
   let moveFrame = 0;
@@ -269,7 +275,7 @@ export function createPointerDragEngine<Item, Target>(
     emitSnapshot();
   };
 
-  const evaluateHover = () => {
+  const evaluateHover = (initial = false) => {
     if (phase !== "dragging" || !activeItem) return;
     const target = options.hitTest(activeItem, {
       x: pointerX,
@@ -281,7 +287,7 @@ export function createPointerDragEngine<Item, Target>(
       activeTarget = target;
       if (pointerType === "touch") {
         const nextHaptic = options.targetHapticKey(target);
-        if (nextHaptic !== null && nextHaptic !== lastTargetHaptic) {
+        if (!initial && nextHaptic !== null && nextHaptic !== lastTargetHaptic) {
           haptic("select");
         }
         lastTargetHaptic = nextHaptic;
@@ -390,20 +396,24 @@ export function createPointerDragEngine<Item, Target>(
 
     const vx = clamp(velocityX, -MAX_RELEASE_VELOCITY_PX_SEC, MAX_RELEASE_VELOCITY_PX_SEC);
     const vy = clamp(velocityY, -MAX_RELEASE_VELOCITY_PX_SEC, MAX_RELEASE_VELOCITY_PX_SEC);
+    const lead =
+      rect.indent === undefined
+        ? undefined
+        : (el.querySelector<HTMLElement>("[data-drag-lead]") ?? undefined);
+    const indent = rect.indent ?? 0;
+    const rest = lead ? LEAD_REST : REST_PX;
+    if (lead) lead.style.paddingRight = `${indent}px`;
     settleSlot.play({
       channels: [
-        { from: ghostX, to: rect.left, velocity: vx, rest: REST_PX },
-        { from: ghostY, to: rect.top, velocity: vy, rest: REST_PX },
+        { from: ghostX, to: rect.left, velocity: vx, rest },
+        { from: ghostY, to: rect.top, velocity: vy, rest },
+        { from: sourceSize.indent ?? 0, to: indent, rest },
       ],
       layers: [
-        {
-          el,
-          pose: ([x = 0, y = 0]) => ({
-            transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`,
-          }),
-        },
+        { el, pose: ([x, y]) => ghostPose(x, y) },
+        { el: lead, pose: ([, , offset]) => ghostPose(offset) },
       ],
-      preset: SPRING_UI,
+      preset: lead ? SPRING_CONTROL : SPRING_UI,
       reducedMotion: prefersReducedMotion,
       onRest: finishToIdle,
     });
@@ -424,7 +434,10 @@ export function createPointerDragEngine<Item, Target>(
       finishToIdle();
       return;
     }
-    sourceSize = { width: Math.round(rect.width), height: Math.round(rect.height) };
+    sourceSize =
+      rect.indent === undefined
+        ? { width: Math.round(rect.width), height: Math.round(rect.height) }
+        : { width: rect.width, height: rect.height, indent: rect.indent };
     grabOffsetX = startX - rect.left;
     grabOffsetY = startY - rect.top;
     ghostX = pointerX - grabOffsetX;
@@ -473,7 +486,7 @@ export function createPointerDragEngine<Item, Target>(
     tracker.add(ghostX, ghostY, performance.now());
     emitSnapshot();
     paintGhost();
-    evaluateHover();
+    evaluateHover(true);
     syncAutoScroll();
   };
 

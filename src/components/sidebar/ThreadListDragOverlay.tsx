@@ -95,15 +95,27 @@ export function ThreadListDragOverlay(props: ThreadListDragOverlayProps) {
                 {(content) => {
                   const c = content();
                   if (c.kind === "thread") {
+                    const indent = drag().rect.indent ?? 0;
                     return (
                       <>
-                        <StateGlyph
-                          kind={c.node.effectiveStatus}
-                          model={c.node.thread.model}
-                          harness={c.node.thread.provider}
-                        />
-                        <span class={styles.titleWrap}>
-                          <span class={styles.dragGhostName}>{c.name}</span>
+                        <span class={styles.dragGhostClip}>
+                          <span
+                            class={styles.dragGhostLead}
+                            data-drag-lead=""
+                            style={{
+                              transform: `translate3d(${indent}px, 0, 0)`,
+                              "padding-right": `${indent}px`,
+                            }}
+                          >
+                            <StateGlyph
+                              kind={c.node.effectiveStatus}
+                              model={c.node.thread.model}
+                              harness={c.node.thread.provider}
+                            />
+                            <span class={styles.titleWrap}>
+                              <span class={styles.dragGhostName}>{c.name}</span>
+                            </span>
+                          </span>
                         </span>
                         <Show when={c.hostLabel}>
                           {(host) => <AccountTag label={host()} class={styles.hostTag} />}

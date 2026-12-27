@@ -12,8 +12,10 @@ import {
   TOUCH_LONG_PRESS_MS,
   TOUCH_SLOP_PX,
   type SidebarDragSnapshot,
+  type ThreadDropBucket,
 } from "./threadDrag";
 import { must } from "../../test/assert";
+import { FakeAnimatable } from "../../test/waapi";
 
 class NodeStub extends EventTarget {
   parentElement: NodeStub | null = null;
@@ -177,22 +179,25 @@ describe("createSidebarDragController state machine", () => {
   let win: EventTarget;
   let doc: EventTarget & { hidden: boolean };
   let frames: FrameRequestCallback[];
+  let reducedMotion: boolean;
   let invokeMock: ReturnType<typeof vi.fn>;
   let removeAllRanges: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     vi.useFakeTimers();
     frames = [];
+    reducedMotion = true;
     win = new EventTarget();
     doc = Object.assign(new EventTarget(), { hidden: false });
     invokeMock = vi.fn().mockResolvedValue(undefined);
     removeAllRanges = vi.fn();
     vi.stubGlobal("Element", NodeStub);
+    vi.stubGlobal("getComputedStyle", (el: NodeStub) => el.style);
     vi.stubGlobal("window", {
       addEventListener: win.addEventListener.bind(win),
       removeEventListener: win.removeEventListener.bind(win),
       dispatchEvent: win.dispatchEvent.bind(win),
-      matchMedia: () => ({ matches: true }),
+      matchMedia: () => ({ matches: reducedMotion }),
       getSelection: () => ({ removeAllRanges }),
       __REN_SHELL__: { platform: "ios", home: "https://ren.local", commands: ["haptic_tap"] },
       __TAURI_INTERNALS__: { invoke: invokeMock },
@@ -239,7 +244,7 @@ describe("createSidebarDragController state machine", () => {
     return ev;
   };
 
-  function setupHarness() {
+  function setupHarness(source: ThreadDropBucket = { kind: "inbox" }) {
     const aside = new NodeStub("ASIDE");
     const scrollEl = new NodeStub("DIV");
     scrollEl.rect = { left: 0, right: 260, top: 0, bottom: 400, width: 260, height: 400 };
@@ -265,6 +270,12 @@ describe("createSidebarDragController state machine", () => {
     aside.append(scrollEl);
 
     const ghostEl = new NodeStub("DIV");
+    const lead = new NodeStub("SPAN", ["[data-drag-lead]"]);
+    ghostEl.append(lead);
+    const ghostMotion = new FakeAnimatable();
+    const leadMotion = new FakeAnimatable();
+    Object.assign(ghostEl, { animate: ghostMotion.animate.bind(ghostMotion) });
+    Object.assign(lead, { animate: leadMotion.animate.bind(leadMotion) });
     const floatingPinEl = new NodeStub("DIV");
     floatingPinEl.rect = { left: 120, right: 252, top: 4, bottom: 38, width: 132, height: 34 };
 
@@ -277,7 +288,7 @@ describe("createSidebarDragController state machine", () => {
       listEl: listEl as unknown as HTMLElement,
       getScrollEl: () => scrollEl as unknown as HTMLElement,
       canStart: () => true,
-      resolveThreadBucket: () => ({ kind: "inbox" }),
+      resolveThreadBucket: () => source,
       resolveFolderIndex: () => 0,
       getFolderCount: () => 2,
       isPinnedSectionVisible: () => false,
@@ -308,6 +319,9 @@ describe("createSidebarDragController state machine", () => {
       inboxRow,
       actionBtn,
       ghostEl,
+      ghostMotion,
+      leadMotion,
+      lead,
       floatingPinEl,
       snapshots,
       drops,
@@ -361,12 +375,73 @@ describe("createSidebarDragController state machine", () => {
     dispatchPointer(win, "pointerup", 100, 96);
     expect(h.drops).toEqual([["thread", "t1", { kind: "folder", folderId: "f1" }]]);
     expect(h.aside.dataset.gestureLock).toBeUndefined();
+    expect(h.ghostMotion.animations).toHaveLength(0);
+    expect(h.leadMotion.animations).toHaveLength(0);
+    expect(h.snapshots.at(-1)).toEqual({ phase: "idle" });
+    h.controller.dispose();
+  });
+
+  it.each([
+    { from: "inbox", to: "folder", start: 0, end: 16 },
+    { from: "folder", to: "inbox", start: 16, end: 0 },
+    { from: "folder", to: "folder", start: 16, end: 16 },
+    { from: "folder", to: "same", start: 16, end: 16 },
+    { from: "folder", to: "cancel", start: 16, end: 16 },
+    { from: "pinned", to: "inbox", start: 0, end: 0 },
+  ] as const)("settles the lead with the ghost from $from to $to", ({ from, to, start, end }) => {
+    reducedMotion = false;
+    const h = setupHarness(
+      from === "folder" ? { kind: from, folderId: to === "same" ? "f1" : "f2" } : { kind: from },
+    );
+    delete h.folderGroup.dataset.collapsed;
+    const inbox = new NodeStub();
+    inbox.dataset.dropZone = "inbox";
+    h.listEl.append(inbox);
+    h.inboxRow.style.paddingLeft = `${start}px`;
+    dispatchPointer(h.listEl, "pointerdown", 100, 196, { eventTarget: h.inboxRow });
+    const x = 100 + end - start;
+    const y = to === "folder" || to === "same" ? 96 : 260;
+    dispatchPointer(win, "pointermove", x, y);
+    expect(h.snapshots.at(-1)).toMatchObject({ phase: "dragging", rect: { indent: start } });
+    h.inboxRow.style.paddingLeft = `${end}px`;
+    if (to === "cancel") win.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" }));
+    else dispatchPointer(win, "pointerup", x, y);
+    expect(h.drops).toHaveLength(to === "cancel" || to === "same" ? 0 : 1);
+    const ghost = must(h.ghostMotion.last());
+    const lead = must(h.leadMotion.last());
+    expect(lead.duration).toBe(ghost.duration);
+    expect(lead.keyframes).toHaveLength(ghost.keyframes.length);
+    expect(lead.sample("transform")).toBe(`translate3d(${start}px, 0px, 0)`);
+    const translateX = (transform: unknown) =>
+      parseFloat(String(transform).slice("translate3d(".length));
+    for (const [index, frame] of lead.keyframes.entries()) {
+      const iconX = translateX(ghost.keyframes[index]?.transform) + translateX(frame.transform);
+      expect(iconX).toBeCloseTo(h.inboxRow.rect.left + end, 1);
+    }
+    lead.seek(lead.duration);
+    expect(lead.sample("transform")).toBe(`translate3d(${end}px, 0px, 0)`);
+    expect(h.lead.style.paddingRight).toBe(`${end}px`);
+    ghost.finish();
+    expect(h.snapshots.at(-1)).toEqual({ phase: "idle" });
+    h.controller.dispose();
+  });
+
+  it("finishes immediately when the destination folder has no mounted row", () => {
+    reducedMotion = false;
+    const h = setupHarness();
+    dispatchPointer(h.listEl, "pointerdown", 100, 196, { eventTarget: h.inboxRow });
+    dispatchPointer(win, "pointermove", 100, 96);
+    h.listEl.children = [h.folderGroup];
+    dispatchPointer(win, "pointerup", 100, 96);
+    expect(h.drops).toEqual([["thread", "t1", { kind: "folder", folderId: "f1" }]]);
+    expect(h.ghostMotion.animations).toHaveLength(0);
     expect(h.snapshots.at(-1)).toEqual({ phase: "idle" });
     h.controller.dispose();
   });
 
   it("requires touch long-press within slop, cancels on scroll/slop, and triggers haptic + touchmove lock on lift", () => {
     const h = setupHarness();
+    h.inboxRow.dataset.dropZone = "inbox";
     dispatchPointer(h.listEl, "pointerdown", 100, 196, {
       eventTarget: h.inboxRow,
       pointerType: "touch",
@@ -383,6 +458,14 @@ describe("createSidebarDragController state machine", () => {
     expect(h.onDragStart).toHaveBeenCalledTimes(1);
     expect(removeAllRanges).toHaveBeenCalledTimes(1);
     expect(invokeMock).toHaveBeenCalledWith("haptic_tap", { style: "selection" });
+    expect(invokeMock).toHaveBeenCalledTimes(1);
+    expect(h.snapshots.at(-1)).toMatchObject({ target: { kind: "inbox" } });
+    dispatchPointer(win, "pointermove", 100, 150, { pointerType: "touch" });
+    flushFrames();
+    expect(invokeMock).toHaveBeenCalledTimes(1);
+    dispatchPointer(win, "pointermove", 100, 196, { pointerType: "touch" });
+    flushFrames();
+    expect(invokeMock).toHaveBeenCalledTimes(2);
     expect(h.aside.dataset.gestureLock).toBe("true");
 
     const touchMove = new Event("touchmove", { cancelable: true });
@@ -480,20 +563,18 @@ describe("createSidebarDragController state machine", () => {
     dispatchPointer(h.listEl, "pointerdown", 100, 108, { eventTarget: f1Header });
     dispatchPointer(win, "pointermove", 100, 162);
     flushFrames();
-    expect(h.snapshots.at(-1)).toMatchObject({ phase: "dragging", target: null });
+    expect(h.snapshots.at(-1)).toMatchObject({
+      phase: "dragging",
+      target: null,
+      rect: { indent: 0 },
+    });
     dispatchPointer(win, "pointerup", 100, 162);
     expect(h.drops).toEqual([]);
     h.controller.dispose();
   });
 
   it("measures snap-back destination after settling unmounts temporary drop slots", () => {
-    vi.stubGlobal("window", {
-      addEventListener: win.addEventListener.bind(win),
-      removeEventListener: win.removeEventListener.bind(win),
-      dispatchEvent: win.dispatchEvent.bind(win),
-      matchMedia: () => ({ matches: false }),
-      getSelection: () => ({ removeAllRanges }),
-    });
+    reducedMotion = false;
     const h = setupHarness();
     let capturedToY: number | null = null;
     const origOnState = h.snapshots;

@@ -482,7 +482,16 @@ describe("ThreadList contract", () => {
       setRect(listEl().querySelector('[data-drag-key="folder:f1"]'), 8, 60, 244, 32);
       setRect(listEl().querySelector('[data-drag-key="folder:f2"]'), 8, 130, 244, 32);
       setRect(listEl().querySelector('[data-section="inbox"]'), 8, 180, 244, 140);
+      setRect(listEl().querySelector('[data-section="pinned"]'), 8, 0, 244, 50);
+      setRect(listEl().querySelector('[data-drag-key="thread:ft1"]'), 8, 94, 244, 32);
       setRect(listEl().querySelector('[data-drag-key="thread:t1"]'), 8, 244, 244, 32);
+      setRect(
+        listEl().querySelector('[data-section="pinned"] [data-drag-key="thread:t1"]'),
+        8,
+        14,
+        244,
+        32,
+      );
       setRect(listEl().querySelector('[data-drag-key="thread:c1"]'), 8, 278, 244, 32);
       setRect(document.querySelector('[data-floating-pin="true"]'), 8, 4, 244, 34);
     };
@@ -515,6 +524,18 @@ describe("ThreadList contract", () => {
       );
 
     const t1Row = listEl().querySelector<HTMLElement>('[data-drag-key="thread:t1"]')!;
+    const dropOnSource = (row: Element, y: number, bucket: string) => {
+      fire(row, "pointerdown", 100, y);
+      fire(window, "pointermove", 112, y);
+      expect(row.closest("[data-drop-zone]")?.getAttribute("data-drop-zone")).toBe(bucket);
+      expect(row.closest("[data-drop-zone]")?.getAttribute("data-drop-active")).toBe("true");
+      fire(window, "pointerup", 112, y);
+      expect(document.querySelector("[data-drag-ghost]")).toBeNull();
+      expect(onMoveToFolder).not.toHaveBeenCalled();
+      expect(onPinThread).not.toHaveBeenCalled();
+    };
+    dropOnSource(t1Row, 260, "inbox");
+    dropOnSource(listEl().querySelector('[data-drag-key="thread:ft1"]')!, 110, "folder");
     fire(t1Row, "pointerdown", 100, 260);
     fire(window, "pointermove", 100, 146);
     expect(document.querySelector('[data-drag-ghost="true"]')).not.toBeNull();
@@ -587,6 +608,11 @@ describe("ThreadList contract", () => {
       .querySelector("button")!
       .dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
     expect(onPeek).toHaveBeenCalledWith("t1");
+
+    onMoveToFolder.mockClear();
+    onPinThread.mockClear();
+    setState((s) => ({ ...s, pinnedIds: ["t1"] }));
+    dropOnSource(listEl().querySelector('[data-drag-key="thread:t1"]')!, 30, "pinned");
 
     fire(f1Header, "pointerdown", 100, 76);
     fire(window, "pointermove", 100, 158);
