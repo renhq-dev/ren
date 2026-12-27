@@ -443,7 +443,7 @@ describe("AgentManager provider switch with file-backed uniform handoffs", () =>
         }
       },
     });
-    await new Promise((r) => setTimeout(r, 20));
+    await expect.poll(() => manager.hasInFlightRun(agent.id)).toBe(false);
 
     expect(switched.handoffPrompt).toBe("/tmp arg");
     const liveSession = claudeClient.created.at(0)!.session;
@@ -457,8 +457,10 @@ describe("AgentManager provider switch with file-backed uniform handoffs", () =>
     const cancelResult = await manager.cancelAgentRun(agent.id);
     expect(cancelResult.status).toBe("settled");
     releaseLookup();
-    await canceledRun.catch(() => undefined);
-    await new Promise((r) => setTimeout(r, 30));
+    const dispatch = await canceledRun;
+    if (dispatch.disposition !== "turn_started") throw new Error(dispatch.disposition);
+    await expect(dispatch.started).rejects.toThrow(/cancel/i);
+    expect(manager.hasInFlightRun(agent.id)).toBe(false);
     expect(liveSession.receivedPrompts).toHaveLength(1);
 
     gateLookup = false;
