@@ -1,7 +1,7 @@
 import Star from "lucide-solid/icons/star";
 import type { ProjectLocationMode } from "@ren/protocol/ren/sidebar";
 import { Tabs } from "../ui/Tabs";
-import { createMemo, Match, Show, Switch, untrack } from "solid-js";
+import { createMemo, Match, mergeProps, Show, Switch, untrack } from "solid-js";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import FolderGit2 from "lucide-solid/icons/folder-git-2";
 import Plus from "lucide-solid/icons/plus";
@@ -77,14 +77,19 @@ interface ProjectEditorProps {
 }
 
 function ProjectEditor(props: ProjectEditorProps) {
+  const defaults = createMemo<ProjectDefaults | null>(
+    (previous) => props.defaults ?? previous,
+    null,
+  );
+  const connected = createMemo(() => props.connected && (!defaults() || !!props.defaults));
   const ctrl = createProjectEditorController({
     host: untrack(() => props.host),
-    defaults: () => props.defaults,
+    defaults,
     harnessCatalog: () => props.harnessCatalog,
     profiles: () => props.profiles,
     alternateAccounts: () => props.alternateAccounts,
     row: () => props.row,
-    connected: () => props.connected,
+    connected,
     onDone: () => props.onDone(),
     onDiscardClose: () => props.onDiscardClose(),
     registerCloseGuard: (guard) => props.onRegisterCloseGuard(guard),
@@ -185,7 +190,7 @@ function ProjectEditor(props: ProjectEditorProps) {
             </div>
           </Show>
         </div>
-        <Show when={props.defaults}>
+        <Show when={defaults()}>
           <Show when={props.row.isGit}>
             <div class={formControls.field}>
               <span class={formControls.label} id={`default-location-${props.row.projectId}`}>
@@ -200,7 +205,7 @@ function ProjectEditor(props: ProjectEditorProps) {
                   { id: "main", label: t("locations.kind.main") },
                 ]}
                 value={ctrl.defaultLocation()}
-                disabled={ctrl.pending() !== null}
+                disabled={!connected() || ctrl.pending() !== null}
                 onChange={ctrl.setLocationEdit}
               />
             </div>
@@ -214,7 +219,7 @@ function ProjectEditor(props: ProjectEditorProps) {
               value={encodeProjectDefault(ctrl.defaultHarness())}
               options={ctrl.defaultMenu().options}
               groups={ctrl.defaultMenu().groups}
-              disabled={ctrl.pending() !== null}
+              disabled={!connected() || ctrl.pending() !== null}
               menuLabel={t("settings.projects.editor.selectDefaultHarness")}
               icon={(option) =>
                 option.kind === "profile" ? (
@@ -267,7 +272,7 @@ function ProjectEditor(props: ProjectEditorProps) {
                   <ErrorBanner
                     message={problem()}
                     action={t("settings.actions.retry")}
-                    disabled={!props.connected}
+                    disabled={!connected()}
                     onAction={() => void ctrl.loadConfig()}
                   />
                 )}
@@ -337,7 +342,7 @@ function ProjectEditor(props: ProjectEditorProps) {
         start={
           <ArmedButton
             ref={ctrl.setRemoveEl}
-            disabled={!props.connected || ctrl.pending() !== null}
+            disabled={!connected() || ctrl.pending() !== null}
             pending={ctrl.pending() === "remove" && ctrl.slow()}
             confirm={ctrl.removal}
             armKey={props.row.projectId}
@@ -360,7 +365,7 @@ function ProjectEditor(props: ProjectEditorProps) {
           type="submit"
           variant="primary"
           size="sm"
-          disabled={!ctrl.dirty() || !props.connected || ctrl.pending() !== null}
+          disabled={!ctrl.dirty() || !connected() || ctrl.pending() !== null}
           pending={ctrl.pending() === "save" && ctrl.slow()}
           aria-busy={ctrl.pending() === "save" || undefined}
         >
@@ -619,12 +624,11 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
 
 export default function ProjectsSettings(props: ProjectsSettingsProps) {
   return (
-    <Show
-      when={props.client}
-      keyed
-      fallback={<MessagePane title={t("errors.common.notConnected")} />}
-    >
-      {(client) => <ProjectsView {...props} host={client.projects} />}
+    <Show when={props.client} fallback={<MessagePane title={t("errors.common.notConnected")} />}>
+      {(client) => {
+        const host = mergeProps(() => client().projects);
+        return <ProjectsView {...props} host={host} />;
+      }}
     </Show>
   );
 }

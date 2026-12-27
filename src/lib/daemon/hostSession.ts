@@ -16,6 +16,7 @@ import type { AlternateAccount } from "./hostRouting";
 import { observePluginNotices } from "./pluginNotices";
 import { createProfilesStore } from "./profiles";
 import { createProjectsHost, observeProjects } from "./projects";
+import { observeWithRenewal } from "./subscriptionRenewal";
 import { createThreadList } from "./threadList";
 
 export interface HostSessionConnection {
@@ -54,8 +55,8 @@ interface HostSessionOptions {
 export function createHostSession(options: HostSessionOptions) {
   const [projects, setProjects] = createSignal<RenProject[]>([]);
   const [alternateAccounts, setAlternateAccounts] = createSignal<AlternateAccount[]>([]);
-  let threadsSub: ManagedSub | null = null;
-  let locationsSub: ManagedSub | null = null;
+  let threadsSub: (() => void) | null = null;
+  let locationsSub: (() => void) | null = null;
   let projectsSub: ManagedSub | null = null;
   let releaseConfigSub: (() => void) | null = null;
   let releaseConfigListener: (() => void) | null = null;
@@ -124,10 +125,10 @@ export function createHostSession(options: HostSessionOptions) {
 
   const ensureObservers = (conn: HostSessionConnection, hooks: HostSessionObserverHooks) => {
     const { isCurrent } = hooks;
-    if (!locationsSub) {
-      let managed: ManagedSub | null = null;
-      const sub = conn.daemon.observeWorkspaces();
-      const off = sub.subscribe({
+    locationsSub ??= observeWithRenewal(
+      conn.daemon,
+      () => conn.daemon.observeWorkspaces(),
+      {
         snapshot: (snap) => {
           if (!isCurrent()) return;
           if (hooks.onLocationsSnapshot) hooks.onLocationsSnapshot(snap.entries);
@@ -139,24 +140,16 @@ export function createHostSession(options: HostSessionOptions) {
           else threadList.applyLocationUpdate(msg.payload);
         },
         error: (err) => {
-          if (!isCurrent()) return;
-          if (locationsSub === managed) locationsSub = null;
-          hooks.onLocationsError?.(err);
+          if (isCurrent()) hooks.onLocationsError?.(err);
         },
-      });
-      managed = {
-        release: () => {
-          off();
-          void sub.release().catch(() => {});
-        },
-      };
-      locationsSub = managed;
-    }
+      },
+      Boolean(options.hostId),
+    );
 
-    if (!threadsSub) {
-      let managed: ManagedSub | null = null;
-      const sub = conn.daemon.observeAgents();
-      const off = sub.subscribe({
+    threadsSub ??= observeWithRenewal(
+      conn.daemon,
+      () => conn.daemon.observeAgents(),
+      {
         snapshot: (snap) => {
           if (!isCurrent()) return;
           const sorted = threadList.admitThreads(snap.entries.map((e) => e.agent));
@@ -169,19 +162,11 @@ export function createHostSession(options: HostSessionOptions) {
           else threadList.applyThreadUpdate(msg.payload);
         },
         error: (err) => {
-          if (!isCurrent()) return;
-          if (threadsSub === managed) threadsSub = null;
-          hooks.onThreadsError?.(err);
+          if (isCurrent()) hooks.onThreadsError?.(err);
         },
-      });
-      managed = {
-        release: () => {
-          off();
-          void sub.release().catch(() => {});
-        },
-      };
-      threadsSub = managed;
-    }
+      },
+      Boolean(options.hostId),
+    );
 
     if (!projectsSub) {
       const managed = observeProjects(conn.api, isCurrent, setProjects, () => {
@@ -228,9 +213,9 @@ export function createHostSession(options: HostSessionOptions) {
   };
 
   const releaseObservers = () => {
-    threadsSub?.release();
+    threadsSub?.();
     threadsSub = null;
-    locationsSub?.release();
+    locationsSub?.();
     locationsSub = null;
     projectsSub?.release();
     projectsSub = null;

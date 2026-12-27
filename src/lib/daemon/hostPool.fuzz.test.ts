@@ -68,6 +68,7 @@ function makeOrigin(epoch: number) {
   const hostsSub = makeFakeSub<HostDirectory>();
   const origin: HostPoolOrigin = {
     daemon: {
+      subscribeConnectionStatus: () => () => {},
       getLastServerInfoMessage: () => ({ serverId: "srv_primary", hostname: `Primary ${epoch}` }),
     } as never,
     api: {

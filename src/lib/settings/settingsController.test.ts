@@ -262,6 +262,8 @@ describe("createSettingsController", () => {
       const beforeOpen = vi.fn();
       const openThread = vi.fn();
       const plugin = fakePluginClient(async (_, _method, state) => ({ saved: true, state }));
+      const [online, setOnline] = createSignal(true);
+      const [registered, setRegistered] = createSignal(true);
       const channels = options.onlinePeer
         ? [
             fakePeer(
@@ -292,20 +294,22 @@ describe("createSettingsController", () => {
             options.onlinePeer
               ? {
                   hosts: () =>
-                    [
-                      {
-                        registrationId: "reg",
-                        serverId: options.onlinePeer!,
-                        label: "Peer",
-                        hostname: null,
-                        url: "http://peer",
-                        enabled: true,
-                        status: "online",
-                        nextRetryAt: null,
-                        lastError: null,
-                      },
-                    ] as never,
-                  connectedChannels: () => channels,
+                    !registered()
+                      ? []
+                      : ([
+                          {
+                            registrationId: "reg",
+                            serverId: options.onlinePeer!,
+                            label: "Peer",
+                            hostname: null,
+                            url: "http://peer",
+                            enabled: true,
+                            status: "online",
+                            nextRetryAt: null,
+                            lastError: null,
+                          },
+                        ] as never),
+                  connectedChannels: () => (online() && registered() ? channels : []),
                   removeHost: async () => {},
                 }
               : {},
@@ -330,6 +334,8 @@ describe("createSettingsController", () => {
       });
       return {
         settings,
+        setOnline,
+        setRegistered,
         plugin,
         state,
         setMobile,
@@ -404,6 +410,33 @@ describe("createSettingsController", () => {
       "schedules",
     ]);
     offline.dispose();
+  });
+
+  it("keeps the selected offline host and asks before abandoning a dirty page, including on removal", () => {
+    const { settings, setOnline, setRegistered, dispose } = setup({ onlinePeer: "srv_gpu" });
+    settings.openSettings("projects", null, "srv_gpu");
+    const client = settings.client();
+    const guard = vi.fn(() => true);
+    settings.registerCloseGuard(guard);
+    setOnline(false);
+    expect(settings.selectedHostId()).toBe("srv_gpu");
+    expect(settings.connected()).toBe(false);
+    expect(settings.client()).toBeNull();
+    expect(settings.hostScope()?.offlineNotice).toContain("Peer");
+    expect(guard).not.toHaveBeenCalled();
+    settings.hostScope()!.onChange(PRIMARY_HOST_VALUE);
+    expect(guard).toHaveBeenCalledWith("close", false);
+    expect(settings.selectedHostId()).toBe("srv_gpu");
+    setOnline(true);
+    expect(settings.connected()).toBe(true);
+    expect(settings.client()).toBe(client);
+    expect(settings.hostScope()?.offlineNotice).toBeNull();
+    setRegistered(false);
+    expect(guard).toHaveBeenCalledTimes(2);
+    expect(settings.hostScope()?.value).toBe("srv_gpu");
+    settings.completeDiscard();
+    expect(settings.selectedHostId()).toBeNull();
+    dispose();
   });
 
   it("guards dirty pages before tab switch or close, passes departing flag, and handles mobile index", () => {

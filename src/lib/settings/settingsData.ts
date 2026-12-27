@@ -35,6 +35,8 @@ export interface ProjectDefaults extends ProjectLocationDefaults {
 }
 
 export interface SettingsHostScope {
+  offlineNotice?: string | null;
+  catalogLoaded?: boolean;
   value: string;
   isRemote: boolean;
   options: readonly HostOption[];

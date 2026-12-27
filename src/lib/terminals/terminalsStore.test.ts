@@ -671,6 +671,26 @@ describe("createTerminalsStore", () => {
     locationSources: () => places,
   });
 
+  it.each(["snapshot", "manual", "offline", "failure"])(
+    "waits for the target peer before picking a terminal (%s)",
+    (outcome) => {
+      const peer = makeApi();
+      const { store, setScope, setThreadId, snapshot, setRemoteHosts } = setup([
+        remote("srv_gpu", peer),
+      ]);
+      setThreadId("srv_gpu:thread");
+      setScope({ ...SCOPE, hostId: "srv_gpu" });
+      snapshot([local("primary")]);
+      store.open();
+      expect(store.activeId()).toBeNull();
+      if (outcome === "manual") store.select("primary");
+      if (outcome === "offline") setRemoteHosts([]);
+      else if (outcome === "failure") peer.emitError(new Error("unsupported"));
+      else peer.emitSnapshot([local("shell")]);
+      expect(store.activeId()).toBe(outcome === "snapshot" ? "srv_gpu:shell" : "primary");
+    },
+  );
+
   it("retains a peer subscription while the primary reconnects ahead of the routed handshake", async () => {
     const peer = makeApi();
     const { store, setConnState, snapshot } = setup([remote("srv_gpu", peer)]);

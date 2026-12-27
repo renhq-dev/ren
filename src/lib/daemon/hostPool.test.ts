@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createRoot, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createRoot, createSignal, onCleanup, untrack } from "solid-js";
 import type {
   HostDirectory,
   HostSummary,
@@ -71,6 +71,7 @@ function makeFakeOrigin() {
   const hostsSub = makeFakeSub<HostDirectory>();
   const origin: HostPoolOrigin = {
     daemon: {
+      subscribeConnectionStatus: () => () => {},
       getLastServerInfoMessage: () => ({ serverId: "srv_mac", hostname: "Mac Studio" }),
     } as unknown as DaemonClient,
     api: {
@@ -221,6 +222,120 @@ describe("createHostPool", () => {
       pool.detach();
       cleanup();
     });
+  });
+
+  it("isolates route loss and generation changes from other peers and keeps the last list for grace", async () => {
+    const linux = makeFakePeer();
+    const gpu = makeFakePeer();
+    const { origin, hostsSub } = makeFakeOrigin();
+    const self = { serverId: "srv_mac", label: "Mac" };
+    const [connected, setConnected] = createSignal(true);
+    const { pool, routing, dispose } = createRoot((dispose) => {
+      const pool = createHostPool({
+        openChannel: async (_, id) => (id === "srv_linux" ? linux : gpu).routed,
+      });
+      const routing = createHostRouting({
+        hostPool: pool,
+        connection: () => ({ primaryClient: {} as RenDaemonClient, client: {} as never }),
+        connected,
+        primaryContext: vi.fn(),
+      });
+      return { pool, routing, dispose };
+    });
+    pool.attach(origin);
+    const id = "srv_linux";
+    hostsSub.emitSnapshot({ self, hosts: [makeHost()] });
+    await flush();
+    linux.agentsSub.emitSnapshot({ entries: [] });
+    linux.workspacesSub.emitSnapshot({ entries: [] });
+    const peer = pool.getChannel(id)!;
+    const epoch = pool.peerEpochFor(id);
+    const generation = peer.generation();
+    const global = pool.peerEpoch();
+    hostsSub.emitSnapshot({
+      self,
+      hosts: [makeHost(), makeHost({ serverId: "srv_gpu", registrationId: "reg_2" })],
+    });
+    await flush();
+    hostsSub.emitSnapshot({ self, hosts: [makeHost()] });
+    expect(pool.peerEpoch()).toBeGreaterThan(global);
+    expect(pool.peerEpochFor(id)).toBe(epoch);
+    expect(routing.getHostContext(id).connected).toBe(true);
+    linux.setStatus("disconnected");
+    expect(pool.onlinePeers()).toHaveLength(1);
+    expect([peer.connected(), peer.threadsAuthoritative(), peer.locationsAuthoritative()]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(pool.connectedChannels()).toEqual([]);
+    expect(pool.listedChannels()).toEqual([peer]);
+    expect(pool.peerEpochFor(id)).toBeGreaterThan(epoch);
+    expect(routing.getHostContext(id).connected).toBe(false);
+    expect(routing.getClientForThread("srv_linux:a")).toBeNull();
+    expect(routing.getClientForHost(id)).toBeNull();
+    linux.setStatus("connected");
+    expect(peer.generation()).toBeGreaterThan(generation);
+    expect(routing.getHostContext(id).connected).toBe(true);
+    expect(routing.getClientForHost(id)).toBe(peer.client);
+    expect(pool.isPeerOfflineOrPending(id)).toBe(true);
+    linux.agentsSub.emitSnapshot({ entries: [] });
+    linux.workspacesSub.emitSnapshot({ entries: [] });
+    expect(pool.isPeerOfflineOrPending(id)).toBe(false);
+    setConnected(false);
+    expect(routing.getHostContext(id).connected).toBe(false);
+    expect(routing.getClientForHost(id)).toBeNull();
+    pool.detach();
+    dispose();
+  });
+
+  it("backs off directory failures without losing peers and pauses failed resource retries offline", async () => {
+    vi.useFakeTimers();
+    const { origin, hostsSub } = makeFakeOrigin();
+    const observe = vi.spyOn(origin.api.hosts, "observe").mockImplementationOnce(() => {
+      throw new Error("busy");
+    });
+    const peer = makeFakePeer();
+    const workspaces = vi.spyOn(peer.routed.daemon, "observeWorkspaces");
+    const { pool, dispose } = createRoot((dispose) => ({
+      pool: createHostPool({ openChannel: async () => peer.routed }),
+      dispose,
+    }));
+    try {
+      pool.attach(origin);
+      expect(pool.loaded()).toBe(false);
+      await vi.advanceTimersByTimeAsync(1000);
+      hostsSub.emitError(new Error("again"));
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(observe).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(observe).toHaveBeenCalledTimes(3);
+      const self = { serverId: "srv_mac", label: "Mac" };
+      hostsSub.emitSnapshot({ self, hosts: [makeHost()] });
+      await vi.advanceTimersByTimeAsync(0);
+      const channel = pool.getChannel("srv_linux")!;
+      peer.workspacesSub.emitError(new Error("lost"));
+      expect([channel.locationsSettled(), channel.locationsAuthoritative()]).toEqual([true, false]);
+      peer.setStatus("disconnected");
+      await vi.advanceTimersByTimeAsync(30000);
+      expect(workspaces).toHaveBeenCalledOnce();
+      peer.setStatus("connected");
+      peer.workspacesSub.emitSnapshot({ entries: [] });
+      expect(channel.locationsAuthoritative()).toBe(true);
+      hostsSub.emitError(new Error("timeout"));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(pool.getChannel("srv_linux")).toBe(channel);
+      hostsSub.emitUpdate({ type: "hosts.changed", payload: { directory: { self, hosts: [] } } });
+      expect(pool.getChannel("srv_linux")).toBeNull();
+      hostsSub.emitError(new Error("timeout"));
+      pool.detach();
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(observe).toHaveBeenCalledTimes(4);
+    } finally {
+      pool.detach();
+      dispose();
+      vi.useRealTimers();
+    }
   });
 
   it("keeps routed subscriptions when the directory comes back unchanged", async () => {

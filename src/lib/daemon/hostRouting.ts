@@ -78,6 +78,11 @@ export function createHostRouting({
   const remoteHostId = (hostId: HostIdInput | null): HostId | null =>
     hostId && hostId !== primaryHostId() ? asHostId(hostId) : null;
 
+  const connectedPeer = (id: HostId) => {
+    const peer = hostPool.getChannel(id);
+    return connected() && peer?.connected() ? peer : null;
+  };
+
   const createRoutedClient = (
     primary: RenDaemonClient,
     defaultClient?: RenDaemonClient,
@@ -88,7 +93,7 @@ export function createHostRouting({
       resolveHostClient: (hostId) => {
         const remoteId = remoteHostId(hostId);
         if (!remoteId) return primary;
-        const peer = hostPool.getChannel(remoteId);
+        const peer = connectedPeer(remoteId);
         if (!peer) throw new Error(i18n().t("errors.common.hostOffline"));
         return peer.client;
       },
@@ -104,7 +109,7 @@ export function createHostRouting({
     if (!conn) return null;
     const remoteId = remoteHostId(hostId);
     if (!remoteId) return conn.primaryClient;
-    return hostPool.getChannel(remoteId)?.client ?? null;
+    return connectedPeer(remoteId)?.client ?? null;
   };
 
   const resolveHostKey = (key: HostKeyInput): ResolvedHostRoute | null => {
@@ -113,7 +118,7 @@ export function createHostRouting({
     const { hostId: keyHostId, rawId } = parseHostKey(key);
     const remoteId = remoteHostId(keyHostId);
     if (!remoteId) return { hostId: null, rawId, client: conn.primaryClient };
-    const peer = hostPool.getChannel(remoteId);
+    const peer = connectedPeer(remoteId);
     if (!peer) return null;
     return { hostId: remoteId, rawId, client: peer.client };
   };
@@ -161,7 +166,7 @@ export function createHostRouting({
       hostId: remoteId,
       isPrimary: false,
       client: peer.client,
-      connected: connected(),
+      connected: connected() && peer.connected(),
       loaded: peer.catalogLoaded ? peer.catalogLoaded() : peer.threadsLoaded(),
       projects: peer.projects(),
       locations: peer.locations(),

@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
+import { PRIMARY_HOST_VALUE } from "../../lib/daemon/hostOptions";
 import { isDisabled } from "../../lib/interaction/inputGuards";
 import type { ApiKeyStore } from "../../lib/usage/apiKeyStore";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
@@ -714,7 +715,7 @@ describe("SettingsDialog", () => {
     expect(errors).toEqual([]);
   });
 
-  it("keeps every tab visible on remote hosts, scopes projects, and falls back to self when offline", async () => {
+  it("keeps the remote project editor and guards unsaved edits when the peer drops", async () => {
     const plugin = fakePluginClient();
     const peerClient = {
       admin: plugin.client,
@@ -778,7 +779,28 @@ describe("SettingsDialog", () => {
 
     await step(() => settings.hostScope()!.onChange("srv_gpu"));
     await step(() => row("projects").click());
+    await step(() => dialog().querySelector<HTMLElement>('[data-project-row="rp1"]')!.click());
+    const field = dialog().querySelector<HTMLInputElement>("#project-name-rp1")!;
+    field.value = "Remote edit";
+    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    expect(isDisabled(button("Save"))).toBe(false);
     await step(() => setPeerOnline(false));
+    expect(settings.selectedHostId()).toBe("srv_gpu");
+    expect(dialog().querySelector("#project-name-rp1")).toBe(field);
+    expect(field.value).toBe("Remote edit");
+    expect(isDisabled(button("Save"))).toBe(true);
+    expect(dialog().textContent).toContain(settings.hostScope()!.offlineNotice);
+    expect(dialog().querySelector('[role="radio"][aria-checked="true"]')?.textContent).toContain(
+      "Main checkout",
+    );
+    await step(() => setPeerOnline(true));
+    await step(() => plugin.push({ rev: 3, projectLocationDefaults: { rp1: "main" } }));
+    expect(field.value).toBe("Remote edit");
+    expect(isDisabled(button("Save"))).toBe(false);
+    await step(() => setPeerOnline(false));
+    await step(() => settings.hostScope()!.onChange(PRIMARY_HOST_VALUE));
+    expect(settings.selectedHostId()).toBe("srv_gpu");
+    await step(() => button("Discard").click());
     expect(settings.selectedHostId()).toBeNull();
     expect(dialog().querySelector('[data-project-row="p1"]')).not.toBeNull();
   });

@@ -23,7 +23,7 @@ export function createSelectedThread(options: SelectedThreadOptions) {
   const hostOffline = createMemo(() => {
     const hostId = remoteHostId();
     if (!hostId || daemon.connState() !== "connected") return false;
-    return daemon.hostPool.getChannel(hostId) === null;
+    return !daemon.hostPool.getChannel(hostId)?.connected();
   });
   const hostPending = createMemo(() => {
     const hostId = remoteHostId();

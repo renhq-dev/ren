@@ -194,7 +194,7 @@ export function formatOfflineHostNotice(
   countdown = true,
   translator: Translator = i18n(),
 ): string {
-  if (host?.enabled && host.status === "connecting") {
+  if (host?.enabled && (host.status === "connecting" || host.status === "online")) {
     return translator.t("locations.host.notice.connecting", { host: hostLabel });
   }
   const retry =

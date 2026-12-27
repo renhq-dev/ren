@@ -24,6 +24,7 @@ import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import type { SchedulesSettingsData } from "./schedules/SchedulesSettings";
 import type { HostsSettingsData } from "./HostsSettings";
 import type { ProfilesSettingsData } from "./ProfilesSettings";
+import { Callout } from "../ui/Callout";
 import { Dialog } from "../ui/Dialog";
 import { DialogHeader, type Crumb } from "../ui/DialogHeader";
 import { bindTrailSlide, createDialogTrail, DialogTrailContext } from "../ui/DialogTrail";
@@ -423,16 +424,38 @@ export function SettingsDialog(props: SettingsDialogProps) {
                     const name = settingsPageLoadingName(active.page);
                     if (active.scope === "host") {
                       const descriptor = SETTINGS_PAGE_DESCRIPTORS[active.page];
+                      const pageClient = createMemo<RenDaemonClient | null>((previous) => {
+                        const client = props.client;
+                        if (!previous || active.hostKey === PRIMARY_HOST_VALUE) return client;
+                        if (active.page === "projects" && props.hostScope?.catalogLoaded === false)
+                          return previous;
+                        return client ?? previous;
+                      }, null);
+                      const pageConnected = createMemo(
+                        () => props.connected && pageClient() === props.client,
+                      );
                       return (
                         <LazyBoundary
                           title={t("settings.dialog.loadPageFailed", { page: name })}
                           label={t("settings.dialog.loadingPage", { page: name })}
                         >
+                          <Show when={props.hostScope?.offlineNotice}>
+                            {(notice) => (
+                              <Callout
+                                class={parts.banner}
+                                variant="banner"
+                                tone="warn"
+                                role="status"
+                              >
+                                {notice()}
+                              </Callout>
+                            )}
+                          </Show>
                           <Dynamic
                             component={descriptor.render}
                             isActiveHost={props.open && hostScopeKey() === active.hostKey}
-                            client={props.client}
-                            connected={props.connected}
+                            client={pageClient()}
+                            connected={pageConnected()}
                             hostId={remoteHostId()}
                             isRemote={isRemoteHost()}
                             remoteHostLabel={remoteHostLabel()}

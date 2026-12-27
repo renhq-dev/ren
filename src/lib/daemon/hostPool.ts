@@ -1,4 +1,4 @@
-import { batch, createMemo, createSignal, type Accessor } from "solid-js";
+import { batch, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import {
   createRenApi,
   type HostAdd,
@@ -21,7 +21,8 @@ import {
 } from "./hostRef";
 import type { AlternateAccount } from "./hostRouting";
 import { sortPeerHosts } from "./hostsAdmin";
-import type { ManagedSub, RenDaemonClient } from "./client";
+import { observeWithRenewal } from "./subscriptionRenewal";
+import type { RenDaemonClient } from "./client";
 import { getHostConfigStore } from "./hostConfigStore";
 import { i18n } from "../i18n/runtime";
 import { primaryHostLabel } from "./hostOptions";
@@ -43,6 +44,12 @@ export interface PeerChannel {
   client: RenDaemonClient;
   threadList: ThreadList;
   threads: Accessor<RenAgent[]>;
+  connected: Accessor<boolean>;
+  generation: Accessor<number>;
+  threadsSettled: Accessor<boolean>;
+  locationsSettled: Accessor<boolean>;
+  threadsAuthoritative: Accessor<boolean>;
+  locationsAuthoritative: Accessor<boolean>;
   threadsLoaded: Accessor<boolean>;
   catalogLoaded?: Accessor<boolean>;
   locations: Accessor<RenWorkspace[]>;
@@ -76,23 +83,33 @@ function openRoutedHostChannel(
   return openRoutedHostClient(origin.daemon, hostId, { signal, api: createRenApi });
 }
 
+type SnapshotState = "pending" | "stale" | "ready";
+
 function createPeerChannel(
   hostId: HostId,
   routed: RoutedHostChannel,
+  onConnectivityChange: () => void,
   { admitPeerThread, onPeerThreadsListed, parseAlternateAccounts }: HostPoolOptions,
 ): PeerChannel {
   const { daemon, api } = routed;
-  const [threadsListed, setThreadsListed] = createSignal(false);
-  const [locationsListed, setLocationsListed] = createSignal(false);
+  const [connected, setConnected] = createSignal(true);
+  const [generation, setGeneration] = createSignal(1);
+  const [threadsState, setThreadsState] = createSignal<SnapshotState>("pending");
+  const [locationsState, setLocationsState] = createSignal<SnapshotState>("pending");
   const [projectsListed, setProjectsListed] = createSignal(false);
-  const threadsLoaded = () => threadsListed() && locationsListed();
-  const catalogLoaded = () => projectsListed() && threadsLoaded();
+  const threadsSettled = () => threadsState() !== "pending";
+  const locationsSettled = () => locationsState() !== "pending";
+  const threadsAuthoritative = () => threadsState() === "ready";
+  const locationsAuthoritative = () => locationsState() === "ready";
+  const threadsLoaded = () => threadsSettled() && locationsSettled();
+  const catalogLoaded = () =>
+    projectsListed() && threadsAuthoritative() && locationsAuthoritative();
   let alive = true;
 
   let currentConn: HostSessionConnection | null = null;
   const session = createHostSession({
     hostId,
-    connection: () => (alive ? currentConn : null),
+    connection: () => (alive && connected() ? currentConn : null),
     admitThread: (thread) => (admitPeerThread ? admitPeerThread(hostId, thread) : thread),
     parseAlternateAccounts,
   });
@@ -106,43 +123,52 @@ function createPeerChannel(
     onLocationsSnapshot: (entries: RenWorkspace[]) => {
       batch(() => {
         session.threadList.applyLocations(entries);
-        setLocationsListed(true);
+        setLocationsState("ready");
       });
     },
     onLocationsError: () => {
-      if (alive) setLocationsListed(true);
+      setLocationsState("stale");
     },
     onThreadsSnapshot: (listed: RenAgent[]) => {
       batch(() => {
         session.threadList.applyThreads(listed);
-        setThreadsListed(true);
+        setThreadsState("ready");
       });
       onPeerThreadsListed?.(hostId, listed);
     },
     onThreadsError: () => {
-      if (alive) setThreadsListed(true);
+      setThreadsState("stale");
     },
   };
 
-  session.ensureObservers(conn, observerHooks);
-  void session.refreshAux(conn, () => alive, {
-    onProjectsSettled: () => setProjectsListed(true),
-  });
-
-  let dropped = false;
-  const offStatus = daemon.subscribeConnectionStatus((state) => {
-    if (!alive) return;
-    if (state.status === "disconnected") {
-      dropped = true;
-      session.profiles.markStale();
-      hostConfig.cancelPending();
-      return;
-    }
-    if (state.status !== "connected" || !dropped) return;
-    dropped = false;
+  const refresh = () => {
+    const current = untrack(generation);
     session.ensureObservers(conn, observerHooks);
-    void session.refreshAux(conn, () => alive, {
-      onProjectsSettled: () => setProjectsListed(true),
+    void session.refreshAux(
+      conn,
+      () => alive && untrack(connected) && untrack(generation) === current,
+      {
+        onProjectsSettled: () => setProjectsListed(true),
+      },
+    );
+  };
+  refresh();
+  const offStatus = daemon.subscribeConnectionStatus((state) => {
+    const online = state.status === "connected";
+    if (!alive || online === untrack(connected)) return;
+    batch(() => {
+      setConnected(online);
+      if (online) {
+        setGeneration((n) => n + 1);
+        refresh();
+      } else {
+        if (untrack(threadsAuthoritative)) setThreadsState("stale");
+        if (untrack(locationsAuthoritative)) setLocationsState("stale");
+        setProjectsListed(false);
+        session.profiles.markStale();
+        hostConfig.cancelPending();
+      }
+      onConnectivityChange();
     });
   });
 
@@ -161,6 +187,12 @@ function createPeerChannel(
     client,
     threadList: session.threadList,
     threads: session.threadList.threads,
+    connected,
+    generation,
+    threadsSettled,
+    locationsSettled,
+    threadsAuthoritative,
+    locationsAuthoritative,
     threadsLoaded,
     catalogLoaded,
     locations: session.threadList.locations,
@@ -194,7 +226,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
 
   let activeOrigin: HostPoolOrigin | null = null;
   let attachSeq = 0;
-  let hostsSub: ManagedSub | null = null;
+  let releaseHosts: (() => void) | null = null;
 
   const onlinePeers = () => {
     const primaryId = primaryHost()?.serverId;
@@ -213,9 +245,21 @@ export function createHostPool(options: HostPoolOptions = {}) {
     return map;
   });
 
-  const publishChannels = () => {
+  const epochs = new Map<HostId, ReturnType<typeof createSignal<number>>>();
+  const epoch = (id: HostId) => {
+    let entry = epochs.get(id);
+    if (!entry) {
+      const [read, write] = createSignal(0);
+      entry = [read, write];
+      epochs.set(id, entry);
+    }
+    return entry;
+  };
+
+  const publishChannels = (...changed: HostId[]) => {
     batch(() => {
-      setConnectedChannels([...channels.values()]);
+      for (const id of changed) epoch(id)[1]((n) => n + 1);
+      setConnectedChannels([...channels.values()].filter((peer) => peer.connected()));
       setPeerEpoch((n) => n + 1);
     });
   };
@@ -280,8 +324,8 @@ export function createHostPool(options: HostPoolOptions = {}) {
     if (existing) {
       channels.delete(hostId);
       batch(() => {
-        holdDropped(existing);
-        publishChannels();
+        if (existing.connected()) holdDropped(existing);
+        publishChannels(hostId);
       });
       void existing.dispose().catch(() => {});
     }
@@ -314,9 +358,19 @@ export function createHostPool(options: HostPoolOptions = {}) {
           return null;
         }
         clearRetryTimer(hostId);
-        const peer = createPeerChannel(hostId, routed, options);
+        const peer = createPeerChannel(
+          hostId,
+          routed,
+          () => {
+            const current = channels.get(hostId);
+            if (!current) return;
+            if (!current.connected()) holdDropped(current);
+            publishChannels(hostId);
+          },
+          options,
+        );
         channels.set(hostId, peer);
-        publishChannels();
+        publishChannels(hostId);
         return peer;
       } catch {
         if (pending.get(hostId)?.controller === controller) {
@@ -351,7 +405,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
       if (!desired.has(hostId)) teardownPeer(hostId);
     }
     for (const hostId of desired) {
-      if (!channels.has(hostId) && !pending.has(hostId)) {
+      if (!channels.has(hostId) && !pending.has(hostId) && !retryTimers.has(hostId)) {
         void acquirePeer(hostId);
       }
     }
@@ -362,8 +416,8 @@ export function createHostPool(options: HostPoolOptions = {}) {
       setPrimaryHost(directory.self);
       setHosts(sortPeerHosts(directory.hosts));
       setLoaded(true);
+      reconcilePeers();
     });
-    reconcilePeers();
   };
 
   const fallbackPrimaryFromInfo = (daemon: DaemonClient): HostDirectory["self"] | null => {
@@ -384,65 +438,35 @@ export function createHostPool(options: HostPoolOptions = {}) {
     channels.clear();
     if (toDispose.length > 0) {
       batch(() => {
-        for (const peer of toDispose) holdDropped(peer);
-        publishChannels();
+        for (const peer of toDispose) if (peer.connected()) holdDropped(peer);
+        publishChannels(...toDispose.map((peer) => peer.hostId));
       });
       for (const peer of toDispose) void peer.dispose().catch(() => {});
     }
   };
 
-  const releaseHostsSub = () => {
-    if (!hostsSub) return;
-    hostsSub.release();
-    hostsSub = null;
-  };
-
   const attach = (origin: HostPoolOrigin) => {
     const mySeq = ++attachSeq;
-    releaseHostsSub();
+    releaseHosts?.();
     teardownAllPeers();
     activeOrigin = origin;
-
     setPrimaryHost(fallbackPrimaryFromInfo(origin.daemon));
-    try {
-      const sub = origin.api.hosts.observe();
-      let managed: ManagedSub | null = null;
-      const off = sub.subscribe({
-        snapshot: (dir) => {
-          if (mySeq !== attachSeq || activeOrigin !== origin) return;
-          applyDirectory(dir);
-        },
-        update: (msg) => {
-          if (mySeq !== attachSeq || activeOrigin !== origin) return;
-          if (msg.type === "hosts.changed") {
-            applyDirectory(msg.payload.directory);
-          }
-        },
-        error: () => {
-          if (mySeq !== attachSeq || activeOrigin !== origin) return;
-          if (hostsSub === managed) hostsSub = null;
-        },
-      });
-      managed = {
-        release: () => {
-          off();
-          void sub.release().catch(() => {});
-        },
-      };
-      hostsSub = managed;
-    } catch {
-      batch(() => {
-        setPrimaryHost(fallbackPrimaryFromInfo(origin.daemon));
-        setHosts([]);
-        setLoaded(true);
-      });
-    }
+    const apply = (directory: HostDirectory) => {
+      if (mySeq === attachSeq && activeOrigin === origin) applyDirectory(directory);
+    };
+    releaseHosts = observeWithRenewal(origin.daemon, () => origin.api.hosts.observe(), {
+      snapshot: apply,
+      update: (msg) => {
+        if (msg.type === "hosts.changed") apply(msg.payload.directory);
+      },
+    });
   };
 
   const detach = () => {
     attachSeq++;
     activeOrigin = null;
-    releaseHostsSub();
+    releaseHosts?.();
+    releaseHosts = null;
     batch(() => {
       teardownAllPeers();
       for (const { hostId } of droppedChannels()) forgetDropped(hostId);
@@ -484,13 +508,15 @@ export function createHostPool(options: HostPoolOptions = {}) {
   };
 
   const getChannel = (hostId: HostIdInput): PeerChannel | null => {
-    peerEpoch();
-    return channels.get(asHostId(hostId)) ?? null;
+    const id = asHostId(hostId);
+    epoch(id)[0]();
+    const peer = channels.get(id);
+    return peer?.connected() ? peer : null;
   };
 
   const peerEpochFor = (hostId: HostIdInput | null): number => {
     if (!hostId || hostId === primaryHost()?.serverId) return 0;
-    return peerEpoch();
+    return epoch(asHostId(hostId))[0]();
   };
 
   const hostLabelFor = (hostId: HostIdInput | null): string => {
@@ -536,7 +562,6 @@ export function createHostPool(options: HostPoolOptions = {}) {
   };
 
   const isPeerPending = (hostId: HostIdInput): boolean => {
-    peerEpoch();
     attemptTick();
     if (!loaded()) return true;
     const primaryId = primaryHost()?.serverId;
@@ -544,8 +569,8 @@ export function createHostPool(options: HostPoolOptions = {}) {
     const peer = hosts().find((h) => h.serverId === hostId);
     if (!peer || !peer.enabled || peer.status !== "online") return false;
     const id = asHostId(hostId);
-    const ch = channels.get(id);
-    if (ch) return !ch.threadsLoaded();
+    const ch = getChannel(id);
+    if (ch) return !ch.threadsAuthoritative() || !ch.locationsSettled();
     return pending.has(id);
   };
 
@@ -561,21 +586,18 @@ export function createHostPool(options: HostPoolOptions = {}) {
   };
 
   const isPeerOfflineOrPending = (hostId: HostIdInput): boolean => {
-    peerEpoch();
-    attemptTick();
     if (!loaded()) return true;
     const primaryId = primaryHost()?.serverId;
     if (primaryId && hostId === primaryId) return false;
     const peer = hosts().find((h) => h.serverId === hostId);
     if (!peer || !peer.enabled || peer.status === "disabled") return false;
     if (peer.status !== "online") return true;
-    const ch = channels.get(asHostId(hostId));
-    if (ch) return !ch.threadsLoaded();
-    return true;
+    const ch = getChannel(hostId);
+    return !ch?.threadsAuthoritative() || !ch.locationsSettled();
   };
 
   const ensureAttached = (origin: HostPoolOrigin) => {
-    if (activeOrigin === origin && hostsSub) return;
+    if (activeOrigin === origin && releaseHosts) return;
     attach(origin);
   };
 

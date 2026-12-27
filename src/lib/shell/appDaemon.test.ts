@@ -993,6 +993,46 @@ describe("createDaemonStore", () => {
     store.dispose();
   });
 
+  it("keeps a selected remote thread until a renewed peer snapshot confirms its absence", async () => {
+    vi.useFakeTimers();
+    mockState.deferInitialSnapshots = true;
+    mockState.hosts = {
+      self: { serverId: "srv_mac", label: "Mac" },
+      hosts: [
+        {
+          serverId: "srv_linux",
+          enabled: true,
+          status: "online",
+          label: "Linux",
+        } as HostDirectory["hosts"][number],
+      ],
+    };
+    const { store, dispose } = createRoot((dispose) => ({
+      store: createAppDaemon({ reconcileSelectedId: () => "primary" }),
+      dispose,
+    }));
+    try {
+      store.setSelectedId("srv_linux:a");
+      await store.connect();
+      await vi.advanceTimersByTimeAsync(0);
+      must(mockState.agentSubs[0]).emitSnapshot({ entries: [] });
+      for (const sub of mockState.workspaceSubs) sub.emitSnapshot({ entries: [] });
+      must(mockState.agentSubs[1]).emitError(new Error("timeout"));
+      expect(store.initialLoaded()).toBe(true);
+      expect(store.selectedId()).toBe("srv_linux:a");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(mockState.agentSubs).toHaveLength(3);
+      expect(mockState.workspaceSubs).toHaveLength(2);
+      expect(store.selectedId()).toBe("srv_linux:a");
+      must(mockState.agentSubs[2]).emitSnapshot({ entries: [] });
+      expect(store.selectedId()).toBe("primary");
+    } finally {
+      store.dispose();
+      dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it("never sends an offline host's thread to this host", async () => {
     mockState.initialAgents = [makeThread("a1")];
     mockState.hosts = { self: { serverId: "srv_mac", label: "Mac" }, hosts: [] };

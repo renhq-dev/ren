@@ -1175,6 +1175,25 @@ describe("newThreadStore", () => {
     expect(ctx.store.location()).toMatchObject({ projectId: "p2", serverId: "srv_gpu" });
   });
 
+  it("restores text bound to a remote star while the peer is offline without moving the star", () => {
+    const opts = { initialSidebar: { defaultProjectId: "srv_gpu:p2" }, remoteCatalog: catalog };
+    reopen(opts);
+    ctx.setRemoteProjects([p2]);
+    ctx.store.openDraft();
+    ctx.store.composerDraft()!.onTextChange("Remote only");
+    ctx.dispose();
+    ctx = setup(opts);
+    ctx.setOnline(false);
+    ctx.store.openDraft();
+    expect(ctx.store.newThreadHostId()).toBe("srv_gpu");
+    expect(ctx.store.draftHostOnline()).toBe(false);
+    expect(ctx.store.hostScope.offlineNotice()).toContain("srv_gpu");
+    expect(ctx.sidebarState().defaultProjectId).toBe("srv_gpu:p2");
+    ctx.setOnline(true);
+    expect(ctx.store.draftHostOnline()).toBe(true);
+    expect(ctx.store.composerDraft()!.text).toBe("Remote only");
+  });
+
   it("keeps the resolved host for a draft session, retries the pin on a fresh draft, and respects explicit primary", () => {
     const initialSidebar = { defaultProjectId: "srv_gpu:p2" };
     reopen({ initialSidebar, remoteCatalog: catalog });

@@ -280,9 +280,6 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     if (!initialLoaded()) return;
     const current = selectedId();
     if (!current || !isRemoteHostKey(current)) return;
-    hostPool.loaded();
-    hostPool.peerEpoch();
-    for (const peer of hostPool.connectedChannels()) peer.threadsLoaded();
     threads();
     reconcileSelection();
   });

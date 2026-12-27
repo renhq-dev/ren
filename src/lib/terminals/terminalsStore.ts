@@ -284,6 +284,7 @@ export function createTerminalsStore(options: {
   scope: Accessor<TerminalScope | null>;
   locationSources: Accessor<Omit<LocationSources, "scopeCwd">>;
   remoteHosts: Accessor<readonly TerminalRemoteHost[]>;
+  remoteHostPending?: (hostId: string) => boolean;
   remoteHostLabel?: (hostId: string) => string;
   primaryHostId: Accessor<string | null>;
   primaryHostLabel: Accessor<string>;
@@ -527,34 +528,43 @@ export function createTerminalsStore(options: {
     }
     for (const remoteHost of currentRemoteHosts) {
       if (remoteSubs.has(remoteHost.hostId)) continue;
-      const release = subscribeWithRenewal(remoteHost.client.admin, (lost) => {
-        let obs: ReturnType<RenDaemonClient["observeTerminals"]>;
-        try {
-          obs = remoteHost.client.observeTerminals({});
-        } catch {
-          lost();
-          return () => {};
-        }
-        let alive = true;
-        const applyRemote = (list: TerminalList) => {
-          if (!alive) return;
-          const primaryId = untrack(options.primaryHostId);
-          const scoped = list.terminals.map((terminal) =>
-            scopeRemoteTerminal(terminal, remoteHost.hostId, primaryId),
-          );
-          setRemoteTerminals((prev) => ({ ...prev, [remoteHost.hostId]: scoped }));
-        };
-        const off = obs.subscribe({
-          snapshot: applyRemote,
-          update: applyRemote,
-          error: lost,
-        });
-        return () => {
-          alive = false;
-          off();
-          void obs.release().catch(() => {});
-        };
-      });
+      const release = subscribeWithRenewal(
+        remoteHost.client.admin,
+        (lost) => {
+          let obs: ReturnType<RenDaemonClient["observeTerminals"]>;
+          try {
+            obs = remoteHost.client.observeTerminals({});
+          } catch {
+            lost();
+            return () => {};
+          }
+          let alive = true;
+          const applyRemote = (list: TerminalList) => {
+            if (!alive) return;
+            const primaryId = untrack(options.primaryHostId);
+            const scoped = list.terminals.map((terminal) =>
+              scopeRemoteTerminal(terminal, remoteHost.hostId, primaryId),
+            );
+            setRemoteTerminals((prev) => ({ ...prev, [remoteHost.hostId]: scoped }));
+          };
+          const off = obs.subscribe({
+            snapshot: applyRemote,
+            update: applyRemote,
+            error: lost,
+          });
+          return () => {
+            alive = false;
+            off();
+            void obs.release().catch(() => {});
+          };
+        },
+        {
+          onLost: () =>
+            setRemoteTerminals((prev) =>
+              remoteHost.hostId in prev ? prev : { ...prev, [remoteHost.hostId]: [] },
+            ),
+        },
+      );
       remoteSubs.set(remoteHost.hostId, { client: remoteHost.client, release });
     }
   });
@@ -562,9 +572,17 @@ export function createTerminalsStore(options: {
     for (const hostId of remoteSubs.keys()) releaseRemoteSub(hostId);
   });
 
+  const waitingForRemote = () => {
+    const id = options.scope()?.hostId ?? hostIdFromKey(options.threadId());
+    if (!id) return false;
+    if (remoteHosts().some((host) => host.hostId === id)) return !(id in remoteTerminals());
+    return !connected() || options.remoteHostPending?.(id);
+  };
+
   createEffect(() => {
     const current = sessionState();
     if (!isOpen() || current.kind !== "normal" || !current.pendingCascade) return;
+    if (waitingForRemote()) return;
     const cascade = current.pendingCascade;
     const list = terminals();
     const ready = connected() && listState() === "ready";
@@ -822,20 +840,12 @@ export function createTerminalsStore(options: {
         const target = untrack(terminals).find((t) => t.id === terminalId);
         if (target) recordUsage(target);
       } else {
-        const ready = untrack(connected) && untrack(listState) === "ready";
-        const picked = resolveOpenTerminal({
-          groups: untrack(groups),
-          sameThread,
-          lastActiveId,
-          lastUsedAt,
-        });
         dispatchSession({
           type: "open-normal",
           threadId: currentThreadId,
-          selectedId: picked?.id ?? null,
-          pendingCascade: ready ? null : { sameThread },
+          selectedId: null,
+          pendingCascade: { sameThread },
         });
-        if (picked) recordUsage(picked);
       }
     });
 

@@ -1,3 +1,4 @@
+import type { OwnedSubscription, SubscriptionObserver } from "@ren/client";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 
 export interface RenewalOptions {
@@ -46,7 +47,7 @@ export function subscribeWithRenewal(
       lost = true;
       if (hasRetry) closeActive();
       options?.onLost?.();
-      if (isDisposed() || gen !== generation || !hasRetry || !delays) return;
+      if (isDisposed() || gen !== generation || dropped || !hasRetry || !delays) return;
       const delay = delays[Math.min(attempt, delays.length - 1)] ?? delays[delays.length - 1] ?? 0;
       attempt += 1;
       retry = setTimeout(() => {
@@ -68,13 +69,14 @@ export function subscribeWithRenewal(
     if (disposed) return;
     if (status !== "connected") {
       dropped = true;
+      clearRetry();
       return;
     }
     if (hasRetry) {
       if (!dropped) return;
       dropped = false;
       attempt = 0;
-      if (retry) start(true);
+      if (lost) start(true);
       return;
     }
     dropped = false;
@@ -90,4 +92,41 @@ export function subscribeWithRenewal(
     if (typeof off === "function") off();
     closeActive();
   };
+}
+
+export function observeWithRenewal<T>(
+  daemon: DaemonClient,
+  observe: () => OwnedSubscription<T>,
+  observer: SubscriptionObserver<T>,
+  retry = true,
+): () => void {
+  return subscribeWithRenewal(
+    daemon,
+    (lost, _renewed, resetBackoff) => {
+      const fail = (err: unknown) => {
+        lost();
+        observer.error?.(err);
+      };
+      let sub: OwnedSubscription<T>;
+      try {
+        sub = observe();
+      } catch (err) {
+        fail(err);
+        return () => {};
+      }
+      const off = sub.subscribe({
+        snapshot: (snapshot) => {
+          resetBackoff();
+          observer.snapshot(snapshot);
+        },
+        update: (msg) => observer.update(msg),
+        error: fail,
+      });
+      return () => {
+        off();
+        void sub.release().catch(() => {});
+      };
+    },
+    retry ? { retryDelaysMs: [1000, 2000, 4000, 8000, 16000, 30000] } : undefined,
+  );
 }

@@ -33,7 +33,9 @@ export function describeOfflineHost(
   nowMs: number,
   countdown = true,
 ): OfflineHostPresentation {
-  const connecting = Boolean(peer?.enabled && peer.status === "connecting");
+  const connecting = Boolean(
+    peer?.enabled && (peer.status === "connecting" || peer.status === "online"),
+  );
   return {
     message: formatOfflineHostNotice(hostLabel, peer, nowMs, countdown),
     busy: connecting || isAwaitingRetry(peer, nowMs),
@@ -129,9 +131,9 @@ export function createHostScope(options: HostScopeOptions): HostScope {
   });
   const offlineHostId = createMemo(() => {
     const id = hostId();
-    return id && daemon.connState() === "connected" && pool.getChannel(id) === null ? id : null;
+    return id && daemon.connState() === "connected" && !connected() ? id : null;
   });
-  const offlinePeer = createMemo<HostSummary | null>(() => {
+  const offlinePeer = createMemo<RetryingPeer | null>(() => {
     const id = offlineHostId();
     return id ? (pool.hostById().get(id) ?? null) : null;
   });
@@ -139,17 +141,13 @@ export function createHostScope(options: HostScopeOptions): HostScope {
   const describeOffline = (countdown: boolean) => {
     const id = offlineHostId();
     if (!id) return null;
-    return formatOfflineHostNotice(pool.hostLabelFor(id), offlinePeer(), offlineNowMs(), countdown);
+    return describeOfflineHost(pool.hostLabelFor(id), offlinePeer(), offlineNowMs(), countdown);
   };
-  const offlineNotice = createMemo(() => describeOffline(true));
-  const offlinePlaceholder = createMemo(() => describeOffline(false));
-  const offlineConnecting = createMemo(() => {
-    const peer = offlinePeer();
-    return Boolean(peer?.enabled && peer.status === "connecting");
-  });
-  const offlineBusy = createMemo(
-    () => offlineConnecting() || isAwaitingRetry(offlinePeer(), offlineNowMs()),
-  );
+  const offline = createMemo(() => describeOffline(true));
+  const offlineNotice = createMemo(() => offline()?.message ?? null);
+  const offlinePlaceholder = createMemo(() => describeOffline(false)?.message ?? null);
+  const offlineConnecting = createMemo(() => offline()?.connecting ?? false);
+  const offlineBusy = createMemo(() => offline()?.busy ?? false);
 
   return {
     hostId,

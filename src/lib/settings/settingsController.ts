@@ -158,16 +158,25 @@ export function createSettingsController(options: SettingsControllerOptions) {
   const activeConnected = scope.connected;
   const primaryClient = () => daemon.getClientForHost(null);
 
-  createEffect(() => {
-    const pool = daemon.hostPool;
-    const hostId = selectedHostId();
-    if (!hostId) return;
-    const stillOnline =
-      pool.onlinePeers().some((host) => host.serverId === hostId) &&
-      pool.getChannel(hostId) !== null;
-    if (!stillOnline) {
-      setSelectedHostId(null);
+  const switchHost = (nextId: string | null) => {
+    if (nextId === selectedHostId()) return;
+    if (open() && isHostSettingsTab(tab())) {
+      discardHostId = nextId;
+      if (closeGuard?.("close", false)) return;
+      discardHostId = undefined;
     }
+    setSelectedHostId(nextId);
+  };
+
+  const missingHost = createMemo(() => {
+    const pool = daemon.hostPool;
+    const id = selectedHostId();
+    return id && pool.loaded() && !pool.hostById().has(id) ? id : null;
+  });
+  createEffect(() => {
+    if (!missingHost()) return;
+    if (!open()) setSelectedHostId(null);
+    else untrack(() => switchHost(null));
   });
 
   createComputed(() => {
@@ -176,7 +185,8 @@ export function createSettingsController(options: SettingsControllerOptions) {
 
   const hostScope = createMemo<SettingsHostScope | null>(() => {
     const pool = daemon.hostPool;
-    if (!pool.multiHost()) return null;
+    const currentId = selectedHostId();
+    if (!pool.multiHost() && !currentId) return null;
     const hostOptions = buildHostOptions({
       primaryLabel: pool.hostLabelFor(null),
       primaryOnline: daemon.connState() === "connected",
@@ -186,25 +196,25 @@ export function createSettingsController(options: SettingsControllerOptions) {
         host.status === "online" &&
         typeof host.serverId === "string" &&
         host.serverId.length > 0 &&
+        daemon.connState() === "connected" &&
         pool.getChannel(host.serverId) !== null,
     });
-    const currentId = selectedHostId();
+    if (currentId && !pool.hostById().has(currentId)) {
+      hostOptions.push({ value: currentId, label: pool.hostLabelFor(currentId), online: false });
+    }
     return {
+      get catalogLoaded() {
+        return activeHostContext().loaded ?? true;
+      },
+      get offlineNotice() {
+        return scope.offlineNotice();
+      },
       value: hostValue(currentId),
       isRemote: currentId !== null,
       options: hostOptions.map((option) =>
         option.value === PRIMARY_HOST_VALUE ? option : { ...option, disabled: !option.online },
       ),
-      onChange: (value) => {
-        const nextId = hostIdFromValue(value);
-        if (nextId === selectedHostId()) return;
-        if (isHostSettingsTab(tab())) {
-          discardHostId = nextId;
-          if (closeGuard?.("close", false)) return;
-          discardHostId = undefined;
-        }
-        setSelectedHostId(nextId);
-      },
+      onChange: (value) => switchHost(hostIdFromValue(value)),
     };
   });
 

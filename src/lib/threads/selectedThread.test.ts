@@ -59,6 +59,16 @@ function setup() {
 }
 
 describe("createSelectedThread", () => {
+  it("treats a routed disconnect as offline while the directory still lists the host", () => {
+    const { selected, setChannel } = setup();
+    const [connected, setConnected] = createSignal(true);
+    setChannel(fakePeer("srv_gpu", {} as never, { connected }));
+    setConnected(false);
+    expect([selected.hostOffline(), selected.thread()?.id]).toEqual([true, REMOTE]);
+    setConnected(true);
+    expect(selected.hostOffline()).toBe(false);
+  });
+
   it("keeps a remote thread and its location while the host is offline, then follows the live copy again", () => {
     const { selected, dropHost, setChannel, setThreads, setLocations } = setup();
     expect([selected.thread()?.id, selected.location()?.id, selected.remoteHostId()]).toEqual([

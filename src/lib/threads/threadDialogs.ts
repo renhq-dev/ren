@@ -92,6 +92,14 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
         },
       }));
     },
+    remoteHostPending: (hostId) => {
+      const pool = daemon.hostPool;
+      const peer = pool.hostById().get(hostId);
+      return (
+        !pool.loaded() ||
+        Boolean(peer?.enabled && (peer.status === "online" || peer.status === "connecting"))
+      );
+    },
     remoteHostLabel: (hostId) => daemon.hostPool.hostLabelFor(hostId),
     primaryHostId: () => daemon.hostPool.primaryHost()?.serverId ?? null,
     primaryHostLabel: () => daemon.hostPool.hostLabelFor(null),

@@ -1475,7 +1475,11 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       batch(() => {
         setPendingWireHydration(false);
         setDraftContent({ text, mentions });
-        editDraft({ text: serializeMentionsForWire(text, mentions) });
+        editDraft({
+          text: serializeMentionsForWire(text, mentions),
+          hostId: activeHostId(),
+          hasExplicitHost: true,
+        });
       });
     },
     onUpdateFiles: (updater: (draft: FileDraft) => FileDraft, forSessionId: number) => {
@@ -1536,6 +1540,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   const selectHost = (nextHostId: string | null) => {
     const nextHost = remoteHostId(nextHostId);
     if (nextHost !== activeHostId()) switchHost(nextHost, null, null);
+    else editDraft({ hostId: nextHost, hasExplicitHost: true });
   };
 
   const folderName = createMemo(() => {

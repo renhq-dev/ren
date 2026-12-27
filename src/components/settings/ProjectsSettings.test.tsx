@@ -72,7 +72,7 @@ function mount(remote = false) {
   const plugin = fakePluginClient(async (_, _method, state) => ({ saved: true, state }));
   const channel = fakePeer("gpu", { ...client, admin: plugin.client } as RenDaemonClient);
   const hostPool = fakeHostPool({
-    onlinePeers: () => [{ serverId: "gpu" }] as never,
+    hosts: () => [{ serverId: "gpu", enabled: true, status: "online" }] as never,
     connectedChannels: () => (remote ? [channel] : []),
   });
   const root = document.createElement("div");
