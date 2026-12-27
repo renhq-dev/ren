@@ -2382,11 +2382,12 @@ process.stdin.on("data", (chunk) => {
 
 describe("Codex app-server provider", () => {
   test.each([
-    { persistSession: false, goalsEnabled: false },
-    { persistSession: true, goalsEnabled: true },
+    { persistSession: false, version: "0.114.0", goalsEnabled: false, draftGoals: false },
+    { persistSession: false, version: "0.171.0", goalsEnabled: false, draftGoals: true },
+    { persistSession: true, version: "0.171.0", goalsEnabled: true, draftGoals: true },
   ])(
-    "exposes goals only for saved Codex sessions ($persistSession)",
-    async ({ persistSession, goalsEnabled }) => {
+    "lists saved-thread goals for drafts without enabling ephemeral goals ($version, $persistSession)",
+    async ({ persistSession, version, goalsEnabled, draftGoals }) => {
       const appServer = createFakeCodexAppServer({
         "skills/list": () => ({ data: [] }),
       });
@@ -2396,7 +2397,7 @@ describe("Codex app-server provider", () => {
         {
           command: {
             mode: "replace",
-            argv: [process.execPath, "-e", 'console.log("codex-cli 0.171.0")', "--"],
+            argv: [process.execPath, "-e", `console.log("codex-cli ${version}")`, "--"],
           },
         },
         {
@@ -2411,6 +2412,8 @@ describe("Codex app-server provider", () => {
       );
       const session = await client.createSession(createConfig(), undefined, { persistSession });
       try {
+        const draft = await session.listCommands({ forDraft: true });
+        expect(draft.some((command) => command.name === "goal")).toBe(draftGoals);
         const commands = await session.listCommands();
         expect({
           launch: launches,

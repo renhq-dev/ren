@@ -894,16 +894,23 @@ describe("ComposerInput skill list", () => {
     const listSkills = vi.fn(async () => ENTRIES).mockReturnValueOnce(request.promise);
     const view = mount([], "", [], [], { listSkills });
     await type(view, "/comp");
-    const announcement = host!.querySelector('[role="status"]')!;
+    const announcement = host!.querySelector("[data-suggestion-status]")!;
     const loading = announcement.textContent;
     expect(loading).toBeTruthy();
     expect(rows()).toEqual([]);
-    view.textarea.blur();
+    const outside = document.createElement("button");
+    host!.append(outside);
+    outside.focus();
+    await vi.waitFor(() => expect(list()).toBeNull());
+    view.textarea.setSelectionRange(0, 0);
     view.textarea.focus();
+    view.textarea.setSelectionRange(5, 5);
+    await vi.waitFor(() => expect(announcement.textContent).toBe(loading));
     request.reject(new Error("offline"));
     const retry = () =>
       document.querySelector<HTMLButtonElement>("[data-suggestion-popover] button");
     await vi.waitFor(() => expect(retry()).not.toBeNull());
+    expect(announcement.textContent).toBeTruthy();
     expect(announcement.textContent).not.toBe(loading);
     retry()!.click();
     await vi.waitFor(() => expect(rows()).toEqual([["/compact", "Compact the thread"]]));

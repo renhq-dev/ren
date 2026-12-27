@@ -754,10 +754,16 @@ export function ComposerInput(props: ComposerInputProps) {
               sizing.scheduleSettle();
             }}
             onFocus={(e) => {
-              captureSelection(e.currentTarget);
-              if (resumeSkills && resumeSkills === sessionKey())
-                syncSuggestionsFromSelection(e.currentTarget);
+              const el = e.currentTarget;
+              captureSelection(el);
+              const resume = resumeSkills;
               resumeSkills = null;
+              if (resume) {
+                queueMicrotask(() => {
+                  if (resume === sessionKey() && document.activeElement === el)
+                    syncSuggestionsFromSelection(el);
+                });
+              }
             }}
             onBlur={() => recall.cancelPending()}
             onSelect={(e) => {

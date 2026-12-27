@@ -56,7 +56,7 @@ it("shares a nonpersistent probe with controls and drains close only at shutdown
   result.resolve(commands);
   await expect(lookup).resolves.toEqual(commands);
   expect(open).toHaveBeenCalledExactlyOnceWith(draft, undefined, { persistSession: false });
-  expect(list).toHaveBeenCalledTimes(1);
+  expect(list).toHaveBeenCalledExactlyOnceWith({ forDraft: true });
   expect(close).toHaveBeenCalledTimes(1);
   const drained = vi.fn();
   const shutdown = manager.flushForShutdown().then(drained);

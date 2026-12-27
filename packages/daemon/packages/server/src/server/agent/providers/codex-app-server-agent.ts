@@ -359,6 +359,7 @@ interface CodexAppServerProcessPort {
 }
 
 interface CodexAppServerAgentDeps {
+  draftGoalsEnabled?: () => Promise<boolean>;
   appServerProcess?: CodexAppServerProcessPort;
   environment?: Record<string, string>;
   runtimeSettings?: ProviderRuntimeSettings;
@@ -6540,7 +6541,7 @@ export class CodexAppServerAgentSession implements AgentSession {
     this.client = null;
   }
 
-  async listCommands(): Promise<AgentSlashCommand[]> {
+  async listCommands(options?: { forDraft?: boolean }): Promise<AgentSlashCommand[]> {
     const prompts = await listCodexCustomPrompts(this.codexHome);
     if (this.connectionState === "disconnected") {
       await this.connect();
@@ -6565,7 +6566,7 @@ export class CodexAppServerAgentSession implements AgentSession {
         kind: "command",
       },
     ];
-    if (this.goalsEnabled) {
+    if (this.goalsEnabled || (options?.forDraft && (await this.deps.draftGoalsEnabled?.()))) {
       builtin.push({
         name: "goal",
         description: "Set, pause, resume, or clear the agent's goal",
@@ -9331,6 +9332,7 @@ export class CodexAppServerAgentClient implements AgentClient {
       {
         ...this.sessionDeps(launchContext?.env),
         environment,
+        draftGoalsEnabled: () => this.resolveGoalsEnabled(),
       },
       ephemeral,
       goalsEnabled,

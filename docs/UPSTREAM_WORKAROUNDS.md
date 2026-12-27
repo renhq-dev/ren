@@ -31,6 +31,14 @@ Each note has one home, and other docs link to it instead of repeating it.
 
 ## WebKit
 
+### Composer caret after refocus
+- **Symptom:** WebKit 27.2 reports a caret at zero during textarea focus and restores the prior selection after the handler returns. Reading it immediately loses a pending slash trigger.
+- **Upstream:** none linked
+- **Workaround:** When resuming pending skill suggestions, read the selection in a microtask after focus returns to the same composer.
+- **Files:** `src/components/composer/ComposerInput.tsx`
+- **Guard:** `src/components/composer/ComposerInput.test.tsx`
+- **Removable when:** Every supported WebKit version reports the restored textarea selection inside the focus handler.
+
 ### Native keyboard flight
 - **Symptom:** On iOS and iPadOS, WKWebView scrolls and resizes out of step with the keyboard spring, and animating `#root` height re-lays out every frame. While an ancestor's `translate` animates on the GPU, the native caret rides at a wrong offset, then snaps into place.
 - **Upstream:** none linked

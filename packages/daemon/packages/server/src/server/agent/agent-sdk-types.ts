@@ -926,7 +926,7 @@ export interface AgentSession {
   hasPendingWakeup?(): boolean;
   /** Release live runtime resources without archiving or deleting the durable native session. */
   close(): Promise<void>;
-  listCommands?(): Promise<AgentSlashCommand[]>;
+  listCommands?(options?: { forDraft?: boolean }): Promise<AgentSlashCommand[]>;
   draftCommands?(): AgentSlashCommand[] | undefined;
   /** A returned model is the effective selection committed by this mutation.
    * Returning void means the requested selection was accepted. No status read is required. */

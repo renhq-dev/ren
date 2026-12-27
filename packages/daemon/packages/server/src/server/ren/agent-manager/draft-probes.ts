@@ -69,7 +69,7 @@ export class DraftProbes {
           if (!opened.listCommands) {
             throw new Error(`Provider '${config.provider}' does not support listing commands`);
           }
-          return opened.listCommands();
+          return opened.listCommands({ forDraft: true });
         }),
       );
     const probe = { session, commands };
