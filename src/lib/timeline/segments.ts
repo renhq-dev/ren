@@ -5,11 +5,18 @@ export type MarkdownCodeSegment =
   | { kind: "markdown"; key: string; text: string }
   | { kind: "code"; key: string; lang: string; code: string };
 
+export interface VideoSegment {
+  kind: "video";
+  key: string;
+  caption: string;
+  src: string;
+}
+
 export type MessageSegment =
   | MarkdownCodeSegment
   | { kind: "visual"; key: string; title: string; path: string }
   | { kind: "image"; key: string; alt: string; src: string }
-  | { kind: "video"; key: string; caption: string; src: string };
+  | VideoSegment;
 
 const BACKTICK_FENCE_OPEN_RE = /^ {0,3}(`{3,})[ \t]*([^`\r\n]*)$/;
 const TILDE_FENCE_OPEN_RE = /^ {0,3}(~{3,})[ \t]*([^\r\n]*)$/;

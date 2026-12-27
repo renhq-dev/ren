@@ -195,6 +195,32 @@ describe("TimelineRow user images", () => {
   });
 });
 
+it("omits peer-local assistant video and keeps external video and code mounted as the tail streams", () => {
+  const [tail, setTail] = createSignal("first");
+  const item = (): TimelineItem => ({
+    key: "assistant",
+    type: "assistant_message",
+    text: [
+      "[Local](file:///tmp/movie.mp4)",
+      "https://example.org/movie.mp4",
+      "```txt",
+      tail(),
+    ].join("\n"),
+  });
+  dispose = render(() => <TimelineRow item={item()} hostId="peer" streaming />, host);
+  const video = host.querySelector("video");
+  const code = host.querySelector("pre");
+  expect(host.querySelectorAll("video")).toHaveLength(1);
+  expect(video?.src).toBe("https://example.org/movie.mp4");
+  expect(host.querySelector("[data-file-path]")).toBeNull();
+  expect(code?.textContent).toContain("first");
+  setTail("first\nsecond\n```\nDone");
+  expect(host.querySelector("video")).toBe(video);
+  expect(host.querySelector("pre")).toBe(code);
+  expect(code?.textContent).toContain("second");
+  expect(host.textContent).toContain("Done");
+});
+
 it("keeps primary draft links distinct from peer-authored links in a remote timeline", () => {
   const store = createOptimisticStore();
   const item = {

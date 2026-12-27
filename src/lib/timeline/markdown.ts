@@ -18,9 +18,13 @@ import {
   THREAD_LINK_CLASS,
   type FileLink,
 } from "../links";
-import { isEdgeRoutePathname, isLocalImageUrl } from "../platform/edgeContract";
+import {
+  isEdgeRoutePathname,
+  isLocalImageUrl,
+  parseLocalVideoQueryPath,
+} from "../platform/edgeContract";
 import { hasControlChar, parseHttpUrlAgainstApp, resolveImageUrl } from "./imageUrl";
-import { CODE_TAB } from "./segments";
+import { CODE_TAB, type VideoSegment } from "./segments";
 import { PENDING_LINK_HREF } from "./streamingMarkdown";
 
 const TRUST_ATTR = "data-ren-trust";
@@ -128,6 +132,33 @@ renderer.image = ({ href, text }) => {
 
 const SAFE_LINK_HREF = /^(?:https?:\/\/|mailto:|#)/i;
 
+function safeTimelineHref(href: string): string | null {
+  const trimmed = href.trim();
+  return !hasControlChar(trimmed) && SAFE_LINK_HREF.test(trimmed) ? trimmed : null;
+}
+
+function opensNewTab(href: string): boolean {
+  return /^https?:\/\//i.test(href);
+}
+
+function renderAnchor(href: string | null, label: string): string {
+  if (!href) return `<a>${label}</a>`;
+  const target = opensNewTab(href) ? ' target="_blank" rel="noopener noreferrer"' : "";
+  return `<a href="${escapeAttr(href)}"${target}>${label}</a>`;
+}
+
+function applyAnchorHref(anchor: HTMLAnchorElement, href: string | null): void {
+  if (href) anchor.setAttribute("href", href);
+  else anchor.removeAttribute("href");
+  if (href && opensNewTab(href)) {
+    anchor.setAttribute("target", "_blank");
+    anchor.setAttribute("rel", "noopener noreferrer");
+  } else {
+    anchor.removeAttribute("target");
+    anchor.removeAttribute("rel");
+  }
+}
+
 function hasLineAnnotation(label: string, line: number): boolean {
   return new RegExp(`(?:[:#]L?|\\bL|\\blines?\\s+)${line}(?!\\d)`, "i").test(label);
 }
@@ -179,10 +210,7 @@ export interface DocumentMarkdownContext {
   nextHeadingSlug: (text: string, counts: Map<string, number>) => string;
 }
 
-function fileLinkMeta(link: DocumentFileLink): {
-  fragment: string | null;
-  description: string;
-} {
+function fileLinkMeta(link: DocumentFileLink) {
   const range = formatLineRange(link);
   const fragment = !link.line && link.fragment ? link.fragment : null;
   const description = range
@@ -190,7 +218,12 @@ function fileLinkMeta(link: DocumentFileLink): {
     : fragment
       ? `${link.path}#${fragment}`
       : link.path;
-  return { fragment, description };
+  const attrs: Record<string, string> = { "data-file-path": link.path };
+  if (link.line) attrs["data-file-line"] = String(link.line);
+  if (link.endLine) attrs["data-file-line-end"] = String(link.endLine);
+  if (fragment) attrs["data-file-fragment"] = fragment;
+  attrs.translate = "no";
+  return { attrs, description };
 }
 
 function renderFileLink(
@@ -199,12 +232,7 @@ function renderFileLink(
   rawLabel: string,
   markRange = false,
 ): string {
-  const { fragment, description } = fileLinkMeta(link);
-  const trusted: Record<string, string> = { "data-file-path": link.path };
-  if (link.line) trusted["data-file-line"] = String(link.line);
-  if (link.endLine) trusted["data-file-line-end"] = String(link.endLine);
-  if (fragment) trusted["data-file-fragment"] = fragment;
-  trusted.translate = "no";
+  const { attrs: trusted, description } = fileLinkMeta(link);
   const attrs = [
     `type="button"`,
     `class="ren-file-link"`,
@@ -212,6 +240,16 @@ function renderFileLink(
     `aria-description="${escapeAttr(description)}"`,
   ];
   return `<button ${attrs.join(" ")}>${fileLinkLabel(link, rawLabel, labelHtml, markRange)}</button>`;
+}
+
+export function renderVideoFileBlock(video: VideoSegment): string | null {
+  const path = parseLocalVideoQueryPath(video.src);
+  if (!path || !isAbsoluteFsPath(path) || hasControlChar(path) || !isVideoPath(path)) return null;
+  return withTrustedRender(getPurify() !== null, () => {
+    const link = { path, line: null, endLine: null };
+    const button = renderFileLink(link, escapeAttr(video.caption), video.caption);
+    return sanitizeHtml(`<p>${button}</p>`);
+  });
 }
 
 function renderThreadLink(threadRef: string, labelHtml: string): string {
@@ -229,13 +267,7 @@ renderer.link = function ({ href, tokens }) {
   if (file && !hasControlChar(file.path)) {
     return renderFileLink(file, label, tokens.map((token) => token.raw).join(""));
   }
-  const trimmed = href.trim();
-  if (!trimmed || hasControlChar(trimmed) || !SAFE_LINK_HREF.test(trimmed)) {
-    return `<a>${label}</a>`;
-  }
-  const isExternal = /^https?:\/\//i.test(trimmed);
-  const targetAttr = isExternal ? ` target="_blank" rel="noopener noreferrer"` : "";
-  return `<a href="${escapeAttr(trimmed)}"${targetAttr}>${label}</a>`;
+  return renderAnchor(safeTimelineHref(href), label);
 };
 
 const baseTableRenderer = new Renderer();
@@ -349,8 +381,7 @@ documentRenderer.link = function ({ href, tokens }) {
   const label = this.parser.parseInline(tokens);
   const ctx = activeDocumentCtx;
   const resolved = ctx && href ? ctx.resolveLink(href, ctx.baseDir) : null;
-  if (!resolved) return `<a>${label}</a>`;
-  if (resolved.kind === "file") {
+  if (resolved?.kind === "file") {
     return renderFileLink(
       resolved.link,
       label,
@@ -358,12 +389,7 @@ documentRenderer.link = function ({ href, tokens }) {
       ctx?.inHeading ?? false,
     );
   }
-  if (resolved.kind === "anchor") {
-    return `<a href="${escapeAttr(resolved.href)}">${label}</a>`;
-  }
-  const isHttp = /^https?:\/\//i.test(resolved.href);
-  const targetAttr = isHttp ? ` target="_blank" rel="noopener noreferrer"` : "";
-  return `<a href="${escapeAttr(resolved.href)}"${targetAttr}>${label}</a>`;
+  return renderAnchor(resolved?.href ?? null, label);
 };
 
 documentRenderer.image = ({ href, text }) => {
@@ -618,67 +644,23 @@ function postProcessFragment(
 
   for (const anchor of Array.from(fragment.querySelectorAll("a"))) {
     const rawHref = anchor.getAttribute("href");
-    if (rawHref === null) {
-      anchor.removeAttribute("target");
-      anchor.removeAttribute("rel");
+    if (!docCtx || rawHref === null) {
+      applyAnchorHref(anchor, rawHref === null ? null : safeTimelineHref(rawHref));
       continue;
     }
-    if (docCtx) {
-      const resolved = docCtx.resolveLink(rawHref, docCtx.baseDir);
-      if (!resolved) {
-        anchor.removeAttribute("href");
-        anchor.removeAttribute("target");
-        anchor.removeAttribute("rel");
-        continue;
-      }
-      if (resolved.kind === "anchor") {
-        anchor.setAttribute("href", resolved.href);
-        anchor.removeAttribute("target");
-        anchor.removeAttribute("rel");
-        continue;
-      }
-      if (resolved.kind === "external") {
-        anchor.setAttribute("href", resolved.href);
-        if (/^https?:\/\//i.test(resolved.href)) {
-          anchor.setAttribute("target", "_blank");
-          anchor.setAttribute("rel", "noopener noreferrer");
-        } else {
-          anchor.removeAttribute("target");
-          anchor.removeAttribute("rel");
-        }
-        continue;
-      }
-      const { link } = resolved;
-      const { fragment: linkFrag, description } = fileLinkMeta(link);
-      const button = doc.createElement("button");
-      button.setAttribute("type", "button");
-      button.setAttribute("class", "ren-file-link");
-      button.setAttribute("translate", "no");
-      button.setAttribute("data-file-path", link.path);
-      if (link.line) button.setAttribute("data-file-line", String(link.line));
-      if (link.endLine) button.setAttribute("data-file-line-end", String(link.endLine));
-      if (linkFrag) button.setAttribute("data-file-fragment", linkFrag);
-      button.setAttribute("aria-description", description);
-      while (anchor.firstChild) button.append(anchor.firstChild);
-      anchor.replaceWith(button);
+    const resolved = docCtx.resolveLink(rawHref, docCtx.baseDir);
+    if (resolved?.kind !== "file") {
+      applyAnchorHref(anchor, resolved?.href ?? null);
       continue;
     }
-
-    const trimmed = rawHref.trim();
-    if (!trimmed || hasControlChar(trimmed) || !SAFE_LINK_HREF.test(trimmed)) {
-      anchor.removeAttribute("href");
-      anchor.removeAttribute("target");
-      anchor.removeAttribute("rel");
-      continue;
-    }
-    anchor.setAttribute("href", trimmed);
-    if (/^https?:\/\//i.test(trimmed)) {
-      anchor.setAttribute("target", "_blank");
-      anchor.setAttribute("rel", "noopener noreferrer");
-    } else {
-      anchor.removeAttribute("target");
-      anchor.removeAttribute("rel");
-    }
+    const { attrs, description } = fileLinkMeta(resolved.link);
+    const button = doc.createElement("button");
+    button.setAttribute("type", "button");
+    button.setAttribute("class", "ren-file-link");
+    for (const [name, value] of Object.entries(attrs)) button.setAttribute(name, value);
+    button.setAttribute("aria-description", description);
+    while (anchor.firstChild) button.append(anchor.firstChild);
+    anchor.replaceWith(button);
   }
 }
 
@@ -720,6 +702,16 @@ function fallbackPlainBlock(markdown: string): string[] {
   return [escapeAttr(text)];
 }
 
+function lexWithLinks(markdown: string, links: MarkdownLinks, defaults: typeof marked.defaults) {
+  const lexer = new Lexer(defaults);
+  lexer.tokens.links = Object.assign(Object.create(null) as MarkdownLinks, links);
+  const tokens = lexer.lex(markdown);
+  return {
+    meaningful: tokens.filter((t) => t.type !== "space" && t.type !== "def"),
+    links: tokens.links,
+  };
+}
+
 export function extractDocumentMarkdownLinks(markdown: string): MarkdownLinks {
   try {
     return documentMarked.lexer(markdown).links;
@@ -738,14 +730,9 @@ export function renderDocumentMarkdownBlocks(
   activeDocumentCtx = { ...ctx, inHeading: false };
   try {
     return withTrustedRender(getPurify() !== null, () => {
-      const lexer = new Lexer(documentMarked.defaults);
-      lexer.tokens.links = Object.assign(Object.create(null) as MarkdownLinks, docLinks);
-      const tokens = lexer.lex(markdown);
-      const meaningful = tokens.filter((t) => t.type !== "space" && t.type !== "def");
+      const { meaningful, links } = lexWithLinks(markdown, docLinks, documentMarked.defaults);
       if (meaningful.length === 0) return [];
-      const raw = meaningful.map((tok) =>
-        documentMarked.parser(Object.assign([tok], { links: tokens.links })),
-      );
+      const raw = meaningful.map((tok) => documentMarked.parser(Object.assign([tok], { links })));
       return hasHtmlToken(meaningful)
         ? raw.map((html) => sanitizeHtml(html, ctx))
         : sanitizeHtmlBlocks(raw, ctx);
@@ -1017,12 +1004,9 @@ export function renderMarkdownBlocks(markdown: string, options?: RenderMarkdownO
   const sharedLinks = options?.links;
   if (sharedLinks && Object.keys(sharedLinks).length > 0) {
     try {
-      const lexer = new Lexer(marked.defaults);
-      lexer.tokens.links = Object.assign(Object.create(null) as MarkdownLinks, sharedLinks);
-      const tokens = lexer.lex(markdown);
-      const meaningful = tokens.filter((t) => t.type !== "space" && t.type !== "def");
+      const { meaningful, links } = lexWithLinks(markdown, sharedLinks, marked.defaults);
       if (meaningful.length === 0) return [];
-      return renderTokenList(meaningful, tokens.links, remote);
+      return renderTokenList(meaningful, links, remote);
     } catch (err) {
       if (err instanceof RangeError) return fallbackPlainBlock(markdown);
       throw err;

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { marked } from "marked";
 import {
   clearMarkdownCache,
+  extractMarkdownLinks,
   MARKDOWN_CACHE_MAX_BYTES,
   renderMarkdownBlocks,
   renderStreamingMarkdownBlocks,
@@ -137,6 +138,16 @@ describe("markdown rendering & security", () => {
       "See [d] here\n\nMid\n\n[d]: https://example.com",
     );
     expect(refAdded.stableRaw).toBe("");
+    expect(refAdded.blocks[0]).toContain('href="https://example.com"');
+    const links = extractMarkdownLinks("[d]: https://example.com");
+    const seeded = renderMarkdownBlocks("See [d] here\nnext\n\n[new]: https://other.test", {
+      links,
+      streaming: true,
+    });
+    expect(seeded).toHaveLength(1);
+    expect(seeded[0]).toContain('href="https://example.com"');
+    expect(seeded[0]).toContain("<br>");
+    expect(Object.keys(links)).toEqual(["d"]);
     const htmlAdded = renderStreamingMarkdownBlocks(
       renderStreamingMarkdownBlocks(null, "Intro\n\nMid"),
       'Intro\n\nMid\n\n<a href="https://example.com/a">link</a>',

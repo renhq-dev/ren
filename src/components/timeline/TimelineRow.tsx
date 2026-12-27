@@ -60,8 +60,6 @@ import {
 } from "../../lib/usage/turnFailure";
 import { provideContextMenu } from "../ui/ContextMenu";
 import { ThreadLink } from "../ui/ThreadLink";
-import { CodeBlock } from "./CodeBlock";
-import { Markdown } from "../ui/Markdown";
 import { createArrival } from "./MessageCard";
 import { ThreadMessageCard } from "./ThreadMessageCard";
 import {
@@ -73,17 +71,10 @@ import {
   TimelineNotice,
   TimelineSignInCard,
 } from "./TimelineMarkers";
-import {
-  StandaloneImage,
-  StandaloneVideo,
-  UserFileChip,
-  userFileKey,
-  UserImage,
-  UserVideo,
-} from "./TimelineMedia";
+import { UserFileChip, userFileKey, UserImage, UserVideo } from "./TimelineMedia";
 import styles from "./TimelineRow.module.css";
 import { createForkRun, TurnFooter, TurnFooterReserve } from "./TurnFooter";
-import { VisualFrame } from "./VisualFrame";
+import { MessageSegmentView } from "./MessageSegmentView";
 
 const PrTimelineRow = lazy(() => import("./PrWatchRows"));
 
@@ -339,93 +330,18 @@ function AssistantMessageRow(props: MessageRowProps) {
               const isTailStreaming = createMemo(
                 () => Boolean(props.row.streaming) && segIndex() === segments().length - 1,
               );
-              const visual = () => {
-                const seg = s();
-                return seg.kind === "visual" ? seg : null;
-              };
-              const code = () => {
-                const seg = s();
-                return seg.kind === "code" ? seg : null;
-              };
-              const image = () => {
-                const seg = s();
-                return seg.kind === "image" ? seg : null;
-              };
-              const video = () => {
-                const seg = s();
-                return seg.kind === "video" ? seg : null;
-              };
-              const markdown = () => {
-                const seg = s();
-                return seg.kind === "markdown" ? seg : null;
-              };
               return (
-                <Switch>
-                  <Match when={visual()}>
-                    {(seg) => (
-                      <VisualFrame
-                        title={seg().title}
-                        path={seg().path}
-                        hostId={props.row.hostId}
-                        draftThreadId={props.row.draftThreadId ?? null}
-                        readFile={props.row.client?.readFile ?? null}
-                        arrive={live}
-                      />
-                    )}
-                  </Match>
-                  <Match when={code()}>
-                    {(seg) => (
-                      <CodeBlock
-                        lang={seg().lang}
-                        code={seg().code}
-                        arrive={live}
-                        streaming={isTailStreaming()}
-                        hydrating={props.row.hydrating}
-                      />
-                    )}
-                  </Match>
-                  <Match when={image()}>
-                    {(seg) => (
-                      <StandaloneImage
-                        src={seg().src}
-                        alt={seg().alt}
-                        hostId={props.row.hostId}
-                        readFile={props.row.client?.readFile ?? null}
-                        connected={props.row.connected}
-                      />
-                    )}
-                  </Match>
-                  <Match when={video()}>
-                    {(seg) => (
-                      <Show when={!props.row.hostId || !isLocalVideoUrl(seg().src)}>
-                        <StandaloneVideo src={seg().src} caption={seg().caption} arrive={live} />
-                      </Show>
-                    )}
-                  </Match>
-                  <Match when={markdown()}>
-                    {(seg) => (
-                      <Markdown
-                        segment
-                        listCode={(block) => (
-                          <CodeBlock
-                            lang={block.lang}
-                            code={block.code}
-                            arrive={untrack(() => isTailStreaming() && !props.row.hydrating)}
-                            streaming={isTailStreaming()}
-                            hydrating={props.row.hydrating}
-                          />
-                        )}
-                        text={seg().text}
-                        streaming={isTailStreaming()}
-                        liveArrival={live}
-                        hydrating={props.row.hydrating}
-                        hostId={props.row.hostId}
-                        readFile={props.row.client?.readFile ?? null}
-                        connected={props.row.connected}
-                      />
-                    )}
-                  </Match>
-                </Switch>
+                <MessageSegmentView
+                  segment={s()}
+                  hostId={props.row.hostId}
+                  draftThreadId={props.row.draftThreadId}
+                  readFile={props.row.client?.readFile ?? null}
+                  connected={props.row.connected}
+                  peerVideo="omit"
+                  live={live}
+                  streaming={isTailStreaming()}
+                  hydrating={props.row.hydrating}
+                />
               );
             }}
           </Keyed>

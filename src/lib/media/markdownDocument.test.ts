@@ -427,6 +427,52 @@ describe("renderMarkdownDocument", () => {
     expect(firstHtml).toContain('src="/local-image?path=%2FUsers%2Fme%2Fren%2Fdocs%2Fshot.png"');
   });
 
+  it("shares file metadata and resets stale anchor attributes across Markdown and raw HTML", () => {
+    const doc = renderMarkdownDocument(
+      [
+        "## [Guide](../guide.md#L3-L7) [Intro](../guide.md#intro)",
+        '<a href="../guide.md#L3-L7">Guide</a> <a href="../guide.md#intro">Intro</a>',
+        '[Web](https://example.org) <a href="https://example.org" target="old" rel="opener">Web</a>',
+        '<a href="#intro" target="old" rel="opener">Jump</a> <a href="mailto:a@b.test" target="old" rel="opener">Mail</a>',
+        '<a href="/blocked" target="old" rel="opener">Blocked</a> <a target="old" rel="opener">Empty</a>',
+      ].join("\n\n"),
+      { filePath: "/repo/docs/index.md", origin: LOCAL_FILE_ORIGIN },
+    );
+    const root = dom.window.document.createElement("div");
+    root.innerHTML = doc.segments.flatMap((s) => (s.kind === "markdown" ? s.blocks : [])).join("");
+    expect(root.querySelector("h2")?.dataset.mdHeading).toBe("guide-intro");
+    const range = ["/repo/guide.md", "3", "7", undefined, "no", "/repo/guide.md:3–7"];
+    const fragment = [
+      "/repo/guide.md",
+      undefined,
+      undefined,
+      "intro",
+      "no",
+      "/repo/guide.md#intro",
+    ];
+    const buttons = [...root.querySelectorAll("button")];
+    expect(
+      buttons.map((button) => [
+        button.dataset.filePath,
+        button.dataset.fileLine,
+        button.dataset.fileLineEnd,
+        button.dataset.fileFragment,
+        button.getAttribute("translate"),
+        button.getAttribute("aria-description"),
+      ]),
+    ).toEqual([range, fragment, range, fragment]);
+    expect(
+      [...root.querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.target, a.rel]),
+    ).toEqual([
+      ["https://example.org", "_blank", "noopener noreferrer"],
+      ["https://example.org", "_blank", "noopener noreferrer"],
+      ["#intro", "", ""],
+      ["mailto:a@b.test", "", ""],
+      [null, "", ""],
+      [null, "", ""],
+    ]);
+  });
+
   it("enforces host policy on raw HTML images, inputs, styles, host/context markers, media tags, links, and ids", () => {
     const rawHtml = [
       '<img src="/local-image?path=%2Ftmp%2Fsecret.png" srcset="/local-image?path=%2Ftmp%2Fa.png 2x">',

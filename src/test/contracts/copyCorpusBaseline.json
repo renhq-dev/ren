@@ -1119,8 +1119,8 @@
     },
     "src/lib/timeline/markdown.ts": {
       "literal": 8,
-      "return:template": 26,
-      "template": 6,
+      "return:template": 23,
+      "template": 4,
       "var:description:template": 2
     },
     "src/lib/timeline/searchHighlight.ts": {

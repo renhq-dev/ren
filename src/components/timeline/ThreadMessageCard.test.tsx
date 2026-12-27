@@ -1,4 +1,5 @@
 import type { RenAgent } from "@ren/client";
+import { marked } from "marked";
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -264,6 +265,15 @@ describe("thread message body origin", () => {
     },
   );
 
+  it("opens a peer video on the sender's host from another remote timeline", () => {
+    const { body, openFilePreview } = mount("gpu", "ci");
+    body.querySelector<HTMLButtonElement>('[data-file-path="/tmp/work/clip.mp4"]')!.click();
+    expect(openFilePreview.mock.calls[0]?.[0]).toMatchObject({
+      path: "/tmp/work/clip.mp4",
+      origin: { kind: "remote", hostId: "ci" },
+    });
+  });
+
   it("waits for primary identity without inheriting the surrounding timeline", () => {
     const { body, receiver, readFile, setPrimaryId } = mount("", "gpu", null);
     expect(body.textContent).toContain("notes.txt");
@@ -305,7 +315,8 @@ describe("thread message markdown and code blocks", () => {
     expect(document.querySelector("[class*='proseCompact']")).not.toBeNull();
   });
 
-  it("falls back to host-aware file links (preserving # and ? in filenames) instead of dropping local video links on a remote host", () => {
+  it("renders peer video paths and captions literally without lexing a Markdown link", () => {
+    const lexer = vi.spyOn(marked, "lexer");
     const item = toTimelineItem(
       makeToolCall("m4", {
         name: "agent_message",
@@ -316,7 +327,11 @@ describe("thread message markdown and code blocks", () => {
           text: [
             "[Recording](file:///example/clip.mp4)",
             "[Take](file:///example/clip%231.mp4)",
-            "[Final](file:///example/clip%3F.mp4)",
+            "[**Final** <em>cut</em>](file:///example/clip%3F.mp4)",
+            "[](file:///example/take%20%281%29%2523.mp4)",
+            "[Invalid](file:///example/bad%00name.mp4)",
+            "[Share](file:////server/share.mp4)",
+            "[External](https://example.org/movie.mp4)",
           ].join("\n\n"),
         },
       }),
@@ -331,13 +346,21 @@ describe("thread message markdown and code blocks", () => {
     const toggle = document.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
     toggle.click();
 
-    expect(document.querySelector("video")).toBeNull();
+    expect(lexer).not.toHaveBeenCalled();
+    expect([...document.querySelectorAll("video")].map((video) => video.src)).toEqual([
+      "https://example.org/movie.mp4",
+    ]);
     const links = [...document.querySelectorAll<HTMLButtonElement>("button.ren-file-link")];
     expect(links.map((el) => [el.textContent, el.dataset.filePath])).toEqual([
       ["Recording", "/example/clip.mp4"],
       ["Take", "/example/clip#1.mp4"],
-      ["Final", "/example/clip?.mp4"],
+      ["**Final** <em>cut</em>", "/example/clip?.mp4"],
+      ["take (1)%23.mp4", "/example/take (1)%23.mp4"],
     ]);
+    for (const link of links) {
+      expect(link.getAttribute("aria-description")).toBe(link.dataset.filePath);
+      expect(link.getAttribute("translate")).toBe("no");
+    }
   });
 });
 

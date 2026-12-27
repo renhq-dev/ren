@@ -535,88 +535,79 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     const { threadId } = session;
     setOlderPage({ kind: "loading" });
     pagedOlder = true;
+    const wanted = () => isWanted() && session.isCurrent();
+    const prepend = async (
+      chunk: TimelineItem[],
+      isCurrent: () => boolean,
+      updateSource: (next: TimelineItem[]) => void,
+    ) => {
+      try {
+        await view.measure(chunk, threadId);
+      } catch (err) {
+        if (isCurrent()) setOlderPage({ kind: "error", message: errorText(err) });
+        return false;
+      }
+      if (!isCurrent()) return false;
+      view.holdOffset(() =>
+        commitItems(session, (prev) => {
+          const safeChunk = stripReplacedTimelineKeys(
+            pruneRetiredTimelineItems(chunk, pendingRetirements),
+            prev,
+          );
+          const next = reconcileTimelineItems(prev, [...safeChunk, ...prev]);
+          expandedOlder = true;
+          updateSource(next);
+          syncOlderAvailability();
+          return next;
+        }),
+      );
+      return true;
+    };
+
     try {
       if (bufferedOlder.length > 0) {
         const beforeBuffer = bufferedOlder;
         const { remaining, chunk, reachedUntil } = peelBufferedOlder(beforeBuffer, untilSeq);
-        try {
-          await view.measure(chunk, threadId);
-        } catch (err) {
-          if (isWanted() && session.isCurrent() && bufferedOlder === beforeBuffer) {
-            setOlderPage({ kind: "error", message: errorText(err) });
-          }
-          return;
-        }
-        if (!isWanted() || !session.isCurrent() || bufferedOlder !== beforeBuffer) {
-          return;
-        }
-        view.holdOffset(() =>
-          batch(() => {
+        const inserted = await prepend(
+          chunk,
+          () => wanted() && bufferedOlder === beforeBuffer,
+          () => {
             bufferedOlder = remaining;
-            expandedOlder = true;
-            syncOlderAvailability();
-            commitItems(session, (prev) => {
-              const safeChunk = stripReplacedTimelineKeys(chunk, prev);
-              return reconcileTimelineItems(prev, [...safeChunk, ...prev]);
-            });
-          }),
+          },
         );
-        if (reachedUntil) return;
+        if (!inserted || reachedUntil) return;
       }
 
       const client = options.client();
       const cursor = olderCursor;
-      if (!client || !cursor || !isWanted() || !session.isCurrent()) return;
+      if (!client || !cursor || !wanted()) return;
       const handle = client.agents.ref(threadId);
+      const isCurrent = () => wanted() && sameTimelineCursor(olderCursor, cursor);
       try {
         const page = await fetchTimelineMessagePage((opts) => handle.timeline.refetch(opts), {
           direction: "before",
           cursor,
           untilSeq,
-          shouldContinue: () =>
-            isWanted() && session.isCurrent() && sameTimelineCursor(olderCursor, cursor),
+          shouldContinue: isCurrent,
         });
-        if (
-          page.aborted ||
-          !isWanted() ||
-          !session.isCurrent() ||
-          !sameTimelineCursor(olderCursor, cursor)
-        ) {
-          return;
-        }
-        const peeled = page.items.length > 0 ? peelBufferedOlder(page.items, untilSeq) : null;
-        if (peeled) {
-          await view.measure(peeled.chunk, threadId);
-          if (!isWanted() || !session.isCurrent() || !sameTimelineCursor(olderCursor, cursor)) {
-            return;
-          }
-        }
-        if ((page.staleCursor || page.reset) && page.items.length === 0) {
+        if (page.aborted || !isCurrent()) return;
+        const advanceCursor = () => {
+          olderCursor = page.startCursor;
+          hasNetworkOlder = Boolean(page.hasOlder && olderCursor);
+        };
+        if (page.items.length > 0) {
+          const { chunk, remaining } = peelBufferedOlder(page.items, untilSeq);
+          await prepend(chunk, isCurrent, (next) => {
+            advanceCursor();
+            bufferedOlder = stripReplacedTimelineKeys(
+              pruneRetiredTimelineItems(remaining, pendingRetirements),
+              next,
+            );
+          });
+        } else if (page.staleCursor || page.reset) {
           void activeRefetch?.();
-          return;
-        }
-        olderCursor = page.startCursor;
-        hasNetworkOlder = Boolean(page.hasOlder && olderCursor);
-        if (peeled) {
-          view.holdOffset(() =>
-            batch(() => {
-              expandedOlder = true;
-              commitItems(session, (prev) => {
-                const safeChunk = stripReplacedTimelineKeys(
-                  pruneRetiredTimelineItems(peeled.chunk, pendingRetirements),
-                  prev,
-                );
-                const next = reconcileTimelineItems(prev, [...safeChunk, ...prev]);
-                bufferedOlder = stripReplacedTimelineKeys(
-                  pruneRetiredTimelineItems(peeled.remaining, pendingRetirements),
-                  next,
-                );
-                syncOlderAvailability();
-                return next;
-              });
-            }),
-          );
         } else {
+          advanceCursor();
           syncOlderAvailability();
           cacheTimeline(
             threadId,
@@ -630,9 +621,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
           );
         }
       } catch (err) {
-        if (isWanted() && session.isCurrent() && sameTimelineCursor(olderCursor, cursor)) {
-          setOlderPage({ kind: "error", message: errorText(err) });
-        }
+        if (isCurrent()) setOlderPage({ kind: "error", message: errorText(err) });
       }
     } finally {
       if (session.isCurrent()) {
