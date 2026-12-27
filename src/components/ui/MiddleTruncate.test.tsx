@@ -86,7 +86,7 @@ describe("splitMiddleText", () => {
 describe("MiddleTruncate", () => {
   it("fits complete graphemes around the ellipsis and preserves the filename tail", () => {
     const fit = (text: string, budget: number) =>
-      fitMiddleText(text, budget, (start, end) => end - start);
+      fitMiddleText(splitMiddleText(text), budget, (_, start, end) => end - start);
     expect(fit("seq-0003-shell-curl-logs_fan.txt", 25)).toEqual({
       start: "seq-0003-shell-cu",
       end: "_fan.txt",

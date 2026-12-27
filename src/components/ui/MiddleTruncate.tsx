@@ -82,17 +82,17 @@ export function splitMiddleText(text: string): { start: string; end: string } {
 }
 
 export function fitMiddleText(
-  text: string,
+  parts: ReturnType<typeof splitMiddleText>,
   budget: number,
-  measure: (start: number, end: number) => number,
+  measure: (part: "start" | "end", from: number, to: number) => number,
 ) {
-  const parts = splitMiddleText(text);
+  const length = parts.end.length;
   let tail = parts.end;
   for (const grapheme of splitGraphemes(tail)) {
-    if (measure(text.length - tail.length, text.length) <= budget) break;
+    if (measure("end", length - tail.length, length) <= budget) break;
     tail = tail.slice(grapheme.length);
   }
-  const remaining = budget - measure(text.length - tail.length, text.length);
+  const remaining = budget - measure("end", length - tail.length, length);
   const ends = [0];
   let offset = 0;
   for (const grapheme of splitGraphemes(parts.start)) {
@@ -103,10 +103,10 @@ export function fitMiddleText(
   let high = ends.length - 1;
   while (low < high) {
     const mid = Math.ceil((low + high) / 2);
-    if (measure(0, ends[mid] ?? 0) <= remaining) low = mid;
+    if (measure("start", 0, ends[mid] ?? 0) <= remaining) low = mid;
     else high = mid - 1;
   }
-  return { start: text.slice(0, ends[low]).trimEnd(), end: tail.trimStart() };
+  return { start: parts.start.slice(0, ends[low]).trimEnd(), end: tail.trimStart() };
 }
 
 export interface MiddleTruncateProps extends Omit<
@@ -120,34 +120,40 @@ export interface MiddleTruncateProps extends Omit<
 
 export function MiddleTruncate(props: MiddleTruncateProps) {
   const [local, rest] = splitProps(props, ["text", "tooltip", "class"]);
-  const text = createMemo(() => local.text.replace(/\r\n|\r|\n/g, " "));
+  const parts = createMemo(() => splitMiddleText(local.text.replace(/\r\n|\r|\n/g, " ")));
   const [label, setLabel] = createSignal<ReturnType<typeof fitMiddleText>>();
   let root!: HTMLSpanElement;
-  let full!: HTMLSpanElement;
+  let start!: HTMLSpanElement;
+  let end!: HTMLSpanElement;
   let display!: HTMLSpanElement;
 
   createEffect(() => {
-    const value = text();
+    const value = parts();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
-      const width = root.getBoundingClientRect().width;
-      const node = full.firstChild;
-      if (!width || !node || full.getBoundingClientRect().width <= width) {
+      if (!root.clientWidth || start.scrollWidth <= start.clientWidth + 1) {
         setLabel(undefined);
         return;
       }
       const range = document.createRange();
-      const budget = width - display.getBoundingClientRect().width;
+      const budget =
+        root.getBoundingClientRect().right -
+        start.getBoundingClientRect().left -
+        display.getBoundingClientRect().width;
       setLabel(
-        fitMiddleText(value, budget, (start, end) => {
-          range.setStart(node, start);
-          range.setEnd(node, end);
+        fitMiddleText(value, budget, (part, from, to) => {
+          if (from === to) return 0;
+          const node = (part === "end" ? end : start).firstChild;
+          if (!node) return 0;
+          range.setStart(node, from);
+          range.setEnd(node, to);
           return range.getBoundingClientRect().width;
         }),
       );
     });
     observer.observe(root);
-    observer.observe(full);
+    observer.observe(start);
+    observer.observe(end);
     onCleanup(() => observer.disconnect());
   });
 
@@ -164,11 +170,19 @@ export function MiddleTruncate(props: MiddleTruncateProps) {
     >
       <span
         ref={(el) => {
-          full = el;
+          start = el;
         }}
-        class={styles.full}
+        class={styles.start}
       >
-        {text()}
+        {parts().start}
+      </span>
+      <span
+        ref={(el) => {
+          end = el;
+        }}
+        class={styles.end}
+      >
+        {parts().end}
       </span>
       <span
         ref={(el) => {

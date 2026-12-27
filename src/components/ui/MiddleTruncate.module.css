@@ -12,17 +12,24 @@
     white-space: pre;
   }
 
-  .full {
-    flex: none;
+  .start {
+    min-width: 0;
+    overflow: hidden;
+    white-space: pre;
   }
 
-  .full:has(+ [data-start]) {
+  .end {
+    flex: none;
+    white-space: pre;
+  }
+
+  .root:has(> [data-start]) > :is(.start, .end) {
     color: transparent;
     -webkit-text-fill-color: transparent;
     forced-color-adjust: none;
   }
 
-  [data-selectable="true"] .full:has(+ [data-start]) {
+  .root[data-selectable="true"]:has(> [data-start]) {
     -webkit-user-select: all;
     user-select: all;
   }
@@ -30,8 +37,12 @@
   .display {
     --ellipsis: "…";
     position: absolute;
-    inset: 0 auto auto 0;
+    white-space: pre;
     pointer-events: none;
+  }
+
+  .display:not([data-start]) {
+    inset-inline-end: 0;
   }
 
   .display::before {
