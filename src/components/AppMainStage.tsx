@@ -27,6 +27,7 @@ import {
   focusFirstAvailable,
 } from "../lib/interaction/focusHandoff";
 import { createKeyedSignal } from "../lib/interaction/reactive";
+import { Keyed } from "../lib/keyed";
 import { createPresence, PRESENCE_EXIT_MS } from "../lib/motion/presence";
 import { chromeDragRegion } from "../lib/platform/platform";
 import { bindWheelPassthrough } from "../lib/platform/wheelPassthrough";
@@ -195,58 +196,39 @@ export function AppMainStage(props: AppMainStageProps) {
     return bar.title || ((bar.start || bar.end) && app.layout.widthBesideLeftSidebar() < 820);
   });
 
-  const connIsError = createMemo(() => app.daemon.connState() === "error");
-  const reconnectAction = createMemo(() => app.notices.reconnectAction());
-  const hasConnectionAction = createMemo(() => connIsError() || reconnectAction() !== "none");
-  const retryConnection = () => {
-    if (!connIsError()) app.notices.noteReconnectRetry();
-    void app.daemon.connect();
-  };
-  const reloadPage = () => {
-    window.location.reload();
-  };
-
+  const { connection } = app.notices;
   const inlineNotice = createInlineNotice({
     isMobile: () => app.layout.isMobile(),
     hasBarTitle: () => app.topBar()?.title ?? false,
     hasReturn: () => app.presentedReturnTarget() !== null,
-    connState: () => app.daemon.connState(),
-    hasConnectionAction,
-    connection: app.notices.connection,
+    connection: connection.value,
     offline: app.notices.offline,
     offlineConnecting: () => app.composerScope().offlineConnecting(),
   });
   const connectionNotice = (inline: boolean) => (
-    <FloatingNotice
-      inline={inline}
-      danger={connIsError()}
-      busy={!connIsError()}
-      state={app.notices.connection.visible() ? "open" : "closed"}
-      animated={app.notices.connection.animated()}
-      inert={app.notices.connection.exiting()}
-      action={
-        <Switch>
-          <Match when={connIsError()}>
-            <NoticeAction danger onClick={retryConnection}>
-              {t("chrome.notice.retry")}
-            </NoticeAction>
-          </Match>
-          <Match when={reconnectAction() === "retry"}>
-            <NoticeAction onClick={retryConnection}>{t("chrome.notice.retry")}</NoticeAction>
-          </Match>
-          <Match when={reconnectAction() === "reload"}>
-            <>
-              <NoticeAction onClick={retryConnection}>{t("chrome.notice.retry")}</NoticeAction>
-              <NoticeAction onClick={reloadPage}>{t("chrome.notice.reload")}</NoticeAction>
-            </>
-          </Match>
-        </Switch>
-      }
-    >
-      {connIsError()
-        ? app.daemon.error() || t("chrome.notice.disconnected")
-        : t("chrome.notice.reconnecting")}
-    </FloatingNotice>
+    <Show when={connection.value()}>
+      {(notice) => (
+        <FloatingNotice
+          inline={inline}
+          danger={notice().danger}
+          busy={notice().busy}
+          state={connection.visible() ? "open" : "closed"}
+          animated={connection.animated()}
+          inert={connection.exiting()}
+          action={
+            <Keyed each={notice().actions} by={(action) => action.id}>
+              {(action) => (
+                <NoticeAction danger={action().danger} onClick={() => action().run()}>
+                  {action().label}
+                </NoticeAction>
+              )}
+            </Keyed>
+          }
+        >
+          {notice().message}
+        </FloatingNotice>
+      )}
+    </Show>
   );
   const offlineNotice = (inline: boolean) => (
     <FloatingNotice
@@ -393,7 +375,7 @@ export function AppMainStage(props: AppMainStageProps) {
                 onWheelForward={forwardTimelineWheel()}
               />
 
-              <Show when={app.notices.connection.mounted() && inlineNotice() !== "connection"}>
+              <Show when={connection.value() && inlineNotice() !== "connection"}>
                 <div class={styles.connOverlay}>{connectionNotice(false)}</div>
               </Show>
 

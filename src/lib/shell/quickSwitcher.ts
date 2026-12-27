@@ -272,87 +272,72 @@ function describeThread(
   };
 }
 
-function buildThreadItems(
-  nodes: readonly SidebarNode[],
-  folderName: string | null,
-  parentTitle: string | null,
-  rootThreadId: string | null,
-  translator: Translator,
-  hostLabelFor?: (key: string) => string | null,
-): QuickSwitcherThreadItem[] {
-  return nodes.flatMap((node) => {
+function buildThreadItems(input: QuickSwitcherInput, translator: Translator) {
+  const { pinned, inbox, folders } = input.sections;
+  const folderNames = new Map(folders.map(({ folder }) => [folder.id, folder.name]));
+  const threads: QuickSwitcherThreadItem[] = [];
+  const harness: QuickSwitcherHarnessSubagentItem[] = [];
+  const subagentKeyword = translator.t("switcher.keyword.subagent");
+
+  const visit = (
+    node: SidebarNode,
+    folderName: string | null,
+    parentTitle: string | null = null,
+    rootThreadId = node.thread.id,
+  ) => {
     const { thread } = node;
     const title = threadDisplayName(thread);
-    const hostLabel = hostLabelFor?.(thread.id) ?? null;
+    const hostLabel = input.hostLabelFor?.(thread.id);
     const described = describeThread(node, folderName, parentTitle, translator);
-    const owningRootId = rootThreadId ?? thread.id;
-    return [
-      {
-        kind: "thread" as const,
-        key: `thread:${thread.id}`,
-        title,
-        detail: described.detail,
-        keywords: hostLabel ? [...described.keywords, hostLabel] : described.keywords,
-        threadId: thread.id,
-        rootThreadId: owningRootId,
-        shortId: null,
-        parentTitle,
-        branch: described.branch,
-        locationLabel: described.locationLabel,
-        status: node.effectiveStatus,
-        model: thread.model ?? null,
-        harness: thread.provider,
-        latestActivityAt: node.latestActivityAt,
-        ...(hostLabel ? { hostLabel } : {}),
-      },
-      ...buildThreadItems(node.children, folderName, title, owningRootId, translator, hostLabelFor),
-    ];
-  });
-}
-
-function buildHarnessSubagentItems(
-  nodes: readonly SidebarNode[],
-  rootThreadId: string | null,
-  translator: Translator,
-  harnessSubagentsFor?: (threadId: string) => readonly HarnessSubagentInfo[],
-  hostLabelFor?: (key: string) => string | null,
-): QuickSwitcherHarnessSubagentItem[] {
-  if (!harnessSubagentsFor) return [];
-  const subagentKeyword = translator.t("switcher.keyword.subagent");
-  return nodes.flatMap((node) => {
-    const { thread } = node;
-    const owningRootId = rootThreadId ?? thread.id;
-    const ownerTitle = threadDisplayName(thread);
-    const hostLabel = hostLabelFor?.(thread.id) ?? null;
-    const subs = sortHarnessSubagents(harnessSubagentsFor(thread.id));
-    const ownItems: QuickSwitcherHarnessSubagentItem[] = subs.map((sub) => ({
-      kind: "harnessSubagent",
-      key: `harness:${thread.id}:${sub.id}`,
-      title: sub.title,
-      detail: translator.t("switcher.item.inThread", { thread: ownerTitle }),
-      keywords: mergeKeywords(
-        [ownerTitle, sub.subtitle, sub.status, hostLabel, subagentKeyword],
-        SUBAGENT_ENGLISH_ALIASES,
-      ),
-      parentThreadId: thread.id,
-      rootThreadId: owningRootId,
-      subagentId: sub.id,
+    threads.push({
+      kind: "thread",
+      key: `thread:${thread.id}`,
+      title,
+      ...described,
+      keywords: hostLabel ? [...described.keywords, hostLabel] : described.keywords,
+      threadId: thread.id,
+      rootThreadId,
       shortId: null,
-      status: sub.status,
-      createdAt: sub.createdAt,
+      parentTitle,
+      status: node.effectiveStatus,
+      model: thread.model ?? null,
+      harness: thread.provider,
+      latestActivityAt: node.latestActivityAt,
       ...(hostLabel ? { hostLabel } : {}),
-    }));
-    return [
-      ...ownItems,
-      ...buildHarnessSubagentItems(
-        node.children,
-        owningRootId,
-        translator,
-        harnessSubagentsFor,
-        hostLabelFor,
-      ),
-    ];
-  });
+    });
+    if (input.harnessSubagentsFor) {
+      for (const sub of sortHarnessSubagents(input.harnessSubagentsFor(thread.id))) {
+        harness.push({
+          kind: "harnessSubagent",
+          key: `harness:${thread.id}:${sub.id}`,
+          title: sub.title,
+          detail: translator.t("switcher.item.inThread", { thread: title }),
+          keywords: mergeKeywords(
+            [title, sub.subtitle, sub.status, hostLabel, subagentKeyword],
+            SUBAGENT_ENGLISH_ALIASES,
+          ),
+          parentThreadId: thread.id,
+          rootThreadId,
+          subagentId: sub.id,
+          shortId: null,
+          status: sub.status,
+          createdAt: sub.createdAt,
+          ...(hostLabel ? { hostLabel } : {}),
+        });
+      }
+    }
+    for (const child of node.children) visit(child, folderName, title, rootThreadId);
+  };
+
+  for (const node of pinned) {
+    const folderId = input.threadFolders[node.thread.id];
+    visit(node, folderId === undefined ? null : (folderNames.get(folderId) ?? null));
+  }
+  for (const node of inbox) visit(node, null);
+  for (const { nodes, folder } of folders) {
+    for (const node of nodes) visit(node, folder.name);
+  }
+  return { threads, harness };
 }
 
 function buildProjectItems(
@@ -521,68 +506,35 @@ function buildActionItems(
     });
 }
 
-function disambiguateThreads(items: QuickSwitcherThreadItem[]): QuickSwitcherThreadItem[] {
-  const colliding = findCollidingIds(
-    items,
-    (item) => item.threadId,
-    (item) => `${item.title}\n${item.detail ?? ""}\n${item.hostLabel ?? ""}`,
-  );
-  if (colliding.size === 0) return items;
-  const shortIds = computeUniqueShortIds(items.map((item) => item.threadId));
-  return items.map((item) => {
-    const shortId = colliding.has(item.threadId) ? (shortIds.get(item.threadId) ?? null) : null;
-    return shortId ? { ...item, shortId, keywords: [...item.keywords, shortId] } : item;
-  });
+function shortIdsByKey<T extends ItemBase>(items: readonly T[], idOf: (item: T) => string) {
+  const ids = computeUniqueShortIds(items.map(idOf));
+  return new Map(items.map((item) => [item.key, ids.get(idOf(item)) ?? idOf(item)]));
 }
 
-function disambiguateHarnessSubagents(
-  items: QuickSwitcherHarnessSubagentItem[],
-): QuickSwitcherHarnessSubagentItem[] {
+function disambiguate<T extends QuickSwitcherThreadItem | QuickSwitcherHarnessSubagentItem>(
+  items: T[],
+  idOf: (item: T) => string,
+): T[] {
   const colliding = findCollidingIds(
     items,
     (item) => item.key,
     (item) => `${item.title}\n${item.detail ?? ""}\n${item.hostLabel ?? ""}`,
   );
   if (colliding.size === 0) return items;
-  const shortIds = computeUniqueShortIds(items.map((item) => item.subagentId));
+  const shortIds = computeUniqueShortIds(items.map(idOf));
   return items.map((item) => {
-    const shortId = colliding.has(item.key) ? (shortIds.get(item.subagentId) ?? null) : null;
+    const shortId = colliding.has(item.key) && shortIds.get(idOf(item));
     return shortId ? { ...item, shortId, keywords: [...item.keywords, shortId] } : item;
   });
 }
 
 export function buildQuickSwitcherItems(input: QuickSwitcherInput): QuickSwitcherItem[] {
   const translator = input.translator ?? i18n();
-  const { pinned, inbox, folders } = input.sections;
-  const folderNames = new Map(folders.map(({ folder }) => [folder.id, folder.name]));
+  const { folders } = input.sections;
+  const { threads, harness } = buildThreadItems(input, translator);
   return [
-    ...disambiguateThreads([
-      ...pinned.flatMap((node) => {
-        const folderId = input.threadFolders[node.thread.id];
-        const folderName = folderId !== undefined ? (folderNames.get(folderId) ?? null) : null;
-        return buildThreadItems([node], folderName, null, null, translator, input.hostLabelFor);
-      }),
-      ...buildThreadItems(inbox, null, null, null, translator, input.hostLabelFor),
-      ...folders.flatMap((group) =>
-        buildThreadItems(
-          group.nodes,
-          group.folder.name,
-          null,
-          null,
-          translator,
-          input.hostLabelFor,
-        ),
-      ),
-    ]),
-    ...disambiguateHarnessSubagents(
-      buildHarnessSubagentItems(
-        [...pinned, ...inbox, ...folders.flatMap((group) => group.nodes)],
-        null,
-        translator,
-        input.harnessSubagentsFor,
-        input.hostLabelFor,
-      ),
-    ),
+    ...disambiguate(threads, (item) => item.threadId),
+    ...disambiguate(harness, (item) => item.subagentId),
     ...folders.map(({ folder, nodes }) => ({
       kind: "folder" as const,
       key: `folder:${folder.id}`,
@@ -865,35 +817,33 @@ function resolveThreadCompactDetails(
   resolved = refine(resolved, (item) => item.detail || null);
 
   const finalCounts = count(resolved);
-  const shortIds = computeUniqueShortIds(items.map((item) => item.threadId));
+  const fallbackByKey = shortIdsByKey(items, (item) => item.threadId);
   const raw = new Map<string, string>();
   for (const item of items) {
     const val = resolved.get(item.key);
     const unique = val && (finalCounts.get(val.trim().toLowerCase()) ?? 0) === 1;
-    const chosen = unique ? val : (shortIds.get(item.threadId) ?? val);
+    const chosen = unique ? val : (fallbackByKey.get(item.key) ?? val);
     if (chosen) raw.set(item.key, chosen);
-  }
-  const fallbackByKey = new Map<string, string>();
-  for (const item of items) {
-    const id = shortIds.get(item.threadId);
-    if (id) fallbackByKey.set(item.key, id);
   }
   return compactSharedPrefixes(raw, fallbackByKey);
 }
 
-function resolveGenericCompactDetails(items: readonly QuickSwitcherItem[]): Map<string, string> {
+function resolveGenericCompactDetails(
+  items: readonly QuickSwitcherItem[],
+  kind: QuickSwitcherItem["kind"],
+): Map<string, string> {
   const counts = new Map<string, number>();
   for (const item of items) {
     if (!item.detail) continue;
     const norm = item.detail.trim().toLowerCase();
     counts.set(norm, (counts.get(norm) ?? 0) + 1);
   }
-  const terminalIds = items.every((item) => item.kind === "terminal")
-    ? computeUniqueShortIds(items.map((item) => item.terminalId))
-    : null;
-  const harnessIds = items.every((item) => item.kind === "harnessSubagent")
-    ? computeUniqueShortIds(items.map((item) => item.subagentId))
-    : null;
+  const fallbackByKey =
+    kind === "terminal"
+      ? shortIdsByKey(items as QuickSwitcherTerminalItem[], (item) => item.terminalId)
+      : kind === "harnessSubagent"
+        ? shortIdsByKey(items as QuickSwitcherHarnessSubagentItem[], (item) => item.subagentId)
+        : undefined;
   const raw = new Map<string, string>();
   for (const item of items) {
     const detail = item.detail?.trim() || null;
@@ -901,27 +851,9 @@ function resolveGenericCompactDetails(items: readonly QuickSwitcherItem[]): Map<
       raw.set(item.key, item.shortId);
     } else if (detail && (counts.get(detail.toLowerCase()) ?? 0) === 1) {
       raw.set(item.key, detail);
-    } else if (terminalIds && item.kind === "terminal") {
-      const id = terminalIds.get(item.terminalId);
+    } else {
+      const id = fallbackByKey?.get(item.key);
       if (id) raw.set(item.key, id);
-    } else if (harnessIds && item.kind === "harnessSubagent") {
-      const id = harnessIds.get(item.subagentId);
-      if (id) raw.set(item.key, id);
-    }
-  }
-  const fallbackByKey = new Map<string, string>();
-  if (terminalIds) {
-    for (const item of items) {
-      if (item.kind !== "terminal") continue;
-      const id = terminalIds.get(item.terminalId);
-      if (id) fallbackByKey.set(item.key, id);
-    }
-  }
-  if (harnessIds) {
-    for (const item of items) {
-      if (item.kind !== "harnessSubagent") continue;
-      const id = harnessIds.get(item.subagentId);
-      if (id) fallbackByKey.set(item.key, id);
     }
   }
   return compactSharedPrefixes(raw, fallbackByKey);
@@ -941,7 +873,7 @@ export function disambiguateVisibleForPhone(groups: QuickSwitcherGroup[]): Quick
     const resolved =
       first.kind === "thread"
         ? resolveThreadCompactDetails(bucket as QuickSwitcherThreadItem[])
-        : resolveGenericCompactDetails(bucket);
+        : resolveGenericCompactDetails(bucket, first.kind);
     for (const [key, value] of resolved) compactByKey.set(key, value);
   }
   if (compactByKey.size === 0) return groups;

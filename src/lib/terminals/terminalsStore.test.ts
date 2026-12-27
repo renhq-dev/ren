@@ -406,6 +406,49 @@ describe("createTerminalsStore", () => {
     expect(store.activeId()).toBeNull();
   });
 
+  it("remembers synchronous selection before effects flush and resolves delayed targets by ID", () => {
+    const { store, snapshot, update } = setup();
+    store.open("b");
+    expect(store.activeId()).toBeNull();
+    snapshot([local("a"), local("b"), local("c")]);
+    store.close();
+    store.open();
+    expect(store.activeId()).toBe("b");
+
+    batch(() => {
+      store.select("c");
+      store.close();
+      store.open();
+    });
+    expect(store.activeId()).toBe("c");
+    const changes: (string | null)[] = [];
+    createRoot((dispose) => {
+      createRenderEffect(() => {
+        changes.push(store.activeId());
+      });
+      update([local("a"), local("b"), { ...local("c"), title: "build" }]);
+      expect(store.active()?.title).toBe("build");
+      expect(changes).toEqual(["c"]);
+      dispose();
+    });
+  });
+
+  it("keeps a closed session's neighbor but forgets the killed ID even if it returns", async () => {
+    const { store, snapshot, setThreadId } = setup();
+    snapshot([local("a"), local("b"), local("c")]);
+    store.open("a");
+    store.select("c");
+    store.close();
+    await store.stop("c");
+    store.open();
+    expect(store.activeId()).toBe("b");
+    store.close();
+    snapshot([local("a"), local("c")]);
+    setThreadId("other");
+    store.open();
+    expect(store.activeId()).toBe("a");
+  });
+
   it("picks local MRU, then lastActiveId, then any terminal, and re-resolves after reconnect", () => {
     const { store, snapshot, setScope, setThreadId, setConnState } = setup();
     const first = terminal("first", { cwd: "/home/me/acme" });
@@ -556,6 +599,8 @@ describe("createTerminalsStore", () => {
   it("isolates runInTerminal and openDedicatedFailure from unrelated local terminals", async () => {
     const { api, store, snapshot } = setup();
     snapshot([local("existing")]);
+    store.open("existing");
+    store.close();
     let respond!: (value: { terminal: TerminalInfo | null; error: string | null }) => void;
     api.createTerminal.mockReturnValueOnce(new Promise((resolve) => (respond = resolve)));
     store.runInTerminal(SCOPE, "claude auth login", "Sign in");
@@ -575,6 +620,9 @@ describe("createTerminalsStore", () => {
     store.close();
     store.openDedicatedFailure("No dir");
     expect([store.isOpen(), store.active(), store.error()]).toEqual([true, null, "No dir"]);
+    store.close();
+    store.open();
+    expect(store.activeId()).toBe("existing");
   });
 
   it("quick-creates in the thread's directory whatever is selected, and in Home without a thread", () => {

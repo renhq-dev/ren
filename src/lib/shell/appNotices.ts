@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import type { DaemonConnState } from "../daemon/daemon";
 import { probeUnreachable } from "../daemon/reachability";
+import { t } from "../i18n/runtime";
 import { createPresence, createPresenceValue, type PresenceState } from "../motion/presence";
 import { createDelayedPending, RECONNECT_NOTICE_DELAY_MS } from "../pending";
 
@@ -8,11 +9,14 @@ export const RECONNECT_RETRY_DELAY_MS = 8_000;
 export const RECONNECT_RELOAD_DELAY_MS = 20_000;
 export const RECONNECT_RETRY_RELOAD_DELAY_MS = 4_000;
 
-export type ReconnectAction = "none" | "retry" | "reload";
+type ReconnectAction = "none" | "retry" | "reload";
 
 interface AppNoticesOptions {
   hasBooted: () => boolean;
   connState: () => DaemonConnState;
+  error: () => string | null;
+  connect: () => void;
+  reload: () => void;
   offlineNotice: () => string | null;
   timelineNotice: () => boolean;
   actionFailure: () => string | null;
@@ -25,10 +29,6 @@ export function createAppNotices(options: AppNoticesOptions) {
     () => connState() === "reconnecting",
     RECONNECT_NOTICE_DELAY_MS,
   );
-  const wantsConnection = () => hasBooted() && (reconnecting() || connState() === "error");
-  const connection = createPresence(wantsConnection);
-  const connectionHolds = () => wantsConnection() || connection.mounted();
-
   const [liveReconnectAction, setLiveReconnectAction] = createSignal<ReconnectAction>("none");
   const probeReachable =
     options.probeServerReachable ??
@@ -92,12 +92,33 @@ export function createAppNotices(options: AppNoticesOptions) {
     }, RECONNECT_RETRY_RELOAD_DELAY_MS);
   };
 
-  const reconnectAction = createMemo<ReconnectAction>((held) => {
-    const state = connState();
-    if (state === "reconnecting") return liveReconnectAction();
-    if (state === "error") return "none";
-    return connection.mounted() ? held : "none";
-  }, "none");
+  const retry = () => {
+    noteReconnectRetry();
+    options.connect();
+  };
+  const connectionNotice = createMemo(() => {
+    if (!hasBooted()) return null;
+    const danger = connState() === "error";
+    if (!danger && !reconnecting()) return null;
+    const action = danger ? "retry" : liveReconnectAction();
+    const actions = [];
+    if (action !== "none") {
+      actions.push({ id: "retry-connection", label: t("chrome.notice.retry"), danger, run: retry });
+    }
+    if (action === "reload") {
+      actions.push({ id: "reload", label: t("chrome.notice.reload"), danger, run: options.reload });
+    }
+    return {
+      message: danger
+        ? options.error() || t("chrome.notice.disconnected")
+        : t("chrome.notice.reconnecting"),
+      danger,
+      busy: !danger,
+      actions,
+    };
+  });
+  const connection = createPresenceValue(connectionNotice);
+  const connectionHolds = () => connectionNotice() !== null || connection.value() !== null;
 
   const wantsOffline = () => hasBooted() && !connectionHolds() && options.offlineNotice() !== null;
   const offline = createPresence(wantsOffline);
@@ -109,8 +130,7 @@ export function createAppNotices(options: AppNoticesOptions) {
 
   return {
     reconnecting,
-    reconnectAction,
-    noteReconnectRetry,
+    connectionNotice,
     connection,
     offline,
     failure,
@@ -121,24 +141,16 @@ interface InlineNoticeOptions {
   isMobile: () => boolean;
   hasBarTitle: () => boolean;
   hasReturn: () => boolean;
-  connState: () => DaemonConnState;
-  hasConnectionAction: () => boolean;
-  connection: Pick<PresenceState, "mounted">;
+  connection: () => { actions: readonly unknown[] } | null;
   offline: Pick<PresenceState, "mounted">;
   offlineConnecting: () => boolean;
 }
 
 export function createInlineNotice(options: InlineNoticeOptions) {
-  const compactConnection = createMemo<boolean>((held) => {
-    const state = options.connState();
-    if (state === "reconnecting") return !options.hasConnectionAction();
-    if (state === "error") return false;
-    return held;
-  }, true);
-
   return createMemo<"connection" | "offline" | null>(() => {
     if (!options.isMobile() || options.hasBarTitle() || options.hasReturn()) return null;
-    if (options.connection.mounted()) return compactConnection() ? "connection" : null;
+    const connection = options.connection();
+    if (connection) return connection.actions.length ? null : "connection";
     return options.offline.mounted() && options.offlineConnecting() ? "offline" : null;
   });
 }

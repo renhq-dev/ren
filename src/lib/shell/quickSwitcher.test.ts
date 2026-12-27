@@ -93,8 +93,8 @@ describe("quickSwitcher", () => {
 
   it("gates actions by capability, lists folders/projects/terminals/hosts, and matches synonyms and remote paths", () => {
     const remoteCatalog = buildNewThreadCatalog(
-      [makeProject("ren", { projectRootPath: "/home/dev/repo" })],
       [],
+      [makeLocation("srv_gpu:w", { projectRootPath: "/home/dev/repo" })],
       [],
       "srv_gpu",
     );
@@ -483,47 +483,53 @@ describe("quickSwitcher", () => {
     expect(titles(items, "explore")).toEqual(["Explore oauth"]);
   });
 
-  it("disambiguates colliding same-named harness subagents with short IDs for desktop and phone", () => {
+  it("disambiguates harness siblings by child ID without marking the same ID under another parent", () => {
     const root = makeThread("root", { title: "Review", updatedAt: at(10) });
+    const child = makeThread("child", {
+      title: "Audit",
+      labels: { "ren.parent-agent-id": "root" },
+    });
+    const sub = {
+      id: "aaaa1111-sub",
+      title: "Explore",
+      subtitle: null,
+      status: "running",
+      cwd: null,
+      provider: "claude",
+      model: null,
+      createdAt: at(12),
+    } as const;
     const items = buildQuickSwitcherItems({
-      sections: buildSidebarSections([root], [], DEFAULT_SIDEBAR_STATE),
+      sections: buildSidebarSections([root, child], [], DEFAULT_SIDEBAR_STATE),
       threadFolders: {},
-      catalog: buildNewThreadCatalog([], [], [root]),
+      catalog: buildNewThreadCatalog([], [], [root, child]),
       harnessSubagentsFor: (id) =>
         id === "root"
-          ? [
-              {
-                id: "aaaa1111-sub",
-                title: "Explore",
-                subtitle: null,
-                status: "running",
-                cwd: null,
-                provider: "claude",
-                model: null,
-                createdAt: at(12),
-              },
-              {
-                id: "bbbb2222-sub",
-                title: "Explore",
-                subtitle: null,
-                status: "running",
-                cwd: null,
-                provider: "claude",
-                model: null,
-                createdAt: at(11),
-              },
-            ]
-          : [],
+          ? [{ ...sub, id: "bbbb2222-sub", createdAt: at(11) }, sub]
+          : [{ ...sub, title: "Check" }],
       terminals: [],
       hasRightSidebarContent: false,
       hasGit: false,
+    });
+    expect(items.slice(0, 5).map((item) => item.key)).toEqual([
+      "thread:root",
+      "thread:child",
+      "harness:root:aaaa1111-sub",
+      "harness:root:bbbb2222-sub",
+      "harness:child:aaaa1111-sub",
+    ]);
+    expect(find(items, "harness:child:aaaa1111-sub")).toMatchObject({
+      rootThreadId: "root",
+      shortId: null,
     });
 
     for (const groups of [
       searchQuickSwitcher(items, "", "root"),
       searchQuickSwitcher(items, "explore", "root"),
     ]) {
-      const matches = must(groups[0]).items.filter((item) => item.kind === "harnessSubagent");
+      const matches = must(groups[0])
+        .items.filter((item) => item.kind === "harnessSubagent")
+        .filter((item) => item.parentThreadId === "root");
       expect(matches).toHaveLength(2);
       expect(must(matches[0]).shortId).toBeTruthy();
       expect(must(matches[1]).shortId).toBeTruthy();

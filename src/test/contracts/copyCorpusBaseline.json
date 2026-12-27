@@ -983,7 +983,7 @@
       "literal": 1
     },
     "src/lib/shell/appNotices.ts": {
-      "return:literal": 4
+      "return:literal": 2
     },
     "src/lib/shell/mobileDrawer.ts": {
       "literal": 2
@@ -993,7 +993,7 @@
       "template": 1
     },
     "src/lib/shell/quickSwitcher.ts": {
-      "template": 4
+      "template": 3
     },
     "src/lib/shell/shellLayout.ts": {
       "literal": 1

@@ -1,6 +1,5 @@
 import { batch, createMemo, createSignal, lazy, onCleanup, Show, type Accessor } from "solid-js";
 import TerminalIcon from "lucide-solid/icons/terminal";
-import type { DaemonConnState } from "../../lib/daemon/daemon";
 import type { OfflineHostPresentation } from "../../lib/harnesses/hostScope";
 import { isCoarsePointer, prefersReducedMotion } from "../../lib/platform/media";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
@@ -10,7 +9,6 @@ import { SHADOW_FOCUS_HOST } from "../../lib/interaction/overlay";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { isTerminalFocusExitShortcut } from "../../lib/interaction/shortcuts";
 import { createSpringSlot, REST_UNIT, SPRING_UI, type SpringLayer } from "../../lib/motion/spring";
-import type { ReconnectAction } from "../../lib/shell/appNotices";
 import type { TerminalSignInSession } from "../../lib/terminals/terminalProtocol";
 import type { TerminalsStore } from "../../lib/terminals/terminalsStore";
 import { Dialog } from "../ui/Dialog";
@@ -23,13 +21,23 @@ import { preloadTerminalCanvas } from "./terminalPaneLoader";
 const loadPanel = () => import("./TerminalView");
 const TerminalView = lazy(loadPanel);
 
+interface TerminalNoticeAction {
+  id: string;
+  label: string;
+  danger?: boolean | undefined;
+  run: () => void;
+}
+
+export interface TerminalNoticeDescriptor {
+  message: string;
+  danger?: boolean | undefined;
+  busy?: boolean | undefined;
+  actions?: readonly TerminalNoticeAction[] | undefined;
+  dismiss?: { label: string; run: () => void } | undefined;
+}
+
 export interface TerminalConnectionState {
-  connState: Accessor<DaemonConnState>;
-  error: Accessor<string | null>;
-  reconnecting: Accessor<boolean>;
-  reconnectAction: Accessor<ReconnectAction>;
-  onRetryConnection: () => void;
-  onReload?: () => void;
+  notice: Accessor<TerminalNoticeDescriptor | null>;
   offlineHost?: Accessor<OfflineHostPresentation | null>;
   onOpenHosts?: () => void;
 }

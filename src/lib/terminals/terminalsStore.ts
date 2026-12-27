@@ -302,9 +302,6 @@ export function createTerminalsStore(options: {
   const [renamingIds, setRenamingIds] = createSignal<ReadonlySet<string>>(new Set<string>());
   const [actionError, setActionError] = createSignal<string | null>(null);
 
-  const dispatchSession = (event: TerminalSessionEvent) =>
-    setSessionState((prev) => reduceTerminalSession(prev, event));
-
   const creating = () => createState().kind === "creating";
   const listError = () => {
     const phase = listPhase();
@@ -376,10 +373,18 @@ export function createTerminalsStore(options: {
   }, null);
   const activeId = createMemo(() => active()?.id ?? null);
 
-  const recordUsage = (terminal: TerminalInfo) => {
-    lastActiveId = terminal.id;
-    lastUsedAt.set(terminal.id, ++useTick);
+  const recordSelection = () => {
+    if (!isOpen() || sessionState().kind !== "normal" || creating()) return;
+    const id = activeId();
+    if (!id) return;
+    lastActiveId = id;
+    if (lastUsedAt.get(id) !== useTick) lastUsedAt.set(id, ++useTick);
   };
+  const dispatchSession = (event: TerminalSessionEvent) => {
+    setSessionState((prev) => reduceTerminalSession(prev, event));
+    untrack(recordSelection);
+  };
+  createEffect(recordSelection);
 
   const locationSourcesForHost = (hostId: string | null): Omit<LocationSources, "scopeCwd"> => {
     if (!hostId) return options.locationSources();
@@ -597,20 +602,11 @@ export function createTerminalsStore(options: {
           lastUsedAt,
         });
     if (!ready && !picked) return;
-    batch(() => {
-      dispatchSession({
-        type: "resolve-cascade",
-        selectedId: picked?.id ?? null,
-        clearCascade: ready,
-      });
-      if (picked) recordUsage(picked);
+    dispatchSession({
+      type: "resolve-cascade",
+      selectedId: picked?.id ?? null,
+      clearCascade: ready,
     });
-  });
-
-  createEffect(() => {
-    if (!isOpen() || sessionState().kind !== "normal" || creating()) return;
-    const current = active();
-    if (current) recordUsage(current);
   });
 
   createEffect(on(activeId, () => setActionError(null), { defer: true }));
@@ -696,9 +692,8 @@ export function createTerminalsStore(options: {
           prev.some((t) => t.id === terminal.id) ? prev : [...prev, terminal],
         );
         if (request !== pendingCreate) return;
-        dispatchSession({ type: "created", terminalId: terminal.id, dedicated: isDedicated });
         setCreateState({ kind: "idle" });
-        if (!isDedicated) recordUsage(terminal);
+        dispatchSession({ type: "created", terminalId: terminal.id, dedicated: isDedicated });
       });
     } catch (err) {
       if (request !== pendingCreate) return;
@@ -774,11 +769,10 @@ export function createTerminalsStore(options: {
             ? fallbackNeighbor
             : null);
         patchHostTerminals(targetHostId, (prev) => prev.filter((t) => t.id !== terminalId));
+        lastUsedAt.delete(terminalId);
         const current = untrack(sessionState);
         if (current.kind === "normal" && current.selectedId === terminalId) {
           dispatchSession({ type: "select", terminalId: nextId });
-          const nextTerminal = nextId ? nextList.find((t) => t.id === nextId) : undefined;
-          if (nextTerminal) recordUsage(nextTerminal);
         }
         if (lastActiveId === terminalId) {
           lastActiveId = nextId;
@@ -830,23 +824,12 @@ export function createTerminalsStore(options: {
       const sameThread = hasOpenedNormally && lastOpenThreadId === currentThreadId;
       hasOpenedNormally = true;
       lastOpenThreadId = currentThreadId;
-      if (terminalId !== null) {
-        dispatchSession({
-          type: "open-normal",
-          threadId: currentThreadId,
-          selectedId: terminalId,
-          pendingCascade: null,
-        });
-        const target = untrack(terminals).find((t) => t.id === terminalId);
-        if (target) recordUsage(target);
-      } else {
-        dispatchSession({
-          type: "open-normal",
-          threadId: currentThreadId,
-          selectedId: null,
-          pendingCascade: { sameThread },
-        });
-      }
+      dispatchSession({
+        type: "open-normal",
+        threadId: currentThreadId,
+        selectedId: terminalId,
+        pendingCascade: terminalId === null ? { sameThread } : null,
+      });
     });
 
   return {
@@ -887,8 +870,6 @@ export function createTerminalsStore(options: {
       batch(() => {
         abandonCreate();
         dispatchSession({ type: "select", terminalId });
-        const target = untrack(terminals).find((t) => t.id === terminalId);
-        if (target) recordUsage(target);
       }),
     create,
     runInTerminal,

@@ -1,14 +1,12 @@
 import { createSignal, untrack } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DaemonConnState } from "../../lib/daemon/daemon";
 import { buildHostOptions, type HostOption } from "../../lib/daemon/hostOptions";
 import type { OfflineHostPresentation } from "../../lib/harnesses/hostScope";
 import { setLocale, t } from "../../lib/i18n/runtime";
 import { clearNameRequest } from "../../lib/interaction/namePrompt";
 import { MENU_SELECTION_BLINK_MS } from "../../lib/interaction/menuBlink";
 import { PRESENCE_EXIT_MS } from "../../lib/motion/presence";
-import type { ReconnectAction } from "../../lib/shell/appNotices";
 import type {
   TerminalLocation,
   TerminalLocationSections,
@@ -19,7 +17,11 @@ import type { TerminalsStore } from "../../lib/terminals/terminalsStore";
 import { NameDialogHost } from "../ui/NameDialog";
 import { createKeybarState } from "../../lib/terminals/terminalKeybar";
 import { TerminalKeybar } from "./TerminalKeybar";
-import { TerminalDialog, type TerminalConnectionState } from "./TerminalDialog";
+import {
+  TerminalDialog,
+  type TerminalConnectionState,
+  type TerminalNoticeDescriptor,
+} from "./TerminalDialog";
 import { must } from "../../test/assert";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 
@@ -144,13 +146,6 @@ function openDialog(
     worktrees: [place(OWL_SCOPE, "calm-owl", { detail: "atlas" })],
     home: HOME,
   };
-  const defaultConnection: TerminalConnectionState = {
-    connState: () => "connected",
-    error: () => null,
-    reconnecting: () => false,
-    reconnectAction: () => "none",
-    onRetryConnection: () => {},
-  };
   const store = {
     isOpen: () => true,
     client: () => null,
@@ -185,7 +180,7 @@ function openDialog(
       <>
         <TerminalDialog
           store={store}
-          connection={extra?.connection ?? defaultConnection}
+          connection={extra?.connection}
           isMobile={extra?.isMobile ?? false}
           signInSession={
             signIn ? { parentHarnessId: "claude", accountId: "claude-work", label: "Work" } : null
@@ -199,6 +194,7 @@ function openDialog(
     host,
   );
   return {
+    store,
     dialog: document.querySelector<HTMLElement>('[role="dialog"]')!,
     create,
     stop,
@@ -851,13 +847,19 @@ describe("TerminalDialog phone switcher", () => {
   });
 
   it("renames when the current row is tapped and stops it after a two-tap confirm", async () => {
-    const { dialog, rename, stop, activeId } = openDialog(false, "t2", {
+    const { dialog, store, stop, activeId, setActive, setLocal } = openDialog(false, "t1", {
       isMobile: true,
       local: three(),
     });
     const trigger = switcherButton(dialog);
     trigger.click();
     await frame();
+    const row = menu()!.querySelector<HTMLElement>('[data-focus-key="terminal:t2"]')!;
+    const rename = vi.fn(async () => true);
+    store.rename = rename;
+    setActive("t2");
+    setLocal([term("t1"), term("t2", { title: "updated" }), term("t3")]);
+    expect(row.isConnected).toBe(true);
     expect(menu()!.querySelectorAll("[data-arm]")).toHaveLength(1);
     const tap = (el: HTMLElement) => {
       const down = new MouseEvent("pointerdown", { bubbles: true });
@@ -865,11 +867,11 @@ describe("TerminalDialog phone switcher", () => {
       el.dispatchEvent(down);
       el.click();
     };
-    tap(menu()!.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]')!);
+    tap(row);
     const renameDialog = document.querySelector<HTMLElement>(
       '[role="dialog"][aria-label="Rename terminal"]',
     )!;
-    expect(renameDialog.querySelector<HTMLInputElement>("input")!.value).toBe("two");
+    expect(renameDialog.querySelector<HTMLInputElement>("input")!.value).toBe("updated");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     const input = renameDialog.querySelector<HTMLInputElement>("input")!;
     input.value = "server";
@@ -886,13 +888,30 @@ describe("TerminalDialog phone switcher", () => {
     stopButton().focus();
     stopButton().click();
     expect(stop).not.toHaveBeenCalled();
-    expect(stopButton().getAttribute("aria-label")).toBe("Confirm stop two");
+    expect(stopButton().getAttribute("aria-label")).toBe("Confirm stop updated");
     stopButton().click();
     await vi.waitFor(() => expect(stop).toHaveBeenCalledExactlyOnceWith("t2"));
     expect(activeId()).toBe("t1");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
     expect(trigger.textContent).toContain("2");
+  });
+
+  it("selects with the current action after a retained row loses selection", async () => {
+    const { dialog, store, setActive } = openDialog(false, "t1", {
+      isMobile: true,
+      local: three(),
+    });
+    switcherButton(dialog).click();
+    await frame();
+    const row = menu()!.querySelector<HTMLElement>('[data-focus-key="terminal:t1"]')!;
+    const select = vi.fn();
+    store.select = select;
+    setActive("t2");
+    expect(row.isConnected).toBe(true);
+    row.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+    row.click();
+    expect(select).toHaveBeenCalledExactlyOnceWith("t1");
   });
 
   it("keeps focus on a mouse-opened switcher until arrows enter the list", async () => {
@@ -1386,10 +1405,8 @@ describe("TerminalDialog phone switcher", () => {
   it("renders primary reconnecting/error and remote host offline notices with AppMainStage parity and priority", () => {
     vi.useFakeTimers();
     try {
-      const [connState, setConnState] = createSignal<DaemonConnState>("connected");
-      const [connError, setConnError] = createSignal<string | null>(null);
-      const [reconnecting, setReconnecting] = createSignal(false);
-      const [reconnectAction, setReconnectAction] = createSignal<ReconnectAction>("none");
+      const [notice, setNotice] = createSignal<TerminalNoticeDescriptor | null>(null);
+      const reconnecting = { busy: true, message: "Reconnecting…" };
       const [offlineHost, setOfflineHost] = createSignal<OfflineHostPresentation | null>(null);
       const onRetryConnection = vi.fn();
       const onReload = vi.fn();
@@ -1399,12 +1416,7 @@ describe("TerminalDialog phone switcher", () => {
         local: [term("srv_gpu:t1", { title: "train" })],
         actionError: "Transient error",
         connection: {
-          connState,
-          error: connError,
-          reconnecting,
-          reconnectAction,
-          onRetryConnection,
-          onReload,
+          notice,
           offlineHost,
           onOpenHosts,
         },
@@ -1439,16 +1451,14 @@ describe("TerminalDialog phone switcher", () => {
       expect(offlineNotice.textContent).toContain("Connecting to GPU Box…");
       expect(offlineNotice.querySelector("button")).toBeNull();
 
-      setConnState("reconnecting");
-      setReconnecting(true);
+      setNotice(reconnecting);
       vi.advanceTimersByTime(PRESENCE_EXIT_MS);
       const reconnNotice = dialog.querySelector<HTMLElement>("[data-floating-notice]")!;
       expect(dialog.querySelectorAll("[data-floating-notice]")).toHaveLength(1);
       expect(reconnNotice.textContent).toContain("Reconnecting…");
       expect(reconnNotice.querySelector("button")).toBeNull();
 
-      setConnState("connected");
-      setReconnecting(false);
+      setNotice(null);
       expect(reconnNotice.getAttribute("data-state")).toBe("closed");
       expect(reconnNotice.inert).toBe(true);
       expect(dialog.querySelectorAll("[data-floating-notice]")).toHaveLength(1);
@@ -1457,27 +1467,29 @@ describe("TerminalDialog phone switcher", () => {
         "Connecting to GPU Box…",
       );
 
-      setConnState("reconnecting");
-      setReconnecting(true);
+      setNotice(reconnecting);
       vi.advanceTimersByTime(PRESENCE_EXIT_MS);
       const reconnNotice2 = dialog.querySelector<HTMLElement>("[data-floating-notice]")!;
 
-      setReconnectAction("retry");
+      const retry = { id: "retry-connection", label: "Retry", run: onRetryConnection };
+      setNotice({ ...reconnecting, actions: [retry] });
       const retryBtn = [...reconnNotice2.querySelectorAll<HTMLButtonElement>("button")].find(
         (b) => b.textContent?.trim() === "Retry",
       )!;
       retryBtn.click();
       expect(onRetryConnection).toHaveBeenCalledTimes(1);
 
-      setReconnectAction("reload");
+      setNotice({
+        ...reconnecting,
+        actions: [retry, { id: "reload", label: "Reload", run: onReload }],
+      });
       const reloadBtn = [...reconnNotice2.querySelectorAll<HTMLButtonElement>("button")].find(
         (b) => b.textContent?.trim() === "Reload",
       )!;
       reloadBtn.click();
       expect(onReload).toHaveBeenCalledTimes(1);
 
-      setConnState("error");
-      setConnError("Socket closed");
+      setNotice({ danger: true, message: "Socket closed", actions: [{ ...retry, danger: true }] });
       expect(reconnNotice2.getAttribute("role")).toBe("alert");
       expect(reconnNotice2.textContent).toContain("Socket closed");
       const dangerRetry = [...reconnNotice2.querySelectorAll<HTMLButtonElement>("button")].find(
@@ -1486,15 +1498,16 @@ describe("TerminalDialog phone switcher", () => {
       dangerRetry.click();
       expect(onRetryConnection).toHaveBeenCalledTimes(2);
 
-      setConnError(null);
-      expect(reconnNotice2.textContent).toContain("Disconnected");
+      paneProps.at(-1)!.onPaneNotice?.({ kind: "error", message: "Pane unavailable" });
+      expect(dialog.textContent).not.toContain("Pane unavailable");
 
       setOfflineHost(null);
-      setConnState("connected");
-      setReconnecting(false);
+      setNotice(null);
       expect(reconnNotice2.getAttribute("data-state")).toBe("closed");
       expect(reconnNotice2.inert).toBe(true);
+      expect(dialog.textContent).not.toContain("Pane unavailable");
       vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+      expect(dialog.textContent).toContain("Pane unavailable");
       expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("Transient error");
     } finally {
       vi.useRealTimers();

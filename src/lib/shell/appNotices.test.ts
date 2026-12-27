@@ -26,7 +26,12 @@ function setup(probeServerReachable: () => Promise<boolean> = async () => false)
     const [offlineNotice, setOfflineNotice] = createSignal<string | null>(null);
     const [timelineNotice, setTimelineNotice] = createSignal(false);
     const [actionFailure, setActionFailure] = createSignal<string | null>(null);
+    const connect = vi.fn();
+    const reload = vi.fn();
     const notices = createAppNotices({
+      error: () => "Socket closed",
+      connect,
+      reload,
       hasBooted,
       connState,
       offlineNotice,
@@ -35,12 +40,15 @@ function setup(probeServerReachable: () => Promise<boolean> = async () => false)
       probeServerReachable,
     });
     const shown = () => [
-      ...(notices.connection.mounted() ? ["connection"] : []),
+      ...(notices.connection.value() ? ["connection"] : []),
       ...(notices.offline.mounted() ? ["offline"] : []),
       ...(notices.failure.value() ? ["failure"] : []),
     ];
     return {
       notices,
+      connect,
+      reload,
+      actions: () => notices.connection.value()?.actions.map((action) => action.id),
       shown,
       setHasBooted,
       setConnState,
@@ -97,7 +105,7 @@ describe("createAppNotices", () => {
     expect(n.shown()).toEqual([]);
     vi.advanceTimersByTime(1);
     expect(n.shown()).toEqual(["connection"]);
-    expect(n.notices.reconnectAction()).toBe("none");
+    expect(n.actions()).toEqual([]);
 
     n.setHasBooted(false);
     n.setConnState("error");
@@ -106,22 +114,45 @@ describe("createAppNotices", () => {
     expect(n.shown()).toEqual([]);
   });
 
+  it("retries errors without probing and retains the error through exit", () => {
+    const probe = vi.fn(async () => true);
+    const n = setup(probe);
+    n.setConnState("error");
+    const notice = n.notices.connectionNotice();
+    expect(notice).toMatchObject({
+      danger: true,
+      busy: false,
+      message: "Socket closed",
+      actions: [{ danger: true, id: "retry-connection" }],
+    });
+    notice?.actions[0]?.run();
+    expect(n.connect).toHaveBeenCalledOnce();
+    expect(probe).not.toHaveBeenCalled();
+    n.setConnState("connected");
+    expect(n.notices.connection.value()).toBe(notice);
+    vi.advanceTimersByTime(PRESENCE_EXIT_MS);
+    expect(n.notices.connection.value()).toBeNull();
+  });
+
   it("escalates stalled reconnects from quiet to Retry to Reload and resets cleanly on connect", () => {
     const n = setup();
     n.setConnState("reconnecting");
     vi.advanceTimersByTime(RECONNECT_RETRY_DELAY_MS - 1);
-    expect(n.notices.reconnectAction()).toBe("none");
+    expect(n.actions()).toEqual([]);
     vi.advanceTimersByTime(1);
-    expect(n.notices.reconnectAction()).toBe("retry");
+    expect(n.actions()).toEqual(["retry-connection"]);
     vi.advanceTimersByTime(RECONNECT_RELOAD_DELAY_MS - RECONNECT_RETRY_DELAY_MS - 1);
-    expect(n.notices.reconnectAction()).toBe("retry");
+    expect(n.actions()).toEqual(["retry-connection"]);
     vi.advanceTimersByTime(1);
-    expect(n.notices.reconnectAction()).toBe("reload");
+    expect(n.actions()).toEqual(["retry-connection", "reload"]);
 
+    n.notices.connectionNotice()?.actions[1]?.run();
+    expect(n.reload).toHaveBeenCalledOnce();
     n.setConnState("connected");
-    expect(n.notices.reconnectAction()).toBe("reload");
+    expect(n.actions()).toEqual(["retry-connection", "reload"]);
+    expect(n.notices.connectionNotice()).toBeNull();
     vi.advanceTimersByTime(PRESENCE_EXIT_MS);
-    expect(n.notices.reconnectAction()).toBe("none");
+    expect(n.notices.connection.value()).toBeNull();
   });
 
   it("escalates to Reload promptly after a manual retry or when the server HTTP probe responds", async () => {
@@ -129,14 +160,16 @@ describe("createAppNotices", () => {
     const n = setup(probe);
     n.setConnState("reconnecting");
     vi.advanceTimersByTime(RECONNECT_RETRY_DELAY_MS);
-    expect(n.notices.reconnectAction()).toBe("retry");
+    expect(n.actions()).toEqual(["retry-connection"]);
     expect(probe).toHaveBeenCalledTimes(1);
 
-    n.notices.noteReconnectRetry();
+    n.notices.connectionNotice()?.actions[0]?.run();
+    expect(n.connect).toHaveBeenCalledOnce();
+    expect(probe).toHaveBeenCalledTimes(2);
     vi.advanceTimersByTime(RECONNECT_RETRY_RELOAD_DELAY_MS - 1);
-    expect(n.notices.reconnectAction()).toBe("retry");
+    expect(n.actions()).toEqual(["retry-connection"]);
     vi.advanceTimersByTime(1);
-    expect(n.notices.reconnectAction()).toBe("reload");
+    expect(n.actions()).toEqual(["retry-connection", "reload"]);
 
     n.setConnState("connected");
     vi.advanceTimersByTime(PRESENCE_EXIT_MS);
@@ -144,7 +177,7 @@ describe("createAppNotices", () => {
     probe.mockResolvedValue(true);
     n.setConnState("reconnecting");
     await vi.advanceTimersByTimeAsync(RECONNECT_RETRY_DELAY_MS);
-    expect(n.notices.reconnectAction()).toBe("reload");
+    expect(n.actions()).toEqual(["retry-connection", "reload"]);
   });
 });
 
@@ -155,7 +188,6 @@ describe("createInlineNotice", () => {
       const [isMobile, setIsMobile] = createSignal(true);
       const [hasBarTitle, setHasBarTitle] = createSignal(false);
       const [hasReturn, setHasReturn] = createSignal(false);
-      const [connState, setConnState] = createSignal<DaemonConnState>("reconnecting");
       const [hasConnectionAction, setHasConnectionAction] = createSignal(false);
       const [connectionMounted, setConnectionMounted] = createSignal(true);
       const [offlineMounted, setOfflineMounted] = createSignal(false);
@@ -164,10 +196,9 @@ describe("createInlineNotice", () => {
         isMobile,
         hasBarTitle,
         hasReturn,
-        connState,
-        hasConnectionAction,
         offlineConnecting,
-        connection: { mounted: connectionMounted },
+        connection: () =>
+          connectionMounted() ? { actions: hasConnectionAction() ? ["retry"] : [] } : null,
         offline: { mounted: offlineMounted },
       });
       return {
@@ -175,7 +206,6 @@ describe("createInlineNotice", () => {
         setIsMobile,
         setHasBarTitle,
         setHasReturn,
-        setConnState,
         setHasConnectionAction,
         setConnectionMounted,
         setOfflineMounted,
@@ -201,27 +231,14 @@ describe("createInlineNotice", () => {
     expect(r.inline()).toBeNull();
   });
 
-  it("drops the connection notice out of the phone bar whenever it displays an action, and holds its place through exit", () => {
+  it("keeps actions out of the phone bar until the connection notice leaves", () => {
     const r = route();
-    expect(r.inline()).toBe("connection");
-    r.setConnState("connected");
-    expect(r.inline()).toBe("connection");
-
-    r.setConnState("reconnecting");
-    expect(r.inline()).toBe("connection");
+    r.setOfflineMounted(true);
+    r.setOfflineConnecting(true);
     r.setHasConnectionAction(true);
     expect(r.inline()).toBeNull();
-    r.setConnState("connected");
-    r.setHasConnectionAction(false);
-    expect(r.inline()).toBeNull();
-
-    r.setConnState("reconnecting");
-    expect(r.inline()).toBe("connection");
-
-    r.setConnState("error");
-    expect(r.inline()).toBeNull();
-    r.setConnState("connected");
-    expect(r.inline()).toBeNull();
+    r.setConnectionMounted(false);
+    expect(r.inline()).toBe("offline");
   });
 
   it("seats an offline host only while connecting, when it has no Open Hosts action", () => {

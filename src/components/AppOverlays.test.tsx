@@ -155,9 +155,7 @@ function createTestContext(
     attention: { markThreadRead: () => {} } as never,
     overlays,
     notices: {
-      reconnecting: () => false,
-      reconnectAction: () => "none",
-      noteReconnectRetry: () => {},
+      connectionNotice: () => null,
     },
     peek: {
       open: () => false,

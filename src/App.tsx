@@ -560,6 +560,9 @@ export default function App() {
   const notices = createAppNotices({
     hasBooted,
     connState: daemon.connState,
+    error: daemon.error,
+    connect: () => void daemon.connect(),
+    reload: () => window.location.reload(),
     offlineNotice: composerHostOffline,
     timelineNotice,
     actionFailure,

@@ -55,7 +55,7 @@ import split from "../ui/SplitDialog.module.css";
 import { BusyLabel, FloatingNotice, InlineEmpty, LoadingPane, NoticeAction } from "../ui/States";
 import { StatusDot } from "../ui/StatusDot";
 import { StopButton } from "../ui/StopButton";
-import type { TerminalDialogProps } from "./TerminalDialog";
+import type { TerminalDialogProps, TerminalNoticeDescriptor } from "./TerminalDialog";
 import styles from "./TerminalDialog.module.css";
 import { terminalLocationMenuTitle, TerminalLocationMenu } from "./TerminalLocationMenu";
 import { TerminalCanvas } from "./terminalPaneLoader";
@@ -102,7 +102,13 @@ interface TerminalListItemProps {
 
 function TerminalListItem(props: TerminalListItemProps) {
   let tappedSelected = false;
-  const inMenu = () => props.variant === "switcher";
+  const inMenu = createMemo(() => props.variant === "switcher");
+  const selected = createMemo(() => props.selected);
+  const onSelect = createMemo(() => props.onSelect);
+  const onStartRename = createMemo(() => props.onStartRename);
+  const onClosePress = createMemo(() => props.onClosePress);
+  const onCloseBlur = createMemo(() => props.onCloseBlur);
+  const onContextMenu = createMemo(() => props.onContextMenu);
   const label = () => terminalShortLabel(props.terminal);
   const spoken = () => terminalSpokenName(props.terminal);
   const alias = () => {
@@ -112,7 +118,7 @@ function TerminalListItem(props: TerminalListItemProps) {
   const tip = () => terminalTooltipParts(props.terminal);
   const hasHiddenMeta = () =>
     tip().title !== label() || Boolean(props.hostLabel && terminalAlias(props.terminal));
-  const showClose = () => !inMenu() || props.selected;
+  const showClose = () => !inMenu() || selected();
   const stopAriaLabel = () =>
     props.stopping
       ? t("terminals.item.stoppingAria", { name: spoken() })
@@ -122,22 +128,22 @@ function TerminalListItem(props: TerminalListItemProps) {
 
   const rowClass = () =>
     inMenu()
-      ? `${rows.row} ${props.selected ? rows.rowActive : ""} ${styles.railRowWrap} ${props.selected ? styles.railRowActive : ""} ${styles.switcherRow}`
-      : `${split.railRowWrap} ${props.selected ? split.railRowActive : ""} ${styles.railRowWrap} ${props.selected ? styles.railRowActive : ""}`;
+      ? `${rows.row} ${selected() ? rows.rowActive : ""} ${styles.railRowWrap} ${selected() ? styles.railRowActive : ""} ${styles.switcherRow}`
+      : `${split.railRowWrap} ${selected() ? split.railRowActive : ""} ${styles.railRowWrap} ${selected() ? styles.railRowActive : ""}`;
 
   return (
     <div
       class={rowClass()}
       role={inMenu() ? "none" : undefined}
-      data-active={props.selected ? "true" : undefined}
+      data-active={selected() ? "true" : undefined}
       data-terminal-row={props.terminal.id}
-      onContextMenu={(e) => props.onContextMenu?.(e)}
+      onContextMenu={(e) => onContextMenu()?.(e)}
     >
       <BaseButton
         role={inMenu() ? "menuitemradio" : undefined}
-        aria-checked={inMenu() ? props.selected : undefined}
+        aria-checked={inMenu() ? selected() : undefined}
         data-focus-key={`terminal:${props.terminal.id}`}
-        aria-current={props.selected ? "true" : undefined}
+        aria-current={selected() ? "true" : undefined}
         aria-keyshortcuts="F2"
         tabIndex={inMenu() || !props.tabbable ? -1 : 0}
         class={styles.railRowMain}
@@ -145,15 +151,15 @@ function TerminalListItem(props: TerminalListItemProps) {
         data-tooltip-detail={inMenu() ? undefined : tip().detail}
         data-tooltip-overflow={inMenu() || hasHiddenMeta() ? undefined : "true"}
         onPointerDown={(e) => {
-          tappedSelected = inMenu() && e.pointerType === "touch" && props.selected;
+          tappedSelected = inMenu() && e.pointerType === "touch" && selected();
         }}
         onClick={(e) => {
           const rename = tappedSelected;
           tappedSelected = false;
-          if (rename) props.onStartRename();
-          else props.onSelect(e.detail === 0);
+          if (rename) onStartRename()();
+          else onSelect()(e.detail === 0);
         }}
-        onDblClick={() => props.onStartRename()}
+        onDblClick={() => onStartRename()()}
         onKeyDown={(e) => {
           if (blockRepeatedEnter(e)) return;
           if (
@@ -169,7 +175,7 @@ function TerminalListItem(props: TerminalListItemProps) {
             return;
           }
           e.preventDefault();
-          props.onStartRename();
+          onStartRename()();
         }}
       >
         <StatusDot tone="neutral" />
@@ -188,8 +194,8 @@ function TerminalListItem(props: TerminalListItemProps) {
           disabled={props.stopping || !props.connected}
           aria-label={stopAriaLabel()}
           data-tooltip={props.stopping || props.armed ? undefined : t("terminals.actions.stop")}
-          onClick={(e) => props.onClosePress(isKeyboardActivation(e))}
-          onBlur={() => props.onCloseBlur()}
+          onClick={(e) => onClosePress()(isKeyboardActivation(e))}
+          onBlur={() => onCloseBlur()()}
           armed={props.armed}
           stopping={props.stopping}
           confirmLabel={t("terminals.actions.confirmStop")}
@@ -249,40 +255,26 @@ export function SignInTerminalFailureCard(props: {
   );
 }
 
-interface TerminalNoticeAction {
-  id: string;
-  label: string;
-  danger?: boolean | undefined;
-  run: () => void;
-}
-
-interface TerminalNoticeDescriptor {
-  message: string;
-  danger?: boolean | undefined;
-  busy?: boolean | undefined;
-  actions?: readonly TerminalNoticeAction[] | undefined;
-  dismiss?: { label: string; run: () => void } | undefined;
-}
-
 function TerminalNoticeItem(props: {
   presence: ReturnType<typeof createPresenceValue<TerminalNoticeDescriptor>>;
   onRestoreFocus: () => void;
 }) {
   const onRestoreFocus = createMemo(() => props.onRestoreFocus);
+  const presence = createMemo(() => props.presence);
   const handleSwipeDismiss = (el?: HTMLElement) => {
-    const dismiss = props.presence.value()?.dismiss?.run;
+    const dismiss = presence().value()?.dismiss?.run;
     if (dismiss) dismissSwipedFloatingNotice(el, dismiss, onRestoreFocus());
   };
 
   return (
-    <Show when={props.presence.value()}>
+    <Show when={presence().value()}>
       {(item) => (
         <FloatingNotice
           danger={item().danger}
           busy={item().busy}
-          state={props.presence.visible() ? "open" : "closed"}
-          animated={props.presence.animated()}
-          inert={props.presence.exiting()}
+          state={presence().visible() ? "open" : "closed"}
+          animated={presence().animated()}
+          inert={presence().exiting()}
           onDismiss={item().dismiss ? handleSwipeDismiss : undefined}
           action={
             <>
@@ -314,60 +306,21 @@ function TerminalNoticeItem(props: {
 export default function TerminalView(props: TerminalViewProps) {
   const railId = createUniqueId();
   const store = untrack(() => props.store);
+  const onClose = createMemo(() => props.onClose);
+  const onToggleRail = createMemo(() => props.onToggleRail);
+  const stageCloseRef = untrack(() => props.stageCloseRef);
   const ctrl = createTerminalViewController({
     store,
     isMobile: () => props.isMobile,
     signInSession: () => props.signInSession,
     railCollapsed: () => props.railCollapsed,
-    onStageCloseRef: (el) => props.stageCloseRef?.(el),
+    onStageCloseRef: (el) => stageCloseRef?.(el),
   });
   useArmAnnouncement(ctrl.actions.menuStopConfirm.isArmed, () =>
     t("terminals.actions.confirmStop"),
   );
 
-  const wantedConnection = createMemo<TerminalNoticeDescriptor | null>(() => {
-    const conn = props.connection;
-    if (!conn) return null;
-    const state = conn.connState();
-    if (state === "error") {
-      return {
-        danger: true,
-        message: conn.error() || t("chrome.notice.disconnected"),
-        actions: [
-          {
-            id: "retry-connection",
-            label: t("chrome.notice.retry"),
-            danger: true,
-            run: conn.onRetryConnection,
-          },
-        ],
-      };
-    }
-    if (state === "reconnecting" && conn.reconnecting()) {
-      const reconnectAction = conn.reconnectAction();
-      const actions: TerminalNoticeAction[] = [];
-      if (reconnectAction === "retry" || reconnectAction === "reload") {
-        actions.push({
-          id: "retry-connection",
-          label: t("chrome.notice.retry"),
-          run: conn.onRetryConnection,
-        });
-      }
-      if (reconnectAction === "reload" && conn.onReload) {
-        actions.push({
-          id: "reload",
-          label: t("chrome.notice.reload"),
-          run: conn.onReload,
-        });
-      }
-      return {
-        busy: true,
-        message: t("chrome.notice.reconnecting"),
-        actions: actions.length > 0 ? actions : undefined,
-      };
-    }
-    return null;
-  });
+  const wantedConnection = createMemo(() => props.connection?.notice() ?? null);
   const connectionPresence = createPresenceValue(wantedConnection, PRESENCE_EXIT_MS);
   const connectionHolds = () => wantedConnection() !== null || connectionPresence.value() !== null;
 
@@ -524,7 +477,7 @@ export default function TerminalView(props: TerminalViewProps) {
                   label={session().label}
                   error={store.actionError()}
                   retrying={store.creating()}
-                  onClose={props.onClose}
+                  onClose={onClose()}
                   onRetry={props.onRetrySignIn}
                 />
               </div>
@@ -653,7 +606,7 @@ export default function TerminalView(props: TerminalViewProps) {
                 </>
               }
               closeLabel={ctrl.closeLabel()}
-              onClose={() => props.onClose()}
+              onClose={() => onClose()()}
             />
             {stageBody}
           </>
@@ -666,8 +619,9 @@ export default function TerminalView(props: TerminalViewProps) {
             <div
               id={railId}
               ref={(el) => {
-                props.railRef?.(el);
-                onCleanup(() => props.railRef?.(undefined));
+                const railRef = props.railRef;
+                railRef?.(el);
+                onCleanup(() => railRef?.(undefined));
               }}
               class={split.rail}
               inert={props.railCollapsed}
@@ -707,8 +661,9 @@ export default function TerminalView(props: TerminalViewProps) {
           </Show>
           <div
             ref={(el) => {
-              props.stageRef?.(el);
-              onCleanup(() => props.stageRef?.(undefined));
+              const stageRef = props.stageRef;
+              stageRef?.(el);
+              onCleanup(() => stageRef?.(undefined));
             }}
             class={`${split.pane} ${styles.pane}`}
           >
@@ -729,8 +684,9 @@ export default function TerminalView(props: TerminalViewProps) {
                     variant="ghost"
                     ref={(el) => {
                       ctrl.bindRef("toggleBtn", el, true);
-                      props.stageToggleRef?.(el);
-                      onCleanup(() => props.stageToggleRef?.(undefined));
+                      const stageToggleRef = props.stageToggleRef;
+                      stageToggleRef?.(el);
+                      onCleanup(() => stageToggleRef?.(undefined));
                     }}
                     aria-label={
                       props.railCollapsed
@@ -740,7 +696,7 @@ export default function TerminalView(props: TerminalViewProps) {
                     aria-expanded={!props.railCollapsed}
                     aria-controls={!props.railCollapsed ? railId : undefined}
                     data-tooltip={t("terminals.actions.toggleList")}
-                    onClick={() => props.onToggleRail()}
+                    onClick={() => onToggleRail()()}
                   >
                     <PanelLeft size={15} strokeWidth={1.85} />
                   </Button>
@@ -773,7 +729,7 @@ export default function TerminalView(props: TerminalViewProps) {
               }
               action={exitHint()}
               closeLabel={t("terminals.close")}
-              onClose={() => props.onClose()}
+              onClose={() => onClose()()}
             />
             {stageBody}
           </div>

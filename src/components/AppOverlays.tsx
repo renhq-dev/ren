@@ -9,7 +9,6 @@ import {
   focusFirstAvailable,
   queryComposerInput,
 } from "../lib/interaction/focusHandoff";
-import { buildNewThreadCatalog } from "../lib/locations/locationCatalog";
 import { fileReadHostId, type FileOrigin } from "../lib/media/filePreview";
 import { createPresenceValue } from "../lib/motion/presence";
 import { createAnimationFrames } from "../lib/platform/clock";
@@ -94,17 +93,7 @@ export function AppOverlays() {
     );
   });
   const terminalConnection: TerminalConnectionState = {
-    connState: () => app.daemon.connState(),
-    error: () => app.daemon.error(),
-    reconnecting: () => app.notices.reconnecting(),
-    reconnectAction: () => app.notices.reconnectAction(),
-    onRetryConnection: () => {
-      if (app.daemon.connState() !== "error") {
-        app.notices.noteReconnectRetry();
-      }
-      void app.daemon.connect();
-    },
-    onReload: () => window.location.reload(),
+    notice: app.notices.connectionNotice,
     offlineHost: terminalOfflineHost,
     onOpenHosts: () => app.settings.openSettings("hosts", app.threadDialogs.terminalReturnFocus()),
   };
@@ -119,12 +108,7 @@ export function AppOverlays() {
         ? daemon.hostPool.connectedChannels().map((channel) => ({
             serverId: channel.hostId,
             hostLabel: daemon.hostPool.hostLabelFor(channel.hostId),
-            catalog: buildNewThreadCatalog(
-              channel.projects(),
-              daemon.locations().filter((w) => hostIdFromKey(w.id) === channel.hostId),
-              daemon.threads().filter((a) => hostIdFromKey(a.id) === channel.hostId),
-              channel.hostId,
-            ),
+            catalog: app.newThread.catalogForHost(channel.hostId),
           }))
         : undefined,
       hostLabelFor: daemon.hostPool.multiHost()
