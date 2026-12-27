@@ -1,5 +1,4 @@
 import { t } from "../i18n/runtime";
-import type { EdgeErrorParams, VoiceLiveErrorReason } from "../platform/edgeContract";
 import {
   DictationFailure,
   type DictationEngine,
@@ -55,10 +54,7 @@ function openLiveStream(
   const fail = (
     message: string | (() => string),
     code?: GeminiFailureCode,
-    detail?: {
-      readonly reason?: VoiceLiveErrorReason | undefined;
-      readonly params?: EdgeErrorParams | undefined;
-    },
+    detail?: Partial<Pick<DictationFailure, "reason" | "params">>,
   ) => {
     if (done) return;
     const pendingOpen = opened;

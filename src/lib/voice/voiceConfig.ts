@@ -44,10 +44,7 @@ const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$/;
 const KEY_RE = /^[\x21-\x7e]+$/;
 const HINT_MIN_KEY_LENGTH = 8;
 
-interface StoredGeminiConfig {
-  apiKey?: string;
-  model?: string;
-}
+type StoredGeminiConfig = Partial<VoiceTarget>;
 
 export interface StoredVoiceConfig {
   engine: VoiceEngine;
@@ -231,17 +228,12 @@ function isValidVoiceModel(value: string): boolean {
   return MODEL_RE.test(value.trim());
 }
 
-export interface VoiceEdit {
-  engine?: VoiceEngine;
-  apiKey?: string;
-  clearKey?: boolean;
-  model?: string;
-}
+export type VoiceEdit = Partial<VoiceDraft>;
 
 export const NO_VOICE_EDIT: VoiceEdit = {};
 
 export type GeminiFieldsEdit = {
-  [K in "apiKey" | "clearKey" | "model"]?: VoiceEdit[K] | undefined;
+  [K in Exclude<keyof VoiceEdit, "engine">]?: VoiceEdit[K] | undefined;
 };
 
 export function editGeminiFields(edit: VoiceEdit, patch: GeminiFieldsEdit): VoiceEdit {
@@ -261,11 +253,9 @@ export function editGeminiFields(edit: VoiceEdit, patch: GeminiFieldsEdit): Voic
   return next;
 }
 
-export interface VoiceDraft {
+export interface VoiceDraft extends VoiceTarget {
   engine: VoiceEngine;
-  apiKey: string;
   clearKey: boolean;
-  model: string;
 }
 
 export function voiceDraft(view: VoiceConfigView, edit: VoiceEdit): VoiceDraft {

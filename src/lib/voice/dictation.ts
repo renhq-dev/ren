@@ -12,10 +12,10 @@ import {
   coverTouchedMentions,
   reconcileMentionBindings,
   splitDraftMentions,
-  type DraftMentionBinding,
   type DraftTextSegment,
   type TextRange,
 } from "../composer/mentions";
+import type { DraftContent } from "../composer/composerDrafts";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { findSkillTokens, type SkillEntry } from "../composer/skills";
 import { errorText } from "../errorText";
@@ -40,9 +40,8 @@ const NO_SPACE_BEFORE_RE = /^(?:[\s,.;:!?…%)\]}>”’]|["'`](?:$|[\s,.;:!?)])
 
 export type DictationPhase = "idle" | "starting" | "recording" | "transcribing";
 
-interface DraftContent {
-  text: string;
-  mentions: readonly DraftMentionBinding[];
+interface DictationDraft extends Pick<DraftContent, "text"> {
+  mentions: Readonly<DraftContent["mentions"]>;
 }
 
 export interface DictationAnchor {
@@ -51,11 +50,7 @@ export interface DictationAnchor {
   range: TextRange;
 }
 
-interface SplicedDictation {
-  text: string;
-  mentions: DraftMentionBinding[];
-  start: number;
-  end: number;
+interface SplicedDictation extends DraftContent, TextRange {
   replaced: TextRange;
   inserted: string;
 }
@@ -86,11 +81,7 @@ export class DictationFailure extends Error {
   constructor(
     message: string,
     code?: GeminiFailureCode,
-    detail?: {
-      readonly reason?: VoiceLiveErrorReason | undefined;
-      readonly params?: EdgeErrorParams | undefined;
-      readonly resolveMessage?: (() => string) | undefined;
-    },
+    detail?: Partial<Pick<DictationFailure, "reason" | "params" | "resolveMessage">>,
   ) {
     super(message);
     this.code = code;
@@ -250,7 +241,7 @@ export function formatDictationTime(seconds: number): string {
 
 export function createDictationAnchor(
   targetKey: string,
-  draft: DraftContent,
+  draft: DictationDraft,
   selection: TextRange,
 ): DictationAnchor {
   return {
@@ -265,7 +256,7 @@ function resolveRange(anchor: DictationAnchor, text: string): TextRange {
 }
 
 export function spliceDictationText(
-  draft: DraftContent,
+  draft: DictationDraft,
   anchor: DictationAnchor,
   transcript: string,
 ): SplicedDictation | null {
@@ -296,7 +287,7 @@ export function spliceDictationText(
 }
 
 export function previewDictation(
-  draft: DraftContent,
+  draft: DictationDraft,
   anchor: DictationAnchor,
   spoken: string,
   skills: readonly SkillEntry[] | null = null,
