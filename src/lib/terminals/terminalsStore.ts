@@ -527,15 +527,6 @@ export function createTerminalsStore(options: {
     }
     for (const remoteHost of currentRemoteHosts) {
       if (remoteSubs.has(remoteHost.hostId)) continue;
-      let alive = true;
-      const applyRemote = (list: TerminalList) => {
-        if (!alive) return;
-        const primaryId = untrack(options.primaryHostId);
-        const scoped = list.terminals.map((terminal) =>
-          scopeRemoteTerminal(terminal, remoteHost.hostId, primaryId),
-        );
-        setRemoteTerminals((prev) => ({ ...prev, [remoteHost.hostId]: scoped }));
-      };
       const release = subscribeWithRenewal(remoteHost.client.admin, (lost) => {
         let obs: ReturnType<RenDaemonClient["observeTerminals"]>;
         try {
@@ -544,10 +535,19 @@ export function createTerminalsStore(options: {
           lost();
           return () => {};
         }
+        let alive = true;
+        const applyRemote = (list: TerminalList) => {
+          if (!alive) return;
+          const primaryId = untrack(options.primaryHostId);
+          const scoped = list.terminals.map((terminal) =>
+            scopeRemoteTerminal(terminal, remoteHost.hostId, primaryId),
+          );
+          setRemoteTerminals((prev) => ({ ...prev, [remoteHost.hostId]: scoped }));
+        };
         const off = obs.subscribe({
           snapshot: applyRemote,
           update: applyRemote,
-          error: () => {},
+          error: lost,
         });
         return () => {
           alive = false;

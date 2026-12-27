@@ -697,6 +697,21 @@ describe("createTerminalsStore", () => {
     expect(ids(store.list())).toEqual(["shell", "srv_gpu:three"]);
   });
 
+  it("renews a failed peer observation on reconnect and accepts its replacement snapshot", () => {
+    const peer = makeApi();
+    const { store } = setup([remote("srv_gpu", peer)]);
+    peer.emitSnapshot([terminal("one")]);
+    peer.emitError(new Error("Subscription request failed"));
+    peer.setReady(false);
+    expect(peer.observeTerminals).toHaveBeenCalledTimes(1);
+
+    peer.setReady(true);
+    expect(peer.observeTerminals).toHaveBeenCalledTimes(2);
+    expect(peer.release).toHaveBeenCalledTimes(1);
+    peer.emitSnapshot([terminal("two")]);
+    expect(ids(store.list())).toEqual(["srv_gpu:two"]);
+  });
+
   it("isolates unsupported peers and retries a newly attached peer when its handshake finishes", () => {
     const old = makeApi();
     old.observeTerminals.mockImplementation(() => {
