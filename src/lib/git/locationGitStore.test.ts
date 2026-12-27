@@ -248,7 +248,7 @@ describe("locationGitStore & detailsView contract", () => {
   });
 
   const HOST = { registrationId: "r1", serverId: "srv_gpu", enabled: true };
-  type PeerStatus = "online" | "connecting" | "offline";
+  type PeerStatus = Extract<HostSummary["status"], "online" | "connecting" | "offline">;
 
   function setupGit({ dirty, ...opts }: { baseBranch?: string; dirty?: boolean } = {}) {
     const [newThreadOpen, setDraftOpen] = createSignal(false);

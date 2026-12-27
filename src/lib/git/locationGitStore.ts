@@ -13,59 +13,40 @@ import {
   summarizeDiffFiles,
   type ChangesView,
   type DiffComparison,
+  type DiffSnapshot,
+  type DiffStats,
   type DiffSource,
   type GitTab,
-  type LocationDiffFile,
+  type LocationDiffStore,
 } from "./locationDiff";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import type { createDaemonStore } from "../daemon/daemon";
 import { AMBIENT_LOADING_DELAY_MS, createDelayedPending } from "../pending";
 
-interface ShownChanges {
-  source: DiffSource;
-  files: readonly LocationDiffFile[];
-  error: string | null;
-  loading: boolean;
-  settled: boolean;
-}
-
-export interface GitSummary {
+export interface GitSummary extends DiffStats {
   files: number;
-  additions: number;
-  deletions: number;
   state: "loading" | "pending" | "error" | "clean" | "changed";
   error: string | null;
 }
 
 export type ChangesLine =
-  | { kind: "loading" | "pending" | "error" | "clean" }
-  | {
-      kind: "summary";
-      text: string;
-      secondary?: string;
-      additions: number;
-      deletions: number;
-    }
-  | { kind: "files"; files: number; additions: number; deletions: number };
+  | { kind: Exclude<GitSummary["state"], "changed"> }
+  | (DiffStats & { kind: "summary"; text: string; secondary?: string })
+  | (Pick<GitSummary, "files" | "additions" | "deletions"> & { kind: "files" });
 
 export type RightSidebarView = Pick<
   ReturnType<typeof createRightSidebarView>,
   "location" | "isGit" | "baseRef" | "changes" | "error" | "retry"
 >;
 
-type ComparisonView = Pick<
-  DiffComparison,
-  "files" | "error" | "loading" | "settled" | "source" | "retry"
->;
-
 const checkoutKey = (hostId: string | null, cwd: string | null) =>
   cwd ? `${hostId ?? ""}\0${cwd}` : null;
 const sourceKey = (source: DiffSource) => checkoutKey(source.hostId, source.cwd);
 
-function createGitSummary(diff: ComparisonView, checkout: Accessor<string | null>) {
+function createGitSummary(diff: DiffComparison, checkout: Accessor<string | null>) {
   const loadSlow = createDelayedPending(diff.loading, AMBIENT_LOADING_DELAY_MS);
-  const changes = createMemo<ShownChanges>((shown) => {
+  const changes = createMemo<DiffSnapshot>((shown) => {
     const source = diff.source();
     const loading = diff.loading();
     const holdable =
@@ -168,12 +149,7 @@ export const isSettledLine = (line: ChangesLine) =>
 
 export function createRightSidebarView(options: {
   location: Accessor<ThreadLocationInfo | null>;
-  diff: {
-    hostId: Accessor<string | null>;
-    baseRef: Accessor<string | null>;
-    uncommitted: ComparisonView;
-    branch: ComparisonView;
-  };
+  diff: Pick<LocationDiffStore, "hostId" | "baseRef" | "uncommitted" | "branch">;
 }) {
   const location = createMemo(options.location);
   const isGit = createMemo(() => location()?.isGit ?? false);

@@ -71,20 +71,26 @@ export interface DiffSource {
   baseRef: string | null;
 }
 
-export interface DiffComparison {
-  files: Accessor<readonly LocationDiffFile[]>;
-  error: Accessor<string | null>;
-  loading: Accessor<boolean>;
-  settled: Accessor<boolean>;
-  source: Accessor<DiffSource>;
-  retry: () => void;
+export interface DiffListing {
+  source: DiffSource;
+  files: readonly LocationDiffFile[];
 }
+
+export interface DiffSnapshot extends DiffListing {
+  error: string | null;
+  loading: boolean;
+  settled: boolean;
+}
+
+export type DiffComparison = {
+  [K in keyof DiffSnapshot]: Accessor<DiffSnapshot[K]>;
+} & { retry: () => void };
 
 export function createDiffListing(
   comparison: Accessor<DiffComparison>,
   loadSlow?: Accessor<boolean>,
 ) {
-  return createMemo<{ source: DiffSource; files: readonly LocationDiffFile[] }>(
+  return createMemo<DiffListing>(
     (prev) => {
       const diff = comparison();
       const source = diff.source();
@@ -162,12 +168,9 @@ export function splitFileExtension(name: string): { stem: string; extension: str
   return { stem: name.slice(0, dot), extension: name.slice(dot) };
 }
 
-export function summarizeDiffFiles(
-  files: readonly Pick<LocationDiffFile, "additions" | "deletions">[],
-): {
-  additions: number;
-  deletions: number;
-} {
+export type DiffStats = Pick<LocationDiffFile, "additions" | "deletions">;
+
+export function summarizeDiffFiles(files: readonly DiffStats[]): DiffStats {
   let additions = 0;
   let deletions = 0;
   for (const file of files) {

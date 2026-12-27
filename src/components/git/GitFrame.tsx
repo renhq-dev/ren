@@ -12,13 +12,12 @@ import styles from "./GitView.module.css";
 
 const NAV_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"]);
 
-function GitNav(props: {
-  items: readonly GitViewItem[];
-  value: GitViewKey;
-  tabId: (key: GitViewKey) => string;
-  panelId: string;
-  onSelect: (key: GitViewKey) => void;
-}) {
+function GitNav(
+  props: Pick<GitFrameProps, "items" | "value" | "onSelect"> & {
+    tabId: (key: GitViewKey) => string;
+    panelId: string;
+  },
+) {
   let navEl: HTMLDivElement | undefined;
 
   const onKeyDown = (e: KeyboardEvent) => {

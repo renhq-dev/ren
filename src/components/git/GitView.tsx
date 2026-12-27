@@ -20,9 +20,8 @@ import {
   isGitRefreshElement,
   selectGitView,
   shownChangePath,
-  type ChangesView,
+  type DiffListing,
   type DiffMode,
-  type DiffSource,
   type LocationDiffFile,
 } from "../../lib/git/locationDiff";
 import { createDelayedPending, PANE_LOADING_DELAY_MS, useLoadingStart } from "../../lib/pending";
@@ -34,7 +33,7 @@ import { GitRefreshButton } from "./BranchPill";
 import { createCommitsState, CommitsHeader, CommitsRail, CommitsStage } from "./CommitsPane";
 import { DiffFileList } from "./DiffFileList";
 import { FileDiff } from "./FileDiff";
-import type { GitDialogProps } from "./GitDialog";
+import type { GitWindowProps } from "./GitDialog";
 import { GitFrame } from "./GitFrame";
 import { createRailReturn, DiffViewButton, FileTitle, revealSelected } from "./gitNav";
 import styles from "./GitView.module.css";
@@ -45,8 +44,7 @@ export interface GitRefreshControl {
   clearFocusHold: () => void;
 }
 
-export type GitViewProps = Omit<GitDialogProps, "view"> & {
-  view: ChangesView;
+export type GitViewProps = GitWindowProps & {
   stageRef: (el: HTMLElement) => void;
   onRefreshControl?: ((control: GitRefreshControl | null) => void) | undefined;
 };
@@ -60,11 +58,7 @@ function createChangesState(props: GitViewProps) {
     useLoadingStart(),
   );
   const liveShown = createDiffListing(() => props.diff, loadSlow);
-  const held = createHeldRail<{
-    source: DiffSource;
-    mode: DiffMode;
-    files: readonly LocationDiffFile[];
-  }>({
+  const held = createHeldRail<DiffListing & { mode: DiffMode }>({
     live: () => {
       const live = liveShown();
       return { source: live.source, mode: props.diff.mode(), files: live.files };

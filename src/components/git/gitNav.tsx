@@ -17,7 +17,12 @@ import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
 import { prefersReducedMotion } from "../../lib/platform/media";
 import { diffOrderMode, setDiffOrderMode, type DiffOrderMode } from "../../lib/git/diffOrder";
 import { ignoreWhitespace, setIgnoreWhitespace } from "../../lib/git/diffWhitespace";
-import { diffLayoutMode, setDiffLayoutMode, type DiffLayoutMode } from "../../lib/git/fileTree";
+import {
+  diffLayoutMode,
+  setDiffLayoutMode,
+  type DiffLayoutMode,
+  type TreeNavItem,
+} from "../../lib/git/fileTree";
 import { isRowVisibleInList, railKeyIntent, scrollRowIntoView } from "../../lib/git/gitHistory";
 import { splitFilePath } from "../../lib/git/locationDiff";
 import { t } from "../../lib/i18n/runtime";
@@ -42,6 +47,7 @@ import { PickerOptionText } from "../ui/PickerList";
 import picker from "../ui/PickerList.module.css";
 import { SectionAction } from "../ui/SectionHeader";
 import split from "../ui/SplitDialog.module.css";
+import type { FileTreeFileDisplay } from "./FileTree";
 import styles from "./GitView.module.css";
 
 const DIFF_LAYOUT_OPTIONS = [
@@ -403,7 +409,7 @@ export function createListFocusPreserve(
   list: () => HTMLElement | undefined,
   trigger: () => unknown,
 ) {
-  let focused: { key: string; kind: "file" | "folder" } | null = null;
+  let focused: Pick<TreeNavItem, "key" | "kind"> | null = null;
   const rowSelector = '[role="option"][data-key], [role="treeitem"][data-key]';
   const tabbableSelector = '[role="option"][tabindex="0"], [role="treeitem"][tabindex="0"]';
 
@@ -567,18 +573,18 @@ export function RailRow(props: {
   );
 }
 
-export function FileRow(props: {
-  path: string;
-  tooltip?: string;
-  tooltipOverflow?: boolean;
-  additions: number;
-  deletions: number;
-  tag: string | null;
-  selected: boolean;
-  tabbable: boolean;
-  drill: boolean;
-  onSelect: () => void;
-}) {
+type FileRowData = Pick<FileTreeFileDisplay, "path" | "additions" | "deletions" | "tag">;
+
+export function FileRow(
+  props: FileRowData & {
+    tooltip?: string;
+    tooltipOverflow?: boolean;
+    selected: boolean;
+    tabbable: boolean;
+    drill: boolean;
+    onSelect: () => void;
+  },
+) {
   const parts = () => splitFilePath(props.path);
   return (
     <RailRow
@@ -602,13 +608,11 @@ export function FileRow(props: {
   );
 }
 
-export function FileTitle(props: {
-  path: string;
-  oldPath?: string | undefined;
-  additions: number;
-  deletions: number;
-  tag: string | null;
-}) {
+export function FileTitle(
+  props: FileRowData & {
+    oldPath?: string | undefined;
+  },
+) {
   const parts = () => splitFilePath(props.path);
   return (
     <span class={styles.fileTitle}>

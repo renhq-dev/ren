@@ -10,28 +10,35 @@ import { Keyed } from "../../lib/keyed";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { SectionHeader } from "../ui/SectionHeader";
-import { FileTree, type FileTreeFileMeta, type FileTreeSection } from "./FileTree";
+import {
+  FileTree,
+  type FileTreeFileMeta,
+  type FileTreeProps,
+  type FileTreeSection,
+} from "./FileTree";
 import { createListFocusPreserve, FileRow, railKeyDown } from "./gitNav";
 import styles from "./GitView.module.css";
 
-interface DiffFileListProps<T extends FileTreeFileMeta> {
+interface DiffFileListProps<T extends FileTreeFileMeta> extends Pick<
+  FileTreeProps<T>,
+  | "selectedPath"
+  | "focusedKey"
+  | "onFocusKey"
+  | "onSelectFile"
+  | "isMobile"
+  | "follow"
+  | "drill"
+  | "back"
+  | "ariaLabel"
+> {
   ordered: OrderedDiffFiles<T>;
   treeSections: readonly BuiltFileTreeSection<T>[];
   structureSignature: string;
   collapse: ReturnType<typeof createTreeCollapseState>;
-  selectedPath: string | null;
   tabbablePath: string | null;
-  focusedKey: string | null;
-  onFocusKey: (key: string) => void;
-  onSelectFile: (path: string) => void;
-  fileTag: (file: T) => string | null;
+  fileTag: NonNullable<FileTreeProps<T>["fileTag"]>;
   fileTooltip?: ((file: T) => { tooltip: string; overflow: boolean }) | undefined;
-  isMobile: boolean;
-  follow: boolean;
-  drill: boolean;
   rowDrill?: boolean | undefined;
-  back?: (() => void) | undefined;
-  ariaLabel: string;
   listClass?: string | undefined;
   listTabIndex?: number | undefined;
   header?: JSX.Element | undefined;

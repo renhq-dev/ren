@@ -14,12 +14,8 @@ export interface DiffOrderFile {
   status?: string | undefined;
 }
 
-type DiffRankedOrder =
-  | readonly string[]
-  | {
-      core: readonly string[];
-      supporting: readonly string[];
-    };
+type BucketedOrder = Record<DiffOrderBucket, readonly string[]>;
+type DiffRankedOrder = readonly string[] | BucketedOrder;
 
 export interface OrderDiffOptions {
   mode: DiffOrderMode;
@@ -114,9 +110,7 @@ export function classifyDiffFile(file: DiffOrderFile): DiffOrderBucket {
   return "core";
 }
 
-function isBucketedRankedOrder(
-  ranked: DiffRankedOrder,
-): ranked is { core: readonly string[]; supporting: readonly string[] } {
+function isBucketedRankedOrder(ranked: DiffRankedOrder): ranked is BucketedOrder {
   return !Array.isArray(ranked);
 }
 

@@ -50,30 +50,26 @@ export function syncDiffLayoutMode(
   return next;
 }
 
-export interface FileTreeFile {
-  path: string;
-}
+export type FileTreeFile = Pick<DiffOrderFile, "path">;
 
-export interface FileTreeFolderNode<T extends FileTreeFile> {
-  kind: "folder";
+interface FileTreeNodeBase {
   key: string;
   path: string;
-  segments: readonly string[];
-  prefix: string;
   name: string;
   depth: number;
   parentKey: string | null;
+}
+
+export interface FileTreeFolderNode<T extends FileTreeFile> extends FileTreeNodeBase {
+  kind: "folder";
+  segments: readonly string[];
+  prefix: string;
   fileCount: number;
   children: readonly FileTreeNode<T>[];
 }
 
-export interface FileTreeFileNode<T extends FileTreeFile> {
+export interface FileTreeFileNode<T extends FileTreeFile> extends FileTreeNodeBase {
   kind: "file";
-  key: string;
-  path: string;
-  name: string;
-  depth: number;
-  parentKey: string | null;
   file: T;
 }
 
@@ -355,11 +351,9 @@ export function treeStructureSignature<T extends DiffOrderFile>(
   );
 }
 
-export interface TreeNavItem {
-  kind: "folder" | "file";
-  key: string;
+export interface TreeNavItem extends Pick<FileTreeNodeBase, "key" | "parentKey"> {
+  kind: FileTreeNode<FileTreeFile>["kind"];
   path?: string;
-  parentKey: string | null;
   collapsed?: boolean;
   firstChildKey?: string | null;
 }

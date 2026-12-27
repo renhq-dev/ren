@@ -11,10 +11,10 @@ import {
 import { createByteLru } from "../byteLru";
 import type { AdminClient, GitHistoryClient } from "../daemon/client";
 import type { DaemonConnState } from "../daemon/daemon";
-import type { LocationDiffFile } from "./locationDiff";
+import type { ChangesView, LocationDiffFile } from "./locationDiff";
 import { ignoreWhitespace } from "./diffWhitespace";
 import { orderDiffFiles, type DiffOrderMode, type OrderDiffOptions } from "./diffOrder";
-import { orderFilesForLayout, type DiffLayoutMode } from "./fileTree";
+import { orderFilesForLayout, type DiffLayoutMode, type FileTreeFile } from "./fileTree";
 import { errorText } from "../errorText";
 import { i18n } from "../i18n/runtime";
 
@@ -26,10 +26,7 @@ export type GitCommit = Awaited<
   ReturnType<GitHistoryClient["listCheckoutCommits"]>
 >["commits"][number];
 
-export interface CommitFileRef {
-  sha: string;
-  path: string;
-}
+export type CommitFileRef = Pick<GitCommit, "sha"> & Pick<GitCommit["files"][number], "path">;
 
 export type GitHistoryStore = ReturnType<typeof createGitHistoryStore>;
 
@@ -64,11 +61,8 @@ export function railKeyIntent(
   return next === null ? null : { kind: "move", index: next };
 }
 
-export interface VerticalScrollHost {
-  scrollTop: number;
-  scrollHeight: number;
-  clientHeight: number;
-  getBoundingClientRect: () => Pick<DOMRect, "top" | "bottom" | "height">;
+export interface VerticalScrollHost
+  extends VerticalScrollItem, Pick<HTMLElement, "scrollTop" | "scrollHeight" | "clientHeight"> {
   scrollTo?: (options: ScrollToOptions) => void;
 }
 
@@ -277,9 +271,12 @@ export function findCommitFile(
   return commit?.files.find((file) => file.path === ref.path) ?? null;
 }
 
-interface CommitSelection {
+interface CommitSelection extends CommitFileSelection {
   commit: GitCommit | null;
   files: readonly GitCommit["files"][number][];
+}
+
+interface CommitFileSelection {
   path: string | null;
   single: boolean;
   index: number;
@@ -377,10 +374,10 @@ export function pickCommit(
 }
 
 export function resolveCommitFileSelection(
-  files: readonly { path: string }[],
+  files: readonly FileTreeFile[],
   viewPath: string | null,
   isMobile: boolean,
-): { path: string | null; single: boolean; index: number; total: number } {
+): CommitFileSelection {
   const single = files.length === 1;
   const picked = files.find((file) => file.path === viewPath)?.path ?? null;
   const path = picked ?? (single && !isMobile ? (files[0]?.path ?? null) : null);
@@ -390,7 +387,7 @@ export function resolveCommitFileSelection(
 
 export function resolveCommitSelection(
   commits: readonly GitCommit[] | null,
-  view: { sha: string | null; path: string | null },
+  view: Pick<ChangesView, "sha" | "path">,
   isMobile: boolean,
   order: DiffOrderMode | OrderDiffOptions = "smart",
   layout: DiffLayoutMode = "list",
@@ -403,7 +400,7 @@ export function resolveCommitSelection(
 }
 
 export function stepCommitFile(
-  files: readonly { path: string }[],
+  files: readonly FileTreeFile[],
   index: number,
   delta: -1 | 1,
 ): string | null {

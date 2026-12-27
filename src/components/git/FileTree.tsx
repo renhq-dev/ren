@@ -6,6 +6,8 @@ import {
   flattenVisibleNavItems,
   resolveTreeTabbableKey,
   treeKeyIntent,
+  type BuiltFileTreeSection,
+  type TreeNavItem,
   type FileTreeFile,
   type FileTreeFileNode,
   type FileTreeFolderNode,
@@ -14,7 +16,7 @@ import {
 import { scrollRowIntoView } from "../../lib/git/gitHistory";
 import { isImeComposing } from "../../lib/interaction/inputGuards";
 import { t } from "../../lib/i18n/runtime";
-import { formatFileCount, formatGitCount } from "../../lib/git/locationDiff";
+import { formatFileCount, formatGitCount, type DiffStats } from "../../lib/git/locationDiff";
 import { Keyed } from "../../lib/keyed";
 import { BaseButton } from "../ui/BaseButton";
 import { DiffCounts } from "../ui/DiffCounts";
@@ -25,10 +27,8 @@ import { SectionHeader } from "../ui/SectionHeader";
 import split from "../ui/SplitDialog.module.css";
 import styles from "./FileTree.module.css";
 
-export interface FileTreeFileMeta extends FileTreeFile {
+export interface FileTreeFileMeta extends FileTreeFile, DiffStats {
   oldPath?: string | null | undefined;
-  additions: number;
-  deletions: number;
   tag?: string | null | undefined;
 }
 
@@ -36,12 +36,13 @@ export interface FileTreeFileDisplay extends FileTreeFileMeta {
   tag: string | null;
 }
 
-export interface FileTreeSection<T extends FileTreeFileMeta> {
-  id: string;
+export interface FileTreeSection<T extends FileTreeFileMeta> extends Pick<
+  BuiltFileTreeSection<T>,
+  "id" | "files"
+> {
   label?: string | undefined;
   hideHeader?: boolean | undefined;
-  files: readonly T[];
-  nodes?: readonly FileTreeNode<T>[] | undefined;
+  nodes?: BuiltFileTreeSection<T>["nodes"] | undefined;
 }
 
 export interface FileTreeProps<T extends FileTreeFileMeta> {
@@ -64,31 +65,28 @@ export interface FileTreeProps<T extends FileTreeFileMeta> {
   class?: string;
 }
 
-interface TreeBranchProps<T extends FileTreeFileMeta> {
+interface TreeBranchProps<T extends FileTreeFileMeta> extends Pick<
+  FileTreeProps<T>,
+  | "collapsed"
+  | "selectedPath"
+  | "isMobile"
+  | "fileTag"
+  | "onToggleFolder"
+  | "onFocusKey"
+  | "onSelectFile"
+> {
   nodes: readonly FileTreeNode<T>[];
-  collapsed: ReadonlySet<string>;
-  selectedPath: string | null;
   tabbableKey: string | null;
-  isMobile: boolean;
-  fileTag?: ((file: T) => string | null) | undefined;
-  onToggleFolder: (key: string) => void;
-  onFocusKey: (key: string) => void;
-  onSelectFile: (path: string) => void;
 }
 
-function FolderRow<T extends FileTreeFileMeta>(props: {
-  node: FileTreeFolderNode<T>;
+interface TreeRowProps<T extends FileTreeFileMeta> extends Omit<TreeBranchProps<T>, "nodes"> {
   setSize: number;
   posInSet: number;
-  collapsed: ReadonlySet<string>;
-  selectedPath: string | null;
-  tabbableKey: string | null;
-  isMobile: boolean;
-  fileTag?: ((file: T) => string | null) | undefined;
-  onToggleFolder: (key: string) => void;
-  onFocusKey: (key: string) => void;
-  onSelectFile: (path: string) => void;
-}) {
+}
+
+function FolderRow<T extends FileTreeFileMeta>(
+  props: TreeRowProps<T> & { node: FileTreeFolderNode<T> },
+) {
   const groupId = `${createUniqueId()}-group`;
   const nodeKey = createMemo(() => props.node.key);
   const onFocusKey = createMemo(() => props.onFocusKey);
@@ -162,17 +160,9 @@ function FolderRow<T extends FileTreeFileMeta>(props: {
   );
 }
 
-function TreeFileRow<T extends FileTreeFileMeta>(props: {
-  node: FileTreeFileNode<T>;
-  setSize: number;
-  posInSet: number;
-  selectedPath: string | null;
-  tabbableKey: string | null;
-  isMobile: boolean;
-  fileTag?: ((file: T) => string | null) | undefined;
-  onFocusKey: (key: string) => void;
-  onSelectFile: (path: string) => void;
-}) {
+function TreeFileRow<T extends FileTreeFileMeta>(
+  props: Omit<TreeRowProps<T>, "collapsed" | "onToggleFolder"> & { node: FileTreeFileNode<T> },
+) {
   const file = () => props.node.file;
   const nodeKey = createMemo(() => props.node.key);
   const nodePath = createMemo(() => props.node.path);
@@ -313,7 +303,7 @@ export function FileTree<T extends FileTreeFileMeta>(props: FileTreeProps<T>) {
   const onSelectFile = createMemo(() => props.onSelectFile);
   const scrollContainer = createMemo(() => props.scrollContainer);
 
-  const focusRow = (item: { key: string; kind: "folder" | "file"; path?: string }) => {
+  const focusRow = (item: Pick<TreeNavItem, "key" | "kind" | "path">) => {
     onFocusKey()(item.key);
     const el = treeEl?.querySelector<HTMLElement>(
       `[role="treeitem"][data-tree-key="${CSS.escape(item.key)}"]`,

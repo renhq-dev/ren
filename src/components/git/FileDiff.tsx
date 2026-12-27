@@ -4,6 +4,7 @@ import {
   keyedDiffLines,
   reuseDiffLines,
   splitFilePath,
+  type DiffStats,
   type KeyedDiffLine,
   type LocationDiffFile,
 } from "../../lib/git/locationDiff";
@@ -33,7 +34,7 @@ interface FileDiffProps {
   fallback: string;
   isError?: boolean;
   onRetry?: (() => void) | undefined;
-  expected?: { additions: number; deletions: number; tag: string | null } | null;
+  expected?: (DiffStats & { tag: string | null }) | null;
 }
 
 export function FileDiff(props: FileDiffProps) {

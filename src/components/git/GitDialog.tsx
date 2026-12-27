@@ -64,13 +64,9 @@ export interface GitDialogProps {
   onClose: () => void;
 }
 
-type GitWindowProps = GitDialogProps & { view: ChangesView };
+export type GitWindowProps = GitDialogProps & { view: ChangesView };
 
-function createGitSelection(props: {
-  view: ChangesView | null;
-  history: GitHistoryStore;
-  isMobile: boolean;
-}) {
+function createGitSelection(props: Pick<GitDialogProps, "view" | "history" | "isMobile">) {
   const selection = createMemo(() => {
     const view = props.view;
     return view?.tab === "commits"
