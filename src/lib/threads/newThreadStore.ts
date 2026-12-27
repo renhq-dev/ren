@@ -58,7 +58,6 @@ import {
 import {
   prepareForkAttachment,
   replaceForkAttachment,
-  resolveForkSourceTitle,
   type ForkBoundary,
   type ForkContextAttachment,
   type ForkContextOptions,
@@ -85,6 +84,18 @@ export interface ForkSourceRef {
   threadId: string;
   hostId: string | null;
   boundary?: ForkBoundary | undefined;
+}
+
+const ForkStatus = { Idle: "idle", Refreshing: "refreshing", Error: "error" } as const;
+
+interface ForkDraftState {
+  sourceTitle: string;
+  ref: ForkSourceRef;
+  scopeHint: { turnNumber: number | null; totalTurns: number | null };
+  refresh:
+    | { status: typeof ForkStatus.Idle }
+    | { status: typeof ForkStatus.Refreshing }
+    | { status: typeof ForkStatus.Error; message: string };
 }
 
 export interface ForkDraftContext {
@@ -439,14 +450,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   );
   const [sessionId, setSessionId] = createSignal(1);
   const [files, setFiles] = createSignal(NO_FILES);
-  const [forkSource, setForkSource] = createSignal<string | null>(null);
-  const [forkSourceRef, setForkSourceRef] = createSignal<ForkSourceRef | null>(null);
-  const [forkScopeHint, setForkScopeHint] = createSignal<{
-    turnNumber: number | null;
-    totalTurns: number | null;
-  }>({ turnNumber: null, totalTurns: null });
-  const [forkRefreshing, setForkRefreshing] = createSignal(false);
-  const [forkError, setForkError] = createSignal<string | null>(null);
+  const [forkDraft, setForkDraft] = createSignal<ForkDraftState | null>(null);
   let forkRefreshSeq = 0;
 
   const positiveTurn = (value: number | null | undefined): number | null =>
@@ -456,23 +460,17 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     const att = files().attachments.find(isForkTranscript);
     return att?.type === "text" ? att : null;
   });
-  const forkSourceTitle = createMemo(() => {
-    const source = forkSource();
-    if (!source) return null;
-    return forkSourceRef() !== null || forkAttachment() !== null
-      ? source
-      : resolveForkSourceTitle(source, files().attachments);
+  const forkSourceTitle = createMemo(() => forkDraft()?.sourceTitle ?? null);
+  const forkSourceRef = createMemo(() => forkDraft()?.ref ?? null);
+  const forkPending = createMemo(() => {
+    const fork = forkDraft();
+    return (
+      fork !== null && (fork.refresh.status === ForkStatus.Refreshing || forkAttachment() === null)
+    );
   });
-  const forkPending = createMemo(
-    () => forkSourceRef() !== null && (forkRefreshing() || forkAttachment() === null),
-  );
   const clearForkState = () => {
     forkRefreshSeq++;
-    setForkSource(null);
-    setForkSourceRef(null);
-    setForkScopeHint({ turnNumber: null, totalTurns: null });
-    setForkRefreshing(false);
-    setForkError(null);
+    setForkDraft(null);
   };
   const [error, setError] = createSignal<string | null>(null);
   const [focusKey, setFocusKey] = createSignal(0);
@@ -729,22 +727,21 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   const attachedCount = () =>
     files().images.length + files().attachments.length + files().uploads.length;
   const hasContent = createMemo(
-    () => hasMeaningfulNewThreadDraft(draft(), attachedCount()) || forkSourceRef() !== null,
+    () => hasMeaningfulNewThreadDraft(draft(), attachedCount()) || forkDraft() !== null,
   );
   const forkContext = createMemo<ForkDraftContext | null>(() => {
-    const title = forkSourceTitle();
-    if (!title) return null;
+    const fork = forkDraft();
+    if (!fork) return null;
+    const { sourceTitle, ref, scopeHint, refresh } = fork;
     const att = forkAttachment();
-    const ref = forkSourceRef();
-    const hint = forkScopeHint();
     return {
-      sourceTitle: title,
-      turnNumber: positiveTurn(att?.forkSource?.turnNumber) ?? hint.turnNumber,
-      totalTurns: positiveTurn(att?.forkSource?.totalTurns) ?? hint.totalTurns,
+      sourceTitle,
+      turnNumber: positiveTurn(att?.forkSource?.turnNumber) ?? scopeHint.turnNumber,
+      totalTurns: positiveTurn(att?.forkSource?.totalTurns) ?? scopeHint.totalTurns,
       text: att?.text ?? null,
-      refreshing: forkRefreshing(),
-      error: forkError(),
-      portable: ref !== null && activeHostId() !== ref.hostId,
+      refreshing: refresh.status === ForkStatus.Refreshing,
+      error: refresh.status === ForkStatus.Error ? refresh.message : null,
+      portable: activeHostId() !== ref.hostId,
     };
   });
   const matchedProfileId = createMemo<string | null>(() => {
@@ -778,8 +775,9 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       !draftLocation(),
   );
   const blockedReason = () => {
-    if (forkRefreshing()) return i18n().t("composer.fork.updatingContext");
-    if (forkSourceRef() !== null && forkAttachment() === null && forkError()) return forkError();
+    const refresh = forkDraft()?.refresh;
+    if (refresh?.status === ForkStatus.Refreshing) return i18n().t("composer.fork.updatingContext");
+    if (refresh?.status === ForkStatus.Error && forkAttachment() === null) return refresh.message;
     if (needsProject()) return NO_PROJECT_REASON;
     return needsLocation() ? UNSET_PROJECT_REASON : null;
   };
@@ -974,56 +972,63 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     }));
   };
 
+  const installForkAttachment = (
+    sourceTitle: string,
+    ref: ForkSourceRef,
+    attachment: ForkContextAttachment,
+  ) => {
+    const forked = prepareForkAttachment(attachment, sourceTitle);
+    batch(() => {
+      setForkDraft({
+        sourceTitle,
+        ref,
+        scopeHint: {
+          turnNumber: positiveTurn(forked.forkSource?.turnNumber),
+          totalTurns: positiveTurn(forked.forkSource?.totalTurns),
+        },
+        refresh: { status: ForkStatus.Idle },
+      });
+      setFiles((prev) => ({
+        ...prev,
+        attachments: replaceForkAttachment(prev.attachments, forked),
+      }));
+    });
+  };
+
   const refreshForkForHost = (nextHost: string | null) => {
-    const ref = forkSourceRef();
-    const title = forkSource();
-    if (!ref || !title) return;
+    const fork = forkDraft();
+    if (!fork) return;
     const seq = ++forkRefreshSeq;
-    setForkRefreshing(true);
-    setForkError(null);
-    const portable = nextHost !== ref.hostId;
+    const fail = (message: string) => {
+      batch(() => {
+        setForkDraft({ ...fork, refresh: { status: ForkStatus.Error, message } });
+        setError(message);
+      });
+    };
     const buildFork = daemon.buildForkContext;
     if (!buildFork) {
-      const message = i18n().t("composer.fork.refreshError");
-      setForkRefreshing(false);
-      setForkError(message);
-      setError(message);
+      fail(i18n().t("composer.fork.refreshError"));
       return;
     }
-    const requestOptions: ForkContextOptions = ref.boundary
-      ? { ...ref.boundary, portable }
-      : { portable };
+    setForkDraft({ ...fork, refresh: { status: ForkStatus.Refreshing } });
+    const { ref, sourceTitle } = fork;
+    const portable = nextHost !== ref.hostId;
+    const requestOptions: ForkContextOptions = { ...ref.boundary, portable };
     void buildFork(ref.threadId, requestOptions).then(
       (attachment) => {
         if (seq !== forkRefreshSeq) return;
-        const forked = prepareForkAttachment(attachment, title);
-        batch(() => {
-          setForkScopeHint({
-            turnNumber: positiveTurn(forked.forkSource?.turnNumber),
-            totalTurns: positiveTurn(forked.forkSource?.totalTurns),
-          });
-          setFiles((prev) => ({
-            ...prev,
-            attachments: replaceForkAttachment(prev.attachments, forked),
-          }));
-          setForkRefreshing(false);
-          setForkError(null);
-        });
+        installForkAttachment(sourceTitle, ref, attachment);
       },
       (err) => {
         if (seq !== forkRefreshSeq) return;
-        const message = errorText(err, { fallback: i18n().t("composer.fork.refreshError") });
-        batch(() => {
-          setForkRefreshing(false);
-          setForkError(message);
-          setError(message);
-        });
+        fail(errorText(err, { fallback: i18n().t("composer.fork.refreshError") }));
       },
     );
   };
 
   const retryForkContext = () => {
-    if (!forkSourceRef() || forkRefreshing()) return;
+    const fork = forkDraft();
+    if (!fork || fork.refresh.status === ForkStatus.Refreshing) return;
     setError(null);
     refreshForkForHost(activeHostId());
   };
@@ -1047,29 +1052,17 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     attachment: ForkContextAttachment,
     boundary?: ForkBoundary,
   ) => {
-    const sourceTitle = threadDisplayName(source);
-    const forked = prepareForkAttachment(attachment, sourceTitle);
     const sourceHostId = remoteHostId(hostIdFromKey(source.id));
     const sourceCatalog = catalogForHost(sourceHostId);
+    const ref = {
+      threadId: source.id,
+      hostId: sourceHostId,
+      ...(boundary ? { boundary } : {}),
+    };
     batch(() => {
       forkRefreshSeq++;
       if (sourceHostId !== activeHostId()) dropHostFiles();
-      setForkSource(sourceTitle);
-      setForkSourceRef({
-        threadId: source.id,
-        hostId: sourceHostId,
-        ...(boundary ? { boundary } : {}),
-      });
-      setForkScopeHint({
-        turnNumber: positiveTurn(forked.forkSource?.turnNumber),
-        totalTurns: positiveTurn(forked.forkSource?.totalTurns),
-      });
-      setForkRefreshing(false);
-      setForkError(null);
-      setFiles((prev) => ({
-        ...prev,
-        attachments: replaceForkAttachment(prev.attachments, forked),
-      }));
+      installForkAttachment(threadDisplayName(source), ref, attachment);
       setError(null);
       editDraft(resolveForkDraftPatch(source, sourceHostId, daemon.locations(), sourceCatalog));
       setPassiveFallback(false);
@@ -1432,16 +1425,23 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   };
   const composerDraft = createMemo(() => (draftShown() ? composerDraftConfig : null));
 
-  const selectHost = (nextHostId: string | null) => {
-    const normalized = remoteHostId(nextHostId);
-    if (normalized === activeHostId()) return;
+  const switchHost = (
+    nextHost: string | null,
+    location: NewThreadLocation | null,
+    nextWorktreeOptions: NewWorktreeOptions | null,
+  ) => {
     batch(() => {
       setPassiveFallback(false);
       setError(null);
       dropHostFiles();
-      editDraft(resolveHostSwitchPatch(normalized, null, null));
-      if (forkSourceRef()) refreshForkForHost(normalized);
+      editDraft(resolveHostSwitchPatch(nextHost, location, nextWorktreeOptions));
+      refreshForkForHost(nextHost);
     });
+  };
+
+  const selectHost = (nextHostId: string | null) => {
+    const nextHost = remoteHostId(nextHostId);
+    if (nextHost !== activeHostId()) switchHost(nextHost, null, null);
   };
 
   const folderName = createMemo(() => {
@@ -1491,15 +1491,8 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       nextWorktreeOptions: NewWorktreeOptions | null = null,
     ) => {
       const nextHost = remoteHostId(locationHostId(location));
-      const hostChanged = nextHost !== activeHostId();
-      if (hostChanged) {
-        batch(() => {
-          setPassiveFallback(false);
-          setError(null);
-          dropHostFiles();
-          editDraft(resolveHostSwitchPatch(nextHost, location, nextWorktreeOptions));
-          if (forkSourceRef()) refreshForkForHost(nextHost);
-        });
+      if (nextHost !== activeHostId()) {
+        switchHost(nextHost, location, nextWorktreeOptions);
         return;
       }
       const baseCarries =

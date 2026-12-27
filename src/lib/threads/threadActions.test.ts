@@ -17,7 +17,6 @@ import {
   replaceForkAttachment,
   resolveForkBoundary,
   resolveForkLocation,
-  resolveForkSourceTitle,
   rewindBlockedReason,
   rewindRevertsFiles,
   type ForkContextAttachment,
@@ -103,7 +102,6 @@ describe("threadActions contract", () => {
     ).toBeNull();
     expect(forkBlockedReason("connected", true)).toMatch(/Wait/);
     expect(prepareForkAttachment(history({ title: " " }), "Sort").title).toBe("Forked from Sort");
-    expect(resolveForkSourceTitle("Sort", [history()])).toBe("Sort");
     const note = history({ contextKind: undefined, title: "Note" });
     expect(replaceForkAttachment([history(), note], history({ text: "new" }))).toEqual([
       note,

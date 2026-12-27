@@ -183,13 +183,6 @@ export function replaceForkAttachment(
   return [...attachments.filter((att) => !isForkTranscript(att)), next];
 }
 
-export function resolveForkSourceTitle(
-  sourceTitle: string | null,
-  attachments: readonly QueueAttachment[],
-): string | null {
-  return sourceTitle && attachments.some(isForkTranscript) ? sourceTitle : null;
-}
-
 export function resolveForkLocation(
   source: Pick<RenAgent, "cwd" | "workspaceId"> & { id?: string },
   locations: readonly RenWorkspace[],

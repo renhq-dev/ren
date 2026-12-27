@@ -26,7 +26,7 @@ import {
 import { NO_PROJECT_REASON, UNSET_PROJECT_REASON } from "../composer/firstRun";
 import { createOptimisticStore } from "../composer/optimistic";
 import { verifiedOptions } from "../harnesses/options";
-import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import type { DaemonConnState, ForkContextAttachment, RenDaemonClient } from "../daemon/daemon";
 import { toHostKey } from "../daemon/hostRef";
 import type { Profile } from "../harnesses/profiles";
 import type { QueueAttachment } from "../composer/queue";
@@ -1459,6 +1459,54 @@ describe("newThreadStore", () => {
     ]).toEqual(["codex", "gpt-next", "full"]);
   });
 
+  it("does not infer a fork from a chat history attachment alone", () => {
+    ctx.store.openDraft();
+    const composer = ctx.store.composerDraft()!;
+    composer.onUpdateFiles(
+      (files) => ({
+        ...files,
+        attachments: [
+          { type: "text", mimeType: "text/plain", contextKind: "chat_history", text: "History" },
+        ],
+      }),
+      composer.sessionId,
+    );
+    expect(composer.attachments).toHaveLength(1);
+    expect(ctx.store.forkSourceTitle()).toBeNull();
+    expect(ctx.store.forkContext()).toBeNull();
+  });
+
+  it.each(["success", "failure"])(
+    "ignores a late fork refresh %s after clearing context",
+    async (outcome) => {
+      const refresh = Promise.withResolvers<ForkContextAttachment>();
+      reopen({ remoteCatalog: [must(catalog[0])], buildForkContext: () => refresh.promise });
+      const history: ForkContextAttachment = {
+        type: "text",
+        mimeType: "text/plain",
+        contextKind: "chat_history",
+        title: "Chat history",
+        text: "Original",
+      };
+      ctx.store.startForkDraft(agent("a1", { title: "Sort" }), history);
+      expect(ctx.store.forkSourceTitle()).toBe("Sort");
+      ctx.store.selectHost("srv_gpu");
+      expect(ctx.store.forkContext()?.refreshing).toBe(true);
+      expect(ctx.store.hasContent()).toBe(true);
+      ctx.store.clearForkContext();
+
+      if (outcome === "success") refresh.resolve({ ...history, text: "Late transcript" });
+      else refresh.reject(new Error("Late failure"));
+      await settle();
+      expect(ctx.store.forkSourceRef()).toBeNull();
+      expect(ctx.store.forkSourceTitle()).toBeNull();
+      expect(ctx.store.forkContext()).toBeNull();
+      expect(ctx.store.hasContent()).toBe(false);
+      expect(ctx.store.composerDraft()!.attachments).toEqual([]);
+      expect(ctx.store.composerDraft()!.error).toBeNull();
+    },
+  );
+
   it("tracks forkSourceRef, clears fork context without losing user draft, and re-fetches portable fork context race-safely across host switches", async () => {
     const forkRequests: Array<{
       threadId: string;
@@ -1557,7 +1605,7 @@ describe("newThreadStore", () => {
       contextKind: "chat_history",
       title: "Chat history",
       text: "Fresh Host-A bundle payload",
-      forkSource: { agentId: "a1", title: "Stream cache latency", turnNumber: 3, totalTurns: 5 },
+      forkSource: { agentId: "a1", title: "Stream cache latency", turnNumber: 3, totalTurns: 6 },
     });
     await settle();
     expect(ctx.store.forkContext()).toMatchObject({
@@ -1584,11 +1632,14 @@ describe("newThreadStore", () => {
     );
     await settle();
     expect(ctx.store.forkContext()).toMatchObject({
+      turnNumber: 3,
+      totalTurns: 6,
       text: null,
       refreshing: false,
       error: "Update the ren host to build portable fork context.",
       portable: true,
     });
+    expect(ctx.store.composerDraft()!.blockedReason).toBe(ctx.store.forkContext()?.error);
     expect(ctx.store.composerDraft()!.canSubmit).toBe(false);
     await ctx.store.composerDraft()!.onSubmit();
     expect(ctx.calls).toHaveLength(0);
