@@ -85,7 +85,7 @@ function makeClient(items: () => readonly Record<string, unknown>[]) {
 
 function mount(opts: {
   client: RenDaemonClient;
-  threadId?: () => string;
+  threadId: string;
   status?: () => RenAgent["status"];
   waiting?: () => WaitingActivity | null;
   bottomInset?: () => number;
@@ -103,14 +103,14 @@ function mount(opts: {
       <Timeline
         embedded={opts.embedded}
         client={opts.client}
-        threadId={opts.threadId ? opts.threadId() : "t-1"}
-        thread={{ status: opts.status ? opts.status() : "idle" } as RenAgent}
-        waitingActivity={opts.waiting ? opts.waiting() : null}
+        threadId={opts.threadId}
+        thread={{ status: opts.status?.() ?? "idle" } as RenAgent}
+        waitingActivity={opts.waiting?.() ?? null}
         optimistic={opts.optimistic}
         onReadyChange={opts.onReadyChange}
-        connState={opts.connState ? opts.connState() : "connected"}
+        connState={opts.connState?.() ?? "connected"}
         hostOffline={opts.hostOffline?.() ?? null}
-        bottomInset={opts.bottomInset ? opts.bottomInset() : 108}
+        bottomInset={opts.bottomInset?.() ?? 108}
         searchOpen={opts.searchOpen?.() ?? false}
         handleRef={opts.handleRef}
         onCloseSearch={() => {}}
@@ -131,9 +131,16 @@ describe("Timeline bottom space and node stability", () => {
     const handles: (TimelineHandle | null)[] = [];
     const [searchOpen, setSearchOpen] = createSignal(false);
     const client = makeClient(() => [{ type: "user_message", text: "Hello", messageId: "u1" }]);
-    mount({ client, searchOpen, handleRef: (handle) => handles.push(handle) });
+    mount({
+      client,
+      threadId: "t-prompts",
+      searchOpen,
+      handleRef: (handle) => handles.push(handle),
+    });
     const [handle] = handles;
-    await vi.waitFor(() => expect(handle!.readSentPrompts("t-1", 0)?.prompts).toEqual(["Hello"]));
+    await vi.waitFor(() =>
+      expect(handle!.readSentPrompts("t-prompts", 0)?.prompts).toEqual(["Hello"]),
+    );
     expect(handle!.readSentPrompts("t-2", 0)).toBeNull();
 
     setSearchOpen(true);
@@ -158,7 +165,7 @@ describe("Timeline bottom space and node stability", () => {
       { type: "user_message", text: "Hello", messageId: "u1" },
       { type: "assistant_message", text: "Hi", messageId: "a1" },
     ]);
-    mount({ client, connState, onFork });
+    mount({ client, threadId: "t-fork", connState, onFork });
     const fork = () =>
       [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Fork from here"]')].at(-1)!;
     await vi.waitFor(() => expect(isDisabled(fork())).toBe(false));
@@ -182,7 +189,7 @@ describe("Timeline bottom space and node stability", () => {
     const [waiting, setWaiting] = createSignal<WaitingActivity | null>(null);
     const [bottomInset, setBottomInset] = createSignal(108);
     const client = makeClient(() => [{ type: "user_message", text: "Hello", messageId: "u1" }]);
-    mount({ client, status, waiting, bottomInset });
+    mount({ client, threadId: "t-clearance", status, waiting, bottomInset });
 
     const scroll = host.querySelector<HTMLElement>("[data-timeline-scroll]")!;
     const clearance = await vi.waitFor(() => {
@@ -258,7 +265,7 @@ describe("Timeline bottom space and node stability", () => {
         .querySelector<HTMLElement>("[data-context-scope]")!
         .style.getPropertyValue("--canvas-top-inset");
 
-    mount({ client, searchOpen });
+    mount({ client, threadId: "t-empty", searchOpen });
     const pane = await emptyState();
     expect(pane.style.getPropertyValue("--canvas-bottom-inset")).toBe("108px");
     expect(wrapTopInset()).toBe("");
@@ -274,7 +281,7 @@ describe("Timeline bottom space and node stability", () => {
     dispose!();
     dispose = null;
 
-    mount({ client, embedded: true, bottomInset });
+    mount({ client, threadId: "t-embedded", embedded: true, bottomInset });
     const embeddedPane = await emptyState();
     expect(wrapTopInset()).toBe("");
     expect(embeddedPane.style.getPropertyValue("--canvas-bottom-inset")).toBe("");
@@ -316,7 +323,7 @@ describe("Timeline bottom space and node stability", () => {
         .querySelector<HTMLElement>("[data-context-scope]")!
         .style.getPropertyValue("--canvas-top-inset");
 
-    mount({ client, searchOpen, hostOffline });
+    mount({ client, threadId: "t-offline", searchOpen, hostOffline });
     const offlinePane = await vi.waitFor(() => {
       const title = [...host.querySelectorAll("p")].find((el) => el.textContent === "Host offline");
       expect(title).toBeDefined();
@@ -363,7 +370,7 @@ describe("Timeline bottom space and node stability", () => {
     const optimistic = createOptimisticStore();
     const [status, setStatus] = createSignal<RenAgent["status"]>("idle");
     const client = makeClient(() => [{ type: "user_message", text: "Older", messageId: "u0" }]);
-    mount({ client, status, optimistic });
+    mount({ client, threadId: "t-1", status, optimistic });
     await vi.waitFor(() => expect(host.textContent).toContain("Older"));
 
     optimistic.startSend({
@@ -375,8 +382,8 @@ describe("Timeline bottom space and node stability", () => {
         "user:client-s1",
       ),
     });
-    const turnRow = await vi.waitFor(() =>
-      host.querySelector<HTMLElement>("[data-working-status]")!,
+    const turnRow = await vi.waitUntil(() =>
+      host.querySelector<HTMLElement>("[data-working-status]"),
     );
     const pill = turnRow.querySelector("[class*='pill']")!;
     const shimmer = turnRow.querySelector("[data-shimmer]")!;
@@ -431,7 +438,7 @@ describe("Timeline bottom space and node stability", () => {
         subagents().map((node) => ({ threadId: node.thread.id, name: "", node })),
       );
     const client = makeClient(() => [{ type: "user_message", text: "Hello", messageId: "u1" }]);
-    mount({ client, threadId: () => "t-working", status, waiting });
+    mount({ client, threadId: "t-working", status, waiting });
 
     await vi.waitFor(() => {
       expect(host.querySelector("[data-working-status]")?.textContent).toContain("Starting…");
@@ -508,8 +515,10 @@ describe("Timeline bottom space and node stability", () => {
       { type: "user_message", text: "First", messageId: "u1" },
       { type: "assistant_message", text: "Reply", messageId: "a1" },
     ]);
-    mount({ client });
-    await vi.waitFor(() => expect(host.textContent).toContain("Reply"));
+    const onReadyChange = vi.fn();
+    mount({ client, threadId: "t-scroll", onReadyChange });
+    await vi.waitFor(() => expect(onReadyChange).toHaveBeenCalledWith("t-scroll"));
+    expect(host.textContent).toContain("Reply");
 
     const scroll = host.querySelector<HTMLDivElement>("[data-timeline-scroll]")!;
     Object.defineProperty(scroll, "scrollHeight", { configurable: true, value: 2000 });
@@ -517,10 +526,8 @@ describe("Timeline bottom space and node stability", () => {
     scroll.scrollTop = 0;
     scroll.dispatchEvent(new WheelEvent("wheel", { deltaY: -200, bubbles: true }));
     scroll.dispatchEvent(new Event("scroll"));
-    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
-
-    const jumpBtn = await vi.waitFor(() =>
-      host.querySelector<HTMLButtonElement>('button[aria-label="Scroll to latest"]')!,
+    const jumpBtn = await vi.waitUntil(() =>
+      host.querySelector<HTMLButtonElement>('button[aria-label="Scroll to latest"]'),
     );
     expect(jumpBtn).not.toBeNull();
     expect(
@@ -590,7 +597,6 @@ describe("Timeline bottom space and node stability", () => {
     scroll.scrollTop = 0;
     scroll.dispatchEvent(new WheelEvent("wheel", { deltaY: -200, bubbles: true }));
     scroll.dispatchEvent(new Event("scroll"));
-    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
     await vi.waitFor(() =>
       expect(scroll.style.getPropertyValue("--timeline-scroll-pad-bottom")).toContain("+ 36px"),
     );

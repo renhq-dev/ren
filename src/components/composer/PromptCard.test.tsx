@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { clearRemoteImageCache } from "../../lib/media/remoteMedia";
 import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import type { PromptRequest } from "../../lib/composer/prompts";
@@ -11,6 +12,7 @@ let dispose: (() => void) | null = null;
 afterEach(() => {
   dispose?.();
   dispose = null;
+  clearRemoteImageCache();
   document.body.replaceChildren();
   vi.unstubAllGlobals();
 });
@@ -92,6 +94,7 @@ describe("PromptCard on a remote thread", () => {
       ),
       document.body,
     );
+    expect(peerRead).toHaveBeenCalledOnce();
     setPeer(false);
     const seen: string[] = [];
     for (const record of observer.takeRecords()) {

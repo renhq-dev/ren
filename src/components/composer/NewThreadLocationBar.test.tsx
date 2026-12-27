@@ -18,7 +18,7 @@ import type { NewWorktreeOptions } from "../../lib/locations/worktreeOptions";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { setLocale } from "../../lib/i18n/runtime";
 import { NewThreadLocationBar } from "./NewThreadLocationBar";
-import { stubMatchMedia } from "../../test/domStubs";
+import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 
 const grouped = buildNewThreadCatalog(
   [
@@ -108,7 +108,10 @@ function stubAnimate() {
   });
 }
 
+let frames: ReturnType<typeof stubFrames>;
+
 beforeEach(() => {
+  frames = stubFrames();
   stubMatchMedia();
 });
 
@@ -134,7 +137,10 @@ const type = (input: HTMLInputElement, value: string) => {
   input.value = value;
   input.dispatchEvent(new InputEvent("input", { bubbles: true }));
 };
-const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+const frame = async () => {
+  await Promise.resolve();
+  frames.flush();
+};
 const search = () =>
   document.querySelector<HTMLInputElement>('[aria-label="Search projects or worktrees"]')!;
 const locationsTitle = () =>
@@ -962,7 +968,7 @@ describe("NewThreadLocationBar", () => {
       const pill = document.querySelector<HTMLButtonElement>('[data-pill="target"]')!;
       pill.focus();
       pill.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
-      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+      await frame();
       const searchEl = () =>
         document.querySelector<HTMLInputElement>(
           'input[aria-label="Search projects or worktrees"]',
@@ -971,7 +977,7 @@ describe("NewThreadLocationBar", () => {
 
       pill.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
       pill.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
-      await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+      await frame();
       expect(document.activeElement).toBe(searchEl());
 
       const mainRow = row("Main checkout");
@@ -1070,7 +1076,7 @@ describe("NewThreadLocationBar", () => {
     );
 
     setReq({ seq: 1, byKeyboard: false });
-    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    await frame();
     const searchEl = () =>
       document.querySelector<HTMLInputElement>('input[aria-label="Search projects or worktrees"]');
     expect(searchEl()).not.toBeNull();
@@ -1078,7 +1084,7 @@ describe("NewThreadLocationBar", () => {
 
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     setReq({ seq: 2, byKeyboard: true });
-    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    await frame();
     expect(document.activeElement).toBe(searchEl());
   });
 

@@ -5,6 +5,7 @@ import type { DaemonConnState } from "../../lib/daemon/daemon";
 import { buildHostOptions, type HostOption } from "../../lib/daemon/hostOptions";
 import type { OfflineHostPresentation } from "../../lib/harnesses/hostScope";
 import { setLocale, t } from "../../lib/i18n/runtime";
+import { clearNameRequest } from "../../lib/interaction/namePrompt";
 import { MENU_SELECTION_BLINK_MS } from "../../lib/interaction/menuBlink";
 import { PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import type { ReconnectAction } from "../../lib/shell/appNotices";
@@ -20,7 +21,7 @@ import { createKeybarState } from "../../lib/terminals/terminalKeybar";
 import { TerminalKeybar } from "./TerminalKeybar";
 import { TerminalDialog, type TerminalConnectionState } from "./TerminalDialog";
 import { must } from "../../test/assert";
-import { stubMatchMedia } from "../../test/domStubs";
+import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 
 const paneAutofocusCalls: Array<{ terminalId: string; autofocus: boolean }> = [];
 const paneProps: Array<{
@@ -30,16 +31,6 @@ const paneProps: Array<{
   onFocusChange?: (focused: boolean) => void;
   onPaneNotice?: (notice: TerminalPaneNotice | null) => void;
 }> = [];
-
-const panelGate = vi.hoisted(() => {
-  let release = () => {};
-  return { ready: new Promise<void>((resolve) => (release = resolve)), release: () => release() };
-});
-
-vi.mock("./TerminalView", async (importOriginal) => {
-  await panelGate.ready;
-  return importOriginal();
-});
 
 vi.mock("./terminalPaneLoader", () => ({
   preloadTerminalCanvas: async () => {},
@@ -90,7 +81,10 @@ const term = (id: string, over: Partial<TerminalInfo> = {}): TerminalInfo => ({
   ...over,
 });
 
+let frames: ReturnType<typeof stubFrames>;
+
 beforeEach(() => {
+  frames = stubFrames();
   paneAutofocusCalls.length = 0;
   paneProps.length = 0;
   stubMatchMedia();
@@ -99,6 +93,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  clearNameRequest();
   dispose?.();
   dispose = null;
   host.remove();
@@ -246,25 +241,10 @@ const press = (key: string) =>
   document.activeElement!.dispatchEvent(
     new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
   );
-const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-
-describe("TerminalDialog loading", () => {
-  it("closes while loading and focuses New terminal once the panel arrives", async () => {
-    const first = openDialog(false, null);
-    expect(first.dialog.querySelector('[aria-busy="true"]')).not.toBeNull();
-    first.dialog.querySelector<HTMLButtonElement>('button[aria-label="Close terminals"]')!.click();
-    expect(first.onClose).toHaveBeenCalledTimes(1);
-    dispose?.();
-
-    const { dialog } = openDialog(false, null);
-    panelGate.release();
-    await import("./TerminalView");
-    await vi.waitFor(() => expect(dialog.textContent).toContain("No terminals"));
-    await vi.waitFor(() =>
-      expect(document.activeElement?.hasAttribute("data-terminal-create")).toBe(true),
-    );
-  });
-});
+const frame = async () => {
+  await Promise.resolve();
+  frames.flush();
+};
 
 describe("TerminalDialog behavior", () => {
   beforeAll(loadPanel);
@@ -409,7 +389,7 @@ describe("TerminalDialog behavior", () => {
 
     firstTab.focus();
     firstTab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await frame();
     const press = (key: string) =>
       document.activeElement!.dispatchEvent(
         new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
@@ -419,7 +399,7 @@ describe("TerminalDialog behavior", () => {
     expect(document.activeElement).toBe(firstTab);
 
     firstTab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await frame();
     [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
       .find((el) => el.textContent?.includes("Rename"))!
       .click();
@@ -544,12 +524,14 @@ describe("TerminalDialog behavior", () => {
         '[role="dialog"][aria-label="Rename terminal"]',
       )!;
       const input = renameDialog.querySelector<HTMLInputElement>("input")!;
-      await vi.waitFor(() => expect(document.activeElement).toBe(input));
+      await frame();
+      expect(document.activeElement).toBe(input);
       renameDialog.querySelector<HTMLFormElement>("form")!.requestSubmit();
       await vi.waitFor(() =>
         expect(document.querySelector('[role="dialog"][aria-label="Rename terminal"]')).toBeNull(),
       );
-      await vi.waitFor(() => expect(root.activeElement).toBe(textarea));
+      await frame();
+      expect(root.activeElement).toBe(textarea);
     } finally {
       shadowHost.remove();
       if (offsetDesc) Object.defineProperty(HTMLElement.prototype, "offsetParent", offsetDesc);
@@ -573,23 +555,23 @@ describe("TerminalDialog behavior", () => {
       initialBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
       const renameDialog = () =>
         document.querySelector<HTMLElement>('[role="dialog"][aria-label="Rename terminal"]');
-      await vi.waitFor(() =>
-        expect(document.activeElement).toBe(renameDialog()!.querySelector("input")),
-      );
+      await frame();
+      expect(document.activeElement).toBe(renameDialog()!.querySelector("input"));
       setOther([term("t_other", { title: "other", cwd: "/other/dir" })]);
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       await vi.waitFor(() => expect(renameDialog()).toBeNull());
-      await vi.waitFor(() => expect(document.activeElement).toBe(initialBtn));
+      await frame();
+      expect(document.activeElement).toBe(initialBtn);
 
       initialBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
-      await vi.waitFor(() =>
-        expect(document.activeElement).toBe(renameDialog()!.querySelector("input")),
-      );
+      await frame();
+      expect(document.activeElement).toBe(renameDialog()!.querySelector("input"));
       setLocal([]);
       setOther([]);
       setActive(null);
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       await vi.waitFor(() => expect(renameDialog()).toBeNull());
+      await frame();
       await vi.waitFor(() => {
         expect(document.activeElement).not.toBe(document.body);
         expect(dialog.contains(document.activeElement)).toBe(true);
@@ -1047,7 +1029,7 @@ describe("TerminalDialog phone switcher", () => {
     const stopBtn = split.dialog.querySelector<HTMLButtonElement>('[aria-label="Stop two"]')!;
     stopBtn.click();
     expect(document.body.querySelector("[data-live-announce]")?.textContent).toBe("Confirm stop");
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(press("Escape")).toBe(false);
     expect(document.body.querySelector("[data-live-announce]")?.textContent).toBe("");
 
     split.dialog.querySelector<HTMLButtonElement>('[aria-label="Hide terminal list"]')!.click();

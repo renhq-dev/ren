@@ -13,11 +13,13 @@ import {
 import { ImageLightbox } from "./ImageLightbox";
 import ImageLightboxView from "./ImageLightboxView";
 import { must } from "../../test/assert";
-import { stubMatchMedia } from "../../test/domStubs";
+import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 
 let dispose: (() => void) | null = null;
 
 beforeEach(() => {
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
   stubMatchMedia((query) => query.includes("reduce"));
 });
 
@@ -25,6 +27,7 @@ afterEach(() => {
   dispose?.();
   dispose = null;
   document.body.replaceChildren();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -45,6 +48,7 @@ describe("ImageLightbox loading", () => {
       alt: "Shot",
       sourceEl: source,
     });
+    const frames = stubFrames();
     const onClose = vi.fn(() => setImage(null));
     const host = document.createElement("div");
     document.body.append(host);
@@ -53,7 +57,7 @@ describe("ImageLightbox loading", () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(onClose).toHaveBeenCalledTimes(1);
     await import("./ImageLightboxView");
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    frames.flush();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -288,6 +292,7 @@ describe("ImageLightbox loading", () => {
         ),
       );
 
+      await vi.waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1));
       slide.dispatchEvent(new Event("error"));
       expect(slide.getAttribute("src")).toBe("/local-image?path=%2Ftmp%2FIMG_4.png");
 
@@ -295,6 +300,8 @@ describe("ImageLightbox loading", () => {
       await vi.waitFor(() =>
         expect(fetchMock).toHaveBeenLastCalledWith("/local-image?path=%2Ftmp%2FIMG_4.png"),
       );
+      await vi.waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2));
+      expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledTimes(2);
 
       setImage(null);
       await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
@@ -432,6 +439,7 @@ describe("ImageLightbox gestures", () => {
 
   it("keeps pinches at 1x until reveal, including one whose first finger landed before it", async () => {
     stubMatchMedia();
+    const frames = stubFrames();
     const source = thumbnail();
     Object.defineProperty(source, "naturalWidth", { configurable: true, value: 800 });
     Object.defineProperty(source, "naturalHeight", { configurable: true, value: 600 });
@@ -500,7 +508,7 @@ describe("ImageLightbox gestures", () => {
       );
       finishDecode!();
       await Promise.resolve();
-      await new Promise((resolve) => requestAnimationFrame(resolve));
+      frames.flush();
 
       stage.dispatchEvent(
         pointerEvent("pointerdown", { pointerId: 7, clientX: 250, clientY: 300 }),
@@ -791,6 +799,8 @@ describe("ImageLightbox unified video and mixed galleries", () => {
       await vi.waitFor(() =>
         expect(fetchMock).toHaveBeenCalledWith("/local-video?path=%2FUsers%2Fme%2Fclip.mp4"),
       );
+      await vi.waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:save-video"));
+      expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledOnce();
 
       video.dispatchEvent(
         pointerEvent("pointerdown", { pointerId: 1, clientX: 200, clientY: 200 }),

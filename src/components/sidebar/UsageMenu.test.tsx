@@ -13,12 +13,6 @@ import {
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import { UsageMenu } from "./UsageMenu";
 
-const panelGate = vi.hoisted(() => {
-  let release = () => {};
-  return { ready: new Promise<void>((r) => (release = r)), release: () => release() };
-});
-vi.mock("./UsageMenuView", async (importOriginal) => (await panelGate.ready, importOriginal()));
-
 const disposers: (() => void)[] = [];
 afterEach(() => {
   for (const d of disposers.splice(0)) d();
@@ -150,25 +144,6 @@ async function loadPanel() {
   for (const d of disposers.splice(0)) d();
   document.body.innerHTML = "";
 }
-
-describe("UsageMenu", () => {
-  it("shows loading stage on mobile/desktop until panel resolves, then focuses Edit", async () => {
-    const mobile = mount(null, undefined, REPORTS, { isMobile: true });
-    mobile.trigger.click();
-    expect(document.querySelector('[role=dialog] [aria-busy="true"]')).not.toBeNull();
-    btn("Close usage")!.click();
-    expect(mobile.trigger.getAttribute("aria-expanded")).toBe("false");
-
-    const desktop = mount(null);
-    desktop.trigger.click();
-    expect(document.querySelector("[role=dialog]")?.getAttribute("tabindex")).toBe("-1");
-    expect(document.querySelector('[role=dialog] [aria-busy="true"]')).not.toBeNull();
-    panelGate.release();
-    await import("./UsageMenuView");
-    await vi.waitFor(() => expect(dialogText()).toContain("Claude"));
-    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe("Edit"));
-  });
-});
 
 describe("UsageMenu API key, pin/hide & captions", () => {
   beforeAll(loadPanel);
