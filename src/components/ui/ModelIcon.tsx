@@ -1,14 +1,11 @@
 import { Show } from "solid-js";
 import type { ModelBrand } from "../../lib/harnesses/models";
-import { Lettermark, pathMark, type Mark } from "./BrandFrame";
+import { Lettermark, pathMark, type BrandIconProps, type Mark } from "./BrandFrame";
 import { DeepSeekMark, GeminiMark, GrokMark, MistralMark, QwenMark } from "./BrandMarks";
 
-interface ModelIconProps {
+interface ModelIconProps extends BrandIconProps {
   brand: ModelBrand;
-  size?: number;
   monochrome?: boolean;
-  label?: string;
-  class?: string | undefined;
 }
 
 const CLAUDE_PATH =

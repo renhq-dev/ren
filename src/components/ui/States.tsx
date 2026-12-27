@@ -31,7 +31,7 @@ import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import { Button } from "./Button";
 import { Callout, DiagnosticBlock } from "./Callout";
 import { Shimmer } from "./Shimmer";
-import { Spinner } from "./Spinner";
+import { Spinner, type SpinnerProps } from "./Spinner";
 import styles from "./States.module.css";
 
 type ActionProps = Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "title">;
@@ -65,9 +65,7 @@ function resumeFade(startedAt: number | undefined, delayMs: number): JSX.CSSProp
   return { "animation-delay": `${-fadedMs}ms` };
 }
 
-interface DelayedSpinnerProps {
-  label?: string | undefined;
-  size?: number | undefined;
+interface DelayedSpinnerProps extends Pick<SpinnerProps, "label" | "size"> {
   shown?: boolean | undefined;
 }
 
@@ -88,11 +86,13 @@ export function DelayedSpinner(props: DelayedSpinnerProps) {
   );
 }
 
-function canvasStyle(opts: {
+interface CanvasProps {
   canvas?: boolean | undefined;
   topInset?: string | undefined;
   bottomInset?: number | undefined;
-}): JSX.CSSProperties | undefined {
+}
+
+function canvasStyle(opts: CanvasProps): JSX.CSSProperties | undefined {
   if (!opts.canvas) return undefined;
   return {
     ...(opts.topInset ? { "--canvas-top-inset": opts.topInset } : {}),
@@ -100,11 +100,8 @@ function canvasStyle(opts: {
   };
 }
 
-interface LoadingPaneProps {
+interface LoadingPaneProps extends CanvasProps {
   label: string;
-  canvas?: boolean | undefined;
-  topInset?: string | undefined;
-  bottomInset?: number | undefined;
   shown?: boolean | undefined;
   slow?: boolean | undefined;
   class?: string | undefined;
@@ -150,14 +147,11 @@ export function LoadingPane(props: LoadingPaneProps) {
   );
 }
 
-interface MessagePaneProps {
+interface MessagePaneProps extends CanvasProps {
   title: string;
   detail?: string | null | undefined;
   icon?: JSX.Element | undefined;
   error?: boolean | undefined;
-  canvas?: boolean | undefined;
-  topInset?: string | undefined;
-  bottomInset?: number | undefined;
   class?: string | undefined;
   children?: JSX.Element | undefined;
 }

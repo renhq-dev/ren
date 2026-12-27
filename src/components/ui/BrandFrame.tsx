@@ -14,6 +14,10 @@ export interface MarkProps {
   class?: string | undefined;
 }
 
+export interface BrandIconProps extends Partial<MarkProps> {
+  label?: string;
+}
+
 export type Mark = (props: MarkProps) => JSX.Element;
 
 interface MarkPart {
@@ -58,13 +62,13 @@ export function colorOrMono(Color: Mark, Mono: Mark): Mark {
   );
 }
 
-export function BrandFrame(props: {
-  size: number;
-  optical: Optical;
-  class?: string | undefined;
-  fill?: string | undefined;
-  children: JSX.Element;
-}) {
+export function BrandFrame(
+  props: Pick<MarkProps, "size" | "class"> & {
+    optical: Optical;
+    fill?: string | undefined;
+    children: JSX.Element;
+  },
+) {
   return (
     <svg
       width={props.size}
@@ -80,12 +84,7 @@ export function BrandFrame(props: {
   );
 }
 
-export function Lettermark(props: {
-  size: number;
-  label?: string | undefined;
-  monochrome?: boolean | undefined;
-  class?: string | undefined;
-}) {
+export function Lettermark(props: MarkProps & { label?: string | undefined }) {
   return (
     <span
       class={`${styles.lettermark} ${props.class ?? ""}`}

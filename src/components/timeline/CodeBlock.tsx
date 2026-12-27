@@ -2,12 +2,11 @@ import { createEffect, createMemo, createSignal, Index, Show, untrack } from "so
 import { createCodeBlockLines } from "../../lib/timeline/codeLines";
 import { t } from "../../lib/i18n/runtime";
 import { loadLanguage, normalizeLanguage, type CodeToken } from "../../lib/timeline/highlight";
+import type { MarkdownCodeProps } from "../ui/Markdown";
 import { CopyButton } from "../ui/CopyButton";
 import styles from "./CodeBlock.module.css";
 
-interface CodeBlockProps {
-  lang: string;
-  code: string;
+interface CodeBlockProps extends MarkdownCodeProps {
   arrive?: boolean;
   streaming?: boolean;
   hydrating?: boolean | undefined;

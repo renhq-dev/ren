@@ -29,10 +29,7 @@ export interface TrailStep {
   action?: () => JSX.Element;
 }
 
-interface TrailRoot {
-  action?: () => JSX.Element;
-  busy?: () => boolean;
-}
+type TrailRoot = Pick<TrailStep, "action" | "busy">;
 
 interface TrailStepInput extends TrailStep {
   when?: () => boolean;

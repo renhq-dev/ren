@@ -1,7 +1,7 @@
 import { createUniqueId } from "solid-js";
 import styles from "./Spinner.module.css";
 
-interface SpinnerProps {
+export interface SpinnerProps {
   size?: number | undefined;
   label?: string | undefined;
   inheritColor?: boolean | undefined;

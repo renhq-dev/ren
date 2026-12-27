@@ -21,7 +21,11 @@ import {
   type DialogExitVariant,
 } from "../../lib/interaction/dialog";
 import { registerDialogBackdrop } from "../../lib/interaction/dialogBackdrop";
-import { bindBottomSheetDrag, type BottomSheetDragHandle } from "../../lib/motion/gestures";
+import {
+  bindBottomSheetDrag,
+  type BottomSheetDragHandle,
+  type BottomSheetDragOptions,
+} from "../../lib/motion/gestures";
 import { prefersReducedMotion } from "../../lib/platform/media";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import { cancelHoverGlidesWithin } from "../../lib/motion/hoverGlide";
@@ -58,32 +62,35 @@ const TONE_CLASS: Record<DialogTone, string | undefined> = {
   surface: styles.toneSurface,
 };
 
-export interface DialogProps<T> extends Omit<
+export interface OverlayProps<T> extends Omit<
   JSX.HTMLAttributes<HTMLDivElement>,
   "children" | "onClose" | "ref" | "style"
 > {
   when: T | null | undefined | false;
+  onClose: (reason: OverlayCloseReason) => void;
+  returnFocus?: (() => HTMLElement | null | undefined) | undefined;
+  byKeyboard?: boolean | undefined;
+  motion?: "none" | undefined;
+  children: (value: Accessor<T>) => JSX.Element;
+}
+
+export interface DialogProps<T>
+  extends
+    OverlayProps<T>,
+    Pick<BottomSheetDragOptions, "dragHandle" | "canDismiss" | "requestDismiss"> {
   sheet: boolean;
   surface?: "opaque" | "glass" | "split" | undefined;
   tone?: DialogTone | undefined;
   "aria-label": string;
-  onClose: (reason: OverlayCloseReason) => void;
-  returnFocus?: (() => HTMLElement | null | undefined) | undefined;
   restoreFocus?: boolean | undefined;
-  byKeyboard?: boolean | undefined;
   initialFocus?: (() => HTMLElement | null | undefined) | undefined;
   exitMs?: number | undefined;
   promoteExit?: boolean | undefined;
   grabber?: boolean | undefined;
-  motion?: "none" | undefined;
   expandForKeyboard?: boolean | undefined;
-  dragHandle?: (() => HTMLElement | null | undefined) | undefined;
-  canDismiss?: (() => boolean) | undefined;
-  requestDismiss?: (() => boolean) | undefined;
   passKey?: ((e: KeyboardEvent) => boolean) | undefined;
   onInteractiveChange?: ((interactive: boolean) => void) | undefined;
   ref?: ((el: HTMLDivElement) => void) | undefined;
-  children: (value: Accessor<T>) => JSX.Element;
 }
 
 export function Dialog<T>(props: DialogProps<T>) {

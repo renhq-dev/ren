@@ -6,8 +6,6 @@ import {
   Show,
   splitProps,
   untrack,
-  type Accessor,
-  type JSX,
 } from "solid-js";
 import { Portal } from "solid-js/web";
 import { glassSheen } from "../../lib/motion/glassSheen";
@@ -46,6 +44,7 @@ import {
   getVisualViewportBounds,
   onVisualViewportResize,
 } from "../../lib/platform/viewport";
+import type { OverlayProps } from "./Dialog";
 import styles from "./Overlay.module.css";
 
 const flushReflow = (_value: number) => {};
@@ -58,21 +57,12 @@ export interface VirtualAnchor {
   rect: () => Box;
 }
 
-export interface PopoverProps<T> extends Omit<
-  JSX.HTMLAttributes<HTMLDivElement>,
-  "children" | "onClose" | "ref" | "style"
-> {
-  when: T | null | undefined | false;
+export interface PopoverProps<T> extends OverlayProps<T> {
   anchor: () => HTMLElement | VirtualAnchor | undefined;
-  onClose: (reason: OverlayCloseReason) => void;
   place: Place;
-  returnFocus?: (() => HTMLElement | null | undefined) | undefined;
   initialFocus?: readonly string[] | undefined;
   portal?: boolean | "dialog" | undefined;
-  motion?: "none" | undefined;
-  byKeyboard?: boolean | undefined;
   instantOpen?: boolean | undefined;
-  children: (value: Accessor<T>) => JSX.Element;
 }
 
 function toVirtualAnchor(anchor: HTMLElement | VirtualAnchor | undefined): VirtualAnchor | null {

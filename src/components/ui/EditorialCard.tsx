@@ -9,7 +9,7 @@ import list from "./SettingsList.module.css";
 import styles from "./EditorialCard.module.css";
 
 type EditorialTone = "neutral" | "accent" | "warn" | "danger";
-type CompactEditorialTone = "neutral" | "warn" | "danger";
+type CompactEditorialTone = Exclude<EditorialTone, "accent">;
 
 interface EditorialCardBaseProps {
   title: string;

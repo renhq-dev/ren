@@ -17,7 +17,7 @@ import Maximize2 from "lucide-solid/icons/maximize-2";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import Split from "lucide-solid/icons/split";
 import { reportActionFailure } from "../../lib/actionFailure";
-import type { PlainMessageArgs, PlainMessageKey } from "../../lib/i18n/generated/types.ts";
+import type { ZeroParamKey } from "./Localized";
 import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import { announcePolite } from "../../lib/interaction/liveAnnouncement";
@@ -57,10 +57,6 @@ interface OpenContextMenu {
   returnTo: HTMLElement | undefined;
   byKeyboard: boolean;
 }
-
-type ZeroParamKey = {
-  [K in PlainMessageKey]: [PlainMessageArgs[K]] extends [never] ? K : never;
-}[PlainMessageKey];
 
 interface ActionInfo {
   labelKey: ZeroParamKey;

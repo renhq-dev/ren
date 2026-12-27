@@ -12,7 +12,7 @@ import X from "lucide-solid/icons/x";
 import ZoomIn from "lucide-solid/icons/zoom-in";
 import ZoomOut from "lucide-solid/icons/zoom-out";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
-import type { PlainMessageArgs, PlainMessageKey } from "../../lib/i18n/generated/types.ts";
+import type { ZeroParamKey } from "./Localized";
 import { t } from "../../lib/i18n/runtime";
 import { bindDialog } from "../../lib/interaction/dialog";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
@@ -45,10 +45,6 @@ export interface ImageLightboxProps {
   onIndexChange?: ((index: number) => void) | undefined;
   onClose: () => void;
 }
-
-type ZeroParamKey = {
-  [K in PlainMessageKey]: [PlainMessageArgs[K]] extends [never] ? K : never;
-}[PlainMessageKey];
 
 const FAILURE_COPY: Record<
   ImageFileFailure["reason"],

@@ -5,17 +5,14 @@ import {
   colorOrMono,
   Lettermark,
   pathMark,
+  type BrandIconProps,
   type Mark,
   type MarkProps,
 } from "./BrandFrame";
 import { DeepSeekMark, GeminiMark, GrokMark, MistralMark, QwenMark } from "./BrandMarks";
 
-interface HarnessIconProps {
+interface HarnessIconProps extends BrandIconProps {
   brand: HarnessBrand;
-  size?: number;
-  monochrome?: boolean | undefined;
-  label?: string;
-  class?: string | undefined;
 }
 
 const CLAUDE_CODE_PATH =

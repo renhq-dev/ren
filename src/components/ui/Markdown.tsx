@@ -16,6 +16,7 @@ import {
   renderStreamingMarkdownBlocks,
   type StreamingMarkdownState,
 } from "../../lib/timeline/markdown";
+import type { MarkdownCodeSegment } from "../../lib/timeline/segments";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { t } from "../../lib/i18n/runtime";
 import {
@@ -32,7 +33,12 @@ import { completeStreamingMarkdown } from "../../lib/timeline/streamingMarkdown"
 import { ImageFrame } from "./ImageFrame";
 import styles from "./Markdown.module.css";
 
-type ListCode = Component<{ lang: string; code: string }>;
+export type MarkdownCodeProps = Pick<
+  Extract<MarkdownCodeSegment, { kind: "code" }>,
+  "lang" | "code"
+>;
+
+type ListCode = Component<MarkdownCodeProps>;
 
 interface MarkdownProps {
   text?: string;

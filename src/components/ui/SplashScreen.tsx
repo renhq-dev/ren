@@ -17,11 +17,7 @@ export function isSplashDiagnostic(text: string): boolean {
   return isDiagnosticText(text) || SPLASH_DIAGNOSTIC_RE.test(text) || text.includes("\n");
 }
 
-function resolveSplashError(input: {
-  error: string | null;
-  diagnostic?: string | null | undefined;
-  hint?: string | null | undefined;
-}) {
+function resolveSplashError(input: Pick<SplashErrorCardProps, "error" | "diagnostic" | "hint">) {
   const rawError = input.error?.trim() || null;
   const rawHint = input.hint?.trim() || null;
   const explicitDiag = input.diagnostic?.trim() || null;
@@ -47,16 +43,14 @@ function resolveSplashError(input: {
   };
 }
 
-interface SplashErrorCardProps {
-  error: string | null;
-  diagnostic?: string | null | undefined;
-  command?: string | null | undefined;
-  hint?: string | null | undefined;
-  retrying?: boolean | undefined;
+interface SplashErrorCardProps extends Pick<SplashScreenProps, "error" | "onRetry"> {
+  diagnostic?: SplashScreenProps["diagnostic"];
+  command?: SplashScreenProps["command"];
+  hint?: SplashScreenProps["hint"];
+  retrying?: SplashScreenProps["retrying"];
   class?: string | undefined;
   bodyClass?: string | undefined;
   bodyRef?: (el: HTMLDivElement) => void;
-  onRetry: () => void;
 }
 
 function SplashErrorCard(props: SplashErrorCardProps) {

@@ -1,5 +1,10 @@
 import { createMemo, type JSX } from "solid-js";
-import type { RichMessageKey, RichMessageSpec } from "../../lib/i18n/generated/types.ts";
+import type {
+  PlainMessageArgs,
+  PlainMessageKey,
+  RichMessageKey,
+  RichMessageSpec,
+} from "../../lib/i18n/generated/types.ts";
 import {
   formatParamValue,
   parseRichMessage,
@@ -9,6 +14,10 @@ import {
 } from "../../lib/i18n/messages.ts";
 import { getNumberFormat } from "../../lib/i18n/format.ts";
 import { i18n } from "../../lib/i18n/runtime";
+
+export type ZeroParamKey = {
+  [K in PlainMessageKey]: [PlainMessageArgs[K]] extends [never] ? K : never;
+}[PlainMessageKey];
 
 export type RichSlotRenderer = (children: JSX.Element) => JSX.Element;
 
