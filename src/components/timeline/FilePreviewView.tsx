@@ -20,6 +20,7 @@ import {
   sameLineRange,
   splitTokenLines,
   windowLineNumber,
+  type CachedPreview,
   type FilePreviewMode,
   type FilePreviewTarget,
   type LocalFileRef,
@@ -32,6 +33,7 @@ import {
   useHighlightLanguage,
   type DirectoryListing,
   type FilePreviewLoaded,
+  type FilePreviewLoaderOptions,
   type VisibleLineAnchor,
 } from "../../lib/media/filePreviewLoader";
 import { localVideoUrl } from "../../lib/platform/edgeContract";
@@ -41,7 +43,6 @@ import {
   isImageEntry,
   type DirectoryEntry,
 } from "../../lib/media/directoryPreview";
-import type { LightboxGallery } from "../../lib/media/lightboxGallery";
 import {
   forgetCachedImageDims,
   getCachedImageDims,
@@ -71,7 +72,7 @@ import { CopyButton } from "../ui/CopyButton";
 import { LoadingPane, MessagePane, PaneAction } from "../ui/States";
 import code from "./CodeBlock.module.css";
 import { DirectoryView } from "./DirectoryView";
-import { FilePreviewMarkdown } from "./FilePreviewMarkdown";
+import { FilePreviewMarkdown, type FilePreviewMarkdownProps } from "./FilePreviewMarkdown";
 import styles from "./FilePreviewView.module.css";
 
 export type { DirectoryListing };
@@ -79,16 +80,13 @@ export type { DirectoryListing };
 const CODE_PADDING_TOP_PX = 10;
 const CODE_PADDING_BOTTOM_PX = 14;
 
-interface FilePreviewViewProps {
-  target: FilePreviewTarget;
+export interface FilePreviewViewProps
+  extends
+    Pick<FilePreviewMarkdownProps, "target" | "readFile" | "onOpen" | "onOpenLightbox">,
+    Pick<FilePreviewLoaderOptions, "onListing" | "onMarkdownAvailable"> {
   mode?: FilePreviewMode;
-  readFile: RenDaemonClient["readFile"] | null;
   listDirectory: RenDaemonClient["listDirectory"] | null;
   connected: boolean;
-  onOpen: (target: FilePreviewTarget) => void;
-  onOpenLightbox: (gallery: LightboxGallery) => void;
-  onListing: (listing: DirectoryListing | null) => void;
-  onMarkdownAvailable?: (available: boolean) => void;
 }
 
 type FailureCopy = Record<PreviewFailure, { title: string; detail: string | null }>;
@@ -133,13 +131,13 @@ interface PreviewLineEntry {
   tokens: CodeToken[];
 }
 
-function CodeView(props: {
-  text: string;
-  size: number;
-  target: FilePreviewTarget;
-  wrap: boolean;
-  onToggleWrap: () => void;
-}) {
+function CodeView(
+  props: CachedPreview & {
+    target: FilePreviewTarget;
+    wrap: boolean;
+    onToggleWrap: () => void;
+  },
+) {
   const highlight = createMemo(() => highlightLanguage(props.target.path, props.size));
   const active = useHighlightLanguage(highlight);
   const lines = createMemo<CodeToken[][]>(() => splitTokenLines(tokenize(active(), props.text)));

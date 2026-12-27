@@ -19,14 +19,15 @@ export interface DragRect {
   height: number;
 }
 
+export interface ActivePointerDrag<Target> {
+  phase: "dragging" | "settling";
+  target: Target | null;
+  rect: Pick<DragRect, "width" | "height">;
+}
+
 type PointerDragState<Item, Target> =
   | { phase: "idle" }
-  | {
-      phase: "dragging" | "settling";
-      item: Item;
-      target: Target | null;
-      rect: { width: number; height: number };
-    };
+  | (ActivePointerDrag<Target> & { item: Item });
 
 interface PointerDragPoint {
   x: number;

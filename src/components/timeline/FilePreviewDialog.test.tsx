@@ -17,6 +17,8 @@ import { FilePreviewDialog } from "./FilePreviewDialog";
 import "./FilePreviewView";
 import { stubMatchMedia } from "../../test/domStubs";
 
+type DialogProps = Parameters<typeof FilePreviewDialog>[0];
+
 let host: HTMLDivElement;
 let dispose: (() => void) | null = null;
 const numberedText = (count: number, prefix = "line") =>
@@ -267,7 +269,6 @@ describe("FilePreviewDialog", () => {
 });
 
 describe("FilePreviewDialog directories", () => {
-  type DialogProps = Parameters<typeof FilePreviewDialog>[0];
   const entry = (name: string, kind: "file" | "directory" = "file"): DirectoryEntry => ({
     name,
     path: name,
@@ -476,7 +477,6 @@ describe("FilePreviewDialog directories", () => {
 });
 
 describe("FilePreviewDialog markdown preview", () => {
-  type DialogProps = Parameters<typeof FilePreviewDialog>[0];
   const SAMPLE_MD = [
     "---",
     "scope: [client, daemon]",

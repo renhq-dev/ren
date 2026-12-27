@@ -14,10 +14,10 @@ import {
   type SourceFrame,
 } from "./lightboxGeometry";
 import { isLightboxVideo, type LightboxGallery, type LightboxImage } from "./lightboxGallery";
-import { FIT_VIEW, type PanState, type Viewport } from "./zoom";
+import { FIT_VIEW, type PanState, type Point, type Viewport } from "./zoom";
 
 export interface StageGeometry {
-  center: { x: number; y: number };
+  center: Point;
   viewport: Viewport;
 }
 
@@ -290,14 +290,12 @@ export function createLightboxStage(deps: LightboxStageDeps) {
   };
 }
 
-export interface LightboxRuntime {
+export interface LightboxRuntime extends LightboxStageDeps {
   stage: LightboxStage;
   flight: ReturnType<typeof createLightboxFlight>;
   carousel: ReturnType<typeof createCarouselTrack>;
   zoomSpring: ReturnType<typeof createZoomSpring>;
   activeItems: () => readonly LightboxImage[];
-  activeIndex: () => number;
-  activeItem: () => LightboxImage | null;
   activeIsVideo: () => boolean;
   closing: () => boolean;
   swiping: () => boolean;

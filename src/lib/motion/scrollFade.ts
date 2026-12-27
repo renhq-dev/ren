@@ -458,10 +458,7 @@ interface EdgeFadeState {
   end: boolean;
 }
 
-interface EdgeFadeSuppress {
-  start?: boolean;
-  end?: boolean;
-}
+type EdgeFadeSuppress = Partial<EdgeFadeState>;
 
 interface EdgeFadeOptions {
   frameEl: HTMLElement;

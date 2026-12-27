@@ -37,6 +37,7 @@ import {
   planPanRelease,
   settleView,
   type PanState,
+  type Point,
 } from "./zoom";
 import { clearFlightInlineStyles, resetSlideImg, type LightboxRuntime } from "./lightboxStage";
 import type { LightboxTransitions } from "./lightboxTransitions";
@@ -66,7 +67,7 @@ type ActiveGesture =
       kind: "pinch";
       startView: PanState;
       startDist: number;
-      startMid: { x: number; y: number };
+      startMid: Point;
     }
   | {
       kind: "swipe";
@@ -112,7 +113,7 @@ export function createLightboxGestures(
   requestClose: () => void,
 ) {
   const { stage, flight, carousel, zoomSpring } = runtime;
-  const pointers = new Map<number, { x: number; y: number }>();
+  const pointers = new Map<number, Point>();
   const velocityTracker = new VelocityTracker();
 
   let activeGesture: ActiveGesture = { kind: "idle" };
@@ -308,7 +309,7 @@ export function createLightboxGestures(
     else zoomAt(DOUBLE_TAP_SCALE / Math.max(1, current.scale), clientX, clientY, true);
   };
 
-  const pointerPair = (): [{ x: number; y: number }, { x: number; y: number }] | null => {
+  const pointerPair = (): [Point, Point] | null => {
     const active = Array.from(pointers.values());
     const a = active.at(0);
     const b = active.at(1);

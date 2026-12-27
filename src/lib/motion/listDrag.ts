@@ -2,7 +2,9 @@ import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from
 import {
   createPointerDragEngine,
   escapeAttrValue,
+  type ActivePointerDrag,
   type DragRect,
+  type PointerDragOptions,
   type PointerDragEngine,
 } from "./pointerDrag";
 
@@ -23,19 +25,13 @@ export interface VerticalSlotOptions {
 
 export type ListDragSnapshot =
   | { phase: "idle" }
-  | {
-      phase: "dragging" | "settling";
-      id: string;
-      sourceIndex: number;
-      target: VerticalSlotTarget | null;
-      rect: { width: number; height: number };
-    };
+  | (ActivePointerDrag<VerticalSlotTarget> & { id: string; sourceIndex: number });
 
-export interface ListDragOptions {
-  listEl: HTMLElement;
-  getScrollEl?: (() => HTMLElement | undefined) | undefined;
+export interface ListDragOptions extends Pick<
+  PointerDragOptions<ListDragItem, VerticalSlotTarget>,
+  "listEl" | "getScrollEl" | "canStart"
+> {
   getIndicatorOriginEl?: (() => HTMLElement | undefined) | undefined;
-  canStart: () => boolean;
   getItemIds: () => readonly string[];
   itemSelector?: string | undefined;
   handleSelector?: string | undefined;

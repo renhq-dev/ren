@@ -26,11 +26,12 @@ const LIGHTBOX_IMAGE_VIEW = "lightbox";
 type ImageErrorRetryKind = "idle" | "manual" | "auto";
 export type ImageReveal = "pending" | "fade" | "shown";
 
-export type ImageLoadState =
-  | { status: "loading"; attempt: 0; reloadKey: number }
-  | { status: "retrying"; attempt: number; reloadKey: number; scheduled: boolean }
-  | { status: "loaded"; attempt: number; reloadKey: number }
-  | { status: "error"; attempt: number; reloadKey: number; retryKind: ImageErrorRetryKind };
+export type ImageLoadState = { reloadKey: number; attempt: number } & (
+  | { status: "loading"; attempt: 0 }
+  | { status: "retrying"; scheduled: boolean }
+  | { status: "loaded" }
+  | { status: "error"; retryKind: ImageErrorRetryKind }
+);
 
 export function isLocalImageUrl(src: string, origin?: string | null): boolean {
   return isEdgeLocalImageUrl(src, origin);

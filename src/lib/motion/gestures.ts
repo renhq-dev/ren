@@ -1,6 +1,11 @@
 import { clampUnit } from "../math";
 import { prefersReducedMotion } from "../platform/media";
-import { bindAxisDrag, type AxisDrag, type BottomSheetDragHandle } from "./axisDrag";
+import {
+  bindAxisDrag,
+  type AxisDrag,
+  type AxisDragSurface,
+  type BottomSheetDragHandle,
+} from "./axisDrag";
 import {
   hasActiveSelection,
   isGestureIgnored,
@@ -22,12 +27,12 @@ export const NOTICE_OVERSHOOT_LIMIT_PX = 48;
 
 const DRAWER_OPEN_RATIO = 0.3;
 
-interface BottomSheetDragOptions {
+export interface BottomSheetDragOptions
+  extends Pick<AxisDragSurface, "onScrimClaim">, Pick<AxisDrag, "onCatch"> {
   sheetEl: HTMLElement;
   scrimEl?: HTMLElement | undefined;
   getScrimEl?: (() => HTMLElement | undefined) | undefined;
   animateScrimOnEnter?: (() => boolean) | undefined;
-  onScrimClaim?: (() => void) | undefined;
   onControl?: ((control: BottomSheetDragHandle | null) => void) | undefined;
   isOpen?: (() => boolean) | undefined;
   onDismiss: (durationMs: number) => void;
@@ -39,7 +44,6 @@ interface BottomSheetDragOptions {
   isExiting?: (() => boolean) | undefined;
   suppressExitGlide?: (() => boolean) | undefined;
   canReopen?: (() => boolean) | undefined;
-  onCatch?: (() => void) | undefined;
   dragHandle?: (() => HTMLElement | null | undefined) | undefined;
   grabber?: (() => HTMLElement | null | undefined) | undefined;
 }
@@ -172,11 +176,10 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
   };
 }
 
-interface MobileDrawerDragOptions {
+interface MobileDrawerDragOptions extends Pick<AxisDragSurface, "getScrimEl"> {
   shellEl: HTMLElement;
   mainEl: HTMLElement;
   asideEl: HTMLElement;
-  getScrimEl: () => HTMLElement | undefined;
   isDrawer: () => boolean;
   isEnabled: () => boolean;
   isOpen: () => boolean;

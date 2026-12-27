@@ -69,15 +69,18 @@ export interface AxisDragSurface {
   guardTouchMove?: boolean | undefined;
 }
 
-export interface BottomSheetDragHandle {
-  detachScrim: () => { progress: number; velocity: number } | null;
+interface ScrimState {
+  progress: number;
+  velocity: number;
 }
+
+export type BottomSheetDragHandle = Pick<AxisDragControl, "detachScrim">;
 
 export interface AxisDragControl {
   dispose: () => void;
   glide: (drag: AxisDrag, from: number, to: number, includeScrim?: boolean) => void;
   stop: () => void;
-  detachScrim: () => { progress: number; velocity: number } | null;
+  detachScrim: () => ScrimState | null;
   isFlying: () => boolean;
   isHolding: () => boolean;
 }
@@ -271,7 +274,7 @@ export function bindAxisDrag({
     preset: SpringPreset,
     beforeStart?: () => void,
     includeScrim = true,
-    scrimFrom?: { progress: number; velocity: number },
+    scrimFrom?: ScrimState,
   ) => {
     const scrimEl = includeScrim ? getScrimEl() : undefined;
     if (scrimEl) onScrimClaim?.();

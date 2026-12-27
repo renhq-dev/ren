@@ -52,7 +52,7 @@ export function fileReadHostId(origin: FileOrigin | null | undefined): HostId | 
 }
 
 export function toLocalFileRef(
-  target: { readonly path: string; readonly origin: FileOrigin } | null | undefined,
+  target: Readonly<Pick<FilePreviewTarget, "path" | "origin">> | null | undefined,
 ): LocalFileRef | null {
   if (target?.origin.kind !== "local") return null;
   return { path: target.path, origin: target.origin };
@@ -124,10 +124,15 @@ export function classifyReadError(err: unknown): PreviewFailure {
   return "error";
 }
 
+export interface PreviewLineRange {
+  start: number;
+  end: number;
+}
+
 export function clampLineRange(
   target: Pick<FilePreviewTarget, "line" | "endLine">,
   lineCount: number,
-): { start: number; end: number } | null {
+): PreviewLineRange | null {
   if (!target.line || lineCount <= 0 || target.line > lineCount) return null;
   const end = Math.min(target.endLine ?? target.line, lineCount);
   return { start: target.line, end: Math.max(end, target.line) };
@@ -148,7 +153,7 @@ export function previewWindow(
   return { start, end: start + max };
 }
 
-interface CachedPreview {
+export interface CachedPreview {
   text: string;
   size: number;
 }
@@ -182,10 +187,8 @@ export function previewCacheStats(): { entries: number; bytes: number } {
   return { entries: previewCache.size, bytes: previewCache.bytes };
 }
 
-export const sameLineRange = (
-  a: { start: number; end: number } | null,
-  b: { start: number; end: number } | null,
-) => a === b || (a !== null && b !== null && a.start === b.start && a.end === b.end);
+export const sameLineRange = (a: PreviewLineRange | null, b: PreviewLineRange | null) =>
+  a === b || (a !== null && b !== null && a.start === b.start && a.end === b.end);
 
 export function highlightLanguage(path: string, size: number): Language | null {
   return size <= MAX_HIGHLIGHT_BYTES ? previewLanguage(path) : null;

@@ -53,13 +53,11 @@ export interface HoverGlideHandle {
 
 type Phase = "idle" | "on" | "gap" | "leaving" | "fading";
 
-interface Pose {
+interface Pose extends RowShape {
   x: number;
   y: number;
   width: number;
   height: number;
-  radius: string;
-  corner: string;
 }
 
 interface ContainerFrame {

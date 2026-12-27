@@ -29,13 +29,11 @@ export interface FlipHandle {
   isActive(): boolean;
 }
 
-interface FlipController {
+interface FlipController extends FlipHandle {
   capture(container: HTMLElement | undefined): boolean;
   commit(container: HTMLElement | undefined): boolean;
   run<T>(container: HTMLElement | undefined, mutate: () => T): T;
-  cancel(): void;
   clearPending(): void;
-  isActive(): boolean;
   isCapturing(): boolean;
 }
 

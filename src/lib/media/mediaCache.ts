@@ -1,10 +1,8 @@
 import { createByteLru, type ByteLru } from "../byteLru";
 import { readStoredJson, writeStoredJson } from "../platform/browserStorage";
+import type { ImageDims } from "../timeline/imageErrorLayout";
 
-export interface ImageDims {
-  w: number;
-  h: number;
-}
+export type { ImageDims };
 
 const IMAGE_STORAGE_KEY = "ren.imageDims.v1";
 const MAX_CACHE_ENTRIES = 200;

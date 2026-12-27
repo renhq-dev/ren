@@ -14,11 +14,9 @@ import {
 } from "../motion/spring";
 import { classifyWheel, type PanState, type WheelInput, type WheelIntent } from "./zoom";
 
-export interface Rect {
+export interface Rect extends Size {
   left: number;
   top: number;
-  width: number;
-  height: number;
 }
 
 export interface Size {
@@ -181,7 +179,7 @@ export function insetClip(insetX: number, insetY: number, radius: number): strin
   return `inset(${insetY.toFixed(2)}px ${insetX.toFixed(2)}px round ${radius.toFixed(2)}px)`;
 }
 
-export function hasClipInset({ insetX, insetY }: { insetX: number; insetY: number }): boolean {
+export function hasClipInset({ insetX, insetY }: Pick<FlightPose, "insetX" | "insetY">): boolean {
   return insetX >= CLIP_MIN_INSET_PX || insetY >= CLIP_MIN_INSET_PX;
 }
 

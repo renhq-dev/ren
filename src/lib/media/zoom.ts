@@ -1,3 +1,4 @@
+import type { Velocity } from "../motion/spring";
 import { rubberband } from "../motion/gestureMath";
 
 const MIN_ZOOM = 1;
@@ -13,10 +14,13 @@ const WHEEL_PINCH_RATE = 0.01;
 const WHEEL_TICK_PX = 50;
 const ZOOMED_EPSILON = 1.01;
 
-export interface PanState {
-  scale: number;
+export interface Point {
   x: number;
   y: number;
+}
+
+export interface PanState extends Point {
+  scale: number;
 }
 
 export function clampScale(scale: number): number {
@@ -32,7 +36,7 @@ export function clampPan(
   viewportH: number,
   contentW = viewportW,
   contentH = viewportH,
-): { x: number; y: number } {
+): Point {
   if (scale <= 1.001) return { x: 0, y: 0 };
   const maxX = Math.max(0, (contentW * scale - viewportW) / 2);
   const maxY = Math.max(0, (contentH * scale - viewportH) / 2);
@@ -107,12 +111,7 @@ function elasticAxis(value: number, max: number, dimension: number): number {
   return value;
 }
 
-export function elasticPan(
-  x: number,
-  y: number,
-  scale: number,
-  viewport: Viewport,
-): { x: number; y: number } {
+export function elasticPan(x: number, y: number, scale: number, viewport: Viewport): Point {
   const { maxX, maxY } = panBounds(scale, viewport);
   return { x: elasticAxis(x, maxX, viewport.vw), y: elasticAxis(y, maxY, viewport.vh) };
 }
@@ -170,11 +169,11 @@ type PanRelease =
   | { kind: "settle" }
   | { kind: "rest" }
   | { kind: "rebound" }
-  | { kind: "coast"; vx: number; vy: number };
+  | ({ kind: "coast" } & Velocity);
 
 export function planPanRelease(
-  raw: { x: number; y: number },
-  velocity: { x: number; y: number },
+  raw: Point,
+  velocity: Point,
   scale: number,
   viewport: Viewport,
   minSpeed: number,
@@ -189,13 +188,10 @@ export function planPanRelease(
   return outX || outY ? { kind: "rebound" } : { kind: "rest" };
 }
 
-export interface WheelInput {
-  deltaX: number;
-  deltaY: number;
-  deltaMode: number;
-  ctrlKey: boolean;
-  metaKey: boolean;
-}
+export type WheelInput = Pick<
+  WheelEvent,
+  "deltaX" | "deltaY" | "deltaMode" | "ctrlKey" | "metaKey"
+>;
 
 export type WheelIntent =
   | { kind: "pinch"; factor: number }

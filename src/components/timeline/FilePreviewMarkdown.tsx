@@ -34,7 +34,7 @@ import { Markdown } from "../ui/Markdown";
 import { CodeBlock } from "./CodeBlock";
 import styles from "./FilePreviewMarkdown.module.css";
 
-interface FilePreviewMarkdownProps {
+export interface FilePreviewMarkdownProps {
   text: string;
   target: FilePreviewTarget;
   readFile: RenDaemonClient["readFile"] | null;

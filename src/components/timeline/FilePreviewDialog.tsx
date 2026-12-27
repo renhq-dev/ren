@@ -10,7 +10,6 @@ import {
   type FilePreviewMode,
   type FilePreviewTarget,
 } from "../../lib/media/filePreview";
-import type { LightboxGallery } from "../../lib/media/lightboxGallery";
 import {
   createPreviewFocusReturn,
   createPreviewNavigation,
@@ -21,7 +20,6 @@ import { bindDeferredFocus, createKeyedSignal } from "../../lib/interaction/reac
 import { fileBaseName, formatLineRange, isMacDesktop } from "../../lib/links";
 import { t } from "../../lib/i18n/runtime";
 import { haptic } from "../../lib/platform/platform";
-import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { Button } from "../ui/Button";
 import { bindTrailSlide } from "../ui/DialogTrail";
 import { CopyPathButton, FileActionsMenu } from "../ui/FileActions";
@@ -29,19 +27,18 @@ import { LazyBoundary } from "../ui/LazyBoundary";
 import { ReadingDialog, ReadingError, ReadingHeader } from "../ui/ReadingDialog";
 import { Tabs, type TabItem } from "../ui/Tabs";
 import styles from "./FilePreviewDialog.module.css";
-import type { DirectoryListing } from "./FilePreviewView";
+import type { DirectoryListing, FilePreviewViewProps } from "./FilePreviewView";
 
 const FilePreviewView = lazy(() => import("./FilePreviewView"));
 
-interface FilePreviewDialogProps {
+interface FilePreviewDialogProps extends Pick<
+  FilePreviewViewProps,
+  "readFile" | "listDirectory" | "connected" | "onOpenLightbox"
+> {
   target: FilePreviewTarget | null;
   isMobile: boolean;
   byKeyboard?: boolean;
-  readFile: RenDaemonClient["readFile"] | null;
-  listDirectory: RenDaemonClient["listDirectory"] | null;
-  connected: boolean;
   getReturnFocusEl?: () => HTMLElement | null;
-  onOpenLightbox: (gallery: LightboxGallery) => void;
   onClose: () => void;
 }
 

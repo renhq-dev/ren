@@ -5,11 +5,7 @@ import { evaluateSpring, type SpringPreset, type SpringRest } from "./spring";
 
 type ScrollMode = "follow" | "reading";
 
-interface ScrollMetrics {
-  scrollTop: number;
-  scrollHeight: number;
-  clientHeight: number;
-}
+type ScrollMetrics = Pick<HTMLElement, "scrollTop" | "scrollHeight" | "clientHeight">;
 
 interface BottomAnchorOptions {
   scrollEl: HTMLElement;

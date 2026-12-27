@@ -10,6 +10,9 @@ import {
   type SpringLayer,
   type SpringPreset,
   type SpringRectValue,
+  type SpringState,
+  type Velocity,
+  type WaapiSpringOptions,
 } from "../motion/spring";
 import type { PanState } from "./zoom";
 import {
@@ -25,28 +28,19 @@ import {
   springRectToPose,
   targetSpringRect,
   ZERO_SPRING_RECT,
-  type FlightPose,
   type LightboxFlightFrame,
   type Rect,
 } from "./lightboxGeometry";
 
-interface ManagedSpringState {
-  value: number[];
-  velocity: number[];
-}
-
-interface ManagedSpringLaunch {
-  channels: readonly SpringChannel[];
-  layers: readonly SpringLayer[];
+interface ManagedSpringLaunch extends Pick<WaapiSpringOptions, "channels" | "layers" | "onRest"> {
   preset: SpringPreset;
-  onRest?: (() => void) | undefined;
 }
 
 interface ManagedSpring {
   launch: (spec: ManagedSpringLaunch) => void;
   set: (values: readonly number[]) => void;
-  stop: () => ManagedSpringState;
-  state: () => ManagedSpringState;
+  stop: () => SpringState;
+  state: () => SpringState;
   isRunning: () => boolean;
 }
 
@@ -58,7 +52,7 @@ function createManagedSpring(
   let restValues = [...initial];
   const motion = createSpringSlot();
 
-  const state = (): ManagedSpringState =>
+  const state = (): SpringState =>
     motion.current()?.state() ?? { value: [...restValues], velocity: restValues.map(() => 0) };
 
   return {
@@ -97,20 +91,15 @@ function createManagedSpring(
 
 type FlightPhase = "idle" | "opening" | "closing" | "snapping";
 
-interface LightboxFlightSnapshot {
+interface LightboxFlightSnapshot extends LightboxFlightFrame {
   rect: SpringRectValue;
-  pose: FlightPose;
-  clip: string | null;
-  borderRadius: number | null;
-  scrim: number;
-  opacity: number;
   phase: FlightPhase;
 }
 
 interface LightboxFlightCloseOptions {
   currentRect?: SpringRectValue | undefined;
   offsetX?: number | undefined;
-  velocity?: { vx: number; vy: number } | undefined;
+  velocity?: Velocity | undefined;
   scrimFrom?: number | undefined;
   opacityFrom?: number | undefined;
   preset?: SpringPreset | undefined;
@@ -138,7 +127,7 @@ interface LightboxFlightController {
     from: SpringRectValue,
     to: SpringRectValue,
     target: Rect,
-    velocity: { vx: number; vy: number },
+    velocity: Velocity,
     scrimFrom: number,
     onRest?: () => void,
   ) => void;
@@ -334,13 +323,13 @@ interface CarouselTrackController {
   isRunning: () => boolean;
 }
 
-interface CarouselTrackOptions {
+interface SpringTargetOptions {
   target?: () => SpringAnimatable | undefined;
 }
 
 export function createCarouselTrack(
   onApply: (offsetPx: number) => void,
-  options: CarouselTrackOptions = {},
+  options: SpringTargetOptions = {},
 ): CarouselTrackController {
   const spring = createManagedSpring([0], ([x = 0]) => onApply(x));
 
@@ -371,9 +360,7 @@ export function createCarouselTrack(
   };
 }
 
-export interface ZoomSpringGlideOptions {
-  vx?: number;
-  vy?: number;
+export interface ZoomSpringGlideOptions extends Partial<Velocity> {
   preset?: SpringPreset;
 }
 
@@ -388,13 +375,9 @@ interface ZoomSpringController {
   isRunning: () => boolean;
 }
 
-interface ZoomSpringOptions {
-  target?: () => SpringAnimatable | undefined;
-}
-
 export function createZoomSpring(
   onApply: (pose: PanState) => void,
-  options: ZoomSpringOptions = {},
+  options: SpringTargetOptions = {},
 ): ZoomSpringController {
   const spring = createManagedSpring([1, 0, 0], ([scale = 1, x = 0, y = 0]) =>
     onApply({ scale, x, y }),

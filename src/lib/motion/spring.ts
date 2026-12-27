@@ -116,7 +116,7 @@ export const VELOCITY_WINDOW_MS = 90;
 const MIN_VELOCITY_SPAN_MS = 12;
 const MIN_VELOCITY_SPAN_PX = 14;
 
-interface Velocity {
+export interface Velocity {
   vx: number;
   vy: number;
 }
@@ -245,7 +245,7 @@ export interface SpringState {
   velocity: number[];
 }
 
-interface WaapiSpringOptions {
+export interface WaapiSpringOptions {
   channels: readonly SpringChannel[];
   layers: readonly SpringLayer[];
   preset?: SpringPreset | undefined;

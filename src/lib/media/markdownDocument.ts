@@ -29,7 +29,7 @@ import {
   type DocumentMarkdownImageTarget,
   type DocumentMarkdownLinkTarget,
 } from "../timeline/markdown";
-import { parseMessageSegments } from "../timeline/segments";
+import { parseMessageSegments, type MarkdownCodeSegment } from "../timeline/segments";
 import { MAX_HIGHLIGHT_BYTES, type FileOrigin } from "./filePreview";
 import { nextHeadingSlug, slugifyHeading } from "./headingSlug";
 
@@ -51,7 +51,7 @@ export type DocumentImageTarget = DocumentMarkdownImageTarget;
 
 export type DocumentSegment =
   | { kind: "markdown"; key: string; blocks: readonly string[] }
-  | { kind: "code"; key: string; lang: string; code: string };
+  | Extract<MarkdownCodeSegment, { kind: "code" }>;
 
 export interface RenderedMarkdownDocument {
   frontmatter: readonly FrontmatterEntry[];
@@ -367,17 +367,9 @@ function encodeFilePathUri(filePath: string): string {
     .join("/");
 }
 
-function segmentMarkdownDocument(
-  body: string,
-): Array<
-  | { kind: "markdown"; key: string; text: string }
-  | { kind: "code"; key: string; lang: string; code: string }
-> {
+function segmentMarkdownDocument(body: string): MarkdownCodeSegment[] {
   const rawSegments = parseMessageSegments(body);
-  const out: Array<
-    | { kind: "markdown"; key: string; text: string }
-    | { kind: "code"; key: string; lang: string; code: string }
-  > = [];
+  const out: MarkdownCodeSegment[] = [];
   let mdParts: string[] = [];
   let mdIndex = 0;
 

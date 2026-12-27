@@ -2,14 +2,13 @@ import { t } from "../i18n/runtime";
 import { fileBaseName } from "../links";
 import { fileOriginFromDom, type FilePreviewTarget } from "./filePreview";
 import { stripImageRetryParam } from "../platform/edgeContract";
+import type { MediaKind } from "./saveMedia";
 import { isLocalVideoUrl } from "./imageLoad";
 
 export type ImageFileTarget = Pick<FilePreviewTarget, "path" | "origin">;
 
-type LightboxMediaKind = "image" | "video";
-
 export interface LightboxImage {
-  kind?: LightboxMediaKind;
+  kind?: MediaKind;
   src: string;
   alt?: string;
   sourceEl?: HTMLImageElement | null;

@@ -56,9 +56,7 @@ interface SheenOptions {
   rail?: boolean;
 }
 
-interface Lit {
-  perimeter: boolean;
-  rail: boolean;
+interface Lit extends Required<SheenOptions> {
   active: boolean;
   touched: boolean;
   x: number;

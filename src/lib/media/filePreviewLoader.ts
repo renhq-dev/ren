@@ -29,6 +29,8 @@ import {
   readCachedPreview,
   reloadOnReconnect,
   toLocalFileRef,
+  type CachedPreview,
+  type PreviewLineRange,
   type FilePreviewMode,
   type FilePreviewTarget,
   type PreviewFailure,
@@ -36,7 +38,7 @@ import {
 import { canPreviewMarkdown } from "./markdownDocument";
 
 export type FilePreviewLoaded =
-  | { kind: "text"; text: string; size: number }
+  | ({ kind: "text" } & CachedPreview)
   | { kind: "binary"; mime: string; size: number }
   | { kind: "directory"; path: string; entries: readonly DirectoryEntry[] };
 
@@ -73,6 +75,12 @@ export function useHighlightLanguage(
   };
 }
 
+interface MeasuredLine {
+  lineNumber: number;
+  top: number;
+  height: number;
+}
+
 export interface VisibleLineAnchor {
   atTop: boolean;
   lineNumber: number;
@@ -97,7 +105,7 @@ export function selectVisibleLineAnchor(input: {
   paddingTop: number;
   highlightStart: number | null;
   highlightTop: number | null;
-  topLine?: { lineNumber: number; top: number; height: number } | null;
+  topLine?: MeasuredLine | null;
 }): VisibleLineAnchor {
   const {
     scrollTop,
@@ -139,7 +147,7 @@ export function resolveWrapAnchorScrollTop(input: {
   anchor: VisibleLineAnchor;
   viewStart: number;
   paddingTop: number;
-  lineBox?: { top: number; height: number } | null;
+  lineBox?: Pick<MeasuredLine, "top" | "height"> | null;
 }): number {
   const { anchor, viewStart, paddingTop, lineBox } = input;
   if (anchor.atTop) return 0;
@@ -171,7 +179,7 @@ export function captureVisibleLineAnchor(options: {
       }
     }
   }
-  let topLine: { lineNumber: number; top: number; height: number } | null = null;
+  let topLine: MeasuredLine | null = null;
   if (!virtualized && scrollTop > 0) {
     const lines = scroller.querySelectorAll<HTMLElement>("[data-line]");
     const last = lines[lines.length - 1];
@@ -206,7 +214,7 @@ export function captureVisibleLineAnchor(options: {
 }
 
 export function bindLineRangeScroll(options: {
-  viewTarget: Accessor<{ identity: string; range: { start: number; end: number } | null }>;
+  viewTarget: Accessor<{ identity: string; range: PreviewLineRange | null }>;
   viewStart: Accessor<number>;
   virtualized: Accessor<boolean>;
   wrap?: Accessor<boolean>;
@@ -295,7 +303,7 @@ export function bindLineRangeScroll(options: {
   );
 }
 
-interface FilePreviewLoaderOptions {
+export interface FilePreviewLoaderOptions {
   target: Accessor<FilePreviewTarget>;
   mode: Accessor<FilePreviewMode | undefined>;
   readFile: Accessor<RenDaemonClient["readFile"] | null>;

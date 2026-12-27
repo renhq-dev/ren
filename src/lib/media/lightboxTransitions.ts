@@ -7,7 +7,7 @@ import {
   targetSpringRect,
   transformSpringRect,
 } from "./lightboxGeometry";
-import { SPRING_FLICK, SPRING_UI, type SpringRectValue } from "../motion/spring";
+import { SPRING_FLICK, SPRING_UI, type SpringRectValue, type Velocity } from "../motion/spring";
 import { FIT_VIEW, type PanState } from "./zoom";
 import {
   clampIndex,
@@ -19,7 +19,7 @@ import {
 } from "./lightboxStage";
 
 export interface DismissCarry {
-  velocity: { vx: number; vy: number };
+  velocity: Velocity;
   caughtRect: SpringRectValue | null;
   grabPose: PanState;
 }
