@@ -227,6 +227,9 @@ it("keeps the trigger mounted and cancels an opening request while the picker lo
   openTarget();
   expect(expanded()).toBe("true");
   expect(picker()).toBeNull();
+  target.click();
+  expect(expanded()).toBe("false");
+  openTarget();
   press("Escape");
   expect(expanded()).toBe("false");
   await preloadLocationPicker();

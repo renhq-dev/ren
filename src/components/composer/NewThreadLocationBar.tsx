@@ -15,6 +15,8 @@ import type { LocationPresentation } from "../../lib/locations/locationSurface";
 import type { NewWorktreeOptions } from "../../lib/locations/worktreeOptions";
 import { MessagePane, PaneAction } from "../ui/States";
 import { BaseButton } from "../ui/BaseButton";
+import { Dialog } from "../ui/Dialog";
+import { DialogHeader } from "../ui/DialogHeader";
 import { Pill } from "../ui/Pill";
 import { LocationHostMenu } from "./LocationHostMenu";
 import { LocationTriggerButton } from "./LocationTriggerButton";
@@ -90,8 +92,9 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     setPresentation("closed");
   };
   const clickTrigger = (e: MouseEvent) => {
-    if (trigger.closes(e)) close();
-    else setRequest({ byKeyboard: isKeyboardActivation(e) });
+    const byKeyboard = isKeyboardActivation(e);
+    if (trigger.closes(e) || (byKeyboard && request())) close();
+    else setRequest({ byKeyboard });
   };
   bindObserver(
     () => props.openRequest,
@@ -170,14 +173,31 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
 
       <ErrorBoundary
         fallback={
-          <Show when={expanded()}>
-            <PendingPicker />
-            <MessagePane error title={t("composer.location.formLoadError")}>
-              <PaneAction onClick={() => window.location.reload()}>
-                {t("ui.actions.reload")}
-              </PaneAction>
-            </MessagePane>
-          </Show>
+          <Dialog
+            when={expanded()}
+            sheet={props.isMobile}
+            byKeyboard={request()?.byKeyboard}
+            data-host-id={props.catalog.hostId ?? ""}
+            class={styles.formDialog}
+            aria-label={t("composer.location.chooseLocation")}
+            returnFocus={() => triggerEl}
+            onClose={close}
+          >
+            {() => (
+              <>
+                <DialogHeader
+                  title={t("composer.location.chooseLocation")}
+                  closeLabel={t("composer.location.closePicker")}
+                  onClose={close}
+                />
+                <MessagePane error title={t("composer.location.formLoadError")}>
+                  <PaneAction onClick={() => window.location.reload()}>
+                    {t("ui.actions.reload")}
+                  </PaneAction>
+                </MessagePane>
+              </>
+            )}
+          </Dialog>
         }
       >
         <Suspense

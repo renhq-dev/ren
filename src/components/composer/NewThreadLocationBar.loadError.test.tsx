@@ -1,0 +1,55 @@
+import { render } from "solid-js/web";
+import { afterEach, expect, it, vi } from "vitest";
+import { buildNewThreadCatalog } from "../../lib/locations/locationCatalog";
+import { offlineLocationHost } from "../../lib/locations/locationFlow";
+import { stubMatchMedia } from "../../test/domStubs";
+import { NewThreadLocationBar } from "./NewThreadLocationBar";
+
+vi.mock("./LocationPicker", () => {
+  throw new Error("chunk failed");
+});
+
+let dispose: (() => void) | undefined;
+
+afterEach(() => {
+  dispose?.();
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
+
+it.each([false, true])(
+  "keeps Reload in the failed picker through pointerdown and dismisses on Escape (mobile: %s)",
+  async (isMobile) => {
+    stubMatchMedia();
+    const catalog = buildNewThreadCatalog([], [], []);
+    dispose = render(
+      () => (
+        <NewThreadLocationBar
+          catalog={catalog}
+          location={null}
+          chosenLocation={null}
+          worktreeOptions={null}
+          draftWorktreeOptions={null}
+          defaultBaseBranch={() => null}
+          host={offlineLocationHost}
+          connected={false}
+          isMobile={isMobile}
+          onSelectLocation={vi.fn()}
+        />
+      ),
+      document.body,
+    );
+    const trigger = document.querySelector<HTMLButtonElement>('[data-pill="target"]')!;
+    trigger.click();
+    const reload = await vi.waitUntil(() =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+        (button) => button.textContent === "Reload",
+      ),
+    );
+    reload.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    expect(reload.isConnected).toBe(true);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  },
+);
