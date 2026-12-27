@@ -1476,7 +1476,7 @@ function datasetPropertyName(node: AstNode): string | null {
   return memberPropertyName(expr);
 }
 
-function collectDatasetProps(ast: AstNode): {
+function collectDatasetProps(...asts: AstNode[]): {
   all: Set<string>;
   writes: Set<string>;
   deletes: Set<string>;
@@ -1496,7 +1496,7 @@ function collectDatasetProps(ast: AstNode): {
     }
     set.add(value);
   };
-  walk(ast, (node) => {
+  const visit = (node: AstNode) => {
     const prop = datasetPropertyName(node);
     if (prop) all.add(prop);
     if (node.type === "AssignmentExpression" && isNode(node.left) && isNode(node.right)) {
@@ -1527,7 +1527,8 @@ function collectDatasetProps(ast: AstNode): {
       const target = datasetPropertyName(node.argument);
       if (target) deletes.add(target);
     }
-  });
+  };
+  for (const ast of asts) walk(ast, visit);
   return { all, writes, deletes, writeValues, compareValues };
 }
 
@@ -2051,34 +2052,18 @@ function findShellBridgeTokenMismatches(files: ShellBridgeFiles): string[] {
     problems.push("src-tauri/src/lib.rs: could not parse PLATFORM string values");
   }
 
-  const platformParsed = parseSync("src/lib/platform/platform.ts", files.platformTs, {
-    lang: "ts",
-  });
+  const parseBridgeTs = (file: string, code: string): AstNode | null => {
+    const result = parseSync(file, code, { lang: "ts" });
+    if (!result.errors.length) return result.program as unknown as AstNode;
+    problems.push(`${file}: failed to parse`);
+    return null;
+  };
+  const platformAst = parseBridgeTs("src/lib/platform/platform.ts", files.platformTs);
   const tsShellGlobals = new Set<string>();
   const tsShellPayloadKeys = new Set<string>();
   const tsPlatforms = new Set<string>();
-  const tsPlatformDatasetProps = new Set<string>();
-  const tsPlatformShellComparisons = new Set<string>();
-  if (platformParsed.errors.length > 0) {
-    problems.push("src/lib/platform/platform.ts: failed to parse");
-  } else {
-    const program = platformParsed.program as unknown as AstNode;
-    for (const prop of collectDatasetProps(program).all) tsPlatformDatasetProps.add(prop);
-    walk(program, (node) => {
-      if (
-        node.type === "BinaryExpression" &&
-        (node.operator === "===" || node.operator === "!==") &&
-        isNode(node.left) &&
-        isNode(node.right)
-      ) {
-        if (datasetPropertyName(node.left) === "shell") {
-          const val = staticStringValue(unwrapExpr(node.right));
-          if (val) tsPlatformShellComparisons.add(val);
-        } else if (datasetPropertyName(node.right) === "shell") {
-          const val = staticStringValue(unwrapExpr(node.left));
-          if (val) tsPlatformShellComparisons.add(val);
-        }
-      }
+  if (platformAst) {
+    walk(platformAst, (node) => {
       if (
         node.type !== "FunctionDeclaration" ||
         !isNode(node.id) ||
@@ -2165,67 +2150,78 @@ function findShellBridgeTokenMismatches(files: ShellBridgeFiles): string[] {
   if (!indexTsxWritesShell) {
     problems.push("src/index.tsx: missing documentElement.dataset.shell writer for data-shell");
   }
-  if (!tsPlatformDatasetProps.has("shell")) {
-    problems.push("src/lib/platform/platform.ts: missing dataset.shell reader for data-shell");
-  } else if (tsPlatformShellComparisons.size === 0) {
-    problems.push(
-      "src/lib/platform/platform.ts: missing string comparison on dataset.shell for data-shell",
-    );
-  }
-  for (const plat of [...tsPlatformShellComparisons].sort()) {
-    if (!rustPlatforms.has(plat)) {
-      problems.push(
-        `src/lib/platform/platform.ts: dataset.shell comparison "${plat}" is not in src-tauri/src/lib.rs PLATFORM`,
-      );
-    }
-  }
 
   const cssDataAttrs = extractCssDataAttrs(files.cssFiles);
-  const cssShellValues = cssDataAttrs.get("data-shell");
-  if (!cssShellValues) {
-    problems.push("src/ CSS: no [data-shell] selector consumes data-shell");
-  } else {
-    for (const val of [...cssShellValues].sort()) {
-      if (!rustPlatforms.has(val)) {
-        problems.push(
-          `src/ CSS: [data-shell="${val}"] does not match any src-tauri/src/lib.rs PLATFORM value`,
-        );
+  const checkReader = (
+    label: string,
+    dataset: ReturnType<typeof collectDatasetProps> | null,
+    prop: "shell" | "vibrancy" | "nativeKeyboard",
+    allowed: ReadonlySet<string>,
+    producer: string,
+  ) => {
+    const target = prop === "nativeKeyboard" ? "keyboard.js" : `data-${prop}`;
+    const comparisons = dataset?.compareValues.get(prop);
+    if (!dataset?.all.has(prop)) {
+      problems.push(`${label} missing dataset.${prop} reader for ${target}`);
+    } else if (!comparisons?.size) {
+      problems.push(`${label} missing string comparison on dataset.${prop} for ${target}`);
+    } else {
+      for (const value of [...comparisons].sort()) {
+        if (!allowed.has(value)) {
+          const mismatch = prop === "shell" ? "is not in" : "does not match";
+          problems.push(`${label} dataset.${prop} comparison "${value}" ${mismatch} ${producer}`);
+        }
       }
     }
-  }
+  };
+  const checkCss = (attr: string, allowed: ReadonlySet<string>, source: string) => {
+    const values = cssDataAttrs.get(attr);
+    if (!values) {
+      problems.push(`src/ CSS: no [${attr}] selector consumes ${attr}`);
+    } else if (!values.size) {
+      problems.push(`src/ CSS: no [${attr}] selector compares a value`);
+    } else {
+      for (const value of [...values].sort()) {
+        if (!allowed.has(value)) {
+          problems.push(`src/ CSS: [${attr}="${value}"] does not match any ${source}`);
+        }
+      }
+    }
+  };
 
-  const rustVibrancyValues = new Set([
+  const platformDataset = platformAst ? collectDatasetProps(platformAst) : null;
+  const platformSource = "src-tauri/src/lib.rs PLATFORM";
+  checkReader(
+    "src/lib/platform/platform.ts:",
+    platformDataset,
+    "shell",
+    rustPlatforms,
+    platformSource,
+  );
+  checkCss("data-shell", rustPlatforms, `${platformSource} value`);
+
+  const navigationFile = "src-tauri/src/navigation.rs";
+  const vibrancyValues = new Set([
     ...rustBridge.vibrancyScriptValues,
     ...rustBridge.vibrancySeedValues,
   ]);
   if (rustBridge.vibrancyScriptValues.size === 0) {
-    problems.push("src-tauri/src/navigation.rs vibrancy_script: missing dataset.vibrancy writer");
+    problems.push(`${navigationFile} vibrancy_script: missing dataset.vibrancy writer`);
   }
   if (rustBridge.vibrancySeedValues.size === 0) {
-    problems.push(
-      "src-tauri/src/navigation.rs vibrancy_seed_script: missing dataset.vibrancy writer",
-    );
+    problems.push(`${navigationFile} vibrancy_seed_script: missing dataset.vibrancy writer`);
   }
   for (const val of [...rustBridge.vibrancySeedValues].sort()) {
     if (!rustBridge.vibrancyScriptValues.has(val)) {
       problems.push(
-        `src-tauri/src/navigation.rs vibrancy_seed_script: dataset.vibrancy="${val}" does not match vibrancy_script`,
+        `${navigationFile} vibrancy_seed_script: dataset.vibrancy="${val}" does not match vibrancy_script`,
       );
     }
   }
-  const surfaceParsed = parseSync("src/lib/surface.ts", files.surfaceTs, { lang: "ts" });
-  let surfaceReadsVibrancy = false;
+  const surfaceAst = parseBridgeTs("src/lib/surface.ts", files.surfaceTs);
+  const surfaceDataset = surfaceAst ? collectDatasetProps(surfaceAst) : null;
   let surfaceObservesVibrancy = false;
-  const surfaceVibrancyCompareValues = new Set<string>();
-  if (surfaceParsed.errors.length > 0) {
-    problems.push("src/lib/surface.ts: failed to parse");
-  } else {
-    const surfaceAst = surfaceParsed.program as unknown as AstNode;
-    const surfaceDataset = collectDatasetProps(surfaceAst);
-    surfaceReadsVibrancy = surfaceDataset.all.has("vibrancy");
-    for (const val of surfaceDataset.compareValues.get("vibrancy") ?? []) {
-      surfaceVibrancyCompareValues.add(val);
-    }
+  if (surfaceAst) {
     walk(surfaceAst, (node) => {
       if (
         (node.type === "Property" || node.type === "ObjectProperty") &&
@@ -2242,160 +2238,61 @@ function findShellBridgeTokenMismatches(files: ShellBridgeFiles): string[] {
       }
     });
   }
-  if (!surfaceReadsVibrancy) {
-    problems.push("src/lib/surface.ts: missing dataset.vibrancy reader for data-vibrancy");
-  } else if (surfaceVibrancyCompareValues.size === 0) {
-    problems.push(
-      "src/lib/surface.ts: missing string comparison on dataset.vibrancy for data-vibrancy",
-    );
-  }
-  for (const val of [...surfaceVibrancyCompareValues].sort()) {
-    if (!rustVibrancyValues.has(val)) {
-      problems.push(
-        `src/lib/surface.ts: dataset.vibrancy comparison "${val}" does not match src-tauri/src/navigation.rs`,
-      );
-    }
-  }
+  checkReader("src/lib/surface.ts:", surfaceDataset, "vibrancy", vibrancyValues, navigationFile);
   if (!surfaceObservesVibrancy) {
     problems.push('src/lib/surface.ts: MutationObserver attributeFilter missing "data-vibrancy"');
   }
-  const indexHtmlScripts = [...files.indexHtml.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
-  let indexHtmlReadsVibrancy = false;
-  const indexHtmlVibrancyCompareValues = new Set<string>();
-  for (const match of indexHtmlScripts) {
+  const bootScripts: AstNode[] = [];
+  for (const match of files.indexHtml.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
     const ast = parseJsAst(match[1] ?? "", "index.html");
-    if (!ast) continue;
-    const ds = collectDatasetProps(ast);
-    if (ds.all.has("vibrancy")) indexHtmlReadsVibrancy = true;
-    for (const val of ds.compareValues.get("vibrancy") ?? []) {
-      indexHtmlVibrancyCompareValues.add(val);
-    }
+    if (ast) bootScripts.push(ast);
   }
-  if (!indexHtmlReadsVibrancy) {
-    problems.push("index.html: boot script missing dataset.vibrancy reader for data-vibrancy");
-  } else if (indexHtmlVibrancyCompareValues.size === 0) {
-    problems.push(
-      "index.html: boot script missing string comparison on dataset.vibrancy for data-vibrancy",
+  const bootDataset = collectDatasetProps(...bootScripts);
+  checkReader("index.html: boot script", bootDataset, "vibrancy", vibrancyValues, navigationFile);
+  checkCss("data-vibrancy", vibrancyValues, `value written by ${navigationFile}`);
+
+  const keyboardFile = "src-tauri/src/keyboard.js";
+  const keyboardAst = parseJsAst(files.keyboardJs, keyboardFile);
+  if (!keyboardAst) problems.push(`${keyboardFile}: failed to parse`);
+  const keyboardDataset = keyboardAst ? collectDatasetProps(keyboardAst) : null;
+  const keyboardValues = keyboardDataset?.writeValues.get("nativeKeyboard") ?? new Set<string>();
+  if (keyboardValues.size === 0) {
+    problems.push(`${keyboardFile}: missing dataset.nativeKeyboard writer`);
+  }
+
+  const viewportFile = "src/lib/platform/viewport.ts";
+  const viewportAst = parseBridgeTs(viewportFile, files.viewportTs);
+  const viewportDataset = viewportAst ? collectDatasetProps(viewportAst) : null;
+  const flyingValues = viewportDataset?.writeValues.get("keyboardFlying") ?? new Set<string>();
+  if (viewportDataset) {
+    checkReader(
+      `${viewportFile}:`,
+      viewportDataset,
+      "nativeKeyboard",
+      keyboardValues,
+      keyboardFile,
     );
-  }
-  for (const val of [...indexHtmlVibrancyCompareValues].sort()) {
-    if (!rustVibrancyValues.has(val)) {
+    if (!viewportDataset.writes.has("keyboardFlying") || flyingValues.size === 0) {
       problems.push(
-        `index.html: boot script dataset.vibrancy comparison "${val}" does not match src-tauri/src/navigation.rs`,
-      );
-    }
-  }
-  const cssVibrancyValues = cssDataAttrs.get("data-vibrancy");
-  if (!cssVibrancyValues) {
-    problems.push("src/ CSS: no [data-vibrancy] selector consumes data-vibrancy");
-  } else {
-    for (const val of [...cssVibrancyValues].sort()) {
-      if (!rustVibrancyValues.has(val)) {
-        problems.push(
-          `src/ CSS: [data-vibrancy="${val}"] does not match any value written by src-tauri/src/navigation.rs`,
-        );
-      }
-    }
-  }
-
-  const keyboardAst = parseJsAst(files.keyboardJs, "src-tauri/src/keyboard.js");
-  const rustKeyboardAttrs = new Set<string>();
-  const rustNativeKeyboardValues = new Set<string>();
-  if (!keyboardAst) {
-    problems.push("src-tauri/src/keyboard.js: failed to parse");
-  } else {
-    const keyboardDataset = collectDatasetProps(keyboardAst);
-    for (const prop of keyboardDataset.writes) {
-      rustKeyboardAttrs.add(`data-${camelToKebab(prop)}`);
-    }
-    for (const val of keyboardDataset.writeValues.get("nativeKeyboard") ?? []) {
-      rustNativeKeyboardValues.add(val);
-    }
-  }
-  if (rustNativeKeyboardValues.size === 0) {
-    problems.push("src-tauri/src/keyboard.js: missing dataset.nativeKeyboard writer");
-  }
-
-  const viewportParsed = parseSync("src/lib/platform/viewport.ts", files.viewportTs, {
-    lang: "ts",
-  });
-  const viewportDataset =
-    viewportParsed.errors.length === 0
-      ? collectDatasetProps(viewportParsed.program as unknown as AstNode)
-      : null;
-  const viewportKeyboardFlyingValues = new Set<string>();
-  if (!viewportDataset) {
-    problems.push("src/lib/platform/viewport.ts: failed to parse");
-  } else {
-    const viewportNativeKeyboardComparisons =
-      viewportDataset.compareValues.get("nativeKeyboard") ?? new Set<string>();
-    if (!viewportDataset.all.has("nativeKeyboard")) {
-      problems.push(
-        "src/lib/platform/viewport.ts: missing dataset.nativeKeyboard reader for keyboard.js",
-      );
-    } else if (viewportNativeKeyboardComparisons.size === 0) {
-      problems.push(
-        "src/lib/platform/viewport.ts: missing string comparison on dataset.nativeKeyboard for keyboard.js",
-      );
-    }
-    for (const val of [...viewportNativeKeyboardComparisons].sort()) {
-      if (!rustNativeKeyboardValues.has(val)) {
-        problems.push(
-          `src/lib/platform/viewport.ts: dataset.nativeKeyboard comparison "${val}" does not match src-tauri/src/keyboard.js`,
-        );
-      }
-    }
-    for (const val of viewportDataset.writeValues.get("keyboardFlying") ?? []) {
-      viewportKeyboardFlyingValues.add(val);
-    }
-    if (!viewportDataset.writes.has("keyboardFlying") || viewportKeyboardFlyingValues.size === 0) {
-      problems.push(
-        "src/lib/platform/viewport.ts: missing dataset.keyboardFlying writer for data-keyboard-flying",
+        `${viewportFile}: missing dataset.keyboardFlying writer for data-keyboard-flying`,
       );
     }
     if (!viewportDataset.deletes.has("keyboardFlying")) {
       problems.push(
-        "src/lib/platform/viewport.ts: missing delete dataset.keyboardFlying cleanup for data-keyboard-flying",
+        `${viewportFile}: missing delete dataset.keyboardFlying cleanup for data-keyboard-flying`,
       );
     }
   }
-  const cssNativeKeyboardValues = cssDataAttrs.get("data-native-keyboard");
-  if (!cssNativeKeyboardValues) {
-    problems.push("src/ CSS: no [data-native-keyboard] selector consumes data-native-keyboard");
-  } else {
-    for (const val of [...cssNativeKeyboardValues].sort()) {
-      if (!rustNativeKeyboardValues.has(val)) {
-        problems.push(
-          `src/ CSS: [data-native-keyboard="${val}"] does not match any value written by src-tauri/src/keyboard.js`,
-        );
-      }
-    }
-  }
-  const cssKeyboardFlyingValues = cssDataAttrs.get("data-keyboard-flying");
-  if (!cssKeyboardFlyingValues) {
-    problems.push("src/ CSS: no [data-keyboard-flying] selector consumes data-keyboard-flying");
-  } else {
-    for (const val of [...cssKeyboardFlyingValues].sort()) {
-      if (!viewportKeyboardFlyingValues.has(val)) {
-        problems.push(
-          `src/ CSS: [data-keyboard-flying="${val}"] does not match any value written by src/lib/platform/viewport.ts`,
-        );
-      }
-    }
-  }
+  checkCss("data-native-keyboard", keyboardValues, `value written by ${keyboardFile}`);
+  checkCss("data-keyboard-flying", flyingValues, `value written by ${viewportFile}`);
 
   const tsConsumedDataAttrs = new Set<string>();
-  if (surfaceReadsVibrancy) tsConsumedDataAttrs.add("data-vibrancy");
+  if (surfaceDataset?.all.has("vibrancy")) tsConsumedDataAttrs.add("data-vibrancy");
   if (viewportDataset) {
     for (const prop of viewportDataset.all) tsConsumedDataAttrs.add(`data-${camelToKebab(prop)}`);
   }
-  const windowActiveParsed = parseSync("src/lib/platform/windowActive.ts", files.windowActiveTs, {
-    lang: "ts",
-  });
-  if (windowActiveParsed.errors.length > 0) {
-    problems.push("src/lib/platform/windowActive.ts: failed to parse");
-  } else {
-    const waAst = windowActiveParsed.program as unknown as AstNode;
+  const waAst = parseBridgeTs("src/lib/platform/windowActive.ts", files.windowActiveTs);
+  if (waAst) {
     for (const prop of collectDatasetProps(waAst).all) {
       tsConsumedDataAttrs.add(`data-${camelToKebab(prop)}`);
     }
@@ -2405,7 +2302,10 @@ function findShellBridgeTokenMismatches(files: ShellBridgeFiles): string[] {
     });
   }
 
-  const allRustDatasetAttrs = new Set([...rustBridge.datasetAttrs, ...rustKeyboardAttrs]);
+  const allRustDatasetAttrs = new Set(rustBridge.datasetAttrs);
+  for (const prop of keyboardDataset?.writes ?? []) {
+    allRustDatasetAttrs.add(`data-${camelToKebab(prop)}`);
+  }
   for (const attr of [...allRustDatasetAttrs].sort()) {
     if (!cssDataAttrs.has(attr) && !tsConsumedDataAttrs.has(attr)) {
       problems.push(
@@ -3468,6 +3368,22 @@ describe("repoContracts", () => {
       'src/ CSS: [data-shell="linux"] does not match any src-tauri/src/lib.rs PLATFORM value',
       'src/lib/surface.ts: MutationObserver attributeFilter missing "data-vibrancy"',
       'Rust bridge attribute "data-orphan-flag" emitted by src-tauri/src/ has no shipped TS or CSS consumer in src/',
+    ]);
+
+    expect(
+      findShellBridgeTokenMismatches({
+        ...bridgeFiles,
+        indexHtml: "<script>root.dataset.vibrancy === true</script>",
+        cssFiles: new Map(
+          [...cssFiles].map(([file, css]) => [
+            file,
+            css.replaceAll('[data-native-keyboard="true"]', "[data-native-keyboard]"),
+          ]),
+        ),
+      }),
+    ).toEqual([
+      "index.html: boot script missing string comparison on dataset.vibrancy for data-vibrancy",
+      "src/ CSS: no [data-native-keyboard] selector compares a value",
     ]);
   });
 
