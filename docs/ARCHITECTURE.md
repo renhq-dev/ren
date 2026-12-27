@@ -74,7 +74,7 @@ Never read/open another host's paths or IDs locally.
 
 ## Native Daemon Features
 
-In-process plugins in `packages/daemon/packages/server/src/server/ren/` (IDs/RPCs: [FEATURE_MAP.json](FEATURE_MAP.json)) ignore `pluginsEnabled`, hide from `listPlugins()`, use `invokeRenRpc`/`invokeRenAdminRpc` (`daemonRpc.ts`).
+In-process plugins in `packages/daemon/packages/server/src/server/ren/` (IDs/RPCs: [FEATURE_MAP.json](FEATURE_MAP.json)) ignore `pluginsEnabled`, hide from `listPlugins()`, use `invokeRenRpc` (`daemonRpc.ts`) with the client or its `admin` receiver.
 
 - Daemon `ren` config deep-merges patches (`visuals`, `threadTitles`, `promptPredictions`, `mainCheckoutAutoUpdate` toggleable; rest always on). Background agents omit `ren` tools; `instructions.json` uses instructions RPCs only.
 - **API key launches:** interactive only, post-plugin hooks, never background/internal/plugin-wrapped; Claude adds `--allow-account-switch`, Antigravity isolates `--cli_dir_name`; usage skips key sessions.

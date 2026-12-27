@@ -29,23 +29,16 @@ export function createPromptPredictions(host: PromptPredictionsHost, limits?: Li
       ...(limits !== undefined ? { limits } : {}),
     });
     const store = createPredictionStore(defaultPredictionsFile());
-    const generations = new Map<string, number>();
     const inFlight = new Map<string, AbortController>();
 
-    const bump = (threadId: string): number => {
-      const next = (generations.get(threadId) ?? 0) + 1;
-      generations.set(threadId, next);
-      const prev = inFlight.get(threadId);
-      if (prev) {
-        prev.abort();
-        inFlight.delete(threadId);
-      }
-      return next;
+    const cancel = (threadId: string) => {
+      inFlight.get(threadId)?.abort();
+      inFlight.delete(threadId);
     };
 
     const removeBeforeHook = server.addHook("agent.turn.before", async ({ agent }) => {
       if (agent.background) return;
-      bump(agent.id);
+      cancel(agent.id);
     });
 
     const removeAfterHook = server.addHook(
@@ -53,19 +46,11 @@ export function createPromptPredictions(host: PromptPredictionsHost, limits?: Li
       async ({ agent, turnId, outcome }, { ren }) => {
         if (!shouldPredictHook(agent, outcome)) return;
 
-        const gen = bump(agent.id);
+        cancel(agent.id);
         const controller = new AbortController();
         inFlight.set(agent.id, controller);
 
-        void generatePromptPredictions(
-          agent,
-          turnId,
-          ren,
-          warmHelper,
-          store,
-          controller.signal,
-          () => controller.signal.aborted || generations.get(agent.id) !== gen,
-        )
+        void generatePromptPredictions(agent, turnId, ren, warmHelper, store, controller.signal)
           .catch((error: unknown) => {
             if (!controller.signal.aborted) {
               console.error(`${LOG_PREFIX} Failed for thread ${agent.id}:`, error);
@@ -86,7 +71,6 @@ export function createPromptPredictions(host: PromptPredictionsHost, limits?: Li
       removeAfterHook();
       for (const controller of inFlight.values()) controller.abort();
       inFlight.clear();
-      generations.clear();
       return warmHelper.dispose();
     };
   };

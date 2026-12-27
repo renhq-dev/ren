@@ -3,12 +3,7 @@ import { PrimaryHostContext } from "../daemon/hostRef";
 import { DaemonConnectionError, DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { imageAttachment, pdfUpload } from "../../test/attachments.fixtures";
-import {
-  createComposerDelivery,
-  createTextSender,
-  deliveryPlan,
-  type DeliveryRequest,
-} from "./composerDelivery";
+import { createComposerDelivery, deliveryPlan, type DeliveryRequest } from "./composerDelivery";
 import { EMPTY_DRAFT, type ThreadDraft } from "./composerDrafts";
 import { collectConfirmedMessageIds } from "../timeline/timelineReconcile";
 import type { HarnessSelection } from "../harnesses/models";
@@ -276,7 +271,7 @@ describe("composerDelivery contract", () => {
     expect(t.delivery.sendState("a")).toBe("idle");
   });
 
-  it("restores rejected sends with ren nouns or beside newer drafts, and exposes createTextSender", async () => {
+  it("restores rejected sends with ren nouns or beside newer drafts", async () => {
     const t = setup();
     const m = { start: 5, end: 11, label: "Alpha", threadId: "x1" };
     const f1 = t.delivery.deliver(
@@ -308,19 +303,58 @@ describe("composerDelivery contract", () => {
       error: "Couldn't send message.",
       failedSend: { text: "retry" },
     });
+  });
 
-    const send = createRoot(() => createTextSender(t.ops));
-    const tx = send(t.client as never, "a", "continue");
-    await tick();
-    expect(t.client.sendAgentMessage).toHaveBeenLastCalledWith(
-      "a",
-      "continue",
-      expect.objectContaining({ activeTurnBehavior: "steer" }),
-    );
-    await expect(send(t.client as never, "a", "continue")).rejects.toThrow("already sending");
-    must(t.sends[2]).resolve({ messageId: "m1" });
-    await tx;
+  it("rejects overlapping continuations and reports send failures without touching newer drafts", async () => {
+    const t = setup();
+    const { client } = t.request();
+    const { sendText } = t.delivery;
+    t.drafts.a = { ...EMPTY_DRAFT, text: "editing" };
+    const tx = sendText(client, "a", "continue");
+    const id = t.ops.optimistic.startSend.mock.calls[0]![0].id;
+    expect(t.client.sendAgentMessage).toHaveBeenCalledWith("a", "continue", {
+      messageId: id,
+      activeTurnBehavior: "steer",
+    });
     expect(t.ops.onEngage).toHaveBeenCalledWith("a");
+    expect(t.delivery.sendState("a")).toBe("idle");
+    await expect(sendText(client, "a", "continue")).rejects.toThrow("already sending");
+    expect(t.client.sendAgentMessage).toHaveBeenCalledOnce();
+    const newer = { ...EMPTY_DRAFT, text: "newer" };
+    t.drafts.a = newer;
+    must(t.sends[0]).reject(new Error("The agent is gone requestType=send code=404"));
+    await expect(tx).rejects.toThrow("The thread is gone");
+    expect(t.ops.optimistic.rejectSend).toHaveBeenCalledWith("a", id);
+    expect(t.drafts.a).toBe(newer);
+    expect(t.ops.updateDraft).not.toHaveBeenCalled();
+    expect(t.ops.onRejected).not.toHaveBeenCalled();
+    expect(t.ops.onAccepted).not.toHaveBeenCalled();
+
+    const retry = sendText(client, "a", "continue");
+    must(t.sends[1]).resolve({ messageId: "m1" });
+    await retry;
+    expect(t.ops.optimistic.ackSend).toHaveBeenCalledOnce();
+  });
+
+  it("reconciles queued continuations independently of editor sends and other threads", async () => {
+    const t = setup();
+    const { client } = t.request();
+    const editor = t.delivery.deliver(t.request());
+    const tx = t.delivery.sendText(client, "a", "continue");
+    const other = t.delivery.sendText(client, "b", "continue");
+    const id = t.ops.optimistic.startSend.mock.calls[1]![0].id;
+    must(t.sends[1]).resolve({ messageId: "server", deliveryStatus: "queued" });
+    await tx;
+    expect(t.ops.optimistic.confirmMessages).toHaveBeenCalledWith("a", [id]);
+    expect(t.ops.optimistic.startQueue).toHaveBeenCalledWith(
+      expect.objectContaining({ threadId: "a", id, text: "continue" }),
+    );
+    expect(t.ops.optimistic.ackQueue).toHaveBeenCalledWith("a", id);
+    expect(t.ops.optimistic.ackSend).not.toHaveBeenCalled();
+    expect(t.delivery.sendState("a")).toBe("ordinary");
+    must(t.sends[0]).resolve({ messageId: "editor" });
+    must(t.sends[2]).resolve({ messageId: "other" });
+    await Promise.all([editor, other]);
   });
 
   it("tracks rejected messageId only for ambiguous transport/unknown outcomes and always releases sendState", async () => {

@@ -675,7 +675,7 @@ describe("generatePromptPredictions and persistence", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  it("writes predictions to prompt-predictions.json and respects stale generation checks", async () => {
+  it("writes predictions to prompt-predictions.json and skips pre-aborted requests", async () => {
     const created: unknown[] = [];
     const ren = {
       config,
@@ -755,7 +755,6 @@ describe("generatePromptPredictions and persistence", () => {
       helper,
       store,
       new AbortController().signal,
-      () => false,
     );
     const saved = JSON.parse(await readFile(file, "utf8")) as Record<
       string,
@@ -769,16 +768,9 @@ describe("generatePromptPredictions and persistence", () => {
     ).outputSchema;
     expect(schema?.properties?.predictions?.maxItems).toBe(1);
 
-    await generatePromptPredictions(
-      hookAgent(),
-      "turn-1",
-      ren,
-      helper,
-      store,
-      new AbortController().signal,
-      () => true,
-    );
-    expect(created).toHaveLength(1);
+    const ref = vi.spyOn(ren.agents, "ref");
+    await generatePromptPredictions(hookAgent(), "turn-1", ren, helper, store, AbortSignal.abort());
+    expect(ref).not.toHaveBeenCalled();
     await helper.dispose();
   });
 
@@ -888,7 +880,6 @@ describe("generatePromptPredictions and persistence", () => {
       helper,
       store,
       new AbortController().signal,
-      () => false,
     );
     const first = JSON.parse(await readFile(file, "utf8")) as Record<
       string,
@@ -904,7 +895,6 @@ describe("generatePromptPredictions and persistence", () => {
       helper,
       store,
       new AbortController().signal,
-      () => false,
     );
     const second = JSON.parse(await readFile(file, "utf8")) as Record<
       string,
@@ -1030,7 +1020,6 @@ describe("generatePromptPredictions and persistence", () => {
         helper,
         store,
         new AbortController().signal,
-        () => false,
       );
 
     await run();
@@ -1117,7 +1106,6 @@ describe("generatePromptPredictions and persistence", () => {
         helper,
         store,
         new AbortController().signal,
-        () => false,
       );
 
     await run();
@@ -1237,7 +1225,6 @@ describe("generatePromptPredictions and persistence", () => {
       helper,
       store,
       new AbortController().signal,
-      () => false,
     );
     expect(createdProviders).toEqual(["claude/claude-haiku-5-5", "codex/gpt-5.4-mini"]);
     expect(helper.skippedUntil("claude")).not.toBeNull();
@@ -1254,7 +1241,6 @@ describe("generatePromptPredictions and persistence", () => {
       helper,
       store,
       new AbortController().signal,
-      () => false,
     );
     expect(createdProviders).toEqual(["claude/claude-haiku-5-5", "codex/gpt-5.4-mini"]);
     const second = JSON.parse(await readFile(file, "utf8")) as Record<
@@ -1268,11 +1254,11 @@ describe("generatePromptPredictions and persistence", () => {
     await helper.dispose();
   });
 
-  it("falls back when a candidate or explicit pin fails, cools down and recovers pinned providers, and respects abort/staleness between attempts", async () => {
+  it("falls back when a candidate or explicit pin fails, cools down and recovers pinned providers, and respects aborts between attempts", async () => {
     const createdProviders: string[] = [];
-    let stale = false;
+    const controller = new AbortController();
     let now = Date.parse("2026-12-24T00:00:00.000Z");
-    let mode: "throw-then-succeed" | "pin-billing-fail" | "pin-recovered" | "stale-after-first" =
+    let mode: "throw-then-succeed" | "pin-billing-fail" | "pin-recovered" | "abort-after-first" =
       "throw-then-succeed";
     const billingError =
       "Claude Code can't use your Claude subscription, usually because your plan has ended or a payment is past due";
@@ -1305,8 +1291,8 @@ describe("generatePromptPredictions and persistence", () => {
           ) {
             throw new Error("spawn claude ENOENT");
           }
-          if (mode === "stale-after-first") {
-            stale = true;
+          if (mode === "abort-after-first") {
+            controller.abort();
             throw new Error("network blip");
           }
           if (mode === "pin-billing-fail" && input.config.provider === "claude/claude-haiku-5-5") {
@@ -1370,7 +1356,6 @@ describe("generatePromptPredictions and persistence", () => {
       helper,
       store,
       new AbortController().signal,
-      () => false,
     );
     expect(createdProviders).toEqual(["claude/claude-haiku-5-5", "codex/gpt-5.4-mini"]);
     expect(errorSpy).toHaveBeenCalledWith(
@@ -1393,7 +1378,6 @@ describe("generatePromptPredictions and persistence", () => {
       helper,
       store,
       new AbortController().signal,
-      () => false,
     );
     expect(createdProviders).toEqual(["claude/claude-haiku-5-5", "codex/gpt-5.4-mini"]);
     expect(helper.skippedUntil("claude")).not.toBeNull();
@@ -1406,7 +1390,6 @@ describe("generatePromptPredictions and persistence", () => {
       helper,
       store,
       new AbortController().signal,
-      () => false,
     );
     expect(createdProviders).toEqual(["codex/gpt-5.4-mini"]);
 
@@ -1420,7 +1403,6 @@ describe("generatePromptPredictions and persistence", () => {
       helper,
       store,
       new AbortController().signal,
-      () => false,
     );
     expect(createdProviders).toEqual(["claude/claude-haiku-5-5"]);
     const recovered = JSON.parse(await readFile(file, "utf8")) as Record<
@@ -1430,18 +1412,9 @@ describe("generatePromptPredictions and persistence", () => {
     expect(recovered.t1?.predictions).toEqual(["ship it"]);
 
     createdProviders.length = 0;
-    mode = "stale-after-first";
+    mode = "abort-after-first";
     configuredModel = null;
-    stale = false;
-    await generatePromptPredictions(
-      hookAgent(),
-      null,
-      ren,
-      helper,
-      store,
-      new AbortController().signal,
-      () => stale,
-    );
+    await generatePromptPredictions(hookAgent(), null, ren, helper, store, controller.signal);
     expect(createdProviders).toEqual(["claude/claude-haiku-5-5"]);
 
     errorSpy.mockRestore();

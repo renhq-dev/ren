@@ -41,19 +41,6 @@ export function invokeRenRpc<
   return client.invokePluginRpc(pluginId, method, input) as Promise<RenPluginRpcOutput<P, M>>;
 }
 
-export function invokeRenAdminRpc<
-  P extends RenPluginId,
-  M extends RenPluginRpcMethod<P>,
-  Input extends RenPluginRpcInput<P, M>,
->(
-  client: { admin: DaemonRpcClient },
-  pluginId: P,
-  method: M,
-  input: Input & ExactRpcInput<RenPluginRpcInput<P, M>, Input>,
-): Promise<RenPluginRpcOutput<P, M>> {
-  return client.admin.invokePluginRpc(pluginId, method, input) as Promise<RenPluginRpcOutput<P, M>>;
-}
-
 export function daemonErrorText(err: unknown, options?: Parameters<typeof errorText>[1]): string {
   return errorText(err, { ...options, stripRequestFailed: true });
 }

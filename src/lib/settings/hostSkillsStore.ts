@@ -1,7 +1,7 @@
 import { batch, createSignal } from "solid-js";
 import { SKILLS_PLUGIN_ID, type HostSkills } from "@ren/protocol/ren/skills";
 import type { RenDaemonClient } from "../daemon/daemon";
-import { daemonErrorText, invokeRenAdminRpc } from "../daemon/daemonRpc";
+import { daemonErrorText, invokeRenRpc } from "../daemon/daemonRpc";
 import { t } from "../i18n/runtime";
 
 export function createHostSkillsStore(client: RenDaemonClient) {
@@ -41,14 +41,14 @@ export function createHostSkillsStore(client: RenDaemonClient) {
       const mine = ++revision;
       setLoadError(null);
       try {
-        const next = await invokeRenAdminRpc(client, SKILLS_PLUGIN_ID, "list", {});
+        const next = await invokeRenRpc(client.admin, SKILLS_PLUGIN_ID, "list", {});
         if (mine === revision) show(next);
       } catch (err) {
         if (mine === revision) setLoadError(daemonErrorText(err));
       }
     },
     read: async (name: string) =>
-      (await invokeRenAdminRpc(client, SKILLS_PLUGIN_ID, "read", { name })).body,
+      (await invokeRenRpc(client.admin, SKILLS_PLUGIN_ID, "read", { name })).body,
     set: async (
       names: readonly string[],
       on: boolean,
@@ -60,7 +60,7 @@ export function createHostSkillsStore(client: RenDaemonClient) {
       markSwitching(names, on);
       setActionError(null);
       try {
-        const change = await invokeRenAdminRpc(client, SKILLS_PLUGIN_ID, "set", {
+        const change = await invokeRenRpc(client.admin, SKILLS_PLUGIN_ID, "set", {
           names,
           on,
           confirmed,

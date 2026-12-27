@@ -4,7 +4,7 @@ import { reportActionFailure } from "../actionFailure";
 import { errorText } from "../errorText";
 import { i18n, t } from "../i18n/runtime";
 import type { RenDaemonClient } from "../daemon/daemon";
-import { invokeRenAdminRpc } from "../daemon/daemonRpc";
+import { invokeRenRpc } from "../daemon/daemonRpc";
 import { hostDisplayLabel } from "../daemon/hostRef";
 import {
   buildHostDiagnostics,
@@ -404,7 +404,7 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
     const request = ++sequence;
     timer.cancel();
     try {
-      const state = await invokeRenAdminRpc(client, "ren-sidebar", "get-delegation-status", {});
+      const state = await invokeRenRpc(client.admin, "ren-sidebar", "get-delegation-status", {});
       if (request !== sequence) return;
       setDelegation(state);
       timer.schedule(() => void refreshDelegation(client), 5000);
@@ -423,7 +423,7 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
   const setPeerControl = async (peerId: string, enabled: boolean) => {
     const client = sidebarClient();
     if (!client) throw new Error(t("errors.common.notConnected"));
-    await invokeRenAdminRpc(client, "ren-sidebar", "set-peer-control", { peerId, enabled });
+    await invokeRenRpc(client.admin, "ren-sidebar", "set-peer-control", { peerId, enabled });
     if (client === sidebarClient()) await refreshDelegation(client);
   };
   const sidebarSummary = createMemo(() => {

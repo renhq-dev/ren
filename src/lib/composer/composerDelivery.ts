@@ -1,12 +1,7 @@
 import { batch, createSignal, useContext } from "solid-js";
 import { hostIdFromKey, PrimaryHostContext } from "../daemon/hostRef";
 import { rebaseThreadLinksForHost } from "../daemon/threadLinks";
-import {
-  EMPTY_DRAFT,
-  restoreRejectedSend,
-  trimWithMentions,
-  type ThreadDraft,
-} from "./composerDrafts";
+import { restoreRejectedSend, trimWithMentions, type ThreadDraft } from "./composerDrafts";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
 import { hasPendingUploads } from "./fileAttachments";
@@ -78,44 +73,28 @@ export function createComposerDelivery(ops: DeliveryOps) {
   const [sendingByThread, setSendingByThread] = createSignal<Record<string, SendState>>({});
   const sendState = (id: string | null): SendState => sendingByThread()[id ?? ""] ?? "idle";
 
-  const deliver = async (req: DeliveryRequest): Promise<void> => {
-    const { client, threadId: targetId, draft: snapshot } = req;
-    if (sendState(targetId) !== "idle" || req.reading) return;
-    if (hasPendingUploads(snapshot)) return;
-    const shown = trimWithMentions(snapshot.text, snapshot.mentions);
-    const text = serializeMentionsForWire(shown.text, shown.mentions).trim();
-    const attached = snapshot.images;
-    const attachedFiles = snapshot.attachments;
-    if (!text && attached.length === 0 && attachedFiles.length === 0) return;
-
+  const send = async (
+    client: DeliveryRequest["client"],
+    targetId: string,
+    text: string,
+    options?: {
+      mode: DeliveryMode;
+      running: boolean;
+      steersPrompt: boolean;
+      images: ThreadDraft["images"];
+      attachments: ThreadDraft["attachments"];
+      switchPayload: ReturnType<typeof buildSwitchPayload> | undefined;
+    },
+  ) => {
     const messageId = crypto.randomUUID();
-    const pending = req.prompts;
-    const steersPrompt = pending.length > 0;
-    const plan = deliveryPlan(req.plan, pending);
-    const problem = plan && describePlanProblem(plan);
-    if (problem) {
-      ops.setError(targetId, problem);
-      return;
-    }
-    ops.onEngage(targetId);
-
-    const switchPayload = plan ? buildSwitchPayload(plan.target) : undefined;
-    if (plan?.target.carriesOptions) ops.clearCarriedOptions();
-    const pendingHarnessSwitch = req.pendingHarnessSwitch();
-    const mode = plan?.delivery === "queue" ? "queue" : req.mode;
-
-    ops.onAccepted(targetId);
-    setSendingByThread((prev) => ({ ...prev, [targetId]: switchPayload ? "switch" : "ordinary" }));
-    ops.updateDraft(targetId, (cur) => ({
-      ...cur,
-      text: "",
-      mentions: [],
-      images: [],
-      attachments: [],
-      error: null,
-      rejectedSend: null,
-    }));
-
+    const {
+      mode = "send",
+      running,
+      steersPrompt,
+      images: attached = [],
+      attachments: attachedFiles = [],
+      switchPayload,
+    } = options ?? {};
     const uploadedPreviewImages = imagePreviewRefs(attached);
     const combinedPreviewImages = [
       ...(uploadedPreviewImages ?? []),
@@ -146,7 +125,7 @@ export function createComposerDelivery(ops: DeliveryOps) {
           ...(combinedPreviewImages.length > 0 ? { images: combinedPreviewImages } : {}),
           ...(files ? { files } : {}),
         },
-        startWorking: !req.running,
+        startWorking: !running,
       });
     } else {
       ops.optimistic.startQueue(queuedMessage);
@@ -161,24 +140,20 @@ export function createComposerDelivery(ops: DeliveryOps) {
 
     try {
       const wireText = rebaseThreadLinksForHost(text, primaryHostId(), hostIdFromKey(targetId));
-      let deliveryStatus: "queued" | undefined;
-      if (switchPayload) {
-        const res = await client.switchAgentProvider(targetId, {
-          ...switchPayload,
-          text: wireText,
-          ...sharedSendOptions,
-        });
-        deliveryStatus = res.deliveryStatus;
-      } else {
-        const receipt = await client.sendAgentMessage(targetId, wireText, {
-          ...sharedSendOptions,
-          ...(mode === "send" || steersPrompt ? { activeTurnBehavior: "steer" as const } : {}),
-        });
-        deliveryStatus = receipt.deliveryStatus === "queued" ? "queued" : undefined;
-      }
+      const receipt = switchPayload
+        ? await client.switchAgentProvider(targetId, {
+            ...switchPayload,
+            text: wireText,
+            ...sharedSendOptions,
+          })
+        : await client.sendAgentMessage(targetId, wireText, {
+            ...sharedSendOptions,
+            ...(mode === "send" || steersPrompt ? { activeTurnBehavior: "steer" as const } : {}),
+          });
+      const queued = receipt.deliveryStatus === "queued";
 
       if (mode === "send") {
-        if (deliveryStatus === "queued") {
+        if (queued) {
           batch(() => {
             ops.optimistic.confirmMessages(targetId, [messageId]);
             ops.optimistic.startQueue(queuedMessage);
@@ -187,10 +162,93 @@ export function createComposerDelivery(ops: DeliveryOps) {
         } else {
           ops.optimistic.ackSend(targetId, messageId);
         }
-      } else if (deliveryStatus === "queued") {
+      } else if (queued) {
         ops.optimistic.ackQueue(targetId, messageId);
       } else {
         ops.optimistic.dismissQueue(targetId, messageId);
+      }
+
+      return null;
+    } catch (err) {
+      if (mode === "send") {
+        ops.optimistic.rejectSend(targetId, messageId);
+      } else {
+        ops.optimistic.rejectQueue(targetId, messageId);
+      }
+      return {
+        err,
+        messageId,
+        message: errorText(err, { fallback: t("composer.error.sendFailed") }),
+      };
+    }
+  };
+
+  const deliver = async (req: DeliveryRequest): Promise<void> => {
+    const { client, threadId: targetId, draft: snapshot } = req;
+    if (sendState(targetId) !== "idle" || req.reading) return;
+    if (hasPendingUploads(snapshot)) return;
+    const shown = trimWithMentions(snapshot.text, snapshot.mentions);
+    const text = serializeMentionsForWire(shown.text, shown.mentions).trim();
+    const attached = snapshot.images;
+    const attachedFiles = snapshot.attachments;
+    if (!text && attached.length === 0 && attachedFiles.length === 0) return;
+
+    const pending = req.prompts;
+    const steersPrompt = pending.length > 0;
+    const plan = deliveryPlan(req.plan, pending);
+    const problem = plan && describePlanProblem(plan);
+    if (problem) {
+      ops.setError(targetId, problem);
+      return;
+    }
+    ops.onEngage(targetId);
+
+    const switchPayload = plan ? buildSwitchPayload(plan.target) : undefined;
+    if (plan?.target.carriesOptions) ops.clearCarriedOptions();
+    const pendingHarnessSwitch = req.pendingHarnessSwitch();
+    const mode = plan?.delivery === "queue" ? "queue" : req.mode;
+
+    ops.onAccepted(targetId);
+    setSendingByThread((prev) => ({ ...prev, [targetId]: switchPayload ? "switch" : "ordinary" }));
+    ops.updateDraft(targetId, (cur) => ({
+      ...cur,
+      text: "",
+      mentions: [],
+      images: [],
+      attachments: [],
+      error: null,
+      rejectedSend: null,
+    }));
+
+    try {
+      const failure = await send(client, targetId, text, {
+        mode,
+        running: req.running,
+        steersPrompt,
+        images: attached,
+        attachments: attachedFiles,
+        switchPayload,
+      });
+      if (failure) {
+        const { err, messageId, message } = failure;
+        if (
+          pendingHarnessSwitch &&
+          isAgentProviderSwitchError(err) &&
+          err.agent &&
+          err.agent.provider === pendingHarnessSwitch.provider
+        ) {
+          ops.clearPendingHarnessSwitch(targetId, pendingHarnessSwitch);
+        }
+        const sent = {
+          text: shown.text,
+          mentions: shown.mentions,
+          images: attached,
+          attachments: attachedFiles,
+          ...(isDaemonConnectionError(err) ? { messageId } : {}),
+        };
+        ops.updateDraft(targetId, (cur) => restoreRejectedSend(cur, sent, message));
+        ops.onRejected(targetId);
+        return;
       }
 
       if (pendingHarnessSwitch && switchPayload) {
@@ -207,80 +265,25 @@ export function createComposerDelivery(ops: DeliveryOps) {
           modeId: permissionId,
         });
       }
-    } catch (err) {
-      if (mode === "send") {
-        ops.optimistic.rejectSend(targetId, messageId);
-      } else {
-        ops.optimistic.rejectQueue(targetId, messageId);
-      }
-      if (
-        pendingHarnessSwitch &&
-        isAgentProviderSwitchError(err) &&
-        err.agent &&
-        err.agent.provider === pendingHarnessSwitch.provider
-      ) {
-        ops.clearPendingHarnessSwitch(targetId, pendingHarnessSwitch);
-      }
-      const sent = {
-        text: shown.text,
-        mentions: shown.mentions,
-        images: attached,
-        attachments: attachedFiles,
-        ...(isDaemonConnectionError(err) ? { messageId } : {}),
-      };
-      const msg = errorText(err, { fallback: t("composer.error.sendFailed") });
-      ops.updateDraft(targetId, (cur) => restoreRejectedSend(cur, sent, msg));
-      ops.onRejected(targetId);
     } finally {
       setSendingByThread((prev) => ({ ...prev, [targetId]: "idle" }));
     }
   };
 
-  return { sendState, deliver };
-}
-
-type TextSenderOps = Pick<DeliveryOps, "optimistic" | "onEngage">;
-
-export function createTextSender(ops: TextSenderOps) {
-  const failures = new Map<string, string>();
-  const fail = (id: string, message: string | null) => {
-    if (message) failures.set(id, message);
+  const sendingText = new Set<string>();
+  const sendText = async (client: DeliveryRequest["client"], threadId: string, text: string) => {
+    if (sendingText.has(threadId)) throw new Error(t("composer.error.alreadySending"));
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    sendingText.add(threadId);
+    try {
+      ops.onEngage(threadId);
+      const failure = await send(client, threadId, trimmed);
+      if (failure) throw new Error(failure.message);
+    } finally {
+      sendingText.delete(threadId);
+    }
   };
-  const delivery = createComposerDelivery({
-    get optimistic() {
-      return ops.optimistic;
-    },
-    updateDraft: (id, update) => fail(id, update(EMPTY_DRAFT).error ?? null),
-    setError: fail,
-    clearCarriedOptions: () => {},
-    clearPendingHarnessSwitch: () => {},
-    onHarnessSwitched: () => {},
-    onEngage: (id) => ops.onEngage(id),
-    onAccepted: () => {},
-    onRejected: () => {},
-  });
 
-  return async (
-    client: DeliveryRequest["client"],
-    threadId: string,
-    text: string,
-  ): Promise<void> => {
-    if (delivery.sendState(threadId) !== "idle")
-      throw new Error(t("composer.error.alreadySending"));
-    failures.delete(threadId);
-    await delivery.deliver({
-      client,
-      threadId,
-      mode: "send",
-      draft: { ...EMPTY_DRAFT, text },
-      reading: false,
-      plan: null,
-      pendingHarnessSwitch: () => null,
-      prompts: [],
-      running: false,
-    });
-    const failure = failures.get(threadId);
-    failures.delete(threadId);
-    if (failure) throw new Error(failure);
-  };
+  return { sendState, deliver, sendText };
 }

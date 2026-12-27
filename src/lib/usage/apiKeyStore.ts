@@ -27,7 +27,7 @@ import {
   type HarnessKeySpec,
   type QuotaWindow,
 } from "./apiKeyFallback";
-import { daemonErrorText, invokeRenAdminRpc, type DaemonRpcClient } from "../daemon/daemonRpc";
+import { daemonErrorText, invokeRenRpc, type DaemonRpcClient } from "../daemon/daemonRpc";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
 import { isRemoteHostKey } from "../daemon/hostRef";
@@ -329,15 +329,15 @@ function createApiKeyStore<T extends ApiKeyThread>(
 
   const invokeCredential = (client: { admin: DaemonRpcClient }, req: CredentialCall) => {
     if (req.method === "view")
-      return invokeRenAdminRpc(client, CREDENTIALS_PLUGIN_ID, "view", { harness: spec.harness });
+      return invokeRenRpc(client.admin, CREDENTIALS_PLUGIN_ID, "view", { harness: spec.harness });
     if (req.method === "remove")
-      return invokeRenAdminRpc(client, CREDENTIALS_PLUGIN_ID, "remove", { harness: spec.harness });
+      return invokeRenRpc(client.admin, CREDENTIALS_PLUGIN_ID, "remove", { harness: spec.harness });
     if (req.method === "save")
-      return invokeRenAdminRpc(client, CREDENTIALS_PLUGIN_ID, "save", {
+      return invokeRenRpc(client.admin, CREDENTIALS_PLUGIN_ID, "save", {
         harness: spec.harness,
         apiKey: req.apiKey,
       });
-    return invokeRenAdminRpc(client, CREDENTIALS_PLUGIN_ID, "mode", {
+    return invokeRenRpc(client.admin, CREDENTIALS_PLUGIN_ID, "mode", {
       harness: spec.harness,
       mode: req.mode,
     });

@@ -476,9 +476,8 @@ export async function generatePromptPredictions(
   warmHelper: WarmHelper,
   store: PredictionStore,
   signal: AbortSignal,
-  isStale: () => boolean = () => signal.aborted,
 ): Promise<void> {
-  const isCancelled = () => signal.aborted || isStale();
+  const isCancelled = () => signal.aborted;
   if (isCancelled()) return;
 
   const ref = ren.agents.ref(hookThread.id);
@@ -516,7 +515,6 @@ export async function generatePromptPredictions(
       schema: PREDICTIONS_OUTPUT_SCHEMA,
       prompt,
       parse: (raw) => parsePredictionsOutput(raw, context.lastUserPrompt),
-      isCancelled,
     },
     signal,
   );

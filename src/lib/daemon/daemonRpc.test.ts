@@ -6,33 +6,31 @@ import type { WatchView } from "@ren/protocol/ren/pr-watch";
 import type { RenPluginRpcOutput } from "@ren/protocol/ren/plugin-rpc";
 import type { SidebarState } from "@ren/protocol/ren/sidebar";
 import type { HostSkills, HostSkillsChange } from "@ren/protocol/ren/skills";
-import {
-  daemonErrorText,
-  invokeRenAdminRpc,
-  invokeRenRpc,
-  type DaemonRpcClient,
-} from "./daemonRpc";
+import { daemonErrorText, invokeRenRpc, type DaemonRpcClient } from "./daemonRpc";
 
 describe("daemonRpc", () => {
   it("forwards typed RPC calls directly and through admin", async () => {
     const invokePluginRpc = vi.fn<DaemonRpcClient["invokePluginRpc"]>(async () => ({
       kind: "none",
     }));
-    const client: DaemonRpcClient = { invokePluginRpc };
+    const client = {
+      invokePluginRpc,
+      admin: { invokePluginRpc: vi.fn<DaemonRpcClient["invokePluginRpc"]>() },
+    };
 
     const pick: AutoPick = await invokeRenRpc(client, "ren-auto-model", "auto", {});
     expect(pick).toEqual({ kind: "none" });
     expect(invokePluginRpc).toHaveBeenLastCalledWith("ren-auto-model", "auto", {});
 
-    invokePluginRpc.mockResolvedValueOnce({ body: "# ren" });
-    const skill: { body: string } = await invokeRenAdminRpc(
-      { admin: client },
-      "ren-skills",
-      "read",
-      { name: "ren" },
-    );
+    client.admin.invokePluginRpc.mockResolvedValueOnce({ body: "# ren" });
+    const skill: { body: string } = await invokeRenRpc(client.admin, "ren-skills", "read", {
+      name: "ren",
+    });
     expect(skill).toEqual({ body: "# ren" });
-    expect(invokePluginRpc).toHaveBeenLastCalledWith("ren-skills", "read", { name: "ren" });
+    expect(client.admin.invokePluginRpc.mock.contexts[0]).toBe(client.admin);
+    expect(client.admin.invokePluginRpc).toHaveBeenLastCalledWith("ren-skills", "read", {
+      name: "ren",
+    });
   });
 
   it("strips the Request failed prefix from daemon errors", () => {
@@ -41,14 +39,14 @@ describe("daemonRpc", () => {
   });
 
   it("type-checks plugin IDs, method names, inputs, and outputs against RenPluginRpcMap", () => {
-    const check = (client: DaemonRpcClient, sidebar: SidebarState) => {
+    const check = (client: DaemonRpcClient & { admin: DaemonRpcClient }, sidebar: SidebarState) => {
       const stopResult: Promise<WatchView | null> = invokeRenRpc(client, "ren-pr-watch", "stop", {
         watchId: "pw_1",
       });
       const autoResult: Promise<AutoPick> = invokeRenRpc(client, "ren-auto-model", "auto", {});
       const skillsResult: Promise<HostSkills> = invokeRenRpc(client, "ren-skills", "list", {});
-      const setSkillsResult: Promise<HostSkillsChange> = invokeRenAdminRpc(
-        { admin: client },
+      const setSkillsResult: Promise<HostSkillsChange> = invokeRenRpc(
+        client.admin,
         "ren-skills",
         "set",
         { names: ["ren"], on: true, confirmed: [] },
@@ -71,14 +69,14 @@ describe("daemonRpc", () => {
         "save",
         sidebar,
       );
-      const keyViewResult: Promise<HarnessKeyView> = invokeRenAdminRpc(
-        { admin: client },
+      const keyViewResult: Promise<HarnessKeyView> = invokeRenRpc(
+        client.admin,
         "ren-credentials",
         "view",
         { harness: "claude" },
       );
-      const keyModeResult: Promise<HarnessKeyChange> = invokeRenAdminRpc(
-        { admin: client },
+      const keyModeResult: Promise<HarnessKeyChange> = invokeRenRpc(
+        client.admin,
         "ren-credentials",
         "mode",
         { harness: "antigravity", mode: "key" },
@@ -93,7 +91,7 @@ describe("daemonRpc", () => {
       // @ts-expect-error mismatched input property on ren-skills read
       void invokeRenRpc(client, "ren-skills", "read", { skill: "ren" });
 
-      void invokeRenAdminRpc({ admin: client }, "ren-credentials", "mode", {
+      void invokeRenRpc(client.admin, "ren-credentials", "mode", {
         // @ts-expect-error invalid harness literal on ren-credentials mode
         harness: "codex",
         mode: "key",
@@ -114,7 +112,7 @@ describe("daemonRpc", () => {
           ? { watchId: "pw_1" }
           : { watchId: "pw_1", prUrl: "https://github.com/acme/app/pull/1" };
       // @ts-expect-error union payload containing a malformed branch must fail exact input check
-      void invokeRenRpc(client, "ren-pr-watch", "stop", malformedUnionPayload);
+      void invokeRenRpc(client.admin, "ren-pr-watch", "stop", malformedUnionPayload);
 
       // @ts-expect-error mismatched output type on ren-skills list
       const wrongOutput: Promise<string> = invokeRenRpc(client, "ren-skills", "list", {});

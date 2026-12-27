@@ -3,11 +3,7 @@ import type { RenAgent, RenWorkspace } from "@ren/client";
 import Upload from "lucide-solid/icons/upload";
 import type { ReadSentPrompts } from "../../lib/composer/promptRecall";
 import { createComposerCardHandlers } from "../../lib/composer/composerCardInteraction";
-import {
-  createComposerDelivery,
-  createTextSender,
-  type DeliveryMode,
-} from "../../lib/composer/composerDelivery";
+import { createComposerDelivery, type DeliveryMode } from "../../lib/composer/composerDelivery";
 import { createComposerDock } from "../../lib/composer/composerDock";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import {
@@ -194,16 +190,10 @@ export function Composer(props: ComposerProps) {
       if (threadId() === id) frames.schedule(() => field?.resize());
     },
   });
-  const textSender = createTextSender({
-    get optimistic() {
-      return props.optimistic;
-    },
-    onEngage: (id) => props.onEngage(id),
-  });
   const sendText = (targetId: string, text: string) => {
     const client = props.client;
     if (!client || isOffline()) return Promise.reject(new Error(t("composer.error.notConnected")));
-    return textSender(client, targetId, text);
+    return delivery.sendText(client, targetId, text);
   };
   const sendState = () => delivery.sendState(threadId());
   const isSending = () => sendState() !== "idle";

@@ -1,8 +1,15 @@
+import type { RenApi } from "@ren/client";
 import type { PluginHookAgent, PluginServerContext, PluginTurnOutcome } from "@ren/plugin/server";
 import { describe, expect, it, vi } from "vitest";
 import { contributeAutoModel } from "../auto-rpc.js";
 import { createLimitSkips, type LimitSkips } from "../warm-helper/limits.js";
+import type * as HabitsModule from "./habits.js";
 import type * as PredictorModule from "./predictor.js";
+
+vi.mock("./habits.js", async (load) => ({
+  ...(await load<typeof HabitsModule>()),
+  readHabits: async () => [],
+}));
 
 const generatePromptPredictions = vi.hoisted(() => vi.fn());
 vi.mock("./predictor.js", async (load) => ({
@@ -187,35 +194,103 @@ describe("prompt predictions plugin hooks", () => {
     expect(generatePromptPredictions).not.toHaveBeenCalled();
   });
 
-  it("aborts stale in-flight predictions when a newer turn starts and tears down on dispose", async () => {
-    generatePromptPredictions.mockReset();
-    const signals: AbortSignal[] = [];
-    const staleChecks: Array<() => boolean> = [];
-    generatePromptPredictions.mockImplementation(
-      (_agent, _turnId, _ren, _helper, _store, signal: AbortSignal, isStale: () => boolean) => {
-        signals.push(signal);
-        staleChecks.push(isStale);
-        return new Promise(() => {});
-      },
-    );
+  it("keeps the replacement cancellable after the previous prediction finishes", async () => {
+    const first = Promise.withResolvers<void>();
+    const next = Promise.withResolvers<void>();
+    const last = Promise.withResolvers<void>();
+    generatePromptPredictions
+      .mockReset()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(next.promise)
+      .mockReturnValueOnce(last.promise);
     const { fireBefore, fireAfter, dispose, removeBefore, removeAfter } = mount();
 
-    await fireAfter({});
-    expect(signals).toHaveLength(1);
-    expect(signals[0]?.aborted).toBe(false);
-    expect(staleChecks[0]?.()).toBe(false);
+    await fireAfter();
+    const original: AbortSignal = generatePromptPredictions.mock.lastCall![5];
+    expect(original.aborted).toBe(false);
+    await fireAfter();
+    expect(original.aborted).toBe(true);
+    const replacement: AbortSignal = generatePromptPredictions.mock.lastCall![5];
+    first.resolve();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    await fireBefore({ background: true });
+    expect(replacement.aborted).toBe(false);
+    await fireBefore();
+    expect(replacement.aborted).toBe(true);
+    next.resolve();
 
-    await fireBefore({});
-    expect(signals[0]?.aborted).toBe(true);
-    expect(staleChecks[0]?.()).toBe(true);
-
-    await fireAfter({});
-    expect(signals).toHaveLength(2);
-    expect(signals[1]?.aborted).toBe(false);
-
-    await expect(dispose()).resolves.toBeUndefined();
+    await fireAfter();
+    const pending: AbortSignal = generatePromptPredictions.mock.lastCall![5];
+    expect(pending.aborted).toBe(false);
+    await dispose();
     expect(removeBefore).toHaveBeenCalled();
     expect(removeAfter).toHaveBeenCalled();
-    expect(signals[1]?.aborted).toBe(true);
+    expect(pending.aborted).toBe(true);
+    last.resolve();
   });
+
+  it.each(["fallback", "helper success", "final refresh"] as const)(
+    "cancels during %s without trying another candidate or saving a prediction",
+    async (stage) => {
+      const { fireBefore, fireAfter, dispose } = mount();
+      const { generatePromptPredictions: predict } =
+        await vi.importActual<typeof PredictorModule>("./predictor.js");
+      const agent = { id: "t1", cwd: "/repo", status: "idle", labels: {}, metadata: {} };
+      const refresh = vi.fn(async () => {
+        if (refresh.mock.calls.length === 2) await fireBefore();
+        return { agent };
+      });
+      const ren = {
+        config: { get: async () => ({ config: { ren: { promptPredictions: {} } } }) },
+        agents: {
+          ref: () => ({
+            refresh,
+            timeline: {
+              refetch: async () => ({
+                epoch: "ep",
+                entries: [
+                  { seqStart: 1, seqEnd: 1, item: { type: "user_message", text: "Check status" } },
+                  {
+                    seqStart: 2,
+                    seqEnd: 2,
+                    item: { type: "assistant_message", text: "Deploy now?" },
+                  },
+                ],
+              }),
+            },
+          }),
+        },
+        providers: {
+          waitForReady: async () => ({
+            entries: [
+              ...autoSnapshot.entries,
+              {
+                provider: "codex",
+                enabled: true,
+                models: [{ id: "gpt-5.4-mini", label: "mini" }],
+                modes: [],
+              },
+            ],
+          }),
+        },
+      } as unknown as RenApi;
+      const run = vi.fn(async () => {
+        if (stage !== "final refresh") await fireBefore();
+        if (stage === "fallback") return null;
+        return { status: "idle", lastMessage: '{"predictions":["ship it"]}' };
+      });
+      const write = vi.fn();
+      generatePromptPredictions
+        .mockReset()
+        .mockImplementation((agent, turn, _ren, helper, store, signal) =>
+          predict(agent, turn, ren, { ...helper, run }, { ...store, write }, signal),
+        );
+      await fireAfter();
+      await generatePromptPredictions.mock.results.at(-1)!.value;
+      expect(run).toHaveBeenCalledOnce();
+      expect(refresh).toHaveBeenCalledTimes(stage === "final refresh" ? 2 : 1);
+      expect(write).not.toHaveBeenCalled();
+      await dispose();
+    },
+  );
 });
