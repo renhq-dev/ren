@@ -329,6 +329,23 @@ describe("edge server boundary fuzzing", () => {
       }),
     ).rejects.toThrow("couldn't read the latest renhq version from npm");
 
+    const fakeGit = path.join(root, "fake-git.sh");
+    await fsp.writeFile(
+      fakeGit,
+      `#!/bin/sh\ncase "$1" in\n  rev-parse) if [ "$3" = "HEAD" ]; then echo "main"; else echo "origin/main"; fi ;;\n  status) echo "" ;;\n  fetch) exit 0 ;;\n  rev-list) exit 1 ;;\nesac\n`,
+      { mode: 0o755 },
+    );
+    await expect(
+      runUpdate(["--check"], {
+        layout: { ...fakeLayout, mode: "checkout" },
+        env: { GIT_BIN: fakeGit, REN_LAUNCH_AGENTS_DIR: path.join(root, "agents") },
+        uid: 501,
+        execPath: process.execPath,
+        out: () => {},
+        err: () => {},
+      }),
+    ).rejects.toThrow("couldn't count commits behind origin/main");
+
     const atomicTarget = path.join(root, "atomic.txt");
     const copyTarget = path.join(root, "copied.txt");
     await runSeeded("fs-atomic-fuzz", 0xa704_0427, async (rng) => {

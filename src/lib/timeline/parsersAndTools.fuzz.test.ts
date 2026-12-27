@@ -120,7 +120,13 @@ describe("timeline parser, streaming, and tool-call fuzzing", () => {
     expect(
       completeStreamingMarkdown("_a ".repeat(15_000) + "a* ".repeat(15_000)).length,
     ).toBeGreaterThan(0);
+    expect(
+      completeStreamingMarkdown(`${"_a ".repeat(10_000)}${"**b** ".repeat(10_000)}`).length,
+    ).toBeGreaterThan(0);
     expect(completeStreamingMarkdown("a ".repeat(15_000)).length).toBe(30_000);
+    expect(completeStreamingMarkdown('[a](https://x.test "a `b") [c](https://y.test)')).toBe(
+      '[a](https://x.test "a `b") [c](https://y.test)',
+    );
     expect(performance.now() - started).toBeLessThan(1500);
   });
 
@@ -175,6 +181,10 @@ describe("timeline parser, streaming, and tool-call fuzzing", () => {
 
     const hugeRuns = `- \`\`\`\`\n  ${"``` ".repeat(130_000)}`;
     expect(parseMessageSegments(hugeRuns).length).toBeGreaterThan(0);
+    const deepListFence = `${"- ".repeat(3_000)}\`\`\`\n`;
+    expect(parseMessageSegments(deepListFence).length).toBeGreaterThan(0);
+    const hugeListFence = `- \`\`\`\n${"  x\n".repeat(130_000)}  \`\`\``;
+    expect(parseMessageSegments(hugeListFence).length).toBeGreaterThan(0);
 
     const started = performance.now();
     expect(parseMessageSegments("    ```\n".repeat(4_000)).length).toBe(1);
@@ -190,6 +200,9 @@ describe("timeline parser, streaming, and tool-call fuzzing", () => {
   it("guards markdown rendering and link extraction against stack overflows and control chars", async () => {
     expect(renderMarkdownBlocks(`${"> ".repeat(4_000)}x`).length).toBe(1);
     expect(renderMarkdownBlocks(`${"- ".repeat(3_000)}x`).length).toBe(1);
+    expect(
+      renderStreamingMarkdownBlocks(null, `${"- ".repeat(2_000)}x\n\nsettled\n`).blocks.length,
+    ).toBeGreaterThan(0);
     expect(extractMarkdownLinks(`${"> ".repeat(4_000)}x`)).toEqual({});
     expect(extractDocumentMarkdownLinks(`${"> ".repeat(4_000)}x`)).toEqual({});
 
@@ -243,13 +256,15 @@ describe("timeline parser, streaming, and tool-call fuzzing", () => {
 
     const circular: Record<string, unknown> = {};
     circular.output = circular;
+    let deepArray: unknown = "x";
+    for (let i = 0; i < 15_000; i++) deepArray = [deepArray];
     expect(
       describeStepSections({
         key: "cyc",
         type: "tool_call",
         name: "unknown",
         status: "completed",
-        detail: { type: "unknown", output: circular, extra: 123n },
+        detail: { type: "unknown", output: circular, extra: 123n, nested: deepArray },
       }).length,
     ).toBeGreaterThan(0);
 

@@ -206,8 +206,9 @@ async function updateCheckout(ctx: UpdateContext, options: UpdateOptions): Promi
   }
   if ((await run([git, "fetch", "--quiet", "origin", "main"], inRoot)).code !== 0)
     fail("git fetch origin main failed");
-  const behindRaw = (await text("rev-list", "--count", "HEAD..origin/main")) ?? "0";
-  if (!/^\d+$/.test(behindRaw)) fail("couldn't count commits behind origin/main");
+  const behindRaw = await text("rev-list", "--count", "HEAD..origin/main");
+  if (behindRaw === null || !/^\d+$/.test(behindRaw))
+    fail("couldn't count commits behind origin/main");
   const behind = Number(behindRaw);
   if (options.check) {
     out(

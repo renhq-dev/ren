@@ -77,7 +77,11 @@ function safeStringify(value: unknown, space?: number): string {
     const encoded: unknown = JSON.stringify(value, null, space);
     return typeof encoded === "string" ? encoded : "";
   } catch {
-    return String(value);
+    try {
+      return typeof value === "bigint" ? String(value) : Object.prototype.toString.call(value);
+    } catch {
+      return "";
+    }
   }
 }
 

@@ -227,7 +227,7 @@ function sanitizeBlockContents(
 function styleRule(prelude: CssNode[], block: CssNode, ctx: SheetContext): string | null {
   if (block.t !== "block") return null;
   const selector = trimCssWs(prelude);
-  if (selector.length === 0 || !cssNodesAreSafe(selector, "fragment")) return null;
+  if (selector.length === 0 || !cssNodesAreSafe(selector, "fragment", true)) return null;
   if (selector.some((node) => isCssNodeType(node, "url", "str", "at", "{", "}", ";"))) return null;
   const scoped = ctx.scope ? scopeSelector(selector) : selector;
   const body = sanitizeBlockContents(block.kids, ctx, "image", true);

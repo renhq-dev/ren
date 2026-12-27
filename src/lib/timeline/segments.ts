@@ -103,7 +103,13 @@ function findListItem(lines: readonly string[]): ListItemContext | null {
   const steps: ListItemContext["steps"] = [];
   const context: string[] = [];
   let column = 0;
-  let last: Token | undefined = new Lexer().blockTokens(lines.join("\n"), []).at(-1);
+  let last: Token | undefined;
+  try {
+    last = new Lexer().blockTokens(lines.join("\n"), []).at(-1);
+  } catch (err) {
+    if (err instanceof RangeError) return null;
+    throw err;
+  }
   while (last?.type === "list") {
     const item: Tokens.ListItem | undefined = (last as Tokens.List).items.at(-1);
     const marker = ITEM_MARKER_RE.exec(item?.raw ?? "");
@@ -243,7 +249,7 @@ function parseSegments(
       const item = findListItem([...context, line]);
       const listFence = item && readListFence(lines, i, item, Boolean(shownWhileStreaming));
       if (listFence) {
-        mdBuffer.push(...listFence.lines);
+        for (const fenceLine of listFence.lines) mdBuffer.push(fenceLine);
         context = listFence.context;
         hasListContext = true;
         endsUnsettled = false;

@@ -178,20 +178,28 @@ export function isSafeCssUrl(raw: string, kind: CssUrlKind): boolean {
   return kind === "font" && FONT_DATA.test(value);
 }
 
-export function cssNodesAreSafe(nodes: readonly CssNode[], kind: CssUrlKind): boolean {
+export function cssNodesAreSafe(
+  nodes: readonly CssNode[],
+  kind: CssUrlKind,
+  allowSelectorColon = false,
+): boolean {
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i];
     if (!node) continue;
     if (node.t === "bad" || node.t === "at" || node.t === "}" || node.t === "{") return false;
     if (node.t === "delim" && node.v === "\\") return false;
-    if (node.t === "ident" && BLOCKED_CSS_PROPERTIES.has(node.v.toLowerCase())) {
+    if (
+      !allowSelectorColon &&
+      node.t === "ident" &&
+      BLOCKED_CSS_PROPERTIES.has(node.v.toLowerCase())
+    ) {
       let next = i + 1;
       while (nodes[next]?.t === "ws") next++;
       if (nodes[next]?.t === ":") return false;
     }
     if (node.t === "url" && !isSafeCssUrl(node.v, kind)) return false;
     if (node.t === "block") {
-      if (node.open === "{" || !cssNodesAreSafe(node.kids, kind)) return false;
+      if (node.open === "{" || !cssNodesAreSafe(node.kids, kind, allowSelectorColon)) return false;
     }
     if (node.t === "func") {
       const fn = node.v.toLowerCase();
@@ -207,7 +215,7 @@ export function cssNodesAreSafe(nodes: readonly CssNode[], kind: CssUrlKind): bo
         if (args.length !== 1 || args[0]?.t !== "ident") return false;
         continue;
       }
-      if (!cssNodesAreSafe(node.kids, kind)) return false;
+      if (!cssNodesAreSafe(node.kids, kind, allowSelectorColon)) return false;
     }
   }
   return true;

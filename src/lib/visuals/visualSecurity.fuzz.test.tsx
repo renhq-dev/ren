@@ -254,6 +254,7 @@ function collectCssNodeViolations(
   nodes: readonly CssNode[],
   inFontFace: boolean,
   violations: string[],
+  checkBlockedProps = false,
 ): void {
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i];
@@ -262,7 +263,11 @@ function collectCssNodeViolations(
       const name = node.v.toLowerCase();
       if (!ALLOWED_AT_RULES.has(name)) violations.push(`disallowed @${name}`);
     }
-    if (node.t === "ident" && BLOCKED_CSS_PROPERTIES.has(node.v.toLowerCase())) {
+    if (
+      checkBlockedProps &&
+      node.t === "ident" &&
+      BLOCKED_CSS_PROPERTIES.has(node.v.toLowerCase())
+    ) {
       let next = i + 1;
       while (nodes[next]?.t === "ws") next++;
       if (nodes[next]?.t === ":") violations.push(`blocked prop ${node.v.toLowerCase()}`);
@@ -291,11 +296,11 @@ function collectCssNodeViolations(
           violations.push("unsafe attr() func");
         }
       } else {
-        collectCssNodeViolations(node.kids, inFontFace, violations);
+        collectCssNodeViolations(node.kids, inFontFace, violations, checkBlockedProps);
       }
     }
     if (node.t === "block") {
-      collectCssNodeViolations(node.kids, inFontFace, violations);
+      collectCssNodeViolations(node.kids, inFontFace, violations, true);
     }
   }
 }
@@ -311,17 +316,12 @@ function collectCssViolations(css: string, checkSheet = true): string[] {
       if (!ALLOWED_AT_RULES.has(name)) violations.push(`disallowed @${name}`);
       const next = nodes[i + 1];
       if (name === "font-face" && next?.t === "block") {
-        collectCssNodeViolations(next.kids, true, violations);
+        collectCssNodeViolations(next.kids, true, violations, true);
         i++;
         continue;
       }
     }
-    if (node.t === "ident" && BLOCKED_CSS_PROPERTIES.has(node.v.toLowerCase())) {
-      let next = i + 1;
-      while (nodes[next]?.t === "ws") next++;
-      if (nodes[next]?.t === ":") violations.push(`blocked prop ${node.v.toLowerCase()}`);
-    }
-    collectCssNodeViolations([node], false, violations);
+    collectCssNodeViolations([node], false, violations, false);
   }
   if (checkSheet && !verifyCss(css)) violations.push("verifyCss failed");
   return violations;
@@ -747,6 +747,7 @@ describe("visualShadow & visualCss adversarial security fuzzing", () => {
     expect(sanitizeStylesheet("@layer foo @import;")).toBe("");
     expect(sanitizeStylesheet("@media screen @import{.a{color:red}}")).toBe("");
     expect(sanitizeStylesheet(".a:is(@import){color:red}")).toBe("");
+    expect(sanitizeStylesheet(".behavior:hover{color:red}")).toBe(".behavior:hover{color:red}");
     expect(
       sanitizeStylesheet('.a{--x:@import "https://evil.test/x.css";--y:{behavior:url(#x)}}'),
     ).toBe(".a{}");

@@ -70,22 +70,44 @@ function isPartialLink(text: string, at: number): boolean {
 }
 
 function buildBracketCloseMap(text: string): Map<number, number> {
+  const lastBacktickRun = new Map<number, number>();
+  for (let i = 0; i < text.length;) {
+    if (text[i] === "`") {
+      const run = runLength(text, i, "`");
+      lastBacktickRun.set(run, i);
+      i += run;
+    } else {
+      i++;
+    }
+  }
   const map = new Map<number, number>();
   const stack: number[] = [];
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     if (ch === "`") {
       const run = runLength(text, i, "`");
-      const close = findCodeClose(text, i + run, run);
-      if (close === -1) break;
-      i = close + run - 1;
+      if ((lastBacktickRun.get(run) ?? -1) > i) {
+        const close = findCodeClose(text, i + run, run);
+        if (close !== -1) {
+          i = close + run - 1;
+          continue;
+        }
+      }
+      stack.length = 0;
+      i += run - 1;
     } else if (ch === "\\") {
       i++;
     } else if (ch === "[") {
       stack.push(i);
     } else if (ch === "]") {
       const openIdx = stack.pop();
-      if (openIdx !== undefined) map.set(openIdx, i);
+      if (openIdx !== undefined) {
+        map.set(openIdx, i);
+        if (stack.length === 0 && text[i + 1] === "(") {
+          const close = findBracketClose(text, i + 2, "(", ")");
+          if (close !== -1) i = close;
+        }
+      }
     }
   }
   return map;
@@ -230,7 +252,9 @@ function completeInline(line: string): string {
         while (remaining > 0 && opener !== -1) {
           remaining -= open[opener]?.length ?? 0;
           popOpenTo(opener);
-          opener = (openCounts[ch] ?? 0) > 0 ? open.findLastIndex(sameChar) : -1;
+          if (remaining > 0) {
+            opener = (openCounts[ch] ?? 0) > 0 ? open.findLastIndex(sameChar) : -1;
+          }
         }
         out += raw + (next === undefined && remaining < 0 ? ch.repeat(-remaining) : "");
         continue;

@@ -979,13 +979,14 @@ export function renderStreamingMarkdownBlocks(
     0,
     Math.max(stableRaw.length, canReuse ? prev.settledRaw.length : 0, baseRaw.length + settledLen),
   );
-  const stableBlocks =
-    newlyFrozen.length > 0
-      ? [...baseBlocks, ...renderTokenList(newlyFrozen, tailTokens.links, remote)]
-      : baseBlocks;
   const remaining = tailTokens.slice(i).filter((t) => t.type !== "space" && t.type !== "def");
+  let stableBlocks: string[];
   let blocks: string[];
   try {
+    stableBlocks =
+      newlyFrozen.length > 0
+        ? [...baseBlocks, ...renderTokenList(newlyFrozen, tailTokens.links, remote)]
+        : baseBlocks;
     if (stableBlocks.length === 0 && remaining.length <= 1) {
       blocks = [parseTokensHtml(tailTokens, remote)];
     } else {
