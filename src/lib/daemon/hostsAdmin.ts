@@ -7,9 +7,11 @@ import { isNewerVersion, readReleaseVersion } from "../platform/releaseCheck";
 import { hostDisplayLabel } from "./hostRef";
 
 export interface HostFact {
+  id: string;
   label: string;
   value: string;
   detail?: string;
+  tooltip?: string;
   mono?: boolean;
   danger?: boolean;
 }
@@ -185,6 +187,7 @@ export function buildHostFacts(
   const retry = formatRetryCountdown(host.nextRetryAt, nowMs, translator);
   const facts: HostFact[] = [
     {
+      id: "status",
       label: translator.t("locations.host.fact.status"),
       value:
         status.tone === "retrying" && retry
@@ -199,6 +202,7 @@ export function buildHostFacts(
       translator.t(ok ? "settings.hosts.ready" : "settings.hosts.notReady");
     facts.push(
       {
+        id: "route",
         label: translator.t("settings.hosts.fact.route"),
         value:
           peer.route === "recovering"
@@ -209,8 +213,16 @@ export function buildHostFacts(
                   : "locations.host.status.offline",
               ),
       },
-      { label: translator.t("settings.hosts.fact.threads"), value: ready(peer.threadsReady) },
-      { label: translator.t("settings.hosts.fact.locations"), value: ready(peer.locationsReady) },
+      {
+        id: "threads",
+        label: translator.t("settings.hosts.fact.threads"),
+        value: ready(peer.threadsReady),
+      },
+      {
+        id: "locations",
+        label: translator.t("settings.hosts.fact.locations"),
+        value: ready(peer.locationsReady),
+      },
     );
     if (primary.features && peer.features) {
       for (const remote of [false, true]) {
@@ -221,6 +233,7 @@ export function buildHostFacts(
         );
         if (differences.length)
           facts.push({
+            id: remote ? "remoteOnly" : "primaryOnly",
             label: translator.t(
               remote ? "settings.hosts.fact.remoteOnly" : "settings.hosts.fact.primaryOnly",
             ),
@@ -231,12 +244,14 @@ export function buildHostFacts(
     }
   }
   facts.push({
+    id: "target",
     label: translator.t("locations.host.fact.target"),
     value: host.targetDescription,
     mono: true,
   });
   if (host.serverId) {
     facts.push({
+      id: "hostId",
       label: translator.t("locations.host.fact.hostId"),
       value: host.serverId,
       mono: true,
@@ -246,6 +261,7 @@ export function buildHostFacts(
     facts.push(...daemon);
   } else if (host.version) {
     facts.push({
+      id: "version",
       label: translator.t("locations.host.fact.version"),
       value: host.version,
       mono: true,
@@ -253,7 +269,12 @@ export function buildHostFacts(
   }
   const error = describeHostError(host.error, translator);
   if (error) {
-    facts.push({ label: translator.t("locations.host.fact.error"), value: error, danger: true });
+    facts.push({
+      id: "error",
+      label: translator.t("locations.host.fact.error"),
+      value: error,
+      danger: true,
+    });
   }
   return facts;
 }

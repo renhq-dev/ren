@@ -1,6 +1,5 @@
 import {
   createSignal,
-  For,
   Match,
   onCleanup,
   onMount,
@@ -13,6 +12,7 @@ import {
 } from "solid-js";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import Plus from "lucide-solid/icons/plus";
+import { Keyed } from "../../lib/keyed";
 import type { Fact } from "../../lib/harnesses/harnessesAdmin";
 import { t } from "../../lib/i18n/runtime";
 import { bindObserver } from "../../lib/interaction/reactive";
@@ -162,12 +162,12 @@ export function FactRow(props: ParentProps<Omit<Fact, "value"> & { full?: boolea
   );
 }
 
-export function FactList(props: ParentProps<{ facts?: readonly Fact[] }>) {
+export function FactList(props: ParentProps<{ facts?: readonly (Fact & { id: string })[] }>) {
   return (
     <dl class={styles.facts}>
-      <For each={props.facts}>
-        {(fact) => <FactRow {...fact}>{fact.value.trim() ? fact.value : "—"}</FactRow>}
-      </For>
+      <Keyed each={props.facts ?? []} by={(fact) => fact.id}>
+        {(fact) => <FactRow {...fact()}>{fact().value.trim() ? fact().value : "—"}</FactRow>}
+      </Keyed>
       {props.children}
     </dl>
   );

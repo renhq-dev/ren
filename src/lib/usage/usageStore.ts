@@ -342,11 +342,16 @@ export function createUsageStore(options: UsageStoreOptions) {
   createEffect(() => {
     const activeIds = new Set(readSubscriptionPeers().map((peer) => peer.serverId));
     const isGone = (id: string) => !activeIds.has(id) && !options.isPeerExpected?.(id);
-    const gone = new Set([...untrack(peerUsageById).keys()].filter(isGone));
-    if (gone.size > 0) {
-      for (const id of gone) peerFetchedAt.delete(id);
-      setPeerUsageById((prev) => new Map([...prev].filter(([id]) => !gone.has(id))));
+    const current = untrack(peerUsageById);
+    const gone = [...current.keys()].filter(isGone);
+    if (!gone.length) return;
+    const peers = new Map(current);
+    for (const id of gone) {
+      peerFetchedAt.delete(id);
+      peers.delete(id);
     }
+    setPeerUsageById(peers);
+    if (!untrack(listed)) saveUsageCache({ primary: [], peers });
   });
 
   createEffect(() => {

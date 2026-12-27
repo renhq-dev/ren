@@ -643,6 +643,7 @@ export function InputsSection() {
                 <FactList
                   facts={[
                     {
+                      id: "host",
                       label: "Host",
                       value: copy(
                         "Studio",
@@ -650,17 +651,20 @@ export function InputsSection() {
                       ),
                     },
                     {
+                      id: "build",
                       label: "Build",
                       value: "edc3c2275470",
                       detail: "(Dec 22, 19:42)",
                       mono: true,
                     },
                     {
+                      id: "path",
                       label: "Path",
                       value: copy("~/.claude/skills/ship", STRESS_PATH),
                       mono: true,
                     },
                     {
+                      id: "error",
                       label: "Error",
                       value: "Cannot reach host. Check the connection.",
                       danger: true,

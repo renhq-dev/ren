@@ -38,14 +38,15 @@ function setup(initial: DraftOptionsTarget | null = claude, fallbackHasOptions?:
         fail: () => (reject(new Error("offline")), tick()),
       }),
     );
-  const client = { providers: { listControls } };
+  const makeClient = () => ({ providers: { listControls } });
+  const [client, setClient] = createSignal<ReturnType<typeof makeClient> | null>(makeClient());
   return createRoot((disposeRoot) => {
     dispose = disposeRoot;
     const [target, setTarget] = createSignal(initial);
     const [connState, setConnState] = createSignal<DaemonConnState>("connected");
     const [epoch, setEpoch] = createSignal(1);
     const draft = createDraftOptions({
-      client: () => client as never,
+      client: client as never,
       clientEpoch: epoch,
       connState,
       target,
@@ -60,6 +61,7 @@ function setup(initial: DraftOptionsTarget | null = claude, fallbackHasOptions?:
       setTarget,
       setConnState,
       setEpoch,
+      switchClient: (available: boolean) => setClient(available ? makeClient() : null),
       patch: (p: Partial<DraftOptionsTarget>) => setTarget((prev) => prev && { ...prev, ...p }),
       pickModel: (modelId: string) =>
         setTarget((prev) => prev && { ...prev, modelId, carriesOptions: true }),
@@ -94,6 +96,7 @@ describe("createDraftOptions", () => {
     pickModel("haiku");
     pickModel("sonnet");
     expect(draft.ready()).toBe(false);
+    expect(keys()).toEqual(["fast_mode", "ultracode", "tier"]);
     draft.edit({ fast_mode: false });
     await must(requests[2]).settle({ controls: [toggle("ultracode"), tier("normal", "priority")] });
     await must(requests[1]).settle({ controls: [toggle("haiku_only")] });
@@ -121,7 +124,7 @@ describe("createDraftOptions", () => {
     expect([draft.ready(), verifiedOptions(target()!)]).toEqual([true, { tier: "flex" }]);
 
     setEpoch(2);
-    expect([draft.ready(), requests.length]).toEqual([false, 5]);
+    expect([draft.ready(), keys(), requests.length]).toEqual([false, [], 5]);
     await must(requests[4]).settle({ controls: [toggle("fresh")] });
     expect([draft.ready(), keys()]).toEqual([true, ["fresh"]]);
   });
@@ -158,33 +161,22 @@ describe("createDraftOptions", () => {
   });
 
   it("refetches when switching host clients on identical model/cwd and preserves host defaults on profile override", async () => {
-    const asked: string[] = [];
-    const mkClient = (name: string) => ({
-      providers: {
-        listControls: () => (
-          asked.push(name),
-          Promise.resolve({ controls: [toggle(`${name}_mode`)] })
-        ),
-      },
+    const gpu = setup();
+    await must(gpu.requests[0]).settle({
+      controls: [toggle("gpu_mode")],
+      defaults: { gpu_mode: true },
     });
-    const ctx = createRoot((d) => {
-      dispose = d;
-      const [client, setClient] = createSignal(mkClient("gpu"));
-      return {
-        draft: createDraftOptions({
-          client: client as never,
-          clientEpoch: () => 1,
-          connState: () => "connected",
-          target: () => claude,
-          onOptionsChange: () => {},
-        }),
-        setClient,
-      };
+    expect(gpu.draft.defaults()).toEqual({ gpu_mode: true });
+    gpu.switchClient(true);
+    expect(gpu.requests).toHaveLength(2);
+    expect([gpu.draft.ready(), gpu.keys(), gpu.draft.defaults()]).toEqual([false, [], null]);
+    await must(gpu.requests[1]).settle({
+      controls: [toggle("lab_mode")],
+      defaults: { lab_mode: true },
     });
-    await new Promise((r) => setTimeout(r));
-    ctx.setClient(mkClient("lab"));
-    await new Promise((r) => setTimeout(r));
-    expect([asked, ctx.draft.options().map((c) => c.key)]).toEqual([["gpu", "lab"], ["lab_mode"]]);
+    expect([gpu.keys(), gpu.draft.defaults()]).toEqual([["lab_mode"], { lab_mode: true }]);
+    gpu.switchClient(false);
+    expect([gpu.draft.ready(), gpu.keys(), gpu.draft.defaults()]).toEqual([false, [], null]);
     dispose();
 
     const def = setup();

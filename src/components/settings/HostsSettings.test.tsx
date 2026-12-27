@@ -47,6 +47,7 @@ beforeEach(() => {
 afterEach(() => {
   view?.close();
   view = null;
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -180,6 +181,34 @@ describe("HostsSettings contract", () => {
       .click();
     await settle();
     expect(updateHost).toHaveBeenCalledWith("reg_gpu", { enabled: false });
+  });
+
+  it("keeps selectable host facts mounted through retry ticks and error changes", () => {
+    vi.useFakeTimers();
+    const host: HostSummary = {
+      ...PEER_ONLINE,
+      status: "offline",
+      nextRetryAt: new Date(Date.now() + 5000).toISOString(),
+    };
+    const { view: hosts, setHosts } = mountHosts([host]);
+    hosts.click('[data-host-row="reg_gpu"] button:not([role=switch])');
+    const fact = (value: string) =>
+      [...container.querySelectorAll("dd")].find((el) => el.textContent === value);
+    const target = fact(host.targetDescription);
+    const id = fact("srv_gpu");
+    expect(target).toBeDefined();
+    expect(id).toBeDefined();
+    expect(container.querySelector("dl")?.textContent).toContain("5s");
+    vi.advanceTimersByTime(1000);
+    expect(container.querySelector("dl")?.textContent).toContain("4s");
+    expect(fact(host.targetDescription)).toBe(target);
+    expect(fact("srv_gpu")).toBe(id);
+    setHosts([{ ...host, error: PEER_ERROR.error }]);
+    expect(fact("Authentication rejected.")).toBeDefined();
+    setHosts([host]);
+    expect(fact("Authentication rejected.")).toBeUndefined();
+    expect(fact(host.targetDescription)).toBe(target);
+    expect(fact("srv_gpu")).toBe(id);
   });
 
   it("translates daemon host error codes in both the list row and detail view", async () => {

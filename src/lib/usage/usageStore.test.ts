@@ -58,7 +58,7 @@ function controlledClient() {
   return { client, calls, pushes, listUsageReports, restored };
 }
 
-function setup(peer?: RenDaemonClient) {
+function setup(peer?: RenDaemonClient, expected = true) {
   const { client, calls, pushes } = controlledClient();
   return createRoot((d) => {
     dispose = d;
@@ -71,7 +71,7 @@ function setup(peer?: RenDaemonClient) {
         const current = active();
         return current ? [{ serverId: "gpu", hostLabel: "GPU", client: current }] : [];
       },
-      isPeerExpected: () => true,
+      isPeerExpected: () => expected,
     });
     const ids = () => store.reports().map((entry) => entry.sourceId);
     const push = (entry: UsageReportEntry) => pushes.forEach((listener) => listener(entry));
@@ -209,6 +209,24 @@ describe("createUsageStore", () => {
     }
     old.restored();
     expect(old.calls).toHaveLength(2);
+  });
+
+  it("drops removed peers despite late pushes and targeted results and fetches again on re-add", async () => {
+    const peer = controlledClient();
+    const { store, setPeer, ids } = setup(peer.client, false);
+    must(peer.calls[0]).resolve([report("claude")]);
+    await settle();
+    const refresh = store.refreshReport("claude:1@gpu");
+    setPeer(undefined);
+    expect(ids()).toEqual([]);
+    must(peer.pushes[0])(report("claude"));
+    must(peer.calls[1]).onReport(report("claude"));
+    must(peer.calls[1]).resolve([report("claude")]);
+    await refresh;
+    expect(ids()).toEqual([]);
+    const next = controlledClient();
+    setPeer(next.client);
+    expect(next.calls).toHaveLength(1);
   });
 
   it("keeps reports and subscriptions through reconnect without reloading a fresh peer", async () => {
@@ -369,6 +387,10 @@ describe("createUsageStore", () => {
       true,
       [["claude", "GPU"]],
     ]);
+    peerOnly.setExpected(false);
+    expect(peerOnly.shown()).toEqual([]);
+    dispose();
+    expect(mount(false).shown()).toEqual([]);
   });
 
   it("syncs its clock on demand while the menu is closed", () => {
@@ -447,6 +469,7 @@ describe("createUsageStore", () => {
       ["codex", null],
     ]);
 
+    expect(peerList).toHaveBeenCalledOnce();
     peerClientReads = 0;
     const peerSubCallsBefore = peerSubscribe.mock.calls.length;
     const peerListCallsBefore = peerList.mock.calls.length;

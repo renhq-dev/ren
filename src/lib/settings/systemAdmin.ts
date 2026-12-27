@@ -1,4 +1,4 @@
-import type { Fact } from "../harnesses/harnessesAdmin";
+import type { HostFact } from "../daemon/hostsAdmin";
 import {
   formatTargetDisplayText,
   resolveTargetDisplay,
@@ -254,12 +254,13 @@ export function describeDaemon(
   };
 }
 
-export function daemonFacts(summary: DaemonSummary | null): Fact[] {
+export function daemonFacts(summary: DaemonSummary | null): HostFact[] {
   if (!summary) return [];
-  const facts: Fact[] = [];
+  const facts: HostFact[] = [];
   const version = summary.version ? `v${summary.version}` : summary.build;
   if (version) {
     facts.push({
+      id: "version",
       label: t("settings.hosts.fact.version"),
       value: version,
       mono: true,
@@ -270,12 +271,14 @@ export function daemonFacts(summary: DaemonSummary | null): Fact[] {
   }
   if (summary.listen.length > 0)
     facts.push({
+      id: "listen",
       label: t("settings.hosts.fact.listen"),
       value: i18n().format.list(summary.listen, { type: "unit", style: "short" }),
       mono: true,
     });
   if (summary.clients !== null)
     facts.push({
+      id: "clients",
       label: t("settings.hosts.fact.clients"),
       value: t("settings.hosts.fact.clientsConnected", { count: summary.clients }),
     });

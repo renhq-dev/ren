@@ -83,6 +83,7 @@ describe("host status", () => {
     const retrying = host({ status: "offline", nextRetryAt: "2026-12-20T10:00:07.000Z" });
     expect(describeHostStatus(retrying, now).label).toBe("Retrying in 7s");
     expect(buildHostFacts(retrying, now)[0]).toEqual({
+      id: "status",
       label: "Physical link",
       value: "Offline, retrying in 7s",
       danger: false,
@@ -161,14 +162,24 @@ describe("host status", () => {
 
   it("live daemon facts replace the version from the handshake", () => {
     const handshake = buildHostFacts(host({ version: "0.21.4" }), now);
-    expect(handshake).toContainEqual({ label: "Host ID", value: "srv_gpu", mono: true });
-    expect(handshake).toContainEqual({ label: "Version", value: "0.21.4", mono: true });
+    expect(handshake).toContainEqual({
+      id: "hostId",
+      label: "Host ID",
+      value: "srv_gpu",
+      mono: true,
+    });
+    expect(handshake).toContainEqual({
+      id: "version",
+      label: "Version",
+      value: "0.21.4",
+      mono: true,
+    });
     const live = buildHostFacts(host({ version: "0.21.4" }), now, [
-      { label: "Version", value: "v0.21.4", detail: "(abc12345)", mono: true },
-      { label: "Listen", value: "127.0.0.1:6768", mono: true },
+      { id: "version", label: "Version", value: "v0.21.4", detail: "(abc12345)", mono: true },
+      { id: "listen", label: "Listen", value: "127.0.0.1:6768", mono: true },
     ]);
     expect(live.filter(({ label }) => label === "Version")).toEqual([
-      { label: "Version", value: "v0.21.4", detail: "(abc12345)", mono: true },
+      { id: "version", label: "Version", value: "v0.21.4", detail: "(abc12345)", mono: true },
     ]);
     expect(live.map(({ label }) => label)).toContain("Listen");
   });
@@ -193,6 +204,7 @@ describe("host status", () => {
         now,
       ),
     ).toContainEqual({
+      id: "error",
       label: "Error",
       value: "This connection reaches the primary host. Remove it or replace the connection.",
       danger: true,
@@ -218,6 +230,7 @@ describe("host status", () => {
     const retrying = host({ status: "offline", nextRetryAt: "2026-12-20T10:00:07.000Z" });
     expect(describeHostStatus(retrying, now, custom).label).toBe("7秒後に再試行");
     expect(buildHostFacts(retrying, now, [], undefined, custom)[0]).toEqual({
+      id: "status",
       label: "ステータス",
       value: "オフライン、7秒後に再試行",
       danger: false,

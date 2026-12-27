@@ -114,14 +114,15 @@ describe("systemAdmin speech and daemon", () => {
     });
     expect(daemonFacts(live)).toEqual([
       {
+        id: "version",
         label: "Version",
         value: "v0.22.3",
         mono: true,
         detail: "(f00dfeed)",
         tooltip: formatBuildTooltip("f00dfeed1234", ""),
       },
-      { label: "Listen", value: "127.0.0.1:6768, 100.1:6768", mono: true },
-      { label: "Clients", value: "1 connected" },
+      { id: "listen", label: "Listen", value: "127.0.0.1:6768, 100.1:6768", mono: true },
+      { id: "clients", label: "Clients", value: "1 connected" },
     ]);
 
     const handshake = readDaemonSummary(info, null, null);

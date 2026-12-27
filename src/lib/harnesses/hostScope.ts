@@ -1,4 +1,4 @@
-import { batch, createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
+import { batch, createMemo, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
 import type { HostSummary } from "@ren/client";
 import { hostHarnessCatalog } from "./harnesses";
 import type { AlternateAccount } from "../daemon/hostRouting";
@@ -76,6 +76,47 @@ export interface HostScope {
   offlineConnecting: Accessor<boolean>;
 }
 
+function createRemoteCatalog(client: RenDaemonClient) {
+  const cache = hostHarnessCatalog(client);
+  const [entries, setEntries] = createSignal<readonly HarnessCatalogEntry[]>(cache.getCached());
+  const [loaded, setLoaded] = createSignal(false);
+  let consumers = 0;
+  const isCurrent = () => consumers > 0;
+  const sync = () => {
+    if (!isCurrent()) return;
+    void cache.load(client, isCurrent).then((result) => {
+      if (!result || !isCurrent()) return;
+      batch(() => {
+        setEntries(result.entries);
+        if (result.settled) setLoaded(true);
+      });
+    });
+  };
+  const unsubscribe = client.providers.subscribe(sync, { onRestored: sync });
+  const retain = () => {
+    if (++consumers === 1) sync();
+    onCleanup(() => {
+      if (--consumers === 0) {
+        remoteCatalogs.delete(client);
+        unsubscribe();
+      }
+    });
+  };
+  return { entries, loaded, retain };
+}
+
+const remoteCatalogs = new WeakMap<RenDaemonClient, ReturnType<typeof createRemoteCatalog>>();
+
+function observeRemoteCatalog(client: RenDaemonClient) {
+  let catalog = remoteCatalogs.get(client);
+  if (!catalog) {
+    catalog = createRemoteCatalog(client);
+    remoteCatalogs.set(client, catalog);
+  }
+  catalog.retain();
+  return catalog;
+}
+
 export function createHostScope(options: HostScopeOptions): HostScope {
   const { daemon, hostId } = options;
   const pool = daemon.hostPool;
@@ -92,37 +133,10 @@ export function createHostScope(options: HostScopeOptions): HostScope {
   );
   const remote = createMemo(() => {
     const reachable = remoteClient();
-    const [entries, setEntries] = createSignal<readonly HarnessCatalogEntry[]>(
-      reachable ? hostHarnessCatalog(reachable).getCached() : [],
-    );
-    const [loaded, setLoaded] = createSignal(false);
-    return { reachable, entries, setEntries, loaded, setLoaded };
+    return reachable ? untrack(() => observeRemoteCatalog(reachable)) : null;
   });
-  const remoteCatalog = () => remote().entries();
-  const remoteCatalogLoaded = () => remote().loaded();
-  createEffect(() => {
-    const { reachable, setEntries, setLoaded } = remote();
-    if (!reachable) return;
-    let cancelled = false;
-    const isCurrent = () => !cancelled;
-    const sync = () => {
-      void hostHarnessCatalog(reachable)
-        .load(reachable, isCurrent)
-        .then((result) => {
-          if (!result || !isCurrent()) return;
-          batch(() => {
-            setEntries(result.entries);
-            if (result.settled) setLoaded(true);
-          });
-        });
-    };
-    const unsub = reachable.providers.subscribe(sync, { onRestored: sync });
-    sync();
-    onCleanup(() => {
-      cancelled = true;
-      unsub();
-    });
-  });
+  const remoteCatalog = createMemo(() => remote()?.entries() ?? []);
+  const remoteCatalogLoaded = () => remote()?.loaded() ?? false;
   const catalog = createMemo(() => (hostId() ? remoteCatalog() : options.primaryCatalog()));
 
   const hostLabel = createMemo(() => {

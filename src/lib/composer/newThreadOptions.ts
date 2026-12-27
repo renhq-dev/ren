@@ -35,7 +35,7 @@ export function createDraftOptions(input: {
   fallbackHasOptions?: (() => boolean) | undefined;
   onOptionsChange: (options: OptionValues | null) => void;
 }) {
-  const [lookup, setLookup] = createSignal<Lookup | null>(null);
+  const [lastLookup, setLookup] = createSignal<Lookup | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const cache = new Map<string, Lookup>();
   const lastByHarness = new Map<string, Lookup>();
@@ -78,10 +78,11 @@ export function createDraftOptions(input: {
     wasConnected = isConnected;
     return renewed ? prev + 1 : prev;
   }, 0);
-  const ready = createMemo(() => {
-    const current = lookup();
-    return key() !== null && current?.key === key() && current.generation === generation();
+  const lookup = createMemo(() => {
+    const last = lastLookup();
+    return last?.generation === generation() ? last : null;
   });
+  const ready = createMemo(() => lookup()?.key === key());
   const shown = createMemo(() => {
     const current = lookup();
     return current && current.harness === input.target()?.provider ? current : null;
@@ -93,7 +94,7 @@ export function createDraftOptions(input: {
     const current = lookup();
     if (current?.harness === harnessId) return false;
     const known = lastByHarness.get(harnessId);
-    if (known) return known.options.length > 0;
+    if (known?.generation === generation()) return known.options.length > 0;
     return current ? current.options.length > 0 : Boolean(input.fallbackHasOptions?.());
   });
 

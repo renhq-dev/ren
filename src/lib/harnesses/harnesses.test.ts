@@ -1,3 +1,7 @@
+import { createRoot, createSignal } from "solid-js";
+import { must } from "../../test/assert";
+import { fakeDaemon } from "../../test/fakeDaemon";
+import { createHostScope } from "./hostScope";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveHarnessEntry } from "./models";
 import type { RenDaemonClient } from "../daemon/daemon";
@@ -160,6 +164,59 @@ describe("harnesses contract", () => {
     replies.toReversed().forEach((r) => r());
     expect(await subB).toBeNull();
     expect((await subA)?.entries.flatMap((e) => e.models.map((m) => m.id))).toEqual(["m2"]);
+  });
+
+  it("shares a provider subscription and snapshot until the last host scope leaves", async () => {
+    const replies: Array<(provider: string) => void> = [];
+    const snapshot = vi.fn(
+      () =>
+        new Promise((resolve) =>
+          replies.push((provider) => resolve({ entries: [ready(provider, "m")] })),
+        ),
+    );
+    const release = vi.fn();
+    const subscribe = vi.fn((_update: () => void, _options: { onRestored: () => void }) => release);
+    const providers = { snapshot, subscribe };
+    const first = client(providers);
+    const second = client(providers);
+    const [active, setActive] = createSignal(first);
+    const mount = () =>
+      createRoot((dispose) => ({
+        scope: createHostScope({
+          daemon: fakeDaemon(),
+          client: active,
+          hostId: () => "gpu",
+          primaryCatalog: () => [],
+        }),
+        dispose,
+      }));
+    const a = mount();
+    const b = mount();
+    expect(subscribe).toHaveBeenCalledOnce();
+    expect(snapshot).toHaveBeenCalledOnce();
+    a.dispose();
+    expect(release).not.toHaveBeenCalled();
+    must(replies[0])("claude");
+    await vi.waitFor(() => expect(b.scope.remoteCatalogLoaded()).toBe(true));
+    const c = mount();
+    expect(c.scope.catalog()).toBe(b.scope.catalog());
+    expect(c.scope.remoteCatalogLoaded()).toBe(true);
+    must(subscribe.mock.calls[0])[1].onRestored();
+    expect(snapshot).toHaveBeenCalledTimes(2);
+    setActive(second);
+    expect(release).toHaveBeenCalledOnce();
+    expect(subscribe).toHaveBeenCalledTimes(2);
+    expect(snapshot).toHaveBeenCalledTimes(3);
+    expect(b.scope.remoteCatalogLoaded()).toBe(false);
+    must(replies[2])("codex");
+    await vi.waitFor(() => expect(b.scope.remoteCatalogLoaded()).toBe(true));
+    must(replies[1])("stale");
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(b.scope.catalog().map((entry) => entry.provider)).toEqual(["codex"]);
+    expect(c.scope.catalog()).toBe(b.scope.catalog());
+    b.dispose();
+    c.dispose();
+    expect(release).toHaveBeenCalledTimes(2);
   });
 
   it("normalizes thinking labels without mutating ids and keeps newer catalog entries over slow lookups", async () => {
