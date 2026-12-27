@@ -133,8 +133,8 @@ describe("Timeline bottom space and node stability", () => {
     const client = makeClient(() => [{ type: "user_message", text: "Hello", messageId: "u1" }]);
     mount({ client, searchOpen, handleRef: (handle) => handles.push(handle) });
     const [handle] = handles;
-    await vi.waitFor(() => expect(handle!.readSentPrompts("t-1")).toEqual(["Hello"]));
-    expect(handle!.readSentPrompts("t-2")).toEqual([]);
+    await vi.waitFor(() => expect(handle!.readSentPrompts("t-1", 0)?.prompts).toEqual(["Hello"]));
+    expect(handle!.readSentPrompts("t-2", 0)).toBeNull();
 
     setSearchOpen(true);
     const input = await vi.waitFor(() => {

@@ -80,12 +80,47 @@ export const PathInspectResponseSchema = z.object({
 });
 export type PathInspectResponse = z.infer<typeof PathInspectResponseSchema>;
 
+export const AgentPromptsRequestSchema = z.object({
+  type: z.literal("agent.timeline.prompts.request"),
+  requestId: z.string(),
+  agentId: z.string(),
+  beforeSeq: z.number().int().nonnegative().optional(),
+  limit: z.number().int().positive().max(100).optional(),
+});
+export type AgentPromptsRequest = z.infer<typeof AgentPromptsRequestSchema>;
+
+const AgentPromptPageSchema = z.object({
+  epoch: z.string(),
+  prompts: z.array(
+    z.object({
+      seqStart: z.number().int().nonnegative(),
+      text: z.string(),
+      messageId: z.string().optional(),
+    }),
+  ),
+  hasOlder: z.boolean(),
+  nextBeforeSeq: z.number().int().nonnegative().nullable(),
+});
+export type AgentPromptPage = z.infer<typeof AgentPromptPageSchema>;
+
+export const AgentPromptsResponseSchema = z.object({
+  type: z.literal("agent.timeline.prompts.response"),
+  payload: z.object({
+    requestId: z.string(),
+    page: AgentPromptPageSchema.nullable(),
+    error: z.string().nullable(),
+  }),
+});
+export type AgentPromptsResponse = z.infer<typeof AgentPromptsResponseSchema>;
+
 export const renRequests = [
+  AgentPromptsRequestSchema,
   ProjectDefaultBaseBranchSetRequestSchema,
   PathInspectRequestSchema,
 ] as const;
 
 export const renResponses = [
+  AgentPromptsResponseSchema,
   ProjectDefaultBaseBranchSetResponseSchema,
   PathInspectResponseSchema,
 ] as const;

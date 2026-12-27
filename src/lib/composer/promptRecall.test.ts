@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { collectSentPrompts, createPromptRecall, type RecallKey } from "./promptRecall";
+import {
+  collectSentPrompts,
+  createPromptHistory,
+  createPromptRecall,
+  type RecallKey,
+} from "./promptRecall";
 import { must } from "../../test/assert";
 
 const SENT = ["Newest prompt", "Middle\nprompt\nspans lines", "Oldest prompt"];
@@ -113,5 +118,93 @@ describe("promptRecall contract", () => {
         { type: "user_message", text: "see @Plan (b-2)" },
       ]),
     ).toEqual(["see @Plan (b-2)", "retry", "see @Plan (a-1)"]);
+  });
+});
+
+describe("prompt history", () => {
+  const local = () => ({
+    epoch: "ep",
+    version: "ep:10",
+    items: [{ key: "ten", type: "user_message", text: "recent", seqStart: 10 }],
+    beforeSeq: 10,
+    connection: 1,
+    client: { fetchAgentPrompts: vi.fn() },
+  });
+
+  it("prefetches once and walks filtered pages across the local seam without shifting indices", async () => {
+    const source = local();
+    source.items.push({ key: "sending", type: "user_message", text: "optimistic", seqStart: 11 });
+    const fetch = source.client.fetchAgentPrompts;
+    fetch
+      .mockResolvedValueOnce({
+        epoch: "ep",
+        prompts: [
+          { seqStart: 9, text: "recent" },
+          { seqStart: 8, text: " " },
+          { seqStart: 7, text: "wake", messageId: "pr-watch:pw_a:1" },
+        ],
+        hasOlder: true,
+        nextBeforeSeq: 7,
+      })
+      .mockResolvedValueOnce({
+        epoch: "ep",
+        prompts: [
+          { seqStart: 6, text: "old" },
+          { seqStart: 4, text: "recent" },
+        ],
+        hasOlder: false,
+        nextBeforeSeq: null,
+      });
+    const read = createPromptHistory(() => source);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(read("srv:one", 0)?.prompts).toEqual(["optimistic", "recent"]);
+    expect(fetch).toHaveBeenCalledWith({ agentId: "srv:one", beforeSeq: 10 });
+    const boundary = read("srv:one", 2);
+    expect(read("srv:one", 2)?.pending).toBe(boundary?.pending);
+    expect(await boundary?.pending).toBe(true);
+    expect(await read("srv:one", 2)?.pending).toBe(true);
+    expect(fetch).toHaveBeenLastCalledWith({ agentId: "srv:one", beforeSeq: 7 });
+    expect(read("srv:one", 2)?.prompts).toEqual(["optimistic", "recent", "old", "recent"]);
+    source.beforeSeq = 6;
+    source.items.unshift({ key: "six", type: "user_message", text: "old", seqStart: 6 });
+    expect(read("srv:one", 3)?.prompts).toEqual(["optimistic", "recent", "old", "recent"]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("discards stale responses, mismatched epochs and cached pages after a rewind", async () => {
+    const source = local();
+    const read = createPromptHistory(() => source);
+    source.client.fetchAgentPrompts.mockResolvedValue({
+      epoch: "ep",
+      prompts: [{ seqStart: 8, text: "old" }],
+      hasOlder: false,
+      nextBeforeSeq: null,
+    });
+    const stale = read("one", 1);
+    source.version = "ep:11";
+    expect(await stale?.pending).toBe(false);
+    expect(await read("one", 1)?.pending).toBe(true);
+    expect(read("one", 1)?.prompts).toEqual(["recent", "old"]);
+    source.version = "replacement:9";
+    source.epoch = "replacement";
+    const reset = read("one", 1);
+    expect(reset?.prompts).toEqual(["recent"]);
+    expect(await reset?.pending).toBe(false);
+  });
+
+  it("uses local prompts offline and stops retrying an unsupported peer until reconnect", async () => {
+    const source = local();
+    let online = false;
+    const read = createPromptHistory(() => ({ ...source, client: online ? source.client : null }));
+    const fetch = source.client.fetchAgentPrompts.mockRejectedValue(new Error("Unsupported"));
+    expect(read("one", 0)?.prompts).toEqual(["recent"]);
+    expect(fetch).not.toHaveBeenCalled();
+    online = true;
+    expect(await read("one", 1)?.pending).toBe(false);
+    expect(read("two", 1)?.pending).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    source.connection++;
+    expect(await read("one", 1)?.pending).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });

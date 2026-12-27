@@ -172,6 +172,7 @@ import {
   normalizeImportAgentRequest,
 } from "./agent/import-sessions.js";
 import { DaemonStateGuard } from "./daemon-state-guard.js";
+import { answerAgentPrompts } from "./ren/session/fetch-agent-prompts.js";
 import { answerPathInspect } from "./ren/session/inspect-path.js";
 import { findRequestedWorkspace, requestCheckedOutBranch } from "./ren/session/create-workspace.js";
 import { listCommands } from "./ren/session/list-commands.js";
@@ -2931,6 +2932,11 @@ export class Session {
     switch (msg.type) {
       case "fetch_agent_timeline_request":
         return this.handleFetchAgentTimelineRequest(msg, source);
+      case "agent.timeline.prompts.request":
+        return answerAgentPrompts(msg, async () => {
+          await this.resolveAgentHistorySource(msg.agentId);
+          return this.agentManager.fetchAgentPrompts(msg.agentId, msg);
+        }).then((response) => this.emitForSource(response, source));
       case "agent.timeline.search.request":
         return this.handleAgentTimelineSearchRequest(msg, source);
       case "agent.provider_subagents.list.request":

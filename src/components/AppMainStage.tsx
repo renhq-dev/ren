@@ -548,7 +548,7 @@ export function AppMainStage(props: AppMainStageProps) {
                 onHeightChange={setComposerHeight}
                 centerAnchor={composerAnchor()}
                 handleRef={(handle) => (composer = handle)}
-                readSentPrompts={(threadId) => timeline()?.readSentPrompts(threadId) ?? []}
+                readSentPrompts={(id, index) => timeline()?.readSentPrompts(id, index) ?? null}
                 skillCache={app.skillCache}
                 onEngage={app.attention.markThreadRead}
                 dropZone={stageEl()}

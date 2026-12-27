@@ -1,4 +1,6 @@
 import type {
+  AgentPromptsRequest,
+  AgentPromptsResponse,
   PathInspectResponse,
   ProjectDefaultBaseBranchSetResponse,
 } from "@ren/protocol/messages";
@@ -7,6 +9,19 @@ type Send<Type extends string, Payload> = (params: {
   requestId?: string;
   message: { type: Type } & Record<string, unknown>;
 }) => Promise<Payload>;
+
+export type FetchAgentPromptsOptions = Omit<AgentPromptsRequest, "type" | "requestId">;
+
+export async function fetchAgentPrompts(
+  send: Send<"agent.timeline.prompts.request", AgentPromptsResponse["payload"]>,
+  options: FetchAgentPromptsOptions,
+) {
+  const { page, error } = await send({
+    message: { type: "agent.timeline.prompts.request", ...options },
+  });
+  if (!page) throw new Error(error ?? "Prompt history unavailable");
+  return page;
+}
 
 export type PathInspection = Omit<PathInspectResponse["payload"], "requestId" | "error">;
 

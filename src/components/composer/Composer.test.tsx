@@ -127,7 +127,7 @@ function mountComposer(
         onHeightChange={opts.onHeightChange ?? (() => {})}
         handleRef={opts.handleRef}
         held={opts.held?.()}
-        readSentPrompts={() => []}
+        readSentPrompts={() => null}
         onEngage={opts.onEngage ?? (() => {})}
         dropZone={opts.dropZone}
         latestReply={opts.latestReply}
@@ -217,7 +217,7 @@ describe("Composer", () => {
           harnessPrefs={{}}
           onHarnessSwitched={() => {}}
           onHeightChange={() => {}}
-          readSentPrompts={() => []}
+          readSentPrompts={() => null}
           onEngage={() => {}}
           dropZone={zone}
         />
@@ -651,7 +651,7 @@ describe("Composer", () => {
           onHeightChange={() => {}}
           centerLift={lift()}
           handleRef={(handle) => (arm = handle?.armLaunchGlide ?? null)}
-          readSentPrompts={() => []}
+          readSentPrompts={() => null}
           onEngage={() => {}}
         />
       ),
@@ -766,7 +766,7 @@ describe("Composer", () => {
           onHeightChange={() => {}}
           centerAnchor={anchor()}
           handleRef={(handle) => (arm = handle?.armLaunchGlide ?? null)}
-          readSentPrompts={() => []}
+          readSentPrompts={() => null}
           onEngage={() => {}}
         />
       ),
@@ -1182,7 +1182,7 @@ describe("Composer", () => {
           onHarnessSwitched={() => {}}
           onHeightChange={onHeightChange}
           handleRef={(next) => (handle = next)}
-          readSentPrompts={() => []}
+          readSentPrompts={() => null}
           onEngage={() => {}}
         />
       ),
@@ -1628,7 +1628,7 @@ describe("Composer", () => {
             onHarnessSwitched={() => {}}
             onHeightChange={() => {}}
             handleRef={(next) => (handle = next)}
-            readSentPrompts={() => []}
+            readSentPrompts={() => null}
             onEngage={() => {}}
           />
         ),

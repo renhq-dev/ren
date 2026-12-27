@@ -1,6 +1,7 @@
 import { createMemo, onCleanup, Show, untrack } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import Upload from "lucide-solid/icons/upload";
+import type { ReadSentPrompts } from "../../lib/composer/promptRecall";
 import { createComposerCardHandlers } from "../../lib/composer/composerCardInteraction";
 import {
   createComposerDelivery,
@@ -123,7 +124,7 @@ export interface ComposerProps {
   centerLift?: number;
   centerAnchor?: ComposerStageAnchor | null;
   handleRef?: ((handle: ComposerHandle | null) => void) | undefined;
-  readSentPrompts: (threadId: string) => readonly string[];
+  readSentPrompts: ReadSentPrompts;
   skillCache?: SkillCache;
   onEngage: (threadId: string) => void;
   dropZone?: HTMLElement | undefined;

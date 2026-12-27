@@ -42,7 +42,7 @@ import type {
   TimelineScope,
   TimelineSeed,
 } from "./backend.js";
-import { UnknownTimelineError } from "./backend.js";
+import { collectPromptPage, UnknownTimelineError } from "./backend.js";
 import { fetchTimelinePage } from "./fetch-page.js";
 import { buildSourceRow } from "./source-row.js";
 
@@ -256,6 +256,20 @@ export class SqliteTimelineBackend implements AgentTimelineBackend {
       const identity = timelineItemIdentity(entry.item);
       if (identity === null || findIdentityRow(sql, id, identity)) return false;
       return hasRetiredKey(sql, id, "identity", identity);
+    });
+  }
+
+  promptPage(scope: TimelineScope, beforeSeq: number, limit: number) {
+    return this.database.read((sql) => {
+      const { id, epoch } = requireScope(sql, scope);
+      const rows = sql.iterate<RowRecord>(
+        `SELECT seq_start, item_type, row FROM timeline_rows WHERE ${ACTIVE} ` +
+          "AND item_type = 'user_message' AND seq_start < ? ORDER BY seq_start DESC LIMIT ?",
+        id,
+        beforeSeq,
+        limit + 1,
+      );
+      return collectPromptPage(epoch, rows, parseRow, limit);
     });
   }
 

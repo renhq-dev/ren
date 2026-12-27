@@ -42,7 +42,11 @@ import {
   type TextEditRange,
   type TextRange,
 } from "../../lib/composer/mentions";
-import { createPromptRecall, type RecallKey } from "../../lib/composer/promptRecall";
+import {
+  createPromptRecall,
+  type ReadSentPrompts,
+  type RecallKey,
+} from "../../lib/composer/promptRecall";
 import {
   attachScrollFade,
   SCROLL_FADE_SM,
@@ -131,7 +135,7 @@ interface ComposerInputProps {
   transcribing: boolean;
   listening: boolean;
   anchorRect: () => Box;
-  readSentPrompts: (threadId: string) => readonly string[];
+  readSentPrompts: ReadSentPrompts;
   onCommit: (text: string, mentions: DraftMentionBinding[]) => void;
   onFiles: (files: File[]) => void;
   onSubmit: (mode: DeliveryMode) => void;
@@ -426,27 +430,59 @@ export function ComposerInput(props: ComposerInputProps) {
       rect: props.anchorRect,
     };
 
-  const recall = createPromptRecall<DraftText>();
+  const readSentPrompts = createMemo(() => props.readSentPrompts);
+  const threads = createMemo(() => props.threads);
+  const recallBlocked = createMemo(
+    () =>
+      recording() ||
+      creating() ||
+      held() ||
+      menuOpen() ||
+      Boolean(mentionList.trigger()) ||
+      skills().open(),
+  );
+  const recall = createPromptRecall<DraftText>(recallBlocked);
+  onCleanup(recall.reset);
+
+  const recallInput = (el: HTMLTextAreaElement) => ({
+    text: el.value,
+    selectionStart: el.selectionStart,
+    selectionEnd: el.selectionEnd,
+  });
 
   const recallPrompt = (el: HTMLTextAreaElement, event: RecallKey): boolean => {
     const id = threadId();
-    if (!id || recording() || creating() || mentionList.trigger() || skills().open()) {
-      return false;
-    }
-    let sent: readonly string[] | undefined;
-    const readSentPrompts = props.readSentPrompts;
-    const threads = props.threads;
-    const step = recall.handleKey(
-      event,
-      { text: el.value, selectionStart: el.selectionStart, selectionEnd: el.selectionEnd },
-      (index) => {
-        const wire = index >= 0 ? (sent ??= readSentPrompts(id)).at(index) : undefined;
-        if (wire === undefined) return undefined;
-        const hydrated = hydrateDraftFromWireText(wire, threads);
+    if (!id || recallBlocked()) return false;
+    const input = recallInput(el);
+    const read = readSentPrompts();
+    const availableThreads = threads();
+    let waiting = false;
+    const step = recall.handleKey(event, input, (index) => {
+      const history = read(id, index);
+      const wire = history?.prompts.at(index);
+      if (wire !== undefined) {
+        const hydrated = hydrateDraftFromWireText(wire, availableThreads);
         return { text: hydrated.text, mentions: hydrated.bindings };
-      },
-    );
-    if (!step) return false;
+      }
+      if (history?.pending) {
+        waiting = true;
+        recall.waitForPage(history.pending, input, () =>
+          untrack(() => {
+            if (
+              threadId() === id &&
+              document.activeElement === el &&
+              el.value === input.text &&
+              el.selectionStart === input.selectionStart &&
+              el.selectionEnd === input.selectionEnd
+            ) {
+              recallPrompt(el, event);
+            }
+          }),
+        );
+      }
+      return undefined;
+    });
+    if (!step) return waiting;
     const next = step.entry ?? { text: "", mentions: [] };
     recall.beginApply();
     try {
@@ -489,6 +525,7 @@ export function ComposerInput(props: ComposerInputProps) {
     () => {
       const el = textareaEl;
       if (!el || document.activeElement !== el) return;
+      recall.checkSelection(recallInput(el));
       skills().followSelection(el.value, el.selectionStart, el.selectionEnd, mentions());
       if (el.selectionStart !== el.selectionEnd) return;
       const caret = el.selectionStart;
@@ -682,10 +719,12 @@ export function ComposerInput(props: ComposerInputProps) {
               document.execCommand(inserted ? "insertText" : "delete", false, inserted ?? "");
             }}
             onPointerDown={() => {
+              recall.cancelPending();
               settledCaret = null;
             }}
             onScroll={sizing.syncMentionLayerScroll}
             onCompositionStart={(e) => {
+              recall.cancelPending();
               if (!draftMode() && (creating() || !threadId())) return;
               sizing.setComposingValue(e.currentTarget.value);
             }}
@@ -701,12 +740,14 @@ export function ComposerInput(props: ComposerInputProps) {
               captureSelection(e.currentTarget);
             }}
             onBlur={() => {
+              recall.cancelPending();
               if (skills().trigger() && !skills().open()) skills().close();
             }}
             onSelect={(e) => {
               captureSelection(e.currentTarget);
             }}
             onInput={(e) => {
+              recall.cancelPending();
               const val = e.currentTarget.value;
               const caret = e.currentTarget.selectionStart;
               const editHint: TextEditRange | undefined = lastSelection

@@ -111,6 +111,10 @@ export class DeferredTimelineBackend implements AgentTimelineBackend {
   isRetired(scope: TimelineScope, entry: TimelineEntry): Promise<boolean> {
     return this.defer(() => this.inner.isRetired(scope, entry));
   }
+  promptPage(scope: TimelineScope, beforeSeq: number, limit: number) {
+    return this.defer(() => this.inner.promptPage(scope, beforeSeq, limit));
+  }
+
   promptRows(scope: TimelineScope): Promise<ProjectedTimelineRow[]> {
     return this.defer(() => this.inner.promptRows(scope));
   }

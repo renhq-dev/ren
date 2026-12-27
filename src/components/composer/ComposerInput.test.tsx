@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { RenAgent, RenWorkspace } from "@ren/client";
+import type { ReadSentPrompts } from "../../lib/composer/promptRecall";
 import type { DraftMentionBinding } from "../../lib/composer/mentions";
 import { createSkills, type SkillEntry } from "../../lib/composer/skills";
 import slash from "./SlashToken.module.css";
@@ -47,7 +48,12 @@ const mount = (
   initialText = "",
   threads: RenAgent[] = [],
   locations: RenWorkspace[] = [],
-  options: { prediction?: () => string | null; predictionKey?: () => string | null } = {},
+  options: {
+    readSentPrompts?: ReadSentPrompts;
+    thread?: () => string;
+    prediction?: () => string | null;
+    predictionKey?: () => string | null;
+  } = {},
 ) => {
   const onSubmit = vi.fn();
   const [text, setText] = createSignal(initialText);
@@ -66,8 +72,8 @@ const mount = (
         ref={(h) => (handle = h)}
         text={text()}
         mentions={[]}
-        sessionKey="thread-1"
-        threadId="thread-1"
+        sessionKey={options.thread?.() ?? "thread-1"}
+        threadId={options.thread?.() ?? "thread-1"}
         draftMode={false}
         focusKey={0}
         threads={threads}
@@ -86,7 +92,7 @@ const mount = (
         transcribing={false}
         listening={false}
         anchorRect={() => new DOMRect()}
-        readSentPrompts={() => []}
+        readSentPrompts={options.readSentPrompts ?? (() => null)}
         onCommit={(next: string, _mentions: DraftMentionBinding[]) => setText(next)}
         onFiles={() => {}}
         onSubmit={onSubmit}
@@ -101,6 +107,57 @@ const mount = (
     host!.querySelector<HTMLButtonElement>('button[aria-label="Accept suggestion"]');
   return { text, textarea, ghost, accept, onSubmit, handle: () => handle! };
 };
+
+describe("ComposerInput prompt recall", () => {
+  it.each(["arrive", "edit", "down", "blur", "switch", "caret"])(
+    "coalesces a pending step at the local boundary (%s)",
+    async (action) => {
+      const [thread, setThread] = createSignal("thread-1");
+      const prompts = action === "caret" ? ["recent"] : [];
+      let resolve!: (loaded: boolean) => void;
+      const pending = new Promise<boolean>((done) => {
+        resolve = done;
+      });
+      const view = mount([], "", [], [], {
+        thread,
+        readSentPrompts: () => ({ prompts, pending }),
+      });
+      const el = view.textarea;
+      const key = (key: string) =>
+        el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      el.focus();
+      key("ArrowUp");
+      key("ArrowUp");
+      key("ArrowUp");
+      if (action === "edit") {
+        for (const value of ["typed", ""]) {
+          el.value = value;
+          el.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        }
+      }
+      if (action === "down") key("ArrowDown");
+      if (action === "blur") {
+        el.blur();
+        el.focus();
+      }
+      if (action === "switch") {
+        setThread("thread-2");
+        setThread("thread-1");
+      }
+      if (action === "caret") {
+        el.setSelectionRange(0, 0);
+        document.dispatchEvent(new Event("selectionchange"));
+        el.setSelectionRange(6, 6);
+      }
+      prompts.push("Ask [@Plan](thread://deadbeef-cafe-4000-8000-000000000002)", "second");
+      resolve(true);
+      await pending;
+      expect(view.text()).toBe(
+        action === "arrive" ? "Ask @Plan" : action === "caret" ? "recent" : "",
+      );
+    },
+  );
+});
 
 describe("ComposerInput refocus", () => {
   it("selects an appended range so a merged queued message stands out", () => {
@@ -150,7 +207,7 @@ describe("ComposerInput refocus", () => {
           transcribing={false}
           listening={false}
           anchorRect={() => new DOMRect()}
-          readSentPrompts={() => []}
+          readSentPrompts={() => null}
           onCommit={() => {}}
           onFiles={() => {}}
           onSubmit={() => {}}
@@ -906,7 +963,7 @@ describe("ComposerInput skill list", () => {
           transcribing={false}
           listening={false}
           anchorRect={() => new DOMRect()}
-          readSentPrompts={() => []}
+          readSentPrompts={() => null}
           onCommit={(next: string) => setText(next)}
           onFiles={() => {}}
           onSubmit={() => {}}

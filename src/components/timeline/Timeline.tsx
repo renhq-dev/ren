@@ -33,7 +33,7 @@ import {
 } from "../../lib/pending";
 import { createEnterPhase, createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { findLatestReply, type LatestReply } from "../../lib/settings/promptPredictions";
-import { collectSentPrompts } from "../../lib/composer/promptRecall";
+import { createPromptHistory, type ReadSentPrompts } from "../../lib/composer/promptRecall";
 import { promptStatusLabel } from "../../lib/composer/prompts";
 import {
   availableRewindModes,
@@ -45,6 +45,7 @@ import {
 } from "../../lib/threads/threadActions";
 import type { StageGate } from "../../lib/timeline/stageSwitch";
 import { insertForkOriginDividers, type TimelineItem } from "../../lib/timeline/timeline";
+import { readCachedTimeline } from "../../lib/timeline/timelineCache";
 import { mergeOptimisticItems } from "../../lib/timeline/timelineReconcile";
 import { createTimelineActivity } from "../../lib/timeline/timelineActivity";
 import {
@@ -83,7 +84,7 @@ import styles from "./Timeline.module.css";
 
 export interface TimelineHandle {
   focusSearch: () => void;
-  readSentPrompts: (threadId: string) => readonly string[];
+  readSentPrompts: ReadSentPrompts;
   forwardWheel: (e: WheelEvent) => void;
   floatingNoticeOpen: Accessor<boolean>;
   latestReply: Accessor<LatestReply | null>;
@@ -451,16 +452,25 @@ export function Timeline(props: TimelineProps) {
     immediate: () => false,
   });
 
+  const readSentPrompts = createPromptHistory((threadId) =>
+    untrack(() => {
+      if (props.threadId !== threadId || switching()) return null;
+      if (!props.client) {
+        const cached = readCachedTimeline(threadId)?.items ?? [];
+        return session.promptSource(
+          mergeOptimisticItems(cached, props.optimistic?.messagesFor(threadId) ?? []),
+        );
+      }
+      if (renderedThreadId() !== threadId) return null;
+      return session.promptSource(displayedItems());
+    }),
+  );
+
   let focusSearch: (() => void) | undefined;
   untrack(() =>
     props.handleRef?.({
       focusSearch: () => focusSearch?.(),
-      readSentPrompts: (threadId) =>
-        untrack(() =>
-          renderedThreadId() === threadId && !switching()
-            ? collectSentPrompts(displayedItems())
-            : [],
-        ),
+      readSentPrompts,
       forwardWheel: viewport.forwardWheel,
       floatingNoticeOpen,
       latestReply,

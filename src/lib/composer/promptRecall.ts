@@ -1,3 +1,5 @@
+import { createEffect } from "solid-js";
+import type { RenDaemonClient } from "../daemon/daemon";
 import type { TimelineItem } from "../timeline/timeline";
 import { isImeComposing } from "../interaction/inputGuards";
 import { isPrWakeMessage } from "../prWatch/prWatchCore";
@@ -33,6 +35,9 @@ interface PromptRecall<T extends RecallEntry> {
     input: RecallInput,
     readAt: (index: number) => T | undefined,
   ) => RecallStep<T> | null;
+  waitForPage: (page: Promise<boolean>, input: RecallInput, resume: () => void) => void;
+  checkSelection: (input: RecallInput) => void;
+  cancelPending: () => void;
   beginApply: () => void;
   endApply: () => void;
   noteEdit: () => void;
@@ -47,22 +52,38 @@ function isCaretOnLastLine(text: string, caret: number): boolean {
   return !text.slice(caret).includes("\n");
 }
 
-export function createPromptRecall<T extends RecallEntry>(): PromptRecall<T> {
+export function createPromptRecall<T extends RecallEntry>(
+  blocked?: () => boolean,
+): PromptRecall<T> {
   let recalled: { index: number; text: string } | null = null;
   let applying = false;
+  let pending: RecallInput | null = null;
+  const cancelPending = () => {
+    pending = null;
+  };
+
+  if (blocked) {
+    createEffect(() => {
+      if (blocked()) cancelPending();
+    });
+  }
 
   const isShowing = (text: string) => recalled?.text === text;
 
   const show = (readAt: (index: number) => T | undefined, index: number): RecallStep<T> | null => {
     const entry = readAt(index);
     if (entry === undefined) return null;
+    cancelPending();
     recalled = { index, text: entry.text };
     return { entry, index };
   };
 
   return {
     handleKey(event, input, readAt) {
-      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return null;
+      if (event.key !== "ArrowUp") {
+        cancelPending();
+        if (event.key !== "ArrowDown") return null;
+      }
       if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return null;
       if (isImeComposing(event)) return null;
       const { text, selectionStart: caret, selectionEnd } = input;
@@ -86,6 +107,26 @@ export function createPromptRecall<T extends RecallEntry>(): PromptRecall<T> {
       }
       return show(readAt, current.index - 1);
     },
+    waitForPage(page, input, resume) {
+      if (pending) return;
+      pending = input;
+      void page.then((loaded) => {
+        if (pending !== input) return;
+        cancelPending();
+        if (loaded) resume();
+      });
+    },
+    checkSelection(input) {
+      if (
+        pending &&
+        (pending.text !== input.text ||
+          pending.selectionStart !== input.selectionStart ||
+          pending.selectionEnd !== input.selectionEnd)
+      ) {
+        cancelPending();
+      }
+    },
+    cancelPending,
     beginApply() {
       applying = true;
     },
@@ -93,9 +134,11 @@ export function createPromptRecall<T extends RecallEntry>(): PromptRecall<T> {
       applying = false;
     },
     noteEdit() {
+      cancelPending();
       if (!applying) recalled = null;
     },
     reset() {
+      cancelPending();
       recalled = null;
     },
   };
@@ -113,4 +156,112 @@ export function collectSentPrompts(
     prompts.push(text);
   }
   return prompts;
+}
+
+type PromptClient = Pick<RenDaemonClient, "fetchAgentPrompts">;
+type PromptPage = Awaited<ReturnType<PromptClient["fetchAgentPrompts"]>>;
+
+interface PromptSource {
+  items: readonly TimelineItem[];
+  epoch: string;
+  version: string;
+  beforeSeq: number | null;
+  client: PromptClient | null;
+  connection: number;
+}
+
+interface PromptCache {
+  epoch: string;
+  version: string;
+  start: number;
+  beforeSeq: number | null;
+  older: PromptPage["prompts"];
+  loading: Promise<boolean> | null;
+}
+
+export type ReadSentPrompts = (
+  threadId: string,
+  index: number,
+) => {
+  prompts: readonly string[];
+  pending: Promise<boolean> | null;
+} | null;
+
+export function createPromptHistory(
+  source: (threadId: string) => PromptSource | null,
+): ReadSentPrompts {
+  const cache = new Map<string, PromptCache>();
+  const unavailable = new WeakMap<PromptClient, number>();
+
+  return (threadId, index) => {
+    const local = source(threadId);
+    if (!local) return null;
+    const prompts = collectSentPrompts(local.items);
+    const { client, connection, beforeSeq, epoch, version } = local;
+    if (!client || beforeSeq === null || !epoch || unavailable.get(client) === connection) {
+      return { prompts, pending: null };
+    }
+    const prior = cache.get(threadId);
+    const entry: PromptCache =
+      prior?.epoch === epoch && prior.version === version && prior.start >= beforeSeq
+        ? prior
+        : { epoch, version, start: beforeSeq, beforeSeq, older: [], loading: null };
+    cache.delete(threadId);
+    cache.set(threadId, entry);
+    if (cache.size > 12) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+
+    for (const row of entry.older) {
+      if (row.seqStart < beforeSeq && row.text !== prompts.at(-1)) prompts.push(row.text);
+    }
+
+    const cursor = entry.beforeSeq === null ? null : Math.min(beforeSeq, entry.beforeSeq);
+    if (
+      cursor !== null &&
+      !entry.loading &&
+      ((index === 0 && cursor === entry.start) || index >= prompts.length - 5)
+    ) {
+      const load = async () => {
+        try {
+          const page = await client.fetchAgentPrompts({ agentId: threadId, beforeSeq: cursor });
+          const current = source(threadId);
+          if (
+            cache.get(threadId) !== entry ||
+            current?.epoch !== epoch ||
+            current.version !== version ||
+            current.client !== client ||
+            current.connection !== connection
+          ) {
+            return false;
+          }
+          if (page.epoch !== epoch) {
+            cache.delete(threadId);
+            return false;
+          }
+          for (const row of page.prompts) {
+            if (
+              row.seqStart >= cursor ||
+              !row.text.trim() ||
+              (row.messageId && isPrWakeMessage({ type: "user_message", messageId: row.messageId }))
+            ) {
+              continue;
+            }
+            entry.older.push(row);
+          }
+          const next = page.nextBeforeSeq;
+          entry.beforeSeq = page.hasOlder && next !== null && next < cursor ? next : null;
+          return true;
+        } catch {
+          unavailable.set(client, connection);
+          return false;
+        }
+      };
+      entry.loading = load().finally(() => {
+        entry.loading = null;
+      });
+    }
+    return { prompts, pending: index >= prompts.length ? entry.loading : null };
+  };
 }

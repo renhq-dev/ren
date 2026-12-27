@@ -956,6 +956,7 @@ describe("createRoutedRenDaemonClient", () => {
   it("routes prefixed keys with raw IDs and resolves combined subagent readiness safely", async () => {
     const primarySend = vi.fn(async () => ({}));
     const peerSend = vi.fn(async () => ({}));
+    const peerPrompts = vi.fn();
     const peerFetch = vi.fn(async ({ agentId }: { agentId: string }) => ({
       agent: { id: agentId, workspaceId: "ws9" } as RenAgent,
     }));
@@ -967,6 +968,7 @@ describe("createRoutedRenDaemonClient", () => {
     const peer = {
       sendAgentMessage: peerSend,
       fetchAgent: peerFetch,
+      fetchAgentPrompts: peerPrompts,
       subscribeProviderSubagents: vi.fn(() => ({
         ready: new Promise<void>((r) => (resolvePeerReady = r)),
         release: vi.fn(),
@@ -981,6 +983,8 @@ describe("createRoutedRenDaemonClient", () => {
 
     await routed.sendAgentMessage("local_1", "hello");
     await routed.sendAgentMessage("srv_gpu:remote_2", "run");
+    await routed.fetchAgentPrompts({ agentId: "srv_gpu:remote_2", beforeSeq: 10 });
+    expect(peerPrompts).toHaveBeenCalledWith({ agentId: "remote_2", beforeSeq: 10 });
     const fetched = await routed.fetchAgent({ agentId: "srv_gpu:remote_2" });
     expect([primarySend.mock.calls[0], peerSend.mock.calls[0]]).toEqual([
       ["local_1", "hello"],

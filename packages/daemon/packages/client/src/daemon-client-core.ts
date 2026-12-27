@@ -3611,6 +3611,11 @@ export class DaemonClientCore {
     return payload;
   }
 
+  fetchAgentPrompts(options: ren.FetchAgentPromptsOptions) {
+    const send = this.sendNamespacedCorrelatedSessionRequest<"agent.timeline.prompts.response">;
+    return ren.fetchAgentPrompts(send.bind(this), options);
+  }
+
   async searchAgentTimeline({
     agentId,
     query,

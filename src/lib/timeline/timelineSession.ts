@@ -132,6 +132,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
   let pagedOlder = false;
   let showingFallback = false;
   let connDrops = 0;
+  let pendingPromptRetirements: LoadRunState["pendingRetirements"] = [];
   let confirmedEpoch = "";
   let confirmedMaxSeq = -1;
   let activeRefetch: ((missedEvents?: boolean) => Promise<void>) | null = null;
@@ -518,6 +519,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     expandedOlder = false;
     slicedOnReopen = false;
     pagedOlder = false;
+    pendingPromptRetirements = [];
     confirmedEpoch = "";
     confirmedMaxSeq = -1;
     activeRefetch = null;
@@ -798,6 +800,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       recentLive: [],
     };
 
+    pendingPromptRetirements = run.pendingRetirements;
     detachSession = () => releaseThreadSession(threadId, session);
 
     const currentTimelineFloor = () =>
@@ -1391,6 +1394,14 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     turnFloor,
     turnCompletions,
     historyVersion,
+    promptSource: (displayed: TimelineItem[]) => ({
+      items: pruneRetiredTimelineItems(fullCachedItems(displayed), pendingPromptRetirements),
+      epoch: confirmedEpoch,
+      version: `${confirmedMaxSeq}:${pendingPromptRetirements.length}`,
+      beforeSeq: hasNetworkOlder && olderCursor?.epoch === confirmedEpoch ? olderCursor.seq : null,
+      client: options.connState() === "connected" ? options.client() : null,
+      connection: options.clientEpoch() ?? connDrops,
+    }),
     loadOlder,
     ensureLoaded,
     prepareForSentTurn,

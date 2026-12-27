@@ -1,3 +1,5 @@
+import type { AgentPromptPage } from "@ren/protocol/messages";
+import { MAX_WEBSOCKET_MESSAGE_BYTES } from "@ren/protocol/websocket-message-limit";
 import type {
   AgentMetric,
   AgentPersistenceHandle,
@@ -168,6 +170,7 @@ export interface AgentTimelineBackend {
   isRetired(scope: TimelineScope, entry: TimelineEntry): MaybePromise<boolean>;
   /** Active user prompt rows in display order, read without the rest of the history. */
   promptRows(scope: TimelineScope): MaybePromise<ProjectedTimelineRow[]>;
+  promptPage(scope: TimelineScope, beforeSeq: number, limit: number): MaybePromise<AgentPromptPage>;
   setRewind(scope: TimelineScope, rewind: TimelineRewindIntent | null): MaybePromise<TimelineHead>;
   setProviderSwitch(
     scope: TimelineScope,
@@ -228,6 +231,33 @@ export interface AgentTimelineBackend {
   lastItem(scope: TimelineScope): MaybePromise<AgentTimelineItem | null>;
   /** The trailing run of assistant messages joined, skipping later non-assistant rows. */
   lastAssistantMessage(scope: TimelineScope, turnId?: string): MaybePromise<string | null>;
+}
+
+export function collectPromptPage<T>(
+  epoch: string,
+  rows: Iterable<T>,
+  parse: (row: T) => ProjectedTimelineRow,
+  limit: number,
+): AgentPromptPage {
+  const prompts: AgentPromptPage["prompts"] = [];
+  let bytes = 0;
+  let cursor: number | null = null;
+  for (const row of rows) {
+    const { seqStart, item } = parse(row);
+    if (item.type !== "user_message") continue;
+    const prompt = { seqStart, text: item.text, messageId: item.messageId };
+    const size = Buffer.byteLength(JSON.stringify(prompt)) + 1;
+    if (prompts.length === limit || (bytes > 0 && bytes + size > 512 * 1024)) {
+      return { epoch, prompts, hasOlder: true, nextBeforeSeq: cursor };
+    }
+    cursor = seqStart;
+    if (size > MAX_WEBSOCKET_MESSAGE_BYTES - 4096) {
+      return { epoch, prompts, hasOlder: true, nextBeforeSeq: cursor };
+    }
+    bytes += size;
+    prompts.push(prompt);
+  }
+  return { epoch, prompts, hasOlder: false, nextBeforeSeq: null };
 }
 
 /** The scope has no history: it was never created, or it was deleted. */

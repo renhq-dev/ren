@@ -203,6 +203,7 @@ export interface RenDaemonClient extends HistoryClient {
     handler: (items: RenAgentBackgroundWorkItem[]) => void,
   ): () => void;
   observeDiff: DaemonClient["observeDiff"];
+  fetchAgentPrompts: DaemonClient["fetchAgentPrompts"];
   searchAgentTimeline: DaemonClient["searchAgentTimeline"];
   uploadFile: DaemonClient["uploadFile"];
   readFile: DaemonClient["readFile"];
@@ -366,6 +367,7 @@ export function createRenDaemonClient({
       daemon.fetchRecentProviderSessions(sessionOptions),
     listUsageReports: (listOptions, onReport) => daemon.listUsageReports(listOptions, onReport),
     observeDiff: (compare) => daemon.observeDiff(compare),
+    fetchAgentPrompts: (options) => daemon.fetchAgentPrompts(options),
     searchAgentTimeline: (options) => daemon.searchAgentTimeline(options),
     uploadFile: (input) => daemon.uploadFile(input),
     readFile: (cwd, filePath, requestId, maxBytes, timeout) =>
@@ -441,7 +443,12 @@ type RoutedIdFirstMethod =
 
 export type RoutedRenDaemonClient = Omit<
   RenDaemonClient,
-  RoutedIdFirstMethod | "agents" | "fetchAgent" | "listSkills" | "searchAgentTimeline"
+  | RoutedIdFirstMethod
+  | "agents"
+  | "fetchAgent"
+  | "listSkills"
+  | "fetchAgentPrompts"
+  | "searchAgentTimeline"
 > & {
   [K in RoutedIdFirstMethod]: WithHostKeyFirstArg<RenDaemonClient[K]>;
 } & {
@@ -450,6 +457,11 @@ export type RoutedRenDaemonClient = Omit<
   };
   fetchAgent(options: { agentId: HostKeyInput }): Promise<{ agent: RenAgent } | null>;
   listSkills(source: RoutedSkillSource): Promise<SkillEntry[]>;
+  fetchAgentPrompts(
+    options: Omit<Parameters<DaemonClient["fetchAgentPrompts"]>[0], "agentId"> & {
+      agentId: HostKeyInput;
+    },
+  ): ReturnType<DaemonClient["fetchAgentPrompts"]>;
   searchAgentTimeline(
     options: Omit<Parameters<DaemonClient["searchAgentTimeline"]>[0], "agentId"> & {
       agentId: HostKeyInput;
@@ -571,6 +583,10 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
       }
     },
     subscribeBackgroundWork: routed("subscribeBackgroundWork"),
+    fetchAgentPrompts: async (options) => {
+      const { rawId, client } = route(options.agentId);
+      return client.fetchAgentPrompts({ ...options, agentId: rawId });
+    },
     searchAgentTimeline: (searchOptions) => {
       const { rawId, client } = route(searchOptions.agentId);
       return client.searchAgentTimeline({ ...searchOptions, agentId: rawId });

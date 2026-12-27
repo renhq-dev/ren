@@ -2417,6 +2417,11 @@ export class AgentManager {
     return head.size;
   }
 
+  async fetchAgentPrompts(id: string, options: { beforeSeq?: number; limit?: number }) {
+    await this.requireHistory(id);
+    return this.timeline.readPromptPage({ agentId: id }, options);
+  }
+
   async fetchTimeline(
     id: string,
     options?: AgentTimelineFetchOptions,

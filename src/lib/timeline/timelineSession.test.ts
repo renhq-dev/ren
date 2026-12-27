@@ -925,6 +925,7 @@ describe("createTimelineSession streaming & pagination", () => {
     live.live(120, { type: "assistant_message", text: "queued" });
     must(live.subs[0]).emit({ type: "rewind", retireFromSeq: 110, seq: 121 });
     live.flushFrames();
+    expect(live.session.promptSource(live.session.items()).items.at(-1)?.seqStart).toBe(109);
     expect(live.texts().some((s) => s.includes("queued"))).toBe(false);
     live.requests.at(-1)!.respond(page(users(121, 140), { hasOlder: true }));
     await settle();
@@ -2363,6 +2364,10 @@ describe("bounded cached timeline return", () => {
     await settle();
 
     const tailBefore = t.session.items();
+    const source = t.session.promptSource(tailBefore);
+    expect(source.items.filter((item) => item.type === "user_message")).toHaveLength(30);
+    expect(source.beforeSeq).toBe(1);
+    expect(t.session.items()).toHaveLength(40);
     t.holdOffset.mockClear();
     t.measured.length = 0;
     const reqs = t.requests.length;

@@ -494,6 +494,10 @@ export class AgentTimeline {
     }));
   }
 
+  readPromptPage(scope: TimelineScope, { beforeSeq = Number.MAX_SAFE_INTEGER, limit = 50 } = {}) {
+    return this.run(scope, () => this.backendFor(scope).promptPage(scope, beforeSeq, limit));
+  }
+
   lastItem(scope: TimelineScope): Promise<AgentTimelineItem | null> {
     return this.run(scope, () => this.backendFor(scope).lastItem(scope));
   }

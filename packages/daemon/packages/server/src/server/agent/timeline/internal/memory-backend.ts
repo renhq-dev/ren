@@ -22,7 +22,7 @@ import type {
   TimelineScope,
   TimelineSeed,
 } from "./backend.js";
-import { UnknownTimelineError } from "./backend.js";
+import { collectPromptPage, UnknownTimelineError } from "./backend.js";
 import { fetchTimelinePage } from "./fetch-page.js";
 import { buildSourceRow } from "./source-row.js";
 
@@ -159,6 +159,12 @@ export class MemoryTimelineBackend implements AgentTimelineBackend {
 
   isRetired(scope: TimelineScope, entry: TimelineEntry): boolean {
     return this.requireState(scope).projection.isRetired(entry);
+  }
+
+  promptPage(scope: TimelineScope, beforeSeq: number, limit: number) {
+    const state = this.requireState(scope);
+    const rows = state.projection.getRows().filter((row) => row.seqStart < beforeSeq).reverse();
+    return collectPromptPage(state.epoch, rows, (row) => row, limit);
   }
 
   promptRows(scope: TimelineScope): ProjectedTimelineRow[] {
