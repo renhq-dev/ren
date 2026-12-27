@@ -7,7 +7,7 @@ import { PRIMARY_HOST_VALUE } from "../daemon/hostOptions";
 import { createHostScope } from "../harnesses/hostScope";
 import { createHarnessCatalogSync, createSettingsController } from "./settingsController";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
-import { setProjectDefault, type SidebarState } from "../sidebar/sidebar";
+import { setDefaultProject, setProjectDefault, type SidebarState } from "../sidebar/sidebar";
 import { createSidebarStore } from "../sidebar/sidebarStore";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { stubFrames } from "../../test/domStubs";
@@ -306,6 +306,7 @@ describe("createSettingsController", () => {
                       },
                     ] as never,
                   connectedChannels: () => channels,
+                  removeHost: async () => {},
                 }
               : {},
           ),
@@ -313,7 +314,7 @@ describe("createSettingsController", () => {
         sidebar: {
           peer,
           state,
-          setDefaultProject: () => {},
+          setDefaultProject: (id) => setState(setDefaultProject(state(), id)),
           setProjectLocation: () => {},
           clearProjectDefaults: () => {},
           setProjectDefault: (projectId, value) =>
@@ -454,7 +455,9 @@ describe("createSettingsController", () => {
     expect(settings.projectDefaultsFor("offline")).toBeNull();
     ctx.plugin.push({ rev: 6, defaultProjectId: "p1" });
     const defaults = settings.projectDefaults!;
-    expect(defaults.defaultProjectId).toBe("p1");
+    expect(defaults.defaultProjectId).toBeNull();
+    defaults.setDefaultProject("p1");
+    expect(ctx.state().defaultProjectId).toBe("gpu:p1");
     expect(defaults.harnesses).toEqual({});
     defaults.setHarness("p1", { kind: "profile", profileId: "build" });
     defaults.setProjectLocation("p1", "main");
@@ -466,7 +469,28 @@ describe("createSettingsController", () => {
       locations: {},
       harnesses: {},
     });
-    expect(ctx.state()).toBe(primary);
+    expect(ctx.state()).toEqual(primary);
+    ctx.dispose();
+  });
+
+  it("moves a single primary star between hosts and clears it only on matching removal", async () => {
+    const ctx = setup({ onlinePeer: "gpu" });
+    const { settings } = ctx;
+    ctx.plugin.push({ rev: 1 });
+    const local = settings.projectDefaults!;
+    const remote = settings.projectDefaultsFor("gpu")!;
+    local.setDefaultProject("p1");
+    expect(remote.defaultProjectId).toBeNull();
+    remote.setDefaultProject("p1");
+    expect([local.defaultProjectId, remote.defaultProjectId]).toEqual([null, "p1"]);
+    remote.setDefaultProject(null);
+    expect(ctx.state().defaultProjectId).toBeUndefined();
+    local.setDefaultProject("p1");
+    remote.clearProjectDefaults("p1");
+    expect(ctx.state().defaultProjectId).toBe("p1");
+    remote.setDefaultProject("p2");
+    await settings.hosts.onRemoveHost("reg");
+    expect(ctx.state().defaultProjectId).toBeUndefined();
     ctx.dispose();
   });
 

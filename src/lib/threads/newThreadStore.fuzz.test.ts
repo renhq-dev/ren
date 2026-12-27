@@ -20,7 +20,8 @@ import {
 } from "../sidebar/sidebar";
 import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
 import { runSeeded, type SeededPrng } from "../../test/prng";
-import { locationHostId, type NewThreadDraft } from "./newThreadResolution";
+import { locationHostId } from "../locations/locationCatalog";
+import type { NewThreadDraft } from "./newThreadResolution";
 import {
   canReusePendingSubmissionIds,
   clearNewThreadDraftIfFor,

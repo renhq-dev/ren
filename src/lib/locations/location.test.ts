@@ -13,6 +13,7 @@ import {
   LOCATION_KIND_LABELS,
   newThreadLocationKind,
   parseRepoRemote,
+  pickBrowseProject,
   pathBasename,
   projectLocationKind,
   resolveThreadLocation,
@@ -57,6 +58,29 @@ it("uses the saved checkout for project picks without changing the explicit New 
     kind: "worktree",
     serverId: "peer",
   });
+});
+
+it("disambiguates identical project IDs across hosts and finds peer worktrees", () => {
+  const local = buildNewThreadCatalog([], [makeWorkspace({})], []);
+  const peer = buildNewThreadCatalog(
+    [],
+    [makeWorkspace({ id: "gpu:w", branch: "feature" })],
+    [],
+    "gpu",
+  );
+  const lists = (q: string) => [local, peer].map((catalog) => buildProjectList(catalog, q));
+  const preferred = { hostId: "gpu", projectId: "prj_1" };
+  expect(pickBrowseProject(lists("repo"), [])?.hostId).toBeNull();
+  const remote = pickBrowseProject(lists("repo"), [preferred])!;
+  expect(remote.hostId).toBe("gpu");
+  expect(pickBrowseProject(lists("feature"), [])).toEqual(remote);
+  expect(
+    isProjectChoiceSelected(
+      remote,
+      { kind: "workspace", workspaceId: "wks_1", projectId: "prj_1" },
+      peer,
+    ),
+  ).toBe(false);
 });
 
 describe("pathBasename", () => {

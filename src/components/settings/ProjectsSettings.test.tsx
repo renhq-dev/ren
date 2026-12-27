@@ -77,8 +77,8 @@ function mount(remote = false) {
   });
   const root = document.createElement("div");
   document.body.append(root);
+  const [state, setState] = createSignal(DEFAULT_SIDEBAR_STATE);
   dispose = createRoot((disposeRoot) => {
-    const [state, setState] = createSignal(DEFAULT_SIDEBAR_STATE);
     const settings = createSettingsController({
       daemon: fakeDaemon({ getClient: () => client, connState, projects, hostPool }),
       sidebar: {
@@ -122,6 +122,7 @@ function mount(remote = false) {
   });
   return {
     root,
+    state,
     plugin,
     removeProject,
     listed,
@@ -152,13 +153,22 @@ describe("ProjectsSettings", () => {
   });
 
   it("saves a peer checkout and clears the pin and both defaults on peer removal", async () => {
-    const { root, plugin, removeProject } = mount(true);
+    const { root, state, plugin, removeProject } = mount(true);
     plugin.push({
       rev: 4,
-      defaultProjectId: "p1",
       projectDefaults: { p1: { kind: "harness", provider: "codex" } },
     });
     const row = () => root.querySelector<HTMLButtonElement>("[data-project-row]");
+    const select = root.querySelector<HTMLButtonElement>("#default-project")!;
+    expect(select.textContent).toContain("None");
+    select.click();
+    const option = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].find((el) =>
+      el.textContent?.includes("ren"),
+    )!;
+    option.click();
+    expect(state().defaultProjectId).toBe("gpu:p1");
+    expect(select.textContent).toContain("ren");
+    expect(row()!.querySelector('[role="img"][aria-label="Default project"]')).toBeTruthy();
     row()!.click();
     root.querySelectorAll<HTMLButtonElement>('[role="radio"]')[1]!.click();
     root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
@@ -174,6 +184,7 @@ describe("ProjectsSettings", () => {
     remove.click();
     await vi.waitFor(() => expect(plugin.invoke).toHaveBeenCalledTimes(2));
     expect(removeProject).toHaveBeenCalledOnce();
+    expect(state().defaultProjectId).toBeUndefined();
     expect(plugin.invoke.mock.calls[1]?.[2]).toEqual({ ...DEFAULT_SIDEBAR_STATE, rev: 4 });
   });
 

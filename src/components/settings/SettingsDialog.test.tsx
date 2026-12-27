@@ -764,7 +764,8 @@ describe("SettingsDialog", () => {
     );
     expect(dialog().querySelector("#default-project")).not.toBeNull();
     const project = dialog().querySelector('[data-project-row="rp1"]')!;
-    expect(project.querySelector('[role="img"]')).not.toBeNull();
+    expect(project.querySelector('[role="img"]')).toBeNull();
+    expect(dialog().querySelector("#default-project")?.textContent).toContain("None");
     expect(project.textContent).toContain("Main checkout");
 
     await step(() => row("instructions").click());

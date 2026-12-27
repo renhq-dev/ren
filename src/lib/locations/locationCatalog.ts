@@ -1,4 +1,5 @@
 import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
+import { parseHostKey } from "../daemon/hostRef";
 import { readParentThreadId } from "../daemon/threads";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
@@ -238,6 +239,12 @@ export function buildNewThreadCatalog(
   };
 }
 
+export function locationHostId(location: NewThreadLocation | null | undefined): string | null {
+  if (!location) return null;
+  if (location.kind === "workspace") return parseHostKey(location.workspaceId).hostId;
+  return location.serverId ?? null;
+}
+
 export function getLocationProjectId(
   location: NewThreadLocation | null,
   catalog: NewThreadCatalog,
@@ -390,7 +397,7 @@ export function resolveDefaultLocation(
   defaults?: Pick<SidebarState, "defaultProjectId" | "projectLocationDefaults">,
 ): NewThreadLocation | null {
   const pinned = defaults?.defaultProjectId;
-  const project = catalog.onlyProject ?? (pinned ? catalog.projectById.get(pinned) : null);
+  const project = (pinned ? catalog.projectById.get(pinned) : null) ?? catalog.onlyProject;
   if (!project) return null;
   const mode = defaults?.projectLocationDefaults?.[project.projectId];
   const root =

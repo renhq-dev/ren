@@ -9,7 +9,6 @@ import {
 } from "../harnesses/models";
 import { resolveProfileApplication, type Profile } from "../harnesses/profiles";
 import { i18n } from "../i18n/runtime";
-import { parseHostKey } from "../daemon/hostRef";
 import { getLocationProjectId, type NewThreadCatalog } from "../locations/locationCatalog";
 import { normalizeWorktreeOptions, type NewWorktreeOptions } from "../locations/worktreeOptions";
 import {
@@ -24,6 +23,7 @@ type DraftHarnessOrigin = "global" | "project" | "manual";
 export interface NewThreadDraft {
   text: string;
   hostId?: string | null | undefined;
+  hasExplicitHost?: boolean;
   destination: NewThreadLocation | null;
   worktreeOptions: NewWorktreeOptions | null;
   folderId: string | null;
@@ -75,6 +75,7 @@ export function parseNewThreadDraftRecord(parsed: Record<string, unknown>): NewT
   return {
     text: typeof parsed.text === "string" ? parsed.text : "",
     hostId: typeof parsed.hostId === "string" && parsed.hostId.trim() ? parsed.hostId.trim() : null,
+    ...(parsed.hasExplicitHost === true && { hasExplicitHost: true }),
     destination: normalizeLocation(parsed.destination),
     worktreeOptions: normalizeWorktreeOptions(parsed.worktreeOptions),
     folderId:
@@ -124,12 +125,6 @@ export function parseNewThreadDraftRecord(parsed: Record<string, unknown>): NewT
     pendingHadImages: Boolean(parsed.pendingHadImages),
     pendingHadAttachments: Boolean(parsed.pendingHadAttachments),
   };
-}
-
-export function locationHostId(location: NewThreadLocation | null | undefined): string | null {
-  if (!location) return null;
-  if (location.kind === "workspace") return parseHostKey(location.workspaceId).hostId;
-  return location.serverId ?? null;
 }
 
 function savedModelId(
@@ -330,6 +325,7 @@ export function resolveHostSwitchPatch(
 ): Partial<NewThreadDraft> {
   return {
     hostId,
+    hasExplicitHost: true,
     destination,
     worktreeOptions,
     createdWorkspaceId: null,
@@ -347,6 +343,7 @@ export function resolveForkDraftPatch(
   return {
     harnessOrigin: "manual",
     hostId: sourceHostId,
+    hasExplicitHost: true,
     destination: resolveForkLocation(source, locations, sourceCatalog),
     worktreeOptions: null,
     folderId: null,

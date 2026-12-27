@@ -5,6 +5,7 @@ import {
   rootEntries,
   formatLocationLabel,
   getLocationProjectId,
+  locationHostId,
   normalizeFsPath,
   projectNewThreadLocation,
   projectRootLocation,
@@ -59,8 +60,12 @@ interface WorktreeList {
   total: number;
 }
 
-export interface ProjectChoice {
+export interface ProjectRef {
+  hostId: string | null;
   projectId: string;
+}
+
+export interface ProjectChoice extends ProjectRef {
   label: string;
   kind: LocationKind;
   isGit: boolean;
@@ -359,15 +364,20 @@ export function projectMatchesQuery(
   return matches(project.label) || matchesPath(project.rootPath);
 }
 
+export function sameProject(a: ProjectRef | null, b: ProjectRef | null): boolean {
+  return !!a && !!b && a.hostId === b.hostId && a.projectId === b.projectId;
+}
+
 export function pickBrowseProject(
-  list: ProjectList,
-  preferred: readonly (string | null | undefined)[],
-): string | null {
-  const all = [...list.active, ...list.dormant];
-  for (const id of preferred) {
-    if (id && all.some((p) => p.projectId === id)) return id;
+  lists: readonly ProjectList[],
+  preferred: readonly (ProjectRef | null)[],
+): ProjectChoice | null {
+  const all = [...lists.flatMap((list) => list.active), ...lists.flatMap((list) => list.dormant)];
+  for (const ref of preferred) {
+    const choice = all.find((p) => sameProject(p, ref));
+    if (choice) return choice;
   }
-  return all[0]?.projectId ?? null;
+  return all[0] ?? null;
 }
 
 export function buildProjectList(
@@ -403,6 +413,7 @@ export function buildProjectList(
     const { projectId, label, rootPath, isGit } = project;
     const duplicate = (labelCount.get(label.toLowerCase()) ?? 0) > 1;
     return {
+      hostId: catalog.hostId ?? null,
       projectId,
       label,
       isGit,
@@ -508,7 +519,11 @@ export function isProjectChoiceSelected(
   location: NewThreadLocation | null,
   catalog: NewThreadCatalog,
 ): boolean {
-  if (getLocationProjectId(location, catalog) !== choice.projectId) return false;
+  if (
+    locationHostId(location) !== choice.hostId ||
+    getLocationProjectId(location, catalog) !== choice.projectId
+  )
+    return false;
   return choice.isGit || locationPath(location, catalog) === normalizeFsPath(choice.path);
 }
 

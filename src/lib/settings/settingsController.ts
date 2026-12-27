@@ -27,7 +27,7 @@ import {
   hostValue,
   PRIMARY_HOST_VALUE,
 } from "../daemon/hostOptions";
-import { isRemoteHostKey, toHostKey } from "../daemon/hostRef";
+import { hostIdFromKey, isRemoteHostKey, parseHostKey, toHostKey } from "../daemon/hostRef";
 import { createHostScope, type HostScopeDaemon } from "../harnesses/hostScope";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import { primaryHarnessCatalog } from "../harnesses/harnesses";
@@ -220,7 +220,12 @@ export function createSettingsController(options: SettingsControllerOptions) {
     },
     onAddHost: daemon.hostPool.addHost,
     onUpdateHost: daemon.hostPool.updateHost,
-    onRemoveHost: daemon.hostPool.removeHost,
+    onRemoveHost: async (registrationId) => {
+      const id = daemon.hostPool.hosts().find((h) => h.registrationId === registrationId)?.serverId;
+      await daemon.hostPool.removeHost(registrationId);
+      if (id && hostIdFromKey(sidebar.state().defaultProjectId) === id)
+        sidebar.setDefaultProject(null);
+    },
     getHostClient: (serverId) => daemon.getClientForHost(serverId),
   };
 
@@ -301,14 +306,26 @@ export function createSettingsController(options: SettingsControllerOptions) {
     if (!store) return null;
     return {
       get defaultProjectId() {
-        return store.state().defaultProjectId ?? null;
+        const key = sidebar.state().defaultProjectId;
+        if (!key) return null;
+        const pin = parseHostKey(key);
+        return pin.hostId === hostId ? pin.rawId : null;
       },
       get locations() {
         return store.state().projectLocationDefaults ?? {};
       },
-      setDefaultProject: store.setDefaultProject,
+      setDefaultProject: (id) => {
+        if (id) sidebar.setDefaultProject(toHostKey(hostId, id));
+        else if (hostIdFromKey(sidebar.state().defaultProjectId) === hostId)
+          sidebar.setDefaultProject(null);
+      },
       setProjectLocation: store.setProjectLocation,
-      clearProjectDefaults: store.clearProjectDefaults,
+      clearProjectDefaults: (id) => {
+        store.clearProjectDefaults(id);
+        if (hostId && sidebar.state().defaultProjectId === toHostKey(hostId, id)) {
+          sidebar.setDefaultProject(null);
+        }
+      },
       get harnesses() {
         return store.state().projectDefaults ?? {};
       },

@@ -121,6 +121,20 @@ describe("locationCatalog", () => {
     expect(catalog.dormantProjects.map((d) => d.projectId)).toEqual(["p-at", "p-dot", "p-pd"]);
   });
 
+  it("resolves a pinned dormant project even with a sole top-level candidate", () => {
+    const catalog = buildNewThreadCatalog(
+      [makeProject("prj_1"), makeProject("nested", { projectRootPath: "/worktree/nested" })],
+      [makeWorkspace({ id: "peer:tree", workspaceDirectory: "/worktree" })],
+      [],
+      "peer",
+    );
+    expect(catalog.onlyProject?.projectId).toBe("prj_1");
+    expect(resolveDefaultLocation(catalog, { defaultProjectId: "nested" })).toMatchObject({
+      serverId: "peer",
+      projectId: "nested",
+    });
+  });
+
   it("leaves projectless workspaces out of project groups without crashing", () => {
     const projects = [
       makeProject("p-ac", { projectDisplayName: "toolkit", projectRootPath: "/Users/h/toolkit" }),

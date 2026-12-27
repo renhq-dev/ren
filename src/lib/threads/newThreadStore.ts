@@ -21,6 +21,7 @@ import type { createDaemonStore } from "../daemon/daemon";
 import {
   hostIdFromKey,
   isRemoteHostKey,
+  parseHostKey,
   rawIdFromKey,
   toHostKey,
   type HostIdInput,
@@ -43,6 +44,7 @@ import {
   buildNewThreadCatalog,
   getLocationProjectId,
   isLocationValid,
+  locationHostId,
   resolveCreateLocation,
   resolveDefaultLocation,
   resolvePendingLocation,
@@ -66,7 +68,6 @@ import {
 import {
   draftTargetIssue,
   hasConfiguredProjectDefault,
-  locationHostId,
   NO_CHOICE,
   NO_FILES,
   parseNewThreadDraftRecord,
@@ -520,9 +521,47 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       options.locationsSettled?.() ?? true,
     ),
   );
-  const activeHostId = createMemo(() =>
-    remoteHostId(draft().hostId ?? locationHostId(draft().destination)),
+  const catalogForHost = (hostId: string | null) => {
+    if (!hostId) return primaryCatalog();
+    const ctx = daemon.getHostContext(hostId);
+    const hostLocations = daemon.locations().filter((w) => hostIdFromKey(w.id) === hostId);
+    const hostThreads = daemon.threads().filter((a) => hostIdFromKey(a.id) === hostId);
+    return buildNewThreadCatalog(
+      ctx.projects,
+      hostLocations,
+      hostThreads,
+      hostId,
+      ctx.loaded ?? true,
+    );
+  };
+  const settledSession = createMemo<number>((previous) => {
+    const id = sessionId();
+    if (previous === id) return id;
+    return draftShown() && daemon.hostPool.loaded() && (sidebar.initialSettled?.() ?? true)
+      ? id
+      : 0;
+  }, 0);
+  const defaultProject = createOpenSnapshot(
+    () => {
+      const key = sidebar.state().defaultProjectId;
+      if (!key || !draftShown()) return null;
+      const pin = parseHostKey(key);
+      const { hostId, rawId } = pin;
+      if (!hostId) return pin;
+      const pool = daemon.hostPool;
+      if (!pool.onlinePeers().some((h) => h.serverId === hostId) || !pool.getChannel(hostId))
+        return null;
+      return catalogForHost(hostId).projectById.has(rawId) ? pin : null;
+    },
+    () => settledSession() === sessionId(),
+    sessionId,
   );
+  const activeHostId = createMemo(() => {
+    const cur = draft();
+    if (cur.destination) return remoteHostId(locationHostId(cur.destination));
+    if (cur.hasExplicitHost || cur.hostId) return remoteHostId(cur.hostId ?? null);
+    return defaultProject()?.hostId ?? null;
+  });
   const newThreadHostId = createMemo<string | null>(() => (draftShown() ? activeHostId() : null));
   const draftClient = createMemo(() => {
     const hostId = newThreadHostId();
@@ -541,19 +580,6 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   const harnessesSettled = () =>
     activeHostId() ? hostScope.remoteCatalogLoaded() : (options.harnessesSettled?.() ?? true);
 
-  const catalogForHost = (hostId: string | null) => {
-    if (!hostId) return primaryCatalog();
-    const ctx = daemon.getHostContext(hostId);
-    const hostLocations = daemon.locations().filter((w) => hostIdFromKey(w.id) === hostId);
-    const hostThreads = daemon.threads().filter((a) => hostIdFromKey(a.id) === hostId);
-    return buildNewThreadCatalog(
-      ctx.projects,
-      hostLocations,
-      hostThreads,
-      hostId,
-      ctx.loaded ?? true,
-    );
-  };
   const catalog = createMemo(() => catalogForHost(activeHostId()));
 
   const draftSidebar = createMemo(() => {
@@ -569,9 +595,15 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     },
     () => [sessionId(), activeHostId() ?? ""].join("\0"),
   );
-  const draftLocation = createMemo<NewThreadLocation | null>(
-    () => draft().destination ?? resolveDefaultLocation(catalog(), locationDefaults()),
-  );
+  const draftLocation = createMemo<NewThreadLocation | null>(() => {
+    const destination = draft().destination;
+    if (destination) return destination;
+    const pin = defaultProject();
+    return resolveDefaultLocation(catalog(), {
+      ...(pin && pin.hostId === activeHostId() && { defaultProjectId: pin.rawId }),
+      projectLocationDefaults: locationDefaults()?.projectLocationDefaults ?? {},
+    });
+  });
   const defaultBaseBranch = (projectId: string) =>
     catalog().projectById.get(projectId)?.defaultBaseBranch ?? null;
   const draftWorktreeOptions = createMemo(() =>
@@ -1509,6 +1541,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     catalog,
     needsProject,
     primaryCatalog,
+    catalogForHost,
     location: draftLocation,
     chosenLocation: () => draft().destination,
     locationUnavailable: () => targetIssue()?.field === "location",

@@ -204,6 +204,7 @@ function setup(
         ]
       : [];
     if (opts.secondPeer) peers.push(opts.secondPeer);
+    const [online, setOnline] = createSignal(true);
     const { peer } = createSidebarStore(
       () => null,
       () => peers,
@@ -211,7 +212,11 @@ function setup(
     const store = createNewThreadStore({
       daemon: fakeDaemon({
         getClient: () => hostClient([]),
-        hostPool: fakeHostPool({ connectedChannels: () => peers }),
+        hostPool: fakeHostPool({
+          connectedChannels: () => (online() ? peers : []),
+          onlinePeers: () =>
+            online() ? (peers.map(({ hostId }) => ({ serverId: hostId })) as never) : [],
+        }),
         threads: agents,
         locations: workspaces,
         projects,
@@ -266,6 +271,7 @@ function setup(
       setSidebarSettled,
       setProjects,
       setRemoteProjects,
+      setOnline,
       plugin,
       peer,
       setConnState,
@@ -1125,6 +1131,41 @@ describe("newThreadStore", () => {
     expect(ctx.store.location()).toBeNull();
   });
 
+  it("keeps the resolved host for a draft session, retries the pin on a fresh draft, and respects explicit primary", () => {
+    const initialSidebar = { defaultProjectId: "srv_gpu:p2" };
+    reopen({ initialSidebar, remoteCatalog: catalog });
+    ctx.setRemoteProjects([project, p2]);
+    ctx.setOnline(false);
+    ctx.store.openDraft("", undefined, { focus: false });
+    expect(ctx.store.location()?.projectId).toBe("p1");
+    ctx.store.composerDraft()!.onTextChange("Keep me");
+    ctx.setOnline(true);
+    expect(ctx.store.newThreadHostId()).toBeNull();
+    ctx.store.closeDraft();
+    ctx.store.openDraft();
+    expect(ctx.store.newThreadHostId()).toBeNull();
+    ctx.store.composerDraft()!.onTextChange("");
+    ctx.store.openDraft("", "f1");
+    expect(ctx.store.location()).toMatchObject({ projectId: "p2", serverId: "srv_gpu" });
+    ctx.setOnline(false);
+    expect(ctx.store.newThreadHostId()).toBe("srv_gpu");
+    ctx.store.openDraft();
+    expect(ctx.store.newThreadHostId()).toBeNull();
+    expect(ctx.sidebarState().defaultProjectId).toBe("srv_gpu:p2");
+    ctx.setOnline(true);
+    ctx.store.openDraft();
+    ctx.store.selectHost(null);
+    expect(ctx.store.newThreadHostId()).toBeNull();
+    expect(ctx.store.location()?.projectId).toBe("p1");
+    ctx.store.openDraft();
+    ctx.store.selectLocation({ kind: "worktree", projectId: "p1" });
+    expect(ctx.store.newThreadHostId()).toBeNull();
+    ctx.setRemoteProjects([project]);
+    ctx.setProjects([project, p2]);
+    ctx.store.openDraft();
+    expect(ctx.store.location()).toBeNull();
+  });
+
   it("waits for peer defaults, applies its profile and checkout, and honors manual changes", async () => {
     const profile = {
       id: "shared",
@@ -1135,20 +1176,24 @@ describe("newThreadStore", () => {
     } as Profile;
     reopen({
       ...twoProjects,
-      initialSidebar: { defaultProjectId: "p1" },
+      initialSidebar: { defaultProjectId: "srv_gpu:p2" },
       remoteCatalog: catalog,
       remoteProfiles: [profile],
     });
     ctx.setProfiles([{ ...profile, systemPrompt: "Primary" }]);
     ctx.setRemoteProjects([project, p2]);
     ctx.store.openDraft();
-    ctx.store.selectHost("srv_gpu");
+    expect(ctx.store.newThreadHostId()).toBe("srv_gpu");
     await settle();
     const draft = ctx.store.composerDraft()!;
-    expect(ctx.store.location()).toBeNull();
+    expect(ctx.store.location()).toMatchObject({
+      kind: "worktree",
+      projectId: "p2",
+      serverId: "srv_gpu",
+    });
     ctx.plugin.push({
       rev: 7,
-      defaultProjectId: "p2",
+      defaultProjectId: "p1",
       projectLocationDefaults: { p2: "main" },
       projectDefaults: {
         p2: { kind: "profile", profileId: "shared" },
@@ -1178,7 +1223,7 @@ describe("newThreadStore", () => {
     });
     expect(ctx.sidebarState().projectDefaults).toBeUndefined();
     ctx.store.selectHost(null);
-    expect(ctx.store.location()).toMatchObject({ kind: "worktree", projectId: "p1" });
+    expect(ctx.store.location()).toBeNull();
   });
 
   it("never settles on the previous peer's catalog when switching between peers", async () => {
