@@ -72,7 +72,11 @@ function makeFakeOrigin() {
   const origin: HostPoolOrigin = {
     daemon: {
       subscribeConnectionStatus: () => () => {},
-      getLastServerInfoMessage: () => ({ serverId: "srv_mac", hostname: "Mac Studio" }),
+      getLastServerInfoMessage: () => ({
+        serverId: "srv_mac",
+        hostname: "Mac Studio",
+        features: { connectedHosts: true },
+      }),
     } as unknown as DaemonClient,
     api: {
       hosts: {
@@ -152,6 +156,19 @@ function makeFakePeer() {
 const flush = () => new Promise((r) => setTimeout(r, 10));
 
 describe("createHostPool", () => {
+  it("settles a primary-only directory without opening unsupported observations", () => {
+    const { origin } = makeFakeOrigin();
+    Object.assign(origin.daemon, { getLastServerInfoMessage: () => ({ serverId: "srv_old" }) });
+    const observe = vi.spyOn(origin.api.hosts, "observe");
+    const pool = createHostPool();
+    pool.attach(origin);
+    expect(pool.loaded()).toBe(true);
+    expect(pool.primaryHost()?.serverId).toBe("srv_old");
+    expect(pool.hosts()).toEqual([]);
+    expect(observe).not.toHaveBeenCalled();
+    pool.detach();
+  });
+
   it("reopens a peer's route as soon as the primary reconnects", async () => {
     const statusListeners = new Set<(state: { status: string }) => void>();
     const rawListeners = new Set<(message: unknown) => void>();

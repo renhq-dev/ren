@@ -69,7 +69,11 @@ function makeOrigin(epoch: number) {
   const origin: HostPoolOrigin = {
     daemon: {
       subscribeConnectionStatus: () => () => {},
-      getLastServerInfoMessage: () => ({ serverId: "srv_primary", hostname: `Primary ${epoch}` }),
+      getLastServerInfoMessage: () => ({
+        serverId: "srv_primary",
+        hostname: `Primary ${epoch}`,
+        features: { connectedHosts: true },
+      }),
     } as never,
     api: {
       hosts: {

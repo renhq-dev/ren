@@ -144,7 +144,9 @@ vi.mock("@ren/client/internal/daemon-client", () => ({
       mockState.clientConfigs.push(config);
     }
     getLastServerInfoMessage = () =>
-      mockState.hosts ? { serverId: mockState.hosts.self.serverId } : null;
+      mockState.hosts
+        ? { serverId: mockState.hosts.self.serverId, features: { connectedHosts: true } }
+        : null;
     openHostRoute = async () => "route-1";
     getFrameCodecs = () => [];
     setReconnectEnabled = () => {};

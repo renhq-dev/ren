@@ -420,15 +420,6 @@ export function createHostPool(options: HostPoolOptions = {}) {
     });
   };
 
-  const fallbackPrimaryFromInfo = (daemon: DaemonClient): HostDirectory["self"] | null => {
-    const info =
-      typeof daemon.getLastServerInfoMessage === "function"
-        ? daemon.getLastServerInfoMessage()
-        : null;
-    if (!info?.serverId) return null;
-    return { serverId: info.serverId, label: info.hostname || info.serverId };
-  };
-
   const teardownAllPeers = () => {
     for (const entry of retryTimers.values()) clearTimeout(entry.timer);
     retryTimers.clear();
@@ -450,7 +441,16 @@ export function createHostPool(options: HostPoolOptions = {}) {
     releaseHosts?.();
     teardownAllPeers();
     activeOrigin = origin;
-    setPrimaryHost(fallbackPrimaryFromInfo(origin.daemon));
+    const info = origin.daemon.getLastServerInfoMessage();
+    const primary = info?.serverId
+      ? { serverId: info.serverId, label: info.hostname || info.serverId }
+      : null;
+    if (primary && info?.features?.connectedHosts !== true) {
+      releaseHosts = null;
+      applyDirectory({ self: primary, hosts: [] });
+      return;
+    }
+    setPrimaryHost(primary);
     const apply = (directory: HostDirectory) => {
       if (mySeq === attachSeq && activeOrigin === origin) applyDirectory(directory);
     };
