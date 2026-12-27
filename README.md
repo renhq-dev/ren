@@ -23,9 +23,9 @@
 
 - **Local daemon, no cloud account.** Everything runs on your machine (`127.0.0.1:6768`, state in `~/.local/state/ren/daemon`) with your existing CLI logins.
 - **30+ harnesses and multiple accounts.** Run Claude Code, Codex, OpenCode, Antigravity, Pi, Cursor, GitHub Copilot, Goose, and other ACP harnesses side by side, with isolated accounts per CLI and API key fallback when a subscription hits quota.
-- **Inline visuals, PR watches, and Peek.** Threads can render clean HTML and SVG charts or interactive mockups inline, watch GitHub pull requests quietly, and link related threads with clickable Peek cards.
+- **Inline visuals, PR watches, and Peek.** Threads can show HTML and SVG charts inline, open interactive mockups in a dialog, watch GitHub pull requests quietly, and link related threads with clickable Peek cards.
 - **Multi host sidebar.** Add extra Macs or Linux machines so threads, terminals, diffs, and usage quotas across your hosts live in one sidebar.
-- **Voice dictation.** Hold `⌥Space` on Mac or tap the mic on iPad and iPhone for real time Gemini Live dictation, with fallback to a local model on your host (460 MB, downloaded on first use).
+- **Voice dictation.** Press `⌥Space` on Mac or tap the mic on iPad and iPhone to toggle Gemini Live dictation, with fallback to a local model on your host (460 MB, downloaded on first use).
 - **Built for 120 FPS.** GPU composited springs, pane glides, streaming, and scrolling with full feature parity across Mac, iPad, iPhone, and any browser.
 
 ## Quick start
@@ -69,7 +69,7 @@ ren focuses on reading and steering threads rather than trying to be an IDE. A f
 - **No plugins UI.** Plugin contributions target surfaces ren doesn't have.
 - **No full todo checklists.** A harness's todo list only drives the active working status, since a full checklist repeats what the steps already show.
 - **Read only Git and PRs.** The Git dialog shows uncommitted changes, branch diffs, and commits without `Commit`, `Pull`, `Push`, `Merge`, or inline review comments. Those actions belong in the terminal, your forge, or with the thread itself.
-- **No file editor or `ren.json` scripts.** ren shows the files a thread changed rather than the whole tree, and integrated terminals handle long running commands in plain sight.
+- **No file editor or `ren.json` scripts.** Browse files in the right sidebar and preview them read-only. Use integrated terminals for long-running commands.
 - **No prompt outline rail.** Find in thread (`⌘F`) and the jump button cover long threads without a second column competing with the timeline.
 - **No realtime voice mode or OS notifications.** ren handles dictation into the composer and surfaces threads that finished or need input in the sidebar instead of sending badges or system alerts.
 

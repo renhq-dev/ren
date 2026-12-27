@@ -4,14 +4,14 @@ Web, PWA, and Tauri workspace for AI coding agents on macOS, iPadOS, and iOS. So
 
 ## Guides
 
-Open the relevant guide (harnesses may not auto-load nested ones):
+Open relevant guides explicitly.
 
-- [docs/FEATURE_MAP.json](docs/FEATURE_MAP.json): auto-generated DAG, routes, plugins/RPCs, Settings pages, shell commands, QA scenarios, contracts (`pnpm run feature-map`).
+- [docs/FEATURE_MAP.json](docs/FEATURE_MAP.json): generated DAG, routes, plugins/RPCs, Settings, shell commands, QA scenarios, contracts (`pnpm run feature-map`).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): processes, security/host boundaries, daemon protocol, state, rejected approaches.
 - [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md): UI rules, primitives catalog, `docs/design/` guides.
 - [docs/TERMINOLOGY.md](docs/TERMINOLOGY.md): UI glossary and copy rules.
 - [docs/TESTING.md](docs/TESTING.md): change-type checks matrix, WebKit QA, sandboxes, isolation rules.
-- [docs/RELEASING.md](docs/RELEASING.md): deploys, native builds, releases, daemon upgrades.
+- [Setup](docs/SETUP.md) and [docs/RELEASING.md](docs/RELEASING.md): services, deploys, native builds, upgrades.
 - [docs/UPSTREAM_WORKAROUNDS.md](docs/UPSTREAM_WORKAROUNDS.md): external workarounds and removal triggers.
 - [src-tauri/AGENTS.md](src-tauri/AGENTS.md): native shell, command ACL, Rust/iOS checks.
 - [packages/daemon/AGENTS.md](packages/daemon/AGENTS.md) & [packages/daemon/UPSTREAM.md](packages/daemon/UPSTREAM.md): daemon guide and Paseo deltas.
@@ -21,7 +21,7 @@ Open the relevant guide (harnesses may not auto-load nested ones):
 
 - **Host isolation:** never read or open another host's paths/IDs locally; set `data-host-id` on every new thread/workspace surface ([rules](docs/ARCHITECTURE.md#hosts-and-data-host-id)).
 - **Live servers:** `ren-app` (`pnpm run start`, `:5173`) is the daily app; `ren-dev` (`pnpm run dev`, `:5174`) is dev (main checkout). Never start a dev server on `:5173`.
-- **Live daemon:** `pnpm run up` runs on `127.0.0.1:6768` (`~/.local/state/ren/daemon`); `/ws` targets it unless `REN_DAEMON_URL` is set, so worktree servers reach live threads. Never install, bootstrap, boot out, or kickstart `dev.renhq.server` LaunchAgent from an agent turn — it serves the daily app and can restart your thread's daemon.
+- **Live daemon:** `pnpm run up` starts it on `127.0.0.1:6768` (`~/.local/state/ren/daemon`). Vite and `start` proxy `/ws` there unless `REN_DAEMON_URL` is set, including in worktrees. Never install, bootstrap, boot out, or kickstart `dev.renhq.server` LaunchAgent from an agent turn — it serves the daily app and can restart your thread's daemon.
 
 ## Code & Docs
 

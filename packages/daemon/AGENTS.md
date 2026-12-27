@@ -26,6 +26,6 @@ The goal is a small daemon with only what `ren`'s features need, that can still 
 Run these from the repository root. Paseo's own `npm run` instructions don't apply.
 
 - `pnpm run paseo` is the only way to bring in Paseo's changes. Run `pnpm run paseo check` before committing daemon changes.
-- `pnpm run build:daemon` builds and type-checks every package, and skips unchanged sources.
-- `pnpm run test:daemon [suite|--all]` runs core (`protocol`, `client`, `plugin`, `server`, `cli`) by default; add `providers`/`plugins` for harnesses, `e2e`, or `--all` on syncs/releases.
+- `pnpm run build:daemon` type-checks and builds protocol, client, plugin and server, bundles the CLI with esbuild, and reuses matching builds.
+- `pnpm run test:daemon [suite|--all]` defaults to `protocol client plugin server cli`. Other suites are `plugins providers e2e`. Run `--all` on syncs/releases.
 - To run one test file, use the scrubbed environment in [Porting Upstream Fixes](UPSTREAM.md#porting-upstream-fixes), step 4.

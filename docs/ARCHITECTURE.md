@@ -1,24 +1,22 @@
 # Architecture
 
-Contracts, boundaries, and decisions code can't explain. Registries: [FEATURE_MAP.json](FEATURE_MAP.json); limits/timings in source. See [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md), [TERMINOLOGY.md](TERMINOLOGY.md).
-
 ## Processes & Module Boundaries
 
 - **Daemon** (`packages/daemon/`, `:6768`): owns threads, terminals, worktrees, credentials.
 - **Edge server** (`server/`, `:5173`): serves web build, proxies `/ws`, handles `/api/*` + `/local-*` (restarts keep sessions/terminals alive); Vite dev (`:5174`) mounts same routes.
-- **Clients:** browser/PWA/Tauri load edge build (same-origin `/api/*`, `/local-*`, `/ws`).
-- **Boundaries** (`repoContracts.test.ts`, [FEATURE_MAP.json](FEATURE_MAP.json)): acyclic `src/lib/` + `src/components/` DAG. Edge routes: `src/lib/platform/edgeContract.ts` (`edgeClient.ts`, `server/localRoutes.ts`, `server/localMediaRoutes.ts`). Shared `SERVER_MODES`/`isLoopbackHost`: `src/lib/platform/devServer.ts`; Node host/origin/compression: `server/devServer.ts`. Single owners: globals (`wake.ts`, `clock.ts`, `media.ts`, `clipboard.ts`, `overlay.ts`, `inputGuards.ts`), `invokePluginRpc` (`daemonRpc.ts`).
+- Browser, PWA and Tauri clients use same-origin routes.
+- `repoContracts.test.ts` checks the [module DAG](FEATURE_MAP.json) for `src/lib/` and `src/components/`. Edge routes: `src/lib/platform/edgeContract.ts` (`edgeClient.ts`, `server/localRoutes.ts`, `server/localMediaRoutes.ts`). Shared `SERVER_MODES`/`isLoopbackHost`: `src/lib/platform/devServer.ts`; Node host/origin/compression: `server/devServer.ts`. Single owners: globals (`wake.ts`, `clock.ts`, `media.ts`, `clipboard.ts`, `overlay.ts`, `inputGuards.ts`), `invokePluginRpc` (`daemonRpc.ts`).
 
 ### What to restart
 
-- **Edge server:** Node loads `server/` + transitive `src/lib` once (keep `.ts` on shared files); restart `ren-app` (`pnpm run service:restart`) after edits.
+- **Edge server:** Node loads `server/` + transitive `src/lib` once (keep `.ts` on shared files). Restart the serving process after edits. `pnpm run service:restart` also restarts a running daemon.
 - **Daemon:** `pnpm run build:daemon`, restart in `Settings › Hosts`. `ren up` auto-restarts on version/`renBuild` mismatch with `--keep-terminals` ([Versioning](../packages/daemon/UPSTREAM.md#versioning)).
 
 ## Browser Support
 
 - **Floor:** Chrome/Edge 121+, Firefox 128+, Safari & iOS/iPadOS WKWebView 17+ (`macOS 14.0+`, `iOS 17.0+`); `vite.config.ts` sets `build.target` + `build.cssTarget` to match.
-- **Policy:** required interactions, a11y, and data integrity must work at floor. Add newer features progressively only when unsupported browsers stay functional; prefer small fallbacks over polyfills; track in [UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md) until removable.
-- **External guidance:** `GoogleChrome/modern-web-guidance` is on-demand reference only (never blocking CI).
+- Preserve interactions, accessibility and data at the floor. Prefer small fallbacks to polyfills and [track removal conditions](UPSTREAM_WORKAROUNDS.md).
+- `GoogleChrome/modern-web-guidance` is reference only.
 - **Arrays:** `.toSorted()`/`.toReversed()` on existing arrays; `.sort()`/`.reverse()` on fresh arrays.
 
 ## Security Boundaries
@@ -38,14 +36,14 @@ Contracts, boundaries, and decisions code can't explain. Registries: [FEATURE_MA
 
 Never read/open another host's paths or IDs locally.
 
-- Primary (`self`) IDs stay bare (`sidebar.json`, `localStorage`, URLs); remote IDs use `<hostId>:<id>` (`hostRef.ts`). Cross-host parents: `ren.parent-server-id`, `ren.parent-agent-id`.
-- Peer sidebar tools delegate to primary over `ConnectedHosts` (offline writes replay, last 256).
+- Primary (`self`) IDs stay bare (`sidebar.json`, `localStorage`, URLs); remote IDs use `<hostId>:<id>` (`hostRef.ts`). Cross-host parents use `ren.parent-server-id` and `ren.parent-agent-id`. Rebase Markdown thread links for remote sends and back for draft restoration and recall (`rebaseThreadLinksForHost`).
+- Sidebar delegation is per peer, independent of routing. Attached peers replay up to 256 offline writes and keep detach local.
 - `getClientForThread`/`getClientForHost` return `null` offline — never fall back to primary.
 - Remote Git/previews/images/visuals use that host's client; `/local-*`, `/api/open-local`, `Reveal in Finder`, `Open in default app` are local-only.
 - Ancestor `data-host-id` sets provenance (`contentHostId`): `"<hostId>"` remote; `""` primary; absent = unresolved (not local — previews use composer host, local actions hidden). Set on all thread/workspace surfaces (`GitDialog`, `TerminalDialog`, `ThreadPeekDialog` + subagent peeks, `FilePreviewDialog`, `VisualDialog`, `RightSidebar`, sender links, `/?design` specimens), `""` locally.
 - `RightSidebarPanel` reads `remote` from `locationGit.remote()` so `Reveal in Finder` hides after host leaves. Moving drafts across hosts drops uploads.
 
-- **Visuals:** Untrusted model HTML. No timeline iframes. Static visuals rebuild node-by-node from allowlist in Shadow DOM (`visualShadow.ts`, `visualCss.ts`): no `innerHTML`, scripts, `on*`; base64 `data:image` only; links `http(s):`/`mailto:`/`#`; `url()` `#id`/`data:image` only. Scripts, `on*`, `<canvas>`, `ren-visual-mode` mark interactive visuals (`VisualDialog` only; `render_visual` rejects `mode: "static"`). `VisualDialog` holds sole visual iframe (`sandbox="allow-scripts"`, never `allow-same-origin`). Inline via `srcdoc` only in standards mode, CSP `<meta>` first in `<head>`, one bridge token, no `<base>`/`refresh`/relative links; else `/local-visual` with header CSP.
+- **Visuals:** Treat model HTML as untrusted. No timeline iframes. Static visuals rebuild node-by-node from allowlist in Shadow DOM (`visualShadow.ts`, `visualCss.ts`, `visualCssPolicy.ts`): no `innerHTML`, scripts, `on*`; base64 `data:image` only; links `http(s):`/`mailto:`/`#`; `url()` `#id`/`data:image` only. Executable scripts, `on*`, canvas, interactive SVG animations or an interactive mode marker identify interactive visuals (`VisualDialog` only; `render_visual` rejects `mode: "static"`). `VisualDialog` holds sole visual iframe (`sandbox="allow-scripts"`, never `allow-same-origin`). Inline via `srcdoc` only in standards mode, CSP `<meta>` first in `<head>`, one bridge token, no `<base>`/`refresh`/relative links. Only local files can fall back to `/local-visual` with header CSP.
 
 - **Native shell:** treats edge pages as remote content ([src-tauri/AGENTS.md](../src-tauri/AGENTS.md): `ServerPin`, ACL, `caller_allowed`).
 
@@ -64,14 +62,14 @@ Never read/open another host's paths or IDs locally.
 
 - Hide host chrome w/o peers. `getHostContext` returns fresh object per change — memoize `client`/`connected` in Settings effects.
 - `peerEpoch` ticks on join/leave; `epochForHost` scopes to remote hosts. `connectedChannels` for calls, `listedChannels` for rows (lists after threads + locations load, holds `PEER_GRACE_MS` on drop).
-- Await remote subagents via `Promise.allSettled`. `General`/`Hosts`/`Instructions` target primary only. New-terminal host picker: `radiogroup` (no nested popover). Usage deduplicates vs. primary by report ID + account label; only local reports match `providerId`.
+- Await remote subagents via `Promise.allSettled`. `General`/`Hosts`/`Instructions` target primary only. New-terminal host picker: `radiogroup` (no nested popover). Usage streams peer reports. Within a harness, a matching report ID suffix or non-default account label suppresses duplicates, primary first. Only local reports match `providerId`.
 
 ## State
 
 - **Synced state/config:** Primary owns folders/pins/unreads/sort/usage prefs; each daemon stores its own checkout + profile/harness defaults in `<stateDir>/sidebar.json` (daemon-only writes, `rev` replay). Only primary caches state/collapse in `localStorage`. `/api/daemon` advertises address + `serverMode`. Alternate accounts use `extends` (`resolveHarnessIdentity`). Primary daemon owns Antigravity/Claude API keys. Built-in skills write `~/.agents`, `~/.claude`, `~/.gemini`, prompting before overwriting user edits.
 - **Shortcuts:** `resolveShortcut` matches logical `e.key` for `mod`, `e.code` for Option (`isModKey`: `⌘` w/o `⌃` Apple; `Ctrl` w/o `Meta` else). Ignores IME (`isImeKeyEvent`, `keyCode === 229`), editable targets (unmodified/Alt nav), modals, live terminals (except terminal/exit). While holding, blocks thread actions (`stopTurn`, `archiveThread`, `findInThread`, `toggleDictation`), keeps layout/nav, defers `focusComposer` to `afterSwitch`.
 - **Overlays/backdrop:** `bindOverlay` evicts transient popovers, keeping `persistent` ones (`TimelineSearchBar`). `registerDialogBackdrop` (`dialogBackdrop.ts`) owns shared backdrop + phone `registerSheetThemeColor`; stacked dialogs (`depth >= 2`) paint scrims; `ImageLightbox` owns its backdrop.
-- **Drafts:** Passive fallback preserves focus (active parent first). `+`, `⌘N`, folder `+`, Fork and `openLocation` focus input. Draft dot + folder chip, no sidebar row. Cross-host browsing only previews. Explicit context wins, then primary’s session pin (`defaultProjectId`: `projectId` or `hostId:projectId`), else sole primary project or unset. Offline pins persist.
+- **Drafts:** Passive fallback preserves focus (active parent first). `+`, `⌘N`, folder `+`, Fork and `openLocation` focus input. Draft dot + folder chip, no sidebar row. Cross-host browsing only previews. Explicit context wins, then the primary’s default project (`defaultProjectId`, host-qualified for peers), then the sole project on the selected host. Offline defaults persist.
 - **Stage switch** (`createStageSwitch`): target vs. presented thread. Sidebar/URL/focus/loading follow target at once; stage + right sidebar commit together on timeline load (`<= 150 ms` wait for visible right sidebar; slow timeline commits loading first; drafts/launches/boot/unreachable hosts commit at once). Read per-thread state by presented ID, target-only stores via `createHeld`. While holding, composer/thread shortcuts/right sidebar don't act (never `inert` composer). Leaving draft mounts timeline offstage (`visibility: hidden`) to measure rows.
 
 ## Native Daemon Features
@@ -84,7 +82,9 @@ In-process plugins in `packages/daemon/packages/server/src/server/ren/` (IDs/RPC
 
 - **Dictation:** `Off` = `host` in `voice.json` + `features.dictation.enabled: false`; save patches daemon before `voice.json`; patch `features.dictation` (top-level `speech` ignored). Gemini Live quota exhaustion replays audio once to host dictation; 460 MB local model downloads on demand (fails asking to retry until ready).
 
-- **Bundle:** `@ren/client` checks envelopes/defaults only (no Zod in browser); `scripts/check-bundle.mjs` fails at 3 MB. Lazy-load dialog bodies in `LazyBoundary` (pass fallback `header` if body owns it), keep `Dialog` shell in main chunk, mount `ImageLightboxView` closed then pass image, and keep `@xterm/*` behind `loadTerminalRenderer` and `@tauri-apps/api` out of main chunk (`platform.ts` reads `window.__TAURI_INTERNALS__`). Open clients never auto-reload on deploy (offer `Reload`, or native update if `minNativeApi` exceeds shell).
+## Bundle
+
+`@ren/client` checks envelopes/defaults only (no Zod in browser); `scripts/check-bundle.mjs` caps initial static JS below 3 MB. Lazy-load dialog bodies in `LazyBoundary` (pass fallback `header` if body owns it), keep `Dialog` shell in main chunk, mount `ImageLightboxView` closed then pass image, and keep `@xterm/*` behind `loadTerminalRenderer` and `@tauri-apps/api` out of main chunk (`platform.ts` reads `window.__TAURI_INTERNALS__`). See [deploys](RELEASING.md#deploy-web-updates) for reload behavior.
 
 ## Localization
 
@@ -100,7 +100,7 @@ In-process plugins in `packages/daemon/packages/server/src/server/ren/` (IDs/RPC
 
 ## Scrolling and Motion
 
-- **Timeline scroll** (`scrollAnchor.ts`): `follow`/`reading`, native momentum, `overflow-anchor: auto`, WebKit `holdReadingAnchor` around `fetchTail()` + turn-settle.
+- **Timeline scroll** (`scrollAnchor.ts`): `follow`/`reading`, native momentum, `overflow-anchor: auto` only while reading, WebKit `holdReadingAnchor` around `fetchTail()` + turn-settle.
 - **Pane glides** (`paneGlide.ts`): transform-only + counter-translated `overflow: clip` (WebKit runs `clip-path` on main thread); `--bar-inset` persists between glides.
 - **Springs:** WAAPI `animateSpring` with WebKit sampled keyframes ([why](UPSTREAM_WORKAROUNDS.md#sampled-keyframes-instead-of-linear-springs)).
 - **Terminal resize:** locks xterm width during rail glide (one `fit()` + PTY resize). Compositor rules: `src/styles/cssInvariants.test.ts`.

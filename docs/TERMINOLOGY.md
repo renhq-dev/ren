@@ -65,7 +65,7 @@ Code names follow the UI terms. SDK fields, RPC names, and stored or wire keys (
 
 ### Thread statuses
 
-`THREAD_STATUS_LABELS` maps the six thread statuses 1:1 from code to UI:
+`THREAD_STATUS_KEYS` in `src/lib/daemon/threads.ts` maps each status to a translation key. The English labels are listed below.
 
 - `needs_input` → **needs input** (waiting for a prompt or permission reply)
 - `failed` → **failed** (last turn ended in an error)

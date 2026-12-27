@@ -30,7 +30,7 @@ In a worktree, share one [build cache](../src-tauri/AGENTS.md#verification) betw
 pnpm run deploy
 ```
 
-Run from a clean checkout at `origin/main`. `deploy` runs `build:daemon` (rewrites `packages/daemon/packages/*/dist` only when vendored sources changed), builds into a temporary directory, runs `scripts/check-bundle.mjs` (fails if `dist/assets/index-*.js` reaches `3 MB`; warns above `2 MB`), and publishes to `~/.local/state/ren/app`: hashed assets first (superseded assets kept 24 h), then `index.html`, then `manifest.json`. Open clients never auto-reload; they offer `Update ready` with `Reload` (or prompt for a native update when `minNativeApi` exceeds the shell).
+Run from a clean checkout at `origin/main`. `deploy` runs `build:daemon` (reuses builds keyed by the daemon tree, lockfile, and build script), builds into a temporary directory, runs `scripts/check-bundle.mjs` (warns above `2 MB` and fails at `3 MB` across the [initial JavaScript graph](ARCHITECTURE.md#bundle), including module preloads and static imports), and publishes to `~/.local/state/ren/app`: hashed assets first (superseded assets kept 24 h), then `index.html`, then `manifest.json`. Open clients never auto-reload; they offer `Update ready` with `Reload` (or prompt for a native update when `minNativeApi` exceeds the shell).
 
 A deploy restarts nothing. [What to restart](ARCHITECTURE.md#what-to-restart) covers changes to server modules and the daemon.
 
@@ -40,10 +40,10 @@ Pushing a `v*` tag matching `package.json`'s `version` triggers `.github/workflo
 
 - **`check` & `a11y`:** run on `ubuntu-latest`; `check` matches the tag to `package.json` and runs `pnpm run verify`, `pnpm run test`, and `pnpm run test:scripts`, while `a11y` runs `pnpm run a11y -- --built` sharded across 4 runners in parallel.
 - **`macos-release`:** waits for `check` and `a11y`, runs macOS-specific LaunchAgent plist checks (`server/service.test.ts`), extracts the matching section from `CHANGELOG.md` (`scripts/release-notes.mjs`), builds Apple silicon `ren.app`, signs and notarizes it, and publishes a GitHub release with those notes, `.dmg`, signed `.app.tar.gz`, and `latest.json`. Installed Mac apps fetch `releases/latest/download/latest.json` without credentials, so auto-updates work only while the repo (or mirror) is public.
-- **`ios-testflight`:** builds a signed IPA with build number `GITHUB_RUN_NUMBER` and uploads it to TestFlight.
+- **`ios-testflight`:** waits for `macos-release`, builds a signed IPA with build number `GITHUB_RUN_NUMBER` and uploads it to TestFlight.
 - **`ios-testflight-distribute`:** runs on `ubuntu-latest` after `ios-testflight` on tagged releases, waits for App Store Connect to mark the uploaded build `VALID`, attaches it to the `Public Beta` external group, and submits it for Beta App Review (`scripts/asc-build.mjs distribute`).
-- **`npm-publish`:** runs `pnpm run build` and `node scripts/pack.mjs`, installs both tarballs into a scratch prefix and boots their daemon, then publishes `@renhq/daemon` and `renhq` with `--provenance` through npm Trusted Publishing (OIDC, no token), skipping a version npm already has.
-- **`homebrew-tap`:** hashes the release's `ren_<version>_aarch64.dmg`, renders [packaging/homebrew/ren.rb](../packaging/homebrew/ren.rb) into `Casks/ren.rb` in `renhq-dev/homebrew-tap`, and pushes it.
+- **`npm-publish`:** waits for `macos-release`, runs `pnpm run build` and `node scripts/pack.mjs`, installs both tarballs into a scratch prefix and boots their daemon, then publishes `@renhq/daemon` and `renhq` with `--provenance` through npm Trusted Publishing (OIDC, no token), skipping a version npm already has.
+- **`homebrew-tap`:** waits for `macos-release`, hashes the release's `ren_<version>_aarch64.dmg`, renders [packaging/homebrew/ren.rb](../packaging/homebrew/ren.rb) into `Casks/ren.rb` in `renhq-dev/homebrew-tap`, and pushes it.
 
 Run `workflow_dispatch` from the Actions tab for a dry run (builds workflow artifacts and runs `npm publish --dry-run`; skips the tap); tick `upload_testflight` to also upload that untagged iOS build.
 
@@ -98,7 +98,7 @@ REN_ASC_APP_ID=1234567890
    - Run `pnpm run i18n:whats-new:check` to confirm exact version, structure, and digest parity across enabled locales.
 3. **Native API gate (rare):** only if the web build [needs a new native command](../src-tauri/AGENTS.md#adding-a-command) without a web fallback, bump `APP_NATIVE_API` and `MIN_NATIVE_API` together, and deploy that web build only after the new native apps ship.
 4. **Verify locally:** run `pnpm run check && pnpm run build`, the [native checks](../src-tauri/AGENTS.md#verification), and `node scripts/pack.mjs --out /tmp/ren-pack` (spot-checking the packed `@renhq/daemon` and `renhq` tarballs).
-5. **Commit and push `main`:** use a conventional commit (`chore(release): prepare vX.Y.Z`) and wait for `Check`, `Daemon` (when triggered), and `Rust` CI on `main` to pass (check `gh run list --branch main --workflow rust.yml --limit 3` explicitly since `gh run list --limit 5` can be filled by `Check`; GitHub `xcode-27` capacity queues can delay `macos-release` and `ios-testflight`).
+5. **Commit and push `main`:** use a conventional commit (`chore(release): prepare vX.Y.Z`) and wait for [the triggered workflows](TESTING.md#continuous-integration) on `main` to pass (check `gh run list --branch main --workflow rust.yml --limit 3` explicitly since `gh run list --limit 5` can be filled by `Check`; GitHub `xcode-27` capacity queues can delay `macos-release` and `ios-testflight`).
 6. **Tag and push** once [approved](../AGENTS.md#shipping):
    ```sh
    git tag -a vX.Y.Z -m "ren vX.Y.Z"
@@ -113,9 +113,9 @@ REN_ASC_APP_ID=1234567890
 
 ## npm Packages and Homebrew
 
-`node scripts/pack.mjs [--out <dir>]` (after `pnpm run build`) stages and packs two lockstep packages into `.release/`, both at the root `package.json` version and `engines.node >=22.18.0`:
+`node scripts/pack.mjs [--out <dir>] [--dist <dir>]` (after `pnpm run build`) stages and packs two lockstep packages into `.release/`, both at the root `package.json` version and `engines.node >=22.18.0`:
 
-- **`@renhq/daemon`** (`ren-daemon`) bundles `@ren/{cli,server,client,protocol,plugin}` (each package's `files` plus `server/dist/.ren-build`), pnpm-patched dependencies such as `@opencode-ai/sdk`, an esbuild bundle of `@opencode/client`'s Promise entrypoints (without `effect`), and `@anthropic-ai/claude-agent-sdk`'s JavaScript (without its ~353 MB platform binaries; see [docs/UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md)) as `bundleDependencies`. Their manifests lose every dependency and peer so npm never tries to install `@ren/*`; third-party and native dependencies (`node-pty`, `sherpa-onnx-node`, `esbuild`) are hoisted to `@renhq/daemon`, and a conflicting pin is nested under its owner.
+- **`@renhq/daemon`** (`ren-daemon`) bundles `@ren/{cli,server,client,protocol,plugin}` (each package's `files` plus `server/dist/.ren-build`), pnpm-patched dependencies such as `@opencode-ai/sdk`, an esbuild bundle of `@opencode/client`'s Promise entrypoints (without `effect`), and `@anthropic-ai/claude-agent-sdk`'s JavaScript (without its platform binaries; see [docs/UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md)) as `bundleDependencies`. The packer strips internal dependencies and peers, hoists external dependencies such as `node-pty` and `esbuild` to `@renhq/daemon`, and nests conflicting leaf pins under their owners.
 - **`renhq`** (`ren`) ships the web `dist/` and `bin/ren.mjs`, `server/cli.ts` compiled by esbuild for `node22` (Node won't strip types inside `node_modules`), and pins `@renhq/daemon` exactly.
 
 npm 12 skips install scripts for global installs; neither package needs them (`node-pty` loads its prebuilt `spawn-helper`). `ren up` copies `dist/` into `<stateDir>/app` like `deploy`; the LaunchAgent runs `node <global>/renhq/bin/ren.mjs up`, which survives `npm i -g renhq@latest`.
@@ -132,9 +132,9 @@ One-time npm and Homebrew bootstrap (for a fresh org or fork):
 
 1. Read Paseo's release notes for protocol, RPC, and feature-flag changes.
 2. Check every **Removable when** in [docs/UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md) and every **Drop when** in `UPSTREAM.md`. Delete what no longer applies, with its guard and entry.
-3. Bring in the changes with `pnpm run paseo`, following [Porting Upstream Fixes](../packages/daemon/UPSTREAM.md#porting-upstream-fixes), and move every vendored `version` and `@ren/*` pin to the new baseline together. Then run `pnpm install && pnpm run build:daemon && pnpm run test:daemon`.
+3. Bring in the changes with `pnpm run paseo`, following [Porting Upstream Fixes](../packages/daemon/UPSTREAM.md#porting-upstream-fixes), and move every vendored `version` and `@ren/*` pin to the new baseline together. Then run `pnpm install && pnpm run build:daemon && pnpm run test:daemon --all`.
 4. Port changes to the Paseo app's `ACP_PROVIDER_CATALOG` and `ACP_PROVIDER_ICON_SVGS` into `packages/daemon/packages/protocol/src/acp-catalog.ts` (`acp-catalog.test.ts` pins the count).
-5. Run `pnpm run check && pnpm run build`. If `check-bundle` fails at `3 MB`, restore the `browser` fields in `packages/daemon/packages/client/package.json`.
+5. Run `pnpm run check && pnpm run build`. If the bundle check fails, inspect the initial static imports for eager locale or release-note chunks and keep Zod and schema imports out of the browser entry graph. The client uses the lean codec on all targets.
 6. Grep `node_modules/@ren/client/dist/*.d.ts` for changed RPC types and update `src/lib/daemon/daemon.ts`.
 7. Smoke-test on a scratch daemon (`ren-daemon daemon run --home <dir>`).
 8. Deploy, then run `pnpm run up` (or `ren up`) to upgrade the running daemon with `--keep-terminals`.

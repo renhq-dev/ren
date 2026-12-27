@@ -4,7 +4,7 @@ Thanks for helping improve `ren`. This guide covers setup, checks, and what a go
 
 ## Prerequisites
 
-- **Node 22.18+** (CI runs Node 26) and **pnpm 12**.
+- **Node 22.18+** (CI defaults to Node 26 and tests packaging on Node 22) and **pnpm 12**.
 - **At least one supported AI coding CLI** installed and signed in (like Claude Code, Codex, or OpenCode) to run threads locally.
 - **Rust and Xcode** only for native changes under `src-tauri/`. Install [Rust](https://rustup.rs) and Xcode Command Line Tools (`xcode-select --install`).
 
@@ -37,9 +37,9 @@ Run the full suite from the repository root:
 pnpm run check && pnpm run build
 ```
 
-`check` runs typecheck, lint (oxfmt, oxlint, stylelint, CSS Module checks, and knip), unit tests, and accessibility checks. Run `pnpm run fmt` to format files outside `packages/daemon/`. `build` produces the production bundle and enforces the bundle size budget.
+`check` runs typecheck, lint (oxfmt, oxlint, stylelint, CSS Module checks, and knip), unit tests, and accessibility checks. Use `pnpm run fmt` for the app, server, scripts, packaging, and ren-owned daemon code. `build` produces the production bundle and enforces the bundle size budget.
 
-- **Daemon changes** (`packages/daemon/`): also run `pnpm run test:daemon`, or `pnpm run test:daemon <package>` for one package.
+- **Daemon changes** (`packages/daemon/`): run `pnpm run paseo check` and the [relevant daemon suites](docs/TESTING.md#continuous-integration). Use `pnpm run test:daemon --all` for upstream syncs and releases.
 - **Native changes** (`src-tauri/`): also run the [native checks](src-tauri/AGENTS.md#verification).
 
 - **UI, CSS, layout, scroll, or motion changes:** check them in headless WebKit with `pnpm run qa:webkit` per [docs/TESTING.md](docs/TESTING.md), and attach screenshots to the pull request.

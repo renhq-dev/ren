@@ -6,22 +6,34 @@ Run `pnpm run build:daemon` after `pnpm install`. Iterate with `pnpm vitest run 
 
 | Change type | Required checks |
 | --- | --- |
-| Docs only (`AGENTS.md`, `docs/`) | `pnpm vitest run src/test/contracts/docsBudget.test.ts src/test/contracts/terminology.test.ts src/test/contracts/copy.test.ts` |
+| Guides and generated docs | `pnpm vitest run src/test/contracts/docsBudget.test.ts src/test/contracts/terminology.test.ts src/test/contracts/copy.test.ts` |
 | Logic, state, protocol, or server | `pnpm run verify`, `pnpm vitest related --run <changed files>`, `pnpm vitest run src/test/contracts/` |
 | UI, CSS, layout, scroll, or motion | Above + `pnpm run qa:webkit` (reuse `--built`, inspect PNGs; run matching `--scenario`) |
-| Tokens, `src/styles/`, `src/components/ui/`, or `design/` | Above + `pnpm run a11y -- --built` |
+| Tokens, `src/styles/`, `src/components/ui/`, or `src/components/design/` | Above + `pnpm run a11y -- --built` |
 | Heavy scripts (`scripts/paseo/`, `scripts/sandbox/`, `scripts/pack.mjs`, `scripts/deploy-ios.sh`) | `pnpm run verify` + `pnpm run test:scripts` |
-| Daemon (`packages/daemon/`) | `pnpm run build:daemon`, `pnpm run test:daemon [suite|--all]`, `pnpm run paseo check` |
-| Native shell (`src-tauri/`) | Native Cargo/Clippy/Simulator checks in [src-tauri/AGENTS.md](../src-tauri/AGENTS.md#verification) |
+| Daemon code (`packages/daemon/`) | `pnpm run build:daemon`, `pnpm run test:daemon [suite|--all]`, `pnpm run paseo check` |
+| Native shell code (`src-tauri/`) | Native Cargo/Clippy/Simulator checks in [src-tauri/AGENTS.md](../src-tauri/AGENTS.md#verification) |
 | Shared core / plumbing (`src/lib/daemon/`, global stores, `src/test/`, `vitest.config.ts`, `package.json`, `packages/daemon/`) or release | Full `pnpm run test` (or `pnpm run check`) once per change |
 
-If a change alters canonical registries tracked by [FEATURE_MAP.json](FEATURE_MAP.json), run `pnpm run feature-map` so `src/test/contracts/repoContracts.test.ts` stays green.
+If a change alters canonical registries tracked by [FEATURE_MAP.json](FEATURE_MAP.json), run `pnpm run feature-map` and verify the result with `pnpm vitest run src/test/contracts/repoContracts.test.ts`.
+
+## Continuous integration
+
+For pull requests and pushes to `main`, see the workflow definitions for paths and job names.
+
+- [Check](../.github/workflows/check.yml) validates PR titles or pushed commits. The `check` job runs `pnpm run verify`, `pnpm run test`, `pnpm run test:scripts`, and `pnpm run paseo check --offline`. The `a11y` matrix splits gallery scans across four runners (`pnpm run a11y -- --built --shard 1/4 --concurrency 1` for the first). The `pack` job builds and smoke-tests both tarballs on Node 22.
+- [Daemon](../.github/workflows/daemon.yml) covers daemon sources, dependency inputs, and selected scripts and CI files. It excludes the two daemon guides. Its core job runs `protocol client plugin plugins cli`. The `providers` suite runs separately, and `server` and `e2e` each run in two shards. Reproduce one with `pnpm run test:daemon server --shard 1/2`.
+- [Rust](../.github/workflows/rust.yml) runs the [native checks](../src-tauri/AGENTS.md#verification) for changes under `src-tauri/` excluding Markdown, or changes to the workflow itself.
+
+Locally, `pnpm run verify` builds the daemon first, then runs static checks and the production web build with its bundle check. Static checks include separate type checks for ren-owned daemon sources and tests, and Knip checks the ren modules in the client, protocol, and server. `pnpm run check` runs static checks, the node and dom tests, and accessibility scans. Heavy script tests and daemon suites have separate commands.
+
+`pnpm run test:daemon` defaults to `protocol client plugin server cli`. Pass one or more suite names, or use `--all` for syncs and releases. `--shard` requires a single suite.
 
 ## Primary: Headless WebKit (`pnpm run qa:webkit`)
 
 **Headless WebKit** is the primary UI QA engine because `ren` runs on WebKit (`WKWebView` and Safari PWA). Keep Chrome DevTools MCP for DevTools traces and interactive debugging, and `pnpm run a11y` (Playwright with installed Chrome, or `CHROME_PATH`) for axe checks. Do not build custom CDP drivers.
 
-`qa:webkit` uses `playwright-core` with the cached macOS WebKit binary in `~/Library/Caches/ms-playwright/` and steals no macOS focus. It fails non-zero on `pageerror`, `console.error`, failed or `>= 400` same-origin requests, or (`--axe`) `serious`/`critical` axe violations, printing a JSON summary with screenshot paths.
+`qa:webkit` uses `playwright-core` with the cached macOS WebKit binary in `~/Library/Caches/ms-playwright/` and steals no macOS focus. It prints a JSON summary with screenshot paths and fails on page or console errors, same-origin request failures or HTTP errors, CSP violations, and unexpected locale or release-note chunks at boot. It filters canceled requests, known WebKit video placard noise, and expected socket errors in `daemon-down`. Use `--axe` to fail on serious or critical violations and `--max-cls <number>` to bound observed layout shifts.
 
 ```sh
 pnpm run qa:webkit -- --preset default --viewports desktop,ipad,phone --axe --out /tmp/ren-qa
@@ -30,10 +42,11 @@ pnpm run qa:webkit -- --scenario multi-host-provenance --built --axe --out /tmp/
 pnpm run qa:webkit -- --url 'http://127.0.0.1:5181/?design' --out /tmp/ren-qa --viewports desktop,ipad,phone --axe
 ```
 
-- **Flags:** `--url <http/https>`, `--preset <name>`, or `--scenario <name>` (`--scenario` auto-selects its preset unless `--preset` overrides it, rejects `--url` and `--script`, and prints descriptions on `--scenario list`), `--thread <alias>` / `--path <suffix>` / `--entry <name>` / `--built` / `--state` / `--tailscale` / `--server-mode` (with `--preset` or `--scenario`), `--out <dir>`, `--viewports <list>` (default `desktop,phone`), `--axe`, `--wait-ms <ms>` (default `400`), `--script <path>`, `--full-page`.
-- **Named scenarios (`scripts/qa-scenarios/`):** `multi-host-provenance` (`multi-host`), `host-settings-isolation` (`multi-host`), `sidebar-and-keyboard-flow` (`default`), `timeline-scroll-and-stream` (`live`), `composer-draft-mention-queue` (`live`), and `offline-reconnect-recovery` (`default`). Run `--scenario list` for full descriptions.
+- **Flags:** `--url <http/https>`, `--preset <name>`, or `--scenario <name>` select the target. A scenario supplies its preset unless overridden and excludes `--url` and `--script`. With a preset or scenario you can pass `--built`, `--state`, `--tailscale`, `--server-mode` and at most one of `--thread <alias>`, `--path <suffix>`, or `--entry <name>`.
+- **Capture options** include `--lang <locale>` (`en-XA` requires dev), `--out <dir>`, `--viewports <list>` (default `desktop,phone`), `--wait-ms <ms>` (default `400`), and `--full-page`.
+- **Named scenarios (`scripts/qa-scenarios/`):** `multi-host-provenance` (`multi-host`), `host-settings-isolation` (`multi-host`), `sidebar-and-keyboard-flow` (`default`), `timeline-scroll-and-stream` (`live`), `composer-draft-mention-queue` (`live`), `offline-reconnect-recovery` (`default`), and `dom-leak-cycle` (`default`, repeated thread switches and dialog cycles). Run `--scenario list` for full descriptions.
 - **Single-session captures:** After `pnpm run verify` (or `pnpm run build`), pass `--built` and capture all needed viewports and states in one `qa:webkit --built --script ...` or `qa:sandbox --built` session instead of restarting Vite or the sandbox per screenshot.
-- **Hook (`--script`):** ESM module exporting a default or `run` async function receiving `{ page, viewport, name, sandbox }` (`sandbox` holds the seeded manifest under `--preset`) to drive real interactions before `--axe` and capture.
+- **Hook (`--script`):** ESM module exporting a default or `run` async function receiving `{ page, context, viewport, name, sandbox, outDir, targetUrl, bootRequests }` (`sandbox` holds the seeded manifest under `--preset`) to drive real interactions before `--axe` and capture.
 - Inspect the generated 2×/3× PNGs before reporting UI changes done.
 - Headless WebKit skips `backdrop-filter`, so glass renders unblurred. Judge glass legibility in desktop Chrome or the real app.
 
@@ -49,11 +62,11 @@ Use seeded presets for daemon-backed UI QA instead of relying on `:6768`. Each p
 | `live` | Active streaming turn, live approvable permission prompt, running subagent/bg work, queued follow-up, error banner |
 | `multi-host` | Primary + online peer (`buildbox`) + offline peer (`staging-gpu`) — host switchers, remote visuals/Git, `[data-host-id]` |
 
-Run `pnpm run qa:sandbox -- --preset <name> [--built] [--state <s>] [--tailscale <s>] [--server-mode <m>] [--port <n>] [--json]` for persistent DevTools traces or manual interactive checks (prints JSON manifest; `Ctrl+C` cleans up). Vite allows one dev server per checkout, so run Vite-backed sandboxes one at a time.
+Run `pnpm run qa:sandbox -- --preset <name> [--built] [--state <s>] [--tailscale <s>] [--server-mode <m>] [--host <host>] [--port <n>] [--json]` for persistent DevTools traces or manual interactive checks (prints JSON manifest; `Ctrl+C` cleans up). Vite allows one dev server per checkout, so run Vite-backed sandboxes one at a time.
 
 - **`--state`** (`empty` only): `no-cli` (default), `cli-off` (harnesses installed but turned off), `no-project` (harness, 0 projects), `ready` (harness + project, 0 threads), `daemon-down` (web server up, daemon unreachable).
 - **`--tailscale`**: `missing` (default), `stopped`, `no-https`, `ready`, `active`. `tailscale serve --bg --https=<port> …` and `… off` change the stub's state. In `no-https`, enabling exits `0` and serves nothing, so read the serve status back. The real CLI can also block there until HTTPS is enabled.
-- **`--server-mode`**: `terminal` or `service` (LaunchAgent installed and loaded). Without it, Vite reports `dev`.
+- **`--server-mode`**: `terminal` or `service` (LaunchAgent installed and loaded). Without it, Vite reports `dev` and `--built` reports `terminal`.
 - **`--entry`** (`qa:webkit`, Vite only): `ios-setup`, `ios-setup-failed` (host probe fails), `macos-setup` (local server fails to start).
 - Host commands must run through `TAILSCALE_BIN` and `LAUNCHCTL_BIN`, which the sandbox points at its stubs. An absolute path or an app-bundle fallback would reach the real tools.
 
@@ -91,6 +104,7 @@ Use Chrome DevTools MCP only for DevTools performance traces (idle `requestAnima
 
 ## Vitest
 
+- Seeded fuzz cases run with the usual Vitest projects. For a failure from `runSeeded` in `src/test/prng.ts`, rerun the reported file and test with `pnpm vitest run <file> -t "<test name>"` using the same seed. Native fuzz cases run under `cargo test`.
 - Build threads, projects, locations, and models with `src/test/builders.ts`, and stub browser APIs with `src/test/domStubs.ts`.
 - The `node` project swaps `solid-js` for its production client build, because Node would load the server build, where effects never run. That build drops Solid's development warnings, so a test that asserts on one mocks `solid-js` with `solid-js/dist/dev.js`.
 - `dom` files load every `src/` module that source code imports with `import()` before their tests (`src/test/lazyImports.ts`); never preload lazy views per file. After releasing a gated `vi.mock` factory, `await import()` it before waiting on the UI.
