@@ -15,7 +15,7 @@ import { TopBarPopover } from "./TopBarPopover";
 import { RightSidebarContent } from "../rightSidebar/RightSidebarPanel";
 import styles from "./RightSidebarButton.module.css";
 
-interface RightSidebarButtonProps {
+export interface RightSidebarButtonProps {
   layout: ShellLayout;
   thread: RenAgent | null;
   rightSidebar: RightSidebarState;

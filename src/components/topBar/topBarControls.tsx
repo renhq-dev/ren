@@ -11,6 +11,26 @@ import { Button } from "../ui/Button";
 import { IconBadge } from "../ui/IconBadge";
 import { UpdateGlyph } from "../ui/StateGlyph";
 import { TerminalGlyph } from "../ui/TerminalGlyph";
+import type { RightSidebarButtonProps } from "./RightSidebarButton";
+
+export interface TopBarControlProps extends Omit<RightSidebarButtonProps, "docked" | "onToggle"> {
+  navigation: ThreadNavigation;
+  newThreadOpen: boolean;
+  hasDraft?: boolean;
+  hasRightSidebarContent: boolean;
+  harnessBlocked?: boolean;
+  hasTerminals: boolean;
+  updateDot?: "accent" | "warn" | null;
+  onOpenTerminals: (returnFocusEl: HTMLElement, byKeyboard?: boolean) => void;
+}
+
+export function createDesktopRightSidebarAvailability(props: TopBarControlProps) {
+  return createMemo(
+    () =>
+      props.hasRightSidebarContent ||
+      (props.layout.rightSidebarDockable() && props.newThreadOpen && !props.harnessBlocked),
+  );
+}
 
 export function NewThreadGlyph(props: { active: boolean }) {
   return (

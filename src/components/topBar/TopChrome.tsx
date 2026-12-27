@@ -1,47 +1,19 @@
 import { createEffect, createMemo, untrack, type JSX } from "solid-js";
-import type { RenAgent } from "@ren/client";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import type { ChromeSide } from "../../lib/shell/paneGlide";
-import type { ShellLayout } from "../../lib/shell/shellLayout";
-import type { SidebarNode } from "../../lib/sidebar/sidebar";
-import type { RightSidebarState } from "../../lib/threads/stageDetails";
-import type { GitTab } from "../../lib/git/locationDiff";
-import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
 import {
+  createDesktopRightSidebarAvailability,
   LeftSidebarToggleButton,
   NewThreadButton,
   QuickSwitcherButton,
   TerminalsButton,
+  type TopBarControlProps,
 } from "./topBarControls";
 import { RightSidebarButton } from "./RightSidebarButton";
 import styles from "./TopChrome.module.css";
 
-interface TopChromeProps {
-  layout: ShellLayout;
-  navigation: ThreadNavigation;
-  rightSidebar: RightSidebarState;
-  held: boolean;
-  onOpenSubagent: (
-    subagentId: string,
-    returnFocusEl?: HTMLElement | null,
-    byKeyboard?: boolean,
-    parentThreadId?: string,
-  ) => void;
-  onSelectThread?: (threadId: string, handOff?: boolean) => void;
-  onPeekThread?: (threadId: string) => void;
-  onOpenGit: (tab: GitTab, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
-  onOpenFiles: (path: string, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void;
-  onOpenSetup?: ((returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => void) | undefined;
-  newThreadOpen: boolean;
-  hasDraft?: boolean;
-  hasRightSidebarContent: boolean;
-  harnessBlocked?: boolean;
-  thread: RenAgent | null;
-  sameWorktreeThreads: readonly SidebarNode[];
-  hasTerminals: boolean;
-  updateDot?: "accent" | "warn" | null;
+interface TopChromeProps extends TopBarControlProps {
   onOpenQuickSwitcher: () => void;
-  onOpenTerminals: (returnFocusEl: HTMLElement, byKeyboard?: boolean) => void;
   onClick: (e: MouseEvent) => void;
 }
 
@@ -89,11 +61,7 @@ export function TopChrome(props: TopChromeProps) {
   const rightCollapsed = createMemo(() => !layout.rightSidebarSlot());
   const solo = createMemo(() => leftCollapsed() && props.newThreadOpen);
   const draftDot = createMemo(() => !props.newThreadOpen && Boolean(props.hasDraft));
-  const canShowRightControl = createMemo(
-    () =>
-      props.hasRightSidebarContent ||
-      (layout.rightSidebarDockable() && props.newThreadOpen && !props.harnessBlocked),
-  );
+  const canShowRightControl = createDesktopRightSidebarAvailability(props);
   const rightHidden = createMemo(() => rightCollapsed() && !canShowRightControl());
   const toggleDock = createMemo(() =>
     layout.rightSidebarDockable() ? layout.toggleRightSidebar : undefined,

@@ -17,6 +17,7 @@ import { FloatingNotice, NoticeAction } from "../ui/States";
 import { stubMatchMedia } from "../../test/domStubs";
 
 type TopBarProps = Parameters<typeof TopBar>[0];
+type TopChromeProps = Parameters<typeof TopChrome>[0];
 const thread = {
   id: "aaaaaaaa-1111-4111-8111-111111111111",
   title: "Ship the release",
@@ -169,6 +170,90 @@ function mount(scene: {
     setHarnessBlocked,
   };
 }
+
+function mountChrome(
+  scene: {
+    thread?: RenAgent;
+    rightSidebarSlot?: boolean;
+    rightSidebarDockable?: boolean;
+    newThreadOpen?: boolean;
+    updateDot?: TopChromeProps["updateDot"];
+  } = {},
+) {
+  const [leftOpen, setLeftOpen] = createSignal(true);
+  const [leftPresent, setLeftPresent] = createSignal(true);
+  const [dockable, setDockable] = createSignal(scene.rightSidebarDockable ?? true);
+  const [newThreadOpen, setNewThreadOpen] = createSignal(scene.newThreadOpen ?? false);
+  const [hasDraft, setHasDraft] = createSignal(false);
+  const [hasTerminals, setHasTerminals] = createSignal(false);
+  const [updateDot, setUpdateDot] = createSignal(scene.updateDot ?? null);
+  const [harnessBlocked, setHarnessBlocked] = createSignal(false);
+  const [hasRightSidebarContent, setHasRightSidebarContent] = createSignal(Boolean(scene.thread));
+  const toggleRight = vi.fn();
+  const layout = {
+    refs: { chrome: () => {} },
+    leftSidebarOpen: leftOpen,
+    leftSidebarPresent: leftPresent,
+    rightSidebarSlot: () => scene.rightSidebarSlot ?? false,
+    rightSidebarDockable: dockable,
+    toggleLeftSidebar: calls.toggleLeftSidebar,
+    toggleRightSidebar: toggleRight,
+    barPopover: () => null,
+    barPopoverByKeyboard: () => false,
+    barPopoverReturnFocus: () => null,
+    barPopoverMotion: () => "none",
+    setBarPopoverOpen: calls.setBarPopoverOpen,
+  } as unknown as TopChromeProps["layout"];
+  const navigation = {
+    openNewThread: calls.openNewThread,
+    selectThread: calls.selectThread,
+  } as unknown as TopChromeProps["navigation"];
+  const rightSidebar = {
+    host: () => null,
+    remote: () => false,
+    draft: () => null,
+    view: {},
+    activity: {},
+  } as unknown as TopChromeProps["rightSidebar"];
+  dispose = render(
+    () => (
+      <TopChrome
+        layout={layout}
+        navigation={navigation}
+        rightSidebar={rightSidebar}
+        held={false}
+        newThreadOpen={newThreadOpen()}
+        hasDraft={hasDraft()}
+        hasRightSidebarContent={hasRightSidebarContent()}
+        harnessBlocked={harnessBlocked()}
+        thread={scene.thread ?? null}
+        sameWorktreeThreads={[]}
+        hasTerminals={hasTerminals()}
+        updateDot={updateDot()}
+        onOpenSubagent={() => {}}
+        onOpenGit={() => {}}
+        onOpenFiles={() => {}}
+        onOpenQuickSwitcher={() => {}}
+        onOpenTerminals={calls.openTerminals}
+        onClick={() => {}}
+      />
+    ),
+    host,
+  );
+  return {
+    toggleRight,
+    setLeftOpen,
+    setLeftPresent,
+    setUpdateDot,
+    setNewThreadOpen,
+    setHasDraft,
+    setHasTerminals,
+    setDockable,
+    setHarnessBlocked,
+    setHasRightSidebarContent,
+  };
+}
+
 const cluster = (i: 0 | 2) => {
   const el = host.querySelector("header")!.children[i];
   if (!el) throw new Error(`Expected header cluster ${i}`);
@@ -328,46 +413,7 @@ describe("TopBar & TopChrome", () => {
   });
 
   it("renders no standalone return button inside TopChrome", () => {
-    dispose = render(
-      () => (
-        <TopChrome
-          {...({
-            layout: {
-              refs: { chrome: () => {} },
-              leftSidebarOpen: () => true,
-              leftSidebarPresent: () => true,
-              rightSidebarSlot: () => true,
-              rightSidebarDockable: () => true,
-              toggleLeftSidebar: calls.toggleLeftSidebar,
-              toggleRightSidebar: vi.fn(),
-              barPopover: () => null,
-              barPopoverByKeyboard: () => false,
-              barPopoverReturnFocus: () => null,
-              barPopoverMotion: () => "none",
-              setBarPopoverOpen: calls.setBarPopoverOpen,
-            },
-            navigation: { openNewThread: calls.openNewThread, selectThread: calls.selectThread },
-            rightSidebar: {
-              host: () => null,
-              remote: () => false,
-              draft: () => null,
-              view: {},
-              activity: {},
-            },
-            held: false,
-            newThreadOpen: false,
-            hasRightSidebarContent: true,
-            thread,
-            sameWorktreeThreads: [],
-            hasTerminals: false,
-            onOpenQuickSwitcher: () => {},
-            onOpenTerminals: calls.openTerminals,
-            onClick: () => {},
-          } as unknown as Parameters<typeof TopChrome>[0])}
-        />
-      ),
-      host,
-    );
+    mountChrome({ thread, rightSidebarSlot: true });
     expect(host.querySelector('button[aria-label="Settings"]')).toBeNull();
     expect(host.querySelector('button[aria-label^="Back to "]')).toBeNull();
     host.querySelector<HTMLButtonElement>('button[aria-label="Terminals"]')!.click();
@@ -400,52 +446,10 @@ describe("TopBar & TopChrome", () => {
   });
 
   it("shows UpdateGlyph on LeftSidebarToggleButton only while the sidebar is fully off-screen", () => {
-    const [leftOpen, setLeftOpen] = createSignal(true);
-    const [leftPresent, setLeftPresent] = createSignal(true);
-    const [updateDot, setUpdateDot] = createSignal<"accent" | "warn" | null>("accent");
-    dispose = render(
-      () => (
-        <TopChrome
-          {...({
-            layout: {
-              refs: { chrome: () => {} },
-              leftSidebarOpen: leftOpen,
-              leftSidebarPresent: leftPresent,
-              rightSidebarSlot: () => false,
-              rightSidebarDockable: () => false,
-              toggleLeftSidebar: calls.toggleLeftSidebar,
-              toggleRightSidebar: vi.fn(),
-              barPopover: () => null,
-              barPopoverByKeyboard: () => false,
-              barPopoverReturnFocus: () => null,
-              barPopoverMotion: () => "none",
-              setBarPopoverOpen: calls.setBarPopoverOpen,
-            },
-            navigation: { openNewThread: calls.openNewThread, selectThread: calls.selectThread },
-            rightSidebar: {
-              host: () => null,
-              remote: () => false,
-              draft: () => null,
-              view: {},
-              activity: {},
-            },
-            held: false,
-            newThreadOpen: false,
-            hasRightSidebarContent: false,
-            thread: null,
-            sameWorktreeThreads: [],
-            hasTerminals: false,
-            get updateDot() {
-              return updateDot();
-            },
-            onOpenQuickSwitcher: () => {},
-            onOpenTerminals: calls.openTerminals,
-            onClick: () => {},
-          } as unknown as Parameters<typeof TopChrome>[0])}
-        />
-      ),
-      host,
-    );
+    const { setLeftOpen, setLeftPresent, setUpdateDot } = mountChrome({
+      rightSidebarDockable: false,
+      updateDot: "accent",
+    });
 
     expect(host.querySelector("[data-update-mark]")).toBeNull();
     setLeftOpen(false);
@@ -468,56 +472,7 @@ describe("TopBar & TopChrome", () => {
   });
 
   it("shows the inked draft state on NewThreadButton and lit cursor on TerminalsButton without corner dots", () => {
-    const [newThreadOpen, setNewThreadOpen] = createSignal(false);
-    const [hasDraft, setHasDraft] = createSignal(false);
-    const [hasTerminals, setHasTerminals] = createSignal(false);
-    dispose = render(
-      () => (
-        <TopChrome
-          {...({
-            layout: {
-              refs: { chrome: () => {} },
-              leftSidebarOpen: () => true,
-              leftSidebarPresent: () => true,
-              rightSidebarSlot: () => false,
-              rightSidebarDockable: () => true,
-              toggleLeftSidebar: calls.toggleLeftSidebar,
-              toggleRightSidebar: vi.fn(),
-              barPopover: () => null,
-              barPopoverByKeyboard: () => false,
-              barPopoverReturnFocus: () => null,
-              barPopoverMotion: () => "none",
-              setBarPopoverOpen: calls.setBarPopoverOpen,
-            },
-            navigation: { openNewThread: calls.openNewThread, selectThread: calls.selectThread },
-            rightSidebar: {
-              host: () => null,
-              remote: () => false,
-              draft: () => null,
-              view: {},
-              activity: {},
-            },
-            held: false,
-            get newThreadOpen() {
-              return newThreadOpen();
-            },
-            get hasDraft() {
-              return hasDraft();
-            },
-            hasRightSidebarContent: false,
-            thread: null,
-            sameWorktreeThreads: [],
-            get hasTerminals() {
-              return hasTerminals();
-            },
-            onOpenQuickSwitcher: () => {},
-            onOpenTerminals: calls.openTerminals,
-            onClick: () => {},
-          } as unknown as Parameters<typeof TopChrome>[0])}
-        />
-      ),
-      host,
-    );
+    const { setNewThreadOpen, setHasDraft, setHasTerminals } = mountChrome();
 
     expect(host.querySelector("[data-draft-active]")).toBeNull();
     expect(host.querySelector("[data-terminal-active]")).toBeNull();
@@ -563,55 +518,9 @@ describe("TopBar & TopChrome", () => {
   });
 
   it("shows the right sidebar toggle on dockable unset drafts, hides it on harnessBlocked and narrow/mobile unset drafts, and matches desktop TopBar slot reservation", () => {
-    const toggleRight = vi.fn();
-    const [dockable, setDockable] = createSignal(true);
-    const [harnessBlocked, setHarnessBlocked] = createSignal(false);
-    const [hasRightSidebarContent, setHasRightSidebarContent] = createSignal(false);
-    dispose = render(
-      () => (
-        <TopChrome
-          {...({
-            layout: {
-              refs: { chrome: () => {} },
-              leftSidebarOpen: () => true,
-              leftSidebarPresent: () => true,
-              rightSidebarSlot: () => false,
-              rightSidebarDockable: dockable,
-              toggleLeftSidebar: calls.toggleLeftSidebar,
-              toggleRightSidebar: toggleRight,
-              barPopover: () => null,
-              barPopoverByKeyboard: () => false,
-              barPopoverReturnFocus: () => null,
-              barPopoverMotion: () => "none",
-              setBarPopoverOpen: calls.setBarPopoverOpen,
-            },
-            navigation: { openNewThread: calls.openNewThread, selectThread: calls.selectThread },
-            rightSidebar: {
-              host: () => null,
-              remote: () => false,
-              draft: () => null,
-              view: {},
-              activity: {},
-            },
-            held: false,
-            newThreadOpen: true,
-            get hasRightSidebarContent() {
-              return hasRightSidebarContent();
-            },
-            get harnessBlocked() {
-              return harnessBlocked();
-            },
-            thread: null,
-            sameWorktreeThreads: [],
-            hasTerminals: false,
-            onOpenQuickSwitcher: () => {},
-            onOpenTerminals: calls.openTerminals,
-            onClick: () => {},
-          } as unknown as Parameters<typeof TopChrome>[0])}
-        />
-      ),
-      host,
-    );
+    const { toggleRight, setDockable, setHarnessBlocked, setHasRightSidebarContent } = mountChrome({
+      newThreadOpen: true,
+    });
 
     const toggleBtn = () =>
       host.querySelector<HTMLButtonElement>('button[aria-label="Open right sidebar"]')!;
