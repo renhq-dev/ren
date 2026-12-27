@@ -19,7 +19,7 @@ Code names follow the UI terms. SDK fields, RPC names, and stored or wire keys (
 | **Thread** | Any navigable chat session in `ren` | `agent` | `Agent`, `Conversation` |
 | **Session** | External CLI session imported through Quick switcher (`Sessions`) | `fetchRecentProviderSessions` | `Session` for a `ren` thread |
 | **Subagent** | Delegated worker spawned by a thread | `parentAgentId`, `provider_subagents` | `Child`, `Child thread`, `Parent` (use `in <title>` / `Back to <title>`) |
-| **Completed** | Collapsed subsection of completed or canceled harness subagents and archived ren subagents in the right sidebar (failed harness subagents stay visible above it) | `completedEntries` | `Finished` for the subsection header |
+| **Completed** | Collapsed subsection of completed or canceled harness subagents in the right sidebar (failed harness subagents stay visible above it) | `completedEntries` | `Finished` for the subsection header |
 | **Thread actions** / **Thread menu** | `Thread actions` for the action trigger and menu; `Thread menu` for the open surface | `ThreadActions`, `ThreadTitleMenu` | — |
 | **Draft** | Unsent text and choices in a composer | `draft`; `newThread` names the code that creates the thread | — |
 | **Queue** | Messages that wait for the current turn to end | `queue`, `RenAgentQueueItem` | — |

@@ -969,16 +969,6 @@ const SPECIMEN_SUBAGENTS = [
   specimenNode("specimen-sub-qa", "QA gate", "needs_input"),
 ];
 
-const SPECIMEN_ARCHIVED_SUBAGENT = {
-  ...specimenThread("Audit token contrast"),
-  id: "specimen-sub-archived",
-  provider: "codex",
-  model: "gpt-5-codex",
-  archivedAt: "2026-12-14T03:40:00.000Z",
-  updatedAt: "2026-12-14T03:40:00.000Z",
-  createdAt: "2026-12-14T03:10:00.000Z",
-} as unknown as RenAgent;
-
 const SPECIMEN_SAME_WORKTREE_THREADS: readonly SidebarNode[] = [
   specimenNode("specimen-wt-a11y", "Verify a11y contrast", "idle"),
   specimenNode("specimen-wt-ipad", "Check iPad popover", "working"),
@@ -1182,21 +1172,13 @@ function RightSidebarSpecimen() {
           depth: 1,
         })),
       ],
-      completedEntries: [
-        {
-          kind: "archived",
-          key: `archived:${SPECIMEN_ARCHIVED_SUBAGENT.id}`,
-          thread: SPECIMEN_ARCHIVED_SUBAGENT,
-          hostLabel: null,
-        },
-        ...completedHarness.map((subagent) => ({
-          kind: "harness" as const,
-          key: `harness:${rootThread.id}:${subagent.id}`,
-          parentThreadId: rootThread.id,
-          subagent,
-          depth: 1,
-        })),
-      ],
+      completedEntries: completedHarness.map((subagent) => ({
+        kind: "harness" as const,
+        key: `harness:${rootThread.id}:${subagent.id}`,
+        parentThreadId: rootThread.id,
+        subagent,
+        depth: 1,
+      })),
       hasTree: true,
       activeCount: 3,
       needsInput: true,
@@ -1915,7 +1897,7 @@ export function ChromeSection() {
       <Specimen
         title="Right sidebar"
         source="RightSidebarPanel.tsx RightSidebar.tsx PrWatchBackgroundRows.tsx"
-        note="The docked panel beside the stage edge, with no tabs: Terminals at the header's inner edge and the right sidebar toggle at its outer edge, then one scroll of Location (including primary or remote Host), Git, Instructions (live and after-reload layers on local hosts), Subagent tree (active rows with .navRowActive selection plus collapsible Completed disclosure for archived and finished subagents), Subscribed to, Background (command and monitor items plus watched PR cards), and Same worktree. A remote project renders as a full clickable row ending in a softly visible ExternalLink, quiet navigation rows keep metadata flush on the right ink rail, and info rows with utility buttons stay drag-selectable without hoverGlide. Switch to Remote to inspect a non-primary host (hiding local-only Instructions) or Empty draft for the draft placeholder."
+        note="The docked panel beside the stage edge, with no tabs: Terminals at the header's inner edge and the right sidebar toggle at its outer edge, then one scroll of Location (including primary or remote Host), Git, Instructions (live and after-reload layers on local hosts), Subagent tree (active rows with .navRowActive selection plus collapsible Completed disclosure for finished harness subagents), Subscribed to, Background (command and monitor items plus watched PR cards), and Same worktree. A remote project renders as a full clickable row ending in a softly visible ExternalLink, quiet navigation rows keep metadata flush on the right ink rail, and info rows with utility buttons stay drag-selectable without hoverGlide. Switch to Remote to inspect a non-primary host (hiding local-only Instructions) or Empty draft for the draft placeholder."
         wide
       >
         <WidthFrame>

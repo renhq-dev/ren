@@ -117,7 +117,7 @@ describe("design workbench sections and URL state", () => {
     expect(completedBtn?.getAttribute("aria-expanded")).toBe("false");
     completedBtn!.click();
     expect(completedBtn?.getAttribute("aria-expanded")).toBe("true");
-    expect(rightSpecimen?.textContent).toContain("Audit token contrast");
+    expect(rightSpecimen?.textContent).toContain("Map every card radius");
 
     const remoteTab = [...(rightSpecimen?.querySelectorAll('[role="radio"]') ?? [])].find(
       (btn) => btn.textContent?.trim() === "Remote",

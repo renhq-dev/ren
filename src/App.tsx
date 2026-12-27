@@ -53,11 +53,7 @@ import { actionFailure, reportActionFailure } from "./lib/actionFailure";
 import { createSidebarStore } from "./lib/sidebar/sidebarStore";
 import { createRightSidebarState } from "./lib/threads/stageDetails";
 import { createStageSwitch, type StageSwitch } from "./lib/timeline/stageSwitch";
-import {
-  createArchivedThreadsStore,
-  createThreadActivityStore,
-  createThreadRelations,
-} from "./lib/threads/threadActivity";
+import { createThreadActivityStore, createThreadRelations } from "./lib/threads/threadActivity";
 import {
   createThreadActionState,
   createThreadRefresh,
@@ -158,20 +154,13 @@ export default function App() {
   const promptPredictions = createPromptPredictionsStore(primaryAdmin);
   const skillCache = createSkillCache();
   const peek = createThreadPeek();
-  const archivedThreads = createArchivedThreadsStore({
-    client: () => daemon.getClient(),
-    clientEpoch: () => daemon.clientEpoch() + daemon.hostPool.peerEpoch(),
-  });
-  const [archivedTreeIds, setArchivedTreeIds] = createSignal<readonly string[]>([]);
   const harnessSubagents = createHarnessSubagentStore({
     client: daemon.getClient,
     clientEpoch: () => daemon.clientEpoch() + daemon.hostPool.peerEpoch(),
     connState: daemon.connState,
     threads: daemon.threads,
-    archivedThreads,
     activeThreadId: () => activityThreadId(),
     extraThreadId: () => peek.threadId(),
-    extraThreadIds: archivedTreeIds,
     reconnect: () => void daemon.connect(),
   });
   const primaryHostId = createMemo(() => daemon.hostPool.primaryHost()?.serverId ?? null);
@@ -353,24 +342,11 @@ export default function App() {
     threadId: presentedId,
     node: presentedNode,
     nodeById: navigation.sidebarNodeMap,
-    threads: archivedThreads,
-    locations: daemon.locations,
     findNode: (threadId) => navigation.sidebarNodeMap().get(threadId),
     primaryHostId,
     hostLabelFor: daemon.hostPool.hostLabelFor,
     harnessSubagents: () => harnessSubagents.forThread(presentedId()),
     harnessSubagentsFor: harnessSubagents.forThread,
-  });
-  createEffect(() => {
-    const next =
-      presentedRelations
-        .subagentTree?.()
-        .completedEntries.flatMap((entry) =>
-          entry.kind === "archived" ? [entry.thread.id] : [],
-        ) ?? [];
-    setArchivedTreeIds((prev) =>
-      prev.length === next.length && prev.every((id, i) => id === next[i]) ? prev : next,
-    );
   });
   const instructions = createInstructionsStore({
     api: createInstructionsApi(() => daemon.getClientForHost(null)?.admin ?? null),
@@ -744,11 +720,6 @@ export default function App() {
         currentHarness,
         harnessSubagents.forThread,
         direction,
-        {
-          threads: archivedThreads(),
-          locations: daemon.locations(),
-          primaryHostId: primaryHostId(),
-        },
       );
       if (!target) return;
       if (target.kind === "harness") {
@@ -919,7 +890,6 @@ export default function App() {
     peek,
     peekScope,
     threadLookup,
-    archivedThreads,
     harnessSubagents,
     harnessCatalog,
     usage,

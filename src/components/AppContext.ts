@@ -55,7 +55,6 @@ export interface AppContextValue {
   peek: ThreadPeek;
   peekScope: HostScope;
   threadLookup: ThreadLookup;
-  archivedThreads?: Accessor<readonly RenAgent[]>;
   harnessSubagents: HarnessSubagentStore;
   harnessCatalog: ReturnType<typeof createHarnessCatalogSync>;
   usage: ReturnType<typeof createUsageStore>;

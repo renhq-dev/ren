@@ -25,14 +25,12 @@ import {
 import type { ProjectsHost } from "./projects";
 import {
   observeWorktreeSetup,
-  subscribeArchivedThreadsForDaemon,
   subscribeBackgroundWorkForDaemon,
   subscribeDictationEventsForDaemon,
   subscribeProviderSubagentsForDaemon,
   subscribeRenewedEvent,
   subscribeUsageReportChangesForDaemon,
   toHarnessSubagentInfo,
-  type ArchivedThreadsHandlers,
   type DictationEventHandlers,
   type HarnessSubagentInfo,
   type HarnessSubagentRow,
@@ -157,10 +155,6 @@ export interface RenDaemonClient extends HistoryClient {
     lifecycle?: HostSubscriptionLifecycle,
   ): {
     ready: Promise<unknown>;
-    release: () => void;
-  };
-  subscribeArchivedThreads(handlers: ArchivedThreadsHandlers): {
-    hostKeys: readonly string[];
     release: () => void;
   };
   fetchProviderSubagentTimeline: DaemonClient["fetchProviderSubagentTimeline"];
@@ -292,7 +286,6 @@ export function createRenDaemonClient({
     },
     subscribeProviderSubagents: (handler, onTimeline, lifecycle) =>
       subscribeProviderSubagentsForDaemon(daemon, api, handler, onTimeline, lifecycle),
-    subscribeArchivedThreads: (handlers) => subscribeArchivedThreadsForDaemon(daemon, handlers),
     fetchProviderSubagentTimeline: (parentThreadId, subagentId, fetchOptions) =>
       daemon.fetchProviderSubagentTimeline(parentThreadId, subagentId, fetchOptions),
     setAgentModel: (threadId, modelId) =>
@@ -521,31 +514,6 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
             ]).then(() => undefined);
       return {
         ready: allReady,
-        release: () => {
-          primarySub.release();
-          for (const sub of peerSubs) sub.release();
-        },
-      };
-    },
-    subscribeArchivedThreads: (handlers) => {
-      const primarySub = deps.primary.subscribeArchivedThreads(handlers);
-      const primaryId = deps.resolvePrimaryHostId();
-      const peers = deps.listPeerClients();
-      const peerSubs = peers.map(({ serverId, client }) =>
-        client.subscribeArchivedThreads({
-          onSnapshot: (_hostKey, threads) =>
-            handlers.onSnapshot(
-              serverId,
-              threads.map((thread) => scopeRemoteThread(thread, serverId, primaryId)),
-            ),
-          onUpsert: (_hostKey, thread) =>
-            handlers.onUpsert(serverId, scopeRemoteThread(thread, serverId, primaryId)),
-          onRemove: (_hostKey, threadId) =>
-            handlers.onRemove(serverId, toHostKey(serverId, threadId, primaryId)),
-        }),
-      );
-      return {
-        hostKeys: ["", ...peers.map((peer) => peer.serverId)],
         release: () => {
           primarySub.release();
           for (const sub of peerSubs) sub.release();

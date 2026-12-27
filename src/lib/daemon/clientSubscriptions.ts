@@ -1,6 +1,5 @@
 import type {
   OwnedSubscription,
-  RenAgent,
   RenAgentBackgroundWorkItem,
   RenApi,
   SubscriptionObserver,
@@ -56,12 +55,6 @@ export interface HarnessSubagentTimelineEvent extends HarnessSubagentRef {
 export type HarnessSubagentUpdate =
   | { kind: "upsert"; parentAgentId: string; subagent: HarnessSubagentInfo }
   | { kind: "remove"; parentAgentId: string; subagentId: string };
-
-export interface ArchivedThreadsHandlers {
-  onSnapshot: (hostKey: string, threads: RenAgent[]) => void;
-  onUpsert: (hostKey: string, thread: RenAgent) => void;
-  onRemove: (hostKey: string, threadId: string) => void;
-}
 
 export interface DictationEventHandlers {
   onPartial?: (payload: { dictationId: string; text: string }) => void;
@@ -294,95 +287,6 @@ export function subscribeProviderSubagentsForDaemon(
       onFailed: () => lifecycle?.onFailed(null),
     },
   );
-}
-
-export function subscribeArchivedThreadsForDaemon(
-  daemon: DaemonClient,
-  handlers: ArchivedThreadsHandlers,
-): { hostKeys: readonly string[]; release: () => void } {
-  const release = subscribeWithRenewal(daemon, (lost) => {
-    let disposed = false;
-    let snapshotGeneration = 0;
-    let byId = new Map<string, RenAgent>();
-    let dirtyIds = new Set<string>();
-    const isCurrent = (gen: number) => !disposed && gen === snapshotGeneration;
-    const loadRemaining = async (gen: number, initialCursor: string) => {
-      let cursor: string | null = initialCursor;
-      const seenCursors = new Set<string>([initialCursor]);
-      let changed = false;
-      while (cursor) {
-        if (!isCurrent(gen)) return;
-        let page: Awaited<ReturnType<typeof daemon.fetchAgents>>;
-        try {
-          page = await daemon.fetchAgents({
-            filter: { archivedOnly: true },
-            page: { limit: 200, cursor },
-          });
-        } catch {
-          break;
-        }
-        if (!isCurrent(gen)) return;
-        for (const entry of page.entries) {
-          if (!entry.agent.archivedAt || dirtyIds.has(entry.agent.id)) continue;
-          byId.set(entry.agent.id, entry.agent);
-          changed = true;
-        }
-        const nextCursor = page.pageInfo.hasMore ? page.pageInfo.nextCursor : null;
-        if (!nextCursor || seenCursors.has(nextCursor)) break;
-        seenCursors.add(nextCursor);
-        cursor = nextCursor;
-      }
-      if (changed && isCurrent(gen)) {
-        handlers.onSnapshot("", [...byId.values()]);
-      }
-    };
-    const bound = bindOwnedSub(
-      daemon.observeAgents({
-        filter: { archivedOnly: true },
-        page: { limit: 200 },
-      }),
-      {
-        snapshot: (snap) => {
-          const gen = ++snapshotGeneration;
-          byId = new Map<string, RenAgent>();
-          dirtyIds = new Set<string>();
-          for (const entry of snap.entries) {
-            if (entry.agent.archivedAt) byId.set(entry.agent.id, entry.agent);
-          }
-          handlers.onSnapshot("", [...byId.values()]);
-          if (snap.pageInfo.hasMore && snap.pageInfo.nextCursor) {
-            void loadRemaining(gen, snap.pageInfo.nextCursor);
-          }
-        },
-        update: (msg) => {
-          if (msg.type !== "agent_update") return;
-          if (msg.payload.kind === "upsert") {
-            const agent = msg.payload.agent;
-            dirtyIds.add(agent.id);
-            if (agent.archivedAt) {
-              byId.set(agent.id, agent);
-              handlers.onUpsert("", agent);
-            } else if (byId.delete(agent.id)) {
-              handlers.onRemove("", agent.id);
-            }
-          } else {
-            dirtyIds.add(msg.payload.agentId);
-            byId.delete(msg.payload.agentId);
-            handlers.onRemove("", msg.payload.agentId);
-          }
-        },
-        error: () => lost(),
-      },
-    );
-    return () => {
-      disposed = true;
-      bound.release();
-    };
-  });
-  return {
-    hostKeys: [""],
-    release,
-  };
 }
 
 export function subscribeDictationEventsForDaemon(

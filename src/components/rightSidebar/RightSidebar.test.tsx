@@ -860,7 +860,7 @@ describe("RightSidebar", () => {
     expect(onPeekThread).toHaveBeenCalledWith("child");
   });
 
-  it("keeps Completed collapsed by default, expands to show archived ren and completed harness subagents, peeks archived rows, and resets on thread change", () => {
+  it("keeps Completed collapsed by default, expands to show completed harness subagents, opens them, and resets on thread change", () => {
     const onSelectThread = vi.fn();
     const onPeekThread = vi.fn();
     const onAct = vi.fn();
@@ -875,13 +875,6 @@ describe("RightSidebar", () => {
       latestActivityAt: "2026-12-14T04:00:00.000Z",
       children: [],
     };
-    const archivedSub = {
-      ...thread,
-      id: "srv_remote:arch-1",
-      title: "Cache review",
-      status: "running",
-      archivedAt: "2026-12-14T05:00:00.000Z",
-    } as unknown as RenAgent;
 
     mount({
       thread: current,
@@ -910,12 +903,6 @@ describe("RightSidebar", () => {
           ],
           completedEntries: [
             {
-              kind: "archived",
-              key: "archived:srv_remote:arch-1",
-              thread: archivedSub,
-              hostLabel: "GPU Box",
-            },
-            {
               kind: "harness",
               key: "harness:t1:h-done",
               parentThreadId: thread.id,
@@ -940,7 +927,6 @@ describe("RightSidebar", () => {
     expect(toggle().getAttribute("aria-controls")).toBeNull();
     expect(toggle().firstElementChild?.textContent).toBe("Completed");
     expect(toggle().lastElementChild?.hasAttribute("data-disclosure-chevron")).toBe(true);
-    expect(findRow("Cache review")).toBeUndefined();
     expect(findRow("Subagent completed")).toBeUndefined();
 
     toggle().click();
@@ -949,23 +935,13 @@ describe("RightSidebar", () => {
     expect(controlledId).toBeTruthy();
     const controlledList = controlledId ? document.getElementById(controlledId) : null;
     expect(controlledList).not.toBeNull();
-    const archivedBtn = findRow("Cache review")!;
     const harnessBtn = findRow("Subagent completed")!;
-    expect(controlledList?.contains(archivedBtn)).toBe(true);
     expect(controlledList?.contains(harnessBtn)).toBe(true);
-    expect(archivedBtn).toBeDefined();
     expect(harnessBtn).toBeDefined();
-    expect(archivedBtn.getAttribute("data-thread-id")).toBeNull();
-    expect(archivedBtn.textContent).toContain("GPU Box");
-    expect(archivedBtn.textContent).not.toContain("working");
-    expect(archivedBtn.textContent).not.toContain("finished");
-
-    archivedBtn.click();
-    expect(onPeekThread).toHaveBeenCalledWith("srv_remote:arch-1");
-    expect(onSelectThread).not.toHaveBeenCalled();
 
     harnessBtn.click();
     expect(onAct).toHaveBeenCalledWith("completed");
+    expect(onSelectThread).not.toHaveBeenCalled();
 
     setCurrent({ ...thread, id: "t2", title: "Other" });
     expect(toggle().getAttribute("aria-expanded")).toBe("false");

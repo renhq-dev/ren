@@ -381,9 +381,7 @@ export function AppOverlays() {
             app.harnessSubagents.forThread(parentThreadId).find((s) => s.id === subagentId) ?? null,
           clientFor: (parentThreadId) => app.daemon.getClientForThread(parentThreadId),
           cwdFor: (parentThreadId) =>
-            app.daemon.threads().find((t) => t.id === parentThreadId)?.cwd ??
-            app.archivedThreads?.().find((t) => t.id === parentThreadId)?.cwd ??
-            selectedCwd(),
+            app.daemon.threads().find((t) => t.id === parentThreadId)?.cwd ?? selectedCwd(),
           subscriptionFor: (parentThreadId) => app.harnessSubagents.subscription(parentThreadId),
           onTimeline: app.harnessSubagents.onTimeline,
           onRecover: app.harnessSubagents.recover,

@@ -167,10 +167,8 @@ export function createHarnessSubagentStore(options: {
   clientEpoch: Accessor<number>;
   connState: Accessor<DaemonConnState>;
   threads: Accessor<readonly RenAgent[]>;
-  archivedThreads?: Accessor<readonly RenAgent[]>;
   activeThreadId: Accessor<string | null>;
   extraThreadId?: Accessor<string | null>;
-  extraThreadIds?: Accessor<readonly string[]>;
   reconnect: () => void;
 }) {
   const [byThread, setByThread] = createSignal<HarnessSubagentsByThread>(new Map());
@@ -186,14 +184,10 @@ export function createHarnessSubagentStore(options: {
   const trackedThreadIds = () => {
     const activeId = options.activeThreadId();
     const extraId = options.extraThreadId?.() ?? null;
-    const ids = new Set(
-      options
-        .threads()
-        .filter((a) => a.status !== "closed" || a.id === activeId || a.id === extraId)
-        .map((a) => a.id),
-    );
-    for (const id of options.extraThreadIds?.() ?? []) ids.add(id);
-    return [...ids];
+    return options
+      .threads()
+      .filter((a) => a.status !== "closed" || a.id === activeId || a.id === extraId)
+      .map((a) => a.id);
   };
 
   const refreshTimelines = (hostId: string | null) => {
@@ -292,9 +286,6 @@ export function createHarnessSubagentStore(options: {
   const threadsById = createMemo(() => {
     const map = new Map<string, Pick<RenAgent, "id" | "status">>();
     for (const thread of options.threads()) {
-      if (!map.has(thread.id)) map.set(thread.id, thread);
-    }
-    for (const thread of options.archivedThreads?.() ?? []) {
       if (!map.has(thread.id)) map.set(thread.id, thread);
     }
     return map;
