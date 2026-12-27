@@ -167,9 +167,22 @@ it("routes a peer agent's sidebar tools over a one-way link and replays offline 
   expect((await readOutbox()).entries).toHaveLength(1);
   await expect.poll(() => events.at(-1)?.pinnedIds).toContain(moved);
   const latest = events.at(-1)!;
-  await primary.client.invokePluginRpc(SIDEBAR_PLUGIN_ID, "save", { ...latest, pinnedIds: [] });
+  const urgent = { id: "urgent", name: "Urgent" };
+  await primary.client.invokePluginRpc(SIDEBAR_PLUGIN_ID, "save", {
+    ...latest,
+    pinnedIds: [],
+    folders: [urgent],
+  });
   expect(await call("get_sidebar")).toMatchObject({ pinnedIds: [], rev: latest.rev + 1 });
-  expect((await readOutbox()).entries).toEqual([]);
+  expect(await readOutbox()).toMatchObject({ entries: [], folders: [urgent] });
+  await primary.api.hosts.update(host.registrationId, { enabled: false });
+  const offline = await call("get_sidebar");
+  expect(offline).toHaveProperty("folders", [urgent]);
+  expect(offline).toHaveProperty("agentFolders", {});
+  expect(await call("organize_thread", { folder: "Urgent" })).toMatchObject({ folder: urgent });
+  expect(
+    await call("manage_folder", { action: "rename", folder: urgent.id, name: "Tonight" }),
+  ).toMatchObject({ renamed: true });
   await sub.release();
 }, 60000);
 

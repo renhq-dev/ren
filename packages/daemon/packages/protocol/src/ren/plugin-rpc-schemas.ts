@@ -360,7 +360,11 @@ export const SidebarReplySchema = z.object({
   requestId: z.uuid(),
   result: z.union([
     z.object({ error: z.string() }),
-    z.object({ ackSeq: z.int().positive() }),
+    z.object({
+      ackSeq: z.int().positive(),
+      rev: z.int().nonnegative(),
+      folders: z.array(SidebarFolderSchema),
+    }),
     SidebarViewSchema,
     z.object({
       threadId: z.string(),
@@ -446,7 +450,11 @@ export const REN_PLUGIN_RPC_SCHEMAS = {
   },
   "ren-sidebar": {
     folders: {
-      input: z.object({ linkId: z.uuid(), folders: z.array(SidebarFolderSchema) }),
+      input: z.object({
+        linkId: z.uuid(),
+        rev: z.int().nonnegative(),
+        folders: z.array(SidebarFolderSchema),
+      }),
       output: z.null(),
     },
     reply: {

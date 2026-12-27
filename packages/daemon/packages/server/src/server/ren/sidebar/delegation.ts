@@ -6,11 +6,7 @@ import {
   type SidebarReplySchema,
   type SidebarRequestSchema,
 } from "@ren/protocol/ren/plugin-rpc-schemas";
-import {
-  normalizeSidebarState,
-  type SidebarState,
-  type SidebarFolder,
-} from "@ren/protocol/ren/sidebar";
+import { normalizeSidebarState, type SidebarFolder } from "@ren/protocol/ren/sidebar";
 import { z } from "zod";
 import { writeJsonAtomic } from "../json-file.js";
 import { createSerialQueue, errorCode } from "../utils.js";
@@ -20,11 +16,11 @@ import {
   type SidebarExecute,
   type SidebarResult,
 } from "./operations.js";
-import type { SidebarStore } from "./store.js";
+import { generateFolderId, type SidebarStore } from "./store.js";
 
 const OutboxSchema = z.object({
   controllerId: z.string().min(1),
-  folders: z.array(SidebarFolderSchema).default([]),
+  folders: z.array(SidebarFolderSchema).nullable(),
   streamId: z.uuid(),
   seq: z.int().nonnegative(),
   entries: SidebarEntriesSchema,
@@ -38,26 +34,10 @@ type Controller = {
 
 const TIMEOUT_MS = 5000;
 
-function restoreFolders(state: SidebarState, folders: SidebarFolder[]) {
-  if (!folders.length) return;
-  const known = new Set(folders.map(({ id }) => id));
-  const ids = new Map(folders.map(({ name, id }) => [name.toLowerCase(), id]));
-  const remap = new Map<string, string>();
-  const local = state.folders.filter(({ name, id }) => {
-    if (known.has(id)) return false;
-    const replacement = ids.get(name.toLowerCase());
-    if (replacement) remap.set(id, replacement);
-    return !replacement;
-  });
-  state.folders = [...structuredClone(folders), ...local];
-  for (const [thread, id] of Object.entries(state.agentFolders)) {
-    state.agentFolders[thread] = remap.get(id) ?? id;
-  }
-}
-
 export function createSidebarDelegation(store: SidebarStore, file: string) {
   const enqueue = createSerialQueue();
   let outbox: Outbox | null | undefined;
+  let folderRev = -1;
   let controller: Controller | undefined;
   let pending: { requestId: string; finish(result: SidebarResult | null): void } | undefined;
 
@@ -104,7 +84,13 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
     if (!last) return box;
     const result = await request(box, box.entries, true, deadline);
     if (!result || !("ackSeq" in result) || result.ackSeq !== last.seq) return box;
-    return save({ ...box, entries: [] });
+    const saved = await save({
+      ...box,
+      entries: [],
+      folders: normalizeSidebarState(result).folders,
+    });
+    folderRev = result.rev;
+    return saved;
   }
 
   const run: SidebarExecute = (operation) => {
@@ -112,29 +98,43 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
     return enqueue(async () => {
       let box = await load();
       const seq = (box?.seq ?? 0) + 1;
+      const candidate =
+        box && operation?.kind === "folder" && operation.action === "create"
+          ? generateFolderId(new Set(box.folders?.map(({ id }) => id)))
+          : undefined;
       if (controller && box) {
         box = await flush(box, deadline);
         if (!box.entries.length) {
           if (operation) await save({ ...box, seq });
-          const result = await request(box, operation ? [{ seq, operation }] : [], false, deadline);
+          const result = await request(
+            box,
+            operation ? [{ seq, operation, createdId: candidate }] : [],
+            false,
+            deadline,
+          );
           if (result) return result;
         }
       }
-      const folders = box?.folders ?? [];
+      const folders = box?.folders;
       if (!operation) {
         const state = await store.read();
-        restoreFolders(state, folders);
-        return sidebarView(state);
+        return sidebarView(folders ? normalizeSidebarState({ ...state, folders }) : state);
       }
-      const { result, changed } = await store.mutate((state) => {
-        restoreFolders(state, folders);
-        const applied = applyMutation(state, operation);
-        return { result: applied, changed: applied.changed };
+      const { result, nextFolders } = await store.mutate((state) => {
+        const local = state.folders;
+        if (folders) state.folders = structuredClone(folders);
+        const { result, changed } = applyMutation(state, operation, candidate);
+        const nextFolders = state.folders;
+        if (folders && changed) {
+          const known = new Set(folders.map(({ id }) => id));
+          state.folders = [...nextFolders, ...local.filter(({ id }) => !known.has(id))];
+        }
+        return { result: { result, nextFolders }, changed };
       });
       if (box && !("error" in result)) {
         const createdId = "created" in result ? result.folder.id : undefined;
         const entries = [...box.entries, { seq, operation, createdId }].slice(-256);
-        await save({ ...box, seq, entries, folders: changed ? [] : folders });
+        await save({ ...box, seq, entries, folders: nextFolders });
       }
       return result;
     });
@@ -142,10 +142,19 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
 
   return {
     run,
-    folders: ({ linkId, folders }: { linkId: string; folders: SidebarFolder[] }) =>
+    folders: ({
+      linkId,
+      rev,
+      folders,
+    }: {
+      linkId: string;
+      rev: number;
+      folders: SidebarFolder[];
+    }) =>
       enqueue(async () => {
-        if (controller?.linkId === linkId && outbox && !outbox.entries.length) {
+        if (controller?.linkId === linkId && rev > folderRev && outbox && !outbox.entries.length) {
           await save({ ...outbox, folders: normalizeSidebarState({ folders }).folders });
+          folderRev = rev;
         }
         return null;
       }),
@@ -160,11 +169,12 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
             streamId: randomUUID(),
             seq: 0,
             entries: [],
-            folders: [],
+            folders: null,
           });
         }
         if (next.signal.aborted) return undefined;
         controller = next;
+        folderRev = -1;
         const release = () => {
           if (controller !== next) return;
           controller = undefined;

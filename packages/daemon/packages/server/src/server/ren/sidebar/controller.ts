@@ -41,7 +41,10 @@ export async function serveSidebarRequest(
           folderIds.set(createdId, applied.result.folder.id);
         changed ||= applied.changed;
       }
-      return { changed, result: { ackSeq: last.seq } };
+      return {
+        changed,
+        result: { ackSeq: last.seq, rev: state.rev + Number(changed), folders: state.folders },
+      };
     },
     { peerId, streamId, seq: last.seq },
   );
@@ -76,13 +79,15 @@ export function controlSidebar(
     },
   });
   let previous: string | undefined;
-  const sendFolders = ({ folders }: SidebarState) => {
+  const sendFolders = ({ rev, folders }: SidebarState) => {
     const key = JSON.stringify(folders);
     if (!active || previous === key) return;
     previous = key;
-    void client.invokePluginRpc(SIDEBAR_PLUGIN_ID, "folders", { linkId, folders }).catch(() => {
-      previous = undefined;
-    });
+    void client
+      .invokePluginRpc(SIDEBAR_PLUGIN_ID, "folders", { linkId, rev, folders })
+      .catch(() => {
+        previous = undefined;
+      });
   };
   const forwarding = subscription.ready
     .then(() => store.subscribe(sendFolders))

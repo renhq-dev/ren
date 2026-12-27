@@ -63,6 +63,39 @@ it("recovers a bounded peer queue across restart and keeps replay ahead of new c
   expect(JSON.parse(await readFile(file, "utf8")).entries).toEqual([]);
 });
 
+it("keeps the create ID after a lost reply and honors an empty primary folder list", async () => {
+  const store = createSidebarStore(join(dir, "peer.json"));
+  const peer = createSidebarDelegation(store, join(dir, "sidebar-outbox.json"));
+  const primary = createSidebarStore(join(dir, "primary.json"));
+  const linkId = randomUUID();
+  const release = await peer.attach("primary", {
+    linkId,
+    signal: new AbortController().signal,
+    push: async (request) => {
+      const result = await serveSidebarRequest(primary, "primary", "peer", request);
+      if ("created" in result) throw new Error("lost reply");
+      peer.reply({ requestId: request.requestId, result });
+    },
+  });
+  await peer.folders({ linkId, rev: 0, folders: [] });
+  const created = await peer.run({ kind: "folder", action: "create", name: "Work" });
+  const state = await primary.read();
+  expect(created).toMatchObject({ created: true, folder: state.folders[0] });
+  expect(await peer.run()).toMatchObject({ folders: state.folders });
+  const empty = { ...state, folders: [] };
+  await primary.save(empty);
+  await peer.folders({ linkId, rev: state.rev + 1, folders: [] });
+  await peer.folders({ linkId, rev: state.rev, folders: state.folders });
+  release?.();
+  expect(await peer.run()).toMatchObject({ folders: [] });
+  expect(await peer.run({ kind: "organize", folder: "Work", threadId: "thread" })).toMatchObject({
+    error: expect.stringContaining("not found"),
+  });
+  expect(await peer.run({ kind: "folder", action: "create", name: "Work" })).toMatchObject({
+    created: true,
+  });
+});
+
 it("skips stale replay entries, resolves offline folder IDs and ignores duplicate delivery after primary restart", async () => {
   const file = join(dir, "primary.json");
   const request = SidebarRequestSchema.parse({
@@ -84,14 +117,16 @@ it("skips stale replay entries, resolves offline folder IDs and ignores duplicat
     ],
   });
   const store = createSidebarStore(file);
-  expect(await serveSidebarRequest(store, "primary", "peer", request)).toEqual({ ackSeq: 4 });
+  expect(await serveSidebarRequest(store, "primary", "peer", request)).toMatchObject({ ackSeq: 4 });
   const state = await store.read();
   expect(state.folders).toEqual([{ id: state.agentFolders["peer:thread"], name: "Later" }]);
   expect(state.unreadIds).toEqual(["peer:thread"]);
   state.unreadIds = [];
   const saved = await store.save(state);
   const restarted = createSidebarStore(file);
-  expect(await serveSidebarRequest(restarted, "primary", "peer", request)).toEqual({ ackSeq: 4 });
+  expect(await serveSidebarRequest(restarted, "primary", "peer", request)).toMatchObject({
+    ackSeq: 4,
+  });
   expect(await restarted.read()).toEqual(saved.state);
 });
 
