@@ -55,7 +55,8 @@ export function controlSidebar(
   primaryId: string,
   peerId: string,
   client: DaemonClient,
-): () => void {
+  onClosed: () => void,
+) {
   const linkId = randomUUID();
   const subscription = client.observePluginRpc(SIDEBAR_PLUGIN_ID, "delegate", {
     controllerId: primaryId,
@@ -65,7 +66,12 @@ export function controlSidebar(
   const stop = subscription.subscribe({
     snapshot: () => undefined,
     update: (message) => {
-      if (!active || message.type !== "plugin.rpc.event") return;
+      if (!active) return;
+      if (message.type === "plugin.rpc.closed") {
+        release();
+        return;
+      }
+      if (message.type !== "plugin.rpc.event") return;
       const request = SidebarRequestSchema.safeParse(message.payload.event);
       if (!request.success) return;
       const { requestId } = request.data;
@@ -78,6 +84,7 @@ export function controlSidebar(
         .catch(() => undefined);
     },
   });
+  let connected = false;
   let previous: string | undefined;
   const sendFolders = ({ rev, folders }: SidebarState) => {
     const key = JSON.stringify(folders);
@@ -85,17 +92,29 @@ export function controlSidebar(
     previous = key;
     void client
       .invokePluginRpc(SIDEBAR_PLUGIN_ID, "folders", { linkId, rev, folders })
+      .then(() => {
+        connected = true;
+      })
       .catch(() => {
         previous = undefined;
       });
   };
   const forwarding = subscription.ready
-    .then(() => store.subscribe(sendFolders))
+    .then(
+      () => store.subscribe(sendFolders),
+      () => {
+        release();
+        return undefined;
+      },
+    )
     .catch(() => undefined);
-  return () => {
+  function release() {
+    if (!active) return;
     active = false;
+    onClosed();
     void forwarding.then((unsubscribe) => unsubscribe?.());
     stop();
     void subscription.release().catch(() => undefined);
-  };
+  }
+  return { connected: () => connected, release };
 }

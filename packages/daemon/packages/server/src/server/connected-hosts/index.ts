@@ -28,8 +28,7 @@ import {
   type HelloClientPlatform,
   type WSHelloMessage,
 } from "@ren/protocol/messages";
-import { controlSidebar } from "../ren/sidebar/controller.js";
-import type { SidebarStore } from "../ren/sidebar/store.js";
+import type { createSidebarDelegation } from "../ren/sidebar/delegation.js";
 import { webSocketProxyAgent } from "../network/index.js";
 
 function resolveNodeHostOs(platform: NodeJS.Platform): {
@@ -75,7 +74,7 @@ export interface ConnectedHostsOptions {
   home: string;
   self: HostDirectory["self"] & { version?: string };
   logger?: Logger;
-  sidebar?: SidebarStore | undefined;
+  sidebar?: Pick<ReturnType<typeof createSidebarDelegation>, "connect"> | undefined;
 }
 
 export class ConnectedHosts {
@@ -90,7 +89,7 @@ export class ConnectedHosts {
   private readonly home: string;
   private readonly self: HostDirectory["self"] & { version?: string };
   private readonly logger?: Logger;
-  private readonly sidebar: SidebarStore | undefined;
+  private readonly sidebar: ConnectedHostsOptions["sidebar"];
   constructor(options: ConnectedHostsOptions) {
     this.sidebar = options.sidebar;
     this.home = options.home;
@@ -389,7 +388,7 @@ export class ConnectedHosts {
             info.features?.pluginSubscriptions &&
             live.permissions?.includes("daemon.manage")
           ) {
-            releaseSidebar = controlSidebar(this.sidebar, this.self.serverId, info.serverId, client);
+            releaseSidebar = this.sidebar.connect(this.self.serverId, info.serverId, client);
           }
           this.logger?.info({ registrationId: row.registrationId }, "Connected host is online");
           this.changed();

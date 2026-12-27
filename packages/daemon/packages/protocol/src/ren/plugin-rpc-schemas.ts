@@ -300,8 +300,21 @@ export const SidebarSaveResultSchema = z.object({
   state: SidebarStateSchema,
 });
 
+const SidebarPeerIdSchema = z
+  .string()
+  .regex(/^[\w-]+$/)
+  .refine((id) => !FORBIDDEN_RECORD_KEYS.has(id));
+export const SidebarPoliciesSchema = z.record(SidebarPeerIdSchema, z.boolean());
+const SidebarDelegationStatusSchema = z.object({
+  inboundControllerId: SidebarPeerIdSchema.nullable(),
+  inboundConnected: z.boolean(),
+  outboxPendingCount: z.int().nonnegative(),
+  controlledPeers: z.array(SidebarPeerIdSchema),
+  peerPolicies: SidebarPoliciesSchema,
+});
+
 export const SidebarControllerSchema = z.object({
-  controllerId: z.string().min(1),
+  controllerId: SidebarPeerIdSchema,
   linkId: z.uuid(),
 });
 
@@ -449,6 +462,14 @@ export const REN_PLUGIN_RPC_SCHEMAS = {
     },
   },
   "ren-sidebar": {
+    "get-delegation-status": {
+      input: EmptyRpcInputSchema,
+      output: SidebarDelegationStatusSchema,
+    },
+    "set-peer-control": {
+      input: z.object({ peerId: SidebarPeerIdSchema, enabled: z.boolean() }),
+      output: z.null(),
+    },
     folders: {
       input: z.object({
         linkId: z.uuid(),

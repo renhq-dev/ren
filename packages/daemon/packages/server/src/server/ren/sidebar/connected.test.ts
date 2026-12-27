@@ -30,7 +30,38 @@ async function start(renFeatures = true) {
   cleanup.push(() => client.close());
   const api = createRenApi(client);
   cleanup.push(() => api.dispose());
-  return { dir, instance, client, api, address, id: instance.daemon.getServerId() };
+  const delegation = () => client.invokePluginRpc(SIDEBAR_PLUGIN_ID, "get-delegation-status", {});
+  const setControl = (peerId: string, enabled: boolean) =>
+    client.invokePluginRpc(SIDEBAR_PLUGIN_ID, "set-peer-control", { peerId, enabled });
+  return {
+    dir,
+    instance,
+    client,
+    api,
+    address,
+    id: instance.daemon.getServerId(),
+    delegation,
+    setControl,
+  };
+}
+
+type Host = Awaited<ReturnType<typeof start>>;
+
+async function agentTools(peer: Host, agentId: string) {
+  const manager = peer.instance.daemon.agentManager;
+  const mcp = new Client({ name: "sidebar", version: "1" });
+  await mcp.connect(
+    new StreamableHTTPClientTransport(new URL(`http://${peer.address}/_internal/mcp/agents`), {
+      requestInit: { headers: { Authorization: `Bearer ${manager.getAgentMcpToken(agentId)}` } },
+    }),
+  );
+  cleanup.push(() => mcp.close());
+  async function call(name: string, args = {}) {
+    const response = await mcp.callTool({ name, arguments: args });
+    expect(response.isError, JSON.stringify(response.content)).not.toBe(true);
+    return response.structuredContent;
+  }
+  return call;
 }
 
 it("routes a peer agent's sidebar tools over a one-way link and replays offline moves", async () => {
@@ -58,18 +89,7 @@ it("routes a peer agent's sidebar tools over a one-way link and replays offline 
     labels: { [PARENT_AGENT_ID_LABEL]: parent.id },
   });
   const manager = peer.instance.daemon.agentManager;
-  const mcp = new Client({ name: "sidebar", version: "1" });
-  await mcp.connect(
-    new StreamableHTTPClientTransport(new URL(`http://${peer.address}/_internal/mcp/agents`), {
-      requestInit: { headers: { Authorization: `Bearer ${manager.getAgentMcpToken(parent.id)}` } },
-    }),
-  );
-  cleanup.push(() => mcp.close());
-  async function call(name: string, args = {}) {
-    const response = await mcp.callTool({ name, arguments: args });
-    expect(response.isError, JSON.stringify(response.content)).not.toBe(true);
-    return response.structuredContent;
-  }
+  const call = await agentTools(peer, parent.id);
   await call("organize_thread", { pinned: true });
   await expect(readOutbox()).rejects.toMatchObject({ code: "ENOENT" });
   const overnightChild = await peer.client.createAgent({
@@ -141,6 +161,11 @@ it("routes a peer agent's sidebar tools over a one-way link and replays offline 
   };
   await call("organize_thread", { folder: "ren queue", unread: true });
   expect((await readOutbox()).entries).toHaveLength(3);
+  expect(await peer.delegation()).toMatchObject({
+    inboundControllerId: primary.id,
+    inboundConnected: false,
+    outboxPendingCount: 3,
+  });
   await primary.api.hosts.update(host.registrationId, { enabled: true });
   await expect.poll(readOutbox, { timeout: 10000 }).toMatchObject({ entries: [] });
   const moved = `${peer.id}:${parent.id}`;
@@ -196,3 +221,98 @@ it("keeps the peer online when the delegation subscription is unavailable", asyn
   const remote = await primary.api.hosts.client(peer.id);
   expect((await remote.workspaces.list()).entries).toEqual([]);
 });
+
+it("routes both ways while only the first host controls the sidebar", async () => {
+  const a = await start();
+  const b = await start();
+  async function agent(host: Host) {
+    const { id } = await host.client.createAgent({
+      provider: "claude",
+      cwd: host.instance.workDir,
+    });
+    return { host, id, call: await agentTools(host, id) };
+  }
+  const [primary, peer] = await Promise.all([agent(a), agent(b)]);
+  const forward = await a.api.hosts.add({ connection: b.address });
+  await expect.poll(a.delegation).toMatchObject({ controlledPeers: [b.id] });
+  const back = await b.api.hosts.add({ connection: a.address });
+  await expect.poll(async () => (await b.api.hosts.list()).hosts[0]?.status).toBe("online");
+  for (const [local, remote] of [
+    [primary, peer],
+    [peer, primary],
+  ] as const) {
+    const ref = { serverId: remote.host.id, agentId: remote.id };
+    expect(await local.call("get_agent_status", ref)).toMatchObject({
+      serverId: remote.host.id,
+      snapshot: { id: remote.id },
+    });
+    expect(await local.call("get_agent_activity", ref)).toMatchObject(ref);
+    await local.call("organize_thread", { pinned: true });
+  }
+  const sidebar = JSON.parse(await readFile(join(a.dir, "sidebar.json"), "utf8"));
+  expect(sidebar.pinnedIds).toEqual([primary.id, `${b.id}:${peer.id}`]);
+  await expect(readFile(join(b.dir, "sidebar.json"))).rejects.toMatchObject({ code: "ENOENT" });
+  expect(await b.delegation()).toEqual({
+    inboundControllerId: a.id,
+    inboundConnected: true,
+    outboxPendingCount: 0,
+    controlledPeers: [],
+    peerPolicies: {},
+  });
+  await expect(b.setControl(a.id, true)).rejects.toThrow(/controller/);
+  const link = new DaemonClient({
+    url: `ws://${a.address}/ws`,
+    hostLink: true,
+    clientInfo: { name: "peer", appKind: "daemon", platform: "macos" },
+  });
+  await link.connect();
+  cleanup.push(() => link.close());
+  const reverse = link.observePluginRpc(SIDEBAR_PLUGIN_ID, "delegate", {
+    controllerId: b.id,
+    linkId: crypto.randomUUID(),
+  });
+  const closed = vi.fn();
+  reverse.subscribe({
+    snapshot: () => undefined,
+    update: (message) => {
+      if (message.type === "plugin.rpc.closed") closed(message.payload.error);
+    },
+  });
+  await expect.poll(() => closed.mock.calls[0]?.[0]).toMatch(/cycle/);
+  await reverse.release();
+  expect(await a.delegation()).toEqual({
+    inboundControllerId: null,
+    inboundConnected: false,
+    outboxPendingCount: 0,
+    controlledPeers: [b.id],
+    peerPolicies: {},
+  });
+  await b.setControl(a.id, false);
+  await a.setControl(b.id, false);
+  await expect
+    .poll(b.delegation)
+    .toMatchObject({ inboundConnected: false, peerPolicies: { [a.id]: false } });
+  expect(await a.delegation()).toMatchObject({
+    controlledPeers: [],
+    peerPolicies: { [b.id]: false },
+  });
+  expect((await a.api.hosts.list()).hosts[0]?.status).toBe("online");
+  await a.setControl(b.id, true);
+  await expect
+    .poll(a.delegation)
+    .toMatchObject({ controlledPeers: [b.id], peerPolicies: { [b.id]: true } });
+  await peer.call("organize_thread", { unread: true });
+  expect(await primary.call("get_sidebar")).toMatchObject({ unreadIds: [`${b.id}:${peer.id}`] });
+  await a.api.hosts.update(forward.registrationId, { enabled: false });
+  await expect.poll(b.delegation).toMatchObject({ inboundConnected: false });
+  await b.api.hosts.update(back.registrationId, { enabled: false });
+  await b.api.hosts.update(back.registrationId, { enabled: true });
+  await expect.poll(async () => (await b.api.hosts.list()).hosts[0]?.status).toBe("online");
+  expect(await b.delegation()).toMatchObject({ controlledPeers: [] });
+  await a.api.hosts.update(forward.registrationId, { enabled: true });
+  await expect
+    .poll(b.delegation)
+    .toMatchObject({ inboundControllerId: a.id, inboundConnected: true });
+  await a.api.hosts.update(forward.registrationId, { enabled: false });
+  await b.api.hosts.update(back.registrationId, { enabled: false });
+}, 30000);

@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import {
   SidebarFolderSchema,
+  SidebarPoliciesSchema,
   SidebarEntriesSchema,
   type SidebarReplySchema,
   type SidebarRequestSchema,
@@ -16,6 +19,7 @@ import {
   type SidebarExecute,
   type SidebarResult,
 } from "./operations.js";
+import { controlSidebar } from "./controller.js";
 import { generateFolderId, type SidebarStore } from "./store.js";
 
 const OutboxSchema = z.object({
@@ -32,10 +36,19 @@ type Controller = {
   signal: AbortSignal;
 };
 
+type Peer = {
+  selfId: string;
+  client: DaemonClient;
+  control?: ReturnType<typeof controlSidebar>;
+};
+
 const TIMEOUT_MS = 5000;
 
 export function createSidebarDelegation(store: SidebarStore, file: string) {
   const enqueue = createSerialQueue();
+  const policyFile = join(dirname(file), "sidebar-delegation-policy.json");
+  const peers = new Map<string, Peer>();
+  let policies: Record<string, boolean> = {};
   let outbox: Outbox | null | undefined;
   let folderRev = -1;
   let controller: Controller | undefined;
@@ -44,6 +57,11 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
   async function load() {
     if (outbox === undefined) {
       try {
+        policies = SidebarPoliciesSchema.parse(JSON.parse(await readFile(policyFile, "utf8")));
+      } catch (error) {
+        if (errorCode(error) !== "ENOENT") throw error;
+      }
+      try {
         outbox = OutboxSchema.parse(JSON.parse(await readFile(file, "utf8")));
       } catch (error) {
         if (errorCode(error) !== "ENOENT") throw error;
@@ -51,6 +69,24 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
       }
     }
     return outbox;
+  }
+
+  const policyFor = (peerId: string) =>
+    Object.hasOwn(policies, peerId) ? policies[peerId] : undefined;
+
+  function reconcile(peerId: string) {
+    const peer = peers.get(peerId);
+    if (!peer) return;
+    const enabled =
+      policyFor(peerId) ??
+      (!controller && !outbox?.entries.length && outbox?.controllerId !== peerId);
+    if (!enabled) {
+      peer.control?.release();
+    } else if (!peer.control) {
+      peer.control = controlSidebar(store, peer.selfId, peerId, peer.client, () => {
+        delete peer.control;
+      });
+    }
   }
 
   async function save(next: Outbox) {
@@ -142,6 +178,46 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
 
   return {
     run,
+    connect(selfId: string, peerId: string, client: DaemonClient) {
+      const peer: Peer = { selfId, client };
+      peers.set(peerId, peer);
+      void enqueue(async () => {
+        await load();
+        if (peers.get(peerId) === peer) reconcile(peerId);
+      }).catch(() => undefined);
+      return () => {
+        peer.control?.release();
+        if (peers.get(peerId) === peer) peers.delete(peerId);
+      };
+    },
+    getDelegationStatus: () =>
+      enqueue(async () => {
+        const box = await load();
+        return {
+          inboundControllerId: box?.controllerId ?? null,
+          inboundConnected: Boolean(controller),
+          outboxPendingCount: box?.entries.length ?? 0,
+          controlledPeers: [...peers]
+            .filter(([, peer]) => peer.control?.connected())
+            .map(([id]) => id),
+          peerPolicies: policies,
+        };
+      }),
+    setPeerControl: ({ peerId, enabled }: { peerId: string; enabled: boolean }) =>
+      enqueue(async () => {
+        const box = await load();
+        if (enabled && box?.controllerId === peerId) {
+          if (controller || box.entries.length)
+            throw new Error("Cannot control the sidebar of our active or pending controller.");
+          await rm(file, { force: true });
+          outbox = null;
+        }
+        const next = { ...policies, [peerId]: enabled };
+        await writeJsonAtomic(policyFile, next);
+        policies = next;
+        reconcile(peerId);
+        return null;
+      }),
     folders: ({
       linkId,
       rev,
@@ -161,6 +237,12 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
     attach(controllerId: string, next: Controller) {
       return enqueue(async () => {
         let box = await load();
+        const peer = peers.get(controllerId);
+        if (
+          policyFor(controllerId) ||
+          (peer?.control && (peer.control.connected() || peer.selfId < controllerId))
+        )
+          throw new Error("Sidebar delegation cycle: this daemon controls the requesting peer.");
         if (box?.controllerId !== controllerId) {
           if (controller || box?.entries.length)
             throw new Error("Sidebar already has a controller.");
@@ -174,6 +256,7 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
         }
         if (next.signal.aborted) return undefined;
         controller = next;
+        for (const peerId of peers.keys()) reconcile(peerId);
         folderRev = -1;
         const release = () => {
           if (controller !== next) return;

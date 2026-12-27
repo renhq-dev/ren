@@ -39,6 +39,13 @@ it("recovers a bounded peer queue across restart and keeps replay ahead of new c
   expect(box.entries.at(-1).seq).toBe(257);
 
   const resumed = peer();
+  expect(await resumed.getDelegationStatus()).toMatchObject({
+    outboxPendingCount: 256,
+    inboundConnected: false,
+  });
+  await expect(resumed.setPeerControl({ peerId: "primary", enabled: true })).rejects.toThrow(
+    /pending/,
+  );
   const primary = createSidebarStore(join(dir, "primary.json"));
   const delivered: number[] = [];
   const push: Parameters<typeof resumed.attach>[1]["push"] = async (request) => {
@@ -144,4 +151,34 @@ it("rejects unordered batches and unsafe keys before applying a peer request", (
   ]) {
     expect(SidebarRequestSchema.safeParse({ ...request, entries }).success).toBe(false);
   }
+});
+
+it("keeps explicit decisions across restarts and rejects a reverse attachment while offline", async () => {
+  const restart = () =>
+    createSidebarDelegation(
+      createSidebarStore(join(dir, "sidebar.json")),
+      join(dir, "sidebar-outbox.json"),
+    );
+  const before = restart();
+  await before.setPeerControl({ peerId: "peer", enabled: true });
+  await before.setPeerControl({ peerId: "routing", enabled: false });
+  const after = restart();
+  expect(await after.getDelegationStatus()).toEqual({
+    inboundControllerId: null,
+    inboundConnected: false,
+    outboxPendingCount: 0,
+    controlledPeers: [],
+    peerPolicies: { peer: true, routing: false },
+  });
+  const controller = {
+    linkId: randomUUID(),
+    signal: new AbortController().signal,
+    push: async () => undefined,
+  };
+  await expect(after.attach("peer", controller)).rejects.toThrow(/cycle/);
+  await after.setPeerControl({ peerId: "peer", enabled: false });
+  const release = await after.attach("peer", controller);
+  release?.();
+  await after.setPeerControl({ peerId: "peer", enabled: true });
+  expect(await restart().getDelegationStatus()).toMatchObject({ inboundControllerId: null });
 });

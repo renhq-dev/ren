@@ -50,8 +50,10 @@
       ],
       "ren-sidebar": [
         "folders",
+        "get-delegation-status",
         "reply",
-        "save"
+        "save",
+        "set-peer-control"
       ],
       "ren-skills": [
         "list",

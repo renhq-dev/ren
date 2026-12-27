@@ -37,7 +37,7 @@ export interface RenHost extends PrWatchHost, SkillsHost {
 }
 
 export interface RenFeatures {
-  sidebar: ReturnType<typeof createSidebarStore>;
+  sidebar: ReturnType<typeof createSidebarDelegation>;
   plugins: readonly NativePlugin[];
   launchCredentials: LaunchCredentialSource;
   prWatchesRestored(): Promise<void>;
@@ -82,7 +82,7 @@ export function createRenFeatures(host: RenHost): RenFeatures {
   } satisfies Record<NativeRenPluginId, Omit<NativePlugin, "id">>;
 
   return {
-    sidebar,
+    sidebar: delegation,
     launchCredentials,
     prWatchesRestored: () => prWatch.restored(),
     plugins: NATIVE_REN_PLUGIN_IDS.map((id) => ({ id, ...pluginsById[id] })),

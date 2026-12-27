@@ -28,6 +28,8 @@ export function contributeSidebar(
 ) {
   return (server: PluginServerContext) => {
     handleRenRpcs(server, SIDEBAR_PLUGIN_ID, {
+      "get-delegation-status": delegation.getDelegationStatus,
+      "set-peer-control": delegation.setPeerControl,
       save: (next) => store.save(next),
       reply: delegation.reply,
       folders: delegation.folders,
