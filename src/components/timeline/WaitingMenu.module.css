@@ -7,7 +7,6 @@
 
 .list {
   --right-sidebar-row-radius: var(--radius-lg);
-  --bg-card-inset: 0;
 }
 
 .list [data-waiting-age] {
