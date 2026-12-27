@@ -36,9 +36,17 @@ export function rebaseThreadLinksForHost(
   });
 }
 
-export function normalizeThreadRefForPrimary(ref: string, primaryHostId: string | null): string {
+export interface ThreadLinkOrigin {
+  primaryHostId: string | null;
+  sourceHostId?: string | null | undefined;
+}
+
+export function threadRefKey(
+  ref: string,
+  { primaryHostId, sourceHostId }: ThreadLinkOrigin,
+): string {
   const { hostId, rawId } = parseHostKey(ref);
-  return toHostKey(hostId, rawId, primaryHostId);
+  return toHostKey(hostId ?? sourceHostId, rawId, primaryHostId);
 }
 
 export function isFullThreadId(id: string): boolean {
@@ -60,27 +68,28 @@ export function formatThreadLink(label: string, threadId: string): string {
 export function resolveThreadRef(
   ref: string,
   threads: readonly { id: string }[],
-  primaryHostId: string | null = null,
+  origin: ThreadLinkOrigin = { primaryHostId: null },
 ): string | null {
-  const key = normalizeThreadRefForPrimary(ref, primaryHostId);
-  const lower = key.toLowerCase();
-  let prefixMatch: string | null = null;
-  let rawExactMatch: string | null = null;
-  let rawExactAmbiguous = false;
-  for (const thread of threads) {
-    if (key !== ref && parseHostKey(thread.id).hostId) continue;
-    const idLower = thread.id.toLowerCase();
-    if (idLower === lower) return thread.id;
-    const rawLower = parseHostKey(thread.id).rawId.toLowerCase();
-    if (rawLower === lower) {
-      if (rawExactMatch !== null) rawExactAmbiguous = true;
-      else rawExactMatch = thread.id;
-    }
-    if (idLower.startsWith(lower)) {
-      if (prefixMatch !== null) return null;
-      prefixMatch = thread.id;
+  const { hostId, rawId } = parseHostKey(ref);
+  const source = hostId ?? origin.sourceHostId;
+  const local = source === origin.primaryHostId ? null : source || null;
+  const lower = rawId.toLowerCase();
+  let exact: string | null | undefined;
+  let localPrefix: string | null | undefined;
+  let prefix: string | null | undefined;
+  for (const { id } of threads) {
+    const candidate = parseHostKey(id);
+    const sameHost = source != null && candidate.hostId === local;
+    if (hostId && !sameHost) continue;
+    const raw = candidate.rawId.toLowerCase();
+    if (raw === lower) {
+      if (sameHost) return id;
+      exact = exact === undefined ? id : null;
+    } else if (raw.startsWith(lower)) {
+      if (sameHost) localPrefix = localPrefix === undefined ? id : null;
+      prefix = prefix === undefined ? id : null;
     }
   }
-  if (rawExactMatch && !rawExactAmbiguous) return rawExactMatch;
-  return prefixMatch;
+  if (exact !== undefined) return exact;
+  return localPrefix === undefined ? (prefix ?? null) : localPrefix;
 }

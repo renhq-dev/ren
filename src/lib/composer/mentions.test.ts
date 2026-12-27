@@ -228,6 +228,27 @@ describe("wire parsing, hydration & reference stability", () => {
     makeAgent({ id: "deadbeef-cafe-4000-8000-000000000002", title: "All letters" }),
   ];
 
+  it("renders peer-authored mentions without redirecting intentional cross-host links", () => {
+    const other = agents[1]!.id;
+    const threads = [...agents, { id: `gpu:${id}` }, { id: `ci:${id}` }];
+    const wire = `[@Peer](thread://${id}) [@Home](thread://self:${id}) [@CI](thread://ci:${id}) [@Other](thread://${other})`;
+    const mentions = parseUserMessageMentions(wire, threads, null, {
+      sourceHostId: "gpu",
+      primaryHostId: "self",
+    }).filter((segment) => segment.kind === "mention");
+    expect(mentions.map((mention) => mention.threadId)).toEqual([
+      `gpu:${id}`,
+      id,
+      `ci:${id}`,
+      other,
+    ]);
+    const draft = hydrateDraftFromWireText(
+      `[@Home](thread://${id}) [@CI](thread://ci:${id})`,
+      threads,
+    );
+    expect(draft.bindings.map((binding) => binding.threadId)).toEqual([id, `ci:${id}`]);
+  });
+
   it("keeps qualified IDs intact in drafts and echoed remote messages", () => {
     const wire = `[@Home](thread://srv_mac:${id})`;
     const { text, bindings } = hydrateDraftFromWireText(wire, agents);

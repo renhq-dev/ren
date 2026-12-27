@@ -9,6 +9,8 @@ import {
   isFullThreadId,
   isUuidPrefix,
   resolveThreadRef,
+  threadRefKey,
+  type ThreadLinkOrigin,
   THREAD_HREF_SOURCE,
 } from "../daemon/threadLinks";
 import {
@@ -789,6 +791,7 @@ export function hasPotentialWireMention(text: string): boolean {
 function scanWireMentions(
   wireText: string,
   threads: readonly Pick<RenAgent, "id">[],
+  origin: ThreadLinkOrigin,
 ): ScannedWireMatch[] {
   if (!mightHaveLinkMention(wireText)) return [];
   LINK_MENTION_RE.lastIndex = 0;
@@ -798,13 +801,13 @@ function scanWireMentions(
     const [full, rawLabel, ref] = match;
     if (!full || rawLabel === undefined || ref === undefined) continue;
     const label = cleanMentionLabel(rawLabel);
-    const resolved = resolveThreadRef(ref, threads);
+    const resolved = resolveThreadRef(ref, threads, origin);
     if (!label || (!resolved && !isUuidPrefix(ref) && !isFullThreadId(ref))) continue;
     matches.push({
       matchStart: match.index,
       matchEnd: match.index + full.length,
       label,
-      threadId: resolved ?? ref,
+      threadId: resolved ?? threadRefKey(ref, origin),
     });
   }
   return matches;
@@ -814,7 +817,7 @@ export function hydrateDraftFromWireText(
   wireText: string,
   threads: readonly Pick<RenAgent, "id">[] = [],
 ): { text: string; bindings: DraftMentionBinding[] } {
-  const matches = scanWireMentions(wireText, threads);
+  const matches = scanWireMentions(wireText, threads, { primaryHostId: null, sourceHostId: "" });
   if (matches.length === 0) return { text: wireText, bindings: [] };
 
   let text = "";
@@ -862,9 +865,10 @@ export function parseUserMessageMentions(
   wireText: string,
   threads: readonly Pick<RenAgent, "id">[],
   skills: readonly SkillEntry[] | null = null,
+  origin: ThreadLinkOrigin = { primaryHostId: null },
 ): UserMessageSegment[] {
   if (!wireText) return [];
-  const matches = scanWireMentions(wireText, threads);
+  const matches = scanWireMentions(wireText, threads, origin);
   const slashes = findSentSkillTokens(
     wireText,
     skills,

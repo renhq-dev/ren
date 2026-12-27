@@ -1,6 +1,6 @@
 import { createMemo, Match, Show, Switch, useContext } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import { PrimaryHostContext, senderThreadKey } from "../../lib/daemon/hostRef";
+import { PrimaryHostContext, toHostKey } from "../../lib/daemon/hostRef";
 import {
   resolveModelBrand,
   resolveModelIconLabel,
@@ -12,7 +12,12 @@ import { fileBaseName } from "../../lib/links";
 import { isLocalVideoUrl, parseLocalVideoQueryPath } from "../../lib/platform/edgeContract";
 import { createSenderModel } from "../../lib/threads/senderLookup";
 import { parseMessageSegments } from "../../lib/timeline/segments";
-import { formatThreadMessageText, type ThreadMessage } from "../../lib/timeline/timeline";
+import {
+  formatThreadMessageText,
+  MessageFileReaderContext,
+  threadMessageHostId,
+  type ThreadMessage,
+} from "../../lib/timeline/timeline";
 import { t } from "../../lib/i18n/runtime";
 import {
   formatThreadMessageVerb,
@@ -60,7 +65,24 @@ interface ThreadMessageCardProps extends MessageCardRowProps {
 
 export function ThreadMessageCard(props: ThreadMessageCardProps) {
   const primaryHostId = useContext(PrimaryHostContext);
-  const senderKey = createMemo(() => senderThreadKey(props.message, props.hostId, primaryHostId()));
+  const readerForHost = useContext(MessageFileReaderContext);
+  const hostId = createMemo(() =>
+    threadMessageHostId(props.message, props.hostId, primaryHostId()),
+  );
+  const senderKey = createMemo(() => {
+    const host = hostId();
+    const id = props.message.senderId;
+    return host !== undefined && id ? toHostKey(host, id) : null;
+  });
+  const content = createMemo(() => {
+    const host = hostId();
+    if (host === undefined) return null;
+    if (host === (props.hostId || null)) {
+      return { readFile: props.client?.readFile ?? null, connected: props.connected };
+    }
+    const readFile = readerForHost(host);
+    return { readFile, connected: readFile !== null };
+  });
   const sender = createMemo(() => {
     const id = senderKey();
     return id ? (props.threads ?? []).find((thread) => thread.id === id) : undefined;
@@ -72,7 +94,9 @@ export function ThreadMessageCard(props: ThreadMessageCardProps) {
   );
   const senderName = () => threadSenderName(props.message, sender(), senderModel()?.title);
   const bodyText = createMemo(() => formatThreadMessageText(props.message));
-  const segments = createMemo(() => parseMessageSegments(bodyText()));
+  const segments = createMemo(() =>
+    hostId() === undefined ? [] : parseMessageSegments(bodyText()),
+  );
   const preview = createMemo(() => threadMessagePreview(bodyText()));
   const expandable = createMemo(() => Boolean(bodyText()));
   const peek = createMemo(() => {
@@ -89,6 +113,7 @@ export function ThreadMessageCard(props: ThreadMessageCardProps) {
     >
       <MessageCard
         bodyId={bodyId()}
+        bodyHostId={hostId()}
         expandable={expandable()}
         toggleLabel={(open) =>
           open
@@ -139,7 +164,7 @@ export function ThreadMessageCard(props: ThreadMessageCardProps) {
               {(id) => (
                 <ThreadLink
                   threadId={id()}
-                  data-host-id=""
+                  data-host-id={hostId() ?? ""}
                   label={senderName()}
                   truncate
                   class={styles.threadMessageSenderLink}
@@ -155,6 +180,7 @@ export function ThreadMessageCard(props: ThreadMessageCardProps) {
         }
       >
         <div class={styles.threadMessageSegments}>
+          <Show when={hostId() === undefined}>{bodyText()}</Show>
           <Keyed each={segments()} by={(seg) => seg.key}>
             {(seg) => {
               const code = () => {
@@ -184,9 +210,9 @@ export function ThreadMessageCard(props: ThreadMessageCardProps) {
                       <VisualFrame
                         title={item().title}
                         path={item().path}
-                        hostId={props.hostId}
+                        hostId={hostId()}
                         draftThreadId={props.draftThreadId ?? null}
-                        readFile={props.client?.readFile ?? null}
+                        readFile={content()?.readFile ?? null}
                       />
                     )}
                   </Match>
@@ -198,22 +224,22 @@ export function ThreadMessageCard(props: ThreadMessageCardProps) {
                       <StandaloneImage
                         src={item().src}
                         alt={item().alt}
-                        hostId={props.hostId}
-                        readFile={props.client?.readFile ?? null}
-                        connected={props.connected}
+                        hostId={hostId()}
+                        readFile={content()?.readFile ?? null}
+                        connected={content()?.connected}
                       />
                     )}
                   </Match>
                   <Match when={video()}>
                     {(item) => {
                       const fallback = createMemo(() =>
-                        props.hostId && isLocalVideoUrl(item().src)
+                        hostId() && isLocalVideoUrl(item().src)
                           ? remoteVideoFallbackText(item().src, item().caption)
                           : null,
                       );
                       return (
                         <Show
-                          when={!props.hostId || !isLocalVideoUrl(item().src)}
+                          when={!hostId() || !isLocalVideoUrl(item().src)}
                           fallback={
                             <Show when={fallback()}>
                               {(text) => (
@@ -221,9 +247,9 @@ export function ThreadMessageCard(props: ThreadMessageCardProps) {
                                   segment
                                   compact
                                   text={text()}
-                                  hostId={props.hostId}
-                                  readFile={props.client?.readFile ?? null}
-                                  connected={props.connected}
+                                  hostId={hostId()}
+                                  readFile={content()?.readFile ?? null}
+                                  connected={content()?.connected}
                                 />
                               )}
                             </Show>
@@ -241,9 +267,9 @@ export function ThreadMessageCard(props: ThreadMessageCardProps) {
                         compact
                         listCode={(block) => <CodeBlock lang={block.lang} code={block.code} />}
                         text={item().text}
-                        hostId={props.hostId}
-                        readFile={props.client?.readFile ?? null}
-                        connected={props.connected}
+                        hostId={hostId()}
+                        readFile={content()?.readFile ?? null}
+                        connected={content()?.connected}
                       />
                     )}
                   </Match>

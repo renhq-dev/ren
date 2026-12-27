@@ -62,15 +62,23 @@ export function describeThreadTarget({
   };
 }
 
+export const RESOLVED_THREAD = Symbol("resolvedThread");
+export type ThreadLinkSource = string | null | typeof RESOLVED_THREAD;
+
+export function threadLinkSource(link: Element): ThreadLinkSource {
+  if (link.getAttribute("data-thread-key") !== null) return RESOLVED_THREAD;
+  return link.closest("[data-host-id]")?.getAttribute("data-host-id") ?? null;
+}
+
 export interface ThreadLinkHandler {
   follow: (
     ref: string,
     intent: ThreadLinkIntent,
-    sourceHostId?: string | null,
+    source?: ThreadLinkSource,
     byKeyboard?: boolean,
   ) => void;
-  describe: (ref: string, sourceHostId?: string | null) => ThreadLinkInfo;
-  resolve: (ref: string, sourceHostId?: string | null) => string;
+  describe: (ref: string, source?: ThreadLinkSource) => ThreadLinkInfo;
+  resolve: (ref: string, source?: ThreadLinkSource) => string;
 }
 
 let handler: ThreadLinkHandler | null = null;
@@ -85,40 +93,33 @@ export function setThreadLinkHandler(next: ThreadLinkHandler): () => void {
 export function followThreadLink(
   ref: string,
   intent: ThreadLinkIntent,
-  sourceHostId?: string | null,
+  source?: ThreadLinkSource,
   byKeyboard?: boolean,
 ): void {
-  if (byKeyboard) handler?.follow(ref, intent, sourceHostId ?? undefined, true);
-  else if (sourceHostId) handler?.follow(ref, intent, sourceHostId);
+  if (byKeyboard) handler?.follow(ref, intent, source ?? undefined, true);
+  else if (source != null) handler?.follow(ref, intent, source);
   else handler?.follow(ref, intent);
 }
 
-export function describeThreadLink(
-  ref: string,
-  sourceHostId?: string | null,
-): ThreadLinkInfo | null {
-  if (sourceHostId) return handler?.describe(ref, sourceHostId) ?? null;
-  return handler?.describe(ref) ?? null;
+export function describeThreadLink(ref: string, source?: ThreadLinkSource): ThreadLinkInfo | null {
+  return handler?.describe(ref, source) ?? null;
 }
 
-export function threadLinkId(ref: string, sourceHostId?: string | null): string {
-  if (sourceHostId) return handler?.resolve(ref, sourceHostId) ?? ref;
-  return handler?.resolve(ref) ?? ref;
+export function threadLinkId(ref: string, source?: ThreadLinkSource): string {
+  return handler?.resolve(ref, source) ?? ref;
 }
 
 type ThreadLinkEventTarget = Pick<EventTarget, "addEventListener" | "removeEventListener">;
 
 function threadLinkTarget(
   target: EventTarget | null,
-): { ref: string; hostId: string | null } | null {
+): { ref: string; source: ThreadLinkSource } | null {
   const closest = (target as Partial<Element> | null)?.closest;
   if (typeof closest !== "function") return null;
   const link = closest.call(target, THREAD_LINK_SELECTOR);
-  const ref = link?.getAttribute("data-thread-id") || null;
-  if (!ref) return null;
-  const hostEl = typeof link?.closest === "function" ? link.closest("[data-host-id]") : null;
-  const hostId = hostEl?.getAttribute("data-host-id") || null;
-  return { ref, hostId };
+  if (!link) return null;
+  const ref = link.getAttribute("data-thread-id");
+  return ref ? { ref, source: threadLinkSource(link) } : null;
 }
 
 export function bindThreadLinks(target: ThreadLinkEventTarget): () => void {
@@ -135,7 +136,7 @@ export function bindThreadLinks(target: ThreadLinkEventTarget): () => void {
     if (!intent) return;
     press.preventDefault();
     const byKeyboard = press.type === "click" && isKeyboardActivation(press);
-    followThreadLink(found.ref, intent, found.hostId, byKeyboard);
+    followThreadLink(found.ref, intent, found.source, byKeyboard);
   };
   const onKeyDown = (e: Event) => {
     const keyEvent = e as KeyboardEvent;
@@ -153,7 +154,7 @@ export function bindThreadLinks(target: ThreadLinkEventTarget): () => void {
     const found = threadLinkTarget(keyEvent.target);
     if (!found) return;
     keyEvent.preventDefault();
-    followThreadLink(found.ref, "open", found.hostId, true);
+    followThreadLink(found.ref, "open", found.source, true);
   };
   target.addEventListener("click", onPress);
   target.addEventListener("auxclick", onPress);

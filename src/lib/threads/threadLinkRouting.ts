@@ -1,19 +1,15 @@
 import type { RenAgent } from "@ren/client";
 import type { DaemonStore } from "../daemon/daemon";
-import {
-  isFullThreadId,
-  normalizeThreadRefForPrimary,
-  resolveThreadRef,
-} from "../daemon/threadLinks";
+import { isFullThreadId, threadRefKey, resolveThreadRef } from "../daemon/threadLinks";
 import { getThreadStatusKind } from "../daemon/threads";
 import { hostHarnessCatalog } from "../harnesses/harnesses";
-import { isRemoteHostKey, hostIdFromKey, toHostKey } from "../daemon/hostRef";
+import { hostIdFromKey } from "../daemon/hostRef";
 import type { HostScope } from "../harnesses/hostScope";
 import { focusOpenedThread } from "./mainFocus";
 import { formatMentionContext } from "../composer/mentions";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import type { NewThreadStore } from "./newThreadStore";
-import { describeThreadTarget, type ThreadLinkHandler } from "./threadLinks";
+import { describeThreadTarget, RESOLVED_THREAD, type ThreadLinkHandler } from "./threadLinks";
 import type { ThreadNavigation } from "./threadNavigation";
 import {
   resolvePeekTarget,
@@ -89,21 +85,20 @@ export function createThreadLinkRouting(options: ThreadLinkRoutingOptions) {
     );
   };
 
-  const resolve = (ref: string, sourceHostId?: string | null) => {
-    const primary = daemon.hostPool.primaryHost()?.serverId ?? null;
-    const resolved = resolveThreadRef(ref, daemon.threads(), primary);
-    if (resolved) return resolved;
-    if (sourceHostId && !isRemoteHostKey(ref)) {
-      return toHostKey(sourceHostId, ref, primary);
-    }
-    return normalizeThreadRefForPrimary(ref, primary);
+  const resolve: ThreadLinkHandler["resolve"] = (ref, source) => {
+    if (source === RESOLVED_THREAD) return ref;
+    const origin = {
+      primaryHostId: daemon.hostPool.primaryHost()?.serverId ?? null,
+      sourceHostId: source,
+    };
+    return resolveThreadRef(ref, daemon.threads(), origin) ?? threadRefKey(ref, origin);
   };
 
   const linkHandler: ThreadLinkHandler = {
     resolve,
-    follow: (ref, intent, sourceHostId, byKeyboard) => {
+    follow: (ref, intent, source, byKeyboard) => {
       const route = routeThreadLink({
-        threadId: resolve(ref, sourceHostId),
+        threadId: resolve(ref, source),
         intent,
         isSelectable: navigation.isSelectable,
         stageThreadId: daemon.selectedId(),
@@ -115,8 +110,8 @@ export function createThreadLinkRouting(options: ThreadLinkRoutingOptions) {
         else peek.peek(route.threadId);
       } else if (route.kind === "close") peek.close();
     },
-    describe: (ref, sourceHostId) => {
-      const id = resolve(ref, sourceHostId);
+    describe: (ref, source) => {
+      const id = resolve(ref, source);
       const listed = daemon.threads().find((candidate) => candidate.id === id) ?? null;
       const lookable = !listed && isFullThreadId(id);
       if (lookable) queueMicrotask(() => threadLookup.request(id));

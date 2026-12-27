@@ -27,7 +27,11 @@ import {
 } from "../../lib/interaction/linkPreview";
 import { claimTooltipEscape } from "../../lib/interaction/tooltip";
 import { hasAnyHover } from "../../lib/platform/media";
-import { describeThreadLink } from "../../lib/threads/threadLinks";
+import {
+  describeThreadLink,
+  threadLinkSource,
+  type ThreadLinkSource,
+} from "../../lib/threads/threadLinks";
 import { StateGlyph } from "./StateGlyph";
 import styles from "./LinkPreview.module.css";
 
@@ -35,18 +39,17 @@ interface LinkPreviewProps {
   root?: (() => HTMLElement | undefined) | undefined;
 }
 
-type PreviewSource = LinkPreviewText | { threadRef: string; sourceHostId: string | null };
+type PreviewSource = LinkPreviewText | { threadRef: string; threadSource: ThreadLinkSource };
 
-function describeThread(threadRef: string, sourceHostId: string | null): LinkPreviewText | null {
-  const info = describeThreadLink(threadRef, sourceHostId);
+function describeThread(threadRef: string, threadSource: ThreadLinkSource): LinkPreviewText | null {
+  const info = describeThreadLink(threadRef, threadSource);
   return info ? describeThreadPreview(info) : null;
 }
 
 function previewSource(link: HTMLElement): PreviewSource | null {
   const threadRef = link.dataset.threadId;
   if (threadRef) {
-    const sourceHostId = link.closest<HTMLElement>("[data-host-id]")?.dataset.hostId || null;
-    return describeThread(threadRef, sourceHostId) ? { threadRef, sourceHostId } : null;
+    return { threadRef, threadSource: threadLinkSource(link) };
   }
   const filePath = link.dataset.filePath;
   if (filePath) {
@@ -79,7 +82,7 @@ export function LinkPreview(props: LinkPreviewProps = {}) {
   const text = createMemo(() => {
     const current = source();
     return current && "threadRef" in current
-      ? describeThread(current.threadRef, current.sourceHostId)
+      ? describeThread(current.threadRef, current.threadSource)
       : current;
   });
   const [state, setState] = createSignal<"open" | "closed">("closed");
@@ -209,6 +212,7 @@ export function LinkPreview(props: LinkPreviewProps = {}) {
       const next = link.isConnected && !link.closest("[inert]") ? previewSource(link) : null;
       if (!next) return false;
       setSource(next);
+      if (!text()) return false;
       if (state() === "open") {
         place(link, fragmentAt(link, pointerY));
       } else {

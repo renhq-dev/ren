@@ -8,6 +8,9 @@ import type {
   UploadedImage,
 } from "@ren/protocol/agent-types";
 import type { AgentAttachment as SentAttachment } from "@ren/protocol/messages";
+import { createContext } from "solid-js";
+import type { RenDaemonClient } from "../daemon/daemon";
+import { asHostId, type HostId } from "../daemon/hostRef";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { isVideoPath } from "../links";
@@ -95,6 +98,20 @@ export interface ThreadMessage extends Pick<RawThreadMessage, "text"> {
   senderServerId?: string;
 }
 
+export const MessageFileReaderContext = createContext<
+  (hostId: HostId | null) => RenDaemonClient["readFile"] | null
+>(() => null);
+
+export function threadMessageHostId(
+  message: ThreadMessage,
+  ownerHostId: string | null | undefined,
+  primaryHostId: string | null,
+): HostId | null | undefined {
+  if (!message.senderServerId) return ownerHostId ? asHostId(ownerHostId) : null;
+  if (!primaryHostId) return undefined;
+  return message.senderServerId === primaryHostId ? null : asHostId(message.senderServerId);
+}
+
 export interface TimelineItem {
   key: string;
   type: string;
@@ -109,6 +126,7 @@ export interface TimelineItem {
   callId?: string;
   messageId?: string;
   clientMessageId?: string;
+  draftThreadLinks?: boolean;
   rejected?: boolean;
   images?: UserImageRef[];
   files?: UserFileRef[];

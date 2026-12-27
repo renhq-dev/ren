@@ -52,6 +52,7 @@ import { getSidebarAncestorIds, type SidebarNode } from "./lib/sidebar/sidebar";
 import { actionFailure, reportActionFailure } from "./lib/actionFailure";
 import { createSidebarStore } from "./lib/sidebar/sidebarStore";
 import { createRightSidebarState } from "./lib/threads/stageDetails";
+import { MessageFileReaderContext } from "./lib/timeline/timeline";
 import { createStageSwitch, type StageSwitch } from "./lib/timeline/stageSwitch";
 import { createThreadActivityStore, createThreadRelations } from "./lib/threads/threadActivity";
 import {
@@ -164,6 +165,8 @@ export default function App() {
     reconnect: () => void daemon.connect(),
   });
   const primaryHostId = createMemo(() => daemon.hostPool.primaryHost()?.serverId ?? null);
+  const messageFileReader = (hostId: string | null) =>
+    daemon.connState() === "connected" ? (daemon.getClientForHost(hostId)?.readFile ?? null) : null;
   const [prWatch, setPrWatch] = createSignal<PrWatchStore | null>(null);
   const prWatchOwner = getOwner();
   let prWatchDisposed = false;
@@ -1041,7 +1044,9 @@ export default function App() {
                   />
                 </Show>
 
-                <AppMainStage handleRef={setMainStage} />
+                <MessageFileReaderContext.Provider value={messageFileReader}>
+                  <AppMainStage handleRef={setMainStage} />
+                </MessageFileReaderContext.Provider>
 
                 <Show when={layout.rightSidebarPresent()}>
                   <>
@@ -1081,7 +1086,9 @@ export default function App() {
                   </>
                 </Show>
               </div>
-              <AppOverlays />
+              <MessageFileReaderContext.Provider value={messageFileReader}>
+                <AppOverlays />
+              </MessageFileReaderContext.Provider>
             </AppContext.Provider>
           </InvokedSubagentContext.Provider>
         </PrWatchContext.Provider>

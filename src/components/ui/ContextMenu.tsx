@@ -41,7 +41,7 @@ import { nearestFocusable } from "../../lib/interaction/overlay";
 import { isMacDesktop, openLocalPath } from "../../lib/links";
 import { fileOriginFromDom, type LocalFileRef } from "../../lib/media/filePreview";
 import { stripImageRetryParam } from "../../lib/platform/edgeContract";
-import { followThreadLink, threadLinkId } from "../../lib/threads/threadLinks";
+import { followThreadLink, threadLinkId, threadLinkSource } from "../../lib/threads/threadLinks";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
 import { placeMenu } from "../../lib/interaction/placement";
 import { BaseButton } from "./BaseButton";
@@ -121,14 +121,14 @@ function itemsFor(target: Element): { el: Element; items: readonly ContextMenuIt
   const open = () => (found.el as HTMLElement).click();
   if (found.kind === "thread") {
     const { threadRef } = found;
-    const sourceHostId = found.el.closest<HTMLElement>("[data-host-id]")?.dataset.hostId || null;
+    const threadSource = threadLinkSource(found.el);
     return {
       el: found.el,
       items: threadMenuItems({
-        peek: () => followThreadLink(threadRef, "peek", sourceHostId),
-        open: () => followThreadLink(threadRef, "open", sourceHostId),
+        peek: () => followThreadLink(threadRef, "peek", threadSource),
+        open: () => followThreadLink(threadRef, "open", threadSource),
         copyId: () =>
-          copy(threadLinkId(threadRef, sourceHostId), t("ui.contextMenu.copiedThreadId")),
+          copy(threadLinkId(threadRef, threadSource), t("ui.contextMenu.copiedThreadId")),
       }),
     };
   }

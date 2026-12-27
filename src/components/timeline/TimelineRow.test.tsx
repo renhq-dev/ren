@@ -3,12 +3,17 @@ import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenAgent } from "@ren/client";
 import { actionFailure, clearActionFailures } from "../../lib/actionFailure";
+import { createOptimisticStore } from "../../lib/composer/optimistic";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { bindContextMenus } from "../../lib/interaction/contextMenu";
 import { resetMediaCachesForTest } from "../../lib/media/mediaCache";
 import { clearRemoteImageCache } from "../../lib/media/remoteMedia";
 import * as clipboard from "../../lib/platform/clipboard";
-import { bindThreadLinks, setThreadLinkHandler } from "../../lib/threads/threadLinks";
+import {
+  bindThreadLinks,
+  RESOLVED_THREAD,
+  setThreadLinkHandler,
+} from "../../lib/threads/threadLinks";
 import {
   FORK_ORIGIN_TYPE,
   insertForkOriginDividers,
@@ -190,6 +195,47 @@ describe("TimelineRow user images", () => {
   });
 });
 
+it("keeps primary draft links distinct from peer-authored links in a remote timeline", () => {
+  const store = createOptimisticStore();
+  const item = {
+    key: "user:m",
+    type: "user_message",
+    text: "[@Home](thread://abc) [@Peer](thread://gpu:abc)",
+  };
+  const threadId = "gpu:owner";
+  store.startSend({ id: "m", threadId, item, startWorking: true });
+  const [row, setRow] = createSignal(store.messagesFor(threadId)[0]!.item);
+  const threads = [{ id: "abc" }, { id: "gpu:abc" }] as RenAgent[];
+  dispose = render(() => <TimelineRow item={row()} hostId="gpu" threads={threads} />, host);
+  const ids = () =>
+    [...host.querySelectorAll<HTMLElement>("[data-thread-id]")].map(
+      (link) => link.dataset.threadId,
+    );
+  expect(ids()).toEqual(["abc", "gpu:abc"]);
+  setRow(item);
+  expect(ids()).toEqual(["gpu:abc", "gpu:abc"]);
+});
+
+it("preserves explicit primary, peer and absent origins on authored links", () => {
+  const follow = vi.fn();
+  const release = setThreadLinkHandler({ follow, describe: vi.fn(), resolve: (ref) => ref });
+  const unbind = bindThreadLinks(host);
+  try {
+    const item = { key: "authored", type: "assistant_message", text: "[@Peer](thread://abc)" };
+    dispose = render(() => <TimelineRow item={item} />, host);
+    const link = host.querySelector<HTMLButtonElement>("[data-thread-id]")!;
+    link.click();
+    host.dataset.hostId = "";
+    link.click();
+    host.dataset.hostId = "gpu";
+    link.click();
+    expect(follow.mock.calls.map((call) => call[2])).toEqual([undefined, "", "gpu"]);
+  } finally {
+    release();
+    unbind();
+  }
+});
+
 describe("ForkChapterRule and forked Turn 1", () => {
   const makeThread = (id: string, extra: Partial<RenAgent> = {}): RenAgent =>
     ({
@@ -254,7 +300,7 @@ describe("ForkChapterRule and forked Turn 1", () => {
       expect(link.textContent).toBe("@Stream cache latency");
       expect(link.dataset.hostId).toBe("");
       link.click();
-      expect(follow).toHaveBeenCalledWith("src-live", "peek", undefined, true);
+      expect(follow).toHaveBeenCalledWith("src-live", "peek", RESOLVED_THREAD, true);
 
       const bubble = host.querySelector<HTMLElement>("[data-user-message]")!;
       expect(bubble.textContent).toContain("Try the ring-buffer approach instead");
@@ -315,7 +361,7 @@ describe("ForkChapterRule and forked Turn 1", () => {
       expect(remoteLink.textContent).toBe("@Remote cache thread");
       expect(remoteLink.dataset.hostId).toBe("srv_gpu");
       remoteLink.click();
-      expect(follow).toHaveBeenCalledWith("srv_gpu:src-remote", "peek", "srv_gpu", true);
+      expect(follow).toHaveBeenCalledWith("srv_gpu:src-remote", "peek", RESOLVED_THREAD, true);
 
       dispose();
       host.replaceChildren();

@@ -183,7 +183,10 @@ describe("bindThreadLinks", () => {
       size: () => listeners.size,
     };
   };
-  const link = { getAttribute: (name: string) => (name === "data-thread-id" ? "abc" : null) };
+  const link = {
+    closest: () => null,
+    getAttribute: (name: string) => (name === "data-thread-id" ? "abc" : null),
+  };
   const inside = { closest: (selector: string) => (selector === "[data-thread-id]" ? link : null) };
   const outside = { closest: () => null };
 

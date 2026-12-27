@@ -94,6 +94,7 @@ export function ThreadRow(props: ThreadRowProps) {
       data-tooltip={threadDisplayName(props.node.thread)}
       data-tooltip-detail={props.quiet ? t("rightSidebar.activity.noUpdatesDetail") : undefined}
       data-tooltip-overflow={props.quiet ? undefined : "true"}
+      data-thread-key=""
       data-thread-id={props.disabled || props.active || directSelect() ? undefined : threadId()}
       onClick={(e) => {
         if (props.disabled) return;

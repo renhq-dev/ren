@@ -29,6 +29,7 @@ import {
   reconcileUserMessageSegments,
   type UserMessageSegment,
 } from "../../lib/composer/mentions";
+import { PrimaryHostContext } from "../../lib/daemon/hostRef";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { isPrWakeMessage } from "../../lib/prWatch/prWatchCore";
 import {
@@ -132,6 +133,7 @@ interface MessageRowProps {
 }
 
 function UserMessageRow(props: MessageRowProps) {
+  const primaryHostId = useContext(PrimaryHostContext);
   const item = () => props.row.item;
   const images = createMemo(() => {
     const list = item().images;
@@ -167,7 +169,10 @@ function UserMessageRow(props: MessageRowProps) {
     }
     return reconcileUserMessageSegments(
       prev,
-      parseUserMessageMentions(raw, props.row.threads ?? [], props.row.skills ?? null),
+      parseUserMessageMentions(raw, props.row.threads ?? [], props.row.skills ?? null, {
+        primaryHostId: primaryHostId(),
+        sourceHostId: item().draftThreadLinks ? "" : (props.row.hostId ?? ""),
+      }),
     );
   }, []);
   const messageText = createMemo(() => formatUserMessageSegmentsText(userSegments()));

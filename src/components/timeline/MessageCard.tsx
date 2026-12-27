@@ -9,6 +9,8 @@ import {
   type JSX,
 } from "solid-js";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
+import type { HostId } from "../../lib/daemon/hostRef";
+import { fileOriginFromContentHost, previewHostAttr } from "../../lib/media/filePreview";
 import { t } from "../../lib/i18n/runtime";
 import {
   hasCardSelection,
@@ -49,6 +51,7 @@ export interface MessageCardRowProps extends MessageCardMotion {
 
 interface MessageCardProps extends MessageCardMotion {
   bodyId: string;
+  bodyHostId?: HostId | null | undefined;
   expandable: boolean;
   toggleLabel: (open: boolean) => string;
   head: JSX.Element;
@@ -157,6 +160,7 @@ export function MessageCard(props: MessageCardProps) {
               {(peek) => (
                 <BaseButton
                   class={styles.threadMessageToggle}
+                  data-thread-key=""
                   data-thread-id={peek().threadId}
                   data-thread-card=""
                   data-host-id=""
@@ -182,7 +186,11 @@ export function MessageCard(props: MessageCardProps) {
         </div>
       </div>
       <Disclosure open={open() && expandable()} class={styles.threadMessageDisclosure}>
-        <div class={styles.threadMessageBody} id={props.bodyId}>
+        <div
+          class={styles.threadMessageBody}
+          id={props.bodyId}
+          data-host-id={previewHostAttr({ origin: fileOriginFromContentHost(props.bodyHostId) })}
+        >
           {props.children}
         </div>
       </Disclosure>

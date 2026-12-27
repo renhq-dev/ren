@@ -2,6 +2,7 @@ import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../daemon/daemon";
 import type { HarnessCatalogEntry } from "../harnesses/models";
+import { RESOLVED_THREAD } from "./threadLinks";
 import { createThreadLinkRouting } from "./threadLinkRouting";
 
 const cached = vi.hoisted(() => new Map<unknown, unknown>());
@@ -102,6 +103,47 @@ describe("createThreadLinkRouting", () => {
     expect(linkHandler.resolve(UNLISTED, "self")).toBe(UNLISTED);
     expect(linkHandler.resolve(`mac:${UNLISTED}`, "gpu")).toBe(`mac:${UNLISTED}`);
     expect(linkHandler.resolve(UNLISTED, null)).toBe(UNLISTED);
+  });
+
+  it("uses the authored host for collisions across hover, peek and open in either list order", () => {
+    const { linkHandler, state, peek, selectThread } = setup();
+    const peer = `gpu:${LOCAL}`;
+    state.threads.push(thread(peer));
+    for (const threads of [state.threads, [...state.threads].reverse()]) {
+      state.threads = threads;
+      expect(linkHandler.describe(LOCAL, "gpu").title).toBe(peer);
+      expect(linkHandler.describe(LOCAL, "").title).toBe(LOCAL);
+      linkHandler.follow(LOCAL, "peek", "gpu");
+      expect(peek).toHaveBeenLastCalledWith(peer);
+      linkHandler.follow(LOCAL, "open", "");
+      expect(selectThread).toHaveBeenLastCalledWith(LOCAL, true);
+      expect(linkHandler.resolve(LOCAL.slice(0, 8), "gpu")).toBe(peer);
+      expect(linkHandler.resolve(LOCAL.slice(0, 8), "")).toBe(LOCAL);
+      expect(linkHandler.resolve(LOCAL.slice(0, 8))).toBe(LOCAL.slice(0, 8));
+    }
+  });
+
+  it("keeps an unlisted primary sender distinct from unique cross-host shorthand", async () => {
+    const { linkHandler, request, peek, selectThread } = setup();
+    expect(linkHandler.resolve(REMOTE, "")).toBe(`gpu:${REMOTE}`);
+    expect(linkHandler.resolve(REMOTE, RESOLVED_THREAD)).toBe(REMOTE);
+    linkHandler.describe(REMOTE, RESOLVED_THREAD);
+    await Promise.resolve();
+    expect(request.mock.calls).toEqual([[REMOTE]]);
+    linkHandler.follow(REMOTE, "peek", RESOLVED_THREAD);
+    expect(peek).toHaveBeenCalledWith(REMOTE);
+    linkHandler.follow(REMOTE, "open", RESOLVED_THREAD);
+    expect(selectThread).toHaveBeenCalledWith(REMOTE, true);
+  });
+
+  it("leaves ambiguous peer prefixes unresolved and confines qualified links to their host", () => {
+    const { linkHandler, state } = setup();
+    const prefix = LOCAL.slice(0, 8);
+    state.threads.push(thread(`gpu:${LOCAL}`), thread(`gpu:${prefix}-2222`), thread(`ci:${LOCAL}`));
+    expect(linkHandler.resolve(prefix, "gpu")).toBe(`gpu:${prefix}`);
+    expect(linkHandler.resolve(`ci:${prefix}`, "gpu")).toBe(`ci:${LOCAL}`);
+    expect(linkHandler.resolve(`ci:${REMOTE}`, "gpu")).toBe(`ci:${REMOTE}`);
+    expect(linkHandler.resolve(LOCAL, "mac")).toBe(`mac:${LOCAL}`);
   });
 
   it("resolves primary links from a peer once, including archived IDs shared with a peer", async () => {

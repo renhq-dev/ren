@@ -228,10 +228,18 @@ export function createOptimisticStore(): OptimisticStore {
     });
   };
 
-  const startSend: OptimisticStore["startSend"] = ({ id, threadId, item, startWorking }) => {
+  const startSend = (
+    { id, threadId, item, startWorking }: Parameters<OptimisticStore["startSend"]>[0],
+    draftThreadLinks = true,
+  ) => {
     freshSends.add(item.key);
     rememberImages(id, item.images);
-    const entry: PendingOptimisticMessage = { id, item, state: "sending", startWorking };
+    const entry: PendingOptimisticMessage = {
+      id,
+      item: draftThreadLinks ? { ...item, draftThreadLinks } : item,
+      state: "sending",
+      startWorking,
+    };
     setMessagesByThread((prev) => ({
       ...prev,
       [threadId]: [...(prev[threadId] ?? []), entry],
@@ -367,7 +375,10 @@ export function createOptimisticStore(): OptimisticStore {
       const mountBubble = () =>
         batch(() => {
           entry.phase = "mounted";
-          startSend({ id, threadId, item: promotedTimelineItem(item, previews), startWorking });
+          startSend(
+            { id, threadId, item: promotedTimelineItem(item, previews), startWorking },
+            !serverItem,
+          );
           if (entry.accepted) ackBubble();
         });
       batch(() => {

@@ -1,13 +1,21 @@
 import type { RenAgent } from "@ren/client";
+import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import { PrimaryHostContext } from "../../lib/daemon/hostRef";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
-import { bindThreadLinks, setThreadLinkHandler } from "../../lib/threads/threadLinks";
+import {
+  bindThreadLinks,
+  RESOLVED_THREAD,
+  setThreadLinkHandler,
+} from "../../lib/threads/threadLinks";
 import { arrivalMotion } from "../../lib/timeline/arrivals";
-import { toTimelineItem } from "../../lib/timeline/timeline";
+import { MessageFileReaderContext, toTimelineItem } from "../../lib/timeline/timeline";
 import { makeToolCall } from "../../test/builders";
+import { bindContextMenus } from "../../lib/interaction/contextMenu";
+import { createContentClicks } from "../../lib/shell/contentClicks";
+import { ContextMenuHost } from "../ui/ContextMenu";
 import { TimelineRow } from "./TimelineRow";
 
 let dispose: (() => void) | null = null;
@@ -16,6 +24,7 @@ afterEach(() => {
   dispose?.();
   dispose = null;
   document.body.replaceChildren();
+  vi.restoreAllMocks();
 });
 
 describe("thread message from an archived sender", () => {
@@ -151,7 +160,7 @@ describe("thread message on a remote thread", () => {
     expect(follow).toHaveBeenCalledTimes(1);
     const firstCall = must(follow.mock.calls[0], "first follow call");
     expect(firstCall[0]).toBe("s1");
-    expect(firstCall[2]).toBeUndefined();
+    expect(firstCall[2]).toBe(RESOLVED_THREAD);
   });
 
   it("keys a sender from a third host on that host rather than the thread's", () => {
@@ -159,6 +168,113 @@ describe("thread message on a remote thread", () => {
     expect(link.dataset.threadId).toBe("srv_ci:s1");
     expect(fetchAgent).toHaveBeenCalledWith({ agentId: "srv_ci:s1" });
     expect(follow.mock.calls[0]?.[0]).toBe("srv_ci:s1");
+  });
+});
+
+describe("thread message body origin", () => {
+  const mount = (owner: string, serverId: string, primary: string | null = "self") => {
+    const [primaryId, setPrimaryId] = createSignal(primary);
+    const [online, setOnline] = createSignal(serverId !== "offline");
+    const readFile = vi.fn<RenDaemonClient["readFile"]>().mockRejectedValue(new Error("missing"));
+    const readerForHost = (id: string | null) =>
+      online() && (id ?? "self") === serverId ? readFile : null;
+    const receiver = { fetchAgent: vi.fn(async () => null), readFile: vi.fn() };
+    const item = toTimelineItem(
+      makeToolCall("origin", {
+        name: "agent_message",
+        status: "completed",
+        agentMessage: {
+          event: "message",
+          sender: { id: "sender", serverId },
+          text: [
+            "[Notes](file:///tmp/work/notes.txt) and ![Inline](/tmp/work/small.png)",
+            "![Shot](/tmp/work/shot.png)",
+            "[Clip](file:///tmp/work/clip.mp4)",
+          ].join("\n\n"),
+        },
+      }),
+      "origin",
+    );
+    const openFilePreview = vi.fn();
+    const clicks = createContentClicks({
+      stageHostId: () => owner,
+      openFilePreview,
+      openLightbox: vi.fn(),
+    });
+    const unbind = bindContextMenus(window, document);
+    const unmount = render(
+      () => (
+        <MessageFileReaderContext.Provider value={readerForHost}>
+          <PrimaryHostContext.Provider value={primaryId}>
+            <div data-host-id={owner} data-context-scope="" onClick={clicks.onMainClick}>
+              <TimelineRow
+                item={item}
+                hostId={owner}
+                client={receiver as unknown as RenDaemonClient}
+                connected={false}
+              />
+              <ContextMenuHost />
+            </div>
+          </PrimaryHostContext.Provider>
+        </MessageFileReaderContext.Provider>
+      ),
+      document.body,
+    );
+    dispose = () => {
+      unbind();
+      unmount();
+    };
+    const toggle = document.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+    toggle.click();
+    const body = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+    return { body, receiver, readFile, openFilePreview, setPrimaryId, setOnline };
+  };
+
+  it.each([
+    ["gpu", "self", ""],
+    ["", "gpu", "gpu"],
+    ["gpu", "ci", "ci"],
+    ["", "offline", "offline"],
+  ])(
+    "uses the sender for media and file actions on %s from %s",
+    async (owner, sender, expected) => {
+      vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+      const { body, receiver, readFile, openFilePreview, setOnline } = mount(owner, sender);
+      expect(body.dataset.hostId).toBe(expected);
+      const file = body.querySelector<HTMLButtonElement>('[data-file-path="/tmp/work/notes.txt"]')!;
+      file.click();
+      expect(openFilePreview.mock.calls[0]?.[0].origin).toEqual(
+        expected ? { kind: "remote", hostId: expected } : { kind: "local" },
+      );
+      file.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      await vi.waitFor(() => expect(document.querySelector('[role="menuitem"]')).not.toBeNull());
+      const menu = document.querySelector('[role="menu"]')!;
+      expect(menu.textContent?.includes("Reveal in Finder")).toBe(!expected);
+      expect(Boolean(body.querySelector("video"))).toBe(!expected);
+      expect(Boolean(body.querySelector('[data-file-path="/tmp/work/clip.mp4"]'))).toBe(
+        Boolean(expected),
+      );
+      expect(Boolean(body.querySelector('[src*="/local-image"]'))).toBe(!expected);
+      const files = () => readFile.mock.calls.map(([, name]) => name).sort();
+      const images = ["shot.png", "small.png"];
+      expect(files()).toEqual(expected && sender !== "offline" ? images : []);
+      setOnline(true);
+      await vi.waitFor(() => expect(files()).toEqual(expected ? images : []));
+      expect(receiver.readFile).not.toHaveBeenCalled();
+    },
+  );
+
+  it("waits for primary identity without inheriting the surrounding timeline", () => {
+    const { body, receiver, readFile, setPrimaryId } = mount("", "gpu", null);
+    expect(body.textContent).toContain("notes.txt");
+    expect(body.querySelector("[data-file-path], img, video")).toBeNull();
+    expect(document.querySelector("[data-thread-id]")).toBeNull();
+    expect(receiver.fetchAgent).not.toHaveBeenCalled();
+    expect(readFile).not.toHaveBeenCalled();
+    setPrimaryId("self");
+    expect(body.dataset.hostId).toBe("gpu");
+    expect(body.querySelector("[data-file-path]")).not.toBeNull();
+    expect(body.querySelector('[src*="/local-image"]')).toBeNull();
   });
 });
 

@@ -20,6 +20,7 @@ export function ThreadLink(props: ThreadLinkProps) {
       {...rest}
       type="button"
       class={`${THREAD_LINK_CLASS} ${link.link} ${local.truncate ? styles.truncate : ""} ${local.class ?? ""}`}
+      data-thread-key=""
       data-thread-id={local.threadId}
     >
       <span class={styles.label}>{formatThreadLinkLabel(local.label)}</span>
