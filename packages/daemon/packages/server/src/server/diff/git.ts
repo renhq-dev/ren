@@ -359,9 +359,11 @@ async function readTrackedFiles(
     }
     interpretationPaths.add(path);
     if (oldPath !== null) interpretationPaths.add(oldPath);
-    const counts = stats.get(path);
     // With -w, a raw metadata entry need not have a numstat record.
-    if (!counts && compare.ignoreWhitespace) continue;
+    const counts = stats.get(path) ??
+      (compare.ignoreWhitespace && code === "M"
+        ? { additions: 0, deletions: 0, binary: false }
+        : null);
     if (!counts) throw new Error(`Missing diff statistics for ${path}`);
     let change: DiffEntry["change"] = "modified";
     if (code === "A") change = "added";

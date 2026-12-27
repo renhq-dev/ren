@@ -13,6 +13,7 @@ import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import type { GitHistoryClient } from "../daemon/client";
 import type { DaemonConnState } from "../daemon/daemon";
 import type { LocationDiffFile } from "./locationDiff";
+import { ignoreWhitespace } from "./diffWhitespace";
 import { orderDiffFiles, type DiffOrderMode, type OrderDiffOptions } from "./diffOrder";
 import { orderFilesForLayout, type DiffLayoutMode } from "./fileTree";
 import { errorText } from "../errorText";
@@ -428,7 +429,8 @@ export function createGitHistoryStore(options: {
   let fileToken = 0;
   let listing: Promise<void> | null = null;
   const fileCache = createByteLru<LocationDiffFile>({ maxEntries: MAX_CACHED_FILES });
-  const fileKey = (ref: CommitFileRef) => `${ref.sha}\0${ref.path}`;
+  const fileKey = (ref: CommitFileRef, hideWhitespace: boolean) =>
+    `${ref.sha}\0${ref.path}\0${hideWhitespace}`;
 
   const requireClient = () => {
     const client = options.client();
@@ -482,7 +484,9 @@ export function createGitHistoryStore(options: {
         const ref = untrack(selected);
         const cwd = options.cwd();
         if (disposed || !ref || !cwd || !untrack(fileLoading)) return;
-        const hit = fileCache.get(fileKey(ref));
+        const hideWhitespace = untrack(ignoreWhitespace);
+        const key = fileKey(ref, hideWhitespace);
+        const hit = fileCache.get(key);
         if (hit) {
           batch(() => {
             setFile(hit);
@@ -493,9 +497,11 @@ export function createGitHistoryStore(options: {
         const hostId = options.hostId?.() ?? null;
         const token = fileToken;
         try {
-          const result = await requireClient().getCommitFileDiff(cwd, ref.sha, ref.path);
+          const result = await requireClient().getCommitFileDiff(cwd, ref.sha, ref.path, {
+            ignoreWhitespace: hideWhitespace,
+          });
           if (result.file && cwd === options.cwd() && hostId === (options.hostId?.() ?? null)) {
-            fileCache.set(fileKey(ref), result.file);
+            fileCache.set(key, result.file);
           }
           if (token !== fileToken) continue;
           batch(() => {
@@ -518,7 +524,7 @@ export function createGitHistoryStore(options: {
   const openFile = (ref: CommitFileRef) => {
     if (!options.cwd()) return Promise.resolve();
     fileToken++;
-    const cached = fileCache.get(fileKey(ref));
+    const cached = fileCache.get(fileKey(ref, untrack(ignoreWhitespace)));
     batch(() => {
       setSelected(ref);
       setFile(cached ?? null);
@@ -551,6 +557,17 @@ export function createGitHistoryStore(options: {
         closeFile();
       });
     }),
+  );
+
+  createEffect(
+    on(
+      ignoreWhitespace,
+      () => {
+        const ref = selected();
+        if (ref) void openFile(ref);
+      },
+      { defer: true },
+    ),
   );
 
   createEffect(

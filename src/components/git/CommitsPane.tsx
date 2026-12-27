@@ -272,7 +272,12 @@ function CommitSummary(props: { commit: GitCommit; resetKey: string }) {
         <span>{t("git.commits.filesChanged", { count: props.commit.files.length })}</span>
         <DiffCounts added={totals().additions} removed={totals().deletions} hideZero />
         <Show when={props.commit.files.length > 1}>
-          <DiffViewButton variant="section" class={styles.summaryOrder} resetKey={props.resetKey} />
+          <DiffViewButton
+            multiple
+            variant="section"
+            class={styles.summaryOrder}
+            resetKey={props.resetKey}
+          />
         </Show>
       </div>
     </div>
@@ -304,8 +309,8 @@ function CommitTitle(props: { state: CommitsState }) {
       {(meta) => (
         <FileTitle
           path={meta().path}
-          additions={meta().additions}
-          deletions={meta().deletions}
+          additions={props.state.shownFile()?.additions ?? meta().additions}
+          deletions={props.state.shownFile()?.deletions ?? meta().deletions}
           tag={commitFileTag(meta())}
         />
       )}
@@ -363,13 +368,18 @@ export function CommitsHeader(props: CommitsPaneProps) {
       titleContent={<CommitTitle state={props.state} />}
       trail={trail()}
       action={
-        <Show when={drilled() && props.state.files().length > 1}>
-          <GitStepper
-            index={props.state.selection().index}
-            total={props.state.files().length}
-            onStep={(delta) => props.state.step(delta)}
-          />
-        </Show>
+        <>
+          <Show when={props.state.path()}>
+            <DiffViewButton variant="header" resetKey={props.state.commit()?.sha} />
+          </Show>
+          <Show when={drilled() && props.state.files().length > 1}>
+            <GitStepper
+              index={props.state.selection().index}
+              total={props.state.files().length}
+              onStep={(delta) => props.state.step(delta)}
+            />
+          </Show>
+        </>
       }
       closeLabel={t("git.dialog.close")}
       class={split.paneHeader}

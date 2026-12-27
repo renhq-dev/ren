@@ -18,6 +18,7 @@ import {
   type GitHistoryClient,
   type VerticalScrollHost,
 } from "./gitHistory";
+import { setIgnoreWhitespace } from "./diffWhitespace";
 import { must } from "../../test/assert";
 
 type CommitsResult = Awaited<ReturnType<GitHistoryClient["listCheckoutCommits"]>>;
@@ -235,6 +236,34 @@ describe("createGitHistoryStore", () => {
     }
   });
 
+  it("reloads the active commit file and caches even late results under the requested whitespace mode", async () => {
+    const { history, client, files, dispose } = setup();
+    try {
+      const ref = { sha: "a", path: "file.ts" };
+      const exact = fileResult(ref.path);
+      const filtered = { file: { ...must(exact.file ?? undefined), additions: 0 } };
+      const request = history.openFile(ref);
+      setIgnoreWhitespace(true);
+      must(files[0]).resolve(exact);
+      await flush();
+      expect(history.file()).toBeNull();
+      expect(client.getCommitFileDiff).toHaveBeenLastCalledWith("/repo/a", ref.sha, ref.path, {
+        ignoreWhitespace: true,
+      });
+      must(files[1]).resolve(filtered);
+      await request;
+      expect(history.file()).toBe(filtered.file);
+      setIgnoreWhitespace(false);
+      expect(history.file()).toBe(exact.file);
+      setIgnoreWhitespace(true);
+      expect(history.file()).toBe(filtered.file);
+      expect(client.getCommitFileDiff).toHaveBeenCalledTimes(2);
+    } finally {
+      dispose();
+      setIgnoreWhitespace(false);
+    }
+  });
+
   it("single-flights file diffs for the latest pick, caches per worktree, and ignores abandoned diffs", async () => {
     const { history, client, files, setCwd, dispose } = setup();
     try {
@@ -244,7 +273,9 @@ describe("createGitHistoryStore", () => {
       expect(client.getCommitFileDiff).toHaveBeenCalledTimes(1);
       must(files[0]).resolve(fileResult("one.ts"));
       await flush();
-      expect(client.getCommitFileDiff).toHaveBeenLastCalledWith("/repo/a", "a", "three.ts");
+      expect(client.getCommitFileDiff).toHaveBeenLastCalledWith("/repo/a", "a", "three.ts", {
+        ignoreWhitespace: false,
+      });
       must(files[1]).resolve(fileResult("three.ts"));
       await flush();
       expect([history.file()?.path, history.fileLoading()]).toEqual(["three.ts", false]);

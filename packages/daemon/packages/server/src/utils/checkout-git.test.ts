@@ -619,8 +619,9 @@ describe("checkout git utilities", () => {
       mode: "uncommitted",
       ignoreWhitespace: true,
     });
-    expect(hiddenDiff.diff).toBe("");
-    expect(hiddenDiff.structured).toEqual([]);
+    expect(hiddenDiff.structured).toMatchObject([
+      { path: "file.txt", additions: 0, deletions: 0, hunks: [] },
+    ]);
   });
 
   it("preserves no-prefix structured paths that start with a or b", async () => {

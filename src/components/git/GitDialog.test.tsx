@@ -408,20 +408,20 @@ describe("GitDialog on a phone", () => {
 
     control('[aria-label^="Files in commit"] [data-key="AGENTS.md"]').click();
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain("1 / 3");
-    expect(document.querySelector('[role="dialog"] [aria-haspopup="menu"]')).toBeNull();
+    expect(control('[aria-haspopup="menu"]')).not.toBeNull();
     control('[aria-label="Next file"]').click();
     expect(view()?.path).toBe("src/core.test.ts");
     control('[aria-label="Next file"]').click();
     expect(view()?.path).toBe("src/core.ts");
   });
 
-  it("shows the view button in the phone header on multi-file Changes and Commits overview, and hides it for <= 1 file", async () => {
+  it("offers whitespace filtering in phone file lists and diffs, including single files", async () => {
     await open(true);
     expect(control('[aria-label="View files: Tree · Smart"]')).not.toBeNull();
     expect(all('[aria-haspopup="menu"]')).toHaveLength(1);
 
     control('[aria-label="Changed files"] [data-key="src/a.ts"]').click();
-    expect(all('[aria-haspopup="menu"]')).toHaveLength(0);
+    expect(all('[aria-haspopup="menu"]')).toHaveLength(1);
 
     escape();
     expect(all('[aria-haspopup="menu"]')).toHaveLength(1);
@@ -430,7 +430,12 @@ describe("GitDialog on a phone", () => {
     expect(all('[aria-haspopup="menu"]')).toHaveLength(0);
 
     control(`[aria-label="Commits"] [data-key="${SOLO.sha}"]`).click();
-    expect(all('[aria-haspopup="menu"]')).toHaveLength(0);
+    expect(all('[aria-haspopup="menu"]')).toHaveLength(1);
+    control('[data-key="src/solo.ts"]').click();
+    control('[aria-haspopup="menu"]').click();
+    expect(control('[role="menuitemcheckbox"]')).not.toBeNull();
+    escape();
+    escape();
 
     escape();
     control(`[aria-label="Commits"] [data-key="${MIXED.sha}"]`).click();
@@ -440,7 +445,10 @@ describe("GitDialog on a phone", () => {
     dispose = null;
     host.replaceChildren();
     await open(true, { uncommitted: [fixtureFile("src/only.ts")] });
-    expect(all('[aria-haspopup="menu"]')).toHaveLength(0);
+    expect(all('[aria-haspopup="menu"]')).toHaveLength(1);
+    control('[data-key="src/only.ts"]').click();
+    control('[aria-haspopup="menu"]').click();
+    expect(control('[role="menuitemcheckbox"]')).not.toBeNull();
   });
 
   it("closes only the open view popover on Escape without backing out or closing GitDialog", async () => {
@@ -581,7 +589,7 @@ describe("GitDialog across the phone breakpoint", () => {
     const refresh = control("[data-git-refresh]");
     const close = control('[aria-label="Close Git"]');
     const actionsRow = must(close.parentElement ?? undefined, "header actions");
-    expect([...actionsRow.children]).toEqual([refresh, close]);
+    expect([...actionsRow.children]).toEqual([control('[aria-haspopup="menu"]'), refresh, close]);
 
     const onlyRow = control('[data-key="src/a.ts"]');
     onlyRow.focus();

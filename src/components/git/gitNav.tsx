@@ -16,6 +16,7 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
 import { prefersReducedMotion } from "../../lib/platform/media";
 import { diffOrderMode, setDiffOrderMode, type DiffOrderMode } from "../../lib/git/diffOrder";
+import { ignoreWhitespace, setIgnoreWhitespace } from "../../lib/git/diffWhitespace";
 import { diffLayoutMode, setDiffLayoutMode, type DiffLayoutMode } from "../../lib/git/fileTree";
 import { isRowVisibleInList, railKeyIntent, scrollRowIntoView } from "../../lib/git/gitHistory";
 import { splitFilePath } from "../../lib/git/locationDiff";
@@ -93,21 +94,23 @@ function diffOrderLabel(mode: DiffOrderMode): string {
   return t(opt ? opt.labelKey : "git.viewMenu.order.smart");
 }
 
-function ViewRadioOption(props: {
+function ViewOption(props: {
   label: string;
-  description: string;
+  description?: string;
+  checkbox?: boolean;
   selected: boolean;
   onPick: () => void;
 }) {
   const selected = createMemo(() => props.selected);
+  const checkbox = createMemo(() => props.checkbox);
   const onPick = createMemo(() => props.onPick);
   return (
     <BaseButton
-      role="menuitemradio"
+      role={checkbox() ? "menuitemcheckbox" : "menuitemradio"}
       aria-checked={selected()}
       class={`${rows.row} ${picker.optionTop} ${selected() ? rows.rowActive : ""}`}
       onClick={() => {
-        if (!selected()) haptic("select");
+        if (checkbox() || !selected()) haptic("select");
         onPick()();
       }}
     >
@@ -120,6 +123,8 @@ function ViewRadioOption(props: {
 }
 
 function DiffViewPicker(props: {
+  multiple: boolean;
+  onToggleWhitespace: () => void;
   onSelectLayout: (mode: DiffLayoutMode) => void;
   onSelectOrder: (mode: DiffOrderMode) => void;
 }) {
@@ -128,42 +133,52 @@ function DiffViewPicker(props: {
 
   return (
     <>
-      <div class={styles.viewHeading} aria-hidden="true">
-        {t("git.viewMenu.layout.heading")}
-      </div>
-      <div class={styles.viewGroup} role="group" aria-label={t("git.viewMenu.layout.heading")}>
-        <For each={DIFF_LAYOUT_OPTIONS}>
-          {(opt) => (
-            <ViewRadioOption
-              label={t(opt.labelKey)}
-              description={t(opt.descriptionKey)}
-              selected={opt.id === diffLayoutMode()}
-              onPick={() => onSelectLayout()(opt.id)}
-            />
-          )}
-        </For>
-      </div>
-      <div class={rows.divider} role="separator" />
-      <div class={styles.viewHeading} aria-hidden="true">
-        {t("git.viewMenu.order.heading")}
-      </div>
-      <div class={styles.viewGroup} role="group" aria-label={t("git.viewMenu.order.heading")}>
-        <For each={DIFF_ORDER_OPTIONS}>
-          {(opt) => (
-            <ViewRadioOption
-              label={t(opt.labelKey)}
-              description={t(opt.descriptionKey)}
-              selected={opt.id === diffOrderMode()}
-              onPick={() => onSelectOrder()(opt.id)}
-            />
-          )}
-        </For>
-      </div>
+      <Show when={props.multiple}>
+        <div class={styles.viewHeading} aria-hidden="true">
+          {t("git.viewMenu.layout.heading")}
+        </div>
+        <div class={styles.viewGroup} role="group" aria-label={t("git.viewMenu.layout.heading")}>
+          <For each={DIFF_LAYOUT_OPTIONS}>
+            {(opt) => (
+              <ViewOption
+                label={t(opt.labelKey)}
+                description={t(opt.descriptionKey)}
+                selected={opt.id === diffLayoutMode()}
+                onPick={() => onSelectLayout()(opt.id)}
+              />
+            )}
+          </For>
+        </div>
+        <div class={rows.divider} role="separator" />
+        <div class={styles.viewHeading} aria-hidden="true">
+          {t("git.viewMenu.order.heading")}
+        </div>
+        <div class={styles.viewGroup} role="group" aria-label={t("git.viewMenu.order.heading")}>
+          <For each={DIFF_ORDER_OPTIONS}>
+            {(opt) => (
+              <ViewOption
+                label={t(opt.labelKey)}
+                description={t(opt.descriptionKey)}
+                selected={opt.id === diffOrderMode()}
+                onPick={() => onSelectOrder()(opt.id)}
+              />
+            )}
+          </For>
+        </div>
+        <div class={rows.divider} role="separator" />
+      </Show>
+      <ViewOption
+        checkbox
+        label={t("git.viewMenu.hideWhitespace")}
+        selected={ignoreWhitespace()}
+        onPick={props.onToggleWhitespace}
+      />
     </>
   );
 }
 
 export function DiffViewButton(props: {
+  multiple?: boolean;
   variant: "section" | "header";
   class?: string | undefined;
   resetKey?: unknown;
@@ -191,12 +206,16 @@ export function DiffViewButton(props: {
   );
 
   const isSection = createMemo(() => props.variant === "section");
-  const detail = createMemo(() =>
-    t("git.viewMenu.summary", {
+  const multiple = createMemo(() => props.multiple === true);
+  const detail = createMemo(() => {
+    const hidden = ignoreWhitespace();
+    if (!multiple())
+      return hidden ? t("git.viewMenu.whitespaceHidden") : t("git.viewMenu.whitespaceShown");
+    return t(hidden ? "git.viewMenu.summaryHidden" : "git.viewMenu.summary", {
       layout: diffLayoutLabel(diffLayoutMode()),
       order: diffOrderLabel(diffOrderMode()),
-    }),
-  );
+    });
+  });
   const ariaLabel = createMemo(() => t("git.viewMenu.ariaLabel", { detail: detail() }));
   const focusMenuItem = (last: boolean) => {
     const target = last
@@ -245,15 +264,9 @@ export function DiffViewButton(props: {
     }
     focusMenuItem(last);
   };
-  const pickLayout = (mode: DiffLayoutMode) => {
+  const closePicker = () => {
     setOpen(false);
     triggerEl?.focus({ preventScroll: true });
-    setDiffLayoutMode(mode);
-  };
-  const pickOrder = (mode: DiffOrderMode) => {
-    setOpen(false);
-    triggerEl?.focus({ preventScroll: true });
-    setDiffOrderMode(mode);
   };
   const bindTrigger = (el: HTMLButtonElement) => {
     triggerEl = el;
@@ -323,7 +336,23 @@ export function DiffViewButton(props: {
         onClose={() => setOpen(false)}
         class={styles.viewPopover}
       >
-        {() => <DiffViewPicker onSelectLayout={pickLayout} onSelectOrder={pickOrder} />}
+        {() => (
+          <DiffViewPicker
+            multiple={multiple()}
+            onSelectLayout={(mode) => {
+              closePicker();
+              setDiffLayoutMode(mode);
+            }}
+            onSelectOrder={(mode) => {
+              closePicker();
+              setDiffOrderMode(mode);
+            }}
+            onToggleWhitespace={() => {
+              closePicker();
+              setIgnoreWhitespace(!ignoreWhitespace());
+            }}
+          />
+        )}
       </MenuPopover>
     </>
   );

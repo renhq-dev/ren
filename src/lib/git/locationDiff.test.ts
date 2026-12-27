@@ -28,6 +28,7 @@ import {
 } from "./locationDiff";
 import { catalog as pseudoCatalog } from "virtual:ren-i18n/en-XA";
 import { createTranslator } from "../i18n/messages.ts";
+import { setIgnoreWhitespace } from "./diffWhitespace";
 import { must } from "../../test/assert";
 
 const makeFile = (overrides: Partial<LocationDiffFile> = {}): LocationDiffFile => ({
@@ -230,6 +231,48 @@ describe("locationDiff pure helpers", () => {
 });
 
 describe("createLocationDiffStore & byte cache", () => {
+  it("resubscribes both comparisons without mixing whitespace modes or accepting late snapshots", () => {
+    const { observeDiff, observers, release } = makeObserve();
+    const { store, dispose } = createRoot((dispose) => ({
+      dispose,
+      store: createLocationDiffStore({
+        client: () => ({ observeDiff }),
+        clientEpoch: () => 1,
+        connState: () => "connected",
+        cwd: () => "/repo",
+        baseRef: () => "main",
+        enabled: () => true,
+      }),
+    }));
+    try {
+      const modes = () => observeDiff.mock.calls.map(([compare]) => compare.ignoreWhitespace);
+      expect(modes()).toEqual([false, false]);
+      const exact = makeFile();
+      const filtered = makeFile({ additions: 0, deletions: 0 });
+      const ordinaryNote = keyedDiffLines(filtered);
+      const emptyNew = makeFile({ isNew: true });
+      const newNote = keyedDiffLines(emptyNew);
+      must(observers[0]).snapshot(ready([exact]));
+      must(observers[1]).snapshot(ready([exact]));
+      setIgnoreWhitespace(true);
+      expect(modes()).toEqual([false, false, true, true]);
+      expect(release).toHaveBeenCalledTimes(2);
+      must(observers[0]).snapshot(ready([exact]));
+      expect([store.files(), store.branch.files()]).toEqual([[], []]);
+      must(observers[2]).snapshot(ready([filtered]));
+      expect(store.files()).toEqual([filtered]);
+      expect(keyedDiffLines(filtered)).not.toEqual(ordinaryNote);
+      expect(keyedDiffLines(filtered)[0]?.line).toMatchObject({ kind: "note" });
+      expect(keyedDiffLines(emptyNew)).toEqual(newNote);
+      setIgnoreWhitespace(false);
+      expect(store.files()).toEqual([]);
+      expect(modes().slice(-2)).toEqual([false, false]);
+    } finally {
+      dispose();
+      setIgnoreWhitespace(false);
+    }
+  });
+
   it("subscribes only when enabled, drops stale snapshots after cwd switch, reports errors, and watches both modes", () => {
     const { observers, release, observeDiff } = makeObserve();
     const { store, setEnabled, setCwd, setConn, setBaseRef, dispose } = createRoot((d) => {

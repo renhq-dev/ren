@@ -189,6 +189,7 @@
       }
     }
   },
+  "git.viewMenu.hideWhitespace": "Hide whitespace",
   "git.viewMenu.layout.heading": "Layout",
   "git.viewMenu.layout.list": "List",
   "git.viewMenu.layout.listDescription": "Flat file rows",
@@ -213,5 +214,21 @@
       }
     }
   },
-  "git.viewMenu.tooltip": "View files"
+  "git.viewMenu.summaryHidden": {
+    "message": "{layout} · {order} · Whitespace hidden",
+    "description": "Active layout and order when the diff hides whitespace",
+    "placeholders": {
+      "layout": {
+        "type": "string",
+        "description": "Active file layout label"
+      },
+      "order": {
+        "type": "string",
+        "description": "Active file order label"
+      }
+    }
+  },
+  "git.viewMenu.tooltip": "View files",
+  "git.viewMenu.whitespaceHidden": "Whitespace hidden",
+  "git.viewMenu.whitespaceShown": "Whitespace shown"
 }

@@ -8,6 +8,7 @@ import {
   setDiffOrderMode,
   syncDiffOrderMode,
 } from "../../lib/git/diffOrder";
+import { ignoreWhitespace, setIgnoreWhitespace } from "../../lib/git/diffWhitespace";
 import * as fileTreeModule from "../../lib/git/fileTree";
 import {
   DIFF_LAYOUT_STORAGE_KEY,
@@ -39,6 +40,7 @@ afterEach(() => {
   host.remove();
   localStorage.removeItem(DIFF_ORDER_STORAGE_KEY);
   localStorage.removeItem(DIFF_LAYOUT_STORAGE_KEY);
+  setIgnoreWhitespace(false);
   setDiffOrderMode("smart");
   setDiffLayoutMode("tree");
   clearCopyAnnouncement();
@@ -265,7 +267,7 @@ describe("GitView changes pane", () => {
     expect(folder().textContent).toBe("src/lib/git2, 2 files");
   });
 
-  it("shows Files header when flat on desktop, hides view trigger for <= 1 file, and keeps mobile list free of view controls", () => {
+  it("shows Files header when flat on desktop, keeps whitespace accessible for one file, and keeps mobile list free of view controls", () => {
     mount([fixtureFile("src/a.ts"), fixtureFile("src/b.ts")], null);
     const tree = host.querySelector<HTMLElement>('[role="tree"][aria-label="Changed files"]')!;
     expect(tree.previousElementSibling?.textContent).toBe("Files2");
@@ -276,8 +278,22 @@ describe("GitView changes pane", () => {
 
     unmount();
     mount([fixtureFile("src/only.ts")], null);
-    expect(host.querySelector('[aria-haspopup="menu"]')).toBeNull();
-    expect(host.querySelector('[aria-label="Changed files"]')!.previousElementSibling).toBeNull();
+    const trigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+    trigger.click();
+    expect(document.querySelector('[role="menuitemradio"]')).toBeNull();
+    const checkbox = document.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!;
+    expect(checkbox.getAttribute("aria-checked")).toBe("false");
+    const initial = trigger.getAttribute("aria-label");
+    checkbox.click();
+    expect(ignoreWhitespace()).toBe(true);
+    expect(trigger.getAttribute("aria-label")).not.toBe(initial);
+    expect(document.activeElement).toBe(trigger);
+    trigger.click();
+    expect(document.querySelector('[role="menuitemcheckbox"]')?.getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    document.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!.click();
+    expect(ignoreWhitespace()).toBe(false);
 
     unmount();
     mount([fixtureFile("AGENTS.md"), fixtureFile("src/a.ts")], null, true);
@@ -838,12 +854,10 @@ describe("GitView changes pane", () => {
         new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
       );
       await new Promise((r) => requestAnimationFrame(r));
-      const items = [
-        ...document.querySelectorAll<HTMLElement>(
-          '[role="menu"][aria-label="View files"] [role="menuitemradio"]',
-        ),
-      ];
-      expect(document.activeElement).toBe(items.at(-1));
+      const checkbox = document.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!;
+      expect(document.activeElement).toBe(checkbox);
+      checkbox.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+      expect(document.activeElement).toBe(menuOption("Path"));
       expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
     } finally {
       HTMLElement.prototype.scrollIntoView = origScrollIntoView;

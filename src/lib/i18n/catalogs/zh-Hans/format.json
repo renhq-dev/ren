@@ -20,6 +20,7 @@
   "format.git.note.noLineChanges": "无行更改",
   "format.git.note.renamedFrom": "重命名自 {path}",
   "format.git.note.tooLarge": "差异过大，无法显示",
+  "format.git.note.whitespaceHidden": "忽略空白字符后没有行更改",
   "format.git.view.changedSince": "自 {base} 以来的所有更改",
   "format.git.view.commits": "提交",
   "format.git.view.uncommitted": "未提交",

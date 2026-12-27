@@ -9,6 +9,7 @@ import {
 } from "solid-js";
 import type { DiffCompare, DiffState } from "@ren/client";
 import { createByteLru } from "../byteLru";
+import { ignoreWhitespace } from "./diffWhitespace";
 import { baseName } from "./gitHistory";
 import type { DiffLine } from "./lineDiff";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
@@ -64,6 +65,7 @@ export interface GitViewItem {
 type GitDepth = 0 | 1 | 2;
 
 export interface DiffSource {
+  ignoreWhitespace?: boolean;
   hostId: string | null;
   cwd: string | null;
   baseRef: string | null;
@@ -113,8 +115,12 @@ function setCachedDiff(key: string, files: readonly LocationDiffFile[]): void {
   diffCache.set(key, files);
 }
 
-const diffCacheKey = (hostId: string | null, cwd: string, ref: string | null) =>
-  `${hostId ?? ""}\0${cwd}\0${ref ? "branch" : "uncommitted"}\0${ref ?? ""}`;
+const diffCacheKey = (
+  hostId: string | null,
+  cwd: string,
+  ref: string | null,
+  hideWhitespace: boolean,
+) => `${hostId ?? ""}\0${cwd}\0${ref ? "branch" : "uncommitted"}\0${ref ?? ""}\0${hideWhitespace}`;
 
 export function locationDiffCacheStats(): { entries: number; bytes: number } {
   return { entries: diffCache.size, bytes: diffCache.bytes };
@@ -374,27 +380,25 @@ export function keyedDiffLines(
   if (lines.length === 0) {
     if (file.isNew) return note(translator.t("format.git.note.emptyNew"));
     if (file.isDeleted) return note(translator.t("format.git.note.deletedEmpty"));
+    if (ignoreWhitespace()) return note(translator.t("format.git.note.whitespaceHidden"));
     return note(translator.t("format.git.note.noLineChanges"));
   }
 
   return lines;
 }
 
-function buildDiffCompare(cwd: string, baseRef: string | null): DiffCompare {
-  return baseRef
-    ? {
-        cwd,
-        base: { kind: "rev", rev: baseRef },
-        head: { kind: "worktree" },
-        mergeBase: true,
-        ignoreWhitespace: true,
-      }
-    : {
-        cwd,
-        base: { kind: "rev", rev: "HEAD" },
-        head: { kind: "worktree" },
-        ignoreWhitespace: true,
-      };
+function buildDiffCompare(
+  cwd: string,
+  baseRef: string | null,
+  ignoreWhitespace: boolean,
+): DiffCompare {
+  return {
+    cwd,
+    base: { kind: "rev", rev: baseRef ?? "HEAD" },
+    head: { kind: "worktree" },
+    ...(baseRef ? { mergeBase: true } : {}),
+    ignoreWhitespace,
+  };
 }
 
 interface DiffStoreOptions {
@@ -449,12 +453,13 @@ function createDiffComparison(
       return;
     }
 
-    const cacheKey = diffCacheKey(hostId, cwd, ref);
+    const hideWhitespace = ignoreWhitespace();
+    const cacheKey = diffCacheKey(hostId, cwd, ref, hideWhitespace);
     const cached = diffCache.get(cacheKey);
     const knownClean = !ref && untrack(() => options.isClean?.() ?? false);
     const initial = knownClean ? [] : cached;
     batch(() => {
-      setSource({ hostId, cwd, baseRef: ref });
+      setSource({ hostId, cwd, baseRef: ref, ignoreWhitespace: hideWhitespace });
       setFiles(initial ?? []);
       setError(null);
       setLoading(!initial);
@@ -474,12 +479,13 @@ function createDiffComparison(
     let unsub: (() => void) | null = null;
 
     try {
-      obs = client.observeDiff(buildDiffCompare(cwd, ref));
+      obs = client.observeDiff(buildDiffCompare(cwd, ref, hideWhitespace));
       unsub = obs.subscribe({
         snapshot: (state) => {
           if (!active) return;
           if (state.phase === "loading") return;
           if (state.phase === "ready") {
+            diffCache.delete(diffCacheKey(hostId, cwd, ref, !hideWhitespace));
             setCachedDiff(cacheKey, state.files);
             settle(state.files, null);
             return;

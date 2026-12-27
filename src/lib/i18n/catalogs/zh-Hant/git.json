@@ -50,6 +50,7 @@
   "git.stepper.previous": "上一個檔案",
   "git.stepper.status": "第 {current} 個檔案，共 {total} 個",
   "git.viewMenu.ariaLabel": "檢視檔案：{detail}",
+  "git.viewMenu.hideWhitespace": "忽略空白字元",
   "git.viewMenu.layout.heading": "版面配置",
   "git.viewMenu.layout.list": "清單",
   "git.viewMenu.layout.listDescription": "平面檔案列",
@@ -61,5 +62,8 @@
   "git.viewMenu.order.smart": "智慧",
   "git.viewMenu.order.smartDescription": "核心檔案優先，輔助檔案在後",
   "git.viewMenu.summary": "{layout} · {order}",
-  "git.viewMenu.tooltip": "檢視檔案"
+  "git.viewMenu.summaryHidden": "{layout} · {order} · 已忽略空白字元",
+  "git.viewMenu.tooltip": "檢視檔案",
+  "git.viewMenu.whitespaceHidden": "已忽略空白字元",
+  "git.viewMenu.whitespaceShown": "已顯示空白字元"
 }

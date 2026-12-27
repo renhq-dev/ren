@@ -22,6 +22,7 @@
   "format.git.note.noLineChanges": "Aucune ligne modifiée",
   "format.git.note.renamedFrom": "Renommé depuis {path}",
   "format.git.note.tooLarge": "Diff trop volumineux pour être affiché",
+  "format.git.note.whitespaceHidden": "Aucune ligne modifiée après masquage des espaces",
   "format.git.view.changedSince": "Tout ce qui a changé depuis {base}",
   "format.git.view.commits": "Commits",
   "format.git.view.uncommitted": "Non validées",

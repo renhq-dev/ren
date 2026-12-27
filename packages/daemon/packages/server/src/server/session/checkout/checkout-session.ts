@@ -126,6 +126,7 @@ export class CheckoutSession {
         cwd: expandTilde(cwd),
         sha,
         path,
+        ignoreWhitespace: msg.ignoreWhitespace,
         signal,
       });
       this.host.emit({

@@ -208,10 +208,14 @@ function GitPhoneHeader(
       props.onViewChange({ tab: "changes", path: null, sha: null });
     },
   );
-  const showOrder = createMemo(() => {
-    if (props.view.tab === "changes") return depth() === 0 && props.diff.files().length > 1;
-    return depth() === 1 && (git.selection()?.commit?.files.length ?? 0) > 1;
-  });
+  const fileCount = createMemo(() =>
+    props.view.tab === "commits" ? (git.selection()?.total ?? 0) : changesFiles().length,
+  );
+  const showView = createMemo(
+    (shown: boolean) =>
+      fileCount() > 0 || (shown && props.view.tab === "changes" && props.diff.loading()),
+    false,
+  );
   const orderResetKey = createMemo(
     () => `${value()}:${depth()}:${git.selection()?.commit?.sha ?? ""}`,
   );
@@ -307,43 +311,43 @@ function GitPhoneHeader(
       closeLabel={t("git.dialog.close")}
       class={styles.header}
       action={
-        <Show
-          when={stepper()}
-          fallback={
-            <>
-              <Show when={showOrder()}>
-                <DiffViewButton variant="header" resetKey={orderResetKey()} />
-              </Show>
-              <Show when={depth() === 0}>
-                <GitRefreshButton
-                  pending={Boolean(props.refreshControl()?.pending())}
-                  onRefresh={(trigger) => props.refreshControl()?.refresh(trigger)}
-                  onFocusOut={() => props.refreshControl()?.clearFocusHold()}
-                />
-              </Show>
-            </>
-          }
-        >
-          {(step) => (
-            <GitStepper
-              index={step().index}
-              total={step().total}
-              onStep={(delta) => {
-                const current = step();
-                const anchorIndex = current.path
-                  ? current.files.findIndex((file) => file.path === current.path)
-                  : current.index;
-                const next = stepCommitFile(current.files, anchorIndex, delta);
-                if (!next) return;
-                if (current.kind === "changes") {
-                  props.onViewChange({ tab: "changes", sha: null, path: next });
-                } else {
-                  props.onViewChange({ tab: "commits", sha: current.sha, path: next });
-                }
-              }}
+        <>
+          <Show when={showView()}>
+            <DiffViewButton
+              variant="header"
+              multiple={fileCount() > 1 && !props.view.path}
+              resetKey={orderResetKey()}
             />
-          )}
-        </Show>
+          </Show>
+          <Show when={depth() === 0}>
+            <GitRefreshButton
+              pending={Boolean(props.refreshControl()?.pending())}
+              onRefresh={(trigger) => props.refreshControl()?.refresh(trigger)}
+              onFocusOut={() => props.refreshControl()?.clearFocusHold()}
+            />
+          </Show>
+          <Show when={stepper()}>
+            {(step) => (
+              <GitStepper
+                index={step().index}
+                total={step().total}
+                onStep={(delta) => {
+                  const current = step();
+                  const anchorIndex = current.path
+                    ? current.files.findIndex((file) => file.path === current.path)
+                    : current.index;
+                  const next = stepCommitFile(current.files, anchorIndex, delta);
+                  if (!next) return;
+                  if (current.kind === "changes") {
+                    props.onViewChange({ tab: "changes", sha: null, path: next });
+                  } else {
+                    props.onViewChange({ tab: "commits", sha: current.sha, path: next });
+                  }
+                }}
+              />
+            )}
+          </Show>
+        </>
       }
       onTabChange={(key) =>
         selectGitView({ view: props.view, diff: props.diff, key, onViewChange: props.onViewChange })

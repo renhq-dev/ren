@@ -4709,13 +4709,16 @@ export class DaemonClientCore {
     cwd: string,
     sha: string,
     path: string,
-    requestId?: string,
+    options?: string | { requestId?: string; ignoreWhitespace?: boolean },
   ): Promise<{ file: ParsedDiffFile | null }> {
+    const { requestId, ignoreWhitespace } =
+      typeof options === "string" ? { requestId: options } : (options ?? {});
     const payload =
       await this.sendNamespacedCorrelatedSessionRequest<"checkout.commits.file_diff.response">({
         requestId,
         message: {
           type: "checkout.commits.file_diff.request",
+          ignoreWhitespace,
           cwd,
           sha,
           path,

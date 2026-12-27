@@ -12,6 +12,33 @@ function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf8" });
 }
 
+test("commit file requests keep indentation by default and can hide it", async () => {
+  const ctx = await createDaemonTestContext();
+  const cwd = mkdtempSync(join(tmpdir(), "checkout-diff-whitespace-"));
+  try {
+    git(cwd, "init", "-b", "main");
+    git(cwd, "config", "user.name", "Test");
+    git(cwd, "config", "user.email", "test@example.com");
+    for (const text of ["value", "  value"]) {
+      writeFileSync(join(cwd, "file.txt"), text + "\n");
+      git(cwd, "add", ".");
+      git(cwd, "-c", "commit.gpgsign=false", "commit", "-m", "edit");
+    }
+    const sha = git(cwd, "rev-parse", "HEAD").trim();
+    const exact = await ctx.client.getCommitFileDiff(cwd, sha, "file.txt");
+    expect(exact.file?.hunks[0]?.lines).toContainEqual(
+      expect.objectContaining({ type: "add", content: "  value" }),
+    );
+    const filtered = await ctx.client.getCommitFileDiff(cwd, sha, "file.txt", {
+      ignoreWhitespace: true,
+    });
+    expect(filtered.file).toMatchObject({ additions: 0, deletions: 0, hunks: [] });
+  } finally {
+    await ctx.cleanup();
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 test.each(["uncommitted", "base", "commit"] as const)(
   "%s diff preserves removed SQL comments and their deletion counts",
   async (mode) => {

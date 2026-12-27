@@ -64,7 +64,7 @@ interface Target {
 }
 export interface CommitFileRead extends Pick<
   CheckoutCommitFileDiffRequest,
-  "cwd" | "sha" | "path"
+  "cwd" | "sha" | "path" | "ignoreWhitespace"
 > {
   signal?: AbortSignal;
 }
@@ -102,7 +102,12 @@ export class DiffSubscriptions {
     const [head, parent] = result.stdout.trim().split(" ");
     if (!head) throw new DiffReadError("REF_NOT_FOUND", `Revision not found: ${input.sha}`);
     const base: DiffEndpoint = parent ? { kind: "rev", rev: parent } : { kind: "empty" };
-    const comparison = await listComparison({ cwd, base, head: { kind: "rev", rev: head } });
+    const comparison = await listComparison({
+      cwd,
+      base,
+      head: { kind: "rev", rev: head },
+      ignoreWhitespace: input.ignoreWhitespace,
+    });
     try {
       input.signal?.throwIfAborted();
       const file = comparison.files.find((candidate) => candidate.entry.path === input.path);

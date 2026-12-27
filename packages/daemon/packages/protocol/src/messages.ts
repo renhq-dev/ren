@@ -2395,6 +2395,7 @@ export const CheckoutCommitsListRequestSchema = z.object({
 export const CheckoutCommitFileDiffRequestSchema = z.object({
   type: z.literal("checkout.commits.file_diff.request"),
   cwd: z.string(),
+  ignoreWhitespace: z.boolean().optional(),
   sha: z.string(),
   path: z.string(),
   requestId: z.string(),

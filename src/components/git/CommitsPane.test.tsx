@@ -282,9 +282,13 @@ describe("CommitsPane", () => {
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("hides the view trigger on a single-file commit and omits it inside mobile commit overview", () => {
+  it("offers whitespace filtering on a single-file commit and omits it inside mobile commit overview", () => {
     open([SOLO], false, { tab: "commits", sha: SOLO.sha, path: null });
-    expect(host.querySelector('[aria-haspopup="menu"]')).toBeNull();
+    const trigger = host.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+    expect(shown(trigger)).toBe(true);
+    trigger.click();
+    expect(document.querySelector('[role="menuitemcheckbox"]')).not.toBeNull();
+    expect(document.querySelector('[role="menuitemradio"]')).toBeNull();
 
     dispose?.();
     dispose = null;

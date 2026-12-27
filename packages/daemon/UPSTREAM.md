@@ -155,6 +155,7 @@ These keep their `paseo` names, because something outside this fork reads them o
   - Subscriptions to a stored thread that isn't loaded settle when its background work clears (`agent/agent-subscriptions/internal/observation.ts`).
   - `readAgentBackgroundWork` returns `[]` instead of throwing when a visible agent has no background work summary, matching `forwardBackgroundWork` without loading stored agents (`session.ts`).
 - **Changed in vendored packages (drafts, git, and terminals):**
+  - Checkout and commit file diffs support optional whitespace filtering with `-w`. Modified files without filtered line changes stay listed with zero counts so dirty worktrees remain visible (`server/diff/git.ts`, `server/diff/index.ts`, `checkout.commits.file_diff.request`).
   - A checkout comparison starts over, up to three times in total, when a listed file is deleted before it is read. The last try leaves out untracked files that vanished, because a test run or build that keeps writing temporary files makes every listing stale (`server/diff/git.ts`).
   - `path.inspect.request` reports whether a path exists, is a directory, and its Git branch (`server/path-inspection.ts`).
   - `listCommands` accepts a standalone `draftConfig`, and `listControls` resolves draft options with explicit off values and returns `defaults` (`ren/agent-manager/draft-options.ts`).

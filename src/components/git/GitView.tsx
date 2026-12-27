@@ -61,8 +61,12 @@ function createChangesState(props: GitViewProps) {
   const liveShown = createMemo<{ source: DiffSource; files: readonly LocationDiffFile[] }>(
     (prev) => {
       const source = props.diff.source();
-      const same = prev.source.cwd === source.cwd && prev.source.baseRef === source.baseRef;
-      if (same && props.diff.loading() && !loadSlow()) return prev;
+      const same =
+        prev.source.hostId === source.hostId &&
+        prev.source.cwd === source.cwd &&
+        prev.source.baseRef === source.baseRef;
+      const filtering = prev.source.ignoreWhitespace !== source.ignoreWhitespace;
+      if (same && props.diff.loading() && (filtering || !loadSlow())) return prev;
       return { source, files: props.diff.files() };
     },
     { source: { hostId: null, cwd: null, baseRef: null }, files: [] },
@@ -87,6 +91,7 @@ function createChangesState(props: GitViewProps) {
       prev.source.hostId === live.source.hostId &&
       prev.source.cwd === live.source.cwd &&
       prev.source.baseRef === live.source.baseRef &&
+      prev.source.ignoreWhitespace === live.source.ignoreWhitespace &&
       prev.mode === live.mode,
     resetHoldWhen: () => !active() || depth() === 1,
   });
@@ -114,7 +119,10 @@ function createChangesState(props: GitViewProps) {
     });
   }, null);
   bindDiffTreeAncestors({ trees: tree.trees, collapse: tree.collapse, path });
-  const file = createMemo(() => tree.files().find((entry) => entry.path === path()) ?? null);
+  const file = createMemo(() => {
+    if (held.shown().source.ignoreWhitespace !== props.diff.source().ignoreWhitespace) return null;
+    return tree.files().find((entry) => entry.path === path()) ?? null;
+  });
   const diffPath = createMemo(() => (tree.files().length > 0 || depth() === 1 ? path() : null));
   const isBranch = () => props.diff.mode() === "branch";
   const fallback = () => {
@@ -186,7 +194,7 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
   const [focusedKey, setFocusedKey] = createSignal<string | null>(null);
   const isMobile = createMemo(() => props.isMobile);
   const railReturn = createRailReturn(() => props.state.depth());
-  const showDesktopHeader = createMemo(() => !isMobile() && props.state.files().length > 1);
+  const showDesktopHeader = createMemo(() => !isMobile() && props.state.files().length > 0);
   const topHeader = createMemo(() => {
     const ordered = props.state.ordered();
     const first = ordered.grouped ? ordered.groups[0] : undefined;
@@ -267,7 +275,13 @@ function ChangesRail(props: GitViewProps & { state: ChangesState }) {
             <SectionHeader
               class={styles.fileGroup}
               meta={topHeader().count}
-              action={<DiffViewButton variant="section" resetKey={orderResetKey()} />}
+              action={
+                <DiffViewButton
+                  variant="section"
+                  multiple={props.state.files().length > 1}
+                  resetKey={orderResetKey()}
+                />
+              }
             >
               {topHeader().label}
             </SectionHeader>

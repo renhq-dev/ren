@@ -309,7 +309,7 @@ async function readBody(comparison: Comparison) {
 }
 
 test.each(["worktree", "index", "rev"] as const)(
-  "%s whitespace filtering omits spacing-only edits and retains meaningful edits",
+  "%s whitespace filtering keeps spacing-only files and hides their hunks",
   async (headKind) => {
     const cwd = await mkdtemp(join(tmpdir(), "diff-whitespace-"));
     const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" });
@@ -333,7 +333,11 @@ test.each(["worktree", "index", "rev"] as const)(
         head,
         ignoreWhitespace: true,
       });
-      expect(comparison.files.map((file) => file.entry.path)).toEqual(["b.txt"]);
+      expect(comparison.files.map((file) => file.entry)).toMatchObject([
+        { path: "a.ts", change: "modified", content: "text", additions: 0, deletions: 0 },
+        { path: "b.txt", additions: 1, deletions: 1 },
+      ]);
+      expect((await readBody(comparison)).body.hunks).toEqual([]);
       await comparison.close();
     } finally {
       await rm(cwd, { recursive: true, force: true });
@@ -728,7 +732,7 @@ test("replacing a submodule with a regular file preserves its replacement body",
 
 test.each([
   { ignoreWhitespace: false, after: "export const value = 2;\n", files: ["a.ts"] },
-  { ignoreWhitespace: true, after: "export  const value = 1;\n", files: [] },
+  { ignoreWhitespace: true, after: "export  const value = 1;\n", files: ["a.ts"] },
 ])(
   "interpretation checks ignore content edits but detect new binary attributes, whitespace=$ignoreWhitespace",
   async ({ ignoreWhitespace, after, files }) => {

@@ -52,6 +52,7 @@
   "git.stepper.previous": "Fichier précédent",
   "git.stepper.status": "Fichier {current} sur {total}",
   "git.viewMenu.ariaLabel": "Afficher les fichiers : {detail}",
+  "git.viewMenu.hideWhitespace": "Masquer les espaces",
   "git.viewMenu.layout.heading": "Disposition",
   "git.viewMenu.layout.list": "Liste",
   "git.viewMenu.layout.listDescription": "Lignes de fichiers à plat",
@@ -63,5 +64,8 @@
   "git.viewMenu.order.smart": "Intelligent",
   "git.viewMenu.order.smartDescription": "Essentiels d’abord, annexes ensuite",
   "git.viewMenu.summary": "{layout} · {order}",
-  "git.viewMenu.tooltip": "Afficher les fichiers"
+  "git.viewMenu.summaryHidden": "{layout} · {order} · Espaces masqués",
+  "git.viewMenu.tooltip": "Afficher les fichiers",
+  "git.viewMenu.whitespaceHidden": "Espaces masqués",
+  "git.viewMenu.whitespaceShown": "Espaces visibles"
 }

@@ -423,6 +423,7 @@ export interface PlainMessageArgs {
   "format.git.note.noLineChanges": never;
   "format.git.note.renamedFrom": { readonly path: string };
   "format.git.note.tooLarge": never;
+  "format.git.note.whitespaceHidden": never;
   "format.git.view.changedSince": { readonly base: string };
   "format.git.view.commits": never;
   "format.git.view.uncommitted": never;
@@ -511,6 +512,7 @@ export interface PlainMessageArgs {
   "git.stepper.previous": never;
   "git.stepper.status": { readonly current: number; readonly total: number };
   "git.viewMenu.ariaLabel": { readonly detail: string };
+  "git.viewMenu.hideWhitespace": never;
   "git.viewMenu.layout.heading": never;
   "git.viewMenu.layout.list": never;
   "git.viewMenu.layout.listDescription": never;
@@ -522,7 +524,10 @@ export interface PlainMessageArgs {
   "git.viewMenu.order.smart": never;
   "git.viewMenu.order.smartDescription": never;
   "git.viewMenu.summary": { readonly layout: string; readonly order: string };
+  "git.viewMenu.summaryHidden": { readonly layout: string; readonly order: string };
   "git.viewMenu.tooltip": never;
+  "git.viewMenu.whitespaceHidden": never;
+  "git.viewMenu.whitespaceShown": never;
   "interaction.live.movedPosition": {
     readonly label: string;
     readonly position: number;
