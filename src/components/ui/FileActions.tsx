@@ -60,7 +60,7 @@ interface FileActionsMenuProps extends Pick<IconButtonProps, "class" | "style"> 
   onError: (message: string | null) => void;
 }
 
-const MENU_ITEM_LAST = ['[role="menuitem"]:last-child'];
+const MENU_ITEM_LAST = ['button[role="menuitem"]:last-of-type', ...MENU_ITEM_FIRST];
 
 export function FileActionsMenu(props: FileActionsMenuProps) {
   const [button] = splitProps(props, ["size", "variant", "style"]);

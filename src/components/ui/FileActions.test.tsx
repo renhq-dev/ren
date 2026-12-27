@@ -77,10 +77,13 @@ describe("FileActionsMenu", () => {
     trigger.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
     );
-    await new Promise((r) => requestAnimationFrame(r));
     const reopened = [
       ...document.querySelectorAll<HTMLButtonElement>('[role="menu"] [role="menuitem"]'),
     ];
+    const highlight = document.createElement("span");
+    highlight.setAttribute("aria-hidden", "true");
+    must(reopened.at(-1), "last file action").after(highlight);
+    await new Promise((r) => requestAnimationFrame(r));
     expect(document.activeElement).toBe(reopened.at(-1));
     expect(reopened.map((el) => el.tabIndex)).toEqual([-1, -1, 0]);
 
