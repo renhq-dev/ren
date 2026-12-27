@@ -10,11 +10,7 @@ export interface CredentialOpen extends Pick<
   wrapped: boolean;
 }
 
-export interface LaunchCredentials {
-  env?: Record<string, string>;
-  args?: readonly string[];
-  resumeArgs?: readonly string[];
-}
+export type LaunchCredentials = Pick<AgentLaunchContext, "env" | "args" | "resumeArgs">;
 
 export type LaunchCredentialSource = (open: CredentialOpen) => Promise<LaunchCredentials | null>;
 

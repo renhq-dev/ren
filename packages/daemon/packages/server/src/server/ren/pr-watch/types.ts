@@ -1,14 +1,17 @@
-import type { CheckState, PrActivityType, PrState, PrStatus } from "@ren/protocol/ren/pr-watch";
+import type {
+  CheckBrief,
+  CheckState,
+  PrActivityType,
+  PrStatus,
+  TargetBrief,
+} from "@ren/protocol/ren/pr-watch";
 import type { z } from "zod";
 import type { PrCursorSchema, WakeRecordSchema, WatchSchema } from "./store.js";
 
-export interface PrCheck {
+export interface PrCheck extends CheckBrief {
   key: string;
-  name: string;
   workflow: string | null;
   state: CheckState;
-  url: string | null;
-  description: string | null;
 }
 
 export interface PrActivity {
@@ -22,21 +25,12 @@ export interface PrActivity {
   url: string | null;
 }
 
-export interface PrSnapshot {
-  url: string;
-  repo: string;
-  number: number;
-  title: string;
-  state: PrState;
-  isDraft: boolean;
+export interface PrSnapshot extends Omit<
+  PrStatus,
+  "checks" | "comments" | "workflowRun" | "fetchedAt" | "error"
+> {
   author: string | null;
-  headSha: string | null;
   baseRef: string | null;
-  mergeable: string | null;
-  mergeStateStatus: string | null;
-  reviewDecision: string | null;
-  autoMerge: boolean;
-  inMergeQueue: boolean;
   commentCount: number;
   mergeCommitSha: string | null;
   checks: PrCheck[];
@@ -44,27 +38,21 @@ export interface PrSnapshot {
   activity: PrActivity[];
 }
 
-export interface WorkflowRun {
+export interface WorkflowRun extends NonNullable<PrStatus["workflowRun"]> {
   id: number;
-  name: string;
-  status: string;
-  conclusion: string | null;
-  url: string | null;
   headSha: string;
 }
 
 export type TargetState = "pending" | "success" | "failure";
 
-export interface CommitTarget {
-  name: string;
+export interface CommitTarget extends TargetBrief {
   state: TargetState;
-  url: string | null;
 }
 
 export interface CommitTargets {
   oid: string;
   targets: CommitTarget[];
-  parent: { oid: string; targets: CommitTarget[] } | null;
+  parent: Pick<CommitTargets, "oid" | "targets"> | null;
 }
 
 export type PrCursor = z.infer<typeof PrCursorSchema>;

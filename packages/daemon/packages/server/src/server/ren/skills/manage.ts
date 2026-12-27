@@ -4,16 +4,14 @@ import type { SkillTargets } from "../../orchestration-skills/internal/operation
 import { createSerialQueue } from "../utils.js";
 import { findSkills, readBundledSkills, type FoundSkill } from "./catalog.js";
 import { findEdited } from "./edits.js";
-import { resolveSkillRoots, type SkillProviders } from "./roots.js";
+import { resolveSkillRoots, type HarnessEnv, type SkillProviders } from "./roots.js";
 
 export interface SkillsHost {
   builtInSkills: Pick<OrchestrationSkills, "getStatus" | "saveSelection">;
   providers(): SkillProviders;
 }
 
-export interface SkillsEnv {
-  home: string;
-  env: Readonly<Record<string, string | undefined>>;
+export interface SkillsEnv extends HarnessEnv {
   targets: SkillTargets;
 }
 

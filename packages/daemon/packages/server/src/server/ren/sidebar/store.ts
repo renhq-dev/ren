@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   MAX_FOLDER_ID_LEN,
   normalizeSidebarState,
+  type SidebarSaveResult,
   type SidebarState,
 } from "@ren/protocol/ren/sidebar";
 import { isRecord } from "@ren/protocol/ren/records";
@@ -30,9 +31,9 @@ export interface SidebarStore {
       state: SidebarState,
       lastSeq: number,
     ) => SidebarMutationResult<T> | Promise<SidebarMutationResult<T>>,
-    delivery?: { peerId: string; streamId: string; seq: number },
+    delivery?: Receipts[string] & { peerId: string },
   ): Promise<T>;
-  save(next: { rev: number }): Promise<{ saved: boolean; state: SidebarState }>;
+  save(next: Pick<SidebarState, "rev">): Promise<SidebarSaveResult>;
   subscribe(listener: (state: SidebarState) => void): Promise<() => void>;
 }
 

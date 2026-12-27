@@ -47,7 +47,7 @@ class HtmlDepthError extends VisualValidationError {
   }
 }
 
-export type VisualModeOption = "auto" | "static" | "interactive";
+export type VisualModeOption = "auto" | VisualMode;
 export type VisualMode = "static" | "interactive";
 
 type HtmlNode = DefaultTreeAdapterTypes.Node;

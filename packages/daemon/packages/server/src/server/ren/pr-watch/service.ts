@@ -1,10 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type {
-  EndReason,
-  WakeEventKind,
-  WatchSnapshot,
-  WatchView,
-} from "@ren/protocol/ren/pr-watch";
+import type { EndReason, WatchSnapshot, WatchView } from "@ren/protocol/ren/pr-watch";
 import { createSerialQueue } from "../utils.js";
 import { createSnapshotEvaluator, toView } from "./evaluate.js";
 import { fetchPr, GhError, type GhRunner } from "./gh.js";
@@ -16,10 +11,7 @@ import { createWakeDelivery, isWatchCancelled } from "./wake-delivery.js";
 
 const BATCH_MS = 10_000;
 
-export interface CreateWatchInput {
-  agentId: string;
-  prs: string[];
-  wakeOn: WakeEventKind[];
+export interface CreateWatchInput extends Pick<Watch, "agentId" | "prs" | "wakeOn"> {
   workflow?: string | null;
   ignore?: string[] | null;
 }

@@ -5,6 +5,7 @@ import type {
   PrActivityTypeSchema,
   PrStateSchema,
   PrStatusSchema,
+  TargetBriefSchema,
   WakeEventSchema,
   WakeViewSchema,
   WatchedStatusSchema,
@@ -42,6 +43,7 @@ export type EndReason = (typeof END_REASONS)[number];
 export type CheckState = z.infer<typeof CheckStateSchema>;
 export type PrState = z.infer<typeof PrStateSchema>;
 export type PrActivityType = z.infer<typeof PrActivityTypeSchema>;
+export type TargetBrief = z.infer<typeof TargetBriefSchema>;
 export type CheckBrief = z.infer<typeof CheckBriefSchema>;
 export type WakeEvent = z.infer<typeof WakeEventSchema>;
 export type PrStatus = z.infer<typeof PrStatusSchema>;
@@ -49,14 +51,9 @@ export type WakeView = z.infer<typeof WakeViewSchema>;
 export type WatchedStatus = z.infer<typeof WatchedStatusSchema>;
 export type WatchView = z.infer<typeof WatchViewSchema>;
 
-export interface PrRef {
-  repo: string;
-  number: number;
-}
+export type PrRef = Pick<EventRef, "repo" | "number">;
 
-export interface EventRef extends PrRef {
-  title: string;
-}
+export type EventRef = Pick<WakeEvent, "repo" | "number" | "title">;
 
 export interface WatchSnapshot {
   watches: WatchView[];

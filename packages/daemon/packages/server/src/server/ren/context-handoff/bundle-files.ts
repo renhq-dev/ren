@@ -20,6 +20,8 @@ import {
   extractToolOutputText,
   formatToolErrorSummary,
   scopeTimelineRowsForCutoff,
+  type BundleHeaderDescriptor,
+  type HandoffHeaderInput,
   type HandoffSurface,
 } from "./curate-source.js";
 
@@ -44,28 +46,19 @@ const ALLOWED_STAGING_ENTRIES = new Set([
   "outputs",
 ]);
 
-export interface HandoffBundleRef {
+export interface HandoffBundleRef extends BundleHeaderDescriptor {
   readonly dir: string;
-  readonly conversationPath: string;
-  readonly indexPath: string;
-  readonly outputsDir: string | null;
-  readonly outputFileCount: number;
-  readonly conversationChars: number;
-  readonly dialogueTurnCount: number;
   readonly outputPathBySeq: ReadonlyMap<number, string>;
   readonly truncated: boolean;
 }
 
-export interface MaterializeHandoffBundleInput {
+export interface MaterializeHandoffBundleInput extends Pick<
+  HandoffHeaderInput,
+  "agentId" | "surface" | "epoch" | "maxSeq" | "agentTitle" | "cwd"
+> {
   readonly handoffsDir: string;
-  readonly agentId: string;
-  readonly surface: HandoffSurface;
   readonly rows: readonly ProjectedTimelineRow[];
-  readonly epoch?: string | null;
-  readonly maxSeq?: number | null;
   readonly prescoped?: boolean;
-  readonly agentTitle?: string | null;
-  readonly cwd?: string | null;
   readonly onWarn?: (obj: Record<string, unknown>, message: string) => void;
 }
 

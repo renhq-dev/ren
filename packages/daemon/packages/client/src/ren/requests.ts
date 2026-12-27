@@ -47,7 +47,7 @@ export async function setProjectDefaultBaseBranch(
   projectId: string,
   defaultBaseBranch: string | null,
   requestId?: string,
-): Promise<{ defaultBaseBranch: string | null }> {
+): Promise<Pick<ProjectDefaultBaseBranchSetResponse["payload"], "defaultBaseBranch">> {
   const payload = await send({
     ...(requestId !== undefined ? { requestId } : {}),
     message: { type: "project.default_base_branch.set.request", projectId, defaultBaseBranch },

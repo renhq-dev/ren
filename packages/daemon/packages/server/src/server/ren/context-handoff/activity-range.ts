@@ -39,11 +39,7 @@ export interface ActivityRangeSummary {
   truncated: boolean;
 }
 
-interface NormalizedActivityRow {
-  seqStart: number;
-  seqEnd: number;
-  item: AgentTimelineItem;
-}
+type NormalizedActivityRow = Required<Pick<ActivityRangeRow, "seqStart" | "seqEnd" | "item">>;
 
 function formatActivityRow(row: NormalizedActivityRow, includeShellOutput: boolean): string[] {
   if (!isValidTimelineItem(row.item)) return [];

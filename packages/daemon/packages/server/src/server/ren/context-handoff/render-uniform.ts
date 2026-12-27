@@ -1,4 +1,3 @@
-import type { AgentProvider } from "../../agent/agent-sdk-types.js";
 import type { ProjectedTimelineRow } from "../../agent/timeline-projection.js";
 import {
   describeToolCallLabel,
@@ -14,26 +13,20 @@ import {
   headTailTruncateText,
   scopeTimelineRowsForCutoff,
   sliceSafeHead,
-  type HandoffSurface,
+  type HandoffHeaderInput,
 } from "./curate-source.js";
 import { quoteSlashCommands } from "./escape-inline.js";
 import { renderWorkspaceGroundingSection, type WorkspaceGrounding } from "./workspace-grounding.js";
 
-export interface RenderUniformHandoffInput {
-  readonly agentId: string;
-  readonly surface: HandoffSurface;
+export interface RenderUniformHandoffInput extends Omit<
+  HandoffHeaderInput,
+  "firstSeq" | "lastSeq" | "bundle"
+> {
   readonly rows: readonly ProjectedTimelineRow[];
-  readonly fromProvider?: AgentProvider;
-  readonly toProvider?: AgentProvider;
-  readonly agentTitle?: string | null;
-  readonly cwd?: string | null;
-  readonly epoch?: string | null;
-  readonly maxSeq?: number | null;
   readonly prescoped?: boolean;
   readonly workspace?: WorkspaceGrounding | null;
   readonly bundle?: HandoffBundleRef | null;
   readonly budgetChars: number;
-  readonly includeRetrievalHint?: boolean;
 }
 
 export interface RenderedUniformHandoff {

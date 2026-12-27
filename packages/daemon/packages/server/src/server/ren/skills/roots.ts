@@ -9,7 +9,7 @@ export interface SkillRoot {
   providers: string[];
 }
 
-interface HarnessEnv {
+export interface HarnessEnv {
   home: string;
   env: Readonly<Record<string, string | undefined>>;
 }

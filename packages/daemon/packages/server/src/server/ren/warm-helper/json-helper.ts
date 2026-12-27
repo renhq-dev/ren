@@ -1,3 +1,4 @@
+import type { MutableDaemonConfig } from "@ren/protocol/messages";
 import { homedir } from "node:os";
 import type { RenApi, RenProviderSnapshotResult } from "@ren/client";
 import {
@@ -19,11 +20,10 @@ export interface HelperCandidate {
   modeId?: string;
 }
 
-export interface ConfiguredCandidate {
-  provider: string;
-  model?: string | undefined;
-  thinkingOptionId?: string | undefined;
-}
+export type ConfiguredCandidate = Pick<
+  MutableDaemonConfig["metadataGeneration"]["providers"][number],
+  "provider" | "model" | "thinkingOptionId"
+>;
 
 interface JsonHelperRequest<T> {
   feature: string;

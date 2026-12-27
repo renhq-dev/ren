@@ -1,6 +1,5 @@
-import type { EndReason, WakeEvent } from "@ren/protocol/ren/pr-watch";
-import { errorStatus } from "./evaluate.js";
-import { fetchPr, GhError, type GhRunner } from "./gh.js";
+import { errorStatus, type SnapshotEvaluatorDeps } from "./evaluate.js";
+import { fetchPr, GhError } from "./gh.js";
 import { refFromUrl } from "./pr-ref.js";
 import type { PrSnapshot, Watch } from "./types.js";
 
@@ -18,18 +17,10 @@ interface Poller {
   authFailures: number;
 }
 
-export interface PrPollerDeps {
-  run: GhRunner;
-  now: () => number;
+export interface PrPollerDeps extends Pick<SnapshotEvaluatorDeps, "run" | "now" | "queue"> {
   isDisposed: () => boolean;
   activeWatchesFor: (url: string) => Watch[];
   applySnapshot: (url: string, snap: PrSnapshot, targets: readonly Watch[]) => Promise<void>;
-  queue: (
-    watch: Watch,
-    events: WakeEvent[],
-    ending: EndReason | null,
-    detail?: string | null,
-  ) => void;
   notify: () => void;
   save: () => Promise<void>;
 }
