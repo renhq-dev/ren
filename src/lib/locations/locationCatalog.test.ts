@@ -26,6 +26,32 @@ const makeWorkspace = (overrides: Partial<RenWorkspace> & { id: string }): RenWo
   }) as RenWorkspace;
 
 describe("locationCatalog", () => {
+  it("uses only a valid primary pin and reuses the root checkout, never a feature worktree", () => {
+    const repo = makeProject("prj_1", { projectRootPath: "/Users/h/toolkit", projectKind: "git" });
+    const projects = [repo, makeProject("other")];
+    const defaults = {
+      defaultProjectId: "prj_1",
+      projectLocationDefaults: { prj_1: "main" as const },
+    };
+    const feature = makeWorkspace({ id: "feature", workspaceDirectory: "/feature" });
+    const root = makeWorkspace({ id: "root", workspaceKind: "checkout" });
+    const local = buildNewThreadCatalog(projects, [feature, root], []);
+    expect(resolveDefaultLocation(local, defaults)).toMatchObject({
+      kind: "workspace",
+      workspaceId: "root",
+    });
+    expect(resolveDefaultLocation(local, { defaultProjectId: "missing" })).toBeNull();
+    expect(
+      resolveDefaultLocation(buildNewThreadCatalog([repo], [feature], []), defaults),
+    ).toMatchObject({ kind: "directory", directoryPath: repo.projectRootPath });
+    expect(
+      resolveDefaultLocation(buildNewThreadCatalog(projects, [], [], "remote"), defaults),
+    ).toBeNull();
+    expect(
+      resolveDefaultLocation(buildNewThreadCatalog([repo], [], [], "remote"), defaults),
+    ).toMatchObject({ kind: "worktree", serverId: "remote" });
+  });
+
   it("demotes worktree aliases, nested subpath projects, and dormant projects", () => {
     const projects = [
       makeProject("p-ac", {

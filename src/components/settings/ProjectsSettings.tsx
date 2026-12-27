@@ -1,4 +1,7 @@
-import { Match, Show, Switch, untrack } from "solid-js";
+import Star from "lucide-solid/icons/star";
+import type { ProjectLocationMode } from "@ren/protocol/ren/sidebar";
+import { Tabs } from "../ui/Tabs";
+import { createMemo, Match, Show, Switch, untrack } from "solid-js";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import FolderGit2 from "lucide-solid/icons/folder-git-2";
 import Plus from "lucide-solid/icons/plus";
@@ -10,11 +13,12 @@ import {
   type HarnessCatalogEntry,
 } from "../../lib/harnesses/models";
 import type { Profile } from "../../lib/harnesses/profiles";
-import { t } from "../../lib/i18n/runtime";
+import { i18n, t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import { projectLocationKind } from "../../lib/locations/location";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import {
+  buildProjectDefaultOptions,
   decodeProjectDefault,
   describeRemoval,
   encodeProjectDefault,
@@ -50,7 +54,7 @@ import { glideSettingsRows } from "./settingsGlide";
 import styles from "./ProjectsSettings.module.css";
 
 interface ProjectsSettingsProps extends AdminSettingsProps {
-  defaults: ProjectDefaults;
+  defaults: ProjectDefaults | null;
   harnessCatalog: readonly HarnessCatalogEntry[];
   profiles: readonly Profile[];
   alternateAccounts: readonly AlternateAccount[];
@@ -61,7 +65,7 @@ interface ProjectsSettingsProps extends AdminSettingsProps {
 
 interface ProjectEditorProps {
   host: ProjectsHost;
-  defaults: ProjectDefaults;
+  defaults: ProjectDefaults | null;
   harnessCatalog: readonly HarnessCatalogEntry[];
   profiles: readonly Profile[];
   alternateAccounts: readonly AlternateAccount[];
@@ -181,56 +185,77 @@ function ProjectEditor(props: ProjectEditorProps) {
             </div>
           </Show>
         </div>
-        <div class={formControls.field}>
-          <label class={formControls.label} for={`default-harness-${props.row.projectId}`}>
-            {t("settings.projects.editor.defaultHarness")}
-          </label>
-          <Select<ProjectDefaultOption>
-            id={`default-harness-${props.row.projectId}`}
-            value={encodeProjectDefault(ctrl.defaultHarness())}
-            options={ctrl.defaultMenu().options}
-            groups={ctrl.defaultMenu().groups}
-            disabled={ctrl.pending() !== null}
-            menuLabel={t("settings.projects.editor.selectDefaultHarness")}
-            icon={(option) =>
-              option.kind === "profile" ? (
-                <ModelIcon
-                  brand={resolveModelBrand(
-                    option.model,
-                    option.harnessId,
-                    ctrl.parentHarnessByAccountId(),
-                  )}
-                  label={option.label}
-                  size={14}
-                />
-              ) : option.kind === "harness" ? (
-                <HarnessIcon
-                  brand={resolveHarnessBrand(option.harnessId, ctrl.parentHarnessByAccountId())}
-                  label={option.label}
-                  size={14}
-                />
-              ) : null
-            }
-            tag={(option) =>
-              option.kind === "harness" ? (
-                option.accountLabel ? (
-                  <AccountTag label={option.accountLabel} />
-                ) : null
-              ) : option.harnessId ? (
-                <AccountTag
-                  label={
-                    resolveHarnessIdentity(
+        <Show when={props.defaults}>
+          <Show when={props.row.isGit}>
+            <div class={formControls.field}>
+              <span class={formControls.label} id={`default-location-${props.row.projectId}`}>
+                {t("settings.projects.editor.defaultLocation")}
+              </span>
+              <Tabs<ProjectLocationMode>
+                variant="rail"
+                stretch
+                aria-labelledby={`default-location-${props.row.projectId}`}
+                items={[
+                  { id: "worktree", label: t("locations.worktree.new") },
+                  { id: "main", label: t("locations.kind.main") },
+                ]}
+                value={ctrl.defaultLocation()}
+                disabled={ctrl.pending() !== null}
+                onChange={ctrl.setLocationEdit}
+              />
+            </div>
+          </Show>
+          <div class={formControls.field}>
+            <label class={formControls.label} for={`default-harness-${props.row.projectId}`}>
+              {t("settings.projects.editor.defaultHarness")}
+            </label>
+            <Select<ProjectDefaultOption>
+              id={`default-harness-${props.row.projectId}`}
+              value={encodeProjectDefault(ctrl.defaultHarness())}
+              options={ctrl.defaultMenu().options}
+              groups={ctrl.defaultMenu().groups}
+              disabled={ctrl.pending() !== null}
+              menuLabel={t("settings.projects.editor.selectDefaultHarness")}
+              icon={(option) =>
+                option.kind === "profile" ? (
+                  <ModelIcon
+                    brand={resolveModelBrand(
+                      option.model,
                       option.harnessId,
-                      props.harnessCatalog,
-                      props.alternateAccounts,
-                    ).accountTag
-                  }
-                />
-              ) : null
-            }
-            onChange={(value) => ctrl.setDefaultEdit(decodeProjectDefault(value))}
-          />
-        </div>
+                      ctrl.parentHarnessByAccountId(),
+                    )}
+                    label={option.label}
+                    size={14}
+                  />
+                ) : option.kind === "harness" ? (
+                  <HarnessIcon
+                    brand={resolveHarnessBrand(option.harnessId, ctrl.parentHarnessByAccountId())}
+                    label={option.label}
+                    size={14}
+                  />
+                ) : null
+              }
+              tag={(option) =>
+                option.kind === "harness" ? (
+                  option.accountLabel ? (
+                    <AccountTag label={option.accountLabel} />
+                  ) : null
+                ) : option.harnessId ? (
+                  <AccountTag
+                    label={
+                      resolveHarnessIdentity(
+                        option.harnessId,
+                        props.harnessCatalog,
+                        props.alternateAccounts,
+                      ).accountTag
+                    }
+                  />
+                ) : null
+              }
+              onChange={(value) => ctrl.setDefaultEdit(decodeProjectDefault(value))}
+            />
+          </div>
+        </Show>
         <Show when={props.row.isGit}>
           <div class={formControls.field}>
             <label class={formControls.label} for={`setup-${props.row.projectId}`}>
@@ -355,6 +380,46 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
     registerCloseGuard: (guard) => props.onRegisterCloseGuard(guard),
   });
 
+  const projectOptions = createMemo(() => [
+    { value: "", label: t("settings.fields.none") },
+    ...ctrl.rows().map((row) => ({ value: row.projectId, label: row.name })),
+  ]);
+  const pinnedProject = createMemo(() => {
+    const id = props.defaults?.defaultProjectId;
+    return id && ctrl.rowById(id) ? id : "";
+  });
+  const choices = createMemo(() => {
+    if (!props.defaults) return null;
+    const { options } = buildProjectDefaultOptions({
+      harnesses: props.harnessCatalog,
+      profiles: props.profiles,
+      accounts: props.alternateAccounts,
+      current: null,
+    });
+    return new Map(options.map((option) => [option.value, option]));
+  });
+  const subtitle = (row: ProjectRow) => {
+    const defaults = props.defaults;
+    if (!defaults) return null;
+    const current = defaults.harnesses[row.projectId];
+    if (!row.isGit && !current) return null;
+    const option = choices()?.get(encodeProjectDefault(current));
+    const label =
+      option?.label ??
+      (current?.kind === "harness"
+        ? current.provider
+        : t("settings.projects.default.removedProfile"));
+    const parts = [label];
+    if (option?.accountLabel) parts.push(option.accountLabel);
+    if (row.isGit)
+      parts.push(
+        defaults.locations[row.projectId] === "main"
+          ? t("locations.kind.main")
+          : t("locations.worktree.new"),
+      );
+    return i18n().format.list(parts, { type: "unit", style: "short" });
+  };
+
   useTrailRoot({
     action: () => (
       <Show when={ctrl.rows().length > 0}>
@@ -425,12 +490,39 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
             >
               <div class={list.list}>
                 <p class={parts.lead}>{t("settings.projects.lead")}</p>
+                <Show when={props.defaults}>
+                  {(defaults) => (
+                    <>
+                      <SectionHeader as="h3">
+                        {t("settings.projects.section.newThreads")}
+                      </SectionHeader>
+                      <div class={list.groupCard}>
+                        <div class={list.row}>
+                          <label for="default-project" class={list.body}>
+                            {t("settings.projects.defaultProject")}
+                          </label>
+                          <Select
+                            id="default-project"
+                            class={styles.projectSelect}
+                            options={projectOptions()}
+                            value={pinnedProject()}
+                            disabled={!props.connected}
+                            menuLabel={t("settings.projects.defaultProject")}
+                            onChange={(value) => defaults().setDefaultProject(value || null)}
+                          />
+                        </div>
+                      </div>
+                      <SectionHeader as="h3">{t("settings.nav.projects")}</SectionHeader>
+                    </>
+                  )}
+                </Show>
                 <div ref={glideSettingsRows} class={list.groupCard}>
                   <Keyed each={ctrl.rows()} by={(row) => row.projectId}>
                     {(row) => (
                       <BaseButton
                         class={list.row}
                         data-project-row={row().projectId}
+                        data-tooltip={row().rootPath}
                         onClick={() => ctrl.openEdit(row().projectId)}
                       >
                         <LocationKindIcon
@@ -439,18 +531,36 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
                           class={list.icon}
                         />
                         <span class={list.body}>
-                          <span
-                            class={list.title}
-                            data-tooltip={row().name}
-                            data-tooltip-overflow="true"
-                          >
-                            {row().name}
+                          <span class={styles.projectName}>
+                            <span
+                              class={list.title}
+                              data-tooltip={row().name}
+                              data-tooltip-overflow="true"
+                            >
+                              {row().name}
+                            </span>
+                            <Show when={row().projectId === pinnedProject()}>
+                              <Star
+                                size={13}
+                                fill="currentColor"
+                                class={styles.star ?? ""}
+                                aria-label={t("settings.projects.defaultProject")}
+                                role="img"
+                              />
+                            </Show>
                           </span>
-                          <MiddleTruncate
-                            text={row().path}
-                            tooltip
-                            class={`${list.subtitle} ${styles.rowPath}`}
-                          />
+                          <Show
+                            when={subtitle(row())}
+                            fallback={
+                              <MiddleTruncate
+                                text={row().path}
+                                tooltip
+                                class={`${list.subtitle} ${styles.rowPath}`}
+                              />
+                            }
+                          >
+                            {(summary) => <span class={list.subtitle}>{summary()}</span>}
+                          </Show>
                         </span>
                         <ChevronRight
                           size={15}

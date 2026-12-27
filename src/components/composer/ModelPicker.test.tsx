@@ -1,4 +1,5 @@
-import { createSignal } from "solid-js";
+import type { ProjectDefault } from "@ren/protocol/ren/sidebar";
+import { createSignal, untrack } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
@@ -61,6 +62,45 @@ const mount = (props: Partial<Parameters<typeof ModelPicker>[0]> = {}) => {
 };
 
 describe("ModelPicker contract", () => {
+  it.each(["p1", null])(
+    "promotes and clears the draft selection in place (matched profile %s)",
+    (matchedProfileId) => {
+      const [value, setValue] = createSignal<ProjectDefault | null>(null);
+      const onOpenChange = vi.fn();
+      mount({
+        currentHarness: null,
+        profiles: [{ id: "p1", name: "Deep", provider: "claude", model: "opus" }],
+        matchedProfileId,
+        projectDefault: {
+          label: "ren",
+          get value() {
+            return value();
+          },
+          set: setValue,
+        },
+        onOpenChange,
+      });
+      const action = [...document.querySelectorAll("button")].find((b) =>
+        b.textContent?.startsWith("Use "),
+      )!;
+      action.focus();
+      action.click();
+      expect(untrack(value)).toEqual(
+        matchedProfileId
+          ? { kind: "profile", profileId: "p1" }
+          : { kind: "harness", provider: "claude" },
+      );
+      expect(document.activeElement).toBe(action);
+      expect(action.textContent).toContain("Reset to last used");
+      expect(
+        document.querySelector('[role="option"]')?.textContent?.includes("Default for ren"),
+      ).toBe(Boolean(matchedProfileId));
+      action.click();
+      expect(untrack(value)).toBeNull();
+      expect(onOpenChange).not.toHaveBeenCalled();
+    },
+  );
+
   it("supports wrapping Arrow/Home/End/typeahead keyboard navigation", () => {
     mount();
     const opts = [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];

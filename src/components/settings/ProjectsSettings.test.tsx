@@ -4,7 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenProject } from "@ren/client";
 import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
-import { setProjectDefault } from "../../lib/sidebar/sidebar";
+import {
+  setProjectDefault,
+  setProjectLocation,
+  setDefaultProject,
+  clearProjectDefaults,
+} from "../../lib/sidebar/sidebar";
 import { observeProjects } from "../../lib/daemon/projects";
 import { createHostConfigStore, setPrimaryHostConfigStore } from "../../lib/daemon/hostConfigStore";
 import { arePromptPredictionsEnabled } from "../../lib/settings/promptPredictionsStore";
@@ -68,6 +73,9 @@ function mount() {
       daemon: fakeDaemon({ getClient: () => client, connState, projects }),
       sidebar: {
         state,
+        setProjectLocation: (id, mode) => setState(setProjectLocation(state(), id, mode)),
+        setDefaultProject: (id) => setState(setDefaultProject(state(), id)),
+        clearProjectDefaults: (id) => setState(clearProjectDefaults(state(), id)),
         setProjectDefault: (projectId, value) =>
           setState(setProjectDefault(state(), projectId, value)),
       },
@@ -84,7 +92,7 @@ function mount() {
         <ProjectsSettings
           client={settings.client()}
           connected={settings.connected()}
-          defaults={{ harnesses: {}, setHarness: () => {} }}
+          defaults={settings.projectDefaults}
           harnessCatalog={[]}
           profiles={[]}
           alternateAccounts={[]}
@@ -104,6 +112,24 @@ function mount() {
 }
 
 describe("ProjectsSettings", () => {
+  it("commits a checkout change only when saving and reflects it in the list", async () => {
+    const { root } = mount();
+    const row = () => root.querySelector<HTMLButtonElement>("[data-project-row]")!;
+    row().click();
+    const save = root.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const choices = root.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    expect(save.disabled).toBe(true);
+    choices[1]!.click();
+    expect(save.disabled).toBe(false);
+    choices[0]!.click();
+    expect(save.disabled).toBe(true);
+    choices[1]!.click();
+    save.click();
+    await vi.waitFor(() => expect(row().textContent).toContain("Main checkout"));
+    row().click();
+    expect(root.querySelectorAll('[role="radio"]')[1]?.getAttribute("aria-checked")).toBe("true");
+  });
+
   it("lists projects once per connection, however often the list replies", async () => {
     const { listed, setConnState } = mount();
     await wait(40);
@@ -254,7 +280,7 @@ describe("ProjectsSettings", () => {
         <ProjectsSettings
           client={client}
           connected
-          defaults={{ harnesses: {}, setHarness: () => {} }}
+          defaults={null}
           harnessCatalog={[]}
           profiles={[]}
           alternateAccounts={[]}
@@ -339,7 +365,7 @@ describe("ProjectsSettings", () => {
           <ProjectsSettings
             client={peerClient}
             connected
-            defaults={{ harnesses: {}, setHarness: () => {} }}
+            defaults={null}
             harnessCatalog={[]}
             profiles={[]}
             alternateAccounts={[]}
@@ -446,7 +472,7 @@ describe("ProjectsSettings", () => {
           <ProjectsSettings
             client={client}
             connected
-            defaults={{ harnesses: {}, setHarness: () => {} }}
+            defaults={null}
             harnessCatalog={[]}
             profiles={[]}
             alternateAccounts={[]}

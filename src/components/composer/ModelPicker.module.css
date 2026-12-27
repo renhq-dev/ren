@@ -9,3 +9,15 @@
   flex: 1;
   min-height: 0;
 }
+
+.panel .projectProfile {
+  flex-shrink: 1;
+}
+
+.defaultTag {
+  display: block;
+  max-width: 50%;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

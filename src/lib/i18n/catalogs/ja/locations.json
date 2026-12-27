@@ -122,7 +122,6 @@
   "locations.onboarding.gitRepo": "Git リポジトリ",
   "locations.onboarding.gitRepoOnBranch": "{branch} 上の Git リポジトリ",
   "locations.picker.chooseLocation": "場所を選択",
-  "locations.picker.chooseProject": "プロジェクトを選択",
   "locations.profiles.error.deletedElsewhere": "このプロファイルは別のデバイスで削除されました。",
   "locations.projects.error.baseBranchRequired": "ベースブランチは必須です。",
   "locations.reachability.daemonHint": "プライマリホストで ren を起動してからやり直してください。",

@@ -6,3 +6,18 @@
 .rowPath {
   display: flex;
 }
+
+.projectName {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+}
+
+.star {
+  flex-shrink: 0;
+  color: var(--accent-text);
+}
+
+.projectSelect {
+  max-width: 50%;
+}

@@ -1,3 +1,5 @@
+import type { ProjectLocationMode } from "@ren/protocol/ren/sidebar";
+import type { ProjectDefaults } from "./settingsData";
 import { batch, createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
 import type { ProjectsHost, RenDaemonClient } from "../daemon/daemon";
 import { errorText } from "../errorText";
@@ -11,7 +13,11 @@ import { buildNewThreadCatalog } from "../locations/locationCatalog";
 import { createLocationFlow, retainedAddProject } from "../locations/locationFlow";
 import { createDelayedPending } from "../pending";
 import { createAnimationFrames } from "../platform/clock";
-import { sameProjectDefault, type ProjectDefault } from "../sidebar/sidebar";
+import {
+  DEFAULT_PROJECT_LOCATION,
+  sameProjectDefault,
+  type ProjectDefault,
+} from "../sidebar/sidebar";
 import { requestArchiveConfirm } from "../threads/archiveConfirm";
 import { removeProjectSafely, worktreeDisplayName } from "../threads/archiveWarnings";
 import {
@@ -39,14 +45,9 @@ import { getSystemStore } from "./systemStore";
 
 export type ProjectsPage = { kind: "list" } | { kind: "add" } | { kind: "edit"; projectId: string };
 
-interface ProjectDefaultsBinding {
-  harnesses: Record<string, ProjectDefault>;
-  setHarness: (projectId: string, value: ProjectDefault | null) => void;
-}
-
 interface ProjectEditorControllerOptions {
   host: ProjectsHost;
-  defaults: () => ProjectDefaultsBinding;
+  defaults: () => ProjectDefaults | null;
   harnessCatalog: () => readonly HarnessCatalogEntry[];
   profiles: () => readonly Profile[];
   alternateAccounts: () => readonly AlternateAccount[];
@@ -66,7 +67,12 @@ export function createProjectEditorController(options: ProjectEditorControllerOp
   const savedBase = () => options.row().defaultBaseBranch;
   const [baseEdit, setBaseEdit] = createSignal<string | null>(null);
   const baseBranch = () => baseEdit() ?? savedBase();
-  const savedDefault = () => options.defaults().harnesses[options.row().projectId] ?? null;
+  const savedLocation = () =>
+    options.defaults()?.locations[options.row().projectId] ?? DEFAULT_PROJECT_LOCATION;
+  const [locationEdit, setLocationEdit] = createSignal<ProjectLocationMode>();
+  const defaultLocation = () => locationEdit() ?? savedLocation();
+  const locationChanged = () => options.row().isGit && defaultLocation() !== savedLocation();
+  const savedDefault = () => options.defaults()?.harnesses[options.row().projectId] ?? null;
   const [defaultEdit, setDefaultEdit] = createSignal<ProjectDefault | null | undefined>(undefined);
   const defaultHarness = () => {
     const edited = defaultEdit();
@@ -163,7 +169,11 @@ export function createProjectEditorController(options: ProjectEditorControllerOp
   const defaultChanged = () =>
     defaultEdit() !== undefined && !sameProjectDefault(defaultEdit(), savedDefault());
   const dirty = () =>
-    renamed() !== undefined || setupChanged() || baseChanged() || defaultChanged();
+    renamed() !== undefined ||
+    setupChanged() ||
+    baseChanged() ||
+    defaultChanged() ||
+    locationChanged();
 
   const writeSetup = async (): Promise<string | null> => {
     const snap = snapshot();
@@ -191,7 +201,8 @@ export function createProjectEditorController(options: ProjectEditorControllerOp
     const row = options.row();
     const customName = renamed();
     const editedBase = baseChanged() ? baseEdit() : null;
-    if (defaultChanged()) options.defaults().setHarness(row.projectId, defaultEdit() ?? null);
+    if (locationChanged()) options.defaults()?.setProjectLocation(row.projectId, defaultLocation());
+    if (defaultChanged()) options.defaults()?.setHarness(row.projectId, defaultEdit() ?? null);
     batch(() => {
       setPending("save");
       setError(null);
@@ -236,6 +247,7 @@ export function createProjectEditorController(options: ProjectEditorControllerOp
   };
 
   const remove = async () => {
+    const defaults = options.defaults();
     const row = options.row();
     batch(() => {
       setPending("remove");
@@ -259,7 +271,7 @@ export function createProjectEditorController(options: ProjectEditorControllerOp
         if (!disposed) setPending(null);
         return;
       }
-      options.defaults().setHarness(row.projectId, null);
+      defaults?.clearProjectDefaults(row.projectId);
       if (!disposed) options.onDone();
     } catch (err) {
       if (disposed) return;
@@ -286,6 +298,8 @@ export function createProjectEditorController(options: ProjectEditorControllerOp
   return {
     name,
     baseBranch,
+    defaultLocation,
+    setLocationEdit,
     defaultHarness,
     setDefaultEdit,
     parentHarnessByAccountId,

@@ -107,3 +107,40 @@ describe("sidebar state usage preferences", () => {
     expect(capped.usageUnpinned?.[63]).toBe("report:79/api-key");
   });
 });
+
+describe("new thread defaults", () => {
+  it("keeps only safe project IDs and explicit main checkouts", () => {
+    const state = normalizeSidebarState({
+      defaultProjectId: " repo ",
+      projectLocationDefaults: {
+        " repo ": "main",
+        constructor: "main",
+        " ": "main",
+        builtin: "worktree",
+        other: "existing",
+      },
+    });
+    expect(state).toEqual({
+      ...DEFAULT_SIDEBAR_STATE,
+      defaultProjectId: "repo",
+      projectLocationDefaults: { repo: "main" },
+    });
+    expect(
+      normalizeSidebarState({
+        defaultProjectId: " __proto__ ",
+        projectLocationDefaults: { repo: "worktree" },
+      }),
+    ).toEqual(DEFAULT_SIDEBAR_STATE);
+  });
+
+  it("bounds checkout defaults and project IDs", () => {
+    const state = normalizeSidebarState({
+      defaultProjectId: "x".repeat(150),
+      projectLocationDefaults: Object.fromEntries(
+        Array.from({ length: 300 }, (_, i) => ["p" + i, "main"]),
+      ),
+    });
+    expect(state.defaultProjectId).toHaveLength(128);
+    expect(Object.keys(state.projectLocationDefaults ?? {})).toHaveLength(256);
+  });
+});

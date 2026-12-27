@@ -124,7 +124,6 @@
   "locations.onboarding.gitRepo": "Git-Repository",
   "locations.onboarding.gitRepoOnBranch": "Git-Repository auf {branch}",
   "locations.picker.chooseLocation": "Speicherort wählen",
-  "locations.picker.chooseProject": "Projekt wählen",
   "locations.profiles.error.deletedElsewhere": "Dieses Profil wurde auf einem anderen Gerät gelöscht.",
   "locations.projects.error.baseBranchRequired": "Basis-Branch ist erforderlich.",
   "locations.reachability.daemonHint": "Starte ren auf dem primären Host und versuche es erneut.",

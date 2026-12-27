@@ -40,6 +40,18 @@ const makeWorkspace = (overrides: Partial<RenWorkspace>): RenWorkspace => ({
   ...overrides,
 });
 
+it("uses the saved checkout for project picks without changing the explicit New worktree action", () => {
+  const catalog = buildNewThreadCatalog([], [makeWorkspace({ workspaceKind: "checkout" })], []);
+  const list = buildWorktreeList(catalog, "prj_1")!;
+  expect(buildProjectList(catalog, "", { prj_1: "main" }).active[0]?.location).toEqual(
+    list.main.location,
+  );
+  expect(list.newWorktree.location.kind).toBe("worktree");
+  expect(
+    buildProjectList({ ...catalog, hostId: "peer" }, "", { prj_1: "main" }).active[0]?.location,
+  ).toMatchObject({ kind: "worktree", serverId: "peer" });
+});
+
 describe("pathBasename", () => {
   it("names a path's last part, and stays empty for a root so labels use their fallback", () => {
     expect(["/a/b", "/a/b/", "b", "/", ""].map(pathBasename)).toEqual(["b", "b", "b", "", ""]);

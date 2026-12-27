@@ -806,6 +806,7 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
                   void setSidebarState((cur) => setThreadPinned(cur, tid, pinned)),
                 setThreadUnread: (tid, unread) =>
                   void setSidebarState((cur) => setThreadUnread(cur, tid, unread)),
+                setProjectDefault: () => {},
                 recordNewThreadChoice: (input) =>
                   void setSidebarState((cur) => recordNewThreadChoice(cur, input)),
                 expandFolder: () => {},

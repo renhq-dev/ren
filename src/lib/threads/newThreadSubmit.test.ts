@@ -158,6 +158,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
               moveThreadToFolder: () => {},
               setThreadPinned: () => {},
               setThreadUnread: () => {},
+              setProjectDefault: () => {},
               recordNewThreadChoice: (choice) => {
                 if (choice.threadId) recordedChoices.push(choice.threadId);
               },

@@ -30,6 +30,7 @@ import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
 import type { createComposerDictation } from "./composerDictation";
 import { ContextMeter } from "./ContextMeter";
+import type { DraftProjectDefault } from "../../lib/threads/newThreadStore";
 import { ModelPicker } from "./ModelPicker";
 import { OptionButtons, OptionsPicker } from "./OptionsPicker";
 import { PermissionsPicker } from "./PermissionsPicker";
@@ -63,6 +64,7 @@ interface ComposerToolbarProps {
   settings: ComposerSettings;
   dictation: ComposerDictation;
   prompts: readonly PromptRequest[];
+  projectDefault?: DraftProjectDefault | null | undefined;
   isDraftMode: boolean;
   isCreating: boolean;
   isCreatePending: boolean;
@@ -176,6 +178,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
           <Plus size={18} strokeWidth={2} />
         </Button>
         <ModelPicker
+          projectDefault={props.projectDefault}
           harness={props.settings.effectiveHarness()}
           currentHarness={props.isDraftMode ? null : (props.thread?.provider ?? null)}
           harnesses={props.harnessCatalog}

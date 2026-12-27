@@ -342,6 +342,13 @@ function randomHostileSidebarPayload(rng: SeededRng): unknown {
     lastProvider: rng.bool(0.2) ? null : randomAdversarialString(rng),
     providerPrefs,
     projectDefaults,
+    defaultProjectId: randomAdversarialString(rng),
+    projectLocationDefaults: Object.fromEntries(
+      Array.from({ length: rng.int(12) }, () => [
+        randomAdversarialString(rng),
+        rng.pick(["main", "worktree", "bad", null]),
+      ]),
+    ),
     usagePins: rng.bool(0.3)
       ? Array.from({ length: rng.int(75) }, () => randomAdversarialString(rng))
       : ([undefined, "bad", []] as readonly unknown[])[rng.int(3)],
@@ -624,6 +631,9 @@ function assertSidebarInvariants(
   assertCleanMap(state.providerPrefs, "sidebar", seed, "providerPrefs");
   expect(Object.keys(state.providerPrefs).length).toBeLessThanOrEqual(16);
 
+  if (state.projectLocationDefaults) {
+    assertCleanMap(state.projectLocationDefaults, "sidebar", seed, "projectLocationDefaults");
+  }
   if (state.projectDefaults) {
     assertCleanMap(state.projectDefaults, "sidebar", seed, "projectDefaults");
     const defaultCount = Object.keys(state.projectDefaults).length;

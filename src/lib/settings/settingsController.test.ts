@@ -297,6 +297,9 @@ describe("createSettingsController", () => {
         }),
         sidebar: {
           state,
+          setDefaultProject: () => {},
+          setProjectLocation: () => {},
+          clearProjectDefaults: () => {},
           setProjectDefault: (projectId, value) =>
             setState(setProjectDefault(state(), projectId, value)),
         },
@@ -489,6 +492,9 @@ describe("settings host accessors & remote catalog", () => {
         }),
         sidebar: {
           state,
+          setDefaultProject: () => {},
+          setProjectLocation: () => {},
+          clearProjectDefaults: () => {},
           setProjectDefault: (projectId, value) =>
             setState(setProjectDefault(state(), projectId, value)),
         },

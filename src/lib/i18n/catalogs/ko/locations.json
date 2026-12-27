@@ -122,7 +122,6 @@
   "locations.onboarding.gitRepo": "Git 저장소",
   "locations.onboarding.gitRepoOnBranch": "{branch}의 Git 저장소",
   "locations.picker.chooseLocation": "위치 선택",
-  "locations.picker.chooseProject": "프로젝트 선택",
   "locations.profiles.error.deletedElsewhere": "이 프로필은 다른 기기에서 삭제되었습니다.",
   "locations.projects.error.baseBranchRequired": "기본 브랜치는 필수입니다.",
   "locations.reachability.daemonHint": "기본 호스트에서 ren을 시작한 다음 다시 시도하세요.",

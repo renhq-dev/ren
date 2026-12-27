@@ -18,6 +18,9 @@ import {
   resolveFolderMovePlacement,
   resolveSidebarVisibility,
   setProjectDefault,
+  setDefaultProject,
+  setProjectLocation,
+  clearProjectDefaults,
   setSidebarSortMode,
   setThreadPinned,
   sortSubagents,
@@ -43,6 +46,18 @@ const makeWorkspace = (overrides: Partial<RenWorkspace> & { id: string }): RenWo
   }) as RenWorkspace;
 
 describe("sidebar state, grouping, and sorting", () => {
+  it("clears just the removed project's pin, profile and main checkout", () => {
+    const pinned = setDefaultProject(DEFAULT_SIDEBAR_STATE, "p1");
+    const main = setProjectLocation(pinned, "p1", "main");
+    const configured = setProjectDefault(main, "p1", { kind: "profile", profileId: "fast" });
+    expect(setProjectLocation(main, "p1", "worktree")).toEqual(pinned);
+    expect(clearProjectDefaults(configured, "p2")).toBe(configured);
+    expect(clearProjectDefaults(configured, "p1")).toEqual(DEFAULT_SIDEBAR_STATE);
+    expect(clearProjectDefaults(setDefaultProject(configured, "p2"), "p1").defaultProjectId).toBe(
+      "p2",
+    );
+  });
+
   it("manages folders/pins/usage/project defaults idempotently and normalizes invalid/overflow state", () => {
     const created = addSidebarFolder(DEFAULT_SIDEBAR_STATE, "Personal", "f-pers");
     expect(addSidebarFolder(created.state, "Personal", "f-pers").state).toBe(created.state);

@@ -1,5 +1,9 @@
 import { createMemo, onCleanup, Show, type JSX } from "solid-js";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
+import { DEFAULT_PROJECT_LOCATION, type ProjectLocationDefaults } from "../../lib/sidebar/sidebar";
+import { Pill } from "../ui/Pill";
+import { ProjectDefaultFooter } from "./ProjectDefaultFooter";
+import Star from "lucide-solid/icons/star";
 import Check from "lucide-solid/icons/check";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import GitBranch from "lucide-solid/icons/git-branch";
@@ -65,6 +69,7 @@ interface PickRowProps {
   browsed?: boolean;
   tooltip?: string | undefined;
   drill?: boolean;
+  isDefault?: boolean;
   onClick: () => void;
 }
 
@@ -145,6 +150,9 @@ function PickRow(props: PickRowProps) {
           <span class={styles.rowBehind}>{props.behind}</span>
         </Show>
       </span>
+      <Show when={props.isDefault}>
+        <Pill size="xs">{t("composer.options.default")}</Pill>
+      </Show>
       <Show
         when={props.drill}
         fallback={
@@ -269,7 +277,19 @@ export function LocationSearchField(props: LocationSearchFieldProps) {
   );
 }
 
+function attachColumnGlide(el: HTMLDivElement) {
+  attachMenuGlide(el, {
+    rows: `.${styles.rowWrap},.${rows.row}:not(:disabled,[aria-disabled="true"],.${styles.rowWrap}>*)`,
+    isSelected: (row) =>
+      Boolean(
+        rows.rowActive &&
+        (row.classList.contains(rows.rowActive) || row.querySelector(`.${rows.rowActive}`)),
+      ),
+  });
+}
+
 interface LocationProjectsColumnProps {
+  defaults: ProjectLocationDefaults | null;
   mode: LocationSurface;
   catalog: NewThreadCatalog;
   location: NewThreadLocation | null;
@@ -301,18 +321,47 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
         const browsed = createMemo(
           () => props.mode === "popover" && choice().isGit && props.browseId === choice().projectId,
         );
+        const pinned = createMemo(() => props.defaults?.defaultProjectId === choice().projectId);
+        const pinLabel = createMemo(() =>
+          pinned()
+            ? t("composer.location.unpin", { project: choice().label })
+            : t("composer.location.pin", { project: choice().label }),
+        );
         return (
-          <PickRow
-            icon={kindIcon(choice().kind)}
-            title={choice().label}
-            aside={choice().aside}
-            middleTitle
-            middleAside
-            selected={selected()}
-            browsed={browsed()}
-            drill={choice().isGit}
-            onClick={() => props.onChooseProject(choice(), props.mode)}
-          />
+          <div class={styles.rowWrap}>
+            <PickRow
+              icon={kindIcon(choice().kind)}
+              title={choice().label}
+              aside={choice().aside}
+              middleTitle
+              middleAside
+              selected={selected()}
+              browsed={browsed()}
+              drill={choice().isGit}
+              onClick={() => props.onChooseProject(choice(), props.mode)}
+            />
+            <Show when={props.defaults}>
+              {(defaults) => (
+                <Button
+                  icon
+                  size="xs"
+                  variant="ghost"
+                  class={`${styles.rowAction} ${styles.rowActionQuiet}`}
+                  aria-label={pinLabel()}
+                  data-tooltip={pinLabel()}
+                  aria-pressed={pinned()}
+                  onClick={() => defaults().setDefaultProject(pinned() ? null : choice().projectId)}
+                >
+                  <Star
+                    size={14}
+                    strokeWidth={1.85}
+                    fill={pinned() ? "currentColor" : "none"}
+                    aria-hidden="true"
+                  />
+                </Button>
+              )}
+            </Show>
+          </div>
         );
       }}
     </Keyed>
@@ -323,9 +372,10 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
       ref={(el) => {
         props.onRef(el);
         attachScrollFade(el);
-        attachMenuGlide(el);
+        attachColumnGlide(el);
         onCleanup(() => props.onCleanupRef(el));
       }}
+      data-column="projects"
       class={`${styles.scroll} ${styles.column}`}
       onKeyDown={(e) => props.onKeyDown(e)}
       onFocusIn={(e) => {
@@ -370,6 +420,7 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
 }
 
 interface LocationPlacesColumnProps {
+  defaults: ProjectLocationDefaults | null;
   mode: LocationSurface;
   catalog: NewThreadCatalog;
   location: NewThreadLocation | null;
@@ -433,6 +484,35 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
     );
   };
 
+  const defaults = createMemo(() => props.defaults);
+  let placesEl: HTMLDivElement | undefined;
+  const defaultMode = createMemo(() => {
+    const id = browseId();
+    const prefs = defaults();
+    if (!id || !prefs || !props.worktrees) return null;
+    return prefs.locations[id] ?? DEFAULT_PROJECT_LOCATION;
+  });
+  const footer = createMemo(() => {
+    const mode = defaultMode();
+    const id = browseId();
+    const list = props.worktrees;
+    if (!id || !mode || !list || !props.inBrowse || props.customWorktree) return null;
+    const main = isChoiceSelected(list.main, props.location);
+    if (!main && (props.location?.kind !== "worktree" || mode === "worktree")) return null;
+    const reset = main && mode === "main";
+    return {
+      project: browseLabel(),
+      choice: main ? list.main.title : list.newWorktree.title,
+      reset: reset ? t("composer.defaults.resetWorktree") : null,
+      onChange: () => {
+        const projectId = browseId();
+        if (!main) placesEl?.querySelector<HTMLElement>('[aria-current="true"]')?.focus();
+        if (projectId)
+          defaults()?.setProjectLocation(projectId, main && !reset ? "main" : "worktree");
+      },
+    };
+  });
+
   const gitLocations = (list: () => WorktreeList) => {
     const newSelected = createMemo(
       () => props.inBrowse && props.location?.kind === "worktree" && !props.customWorktree,
@@ -466,6 +546,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
           icon={kindIcon("worktree")}
           title={list().newWorktree.title}
           fromBase={props.defaultBase || undefined}
+          isDefault={defaultMode() === "worktree"}
           selected={newSelected()}
           onClick={() => props.onPick(list().newWorktree.location, newSelected())}
         />
@@ -476,6 +557,7 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
           middleAside
           behind={formatAheadBehind({ behind: list().main.behindCount })}
           tooltip={list().main.isDirty ? t("composer.location.uncommittedChanges") : undefined}
+          isDefault={defaultMode() === "main"}
           selected={mainSelected()}
           onClick={() => props.onPick(list().main.location, mainSelected())}
         />
@@ -514,57 +596,55 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
   };
 
   return (
-    <div
-      ref={(el) => {
-        props.onRef(el);
-        attachScrollFade(el);
-        attachMenuGlide(el, {
-          rows: `.${styles.rowWrap}, .${rows.row}:not(:disabled, [aria-disabled="true"]):not(.${styles.rowWrap} > *)`,
-          isSelected: (row) =>
-            Boolean(
-              rows.rowActive &&
-              (row.classList.contains(rows.rowActive) || row.querySelector(`.${rows.rowActive}`)),
-            ),
-        });
-        onCleanup(() => props.onCleanupRef(el));
-      }}
-      class={`${styles.scroll} ${styles.column}`}
-      data-column="places"
-      onKeyDown={(e) => props.onKeyDown(e)}
-      onFocusIn={(e) => {
-        const row = e.target instanceof Element ? e.target.closest<HTMLElement>(COLUMN_ROWS) : null;
-        if (row) props.onFocusRow(row);
-      }}
-    >
-      <Show when={props.mode === "popover" && props.hasBrowseProject}>
-        <SectionHeader class={styles.groupHeader}>{props.locationsTitle}</SectionHeader>
-      </Show>
-      <Show
-        when={props.worktrees}
-        fallback={
-          <Show
-            when={props.browseChoice}
-            fallback={
-              <Show when={!isSearching() && props.catalog.loaded !== false}>
-                <InlineEmpty>{t("composer.location.noProjectsYet")}</InlineEmpty>
-              </Show>
-            }
-          >
-            {(choice) => (
-              <PickRow
-                icon={kindIcon("directory")}
-                title={LOCATION_KIND_LABELS.directory}
-                aside={shortDisplayPath(choice().path)}
-                middleAside
-                selected={isProjectChoiceSelected(choice(), props.location, props.catalog)}
-                onClick={() => props.onPickProject(choice())}
-              />
-            )}
-          </Show>
-        }
+    <div class={styles.places}>
+      <div
+        ref={(el) => {
+          placesEl = el;
+          props.onRef(el);
+          attachScrollFade(el);
+          attachColumnGlide(el);
+          onCleanup(() => props.onCleanupRef(el));
+        }}
+        class={`${styles.scroll} ${styles.column}`}
+        data-column="places"
+        onKeyDown={(e) => props.onKeyDown(e)}
+        onFocusIn={(e) => {
+          const row =
+            e.target instanceof Element ? e.target.closest<HTMLElement>(COLUMN_ROWS) : null;
+          if (row) props.onFocusRow(row);
+        }}
       >
-        {(list) => gitLocations(list)}
-      </Show>
+        <Show when={props.mode === "popover" && props.hasBrowseProject}>
+          <SectionHeader class={styles.groupHeader}>{props.locationsTitle}</SectionHeader>
+        </Show>
+        <Show
+          when={props.worktrees}
+          fallback={
+            <Show
+              when={props.browseChoice}
+              fallback={
+                <Show when={!isSearching() && props.catalog.loaded !== false}>
+                  <InlineEmpty>{t("composer.location.noProjectsYet")}</InlineEmpty>
+                </Show>
+              }
+            >
+              {(choice) => (
+                <PickRow
+                  icon={kindIcon("directory")}
+                  title={LOCATION_KIND_LABELS.directory}
+                  aside={shortDisplayPath(choice().path)}
+                  middleAside
+                  selected={isProjectChoiceSelected(choice(), props.location, props.catalog)}
+                  onClick={() => props.onPickProject(choice())}
+                />
+              )}
+            </Show>
+          }
+        >
+          {(list) => gitLocations(list)}
+        </Show>
+      </div>
+      <Show when={footer()}>{(action) => <ProjectDefaultFooter {...action()} />}</Show>
     </div>
   );
 }

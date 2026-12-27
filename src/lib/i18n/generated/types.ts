@@ -131,6 +131,10 @@ export interface PlainMessageArgs {
   };
   "composer.context.usageLabel": never;
   "composer.context.window": never;
+  "composer.defaults.forProject": { readonly project: string };
+  "composer.defaults.resetLast": never;
+  "composer.defaults.resetWorktree": never;
+  "composer.defaults.use": { readonly choice: string; readonly project: string };
   "composer.dictation.connectionLost": never;
   "composer.dictation.discard": never;
   "composer.dictation.discardLabel": never;
@@ -184,11 +188,13 @@ export interface PlainMessageArgs {
   "composer.location.noMatches": { readonly query: string };
   "composer.location.noProjectsYet": never;
   "composer.location.otherProjects": { readonly count: number };
+  "composer.location.pin": { readonly project: string };
   "composer.location.projects": never;
   "composer.location.removeFolder": never;
   "composer.location.searchLabel": never;
   "composer.location.searchPlaceholder": never;
   "composer.location.uncommittedChanges": never;
+  "composer.location.unpin": { readonly project: string };
   "composer.mentions.current": never;
   "composer.mentions.empty": never;
   "composer.mentions.heading": never;
@@ -731,7 +737,6 @@ export interface PlainMessageArgs {
   "locations.onboarding.gitRepo": never;
   "locations.onboarding.gitRepoOnBranch": { readonly branch: string };
   "locations.picker.chooseLocation": never;
-  "locations.picker.chooseProject": never;
   "locations.profiles.error.deletedElsewhere": never;
   "locations.projects.error.baseBranchRequired": never;
   "locations.reachability.daemonHint": never;
@@ -1367,8 +1372,10 @@ export interface PlainMessageArgs {
   "settings.projects.default.groupProfiles": never;
   "settings.projects.default.lastUsed": never;
   "settings.projects.default.removedProfile": never;
+  "settings.projects.defaultProject": never;
   "settings.projects.editor.defaultBaseBranch": never;
   "settings.projects.editor.defaultHarness": never;
+  "settings.projects.editor.defaultLocation": never;
   "settings.projects.editor.displayName": never;
   "settings.projects.editor.repoDefault": never;
   "settings.projects.editor.selectDefaultHarness": never;
@@ -1390,6 +1397,7 @@ export interface PlainMessageArgs {
   "settings.projects.saveBaseBranchFailed": { readonly error: string };
   "settings.projects.saveSetupFailed": { readonly error: string };
   "settings.projects.section.git": never;
+  "settings.projects.section.newThreads": never;
   "settings.promptPredictions.autoHint": never;
   "settings.promptPredictions.loading": never;
   "settings.promptPredictions.title": never;

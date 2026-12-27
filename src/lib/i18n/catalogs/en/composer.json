@@ -199,6 +199,32 @@
   },
   "composer.context.usageLabel": "Context window usage",
   "composer.context.window": "Context window",
+  "composer.defaults.forProject": {
+    "message": "Default for {project}",
+    "description": "Tag for a project default",
+    "placeholders": {
+      "project": {
+        "type": "string",
+        "description": "Project label"
+      }
+    }
+  },
+  "composer.defaults.resetLast": "Reset to last used",
+  "composer.defaults.resetWorktree": "Reset to New worktree",
+  "composer.defaults.use": {
+    "message": "Use {choice} as default for {project}",
+    "description": "Save a checkout mode, profile, or harness as a project default",
+    "placeholders": {
+      "choice": {
+        "type": "string",
+        "description": "Checkout mode, profile, or harness label"
+      },
+      "project": {
+        "type": "string",
+        "description": "Project label"
+      }
+    }
+  },
   "composer.dictation.connectionLost": "Dictation stopped because the connection was lost.",
   "composer.dictation.discard": "Discard",
   "composer.dictation.discardLabel": "Discard dictation",
@@ -355,11 +381,31 @@
       }
     }
   },
+  "composer.location.pin": {
+    "message": "Set {project} as default project",
+    "description": "Pin the default project for new threads",
+    "placeholders": {
+      "project": {
+        "type": "string",
+        "description": "Project label"
+      }
+    }
+  },
   "composer.location.projects": "Projects",
   "composer.location.removeFolder": "Remove folder",
   "composer.location.searchLabel": "Search projects or worktrees",
   "composer.location.searchPlaceholder": "Search projects or worktrees…",
   "composer.location.uncommittedChanges": "Uncommitted changes",
+  "composer.location.unpin": {
+    "message": "Clear {project} as default project",
+    "description": "Unpin the default project for new threads",
+    "placeholders": {
+      "project": {
+        "type": "string",
+        "description": "Project label"
+      }
+    }
+  },
   "composer.mentions.current": "current",
   "composer.mentions.empty": "No matching threads",
   "composer.mentions.heading": "Threads",

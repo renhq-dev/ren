@@ -538,7 +538,6 @@
     }
   },
   "locations.picker.chooseLocation": "Choose location",
-  "locations.picker.chooseProject": "Choose project",
   "locations.profiles.error.deletedElsewhere": "This profile was deleted on another device.",
   "locations.projects.error.baseBranchRequired": "Base branch is required.",
   "locations.reachability.daemonHint": "Start ren on the primary host and try again.",

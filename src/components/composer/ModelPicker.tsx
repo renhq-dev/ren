@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, createUniqueId, onCleanup, Show } from "solid-js";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
-import { t } from "../../lib/i18n/runtime";
+import { i18n, t } from "../../lib/i18n/runtime";
 import { isElementOverflowing } from "../../lib/interaction/tooltip";
 import { Keyed } from "../../lib/keyed";
 import {
@@ -32,6 +32,10 @@ import { PickerList, PickerOption } from "../ui/PickerList";
 import rows from "../ui/MenuRows.module.css";
 import list from "../ui/PickerList.module.css";
 import { Tabs, type TabItem } from "../ui/Tabs";
+import { sameProjectDefault } from "../../lib/sidebar/sidebar";
+import type { DraftProjectDefault } from "../../lib/threads/newThreadStore";
+import { Pill } from "../ui/Pill";
+import { ProjectDefaultFooter } from "./ProjectDefaultFooter";
 import { Picker } from "./Picker";
 import styles from "./Picker.module.css";
 import local from "./ModelPicker.module.css";
@@ -49,6 +53,7 @@ export interface ModelPickerProps {
   alternateAccounts?: readonly AlternateAccount[] | undefined;
   profiles: readonly Profile[];
   matchedProfileId: string | null;
+  projectDefault?: DraftProjectDefault | null | undefined;
   pending: boolean;
   applying?: boolean;
   entry: HarnessCatalogEntry | null;
@@ -189,6 +194,28 @@ export function ModelPicker(props: ModelPickerProps) {
       formatHarnessLabel(harnessId, undefined, parentHarnessByAccountId())
     );
   };
+
+  const project = createMemo(() => props.projectDefault);
+  const defaultProfileId = createMemo(() => {
+    const value = project()?.value;
+    return value?.kind === "profile" ? value.profileId : null;
+  });
+  const defaultAction = createMemo(() => {
+    const target = project();
+    const provider = activeHarnessId();
+    if (!target || !provider) return null;
+    const profile = props.profiles.find((p) => p.id === props.matchedProfileId);
+    const value = profile
+      ? { kind: "profile" as const, profileId: profile.id }
+      : { kind: "harness" as const, provider };
+    const matches = sameProjectDefault(value, target.value);
+    return {
+      project: target.label,
+      choice: profile?.name ?? harnessLabel(),
+      reset: matches ? t("composer.defaults.resetLast") : null,
+      onChange: () => project()?.set(matches ? null : value),
+    };
+  });
 
   const activeLabel = () => {
     const id = activeModelId();
@@ -415,6 +442,21 @@ export function ModelPicker(props: ModelPickerProps) {
                     omitAccount: Boolean(profileAccountTag(p().provider)),
                     parentHarnessByAccountId: parentHarnessByAccountId(),
                   });
+                const detail = createMemo(() => {
+                  const settings = formatProfileDetail(p(), props.harnesses);
+                  return project()
+                    ? i18n().format.list([targetLabel(), settings].filter(Boolean), {
+                        type: "unit",
+                        style: "short",
+                      })
+                    : settings;
+                });
+                const defaultTag = createMemo(() => {
+                  const target = project();
+                  return target && defaultProfileId() === p().id
+                    ? t("composer.defaults.forProject", { project: target.label })
+                    : null;
+                });
                 const removed = () => isOpen() && !liveProfileIds().has(p().id);
                 return (
                   <PickerOption
@@ -445,24 +487,46 @@ export function ModelPicker(props: ModelPickerProps) {
                       <div class={list.optionText}>
                         <div class={styles.profileTop}>
                           <span
-                            class={styles.profileName}
+                            class={`${styles.profileName} ${project() ? local.projectProfile : ""}`}
                             data-tooltip={p().name}
                             data-tooltip-overflow="true"
                           >
                             {p().name}
                           </span>
                           <AccountTag label={profileAccountTag(p().provider)} />
-                          <span
-                            class={styles.profileTarget}
-                            translate="no"
-                            data-tooltip={targetLabel()}
-                            data-tooltip-overflow="true"
-                          >
-                            {targetLabel()}
-                          </span>
+                          <Show when={defaultTag()}>
+                            {(tag) => (
+                              <Pill
+                                size="xs"
+                                class={local.defaultTag}
+                                data-tooltip={tag()}
+                                data-tooltip-overflow="true"
+                              >
+                                {tag()}
+                              </Pill>
+                            )}
+                          </Show>
+                          <Show when={!project()}>
+                            <span
+                              class={styles.profileTarget}
+                              translate="no"
+                              data-tooltip={targetLabel()}
+                              data-tooltip-overflow="true"
+                            >
+                              {targetLabel()}
+                            </span>
+                          </Show>
                         </div>
-                        <Show when={formatProfileDetail(p(), props.harnesses)}>
-                          {(detail) => <div class={styles.profileDesc}>{detail()}</div>}
+                        <Show when={detail()}>
+                          {(summary) => (
+                            <div
+                              class={styles.profileDesc}
+                              data-tooltip={summary()}
+                              data-tooltip-overflow="true"
+                            >
+                              {summary()}
+                            </div>
+                          )}
                         </Show>
                       </div>
                     </div>
@@ -473,6 +537,7 @@ export function ModelPicker(props: ModelPickerProps) {
           </PickerList>
         </Show>
       </div>
+      <Show when={defaultAction()}>{(action) => <ProjectDefaultFooter {...action()} />}</Show>
     </Picker>
   );
 }

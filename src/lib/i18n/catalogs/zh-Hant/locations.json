@@ -122,7 +122,6 @@
   "locations.onboarding.gitRepo": "Git 存放庫",
   "locations.onboarding.gitRepoOnBranch": "位於 {branch} 的 Git 存放庫",
   "locations.picker.chooseLocation": "選擇位置",
-  "locations.picker.chooseProject": "選擇專案",
   "locations.profiles.error.deletedElsewhere": "此設定檔已在其他裝置上刪除。",
   "locations.projects.error.baseBranchRequired": "必須填寫基準分支。",
   "locations.reachability.daemonHint": "請在主要主機上啟動 ren 後再試一次。",

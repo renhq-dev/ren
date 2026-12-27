@@ -110,7 +110,14 @@ export function createHarnessCatalogSync(daemon: Pick<DaemonStore, "getClient">)
 interface SettingsControllerOptions {
   daemon: Pick<DaemonStore, "getClient" | "getClientForHost" | "connect" | "profiles"> &
     HostScopeDaemon;
-  sidebar: Pick<SidebarStore, "state" | "setProjectDefault">;
+  sidebar: Pick<
+    SidebarStore,
+    | "state"
+    | "setProjectDefault"
+    | "setDefaultProject"
+    | "setProjectLocation"
+    | "clearProjectDefaults"
+  >;
   harnessCatalog: () => readonly HarnessCatalogEntry[];
   refreshCatalog: () => void;
   currentLocation: () => RenWorkspace | null;
@@ -288,6 +295,15 @@ export function createSettingsController(options: SettingsControllerOptions) {
   };
 
   const projectDefaults: ProjectDefaults = {
+    get defaultProjectId() {
+      return sidebar.state().defaultProjectId ?? null;
+    },
+    get locations() {
+      return sidebar.state().projectLocationDefaults ?? {};
+    },
+    setDefaultProject: sidebar.setDefaultProject,
+    setProjectLocation: sidebar.setProjectLocation,
+    clearProjectDefaults: sidebar.clearProjectDefaults,
     get harnesses() {
       return sidebar.state().projectDefaults ?? {};
     },

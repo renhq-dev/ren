@@ -12,6 +12,7 @@ import {
 } from "solid-js";
 import Folder from "lucide-solid/icons/folder";
 import X from "lucide-solid/icons/x";
+import type { ProjectLocationDefaults } from "../../lib/sidebar/sidebar";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { isCoarsePointer } from "../../lib/platform/media";
 import { createAnimationFrames } from "../../lib/platform/clock";
@@ -92,6 +93,7 @@ export type { DraftHostPicker } from "../../lib/composer/locationTrigger";
 
 interface NewThreadLocationBarProps {
   catalog: NewThreadCatalog;
+  defaults?: ProjectLocationDefaults | undefined;
   location: NewThreadLocation | null;
   chosenLocation: NewThreadLocation | null;
   worktreeOptions: NewWorktreeOptions | null;
@@ -244,7 +246,12 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   );
   const pickerProjectId = createMemo(() => getLocationProjectId(props.location, pickerCatalog()));
 
-  const projects = createMemo(() => buildProjectList(pickerCatalog(), query()));
+  const defaults = createMemo(() =>
+    pickerCatalog().hostId || props.hostPicker?.isRemote ? null : (props.defaults ?? null),
+  );
+  const projects = createMemo(() =>
+    buildProjectList(pickerCatalog(), query(), defaults()?.locations),
+  );
   const selectedDormant = createMemo(() => {
     const id = projectId();
     return Boolean(id && props.catalog.dormantProjects.some((p) => p.projectId === id));
@@ -472,6 +479,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
 
   const pickProject = (choice: ProjectChoice) => {
     if (
+      choice.isGit ||
       !isProjectChoiceSelected(choice, props.location, pickerCatalog()) ||
       triggerView().unavailable
     ) {
@@ -491,7 +499,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       });
     } else if (browseId() !== choice.projectId) {
       setBrowsePick(choice.projectId);
-    } else if (choice.projectId !== pickerProjectId() || triggerView().unavailable) {
+    } else {
       pickProject(choice);
     }
   };
@@ -520,6 +528,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
 
   const projectsColumn = (mode: LocationSurface) => (
     <LocationProjectsColumn
+      defaults={defaults()}
       mode={mode}
       catalog={pickerCatalog()}
       location={props.location}
@@ -545,6 +554,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
 
   const locationsColumn = (mode: LocationSurface) => (
     <LocationPlacesColumn
+      defaults={defaults()}
       mode={mode}
       catalog={pickerCatalog()}
       location={props.location}

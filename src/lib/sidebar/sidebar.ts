@@ -14,6 +14,7 @@ import {
   type NewThreadLocation,
   type HarnessDraftPref,
   type ProjectDefault,
+  type ProjectLocationMode,
   type SidebarFolder,
   type SidebarSortMode,
   type SidebarState,
@@ -185,6 +186,43 @@ export function landDetachedThread(state: SidebarState, threadId: string): Sideb
     ...moveThreadToFolder(state, threadId, null),
     pinnedIds: state.pinnedIds.filter((id) => id !== threadId),
   };
+}
+
+export const DEFAULT_PROJECT_LOCATION: ProjectLocationMode = "worktree";
+
+export interface ProjectLocationDefaults {
+  defaultProjectId: string | null;
+  locations: Record<string, ProjectLocationMode>;
+  setDefaultProject: (projectId: string | null) => void;
+  setProjectLocation: (projectId: string, mode: ProjectLocationMode) => void;
+}
+
+export function setDefaultProject(state: SidebarState, projectId: string | null): SidebarState {
+  const id = projectId?.trim() || undefined;
+  if (state.defaultProjectId === id) return state;
+  if (id) return { ...state, defaultProjectId: id };
+  const { defaultProjectId: _, ...rest } = state;
+  return rest;
+}
+
+export function setProjectLocation(
+  state: SidebarState,
+  projectId: string,
+  mode: ProjectLocationMode,
+): SidebarState {
+  const id = projectId.trim();
+  if (!id || (state.projectLocationDefaults?.[id] ?? DEFAULT_PROJECT_LOCATION) === mode)
+    return state;
+  const { projectLocationDefaults, ...rest } = state;
+  const next = { ...projectLocationDefaults };
+  if (mode === "main") next[id] = mode;
+  else delete next[id];
+  return Object.keys(next).length ? { ...rest, projectLocationDefaults: next } : rest;
+}
+
+export function clearProjectDefaults(state: SidebarState, projectId: string): SidebarState {
+  const next = setProjectLocation(setProjectDefault(state, projectId, null), projectId, "worktree");
+  return next.defaultProjectId === projectId ? setDefaultProject(next, null) : next;
 }
 
 export function sameProjectDefault(

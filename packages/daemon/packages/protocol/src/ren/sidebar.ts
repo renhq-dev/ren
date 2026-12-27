@@ -20,6 +20,7 @@ export type NewThreadLocation = z.infer<typeof NewThreadLocationSchema>;
 export type HarnessDraftPref = z.infer<typeof HarnessDraftPrefSchema>;
 export type ProjectDefault = z.infer<typeof ProjectDefaultSchema>;
 export type SidebarState = z.infer<typeof SidebarStateSchema>;
+export type ProjectLocationMode = NonNullable<SidebarState["projectLocationDefaults"]>[string];
 export type SidebarSaveResult = z.infer<typeof SidebarSaveResultSchema>;
 
 export const DEFAULT_SIDEBAR_STATE: SidebarState = {
@@ -253,6 +254,19 @@ export function normalizeSidebarState(raw: unknown, revOverride?: number): Sideb
     }
   }
 
+  const defaultProjectId = cleanStr(obj.defaultProjectId, 128);
+  const projectLocationDefaults: Record<string, ProjectLocationMode> = {};
+  let locationCount = 0;
+  if (isRecord(obj.projectLocationDefaults)) {
+    for (const [key, mode] of Object.entries(obj.projectLocationDefaults)) {
+      const id = cleanStr(key, 128);
+      if (!id || !isSafeRecordKey(id) || mode !== "main") continue;
+      if (!Object.hasOwn(projectLocationDefaults, id)) locationCount++;
+      projectLocationDefaults[id] = mode;
+      if (locationCount >= MAX_PROJECT_DEFAULTS) break;
+    }
+  }
+
   const projectDefaults: Record<string, ProjectDefault> = {};
   if (isRecord(obj.projectDefaults)) {
     let count = 0;
@@ -289,6 +303,8 @@ export function normalizeSidebarState(raw: unknown, revOverride?: number): Sideb
     ...(usageUnpinned ? { usageUnpinned } : {}),
     ...(usageOrder ? { usageOrder } : {}),
     ...(usageHidden ? { usageHidden } : {}),
+    ...(defaultProjectId && isSafeRecordKey(defaultProjectId) ? { defaultProjectId } : {}),
+    ...(locationCount ? { projectLocationDefaults } : {}),
     ...(Object.keys(projectDefaults).length > 0 ? { projectDefaults } : {}),
   };
 }

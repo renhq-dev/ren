@@ -3,7 +3,11 @@ import { readParentThreadId } from "../daemon/threads";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { formatHomePath, normalizePosixPath } from "../links";
-import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
+import type {
+  NewThreadLocation,
+  ProjectLocationMode,
+  SidebarState,
+} from "@ren/protocol/ren/sidebar";
 import type { NewWorktreeOptions } from "./worktreeOptions";
 
 interface CatalogLocation {
@@ -342,17 +346,58 @@ export function projectRootLocation(
   };
 }
 
+export function existingNewThreadLocation(entry: CatalogLocation): NewThreadLocation {
+  return {
+    kind: "workspace",
+    workspaceId: entry.location.id,
+    projectId: entry.projectId,
+    label: entry.label,
+  };
+}
+
+export function rootEntries(
+  project: CatalogProject,
+  locations: readonly CatalogLocation[],
+): CatalogLocation[] {
+  return locations.filter(
+    (w) => !w.isWorktree && normalizeFsPath(w.location.workspaceDirectory) === project.rootPath,
+  );
+}
+
+export function projectLocations(
+  catalog: NewThreadCatalog,
+  projectId: string,
+): readonly CatalogLocation[] {
+  return catalog.activeGroups.find((g) => g.projectId === projectId)?.locations ?? [];
+}
+
 export function projectNewThreadLocation(
   project: Pick<CatalogProject, "projectId" | "label" | "rootPath" | "isGit">,
   hostId?: string | null,
+  mode: ProjectLocationMode = "worktree",
+  root?: CatalogLocation,
 ): NewThreadLocation {
+  if (project.isGit && !hostId && mode === "main") {
+    return root ? existingNewThreadLocation(root) : projectRootLocation(project);
+  }
   return project.isGit
     ? newWorktreeLocation(project, hostId)
     : projectRootLocation(project, hostId);
 }
 
-export function resolveDefaultLocation(catalog: NewThreadCatalog): NewThreadLocation | null {
-  return catalog.onlyProject && projectNewThreadLocation(catalog.onlyProject, catalog.hostId);
+export function resolveDefaultLocation(
+  catalog: NewThreadCatalog,
+  defaults?: Pick<SidebarState, "defaultProjectId" | "projectLocationDefaults">,
+): NewThreadLocation | null {
+  const pinned = !catalog.hostId && defaults?.defaultProjectId;
+  const project = catalog.onlyProject ?? (pinned ? catalog.projectById.get(pinned) : null);
+  if (!project) return null;
+  const mode = catalog.hostId ? undefined : defaults?.projectLocationDefaults?.[project.projectId];
+  const root =
+    mode === "main"
+      ? rootEntries(project, projectLocations(catalog, project.projectId))[0]
+      : undefined;
+  return projectNewThreadLocation(project, catalog.hostId, mode, root);
 }
 
 export interface PendingLocationInfo {

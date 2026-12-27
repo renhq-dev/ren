@@ -296,7 +296,7 @@ export const SETTINGS_PAGE_DESCRIPTORS = {
       <Page
         client={deps.client}
         connected={deps.connected}
-        defaults={deps.projectDefaults}
+        defaults={deps.isRemote ? null : deps.projectDefaults}
         harnessCatalog={deps.harnessCatalog}
         profiles={deps.profiles.profiles.list()}
         alternateAccounts={deps.alternateAccounts}

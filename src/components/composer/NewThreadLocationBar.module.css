@@ -257,7 +257,19 @@
   grid-template-rows: minmax(0, 1fr);
 }
 
-.columns > .column + .column {
+.places {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.sheet[data-short] .places {
+  flex: 1 0 auto;
+}
+
+.columns > .places {
   border-left: 1px solid var(--border-subtle);
 }
 
@@ -382,12 +394,16 @@
     background: var(--bg-hover);
   }
 
+  .rowWrap .rowActionQuiet[aria-pressed="true"],
   .rowWrap:hover .rowActionQuiet,
   .rowWrap:focus-within .rowActionQuiet {
     color: var(--text-muted);
     pointer-events: auto;
   }
 
+  .rowWrap:has(.rowActionQuiet[aria-pressed="true"]) :is(.drill, .check),
+  .rowWrap:has(.rowActionQuiet):hover .drill,
+  .rowWrap:has(.rowActionQuiet):focus-within .drill,
   .rowWrap:has(.rowActionQuiet):hover .rowAside,
   .rowWrap:has(.rowActionQuiet):focus-within .rowAside,
   .rowWrap:has(.rowActionQuiet):hover .check,
@@ -396,8 +412,8 @@
     pointer-events: none;
   }
 
-  .rowWrap:has(.rowActionQuiet):not(:has(.check)):hover .rowLeft,
-  .rowWrap:has(.rowActionQuiet):not(:has(.check)):focus-within .rowLeft {
+  .rowWrap:has(.rowActionQuiet):not(:has(.check, .drill)):hover .rowLeft,
+  .rowWrap:has(.rowActionQuiet):not(:has(.check, .drill)):focus-within .rowLeft {
     -webkit-mask-image: linear-gradient(to left, transparent 22px, #000 50px);
     mask-image: linear-gradient(to left, transparent 22px, #000 50px);
   }

@@ -1,5 +1,8 @@
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import {
+  existingNewThreadLocation,
+  projectLocations,
+  rootEntries,
   formatLocationLabel,
   getLocationProjectId,
   normalizeFsPath,
@@ -18,7 +21,11 @@ import { formatHomePath } from "../links";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { parseGitRemoteLocation } from "@ren/protocol/git-remote";
-import { locationKey, type NewThreadLocation } from "@ren/protocol/ren/sidebar";
+import {
+  locationKey,
+  type NewThreadLocation,
+  type ProjectLocationMode,
+} from "@ren/protocol/ren/sidebar";
 
 type CatalogGroup = NewThreadCatalog["activeGroups"][number];
 type CatalogProject = NewThreadCatalog["dormantProjects"][number];
@@ -301,15 +308,6 @@ export function describeLocationRows(
   return info.pathLabel ? withLocation(info.pathLabel) : { project, location: null };
 }
 
-function existingNewThreadLocation(entry: CatalogLocation): NewThreadLocation {
-  return {
-    kind: "workspace",
-    workspaceId: entry.location.id,
-    projectId: entry.projectId,
-    label: entry.label,
-  };
-}
-
 export function isChoiceSelected(
   choice: LocationChoice,
   selected: NewThreadLocation | null,
@@ -329,22 +327,6 @@ export function isChoiceSelected(
 
 function checkoutBranch(entry: CatalogLocation | undefined): string {
   return (entry?.location.gitRuntime?.currentBranch || entry?.location.branch || "").trim();
-}
-
-function rootEntries(
-  project: CatalogProject,
-  locations: readonly CatalogLocation[],
-): CatalogLocation[] {
-  return locations.filter(
-    (w) => !w.isWorktree && normalizeFsPath(w.location.workspaceDirectory) === project.rootPath,
-  );
-}
-
-function projectLocations(
-  catalog: NewThreadCatalog,
-  projectId: string,
-): readonly CatalogLocation[] {
-  return catalog.activeGroups.find((g) => g.projectId === projectId)?.locations ?? [];
 }
 
 function textMatcher(query: string) {
@@ -388,7 +370,11 @@ export function pickBrowseProject(
   return all[0]?.projectId ?? null;
 }
 
-export function buildProjectList(catalog: NewThreadCatalog, query: string): ProjectList {
+export function buildProjectList(
+  catalog: NewThreadCatalog,
+  query: string,
+  defaults?: Record<string, ProjectLocationMode>,
+): ProjectList {
   const { matches, matchesPath } = textMatcher(query);
   const matchesLocation = locationMatcher(query);
   const all = [
@@ -426,7 +412,12 @@ export function buildProjectList(catalog: NewThreadCatalog, query: string): Proj
       location:
         !isGit && roots[0]
           ? existingNewThreadLocation(roots[0])
-          : projectNewThreadLocation(project, catalog.hostId),
+          : projectNewThreadLocation(
+              project,
+              catalog.hostId,
+              catalog.hostId ? undefined : defaults?.[projectId],
+              roots[0],
+            ),
     };
   };
   const active: ProjectChoice[] = [];
@@ -567,7 +558,7 @@ export function describeProjectPill(
     kind: "directory",
     label: location
       ? formatLocationLabel(location, catalog, translator)
-      : translator.t("locations.picker.chooseProject"),
+      : translator.t("locations.picker.chooseLocation"),
     tooltip: path,
   };
 }

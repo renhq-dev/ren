@@ -136,6 +136,10 @@ export const catalog: CompiledCatalog = {
   "composer.context.tooltipDetail": "{used} / {max} ({percent}%)",
   "composer.context.usageLabel": "Kontextfenster-Auslastung",
   "composer.context.window": "Kontextfenster",
+  "composer.defaults.forProject": "Standard für {project}",
+  "composer.defaults.resetLast": "Zuletzt verwendet wiederherstellen",
+  "composer.defaults.resetWorktree": "Auf Neues Worktree zurücksetzen",
+  "composer.defaults.use": "{choice} als Standard für {project} verwenden",
   "composer.dictation.connectionLost":
     "Diktierfunktion gestoppt, da die Verbindung unterbrochen wurde.",
   "composer.dictation.discard": "Verwerfen",
@@ -191,11 +195,13 @@ export const catalog: CompiledCatalog = {
   "composer.location.noMatches": "Keine Treffer für „{query}“",
   "composer.location.noProjectsYet": "Noch keine Projekte",
   "composer.location.otherProjects": "Weitere Projekte ({count})",
+  "composer.location.pin": "{project} als Standardprojekt festlegen",
   "composer.location.projects": "Projekte",
   "composer.location.removeFolder": "Ordner entfernen",
   "composer.location.searchLabel": "Projekte oder Worktrees suchen",
   "composer.location.searchPlaceholder": "Projekte oder Worktrees suchen…",
   "composer.location.uncommittedChanges": "Uncommittete Änderungen",
+  "composer.location.unpin": "{project} als Standardprojekt entfernen",
   "composer.mentions.current": "aktuell",
   "composer.mentions.empty": "Keine passenden Threads",
   "composer.mentions.heading": "Threads",
@@ -843,7 +849,6 @@ export const catalog: CompiledCatalog = {
   "locations.onboarding.gitRepo": "Git-Repository",
   "locations.onboarding.gitRepoOnBranch": "Git-Repository auf {branch}",
   "locations.picker.chooseLocation": "Speicherort wählen",
-  "locations.picker.chooseProject": "Projekt wählen",
   "locations.profiles.error.deletedElsewhere":
     "Dieses Profil wurde auf einem anderen Gerät gelöscht.",
   "locations.projects.error.baseBranchRequired": "Basis-Branch ist erforderlich.",
@@ -1603,11 +1608,13 @@ export const catalog: CompiledCatalog = {
   "settings.projects.default.groupProfiles": "Profile",
   "settings.projects.default.lastUsed": "Zuletzt verwendet",
   "settings.projects.default.removedProfile": "Entferntes Profil",
+  "settings.projects.defaultProject": "Standardprojekt",
   "settings.projects.editor.defaultBaseBranch": "Standard-Basis-Branch",
-  "settings.projects.editor.defaultHarness": "Standard-Harness",
+  "settings.projects.editor.defaultHarness": "Standardprofil oder Harness",
+  "settings.projects.editor.defaultLocation": "Standardort",
   "settings.projects.editor.displayName": "Anzeigename",
   "settings.projects.editor.repoDefault": "Repository-Standard",
-  "settings.projects.editor.selectDefaultHarness": "Standard-Harness wählen",
+  "settings.projects.editor.selectDefaultHarness": "Standardprofil oder Harness auswählen",
   "settings.projects.editor.setupHintLines": "Ein Befehl pro Zeile, gespeichert in ren.json.",
   "settings.projects.editor.setupHintMultiline":
     "Einige Schritte erstrecken sich über mehrere Zeilen; bearbeite sie in ren.json.",
@@ -1616,8 +1623,7 @@ export const catalog: CompiledCatalog = {
   "settings.projects.emptyDetail":
     "Füge einen lokalen Pfad hinzu, klone von GitHub oder starte ein neues Verzeichnis.",
   "settings.projects.emptyTitle": "Noch keine Projekte",
-  "settings.projects.lead":
-    "Registrierte Repositories und Verzeichnisse. Lege pro Projekt ein Standard-Harness, einen Basis-Branch oder einen Worktree-Einrichtungsbefehl fest.",
+  "settings.projects.lead": "Registrierte Repositorys und Verzeichnisse verwalten.",
   "settings.projects.mainCheckoutUpdate.subtitle":
     "Spult saubere, ungenutzte Haupt-Checkouts nach dem Fetch vor",
   "settings.projects.mainCheckoutUpdate.title": "Haupt-Checkout aktuell halten",
@@ -1641,6 +1647,7 @@ export const catalog: CompiledCatalog = {
   "settings.projects.saveSetupFailed":
     "Einrichtungsbefehl konnte nicht gespeichert werden. {error}",
   "settings.projects.section.git": "Git",
+  "settings.projects.section.newThreads": "Neue Threads",
   "settings.promptPredictions.autoHint": "Automatisch bevorzugt das schnellste verfügbare Modell",
   "settings.promptPredictions.loading": "Eingabevorschläge werden geladen",
   "settings.promptPredictions.title": "Eingabevorschläge",

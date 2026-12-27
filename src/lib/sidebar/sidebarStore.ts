@@ -1,5 +1,9 @@
 import { batch, createEffect, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
-import { normalizeSidebarState, SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
+import {
+  type ProjectLocationMode,
+  normalizeSidebarState,
+  SIDEBAR_PLUGIN_ID,
+} from "@ren/protocol/ren/sidebar";
 import { reportActionFailure } from "../actionFailure";
 import { invokeRenRpc } from "../daemon/daemonRpc";
 import { i18n } from "../i18n/runtime";
@@ -27,6 +31,9 @@ import {
   recordNewThreadChoice,
   renameSidebarFolder,
   resolveFolderMovePlacement,
+  clearProjectDefaults,
+  setDefaultProject,
+  setProjectLocation,
   setProjectDefault,
   setSidebarSortMode,
   setThreadPinned,
@@ -55,6 +62,9 @@ type SidebarIntent =
   | { kind: "renameFolder"; folderId: string; name: string }
   | { kind: "moveFolder"; folderId: string; placement: FolderMovePlacement }
   | { kind: "deleteFolder"; folderId: string }
+  | { kind: "setDefaultProject"; projectId: string | null }
+  | { kind: "setProjectLocation"; projectId: string; mode: ProjectLocationMode }
+  | { kind: "clearProjectDefaults"; projectId: string }
   | { kind: "setProjectDefault"; projectId: string; value: ProjectDefault | null }
   | { kind: "recordNewThreadChoice"; input: NewThreadChoiceInput }
   | { kind: "recordHarnessPref"; harnessId: string; pref: HarnessDraftPref }
@@ -117,6 +127,12 @@ function applyIntent(state: SidebarState, intent: SidebarIntent): SidebarState {
       return moveSidebarFolder(state, intent.folderId, intent.placement);
     case "deleteFolder":
       return deleteSidebarFolder(state, intent.folderId);
+    case "setDefaultProject":
+      return setDefaultProject(state, intent.projectId);
+    case "setProjectLocation":
+      return setProjectLocation(state, intent.projectId, intent.mode);
+    case "clearProjectDefaults":
+      return clearProjectDefaults(state, intent.projectId);
     case "setProjectDefault":
       return setProjectDefault(state, intent.projectId, intent.value);
     case "recordNewThreadChoice":
@@ -337,6 +353,12 @@ export function createSidebarStore(client: Accessor<PluginRpcClient | null>) {
     renameFolder,
     moveFolder,
     deleteFolder,
+    setDefaultProject: (projectId: string | null) =>
+      dispatch({ kind: "setDefaultProject", projectId }),
+    setProjectLocation: (projectId: string, mode: ProjectLocationMode) =>
+      dispatch({ kind: "setProjectLocation", projectId, mode }),
+    clearProjectDefaults: (projectId: string) =>
+      dispatch({ kind: "clearProjectDefaults", projectId }),
     setProjectDefault: setProjectDefaultAction,
     recordNewThreadChoice: recordNewThreadChoiceAction,
     recordHarnessPref: recordHarnessPrefAction,

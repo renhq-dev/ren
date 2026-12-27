@@ -126,7 +126,6 @@
   "locations.onboarding.gitRepo": "Dépôt Git",
   "locations.onboarding.gitRepoOnBranch": "Dépôt Git sur {branch}",
   "locations.picker.chooseLocation": "Choisir un emplacement",
-  "locations.picker.chooseProject": "Choisir un projet",
   "locations.profiles.error.deletedElsewhere": "Ce profil a été supprimé sur un autre appareil.",
   "locations.projects.error.baseBranchRequired": "La branche de base est requise.",
   "locations.reachability.daemonHint": "Démarrez ren sur l’hôte principal et réessayez.",

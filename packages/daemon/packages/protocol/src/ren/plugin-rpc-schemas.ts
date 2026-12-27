@@ -286,6 +286,8 @@ export const SidebarStateSchema = z.object({
   usageUnpinned: z.array(z.string()).exactOptional(),
   usageOrder: z.array(z.string()).exactOptional(),
   usageHidden: z.array(z.string()).exactOptional(),
+  defaultProjectId: z.string().exactOptional(),
+  projectLocationDefaults: z.record(z.string(), z.enum(["worktree", "main"])).exactOptional(),
   projectDefaults: z.record(z.string(), ProjectDefaultSchema).exactOptional(),
 });
 

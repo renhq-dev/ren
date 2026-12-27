@@ -29,7 +29,7 @@ import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import { draftInstructionsChip } from "../../lib/settings/instructions";
 import { useInstructions } from "../../lib/settings/instructionsStore";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
-import type { DraftTargetIssue } from "../../lib/threads/newThreadStore";
+import type { DraftProjectDefault, DraftTargetIssue } from "../../lib/threads/newThreadStore";
 import type { OptimisticStore } from "../../lib/composer/optimistic";
 import { isCoarsePointer } from "../../lib/platform/media";
 import { haptic } from "../../lib/platform/platform";
@@ -67,6 +67,7 @@ import { glassSheen } from "../../lib/motion/glassSheen";
 import styles from "./Composer.module.css";
 
 interface ComposerNewThreadConfig extends NewThreadDraftSource, NewThreadSettingsSource {
+  projectDefault?: DraftProjectDefault | null;
   canSubmit: boolean;
   blockedReason: string | null;
   hasForkContext?: boolean;
@@ -746,6 +747,7 @@ export function Composer(props: ComposerProps) {
                   }}
                 >
                   <ComposerToolbar
+                    projectDefault={props.newThread?.projectDefault}
                     toolbarRef={(el) => {
                       toolbarEl = el;
                     }}

@@ -212,6 +212,8 @@ function setup(
           void setSidebarState((cur) => setThreadPinned(cur, threadId, pinned)),
         setThreadUnread: (threadId, unread) =>
           void setSidebarState((cur) => setThreadUnread(cur, threadId, unread)),
+        setProjectDefault: (id, value) =>
+          void setSidebarState((cur) => setProjectDefault(cur, id, value)),
         recordNewThreadChoice: (input) =>
           void setSidebarState((cur) => recordNewThreadChoice(cur, input)),
         expandFolder,
@@ -1054,6 +1056,51 @@ describe("newThreadStore", () => {
         expect(shown(selected, {}, folderId)).toEqual([null, "claude", "opus", null, "plan"]);
       }
     }
+  });
+
+  it("seeds the pinned checkout and harness, keeping the draft intact through inline resets", () => {
+    reopen({
+      ...twoProjects,
+      initialSidebar: {
+        defaultProjectId: "p2",
+        projectLocationDefaults: { p2: "main" },
+        lastProvider: "claude",
+        projectDefaults: { p2: { kind: "harness", provider: "codex" } },
+      },
+    });
+    ctx.store.openDraft();
+    const draft = ctx.store.composerDraft()!;
+    expect(ctx.store.location()).toMatchObject({ kind: "directory", directoryPath: "/acme-mono" });
+    expect(draft.provider).toBe("codex");
+    draft.onTextChange("Keep me");
+    draft.projectDefault!.set(null);
+    expect(ctx.sidebarState().projectDefaults).toBeUndefined();
+    expect([draft.text, draft.provider, draft.canSubmit]).toEqual(["Keep me", "codex", true]);
+    ctx.setSidebarState(DEFAULT_SIDEBAR_STATE);
+    expect(ctx.store.location()?.projectId).toBe("p2");
+    draft.onTextChange("");
+    ctx.store.openDraft();
+    expect(ctx.store.location()).toBeNull();
+    expect(draft.projectDefault).toBeNull();
+  });
+
+  it("keeps primary defaults away from remote projects with the same ID", () => {
+    reopen({
+      ...twoProjects,
+      remoteCatalog: catalog,
+      initialSidebar: {
+        defaultProjectId: "p1",
+        projectLocationDefaults: { p1: "main" },
+        projectDefaults: { p1: { kind: "harness", provider: "codex" } },
+      },
+    });
+    ctx.store.openDraft();
+    ctx.setRemoteProjects([project]);
+    ctx.store.selectHost("srv_gpu");
+    expect(ctx.store.location()).toMatchObject({ kind: "worktree", serverId: "srv_gpu" });
+    expect(ctx.store.composerDraft()!.projectDefault).toBeNull();
+    ctx.setRemoteProjects([project, p2]);
+    expect(ctx.store.location()).toBeNull();
   });
 
   it("asks for a project only when several exist, then applies the chosen project's default", () => {

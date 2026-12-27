@@ -1,4 +1,5 @@
 import type { HostAdd, HostDirectory, HostSummary, HostUpdate, RenProject } from "@ren/client";
+import type { ProjectLocationDefaults } from "../sidebar/sidebar";
 import type { ProjectDefault } from "@ren/protocol/ren/sidebar";
 import type { SchedulesClient } from "../daemon/client";
 import type { DaemonConnState, HostProfiles, RenDaemonClient } from "../daemon/daemon";
@@ -27,7 +28,8 @@ export type HostSettingsEntryPage =
 
 export type SettingsEntryPage = AppSettingsEntryPage | HostSettingsEntryPage;
 
-export interface ProjectDefaults {
+export interface ProjectDefaults extends ProjectLocationDefaults {
+  clearProjectDefaults: (projectId: string) => void;
   harnesses: Record<string, ProjectDefault>;
   setHarness: (projectId: string, value: ProjectDefault | null) => void;
 }

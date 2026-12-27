@@ -1,5 +1,5 @@
 import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
-import { createSignal } from "solid-js";
+import { createSignal, untrack } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { must } from "../../test/assert";
@@ -156,6 +156,7 @@ function mount(
   location: NewThreadLocation | null,
   opts: {
     list?: typeof grouped;
+    defaults?: Parameters<typeof NewThreadLocationBar>[0]["defaults"];
     isMobile?: boolean;
     connected?: boolean;
     host?: Partial<LocationHost>;
@@ -180,6 +181,7 @@ function mount(
   dispose = render(
     () => (
       <NewThreadLocationBar
+        defaults={opts.defaults}
         catalog={opts.list ?? grouped}
         location={loc()}
         chosenLocation={loc()}
@@ -338,7 +340,7 @@ describe("NewThreadLocationBar", () => {
         [],
       );
       const { onSelectLocation } = mount(null, { list, isMobile });
-      expect(document.querySelector('[data-pill="target"]')!.textContent).toBe("Choose project");
+      expect(document.querySelector('[data-pill="target"]')!.textContent).toBe("Choose location");
       openTarget();
       expect(sheetView()).toBe(isMobile ? "list" : undefined);
       row("ren").click();
@@ -348,6 +350,41 @@ describe("NewThreadLocationBar", () => {
         null,
       );
       expect(document.querySelector('[data-pill="target"]')!.textContent).toBe("ren/New worktree");
+    },
+  );
+
+  it.each([false, true])(
+    "changes checkout defaults in place without selecting a different location (mobile: %s)",
+    (isMobile) => {
+      const [main, setMain] = createSignal(false);
+      const setDefaultProject = vi.fn();
+      const { onSelectLocation } = mount(
+        { kind: "workspace", workspaceId: "root", projectId: "ren" },
+        {
+          isMobile,
+          defaults: {
+            defaultProjectId: null,
+            setDefaultProject,
+            get locations() {
+              return main() ? { ren: "main" as const } : {};
+            },
+            setProjectLocation: (id, mode) => setMain(id === "ren" && mode === "main"),
+          },
+        },
+      );
+      openTarget();
+      if (!isMobile) {
+        document
+          .querySelector<HTMLButtonElement>('[aria-label="Set ren as default project"]')!
+          .click();
+      }
+      expect(setDefaultProject.mock.calls).toEqual(isMobile ? [] : [["ren"]]);
+      row("Use Main checkout").click();
+      expect(untrack(main)).toBe(true);
+      row("Reset to New worktree").click();
+      expect(untrack(main)).toBe(false);
+      expect(expanded()).toBe("true");
+      expect(onSelectLocation).not.toHaveBeenCalled();
     },
   );
 
@@ -377,8 +414,7 @@ describe("NewThreadLocationBar", () => {
     expect(document.activeElement).toBe(search());
 
     type(search(), "sort");
-    const projectsColumn = () =>
-      picker()!.querySelector<HTMLElement>('[data-column="places"]')!.previousElementSibling!;
+    const projectsColumn = () => picker()!.querySelector<HTMLElement>('[data-column="projects"]')!;
     expect(projectsColumn().textContent).toContain("ren");
     expect(projectsColumn().textContent).not.toContain("notes");
     expect(locationsTitle()).toBe("Location in ren");

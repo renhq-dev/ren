@@ -126,7 +126,6 @@
   "locations.onboarding.gitRepo": "Repositório Git",
   "locations.onboarding.gitRepoOnBranch": "Repositório Git em {branch}",
   "locations.picker.chooseLocation": "Escolher local",
-  "locations.picker.chooseProject": "Escolher projeto",
   "locations.profiles.error.deletedElsewhere": "Este perfil foi excluído em outro dispositivo.",
   "locations.projects.error.baseBranchRequired": "A branch base é obrigatória.",
   "locations.reachability.daemonHint": "Inicie o ren no host principal e tente novamente.",

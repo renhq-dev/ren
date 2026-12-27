@@ -122,7 +122,6 @@
   "locations.onboarding.gitRepo": "Git 仓库",
   "locations.onboarding.gitRepoOnBranch": "位于 {branch} 的 Git 仓库",
   "locations.picker.chooseLocation": "选择位置",
-  "locations.picker.chooseProject": "选择项目",
   "locations.profiles.error.deletedElsewhere": "此配置文件已在另一台设备上删除。",
   "locations.projects.error.baseBranchRequired": "基准分支为必填项。",
   "locations.reachability.daemonHint": "请在主主机上启动 ren 后重试。",

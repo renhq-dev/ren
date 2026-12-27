@@ -1,6 +1,7 @@
 import { batch, createEffect, createMemo, createSignal, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
+import { createOpenSnapshot } from "../interaction/stableOrder";
+import type { NewThreadLocation, ProjectDefault } from "@ren/protocol/ren/sidebar";
 import { browserStorage } from "../platform/browserStorage";
 import { errorText } from "../errorText";
 import { FORBIDDEN_RECORD_KEYS, isRecord, isSafeRecordKey } from "../records";
@@ -79,6 +80,12 @@ import {
 } from "./newThreadResolution";
 
 export type { DraftTargetIssue } from "./newThreadResolution";
+
+export interface DraftProjectDefault {
+  label: string;
+  value: ProjectDefault | null;
+  set: (value: ProjectDefault | null) => void;
+}
 
 export interface ForkSourceRef {
   threadId: string;
@@ -414,6 +421,7 @@ interface NewThreadStoreOptions {
     | "moveThreadToFolder"
     | "setThreadPinned"
     | "setThreadUnread"
+    | "setProjectDefault"
     | "recordNewThreadChoice"
     | "expandFolder"
     | "expandSection"
@@ -548,8 +556,13 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   };
   const catalog = createMemo(() => catalogForHost(activeHostId()));
 
+  const locationDefaults = createOpenSnapshot(
+    () => (activeHostId() ? undefined : sidebar.state()),
+    () => draftShown() && (sidebar.initialSettled?.() ?? true),
+    () => activeHostId() ?? sessionId(),
+  );
   const draftLocation = createMemo<NewThreadLocation | null>(
-    () => draft().destination ?? resolveDefaultLocation(catalog()),
+    () => draft().destination ?? resolveDefaultLocation(catalog(), locationDefaults()),
   );
   const defaultBaseBranch = (projectId: string) =>
     catalog().projectById.get(projectId)?.defaultBaseBranch ?? null;
@@ -1300,7 +1313,32 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     await attempt();
   };
 
+  const draftProject = createMemo(() => {
+    if (activeHostId() || !locationValid()) return null;
+    const id = getLocationProjectId(draftLocation(), catalog());
+    return id ? catalog().projectById.get(id) : null;
+  });
+  const setDraftProjectDefault = (value: ProjectDefault | null) => {
+    const project = draftProject();
+    if (!project) return;
+    batch(() => {
+      editChoice({ harnessOrigin: "manual" });
+      sidebar.setProjectDefault(project.projectId, value);
+    });
+  };
+  const draftProjectDefault = createMemo<DraftProjectDefault | null>(() => {
+    const project = draftProject();
+    if (!project) return null;
+    return {
+      label: project.label,
+      value: sidebar.state().projectDefaults?.[project.projectId] ?? null,
+      set: setDraftProjectDefault,
+    };
+  });
   const composerDraftConfig = {
+    get projectDefault() {
+      return draftProjectDefault();
+    },
     get sessionId() {
       return sessionId();
     },

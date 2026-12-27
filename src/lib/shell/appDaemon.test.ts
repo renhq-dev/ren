@@ -447,6 +447,7 @@ describe("createDaemonStore", () => {
             moveThreadToFolder: () => {},
             setThreadPinned: () => {},
             setThreadUnread: () => {},
+            setProjectDefault: () => {},
             recordNewThreadChoice: () => {},
             expandFolder: () => {},
             expandSection: () => {},
