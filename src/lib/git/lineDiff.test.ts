@@ -1,10 +1,47 @@
 import { describe, expect, it } from "vitest";
-import { diffLines, parseUnifiedDiff } from "./lineDiff";
+import { diffLines, parseUnifiedDiff, type DiffLine } from "./lineDiff";
 
 const numbered = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => `line ${from + i}`);
 
+const marks = (line: DiffLine) =>
+  line.kind === "gap"
+    ? undefined
+    : line.segments?.filter((part) => part.changed).map((part) => part.text);
+
 describe("diffLines", () => {
+  it("marks a whole inserted or deleted import, including its delimiter, on only one side", () => {
+    const before = 'import { REST_PX, SPRING_UI, VelocityTracker } from "./spring";';
+    const after = before.replace("SPRING_UI", "SPRING_CONTROL, SPRING_UI");
+    expect(diffLines(before, after).lines.map(marks)).toEqual([[], ["SPRING_CONTROL, "]]);
+    expect(diffLines(after, before).lines.map(marks)).toEqual([["SPRING_CONTROL, "], []]);
+  });
+
+  it("pairs runs positionally and leaves extra additions unmarked", () => {
+    const before = "spring: SPRING_UI, rest: REST_PX,\nmaxVelocity: 1800,";
+    const after = "spring: SPRING_CONTROL, rest: LEAD_REST,\nmaxVelocity: 2400,\nextra";
+    expect(diffLines(before, after).lines.map(marks)).toEqual([
+      ["SPRING_UI", "REST_PX"],
+      ["1800"],
+      ["SPRING_CONTROL", "LEAD_REST"],
+      ["2400"],
+      undefined,
+    ]);
+  });
+
+  it("keeps unrelated changes, oversized lines and large blocks at full-line granularity", () => {
+    const long = "x".repeat(1000);
+    const block = (value: string) =>
+      Array.from({ length: 100 }, (_, i) => `const key${i} = ${value};`).join("\n");
+    for (const [before, after] of [
+      ["const LEGACY_REST_SPEED = 4;", "const LEAD_REST = { ...REST_PX, restSpeed: 8 };"],
+      [long + " = a", long + " = b"],
+      [block("old"), block("new")],
+    ] as const) {
+      expect(diffLines(before, after).lines.every((line) => marks(line) === undefined)).toBe(true);
+    }
+  });
+
   it("keeps three lines around a change and folds the rest", () => {
     const before = [...numbered(1, 10), "old", ...numbered(11, 20)].join("\n");
     const { added, removed, lines } = diffLines(before, before.replace("old", "new\nextra"));
@@ -52,7 +89,7 @@ describe("diffLines", () => {
 describe("parseUnifiedDiff", () => {
   it("reads content that looks like a header as a changed line", () => {
     const diff = "--- a/q.sql\n+++ b/q.sql\n@@ -5,2 +5,2 @@\n keep\n--- old note\n+++ new note\n";
-    expect(parseUnifiedDiff(diff)).toEqual({
+    expect(parseUnifiedDiff(diff)).toMatchObject({
       added: 1,
       removed: 1,
       lines: [
@@ -68,7 +105,9 @@ describe("parseUnifiedDiff", () => {
 
   it("keeps trailing spaces and missing final newlines visible", () => {
     const diff = "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-abc\n+abc   \n\\ No newline at end of file\n";
-    expect(parseUnifiedDiff(diff).lines.slice(2)).toEqual([
+    const lines = parseUnifiedDiff(diff).lines.slice(2);
+    expect(lines.map(marks)).toEqual([[], ["   "], undefined]);
+    expect(lines).toMatchObject([
       { kind: "remove", text: "abc" },
       { kind: "add", text: "abc   " },
       { kind: "note", text: "No newline at end of file" },

@@ -482,6 +482,14 @@ function parseColorRgba(
   tokens: ReadonlyMap<string, string>,
 ): { rgb: [number, number, number]; alpha: number } {
   const resolved = resolveVarChain(valueOrToken, tokens);
+  const mix = COLOR_MIX_RE.exec(resolved)?.[1];
+  if (mix) {
+    const [color, background] = splitTopLevel(mix);
+    if (color && background?.trim() === "transparent") {
+      const { rgb, pct } = parseColorMixArg(color, tokens, new Set());
+      return { rgb, alpha: (pct ?? 50) / 100 };
+    }
+  }
   const rgbMatch = RGB_RE.exec(resolved);
   const rgbInner = rgbMatch?.[1];
   if (rgbInner !== undefined) {
@@ -604,6 +612,28 @@ describe("static token contrast, ladder, polarity, and workbench sync contracts"
     expect(
       findContrastFailures(synthetic, [SLATE_MODE], [["--text-placeholder", "--bg-surface"]], 4.5),
     ).toHaveLength(1);
+  });
+
+  it("keeps diff signs and text legible over stacked washes and marks", () => {
+    for (const mode of ALL_MODES) {
+      const tokens = resolveTokenMap(TOKEN_RULES, mode);
+      for (const surface of ["--bg-surface", "--bg-canvas"]) {
+        const base = resolveOpaqueHex(surface, tokens);
+        for (const side of ["add", "del"]) {
+          const wash = compositeOverHex(`--diff-${side}-bg`, base, tokens);
+          const mark = compositeOverHex(`--diff-${side}-mark`, wash, tokens);
+          const check = (fg: string, bg: string, min = 4.5) =>
+            expect(
+              contrastRatioHex(resolveOpaqueHex(fg, tokens), bg),
+              `${mode.name} ${fg} on ${bg}`,
+            ).toBeGreaterThanOrEqual(min);
+          check("--text-primary", mark);
+          check("--text-primary", wash);
+          check("--text-secondary", wash);
+          check(side === "add" ? "--diff-add" : "--diff-del-sign", wash, 5.5);
+        }
+      }
+    }
   });
 
   it("clears WCAG non-text contrast (>= 3:1) for control strokes, focus rings, and scrollbar thumbs across all modes", () => {

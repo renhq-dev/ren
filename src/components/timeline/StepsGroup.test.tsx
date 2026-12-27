@@ -626,7 +626,8 @@ describe("StepsGroup", () => {
         detail: {
           type: "edit",
           filePath: "/w/src/components/timeline/FilePreviewView.tsx",
-          unifiedDiff: "@@ -1,2 +1,2 @@\n-old\n+new\n@@ -20,1 +20,1 @@\n-a\n+b\n",
+          unifiedDiff:
+            "@@ -1,2 +1,2 @@\n-let old = 1;\n+let next = 1;\n@@ -20,1 +20,1 @@\n-a\n+b\n",
         },
       }),
       "e1",
@@ -656,6 +657,12 @@ describe("StepsGroup", () => {
     expect(removeRow.getAttribute("translate")).toBe("no");
     expect(removeRow.querySelector("[class*='sign']")?.textContent).toBe("- ");
 
+    expect(Array.from(diffSection.querySelectorAll("mark"), (mark) => mark.textContent)).toEqual([
+      "old",
+      "next",
+    ]);
+    expect(addRow.textContent).toBe("+ let next = 1;");
+
     const copyBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Copy details"]')!;
     const scrollRegion = host.querySelector<HTMLElement>('[role="region"][tabindex="0"]')!;
     expect(scrollRegion.contains(copyBtn)).toBe(false);
@@ -663,7 +670,7 @@ describe("StepsGroup", () => {
     copyBtn.click();
     await Promise.resolve();
     expect(writeText).toHaveBeenCalledWith(
-      "/w/src/components/timeline/FilePreviewView.tsx\n\n- old\n+ new\n17 unchanged lines\n- a\n+ b",
+      "/w/src/components/timeline/FilePreviewView.tsx\n\n- let old = 1;\n+ let next = 1;\n17 unchanged lines\n- a\n+ b",
     );
   });
 

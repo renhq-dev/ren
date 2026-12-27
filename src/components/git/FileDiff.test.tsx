@@ -94,6 +94,29 @@ describe("FileDiff contract", () => {
     expect(region.firstElementChild).toBe(secondLines);
   });
 
+  it.each([0, 2500])("updates paired marks and plain rows with %i trailing lines", (count) => {
+    const file = (content: string) =>
+      diffFile("a.ts", [
+        { type: "remove", content: "const value = old;" },
+        { type: "add", content },
+        ...Array.from({ length: count }, () => ({ type: "context" as const, content: "rest" })),
+      ]);
+    const [active, setActive] = createSignal(file("const value = next;"));
+    dispose = render(
+      () => <FileDiff path="a.ts" file={active()} loading={false} fallback="Empty" />,
+      host,
+    );
+    expect(Array.from(host.querySelectorAll("mark"), (mark) => mark.textContent)).toEqual([
+      "old",
+      "next",
+    ]);
+    setActive(file("return;"));
+    expect(host.querySelector("mark")).toBeNull();
+    expect(host.querySelector('[data-kind="remove"]')?.textContent).toBe("- const value = old;");
+    setActive(file("break;"));
+    expect(host.querySelector('[data-kind="add"]')?.textContent).toBe("+ break;");
+  });
+
   it("virtualizes diffs strictly over 2500 rows, updates on scroll, and preserves scroll when crossing 2500 -> 2501", () => {
     const rows = (n: number) =>
       Array.from({ length: n }, (_, i) => ({ type: "context" as const, content: `row ${i + 1}` }));

@@ -97,8 +97,15 @@
   --diff-add: var(--success);
   --diff-del: var(--danger);
   --diff-del-text: var(--danger-text);
-  --diff-add-bg: color-mix(in srgb, var(--diff-add) 11%, transparent);
-  --diff-del-bg: color-mix(in srgb, var(--diff-del) 12%, transparent);
+  --diff-add-bg: color-mix(in srgb, var(--diff-add) 14%, transparent);
+  --diff-del-bg: color-mix(in srgb, var(--diff-del) 14%, transparent);
+  --diff-add-rail: color-mix(in srgb, var(--diff-add) 72%, transparent);
+  --diff-del-rail: color-mix(in srgb, var(--diff-del) 72%, transparent);
+  --diff-add-mark: color-mix(in srgb, var(--diff-add) 34%, transparent);
+  --diff-del-mark: color-mix(in srgb, var(--diff-del) 34%, transparent);
+  --diff-add-ring: color-mix(in srgb, var(--diff-add) 26%, transparent);
+  --diff-del-ring: color-mix(in srgb, var(--diff-del) 26%, transparent);
+  --diff-del-sign: color-mix(in srgb, var(--diff-del) 94%, var(--text-primary));
 
   --font-sans:
     -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
@@ -170,6 +177,7 @@
   --dialog-close-size: 26px;
   --dialog-corner-inset: calc((var(--dialog-header-h) - var(--dialog-close-size)) / 2);
 
+  --radius-diff-mark: 3px;
   --radius-2xs: 4px;
   --radius-xs: 6px;
   --radius-sm: 8px;
@@ -433,6 +441,10 @@
   --code-card-border: var(--border-subtle);
 
   --code-card-header-bg: rgba(205, 228, 255, 0.024);
+  --diff-add-bg: color-mix(in srgb, var(--diff-add) 15%, transparent);
+  --diff-del-bg: color-mix(in srgb, var(--diff-del) 15%, transparent);
+  --diff-add-rail: color-mix(in srgb, var(--diff-add) 76%, transparent);
+  --diff-del-rail: color-mix(in srgb, var(--diff-del) 76%, transparent);
 
   --glass-pill-bg: rgba(20, 24, 30, 0.86);
   --glass-bar-bg: rgba(18, 22, 28, 0.88);
@@ -682,11 +694,16 @@
     --diff-add: #7eb8ff;
     --diff-del: #f0be6a;
     --diff-del-text: var(--diff-del);
+    --diff-del-sign: var(--diff-del);
+    --diff-add-mark: color-mix(in srgb, var(--diff-add) 32%, transparent);
+    --diff-del-mark: color-mix(in srgb, var(--diff-del) 32%, transparent);
     --diff-add-bg: color-mix(in srgb, var(--diff-add) 16%, transparent);
     --diff-del-bg: color-mix(in srgb, var(--diff-del) 16%, transparent);
   }
 
   :root[data-surface="amoled"] {
+    --diff-add-bg: color-mix(in srgb, var(--diff-add) 16%, transparent);
+    --diff-del-bg: color-mix(in srgb, var(--diff-del) 16%, transparent);
     --border-subtle: #232933;
     --border-default: #343d49;
     --border-card: var(--border-strong);

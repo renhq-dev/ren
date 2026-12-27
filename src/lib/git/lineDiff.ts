@@ -1,8 +1,13 @@
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 
+interface DiffSegment {
+  text: string;
+  changed: boolean;
+}
+
 export type DiffLine =
-  | { kind: "context" | "add" | "remove" | "note"; text: string }
+  | { kind: "context" | "add" | "remove" | "note"; text: string; segments?: DiffSegment[] }
   | { kind: "gap"; count: number };
 
 export interface LineDiff {
@@ -15,6 +20,11 @@ type ChangedLine = Exclude<DiffLine, { kind: "gap" }>;
 
 const CONTEXT_LINES = 3;
 const MAX_EDITS = 3000;
+const MAX_INLINE_LENGTH = 800;
+const MAX_INLINE_RUN = 64;
+const MAX_INLINE_PAIRS = 500;
+const MAX_TOKEN_EDITS = 64;
+const MIN_OVERLAP = 0.4;
 export const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
 export function splitLines(text: string): string[] {
@@ -25,11 +35,15 @@ function toLines(kind: ChangedLine["kind"], texts: readonly string[]): ChangedLi
   return texts.map((text) => ({ kind, text }));
 }
 
-function alignLines(before: readonly string[], after: readonly string[]): ChangedLine[] {
+function alignLines(
+  before: readonly string[],
+  after: readonly string[],
+  maxEdits = MAX_EDITS,
+): ChangedLine[] {
   const replaced = [...toLines("remove", before), ...toLines("add", after)];
   if (before.length === 0 || after.length === 0) return replaced;
-  if (Math.abs(before.length - after.length) > MAX_EDITS) return replaced;
-  const limit = Math.min(before.length + after.length, MAX_EDITS);
+  if (Math.abs(before.length - after.length) > maxEdits) return replaced;
+  const limit = Math.min(before.length + after.length, maxEdits);
   const origin = limit + 1;
   const furthest = new Int32Array(2 * limit + 3);
   const rounds: Int32Array[] = [];
@@ -122,7 +136,55 @@ function foldContext(lines: readonly ChangedLine[]): DiffLine[] {
   return folded;
 }
 
+function segmentsFor(tokens: ChangedLine[], side: "remove" | "add"): DiffSegment[] {
+  const segments: DiffSegment[] = [];
+  for (const token of tokens) {
+    if (token.kind !== "context" && token.kind !== side) continue;
+    const changed = token.kind === side;
+    const last = segments.at(-1);
+    if (last?.changed === changed) last.text += token.text;
+    else segments.push({ text: token.text, changed });
+  }
+  return segments;
+}
+
+const tokenize = (text: string) => text.match(/[\p{ID_Continue}$]+|\s+|./gu) ?? [];
+
+export function markInlineChanges(lines: readonly DiffLine[]): void {
+  let remaining = MAX_INLINE_PAIRS;
+  for (let i = 0; i < lines.length && remaining > 0;) {
+    if (lines[i]?.kind !== "remove") {
+      i++;
+      continue;
+    }
+    const start = i;
+    while (lines[i]?.kind === "remove") i++;
+    const middle = i;
+    while (lines[i]?.kind === "add") i++;
+    if (Math.max(middle - start, i - middle) > MAX_INLINE_RUN) continue;
+
+    const pairs = Math.min(middle - start, i - middle, remaining);
+    remaining -= pairs;
+    for (let j = 0; j < pairs; j++) {
+      const before = lines[start + j];
+      const after = lines[middle + j];
+      if (before?.kind !== "remove" || after?.kind !== "add") continue;
+      const length = Math.max(before.text.length, after.text.length);
+      if (length > MAX_INLINE_LENGTH || before.text === after.text) continue;
+      const tokens = alignLines(tokenize(before.text), tokenize(after.text), MAX_TOKEN_EDITS);
+      let common = 0;
+      for (const token of tokens) {
+        if (token.kind === "context") common += token.text.length;
+      }
+      if (common < MIN_OVERLAP * length) continue;
+      before.segments = segmentsFor(tokens, "remove");
+      after.segments = segmentsFor(tokens, "add");
+    }
+  }
+}
+
 function countChanges(lines: DiffLine[]): LineDiff {
+  markInlineChanges(lines);
   return {
     added: lines.filter((line) => line.kind === "add").length,
     removed: lines.filter((line) => line.kind === "remove").length,

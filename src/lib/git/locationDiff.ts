@@ -11,7 +11,7 @@ import type { DiffCompare, DiffState } from "@ren/client";
 import { createByteLru } from "../byteLru";
 import { ignoreWhitespace } from "./diffWhitespace";
 import { baseName } from "./gitHistory";
-import type { DiffLine } from "./lineDiff";
+import { markInlineChanges, type DiffLine } from "./lineDiff";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { errorText } from "../errorText";
 import type { Translator } from "../i18n/messages.ts";
@@ -337,7 +337,18 @@ export function reuseDiffLines(
   }
   return next.map((entry, i) => {
     const hit = matched[i] ?? pool.get(contentKey(entry.line))?.shift();
-    return hit ? { key: entry.key, line: hit.line } : entry;
+    if (!hit) return entry;
+    const prev = hit.line.kind !== "gap" ? hit.line.segments : undefined;
+    const parts = entry.line.kind !== "gap" ? entry.line.segments : undefined;
+    if (
+      prev?.length !== parts?.length ||
+      parts?.some((part, index) => {
+        const old = prev?.[index];
+        return part.changed !== old?.changed || part.text !== old.text;
+      })
+    )
+      return entry;
+    return { key: entry.key, line: hit.line };
   });
 }
 
@@ -407,6 +418,7 @@ export function keyedDiffLines(
     return note(translator.t("format.git.note.noLineChanges"));
   }
 
+  markInlineChanges(lines.map((entry) => entry.line));
   return lines;
 }
 

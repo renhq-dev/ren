@@ -19,7 +19,7 @@
   font-size: var(--text-sm);
   line-height: 1.5;
   letter-spacing: 0;
-  color: var(--text-primary);
+  color: var(--text-secondary);
   white-space: pre-wrap;
   tab-size: 2;
   overflow-wrap: anywhere;
@@ -87,6 +87,10 @@
   padding-inline: 0;
 }
 
+.section[data-kind="diff"]:has(> [data-kind="gap"]:first-child) {
+  padding-top: 0;
+}
+
 .key {
   color: var(--text-muted);
 }
@@ -104,7 +108,14 @@
   text-indent: -2ch;
 }
 
+.line[data-kind="context"] {
+  color: var(--text-muted);
+}
+
 .line[data-kind="add"] {
+  --mark-bg: var(--diff-add-mark);
+  --mark-ring: var(--diff-add-ring);
+  box-shadow: inset 2px 0 0 var(--diff-add-rail);
   color: var(--text-primary);
   background: var(--diff-add-bg);
 }
@@ -114,12 +125,26 @@
 }
 
 .line[data-kind="remove"] {
+  --mark-bg: var(--diff-del-mark);
+  --mark-ring: var(--diff-del-ring);
+  box-shadow: inset 2px 0 0 var(--diff-del-rail);
   color: var(--text-primary);
   background: var(--diff-del-bg);
 }
 
 .line[data-kind="remove"] .sign {
-  color: var(--diff-del);
+  color: var(--diff-del-sign);
+}
+
+.line[data-paired="true"] {
+  color: var(--text-secondary);
+}
+
+.mark {
+  color: var(--text-primary);
+  background: var(--mark-bg);
+  box-shadow: 0 0 0 1px var(--mark-ring);
+  border-radius: var(--radius-diff-mark);
 }
 
 .line[data-kind="gap"],
@@ -133,5 +158,17 @@
 }
 
 .line[data-kind="gap"] {
+  background: var(--code-card-header-bg);
+  border-block: 1px solid var(--border-subtle);
   font-variant-numeric: tabular-nums;
+}
+
+.line[data-kind="gap"]:first-child {
+  border-top: 0;
+}
+
+@media (forced-colors: active) {
+  .mark {
+    text-decoration: underline;
+  }
 }

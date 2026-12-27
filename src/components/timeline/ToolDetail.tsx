@@ -1,4 +1,4 @@
-import { createMemo, createRenderEffect, Index, onMount, Show, untrack } from "solid-js";
+import { createMemo, createRenderEffect, For, Index, onMount, Show, untrack } from "solid-js";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import { t } from "../../lib/i18n/runtime";
 import type { DiffLine } from "../../lib/git/lineDiff";
@@ -39,24 +39,38 @@ function formatToolSectionsForCopy(sections: readonly ToolSection[]): string {
 }
 
 export function DiffRow(props: { line: DiffLine }) {
+  const line = createMemo(() => props.line);
+  const content = createMemo(() => {
+    const row = line();
+    return row.kind === "gap" ? undefined : row;
+  });
   return (
     <div
       class={styles.line}
-      data-kind={props.line.kind}
-      translate={props.line.kind === "gap" ? undefined : "no"}
+      data-kind={line().kind}
+      data-paired={content()?.segments ? "true" : undefined}
+      translate={content() ? "no" : undefined}
     >
       <Show
-        when={props.line.kind !== "gap"}
+        when={content()}
         fallback={t("timeline.diff.unchangedLines", {
-          count: (props.line as Extract<DiffLine, { kind: "gap" }>).count,
+          count: (line() as Extract<DiffLine, { kind: "gap" }>).count,
         })}
       >
-        <Show when={props.line.kind !== "note"}>
-          <span class={styles.sign}>
-            {SIGNS[props.line.kind as Exclude<DiffLine["kind"], "gap" | "note">]}
-          </span>
-        </Show>
-        {(props.line as Exclude<DiffLine, { kind: "gap" }>).text}
+        {(row) => (
+          <>
+            <Show when={row().kind !== "note"}>
+              <span class={styles.sign}>{SIGNS[row().kind]}</span>
+            </Show>
+            <For each={row().segments} fallback={row().text}>
+              {(part) => (
+                <Show when={part.changed} fallback={part.text}>
+                  <mark class={styles.mark}>{part.text}</mark>
+                </Show>
+              )}
+            </For>
+          </>
+        )}
       </Show>
     </div>
   );

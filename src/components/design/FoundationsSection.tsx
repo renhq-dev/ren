@@ -52,7 +52,19 @@ const SWATCHES: readonly { group: string; tokens: readonly string[] }[] = [
       "--danger-text",
     ],
   },
-  { group: "Diff", tokens: ["--diff-add", "--diff-del", "--diff-add-bg", "--diff-del-bg"] },
+  {
+    group: "Diff",
+    tokens: [
+      "--diff-add",
+      "--diff-del",
+      "--diff-add-bg",
+      "--diff-del-bg",
+      "--diff-add-mark",
+      "--diff-del-mark",
+      "--diff-add-rail",
+      "--diff-del-rail",
+    ],
+  },
 ];
 
 const TYPE_SCALE = [

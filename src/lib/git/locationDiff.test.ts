@@ -129,6 +129,38 @@ describe("locationDiff pure helpers", () => {
     });
   });
 
+  it("reuses moved pairs but refreshes marks when just the other side changes", () => {
+    const patch = (start: number, content: string) =>
+      keyedDiffLines(
+        makeFile({
+          hunks: [
+            {
+              oldStart: start,
+              newStart: start,
+              oldCount: 1,
+              newCount: 1,
+              lines: [
+                { type: "remove", content: "let total = 10;" },
+                { type: "add", content },
+              ],
+            },
+          ],
+        }),
+      );
+    const prev = patch(5, "let total = 20;");
+    const moved = reuseDiffLines(prev, patch(8, "let total = 20;"));
+    expect(moved[1]?.line).toBe(prev[1]?.line);
+    expect(moved[2]?.line).toBe(prev[2]?.line);
+    for (const start of [5, 8]) {
+      const changed = patch(start, "let count = 10;");
+      const next = reuseDiffLines(prev, changed);
+      expect(next).toEqual(changed);
+      expect(next[1]?.line).toMatchObject({
+        segments: expect.arrayContaining([{ changed: true, text: "total" }]),
+      });
+    }
+  });
+
   it("reuses diff line objects stably by position first then text, and handles git view/depth/navigation", () => {
     const hunk = (start: number, content: string) => ({
       oldStart: start,
