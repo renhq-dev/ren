@@ -90,6 +90,7 @@ function summarizeRemoteAccess(status: RemoteAccessStatus | null): RemoteAccessR
 
 interface PrimaryHostCardProps {
   host: HostDirectory["self"] | null;
+  sidebarSummary: string | null;
   store: SystemStore | null;
   connected: boolean;
   current: BundleManifest;
@@ -174,6 +175,9 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
                 {text()}
               </span>
             )}
+          </Show>
+          <Show when={props.sidebarSummary}>
+            {(summary) => <span class={list.subtitle}>{summary()}</span>}
           </Show>
         </div>
       </div>

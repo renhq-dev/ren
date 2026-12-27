@@ -58,12 +58,15 @@ const BUNDLE_MANIFEST: BundleManifest = {
   appVersion: "0.12.0",
 };
 
-function fakeClient(version: string) {
+function fakeClient(version: string, renBuild = "56cba74c9911") {
   const admin = {
-    getLastServerInfoMessage: () => ({ version, hostname: "studio" }),
+    invokePluginRpc: vi.fn<RenDaemonClient["admin"]["invokePluginRpc"]>(async () => {
+      throw new Error("unsupported");
+    }),
+    getLastServerInfoMessage: () => ({ version, renBuild, hostname: "studio" }),
     getDaemonStatus: vi.fn(async () => ({
       version,
-      renBuild: "56cba74c99",
+      renBuild,
       listen: "127.0.0.1:6768",
     })),
     listConnectedClients: async () => ({ sessions: [{ socketCount: 1 }, { socketCount: 1 }] }),
@@ -80,6 +83,7 @@ function mountHosts(
   extra: {
     primary?: RenDaemonClient;
     peer?: RenDaemonClient;
+    locationsReady?: () => boolean;
     shell?: NativeShell | null;
     loaded?: boolean;
     connected?: boolean;
@@ -135,7 +139,14 @@ function mountHosts(
     onAddHost: addHost,
     onUpdateHost: updateHost,
     onRemoveHost: removeHost,
-    getHostClient: (serverId) => (serverId === "srv_gpu" ? (extra.peer ?? null) : null),
+    getHostChannel: (serverId) =>
+      serverId === "srv_gpu" && extra.peer
+        ? {
+            client: extra.peer,
+            threadsAuthoritative: () => true,
+            locationsAuthoritative: extra.locationsReady ?? (() => true),
+          }
+        : null,
   };
   view = mountSettings((onReg) => (
     <HostsSettings
@@ -275,13 +286,19 @@ describe("HostsSettings contract", () => {
     expect(card.textContent).toContain("v0.22.3, 56cba74c");
     expect(card.textContent).not.toContain("Daemon");
     expect(container.querySelector('[data-host-row="reg_gpu"]')?.textContent).toContain(
-      "v0.21.4, update available",
+      "v0.21.4, older",
     );
 
     hosts.click("[data-diagnostics]");
     await settle();
-    expect(hosts.title()).toBe("Diagnostics");
-    expect(container.textContent).toContain("daemon 0.22.3 report");
+    await vi.waitFor(() => expect(hosts.title()).toBe("Diagnostics"));
+    const report = JSON.parse(container.querySelector("pre")!.textContent);
+    expect(report.primary.version).toBe("0.22.3");
+    expect(report.remotes[0]).toMatchObject({
+      physicalLink: "online",
+      routedSession: "recovering",
+    });
+    expect(container.textContent).not.toContain("daemon 0.22.3 report");
     expect(hosts.escape()).toBe(true);
     await settle();
     expect(hosts.title()).toBe("Settings");
@@ -294,6 +311,76 @@ describe("HostsSettings contract", () => {
     await settle();
     expect(hosts.title()).toBe("Settings");
     expect(document.activeElement).toBe(container.querySelector("[data-remote-access]"));
+  });
+
+  it("tracks routed snapshots independently and saves sidebar policy on the primary", async () => {
+    const primary = fakeClient("0.21.4");
+    const peer = fakeClient("0.21.4", "abcdef012345");
+    const [locationsReady, ready] = createSignal(false);
+    const rpc = primary.admin.invokePluginRpc;
+    const state = {
+      inboundControllerId: null,
+      inboundConnected: false,
+      outboxPendingCount: 0,
+      controlledPeers: ["srv_gpu"],
+      peerPolicies: {},
+    };
+    rpc.mockResolvedValueOnce(state);
+    const { view: hosts } = mountHosts([PEER_ONLINE], {
+      primary: primary.client,
+      peer: peer.client,
+      locationsReady,
+    });
+    await settle();
+    expect(rpc).toHaveBeenCalledWith("ren-sidebar", "get-delegation-status", {});
+    expect(container.querySelector("[data-host-row]")?.textContent).toContain("abcdef01");
+    hosts.click("[data-host-row] button:not([role=switch])");
+    await settle();
+    const fact = (label: string) =>
+      [...container.querySelectorAll("dt")].find((el) => el.textContent === label)
+        ?.nextElementSibling?.textContent;
+    expect(fact("Physical link")).toBe("Online");
+    expect(fact("Routed session")).toBe("Connected");
+    expect(fact("Threads")).toBe("Ready");
+    expect(fact("Locations")).toBe("Not ready");
+    ready(true);
+    expect(fact("Locations")).toBe("Ready");
+    const toggle = container.querySelector<HTMLButtonElement>("[role=switch]")!;
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    rpc.mockRejectedValueOnce(new Error("Control refused"));
+    toggle.click();
+    await settle();
+    expect(rpc).toHaveBeenCalledWith("ren-sidebar", "set-peer-control", {
+      peerId: "srv_gpu",
+      enabled: false,
+    });
+    expect(container.textContent).toContain("Control refused");
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    rpc
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ ...state, controlledPeers: [], peerPolicies: { srv_gpu: false } });
+    toggle.focus();
+    toggle.click();
+    await settle();
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(peer.admin.invokePluginRpc).not.toHaveBeenCalled();
+    expect(container.textContent).not.toContain("Control refused");
+  });
+
+  it("skips delegation without peers and keeps host details available on older servers", async () => {
+    const primary = fakeClient("0.22.3");
+    const { setHosts, view: hosts } = mountHosts([], { primary: primary.client });
+    await settle();
+    expect(primary.admin.invokePluginRpc).not.toHaveBeenCalled();
+    setHosts([PEER_ONLINE]);
+    await settle();
+    expect(primary.admin.invokePluginRpc).toHaveBeenCalledOnce();
+    hosts.click("[data-host-row] button:not([role=switch])");
+    await settle();
+    expect(container.querySelector("[role=switch]")).toBeNull();
+    expect(container.textContent).toContain("Reconnecting");
+    expect(container.textContent).not.toContain("unsupported");
   });
 
   it("keeps unsaved edits through a remote host's diagnostics, and restarts that host only when confirmed", async () => {
@@ -311,7 +398,9 @@ describe("HostsSettings contract", () => {
     hosts.click("[data-diagnostics]");
     await settle();
     expect(hosts.title()).toBe("Diagnostics");
-    expect(container.textContent).toContain("daemon 0.21.4 report");
+    expect(peer.admin.collectDiagnostics).toHaveBeenCalledOnce();
+    const report = JSON.parse(container.querySelector("pre")!.textContent);
+    expect(report.remotes[0]).toMatchObject({ version: "0.21.4", routedSession: "connected" });
     expect(hosts.requestClose()).toBe(true);
     await settle();
     expect(hosts.title()).toBe("GPU Box");

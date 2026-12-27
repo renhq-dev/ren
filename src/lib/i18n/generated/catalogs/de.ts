@@ -802,6 +802,7 @@ export const catalog: CompiledCatalog = {
   "locations.harnesses.status.updating": "Wird aktualisiert…",
   "locations.harnesses.status.upToDate": "Aktuell",
   "locations.harnesses.status.versionAvailable": "{version} verfügbar",
+  "locations.host.buildDrift": "Build {build} weicht vom primären Host ab",
   "locations.host.error.duplicateHost":
     "Ein anderer Eintrag verbindet sich bereits mit demselben Host. Entferne das Duplikat.",
   "locations.host.error.selfHost":
@@ -814,7 +815,7 @@ export const catalog: CompiledCatalog = {
   "locations.host.fact.error": "Fehler",
   "locations.host.fact.hostId": "Host-ID",
   "locations.host.fact.offlineRetryingIn": "Offline, neuer Versuch in {countdown}",
-  "locations.host.fact.status": "Status",
+  "locations.host.fact.status": "Physische Verbindung",
   "locations.host.fact.target": "Ziel",
   "locations.host.fact.version": "Version",
   "locations.host.fallbackName": "Host",
@@ -836,7 +837,8 @@ export const catalog: CompiledCatalog = {
   "locations.host.validation.invalid":
     "Gib ein gültiges SSH-Ziel, host:port oder eine wss://-URL ein.",
   "locations.host.validation.required": "Gib eine Host-Adresse oder ein SSH-Ziel ein.",
-  "locations.host.versionDrift": "v{version}, Update verfügbar",
+  "locations.host.versionAhead": "v{version}, neuer als der primäre Host",
+  "locations.host.versionDrift": "v{version}, älter als der primäre Host",
   "locations.kind.directory": "Verzeichnis",
   "locations.kind.main": "Haupt-Checkout",
   "locations.kind.worktree": "Worktree",
@@ -1462,6 +1464,7 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.addHost": "Host hinzufügen",
   "settings.hosts.changeHost": "Ändern",
   "settings.hosts.changeHostAria": "Host ändern",
+  "settings.hosts.connected": "Verbunden",
   "settings.hosts.diagnostics.copied": "Diagnose kopiert",
   "settings.hosts.diagnostics.copyFailed":
     "Kopieren fehlgeschlagen. Lade den Bericht herunter oder markiere den Text.",
@@ -1472,6 +1475,11 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.fact.clients": "Clients",
   "settings.hosts.fact.clientsConnected": "{count} verbunden",
   "settings.hosts.fact.listen": "Horcht auf",
+  "settings.hosts.fact.locations": "Orte",
+  "settings.hosts.fact.primaryOnly": "Nur auf dem primären Host",
+  "settings.hosts.fact.remoteOnly": "Nur auf dem Remote-Host",
+  "settings.hosts.fact.route": "Weitergeleitete Sitzung",
+  "settings.hosts.fact.threads": "Threads",
   "settings.hosts.fact.version": "Version",
   "settings.hosts.fields.connection": "Verbindung",
   "settings.hosts.fields.connectionHint":
@@ -1485,6 +1493,7 @@ export const catalog: CompiledCatalog = {
     "Computer, auf denen ren läuft. Verbinde einen weiteren Mac oder Server, um dort Threads und Projekte auszuführen.",
   "settings.hosts.loadingDetails": "Host-Details werden geladen",
   "settings.hosts.loadingRemote": "Entfernte Hosts werden geladen",
+  "settings.hosts.notReady": "Nicht bereit",
   "settings.hosts.primaryStatus.dev": "Dev auf {host}",
   "settings.hosts.primaryStatus.running": "Läuft auf {host}",
   "settings.hosts.primaryStatus.service": "Hintergrunddienst auf {host}",
@@ -1493,6 +1502,8 @@ export const catalog: CompiledCatalog = {
     one: "{server}, {count} Client",
     other: "{server}, {count} Clients",
   },
+  "settings.hosts.ready": "Bereit",
+  "settings.hosts.recovering": "Erneute Verbindung…",
   "settings.hosts.remoteAccess.defaultSubtitle":
     "ren auf iPhone, iPad oder einem anderen Computer öffnen",
   "settings.hosts.remoteAccess.enableHttps": "HTTPS-Zertifikate in Tailscale aktivieren",
@@ -1509,6 +1520,15 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.restartServiceTooltip": "Startet ren und seinen Hintergrunddienst neu",
   "settings.hosts.restartTooltip": "Startet ren neu",
   "settings.hosts.section.remote": "Entfernte Hosts",
+  "settings.hosts.sidebar.active": "Der primäre Host verwaltet diese Ordner.",
+  "settings.hosts.sidebar.inbound":
+    "Seitenleiste wird extern verwaltet · Ausstehende Änderungen: {count}",
+  "settings.hosts.sidebar.inboundOffline":
+    "Seitenleistensteuerung offline · Ausstehende Änderungen: {count}",
+  "settings.hosts.sidebar.managed": "Verwaltete Remote-Seitenleisten: {count}",
+  "settings.hosts.sidebar.off": "Der primäre Host lässt diese Ordner unverändert.",
+  "settings.hosts.sidebar.title": "Ordner der Seitenleiste verwalten",
+  "settings.hosts.sidebar.waiting": "Warten auf Zustimmung des Remote-Hosts.",
   "settings.hosts.updateFailed": "Host konnte nicht aktualisiert werden.",
   "settings.hosts.updateNamedFailed": "„{host}“ konnte nicht aktualisiert werden. {error}",
   "settings.instructions.add.emptyDetail":

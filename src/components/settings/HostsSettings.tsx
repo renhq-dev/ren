@@ -1,12 +1,8 @@
-import { createMemo, Match, Show, Switch } from "solid-js";
+import { createMemo, lazy, Match, Show, Switch } from "solid-js";
 import type { HostAdd, HostSummary, HostUpdate } from "@ren/client";
 import { primaryHostLabel } from "../../lib/daemon/hostOptions";
 import { hostDisplayLabel } from "../../lib/daemon/hostRef";
-import {
-  describeHostError,
-  describeHostStatus,
-  describeVersionDrift,
-} from "../../lib/daemon/hostsAdmin";
+import { describeHostError, describeHostStatus } from "../../lib/daemon/hostsAdmin";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
@@ -31,7 +27,7 @@ import { SplitRow } from "../ui/SplitRow";
 import split from "../ui/SplitRow.module.css";
 import { ErrorBanner, InlineEmpty, InlineLoading } from "../ui/States";
 import { Switch as Toggle } from "../ui/Switch";
-import { HostDiagnosticsView } from "./HostDiagnosticsView";
+import { LazyBoundary } from "../ui/LazyBoundary";
 import { HostSystemActions } from "./HostSystemActions";
 import { PrimaryHostCard } from "./PrimaryHostCard";
 import { RemoteAccessPage } from "./RemoteAccessSettings";
@@ -42,6 +38,24 @@ import { glideSplitRows } from "./settingsGlide";
 import styles from "./HostsSettings.module.css";
 
 export type { HostsSettingsData };
+
+const HostDiagnosticsView = lazy(() => import("./HostDiagnosticsView"));
+
+function Diagnostics(props: {
+  text: string;
+  onBack: () => void;
+  onRegisterCloseGuard: RegisterCloseGuard;
+}) {
+  const page = () => t("settings.hosts.diagnostics.title");
+  return (
+    <LazyBoundary
+      title={t("settings.dialog.loadPageFailed", { page: page() })}
+      label={t("settings.dialog.loadingPage", { page: page() })}
+    >
+      <HostDiagnosticsView {...props} />
+    </LazyBoundary>
+  );
+}
 
 interface HostsSettingsProps {
   data: HostsSettingsData;
@@ -163,8 +177,7 @@ function AddHostForm(props: {
 
 function EditHostView(props: {
   host: HostSummary;
-  client: RenDaemonClient | null;
-  nowMs: number;
+  hosts: ReturnType<typeof createHostsSettingsController>;
   connected: boolean;
   onUpdateHost: (registrationId: string, patch: HostUpdate) => Promise<HostSummary>;
   onRemoveHost: (registrationId: string) => Promise<void>;
@@ -174,8 +187,7 @@ function EditHostView(props: {
 }) {
   const ctrl = createEditHostController({
     host: () => props.host,
-    client: () => props.client,
-    nowMs: () => props.nowMs,
+    hosts: () => props.hosts,
     connected: () => props.connected,
     onUpdateHost: (registrationId, patch) => props.onUpdateHost(registrationId, patch),
     onRemoveHost: (registrationId) => props.onRemoveHost(registrationId),
@@ -256,6 +268,29 @@ function EditHostView(props: {
                 </Show>
               </div>
 
+              <Show when={ctrl.sidebar()}>
+                {(sidebar) => (
+                  <div class={`${list.groupCard} ${parts.formCard}`}>
+                    <div class={list.row}>
+                      <div class={list.body}>
+                        <span class={`${list.title} ${styles.sidebarTitle}`}>
+                          {t("settings.hosts.sidebar.title")}
+                        </span>
+                        <span class={list.subtitle} id="ren-sidebar-control">
+                          {sidebar().detail}
+                        </span>
+                      </div>
+                      <Toggle
+                        checked={sidebar().enabled}
+                        disabled={!props.connected || ctrl.busy()}
+                        aria-label={t("settings.hosts.sidebar.title")}
+                        aria-describedby="ren-sidebar-control"
+                        onChange={(enabled) => void ctrl.toggleSidebar(enabled)}
+                      />
+                    </div>
+                  </div>
+                )}
+              </Show>
               <div class={`${list.groupCard} ${parts.formCard}`}>
                 <FactList facts={ctrl.facts()} />
                 <Show when={ctrl.system()}>
@@ -263,7 +298,7 @@ function EditHostView(props: {
                     store={ctrl.liveSystem()}
                     hostKey={props.host.registrationId}
                     disabled={ctrl.busy()}
-                    onDiagnostics={ctrl.setDiagnostics}
+                    onDiagnostics={ctrl.openDiagnostics}
                   />
                 </Show>
               </div>
@@ -306,7 +341,7 @@ function EditHostView(props: {
           </form>
         }
       >
-        <HostDiagnosticsView
+        <Diagnostics
           text={ctrl.diagnostics() ?? ""}
           onBack={ctrl.leaveDiagnostics}
           onRegisterCloseGuard={ctrl.registerChildGuard}
@@ -320,6 +355,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
   const ctrl = createHostsSettingsController({
     data: () => props.data,
     primaryClient: () => props.primaryClient,
+    connected: () => props.connected,
     entryPage: () => props.entryPage,
     onEntryPageShown: () => props.onEntryPageShown?.(),
   });
@@ -358,8 +394,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
             return (
               <EditHostView
                 host={ctrl.findHost(registrationId) ?? initial}
-                client={ctrl.hostClient(registrationId)}
-                nowMs={ctrl.nowMs()}
+                hosts={ctrl}
                 connected={props.connected}
                 onUpdateHost={props.data.onUpdateHost}
                 onRemoveHost={ctrl.removeEditedHost}
@@ -371,7 +406,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
           }}
         </Match>
         <Match when={ctrl.diagnosticsText() !== null}>
-          <HostDiagnosticsView
+          <Diagnostics
             text={ctrl.diagnosticsText() ?? ""}
             onBack={ctrl.backFromDiagnostics}
             onRegisterCloseGuard={props.onRegisterCloseGuard}
@@ -403,6 +438,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
                 <SectionHeader as="h3">{primaryHostLabel()}</SectionHeader>
                 <PrimaryHostCard
                   host={props.data.primaryHost}
+                  sidebarSummary={ctrl.sidebarSummary()}
                   store={ctrl.primaryStore()}
                   connected={props.connected}
                   current={props.current}
@@ -451,8 +487,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
                               null;
                             const showWord = () =>
                               status().tone !== "online" && status().tone !== "disabled" && !note();
-                            const drift = () =>
-                              describeVersionDrift(host(), ctrl.primaryStore()?.summary()?.version);
+                            const drift = () => ctrl.drift(host());
                             const name = () => hostDisplayLabel(host());
                             const busy = () => ctrl.toggling().has(host().registrationId);
                             const enabled = () =>
@@ -494,11 +529,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
                                     {host().targetDescription}
                                   </span>
                                   <Show when={drift()}>
-                                    {(text) => (
-                                      <span class={`${list.subtitle} ${styles.drift}`}>
-                                        {text()}
-                                      </span>
-                                    )}
+                                    {(text) => <span class={list.subtitle}>{text()}</span>}
                                   </Show>
                                   <Show when={note()}>
                                     {(msg) => <span class={styles.errorNote}>{msg()}</span>}

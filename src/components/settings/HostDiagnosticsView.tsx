@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, onCleanup, Show } from "solid-js";
 import { createAction } from "../../lib/actionStatus";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import { formatBytes } from "../../lib/composer/queue";
@@ -27,12 +27,13 @@ interface HostDiagnosticsViewProps {
   onRegisterCloseGuard: RegisterCloseGuard;
 }
 
-export function HostDiagnosticsView(props: HostDiagnosticsViewProps) {
+export default function HostDiagnosticsView(props: HostDiagnosticsViewProps) {
+  const report = createMemo(() => props.text);
   const [copyFailed, setCopyFailed] = createSignal(false);
   const copyFeedback = createCopyFeedback();
   const copy = createAction(async () => {
     const copied = await copyFeedback.copy(
-      props.text,
+      report(),
       "diagnostics",
       t("settings.hosts.diagnostics.copied"),
     );
@@ -51,7 +52,7 @@ export function HostDiagnosticsView(props: HostDiagnosticsViewProps) {
     pendingUrls.clear();
   });
   const download = () => {
-    const url = URL.createObjectURL(new Blob([props.text], { type: "text/plain" }));
+    const url = URL.createObjectURL(new Blob([report()], { type: "text/plain" }));
     pendingUrls.add(url);
     const link = document.createElement("a");
     link.href = url;
@@ -71,14 +72,14 @@ export function HostDiagnosticsView(props: HostDiagnosticsViewProps) {
   useTrailStep({
     label: () => t("settings.hosts.diagnostics.title"),
     back: () => props.onBack(),
-    action: () => <span class={parts.headerNote}>{formatBytes(props.text.length)}</span>,
+    action: () => <span class={parts.headerNote}>{formatBytes(report().length)}</span>,
   });
 
   return (
     <div class={parts.view}>
       <SettingsScroll tabIndex={0} role="region" aria-label={t("settings.hosts.diagnostics.title")}>
         <pre class={`${styles.diagnostics} ${parts.mono}`} data-selectable="true" translate="no">
-          {props.text}
+          {report()}
         </pre>
       </SettingsScroll>
       <DialogFooter notice={copyFailed() ? copyFailedNotice() : null}>

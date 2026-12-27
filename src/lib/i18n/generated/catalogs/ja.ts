@@ -757,6 +757,7 @@ export const catalog: CompiledCatalog = {
   "locations.harnesses.status.updating": "更新中…",
   "locations.harnesses.status.upToDate": "最新",
   "locations.harnesses.status.versionAvailable": "{version} 利用可能",
+  "locations.host.buildDrift": "ビルド {build} はプライマリと異なります",
   "locations.host.error.duplicateHost":
     "別のエントリがすでに同じホストに接続しています。重複を取り除いてください。",
   "locations.host.error.selfHost":
@@ -769,7 +770,7 @@ export const catalog: CompiledCatalog = {
   "locations.host.fact.error": "エラー",
   "locations.host.fact.hostId": "ホスト ID",
   "locations.host.fact.offlineRetryingIn": "オフライン、{countdown} 後に再試行",
-  "locations.host.fact.status": "ステータス",
+  "locations.host.fact.status": "物理接続",
   "locations.host.fact.target": "接続先",
   "locations.host.fact.version": "バージョン",
   "locations.host.fallbackName": "ホスト",
@@ -792,7 +793,8 @@ export const catalog: CompiledCatalog = {
   "locations.host.validation.invalid":
     "有効な SSH 接続先、host:port、または wss:// URL を入力してください。",
   "locations.host.validation.required": "ホストアドレスまたは SSH 接続先を入力してください。",
-  "locations.host.versionDrift": "v{version}、更新あり",
+  "locations.host.versionAhead": "v{version}、プライマリより新しい",
+  "locations.host.versionDrift": "v{version}、プライマリより古い",
   "locations.kind.directory": "ディレクトリ",
   "locations.kind.main": "メインチェックアウト",
   "locations.kind.worktree": "ワークツリー",
@@ -1402,6 +1404,7 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.addHost": "ホストを追加",
   "settings.hosts.changeHost": "変更",
   "settings.hosts.changeHostAria": "ホストを変更",
+  "settings.hosts.connected": "接続済み",
   "settings.hosts.diagnostics.copied": "診断情報をコピーしました",
   "settings.hosts.diagnostics.copyFailed":
     "コピーできませんでした。レポートをダウンロードするかテキストを選択してください。",
@@ -1412,6 +1415,11 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.fact.clients": "クライアント",
   "settings.hosts.fact.clientsConnected": "{count} 台接続中",
   "settings.hosts.fact.listen": "待ち受け",
+  "settings.hosts.fact.locations": "ロケーション",
+  "settings.hosts.fact.primaryOnly": "プライマリホストのみ",
+  "settings.hosts.fact.remoteOnly": "リモートホストのみ",
+  "settings.hosts.fact.route": "ルーティングされたセッション",
+  "settings.hosts.fact.threads": "スレッド",
   "settings.hosts.fact.version": "バージョン",
   "settings.hosts.fields.connection": "接続",
   "settings.hosts.fields.connectionHint": "SSH、直接の host:port、または wss:// URL で接続します。",
@@ -1423,6 +1431,7 @@ export const catalog: CompiledCatalog = {
     "ren を実行しているコンピュータです。別の Mac やサーバーを接続して、そこでスレッドやプロジェクトを実行できます。",
   "settings.hosts.loadingDetails": "ホスト詳細を読み込み中",
   "settings.hosts.loadingRemote": "リモートホストを読み込み中",
+  "settings.hosts.notReady": "未準備",
   "settings.hosts.primaryStatus.dev": "{host} で開発モード実行中",
   "settings.hosts.primaryStatus.running": "{host} で実行中",
   "settings.hosts.primaryStatus.service": "{host} でバックグラウンドサービス実行中",
@@ -1430,6 +1439,8 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.primaryStatus.withClients": {
     other: "{server}、{count} クライアント",
   },
+  "settings.hosts.ready": "準備完了",
+  "settings.hosts.recovering": "再接続中…",
   "settings.hosts.remoteAccess.defaultSubtitle":
     "iPhone、iPad、または別のコンピュータから ren を開く",
   "settings.hosts.remoteAccess.enableHttps": "Tailscale で HTTPS 証明書を有効にしてください",
@@ -1446,6 +1457,13 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.restartServiceTooltip": "ren とバックグラウンドサービスを再起動します",
   "settings.hosts.restartTooltip": "ren を再起動します",
   "settings.hosts.section.remote": "リモートホスト",
+  "settings.hosts.sidebar.active": "プライマリホストがフォルダを管理しています。",
+  "settings.hosts.sidebar.inbound": "サイドバーはリモート管理中 · 保留中の変更: {count}",
+  "settings.hosts.sidebar.inboundOffline": "サイドバー管理元はオフライン · 保留中の変更: {count}",
+  "settings.hosts.sidebar.managed": "管理中のリモートサイドバー: {count}",
+  "settings.hosts.sidebar.off": "プライマリホストはフォルダを変更しません。",
+  "settings.hosts.sidebar.title": "サイドバーのフォルダを管理",
+  "settings.hosts.sidebar.waiting": "リモートホストの承認を待っています。",
   "settings.hosts.updateFailed": "ホストを更新できませんでした。",
   "settings.hosts.updateNamedFailed": "「{host}」を更新できませんでした。{error}",
   "settings.instructions.add.emptyDetail":

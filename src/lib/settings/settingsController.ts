@@ -236,7 +236,7 @@ export function createSettingsController(options: SettingsControllerOptions) {
       if (id && hostIdFromKey(sidebar.state().defaultProjectId) === id)
         sidebar.setDefaultProject(null);
     },
-    getHostClient: (serverId) => daemon.getClientForHost(serverId),
+    getHostChannel: (serverId) => daemon.hostPool.getChannel(serverId),
   };
 
   const activeHarnessCatalog = scope.catalog;

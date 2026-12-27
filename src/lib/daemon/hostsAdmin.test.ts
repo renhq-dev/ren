@@ -8,6 +8,7 @@ import { asHostId, scopeRemoteLocation } from "./hostRef";
 import type { PeerChannel } from "./hostPool";
 import { createMergedList } from "./mergedList";
 import {
+  buildHostDiagnostics,
   buildHostFacts,
   describeHostError,
   describeHostStatus,
@@ -82,27 +83,80 @@ describe("host status", () => {
     const retrying = host({ status: "offline", nextRetryAt: "2026-12-20T10:00:07.000Z" });
     expect(describeHostStatus(retrying, now).label).toBe("Retrying in 7s");
     expect(buildHostFacts(retrying, now)[0]).toEqual({
-      label: "Status",
+      label: "Physical link",
       value: "Offline, retrying in 7s",
       danger: false,
     });
     expect(must(buildHostFacts(retrying, now + 7000)[0]).value).toBe("Offline");
   });
 
-  it("an online host behind the primary's daemon shows its version, and any other host shows nothing", () => {
-    expect(describeVersionDrift(host({ version: "0.21.4" }), "0.22.3")).toBe(
-      "v0.21.4, update available",
-    );
-    for (const patch of [
-      { version: "0.22.3" },
-      { version: "0.23.0" },
-      { version: undefined },
-      { version: "0.21.4", status: "offline" },
-      { version: "0.21.4", enabled: false },
-    ] satisfies Partial<HostSummary>[]) {
-      expect(describeVersionDrift(host(patch), "0.22.3")).toBeNull();
+  const primary = { version: "0.22.3", build: "0123456789ab", features: { connectedHosts: true } };
+  it("compares online versions both ways and compares builds only when both are known", () => {
+    const drift = (version: string | null, build: string | null = primary.build) =>
+      describeVersionDrift(host({}), primary, { ...primary, version, build });
+    expect(drift("0.21.4")).toMatch(/0.21.4.*older/);
+    expect(drift("0.23.0")).toMatch(/0.23.0.*newer/);
+    expect(drift(primary.version, "fedcba987654")).toContain("fedcba98");
+    expect(drift(primary.version)).toBeNull();
+    expect(drift(primary.version, null)).toBeNull();
+    expect(drift(null)).toBeNull();
+    for (const patch of [{ status: "offline" }, { enabled: false }] as const) {
+      expect(
+        describeVersionDrift(host(patch), primary, { ...primary, version: "0.23.0" }),
+      ).toBeNull();
     }
-    expect(describeVersionDrift(host({ version: "0.21.4" }), null)).toBeNull();
+  });
+
+  it("only includes structured health and safe metrics in a shareable report", () => {
+    const text = buildHostDiagnostics(
+      primary,
+      [
+        {
+          host: host({
+            label: "person@example.org",
+            serverId: "private-id",
+            targetDescription: "ssh://user:password@host?token=secret",
+            metadata: { key: "api-key" },
+            status: "offline",
+            nextRetryAt: new Date(Date.now() + 60000).toISOString(),
+            error: { code: "secret-code", message: "/Users/person/.ssh/id_rsa" },
+          }),
+          health: {
+            version: "0.22.3-secret",
+            build: "/home/person",
+            features: { plugins: true },
+            route: "offline",
+            threadsReady: false,
+            locationsReady: false,
+          },
+        },
+      ],
+      {
+        inboundControllerId: "private-id",
+        inboundConnected: false,
+        outboxPendingCount: 3,
+        controlledPeers: [],
+        peerPolicies: {},
+      },
+      "  Node: v22.1.0\n  PATH: /home/person\n  RSS: 42 MiB token=secret\nAuthorization: Bearer secret",
+    );
+    expect(JSON.parse(text)).toMatchObject({
+      primary: {
+        renBuild: primary.build,
+        sidebar: { hasController: true, pending: 3 },
+        metrics: { Node: "v22.1.0" },
+      },
+      remotes: [
+        {
+          version: null,
+          renBuild: null,
+          features: { plugins: true },
+          retrySeconds: expect.any(Number),
+          sidebar: { controlsPrimary: true, enabled: false },
+        },
+      ],
+    });
+    expect(text).not.toMatch(/secret|password|private-id|api-key|person|@|ssh|token|RSS|Bearer/);
   });
 
   it("live daemon facts replace the version from the handshake", () => {
@@ -163,7 +217,7 @@ describe("host status", () => {
     });
     const retrying = host({ status: "offline", nextRetryAt: "2026-12-20T10:00:07.000Z" });
     expect(describeHostStatus(retrying, now, custom).label).toBe("7秒後に再試行");
-    expect(buildHostFacts(retrying, now, [], custom)[0]).toEqual({
+    expect(buildHostFacts(retrying, now, [], undefined, custom)[0]).toEqual({
       label: "ステータス",
       value: "オフライン、7秒後に再試行",
       danger: false,

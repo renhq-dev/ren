@@ -694,6 +694,7 @@ export interface PlainMessageArgs {
   "locations.harnesses.status.updating": never;
   "locations.harnesses.status.upToDate": never;
   "locations.harnesses.status.versionAvailable": { readonly version: string };
+  "locations.host.buildDrift": { readonly build: string };
   "locations.host.error.duplicateHost": never;
   "locations.host.error.selfHost": never;
   "locations.host.error.serverIdMismatch": never;
@@ -726,6 +727,7 @@ export interface PlainMessageArgs {
   "locations.host.status.retryingIn": { readonly countdown: string };
   "locations.host.validation.invalid": never;
   "locations.host.validation.required": never;
+  "locations.host.versionAhead": { readonly version: string };
   "locations.host.versionDrift": { readonly version: string };
   "locations.kind.directory": never;
   "locations.kind.main": never;
@@ -1260,6 +1262,7 @@ export interface PlainMessageArgs {
   "settings.hosts.addHost": never;
   "settings.hosts.changeHost": never;
   "settings.hosts.changeHostAria": never;
+  "settings.hosts.connected": never;
   "settings.hosts.diagnostics.copied": never;
   "settings.hosts.diagnostics.copyFailed": never;
   "settings.hosts.diagnostics.copyFailedPaired": never;
@@ -1268,6 +1271,11 @@ export interface PlainMessageArgs {
   "settings.hosts.fact.clients": never;
   "settings.hosts.fact.clientsConnected": { readonly count: number };
   "settings.hosts.fact.listen": never;
+  "settings.hosts.fact.locations": never;
+  "settings.hosts.fact.primaryOnly": never;
+  "settings.hosts.fact.remoteOnly": never;
+  "settings.hosts.fact.route": never;
+  "settings.hosts.fact.threads": never;
   "settings.hosts.fact.version": never;
   "settings.hosts.fields.connection": never;
   "settings.hosts.fields.connectionHint": never;
@@ -1278,11 +1286,14 @@ export interface PlainMessageArgs {
   "settings.hosts.lead": never;
   "settings.hosts.loadingDetails": never;
   "settings.hosts.loadingRemote": never;
+  "settings.hosts.notReady": never;
   "settings.hosts.primaryStatus.dev": { readonly host: string };
   "settings.hosts.primaryStatus.running": { readonly host: string };
   "settings.hosts.primaryStatus.service": { readonly host: string };
   "settings.hosts.primaryStatus.terminal": { readonly host: string };
   "settings.hosts.primaryStatus.withClients": { readonly count: number; readonly server: string };
+  "settings.hosts.ready": never;
+  "settings.hosts.recovering": never;
   "settings.hosts.remoteAccess.defaultSubtitle": never;
   "settings.hosts.remoteAccess.enableHttps": never;
   "settings.hosts.remoteAccess.funnelMayExpose": never;
@@ -1296,6 +1307,13 @@ export interface PlainMessageArgs {
   "settings.hosts.restartServiceTooltip": never;
   "settings.hosts.restartTooltip": never;
   "settings.hosts.section.remote": never;
+  "settings.hosts.sidebar.active": never;
+  "settings.hosts.sidebar.inbound": { readonly count: number };
+  "settings.hosts.sidebar.inboundOffline": { readonly count: number };
+  "settings.hosts.sidebar.managed": { readonly count: number };
+  "settings.hosts.sidebar.off": never;
+  "settings.hosts.sidebar.title": never;
+  "settings.hosts.sidebar.waiting": never;
   "settings.hosts.updateFailed": never;
   "settings.hosts.updateNamedFailed": { readonly error: string; readonly host: string };
   "settings.instructions.add.emptyDetail": never;

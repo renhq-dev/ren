@@ -2,18 +2,25 @@ import { createEffect, createMemo, createSignal, onCleanup, onMount, untrack } f
 import type { HostAdd, HostSummary, HostUpdate } from "@ren/client";
 import { reportActionFailure } from "../actionFailure";
 import { errorText } from "../errorText";
-import { t } from "../i18n/runtime";
+import { i18n, t } from "../i18n/runtime";
 import type { RenDaemonClient } from "../daemon/daemon";
+import { invokeRenAdminRpc } from "../daemon/daemonRpc";
 import { hostDisplayLabel } from "../daemon/hostRef";
 import {
+  buildHostDiagnostics,
   buildHostFacts,
+  describeVersionDrift,
+  peerControlEnabled,
+  type DelegationStatus,
+  type HostRuntime,
+  type PeerHealth,
   hasPendingRetryCountdown,
   normalizeHostConnection,
   validateHostConnection,
 } from "../daemon/hostsAdmin";
 import { createArmConfirm } from "../interaction/confirm";
 import { createDelayedPending } from "../pending";
-import { createAnimationFrames, createInterval } from "../platform/clock";
+import { createAnimationFrames, createInterval, createTimeouts } from "../platform/clock";
 import { getRemoteAccessStore } from "../platform/remoteAccessStore";
 import type { HostsSettingsData } from "./settingsData";
 import type { RegisterCloseGuard } from "./settingsDirtyGuard";
@@ -110,8 +117,7 @@ export function createAddHostController(options: AddHostControllerOptions) {
 
 interface EditHostControllerOptions {
   host: () => HostSummary;
-  client: () => RenDaemonClient | null;
-  nowMs: () => number;
+  hosts: () => ReturnType<typeof createHostsSettingsController>;
   connected: () => boolean;
   onUpdateHost: (registrationId: string, patch: HostUpdate) => Promise<HostSummary>;
   onRemoveHost: (registrationId: string) => Promise<void>;
@@ -125,16 +131,15 @@ export function createEditHostController(options: EditHostControllerOptions) {
   const [labelEdit, setLabelEdit] = createSignal<string | null>(null);
   const [connection, setConnection] = createSignal("");
   const [connectionError, setConnectionError] = createSignal<string | null>(null);
-  const [pending, setPending] = createSignal<"save" | "remove" | null>(null);
+  const [pending, setPending] = createSignal<"save" | "remove" | "sidebar" | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [diagnostics, setDiagnostics] = createSignal<string | null>(null);
   let viewEl: HTMLDivElement | undefined;
   let connectionInputEl: HTMLInputElement | undefined;
 
   const system = createMemo(() => {
-    const host = options.host();
-    const client = options.client();
-    return host.enabled && host.status === "online" && client ? getSystemStore(client) : null;
+    const client = options.hosts().hostClient(options.host());
+    return client ? getSystemStore(client) : null;
   });
   const liveSystem = createMemo(() => (options.connected() ? system() : null));
   bindHostResource(liveSystem, (store) => {
@@ -164,9 +169,7 @@ export function createEditHostController(options: EditHostControllerOptions) {
 
   const leaveDiagnostics = () => {
     setDiagnostics(null);
-    frames.replace(() =>
-      viewEl?.querySelector<HTMLElement>("[data-diagnostics]")?.focus({ preventScroll: true }),
-    );
+    frames.replace(() => viewEl?.querySelector<HTMLElement>("[data-diagnostics]")?.focus());
   };
 
   const removeConfirm = createArmConfirm({
@@ -186,8 +189,52 @@ export function createEditHostController(options: EditHostControllerOptions) {
     },
   });
 
+  const sidebar = createMemo(() => {
+    const id = options.host().serverId;
+    const state = options.hosts().delegation();
+    if (!id || !state) return null;
+    const enabled = peerControlEnabled(state, id);
+    const active = state.controlledPeers.includes(id);
+    const inbound = state.inboundControllerId === id;
+    return {
+      id,
+      enabled,
+      detail: inbound
+        ? t(
+            state.inboundConnected
+              ? "settings.hosts.sidebar.inbound"
+              : "settings.hosts.sidebar.inboundOffline",
+            { count: state.outboxPendingCount },
+          )
+        : active
+          ? t("settings.hosts.sidebar.active")
+          : t(enabled ? "settings.hosts.sidebar.waiting" : "settings.hosts.sidebar.off"),
+    };
+  });
+  const toggleSidebar = async (enabled: boolean) => {
+    const current = sidebar();
+    if (!current || busy() || !options.connected()) return;
+    setPending("sidebar");
+    setError(null);
+    try {
+      await options.hosts().setPeerControl(current.id, enabled);
+    } catch (err) {
+      setError(errorText(err, { fallback: t("settings.hosts.updateFailed") }));
+    } finally {
+      setPending(null);
+    }
+  };
+
   const facts = createMemo(() =>
-    buildHostFacts(options.host(), options.nowMs(), daemonFacts(system()?.summary() ?? null)),
+    buildHostFacts(
+      options.host(),
+      options.hosts().nowMs(),
+      daemonFacts(system()?.summary() ?? null),
+      {
+        primary: options.hosts().primary(),
+        peer: options.hosts().health(options.host()),
+      },
+    ),
   );
 
   const onConnectionInput = (value: string) => {
@@ -253,7 +300,10 @@ export function createEditHostController(options: EditHostControllerOptions) {
     dirty,
     error,
     diagnostics,
-    setDiagnostics,
+    openDiagnostics: (text: string) =>
+      setDiagnostics(options.hosts().report(text, options.host().registrationId)),
+    sidebar,
+    toggleSidebar,
     leaveDiagnostics,
     leaving,
     registerChildGuard,
@@ -274,6 +324,7 @@ export function createEditHostController(options: EditHostControllerOptions) {
 interface HostsSettingsControllerOptions {
   data: () => HostsSettingsData;
   primaryClient: () => RenDaemonClient | null;
+  connected: () => boolean;
   entryPage: () => "remote-access" | null | undefined;
   onEntryPageShown?: () => void;
 }
@@ -313,10 +364,89 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
 
   const findHost = (registrationId: string) =>
     options.data().hosts.find((h) => h.registrationId === registrationId);
-  const hostClient = (registrationId: string) => {
-    const serverId = findHost(registrationId)?.serverId;
-    return serverId ? (options.data().getHostClient?.(serverId) ?? null) : null;
+  const channel = (host: HostSummary) =>
+    host.enabled && host.status === "online" && host.serverId
+      ? options.data().getHostChannel?.(host.serverId)
+      : null;
+  const primary = createMemo<HostRuntime>(() => {
+    const info = options.primaryClient()?.admin.getLastServerInfoMessage();
+    const summary = primaryStore()?.summary();
+    return {
+      version: summary?.version ?? info?.version ?? null,
+      build: summary?.build ?? info?.renBuild ?? null,
+      features: info?.features,
+    };
+  });
+  const health = (host: HostSummary): PeerHealth => {
+    const peer = options.connected() ? channel(host) : null;
+    const info = peer?.client.admin.getLastServerInfoMessage();
+    return {
+      version: info?.version ?? host.version ?? null,
+      build: info?.renBuild ?? null,
+      features: info?.features,
+      route: peer
+        ? "connected"
+        : host.enabled && host.status === "online"
+          ? "recovering"
+          : "offline",
+      threadsReady: peer?.threadsAuthoritative() ?? false,
+      locationsReady: peer?.locationsAuthoritative() ?? false,
+    };
   };
+
+  const [delegation, setDelegation] = createSignal<DelegationStatus | null>(null);
+  const sidebarClient = createMemo(() =>
+    options.connected() && options.data().hosts.length ? options.primaryClient() : null,
+  );
+  const timer = createTimeouts();
+  let sequence = 0;
+  const refreshDelegation = async (client: RenDaemonClient) => {
+    const request = ++sequence;
+    timer.cancel();
+    try {
+      const state = await invokeRenAdminRpc(client, "ren-sidebar", "get-delegation-status", {});
+      if (request !== sequence) return;
+      setDelegation(state);
+      timer.schedule(() => void refreshDelegation(client), 5000);
+    } catch {
+      if (request === sequence) setDelegation(null);
+    }
+  };
+  bindHostResource(sidebarClient, (client) => {
+    void refreshDelegation(client);
+    return () => {
+      sequence++;
+      timer.cancel();
+      setDelegation(null);
+    };
+  });
+  const setPeerControl = async (peerId: string, enabled: boolean) => {
+    const client = sidebarClient();
+    if (!client) throw new Error(t("errors.common.notConnected"));
+    await invokeRenAdminRpc(client, "ren-sidebar", "set-peer-control", { peerId, enabled });
+    if (client === sidebarClient()) await refreshDelegation(client);
+  };
+  const sidebarSummary = createMemo(() => {
+    const state = delegation();
+    if (!state) return null;
+    const managed = t("settings.hosts.sidebar.managed", { count: state.controlledPeers.length });
+    if (!state.inboundControllerId) return managed;
+    const inbound = t(
+      state.inboundConnected
+        ? "settings.hosts.sidebar.inbound"
+        : "settings.hosts.sidebar.inboundOffline",
+      { count: state.outboxPendingCount },
+    );
+    return i18n().format.list([managed, inbound], { type: "unit", style: "short" });
+  });
+  const report = (text: string, selectedId?: string) =>
+    buildHostDiagnostics(
+      primary(),
+      options.data().hosts.map((host) => ({ host, health: health(host) })),
+      delegation(),
+      text,
+      selectedId,
+    );
   const diagnosticsText = createMemo(() => {
     const current = page();
     return current.kind === "diagnostics" ? current.text : null;
@@ -418,7 +548,7 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
 
   const openDiagnostics = (text: string) => {
     drilldown.saveScroll();
-    setPage({ kind: "diagnostics", text });
+    setPage({ kind: "diagnostics", text: report(text) });
   };
 
   const backToSelector = (selector: string) => {
@@ -437,7 +567,14 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
     remoteAccess,
     primaryStore,
     findHost,
-    hostClient,
+    hostClient: (host: HostSummary) => channel(host)?.client ?? null,
+    primary,
+    health,
+    drift: (host: HostSummary) => describeVersionDrift(host, primary(), health(host)),
+    delegation,
+    setPeerControl,
+    sidebarSummary,
+    report,
     diagnosticsText,
     editingHostId,
     showAddHost,

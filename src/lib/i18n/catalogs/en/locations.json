@@ -306,6 +306,16 @@
       }
     }
   },
+  "locations.host.buildDrift": {
+    "message": "Build {build} differs from primary",
+    "description": "Different builds of the same version",
+    "placeholders": {
+      "build": {
+        "type": "string",
+        "description": "Short remote host build hash"
+      }
+    }
+  },
   "locations.host.error.duplicateHost": "Another entry already connects to the same host. Remove the duplicate.",
   "locations.host.error.selfHost": "This connection reaches the primary host. Remove it or replace the connection.",
   "locations.host.error.serverIdMismatch": "Host identity changed. Verify the host and replace its connection.",
@@ -323,7 +333,7 @@
       }
     }
   },
-  "locations.host.fact.status": "Status",
+  "locations.host.fact.status": "Physical link",
   "locations.host.fact.target": "Target",
   "locations.host.fact.version": "Version",
   "locations.host.fallbackName": "Host",
@@ -437,9 +447,19 @@
   },
   "locations.host.validation.invalid": "Enter a valid SSH target, host:port, or wss:// URL.",
   "locations.host.validation.required": "Enter a host address or SSH target.",
+  "locations.host.versionAhead": {
+    "message": "v{version}, newer than primary",
+    "description": "Remote host running a newer version than the primary host",
+    "placeholders": {
+      "version": {
+        "type": "string",
+        "description": "Remote host version number"
+      }
+    }
+  },
   "locations.host.versionDrift": {
-    "message": "v{version}, update available",
-    "description": "Label indicating a remote host runs an older version than the primary host",
+    "message": "v{version}, older than primary",
+    "description": "Remote host running an older version than the primary host",
     "placeholders": {
       "version": {
         "type": "string",

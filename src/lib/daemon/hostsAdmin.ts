@@ -1,8 +1,9 @@
 import type { HostSummary } from "@ren/client";
+import type { RenPluginRpcOutput } from "@ren/protocol/ren/plugin-rpc";
 import { errorText } from "../errorText";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
-import { isNewerVersion } from "../platform/releaseCheck";
+import { isNewerVersion, readReleaseVersion } from "../platform/releaseCheck";
 import { hostDisplayLabel } from "./hostRef";
 
 export interface HostFact {
@@ -109,16 +110,48 @@ export function validateHostConnection(
   return null;
 }
 
+const HOST_FEATURES = [
+  "connectedHosts",
+  "hostMultiplexing",
+  "plugins",
+  "pluginSubscriptions",
+] as const;
+
+export interface HostRuntime {
+  version: string | null;
+  build: string | null;
+  features: Partial<Record<(typeof HOST_FEATURES)[number], boolean | undefined>> | undefined;
+}
+
+export interface PeerHealth extends HostRuntime {
+  route: "connected" | "recovering" | "offline";
+  threadsReady: boolean;
+  locationsReady: boolean;
+}
+
+export type DelegationStatus = RenPluginRpcOutput<"ren-sidebar", "get-delegation-status">;
+
+export function peerControlEnabled(status: DelegationStatus, peerId: string): boolean {
+  return Object.hasOwn(status.peerPolicies, peerId)
+    ? status.peerPolicies[peerId] === true
+    : status.inboundControllerId === null;
+}
+
 export function describeVersionDrift(
-  host: Pick<HostSummary, "status" | "enabled" | "version">,
-  primaryDaemonVersion: string | null | undefined,
+  host: Pick<HostSummary, "status" | "enabled">,
+  primary: HostRuntime,
+  peer: HostRuntime,
   translator: Translator = i18n(),
 ): string | null {
-  if (!host.enabled || host.status !== "online" || !host.version || !primaryDaemonVersion)
-    return null;
-  return isNewerVersion(primaryDaemonVersion, host.version)
-    ? translator.t("locations.host.versionDrift", { version: host.version })
-    : null;
+  const { version, build } = peer;
+  if (!host.enabled || host.status !== "online" || !version || !primary.version) return null;
+  if (isNewerVersion(primary.version, version))
+    return translator.t("locations.host.versionDrift", { version });
+  if (isNewerVersion(version, primary.version))
+    return translator.t("locations.host.versionAhead", { version });
+  if (version === primary.version && build && primary.build && build !== primary.build)
+    return translator.t("locations.host.buildDrift", { build: build.slice(0, 8) });
+  return null;
 }
 
 const HOST_ERROR_KEYS = {
@@ -145,6 +178,7 @@ export function buildHostFacts(
   host: HostSummary,
   nowMs: number,
   daemon: readonly HostFact[] = [],
+  health?: { primary: HostRuntime; peer: PeerHealth },
   translator: Translator = i18n(),
 ): HostFact[] {
   const status = describeHostStatus(host, nowMs, translator);
@@ -158,12 +192,49 @@ export function buildHostFacts(
           : status.label,
       danger: status.tone === "error",
     },
-    {
-      label: translator.t("locations.host.fact.target"),
-      value: host.targetDescription,
-      mono: true,
-    },
   ];
+  if (health) {
+    const { primary, peer } = health;
+    const ready = (ok: boolean) =>
+      translator.t(ok ? "settings.hosts.ready" : "settings.hosts.notReady");
+    facts.push(
+      {
+        label: translator.t("settings.hosts.fact.route"),
+        value:
+          peer.route === "recovering"
+            ? translator.t("settings.hosts.recovering")
+            : translator.t(
+                peer.route === "connected"
+                  ? "settings.hosts.connected"
+                  : "locations.host.status.offline",
+              ),
+      },
+      { label: translator.t("settings.hosts.fact.threads"), value: ready(peer.threadsReady) },
+      { label: translator.t("settings.hosts.fact.locations"), value: ready(peer.locationsReady) },
+    );
+    if (primary.features && peer.features) {
+      for (const remote of [false, true]) {
+        const differences = HOST_FEATURES.filter(
+          (key) =>
+            (peer.features?.[key] === true) === remote &&
+            (primary.features?.[key] === true) !== remote,
+        );
+        if (differences.length)
+          facts.push({
+            label: translator.t(
+              remote ? "settings.hosts.fact.remoteOnly" : "settings.hosts.fact.primaryOnly",
+            ),
+            value: translator.format.list(differences, { type: "unit", style: "short" }),
+            mono: true,
+          });
+      }
+    }
+  }
+  facts.push({
+    label: translator.t("locations.host.fact.target"),
+    value: host.targetDescription,
+    mono: true,
+  });
   if (host.serverId) {
     facts.push({
       label: translator.t("locations.host.fact.hostId"),
@@ -185,6 +256,77 @@ export function buildHostFacts(
     facts.push({ label: translator.t("locations.host.fact.error"), value: error, danger: true });
   }
   return facts;
+}
+
+function runtimeReport({ version, build, features }: HostRuntime) {
+  return {
+    version: readReleaseVersion(version),
+    renBuild: build && /^[a-f0-9]{12}$/.test(build) ? build : null,
+    features: features
+      ? Object.fromEntries(HOST_FEATURES.map((key) => [key, features[key] === true]))
+      : null,
+  };
+}
+
+export function buildHostDiagnostics(
+  primary: HostRuntime,
+  peers: readonly { host: HostSummary; health: PeerHealth }[],
+  delegation: DelegationStatus | null,
+  diagnostic: string,
+  selectedId?: string,
+): string {
+  const metrics: Record<string, string> = {};
+  const safeMetric =
+    /^  (?:Node: v\d+\.\d+\.\d+|(?:CPU cores|Pending permissions|Available): \d+|(?:Projects|Workspaces): \d+ active \/ \d+ total|RSS: \d+(?:\.\d+)? [KMGT]?i?B)$/;
+  for (const line of diagnostic.split("\n")) {
+    if (!safeMetric.test(line)) continue;
+    const [key, value] = line.trim().split(/: /);
+    if (key && value) metrics[key] = value;
+  }
+  const now = Date.now();
+  const remotes = peers.map(({ host, health }) => {
+    const retry = Date.parse(host.nextRetryAt ?? "");
+    const code = host.error?.code;
+    const id = host.serverId;
+    return {
+      ...runtimeReport(health),
+      physicalLink: host.enabled ? host.status : "disabled",
+      retrySeconds: retry > now ? Math.ceil((retry - now) / 1000) : null,
+      lastError: !code ? null : Object.hasOwn(HOST_ERROR_KEYS, code) ? code : "other",
+      routedSession: health.route,
+      threadsReady: health.threadsReady,
+      locationsReady: health.locationsReady,
+      sidebar:
+        delegation && id
+          ? {
+              enabled: peerControlEnabled(delegation, id),
+              active: delegation.controlledPeers.includes(id),
+              controlsPrimary: delegation.inboundControllerId === id,
+            }
+          : null,
+      metrics: selectedId === host.registrationId ? metrics : undefined,
+    };
+  });
+  return JSON.stringify(
+    {
+      primary: {
+        ...runtimeReport(primary),
+        sidebar: !peers.length
+          ? undefined
+          : delegation
+            ? {
+                hasController: delegation.inboundControllerId !== null,
+                connected: delegation.inboundConnected,
+                pending: delegation.outboxPendingCount,
+              }
+            : null,
+        metrics: selectedId ? undefined : metrics,
+      },
+      remotes: peers.length ? remotes : undefined,
+    },
+    null,
+    2,
+  );
 }
 
 export function formatOfflineHostNotice(

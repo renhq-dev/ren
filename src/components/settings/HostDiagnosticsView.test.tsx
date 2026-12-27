@@ -1,7 +1,8 @@
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearCopyAnnouncement, copyAnnouncement } from "../../lib/copyFeedback";
-import { HostDiagnosticsView } from "./HostDiagnosticsView";
+import { buildHostDiagnostics } from "../../lib/daemon/hostsAdmin";
+import HostDiagnosticsView from "./HostDiagnosticsView";
 import { stubMatchMedia } from "../../test/domStubs";
 
 let dispose: (() => void) | null = null;
@@ -27,14 +28,14 @@ describe("HostDiagnosticsView", () => {
     const host = document.createElement("div");
     document.body.append(host);
 
+    const report = buildHostDiagnostics(
+      { version: "0.22.3", build: "fedcba987654", features: undefined },
+      [],
+      null,
+      "  PATH: /Users/private",
+    );
     dispose = render(
-      () => (
-        <HostDiagnosticsView
-          text="ren diagnostics report"
-          onBack={() => {}}
-          onRegisterCloseGuard={() => {}}
-        />
-      ),
+      () => <HostDiagnosticsView text={report} onBack={() => {}} onRegisterCloseGuard={() => {}} />,
       host,
     );
 
@@ -44,7 +45,9 @@ describe("HostDiagnosticsView", () => {
     copyBtn.click();
 
     await vi.waitFor(() => expect(copyAnnouncement()?.message).toBe("Copied diagnostics"));
-    expect(writeText).toHaveBeenCalledWith("ren diagnostics report");
+    expect(writeText).toHaveBeenCalledWith(host.querySelector("pre")?.textContent);
+    expect(report).toContain("fedcba987654");
+    expect(report).not.toMatch(/private|Remote|sidebar/);
 
     clearCopyAnnouncement();
     writeText.mockRejectedValueOnce(new Error("denied"));

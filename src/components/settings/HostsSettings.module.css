@@ -32,8 +32,9 @@
   white-space: nowrap;
 }
 
-.drift {
-  color: var(--accent);
+.sidebarTitle {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .stateText[data-tone="error"] {

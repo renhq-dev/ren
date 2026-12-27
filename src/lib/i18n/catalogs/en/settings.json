@@ -571,6 +571,7 @@
   "settings.hosts.addHost": "Add host",
   "settings.hosts.changeHost": "Change",
   "settings.hosts.changeHostAria": "Change host",
+  "settings.hosts.connected": "Connected",
   "settings.hosts.diagnostics.copied": "Copied diagnostics",
   "settings.hosts.diagnostics.copyFailed": "Couldn't copy. Download the report or select the text instead.",
   "settings.hosts.diagnostics.copyFailedPaired": "Couldn't copy. Select the text instead.",
@@ -597,6 +598,11 @@
     }
   },
   "settings.hosts.fact.listen": "Listen",
+  "settings.hosts.fact.locations": "Locations",
+  "settings.hosts.fact.primaryOnly": "Only on primary host",
+  "settings.hosts.fact.remoteOnly": "Only on remote host",
+  "settings.hosts.fact.route": "Routed session",
+  "settings.hosts.fact.threads": "Threads",
   "settings.hosts.fact.version": "Version",
   "settings.hosts.fields.connection": "Connection",
   "settings.hosts.fields.connectionHint": "Connect over SSH, direct host:port, or a wss:// URL.",
@@ -607,6 +613,7 @@
   "settings.hosts.lead": "Computers running ren. Connect another Mac or server to run threads and projects there.",
   "settings.hosts.loadingDetails": "Loading host details",
   "settings.hosts.loadingRemote": "Loading remote hosts",
+  "settings.hosts.notReady": "Not ready",
   "settings.hosts.primaryStatus.dev": {
     "message": "Dev on {host}",
     "description": "Primary host status line when running in development mode",
@@ -660,6 +667,8 @@
       }
     }
   },
+  "settings.hosts.ready": "Ready",
+  "settings.hosts.recovering": "Reconnecting…",
   "settings.hosts.remoteAccess.defaultSubtitle": "Open ren from iPhone, iPad, or another computer",
   "settings.hosts.remoteAccess.enableHttps": "Enable HTTPS certificates in Tailscale",
   "settings.hosts.remoteAccess.funnelMayExpose": "Tailscale Funnel may expose ren",
@@ -682,6 +691,40 @@
   "settings.hosts.restartServiceTooltip": "Restarts ren and its background service",
   "settings.hosts.restartTooltip": "Restarts ren",
   "settings.hosts.section.remote": "Remote hosts",
+  "settings.hosts.sidebar.active": "The primary host manages these folders.",
+  "settings.hosts.sidebar.inbound": {
+    "message": "Sidebar managed remotely · Pending changes: {count}",
+    "description": "Pending changes for the connected sidebar controller",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Pending changes for the connected sidebar controller"
+      }
+    }
+  },
+  "settings.hosts.sidebar.inboundOffline": {
+    "message": "Sidebar controller offline · Pending changes: {count}",
+    "description": "Pending changes for the offline sidebar controller",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Pending changes for the offline sidebar controller"
+      }
+    }
+  },
+  "settings.hosts.sidebar.managed": {
+    "message": "Remote sidebars managed: {count}",
+    "description": "Number of remote sidebars managed by the primary host",
+    "placeholders": {
+      "count": {
+        "type": "number",
+        "description": "Number of remote sidebars managed by the primary host"
+      }
+    }
+  },
+  "settings.hosts.sidebar.off": "The primary host leaves these folders unchanged.",
+  "settings.hosts.sidebar.title": "Manage sidebar folders",
+  "settings.hosts.sidebar.waiting": "Waiting for the remote host to accept control.",
   "settings.hosts.updateFailed": "Couldn't update the host.",
   "settings.hosts.updateNamedFailed": {
     "message": "Couldn't update “{host}”. {error}",

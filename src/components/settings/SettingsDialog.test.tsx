@@ -98,6 +98,12 @@ const profile = (id: string) =>
     options: {},
   }) as unknown as Profile;
 const client = {
+  admin: {
+    ...fakePluginClient(async () => {
+      throw new Error("unsupported");
+    }).client,
+    getLastServerInfoMessage: () => null,
+  },
   projects: {
     projects: () => [
       { projectId: "p1", projectDisplayName: "ren", projectRootPath: "/ren", projectKind: "git" },

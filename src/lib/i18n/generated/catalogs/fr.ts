@@ -825,6 +825,7 @@ export const catalog: CompiledCatalog = {
   "locations.harnesses.status.updating": "Mise à jour…",
   "locations.harnesses.status.upToDate": "À jour",
   "locations.harnesses.status.versionAvailable": "{version} disponible",
+  "locations.host.buildDrift": "La build {build} diffère de celle de l’hôte principal",
   "locations.host.error.duplicateHost":
     "Une autre entrée se connecte déjà au même hôte. Retirez le doublon.",
   "locations.host.error.selfHost":
@@ -837,7 +838,7 @@ export const catalog: CompiledCatalog = {
   "locations.host.fact.error": "Erreur",
   "locations.host.fact.hostId": "ID de l’hôte",
   "locations.host.fact.offlineRetryingIn": "Hors ligne, nouvel essai dans {countdown}",
-  "locations.host.fact.status": "Statut",
+  "locations.host.fact.status": "Liaison physique",
   "locations.host.fact.target": "Cible",
   "locations.host.fact.version": "Version",
   "locations.host.fallbackName": "Hôte",
@@ -859,7 +860,8 @@ export const catalog: CompiledCatalog = {
   "locations.host.validation.invalid":
     "Saisissez une cible SSH, host:port ou une URL wss:// valide.",
   "locations.host.validation.required": "Saisissez une adresse d’hôte ou une cible SSH.",
-  "locations.host.versionDrift": "v{version}, mise à jour disponible",
+  "locations.host.versionAhead": "v{version}, plus récente que celle de l’hôte principal",
+  "locations.host.versionDrift": "v{version}, antérieure à celle de l’hôte principal",
   "locations.kind.directory": "Répertoire",
   "locations.kind.main": "Checkout principal",
   "locations.kind.worktree": "Worktree",
@@ -1509,6 +1511,7 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.addHost": "Ajouter un hôte",
   "settings.hosts.changeHost": "Changer",
   "settings.hosts.changeHostAria": "Changer d’hôte",
+  "settings.hosts.connected": "Connectée",
   "settings.hosts.diagnostics.copied": "Diagnostics copiés",
   "settings.hosts.diagnostics.copyFailed":
     "Impossible de copier. Téléchargez le rapport ou sélectionnez le texte.",
@@ -1519,6 +1522,11 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.fact.clients": "Clients",
   "settings.hosts.fact.clientsConnected": "{count} connectés",
   "settings.hosts.fact.listen": "Écoute",
+  "settings.hosts.fact.locations": "Emplacements",
+  "settings.hosts.fact.primaryOnly": "Sur l’hôte principal uniquement",
+  "settings.hosts.fact.remoteOnly": "Sur l’hôte distant uniquement",
+  "settings.hosts.fact.route": "Session routée",
+  "settings.hosts.fact.threads": "Fils",
   "settings.hosts.fact.version": "Version",
   "settings.hosts.fields.connection": "Connexion",
   "settings.hosts.fields.connectionHint":
@@ -1532,6 +1540,7 @@ export const catalog: CompiledCatalog = {
     "Ordinateurs exécutant ren. Connectez un autre Mac ou serveur pour y exécuter des fils et des projets.",
   "settings.hosts.loadingDetails": "Chargement des détails de l’hôte",
   "settings.hosts.loadingRemote": "Chargement des hôtes distants",
+  "settings.hosts.notReady": "En attente",
   "settings.hosts.primaryStatus.dev": "Dev sur {host}",
   "settings.hosts.primaryStatus.running": "Actif sur {host}",
   "settings.hosts.primaryStatus.service": "Service d’arrière-plan sur {host}",
@@ -1541,6 +1550,8 @@ export const catalog: CompiledCatalog = {
     many: "{server}, {count} clients",
     other: "{server}, {count} clients",
   },
+  "settings.hosts.ready": "Prêt",
+  "settings.hosts.recovering": "Reconnexion…",
   "settings.hosts.remoteAccess.defaultSubtitle":
     "Ouvrir ren depuis un iPhone, un iPad ou un autre ordinateur",
   "settings.hosts.remoteAccess.enableHttps": "Activer les certificats HTTPS dans Tailscale",
@@ -1556,6 +1567,15 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.restartServiceTooltip": "Redémarre ren et son service d’arrière-plan",
   "settings.hosts.restartTooltip": "Redémarre ren",
   "settings.hosts.section.remote": "Hôtes distants",
+  "settings.hosts.sidebar.active": "L’hôte principal gère ces dossiers.",
+  "settings.hosts.sidebar.inbound":
+    "Barre latérale gérée à distance · Modifications en attente : {count}",
+  "settings.hosts.sidebar.inboundOffline":
+    "Hôte de gestion de la barre latérale hors ligne · Modifications en attente : {count}",
+  "settings.hosts.sidebar.managed": "Barres latérales distantes gérées : {count}",
+  "settings.hosts.sidebar.off": "L’hôte principal laisse ces dossiers inchangés.",
+  "settings.hosts.sidebar.title": "Gérer les dossiers de la barre latérale",
+  "settings.hosts.sidebar.waiting": "En attente de l’accord de l’hôte distant.",
   "settings.hosts.updateFailed": "Impossible de mettre à jour l’hôte.",
   "settings.hosts.updateNamedFailed": "Impossible de mettre à jour « {host} ». {error}",
   "settings.instructions.add.emptyDetail":
