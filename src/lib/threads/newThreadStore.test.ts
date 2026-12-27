@@ -1154,6 +1154,27 @@ describe("newThreadStore", () => {
     },
   );
 
+  it("restores an unsent draft on the starred peer as the sidebar and peer catalog load", () => {
+    const opts = { initialSidebar: { defaultProjectId: "srv_gpu:p2" }, remoteCatalog: catalog };
+    reopen(opts);
+    ctx.setRemoteProjects([p2]);
+    ctx.store.openDraft();
+    expect(ctx.store.newThreadHostId()).toBe("srv_gpu");
+    ctx.store.composerDraft()!.onTextChange("Unsent");
+    ctx.store.composerDraft()!.onReasoningChange("deep");
+    ctx.dispose();
+    ctx = setup({ remoteCatalog: catalog });
+    ctx.setSidebarSettled(false);
+    ctx.setChannelReady(false);
+    ctx.store.openDraft();
+    expect(ctx.store.composerDraft()!.text).toBe("Unsent");
+    ctx.setSidebarState((state) => ({ ...state, ...opts.initialSidebar }));
+    ctx.setSidebarSettled(true);
+    ctx.setRemoteProjects([p2]);
+    ctx.setChannelReady(true);
+    expect(ctx.store.location()).toMatchObject({ projectId: "p2", serverId: "srv_gpu" });
+  });
+
   it("keeps the resolved host for a draft session, retries the pin on a fresh draft, and respects explicit primary", () => {
     const initialSidebar = { defaultProjectId: "srv_gpu:p2" };
     reopen({ initialSidebar, remoteCatalog: catalog });

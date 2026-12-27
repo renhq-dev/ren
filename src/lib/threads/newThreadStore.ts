@@ -458,6 +458,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     hasPotentialWireMention(initialHydrated.text),
   );
   const [sessionId, setSessionId] = createSignal(1);
+  const [editedSession, setEditedSession] = createSignal(0);
   const [files, setFiles] = createSignal(NO_FILES);
   const [forkDraft, setForkDraft] = createSignal<ForkDraftState | null>(null);
   let forkRefreshSeq = 0;
@@ -555,7 +556,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     const id = sessionId();
     if (previous === id) return id;
     if (!draftShown()) return 0;
-    if (hasContent() || draft().harnessOrigin === "manual") return id;
+    if (editedSession() === id || attachedCount()) return id;
     return daemon.hostPool.loaded() &&
       (sidebar.initialSettled?.() ?? true) &&
       resolvePin() !== undefined
@@ -846,7 +847,8 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     setDraft(next);
     saveNewThreadDraft(next);
   };
-  const editDraft = (patch: Partial<NewThreadDraft> = {}) =>
+  const editDraft = (patch: Partial<NewThreadDraft> = {}) => {
+    setEditedSession(sessionId());
     patchDraft({
       ...patch,
       pendingAgentId: null,
@@ -854,6 +856,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       pendingHadImages: false,
       pendingHadAttachments: false,
     });
+  };
   const editChoice = (patch: Partial<NewThreadDraft>) => editDraft({ ...shownDraft(), ...patch });
   const persistFolderChange = (next: NewThreadDraft) => {
     const holdsSubmission =
