@@ -1,6 +1,5 @@
 import { createEffect, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
-import type { TerminalStreamEvent } from "@ren/client/internal/daemon-client";
-import type { RenDaemonClient } from "../daemon/daemon";
+import type { RenDaemonClient, TerminalStreamEvent } from "../daemon/client";
 import { errorText } from "../errorText";
 
 type TerminalMessage = Parameters<RenDaemonClient["sendTerminalInput"]>[1];

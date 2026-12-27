@@ -1,9 +1,5 @@
 import { batch, createSignal } from "solid-js";
 import {
-  AgentProviderSwitchError,
-  DaemonConnectionError,
-} from "@ren/client/internal/daemon-client";
-import {
   EMPTY_DRAFT,
   restoreRejectedSend,
   trimWithMentions,
@@ -16,7 +12,11 @@ import { imagePreviewRefs, messageSendOptions } from "./images";
 import { serializeMentionsForWire } from "./mentions";
 import type { HarnessSelection } from "../harnesses/models";
 import type { OptimisticStore } from "./optimistic";
-import type { RenDaemonClient } from "../daemon/daemon";
+import {
+  isAgentProviderSwitchError,
+  isDaemonConnectionError,
+  type RenDaemonClient,
+} from "../daemon/client";
 import type { PromptRequest } from "./prompts";
 import { extractUploadedImageRefs } from "./queue";
 import type { HarnessDraftPref } from "../sidebar/sidebar";
@@ -69,10 +69,6 @@ export function deliveryPlan(
   prompts: readonly PromptRequest[],
 ): TransferPlan | null {
   return prompts.length > 0 ? null : plan;
-}
-
-function isAmbiguousDeliveryError(err: unknown): boolean {
-  return err instanceof DaemonConnectionError;
 }
 
 export function createComposerDelivery(ops: DeliveryOps) {
@@ -215,7 +211,7 @@ export function createComposerDelivery(ops: DeliveryOps) {
       }
       if (
         pendingHarnessSwitch &&
-        err instanceof AgentProviderSwitchError &&
+        isAgentProviderSwitchError(err) &&
         err.agent &&
         err.agent.provider === pendingHarnessSwitch.provider
       ) {
@@ -226,7 +222,7 @@ export function createComposerDelivery(ops: DeliveryOps) {
         mentions: shown.mentions,
         images: attached,
         attachments: attachedFiles,
-        ...(isAmbiguousDeliveryError(err) ? { messageId } : {}),
+        ...(isDaemonConnectionError(err) ? { messageId } : {}),
       };
       const msg = errorText(err, { fallback: t("composer.error.sendFailed") });
       ops.updateDraft(targetId, (cur) => restoreRejectedSend(cur, sent, msg));

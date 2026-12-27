@@ -418,6 +418,22 @@ function findLibComponentRuntimeImports(
   return offenders.sort();
 }
 
+function findInternalClientImports(files: ReadonlyMap<string, string>): string[] {
+  const offenders: string[] = [];
+  const prefix = "@ren/client/internal/";
+  for (const [file, code] of files) {
+    if (!file.startsWith("src/") || file.startsWith("src/lib/daemon/") || !code.includes(prefix))
+      continue;
+    const { program } = parseTsModule(file, code);
+    walk(program, (node) => {
+      if (!isNode(node.source)) return;
+      const spec = staticStringValue(node.source);
+      if (spec?.startsWith(prefix)) offenders.push(`${file} -> ${spec}`);
+    });
+  }
+  return offenders.sort();
+}
+
 function findDisallowedReExportBarrels(
   files: readonly string[],
   getSpecifiers: (file: string) => ReturnType<typeof collectModuleSpecifiers>,
@@ -2973,6 +2989,13 @@ describe("repoContracts", () => {
     ).toEqual([]);
   });
 
+  it("keeps internal client imports in src/lib/daemon/", () => {
+    expect(
+      findInternalClientImports(sources),
+      "Use the types and helpers in src/lib/daemon/ instead of importing @ren/client/internal/*",
+    ).toEqual([]);
+  });
+
   it("keeps top-level src/lib modules shared across at least two areas", () => {
     const topLevel = shippedSrc.filter((file) => /^src\/lib\/[^/]+\.ts$/.test(file));
     const areasByTarget = new Map<string, Set<string>>(topLevel.map((file) => [file, new Set()]));
@@ -3547,6 +3570,23 @@ describe("contract detector non-vacuity", () => {
         path.posix.normalize(path.posix.join(path.posix.dirname(from), `${spec}.tsx`)),
     );
     expect(libBad).toEqual(["src/lib/bad.ts -> src/components/Foo.tsx"]);
+
+    const internal = 'import { DaemonClient } from "@ren/client/internal/daemon-client";';
+    expect(
+      findInternalClientImports(
+        new Map([
+          ["src/lib/daemon/client.ts", internal],
+          ["src/lib/git/runtime.ts", internal],
+          ["src/lib/git/types.ts", 'import type { Host } from "@ren/client/internal/hosts";'],
+          ["src/lib/git/inline.ts", 'type Host = import("@ren/client/internal/hosts").Host;'],
+          ["src/lib/git/public.ts", 'import type { RenAgent } from "@ren/client";'],
+        ]),
+      ),
+    ).toEqual([
+      "src/lib/git/inline.ts -> @ren/client/internal/hosts",
+      "src/lib/git/runtime.ts -> @ren/client/internal/daemon-client",
+      "src/lib/git/types.ts -> @ren/client/internal/hosts",
+    ]);
 
     const barrelCode: Record<string, string> = {
       "src/lib/wild.ts": 'export * from "./a";',

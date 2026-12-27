@@ -9,8 +9,7 @@ import {
   type Accessor,
 } from "solid-js";
 import { createByteLru } from "../byteLru";
-import type { DaemonClient } from "@ren/client/internal/daemon-client";
-import type { GitHistoryClient } from "../daemon/client";
+import type { AdminClient, GitHistoryClient } from "../daemon/client";
 import type { DaemonConnState } from "../daemon/daemon";
 import type { LocationDiffFile } from "./locationDiff";
 import { ignoreWhitespace } from "./diffWhitespace";
@@ -154,7 +153,7 @@ export function groupCommits(commits: readonly GitCommit[]): {
 }
 
 type CheckoutStatusClient = Pick<GitHistoryClient, "getCheckoutStatus"> &
-  Partial<Pick<DaemonClient, "subscribeConnectionStatus" | "isConnected">>;
+  Partial<Pick<AdminClient, "subscribeConnectionStatus" | "isConnected">>;
 
 export function createCheckoutStatusStore(options: {
   client: Accessor<CheckoutStatusClient | null>;

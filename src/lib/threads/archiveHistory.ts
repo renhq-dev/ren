@@ -1,10 +1,13 @@
 import { batch, createMemo, createSignal, type Accessor } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import type {
-  DaemonClient,
   FetchAgentHistoryEntry,
   FetchRecentProviderSessionEntry,
-} from "@ren/client/internal/daemon-client";
+  HistoryClient,
+  HistoryImportClient,
+  HistoryRestoreClient,
+  HistoryResumeClient,
+} from "../daemon/client";
 import { readParentThreadId, threadDisplayName } from "../daemon/threads";
 import { formatHarnessLabel } from "../harnesses/models";
 import { i18n } from "../i18n/runtime";
@@ -15,23 +18,13 @@ const HISTORY_PAGE_SIZE = 30;
 const MAX_PAGE_SIZE = 200;
 
 type ArchivedWorktreeEntry = Awaited<
-  ReturnType<DaemonClient["listArchivedWorkspaces"]>
+  ReturnType<HistoryClient["listArchivedWorkspaces"]>
 >["workspaces"][number];
 type HarnessSessionError = NonNullable<
-  Awaited<ReturnType<DaemonClient["fetchRecentProviderSessions"]>>["providerErrors"]
+  Awaited<ReturnType<HistoryClient["fetchRecentProviderSessions"]>>["providerErrors"]
 >[number];
 
-export type HistoryClient = Pick<
-  DaemonClient,
-  "fetchAgentHistory" | "listArchivedWorkspaces" | "fetchRecentProviderSessions"
->;
-
-export type HistoryResumeClient = Pick<DaemonClient, "fetchAgent" | "resumeAgent">;
-
-export type HistoryRestoreClient = Pick<
-  DaemonClient,
-  "fetchAgents" | "inspectWorkspaceRecovery" | "restoreWorkspace"
->;
+export type { HistoryClient, HistoryRestoreClient, HistoryResumeClient };
 
 interface HistoryItem {
   id: string;
@@ -507,7 +500,7 @@ export async function restoreArchivedWorktree(
 }
 
 export function importRecentSession(
-  client: Pick<DaemonClient, "importAgent">,
+  client: HistoryImportClient,
   {
     providerId,
     providerHandleId,

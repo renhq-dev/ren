@@ -1,10 +1,6 @@
 import { batch, createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { createRenApi, type RenAgent, type RenApi, type RenWorkspace } from "@ren/client";
-import {
-  DaemonClient,
-  DaemonConnectionError,
-  DaemonRpcError,
-} from "@ren/client/internal/daemon-client";
+import { DaemonClient, DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { PARENT_AGENT_ID_LABEL, PARENT_SERVER_ID_LABEL } from "@ren/protocol/agent-labels";
 import { createWebDeflateRawCodec } from "@ren/protocol/web-frame-codec";
 import { errorText } from "../errorText";
@@ -23,7 +19,11 @@ import {
   type HostKeyInput,
   type RawId,
 } from "./hostRef";
-import type { RenDaemonClient, RoutedRenDaemonClient } from "./client";
+import {
+  isDaemonConnectionError,
+  type RenDaemonClient,
+  type RoutedRenDaemonClient,
+} from "./client";
 import { getHostConfigStore } from "./hostConfigStore";
 import { createHostRouting, type AlternateAccount } from "./hostRouting";
 import { createHostSession, type HostSessionConnection } from "./hostSession";
@@ -685,7 +685,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
 }
 
 export function isDaemonConnectionLost(err: unknown): boolean {
-  return err instanceof DaemonConnectionError && err.code === "DAEMON_CONNECTION_LOST";
+  return isDaemonConnectionError(err) && err.code === "DAEMON_CONNECTION_LOST";
 }
 
 export type { DaemonClient };

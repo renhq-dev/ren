@@ -1,5 +1,5 @@
 import type { RenApi } from "@ren/client";
-import type { DaemonClient } from "@ren/client/internal/daemon-client";
+import type { AdminClient } from "../daemon/client";
 import {
   archiveWorktreeSafely,
   type ArchiveConfirm,
@@ -11,7 +11,7 @@ export interface WorktreeArchiveClient extends SafeArchiveClient {
   terminals: Pick<RenApi["terminals"], "list">;
   isActive: (worktreeId: string) => Promise<boolean>;
   isConnectionLost: (err: unknown) => boolean;
-  subscribeConnectionStatus: DaemonClient["subscribeConnectionStatus"];
+  subscribeConnectionStatus: AdminClient["subscribeConnectionStatus"];
 }
 
 async function untilReconnected(client: WorktreeArchiveClient): Promise<boolean> {

@@ -8,6 +8,7 @@ import type {
 } from "@ren/client";
 import {
   AgentProviderSwitchError,
+  DaemonConnectionError,
   type AgentMessageReceipt,
   type DaemonClient,
   type SendMessageOptions,
@@ -53,10 +54,25 @@ export type {
   WorktreeSetupSnapshot,
 };
 
-type HistoryClient = Pick<
+export type {
+  FetchAgentHistoryEntry,
+  FetchRecentProviderSessionEntry,
+  TerminalStreamEvent,
+} from "@ren/client/internal/daemon-client";
+
+export type HistoryClient = Pick<
   DaemonClient,
   "fetchAgentHistory" | "listArchivedWorkspaces" | "fetchRecentProviderSessions"
 >;
+
+export type HistoryResumeClient = Pick<DaemonClient, "fetchAgent" | "resumeAgent">;
+
+export type HistoryRestoreClient = Pick<
+  DaemonClient,
+  "fetchAgents" | "inspectWorkspaceRecovery" | "restoreWorkspace"
+>;
+
+export type HistoryImportClient = Pick<DaemonClient, "importAgent">;
 
 export type GitHistoryClient = Pick<
   DaemonClient,
@@ -225,6 +241,14 @@ interface ClientDeps {
   upsertLocalThread: (thread: RenAgent) => void;
 }
 
+export function isDaemonConnectionError(err: unknown): err is DaemonConnectionError {
+  return err instanceof DaemonConnectionError;
+}
+
+export function isAgentProviderSwitchError(err: unknown): err is AgentProviderSwitchError {
+  return err instanceof AgentProviderSwitchError;
+}
+
 export function hostHomeDir(client: Pick<RenDaemonClient, "admin">): string | null {
   return normalizePosixPath(client.admin.getLastServerInfoMessage()?.homeDir) || null;
 }
@@ -331,7 +355,7 @@ export function createRenDaemonClient({
         if (res.agent) upsertLocalThread(res.agent);
         return res;
       } catch (err) {
-        if (err instanceof AgentProviderSwitchError && err.agent) upsertLocalThread(err.agent);
+        if (isAgentProviderSwitchError(err) && err.agent) upsertLocalThread(err.agent);
         throw err;
       }
     },
@@ -538,7 +562,7 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
         }
         return res;
       } catch (err) {
-        if (err instanceof AgentProviderSwitchError && err.agent) {
+        if (isAgentProviderSwitchError(err) && err.agent) {
           Object.assign(err as { agent?: RenAgent }, {
             agent: scopeRemoteThread(err.agent, serverId, deps.resolvePrimaryHostId()),
           });
