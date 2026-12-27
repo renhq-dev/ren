@@ -205,7 +205,7 @@
     gap: var(--space-2);
     min-width: 0;
     height: var(--split-header-h, calc(var(--dialog-header-h) + 1px));
-    padding-inline: var(--space-2);
+    padding: 0 var(--dialog-corner-inset) 0 var(--space-2);
     border-bottom: 1px solid var(--border-subtle);
   }
 

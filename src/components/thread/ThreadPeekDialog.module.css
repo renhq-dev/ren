@@ -1,4 +1,5 @@
 .content {
+  --dialog-header-h: calc(2 * var(--text-sm) * var(--text-sm-leading) + 2 * var(--space-2));
   flex: 1;
   min-height: 0;
   display: flex;

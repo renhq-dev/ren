@@ -196,19 +196,14 @@ export function TerminalDialog(props: TerminalDialogProps) {
               ? t("terminals.signIn.title", { label: props.signInSession.label })
               : t("terminals.title")
           }
-          titleContent={
+          leading={
             props.signInSession ? (
-              <span class={styles.signInBar}>
-                <TerminalIcon
-                  size={15}
-                  strokeWidth={1.85}
-                  class={styles.signInIcon ?? ""}
-                  aria-hidden="true"
-                />
-                <span class={styles.signInTitle}>
-                  {t("terminals.signIn.title", { label: props.signInSession.label })}
-                </span>
-              </span>
+              <TerminalIcon
+                size={15}
+                strokeWidth={1.85}
+                class={styles.signInIcon ?? ""}
+                aria-hidden="true"
+              />
             ) : undefined
           }
           closeLabel={props.signInSession ? t("terminals.signIn.close") : t("terminals.close")}

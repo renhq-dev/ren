@@ -6,7 +6,7 @@
     gap: var(--space-2);
     min-width: 0;
     min-height: 36px;
-    padding: 6px 18px;
+    padding: 6px var(--pad-dialog-x);
     border-bottom: 1px solid var(--border-subtle);
     background: var(--bg-raised);
     font-size: var(--text-sm);

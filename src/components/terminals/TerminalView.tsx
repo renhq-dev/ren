@@ -594,18 +594,18 @@ export default function TerminalView(props: TerminalViewProps) {
                 signInLabel() ??
                 (ctrl.tabs().length > 0 ? ctrl.activeTitle() : t("terminals.title"))
               }
-              titleContent={
+              leading={
                 signInLabel() ? (
-                  <span class={styles.signInBar}>
-                    <TerminalIcon
-                      size={15}
-                      strokeWidth={1.85}
-                      class={styles.signInIcon ?? ""}
-                      aria-hidden="true"
-                    />
-                    <span class={styles.signInTitle}>{signInLabel()}</span>
-                  </span>
-                ) : ctrl.tabs().length > 0 ? (
+                  <TerminalIcon
+                    size={15}
+                    strokeWidth={1.85}
+                    class={styles.signInIcon ?? ""}
+                    aria-hidden="true"
+                  />
+                ) : undefined
+              }
+              titleContent={
+                !signInLabel() && ctrl.tabs().length > 0 ? (
                   <span class={styles.strip}>
                     <BaseButton
                       ref={(el) => ctrl.bindRef("switcherBtn", el, true)}

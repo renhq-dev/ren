@@ -2,6 +2,7 @@
   .panel {
     --dialog-h: min(760px, calc(var(--vv-height, 100dvh) - 48px));
     --sheet-h: 88%;
+    --pad-dialog-x: var(--pad-surface-x);
     --reading-safe-bottom: var(--sheet-safe-bottom, 0px);
   }
 
@@ -18,7 +19,6 @@
   }
 
   .header {
-    --dialog-header-h: calc(2 * var(--text-sm) * var(--text-sm-leading) + 2 * var(--space-2));
     background: var(--bg-raised);
   }
 

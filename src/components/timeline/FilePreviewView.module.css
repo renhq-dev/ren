@@ -44,7 +44,7 @@
   gap: var(--space-1);
   flex-shrink: 0;
   margin-left: auto;
-  margin-right: calc(-1 * var(--icon-btn-outset-xs));
+  margin-right: calc(var(--dialog-corner-inset) - var(--pad-dialog-x));
   --icon-hit-w: 34px;
 }
 
@@ -103,7 +103,10 @@
 }
 
 .scroller[data-virtualized="true"] .code {
-  min-width: max(100%, calc(50px + var(--gutter) + var(--max-cols, 0) * 1ch));
+  min-width: max(
+    100%,
+    calc(2 * var(--pad-dialog-x) + 14px + var(--gutter) + var(--max-cols, 0) * 1ch)
+  );
 }
 
 .virtualTrack {
@@ -114,7 +117,7 @@
 .line {
   display: flex;
   min-height: var(--line-h);
-  padding-right: 18px;
+  padding-right: var(--pad-dialog-x);
   white-space: pre;
 }
 
@@ -136,7 +139,7 @@
   flex-shrink: 0;
   box-sizing: content-box;
   width: var(--gutter);
-  padding: 0 14px 0 18px;
+  padding: 0 14px 0 var(--pad-dialog-x);
   text-align: right;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);

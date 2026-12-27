@@ -22,6 +22,7 @@
 .frame {
   --dialog-w: 100%;
   --dialog-h: 320px;
+  --pad-dialog-x: var(--pad-surface-x);
   --reading-safe-bottom: 0px;
   min-width: 0;
 }
