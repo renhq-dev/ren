@@ -19,7 +19,7 @@ function setup() {
     return session;
   });
   const manager = new AgentManager({ clients: { codex: client }, logger: createTestLogger() });
-  return { manager, list, close, open };
+  return { manager, client, list, close, open };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -92,4 +92,74 @@ it("reads an idle session snapshot without calling its interactive command metho
   } finally {
     await manager.closeAgent(live.id);
   }
+});
+
+it("reuses completed controls for a minute only for the same normalized draft", async () => {
+  const { manager, open } = setup();
+  const now = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  const first = await manager.listDraftControls(draft);
+  await manager.flushForShutdown();
+  clock.mockReturnValue(now + 59_999);
+  await expect(manager.listDraftControls({ ...draft, model: " test " })).resolves.toEqual(first);
+  expect(open).toHaveBeenCalledTimes(1);
+  for (const patch of [
+    { model: "other" },
+    { cwd: process.cwd() },
+    { modeId: "plan" },
+    { thinkingOptionId: "high" },
+    { providerOptions: { service_tier: "priority" } },
+    { providerOptions: { plan_mode: true } },
+  ]) {
+    const result = await manager.listDraftControls({ ...draft, ...patch });
+    expect(result.options).toEqual(patch.providerOptions ?? {});
+  }
+  expect(open).toHaveBeenCalledTimes(7);
+  clock.mockReturnValue(now + 60_001);
+  await manager.listDraftControls(draft);
+  expect(open).toHaveBeenCalledTimes(8);
+});
+
+it("evicts old control probes even before the TTL", async () => {
+  const { manager, open } = setup();
+  await manager.listDraftControls(draft);
+  for (let i = 0; i < 64; i++) await manager.listDraftControls({ ...draft, model: String(i) });
+  await manager.listDraftControls(draft);
+  expect(open).toHaveBeenCalledTimes(66);
+});
+
+it("retries failed controls and invalidates successful ones on snapshot and config changes", async () => {
+  const { manager, client, open } = setup();
+  open.mockRejectedValueOnce(new Error("unavailable"));
+  await expect(manager.listDraftControls(draft)).rejects.toThrow("unavailable");
+  await manager.listDraftControls(draft);
+  manager.invalidateProviderAvailability("codex");
+  await manager.listDraftControls(draft);
+  client.effectiveOptions = () => ({ service_tier: "priority" });
+  manager.updateProviderRegistry({ providerDefinitions: {}, clients: { codex: client } });
+  await expect(manager.listDraftControls(draft)).resolves.toMatchObject({
+    options: { service_tier: "priority" },
+  });
+  expect(open).toHaveBeenCalledTimes(4);
+});
+
+it("isolates a lookup still checking availability when the provider reloads", async () => {
+  const { manager, client, open } = setup();
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<boolean>();
+  vi.spyOn(client, "isAvailable").mockImplementationOnce(() => {
+    started.resolve();
+    return release.promise;
+  });
+  const pending = manager.listDraftControls(draft);
+  await started.promise;
+  const replacement = createTestAgentClient("codex");
+  replacement.effectiveOptions = () => ({ plan_mode: true });
+  manager.registerClient("codex", replacement);
+  release.resolve(true);
+  await pending;
+  await expect(manager.listDraftControls(draft)).resolves.toMatchObject({
+    options: { plan_mode: true },
+  });
+  expect(open).toHaveBeenCalledOnce();
 });

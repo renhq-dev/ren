@@ -21,7 +21,8 @@ export class UsageSession {
     try {
       if (!this.options.isEnabled()) throw new Error("Usage is off on this host.");
       if (!this.options.runtime) throw new Error("Plugin runtime is unavailable");
-      await this.options.runtime.listUsageReports({
+      const start = performance.now();
+      const reports = await this.options.runtime.listUsageReports({
         forceRefresh: msg.forceRefresh,
         reportIds: msg.reportIds,
         agentId: msg.agentId,
@@ -31,6 +32,13 @@ export class UsageSession {
             payload: { requestId: msg.requestId, report },
           }),
       });
+      this.options.logger.debug(
+        {
+          durationMs: Math.round(performance.now() - start),
+          sourceIds: [...new Set(reports.map((report) => report.sourceId))],
+        },
+        "usage.list_reports",
+      );
       this.options.emit({
         type: "usage.list_reports.response",
         payload: { requestId: msg.requestId, error: null },

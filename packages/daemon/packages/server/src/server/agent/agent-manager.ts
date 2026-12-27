@@ -2264,6 +2264,7 @@ export class AgentManager {
   private draftRequestKey(config: AgentSessionConfig): string {
     return JSON.stringify([
       config.provider,
+      this.providerAvailabilityGeneration.get(config.provider),
       config.cwd,
       config.model ?? null,
       config.modeId ?? null,
@@ -2294,8 +2295,9 @@ export class AgentManager {
       if (commands?.length) return this.draftProbes.store(normalizedConfig, commands);
     }
 
+    const requestKey = this.draftRequestKey(normalizedConfig);
     await this.requireProviderAvailableForSession(normalizedConfig.provider);
-    return this.draftProbes.commands(client, normalizedConfig, this.draftRequestKey(normalizedConfig));
+    return this.draftProbes.commands(client, normalizedConfig, requestKey);
   }
 
   async listDraftControls(config: AgentSessionConfig): Promise<ResolvedDraftControls> {
@@ -2315,29 +2317,24 @@ export class AgentManager {
     if (!normalizedConfig.model && !client.listControls) {
       return { controls: [], options };
     }
+    const requestKey = this.draftRequestKey(normalizedConfig);
     await this.requireProviderAvailableForSession(normalizedConfig.provider);
 
-    const requestKey = this.draftRequestKey(normalizedConfig);
     const existing = this.draftControlsInFlight.get(requestKey);
     if (existing) {
       return existing;
     }
 
-    const pending = (async (): Promise<AgentDraftControls> => {
-      if (client.listControls) {
-        return await client.listControls(normalizedConfig);
-      }
-
-      const session = await this.draftProbes.open(client, normalizedConfig, requestKey).session;
-      return {
+    const pending = this.draftProbes
+      .controls(client, normalizedConfig, requestKey, this.logger, (session) => ({
         controls: session.controls ?? [],
         options: this.openedEffectiveOptions({ session, launchedOptions: options }),
-      };
-    })().finally(() => {
-      if (this.draftControlsInFlight.get(requestKey) === pending) {
-        this.draftControlsInFlight.delete(requestKey);
-      }
-    });
+      }))
+      .finally(() => {
+        if (this.draftControlsInFlight.get(requestKey) === pending) {
+          this.draftControlsInFlight.delete(requestKey);
+        }
+      });
 
     this.draftControlsInFlight.set(requestKey, pending);
     return pending;

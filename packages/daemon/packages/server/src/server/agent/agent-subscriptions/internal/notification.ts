@@ -95,7 +95,9 @@ export function formatSubscriptionNotificationBody(
 
   if (params.reason === "needs permission" && params.permissionRequest) {
     sections.push(
-      "Respond with `respond_to_permission` using the `agentId` and `requestId` below.",
+      params.serverId
+        ? `\`respond_to_permission\` is local-only. This request must be approved on ${params.serverId} or in the ren UI.`
+        : "Respond with `respond_to_permission` using the `agentId` and `requestId` below.",
       `<permission-request>\n${JSON.stringify(
         {
           agentId: params.targetAgentId,

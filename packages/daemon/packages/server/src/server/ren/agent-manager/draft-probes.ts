@@ -1,5 +1,8 @@
+import { LRUCache } from "lru-cache";
+import type { Logger } from "pino";
 import type {
   AgentClient,
+  AgentDraftControls,
   AgentSession,
   AgentSessionConfig,
   AgentSlashCommand,
@@ -13,6 +16,12 @@ const commandKey = ({ provider, cwd }: AgentSessionConfig) => JSON.stringify([pr
 export class DraftProbes {
   private readonly cache = new Map<string, { commands: Commands; expires: number }>();
   private readonly pending = new Map<string, Promise<Commands>>();
+  private readonly controlsCache = new LRUCache<string, AgentDraftControls>({
+    max: 64,
+    ttl: 60_000,
+    perf: Date,
+    ttlResolution: 0,
+  });
   private readonly probes = new Map<string, Probe>();
 
   constructor(
@@ -55,6 +64,31 @@ export class DraftProbes {
     if (existing) return existing;
     if (client.listCommands) return this.remember(config, client.listCommands(config));
     return this.open(client, config, requestKey).commands;
+  }
+
+  async controls(
+    client: AgentClient,
+    config: AgentSessionConfig,
+    requestKey: string,
+    logger: Logger,
+    fromSession: (session: AgentSession) => AgentDraftControls,
+  ): Promise<AgentDraftControls> {
+    const start = performance.now();
+    const cached = this.controlsCache.get(requestKey);
+    const lookup = cached ? "cache" : client.listControls ? "direct" : "probe";
+    try {
+      if (cached) return cached;
+      if (client.listControls) return await client.listControls(config);
+      const session = await this.open(client, config, requestKey).session;
+      const result = fromSession(session);
+      this.controlsCache.set(requestKey, result);
+      return result;
+    } finally {
+      logger.debug(
+        { provider: config.provider, lookup, durationMs: Math.round(performance.now() - start) },
+        "provider.controls.list",
+      );
+    }
   }
 
   open(client: AgentClient, config: AgentSessionConfig, requestKey: string): Probe {
