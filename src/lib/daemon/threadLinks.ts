@@ -1,7 +1,8 @@
 import { Marked } from "marked";
 import { parseHostKey, toHostKey } from "./hostRef";
 
-export const THREAD_HREF_SOURCE = "thread:\\/\\/([\\w-]+(?::[\\w-]+)?)\\/?";
+const THREAD_REF_SOURCE = "[\\w-]+(?::[\\w-]+)?";
+export const THREAD_HREF_SOURCE = `thread:\\/\\/(${THREAD_REF_SOURCE})\\/?`;
 
 const THREAD_HREF_RE = new RegExp(`^${THREAD_HREF_SOURCE}$`, "i");
 const UUID_PREFIX_RE = /^[0-9a-f]{8}-[0-9a-f]{4}(?:-[0-9a-f]+)*$/i;
@@ -13,7 +14,7 @@ export function parseThreadHref(href: string | null | undefined): string | null 
 }
 
 const threadMarkdown = new Marked();
-const THREAD_DESTINATION = new RegExp(`(?<=\\]\\()${THREAD_HREF_SOURCE}(?=\\))`, "gi");
+const THREAD_DESTINATION = new RegExp(`(?<=\\]\\(thread://)${THREAD_REF_SOURCE}(?=/?\\))`, "gi");
 
 export function rebaseThreadLinksForHost(
   text: string,
@@ -21,16 +22,17 @@ export function rebaseThreadLinksForHost(
   targetHostId: string | null,
 ): string {
   if (!targetHostId || targetHostId === primaryHostId || !/thread:\/\//i.test(text)) return text;
-  const indexed = text.replace(THREAD_DESTINATION, (_, _ref, offset) => `thread://${offset}`);
+  const indexed = text.replace(THREAD_DESTINATION, (_, offset: number) => String(offset));
   const links = new Set<string>();
   void threadMarkdown.walkTokens(threadMarkdown.lexer(indexed), (token) => {
-    if (token.type === "link" && typeof token.href === "string") links.add(token.href);
+    if (token.type !== "link" || typeof token.href !== "string") return;
+    const index = parseThreadHref(token.href);
+    if (index) links.add(index);
   });
-  return text.replace(THREAD_DESTINATION, (href, ref: string, offset) => {
-    if (!links.has(`thread://${offset}`)) return href;
+  return text.replace(THREAD_DESTINATION, (ref, offset: number) => {
+    if (!links.has(String(offset))) return ref;
     const { hostId, rawId } = parseHostKey(ref);
-    const scoped = toHostKey(hostId ?? primaryHostId, rawId, targetHostId);
-    return scoped === ref ? href : `thread://${scoped}${href.endsWith("/") ? "/" : ""}`;
+    return toHostKey(hostId ?? primaryHostId, rawId, targetHostId);
   });
 }
 
