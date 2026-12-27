@@ -534,25 +534,36 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       ctx.loaded ?? true,
     );
   };
+  const attachedCount = () =>
+    files().images.length + files().attachments.length + files().uploads.length;
+  const hasContent = createMemo(
+    () => hasMeaningfulNewThreadDraft(draft(), attachedCount()) || forkDraft() !== null,
+  );
+  const resolvePin = () => {
+    if (!draftShown()) return null;
+    const key = sidebar.state().defaultProjectId;
+    if (!key) return null;
+    const pin = parseHostKey(key);
+    const { hostId, rawId } = pin;
+    if (!hostId) return pin;
+    if (!daemon.hostPool.onlinePeers().some((h) => h.serverId === hostId)) return null;
+    const catalog = catalogForHost(hostId);
+    if (!catalog.loaded) return undefined;
+    return catalog.projectById.has(rawId) ? pin : null;
+  };
   const settledSession = createMemo<number>((previous) => {
     const id = sessionId();
     if (previous === id) return id;
-    return draftShown() && daemon.hostPool.loaded() && (sidebar.initialSettled?.() ?? true)
+    if (!draftShown()) return 0;
+    if (hasContent() || draft().harnessOrigin === "manual") return id;
+    return daemon.hostPool.loaded() &&
+      (sidebar.initialSettled?.() ?? true) &&
+      resolvePin() !== undefined
       ? id
       : 0;
   }, 0);
   const defaultProject = createOpenSnapshot(
-    () => {
-      const key = sidebar.state().defaultProjectId;
-      if (!key || !draftShown()) return null;
-      const pin = parseHostKey(key);
-      const { hostId, rawId } = pin;
-      if (!hostId) return pin;
-      const pool = daemon.hostPool;
-      if (!pool.onlinePeers().some((h) => h.serverId === hostId) || !pool.getChannel(hostId))
-        return null;
-      return catalogForHost(hostId).projectById.has(rawId) ? pin : null;
-    },
+    () => resolvePin() ?? null,
     () => settledSession() === sessionId(),
     sessionId,
   );
@@ -777,11 +788,6 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     return entry?.defaultModeId ?? permissions.at(0)?.id ?? null;
   });
 
-  const attachedCount = () =>
-    files().images.length + files().attachments.length + files().uploads.length;
-  const hasContent = createMemo(
-    () => hasMeaningfulNewThreadDraft(draft(), attachedCount()) || forkDraft() !== null,
-  );
   const forkContext = createMemo<ForkDraftContext | null>(() => {
     const fork = forkDraft();
     if (!fork) return null;

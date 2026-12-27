@@ -22,7 +22,8 @@ export interface DraftHostPicker {
   projectsHostFor: (id: string | null) => LocationHost;
 }
 
-export const COLUMN_ROWS = 'button[data-picker-row]:not(:disabled):not([aria-disabled="true"])';
+export const COLUMN_ROWS =
+  'button:is([data-picker-row],[aria-expanded]):not(:disabled):not([aria-disabled="true"])';
 
 export function createPickerCatalogs(
   open: Accessor<boolean>,

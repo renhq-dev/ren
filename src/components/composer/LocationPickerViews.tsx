@@ -329,11 +329,20 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
       onClick={() => props.onOpenAdd(group().catalog)}
     />
   );
+  const otherProjects = () => (
+    <CollapseToggle open={props.showAllProjects} onToggle={() => props.onToggleShowAll()}>
+      {t("composer.location.otherProjects", { count: dormantCount() })}
+    </CollapseToggle>
+  );
   const sections = (dormant: boolean) => (
     <Keyed each={props.projects} by={(group) => group.hostId ?? ""}>
       {(group) => {
         const list = createMemo(() => {
-          if (dormant) return group().dormant;
+          if (
+            dormant ||
+            (!hasActive() && !isSearching() && (!props.grouped || props.showAllProjects))
+          )
+            return group().dormant;
           return isSearching() ? [...group().active, ...group().dormant] : group().active;
         });
         const addLabel = () =>
@@ -348,13 +357,15 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
                 <SectionHeader
                   class={styles.hostHeader}
                   action={
-                    <SectionAction
-                      aria-label={addLabel()}
-                      data-tooltip={addLabel()}
-                      onClick={() => props.onOpenAdd(group().catalog)}
-                    >
-                      <Plus size={14} strokeWidth={1.85} />
-                    </SectionAction>
+                    !dormant && (
+                      <SectionAction
+                        aria-label={addLabel()}
+                        data-tooltip={addLabel()}
+                        onClick={() => props.onOpenAdd(group().catalog)}
+                      >
+                        <Plus size={14} strokeWidth={1.85} />
+                      </SectionAction>
+                    )
                   }
                 >
                   <span translate="no" data-tooltip={group().label} data-tooltip-overflow="true">
@@ -399,17 +410,16 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
       <Show when={!props.grouped && props.mode === "popover"}>
         <SectionHeader class={styles.groupHeader}>{t("composer.location.projects")}</SectionHeader>
       </Show>
+      <Show when={props.grouped && !isSearching() && !hasActive() && dormantCount() > 0}>
+        {otherProjects()}
+      </Show>
       {sections(false)}
-      <Show when={!isSearching() && dormantCount() > 0}>
-        <Show when={props.grouped || hasActive()} fallback={sections(true)}>
-          <div class={rows.divider} />
-          <CollapseToggle open={props.showAllProjects} onToggle={() => props.onToggleShowAll()}>
-            {t("composer.location.otherProjects", { count: dormantCount() })}
-          </CollapseToggle>
-          <Disclosure open={props.showAllProjects} class={styles.columnGroup}>
-            {sections(true)}
-          </Disclosure>
-        </Show>
+      <Show when={!isSearching() && hasActive() && dormantCount() > 0}>
+        <div class={rows.divider} />
+        {otherProjects()}
+        <Disclosure open={props.showAllProjects} class={styles.columnGroup}>
+          {sections(true)}
+        </Disclosure>
       </Show>
       <Show when={isSearching() && !hasActive() && !dormantCount()}>
         <InlineEmpty>{t("composer.location.noMatches", { query: props.query.trim() })}</InlineEmpty>

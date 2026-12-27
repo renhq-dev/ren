@@ -508,8 +508,15 @@
   min-height: 32px;
 }
 
-.hostHeader > span:first-child,
+.columnGroup + .columnGroup,
+.columnGroup + .groupHeader {
+  margin-block-start: var(--space-3);
+}
+
+.hostHeader [data-tooltip-overflow],
+.placesHeader [data-tooltip-overflow],
 .groupHeader > span {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

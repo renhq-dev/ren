@@ -180,6 +180,8 @@ function setup(
     const [locationsSettled, setLocationsSettled] = createSignal(true);
     const [sidebarSettled, setSidebarSettled] = createSignal(true);
     const [projects, setProjects] = createSignal(opts.initialProjects ?? [project]);
+    const [channelReady, setChannelReady] = createSignal(true);
+    const [catalogReady, setCatalogReady] = createSignal(true);
     const [remoteProjects, setRemoteProjects] = createSignal<RenProject[]>([]);
     const [connState, setConnState] = createSignal<DaemonConnState>("connected");
     const expandFolder = vi.fn();
@@ -197,6 +199,7 @@ function setup(
             "srv_gpu",
             Object.assign(hostClient(opts.remoteCatalog), { admin: plugin.client }),
             {
+              catalogLoaded: catalogReady,
               projects: remoteProjects,
               profiles: fakeProfiles({ list: () => opts.remoteProfiles ?? [] }),
             },
@@ -213,7 +216,7 @@ function setup(
       daemon: fakeDaemon({
         getClient: () => hostClient([]),
         hostPool: fakeHostPool({
-          connectedChannels: () => (online() ? peers : []),
+          connectedChannels: () => (online() && channelReady() ? peers : []),
           onlinePeers: () =>
             online() ? (peers.map(({ hostId }) => ({ serverId: hostId })) as never) : [],
         }),
@@ -272,6 +275,8 @@ function setup(
       setProjects,
       setRemoteProjects,
       setOnline,
+      setChannelReady,
+      setCatalogReady,
       plugin,
       peer,
       setConnState,
@@ -1130,6 +1135,24 @@ describe("newThreadStore", () => {
     ctx.setRemoteProjects([project, p2]);
     expect(ctx.store.location()).toBeNull();
   });
+
+  it.each([false, true])(
+    "waits for an online peer's initial channel and catalog unless the draft is edited (edited: %s)",
+    (edited) => {
+      reopen({ initialSidebar: { defaultProjectId: "srv_gpu:p2" }, remoteCatalog: catalog });
+      ctx.setChannelReady(false);
+      ctx.setCatalogReady(false);
+      ctx.store.openDraft("", undefined, { focus: false });
+      expect(ctx.store.newThreadHostId()).toBeNull();
+      ctx.setChannelReady(true);
+      if (edited) ctx.store.composerDraft()!.onTextChange("Keep this here");
+      ctx.setRemoteProjects([p2]);
+      expect(ctx.store.newThreadHostId()).toBeNull();
+      ctx.setCatalogReady(true);
+      expect(ctx.store.newThreadHostId()).toBe(edited ? null : "srv_gpu");
+      expect(ctx.store.location()?.projectId).toBe(edited ? "p1" : "p2");
+    },
+  );
 
   it("keeps the resolved host for a draft session, retries the pin on a fresh draft, and respects explicit primary", () => {
     const initialSidebar = { defaultProjectId: "srv_gpu:p2" };

@@ -371,8 +371,10 @@ export function sameProject(a: ProjectRef | null, b: ProjectRef | null): boolean
 export function pickBrowseProject(
   lists: readonly ProjectList[],
   preferred: readonly (ProjectRef | null)[],
+  includeDormant = true,
 ): ProjectChoice | null {
-  const all = [...lists.flatMap((list) => list.active), ...lists.flatMap((list) => list.dormant)];
+  const all = lists.flatMap((list) => list.active);
+  if (includeDormant) all.push(...lists.flatMap((list) => list.dormant));
   for (const ref of preferred) {
     const choice = all.find((p) => sameProject(p, ref));
     if (choice) return choice;

@@ -142,7 +142,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const [formOpen, setFormOpen] = createKeyedSignal(hostOnly, () => false);
   const [isShort, setIsShort] = createSignal(readIsShort());
   const [query, setQuery] = createSignal("");
-  const [showAllProjects, setShowAllProjects] = createSignal(false);
+  const [expanded, setShowAllProjects] = createSignal<boolean>();
   const [browsePick, setBrowsePick] = createSignal<ProjectRef | null>(null);
   const [sheetStep, setSheetStep] = createSignal<SheetStep>("locations");
   const preloadForm = () => LocationFormView.preload();
@@ -206,8 +206,15 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
     const id = projectId();
     return id ? { hostId: draftHostId(), projectId: id } : null;
   });
+  const showAllProjects = createMemo(
+    () => expanded() ?? (picker.grouped() && !projects().some((group) => group.active.length)),
+  );
   const browseChoice = createMemo(() =>
-    pickBrowseProject(projects(), [browsePick(), selectedProject()]),
+    pickBrowseProject(
+      projects(),
+      [browsePick(), selectedProject()],
+      !picker.grouped() || showAllProjects() || !!query().trim(),
+    ),
   );
   const browseGroup = createMemo(() =>
     projects().find((group) => group.hostId === browseChoice()?.hostId),
@@ -439,6 +446,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       setBrowsePick(null);
       setSheetStep(!hostPicker() && triggerView().projectPill.isGit ? "locations" : "projects");
       if (selectedDormant()) setShowAllProjects(true);
+      else if (hostPicker()) setShowAllProjects(undefined);
     });
     flow.reopen();
     if (inList()) {
@@ -541,7 +549,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       onBrowse={setBrowsePick}
       query={query()}
       showAllProjects={showAllProjects()}
-      onToggleShowAll={() => setShowAllProjects((v) => !v)}
+      onToggleShowAll={() => setShowAllProjects(!showAllProjects())}
       onChooseProject={chooseProject}
       onOpenAdd={(catalog) => openForm(catalog, flow.openAdd)}
       onKeyDown={onColumnKeyDown}

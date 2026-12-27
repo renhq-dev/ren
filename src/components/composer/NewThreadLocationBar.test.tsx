@@ -597,6 +597,48 @@ describe("NewThreadLocationBar", () => {
     },
   );
 
+  it("opens an entirely dormant host list expanded and keeps its disclosure in arrow navigation", () => {
+    const dormant = (hostId: string | null) =>
+      buildNewThreadCatalog(
+        [
+          {
+            projectId: "fresh",
+            projectDisplayName: "fresh",
+            projectRootPath: "/srv/fresh",
+            projectKind: "git",
+          },
+        ],
+        [],
+        [],
+        hostId,
+      );
+    mount(null, {
+      isMobile: false,
+      list: dormant(null),
+      hostPicker: { ...hosts(vi.fn()), catalogForHost: dormant },
+    });
+    openTarget();
+    const toggle = row("Other projects");
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const column = picker()!.querySelector('[data-column="projects"]')!;
+    expect(column.querySelectorAll('[aria-label^="Add project"]')).toHaveLength(3);
+    expect(column.querySelectorAll("[data-picker-row]")).toHaveLength(3);
+    search().focus();
+    press("ArrowDown");
+    expect(document.activeElement).toBe(row("fresh"));
+    press("ArrowUp");
+    expect(document.activeElement).toBe(toggle);
+    toggle.click();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(picker()!.textContent).not.toContain("fresh · Mac Studio");
+    search().focus();
+    press("ArrowDown");
+    expect(document.activeElement).toBe(toggle);
+    toggle.click();
+    press("ArrowDown");
+    expect(document.activeElement).toBe(row("fresh"));
+  });
+
   it("arrows between host groups and places without landing on header or star actions", () => {
     const peer = buildNewThreadCatalog(
       [],
