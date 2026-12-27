@@ -13,6 +13,7 @@ import {
   strictJsonMutation,
 } from "./httpUtils.ts";
 import { createLocalRoutes } from "./localRoutes.ts";
+import { httpRequest } from "./test/rawHttp.ts";
 
 const bridgeScript = (token: string): string => {
   const match = /<script id="ren-visual-bridge">([\s\S]*)<\/script>/.exec(buildVisualBridge(token));
@@ -799,30 +800,15 @@ describe("registered edge route security matrix", () => {
       await fsp.rm(tmpRoot, { recursive: true, force: true });
     });
 
-    const rawRequest = (
+    const rawRequest = async (
       method: string,
       reqPath: string,
       headers: Record<string, string> = {},
       body?: string,
-    ): Promise<{ status: number; body: string }> =>
-      new Promise((resolve, reject) => {
-        const req = http.request(
-          { host: "127.0.0.1", port, path: reqPath, method, headers },
-          (res) => {
-            const chunks: Buffer[] = [];
-            res.on("data", (c: Buffer) => chunks.push(c));
-            res.on("end", () =>
-              resolve({
-                status: res.statusCode ?? 0,
-                body: Buffer.concat(chunks).toString("utf8"),
-              }),
-            );
-          },
-        );
-        req.on("error", reject);
-        if (body !== undefined) req.write(body);
-        req.end();
-      });
+    ) => {
+      const res = await httpRequest(port, reqPath, { method, headers, body });
+      return { status: res.status, body: res.body.toString("utf8") };
+    };
 
     return { port, origin, routes: routes.routes, mediaRequestPaths, rawRequest };
   }

@@ -12,6 +12,7 @@ import {
   parseByteRange,
   type LocalOpener,
 } from "./localMediaRoutes.ts";
+import { httpRequest } from "./test/rawHttp.ts";
 
 const BLOCKED_EXTENSIONS = [
   ".app",
@@ -60,31 +61,6 @@ interface Fixture {
   openedCalls: (readonly string[])[];
   blockedFiles: string[];
   disguisedSymlinks: string[];
-}
-
-function sendRawRequest(
-  port: number,
-  method: string,
-  reqPath: string,
-  headers: Record<string, string> = {},
-  body?: string,
-): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }> {
-  return new Promise((resolve, reject) => {
-    const req = http.request({ host: "127.0.0.1", port, method, path: reqPath, headers }, (res) => {
-      const chunks: Buffer[] = [];
-      res.on("data", (chunk: Buffer) => chunks.push(chunk));
-      res.on("end", () =>
-        resolve({
-          status: res.statusCode ?? 0,
-          headers: res.headers,
-          body: Buffer.concat(chunks),
-        }),
-      );
-    });
-    req.on("error", reject);
-    if (body !== undefined) req.write(body);
-    req.end();
-  });
 }
 
 function assertValidRange(
@@ -319,15 +295,15 @@ describe("createLocalMediaRoutes security boundary checks", () => {
 
     for (const target of outsideImageTargets) {
       const encoded = encodeURIComponent(target);
-      const res = await sendRawRequest(fx.port, "GET", `/local-image?path=${encoded}`, {
-        Origin: fx.origin,
+      const res = await httpRequest(fx.port, `/local-image?path=${encoded}`, {
+        headers: { Origin: fx.origin },
       });
       expect(res.status, `image ${target}`).toBeGreaterThanOrEqual(400);
       expect(res.body.toString("utf8")).not.toContain(OUTSIDE_SENTINEL);
     }
 
     const encodedTraversal = `/local-image?path=${encodeURIComponent(fx.root)}/%2e%2e/outside/secret.png`;
-    const encRes = await sendRawRequest(fx.port, "GET", encodedTraversal, { Origin: fx.origin });
+    const encRes = await httpRequest(fx.port, encodedTraversal, { headers: { Origin: fx.origin } });
     expect(encRes.status).toBeGreaterThanOrEqual(400);
     expect(encRes.body.toString("utf8")).not.toContain(OUTSIDE_SENTINEL);
 
@@ -335,12 +311,9 @@ describe("createLocalMediaRoutes security boundary checks", () => {
       path.join(fx.root, "nested", "icon.svg"),
       path.join(fx.root, "svg-as-png.png"),
     ]) {
-      const res = await sendRawRequest(
-        fx.port,
-        "GET",
-        `/local-image?path=${encodeURIComponent(svgPath)}`,
-        { Origin: fx.origin },
-      );
+      const res = await httpRequest(fx.port, `/local-image?path=${encodeURIComponent(svgPath)}`, {
+        headers: { Origin: fx.origin },
+      });
       expect(res.status).toBe(200);
       expect(res.headers["content-type"]).toBe("image/svg+xml");
       expect(res.headers["content-security-policy"]).toBe("sandbox");
@@ -356,12 +329,9 @@ describe("createLocalMediaRoutes security boundary checks", () => {
       path.join(fx.root, "nested", "doc.txt"),
     ];
     for (const target of outsideVideoTargets) {
-      const res = await sendRawRequest(
-        fx.port,
-        "GET",
-        `/local-video?path=${encodeURIComponent(target)}`,
-        { Origin: fx.origin },
-      );
+      const res = await httpRequest(fx.port, `/local-video?path=${encodeURIComponent(target)}`, {
+        headers: { Origin: fx.origin },
+      });
       expect(res.status, `video ${target}`).toBeGreaterThanOrEqual(400);
       expect(res.body.toString("utf8")).not.toContain(OUTSIDE_SENTINEL);
     }
@@ -380,11 +350,10 @@ describe("createLocalMediaRoutes security boundary checks", () => {
     ];
     const validVisual = path.join(fx.visualsRoot, "card.html");
     for (const token of badTokens) {
-      const res = await sendRawRequest(
+      const res = await httpRequest(
         fx.port,
-        "GET",
         `/local-visual?path=${encodeURIComponent(validVisual)}&token=${encodeURIComponent(token)}`,
-        { Origin: fx.origin },
+        { headers: { Origin: fx.origin } },
       );
       expect(res.status, `token ${token}`).toBe(400);
       expect(res.headers[EDGE_ERROR_CODE_HEADER]).toBe("edge.invalid_token");
@@ -400,21 +369,19 @@ describe("createLocalMediaRoutes security boundary checks", () => {
       validVisual + "\x00.html",
     ];
     for (const target of outsideVisualTargets) {
-      const res = await sendRawRequest(
+      const res = await httpRequest(
         fx.port,
-        "GET",
         `/local-visual?path=${encodeURIComponent(target)}&token=deadbeef1234`,
-        { Origin: fx.origin },
+        { headers: { Origin: fx.origin } },
       );
       expect(res.status, `visual ${target}`).toBeGreaterThanOrEqual(400);
       expect(res.body.toString("utf8")).not.toContain(OUTSIDE_SENTINEL);
     }
 
-    const okVisual = await sendRawRequest(
+    const okVisual = await httpRequest(
       fx.port,
-      "GET",
       `/local-visual?path=${encodeURIComponent(validVisual)}&token=deadbeef-1234`,
-      { Origin: fx.origin },
+      { headers: { Origin: fx.origin } },
     );
     expect(okVisual.status).toBe(200);
     expect(okVisual.headers["content-security-policy"]).toBe(VISUAL_CSP);
@@ -431,13 +398,11 @@ describe("createLocalMediaRoutes security boundary checks", () => {
       path.join(fx.root, "disguised-exec.txt"),
     ];
     for (const target of mustBlockLaunch) {
-      const res = await sendRawRequest(
-        fx.port,
-        "POST",
-        "/api/open-local",
-        { Origin: fx.origin, "Content-Type": "application/json" },
-        JSON.stringify({ path: target, reveal: false }),
-      );
+      const res = await httpRequest(fx.port, "/api/open-local", {
+        method: "POST",
+        headers: { Origin: fx.origin, "Content-Type": "application/json" },
+        body: JSON.stringify({ path: target, reveal: false }),
+      });
       expect(res.status, `open-local launchable ${target}`).toBe(403);
       expect(res.headers[EDGE_ERROR_CODE_HEADER]).toBe("edge.open_local.launchable_file");
     }
@@ -452,13 +417,11 @@ describe("createLocalMediaRoutes security boundary checks", () => {
       "relative/doc.txt",
     ];
     for (const target of mustBlockOther) {
-      const res = await sendRawRequest(
-        fx.port,
-        "POST",
-        "/api/open-local",
-        { Origin: fx.origin, "Content-Type": "application/json" },
-        JSON.stringify({ path: target, reveal: false }),
-      );
+      const res = await httpRequest(fx.port, "/api/open-local", {
+        method: "POST",
+        headers: { Origin: fx.origin, "Content-Type": "application/json" },
+        body: JSON.stringify({ path: target, reveal: false }),
+      });
       expect(res.status, `open-local blocked ${target}`).toBeGreaterThanOrEqual(400);
     }
 
@@ -477,12 +440,9 @@ describe("createLocalMediaRoutes security boundary checks", () => {
         "bytes=0-1, 2-3",
         "invalid",
       ]) {
-        const res = await sendRawRequest(
-          fx.port,
-          "GET",
-          `/local-video?path=${encodeURIComponent(target)}`,
-          { Origin: fx.origin, Range: rangeHeader },
-        );
+        const res = await httpRequest(fx.port, `/local-video?path=${encodeURIComponent(target)}`, {
+          headers: { Origin: fx.origin, Range: rangeHeader },
+        });
         expect([200, 206, 416], `${target} ${rangeHeader}`).toContain(res.status);
         expect(res.headers["x-content-type-options"]).toBe("nosniff");
       }
@@ -494,13 +454,11 @@ describe("createLocalMediaRoutes security boundary checks", () => {
     expect(firstDisguised).toBeDefined();
     for (const revealTarget of [safeDoc, bundleDir, ...(firstDisguised ? [firstDisguised] : [])]) {
       const before = fx.openedCalls.length;
-      const res = await sendRawRequest(
-        fx.port,
-        "POST",
-        "/api/open-local",
-        { Origin: fx.origin, "Content-Type": "application/json" },
-        JSON.stringify({ path: revealTarget, reveal: true }),
-      );
+      const res = await httpRequest(fx.port, "/api/open-local", {
+        method: "POST",
+        headers: { Origin: fx.origin, "Content-Type": "application/json" },
+        body: JSON.stringify({ path: revealTarget, reveal: true }),
+      });
       expect(res.status, `reveal ${revealTarget}`).toBe(200);
       expect(fx.openedCalls.length).toBe(before + 1);
       const args = fx.openedCalls.at(-1);
@@ -510,13 +468,11 @@ describe("createLocalMediaRoutes security boundary checks", () => {
     }
 
     const beforeSafe = fx.openedCalls.length;
-    const okOpen = await sendRawRequest(
-      fx.port,
-      "POST",
-      "/api/open-local",
-      { Origin: fx.origin, "Content-Type": "application/json" },
-      JSON.stringify({ path: safeDoc, reveal: false }),
-    );
+    const okOpen = await httpRequest(fx.port, "/api/open-local", {
+      method: "POST",
+      headers: { Origin: fx.origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ path: safeDoc, reveal: false }),
+    });
     expect(okOpen.status).toBe(200);
     expect(fx.openedCalls.length).toBe(beforeSafe + 1);
     expect(fx.openedCalls.at(-1)?.[0]).toBe(safeDoc);

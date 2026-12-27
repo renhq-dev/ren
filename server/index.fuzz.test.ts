@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createRenServer, parseCliArgs } from "./index.ts";
+import { httpRequest } from "./test/rawHttp.ts";
 
 const OUTSIDE_SENTINEL = "REN_INDEX_FUZZ_OUTSIDE_SECRET_DO_NOT_SERVE";
 const EXPECTED_DOCUMENT_CSP = "frame-ancestors 'none'; object-src 'none'; base-uri 'none'";
@@ -46,29 +47,6 @@ function assertDocumentSecurityHeaders(headers: http.IncomingHttpHeaders, contex
   expect(headers["x-frame-options"], context).toBe("DENY");
   expect(headers["referrer-policy"], context).toBe("no-referrer");
   expect(headers["x-content-type-options"], context).toBe("nosniff");
-}
-
-function sendRawHttp(
-  port: number,
-  method: string,
-  reqPath: string,
-  headers: Record<string, string> = {},
-): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }> {
-  return new Promise((resolve, reject) => {
-    const req = http.request({ host: "127.0.0.1", port, method, path: reqPath, headers }, (res) => {
-      const chunks: Buffer[] = [];
-      res.on("data", (chunk: Buffer) => chunks.push(chunk));
-      res.on("end", () =>
-        resolve({
-          status: res.statusCode ?? 0,
-          headers: res.headers,
-          body: Buffer.concat(chunks),
-        }),
-      );
-    });
-    req.on("error", reject);
-    req.end();
-  });
 }
 
 function sendRawUpgrade(
@@ -229,7 +207,7 @@ describe("server/index adversarial boundary checks", () => {
 
   it("never escapes appDir, always sets HTML security headers, and enforces Host/method/ETag invariants", async () => {
     const validHost = `127.0.0.1:${fixture.port}`;
-    const rootRes = await sendRawHttp(fixture.port, "GET", "/", { Host: validHost });
+    const rootRes = await httpRequest(fixture.port, "/", { headers: { Host: validHost } });
     const rootEtag = rootRes.headers["etag"] ?? "";
     expect(rootRes.status).toBe(200);
     expect(rootEtag).toMatch(/^"[0-9a-f]+-[0-9a-f]+"$/);
@@ -272,7 +250,10 @@ describe("server/index adversarial boundary checks", () => {
     ];
     for (const reqPath of traversalPaths) {
       for (const method of ["GET", "HEAD"] as const) {
-        const res = await sendRawHttp(fixture.port, method, reqPath, { Host: validHost });
+        const res = await httpRequest(fixture.port, reqPath, {
+          method,
+          headers: { Host: validHost },
+        });
         expect(res.body.toString("utf8"), `${method} ${reqPath}`).not.toContain(OUTSIDE_SENTINEL);
         if ((res.headers["content-type"] ?? "").includes("text/html")) {
           assertDocumentSecurityHeaders(res.headers, `${method} ${reqPath}`);
@@ -286,7 +267,7 @@ describe("server/index adversarial boundary checks", () => {
     }
 
     for (const host of DISALLOWED_HOSTS) {
-      const res = await sendRawHttp(fixture.port, "GET", "/", { Host: host });
+      const res = await httpRequest(fixture.port, "/", { headers: { Host: host } });
       expect(res.status, `disallowed host ${host}`).toBe(403);
     }
 
@@ -299,12 +280,12 @@ describe("server/index adversarial boundary checks", () => {
       "devbox.local:5173",
       "ren-box:5173",
     ]) {
-      const res = await sendRawHttp(fixture.port, "GET", "/", { Host: host });
+      const res = await httpRequest(fixture.port, "/", { headers: { Host: host } });
       expect(res.status, `allowed host ${host}`).toBe(200);
     }
 
     for (const method of ["POST", "PUT", "DELETE", "PATCH", "OPTIONS"] as const) {
-      const res = await sendRawHttp(fixture.port, method, "/", { Host: validHost });
+      const res = await httpRequest(fixture.port, "/", { method, headers: { Host: validHost } });
       expect([405, 400], `method ${method}`).toContain(res.status);
     }
 
@@ -321,9 +302,8 @@ describe("server/index adversarial boundary checks", () => {
       ["   ", 200],
     ];
     for (const [inm, expectedStatus] of inmCases) {
-      const res = await sendRawHttp(fixture.port, "GET", "/", {
-        Host: validHost,
-        "If-None-Match": inm,
+      const res = await httpRequest(fixture.port, "/", {
+        headers: { Host: validHost, "If-None-Match": inm },
       });
       expect(res.status, `If-None-Match: ${inm}`).toBe(expectedStatus);
       expect(res.status !== 304 || res.body.length === 0, `304 body for ${inm}`).toBe(true);
@@ -396,17 +376,17 @@ describe("server/index adversarial boundary checks", () => {
   });
 
   it("enforces symlink cache headers, NUL/protocol-relative rejections, and strict parseCliArgs bounds", async () => {
-    const linkedHtml = await sendRawHttp(fixture.port, "GET", "/assets/index-link.html");
+    const linkedHtml = await httpRequest(fixture.port, "/assets/index-link.html");
     expect(linkedHtml.status).toBe(200);
     expect(linkedHtml.headers["cache-control"]).toBe("no-cache");
     assertDocumentSecurityHeaders(linkedHtml.headers, "symlinked /assets/index-link.html");
 
-    const linkedSvg = await sendRawHttp(fixture.port, "GET", "/assets/logo-link.svg");
+    const linkedSvg = await httpRequest(fixture.port, "/assets/logo-link.svg");
     expect(linkedSvg.status).toBe(200);
     expect(linkedSvg.headers["cache-control"]).toBe("no-cache");
 
-    expect((await sendRawHttp(fixture.port, "GET", "/index.html%00.js")).status).toBe(400);
-    expect((await sendRawHttp(fixture.port, "GET", "//evil.test/index.html")).status).toBe(400);
+    expect((await httpRequest(fixture.port, "/index.html%00.js")).status).toBe(400);
+    expect((await httpRequest(fixture.port, "//evil.test/index.html")).status).toBe(400);
 
     const validPorts: ReadonlyArray<readonly [string, number]> = [
       ["0", 0],

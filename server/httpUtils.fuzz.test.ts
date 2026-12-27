@@ -22,6 +22,7 @@ import {
   sendJson,
   strictJsonMutation,
 } from "./httpUtils.ts";
+import { httpRequest } from "./test/rawHttp.ts";
 
 const SPOOF_PROXY_HEADERS = [
   "forwarded",
@@ -103,38 +104,15 @@ function makeMockRes(req: http.IncomingMessage): {
   };
 }
 
-function sendHttp(
+async function sendHttp(
   port: number,
   method: string,
   reqPath: string,
   headers: Record<string, string>,
-  body?: string,
-  chunked = false,
-): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
-  return new Promise((resolve, reject) => {
-    const req = http.request({ host: "127.0.0.1", port, method, path: reqPath, headers }, (res) => {
-      const chunks: Buffer[] = [];
-      res.on("data", (chunk: Buffer) => chunks.push(chunk));
-      res.on("end", () =>
-        resolve({
-          status: res.statusCode ?? 0,
-          headers: res.headers,
-          body: Buffer.concat(chunks).toString("utf8"),
-        }),
-      );
-    });
-    req.on("error", reject);
-    if (body !== undefined) {
-      if (chunked) {
-        const mid = Math.max(1, Math.floor(body.length / 2));
-        req.write(body.slice(0, mid));
-        req.write(body.slice(mid));
-      } else {
-        req.write(body);
-      }
-    }
-    req.end();
-  });
+  body?: string | string[],
+) {
+  const res = await httpRequest(port, reqPath, { method, headers, body });
+  return { ...res, body: res.body.toString("utf8") };
 }
 
 describe("host, origin, loopback, and forwarding adversarial boundary checks", () => {
@@ -444,7 +422,11 @@ describe("createRouteDispatcher adversarial boundary checks", () => {
         "Content-Type": "application/json",
         ...(chunked ? { "Transfer-Encoding": "chunked" } : {}),
       };
-      const res = await sendHttp(port, "POST", "/api/strict-json", headers, oversizedBody, chunked);
+      const mid = Math.floor(oversizedBody.length / 2);
+      const body = chunked
+        ? [oversizedBody.slice(0, mid), oversizedBody.slice(mid)]
+        : oversizedBody;
+      const res = await sendHttp(port, "POST", "/api/strict-json", headers, body);
       expect(res.status, `oversized chunked=${chunked}`).toBe(413);
       expect(JSON.parse(res.body)).toEqual({
         error: "Too large",

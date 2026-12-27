@@ -13,6 +13,7 @@ import {
   scrubSecrets,
   supportsLive,
 } from "./voiceService.ts";
+import { httpRequest, type HttpRequestOptions } from "./test/rawHttp.ts";
 
 const GEMINI_KEY = "AIzaSyTESTKEY000000SUMA";
 const PREPAY_DEPLETED =
@@ -50,37 +51,11 @@ describe("voice routes", () => {
   let fetchImpl: (url: string, init: RequestInit) => Promise<Response>;
   let close: () => void;
 
-  const request = (
-    reqPath: string,
-    options: { method?: string; headers?: Record<string, string>; body?: string | Buffer } = {},
-  ): Promise<Reply> =>
-    new Promise((resolve, reject) => {
-      const req = http.request(
-        {
-          host: "127.0.0.1",
-          port,
-          path: reqPath,
-          method: options.method ?? "GET",
-          headers: options.headers,
-        },
-        (res) => {
-          const chunks: Buffer[] = [];
-          res.on("data", (c: Buffer) => chunks.push(c));
-          res.on("end", () => {
-            const text = Buffer.concat(chunks).toString("utf8");
-            resolve({
-              status: res.statusCode ?? 0,
-              headers: res.headers,
-              text,
-              json: () => JSON.parse(text),
-            });
-          });
-        },
-      );
-      req.on("error", reject);
-      if (options.body !== undefined) req.write(options.body);
-      req.end();
-    });
+  const request = async (reqPath: string, options: HttpRequestOptions = {}): Promise<Reply> => {
+    const { status, headers, body } = await httpRequest(port, reqPath, options);
+    const text = body.toString("utf8");
+    return { status, headers, text, json: () => JSON.parse(text) };
+  };
 
   const origin = () => `http://127.0.0.1:${port}`;
   const putConfig = (body: unknown, headers: Record<string, string> = {}) =>

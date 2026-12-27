@@ -10,42 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRenServer, parseCliArgs } from "./index.ts";
 import { parseByteRange } from "./localMediaRoutes.ts";
 import { instantiateVisualDoc, prepareVisualDoc } from "../src/lib/visuals/visualDocs.ts";
-
-function httpRequest(
-  port: number,
-  reqPath: string,
-  options: {
-    method?: string;
-    headers?: Record<string, string>;
-    body?: string;
-  } = {},
-): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }> {
-  return new Promise((resolve, reject) => {
-    const req = http.request(
-      {
-        host: "127.0.0.1",
-        port,
-        path: reqPath,
-        method: options.method ?? "GET",
-        headers: options.headers,
-      },
-      (res) => {
-        const chunks: Buffer[] = [];
-        res.on("data", (c: Buffer) => chunks.push(c));
-        res.on("end", () =>
-          resolve({
-            status: res.statusCode ?? 0,
-            headers: res.headers,
-            body: Buffer.concat(chunks),
-          }),
-        );
-      },
-    );
-    req.on("error", reject);
-    if (options.body !== undefined) req.write(options.body);
-    req.end();
-  });
-}
+import { httpRequest } from "./test/rawHttp.ts";
 
 describe("standalone ren server", () => {
   let tmpRoot: string;
