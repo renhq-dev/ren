@@ -1,13 +1,13 @@
 import { batch, createSignal } from "solid-js";
+import type { AlternateAccount } from "../daemon/hostRouting";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 
-export interface RegisteredAlternateAccount {
-  id: string;
-  parentHarnessId: string;
-  label: string;
-  enabled?: boolean;
-}
+export type RegisteredAlternateAccount = Pick<
+  AlternateAccount,
+  "id" | "parentHarnessId" | "label"
+> &
+  Partial<Pick<AlternateAccount, "enabled">>;
 
 const [registeredAlternateAccounts, setAccountsSignal] = createSignal<
   readonly RegisteredAlternateAccount[]

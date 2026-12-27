@@ -8,6 +8,7 @@ import {
   includeCurrentModel,
   mergeSavedModelsIntoCatalog,
   MODEL_SEARCH_THRESHOLD,
+  type SavedModelRef,
 } from "../../lib/harnesses/modelPicker";
 import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { t } from "../../lib/i18n/runtime";
@@ -31,10 +32,7 @@ import { Popover } from "../ui/Popover";
 import selectStyles from "../ui/Select.module.css";
 import { TargetLabel } from "./TargetLabel";
 
-export interface ModelFieldTarget {
-  provider: string;
-  model?: string | null;
-}
+export type ModelFieldTarget = SavedModelRef;
 
 interface ModelFieldCommonProps {
   id?: string | undefined;

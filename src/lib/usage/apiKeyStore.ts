@@ -33,13 +33,13 @@ import { t } from "../i18n/runtime";
 import { isRemoteHostKey } from "../daemon/hostRef";
 import type { TimelineItem } from "../timeline/timeline";
 import { findDefaultClaudeUsageReport, isAntigravitySource } from "./usagePrefs";
+import type { UsageApiKeyContext } from "./usagePrefs";
 import { resolveWindowRemainingPct } from "./usageFormat";
 import {
   getEffectiveAvailableReport,
   type UsageReportEntry,
   type UsageReportWindow,
 } from "./usageReconcile";
-import type { UsageAccountRef } from "./usageIdentity";
 
 const GEMINI_RE = /^gemini\b/i;
 const FABLE_RE = /fable/i;
@@ -83,12 +83,7 @@ interface PendingModeSwitch extends ModeSwitchPlan {
   target: HarnessKeyMode;
 }
 
-interface ClaudeQuotaReportOptions {
-  accounts?: readonly UsageAccountRef[] | undefined;
-  parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
-}
-
-export interface OutOfQuotaInput {
+export interface OutOfQuotaInput extends UsageApiKeyContext {
   harnessId: string | null | undefined;
   model: string | null | undefined;
   running: boolean;
@@ -97,8 +92,6 @@ export interface OutOfQuotaInput {
   reports: readonly UsageReportEntry[];
   nowMs: number;
   onKey: boolean;
-  accounts?: readonly UsageAccountRef[] | undefined;
-  parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
 }
 
 export interface OutOfQuotaCard {
@@ -231,7 +224,7 @@ export function findExhaustedClaudeQuotaWindow(
   reports: readonly UsageReportEntry[],
   nowMs: number,
   model: string | null | undefined,
-  options: ClaudeQuotaReportOptions = {},
+  options: UsageApiKeyContext = {},
 ): QuotaWindow | null {
   const report = findDefaultClaudeUsageReport(
     reports,

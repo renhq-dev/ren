@@ -7,13 +7,12 @@ import type {
 import { primaryHostConfigStore, type HostConfigStore } from "../daemon/hostConfigStore";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
+import type { InstructionsTarget } from "./instructions";
 import type { InstructionsApi } from "./instructionsApi";
 
 type InstructionsStatus = "idle" | "loading" | "ready" | "error";
 
-export interface InstructionsTargetRequest {
-  scope: "thread" | "harness" | "family" | "model";
-  key: string;
+export interface InstructionsTargetRequest extends InstructionsTarget {
   edit: boolean;
 }
 

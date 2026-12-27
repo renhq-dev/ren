@@ -4,6 +4,7 @@ import { createAnimationFrames } from "../platform/clock";
 import {
   createDirtyGuard,
   useCloseGuard,
+  type DirtyGuardInput,
   type RegisterCloseGuard,
   type SettingsCloseGuard,
 } from "./settingsDirtyGuard";
@@ -202,11 +203,7 @@ export function createFocusWatch() {
   };
 }
 
-interface SettingsDirtyFormOptions {
-  dirty: () => boolean;
-  saving: () => boolean;
-  back: () => void;
-  close: () => void;
+interface SettingsDirtyFormOptions extends DirtyGuardInput {
   registerCloseGuard: RegisterCloseGuard;
   onHold?: () => void;
 }

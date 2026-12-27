@@ -26,7 +26,7 @@ export function matchesSpecialOption(
   return terms.every((term) => haystack.includes(term));
 }
 
-interface SavedModelRef {
+export interface SavedModelRef {
   provider: string;
   model?: string | null;
 }

@@ -1,32 +1,16 @@
+import type {
+  AgentOptionChoice,
+  AgentOptionSelectControl,
+  AgentOptionToggleControl,
+} from "@ren/protocol/agent-types";
 import { hasOptions } from "../daemon/profileRecords";
 import { readRecord } from "../records";
 
 export type OptionValues = Record<string, unknown>;
 
-interface OptionBase {
-  key: string;
-  label: string;
-  description?: string | undefined;
-  tooltip?: string | undefined;
-  icon?: string | undefined;
-}
-
-export interface ToggleOption extends OptionBase {
-  type: "toggle";
-  defaultValue?: boolean | undefined;
-}
-
-interface OptionChoice {
-  value: string;
-  label: string;
-  description?: string | undefined;
-}
-
-export interface SelectOption extends OptionBase {
-  type: "select";
-  defaultValue?: string | undefined;
-  choices: OptionChoice[];
-}
+type OptionBase = Omit<AgentOptionToggleControl, "type" | "defaultValue">;
+export type ToggleOption = AgentOptionToggleControl;
+export type SelectOption = Omit<AgentOptionSelectControl, "desktopTrigger">;
 
 export type HarnessOption = ToggleOption | SelectOption;
 
@@ -36,7 +20,7 @@ function readString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value : undefined;
 }
 
-function parseChoice(raw: unknown): OptionChoice | null {
+function parseChoice(raw: unknown): AgentOptionChoice | null {
   const choice = readRecord(raw);
   const value = choice?.value;
   if (!choice || typeof value !== "string") return null;

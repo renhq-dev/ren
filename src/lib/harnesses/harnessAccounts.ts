@@ -23,7 +23,7 @@ import { isRecord, readRecord } from "../records";
 
 export type { AlternateAccount };
 
-interface AccountHarnessSpec {
+export interface AccountHarnessSpec {
   parentHarnessId: "claude" | "codex";
   envKey: "CLAUDE_CONFIG_DIR" | "CODEX_HOME";
   defaultDir: string;

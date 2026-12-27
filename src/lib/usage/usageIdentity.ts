@@ -2,6 +2,7 @@ import {
   registeredAlternateAccounts,
   registeredParentHarnessByAccountId,
   resolveAccountTag,
+  type RegisteredAlternateAccount,
 } from "../harnesses/accountRegistry";
 import {
   formatAccountLabel,
@@ -13,12 +14,7 @@ import {
 import { t } from "../i18n/runtime";
 import type { UsageReportEntry } from "./usageReconcile";
 
-export interface UsageAccountRef {
-  id: string;
-  parentHarnessId: string;
-  label: string;
-  enabled?: boolean;
-}
+export type UsageAccountRef = RegisteredAlternateAccount;
 
 interface UsageSectionIdentity {
   harnessLabel: string;

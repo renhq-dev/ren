@@ -1,22 +1,9 @@
-import type { AlternateAccount } from "../daemon/hostRouting";
-import type { UsageReportEntry } from "../daemon/client";
-import type { Harness } from "../harnesses/harnessesAdmin";
+import type { AccountAuthInput, AccountAuthOutcome } from "../harnesses/harnessAccountFlow";
 import { t } from "../i18n/runtime";
 import { formatUsageProblem } from "./usageFormat";
 import { matchAccountUsageReport } from "./usageIdentity";
 
-export type AccountAuthOutcome =
-  | { kind: "signed_in" }
-  | { kind: "not_signed_in" }
-  | { kind: "error"; message: string };
-
-export interface AccountAuthInput {
-  account: Pick<AlternateAccount, "id" | "parentHarnessId">;
-  harnesses: readonly Harness[];
-  usageReports: readonly UsageReportEntry[];
-  parentHarnessByAccountId?: ReadonlyMap<string, string>;
-  refreshError?: string | null;
-}
+export type { AccountAuthInput, AccountAuthOutcome };
 
 export function evaluateAccountAuthStatus(input: AccountAuthInput): AccountAuthOutcome {
   const cleanId = input.account.id.trim().toLowerCase();

@@ -10,11 +10,8 @@ export interface TurnFailure {
   code: string | null;
 }
 
-export interface TimelineErrorCardContent {
+export interface TimelineErrorCardContent extends Omit<TurnFailure, "lead"> {
   title: string;
-  detail: string | null;
-  diagnostic: string | null;
-  code: string | null;
 }
 
 export type TurnFailureKind = "sign_in" | "api_key" | "generic";

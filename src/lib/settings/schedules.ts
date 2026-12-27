@@ -16,26 +16,19 @@ export type StoredSchedule = Awaited<
 
 export type ScheduleCadence = StoredSchedule["cadence"];
 
-export interface ScheduleRun {
-  id: string;
-  state: "running" | "succeeded" | "failed";
-  startedAt: string;
+type StoredRun = StoredSchedule["runs"][number];
+
+export interface ScheduleRun extends Pick<StoredRun, "id" | "startedAt"> {
+  state: StoredRun["status"];
   durationMs: number | null;
   text: string;
-  threadId: string | null;
+  threadId: StoredRun["agentId"];
 }
 
-export interface Schedule {
-  id: string;
+export interface Schedule extends ReturnType<typeof scheduleReadout> {
   revision: string;
   name: string;
   title: string;
-  prompt: string;
-  status: StoredSchedule["status"];
-  cadence: ScheduleCadence;
-  nextRunAt: string | null;
-  expiresAt: string | null;
-  maxRuns: number | null;
   provider: string;
   model: string | undefined;
   thinkingOptionId: string | undefined;
@@ -47,10 +40,7 @@ export interface Schedule {
   locationName: string;
   usesWorktree: boolean;
   archivesThread: boolean;
-  isRunning: boolean;
   lastRunFailed: boolean;
-  runs: ScheduleRun[];
-  hasEarlierRuns: boolean;
 }
 
 export interface TimeContext {
@@ -101,7 +91,7 @@ export function formatScheduleRunSnippet(
   );
 }
 
-function toScheduleRun(run: StoredSchedule["runs"][number]): ScheduleRun {
+function toScheduleRun(run: StoredRun): ScheduleRun {
   const text = (run.status === "failed" ? (run.error ?? run.output) : run.output)?.trim() ?? "";
   let durationMs: number | null = null;
   if (run.endedAt) {

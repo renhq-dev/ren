@@ -23,6 +23,7 @@ import {
   usageApiKeyKey,
   usageBalancePinKey,
   usageWindowPinKey,
+  type ApiKeyTarget,
   type UsageApiKeyContext,
   type UsageApiKeyOptions,
 } from "./usagePrefs";
@@ -55,11 +56,8 @@ type UsagePrefsSidebar = {
   setUsageHidden: (key: string, hidden: boolean) => void;
 };
 
-interface SidebarApiKeyEntry {
-  harness: "antigravity" | "claude";
+interface SidebarApiKeyEntry extends Pick<ApiKeyTarget, "harness" | "brand" | "label"> {
   reportId: string;
-  brand: HarnessBrand;
-  label: string;
 }
 
 interface SidebarApiKeyOptions extends UsageApiKeyContext {

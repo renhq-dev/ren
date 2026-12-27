@@ -27,24 +27,15 @@ export type ModelPick = {
   thinkingOptionId?: string;
 };
 
-export interface ThreadTitles {
-  enabled: boolean;
-  primary: ModelPick | null;
-  fallback: ModelPick | null;
-  rest: ModelPick[];
-  instructions: string;
-}
+export type ThreadTitles = ThreadTitlesDraft & Pick<DaemonConfig["ren"]["threadTitles"], "enabled">;
 
-export interface Visuals {
-  enabled: boolean;
-}
+export type Visuals = DaemonConfig["ren"]["visuals"];
+export type MainCheckoutAutoUpdate = DaemonConfig["ren"]["mainCheckoutAutoUpdate"];
 
-export interface MainCheckoutAutoUpdate {
-  enabled: boolean;
-}
-
-export interface PromptPredictions {
-  enabled: boolean;
+export interface PromptPredictions extends Pick<
+  DaemonConfig["ren"]["promptPredictions"],
+  "enabled"
+> {
   model: ModelPick | null;
 }
 
@@ -71,9 +62,7 @@ interface ModelChoice {
   label: string;
 }
 
-export interface Dictation {
-  enabled: boolean;
-}
+export type Dictation = Pick<NonNullable<DaemonConfig["features"]>["dictation"], "enabled">;
 
 export function readDictation(config: DaemonConfig): Dictation | null {
   const dictation = config.features?.dictation;
@@ -298,11 +287,7 @@ export function diagnosticsFileName(now: Date): string {
   return `ren-diagnostics-${stamp}.txt`;
 }
 
-const toPick = (entry: {
-  provider: string;
-  model?: string | undefined;
-  thinkingOptionId?: string | undefined;
-}): ModelPick => ({
+const toPick = (entry: DaemonConfig["metadataGeneration"]["providers"][number]): ModelPick => ({
   provider: entry.provider,
   ...(entry.model ? { model: entry.model } : {}),
   ...(entry.thinkingOptionId ? { thinkingOptionId: entry.thinkingOptionId } : {}),

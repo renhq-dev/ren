@@ -16,21 +16,18 @@ import {
 } from "../harnesses/models";
 import { i18n, t } from "../i18n/runtime";
 
-interface InstructionsTarget {
+export interface InstructionsTarget {
   scope: InstructionsScope | "thread";
   key: string;
 }
 
-export interface InstructionsRow extends InstructionsTarget {
-  scope: InstructionsScope;
-  label: string;
+export interface InstructionsRow extends InstructionsLayerInfo {
   text: string;
   harnesses: string[];
 }
 
-interface InstructionsLayerInfo {
+interface InstructionsLayerInfo extends InstructionsTarget {
   scope: InstructionsScope;
-  key: string;
   label: string;
 }
 

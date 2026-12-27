@@ -1,3 +1,4 @@
+import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
 import {
   registeredAlternateAccounts,
   registeredParentHarnessByAccountId,
@@ -33,21 +34,19 @@ interface UsageMetaRow {
   hideKey: string | null;
 }
 
-export interface UsageApiKeyContext {
-  accounts?: readonly UsageAccountRef[] | undefined;
-  parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;
-}
+export type UsageApiKeyContext = {
+  [K in keyof ResolvedApiKeyContext]?: ResolvedApiKeyContext[K] | undefined;
+};
 
 export interface UsageApiKeyOptions extends UsageApiKeyContext {
   hasAntigravityKey?: boolean;
   hasClaudeKey?: boolean;
 }
 
-export interface ApiKeyTarget {
-  harness: "antigravity" | "claude";
-  sourceId: string;
-  label: string;
-  brand: HarnessBrand;
+export interface ApiKeyTarget extends Pick<
+  ApiKeyHarnessDescriptor,
+  "harness" | "sourceId" | "label" | "brand"
+> {
   hasLocalReports: boolean;
   reportIds: string[];
 }
@@ -58,7 +57,7 @@ export interface ResolvedApiKeyContext {
 }
 
 export interface ApiKeyHarnessDescriptor {
-  harness: "antigravity" | "claude";
+  harness: ApiKeyHarness;
   sourceId: string;
   label: string;
   brand: HarnessBrand;

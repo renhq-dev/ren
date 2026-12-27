@@ -11,21 +11,20 @@ import {
   getAccountHarnessSpec,
   parseAlternateAccounts,
   parseParentConfigDirs,
+  type AccountHarnessSpec,
   type AccountVerificationState,
   type AlternateAccount,
 } from "./harnessAccounts";
 import type { Harness } from "./harnessesAdmin";
 
-type AccountHarnessSpec = NonNullable<ReturnType<typeof getAccountHarnessSpec>>;
-
 export const SIGNED_IN_LINGER_MS = 4000;
 
-type AccountAuthOutcome =
+export type AccountAuthOutcome =
   | { kind: "signed_in" }
   | { kind: "not_signed_in" }
   | { kind: "error"; message: string };
 
-interface AccountAuthInput {
+export interface AccountAuthInput {
   account: Pick<AlternateAccount, "id" | "parentHarnessId">;
   harnesses: readonly Harness[];
   usageReports: readonly UsageReportEntry[];

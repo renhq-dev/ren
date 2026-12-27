@@ -27,7 +27,7 @@ export function usePageCloseGuard(
   };
 }
 
-interface DirtyGuardInput {
+export interface DirtyGuardInput {
   saving: () => boolean;
   dirty: () => boolean;
   back: () => void;

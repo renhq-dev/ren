@@ -26,6 +26,7 @@ import {
   modelRows,
   previewInstructions,
   type InstructionsRow,
+  type InstructionsTarget,
 } from "../../lib/settings/instructions";
 import {
   useInstructions,
@@ -64,7 +65,9 @@ import styles from "./InstructionsSettings.module.css";
 import { AddRow, SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
 
-type EditTarget = { scope: InstructionsScope | "thread"; key: string; label: string };
+interface EditTarget extends InstructionsTarget {
+  label: string;
+}
 
 type Page = { kind: "list" } | { kind: "add" } | { kind: "edit"; target: EditTarget };
 
@@ -436,7 +439,7 @@ export default function InstructionsSettings(props: InstructionsSettingsProps) {
     return all.find((row) => row.scope === scope && row.key === key) ?? null;
   };
 
-  const editTarget = (scope: InstructionsScope | "thread", key: string): EditTarget | null => {
+  const editTarget = (scope: InstructionsTarget["scope"], key: string): EditTarget | null => {
     if (scope === "thread") return THREAD_TARGET;
     const row = findRow(scope, key);
     return row ? { scope, key, label: row.label } : null;

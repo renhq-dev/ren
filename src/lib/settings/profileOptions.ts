@@ -1,14 +1,13 @@
 import { batch, createEffect, createSignal, onCleanup } from "solid-js";
 import { errorText } from "../errorText";
+import type { AgentOptionChoice, AgentOptionControl } from "@ren/protocol/agent-types";
 import type { RenDaemonClient } from "../daemon/daemon";
 
-export interface ProfileOption {
-  type: "toggle" | "select";
-  key: string;
-  label: string;
-  description?: string | undefined;
-  defaultValue?: boolean | string | undefined;
-  choices?: Array<{ value: string; label: string }> | undefined;
+export interface ProfileOption extends Pick<
+  AgentOptionControl,
+  "type" | "key" | "label" | "description" | "defaultValue"
+> {
+  choices?: Array<Pick<AgentOptionChoice, "value" | "label">> | undefined;
 }
 
 type ControlsClient = { providers: Pick<RenDaemonClient["providers"], "listControls"> };
