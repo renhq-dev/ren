@@ -793,7 +793,6 @@ export function hasPotentialWireMention(text: string): boolean {
 function scanWireMentions(
   wireText: string,
   threads: readonly Pick<RenAgent, "id">[],
-  mode: "draft" | "message",
 ): ScannedWireMatch[] {
   if (!mightHaveLinkMention(wireText)) return [];
   LINK_MENTION_RE.lastIndex = 0;
@@ -804,8 +803,7 @@ function scanWireMentions(
     if (!full || rawLabel === undefined || ref === undefined) continue;
     const label = cleanMentionLabel(rawLabel);
     const resolved = resolveThreadRef(ref, threads);
-    if (!label || (!resolved && !isUuidPrefix(ref) && !(mode === "message" && isFullThreadId(ref))))
-      continue;
+    if (!label || (!resolved && !isUuidPrefix(ref) && !isFullThreadId(ref))) continue;
     matches.push({
       matchStart: match.index,
       matchEnd: match.index + full.length,
@@ -820,7 +818,7 @@ export function hydrateDraftFromWireText(
   wireText: string,
   threads: readonly Pick<RenAgent, "id">[] = [],
 ): { text: string; bindings: DraftMentionBinding[] } {
-  const matches = scanWireMentions(wireText, threads, "draft");
+  const matches = scanWireMentions(wireText, threads);
   if (matches.length === 0) return { text: wireText, bindings: [] };
 
   let text = "";
@@ -857,7 +855,7 @@ export function stripMentionIdsForDisplay(
   wireText: string,
   threads: readonly Pick<RenAgent, "id">[] = [],
 ): string {
-  return formatUserMessageSegmentsText(parseUserMessageMentions(wireText, threads));
+  return hydrateDraftFromWireText(wireText, threads).text;
 }
 
 export function hasPotentialRichUserText(text: string): boolean {
@@ -870,7 +868,7 @@ export function parseUserMessageMentions(
   skills: readonly SkillEntry[] | null = null,
 ): UserMessageSegment[] {
   if (!wireText) return [];
-  const matches = scanWireMentions(wireText, threads, "message");
+  const matches = scanWireMentions(wireText, threads);
   const slashes = findSentSkillTokens(
     wireText,
     skills,

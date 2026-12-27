@@ -230,7 +230,7 @@ describe("wire parsing, hydration & reference stability", () => {
 
   it("keeps qualified IDs intact in drafts and echoed remote messages", () => {
     const wire = `[@Home](thread://srv_mac:${id})`;
-    const { text, bindings } = hydrateDraftFromWireText(wire, [{ id: `srv_mac:${id}` }]);
+    const { text, bindings } = hydrateDraftFromWireText(wire, agents);
     expect(text).toBe("@Home");
     expect(serializeMentionsForWire(text, bindings)).toBe(wire);
     expect(stripMentionIdsForDisplay(wire, agents)).toBe("@Home");

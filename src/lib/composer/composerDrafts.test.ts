@@ -311,6 +311,11 @@ describe("composerDrafts contract", () => {
     });
     t.drafts.restoreMessage(id, { text: wire });
     const restored = t.drafts.snapshot(id);
+    expect(restored.text).toBe("@Home @Mini");
+    expect(restored.mentions.map((mention) => mention.threadId)).toEqual([
+      home,
+      `srv_mini:${peer}`,
+    ]);
     expect(serializeMentionsForWire(restored.text, restored.mentions)).toBe(
       `[@Home](thread://${home}) [@Mini](thread://srv_mini:${peer})`,
     );

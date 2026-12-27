@@ -1632,21 +1632,24 @@ describe("newThreadStore", () => {
     ]);
   });
 
-  it("rehydrates saved host-qualified remote mentions once daemon threads arrive", () => {
+  it("hydrates full remote IDs immediately and resolves short IDs when threads arrive", () => {
     const remoteId = toHostKey("srv_gpu", "11111111-1111-4000-8000-000000000001");
+    const shortId = toHostKey("srv_gpu", "a2");
     saveNewThreadDraft({
       ...createEmptyNewThreadDraft(),
-      text: `ask [@Alpha](thread://${remoteId})`,
+      text: `ask [@Alpha](thread://${remoteId}) [@Beta](thread://${shortId})`,
     });
     ctx.dispose();
     ctx = setup({ initialAgents: [] });
     ctx.store.openDraft();
-    expect(ctx.store.composerDraft()!.mentions).toEqual([]);
+    const alpha = { start: 4, end: 10, label: "Alpha", threadId: remoteId };
+    expect(ctx.store.composerDraft()!.mentions).toEqual([alpha]);
 
-    ctx.setAgents([agent(remoteId, { title: "Alpha" })]);
-    expect(ctx.store.composerDraft()!.text).toBe("ask @Alpha");
+    ctx.setAgents([agent(shortId, { title: "Beta" })]);
+    expect(ctx.store.composerDraft()!.text).toBe("ask @Alpha @Beta");
     expect(ctx.store.composerDraft()!.mentions).toEqual([
-      { start: 4, end: 10, label: "Alpha", threadId: remoteId },
+      alpha,
+      { start: 11, end: 16, label: "Beta", threadId: shortId },
     ]);
   });
 
