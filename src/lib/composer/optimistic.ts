@@ -122,6 +122,34 @@ function readPromoteReceipt(
   return { accepted: false, error: queueNotFoundError() };
 }
 
+export function optimisticUserItem({
+  id,
+  text,
+  timestamp = new Date().toISOString(),
+  images,
+  files,
+  forkOrigin,
+}: {
+  id: string;
+  text: string;
+  timestamp?: string;
+  images: TimelineItem["images"];
+  files: TimelineItem["files"];
+  forkOrigin?: TimelineItem["forkOrigin"];
+}): TimelineItem {
+  return {
+    key: `user:${id}`,
+    type: "user_message",
+    messageId: id,
+    clientMessageId: id,
+    timestamp,
+    text,
+    ...(images?.length ? { images } : {}),
+    ...(files ? { files } : {}),
+    ...(forkOrigin ? { forkOrigin } : {}),
+  };
+}
+
 function promotedTimelineItem(
   item: RenAgentQueueItem,
   previews: readonly UserImageRef[] | undefined,
@@ -131,17 +159,12 @@ function promotedTimelineItem(
     uploaded.length > 0
       ? uploaded.map((image) => previews?.find((local) => local.id === image.id) ?? image)
       : previews && [...previews];
-  const files = parseUserFiles(item.attachments);
-  return {
-    key: `user:${item.id}`,
-    type: "user_message",
-    messageId: item.id,
-    clientMessageId: item.id,
-    timestamp: new Date().toISOString(),
+  return optimisticUserItem({
+    id: item.id,
     text: item.text,
-    ...(images ? { images } : {}),
-    ...(files ? { files } : {}),
-  };
+    images,
+    files: parseUserFiles(item.attachments),
+  });
 }
 
 export function createOptimisticStore(): OptimisticStore {

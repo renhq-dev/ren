@@ -8,7 +8,7 @@ import { hasPendingUploads } from "./fileAttachments";
 import { imagePreviewRefs, messageSendOptions } from "./images";
 import { serializeMentionsForWire } from "./mentions";
 import type { HarnessSelection } from "../harnesses/models";
-import type { OptimisticStore } from "./optimistic";
+import { optimisticUserItem, type OptimisticStore } from "./optimistic";
 import {
   isAgentProviderSwitchError,
   isDaemonConnectionError,
@@ -111,20 +111,15 @@ export function createComposerDelivery(ops: DeliveryOps) {
     };
 
     if (mode === "send") {
-      const files = parseUserFiles(attachedFiles);
       ops.optimistic.startSend({
         id: messageId,
         threadId: targetId,
-        item: {
-          key: `user:${messageId}`,
-          type: "user_message",
-          messageId,
-          clientMessageId: messageId,
-          timestamp: new Date().toISOString(),
+        item: optimisticUserItem({
+          id: messageId,
           text,
-          ...(combinedPreviewImages.length > 0 ? { images: combinedPreviewImages } : {}),
-          ...(files ? { files } : {}),
-        },
+          images: combinedPreviewImages,
+          files: parseUserFiles(attachedFiles),
+        }),
         startWorking: !running,
       });
     } else {

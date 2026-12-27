@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { imageAttachment, pdfUpload } from "../../test/attachments.fixtures";
 import { createComposerDelivery, deliveryPlan, type DeliveryRequest } from "./composerDelivery";
 import { EMPTY_DRAFT, type ThreadDraft } from "./composerDrafts";
-import { collectConfirmedMessageIds } from "../timeline/timelineReconcile";
+import { collectConfirmedMessageIds, mergeOptimisticItems } from "../timeline/timelineReconcile";
 import type { HarnessSelection } from "../harnesses/models";
 import type { PromptRequest } from "./prompts";
 import type { TransferPlan } from "./pendingHarnessSwitch";
@@ -121,6 +121,38 @@ function setup() {
 }
 
 describe("composerDelivery contract", () => {
+  it("combines previews and replaces the sent item with its acknowledged row", async () => {
+    const t = setup();
+    const image = imageAttachment();
+    const upload = { ...image.uploaded!, id: "upload_2", path: "/uploads/second.png" };
+    const draft = {
+      ...EMPTY_DRAFT,
+      text: "look",
+      images: [image],
+      attachments: [upload, pdfUpload()],
+    };
+    const send = t.delivery.deliver(t.request({ draft }));
+    const { id, item } = t.ops.optimistic.startSend.mock.calls[0]![0];
+    must(t.sends[0]).resolve({ messageId: "server" });
+    await send;
+    expect(t.ops.optimistic.ackSend).toHaveBeenCalledWith("a", id);
+    expect(item).toMatchObject({
+      type: "user_message",
+      key: `user:${id}`,
+      messageId: id,
+      clientMessageId: id,
+      images: [{ path: image.previewUrl }, { path: upload.path }],
+      files: [{ fileName: "spec.pdf" }],
+    });
+    const echo = {
+      type: "user_message",
+      key: "user:server",
+      messageId: "server",
+      clientMessageId: id,
+    };
+    expect(mergeOptimisticItems([echo], [{ id, item }])).toEqual([echo]);
+  });
+
   it("rebases remote sends and queued switches without changing the displayed or rejected draft", async () => {
     const t = setup();
     const threadId = "srv_mini:thread";

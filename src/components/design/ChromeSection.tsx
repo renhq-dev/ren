@@ -1186,7 +1186,6 @@ function RightSidebarSpecimen() {
   });
   const activity = {
     subagents: () => SPECIMEN_SUBAGENTS,
-    subagentHostLabel: () => null,
     subscriptions: () => SPECIMEN_SUBSCRIPTIONS,
     harnessSubagents: () => SPECIMEN_HARNESS_SUBAGENTS,
     runningHarnessSubagents: () =>

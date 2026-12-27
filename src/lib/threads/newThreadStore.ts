@@ -14,7 +14,7 @@ import {
   serializeMentionsForWire,
   type DraftMentionBinding,
 } from "../composer/mentions";
-import type { OptimisticStore } from "../composer/optimistic";
+import { optimisticUserItem, type OptimisticStore } from "../composer/optimistic";
 import { isForkTranscript, type QueueAttachment } from "../composer/queue";
 import type { DraftContent } from "../composer/composerDrafts";
 import type { DaemonStore } from "../daemon/daemon";
@@ -170,53 +170,18 @@ function isSafePendingAgentId(id: string): boolean {
   return isSafeRecordKey(id) && isSafeRecordKey(rawIdFromKey(id));
 }
 
-function sanitizeProviderOptions(
-  options: Record<string, unknown> | null,
-): Record<string, unknown> | null {
-  if (!options) return null;
-  const root: Record<string, unknown> = {};
-  const stack: Array<{
-    source: Record<string, unknown> | unknown[];
-    target: Record<string, unknown> | unknown[];
-  }> = [{ source: options, target: root }];
-  while (stack.length > 0) {
-    const frame = stack.pop();
-    if (!frame) continue;
-    const { source, target } = frame;
-    if (Array.isArray(source) && Array.isArray(target)) {
-      for (const item of source) {
-        if (item === null || typeof item !== "object") {
-          target.push(item);
-        } else if (Array.isArray(item)) {
-          const child: unknown[] = [];
-          target.push(child);
-          stack.push({ source: item, target: child });
-        } else {
-          const child: Record<string, unknown> = {};
-          target.push(child);
-          stack.push({ source: item as Record<string, unknown>, target: child });
-        }
-      }
-      continue;
-    }
-    if (!Array.isArray(source) && !Array.isArray(target)) {
-      for (const [key, entry] of Object.entries(source)) {
-        if (FORBIDDEN_RECORD_KEYS.has(key)) continue;
-        if (entry === null || typeof entry !== "object") {
-          target[key] = entry;
-        } else if (Array.isArray(entry)) {
-          const child: unknown[] = [];
-          target[key] = child;
-          stack.push({ source: entry, target: child });
-        } else {
-          const child: Record<string, unknown> = {};
-          target[key] = child;
-          stack.push({ source: entry as Record<string, unknown>, target: child });
-        }
-      }
+function sanitizeStoredOptions(options: Record<string, unknown> | null): void {
+  if (!options) return;
+  const stack: object[] = [options];
+  while (stack.length) {
+    const current = stack.pop();
+    if (!current) break;
+    const entries: [string, unknown][] = Object.entries(current);
+    for (const [key, value] of entries) {
+      if (FORBIDDEN_RECORD_KEYS.has(key)) Reflect.deleteProperty(current, key);
+      else if (value !== null && typeof value === "object") stack.push(value);
     }
   }
-  return root;
 }
 
 function destinationWasTruncated(
@@ -245,9 +210,7 @@ function destinationWasTruncated(
   );
 }
 
-function sameLocationIdentity(a: NewThreadLocation | null, b: NewThreadLocation | null): boolean {
-  if (a === null || b === null) return a === b;
-  if (a.kind !== b.kind) return false;
+function sameLocationIdentity(a: NewThreadLocation, b: NewThreadLocation): boolean {
   if (a.kind === "workspace" && b.kind === "workspace") {
     return a.workspaceId === b.workspaceId && (a.projectId ?? null) === (b.projectId ?? null);
   }
@@ -264,13 +227,6 @@ function sameLocationIdentity(a: NewThreadLocation | null, b: NewThreadLocation 
   return false;
 }
 
-export interface PendingSubmissionReuseTarget {
-  hostId?: string | null;
-  destination?: NewThreadLocation | null;
-  cwd?: string | null;
-  provider?: string | null;
-}
-
 export function loadNewThreadDraft(
   storage: Pick<Storage, "getItem"> | null = browserStorage(),
 ): NewThreadDraft {
@@ -282,12 +238,12 @@ export function loadNewThreadDraft(
     const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed)) return empty;
     const draft = parseNewThreadDraftRecord(parsed);
+    sanitizeStoredOptions(draft.providerOptions);
     const dropPending =
       (draft.pendingAgentId !== null && !isSafePendingAgentId(draft.pendingAgentId)) ||
       destinationWasTruncated(parsed.destination, draft.destination);
     return {
       ...draft,
-      providerOptions: sanitizeProviderOptions(draft.providerOptions),
       ...(dropPending ? { pendingAgentId: null, pendingClientMessageId: null } : {}),
     };
   } catch {
@@ -296,54 +252,20 @@ export function loadNewThreadDraft(
 }
 
 export function canReusePendingSubmissionIds(
-  draft: Pick<NewThreadDraft, "pendingAgentId" | "pendingHadImages" | "pendingHadAttachments"> &
-    Partial<Pick<NewThreadDraft, "hostId" | "destination" | "provider">>,
-  imageCount = 0,
-  target?: PendingSubmissionReuseTarget,
+  draft: NewThreadDraft,
+  imageCount: number,
+  target: { hostId: string | null; destination: NewThreadLocation; provider: string },
 ): boolean {
   if (!draft.pendingAgentId || !isSafePendingAgentId(draft.pendingAgentId)) return false;
   if (draft.pendingHadAttachments || (draft.pendingHadImages && imageCount <= 0)) return false;
-
-  const pendingHost: string | null = hostIdFromKey(draft.pendingAgentId);
-  const hasDraftHostContext = draft.hostId !== undefined || draft.destination !== undefined;
-  let effectiveDraftHost: string | null = pendingHost;
-  if (hasDraftHostContext) {
-    const draftHost = draft.hostId ?? null;
-    const destHost = locationHostId(draft.destination);
-    if (draft.destination) {
-      if (draftHost !== null && draftHost !== destHost) return false;
-      effectiveDraftHost = destHost;
-    } else {
-      effectiveDraftHost = draftHost;
-    }
-    if (pendingHost !== effectiveDraftHost) return false;
-  }
-
-  if (target) {
-    if (target.hostId !== undefined) {
-      const targetHost = target.hostId ?? null;
-      if (targetHost !== pendingHost || targetHost !== effectiveDraftHost) return false;
-    }
-    if (
-      target.destination !== undefined &&
-      !sameLocationIdentity(draft.destination ?? null, target.destination ?? null)
-    ) {
-      return false;
-    }
-    if (target.cwd !== undefined) {
-      if (
-        draft.destination?.kind !== "directory" ||
-        draft.destination.directoryPath !== target.cwd
-      ) {
-        return false;
-      }
-    }
-    if (target.provider !== undefined && (draft.provider ?? null) !== (target.provider ?? null)) {
-      return false;
-    }
-  }
-
-  return true;
+  return (
+    draft.destination !== null &&
+    hostIdFromKey(draft.pendingAgentId) === target.hostId &&
+    (draft.hostId === null || draft.hostId === target.hostId) &&
+    locationHostId(draft.destination) === target.hostId &&
+    sameLocationIdentity(draft.destination, target.destination) &&
+    draft.provider === target.provider
+  );
 }
 
 export function hasCreatedPendingThread(
@@ -407,6 +329,8 @@ interface NewThreadStoreOptions {
     | "setSelectedId"
     | "getClient"
     | "getClientForHost"
+    | "primaryHostId"
+    | "remoteHostId"
   > &
     HostScopeDaemon & {
       buildForkContext?: DaemonStore["buildForkContext"];
@@ -438,9 +362,7 @@ export type NewThreadStore = ReturnType<typeof createNewThreadStore>;
 
 export function createNewThreadStore(options: NewThreadStoreOptions) {
   const { daemon, sidebar, optimistic } = options;
-  const primaryHostId = () => daemon.hostPool.primaryHost()?.serverId ?? null;
-  const remoteHostId = (hostId: string | null) =>
-    hostId && hostId !== primaryHostId() ? hostId : null;
+  const { primaryHostId, remoteHostId } = daemon;
   const hydrateContent = (wireText: string): DraftContent => {
     const hydrated = hydrateDraftFromWireText(wireText, untrack(daemon.threads));
     return { text: hydrated.text, mentions: hydrated.bindings };
@@ -570,7 +492,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   const activeHostId = createMemo(() => {
     const cur = draft();
     if (cur.destination) return remoteHostId(locationHostId(cur.destination));
-    if (cur.hasExplicitHost || cur.hostId) return remoteHostId(cur.hostId ?? null);
+    if (cur.hasExplicitHost || cur.hostId) return remoteHostId(cur.hostId);
     return defaultProject()?.hostId ?? null;
   });
   const newThreadHostId = createMemo<string | null>(() => (draftShown() ? activeHostId() : null));
@@ -606,9 +528,9 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     },
     () => [sessionId(), activeHostId() ?? ""].join("\0"),
   );
+  const destination = createMemo(() => draft().destination);
   const draftLocation = createMemo<NewThreadLocation | null>(() => {
-    const destination = draft().destination;
-    if (destination) return destination;
+    if (destination()) return destination();
     const pin = defaultProject();
     return resolveDefaultLocation(catalog(), {
       ...(pin && pin.hostId === activeHostId() && { defaultProjectId: pin.rawId }),
@@ -633,10 +555,11 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     const hostId = activeHostId();
     return !hostId || daemon.getClientForHost(hostId) !== null;
   });
+  const createdWorkspaceId = createMemo(() => draft().createdWorkspaceId);
   const locationValid = createMemo(() => {
     const location = draftLocation();
     if (isLocationValid(location, catalog())) return true;
-    if (location?.kind === "workspace" && location.workspaceId === draft().createdWorkspaceId) {
+    if (location?.kind === "workspace" && location.workspaceId === createdWorkspaceId()) {
       return true;
     }
     return (
@@ -653,16 +576,19 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   const locationCwd = (location: NewThreadLocation | null) =>
     (location && resolvePendingLocation(location, catalog()).rootPath) || ".";
 
+  const harnessOrigin = createMemo(() => draft().harnessOrigin);
+  const pendingAgentId = createMemo(() => draft().pendingAgentId);
+  const provider = createMemo(() => draft().provider);
   const autoChoice = createMemo<{
     scopeKey: string;
     settled: boolean;
     choice: Partial<NewThreadDraft>;
   } | null>((prev) => {
-    const cur = draft();
+    const origin = harnessOrigin();
     if (
-      cur.harnessOrigin === "manual" ||
-      cur.pendingAgentId ||
-      cur.createdWorkspaceId ||
+      origin === "manual" ||
+      pendingAgentId() ||
+      createdWorkspaceId() ||
       forkSourceTitle() ||
       (activeHostId() && !draftShown())
     ) {
@@ -709,15 +635,16 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
         Boolean(projectSeed.provider);
       return { scopeKey, settled, choice: projectSeed };
     }
+    const currentProvider = provider();
     if (
-      (cur.provider || cur.harnessOrigin === "global") &&
-      cur.harnessOrigin !== "project" &&
+      (currentProvider || origin === "global") &&
+      origin !== "project" &&
       !(
         hasProjectDef &&
         harnessesSettled() &&
         entries.length > 0 &&
-        cur.provider !== null &&
-        !entries.some((e) => e.provider === cur.provider)
+        currentProvider !== null &&
+        !entries.some((e) => e.provider === currentProvider)
       )
     ) {
       return null;
@@ -746,17 +673,11 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   });
 
   const targetIssue = createMemo(() => {
-    const cur = draft();
     const auto = autoChoice();
-    const issueProvider = cur.provider
-      ? auto
-        ? (auto.choice.provider ?? null)
-        : cur.provider
-      : auto?.settled
-        ? (auto.choice.provider ?? null)
-        : null;
+    const issueProvider =
+      auto && (provider() || auto.settled) ? (auto.choice.provider ?? null) : provider();
     return draftTargetIssue({
-      location: cur.destination,
+      location: destination(),
       locationValid: locationValid(),
       locationsSettled: options.locationsSettled?.() ?? true,
       provider: issueProvider,
@@ -1155,47 +1076,47 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     if (patch) editChoice(patch);
   };
 
-  const submit = async (): Promise<void> => {
-    if (daemon.connState() !== "connected" || !draftHostOnline()) return;
+  const submission = createMemo(() => {
+    if (!draftHostOnline() || !hasContent() || hasPendingUploads(files()) || forkPending()) {
+      return null;
+    }
+    const issue = targetIssue();
+    if (issue) return issue.message;
+    const entry = harnessEntry();
+    const model = activeModel();
+    if (!entry || !model) {
+      const harness = shownDraft().provider;
+      const translator = i18n();
+      return harness
+        ? translator.t("threads.draft.harnessModelsLoading", {
+            harness: formatHarnessLabel(harness),
+          })
+        : translator.t("threads.draft.modelsLoading");
+    }
+    const chosen = draftLocation();
+    if (!chosen || !locationValid()) {
+      return i18n().t("threads.draft.selectedLocationUnavailable");
+    }
+    return { entry, model, chosen };
+  });
 
+  const submit = async (): Promise<void> => {
+    const ready = submission();
+    if (!ready) return;
+    if (typeof ready === "string") {
+      setError(ready);
+      return;
+    }
+    const { entry, model, chosen } = ready;
+    const chosenOptions = worktreeOptions();
     const currentShown = shownDraft();
     const submitted = {
       ...currentShown,
       providerOptions: verifiedOptions(currentShown),
       carriesOptions: false,
     };
-    const currentFiles = files();
-    const { images: attached, attachments } = currentFiles;
+    const { images: attached, attachments } = files();
     const text = submitted.text.trim();
-    if (hasPendingUploads(currentFiles) || forkPending()) return;
-    if (!text && attached.length === 0 && attachments.length === 0) return;
-
-    const entry = harnessEntry();
-    const model = activeModel();
-    const issue = targetIssue();
-    if (issue) {
-      setError(issue.message);
-      return;
-    }
-    if (!entry || !model) {
-      const translator = i18n();
-      setError(
-        submitted.provider
-          ? translator.t("threads.draft.harnessModelsLoading", {
-              harness: formatHarnessLabel(submitted.provider),
-            })
-          : translator.t("threads.draft.modelsLoading"),
-      );
-      return;
-    }
-
-    const chosen = draftLocation();
-    const chosenOptions = worktreeOptions();
-    if (!chosen || !locationValid()) {
-      setError(i18n().t("threads.draft.selectedLocationUnavailable"));
-      return;
-    }
-
     const harnessId = entry.provider;
     const pref = {
       modelId: model.id,
@@ -1233,22 +1154,16 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       ),
       details: resolveDraftDetails(chosen, currentCatalog, chosenOptions),
     };
-    const optimisticImages = imagePreviewRefs(attached);
-    const optimisticFiles = parseUserFiles(attachments);
-    const optimisticForkOrigin = parseForkOrigin(attachments);
     const optimisticMessage = {
       id: clientMessageId,
-      item: {
-        key: `user:${clientMessageId}`,
-        type: "user_message" as const,
-        messageId: clientMessageId,
-        clientMessageId,
+      item: optimisticUserItem({
+        id: clientMessageId,
         timestamp: createdAt,
         text,
-        ...(optimisticImages ? { images: optimisticImages } : {}),
-        ...(optimisticFiles ? { files: optimisticFiles } : {}),
-        ...(optimisticForkOrigin ? { forkOrigin: optimisticForkOrigin } : {}),
-      },
+        images: imagePreviewRefs(attached),
+        files: parseUserFiles(attachments),
+        forkOrigin: parseForkOrigin(attachments),
+      }),
       startWorking: true,
     };
 
@@ -1428,14 +1343,8 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       return needsLocation();
     },
     get canSubmit() {
-      return (
-        draftHostOnline() &&
-        locationValid() &&
-        Boolean(harnessEntry() && activeModel()) &&
-        hasContent() &&
-        !hasPendingUploads(files()) &&
-        !forkPending()
-      );
+      const ready = submission();
+      return ready !== null && typeof ready !== "string";
     },
     get provider() {
       return shownDraft().provider ?? harnessEntry()?.provider ?? null;

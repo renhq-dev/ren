@@ -1048,6 +1048,10 @@ describe("createDaemonStore", () => {
     expect(mockState.threadRpcs.updateAgent).not.toHaveBeenCalled();
     expect(store.getClientForHost("srv_mac")).toBe(store.getClientForHost(null));
     expect(store.getClientForThread("srv_mac:a1")).toBe(store.getClient());
+    await store.renameThread("srv_mac:a1", "Primary");
+    expect(mockState.threadRpcs.updateAgent).toHaveBeenCalledWith("a1", { name: "Primary" });
+    store.patchLocalThread("srv_off:a1", { title: "Wrong host" });
+    expect(store.primaryThreads()[0]?.title).toBe("Primary");
     store.dispose();
   });
 
@@ -1212,6 +1216,10 @@ describe("createDaemonStore", () => {
       push(makeThread("a1", { title: "Pushed" }));
       pushLocation(makeLocation("ws-1", { name: "pushed" }));
       expect([thread(key("a1"))?.title, location(key("ws-1"))?.name]).toEqual(["Pushed", "pushed"]);
+      const client = store.getClientForThread(key("a1"));
+      expect(client).not.toBeNull();
+      expect(store.getClientForThread(key("a2"))).toBe(client);
+      expect(client === store.getClient()).toBe(!serverId);
       await store.renameThread(key("a1"), "Renamed");
       expect(lastCall(mockState.threadRpcs.updateAgent)).toEqual([url, "a1", { name: "Renamed" }]);
       expect(thread(key("a1"))?.title).toBe("Renamed");

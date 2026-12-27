@@ -5,7 +5,9 @@ import type { LocationDiffStore } from "../git/locationDiff";
 import type { DraftDetails } from "../locations/newThreadSidebar";
 import { createRightSidebarState } from "./stageDetails";
 import { createStageSwitch, STAGE_SETTLE_MS } from "../timeline/stageSwitch";
-import type { ThreadActivityStore, ThreadRelations } from "./threadActivity";
+import type { SidebarNode } from "../sidebar/sidebar";
+import type { HarnessSubagentInfo } from "../daemon/daemon";
+import { createThreadRelations, type ThreadActivityStore } from "./threadActivity";
 
 let dispose = () => {};
 beforeEach(() => vi.useFakeTimers());
@@ -63,6 +65,18 @@ function scene() {
       reachable: () => true,
       settled: () => rightSidebarState.settled(),
     });
+    const child = { thread: { id: "srv_gpu:child" }, children: [] } as unknown as SidebarNode;
+    const nodes = new Map(
+      ["a", "b", "srv_gpu:c"].map((id) => [
+        id,
+        {
+          thread: { id, subscribedTo: [] },
+          children: id === "a" ? [child] : [],
+        } as unknown as SidebarNode,
+      ]),
+    );
+    nodes.set(child.thread.id, child);
+    const presentedId = () => stage.presented().threadId;
     const rightSidebarState = createRightSidebarState({
       stage,
       thread: target,
@@ -83,9 +97,19 @@ function scene() {
         stopWork,
         clearStopError: () => {},
       } as unknown as ThreadActivityStore,
-      relations: {
-        subagentHostLabel: () => `host-${stage.presented().threadId}`,
-      } as unknown as ThreadRelations,
+      relations: createThreadRelations({
+        threadId: presentedId,
+        node: () => nodes.get(presentedId() ?? "") ?? null,
+        findNode: (id) => nodes.get(id),
+        primaryHostId: () => "srv_mac",
+        harnessSubagents: () => [],
+        tree: {
+          nodeById: () => nodes,
+          hostLabelFor: (id) => (id === "srv_gpu" ? "GPU Box" : null),
+          harnessForThread: (id) =>
+            id === child.thread.id ? [{ id: "job", status: "running" } as HarnessSubagentInfo] : [],
+        },
+      }),
       instructions: {
         status: () => "ready",
         file: () => null,
@@ -106,7 +130,7 @@ function scene() {
       rightSidebar.draft()?.projectLabel,
       rightSidebar.draftTarget()?.model,
       rightSidebar.activity.bgItems()[0]?.id,
-      rightSidebar.activity.subagentHostLabel("x"),
+      rightSidebar.activity.subagentTree?.().rootId,
       rightSidebar.host(),
     ];
     const land = () => {
@@ -135,22 +159,27 @@ describe("createRightSidebarState", () => {
     s.go("b", { known: false });
     expect(s.loadApplied.mock.lastCall).toEqual(["b"]);
     s.land();
-    expect(s.shownIds()).toEqual(["a", "draft-a", "model-a", "loop-a", "host-a", null]);
+    expect(s.shownIds()).toEqual(["a", "draft-a", "model-a", "loop-a", "a", null]);
+    expect(s.rightSidebarState.rightSidebar.activity.subagentTree?.().activeEntries).toMatchObject([
+      { key: "thread:a" },
+      { key: "thread:srv_gpu:child", quiet: true, hostLabel: "GPU Box" },
+      { key: "harness:srv_gpu:child:job", depth: 2 },
+    ]);
     s.setBgKnown(true);
     expect([s.rightSidebarState.settled(), s.stage.presented().threadId]).toEqual([false, "a"]);
     s.setApplied({ a: null, b: null });
-    expect(s.shownIds()).toEqual(["b", "draft-b", "model-b", "loop-b", "host-b", null]);
+    expect(s.shownIds()).toEqual(["b", "draft-b", "model-b", "loop-b", "b", null]);
 
     s.go("srv_gpu:c", { known: false, host: "GPU Box" });
     s.land();
-    expect(s.shownIds()).toEqual(["b", "draft-b", "model-b", "loop-b", "host-b", null]);
+    expect(s.shownIds()).toEqual(["b", "draft-b", "model-b", "loop-b", "b", null]);
     vi.advanceTimersByTime(STAGE_SETTLE_MS);
     expect(s.shownIds()).toEqual([
       "srv_gpu:c",
       "draft-srv_gpu:c",
       "model-srv_gpu:c",
       undefined,
-      "host-srv_gpu:c",
+      "srv_gpu:c",
       "GPU Box",
     ]);
     expect(s.loadApplied).not.toHaveBeenCalledWith("srv_gpu:c");

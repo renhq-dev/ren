@@ -10,7 +10,6 @@ import {
 import type { RenAgentBackgroundWorkItem } from "@ren/client";
 import { resolveWaitingPeers, selectRunningHarnessSubagents, type WaitingPeer } from "./activeWork";
 import { errorText } from "../errorText";
-import { crossHostLabel } from "../daemon/hostRef";
 import type { HarnessSubagentInfo, RenDaemonClient } from "../daemon/daemon";
 import { sortHarnessSubagents } from "./harnessSubagents";
 import { sortSubagents, type SidebarNode } from "../sidebar/sidebar";
@@ -19,7 +18,6 @@ import { buildSubagentTree, type SubagentTreeModel } from "./subagentTree";
 
 export interface ThreadRelations {
   subagents: Accessor<SidebarNode[]>;
-  subagentHostLabel: (threadId: string) => string | null;
   subagentTree?: Accessor<SubagentTreeModel>;
   waitingPeers: Accessor<WaitingPeer[]>;
   subscriptions: Accessor<SubscriptionRows>;
@@ -39,18 +37,18 @@ export interface ThreadActivityStore extends ThreadRelations {
 interface ThreadRelationsOptions {
   threadId: Accessor<string | null>;
   node: Accessor<SidebarNode | null>;
-  nodeById?: Accessor<ReadonlyMap<string, SidebarNode>>;
   findNode: (threadId: string) => SidebarNode | undefined;
   primaryHostId: Accessor<string | null>;
-  hostLabelFor: (hostId: string | null) => string | null;
   harnessSubagents: Accessor<readonly HarnessSubagentInfo[]>;
-  harnessSubagentsFor?: (threadId: string) => readonly HarnessSubagentInfo[];
+  tree?: {
+    nodeById: Accessor<ReadonlyMap<string, SidebarNode>>;
+    harnessForThread: (threadId: string) => readonly HarnessSubagentInfo[];
+    hostLabelFor: (hostId: string | null) => string | null;
+  };
 }
 
 export function createThreadRelations(options: ThreadRelationsOptions): ThreadRelations {
   const subagents = createMemo(() => sortSubagents(options.node()?.children ?? []));
-  const subagentHostLabel = (threadId: string) =>
-    crossHostLabel(threadId, options.threadId(), options.hostLabelFor);
   const waitingPeers = createMemo(() =>
     resolveWaitingPeers(options.node(), options.findNode, options.primaryHostId()),
   );
@@ -61,50 +59,25 @@ export function createThreadRelations(options: ThreadRelationsOptions): ThreadRe
   const runningHarnessSubagents = createMemo(() =>
     selectRunningHarnessSubagents(harnessSubagents()),
   );
-  let subagentTree: Accessor<SubagentTreeModel> | undefined;
-  if (options.nodeById || options.harnessSubagentsFor) {
-    let fallbackNodeMap: Accessor<ReadonlyMap<string, SidebarNode>> | undefined;
-    if (!options.nodeById) {
-      const builtMap = createMemo(() => {
-        const map = new Map<string, SidebarNode>();
-        const current = options.node();
-        const visit = (n: SidebarNode) => {
-          map.set(n.thread.id, n);
-          for (const child of n.children) visit(child);
-        };
-        if (current) visit(current);
-        return map;
-      });
-      fallbackNodeMap = builtMap;
-    }
-    const tree = createMemo(() => {
-      const id = options.threadId();
-      const nodes = options.nodeById
-        ? options.nodeById()
-        : (fallbackNodeMap?.() ?? new Map<string, SidebarNode>());
-      const currentHarness = harnessSubagents();
-      const harnessFor =
-        options.harnessSubagentsFor ??
-        ((targetId: string) => (targetId === id ? currentHarness : []));
-      return buildSubagentTree({
-        nodeById: nodes,
-        threadId: id,
-        quietSubagentIds: subscriptions().quietSubagentIds,
-        harnessForThread: harnessFor,
-        hostLabelFor: options.hostLabelFor,
-      });
-    });
-    subagentTree = tree;
-  }
-  return {
+  const relations = {
     subagents,
-    subagentHostLabel,
-    ...(subagentTree ? { subagentTree } : {}),
     waitingPeers,
     subscriptions,
     harnessSubagents,
     runningHarnessSubagents,
   };
+  const { tree } = options;
+  if (!tree) return relations;
+  const subagentTree = createMemo(() =>
+    buildSubagentTree({
+      nodeById: tree.nodeById(),
+      threadId: options.threadId(),
+      quietSubagentIds: subscriptions().quietSubagentIds,
+      harnessForThread: tree.harnessForThread,
+      hostLabelFor: tree.hostLabelFor,
+    }),
+  );
+  return { ...relations, subagentTree };
 }
 
 export function createThreadActivityStore(

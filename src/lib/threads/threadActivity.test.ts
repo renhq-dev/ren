@@ -35,7 +35,6 @@ it("follows one thread's background work and shows its last known items at once 
       node: () => null,
       findNode: () => undefined,
       primaryHostId: () => null,
-      hostLabelFor: () => null,
       harnessSubagents: () => [],
     });
     return { store, setThreadId, dispose: d };
@@ -77,7 +76,6 @@ it("follows one thread's background work and shows its last known items at once 
       node: () => null,
       findNode: () => undefined,
       primaryHostId: () => null,
-      hostLabelFor: () => null,
       harnessSubagents: () => [],
     });
     return { nextStore, dispose: d };
@@ -128,7 +126,6 @@ it("clears stale cached background work on return when the node reports none wit
       node: () => nodes()[threadId()] ?? null,
       findNode: () => undefined,
       primaryHostId: () => null,
-      hostLabelFor: () => null,
       harnessSubagents: () => [],
     });
     return { store, setThreadId, setNodes, dispose: d };

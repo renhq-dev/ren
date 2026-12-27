@@ -328,7 +328,6 @@ export default function App() {
     node: () => navigation.selectedNode(),
     findNode: (threadId) => navigation.sidebarNodeMap().get(threadId),
     primaryHostId,
-    hostLabelFor: daemon.hostPool.hostLabelFor,
     harnessSubagents: () => harnessSubagents.forThread(activityThreadId()),
   });
   const locationGit = createLocationGitStore({
@@ -344,12 +343,14 @@ export default function App() {
   const presentedRelations = createThreadRelations({
     threadId: presentedId,
     node: presentedNode,
-    nodeById: navigation.sidebarNodeMap,
     findNode: (threadId) => navigation.sidebarNodeMap().get(threadId),
     primaryHostId,
-    hostLabelFor: daemon.hostPool.hostLabelFor,
     harnessSubagents: () => harnessSubagents.forThread(presentedId()),
-    harnessSubagentsFor: harnessSubagents.forThread,
+    tree: {
+      nodeById: navigation.sidebarNodeMap,
+      harnessForThread: harnessSubagents.forThread,
+      hostLabelFor: daemon.hostPool.hostLabelFor,
+    },
   });
   const instructions = createInstructionsStore({
     api: createInstructionsApi(() => daemon.getClientForHost(null)?.admin ?? null),

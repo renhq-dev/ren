@@ -110,25 +110,28 @@ export function fakeDaemon(overrides: Partial<DaemonStore> = {}) {
     epochForHost: () => 1,
     ...overrides,
   } satisfies Partial<DaemonStore>;
-  const { getClientForHost, getClientForThread, getHostContext } = createHostRouting({
-    hostPool: base.hostPool,
-    connection: () => {
-      const client = base.getClient();
-      return client ? { primaryClient: client, client } : null;
-    },
-    connected: () => base.connState() === "connected",
-    primaryContext: () => ({
-      projects: base.projects(),
-      locations: base.locations(),
-      profiles: base.profiles,
-      alternateAccounts: base.alternateAccounts(),
-    }),
-  });
+  const { primaryHostId, remoteHostId, getClientForHost, getClientForThread, getHostContext } =
+    createHostRouting({
+      hostPool: base.hostPool,
+      connection: () => {
+        const client = base.getClient();
+        return client ? { primaryClient: client, client } : null;
+      },
+      connected: () => base.connState() === "connected",
+      primaryContext: () => ({
+        projects: base.projects(),
+        locations: base.locations(),
+        profiles: base.profiles,
+        alternateAccounts: base.alternateAccounts(),
+      }),
+    });
   const primaryThreads =
     overrides.primaryThreads ?? (() => base.threads().filter((a) => !isRemoteHostKey(a.id)));
   const primaryLocations =
     overrides.primaryLocations ?? (() => base.locations().filter((w) => !isRemoteHostKey(w.id)));
   return {
+    primaryHostId,
+    remoteHostId,
     getClientForHost,
     getClientForThread,
     getHostContext,

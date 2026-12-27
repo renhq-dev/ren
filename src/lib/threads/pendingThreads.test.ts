@@ -140,10 +140,16 @@ describe("pendingThreads & draft storage", () => {
       null,
     ]);
 
+    const target = {
+      hostId: null,
+      destination: { kind: "workspace" as const, workspaceId: "w1" },
+      provider: "claude",
+    };
     const store = memoryStorage();
     saveNewThreadDraft(
       {
         ...createEmptyNewThreadDraft(),
+        ...target,
         text: "Ship",
         folderId: "f1",
         hasExplicitFolder: true,
@@ -154,8 +160,8 @@ describe("pendingThreads & draft storage", () => {
     );
     const imgDraft = loadNewThreadDraft(store);
     expect([
-      canReusePendingSubmissionIds(imgDraft, 0),
-      canReusePendingSubmissionIds(imgDraft, 1),
+      canReusePendingSubmissionIds(imgDraft, 0, target),
+      canReusePendingSubmissionIds(imgDraft, 1, target),
       hasCreatedPendingThread(imgDraft, [makeThread("ag-1")]),
     ]).toEqual([false, true, true]);
     clearNewThreadDraftIfFor("other", store);
@@ -166,16 +172,18 @@ describe("pendingThreads & draft storage", () => {
     saveNewThreadDraft(
       {
         ...createEmptyNewThreadDraft(),
+        ...target,
         text: "Spec",
         pendingAgentId: "ag-2",
         pendingHadAttachments: true,
       },
       store,
     );
-    expect(canReusePendingSubmissionIds(loadNewThreadDraft(store), 1)).toBe(false);
+    expect(canReusePendingSubmissionIds(loadNewThreadDraft(store), 1, target)).toBe(false);
     saveNewThreadDraft(
       {
         ...createEmptyNewThreadDraft(),
+        ...target,
         text: "Txt",
         pendingAgentId: "ag-3",
         systemPrompt: "Rule",
@@ -184,11 +192,11 @@ describe("pendingThreads & draft storage", () => {
       store,
     );
     const txt = loadNewThreadDraft(store);
-    expect([canReusePendingSubmissionIds(txt), txt.systemPrompt, txt.providerOptions]).toEqual([
-      true,
-      "Rule",
-      { fast: true },
-    ]);
+    expect([
+      canReusePendingSubmissionIds(txt, 0, target),
+      txt.systemPrompt,
+      txt.providerOptions,
+    ]).toEqual([true, "Rule", { fast: true }]);
   });
 
   it("tags pending overlay threads with pending state and reconciles failed threads when real thread arrives", () => {

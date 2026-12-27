@@ -108,7 +108,6 @@ function mount(initial: {
     ].map((n) => ({ threadId: n.thread.id, name: n.thread.title ?? "", node: n }));
   const activity: ThreadActivityStore = {
     subagents: children,
-    subagentHostLabel: () => null,
     waitingPeers: peers,
     subscriptions: () => ({ peers: [], quietSubagentIds: new Set<string>() }),
     harnessSubagents: harness,
@@ -510,7 +509,6 @@ describe("Timeline waiting row", () => {
       children().map((n) => ({ threadId: n.thread.id, name: n.thread.title ?? "", node: n }));
     const activity: ThreadActivityStore = {
       subagents: children,
-      subagentHostLabel: () => null,
       waitingPeers: peers,
       subscriptions: () => ({ peers: [], quietSubagentIds: new Set<string>() }),
       harnessSubagents: () => [],

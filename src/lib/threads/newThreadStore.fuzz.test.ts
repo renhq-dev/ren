@@ -31,7 +31,6 @@ import {
   NEW_THREAD_DRAFT_STORAGE_KEY,
   saveNewThreadDraft,
   type CreateThreadOptions,
-  type PendingSubmissionReuseTarget,
 } from "./newThreadStore";
 
 const STORAGE_SEEDS = Array.from({ length: 10 }, (_, i) => 0x8d11_0001 + i * 7919);
@@ -578,7 +577,7 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
     expect(clearedCount).toBeGreaterThan(20);
   });
 
-  it("never authorizes pending submission ID reuse when host, destination, cwd, or provider diverges", async () => {
+  it("never authorizes pending submission ID reuse when host, destination, or provider diverges", async () => {
     let allowedHits = 0;
     let deniedHits = 0;
 
@@ -586,15 +585,9 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
       await runSeeded("newThreadStore.canReuse", seed, (rng) => {
         for (let step = 0; step < 35; step++) {
           const pendingHost = rng.pick([null, "srv_gpu", "srv_eu"]);
-          const rawId = rng.pick([
-            "",
-            "   ",
-            "ag-1",
-            "ag-2",
-            "constructor",
-            "toString",
-            "__proto__",
-          ]);
+          const rawId = rng.bool(0.7)
+            ? `ag-${step}`
+            : rng.pick(["", "   ", "constructor", "toString", "__proto__"]);
           const pendingAgentId =
             rawId.trim().length > 0
               ? pendingHost
@@ -612,6 +605,7 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
           const imageCount = rng.pick([0, 1, 2]);
 
           const draft = {
+            ...createEmptyNewThreadDraft(),
             pendingAgentId,
             pendingHadImages,
             pendingHadAttachments,
@@ -620,25 +614,16 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
             provider,
           };
 
-          const useTarget = rng.bool(0.7);
-          let target: PendingSubmissionReuseTarget | undefined;
-          if (useTarget) {
-            const targetHost = rng.bool(0.7) ? pendingHost : rng.pick([null, "srv_gpu", "srv_eu"]);
-            const targetDest = rng.bool(0.7) ? destination : randomLocation(rng, targetHost);
-            const targetProvider = rng.bool(0.7) ? provider : rng.pick([null, "claude", "codex"]);
-            const targetCwd =
-              rng.bool(0.35) && destination?.kind === "directory"
-                ? rng.bool(0.5)
-                  ? destination.directoryPath
-                  : "/repo/other"
-                : undefined;
-            target = {
-              hostId: targetHost,
-              destination: targetDest,
-              provider: targetProvider,
-              ...(targetCwd !== undefined ? { cwd: targetCwd } : {}),
-            };
-          }
+          const targetHost = rng.bool(0.7) ? pendingHost : rng.pick([null, "srv_gpu", "srv_eu"]);
+          const target = {
+            hostId: targetHost,
+            destination: (rng.bool(0.7) ? destination : randomLocation(rng, targetHost)) ?? {
+              kind: "directory" as const,
+              directoryPath: "/repo/other",
+              ...(targetHost ? { serverId: targetHost } : {}),
+            },
+            provider: (rng.bool(0.7) && provider) || rng.pick(["claude", "codex"]),
+          };
 
           const ctx = `seed=${seed} step=${step} draft=${JSON.stringify(draft)} img=${imageCount} target=${JSON.stringify(target)}`;
           const allowed = canReusePendingSubmissionIds(draft, imageCount, target);
@@ -673,57 +658,28 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
             );
             const expectedPendingHost = hostIdFromKey(pendingAgentId);
             const actualDestHost = locationHostId(destination);
-            if (destination) {
+            assertInvariant(
+              actualDestHost === expectedPendingHost && target.hostId === expectedPendingHost,
+              ctx,
+              "allowed reuse across hosts",
+            );
+            assertInvariant(
+              draftHost === null || draftHost === actualDestHost,
+              ctx,
+              "allowed reuse with conflicting draft host",
+            );
+            assertInvariant(target.provider === provider, ctx, "allowed reuse across providers");
+            assertInvariant(
+              destination?.kind === target.destination.kind,
+              ctx,
+              "allowed reuse across destination kinds",
+            );
+            if (destination?.kind === "directory" && target.destination.kind === "directory") {
               assertInvariant(
-                actualDestHost === expectedPendingHost,
+                destination.directoryPath === target.destination.directoryPath,
                 ctx,
-                `allowed reuse when destination host (${String(actualDestHost)}) != pending host (${String(expectedPendingHost)})`,
+                "allowed reuse across directories",
               );
-              if (draftHost !== null) {
-                assertInvariant(
-                  draftHost === actualDestHost,
-                  ctx,
-                  `allowed reuse when draft.hostId (${draftHost}) != destination host (${String(actualDestHost)})`,
-                );
-              }
-            } else {
-              assertInvariant(
-                draftHost === expectedPendingHost,
-                ctx,
-                `allowed reuse when draft.hostId (${String(draftHost)}) != pending host (${String(expectedPendingHost)})`,
-              );
-            }
-            if (target) {
-              assertInvariant(
-                (target.hostId ?? null) === expectedPendingHost,
-                ctx,
-                `allowed reuse across divergent target.hostId`,
-              );
-              assertInvariant(
-                (target.provider ?? null) === (provider ?? null),
-                ctx,
-                `allowed reuse across divergent target.provider`,
-              );
-              if (target.cwd !== undefined) {
-                assertInvariant(
-                  destination?.kind === "directory" && destination.directoryPath === target.cwd,
-                  ctx,
-                  `allowed reuse across divergent target.cwd`,
-                );
-              }
-              if (target.destination === null) {
-                assertInvariant(
-                  destination === null,
-                  ctx,
-                  `allowed reuse when destination became null`,
-                );
-              } else if (target.destination !== undefined) {
-                assertInvariant(
-                  destination !== null && destination.kind === target.destination.kind,
-                  ctx,
-                  `allowed reuse across divergent destination kind`,
-                );
-              }
             }
           }
         }

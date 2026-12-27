@@ -22,7 +22,7 @@ type DraftHarnessOrigin = "global" | "project" | "manual";
 
 export interface NewThreadDraft {
   text: string;
-  hostId?: string | null | undefined;
+  hostId: string | null;
   hasExplicitHost?: boolean;
   destination: NewThreadLocation | null;
   worktreeOptions: NewWorktreeOptions | null;

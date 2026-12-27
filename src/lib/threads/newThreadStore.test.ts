@@ -25,6 +25,7 @@ import {
 } from "./newThreadStore";
 import { NO_PROJECT_REASON, UNSET_PROJECT_REASON } from "../composer/firstRun";
 import { createOptimisticStore } from "../composer/optimistic";
+import { mergeOptimisticItems } from "../timeline/timelineReconcile";
 import { verifiedOptions } from "../harnesses/options";
 import type { DaemonConnState, ForkContextAttachment, RenDaemonClient } from "../daemon/daemon";
 import { toHostKey } from "../daemon/hostRef";
@@ -334,8 +335,15 @@ describe("newThreadStore", () => {
     ctx.store.composerDraft()!.onTextChange("Keep me");
     ctx.setWorkspaces([workspace("w1")]);
     expect(ctx.store.composerDraft()!.issue?.field).toBe("location");
+    ctx.setConnState("reconnecting");
+    expect(ctx.store.composerDraft()!.canSubmit).toBe(false);
+    await ctx.store.composerDraft()!.onSubmit();
+    expect(ctx.store.composerDraft()!.error).toBeNull();
+    ctx.setConnState("connected");
+    expect(ctx.store.composerDraft()!.canSubmit).toBe(false);
     await ctx.store.composerDraft()!.onSubmit();
     expect(ctx.calls).toHaveLength(0);
+    expect(ctx.store.composerDraft()!.error).toBe(ctx.store.composerDraft()!.issue!.message);
 
     ctx.store.selectLocation({
       kind: "workspace",
@@ -386,6 +394,24 @@ describe("newThreadStore", () => {
     settleList([{ type: "toggle", key: "ultracode", label: "Ultracode" }]);
     await settle();
     expect(ctx.store.composerDraft()!.carriesOptions).toBe(false);
+  });
+
+  it("reuses the stored thread and message IDs after a worktree was created before reload", async () => {
+    const first = ctx.startThread("Fix it");
+    expect(first.options.mode).toBe("worktree");
+    first.options.onLocationCreated("w9");
+    first.reject(new Error("offline"));
+    await settle();
+    ctx.dispose();
+    ctx = setup();
+    ctx.store.openDraft();
+    void ctx.store.composerDraft()!.onSubmit();
+    expect(must(ctx.calls[0]).options).toMatchObject({
+      mode: "reuse",
+      locationId: "w9",
+      rawThreadId: first.options.rawThreadId,
+      clientMessageId: first.options.clientMessageId,
+    });
   });
 
   it("keeps project default base branches dynamic and retries failed creates in their created worktree with the same ids", async () => {
@@ -1052,6 +1078,30 @@ describe("newThreadStore", () => {
     localStorage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
     ctx = setup(opts);
   };
+
+  it("skips project choice resolution on text edits but follows changes to defaults", () => {
+    const readDefault = vi.fn(() => ({ kind: "harness" as const, provider: "codex" }));
+    reopen({
+      initialSidebar: {
+        projectDefaults: {
+          get p1() {
+            return readDefault();
+          },
+        },
+      },
+    });
+    ctx.store.openDraft();
+    const draft = ctx.store.composerDraft()!;
+    expect(draft.provider).toBe("codex");
+    expect(readDefault).toHaveBeenCalled();
+    readDefault.mockClear();
+    draft.onTextChange("a");
+    draft.onTextChange("ab");
+    expect(draft.provider).toBe("codex");
+    expect(readDefault).not.toHaveBeenCalled();
+    ctx.setSidebarState((s) => setProjectDefault(s, "p1", { kind: "harness", provider: "claude" }));
+    expect(draft.provider).toBe("claude");
+  });
 
   it("opens the same location, harness, model, reasoning and permissions whichever thread is open or location is recent", () => {
     const providerPrefs = {
@@ -1980,6 +2030,14 @@ describe("newThreadStore", () => {
     const sentId = must(ctx.calls[0]).options.rawThreadId;
     const optimisticItems = ctx.optimistic.messagesFor(sentId);
     expect(optimisticItems).toHaveLength(1);
+    const { clientMessageId } = must(ctx.calls[0]).options;
+    const echo = { type: "user_message", key: `user:${clientMessageId}`, clientMessageId };
+    expect(must(optimisticItems[0]).item).toMatchObject({
+      ...echo,
+      messageId: clientMessageId,
+      timestamp: ctx.store.selectedPending()!.input.createdAt,
+    });
+    expect(mergeOptimisticItems([echo], optimisticItems)).toEqual([echo]);
     expect(must(optimisticItems[0]).item.files).toEqual([{ fileName: "User note", kind: "text" }]);
     expect(must(optimisticItems[0]).item.forkOrigin).toEqual({
       sourceAgentId: "a1",
@@ -1989,7 +2047,50 @@ describe("newThreadStore", () => {
     });
   });
 
-  it("sanitizes prototype keys, preserves deep options, clears truncated/corrupt pending IDs, and rejects cross-host/cwd/provider reuse", () => {
+  const target = {
+    hostId: null,
+    destination: { kind: "directory" as const, directoryPath: "/a" },
+    provider: "claude",
+  };
+  const pending = { ...createEmptyNewThreadDraft(), ...target, pendingAgentId: "ag-1" };
+
+  it("only reuses IDs for the same host, directory and provider", () => {
+    const peer = {
+      ...target,
+      hostId: "srv_gpu",
+      destination: { ...target.destination, serverId: "srv_gpu" },
+    };
+    const remote = { ...pending, ...peer, pendingAgentId: "srv_gpu:ag-1" };
+    expect(canReusePendingSubmissionIds(remote, 0, peer)).toBe(true);
+    expect(canReusePendingSubmissionIds(remote, 0, target)).toBe(false);
+    expect(
+      canReusePendingSubmissionIds(
+        { ...pending, pendingAgentId: remote.pendingAgentId },
+        0,
+        target,
+      ),
+    ).toBe(false);
+    expect(canReusePendingSubmissionIds({ ...remote, hostId: "srv_other" }, 0, peer)).toBe(false);
+    expect(
+      canReusePendingSubmissionIds(pending, 0, {
+        ...target,
+        destination: { kind: "directory", directoryPath: "/b" },
+      }),
+    ).toBe(false);
+    expect(canReusePendingSubmissionIds(pending, 0, { ...target, provider: "codex" })).toBe(false);
+  });
+
+  it("strips forbidden keys inside deeply nested stored arrays without losing siblings", () => {
+    const depth = 12000;
+    const leaf = '{"__proto__":{},"prototype":1,"constructor":2,"safe":true}';
+    const raw = `{"providerOptions":{"list":${"[".repeat(depth)}${leaf}${"]".repeat(depth)}}}`;
+    let value = loadNewThreadDraft({ getItem: () => raw }).providerOptions?.list;
+    for (let i = 0; i < depth && Array.isArray(value); i++) value = value[0];
+    expect(value).toEqual({ safe: true });
+    expect(Object.keys(value as object)).toEqual(["safe"]);
+  });
+
+  it("sanitizes prototype keys, preserves deep options and clears truncated or corrupt pending IDs", () => {
     const makeStorage = (initial?: string): Storage => {
       const map = new Map<string, string>();
       if (initial !== undefined) map.set(NEW_THREAD_DRAFT_STORAGE_KEY, initial);
@@ -2040,56 +2141,6 @@ describe("newThreadStore", () => {
     expect(() => saveNewThreadDraft(loaded, throwing)).not.toThrow();
     expect(() => clearNewThreadDraftIfFor("ag-1", throwing)).not.toThrow();
 
-    expect(
-      canReusePendingSubmissionIds({
-        pendingAgentId: "srv_gpu:ag-1",
-        pendingHadImages: false,
-        pendingHadAttachments: false,
-        hostId: null,
-        destination: { kind: "workspace", workspaceId: "w1" },
-        provider: "claude",
-      }),
-    ).toBe(false);
-
-    expect(
-      canReusePendingSubmissionIds(
-        {
-          pendingAgentId: "ag-1",
-          pendingHadImages: false,
-          pendingHadAttachments: false,
-          hostId: null,
-          destination: { kind: "directory", directoryPath: "/a" },
-          provider: "claude",
-        },
-        0,
-        {
-          hostId: null,
-          destination: { kind: "directory", directoryPath: "/a" },
-          cwd: "/b",
-          provider: "claude",
-        },
-      ),
-    ).toBe(false);
-
-    expect(
-      canReusePendingSubmissionIds(
-        {
-          pendingAgentId: "ag-1",
-          pendingHadImages: false,
-          pendingHadAttachments: false,
-          hostId: null,
-          destination: { kind: "workspace", workspaceId: "w1" },
-          provider: "claude",
-        },
-        0,
-        {
-          hostId: null,
-          destination: { kind: "workspace", workspaceId: "w1" },
-          provider: "codex",
-        },
-      ),
-    ).toBe(false);
-
     let deep: Record<string, unknown> = { leaf: "ok" };
     for (let i = 0; i < 20; i++) deep = { nested: deep };
     const deepDraft: NewThreadDraft = {
@@ -2120,11 +2171,7 @@ describe("newThreadStore", () => {
       expect(loadedBad.pendingAgentId, badId).toBeNull();
       expect(loadedBad.pendingClientMessageId, badId).toBeNull();
       expect(
-        canReusePendingSubmissionIds({
-          pendingAgentId: badId,
-          pendingHadImages: false,
-          pendingHadAttachments: false,
-        }),
+        canReusePendingSubmissionIds({ ...pending, pendingAgentId: badId }, 0, target),
         badId,
       ).toBe(false);
     }

@@ -210,6 +210,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   const {
     primaryHostId,
     remoteHostId,
+    classifyHostKey,
     createRoutedClient,
     getClientForHost,
     getClientForThread,
@@ -299,8 +300,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   };
 
   const resolveThreadTarget = (key: HostKeyInput): ResolvedThreadTarget => {
-    const { hostId: keyHostId, rawId } = parseHostKey(key);
-    const hostId = remoteHostId(keyHostId);
+    const { hostId, rawId, peer } = classifyHostKey(key);
     if (!hostId) {
       const conn = activeConn();
       if (!conn) throw new Error(i18n().t("errors.common.notConnected"));
@@ -313,7 +313,6 @@ export function createDaemonStore(options: DaemonStoreOptions) {
         peer: null,
       };
     }
-    const peer = hostPool.getChannel(hostId);
     if (!peer) throw new Error(i18n().t("errors.common.hostOffline"));
     return { hostId, rawId, daemon: peer.daemon, api: peer.api, threadList: peer.threadList, peer };
   };
@@ -330,9 +329,8 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   };
 
   const patchLocalThread = (threadId: HostKeyInput, patch: Partial<RenAgent>) => {
-    const { hostId, rawId } = parseHostKey(threadId);
-    const remoteId = remoteHostId(hostId);
-    const target = remoteId ? hostPool.getChannel(remoteId)?.threadList : threadList;
+    const { hostId, rawId, peer } = classifyHostKey(threadId);
+    const target = hostId ? peer?.threadList : threadList;
     target?.patchThread(rawId, patch);
   };
 

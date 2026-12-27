@@ -1,6 +1,6 @@
 import type { RenProject, RenWorkspace } from "@ren/client";
 import { i18n } from "../i18n/runtime";
-import type { HostPool } from "./hostPool";
+import type { HostPool, PeerChannel } from "./hostPool";
 import {
   asHostId,
   parseHostKey,
@@ -76,10 +76,14 @@ export function createHostRouting({
   const remoteHostId = (hostId: HostIdInput | null): HostId | null =>
     hostId && hostId !== primaryHostId() ? asHostId(hostId) : null;
 
-  const connectedPeer = (id: HostId) => {
-    const peer = hostPool.getChannel(id);
-    return connected() && peer?.connected() ? peer : null;
+  const classifyHostKey = (key: HostKeyInput) => {
+    const { hostId: keyHostId, rawId } = parseHostKey(key);
+    const hostId = remoteHostId(keyHostId);
+    return { rawId, hostId, peer: hostId ? hostPool.getChannel(hostId) : null };
   };
+
+  const connectedClient = (peer: PeerChannel | null) =>
+    connected() && peer?.connected() ? peer.client : null;
 
   const createRoutedClient = (
     primary: RenDaemonClient,
@@ -91,9 +95,9 @@ export function createHostRouting({
       resolveHostClient: (hostId) => {
         const remoteId = remoteHostId(hostId);
         if (!remoteId) return primary;
-        const peer = connectedPeer(remoteId);
-        if (!peer) throw new Error(i18n().t("errors.common.hostOffline"));
-        return peer.client;
+        const client = connectedClient(hostPool.getChannel(remoteId));
+        if (!client) throw new Error(i18n().t("errors.common.hostOffline"));
+        return client;
       },
       resolvePrimaryHostId: primaryHostId,
       listPeerClients: () =>
@@ -107,18 +111,15 @@ export function createHostRouting({
     if (!conn) return null;
     const remoteId = remoteHostId(hostId);
     if (!remoteId) return conn.primaryClient;
-    return connectedPeer(remoteId)?.client ?? null;
+    return connectedClient(hostPool.getChannel(remoteId));
   };
 
   const resolveHostKey = (key: HostKeyInput): ResolvedHostRoute | null => {
     const conn = connection();
     if (!conn) return null;
-    const { hostId: keyHostId, rawId } = parseHostKey(key);
-    const remoteId = remoteHostId(keyHostId);
-    if (!remoteId) return { hostId: null, rawId, client: conn.primaryClient };
-    const peer = connectedPeer(remoteId);
-    if (!peer) return null;
-    return { hostId: remoteId, rawId, client: peer.client };
+    const { hostId, rawId, peer } = classifyHostKey(key);
+    const client = hostId ? connectedClient(peer) : conn.primaryClient;
+    return client ? { hostId, rawId, client } : null;
   };
 
   const getClientForThread = (threadKey: HostKeyInput | null): RoutedRenDaemonClient | null => {
@@ -176,6 +177,7 @@ export function createHostRouting({
   return {
     primaryHostId,
     remoteHostId,
+    classifyHostKey,
     resolveHostKey,
     createRoutedClient,
     getClientForHost,

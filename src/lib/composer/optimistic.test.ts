@@ -232,6 +232,10 @@ describe("send now", () => {
       item.files?.map((f) => f.fileName),
     ]).toEqual(["user:m1", "ship it", [shot.previewUrl], ["spec.pdf"]]);
     expect(optimistic.takeFreshSend("user:m1")).toBe(true);
+    const echo = { ...userEcho("m1"), images: [shot.uploaded!] };
+    expect(
+      mergeOptimisticItems([echo], optimistic.messagesFor("t1"), optimistic.imagePreviewsFor),
+    ).toMatchObject([{ key: "user:m1", images: [{ path: shot.previewUrl }] }]);
 
     vi.advanceTimersByTime(11_900);
     expect(bubbles()).toHaveLength(1);
