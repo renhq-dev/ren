@@ -347,6 +347,13 @@
     }
   }
 
+  @media (any-hover: none) {
+    .popoverRim,
+    .dialogRim {
+      display: none;
+    }
+  }
+
   :root[data-shell="macos"]:not([data-vibrancy="true"]) .popoverRim,
   :root[data-shell="macos"]:not([data-vibrancy="true"]) .modalGlint,
   :root[data-shell="macos"]:not([data-vibrancy="true"]) .dialogRim {

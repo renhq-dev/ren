@@ -689,7 +689,11 @@ describe("Popover contract", () => {
   it("reads offsetParent before writing placement styles, observes it, and skips post-placement offsetHeight reflow when WAAPI is available", () => {
     const offsetHeightDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
     const observed: Element[] = [];
+    let resize: (entries: Partial<ResizeObserverEntry>[]) => void;
     class SpyResizeObserver {
+      constructor(callback: typeof resize) {
+        resize = callback;
+      }
       observe(target: Element) {
         observed.push(target);
       }
@@ -730,6 +734,14 @@ describe("Popover contract", () => {
         expect(observed).toContain(pop);
         expect(observed).toContain(document.body);
         expect(offsetHeightReads).toEqual(withWaapi ? [false] : [false, true]);
+        resize([{ target: pop, borderBoxSize: [{ inlineSize: pop.offsetWidth, blockSize: 40 }] }]);
+        vi.advanceTimersToNextFrame();
+        expect(offsetParentReads).toEqual([false]);
+        resize([{ target: pop }]);
+        resize([{ target: pop }]);
+        expect(offsetParentReads).toEqual([false]);
+        vi.advanceTimersToNextFrame();
+        expect(offsetParentReads).toEqual([false, true]);
       } finally {
         waapi?.restore();
         dispose?.();

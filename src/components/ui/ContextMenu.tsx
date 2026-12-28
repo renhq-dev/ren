@@ -213,13 +213,28 @@ export function ContextMenuHost() {
   createEffect(() => {
     const open = menu();
     if (!open) return;
-    const watch = new MutationObserver(() => {
-      if (deferredClose.pending() || open.source.isConnected) return;
+    const observeParents = () => {
+      watch.disconnect();
+      for (let el = open.source.parentElement; el; el = el.parentElement) {
+        watch.observe(el, { childList: true });
+      }
+    };
+    const watch = new MutationObserver((records) => {
+      if (deferredClose.pending()) return;
+      if (open.source.isConnected) {
+        if (
+          records.some((record) =>
+            [...record.removedNodes].some((node) => node.contains(open.source)),
+          )
+        )
+          observeParents();
+        return;
+      }
       const owned = document.getElementById(menuId)?.contains(document.activeElement);
       close();
       if (owned && open.byKeyboard) queueMicrotask(focusOverlayFallback);
     });
-    watch.observe(document.body, { childList: true, subtree: true });
+    observeParents();
     onCleanup(() => watch.disconnect());
   });
 

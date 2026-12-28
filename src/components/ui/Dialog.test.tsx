@@ -442,7 +442,24 @@ describe("Dialog contract", () => {
     }
   });
 
-  it("inerts sheet content during normal closing exit while preserving drag-handle catch-and-reverse", async () => {
+  it("waits until a pointer sheet launches before moving focus inside", () => {
+    dispose = render(
+      () => (
+        <Dialog when sheet aria-label="Sheet" onClose={() => {}}>
+          {() => <button type="button">OK</button>}
+        </Dialog>
+      ),
+      container,
+    );
+    const panel = document.querySelector('[role="dialog"]');
+    frames.flush();
+    expect(document.activeElement).not.toBe(panel);
+    frames.flush();
+    frames.flush();
+    expect(document.activeElement).toBe(panel);
+  });
+
+  it("hides sheet content without inert during exit while preserving drag-handle catch-and-reverse", async () => {
     const anims = new FakeAnimatable();
     const orig = Element.prototype.animate;
     Element.prototype.animate = function (
@@ -506,39 +523,39 @@ describe("Dialog contract", () => {
       mockBox(handleEl!, 0, 200, 390, 44);
       mockBox(bodyBtn, 20, 300, 140, 44);
 
-      expect(content.inert).toBe(false);
+      expect(content.hasAttribute("aria-hidden")).toBe(false);
       bodyBtn.click();
       expect(onBodyClick).toHaveBeenCalledTimes(1);
 
+      bodyBtn.focus();
       pointer(handleEl!, "pointerdown", 60, 220, 1);
       pointer(window, "pointermove", 60, 320, 1);
       pointer(window, "pointermove", 60, 440, 1);
       pointer(window, "pointerup", 60, 440, 1);
       expect(panel.getAttribute("data-catchable")).toBe("true");
-      expect(content.inert).toBe(true);
-      const hasInertAncestor = (el: HTMLElement | null) => {
-        for (let cur = el; cur; cur = cur.parentElement) if (cur.inert) return true;
-        return false;
-      };
-      expect(hasInertAncestor(grabber)).toBe(false);
-      expect(hasInertAncestor(bodyBtn)).toBe(true);
+      expect(content.getAttribute("aria-hidden")).toBe("true");
+      expect(content.hasAttribute("inert")).toBe(false);
+      expect(document.activeElement).toBe(panel);
+      expect(content.contains(grabber)).toBe(false);
+      expect(bodyBtn.closest('[aria-hidden="true"]')).toBe(content);
 
       pointer(panel, "pointerdown", 60, 220, 2);
       expect(panel.getAttribute("data-swiping")).toBe("true");
-      expect(content.inert).toBe(false);
+      expect(content.hasAttribute("aria-hidden")).toBe(false);
       expect(panel.getAttribute("data-state")).toBe("open");
       pointer(window, "pointermove", 60, 200, 2);
       pointer(window, "pointerup", 60, 200, 2);
       for (const a of Array.from(anims.running)) a.finish();
       expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-      expect(content.inert).toBe(false);
+      expect(content.hasAttribute("aria-hidden")).toBe(false);
 
       setOpen(false);
       await Promise.resolve();
       expect(host.hasAttribute("inert")).toBe(false);
       expect(panel.getAttribute("data-exiting")).toBe("true");
       expect(panel.getAttribute("data-catchable")).toBe("true");
-      expect(content.inert).toBe(true);
+      expect(content.getAttribute("aria-hidden")).toBe("true");
+      expect(content.hasAttribute("inert")).toBe(false);
       expect(anims.running.size).toBeGreaterThan(0);
 
       pointer(panel, "pointerdown", 60, 320, 3);
@@ -547,7 +564,8 @@ describe("Dialog contract", () => {
 
       pointer(panel, "pointerdown", 60, 220, 4);
       expect(panel.getAttribute("data-swiping")).toBe("true");
-      expect(content.inert).toBe(true);
+      expect(content.getAttribute("aria-hidden")).toBe("true");
+      expect(content.hasAttribute("inert")).toBe(false);
       pointer(window, "pointerup", 60, 220, 4);
       for (const a of Array.from(anims.running)) a.finish();
       expect(document.querySelector('[role="dialog"]')).toBeNull();

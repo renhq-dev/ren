@@ -62,7 +62,14 @@ describe("ContextMenu keyboard", () => {
     await frame();
     await frame();
     expect(document.activeElement?.getAttribute("role")).toBe("menuitem");
-    link.remove();
+    const row = document.createElement("div");
+    main.append(row);
+    const group = document.createElement("div");
+    row.append(group);
+    group.append(link);
+    await Promise.resolve();
+    expect(document.activeElement?.getAttribute("role")).toBe("menuitem");
+    group.remove();
     await vi.waitFor(() => expect(document.activeElement).toBe(main));
   });
 

@@ -71,6 +71,7 @@ interface DialogBinding {
   returnFocus: () => HTMLElement | null | undefined;
   restoreFocus?: (() => boolean) | undefined;
   openedByKeyboard?: (() => boolean) | undefined;
+  focusReady?: () => boolean;
   initialFocus?: (() => HTMLElement | null | undefined) | undefined;
   passKey?: ((e: KeyboardEvent) => boolean) | undefined;
   deferRestoreMs?: (() => number) | undefined;
@@ -242,17 +243,20 @@ export function bindDialog(dialog: DialogBinding): (reason: OverlayCloseReason) 
       el.addEventListener("click", onPanelClick, true);
     };
     bindPanelIntent(untrack(dialog.panel));
-    const focusFrame = requestAnimationFrame(() => {
-      const panel = dialog.panel();
-      bindPanelIntent(panel);
-      if (!panel || containsAcrossShadows(panel, document.activeElement)) return;
-      const target = dialog.initialFocus?.();
-      if (target && containsAcrossShadows(panel, target)) target.focus({ preventScroll: true });
-      if (!containsAcrossShadows(panel, document.activeElement))
-        panel.focus({ preventScroll: true });
+    createEffect(() => {
+      if (dialog.focusReady && !dialog.focusReady()) return;
+      const focusFrame = requestAnimationFrame(() => {
+        const panel = dialog.panel();
+        bindPanelIntent(panel);
+        if (!panel || containsAcrossShadows(panel, document.activeElement)) return;
+        const target = dialog.initialFocus?.();
+        if (target && containsAcrossShadows(panel, target)) target.focus({ preventScroll: true });
+        if (!containsAcrossShadows(panel, document.activeElement))
+          panel.focus({ preventScroll: true });
+      });
+      onCleanup(() => cancelAnimationFrame(focusFrame));
     });
     onCleanup(() => {
-      cancelAnimationFrame(focusFrame);
       if (boundPanel) {
         boundPanel.removeEventListener("pointerdown", onPanelPointerDown, true);
         boundPanel.removeEventListener("keydown", onPanelKeyDown, true);

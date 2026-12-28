@@ -12,7 +12,7 @@ import { glassSheen } from "../../lib/motion/glassSheen";
 import { cancelHoverGlidesWithin } from "../../lib/motion/hoverGlide";
 import { focusFirstMenuItem } from "../../lib/interaction/menuKeys";
 import { createOpenSession } from "../../lib/interaction/openSession";
-import { isCoarsePointer, prefersReducedMotion } from "../../lib/platform/media";
+import { hasAnyHover, isCoarsePointer, prefersReducedMotion } from "../../lib/platform/media";
 import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import {
   bindOverlay,
@@ -137,9 +137,8 @@ function bindPlacement(panel: HTMLElement, anchor: VirtualAnchor, place: Place):
   const apply = () => {
     const container = panel.offsetParent;
     const main = findMain(panel, anchor);
-    const { left, top, bottom, height, maxHeight, maxWidth, shift, origin } = place(
-      measure(panel, anchor, container, main),
-    );
+    const metrics = measure(panel, anchor, container, main);
+    const { left, top, bottom, height, maxHeight, maxWidth, shift, origin } = place(metrics);
     const px = (value: number | undefined) => (value === undefined ? "" : `${value}px`);
     panel.style.left = px(left);
     panel.style.top = px(top);
@@ -149,7 +148,7 @@ function bindPlacement(panel: HTMLElement, anchor: VirtualAnchor, place: Place):
     panel.style.maxWidth = px(maxWidth);
     panel.style.setProperty("--popover-shift", px(shift));
     panel.style.setProperty("--popover-origin", origin ?? "");
-    return { container, main };
+    return { container, main, size: metrics.panel };
   };
 
   let raf = 0;
@@ -163,10 +162,22 @@ function bindPlacement(panel: HTMLElement, anchor: VirtualAnchor, place: Place):
     if ((e.target as Node).contains(anchor.element)) schedule();
   };
 
-  const { container, main } = apply();
-
-  const resizes = new ResizeObserver(apply);
-  resizes.observe(panel);
+  const { container, main, size } = apply();
+  let initial = true;
+  const resizes = new ResizeObserver((entries) => {
+    if (initial) {
+      initial = false;
+      const box = entries.find((entry) => entry.target === panel)?.borderBoxSize[0];
+      if (
+        box &&
+        Math.round(box.inlineSize) === size.width &&
+        Math.round(box.blockSize) === size.height
+      )
+        return;
+    }
+    schedule();
+  });
+  resizes.observe(panel, { box: "border-box" });
   if (container) resizes.observe(container);
   if (main && main !== container) resizes.observe(main);
   const row = anchor.element.parentElement;
@@ -521,7 +532,7 @@ export function Popover<T>(props: PopoverProps<T>) {
                   transform: `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`,
                 };
               },
-          opacityEls: [glassEl, bodyEl, rimEl],
+          opacityEls: [glassEl, bodyEl, hasAnyHover() ? rimEl : undefined],
         });
       },
     });

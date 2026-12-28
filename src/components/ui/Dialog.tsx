@@ -26,7 +26,7 @@ import {
   type BottomSheetDragHandle,
   type BottomSheetDragOptions,
 } from "../../lib/motion/gestures";
-import { prefersReducedMotion } from "../../lib/platform/media";
+import { hasAnyHover, prefersReducedMotion } from "../../lib/platform/media";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import { cancelHoverGlidesWithin } from "../../lib/motion/hoverGlide";
 import { createOpenSession } from "../../lib/interaction/openSession";
@@ -173,6 +173,12 @@ export function Dialog<T>(props: DialogProps<T>) {
     presence.setOpen(open, budget);
   });
 
+  const entered = createEnterPhase({
+    mounted: presence.mounted,
+    visible: presence.visible,
+    immediate: () => local.motion === "none" || (!local.sheet && prefersReducedMotion()),
+  });
+
   const canDismiss = () => local.canDismiss?.() ?? true;
   const close = bindDialog({
     isOpen: session.isOpen,
@@ -182,6 +188,7 @@ export function Dialog<T>(props: DialogProps<T>) {
     restoreFocus: () => local.restoreFocus !== false,
     openedByKeyboard: () => Boolean(local.byKeyboard),
     initialFocus: () => local.initialFocus?.(),
+    focusReady: () => !local.sheet || local.byKeyboard || entered(),
     passKey: (e) => local.passKey?.(e) ?? false,
     deferRestoreMs: () => (usesWaapiExit() ? WAAPI_SAFETY_EXIT_MS : 0),
     registerFlushRestore: (flush) => {
@@ -217,18 +224,16 @@ export function Dialog<T>(props: DialogProps<T>) {
     backdrop.syncOpen(session.isOpen());
   });
   const isStacked = createMemo(() => backdrop.role() === "stacked");
-  const entered = createEnterPhase({
-    mounted: presence.mounted,
-    visible: presence.visible,
-    immediate: () => local.motion === "none" || (!local.sheet && prefersReducedMotion()),
-  });
-
   createEffect(
     on(
       dismissal.isActive,
       (active) => {
         const panelEl = panel();
-        if (active || !session.isOpen() || panelEl?.contains(document.activeElement)) return;
+        if (active) {
+          if (contentEl?.contains(document.activeElement)) panelEl?.focus({ preventScroll: true });
+          return;
+        }
+        if (!session.isOpen() || panelEl?.contains(document.activeElement)) return;
         panelEl?.focus({ preventScroll: true });
       },
       { defer: true },
@@ -382,7 +387,7 @@ export function Dialog<T>(props: DialogProps<T>) {
           panelPose,
           scrimEl,
           opacityEls: isGlass()
-            ? [dialogGlassEl, contentEl, dialogRimEl]
+            ? [dialogGlassEl, contentEl, hasAnyHover() ? dialogRimEl : undefined]
             : [railGlassEl, contentEl, windowRimEl],
         });
       },
@@ -525,7 +530,7 @@ export function Dialog<T>(props: DialogProps<T>) {
                   });
                 }}
                 class={`${styles.content} ${surface() === "opaque" ? "" : styles.contentLayered}`}
-                inert={sheetCatchable()}
+                aria-hidden={sheetCatchable() ? "true" : undefined}
               >
                 <Show when={session.id()} keyed>
                   {(_session) => local.children(session.value)}
