@@ -71,6 +71,19 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
         order: 1,
         maxOffset: () => (anchor.isStuck() ? 0 : Infinity),
         el: options.columnEl,
+        travel: (distance) => {
+          const scroll = options.scrollEl();
+          if (distance < 0) {
+            const max = scroll.scrollHeight - scroll.clientHeight;
+            const top = anchor.isStuck() ? max : scroll.scrollTop;
+            return Math.min(0, Math.max(0, max + distance) - top);
+          }
+          if (!anchor.isStuck()) return 0;
+          if (scroll.scrollHeight > scroll.clientHeight) return distance;
+          const bottom = scroll.lastElementChild?.getBoundingClientRect().bottom;
+          const slack = bottom === undefined ? 0 : scroll.getBoundingClientRect().bottom - bottom;
+          return Math.max(0, distance - slack);
+        },
         y: () =>
           options.columnEl().getBoundingClientRect().top +
           options.scrollEl().scrollTop -

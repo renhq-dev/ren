@@ -10,7 +10,7 @@ import {
 import { prefersReducedMotion } from "../platform/media";
 import type { WaapiSpringHandle } from "../motion/spring";
 import { addFlightPart, retargetFlight } from "../platform/keyboardFlight";
-import { onVisualViewportResize } from "../platform/viewport";
+import { KEYBOARD_OPEN_DELTA_PX, onVisualViewportResize } from "../platform/viewport";
 import {
   glideDistance,
   glidesToDock,
@@ -34,11 +34,14 @@ export function createComposerDock(options: ComposerDockOptions) {
 
   let cachedPaddingEl: HTMLElement | null = null;
   let cachedPaddingTop: number | undefined;
+  let drop = 8;
 
   const measure = (el: HTMLElement, blockSize?: number, refreshPadding = false) => {
     if (refreshPadding || cachedPaddingEl !== el || cachedPaddingTop === undefined) {
       cachedPaddingEl = el;
-      cachedPaddingTop = Number.parseFloat(getComputedStyle(el).paddingTop) || 0;
+      const style = getComputedStyle(el);
+      cachedPaddingTop = Number.parseFloat(style.paddingTop) || 0;
+      drop = (Number.parseFloat(style.paddingBottom) || 16) - 8;
     }
     return options.measureHeight(el, blockSize, cachedPaddingTop);
   };
@@ -77,7 +80,16 @@ export function createComposerDock(options: ComposerDockOptions) {
     const offFlight = addFlightPart({
       el: () => el,
       y: () => columnEl()?.getBoundingClientRect().top ?? null,
-      sync,
+      begin: cancelResize,
+      reflowsOnClose: () => {
+        const input = el.querySelector("[data-composer-input]");
+        return Boolean(
+          (input && input.scrollHeight > input.clientHeight) ||
+          el.querySelector("[data-remove-chip]"),
+        );
+      },
+      dockDrop: (from, to) =>
+        (to >= KEYBOARD_OPEN_DELTA_PX ? drop : 0) - (from >= KEYBOARD_OPEN_DELTA_PX ? drop : 0),
       settle: sync,
     });
     window.addEventListener("resize", scheduleSync);

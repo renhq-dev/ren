@@ -57,6 +57,9 @@ body {
 }
 
 #root {
+  --kb-inset: initial;
+  --kb-dur: initial;
+  --kb-ease: initial;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   position: fixed;
   top: var(--vv-top, 0px);

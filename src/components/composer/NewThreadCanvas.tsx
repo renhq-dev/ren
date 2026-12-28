@@ -107,7 +107,14 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
       order: -1,
       el: () => innerEl,
       y: () => innerEl?.getBoundingClientRect().bottom ?? null,
-      sync: measure,
+      centeredTravel: (distance) => {
+        if (!centered() || !canvasEl || !slotEl) return distance;
+        const lift =
+          canvasEl.getBoundingClientRect().bottom - slotEl.getBoundingClientRect().bottom;
+        const next = Math.max(0, Math.round(lift - distance * 0.53));
+        return distance + next - Math.max(0, Math.round(lift));
+      },
+      travel: (distance) => (centered() ? distance : distance * 0.47),
       settle: measure,
     }),
   );

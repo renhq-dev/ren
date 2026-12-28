@@ -443,8 +443,11 @@ describe("bindVisualViewport & keyboard.js", () => {
     let offset = 0;
     vi.stubGlobal("getComputedStyle", () => ({ translate: `0px ${offset}px` }));
     let finish = () => {};
+    const easings: string[] = [];
     const el = {
-      animate: (frames: { translate: string }[]) => {
+      style: {},
+      animate: (frames: { translate: string }[], timing: KeyframeAnimationOptions) => {
+        easings.push(String(timing.easing));
         let reject = () => {};
         const finished = new Promise<void>((done, fail) => {
           finish = () => {
@@ -466,15 +469,35 @@ describe("bindVisualViewport & keyboard.js", () => {
     const removePart = addFlightPart({ el: () => el, y: () => 800 - inset() + offset });
     const unbind = bindVisualViewport();
 
+    const resized = vi.fn();
+    const stop = onVisualViewportResize(resized);
+    h.props.set("--kb-ease", "linear");
     runShellKeyboard(328);
+    expect(easings).toEqual(["ease"]);
+    expect(h.rootProps.get("--vv-height")).toBe("100dvh");
+    expect(resized).not.toHaveBeenCalled();
     expect([h.rootDataset.keyboardFlying, h.rootDataset.keyboardOpen]).toEqual(["true", undefined]);
     finish();
     await vi.advanceTimersByTimeAsync(0);
     expect([h.rootDataset.keyboardFlying, h.rootDataset.keyboardOpen]).toEqual([undefined, "true"]);
 
-    runShellKeyboard(0);
+    expect(resized).toHaveBeenCalledTimes(1);
+    resized.mockClear();
+    h.props.set("--kb-inset", "0px");
+    const hide = () => nativeKeyboard(h.winTarget, { inset: 0, duration: 383 });
+    hide();
+    hide();
+    expect(easings).toEqual(["ease", "linear"]);
+    expect(resized).not.toHaveBeenCalled();
+    expect(h.rootDataset.keyboardFlying).toBe("true");
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resized).toHaveBeenCalledTimes(1);
+    stop();
+    runShellKeyboard(328);
     expect(h.rootDataset.keyboardFlying).toBe("true");
     unbind();
+    runShellKeyboard(0);
     expect("keyboardFlying" in h.rootDataset).toBe(false);
 
     reduced.matches = true;

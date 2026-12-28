@@ -2,7 +2,10 @@ export interface FlightPart {
   el: () => HTMLElement | null | undefined;
   y: () => number | null;
   settle?: () => void;
-  sync?: () => void;
+  reflowsOnClose?: () => boolean;
+  dockDrop?: (from: number, to: number) => number;
+  centeredTravel?: (distance: number) => number;
+  travel?: (distance: number) => number;
   begin?: (ms: number) => void;
   order?: number;
   maxOffset?: () => number;
@@ -32,7 +35,7 @@ const EASING_PATTERN =
   /^(?:linear|ease|ease-in|ease-out|ease-in-out|cubic-bezier\(\s*-?[\d.]+\s*,\s*-?[\d.]+\s*,\s*-?[\d.]+\s*,\s*-?[\d.]+\s*\))$/;
 
 const registry = new Set<FlightPart>();
-const animations = new WeakMap<FlightPart, Animation>();
+const animations = new WeakMap<FlightPart, { animation: Animation; el: HTMLElement }>();
 const retargets = new Set<(glide: boolean) => void>();
 
 export function addFlightPart(part: FlightPart): () => void {
@@ -76,7 +79,10 @@ function currentOffset(part: FlightPart): number {
 }
 
 function stopPart(part: FlightPart) {
-  animations.get(part)?.cancel();
+  const running = animations.get(part);
+  if (!running) return;
+  running.el.style.willChange = "";
+  running.animation.cancel();
   animations.delete(part);
 }
 
@@ -99,9 +105,11 @@ function glidePart(
     easing,
     fill: "forwards",
   });
-  animations.set(part, animation);
+  el.style.willChange = "translate";
+  animations.set(part, { animation, el });
   const settled = () => {
-    if (Math.abs(to) <= MIN_OFFSET_PX && animations.get(part) === animation) stopPart(part);
+    if (Math.abs(to) <= MIN_OFFSET_PX && animations.get(part)?.animation === animation)
+      stopPart(part);
     onSettled();
   };
   void (async () => {
@@ -120,16 +128,23 @@ export function createKeyboardFlight(options: KeyboardFlightOptions): KeyboardFl
   let target = 0;
   let landTimer = 0;
   let landing = 0;
-  let claimed = false;
   let flightUntil = 0;
   let flightEasing = FALLBACK_EASE;
   let flying = false;
+  let pendingCommit: "settle" | "notify" | null = null;
 
   const syncFlying = () => {
     const next = [...registry].some((part) => animations.has(part));
-    if (next === flying) return;
-    flying = next;
-    options.onFlyingChange?.(next);
+    if (next !== flying) {
+      flying = next;
+      options.onFlyingChange?.(next);
+    }
+    if (!next && pendingCommit) {
+      const settle = pendingCommit === "settle";
+      pendingCommit = null;
+      if (settle) for (const part of mounted()) part.settle?.();
+      options.afterCommit?.();
+    }
   };
 
   const stopAll = () => {
@@ -139,11 +154,11 @@ export function createKeyboardFlight(options: KeyboardFlightOptions): KeyboardFl
   const mounted = () =>
     [...registry].filter((part) => part.el()).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
-  const commit = (inset: number, list: FlightPart[]) => {
+  const commit = (inset: number, list?: FlightPart[]) => {
     committed = inset;
     options.write(inset);
-    options.afterCommit?.();
-    for (const part of list) part.settle?.();
+    pendingCommit = list ? "notify" : "settle";
+    if (list) for (const part of list) part.settle?.();
   };
 
   const settleFrom = (
@@ -152,9 +167,10 @@ export function createKeyboardFlight(options: KeyboardFlightOptions): KeyboardFl
     duration: number,
     easing: string,
   ) => {
+    const landed = list.map((part) => part.y());
     list.forEach((part, i) => {
       const from = before[i] ?? null;
-      const after = part.y();
+      const after = landed[i] ?? null;
       if (from === null || after === null) return;
       glidePart(part, from - after, 0, duration, easing, syncFlying);
     });
@@ -181,7 +197,7 @@ export function createKeyboardFlight(options: KeyboardFlightOptions): KeyboardFl
     const finish = () => {
       if (ticket === landing) land();
     };
-    const running = list.flatMap((part) => animations.get(part) ?? []);
+    const running = list.flatMap((part) => animations.get(part)?.animation ?? []);
     landTimer = window.setTimeout(finish, running.length > 0 ? ms + LAND_FALLBACK_SLACK_MS : ms);
     if (running.length > 0)
       void Promise.allSettled(running.map((animation) => animation.finished)).then(finish);
@@ -204,10 +220,6 @@ export function createKeyboardFlight(options: KeyboardFlightOptions): KeyboardFl
 
   const flight: KeyboardFlight = {
     to(inset, duration, easing) {
-      if (!claimed) {
-        claimed = true;
-        options.write(committed);
-      }
       const ms = Math.max(0, duration);
       const now = performance.now();
       if (inset === target && now < flightUntil) return false;
@@ -222,44 +234,39 @@ export function createKeyboardFlight(options: KeyboardFlightOptions): KeyboardFl
         syncFlying();
         return true;
       }
-      const offsets = list.map(currentOffset);
-      const before = list.map((part) => part.y());
-      stopAll();
-      for (const part of list) part.begin?.(ms);
       const plan = planFlight(committed, inset);
-      if (plan !== "land") {
-        if (plan === "now") commit(inset, list);
+      for (const part of list) part.begin?.(ms);
+      const canvas = list.find((part) => part.centeredTravel);
+      if (plan === "now" && (canvas || list.some((part) => part.reflowsOnClose?.()))) {
+        const before = list.map((part) => part.y());
+        stopAll();
+        commit(inset, list);
         settleFrom(list, before, ms, easing);
         syncFlying();
-        return plan === "now";
+        return true;
       }
-      const layout = list.map((part) => part.y());
-      const probe = (next: number) => {
-        options.write(next);
-        for (const part of list) part.sync?.();
-      };
-      probe(inset);
-      const landed = list.map((part) => part.y());
-      probe(committed);
-      list.forEach((part, i) => {
-        const from = layout[i] ?? null;
-        const to = landed[i] ?? null;
-        glidePart(
+      const dock = list.find((part) => part.dockDrop);
+      const delta = inset - committed - (dock?.dockDrop?.(committed, inset) ?? 0);
+      const distance = canvas?.centeredTravel?.(delta) ?? delta;
+      const glides = list.map((part) => {
+        const travel = plan === "hold" ? 0 : (part.travel?.(distance) ?? distance);
+        return {
           part,
-          offsets[i] ?? 0,
-          from === null || to === null ? 0 : to - from,
-          ms,
-          easing,
-          syncFlying,
-        );
+          from: currentOffset(part) + (plan === "now" ? travel : 0),
+          to: plan === "land" ? -travel : 0,
+        };
       });
-      landAfter(list, ms);
+      stopAll();
+      for (const { part, from, to } of glides) {
+        glidePart(part, from, to, ms, easing, syncFlying);
+      }
+      if (plan === "land") landAfter(list, ms);
+      if (plan === "now") commit(inset);
       syncFlying();
-      return false;
+      return plan === "now";
     },
     set(inset) {
       cancelLand();
-      claimed = true;
       flightUntil = 0;
       target = inset;
       const list = mounted();
@@ -270,6 +277,7 @@ export function createKeyboardFlight(options: KeyboardFlightOptions): KeyboardFl
     dispose() {
       cancelLand();
       retargets.delete(retarget);
+      pendingCommit = null;
       stopAll();
       syncFlying();
     },

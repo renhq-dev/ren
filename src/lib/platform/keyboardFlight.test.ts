@@ -28,6 +28,7 @@ function fakeElement(translate: { value: string }) {
   const animations: FakeAnimation[] = [];
   const el = {
     translate,
+    style: { willChange: "" },
     animations,
     animate: vi.fn((frames: { translate: string }[], timing: KeyframeAnimationOptions) => {
       let resolve = () => {};
@@ -173,14 +174,30 @@ describe("createKeyboardFlight", () => {
     expect(t.composerEl.animate).toHaveBeenCalledTimes(1);
   });
 
-  it("commits a closing keyboard at once and glides each part down from where it was", () => {
+  it("expands at once and notifies only after the closing glide", async () => {
     const t = setup();
     t.flight.set(328);
     t.afterCommit.mockClear();
+    t.settled.mockClear();
+    const read = vi.spyOn(t.composer, "y");
     expect(t.flight.to(0, 383, EASE)).toBe(true);
     expect(t.state.inset).toBe(0);
+    expect(t.afterCommit).not.toHaveBeenCalled();
+    expect(t.settled).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+    t.last().finish();
+    await vi.advanceTimersByTimeAsync(0);
     expect(t.afterCommit).toHaveBeenCalledTimes(1);
     expect(t.last()).toMatchObject({ from: -328, to: 0, duration: 383, easing: EASE });
+  });
+
+  it("keeps a height-constrained part in place as it expands on dismissal", () => {
+    const t = setup();
+    t.flight.set(328);
+    t.composer.reflowsOnClose = () => true;
+    t.composer.y = () => (t.state.inset ? 472 : 744);
+    t.flight.to(0, 383, EASE);
+    expect(t.last()).toMatchObject({ from: -272, to: 0 });
   });
 
   it("turns back mid-open from the live offset without ever committing the open layout", async () => {
@@ -229,28 +246,36 @@ describe("createKeyboardFlight", () => {
     expect(t.state.inset).toBe(0);
   });
 
-  it("lets parts re-measure the landed layout and the restored one while it probes an opening keyboard", () => {
+  it("starts without a layout probe and releases promotion on landing", async () => {
     const t = setup();
-    const seen: number[] = [];
-    t.composer.sync = () => seen.push(t.state.inset);
+    const read = vi.spyOn(t.composer, "y");
     t.flight.to(328, 383, EASE);
-    expect(seen).toEqual([328, 0]);
-    expect(t.state.inset).toBe(0);
+    expect(t.writes).toEqual([]);
+    expect(read).not.toHaveBeenCalled();
+    expect(t.settled).not.toHaveBeenCalled();
+    expect(t.composerEl.style.willChange).toBe("translate");
+    t.last().finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.writes).toEqual([328]);
+    expect(t.composerEl.style.willChange).toBe("");
   });
 
-  it("claims the root with its committed state before the first measurement", () => {
+  it("accounts for dock spacing and the available scroll range in both directions", () => {
     const t = setup();
-    t.state.inset = 328;
+    t.composer.dockDrop = (from, to) => (to > from ? 38 : -38);
+    t.composer.travel = (distance) => distance / 2;
     t.flight.to(328, 383, EASE);
-    expect(t.writes[0]).toBe(0);
-    expect(t.last()).toMatchObject({ from: 0, to: -328 });
+    expect(t.last()).toMatchObject({ from: 0, to: -145 });
+    t.flight.set(328);
+    t.flight.to(0, 383, EASE);
+    expect(t.last()).toMatchObject({ from: -145, to: 0 });
   });
 
   it("never translates a part past its ceiling", () => {
     const t = setup();
     t.composer.maxOffset = () => 0;
     t.flight.set(0);
-    t.composer.y = () => 800 + t.state.inset + readTranslateY(t.composerTranslate.value);
+    t.composer.travel = (distance) => -distance;
     t.flight.to(328, 383, EASE);
     expect(t.composerEl.animate).not.toHaveBeenCalled();
   });
@@ -260,6 +285,7 @@ describe("createKeyboardFlight", () => {
     t.flight.to(328, 383, EASE);
     t.flight.dispose();
     expect(t.last().cancelled).toBe(true);
+    expect(t.composerEl.style.willChange).toBe("");
   });
 
   it("flies from the start of an opening keyboard until it lands", async () => {
@@ -320,9 +346,11 @@ describe("createKeyboardFlight", () => {
   it("never flies when nothing glides", async () => {
     const instant = setup({ instant: () => true });
     instant.flight.to(328, 383, EASE);
+    instant.unmount();
     const t = setup();
     t.flight.to(328, 0, EASE);
     t.composer.y = () => 800;
+    t.composer.travel = () => 0;
     t.flight.to(0, 383, EASE);
     t.flight.to(328, 383, EASE);
     await vi.advanceTimersByTimeAsync(2000);

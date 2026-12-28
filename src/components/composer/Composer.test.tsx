@@ -1002,7 +1002,7 @@ describe("Composer", () => {
     expect([tab.defaultPrevented, textarea.value]).toEqual([false, ""]);
   });
 
-  it("defers mount dock measurement to ResizeObserver, caches paddingTop across ticks, coalesces resize frames, keeps flight synchronous, and falls back without ResizeObserver", () => {
+  it("defers mount dock measurement to ResizeObserver, caches paddingTop across ticks, coalesces resize frames, defers flight measurement, and falls back without ResizeObserver", () => {
     const frames = stubFrames();
     const vv = new EventTarget();
     const prevVv = Object.getOwnPropertyDescriptor(window, "visualViewport");
@@ -1015,12 +1015,12 @@ describe("Composer", () => {
       const base = realGetComputedStyle(el, pseudo);
       if (el === host?.firstElementChild) {
         return new Proxy(base, {
-          get(target, prop, receiver) {
+          get(target, prop) {
             if (prop === "paddingTop") {
               paddingReads++;
               return paddingTop;
             }
-            const value = Reflect.get(target, prop, receiver) as unknown;
+            const value = Reflect.get(target, prop) as unknown;
             return typeof value === "function" ? value.bind(target) : value;
           },
         });
@@ -1116,8 +1116,7 @@ describe("Composer", () => {
     expect(frames.pending()).toBe(1);
 
     flight.to(328, 383, "ease");
-    expect(onHeightChange).toHaveBeenCalledTimes(2);
-    expect(onHeightChange).toHaveBeenLastCalledWith(148);
+    expect(onHeightChange).not.toHaveBeenCalled();
     onHeightChange.mockClear();
     frames.flush();
     expect(onHeightChange).not.toHaveBeenCalled();

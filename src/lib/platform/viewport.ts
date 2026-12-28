@@ -30,7 +30,7 @@ interface VisualViewportBounds {
 
 const PINCH_ZOOM_THRESHOLD = 1.02;
 const ACTIVE_HEIGHT_DELTA_PX = 2;
-const KEYBOARD_OPEN_DELTA_PX = 40;
+export const KEYBOARD_OPEN_DELTA_PX = 40;
 const FULL_KEYBOARD_DELTA_PX = 150;
 const MIN_VIEWPORT_HEIGHT_PX = 120;
 const WIDTH_CHANGE_EPSILON_PX = 2;
@@ -141,6 +141,7 @@ export function computeVisualViewportState(input: VisualViewportInput): VisualVi
 interface NativeKeyboard {
   inset: number;
   duration: number;
+  ease?: string;
 }
 
 function finiteNonNegative(value: unknown): number | null {
@@ -149,10 +150,14 @@ function finiteNonNegative(value: unknown): number | null {
 
 export function readNativeKeyboard(detail: unknown): NativeKeyboard | null {
   if (!detail || typeof detail !== "object") return null;
-  const { inset, duration } = detail as Record<string, unknown>;
+  const { inset, duration, ease } = detail as Record<string, unknown>;
   const px = finiteNonNegative(inset);
   if (px === null) return null;
-  return { inset: px, duration: finiteNonNegative(duration) ?? 0 };
+  return {
+    inset: px,
+    duration: finiteNonNegative(duration) ?? 0,
+    ...(typeof ease === "string" && { ease }),
+  };
 }
 
 function computeNativeKeyboardState(innerHeight: number, inset: number): VisualViewportState {
@@ -386,7 +391,7 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
     });
   };
 
-  const apply = () => {
+  const apply = (keyboard?: NativeKeyboard) => {
     const zoomed = Boolean(vv && isPinchZoomed(vv.scale));
     if (!zoomed && window.scrollY !== 0) {
       window.scrollTo(0, 0);
@@ -400,6 +405,11 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
         window.scrollTo(0, 0);
         state = readState();
       }
+    }
+
+    if (keyboard) {
+      const easing = readFlightEasing(keyboard.ease ?? root.style.getPropertyValue("--kb-ease"));
+      flight.to(keyboard.inset, keyboard.duration, easing);
     }
 
     const ownsHeight = nativeInset === null && state.height !== null;
@@ -486,13 +496,12 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
 
   const onNativeKeyboard = (e: Event) => {
     const next = readNativeKeyboard((e as CustomEvent<unknown>).detail);
-    if (!next) return;
+    if (!next || next.inset === nativeInset) return;
+    if (nativeInset === null) writeAppRoot(0);
     nativeInset = next.inset;
     clearSettle();
     clearResync();
-    apply();
-    const easing = readFlightEasing(root.style.getPropertyValue("--kb-ease"));
-    if (!flight.to(next.inset, next.duration, easing)) notifyViewportResize();
+    apply(next);
   };
 
   activeStateReader = readState;

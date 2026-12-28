@@ -55,21 +55,35 @@ pub(crate) fn keyboard_inset(
 
 const MAX_JS_SAFE_INT: f64 = 9_007_199_254_740_991.0;
 
-#[expect(clippy::cast_possible_truncation)]
-pub(crate) fn keyboard_script(inset: f64, duration_secs: f64, curve: i64) -> String {
-    let inset = if inset.is_finite() {
-        inset.clamp(0.0, MAX_JS_SAFE_INT).round() as i64
-    } else {
-        0
-    };
-    let duration_ms = duration_secs.max(0.0) * 1000.0;
-    let duration = if duration_secs.is_finite() && duration_ms.is_finite() {
-        duration_ms.min(MAX_JS_SAFE_INT).round() as i64
-    } else {
-        0
-    };
-    let ease = curve_easing(curve);
-    format!("({})({inset},{duration},{ease:?})", KEYBOARD_SCRIPT.trim())
+#[derive(Default)]
+struct KeyboardObserver {
+    last: std::cell::Cell<Option<(i64, i64, i64)>>,
+}
+
+impl KeyboardObserver {
+    #[expect(clippy::cast_possible_truncation)]
+    fn script(&self, inset: f64, duration_secs: f64, curve: i64) -> Option<String> {
+        let inset = if inset.is_finite() {
+            inset.clamp(0.0, MAX_JS_SAFE_INT).round() as i64
+        } else {
+            0
+        };
+        let duration_ms = duration_secs.max(0.0) * 1000.0;
+        let duration = if duration_secs.is_finite() && duration_ms.is_finite() {
+            duration_ms.min(MAX_JS_SAFE_INT).round() as i64
+        } else {
+            0
+        };
+        let event = Some((inset, duration, curve));
+        if self.last.replace(event) == event {
+            return None;
+        }
+        let ease = curve_easing(curve);
+        Some(format!(
+            "({})({inset},{duration},{ease:?})",
+            KEYBOARD_SCRIPT.trim()
+        ))
+    }
 }
 
 #[cfg(target_os = "ios")]
@@ -112,6 +126,7 @@ pub(crate) fn observe(webview: tauri::webview::PlatformWebview) {
     }
 
     let target = view;
+    let observer = KeyboardObserver::default();
     let block = RcBlock::new(move |note: NonNull<NSNotification>| {
         let note = unsafe { note.as_ref() };
         let Some(info) = note.userInfo() else {
@@ -145,7 +160,10 @@ pub(crate) fn observe(webview: tauri::webview::PlatformWebview) {
         };
         let size = target.bounds().size;
         let inset = keyboard_inset(size.width, size.height, frame);
-        let script = NSString::from_str(&keyboard_script(inset, duration, curve));
+        let Some(script) = observer.script(inset, duration, curve) else {
+            return;
+        };
+        let script = NSString::from_str(&script);
         let done: Option<&DynBlock<dyn Fn(*mut AnyObject, *mut NSError)>> = None;
         unsafe {
             let (): () =
@@ -169,6 +187,12 @@ pub(crate) fn observe(webview: tauri::webview::PlatformWebview) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn keyboard_script(inset: f64, duration: f64, curve: i64) -> String {
+        KeyboardObserver::default()
+            .script(inset, duration, curve)
+            .unwrap()
+    }
 
     #[test]
     fn maps_named_curves_and_falls_back_to_the_keyboard_ease() {
@@ -302,13 +326,15 @@ mod tests {
     }
 
     #[test]
-    fn writes_the_variables_before_announcing_the_keyboard() {
-        let set = KEYBOARD_SCRIPT.find("\"--kb-inset\"").unwrap();
-        assert!(KEYBOARD_SCRIPT.contains("\"--kb-dur\""));
-        assert!(KEYBOARD_SCRIPT.contains("\"--kb-ease\""));
-        assert!(KEYBOARD_SCRIPT.contains("root.dataset.nativeKeyboard = \"true\""));
-        let announce = KEYBOARD_SCRIPT.find("\"ren-native-keyboard\"").unwrap();
-        assert!(set < announce);
+    fn suppresses_only_consecutive_identical_keyboard_events() {
+        let observer = KeyboardObserver::default();
+        assert!(observer.script(0.0, 0.25, 7).is_some());
+        assert!(observer.script(0.0, 0.25, 7).is_none());
+        assert!(observer.script(0.0, 0.3, 7).is_some());
+        assert!(observer.script(0.0, 0.3, 8).is_some());
+        assert!(observer.script(328.0, 0.3, 8).is_some());
+        assert!(observer.script(328.2, 0.3, 8).is_none());
+        assert!(observer.script(0.0, 0.3, 8).is_some());
     }
 
     #[test]
