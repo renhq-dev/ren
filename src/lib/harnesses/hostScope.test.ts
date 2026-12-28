@@ -418,4 +418,25 @@ describe("createHostScope", () => {
     expect([scope.catalog(), scope.remoteCatalogLoaded()]).toEqual([[entry("codex")], true]);
     dispose();
   });
+
+  it("never marks the connected primary host offline when given the primary serverId", () => {
+    const { scope, dispose } = createRoot((dispose) => ({
+      scope: createHostScope({
+        daemon: fakeDaemon({
+          hostPool: fakeHostPool({
+            primaryHost: () => ({ serverId: "self", label: "Primary" }),
+          }),
+        }),
+        hostId: () => asHostId("self"),
+        primaryCatalog: () => [],
+      }),
+      dispose,
+    }));
+    expect([scope.offlineNotice(), scope.offlinePlaceholder(), scope.offlineBusy()]).toEqual([
+      null,
+      null,
+      false,
+    ]);
+    dispose();
+  });
 });

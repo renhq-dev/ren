@@ -1013,4 +1013,53 @@ describe("ThreadPeekDialog", () => {
       expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe("Refetched release"),
     );
   });
+
+  it("keeps an already-loaded archived peek mounted with Restore disabled during primary reconnect", async () => {
+    const [connState, setConnState] = createSignal<"connected" | "reconnecting">("connected");
+    const lookup = createThreadLookup(async () => archived);
+    let peek!: ReturnType<typeof createThreadPeek>;
+    dispose = render(() => {
+      peek = createThreadPeek();
+      peek.peek(ID);
+      return (
+        <ThreadPeekDialog
+          peek={peek}
+          lookup={lookup}
+          scope={{
+            client: () => null,
+            epoch: () => 0,
+            catalog: () => [],
+            alternateAccounts: () => [],
+            hostLabel: () => null,
+            offlineNotice: () => null,
+          }}
+          connState={connState()}
+          threads={[]}
+          skillCache={createSkillCache()}
+          isMobile={false}
+          summarize={() => ({ statusKind: "idle", context: null, modelLabel: null })}
+          canOpen={() => false}
+          onOpen={() => {}}
+          onClick={() => {}}
+          onTurnStatusChange={() => {}}
+          onRespond={() => Promise.resolve()}
+          onRestore={() => Promise.resolve()}
+        />
+      );
+    }, host);
+
+    const restoreBtn = await vi.waitFor(() => {
+      const btn = Array.from(
+        document.querySelectorAll<HTMLButtonElement>("[data-peek-body] button"),
+      ).find((candidate) => candidate.textContent?.includes("Restore thread"));
+      expect(btn).toBeTruthy();
+      return btn!;
+    });
+    expect(restoreBtn.disabled).toBe(false);
+
+    setConnState("reconnecting");
+    await Promise.resolve();
+    expect(document.querySelector("[data-peek-body]")?.textContent).toContain("Restore thread");
+    expect(restoreBtn.disabled).toBe(true);
+  });
 });

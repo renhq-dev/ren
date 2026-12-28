@@ -65,7 +65,7 @@ it("checks local creation inputs before reading files and rolls back only new up
   await mkdir(join(uploads, "keep"), { recursive: true });
   const caller = { id: "parent", cwd, workspaceId: "local", provider: "codex", config: {} };
   const recipient = { id: "target", lifecycle: "idle" };
-  const fail = vi.fn(async () => {
+  const fail = vi.fn<() => Promise<unknown>>(async () => {
     expect(await readdir(uploads)).toHaveLength(2);
     throw new Error("dispatch rejected");
   });
@@ -90,6 +90,13 @@ it("checks local creation inputs before reading files and rolls back only new up
       resolveCreateConfig: async () => ({}),
     },
     agentMessages: () => ({ enqueue: fail }),
+    agentSubscriptions: () => ({
+      subscribe: async () => {
+        throw new Error("subscribe failed");
+      },
+      unsubscribe: async () => {},
+      isSubscribed: () => false,
+    }),
   } as unknown as RenToolHostDependencies);
   const create = (overrides = {}) =>
     catalog.executeTool("create_agent", {
@@ -123,6 +130,17 @@ it("checks local creation inputs before reading files and rolls back only new up
   ).rejects.toThrow("Parent agent");
   expect(fail).toHaveBeenCalledTimes(2);
   expect(await readdir(uploads)).toEqual(["keep"]);
+  fail.mockImplementationOnce(async () => ({
+    id: "created-child",
+    provider: "codex",
+    lifecycle: "idle",
+    cwd,
+    workspaceId: "local",
+    currentModeId: null,
+    availableModes: [],
+  }));
+  await expect(create({ subscribe: true })).rejects.toThrow("subscribe failed");
+  expect((await readdir(uploads)).filter((entry) => entry !== "keep")).toHaveLength(1);
   for (const selector of [{}, { serverId: "self" }]) {
     const cancelled = await catalog.executeTool("cancel_agent", {
       agentId: recipient.id,

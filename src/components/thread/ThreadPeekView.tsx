@@ -106,7 +106,7 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
           <MessagePane title={t("threads.link.unknown")} detail={t("thread.peek.unknownDetail")} />
         }
       >
-        <Match when={!live() && offlineNotice()}>
+        <Match when={!props.thread && offlineNotice()}>
           {(offline) => (
             <MessagePane
               icon={<WifiOff size={18} strokeWidth={1.85} aria-hidden="true" />}

@@ -233,6 +233,14 @@ describe("createThreadLinkRouting", () => {
     expect(ctx.request).not.toHaveBeenCalled();
   });
 
+  it("treats a primary-prefixed resolved key as local instead of offline", async () => {
+    const ctx = setup();
+    const info = ctx.linkHandler.describe(`self:${UNLISTED}`, RESOLVED_THREAD);
+    expect(info.title).toBe("Loading thread");
+    await Promise.resolve();
+    expect(ctx.request).toHaveBeenCalledWith(`self:${UNLISTED}`);
+  });
+
   it("looks up an unlisted full id once described, and leaves short refs unknown", async () => {
     const ctx = setup();
     expect(ctx.linkHandler.describe(UNLISTED).title).toBe("Loading thread");

@@ -1905,7 +1905,10 @@ function createToolCatalog(
       if (parsedArgs.files?.length && !providerSnapshotManager.hasProvider(selectedProvider)) {
         throw new RenToolInputError(`Provider ${selectedProvider} is not configured`);
       }
-      const create = (attachments: UploadedFileAttachment[] | undefined) => createAgentCommand(
+      const create = (
+        attachments: UploadedFileAttachment[] | undefined,
+        commit: () => void,
+      ) => createAgentCommand(
         {
           agentManager,
           agentStorage,
@@ -1943,6 +1946,7 @@ function createToolCatalog(
           background: parsedArgs.background,
           detached,
           callerAgentId,
+          onCreated: commit,
         },
       );
 

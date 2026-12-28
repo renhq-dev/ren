@@ -1,4 +1,4 @@
-import type { HostId } from "../daemon/hostRef";
+import { relativeHost, type HostId } from "../daemon/hostRef";
 import { batch, createMemo, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
 import type { HostSummary } from "@ren/client";
 import { registeredAlternateAccounts } from "./accountRegistry";
@@ -59,7 +59,7 @@ export function createOfflineHost(
 ) {
   const pool = daemon.hostPool;
   const unavailable = createMemo(() => {
-    const id = hostId();
+    const id = relativeHost(hostId(), pool.primaryHost()?.serverId);
     if (!id || daemon.connState() !== "connected") return null;
     const { host, route } = pool.peerSnapshot(id);
     return route ? null : { id, host };

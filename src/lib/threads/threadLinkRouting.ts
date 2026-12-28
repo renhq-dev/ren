@@ -4,7 +4,7 @@ import { isFullThreadId, threadRefKey, resolveThreadRef } from "../daemon/thread
 import { formatOfflineHostNotice } from "../daemon/hostsAdmin";
 import { getThreadStatusKind } from "../daemon/threads";
 import { hostHarnessCatalog } from "../harnesses/harnesses";
-import { hostIdFromKey } from "../daemon/hostRef";
+import { hostIdFromKey, relativeHost } from "../daemon/hostRef";
 import type { HostScope } from "../harnesses/hostScope";
 import { focusOpenedThread } from "./mainFocus";
 import { formatMentionContext } from "../composer/mentions";
@@ -115,7 +115,7 @@ export function createThreadLinkRouting(options: ThreadLinkRoutingOptions) {
     describe: (ref, source) => {
       const id = resolve(ref, source);
       const listed = daemon.threads().find((candidate) => candidate.id === id) ?? null;
-      const hostId = hostIdFromKey(id);
+      const hostId = relativeHost(hostIdFromKey(id), daemon.hostPool.primaryHost()?.serverId);
       const notice = !listed && previewConnectionNotice(daemon.connState());
       if (notice) return { title: notice, detail: "", glyph: null };
       if (!listed && hostId) {

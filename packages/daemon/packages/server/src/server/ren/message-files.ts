@@ -143,15 +143,18 @@ export async function storeMessageFiles(
 export async function withLocalMessageFiles<T>(
   paths: string[] | undefined,
   caller: FileCaller,
-  dispatch: (attachments: UploadedFileAttachment[] | undefined) => Promise<T>,
+  dispatch: (attachments: UploadedFileAttachment[] | undefined, commit: () => void) => Promise<T>,
 ): Promise<T> {
   const attachments = await storeMessageFiles(await readMessageFiles(paths, caller), {
     renHome: caller.renHome,
   });
+  const state = { committed: false };
   try {
-    return await dispatch(attachments);
+    return await dispatch(attachments, () => {
+      state.committed = true;
+    });
   } catch (error) {
-    if (attachments) await removeLocalUploads(attachments);
+    if (attachments && !state.committed) await removeLocalUploads(attachments);
     throw error;
   }
 }
