@@ -116,6 +116,8 @@ describe("bindTrailSlide", () => {
   let liveOpacity = "1";
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => setTimeout(cb, 16));
+    vi.stubGlobal("cancelAnimationFrame", clearTimeout);
     reduced = false;
     liveOpacity = "1";
     vi.stubGlobal("window", { matchMedia: () => ({ matches: reduced }) });
@@ -178,10 +180,20 @@ describe("bindTrailSlide", () => {
         for (const fn of listeners.get("keydown") ?? []) fn({ key: "Escape" });
       }
       setPlace({ tab: "general", depth });
-      vi.runAllTimers();
+      vi.advanceTimersByTime(16);
     };
-    return { animations, go, setOpen, listeners };
+    return { animations, go, setOpen, listeners, setPlace };
   }
+
+  it("waits one frame after mounting and cancels a pending slide on close", () => {
+    const { animations, listeners, setPlace, setOpen } = setup();
+    for (const fn of listeners.get("click") ?? []) fn({ detail: 1 });
+    setPlace({ tab: "general", depth: 1 });
+    expect(animations).toHaveLength(0);
+    setOpen(false);
+    vi.advanceTimersByTime(16);
+    expect(animations).toHaveLength(0);
+  });
 
   it("slides only pointer-initiated depth moves while open, snaps keyboard moves, and tears down cleanly", () => {
     const { animations, go, setOpen, listeners } = setup();

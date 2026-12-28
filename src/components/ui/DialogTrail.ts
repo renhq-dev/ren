@@ -62,7 +62,9 @@ function createTrailSlide() {
     fade: Animation | null;
   } | null = null;
 
+  let frame = 0;
   const cancel = () => {
+    cancelAnimationFrame(frame);
     const running = current;
     current = null;
     running?.motion?.stop();
@@ -124,8 +126,11 @@ function createTrailSlide() {
   };
 
   return {
-    play: (el: HTMLElement, move: TrailMove) =>
-      prefersReducedMotion() ? fadeIn(el) : slideIn(el, move),
+    play: (el: HTMLElement, move: TrailMove) => {
+      cancelAnimationFrame(frame);
+      if (prefersReducedMotion()) fadeIn(el);
+      else frame = requestAnimationFrame(() => slideIn(el, move));
+    },
     cancel,
   };
 }

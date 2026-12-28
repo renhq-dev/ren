@@ -17,7 +17,7 @@ import {
 import type { ChangesView } from "../../lib/git/locationDiff";
 import { fixtureCommit, fixtureDiff, fixtureFile, fixtureHistory } from "./git.fixtures";
 import { GitDialog } from "./GitDialog";
-import { stubMatchMedia } from "../../test/domStubs";
+import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 
 const BASE_REF = "refs/remotes/origin/main";
 const OWN = fixtureCommit("aaa1111ffff", false, ["src/a.ts", "src/b.ts"]);
@@ -254,9 +254,12 @@ describe("GitDialog on desktop", () => {
   });
 
   it("slides only the stage from a commit's overview into a file on pointer click and snaps on keyboard", async () => {
-    const pointerClick = (selector: string) =>
-      control(selector).dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
     await open(false, { start: { tab: "commits", sha: OWN.sha, path: null } });
+    const frames = stubFrames();
+    const pointerClick = (selector: string) => {
+      control(selector).dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      frames.flush();
+    };
     pointerClick('[aria-label^="Files in commit"] [data-key="src/a.ts"]');
     expect(slide).toHaveBeenCalledOnce();
     expect((slide.mock.contexts[0] as unknown as HTMLElement).hasAttribute("data-git-pane")).toBe(
@@ -268,6 +271,7 @@ describe("GitDialog on desktop", () => {
     pointerClick(`[aria-label="Commits"] [data-key="${BASE.sha}"]`);
     expect(slide).toHaveBeenCalledTimes(3);
     control('[aria-label^="Files in commit"] [data-key="src/c.ts"]').click();
+    frames.flush();
     expect(slide).toHaveBeenCalledTimes(3);
   });
 
