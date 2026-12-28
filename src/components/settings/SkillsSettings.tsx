@@ -47,7 +47,11 @@ const confirmLabel = (on: boolean) =>
 const confirmDetail = (on: boolean) =>
   on ? t("settings.skills.replacesCopy") : t("settings.skills.deletesEdits");
 
-function createSkillSwitches(store: HostSkillsStore, view: () => HTMLElement | undefined) {
+function createSkillSwitches(
+  store: HostSkillsStore,
+  view: () => HTMLElement | undefined,
+  visible: (name: string) => boolean,
+) {
   let disposed = false;
   onCleanup(() => {
     disposed = true;
@@ -65,7 +69,10 @@ function createSkillSwitches(store: HostSkillsStore, view: () => HTMLElement | u
     }
   };
   const confirm = createArmConfirm({
-    targetKey: () => asking()?.name ?? null,
+    targetKey: () => {
+      const name = asking()?.name;
+      return name && visible(name) ? name : null;
+    },
     onConfirm: (name) => {
       const pending = asking();
       if (!pending) return;
@@ -87,7 +94,7 @@ function createSkillSwitches(store: HostSkillsStore, view: () => HTMLElement | u
       document.activeElement === pressed ||
       (!pressed?.isConnected && document.activeElement === document.body);
     if (name !== undefined) {
-      if (!control(name)) return;
+      if (!visible(name)) return;
       confirm.disarm();
       setAsking({ name, on, rest });
       confirm.arm(name);
@@ -299,11 +306,6 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
   const [selected, setSelected] = createSignal<string | null>(null);
   let viewEl: HTMLDivElement | undefined;
   const drilldown = createSettingsDrilldown({ getRoot: () => viewEl });
-  const switches = createMemo(
-    on([currentStore, () => props.connected], ([current]) =>
-      createSkillSwitches(current, () => viewEl),
-    ),
-  );
   const turningOn = createDelayedPending(() => store.switching().size > 1);
 
   bindHostResource(
@@ -321,6 +323,13 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
     const skills: HostSkill[] = all ? [...all.builtIn, ...all.personal] : [];
     return skills.find((skill) => skill.name === selected()) ?? null;
   });
+
+  const visible = (name: string) => !openSkill() && builtIn().some((skill) => skill.name === name);
+  const switches = createMemo(
+    on([currentStore, () => props.connected], ([current]) =>
+      createSkillSwitches(current, () => viewEl, visible),
+    ),
+  );
 
   const goBack = () => {
     const name = selected();

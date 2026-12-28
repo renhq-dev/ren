@@ -78,6 +78,11 @@ async function open(state: { on: string[]; edited?: string[]; personal?: HostSki
 }
 
 const isOn = (el: HTMLElement) => el.getAttribute("aria-checked") === "true";
+const escapeConsumed = () => {
+  const escape = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+  document.dispatchEvent(escape);
+  return escape.defaultPrevented;
+};
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
 describe("SkillsSettings", () => {
@@ -150,6 +155,10 @@ describe("SkillsSettings", () => {
     search.focus();
     await vi.waitFor(() => expect(s.button("Confirm delete")).toBeDefined());
     expect(document.activeElement).toBe(search);
+    search.value = "nothing";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(s.names()).toEqual([]);
+    expect(escapeConsumed()).toBe(false);
   });
 
   it("turns every built-in skill on at once, and asks about one someone made themselves", async () => {
@@ -178,11 +187,14 @@ describe("SkillsSettings", () => {
     s.reconnect();
     await settle();
     expect(s.button("Confirm delete")).toBeUndefined();
+    expect(escapeConsumed()).toBe(false);
     s.toggle("ren").click();
     s.setConnected(false);
     await settle();
+    expect(escapeConsumed()).toBe(false);
     s.setConnected(true);
     expect(s.button("Confirm delete")).toBeUndefined();
+    expect(escapeConsumed()).toBe(false);
   });
 
   it.each(["detail", "closed tab"])(
@@ -198,9 +210,7 @@ describe("SkillsSettings", () => {
       }
       await settle();
       expect(s.container.querySelector("[data-skill]")).toBeNull();
-      const escape = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
-      document.dispatchEvent(escape);
-      expect(escape.defaultPrevented).toBe(false);
+      expect(escapeConsumed()).toBe(false);
     },
   );
 
