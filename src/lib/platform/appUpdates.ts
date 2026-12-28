@@ -53,6 +53,7 @@ export const UP_TO_DATE_CLEAR_MS = 3000;
 
 interface UpdateFetchOptions {
   priority?: EdgeFetchPriority | undefined;
+  signal?: AbortSignal | undefined;
 }
 
 export async function fetchBundleManifest(
@@ -63,6 +64,7 @@ export async function fetchBundleManifest(
     cache: "no-store",
     acceptJson: true,
     priority: options?.priority,
+    signal: options?.signal,
     fetcher,
     parse: parseBundleManifest,
   });
@@ -82,6 +84,7 @@ export async function fetchReleaseCheck(
     cache: "no-store",
     acceptJson: true,
     priority: options?.priority,
+    signal: options?.signal,
     fetcher,
     parse: parseReleaseCheck,
   });
@@ -140,13 +143,17 @@ interface AppUpdatesOptions {
 }
 
 export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesStore {
+  const lifetime = new AbortController();
+  if (getOwner()) onCleanup(() => lifetime.abort());
+  const { signal } = lifetime;
   const fetchManifest =
     options.fetchManifest ??
-    ((fetchOptions?: UpdateFetchOptions) => fetchBundleManifest(undefined, fetchOptions));
+    ((fetchOptions?: UpdateFetchOptions) =>
+      fetchBundleManifest(undefined, { ...fetchOptions, signal }));
   const fetchRelease =
     options.fetchRelease ??
     ((force: boolean, fetchOptions?: UpdateFetchOptions) =>
-      fetchReleaseCheck(force, undefined, fetchOptions));
+      fetchReleaseCheck(force, undefined, { ...fetchOptions, signal }));
   const nativeSupported = hasNativeUpdater(options.shell);
   const readNativeStatus =
     options.getNativeUpdateStatus ?? (nativeSupported ? () => getNativeUpdateStatus() : null);
@@ -176,8 +183,10 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     setBundleChannel((prev) => reduceBundleChannel(prev, event));
   const dispatchRelease = (event: ReleaseChannelEvent) =>
     setReleaseChannel((prev) => reduceReleaseChannel(prev, event));
-  const dispatchNative = (event: NativeChannelEvent) =>
+  const dispatchNative = (event: NativeChannelEvent) => {
+    if (signal.aborted) return;
     setNativeChannel((prev) => reduceNativeChannel(prev, event));
+  };
 
   const bundleState = (): BundleState => bundleChannel().kind;
   const manualChecking = () => manualCheck().checking;
@@ -198,6 +207,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
   let releaseSeq = 0;
   let manualReleasePending = 0;
   let nativeActionSeq = 0;
+  let nativeSyncSeq = 0;
   let dismissSeq = 0;
   let manifestSeq = 0;
   let appliedManifestSeq = 0;
@@ -239,13 +249,16 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
 
   const syncNativeUpdateStatus = async () => {
     if (!readNativeStatus) return;
+    const seq = ++nativeSyncSeq;
+    const previous = nativeUpdateStatus();
     const next = await readNativeStatus().catch(() => null);
-    if (!next) return;
+    if (!next || seq !== nativeSyncSeq || previous !== nativeUpdateStatus()) return;
     dispatchNative({ type: "sync", status: next });
   };
 
   const requestNativeCheck = async (automatic = false): Promise<NativeUpdateStatus | null> => {
     if (!triggerNativeCheck) return null;
+    const seq = nativeActionSeq;
     dispatchNative({ type: "start-check" });
     try {
       return await triggerNativeCheck(automatic ? { automatic: true } : undefined).catch((err) => ({
@@ -253,12 +266,12 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
         message: errorText(err, { fallback: pt("platform.updates.checkNativeFailed") }),
       }));
     } finally {
-      dispatchNative({ type: "end-check" });
+      if (seq === nativeActionSeq) dispatchNative({ type: "end-check" });
     }
   };
 
   const maybeAutoCheckNative = () => {
-    if (!options.autoCheck || !triggerNativeCheck) return;
+    if (signal.aborted || !options.autoCheck || !triggerNativeCheck) return;
     if (manualChecking()) return;
     const target = nativeAutoCheckTarget();
     if (!target || target === autoCheckedNativeVersion) return;
@@ -283,7 +296,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     );
     return () => {
       if (force) manualReleasePending--;
-      if (seq !== releaseSeq) return;
+      if (signal.aborted || seq !== releaseSeq) return;
       if (!release.ok) {
         dispatchRelease({ type: "network-error", manual: force });
         return;
@@ -307,7 +320,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
   };
 
   const apply = (outcome: CheckOutcome, manual: boolean) => {
-    if (outcome.seq < appliedManifestSeq) return;
+    if (signal.aborted || outcome.seq < appliedManifestSeq) return;
     if ("manifest" in outcome) {
       appliedManifestSeq = outcome.seq;
       dispatchBundle({
@@ -333,6 +346,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
       requestRelease(true),
       shouldCheckNative ? requestNativeCheck() : Promise.resolve(null),
     ]);
+    if (signal.aborted) return state();
     batch(() => {
       apply(outcome, true);
       applyRelease();
@@ -378,6 +392,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
         return;
       }
       const result = await triggerNativeCheck();
+      if (signal.aborted) return;
       if (!result) {
         dispatchNative({
           type: "install-notice",
@@ -427,6 +442,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
     reloading = true;
     setManualCheck((prev) => ({ ...prev, checking: true }));
     const outcome = await request(false);
+    if (signal.aborted) return;
     batch(() => {
       apply(outcome, true);
       setManualCheck((prev) => ({ ...prev, checking: false }));
@@ -449,8 +465,7 @@ export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesSto
 
   const checkInBackground = async () => {
     if (!options.autoCheck) return;
-    if (!inFlight && lastAttemptAt !== null && now() - lastAttemptAt < BACKGROUND_CHECK_INTERVAL_MS)
-      return;
+    if (lastAttemptAt !== null && now() - lastAttemptAt < BACKGROUND_CHECK_INTERVAL_MS) return;
     const release = requestRelease(false);
     const native = syncNativeUpdateStatus();
     apply(await request(true), false);

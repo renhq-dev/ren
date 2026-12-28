@@ -72,7 +72,7 @@ function createBootSplash(initial: BootPhase) {
   return { phase, wait, settle };
 }
 
-function useNavigationBlocked(listener: (target: string) => void) {
+function useSetupNavigation(listener: (target: string) => void) {
   let stop: (() => void) | null = null;
   let disposed = false;
   onCleanup(() => {
@@ -83,6 +83,7 @@ function useNavigationBlocked(listener: (target: string) => void) {
     if (disposed) unlisten();
     else stop = unlisten;
   });
+  return () => disposed;
 }
 
 function classifyLocalError(message: string): { hint: string | null; diagnostic: string | null } {
@@ -111,14 +112,15 @@ function LocalStartup() {
     splash.wait();
     try {
       server = await attachLocalServer();
-      window.location.replace(server);
+      if (!isDisposed()) window.location.replace(server);
     } catch (err) {
+      if (isDisposed()) return;
       setFailure(classifyLocalError(errorText(err, { fallback: "" })));
       splash.settle("error");
     }
   };
 
-  useNavigationBlocked((target) => {
+  const isDisposed = useSetupNavigation((target) => {
     setFailure(classifyLocalError(blockedNavigationText(server, target)));
     splash.settle("error");
   });
@@ -284,12 +286,7 @@ function PairServer() {
   let pending: string | null = null;
   let inputEl: HTMLInputElement | undefined;
   let retryTimer: number | undefined;
-  let disposed = false;
-  const isDisposed = () => disposed;
-  onCleanup(() => {
-    disposed = true;
-    window.clearTimeout(retryTimer);
-  });
+  onCleanup(() => window.clearTimeout(retryTimer));
   const focusInput = () => inputEl?.focus({ preventScroll: true });
 
   const fail = (url: string, message: string) => {
@@ -305,15 +302,6 @@ function PairServer() {
     focusInput();
   };
 
-  const waitRetryDelay = () =>
-    new Promise<boolean>((resolve) => {
-      window.clearTimeout(retryTimer);
-      retryTimer = window.setTimeout(() => {
-        retryTimer = undefined;
-        resolve(!isDisposed());
-      }, RESUME_RETRY_DELAY_MS);
-    });
-
   const connect = async (raw: string, options?: { retryTransient?: boolean }) => {
     const parsed = parseServerUrl(raw);
     if (parsed.error !== undefined) {
@@ -324,36 +312,23 @@ function PairServer() {
     const { url } = parsed;
     setBusy(true);
     setError(null);
-    const attempt = async () => {
+    try {
       await probeServer(url);
       if (isDisposed()) return;
       saveServerUrl(store, url);
       pending = url;
       window.location.replace(url);
-    };
-    try {
-      await attempt();
     } catch (err) {
       if (isDisposed()) return;
-      const fallback = t("platform.setup.unreachableAddress");
-      const message = errorText(err, { fallback });
-      if (options?.retryTransient && isTransientSetupError(err)) {
-        const shouldContinue = await waitRetryDelay();
-        if (!shouldContinue || isDisposed()) return;
-        try {
-          await attempt();
-          return;
-        } catch (retryErr) {
-          if (isDisposed()) return;
-          fail(url, errorText(retryErr, { fallback }));
-          return;
-        }
+      if (options?.retryTransient && err instanceof Error && isTransientSetupError(err)) {
+        retryTimer = window.setTimeout(() => void connect(url), RESUME_RETRY_DELAY_MS);
+        return;
       }
-      fail(url, message);
+      fail(url, errorText(err, { fallback: t("platform.setup.unreachableAddress") }));
     }
   };
 
-  useNavigationBlocked((target) => {
+  const isDisposed = useSetupNavigation((target) => {
     const url = pending;
     if (!url) return;
     forgetServerUrl(store, url);

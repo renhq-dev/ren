@@ -161,10 +161,8 @@ export function decodeSetupError(err: unknown): SetupCommandError | Error {
   }
 }
 
-export function isTransientSetupError(err: unknown): boolean {
+export function isTransientSetupError(err: Error): boolean {
   if (err instanceof SetupCommandError) return err.transient;
-  const structured = parseStructuredSetupError(err);
-  if (structured) return isTransientCode(structured.code, structured.params);
   const message = errorText(err, { fallback: "" });
   return LEGACY_TRANSIENT_PROBE_RE.test(message);
 }

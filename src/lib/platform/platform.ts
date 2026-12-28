@@ -155,7 +155,9 @@ export function normalizeServerUrl(raw: string): string | null {
 export function readServerUrl(storage: Pick<Storage, "getItem"> | null): string | null {
   try {
     const saved = storage?.getItem(SERVER_URL_KEY);
-    return saved ? normalizeServerUrl(saved) : null;
+    if (!saved) return null;
+    const origin = normalizeServerUrl(saved);
+    return origin && (saved === origin || saved === `${origin}/`) ? origin : null;
   } catch {
     return null;
   }

@@ -100,6 +100,33 @@ describe("ServerSetup", () => {
     expect(splash.textContent).toContain("probe failed: connect ECONNREFUSED 127.0.0.1:5173");
   });
 
+  it("does not navigate when the local server attaches after setup is disposed", async () => {
+    const local = Promise.withResolvers<string>();
+    attachLocal.mockReturnValueOnce(local.promise);
+    const replace = vi.fn();
+    vi.stubGlobal("location", { replace });
+    try {
+      const stop = render(() => <ServerSetup screen="local" />, document.createElement("div"));
+      expect(attachLocal).toHaveBeenCalledOnce();
+      stop();
+      local.resolve("http://localhost:5173");
+      await local.promise;
+      expect(replace).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each(["null", "https:/mac.local", "https://mac\n.local"])(
+    "shows pairing without probing a damaged saved origin %j",
+    (saved) => {
+      localStorage.setItem(SERVER_URL_KEY, saved);
+      const { input } = mount();
+      expect(probe).not.toHaveBeenCalled();
+      expect(input.value).toBe("");
+    },
+  );
+
   it("retries once behind the splash screen when a saved host transiently fails on cold launch", async () => {
     vi.useFakeTimers();
     const saved = "https://mac.tail0a1b2c.ts.net:5173";

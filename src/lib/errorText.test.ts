@@ -47,6 +47,20 @@ describe("errorText", () => {
     expect(errorText({ userMessage: 42, message: "Denied" })).toBe("Denied");
   });
 
+  it("classifies a single snapshot of a lazy message with the caller's options", () => {
+    let reads = 0;
+    const err = {
+      get message() {
+        reads++;
+        return reads === 1 ? "Request failed: Not connected" : "stale";
+      },
+    };
+    expect(errorText(err, { stripRequestFailed: true, translator: pseudoTranslator })).toBe(
+      pseudoTranslator.t("errors.common.notConnected"),
+    );
+    expect(reads).toBe(1);
+  });
+
   it("reads plain errors and thrown strings", () => {
     expect(errorText(new Error("Timed out"))).toBe("Timed out");
     expect(errorText("Not connected")).toBe("Not connected");

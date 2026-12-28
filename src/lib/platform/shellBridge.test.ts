@@ -97,6 +97,12 @@ describe("shellBridge structured setup errors", () => {
     expect(legacy.message).toBe("Couldn't reach mac.local.");
     expect(isTransientSetupError(legacy)).toBe(true);
     expect(isTransientSetupError(new Error("mac.local answered 502."))).toBe(true);
+    expect(isTransientSetupError(decodeSetupError("mac.local answered 404."))).toBe(false);
+    expect(
+      isTransientSetupError(
+        decodeSetupError({ code: "unknown", message: "mac.local answered 502." }),
+      ),
+    ).toBe(false);
     expect(isTransientSetupError(new Error("mac.local isn't running ren."))).toBe(false);
   });
 });

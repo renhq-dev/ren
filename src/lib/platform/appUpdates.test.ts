@@ -174,6 +174,49 @@ describe("app updates store", () => {
     expect(off.fetchManifest).not.toHaveBeenCalled();
   });
 
+  it("does not supersede a pending background release check on another wake", async () => {
+    const host = Promise.withResolvers<BundleManifest>();
+    const { store, fetchRelease } = setup({ host: () => host.promise });
+    const first = store.checkInBackground();
+    const wake = store.checkInBackground();
+    host.resolve(CURRENT);
+    await Promise.all([first, wake]);
+    expect(fetchRelease).toHaveBeenCalledOnce();
+  });
+
+  it("aborts both update requests when the app is disposed", async () => {
+    const signals: (AbortSignal | null | undefined)[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+      signals.push(init?.signal);
+      return new Response(null, { status: 503 });
+    });
+    try {
+      const { store, dispose } = createRoot((dispose) => ({
+        store: createAppUpdatesStore({ current: CURRENT, shell: null, autoCheck: true }),
+        dispose,
+      }));
+      const check = store.checkInBackground();
+      dispose();
+      await check;
+      expect(signals.map((signal) => signal?.aborted)).toEqual([true, true]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("does not reload a disposed app when compatibility arrives late", async () => {
+    const host = Promise.withResolvers<BundleManifest>();
+    const { store, reload, dispose } = createRoot((dispose) => ({
+      ...setup({ shell: IOS, host: () => host.promise }),
+      dispose,
+    }));
+    const pending = store.reload();
+    dispose();
+    host.resolve(manifest("next"));
+    await pending;
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   it("deduplicates concurrent checks, keeps background errors silent, and surfaces joined manual errors", async () => {
     const pending = Promise.withResolvers<BundleManifest>();
     const { store, fetchManifest } = setup({ host: () => pending.promise });
@@ -759,6 +802,109 @@ describe("npm releases", () => {
 });
 
 describe("macOS native updater bridge", () => {
+  it("ignores stale native progress delivered after a newer status or a finished install", async () => {
+    const stale = Promise.withResolvers<NativeUpdateStatus>();
+    const read = vi.fn<() => Promise<NativeUpdateStatus>>().mockResolvedValue({ status: "idle" });
+    const { store } = setup({
+      shell: MAC_UPDATER,
+      getNativeUpdateStatus: read,
+      checkNativeUpdate: async () => ({ status: "error", message: "failed" }),
+      relaunchNativeApp: async () => {},
+    });
+    read.mockReturnValueOnce(stale.promise);
+    const older = store.syncNativeUpdateStatus();
+    await store.syncNativeUpdateStatus();
+    stale.resolve({ status: "checking" });
+    await older;
+    expect(store.nativeBusy()).toBe(false);
+
+    const progress = Promise.withResolvers<NativeUpdateStatus>();
+    read.mockReturnValueOnce(progress.promise);
+    const installing = store.syncNativeUpdateStatus();
+    await store.installNativeUpdate();
+    progress.resolve({ status: "installing", version: "0.3.0" });
+    await installing;
+    expect(store.nativeBusy()).toBe(false);
+    expect(store.nativeError()).toBe("failed");
+  });
+
+  it("accepts the final native failure when the check preserves installation progress", async () => {
+    const done = Promise.withResolvers<NativeUpdateStatus>();
+    const check = Promise.withResolvers<NativeUpdateStatus>();
+    const read = vi
+      .fn(() => done.promise)
+      .mockResolvedValueOnce({ status: "installing", version: "0.3.0" });
+    const { store } = setup({
+      shell: MAC_UPDATER,
+      getNativeUpdateStatus: read,
+      checkNativeUpdate: () => check.promise,
+    });
+    const pending = store.checkNow();
+    await store.syncNativeUpdateStatus();
+    const finalSync = store.syncNativeUpdateStatus();
+    const failure = { status: "error", message: "failed" } as const;
+    check.resolve(failure);
+    await pending;
+    done.resolve(failure);
+    await finalSync;
+    expect(store.nativeBusy()).toBe(false);
+    expect(store.nativeError()).toBe("failed");
+  });
+
+  it("keeps the manual check busy when a preceding automatic check finishes", async () => {
+    const automatic = Promise.withResolvers<NativeUpdateStatus>();
+    const manual = Promise.withResolvers<NativeUpdateStatus>();
+    const check = vi.fn(() => manual.promise).mockReturnValueOnce(automatic.promise);
+    const { store } = setup({
+      shell: { ...MAC_UPDATER, appVersion: "0.0.0" },
+      checkNativeUpdate: check,
+    });
+    await store.checkInBackground();
+    expect(check).toHaveBeenCalledOnce();
+    const pending = store.checkNow();
+    automatic.resolve({ status: "idle" });
+    await new Promise<void>((resolve) => queueMicrotask(resolve));
+    expect(store.nativeBusy()).toBe(true);
+    manual.resolve({ status: "idle" });
+    await pending;
+    expect(store.nativeBusy()).toBe(false);
+  });
+
+  it("does not start a native check or restart from work completed after disposal", async () => {
+    const host = Promise.withResolvers<BundleManifest>();
+    const result = Promise.withResolvers<NativeUpdateStatus>();
+    const check = vi.fn(() => result.promise);
+    const relaunch = vi.fn(async () => {});
+    const { store, dispose } = createRoot((dispose) => ({
+      ...setup({
+        shell: { ...MAC_UPDATER, appVersion: "0.0.0" },
+        host: () => host.promise,
+        checkNativeUpdate: check,
+        relaunchNativeApp: relaunch,
+      }),
+      dispose,
+    }));
+    const pending = store.checkManifestNow();
+    dispose();
+    host.resolve(CURRENT);
+    await pending;
+    expect(check).not.toHaveBeenCalled();
+
+    const install = createRoot((stop) => {
+      const app = setup({
+        shell: MAC_UPDATER,
+        checkNativeUpdate: check,
+        relaunchNativeApp: relaunch,
+      });
+      const installing = app.store.installNativeUpdate();
+      stop();
+      return installing;
+    });
+    result.resolve({ status: "ready", version: "0.3.0" });
+    await install;
+    expect(relaunch).not.toHaveBeenCalled();
+  });
+
   it("enforces update precedence, unified manual check, and independent native dismissal", async () => {
     let host = manifest("next", 1);
     let nativeStatus: NativeUpdateStatus = { status: "idle" };

@@ -296,10 +296,9 @@ function matchLegacySdk(text: string): readonly LegacySdkSegment[] | null {
 }
 
 export function classifyError(err: unknown, options: ClassifyErrorOptions = {}): ClassifiedError {
-  const stripRequestFailed = options.stripRequestFailed === true;
+  const rawMessage = extractRawText(err, options.stripRequestFailed === true);
   if (err && typeof err === "object") {
     const rec = err as Record<string, unknown>;
-    const rawMessage = extractRawText(err, stripRequestFailed);
     const voiceReason = parseVoiceLiveErrorReason(rec.reason);
     if (voiceReason) {
       const params = parseEdgeErrorParams(rec.params);
@@ -329,7 +328,7 @@ export function classifyError(err: unknown, options: ClassifyErrorOptions = {}):
     }
   }
 
-  const text = extractRawText(err, stripRequestFailed);
+  const text = rawMessage;
   if (!text) return { kind: "empty" };
   if (isDiagnosticText(text)) return { kind: "diagnostic", text };
 
@@ -497,11 +496,5 @@ export function presentClassifiedError(
 }
 
 export function errorText(err: unknown, options: ErrorTextOptions = {}): string {
-  const classified = classifyError(
-    err,
-    options.stripRequestFailed !== undefined
-      ? { stripRequestFailed: options.stripRequestFailed }
-      : {},
-  );
-  return presentClassifiedError(classified, options);
+  return presentClassifiedError(classifyError(err, options), options);
 }
