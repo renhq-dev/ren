@@ -62,7 +62,6 @@ export const catalog: CompiledCatalog = {
   "chrome.notice.retry": "Réessayer",
   "chrome.threadTitle.actionsFor": "Actions pour {title}",
   "chrome.threadTitle.actionsForInParent": "Actions pour {title} dans {mainThread}",
-  "chrome.threadTitle.actionsForInParentOnHost": "Actions pour {title} dans {mainThread}, {host}",
   "chrome.threadTitle.actionsForOnHost": "Actions pour {title}, {host}",
   "chrome.threadTitle.back": "Retour",
   "chrome.threadTitle.backTo": "Retour à {title}",
@@ -2379,6 +2378,7 @@ export const catalog: CompiledCatalog = {
   "threads.messageVerb.finished": "a terminé",
   "threads.messageVerb.message": "a envoyé un message",
   "threads.messageVerb.needsInput": "attend une réponse",
+  "threads.nameOnHost": "{name} sur {host}",
   "threads.pending.newThread": "Nouveau fil",
   "threads.sender.anotherThread": "Un autre fil",
   "threads.signIn.noDirectory": "Impossible de trouver un répertoire pour démarrer la connexion.",
@@ -2408,6 +2408,7 @@ export const catalog: CompiledCatalog = {
     many: "Une fois terminé, {count} de fils reçoivent la réponse et démarrent un nouveau tour",
     other: "Une fois terminé, {count} fils reçoivent la réponse et démarrent un nouveau tour",
   },
+  "threads.wake.tooltipHosts": "La fin de ce fil réveille {targets}",
   "threads.wake.tooltipSingle":
     "Une fois terminé, {name} reçoit la réponse et démarre un nouveau tour",
   "timeline.card.hideMessageFrom": "Masquer le message de {sender}",

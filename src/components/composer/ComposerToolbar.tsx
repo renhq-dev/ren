@@ -34,6 +34,7 @@ import { ModelPicker } from "./ModelPicker";
 import { OptionButtons, OptionsPicker } from "./OptionsPicker";
 import { PermissionsPicker } from "./PermissionsPicker";
 import { ReasoningPicker } from "./ReasoningPicker";
+import { HostLabelContext } from "../ui/HostTag";
 import { WAKE_PILL_RESERVE, WakePill } from "./WakePill";
 import styles from "./Composer.module.css";
 
@@ -82,6 +83,7 @@ interface ComposerToolbarProps {
 
 export function ComposerToolbar(props: ComposerToolbarProps) {
   const primaryHostId = useContext(PrimaryHostContext);
+  const hostLabelFor = useContext(HostLabelContext);
   let fileInputEl: HTMLInputElement | undefined;
 
   const drafts = createMemo(() => props.drafts);
@@ -102,7 +104,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
     const id = threadId();
     return id ? resolveWakeTargets(id, props.threads, primaryHostId()) : [];
   });
-  const wakePill = createMemo(() => describeWakePill(wakeTargets()));
+  const wakePill = createMemo(() => describeWakePill(wakeTargets(), threadId(), hostLabelFor));
 
   const optionsMode = createMemo(() =>
     optionsToolbarMode(

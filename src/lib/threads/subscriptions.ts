@@ -1,5 +1,5 @@
 import type { RenAgent } from "@ren/client";
-import { parseHostKey, toHostKey } from "../daemon/hostRef";
+import { crossHostLabel, parseHostKey, toHostKey } from "../daemon/hostRef";
 import type { SidebarNode } from "../sidebar/sidebar";
 import { threadDisplayName } from "../daemon/threads";
 import { i18n } from "../i18n/runtime";
@@ -50,19 +50,30 @@ export function resolveWakeTargets(
   );
 }
 
-export function describeWakePill(targets: readonly WakeTarget[]): WakePill | null {
+export function describeWakePill(
+  targets: readonly WakeTarget[],
+  threadId?: string | null,
+  hostLabelFor?: (hostId: string | null) => string | null,
+): WakePill | null {
   if (targets.length === 0) return null;
   const translator = i18n();
-  const single = targets.length === 1 ? (targets[0]?.name ?? null) : null;
-  if (single !== null) {
-    return {
-      label: translator.t("threads.wake.labelSingle", { name: single }),
-      tooltip: translator.t("threads.wake.tooltipSingle", { name: single }),
-    };
+  const single = targets.length === 1 ? targets[0] : null;
+  let crossHost = false;
+  const names: string[] = [];
+  for (const { threadId: id, name } of targets) {
+    const host = hostLabelFor && crossHostLabel(id, threadId, hostLabelFor);
+    if (host) crossHost = true;
+    names.push(host ? translator.t("threads.nameOnHost", { name, host }) : name);
   }
   return {
-    label: translator.t("threads.wake.labelCount", { count: targets.length }),
-    tooltip: translator.t("threads.wake.tooltipCount", { count: targets.length }),
+    label: single
+      ? translator.t("threads.wake.labelSingle", { name: single.name })
+      : translator.t("threads.wake.labelCount", { count: targets.length }),
+    tooltip: crossHost
+      ? translator.t("threads.wake.tooltipHosts", { targets: translator.format.list(names) })
+      : single
+        ? translator.t("threads.wake.tooltipSingle", { name: single.name })
+        : translator.t("threads.wake.tooltipCount", { count: targets.length }),
   };
 }
 

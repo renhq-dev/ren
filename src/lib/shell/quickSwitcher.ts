@@ -1,3 +1,4 @@
+import { isRemoteHostKey } from "../daemon/hostRef";
 import type { HarnessSubagentInfo } from "../daemon/daemon";
 import { isInsideSurrogatePair } from "../records";
 import type { PlainMessageKey } from "../i18n/generated/types.ts";
@@ -18,7 +19,7 @@ import {
 } from "../locations/locationCatalog";
 import { isMac, shortcutKeysFor, type ShortcutId } from "../interaction/keyboardShortcuts";
 import { findNextAttentionTarget } from "../sidebar/sidebarNavigation";
-import type { SidebarNode, SidebarSections } from "../sidebar/sidebar";
+import type { SidebarNode, SearchableSidebarSections } from "../sidebar/sidebar";
 import type { NewThreadLocation, SidebarState } from "@ren/protocol/ren/sidebar";
 import type { TerminalLocationSummary } from "../terminals/terminalLocations";
 import type { TerminalInfo } from "../terminals/terminalProtocol";
@@ -127,10 +128,12 @@ interface QuickSwitcherRemoteCatalog {
 }
 
 export interface QuickSwitcherInput {
-  sections: SidebarSections;
+  sections: SearchableSidebarSections;
   threadFolders: SidebarState["agentFolders"];
   catalog: NewThreadCatalog;
   remoteCatalogs?: readonly QuickSwitcherRemoteCatalog[] | undefined;
+  currentThreadId?: string | null;
+  primaryHostLabel?: string | null;
   hostLabelFor?: ((key: string) => string | null) | undefined;
   harnessSubagentsFor?: ((threadId: string) => readonly HarnessSubagentInfo[]) | undefined;
   terminals: readonly QuickSwitcherTerminal[];
@@ -268,7 +271,11 @@ function buildThreadItems(input: QuickSwitcherInput, translator: Translator) {
   ) => {
     const { thread } = node;
     const title = threadDisplayName(thread);
-    const hostLabel = input.hostLabelFor?.(thread.id);
+    const hostLabel = isRemoteHostKey(thread.id)
+      ? input.hostLabelFor?.(thread.id)
+      : node.parentId && (isRemoteHostKey(node.parentId) || isRemoteHostKey(input.currentThreadId))
+        ? input.primaryHostLabel
+        : null;
     const described = describeThread(node, folderName, parentTitle, translator);
     threads.push({
       kind: "thread",
@@ -315,6 +322,7 @@ function buildThreadItems(input: QuickSwitcherInput, translator: Translator) {
     visit(node, folderId === undefined ? null : (folderNames.get(folderId) ?? null));
   }
   for (const node of inbox) visit(node, null);
+  for (const node of input.sections.held ?? []) visit(node, null);
   for (const { nodes, folder } of folders) {
     for (const node of nodes) visit(node, folder.name);
   }

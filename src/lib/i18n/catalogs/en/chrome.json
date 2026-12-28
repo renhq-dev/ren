@@ -303,24 +303,6 @@
       }
     }
   },
-  "chrome.threadTitle.actionsForInParentOnHost": {
-    "message": "Actions for {title} in {mainThread}, {host}",
-    "description": "Accessible label for a remote subagent thread title menu button showing enclosing thread and host",
-    "placeholders": {
-      "title": {
-        "type": "string",
-        "description": "Subagent display title"
-      },
-      "mainThread": {
-        "type": "string",
-        "description": "Enclosing thread display title"
-      },
-      "host": {
-        "type": "string",
-        "description": "Remote host display label"
-      }
-    }
-  },
   "chrome.threadTitle.actionsForOnHost": {
     "message": "Actions for {title}, {host}",
     "description": "Accessible label for a remote thread title menu button showing host",

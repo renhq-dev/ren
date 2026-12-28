@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { setLocale } from "../../lib/i18n/runtime";
 import type { ThreadActionHandlers } from "../thread/ThreadActions";
+import { HostLabelContext } from "../ui/HostTag";
 import { ThreadTitleMenu } from "./ThreadTitleMenu";
 import { stubMatchMedia } from "../../test/domStubs";
 
@@ -173,6 +174,56 @@ describe("ThreadTitleMenu", () => {
       trigger.querySelector("[data-host-tag]")?.getAttribute("data-tooltip-detail"),
     ).toBeTruthy();
   });
+
+  it.each([
+    ["worker", "mini:parent", "MBP", "mini"],
+    ["mini:worker", "parent", "mini", "MBP"],
+    ["mini:worker", "mini:parent", "mini", null],
+    ["worker", "parent", null, null],
+  ] as const)(
+    "identifies the execution host and Back destination for %s in %s",
+    (id, parentId, label, destination) => {
+      const root = document.createElement("div");
+      document.body.append(root);
+      dispose = render(
+        () => (
+          <HostLabelContext.Provider value={(hostId) => hostId ?? "MBP"}>
+            <ThreadTitleMenu
+              thread={{ id, status: "idle", title: "profile" } as RenAgent}
+              isSubagent
+              parentTitle="animation"
+              host={
+                label && {
+                  hostId: label,
+                  label,
+                  enabled: true,
+                  status: "online",
+                  isPrimary: label === "MBP",
+                  nextRetryAt: null,
+                }
+              }
+              returnTarget={{ id: parentId, title: "animation", source: "parent" }}
+              onReturn={vi.fn()}
+              sidebarState={DEFAULT_SIDEBAR_STATE}
+              actions={{} as ThreadActionHandlers}
+              onFindInThread={vi.fn()}
+              open={false}
+              onOpenChange={vi.fn()}
+            />
+          </HostLabelContext.Provider>
+        ),
+        root,
+      );
+      const trigger = root.querySelector("button[aria-haspopup]")!;
+      expect(trigger.querySelector("[data-host-tag]")?.textContent ?? null).toBe(label);
+      expect(trigger.textContent).toMatch(new RegExp(`profile.*${label ?? ""}.*animation`));
+      const back = root.querySelector<HTMLButtonElement>("button[data-tooltip-detail]")!;
+      expect(back.dataset.tooltipDetail).toBe(
+        destination ? `animation on ${destination}` : "animation",
+      );
+      expect(back.getAttribute("aria-label")).toContain(back.dataset.tooltipDetail);
+    },
+  );
 
   it("integrates the leading back segment inside the unified pill and toggles cleanly", async () => {
     const [open, setOpen] = createSignal(false);

@@ -55,11 +55,6 @@ export interface PlainMessageArgs {
   "chrome.notice.retry": never;
   "chrome.threadTitle.actionsFor": { readonly title: string };
   "chrome.threadTitle.actionsForInParent": { readonly mainThread: string; readonly title: string };
-  "chrome.threadTitle.actionsForInParentOnHost": {
-    readonly host: string;
-    readonly mainThread: string;
-    readonly title: string;
-  };
   "chrome.threadTitle.actionsForOnHost": { readonly host: string; readonly title: string };
   "chrome.threadTitle.back": never;
   "chrome.threadTitle.backTo": { readonly title: string };
@@ -2007,6 +2002,7 @@ export interface PlainMessageArgs {
   "threads.messageVerb.finished": never;
   "threads.messageVerb.message": never;
   "threads.messageVerb.needsInput": never;
+  "threads.nameOnHost": { readonly host: string; readonly name: string };
   "threads.pending.newThread": never;
   "threads.sender.anotherThread": never;
   "threads.signIn.noDirectory": never;
@@ -2028,6 +2024,7 @@ export interface PlainMessageArgs {
   "threads.wake.labelCount": { readonly count: number };
   "threads.wake.labelSingle": { readonly name: string };
   "threads.wake.tooltipCount": { readonly count: number };
+  "threads.wake.tooltipHosts": { readonly targets: string };
   "threads.wake.tooltipSingle": { readonly name: string };
   "timeline.card.hideMessageFrom": { readonly sender: string };
   "timeline.card.peek": never;

@@ -97,7 +97,13 @@ export function AppMainStage(props: AppMainStageProps) {
     const pending = presentedPending();
     return pending && pending.phase !== "failed" ? app.presentedThread() : null;
   });
-  const threadHost = createMemo(() => (app.rightSidebar.remote() ? app.rightSidebar.host() : null));
+  const threadHost = createMemo(() => {
+    const pool = app.daemon.hostPool;
+    const id = hostIdFromKey(app.presentedId());
+    return pool.multiHostActive() && (id || hostIdFromKey(app.presentedNode()?.parentId))
+      ? pool.hostInfoFor(id)
+      : null;
+  });
   const composerHostOffline = createMemo(() => app.composerScope().offlineNotice());
 
   const presentedParentTitle = createMemo(

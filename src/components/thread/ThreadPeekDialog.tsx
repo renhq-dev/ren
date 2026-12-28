@@ -8,12 +8,13 @@ import {
   Show,
   Switch,
   untrack,
+  useContext,
 } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import type { HarnessSubagentInfo, RenDaemonClient } from "../../lib/daemon/daemon";
-import { hostIdFromKey } from "../../lib/daemon/hostRef";
+import { crossHostLabel, hostIdFromKey } from "../../lib/daemon/hostRef";
 import { errorText } from "../../lib/errorText";
 import { preloadSoon } from "../../lib/idle";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
@@ -37,7 +38,7 @@ import {
 import { threadDisplayName } from "../../lib/daemon/threads";
 import { t } from "../../lib/i18n/runtime";
 import { AccountTag } from "../ui/AccountTag";
-import { HostTag } from "../ui/HostTag";
+import { HostLabelContext, HostTag } from "../ui/HostTag";
 import { Button } from "../ui/Button";
 import { bindTrailSlide } from "../ui/DialogTrail";
 import { LazyBoundary } from "../ui/LazyBoundary";
@@ -77,6 +78,7 @@ interface ThreadPeekDialogProps extends Omit<
   | "restoreError"
 > {
   peek: ThreadPeek;
+  stageThreadId?: string | null;
   lookup: ThreadLookup;
   threads: readonly RenAgent[];
   isMobile: boolean;
@@ -90,6 +92,7 @@ interface ThreadPeekDialogProps extends Omit<
 export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
   preloadSoon(loadPanel);
   preloadSoon(loadSubagentView);
+  const hostLabelFor = useContext(HostLabelContext);
   const peek = untrack(() => props.peek);
   const [panel, setPanel] = createSignal<HTMLDivElement>();
   let contentEl: HTMLDivElement | undefined;
@@ -368,7 +371,14 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
                 </Show>
               </>
             }
-            meta={<HostTag label={props.scope.hostLabel()} />}
+            meta={
+              <HostTag
+                label={
+                  props.scope.hostLabel() ??
+                  crossHostLabel(entryTargetId(entry()), props.stageThreadId, hostLabelFor)
+                }
+              />
+            }
             subtitle={
               <Show when={hasMeta()}>
                 <div class={styles.meta}>

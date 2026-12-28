@@ -111,6 +111,10 @@ export function AppOverlays() {
             catalog: app.newThread.catalogForHost(channel.hostId),
           }))
         : undefined,
+      currentThreadId: app.navigation.routeThreadId(),
+      primaryHostLabel: daemon.hostPool.multiHostActive()
+        ? daemon.hostPool.hostLabelFor(null)
+        : null,
       hostLabelFor: daemon.hostPool.multiHostActive()
         ? (key) => {
             const hostId = hostIdFromKey(key);
@@ -373,6 +377,7 @@ export function AppOverlays() {
       />
       <ThreadPeekDialog
         peek={app.peek}
+        stageThreadId={app.presentedId()}
         lookup={app.threadLookup}
         scope={app.peekScope}
         connState={app.daemon.connState()}

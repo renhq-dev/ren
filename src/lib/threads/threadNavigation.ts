@@ -67,6 +67,8 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
         workingThreadIds: options.workingThreadIds(),
         waitingThreadIds: options.waitingThreadIds?.(),
         leadThreadId: newThread.sentThreadId(),
+        isParentHostUnavailable: daemon.hostPool.isPeerOfflineOrPending,
+        selectedThreadId: daemon.selectedId(),
         primaryHostId: daemon.hostPool.primaryHost()?.serverId ?? null,
       },
     ),

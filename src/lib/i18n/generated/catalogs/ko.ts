@@ -60,7 +60,6 @@ export const catalog: CompiledCatalog = {
   "chrome.notice.retry": "다시 시도",
   "chrome.threadTitle.actionsFor": "{title} 작업",
   "chrome.threadTitle.actionsForInParent": "{mainThread} 내 {title} 작업",
-  "chrome.threadTitle.actionsForInParentOnHost": "{mainThread} 내 {title} 작업, {host}",
   "chrome.threadTitle.actionsForOnHost": "{title} 작업, {host}",
   "chrome.threadTitle.back": "뒤로",
   "chrome.threadTitle.backTo": "{title}(으)로 돌아가기",
@@ -2200,6 +2199,7 @@ export const catalog: CompiledCatalog = {
   "threads.messageVerb.finished": "완료됨",
   "threads.messageVerb.message": "메시지를 보냄",
   "threads.messageVerb.needsInput": "입력 필요",
+  "threads.nameOnHost": "{host}의 {name}",
   "threads.pending.newThread": "새 스레드",
   "threads.sender.anotherThread": "다른 스레드",
   "threads.signIn.noDirectory": "로그인을 시작할 디렉터리를 찾을 수 없습니다.",
@@ -2225,6 +2225,7 @@ export const catalog: CompiledCatalog = {
   "threads.wake.tooltipCount": {
     other: "작업이 끝나면 스레드 {count}개가 답장을 받고 새 턴을 시작합니다",
   },
+  "threads.wake.tooltipHosts": "완료 시 다음 스레드가 다시 시작됩니다: {targets}",
   "threads.wake.tooltipSingle": "작업이 끝나면 {name}이(가) 답장을 받고 새 턴을 시작합니다",
   "timeline.card.hideMessageFrom": "{sender}의 메시지 숨기기",
   "timeline.card.peek": "미리 보기",

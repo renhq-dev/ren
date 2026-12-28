@@ -62,7 +62,6 @@ export const catalog: CompiledCatalog = {
   "chrome.notice.retry": "Reintentar",
   "chrome.threadTitle.actionsFor": "Acciones para {title}",
   "chrome.threadTitle.actionsForInParent": "Acciones para {title} en {mainThread}",
-  "chrome.threadTitle.actionsForInParentOnHost": "Acciones para {title} en {mainThread}, {host}",
   "chrome.threadTitle.actionsForOnHost": "Acciones para {title}, {host}",
   "chrome.threadTitle.back": "Volver",
   "chrome.threadTitle.backTo": "Volver a {title}",
@@ -2355,6 +2354,7 @@ export const catalog: CompiledCatalog = {
   "threads.messageVerb.finished": "terminó",
   "threads.messageVerb.message": "envió un mensaje",
   "threads.messageVerb.needsInput": "necesita respuesta",
+  "threads.nameOnHost": "{name} en {host}",
   "threads.pending.newThread": "Nuevo hilo",
   "threads.sender.anotherThread": "Otro hilo",
   "threads.signIn.noDirectory": "No se encontró un directorio para iniciar el inicio de sesión.",
@@ -2384,6 +2384,7 @@ export const catalog: CompiledCatalog = {
     many: "Cuando termine, {count} de hilos reciben la respuesta e inician un nuevo turno",
     other: "Cuando termine, {count} hilos reciben la respuesta e inician un nuevo turno",
   },
+  "threads.wake.tooltipHosts": "Hilos que se reactivan al terminar: {targets}",
   "threads.wake.tooltipSingle":
     "Cuando termine, {name} recibe la respuesta e inicia un nuevo turno",
   "timeline.card.hideMessageFrom": "Ocultar mensaje de {sender}",

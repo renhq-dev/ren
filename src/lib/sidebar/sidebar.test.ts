@@ -124,6 +124,43 @@ describe("sidebar state, grouping, and sorting", () => {
     ).not.toHaveProperty("projectDefaults");
   });
 
+  it("keeps missing peer families searchable without promoting them during an outage", () => {
+    const labels = { "ren.parent-agent-id": "parent", "ren.parent-server-id": "mini" };
+    const child = makeThread("child", { labels });
+    const prompt = makeThread("prompt", {
+      labels,
+      pendingPermissions: [{ requestId: "p" } as never],
+    });
+    const selected = makeThread("selected", { labels });
+    const state = {
+      ...DEFAULT_SIDEBAR_STATE,
+      pinnedIds: ["child"],
+      folders: [{ id: "f", name: "Work" }],
+      agentFolders: { selected: "f" },
+    };
+    const offline = buildSidebarSections([child, prompt, selected], [], state, {
+      selectedThreadId: "selected",
+      isParentHostUnavailable: (id) => id === "mini",
+    });
+    expect(offline.pinned).toEqual([]);
+    expect(offline.folders[0]?.nodes).toEqual([]);
+    expect(offline.inbox.map((n) => n.thread.id).sort()).toEqual(["prompt", "selected"]);
+    const index = indexSidebarNodes(offline);
+    expect(index.get("child")?.parentId).toBe("mini:parent");
+    expect(getSidebarAncestorIds(index, "selected")).toEqual([]);
+    const online = { isParentHostUnavailable: () => false };
+    const restored = buildSidebarSections(
+      [child, makeThread("mini:parent")],
+      [],
+      DEFAULT_SIDEBAR_STATE,
+      online,
+    );
+    expect(restored.inbox.map((n) => n.thread.id)).toEqual(["mini:parent"]);
+    expect(restored.inbox[0]?.children[0]?.thread.id).toBe("child");
+    const deleted = buildSidebarSections([child], [], DEFAULT_SIDEBAR_STATE, online);
+    expect(deleted.inbox[0]).toMatchObject({ thread: { id: "child" }, parentId: null });
+  });
+
   it("nests subagents/child worktrees, rolls up status, tracks ancestors, and honors readParentThreadId guards", () => {
     const wsParent = makeWorkspace({ id: "w1" });
     const wsChild = makeWorkspace({

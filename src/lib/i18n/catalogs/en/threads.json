@@ -205,6 +205,20 @@
   "threads.messageVerb.finished": "finished",
   "threads.messageVerb.message": "sent a message",
   "threads.messageVerb.needsInput": "needs input",
+  "threads.nameOnHost": {
+    "message": "{name} on {host}",
+    "description": "Thread name with its execution host in a cross-host reference",
+    "placeholders": {
+      "name": {
+        "type": "string",
+        "description": "Thread display name"
+      },
+      "host": {
+        "type": "string",
+        "description": "Host display name"
+      }
+    }
+  },
   "threads.pending.newThread": "New thread",
   "threads.sender.anotherThread": "Another thread",
   "threads.signIn.noDirectory": "Couldn't find a directory to start sign-in.",
@@ -255,6 +269,16 @@
       "other": "When this finishes, {count} threads get the reply and start a new turn"
     },
     "description": "Tooltip explaining that multiple subscribed threads will wake when this thread finishes"
+  },
+  "threads.wake.tooltipHosts": {
+    "message": "Finishing wakes {targets}",
+    "description": "Tooltip naming the threads that wake when this thread finishes, including cross-host targets",
+    "placeholders": {
+      "targets": {
+        "type": "string",
+        "description": "Localized list of thread names with host names for cross-host targets"
+      }
+    }
   },
   "threads.wake.tooltipSingle": {
     "message": "When this finishes, {name} gets the reply and starts a new turn",

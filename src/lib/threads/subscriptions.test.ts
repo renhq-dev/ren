@@ -71,6 +71,22 @@ describe("subscriptions", () => {
     });
   });
 
+  it("names only cross-host destinations in the tooltip and keeps the pill compact", () => {
+    const local = { threadId: "parent", name: "Release" };
+    const remote = { threadId: "mini:peer", name: "Review" };
+    const labelFor = (id: string | null) => id ?? "MBP";
+    const single = describeWakePill([local], "mini:worker", labelFor);
+    expect(single?.label).toBe(describeWakePill([local])?.label);
+    expect(single?.tooltip).toContain("Release on MBP");
+    const both = [local, remote];
+    const multiple = describeWakePill(both, "worker", labelFor);
+    expect(multiple?.label).toBe(describeWakePill(both)?.label);
+    expect(multiple?.tooltip).toContain("Review on mini");
+    expect(multiple?.tooltip).toContain("Release");
+    expect(multiple?.tooltip).not.toContain("MBP");
+    expect(describeWakePill([remote], "mini:worker", labelFor)).toEqual(describeWakePill([remote]));
+  });
+
   it("lists followed peers apart from subagents and flags subagents that won't report back", () => {
     const lint = node(thread("lint", "Lint"));
     const qa = node(thread("qa", "QA"));

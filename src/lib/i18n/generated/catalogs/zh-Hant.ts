@@ -59,7 +59,6 @@ export const catalog: CompiledCatalog = {
   "chrome.notice.retry": "重試",
   "chrome.threadTitle.actionsFor": "{title} 的操作",
   "chrome.threadTitle.actionsForInParent": "{mainThread} 中 {title} 的操作",
-  "chrome.threadTitle.actionsForInParentOnHost": "{mainThread} 中 {title} 的操作（{host}）",
   "chrome.threadTitle.actionsForOnHost": "{title} 的操作（{host}）",
   "chrome.threadTitle.back": "返回",
   "chrome.threadTitle.backTo": "返回 {title}",
@@ -2123,6 +2122,7 @@ export const catalog: CompiledCatalog = {
   "threads.messageVerb.finished": "已完成",
   "threads.messageVerb.message": "傳送了訊息",
   "threads.messageVerb.needsInput": "需要輸入",
+  "threads.nameOnHost": "{host} 上的 {name}",
   "threads.pending.newThread": "新討論串",
   "threads.sender.anotherThread": "另一個討論串",
   "threads.signIn.noDirectory": "找不到可用於開始登入的目錄。",
@@ -2148,6 +2148,7 @@ export const catalog: CompiledCatalog = {
   "threads.wake.tooltipCount": {
     other: "此處完成後，{count} 個討論串將收到回覆並開始新回合",
   },
+  "threads.wake.tooltipHosts": "完成後喚醒 {targets}",
   "threads.wake.tooltipSingle": "此處完成後，{name} 將收到回覆並開始新回合",
   "timeline.card.hideMessageFrom": "隱藏來自 {sender} 的訊息",
   "timeline.card.peek": "快速檢視",

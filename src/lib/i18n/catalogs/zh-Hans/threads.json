@@ -65,6 +65,7 @@
   "threads.messageVerb.finished": "已完成",
   "threads.messageVerb.message": "发送了消息",
   "threads.messageVerb.needsInput": "需要输入",
+  "threads.nameOnHost": "{host} 上的 {name}",
   "threads.pending.newThread": "新建线程",
   "threads.sender.anotherThread": "另一个线程",
   "threads.signIn.noDirectory": "找不到可用于启动登录的目录。",
@@ -94,5 +95,6 @@
       "other": "此处完成后，{count} 个线程将收到回复并开始新轮次"
     }
   },
+  "threads.wake.tooltipHosts": "完成后唤醒 {targets}",
   "threads.wake.tooltipSingle": "此处完成后，{name} 将收到回复并开始新轮次"
 }

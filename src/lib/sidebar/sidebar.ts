@@ -1,4 +1,5 @@
 import type { RenAgent, RenWorkspace } from "@ren/client";
+import { hostIdFromKey } from "../daemon/hostRef";
 import {
   applyThreadStatusFloors,
   threadDisplayName,
@@ -352,7 +353,11 @@ export interface SidebarSections {
   folders: SidebarFolderGroup[];
 }
 
-interface BuiltSidebarSections extends SidebarSections {
+export interface SearchableSidebarSections extends SidebarSections {
+  held?: SidebarNode[];
+}
+
+interface BuiltSidebarSections extends SearchableSidebarSections {
   bucketOrder: SidebarSections;
   leadThreadId: string | null;
 }
@@ -360,6 +365,8 @@ interface BuiltSidebarSections extends SidebarSections {
 interface SidebarBuildOptions extends ThreadStatusFloors {
   leadThreadId?: string | null;
   primaryHostId?: string | null;
+  isParentHostUnavailable?: (hostId: string) => boolean;
+  selectedThreadId?: string | null;
 }
 
 export interface LockedFocusTier {
@@ -508,15 +515,25 @@ export function buildSidebarSections(
   };
 
   const roots: SidebarNode[] = [];
+  const held: SidebarNode[] = [];
   for (const node of nodeById.values()) {
     const parent = node.parentId ? nodeById.get(node.parentId) : undefined;
     if (parent && hasValidChain(node)) {
       parent.children.push(node);
+      continue;
+    }
+    const parentHostId = hostIdFromKey(node.parentId);
+    if (!parent && parentHostId && options.isParentHostUnavailable?.(parentHostId)) {
+      if (node.ownStatus !== "needs_input" && node.thread.id !== options.selectedThreadId) {
+        held.push(node);
+        continue;
+      }
     } else {
       node.parentId = null;
-      roots.push(node);
     }
+    roots.push(node);
   }
+  for (const root of held) computeRollups(root);
   for (const root of roots) computeRollups(root);
   sortChildren(roots, state.sortMode);
 
@@ -534,6 +551,10 @@ export function buildSidebarSections(
 
   const inbox: SidebarNode[] = [];
   for (const node of roots) {
+    if (node.parentId) {
+      inbox.push(node);
+      continue;
+    }
     if (pinnedSet.has(node.thread.id)) continue;
     const fid = state.agentFolders[node.thread.id];
     const bucket = fid ? folderBuckets.get(fid) : undefined;
@@ -549,6 +570,7 @@ export function buildSidebarSections(
   const leadThreadId = options.leadThreadId ?? null;
   return {
     ...sortRoots(bucketOrder, state.sortMode, null, leadThreadId),
+    held,
     bucketOrder,
     leadThreadId,
   };
@@ -564,7 +586,7 @@ export function applyFocusLock(
     : sections;
 }
 
-export function indexSidebarNodes(sections: SidebarSections): Map<string, SidebarNode> {
+export function indexSidebarNodes(sections: SearchableSidebarSections): Map<string, SidebarNode> {
   const map = new Map<string, SidebarNode>();
   const visit = (nodes: readonly SidebarNode[]) => {
     for (const n of nodes) {
@@ -574,6 +596,7 @@ export function indexSidebarNodes(sections: SidebarSections): Map<string, Sideba
   };
   visit(sections.pinned);
   visit(sections.inbox);
+  if (sections.held) visit(sections.held);
   for (const g of sections.folders) visit(g.nodes);
   return map;
 }
@@ -585,7 +608,7 @@ export function getSidebarAncestorIds(
   const ancestors: string[] = [];
   const seen = new Set<string>([threadId]);
   let cur = nodeById.get(threadId)?.parentId ?? null;
-  while (cur && !seen.has(cur)) {
+  while (cur && nodeById.has(cur) && !seen.has(cur)) {
     seen.add(cur);
     ancestors.push(cur);
     cur = nodeById.get(cur)?.parentId ?? null;

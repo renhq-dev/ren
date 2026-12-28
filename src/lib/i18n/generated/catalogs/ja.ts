@@ -63,7 +63,6 @@ export const catalog: CompiledCatalog = {
   "chrome.notice.retry": "再試行",
   "chrome.threadTitle.actionsFor": "{title} の操作",
   "chrome.threadTitle.actionsForInParent": "{mainThread} 内の {title} の操作",
-  "chrome.threadTitle.actionsForInParentOnHost": "{mainThread} 内の {title} の操作（{host}）",
   "chrome.threadTitle.actionsForOnHost": "{title} の操作（{host}）",
   "chrome.threadTitle.back": "戻る",
   "chrome.threadTitle.backTo": "{title} に戻る",
@@ -2241,6 +2240,7 @@ export const catalog: CompiledCatalog = {
   "threads.messageVerb.finished": "完了しました",
   "threads.messageVerb.message": "メッセージを送信しました",
   "threads.messageVerb.needsInput": "入力待ちです",
+  "threads.nameOnHost": "{host} の {name}",
   "threads.pending.newThread": "新規スレッド",
   "threads.sender.anotherThread": "別のスレッド",
   "threads.signIn.noDirectory": "サインインを開始するディレクトリが見つかりませんでした。",
@@ -2266,6 +2266,7 @@ export const catalog: CompiledCatalog = {
   "threads.wake.tooltipCount": {
     other: "これが完了すると、{count} 件のスレッドが返信を受け取り新しいターンを開始します",
   },
+  "threads.wake.tooltipHosts": "完了すると {targets} が再開します",
   "threads.wake.tooltipSingle": "これが完了すると、{name} が返信を受け取り新しいターンを開始します",
   "timeline.card.hideMessageFrom": "{sender} からのメッセージを非表示",
   "timeline.card.peek": "ピーク",

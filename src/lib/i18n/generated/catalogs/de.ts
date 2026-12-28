@@ -63,7 +63,6 @@ export const catalog: CompiledCatalog = {
   "chrome.notice.retry": "Erneut versuchen",
   "chrome.threadTitle.actionsFor": "Aktionen für {title}",
   "chrome.threadTitle.actionsForInParent": "Aktionen für {title} in {mainThread}",
-  "chrome.threadTitle.actionsForInParentOnHost": "Aktionen für {title} in {mainThread}, {host}",
   "chrome.threadTitle.actionsForOnHost": "Aktionen für {title}, {host}",
   "chrome.threadTitle.back": "Zurück",
   "chrome.threadTitle.backTo": "Zurück zu {title}",
@@ -2327,6 +2326,7 @@ export const catalog: CompiledCatalog = {
   "threads.messageVerb.finished": "ist abgeschlossen",
   "threads.messageVerb.message": "hat eine Nachricht gesendet",
   "threads.messageVerb.needsInput": "benötigt Eingabe",
+  "threads.nameOnHost": "{name} auf {host}",
   "threads.pending.newThread": "Neuer Thread",
   "threads.sender.anotherThread": "Ein anderer Thread",
   "threads.signIn.noDirectory": "Es wurde kein Verzeichnis zum Starten der Anmeldung gefunden.",
@@ -2355,6 +2355,7 @@ export const catalog: CompiledCatalog = {
     other:
       "Sobald dies fertig ist, erhalten {count} Threads die Antwort und starten einen neuen Durchgang",
   },
+  "threads.wake.tooltipHosts": "Beim Abschluss werden folgende Threads aktiviert: {targets}",
   "threads.wake.tooltipSingle":
     "Sobald dies fertig ist, erhält {name} die Antwort und startet einen neuen Durchgang",
   "timeline.card.hideMessageFrom": "Nachricht von {sender} ausblenden",

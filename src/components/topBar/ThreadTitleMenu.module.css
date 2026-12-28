@@ -122,6 +122,15 @@
     inset: -3px 0 -3px -6px;
   }
 
+  .splitTrigger:has(.hostTag) {
+    padding-inline: 2px 6px;
+  }
+
+  .splitTrigger .hostTag {
+    max-width: 60px;
+    margin-left: 0;
+  }
+
   .splitTrigger::after {
     content: "";
     position: absolute;

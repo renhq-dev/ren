@@ -2,6 +2,7 @@ import { createSignal, untrack } from "solid-js";
 import { render } from "solid-js/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HostLabelContext } from "../ui/HostTag";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { contentHostId } from "../../lib/daemon/hostRef";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
@@ -107,6 +108,7 @@ async function openPeek(
     id?: string;
     opener?: HTMLElement;
     hostLabel?: string | null;
+    stageThreadId?: string;
     hostOffline?: string | null;
     canOpen?: boolean;
     onOpen?: (id: string) => void;
@@ -133,30 +135,33 @@ async function openPeek(
     peek = createThreadPeek();
     peek.peek(opts.id ?? ID, false, opts.opener);
     return (
-      <HarnessScopeContext.Provider
-        value={opts.outerCatalog ? { catalog: () => opts.outerCatalog! } : null}
-      >
-        <ThreadPeekDialog
-          peek={peek}
-          lookup={{ get: () => readFound(), request, reset: () => {} }}
-          scope={scope}
-          connState="connected"
-          threads={readFound() ? [readFound()!] : []}
-          skillCache={createSkillCache()}
-          isMobile={opts.isMobile ?? false}
-          summarize={(t) =>
-            typeof opts.summary === "function"
-              ? opts.summary(t)
-              : (opts.summary ?? { statusKind: "idle", context: null, modelLabel: null })
-          }
-          canOpen={() => opts.canOpen ?? false}
-          onOpen={(id) => opts.onOpen?.(id)}
-          onClick={() => {}}
-          onTurnStatusChange={() => {}}
-          onRespond={opts.onRespond ?? (() => Promise.resolve())}
-          onRestore={opts.onRestore ?? (() => Promise.resolve())}
-        />
-      </HarnessScopeContext.Provider>
+      <HostLabelContext.Provider value={(id) => id ?? "MBP"}>
+        <HarnessScopeContext.Provider
+          value={opts.outerCatalog ? { catalog: () => opts.outerCatalog! } : null}
+        >
+          <ThreadPeekDialog
+            peek={peek}
+            stageThreadId={opts.stageThreadId ?? null}
+            lookup={{ get: () => readFound(), request, reset: () => {} }}
+            scope={scope}
+            connState="connected"
+            threads={readFound() ? [readFound()!] : []}
+            skillCache={createSkillCache()}
+            isMobile={opts.isMobile ?? false}
+            summarize={(t) =>
+              typeof opts.summary === "function"
+                ? opts.summary(t)
+                : (opts.summary ?? { statusKind: "idle", context: null, modelLabel: null })
+            }
+            canOpen={() => opts.canOpen ?? false}
+            onOpen={(id) => opts.onOpen?.(id)}
+            onClick={() => {}}
+            onTurnStatusChange={() => {}}
+            onRespond={opts.onRespond ?? (() => Promise.resolve())}
+            onRestore={opts.onRestore ?? (() => Promise.resolve())}
+          />
+        </HarnessScopeContext.Provider>
+      </HostLabelContext.Provider>
     );
   }, host);
   const body = await vi.waitFor(() => {
@@ -184,6 +189,19 @@ async function openPeek(
 }
 
 describe("ThreadPeekDialog", () => {
+  it.each([
+    ["mini:stage", ID, null, "MBP"],
+    ["stage", ID, null, null],
+    ["mini:stage", `mini:${ID}`, "mini", "mini"],
+    ["stage", `mini:${ID}`, "mini", "mini"],
+  ] as const)(
+    "shows the Peek host from %s to %s",
+    async (stageThreadId, id, hostLabel, expected) => {
+      const { header } = await openPeek(liveThread({ id }), { id, hostLabel, stageThreadId });
+      expect(header.querySelector("[data-host-tag]")?.textContent ?? null).toBe(expected);
+    },
+  );
+
   it("handles archived, unknown local, and offline remote host peek states", async () => {
     const arch = await openPeek(archived, { canOpen: true });
     expect([

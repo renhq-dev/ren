@@ -61,6 +61,47 @@ const titles = (items: readonly QuickSwitcherItem[], query: string) =>
   searchQuickSwitcher(items, query).flatMap((g) => g.items.map((i) => i.title));
 
 describe("quickSwitcher", () => {
+  it("indexes primary subagents by host for remote parents and remote switcher anchors", () => {
+    const agents = [
+      makeThread("mini:parent", { title: "Animation" }),
+      makeThread("local", { title: "Local" }),
+      makeThread("child", {
+        title: "Profile",
+        labels: { "ren.parent-agent-id": "parent", "ren.parent-server-id": "mini" },
+      }),
+      makeThread("same", { title: "Review", labels: { "ren.parent-agent-id": "local" } }),
+    ];
+    const items = (currentThreadId: string, offline = false) =>
+      buildQuickSwitcherItems({
+        sections: buildSidebarSections(
+          offline ? agents.slice(1) : agents,
+          [],
+          DEFAULT_SIDEBAR_STATE,
+          { isParentHostUnavailable: () => offline },
+        ),
+        currentThreadId,
+        primaryHostLabel: "MBP",
+        hostLabelFor: (key) => (key.startsWith("mini:") ? "mini" : null),
+        threadFolders: {},
+        catalog: buildNewThreadCatalog([], [], agents),
+        terminals: [],
+        hasRightSidebarContent: false,
+        hasGit: false,
+      });
+    const local = items("local");
+    expect(titles(local, "mbp")).toEqual(["Profile"]);
+    expect(find(local, "thread:mini:parent")).toMatchObject({ hostLabel: "mini" });
+    expect(find(local, "thread:same")).not.toHaveProperty("hostLabel");
+    const remote = items("mini:parent");
+    expect(titles(remote, "mbp").sort()).toEqual(["Profile", "Review"]);
+    expect(find(remote, "thread:local")).not.toHaveProperty("hostLabel");
+    expect(searchQuickSwitcher(remote, "", "mini:parent")[0]?.items[0]).toMatchObject({
+      threadId: "child",
+      hostLabel: "MBP",
+    });
+    expect(titles(items("local", true), "mbp profile")).toEqual(["Profile"]);
+  });
+
   it("disambiguates colliding threads on the same host with short IDs, skips host-distinct pairs, and keeps keys unique", () => {
     const items = build({
       agents: [

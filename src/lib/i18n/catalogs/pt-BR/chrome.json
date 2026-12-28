@@ -55,7 +55,6 @@
   "chrome.notice.retry": "Tentar novamente",
   "chrome.threadTitle.actionsFor": "Ações para {title}",
   "chrome.threadTitle.actionsForInParent": "Ações para {title} em {mainThread}",
-  "chrome.threadTitle.actionsForInParentOnHost": "Ações para {title} em {mainThread}, {host}",
   "chrome.threadTitle.actionsForOnHost": "Ações para {title}, {host}",
   "chrome.threadTitle.back": "Voltar",
   "chrome.threadTitle.backTo": "Voltar para {title}",

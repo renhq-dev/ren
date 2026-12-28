@@ -59,7 +59,6 @@ export const catalog: CompiledCatalog = {
   "chrome.notice.retry": "重试",
   "chrome.threadTitle.actionsFor": "{title} 的操作",
   "chrome.threadTitle.actionsForInParent": "{mainThread} 中 {title} 的操作",
-  "chrome.threadTitle.actionsForInParentOnHost": "{mainThread} 中 {title} 的操作（{host}）",
   "chrome.threadTitle.actionsForOnHost": "{title} 的操作（{host}）",
   "chrome.threadTitle.back": "返回",
   "chrome.threadTitle.backTo": "返回 {title}",
@@ -2118,6 +2117,7 @@ export const catalog: CompiledCatalog = {
   "threads.messageVerb.finished": "已完成",
   "threads.messageVerb.message": "发送了消息",
   "threads.messageVerb.needsInput": "需要输入",
+  "threads.nameOnHost": "{host} 上的 {name}",
   "threads.pending.newThread": "新建线程",
   "threads.sender.anotherThread": "另一个线程",
   "threads.signIn.noDirectory": "找不到可用于启动登录的目录。",
@@ -2143,6 +2143,7 @@ export const catalog: CompiledCatalog = {
   "threads.wake.tooltipCount": {
     other: "此处完成后，{count} 个线程将收到回复并开始新轮次",
   },
+  "threads.wake.tooltipHosts": "完成后唤醒 {targets}",
   "threads.wake.tooltipSingle": "此处完成后，{name} 将收到回复并开始新轮次",
   "timeline.card.hideMessageFrom": "隐藏来自 {sender} 的消息",
   "timeline.card.peek": "快速预览",
