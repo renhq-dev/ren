@@ -110,6 +110,16 @@ Use Chrome DevTools MCP only for DevTools performance traces (idle `requestAnima
 - The `dom` project runs jsdom in worker threads. Before each suite, `src/test/lazyImports.ts` preloads the literal dynamic imports into `src/` registered by the loaded source modules, including nested imports. Avoid per-file preloads. After releasing a gated `vi.mock` factory, `await import()` it before waiting on the UI.
 - Drive debounces, holds, and frames with fake timers (`advanceTimersByTimeAsync`, `advanceTimersToNextFrame`), never real timers inside `vi.waitFor`'s 1 s window.
 
+### Multi-host
+
+Run `pnpm vitest run src/test/multiHostChaos.test.ts` for end-to-end routing through two real loopback daemons with temporary state and fake harnesses. [The fixture](../scripts/sandbox/multi-host-fixture.ts) can disconnect the origin, interrupt peer traffic mid-request and restart the peer. The suite checks that a peer draft stays off the primary and sends once after reconnect. It also covers thread links, portable forks, row expiry and recovery of terminal and usage subscriptions.
+
+For focused checks, use these suites alongside [the host model](ARCHITECTURE.md#several-hosts).
+
+- `hostPool.test.ts` distinguishes settled lists from authoritative snapshots. A failed location list can leave `peerSnapshot` with `listsSettled` and `threadsAuthoritative` true but `locationsAuthoritative` false. Initial navigation can proceed even though the channel catalog is incomplete. During a peer outage, `waitForNavigation` can be false while `protectSelection` stays true for an enabled peer. `expected` keeps usage reports through the display grace period.
+- `observeHosts.test.ts` checks subscription lifetimes as hosts and clients change.
+- `newThreadStore.test.ts` covers per-host catalog eviction (`draftDestination.ts`), portable fork refresh (`draftFork.ts`), saved retry IDs (`draftStorage.ts`) and workspace checks on launch and retry (`threadLaunch.ts`).
+
 ## iOS / iPadOS Simulator
 
 See [src-tauri/AGENTS.md](../src-tauri/AGENTS.md#verification) for when to use one, and [scripts/sim/README.md](../scripts/sim/README.md) for how.

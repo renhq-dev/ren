@@ -36,12 +36,12 @@
 
 Never read/open another host's paths or IDs locally.
 
-- Primary (`self`) IDs stay bare (`sidebar.json`, `localStorage`, URLs); remote IDs use `<hostId>:<id>` (`hostRef.ts`). Cross-host parents use `ren.parent-server-id` and `ren.parent-agent-id`. Rebase Markdown thread links for remote sends and back for draft restoration and recall (`rebaseThreadLinksForHost`).
-- Sidebar delegation is per peer, independent of routing. Attached peers replay up to 256 offline writes and keep detach local.
-- `getClientForThread`/`getClientForHost` return `null` offline — never fall back to primary.
-- Remote Git/previews/images/visuals use that host's client; `/local-*`, `/api/open-local`, `Reveal in Finder`, `Open in default app` are local-only.
-- Ancestor `data-host-id` sets provenance (`contentHostId`): `"<hostId>"` remote; `""` primary; absent = unresolved (not local — previews use composer host, local actions hidden). Set on all thread/workspace surfaces, including peeks, dialogs, sender links and `/?design` specimens.
-- `stageDetails.ts` holds host and remote state with the presented thread. `RightSidebar` checks the host, then the thread key. An unresolved remote draft never gets `Reveal in Finder`. Moving drafts across hosts drops uploads.
+- `relativeHost` maps primary to `null`. Keep primary keys bare, peer keys `<hostId>:<id>` (URLs too). Cross-host parents use `ren.parent-server-id` and `ren.parent-agent-id`. Use `rebaseThreadLinksForHost` on send. Hydrate drafts/recall with `ThreadLinkOrigin`.
+- Sidebar delegation is per peer, independent of routing. Replay up to 256 offline writes. Detach is local.
+- `getClientForThread`/`getClientForHost` keep primary handles through reconnect. Peer lookups return `null` if origin or peer disconnects. Never fall back to primary.
+- Use peer clients for remote Git, previews, images and visuals. Keep `/local-*`, `/api/open-local` and Finder/app actions local.
+- Set `data-host-id` on all thread/workspace surfaces (including peeks, dialogs, sender links, `/?design`). `contentHostId` reads ancestor IDs (`""` for primary). If absent, use composer host for previews and hide local actions.
+- `stageDetails.ts` tracks the presented thread's host. `RightSidebar` checks host then thread key. No Finder access for unresolved peer drafts.
 
 - **Visuals:** Treat model HTML as untrusted. No timeline iframes. Static visuals rebuild node-by-node from allowlist in Shadow DOM (`visualShadow.ts`, `visualCss.ts`, `visualCssPolicy.ts`): no `innerHTML`, scripts, `on*`; base64 `data:image` only; links `http(s):`/`mailto:`/`#`; `url()` `#id`/`data:image` only. Executable scripts, `on*`, canvas, interactive SVG animations or an interactive mode marker identify interactive visuals (`VisualDialog` only; `render_visual` rejects `mode: "static"`). `VisualDialogView` holds the sole visual iframe (`sandbox="allow-scripts"`, never `allow-same-origin`). Inline via `srcdoc` only in standards mode, CSP `<meta>` first in `<head>`, one bridge token, no `<base>`/`refresh`/relative links. Only local files can fall back to `/local-visual` with header CSP.
 
@@ -60,16 +60,18 @@ Never read/open another host's paths or IDs locally.
 
 ### Several hosts
 
-- Hide host chrome w/o peers. `getHostContext` returns fresh object per change — memoize `client`/`connected` in Settings effects.
-- `peerEpoch` ticks on join/leave; `epochForHost` scopes to remote hosts. `connectedChannels` for calls, `listedChannels` for rows (lists after threads + locations load, holds `PEER_GRACE_MS` on drop).
-- Await remote subagents via `Promise.allSettled`. `General`/`Hosts`/`Instructions` target primary only. New-terminal host picker: `radiogroup` (no nested popover). Usage streams peer reports. Within a harness, a matching report ID suffix or non-default account label suppresses duplicates, primary first. Only local reports match `providerId`.
+- Hide host chrome without peers. Memoize Settings `client`/`connected` from fresh `getHostContext` objects.
+- `peerEpoch` tracks joins, leaves and connectivity. `epochForHost` adds a peer's epoch to `clientEpoch`. `observeHosts` keys subscriptions by host and client.
+- Use `connectedChannels` for live peers. `listedChannels` shows rows on `listsSettled` (errors count) with up to `PEER_GRACE_MS` on drop for enabled peers. Channel `catalogLoaded` needs authoritative threads and locations plus a successful project list.
+- `peerSnapshot` separates `route` and `display` from [navigation, selection and usage retention](TESTING.md#multi-host).
+- Await remote subagents via `Promise.allSettled`. `General`/`Hosts`/`Instructions` target primary only. Terminal hosts use `radiogroup` (no nested popover). Dedupe usage per harness by report ID suffix or non-default account label, primary first. Only local reports match `providerId`.
 
 ## State
 
-- **Synced state/config:** Primary owns folders/pins/unreads/sort/usage prefs; each daemon stores its own checkout + profile/harness defaults in `<stateDir>/sidebar.json` (daemon-only writes, `rev` replay). Only primary caches state/collapse in `localStorage`. `/api/daemon` advertises address + `serverMode`. Alternate accounts use `extends` (`resolveHarnessIdentity`). Primary daemon owns Antigravity/Claude API keys. Built-in skills write `~/.agents`, `~/.claude`, `~/.gemini`, prompting before overwriting user edits.
+- **Sync:** Primary owns folders/pins/unreads/sort/usage prefs, Antigravity/Claude keys and the `localStorage` sidebar cache. Each daemon writes checkout/profile/harness defaults to `<stateDir>/sidebar.json` (`rev` replay). `/api/daemon` advertises address + `serverMode`. Alternate accounts use `extends` (`resolveHarnessIdentity`). Built-in skills prompt before overwriting edits in `~/.agents`, `~/.claude`, `~/.gemini`.
 - **Shortcuts:** `resolveShortcut` matches logical `e.key` for `mod`, `e.code` for Option (`isModKey`: `⌘` w/o `⌃` Apple; `Ctrl` w/o `Meta` else). Ignores IME (`isImeKeyEvent`, `keyCode === 229`), editable targets (unmodified/Alt nav), modals, live terminals (except terminal/exit). While holding, blocks thread actions (`stopTurn`, `archiveThread`, `findInThread`, `toggleDictation`), keeps layout/nav, defers `focusComposer` to `afterSwitch`.
 - **Overlays/backdrop:** `bindOverlay` evicts transient popovers, keeping `persistent` ones (`TimelineSearchBar`). `registerDialogBackdrop` (`dialogBackdrop.ts`) owns shared backdrop + phone `registerSheetThemeColor`; stacked dialogs (`depth >= 2`) paint scrims; `ImageLightbox` owns its backdrop.
-- **Drafts:** Passive fallback preserves focus (active parent first). `+`, `⌘N`, folder `+`, Fork and `openLocation` focus input. Draft dot + folder chip, no sidebar row. Cross-host browsing only previews. Explicit context wins, then the primary’s default project (`defaultProjectId`, host-qualified for peers), then the sole project on the selected host. Offline defaults persist.
+- **Drafts:** Passive fallback keeps focus (active parent first). `+`, `⌘N`, folder `+`, Fork and `openLocation` focus input. Dot + folder chip, no sidebar row. Browsing peers only previews. Explicit context wins, then primary `defaultProjectId` (qualified for peers, retained offline), then the host's sole project. Switching hosts drops uploads and refreshes fork context. Workspace keys must match the launch host.
 - **Stage switch** (`createStageSwitch`): target vs. presented thread. Sidebar/URL/focus/loading follow target at once; stage + right sidebar commit together on timeline load (`<= 150 ms` wait for visible right sidebar; slow timeline commits loading first; drafts/launches/boot/unreachable hosts commit at once). Read per-thread state by presented ID, target-only stores via `createHeld`. While holding, composer/thread shortcuts/right sidebar don't act (never `inert` composer). Leaving draft mounts timeline offstage (`visibility: hidden`) to measure rows.
 
 ## Native Daemon Features
