@@ -145,3 +145,488 @@ ea470a71425a9bf75f1270733e38fd97e800a6d3	adapt	fix(server): let each forge decid
 b6d3a7991e9f963549a9b88d3679f0f6b80bca17	adapt	chore(release): cut 0.22.4	Bumped all 7 vendored daemon package.json versions to 0.22.4 (root packages/daemon/package.json included; internal @ren/* deps use workspace:*)
 352544965c5f6bea5579f5984e2ae562d677dc6a	skip	chore(release): update nix npm-deps hash for 0.22.4	release only: Nix hash
 c0accf5796c054f3c5a7efb20db2e85ea9af049e	skip	test(app): align empty-states browser test with main (#14139)	only touches what ren doesn't have: app
+91d2012b72f4bed7f852a7fd386f18a3d35515f1	skip	refactor(app): put the composer behind a replaceable rich-text seam [rich-text 1/5] (#13882)	Paseo app and its lint rules
+02b87ce8d0b861c8b6e9f60aa02258bba2141d3e	skip	test(cli): isolate the terminal survival daemon on a private socket (#13968)	only touches what ren doesn't have: CLI terminal survival test
+9f1a8bdc7e26ff8600d4e30049ce5536c2fa72ff	skip	feat(app): run the web and desktop composer on the rich-text engine [rich-text 2/5] (#13971)	only touches what ren doesn't have: app, Nix, npm lockfile and desktop
+4b84dc0ed60434fd2c5a120e5246ee486806781e	skip	Resolve merge requests from legacy GitLab responses (#6501)	only touches what ren doesn't have: GitLab service
+91f68fa49076aa6423db26430edf2ee0b21ee956	skip	docs(website): restructure public docs sitemap, navigation, and references (#13973)	copy of bce5d1d0b: Paseo's public docs, and the tests and skill text that go with them
+c361f80918e932341d9089a9a9be51af3ae73b8b	skip	fix(app): eliminate first-mount blank flash in native Markdown views (#13974)	only touches what ren doesn't have: app, docs and react-native-enriched-markdown
+170ddb9c28d2a6ecf0fc42e9a7d944f98e4d9f04	skip	fix(app): silence the thinking tone as soon as voice mode stops (#13975)	only touches what ren doesn't have: app
+9457a3a46c3f8a218abd73ac8982836a8a34601f	skip	fix(app): open context menus on right click in the GPUI desktop client (#13990)	only touches what ren doesn't have: app
+d1271fb66247dc7c093af62b035017d7f8e34fd5	skip	feat(app): pick files, skills and commands into the composer as pills [rich-text 3/5] (#13976)	only touches what ren doesn't have: app and desktop
+598da435da39377e94bbc551a31d8662924bddf1	take	fix(cli): keep POSIX siblings with backslashes out of agent cwd filters (#13985)	copy of 9935cbef7: CLI keeps POSIX siblings with backslashes out of agent cwd filters
+479c57ea19c9467fff0eba96346ac57b6c9e99f2	skip	fix(app): restore the full-width autocomplete popover (#14000)	only touches what ren doesn't have: app
+4dc736910e69c9c7ebcd23b08b5eb119d06aafd7	skip	fix(gpui): render Markdown images (#13994)	only touches what ren doesn't have: app, docs and react-native-enriched-markdown
+01cf9b823f58decf571ca5f47f5c4245937a461b	skip	fix(cli): resolve relative schedule directories from the caller (#13987)	only touches what ren doesn't have: CLI schedule command and tests
+b5bcc62b596ab68d4f0aabd61081dc1d988903c7	skip	fix(server): merge the checked out branch when a tag shares its name (#13989)	copy of ccf30e027: mergeToBase removed with Git write actions
+ab23928372816706cf2e700a1ec60454917485b6	take	fix(server): keep commit history paths relative to the repository root (#13981)	copy of 0a2a80dc7: Commit history paths stay relative to the repository root
+01bb43b432ed3a3307dc451244ee5c4e027f64ea	skip	feat(app): add device-auth host refusals and direct tcp invite import [access 3/7] (#14006)	only touches what ren doesn't have: app
+94bd34c55fec9654843388e2de3f5e93d7cbfb0e	skip	feat(workflows): expose engine.advance and expression evaluation publicly (#14007)	only touches what ren doesn't have: workflows
+30a81e6c9b5d193ff37751668ffe5c5f32455b8c	skip	fix(server): publish the branch when a tag shares its name (#13983)	copy of 52bc4ea54: pushCurrentBranch and createPullRequest removed with Git and PR actions
+b0e52c0eb0e5ac90bb118fb0ebc53038f5c3e850	skip	fix(app): eliminate end-pinned virtualization blank flash and overflow catch-up jump (#14005)	only touches what ren doesn't have: app and LegendList patch
+5f557d5f2064eefd50762dbcf3b612dec94c7ab8	skip	fix(app): paint the pane surface in single-pane layout and show resize cursors on pointer handles (#13993)	only touches what ren doesn't have: app
+df319fb56d89222b5f7f059b53fb72083a9b9187	skip	fix(app): fade wide dialogs on iPad and desktop instead of sliding the whole modal (#13995)	only touches what ren doesn't have: app and docs
+efb694d2f0000f95da82da7f9a1ea03406b05cd8	skip	feat(app): add accounts, protection and revoke controls to Settings Devices [access 4/7] (#14009)	only touches what ren doesn't have: app
+2044ec8c29ad809e165a6365af1ebc0e4a8a2d73	skip	refactor(app): move create, files, explorer, and copy commands into the workspace screen model [workspace-model 2b] (#14016)	only touches what ren doesn't have: app
+4a804306a04afe383eaf65efd27ede24ae298a87	adapt	fix(antigravity): keep nested subagents from closing the provider connection (#14026)	copy of 2217f69b6: Antigravity still grants session.subsession up to the depth limit in the updated observer
+21a99c903990187e504f7a9bdb10f55192827119	skip	feat(app): add Pair or invite modal and inline Tailscale in Settings Devices [access 5/7] (#14023)	only touches what ren doesn't have: app and desktop
+d2017ff76de35c9e138e6142dbad2f7d470f1f4e	skip	refactor(app): move workspace action bindings into WorkspaceActions [workspace-model 2c] (#14028)	only touches what ren doesn't have: app
+e33a83c856e250a09bf393cf09fb4e0de8454484	skip	perf(app): stop re-rendering on every pixel of a sidebar drag (#14024)	only touches what ren doesn't have: app
+bd0cd58c4971846faa92f3b6efda028690a79ea8	skip	chore(gpui): bump runtime and modules to paseo-11 (#14027)	only touches what ren doesn't have: app
+a657c855e30b841c26668f4b0ecd71cabdf1d01c	adapt	feat(providers): add bundled Mistral Vibe provider plugin [mistral-vibe 1/5] (#14025)	copy of c36bbb2d2: Mistral Vibe: bundled provider plugin. Ships ren-plugin.json, and mistral-vibe is gone from protocol/src/acp-catalog.ts
+af8927e8ff52c9b4b89300a3c42233b08cc903e2	skip	docs(providers): note thinkingOptions when overriding ACP models (#14036)	only touches what ren doesn't have: docs
+120bd08d4f929f180388f06048887c2c02e8a6e0	skip	feat(protocol,server,app,docs): add hide mobile notification previews setting (#13799)	copy of 8728b0275: push and attention notifications removed
+06e88402295362a3b80e9a1a176da206fe206e83	skip	refactor(app): move the terminal create queue into the workspace screen model [workspace-model 3a] (#14037)	only touches what ren doesn't have: app
+34b77537a92a918bee3fcd9504e20980d99863aa	skip	fix(app): apply the syntax theme to native and GPUI Markdown code blocks [syntax 1/4] (#14032)	only touches what ren doesn't have: app, GitHub workflows, docs and react-native-enriched-markdown
+464438892aa8c193c10955f46398f633e6a4e96f	skip	fix(app): land retained web chats exactly at the bottom when a workspace is shown again (#14049)	only touches what ren doesn't have: app
+db2c316252d71aa8e0d8c415bc56141c362aa586	skip	fix(protocol): keep zod-aot out of published declarations (#14061)	only touches what ren doesn't have: zod-aot compiler, declaration tests and docs
+f2443a375fecd7f11b45da9e4dade99f1615e3b5	skip	fix(server): resume paseo.json updates when a missing workspace returns (#14047)	copy of 70cd41c83: ProjectConfigStore ren.json watcher removed with workspace scripts
+a9636e45481ed7e56dfd915bc31e6cf33d6d3291	skip	feat(app): add account profile avatars and shared chat prompt attribution [access 6/7] (#14039)	only touches what ren doesn't have: app
+6e916d2f1efdd384f0cab933ba7a933ec91eb42a	skip	test(website): wait out the language menu fade in WebKit (#14067)	only touches what ren doesn't have: website
+32954692e90191580d3e00eb4e4fd5fa36ee414b	adapt	feat(providers): add Mistral Vibe setup and sign-in health [mistral-vibe 2/5] (#14062)	copy of 01cb94bf3: Mistral Vibe setup and sign-in checks retained with async ACP error handling
+ef342c4d984e6bc3ca531ef4c147b5d50c38c1dc	adapt	fix(plugin): never open a subsession beneath a closed parent (#14063)	copy of a87f9fca8: ObserverSessionTree still rejects children of closed parents with ren's session event handling
+0de9ea2c6a8a563d62608198a6d814c71edc2cc9	adapt	fix(server): warn only when a refresh retains a ready provider catalogue (#14059)	copy of 69bc9f83c: Provider snapshot refresh warns only when retaining a ready catalogue; kept ren's authStatus !== not_signed_in check so signed-out accounts replace ready catalogues
+0c838e65704fd88f183697e3e43d65736c9d5b49	skip	refactor(app): move workspace script operations into the workspace screen model [workspace-model 3b] (#14066)	only touches what ren doesn't have: app
+6b685732ec6e16a70231bb90b2bef019c924aa08	skip	feat(gpui): OS notifications and tap-to-open via @react-native-gpui/notifications (#14055)	only touches what ren doesn't have: app and docs
+a91c22a70bcd416774067b45a310e64c42ba0b00	skip	feat(gpui): dictation via @react-native-gpui/audio-capture (#14051)	only touches what ren doesn't have: app and GPUI script
+5326e4b94bddfaf24003c85812aac4ded871cf2f	skip	refactor(highlight,app): decouple CodeMirror from headless highlight [syntax 2/4] (#14070)	only touches what ren doesn't have: app, docs, Nix, npm lockfile and highlight
+525e31999616a506f162f2c7fe02bbebb88eea41	skip	test(app): stop the tab recovery grace-window burst from flaking on slow runners (#14075)	only touches what ren doesn't have: app
+3b2f65103d3da0799c15d4266b6e8f1279078477	skip	refactor(app): move workspace dialogs into the workspace screen model [workspace-model 3c] (#14077)	only touches what ren doesn't have: app
+857114e2cd5426ac3369a8133102d8fc4348e7f8	adapt	Show Mistral Vibe plan usage in the Usage modal (#9041)	copy of 345bf9ba7: Mistral Vibe billing and usage retained with later OIDC account discovery
+2f370b72355009fa28e4985ae29b719dfda95c80	skip	docs(providers): add Mistral Vibe provider documentation [mistral-vibe 4/5] (#14083)	only touches what ren doesn't have: docs, website and public-docs
+b4e656e052ac608c48307990160d7cc7676d81f9	skip	refactor(app): move mounted tab retention into the workspace screen model [workspace-model 3d] (#14081)	only touches what ren doesn't have: app
+bee0200ed7b352269040b8b4cc4df3e957f2b597	skip	feat(website): feature Mistral Vibe on homepage, landing page and README [mistral-vibe 5/5] (#14085)	only touches what ren doesn't have: README files and website
+dfe729132368680302762bed78a5435aa32ec530	skip	refactor(app): move diff and tab width caches into the workspace screen model [workspace-model 3e] (#14088)	only touches what ren doesn't have: app
+0d96ffe085dc7d28becfa46f2a5cc7441102a4e4	skip	perf(app): measure web split groups when a divider drag starts (#12498)	only touches what ren doesn't have: app
+cff176e9e00aaceb2120fb1b6bf3056c287394a9	skip	perf(app): skip legacy workspace matching when agent ownership is known (#12501)	only touches what ren doesn't have: app
+46d4df99ea080b53bbd996dc599d8ce5463a0880	skip	Avoid flattening workspace layouts during tab lookups (#12538)	only touches what ren doesn't have: app
+69be8f327438476278f931355bf725a4a4aa58b9	skip	refactor(app): move workspace sync, dialogs and gate out of the screen root [workspace-model 4a] (#14091)	only touches what ren doesn't have: app
+be6f3f8f6a678b4bceddb97884038fb59d5e66eb	skip	test(app): stop a late scroll report from failing the held-row tests (#14092)	only touches what ren doesn't have: app
+50e379c2b0dbb774c072e33788cd1607e468db3a	take	fix(sync): serialize catch-up replay and preserve relay frames on send failure (#13895)	copy of 08c471751: Client sync serializes catch-up replay; relay files left out
+8d165eb7312e8373d401676bb98fefbe107fc706	take	fix(plugin): show chat credits and inline completions in Copilot reports (#14094)	copy of 013222343: Copilot usage reports show chat credits and inline completions
+e8aca61ca6296557eae54167d04b580daebffff1	skip	feat(markdown,app): highlight iOS and Android natively with all 22 syntax roles [syntax 4/5] (#14093)	only touches what ren doesn't have: app and app patch scripts
+248fc91d73fef333a7b5663ee1cea0f8c387eea2	skip	refactor(app): move the workspace header out of the screen root [workspace-model 4b] (#14109)	only touches what ren doesn't have: app
+2de9847931f72bee83fb2c0ee7a3267f77839dcb	adapt	fix(server): preserve whitespace in file explorer paths (#14104)	copy of 832b5db90: Explorer preserves filename whitespace, with file deletion removed
+cf494c7391ab0474cafca545fbbf4280fba8f8f0	adapt	fix(server): keep branch refs unambiguous for updates and history (#14098)	copy of 9b6a1382e: Kept unambiguous branch refs for resolveMostAheadBaseRef and listCheckoutCommits; omitted removed mergeFromBase
+94cf2b84e31eb1bec9ce329784df663d5b810722	take	fix(cli): reject conflicting agent targets before stop or delete (#14102)	copy of 3455688ae: CLI rejects conflicting agent targets before stop or delete
+0902bdfd55c4d958c52eb1642e0460a96febcc9d	skip	fix(cli): resolve relative terminal directories from the caller (#14096)	only touches what ren doesn't have: CLI terminal command and tests
+b475650f6d8526c9237530ef3a9e266b6433f48e	take	fix(server): include root commit files when Git hides the initial diff (#14100)	copy of 8c74c049f: Root commit files show when Git hides the initial diff
+4b95e883926e0b6cf8917eaa248188848293cda4	adapt	fix(server): recover the next schedule slot after extending a final run (#14108)	copy of 2be09284b: Schedule recovery uses nextRunAfterSlot in the current service and tests
+be1be74f65c927ff54960a7fbfdc18c1022891ac	skip	test(app): align retained terminal history bounds with page-pruned scrollback (#14121)	only touches what ren doesn't have: app
+89ca84b7a012dd5cca172964b54cad616cdc6fea	skip	test(app): purge Playwright geometry, styling and perf-jank specs (#14060)	only touches what ren doesn't have: app and docs
+559468d0b954076de20269dec5c74daa9b56e553	skip	chore(gpui): bump runtime to paseo-12 (#14080)	only touches what ren doesn't have: app
+f96c606484383e2650d6d7acb80c33ba5cde6ad7	skip	test(website,desktop): purge decorative, CSS and drag-region test slop (#14130)	only touches what ren doesn't have: desktop and website
+f062e24e73262ed8fb96f41e27f5870861379243	skip	refactor(highlight): move the web editor grammars into the app [syntax 5/5] (#14111)	only touches what ren doesn't have: app, docs, knip.json, Nix, npm lockfile and highlight
+d6d19248eb8cd211e69e4e3e700ef4c15b8e20ed	adapt	fix(server): let follow-ups steer a running Codex goal (#14124)	copy of 6a4ae6ac7: Codex goal steering retains native turn identification with the updated test server
+13838f6be4795f76384d1dbe4fe19818f26a1a62	skip	refactor(app): give the workspace tab strip its own module [workspace-model 4c] (#14116)	only touches what ren doesn't have: app and lint config
+593e2c33360fff41199f03bea3584ce79c3de556	adapt	fix(server): include edits made while a refresh is running in checkout refresh (#14129)	copy of 162ebf2f9: Manual checkout refresh and its tests were subsequently removed
+62ef4a74d9556193dd005886cde01f43af8e6df4	skip	test(app): purge pure-layout and top geometry-slop browser tests (#14134)	only touches what ren doesn't have: app
+3ca5b4d893c186c11bfcdea636e84b250c687396	skip	feat(gpui): select and copy Markdown text (#14133)	only touches what ren doesn't have: app, docs and react-native-enriched-markdown
+663aa4ae4f2e161da20a8c714a60b9b65d23fa2a	skip	test(app): strip geometry, CSS and sleeps from mixed Playwright specs (#14132)	only touches what ren doesn't have: app
+c410150de138a94f98a65366249f147529a13a5e	take	fix(muse): preserve Unicode separators in agent messages (#8626)	copy of fcfbae875: Muse provider preserves Unicode line and paragraph separators
+27acce51d706a62d29416076a7804eef526fb420	adapt	fix(server): never overwrite a corrupt projects.json (#14045)	copy of 262134c40: Registries still reject corrupt files without the removed legacy fallback
+9cb1fefd70fc248bcef214d00127af604cde6e96	adapt	fix(server): stop a failed agent write from dropping queued snapshots (#14050)	copy of ee54c6b99: Agent storage still catches failed writes before processing queued snapshots
+047879112a4b2d6d5a137d306ce83fbee81c71bd	skip	refactor(app): narrow pane context to per-tab identity and commands [workspace-model 4d-1] (#14135)	only touches what ren doesn't have: app
+9e8f041f2c997dfb59da80cccf4cffb17a3f5ee0	skip	test(app): strip brittle geometry and CSS slop from mixed browser tests (#14139)	only touches what ren doesn't have: app
+b27584442d37e69adf96ccbe970828bb8a3336f4	skip	test(app): strip geometry, CSS and sleeps from changes-pane and 6 browser specs (#14142)	only touches what ren doesn't have: app
+3a17fc4346d3cf668dd2888b23f56fd0edefe758	adapt	fix(pi): forward outputSchema and error semantics to Pi native tool bridge (#14141)	copy of 0ac52f867: Pi: the tool bridge forwards outputSchema and errors. Its outputSchema coverage test leaves out the ren tools, which native features contribute, and the removed browser tools
+4fa39dce811da0297ffd0fb7da039ff6889ad813	skip	docs(website): use a global OpenCode coordinator in an agent profile (#14146)	only touches what ren doesn't have: public-docs
+22afff4d5245280b728de404c71e84ffa1b3c8ac	skip	refactor(app): separate split layout, pane host and workspace body [workspace-model 4d-2] (#14144)	only touches what ren doesn't have: app
+411e1798b01b671edca7c464c09b9ae8743e3a4b	skip	test(app): consolidate 12 New workspace specs into two journey specs (#14147)	only touches what ren doesn't have: app
+861da79f1356eec3833c5508bdaac0ee8b08df23	skip	test(app): consolidate 13 sidebar Playwright specs into 2 user-journey specs (#14148)	only touches what ren doesn't have: app
+15ac7cdad83c4307183844c2e85d3ec2285d0461	skip	refactor(app): compose the workspace screen from shell, explorer and sheets [workspace-model 4e] (#14155)	only touches what ren doesn't have: app and docs
+6642233cfc666aae9dda05b79d29daaf0a336f80	skip	Cache provider subagent membership per parent (#12596)	only touches what ren doesn't have: app
+7e3a1cae315008baa2d2dfe9b2ed19f9ecb7c5b2	skip	test(app): consolidate plugin UI surface Playwright specs into user journeys (#14151)	only touches what ren doesn't have: app and plugin-examples
+7df455c1cb9926e5f3d9c47e6fe0793462b6701e	skip	test(app): consolidate 9 terminal Playwright specs into 3 journey specs (#14157)	only touches what ren doesn't have: app
+cdf1bc98f5efb3f78ffecd15bee5ccf0f359e902	skip	Reduce file Explorer rebuild and reveal work (#12541)	only touches what ren doesn't have: app
+f207804c4e2e1c29fd847878892bef97ef3f7684	skip	test(app): stop the quote copy spec failing on a lingering "Copied" control (#14162)	only touches what ren doesn't have: app
+83707639d23e6ffb420e58b08b491a55c439ea5f	skip	perf(app): reuse unchanged workspace label replicas (#12530)	only touches what ren doesn't have: app
+d145120878d0c6c2cc5751cc78258b889c397524	skip	test(app): consolidate plugin Playwright specs into 3 journey specs (#14166)	only touches what ren doesn't have: app
+fc4ce2c655820135bff8a65fcfe40a2b9ce57b99	skip	refactor(app): use one resize handle for sidebars, splits and the diff tree rail (#14158)	only touches what ren doesn't have: app and docs
+59ccc08e06265ecb35b41965e4a08bca5e830eea	skip	test(app): consolidate remaining 12 sidebar Playwright specs into 2 journey specs (Wave 5B) (#14161)	only touches what ren doesn't have: app
+19394e0add60ee8a2ee4801e448bae2e25bfee39	skip	test(app): consolidate 12 workspace Playwright specs into 2 journey specs (#14169)	only touches what ren doesn't have: app
+8fdcdcb5172d96fe65f8860d3bb9edef20fd31d5	skip	perf(app): batch workspace tab presentation updates (#12516)	only touches what ren doesn't have: app
+9131c8e62935a2d52c4024d40d921965957fd5dd	skip	test(app): consolidate settings and provider Playwright specs into 3 journey specs (#14170)	only touches what ren doesn't have: app
+4acabdf62a2b3ff9e185252faa4be507b824bc65	skip	Reuse history indexes across tool calls and assistant messages (#10493)	only touches what ren doesn't have: app
+34d8173465e0da33e3adfbab5642ee94c407c361	skip	test(app): consolidate 12 usage and command-center Playwright specs into 3 journey specs (#14178)	only touches what ren doesn't have: app
+b57bb4e6490a173b10867a41f03bd970a89ea876	adapt	fix(server): fail remote observation when routed client disconnects (#14168)	copy of 6ada65b73: Routed observation rejects on disconnect with ren's host routing and tests
+3131cc1916ba67d1537dda1b3b326aa9c243f33d	skip	test(app): consolidate remaining 16 workspace Playwright specs into 3 journey specs (#14179)	only touches what ren doesn't have: app
+53344dde4b15ce2b90ebe3f784c95ab92342b14a	skip	fix(server): respect PATH order when the Windows cwd is listed later (#14138)	copy of 36ccf1283: Windows only
+01d14ba15dd773d2f59f078fed8a5c4a3f13bae3	adapt	fix(plugins): keep mobile host imports callable when plugin names collide (#14183)	copy of d414ea0a0: Mobile import handling was removed with client bundle compilation
+30dcd1c7b1698f75a2f896552f769caad44d3ca6	take	Keep OpenCode token totals and model limits with the step that used them (#13726)	copy of 943f83f04: OpenCode v2 keeps token totals and model limits with the step that used them
+c634d12731020cf1d6590fefb025727b439790e2	skip	fix(app): let users split panes by dropping tabs over HTML previews (#14187)	only touches what ren doesn't have: app
+db65334b8e077c09905a1c95c0dcc16dc6a237ab	skip	test(app): consolidate 13 composer and mermaid Playwright specs into 3 journey specs (#14185)	only touches what ren doesn't have: app
+83d5df1d75e38ca9f3c96af4e8669246d98782a0	skip	fix(app): wrap long Mermaid labels at fractional display scales (#14193)	only touches what ren doesn't have: app and Mermaid patch
+eda994d26a786bf699a6dded5d807615712e1b5f	skip	test(app): consolidate subagent, rewind, and new-workspace tail Playwright specs (#14196)	only touches what ren doesn't have: app
+f8dc9e934153168a06f326cb541b67648014dc0d	skip	fix(app): scale sidebar rows with the interface font size (#12957)	only touches what ren doesn't have: app
+4ef92ae362c216229cd85aec8954c94521abe2eb	skip	fix(app): open the URL the browser address bar shows when pressing Enter (#14204)	only touches what ren doesn't have: app and desktop
+4a7143c72ed799321e9eed8da90f0f8e86d17f73	skip	refactor(app): [shell-recycle 1/2] make workspace screens safe to rebind in place (#14184)	only touches what ren doesn't have: app
+5241afc5a0be2f8557d40ebb0f1acc16f04e23f1	take	fix(antigravity): sort usage windows shortest-first within each group (#12868)	copy of b767324d0: Antigravity: usage windows sort shortest first in each group
+b48fafdc3022270213471ee6a2bf92ca01f78ce9	skip	test(app): [wave-8d 1/3] clean up worktree specs and shared WebSocket gate (#14210)	only touches what ren doesn't have: app
+186b840613e9fbba9ccee89c9b95cdc909a415bd	skip	test(app): [wave-8d 2/3] consolidate explorer sidebar and files tree specs (#14214)	only touches what ren doesn't have: app
+5b821ea3158f9ece8b67e2a90542fc0251ed2216	skip	fix(relay): reject pre-open sends past the queue cap instead of dropping frames (#14065)	only touches what ren doesn't have: relay
+129c3c138e8e5354de3d6fdcc6f846ce7e50d732	take	fix(server): refresh thinking options when switching ACP models (#14215)	copy of 543112b60: ACP: switching models refreshes thinking options
+704673ca5db384d3dbf49e8052248f34483f301f	skip	test(app): [wave-8d 3/3] split file editing, previews, and assistant file link specs (#14221)	only touches what ren doesn't have: app
+e8087eb347bd086ed691ffddcc3b76c5405bbfb6	take	fix(server): map list_profiles fields into create_agent settings (#14218)	copy of f99c9e71d: list_profiles fields map to create_agent settings
+fb965726f7b7ea14b14b936c7888c0231a5bdba6	skip	chore(gpui): bump runtime to paseo-13 and gpui-fast to 85a89454 (#14229)	only touches what ren doesn't have: app
+e4acd6dba76af73c3872d1872771f2ee68b39898	skip	perf(app): virtualize the GPUI diff and add its source context menu (#14154)	only touches what ren doesn't have: app
+eb79cbc337b13654012ef27c3dca12c4cbb7322c	skip	feat(gpui): faster chat resizing and a link menu on right click (#14156)	only touches what ren doesn't have: app, docs and react-native-enriched-markdown
+db3d54933454687c6ff14e38d506f4228ea8a662	skip	fix(app): make long settings dropdowns scrollable (#14250)	only touches what ren doesn't have: app
+11d2d3370301b48a1e756f5baadd06e89b9a5f6a	take	fix(server): preserve ACP plan status in timeline todos (#14276)	copy of 5f8205578: ACP: plan status survives in timeline todos
+7e46759ae3ca98bfccbe0d206f191a85a9e5ca44	skip	fix(server): revert #12831 to restore idle chat mode picker and Rewind (#14294)	copy of e16a813d4: its revert of #12831 would undo the lazy idle-chat load ren keeps
+0b0f08724b0f8c50803552bc1aa954a1c1fe25cd	skip	perf(app): speed up cold LegendList first paint and defer hidden Explorer during switches (#14296)	only touches what ren doesn't have: app and LegendList patch
+d79c617256eeebcf79b278683a2b16ae3ecf0a5a	skip	test(server): seed archive benchmark agents in one write each (#14301)	only touches what ren doesn't have: archive benchmark fixture
+ad4d1eb28e748700d01d5d2ff8850612970038b3	skip	fix(app): prevent React #185 crash during rapid agent bursts (#14271)	only touches what ren doesn't have: app
+4a31c5851e3810ec014276a747888c18694954b2	skip	perf(app): run the mobile drawer slide on the native driver (#14298)	only touches what ren doesn't have: app and docs
+470038e069000f293e9ae66d5ba52b3ec491e030	skip	perf(app): keep chat scrolling composited with a tool chevron on screen (#14308)	only touches what ren doesn't have: app
+b13351ee9427995fe0ed35bd981c0a55eacaceb9	take	fix(server): keep subagent status updates during conversation rewind (#14312)	copy of f0b56e478: Subagent status updates stay visible during conversation rewind
+c3e37a558b3e78de6dfb602d16f4ba2dc6315fca	skip	fix(server): detect Windows host kind from SMBIOS chassis (#14305)	only touches what ren doesn't have: Windows host kind detection
+35959b84141911632c38d3ccd6848244f5b46313	skip	perf(app): eliminate root shell rerenders and routing queue hops on workspace switches (#14316)	only touches what ren doesn't have: app
+2c8a415c88dd2c6654d3a088568ed81d2b5612d6	skip	perf(app): read cached native timelines synchronously before first render (#14314)	only touches what ren doesn't have: app
+595dd5100289700ed63667bd9f36b217800ac6dd	skip	perf(app): open a chat at its end without waiting on retry timers (#14315)	only touches what ren doesn't have: app and LegendList patch
+264c5b7f4dc390bbdea376393eebf6306d2e956f	skip	perf(app): start compact mobile workspace switches immediately and consume Back mid-slide (#14317)	only touches what ren doesn't have: app
+88ff8d0bc782163c24d4c032c62ca07d7e757433	skip	feat(workflows): [issue-triage-v2 1/3] own step credentials and retry unavailable agent targets (#14319)	only touches what ren doesn't have: workflows
+00ffd0d1633dbc3ea02562607536a1c46fc9c008	skip	chore(workflows): release @getpaseo/workflows 0.2.0 (#14329)	only touches what ren doesn't have: Nix, npm lockfile and workflows
+7c25eb120623a03ab7b19e184ae76bab21b11952	skip	perf(app): [one-frame-cold-switch 1/4] enable per-key sync timeline reads, selective flush, and WAL reader (#14328)	only touches what ren doesn't have: app
+78f8f3b8168aff07cda529be1eb7f0fa32d24d7a	adapt	fix(server): report disconnects during remote MCP creation (#14332)	copy of 4eb14ada7: RoutedToolClient still reports disconnects during remote agent and workspace creation
+bd6976ba7558539baa308394f726794e8d841e1b	skip	perf(app): [one-frame-cold-switch 2/4] reveal a switched workspace in one frame (#14337)	only touches what ren doesn't have: app and LegendList patch
+b6926e756c2a2c0a3d2176bdbd77916e9a811b3a	skip	fix(workflows): release what a cancelled run still holds, as 0.2.1 (#14340)	only touches what ren doesn't have: Nix, npm lockfile and workflows
+4e9fff559e2ddd731177def14589cda369109ba1	skip	fix(desktop): keep compact drawer controls out of window drag regions (#14335)	only touches what ren doesn't have: app
+8b79f66df9905582703ca3787f79b10b3eccd0ed	skip	perf(gpui): restore pure-ASCII release bundle and keep native Intl on V8 (#14347)	only touches what ren doesn't have: app and GPUI script
+9de3c71c9de599220ce58267a1c6a790608f18ae	skip	perf(app): [one-frame-cold-switch 3/4] pin initial chat offset natively on layout (#14339)	only touches what ren doesn't have: app and LegendList patch
+b9595c3a6c6b973094d1270eb8325204cce148a9	skip	docs(plugins): clarify footer item props and device settings ownership (#14356)	only touches what ren doesn't have: public-docs
+284e8898b8e706d89a0ec68749aff07a27f0d166	skip	chore(gpui): bump runtime to paseo-14 (#14359)	only touches what ren doesn't have: app
+d5bf6d0141d68ee2471dedca44b0c8164ee89356	skip	perf(gpui): bound the desktop markdown caches by what is on screen (#14352)	only touches what ren doesn't have: GitHub workflows, docs and react-native-enriched-markdown
+c2c4a07adc2d1e9fde80fbc70d40f7a27abc8c60	skip	chore(gpui): bump runtime to paseo-15 (#14370)	only touches what ren doesn't have: app
+b2606f6c6c3f937179dbff737a5bafb464aca921	adapt	fix(server): use the renamed sender title on queued agent messages (#14363)	copy of 80d83e4f7: Adopted upstream resolveLocalSenderTitle across agent-prompt, ren-tools, and session, dropping ren's fork diff while keeping ren's serverId guard without removed change-request-update
+aa1e6513f7c3e667788acd961281eb0587e5fc05	skip	fix(app): auto-focus Combobox search input on desktop without a software keyboard (#14342)	only touches what ren doesn't have: app
+592555561490ed97b053b61e92ac20e4a5cc1a92	skip	fix(app): open GPUI diffs in the main pane with sticky file headers (#14348)	only touches what ren doesn't have: app
+771344dca1d5ec453ecdd5eb6392920ea01e1e98	skip	fix(app): fix GPUI chat image display, expo-image crash, and lightbox (#14345)	only touches what ren doesn't have: app and react-native-enriched-markdown
+6fb551e85f9513b96a9b004e20b708d8159ea519	skip	feat(app): support OS file drag-and-drop onto GPUI composer and drop zones (#14350)	only touches what ren doesn't have: app
+90b97cac653882d0b966d034854dff745a232709	skip	fix(tts): send the next voice sentence before the previous one is confirmed (#14374)	only touches what ren doesn't have: voice mode and TTS
+8e4c52a593bbe51cbc7fa5061698a88f640143a2	take	fix(server): keep custom Claude minor versions selected after a turn (#14380)	copy of b5ad9e9bd: Claude: an unlisted minor version stays selected after a turn
+4434608890824e354f2c5fd43abb971cd77fe094	adapt	fix(plugin): support Mistral Vibe OIDC auth accounts in Usage (#14349)	copy of 4129d0067: Mistral Vibe: usage for accounts signed in with OIDC. Left out: the public-docs part
+f0114cbd24f6538f6a50bd4427705fb020e00228	skip	perf(app): [one-frame-cold-switch 4/4] do less work while a switched chat mounts (#14357)	only touches what ren doesn't have: app and docs
+fd2566dafb88c3fe269f7ae7f41f8493b819d1dd	skip	fix(app): preserve filename whitespace when copying explorer paths (#14399)	only touches what ren doesn't have: app
+e5397aa52f9ce4b9028daac37c3fd5cd7edb6d8b	skip	chore(gpui): bump runtime to paseo-16 (#14414)	only touches what ren doesn't have: app
+66cdd937440de225c9b041416c74558dee84332b	take	fix(server): read paseo.json saved with a UTF-8 byte order mark (#14412)	copy of 79c52c788: ren.json reader accepts UTF-8 BOM
+098471e7e5df5e73ce3f2ce27c9a71572969469f	skip	perf(app): [real-data-cold-switch 1/4] post-paint switch defer & markdown fast-path (#14397)	only touches what ren doesn't have: app and docs
+455d1d18aca18901670bf03d770302e6192d3dca	take	fix(server): resolve MCP schedule cwd from the calling agent (#14411)	copy of 0352dcd67: MCP schedule creation resolves cwd from the calling agent
+122ede6409ae5d9009be4aab28c7abb7c5207bae	adapt	fix(server): switch to any branch name Git accepts (#14413)	copy of 8115c3797: Kept isValidGitBranchName literal-name validation for worktree.ts; omitted removed branch-switching RPCs
+6b85c816751c670ac802fc8f1d461030de414bac	skip	fix(gpui): share app runtime bootstrap so client plugins load on GPUI (#14401)	only touches what ren doesn't have: app
+432639b84533d588362b116296780eeed6564fbf	skip	chore(ci): make Nightly workflow dry_run opt-in (#14436)	only touches what ren doesn't have: release workflow tests
+47f7060691e79358dff5691d6020c021e8f81614	skip	perf(app): [real-data-cold-switch 2/4] stop redrawing chat rows and size long prompts collapsed (#14423)	only touches what ren doesn't have: app
+567661c90f2b431ec3a527eb8e86bf9ad914fd64	take	fix(server): prevent spurious git-metadata cache drops across the 2 s racy boundary (#14440)	copy of af7cfc2a4: Git metadata cache avoids spurious drops across the 2 s racy boundary
+877b581c42ac949a9f29f1125826e4a9cb399540	skip	fix(app): render workspace tabs and composer on first commit without blank frames (#14400)	only touches what ren doesn't have: app
+6e02269fc0d2f1aa8d8754812dcd53db4c2be088	skip	perf(app): render cached GPUI chats pinned to end on first frame (#14420)	only touches what ren doesn't have: app
+ce98ae26907bad9445ba2e3414f2d232d5eb5b07	take	fix(server): give gateway-prefixed Claude models the manifest thinking options (#12941)	copy of 91a6f4e31: Gateway-prefixed Claude models receive manifest thinking options
+92331a562e43111677495eb4fcc7c15f2daace8a	skip	fix(gpui): close the tab, not the window, with Cmd+W (#14424)	only touches what ren doesn't have: app
+6a3f7157369157cb8a93521e56d44cecb8a9daee	skip	fix(gpui): match desktop splash logo parity and wire native masked shimmer (#14421)	only touches what ren doesn't have: app
+5e3c57b5424f014e822bf60b5272e76ba3d2e2c1	skip	chore(gpui): bump runtime to paseo-17 (#14444)	only touches what ren doesn't have: app
+636a7741877ea619c67fcba77dc0c8d23781e557	skip	perf(app): release hidden chat transcripts beyond a recency limit (#14441)	only touches what ren doesn't have: app and docs
+4a3a5a30b35f09cbbfde1c0865271893168ef9ca	skip	chore(docker): move the base image to Debian 13 (#14272)	only touches what ren doesn't have: docker
+8f961ca172ac290df6470d5d9e5ffc69cb396ddb	skip	perf(app): correct horizontal scrolling on scroll events during resize (#12496)	only touches what ren doesn't have: app
+50b07db40700925e4a043b8b9d0f0340fb610f1b	adapt	fix: harden git diff textconv, desktop git flags, and Claude version probe launch wrap (#14450)	copy of eb6074ccc: Hardened git diff textconv and Claude version probe launch wrap; preserved ren's resumeArgs on ClaudeQueryContext and ClaudeAgentSession; desktop and real e2e files left out
+f05fa9d8354ad97726d174f6bc07f7b792dea5d1	skip	feat(gpui): split panes and drag tabs between them (#14422)	only touches what ren doesn't have: app
+e8c082380c8528a4d7351a7f537e2574775e553e	skip	Batch expanded directory updates during Files Refresh (#12548)	only touches what ren doesn't have: app
+0300ed6bd9f2061858eb151a60c2e4767b9b5f7b	skip	refactor(app): clean shared terminal boundary and remove xterm/isWeb coupling [gpui-ghostty 2/9] (#14457)	only touches what ren doesn't have: app
+89227f82a4f3bbe9a1c1f0c1ee77653dc81868ea	skip	perf(app): share measurements for externally dragged tabs (#12519)	only touches what ren doesn't have: app
+8d689b4bece0b2f4e4b840ffe07a605a1488e617	skip	chore(gpui): bump runtime to paseo-18 (#14469)	only touches what ren doesn't have: app
+ed7f7f29eb9faab92f14e6a432ca01411d9ada08	skip	perf(server): skip workspace label snapshots for cursor catch-up (#12528)	only touches what ren doesn't have: workspace labels
+0f2ba63ad3f9c17f8f9334b101f718cb95dee4be	skip	Retain Explorer refresh listings by key (#12547)	only touches what ren doesn't have: app
+443657c04a84de64520c33d6d82af87aa4cdaa22	skip	fix(gpui): auto-scroll overflowing tab strips to the active tab (#14466)	only touches what ren doesn't have: app
+c0b8f0231e64a4e41d009d0e84d82811410e648e	take	fix(timeline): keep queued messages that were sent together when rewinding (#14461)	copy of e99580810: Timeline keeps queued messages sent together when rewinding
+302c1adbd91d9652c780c887d90377781a268472	skip	feat(gpui): wire clipboard image reading and image paste adapters (#14476)	only touches what ren doesn't have: app
+519b3f0b618acf7343024f782368c4da7fcfdd55	skip	fix(relay): [daemon-boot-fanout 5/5] deduplicate buffered hello replays and quiet closing socket send logs	only touches what ren doesn't have: relay, secure relay ingress and docs
+c4bd55fd689a9bcdd6e632c466d0da51c350bb88	skip	feat(gpui): add KeyEncoder, MouseEncoder, Search, and Selection to paseo-ghostty-vt [gpui-ghostty T2b] (#14485)	only touches what ren doesn't have: GPUI Ghostty terminal
+90efa225103f08267909d79121082b1fc0317831	skip	chore(gpui): bump react-native-gpui pin to paseo-19 and list app shortcuts for native views [gpui-ghostty T0] (#14483)	only touches what ren doesn't have: app and docs
+1f8239cc9ed83eab8fac78880ac3ddccfbccb6d3	skip	perf(app): [real-data-cold-switch 3/4] parallel first-visit timeline fetch & tail range preservation (#14449)	only touches what ren doesn't have: app and docs
+9ea9ed830a9fade804c8027bfc0daa5e37565b0f	skip	fix(app): wrap inline code after CJK punctuation (#14489)	only touches what ren doesn't have: app and react-native-enriched-markdown
+c73cca496640fe0adf55c6568b0336ab57841e09	skip	chore: [paseo-home 2/2] remove stray tracked CLI files (#14492)	only touches what ren doesn't have: CLI client IDs and temporary test files
+89c18378ff23e47a75075bdcaa781ec70383bd29	skip	fix(gpui): open pasted files whose names have spaces or unicode (#14493)	only touches what ren doesn't have: app
+12aa614b4a815b3d803ba0583d2c6a8b4ebe9c90	skip	fix(app): attach files with % in their names (#14500)	only touches what ren doesn't have: app
+a94d68b8b3076ae5f3ba1a7c5f54f792bbd6578a	skip	feat(gpui): add NativeGhosttyTerminal ArrayBuffer bridge, session registry, and autolink [gpui-ghostty T3a] (#14494)	only touches what ren doesn't have: app, GPUI Ghostty terminal, CI tests and GPUI Linux setup
+99806cc6c2947b0be6154da3bba49537b54785a5	skip	chore(gpui): bump runtime to paseo-20 (#14510)	only touches what ren doesn't have: app
+acf2331c0197b1cada9eadeb35e3e8caa179c4a3	skip	feat(gpui): implement GPUI TerminalView painter and visual regression fixture [gpui-ghostty T3b] (#14516)	only touches what ren doesn't have: app and GPUI Ghostty terminal
+884379264aa5cdef68a5a784ebbe1112f4826d8c	skip	perf(app): [real-data-cold-switch 5/8] fix LegendList footer settle, mount churn, and cold 3-stage pop-in (#14508)	only touches what ren doesn't have: app and LegendList patch
+7620be39496199f80a83e1300817837f6f83877b	skip	fix(app): keep focus in the rename field when the screen behind takes it (#14532)	only touches what ren doesn't have: app
+4d7152be731655aeca12a16f26b1e0d65a4f0605	skip	test(app): wait for chat load before counting hidden commits (#14539)	only touches what ren doesn't have: app
+cf9257132e787f39bb92a720397e9edd0ca963f8	skip	feat(gpui): wire Ghostty terminal into TerminalPane with keys, paste, and wheel [gpui-ghostty T4] (#14526)	only touches what ren doesn't have: app and GPUI Ghostty terminal
+27d206a0d78ff6cd18ed74a389ca40befd7b1556	skip	feat(website): rebuild the homepage around the product (#14491)	only touches what ren doesn't have: README files, Nix, npm lockfile and website
+4bd51a0ce62d92279bcca338f5362b00b44bf0b0	skip	fix(gpui): disable release Cmd+D dev menu and expose safe Help > Developer items (#14556)	only touches what ren doesn't have: app
+0fd247863be14a9c5e587e17e480f966bf634ee2	skip	test(app): fix the missed-interrupt test timing out after 60s (#14557)	only touches what ren doesn't have: app
+b7a07607ac187beb7d16b1fe0d0baa1d5b6c0167	skip	fix(app): clip web bottom sheet hosting container to prevent scroll shift (#14555)	only touches what ren doesn't have: app and bottom sheet patch
+2c5a54c6003c373d54dc00930ba96a06d5a71f63	skip	perf(app): [real-data-cold-switch 7/8] keep compact header and composer mounted across workspace switches (#14542)	only touches what ren doesn't have: app
+acc4882f137c4b553e4893948915149c5e8e35f0	skip	feat(gpui): add mouse tracking, text selection, and native context menu to Ghostty terminal [gpui-ghostty T5a] (#14550)	only touches what ren doesn't have: app and GPUI Ghostty terminal
+77e60db067794b3bc8566ec9d1a33b045254d82d	skip	fix(access): ask before an external relay link replaces a saved login [single-host-access-ux 4/16] (#14562)	only touches what ren doesn't have: app
+2fcd4236be5b65b24f91fc8c6a24b503468bd546	skip	feat(access): list own pending device invites under Your account [single-host-access-ux 14/16] (#14564)	only touches what ren doesn't have: app
+94d7616f8380a1a33aed3f29ca254916636af68b	skip	feat(gpui): [gpui-ghostty 9/10] Cross-OS IME & dead keys (EntityInputHandler) (#14569)	only touches what ren doesn't have: app and GPUI Ghostty terminal
+650cd6978ea2d603c1d09e34fb6326640fff7d0e	skip	feat(access): add Remove host action to refusal sheet [single-host-access-ux 10/16] (#14570)	only touches what ren doesn't have: app
+da9f410b0e0aae8cdfd75a460952b660754210ad	skip	refactor(access): return typed pairing outcomes from host runtime [single-host-access-ux 5/16] (#14571)	only touches what ren doesn't have: app
+10cbfe5262a908a4433b9d738bd14801ab652f4a	skip	fix(app): keep a chat loaded while its tab is mounted and history is still on the way (#14573)	only touches what ren doesn't have: app and docs
+fbd23c5c1632b5faa82718ab0ceb12f8a50f8605	skip	test(access): lock down when host refusals offer Retry [single-host-access-ux 11/16] (#14574)	only touches what ren doesn't have: app
+9020d2b5bef6fb1ea39282553147d648959f34f9	skip	feat(access): show signed-in account and role on host page [single-host-access-ux 12/16] (#14575)	only touches what ren doesn't have: app
+02db3cc6438ff28c8eef9e535181a7dd7d2f4576	skip	test(app): wait for the sign-in attempt to be saved before reloading (#14580)	only touches what ren doesn't have: app
+7283d3bc805df2bd3e082618391b73f6897ae7a1	skip	feat(app): toggle maximize on the focused split pane from the keyboard (#14585)	only touches what ren doesn't have: app
+28a456b4b543bc02dabf6ea2f4b1f16acbd8ab96	skip	fix(app): build the docked Explorer only once it is opened (#14586)	only touches what ren doesn't have: app and docs
+4d253c9cdf4ee3f1dcc1e4394c287be4b3f9abaf	skip	fix(app): prevent CompactAttachments layout oscillation on web when chip type labels wrap (#14554)	only touches what ren doesn't have: app
+30fa9078d6dc8bde0382a4842b78c2e26412d367	skip	perf(app): speed up returning to chats from the mobile sidebar (#14595)	only touches what ren doesn't have: app
+187faec456781469061828d844bbd09f6f2a4b35	skip	fix(website): route same-zone fetches through Cloudflare's public edge (#14600)	only touches what ren doesn't have: website
+29a120daf7f3cb074785f82bf92ebf1e99876f12	skip	feat(gpui): [gpui-ghostty 10/11] Terminal Find (GhosttySearch) (#14583)	only touches what ren doesn't have: app and GPUI Ghostty terminal
+a83185fbb68b803545bc5444eaed8ebb488bf8f4	skip	feat(access): use Leave host wording when removing a connected host [single-host-access-ux 13/16] (#14587)	only touches what ren doesn't have: app
+eee27627bdf41ed60e53e980cb6de47542629366	skip	fix(website): refresh homepage previews and store screenshots for the current app (#14602)	only touches what ren doesn't have: assets and website
+ad2ee95b180c1956c82358496f743fe42efc446d	skip	perf(app): speed up cached chat switches and mobile sidebar closing (#14604)	only touches what ren doesn't have: app and React Native draggable-flatlist patch
+d5ef1eb148e720bfb80d2213adb270ae622e90e0	skip	fix(website): match the homepage desktop sidebar to the current app (#14612)	only touches what ren doesn't have: website
+522aa200b6567c7b1c58687abc9e9ca548840598	skip	feat(app): make composer error banners dismissible (#14608)	only touches what ren doesn't have: app
+7da563e9057aac4072b12971095a413fadb5db13	skip	chore(gpui): bump runtime to paseo-21 (#14614)	only touches what ren doesn't have: app
+f8e9394447c8f7b3d534810030812b27fa2b3af4	skip	feat(app): manage plugins across hosts from one screen (#14610)	only touches what ren doesn't have: app, docs and desktop
+dc3931d08c0e545770921b5628845f53ed342353	skip	feat(app): show how to install Paseo on the welcome screen (#14622)	only touches what ren doesn't have: app, lint config and docs
+2ff9a86de9e5821f09449c8baf0a76dd50c4a2c8	skip	fix(plugins): decode provider snapshots for plugins on a rebuilt connection (#14589)	only touches what ren doesn't have: app
+bc15df20e4a9a95697404548427af2f5954cad1c	skip	test(app): fix three timing flakes in rewind, diff, and sidebar specs (#14624)	only touches what ren doesn't have: app
+2dd8a0c440d39841d0acfb2dde7ee2b295dec1a1	skip	feat(access): route scanned QR codes through Add Host session [single-host-access-ux 8/16] (#14623)	only touches what ren doesn't have: app
+0a71fec798a8e9620deb5a618cba03e5ee4c5274	skip	chore(gpui): bump runtime to paseo-22 (#14630)	only touches what ren doesn't have: app
+7d26dbdbc6d53389419e235528406b1210472bb0	skip	feat(access): show live joined and inactive state in invite modal [single-host-access-ux 15/16] (#14572)	only touches what ren doesn't have: app
+5c70b711238ed3896ef5e66b6d1165026e874a81	skip	feat(gpui): [gpui-ghostty 11/11] Clickable links (OSC 8, URLs & local files) (#14613)	only touches what ren doesn't have: app and GPUI Ghostty terminal
+3a09559580008098fe5ea49a4643bc1972769e8d	skip	fix(app): size short workspace tabs to their labels on Android, iOS, and GPUI (#14631)	only touches what ren doesn't have: app
+f0eb5f948dc228772199dbb0c7e04c43f10da0e3	skip	feat(app): trace compact workspace switches in phone diagnostics (#14632)	only touches what ren doesn't have: app
+ed8ff29cfc69fe623c64151b8da12f9865271b25	skip	test(server): reuse the Git fixture in checkout diff tests (#14647)	only touches what ren doesn't have: checkout diff manager tests and lint config
+40f36b5b25bd8868e83d6b70f38e245e9899d8e4	skip	fix(app): return the iOS composer to the bottom after Send (#14673)	only touches what ren doesn't have: app and docs
+36bff230e7dddcdbae274f3846b413939d891f94	skip	test(app): wait for model defaults before sending from a creation-test draft (#14675)	only touches what ren doesn't have: app
+a0d78f48a23088fd17989403e80a2c1064b5a6e8	skip	perf(app): speed up relay encryption and decryption on mobile and GPUI (#14677)	only touches what ren doesn't have: app
+5f668e6f9c21213ca0389a38021b71d8145c405b	skip	refactor(app): [prompt-pills 1/8] move prompt recognition behind @/rich-text (#14682)	only touches what ren doesn't have: app
+187a00aebc61e40258f23b899033663ca11a54ce	skip	refactor(app): [prompt-pills 2/8] Switch PromptEditor onto PromptLanguage & shared web pill (#14690)	only touches what ren doesn't have: app
+3bd28a51c3974f949bf6ddb387f440e19754cf36	skip	fix(app): [luoph-fixes 1/4] keep iOS open on a long press on a link with an image (#14688)	only touches what ren doesn't have: app, docs and react-native-enriched-markdown
+66c57b1249d16797b1e26419d2bdedc183830b70	skip	test(app): wait for viewport dimensions before mounting the compact header (#14695)	only touches what ren doesn't have: app
+a2580587312710017edb7b6f6029401dcf65660e	skip	refactor(app): [prompt-pills 3/8] provide one stable PromptLanguage per chat (#14697)	only touches what ren doesn't have: app
+9d2ff5fd6dda9f5225d3fe889d0b2d81e6ac6672	skip	feat(app): [prompt-pills 4/8] build read-only PromptText web projection (#14700)	only touches what ren doesn't have: app
+772a6d453363b9b3afa07fed2cb9a15b2b1b03c1	skip	fix(website): keep pages up when GitHub refuses release lookups (#14702)	only touches what ren doesn't have: website
+0de0340efa50ceeade9353b976426f8e19810753	skip	feat(app): [prompt-pills 5/8] preserve exact source on web text-selection copy (#14704)	only touches what ren doesn't have: app
+f8728befa32897c21358a645abbe596c9d6e4b29	skip	feat(app): [prompt-pills 6/8] preserve full-path matching in web chat find (#14708)	only touches what ren doesn't have: app
+707fe9553e52dc8885aa098d86522871f0fc177d	skip	fix(app): keep prompt authors in the timeline across reconnect and reload (#14730)	only touches what ren doesn't have: app and docs
+0e6ace091a5aca2c6a9b03b471b205a1e9dd71a4	skip	fix(app): [access-decouple 3/15] lock the access control switch while the host has a password (#14734)	only touches what ren doesn't have: app and public-docs
+69b8d2bf19bfa21873b54f88bc6df076747ae29b	skip	fix(app): let the text of spoken replies be selected and copied (#14616)	only touches what ren doesn't have: app and mock load test agent
+a2507ff4fdcc28d66806ab62ebba6fa795b6886e	skip	feat(app): record Android frame stages and truthful React state in diagnostics (#14692)	only touches what ren doesn't have: app and APK build script
+ea21a4d2bd731da8bb1838acebd2e2b1afe972c3	skip	refactor(app): drop the prompt overflow cache and keep the retained-panel context private (#14687)	only touches what ren doesn't have: app
+8fc99ba1d08ae450b76b62afc711ebea351e0311	skip	fix(app): stop double commits in Expo Router and idle dictation (#14684)	only touches what ren doesn't have: app and Expo Router patch
+21f8d9e0c2fd93130dd1111974f54995a44d526d	skip	chore(gpui): bump runtime to paseo-23 (#14742)	only touches what ren doesn't have: app
+1ef00b29da59b0a1fb437d18610b6e7f99505b6b	skip	feat(app): [prompt-pills 7/8] render sent human prompts on Web & Electron (#14716)	only touches what ren doesn't have: app
+24017c51a4a9371c662b3b7636b79ee22b87f4ef	skip	feat(app): [prompt-pills 8/8] build gated native PromptText renderer (#14760)	only touches what ren doesn't have: app
+cb1a9ad1a2cbfbf720759c0e56f84910fa9741cd	skip	fix(app): keep a chosen tab selected when an agent link finishes loading (#14763)	only touches what ren doesn't have: app and docs
+2e09e026fdb338ee99cd4aa5818d270f64fbf456	skip	fix(android): open links in Markdown table cells (#14725)	only touches what ren doesn't have: react-native-enriched-markdown
+95897ad53e2cef8de5d65f738a3e0c4e632f6b18	skip	test(app): stop the draggable list host test racing gesture setup (#14773)	only touches what ren doesn't have: app
+09cf947b50d655739da12dd92c30a3217d1feb93	skip	chore(gpui): bump runtime to paseo-24 (#14767)	only touches what ren doesn't have: app
+1549768f77c4c2ba4986eac81a25bdf44b333be2	skip	feat(workflows): [step-outcomes 1/2] declare step outcomes and route engine results separately (#14771)	only touches what ren doesn't have: Nix, npm lockfile and workflows
+cf95fd29495a72ab98d668b379e492aaeac60b41	skip	fix(app): wait for the new provider status before a check ends (#14780)	only touches what ren doesn't have: app
+1cbc79dcfe5058156185b174aa06aca2df87615e	skip	feat(app): [settings-providers 2/13] Provider page header, status line and section order (#14768)	only touches what ren doesn't have: app and public-docs
+b4e5051d1b5e552a4d72de0304f6040b1670a000	skip	fix(app): offer Local and Worktree before a scheduled project has live Git status (#14779)	only touches what ren doesn't have: app
+5d3909a5b4f1fa45b10e9c94601bcbe737910567	skip	fix(app): [settings-providers 2b/13] The model search box stays put while you type (#14783)	only touches what ren doesn't have: app
+4b09f7782f6ee52a4c96bf49090309a3c4c054d0	skip	fix(app): [luoph-fixes 3/4] open a plugin button's menu only where it was pressed (#10131)	only touches what ren doesn't have: app
+323d40ffa90ed2ef734024e9e2e6a4b16b0a111e	skip	fix(app): highlight the model on Create agent rows with the rest of the row (#14772)	only touches what ren doesn't have: app
+33a2ed3a7a44e5d0e3d0a76caa3f40fa80c00554	skip	feat(app): [settings-providers 3/13] Rename a provider from a sheet behind the pencil (#14795)	only touches what ren doesn't have: app and docs
+c8c62e4a473a4837f983235cde49113ef47071d5	skip	feat(app): tint rich-text prompt pills with translucent backgrounds (#14809)	only touches what ren doesn't have: app
+4c1020d11116f06636dc0c02d80738000b3eda41	skip	fix(app): [settings-providers 3b/13] One pencil beside a title (#14814)	only touches what ren doesn't have: app and docs
+01c0c5f0044dbcd21564f86443a8ad1f6d5de8b3	skip	Index project metadata during summary assembly (#12589)	only touches what ren doesn't have: app
+08f878fee3dcda73eae97a3e18e038fabbb5b4bb	skip	feat(app): [plugin-approval-hash 2/3] record which app code a plugin approval covers (#14822)	only touches what ren doesn't have: app
+b8b48e60638421b916a61b023f2435a413d8ca2b	skip	feat(app): [plugins-ux 1/2] redesign multi-host plugin rows and popover (#14826)	only touches what ren doesn't have: app
+b429dedd86cbd9185e8c4e04a070f38b9fc48fb6	skip	chore(release): simplify Nightly GitHub release notes (#14823)	only touches what ren doesn't have: nightly release scripts
+1722d002daa50ca20e5a20896365c77f82d7745f	skip	perf(app): mount a workspace once on its first visit (#14824)	only touches what ren doesn't have: app
+9416e0ad948511e64407ecbf1d6a3e9d87e78438	skip	fix(app): keep the Devices page current when host access changes elsewhere (#14829)	only touches what ren doesn't have: app
+1da7b562188b42a500c2ba1442a1f24eb80bea29	skip	feat(app): [plugin-approval-hash 3/3] ask again when a plugin's app code changes (#14833)	only touches what ren doesn't have: app
+acbe0d358335bbae4f2da86b867a26659860df48	skip	fix(app): stop a crash when resizing the Changes file tree on tablets and foldables (#14836)	only touches what ren doesn't have: app
+ec936d129b9b4fc666693f232487012ec0e86ccd	skip	feat(app): [plugins-ux 2/3] add Hosts sidebar and per-host settings on plugin page (#14834)	only touches what ren doesn't have: app
+70b80a974387954be8395dc13250f229a952de72	skip	feat(app): [settings-providers 4/13] Settings fields answer at once (#14830)	only touches what ren doesn't have: app
+fd48aa208d80cfd6c3a906b0799c9a399fbbdc54	skip	fix(app): keep Android views stable so view preallocation can be turned back on (#14831)	only touches what ren doesn't have: app and LegendList patch
+60c5a5aafdf87d7bffc9a26a6612260f2c9ece46	skip	fix(app): replay the latest Mermaid request after a runtime reload (#14827)	only touches what ren doesn't have: app
+8ab8940374a3c9a845d54811896fc4074f7dcc0b	skip	refactor(app): [code-block-renderers 1/3] Generalized code-fence registry and Mermaid migration (#14838)	only touches what ren doesn't have: app, docs and react-native-enriched-markdown
+de17655b524f7190fe2fae433df4cf4dcb52ec8d	skip	[ci-cut 5/14] Run website E2E in Chromium only (#14851)	only touches what ren doesn't have: CI tests
+6078edd254f7c2d1dde0a9102880b9b4ebfd90cf	skip	feat(app): make System pure black on dark OSes for new users (#14852)	only touches what ren doesn't have: app and docs
+81b75b6e540de3efb4b1e34a61fbd7b21c5a43f3	skip	fix(app): [settings-providers 4a/13] Field errors go away with their field and stay inside the card (#14850)	only touches what ren doesn't have: app
+611f213f075328915bf31d9111cf65847b6532f7	skip	[ci-cut 11/14] Add one aggregate CI check (#14848)	only touches what ren doesn't have: CI tests
+09fb9cf9aae31392a42ed40aba4c0811c5d573a2	skip	feat(app): [markdown-matchers 1/6] Pattern validator and portable translator (#14853)	only touches what ren doesn't have: app
+aed02f05f6af12b6e255d7848fd8e9ec836331de	skip	refactor(app): [code-block-renderers 2/3] Plugin code-block host bridge and surface context (#14855)	only touches what ren doesn't have: app
+5d26f77e97c6410d3daf6a61f8b163608677763a	skip	feat(app): [plugins-ux 3/3] remove Plugins host selector and merge Browse (#14844)	only touches what ren doesn't have: app
+42d829d86dd50afefa1f9ca9b870a3767f8307f7	skip	test(server): [ci-cut 4/14] delete five e2e files that are stale or covered elsewhere (#14857)	only touches what ren doesn't have: daemon and provider e2e tests and lint config
+6da084a91ad04f149aba5044385d156a00a41e3a	skip	feat(app): [access-decouple 10/18] see what setting, changing or removing the host password does before you do it (#14841)	only touches what ren doesn't have: app and docs
+e846035e9fbf196f87f200c33afee51529adfb49	skip	fix(plugins): [plugin-sdk-parity 2/15] Preserve user_message images/author and wire provider_switch in timeline projection (#14866)	only touches what ren doesn't have: app and public-docs
+0017d224705ac5d19c221323360fadd6edd33b38	skip	refactor(app): [markdown-matchers 2/6] Markdown renderer accepts a list of recognizers (#14865)	only touches what ren doesn't have: app and docs
+bb6f361923070991d8b191b895d1726abfae0368	skip	[ci-cut 10/14] Delete Playwright tests that cheaper tests cover (#14872)	only touches what ren doesn't have: app
+99aaa1ee372c939e06a4fcf9d7b6d3ffbe2ba976	skip	test(server): [ci-cut 16] make two auto-archive tests fail when their behavior is removed (#14877)	only touches what ren doesn't have: auto-archive on merge tests
+0900278ec3d90ed312da01654a573f0018c876d7	skip	refactor(app): [markdown-matchers 3/6] Apply linkVariants in declared order (#14875)	only touches what ren doesn't have: app and react-native-enriched-markdown
+6114e3c2cf377c4d02a6712eddd955b4cc35475c	skip	fix(app): [plugin-sdk-parity 3/15] Stack plugin-projected work rows with zero gap (#14879)	only touches what ren doesn't have: app
+c61a14404f179440543e8dc537060241f06cb178	skip	fix(app): [settings-providers 4b/13] A provider reads the same in the list and on its page (#14880)	only touches what ren doesn't have: app
+d4a9fb5f20812c5bc07721fcea99e737f4fd32b9	skip	feat(app): [markdown-matchers 5/6] Host-side Markdown matcher module (#14886)	only touches what ren doesn't have: app
+b2b44961efb0de3ffa071ff7332e72a4238383c3	skip	feat(app): [access-decouple 11/18] see what turning access control on or off does before you do it (#14876)	only touches what ren doesn't have: app
+2aaa07c60426bc8d195fa8ac435d2ce83c43eccc	skip	test(website): [ci-cut 20] stop plugin E2E tests from depending on third-party hosts (#14895)	only touches what ren doesn't have: website
+c63653d7722509a52ca2f4fdda7356c74949558a	skip	feat(app): [settings-providers 11/13] Providers list and page side by side on wide windows (#14901)	only touches what ren doesn't have: app and docs
+59f4d816f63d7edab1e38d78482e56d8ea9231ac	skip	feat(app): [settings-providers 6/13] Add provider asks what to add first (#14909)	only touches what ren doesn't have: app and docs
+a07da4353a70655358af2c1d4cee0fc65b262afa	skip	feat(app): [settings-providers 8/13] act on a provider from its row in the list (#14917)	only touches what ren doesn't have: app and docs
+651b0ab2bbe8039e731345301a8104ac4da93497	skip	Skip unnecessary directory scans during Explorer restore (#12545)	only touches what ren doesn't have: app
+0f5ed931a540905edbca9c7a796cbccf0a51e2b5	skip	feat(app): [settings-providers 13b/13] one question before unsaved settings edits are lost (#14928)	only touches what ren doesn't have: app and docs
+b7f7d3900367b89c8bf903c08bf8cd3a9bd8cf02	skip	fix(app): [settings-providers 7a/13] Add provider never writes over an existing provider (#14922)	only touches what ren doesn't have: app and docs
+4e27fdac07af79fc657a763a8ffb870f6f38daa6	skip	feat(app): [settings-providers 13a/13] Providers title stays whole beside an open provider (#14920)	only touches what ren doesn't have: app and docs
+0006a1e4067ac085cf7374aff69d7732e7caac8b	skip	fix(app): [access-decouple 13b/18] say what a password host's relay loses before saving (#14932)	only touches what ren doesn't have: app
+4cbfa966f92e6c11cfdf37fe28e2daeb1a68d723	skip	feat(app): [settings-providers 7/13] Custom command in Add provider (#14914)	only touches what ren doesn't have: app and docs
+8fb46d654a0e255a0832d524a9e460406b521e1d	skip	feat(app): [settings-providers 12/13] Projects list and page side by side on wide windows (#14911)	only touches what ren doesn't have: app and docs
+6844f4496b401ff9fe7e67e5d555ed7dd968bc44	skip	fix(enriched-markdown): translate \uXXXX escapes for Boost regex on GPUI (#14903)	only touches what ren doesn't have: app, GitHub workflows and react-native-enriched-markdown
+c02f827270b03e68752e96b5c7cc98f59132eb96	skip	perf(enriched-markdown): [markdown-matchers 4/6] Keep matched text in 16-bit storage on iOS (#14884)	only touches what ren doesn't have: react-native-enriched-markdown
+cccaaa00d3f4d74a31c1a1aa7dd4f030269348e2	skip	feat(app): [settings-providers 7b/13] Edit command from the provider menu (#14942)	only touches what ren doesn't have: app and docs
+7840890d624d51b41e020710845cf49b3506bb00	skip	fix(app): [settings-providers 13f/13] A write on a removed agent profile shows an error (#14949)	only touches what ren doesn't have: app
+8cbefd9be6d1eb8c3dc0be6bf7c005e70f726542	skip	perf(app): [prealloc-restore 2/2] Turn Android view pre-allocation back on (#14888)	only touches what ren doesn't have: app and LegendList patch
+1c286e8dfc0cddc9b9925b767ba5452b740fc3f2	skip	fix(app): [settings-providers 13e/13] A page's own Save or Remove leaves only while it is in front (#14947)	only touches what ren doesn't have: app
+552b308f21fb243df6181bc0b4b4189ddde89c5c	skip	perf(app): skip workspace map copies for equal updates (#12535)	only touches what ren doesn't have: app
+5aee98329683489559c690c54bbb7e9b78ee2ea6	skip	perf(app): reuse workspace label rows while toggles are pending (#14956)	only touches what ren doesn't have: app
+d2a19fd74d900898b9f6f74e8dbc2cf52559a623	skip	docs: warn about unread steering prompts (#14952)	only touches what ren doesn't have: public-docs
+1a7d0d1612d1e3d8af61efcbe5881966fad5244b	skip	fix(app): [reconnect-sync 1/7] Add useHostQuery and fix schedules & heartbeat pill reconnect (#14968)	only touches what ren doesn't have: app and docs
+b300f8569b6f3b7c5df19e3bad4cb34c1b11893c	skip	feat(app): [access-decouple 15/18] see what signing out a device or removing a person does before you do it (#14948)	only touches what ren doesn't have: app
+00fd462227e0dc110330432b9771c51936536b30	skip	refactor(app): [terminal-ux 2/4] Unify pending terminal creations in workspace screen model (#14976)	only touches what ren doesn't have: app
+867979ca8590f52a31fd0bc493b7a7c1dbfb29b3	skip	fix(app): [settings-providers 13g/13] A tap acts on the first try with the keyboard up (#14971)	only touches what ren doesn't have: app
+09a4ca640a9f7098dcabb1d49349bd3a8233feea	skip	[timeline-paging 4b/5] Turn-aware compaction pairing across live stream and pages (#14979)	only touches what ren doesn't have: app and docs
+d3e0a15ce9bbe7c6ced3fda2e169c55d801c8660	skip	chore(gpui): bump runtime to paseo-25 (#14955)	only touches what ren doesn't have: app
+60d8b005ddaa751d2003a4e43ac917e0be5e3f40	skip	feat(desktop): [dictation-mute 1/5] Add Electron main-process output mute owner (#14989)	only touches what ren doesn't have: desktop
+bc54926e57643c52c4552db095d5ed10a115909b	skip	feat(app): [settings-providers 10/13] Drag to reorder providers (#14943)	only touches what ren doesn't have: app and docs
+60d44bfbcef44d499d8d01ffed262df96b2e14d1	skip	chore(gpui): bump runtime to paseo-26 (#14996)	only touches what ren doesn't have: app
+06f2611ec0455e7863cbbedb3f0264c2f497c5d6	skip	feat(app): [settings-providers 13c/13] Each agent profile opens on its own page (#14959)	only touches what ren doesn't have: app
+7fb675d83cd9a8e667d09ed06f0c8b49ba86257a	skip	perf(app): [transition-perf 1/3] Unify ComposerDock tree across centered/inline modes (#14985)	only touches what ren doesn't have: app
+fe4355ea082d4a244d308201a762e3e264faef81	skip	fix(app): [access-decouple] show why an access change failed without scrolling (#14998)	only touches what ren doesn't have: app
+7282dfaf265c9fe2c76ff1a51ae3f0c442879d5f	skip	feat(app): [iphone-duo 1/6] Shell content area, folded landscape, Duo top inset, and oxlint guard (#14986)	Paseo app and its lint rules
+74a68b28ca2eaaa75a63c1041361018e78d41613	skip	fix(app): [timeline-paging 4a/5] Bound ReplicaCache per-chat serialization and preserve painted hasOlder (#14988)	only touches what ren doesn't have: app and docs
+94a2541443013f621a507b04d69fc7e13908dee7	skip	feat(app): [iphone-duo 2/6] Unified PillSurface with native iOS Liquid Glass (#15001)	only touches what ren doesn't have: app, docs, Nix and npm lockfile
+0a03dbf4229dca12b16f617250354107ce1485cb	skip	docs: describe Antigravity Auto mode (#14946)	only touches what ren doesn't have: public-docs
+1be686253a21eb9087188bd09165ebebad660e2d	skip	fix(app): [settings-providers 4g/13] Provider page sections follow a press in the same frame (#14987)	only touches what ren doesn't have: app
+729cccad3dd40cad4370fa1ffb6e398aa7b77e62	skip	fix(app): keep selected sidebar row inset symmetric inside bordered docked sidebar (#14994)	only touches what ren doesn't have: app
+b9b743c5a18a6dae5ec91a06b6b4cd9a0a02dc1c	skip	perf(app): [transition-perf 2/3] Lazy-mount closed Combobox sheets and MenuPopoverSurface (#15000)	only touches what ren doesn't have: app
+4cb558e89eeecffd879ca9a4b53f147dfac1b32b	skip	fix(app): make dock/overlay sidebar transitions atomic in Fabric (#15022)	only touches what ren doesn't have: app and docs
+29d106500796b90f40a07d259f3511fec3f19e51	skip	feat(app): [iphone-duo 3/6] Overlays tree z-order and content-area clamping (#15016)	only touches what ren doesn't have: app and docs
+94c6550d1c7eb446cb86f7fbd084edc56044049c	skip	feat(app): [terminal-ux 4/4] Keep terminal mounted with Reconnecting pill on disconnect (#14997)	only touches what ren doesn't have: app and GPUI Ghostty terminal
+36508e78dec1c952a702b916a6646c97b03e2f4d	skip	feat(app): [settings-providers 13d/13] Agent profiles beside their list from 1280 + remove old drawer (#15015)	only touches what ren doesn't have: app
+8add3a862e8bc28dc9076c52a487f529e8791355	skip	feat(app): [dnd 2a/9] Add @/dnd engine, components, and web/native drivers (#15027)	only touches what ren doesn't have: app
+980cf1ed0008431e81fe0fc35956b017d3695386	skip	feat(app): [iphone-duo 4a/6] VerticalBarSlot, ToolbarChrome, and raw keyboard shift primitives (#15026)	only touches what ren doesn't have: app
+4f74b4b7140ba3f6af06bfccd50531ecabbc9689	skip	fix(app): align docked sidebar footer icons to outer glyph rails (#15034)	only touches what ren doesn't have: app
+8cdbf4fd67754bd36dff9adc4bd9715dabcb574f	skip	docs: explain worktree archive and force behavior (#14945)	only touches what ren doesn't have: public-docs
+bf0fcd16ba9726aec83cb60b8e609d1a65b485c7	skip	feat(app): [dictation-decoupling 2b/9] add decoupled local audio recording and transcription transport core (#15035)	only touches what ren doesn't have: app
+3a3903967109d187c281f2e4676cefa2d73658c6	skip	refactor(app): move the lost-connection check into one file (#15038)	only touches what ren doesn't have: app
+8169823f3b6cef630e7505e03a356dd9296f1ad6	skip	[timeline-paging 4d/5] Unify projected timeline page upsert and prompt-jump coverage (#15033)	only touches what ren doesn't have: app and docs
+061112cfde1297ffe3b4062fbe37b71299db6d49	skip	feat(app): [dictation-mute 2/5] Wire OutputMute seam, Settings toggle, and dictation lifecycle (#14999)	only touches what ren doesn't have: app
+56c6169e4e1a63c6aa8fcc135e20e0ebf75bf8f3	skip	perf(app): [transition-perf 3/3] Eliminate layoutMode double-render and disabled mobile Tooltips (#15032)	only touches what ren doesn't have: app
+3959de02034e4fcbe3170ea7088b734cff98526c	skip	fix(app): [settings-providers 10a/13] Provider polish: instant Enabled switch, error toasts, and persistent Reload failure (#15018)	only touches what ren doesn't have: app
+3b6a15b7ebdc4e4f6a62721315353c2719f7c727	skip	feat(app): [dnd 2b/9] Add GPUI pointer driver, paseo-27 pin, and native fixture test (#15045)	only touches what ren doesn't have: app
+79677dbd4ffc73cfa58dd0ef9233e5da79eb4703	skip	docs: explain provider readiness and sign-in checks (#14944)	only touches what ren doesn't have: public-docs
+1074b858f42b627f3fce33badcb282b382ba2528	skip	feat(app): [reconnect-sync 5/8] Wire sync persistence into host runtime and pre-handshake cold-start hydration (#15052)	only touches what ren doesn't have: app
+dd57c9d6a94e530e7f31a35dcf39bd7e5f52558f	skip	perf(app): [phone-switch 2/2] Reuse text layout for inline-code chips on Android (#15051)	only touches what ren doesn't have: app and react-native-enriched-markdown
+530fcdaadc1f200368f3c0d55f1e717fad3d1b1f	skip	docs(readme): match the homepage and show the current apps (#14984)	only touches what ren doesn't have: README files and assets
+3ba68cd110ec9d8f20220ced33fe463fed76f70d	skip	feat(app): [iphone-duo 4b-1/6] Wire phone headers to VerticalBarSlot and ToolbarChrome (#15056)	only touches what ren doesn't have: app
+8f6cc871143f723da839be856a8629eea36fe2ca	skip	fix(app): [reconnect-sync 2/7] Fix remaining self-emptying reads, delete dead useAgentHistory, and add query-key lint (#14995)	Paseo app and its lint rules
+7fc2f10fbe5699dfa5351a65f66fb380f327592f	skip	feat(gpui): [dictation-mute 4/5] Wire GPUI client to @react-native-gpui/system output mute (#15058)	only touches what ren doesn't have: app
+766b8f25fc469cc33ec859342fab2313954a99dd	skip	chore(gpui): bump runtime to paseo-29 (#15064)	only touches what ren doesn't have: app
+58559f3dbbcf901a8f5176c215f55c2933be5897	skip	refactor(app): [dictation-decoupling 3a/12] extract shared audio and WAV test fixtures (#15069)	only touches what ren doesn't have: app
+5e2fc61162181000076b5f2896c855c917d49172	skip	refactor(app): [dnd 4a/10] Extract native PointerDragGroup and fix pan driver bugs (#15060)	only touches what ren doesn't have: app
+fea53ea51d5419a0f67128234476489ce0ef4708	skip	feat(app): [iphone-duo 4b-2/6] Wire overlay top rows to ToolbarChrome (#15071)	only touches what ren doesn't have: app
+36259a0eec1f1f74da827281f1cc99af66646d41	skip	perf(app): [phone-switch 1/2] Share identical SVG icon bitmaps on Android (#15068)	only touches what ren doesn't have: app and React Native svg patch
+a6638f6005be81fc3d66232da12510941ffe8e5c	skip	feat(app): [dnd 3/9] Migrate Explorer and Diff -> Chat Composer file drag to @/dnd (#15065)	only touches what ren doesn't have: app
+31c6f420c1cd17ff50c75fe92a4dfb098bbba68f	skip	[timeline-paging 4e/5] Split-turn UI, bounded auto-load, and Load earlier control (#15066)	only touches what ren doesn't have: app and docs
+0bc09d18146ef01bfd15ae474fbaf049c82c27ee	skip	feat(app): [iphone-duo 6a/6] Wide touch top rows and Gate G2 accessory collapse (#15079)	only touches what ren doesn't have: app
+4c3b1401a27afd2b29f6de540fe2aef2c360da17	skip	refactor(app): [dictation-decoupling 3b/12] add 5-platform Uint8Array audio-source factories and shared lifecycle (#15080)	only touches what ren doesn't have: app
+4ad48083a4ab9362037fb824badf4d1b228325e0	skip	fix(app): [settings-providers-polish 2a/3] Keep provider installation cache and update observation stable across taps (#15082)	only touches what ren doesn't have: app
+7f4d919200cedb3f856a8ac616cb1864c4effe4b	skip	feat(app): [iphone-duo 5/6] Phone sidebar controls and scrub launcher in VerticalBarSlot (#15077)	only touches what ren doesn't have: app
+e82e5f9d69540a816c2f0fd4446eac3418f1c655	skip	refactor(app): [reload-merge 2/3] remove timeline code that in-order live events made unreachable (#15088)	only touches what ren doesn't have: app
+d16fe84ad93ee85ec488a860e8da58f725bc8bea	skip	refactor(app): [reconnect-sync 3/8] Consolidate query hooks and remove legacy wrappers (#15072)	only touches what ren doesn't have: app, lint config and docs
+e43d1c02aeb870f460e45740d6aae3d69c9e49d0	skip	chore(gpui): bump runtime to paseo-30 (#15091)	only touches what ren doesn't have: app
+1dccc2c849c992cddecc774b8e1181b4e733e572	skip	feat(app): [iphone-duo 6b/6] Docked sidebar wide touch capsules (#15085)	only touches what ren doesn't have: app
+177832a7903017882b1b6449d57b8c66bdfeb79c	skip	feat(app): [dnd 4b/10] Build SortableList primitive on @/dnd (#15086)	only touches what ren doesn't have: app
+7fd429988abd422cb87d3c29e7c445b080a2ce13	skip	test(app): [reload-merge 3/3] check a chat ends complete in every arrival order (#15089)	only touches what ren doesn't have: app and docs
+0d831a6aae146574c5cd96a203ef1b2e4433a7ff	skip	feat(app): [dictation-decoupling 3c/12] wire decoupled dictation, offline start/confirm, and cancel-while-processing (#15092)	only touches what ren doesn't have: app
+3782a1380c6a5e2d97fb4657fa8f4f67dbf121ef	skip	feat(app): [reconnect-sync 7/9] Wire LiveHeartbeatCollection into composer pill and delete heartbeat-sync (#15095)	only touches what ren doesn't have: app
+a4e452489d6f8d1a60046d424d1163be6e039733	skip	perf(app): [phone-switch w2] Split workspace switch JS commit from deferred effects (#15090)	only touches what ren doesn't have: app, Nix and npm lockfile
+32bf36cb177d8cef3171c4a0077e7ce3563afd95	skip	fix(app): [access-decouple] keep Devices page and sheets mounted while host is offline (#15094)	only touches what ren doesn't have: app
+c1ba43765bc3c068fc21daa081436119c4b72212	skip	fix(app): [dictation-decoupling 8b/12] drain in-flight audio frames on capture stop (#15099)	only touches what ren doesn't have: app and expo-two-way-audio
+cfb8720f6f19a78a293ef10ac76c9467bf28b037	skip	perf(app): [phone-switch w2] Skip unchanged panel-store persistence writes (#15100)	only touches what ren doesn't have: app
+03fa8d112f67a959e7d1bef5f1bf70a8592e37ee	skip	fix(app): [dictation-decoupling 9/13] reset live retry budget only on transcript progress (#15108)	only touches what ren doesn't have: app
+6ad534a43387aca1a279bd4acd36d96e5f6e6742	skip	perf(app): [phone-switch w2] Ready chat list at first commit (#15102)	only touches what ren doesn't have: app and LegendList patch
+c8c6fd9b339503235150fcad9f7c4bac0c44ee10	skip	fix(app): [reconnect-sync 8/10] Keep terminal, usage, labels, and search visible across disconnect (#15101)	only touches what ren doesn't have: app
+419a6fa10fa34f1801ff083613a47eaa1a0a809d	skip	fix(app): [reconnect-sync 10/11] Keep MCP Server and Provider Auth state across disconnect safely (#15113)	only touches what ren doesn't have: app
+ed96449d6a0731717ed02873f52d90051fb6d582	skip	fix(app): unify overlay and trailing-bar sidebar surfaces to surface0 (#15110)	only touches what ren doesn't have: app
+8359b06f4c7c949a7da71d4162c3cee675f3c2f5	skip	fix(app): [reconnect-sync 9/11] Keep host, voice, skills, Tailscale, and project settings visible across disconnect (#15114)	only touches what ren doesn't have: app
+5539ae43a38993c45650bf5ba66c41d7cd591d0e	skip	fix(app): [access-decouple] clamp negative elapsed time in Reanimated withTiming (#15117)	only touches what ren doesn't have: app and React Native reanimated patch
+e479f50ef0357ed0c4dda2fbda66ed71699c7243	skip	feat(app): [settings-providers-polish 1/3] Polish Settings sidebar, split columns, and Provider detail UI (#15119)	only touches what ren doesn't have: app and docs
+2e1a509f9f5f65bd90d1e252ad44e6bbd36b6420	skip	perf(app): [phone-switch w2] Lift native switch cover synchronously on content frame mount (#15115)	only touches what ren doesn't have: app
+c64f80ba0e21823572f95b216a57cb0cbe19d9bd	skip	perf(app): [phone-switch w2] Cut kept-component re-renders on workspace switch (#15118)	only touches what ren doesn't have: app
+974ce49f837c6ae96044cb4ee8bbafa8e5a1e7bd	skip	feat(app): [dnd 6/10] Migrate Workspace Tab Strip and Split Pane Drop to @/dnd (#15116)	only touches what ren doesn't have: app
+1fefadf7888d9bf2ebf00dd29a53378f4a16bdea	skip	perf(app): [phone-switch w2] Defer same-host navigation sync past workspace switch commit (#15120)	only touches what ren doesn't have: app
+a5d490ff5c48d830daa3fbba905e0e3cc068ab13	skip	fix(app,lint): [reconnect-sync 11/11] Fix remaining disconnect gates and add paseo/no-connection-gated-render lint rule (#15122)	Paseo app and its lint rules
+239d9547c0938959bb15efb14d9f3b668695e3eb	skip	feat(app): [access-decouple 16/18] split Connect another device and Invite someone, add honest role selector, align settings rows, and offer Paste invite link on password refusal (#15121)	only touches what ren doesn't have: app and desktop
+cd02552df968b15ba7d8269a3889e430b307a23b	skip	fix(app): [phone-switch] Restore 0% JS commit/passive-effect split on workspace switch (#15137)	only touches what ren doesn't have: app
+fd6ff3a8479c0d9ee79765cf91942d8b36a31883	skip	perf(app): restore split workspaces faster (#15141)	only touches what ren doesn't have: app
+1e5cf3d3e2cdf7658ab05f60f16bb8a32aeedd56	skip	Stop Files from crashing on entries older daemons list as a parent folder (#15139)	only touches what ren doesn't have: app
+42b8b0c45169d51561b767333569e654e9d1156d	skip	Stop sidebar host detection at the second distinct server (#15148)	only touches what ren doesn't have: app
+c80aa34584002aa062340967ff19bdb0f799e418	skip	fix(app): match tab switcher icon to Lucide sidebar SVG (#15151)	only touches what ren doesn't have: app
+c4d8fe14d8cb3573709b3835c48c9117a58d75a4	skip	fix(app): sync right sidebar layout with active on-screen workspace (#15159)	only touches what ren doesn't have: app and docs
+f4d871f66112d63e4a98ad2c1ea9e248d63cf0b9	skip	feat(app): make Cmd+J primary terminal shortcut with silent Ctrl+` / Ctrl+Shift+` aliases (#15157)	only touches what ren doesn't have: app and docs
+384a18c19259c7c77ac989b2e20283a2bdc0445a	skip	feat(app): [dictation-decoupling 4/13] keep the dictation bar steady and report only interruptions and outcomes (#15106)	only touches what ren doesn't have: app
+f88da2aca97bef0d155d552aebbf778853ef8fc3	skip	feat(website): show Coreload as a sponsor (#15162)	only touches what ren doesn't have: README files and website
+d010646a37899e93a62a2f9159087eb9cb931b23	skip	fix(app): [phone-switch w3] Lift native switch cover inside CF when uncover arrives mid-frame (#15158)	only touches what ren doesn't have: app
+064bea315c907606c62241144a8969e683b51a10	skip	fix(app): [phone-switch w3b] Eliminate focused-composer and tab-sync JS split leaks (#15160)	only touches what ren doesn't have: app
+6e54ddb5fa923f90f8f42788d5c1af156b3e6974	skip	perf(app): [phone-switch w3b] Lazy-mount compact header sheets and flatten solid toolbar chrome (#15161)	only touches what ren doesn't have: app
+abd23cfc9868824035ac37b7b0833a0a5a96ae2c	skip	feat(app): save a failed dictation's recording as a WAV file (#13376)	only touches what ren doesn't have: app
+a56495ce183760618069436b93d9491d0ec2c859	skip	perf(app): [phone-switch w3b] Cut AgentTracks, PluginMarkdownSurface, and WorkspaceSync switch overhead (#15163)	only touches what ren doesn't have: app
+e261c286aa7a6915f5ffc67961ab7b152cc96e0a	skip	perf(app): [phone-switch w3] Eliminate duplicate Android Markdown redraws on workspace switch (#15166)	only touches what ren doesn't have: app and react-native-enriched-markdown
+83dae342188b28d4a0b8bba3b9f2ad22ecfba9a3	skip	Bound diff scrolling and text-range work to the visible content (#10668)	only touches what ren doesn't have: app
+35f6a4e04fd2f50043a1a1259b9567435539c9aa	skip	perf(app): [phone-switch w3b] Cut per-row chat render and commit overhead (#15178)	only touches what ren doesn't have: app
+bd6e655ea6df57b6302bd9996c8fb1d07c05bd1c	skip	perf(app): [phone-switch w3b] Viewport-clip long Android Markdown draws and fast-path inline code chips (#15180)	only touches what ren doesn't have: app and react-native-enriched-markdown
+fb4773a0e474e076aa65b6306a61c186fa01441e	skip	feat(app): [dictation-decoupling 13/13] keep dictation running while you are elsewhere in the app (#15171)	only touches what ren doesn't have: app and lint config
+7f259801aa8c096bd2b03f4bd6b07ae8d84613c7	skip	feat(app): [dnd 5/10] Migrate Agent Profiles, Usage Cards, and Providers to SortableList (#15111)	only touches what ren doesn't have: app and docs
+ddb014d3aa97174abd8521d1571855f74732b563	skip	Compute web diff syntax color bands in one pass (#10495)	only touches what ren doesn't have: app
+9ed9737e6d38e3cfa718115388c7b0316510b165	skip	test(app): fix dnd driver tests broken on main by #15111 (#15194)	only touches what ren doesn't have: app
+e202542cfc2cc849c46ae60fe0bf07b3a93c31d2	skip	perf(app): [phone-switch w4] Eliminate render-phase keyed-state retries on workspace switch (#15195)	only touches what ren doesn't have: app
+bce6919b93be39b54cdce6a2f3e9a3ae5671e7b1	skip	fix(app): [phone-switch w4] Arm native switch cover uncover in post-commit microtask (#15192)	only touches what ren doesn't have: app
+6d33f0906634468337621e6854b8c6d2b241ab28	skip	perf(app): [phone-switch w4] Mount compact Explorer on demand instead of idle pre-mount (#15188)	only touches what ren doesn't have: app and docs
+da66b6f2c864a1caf3857cf25051702980e582c5	skip	feat(app): unified Icon module with native iOS SF Symbols (#15196)	Paseo app and its lint rules
+b3ef5d57abec6747436b46edea5e8c14b1df60a9	skip	perf(app): [phone-switch w4] Use two-stage stream scroll reserve and collapse on sidebar open (#15187)	only touches what ren doesn't have: app and LegendList patch
+c3d566fd51f2bb558cd213da91ec0b930b61fcb1	skip	feat(app): [dnd 7/10] Migrate Sidebar nested reorder lists to SortableList (#15193)	only touches what ren doesn't have: app and docs
+1e21bfbec8f317f850b37e50100cf21ff6b0eea7	skip	fix(app): soften tab counter and sidebar SVG corners on non-iOS (#15206)	only touches what ren doesn't have: app
+76f6d10533c144db99b0a542e76b6ee3eb3d87fa	skip	fix(e2e): update pair-device-relay E2E expectations for #15199 (#15212)	only touches what ren doesn't have: app and desktop
+03cfc20b2a22ab52519ec4f22ea77dee9fd92de1	skip	perf(app): [phone-switch w4b] Pre-read cold timeline on sidebar row touch-down (#15208)	only touches what ren doesn't have: app and docs
+22ec20ebb434305e7c47a104830ebea40eed79c1	skip	chore(app): [dnd 8/10] Remove DraggableList, @dnd-kit, and react-native-draggable-flatlist (#15209)	Paseo app, contributor guide and draggable-flatlist patch
+699f39887c5586f6dd4d33b8bf4057f1c7fdcbef	skip	fix(app): [reload-merge] harden timeline sync ownership, tail policy, and cache invalidation (#15218)	only touches what ren doesn't have: app and docs
+bb88c673bf4d698ee152c72c6d7eb111a158cb8f	skip	fix(desktop): synchronize dictation output mute with capture lifecycle (#15190)	only touches what ren doesn't have: app and desktop
+ff268bc6046f4a663c71216703bcd09e386ee6d5	skip	fix(app): flatten nested styles in Liquid Glass PillSurface (#15223)	only touches what ren doesn't have: app
+0cfe206151904dc44da3cead455630ec80b2e0cb	skip	feat(workflows): [step-limits 1/2] add step concurrency and pace limits (#15221)	only touches what ren doesn't have: Nix, npm lockfile and workflows
+3e2e39ad5deae42ddff7b52bcdf4ffb68a9b8655	skip	fix(app): stop touch tab close button clipping short tab labels (#15224)	only touches what ren doesn't have: app
+78a6487cfdab17e7e82190b9ef6d060a47c407ac	skip	chore(gpui): bump runtime to paseo-31 (#15228)	only touches what ren doesn't have: app
+143844eeeb6ea93ab08b2d882537e07ce8409c95	skip	chore(website): refresh mobile screenshots, store panels and website mockups (#15235)	only touches what ren doesn't have: assets and website
+1e11d5dc1234f0e351b0e918a05647fc0fc8b81e	skip	chore(website): remove unused legacy mockup images (#15240)	only touches what ren doesn't have: website
+8918ca8981b888b7ab9792042f893c7404dabc94	skip	refactor(app): [phone-switch-cleanup 1/5] Remove the touch-down timeline pre-read and dead switch code (#15229)	only touches what ren doesn't have: app
+be5c0928da3e4225f445725181d72c480745595a	skip	fix(gpui): preserve component statics in Unistyles adapter so remote Markdown images render (#15237)	only touches what ren doesn't have: app
+19e6d23276c9890a069dfb26cba4f0faa8615cdd	skip	test(app): move react-native-svg native tests out of the patch (#15238)	only touches what ren doesn't have: app and React Native svg patch
+85a9f568f2ba7de0d91d7e6d69f183d9dde2831a	skip	feat(app): [relay-controls 3/4] add Relay toggle with live status and turn-off confirmation in Ways to connect (#15226)	only touches what ren doesn't have: app, desktop and public-docs
+b314c4c41041ceea2074c5f200a2bb9e753623de	skip	refactor(app): [phone-switch-cleanup 3/5] Drive the workspace switch cover through one channel (#15243)	only touches what ren doesn't have: app
+7c5cff4e242ac7dd734b51eeb6e81ac7cb86be2a	skip	test(app): wait for the drop slot before releasing the virtualized sortable drag (#15244)	only touches what ren doesn't have: app
+40d358347741d61ff1caeac9053e6e726939281e	skip	feat(app): let the composer take a photo with the camera on iOS and Android (#10005)	only touches what ren doesn't have: app
+3f1af72bad2ee0e0897c3d235e9759384ef4b633	skip	refactor(app): [phone-switch-cleanup 4/5] Give deferred same-host navigation one owner (#15253)	only touches what ren doesn't have: app
+ea8760afc1828507879958f48c85cff25b7062d6	skip	chore(gpui): bump runtime to paseo-32 (#15255)	only touches what ren doesn't have: app
+4973fefc0a8ee0d48a32b5847bc6b22bd245ff52	skip	feat(app): [relay-controls 4/4] add Relay server cog button and Default/Custom endpoint sheet (#15256)	only touches what ren doesn't have: app
+c35bddf16955f59d999b3d559fead0af82ef1a9c	skip	fix(app): sidebar press feedback follows a theme change (#15263)	only touches what ren doesn't have: app
+db37a8975468dd8240dc74074c8ae99fb86e18ff	skip	Handle native keyboard events in question choices (#15254)	only touches what ren doesn't have: app
+9cb4888d517dfbe53238f9470aab9ee560ccb66f	skip	fix(desktop): keep CLI passthrough stdout clean (#15242)	only touches what ren doesn't have: desktop
+9901d9e1c19a9880fd143d1d232d4c4c9054a73d	skip	fix(app): reopen the phone diff where you left it (#15287)	only touches what ren doesn't have: app
+c2abf0ecf5ece0f5575de9d6573eb0040829911d	skip	fix(app): enable composer auto-focus on GPUI desktop (#15292)	only touches what ren doesn't have: app
+c730a9268b9d09a1ba6d5f5c39997a13b68eab5c	skip	fix(app): [#15277 1/2] Keep interactive Markdown fences mounted (#15295)	only touches what ren doesn't have: app and react-native-enriched-markdown
+c5f61486d94977785c0d38f4e6f48e28d99fc976	skip	fix(app): [#15277 2/2] fix fence list splitting and label decoding (#15294)	only touches what ren doesn't have: app
+51dc3705c7599e90565bb8773f43468eb781c5b7	skip	refactor(app): [git-actions 1/5] Rename Action Registry IDs to dot-only (#15297)	only touches what ren doesn't have: app and desktop
+a10d023e2940f236de8c62809796b542a00e5b96	skip	feat(plugin): [#15277 3/3] Add closed and messagePhase to code block renderers (#15302)	only touches what ren doesn't have: app, client plugin SDK, native Markdown and public docs
+a4c159b70a42267592de014b8daaf40dcadc7d20	skip	perf(app): [mobile-diff-jank 2/3] Paint the phone diff from one viewport canvas (#15308)	only touches what ren doesn't have: app
+b35a3cd378623a5605392c14a6898f24f50aa4fc	skip	fix(gpui): [focus-rings 2/2] bump runtime to paseo-33 and wire Tab suppression and focus ring color (#15311)	only touches what ren doesn't have: app
+cee89278ab92f698bef0ff2f2bcef9714c6204d1	skip	fix(app): keep density size on HostIconGlyph icons (#15314)	only touches what ren doesn't have: app
+8edd39f0e0f7bc843ef0eea2e25219c17cc52f1a	skip	fix(app): keep neighbouring files still against each other while scrolling a phone diff (#15319)	only touches what ren doesn't have: app
+66e16b429cf9971a58c89f6a5c20b20af1da9eae	skip	fix(desktop): size the Windows app icon to the full canvas (#11851 follow-up) (#14418)	only touches what ren doesn't have: assets and desktop
+d028201789d8ccea62c0875705beed6357b4dc89	skip	feat(app): [git-actions 4/5] Register paseo.git.* actions, compounds & View Log diagnostics (#15317)	only touches what ren doesn't have: app
+2dd2c241d3542b15e2e585119239a60ecd7c6793	skip	fix(app): size DropdownTrigger to its label in row layouts on native (#15323)	only touches what ren doesn't have: app
+0248ba9259f96702fabdc295ffa468a9a6320cad	skip	fix(app): keep iOS IME composition when editing mid-text in the composer (#6429)	only touches what ren doesn't have: app
+6ae541ec9c37b5677eae76e615cd64e9b4b83cf8	skip	fix(app): [desktop-launch 1/10] Probe immediately when managed daemon is ready (#15324)	only touches what ren doesn't have: app
+3b6a66f020a39395a24dbbf649ca37de3aab5c7c	skip	test(desktop): scope the unassigned-shortcut assertion to its row (#15331)	only touches what ren doesn't have: desktop
+08ef07294ca892a5147b1e329255b8f0e6468b31	skip	docs(changelog): add 0.23.0 entry	release only: changelog
+7ce0eb833dfd677fafed443a9939f739dea7a4f8	skip	chore(nix): update npm-deps.hash for 0.23.0	only touches what ren doesn't have: Nix
+63143390ccd1d591e1453c0f4c01bdc0815cea30	skip	docs(changelog): rewrite 0.23.0 entry with GPUI callout	release only: changelog
+8a1a02009dc0c81cb5278fb2b0800f571ccf2354	skip	chore(release): sync F-Droid changelogs for 0.23.0	only touches what ren doesn't have: fastlane
+ab5b86fe7c1a931ab3cb523248fa2174cdada730	skip	docs(changelog): note Electron desktop continues as normal	release only: changelog and fastlane
+5d5d9f62bc7b2b050b79d2501c73b56bfc2f66fc	skip	docs(changelog): tighten GPUI callout feedback copy	release only: changelog and fastlane
+fc41231441ead66050e0158499a823b1e9ffa8d0	skip	docs(changelog): mark multiplayer hosts experimental	release only: changelog and fastlane

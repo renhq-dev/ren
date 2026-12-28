@@ -238,6 +238,7 @@
     "packages/protocol/tests/validation/ws-outbound.test.ts",
     "packages/react-native-enriched-markdown/",
     "packages/relay/",
+    "packages/ren-ghostty-terminal/",
     "packages/server/AGENTS.md",
     "packages/server/CLAUDE.md",
     "packages/server/README.md",
