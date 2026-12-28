@@ -48,12 +48,13 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
     const pool = app.daemon.hostPool;
     const activeHost = app.newThread.newThreadHostId();
     const peers = pool.hosts().filter((host) => host.enabled);
-    if (!peers.length && !activeHost) return null;
+    const options = poolHostOptions(pool, activeHost, true, peers);
+    if (!options) return null;
     return {
       value: hostValue(activeHost),
       label: app.daemon.hostPool.hostLabelFor(activeHost),
       isRemote: Boolean(activeHost),
-      options: poolHostOptions(pool, true, peers),
+      options,
       catalogForHost: app.newThread.catalogForHost,
       defaultsForHost: app.settings.projectDefaultsFor,
       projectsHostFor,

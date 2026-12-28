@@ -188,8 +188,8 @@ export function createSettingsController(options: SettingsControllerOptions) {
   const hostScope = createMemo<SettingsHostScope | null>(() => {
     const pool = daemon.hostPool;
     const currentId = selectedHostId();
-    if (!pool.multiHost() && !currentId) return null;
-    const hostOptions = poolHostOptions(pool, daemon.connState() === "connected");
+    const hostOptions = poolHostOptions(pool, currentId, daemon.connState() === "connected");
+    if (!hostOptions) return null;
     if (currentId && !pool.hostById().has(currentId)) {
       hostOptions.push({
         value: currentId,

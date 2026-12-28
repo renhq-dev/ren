@@ -412,6 +412,14 @@ describe("createSettingsController", () => {
     offline.dispose();
   });
 
+  it("hides the host picker when the only registration points back to primary", () => {
+    const { settings, setOnline, dispose } = setup({ onlinePeer: "srv_mac" });
+    setOnline(false);
+    settings.openSettings("projects");
+    expect(settings.hostScope()).toBeNull();
+    dispose();
+  });
+
   it("keeps the selected offline host and asks before abandoning a dirty page, including on removal", () => {
     const { settings, setOnline, setRegistered, dispose } = setup({ onlinePeer: "srv_gpu" });
     settings.openSettings("projects", null, "srv_mac");

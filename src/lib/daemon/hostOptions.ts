@@ -41,12 +41,19 @@ export function buildHostOptions<T extends ListedHost>(input: {
   ];
 }
 
-export function poolHostOptions(pool: HostPool, connected: boolean, hosts = pool.hosts()) {
+export function poolHostOptions(
+  pool: HostPool,
+  activeHost: string | null,
+  connected: boolean,
+  hosts = pool.hosts(),
+) {
   const self = pool.primaryHost()?.serverId;
+  const remoteHosts = hosts.filter((host) => !host.serverId || relativeHost(host.serverId, self));
+  if (!remoteHosts.length && !activeHost) return null;
   return buildHostOptions({
     primaryLabel: pool.hostLabelFor(null),
     primaryOnline: connected,
-    remoteHosts: hosts.filter((host) => !host.serverId || relativeHost(host.serverId, self)),
+    remoteHosts,
     isOnline: (host) => pool.peerSnapshot(host, connected).route !== null,
   }).map((option) =>
     option.value === PRIMARY_HOST_VALUE ? option : { ...option, disabled: !option.online },
