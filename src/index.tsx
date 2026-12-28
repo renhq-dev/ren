@@ -3,6 +3,7 @@ import { createMemo, createSignal, ErrorBoundary, For, type Component, type JSX 
 import { render } from "solid-js/web";
 import "./styles/global.css";
 import App from "./App";
+import { DialogBackdrop } from "./components/ui/Dialog";
 import {
   i18n,
   initI18n,
@@ -453,7 +454,12 @@ export function bootClient(options: BootClientOptions): BootClientHandle {
     if (options.screen === "app" && options.design) {
       removeBootSplash(doc);
     }
-    mountRender(screenResult.renderView);
+    mountRender(() => (
+      <>
+        <DialogBackdrop />
+        {screenResult.renderView()}
+      </>
+    ));
   };
 
   return {

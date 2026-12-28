@@ -6,10 +6,6 @@
   flex-direction: column;
 }
 
-.body[data-blinking="true"] {
-  pointer-events: none;
-}
-
 .subview {
   flex: 1;
   min-height: 0;

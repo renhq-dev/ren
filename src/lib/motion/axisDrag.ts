@@ -62,7 +62,6 @@ export interface AxisDragSurface {
   hostEl: HTMLElement;
   panelEl: HTMLElement;
   getScrimEl: () => HTMLElement | undefined;
-  onScrimClaim?: (() => void) | undefined;
   begin: (e: PointerEvent, inFlight: boolean) => AxisDrag | null;
   onFlightRest?: (() => void) | undefined;
   guardTouchMove?: boolean | undefined;
@@ -72,10 +71,6 @@ interface ScrimState {
   progress: number;
   velocity: number;
 }
-
-export type BottomSheetDragHandle = Pick<AxisDragControl, "detachScrim">;
-
-type AxisDragControl = ReturnType<typeof bindAxisDrag>;
 
 interface Flight {
   drag: AxisDrag;
@@ -91,7 +86,6 @@ export function bindAxisDrag({
   hostEl,
   panelEl,
   getScrimEl,
-  onScrimClaim,
   begin,
   onFlightRest,
   guardTouchMove,
@@ -253,7 +247,6 @@ export function bindAxisDrag({
     scrimFrom?: ScrimState,
   ) => {
     const scrimEl = includeScrim ? getScrimEl() : undefined;
-    if (scrimEl) onScrimClaim?.();
     const layers = scrimEl ? [panelEl, scrimEl] : [panelEl];
     for (const el of layers) {
       el.style.transition = "none";
@@ -402,7 +395,6 @@ export function bindAxisDrag({
         }
       }
     }
-    if (scrimEl) onScrimClaim?.();
     panelEl.dataset.swiping = "true";
     if (scrimEl) scrimEl.dataset.swiping = "true";
     for (const el of held?.layers ?? []) el.style.transition = "";
@@ -684,38 +676,6 @@ export function bindAxisDrag({
       dragScrimEl = undefined;
       dragScrimAnchor = null;
       land();
-    },
-    detachScrim: () => {
-      const current = flight;
-      if (current?.scrimEl) {
-        const prevScrim = current.scrimEl;
-        const live = current.motion.state();
-        const livePos = live.value[0] ?? 0;
-        const from = current.drag.bound?.(livePos) ?? livePos;
-        const progress = current.hasScrimChannel
-          ? clampUnit(live.value[1] ?? current.drag.scrimAt(from))
-          : current.drag.scrimAt(from);
-        const slope = (current.drag.scrimAt(from + 1) - current.drag.scrimAt(from - 1)) / 2;
-        const liveVel = live.velocity[0] ?? 0;
-        const velocity = current.hasScrimChannel ? (live.velocity[1] ?? 0) : slope * liveVel;
-        retire(current);
-        prevScrim.style.transition = "";
-        prevScrim.style.opacity = "";
-        prevScrim.style.pointerEvents = "";
-        fly(current.drag, from, liveVel, current.target, SPRING_UI, undefined, false);
-        return { progress, velocity };
-      }
-      if (drag && committed && dragScrimEl) {
-        const prevScrim = dragScrimEl;
-        const progress = anchoredScrim(position) ?? drag.scrimAt(position);
-        dragScrimEl = undefined;
-        dragScrimAnchor = null;
-        delete prevScrim.dataset.swiping;
-        prevScrim.style.opacity = "";
-        prevScrim.style.pointerEvents = "";
-        return { progress, velocity: 0 };
-      }
-      return null;
     },
     isFlying: () => flight !== null,
     isHolding: () => drag !== null && committed,

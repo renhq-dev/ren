@@ -30,7 +30,7 @@ import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { createElapsedClock, ElapsedTimer } from "./ElapsedTimer";
 import { Shimmer } from "../ui/Shimmer";
 import styles from "./StatusRow.module.css";
-import { createSwapLabelTwin, SwapLabel } from "./SwapLabel";
+import { SwapLabel } from "./SwapLabel";
 
 const loadWaitingMenu = () => import("./WaitingMenu");
 const WaitingMenu = lazy(loadWaitingMenu);
@@ -126,19 +126,14 @@ export function StatusRow(props: StatusRowProps) {
   };
 
   const renderBody = () => {
-    const labelTwin = createSwapLabelTwin();
     return (
       <Shimmer active={shouldShimmer()} primed={props.running} class={styles.body}>
         {(copy) => (
           <>
             <SwapLabel
               text={props.label}
-              resetKey={props.resetKey}
               class={styles.labelTrack}
               textClass={styles.label}
-              outClass={styles.labelOut}
-              twin={labelTwin}
-              mirror={copy}
               overflowTooltip={!copy && !props.tooltip && !props.expanded}
             />
             {copy ? null : props.trailing}

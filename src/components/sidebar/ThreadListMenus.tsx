@@ -1,4 +1,4 @@
-import { createEffect, createMemo, on, Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import ChevronDown from "lucide-solid/icons/chevron-down";
 import ChevronUp from "lucide-solid/icons/chevron-up";
 import Pencil from "lucide-solid/icons/pencil";
@@ -10,7 +10,6 @@ import type { ThreadPeek } from "../../lib/threads/threadPeek";
 import { t } from "../../lib/i18n/runtime";
 import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
 import { announcePolite, formatMoveAnnouncement } from "../../lib/interaction/liveAnnouncement";
-import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { MENU_ITEM_FIRST, SELECTED_OPTION_FIRST } from "../../lib/interaction/menuKeys";
 import { escapeStepsBack } from "../../lib/interaction/overlay";
 import { placeMenu } from "../../lib/interaction/placement";
@@ -68,7 +67,6 @@ export interface ThreadListMenusProps {
 }
 
 export function ThreadListMenus(props: ThreadListMenusProps) {
-  const folderBlink = createMenuSelectionBlink();
   let folderMenuEl: HTMLDivElement | undefined;
   let threadMenuEscape: (() => boolean) | null = null;
   let peekingThread = false;
@@ -86,19 +84,8 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
   const runExplicitFlip = createMemo(() => props.runExplicitFlip);
 
   const closeMenu = () => {
-    folderBlink.clear();
     onCloseMenuProp()();
   };
-
-  createEffect(
-    on(
-      openMenu,
-      () => {
-        folderBlink.clear();
-      },
-      { defer: true },
-    ),
-  );
 
   const menuFocus = createMemo(() => (openMenu()?.byKeyboard ? MENU_ITEM_FIRST : undefined));
   const sortFocus = createMemo(() => (openMenu()?.byKeyboard ? SELECTED_OPTION_FIRST : undefined));
@@ -120,12 +107,10 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
     return node ? { menu, thread: node.thread } : null;
   });
 
-  const folderMenu = createMemo<SidebarFolder | undefined>((prev) => {
+  const folderMenu = createMemo<SidebarFolder | undefined>(() => {
     const menu = openMenu();
     if (menu?.kind !== "folder") return undefined;
-    const found = sidebarFolders().find((f) => f.id === menu.folderId);
-    if (found) return found;
-    return folderBlink.isBlinking() && prev?.id === menu.folderId ? prev : undefined;
+    return sidebarFolders().find((f) => f.id === menu.folderId);
   });
 
   const folderMenuLabel = createMemo(() => {
@@ -173,25 +158,16 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
 
   const moveFolder = (folder: SidebarFolder, delta: -1 | 1) => {
     const reorder = onReorderFolder();
-    if (folderBlink.isBlinking() || !reorder) return;
+    if (!reorder) return;
     const folders = sidebarFolders();
     const fromIndex = folders.findIndex((f) => f.id === folder.id);
     const toIndex = fromIndex + delta;
     if (fromIndex < 0 || toIndex < 0 || toIndex >= folders.length) return;
     haptic("select");
-    const blinkKey = delta < 0 ? "move-up" : "move-down";
-    folderBlink.trigger(
-      blinkKey,
-      () => {
-        runExplicitFlip()(() => reorder(folder.id, toIndex));
-        announcePolite(formatMoveAnnouncement(folder.name, toIndex, folders.length));
-      },
-      () => {
-        closeMenu();
-        focusMovedFolder(getListEl()(), folder.id);
-      },
-      folderMenuEl,
-    );
+    runExplicitFlip()(() => reorder(folder.id, toIndex));
+    announcePolite(formatMoveAnnouncement(folder.name, toIndex, folders.length));
+    closeMenu();
+    focusMovedFolder(getListEl()(), folder.id);
   };
 
   const deleteConfirm = createArmConfirm({
@@ -204,15 +180,9 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
         Boolean(folderMenuEl?.contains(document.activeElement)) ||
         Boolean(folderGroup?.contains(document.activeElement));
       const fallback = owned ? captureFolderRemovalFallback(listEl, folderGroup) : [];
-      folderBlink.trigger(
-        "delete",
-        () => onDeleteFolder()(folderId),
-        () => {
-          closeMenu();
-          if (owned) restoreFocusAfterRemoval(listEl, folderGroup, fallback);
-        },
-        folderMenuEl,
-      );
+      onDeleteFolder()(folderId);
+      closeMenu();
+      if (owned) restoreFocusAfterRemoval(listEl, folderGroup, fallback);
     },
   });
   useArmAnnouncement(deleteConfirm.isArmed, () => t("sidebar.folder.confirmDelete"));
@@ -296,7 +266,6 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
         onClose={closeMenu}
         class={`${styles.menu} ${styles.menuFolder}`}
         data-sidebar-menu="true"
-        data-blinking={folderBlink.isBlinking() ? "true" : undefined}
         aria-label={folderMenuLabel()}
         scrollFade
         listRef={(el) => {
@@ -333,7 +302,6 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
                 role="menuitem"
                 class={rows.row}
                 disabled={folderPosition().index <= 0}
-                data-selected-blink={folderBlink.blinkingKey() === "move-up" ? "true" : undefined}
                 onClick={() => moveFolder(folder(), -1)}
               >
                 <span class={rows.rowLeft}>
@@ -347,7 +315,6 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
                 disabled={
                   folderPosition().index < 0 || folderPosition().index >= folderPosition().count - 1
                 }
-                data-selected-blink={folderBlink.blinkingKey() === "move-down" ? "true" : undefined}
                 onClick={() => moveFolder(folder(), 1)}
               >
                 <span class={rows.rowLeft}>
@@ -384,13 +351,12 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
             <BaseButton
               role="menuitem"
               data-arm={folder().id}
-              data-selected-blink={folderBlink.blinkingKey() === "delete" ? "true" : undefined}
-              class={`${rows.row} ${deleteConfirm.isArmed() || folderBlink.blinkingKey() === "delete" ? rows.rowDanger : ""}`}
+              class={`${rows.row} ${deleteConfirm.isArmed() ? rows.rowDanger : ""}`}
               onKeyDown={(e) => {
                 blockRepeatedEnter(e);
               }}
               onClick={() => {
-                if (!folderBlink.isBlinking()) deleteConfirm.press();
+                deleteConfirm.press();
               }}
               onBlur={deleteConfirm.blur}
             >
@@ -398,14 +364,10 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
                 <Trash
                   size={15}
                   strokeWidth={1.85}
-                  class={
-                    deleteConfirm.isArmed() || folderBlink.blinkingKey() === "delete"
-                      ? ""
-                      : (rows.rowIcon ?? "")
-                  }
+                  class={deleteConfirm.isArmed() ? "" : (rows.rowIcon ?? "")}
                 />
                 <span>
-                  {deleteConfirm.isArmed() || folderBlink.blinkingKey() === "delete"
+                  {deleteConfirm.isArmed()
                     ? t("sidebar.folder.confirmDelete")
                     : t("sidebar.folder.delete")}
                 </span>

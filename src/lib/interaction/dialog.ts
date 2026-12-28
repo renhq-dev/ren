@@ -12,7 +12,13 @@ import {
 } from "solid-js";
 import { focusOverlayFallback } from "./focusHandoff";
 import { isImeKeyEvent, isKeyboardActivation } from "./inputGuards";
-import { bindOverlay, canTakeFocus, popoverOpener, type OverlayCloseReason } from "./overlay";
+import {
+  bindOverlay,
+  canTakeFocus,
+  popoverOpener,
+  type BackdropOptions,
+  type OverlayCloseReason,
+} from "./overlay";
 import {
   afterFirstPaint,
   MODAL_EXIT_MS,
@@ -65,6 +71,7 @@ export function createExitVariant(
 }
 
 interface DialogBinding {
+  backdrop?: BackdropOptions;
   isOpen: Accessor<boolean>;
   host: () => HTMLElement | undefined;
   panel: () => HTMLElement | undefined;
@@ -272,6 +279,7 @@ export function bindDialog(dialog: DialogBinding): (reason: OverlayCloseReason) 
     });
     bindOverlay({
       modal: true,
+      backdrop: dialog.backdrop,
       host: dialog.host,
       panel: dialog.panel,
       passKey: dialog.passKey,

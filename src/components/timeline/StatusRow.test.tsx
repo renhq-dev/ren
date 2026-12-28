@@ -99,39 +99,18 @@ describe("StatusRow header", () => {
     expect(view.base().map((el) => el.textContent)).toEqual(["Working", "23s"]);
   });
 
-  it("crossfades the copy with the row when a prompt clears and the sweep resumes on a new label", () => {
-    const played: Array<{ text: string | null; copy: boolean; frames: Keyframe[] }> = [];
-    Object.defineProperty(Element.prototype, "animate", {
-      configurable: true,
-      value(this: Element, frames: Keyframe[]) {
-        played.push({
-          text: this.textContent,
-          copy: this.closest("[data-shimmer-copy]") !== null,
-          frames,
-        });
-        return { cancel() {}, addEventListener() {} };
-      },
+  it("updates the live and highlighted labels immediately without replacing the focused control", () => {
+    const view = mount({ shimmer: false, label: "Waiting for approval…" });
+    const button = host.querySelector("button")!;
+    button.focus();
+    batch(() => {
+      view.setShimmer(true);
+      view.setLabel("Working…");
     });
-    try {
-      const view = mount({ shimmer: false, label: "Waiting for approval…" });
-      expect(view.unit().hasAttribute("data-shimmer")).toBe(false);
-      expect(view.copy()?.children[0]?.textContent).toBe("Waiting for approval…");
-
-      batch(() => {
-        view.setShimmer(true);
-        view.setLabel("Thinking…");
-      });
-      const fadesIn = played.filter(
-        (p) => p.frames[0]?.opacity === "0.0000" && p.frames.at(-1)?.opacity === "1.0000",
-      );
-      expect(fadesIn.map((p) => [p.copy, p.text])).toEqual([
-        [false, "Thinking…"],
-        [true, "Thinking…"],
-      ]);
-      expect(view.copy()!.children[0]?.textContent).toContain("Waiting for approval…");
-    } finally {
-      Reflect.deleteProperty(Element.prototype, "animate");
-    }
+    view.setLabel("Reading App.tsx");
+    expect(view.base()[0]?.textContent).toBe("Reading App.tsx");
+    expect(view.copy()!.children[0]?.textContent).toBe("Reading App.tsx");
+    expect(document.activeElement).toBe(button);
   });
 
   it("renders a native BaseButton when interactive, prevents held-Enter repeats, and tracks plain Space press/cancel", () => {

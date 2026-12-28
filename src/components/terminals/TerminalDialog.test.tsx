@@ -5,7 +5,6 @@ import { buildHostOptions, type HostOption } from "../../lib/daemon/hostOptions"
 import type { OfflineHostPresentation } from "../../lib/harnesses/hostScope";
 import { setLocale, t } from "../../lib/i18n/runtime";
 import { clearNameRequest } from "../../lib/interaction/namePrompt";
-import { MENU_SELECTION_BLINK_MS } from "../../lib/interaction/menuBlink";
 import { PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import type {
   TerminalLocation,
@@ -445,7 +444,7 @@ describe("TerminalDialog behavior", () => {
     expect(rename).toHaveBeenCalledExactlyOnceWith("t1", "server");
   });
 
-  it("opens terminal context menus with instantOpen and retains the menu through the stop blink even on immediate removal", () => {
+  it("opens terminal context menus with instantOpen and closes on confirmed stop even on immediate removal", () => {
     vi.useFakeTimers();
     try {
       const { dialog } = openDialog(false, "t1", {
@@ -471,10 +470,6 @@ describe("TerminalDialog behavior", () => {
       stopBtn.click();
       expect(stopBtn.textContent).toContain("Confirm stop");
       stopBtn.click();
-      expect(stopBtn.dataset.selectedBlink).toBe("true");
-      expect(pop.dataset.blinking).toBe("true");
-      expect(pop.dataset.state).toBe("open");
-      vi.advanceTimersByTime(MENU_SELECTION_BLINK_MS);
       expect(pop.dataset.state).toBe("closed");
     } finally {
       dispose?.();

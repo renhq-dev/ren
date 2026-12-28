@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { toTimelineItem, type TimelineItem } from "./timeline";
 import { makeToolCall } from "../../test/builders";
 import { formatDuration, formatElapsedSeconds, formatRelativeTime } from "../timeFormat";
@@ -30,8 +30,6 @@ import {
 } from "./turnCards";
 import {
   computeStepRevealDelta,
-  createDwellHold,
-  createStatusHold,
   deriveWorkingStatus,
   formatStepsGroupHeader,
   formatWorkingStatus,
@@ -42,11 +40,8 @@ import {
   stepsGroupSummary,
   trailingAssistantProse,
   type StepsGroupHeader,
-  type WorkingStatus,
 } from "./turnStatus";
 import { must } from "../../test/assert";
-
-afterEach(() => vi.useRealTimers());
 
 const user = (key = "1", text = "hi", ts?: string) =>
   toTimelineItem({ type: "user_message", text, messageId: `u${key}` }, key, ts);
@@ -464,119 +459,6 @@ describe("working status and holds", () => {
         boundary: { floor: { epoch: "e1", seq: 4 } },
       }),
     ).toBe("Starting…");
-  });
-
-  it("uses asymmetric createStatusHold dwell (0ms from generic, 900ms action switch, 4000ms to generic) off semantic kinds without delaying null clear", () => {
-    vi.useFakeTimers();
-    const seen: Array<WorkingStatus | null> = [];
-    const seenLabels = () => seen.map((v) => (v ? formatWorkingStatus(v) : null));
-    const hold = createStatusHold((v) => seen.push(v));
-
-    hold.update({ kind: "starting" });
-    hold.update({ kind: "thinking" });
-    expect(seenLabels()).toEqual(["Starting…", "Thinking…"]);
-    hold.update({ kind: "reasoning", label: "Reading App.tsx…" });
-    expect(seenLabels()).toEqual(["Starting…", "Thinking…", "Reading App.tsx…"]);
-
-    vi.advanceTimersByTime(100);
-    hold.update({ kind: "reasoning", label: "Editing Timeline.tsx…" });
-    expect(seenLabels()).toEqual(["Starting…", "Thinking…", "Reading App.tsx…"]);
-    vi.advanceTimersByTime(799);
-    expect(seenLabels().at(-1)).toBe("Reading App.tsx…");
-    vi.advanceTimersByTime(1);
-    expect(seenLabels().at(-1)).toBe("Editing Timeline.tsx…");
-
-    vi.advanceTimersByTime(500);
-    hold.update({ kind: "thinking" });
-    expect(seenLabels().at(-1)).toBe("Editing Timeline.tsx…");
-    vi.advanceTimersByTime(3499);
-    expect(seenLabels().at(-1)).toBe("Editing Timeline.tsx…");
-    vi.advanceTimersByTime(1);
-    expect(seenLabels().at(-1)).toBe("Thinking…");
-
-    hold.update({ kind: "todo", label: "Searching turns.ts…" });
-    expect(seenLabels().at(-1)).toBe("Searching turns.ts…");
-    vi.advanceTimersByTime(100);
-    hold.update({ kind: "starting" });
-    expect(seenLabels().at(-1)).toBe("Searching turns.ts…");
-    hold.update({ kind: "todo", label: "Running vitest…" });
-    vi.advanceTimersByTime(799);
-    expect(seenLabels().at(-1)).toBe("Searching turns.ts…");
-    vi.advanceTimersByTime(1);
-    expect(seenLabels().at(-1)).toBe("Running vitest…");
-
-    vi.advanceTimersByTime(100);
-    hold.update({ kind: "custom", label: "Starting…" });
-    expect(seenLabels().at(-1)).toBe("Running vitest…");
-    vi.advanceTimersByTime(800);
-    expect(seen.at(-1)).toEqual({ kind: "custom", label: "Starting…" });
-    vi.advanceTimersByTime(100);
-    hold.update({ kind: "working" });
-    expect(seen.at(-1)).toEqual({ kind: "custom", label: "Starting…" });
-    vi.advanceTimersByTime(800);
-    expect(seen.at(-1)).toEqual({ kind: "working" });
-
-    hold.update(null);
-    expect(seen.at(-1)).toBeNull();
-  });
-
-  it("coalesces bursts, honors custom equality and holdMs, flushes pending values immediately, and cancels timers on reset in createDwellHold", () => {
-    vi.useFakeTimers();
-    const seen: Array<{ id: number; tag: string } | null> = [];
-    const hold = createDwellHold<{ id: number; tag: string }>({
-      onChange: (v) => seen.push(v),
-      equals: (a, b) => a.id === b.id,
-      holdMs: (shown, next) => (next.id > shown.id ? 900 : 200),
-    });
-
-    hold.update({ id: 1, tag: "a" });
-    expect(seen).toEqual([{ id: 1, tag: "a" }]);
-
-    hold.update({ id: 1, tag: "same-id" });
-    expect(seen).toHaveLength(1);
-
-    vi.advanceTimersByTime(100);
-    hold.update({ id: 2, tag: "b" });
-    vi.advanceTimersByTime(200);
-    hold.update({ id: 3, tag: "c" });
-    expect(seen).toEqual([{ id: 1, tag: "a" }]);
-
-    vi.advanceTimersByTime(599);
-    expect(seen).toEqual([{ id: 1, tag: "a" }]);
-    vi.advanceTimersByTime(1);
-    expect(seen).toEqual([
-      { id: 1, tag: "a" },
-      { id: 3, tag: "c" },
-    ]);
-
-    vi.advanceTimersByTime(50);
-    hold.update({ id: 2, tag: "back" });
-    vi.advanceTimersByTime(149);
-    expect(seen).toHaveLength(2);
-    vi.advanceTimersByTime(1);
-    expect(seen.at(-1)).toEqual({ id: 2, tag: "back" });
-
-    vi.advanceTimersByTime(100);
-    hold.update({ id: 4, tag: "flushed" });
-    expect(seen).toHaveLength(3);
-    hold.flush();
-    expect(seen.at(-1)).toEqual({ id: 4, tag: "flushed" });
-    hold.flush();
-    expect(seen).toHaveLength(4);
-
-    vi.advanceTimersByTime(100);
-    hold.update({ id: 5, tag: "reverted" });
-    hold.update({ id: 4, tag: "still-4" });
-    vi.advanceTimersByTime(1_000);
-    expect(seen).toHaveLength(4);
-
-    hold.update({ id: 6, tag: "committed" });
-    expect(seen).toHaveLength(5);
-    hold.update({ id: 7, tag: "dropped" });
-    hold.reset();
-    expect(seen.at(-1)).toBeNull();
-    vi.advanceTimersByTime(2_000);
-    expect(seen).toHaveLength(6);
   });
 
   it("keeps StepsGroup active while a reply has no visible text", () => {

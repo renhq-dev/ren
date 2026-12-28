@@ -61,7 +61,6 @@ import {
   type ToolStep,
 } from "../../lib/timeline/toolCalls";
 import type { StepIconKind } from "../../lib/timeline/toolDescription";
-import { createStepsHeaderHold } from "../../lib/timeline/statusRow";
 import { formatElapsedSeconds } from "../../lib/timeFormat";
 import type { ToolImage } from "../../lib/timeline/turns";
 import {
@@ -80,7 +79,7 @@ import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { Shimmer } from "../ui/Shimmer";
 import { createElapsedClock } from "./ElapsedTimer";
-import { SwapContent, SwapLabel } from "./SwapLabel";
+import { SwapLabel } from "./SwapLabel";
 import { StandaloneImage } from "./TimelineMedia";
 import { ToolDetail } from "./ToolDetail";
 import { AccountTag } from "../ui/AccountTag";
@@ -122,7 +121,6 @@ const STEP_ICONS: Record<StepIconKind, StepGlyph> = {
 
 function StepSwap(props: {
   text: string;
-  stepKey: string;
   class: string | undefined;
   overflowTooltip?: boolean;
   animated?: boolean;
@@ -144,10 +142,8 @@ function StepSwap(props: {
     >
       <SwapLabel
         text={props.text}
-        resetKey={props.stepKey}
         class={props.class}
         textClass={styles.swapText}
-        outClass={styles.swapOut}
         overflowTooltip={Boolean(props.overflowTooltip)}
       />
     </Show>
@@ -156,7 +152,6 @@ function StepSwap(props: {
 
 function StepTarget(props: {
   step: ToolStep;
-  stepKey: string;
   streams: boolean;
   arriving: boolean;
   animated?: boolean;
@@ -187,7 +182,6 @@ function StepTarget(props: {
         fallback={
           <StepSwap
             text={props.step.target}
-            stepKey={props.stepKey}
             class={targetClass()}
             overflowTooltip={!props.mirror}
             animated={Boolean(props.animated)}
@@ -217,11 +211,7 @@ function StepResult(props: { result: NonNullable<ToolStep["result"]>; arriving: 
   );
 }
 
-function HeaderDiff(props: { diff: FormattedStepsDiff; exiting?: boolean | undefined }) {
-  const tooltip = createMemo(() =>
-    props.exiting ? undefined : (props.diff.secondaryTooltip ?? undefined),
-  );
-  const overflow = createMemo(() => (props.exiting ? undefined : "true"));
+function HeaderDiff(props: { diff: FormattedStepsDiff }) {
   return (
     <span class={styles.headerDiff}>
       <span class={styles.result}>
@@ -231,8 +221,8 @@ function HeaderDiff(props: { diff: FormattedStepsDiff; exiting?: boolean | undef
         {(text) => (
           <span
             class={styles.headerSuffix}
-            data-tooltip={tooltip()}
-            data-tooltip-overflow={overflow()}
+            data-tooltip={props.diff.secondaryTooltip ?? undefined}
+            data-tooltip-overflow="true"
           >
             {text()}
           </span>
@@ -246,14 +236,11 @@ function StepsGroupHeaderContent(props: {
   header: StepsGroupHeader;
   open: boolean;
   paused: boolean;
-  exiting?: boolean;
 }) {
   const formatted = createMemo(() => formatStepsGroupHeader(props.header));
   const hasLead = () => props.header.kind !== "running_only";
-  const labelTooltip = createMemo(() =>
-    !props.exiting && !props.open ? formatted().label : undefined,
-  );
-  const labelOverflow = createMemo(() => (!props.exiting && !props.open ? "true" : undefined));
+  const labelTooltip = createMemo(() => (!props.open ? formatted().label : undefined));
+  const labelOverflow = createMemo(() => (!props.open ? "true" : undefined));
   const shimmerActive = createMemo(() => !props.paused);
   return (
     <>
@@ -266,28 +253,17 @@ function StepsGroupHeaderContent(props: {
           {formatted().label}
         </span>
       </Show>
-      <Show when={formatted().diff}>
-        {(diff) => <HeaderDiff diff={diff()} exiting={props.exiting} />}
-      </Show>
+      <Show when={formatted().diff}>{(diff) => <HeaderDiff diff={diff()} />}</Show>
       <Show when={props.header.runningCount > 0}>
         <span class={styles.groupRunning}>
           <Show when={hasLead()}>
             <span class={styles.groupComma}>, </span>
           </Show>
-          <Show
-            when={!props.exiting}
-            fallback={
+          <Shimmer active={shimmerActive()} primed class={styles.groupRunningShimmer}>
+            {() => (
               <span>{t("timeline.steps.runningCount", { count: props.header.runningCount })}</span>
-            }
-          >
-            <Shimmer active={shimmerActive()} primed class={styles.groupRunningShimmer}>
-              {() => (
-                <span>
-                  {t("timeline.steps.runningCount", { count: props.header.runningCount })}
-                </span>
-              )}
-            </Shimmer>
-          </Show>
+            )}
+          </Shimmer>
         </span>
       </Show>
     </>
@@ -299,17 +275,11 @@ function StepsGroupHeaderRow(props: {
   open: boolean;
   controlsId?: string;
   paused: boolean;
-  active: boolean;
   onToggle: () => void;
 }) {
-  const rawHeader = createMemo(() => stepsGroupSummary(props.items), undefined, {
+  const header = createMemo(() => stepsGroupSummary(props.items), undefined, {
     equals: sameStepsGroupHeader,
   });
-  const header = createStepsHeaderHold({
-    header: rawHeader,
-    active: () => props.active,
-  });
-
   return (
     <div class={styles.groupHeaderRow}>
       <BaseButton
@@ -319,22 +289,15 @@ function StepsGroupHeaderRow(props: {
         aria-controls={props.open ? props.controlsId : undefined}
         onClick={props.onToggle}
       >
-        <SwapContent
-          value={header()}
-          equals={sameStepsGroupHeader}
-          class={styles.groupHeaderTrack}
-          currentClass={styles.groupHeaderBody}
-          outClass={styles.groupHeaderOut}
-        >
-          {(value, exiting) => (
-            <StepsGroupHeaderContent
-              header={value()}
-              open={props.open}
-              paused={props.paused}
-              exiting={exiting}
-            />
-          )}
-        </SwapContent>
+        <span class={styles.groupHeaderTrack}>
+          <Show when={header()} keyed>
+            {(value) => (
+              <span class={styles.groupHeaderBody}>
+                <StepsGroupHeaderContent header={value} open={props.open} paused={props.paused} />
+              </span>
+            )}
+          </Show>
+        </span>
         <DisclosureChevron open={props.open} />
       </BaseButton>
     </div>
@@ -459,7 +422,6 @@ function StepRow(props: StepRowProps) {
             <>
               <StepSwap
                 text={description().verb}
-                stepKey={props.item().key}
                 class={styles.verb}
                 overflowTooltip={!copy}
                 animated={animated()}
@@ -467,7 +429,6 @@ function StepRow(props: StepRowProps) {
               <Show when={description().target}>
                 <StepTarget
                   step={description()}
-                  stepKey={props.item().key}
                   streams={props.item().type === "reasoning"}
                   arriving={rowMounted && props.item().type !== "reasoning"}
                   animated={animated()}
@@ -669,7 +630,6 @@ interface StepsGroupProps {
   subagentModel?: StepSubagentModel | undefined;
   open?: boolean;
   paused?: boolean;
-  active?: boolean;
   onToggle: () => void;
   holdPosition?: (apply: () => void) => void;
   arrival?: ArrivalMotion | null;
@@ -688,7 +648,6 @@ export function StepsGroup(props: StepsGroupProps) {
   const singleItem = createMemo(() => (isSingle() ? props.items[0] : undefined));
   const open = createMemo(() => isStepsGroupOpen(props.items.length, Boolean(props.open)));
   const paused = createMemo(() => Boolean(props.paused));
-  const active = createMemo(() => Boolean(props.active));
   const imagesByCall = createMemo(() => stepImagesByCall(open() ? (props.toolImages ?? []) : []));
   const holdPosition = createMemo(() => props.holdPosition);
 
@@ -751,7 +710,6 @@ export function StepsGroup(props: StepsGroupProps) {
                 open={open()}
                 controlsId={listId}
                 paused={paused()}
-                active={active()}
                 onToggle={props.onToggle}
               />
 

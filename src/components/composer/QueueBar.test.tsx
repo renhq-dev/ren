@@ -3,7 +3,6 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import type { RenAgentQueueItem } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MENU_SELECTION_BLINK_MS } from "../../lib/interaction/menuBlink";
 import { createQueueIntents } from "../../lib/composer/queueRows";
 import { collectMediaViewerGallery } from "../../lib/media/mediaViewerGallery";
 import { QueueBar, type QueueBarProps } from "./QueueBar";
@@ -229,7 +228,7 @@ describe("QueueBar Remove", () => {
     expect(withdraw).toHaveBeenCalledWith("q1");
   });
 
-  it("opens queued message menu with instantOpen and retains the danger blink on immediate withdrawal", () => {
+  it("opens queued message menu with instantOpen and closes immediately on confirmed withdrawal", () => {
     vi.useFakeTimers();
     try {
       const [items, setItems] = createSignal<RenAgentQueueItem[]>([item("q1")]);
@@ -279,10 +278,6 @@ describe("QueueBar Remove", () => {
       removeBtn.click();
       expect(withdraw).toHaveBeenCalledExactlyOnceWith("q1");
       expect(document.body.querySelector('button[aria-label="Queued message actions"]')).toBeNull();
-      expect(removeBtn.dataset.selectedBlink).toBe("true");
-      expect(pop.dataset.blinking).toBe("true");
-      expect(pop.dataset.state).toBe("open");
-      vi.advanceTimersByTime(MENU_SELECTION_BLINK_MS);
       expect(pop.dataset.state).toBe("closed");
     } finally {
       vi.useRealTimers();
@@ -482,7 +477,7 @@ describe("QueueBar floating expanded deck", () => {
     expect(document.activeElement).toBe(other);
   });
 
-  it("hands off focus when narrow menu removal finishes during the 85ms blink and when async withdrawal blurs a disabled button", async () => {
+  it("hands off focus when narrow menu removal finishes synchronously and when async withdrawal blurs a disabled button", async () => {
     vi.useFakeTimers();
     try {
       const [items, setItems] = createSignal<RenAgentQueueItem[]>([item("a"), item("b")]);
@@ -533,7 +528,6 @@ describe("QueueBar floating expanded deck", () => {
       expect(
         [...slot.querySelectorAll<HTMLElement>("[data-flip-key]")].map((e) => e.dataset.flipKey),
       ).toEqual(["b"]);
-      vi.advanceTimersByTime(MENU_SELECTION_BLINK_MS);
       await Promise.resolve();
       const bMenuBtn = slot.querySelector<HTMLButtonElement>(
         '[data-flip-key="b"] [data-queue-action="menu"]',

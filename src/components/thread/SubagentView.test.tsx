@@ -253,7 +253,7 @@ describe("SubagentView", () => {
     resolveRetry();
   });
 
-  it("paces TurnStatusRow working status and active StepsGroup headers in SubagentView and flushes when the subagent completes", async () => {
+  it("updates the working status and steps summary as subagent results arrive", async () => {
     vi.useFakeTimers();
     const handlers = new Set<(ref: { parentAgentId: string; subagentId: string }) => void>();
     const snapshots = [
@@ -372,21 +372,13 @@ describe("SubagentView", () => {
     expect(groupBtn().textContent).toContain(", 1 running");
 
     await emit(1);
-    expect(statusRow().textContent).toContain("Working…");
-    expect(groupBtn().textContent).toContain(", 1 running");
-
-    await vi.advanceTimersByTimeAsync(499);
-    expect(statusRow().textContent).toContain("Working…");
-    expect(groupBtn().textContent).toContain(", 1 running");
-
-    await vi.advanceTimersByTimeAsync(1);
     expect(statusRow().textContent).toContain("Comparing headers…");
     expect(groupBtn().textContent).toContain("Ran tests, read a.ts");
     expect(groupBtn().textContent).not.toContain("running");
 
     await emit(2);
-    expect(statusRow().textContent).toContain("Comparing headers…");
-    expect(groupBtn().textContent).toContain("Ran tests, read a.ts");
+    expect(statusRow().textContent).not.toContain("Comparing headers…");
+    expect(groupBtn().textContent).toContain("Ran tests, read 2 files");
 
     setStatus("completed");
     expect(region.querySelector("[data-working-status]")).toBeNull();

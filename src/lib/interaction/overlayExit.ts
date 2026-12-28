@@ -14,7 +14,7 @@ export const WAAPI_SAFETY_EXIT_MS = 1200;
 export const canAnimate = (el: HTMLElement | undefined): el is HTMLElement =>
   typeof el?.animate === "function";
 
-export const setGliding = (els: readonly (HTMLElement | undefined)[], gliding: boolean) => {
+const setGliding = (els: readonly (HTMLElement | undefined)[], gliding: boolean) => {
   for (const el of els) {
     if (!el) continue;
     if (gliding) el.dataset.gliding = "true";
@@ -22,18 +22,15 @@ export const setGliding = (els: readonly (HTMLElement | undefined)[], gliding: b
   }
 };
 
-export const opacityPose = ([p = 0]: readonly number[]): Keyframe => ({ opacity: p.toFixed(4) });
+const opacityPose = ([p = 0]: readonly number[]): Keyframe => ({ opacity: p.toFixed(4) });
 
 export function layeredSurfaceLayers(options: {
   panelEl: HTMLElement;
   panelPose?: ((values: readonly number[]) => Keyframe) | undefined;
   opacityEls: readonly (HTMLElement | undefined)[];
-  scrimEl?: HTMLElement | undefined;
 }): { els: (HTMLElement | undefined)[]; layers: SpringLayer[] } {
-  const els: (HTMLElement | undefined)[] = options.scrimEl
-    ? [options.scrimEl, options.panelEl]
-    : [options.panelEl];
-  const layers: SpringLayer[] = options.scrimEl ? [{ el: options.scrimEl, pose: opacityPose }] : [];
+  const els: (HTMLElement | undefined)[] = [options.panelEl];
+  const layers: SpringLayer[] = [];
   if (options.panelPose) layers.push({ el: options.panelEl, pose: options.panelPose });
   for (const el of options.opacityEls) {
     if (!el) continue;

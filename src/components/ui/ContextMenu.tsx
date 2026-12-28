@@ -35,7 +35,6 @@ import {
   type ContextMenuProvider,
 } from "../../lib/interaction/contextMenu";
 import { createDeferredClose } from "../../lib/interaction/dialog";
-import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { focusOverlayFallback, isFocusableTarget } from "../../lib/interaction/focusHandoff";
 import { nearestFocusable } from "../../lib/interaction/overlay";
 import { isMacDesktop, openLocalPath } from "../../lib/links";
@@ -62,15 +61,14 @@ interface ActionInfo {
   labelKey: ZeroParamKey;
   icon: Component<{ size: number; strokeWidth: number; class: string }>;
   defersClose?: boolean;
-  opensSurface?: boolean;
 }
 
 const ACTIONS: Record<ContextMenuAction, ActionInfo> = {
   "copy-message": { labelKey: "ui.contextMenu.copyMessage", icon: Copy },
   fork: { labelKey: "ui.contextMenu.fork", icon: Split },
-  rewind: { labelKey: "ui.contextMenu.rewind", icon: RotateCcw, opensSurface: true },
+  rewind: { labelKey: "ui.contextMenu.rewind", icon: RotateCcw },
   "copy-code": { labelKey: "ui.contextMenu.copyCode", icon: Copy },
-  "open-preview": { labelKey: "ui.contextMenu.openPreview", icon: Maximize2, opensSurface: true },
+  "open-preview": { labelKey: "ui.contextMenu.openPreview", icon: Maximize2 },
   "save-image": { labelKey: "ui.contextMenu.saveImage", icon: Download },
   "copy-path": { labelKey: "ui.contextMenu.copyPath", icon: Copy },
   reveal: { labelKey: "ui.contextMenu.revealInFinder", icon: FolderOpen },
@@ -161,7 +159,6 @@ function itemsFor(target: Element): { el: Element; items: readonly ContextMenuIt
 
 export function ContextMenuHost() {
   const [menu, setMenu] = createSignal<OpenContextMenu | null>(null);
-  const blink = createMenuSelectionBlink();
   const deferredClose = createDeferredClose();
   const menuId = createUniqueId();
   let anchorEl: HTMLSpanElement | undefined;
@@ -183,7 +180,6 @@ export function ContextMenuHost() {
   };
 
   const close = () => {
-    blink.clear();
     deferredClose.cancel();
     setMenu(null);
   };
@@ -194,7 +190,6 @@ export function ContextMenuHost() {
         const found = itemsFor(target);
         const anchor = anchorEl;
         if (!found || !anchor) return false;
-        blink.clear();
         deferredClose.cancel();
         const point = { left: x, top: y, width: 0, height: 0 };
         placeAnchor(found.el);
@@ -278,7 +273,6 @@ export function ContextMenuHost() {
         class={styles.menu}
         aria-label={t("ui.contextMenu.actionsAriaLabel")}
         data-context-menu=""
-        data-blinking={blink.isBlinking() ? "true" : undefined}
         items={contextMenuItems}
         listRef={focusFirst}
       >
@@ -286,17 +280,16 @@ export function ContextMenuHost() {
           <Keyed each={open().items} by={(item) => item.action}>
             {(item) => {
               const action = item().action;
-              const { labelKey, icon: Icon, defersClose, opensSurface } = ACTIONS[action];
+              const { labelKey, icon: Icon, defersClose } = ACTIONS[action];
               return (
                 <BaseButton
                   role="menuitem"
                   class={rows.row}
                   disabled={Boolean(item().blocked)}
                   data-tooltip={item().blocked ?? undefined}
-                  data-selected-blink={blink.blinkingKey() === action ? "true" : undefined}
                   onClick={() => {
                     const entry = item();
-                    if (deferredClose.pending() || blink.isBlinking()) return;
+                    if (!menu() || deferredClose.pending()) return;
                     if (defersClose) {
                       const current = open();
                       deferredClose.handoff(() => {
@@ -310,24 +303,8 @@ export function ContextMenuHost() {
                       }, close);
                       return;
                     }
-                    if (opensSurface) {
-                      close();
-                      entry.run();
-                      return;
-                    }
-                    blink.trigger(
-                      entry.action,
-                      () => {
-                        committing = true;
-                        try {
-                          entry.run();
-                        } finally {
-                          committing = false;
-                        }
-                      },
-                      close,
-                      document.getElementById(menuId),
-                    );
+                    close();
+                    entry.run();
                   }}
                 >
                   <span class={rows.rowLeft}>

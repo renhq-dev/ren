@@ -114,7 +114,6 @@ const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/sidebar/QuickSwitcher.tsx": 1,
   "src/components/sidebar/SwitcherHistory.tsx": 2,
   "src/components/sidebar/ThreadList.tsx": 1,
-  "src/components/sidebar/ThreadListMenus.tsx": 1,
   "src/components/sidebar/ThreadListRow.tsx": 1,
   "src/components/sidebar/UsageUnresolvedSection.tsx": 1,
   "src/components/terminals/TerminalCanvas.tsx": 2,

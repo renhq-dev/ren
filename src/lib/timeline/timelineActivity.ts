@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "
 import type { RenAgent } from "@ren/client";
 import { isTurnActive } from "../daemon/threads";
 import { prefersReducedMotion } from "../platform/media";
-import { createWorkingStatusHold, REPLY_HANDOFF_MS, REPLY_SETTLE_MS } from "./statusRow";
+import { REPLY_HANDOFF_MS, REPLY_SETTLE_MS } from "./statusRow";
 import type { TimelineItem } from "./timeline";
 import { hasWaitingWork, withRunningCommands, type WaitingActivity } from "./waitingActivity";
 import type { TimelineTurnFloor, TurnBoundary } from "./turns";
@@ -286,16 +286,11 @@ export function createTimelineActivity(options: TimelineActivityOptions) {
     sameNullableWorkingStatus,
   );
 
-  const heldWorkingStatus = createWorkingStatusHold({
-    status: workingStatus,
-    resetKey: options.renderedThreadId,
-  });
-
   const statusLabel = () => {
     const prompt = promptStatus();
     if (prompt) return prompt;
-    const held = heldWorkingStatus();
-    return held ? formatWorkingStatus(held) : null;
+    const current = workingStatus();
+    return current ? formatWorkingStatus(current) : null;
   };
 
   const rowBeforeProse = createMemo<boolean>(

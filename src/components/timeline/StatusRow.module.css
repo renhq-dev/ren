@@ -140,13 +140,8 @@
   text-overflow: ellipsis;
 }
 
-.labelOut {
-  position: absolute;
-  inset-inline-start: 0;
-  top: 0;
-  max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  pointer-events: none;
+@media (prefers-reduced-motion: no-preference) {
+  .label {
+    animation: global(ren-fade-in) var(--dur-press) var(--ease-out);
+  }
 }

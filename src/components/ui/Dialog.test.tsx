@@ -2,11 +2,11 @@ import { batch, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SHEEN_PROXIMITY_PX, SHEEN_QUERIES } from "../../lib/motion/glassSheen";
-import { PRESENCE_EXIT_MS } from "../../lib/motion/presence";
+import { PRESENCE_EXIT_MS, SHEET_EXIT_MS } from "../../lib/motion/presence";
 import { onTooltipDismiss } from "../../lib/interaction/tooltip";
 import { bindThemeColor } from "../../lib/platform/themeColor";
 import { must } from "../../test/assert";
-import { Dialog } from "./Dialog";
+import { Dialog, DialogBackdrop } from "./Dialog";
 import overlay from "./Overlay.module.css";
 import split from "./SplitDialog.module.css";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
@@ -431,12 +431,15 @@ describe("Dialog contract", () => {
       setOpen(true);
       expect(document.querySelector('[role="dialog"]')).not.toBeNull();
       expect(exitAnims.every((a) => a.cancelled)).toBe(true);
-      const reopenScrim = must(anims.animations[0], "reopen scrim anim");
-      const scrimFrames = reopenScrim.keyframes.map((frame) => Number(frame.opacity));
-      expect(scrimFrames[0]).toBeGreaterThan(0.1);
-      expect(scrimFrames[0]).toBeLessThan(0.5);
-      expect(scrimFrames[1]).toBeLessThan(must(scrimFrames[0], "scrim frame 0"));
-      expect(scrimFrames.at(-1)).toBe(1);
+      const reopened = must(
+        anims.animations.find((anim) => anim.keyframes[0]?.opacity !== undefined),
+        "reopen layer",
+      );
+      const opacityFrames = reopened.keyframes.map((frame) => Number(frame.opacity));
+      expect(opacityFrames[0]).toBeGreaterThan(0.1);
+      expect(opacityFrames[0]).toBeLessThan(0.5);
+      expect(opacityFrames[1]).toBeLessThan(must(opacityFrames[0], "scrim frame 0"));
+      expect(opacityFrames.at(-1)).toBe(1);
     } finally {
       Element.prototype.animate = orig;
     }
@@ -642,216 +645,153 @@ describe("Dialog contract", () => {
     }
   });
 
-  it("keeps one steady base backdrop across batched and consecutive synchronous replacements, including motion=none to animated", async () => {
-    const anims = new FakeAnimatable();
-    const animTargets = new Map<object, Element>();
-    const orig = Element.prototype.animate;
-    Element.prototype.animate = function (
-      this: Element,
-      kf: Keyframe[],
-      opts?: KeyframeAnimationOptions | number,
-    ) {
-      const options = typeof opts === "number" ? { duration: opts } : (opts ?? {});
-      const anim = anims.animate(kf, options);
-      animTargets.set(anim, this);
-      return anim as unknown as Animation;
-    };
+  it("keeps one backdrop through replacements and stacking, dismissing only the current unlocked owner", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const [first, setFirst] = createSignal(true);
+    const [second, setSecond] = createSignal(false);
+    const [locked, setLocked] = createSignal(true);
+    const scrim = () => document.querySelector<HTMLElement>("[data-dialog-backdrop]");
+    const press = (node: HTMLElement) =>
+      node.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
     try {
-      const [first, setFirst] = createSignal(true);
-      const [second, setSecond] = createSignal(false);
-      const [third, setThird] = createSignal(false);
       dispose = render(
         () => (
           <>
+            <DialogBackdrop />
+            <Dialog
+              when={first()}
+              sheet={false}
+              aria-label="First"
+              motion="none"
+              onClose={() => setFirst(false)}
+            >
+              {() => <button type="button">First</button>}
+            </Dialog>
             <Dialog
               when={second()}
               sheet={false}
               aria-label="Second"
+              canDismiss={() => !locked()}
               onClose={() => setSecond(false)}
             >
               {() => <button type="button">Second</button>}
-            </Dialog>
-            <Dialog when={first()} sheet={false} aria-label="First" onClose={() => setFirst(false)}>
-              {() => <button type="button">First</button>}
-            </Dialog>
-            <Dialog
-              when={third()}
-              sheet={false}
-              motion="none"
-              aria-label="Third"
-              onClose={() => setThird(false)}
-            >
-              {() => <button type="button">Third</button>}
             </Dialog>
           </>
         ),
         container,
       );
-      frames.flush();
-      frames.flush();
-      for (const a of Array.from(anims.running)) a.finish();
-
-      const backdrop = document.querySelector<HTMLElement>("[data-dialog-backdrop]")!;
-      expect(backdrop).not.toBeNull();
-      expect(backdrop.getAttribute("data-state")).toBe("open");
-      expect(document.querySelectorAll("[data-dialog-backdrop]")).toHaveLength(1);
-      expect(document.querySelectorAll(`[data-dialog-host] > .${overlay.scrim}`)).toHaveLength(0);
-
-      anims.animations.length = 0;
-      batch(() => {
-        setFirst(false);
-        setSecond(true);
-      });
-      await Promise.resolve();
-      expect(document.querySelectorAll("[data-dialog-backdrop]")).toHaveLength(1);
-      expect(document.querySelector("[data-dialog-backdrop]")).toBe(backdrop);
-      expect(backdrop.getAttribute("data-state")).toBe("open");
-      expect(document.querySelectorAll(`[data-dialog-host] > .${overlay.scrim}`)).toHaveLength(0);
-      expect(anims.animations.some((a) => animTargets.get(a) === backdrop)).toBe(false);
-
-      frames.flush();
-      frames.flush();
-      expect(anims.animations.some((a) => animTargets.get(a) === backdrop)).toBe(false);
-      for (const a of Array.from(anims.running)) a.finish();
-
-      anims.animations.length = 0;
-      batch(() => setSecond(false));
-      setThird(true);
-      await Promise.resolve();
-      expect(document.querySelector("[data-dialog-backdrop]")).toBe(backdrop);
-      expect(backdrop.getAttribute("data-state")).toBe("open");
-      expect(Array.from(anims.running).some((a) => animTargets.get(a) === backdrop)).toBe(false);
-      for (const a of Array.from(anims.running)) a.finish();
-
-      anims.animations.length = 0;
-      batch(() => setThird(false));
-      setFirst(true);
-      await Promise.resolve();
-      expect(document.querySelector("[data-dialog-backdrop]")).toBe(backdrop);
-      expect(backdrop.getAttribute("data-state")).toBe("open");
-      expect(backdrop.hasAttribute("data-passive")).toBe(false);
-      frames.flush();
-      frames.flush();
-      expect(anims.animations.some((a) => animTargets.get(a) === backdrop)).toBe(false);
-      for (const a of Array.from(anims.running)) a.finish();
-
+      const backdrop = scrim()!;
+      expect(backdrop.dataset.state).toBe("open");
+      press(backdrop);
       setFirst(false);
-      for (const a of Array.from(anims.running)) a.finish();
       await Promise.resolve();
-      await Promise.resolve();
-      expect(document.querySelector("[data-dialog-backdrop]")).toBeNull();
+      setSecond(true);
+      setLocked(false);
+      backdrop.click();
+      expect(
+        document.querySelector('[aria-label="Second"]')?.parentElement?.hasAttribute("aria-hidden"),
+      ).toBe(false);
+      expect(scrim()).toBe(backdrop);
+      expect(backdrop.dataset.state).toBe("open");
+      batch(() => {
+        setSecond(false);
+        setFirst(true);
+      });
+      setLocked(true);
+      setSecond(true);
+      frames.flush();
+      frames.flush();
+      expect(document.querySelectorAll("[data-dialog-backdrop]")).toHaveLength(1);
+      expect(document.querySelectorAll(`[data-dialog-host] > .${overlay.scrim}`)).toHaveLength(0);
+      const lower = document.querySelector<HTMLElement>('[aria-label="First"]')!.parentElement!;
+      expect(lower.inert).toBe(true);
+      press(backdrop);
+      backdrop.click();
+      expect(
+        document.querySelector('[aria-label="Second"]')?.parentElement?.hasAttribute("aria-hidden"),
+      ).toBe(false);
+      setLocked(false);
+      press(backdrop);
+      backdrop.click();
+      expect(
+        document.querySelector('[aria-label="Second"]')?.parentElement?.getAttribute("aria-hidden"),
+      ).toBe("true");
+      expect(lower.isConnected).toBe(true);
+      expect(lower.inert).toBe(false);
+      expect(scrim()).toBe(backdrop);
+      expect(backdrop.dataset.state).toBe("open");
+      press(backdrop);
+      backdrop.click();
+      expect(lower.isConnected).toBe(false);
+      expect(backdrop.dataset.state).toBe("closed");
+      vi.advanceTimersByTime(50);
+      setFirst(true);
+      expect(scrim()).toBe(backdrop);
+      expect(backdrop.dataset.state).toBe("open");
+      setFirst(false);
+      vi.advanceTimersByTime(SHEET_EXIT_MS);
+      expect(scrim()).toBeNull();
       expect(document.querySelector("[data-dialog-host]")).toBeNull();
     } finally {
-      Element.prototype.animate = orig;
+      vi.useRealTimers();
     }
   });
 
-  it("preserves backdrop continuity across a microtask between close and open and blocks stale pointerdown from dismissing replacement", async () => {
-    const anims = new FakeAnimatable();
-    const animTargets = new Map<object, Element>();
-    const orig = Element.prototype.animate;
-    Element.prototype.animate = function (
-      this: Element,
-      kf: Keyframe[],
-      opts?: KeyframeAnimationOptions | number,
-    ) {
-      const options = typeof opts === "number" ? { duration: opts } : (opts ?? {});
-      const anim = anims.animate(kf, options);
-      animTargets.set(anim, this);
-      return anim as unknown as Animation;
-    };
+  it("dims phone chrome continuously across sheet swaps and restores it on close and unmount", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const meta = document.createElement("meta");
+    meta.name = "theme-color";
+    document.head.append(meta);
+    const unbind = bindThemeColor(document, {
+      matchMedia: () => ({
+        matches: true,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }),
+    });
     try {
-      const [aOpen, setAOpen] = createSignal(true);
-      const [bOpen, setBOpen] = createSignal(false);
-      const onCloseA = vi.fn(() => setAOpen(false));
-      const onCloseB = vi.fn(() => setBOpen(false));
+      const [a, setA] = createSignal(true);
+      const [b, setB] = createSignal(false);
       dispose = render(
         () => (
           <>
-            <Dialog when={aOpen()} sheet={false} motion="none" aria-label="A" onClose={onCloseA}>
+            <DialogBackdrop />
+            <Dialog when={a()} sheet aria-label="A" onClose={() => setA(false)}>
               {() => <button type="button">A</button>}
             </Dialog>
-            <Dialog when={bOpen()} sheet={false} aria-label="B" onClose={onCloseB}>
+            <Dialog when={b()} sheet aria-label="B" onClose={() => setB(false)}>
               {() => <button type="button">B</button>}
             </Dialog>
           </>
         ),
         container,
       );
-      const backdrop = document.querySelector<HTMLElement>("[data-dialog-backdrop]")!;
-      backdrop.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
-
-      setAOpen(false);
-      await Promise.resolve();
-      setBOpen(true);
-      await Promise.resolve();
-      await Promise.resolve();
-      expect(document.querySelector("[data-dialog-backdrop]")).toBe(backdrop);
-      expect(backdrop.getAttribute("data-state")).toBe("open");
-      expect(anims.animations.some((a) => animTargets.get(a) === backdrop)).toBe(false);
-
-      backdrop.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      expect(onCloseB).not.toHaveBeenCalled();
-
       frames.flush();
       frames.flush();
-      for (const a of Array.from(anims.running)) a.finish();
-
-      anims.animations.length = 0;
-      setBOpen(false);
-      await Promise.resolve();
-      setAOpen(true);
-      await Promise.resolve();
-      await Promise.resolve();
-      expect(document.querySelector("[data-dialog-backdrop]")).toBe(backdrop);
-      expect(backdrop.getAttribute("data-state")).toBe("open");
-      expect(Array.from(anims.running).some((a) => animTargets.get(a) === backdrop)).toBe(false);
-
-      setAOpen(false);
-      for (const a of Array.from(anims.running)) a.finish();
-      await Promise.resolve();
-      await Promise.resolve();
+      expect(meta.content).toBe("#0b0d10");
+      const history = vi.spyOn(meta, "setAttribute");
+      for (let i = 0; i < 10; i++) {
+        setA(false);
+        setB(true);
+        setA(true);
+        setB(false);
+      }
+      expect(history).not.toHaveBeenCalled();
+      expect(document.querySelectorAll("[data-dialog-backdrop]")).toHaveLength(1);
+      setA(false);
+      vi.advanceTimersByTime(SHEET_EXIT_MS);
+      expect(meta.content).toBe("#161a20");
+      setB(true);
+      expect(meta.content).toBe("#0b0d10");
+      dispose();
+      dispose = null;
+      expect(meta.content).toBe("#161a20");
       expect(document.querySelector("[data-dialog-backdrop]")).toBeNull();
     } finally {
-      Element.prototype.animate = orig;
+      unbind();
+      meta.remove();
+      vi.useRealTimers();
     }
-  });
-
-  it("enters immediately under reduced motion on desktop and preserves backdrop continuity across replacements", async () => {
-    stubMatchMedia((q) => q.includes("prefers-reduced-motion"));
-    const [aOpen, setAOpen] = createSignal(true);
-    const [bOpen, setBOpen] = createSignal(false);
-    dispose = render(
-      () => (
-        <>
-          <Dialog when={aOpen()} sheet={false} aria-label="A" onClose={() => setAOpen(false)}>
-            {() => <button type="button">A</button>}
-          </Dialog>
-          <Dialog when={bOpen()} sheet={false} aria-label="B" onClose={() => setBOpen(false)}>
-            {() => <button type="button">B</button>}
-          </Dialog>
-        </>
-      ),
-      container,
-    );
-    const panelA = document.querySelector<HTMLElement>('[role="dialog"][aria-label="A"]')!;
-    const backdrop = document.querySelector<HTMLElement>("[data-dialog-backdrop]")!;
-    expect(panelA.getAttribute("data-state")).toBe("open");
-    expect(backdrop.getAttribute("data-state")).toBe("open");
-
-    batch(() => setAOpen(false));
-    setBOpen(true);
-    await Promise.resolve();
-    const panelB = document.querySelector<HTMLElement>('[role="dialog"][aria-label="B"]')!;
-    expect(panelB.getAttribute("data-state")).toBe("open");
-    expect(document.querySelector("[data-dialog-backdrop]")).toBe(backdrop);
-    expect(backdrop.getAttribute("data-state")).toBe("open");
-
-    setBOpen(false);
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(document.querySelector("[data-dialog-backdrop]")).toBeNull();
   });
 
   it("sets base backdrop data-state to closed during reduced-motion sheet swipe dismissal", async () => {
@@ -868,9 +808,12 @@ describe("Dialog contract", () => {
       const [open, setOpen] = createSignal(true);
       dispose = render(
         () => (
-          <Dialog when={open()} sheet aria-label="Reduced swipe" onClose={() => setOpen(false)}>
-            {() => <button type="button">Done</button>}
-          </Dialog>
+          <>
+            <DialogBackdrop />
+            <Dialog when={open()} sheet aria-label="Reduced swipe" onClose={() => setOpen(false)}>
+              {() => <button type="button">Done</button>}
+            </Dialog>
+          </>
         ),
         container,
       );
@@ -896,401 +839,6 @@ describe("Dialog contract", () => {
       expect(document.querySelector("[data-dialog-backdrop]")).toBeNull();
     } finally {
       vi.useRealTimers();
-    }
-  });
-
-  it("reverses shared base backdrop smoothly on mid-exit replacement without mounting a second backdrop", async () => {
-    const anims = new FakeAnimatable();
-    const animTargets = new Map<object, Element>();
-    const orig = Element.prototype.animate;
-    Element.prototype.animate = function (
-      this: Element,
-      kf: Keyframe[],
-      opts?: KeyframeAnimationOptions | number,
-    ) {
-      const options = typeof opts === "number" ? { duration: opts } : (opts ?? {});
-      const anim = anims.animate(kf, options);
-      animTargets.set(anim, this);
-      return anim as unknown as Animation;
-    };
-    try {
-      const [aOpen, setAOpen] = createSignal(true);
-      const [bOpen, setBOpen] = createSignal(false);
-      dispose = render(
-        () => (
-          <>
-            <Dialog when={aOpen()} sheet={false} aria-label="A" onClose={() => setAOpen(false)}>
-              {() => <button type="button">A</button>}
-            </Dialog>
-            <Dialog when={bOpen()} sheet={false} aria-label="B" onClose={() => setBOpen(false)}>
-              {() => <button type="button">B</button>}
-            </Dialog>
-          </>
-        ),
-        container,
-      );
-      frames.flush();
-      frames.flush();
-      for (const a of Array.from(anims.running)) a.finish();
-      const backdrop = document.querySelector<HTMLElement>("[data-dialog-backdrop]")!;
-
-      anims.animations.length = 0;
-      setAOpen(false);
-      await Promise.resolve();
-      const exitAnims = Array.from(anims.running);
-      for (const a of exitAnims) a.seek(40);
-
-      anims.animations.length = 0;
-      setBOpen(true);
-      expect(document.querySelectorAll("[data-dialog-backdrop]")).toHaveLength(1);
-      expect(document.querySelector("[data-dialog-backdrop]")).toBe(backdrop);
-      const backdropReversal = anims.animations.find((a) => animTargets.get(a) === backdrop)!;
-      const opacities = backdropReversal.keyframes.map((frame) => Number(frame.opacity));
-      expect(opacities[0]).toBeGreaterThan(0.1);
-      expect(opacities[0]).toBeLessThan(0.5);
-      expect(opacities[1]).toBeLessThan(must(opacities[0], "opacity 0"));
-      expect(opacities.at(-1)).toBe(1);
-      for (const a of Array.from(anims.running)) a.finish();
-
-      setBOpen(false);
-      for (const a of Array.from(anims.running)) a.finish();
-      await Promise.resolve();
-      await Promise.resolve();
-      expect(document.querySelector("[data-dialog-backdrop]")).toBeNull();
-    } finally {
-      Element.prototype.animate = orig;
-    }
-  });
-
-  it("dims the lower modal with an inter-layer scrim when stacked, routes clicks to the top modal, and restores base ownership on close", async () => {
-    const [lowerOpen, setLowerOpen] = createSignal(true);
-    const [upperOpen, setUpperOpen] = createSignal(false);
-    const closeLower = vi.fn(() => setLowerOpen(false));
-    const closeUpper = vi.fn(() => setUpperOpen(false));
-    dispose = render(
-      () => (
-        <>
-          <Dialog
-            when={lowerOpen()}
-            sheet={false}
-            motion="none"
-            aria-label="Lower"
-            onClose={closeLower}
-          >
-            {() => <button type="button">Lower</button>}
-          </Dialog>
-          <Dialog
-            when={upperOpen()}
-            sheet={false}
-            motion="none"
-            aria-label="Upper"
-            onClose={closeUpper}
-          >
-            {() => <button type="button">Upper</button>}
-          </Dialog>
-        </>
-      ),
-      container,
-    );
-    const backdrop = document.querySelector<HTMLElement>("[data-dialog-backdrop]")!;
-    const lowerHost = document.querySelector<HTMLElement>("[data-dialog-host]")!;
-    expect(lowerHost.querySelector(`.${overlay.scrim}`)).toBeNull();
-
-    setUpperOpen(true);
-    const hosts = document.querySelectorAll<HTMLElement>("[data-dialog-host]");
-    expect(hosts).toHaveLength(2);
-    const firstHost = must(hosts[0], "first host");
-    const secondHost = must(hosts[1], "second host");
-    expect(firstHost.inert).toBe(true);
-    expect(firstHost.querySelector(`.${overlay.scrim}`)).toBeNull();
-    const upperScrim = secondHost.querySelector<HTMLElement>(`.${overlay.scrim}`)!;
-    expect(upperScrim).not.toBeNull();
-    expect(secondHost.getAttribute("data-stacked")).toBe("true");
-
-    backdrop.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
-    backdrop.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(closeLower).not.toHaveBeenCalled();
-
-    upperScrim.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
-    upperScrim.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(closeUpper).toHaveBeenCalledTimes(1);
-    expect(closeLower).not.toHaveBeenCalled();
-    expect(firstHost.inert).toBe(false);
-    expect(document.querySelector("[data-dialog-backdrop]")).toBe(backdrop);
-    expect(backdrop.getAttribute("data-state")).toBe("open");
-
-    backdrop.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
-    backdrop.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(closeLower).toHaveBeenCalledTimes(1);
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(document.querySelector("[data-dialog-backdrop]")).toBeNull();
-  });
-
-  it("keeps shared base backdrop and phone theme-color continuous across phone sheet swaps", async () => {
-    const meta = document.createElement("meta");
-    meta.setAttribute("name", "theme-color");
-    document.head.append(meta);
-    const themeHistory: string[] = [];
-    const origSetAttr = meta.setAttribute.bind(meta);
-    meta.setAttribute = (name: string, value: string) => {
-      if (name === "content") themeHistory.push(value);
-      origSetAttr(name, value);
-    };
-    const unbindTheme = bindThemeColor(document, {
-      matchMedia: () => ({
-        matches: true,
-        addEventListener: () => {},
-        removeEventListener: () => {},
-      }),
-    });
-
-    const anims = new FakeAnimatable();
-    const animTargets = new Map<object, Element>();
-    const origAnimate = Element.prototype.animate;
-    Element.prototype.animate = function (
-      this: Element,
-      kf: Keyframe[],
-      opts?: KeyframeAnimationOptions | number,
-    ) {
-      const options = typeof opts === "number" ? { duration: opts } : (opts ?? {});
-      const anim = anims.animate(kf, options);
-      animTargets.set(anim, this);
-      return anim as unknown as Animation;
-    };
-
-    try {
-      const [sheetA, setSheetA] = createSignal(true);
-      const [sheetB, setSheetB] = createSignal(false);
-      dispose = render(
-        () => (
-          <>
-            <Dialog when={sheetA()} sheet aria-label="Sheet A" onClose={() => setSheetA(false)}>
-              {() => <button type="button">A</button>}
-            </Dialog>
-            <Dialog when={sheetB()} sheet aria-label="Sheet B" onClose={() => setSheetB(false)}>
-              {() => <button type="button">B</button>}
-            </Dialog>
-          </>
-        ),
-        container,
-      );
-      frames.flush();
-      frames.flush();
-      await Promise.resolve();
-      for (const a of Array.from(anims.running)) a.finish();
-
-      const backdrop = document.querySelector<HTMLElement>("[data-dialog-backdrop]")!;
-      expect(meta.getAttribute("content")).toBe("#0b0d10");
-
-      themeHistory.length = 0;
-      anims.animations.length = 0;
-      batch(() => {
-        setSheetA(false);
-        setSheetB(true);
-      });
-      await Promise.resolve();
-      frames.flush();
-      frames.flush();
-      await Promise.resolve();
-
-      expect(document.querySelector("[data-dialog-backdrop]")).toBe(backdrop);
-      expect(backdrop.getAttribute("data-state")).toBe("open");
-      expect(anims.animations.some((a) => animTargets.get(a) === backdrop)).toBe(false);
-      expect(themeHistory.includes("#161a20")).toBe(false);
-      expect(meta.getAttribute("content")).toBe("#0b0d10");
-
-      for (const a of Array.from(anims.running)) a.finish();
-      setSheetB(false);
-      await Promise.resolve();
-      const sheetExitAnims = Array.from(anims.running);
-      expect(sheetExitAnims.some((a) => animTargets.get(a) === backdrop)).toBe(true);
-      for (const a of sheetExitAnims) a.seek(60);
-
-      anims.animations.length = 0;
-      setSheetA(true);
-      await Promise.resolve();
-      expect(document.querySelectorAll("[data-dialog-backdrop]")).toHaveLength(1);
-      expect(document.querySelector("[data-dialog-backdrop]")).toBe(backdrop);
-      const sheetReversal = anims.animations.find((a) => animTargets.get(a) === backdrop)!;
-      expect(sheetReversal).toBeDefined();
-      const revFrames = sheetReversal.keyframes.map((frame) => Number(frame.opacity));
-      expect(revFrames[0]).toBeGreaterThan(0);
-      expect(revFrames[0]).toBeLessThan(1);
-      expect(revFrames.at(-1)).toBe(1);
-      expect(meta.getAttribute("content")).toBe("#0b0d10");
-
-      frames.flush();
-      frames.flush();
-      await Promise.resolve();
-      for (const a of Array.from(anims.running)) a.finish();
-
-      setSheetA(false);
-      await Promise.resolve();
-      for (const a of Array.from(anims.running)) a.finish();
-      await Promise.resolve();
-      await Promise.resolve();
-      expect(document.querySelector("[data-dialog-backdrop]")).toBeNull();
-      expect(meta.getAttribute("content")).toBe("#161a20");
-    } finally {
-      Element.prototype.animate = origAnimate;
-      unbindTheme();
-      meta.remove();
-    }
-  });
-
-  it("starts backdrop fade from live opacity when interrupting an incoming replacement phone sheet", async () => {
-    const anims = new FakeAnimatable();
-    const animTargets = new Map<object, Element>();
-    const origAnimate = Element.prototype.animate;
-    Element.prototype.animate = function (
-      this: Element,
-      kf: Keyframe[],
-      opts?: KeyframeAnimationOptions | number,
-    ) {
-      const options = typeof opts === "number" ? { duration: opts } : (opts ?? {});
-      const anim = anims.animate(kf, options);
-      animTargets.set(anim, this);
-      return anim as unknown as Animation;
-    };
-    try {
-      const [sheetA, setSheetA] = createSignal(true);
-      const [sheetB, setSheetB] = createSignal(false);
-      dispose = render(
-        () => (
-          <>
-            <Dialog
-              when={sheetA()}
-              sheet
-              motion="none"
-              aria-label="Instant A"
-              onClose={() => setSheetA(false)}
-            >
-              {() => <button type="button">A</button>}
-            </Dialog>
-            <Dialog when={sheetB()} sheet aria-label="Animated B" onClose={() => setSheetB(false)}>
-              {() => <button type="button">B</button>}
-            </Dialog>
-          </>
-        ),
-        container,
-      );
-      const backdrop = document.querySelector<HTMLElement>("[data-dialog-backdrop]")!;
-      expect(backdrop.getAttribute("data-state")).toBe("open");
-
-      batch(() => {
-        setSheetA(false);
-        setSheetB(true);
-      });
-      frames.flush();
-      frames.flush();
-      const panelB = document.querySelector<HTMLElement>(
-        '[role="dialog"][aria-label="Animated B"]',
-      )!;
-      Object.defineProperty(panelB, "offsetHeight", { value: 400, configurable: true });
-      await Promise.resolve();
-
-      const enterPanelAnim = Array.from(anims.running).find((a) => animTargets.get(a) === panelB)!;
-      expect(enterPanelAnim).toBeDefined();
-      expect(Array.from(anims.running).some((a) => animTargets.get(a) === backdrop)).toBe(false);
-      enterPanelAnim.seek(64);
-
-      anims.animations.length = 0;
-      setSheetB(false);
-      await Promise.resolve();
-
-      const exitBackdropAnim = anims.animations.find((a) => animTargets.get(a) === backdrop)!;
-      expect(exitBackdropAnim).toBeDefined();
-      const firstOpacity = Number(exitBackdropAnim.keyframes[0]?.opacity);
-      const lastOpacity = Number(exitBackdropAnim.keyframes.at(-1)?.opacity);
-      expect(firstOpacity).toBeGreaterThanOrEqual(0.95);
-      expect(lastOpacity).toBeLessThanOrEqual(0.05);
-
-      for (const a of Array.from(anims.running)) a.finish();
-      await Promise.resolve();
-      await Promise.resolve();
-      expect(document.querySelector("[data-dialog-backdrop]")).toBeNull();
-
-      let now = 1000;
-      const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => now);
-      try {
-        const pointer = (
-          target: EventTarget,
-          type: string,
-          x: number,
-          y: number,
-          pointerId = 1,
-        ) => {
-          const e = new MouseEvent(type, {
-            bubbles: true,
-            cancelable: true,
-            clientX: x,
-            clientY: y,
-          });
-          Object.defineProperty(e, "pointerId", { value: pointerId });
-          Object.defineProperty(e, "isPrimary", { value: true });
-          Object.defineProperty(e, "pointerType", { value: "touch" });
-          target.dispatchEvent(e);
-        };
-        setSheetA(true);
-        batch(() => {
-          setSheetA(false);
-          setSheetB(true);
-        });
-        frames.flush();
-        frames.flush();
-        const panelB2 = document.querySelector<HTMLElement>(
-          '[role="dialog"][aria-label="Animated B"]',
-        )!;
-        const backdrop2 = document.querySelector<HTMLElement>("[data-dialog-backdrop]")!;
-        Object.defineProperty(panelB2, "offsetHeight", { value: 400, configurable: true });
-        await Promise.resolve();
-        const enterAnim2 = Array.from(anims.running).find((a) => animTargets.get(a) === panelB2)!;
-        enterAnim2.seek(100);
-
-        pointer(panelB2, "pointerdown", 60, 200, 7);
-        now += 16;
-        pointer(window, "pointermove", 60, 224, 7);
-        frames.flush();
-        expect(Number(backdrop2.style.opacity)).toBeGreaterThanOrEqual(0.85);
-        now += 48;
-        pointer(window, "pointermove", 60, 340, 7);
-        frames.flush();
-        now += 16;
-        pointer(window, "pointerup", 60, 340, 7);
-
-        const dismissAnims = Array.from(anims.running);
-        for (const a of dismissAnims) a.seek(40);
-
-        now += 40;
-        pointer(panelB2, "pointerdown", 60, 340, 8);
-        const caughtOpacity = Number(backdrop2.style.opacity);
-        expect(caughtOpacity).toBeGreaterThan(0);
-        expect(caughtOpacity).toBeLessThan(0.95);
-        now += 32;
-        pointer(window, "pointermove", 60, 120, 8);
-        frames.flush();
-        const midOpacity = Number(backdrop2.style.opacity);
-        expect(midOpacity).toBeGreaterThan(caughtOpacity + 0.1);
-        now += 32;
-        pointer(window, "pointermove", 60, -40, 8);
-        frames.flush();
-        expect(Number(backdrop2.style.opacity)).toBeGreaterThanOrEqual(0.99);
-        now += 16;
-        pointer(window, "pointerup", 60, -40, 8);
-        for (const a of Array.from(anims.running)) a.finish();
-
-        setSheetB(false);
-        await Promise.resolve();
-        for (const a of Array.from(anims.running)) a.finish();
-        await Promise.resolve();
-        await Promise.resolve();
-        expect(document.querySelector("[data-dialog-backdrop]")).toBeNull();
-      } finally {
-        nowSpy.mockRestore();
-      }
-    } finally {
-      Element.prototype.animate = origAnimate;
     }
   });
 });

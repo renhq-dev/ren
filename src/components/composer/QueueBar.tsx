@@ -570,13 +570,11 @@ export function QueueBar(props: QueueBarProps) {
         initialFocus={ctrl.rowMenuFocus()}
         onClose={ctrl.closeRowMenu}
         class={styles.menu}
-        data-blinking={ctrl.rowMenuBlink.isBlinking() ? "true" : undefined}
         aria-label={t("composer.queue.actionsLabel")}
         listRef={ctrl.setRowMenuEl}
       >
         {(target) => {
-          const confirming = () =>
-            ctrl.removal.isArmed(target().id) || ctrl.rowMenuBlink.blinkingKey() === "remove";
+          const confirming = () => ctrl.removal.isArmed(target().id);
           return (
             <>
               <BaseButton
@@ -605,9 +603,6 @@ export function QueueBar(props: QueueBarProps) {
               <BaseButton
                 role="menuitem"
                 data-arm={target().id}
-                data-selected-blink={
-                  ctrl.rowMenuBlink.blinkingKey() === "remove" ? "true" : undefined
-                }
                 class={`${rows.row} ${confirming() ? rows.rowDanger : ""}`}
                 onKeyDown={(e) => {
                   blockRepeatedEnter(e);

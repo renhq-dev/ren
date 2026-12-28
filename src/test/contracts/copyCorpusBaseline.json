@@ -304,7 +304,7 @@
     },
     "src/components/timeline/StepsGroup.tsx": {
       "jsx:span:jsx-text": 1,
-      "literal": 2,
+      "literal": 1,
       "template": 1
     },
     "src/components/timeline/ThreadMessageCard.tsx": {
@@ -1133,12 +1133,6 @@
     },
     "src/lib/timeline/searchHighlight.ts": {
       "literal": 1
-    },
-    "src/lib/timeline/statusRow.ts": {
-      "literal": 1,
-      "prop:transform:literal": 2,
-      "prop:transform:template": 2,
-      "return:template": 1
     },
     "src/lib/timeline/stepsSummary.ts": {
       "literal": 8

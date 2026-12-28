@@ -20,17 +20,14 @@ import {
   resolveDialogExitMs,
   type DialogExitVariant,
 } from "../../lib/interaction/dialog";
-import { registerDialogBackdrop } from "../../lib/interaction/dialogBackdrop";
-import {
-  bindBottomSheetDrag,
-  type BottomSheetDragHandle,
-  type BottomSheetDragOptions,
-} from "../../lib/motion/gestures";
+import { bindBottomSheetDrag, type BottomSheetDragOptions } from "../../lib/motion/gestures";
+import { registerSheetThemeColor } from "../../lib/platform/themeColor";
 import { hasAnyHover, prefersReducedMotion } from "../../lib/platform/media";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import { cancelHoverGlidesWithin } from "../../lib/motion/hoverGlide";
 import { createOpenSession } from "../../lib/interaction/openSession";
 import {
+  dialogLayers,
   hasPopover,
   tabbableIn,
   wrapFocus,
@@ -41,16 +38,15 @@ import {
   canAnimate,
   createOverlayMotion,
   layeredSurfaceLayers,
-  opacityPose,
   WAAPI_SAFETY_EXIT_MS,
 } from "../../lib/interaction/overlayExit";
-import { createEnterPhase, createPresenceController } from "../../lib/motion/presence";
 import {
-  SPRING_OVERLAY_IN,
-  SPRING_OVERLAY_OUT,
-  SPRING_UI,
-  type SpringLayer,
-} from "../../lib/motion/spring";
+  createEnterPhase,
+  createPresence,
+  createPresenceController,
+  SHEET_EXIT_MS,
+} from "../../lib/motion/presence";
+import { SPRING_OVERLAY_IN, SPRING_OVERLAY_OUT, SPRING_UI } from "../../lib/motion/spring";
 import { dismissActiveTooltips } from "../../lib/interaction/tooltip";
 import styles from "./Overlay.module.css";
 import split from "./SplitDialog.module.css";
@@ -93,6 +89,61 @@ export interface DialogProps<T>
   ref?: ((el: HTMLDivElement) => void) | undefined;
 }
 
+export function DialogBackdrop() {
+  const top = createMemo(() => dialogLayers().at(-1));
+  const presence = createPresence(() => Boolean(top()), SHEET_EXIT_MS);
+  const sheet = createMemo<boolean>((prev) => top()?.backdrop?.sheet() ?? prev, false);
+  const instant = createMemo<boolean>((prev) => {
+    const layer = top();
+    return layer ? layer.backdrop?.motion() === "none" : prev;
+  }, false);
+  const entered = createEnterPhase({
+    ...presence,
+    immediate: () => instant() || prefersReducedMotion(),
+  });
+  const progress = createMemo<number>((prev) => {
+    if (!top()) return prev;
+    return dialogLayers().length === 1 ? (top()?.backdrop?.progress() ?? 1) : 1;
+  }, 1);
+  const dragging = () => Boolean(top()) && progress() > 0 && progress() < 1;
+  const theme = registerSheetThemeColor();
+  createEffect(() => theme.setProgress(presence.mounted() ? progress() : 0));
+  onCleanup(theme.dispose);
+  let pressed: ReturnType<typeof top>;
+  createRenderEffect(
+    on(top, () => {
+      pressed = undefined;
+    }),
+  );
+  return (
+    <Show when={presence.mounted()}>
+      <Portal>
+        <div
+          class={styles.scrim}
+          data-dialog-backdrop=""
+          data-sheet={sheet() ? "true" : undefined}
+          data-motion={instant() ? "none" : undefined}
+          data-state={entered() && progress() > 0 ? "open" : "closed"}
+          data-active={top() ? "true" : undefined}
+          data-swiping={dragging() ? "true" : undefined}
+          style={{ opacity: dragging() ? progress() : undefined }}
+          on:pointerdown={() => {
+            pressed = hasPopover() ? undefined : top();
+          }}
+          onPointerCancel={() => {
+            pressed = undefined;
+          }}
+          onClick={() => {
+            const owner = pressed;
+            pressed = undefined;
+            if (owner && owner === top() && !owner.host()?.inert) owner.onClose("dismiss");
+          }}
+        />
+      </Portal>
+    </Show>
+  );
+}
+
 export function Dialog<T>(props: DialogProps<T>) {
   const [local, rest] = splitProps(props, [
     "when",
@@ -128,9 +179,7 @@ export function Dialog<T>(props: DialogProps<T>) {
   const activeExit = createExitVariant(presence.exiting, exitVariant);
   const exitAttr = () => (activeExit() === "promote" ? "promote" : undefined);
   const [host, setHost] = createSignal<HTMLDivElement>();
-  const [scrim, setScrim] = createSignal<HTMLDivElement>();
   const [panel, setPanel] = createSignal<HTMLDivElement>();
-  let scrimPointerDown = false;
   let grabberEl: HTMLDivElement | undefined;
   let dialogGlassEl: HTMLSpanElement | undefined;
   let dialogRimEl: HTMLSpanElement | undefined;
@@ -140,7 +189,6 @@ export function Dialog<T>(props: DialogProps<T>) {
   const modalMotion = createOverlayMotion();
   let hasEntered = false;
   let flushRestore: (() => void) | undefined;
-  let sheetDragControl: BottomSheetDragHandle | null = null;
 
   const usesWaapiExit = () =>
     canAnimate(untrack(panel)) &&
@@ -180,7 +228,12 @@ export function Dialog<T>(props: DialogProps<T>) {
   });
 
   const canDismiss = () => local.canDismiss?.() ?? true;
+  const [progress, setProgress] = createSignal(1);
+  createRenderEffect(() => {
+    if (session.isOpen()) setProgress(1);
+  });
   const close = bindDialog({
+    backdrop: { sheet: () => local.sheet, motion: () => local.motion, progress },
     isOpen: session.isOpen,
     host,
     panel,
@@ -199,31 +252,12 @@ export function Dialog<T>(props: DialogProps<T>) {
       dismissal.cancel();
     },
   });
+  const stacked = createMemo<boolean>(
+    (prev) =>
+      session.isOpen() ? dialogLayers().findIndex((layer) => layer.host === host) > 0 : prev,
+    false,
+  );
   const dismissal = createDragDismissal(session.isOpen, () => close("dismiss"));
-  const backdrop = registerDialogBackdrop({
-    classes: {
-      scrim: styles.scrim ?? "",
-      backdrop: styles.backdrop ?? "",
-      backdropSheet: styles.backdropSheet ?? "",
-    },
-    sheet: () => local.sheet,
-    motion: () => local.motion,
-    onDismiss: () => close("dismiss"),
-    canDismissOnScrim: () => session.isOpen() && !untrack(host)?.inert,
-    onRevokeSheetScrim: () => sheetDragControl?.detachScrim() ?? null,
-    onLockstepExitRest: () => {
-      modalMotion.stop();
-      if (!untrack(session.isOpen)) {
-        presence.finishExit();
-        flushRestore?.();
-      }
-    },
-  });
-  onCleanup(backdrop.dispose);
-  createRenderEffect(() => {
-    backdrop.syncOpen(session.isOpen());
-  });
-  const isStacked = createMemo(() => backdrop.role() === "stacked");
   createEffect(
     on(
       dismissal.isActive,
@@ -283,47 +317,24 @@ export function Dialog<T>(props: DialogProps<T>) {
   });
 
   createEffect(() => {
-    backdrop.syncState({
-      isOpen: session.isOpen(),
-      mounted: mounted(),
-      visualOpen: state() === "open",
-      dismissing: dismissal.isActive(),
-      hasLeft: dismissal.hasLeft(),
-      sheet: local.sheet,
-      motion: local.motion,
-      exitMs: local.exitMs,
-      exitVariant: activeExit() ?? exitVariant(),
-    });
-  });
-
-  createEffect(() => {
     const sheetEl = panel();
     if (!mounted() || !local.sheet || !sheetEl) return;
     onCleanup(
       untrack(() =>
         bindBottomSheetDrag({
           sheetEl,
-          getScrimEl: () => (untrack(isStacked) ? untrack(scrim) : backdrop.baseScrimEl()),
-          animateScrimOnEnter: () =>
-            untrack(isStacked) ? true : backdrop.shouldAnimateScrimOnEnter(),
-          onScrimClaim: () => {
-            if (!untrack(isStacked)) backdrop.claimSheetScrim();
-          },
-          onControl: (control) => {
-            sheetDragControl = control;
-          },
           isOpen: () => state() === "open",
           canReopen: () => session.isOpen(),
           onDismiss: (durationMs) => {
             if (untrack(session.isOpen)) dismissal.start(durationMs);
           },
           onRest: (open) => {
-            backdrop.setSheetProgress(open ? 1 : 0);
+            setProgress(open ? 1 : 0);
             if (open || untrack(session.isOpen)) return;
             presence.finishExit();
             flushRestore?.();
           },
-          onScrimProgress: (progress) => backdrop.setSheetProgress(progress),
+          onScrimProgress: setProgress,
           canDismiss,
           requestDismiss: () => local.requestDismiss?.() ?? true,
           isDismissing: dismissal.isActive,
@@ -344,15 +355,13 @@ export function Dialog<T>(props: DialogProps<T>) {
     const isMounted = mounted();
     const open = state() === "open";
     const panelEl = panel();
-    const stacked = isStacked();
-    const scrimEl = stacked ? scrim() : undefined;
     const exitKind = activeExit();
     const promote = exitKind === "promote";
     modalMotion.sync({
       mounted: isMounted,
       open,
       panelEl,
-      ready: !local.sheet && (!stacked || Boolean(scrimEl)),
+      ready: !local.sheet,
       reduced: prefersReducedMotion() || local.exitMs === 0 || local.motion === "none",
       exiting: untrack(presence.exiting),
       hasEntered,
@@ -374,18 +383,14 @@ export function Dialog<T>(props: DialogProps<T>) {
           return { transform: `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})` };
         };
         if (isOpaqueModal()) {
-          const els: (HTMLElement | undefined)[] = scrimEl ? [scrimEl, el] : [el];
-          const layers: SpringLayer[] = scrimEl ? [{ el: scrimEl, pose: opacityPose }] : [];
-          layers.push({
-            el,
-            pose: ([p = 0]) => ({ ...panelPose([p]), opacity: p.toFixed(4) }),
-          });
-          return { els, layers };
+          return {
+            els: [el],
+            layers: [{ el, pose: ([p = 0]) => ({ ...panelPose([p]), opacity: p.toFixed(4) }) }],
+          };
         }
         return layeredSurfaceLayers({
           panelEl: el,
           panelPose,
-          scrimEl,
           opacityEls: isGlass()
             ? [dialogGlassEl, contentEl, hasAnyHover() ? dialogRimEl : undefined]
             : [railGlassEl, contentEl, windowRimEl],
@@ -443,31 +448,10 @@ export function Dialog<T>(props: DialogProps<T>) {
           data-state={state()}
           data-exit={exitAttr()}
           data-motion={local.motion}
-          data-stacked={isStacked() ? "true" : undefined}
+          data-stacked={stacked() ? "true" : undefined}
           data-dialog-host=""
           aria-hidden={!session.isOpen() ? "true" : undefined}
         >
-          <Show when={isStacked()}>
-            <div
-              ref={(el) => {
-                setScrim(el);
-                onCleanup(() => setScrim(undefined));
-              }}
-              class={styles.scrim}
-              data-state={state()}
-              data-exit={exitAttr()}
-              onPointerDown={() => {
-                scrimPointerDown = !hasPopover();
-              }}
-              onPointerCancel={() => {
-                scrimPointerDown = false;
-              }}
-              onClick={() => {
-                if (scrimPointerDown) close("dismiss");
-                scrimPointerDown = false;
-              }}
-            />
-          </Show>
           <div
             {...rest}
             onKeyDown={onKeyDown}

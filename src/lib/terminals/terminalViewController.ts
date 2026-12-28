@@ -329,7 +329,6 @@ export function createTerminalViewController<TSignIn>(
   };
 
   const pressMenuStop = (e: MouseEvent) => {
-    if (actions.menuBlink.isBlinking()) return;
     if (actions.menuStopConfirm.isArmed() && isKeyboardActivation(e)) {
       ignoreHeldKey("Enter");
     }

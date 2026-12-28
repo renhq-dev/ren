@@ -5,7 +5,6 @@ import { isCoarsePointer } from "../platform/media";
 import { PRIMARY_HOST_VALUE } from "../daemon/hostOptions";
 import { createArmConfirm } from "../interaction/confirm";
 import { ignoreHeldKey, isImeKeyEvent } from "../interaction/inputGuards";
-import { createMenuSelectionBlink } from "../interaction/menuBlink";
 import { canTakeFocus, firstFocusable, SHADOW_FOCUS_HOST } from "../interaction/overlay";
 import { resolveTabKey } from "../interaction/tabs";
 import type { TerminalLocation } from "./terminalLocations";
@@ -63,8 +62,6 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
   const [keepRailFocus, setKeepRailFocus] = createSignal(false);
   const [keyboardPick, setKeyboardPick] = createSignal<string | null>(null);
   const [contextMenu, setContextMenu] = createSignal<TerminalContextTarget | null>(null);
-  const menuBlink = createMenuSelectionBlink();
-  let contextMenuEl: HTMLDivElement | undefined;
   const [picker, setPicker] = createSignal<HTMLElement | null>(null);
   const [pickerHost, setPickerHost] = createSignal<string>(PRIMARY_HOST_VALUE);
   const [autofocusOrigin, setAutofocusOrigin] = createSignal<Element | null>(null);
@@ -72,12 +69,10 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
   const paneAutofocus = (terminalId: string) =>
     (!isCoarsePointer() || keyboardPick() === terminalId) && !keepRailFocus();
 
-  const menuTerminal = createMemo<TerminalInfo | null>((prev) => {
+  const menuTerminal = createMemo<TerminalInfo | null>(() => {
     const id = contextMenu()?.id;
     if (!id) return null;
-    const found = options.tabs().find((t) => t.id === id);
-    if (found) return found;
-    return menuBlink.isBlinking() && prev?.id === id ? prev : null;
+    return options.tabs().find((t) => t.id === id) ?? null;
   }, null);
 
   const findTerminalTextarea = (): HTMLTextAreaElement | null => {
@@ -111,7 +106,6 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
   };
 
   const closeContextMenu = () => {
-    menuBlink.clear();
     setContextMenu(null);
   };
 
@@ -121,12 +115,8 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
   const menuStopConfirm = createArmConfirm({
     targetKey: () => (store.isOpen() ? (menuTerminal()?.id ?? null) : null),
     onConfirm: (id) => {
-      menuBlink.trigger(
-        "stop",
-        () => void stop(id),
-        () => closeContextMenu(),
-        contextMenuEl,
-      );
+      void stop(id);
+      closeContextMenu();
     },
   });
 
@@ -227,7 +217,6 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
   const openContextMenu = (terminal: TerminalInfo, e: MouseEvent) => {
     if (!store.isTerminalOnline(terminal.id)) return;
     e.preventDefault();
-    menuBlink.clear();
     rowStopConfirm.disarm();
     const byKeyboard = e.clientX === 0 && e.clientY === 0;
     const row = e.currentTarget as HTMLElement;
@@ -359,10 +348,6 @@ export function createTerminalViewActions(options: TerminalViewActionsOptions) {
     exitTerminalFocus,
     contextMenu,
     closeContextMenu,
-    menuBlink,
-    setContextMenuEl: (el: HTMLDivElement | undefined) => {
-      contextMenuEl = el;
-    },
     menuTerminal,
     picker,
     setPicker,

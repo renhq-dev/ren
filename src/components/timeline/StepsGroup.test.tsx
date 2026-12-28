@@ -44,7 +44,6 @@ const read = (
   ),
   ...(times?.startTimestamp ? { startTimestamp: times.startTimestamp } : {}),
 });
-const thought = (key: string, text: string) => toTimelineItem({ type: "reasoning", text }, key);
 
 let host: HTMLDivElement;
 let dispose: (() => void) | null = null;
@@ -64,10 +63,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mountGroup(initial: TimelineItem[], initialOpen = false, initialActive = false) {
+function mountGroup(initial: TimelineItem[], initialOpen = false) {
   const [items, setItems] = createSignal<readonly TimelineItem[]>(initial);
   const [paused, setPaused] = createSignal(false);
-  const [active, setActive] = createSignal(initialActive);
   const groups = createStepsGroupOpenState();
   if (initialOpen) groups.toggle("g");
   dispose = render(
@@ -77,13 +75,12 @@ function mountGroup(initial: TimelineItem[], initialOpen = false, initialActive 
         cwd="/w"
         open={groups.isOpen("g")}
         paused={paused()}
-        active={active()}
         onToggle={() => groups.toggle("g")}
       />
     ),
     host,
   );
-  return { setItems, setPaused, setActive };
+  return { setItems, setPaused };
 }
 
 const groupHeader = () => host.querySelector<HTMLButtonElement>("[data-steps-group] button")!;
@@ -290,54 +287,6 @@ describe("StepsGroup", () => {
     ]);
   });
 
-  it("keeps shimmer on one clock across running header and rows", () => {
-    const clock = vi.spyOn(performance, "now").mockReturnValue(1_900);
-    const view = mountGroup(
-      [thought("t1", "**Checking**"), shell("s1", "pnpm test", "running", "")],
-      true,
-    );
-    expect(
-      groupHeader()
-        .querySelector<HTMLElement>("[data-shimmer]")
-        ?.style.getPropertyValue("--shimmer-delay"),
-    ).toBe("-300ms");
-    expect(rows()[1]?.style.getPropertyValue("--shimmer-delay")).toBe("-300ms");
-
-    view.setPaused(true);
-    expect(host.querySelector("[data-shimmer]")).toBeNull();
-
-    clock.mockReturnValue(5_600);
-    view.setPaused(false);
-    expect(
-      groupHeader()
-        .querySelector<HTMLElement>("[data-shimmer]")
-        ?.style.getPropertyValue("--shimmer-delay"),
-    ).toBe("-800ms");
-    expect(rows()[1]?.style.getPropertyValue("--shimmer-delay")).toBe("-800ms");
-  });
-
-  it("skips inline swap animation under reduced motion", () => {
-    const animate = vi.fn(() => ({ cancel() {}, addEventListener() {} }));
-    Object.defineProperty(Element.prototype, "animate", { configurable: true, value: animate });
-    stubMatchMedia((query) => query.includes("reduced-motion"));
-    try {
-      const advisor = (status: string) =>
-        toTimelineItem(
-          makeToolCall("a1", {
-            name: "advisor",
-            status,
-            detail: { type: "unknown", input: {}, output: null },
-          }),
-          "a1",
-        );
-      const view = mountGroup([advisor("running")], true);
-      view.setItems([advisor("completed")]);
-      expect(animate).not.toHaveBeenCalled();
-    } finally {
-      Reflect.deleteProperty(Element.prototype, "animate");
-    }
-  });
-
   it("keeps the same step button and current action when a result changes kind", () => {
     const edit: TimelineItem = {
       key: "call:edit",
@@ -524,8 +473,7 @@ describe("StepsGroup", () => {
     expect(must(stepRows[2], "stepRow 2").textContent).not.toContain("Should not override");
   });
 
-  it("paces active group header updates at 900ms, coalesces bursts, flushes immediately when active ends, and commits 1->2 immediately", () => {
-    vi.useFakeTimers();
+  it("updates the live group summary and running count on every change", () => {
     const edit = (key: string, filePath: string, unifiedDiff: string) =>
       toTimelineItem(
         makeToolCall(key, {
@@ -537,103 +485,38 @@ describe("StepsGroup", () => {
       );
     const diff = "@@ -1 +1,2 @@\n-old\n+new\n+more\n";
 
-    const view = mountGroup([shell("s1", "pnpm test", "running", "")], false, true);
-    vi.advanceTimersByTime(400);
+    const view = mountGroup([shell("s1", "pnpm test", "running", "")]);
     view.setItems([read("r1"), shell("s1", "pnpm test", "running", "")]);
     expect(groupHeader().textContent).toContain("Read App.tsx");
     expect(groupHeader().textContent).toContain(", 1 running");
 
-    vi.advanceTimersByTime(100);
     view.setItems([
       read("r1"),
       edit("e1", "/w/src/a.ts", diff),
       shell("s1", "pnpm test", "running", ""),
     ]);
-    vi.advanceTimersByTime(200);
     view.setItems([
       read("r1"),
       edit("e1", "/w/src/a.ts", diff),
       edit("e2", "/w/src/b.ts", diff),
       shell("s1", "pnpm test", "running", ""),
     ]);
-    expect(groupHeader().textContent).toContain("Read App.tsx");
-
-    vi.advanceTimersByTime(599);
-    expect(groupHeader().textContent).toContain("Read App.tsx");
-    vi.advanceTimersByTime(1);
     expect(groupHeader().textContent).toContain("Edited 2 files");
     expect(groupHeader().textContent).toContain("+4");
     expect(groupHeader().textContent).toContain("−2");
     expect(groupHeader().textContent).toContain(", 1 running");
 
-    vi.advanceTimersByTime(100);
     view.setItems([
       read("r1"),
       edit("e1", "/w/src/a.ts", diff),
       edit("e2", "/w/src/b.ts", diff),
       shell("s1", "pnpm test", "completed", "ok", 0),
     ]);
-    expect(groupHeader().textContent).toContain(", 1 running");
-
-    view.setActive(false);
     expect(groupHeader().textContent).not.toContain("running");
     expect(groupHeader().textContent).toContain("Edited 2 files");
     expect(groupHeader().textContent).toContain(", ran tests");
     const suffix = groupHeader().querySelector<HTMLElement>('[data-tooltip="ran tests"]');
     expect(suffix?.textContent).toBe(", ran tests");
-  });
-
-  it("animates committed group header swaps via SwapContent without duplicating shimmer or tooltips on exiting copy and skips under reduced motion", () => {
-    const animate = vi.fn(() => {
-      const listeners = new Map<string, Array<() => void>>();
-      return {
-        currentTime: 0,
-        onfinish: null as (() => void) | null,
-        cancel() {
-          for (const fn of listeners.get("cancel") ?? []) fn();
-        },
-        finish() {
-          this.onfinish?.();
-          for (const fn of listeners.get("finish") ?? []) fn();
-        },
-        addEventListener(type: string, fn: () => void) {
-          listeners.set(type, [...(listeners.get(type) ?? []), fn]);
-        },
-      };
-    });
-    Object.defineProperty(Element.prototype, "animate", { configurable: true, value: animate });
-    let width = 120;
-    const rectSpy = vi
-      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
-      .mockImplementation(() => ({ width }) as DOMRect);
-    try {
-      const view = mountGroup([read("r1"), shell("s1", "pnpm test", "running", "")]);
-      expect(animate).not.toHaveBeenCalled();
-
-      width = 210;
-      view.setItems([read("r1"), shell("s1", "pnpm test", "completed", "ok", 0)]);
-      expect(animate).toHaveBeenCalled();
-      const exiting = groupHeader().querySelector<HTMLElement>("[aria-hidden='true']");
-      expect(exiting).not.toBeNull();
-      expect(exiting!.textContent).toContain("Read App.tsx");
-      expect(exiting!.textContent).toContain("1 running");
-      expect(exiting!.querySelector("[data-shimmer]")).toBeNull();
-      expect(exiting!.querySelector("[data-tooltip]")).toBeNull();
-      expect(groupHeader().querySelector("[data-shimmer]")).toBeNull();
-
-      animate.mockClear();
-      dispose?.();
-      dispose = null;
-      host.innerHTML = "";
-      stubMatchMedia((query) => query.includes("reduced-motion"));
-      const reduced = mountGroup([read("r1"), shell("s1", "pnpm test", "running", "")]);
-      width = 220;
-      reduced.setItems([read("r1"), shell("s1", "pnpm test", "completed", "ok", 0)]);
-      expect(animate).not.toHaveBeenCalled();
-    } finally {
-      rectSpy.mockRestore();
-      Reflect.deleteProperty(Element.prototype, "animate");
-    }
   });
 
   it("preserves expanded state while updating step group and row labels on live locale switch", async () => {
@@ -724,87 +607,44 @@ describe("StepsGroup", () => {
     );
   });
 
-  it("renders settled historical steps without SwapLabel morphs while keeping morphs on live steps and active PR watches", () => {
-    const animatedEls: Element[] = [];
-    const animate = vi.fn(function (this: Element) {
-      animatedEls.push(this);
-      return {
-        cancel() {},
-        finish() {},
-        addEventListener() {},
-        removeEventListener() {},
-      };
-    });
-    Object.defineProperty(Element.prototype, "animate", { configurable: true, value: animate });
-    try {
-      const view = mountGroup(
-        [
-          shell("settled", "git status", "completed", "clean", 0),
-          shell("live", "pnpm test", "running", ""),
-        ],
-        true,
-      );
-      const settledBtn = host.querySelector<HTMLButtonElement>(
-        'button[data-step-key="call:settled"]',
-      )!;
-      const liveBtn = host.querySelector<HTMLButtonElement>('button[data-step-key="call:live"]')!;
-      expect(liveBtn.textContent).toContain("Running");
-      expect(animatedEls).toEqual([]);
-
-      view.setItems([
-        shell("settled", "git status", "completed", "clean", 0),
-        shell("live", "pnpm test", "completed", "ok", 0),
-      ]);
-      expect(liveBtn.textContent).toContain("Ran");
-      expect(animatedEls.some((el) => liveBtn.contains(el))).toBe(true);
-      expect(animatedEls.some((el) => settledBtn.contains(el))).toBe(false);
-
-      dispose?.();
-      dispose = null;
-      host.innerHTML = "";
-      animatedEls.length = 0;
-
-      const watchStep = toTimelineItem(
-        makeToolCall("w1", {
-          name: "mcp__ren__watch_pull_request",
-          status: "completed",
-          detail: {
-            type: "unknown",
-            input: { pr: "https://github.com/o/r/pull/7" },
-            output: { watchId: "watch-1", state: "active" },
-          },
-        }),
-        "w1",
-      );
-      const [ended, setEnded] = createSignal(false);
-      dispose = render(
-        () => (
-          <StepsGroup
-            items={[watchStep]}
-            cwd="/w"
-            prWatches={() => ({
-              status: ended() ? "ended" : "active",
-              endReason: ended() ? "merged" : null,
-              endDetail: null,
-              prs: ["https://github.com/o/r/pull/7"],
-              wakeOn: [],
-              workflow: null,
-              ignore: [],
-              afterMerge: null,
-            })}
-            onToggle={() => {}}
-          />
-        ),
-        host,
-      );
-      const watchBtn = host.querySelector<HTMLButtonElement>('button[data-step-key="call:w1"]')!;
-      expect(watchBtn.textContent).toContain("Watching");
-      setEnded(true);
-      expect(watchBtn.textContent).toContain("Watched");
-      expect(animatedEls.some((el) => watchBtn.contains(el))).toBe(true);
-    } finally {
-      Reflect.deleteProperty(Element.prototype, "animate");
-    }
+  it("updates an active PR watch label in place when the watch ends", () => {
+    const watchStep = toTimelineItem(
+      makeToolCall("w1", {
+        name: "mcp__ren__watch_pull_request",
+        status: "completed",
+        detail: {
+          type: "unknown",
+          input: { pr: "https://github.com/o/r/pull/7" },
+          output: { watchId: "watch-1", state: "active" },
+        },
+      }),
+      "w1",
+    );
+    const [ended, setEnded] = createSignal(false);
+    dispose = render(
+      () => (
+        <StepsGroup
+          items={[watchStep]}
+          cwd="/w"
+          prWatches={() => ({
+            status: ended() ? "ended" : "active",
+            endReason: ended() ? "merged" : null,
+            endDetail: null,
+            prs: ["https://github.com/o/r/pull/7"],
+            wakeOn: [],
+            workflow: null,
+            ignore: [],
+            afterMerge: null,
+          })}
+          onToggle={() => {}}
+        />
+      ),
+      host,
+    );
+    const watchBtn = host.querySelector<HTMLButtonElement>('button[data-step-key="call:w1"]')!;
+    expect(watchBtn.textContent).toContain("Watching");
+    setEnded(true);
+    expect(watchBtn.textContent).toContain("Watched");
   });
 
   it("evaluates ToolDetail sections getter once per mount and once per update", () => {

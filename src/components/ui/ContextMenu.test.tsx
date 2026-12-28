@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import { actionFailure, clearActionFailures } from "../../lib/actionFailure";
 import { bindContextMenus } from "../../lib/interaction/contextMenu";
-import { MENU_SELECTION_BLINK_MS } from "../../lib/interaction/menuBlink";
 import * as clipboard from "../../lib/platform/clipboard";
 import { ContextMenuHost, provideContextMenu } from "./ContextMenu";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -316,8 +315,8 @@ describe("Native macOS context menu inside shadow DOM", () => {
   });
 });
 
-describe("ContextMenu instant open and selection blink", () => {
-  it("opens with instantOpen, blinks on immediate action while executing right away, and skips blink under reduced motion or surface-opening actions", () => {
+describe("ContextMenu instant open and dismissal", () => {
+  it("opens with instantOpen, closes on selection and runs the chosen action once", () => {
     vi.useFakeTimers();
     stubMatchMedia();
     try {
@@ -352,12 +351,9 @@ describe("ContextMenu instant open and selection blink", () => {
       );
       copyItem.click();
       expect(copyRun).toHaveBeenCalledTimes(1);
-      expect(menuEl.dataset.blinking).toBe("true");
-      expect(copyItem.dataset.selectedBlink).toBe("true");
       copyItem.click();
       expect(copyRun).toHaveBeenCalledTimes(1);
 
-      vi.advanceTimersByTime(MENU_SELECTION_BLINK_MS);
       expect(menuEl.dataset.state).toBe("closed");
 
       vi.advanceTimersByTime(250);
@@ -375,9 +371,7 @@ describe("ContextMenu instant open and selection blink", () => {
       );
       rewindItem.click();
       expect(rewindRun).toHaveBeenCalledTimes(1);
-      expect(
-        document.querySelector<HTMLElement>("[data-context-menu]")?.dataset.blinking,
-      ).toBeUndefined();
+      expect(document.querySelector('[data-context-menu][data-state="open"]')).toBeNull();
 
       vi.advanceTimersByTime(250);
       stubMatchMedia((query) => query === "(prefers-reduced-motion: reduce)");
@@ -389,14 +383,12 @@ describe("ContextMenu instant open and selection blink", () => {
           clientY: 10,
         }),
       );
-      const reducedMenu = document.querySelector<HTMLElement>("[data-context-menu]")!;
       const reducedCopy = must(
         document.querySelectorAll<HTMLElement>('[role="menuitem"]')[0],
         "reducedCopy",
       );
       reducedCopy.click();
       expect(copyRun).toHaveBeenCalledTimes(2);
-      expect(reducedMenu.dataset.blinking).toBeUndefined();
       expect(document.querySelector("[data-context-menu]")).toBeNull();
     } finally {
       vi.useRealTimers();

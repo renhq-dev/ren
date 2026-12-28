@@ -1,4 +1,4 @@
-import { onCleanup, untrack } from "solid-js";
+import { createSignal, onCleanup, untrack } from "solid-js";
 import { isImeKeyEvent } from "./inputGuards";
 import { isEditableTarget } from "../platform/viewport";
 
@@ -13,7 +13,14 @@ interface PopoverLayer {
   onClose: (reason: OverlayCloseReason, pressed?: Element) => void;
 }
 
+export interface BackdropOptions {
+  sheet: () => boolean;
+  motion: () => "none" | undefined;
+  progress: () => number;
+}
+
 interface ModalLayer {
+  backdrop?: BackdropOptions | undefined;
   modal: true;
   host?: (() => HTMLElement | undefined) | undefined;
   panel?: (() => HTMLElement | undefined) | undefined;
@@ -194,6 +201,7 @@ export function createOverlayRegistry(
   getRoot: () => OverlayRoot | null = () => null,
 ) {
   const layers: OverlayLayer[] = [];
+  const [dialogs, setDialogs] = createSignal<PortaledLayer[]>([]);
   const modalsClosed = new Set<() => void>();
   let hiddenRoot: OverlayRoot | null = null;
   let inertRoot: OverlayRoot | null = null;
@@ -227,6 +235,7 @@ export function createOverlayRegistry(
 
   const syncInert = () => {
     const portaled = layers.filter(isPortaled);
+    setDialogs(portaled.filter((layer) => layer.backdrop));
     syncRoot(portaled);
     const top = portaled.at(-1);
     for (const layer of portaled) {
@@ -327,6 +336,7 @@ export function createOverlayRegistry(
         if (entry.modal) for (const listener of modalsClosed) listener();
       };
     },
+    dialogs,
     hasModal,
     hasOpen: () => layers.length > 0,
     hasPopover: () => layers.at(-1)?.modal === false,
@@ -374,6 +384,7 @@ export function escapeStepsBack(reason: OverlayCloseReason, step: (() => boolean
   return reason === "escape" && step?.() === true;
 }
 
+export const dialogLayers = registry.dialogs;
 export const isModalOpen = registry.hasModal;
 export const isOverlayOpen = registry.hasOpen;
 export const hasPopover = registry.hasPopover;

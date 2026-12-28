@@ -13,7 +13,6 @@ import FolderOpen from "lucide-solid/icons/folder-open";
 import { createCopyFeedback } from "../../lib/copyFeedback";
 import { t } from "../../lib/i18n/runtime";
 import { isImeKeyEvent, isKeyboardActivation } from "../../lib/interaction/inputGuards";
-import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
 import { MENU_ITEM_FIRST } from "../../lib/interaction/menuKeys";
 import { placeClippedMenu, type Place } from "../../lib/interaction/placement";
 import { MENU_ITEMS } from "../../lib/interaction/rovingFocus";
@@ -78,7 +77,6 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
   const file = createMemo(() => props.file);
   const onError = createMemo(() => props.onError);
   const feedback = createCopyFeedback();
-  const blink = createMenuSelectionBlink();
   let triggerEl: HTMLButtonElement | undefined;
   let menuEl: HTMLDivElement | undefined;
   let disposed = false;
@@ -87,25 +85,18 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
   });
 
   const closeMenu = () => {
-    blink.clear();
     setOpen(false);
   };
 
   const triggerOpenPath = (reveal: boolean) => {
     const target = file();
     const reportError = onError();
-    blink.trigger(
-      reveal ? "reveal" : "open",
-      () => {
-        reportError(null);
-        void openLocalPath(target, reveal).catch((err) => {
-          if (disposed || untrack(file).path !== target.path) return;
-          reportError(err instanceof Error ? err.message : t("ui.fileActions.openFailed"));
-        });
-      },
-      closeMenu,
-      menuEl,
-    );
+    reportError(null);
+    void openLocalPath(target, reveal).catch((err) => {
+      if (disposed || untrack(file).path !== target.path) return;
+      reportError(err instanceof Error ? err.message : t("ui.fileActions.openFailed"));
+    });
+    closeMenu();
   };
 
   const focusMenuEdge = (edge: "first" | "last") => {
@@ -121,7 +112,6 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
     const edge = e.key === "ArrowUp" ? "last" : "first";
     if (!open()) {
       feedback.reset();
-      blink.clear();
       setOpenedByKeyboard(true);
       setOpenEdge(edge);
       setOpen(true);
@@ -147,13 +137,6 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
         aria-controls={open() ? popoverId : undefined}
         onClick={(e) => {
           feedback.reset();
-          if (blink.isBlinking()) {
-            blink.clear();
-            setOpenedByKeyboard(isKeyboardActivation(e));
-            setOpenEdge("first");
-            setOpen(true);
-            return;
-          }
           setOpen((current) => {
             const next = !current;
             if (next) {
@@ -178,7 +161,6 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
         initialFocus={initialFocus()}
         onClose={closeMenu}
         class={styles.menu}
-        data-blinking={blink.isBlinking() ? "true" : undefined}
         aria-label={t("ui.fileActions.menuLabel")}
         listRef={(el) => {
           menuEl = el;
@@ -207,7 +189,6 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
             <button
               type="button"
               role="menuitem"
-              data-selected-blink={blink.blinkingKey() === "reveal" ? "true" : undefined}
               class={rows.row}
               onClick={() => triggerOpenPath(true)}
             >
@@ -225,7 +206,6 @@ export function FileActionsMenu(props: FileActionsMenuProps) {
               <button
                 type="button"
                 role="menuitem"
-                data-selected-blink={blink.blinkingKey() === "open" ? "true" : undefined}
                 class={rows.row}
                 onClick={() => triggerOpenPath(false)}
               >

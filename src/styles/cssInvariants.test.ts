@@ -50,11 +50,6 @@ const MOBILE_BREAKPOINT = readExportedNumberConstant(
   "src/lib/platform/media.ts",
   "MOBILE_BREAKPOINT",
 );
-const SHIMMER_PERIOD_MS = readExportedNumberConstant(
-  "src/lib/timeline/statusRow.ts",
-  "SHIMMER_PERIOD_MS",
-);
-
 const OVERLAY_LAYERS: Readonly<Record<string, readonly string[]>> = {
   "src/components/ui/Overlay.module.css": [
     ".popover",
@@ -1274,17 +1269,12 @@ describe("CSS browser, minifier, and perf invariants", () => {
     ).toEqual(["src/components/ui/DisclosureChevron.module.css"]);
   });
 
-  it("keeps shimmer keyframe travel and JS period aligned with tokens.css", () => {
+  it("keeps shimmer keyframe travel aligned with tokens.css", () => {
     const repeatPx = Number.parseFloat(decl(TOKENS, ":root", "--shimmer-repeat") ?? "");
-    const loaderMs = Number.parseFloat(decl(TOKENS, ":root", "--dur-loader") ?? "");
     expect(
       repeatPx,
       "Define a positive --shimmer-repeat length on :root in src/styles/tokens.css",
     ).toBeGreaterThan(0);
-    expect(
-      SHIMMER_PERIOD_MS,
-      "Keep SHIMMER_PERIOD_MS in src/lib/timeline/statusRow.ts equal to --dur-loader in src/styles/tokens.css",
-    ).toBe(loaderMs);
     const shimmerTo = (name: string) =>
       RULES.find(
         (r) =>

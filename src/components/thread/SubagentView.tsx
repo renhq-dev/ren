@@ -19,7 +19,6 @@ import { t } from "../../lib/i18n/runtime";
 import type { TimelineItem } from "../../lib/timeline/timeline";
 import { createDelayedPending } from "../../lib/pending";
 import { stepsGroupOpen } from "../../lib/timeline/stepsGroupOpen";
-import { createWorkingStatusHold } from "../../lib/timeline/statusRow";
 import {
   createTurnFooterHold,
   sameTurnFooterState,
@@ -76,19 +75,12 @@ function Transcript(props: TranscriptProps) {
   const blocks = createMemo<TimelineBlock[]>((prev) => groupSubagentBlocks(prev, items()), []);
   const showWorking = () =>
     loaded() && props.subagent.status === "running" && streamingKey() === null;
-  const rawWorkingStatus = createMemo(
+  const workingStatus = createMemo(
     () => (showWorking() ? deriveWorkingStatus(items()) : null),
     undefined,
     { equals: sameNullableWorkingStatus },
   );
-  const heldWorkingStatus = createWorkingStatusHold({
-    status: rawWorkingStatus,
-    resetKey: () => props.subagent.id,
-  });
-  const workingLabel = () => {
-    const held = heldWorkingStatus();
-    return held ? formatWorkingStatus(held) : formatWorkingStatus({ kind: "working" });
-  };
+  const workingLabel = () => formatWorkingStatus(workingStatus() ?? { kind: "working" });
   const footerHold = createTurnFooterHold();
   const turnFooter = createMemo(
     () =>
@@ -202,7 +194,6 @@ function Transcript(props: TranscriptProps) {
         <Keyed each={blocks()} by={(block) => block.key}>
           {(block, index) => {
             const isLast = createMemo(() => index() === blocks().length - 1);
-            const activeSteps = createMemo(() => props.subagent.status === "running" && isLast());
             const steps = () => {
               const b = block();
               return b.kind === "steps" ? b : null;
@@ -240,7 +231,6 @@ function Transcript(props: TranscriptProps) {
                       cwd={props.cwd}
                       threadNames={threadNames()}
                       open={stepsGroupOpen.isOpen(groupKey(b().key))}
-                      active={activeSteps()}
                       onToggle={() => {
                         const key = groupKey(b().key);
                         anchor.holdToggle(() => stepsGroupOpen.toggle(key), {

@@ -56,18 +56,6 @@
   max-width: 100%;
 }
 
-.groupHeaderOut {
-  position: absolute;
-  inset-inline-start: 0;
-  top: 0;
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-  max-width: 100%;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
 .groupLabel {
   display: block;
   min-width: 0;
@@ -292,14 +280,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.swapOut {
-  position: absolute;
-  inset-inline-start: 0;
-  top: 0;
-  white-space: nowrap;
-  pointer-events: none;
 }
 
 .arriving {
@@ -528,4 +508,11 @@
   aspect-ratio: 16 / 10;
   min-height: 0;
   max-height: 200px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .groupHeaderBody,
+  .swapText[data-swap] {
+    animation: global(ren-fade-in) var(--dur-press) var(--ease-out);
+  }
 }

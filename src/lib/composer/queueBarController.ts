@@ -17,7 +17,6 @@ import {
   pickNeighbor,
 } from "../interaction/focusHandoff";
 import { ignoreHeldKey, isImeKeyEvent, isKeyboardActivation } from "../interaction/inputGuards";
-import { createMenuSelectionBlink } from "../interaction/menuBlink";
 import { MENU_ITEM_FIRST } from "../interaction/menuKeys";
 import { attachScrollFade, SCROLL_FADE_SM } from "../motion/scrollFade";
 import { prefersReducedMotion } from "../platform/media";
@@ -132,8 +131,6 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
   const deck = createMemo(() => resolveQueueDeck(options.queue().items(), expanded()));
   const mounted = createMemo(() => options.queue().items().length > 0 || hasGhosts());
 
-  const rowMenuBlink = createMenuSelectionBlink();
-
   const handOffQueueFocus = (targetId: string | null, actionKind: string | null) => {
     const scopeEl = zoneEl;
     const origin = prevScope;
@@ -175,7 +172,6 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
     actionKind: string | null;
     prevIds: string[];
   } | null = null;
-  let deferredMenuHandoff: { targetId: string | null; actionKind: string | null } | null = null;
 
   const onPendingFocusMove = (e: FocusEvent) => {
     if (!pendingFocusAction) return;
@@ -219,8 +215,6 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
         hadVisibleItems = nextItems.length > 0;
         prevExpanded = false;
         clearPendingFocusAction();
-        deferredMenuHandoff = null;
-        rowMenuBlink.clear();
         setRowMenu(null);
         queue.intents.clear();
         deckMotion.reset();
@@ -285,11 +279,7 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
           : (saved?.actionKind ??
             activeEl?.closest<HTMLElement>("[data-queue-action]")?.dataset.queueAction ??
             null);
-        if (rowMenuBlink.isBlinking() && rowMenu()?.id === lostId) {
-          deferredMenuHandoff = { targetId, actionKind };
-        } else {
-          handOffQueueFocus(targetId, actionKind);
-        }
+        handOffQueueFocus(targetId, actionKind);
       }
       const reduced = prefersReducedMotion();
       const canAnimate = !reduced && (hadVisibleItems || animateIn);
@@ -370,7 +360,6 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
   onCleanup(() => {
     prevScope = Symbol();
     clearPendingFocusAction();
-    deferredMenuHandoff = null;
     deckMotion.reset();
     setLockedHeight(null);
   });
@@ -418,23 +407,16 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
     expandDeck(false);
   };
 
-  const closeRowMenu = () => {
-    const deferred = deferredMenuHandoff;
-    deferredMenuHandoff = null;
-    rowMenuBlink.clear();
-    setRowMenu(null);
-    if (deferred) handOffQueueFocus(deferred.targetId, deferred.actionKind);
-  };
+  const closeRowMenu = () => setRowMenu(null);
 
-  const rowMenuItem = createMemo<RenAgentQueueItem | null>((prev) => {
+  const rowMenuItem = createMemo<RenAgentQueueItem | null>(() => {
     const id = rowMenu()?.id;
     if (!id) return null;
     const found = options
       .queue()
       .items()
       .find((entry) => entry.id === id);
-    if (found && canRoundTripEdit(found) && !busy(found)) return found;
-    return rowMenuBlink.isBlinking() && prev?.id === id ? prev : null;
+    return found && canRoundTripEdit(found) && !busy(found) ? found : null;
   }, null);
   const rowMenuFocus = createMemo(() => (rowMenu()?.byKeyboard ? MENU_ITEM_FIRST : undefined));
   const rowMenuMotion = createMemo<"none" | undefined>((prev) => {
@@ -481,19 +463,14 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
       },
       byKeyboard,
     };
-    if (rowMenuBlink.isBlinking()) {
-      rowMenuBlink.clear();
-      setRowMenu(next);
-      return;
-    }
     setRowMenu((cur) => (cur?.id === itemId ? null : next));
   };
 
   const pressMenuRemove = (id: string, e: MouseEvent) => {
-    if (rowMenuBlink.isBlinking()) return;
     if (removal.isArmed(id)) {
       if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
-      rowMenuBlink.trigger("remove", () => removal.press(id), closeRowMenu, rowMenuEl);
+      removal.press(id);
+      closeRowMenu();
       return;
     }
     removal.press(id);
@@ -525,7 +502,6 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
     mounted,
     removal,
     rowMenu,
-    rowMenuBlink,
     rowMenuItem,
     rowMenuFocus,
     rowMenuMotion,

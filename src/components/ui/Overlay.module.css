@@ -105,10 +105,6 @@
     transition: transform var(--dur-popover) var(--ease-out);
   }
 
-  .popover[data-blinking="true"] {
-    pointer-events: none;
-  }
-
   .popover[data-instant-open] {
     transform: none;
   }
@@ -140,8 +136,6 @@
   }
 
   .host {
-    --scrim-enter: var(--dur-popover) var(--ease-out);
-    --scrim-exit: var(--dur-popover) var(--ease-exit);
     position: fixed;
     top: var(--vv-top, 0px);
     left: 0;
@@ -155,7 +149,11 @@
     pointer-events: none;
   }
 
-  .host[inert][data-state="open"] {
+  .host[inert] {
+    z-index: calc(var(--z-dialog) - 3);
+  }
+
+  .host[aria-hidden="true"] {
     z-index: calc(var(--z-dialog) - 1);
   }
 
@@ -163,73 +161,37 @@
     z-index: calc(var(--z-dialog) + 1);
   }
 
-  .host:not([data-stacked="true"])[aria-hidden="true"] {
-    z-index: calc(var(--z-dialog) - 1);
-  }
-
   .hostSheet {
-    --scrim-enter: var(--dur-drawer) var(--ease-drawer);
-    --scrim-exit: var(--dur-drawer) var(--ease-drawer);
     align-items: flex-end;
     padding: 0;
   }
 
-  .host[data-exit="promote"] {
-    --scrim-exit: 200ms var(--ease-exit);
-  }
-
   .scrim {
-    position: absolute;
+    position: fixed;
     inset: 0;
+    z-index: calc(var(--z-dialog) - 2);
     background: var(--bg-scrim);
     opacity: 0;
     pointer-events: none;
-    will-change: opacity;
-    transition: opacity var(--scrim-exit);
+    transition: opacity var(--dur-popover) var(--ease-exit);
   }
 
   .scrim[data-state="open"] {
     opacity: 1;
-    pointer-events: auto;
-    -webkit-app-region: no-drag;
-    app-region: no-drag;
-    transition: opacity var(--scrim-enter);
+    transition-timing-function: var(--ease-out);
   }
 
-  .backdrop {
-    --scrim-enter: var(--dur-popover) var(--ease-out);
-    --scrim-exit: var(--dur-popover) var(--ease-exit);
-    position: fixed;
-    inset: 0;
-    z-index: calc(var(--z-dialog) - 2);
+  .scrim[data-sheet="true"] {
+    transition: opacity var(--dur-drawer) var(--ease-drawer);
   }
 
-  .backdropSheet {
-    --scrim-enter: var(--dur-drawer) var(--ease-drawer);
-    --scrim-exit: var(--dur-drawer) var(--ease-drawer);
-  }
-
-  .backdrop[data-active="true"] {
+  .scrim[data-active="true"] {
     pointer-events: auto;
     -webkit-app-region: no-drag;
     app-region: no-drag;
   }
 
-  .scrim.backdrop[data-passive="true"] {
-    pointer-events: none;
-  }
-
-  .backdrop[data-exit="promote"] {
-    --scrim-exit: 200ms var(--ease-exit);
-  }
-
-  .backdrop[data-motion="none"] {
-    --scrim-enter: 0ms;
-    --scrim-exit: 0ms;
-    transition: none;
-  }
-
-  .host:not([inert]):not([aria-hidden="true"]) > :is(.scrim, .panel) {
+  .host:not([inert]):not([aria-hidden="true"]) > .panel {
     pointer-events: auto;
   }
 
@@ -594,15 +556,12 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .backdrop:not(.backdropSheet) {
-      --scrim-enter: 0ms;
-      --scrim-exit: 0ms;
+    .scrim {
+      transition: none;
     }
 
-    .hostSheet,
-    .backdropSheet {
-      --scrim-enter: var(--dur-press) var(--ease-out);
-      --scrim-exit: var(--dur-press) var(--ease-out);
+    .scrim[data-sheet="true"] {
+      transition: opacity var(--dur-press) var(--ease-out);
     }
 
     .popover,
@@ -628,12 +587,6 @@
       transform: none !important;
     }
 
-    .host[data-exit="promote"],
-    .backdrop[data-exit="promote"] {
-      --scrim-exit: 0ms;
-    }
-
-    .scrim[data-exit="promote"],
     .modal[data-exit="promote"],
     .panelLayered[data-exit="promote"],
     .sheet[data-exit="promote"],
@@ -647,11 +600,6 @@
     }
   }
 
-  .host[data-motion="none"] {
-    --scrim-enter: 0ms;
-    --scrim-exit: 0ms;
-  }
-
   .popover[data-motion="none"],
   .popover[data-motion="none"][data-state="open"],
   .modal[data-motion="none"],
@@ -662,7 +610,7 @@
     transition: none;
   }
 
-  .host[data-motion="none"] > .scrim,
+  .scrim[data-motion="none"],
   .popover[data-motion="none"] > .popoverGlass,
   .popover[data-motion="none"] > .popoverBody,
   .popover[data-motion="none"] > .popoverRim,
@@ -683,7 +631,6 @@
   .popoverGlass[data-gliding="true"],
   .popoverBody[data-gliding="true"],
   .popoverRim[data-gliding="true"],
-  .scrim[data-gliding="true"],
   .modal[data-gliding="true"],
   .panelLayered[data-gliding="true"],
   .dialogGlass[data-gliding="true"],

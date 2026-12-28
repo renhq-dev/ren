@@ -738,11 +738,9 @@ export default function TerminalView(props: TerminalViewProps) {
         byKeyboard={Boolean(ctrl.actions.contextMenu()?.byKeyboard)}
         onClose={() => ctrl.actions.closeContextMenu()}
         class={styles.tabActions}
-        data-blinking={ctrl.actions.menuBlink.isBlinking() ? "true" : undefined}
         aria-label={t("terminals.actions.menuAria")}
         reveal
         listRef={(el) => {
-          ctrl.actions.setContextMenuEl(el);
           const frame = requestAnimationFrame(() => {
             const target = el.querySelector<HTMLElement>(FIRST_MENU_ITEM);
             target?.focus({ preventScroll: true });
@@ -756,10 +754,7 @@ export default function TerminalView(props: TerminalViewProps) {
         {(terminal) => {
           const online = () => store.isTerminalOnline(terminal().id);
           const stopping = () => store.isStopping(terminal().id);
-          const confirming = () =>
-            ctrl.actions.menuStopConfirm.isArmed() ||
-            ctrl.actions.menuBlink.blinkingKey() === "stop" ||
-            stopping();
+          const confirming = () => ctrl.actions.menuStopConfirm.isArmed() || stopping();
           return (
             <>
               <BaseButton
@@ -782,9 +777,6 @@ export default function TerminalView(props: TerminalViewProps) {
               <BaseButton
                 role="menuitem"
                 data-arm={terminal().id}
-                data-selected-blink={
-                  ctrl.actions.menuBlink.blinkingKey() === "stop" ? "true" : undefined
-                }
                 class={`${rows.row} ${confirming() ? rows.rowDanger : ""}`}
                 disabled={!online() || stopping()}
                 onKeyDown={(e) => {

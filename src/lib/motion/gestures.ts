@@ -1,11 +1,6 @@
 import { clampUnit } from "../math";
 import { prefersReducedMotion } from "../platform/media";
-import {
-  bindAxisDrag,
-  type AxisDrag,
-  type AxisDragSurface,
-  type BottomSheetDragHandle,
-} from "./axisDrag";
+import { bindAxisDrag, type AxisDrag, type AxisDragSurface } from "./axisDrag";
 import {
   hasActiveSelection,
   invertRubberband,
@@ -20,21 +15,16 @@ import {
   visibleExtent,
 } from "./gestureMath";
 
-export type { BottomSheetDragHandle };
-
 export const DRAWER_OVERSHOOT_LIMIT_PX = 90;
 export const SHEET_OVERSHOOT_LIMIT_PX = 120;
 export const NOTICE_OVERSHOOT_LIMIT_PX = 48;
 
 const DRAWER_OPEN_RATIO = 0.3;
 
-export interface BottomSheetDragOptions
-  extends Pick<AxisDragSurface, "onScrimClaim">, Pick<AxisDrag, "onCatch"> {
+export interface BottomSheetDragOptions extends Pick<AxisDrag, "onCatch"> {
   sheetEl: HTMLElement;
   scrimEl?: HTMLElement | undefined;
   getScrimEl?: (() => HTMLElement | undefined) | undefined;
-  animateScrimOnEnter?: (() => boolean) | undefined;
-  onControl?: ((control: BottomSheetDragHandle | null) => void) | undefined;
   isOpen?: (() => boolean) | undefined;
   onDismiss: (durationMs: number) => void;
   onRest?: ((open: boolean) => void) | undefined;
@@ -54,9 +44,6 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
     sheetEl,
     scrimEl,
     getScrimEl,
-    animateScrimOnEnter,
-    onScrimClaim,
-    onControl,
     onDismiss,
     onRest,
     onScrimProgress,
@@ -148,14 +135,12 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
     hostEl: sheetEl,
     panelEl: sheetEl,
     getScrimEl: resolveScrimEl,
-    onScrimClaim,
     onFlightRest: () => onRest?.(isOpen()),
     begin: (e, inFlight) => {
       if (inFlight && !isOpen() && canStart(e)) return guarded;
       return canStart(e) && (isDismissing?.() || !hasActiveSelection()) ? guarded : null;
     },
   });
-  onControl?.({ detachScrim: control.detachScrim });
 
   const watcher = new MutationObserver(() => {
     const open = isOpen();
@@ -166,13 +151,11 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
       return;
     }
     if (control.isHolding() || prefersReducedMotion() || sheetEl.dataset.motion === "none") return;
-    const includeScrim = open ? (animateScrimOnEnter?.() ?? true) : true;
-    control.glide(guarded, open ? height() : 0, open ? 0 : height(), includeScrim);
+    control.glide(guarded, open ? height() : 0, open ? 0 : height());
   });
   watcher.observe(sheetEl, { attributes: true, attributeFilter: ["class", "data-state"] });
 
   return () => {
-    onControl?.(null);
     resizes.disconnect();
     watcher.disconnect();
     control.dispose();

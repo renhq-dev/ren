@@ -4,7 +4,6 @@ import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { must } from "../../test/assert";
 import { buildSidebarSections, indexSidebarNodes } from "../../lib/sidebar/sidebar";
-import { MENU_SELECTION_BLINK_MS } from "../../lib/interaction/menuBlink";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import type { CollapsedSections } from "../../lib/sidebar/sidebarStore";
 import { FakeAnimatable } from "../../test/waapi";
@@ -848,7 +847,7 @@ describe("ThreadList contract", () => {
     expect(rafSpy).toHaveBeenCalledTimes(2);
   });
 
-  it("opens sidebar thread, folder, and sort menus with instantOpen from both right-click and buttons and blinks immediate actions", () => {
+  it("opens sidebar thread, folder, and sort menus with instantOpen from both right-click and buttons and closes on selection", () => {
     vi.useFakeTimers();
     try {
       const onTogglePin = vi.fn((tid: string) => {
@@ -899,9 +898,6 @@ describe("ThreadList contract", () => {
       )!;
       pinBtn.click();
       expect(onTogglePin).toHaveBeenCalledExactlyOnceWith("t1");
-      expect(pinBtn.dataset.selectedBlink).toBe("true");
-      expect(pinBtn.textContent).toBe("Pin");
-      vi.advanceTimersByTime(MENU_SELECTION_BLINK_MS);
       expect(threadPop.dataset.state).toBe("closed");
 
       vi.advanceTimersByTime(250);
@@ -926,10 +922,6 @@ describe("ThreadList contract", () => {
       expect(delBtn.textContent).toContain("Confirm delete");
       delBtn.click();
       expect(deleted).toEqual(["f1"]);
-      expect(delBtn.dataset.selectedBlink).toBe("true");
-      expect(folderPop.dataset.blinking).toBe("true");
-      expect(folderPop.dataset.state).toBe("open");
-      vi.advanceTimersByTime(MENU_SELECTION_BLINK_MS);
       expect(folderPop.dataset.state).toBe("closed");
     } finally {
       vi.useRealTimers();
