@@ -327,8 +327,8 @@ export default function App() {
   });
 
   const threadActivity = createThreadActivityStore({
-    client: () => daemon.getClient(),
-    clientEpoch: () => daemon.clientEpoch(),
+    client: threadScope.client,
+    clientEpoch: threadScope.epoch,
     threadId: activityThreadId,
     node: () => navigation.selectedNode(),
     findNode: (threadId) => navigation.sidebarNodeMap().get(threadId),
@@ -379,17 +379,11 @@ export default function App() {
     return typeof dir === "string" && dir.trim().length > 0 ? dir.trim() : null;
   });
   const targetWorktreeSetup = createWorktreeSetupStore({
-    client: () => daemon.getClient(),
-    clientEpoch: () => daemon.clientEpoch(),
+    client: threadScope.client,
+    clientEpoch: threadScope.epoch,
     worktreeId: setupWorktreeId,
     workspaceDirectory: setupWorkspaceDirectory,
-    readFile: () => {
-      const id = setupWorktreeId();
-      if (!id) return null;
-      const hostId = hostIdFromKey(id);
-      const client = hostId ? daemon.getClientForHost(hostId) : daemon.getClient();
-      return client?.readFile ?? null;
-    },
+    readFile: () => threadScope.client()?.readFile ?? null,
   });
   const rightSidebarState = createRightSidebarState({
     stage,

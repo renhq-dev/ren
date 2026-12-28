@@ -446,4 +446,68 @@ describe("createWorktreeSetupStore", () => {
       disposed.disposeRoot();
     }
   });
+
+  it("survives an offline observeWorkspaceSetup throw and re-subscribes once the host recovers", () => {
+    const disposed = createRoot((disposeRoot) => {
+      const [workspaceId] = createSignal<string | null>("srv_mini:w1");
+      const [epoch, setEpoch] = createSignal(1);
+      let online = false;
+      let emit: ((s: WorktreeSetupSnapshot | null) => void) | null = null;
+      const client = {
+        observeWorkspaceSetup: (_id: string, next: (s: WorktreeSetupSnapshot | null) => void) => {
+          if (!online) throw new Error("Host is offline.");
+          emit = next;
+          return () => {
+            emit = null;
+          };
+        },
+        runWorkspaceSetup: async () => {},
+      };
+      const store = createWorktreeSetupStore({
+        client: () => client,
+        clientEpoch: epoch,
+        worktreeId: workspaceId,
+      });
+      return {
+        store,
+        bringOnline: () => {
+          online = true;
+          setEpoch((n) => n + 1);
+        },
+        emit: (s: WorktreeSetupSnapshot | null) => emit?.(s),
+        disposeRoot,
+      };
+    });
+
+    try {
+      expect(disposed.store.state()).toBeNull();
+      disposed.bringOnline();
+      disposed.emit(snap("failed"));
+      expect(disposed.store.state()?.status).toBe("failed");
+    } finally {
+      disposed.disposeRoot();
+    }
+  });
+
+  it("reports offline or disconnected errors when rerunning setup without a client", async () => {
+    const disposed = createRoot((disposeRoot) => {
+      const [workspaceId, setWorkspaceId] = createSignal<string | null>("srv_mini:w1");
+      const store = createWorktreeSetupStore({
+        client: () => null,
+        clientEpoch: () => 1,
+        worktreeId: workspaceId,
+      });
+      return { store, setWorkspaceId, disposeRoot };
+    });
+
+    try {
+      await disposed.store.rerun();
+      expect(disposed.store.rerunError()).toBe("Host is offline.");
+      disposed.setWorkspaceId("local-w1");
+      await disposed.store.rerun();
+      expect(disposed.store.rerunError()).toBe("Not connected");
+    } finally {
+      disposed.disposeRoot();
+    }
+  });
 });

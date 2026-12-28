@@ -1,3 +1,4 @@
+import { untrack } from "solid-js";
 import type { RenProject, RenWorkspace } from "@ren/client";
 import { i18n } from "../i18n/runtime";
 import type { HostPool, PeerChannel } from "./hostPool";
@@ -92,16 +93,19 @@ export function createHostRouting({
     createRoutedRenDaemonClient({
       primary,
       ...(defaultClient ? { defaultClient } : {}),
-      resolveHostClient: (hostId) => {
-        const remoteId = remoteHostId(hostId);
-        if (!remoteId) return primary;
-        const client = connectedClient(hostPool.getChannel(remoteId));
-        if (!client) throw new Error(i18n().t("errors.common.hostOffline"));
-        return client;
-      },
-      resolvePrimaryHostId: primaryHostId,
+      resolveHostClient: (hostId) =>
+        untrack(() => {
+          const remoteId = remoteHostId(hostId);
+          if (!remoteId) return primary;
+          const client = connectedClient(hostPool.getChannel(remoteId));
+          if (!client) throw new Error(i18n().t("errors.common.hostOffline"));
+          return client;
+        }),
+      resolvePrimaryHostId: () => untrack(primaryHostId),
       listPeerClients: () =>
-        hostPool.connectedChannels().map((ch) => ({ serverId: ch.hostId, client: ch.client })),
+        untrack(() =>
+          hostPool.connectedChannels().map((ch) => ({ serverId: ch.hostId, client: ch.client })),
+        ),
     });
 
   const peerRoutedClients = new WeakMap<RenDaemonClient, RoutedRenDaemonClient>();

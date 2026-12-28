@@ -10,6 +10,7 @@ import {
 } from "solid-js";
 import type { WorktreeSetupSnapshot } from "../daemon/client";
 import type { RenDaemonClient } from "../daemon/daemon";
+import { isRemoteHostKey } from "../daemon/hostRef";
 import { errorText } from "../errorText";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
@@ -230,16 +231,20 @@ export function createWorktreeSetupStore(options: {
     options.clientEpoch();
     observeEpoch();
     if (!worktreeId || !client) return;
-    onCleanup(
-      client.observeWorkspaceSetup(worktreeId, (next) =>
+    let unsub: () => void;
+    try {
+      unsub = client.observeWorkspaceSetup(worktreeId, (next) =>
         batch(() => {
           setLatest({ worktreeId, snapshot: next });
           if (next && untrack(dismissed).get(worktreeId) !== next.status) {
             setDismissal(worktreeId, null);
           }
         }),
-      ),
-    );
+      );
+    } catch {
+      return;
+    }
+    onCleanup(unsub);
   });
 
   let inspectToken = 0;
@@ -329,8 +334,16 @@ export function createWorktreeSetupStore(options: {
 
   const rerun = async () => {
     const worktreeId = options.worktreeId();
+    if (!worktreeId || starting()) return;
     const client = options.client();
-    if (!worktreeId || !client || starting()) return;
+    if (!client) {
+      setRerunError(
+        i18n().t(
+          isRemoteHostKey(worktreeId) ? "errors.common.hostOffline" : "errors.common.notConnected",
+        ),
+      );
+      return;
+    }
     const isCurrent = () => options.worktreeId() === worktreeId;
     batch(() => {
       setStarting(true);

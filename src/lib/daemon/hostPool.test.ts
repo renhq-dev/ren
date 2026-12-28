@@ -416,6 +416,49 @@ describe("createHostPool", () => {
     cleanup();
   });
 
+  it("does not track peer connectivity inside routed client calls when a peer disconnects", async () => {
+    const peer = makeFakePeer();
+    const setupSub = makeFakeSub<unknown>();
+    Object.assign(peer.routed.daemon, { observeWorkspaceSetup: vi.fn(() => setupSub.sub) });
+    const { origin, hostsSub } = makeFakeOrigin();
+    const primary = {} as RenDaemonClient;
+    let runs = 0;
+    const { pool, setWorktreeId, cleanup } = createRoot((cleanup) => {
+      const [worktreeId, setWorktreeId] = createSignal<string | null>(null);
+      const pool = createHostPool({ openChannel: async () => peer.routed });
+      const routing = createHostRouting({
+        hostPool: pool,
+        connection: () => null,
+        connected: () => true,
+        primaryContext: vi.fn(),
+      });
+      const routed = routing.createRoutedClient(primary);
+      createEffect(() => {
+        const id = worktreeId();
+        if (!id) return;
+        runs++;
+        routed.agents.ref("srv_linux:a");
+        onCleanup(routed.observeWorkspaceSetup(id, () => {}));
+      });
+      return { pool, setWorktreeId, cleanup };
+    });
+    try {
+      pool.attach(origin);
+      hostsSub.emitSnapshot({
+        self: { serverId: "srv_mac", label: "Mac Studio" },
+        hosts: [makeHost()],
+      });
+      await flush();
+      setWorktreeId("srv_linux:w1");
+      expect(runs).toBe(1);
+      expect(() => peer.setStatus("disconnected")).not.toThrow();
+      expect(runs).toBe(1);
+    } finally {
+      pool.detach();
+      cleanup();
+    }
+  });
+
   it("routes sidebar snapshots through the peer admin and drops the client when offline", async () => {
     const peer = makeFakePeer();
     const plugin = fakePluginClient();

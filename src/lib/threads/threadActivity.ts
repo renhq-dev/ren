@@ -12,6 +12,8 @@ import type { RenAgentBackgroundWorkItem } from "@ren/client";
 import { resolveWaitingPeers, selectRunningHarnessSubagents, type WaitingPeer } from "./activeWork";
 import { errorText } from "../errorText";
 import type { HarnessSubagentInfo, RenDaemonClient } from "../daemon/daemon";
+import { isRemoteHostKey } from "../daemon/hostRef";
+import { i18n } from "../i18n/runtime";
 import { sortHarnessSubagents } from "./harnessSubagents";
 import { sortSubagents, type SidebarNode } from "../sidebar/sidebar";
 import { resolveSubscriptionRows, type SubscriptionRows } from "./subscriptions";
@@ -135,9 +137,16 @@ export function createThreadActivityStore(
   const relations = createThreadRelations(options);
 
   const stopWork = async (targetId: string, item: RenAgentBackgroundWorkItem) => {
+    if (targetId !== options.threadId() || !item.canStop || stoppingIds()[item.id]) return;
     const client = options.client();
-    if (!client || targetId !== options.threadId() || !item.canStop || stoppingIds()[item.id])
+    if (!client) {
+      setStopError(
+        i18n().t(
+          isRemoteHostKey(targetId) ? "errors.common.hostOffline" : "errors.common.notConnected",
+        ),
+      );
       return;
+    }
     setStopError(null);
     setStoppingIds((prev) => ({ ...prev, [item.id]: true }));
     try {

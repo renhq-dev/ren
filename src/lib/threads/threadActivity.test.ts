@@ -187,3 +187,39 @@ it("clears stale cached background work on return when the node reports none wit
   dispose();
   expect(subs.every((sub) => vi.mocked(sub.release).mock.calls.length === 1)).toBe(true);
 });
+
+it("surfaces offline or disconnected errors when stopping cached work without a client", async () => {
+  const item = {
+    id: "bash_1",
+    canStop: true,
+    stopToken: "tok",
+  } as unknown as RenAgentBackgroundWorkItem;
+  const { store, setThreadId, setClient, dispose } = createRoot((d) => {
+    const [threadId, setThreadId] = createSignal("srv_mini:t1");
+    const [client, setClient] = createSignal<RenDaemonClient | null>(null);
+    const store = createThreadActivityStore({
+      client,
+      clientEpoch: () => 1,
+      threadId,
+      node: () => null,
+      findNode: () => undefined,
+      primaryHostId: () => null,
+      harnessSubagents: () => [],
+    });
+    return { store, setThreadId, setClient, dispose: d };
+  });
+  try {
+    await store.stopWork("srv_mini:t1", item);
+    expect(store.stopError()).toBe("Host is offline.");
+    setThreadId("local-1");
+    await store.stopWork("local-1", item);
+    expect(store.stopError()).toBe("Not connected");
+    setClient({
+      agents: { ref: vi.fn() },
+      subscribeBackgroundWork: () => () => {},
+    } as unknown as RenDaemonClient);
+    expect(store.stopError()).toBeNull();
+  } finally {
+    dispose();
+  }
+});
