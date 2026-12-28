@@ -4,7 +4,7 @@ import { rm, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { expect, onTestFailed, test } from "vitest";
 import { createDaemonTestContext } from "../test-utils/index.js";
 import { checkoutCompare, getCommitFileDiff, readDiff } from "../test-utils/read-diff.js";
 
@@ -472,6 +472,11 @@ test("SDK diff journey publishes a tag tree, commits a one-file refresh and shar
     if (initial?.phase !== "ready") throw new Error("Expected ready");
     const initialStateCount = states.length;
     await second.connect();
+    onTestFailed(async () => {
+      await waitForGitCommandMetricsIdle({ quietMs: 50, timeoutMs: 5_000 })
+        .then(stopGitCommandMetrics)
+        .catch(() => undefined);
+    });
     startGitCommandMetrics();
     const duplicateStates: import("@ren/client").DiffState[] = [];
     const duplicate = second.observeDiff(compare);
@@ -506,7 +511,6 @@ test("SDK diff journey publishes a tag tree, commits a one-file refresh and shar
     await duplicate.release();
     await observation.release();
   } finally {
-    stopGitCommandMetrics();
     await second.close();
     await ctx.cleanup();
     rmSync(cwd, { recursive: true, force: true });
