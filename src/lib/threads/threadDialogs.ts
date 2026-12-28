@@ -1,6 +1,6 @@
 import { batch, createEffect, createMemo, createSignal } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import { isRemoteHostKey, hostIdFromKey } from "../daemon/hostRef";
+import { isRemoteHostKey, hostIdFromKey, type HostId, type HostKeyInput } from "../daemon/hostRef";
 import { i18n } from "../i18n/runtime";
 import type { ThreadLocationInfo } from "../locations/location";
 import type { NewThreadStore } from "./newThreadStore";
@@ -21,13 +21,13 @@ export interface SignInAccountRequest extends TerminalSignInSession {
 interface ThreadDialogsOptions {
   daemon: Pick<
     DaemonStore,
-    "connState" | "locations" | "projects" | "getClientForHost" | "hostPool"
+    "connState" | "locations" | "projects" | "getClientForHost" | "hostPool" | "primaryHostId"
   >;
   newThread: Pick<NewThreadStore, "newThreadOpen" | "location" | "catalog">;
   readyThread: () => RenAgent | null;
-  readyThreadId: () => string | undefined;
+  readyThreadId: () => HostKeyInput | undefined;
   threadLocation: () => ThreadLocationInfo | null;
-  onVerifySignIn?: (page: HarnessesEntryTarget, hostId: string | null) => void;
+  onVerifySignIn?: (page: HarnessesEntryTarget, hostId: HostId | null) => void;
 }
 
 export type ThreadDialogs = ReturnType<typeof createThreadDialogs>;
@@ -39,7 +39,7 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
   const terminalMotion = createMemo<"none" | undefined>(() =>
     terminalOpenedByKeyboard() ? "none" : undefined,
   );
-  let lastSignInAttempt: { request: SignInAccountRequest; targetHostId: string | null } | null =
+  let lastSignInAttempt: { request: SignInAccountRequest; targetHostId: HostId | null } | null =
     null;
   let terminalReturnFocusEl: HTMLElement | null = null;
 
@@ -95,7 +95,7 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
       );
     },
     remoteHostLabel: (hostId) => daemon.hostPool.hostLabelFor(hostId),
-    primaryHostId: () => daemon.hostPool.primaryHost()?.serverId ?? null,
+    primaryHostId: daemon.primaryHostId,
     primaryHostLabel: () => daemon.hostPool.hostLabelFor(null),
     multiHost: daemon.hostPool.multiHostActive,
   });
@@ -114,7 +114,7 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
   });
 
   const openTerminal = (
-    terminalId: string | null,
+    terminalId: HostKeyInput | null,
     returnFocusEl?: HTMLElement | null,
     byKeyboard = false,
   ) => {
@@ -146,7 +146,7 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
     });
   };
 
-  const startSignIn = (request: SignInAccountRequest, targetHostId: string | null) => {
+  const startSignIn = (request: SignInAccountRequest, targetHostId: HostId | null) => {
     lastSignInAttempt = { request, targetHostId };
     batch(() => {
       if (!terminals.isOpen()) setTerminalOpenedByKeyboard(false);

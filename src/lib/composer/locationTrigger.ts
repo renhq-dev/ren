@@ -1,7 +1,8 @@
+import { asHostId, type HostId } from "../daemon/hostRef";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { t } from "../i18n/runtime";
 import { createMemo, mapArray, type Accessor } from "solid-js";
-import { hostIdFromValue, hostValue, type HostOption } from "../daemon/hostOptions";
+import { decodeHostValue, hostValue, type HostOption } from "../daemon/hostOptions";
 import { createOpenSnapshot } from "../interaction/stableOrder";
 import { offlineLocationHost, type LocationHost } from "../locations/locationFlow";
 import type { ProjectLocationDefaults } from "../sidebar/sidebar";
@@ -17,9 +18,9 @@ export interface DraftHostPicker {
   isRemote: boolean;
   options: readonly HostOption[];
   onChange: (value: string) => void;
-  catalogForHost: (id: string | null) => NewThreadCatalog;
-  defaultsForHost: (id: string | null) => ProjectLocationDefaults | null;
-  projectsHostFor: (id: string | null) => LocationHost;
+  catalogForHost: (id: HostId | null) => NewThreadCatalog;
+  defaultsForHost: (id: HostId | null) => ProjectLocationDefaults | null;
+  projectsHostFor: (id: HostId | null) => LocationHost;
 }
 
 export const COLUMN_ROWS =
@@ -34,7 +35,7 @@ interface PickerSource {
 }
 
 export interface PickerGroup extends PickerSource {
-  hostId: string | null;
+  hostId: HostId | null;
   label: string;
 }
 
@@ -43,14 +44,17 @@ export function createPickerCatalogs(
   picker: Accessor<DraftHostPicker | null>,
   draft: PickerSource,
 ) {
-  const draftHostId = createMemo(() => draft.catalog().hostId ?? null);
+  const draftHostId = createMemo(() => {
+    const id = draft.catalog().hostId;
+    return id ? asHostId(id) : null;
+  });
   const hosts = createOpenSnapshot(() => {
     if (!open()) return [];
     return picker()?.options ?? [{ value: hostValue(draftHostId()), label: "", online: true }];
   }, open);
   const online = createMemo(() => hosts().filter((h) => h.online));
   const offline = createMemo(() => hosts().filter((h) => !h.online));
-  const bindHost = (hostId: string | null) => {
+  const bindHost = (hostId: HostId | null) => {
     const catalog = () => picker()?.catalogForHost(hostId);
     const projects = () => picker()?.projectsHostFor(hostId) ?? offlineLocationHost;
     const other = {
@@ -74,8 +78,10 @@ export function createPickerCatalogs(
     const current = draft.catalog();
     return { ...bindHost(draftHostId()), label: "", catalog: () => current };
   });
-  const catalogs = mapArray(online, (option): PickerGroup => {
-    const group = bindHost(hostIdFromValue(option.value));
+  const groups = mapArray(online, (option): PickerGroup | null => {
+    const selection = decodeHostValue(option.value);
+    if (selection.kind === "unregistered") return null;
+    const group = bindHost(selection.hostId);
     const current = createMemo(group.catalog);
     const ready = createMemo<boolean>(
       (loaded) => loaded || (!!current() && current()?.loaded !== false),
@@ -90,6 +96,7 @@ export function createPickerCatalogs(
     }, ready);
     return { ...group, label: option.label, catalog: snapshot };
   });
+  const catalogs = createMemo(() => groups().filter((group) => group !== null));
   return { draftGroup, draftHostId, catalogs, offline, grouped: () => hosts().length > 1 };
 }
 

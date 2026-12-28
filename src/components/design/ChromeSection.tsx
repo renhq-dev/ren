@@ -18,7 +18,7 @@ import { formatHarnessLabel, type HarnessCatalogEntry } from "../../lib/harnesse
 import { optionsToolbarMode, type OptionValues } from "../../lib/harnesses/options";
 import { composerPlaceholder } from "../../lib/composer/prompts";
 import { describeTransferBar, formatTransferTarget } from "../../lib/composer/pendingHarnessSwitch";
-import type { HostInfo } from "../../lib/daemon/hostRef";
+import { type HostInfo, asHostId, asHostKey } from "../../lib/daemon/hostRef";
 import type { ThreadStatusKind } from "../../lib/daemon/threads";
 import { t } from "../../lib/i18n/runtime";
 import { isMac, shortcutKeysFor } from "../../lib/interaction/keyboardShortcuts";
@@ -179,10 +179,10 @@ const WAKE_STATES = [
 
 const WAKE_TARGETS: Record<string, WakeTarget[]> = {
   none: [],
-  one: [{ threadId: "specimen-parent", name: "Release captain" }],
+  one: [{ threadId: asHostKey("specimen-parent"), name: "Release captain" }],
   many: [
-    { threadId: "specimen-parent", name: "Release captain" },
-    { threadId: "specimen-watcher", name: "Nightly watcher" },
+    { threadId: asHostKey("specimen-parent"), name: "Release captain" },
+    { threadId: asHostKey("specimen-watcher"), name: "Nightly watcher" },
   ],
 };
 
@@ -846,7 +846,9 @@ function LeftSidebarSpecimen() {
               }
               onNewThreadIn={() => {}}
               threadActions={actions}
-              hostLabelFor={(threadId) => (threadId === "specimen-ls-release-1" ? "GPU Box" : null)}
+              keyHostLabelFor={(threadId) =>
+                threadId === "specimen-ls-release-1" ? "GPU Box" : null
+              }
             />
           </div>
         </div>
@@ -1046,7 +1048,7 @@ const SPECIMEN_PR_WATCH_STORE = {
 } as unknown as PrWatchStore;
 
 const SPECIMEN_PRIMARY_HOST: HostInfo = {
-  hostId: "srv_mac",
+  hostId: asHostId("srv_mac"),
   label: "Mac Studio",
   isPrimary: true,
   status: "online",
@@ -1055,7 +1057,7 @@ const SPECIMEN_PRIMARY_HOST: HostInfo = {
 };
 
 const SPECIMEN_REMOTE_HOST: HostInfo = {
-  hostId: "srv_gpu",
+  hostId: asHostId("srv_gpu"),
   label: "GPU Box",
   isPrimary: false,
   status: "online",

@@ -1,3 +1,4 @@
+import type { HostIdInput, RegistrationIdInput } from "../daemon/hostRef";
 import type { HostAdd, HostDirectory, HostSummary, HostUpdate, RenProject } from "@ren/client";
 import type { SchedulesClient } from "../daemon/client";
 import type { DaemonConnState, HostProfiles, RenDaemonClient } from "../daemon/daemon";
@@ -33,7 +34,7 @@ export interface SettingsHostScope {
   value: string;
   isRemote: boolean;
   options: readonly (HostOption & { peer?: HostSummary | undefined })[];
-  onChange: (hostId: string) => void;
+  onChange: (value: string) => void;
 }
 
 export interface HostsSettingsData {
@@ -41,8 +42,8 @@ export interface HostsSettingsData {
   primaryHost: HostDirectory["self"] | null;
   hosts: readonly HostSummary[];
   onAddHost: (input: HostAdd) => Promise<HostSummary>;
-  onUpdateHost: (registrationId: string, patch: HostUpdate) => Promise<HostSummary>;
-  onRemoveHost: (registrationId: string) => Promise<void>;
+  onUpdateHost: (registrationId: RegistrationIdInput, patch: HostUpdate) => Promise<HostSummary>;
+  onRemoveHost: (registrationId: RegistrationIdInput) => Promise<void>;
   peerSnapshot?: (host: HostSummary) => PeerSnapshot;
 }
 
@@ -63,7 +64,7 @@ export interface SchedulesSettingsData {
   alternateAccounts?: readonly RegisteredAlternateAccount[];
   profiles: readonly Profile[];
   projects: readonly RenProject[];
-  hostId: string | null;
+  hostId: HostIdInput | null;
   readFile: RenDaemonClient["readFile"] | null;
   canOpenThread: (threadId: string) => boolean;
   onReconnect: () => void;

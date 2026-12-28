@@ -24,6 +24,7 @@ import {
   type HostId,
   type HostKeyInput,
   type RawId,
+  type RawIdInput,
 } from "./hostRef";
 import type { ProjectsHost } from "./projects";
 import {
@@ -93,9 +94,10 @@ export type SchedulesClient = Pick<
 
 export type SkillEntry = RenAgentCommandsResult["commands"][number];
 
-export type SkillSource =
-  | { threadId: string; harnessId: string }
+export type SkillSource<Id extends string = HostKeyInput> =
+  | { threadId: Id; harnessId: string }
   | {
+      threadId?: never;
       harnessId: string;
       model: string;
       cwd: string;
@@ -134,14 +136,30 @@ function narrowThreadHandle(handle: RenThreadHandle): RenThreadHandle {
   };
 }
 
-export interface RenDaemonClient extends HistoryClient {
+type AgentRefInput<Id extends string> =
+  | Id
+  | (Omit<Exclude<Parameters<RenApi["agents"]["ref"]>[0], string>, "id"> & { id: Id });
+
+type WithFirstId<F, Id> = F extends (id: string, ...args: infer A) => infer R
+  ? (id: Id, ...args: A) => R
+  : never;
+
+type WithAgentId<F, Id> = F extends (options: infer Options) => infer R
+  ? (options: Omit<Options, "agentId"> & { agentId: Id }) => R
+  : never;
+
+export type RenDaemonClient = DaemonClientApi<RawIdInput, false>;
+export type RoutedRenDaemonClient = DaemonClientApi<HostKeyInput, true>;
+
+interface DaemonClientApi<Id extends string, Routed extends boolean> extends HistoryClient {
+  readonly routed: Routed;
   admin: AdminClient;
   projects: ProjectsHost;
   config: RenApi["config"];
   git: GitHistoryClient;
   schedules: SchedulesClient;
   agents: {
-    ref(thread: Parameters<RenApi["agents"]["ref"]>[0]): RenThreadHandle;
+    ref(thread: AgentRefInput<Id>): RenThreadHandle;
   };
   providers: Pick<
     RenApi["providers"],
@@ -158,20 +176,20 @@ export interface RenDaemonClient extends HistoryClient {
       options?: { onRestored?: () => void },
     ): () => void;
   };
-  fetchAgent(options: { agentId: string }): Promise<{ agent: RenAgent } | null>;
-  cancelAgent(threadId: string): Promise<void>;
+  fetchAgent(options: { agentId: Id }): Promise<{ agent: RenAgent } | null>;
+  cancelAgent(threadId: Id): Promise<void>;
   respondToPermission(
-    threadId: string,
+    threadId: Id,
     requestId: string,
     response: RenAgentPermissionResponse,
   ): Promise<void>;
   sendAgentMessage(
-    threadId: string,
+    threadId: Id,
     text: string,
     options?: SendMessageOptions,
   ): Promise<AgentMessageReceipt>;
-  listSkills(source: SkillSource): Promise<SkillEntry[]>;
-  listProviderSubagents(threadId: string): Promise<HarnessSubagentInfo[]>;
+  listSkills(source: SkillSource<Id>): Promise<SkillEntry[]>;
+  listProviderSubagents(threadId: Id): Promise<HarnessSubagentInfo[]>;
   subscribeProviderSubagents(
     handler: (event: HarnessSubagentUpdate) => void,
     onTimeline: (event: HarnessSubagentTimelineEvent) => void,
@@ -180,17 +198,17 @@ export interface RenDaemonClient extends HistoryClient {
     ready: Promise<unknown>;
     release: () => void;
   };
-  fetchProviderSubagentTimeline: DaemonClient["fetchProviderSubagentTimeline"];
-  setAgentModel(threadId: string, modelId: string): Promise<void>;
-  setAgentThinkingOption(threadId: string, thinkingOptionId: string | null): Promise<void>;
-  setAgentMode(threadId: string, modeId: string): Promise<void>;
+  fetchProviderSubagentTimeline: WithFirstId<DaemonClient["fetchProviderSubagentTimeline"], Id>;
+  setAgentModel(threadId: Id, modelId: string): Promise<void>;
+  setAgentThinkingOption(threadId: Id, thinkingOptionId: string | null): Promise<void>;
+  setAgentMode(threadId: Id, modeId: string): Promise<void>;
   setAgentOptions(
-    threadId: string,
+    threadId: Id,
     patch: Record<string, unknown>,
     expectedProvider: string,
   ): Promise<void>;
   applyAgentConfig(
-    threadId: string,
+    threadId: Id,
     config: {
       modelId?: string | null;
       modeId?: string;
@@ -199,19 +217,19 @@ export interface RenDaemonClient extends HistoryClient {
     },
     expectedProvider: string,
   ): Promise<void>;
-  switchAgentProvider: DaemonClient["switchAgentProvider"];
+  switchAgentProvider: WithFirstId<DaemonClient["switchAgentProvider"], Id>;
   listUsageReports: DaemonClient["listUsageReports"];
   subscribeUsageReportChanges(
     handler: (report: UsageReportEntry) => void,
     onRestored?: () => void,
   ): () => void;
   subscribeBackgroundWork(
-    threadId: string,
+    threadId: Id,
     handler: (items: RenAgentBackgroundWorkItem[]) => void,
   ): () => void;
   observeDiff: DaemonClient["observeDiff"];
-  fetchAgentPrompts: DaemonClient["fetchAgentPrompts"];
-  searchAgentTimeline: DaemonClient["searchAgentTimeline"];
+  fetchAgentPrompts: WithAgentId<DaemonClient["fetchAgentPrompts"], Id>;
+  searchAgentTimeline: WithAgentId<DaemonClient["searchAgentTimeline"], Id>;
   uploadFile: DaemonClient["uploadFile"];
   readFile: DaemonClient["readFile"];
   listDirectory: DaemonClient["listDirectory"];
@@ -221,16 +239,20 @@ export interface RenDaemonClient extends HistoryClient {
   cancelDictationStream: DaemonClient["cancelDictationStream"];
   subscribeDictationEvents(handlers: DictationEventHandlers): () => void;
   observeWorkspaceSetup(
-    worktreeId: string,
+    worktreeId: Id,
     onSnapshot: (snapshot: WorktreeSetupSnapshot | null) => void,
   ): () => void;
-  runWorkspaceSetup(worktreeId: string): Promise<void>;
+  runWorkspaceSetup(worktreeId: Id): Promise<void>;
   observeTerminals: DaemonClient["observeTerminals"];
   createTerminal: DaemonClient["createTerminal"];
-  killTerminal: DaemonClient["killTerminal"];
-  renameTerminal: DaemonClient["renameTerminal"];
-  observeTerminal: DaemonClient["observeTerminal"];
-  sendTerminalInput: DaemonClient["sendTerminalInput"];
+  killTerminal: WithFirstId<DaemonClient["killTerminal"], RawIdInput>;
+  renameTerminal(
+    input: Omit<Parameters<DaemonClient["renameTerminal"]>[0], "terminalId"> & {
+      terminalId: RawIdInput;
+    },
+  ): ReturnType<DaemonClient["renameTerminal"]>;
+  observeTerminal: WithFirstId<DaemonClient["observeTerminal"], RawIdInput>;
+  sendTerminalInput: WithFirstId<DaemonClient["sendTerminalInput"], RawIdInput>;
 }
 
 interface ClientDeps extends HostConnection {
@@ -275,6 +297,7 @@ export function createRenDaemonClient({
   upsertLocalThread,
 }: ClientDeps): RenDaemonClient {
   return {
+    routed: false,
     admin: daemon,
     projects: projectsHost,
     config: api.config,
@@ -426,18 +449,6 @@ interface RoutedClientDeps {
   listPeerClients: () => ReadonlyArray<{ serverId: HostId; client: RenDaemonClient }>;
 }
 
-type WithHostKeyFirstArg<F> = F extends (id: string, ...args: infer A) => infer R
-  ? (id: HostKeyInput, ...args: A) => R
-  : F;
-
-type RoutedSkillSource =
-  | (Exclude<SkillSource, { threadId: string }> & { threadId?: never })
-  | (Omit<Extract<SkillSource, { threadId: string }>, "threadId"> & { threadId: HostKeyInput });
-
-type RoutedAgentRefInput =
-  | HostKeyInput
-  | (Omit<Exclude<Parameters<RenApi["agents"]["ref"]>[0], string>, "id"> & { id: HostKeyInput });
-
 type RoutedIdFirstMethod =
   | "cancelAgent"
   | "respondToPermission"
@@ -454,34 +465,6 @@ type RoutedIdFirstMethod =
   | "observeWorkspaceSetup"
   | "runWorkspaceSetup";
 
-export type RoutedRenDaemonClient = Omit<
-  RenDaemonClient,
-  | RoutedIdFirstMethod
-  | "agents"
-  | "fetchAgent"
-  | "listSkills"
-  | "fetchAgentPrompts"
-  | "searchAgentTimeline"
-> & {
-  [K in RoutedIdFirstMethod]: WithHostKeyFirstArg<RenDaemonClient[K]>;
-} & {
-  agents: {
-    ref(thread: RoutedAgentRefInput): RenThreadHandle;
-  };
-  fetchAgent(options: { agentId: HostKeyInput }): Promise<{ agent: RenAgent } | null>;
-  listSkills(source: RoutedSkillSource): Promise<SkillEntry[]>;
-  fetchAgentPrompts(
-    options: Omit<Parameters<DaemonClient["fetchAgentPrompts"]>[0], "agentId"> & {
-      agentId: HostKeyInput;
-    },
-  ): ReturnType<DaemonClient["fetchAgentPrompts"]>;
-  searchAgentTimeline(
-    options: Omit<Parameters<DaemonClient["searchAgentTimeline"]>[0], "agentId"> & {
-      agentId: HostKeyInput;
-    },
-  ): ReturnType<DaemonClient["searchAgentTimeline"]>;
-};
-
 export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDaemonClient {
   const base = deps.defaultClient ?? deps.primary;
   const { route } = deps;
@@ -493,6 +476,7 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
 
   return {
     ...base,
+    routed: true,
     agents: {
       ref: (thread) => {
         if (typeof thread === "string") {

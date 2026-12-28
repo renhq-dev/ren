@@ -6,7 +6,7 @@ import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { isNewerVersion, readReleaseVersion } from "../platform/releaseCheck";
 import type { PeerSnapshot } from "./hostPool";
-import { hostDisplayLabel } from "./hostRef";
+import { hostDisplayLabel, type RegistrationIdInput } from "./hostRef";
 
 export interface HostFact {
   id: string;
@@ -316,7 +316,7 @@ export function buildHostDiagnostics(
   peers: readonly { host: HostSummary; health: PeerHealth }[],
   delegation: DelegationStatus | null,
   diagnostic: string,
-  selectedId?: string,
+  selectedId?: RegistrationIdInput,
 ): string {
   const metrics: Record<string, string> = {};
   const safeMetric =

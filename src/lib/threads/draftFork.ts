@@ -1,3 +1,4 @@
+import type { HostId, HostKey } from "../daemon/hostRef";
 import { batch, createMemo, createSignal, type Accessor, type Setter } from "solid-js";
 import type { FileDraft } from "../composer/fileAttachments";
 import { isForkTranscript } from "../composer/queue";
@@ -13,8 +14,8 @@ import {
 } from "./threadActions";
 
 export interface ForkSourceRef {
-  threadId: string;
-  hostId: string | null;
+  threadId: HostKey;
+  hostId: HostId | null;
   boundary?: ForkBoundary | undefined;
 }
 
@@ -46,8 +47,8 @@ export function createDraftFork(options: {
   files: Accessor<Files>;
   setFiles: Setter<Files>;
   setError: (value: string | null) => void;
-  activeHostId: Accessor<string | null>;
-  primaryHostId: Accessor<string | null>;
+  activeHostId: Accessor<HostId | null>;
+  primaryHostId: Accessor<HostId | null>;
   buildForkContext: DaemonStore["buildForkContext"] | undefined;
 }) {
   const { files, setFiles, setError, primaryHostId, activeHostId } = options;
@@ -116,7 +117,7 @@ export function createDraftFork(options: {
     });
   };
 
-  const refreshForkForHost = (nextHost: string | null) => {
+  const refreshForkForHost = (nextHost: HostId | null) => {
     const fork = forkDraft();
     if (!fork) return;
     const seq = ++forkRefreshSeq;

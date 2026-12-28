@@ -4,6 +4,7 @@ import { i18n } from "../i18n/runtime";
 import type { HostPool, PeerChannel } from "./hostPool";
 import {
   asHostId,
+  hostIdFromKey,
   parseHostKey,
   relativeHost,
   type HostConnection,
@@ -144,19 +145,22 @@ export function createHostRouting({
     return callablePeer(remoteId)?.client ?? null;
   };
 
-  const getClientForThread = (threadKey: HostKeyInput | null): RoutedRenDaemonClient | null => {
+  const getRoutedClientForHost = (hostId: HostIdInput | null): RoutedRenDaemonClient | null => {
     const conn = connection();
     if (!conn) return null;
-    if (!threadKey) return conn.client;
-    const resolved = resolveHostKey(threadKey, conn.primaryClient);
-    if (!resolved) return null;
-    if (!resolved.hostId) return conn.client;
-    const cached = peerRoutedClients.get(resolved.client);
+    const remoteId = remoteHostId(hostId);
+    if (!remoteId) return conn.client;
+    const peer = callablePeer(remoteId);
+    if (!peer) return null;
+    const cached = peerRoutedClients.get(peer.client);
     if (cached) return cached;
-    const routed = createRoutedClient(conn.primaryClient, resolved.client);
-    peerRoutedClients.set(resolved.client, routed);
+    const routed = createRoutedClient(conn.primaryClient, peer.client);
+    peerRoutedClients.set(peer.client, routed);
     return routed;
   };
+
+  const getClientForThread = (threadKey: HostKeyInput | null) =>
+    getRoutedClientForHost(hostIdFromKey(threadKey));
 
   const getHostContext = (hostId: HostIdInput | null): HostSettingsContext => {
     const remoteId = remoteHostId(hostId);
@@ -193,6 +197,7 @@ export function createHostRouting({
     resolveHostKey,
     createRoutedClient,
     getClientForHost,
+    getRoutedClientForHost,
     getClientForThread,
     getHostContext,
   };

@@ -51,7 +51,7 @@ it("reads daemon config once on connect for prompt predictions, dictation, syste
   const [connState, setConnState] = createSignal<DaemonConnState>("connecting");
   const dispose = createRoot((d) => {
     createConnectionConfigSync({
-      daemon: { connState, getClient: () => client, getClientForHost: () => client },
+      daemon: { connState, getClientForHost: () => client },
       instructions,
     });
     return d;
@@ -151,7 +151,6 @@ it("isolates peer host config patches from primary prompt predictions, dictation
     createConnectionConfigSync({
       daemon: {
         connState,
-        getClient: () => primaryClient,
         getClientForHost: (hostId) => (hostId ? peerClient : primaryClient),
       },
       instructions,

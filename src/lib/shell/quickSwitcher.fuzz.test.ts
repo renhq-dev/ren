@@ -256,7 +256,7 @@ function buildRandomInput(rng: SeededPrng, seed: number) {
     pinnedIds,
   };
 
-  const hostLabelFor = (key: string) => (key.startsWith(remotePrefix) ? "GPU Box" : null);
+  const keyHostLabelFor = (key: string) => (key.startsWith(remotePrefix) ? "GPU Box" : null);
   const sections = buildSidebarSections(agents, workspaces, sidebarState);
   const catalog = buildNewThreadCatalog(projects, workspaces, agents);
   const remoteCatalog = buildNewThreadCatalog(remoteProjects, [], [], "srv_gpu");
@@ -270,7 +270,7 @@ function buildRandomInput(rng: SeededPrng, seed: number) {
         remoteProjects.length > 0
           ? [{ serverId: "srv_gpu", hostLabel: "GPU Box", catalog: remoteCatalog }]
           : undefined,
-      hostLabelFor,
+      keyHostLabelFor,
       harnessSubagentsFor: (id: string) => harnessByThread.get(id) ?? [],
       terminals,
       hasRightSidebarContent: rng.bool(0.5),

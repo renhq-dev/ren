@@ -16,7 +16,7 @@ import {
   type OptionValues,
 } from "../harnesses/options";
 import type { SkillSource } from "../daemon/client";
-import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import type { DaemonConnState, RoutedRenDaemonClient } from "../daemon/daemon";
 import { matchProfile, type Profile } from "../harnesses/profiles";
 import type { HarnessDraftPref } from "../sidebar/sidebar";
 import {
@@ -49,7 +49,7 @@ export function createComposerSettings(input: {
   catalog: Accessor<readonly HarnessCatalogEntry[]>;
   profiles: Accessor<readonly Profile[]>;
   harnessPrefs: Accessor<Readonly<Partial<Record<string, HarnessDraftPref>>>>;
-  client: Accessor<RenDaemonClient | null>;
+  client: Accessor<RoutedRenDaemonClient | null>;
   clientEpoch: Accessor<number>;
   hostId: Accessor<string | null>;
   connState: Accessor<DaemonConnState>;
@@ -280,7 +280,7 @@ export function createComposerSettings(input: {
 
   const applyLive = (
     settings: LiveSettings,
-    send: (current: RenDaemonClient, id: string) => Promise<void>,
+    send: (current: RoutedRenDaemonClient, id: string) => Promise<void>,
   ) => {
     const id = input.threadId();
     const current = input.client();
@@ -346,7 +346,7 @@ export function createComposerSettings(input: {
 
   const applyPick = (
     action: PickAction | null,
-    send: (current: RenDaemonClient, id: string, settings: LiveSettings) => Promise<void>,
+    send: (current: RoutedRenDaemonClient, id: string, settings: LiveSettings) => Promise<void>,
   ) => {
     const id = input.threadId();
     if (!id || !action) return;

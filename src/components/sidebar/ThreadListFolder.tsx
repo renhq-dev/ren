@@ -1,3 +1,4 @@
+import type { HostKeyInput } from "../../lib/daemon/hostRef";
 import { createMemo, createUniqueId, Show } from "solid-js";
 import Ellipsis from "lucide-solid/icons/ellipsis";
 import Folder from "lucide-solid/icons/folder";
@@ -32,7 +33,7 @@ export interface ThreadListFolderProps {
   isPeekableThread?: (id: string) => boolean;
   threadMenuIdFor: (id: string) => string | undefined;
   dragSourcePhase: (key: string) => "dragging" | "settling" | undefined;
-  hostLabelFor?: ((threadId: string) => string | null) | undefined;
+  keyHostLabelFor?: ((threadId: HostKeyInput) => string | null) | undefined;
   onToggleCollapsed: (folderId: string) => void;
   onNewThreadIn?: ((folderId: string) => void) | undefined;
   onSelectThread: (threadId: string, byKeyboard: boolean) => void;
@@ -179,7 +180,7 @@ export function ThreadListFolder(props: ThreadListFolderProps) {
                   node={node()}
                   active={props.isSelectedThread(id())}
                   peekable={props.isPeekableThread ? props.isPeekableThread(id()) : undefined}
-                  hostLabel={props.hostLabelFor?.(id()) ?? null}
+                  hostLabel={props.keyHostLabelFor?.(id()) ?? null}
                   menuId={props.threadMenuIdFor(id())}
                   dragBusy={props.dragBusy}
                   dragPhase={props.dragSourcePhase(`thread:${id()}`)}

@@ -1,3 +1,4 @@
+import type { HostId } from "../daemon/hostRef";
 import { batch, createMemo, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
 import type { HostSummary } from "@ren/client";
 import { registeredAlternateAccounts } from "./accountRegistry";
@@ -11,7 +12,12 @@ import {
   PEER_RECONNECT_NOTICE_DELAY_MS,
   RECONNECT_NOTICE_DELAY_MS,
 } from "../pending";
-import type { DaemonStore, HostSettingsContext, RenDaemonClient } from "../daemon/daemon";
+import type {
+  DaemonStore,
+  HostSettingsContext,
+  RenDaemonClient,
+  RoutedRenDaemonClient,
+} from "../daemon/daemon";
 import type { Profile } from "../daemon/profileRecords";
 
 export type HostScopeDaemon = Pick<
@@ -53,17 +59,18 @@ export function createOfflineRetryClock(peer: Accessor<RetryingPeer | null>): Ac
   return nowMs;
 }
 
+type ScopeClient = RenDaemonClient | RoutedRenDaemonClient;
+
 interface HostScopeOptions {
   daemon: HostScopeDaemon;
-  hostId: Accessor<string | null>;
+  hostId: Accessor<HostId | null>;
   primaryCatalog: Accessor<readonly HarnessCatalogEntry[]>;
   enabled?: Accessor<boolean>;
-  client?: Accessor<RenDaemonClient | null>;
 }
 
-export interface HostScope {
-  hostId: Accessor<string | null>;
-  client: Accessor<RenDaemonClient | null>;
+export interface HostScope<T extends ScopeClient = RenDaemonClient> {
+  hostId: Accessor<HostId | null>;
+  client: Accessor<T | null>;
   connected: Accessor<boolean>;
   epoch: Accessor<number>;
   context: Accessor<HostSettingsContext>;
@@ -79,7 +86,7 @@ export interface HostScope {
   offlineConnecting: Accessor<boolean>;
 }
 
-function createRemoteCatalog(client: RenDaemonClient) {
+function createRemoteCatalog(client: ScopeClient) {
   const cache = hostHarnessCatalog(client);
   const [entries, setEntries] = createSignal<readonly HarnessCatalogEntry[]>(cache.getCached());
   const [loaded, setLoaded] = createSignal(false);
@@ -113,7 +120,7 @@ const remoteCatalogs = new WeakMap<
   ReturnType<typeof createRemoteCatalog>
 >();
 
-function observeRemoteCatalog(client: RenDaemonClient) {
+function observeRemoteCatalog(client: ScopeClient) {
   let catalog = remoteCatalogs.get(client.providers);
   if (!catalog) {
     catalog = createRemoteCatalog(client);
@@ -123,7 +130,13 @@ function observeRemoteCatalog(client: RenDaemonClient) {
   return catalog;
 }
 
-export function createHostScope(options: HostScopeOptions): HostScope {
+export function createHostScope<T extends ScopeClient>(
+  options: HostScopeOptions & { client: Accessor<T | null> },
+): HostScope<T>;
+export function createHostScope(options: HostScopeOptions & { client?: never }): HostScope;
+export function createHostScope(
+  options: HostScopeOptions & { client?: Accessor<ScopeClient | null> },
+): HostScope<ScopeClient> {
   const { daemon, hostId } = options;
   const pool = daemon.hostPool;
   const context = createMemo(() => daemon.getHostContext(hostId()));
@@ -149,7 +162,7 @@ export function createHostScope(options: HostScopeOptions): HostScope {
     return reachable ? untrack(() => observeRemoteCatalog(reachable)) : null;
   });
   const snapshot = createMemo<{
-    id: string;
+    id: HostId;
     entries: readonly HarnessCatalogEntry[];
     loaded: boolean;
   } | null>((prev) => {
@@ -185,7 +198,7 @@ export function createHostScope(options: HostScopeOptions): HostScope {
     return describeOfflineHost(pool.hostLabelFor(id), offlinePeer(), offlineNowMs(), countdown);
   };
   const presentation = createMemo(() => describeOffline(true));
-  const reconnectHost = createMemo<string | null>((prev) => {
+  const reconnectHost = createMemo<HostId | null>((prev) => {
     const id = hostId();
     if (connected() || daemon.connState() === "reconnecting") return id;
     return id === prev && presentation()?.connecting ? id : null;

@@ -1,3 +1,4 @@
+import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { batch, createRoot, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -5,7 +6,7 @@ import { must } from "../../test/assert";
 import { isDisabled } from "../../lib/interaction/inputGuards";
 import { DaemonConnectionError } from "@ren/client/internal/daemon-client";
 import type { RenAgent } from "@ren/client";
-import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
 import { createComposerDock } from "../../lib/composer/composerDock";
 import { measureDockHeight } from "./composerSizing";
@@ -88,7 +89,7 @@ function mountComposer(
   opts: {
     thread?: RenAgent | null;
     threads?: RenAgent[];
-    client?: RenDaemonClient;
+    client?: RoutedRenDaemonClient;
     optimistic?: ReturnType<typeof createOptimisticStore>;
     draft?: ComposerProps["newThread"];
     catalog?: ComposerProps["harnessCatalog"];
@@ -104,7 +105,7 @@ function mountComposer(
 ) {
   host = document.createElement("div");
   document.body.append(host);
-  const client = opts.client ?? (idle() as RenDaemonClient);
+  const client = opts.client ?? (idle() as RoutedRenDaemonClient);
   dispose = render(
     () => (
       <Composer
@@ -196,7 +197,7 @@ describe("Composer", () => {
     host = document.createElement("div");
     host.append(zone);
     document.body.append(host);
-    const client = idle() as RenDaemonClient;
+    const client = idle() as RoutedRenDaemonClient;
     dispose = render(
       () => (
         <Composer
@@ -414,10 +415,12 @@ describe("Composer", () => {
     const [held, setHeld] = createSignal(true);
     const respondToPermission = vi.fn(() => Promise.resolve());
     const base = idle() as object;
-    const client = new Proxy(base, {
-      get: (target, key) =>
-        key === "respondToPermission" ? respondToPermission : Reflect.get(target, key),
-    }) as unknown as RenDaemonClient;
+    const client = fakeRoutedClient(
+      new Proxy(base, {
+        get: (target, key) =>
+          key === "respondToPermission" ? respondToPermission : Reflect.get(target, key),
+      }),
+    );
     const input = {
       questions: [{ header: "Name", question: "What name?", options: [], allowOther: true }],
     };
@@ -574,12 +577,14 @@ describe("Composer", () => {
   });
 
   it("offers a prediction on idle and unloaded threads, and not on running, failed, or archived ones", async () => {
-    const primary = createHostConfigStore({
-      config: {
-        get: async () => ({ config: { ren: { promptPredictions: { enabled: true } } } }),
-        patch: async () => ({ config: { ren: { promptPredictions: { enabled: true } } } }),
-      },
-    } as unknown as RenDaemonClient);
+    const primary = createHostConfigStore(
+      fakeRoutedClient({
+        config: {
+          get: async () => ({ config: { ren: { promptPredictions: { enabled: true } } } }),
+          patch: async () => ({ config: { ren: { promptPredictions: { enabled: true } } } }),
+        },
+      }),
+    );
     setPrimaryHostConfigStore(primary);
     await primary.refresh();
     onTestFinished(() => setPrimaryHostConfigStore(null));
@@ -659,7 +664,7 @@ describe("Composer", () => {
     let arm: (() => void) | null = null;
     host = document.createElement("div");
     document.body.append(host);
-    const client = idle() as RenDaemonClient;
+    const client = idle() as RoutedRenDaemonClient;
     dispose = render(
       () => (
         <Composer
@@ -774,7 +779,7 @@ describe("Composer", () => {
     let arm: (() => void) | null = null;
     host = document.createElement("div");
     document.body.append(host);
-    const client = idle() as RenDaemonClient;
+    const client = idle() as RoutedRenDaemonClient;
     dispose = render(
       () => (
         <Composer
@@ -955,12 +960,14 @@ describe("Composer", () => {
   });
 
   it("keeps the prompt prediction visible while a picker is open without accepting it on Tab", async () => {
-    const primary = createHostConfigStore({
-      config: {
-        get: async () => ({ config: { ren: { promptPredictions: { enabled: true } } } }),
-        patch: async () => ({ config: { ren: { promptPredictions: { enabled: true } } } }),
-      },
-    } as unknown as RenDaemonClient);
+    const primary = createHostConfigStore(
+      fakeRoutedClient({
+        config: {
+          get: async () => ({ config: { ren: { promptPredictions: { enabled: true } } } }),
+          patch: async () => ({ config: { ren: { promptPredictions: { enabled: true } } } }),
+        },
+      }),
+    );
     setPrimaryHostConfigStore(primary);
     await primary.refresh();
     onTestFinished(() => setPrimaryHostConfigStore(null));
@@ -1190,7 +1197,7 @@ describe("Composer", () => {
 
     host = document.createElement("div");
     document.body.append(host);
-    const client = idle() as RenDaemonClient;
+    const client = idle() as RoutedRenDaemonClient;
     dispose = render(
       () => (
         <Composer
@@ -1286,15 +1293,17 @@ describe("Composer", () => {
       capturedMessageId = opts?.messageId ?? "";
       return Promise.reject(nextFailure);
     });
-    const client = new Proxy(
-      { sendAgentMessage },
-      {
-        get(target, key) {
-          if (key in target) return target[key as keyof typeof target];
-          return idle();
+    const client = fakeRoutedClient(
+      new Proxy(
+        { sendAgentMessage },
+        {
+          get(target, key) {
+            if (key in target) return target[key as keyof typeof target];
+            return idle();
+          },
         },
-      },
-    ) as unknown as RenDaemonClient;
+      ),
+    );
     const thread = {
       id: "t-reconcile",
       provider: "claude",
@@ -1362,15 +1371,17 @@ describe("Composer", () => {
         rejectSecond = reject;
       });
     });
-    const client = new Proxy(
-      { sendAgentMessage },
-      {
-        get(target, key) {
-          if (key in target) return target[key as keyof typeof target];
-          return idle();
+    const client = fakeRoutedClient(
+      new Proxy(
+        { sendAgentMessage },
+        {
+          get(target, key) {
+            if (key in target) return target[key as keyof typeof target];
+            return idle();
+          },
         },
-      },
-    ) as unknown as RenDaemonClient;
+      ),
+    );
     const thread = {
       id: "t-reconcile-focus",
       provider: "claude",
@@ -1487,24 +1498,26 @@ describe("Composer", () => {
 
   it("dismisses a dictation error without discarding a recoverable failed send", async () => {
     let rejectSend: ((err: Error) => void) | null = null;
-    const client = new Proxy(
-      {
-        sendAgentMessage: vi.fn(
-          () =>
-            new Promise<never>((_resolve, reject) => {
-              rejectSend = reject;
-            }),
-        ),
-        subscribeDictationEvents: () => () => {},
-        cancelDictationStream: vi.fn(async () => {}),
-      },
-      {
-        get(target, key) {
-          if (key in target) return target[key as keyof typeof target];
-          return idle();
+    const client = fakeRoutedClient(
+      new Proxy(
+        {
+          sendAgentMessage: vi.fn(
+            () =>
+              new Promise<never>((_resolve, reject) => {
+                rejectSend = reject;
+              }),
+          ),
+          subscribeDictationEvents: () => () => {},
+          cancelDictationStream: vi.fn(async () => {}),
         },
-      },
-    ) as unknown as RenDaemonClient;
+        {
+          get(target, key) {
+            if (key in target) return target[key as keyof typeof target];
+            return idle();
+          },
+        },
+      ),
+    );
     const thread = {
       id: "t-dictation-failed-send",
       provider: "claude",
@@ -1596,15 +1609,17 @@ describe("Composer", () => {
   it("appends plain visual drafts via ComposerHandle, preserves indentation and @mentions on send, focuses caret at end, and rejects offline, held, archived, or full drafts", async () => {
     let handle: ComposerHandle | null = null;
     const sendAgentMessage = vi.fn(async () => ({ messageId: "m-1" }));
-    const client = new Proxy(
-      { sendAgentMessage },
-      {
-        get(target, key) {
-          if (key in target) return target[key as keyof typeof target];
-          return idle();
+    const client = fakeRoutedClient(
+      new Proxy(
+        { sendAgentMessage },
+        {
+          get(target, key) {
+            if (key in target) return target[key as keyof typeof target];
+            return idle();
+          },
         },
-      },
-    ) as unknown as RenDaemonClient;
+      ),
+    );
     const active = {
       id: "t-draft",
       provider: "claude",

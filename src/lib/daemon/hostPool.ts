@@ -18,6 +18,7 @@ import {
   type HostId,
   type HostIdInput,
   type HostInfo,
+  type RegistrationIdInput,
 } from "./hostRef";
 import type { AlternateAccount } from "./hostRouting";
 import { retryDeadline, sortPeerHosts } from "./hostsAdmin";
@@ -251,10 +252,10 @@ export function createHostPool(options: HostPoolOptions = {}) {
 
   const [hasRemoteTerminals, setHasRemoteTerminals] = createSignal(false);
 
-  const hostById = createMemo<ReadonlyMap<string, HostSummary>>(() => {
-    const map = new Map<string, HostSummary>();
+  const hostById = createMemo<ReadonlyMap<HostId, HostSummary>>(() => {
+    const map = new Map<HostId, HostSummary>();
     for (const host of hosts()) {
-      if (host.serverId) map.set(host.serverId, host);
+      if (host.serverId) map.set(asHostId(host.serverId), host);
     }
     return map;
   });
@@ -526,7 +527,10 @@ export function createHostPool(options: HostPoolOptions = {}) {
     return added;
   };
 
-  const updateHost = async (registrationId: string, patch: HostUpdate): Promise<HostSummary> => {
+  const updateHost = async (
+    registrationId: RegistrationIdInput,
+    patch: HostUpdate,
+  ): Promise<HostSummary> => {
     const origin = activeOrigin;
     if (!origin) throw new Error(i18n().t("errors.common.notConnected"));
     const updated = await origin.api.hosts.update(registrationId, patch);
@@ -534,7 +538,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
     return updated;
   };
 
-  const removeHost = async (registrationId: string): Promise<void> => {
+  const removeHost = async (registrationId: RegistrationIdInput): Promise<void> => {
     const origin = activeOrigin;
     if (!origin) throw new Error(i18n().t("errors.common.notConnected"));
     await origin.api.hosts.remove(registrationId);
@@ -558,9 +562,10 @@ export function createHostPool(options: HostPoolOptions = {}) {
     const hostId = relativeHost(id, primary?.serverId);
     const peer = hostId ? hostById().get(hostId) : null;
     return {
-      hostId: hostId ?? primary?.serverId ?? "self",
+      ...(hostId
+        ? { isPrimary: false, hostId }
+        : { isPrimary: true, hostId: primary?.serverId ? asHostId(primary.serverId) : null }),
       label: peer ? hostDisplayLabel(peer) : hostId || primary?.label.trim() || primaryHostLabel(),
-      isPrimary: !hostId,
       status: peer?.status ?? (hostId ? "offline" : "online"),
       enabled: peer?.enabled ?? true,
       nextRetryAt: peer?.nextRetryAt ?? null,
@@ -568,7 +573,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
   };
 
   const peerSnapshot = (input: HostIdInput | HostSummary, originConnected = true) => {
-    const host = typeof input === "string" ? (hostById().get(input) ?? null) : input;
+    const host = typeof input === "string" ? (hostById().get(asHostId(input)) ?? null) : input;
     const id = relativeHost(
       typeof input === "string" ? input : (input.serverId ?? null),
       primaryHost()?.serverId,
@@ -616,7 +621,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
     getChannel,
     isPeerPending: (id: HostIdInput) => peerSnapshot(id).waitForNavigation,
     isPeerOfflineOrPending: (id: HostIdInput) => peerSnapshot(id).protectSelection,
-    hostLabelFor: (id: HostIdInput | null) => hostInfoFor(id).label,
+    hostLabelFor: (id: HostId | null) => hostInfoFor(id).label,
     hostInfoFor,
     addHost,
     updateHost,

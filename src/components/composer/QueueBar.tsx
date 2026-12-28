@@ -20,7 +20,7 @@ import {
   type QueueBarQueue,
 } from "../../lib/composer/queueBarController";
 import { keyQueueAttachments } from "../../lib/composer/threadQueue";
-import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
+import type { DaemonConnState, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import { hostIdFromKey, isRemoteHostKey, PrimaryHostContext } from "../../lib/daemon/hostRef";
 import type { RegisteredAlternateAccount } from "../../lib/harnesses/accountRegistry";
 import {
@@ -65,7 +65,7 @@ const QueuedPrWake = lazy(() =>
 );
 
 export interface QueueBarProps {
-  client: RenDaemonClient | null;
+  client: RoutedRenDaemonClient | null;
   clientEpoch: number;
   threadId: string | null;
   threads: readonly RenAgent[];
@@ -87,7 +87,7 @@ function queueCue(item: RenAgentQueueItem): string {
 
 function QueuedThreadMessage(props: {
   message: ThreadMessage;
-  client: RenDaemonClient | null;
+  client: RoutedRenDaemonClient | null;
   threads: readonly RenAgent[];
   catalog: readonly HarnessCatalogEntry[];
 }) {

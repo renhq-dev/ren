@@ -1,6 +1,12 @@
 import { createEffect, createMemo, on, untrack, type Accessor } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import { hostIdFromKey, isRemoteHostKey } from "../daemon/hostRef";
+import {
+  hostIdFromKey,
+  isRemoteHostKey,
+  asHostKey,
+  type HostKey,
+  type HostKeyInput,
+} from "../daemon/hostRef";
 import {
   createRightSidebarView,
   isSettledLine,
@@ -16,8 +22,8 @@ import type { ThreadActivityStore, ThreadRelations } from "./threadActivity";
 interface StageInstructionsView {
   status: () => "idle" | "loading" | "ready" | "error";
   file: () => unknown;
-  applied: (threadId: string) => unknown;
-  loadApplied: (threadId: string) => Promise<void>;
+  applied: (threadId: HostKeyInput) => unknown;
+  loadApplied: (threadId: HostKeyInput) => Promise<void>;
 }
 
 interface RightSidebarStateOptions {
@@ -36,7 +42,7 @@ interface RightSidebarStateOptions {
 }
 
 export interface RightSidebarState {
-  selectedThreadId?: Accessor<string | null> | undefined;
+  selectedThreadId?: Accessor<HostKey | null> | undefined;
   view: RightSidebarView;
   activity: ThreadActivityStore;
   worktreeSetup?: WorktreeSetupStore | undefined;
@@ -54,7 +60,10 @@ export function createRightSidebarState(options: RightSidebarStateOptions) {
     location: locationGit.location,
     diff: locationGit.locationDiff,
   });
-  const threadId = createMemo(() => options.thread()?.id ?? null);
+  const threadId = createMemo(() => {
+    const thread = options.thread();
+    return thread ? asHostKey(thread.id) : null;
+  });
 
   const instructionsKey = createMemo(() => {
     const thread = options.thread();

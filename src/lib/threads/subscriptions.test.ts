@@ -1,3 +1,4 @@
+import { asHostKey } from "../daemon/hostRef";
 import { describe, expect, it } from "vitest";
 import type { RenAgent } from "@ren/client";
 import type { SidebarNode } from "../sidebar/sidebar";
@@ -43,8 +44,8 @@ describe("subscriptions", () => {
     ];
 
     expect(resolveWakeTargets("target", threads, SELF)).toEqual([
-      { threadId: "gpu:watcher", name: "GPU watcher" },
-      { threadId: "parent", name: "Release captain" },
+      { threadId: asHostKey("gpu:watcher"), name: "GPU watcher" },
+      { threadId: asHostKey("parent"), name: "Release captain" },
     ]);
     expect(
       resolveWakeTargets(
@@ -57,8 +58,8 @@ describe("subscriptions", () => {
   });
 
   it("words the pill for one or many threads", () => {
-    const one = [{ threadId: "parent", name: "Release captain" }];
-    const two = [...one, { threadId: "gpu:watcher", name: "GPU watcher" }];
+    const one = [{ threadId: asHostKey("parent"), name: "Release captain" }];
+    const two = [...one, { threadId: asHostKey("gpu:watcher"), name: "GPU watcher" }];
 
     expect(describeWakePill([])).toBeNull();
     expect(describeWakePill(one)).toEqual({
@@ -72,8 +73,8 @@ describe("subscriptions", () => {
   });
 
   it("names only cross-host destinations in the tooltip and keeps the pill compact", () => {
-    const local = { threadId: "parent", name: "Release" };
-    const remote = { threadId: "mini:peer", name: "Review" };
+    const local = { threadId: asHostKey("parent"), name: "Release" };
+    const remote = { threadId: asHostKey("mini:peer"), name: "Review" };
     const labelFor = (id: string | null) => id ?? "MBP";
     const single = describeWakePill([local], "mini:worker", labelFor);
     expect(single?.label).toBe(describeWakePill([local])?.label);

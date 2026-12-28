@@ -20,7 +20,7 @@ import type {
   HarnessSubagentInfo,
   HarnessSubagentTimelineEvent,
   HarnessSubagentUpdate,
-  RenDaemonClient,
+  RoutedRenDaemonClient,
 } from "../daemon/daemon";
 
 export type HarnessSubagentsByThread = ReadonlyMap<string, readonly HarnessSubagentInfo[]>;
@@ -181,7 +181,7 @@ export type HarnessSubagentSubscription = "pending" | "ready" | "failed";
 export type HarnessSubagentStore = ReturnType<typeof createHarnessSubagentStore>;
 
 export function createHarnessSubagentStore(options: {
-  client: Accessor<RenDaemonClient | null>;
+  client: Accessor<RoutedRenDaemonClient | null>;
   clientEpoch: Accessor<number>;
   connState: Accessor<DaemonConnState>;
   threads: Accessor<readonly RenAgent[]>;

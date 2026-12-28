@@ -1,3 +1,4 @@
+import type { HostKeyInput } from "../../lib/daemon/hostRef";
 import {
   createComputed,
   createEffect,
@@ -91,7 +92,7 @@ interface ThreadListProps {
   onFindInThread?: ((byKeyboard?: boolean) => void) | undefined;
   searchActive?: boolean;
   onRegisterFlip?: ((run: (<T>(mutate: () => T) => T) | null) => void) | undefined;
-  hostLabelFor?: ((threadId: string) => string | null) | undefined;
+  keyHostLabelFor?: ((threadId: HostKeyInput) => string | null) | undefined;
   scrollContainer?: () => HTMLElement | undefined;
 }
 
@@ -282,7 +283,7 @@ export function ThreadList(props: ThreadListProps) {
       props.nodeById,
       sections().folders,
       props.collapsedFolders,
-      props.hostLabelFor,
+      props.keyHostLabelFor,
     ),
   );
 
@@ -359,7 +360,7 @@ export function ThreadList(props: ThreadListProps) {
         node={node()}
         active={isSelectedThread(id())}
         peekable={isPeekableThread(id())}
-        hostLabel={props.hostLabelFor?.(id()) ?? null}
+        hostLabel={props.keyHostLabelFor?.(id()) ?? null}
         menuId={threadMenuIdFor(id())}
         dragBusy={dragBusy()}
         dragPhase={dragSourcePhase(`thread:${id()}`)}
@@ -490,7 +491,7 @@ export function ThreadList(props: ThreadListProps) {
                       isPeekableThread={isPeekableThread}
                       threadMenuIdFor={threadMenuIdFor}
                       dragSourcePhase={dragSourcePhase}
-                      hostLabelFor={props.hostLabelFor}
+                      keyHostLabelFor={props.keyHostLabelFor}
                       onToggleCollapsed={props.onToggleFolderCollapsed}
                       onNewThreadIn={props.onNewThreadIn}
                       onSelectThread={props.onSelect}

@@ -14,7 +14,7 @@ export function createSelectedThread(options: SelectedThreadOptions) {
   const liveThread = createMemo(
     () => newThread.visibleThreads().find((a) => a.id === daemon.selectedId()) ?? null,
   );
-  const remoteHostId = createMemo<string | null>(() =>
+  const remoteHostId = createMemo(() =>
     newThread.newThreadOpen() ? null : hostIdFromKey(daemon.selectedId()),
   );
   const peer = createMemo(() => {

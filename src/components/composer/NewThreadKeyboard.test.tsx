@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
 import { readTranslateY } from "../../lib/platform/keyboardFlight";
 import { bindVisualViewport } from "../../lib/platform/viewport";
@@ -117,7 +117,7 @@ function mountStage(options: { height: number; centered: boolean }) {
   const [lift, setLift] = createSignal(0);
   const [centered, setCentered] = createSignal(options.centered);
   let arm: (() => void) | null = null;
-  const client = idle() as RenDaemonClient;
+  const client = idle() as RoutedRenDaemonClient;
 
   const parts = () => {
     const canvas = root.firstElementChild!;

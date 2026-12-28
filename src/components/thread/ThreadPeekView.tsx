@@ -4,6 +4,7 @@ import WifiOff from "lucide-solid/icons/wifi-off";
 import { errorText } from "../../lib/errorText";
 import { t } from "../../lib/i18n/runtime";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
+import type { RoutedRenDaemonClient } from "../../lib/daemon/client";
 import type { HostScope } from "../../lib/harnesses/hostScope";
 import type { DaemonConnState } from "../../lib/daemon/daemon";
 import { createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
@@ -17,7 +18,7 @@ import styles from "./ThreadPeekDialog.module.css";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
 
 type PeekScope = Pick<
-  HostScope,
+  HostScope<RoutedRenDaemonClient>,
   "client" | "epoch" | "catalog" | "alternateAccounts" | "hostLabel" | "offlineNotice"
 >;
 

@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
-import { hostIdFromValue, PRIMARY_HOST_VALUE, type HostOption } from "../daemon/hostOptions";
+import { decodeHostValue, PRIMARY_HOST_VALUE, type HostOption } from "../daemon/hostOptions";
 import { t } from "../i18n/runtime";
 import {
   createPressToggle,
@@ -149,7 +149,7 @@ export function createTerminalViewController<TSignIn>(
   });
   const activeHostLabel = createMemo(() => {
     const id = store.activeId();
-    return id ? store.hostLabelFor(id) : null;
+    return id ? store.keyHostLabelFor(id) : null;
   });
   const pickerOpen = () => actions.picker() !== null;
   const pinnedPickerHosts = createStableOrder({
@@ -171,7 +171,10 @@ export function createTerminalViewController<TSignIn>(
   });
   const pickerHostId = createMemo(() => {
     const value = actions.pickerHost();
-    return store.onlineHosts().some((h) => h.value === value) ? hostIdFromValue(value) : null;
+    const selection = decodeHostValue(value);
+    return selection.kind === "host" && store.onlineHosts().some((h) => h.value === value)
+      ? selection.hostId
+      : null;
   });
   const pickerSections = createOpenSnapshot(
     () => store.locations(pickerHostId()),

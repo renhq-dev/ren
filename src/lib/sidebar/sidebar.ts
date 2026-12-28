@@ -1,5 +1,11 @@
 import type { RenAgent, RenWorkspace } from "@ren/client";
-import { hostIdFromKey } from "../daemon/hostRef";
+import {
+  hostIdFromKey,
+  type HostId,
+  type HostIdInput,
+  type HostKeyInput,
+  type HostKey,
+} from "../daemon/hostRef";
 import {
   applyThreadStatusFloors,
   threadDisplayName,
@@ -127,7 +133,7 @@ export function moveSidebarFolder(
 
 export function moveThreadToFolder(
   state: SidebarState,
-  threadId: string,
+  threadId: HostKeyInput,
   folderId: string | null,
 ): SidebarState {
   if (folderId === null) {
@@ -143,7 +149,7 @@ export function moveThreadToFolder(
 
 export function setThreadPinned(
   state: SidebarState,
-  threadId: string,
+  threadId: HostKeyInput,
   pinned: boolean,
 ): SidebarState {
   const exists = state.pinnedIds.includes(threadId);
@@ -156,7 +162,7 @@ export function setThreadPinned(
 
 export function moveAndUnpinThread(
   state: SidebarState,
-  threadId: string,
+  threadId: HostKeyInput,
   folderId: string | null,
 ): SidebarState {
   if (folderId !== null && !state.folders.some((f) => f.id === folderId)) return state;
@@ -165,7 +171,7 @@ export function moveAndUnpinThread(
 
 export function setThreadUnread(
   state: SidebarState,
-  threadId: string,
+  threadId: HostKeyInput,
   unread: boolean,
 ): SidebarState {
   const exists = state.unreadIds.includes(threadId);
@@ -182,7 +188,7 @@ export function setSidebarSortMode(state: SidebarState, sortMode: SidebarSortMod
   return { ...state, sortMode };
 }
 
-export function landDetachedThread(state: SidebarState, threadId: string): SidebarState {
+export function landDetachedThread(state: SidebarState, threadId: HostKeyInput): SidebarState {
   return {
     ...moveThreadToFolder(state, threadId, null),
     pinnedIds: state.pinnedIds.filter((id) => id !== threadId),
@@ -254,7 +260,7 @@ export function setProjectDefault(
 
 export interface NewThreadChoiceInput {
   location: NewThreadLocation | null;
-  threadId?: string | null;
+  threadId?: HostKeyInput | null;
   folderId?: string | null;
   harness?: string | null;
   pref?: HarnessDraftPref | null;
@@ -309,7 +315,7 @@ export function recordHarnessPref(
 export interface SidebarNode {
   thread: RenAgent;
   location: RenWorkspace | null;
-  parentId: string | null;
+  parentId: HostKey | null;
   contextLabel: string | null;
   ownStatus: ThreadStatusKind;
   effectiveStatus: ThreadStatusKind;
@@ -359,18 +365,18 @@ export interface SearchableSidebarSections extends SidebarSections {
 
 interface BuiltSidebarSections extends SearchableSidebarSections {
   bucketOrder: SidebarSections;
-  leadThreadId: string | null;
+  leadThreadId: HostKeyInput | null;
 }
 
 interface SidebarBuildOptions extends ThreadStatusFloors {
-  leadThreadId?: string | null;
-  primaryHostId?: string | null;
-  isParentHostUnavailable?: (hostId: string) => boolean;
-  selectedThreadId?: string | null;
+  leadThreadId?: HostKeyInput | null;
+  primaryHostId?: HostIdInput | null;
+  isParentHostUnavailable?: (hostId: HostId) => boolean;
+  selectedThreadId?: HostKeyInput | null;
 }
 
 export interface LockedFocusTier {
-  threadId: string;
+  threadId: HostKeyInput;
   rank: number;
 }
 
@@ -442,7 +448,7 @@ function sortRoots(
   sections: SidebarSections,
   mode: SidebarSortMode,
   lock: LockedFocusTier | null,
-  leadThreadId: string | null,
+  leadThreadId: HostKeyInput | null,
 ): SidebarSections {
   const sorted = (nodes: readonly SidebarNode[]) =>
     nodes.toSorted((a, b) => compareNodes(a, b, mode, lock));
@@ -474,13 +480,13 @@ export function buildSidebarSections(
   options: SidebarBuildOptions = {},
 ): BuiltSidebarSections {
   const visible = threads.filter((a) => !a.archivedAt);
-  const locationById = new Map<string, RenWorkspace>();
+  const locationById = new Map<HostKeyInput, RenWorkspace>();
   for (const w of locations) locationById.set(w.id, w);
 
   const primaryHostId = options.primaryHostId ?? null;
   const unreadSet = new Set(state.unreadIds);
 
-  const nodeById = new Map<string, SidebarNode>();
+  const nodeById = new Map<HostKeyInput, SidebarNode>();
   for (const a of visible) {
     const location = a.workspaceId ? (locationById.get(a.workspaceId) ?? null) : null;
     const ownStatus = applyThreadStatusFloors(
@@ -583,8 +589,10 @@ export function applyFocusLock(
     : sections;
 }
 
-export function indexSidebarNodes(sections: SearchableSidebarSections): Map<string, SidebarNode> {
-  const map = new Map<string, SidebarNode>();
+export function indexSidebarNodes(
+  sections: SearchableSidebarSections,
+): Map<HostKeyInput, SidebarNode> {
+  const map = new Map<HostKeyInput, SidebarNode>();
   const visit = (nodes: readonly SidebarNode[]) => {
     for (const n of nodes) {
       map.set(n.thread.id, n);
@@ -599,10 +607,10 @@ export function indexSidebarNodes(sections: SearchableSidebarSections): Map<stri
 }
 
 export function getSidebarAncestorIds(
-  nodeById: ReadonlyMap<string, SidebarNode>,
-  threadId: string,
-): string[] {
-  const ancestors: string[] = [];
+  nodeById: ReadonlyMap<HostKeyInput, SidebarNode>,
+  threadId: HostKeyInput,
+): HostKey[] {
+  const ancestors: HostKey[] = [];
   const seen = new Set<string>([threadId]);
   let cur = nodeById.get(threadId)?.parentId ?? null;
   while (cur && nodeById.has(cur) && !seen.has(cur)) {

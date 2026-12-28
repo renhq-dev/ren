@@ -11,7 +11,7 @@ import {
   resolveModelIconLabel,
   type HarnessCatalogEntry,
 } from "../../lib/harnesses/models";
-import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import { Keyed } from "../../lib/keyed";
 import { createSenderModel } from "../../lib/threads/senderLookup";
 import { parseMessageSegments } from "../../lib/timeline/segments";
@@ -44,7 +44,7 @@ interface ThreadMessageCardProps extends MessageCardRowProps {
   hostId?: string | null | undefined;
   draftThreadId?: string | null | undefined;
   connected?: boolean | undefined;
-  client?: RenDaemonClient | null | undefined;
+  client?: RoutedRenDaemonClient | null | undefined;
   threads?: readonly RenAgent[] | undefined;
   catalog: readonly HarnessCatalogEntry[];
   parentHarnessByAccountId?: ReadonlyMap<string, string> | undefined;

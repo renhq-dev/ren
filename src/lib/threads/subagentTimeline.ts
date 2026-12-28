@@ -10,7 +10,7 @@ import {
 import type {
   HarnessSubagentRow,
   HarnessSubagentTimelineEvent,
-  RenDaemonClient,
+  RoutedRenDaemonClient,
 } from "../daemon/daemon";
 import type { HarnessSubagentSubscription } from "./harnessSubagents";
 import { i18n } from "../i18n/runtime";
@@ -33,8 +33,8 @@ import {
 export const LIVE_REFRESH_MS = 400;
 
 type FetchSubagentPage = (
-  options: NonNullable<Parameters<RenDaemonClient["fetchProviderSubagentTimeline"]>[2]>,
-) => ReturnType<RenDaemonClient["fetchProviderSubagentTimeline"]>;
+  options: NonNullable<Parameters<RoutedRenDaemonClient["fetchProviderSubagentTimeline"]>[2]>,
+) => ReturnType<RoutedRenDaemonClient["fetchProviderSubagentTimeline"]>;
 
 type SubagentPage = Awaited<ReturnType<FetchSubagentPage>>;
 
@@ -327,7 +327,7 @@ export interface SubagentTimeline {
 }
 
 export function createSubagentTimeline(options: {
-  client: Accessor<Pick<RenDaemonClient, "fetchProviderSubagentTimeline"> | null>;
+  client: Accessor<Pick<RoutedRenDaemonClient, "fetchProviderSubagentTimeline"> | null>;
   subscription: Accessor<HarnessSubagentSubscription>;
   recover: () => void;
   parentThreadId: Accessor<string>;

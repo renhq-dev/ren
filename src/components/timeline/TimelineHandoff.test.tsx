@@ -1,9 +1,9 @@
+import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
-import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { toTimelineItem } from "../../lib/timeline/timeline";
 import { Timeline } from "./Timeline";
 import { stubMatchMedia } from "../../test/domStubs";
@@ -26,7 +26,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const client = {
+const client = fakeRoutedClient({
   agents: {
     ref: () => ({
       timeline: {
@@ -55,7 +55,7 @@ const client = {
       },
     }),
   },
-} as unknown as RenDaemonClient;
+});
 
 describe("Timeline new-thread handoff", () => {
   it("keeps the status row's quiet entrance and DOM node after the create finishes instead of replaying its fade", async () => {
@@ -156,7 +156,7 @@ describe("Timeline new-thread handoff", () => {
 
   it("holds the status row continuously across creating→load handoff even when the thread is already idle before fetchTail settles", async () => {
     const tail = Promise.withResolvers<unknown>();
-    const slowClient = {
+    const slowClient = fakeRoutedClient({
       agents: {
         ref: () => ({
           timeline: {
@@ -165,7 +165,7 @@ describe("Timeline new-thread handoff", () => {
           },
         }),
       },
-    } as unknown as RenDaemonClient;
+    });
     const optimistic = createOptimisticStore();
     optimistic.startSend({
       id: "c3",
@@ -245,7 +245,7 @@ describe("Timeline new-thread handoff", () => {
 
   it("reserves Rewind and Fork slots from pending thread capabilities before the real thread lands in threads", async () => {
     const tail = Promise.withResolvers<unknown>();
-    const slowClient = {
+    const slowClient = fakeRoutedClient({
       agents: {
         ref: () => ({
           timeline: {
@@ -254,7 +254,7 @@ describe("Timeline new-thread handoff", () => {
           },
         }),
       },
-    } as unknown as RenDaemonClient;
+    });
     const optimistic = createOptimisticStore();
     optimistic.startSend({
       id: "c4",

@@ -1,5 +1,5 @@
 import { createComponent, createRoot } from "solid-js";
-import { PrimaryHostContext } from "../daemon/hostRef";
+import { PrimaryHostContext, asHostId } from "../daemon/hostRef";
 import { DaemonConnectionError, DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { imageAttachment, pdfUpload } from "../../test/attachments.fixtures";
@@ -85,7 +85,7 @@ function setup() {
     dispose = d;
     let result!: ReturnType<typeof createComposerDelivery>;
     createComponent(PrimaryHostContext.Provider, {
-      value: () => "srv_mac",
+      value: () => asHostId("srv_mac"),
       get children() {
         result = createComposerDelivery(ops);
         return null;

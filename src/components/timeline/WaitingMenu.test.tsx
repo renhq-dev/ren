@@ -1,3 +1,4 @@
+import { asHostKey } from "../../lib/daemon/hostRef";
 import { HostLabelContext } from "../ui/HostTag";
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
@@ -50,7 +51,7 @@ const makeChild = (
     activeTurn: status === "working" ? { startedAt: "2026-12-19T09:00:00.000Z" } : undefined,
   } as RenAgent,
   location: null,
-  parentId: "p",
+  parentId: asHostKey("p"),
   contextLabel: null,
   ownStatus: status,
   effectiveStatus: status,
@@ -139,7 +140,7 @@ describe("WaitingMenu stability", () => {
     const activity: ThreadActivityStore = {
       subagents,
       waitingPeers: () => [],
-      subscriptions: () => ({ peers: [], quietSubagentIds: new Set<string>() }),
+      subscriptions: () => ({ peers: [], quietSubagentIds: new Set() }),
       harnessSubagents: harness,
       runningHarnessSubagents: harness,
       bgItems,
@@ -265,7 +266,7 @@ describe("WaitingMenu stability", () => {
     const activity: ThreadActivityStore = {
       subagents: children,
       waitingPeers: peers,
-      subscriptions: () => ({ peers: [], quietSubagentIds: new Set<string>() }),
+      subscriptions: () => ({ peers: [], quietSubagentIds: new Set() }),
       harnessSubagents: () => [],
       runningHarnessSubagents: () => [],
       bgItems: bg,
@@ -332,7 +333,7 @@ describe("WaitingMenu stability", () => {
     const activity: ThreadActivityStore = {
       subagents: children,
       waitingPeers: peers,
-      subscriptions: () => ({ peers: [], quietSubagentIds: new Set<string>() }),
+      subscriptions: () => ({ peers: [], quietSubagentIds: new Set() }),
       harnessSubagents: () => [],
       runningHarnessSubagents: () => [],
       bgItems: () => [],
@@ -401,7 +402,7 @@ describe("WaitingMenu stability", () => {
     const activity: ThreadActivityStore = {
       subagents: () => [],
       waitingPeers: () => [],
-      subscriptions: () => ({ peers: [], quietSubagentIds: new Set<string>() }),
+      subscriptions: () => ({ peers: [], quietSubagentIds: new Set() }),
       harnessSubagents: () => [],
       runningHarnessSubagents: () => [],
       bgItems,

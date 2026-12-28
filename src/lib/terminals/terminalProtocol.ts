@@ -1,3 +1,4 @@
+import type { RawIdInput } from "../daemon/hostRef";
 import { createEffect, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
 import type { RenDaemonClient, TerminalStreamEvent } from "../daemon/client";
 import { errorText } from "../errorText";
@@ -91,7 +92,7 @@ function applyTerminalEvent(screen: TerminalScreen, event: TerminalStreamEvent):
 
 export function attachTerminal(options: {
   client: Pick<RenDaemonClient, "observeTerminal">;
-  terminalId: string;
+  terminalId: RawIdInput;
   screen: TerminalScreen;
   onStatus: (status: TerminalStatus) => void;
 }): () => void {

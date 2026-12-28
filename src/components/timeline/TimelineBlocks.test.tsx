@@ -1,7 +1,7 @@
+import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
 import { toTimelineItem } from "../../lib/timeline/timeline";
@@ -83,7 +83,7 @@ describe("TimelineBlocks", () => {
           ]}
           renderedId="srv_gpu:remote-1"
           clientThreadId={clientThreadId()}
-          client={{ readFile } as unknown as RenDaemonClient}
+          client={fakeRoutedClient({ readFile })}
         />
       ),
       document.body,

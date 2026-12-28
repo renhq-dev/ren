@@ -1,3 +1,4 @@
+import { asHostId, type HostId } from "../daemon/hostRef";
 import { createEffect, createRoot, createSignal, on } from "solid-js";
 import type { RenProject, RenWorkspace } from "@ren/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -412,6 +413,18 @@ describe("createSettingsController", () => {
     offline.dispose();
   });
 
+  it("ignores pending registration selections without changing the active peer", () => {
+    const { settings, dispose } = setup({ onlinePeer: "srv_gpu" });
+    settings.openSettings("projects", null, "srv_gpu");
+    const guard = vi.fn(() => false);
+    settings.registerCloseGuard(guard);
+    settings.hostScope()!.onChange("reg:pending");
+    expect(settings.selectedHostId()).toBe("srv_gpu");
+    expect(guard).not.toHaveBeenCalled();
+    expect(() => settings.schedulesForHost("reg:pending")).toThrow(/schedules/i);
+    dispose();
+  });
+
   it("hides the host picker when the only registration points back to primary", () => {
     const { settings, setOnline, dispose } = setup({ onlinePeer: "srv_mac" });
     setOnline(false);
@@ -653,7 +666,7 @@ describe("settings host accessors & remote catalog", () => {
     const primaryEntries = [entry("codex")];
     const remoteEntries = [entry("claude"), entry("claude-alt")];
     const { hostCatalog, setHostId, setEnabled, dispose } = createRoot((dispose) => {
-      const [hostId, setHostId] = createSignal<string | null>(null);
+      const [hostId, setHostId] = createSignal<HostId | null>(null);
       const [enabled, setEnabled] = createSignal(false);
       const hostCatalog = createHostScope({
         daemon: fakeDaemon({
@@ -669,7 +682,7 @@ describe("settings host accessors & remote catalog", () => {
       return { hostCatalog, setHostId, setEnabled, dispose };
     });
     expect(hostCatalog.catalog()).toBe(primaryEntries);
-    setHostId("srv_remote");
+    setHostId(asHostId("srv_remote"));
     expect([hostCatalog.catalog(), catalogs.hostPending.length]).toEqual([[], 0]);
     setEnabled(true);
     catalogs.hostPending.shift()?.(remoteEntries, true);

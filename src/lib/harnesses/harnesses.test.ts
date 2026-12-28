@@ -1,3 +1,4 @@
+import { asHostId, type HostId } from "../daemon/hostRef";
 import { createRoot, createSignal } from "solid-js";
 import { must } from "../../test/assert";
 import { fakeDaemon } from "../../test/fakeDaemon";
@@ -54,12 +55,12 @@ describe("harnesses contract", () => {
     expect(resolveParentHarness("codex-work")).toBe("codex");
     expect(resolveModelBrand("private", "codex-work")).toBe("openai");
     createRoot((dispose) => {
-      const [hostId, setHostId] = createSignal<string | null>(null);
+      const [hostId, setHostId] = createSignal<HostId | null>(null);
       const scope = createHostScope({ daemon: fakeDaemon(), hostId, primaryCatalog: () => [] });
       expect(scope.alternateAccounts()).toMatchObject([
         { id: "codex-work", parentHarnessId: "codex", label: "Studio" },
       ]);
-      setHostId("peer");
+      setHostId(asHostId("peer"));
       expect(scope.alternateAccounts()).toEqual([]);
       dispose();
     });
@@ -214,7 +215,7 @@ describe("harnesses contract", () => {
         scope: createHostScope({
           daemon: fakeDaemon(),
           client: getClient,
-          hostId: () => "gpu",
+          hostId: () => asHostId("gpu"),
           primaryCatalog: () => [],
         }),
         dispose,

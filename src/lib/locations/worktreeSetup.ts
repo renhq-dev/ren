@@ -9,7 +9,7 @@ import {
   type Accessor,
 } from "solid-js";
 import type { WorktreeSetupSnapshot } from "../daemon/client";
-import type { RenDaemonClient } from "../daemon/daemon";
+import type { RoutedRenDaemonClient } from "../daemon/daemon";
 import { isRemoteHostKey } from "../daemon/hostRef";
 import { errorText } from "../errorText";
 import type { Translator } from "../i18n/messages.ts";
@@ -181,11 +181,14 @@ export function describeWorktreeSetup(
 }
 
 export function createWorktreeSetupStore(options: {
-  client: Accessor<Pick<RenDaemonClient, "observeWorkspaceSetup" | "runWorkspaceSetup"> | null>;
+  client: Accessor<Pick<
+    RoutedRenDaemonClient,
+    "observeWorkspaceSetup" | "runWorkspaceSetup"
+  > | null>;
   clientEpoch: Accessor<number>;
   worktreeId: Accessor<string | null>;
   workspaceDirectory?: Accessor<string | null>;
-  readFile?: Accessor<RenDaemonClient["readFile"] | null>;
+  readFile?: Accessor<RoutedRenDaemonClient["readFile"] | null>;
 }) {
   const [latest, setLatest] = createSignal<{
     worktreeId: string;

@@ -35,7 +35,7 @@ import {
   serializeMentionsForWire,
   type DraftMentionBinding,
 } from "./mentions";
-import type { RenDaemonClient } from "../daemon/daemon";
+import type { RoutedRenDaemonClient } from "../daemon/daemon";
 import { isImageQueueAttachment, mergeQueueAttachments, type QueueAttachment } from "./queue";
 
 const DRAFTS_STORAGE_KEY = "ren.drafts.v1";
@@ -414,7 +414,7 @@ export function createComposerDrafts(input: {
   threadId: Accessor<string | null>;
   draft: Accessor<NewThreadDraftSource | null>;
   threads: Accessor<readonly RenAgent[]>;
-  client: Accessor<RenDaemonClient | null>;
+  client: Accessor<RoutedRenDaemonClient | null>;
   creating: Accessor<boolean>;
 }) {
   const primaryHostId = useContext(PrimaryHostContext);

@@ -17,7 +17,14 @@ import type { OptimisticStore } from "../composer/optimistic";
 import { isForkTranscript } from "../composer/queue";
 import { normalizeDraftHost, type DraftContent } from "../composer/composerDrafts";
 import type { DaemonStore } from "../daemon/daemon";
-import { hostIdFromKey, rawIdFromKey, toHostKey } from "../daemon/hostRef";
+import {
+  hostIdFromKey,
+  rawIdFromKey,
+  toHostKey,
+  asHostKey,
+  asRawId,
+  type HostId,
+} from "../daemon/hostRef";
 import type { Profile } from "../daemon/profileRecords";
 import { threadDisplayName } from "../daemon/threads";
 import { createHostScope, type HostScopeDaemon } from "../harnesses/hostScope";
@@ -81,7 +88,7 @@ interface NewThreadStoreOptions {
     | "connState"
     | "selectedId"
     | "setSelectedId"
-    | "getClient"
+    | "getRoutedClientForHost"
     | "getClientForHost"
     | "primaryHostId"
     | "remoteHostId"
@@ -225,10 +232,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   const hasContent = createMemo(
     () => hasMeaningfulNewThreadDraft(draft(), attachedCount()) || forkSourceRef() !== null,
   );
-  const draftClient = createMemo(() => {
-    const hostId = newThreadHostId();
-    return hostId ? daemon.getClientForHost(hostId) : daemon.getClient();
-  });
+  const draftClient = createMemo(() => daemon.getRoutedClientForHost(newThreadHostId()));
   const hostScope = createHostScope({
     daemon,
     hostId: newThreadHostId,
@@ -614,7 +618,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     const sourceHostId = remoteHostId(hostIdFromKey(source.id));
     const sourceCatalog = catalogForHost(sourceHostId);
     const ref: ForkSourceRef = {
-      threadId: source.id,
+      threadId: asHostKey(source.id),
       hostId: sourceHostId,
       ...(boundary ? { boundary } : {}),
     };
@@ -709,7 +713,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     });
     const rawId =
       (reuseIds && submitted.pendingAgentId && rawIdFromKey(submitted.pendingAgentId)) ||
-      crypto.randomUUID();
+      asRawId(crypto.randomUUID());
     const threadId = toHostKey(hostId, rawId);
     const clientMessageId = (reuseIds && submitted.pendingClientMessageId) || crypto.randomUUID();
     await launchThread(
@@ -889,7 +893,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   const composerDraft = createMemo(() => (draftShown() ? composerDraftConfig : null));
 
   const switchHost = (
-    nextHost: string | null,
+    nextHost: HostId | null,
     location: NewThreadLocation | null,
     nextWorktreeOptions: NewWorktreeOptions | null,
   ) => {
@@ -902,7 +906,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     });
   };
 
-  const selectHost = (nextHostId: string | null) => {
+  const selectHost = (nextHostId: HostId | null) => {
     const nextHost = remoteHostId(nextHostId);
     if (nextHost !== activeHostId()) switchHost(nextHost, null, null);
     else editDraft({ hostId: nextHost, hasExplicitHost: true });

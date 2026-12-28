@@ -115,7 +115,7 @@ export function AppOverlays() {
       primaryHostLabel: daemon.hostPool.multiHostActive()
         ? daemon.hostPool.hostLabelFor(null)
         : null,
-      hostLabelFor: daemon.hostPool.multiHostActive()
+      keyHostLabelFor: daemon.hostPool.multiHostActive()
         ? (key) => {
             const hostId = hostIdFromKey(key);
             return hostId ? daemon.hostPool.hostLabelFor(hostId) : null;
@@ -425,8 +425,7 @@ export function AppOverlays() {
         primaryClient={app.settings.primaryClient()}
         primaryConnected={primaryConnected()}
         onSignInAccount={(request) => {
-          const scopeHost = app.settings.hostScope();
-          const targetHostId = scopeHost?.isRemote ? scopeHost.value : null;
+          const targetHostId = app.settings.selectedHostId();
           batch(() => {
             app.settings.close();
             app.threadDialogs.startSignIn(request, targetHostId);

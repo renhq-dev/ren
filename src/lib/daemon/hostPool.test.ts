@@ -13,6 +13,7 @@ import { SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
 import { subscribePlugin } from "./pluginSubscription";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { actionFailure, dismissActionFailure } from "../actionFailure";
+import { asHostId } from "./hostRef";
 import { poolHostOptions } from "./hostOptions";
 import { createHostRouting } from "./hostRouting";
 import { getHostConfigStore } from "./hostConfigStore";
@@ -276,6 +277,9 @@ describe("createHostPool", () => {
     const peer = pool.getChannel(id)!;
     const snapshot = () => pool.peerSnapshot(id, untrack(connected));
     const routed = routing.getClientForThread("srv_linux:a")!;
+    expect(routing.getRoutedClientForHost(id)).toBe(routed);
+    expect(routed.routed).toBe(true);
+    expect(peer.client.routed).toBe(false);
     expect(snapshot()).toMatchObject({
       listsSettled: true,
       threadsAuthoritative: true,
@@ -308,6 +312,7 @@ describe("createHostPool", () => {
     expect(pool.peerEpochFor(id)).toBeGreaterThan(epoch);
     expect(routing.getHostContext(id).connected).toBe(false);
     expect(routing.getClientForThread("srv_linux:a")).toBeNull();
+    expect(routing.getRoutedClientForHost(id)).toBeNull();
     expect(routing.getClientForHost(id)).toBeNull();
     linux.setStatus("connected");
     expect(peer.generation()).toBeGreaterThan(generation);
@@ -949,6 +954,16 @@ describe("createHostPool", () => {
     ]).toEqual([true, false]);
   });
 
+  it("leaves primary identity unresolved until the directory reports it", () => {
+    const pool = createHostPool();
+    expect(pool.hostInfoFor(null)).toMatchObject({ isPrimary: true, hostId: null });
+    const { origin, hostsSub } = makeFakeOrigin();
+    pool.attach(origin);
+    hostsSub.emitSnapshot({ self: { serverId: "srv_mac", label: "Mac" }, hosts: [] });
+    expect(pool.hostInfoFor(null)).toMatchObject({ isPrimary: true, hostId: "srv_mac" });
+    pool.detach();
+  });
+
   it("memoizes hostById and listedChannels references until inputs change", async () => {
     const peer = makeFakePeer();
     const { origin, hostsSub } = makeFakeOrigin();
@@ -963,7 +978,7 @@ describe("createHostPool", () => {
 
       const mapA = pool.hostById();
       expect(pool.hostById()).toBe(mapA);
-      expect(mapA.get("srv_linux")?.label).toBe("Linux Box");
+      expect(mapA.get(asHostId("srv_linux"))?.label).toBe("Linux Box");
 
       const emptyListed = pool.listedChannels();
       expect(pool.listedChannels()).toBe(emptyListed);
@@ -983,7 +998,7 @@ describe("createHostPool", () => {
       const mapB = pool.hostById();
       expect(mapB).not.toBe(mapA);
       expect(pool.hostById()).toBe(mapB);
-      expect(mapB.get("srv_linux")?.label).toBe("Linux Renamed");
+      expect(mapB.get(asHostId("srv_linux"))?.label).toBe("Linux Renamed");
       expect(pool.listedChannels()).toBe(loadedListed);
 
       pool.detach();

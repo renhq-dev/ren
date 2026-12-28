@@ -1,4 +1,4 @@
-import { crossHostLabel } from "../daemon/hostRef";
+import { crossHostLabel, type HostId } from "../daemon/hostRef";
 import type { HarnessSubagentInfo } from "../daemon/daemon";
 import { threadDisplayName, type ThreadStatusKind } from "../daemon/threads";
 import { getSidebarAncestorIds, sortSubagents, type SidebarNode } from "../sidebar/sidebar";
@@ -82,7 +82,7 @@ export function buildSubagentTree(options: {
   threadId: string | null;
   quietSubagentIds?: ReadonlySet<string> | undefined;
   harnessForThread?: ((threadId: string) => readonly HarnessSubagentInfo[]) | undefined;
-  hostLabelFor?: ((hostId: string | null) => string | null) | undefined;
+  hostLabelFor?: ((hostId: HostId | null) => string | null) | undefined;
 }): SubagentTreeModel {
   const { nodeById, threadId, quietSubagentIds, harnessForThread, hostLabelFor } = options;
   if (!threadId || !nodeById.has(threadId)) {

@@ -109,7 +109,7 @@ function openDialog(
     isMobile?: boolean;
     local?: TerminalInfo[];
     other?: TerminalInfo[];
-    hostLabelFor?: (terminalId: string) => string | null;
+    keyHostLabelFor?: (terminalId: string) => string | null;
     onlineHosts?: HostOption[];
     locationsFor?: (serverId?: string | null) => TerminalLocationSections;
     actionError?: string;
@@ -151,7 +151,7 @@ function openDialog(
     client: () => null,
     clientForTerminal: () => null,
     isTerminalOnline: (id: string) => extra?.isTerminalOnline?.(id) ?? true,
-    hostLabelFor: (id: string) => extra?.hostLabelFor?.(id) ?? null,
+    keyHostLabelFor: (id: string) => extra?.keyHostLabelFor?.(id) ?? null,
     onlineHosts,
     connected: () => true,
     creating: () => false,
@@ -359,7 +359,7 @@ describe("TerminalDialog behavior", () => {
         term("t2", { title: "sleep 20", cwd: "/elsewhere" }),
         term("srv_gpu:t3", { title: "~", cwd: "/srv" }),
       ],
-      hostLabelFor: (id) => (id.startsWith("srv_gpu:") ? "GPU Box" : null),
+      keyHostLabelFor: (id) => (id.startsWith("srv_gpu:") ? "GPU Box" : null),
     });
     const list = dialog.querySelector<HTMLElement>('[role="group"][aria-label="Terminals"]')!;
     const names = [...list.querySelectorAll('button[aria-keyshortcuts="F2"]')].map(
@@ -378,7 +378,7 @@ describe("TerminalDialog behavior", () => {
       const { dialog } = openDialog(false, id, {
         isMobile: mobile,
         local: [term(id, { title: "zsh", name: "~/worker-service" })],
-        hostLabelFor: () => "GPU Box",
+        keyHostLabelFor: () => "GPU Box",
       });
       if (mobile)
         dialog

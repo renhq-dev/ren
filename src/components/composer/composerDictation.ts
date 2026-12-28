@@ -13,7 +13,7 @@ import { ignoreHeldKey } from "../../lib/interaction/inputGuards";
 import { bindOverlay } from "../../lib/interaction/overlay";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
-import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import type { SkillEntry } from "../../lib/composer/skills";
 import { haptic } from "../../lib/platform/platform";
 import { getVoiceConfigStore } from "../../lib/voice/voiceConfigStore";
@@ -22,7 +22,7 @@ import type { DictationView } from "./DictationBar";
 import type { ComposerInputHandle } from "./ComposerInput";
 
 export function createComposerDictation(input: {
-  client: Accessor<RenDaemonClient | null>;
+  client: Accessor<RoutedRenDaemonClient | null>;
   sessionKey: Accessor<string | null>;
   locked: Accessor<boolean>;
   held: Accessor<boolean>;

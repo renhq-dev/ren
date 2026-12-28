@@ -83,7 +83,7 @@ function mountList(
     onPeek?: (threadId: string) => void;
     onFindInThread?: () => void;
     runPower?: ThreadActionHandlers["runPower"];
-    hostLabelFor?: (id: string) => string | null;
+    keyHostLabelFor?: (id: string) => string | null;
     onRegisterFlip?: (run: (<T>(fn: () => T) => T) | null) => void;
   } = {},
 ) {
@@ -141,7 +141,7 @@ function mountList(
           onDeleteFolder={o.onDeleteFolder ?? (() => {})}
           onToggleFolderCollapsed={(fid) => setCollapsed((p) => ({ ...p, [fid]: !p[fid] }))}
           onNewThreadIn={o.onNewThreadIn}
-          hostLabelFor={o.hostLabelFor}
+          keyHostLabelFor={o.keyHostLabelFor}
           onRegisterFlip={o.onRegisterFlip}
           findInThreadId={o.findInThreadId}
           onFindInThread={o.onFindInThread}
@@ -405,7 +405,7 @@ describe("ThreadList contract", () => {
     dispose?.();
     mountList({
       threads: [makeThread("local-1", "Local"), makeThread("srv_gpu:remote-1", "Remote")],
-      hostLabelFor: (id) => (id.startsWith("srv_gpu:") ? "GPU Box" : null),
+      keyHostLabelFor: (id) => (id.startsWith("srv_gpu:") ? "GPU Box" : null),
     });
     expect(listEl().querySelector('[data-flip-key="thread:local-1"] [data-host-tag]')).toBeNull();
     expect(

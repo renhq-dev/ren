@@ -1,7 +1,8 @@
+import { fakeRoutedClient } from "./fakeDaemon";
 import { createRoot, createSignal } from "solid-js";
 import { afterEach, vi } from "vitest";
 import type { RenAgent } from "@ren/client";
-import type { DaemonConnState, RenDaemonClient } from "../lib/daemon/daemon";
+import type { DaemonConnState, RoutedRenDaemonClient } from "../lib/daemon/daemon";
 import type {
   RawTimelinePageResult,
   TimelineItem,
@@ -71,7 +72,7 @@ export function mount(
   const reveals: boolean[] = [];
 
   const [primaryHost, setPrimaryHost] = createSignal({});
-  const client = {
+  const client = fakeRoutedClient({
     agents: {
       ref: (threadId: string) =>
         primaryHost() && {
@@ -102,8 +103,8 @@ export function mount(
           },
         },
     },
-  } as unknown as RenDaemonClient;
-  const [route, setRoute] = createSignal<RenDaemonClient | null>(client);
+  });
+  const [route, setRoute] = createSignal<RoutedRenDaemonClient | null>(client);
 
   const optimistic: TimelineOptimisticStore = mountOptions.optimistic ?? {
     messagesFor: (id: string) => (mountOptions.sending?.(id) ? [{ state: "sending" }] : []),

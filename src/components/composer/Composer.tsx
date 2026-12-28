@@ -30,7 +30,7 @@ import type { DraftProjectDefault, DraftTargetIssue } from "../../lib/threads/ne
 import type { OptimisticStore } from "../../lib/composer/optimistic";
 import { isCoarsePointer } from "../../lib/platform/media";
 import { haptic } from "../../lib/platform/platform";
-import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
+import type { DaemonConnState, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import type { Profile } from "../../lib/harnesses/profiles";
 import { predictionFor, type LatestReply } from "../../lib/settings/promptPredictions";
 import {
@@ -90,8 +90,8 @@ export interface ComposerHandle {
 }
 
 export interface ComposerProps {
-  client: RenDaemonClient | null;
-  dictationClient: RenDaemonClient | null;
+  client: RoutedRenDaemonClient | null;
+  dictationClient: RoutedRenDaemonClient | null;
   hostId?: string | null;
   clientEpoch: number;
   thread: RenAgent | null;

@@ -1,5 +1,5 @@
 import { createMemo, ErrorBoundary, lazy, Show, Suspense, type Accessor } from "solid-js";
-import { hostIdFromValue, hostValue, poolHostOptions } from "../lib/daemon/hostOptions";
+import { decodeHostValue, hostValue, poolHostOptions } from "../lib/daemon/hostOptions";
 import { t } from "../lib/i18n/runtime";
 import { isLoopbackHost } from "../lib/platform/devServer";
 import { type LocationHost, offlineLocationHost } from "../lib/locations/locationFlow";
@@ -60,7 +60,9 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
       defaultsForHost,
       projectsHostFor,
       onChange: (value) => {
-        if (!app.stage.holding()) app.newThread.selectHost(hostIdFromValue(value));
+        const selection = decodeHostValue(value);
+        if (!app.stage.holding() && selection.kind !== "unregistered")
+          app.newThread.selectHost(selection.hostId);
       },
     };
   });
@@ -89,7 +91,7 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
       <ErrorBoundary fallback={null}>
         <Suspense>
           <HostSetupCard
-            client={app.daemon.getClient()}
+            client={app.daemon.getClientForHost(null)}
             needsProject={noProject()}
             hostLabel={app.daemon.hostPool.primaryHost()?.label.trim() || null}
             harnessLabel={draftHarnessLabel()}
@@ -135,7 +137,7 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
           label={t("chrome.firstRun.lookingForHarnesses")}
         >
           <HarnessSetup
-            client={app.composerScope().client()}
+            client={app.daemon.getClientForHost(app.composerScope().hostId())}
             remote={Boolean(app.newThread.newThreadHostId())}
             hostLabel={newThreadHostPicker() ? noHarnessHostLabel() : null}
             onOpenHarnesses={(opener) =>

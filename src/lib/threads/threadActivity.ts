@@ -11,8 +11,13 @@ import { createByteLru } from "../byteLru";
 import type { RenAgentBackgroundWorkItem } from "@ren/client";
 import { resolveWaitingPeers, selectRunningHarnessSubagents, type WaitingPeer } from "./activeWork";
 import { errorText } from "../errorText";
-import type { HarnessSubagentInfo, RenDaemonClient } from "../daemon/daemon";
-import { isRemoteHostKey } from "../daemon/hostRef";
+import type { HarnessSubagentInfo, RoutedRenDaemonClient } from "../daemon/daemon";
+import {
+  isRemoteHostKey,
+  type HostId,
+  type HostKeyInput,
+  type HostIdInput,
+} from "../daemon/hostRef";
 import { i18n } from "../i18n/runtime";
 import { sortHarnessSubagents } from "./harnessSubagents";
 import { sortSubagents, type SidebarNode } from "../sidebar/sidebar";
@@ -32,21 +37,21 @@ export interface ThreadActivityStore extends ThreadRelations {
   bgItems: Accessor<RenAgentBackgroundWorkItem[]>;
   bgKnown: Accessor<boolean>;
   stoppingIds: Accessor<Record<string, boolean>>;
-  stopWork: (threadId: string, item: RenAgentBackgroundWorkItem) => Promise<void>;
+  stopWork: (threadId: HostKeyInput, item: RenAgentBackgroundWorkItem) => Promise<void>;
   stopError: Accessor<string | null>;
   clearStopError: () => void;
 }
 
 interface ThreadRelationsOptions {
-  threadId: Accessor<string | null>;
+  threadId: Accessor<HostKeyInput | null>;
   node: Accessor<SidebarNode | null>;
-  findNode: (threadId: string) => SidebarNode | undefined;
-  primaryHostId: Accessor<string | null>;
+  findNode: (threadId: HostKeyInput) => SidebarNode | undefined;
+  primaryHostId: Accessor<HostIdInput | null>;
   harnessSubagents: Accessor<readonly HarnessSubagentInfo[]>;
   tree?: {
     nodeById: Accessor<ReadonlyMap<string, SidebarNode>>;
-    harnessForThread: (threadId: string) => readonly HarnessSubagentInfo[];
-    hostLabelFor: (hostId: string | null) => string | null;
+    harnessForThread: (threadId: HostKeyInput) => readonly HarnessSubagentInfo[];
+    hostLabelFor: (hostId: HostId | null) => string | null;
   };
 }
 
@@ -85,7 +90,7 @@ export function createThreadRelations(options: ThreadRelationsOptions): ThreadRe
 
 export function createThreadActivityStore(
   options: ThreadRelationsOptions & {
-    client: Accessor<RenDaemonClient | null>;
+    client: Accessor<RoutedRenDaemonClient | null>;
     clientEpoch: Accessor<number>;
   },
 ): ThreadActivityStore {
@@ -136,7 +141,7 @@ export function createThreadActivityStore(
 
   const relations = createThreadRelations(options);
 
-  const stopWork = async (targetId: string, item: RenAgentBackgroundWorkItem) => {
+  const stopWork = async (targetId: HostKeyInput, item: RenAgentBackgroundWorkItem) => {
     if (targetId !== options.threadId() || !item.canStop || stoppingIds()[item.id]) return;
     const client = options.client();
     if (!client) {

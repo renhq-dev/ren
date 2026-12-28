@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
 import { createByteLru } from "../byteLru";
 import type { RenAgent } from "@ren/client";
-import type { RenDaemonClient } from "../daemon/daemon";
+import type { RoutedRenDaemonClient } from "../daemon/daemon";
 import { hostIdFromKey, senderThreadKey } from "../daemon/hostRef";
 import { browserStorage, readStoredJson, writeStoredJson } from "../platform/browserStorage";
 import { isRecord } from "../records";
@@ -17,7 +17,7 @@ interface SenderModel {
   provider?: string;
 }
 
-export type SenderLookupClient = Pick<RenDaemonClient, "fetchAgent">;
+export type SenderLookupClient = Pick<RoutedRenDaemonClient, "fetchAgent">;
 
 type LiveThread = Pick<RenAgent, "id" | "title" | "model" | "provider">;
 

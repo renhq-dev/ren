@@ -1,3 +1,4 @@
+import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { createSignal, untrack } from "solid-js";
 import { render } from "solid-js/web";
 import type { RenAgent } from "@ren/client";
@@ -7,7 +8,7 @@ import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { contentHostId } from "../../lib/daemon/hostRef";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
-import type { HarnessSubagentInfo, RenDaemonClient } from "../../lib/daemon/daemon";
+import type { HarnessSubagentInfo, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import { PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { createSkillCache } from "../../lib/composer/skills";
 import {
@@ -42,14 +43,16 @@ const liveThread = (patch: Partial<RenAgent> = {}): RenAgent =>
     archivedAt: null,
     ...patch,
   }) as unknown as RenAgent;
-const fakeTimelineClient = (items: readonly Record<string, unknown>[] = []): RenDaemonClient => {
+const fakeTimelineClient = (
+  items: readonly Record<string, unknown>[] = [],
+): RoutedRenDaemonClient => {
   const entries = items.map((item, i) => ({
     seqStart: i + 1,
     seqEnd: i + 1,
     timestamp: "2026-12-18T10:00:00.000Z",
     item,
   }));
-  return {
+  return fakeRoutedClient({
     agents: {
       ref: () => ({
         timeline: {
@@ -66,7 +69,7 @@ const fakeTimelineClient = (items: readonly Record<string, unknown>[] = []): Ren
         },
       }),
     },
-  } as unknown as RenDaemonClient;
+  });
 };
 
 let host: HTMLDivElement;
@@ -103,7 +106,7 @@ const bashPrompt = (): Partial<RenAgent> => ({
 async function openPeek(
   found: RenAgent | null,
   opts: {
-    client?: RenDaemonClient | null;
+    client?: RoutedRenDaemonClient | null;
     isMobile?: boolean;
     id?: string;
     opener?: HTMLElement;
@@ -234,7 +237,7 @@ describe("ThreadPeekDialog", () => {
   });
 
   it("waits for the peer route before looking up an unlisted thread", async () => {
-    const [client, setClient] = createSignal<RenDaemonClient | null>(null);
+    const [client, setClient] = createSignal<RoutedRenDaemonClient | null>(null);
     const id = `srv_gpu:${ID}`;
     const { body, request } = await openPeek(null, {
       id,
@@ -655,7 +658,7 @@ describe("ThreadPeekDialog", () => {
 
   it("switches cleanly from a harness subagent transcript to a parent thread without crashing", async () => {
     const parent = liveThread({ title: "Parent thread" });
-    const harnessClient = {
+    const harnessClient = fakeRoutedClient({
       ...fakeTimelineClient([{ type: "assistant_message", text: "Parent message" }]),
       fetchProviderSubagentTimeline: () =>
         Promise.resolve({
@@ -675,7 +678,7 @@ describe("ThreadPeekDialog", () => {
             },
           ],
         }),
-    } as unknown as RenDaemonClient;
+    });
     const subagent = {
       id: "sub-1",
       title: "Explore repo",
@@ -740,7 +743,7 @@ describe("ThreadPeekDialog", () => {
   it("reads remote harness subagent transcript images through the parent host, never /local-image", async () => {
     const remoteParentId = `srv_gpu:${ID}`;
     const readFile = vi.fn(() => new Promise<never>(() => {}));
-    const remoteClient = {
+    const remoteClient = fakeRoutedClient({
       readFile,
       fetchProviderSubagentTimeline: vi.fn().mockResolvedValue({
         epoch: "e1",
@@ -759,7 +762,7 @@ describe("ThreadPeekDialog", () => {
           },
         ],
       }),
-    } as unknown as RenDaemonClient;
+    });
     const subagent: HarnessSubagentInfo = {
       id: "sub-remote",
       title: "Audit remote plot",
@@ -827,7 +830,7 @@ describe("ThreadPeekDialog", () => {
   });
 
   it("renders subagent model icon and formatted model label in header when known, and omits it when null", async () => {
-    const harnessClient = {
+    const harnessClient = fakeRoutedClient({
       fetchProviderSubagentTimeline: vi.fn().mockResolvedValue({
         epoch: "e1",
         window: { maxSeq: 0 },
@@ -835,7 +838,7 @@ describe("ThreadPeekDialog", () => {
         hasOlder: false,
         rows: [],
       }),
-    } as unknown as RenDaemonClient;
+    });
     const mountSubagent = (
       subagent: HarnessSubagentInfo,
       catalog: readonly HarnessCatalogEntry[] = [],

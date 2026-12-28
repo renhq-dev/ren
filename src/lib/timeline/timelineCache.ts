@@ -1,6 +1,6 @@
 import { createEffect, createMemo, on, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import type { DaemonConnState, RoutedRenDaemonClient } from "../daemon/daemon";
 import { isTurnActive } from "../daemon/threads";
 import type { TimelineCursor, TimelineItem } from "./timeline";
 import {
@@ -95,7 +95,7 @@ export function cacheTimeline(
 const PRIME_TIMEOUT_MS = 1500;
 
 export async function primeCachedTimeline(
-  client: RenDaemonClient | null | undefined,
+  client: RoutedRenDaemonClient | null | undefined,
   threadId: string,
   updatedAt?: string,
   preload?: (items: readonly TimelineItem[], threadId: string) => Promise<void>,
@@ -150,7 +150,7 @@ export function stampCachedTimeline(threadId: string, updatedAt: string | undefi
   if (cached) cached.updatedAt = updatedAt ?? null;
 }
 
-async function warmCachedTimeline(client: RenDaemonClient, threadId: string): Promise<void> {
+async function warmCachedTimeline(client: RoutedRenDaemonClient, threadId: string): Promise<void> {
   const cached = timelineCache.get(threadId);
   if (!cached || activeThreadSessions.has(threadId)) return;
   if (!cached.confirmedEpoch || cached.confirmedMaxSeq < 0) return;
@@ -217,7 +217,7 @@ export function reconcileCachedTimelines(
 
 export function createCachedTimelineWarmer(options: {
   threads: () => readonly Pick<RenAgent, "id" | "status">[];
-  clientFor: (threadId: string) => RenDaemonClient | null;
+  clientFor: (threadId: string) => RoutedRenDaemonClient | null;
   connState: () => DaemonConnState | undefined;
 }) {
   const statuses = new Map<string, RenAgent["status"]>();

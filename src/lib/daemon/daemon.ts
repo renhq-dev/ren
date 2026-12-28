@@ -39,6 +39,7 @@ export type {
   HarnessSubagentTimelineEvent,
   HarnessSubagentUpdate,
   RenDaemonClient,
+  RoutedRenDaemonClient,
 } from "./client";
 
 const THREAD_PAGE_SIZE = 200;
@@ -208,6 +209,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     resolveHostKey,
     createRoutedClient,
     getClientForHost,
+    getRoutedClientForHost,
     getClientForThread,
     getHostContext,
   } = createHostRouting({
@@ -640,6 +642,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     patchThreadStatus,
     dispose,
     getClient,
+    getRoutedClientForHost,
     getClientForThread,
     getClientForHost,
     epochForHost,

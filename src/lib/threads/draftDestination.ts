@@ -3,7 +3,13 @@ import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { needsProjectCue } from "../composer/firstRun";
 import type { DaemonStore } from "../daemon/daemon";
-import { hostIdFromKey, parseHostKey, type ParsedHostKey } from "../daemon/hostRef";
+import {
+  hostIdFromKey,
+  parseHostKey,
+  type ParsedHostKey,
+  type HostId,
+  type HostKeyInput,
+} from "../daemon/hostRef";
 import { createOpenSnapshot } from "../interaction/stableOrder";
 import {
   buildNewThreadCatalog,
@@ -46,9 +52,9 @@ function sameRows<T>(a: readonly T[], b: readonly T[]) {
   return a === b || (a.length === b.length && a.every((item, index) => item === b[index]));
 }
 
-function partitionPeers<T extends { id: string }>(rows: Accessor<readonly T[]>) {
+function partitionPeers<T extends { id: HostKeyInput }>(rows: Accessor<readonly T[]>) {
   return createMemo(() => {
-    const groups = new Map<string, T[]>();
+    const groups = new Map<HostId, T[]>();
     for (const row of rows()) {
       const hostId = hostIdFromKey(row.id);
       if (!hostId) continue;
@@ -74,14 +80,14 @@ export function createDraftDestination(options: DestinationOptions) {
   const { remoteHostId } = daemon;
   const peerLocations = partitionPeers(daemon.locations);
   const peerThreads = partitionPeers(daemon.threads);
-  const cache = new Map<string | null, CatalogSnapshot>();
+  const cache = new Map<HostId | null, CatalogSnapshot>();
   createEffect(() => {
     const registered = daemon.hostPool.hostById();
     for (const id of cache.keys()) {
       if (id !== null && !registered.has(id)) cache.delete(id);
     }
   });
-  const catalogForHost = (hostId: string | null) => {
+  const catalogForHost = (hostId: HostId | null) => {
     const ctx = daemon.getHostContext(hostId);
     const locations = hostId ? (peerLocations().get(hostId) ?? EMPTY) : daemon.primaryLocations();
     const threads = hostId ? (peerThreads().get(hostId) ?? EMPTY) : daemon.primaryThreads();
@@ -140,7 +146,7 @@ export function createDraftDestination(options: DestinationOptions) {
     if (cur.hasExplicitHost || cur.hostId) return remoteHostId(cur.hostId);
     return defaultProject()?.pin?.hostId ?? null;
   });
-  const newThreadHostId = createMemo<string | null>(() => (draftShown() ? activeHostId() : null));
+  const newThreadHostId = createMemo<HostId | null>(() => (draftShown() ? activeHostId() : null));
   const catalog = createMemo(() => {
     const hostId = activeHostId();
     return hostId ? catalogForHost(hostId) : primaryCatalog();

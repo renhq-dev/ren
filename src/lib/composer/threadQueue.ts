@@ -1,7 +1,7 @@
 import { batch, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import type { RenAgentQueueItem } from "@ren/client";
 import { PROMOTE_HANDOFF_DELAY_MS, queueNotFoundError, type OptimisticStore } from "./optimistic";
-import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import type { DaemonConnState, RoutedRenDaemonClient } from "../daemon/daemon";
 import { subscribeWithRenewal } from "../daemon/subscriptionRenewal";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
@@ -10,7 +10,8 @@ import { haptic } from "../platform/platform";
 import { canRoundTripEdit, landsAsUserMessage, sameQueue, type QueueAttachment } from "./queue";
 import { createQueueIntents, type QueueExit } from "./queueRows";
 
-type ThreadQueueClient = Pick<RenDaemonClient, "agents"> & Partial<Pick<RenDaemonClient, "admin">>;
+type ThreadQueueClient = Pick<RoutedRenDaemonClient, "agents"> &
+  Partial<Pick<RoutedRenDaemonClient, "admin">>;
 
 export interface ThreadQueueSource {
   threadId: string;

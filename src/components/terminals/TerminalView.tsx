@@ -441,7 +441,7 @@ export default function TerminalView(props: TerminalViewProps) {
       <TerminalListItem
         variant={variant}
         terminal={t()}
-        hostLabel={store.hostLabelFor(t().id)}
+        hostLabel={store.keyHostLabelFor(t().id)}
         selected={t().id === store.activeId()}
         tabbable={t().id === ctrl.tabbableTerminalId()}
         armed={ctrl.actions.rowStopConfirm.isArmed(t().id)}

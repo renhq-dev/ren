@@ -686,7 +686,10 @@ describe("createTerminalsStore", () => {
       ["srv_gpu:t1"],
       ["t1"],
     ]);
-    expect([store.hostLabelFor("t1"), store.hostLabelFor("srv_gpu:t1")]).toEqual([null, "GPU Box"]);
+    expect([store.keyHostLabelFor("t1"), store.keyHostLabelFor("srv_gpu:t1")]).toEqual([
+      null,
+      "GPU Box",
+    ]);
     expect(store.clientForTerminal("srv_gpu:t1")).toBe(peer.client);
     store.open();
     expect(store.activeId()).toBe("srv_gpu:t1");
@@ -774,7 +777,7 @@ describe("createTerminalsStore", () => {
     const stale = peer.observer();
     peer.emitSnapshot([terminal("old")]);
     setRemoteHosts([{ ...remote("gpu", peer), hostLabel: "New" }, remote("box", other)]);
-    expect(store.hostLabelFor("gpu:old")).toBe("New");
+    expect(store.keyHostLabelFor("gpu:old")).toBe("New");
     expect(peer.observeTerminals).toHaveBeenCalledOnce();
     expect(peer.release).not.toHaveBeenCalled();
     other.emitSnapshot([terminal("keep")]);
@@ -917,14 +920,14 @@ describe("createTerminalsStore", () => {
 
     store.open("srv_gpu:t1");
     expect(store.activeId()).toBe("srv_gpu:t1");
-    expect(store.hostLabelFor("srv_gpu:t1")).toBe("GPU Box");
+    expect(store.keyHostLabelFor("srv_gpu:t1")).toBe("GPU Box");
 
     setRemoteHosts([]);
     expect(store.activeId()).toBe("srv_gpu:t1");
     expect(store.clientForTerminal("srv_gpu:t1")).toBeNull();
     expect(store.isTerminalOnline("srv_gpu:t1")).toBe(false);
     expect(store.isTerminalOnline("local-1")).toBe(true);
-    expect(store.hostLabelFor("srv_gpu:t1")).toBe("GPU Box");
+    expect(store.keyHostLabelFor("srv_gpu:t1")).toBe("GPU Box");
     expect(ids(store.list())).toContain("srv_gpu:t1");
 
     setRemoteHosts([peer]);

@@ -1,3 +1,4 @@
+import { asHostId } from "../../lib/daemon/hostRef";
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import type { RenAgent } from "@ren/client";
@@ -149,7 +150,7 @@ describe("ThreadTitleMenu", () => {
           thread={{ id: "r1", status: "idle", title: "Buildbox queue jitter fix" } as RenAgent}
           isSubagent={false}
           host={{
-            hostId: "srv_build",
+            hostId: asHostId("srv_build"),
             label: "buildbox",
             enabled: true,
             status: "offline",
@@ -194,7 +195,7 @@ describe("ThreadTitleMenu", () => {
               parentTitle="animation"
               host={
                 label && {
-                  hostId: label,
+                  hostId: asHostId(label),
                   label,
                   enabled: true,
                   status: "online",

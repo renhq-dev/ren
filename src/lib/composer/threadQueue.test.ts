@@ -2,7 +2,8 @@ import { batch, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenAgentQueueItem } from "@ren/client";
 import { createOptimisticStore, queueNotFoundError } from "./optimistic";
-import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import { fakeRoutedClient } from "../../test/fakeDaemon";
+import type { DaemonConnState } from "../daemon/daemon";
 import { createThreadQueue, keyQueueAttachments, type ThreadQueueSource } from "./threadQueue";
 import { must } from "../../test/assert";
 
@@ -27,7 +28,7 @@ function setup() {
   const subscribes = vi.fn();
   const rpc = { promote: vi.fn(), withdraw: vi.fn() };
   const calls = { onEdit: vi.fn(), onError: vi.fn(), onEngage: vi.fn() };
-  const client = {
+  const client = fakeRoutedClient({
     agents: {
       ref: (id: string) => ({
         queue: {
@@ -41,7 +42,7 @@ function setup() {
         },
       }),
     },
-  } as unknown as RenDaemonClient;
+  });
   return createRoot((d) => {
     dispose = d;
     const [clientEpoch, setEpoch] = createSignal(1);
@@ -331,7 +332,7 @@ describe("createThreadQueue", () => {
       fail: (err: unknown) => void;
       closed: boolean;
     }> = [];
-    const client = {
+    const client = fakeRoutedClient({
       admin: {
         subscribeConnectionStatus: (listener: (state: { status: string }) => void) => {
           statusListeners.add(listener);
@@ -360,7 +361,7 @@ describe("createThreadQueue", () => {
           },
         }),
       },
-    } as unknown as RenDaemonClient;
+    });
 
     const result = createRoot((d) => {
       dispose = d;

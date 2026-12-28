@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   HarnessSubagentRow,
   HarnessSubagentTimelineEvent,
-  RenDaemonClient,
+  RoutedRenDaemonClient,
 } from "../daemon/daemon";
 import {
   createSubagentTimeline,
@@ -20,7 +20,7 @@ import type { HarnessSubagentSubscription } from "./harnessSubagents";
 import type { TimelineBlock } from "../timeline/turns";
 import { must } from "../../test/assert";
 
-type Fetch = RenDaemonClient["fetchProviderSubagentTimeline"];
+type Fetch = RoutedRenDaemonClient["fetchProviderSubagentTimeline"];
 type Page = Awaited<ReturnType<Fetch>>;
 type Row = Page["rows"][number];
 type Request = NonNullable<Parameters<Fetch>[2]>;

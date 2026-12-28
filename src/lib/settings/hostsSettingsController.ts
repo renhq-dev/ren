@@ -8,7 +8,12 @@ import { i18n, t } from "../i18n/runtime";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { isUnsupportedDaemonRequest } from "../daemon/client";
 import { invokeRenRpc } from "../daemon/daemonRpc";
-import { hostDisplayLabel } from "../daemon/hostRef";
+import {
+  hostDisplayLabel,
+  type RegistrationIdInput,
+  asRegistrationId,
+  type RegistrationId,
+} from "../daemon/hostRef";
 import {
   buildHostDiagnostics,
   buildHostFacts,
@@ -35,13 +40,13 @@ import { getSystemStore } from "./systemStore";
 export type HostsPage =
   | { kind: "list" }
   | { kind: "add" }
-  | { kind: "edit"; registrationId: string }
+  | { kind: "edit"; registrationId: RegistrationId }
   | { kind: "diagnostics"; text: string }
   | { kind: "remote-access" };
 
 interface AddHostControllerOptions {
   onAddHost: (input: HostAdd) => Promise<HostSummary>;
-  onDone: (focusId?: string | null) => void;
+  onDone: (focusId?: RegistrationIdInput | null) => void;
   onDiscardClose: () => void;
   registerCloseGuard: RegisterCloseGuard;
 }
@@ -122,8 +127,8 @@ interface EditHostControllerOptions {
   host: () => HostSummary;
   hosts: () => ReturnType<typeof createHostsSettingsController>;
   connected: () => boolean;
-  onUpdateHost: (registrationId: string, patch: HostUpdate) => Promise<HostSummary>;
-  onRemoveHost: (registrationId: string) => Promise<void>;
+  onUpdateHost: (registrationId: RegistrationIdInput, patch: HostUpdate) => Promise<HostSummary>;
+  onRemoveHost: (registrationId: RegistrationIdInput) => Promise<void>;
   onDone: (removed?: boolean) => void;
   onDiscardClose: () => void;
   registerCloseGuard: RegisterCloseGuard;
@@ -342,7 +347,9 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
   const [page, setPage] = createSignal<HostsPage>(
     untrack(options.entryPage) === "remote-access" ? { kind: "remote-access" } : { kind: "list" },
   );
-  const [toggling, setToggling] = createSignal<ReadonlyMap<string, boolean>>(new Map());
+  const [toggling, setToggling] = createSignal<ReadonlyMap<RegistrationIdInput, boolean>>(
+    new Map(),
+  );
   const [actionError, setActionError] = createSignal<string | null>(null);
   const [nowMs, setNowMs] = createSignal(Date.now());
   const remoteAccess = getRemoteAccessStore();
@@ -364,7 +371,7 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
   const needsCountdown = createMemo(() => hasPendingRetryCountdown(options.data().hosts, nowMs()));
   createInterval(() => setNowMs(Date.now()), 1000, { when: needsCountdown, immediate: true });
 
-  const findHost = (registrationId: string) =>
+  const findHost = (registrationId: RegistrationIdInput) =>
     options.data().hosts.find((h) => h.registrationId === registrationId);
   const snapshot = (host: HostSummary) => options.data().peerSnapshot?.(host);
   const primary = createMemo<HostRuntime>(() => {
@@ -447,7 +454,7 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
     );
     return i18n().format.list([managed, inbound], { type: "unit", style: "short" });
   });
-  const report = (text: string, selectedId?: string) =>
+  const report = (text: string, selectedId?: RegistrationIdInput) =>
     buildHostDiagnostics(
       primary(),
       options.data().hosts.map((host) => ({ host, health: health(host) })),
@@ -471,7 +478,10 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
     disposed = true;
   });
 
-  const showList = (focusId: string | null = null, fallbackId: string | null = null) => {
+  const showList = (
+    focusId: RegistrationIdInput | null = null,
+    fallbackId: RegistrationIdInput | null = null,
+  ) => {
     setPage({ kind: "list" });
     drilldown.restoreFocus(() => {
       const dialog = viewEl?.closest<HTMLElement>('[role="dialog"]') ?? viewEl;
@@ -527,16 +537,16 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
     setPage({ kind: "add" });
   };
 
-  const openEdit = (registrationId: string) => {
+  const openEdit = (registrationId: RegistrationIdInput) => {
     drilldown.saveScroll();
     drilldown.rememberNeighbor(
       options.data().hosts.map((h) => h.registrationId),
       registrationId,
     );
-    setPage({ kind: "edit", registrationId });
+    setPage({ kind: "edit", registrationId: asRegistrationId(registrationId) });
   };
 
-  const removeEditedHost = (id: string) => {
+  const removeEditedHost = (id: RegistrationIdInput) => {
     drilldown.rememberNeighbor(
       options.data().hosts.map((h) => h.registrationId),
       id,
@@ -544,7 +554,7 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
     return options.data().onRemoveHost(id);
   };
 
-  const finishEdit = (registrationId: string, removed?: boolean) => {
+  const finishEdit = (registrationId: RegistrationIdInput, removed?: boolean) => {
     const neighbor = drilldown.takeNeighbor();
     showList(removed ? neighbor : registrationId, neighbor);
   };

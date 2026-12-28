@@ -1,7 +1,8 @@
+import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { createRoot, createSignal } from "solid-js";
 import { expect, it, vi } from "vitest";
 import type { RenAgentBackgroundWorkItem } from "@ren/client";
-import type { RenDaemonClient } from "../daemon/daemon";
+import type { RoutedRenDaemonClient } from "../daemon/daemon";
 import type { SidebarNode } from "../sidebar/sidebar";
 import { createThreadActivityStore } from "./threadActivity";
 import { must } from "../../test/assert";
@@ -14,7 +15,7 @@ it("follows one thread's background work and shows its last known items at once 
   }[] = [];
   const stop = vi.fn(async () => {});
   const ref = vi.fn(() => ({ backgroundWork: { stop } }));
-  const client = {
+  const client = fakeRoutedClient({
     agents: { ref },
     subscribeBackgroundWork: (
       threadId: string,
@@ -25,7 +26,7 @@ it("follows one thread's background work and shows its last known items at once 
       subs.push({ threadId, emit, release });
       return release;
     },
-  } as unknown as RenDaemonClient;
+  });
   const { store, setThreadId, dispose } = createRoot((d) => {
     const [threadId, setThreadId] = createSignal("a");
     const store = createThreadActivityStore({
@@ -99,7 +100,7 @@ it("clears stale cached background work on return when the node reports none wit
     emit: (items: RenAgentBackgroundWorkItem[]) => void;
     release: () => void;
   }[] = [];
-  const client = {
+  const client = fakeRoutedClient({
     agents: { ref: vi.fn() },
     subscribeBackgroundWork: (
       threadId: string,
@@ -109,7 +110,7 @@ it("clears stale cached background work on return when the node reports none wit
       subs.push({ threadId, emit, release });
       return release;
     },
-  } as unknown as RenDaemonClient;
+  });
   const nodeWith = (id: string, count: number | undefined): SidebarNode =>
     ({
       thread: {
@@ -196,7 +197,7 @@ it("surfaces offline or disconnected errors when stopping cached work without a 
   } as unknown as RenAgentBackgroundWorkItem;
   const { store, setThreadId, setClient, dispose } = createRoot((d) => {
     const [threadId, setThreadId] = createSignal("srv_mini:t1");
-    const [client, setClient] = createSignal<RenDaemonClient | null>(null);
+    const [client, setClient] = createSignal<RoutedRenDaemonClient | null>(null);
     const store = createThreadActivityStore({
       client,
       clientEpoch: () => 1,
@@ -214,10 +215,12 @@ it("surfaces offline or disconnected errors when stopping cached work without a 
     setThreadId("local-1");
     await store.stopWork("local-1", item);
     expect(store.stopError()).toBe("Not connected");
-    setClient({
-      agents: { ref: vi.fn() },
-      subscribeBackgroundWork: () => () => {},
-    } as unknown as RenDaemonClient);
+    setClient(
+      fakeRoutedClient({
+        agents: { ref: vi.fn() },
+        subscribeBackgroundWork: () => () => {},
+      }),
+    );
     expect(store.stopError()).toBeNull();
   } finally {
     dispose();

@@ -1,7 +1,8 @@
+import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenAgent } from "@ren/client";
-import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import type { DaemonConnState } from "../daemon/daemon";
 import {
   toTimelineItem,
   type RawTimelinePageResult,
@@ -117,13 +118,13 @@ describe("cached timeline warmer", () => {
           },
         ),
     );
-    const client = {
+    const client = fakeRoutedClient({
       agents: {
         ref: (id: string) => ({
           timeline: { refetch: (opts: TimelinePageFetchOptions) => refetch(id, opts) },
         }),
       },
-    } as unknown as RenDaemonClient;
+    });
     const [threads, setThreads] = createSignal(initial);
     const [connState, setConnState] = createSignal<DaemonConnState>("connected");
     createRoot((dispose) => {
@@ -180,9 +181,9 @@ describe("cached timeline warmer", () => {
         },
       ),
     );
-    const client = {
+    const client = fakeRoutedClient({
       agents: { ref: (id: string) => ({ timeline: { refetch: () => refetch(id) } }) },
-    } as unknown as RenDaemonClient;
+    });
 
     await primeCachedTimeline(client, cold, EARLIER);
     expect(readCachedTimeline(cold)).toMatchObject({

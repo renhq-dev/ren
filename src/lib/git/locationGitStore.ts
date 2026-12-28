@@ -1,7 +1,7 @@
 import { batch, createEffect, createMemo, createSignal, type Accessor } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { baseName, createCheckoutStatusStore, createGitHistoryStore } from "./gitHistory";
-import { type HostInfo, hostIdFromKey } from "../daemon/hostRef";
+import { type HostInfo, hostIdFromKey, type HostId } from "../daemon/hostRef";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { resolveThreadLocation, type ThreadLocationInfo } from "../locations/location";
 import type { NewThreadCatalog } from "../locations/locationCatalog";
@@ -199,7 +199,7 @@ interface LocationGitStoreOptions {
   >;
   newThread: {
     newThreadOpen: () => boolean;
-    newThreadHostId: () => string | null;
+    newThreadHostId: () => HostId | null;
     selectedPending: () => {
       threadId: string;
       phase: "worktree" | "starting" | "failed";
@@ -229,7 +229,7 @@ export interface DraftTarget {
 
 interface DraftView {
   details: DraftDetails | null;
-  hostId: string | null;
+  hostId: HostId | null;
 }
 
 interface GitBase {
@@ -326,7 +326,7 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
   const diffKnownClean = createMemo(
     () => selectedLocation()?.isDirty === false && !selectedLocation()?.diffStat,
   );
-  const threadHostId = createMemo<string | null>(() => {
+  const threadHostId = createMemo<HostId | null>(() => {
     const id = options.readyThreadId() ?? null;
     if (id) return hostIdFromKey(id);
     return newThreadHostId();
@@ -353,7 +353,7 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
     const id = threadHostId();
     return Boolean(id && id !== daemon.hostPool.primaryHost()?.serverId);
   });
-  const peerLink = createMemo<{ hostId: string | null; reachable: boolean }>(
+  const peerLink = createMemo<{ hostId: HostId | null; reachable: boolean }>(
     (prev) => {
       const hostId = threadHostId();
       const pool = daemon.hostPool;

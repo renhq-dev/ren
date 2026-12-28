@@ -1,8 +1,9 @@
+import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { createRoot, createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import type { RenAgent } from "@ren/client";
 import { selectRunningHarnessSubagents } from "./activeWork";
-import type { HarnessSubagentInfo, DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import type { HarnessSubagentInfo, DaemonConnState, RoutedRenDaemonClient } from "../daemon/daemon";
 import { createSubagentTimeline } from "./subagentTimeline";
 import {
   createHarnessSubagentStore,
@@ -30,7 +31,7 @@ const sub = (id: string, status: string): HarnessSubagentInfo => ({
   cwd: null,
   createdAt: "2026-12-14T06:00:00.000Z",
 });
-type Lifecycle = NonNullable<Parameters<RenDaemonClient["subscribeProviderSubagents"]>[2]>;
+type Lifecycle = NonNullable<Parameters<RoutedRenDaemonClient["subscribeProviderSubagents"]>[2]>;
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function setupTracker(initial: HarnessSubagentsByThread = new Map()) {
@@ -177,7 +178,7 @@ describe("createHarnessSubagentStore", () => {
       rows: [],
       error: null,
     }));
-    const client = {
+    const client = fakeRoutedClient({
       listProviderSubagents: async (id: string) => [sub(`${id}-done`, "completed")],
       subscribeProviderSubagents: (_apply: unknown, _timeline: unknown, events: Lifecycle) => (
         (lifecycle = events),
@@ -187,7 +188,7 @@ describe("createHarnessSubagentStore", () => {
         }
       ),
       fetchProviderSubagentTimeline: fetched,
-    } as unknown as RenDaemonClient;
+    });
     const reconnect = vi.fn();
 
     await createRoot(async (dispose) => {
@@ -245,10 +246,10 @@ describe("createHarnessSubagentStore", () => {
       return { ready: Promise.resolve(), release };
     });
     const list = vi.fn(async (id: string) => [sub(`${id}-s`, status)]);
-    const client = {
+    const client = fakeRoutedClient({
       listProviderSubagents: list,
       subscribeProviderSubagents: subscribe,
-    } as unknown as RenDaemonClient;
+    });
     await createRoot(async (dispose) => {
       const [connState, setConnState] = createSignal<DaemonConnState>("connected");
       const store = createHarnessSubagentStore({
@@ -319,13 +320,13 @@ describe("createHarnessSubagentStore", () => {
 
   it("recovers without a retry when the first subscription failed and a later connection restores it", async () => {
     let lifecycle!: Lifecycle;
-    const client = {
+    const client = fakeRoutedClient({
       listProviderSubagents: async (id: string) => [sub(`${id}-s`, "running")],
       subscribeProviderSubagents: (_apply: unknown, _timeline: unknown, events: Lifecycle) => (
         (lifecycle = events),
         { ready: Promise.reject(new Error("timed out")), release: () => {} }
       ),
-    } as unknown as RenDaemonClient;
+    });
     await createRoot(async (dispose) => {
       const store = createHarnessSubagentStore({
         client: () => client,

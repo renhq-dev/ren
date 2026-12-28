@@ -5,26 +5,20 @@ import { getActiveTranslator, type Translator } from "../i18n/messages.ts";
 
 const HOST_KEY_SEPARATOR = ":";
 
-declare const HOST_KEY_BRAND: unique symbol;
-declare const RAW_ID_BRAND: unique symbol;
-declare const HOST_ID_BRAND: unique symbol;
+declare const ID_KIND: unique symbol;
 
-export type HostKey = string & { readonly [HOST_KEY_BRAND]: true };
-export type RawId = string & { readonly [RAW_ID_BRAND]: true };
-export type HostId = string & { readonly [HOST_ID_BRAND]: true };
+type Id<Kind extends string> = string & { readonly [ID_KIND]: Kind };
+type IdInput<Kind extends string> = string & { readonly [ID_KIND]?: Kind };
 
-export type HostKeyInput = string & {
-  readonly [RAW_ID_BRAND]?: never;
-  readonly [HOST_ID_BRAND]?: never;
-};
-export type RawIdInput = string & {
-  readonly [HOST_KEY_BRAND]?: never;
-  readonly [HOST_ID_BRAND]?: never;
-};
-export type HostIdInput = string & {
-  readonly [HOST_KEY_BRAND]?: never;
-  readonly [RAW_ID_BRAND]?: never;
-};
+export type HostKey = Id<"hostKey">;
+export type RawId = Id<"raw">;
+export type HostId = Id<"host">;
+export type RegistrationId = Id<"registration">;
+
+export type HostKeyInput = IdInput<"hostKey">;
+export type RawIdInput = IdInput<"raw">;
+export type HostIdInput = IdInput<"host">;
+export type RegistrationIdInput = IdInput<"registration">;
 
 export type HostConnection = Pick<RoutedHostClient, "daemon" | "api">;
 
@@ -33,9 +27,13 @@ export interface ParsedHostKey {
   rawId: RawId;
 }
 
-const brandHostKey = (value: string): HostKey => value as HostKey;
+export const asHostKey = (value: HostKeyInput): HostKey => value as HostKey;
 const brandRawId = (value: string): RawId => value as RawId;
 const brandHostId = (value: string): HostId => value as HostId;
+
+export function asRegistrationId(id: RegistrationIdInput): RegistrationId {
+  return id as RegistrationId;
+}
 
 export function asHostId(id: HostIdInput): HostId {
   return brandHostId(id);
@@ -45,11 +43,9 @@ export function asRawId(id: RawIdInput): RawId {
   return brandRawId(id);
 }
 
-export interface HostInfo extends Pick<HostSummary, "status" | "enabled" | "nextRetryAt"> {
-  hostId: string;
+export type HostInfo = Pick<HostSummary, "status" | "enabled" | "nextRetryAt"> & {
   label: string;
-  isPrimary: boolean;
-}
+} & ({ isPrimary: true; hostId: HostId | null } | { isPrimary: false; hostId: HostId });
 
 export function relativeHost(id: HostIdInput | null, selfId?: HostIdInput | null): HostId | null {
   const host = id?.trim();
@@ -65,10 +61,10 @@ export function toHostKey(
 }
 
 function encodeHostKey(host: HostId | null, id: RawIdInput): HostKey {
-  return brandHostKey(host ? `${host}${HOST_KEY_SEPARATOR}${id.trim()}` : id.trim());
+  return asHostKey(host ? `${host}${HOST_KEY_SEPARATOR}${id.trim()}` : id.trim());
 }
 
-export const PrimaryHostContext = createContext<Accessor<string | null>>(() => null);
+export const PrimaryHostContext = createContext<Accessor<HostId | null>>(() => null);
 
 export function senderOrigin(
   message: { senderServerId?: HostIdInput },
@@ -127,8 +123,8 @@ export function hostDisplayLabel(
   host: {
     label?: string | null;
     targetDescription?: string | null;
-    serverId?: string | null;
-    registrationId?: string | null;
+    serverId?: HostIdInput | null;
+    registrationId?: RegistrationIdInput | null;
   },
   translator: Translator = getActiveTranslator(),
 ): string {

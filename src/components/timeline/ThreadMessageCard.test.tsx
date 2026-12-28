@@ -1,11 +1,12 @@
+import { fakeRoutedClient } from "../../test/fakeDaemon";
 import type { RenAgent } from "@ren/client";
 import { marked } from "marked";
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
-import { PrimaryHostContext } from "../../lib/daemon/hostRef";
-import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { PrimaryHostContext, asHostId } from "../../lib/daemon/hostRef";
+import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import {
   bindThreadLinks,
   RESOLVED_THREAD,
@@ -42,7 +43,7 @@ describe("thread message from an archived sender", () => {
     const fetchAgent = vi.fn(async () => ({
       agent: { id: "archived", title: "Archived captain", provider: "claude", model: "opus" },
     }));
-    const client = { fetchAgent } as unknown as RenDaemonClient;
+    const client = fakeRoutedClient({ fetchAgent });
 
     dispose = render(() => <TimelineRow item={item} client={client} threads={[]} />, document.body);
 
@@ -55,7 +56,7 @@ describe("thread message from an archived sender", () => {
     expect(document.body.textContent).not.toContain("Another thread");
     expect(fetchAgent).toHaveBeenCalledTimes(1);
     dispose();
-    const replacement = { fetchAgent: vi.fn(async () => null) } as unknown as RenDaemonClient;
+    const replacement = fakeRoutedClient({ fetchAgent: vi.fn(async () => null) });
     dispose = render(
       () => <TimelineRow item={item} client={replacement} threads={[]} />,
       document.body,
@@ -78,7 +79,7 @@ describe("thread message from an archived sender", () => {
       }),
       "12",
     );
-    const client = { fetchAgent: vi.fn(async () => null) } as unknown as RenDaemonClient;
+    const client = fakeRoutedClient({ fetchAgent: vi.fn(async () => null) });
     dispose = render(() => <TimelineRow item={item} client={client} threads={[]} />, document.body);
     await Promise.resolve();
     expect(document.querySelector("[data-lettermark]")?.getAttribute("data-lettermark")).toBe("W");
@@ -100,7 +101,7 @@ describe("thread message from an archived sender", () => {
     const found = Promise.resolve({
       agent: { id: "renamed", title: "First", provider: "claude", model: "opus" },
     });
-    const client = { fetchAgent: () => found } as unknown as RenDaemonClient;
+    const client = fakeRoutedClient({ fetchAgent: () => found });
 
     dispose = render(() => <TimelineRow item={item} client={client} threads={[]} />, document.body);
     await found;
@@ -131,7 +132,7 @@ describe("thread message on a remote thread", () => {
       cwd: "/home/peer",
     } as unknown as RenAgent;
     const fetchAgent = vi.fn(async () => null);
-    const client = { fetchAgent } as unknown as RenDaemonClient;
+    const client = fakeRoutedClient({ fetchAgent });
 
     dispose = render(
       () => <TimelineRow item={item} hostId="srv_gpu" client={client} threads={[sender]} />,
@@ -158,7 +159,7 @@ describe("thread message on a remote thread", () => {
 
   const mountFollowing = (serverId: string) => {
     const fetchAgent = vi.fn(async () => null);
-    const client = { fetchAgent } as unknown as RenDaemonClient;
+    const client = fakeRoutedClient({ fetchAgent });
     const follow = vi.fn();
     const unhandle = setThreadLinkHandler({ follow, describe: vi.fn(), resolve: (ref) => ref });
     const unbind = bindThreadLinks(document);
@@ -167,7 +168,7 @@ describe("thread message on a remote thread", () => {
         <HostLabelContext.Provider
           value={(id) => (id === "srv_gpu" ? "GPU Box" : (id ?? "Studio"))}
         >
-          <PrimaryHostContext.Provider value={() => "srv_self"}>
+          <PrimaryHostContext.Provider value={() => asHostId("srv_self")}>
             <div data-host-id="srv_gpu">
               <TimelineRow
                 item={senderFrom(serverId)}
@@ -220,9 +221,11 @@ describe("thread message on a remote thread", () => {
 
 describe("thread message body origin", () => {
   const mount = (owner: string, serverId: string, primary: string | null = "self") => {
-    const [primaryId, setPrimaryId] = createSignal(primary);
+    const [primaryId, setPrimaryId] = createSignal(primary ? asHostId(primary) : null);
     const [online, setOnline] = createSignal(serverId !== "offline");
-    const readFile = vi.fn<RenDaemonClient["readFile"]>().mockRejectedValue(new Error("missing"));
+    const readFile = vi
+      .fn<RoutedRenDaemonClient["readFile"]>()
+      .mockRejectedValue(new Error("missing"));
     const readerForHost = (id: string | null) =>
       online() && (id ?? "self") === serverId ? readFile : null;
     const receiver = { fetchAgent: vi.fn(async () => null), readFile: vi.fn() };
@@ -257,7 +260,7 @@ describe("thread message body origin", () => {
               <TimelineRow
                 item={item}
                 hostId={owner}
-                client={receiver as unknown as RenDaemonClient}
+                client={fakeRoutedClient(receiver)}
                 connected={false}
               />
               <ContextMenuHost />
@@ -330,7 +333,7 @@ describe("thread message body origin", () => {
     expect(document.querySelector("[data-thread-id]")).toBeNull();
     expect(receiver.fetchAgent).not.toHaveBeenCalled();
     expect(readFile).not.toHaveBeenCalled();
-    setPrimaryId("self");
+    setPrimaryId(asHostId("self"));
     expect(body.dataset.hostId).toBe("gpu");
     expect(body.querySelector("[data-file-path]")).not.toBeNull();
     expect(body.querySelector('[src*="/local-image"]')).toBeNull();

@@ -32,7 +32,7 @@ import { createKeyedSignal } from "../../lib/interaction/reactive";
 import { addFlightPart } from "../../lib/platform/keyboardFlight";
 import { prefersReducedMotion } from "../../lib/platform/media";
 import type { OptimisticStore } from "../../lib/composer/optimistic";
-import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
+import type { DaemonConnState, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import type { SkillCache } from "../../lib/composer/skills";
 import {
   createDelayedPending,
@@ -107,7 +107,7 @@ interface PaneState {
 }
 
 interface TimelineProps {
-  client: RenDaemonClient | null;
+  client: RoutedRenDaemonClient | null;
   clientEpoch?: number;
   threadId: string | null;
   thread?: RenAgent | null;

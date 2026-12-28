@@ -1,6 +1,6 @@
 import { createMemo, createSignal, type Accessor } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
-import { crossHostLabel, parseHostKey, toHostKey } from "../daemon/hostRef";
+import { crossHostLabel, parseHostKey, toHostKey, type HostId } from "../daemon/hostRef";
 import { t } from "../i18n/runtime";
 import { isInsideSurrogatePair } from "../records";
 import { createOpenSnapshot } from "../interaction/stableOrder";
@@ -46,7 +46,7 @@ export interface MentionCandidate {
 interface MentionBuildOptions extends ThreadStatusFloors {
   unreadIds?: ReadonlySet<string>;
   anchorKey?: string | null;
-  hostLabelFor?: (hostId: string | null) => string | null;
+  hostLabelFor?: (hostId: HostId | null) => string | null;
   primaryHostId?: string | null;
 }
 

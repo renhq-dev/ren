@@ -1,7 +1,7 @@
 import { batch, createMemo, createSignal, untrack, type Accessor } from "solid-js";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
-import type { RenDaemonClient } from "../daemon/daemon";
+import type { RoutedRenDaemonClient } from "../daemon/daemon";
 import { createEnterPhase, createPresence, PRESENCE_EXIT_MS } from "../motion/presence";
 import type { TimelineItem } from "./timeline";
 
@@ -9,7 +9,7 @@ export const SEARCH_DEBOUNCE_MS = 200;
 export const SEARCH_LIVE_REFRESH_MS = 1000;
 const SEARCH_MAX_PAGES = 20;
 
-type SearchPage = Awaited<ReturnType<RenDaemonClient["searchAgentTimeline"]>>;
+type SearchPage = Awaited<ReturnType<RoutedRenDaemonClient["searchAgentTimeline"]>>;
 
 export interface SearchLocation {
   seq: number;

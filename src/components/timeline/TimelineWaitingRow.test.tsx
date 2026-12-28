@@ -1,10 +1,12 @@
+import { fakeRoutedClient } from "../../test/fakeDaemon";
+import { asHostKey } from "../../lib/daemon/hostRef";
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import { resolveWaitingActivity } from "../../lib/threads/activeWork";
-import type { HarnessSubagentInfo, RenDaemonClient } from "../../lib/daemon/daemon";
+import type { HarnessSubagentInfo } from "../../lib/daemon/daemon";
 import { PrWatchContext } from "../../lib/prWatch/prWatchContext";
 import { prWatchWorkItemId, type PrWatchRow } from "../../lib/prWatch/prWatchDetails";
 import type { PrWatchStore } from "../../lib/prWatch/prWatchStore";
@@ -39,7 +41,7 @@ function makeClient(
   ],
   status: RenAgent["status"] = "idle",
 ) {
-  return {
+  return fakeRoutedClient({
     agents: {
       ref: () => ({
         timeline: {
@@ -56,7 +58,7 @@ function makeClient(
         },
       }),
     },
-  } as unknown as RenDaemonClient;
+  });
 }
 const client = makeClient();
 const child = (id: string, title: string): SidebarNode => ({
@@ -68,7 +70,7 @@ const child = (id: string, title: string): SidebarNode => ({
     createdAt: `2026-12-19T09:0${id.length}:00.000Z`,
   } as RenAgent,
   location: null,
-  parentId: "p",
+  parentId: asHostKey("p"),
   contextLabel: null,
   ownStatus: "working",
   effectiveStatus: "working",
@@ -109,7 +111,7 @@ function mount(initial: {
   const activity: ThreadActivityStore = {
     subagents: children,
     waitingPeers: peers,
-    subscriptions: () => ({ peers: [], quietSubagentIds: new Set<string>() }),
+    subscriptions: () => ({ peers: [], quietSubagentIds: new Set() }),
     harnessSubagents: harness,
     runningHarnessSubagents: harness,
     bgItems: bg,
@@ -510,7 +512,7 @@ describe("Timeline waiting row", () => {
     const activity: ThreadActivityStore = {
       subagents: children,
       waitingPeers: peers,
-      subscriptions: () => ({ peers: [], quietSubagentIds: new Set<string>() }),
+      subscriptions: () => ({ peers: [], quietSubagentIds: new Set() }),
       harnessSubagents: () => [],
       runningHarnessSubagents: () => [],
       bgItems: bg,

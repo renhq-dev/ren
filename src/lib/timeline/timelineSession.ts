@@ -1,7 +1,7 @@
 import { batch, createEffect, createMemo, createSignal, on, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { errorText } from "../errorText";
-import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import type { DaemonConnState, RoutedRenDaemonClient } from "../daemon/daemon";
 import { isTurnActive } from "../daemon/threads";
 import { OPEN_STAGE_GATE, type StageGate } from "./stageSwitch";
 import { arrivesWithMotion, threadArrivalStartOpacity, type ThreadWait } from "./threadArrival";
@@ -65,7 +65,7 @@ import type { TimelineTurnFloor } from "./turns";
 export type { OlderPageState, TimelinePhase, TimelineSessionView } from "./timelineState";
 
 interface TimelineSessionOptions {
-  client: () => RenDaemonClient | null;
+  client: () => RoutedRenDaemonClient | null;
   clientEpoch: () => number | undefined;
   threadId: () => string | null;
   creating: () => boolean;
@@ -698,7 +698,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     return true;
   };
 
-  const load = async (client: RenDaemonClient, threadId: string) => {
+  const load = async (client: RoutedRenDaemonClient, threadId: string) => {
     const resuming = !current && untrack(renderedThreadId) === threadId;
     const sameThread = resuming || current?.threadId === threadId;
     const skippedPrevious = !sameThread && current?.subscribed === false;

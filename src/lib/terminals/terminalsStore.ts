@@ -15,7 +15,15 @@ import { observeHosts } from "../daemon/observeHosts";
 import { subscribeWithRenewal } from "../daemon/subscriptionRenewal";
 import { hostHomeDir } from "../daemon/client";
 import { buildHostOptions, type HostOption } from "../daemon/hostOptions";
-import { parseHostKey, rawIdFromKey, hostIdFromKey, toHostKey } from "../daemon/hostRef";
+import {
+  parseHostKey,
+  rawIdFromKey,
+  hostIdFromKey,
+  toHostKey,
+  type HostKeyInput,
+  type HostId,
+  asHostId,
+} from "../daemon/hostRef";
 import { formatHomePath } from "../links";
 import { pathBasename } from "../locations/location";
 import {
@@ -285,8 +293,8 @@ export function createTerminalsStore(options: {
   scope: Accessor<TerminalScope | null>;
   locationSources: Accessor<Omit<LocationSources, "scopeCwd">>;
   remoteHosts: Accessor<readonly TerminalRemoteHost[]>;
-  remoteHostPending?: (hostId: string) => boolean;
-  remoteHostLabel?: (hostId: string) => string;
+  remoteHostPending?: (hostId: HostId) => boolean;
+  remoteHostLabel?: (hostId: HostId) => string;
   primaryHostId: Accessor<string | null>;
   primaryHostLabel: Accessor<string>;
   multiHost: Accessor<boolean>;
@@ -410,7 +418,7 @@ export function createTerminalsStore(options: {
   const isTerminalOnline = (terminalKey: string): boolean =>
     clientForTerminal(terminalKey) !== null;
 
-  const hostLabelFor = (terminalKey: string): string | null => {
+  const keyHostLabelFor = (terminalKey: HostKeyInput): string | null => {
     if (!options.multiHost()) return null;
     const hostId = hostIdFromKey(terminalKey);
     if (!hostId) return null;
@@ -563,7 +571,7 @@ export function createTerminalsStore(options: {
     const id = options.scope()?.hostId ?? hostIdFromKey(options.threadId());
     if (!id) return false;
     if (remoteHosts().some((host) => host.hostId === id)) return !(id in remoteTerminals());
-    return !connected() || options.remoteHostPending?.(id);
+    return !connected() || options.remoteHostPending?.(asHostId(id));
   };
 
   createEffect(() => {
@@ -818,7 +826,7 @@ export function createTerminalsStore(options: {
     client,
     clientForTerminal,
     isTerminalOnline,
-    hostLabelFor,
+    keyHostLabelFor,
     onlineHosts,
     list: terminals,
     hasTerminals,

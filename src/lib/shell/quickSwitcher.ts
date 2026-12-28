@@ -1,4 +1,4 @@
-import { isRemoteHostKey } from "../daemon/hostRef";
+import { isRemoteHostKey, type HostKeyInput } from "../daemon/hostRef";
 import type { HarnessSubagentInfo } from "../daemon/daemon";
 import { isInsideSurrogatePair } from "../records";
 import type { PlainMessageKey } from "../i18n/generated/types.ts";
@@ -134,7 +134,7 @@ export interface QuickSwitcherInput {
   remoteCatalogs?: readonly QuickSwitcherRemoteCatalog[] | undefined;
   currentThreadId?: string | null;
   primaryHostLabel?: string | null;
-  hostLabelFor?: ((key: string) => string | null) | undefined;
+  keyHostLabelFor?: ((key: HostKeyInput) => string | null) | undefined;
   harnessSubagentsFor?: ((threadId: string) => readonly HarnessSubagentInfo[]) | undefined;
   terminals: readonly QuickSwitcherTerminal[];
   hasRightSidebarContent: boolean;
@@ -272,7 +272,7 @@ function buildThreadItems(input: QuickSwitcherInput, translator: Translator) {
     const { thread } = node;
     const title = threadDisplayName(thread);
     const hostLabel = isRemoteHostKey(thread.id)
-      ? input.hostLabelFor?.(thread.id)
+      ? input.keyHostLabelFor?.(thread.id)
       : node.parentId && (isRemoteHostKey(node.parentId) || isRemoteHostKey(input.currentThreadId))
         ? input.primaryHostLabel
         : null;
@@ -356,12 +356,12 @@ function buildProjectItems(
 function buildTerminalItems(
   terminals: readonly QuickSwitcherTerminal[],
   translator: Translator,
-  hostLabelFor?: (key: string) => string | null,
+  keyHostLabelFor?: (key: HostKeyInput) => string | null,
 ): QuickSwitcherTerminalItem[] {
   const terminalKeyword = translator.t("switcher.keyword.terminal");
   return terminals.map(({ terminal, location }) => {
     const detail = location ? terminalLocationTag(terminal, location.label) || null : null;
-    const hostLabel = hostLabelFor?.(terminal.id) ?? null;
+    const hostLabel = keyHostLabelFor?.(terminal.id) ?? null;
     return {
       kind: "terminal",
       key: `terminal:${terminal.id}`,
@@ -537,7 +537,7 @@ export function buildQuickSwitcherItems(input: QuickSwitcherInput): QuickSwitche
     ...(input.remoteCatalogs ?? []).flatMap((remote) =>
       buildProjectItems(remote.catalog, { serverId: remote.serverId, hostLabel: remote.hostLabel }),
     ),
-    ...buildTerminalItems(input.terminals, translator, input.hostLabelFor),
+    ...buildTerminalItems(input.terminals, translator, input.keyHostLabelFor),
     ...buildActionItems(input, translator),
   ];
 }

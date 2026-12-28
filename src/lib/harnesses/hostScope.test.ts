@@ -1,3 +1,4 @@
+import { asHostId, type HostId } from "../daemon/hostRef";
 import { createRoot, createSignal } from "solid-js";
 import type { HostSummary } from "@ren/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -78,7 +79,7 @@ describe("createHostScope", () => {
     await createRoot(async (dispose) => {
       const { catalog } = createHostScope({
         daemon: daemonWithPeer(client),
-        hostId: () => "srv_gpu",
+        hostId: () => asHostId("srv_gpu"),
         primaryCatalog: () => [],
       });
       await flush();
@@ -130,7 +131,7 @@ describe("createHostScope", () => {
     const remote = [entry("claude")];
 
     const ctx = createRoot((dispose) => {
-      const [hostId, setHostId] = createSignal<string | null>("srv_gpu");
+      const [hostId, setHostId] = createSignal<HostId | null>(asHostId("srv_gpu"));
       const [online, setOnline] = createSignal(false);
       const [connState, setConnState] = createSignal<DaemonConnState>("connected");
       const scope = createHostScope({
@@ -185,7 +186,7 @@ describe("createHostScope", () => {
 
   it("retains the model and reasoning catalog across a lost route only for the same peer", async () => {
     const peer = fakeClient();
-    const [hostId, setHostId] = createSignal("mini");
+    const [hostId, setHostId] = createSignal<HostId | null>(asHostId("mini"));
     const [client, setClient] = createSignal<RenDaemonClient | null>(peer.client);
     const { scope, dispose } = createRoot((dispose) => ({
       scope: createHostScope({ daemon: fakeDaemon(), hostId, client, primaryCatalog: () => [] }),
@@ -205,14 +206,14 @@ describe("createHostScope", () => {
     await flush();
     expect(scope.catalog()).toEqual([entry("updated")]);
     setClient(null);
-    setHostId("gpu");
+    setHostId(asHostId("gpu"));
     expect([scope.catalog(), scope.remoteCatalogLoaded()]).toEqual([[], false]);
     dispose();
   });
 
   it("gives each online peer a full route opening window, including on landing and reconnect", () => {
     vi.useFakeTimers();
-    const [hostId, setHostId] = createSignal("mini");
+    const [hostId, setHostId] = createSignal<HostId | null>(asHostId("mini"));
     const [status, setStatus] = createSignal<HostSummary["status"]>("online");
     const [connected, setConnected] = createSignal(false);
     const peer = fakePeer("gpu", fakeClient().client);
@@ -247,7 +248,7 @@ describe("createHostScope", () => {
     expect(notices()).toEqual(hidden);
     vi.advanceTimersByTime(PEER_RECONNECT_NOTICE_DELAY_MS - 1);
     expect(notices()).toEqual(hidden);
-    setHostId("gpu");
+    setHostId(asHostId("gpu"));
     vi.advanceTimersByTime(PEER_RECONNECT_NOTICE_DELAY_MS - 1);
     expect(notices()).toEqual(hidden);
     setConnected(true);
@@ -263,7 +264,7 @@ describe("createHostScope", () => {
       true,
       true,
     ]);
-    setHostId("mini");
+    setHostId(asHostId("mini"));
     expect(notices()).toEqual(hidden);
     for (const state of ["offline", "error", "disabled"] as const) {
       setStatus(state);
@@ -292,7 +293,7 @@ describe("createHostScope", () => {
             connectedChannels: () => (online() ? [peer] : []),
           }),
         }),
-        hostId: () => "mini",
+        hostId: () => asHostId("mini"),
         primaryCatalog: () => [],
       }),
       dispose,
@@ -335,7 +336,7 @@ describe("createHostScope", () => {
     const { scope, dispose } = createRoot((dispose) => ({
       scope: createHostScope({
         daemon: daemonWithPeer(peer.client),
-        hostId: () => "srv_gpu",
+        hostId: () => asHostId("srv_gpu"),
         primaryCatalog: () => [],
       }),
       dispose,
@@ -356,7 +357,7 @@ describe("createHostScope", () => {
     const { scope, dispose } = createRoot((dispose) => ({
       scope: createHostScope({
         daemon: daemonWithPeer(peer.client),
-        hostId: () => "srv_gpu",
+        hostId: () => asHostId("srv_gpu"),
         primaryCatalog: () => [],
         enabled: () => selected() !== null,
       }),
@@ -390,7 +391,7 @@ describe("createHostScope", () => {
           getClient: () => peer.client,
           hostPool: fakeHostPool({ connectedChannels: () => [fakePeer("srv_gpu", peer.client)] }),
         }),
-        hostId: () => "srv_gpu",
+        hostId: () => asHostId("srv_gpu"),
         primaryCatalog: () => [],
       }),
       dispose,

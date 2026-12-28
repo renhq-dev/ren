@@ -2,7 +2,8 @@ import { batch, createRoot, createSignal, untrack } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenAgentQueueItem } from "@ren/client";
 import { DaemonConnectionError } from "@ren/client/internal/daemon-client";
-import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import { fakeRoutedClient } from "../../test/fakeDaemon";
+import type { DaemonConnState } from "../daemon/daemon";
 import { runSeeded } from "../../test/prng";
 import { toTimelineItem, type TimelineItem } from "../timeline/timeline";
 import { confirmTimelineOptimistic } from "../timeline/timelineEffects";
@@ -138,7 +139,7 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
             () => `00000000-0000-4000-8000-${String(++uuidSeq).padStart(12, "0")}`,
           );
 
-        const client = {
+        const client = fakeRoutedClient({
           sendAgentMessage: (
             threadId: string,
             _text: string,
@@ -267,7 +268,7 @@ describe("composer delivery, optimistic reconciliation, and threadQueue stateful
               },
             }),
           },
-        } as unknown as RenDaemonClient;
+        });
 
         const [activeThreadId, setActiveThreadId] = createSignal<string | null>(threads[0]);
         const [connState, setConnState] = createSignal<DaemonConnState>("connected");

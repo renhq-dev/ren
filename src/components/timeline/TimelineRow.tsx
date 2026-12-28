@@ -30,7 +30,7 @@ import {
   type UserMessageSegment,
 } from "../../lib/composer/mentions";
 import { PrimaryHostContext } from "../../lib/daemon/hostRef";
-import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import { isPrWakeMessage } from "../../lib/prWatch/prWatchCore";
 import {
   parseMessageSegments,
@@ -87,7 +87,7 @@ export interface TimelineRowProps {
   connected?: boolean;
   holdPosition?: (apply: () => void) => void;
   arrival?: ArrivalMotion | null;
-  client?: RenDaemonClient | null;
+  client?: RoutedRenDaemonClient | null;
   threads?: readonly RenAgent[] | undefined;
   skills?: readonly SkillEntry[] | null;
   isTurnStart?: boolean;

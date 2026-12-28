@@ -1,3 +1,4 @@
+import type { HostKeyInput } from "../daemon/hostRef";
 import type { SidebarState } from "@ren/protocol/ren/sidebar";
 import {
   focusFirstAvailable,
@@ -64,7 +65,7 @@ export function resolveThreadListDragGhost(
   nodeById: ReadonlyMap<string, SidebarNode>,
   folders: readonly SidebarFolderGroup[],
   collapsedFolders: Readonly<Record<string, boolean>>,
-  hostLabelFor?: (threadId: string) => string | null,
+  keyHostLabelFor?: (threadId: HostKeyInput) => string | null,
 ): ThreadListDragGhostContent | null {
   if (dragState.phase === "idle") return null;
   const { item } = dragState;
@@ -75,7 +76,7 @@ export function resolveThreadListDragGhost(
       kind: "thread",
       node,
       name: threadDisplayName(node.thread),
-      hostLabel: hostLabelFor?.(node.thread.id) ?? null,
+      hostLabel: keyHostLabelFor?.(node.thread.id) ?? null,
     };
   }
   const group = folders.find((g) => g.folder.id === item.folderId);

@@ -146,7 +146,7 @@ export default function App() {
   const sidebar = createSidebarStore(primaryAdmin, daemon.hostPool.connectedChannels);
   const harnessCatalog = createHarnessCatalogSync(daemon);
   const usage = createUsageStore({
-    getClient: daemon.getClient,
+    getClient: () => daemon.getClientForHost(null),
     clientEpoch: daemon.clientEpoch,
     connState: daemon.connState,
     getPeers: () =>
@@ -171,7 +171,7 @@ export default function App() {
     extraThreadId: () => peek.threadId(),
     reconnect: () => void daemon.connect(),
   });
-  const primaryHostId = createMemo(() => daemon.hostPool.primaryHost()?.serverId ?? null);
+  const primaryHostId = createMemo(daemon.primaryHostId);
   const HostProvider = (props: ParentProps) => (
     <PrimaryHostContext.Provider value={primaryHostId}>
       <HostLabelContext.Provider value={daemon.hostPool.hostLabelFor}>

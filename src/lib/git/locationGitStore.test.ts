@@ -1,3 +1,4 @@
+import { asHostId } from "../daemon/hostRef";
 import type { HostSummary, RenAgent, RenWorkspace } from "@ren/client";
 import { batch, createEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -305,7 +306,7 @@ describe("locationGitStore & detailsView contract", () => {
       }),
       newThread: {
         newThreadOpen,
-        newThreadHostId: () => (newThreadOpen() ? "srv_gpu" : null),
+        newThreadHostId: () => (newThreadOpen() ? asHostId("srv_gpu") : null),
         selectedPending: (() => pendings().find((p) => p.threadId === selected()) ?? null) as never,
         location: () => (newThreadOpen() ? ({ path: "/repo" } as never) : null),
         catalog: () => ({}) as never,

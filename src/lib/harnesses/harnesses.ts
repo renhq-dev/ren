@@ -61,7 +61,7 @@ function toPermissionOption(mode: AgentMode & { permissionTier?: string }): Perm
 }
 
 async function readHarnessEntry(
-  client: RenDaemonClient,
+  client: Pick<RenDaemonClient, "providers">,
   harnessId: string,
   known: ReadonlyMap<string, HarnessCatalogEntry>,
 ): Promise<HarnessCatalogEntry> {
@@ -134,7 +134,7 @@ function createCatalogCache(persistence?: CatalogPersistence) {
   };
 
   const readInto = async (
-    client: RenDaemonClient,
+    client: Pick<RenDaemonClient, "providers">,
     isCurrent: () => boolean,
     gen: number,
   ): Promise<HarnessCatalogLoad | null> => {
@@ -186,7 +186,7 @@ function createCatalogCache(persistence?: CatalogPersistence) {
     getCached: () => entries,
     getKnown: (harnessId: string) => known.get(harnessId) ?? null,
     fetchEntry: async (
-      client: RenDaemonClient,
+      client: Pick<RenDaemonClient, "providers">,
       harnessId: string,
     ): Promise<HarnessCatalogEntry> => {
       const commitsAt = commits;
@@ -197,7 +197,7 @@ function createCatalogCache(persistence?: CatalogPersistence) {
       return entry;
     },
     load: (
-      client: RenDaemonClient,
+      client: Pick<RenDaemonClient, "providers">,
       isCurrent: () => boolean = () => true,
     ): Promise<HarnessCatalogLoad | null> => {
       const sharedIsCurrent = persistence ? isCurrent : () => true;
@@ -232,7 +232,7 @@ export const primaryHarnessCatalog = createCatalogCache(primaryStorage);
 hydrateAlternateAccounts(primaryHarnessCatalog.getCached());
 const hostCatalogs = new WeakMap<RenDaemonClient["providers"], CatalogCache>();
 
-export function hostHarnessCatalog(client: RenDaemonClient): CatalogCache {
+export function hostHarnessCatalog(client: Pick<RenDaemonClient, "providers">): CatalogCache {
   const existing = hostCatalogs.get(client.providers);
   if (existing) return existing;
   const cache = createCatalogCache();

@@ -1,7 +1,7 @@
 import { hydrateDraftFromWireText } from "./mentions";
 import { DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { createComponent } from "solid-js";
-import { PrimaryHostContext } from "../daemon/hostRef";
+import { PrimaryHostContext, asHostId } from "../daemon/hostRef";
 import { describe, expect, it, vi } from "vitest";
 import {
   collectSentPrompts,
@@ -150,7 +150,7 @@ describe("prompt history", () => {
     const pending = { key: "sending", type: "user_message", text: `next ${draft}` };
     let read!: ReturnType<typeof createPromptHistory>;
     createComponent(PrimaryHostContext.Provider, {
-      value: () => "srv_mac",
+      value: () => asHostId("srv_mac"),
       get children() {
         read = createPromptHistory(() => ({ ...source, items: [...source.items, pending] }));
         return null;

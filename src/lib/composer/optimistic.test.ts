@@ -5,7 +5,8 @@ import { findArrivals, planLiveLanding } from "../timeline/arrivals";
 import { imageAttachment, pdfUpload } from "../../test/attachments.fixtures";
 import { imagePreviewRefs } from "./images";
 import { createOptimisticStore, PROMOTE_HANDOFF_DELAY_MS, queueNotFoundError } from "./optimistic";
-import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import { fakeRoutedClient } from "../../test/fakeDaemon";
+import type { DaemonConnState } from "../daemon/daemon";
 import { landsAsUserMessage } from "./queue";
 import { createThreadQueue } from "./threadQueue";
 import { toTimelineItem } from "../timeline/timeline";
@@ -136,13 +137,13 @@ describe("send now", () => {
   function setup() {
     let listener = (_state: { items: RenAgentQueueItem[] }) => {};
     let serverItems: RenAgentQueueItem[] = [];
-    const client = {
+    const client = fakeRoutedClient({
       agents: {
         ref: () => ({
           queue: { subscribe: (next: typeof listener) => ((listener = next), () => {}) },
         }),
       },
-    } as unknown as RenDaemonClient;
+    });
     return createRoot((dispose) => {
       const optimistic = createOptimisticStore();
       disposeRoot = () => (optimistic.dispose(), dispose());

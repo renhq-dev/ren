@@ -2,7 +2,7 @@ import { batch, createEffect, createMemo, createSignal, on, onCleanup } from "so
 import { hostIdFromKey } from "../daemon/hostRef";
 import type { SkillEntry, SkillSource } from "../daemon/client";
 import type { TextRange } from "./mentions";
-import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import type { DaemonConnState, RoutedRenDaemonClient } from "../daemon/daemon";
 import { createOpenSnapshot } from "../interaction/stableOrder";
 import { createSuggestionList } from "./suggestionList";
 
@@ -363,7 +363,8 @@ export function createSkillCache() {
 
 export type SkillCache = ReturnType<typeof createSkillCache>;
 
-type SkillsClient = Pick<RenDaemonClient, "listSkills"> & Partial<Pick<RenDaemonClient, "admin">>;
+type SkillsClient = Pick<RoutedRenDaemonClient, "listSkills"> &
+  Partial<Pick<RoutedRenDaemonClient, "admin">>;
 
 export function createSkills(input: {
   client: () => SkillsClient | null;

@@ -12,7 +12,7 @@ import { optimisticUserItem, type OptimisticStore } from "./optimistic";
 import {
   isAgentProviderSwitchError,
   isDaemonConnectionError,
-  type RenDaemonClient,
+  type RoutedRenDaemonClient,
 } from "../daemon/client";
 import type { PromptRequest } from "./prompts";
 import { extractUploadedImageRefs } from "./queue";
@@ -28,7 +28,7 @@ import { parseUserFiles } from "../timeline/timeline";
 export type DeliveryMode = "send" | "queue";
 
 export interface DeliveryRequest {
-  client: Pick<RenDaemonClient, "switchAgentProvider" | "sendAgentMessage">;
+  client: Pick<RoutedRenDaemonClient, "switchAgentProvider" | "sendAgentMessage">;
   threadId: string;
   mode: DeliveryMode;
   draft: ThreadDraft;

@@ -1,9 +1,10 @@
+import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
-import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
+import type { DaemonConnState } from "../../lib/daemon/daemon";
 import { PANE_LOADING_DELAY_MS, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
 import { SWITCH_HOLD_MS, SWITCH_LEAVE_MS } from "../../lib/timeline/timelineSession";
 import { makeToolCall } from "../../test/builders";
@@ -50,7 +51,7 @@ const refetches: Record<string, () => Promise<unknown>> = {
   "sender-loading": () => arrival.promise,
 };
 const subscriptions: { id: string; emit: (event: unknown) => void }[] = [];
-const client = {
+const client = fakeRoutedClient({
   agents: {
     ref: (id: string) => ({
       timeline: {
@@ -62,7 +63,7 @@ const client = {
       },
     }),
   },
-} as unknown as RenDaemonClient;
+});
 
 function mountThread(initial: string, api = client) {
   const [threadId, setThreadId] = createSignal(initial);
@@ -230,7 +231,7 @@ it("stays silent on bare visibilitychange and still catches up on subscription_r
       window: { maxSeq: fetchCount },
     };
   });
-  const localClient = {
+  const localClient = fakeRoutedClient({
     agents: {
       ref: (id: string) => ({
         timeline: {
@@ -242,7 +243,7 @@ it("stays silent on bare visibilitychange and still catches up on subscription_r
         },
       }),
     },
-  } as unknown as RenDaemonClient;
+  });
 
   dispose = render(
     () => (

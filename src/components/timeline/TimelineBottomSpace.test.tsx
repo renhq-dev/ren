@@ -1,3 +1,5 @@
+import { fakeRoutedClient } from "../../test/fakeDaemon";
+import { asHostKey } from "../../lib/daemon/hostRef";
 import type { RenAgent } from "@ren/client";
 import { createRoot, createSignal } from "solid-js";
 import { render } from "solid-js/web";
@@ -5,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isDisabled } from "../../lib/interaction/inputGuards";
 import { resolveWaitingActivity, type WaitingActivity } from "../../lib/threads/activeWork";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
-import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
+import type { DaemonConnState, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import { RECONNECT_NOTICE_DELAY_MS } from "../../lib/pending";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import { REPLY_HANDOFF_MS } from "../../lib/timeline/statusRow";
@@ -40,7 +42,7 @@ afterEach(() => {
 function makeClient(items: (threadId: string) => readonly Record<string, unknown>[]) {
   let listener: ((event: Record<string, unknown>) => void) | null = null;
   let seq = 0;
-  const client = {
+  const client = fakeRoutedClient({
     agents: {
       ref: (threadId: string) => ({
         timeline: {
@@ -74,7 +76,7 @@ function makeClient(items: (threadId: string) => readonly Record<string, unknown
         },
       }),
     },
-  } as unknown as RenDaemonClient;
+  });
   const push = (item: Record<string, unknown>) => {
     seq += 1;
     listener?.({
@@ -89,7 +91,7 @@ function makeClient(items: (threadId: string) => readonly Record<string, unknown
 }
 
 function mount(opts: {
-  client: RenDaemonClient;
+  client: RoutedRenDaemonClient;
   threadId: string;
   status?: () => RenAgent["status"];
   waiting?: () => WaitingActivity | null;
@@ -475,7 +477,7 @@ describe("Timeline bottom space and node stability", () => {
     const [searchOpen, setSearchOpen] = createSignal(false);
     const [hostOffline, setHostOffline] = createSignal<string | null>("Host offline");
     let rejectRefetch!: (err: Error) => void;
-    const client = {
+    const client = fakeRoutedClient({
       agents: {
         ref: () => ({
           timeline: {
@@ -487,7 +489,7 @@ describe("Timeline bottom space and node stability", () => {
           },
         }),
       },
-    } as unknown as RenDaemonClient;
+    });
     const wrapTopInset = () =>
       host
         .querySelector<HTMLElement>("[data-context-scope]")!
@@ -667,7 +669,7 @@ describe("Timeline bottom space and node stability", () => {
         model: "gpt-6.3-astra",
       } as RenAgent,
       location: null,
-      parentId: "t-1",
+      parentId: asHostKey("t-1"),
       contextLabel: null,
       ownStatus: "working",
       effectiveStatus: "working",

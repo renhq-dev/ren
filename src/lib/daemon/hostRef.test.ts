@@ -1,5 +1,5 @@
 import type { RenWorkspace } from "@ren/client";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   asHostId,
   asRawId,
@@ -19,6 +19,11 @@ import {
   type HostId,
   type HostKey,
   type RawId,
+  type RegistrationId,
+  type RegistrationIdInput,
+  type HostKeyInput,
+  type HostIdInput,
+  type RawIdInput,
 } from "./hostRef";
 import { createHostRouting } from "./hostRouting";
 import type { createDaemonStore } from "./daemon";
@@ -38,6 +43,25 @@ function makeWorkspace(id: string, overrides: Partial<RenWorkspace> = {}): RenWo
 }
 
 describe("hostRef tuple addressing", () => {
+  it("separates registrations, raw peer IDs and routed keys at client boundaries", () => {
+    expectTypeOf<RegistrationId>().not.toExtend<HostIdInput | HostKeyInput | RawIdInput>();
+    expectTypeOf<HostId>().not.toExtend<RegistrationIdInput>();
+    expectTypeOf<HostKey>().not.toExtend<RegistrationIdInput>();
+    expectTypeOf<RawId>().not.toExtend<RegistrationIdInput>();
+    expectTypeOf<RenDaemonClient>().not.toExtend<RoutedRenDaemonClient>();
+    expectTypeOf<RoutedRenDaemonClient>().not.toExtend<RenDaemonClient>();
+    type PeerRef = Parameters<RenDaemonClient["agents"]["ref"]>[0];
+    type RoutedRef = Parameters<RoutedRenDaemonClient["agents"]["ref"]>[0];
+    expectTypeOf<RenDaemonClient["agents"]>().not.toExtend<RoutedRenDaemonClient["agents"]>();
+    expectTypeOf<HostKey>().not.toExtend<PeerRef>();
+    expectTypeOf<RawId>().toExtend<PeerRef>();
+    expectTypeOf<RawId>().not.toExtend<RoutedRef>();
+    expectTypeOf<HostKey>().toExtend<RoutedRef>();
+    expectTypeOf<HostKey>().not.toExtend<Parameters<RenDaemonClient["sendAgentMessage"]>[0]>();
+    expectTypeOf<HostKey>().not.toExtend<Parameters<RenDaemonClient["killTerminal"]>[0]>();
+    expectTypeOf<RegistrationId>().not.toExtend<Parameters<typeof toHostKey>[0]>();
+  });
+
   it("keeps primary threads bare and prefixes remote threads with hostId:", () => {
     expect(toHostKey(null, "a1", "srv_mac")).toBe("a1");
     expect(toHostKey(undefined, "a1", "srv_mac")).toBe("a1");
@@ -237,7 +261,7 @@ describe("hostRef tuple addressing", () => {
     const peer = {} as RenDaemonClient;
     const routing = createHostRouting({
       hostPool: fakeHostPool({ connectedChannels: () => [fakePeer("srv_gpu", peer)] }),
-      connection: () => ({ primaryClient: primary, client: primary }),
+      connection: () => ({ primaryClient: primary, client: routing.createRoutedClient(primary) }),
       connected: () => true,
       primaryContext: () => ({
         projects: [],
@@ -303,8 +327,7 @@ describe("crossHostLabel", () => {
 
 describe("contentHostId", () => {
   const at = (hostId: string | null) => ({
-    closest: () =>
-      hostId === null ? null : ({ getAttribute: () => hostId } as unknown as Element),
+    closest: () => (hostId === null ? null : { getAttribute: () => hostId }),
   });
 
   it("treats an explicit empty host scope as this host", () => {

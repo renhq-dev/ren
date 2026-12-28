@@ -7,7 +7,7 @@ import {
   untrack,
 } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PrimaryHostContext } from "../daemon/hostRef";
+import { PrimaryHostContext, asHostId, type HostId } from "../daemon/hostRef";
 import { createComposerDelivery } from "./composerDelivery";
 import {
   appendDraftText,
@@ -291,7 +291,7 @@ describe("composerDrafts contract", () => {
 
   it("normalizes saved self mentions when the primary identity arrives after reload", async () => {
     const id = "11111111-1111-4000-8000-000000000001";
-    const [primary, setPrimary] = createSignal<string | null>(null);
+    const [primary, setPrimary] = createSignal<HostId | null>(null);
     const raw = serializeDrafts(
       {
         a: {
@@ -314,7 +314,7 @@ describe("composerDrafts contract", () => {
       },
     });
     expect(t.drafts.snapshot("a").mentions[0]?.threadId).toBe("srv_mac:" + id);
-    setPrimary("srv_mac");
+    setPrimary(asHostId("srv_mac"));
     expect(t.drafts.snapshot("a").mentions.map((m) => m.threadId)).toEqual([id, "gpu:" + id]);
     const sent = t.send("a");
     expect(t.client.sendAgentMessage).toHaveBeenCalledWith(
@@ -334,7 +334,7 @@ describe("composerDrafts contract", () => {
     let t!: ReturnType<typeof setup>;
     createRoot((cleanup) => {
       createComponent(PrimaryHostContext.Provider, {
-        value: () => "srv_mac",
+        value: () => asHostId("srv_mac"),
         get children() {
           t = setup(["srv_mini:" + home]);
           return null;

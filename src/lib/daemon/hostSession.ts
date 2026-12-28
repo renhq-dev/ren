@@ -37,7 +37,7 @@ interface HostSessionOptions {
   connection: () =>
     | (HostConnection & {
         primaryClient?: RenDaemonClient;
-        client?: RenDaemonClient;
+        client?: Pick<RenDaemonClient, "config">;
       })
     | null;
   admitThread: (thread: RenAgent) => RenAgent;

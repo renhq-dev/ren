@@ -8,12 +8,12 @@ import {
 import type { InstructionsStore } from "./instructionsStore";
 
 export function createConnectionConfigSync(options: {
-  daemon: Pick<DaemonStore, "connState" | "getClient" | "getClientForHost">;
+  daemon: Pick<DaemonStore, "connState" | "getClientForHost">;
   instructions: Pick<InstructionsStore, "reload">;
 }): void {
   const { daemon, instructions } = options;
   createEffect(() => {
-    const client = daemon.getClientForHost(null) ?? daemon.getClient();
+    const client = daemon.getClientForHost(null);
     const connState = daemon.connState();
     if (client && connState === "reconnecting") {
       const store = getHostConfigStore(client);

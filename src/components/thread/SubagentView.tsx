@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { Keyed } from "../../lib/keyed";
-import type { HarnessSubagentInfo, RenDaemonClient } from "../../lib/daemon/daemon";
+import type { HarnessSubagentInfo, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import {
   createSubagentTimeline,
   groupSubagentBlocks,
@@ -49,7 +49,7 @@ interface TranscriptProps {
   subagent: HarnessSubagentInfo;
   cwd: string | null;
   hostId: string | null;
-  client: RenDaemonClient | null;
+  client: RoutedRenDaemonClient | null;
   threads: readonly RenAgent[];
   frameEl: HTMLDivElement;
 }
@@ -294,7 +294,7 @@ function Transcript(props: TranscriptProps) {
 }
 
 export interface SubagentViewProps {
-  client: RenDaemonClient | null;
+  client: RoutedRenDaemonClient | null;
   subscription: HarnessSubagentSubscription;
   parentThreadId: string;
   subagent: HarnessSubagentInfo;

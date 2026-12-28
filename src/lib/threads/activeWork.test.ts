@@ -1,3 +1,4 @@
+import { asHostKey } from "../daemon/hostRef";
 import { describe, expect, it } from "vitest";
 import { must } from "../../test/assert";
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
@@ -35,7 +36,7 @@ const node = (
 ): SidebarNode => ({
   thread: { id, title, provider: "codex", model: "gpt-6.3-astra" } as RenAgent,
   location: null,
-  parentId: "parent-1",
+  parentId: asHostKey("parent-1"),
   contextLabel: null,
   ownStatus,
   effectiveStatus,

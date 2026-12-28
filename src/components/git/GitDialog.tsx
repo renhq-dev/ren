@@ -1,3 +1,4 @@
+import { asHostId } from "../../lib/daemon/hostRef";
 import { createMemo, createSignal, lazy, onCleanup, Show, useContext } from "solid-js";
 import { pickCommit, type GitHistoryStore } from "../../lib/git/gitHistory";
 import { blockRepeatedEnter, isImeComposing } from "../../lib/interaction/inputGuards";
@@ -83,7 +84,7 @@ export function GitDialog(props: GitDialogProps) {
   const hostLabel = createMemo(() => {
     if (!props.view) return null;
     const id = props.diff.hostId();
-    return id ? hostLabelFor(id) : null;
+    return id ? hostLabelFor(asHostId(id)) : null;
   });
   const [panel, setPanel] = createSignal<HTMLDivElement>();
   const [stage, setStage] = createSignal<HTMLElement>();

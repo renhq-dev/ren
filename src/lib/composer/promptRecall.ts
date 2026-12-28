@@ -1,7 +1,7 @@
 import { createEffect, useContext } from "solid-js";
 import { hostIdFromKey, PrimaryHostContext } from "../daemon/hostRef";
 import type { ThreadLinkOrigin } from "../daemon/threadLinks";
-import { isUnsupportedDaemonRequest, type RenDaemonClient } from "../daemon/client";
+import { isUnsupportedDaemonRequest, type RoutedRenDaemonClient } from "../daemon/client";
 import type { TimelineItem } from "../timeline/timeline";
 import { isImeComposing } from "../interaction/inputGuards";
 import { isPrWakeMessage } from "../prWatch/prWatchCore";
@@ -178,7 +178,7 @@ export function collectSentPrompts(
   return prompts;
 }
 
-type PromptClient = Pick<RenDaemonClient, "fetchAgentPrompts">;
+type PromptClient = Pick<RoutedRenDaemonClient, "fetchAgentPrompts">;
 type PromptPage = Awaited<ReturnType<PromptClient["fetchAgentPrompts"]>>;
 
 interface PromptSource {

@@ -1,8 +1,8 @@
+import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import type { RenAgentQueueItem } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { MENU_SELECTION_BLINK_MS } from "../../lib/interaction/menuBlink";
 import { createQueueIntents } from "../../lib/composer/queueRows";
 import { collectLightboxGallery } from "../../lib/media/lightboxGallery";
@@ -96,7 +96,7 @@ describe("QueueBar message from an archived sender", () => {
     dispose = render(
       () => (
         <QueueBar
-          client={{ fetchAgent } as unknown as RenDaemonClient}
+          client={fakeRoutedClient({ fetchAgent })}
           clientEpoch={1}
           threadId="t1"
           threads={[]}

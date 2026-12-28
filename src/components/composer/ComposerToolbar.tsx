@@ -19,7 +19,7 @@ import { closesOptionsMenu, optionsToolbarMode, toolbarOptions } from "../../lib
 import { describeWakePill, resolveWakeTargets } from "../../lib/threads/subscriptions";
 import { createDelayedPending } from "../../lib/pending";
 import { haptic } from "../../lib/platform/platform";
-import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import type { RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import type { Profile } from "../../lib/harnesses/profiles";
 import type { PromptRequest } from "../../lib/composer/prompts";
 import {
@@ -52,7 +52,7 @@ type ComposerDictation = ReturnType<typeof createComposerDictation>;
 
 interface ComposerToolbarProps {
   toolbarRef: (el: HTMLDivElement) => void;
-  client: RenDaemonClient | null;
+  client: RoutedRenDaemonClient | null;
   thread: RenAgent | null;
   threads: readonly RenAgent[];
   threadId: string | null;

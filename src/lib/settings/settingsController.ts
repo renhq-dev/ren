@@ -20,12 +20,20 @@ import type {
 import { isHostSettingsTab, type SettingsPage, type SettingsView } from "./settingsTabs";
 import { t } from "../i18n/runtime";
 import { createDeferredClose } from "../interaction/dialog";
-import { poolHostOptions, hostIdFromValue, hostValue } from "../daemon/hostOptions";
-import { hostIdFromKey, isRemoteHostKey, relativeHost, toHostKey } from "../daemon/hostRef";
+import { poolHostOptions, decodeHostValue, hostValue } from "../daemon/hostOptions";
+import {
+  hostIdFromKey,
+  isRemoteHostKey,
+  relativeHost,
+  toHostKey,
+  type HostId,
+  type HostIdInput,
+  type RawIdInput,
+} from "../daemon/hostRef";
 import { createHostScope, type HostScopeDaemon } from "../harnesses/hostScope";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import { primaryHarnessCatalog } from "../harnesses/harnesses";
-import type { DaemonStore, RenDaemonClient } from "../daemon/daemon";
+import type { DaemonStore, RoutedRenDaemonClient } from "../daemon/daemon";
 import type { RegisterCloseGuard, SettingsCloseGuard } from "./settingsDirtyGuard";
 import { createProjectDefaultsFor, type ProjectDefaultsStore } from "../sidebar/sidebarStore";
 
@@ -33,8 +41,8 @@ export function createHarnessCatalogSync(daemon: Pick<DaemonStore, "getClient">)
   const [catalog, setCatalog] = createSignal(primaryHarnessCatalog.getCached());
   const [loaded, setLoaded] = createSignal(false);
   const [ready, setReady] = createSignal<HarnessCatalogEntry[]>([]);
-  let current: { client: RenDaemonClient; isCurrent: () => boolean } | null = null;
-  const load = (client: RenDaemonClient, isCurrent: () => boolean) => {
+  let current: { client: RoutedRenDaemonClient; isCurrent: () => boolean } | null = null;
+  const load = (client: RoutedRenDaemonClient, isCurrent: () => boolean) => {
     if (!isCurrent()) return;
     void primaryHarnessCatalog.load(client, isCurrent).then((result) => {
       if (!result || !isCurrent()) return;
@@ -119,7 +127,7 @@ export function createSettingsController(options: SettingsControllerOptions) {
   const [open, setOpen] = createSignal(false);
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   const [tab, setTab] = createSignal<SettingsView>("general");
-  const [requestedHostId, setSelectedHostId] = createSignal<string | null>(null);
+  const [requestedHostId, setSelectedHostId] = createSignal<HostIdInput | null>(null);
   const selectedHostId = createMemo(() =>
     relativeHost(requestedHostId(), daemon.hostPool.primaryHost()?.serverId),
   );
@@ -132,7 +140,7 @@ export function createSettingsController(options: SettingsControllerOptions) {
   };
   let returnFocusEl: HTMLElement | null = null;
   let discardTab: SettingsView | SettingsEntryPage | null = null;
-  let discardHostId: string | null | undefined = undefined;
+  let discardHostId: HostId | null | undefined = undefined;
 
   const scope = createHostScope({
     daemon,
@@ -145,7 +153,7 @@ export function createSettingsController(options: SettingsControllerOptions) {
   const activeConnected = scope.connected;
   const primaryClient = () => daemon.getClientForHost(null);
 
-  const switchHost = (nextId: string | null) => {
+  const switchHost = (nextId: HostId | null) => {
     if (nextId === selectedHostId()) return;
     if (open() && isHostSettingsTab(tab())) {
       discardHostId = nextId;
@@ -194,7 +202,10 @@ export function createSettingsController(options: SettingsControllerOptions) {
       value: hostValue(currentId),
       isRemote: currentId !== null,
       options: hostOptions,
-      onChange: (value) => switchHost(hostIdFromValue(value)),
+      onChange: (value) => {
+        const selection = decodeHostValue(value);
+        if (selection.kind !== "unregistered") switchHost(selection.hostId);
+      },
     };
   });
 
@@ -224,7 +235,7 @@ export function createSettingsController(options: SettingsControllerOptions) {
   const openSettings = (
     target: SettingsPage | SettingsEntryPage | null = null,
     opener: HTMLElement | null = null,
-    hostId?: string | null,
+    hostId?: HostIdInput | null,
     byKeyboard = false,
   ) => {
     const entry = typeof target === "string" ? null : target;
@@ -299,10 +310,12 @@ export function createSettingsController(options: SettingsControllerOptions) {
   );
 
   const owner = getOwner();
-  const schedulesByHost = new Map<string | null, SchedulesSettingsData>();
+  const schedulesByHost = new Map<HostId | null, SchedulesSettingsData>();
 
   const schedulesForHost = (value: string): SchedulesSettingsData => {
-    const hostId = hostIdFromValue(value);
+    const selection = decodeHostValue(value);
+    if (selection.kind === "unregistered") throw new Error(t("settings.schedules.initFailed"));
+    const { hostId } = selection;
     const known = schedulesByHost.get(hostId);
     if (known) return known;
     const data = runWithOwner(owner, () => createSchedulesData(hostId));
@@ -311,8 +324,8 @@ export function createSettingsController(options: SettingsControllerOptions) {
     return data;
   };
 
-  const createSchedulesData = (hostId: string | null): SchedulesSettingsData => {
-    const scopeRunThreadId = (rawId: string) =>
+  const createSchedulesData = (hostId: HostId | null): SchedulesSettingsData => {
+    const scopeRunThreadId = (rawId: RawIdInput) =>
       hostId ? toHostKey(hostId, rawId, daemon.hostPool.primaryHost()?.serverId ?? null) : rawId;
     const context = createMemo(() => daemon.getHostContext(hostId));
     const client = createMemo(() => context().client?.schedules ?? null);

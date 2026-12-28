@@ -1,6 +1,7 @@
+import { asHostId, type HostId } from "../daemon/hostRef";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RenDaemonClient } from "../daemon/daemon";
+import type { RoutedRenDaemonClient } from "../daemon/daemon";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import { RESOLVED_THREAD, threadLinkSource } from "./threadLinks";
 import { createThreadLinkRouting } from "./threadLinkRouting";
@@ -36,7 +37,7 @@ const catalogNaming = (label: string): HarnessCatalogEntry[] => [
 ];
 
 function setup() {
-  const clients = new Map<string, RenDaemonClient>();
+  const clients = new Map<string, RoutedRenDaemonClient>();
   const looked = new Map<string, RenAgent | null>();
   const spies = {
     peek: vi.fn(),
@@ -51,7 +52,7 @@ function setup() {
     selectable: true,
     peeking: null as string | null,
     peekingHarness: false,
-    scopeHost: null as string | null,
+    scopeHost: null as HostId | null,
   };
   const routing = createThreadLinkRouting({
     daemon: {
@@ -213,12 +214,12 @@ describe("createThreadLinkRouting", () => {
     expect(ctx.summarizeThread(thread(LOCAL)).modelLabel).toBe("Primary");
     expect(label()).toBe("m");
 
-    const client = {} as RenDaemonClient;
+    const client = {} as RoutedRenDaemonClient;
     ctx.clients.set(id, client);
     cached.set(client, catalogNaming("Cached"));
     expect(label()).toBe("Cached");
 
-    ctx.state.scopeHost = "gpu";
+    ctx.state.scopeHost = asHostId("gpu");
     expect(label()).toBe("Scope");
   });
 

@@ -8,7 +8,7 @@ import {
   untrack,
 } from "solid-js";
 import type { RenAgentQueueItem } from "@ren/client";
-import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import type { DaemonConnState, RoutedRenDaemonClient } from "../daemon/daemon";
 import { createArmConfirm } from "../interaction/confirm";
 import {
   findComposerInput,
@@ -79,7 +79,7 @@ export type QueueBarQueue = Pick<
 >;
 
 interface QueueBarControllerOptions {
-  client: () => RenDaemonClient | null;
+  client: () => RoutedRenDaemonClient | null;
   clientEpoch: () => number;
   threadId: () => string | null;
   connState: () => DaemonConnState;

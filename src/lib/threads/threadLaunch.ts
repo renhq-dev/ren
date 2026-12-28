@@ -5,7 +5,14 @@ import { imagePreviewRefs, outgoingAttachments } from "../composer/images";
 import { optimisticUserItem, type OptimisticStore } from "../composer/optimistic";
 import type { QueueAttachment } from "../composer/queue";
 import type { DaemonStore } from "../daemon/daemon";
-import type { HostIdInput, HostKey, HostKeyInput, RawIdInput } from "../daemon/hostRef";
+import type {
+  HostId,
+  HostIdInput,
+  HostKey,
+  HostKeyInput,
+  RawId,
+  RawIdInput,
+} from "../daemon/hostRef";
 import { errorText } from "../errorText";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import { i18n } from "../i18n/runtime";
@@ -40,13 +47,13 @@ export interface CreateThreadOptions extends CreateLocationTarget {
   prompt?: string;
   clientMessageId: string;
   attachments?: QueueAttachment[];
-  onLocationCreated: (locationId: string) => void;
+  onLocationCreated: (locationId: HostKey) => void;
 }
 
 interface ThreadLaunch {
-  hostId: string | null;
+  hostId: HostId | null;
   threadId: HostKey;
-  rawId: RawIdInput;
+  rawId: RawId;
   clientMessageId: string;
   text: string;
   submitted: NewThreadDraft;
@@ -124,7 +131,7 @@ export async function launchThread(launch: ThreadLaunch, services: LaunchService
   const { projectId } = input;
   let target = chosen;
 
-  const onLocationCreated = (locationId: string) => {
+  const onLocationCreated = (locationId: HostKey) => {
     if (!workspaceMatchesHost(locationId, hostId)) {
       throw new Error(i18n().t("threads.draft.selectedLocationUnavailable"));
     }

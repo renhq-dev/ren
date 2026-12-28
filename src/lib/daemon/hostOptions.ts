@@ -1,7 +1,15 @@
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import type { HostPool } from "./hostPool";
-import { hostDisplayLabel, relativeHost } from "./hostRef";
+import {
+  hostDisplayLabel,
+  relativeHost,
+  asHostId,
+  asRegistrationId,
+  type HostId,
+  type HostIdInput,
+  type RegistrationId,
+} from "./hostRef";
 
 export const PRIMARY_HOST_VALUE = "__self__";
 
@@ -19,10 +27,25 @@ export interface HostOption {
 
 type ListedHost = Parameters<typeof hostDisplayLabel>[0];
 
-export const hostValue = (hostId: string | null): string => hostId ?? PRIMARY_HOST_VALUE;
+export const hostValue = (hostId: HostIdInput | null): string => hostId ?? PRIMARY_HOST_VALUE;
 
-export const hostIdFromValue = (value: string): string | null =>
-  value === PRIMARY_HOST_VALUE ? null : value;
+type HostSelection =
+  | { kind: "primary"; hostId: null }
+  | { kind: "host"; hostId: HostId }
+  | { kind: "unregistered"; registrationId: RegistrationId };
+
+const REGISTRATION_PREFIX = "reg:";
+
+export function decodeHostValue(value: string): HostSelection {
+  if (value === PRIMARY_HOST_VALUE) return { kind: "primary", hostId: null };
+  if (value.startsWith(REGISTRATION_PREFIX)) {
+    return {
+      kind: "unregistered",
+      registrationId: asRegistrationId(value.slice(REGISTRATION_PREFIX.length)),
+    };
+  }
+  return { kind: "host", hostId: asHostId(value) };
+}
 
 export function buildHostOptions<T extends ListedHost>(input: {
   primaryLabel: string;
@@ -34,17 +57,17 @@ export function buildHostOptions<T extends ListedHost>(input: {
   return [
     { value: PRIMARY_HOST_VALUE, label: primaryLabel, online: primaryOnline },
     ...remoteHosts.map((host) => ({
-      value: host.serverId ?? `reg:${host.registrationId}`,
+      value: host.serverId ?? `${REGISTRATION_PREFIX}${host.registrationId}`,
       peer: host,
       label: hostDisplayLabel(host),
-      online: isOnline(host),
+      online: !!host.serverId && isOnline(host),
     })),
   ];
 }
 
 export function poolHostOptions(
   pool: HostPool,
-  activeHost: string | null,
+  activeHost: HostId | null,
   connected: boolean,
   hosts = pool.hosts(),
 ) {

@@ -35,7 +35,7 @@ const build = ({
   terminals = [] as QuickSwitcherTerminal[],
   hasRightSidebarContent = false,
   hasGit = false,
-  hostLabelFor,
+  keyHostLabelFor,
 }: {
   agents?: RenAgent[];
   workspaces?: RenWorkspace[];
@@ -44,7 +44,7 @@ const build = ({
   terminals?: QuickSwitcherTerminal[];
   hasRightSidebarContent?: boolean;
   hasGit?: boolean;
-  hostLabelFor?: (key: string) => string | null;
+  keyHostLabelFor?: (key: string) => string | null;
 }): QuickSwitcherItem[] =>
   buildQuickSwitcherItems({
     sections: buildSidebarSections(agents, workspaces, { ...DEFAULT_SIDEBAR_STATE, ...state }),
@@ -53,7 +53,7 @@ const build = ({
     terminals,
     hasRightSidebarContent,
     hasGit,
-    hostLabelFor,
+    keyHostLabelFor,
   });
 const find = (items: readonly QuickSwitcherItem[], key: string) =>
   items.find((item) => item.key === key);
@@ -81,7 +81,7 @@ describe("quickSwitcher", () => {
         ),
         currentThreadId,
         primaryHostLabel: "MBP",
-        hostLabelFor: (key) => (key.startsWith("mini:") ? "mini" : null),
+        keyHostLabelFor: (key) => (key.startsWith("mini:") ? "mini" : null),
         threadFolders: {},
         catalog: buildNewThreadCatalog([], [], agents),
         terminals: [],
@@ -118,7 +118,7 @@ describe("quickSwitcher", () => {
       workspaces: [makeLocation("w")],
       projects: [makeProject("same")],
       state: { folders: [{ id: "same", name: "same" }] },
-      hostLabelFor: (k) => (k.startsWith("srv_gpu:") ? "GPU Box" : null),
+      keyHostLabelFor: (k) => (k.startsWith("srv_gpu:") ? "GPU Box" : null),
     });
     const short = (id: string) => {
       const it = find(items, `thread:${id}`);
@@ -170,7 +170,7 @@ describe("quickSwitcher", () => {
         [],
       ),
       remoteCatalogs: [{ serverId: "srv_gpu", hostLabel: "GPU Box", catalog: remoteCatalog }],
-      hostLabelFor: (k) => (k.startsWith("srv_gpu:") ? "GPU Box" : null),
+      keyHostLabelFor: (k) => (k.startsWith("srv_gpu:") ? "GPU Box" : null),
       terminals: [makeTerminal("t1", "main", { title: "pnpm dev" })],
       hasRightSidebarContent: true,
       hasGit: true,
@@ -303,7 +303,7 @@ describe("quickSwitcher", () => {
         makeLocation("w-alpha", { projectDisplayName: "alpha", branch: "main" }),
         makeLocation("w-beta", { projectDisplayName: "beta", branch: "main" }),
       ],
-      hostLabelFor: (k) => (k.startsWith("srv_gpu:") ? "GPU Box" : null),
+      keyHostLabelFor: (k) => (k.startsWith("srv_gpu:") ? "GPU Box" : null),
     });
 
     const compactOf = (query: string) =>

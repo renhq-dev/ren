@@ -1,3 +1,4 @@
+import { asHostKey } from "../daemon/hostRef";
 import { describe, expect, it } from "vitest";
 import type { RenAgent } from "@ren/client";
 import type { HarnessSubagentInfo } from "../daemon/daemon";
@@ -43,7 +44,7 @@ function makeNode(
   return {
     thread: makeThread(id, title, { createdAt }),
     location: null,
-    parentId: opts.parentId ?? null,
+    parentId: opts.parentId ? asHostKey(opts.parentId) : null,
     contextLabel: null,
     ownStatus: opts.ownStatus ?? "idle",
     effectiveStatus: opts.ownStatus ?? "idle",

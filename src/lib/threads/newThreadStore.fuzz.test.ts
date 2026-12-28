@@ -8,7 +8,7 @@ import { createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createOptimisticStore } from "../composer/optimistic";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
-import { hostIdFromKey, toHostKey } from "../daemon/hostRef";
+import { hostIdFromKey, toHostKey, asHostId } from "../daemon/hostRef";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import type { Profile } from "../harnesses/profiles";
 import type { NewWorktreeOptions } from "../locations/worktreeOptions";
@@ -793,7 +793,7 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
             ctx.store.openDraft();
             const useRemote = rng.bool(0.35);
             if (useRemote) {
-              ctx.store.selectHost("srv_gpu");
+              ctx.store.selectHost(asHostId("srv_gpu"));
               for (let i = 0; i < 6; i++) await Promise.resolve();
               ctx.store.selectLocation({
                 kind: "workspace",
@@ -839,7 +839,7 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
               totalCleanReuses++;
             } else {
               if (mutate === 1) {
-                ctx.store.selectHost(useRemote ? null : "srv_gpu");
+                ctx.store.selectHost(useRemote ? null : asHostId("srv_gpu"));
                 for (let i = 0; i < 6; i++) await Promise.resolve();
                 ctx.store.selectLocation(
                   useRemote

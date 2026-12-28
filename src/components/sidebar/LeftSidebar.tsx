@@ -1,7 +1,7 @@
 import { createMemo, createSignal, Show, untrack } from "solid-js";
 import Settings from "lucide-solid/icons/settings";
 import type { HarnessKeyView } from "@ren/protocol/ren/credentials";
-import { hostIdFromKey } from "../../lib/daemon/hostRef";
+import { hostIdFromKey, type HostKeyInput } from "../../lib/daemon/hostRef";
 import type { createNewThreadStore } from "../../lib/threads/newThreadStore";
 import type { createDaemonStore } from "../../lib/daemon/daemon";
 import { chromeDragRegion } from "../../lib/platform/platform";
@@ -115,7 +115,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
   const onDismissWhatsNew = createMemo(() => props.onDismissWhatsNew);
   const draftDot = createMemo(() => !newThread.newThreadOpen() && newThread.hasContent());
 
-  const hostLabelFor = (threadId: string): string | null => {
+  const keyHostLabelFor = (threadId: HostKeyInput): string | null => {
     if (!daemon.hostPool.multiHostActive()) return null;
     const hostId = hostIdFromKey(threadId);
     if (!hostId) return null;
@@ -214,7 +214,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
           onFindInThread={props.onFindInThread}
           searchActive={props.searchActive}
           onRegisterFlip={props.onRegisterFlip}
-          hostLabelFor={hostLabelFor}
+          keyHostLabelFor={keyHostLabelFor}
           scrollContainer={scrollEl}
         />
       </div>

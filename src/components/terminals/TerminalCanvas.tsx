@@ -1,3 +1,4 @@
+import type { RawIdInput } from "../../lib/daemon/hostRef";
 import {
   createEffect,
   createMemo,
@@ -39,7 +40,7 @@ import styles from "./TerminalDialog.module.css";
 interface TerminalCanvasProps {
   open: boolean;
   client: RenDaemonClient | null;
-  terminalId: string;
+  terminalId: RawIdInput;
   label: string;
   keybar: boolean;
   autofocus: boolean;

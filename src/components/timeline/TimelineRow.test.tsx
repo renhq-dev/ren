@@ -1,3 +1,4 @@
+import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { TextAttachmentSchema } from "@ren/protocol/messages";
 import { prepareForkAttachment } from "../../lib/threads/threadActions";
 import { createSignal, For } from "solid-js";
@@ -6,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenAgent } from "@ren/client";
 import { actionFailure, clearActionFailures } from "../../lib/actionFailure";
 import { createOptimisticStore } from "../../lib/composer/optimistic";
-import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { bindContextMenus } from "../../lib/interaction/contextMenu";
 import { resetMediaCachesForTest } from "../../lib/media/mediaCache";
 import { clearRemoteImageCache } from "../../lib/media/remoteMedia";
@@ -98,7 +98,7 @@ describe("TimelineRow user images", () => {
       mime: "image/png",
       size: 4,
     }));
-    const client = { readFile } as unknown as RenDaemonClient;
+    const client = fakeRoutedClient({ readFile });
     const initial: TimelineItem = {
       key: "user:r1",
       type: "user_message",

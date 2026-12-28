@@ -29,7 +29,7 @@ import { createOptimisticStore } from "../composer/optimistic";
 import { mergeOptimisticItems } from "../timeline/timelineReconcile";
 import { verifiedOptions } from "../harnesses/options";
 import type { DaemonConnState, ForkContextAttachment, RenDaemonClient } from "../daemon/daemon";
-import { toHostKey } from "../daemon/hostRef";
+import { toHostKey, asHostKey, asHostId } from "../daemon/hostRef";
 import type { Profile } from "../harnesses/profiles";
 import type { QueueAttachment } from "../composer/queue";
 import {
@@ -425,7 +425,7 @@ describe("newThreadStore", () => {
   it("reuses the stored thread and message IDs after a worktree was created before reload", async () => {
     const first = ctx.startThread("Fix it");
     expect(first.options.mode).toBe("worktree");
-    first.options.onLocationCreated("w9");
+    first.options.onLocationCreated(asHostKey("w9"));
     first.reject(new Error("offline"));
     await settle();
     ctx.dispose();
@@ -449,7 +449,7 @@ describe("newThreadStore", () => {
     expect(ctx.store.worktreeOptions()).toEqual({ mode: "branch-off", baseBranch: "release" });
 
     const first = ctx.startThread("Fix it");
-    first.options.onLocationCreated("w9");
+    first.options.onLocationCreated(asHostKey("w9"));
     first.reject(new Error("offline"));
     await settle();
     expect(ctx.store.selectedPending()).toMatchObject({ phase: "failed", error: "offline" });
@@ -611,7 +611,7 @@ describe("newThreadStore", () => {
 
   it("adopts threads that arrive after timeout and stops trusting createdWorkspaceId once listed", async () => {
     const first = ctx.startThread("Ship it");
-    first.options.onLocationCreated("w2");
+    first.options.onLocationCreated(asHostKey("w2"));
     ctx.setWorkspaces((prev) => [...prev, workspace("w2")]);
     first.reject(new Error("timeout"));
     await settle();
@@ -658,7 +658,7 @@ describe("newThreadStore", () => {
     };
     expect(store.selectedPending()?.phase).toBe("worktree");
     expect(relist()).toBe("initializing");
-    options.onLocationCreated("w2");
+    options.onLocationCreated(asHostKey("w2"));
     expect(store.selectedPending()?.phase).toBe("starting");
     expect(relist()).toBe("initializing");
     reject(new Error("boom"));
@@ -718,7 +718,7 @@ describe("newThreadStore", () => {
     );
     expect(ctx.store.composerDraft()!.canSubmit).toBe(false);
 
-    ctx.store.selectHost("srv_gpu");
+    ctx.store.selectHost(asHostId("srv_gpu"));
     const moved = ctx.store.composerDraft()!;
     expect([
       moved.sessionId === sessionId,
@@ -818,7 +818,7 @@ describe("newThreadStore", () => {
       initialSelected: null,
     });
     ctx.store.openDraft();
-    ctx.store.selectHost("srv_gpu");
+    ctx.store.selectHost(asHostId("srv_gpu"));
     await settle();
     expect(ctx.store.composerDraft()!.provider).toBe("codex");
 
@@ -1044,7 +1044,7 @@ describe("newThreadStore", () => {
       initialSidebar: { lastProvider: "codex" },
       remoteCatalog: [must(catalog[1])],
     });
-    ctx.store.selectHost("srv_gpu");
+    ctx.store.selectHost(asHostId("srv_gpu"));
     await settle();
     ctx.setHarnessesSettled(true);
     ctx.store.selectHost(null);
@@ -1208,7 +1208,7 @@ describe("newThreadStore", () => {
     });
     ctx.store.openDraft();
     ctx.setRemoteProjects([project]);
-    ctx.store.selectHost("srv_gpu");
+    ctx.store.selectHost(asHostId("srv_gpu"));
     expect(ctx.store.location()).toMatchObject({ kind: "worktree", serverId: "srv_gpu" });
     expect(ctx.store.composerDraft()!.projectDefault).toBeNull();
     ctx.setRemoteProjects([project, p2]);
@@ -1380,11 +1380,11 @@ describe("newThreadStore", () => {
     ctx.plugin.push({ rev: 3 });
     plugin.push({ rev: 3 });
     ctx.store.openDraft();
-    ctx.store.selectHost("srv_gpu");
+    ctx.store.selectHost(asHostId("srv_gpu"));
     await settle();
     const draft = ctx.store.composerDraft()!;
     expect(draft.provider).toBe("claude");
-    ctx.store.selectHost("other");
+    ctx.store.selectHost(asHostId("other"));
     await settle();
     expect([draft.provider, draft.modelId, draft.issue]).toEqual(["codex", "gpt", null]);
   });
@@ -1400,7 +1400,7 @@ describe("newThreadStore", () => {
     });
     const before = ctx.sidebarState();
     ctx.store.openDraft();
-    ctx.store.selectHost("srv_gpu");
+    ctx.store.selectHost(asHostId("srv_gpu"));
     await settle();
     const draft = ctx.store.composerDraft()!;
     expect([draft.provider, draft.modelId]).toEqual(["codex", "gpt-next"]);
@@ -1510,7 +1510,7 @@ describe("newThreadStore", () => {
 
   it("evicts a removed peer's catalog while retaining offline peers and the primary", () => {
     reopen({ remoteCatalog: catalog });
-    const peer = () => ctx.store.catalogForHost("srv_gpu");
+    const peer = () => ctx.store.catalogForHost(asHostId("srv_gpu"));
     const primary = ctx.store.catalogForHost(null);
     ctx.setOnline(false);
     const offline = peer();
@@ -1533,7 +1533,7 @@ describe("newThreadStore", () => {
       initialAgents: [agent("a1"), peerThread],
     });
     ctx.setRemoteProjects([project]);
-    const peer = () => ctx.store.catalogForHost("srv_gpu");
+    const peer = () => ctx.store.catalogForHost(asHostId("srv_gpu"));
     const original = peer();
     expect(original.locationById.get(remote.id)?.latestTitle).toBe("Peer");
     expect(original.locationById.has(local.id)).toBe(false);
@@ -1564,7 +1564,7 @@ describe("newThreadStore", () => {
     reopen(opts);
     ctx.setRemoteProjects([project]);
     ctx.store.openDraft();
-    ctx.store.selectHost("srv_gpu");
+    ctx.store.selectHost(asHostId("srv_gpu"));
     await settle();
     const draft = ctx.store.composerDraft()!;
     draft.onTextChange("Peer task");
@@ -1573,7 +1573,7 @@ describe("newThreadStore", () => {
     const { rawThreadId, clientMessageId } = first.options;
     const key = toHostKey("srv_gpu", rawThreadId);
     expect(first.options.mode).toBe("worktree");
-    first.options.onLocationCreated("srv_gpu:w1");
+    first.options.onLocationCreated(asHostKey("srv_gpu:w1"));
     first.reject(new Error("lost response"));
     await settle();
     ctx.store.openDraft();
@@ -1617,7 +1617,7 @@ describe("newThreadStore", () => {
     expect(ctx.store.chosenLocation()).toBeNull();
     expect(ctx.store.newThreadHostId()).toBeNull();
     for (const key of ["srv_gpu:w1", "pending-ws:preview"]) {
-      expect(() => options.onLocationCreated(key)).toThrow(/location/i);
+      expect(() => options.onLocationCreated(asHostKey(key))).toThrow(/location/i);
       expect(loadNewThreadDraft().destination?.kind).toBe("worktree");
       expect(ctx.store.selectedPending()?.input.locationId).toBeNull();
     }
@@ -1653,14 +1653,14 @@ describe("newThreadStore", () => {
     reopen({ initialWorkspaces: [workspace("w1"), onGpu("r1", "p1")], remoteCatalog: catalog });
     ctx.store.openDraft();
     expect(ctx.store.location()).toMatchObject({ projectId: "p1" });
-    ctx.store.selectHost("srv_gpu");
+    ctx.store.selectHost(asHostId("srv_gpu"));
     expect([ctx.store.newThreadHostId(), ctx.store.location()]).toEqual(["srv_gpu", null]);
 
     ctx.setRemoteProjects([project]);
     const onlyRemote = { kind: "worktree", projectId: "p1", label: "ren", serverId: "srv_gpu" };
     expect(ctx.store.location()).toEqual(onlyRemote);
     ctx.store.selectHost(null);
-    ctx.store.selectHost("srv_gpu");
+    ctx.store.selectHost(asHostId("srv_gpu"));
     expect(ctx.store.location()).toEqual(onlyRemote);
     ctx.setRemoteProjects([project, p2]);
     expect(ctx.store.location()).toBeNull();
@@ -1761,7 +1761,7 @@ describe("newThreadStore", () => {
 
     ctx.store.openDraft("", "f1");
     const first = ctx.startThread("Pinned while starting");
-    const firstId = first.options.rawThreadId;
+    const firstId = toHostKey(null, first.options.rawThreadId);
     ctx.expandFolder.mockClear();
     ctx.setSidebarState((s) => setThreadPinned(s, firstId, true));
     ctx.setAgents((prev) => [agent(firstId), ...prev]);
@@ -1773,7 +1773,7 @@ describe("newThreadStore", () => {
 
     ctx.store.openDraft("", "f1");
     const moved = ctx.startThread("Moved while starting");
-    const movedId = moved.options.rawThreadId;
+    const movedId = toHostKey(null, moved.options.rawThreadId);
     ctx.store.movePendingToFolder(movedId, "f2");
     expect(ctx.store.effectiveSidebarState().agentFolders[movedId]).toBe("f2");
     ctx.expandFolder.mockClear();
@@ -1785,7 +1785,7 @@ describe("newThreadStore", () => {
 
     ctx.store.openDraft("", "f1");
     const failed = ctx.startThread("Pinned then failed");
-    const failedId = failed.options.rawThreadId;
+    const failedId = toHostKey(null, failed.options.rawThreadId);
     ctx.setSidebarState((s) => setThreadUnread(setThreadPinned(s, failedId, true), failedId, true));
     failed.reject(new Error("boom"));
     await settle();
@@ -1906,7 +1906,7 @@ describe("newThreadStore", () => {
       },
     });
     ctx.store.openDraft();
-    ctx.store.selectHost("srv_gpu");
+    ctx.store.selectHost(asHostId("srv_gpu"));
     await settle();
     ctx.store.selectHost(null);
     expect([
@@ -1974,7 +1974,7 @@ describe("newThreadStore", () => {
     });
 
     ctx.store.openDraft();
-    ctx.store.selectHost("srv_gpu");
+    ctx.store.selectHost(asHostId("srv_gpu"));
     await settle();
     ctx.store.selectLocation({ kind: "workspace", workspaceId: "w1", projectId: "p1" });
     expect(ctx.store.composerDraft()!.provider).toBe("claude");
@@ -2018,7 +2018,7 @@ describe("newThreadStore", () => {
       };
       ctx.store.startForkDraft(agent("a1", { title: "Sort" }), history);
       expect(ctx.store.forkSourceTitle()).toBe("Sort");
-      ctx.store.selectHost("srv_gpu");
+      ctx.store.selectHost(asHostId("srv_gpu"));
       expect(ctx.store.forkContext()?.refreshing).toBe(true);
       expect(ctx.store.hasContent()).toBe(true);
       ctx.store.clearForkContext();
@@ -2076,7 +2076,7 @@ describe("newThreadStore", () => {
       boundary,
     );
 
-    const sourceRef: ForkSourceRef = { threadId: "a1", hostId: null, boundary };
+    const sourceRef: ForkSourceRef = { threadId: asHostKey("a1"), hostId: null, boundary };
     expect(ctx.store.forkSourceRef()).toEqual(sourceRef);
     expect(ctx.store.composerDraft()!.hasForkContext).toBe(true);
     expect(ctx.store.forkContext()).toEqual({
@@ -2092,7 +2092,7 @@ describe("newThreadStore", () => {
     const { sessionId, onUpdateFiles } = ctx.store.composerDraft()!;
     onUpdateFiles((d) => startUploads(d, [pendingUpload("u1")]), sessionId);
     ctx.store.composerDraft()!.onTextChange("Try ring buffer instead");
-    ctx.store.selectHost("srv_gpu");
+    ctx.store.selectHost(asHostId("srv_gpu"));
     expect(ctx.store.composerDraft()!.attachments).toEqual([]);
     expect(ctx.store.composerDraft()!.canSubmit).toBe(false);
     expect(ctx.store.composerDraft()!.blockedReason).toBe("Updating context…");

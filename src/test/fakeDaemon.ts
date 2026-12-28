@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 import { asHostId, isRemoteHostKey, type HostInfo } from "../lib/daemon/hostRef";
-import type { RenDaemonClient } from "../lib/daemon/daemon";
+import type { RenDaemonClient, RoutedRenDaemonClient } from "../lib/daemon/daemon";
 import type { AppDaemonStore } from "../lib/shell/appDaemon";
 import { projectPeer, type HostPool, type PeerChannel } from "../lib/daemon/hostPool";
 import type { HostProfiles } from "../lib/daemon/profiles";
@@ -24,6 +24,12 @@ export function fakeProfiles(overrides: Partial<HostProfiles> = {}): HostProfile
     moveTo: async () => [],
     ...overrides,
   };
+}
+
+export function fakeRoutedClient(
+  stub: Partial<Record<keyof RoutedRenDaemonClient, unknown>>,
+): RoutedRenDaemonClient {
+  return Object.assign(stub, { routed: true } as const) as RoutedRenDaemonClient;
 }
 
 export function fakePeer(
@@ -66,7 +72,9 @@ export function fakeHostPool(overrides: Partial<HostPool> = {}): HostPool {
       pool.listedChannels().some((peer) => peer.threads().length > 0),
     setHasRemoteTerminals,
     hostById: () =>
-      new Map(pool.hosts().flatMap((host) => (host.serverId ? [[host.serverId, host]] : []))),
+      new Map(
+        pool.hosts().flatMap((host) => (host.serverId ? [[asHostId(host.serverId), host]] : [])),
+      ),
     peerEpoch: () => 0,
     peerEpochFor: () => 0,
     connectedChannels: () => [],
@@ -74,7 +82,8 @@ export function fakeHostPool(overrides: Partial<HostPool> = {}): HostPool {
     isPeerExpected: () => false,
     getChannel: (hostId) => pool.connectedChannels().find((peer) => peer.hostId === hostId) ?? null,
     peerSnapshot: (input, connected = true) => {
-      const host = typeof input === "string" ? (pool.hostById().get(input) ?? null) : input;
+      const host =
+        typeof input === "string" ? (pool.hostById().get(asHostId(input)) ?? null) : input;
       const id = typeof input === "string" ? input : input.serverId;
       const peer = id ? pool.getChannel(id) : null;
       const channel = peer?.connected() ? peer : null;
@@ -93,14 +102,19 @@ export function fakeHostPool(overrides: Partial<HostPool> = {}): HostPool {
       hostId
         ? (pool.hostById().get(hostId)?.label ?? hostId)
         : (pool.primaryHost()?.label ?? "Mac"),
-    hostInfoFor: (hostId): HostInfo => ({
-      hostId: hostId ?? pool.primaryHost()?.serverId ?? "srv_mac",
-      label: pool.hostLabelFor(hostId),
-      isPrimary: !hostId,
-      status: hostId ? (pool.hostById().get(hostId)?.status ?? "offline") : "online",
-      enabled: true,
-      nextRetryAt: null,
-    }),
+    hostInfoFor: (id): HostInfo => {
+      const hostId = id ? asHostId(id) : null;
+      const self = pool.primaryHost()?.serverId;
+      return {
+        ...(hostId
+          ? { isPrimary: false, hostId }
+          : { isPrimary: true, hostId: self ? asHostId(self) : null }),
+        label: pool.hostLabelFor(hostId),
+        status: hostId ? (pool.hostById().get(hostId)?.status ?? "offline") : "online",
+        enabled: true,
+        nextRetryAt: null,
+      };
+    },
     addHost: offline,
     updateHost: offline,
     removeHost: offline,
@@ -113,11 +127,13 @@ export function fakeHostPool(overrides: Partial<HostPool> = {}): HostPool {
   return pool;
 }
 
-export function fakeDaemon(overrides: Partial<DaemonStore> = {}) {
+export function fakeDaemon({
+  getClient: primary = () => null,
+  ...overrides
+}: Omit<Partial<DaemonStore>, "getClient"> & { getClient?: () => RenDaemonClient | null } = {}) {
   const base = {
     connState: () => "connected" as const,
     initialLoaded: () => true,
-    getClient: () => null,
     hostPool: fakeHostPool(),
     threads: () => [],
     locations: () => [],
@@ -132,21 +148,36 @@ export function fakeDaemon(overrides: Partial<DaemonStore> = {}) {
     epochForHost: () => 1,
     ...overrides,
   } satisfies Partial<DaemonStore>;
-  const { primaryHostId, remoteHostId, getClientForHost, getClientForThread, getHostContext } =
-    createHostRouting({
-      hostPool: base.hostPool,
-      connection: () => {
-        const client = base.getClient();
-        return client ? { primaryClient: client, client } : null;
-      },
-      connected: () => base.connState() === "connected",
-      primaryContext: () => ({
-        projects: base.projects(),
-        locations: base.locations(),
-        profiles: base.profiles,
-        alternateAccounts: base.alternateAccounts(),
-      }),
-    });
+  const {
+    primaryHostId,
+    remoteHostId,
+    getClientForHost,
+    getRoutedClientForHost,
+    getClientForThread,
+    getHostContext,
+    createRoutedClient,
+  } = createHostRouting({
+    hostPool: base.hostPool,
+    connection: () => {
+      const primaryClient = primary();
+      return primaryClient ? { primaryClient, client: routedClient(primaryClient) } : null;
+    },
+    connected: () => base.connState() === "connected",
+    primaryContext: () => ({
+      projects: base.projects(),
+      locations: base.locations(),
+      profiles: base.profiles,
+      alternateAccounts: base.alternateAccounts(),
+    }),
+  });
+  const routed = new WeakMap<RenDaemonClient, ReturnType<typeof createRoutedClient>>();
+  function routedClient(client: RenDaemonClient) {
+    const cached = routed.get(client);
+    if (cached) return cached;
+    const next = createRoutedClient(client);
+    routed.set(client, next);
+    return next;
+  }
   const primaryThreads =
     overrides.primaryThreads ?? (() => base.threads().filter((a) => !isRemoteHostKey(a.id)));
   const primaryLocations =
@@ -155,6 +186,8 @@ export function fakeDaemon(overrides: Partial<DaemonStore> = {}) {
     primaryHostId,
     remoteHostId,
     getClientForHost,
+    getClient: () => getRoutedClientForHost(null),
+    getRoutedClientForHost,
     getClientForThread,
     getHostContext,
     ...base,

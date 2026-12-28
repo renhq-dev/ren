@@ -1,7 +1,8 @@
+import { fakeRoutedClient } from "../../test/fakeDaemon";
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { HarnessSubagentInfo, RenDaemonClient } from "../../lib/daemon/daemon";
+import type { HarnessSubagentInfo, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import SubagentView from "./SubagentView";
 import styles from "./SubagentView.module.css";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
@@ -44,7 +45,7 @@ const page = (rows: Array<{ seq: number; item: Record<string, unknown> }>, hasOl
 });
 
 function mountView(opts: {
-  client: RenDaemonClient;
+  client: RoutedRenDaemonClient;
   parentThreadId?: string;
   subagent?: HarnessSubagentInfo;
   cwd?: string;
@@ -73,7 +74,7 @@ function setupReveal() {
   const frames = stubFrames();
   const fetch = vi.fn(() => new Promise((resolve) => (resolveFetch = resolve)));
   let resolveFetch: ((value: unknown) => void) | undefined;
-  const client = { fetchProviderSubagentTimeline: fetch } as unknown as RenDaemonClient;
+  const client = fakeRoutedClient({ fetchProviderSubagentTimeline: fetch });
   mountView({ client });
   const attachScroll = (el: HTMLElement) => {
     let scrollHeight = 2000;
@@ -102,7 +103,7 @@ describe("SubagentView", () => {
     vi.useFakeTimers();
     const handlers = new Set<(ref: { parentAgentId: string; subagentId: string }) => void>();
     let calls = 0;
-    const client = {
+    const client = fakeRoutedClient({
       fetchProviderSubagentTimeline: vi.fn().mockImplementation(async () => {
         calls += 1;
         return {
@@ -119,7 +120,7 @@ describe("SubagentView", () => {
           reset: calls > 1,
         };
       }),
-    } as unknown as RenDaemonClient;
+    });
     mountView({
       client,
       subagent: { ...SUBAGENT, status: "running" },
@@ -140,14 +141,14 @@ describe("SubagentView", () => {
   });
 
   it("shows that a running subagent is working before its first reply, and stops once it ends", async () => {
-    const client = {
+    const client = fakeRoutedClient({
       fetchProviderSubagentTimeline: vi.fn().mockResolvedValue(
         page([
           { seq: 1, item: { type: "user_message", text: "Audit the repo", messageId: "u1" } },
           { seq: 2, item: { type: "assistant_message", text: "Checking now.", messageId: "a1" } },
         ]),
       ),
-    } as unknown as RenDaemonClient;
+    });
     const [status, setStatus] = createSignal("running");
     mountView({
       client,
@@ -230,7 +231,7 @@ describe("SubagentView", () => {
           ),
       );
     mountView({
-      client: { fetchProviderSubagentTimeline: fetchPage } as unknown as RenDaemonClient,
+      client: fakeRoutedClient({ fetchProviderSubagentTimeline: fetchPage }),
     });
 
     const loadEarlier = await vi.waitFor(() => {
@@ -338,12 +339,12 @@ describe("SubagentView", () => {
       ]),
     ];
     let step = 0;
-    const client = {
+    const client = fakeRoutedClient({
       fetchProviderSubagentTimeline: vi.fn().mockImplementation(async () => ({
         ...snapshots[step],
         reset: step > 0,
       })),
-    } as unknown as RenDaemonClient;
+    });
     const [status, setStatus] = createSignal("running");
     mountView({
       client,

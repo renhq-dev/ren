@@ -13,7 +13,7 @@ import {
 import type { RenAgent } from "@ren/client";
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
-import type { HarnessSubagentInfo, RenDaemonClient } from "../../lib/daemon/daemon";
+import type { HarnessSubagentInfo, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
 import { crossHostLabel, hostIdFromKey } from "../../lib/daemon/hostRef";
 import { errorText } from "../../lib/errorText";
 import { preloadSoon } from "../../lib/idle";
@@ -60,7 +60,7 @@ export type { ThreadPeekSummary };
 
 interface PeekHarnessBridge {
   resolve: (parentThreadId: string, subagentId: string) => HarnessSubagentInfo | null;
-  clientFor: (parentThreadId: string) => RenDaemonClient | null;
+  clientFor: (parentThreadId: string) => RoutedRenDaemonClient | null;
   cwdFor: (parentThreadId: string) => string | null;
   subscriptionFor: (parentThreadId: string) => HarnessSubagentSubscription;
   onTimeline: HarnessSubagentStore["onTimeline"];

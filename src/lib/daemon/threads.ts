@@ -1,7 +1,7 @@
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { PARENT_AGENT_ID_LABEL, PARENT_SERVER_ID_LABEL } from "@ren/protocol/agent-labels";
 import { getActiveTranslator, type Translator } from "../i18n/messages.ts";
-import { parseHostKey, toHostKey } from "./hostRef";
+import { parseHostKey, toHostKey, type HostIdInput, type HostKey } from "./hostRef";
 
 export function isTurnActive(status: RenAgent["status"] | null | undefined): boolean {
   return status === "running" || status === "initializing";
@@ -10,8 +10,8 @@ export function isTurnActive(status: RenAgent["status"] | null | undefined): boo
 export function readParentThreadId(
   thread: Omit<RenAgent, "labels"> & { labels?: RenAgent["labels"] },
   location: RenWorkspace | null,
-  primaryHostId?: string | null,
-): string | null {
+  primaryHostId?: HostIdInput | null,
+): HostKey | null {
   const ownHostId = parseHostKey(thread.id).hostId;
   const labelParent = thread.labels?.[PARENT_AGENT_ID_LABEL];
   if (typeof labelParent === "string" && labelParent.trim()) {

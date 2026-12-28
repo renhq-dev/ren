@@ -1,3 +1,4 @@
+import { asHostKey } from "../daemon/hostRef";
 import { createRoot, createSignal, untrack } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
@@ -275,7 +276,7 @@ describe("submitNewThreadDraft stateful fuzz", () => {
                 const outcome = rng.int(4);
                 if (outcome === 0) {
                   trace.push(`locCreated(${rpc.threadId})`);
-                  rpc.options.onLocationCreated(`ws-${rpc.id}`);
+                  rpc.options.onLocationCreated(asHostKey(`ws-${rpc.id}`));
                 } else if (outcome === 1) {
                   trace.push(`createOk(${rpc.threadId})`);
                   setThreads((prev) => [

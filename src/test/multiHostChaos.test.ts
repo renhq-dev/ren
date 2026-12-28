@@ -114,7 +114,7 @@ function stores() {
       multiHost: pool.multiHostActive,
     });
     const usage = createUsageStore({
-      getClient: app.getClient,
+      getClient: () => app.getClientForHost(null),
       clientEpoch: app.clientEpoch,
       connState: app.connState,
       getPeers: peers,
