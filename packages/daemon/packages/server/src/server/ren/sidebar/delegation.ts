@@ -37,7 +37,9 @@ type Peer = {
 };
 
 const TIMEOUT_MS = 5000;
-const offline = { error: "Primary sidebar host is offline. Reconnect to use sidebar actions." };
+const offline = {
+  error: "Primary sidebar host is offline. Reconnect or use the local sidebar in Settings > Hosts.",
+};
 
 type Authority = Omit<
   RenPluginRpcOutput<"ren-sidebar", "get-delegation-status">,
@@ -188,6 +190,28 @@ export function createSidebarDelegation(
       }
     });
 
+  function changeControl(peerId: string, action: "enable" | "disable" | "release") {
+    return enqueue(async () => {
+      await load();
+      const inbound = inboundControllerId === peerId;
+      if (action === "release" && (!inbound || controller))
+        throw new Error(
+          "The sidebar controller changed or reconnected. Check Hosts and try again.",
+        );
+      if (action === "enable" && inbound && controller)
+        throw new Error("Cannot control the sidebar of our active controller.");
+      const next = { ...policies, [peerId]: action === "enable" };
+      await writeJsonAtomic(policyFile, next);
+      policies = next;
+      if (inbound && action !== "disable") {
+        await rm(bindingFile, { force: true });
+        inboundControllerId = null;
+        for (const id of peers.keys()) reconcile(id);
+      } else reconcile(peerId);
+      return null;
+    });
+  }
+
   return {
     run,
     connect(selfId: string, peerId: string, client: DaemonClient) {
@@ -213,20 +237,8 @@ export function createSidebarDelegation(
         };
       }),
     setPeerControl: ({ peerId, enabled }: { peerId: string; enabled: boolean }) =>
-      enqueue(async () => {
-        await load();
-        if (enabled && inboundControllerId === peerId) {
-          if (controller) throw new Error("Cannot control the sidebar of our active controller.");
-          await rm(bindingFile, { force: true });
-          inboundControllerId = null;
-          for (const id of peers.keys()) if (id !== peerId) reconcile(id);
-        }
-        const next = { ...policies, [peerId]: enabled };
-        await writeJsonAtomic(policyFile, next);
-        policies = next;
-        reconcile(peerId);
-        return null;
-      }),
+      changeControl(peerId, enabled ? "enable" : "disable"),
+    releaseController: (controllerId: string) => changeControl(controllerId, "release"),
     attach(controllerId: string, next: Controller) {
       return enqueue(async () => {
         const isCancelled = () => next.signal.aborted;

@@ -1310,6 +1310,7 @@ export interface PlainMessageArgs {
   "settings.hosts.sidebar.managed": { readonly count: number };
   "settings.hosts.sidebar.off": never;
   "settings.hosts.sidebar.title": never;
+  "settings.hosts.sidebar.useLocal": never;
   "settings.hosts.sidebar.waiting": never;
   "settings.hosts.updateFailed": never;
   "settings.hosts.updateNamedFailed": { readonly error: string; readonly host: string };

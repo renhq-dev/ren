@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js";
 import type { HostAdd, HostSummary, HostUpdate } from "@ren/client";
 import { peerControlEnabled } from "@ren/protocol/ren/sidebar";
+import { createAction } from "../actionStatus";
 import { reportActionFailure } from "../actionFailure";
 import { errorText } from "../errorText";
 import { i18n, t } from "../i18n/runtime";
@@ -417,6 +418,23 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
     await invokeRenRpc(client.admin, "ren-sidebar", "set-peer-control", { peerId, enabled });
     if (client === sidebarClient()) await refreshDelegation(client);
   };
+  const offlineController = createMemo(() => {
+    const state = delegation();
+    return state && !state.inboundConnected ? state.inboundControllerId : null;
+  });
+  const useLocalSidebar = createAction(async () => {
+    const client = sidebarClient();
+    const controllerId = offlineController();
+    if (!client || !controllerId) return;
+    setActionError(null);
+    try {
+      await invokeRenRpc(client.admin, "ren-sidebar", "release-controller", { controllerId });
+    } catch (err) {
+      setActionError(errorText(err, { fallback: t("settings.hosts.updateFailed") }));
+    }
+    if (client === sidebarClient()) await refreshDelegation(client);
+  });
+  const localSidebarAction = createMemo(() => (offlineController() ? useLocalSidebar : null));
   const sidebarSummary = createMemo(() => {
     const state = delegation();
     if (!state || !hasSidebarDelegation(state, options.data().hosts.length)) return null;
@@ -564,6 +582,7 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
     delegation,
     setPeerControl,
     sidebarSummary,
+    localSidebarAction,
     report,
     diagnosticsText,
     editingHostId,

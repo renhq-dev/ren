@@ -1523,6 +1523,7 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.sidebar.managed": "Verwaltete Remote-Seitenleisten: {count}",
   "settings.hosts.sidebar.off": "Der primäre Host lässt diese Ordner unverändert.",
   "settings.hosts.sidebar.title": "Ordner der Seitenleiste verwalten",
+  "settings.hosts.sidebar.useLocal": "Lokale Seitenleiste verwenden",
   "settings.hosts.sidebar.waiting": "Warten auf Zustimmung des Remote-Hosts.",
   "settings.hosts.updateFailed": "Host konnte nicht aktualisiert werden.",
   "settings.hosts.updateNamedFailed": "„{host}“ konnte nicht aktualisiert werden. {error}",

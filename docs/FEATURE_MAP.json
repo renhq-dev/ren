@@ -50,6 +50,7 @@
       ],
       "ren-sidebar": [
         "get-delegation-status",
+        "release-controller",
         "reply",
         "save",
         "set-peer-control"

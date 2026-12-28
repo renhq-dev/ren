@@ -439,6 +439,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
                 <PrimaryHostCard
                   host={props.data.primaryHost}
                   sidebarSummary={ctrl.sidebarSummary()}
+                  useLocalSidebar={ctrl.localSidebarAction()}
                   store={ctrl.primaryStore()}
                   connected={props.connected}
                   current={props.current}

@@ -300,6 +300,9 @@ it("routes both ways while only the first host controls the sidebar", async () =
     controlledPeers: [b.id],
     peerPolicies: {},
   });
+  const useLocal = () =>
+    b.client.invokePluginRpc(SIDEBAR_PLUGIN_ID, "release-controller", { controllerId: a.id });
+  await expect(useLocal()).rejects.toThrow(/controller/);
   await b.setControl(a.id, false);
   await a.setControl(b.id, false);
   await expect
@@ -310,6 +313,13 @@ it("routes both ways while only the first host controls the sidebar", async () =
     peerPolicies: { [b.id]: false },
   });
   expect((await a.api.hosts.list()).hosts[0]?.status).toBe("online");
+  await useLocal();
+  expect(await b.delegation()).toMatchObject({
+    inboundControllerId: null,
+    controlledPeers: [],
+    peerPolicies: { [a.id]: false },
+  });
+  expect(await peer.call("get_sidebar")).toMatchObject({ pinnedIds: [] });
   await a.setControl(b.id, true);
   await expect
     .poll(a.delegation)

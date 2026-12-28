@@ -266,6 +266,7 @@
   "settings.hosts.sidebar.managed": "管理的远程侧边栏：{count}",
   "settings.hosts.sidebar.off": "主主机不会更改这些文件夹。",
   "settings.hosts.sidebar.title": "管理侧边栏文件夹",
+  "settings.hosts.sidebar.useLocal": "使用本地侧边栏",
   "settings.hosts.sidebar.waiting": "正在等待远程主机接受管理。",
   "settings.hosts.updateFailed": "无法更新主机。",
   "settings.hosts.updateNamedFailed": "无法更新“{host}”。{error}",

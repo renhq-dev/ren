@@ -1466,6 +1466,7 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.sidebar.managed": "Remote sidebars managed: {count}",
   "settings.hosts.sidebar.off": "The primary host leaves these folders unchanged.",
   "settings.hosts.sidebar.title": "Manage sidebar folders",
+  "settings.hosts.sidebar.useLocal": "Use local sidebar",
   "settings.hosts.sidebar.waiting": "Waiting for the remote host to accept control.",
   "settings.hosts.updateFailed": "Couldn't update the host.",
   "settings.hosts.updateNamedFailed": "Couldn't update “{host}”. {error}",

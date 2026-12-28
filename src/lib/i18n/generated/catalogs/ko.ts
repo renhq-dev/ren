@@ -1435,6 +1435,7 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.sidebar.managed": "관리 중인 원격 사이드바: {count}개",
   "settings.hosts.sidebar.off": "기본 호스트에서 이 폴더를 변경하지 않습니다.",
   "settings.hosts.sidebar.title": "사이드바 폴더 관리",
+  "settings.hosts.sidebar.useLocal": "로컬 사이드바 사용",
   "settings.hosts.sidebar.waiting": "원격 호스트에서 관리를 수락하기를 기다리는 중입니다.",
   "settings.hosts.updateFailed": "호스트를 업데이트할 수 없습니다.",
   "settings.hosts.updateNamedFailed": "“{host}”을(를) 업데이트할 수 없습니다. {error}",

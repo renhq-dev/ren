@@ -444,6 +444,10 @@ export const REN_PLUGIN_RPC_SCHEMAS = {
       input: EmptyRpcInputSchema,
       output: SidebarDelegationStatusSchema,
     },
+    "release-controller": {
+      input: SidebarControllerSchema,
+      output: z.null(),
+    },
     "set-peer-control": {
       input: z.object({ peerId: SidebarPeerIdSchema, enabled: z.boolean() }),
       output: z.null(),

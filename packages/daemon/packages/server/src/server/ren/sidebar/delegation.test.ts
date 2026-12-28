@@ -78,6 +78,27 @@ it("retains only the controller from legacy state and allows immediate replaceme
   });
 });
 
+it("returns to local tools without taking control of the former primary", async () => {
+  const peer = restart();
+  const release = await peer.attach("primary", {
+    signal: new AbortController().signal,
+    push: vi.fn(),
+  });
+  release?.();
+  await expect(peer.releaseController("other")).rejects.toThrow(/controller/);
+  await peer.releaseController("primary");
+  const local = restart();
+  expect(await local.getDelegationStatus()).toEqual({
+    ...idle,
+    controlledPeers: [],
+    peerPolicies: { primary: false },
+  });
+  expect(await local.run({ kind: "organize", threadId: "child", pinned: true })).toMatchObject({
+    pinned: true,
+  });
+  expect(await restart().run()).toMatchObject({ pinnedIds: ["child"] });
+});
+
 it("fails an interrupted request without retrying or writing locally", async () => {
   const peer = restart();
   const controller = new AbortController();

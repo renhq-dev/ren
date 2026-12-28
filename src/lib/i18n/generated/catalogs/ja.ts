@@ -1460,6 +1460,7 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.sidebar.managed": "管理中のリモートサイドバー: {count}",
   "settings.hosts.sidebar.off": "プライマリホストはフォルダを変更しません。",
   "settings.hosts.sidebar.title": "サイドバーのフォルダを管理",
+  "settings.hosts.sidebar.useLocal": "ローカルのサイドバーを使う",
   "settings.hosts.sidebar.waiting": "リモートホストの承認を待っています。",
   "settings.hosts.updateFailed": "ホストを更新できませんでした。",
   "settings.hosts.updateNamedFailed": "「{host}」を更新できませんでした。{error}",

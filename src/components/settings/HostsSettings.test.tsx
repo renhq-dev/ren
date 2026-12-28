@@ -436,6 +436,34 @@ describe("HostsSettings contract", () => {
     expect(rpc).toHaveBeenCalledTimes(3);
   });
 
+  it("can return to the local sidebar after the controller disconnects without a reverse host", async () => {
+    const primary = fakeClient("0.22.3");
+    const rpc = primary.admin.invokePluginRpc;
+    const state = {
+      inboundControllerId: "other",
+      inboundConnected: true,
+      controlledPeers: [],
+      peerPolicies: {},
+    };
+    rpc
+      .mockResolvedValueOnce(state)
+      .mockResolvedValueOnce({ ...state, inboundConnected: false })
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ ...state, inboundControllerId: null, inboundConnected: false });
+    vi.useFakeTimers();
+    const { view: hosts } = mountHosts([], { primary: primary.client });
+    await vi.advanceTimersByTimeAsync(0);
+    const button = () => container.querySelector("[data-use-local-sidebar]");
+    expect(button()).toBeNull();
+    await vi.advanceTimersByTimeAsync(5000);
+    hosts.click("[data-use-local-sidebar]");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(rpc).toHaveBeenCalledWith("ren-sidebar", "release-controller", {
+      controllerId: "other",
+    });
+    expect(button()).toBeNull();
+  });
+
   it("stops polling an unsupported method and keeps host details available on older servers", async () => {
     vi.useFakeTimers();
     const primary = fakeClient("0.22.3");

@@ -2,6 +2,7 @@ import { createMemo, Show } from "solid-js";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
 import type { HostDirectory } from "@ren/client";
+import type { createAction } from "../../lib/actionStatus";
 import { primaryHostLabel } from "../../lib/daemon/hostOptions";
 import { t } from "../../lib/i18n/runtime";
 import { createServerMode } from "../../lib/daemon/reachability";
@@ -91,6 +92,7 @@ function summarizeRemoteAccess(status: RemoteAccessStatus | null): RemoteAccessR
 interface PrimaryHostCardProps {
   host: HostDirectory["self"] | null;
   sidebarSummary: string | null;
+  useLocalSidebar: ReturnType<typeof createAction> | null;
   store: SystemStore | null;
   connected: boolean;
   current: BundleManifest;
@@ -178,6 +180,22 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
           </Show>
           <Show when={props.sidebarSummary}>
             {(summary) => <span class={list.subtitle}>{summary()}</span>}
+          </Show>
+          <Show when={props.useLocalSidebar}>
+            {(action) => (
+              <span class={styles.line}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-use-local-sidebar
+                  disabled={action().busy()}
+                  pending={action().slow()}
+                  onClick={() => void action().start()}
+                >
+                  {t("settings.hosts.sidebar.useLocal")}
+                </Button>
+              </span>
+            )}
           </Show>
         </div>
       </div>

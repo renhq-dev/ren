@@ -1570,6 +1570,7 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.sidebar.managed": "Barres latérales distantes gérées : {count}",
   "settings.hosts.sidebar.off": "L’hôte principal laisse ces dossiers inchangés.",
   "settings.hosts.sidebar.title": "Gérer les dossiers de la barre latérale",
+  "settings.hosts.sidebar.useLocal": "Utiliser la barre latérale locale",
   "settings.hosts.sidebar.waiting": "En attente de l’accord de l’hôte distant.",
   "settings.hosts.updateFailed": "Impossible de mettre à jour l’hôte.",
   "settings.hosts.updateNamedFailed": "Impossible de mettre à jour « {host} ». {error}",

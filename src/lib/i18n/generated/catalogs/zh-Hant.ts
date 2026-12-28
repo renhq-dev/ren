@@ -1388,6 +1388,7 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.sidebar.managed": "管理的遠端側邊欄：{count}",
   "settings.hosts.sidebar.off": "主要主機不會更改這些資料夾。",
   "settings.hosts.sidebar.title": "管理側邊欄資料夾",
+  "settings.hosts.sidebar.useLocal": "使用本機側邊欄",
   "settings.hosts.sidebar.waiting": "正在等待遠端主機接受管理。",
   "settings.hosts.updateFailed": "無法更新主機。",
   "settings.hosts.updateNamedFailed": "無法更新「{host}」。{error}",

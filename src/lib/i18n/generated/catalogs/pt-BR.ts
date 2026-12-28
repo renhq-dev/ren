@@ -1543,6 +1543,7 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.sidebar.managed": "Barras laterais remotas gerenciadas: {count}",
   "settings.hosts.sidebar.off": "O host principal não altera estas pastas.",
   "settings.hosts.sidebar.title": "Gerenciar pastas da barra lateral",
+  "settings.hosts.sidebar.useLocal": "Usar barra lateral local",
   "settings.hosts.sidebar.waiting": "Aguardando o host remoto aceitar o controle.",
   "settings.hosts.updateFailed": "Não foi possível atualizar o host.",
   "settings.hosts.updateNamedFailed": "Não foi possível atualizar “{host}”. {error}",
