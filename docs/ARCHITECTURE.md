@@ -37,7 +37,7 @@
 Never read/open another host's paths or IDs locally.
 
 - `relativeHost` maps primary to `null`. Keep primary keys bare, peer keys `<hostId>:<id>` (URLs too). Cross-host parents use `ren.parent-server-id` and `ren.parent-agent-id`. Use `rebaseThreadLinksForHost` on send. Hydrate drafts/recall with `ThreadLinkOrigin`.
-- Sidebar delegation is per peer, independent of routing. Replay up to 256 offline writes. Detach is local.
+- Per-peer sidebar control is online-only, separate from routing. No queue or receipts. Detach stays local.
 - `getClientForThread`/`getClientForHost` keep primary handles through reconnect. Peer lookups return `null` if origin or peer disconnects. Never fall back to primary.
 - Use peer clients for remote Git, previews, images and visuals. Keep `/local-*`, `/api/open-local` and Finder/app actions local.
 - Set `data-host-id` on all thread/workspace surfaces (including peeks, dialogs, sender links, `/?design`). `contentHostId` reads ancestor IDs (`""` for primary). If absent, use composer host for previews and hide local actions.

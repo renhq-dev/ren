@@ -1,45 +1,31 @@
 import { randomUUID } from "node:crypto";
 import { readFile, rm } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import {
-  MAX_SIDEBAR_ENTRIES,
-  SidebarFolderSchema,
+  SidebarControllerSchema,
   SidebarPoliciesSchema,
-  SidebarEntriesSchema,
   type SidebarReplySchema,
   type SidebarRequestSchema,
 } from "@ren/protocol/ren/plugin-rpc-schemas";
 import type { RenPluginRpcOutput } from "@ren/protocol/ren/plugin-rpc";
-import {
-  normalizeSidebarState,
-  peerControlEnabled,
-  type SidebarFolder,
-} from "@ren/protocol/ren/sidebar";
-import { z } from "zod";
+import { isRecord } from "@ren/protocol/ren/records";
+import { peerControlEnabled } from "@ren/protocol/ren/sidebar";
+import type { z } from "zod";
 import { writeJsonAtomic } from "../json-file.js";
-import { createSerialQueue, errorCode } from "../utils.js";
+import { createSerialQueue, errorCode, errorText } from "../utils.js";
 import {
   applyMutation,
+  resolveFolder,
   sidebarView,
   type SidebarExecute,
+  type SidebarMutation,
   type SidebarResult,
 } from "./operations.js";
 import { controlSidebar } from "./controller.js";
-import { generateFolderId, type SidebarStore } from "./store.js";
+import type { SidebarStore } from "./store.js";
 
-const OutboxSchema = z.object({
-  controllerId: z.string().min(1),
-  folders: z.array(SidebarFolderSchema).nullable(),
-  streamId: z.uuid(),
-  seq: z.int().nonnegative(),
-  entries: SidebarEntriesSchema,
-  batchStartSeq: z.int().positive().optional(),
-  lastEvictedSeq: z.int().positive().optional(),
-});
-type Outbox = z.infer<typeof OutboxSchema>;
 type Controller = {
-  linkId: string;
   push(request: z.infer<typeof SidebarRequestSchema>): Promise<void>;
   signal: AbortSignal;
 };
@@ -51,7 +37,7 @@ type Peer = {
 };
 
 const TIMEOUT_MS = 5000;
-const RETRY_MS = 1000;
+const offline = { error: "Primary sidebar host is offline. Reconnect to use sidebar actions." };
 
 type Authority = Omit<
   RenPluginRpcOutput<"ren-sidebar", "get-delegation-status">,
@@ -65,7 +51,7 @@ export function decideOutgoing(authority: Authority, peerId: string, started: bo
 }
 
 export function decideAttachment(
-  { peerPolicies, inboundControllerId, inboundConnected, outboxPendingCount }: Authority,
+  { peerPolicies, inboundControllerId, inboundConnected }: Authority,
   controllerId: string,
   outgoing?: { selfId: string; connected: boolean },
 ) {
@@ -74,44 +60,46 @@ export function decideAttachment(
     (outgoing && (outgoing.connected || outgoing.selfId < controllerId))
   )
     return "cycle";
-  if (inboundControllerId !== controllerId && (inboundConnected || outboxPendingCount))
-    return "busy";
+  if (inboundControllerId !== controllerId && inboundConnected) return "busy";
   return "allow";
 }
 
-export function createSidebarDelegation(store: SidebarStore, file: string) {
+export function createSidebarDelegation(
+  store: SidebarStore,
+  dir: string,
+  detachThread: (threadId: string) => Promise<void>,
+) {
   const enqueue = createSerialQueue();
-  const policyFile = join(dirname(file), "sidebar-delegation-policy.json");
+  const policyFile = join(dir, "sidebar-delegation-policy.json");
+  const bindingFile = join(dir, "sidebar-outbox.json");
   const peers = new Map<string, Peer>();
   let policies: Record<string, boolean> = {};
-  let outbox: Outbox | null | undefined;
-  let folderRev = -1;
+  let inboundControllerId: string | null | undefined;
   let controller: Controller | undefined;
-  let retry: ReturnType<typeof setTimeout> | undefined;
-  let pending: { requestId: string; finish(result: SidebarResult | null): void } | undefined;
+  let pending: { requestId: string; finish(result: SidebarResult): void } | undefined;
 
   async function load() {
-    if (outbox === undefined) {
-      try {
-        policies = SidebarPoliciesSchema.parse(JSON.parse(await readFile(policyFile, "utf8")));
-      } catch (error) {
-        if (errorCode(error) !== "ENOENT") throw error;
-      }
-      try {
-        outbox = OutboxSchema.parse(JSON.parse(await readFile(file, "utf8")));
-      } catch (error) {
-        if (errorCode(error) !== "ENOENT") throw error;
-        outbox = null;
-      }
+    if (inboundControllerId !== undefined) return;
+    try {
+      policies = SidebarPoliciesSchema.parse(JSON.parse(await readFile(policyFile, "utf8")));
+    } catch (error) {
+      if (errorCode(error) !== "ENOENT") throw error;
     }
-    return outbox;
+    try {
+      const raw: unknown = JSON.parse(await readFile(bindingFile, "utf8"));
+      const binding = SidebarControllerSchema.parse(raw);
+      if (isRecord(raw) && Object.keys(raw).length > 1) await writeJsonAtomic(bindingFile, binding);
+      inboundControllerId = binding.controllerId;
+    } catch (error) {
+      if (errorCode(error) !== "ENOENT") throw error;
+      inboundControllerId = null;
+    }
   }
 
   function authority(): Authority {
     return {
-      inboundControllerId: outbox?.controllerId ?? null,
+      inboundControllerId: inboundControllerId ?? null,
       inboundConnected: Boolean(controller),
-      outboxPendingCount: outbox?.entries.length ?? 0,
       peerPolicies: policies,
     };
   }
@@ -129,148 +117,76 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
     }
   }
 
-  async function save(next: Outbox) {
-    await writeJsonAtomic(file, next);
-    outbox = next;
-    return next;
-  }
-
-  function request(box: Outbox, entries: Outbox["entries"], replay: boolean, deadline: number) {
-    const current = controller;
-    const remaining = deadline - performance.now();
-    if (!current || current.signal.aborted || remaining <= 0) return null;
+  function request(current: Controller, operation?: SidebarMutation) {
     const requestId = randomUUID();
-    return new Promise<SidebarResult | null>((resolve) => {
-      const finish = (result: SidebarResult | null) => {
+    return new Promise<SidebarResult>((resolve) => {
+      const finish = (result: SidebarResult) => {
         if (pending?.requestId !== requestId) return;
         pending = undefined;
         clearTimeout(timer);
         resolve(result);
       };
-      const timer = setTimeout(() => finish(null), remaining);
+      const timer = setTimeout(
+        () =>
+          finish({
+            error: "Primary sidebar host did not respond. Check the sidebar before retrying.",
+          }),
+        TIMEOUT_MS,
+      );
       pending = { requestId, finish };
-      void current
-        .push({
-          requestId,
-          streamId: box.streamId,
-          entries,
-          replay,
-          batchStartSeq: box.batchStartSeq,
-        })
-        .catch(() => finish(null));
+      void current.push({ requestId, operation: operation ?? null }).catch(() => finish(offline));
     });
   }
 
-  function cancelRetry() {
-    clearTimeout(retry);
-    retry = undefined;
-  }
-
-  function scheduleRetry(current: Controller, { controllerId, streamId }: Outbox) {
-    if (retry || controller !== current || current.signal.aborted) return;
-    const timer = setTimeout(() => {
-      void enqueue(async () => {
-        if (retry !== timer) return;
-        retry = undefined;
-        if (
-          controller === current &&
-          outbox?.controllerId === controllerId &&
-          outbox.streamId === streamId
-        )
-          await flush(outbox, performance.now() + TIMEOUT_MS, false);
-      });
-    }, RETRY_MS);
-    retry = timer;
-  }
-
-  async function flush(box: Outbox, deadline: number, canRetry = true) {
-    const last = box.entries.at(-1);
-    const current = controller;
-    if (!last || !current) return box;
-    const result = await request(box, box.entries, true, deadline);
-    if (!result) {
-      if (canRetry) scheduleRetry(current, box);
-      return box;
-    }
-    cancelRetry();
-    if (!("ackSeq" in result) || result.ackSeq !== last.seq) return box;
-    const saved = await save({
-      ...box,
-      entries: [],
-      batchStartSeq: undefined,
-      folders: normalizeSidebarState(result).folders,
-    });
-    folderRev = result.rev;
-    return saved;
-  }
-
-  const run: SidebarExecute = (operation) => {
-    const deadline = performance.now() + TIMEOUT_MS;
-    return enqueue(async () => {
-      let box = await load();
-      const seq = (box?.seq ?? 0) + 1;
-      const candidate =
-        box && operation?.kind === "folder" && operation.action === "create"
-          ? generateFolderId(new Set(box.folders?.map(({ id }) => id)))
-          : undefined;
-      const current = controller;
-      if (current && box) {
-        box = await flush(box, deadline);
-        if (!box.entries.length) {
-          if (operation) await save({ ...box, seq });
-          const result = await request(
-            box,
-            operation ? [{ seq, operation, createdId: candidate }] : [],
-            false,
-            deadline,
-          );
-          if (result) return result;
+  const run: SidebarExecute = (operation) =>
+    enqueue(async () => {
+      await load();
+      const detach = operation?.kind === "organize" && operation.detached ? operation : null;
+      if (controller) {
+        const result = await request(controller, operation);
+        if (detach && "threadId" in result) {
+          try {
+            await detachThread(detach.threadId);
+          } catch (error) {
+            return {
+              error: `Sidebar updated, but detaching thread "${detach.threadId}" failed: ${errorText(error)}`,
+            };
+          }
         }
+        return result;
       }
-      const folders = box?.folders;
-      if (!operation) {
-        const state = await store.read();
-        const view = sidebarView(folders ? normalizeSidebarState({ ...state, folders }) : state);
-        if (!box) return view;
+      if (inboundControllerId) {
+        if (
+          !detach ||
+          detach.folder !== undefined ||
+          detach.pinned !== undefined ||
+          detach.unread !== undefined
+        )
+          return offline;
+        await detachThread(detach.threadId);
+        return { threadId: detach.threadId, detached: true };
+      }
+      if (!operation) return sidebarView(await store.read());
+      if (detach) {
+        const { folders } = await store.read();
+        if (detach.folder?.trim()) {
+          const resolved = resolveFolder(folders, detach.folder);
+          if (!resolved.ok) return { error: resolved.error };
+          detach.folder = resolved.folder.id;
+        }
+        await detachThread(detach.threadId);
+      }
+      try {
+        const result = await store.mutate((state) => applyMutation(state, operation));
+        if (detach && "error" in result) throw new Error(result.error);
+        return result;
+      } catch (error) {
+        if (!detach) throw error;
         return {
-          ...view,
-          partial: true,
-          inboundControllerId: box.controllerId,
-          outboxPendingCount: box.entries.length,
+          error: `Thread "${detach.threadId}" was detached on the daemon, but updating sidebar.json failed: ${errorText(error)}`,
         };
       }
-      const { result, nextFolders } = await store.mutate((state) => {
-        const local = state.folders;
-        if (folders) state.folders = structuredClone(folders);
-        const { result, changed } = applyMutation(state, operation, candidate);
-        const nextFolders = state.folders;
-        if (folders && changed) {
-          const known = new Set(folders.map(({ id }) => id));
-          state.folders = [...nextFolders, ...local.filter(({ id }) => !known.has(id))];
-        }
-        return { result: { result, nextFolders }, changed };
-      });
-      if ("created" in result && !result.created) return result;
-      if (box && !("error" in result)) {
-        const createdId = "created" in result ? result.folder.id : undefined;
-        const target =
-          "deleted" in result ? result.deleted : "folder" in result ? result.folder : null;
-        const queued =
-          !createdId && operation.folder?.trim() && target
-            ? { ...operation, folder: target.id }
-            : operation;
-        const entries = [...box.entries, { seq, operation: queued, createdId }].slice(
-          -MAX_SIDEBAR_ENTRIES,
-        );
-        const batchStartSeq = box.entries.length ? box.batchStartSeq : seq;
-        const lastEvictedSeq =
-          box.entries.length === MAX_SIDEBAR_ENTRIES ? box.entries[0]?.seq : box.lastEvictedSeq;
-        await save({ ...box, seq, entries, batchStartSeq, lastEvictedSeq, folders: nextFolders });
-        if (current && !box.entries.length) scheduleRetry(current, box);
-      }
-      return result;
     });
-  };
 
   return {
     run,
@@ -298,12 +214,11 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
       }),
     setPeerControl: ({ peerId, enabled }: { peerId: string; enabled: boolean }) =>
       enqueue(async () => {
-        const box = await load();
-        if (enabled && box?.controllerId === peerId) {
-          if (controller || box.entries.length)
-            throw new Error("Cannot control the sidebar of our active or pending controller.");
-          await rm(file, { force: true });
-          outbox = null;
+        await load();
+        if (enabled && inboundControllerId === peerId) {
+          if (controller) throw new Error("Cannot control the sidebar of our active controller.");
+          await rm(bindingFile, { force: true });
+          inboundControllerId = null;
           for (const id of peers.keys()) if (id !== peerId) reconcile(id);
         }
         const next = { ...policies, [peerId]: enabled };
@@ -312,26 +227,10 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
         reconcile(peerId);
         return null;
       }),
-    folders: ({
-      linkId,
-      rev,
-      folders,
-    }: {
-      linkId: string;
-      rev: number;
-      folders: SidebarFolder[];
-    }) =>
-      enqueue(async () => {
-        if (controller?.linkId === linkId && rev > folderRev && outbox && !outbox.entries.length) {
-          await save({ ...outbox, folders: normalizeSidebarState({ folders }).folders });
-          folderRev = rev;
-        }
-        return null;
-      }),
     attach(controllerId: string, next: Controller) {
       return enqueue(async () => {
         const isCancelled = () => next.signal.aborted;
-        let box = await load();
+        await load();
         if (isCancelled()) return undefined;
         const peer = peers.get(controllerId);
         const decision = decideAttachment(
@@ -342,32 +241,20 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
         if (decision === "cycle")
           throw new Error("Sidebar delegation cycle: this daemon controls the requesting peer.");
         if (decision === "busy") throw new Error("Sidebar already has a controller.");
-        if (box?.controllerId !== controllerId) {
-          box = await save({
-            controllerId,
-            streamId: randomUUID(),
-            seq: 0,
-            entries: [],
-            folders: null,
-          });
+        if (inboundControllerId !== controllerId) {
+          await writeJsonAtomic(bindingFile, { controllerId });
+          inboundControllerId = controllerId;
         }
         if (isCancelled()) return undefined;
-        cancelRetry();
         controller = next;
         for (const peerId of peers.keys()) reconcile(peerId);
-        folderRev = -1;
         const release = () => {
           next.signal.removeEventListener("abort", release);
           if (controller !== next) return;
           controller = undefined;
-          cancelRetry();
-          pending?.finish(null);
+          pending?.finish(offline);
         };
         next.signal.addEventListener("abort", release, { once: true });
-        if (box.entries.length)
-          void enqueue(async () => {
-            if (controller === next && outbox) await flush(outbox, performance.now() + TIMEOUT_MS);
-          });
         return release;
       });
     },

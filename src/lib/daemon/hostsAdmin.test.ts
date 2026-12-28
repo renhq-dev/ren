@@ -127,19 +127,23 @@ describe("host status", () => {
     }
   });
 
-  it("omits standalone status but reports a backlog without exposing peer policies", () => {
+  it("omits standalone status but reports an offline controller without exposing peer policies", () => {
     const state = {
       inboundControllerId: null,
       inboundConnected: false,
-      outboxPendingCount: 0,
       controlledPeers: [],
       peerPolicies: { secret: false },
     };
     expect(
       JSON.parse(buildHostDiagnostics(primary, [], state, "")).primary.sidebar,
     ).toBeUndefined();
-    const report = buildHostDiagnostics(primary, [], { ...state, outboxPendingCount: 1 }, "");
-    expect(JSON.parse(report).primary.sidebar.pending).toBe(1);
+    const report = buildHostDiagnostics(
+      primary,
+      [],
+      { ...state, inboundControllerId: "secret" },
+      "",
+    );
+    expect(JSON.parse(report).primary.sidebar).toEqual({ hasController: true, connected: false });
     expect(report).not.toContain("secret");
   });
 
@@ -170,7 +174,6 @@ describe("host status", () => {
       {
         inboundControllerId: "private-id",
         inboundConnected: false,
-        outboxPendingCount: 3,
         controlledPeers: [],
         peerPolicies: {},
       },
@@ -179,7 +182,7 @@ describe("host status", () => {
     expect(JSON.parse(text)).toMatchObject({
       primary: {
         renBuild: primary.build,
-        sidebar: { hasController: true, pending: 3 },
+        sidebar: { hasController: true, connected: false },
         metrics: { Node: "v22.1.0" },
       },
       remotes: [

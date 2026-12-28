@@ -691,26 +691,8 @@
   "settings.hosts.restartTooltip": "Restarts ren",
   "settings.hosts.section.remote": "Remote hosts",
   "settings.hosts.sidebar.active": "The primary host manages these folders.",
-  "settings.hosts.sidebar.inbound": {
-    "message": "Sidebar managed remotely · Pending changes: {count}",
-    "description": "Pending changes for the connected sidebar controller",
-    "placeholders": {
-      "count": {
-        "type": "number",
-        "description": "Pending changes for the connected sidebar controller"
-      }
-    }
-  },
-  "settings.hosts.sidebar.inboundOffline": {
-    "message": "Sidebar controller offline · Pending changes: {count}",
-    "description": "Pending changes for the offline sidebar controller",
-    "placeholders": {
-      "count": {
-        "type": "number",
-        "description": "Pending changes for the offline sidebar controller"
-      }
-    }
-  },
+  "settings.hosts.sidebar.inbound": "Sidebar managed remotely",
+  "settings.hosts.sidebar.inboundOffline": "Sidebar controller offline",
   "settings.hosts.sidebar.managed": {
     "message": "Remote sidebars managed: {count}",
     "description": "Number of remote sidebars managed by the primary host",

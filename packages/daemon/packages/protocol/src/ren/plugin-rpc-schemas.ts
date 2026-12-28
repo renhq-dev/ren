@@ -308,14 +308,12 @@ export const SidebarPoliciesSchema = z.record(SidebarPeerIdSchema, z.boolean());
 const SidebarDelegationStatusSchema = z.object({
   inboundControllerId: SidebarPeerIdSchema.nullable(),
   inboundConnected: z.boolean(),
-  outboxPendingCount: z.int().nonnegative(),
   controlledPeers: z.array(SidebarPeerIdSchema),
   peerPolicies: SidebarPoliciesSchema,
 });
 
 export const SidebarControllerSchema = z.object({
   controllerId: SidebarPeerIdSchema,
-  linkId: z.uuid(),
 });
 
 export const SidebarMutationSchema = z.discriminatedUnion("kind", [
@@ -341,32 +339,10 @@ export const SidebarMutationSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
-export const MAX_SIDEBAR_ENTRIES = 256;
-
-export const SidebarEntriesSchema = z
-  .array(
-    z.object({
-      seq: z.int().positive(),
-      operation: SidebarMutationSchema,
-      createdId: z.string().min(1).max(64).optional(),
-    }),
-  )
-  .max(MAX_SIDEBAR_ENTRIES)
-  .refine((entries) => entries.every((entry, index) => entry.seq > (entries[index - 1]?.seq ?? 0)));
-
-export const SidebarRequestSchema = z
-  .object({
-    requestId: z.uuid(),
-    streamId: z.uuid(),
-    entries: SidebarEntriesSchema,
-    batchStartSeq: z.int().positive().optional(),
-    replay: z.boolean(),
-  })
-  .refine(({ entries, replay, batchStartSeq }) =>
-    replay
-      ? (batchStartSeq ?? 1) <= (entries.at(0)?.seq ?? 0)
-      : entries.length <= 1 && batchStartSeq === undefined,
-  );
+export const SidebarRequestSchema = z.object({
+  requestId: z.uuid(),
+  operation: SidebarMutationSchema.nullable(),
+});
 
 const SidebarViewSchema = SidebarStateSchema.pick({
   rev: true,
@@ -380,11 +356,6 @@ export const SidebarReplySchema = z.object({
   requestId: z.uuid(),
   result: z.union([
     z.object({ error: z.string() }),
-    z.object({
-      ackSeq: z.int().positive(),
-      rev: z.int().nonnegative(),
-      folders: z.array(SidebarFolderSchema),
-    }),
     SidebarViewSchema,
     z.object({
       threadId: z.string(),
@@ -475,14 +446,6 @@ export const REN_PLUGIN_RPC_SCHEMAS = {
     },
     "set-peer-control": {
       input: z.object({ peerId: SidebarPeerIdSchema, enabled: z.boolean() }),
-      output: z.null(),
-    },
-    folders: {
-      input: z.object({
-        linkId: z.uuid(),
-        rev: z.int().nonnegative(),
-        folders: z.array(SidebarFolderSchema),
-      }),
       output: z.null(),
     },
     reply: {

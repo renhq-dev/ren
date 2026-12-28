@@ -1305,8 +1305,8 @@ export interface PlainMessageArgs {
   "settings.hosts.restartTooltip": never;
   "settings.hosts.section.remote": never;
   "settings.hosts.sidebar.active": never;
-  "settings.hosts.sidebar.inbound": { readonly count: number };
-  "settings.hosts.sidebar.inboundOffline": { readonly count: number };
+  "settings.hosts.sidebar.inbound": never;
+  "settings.hosts.sidebar.inboundOffline": never;
   "settings.hosts.sidebar.managed": { readonly count: number };
   "settings.hosts.sidebar.off": never;
   "settings.hosts.sidebar.title": never;

@@ -1518,10 +1518,8 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.restartTooltip": "Startet ren neu",
   "settings.hosts.section.remote": "Entfernte Hosts",
   "settings.hosts.sidebar.active": "Der primäre Host verwaltet diese Ordner.",
-  "settings.hosts.sidebar.inbound":
-    "Seitenleiste wird extern verwaltet · Ausstehende Änderungen: {count}",
-  "settings.hosts.sidebar.inboundOffline":
-    "Seitenleistensteuerung offline · Ausstehende Änderungen: {count}",
+  "settings.hosts.sidebar.inbound": "Seitenleiste wird extern verwaltet",
+  "settings.hosts.sidebar.inboundOffline": "Seitenleistensteuerung offline",
   "settings.hosts.sidebar.managed": "Verwaltete Remote-Seitenleisten: {count}",
   "settings.hosts.sidebar.off": "Der primäre Host lässt diese Ordner unverändert.",
   "settings.hosts.sidebar.title": "Ordner der Seitenleiste verwalten",

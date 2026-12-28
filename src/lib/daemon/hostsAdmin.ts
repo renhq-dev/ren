@@ -158,13 +158,7 @@ export function peerHealth(host: HostSummary, snapshot?: PeerSnapshot): PeerHeal
 export type DelegationStatus = RenPluginRpcOutput<"ren-sidebar", "get-delegation-status">;
 
 export function hasSidebarDelegation(state: DelegationStatus | null, peerCount: number): boolean {
-  return (
-    peerCount > 0 ||
-    Boolean(
-      state &&
-      (state.inboundControllerId || state.outboxPendingCount > 0 || state.controlledPeers.length),
-    )
-  );
+  return peerCount > 0 || Boolean(state?.inboundControllerId || state?.controlledPeers.length);
 }
 
 export function describeVersionDrift(
@@ -366,7 +360,6 @@ export function buildHostDiagnostics(
             ? {
                 hasController: delegation.inboundControllerId !== null,
                 connected: delegation.inboundConnected,
-                pending: delegation.outboxPendingCount,
               }
             : null,
         metrics: selectedId ? undefined : metrics,

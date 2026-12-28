@@ -19,7 +19,7 @@ const stateSubscription = defineSubscription({
 const delegationSubscription = defineSubscription({
   name: "delegate",
   input: SidebarControllerSchema,
-  event: SidebarRequestSchema,
+  event: z.union([z.literal("attached"), SidebarRequestSchema]),
 });
 
 export function contributeSidebar(
@@ -32,15 +32,12 @@ export function contributeSidebar(
       "set-peer-control": delegation.setPeerControl,
       save: (next) => store.save(next),
       reply: delegation.reply,
-      folders: delegation.folders,
     });
-    server.handle(delegationSubscription, ({ controllerId, linkId }, ctx) =>
-      delegation.attach(controllerId, {
-        linkId,
-        signal: ctx.signal,
-        push: (request) => ctx.push(request),
-      }),
-    );
+    server.handle(delegationSubscription, async ({ controllerId }, ctx) => {
+      const release = await delegation.attach(controllerId, ctx);
+      if (release) await ctx.push("attached");
+      return release;
+    });
     server.handle(stateSubscription, async (_input, ctx) =>
       store.subscribe((state) => void ctx.push(state).catch(() => undefined)),
     );

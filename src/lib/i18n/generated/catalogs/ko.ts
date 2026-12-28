@@ -1430,9 +1430,8 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.restartTooltip": "ren을 재시작합니다",
   "settings.hosts.section.remote": "원격 호스트",
   "settings.hosts.sidebar.active": "기본 호스트에서 이 폴더를 관리합니다.",
-  "settings.hosts.sidebar.inbound": "사이드바 원격 관리 중 · 대기 중인 변경 사항: {count}개",
-  "settings.hosts.sidebar.inboundOffline":
-    "사이드바 관리 호스트 오프라인 · 대기 중인 변경 사항: {count}개",
+  "settings.hosts.sidebar.inbound": "사이드바 원격 관리 중",
+  "settings.hosts.sidebar.inboundOffline": "사이드바 관리 호스트 오프라인",
   "settings.hosts.sidebar.managed": "관리 중인 원격 사이드바: {count}개",
   "settings.hosts.sidebar.off": "기본 호스트에서 이 폴더를 변경하지 않습니다.",
   "settings.hosts.sidebar.title": "사이드바 폴더 관리",

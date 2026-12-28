@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { AUTO_MODEL_PLUGIN_ID, THREAD_TITLES_PLUGIN_ID } from "@ren/protocol/ren/auto-model";
 import type { RenConfig, RenFeature } from "@ren/protocol/ren/config";
 import { CREDENTIALS_PLUGIN_ID } from "@ren/protocol/ren/credentials";
@@ -53,11 +52,10 @@ export function createRenFeatures(host: RenHost): RenFeatures {
   const prWatch = createPrWatch(host);
   const visualTools = createVisualTools();
   const sidebar = createSidebarStore(defaultStateFile());
-  const delegation = createSidebarDelegation(sidebar, join(renStateDir(), "sidebar-outbox.json"));
-  const sidebarTools = createSidebarTools({
-    run: delegation.run,
-    detachThread: (threadId) => host.detachThread(threadId),
-  });
+  const delegation = createSidebarDelegation(sidebar, renStateDir(), (threadId) =>
+    host.detachThread(threadId),
+  );
+  const sidebarTools = createSidebarTools(delegation.run);
 
   const pluginsById = {
     [CREDENTIALS_PLUGIN_ID]: { contribute: contributeCredentials },

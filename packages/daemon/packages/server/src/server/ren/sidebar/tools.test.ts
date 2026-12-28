@@ -18,10 +18,8 @@ async function setup(initial?: Record<string, unknown>) {
   }
   const store = createSidebarStore(file);
   const detach = vi.fn(async (_threadId: string): Promise<void> => undefined);
-  const [getSidebar, organizeThread, manageFolder] = createSidebarTools({
-    run: createSidebarDelegation(store, join(dir, "sidebar-outbox.json")).run,
-    detachThread: detach,
-  });
+  const delegation = createSidebarDelegation(store, dir, detach);
+  const [getSidebar, organizeThread, manageFolder] = createSidebarTools(delegation.run);
   if (!getSidebar || !organizeThread || !manageFolder) throw new Error("Missing sidebar tools");
   const context: RenToolContext = {
     agentId: "self-thread",
@@ -30,6 +28,7 @@ async function setup(initial?: Record<string, unknown>) {
   const readRaw = async () => JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
   return {
     file,
+    delegation,
     store,
     getSidebar,
     organizeThread,
@@ -348,6 +347,35 @@ describe("ren-sidebar tools", () => {
       agentFolders: { child2: "f2", child3: "f2" },
       pinnedIds: ["child3"],
     });
+  });
+
+  it("sends a single delegated move and detaches locally only after the primary accepts", async () => {
+    const { delegation, organizeThread, context, detach } = await setup();
+    const move = { threadId: "child", folder: "Work", detach: true };
+    const accepted = {
+      threadId: "child",
+      folder: { id: "work", name: "Work" },
+      pinned: false,
+      unread: false,
+      detached: true,
+      rev: 1,
+    };
+    const push = vi.fn(async ({ requestId }: { requestId: string }) => {
+      expect(detach).not.toHaveBeenCalled();
+      delegation.reply({ requestId, result: accepted });
+    });
+    await delegation.attach("primary", { signal: new AbortController().signal, push });
+    push.mockImplementationOnce(async ({ requestId }) => {
+      delegation.reply({ requestId, result: { error: "No such folder" } });
+    });
+    expect((await organizeThread.execute(move, context)).isError).toBe(true);
+    expect(detach).not.toHaveBeenCalled();
+    detach.mockRejectedValueOnce(new Error("missing child"));
+    const result = await organizeThread.execute(move, context);
+    expect(result.isError).toBe(true);
+    expect(result.text).toMatch(/sidebar updated.*missing child/i);
+    expect(detach).toHaveBeenCalledWith("child");
+    expect(push).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the folder selected before detach when its name becomes ambiguous", async () => {

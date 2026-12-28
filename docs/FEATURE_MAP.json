@@ -49,7 +49,6 @@
         "stop"
       ],
       "ren-sidebar": [
-        "folders",
         "get-delegation-status",
         "reply",
         "save",

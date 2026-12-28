@@ -1552,10 +1552,8 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.restartTooltip": "Reinicia ren",
   "settings.hosts.section.remote": "Hosts remotos",
   "settings.hosts.sidebar.active": "El host principal gestiona estas carpetas.",
-  "settings.hosts.sidebar.inbound":
-    "Barra lateral gestionada a distancia · Cambios pendientes: {count}",
-  "settings.hosts.sidebar.inboundOffline":
-    "Controlador de la barra lateral sin conexión · Cambios pendientes: {count}",
+  "settings.hosts.sidebar.inbound": "Barra lateral gestionada a distancia",
+  "settings.hosts.sidebar.inboundOffline": "Controlador de la barra lateral sin conexión",
   "settings.hosts.sidebar.managed": "Barras laterales remotas gestionadas: {count}",
   "settings.hosts.sidebar.off": "El host principal no modifica estas carpetas.",
   "settings.hosts.sidebar.title": "Gestionar carpetas de la barra lateral",

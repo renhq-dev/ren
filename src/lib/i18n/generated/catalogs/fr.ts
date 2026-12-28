@@ -1565,10 +1565,8 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.restartTooltip": "Redémarre ren",
   "settings.hosts.section.remote": "Hôtes distants",
   "settings.hosts.sidebar.active": "L’hôte principal gère ces dossiers.",
-  "settings.hosts.sidebar.inbound":
-    "Barre latérale gérée à distance · Modifications en attente : {count}",
-  "settings.hosts.sidebar.inboundOffline":
-    "Hôte de gestion de la barre latérale hors ligne · Modifications en attente : {count}",
+  "settings.hosts.sidebar.inbound": "Barre latérale gérée à distance",
+  "settings.hosts.sidebar.inboundOffline": "Hôte de gestion de la barre latérale hors ligne",
   "settings.hosts.sidebar.managed": "Barres latérales distantes gérées : {count}",
   "settings.hosts.sidebar.off": "L’hôte principal laisse ces dossiers inchangés.",
   "settings.hosts.sidebar.title": "Gérer les dossiers de la barre latérale",

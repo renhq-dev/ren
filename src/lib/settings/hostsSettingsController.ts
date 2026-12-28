@@ -206,7 +206,6 @@ export function createEditHostController(options: EditHostControllerOptions) {
             state.inboundConnected
               ? "settings.hosts.sidebar.inbound"
               : "settings.hosts.sidebar.inboundOffline",
-            { count: state.outboxPendingCount },
           )
         : active
           ? t("settings.hosts.sidebar.active")
@@ -422,12 +421,11 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
     const state = delegation();
     if (!state || !hasSidebarDelegation(state, options.data().hosts.length)) return null;
     const managed = t("settings.hosts.sidebar.managed", { count: state.controlledPeers.length });
-    if (!state.inboundControllerId && !state.outboxPendingCount) return managed;
+    if (!state.inboundControllerId) return managed;
     const inbound = t(
       state.inboundConnected
         ? "settings.hosts.sidebar.inbound"
         : "settings.hosts.sidebar.inboundOffline",
-      { count: state.outboxPendingCount },
     );
     return i18n().format.list([managed, inbound], { type: "unit", style: "short" });
   });

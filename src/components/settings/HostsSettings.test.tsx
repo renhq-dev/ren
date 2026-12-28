@@ -350,7 +350,6 @@ describe("HostsSettings contract", () => {
     const state = {
       inboundControllerId: null,
       inboundConnected: false,
-      outboxPendingCount: 0,
       controlledPeers: ["srv_gpu"],
       peerPolicies: {},
     };
@@ -404,7 +403,6 @@ describe("HostsSettings contract", () => {
     const standalone = {
       inboundControllerId: null,
       inboundConnected: false,
-      outboxPendingCount: 0,
       controlledPeers: [],
       peerPolicies: {},
     };
@@ -414,7 +412,6 @@ describe("HostsSettings contract", () => {
       .mockResolvedValueOnce({
         ...standalone,
         inboundControllerId: "private-id",
-        outboxPendingCount: 2,
       });
     const { view: hosts } = mountHosts([], { primary: primary.client });
     await vi.advanceTimersByTimeAsync(0);
@@ -424,14 +421,13 @@ describe("HostsSettings contract", () => {
     expect(rpc).toHaveBeenCalledTimes(2);
     expect(card()).not.toContain("sidebars managed");
     await vi.advanceTimersByTimeAsync(5000);
-    expect(card()).toContain("Pending changes: 2");
+    expect(card()).toMatch(/controller offline/i);
     hosts.click("[data-diagnostics]");
     await vi.advanceTimersByTimeAsync(100);
     const report = container.querySelector("pre")!.textContent;
     expect(JSON.parse(report).primary.sidebar).toEqual({
       hasController: true,
       connected: false,
-      pending: 2,
     });
     expect(report).not.toContain("private-id");
     hosts.close();

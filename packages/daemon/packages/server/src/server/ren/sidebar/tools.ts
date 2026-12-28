@@ -3,19 +3,14 @@ import { SidebarMutationSchema } from "@ren/protocol/ren/plugin-rpc-schemas";
 import { z } from "zod";
 import { defineRenTool, type RenTool } from "../tools.js";
 import { errorText } from "../utils.js";
-import { resolveFolder, type SidebarExecute, type SidebarResult } from "./operations.js";
+import type { SidebarExecute, ToolResult } from "./operations.js";
 
-export interface SidebarToolOptions {
-  run: SidebarExecute;
-  detachThread(threadId: string): Promise<void>;
-}
-
-function jsonResult(data: SidebarResult): AgentToolResult {
+function jsonResult(data: ToolResult): AgentToolResult {
   if ("error" in data) return { isError: true, text: data.error };
   return { text: JSON.stringify(data, null, 2), structuredContent: data };
 }
 
-export function createSidebarTools(options: SidebarToolOptions): RenTool[] {
+export function createSidebarTools(run: SidebarExecute): RenTool[] {
   const getSidebar = defineRenTool({
     name: "get_sidebar",
     title: "Get sidebar",
@@ -24,7 +19,7 @@ export function createSidebarTools(options: SidebarToolOptions): RenTool[] {
     input: z.object({}),
     async execute() {
       try {
-        return jsonResult(await options.run());
+        return jsonResult(await run());
       } catch (error) {
         return { isError: true, text: errorText(error) };
       }
@@ -35,7 +30,7 @@ export function createSidebarTools(options: SidebarToolOptions): RenTool[] {
     name: "organize_thread",
     title: "Organize thread",
     description:
-      "Move a thread into a sidebar folder (or null/empty for Inbox; unpins unless pinned is passed), pin/unpin it, toggle manual unread, or detach a child thread to top level (detach: true, local threads only; clears folder and unpins unless specified).",
+      "Move a thread into a sidebar folder (or null/empty for Inbox; unpins unless pinned is passed), pin/unpin it, toggle manual unread, or detach a child thread to top level (detach: true, local threads only; clears folder and unpins unless specified). If the primary sidebar host is offline, detach alone still works and leaves the sidebar unchanged.",
     input: z.object({
       threadId: z
         .string()
@@ -71,7 +66,6 @@ export function createSidebarTools(options: SidebarToolOptions): RenTool[] {
       if (detach === true && targetId.includes(":")) {
         return { isError: true, text: "Cannot detach a remote thread from this host." };
       }
-      let detached = false;
       try {
         const operation = SidebarMutationSchema.parse({
           kind: "organize",
@@ -81,28 +75,8 @@ export function createSidebarTools(options: SidebarToolOptions): RenTool[] {
           unread,
           detached: detach,
         });
-        if (detach === true) {
-          const current = await options.run();
-          if ("error" in current) return jsonResult(current);
-          if (!("folders" in current)) throw new Error("Expected sidebar state.");
-          if (folder?.trim()) {
-            const resolved = resolveFolder(current.folders, folder);
-            if (!resolved.ok) return { isError: true, text: resolved.error };
-            operation.folder = resolved.folder.id;
-          }
-          await options.detachThread(targetId);
-          detached = true;
-        }
-        const result = await options.run(operation);
-        if (detached && "error" in result) throw new Error(result.error);
-        return jsonResult(result);
+        return jsonResult(await run(operation));
       } catch (error) {
-        if (detached) {
-          return {
-            isError: true,
-            text: `Thread "${targetId}" was detached on the daemon, but updating sidebar.json failed: ${errorText(error)}`,
-          };
-        }
         return { isError: true, text: errorText(error) };
       }
     },
@@ -119,7 +93,7 @@ export function createSidebarTools(options: SidebarToolOptions): RenTool[] {
     }),
     async execute({ action, name, folder }) {
       try {
-        return jsonResult(await options.run({ kind: "folder", action, name, folder }));
+        return jsonResult(await run({ kind: "folder", action, name, folder }));
       } catch (error) {
         return { isError: true, text: errorText(error) };
       }

@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { DaemonClient as LinkClient } from "@ren/client/internal/daemon-client";
 import { createRenApi } from "@ren/client";
 import { PARENT_AGENT_ID_LABEL, PARENT_SERVER_ID_LABEL } from "@ren/protocol/agent-labels";
 import { SIDEBAR_PLUGIN_ID, type SidebarState } from "@ren/protocol/ren/sidebar";
@@ -79,7 +78,7 @@ async function agentTools(peer: Host, agentId: string) {
   async function call(name: string, args = {}, error = false) {
     const response = await mcp.callTool({ name, arguments: args });
     expect(Boolean(response.isError), JSON.stringify(response.content)).toBe(error);
-    return response.structuredContent;
+    return response.structuredContent ?? response.content;
   }
   return call;
 }
@@ -127,11 +126,10 @@ it("detaches a foreign child without looking up its parent's ID on this daemon",
   }
 });
 
-it("routes a peer agent's sidebar tools over a one-way link and replays offline moves", async () => {
+it("routes a peer agent's sidebar tools over a one-way link and keeps only detach available offline", async () => {
   const peer = await start();
   const primary = await start();
-  const outbox = join(peer.dir, "sidebar-outbox.json");
-  const readOutbox = async () => JSON.parse(await readFile(outbox, "utf8"));
+  const local = join(peer.dir, "sidebar.json");
   const events: SidebarState[] = [];
   const sub = primary.client.observePluginRpc(SIDEBAR_PLUGIN_ID, "state", {});
   sub.subscribe({
@@ -154,14 +152,16 @@ it("routes a peer agent's sidebar tools over a one-way link and replays offline 
   const manager = peer.instance.daemon.agentManager;
   const call = await agentTools(peer, parent.id);
   await call("organize_thread", { pinned: true });
-  await expect(readOutbox()).rejects.toMatchObject({ code: "ENOENT" });
+  const before = await readFile(local, "utf8");
   const overnightChild = await peer.client.createAgent({
     provider: "claude",
     cwd: peer.instance.workDir,
     labels: { [PARENT_AGENT_ID_LABEL]: parent.id },
   });
   const host = await primary.api.hosts.add({ connection: peer.address });
-  await expect.poll(readOutbox, { timeout: 10000 }).toMatchObject({ controllerId: primary.id });
+  await expect
+    .poll(peer.delegation, { timeout: 10000 })
+    .toMatchObject({ inboundControllerId: primary.id, inboundConnected: true });
   expect((await peer.api.hosts.list()).hosts).toEqual([]);
   const created = await call("manage_folder", { action: "create", name: "ren" });
   expect(created).toMatchObject({ created: true });
@@ -200,83 +200,32 @@ it("routes a peer agent's sidebar tools over a one-way link and replays offline 
     removedThreads: 3,
   });
   await expect.poll(() => events.at(-1)?.folders).toEqual([]);
-  const beforeSleep = events.at(-1)!;
-  const existing = { id: "from-ui", name: "Overnight" };
-  await primary.client.invokePluginRpc(SIDEBAR_PLUGIN_ID, "save", {
-    ...beforeSleep,
-    folders: [existing],
-  });
-  await expect.poll(readOutbox).toMatchObject({ folders: [existing] });
+  const rev = events.at(-1)!.rev;
   await primary.api.hosts.update(host.registrationId, { enabled: false });
-  expect(
-    await call("organize_thread", {
-      threadId: overnightChild.id,
-      folder: "Overnight",
-      detach: true,
-    }),
-  ).toMatchObject({
-    folder: existing,
+  await expect.poll(peer.delegation).toMatchObject({
+    inboundControllerId: primary.id,
+    inboundConnected: false,
+  });
+  for (const [tool, args] of [
+    ["get_sidebar", {}],
+    ["manage_folder", { action: "create", name: "Overnight" }],
+    ["organize_thread", { pinned: true }],
+    ["organize_thread", { threadId: overnightChild.id, detach: true, folder: null }],
+  ] as const) {
+    expect(await call(tool, args, true)).toMatchObject([
+      { text: expect.stringMatching(/primary sidebar host is offline.*reconnect/i) },
+    ]);
+  }
+  expect(manager.getAgent(overnightChild.id)?.labels[PARENT_AGENT_ID_LABEL]).toBe(parent.id);
+  expect(await call("organize_thread", { threadId: overnightChild.id, detach: true })).toEqual({
+    threadId: overnightChild.id,
     detached: true,
   });
   expect(manager.getAgent(overnightChild.id)?.labels[PARENT_AGENT_ID_LABEL]).toBeUndefined();
-  const queued = (await call("manage_folder", { action: "create", name: "ren queue" })) as {
-    folder: { id: string };
-  };
-  await call("organize_thread", { folder: "ren queue", unread: true });
-  expect((await readOutbox()).entries).toHaveLength(3);
-  expect(await peer.delegation()).toMatchObject({
-    inboundControllerId: primary.id,
-    inboundConnected: false,
-    outboxPendingCount: 3,
-  });
+  expect(await readFile(local, "utf8")).toBe(before);
   await primary.api.hosts.update(host.registrationId, { enabled: true });
-  await expect.poll(readOutbox, { timeout: 10000 }).toMatchObject({ entries: [] });
-  const moved = `${peer.id}:${parent.id}`;
-  await expect.poll(() => events.at(-1)?.unreadIds).toContain(moved);
-  const state = events.at(-1)!;
-  expect(state.agentFolders[`${peer.id}:${overnightChild.id}`]).toBe(existing.id);
-  expect(state.folders).toContainEqual({ id: queued.folder.id, name: "ren queue" });
-  expect(state.agentFolders[moved]).toBe(queued.folder.id);
-  expect(await call("get_sidebar")).toMatchObject({
-    rev: state.rev,
-    agentFolders: { [parent.id]: queued.folder.id },
-  });
-  await primary.api.hosts.update(host.registrationId, { enabled: false });
-  await call("organize_thread", { threadId: child.id, folder: queued.folder.id });
-  await call("manage_folder", { action: "rename", folder: existing.id, name: "Tonight" });
-  await primary.api.hosts.update(host.registrationId, { enabled: true });
-  await expect.poll(readOutbox, { timeout: 10000 }).toMatchObject({ entries: [] });
-  await expect.poll(() => events.at(-1)?.agentFolders[scoped]).toBe(queued.folder.id);
-  expect(events.at(-1)?.folders).toContainEqual({ id: existing.id, name: "Tonight" });
-  const lost = vi.spyOn(LinkClient.prototype, "invokePluginRpc").mockResolvedValueOnce(null);
-  await call("organize_thread", { folder: "Tonight", pinned: true });
-  expect(lost).toHaveBeenCalledWith(SIDEBAR_PLUGIN_ID, "reply", expect.anything());
-  await expect.poll(() => events.at(-1)?.pinnedIds).toContain(moved);
-  const latest = events.at(-1)!;
-  const urgent = { id: "urgent", name: "Urgent" };
-  await primary.client.invokePluginRpc(SIDEBAR_PLUGIN_ID, "save", {
-    ...latest,
-    pinnedIds: [],
-    folders: [urgent],
-  });
-  await expect
-    .poll(readOutbox, { timeout: 10000 })
-    .toMatchObject({ entries: [], folders: [urgent] });
-  expect(lost).toHaveBeenCalledWith(
-    SIDEBAR_PLUGIN_ID,
-    "reply",
-    expect.objectContaining({ result: expect.objectContaining({ ackSeq: expect.any(Number) }) }),
-  );
-  lost.mockRestore();
-  expect(await call("get_sidebar")).toMatchObject({ pinnedIds: [], rev: latest.rev + 1 });
-  await primary.api.hosts.update(host.registrationId, { enabled: false });
-  const offline = await call("get_sidebar");
-  expect(offline).toHaveProperty("folders", [urgent]);
-  expect(offline).toHaveProperty("agentFolders", {});
-  expect(await call("organize_thread", { folder: "Urgent" })).toMatchObject({ folder: urgent });
-  expect(
-    await call("manage_folder", { action: "rename", folder: urgent.id, name: "Tonight" }),
-  ).toMatchObject({ renamed: true });
+  await expect.poll(peer.delegation, { timeout: 10000 }).toMatchObject({ inboundConnected: true });
+  expect(await call("get_sidebar")).toMatchObject({ rev, folders: [] });
   await sub.release();
 }, 60000);
 
@@ -322,7 +271,6 @@ it("routes both ways while only the first host controls the sidebar", async () =
   expect(await b.delegation()).toEqual({
     inboundControllerId: a.id,
     inboundConnected: true,
-    outboxPendingCount: 0,
     controlledPeers: [],
     peerPolicies: {},
   });
@@ -336,7 +284,6 @@ it("routes both ways while only the first host controls the sidebar", async () =
   cleanup.push(() => link.close());
   const reverse = link.observePluginRpc(SIDEBAR_PLUGIN_ID, "delegate", {
     controllerId: b.id,
-    linkId: crypto.randomUUID(),
   });
   const closed = vi.fn();
   reverse.subscribe({
@@ -350,7 +297,6 @@ it("routes both ways while only the first host controls the sidebar", async () =
   expect(await a.delegation()).toEqual({
     inboundControllerId: null,
     inboundConnected: false,
-    outboxPendingCount: 0,
     controlledPeers: [b.id],
     peerPolicies: {},
   });
@@ -368,7 +314,12 @@ it("routes both ways while only the first host controls the sidebar", async () =
   await expect
     .poll(a.delegation)
     .toMatchObject({ controlledPeers: [b.id], peerPolicies: { [b.id]: true } });
-  await peer.call("organize_thread", { unread: true });
+  await peer.call("manage_folder", { action: "create", name: "Shared" });
+  await peer.call("organize_thread", { folder: "Shared", unread: true });
+  expect(await peer.call("get_sidebar")).toMatchObject({
+    folders: [{ name: "Shared" }],
+    unreadIds: [peer.id],
+  });
   expect(await primary.call("get_sidebar")).toMatchObject({ unreadIds: [`${b.id}:${peer.id}`] });
   await a.api.hosts.update(forward.registrationId, { enabled: false });
   await expect.poll(b.delegation).toMatchObject({ inboundConnected: false });
@@ -396,9 +347,7 @@ it("keeps peer-to-peer links routing-only while their shared controller is offli
   for (const host of [first, second])
     await a.api.hosts.update(host.registrationId, { enabled: false });
   for (const peer of [b, c])
-    await expect
-      .poll(peer.delegation)
-      .toMatchObject({ inboundConnected: false, outboxPendingCount: 0 });
+    await expect.poll(peer.delegation).toMatchObject({ inboundConnected: false });
   const route = await b.api.hosts.add({ connection: c.address });
   await expect.poll(async () => (await b.api.hosts.list()).hosts[0]?.status).toBe("online");
   const remote = await b.api.hosts.client(c.id);
@@ -438,185 +387,24 @@ describe("multi-host chaos", () => {
     expect((await primary.api.hosts.list()).hosts[0]?.status).toBe("offline");
   });
 
-  it("labels partial reads and retries a lost replay reply without repeating a stale compound move", async () => {
+  it("keeps the controller across a peer restart and switches authority twice", async () => {
     const a = await start();
     const b = await start();
     const primary = await agent(a);
-    const peer = await agent(b);
-    await primary.call("manage_folder", { action: "create", name: "Private" });
-    const registrationId = await link(a, b);
-    await expect.poll(a.delegation).toMatchObject({ controlledPeers: [b.id] });
-    await peer.call("organize_thread", { threadId: "live", pinned: true });
-    await a.api.hosts.update(registrationId, { enabled: false });
-    await expect.poll(b.delegation).toMatchObject({ inboundConnected: false });
-    expect(await peer.call("get_sidebar")).toMatchObject({
-      partial: true,
-      inboundControllerId: a.id,
-      outboxPendingCount: 0,
-      pinnedIds: [],
-    });
-    await peer.call("organize_thread", { folder: "Private", pinned: true, unread: true });
-    await peer.call("organize_thread", { threadId: "later", unread: true });
-    const local = () => readFile(join(b.dir, "sidebar.json"), "utf8");
-    const before = await local();
-    expect(await peer.call("get_sidebar")).toMatchObject({
-      partial: true,
-      inboundControllerId: a.id,
-      outboxPendingCount: 2,
-    });
-    expect(await local()).toBe(before);
-    expect(before).not.toContain(a.id);
-    await primary.call("manage_folder", { action: "delete", folder: "Private" });
-    const invoke = LinkClient.prototype.invokePluginRpc;
-    const replies: unknown[] = [];
-    const spy = vi.spyOn(LinkClient.prototype, "invokePluginRpc").mockImplementation(function (
-      this: LinkClient,
-      plugin,
-      method,
-      input,
-    ) {
-      if (plugin === SIDEBAR_PLUGIN_ID && method === "reply") {
-        replies.push(input);
-        if (replies.length === 1) return Promise.resolve(null);
-      }
-      return invoke.call(this, plugin, method, input);
-    });
-    await a.api.hosts.update(registrationId, { enabled: true });
-    const outbox = async () =>
-      JSON.parse(await readFile(join(b.dir, "sidebar-outbox.json"), "utf8"));
-    await expect.poll(outbox, { timeout: 15000 }).toMatchObject({ entries: [] });
-    spy.mockRestore();
-    const ack = { result: { ackSeq: 3, rev: 4 } };
-    expect(replies).toMatchObject([ack, ack]);
-    const state = JSON.parse(await readFile(join(a.dir, "sidebar.json"), "utf8"));
-    expect(state.sidebarReceipts[b.id].skipped).toEqual({
-      count: 1,
-      lastSeq: 2,
-      reason: "folder-unresolved",
-    });
-    expect(state).toMatchObject({
-      rev: 4,
-      pinnedIds: [`${b.id}:live`],
-      unreadIds: [`${b.id}:later`],
-    });
-    expect(state.agentFolders).toEqual({});
-    expect(await peer.call("get_sidebar")).not.toHaveProperty("partial");
-  }, 30000);
-
-  it("replays offline moves and edits against the original folders when names are reused", async () => {
-    const a = await start();
-    const b = await start();
-    const primary = await agent(a);
-    const peer = await agent(b);
-    const create = async (caller: typeof peer, name: string) => {
-      const result = await caller.call("manage_folder", { action: "create", name });
-      return (result as { folder: { id: string } }).folder.id;
-    };
-    const move = await create(primary, "Move");
-    const remove = await create(primary, "Remove");
-    const rename = await create(primary, "Rename");
     const registrationId = await link(a, b);
     await expect.poll(a.delegation).toMatchObject({ controlledPeers: [b.id] });
     await a.api.hosts.update(registrationId, { enabled: false });
-    await expect.poll(b.delegation).toMatchObject({ inboundConnected: false });
-
-    await peer.call("organize_thread", { folder: "Move", pinned: true });
-    expect(await create(peer, "Remove")).toBe(remove);
-    await peer.call("manage_folder", { action: "delete", folder: "Remove" });
-    await peer.call("manage_folder", { action: "rename", folder: "Rename", name: "Renamed" });
-    const local = await create(peer, "Shared");
-    await peer.call("organize_thread", { threadId: `${a.id}:${primary.id}`, folder: local });
-    await expect(b.setControl(a.id, true)).rejects.toThrow(/pending/);
-    for (const folder of [move, remove, rename]) {
-      await primary.call("manage_folder", { action: "rename", folder, name: `Old ${folder}` });
-    }
-    const replacements = [];
-    for (const name of ["Move", "Remove", "Rename"]) {
-      replacements.push({ id: await create(primary, name), name });
-    }
-    const shared = await create(primary, "Shared");
-    await a.api.hosts.update(registrationId, { enabled: true });
-    await expect
-      .poll(b.delegation)
-      .toMatchObject({ inboundConnected: true, outboxPendingCount: 0 });
-    expect(await primary.call("get_sidebar")).toMatchObject({
-      folders: [
-        { id: move, name: `Old ${move}` },
-        { id: rename, name: "Renamed" },
-        ...replacements,
-        { id: shared, name: "Shared" },
-      ],
-      agentFolders: { [`${b.id}:${peer.id}`]: move, [primary.id]: shared },
-      pinnedIds: [`${b.id}:${peer.id}`],
-    });
-    expect(await peer.call("organize_thread", { folder: local })).toMatchObject({
-      folder: { id: shared },
-    });
-  });
-
-  it("survives peer death after replay commits but before acknowledgement, then switches control twice", async () => {
-    const a = await start();
-    const b = await start();
-    const primary = await agent(a);
-    const peer = await agent(b);
-    const registrationId = await link(a, b);
-    await expect.poll(a.delegation).toMatchObject({ controlledPeers: [b.id] });
-    await a.api.hosts.update(registrationId, { enabled: false });
-    await expect.poll(b.delegation).toMatchObject({ inboundConnected: false });
-    await peer.call("manage_folder", { action: "create", name: "Queued" });
-    await peer.call("organize_thread", { folder: "Queued", pinned: true });
-    for (let seq = 3; seq <= 256; seq++) {
-      await peer.call("organize_thread", { pinned: seq % 2 === 0 });
-    }
-    await primary.call("manage_folder", { action: "create", name: "Queued" });
-    const interrupted = Promise.withResolvers<void>();
-    const invoke = LinkClient.prototype.invokePluginRpc;
-    const lost = vi.spyOn(LinkClient.prototype, "invokePluginRpc").mockImplementation(function (
-      this: LinkClient,
-      plugin,
-      method,
-      input,
-    ) {
-      if (plugin === SIDEBAR_PLUGIN_ID && method === "reply") {
-        lost.mockRestore();
-        const stop = a.api.hosts.update(registrationId, { enabled: false }).then(() => b.close());
-        interrupted.resolve(stop);
-        return stop;
-      }
-      return invoke.call(this, plugin, method, input);
-    });
-    await a.api.hosts.update(registrationId, { enabled: true });
-    await interrupted.promise;
-    const scoped = `${b.id}:${peer.id}`;
-    expect(await primary.call("get_sidebar")).toMatchObject({
-      folders: [{ name: "Queued" }],
-      pinnedIds: [scoped],
-    });
-    await primary.call("organize_thread", { threadId: scoped, pinned: false });
-    await primary.call("manage_folder", { action: "rename", folder: "Queued", name: "Received" });
-    const before = (await primary.call("get_sidebar")) as {
-      rev: number;
-      folders: [{ id: string }];
-    };
+    await b.close();
     const restarted = await start(true, b.dir);
     expect(restarted.id).toBe(b.id);
-    expect(await restarted.delegation()).toMatchObject({ outboxPendingCount: 256 });
-    const next = await agent(restarted);
-    await next.call("organize_thread", { folder: "Queued" });
-    cleanup.push(() => a.api.hosts.update(registrationId, { enabled: false }));
-    await a.api.hosts.update(registrationId, { enabled: true, connection: restarted.address });
-    await expect
-      .poll(restarted.delegation)
-      .toMatchObject({ inboundConnected: true, outboxPendingCount: 0 });
-    expect(await primary.call("get_sidebar")).toMatchObject({
-      rev: before.rev + 1,
-      pinnedIds: [],
-      folders: before.folders,
-      agentFolders: {
-        [scoped]: before.folders[0].id,
-        [`${b.id}:${next.id}`]: before.folders[0].id,
-      },
+    expect(await restarted.delegation()).toMatchObject({
+      inboundControllerId: a.id,
+      inboundConnected: false,
     });
+    const next = await agent(restarted);
+    await next.call("organize_thread", { unread: true }, true);
+    await a.api.hosts.update(registrationId, { enabled: true, connection: restarted.address });
+    await expect.poll(restarted.delegation).toMatchObject({ inboundConnected: true });
     await link(restarted, a);
     for (const [from, to, caller, authority] of [
       [a, restarted, primary, next],
@@ -624,6 +412,7 @@ describe("multi-host chaos", () => {
     ] as const) {
       await from.setControl(to.id, false);
       await expect.poll(to.delegation).toMatchObject({ inboundConnected: false });
+      await authority.call("organize_thread", { pinned: true }, true);
       await to.setControl(from.id, true);
       await expect
         .poll(from.delegation)

@@ -87,31 +87,25 @@ describe("createSidebarStore", () => {
     expect(await readFile(file, "utf8")).toBe(raw);
   });
 
-  it("preserves legacy and sequenced receipts on browser save and refuses malformed aliases", async () => {
+  it("ignores obsolete receipts and drops them on save", async () => {
     const file = join(await makeTempDir(), "sidebar.json");
     const store = createSidebarStore(file);
-    const receipt = { streamId: randomUUID(), seq: 2 };
-    const alias = { fromId: "local", toId: "remote", seq: 1 };
-    const sidebarReceipts = {
-      old: receipt,
-      legacy: { ...receipt, folderIds: { local: "remote" } },
-      current: { ...receipt, folderAliases: [alias] },
-    };
-    await writeFile(file, JSON.stringify({ sidebarReceipts }));
-    await store.save(await store.read());
-    expect(JSON.parse(await readFile(file, "utf8")).sidebarReceipts).toEqual(sidebarReceipts);
+    const sidebarReceipts = { peer: { streamId: randomUUID(), seq: 2 } };
+    await writeFile(file, JSON.stringify({ rev: 7, pinnedIds: ["thread"], sidebarReceipts }));
+    const state = await store.read();
+    expect(state).toMatchObject({ rev: 7, pinnedIds: ["thread"] });
+    expect(state).not.toHaveProperty("sidebarReceipts");
+    await store.save(state);
+    expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ ...state, rev: 8 });
+  });
 
-    for (const folderAliases of [
-      [{ ...alias, seq: 3 }],
-      [{ ...alias, toId: alias.fromId }],
-      [{ ...alias, fromId: "" }],
-      Array(257).fill(alias),
-    ]) {
-      const raw = JSON.stringify({ sidebarReceipts: { peer: { ...receipt, folderAliases } } });
-      await writeFile(file, raw);
-      await expect(store.save({ rev: 0 })).rejects.toThrow(/peer/);
-      expect(await readFile(file, "utf8")).toBe(raw);
-    }
+  it.each(["{", "null", "[]"])("does not overwrite malformed sidebar data %s", async (raw) => {
+    const file = join(await makeTempDir(), "sidebar.json");
+    const store = createSidebarStore(file);
+    await writeFile(file, raw);
+    await expect(store.save({ rev: 0 })).rejects.toThrow(/JSON/i);
+    await expect(store.mutate(() => ({ result: null, changed: true }))).rejects.toThrow(/JSON/i);
+    expect(await readFile(file, "utf8")).toBe(raw);
   });
 
   it("serializes concurrent mutations through the in-process promise chain and survives errors", async () => {
