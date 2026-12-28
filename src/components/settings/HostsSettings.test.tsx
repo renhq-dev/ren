@@ -397,12 +397,60 @@ describe("HostsSettings contract", () => {
     expect(container.textContent).not.toContain("Control refused");
   });
 
-  it("skips delegation without peers and keeps host details available on older servers", async () => {
+  it("recovers inbound-only delegation after a failed poll and redacts the controller", async () => {
+    vi.useFakeTimers();
     const primary = fakeClient("0.22.3");
+    const rpc = primary.admin.invokePluginRpc;
+    const standalone = {
+      inboundControllerId: null,
+      inboundConnected: false,
+      outboxPendingCount: 0,
+      controlledPeers: [],
+      peerPolicies: {},
+    };
+    rpc
+      .mockResolvedValueOnce(standalone)
+      .mockRejectedValueOnce(new Error("timeout"))
+      .mockResolvedValueOnce({
+        ...standalone,
+        inboundControllerId: "private-id",
+        outboxPendingCount: 2,
+      });
+    const { view: hosts } = mountHosts([], { primary: primary.client });
+    await vi.advanceTimersByTimeAsync(0);
+    const card = () => container.querySelector("[data-self-host]")!.textContent;
+    expect(card()).not.toContain("sidebars managed");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(card()).not.toContain("sidebars managed");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(card()).toContain("Pending changes: 2");
+    hosts.click("[data-diagnostics]");
+    await vi.advanceTimersByTimeAsync(100);
+    const report = container.querySelector("pre")!.textContent;
+    expect(JSON.parse(report).primary.sidebar).toEqual({
+      hasController: true,
+      connected: false,
+      pending: 2,
+    });
+    expect(report).not.toContain("private-id");
+    hosts.close();
+    view = null;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(rpc).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops polling an unsupported method and keeps host details available on older servers", async () => {
+    vi.useFakeTimers();
+    const primary = fakeClient("0.22.3");
+    primary.admin.invokePluginRpc.mockRejectedValueOnce(
+      new Error("Plugin ren-sidebar does not contribute RPC get-delegation-status"),
+    );
     const { setHosts, view: hosts } = mountHosts([], { primary: primary.client });
-    await settle();
-    expect(primary.admin.invokePluginRpc).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(primary.admin.invokePluginRpc).toHaveBeenCalledOnce();
     setHosts([PEER_ONLINE]);
+    vi.useRealTimers();
     await settle();
     expect(primary.admin.invokePluginRpc).toHaveBeenCalledOnce();
     hosts.click("[data-host-row] button:not([role=switch])");

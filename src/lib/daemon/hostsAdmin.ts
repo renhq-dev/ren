@@ -133,6 +133,16 @@ export interface PeerHealth extends HostRuntime {
 
 export type DelegationStatus = RenPluginRpcOutput<"ren-sidebar", "get-delegation-status">;
 
+export function hasSidebarDelegation(state: DelegationStatus | null, peerCount: number): boolean {
+  return (
+    peerCount > 0 ||
+    Boolean(
+      state &&
+      (state.inboundControllerId || state.outboxPendingCount > 0 || state.controlledPeers.length),
+    )
+  );
+}
+
 export function peerControlEnabled(status: DelegationStatus, peerId: string): boolean {
   return Object.hasOwn(status.peerPolicies, peerId)
     ? status.peerPolicies[peerId] === true
@@ -332,7 +342,7 @@ export function buildHostDiagnostics(
     {
       primary: {
         ...runtimeReport(primary),
-        sidebar: !peers.length
+        sidebar: !hasSidebarDelegation(delegation, peers.length)
           ? undefined
           : delegation
             ? {

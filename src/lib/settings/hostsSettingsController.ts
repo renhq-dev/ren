@@ -4,11 +4,13 @@ import { reportActionFailure } from "../actionFailure";
 import { errorText } from "../errorText";
 import { i18n, t } from "../i18n/runtime";
 import type { RenDaemonClient } from "../daemon/daemon";
+import { isUnsupportedDaemonRequest } from "../daemon/client";
 import { invokeRenRpc } from "../daemon/daemonRpc";
 import { hostDisplayLabel } from "../daemon/hostRef";
 import {
   buildHostDiagnostics,
   buildHostFacts,
+  hasSidebarDelegation,
   describeVersionDrift,
   peerControlEnabled,
   type DelegationStatus,
@@ -395,9 +397,10 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
   };
 
   const [delegation, setDelegation] = createSignal<DelegationStatus | null>(null);
-  const sidebarClient = createMemo(() =>
-    options.connected() && options.data().hosts.length ? options.primaryClient() : null,
-  );
+  const sidebarClient = createMemo(() => {
+    const client = options.connected() ? options.primaryClient() : null;
+    return client?.admin.getLastServerInfoMessage()?.features?.plugins === false ? null : client;
+  });
   const timer = createTimeouts();
   let sequence = 0;
   const refreshDelegation = async (client: RenDaemonClient) => {
@@ -407,10 +410,17 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
       const state = await invokeRenRpc(client.admin, "ren-sidebar", "get-delegation-status", {});
       if (request !== sequence) return;
       setDelegation(state);
-      timer.schedule(() => void refreshDelegation(client), 5000);
-    } catch {
-      if (request === sequence) setDelegation(null);
+    } catch (err) {
+      if (request !== sequence) return;
+      setDelegation(null);
+      if (
+        isUnsupportedDaemonRequest(err) ||
+        (err instanceof Error &&
+          /Plugin ren-sidebar does not contribute RPC get-delegation-status\b/.test(err.message))
+      )
+        return;
     }
+    if (request === sequence) timer.schedule(() => void refreshDelegation(client), 5000);
   };
   bindHostResource(sidebarClient, (client) => {
     void refreshDelegation(client);
@@ -428,9 +438,9 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
   };
   const sidebarSummary = createMemo(() => {
     const state = delegation();
-    if (!state) return null;
+    if (!state || !hasSidebarDelegation(state, options.data().hosts.length)) return null;
     const managed = t("settings.hosts.sidebar.managed", { count: state.controlledPeers.length });
-    if (!state.inboundControllerId) return managed;
+    if (!state.inboundControllerId && !state.outboxPendingCount) return managed;
     const inbound = t(
       state.inboundConnected
         ? "settings.hosts.sidebar.inbound"

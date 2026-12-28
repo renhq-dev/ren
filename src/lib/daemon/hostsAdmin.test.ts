@@ -108,6 +108,22 @@ describe("host status", () => {
     }
   });
 
+  it("omits standalone status but reports a backlog without exposing peer policies", () => {
+    const state = {
+      inboundControllerId: null,
+      inboundConnected: false,
+      outboxPendingCount: 0,
+      controlledPeers: [],
+      peerPolicies: { secret: false },
+    };
+    expect(
+      JSON.parse(buildHostDiagnostics(primary, [], state, "")).primary.sidebar,
+    ).toBeUndefined();
+    const report = buildHostDiagnostics(primary, [], { ...state, outboxPendingCount: 1 }, "");
+    expect(JSON.parse(report).primary.sidebar.pending).toBe(1);
+    expect(report).not.toContain("secret");
+  });
+
   it("only includes structured health and safe metrics in a shareable report", () => {
     const text = buildHostDiagnostics(
       primary,
