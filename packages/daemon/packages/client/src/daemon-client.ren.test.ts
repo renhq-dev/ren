@@ -1,3 +1,4 @@
+import { createRng } from "../../protocol/src/ren/testkit.js";
 import { afterEach, assert, expect, it, vi } from "vitest";
 import {
   AgentProviderSwitchError,
@@ -830,3 +831,143 @@ it("disables liveness heartbeat pings on openRoutedHostClient peer channels", as
     vi.useRealTimers();
   }
 });
+
+it.each([0x5e11, 0x5e12, 0x5e13, 0x5e14])(
+  "replays only unacknowledged sends in order across origin changes, seed %i",
+  async (seed) => {
+    const rng = createRng(seed);
+    vi.useFakeTimers();
+    try {
+      const { origin, attempt, routed } = await openPeer();
+      const pending = new Set<string>();
+      const receipts = new Map<string, unknown>();
+      const requests = new Set<unknown>();
+      const settled: Promise<void>[] = [];
+      let previous: Record<string, unknown>[] = [];
+      const ack = (connection: Attempt, request: Record<string, unknown>) =>
+        connection.triggerMessage({
+          type: "send_agent_message_response",
+          payload: {
+            requestId: request.requestId,
+            agentId: "agent",
+            accepted: true,
+            error: null,
+            messageId: request.messageId,
+          },
+        });
+      for (let round = 0; round < 5; round++) {
+        const current = attempt(round);
+        const count = 1 + rng.int(4);
+        for (let i = 0; i < count; i++) {
+          const messageId = "msg-" + round + "-" + i;
+          pending.add(messageId);
+          settled.push(
+            origin.sendAgentMessage("agent", messageId, { messageId }).then(
+              (receipt) => {
+                receipts.set(messageId, receipt.messageId);
+              },
+              (error) => {
+                receipts.set(messageId, error);
+              },
+            ),
+          );
+        }
+        const sends = current.sent.filter(
+          (message) => message.type === "send_agent_message_request",
+        );
+        expect(sends.map((message) => message.messageId)).toEqual([...pending]);
+        for (const message of sends) {
+          expect(message.text).toBe(message.messageId);
+          expect(requests.has(message.requestId)).toBe(false);
+          requests.add(message.requestId);
+        }
+        for (const old of previous) ack(current, old);
+        current.triggerMessage({
+          type: "hosts.route.closed",
+          payload: { subscriptionId: "other-origin", code: "server_id_mismatch", message: "stale" },
+        });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(routed.daemon.isConnected).toBe(true);
+        expect([...pending].some((id) => receipts.has(id))).toBe(false);
+        for (const message of sends.toReversed()) {
+          if (rng.bool() && round < 4) continue;
+          const id = String(message.messageId);
+          ack(current, message);
+          if (rng.bool()) ack(current, message);
+          pending.delete(id);
+        }
+        await vi.advanceTimersByTimeAsync(0);
+        for (const [id, receipt] of receipts) {
+          expect(receipt).toBe(id);
+          expect(pending.has(id)).toBe(false);
+        }
+        expect(receipts.size + pending.size).toBe(settled.length);
+        if (round === 4) break;
+        previous = sends;
+        current.triggerClose();
+        await vi.advanceTimersByTimeAsync(rng.pick([0, 1, 49, 50]));
+        origin.ensureConnected();
+        const next = attempt(round + 1);
+        next.triggerOpen();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(routeRequests(next)).toHaveLength(1);
+        await acceptRoute(next, "route-" + (round + 2));
+      }
+      await Promise.all(settled);
+      await routed.dispose();
+      await origin.close();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
+it.each([
+  [0x5e20, 1],
+  [0x59ff1, 3],
+  [0x643bc, 6],
+] as const)(
+  "bounds outstanding sends on retry exhaustion and timeouts, seed %i, losses %i",
+  async (seed, failures) => {
+    const rng = createRng(seed);
+    vi.useFakeTimers();
+    try {
+      const { client, attempt, attempts } = createReconnectableClient({
+        enabled: true,
+        baseDelayMs: 10,
+        maxDelayMs: 10,
+      });
+      const connected = client.connect();
+      attempt(0).triggerOpen();
+      await connected;
+      const sends = Array.from({ length: 1 + rng.int(6) }, (_, i) =>
+        client.sendAgentMessage("agent", "msg", { messageId: "msg-" + i }),
+      );
+      const result = Promise.allSettled(sends);
+      for (let i = 0; i < failures; i++) {
+        expect(attempt(i).sent).toHaveLength(sends.length);
+        attempt(i).triggerClose();
+        if (i + 1 < failures) {
+          await vi.advanceTimersByTimeAsync(10);
+          attempt(i + 1).triggerOpen();
+          await vi.advanceTimersByTimeAsync(0);
+        }
+      }
+      await vi.advanceTimersByTimeAsync(failures === 6 ? 0 : 15001);
+      for (const outcome of await result)
+        expect(outcome).toMatchObject({
+          status: "rejected",
+          reason: { code: "DAEMON_CONNECTION_LOST" },
+        });
+      expect(attempts.flatMap((connection) => connection.sent)).toHaveLength(
+        sends.length * failures,
+      );
+      await client.close();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);

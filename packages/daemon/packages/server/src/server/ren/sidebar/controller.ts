@@ -78,5 +78,5 @@ export function controlSidebar(
     stop();
     void subscription.release().catch(() => undefined);
   }
-  return { connected: () => connected, release };
+  return { connected: () => active && connected, release };
 }

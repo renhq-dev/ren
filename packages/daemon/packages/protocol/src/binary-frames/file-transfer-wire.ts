@@ -172,7 +172,7 @@ function encodeRequestId(requestId: string): Uint8Array {
 }
 
 function decodeRequestId(bytes: Uint8Array): string {
-  return new TextDecoder().decode(bytes);
+  return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
 }
 
 function decodeJsonPayload(bytes: Uint8Array): unknown {

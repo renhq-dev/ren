@@ -19,6 +19,7 @@ export type PngExporter = (htmlPath: string, signal?: AbortSignal) => Promise<Pn
 const SCALE = 2;
 const MIN_HEIGHT = 80;
 const MAX_HEIGHT = 4000;
+const MAX_CDP_MESSAGE_CHARS = 32 * 1024 * 1024;
 const LAUNCH_TIMEOUT_MS = 15_000;
 const EXPORT_TIMEOUT_MS = 30_000;
 
@@ -76,9 +77,14 @@ class Cdp {
 
   private constructor(private readonly socket: WebSocket) {
     socket.addEventListener("message", (event) => {
+      if (typeof event.data !== "string") return;
+      if (event.data.length > MAX_CDP_MESSAGE_CHARS) {
+        this.rejectPending(new Error("Chrome CDP response too large"));
+        return;
+      }
       let parsed: unknown;
       try {
-        parsed = JSON.parse(String(event.data));
+        parsed = JSON.parse(event.data);
       } catch {
         return;
       }
@@ -96,11 +102,14 @@ class Cdp {
         waiter.resolve(asRecord(message.result) ?? {});
       }
     });
-    socket.addEventListener("close", () => {
-      for (const waiter of this.pending.values())
-        waiter.reject(new Error("Chrome closed the connection"));
-      this.pending.clear();
-    });
+    socket.addEventListener("close", () =>
+      this.rejectPending(new Error("Chrome closed the connection")),
+    );
+  }
+
+  private rejectPending(error: Error): void {
+    for (const waiter of this.pending.values()) waiter.reject(error);
+    this.pending.clear();
   }
 
   static open(url: string): Promise<Cdp> {
@@ -137,15 +146,18 @@ function waitForEndpoint(child: ReturnType<typeof spawn>): Promise<string> {
       () => reject(new Error("Chrome didn't start in time")),
       LAUNCH_TIMEOUT_MS,
     );
-    child.stderr?.on("data", (chunk: Buffer) => {
+    const onData = (chunk: Buffer) => {
       buffered += chunk.toString("utf8");
-      const match = /DevTools listening on (ws:\/\/\S+)/.exec(buffered);
+      const match = /DevTools listening on (ws:\/\/\S+)\s/.exec(buffered);
       const endpoint = match?.[1];
       if (endpoint) {
         clearTimeout(timer);
+        child.stderr?.off("data", onData);
         resolve(endpoint);
       }
-    });
+      buffered = buffered.slice(-4096);
+    };
+    child.stderr?.on("data", onData);
     child.once("exit", () => {
       clearTimeout(timer);
       reject(new Error("Chrome exited before it was ready"));
@@ -278,7 +290,17 @@ export const exportPng: PngExporter = async (htmlPath, signal) => {
       EXPORT_TIMEOUT_MS,
       signal,
     );
-    await writePrivateAtomic(pngPath, Buffer.from(data, "base64"));
+    const png = Buffer.from(data, "base64");
+    if (
+      png.length < 45 ||
+      png.toString("latin1", 0, 16) !== "\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR" ||
+      png.readUInt32BE(16) !== CANVAS_WIDTH * SCALE ||
+      png.readUInt32BE(20) !== height * SCALE ||
+      png.toString("latin1", png.length - 12) !== "\x00\x00\x00\x00IEND\xae\x42\x60\x82" ||
+      png.toString("base64") !== data
+    )
+      throw new Error("Chrome returned an invalid PNG screenshot");
+    await writePrivateAtomic(pngPath, png);
     return { path: pngPath, width: CANVAS_WIDTH * SCALE, height: height * SCALE };
   } finally {
     active.cdp?.close();

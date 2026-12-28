@@ -20,7 +20,11 @@ async function isEdited(dir: string): Promise<boolean> {
   const manifest = await readManagedFilesManifest(dir);
   if (!manifest) return true;
   if (await holdsLink(dir)) return true;
-  for (const file of await listFilesRecursive(dir)) {
+  const files = new Set(await listFilesRecursive(dir));
+  for (const file of Object.keys(manifest.files)) {
+    if (basename(file) !== ".DS_Store" && !files.has(file)) return true;
+  }
+  for (const file of files) {
     if (basename(file) === ".DS_Store") continue;
     const hash = createHash("sha256")
       .update(await readFile(join(dir, file)))

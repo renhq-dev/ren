@@ -10,16 +10,21 @@ import type { DiffState } from "./index.js";
 
 /** Owns revision assembly. End, rather than a local body count, commits the snapshot. */
 export class DiffStream {
-  private pending: { begin: DiffBegin; bodies: Map<string, DiffBody> } | null = null;
+  private pending: {
+    begin: DiffBegin;
+    expectsBody: Map<string, boolean>;
+    bodies: Map<string, DiffBody>;
+  } | null = null;
   private committed: Extract<DiffState, { phase: "ready" }> | null = null;
   constructor(private publish: (state: DiffState) => void) {}
   receive(frame: DiffFrame): void {
     if (frame.opcode === DiffOpcode.Begin) {
       if (frame.baseRevision !== 0 && frame.baseRevision !== this.committed?.revision)
         throw new Error("Unknown diff base revision");
-      if (new Set(frame.entries.map((entry) => entry.path)).size !== frame.entries.length)
+      const expectsBody = new Map(frame.entries.map((entry) => [entry.path, entry.body]));
+      if (expectsBody.size !== frame.entries.length)
         throw new Error("Duplicate diff entry");
-      this.pending = { begin: frame, bodies: new Map() };
+      this.pending = { begin: frame, expectsBody, bodies: new Map() };
       if (!this.committed)
         this.publish({
           phase: "loading",
@@ -33,8 +38,7 @@ export class DiffStream {
     if (frame.opcode === DiffOpcode.Bodies) {
       for (const body of frame.files) {
         if (pending.bodies.has(body.path)) throw new Error("Duplicate diff body");
-        const entry = pending.begin.entries.find((candidate) => candidate.path === body.path);
-        if (!entry?.body) throw new Error("Unexpected diff body");
+        if (!pending.expectsBody.get(body.path)) throw new Error("Unexpected diff body");
         pending.bodies.set(body.path, body);
       }
       return;
@@ -48,7 +52,7 @@ export class DiffStream {
     const previous = new Map(this.committed?.files.map((file) => [file.path, file]));
     const omitted = new Set(frame.omitted);
     for (const path of omitted)
-      if (!pending.begin.entries.some((entry) => entry.path === path))
+      if (!pending.expectsBody.has(path))
         throw new Error("Unknown omitted diff path");
     const files = pending.begin.entries.map((entry) => {
       const old = previous.get(entry.path);

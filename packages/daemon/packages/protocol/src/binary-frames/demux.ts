@@ -1,4 +1,4 @@
-import { decodeDiffFrame, DiffOpcode, type DiffFrame } from "./diff.js";
+import { decodeDiffFrame, DiffOpcode, InvalidDiffFrameError, type DiffFrame } from "./diff.js";
 import { HOST_ROUTE_OPCODE, decodeHostRouteFrame, type HostRouteFrame } from "./host-route.js";
 import {
   decodeFileTransferFrame,
@@ -21,7 +21,12 @@ export type BinaryFrame =
 
 export function decodeBinaryFrame(bytes: Uint8Array): BinaryFrame | null {
   if (Object.values(DiffOpcode).some((opcode) => opcode === bytes[0])) {
-    return { kind: "diff", frame: decodeDiffFrame(bytes) };
+    try {
+      return { kind: "diff", frame: decodeDiffFrame(bytes) };
+    } catch (error) {
+      if (error instanceof InvalidDiffFrameError) return null;
+      throw error;
+    }
   }
   return decodeExistingBinaryFrame(bytes);
 }

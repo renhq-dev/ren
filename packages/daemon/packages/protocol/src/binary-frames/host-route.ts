@@ -30,7 +30,7 @@ export function decodeHostRouteFrame(bytes: Uint8Array): HostRouteFrame | null {
   if (!length || length > MAX_HOST_ROUTE_ID_BYTES || bytes.length < 3 + length) return null;
   if (bytes.length - 3 - length > MAX_ROUTED_PAYLOAD_BYTES) return null;
   try {
-    const routeId = new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(3, 3 + length));
+    const routeId = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes.subarray(3, 3 + length));
     return { routeId, payload: bytes.subarray(3 + length) };
   } catch {
     return null;

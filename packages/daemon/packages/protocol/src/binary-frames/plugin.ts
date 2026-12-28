@@ -70,7 +70,7 @@ export function decodePluginFrame(bytes: Uint8Array): PluginFrame | null {
   if (bytes.byteLength < 2 || !isPluginFrameOpcode(opcode)) return null;
   const idLength = bytes[1];
   if (idLength === 0 || idLength > bytes.byteLength - 2) return null;
-  const id = new TextDecoder().decode(bytes.subarray(2, 2 + idLength));
+  const id = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes.subarray(2, 2 + idLength));
   const body = bytes.subarray(2 + idLength);
   if (opcode === PluginFrameOpcode.Event) return { opcode, subscriptionId: id, payload: body };
   if (opcode === PluginFrameOpcode.Output) return { opcode, requestId: id, payload: body };
