@@ -228,12 +228,12 @@ const primaryStorage: CatalogPersistence = {
 };
 
 export const primaryHarnessCatalog = createCatalogCache(primaryStorage);
-const hostCatalogs = new WeakMap<RenDaemonClient, CatalogCache>();
+const hostCatalogs = new WeakMap<RenDaemonClient["providers"], CatalogCache>();
 
 export function hostHarnessCatalog(client: RenDaemonClient): CatalogCache {
-  const existing = hostCatalogs.get(client);
+  const existing = hostCatalogs.get(client.providers);
   if (existing) return existing;
   const cache = createCatalogCache();
-  hostCatalogs.set(client, cache);
+  hostCatalogs.set(client.providers, cache);
   return cache;
 }

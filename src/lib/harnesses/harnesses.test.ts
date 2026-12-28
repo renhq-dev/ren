@@ -5,7 +5,7 @@ import { createHostScope } from "./hostScope";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveHarnessEntry } from "./models";
 import type { RenDaemonClient } from "../daemon/daemon";
-import { compareHarnesses, primaryHarnessCatalog } from "./harnesses";
+import { compareHarnesses, hostHarnessCatalog, primaryHarnessCatalog } from "./harnesses";
 
 const model = (id: string, thinkingOptions: Array<{ id: string; label: string }> = []) => ({
   id,
@@ -180,17 +180,20 @@ describe("harnesses contract", () => {
     const first = client(providers);
     const second = client(providers);
     const [active, setActive] = createSignal(first);
-    const mount = () =>
+    const mount = (getClient = active) =>
       createRoot((dispose) => ({
         scope: createHostScope({
           daemon: fakeDaemon(),
-          client: active,
+          client: getClient,
           hostId: () => "gpu",
           primaryCatalog: () => [],
         }),
         dispose,
       }));
-    const a = mount();
+    const routed = { ...first };
+    expect(hostHarnessCatalog(routed)).toBe(hostHarnessCatalog(first));
+    expect(hostHarnessCatalog(second)).not.toBe(hostHarnessCatalog(first));
+    const a = mount(() => routed);
     const b = mount();
     expect(subscribe).toHaveBeenCalledOnce();
     expect(snapshot).toHaveBeenCalledOnce();

@@ -97,7 +97,7 @@ function createRemoteCatalog(client: RenDaemonClient) {
     if (++consumers === 1) sync();
     onCleanup(() => {
       if (--consumers === 0) {
-        remoteCatalogs.delete(client);
+        remoteCatalogs.delete(client.providers);
         unsubscribe();
       }
     });
@@ -105,13 +105,16 @@ function createRemoteCatalog(client: RenDaemonClient) {
   return { entries, loaded, retain };
 }
 
-const remoteCatalogs = new WeakMap<RenDaemonClient, ReturnType<typeof createRemoteCatalog>>();
+const remoteCatalogs = new WeakMap<
+  RenDaemonClient["providers"],
+  ReturnType<typeof createRemoteCatalog>
+>();
 
 function observeRemoteCatalog(client: RenDaemonClient) {
-  let catalog = remoteCatalogs.get(client);
+  let catalog = remoteCatalogs.get(client.providers);
   if (!catalog) {
     catalog = createRemoteCatalog(client);
-    remoteCatalogs.set(client, catalog);
+    remoteCatalogs.set(client.providers, catalog);
   }
   catalog.retain();
   return catalog;
