@@ -198,10 +198,6 @@
   text-overflow: ellipsis;
 }
 
-.hostTag {
-  max-width: 96px;
-}
-
 .hostTagEnd {
   margin-left: auto;
 }

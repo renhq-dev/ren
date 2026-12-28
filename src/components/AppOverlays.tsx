@@ -104,14 +104,14 @@ export function AppOverlays() {
       sections: app.navigation.sidebarSections(),
       threadFolders: app.newThread.effectiveSidebarState().agentFolders,
       catalog: app.newThread.primaryCatalog(),
-      remoteCatalogs: daemon.hostPool.multiHost()
+      remoteCatalogs: daemon.hostPool.multiHostActive()
         ? daemon.hostPool.connectedChannels().map((channel) => ({
             serverId: channel.hostId,
             hostLabel: daemon.hostPool.hostLabelFor(channel.hostId),
             catalog: app.newThread.catalogForHost(channel.hostId),
           }))
         : undefined,
-      hostLabelFor: daemon.hostPool.multiHost()
+      hostLabelFor: daemon.hostPool.multiHostActive()
         ? (key) => {
             const hostId = hostIdFromKey(key);
             return hostId ? daemon.hostPool.hostLabelFor(hostId) : null;
@@ -228,7 +228,7 @@ export function AppOverlays() {
     onOpenWorktree: (worktree: { id: string }) =>
       app.navigation.openLocation({ kind: "workspace", workspaceId: worktree.id }),
     get hostLabel() {
-      return app.daemon.hostPool.multiHost() ? app.daemon.hostPool.hostLabelFor(null) : null;
+      return app.daemon.hostPool.multiHostActive() ? app.daemon.hostPool.hostLabelFor(null) : null;
     },
   };
 

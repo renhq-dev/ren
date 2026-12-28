@@ -922,11 +922,12 @@ describe("SettingsDialog", () => {
     const basePool = makePool(peerClient, () => true);
     await open(false, "projects", {
       daemon: {
-        hostPool: { ...basePool, multiHost },
+        hostPool: { ...basePool, hosts: () => (multiHost() ? basePool.hosts() : []) },
       },
     });
     const initialRow = dialog().querySelector('[data-project-row="p1"]');
     expect(initialRow).not.toBeNull();
+    expect(dialog().querySelector("[data-host-scope]")).toBeNull();
     await step(() => setMultiHost(true));
     expect(dialog().querySelector("[data-host-scope]")).not.toBeNull();
     expect(dialog().querySelector('[data-project-row="p1"]')).toBe(initialRow);

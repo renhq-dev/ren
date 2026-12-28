@@ -249,7 +249,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
     );
   };
 
-  const multiHost = () => hosts().length > 0;
+  const [hasRemoteTerminals, setHasRemoteTerminals] = createSignal(false);
 
   const hostById = createMemo<ReadonlyMap<string, HostSummary>>(() => {
     const map = new Map<string, HostSummary>();
@@ -316,6 +316,13 @@ export function createHostPool(options: HostPoolOptions = {}) {
     );
     return dropped.length > 0 ? [...live, ...dropped] : live;
   });
+
+  const multiHostActive = createMemo(
+    () =>
+      hosts().some((host) => host.enabled) ||
+      hasRemoteTerminals() ||
+      listedChannels().some((peer) => peer.threads().length > 0),
+  );
 
   const clearRetryTimer = (hostId: HostId) => {
     const entry = retryTimers.get(hostId);
@@ -597,7 +604,8 @@ export function createHostPool(options: HostPoolOptions = {}) {
     primaryHost,
     hosts,
     onlinePeers,
-    multiHost,
+    multiHostActive,
+    setHasRemoteTerminals,
     hostById,
     peerEpoch,
     peerEpochFor,

@@ -1,3 +1,4 @@
+import { createSignal } from "solid-js";
 import { asHostId, isRemoteHostKey, type HostInfo } from "../lib/daemon/hostRef";
 import type { RenDaemonClient } from "../lib/daemon/daemon";
 import type { AppDaemonStore } from "../lib/shell/appDaemon";
@@ -53,12 +54,17 @@ export function fakePeer(
 }
 
 export function fakeHostPool(overrides: Partial<HostPool> = {}): HostPool {
+  const [hasRemoteTerminals, setHasRemoteTerminals] = createSignal(false);
   const pool: HostPool = {
     loaded: () => true,
     primaryHost: () => ({ serverId: "srv_mac", label: "Mac" }),
     hosts: () => [],
     onlinePeers: () => pool.hosts().filter((host) => host.enabled && host.status === "online"),
-    multiHost: () => pool.hosts().length > 0,
+    multiHostActive: () =>
+      pool.hosts().some((host) => host.enabled) ||
+      hasRemoteTerminals() ||
+      pool.listedChannels().some((peer) => peer.threads().length > 0),
+    setHasRemoteTerminals,
     hostById: () =>
       new Map(pool.hosts().flatMap((host) => (host.serverId ? [[host.serverId, host]] : []))),
     peerEpoch: () => 0,

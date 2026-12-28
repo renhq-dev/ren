@@ -2,7 +2,7 @@ import { Show } from "solid-js";
 import Plus from "lucide-solid/icons/plus";
 import type { describeLocationTrigger } from "../../lib/composer/locationTrigger";
 import { t } from "../../lib/i18n/runtime";
-import { AccountTag } from "../ui/AccountTag";
+import { HostTag } from "../ui/HostTag";
 import { Button } from "../ui/Button";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { LocationKindIcon } from "../ui/LocationKindIcon";
@@ -78,7 +78,7 @@ export function LocationTriggerButton(props: LocationTriggerButtonProps) {
                 {props.view.hint}
               </span>
             </Show>
-            <AccountTag label={props.view.triggerHost || null} class={styles.triggerHostTag} />
+            <HostTag label={props.view.triggerHost || null} />
             <DisclosureChevron down size={12} open={props.open} class={styles.chev} />
           </>
         }

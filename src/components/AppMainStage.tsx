@@ -96,9 +96,7 @@ export function AppMainStage(props: AppMainStageProps) {
     const pending = presentedPending();
     return pending && pending.phase !== "failed" ? app.presentedThread() : null;
   });
-  const threadHostLabel = createMemo(() =>
-    app.rightSidebar.remote() ? (app.rightSidebar.host()?.label ?? null) : null,
-  );
+  const threadHost = createMemo(() => (app.rightSidebar.remote() ? app.rightSidebar.host() : null));
   const composerHostOffline = createMemo(() => app.composerScope().offlineNotice());
 
   const presentedParentTitle = createMemo(
@@ -360,7 +358,7 @@ export function AppMainStage(props: AppMainStageProps) {
                 pendingThread={presentedPendingThread()}
                 isSubagent={Boolean(app.presentedNode()?.parentId)}
                 parentTitle={presentedParentTitle()}
-                hostLabel={threadHostLabel()}
+                host={threadHost()}
                 returnTarget={app.presentedReturnTarget()}
                 sidebarState={app.newThread.effectiveSidebarState()}
                 sameWorktreeThreads={app.sameWorktreeThreads()}
@@ -508,7 +506,6 @@ export function AppMainStage(props: AppMainStageProps) {
                 waitingThreadIds={app.waitingThreadIds()}
                 connState={app.daemon.connState()}
                 hostOffline={composerOfflinePlaceholder()}
-                hostLabel={app.draftPresented() ? null : threadHostLabel()}
                 optimistic={app.optimistic}
                 promptPredictions={app.promptPredictions}
                 latestReply={composerReply()}

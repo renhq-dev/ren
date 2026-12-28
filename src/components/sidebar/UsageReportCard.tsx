@@ -40,6 +40,7 @@ import {
   type UsageDragGhostModel,
 } from "../../lib/usage/usageView";
 import { AccountTag } from "../ui/AccountTag";
+import { HostTag } from "../ui/HostTag";
 import { Button } from "../ui/Button";
 import { InlineExternalLink } from "../ui/InlineLink";
 import { ReorderControls } from "../ui/ReorderControls";
@@ -339,10 +340,10 @@ export function UsageReportCard(props: UsageReportCardProps) {
             tooltip={accountTooltip() ?? undefined}
             tone={headerMutedTone()}
           />
-          <AccountTag
-            class={`${styles.identityTag} ${styles.hostTag}`}
+          <HostTag
+            class={styles.identityTag}
             label={hostLabel()}
-            tone={headerMutedTone()}
+            muted={headerMutedTone() === "muted"}
           />
         </span>
 
@@ -596,10 +597,7 @@ export function UsageDragGhost(props: {
               />
               <span class={styles.sourceName}>{ghost().sourceLabel}</span>
               <AccountTag class={styles.identityTag} label={ghost().accountBadge} />
-              <AccountTag
-                class={`${styles.identityTag} ${styles.hostTag}`}
-                label={ghost().hostLabel}
-              />
+              <HostTag class={styles.identityTag} label={ghost().hostLabel} />
             </span>
           </div>
         </Portal>

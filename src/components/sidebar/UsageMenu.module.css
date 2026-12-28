@@ -328,10 +328,6 @@ button.refresh:is(:disabled, [aria-disabled="true"]) {
   min-width: 32px;
 }
 
-.hostTag {
-  max-width: 84px;
-}
-
 .planLabel {
   flex-shrink: 0;
   max-width: 120px;

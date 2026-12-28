@@ -6,7 +6,7 @@ import Pin from "lucide-solid/icons/pin";
 import type { SidebarDragSnapshot } from "../../lib/sidebar/threadDrag";
 import { t } from "../../lib/i18n/runtime";
 import type { ThreadListDragGhostContent } from "../../lib/sidebar/threadListHelpers";
-import { AccountTag } from "../ui/AccountTag";
+import { HostTag } from "../ui/HostTag";
 import { StateGlyph } from "../ui/StateGlyph";
 import styles from "./ThreadList.module.css";
 
@@ -118,7 +118,7 @@ export function ThreadListDragOverlay(props: ThreadListDragOverlayProps) {
                           </span>
                         </span>
                         <Show when={c.hostLabel}>
-                          {(host) => <AccountTag label={host()} class={styles.hostTag} />}
+                          {(host) => <HostTag compact label={host()} class={styles.hostTag} />}
                         </Show>
                       </>
                     );

@@ -111,7 +111,7 @@ function stores() {
       remoteHosts: peers,
       primaryHostId: app.primaryHostId,
       primaryHostLabel: () => "Primary",
-      multiHost: pool.multiHost,
+      multiHost: pool.multiHostActive,
     });
     const usage = createUsageStore({
       getClient: app.getClient,

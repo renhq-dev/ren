@@ -774,16 +774,6 @@
   flex-shrink: 0;
 }
 
-.hostTag {
-  margin-right: var(--space-1);
-}
-
-@media (max-width: 767px) {
-  .hostTag {
-    display: none;
-  }
-}
-
 .hiddenInput {
   display: none;
 }
@@ -808,12 +798,12 @@
 }
 
 @container composer-toolbar (max-width: 574px) {
-  .hostTag {
+  .toolbar:has(.wakePill) .leftActions > button [data-account-tag] {
     display: none;
   }
 }
 
-.toolbar:has(.queueBtn, .wakePill, .contextMeter[data-tone="danger"])
+.toolbar:has(.queueBtn, .contextMeter[data-tone="danger"])
   .leftActions
   > button
   [data-account-tag] {
@@ -828,25 +818,7 @@
 }
 
 @media (min-width: 768px) {
-  @container composer-toolbar (min-width: 575px) {
-    .toolbar:has(.hostTag) .leftActions > button [data-account-tag],
-    .actions:has(.contextMeter[data-tone="danger"]):has(.queueBtn) > .hostTag {
-      display: none;
-    }
-
-    .hostTag + .wakePill {
-      --wake-text: none;
-      flex: 0 0 auto;
-      width: 32px;
-      padding: 0;
-    }
-  }
-
   @container composer-toolbar (max-width: 614px) {
-    .actions:has(.queueBtn, .contextMeter[data-tone="danger"]) > .hostTag {
-      display: none;
-    }
-
     .actions:has(.contextMeter[data-tone="danger"]) > .wakePill {
       --wake-text: none;
       flex: 0 0 auto;

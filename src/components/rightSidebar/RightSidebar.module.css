@@ -576,14 +576,10 @@
   color: var(--row-muted, var(--surface-muted-ink));
 }
 
-.navRow > :has(> .navHostTag) {
+.navRow > :has(> [data-host-tag]) {
   flex-direction: column;
   align-items: flex-end;
   gap: var(--gap-list);
-}
-
-.navHostTag {
-  max-width: 100%;
 }
 
 .navTrailing {

@@ -16,7 +16,7 @@ import {
   formatThreadStatusLabel,
 } from "../../lib/daemon/threads";
 import { BaseButton } from "../ui/BaseButton";
-import { AccountTag } from "../ui/AccountTag";
+import { HostTag } from "../ui/HostTag";
 import { Button } from "../ui/Button";
 import { StateGlyph } from "../ui/StateGlyph";
 import styles from "./ThreadList.module.css";
@@ -133,7 +133,7 @@ export function ThreadListRow(props: ThreadListRowProps) {
           {(host) => (
             <>
               {" "}
-              <AccountTag label={host()} class={styles.hostTag} />
+              <HostTag compact label={host()} class={styles.hostTag} />
             </>
           )}
         </Show>

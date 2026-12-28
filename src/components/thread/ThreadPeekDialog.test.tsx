@@ -208,7 +208,7 @@ describe("ThreadPeekDialog", () => {
       canOpen: true,
     });
     expect([
-      offline.header.querySelector("[data-account-tag]")?.textContent,
+      offline.header.querySelector("[data-host-tag]")?.textContent,
       offline.body.textContent?.includes("GPU Box is offline"),
       offline.request.mock.calls.length,
       openButton(offline.dialog),

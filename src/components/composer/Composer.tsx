@@ -115,7 +115,6 @@ export interface ComposerProps {
   onHarnessSwitched: (harnessId: string, pref: HarnessDraftPref) => void;
   noHarnesses?: boolean;
   hostOffline?: string | null;
-  hostLabel?: string | null;
   onHeightChange: (height: number) => void;
   centerLift?: number;
   centerAnchor?: ComposerStageAnchor | null;
@@ -754,7 +753,6 @@ export function Composer(props: ComposerProps) {
                     harnessCatalog={props.harnessCatalog}
                     alternateAccounts={props.alternateAccounts}
                     profiles={props.profiles}
-                    hostLabel={props.hostLabel}
                     drafts={drafts}
                     settings={settings}
                     dictation={dictation}

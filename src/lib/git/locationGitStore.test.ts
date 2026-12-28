@@ -298,7 +298,7 @@ describe("locationGitStore & detailsView contract", () => {
       daemon: fakeDaemon({
         getClient: () => client,
         hostPool: fakeHostPool({
-          multiHost,
+          multiHostActive: multiHost,
           hosts: () => [{ ...HOST, status: peerStatus() } as HostSummary],
           connectedChannels: () => (peerOpen() ? [fakePeer("srv_gpu", client)] : []),
         }),

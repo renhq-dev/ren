@@ -25,6 +25,7 @@ import { messageSearchHint } from "../../lib/interaction/keyboardShortcuts";
 import { encodeQr, qrPath } from "../../lib/platform/qrCode";
 import { UPDATE_COMMAND } from "../../lib/platform/releaseCheck";
 import { AccountTag } from "../ui/AccountTag";
+import { HostTag } from "../ui/HostTag";
 import { ApiKeyTag } from "../sidebar/ApiKeyTag";
 import { DiffCounts } from "../ui/DiffCounts";
 import {
@@ -929,7 +930,7 @@ export function StatesSection() {
 
       <Specimen
         title="Pills"
-        source="Pill.tsx AccountTag.tsx ApiKeyTag.tsx"
+        source="Pill.tsx AccountTag.tsx HostTag.tsx ApiKeyTag.tsx"
         note="Two static inline sizes (xs 18px/11px and sm 22px/13px) across five borderless filled tones plus hairline-outlined muted. Inside .onGlass, neutral and muted pills shift to translucent tokens automatically."
         wide
       >
@@ -942,7 +943,7 @@ export function StatesSection() {
                 <div class={styles.pillGroup}>
                   <Show when={row.tone === "neutral"}>
                     <AccountTag label="Default" />
-                    <AccountTag label="buildbox" />
+                    <HostTag label={copy("buildbox", "buildbox-with-a-long-host-name")} />
                   </Show>
                   <Show when={row.tone === "accent"}>
                     <ApiKeyTag />
@@ -976,7 +977,8 @@ export function StatesSection() {
                 <span class={styles.pillTone}>{row.tone}</span>
                 <div class={styles.pillGroup}>
                   <Show when={row.tone === "neutral"}>
-                    <AccountTag label="buildbox" />
+                    <AccountTag label="Default" />
+                    <HostTag label={copy("buildbox", "buildbox-with-a-long-host-name")} />
                   </Show>
                   <Show when={row.tone === "accent"}>
                     <ApiKeyTag />

@@ -11,10 +11,6 @@
   flex-shrink: 0;
 }
 
-.hostTag {
-  max-width: 96px;
-}
-
 .meta {
   display: flex;
   align-items: center;

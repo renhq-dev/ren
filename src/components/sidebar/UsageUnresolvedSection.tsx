@@ -16,6 +16,7 @@ import {
 } from "../../lib/usage/usageView";
 import { BaseButton } from "../ui/BaseButton";
 import { AccountTag } from "../ui/AccountTag";
+import { HostTag } from "../ui/HostTag";
 import { Button } from "../ui/Button";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { SectionHeader } from "../ui/SectionHeader";
@@ -65,10 +66,7 @@ function UnresolvedDetailBlock(props: {
               />
               <span class={styles.unresolvedName}>{props.identity.harnessLabel}</span>
               <AccountTag class={styles.identityTag} label={props.identity.accountBadge} />
-              <AccountTag
-                class={`${styles.identityTag} ${styles.hostTag}`}
-                label={props.identity.hostLabel}
-              />
+              <HostTag class={styles.identityTag} label={props.identity.hostLabel} />
             </div>
           </Show>
           <Show
@@ -226,10 +224,7 @@ export function UsageUnresolvedFooter(props: {
                 />
                 <span class={styles.unresolvedName}>{identity().harnessLabel}</span>
                 <AccountTag class={styles.identityTag} label={identity().accountBadge} />
-                <AccountTag
-                  class={`${styles.identityTag} ${styles.hostTag}`}
-                  label={identity().hostLabel}
-                />
+                <HostTag class={styles.identityTag} label={identity().hostLabel} />
               </span>
               <span class={styles.unresolvedMeta}>
                 <StatusDot tone={recovered() ? "success" : retired() ? "neutral" : "warn"} />
@@ -325,10 +320,10 @@ export function UsageNotReportingSection(props: {
                       label={identity().accountBadge}
                       tone={rowMutedTone()}
                     />
-                    <AccountTag
-                      class={`${styles.identityTag} ${styles.hostTag}`}
+                    <HostTag
+                      class={styles.identityTag}
                       label={identity().hostLabel}
-                      tone={rowMutedTone()}
+                      muted={rowMutedTone() === "muted"}
                     />
                   </div>
                   <span

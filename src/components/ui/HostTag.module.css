@@ -1,0 +1,20 @@
+@layer primitives {
+  .tag {
+    max-width: 96px;
+  }
+
+  .tag:not([data-muted]) {
+    color: var(--text-secondary);
+  }
+
+  .tag[data-compact] {
+    max-width: 76px;
+  }
+
+  .text {
+    min-width: 0;
+    line-height: var(--text-sm-leading);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

@@ -26,7 +26,6 @@ import {
   describeLooserPermissions,
   describeSendButton,
 } from "../../lib/composer/pendingHarnessSwitch";
-import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
 import type { createComposerDictation } from "./composerDictation";
 import { ContextMeter } from "./ContextMeter";
@@ -59,7 +58,6 @@ interface ComposerToolbarProps {
   harnessCatalog: readonly HarnessCatalogEntry[];
   alternateAccounts?: readonly AlternateAccount[] | undefined;
   profiles: readonly Profile[];
-  hostLabel?: string | null | undefined;
   drafts: ComposerDrafts;
   settings: ComposerSettings;
   dictation: ComposerDictation;
@@ -296,9 +294,6 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
       </div>
 
       <div class={styles.actions}>
-        <Show when={props.hostLabel}>
-          {(host) => <AccountTag label={host()} class={styles.hostTag} />}
-        </Show>
         <Show when={wakePill()}>
           {(pill) => <WakePill class={styles.wakePill} pill={pill()} />}
         </Show>

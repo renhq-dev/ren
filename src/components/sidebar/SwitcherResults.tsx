@@ -36,7 +36,7 @@ import {
 } from "../../lib/shell/quickSwitcher";
 import type { HistoryTab } from "../../lib/sidebar/switcherHistory";
 import { formatThreadStatusLabel } from "../../lib/daemon/threads";
-import { AccountTag } from "../ui/AccountTag";
+import { HostTag } from "../ui/HostTag";
 import { BaseButton } from "../ui/BaseButton";
 import { ShortcutHint } from "../ui/Kbd";
 import { StateGlyph } from "../ui/StateGlyph";
@@ -271,8 +271,8 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
         <Show when={hostLabel()}>
           <span class={styles.srOnly}>{t("switcher.sr.separator")}</span>
         </Show>
-        <AccountTag
-          class={`${styles.hostTag} ${item().detail || compactDetail() || shortId() ? "" : styles.hostTagEnd}`}
+        <HostTag
+          class={item().detail || compactDetail() || shortId() ? undefined : styles.hostTagEnd}
           label={hostLabel()}
         />
         <Show when={shortcut()}>

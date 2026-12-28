@@ -37,6 +37,7 @@ import {
 import { threadDisplayName } from "../../lib/daemon/threads";
 import { t } from "../../lib/i18n/runtime";
 import { AccountTag } from "../ui/AccountTag";
+import { HostTag } from "../ui/HostTag";
 import { Button } from "../ui/Button";
 import { bindTrailSlide } from "../ui/DialogTrail";
 import { LazyBoundary } from "../ui/LazyBoundary";
@@ -367,7 +368,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
                 </Show>
               </>
             }
-            meta={<AccountTag class={styles.hostTag} label={props.scope.hostLabel()} />}
+            meta={<HostTag label={props.scope.hostLabel()} />}
             subtitle={
               <Show when={hasMeta()}>
                 <div class={styles.meta}>

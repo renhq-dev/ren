@@ -116,7 +116,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
   const draftDot = createMemo(() => !newThread.newThreadOpen() && newThread.hasContent());
 
   const hostLabelFor = (threadId: string): string | null => {
-    if (!daemon.hostPool.multiHost()) return null;
+    if (!daemon.hostPool.multiHostActive()) return null;
     const hostId = hostIdFromKey(threadId);
     if (!hostId) return null;
     return daemon.hostPool.hostLabelFor(hostId);

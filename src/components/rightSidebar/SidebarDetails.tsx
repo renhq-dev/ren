@@ -308,6 +308,7 @@ export function SidebarDetails(
                       <span
                         class={styles.metaVal}
                         data-host-row=""
+                        translate="no"
                         data-tooltip={host().label}
                         data-tooltip-overflow="true"
                       >

@@ -7,11 +7,6 @@
   flex-shrink: 0;
 }
 
-.triggerHostTag {
-  flex-shrink: 0;
-  max-width: 96px;
-}
-
 .hostPopover {
   position: fixed;
   z-index: var(--z-dialog);

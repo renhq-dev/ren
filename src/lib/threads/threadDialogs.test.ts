@@ -120,7 +120,7 @@ describe("createThreadDialogs", () => {
         hostPool: fakeHostPool({
           connectedChannels: () => [peerChannel],
           hostLabelFor: (id) => (id === "srv_gpu" ? "GPU Box" : "Mac"),
-          multiHost: () => true,
+          multiHostActive: () => true,
         }),
       });
       const threadDialogs = createThreadDialogs({

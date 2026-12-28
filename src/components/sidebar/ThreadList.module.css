@@ -257,8 +257,6 @@
 }
 
 .hostTag {
-  flex-shrink: 0;
-  max-width: 72px;
   transition: opacity var(--dur-press) var(--ease-out);
 }
 

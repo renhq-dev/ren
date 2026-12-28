@@ -42,7 +42,7 @@ import {
 } from "../../lib/daemon/threads";
 import { BaseButton } from "../ui/BaseButton";
 import rows from "../ui/MenuRows.module.css";
-import { AccountTag } from "../ui/AccountTag";
+import { HostTag } from "../ui/HostTag";
 import { StateGlyph } from "../ui/StateGlyph";
 import { ErrorBanner } from "../ui/States";
 import { StopButton } from "../ui/StopButton";
@@ -129,9 +129,7 @@ export function ThreadRow(props: ThreadRowProps) {
         </Show>
       </span>
       <span class={rows.rowMeta}>
-        <Show when={props.hostLabel}>
-          {(host) => <AccountTag label={host()} class={styles.navHostTag} />}
-        </Show>
+        <Show when={props.hostLabel}>{(host) => <HostTag compact label={host()} />}</Show>
         <Show
           when={!props.settled}
           fallback={<span class={rows.rowMetaText}>{t("timeline.waiting.status.finished")}</span>}

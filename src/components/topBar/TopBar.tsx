@@ -1,4 +1,5 @@
 import { createMemo, Show, untrack, type JSX } from "solid-js";
+import type { HostInfo } from "../../lib/daemon/hostRef";
 import type { RenAgent } from "@ren/client";
 import type { TopBar as TopBarSlots } from "../../lib/shell/layout";
 import { glassSheen } from "../../lib/motion/glassSheen";
@@ -27,7 +28,7 @@ interface TopBarProps extends TopBarControlProps {
   pendingThread?: RenAgent | null;
   isSubagent: boolean;
   parentTitle: string | null;
-  hostLabel?: string | null;
+  host?: HostInfo | null;
   returnTarget: ReturnTarget | null;
   sidebarState: SidebarState;
   notice?: JSX.Element;
@@ -121,7 +122,7 @@ export function TopBar(props: TopBarProps) {
                   thread={thread()}
                   isSubagent={props.isSubagent}
                   parentTitle={props.parentTitle}
-                  hostLabel={props.hostLabel}
+                  host={props.host}
                   returnTarget={stageBackTarget()}
                   onReturn={handleReturn}
                   sidebarState={props.sidebarState}

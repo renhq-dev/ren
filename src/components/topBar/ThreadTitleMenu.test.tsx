@@ -147,7 +147,14 @@ describe("ThreadTitleMenu", () => {
         <ThreadTitleMenu
           thread={{ id: "r1", status: "idle", title: "Buildbox queue jitter fix" } as RenAgent}
           isSubagent={false}
-          hostLabel="buildbox"
+          host={{
+            hostId: "srv_build",
+            label: "buildbox",
+            enabled: true,
+            status: "offline",
+            isPrimary: false,
+            nextRetryAt: null,
+          }}
           sidebarState={DEFAULT_SIDEBAR_STATE}
           actions={actions}
           onFindInThread={vi.fn()}
@@ -162,6 +169,9 @@ describe("ThreadTitleMenu", () => {
       'button[aria-label="Actions for Buildbox queue jitter fix, buildbox"]',
     )!;
     expect(trigger.textContent).toBe("Buildbox queue jitter fix buildbox");
+    expect(
+      trigger.querySelector("[data-host-tag]")?.getAttribute("data-tooltip-detail"),
+    ).toBeTruthy();
   });
 
   it("integrates the leading back segment inside the unified pill and toggles cleanly", async () => {

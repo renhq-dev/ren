@@ -70,7 +70,7 @@ function createLeftSidebarProps(
       alternateAccounts: () => [],
       hostPool: {
         primaryHost: () => null,
-        multiHost: () => false,
+        multiHostActive: () => false,
         hostLabelFor: () => null,
       },
     },

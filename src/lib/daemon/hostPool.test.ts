@@ -13,6 +13,7 @@ import { SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
 import { subscribePlugin } from "./pluginSubscription";
 import { fakePluginClient } from "../../test/fakePluginClient";
 import { actionFailure, dismissActionFailure } from "../actionFailure";
+import { poolHostOptions } from "./hostOptions";
 import { createHostRouting } from "./hostRouting";
 import { getHostConfigStore } from "./hostConfigStore";
 import { fakeHostPool, fakePeer } from "../../test/fakeDaemon";
@@ -657,6 +658,32 @@ describe("createHostPool", () => {
     cleanup();
   });
 
+  it("keeps disabled peers manageable and only shows host chrome while remote work remains", async () => {
+    await createRoot(async (cleanup) => {
+      const pool = createHostPool();
+      const { origin, hostsSub } = makeFakeOrigin();
+      pool.attach(origin);
+      const self = { serverId: "srv_mac", label: "Mac" };
+      const disabled = makeHost({ enabled: false, status: "disabled" });
+      hostsSub.emitSnapshot({ self, hosts: [makeHost({ status: "offline" })] });
+      await flush();
+      expect(pool.multiHostActive()).toBe(true);
+      hostsSub.emitSnapshot({ self, hosts: [disabled] });
+      await flush();
+      expect(pool.multiHostActive()).toBe(false);
+      expect(poolHostOptions(pool, null, true)?.[1]).toMatchObject({
+        value: disabled.serverId,
+        disabled: true,
+      });
+      pool.setHasRemoteTerminals(true);
+      expect(pool.multiHostActive()).toBe(true);
+      pool.setHasRemoteTerminals(false);
+      expect(pool.multiHostActive()).toBe(false);
+      pool.detach();
+      cleanup();
+    });
+  });
+
   it("stays invisible when empty, keeps primaryHost on stream failure, and classifies pending peers", async () => {
     const openChannel = vi.fn();
     await createRoot(async (cleanup) => {
@@ -665,7 +692,7 @@ describe("createHostPool", () => {
       pool.attach(origin);
       hostsSub.emitSnapshot({ self: { serverId: "srv_mac", label: "Mac Studio" }, hosts: [] });
       await flush();
-      expect([pool.loaded(), pool.multiHost(), openChannel.mock.calls.length]).toEqual([
+      expect([pool.loaded(), pool.multiHostActive(), openChannel.mock.calls.length]).toEqual([
         true,
         false,
         0,

@@ -159,7 +159,7 @@ export function createHostScope(options: HostScopeOptions): HostScope {
 
   const hostLabel = createMemo(() => {
     const id = hostId();
-    return id && pool.multiHost() ? pool.hostLabelFor(id) : null;
+    return id && pool.multiHostActive() ? pool.hostLabelFor(id) : null;
   });
   const offlineHostId = createMemo(() => {
     const id = hostId();

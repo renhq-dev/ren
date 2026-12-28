@@ -37,6 +37,7 @@ import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { FileTree, type FileTreeFileDisplay } from "../git/FileTree";
 import { FileRow, railKeyDown } from "../git/gitNav";
 import { AccountTag } from "../ui/AccountTag";
+import { HostTag } from "../ui/HostTag";
 import { Button } from "../ui/Button";
 import { CopyIcon } from "../ui/CopyIcon";
 import { Dialog } from "../ui/Dialog";
@@ -1305,8 +1306,13 @@ export function OverlaysSection() {
                   "Audit scroll anchoring edge cases across every timeline surface",
                 )}
                 leading={<SubagentStatusIcon status="running" />}
-                meta={<AccountTag label={copy("buildbox", "buildbox-with-a-long-host-name")} />}
-                subtitle={copy("Working", "Working through every timeline surface")}
+                meta={<HostTag label={copy("buildbox", "buildbox-with-a-long-host-name")} />}
+                subtitle={
+                  <>
+                    {copy("Working", "Working through every timeline surface")}{" "}
+                    <AccountTag label="Default" />
+                  </>
+                }
                 closeLabel="Close subagent"
                 onClose={() => {}}
               />

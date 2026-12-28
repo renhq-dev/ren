@@ -345,7 +345,7 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
   });
   const host = createMemo<HostInfo | null>(() => {
     const pool = daemon.hostPool;
-    if (!pool.multiHost()) return null;
+    if (!pool.multiHostActive()) return null;
     if (!options.readyThread() && !options.newThread.newThreadOpen() && !draft()) return null;
     return pool.hostInfoFor(threadHostId());
   });

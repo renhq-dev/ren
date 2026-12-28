@@ -97,7 +97,13 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
     remoteHostLabel: (hostId) => daemon.hostPool.hostLabelFor(hostId),
     primaryHostId: () => daemon.hostPool.primaryHost()?.serverId ?? null,
     primaryHostLabel: () => daemon.hostPool.hostLabelFor(null),
-    multiHost: daemon.hostPool.multiHost,
+    multiHost: daemon.hostPool.multiHostActive,
+  });
+
+  createEffect(() => {
+    daemon.hostPool.setHasRemoteTerminals(
+      terminals.list().some((terminal) => isRemoteHostKey(terminal.id)),
+    );
   });
 
   createEffect(() => {

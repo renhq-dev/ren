@@ -1,6 +1,9 @@
 import { createEffect, createMemo, createSignal, onCleanup, Show, type JSX } from "solid-js";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
+import type { HostInfo } from "../../lib/daemon/hostRef";
 import type { RenAgent } from "@ren/client";
+import { describeHostStatus } from "../../lib/daemon/hostsAdmin";
+import { createOfflineRetryClock } from "../../lib/harnesses/hostScope";
 import { threadDisplayName } from "../../lib/daemon/threads";
 import { t } from "../../lib/i18n/runtime";
 import { createTitleReveal } from "../../lib/motion/titleReveal";
@@ -11,7 +14,7 @@ import { TopBarPopover } from "./TopBarPopover";
 import { ThreadActions, type ThreadActionHandlers } from "../thread/ThreadActions";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import { focusOpenedThread, STAGE_TITLE_FOCUS_KEY } from "../../lib/threads/mainFocus";
-import { AccountTag } from "../ui/AccountTag";
+import { HostTag } from "../ui/HostTag";
 import { Button } from "../ui/Button";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { Localized } from "../ui/Localized";
@@ -23,7 +26,7 @@ interface ThreadTitleMenuProps {
   thread: RenAgent;
   isSubagent: boolean;
   parentTitle?: string | null;
-  hostLabel?: string | null | undefined;
+  host?: HostInfo | null | undefined;
   returnTarget?: ReturnTarget | null;
   onReturn?: (target: ReturnTarget, handOff: boolean) => void;
   sidebarState: SidebarState;
@@ -56,7 +59,7 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
   const triggerLabel = createMemo(() => {
     const threadTitle = title();
     const parent = props.parentTitle;
-    const host = props.hostLabel;
+    const host = props.host?.label;
     if (parent && host) {
       return t("chrome.threadTitle.actionsForInParentOnHost", {
         title: threadTitle,
@@ -169,13 +172,17 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
               />
             )}
           </Show>
-          <Show when={props.hostLabel}>
-            {(host) => (
-              <>
-                {" "}
-                <AccountTag label={host()} class={styles.hostTag} />
-              </>
-            )}
+          <Show when={props.host}>
+            {(host) => {
+              const nowMs = createOfflineRetryClock(host);
+              const status = createMemo(() => describeHostStatus(host(), nowMs()));
+              return (
+                <>
+                  {" "}
+                  <HostTag label={host().label} status={status()} class={styles.hostTag} />
+                </>
+              );
+            }}
           </Show>
           <Show when={props.interactive !== false}>
             <DisclosureChevron down open={props.open} class={styles.chevron} />
