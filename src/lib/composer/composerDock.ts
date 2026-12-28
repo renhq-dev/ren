@@ -82,6 +82,7 @@ export function createComposerDock(options: ComposerDockOptions) {
       y: () => columnEl()?.getBoundingClientRect().top ?? null,
       begin: cancelResize,
       reflowsOnClose: () => {
+        if (el.dataset.promptPending === "true") return true;
         const input = el.querySelector("[data-composer-input]");
         return Boolean(
           (input && input.scrollHeight > input.clientHeight) ||

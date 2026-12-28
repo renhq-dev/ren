@@ -20,6 +20,16 @@ interface StageRectBox {
   getClientRects(): { length: number };
 }
 
+function composerLift(room: number, dockHeight: number): number {
+  const overflow = Math.max(0, dockHeight - COMPOSER_SLOT_HEIGHT);
+  return Math.max(0, Math.round(room - overflow));
+}
+
+export function centeredComposerTravel(room: number, dockHeight: number, distance: number): number {
+  const next = composerLift(room - distance * 0.53, dockHeight);
+  return distance + next - composerLift(room, dockHeight);
+}
+
 export function composerStageAnchor(
   stageTop: number,
   stageBottom: number,
@@ -36,9 +46,7 @@ export function composerStageAnchor(
   ) {
     return null;
   }
-  const slotBase = Math.min(Math.max(0, dockHeight), COMPOSER_SLOT_HEIGHT);
-  const overflow = Math.max(0, dockHeight - slotBase);
-  const lift = Math.max(0, Math.round(stageBottom - slotBottom - overflow));
+  const lift = composerLift(stageBottom - slotBottom, dockHeight);
   if (lift <= 0) return null;
   return { top: Math.round(slotTop - stageTop), lift };
 }

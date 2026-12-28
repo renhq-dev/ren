@@ -410,7 +410,11 @@ describe("bindVisualViewport & keyboard.js", () => {
     ]).toEqual([false, "true", "max(120px, calc(100dvh - 328px))"]);
 
     const heights: number[] = [];
-    const stop = onVisualViewportResize(() => heights.push(getVisualViewportBounds().height));
+    const snapshots: unknown[] = [];
+    const stop = onVisualViewportResize(() => {
+      heights.push(getVisualViewportBounds().height);
+      snapshots.push([h.props.get("--kb-inset"), h.dataset.keyboardOpen, touchKeyboardOpen()]);
+    });
     runShellKeyboard(680);
     expect(heights).toEqual([194]);
     runShellKeyboard(0);
@@ -418,6 +422,10 @@ describe("bindVisualViewport & keyboard.js", () => {
       undefined,
       "100dvh",
       [194, 874],
+    ]);
+    expect(snapshots).toEqual([
+      ["680px", "true", true],
+      ["0px", undefined, false],
     ]);
     stop();
 

@@ -11,6 +11,7 @@ import {
 } from "solid-js";
 import Split from "lucide-solid/icons/split";
 import {
+  centeredComposerTravel,
   ghostExit,
   measureComposerAnchor,
   type ComposerStageAnchor,
@@ -69,6 +70,7 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
   let previewOpenerEl: HTMLElement | null = null;
   const [previewOpen, setPreviewOpen] = createSignal(false);
   const [previewByKeyboard, setPreviewByKeyboard] = createSignal(false);
+  const bottomInset = createMemo(() => props.bottomInset);
   const centered = createMemo(() => Boolean(props.centered) && !props.noHarnesses);
   const forkSourceTitle = createMemo(
     () => props.forkContext?.sourceTitle ?? props.forkSourceTitle ?? null,
@@ -86,7 +88,7 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
   );
 
   const syncLift = () => {
-    const anchor = centered() ? measureComposerAnchor(canvasEl, slotEl, props.bottomInset) : null;
+    const anchor = centered() ? measureComposerAnchor(canvasEl, slotEl, bottomInset()) : null;
     props.onAnchor?.(anchor);
     props.onLift?.(anchor?.lift ?? 0);
   };
@@ -109,10 +111,9 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
       y: () => innerEl?.getBoundingClientRect().bottom ?? null,
       centeredTravel: (distance) => {
         if (!centered() || !canvasEl || !slotEl) return distance;
-        const lift =
+        const room =
           canvasEl.getBoundingClientRect().bottom - slotEl.getBoundingClientRect().bottom;
-        const next = Math.max(0, Math.round(lift - distance * 0.53));
-        return distance + next - Math.max(0, Math.round(lift));
+        return centeredComposerTravel(room, bottomInset(), distance);
       },
       travel: (distance) => (centered() ? distance : distance * 0.47),
       settle: measure,
@@ -120,7 +121,7 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
   );
 
   createEffect(
-    on([() => props.bottomInset, centered], ([, isCentered]) => {
+    on([bottomInset, centered], ([, isCentered]) => {
       if (isCentered) measure();
     }),
   );
@@ -174,7 +175,7 @@ export function NewThreadCanvas(props: NewThreadCanvasProps) {
       onScroll={syncLift}
       inert={props.held}
       data-centered={centered() ? "true" : undefined}
-      style={{ "--canvas-bottom-inset": `${props.bottomInset}px` }}
+      style={{ "--canvas-bottom-inset": `${bottomInset()}px` }}
     >
       <div
         ref={(el) => (innerEl = el)}

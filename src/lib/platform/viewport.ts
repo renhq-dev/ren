@@ -391,7 +391,7 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
     });
   };
 
-  const apply = (keyboard?: NativeKeyboard) => {
+  const apply = () => {
     const zoomed = Boolean(vv && isPinchZoomed(vv.scale));
     if (!zoomed && window.scrollY !== 0) {
       window.scrollTo(0, 0);
@@ -405,11 +405,6 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
         window.scrollTo(0, 0);
         state = readState();
       }
-    }
-
-    if (keyboard) {
-      const easing = readFlightEasing(keyboard.ease ?? root.style.getPropertyValue("--kb-ease"));
-      flight.to(keyboard.inset, keyboard.duration, easing);
     }
 
     const ownsHeight = nativeInset === null && state.height !== null;
@@ -501,7 +496,9 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
     nativeInset = next.inset;
     clearSettle();
     clearResync();
-    apply(next);
+    apply();
+    const easing = readFlightEasing(next.ease ?? root.style.getPropertyValue("--kb-ease"));
+    flight.to(next.inset, next.duration, easing);
   };
 
   activeStateReader = readState;

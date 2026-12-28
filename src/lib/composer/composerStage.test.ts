@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeAnimatable } from "../../test/waapi";
 import {
+  centeredComposerTravel,
   composerStageAnchor,
   ghostExit,
   glideDistance,
@@ -42,6 +43,12 @@ describe("composer stage", () => {
     glideToDock(reduced, 300, { reducedMotion: () => true, onRest: reducedRest });
     expect(reduced.animations).toHaveLength(0);
     expect(reducedRest).toHaveBeenCalledTimes(1);
+  });
+
+  it("reserves the part of a tall composer below the slot when it docks", () => {
+    expect(centeredComposerTravel(160, 188, 320)).toBe(240);
+    expect(centeredComposerTravel(80, 188, 320)).toBe(320);
+    expect(centeredComposerTravel(160, 108, 320)).toBe(160);
   });
 
   it("keeps top anchor fixed across multi-line growth while room remains below and drops to docked when touching dock", () => {
