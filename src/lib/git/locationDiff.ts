@@ -106,14 +106,7 @@ export function createDiffListing(
   );
 }
 
-export interface LocationDiffStore extends DiffComparison {
-  mode: Accessor<DiffMode>;
-  setMode: (mode: DiffMode) => void;
-  hostId: Accessor<string | null>;
-  baseRef: Accessor<string | null>;
-  uncommitted: DiffComparison;
-  branch: DiffComparison;
-}
+export type LocationDiffStore = ReturnType<typeof createLocationDiffStore>;
 
 const MAX_CACHE_ENTRIES = 32;
 export const MAX_DIFF_CACHE_BYTES = 8 * 1024 * 1024;
@@ -552,9 +545,10 @@ function createDiffComparison(
   };
 }
 
-export function createLocationDiffStore(options: DiffStoreOptions): LocationDiffStore {
+export function createLocationDiffStore(options: DiffStoreOptions) {
   const baseRef = createMemo(() => options.baseRef?.()?.trim() || null);
-  const [requestedMode, setMode] = createSignal<DiffMode>("uncommitted");
+  const [requestedMode, setMode]: [Accessor<DiffMode>, (mode: DiffMode) => void] =
+    createSignal<DiffMode>("uncommitted");
   const mode = () => (requestedMode() === "branch" && baseRef() ? "branch" : "uncommitted");
   const uncommitted = createDiffComparison({ ...options, compareRef: () => null });
   const branch = createDiffComparison({

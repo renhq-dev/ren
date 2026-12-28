@@ -1,10 +1,5 @@
-import type { PlainMessageArgs, PlainMessageKey } from "../i18n/generated/types.ts";
-import type { Translator } from "../i18n/messages.ts";
+import type { Translator, ZeroParamKey } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
-
-type ZeroParamKey = {
-  [K in PlainMessageKey]: [PlainMessageArgs[K]] extends [never] ? K : never;
-}[PlainMessageKey];
 
 export type SingleShortcutAction =
   | "quickSwitcher"

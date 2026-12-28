@@ -1,16 +1,13 @@
-import { createMemo, Show, type JSX } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import {
   describeAutoDetail,
   describeAutoPick,
   lacksFastModel,
   noFastModelLabel,
-  type AutoPick,
 } from "../../lib/settings/autoModel";
 import { t } from "../../lib/i18n/runtime";
-import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
-import { useCloseGuard, type RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
+import { useCloseGuard } from "../../lib/settings/settingsDirtyGuard";
 import { formatModelPickString, type PromptPredictions } from "../../lib/settings/systemAdmin";
-import type { SystemStore } from "../../lib/settings/systemStore";
 import { useTrailStep } from "../ui/DialogTrail";
 import form from "../ui/FormControls.module.css";
 import list from "../ui/SettingsList.module.css";
@@ -19,17 +16,16 @@ import { Switch as Toggle } from "../ui/Switch";
 import { ModelField } from "./ModelField";
 import { SettingsScroll } from "./SettingsParts";
 import parts from "./SettingsParts.module.css";
-import { AutoHint } from "./ThreadTitlesSection";
+import {
+  AutoHint,
+  type AutoModelFormProps,
+  type AutoModelSectionProps,
+} from "./ThreadTitlesSection";
 
 const HINT_ID = "prompt-predictions-model-hint";
 
-interface PredictionsFormProps {
-  store: SystemStore;
+interface PredictionsFormProps extends AutoModelFormProps {
   predictions: PromptPredictions;
-  catalog: readonly HarnessCatalogEntry[];
-  autoPick: AutoPick | null;
-  busy: boolean;
-  connected: boolean;
 }
 
 function PredictionsForm(props: PredictionsFormProps) {
@@ -108,17 +104,7 @@ function PredictionsForm(props: PredictionsFormProps) {
   );
 }
 
-interface PromptPredictionsSectionProps {
-  store: SystemStore;
-  catalog: readonly HarnessCatalogEntry[];
-  autoPick: AutoPick | null;
-  connected: boolean;
-  banner: () => JSX.Element;
-  onBack: () => void;
-  onRegisterCloseGuard: RegisterCloseGuard;
-}
-
-export function PromptPredictionsSection(props: PromptPredictionsSectionProps) {
+export function PromptPredictionsSection(props: AutoModelSectionProps) {
   const saving = () => props.store.savingPredictions();
   useCloseGuard((guard) => props.onRegisterCloseGuard(guard), saving);
 

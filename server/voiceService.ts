@@ -186,15 +186,7 @@ interface VoiceServiceOptions {
   testTimeoutMs?: number;
 }
 
-interface VoiceService {
-  read: () => Promise<StoredVoiceConfig>;
-  view: () => Promise<VoiceConfigView>;
-  update: (update: VoiceConfigUpdate) => Promise<VoiceConfigView>;
-  test: (request: VoiceTestRequest, signal?: AbortSignal) => Promise<VoiceTestResult>;
-  noteOutcome: (outcome: GeminiFailureCode | "ok", apiKey: string) => void;
-}
-
-export function createVoiceService(options: VoiceServiceOptions): VoiceService {
+export function createVoiceService(options: VoiceServiceOptions) {
   const doFetch = options.fetch ?? fetch;
   const testTimeout = options.testTimeoutMs ?? TEST_TIMEOUT_MS;
   let writeChain: Promise<unknown> = Promise.resolve();

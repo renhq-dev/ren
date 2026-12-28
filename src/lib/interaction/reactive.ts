@@ -10,6 +10,10 @@ import {
 } from "solid-js";
 import { createAnimationFrames } from "../platform/clock";
 
+export type AccessorValues<T, K extends keyof T> = {
+  [P in K]: T[P] extends Accessor<infer Value> ? Value : never;
+};
+
 export function createKeyedSignal<T, K>(
   key: Accessor<K>,
   initial: (key: K) => T,

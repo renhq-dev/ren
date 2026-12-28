@@ -41,7 +41,11 @@ export type RichNode =
       readonly children: readonly RichNode[];
     };
 
-type UnionToIntersection<U> = (U extends unknown ? (arg: U) => void : never) extends (
+export type ZeroParamKey = {
+  [K in PlainMessageKey]: [PlainMessageArgs[K]] extends [never] ? K : never;
+}[PlainMessageKey];
+
+export type UnionToIntersection<U> = (U extends unknown ? (arg: U) => void : never) extends (
   arg: infer I,
 ) => void
   ? I

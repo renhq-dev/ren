@@ -4,6 +4,7 @@ import {
   DATA_SCRIPT_TYPES,
   HTML_NS,
   isInteractiveSvgAnimation,
+  type VisualMode,
 } from "@ren/protocol/ren/visual-policy";
 import {
   defaultTreeAdapter,
@@ -42,7 +43,6 @@ export {
 } from "./htmlPolicy.js";
 
 type VisualModeOption = "auto" | VisualMode;
-type VisualMode = "static" | "interactive";
 
 type HtmlNode = DefaultTreeAdapterTypes.Node;
 type HtmlElement = DefaultTreeAdapterTypes.Element;

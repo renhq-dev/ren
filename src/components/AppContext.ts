@@ -24,7 +24,7 @@ import type { ShellLayout } from "../lib/shell/shellLayout";
 import type { SidebarNode } from "../lib/sidebar/sidebar";
 import type { SidebarStore } from "../lib/sidebar/sidebarStore";
 import type { HarnessSubagentStore } from "../lib/threads/harnessSubagents";
-import type { createNewThreadStore } from "../lib/threads/newThreadStore";
+import type { NewThreadStore } from "../lib/threads/newThreadStore";
 import type { ReturnTarget } from "../lib/threads/returnTarget";
 import type { RightSidebarState } from "../lib/threads/stageDetails";
 import type { createThreadActionHandlers } from "../lib/threads/threadActionHandlers";
@@ -45,7 +45,7 @@ export interface AppContextValue {
   sidebar: SidebarStore;
   layout: ShellLayout;
   navigation: ThreadNavigation;
-  newThread: ReturnType<typeof createNewThreadStore>;
+  newThread: NewThreadStore;
   locationGit: LocationGitStore;
   worktreeSetup?: WorktreeSetupStore;
   worktreeName?: Accessor<string | null>;

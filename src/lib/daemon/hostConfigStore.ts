@@ -1,4 +1,4 @@
-import { batch, createSignal, type Accessor } from "solid-js";
+import { batch, createSignal } from "solid-js";
 import type { RenApi } from "@ren/client";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import { errorText } from "../errorText";
@@ -19,22 +19,7 @@ type HostConfigCapture = {
   | { status: "stale" }
 );
 
-export interface HostConfigStore {
-  config: Accessor<DaemonConfig | null>;
-  loaded: Accessor<boolean>;
-  error: Accessor<string | null>;
-  capture: (options?: { reuseLoaded?: boolean }) => Promise<HostConfigCapture>;
-  refresh: () => Promise<DaemonConfig | null>;
-  patch: (change: DaemonConfigPatch) => Promise<DaemonConfig>;
-  applyRemote: (next: DaemonConfig) => void;
-  observe: (
-    daemon: Pick<DaemonClient, "subscribeConnectionStatus" | "isConnected">,
-    api: Pick<RenApi, "observeEvents">,
-  ) => () => void;
-  subscribe: (listener: (config: DaemonConfig | null) => void) => () => void;
-  cancelPending: () => boolean;
-  clear: () => void;
-}
+export type HostConfigStore = ReturnType<typeof createHostConfigStore>;
 
 type ConfigClientLike = { config?: RenDaemonClient["config"] };
 
@@ -44,7 +29,7 @@ function isDaemonConfig(value: unknown): value is DaemonConfig {
   return isRecord(value);
 }
 
-export function createHostConfigStore(client: ConfigClientLike): HostConfigStore {
+export function createHostConfigStore(client: ConfigClientLike) {
   const [config, setConfig] = createSignal<DaemonConfig | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const loaded = () => config() !== null;
@@ -155,7 +140,10 @@ export function createHostConfigStore(client: ConfigClientLike): HostConfigStore
     commitConfig(next);
   };
 
-  const observe: HostConfigStore["observe"] = (daemon, api) =>
+  const observe = (
+    daemon: Pick<DaemonClient, "subscribeConnectionStatus" | "isConnected">,
+    api: Pick<RenApi, "observeEvents">,
+  ) =>
     subscribeRenewedEvent(
       daemon as DaemonClient,
       api as RenApi,
@@ -170,7 +158,7 @@ export function createHostConfigStore(client: ConfigClientLike): HostConfigStore
       {},
     ).release;
 
-  const subscribe: HostConfigStore["subscribe"] = (listener) => {
+  const subscribe = (listener: (config: DaemonConfig | null) => void) => {
     listeners.add(listener);
     return () => {
       listeners.delete(listener);

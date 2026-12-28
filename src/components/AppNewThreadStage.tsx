@@ -3,7 +3,7 @@ import { decodeHostValue, hostValue, poolHostOptions } from "../lib/daemon/hostO
 import { t } from "../lib/i18n/runtime";
 import { isLoopbackHost } from "../lib/platform/devServer";
 import { type LocationHost, offlineLocationHost } from "../lib/locations/locationFlow";
-import type { createNewThreadStore } from "../lib/threads/newThreadStore";
+import type { NewThreadStore } from "../lib/threads/newThreadStore";
 import type { ComposerStageAnchor } from "../lib/composer/composerStage";
 import { createProjectDefaultsFor } from "../lib/sidebar/sidebarStore";
 import { createHostSetupDismissal } from "../lib/threads/hostSetup";
@@ -14,8 +14,6 @@ import { NewThreadLocationBar, type DraftHostPicker } from "./composer/NewThread
 
 const HarnessSetup = lazy(() => import("./firstRun/HarnessSetup"));
 const HostSetupCard = lazy(() => import("./firstRun/HostSetupCard"));
-
-type NewThreadStore = ReturnType<typeof createNewThreadStore>;
 
 interface AppNewThreadStageProps {
   composerHeight: Accessor<number>;

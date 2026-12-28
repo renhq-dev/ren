@@ -282,14 +282,7 @@ export function bindDialog(dialog: DialogBinding): (reason: OverlayCloseReason) 
   return close;
 }
 
-interface DeferredClose {
-  pending: Accessor<boolean>;
-  schedule: (close: () => void) => void;
-  handoff: (commit: () => void, close: () => void) => boolean;
-  cancel: () => void;
-}
-
-export function createDeferredClose(): DeferredClose {
+export function createDeferredClose() {
   const [pending, setPending] = createSignal(false);
   let generation = 0;
   let cancelFrame: (() => void) | null = null;
@@ -340,14 +333,7 @@ export function createDeferredClose(): DeferredClose {
   return { pending, schedule, handoff, cancel };
 }
 
-interface DragDismissal {
-  isActive: Accessor<boolean>;
-  hasLeft: Accessor<boolean>;
-  start: (durationMs: number) => void;
-  cancel: () => void;
-}
-
-export function createDragDismissal(isOpen: Accessor<boolean>, close: () => void): DragDismissal {
+export function createDragDismissal(isOpen: Accessor<boolean>, close: () => void) {
   const [phase, setPhase] = createSignal<"idle" | "leaving" | "left">("idle");
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -365,7 +351,7 @@ export function createDragDismissal(isOpen: Accessor<boolean>, close: () => void
   return {
     isActive: () => phase() !== "idle",
     hasLeft: () => phase() === "left",
-    start: (durationMs) => {
+    start: (durationMs: number) => {
       clearTimeout(timer);
       setPhase("leaving");
       timer = setTimeout(() => {

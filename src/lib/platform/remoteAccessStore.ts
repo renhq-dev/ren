@@ -1,4 +1,4 @@
-import { batch, createRoot, createSignal, type Accessor } from "solid-js";
+import { batch, createRoot, createSignal } from "solid-js";
 import { errorText } from "../errorText";
 import { callEdgeRoute, type EdgeCallResult, type EdgeFetcher } from "./edgeClient";
 import { pt } from "./platformText";
@@ -10,17 +10,7 @@ import {
 } from "./remoteAccess";
 import { onWake, type WakeSource } from "./wake";
 
-export interface RemoteAccessStore {
-  status: Accessor<RemoteAccessStatus | null>;
-  loadError: Accessor<string | null>;
-  actionError: Accessor<string | null>;
-  adminUrl: Accessor<string | null>;
-  pending: Accessor<RemoteAccessAction | null>;
-  load: () => Promise<void>;
-  act: (action: RemoteAccessAction) => Promise<void>;
-  dismissError: () => void;
-  open: () => () => void;
-}
+export type RemoteAccessStore = ReturnType<typeof createRemoteAccessStore>;
 
 interface RemoteAccessStoreOptions {
   fetch?: EdgeFetcher;
@@ -47,7 +37,7 @@ function unwrapRemoteAccessResult<T>(result: EdgeCallResult<T>): T | string {
   return pt("platform.remoteAccess.outdated");
 }
 
-export function createRemoteAccessStore(options: RemoteAccessStoreOptions = {}): RemoteAccessStore {
+export function createRemoteAccessStore(options: RemoteAccessStoreOptions = {}) {
   const fetcher = options.fetch;
   const [status, setStatus] = createSignal<RemoteAccessStatus | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);

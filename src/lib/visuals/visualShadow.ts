@@ -8,6 +8,7 @@ import {
   SVG_ANIMATIONS,
   SVG_NS,
   XLINK_NS,
+  type VisualMode,
 } from "@ren/protocol/ren/visual-policy";
 import { t } from "../i18n/runtime";
 import { openExternalUrl } from "../links";
@@ -31,8 +32,6 @@ import {
   SVG_ATTRIBUTES,
 } from "./visualShadowPolicy";
 import { formatVisualThemeCss, readBlackVisualThemeVars } from "./visualTheme";
-
-type VisualMode = "static" | "interactive";
 
 export interface SanitizedVisual {
   css: string;

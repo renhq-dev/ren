@@ -1,9 +1,8 @@
 import { createMemo, lazy, Match, Show, Switch } from "solid-js";
-import type { HostAdd, HostSummary, HostUpdate } from "@ren/client";
+import type { AccessorValues } from "../../lib/interaction/reactive";
 import { primaryHostLabel } from "../../lib/daemon/hostOptions";
 import { hostDisplayLabel } from "../../lib/daemon/hostRef";
 import { describeHostError, describeHostStatus } from "../../lib/daemon/hostsAdmin";
-import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
@@ -57,26 +56,26 @@ function Diagnostics(props: {
   );
 }
 
-interface HostsSettingsProps {
-  data: HostsSettingsData;
-  primaryClient: RenDaemonClient | null;
+type HostsOptions = Parameters<typeof createHostsSettingsController>[0];
+type EditHostOptions = Parameters<typeof createEditHostController>[0];
+
+interface HostsSettingsProps
+  extends
+    AccessorValues<HostsOptions, "data" | "primaryClient" | "connected">,
+    Pick<HostsOptions, "onEntryPageShown"> {
   current: BundleManifest;
   shell: NativeShell | null;
-  connected: boolean;
   isMobile: boolean;
   entryPage?: HostsEntryPage | null;
-  onEntryPageShown?: () => void;
   onRegisterCloseGuard: RegisterCloseGuard;
   onRequestDialogClose: () => void;
 }
 
-function AddHostForm(props: {
-  connected: boolean;
-  onAddHost: (input: HostAdd) => Promise<HostSummary>;
-  onDone: (focusId?: string | null) => void;
-  onDiscardClose: () => void;
-  onRegisterCloseGuard: RegisterCloseGuard;
-}) {
+type HostFormProps = Pick<HostsSettingsProps, "connected" | "onRegisterCloseGuard">;
+
+function AddHostForm(
+  props: HostFormProps & Omit<Parameters<typeof createAddHostController>[0], "registerCloseGuard">,
+) {
   const ctrl = createAddHostController({
     onAddHost: (input) => props.onAddHost(input),
     onDone: (focusId) => props.onDone(focusId),
@@ -175,16 +174,11 @@ function AddHostForm(props: {
   );
 }
 
-function EditHostView(props: {
-  host: HostSummary;
-  hosts: ReturnType<typeof createHostsSettingsController>;
-  connected: boolean;
-  onUpdateHost: (registrationId: string, patch: HostUpdate) => Promise<HostSummary>;
-  onRemoveHost: (registrationId: string) => Promise<void>;
-  onDone: (removed?: boolean) => void;
-  onDiscardClose: () => void;
-  onRegisterCloseGuard: RegisterCloseGuard;
-}) {
+function EditHostView(
+  props: HostFormProps &
+    AccessorValues<EditHostOptions, "host" | "hosts"> &
+    Pick<EditHostOptions, "onUpdateHost" | "onRemoveHost" | "onDone" | "onDiscardClose">,
+) {
   const ctrl = createEditHostController({
     host: () => props.host,
     hosts: () => props.hosts,

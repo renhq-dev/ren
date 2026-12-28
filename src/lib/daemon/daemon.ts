@@ -58,7 +58,10 @@ export type { ProjectsHost } from "./projects";
 export type DaemonConnState = "connecting" | "reconnecting" | "connected" | "error";
 
 export type RewindMode = Parameters<DaemonClient["rewindAgent"]>[2];
-type ForkBoundary = Parameters<DaemonClient["buildAgentForkContext"]>[1];
+type ForkOptions = NonNullable<Parameters<DaemonClient["buildAgentForkContext"]>[1]>;
+export type ForkBoundary =
+  | Required<Pick<ForkOptions, "boundaryMessageId">>
+  | Required<Pick<ForkOptions, "boundaryCursor">>;
 export type ForkContextAttachment = NonNullable<
   Awaited<ReturnType<DaemonClient["buildAgentForkContext"]>>["attachment"]
 >;
@@ -355,7 +358,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
 
   const buildForkContext = async (
     threadId: HostKeyInput,
-    boundary?: ForkBoundary,
+    boundary?: ForkOptions,
   ): Promise<ForkContextAttachment> => {
     const target = resolveThreadTarget(threadId);
     const { attachment } = await target.daemon.buildAgentForkContext(target.rawId, boundary);

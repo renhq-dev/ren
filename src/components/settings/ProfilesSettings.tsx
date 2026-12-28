@@ -22,8 +22,6 @@ import { HeaderAddButton } from "./SettingsParts";
 import type { ProfilesSettingsData } from "../../lib/settings/settingsData";
 import parts from "./SettingsParts.module.css";
 
-export type { ProfilesSettingsData };
-
 interface ProfilesSettingsProps extends ProfilesSettingsData {
   isMobile: boolean;
   entryPage?: ProfilesEntryPage | null;

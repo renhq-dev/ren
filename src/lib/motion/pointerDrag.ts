@@ -1,3 +1,4 @@
+import type { Rect } from "../platform/geometry";
 import { clamp } from "../math";
 import { prefersReducedMotion } from "../platform/media";
 import { haptic } from "../platform/platform";
@@ -13,11 +14,7 @@ const AUTO_SCROLL_MAX_EXTRA_PX_SEC = 420;
 const MAX_RELEASE_VELOCITY_PX_SEC = 1800;
 const LEAD_REST = { ...REST_PX, restSpeed: 8 };
 
-export interface DragRect {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
+export interface DragRect extends Rect {
   indent?: number;
 }
 
@@ -59,12 +56,7 @@ export interface PointerDragOptions<Item, Target> {
   onDrop: (item: Item, target: Target | null) => void;
 }
 
-export interface PointerDragEngine {
-  dispose: () => void;
-  cancelImmediate: () => void;
-  setGhostEl: (el: HTMLElement | undefined) => void;
-  reevaluateHover: () => void;
-}
+export type PointerDragEngine = ReturnType<typeof createPointerDragEngine>;
 
 export function escapeAttrValue(value: string): string {
   let out = "";
@@ -125,9 +117,7 @@ function ghostPose(x = 0, y = 0) {
   return { transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)` };
 }
 
-export function createPointerDragEngine<Item, Target>(
-  options: PointerDragOptions<Item, Target>,
-): PointerDragEngine {
+export function createPointerDragEngine<Item, Target>(options: PointerDragOptions<Item, Target>) {
   const { listEl } = options;
   const measureRect = options.measureSourceRect ?? defaultMeasureRect;
   const listeners = new AbortController();
@@ -652,7 +642,7 @@ export function createPointerDragEngine<Item, Target>(
       finishToIdle();
     },
     cancelImmediate: finishToIdle,
-    setGhostEl: (el) => {
+    setGhostEl: (el: HTMLElement | undefined) => {
       ghostEl = el;
       if (el && (phase === "dragging" || phase === "settling")) paintGhost();
     },

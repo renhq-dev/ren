@@ -96,34 +96,7 @@ export async function fetchReleaseCheck(
 
 type CheckOutcome = { seq: number; manifest: BundleManifest } | { seq: number; error: string };
 
-export interface AppUpdatesStore {
-  current: BundleManifest;
-  shell: NativeShell | null;
-  state: Accessor<AppUpdateState>;
-  manualChecking: Accessor<boolean>;
-  manualCheckSeq: Accessor<number>;
-  hostManifest: Accessor<BundleManifest | null>;
-  error: Accessor<string | null>;
-  latestVersion: Accessor<string | null>;
-  releaseFailed: Accessor<boolean>;
-  nativeUpdateStatus: Accessor<NativeUpdateStatus>;
-  nativeVersion: Accessor<string | null>;
-  nativeAvailableVersion: Accessor<string | null>;
-  nativeInstalling: Accessor<boolean>;
-  nativeBusy: Accessor<boolean>;
-  nativeFailed: Accessor<boolean>;
-  nativeError: Accessor<string | null>;
-  dismissedNativeVersion: Accessor<string | null>;
-  notice: Accessor<AppUpdateNotice | null>;
-  checkNow: () => Promise<AppUpdateState>;
-  checkInBackground: () => Promise<void>;
-  checkManifestNow: () => Promise<void>;
-  syncNativeUpdateStatus: () => Promise<void>;
-  installNativeUpdate: () => Promise<void>;
-  relaunchApp: () => Promise<void>;
-  dismiss: () => void;
-  reload: () => Promise<void>;
-}
+export type AppUpdatesStore = ReturnType<typeof createAppUpdatesStore>;
 
 interface AppUpdatesOptions {
   current: BundleManifest;
@@ -142,7 +115,7 @@ interface AppUpdatesOptions {
   reload?: (() => void) | undefined;
 }
 
-export function createAppUpdatesStore(options: AppUpdatesOptions): AppUpdatesStore {
+export function createAppUpdatesStore(options: AppUpdatesOptions) {
   const lifetime = new AbortController();
   if (getOwner()) onCleanup(() => lifetime.abort());
   const { signal } = lifetime;

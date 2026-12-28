@@ -36,19 +36,11 @@ interface ManagedSpringLaunch extends Pick<WaapiSpringOptions, "channels" | "lay
   preset: SpringPreset;
 }
 
-interface ManagedSpring {
-  launch: (spec: ManagedSpringLaunch) => void;
-  set: (values: readonly number[]) => void;
-  stop: () => SpringState;
-  state: () => SpringState;
-  isRunning: () => boolean;
-}
-
 function createManagedSpring(
   initial: readonly number[],
   onApply: (values: readonly number[]) => void,
   onFinish?: () => void,
-): ManagedSpring {
+) {
   let restValues = [...initial];
   const motion = createSpringSlot();
 
@@ -56,7 +48,7 @@ function createManagedSpring(
     motion.current()?.state() ?? { value: [...restValues], velocity: restValues.map(() => 0) };
 
   return {
-    launch({ channels, layers, preset, onRest }) {
+    launch({ channels, layers, preset, onRest }: ManagedSpringLaunch) {
       motion.stop();
       restValues = channels.map((c) => c.to);
       onApply(restValues);
@@ -71,7 +63,7 @@ function createManagedSpring(
         },
       });
     },
-    set(values) {
+    set(values: readonly number[]) {
       motion.stop();
       restValues = [...values];
       onApply(restValues);
@@ -106,37 +98,6 @@ interface LightboxFlightCloseOptions {
   onRest?: (() => void) | undefined;
 }
 
-interface LightboxFlightController {
-  openFrom: (
-    from: SpringRectValue,
-    to: SpringRectValue,
-    target: Rect,
-    options?: { preset?: SpringPreset; onRest?: () => void },
-  ) => void;
-  fadeIn: (
-    to: SpringRectValue,
-    target: Rect,
-    options?: { scrimFrom?: number; onRest?: () => void },
-  ) => void;
-  closeTo: (
-    destination: SpringRectValue | null,
-    target: Rect,
-    options: LightboxFlightCloseOptions,
-  ) => void;
-  snapBack: (
-    from: SpringRectValue,
-    to: SpringRectValue,
-    target: Rect,
-    velocity: Velocity,
-    scrimFrom: number,
-    onRest?: () => void,
-  ) => void;
-  stop: () => LightboxFlightSnapshot;
-  snapshot: () => LightboxFlightSnapshot;
-  phase: () => FlightPhase;
-  isRunning: () => boolean;
-}
-
 interface LightboxFlightTargets {
   img?: SpringAnimatable | undefined;
   backdrop?: SpringAnimatable | undefined;
@@ -149,7 +110,7 @@ interface LightboxFlightOptions {
 export function createLightboxFlight(
   onApply: (frame: LightboxFlightFrame) => void,
   options: LightboxFlightOptions = {},
-): LightboxFlightController {
+) {
   let target: Rect = { left: 0, top: 0, width: 1, height: 1 };
   let phase: FlightPhase = "idle";
   let useClip = false;
@@ -211,7 +172,12 @@ export function createLightboxFlight(
   };
 
   return {
-    openFrom(from, to, targetBox, opts = {}) {
+    openFrom(
+      from: SpringRectValue,
+      to: SpringRectValue,
+      targetBox: Rect,
+      opts: { preset?: SpringPreset; onRest?: () => void } = {},
+    ) {
       target = targetBox;
       launch(
         buildFlightChannels(from, to, ZERO_SPRING_RECT, 0, 1, 0, 1, 1, 0),
@@ -220,7 +186,11 @@ export function createLightboxFlight(
         opts.onRest,
       );
     },
-    fadeIn(to, targetBox, opts = {}) {
+    fadeIn(
+      to: SpringRectValue,
+      targetBox: Rect,
+      opts: { scrimFrom?: number; onRest?: () => void } = {},
+    ) {
       target = targetBox;
       const start = fallbackDismissRect(to, FALLBACK_FADE_IN_SCALE);
       launch(
@@ -230,7 +200,11 @@ export function createLightboxFlight(
         opts.onRest,
       );
     },
-    closeTo(destination, targetBox, opts) {
+    closeTo(
+      destination: SpringRectValue | null,
+      targetBox: Rect,
+      opts: LightboxFlightCloseOptions,
+    ) {
       const interrupting = (phase === "opening" || phase === "snapping") && !opts.currentRect;
       const live = interrupting ? spring.state() : null;
       spring.stop();
@@ -294,7 +268,14 @@ export function createLightboxFlight(
         );
       }
     },
-    snapBack(from, to, targetBox, velocity, scrimFrom, onRest) {
+    snapBack(
+      from: SpringRectValue,
+      to: SpringRectValue,
+      targetBox: Rect,
+      velocity: Velocity,
+      scrimFrom: number,
+      onRest?: () => void,
+    ) {
       target = targetBox;
       launch(
         buildFlightChannels(from, to, { x: velocity.vx, y: velocity.vy }, scrimFrom, 1, 0, 1, 1, 0),
@@ -315,14 +296,6 @@ export function createLightboxFlight(
   };
 }
 
-interface CarouselTrackController {
-  setOffset: (offsetPx: number) => void;
-  animateTo: (targetPx: number, velocityPxPerSec: number) => void;
-  rebaseAndSettle: (rebasedOffsetPx: number, velocityPxPerSec: number) => void;
-  stop: () => { offset: number; velocity: number };
-  isRunning: () => boolean;
-}
-
 interface SpringTargetOptions {
   target?: () => SpringAnimatable | undefined;
 }
@@ -330,7 +303,7 @@ interface SpringTargetOptions {
 export function createCarouselTrack(
   onApply: (offsetPx: number) => void,
   options: SpringTargetOptions = {},
-): CarouselTrackController {
+) {
   const spring = createManagedSpring([0], ([x = 0]) => onApply(x));
 
   const launch = (from: number, to: number, velocityPxPerSec: number) => {
@@ -347,10 +320,10 @@ export function createCarouselTrack(
   };
 
   return {
-    setOffset: (offsetPx) => spring.set([offsetPx]),
-    animateTo: (targetPx, velocityPxPerSec) =>
+    setOffset: (offsetPx: number) => spring.set([offsetPx]),
+    animateTo: (targetPx: number, velocityPxPerSec: number) =>
       launch(spring.state().value[0] ?? 0, targetPx, velocityPxPerSec),
-    rebaseAndSettle: (rebasedOffsetPx, velocityPxPerSec) =>
+    rebaseAndSettle: (rebasedOffsetPx: number, velocityPxPerSec: number) =>
       launch(rebasedOffsetPx, 0, velocityPxPerSec),
     stop: () => {
       const state = spring.stop();
@@ -364,27 +337,21 @@ export interface ZoomSpringGlideOptions extends Partial<Velocity> {
   preset?: SpringPreset;
 }
 
-interface ZoomSpringController {
-  glide: (
-    from: PanState,
-    to: PanState,
-    onRest?: () => void,
-    options?: ZoomSpringGlideOptions,
-  ) => void;
-  stop: () => PanState;
-  isRunning: () => boolean;
-}
-
 export function createZoomSpring(
   onApply: (pose: PanState) => void,
   options: SpringTargetOptions = {},
-): ZoomSpringController {
+) {
   const spring = createManagedSpring([1, 0, 0], ([scale = 1, x = 0, y = 0]) =>
     onApply({ scale, x, y }),
   );
 
   return {
-    glide(from, to, onRest, glideOptions) {
+    glide(
+      from: PanState,
+      to: PanState,
+      onRest?: () => void,
+      glideOptions?: ZoomSpringGlideOptions,
+    ) {
       spring.launch({
         channels: [
           { from: from.scale, to: to.scale, rest: REST_UNIT },
@@ -413,12 +380,7 @@ interface Concealable {
   style: { visibility: string };
 }
 
-interface SourceConcealer {
-  hide: (el: Concealable) => void;
-  restore: () => void;
-}
-
-export function createSourceConcealer(): SourceConcealer {
+export function createSourceConcealer() {
   let current: { el: Concealable; previous: string } | null = null;
 
   const restore = () => {
@@ -429,7 +391,7 @@ export function createSourceConcealer(): SourceConcealer {
   };
 
   return {
-    hide(el) {
+    hide(el: Concealable) {
       if (current?.el === el) return;
       restore();
       current = { el, previous: el.style.visibility };
@@ -455,12 +417,6 @@ interface GateFrames {
   cancel: (id: unknown) => void;
 }
 
-interface DecodeGate {
-  run: (img: Decodable, ready: () => void) => void;
-  cancel: () => void;
-  pending: () => boolean;
-}
-
 const DEFAULT_TIMERS: GateTimers = {
   set: (fn, ms) => setTimeout(fn, ms),
   clear: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
@@ -475,7 +431,7 @@ export function createDecodeGate(
   timeoutMs = DECODE_WAIT_MS,
   timers: GateTimers = DEFAULT_TIMERS,
   frames: GateFrames = DEFAULT_FRAMES,
-): DecodeGate {
+) {
   let generation = 0;
   let timer: unknown = null;
   let frame: unknown = null;
@@ -490,7 +446,7 @@ export function createDecodeGate(
   };
 
   return {
-    run(img, ready) {
+    run(img: Decodable, ready: () => void) {
       cancel();
       const token = generation;
       waiting = true;
@@ -526,14 +482,7 @@ export function createDecodeGate(
   };
 }
 
-interface MeasureCache<T> {
-  capture: () => T;
-  get: () => T;
-  invalidate: () => void;
-  release: () => void;
-}
-
-export function createMeasureCache<T>(measure: () => T): MeasureCache<T> {
+export function createMeasureCache<T>(measure: () => T) {
   let active = false;
   let value: T | null = null;
   return {

@@ -1,3 +1,4 @@
+import type { Rect } from "../platform/geometry";
 import {
   animateSpring,
   springChannels,
@@ -10,12 +11,7 @@ import {
 export const FLIP_KEY = "data-flip-key";
 export const FLIP_MIN_PX = 0.5;
 
-export interface FlipRect {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
+export type FlipRect = Rect;
 
 interface FlipOptions {
   attribute?: string;
@@ -27,14 +23,6 @@ interface FlipOptions {
 export interface FlipHandle {
   cancel(): void;
   isActive(): boolean;
-}
-
-interface FlipController extends FlipHandle {
-  capture(container: HTMLElement | undefined): boolean;
-  commit(container: HTMLElement | undefined): boolean;
-  run<T>(container: HTMLElement | undefined, mutate: () => T): T;
-  clearPending(): void;
-  isCapturing(): boolean;
 }
 
 interface Flight {
@@ -161,7 +149,7 @@ export function playFlip(
   };
 }
 
-export function createFlipController(options: FlipOptions = {}): FlipController {
+export function createFlipController(options: FlipOptions = {}) {
   let pending: Map<string, FlipRect> | null = null;
   let handle: FlipHandle | undefined;
   let capturing = false;

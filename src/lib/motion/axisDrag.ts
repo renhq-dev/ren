@@ -75,14 +75,7 @@ interface ScrimState {
 
 export type BottomSheetDragHandle = Pick<AxisDragControl, "detachScrim">;
 
-interface AxisDragControl {
-  dispose: () => void;
-  glide: (drag: AxisDrag, from: number, to: number, includeScrim?: boolean) => void;
-  stop: () => void;
-  detachScrim: () => ScrimState | null;
-  isFlying: () => boolean;
-  isHolding: () => boolean;
-}
+type AxisDragControl = ReturnType<typeof bindAxisDrag>;
 
 interface Flight {
   drag: AxisDrag;
@@ -102,7 +95,7 @@ export function bindAxisDrag({
   begin,
   onFlightRest,
   guardTouchMove,
-}: AxisDragSurface): AxisDragControl {
+}: AxisDragSurface) {
   const tracker = new VelocityTracker();
   const listeners = new AbortController();
   const scrollerState = new WeakMap<HTMLElement, ScrollerTopState>();
@@ -672,7 +665,7 @@ export function bindAxisDrag({
       else if (flight) retarget(restingAlong(flight), SPRING_UI);
       else if (!panelEl.style.transform) finishRelease?.();
     },
-    glide: (gliding, from, to, includeScrim = true) => {
+    glide: (gliding: AxisDrag, from: number, to: number, includeScrim = true) => {
       if (flight) retarget(to, SPRING_UI);
       else if (Math.abs(to - from) > REST_PX.restDelta) {
         fly(gliding, from, 0, to, SPRING_UI, undefined, includeScrim);

@@ -17,14 +17,7 @@ interface SidebarMutationResult<T> {
   changed: boolean;
 }
 
-export interface SidebarStore {
-  read(): Promise<SidebarState>;
-  mutate<T>(
-    fn: (state: SidebarState) => SidebarMutationResult<T> | Promise<SidebarMutationResult<T>>,
-  ): Promise<T>;
-  save(next: Pick<SidebarState, "rev">): Promise<SidebarSaveResult>;
-  subscribe(listener: (state: SidebarState) => void): Promise<() => void>;
-}
+export type SidebarStore = ReturnType<typeof createSidebarStore>;
 
 export function defaultStateFile(): string {
   return join(renStateDir(), "sidebar.json");
@@ -38,7 +31,7 @@ export function generateFolderId(existingIds: ReadonlySet<string>): string {
   return randomUUID().slice(0, MAX_FOLDER_ID_LEN);
 }
 
-export function createSidebarStore(file: string): SidebarStore {
+export function createSidebarStore(file: string) {
   const listeners = new Set<(state: SidebarState) => void>();
   const enqueue = createSerialQueue();
 
@@ -63,20 +56,22 @@ export function createSidebarStore(file: string): SidebarStore {
 
   return {
     read,
-    mutate: (fn) =>
+    mutate: <T>(
+      fn: (state: SidebarState) => SidebarMutationResult<T> | Promise<SidebarMutationResult<T>>,
+    ): Promise<T> =>
       enqueue(async () => {
         const state = await read();
         const { result, changed } = await fn(state);
         if (changed) await write(state, state.rev + 1);
         return result;
       }),
-    save: (next) =>
+    save: (next: Pick<SidebarState, "rev">): Promise<SidebarSaveResult> =>
       enqueue(async () => {
         const current = await read();
         if (next.rev !== current.rev) return { saved: false, state: current };
         return { saved: true, state: await write(next, current.rev + 1) };
       }),
-    subscribe: (listener) =>
+    subscribe: (listener: (state: SidebarState) => void) =>
       enqueue(async () => {
         listener(await read());
         listeners.add(listener);

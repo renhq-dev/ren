@@ -42,14 +42,6 @@ interface TabIndicatorOptions {
   onRest?: (() => void) | undefined;
 }
 
-interface TabIndicatorController {
-  place: (next: TabIndicatorRect | null, animate: boolean) => void;
-  resize: (next: TabIndicatorRect | null) => void;
-  stop: () => void;
-  isRunning: () => boolean;
-  current: () => TabIndicatorRect | null;
-}
-
 const STEPS: Partial<Record<string, ListMove>> = { ArrowLeft: "previous", ArrowRight: "next" };
 const RADIO_STEPS: Partial<Record<string, ListMove>> = {
   ...STEPS,
@@ -154,7 +146,7 @@ export function revealScrollLeft(
   return Math.min(max, Math.max(0, next));
 }
 
-export function createTabIndicator(options: TabIndicatorOptions): TabIndicatorController {
+export function createTabIndicator(options: TabIndicatorOptions) {
   const reduced = options.reducedMotion ?? prefersReducedMotion;
   let placed: TabIndicatorRect | null = null;
   let runningMotion = false;
@@ -211,7 +203,7 @@ export function createTabIndicator(options: TabIndicatorOptions): TabIndicatorCo
   };
 
   return {
-    place(next, animate) {
+    place(next: TabIndicatorRect | null, animate: boolean) {
       if (!next) {
         clear();
         return;
@@ -264,7 +256,7 @@ export function createTabIndicator(options: TabIndicatorOptions): TabIndicatorCo
       });
       setRunning(handle.isRunning());
     },
-    resize(next) {
+    resize(next: TabIndicatorRect | null) {
       if (!next) {
         clear();
         return;
@@ -284,7 +276,7 @@ export function createTabIndicator(options: TabIndicatorOptions): TabIndicatorCo
       setRunning(false);
     },
     isRunning: () => Boolean(motion.current()),
-    current: () => {
+    current: (): TabIndicatorRect | null => {
       if (!placed) return null;
       const [x = 0, width = 0] = live().value;
       return { x: roundPx(x), width: Math.max(0, roundPx(width)) };

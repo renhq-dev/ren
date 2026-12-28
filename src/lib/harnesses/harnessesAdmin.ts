@@ -2,6 +2,7 @@ import { safeHttpUrl } from "./acpHarnesses";
 import { compareHarnesses } from "./harnesses";
 import { formatHarnessLabel } from "./models";
 import type { AdminClient, RenDaemonClient } from "../daemon/daemon";
+import type { HostFact } from "../daemon/hostsAdmin";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 
@@ -15,17 +16,13 @@ type HarnessUpdateCheck = NonNullable<
   Awaited<ReturnType<AdminClient["checkProviderUpdates"]>>["updateCheck"]
 >;
 
-export interface Harness {
-  provider: string;
+export interface Harness extends Pick<
+  HarnessEntry,
+  "provider" | "status" | "authStatus" | "enabled" | "description" | "docsUrl" | "iconSvg"
+> {
   label: string;
-  status: HarnessEntry["status"];
-  authStatus?: HarnessEntry["authStatus"];
-  enabled: boolean;
   error: string | null;
   modelCount: number;
-  description?: string;
-  docsUrl?: string;
-  iconSvg?: string;
 }
 
 export interface HarnessDetail {
@@ -33,14 +30,7 @@ export interface HarnessDetail {
   updateCheck: HarnessUpdateCheck | null;
 }
 
-export interface Fact {
-  label: string;
-  value: string;
-  detail?: string;
-  tooltip?: string;
-  mono?: boolean;
-  danger?: boolean;
-}
+export type Fact = Omit<HostFact, "id">;
 
 type HarnessPlacement = "list" | "not_installed" | "unavailable";
 type HarnessTone = "muted" | "notable" | "danger";

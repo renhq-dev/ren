@@ -74,15 +74,18 @@ export function AutoHint(props: { id?: string; line: AutoLine }) {
   );
 }
 
-interface TitlesFormProps {
+export interface AutoModelFormProps {
   store: SystemStore;
-  titles: ThreadTitles;
-  draft: ThreadTitlesDraft;
   catalog: readonly HarnessCatalogEntry[];
   autoPick: AutoPick | null;
-  noFastModel: boolean;
-  busy: boolean;
   connected: boolean;
+  busy: boolean;
+}
+
+interface TitlesFormProps extends AutoModelFormProps {
+  titles: ThreadTitles;
+  draft: ThreadTitlesDraft;
+  noFastModel: boolean;
   onModels: (models: TitleModels) => void;
   onInstructions: (instructions: string) => void;
 }
@@ -229,15 +232,14 @@ function TitlesForm(props: TitlesFormProps) {
   );
 }
 
-interface ThreadTitlesSectionProps {
-  store: SystemStore;
-  catalog: readonly HarnessCatalogEntry[];
-  autoPick: AutoPick | null;
-  connected: boolean;
+export interface AutoModelSectionProps extends Omit<AutoModelFormProps, "busy"> {
   banner: () => JSX.Element;
   onBack: () => void;
-  onDiscardClose: () => void;
   onRegisterCloseGuard: RegisterCloseGuard;
+}
+
+interface ThreadTitlesSectionProps extends AutoModelSectionProps {
+  onDiscardClose: () => void;
 }
 
 export function ThreadTitlesSection(props: ThreadTitlesSectionProps) {

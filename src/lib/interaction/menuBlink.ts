@@ -1,17 +1,10 @@
-import { createSignal, getOwner, onCleanup, type Accessor } from "solid-js";
+import { createSignal, getOwner, onCleanup } from "solid-js";
 import { prefersReducedMotion } from "../platform/media";
 import { cancelHoverGlidesWithin } from "../motion/hoverGlide";
 
 export const MENU_SELECTION_BLINK_MS = 85;
 
-interface MenuSelectionBlink {
-  blinkingKey: Accessor<string | null>;
-  isBlinking: Accessor<boolean>;
-  clear: () => void;
-  trigger: (key: string, run: () => void, close: () => void, root?: Node | null) => boolean;
-}
-
-export function createMenuSelectionBlink(): MenuSelectionBlink {
+export function createMenuSelectionBlink() {
   const [blinkingKey, setBlinkingKey] = createSignal<string | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -27,7 +20,7 @@ export function createMenuSelectionBlink(): MenuSelectionBlink {
     blinkingKey,
     isBlinking: () => blinkingKey() !== null,
     clear,
-    trigger(key, run, close, root) {
+    trigger(key: string, run: () => void, close: () => void, root?: Node | null) {
       if (blinkingKey() !== null) return false;
       if (prefersReducedMotion()) {
         run();

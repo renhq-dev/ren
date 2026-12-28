@@ -93,64 +93,65 @@ interface LazySettingsComponent {
   preload: () => Promise<unknown>;
 }
 
-export interface AppSettingsPageDeps {
+interface SettingsPageInputs {
+  readonly isMobile: boolean;
+  readonly onEntryPageShown: () => void;
+  readonly onRequestDialogClose: () => void;
+}
+
+export interface AppSettingsInputs extends SettingsPageInputs {
   readonly primaryClient: RenDaemonClient | null;
   readonly primaryConnected: boolean;
   readonly primaryHarnessCatalog: readonly HarnessCatalogEntry[];
-  readonly isMobile: boolean;
   readonly hosts: HostsSettingsData;
   readonly appUpdates: AppUpdatesStore;
-  readonly entryPage: AppSettingsEntryPage | null;
-  readonly onEntryPageShown: () => void;
-  readonly onNavigateTab: (tab: SettingsView) => void;
   readonly onShowUpdateInSidebar: () => void;
-  readonly onWhatsNewViewed: () => void;
-  readonly onRegisterCloseGuard: RegisterCloseGuard;
-  readonly onRequestDialogClose: () => void;
 }
 
-export interface HostSettingsPageDeps {
+export interface AppSettingsPageDeps extends AppSettingsInputs {
+  readonly entryPage: AppSettingsEntryPage | null;
+  readonly onNavigateTab: (tab: SettingsView) => void;
+  readonly onWhatsNewViewed: () => void;
+  readonly onRegisterCloseGuard: RegisterCloseGuard;
+}
+
+export interface HostSettingsInputs extends SettingsPageInputs {
+  readonly projectDefaults: ProjectDefaults | null;
+  readonly harnessCatalog: readonly HarnessCatalogEntry[];
+  readonly alternateAccounts: readonly AlternateAccount[];
+  readonly usageReports: readonly UsageReportEntry[];
+  readonly profiles: ProfilesSettingsData;
+  readonly onAccountsChanged: () => void | Promise<void>;
+}
+
+export interface HostSettingsPageDeps extends HostSettingsInputs, Readonly<AdminSettingsProps> {
   readonly isActiveHost: boolean;
-  readonly client: RenDaemonClient | null;
-  readonly connected: boolean;
   readonly hostId: string | null;
   readonly isRemote: boolean;
   readonly remoteHostLabel: string | null;
-  readonly isMobile: boolean;
   readonly panelEl: () => HTMLElement | undefined;
-  readonly projectDefaults: ProjectDefaults | null;
-  readonly harnessCatalog: readonly HarnessCatalogEntry[];
   readonly instructionsCatalog: readonly HarnessCatalogEntry[] | undefined;
-  readonly alternateAccounts: readonly AlternateAccount[];
-  readonly usageReports: readonly UsageReportEntry[];
   readonly apiKeys: Record<ApiKeyHarness, ApiKeyStore> | undefined;
-  readonly profiles: ProfilesSettingsData;
   readonly schedulesData: SchedulesSettingsData;
   readonly keepSchedulesStore: (create: () => SchedulesStore) => SchedulesStore;
   readonly entryPage: HostSettingsEntryPage | null;
-  readonly onEntryPageShown: () => void;
   readonly onSignInAccount: ((input: SignInAccountRequest) => void) | undefined;
-  readonly onAccountsChanged: () => void | Promise<void>;
   readonly onNavigateTab: (tab: SettingsView | HostSettingsEntryPage) => void;
-  readonly onRegisterCloseGuard: RegisterCloseGuard;
-  readonly onRequestDialogClose: () => void;
 }
 
-export interface AppSettingsPageDescriptor<T extends AppSettingsPage = AppSettingsPage> {
+interface SettingsPageDescriptor<T, Scope, Deps extends object> {
   readonly id: T;
-  readonly scope: "app";
+  readonly scope: Scope;
   readonly icon: SettingsNavIcon;
   readonly component: LazySettingsComponent;
-  readonly render: Component<AppSettingsPageDeps>;
+  readonly render: Component<Deps>;
 }
 
-export interface HostSettingsPageDescriptor<T extends HostSettingsPage = HostSettingsPage> {
-  readonly id: T;
-  readonly scope: "host";
-  readonly icon: SettingsNavIcon;
-  readonly component: LazySettingsComponent;
-  readonly render: Component<HostSettingsPageDeps>;
-}
+export type AppSettingsPageDescriptor<T extends AppSettingsPage = AppSettingsPage> =
+  SettingsPageDescriptor<T, "app", AppSettingsPageDeps>;
+
+export type HostSettingsPageDescriptor<T extends HostSettingsPage = HostSettingsPage> =
+  SettingsPageDescriptor<T, "host", HostSettingsPageDeps>;
 
 export type SettingsPageRegistry = {
   readonly [K in AppSettingsPage]: AppSettingsPageDescriptor<K>;

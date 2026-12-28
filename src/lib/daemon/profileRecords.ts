@@ -1,22 +1,7 @@
 import type { AgentProfile } from "@ren/protocol/agent-profile";
 import { isRecord, asRecord } from "@ren/protocol/ren/records";
 
-export interface Profile {
-  id: string;
-  name: string;
-  provider: string;
-  model?: string;
-  modeId?: string;
-  thinkingOptionId?: string;
-  options?: Record<string, unknown>;
-  systemPrompt?: string;
-  notes?: string;
-  icon?: string;
-  color?: string;
-  extra?: Record<string, unknown>;
-}
-
-const KNOWN_KEYS = new Set([
+const PROFILE_KEYS = [
   "id",
   "name",
   "provider",
@@ -28,7 +13,13 @@ const KNOWN_KEYS = new Set([
   "notes",
   "icon",
   "color",
-]);
+] as const;
+const KNOWN_KEYS = new Set<string>(PROFILE_KEYS);
+
+type ProfileFields = Pick<AgentProfile, (typeof PROFILE_KEYS)[number]>;
+export type Profile = {
+  [K in keyof ProfileFields]: Exclude<ProfileFields[K], undefined>;
+} & { extra?: Record<string, unknown> };
 
 function trimOptional(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;

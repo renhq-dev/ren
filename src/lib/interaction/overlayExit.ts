@@ -66,12 +66,7 @@ interface OverlayMotionSync {
   onExitRest: () => void;
 }
 
-interface OverlayMotion {
-  sync: (options: OverlayMotionSync) => void;
-  stop: () => void;
-}
-
-export function createOverlayMotion(): OverlayMotion {
+export function createOverlayMotion() {
   const slot = createSpringSlot();
   let glidingEls: readonly (HTMLElement | undefined)[] = [];
   let lastTarget: number | null = null;
@@ -89,7 +84,7 @@ export function createOverlayMotion(): OverlayMotion {
 
   return {
     stop,
-    sync(options) {
+    sync(options: OverlayMotionSync) {
       if (!options.mounted || !options.panelEl || options.ready === false) {
         stop();
         return;

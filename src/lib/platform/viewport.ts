@@ -1,3 +1,4 @@
+import type { Rect } from "./geometry";
 import { createSignal } from "solid-js";
 import { createKeyboardFlight, readFlightEasing } from "./keyboardFlight";
 import { isCoarsePointer, prefersReducedMotion } from "./media";
@@ -19,13 +20,6 @@ interface VisualViewportState {
   keyboardOpen: boolean;
   fullKeyboardOpen: boolean;
   heightShrunk: boolean;
-}
-
-interface VisualViewportBounds {
-  top: number;
-  left: number;
-  width: number;
-  height: number;
 }
 
 const PINCH_ZOOM_THRESHOLD = 1.02;
@@ -169,10 +163,7 @@ function computeNativeKeyboardState(innerHeight: number, inset: number): VisualV
   });
 }
 
-function toVisualViewportBounds(
-  vv: VisualViewport | null,
-  state: VisualViewportState,
-): VisualViewportBounds {
+function toVisualViewportBounds(vv: VisualViewport | null, state: VisualViewportState): Rect {
   const height =
     state.height ??
     (vv && state.heightShrunk ? Math.max(MIN_VIEWPORT_HEIGHT_PX, Math.round(vv.height)) : null);
@@ -210,7 +201,7 @@ function readCurrentState(vv: VisualViewport | null): VisualViewportState {
   return activeStateReader ? activeStateReader() : readFallbackState(vv);
 }
 
-export function getVisualViewportBounds(): VisualViewportBounds {
+export function getVisualViewportBounds(): Rect {
   if (typeof window === "undefined") {
     return { top: 0, left: 0, width: 1024, height: 768 };
   }

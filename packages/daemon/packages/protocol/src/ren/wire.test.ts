@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  MutableDaemonConfigPatchSchema,
   MutableDaemonConfigSchema,
   parseServerInfoStatusPayload,
   SessionInboundMessageSchema,
@@ -40,4 +41,18 @@ it("ren config reads require main checkout updates", () => {
     MutableDaemonConfigSchema.parse({ mcp: { enabled: true }, ren: value }).ren;
   expect(() => read(withoutAutoUpdate)).toThrow(/mainCheckoutAutoUpdate/);
   expect(read(ren)).toEqual(ren);
+});
+
+it("ren patches allow partial features while enforcing title and prediction limits", () => {
+  const patch = (ren: object) => MutableDaemonConfigPatchSchema.parse({ ren }).ren;
+  const updates = {
+    threadTitles: { instructions: "x".repeat(4000) },
+    promptPredictions: { model: null },
+    visuals: {},
+  };
+  expect(patch(updates)).toEqual(updates);
+  expect(() => patch({ threadTitles: { instructions: "x".repeat(4001) } })).toThrow(/instructions/);
+  expect(() => patch({ promptPredictions: { model: "model" } })).toThrow(/model/);
+  expect(() => patch({ promptPredictions: { model: "p/" + "x".repeat(199) } })).toThrow(/model/);
+  expect(() => patch({ mainCheckoutAutoUpdate: { enabled: null } })).toThrow(/enabled/);
 });

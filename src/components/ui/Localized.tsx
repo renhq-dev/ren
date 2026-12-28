@@ -1,31 +1,19 @@
 import { createMemo, type JSX } from "solid-js";
-import type {
-  PlainMessageArgs,
-  PlainMessageKey,
-  RichMessageKey,
-  RichMessageSpec,
-} from "../../lib/i18n/generated/types.ts";
+import type { RichMessageKey, RichMessageSpec } from "../../lib/i18n/generated/types.ts";
 import {
   formatParamValue,
   parseRichMessage,
   type MessageParams,
   type RichNode,
   type Translator,
+  type UnionToIntersection,
 } from "../../lib/i18n/messages.ts";
 import { getNumberFormat } from "../../lib/i18n/format.ts";
 import { i18n } from "../../lib/i18n/runtime";
 
-export type ZeroParamKey = {
-  [K in PlainMessageKey]: [PlainMessageArgs[K]] extends [never] ? K : never;
-}[PlainMessageKey];
+export type { ZeroParamKey } from "../../lib/i18n/messages.ts";
 
 export type RichSlotRenderer = (children: JSX.Element) => JSX.Element;
-
-type UnionToIntersection<U> = (U extends unknown ? (arg: U) => void : never) extends (
-  arg: infer I,
-) => void
-  ? I
-  : never;
 
 type RichParamsProp<K extends RichMessageKey> = [RichMessageSpec[K]["params"]] extends [never]
   ? { readonly params?: undefined }

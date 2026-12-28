@@ -6,9 +6,8 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import FolderGit2 from "lucide-solid/icons/folder-git-2";
 import Plus from "lucide-solid/icons/plus";
 import type { ProjectsHost } from "../../lib/daemon/daemon";
-import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
-import { resolveModelBrand, type HarnessCatalogEntry } from "../../lib/harnesses/models";
-import type { Profile } from "../../lib/harnesses/profiles";
+import type { AccessorValues } from "../../lib/interaction/reactive";
+import { resolveModelBrand } from "../../lib/harnesses/models";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import { projectLocationKind } from "../../lib/locations/location";
@@ -23,7 +22,6 @@ import {
   createProjectEditorController,
   createProjectsViewController,
 } from "../../lib/settings/projectsSettingsController";
-import type { RegisterCloseGuard } from "../../lib/settings/settingsDirtyGuard";
 import { AccountTag } from "../ui/AccountTag";
 import { ArmedButton } from "../ui/ArmedButton";
 import { BaseButton } from "../ui/BaseButton";
@@ -46,29 +44,27 @@ import parts from "./SettingsParts.module.css";
 import { glideSettingsRows } from "./settingsGlide";
 import styles from "./ProjectsSettings.module.css";
 
-interface ProjectsSettingsProps extends AdminSettingsProps {
-  defaults: ProjectDefaults | null;
-  harnessCatalog: readonly HarnessCatalogEntry[];
-  profiles: readonly Profile[];
+type EditorOptions = Parameters<typeof createProjectEditorController>[0];
+
+interface ProjectInputs extends AccessorValues<
+  EditorOptions,
+  "defaults" | "harnessCatalog" | "profiles" | "alternateAccounts"
+> {
   onNewProfile: () => void;
-  alternateAccounts: readonly AlternateAccount[];
+}
+
+interface ProjectsSettingsProps extends AdminSettingsProps, ProjectInputs {
   allowBrowse?: boolean;
   isMobile: boolean;
   onRequestDialogClose: () => void;
 }
 
-interface ProjectEditorProps {
-  host: ProjectsHost;
-  defaults: ProjectDefaults | null;
-  harnessCatalog: readonly HarnessCatalogEntry[];
-  profiles: readonly Profile[];
-  onNewProfile: () => void;
-  alternateAccounts: readonly AlternateAccount[];
+interface ProjectEditorProps
+  extends
+    ProjectInputs,
+    Pick<AdminSettingsProps, "connected" | "onRegisterCloseGuard">,
+    Pick<EditorOptions, "host" | "onDone" | "onDiscardClose"> {
   row: ProjectRow;
-  connected: boolean;
-  onDone: () => void;
-  onDiscardClose: () => void;
-  onRegisterCloseGuard: RegisterCloseGuard;
 }
 
 function ProjectEditor(props: ProjectEditorProps) {

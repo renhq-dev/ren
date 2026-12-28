@@ -1,11 +1,7 @@
+import type { Rect } from "../platform/geometry";
 import { clamp } from "../math";
 
-export interface Box {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
+export type Box = Rect;
 
 export interface PlacementMetrics {
   anchor: Box;

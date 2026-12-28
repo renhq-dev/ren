@@ -26,15 +26,7 @@ interface PresenceValueState<T> extends Omit<PresenceState, "mounted"> {
   value: Accessor<T | null>;
 }
 
-interface PresenceController extends PresenceState {
-  setOpen: (isOpen: boolean, exitMs: number) => void;
-  pauseExit: () => void;
-  finishExit: () => void;
-  reset: (isOpen: boolean) => void;
-  dispose: () => void;
-}
-
-export function createPresenceController(initialOpen: boolean): PresenceController {
+export function createPresenceController(initialOpen: boolean) {
   const [phase, setPhase] = createSignal<PresencePhase>(initialOpen ? "instant" : "closed");
   let exitTimer: ReturnType<typeof setTimeout> | undefined;
   const stopExitTimer = () => {
@@ -51,7 +43,7 @@ export function createPresenceController(initialOpen: boolean): PresenceControll
     visible,
     exiting: () => phase() === "exiting",
     animated: () => phase() === "open",
-    setOpen(isOpen, exitMs) {
+    setOpen(isOpen: boolean, exitMs: number) {
       if (!isOpen && exitMs > 0 && untrack(phase) === "exiting") return;
       stopExitTimer();
       if (isOpen) {
@@ -70,12 +62,12 @@ export function createPresenceController(initialOpen: boolean): PresenceControll
       if (untrack(phase) !== "exiting") return;
       stopExitTimer();
     },
-    finishExit() {
+    finishExit(this: void) {
       if (untrack(phase) !== "exiting") return;
       stopExitTimer();
       setPhase("closed");
     },
-    reset(isOpen) {
+    reset(isOpen: boolean) {
       stopExitTimer();
       setPhase(isOpen ? "instant" : "closed");
     },

@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js";
-import type { HostAdd, HostSummary, HostUpdate } from "@ren/client";
+import type { HostSummary, HostUpdate } from "@ren/client";
 import { peerControlEnabled } from "@ren/protocol/ren/sidebar";
 import { createAction } from "../actionStatus";
 import { reportActionFailure } from "../actionFailure";
@@ -30,7 +30,7 @@ import { createArmConfirm } from "../interaction/confirm";
 import { createDelayedPending } from "../pending";
 import { createAnimationFrames, createInterval, createTimeouts } from "../platform/clock";
 import { getRemoteAccessStore } from "../platform/remoteAccessStore";
-import type { HostsSettingsData } from "./settingsData";
+import type { HostsEntryPage, HostsSettingsData } from "./settingsData";
 import type { RegisterCloseGuard } from "./settingsDirtyGuard";
 import { createSettingsDirtyForm, createSettingsDrilldown } from "./settingsListPage";
 import { bindHostResource, bindVanishedDetailFallback } from "./hostResource";
@@ -44,8 +44,7 @@ type HostsPage =
   | { kind: "diagnostics"; text: string }
   | { kind: "remote-access" };
 
-interface AddHostControllerOptions {
-  onAddHost: (input: HostAdd) => Promise<HostSummary>;
+interface AddHostControllerOptions extends Pick<HostsSettingsData, "onAddHost"> {
   onDone: (focusId?: RegistrationIdInput | null) => void;
   onDiscardClose: () => void;
   registerCloseGuard: RegisterCloseGuard;
@@ -123,12 +122,13 @@ export function createAddHostController(options: AddHostControllerOptions) {
   };
 }
 
-interface EditHostControllerOptions {
+interface EditHostControllerOptions extends Pick<
+  HostsSettingsData,
+  "onUpdateHost" | "onRemoveHost"
+> {
   host: () => HostSummary;
   hosts: () => ReturnType<typeof createHostsSettingsController>;
   connected: () => boolean;
-  onUpdateHost: (registrationId: RegistrationIdInput, patch: HostUpdate) => Promise<HostSummary>;
-  onRemoveHost: (registrationId: RegistrationIdInput) => Promise<void>;
   onDone: (removed?: boolean) => void;
   onDiscardClose: () => void;
   registerCloseGuard: RegisterCloseGuard;
@@ -329,7 +329,7 @@ interface HostsSettingsControllerOptions {
   data: () => HostsSettingsData;
   primaryClient: () => RenDaemonClient | null;
   connected: () => boolean;
-  entryPage: () => "remote-access" | null | undefined;
+  entryPage: () => HostsEntryPage | null | undefined;
   onEntryPageShown?: () => void;
 }
 

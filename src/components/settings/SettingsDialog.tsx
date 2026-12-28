@@ -11,20 +11,12 @@ import {
 import { Dynamic } from "solid-js/web";
 import { PRIMARY_HOST_VALUE } from "../../lib/daemon/hostOptions";
 import { t } from "../../lib/i18n/runtime";
-import type { ApiKeyHarness } from "@ren/protocol/ren/credentials";
-import type { ApiKeyStore } from "../../lib/usage/apiKeyStore";
-import type { AppUpdatesStore } from "../../lib/platform/appUpdates";
-import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import { preloadSoon } from "../../lib/idle";
-import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { bindHostResource } from "../../lib/settings/hostResource";
 import type { SchedulesStore } from "../../lib/settings/schedulesStore";
 import { bindSettingsDialogFocus } from "../../lib/settings/settingsDialogLifecycle";
-import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import type { SchedulesSettingsData } from "./schedules/SchedulesSettings";
-import type { HostsSettingsData } from "./HostsSettings";
-import type { ProfilesSettingsData } from "./ProfilesSettings";
 import { HostTag } from "../ui/HostTag";
 import { NoticeAction } from "../ui/States";
 import { Callout } from "../ui/Callout";
@@ -56,9 +48,13 @@ import {
   SETTINGS_PRELOADERS,
   type AdminSettingsProps,
   type AppSettingsEntryPage,
+  type AppSettingsInputs,
+  type AppSettingsPageDeps,
   type GeneralEntryPage,
   type HarnessesEntryPage,
   type HostSettingsEntryPage,
+  type HostSettingsInputs,
+  type HostSettingsPageDeps,
   type HostsEntryPage,
   type ProfilesEntryPage,
   type ProjectDefaults,
@@ -86,9 +82,8 @@ type ActiveSettingsPage =
   | { readonly scope: "app"; readonly page: AppSettingsPage }
   | { readonly scope: "host"; readonly page: HostSettingsPage; readonly hostKey: string };
 
-interface SettingsDialogProps extends AdminSettingsProps {
+interface SettingsDialogProps extends AdminSettingsProps, AppSettingsInputs, HostSettingsInputs {
   open: boolean;
-  isMobile: boolean;
   motion?: "none" | undefined;
   tab: SettingsView;
   onTabChange: (tab: SettingsView | SettingsEntryPage) => void;
@@ -100,26 +95,12 @@ interface SettingsDialogProps extends AdminSettingsProps {
     nextTab?: SettingsView | SettingsEntryPage | null,
     departing?: boolean,
   ) => boolean;
-  projectDefaults: ProjectDefaults | null;
-  harnessCatalog: readonly HarnessCatalogEntry[];
-  primaryHarnessCatalog: readonly HarnessCatalogEntry[];
-  alternateAccounts: readonly AlternateAccount[];
-  usageReports: readonly UsageReportEntry[];
-  apiKeys: Record<ApiKeyHarness, ApiKeyStore>;
-  onSignInAccount: (input: SignInAccountRequest) => void;
-  onAccountsChanged: () => void | Promise<void>;
+  apiKeys: NonNullable<HostSettingsPageDeps["apiKeys"]>;
+  onSignInAccount: NonNullable<HostSettingsPageDeps["onSignInAccount"]>;
   entryPage: SettingsEntryPage | null;
-  onEntryPageShown: () => void;
-  onRequestDialogClose: () => void;
   schedulesForHost: (hostKey: string) => SchedulesSettingsData;
-  profiles: ProfilesSettingsData;
-  hosts: HostsSettingsData;
   hostScope: SettingsHostScope | null;
-  primaryClient: RenDaemonClient | null;
-  primaryConnected: boolean;
-  appUpdates: AppUpdatesStore;
-  onShowUpdateInSidebar: () => void;
-  onWhatsNewViewed?: (() => void) | undefined;
+  onWhatsNewViewed?: AppSettingsPageDeps["onWhatsNewViewed"] | undefined;
   onClick?: (e: MouseEvent) => void;
 }
 

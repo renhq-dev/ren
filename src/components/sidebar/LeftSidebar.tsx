@@ -2,7 +2,7 @@ import { createMemo, createSignal, Show, untrack } from "solid-js";
 import Settings from "lucide-solid/icons/settings";
 import type { HarnessKeyView } from "@ren/protocol/ren/credentials";
 import { hostIdFromKey, type HostKeyInput } from "../../lib/daemon/hostRef";
-import type { createNewThreadStore } from "../../lib/threads/newThreadStore";
+import type { NewThreadStore } from "../../lib/threads/newThreadStore";
 import type { createDaemonStore } from "../../lib/daemon/daemon";
 import { chromeDragRegion } from "../../lib/platform/platform";
 import type { ThreadPeek } from "../../lib/threads/threadPeek";
@@ -51,7 +51,7 @@ interface LeftSidebarProps {
   >;
   sidebar: SidebarStore;
   newThread: Pick<
-    ReturnType<typeof createNewThreadStore>,
+    NewThreadStore,
     | "newThreadOpen"
     | "hasContent"
     | "creatingThreadIds"

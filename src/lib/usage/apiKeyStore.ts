@@ -1,4 +1,4 @@
-import { batch, createEffect, createSignal, untrack, type Accessor } from "solid-js";
+import { batch, createEffect, createSignal, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import {
   CREDENTIALS_PLUGIN_ID,
@@ -119,24 +119,7 @@ interface ApiKeyStoreHooks<T extends ApiKeyThread> {
   findUsageReport: (reports: readonly UsageReportEntry[]) => UsageReportEntry | null | undefined;
 }
 
-export interface ApiKeyStore {
-  view: Accessor<HarnessKeyView | null>;
-  loadError: Accessor<string | null>;
-  switching: Accessor<boolean>;
-  busy: Accessor<boolean>;
-  switchFailure: Accessor<ModeSwitchFailure | null>;
-  epoch?: Accessor<number>;
-  load: () => Promise<HarnessKeyView | null>;
-  saveKey: (apiKey: string) => Promise<void>;
-  removeKey: () => Promise<void>;
-  continuation: (threadId: string) => ContinuationState | null;
-  continueThread: (request: ContinueRequest) => Promise<void>;
-  dismissContinuation: (threadId: string) => void;
-  planModeSwitch: () => Promise<ModeSwitchPlan>;
-  switchMode: (target: HarnessKeyMode) => Promise<void>;
-  retrySwitch: () => Promise<void>;
-  dispose: () => void;
-}
+export type ApiKeyStore = ReturnType<typeof createApiKeyStore>;
 
 export function isAntigravityThread(
   thread: Pick<RenAgent, "provider"> | null | undefined,
@@ -298,7 +281,7 @@ function createApiKeyStore<T extends ApiKeyThread>(
   spec: HarnessKeySpec,
   options: ApiKeyStoreOptions<T>,
   hooks: ApiKeyStoreHooks<T>,
-): ApiKeyStore {
+) {
   const { isThread } = hooks;
   const now = options.now ?? Date.now;
   const [view, setView] = createSignal<HarnessKeyView | null>(null);
@@ -642,9 +625,9 @@ function createApiKeyStore<T extends ApiKeyThread>(
     load,
     saveKey: putKey,
     removeKey,
-    continuation: (threadId) => continuations().get(threadId) ?? null,
+    continuation: (threadId: string) => continuations().get(threadId) ?? null,
     continueThread,
-    dismissContinuation: (threadId) => {
+    dismissContinuation: (threadId: string) => {
       if (!continuing(threadId)) setContinuation(threadId, null);
     },
     planModeSwitch,
@@ -675,8 +658,9 @@ export function createClaudeKeyStore(options: ApiKeyStoreOptions): ApiKeyStore {
 
 type ModeSwitchStore = Pick<
   ApiKeyStore,
-  "planModeSwitch" | "switchMode" | "busy" | "switchFailure" | "retrySwitch" | "epoch"
->;
+  "planModeSwitch" | "switchMode" | "busy" | "switchFailure" | "retrySwitch"
+> &
+  Partial<Pick<ApiKeyStore, "epoch">>;
 
 export function createModeSwitch(store: ModeSwitchStore, options: { harnessLabel?: string } = {}) {
   const harnessLabel = options.harnessLabel ?? "Antigravity";

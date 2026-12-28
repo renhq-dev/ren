@@ -1,3 +1,4 @@
+import type { Rect } from "../platform/geometry";
 import {
   DRAG_HYSTERESIS_PX,
   invertRubberband,
@@ -14,15 +15,9 @@ import {
 } from "../motion/spring";
 import { classifyWheel, type PanState, type WheelInput, type WheelIntent } from "./zoom";
 
-export interface Rect extends Size {
-  left: number;
-  top: number;
-}
+export type { Rect };
 
-export interface Size {
-  width: number;
-  height: number;
-}
+export type Size = Pick<Rect, "width" | "height">;
 
 type SourceFit = "cover" | "contain";
 

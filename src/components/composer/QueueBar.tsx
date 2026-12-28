@@ -20,7 +20,7 @@ import {
   type QueueBarQueue,
 } from "../../lib/composer/queueBarController";
 import { keyQueueAttachments } from "../../lib/composer/threadQueue";
-import type { DaemonConnState, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
+import type { AccessorValues } from "../../lib/interaction/reactive";
 import { hostIdFromKey, isRemoteHostKey, PrimaryHostContext } from "../../lib/daemon/hostRef";
 import type { RegisteredAlternateAccount } from "../../lib/harnesses/accountRegistry";
 import {
@@ -64,12 +64,13 @@ const QueuedPrWake = lazy(() =>
   import("../timeline/PrWatchRows").then((m) => ({ default: m.QueuedPrWake })),
 );
 
-export interface QueueBarProps {
-  client: RoutedRenDaemonClient | null;
-  clientEpoch: number;
-  threadId: string | null;
+type QueueBarOptions = Parameters<typeof createQueueBarController>[0];
+
+export interface QueueBarProps extends AccessorValues<
+  QueueBarOptions,
+  "client" | "clientEpoch" | "threadId" | "connState"
+> {
   threads: readonly RenAgent[];
-  connState: DaemonConnState;
   locked?: boolean;
   queue: QueueBarQueue;
   harnessCatalog?: readonly HarnessCatalogEntry[];
@@ -85,12 +86,12 @@ function queueCue(item: RenAgentQueueItem): string {
   return item.held ? t("composer.queue.held") : t("composer.queue.afterTurn");
 }
 
-function QueuedThreadMessage(props: {
-  message: ThreadMessage;
-  client: RoutedRenDaemonClient | null;
-  threads: readonly RenAgent[];
-  catalog: readonly HarnessCatalogEntry[];
-}) {
+function QueuedThreadMessage(
+  props: Pick<QueueBarProps, "client" | "threads"> & {
+    message: ThreadMessage;
+    catalog: readonly HarnessCatalogEntry[];
+  },
+) {
   const sender = createMemo(() => {
     const id = props.message.senderId;
     return id ? props.threads.find((thread) => thread.id === id) : undefined;

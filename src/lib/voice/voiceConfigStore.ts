@@ -1,4 +1,4 @@
-import { batch, createRoot, createSignal, type Accessor } from "solid-js";
+import { batch, createRoot, createSignal } from "solid-js";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
 import { callEdgeRoute, type EdgeCallResult, type EdgeFetcher } from "../platform/edgeClient";
@@ -27,17 +27,7 @@ function parseVoiceTestResult(raw: unknown): VoiceTestResult | null {
     : { ok: false, error };
 }
 
-export interface VoiceConfigStore {
-  config: Accessor<VoiceConfigView>;
-  loaded: Accessor<boolean>;
-  loadError: Accessor<string | null>;
-  engineKnown: Accessor<boolean>;
-  geminiActive: Accessor<boolean>;
-  load: () => Promise<void>;
-  save: (update: VoiceConfigUpdate) => Promise<VoiceConfigView>;
-  test: (request: VoiceTestRequest) => Promise<VoiceTestResult>;
-  dispose: () => void;
-}
+export type VoiceConfigStore = ReturnType<typeof createVoiceConfigStore>;
 
 interface VoiceConfigStoreOptions {
   fetch?: EdgeFetcher;
@@ -57,7 +47,7 @@ function formatVoiceHttpError<T>(
   return response.errorMessage;
 }
 
-export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}): VoiceConfigStore {
+export function createVoiceConfigStore(options: VoiceConfigStoreOptions = {}) {
   const fetcher = options.fetch;
   const [config, setConfig] = createSignal<VoiceConfigView>(DEFAULT_VOICE_CONFIG_VIEW);
   const [engineKnown, setEngineKnown] = createSignal(false);

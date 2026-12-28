@@ -1,4 +1,4 @@
-import { parseWakeMessageId } from "@ren/protocol/ren/pr-watch";
+import { parseWakeMessageId, type WatchView, type WatchedStatus } from "@ren/protocol/ren/pr-watch";
 import type { PlainMessageKey } from "../i18n/generated/types.ts";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
@@ -46,15 +46,15 @@ export function isPrWakeMessage(item: { type: string; messageId?: string }): boo
   return item.type === "user_message" && parseWakeMessageId(item.messageId) !== null;
 }
 
-export interface PrWatchStepState {
-  status: "active" | "ended";
-  endReason: string | null;
-  endDetail: string | null;
-  prs: readonly string[];
+interface WatchRules extends Pick<WatchView, "workflow"> {
   wakeOn: readonly string[];
-  workflow: string | null;
-  ignore: readonly string[];
-  afterMerge: readonly string[] | null;
+  ignore: Readonly<WatchView["ignore"]>;
+  afterMerge: Readonly<WatchedStatus["afterMerge"]>;
+}
+
+export interface PrWatchStepState extends WatchRules, Pick<WatchView, "status" | "endDetail"> {
+  endReason: string | null;
+  prs: Readonly<WatchView["prs"]>;
 }
 
 export type PrWatchLookup = (watchId: string) => PrWatchStepState | null;
@@ -73,13 +73,6 @@ const WAKE_WORD_KEYS: readonly [kind: string, keys: readonly ZeroArgKey[]][] = [
   ["ready_to_merge", ["rightSidebar.prWatch.wakeWord.readyToMerge"]],
   ["conflicts", ["rightSidebar.prWatch.wakeWord.conflicts"]],
 ];
-
-interface WatchRules {
-  wakeOn: readonly string[];
-  workflow: string | null;
-  ignore: readonly string[];
-  afterMerge: readonly string[] | null;
-}
 
 export function watchSummary(rules: WatchRules, translator: Translator = i18n()): string[] {
   const words = WAKE_WORD_KEYS.filter(([kind]) => rules.wakeOn.includes(kind)).flatMap(([, keys]) =>
@@ -152,16 +145,14 @@ export function watchEndedLabel(
   return translator.t("rightSidebar.prWatch.ended.plain", { reason: word });
 }
 
-export interface PrWatchCall {
-  watchId: string | null;
-  afterMerge: string[] | null;
+export interface PrWatchCall
+  extends
+    Pick<WatchView, "prs" | "workflow" | "ignore" | "endDetail">,
+    Pick<WatchedStatus, "afterMerge"> {
+  watchId: WatchView["id"] | null;
   status: string | null;
   endReason: string | null;
-  endDetail: string | null;
-  prs: string[];
   wakeOn: string[];
-  workflow: string | null;
-  ignore: string[];
 }
 
 function strings(value: unknown): string[] | null {

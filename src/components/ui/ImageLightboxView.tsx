@@ -24,6 +24,7 @@ import { Keyed } from "../../lib/keyed";
 import { createImageFile, type ImageFileFailure } from "../../lib/media/imageFile";
 import { withLightboxImageParam } from "../../lib/media/imageLoad";
 import { fileReadHostId, previewHostAttr, toLocalFileRef } from "../../lib/media/filePreview";
+import type { AccessorValues } from "../../lib/interaction/reactive";
 import { createLightboxController } from "../../lib/media/lightboxController";
 import {
   isLightboxVideo,
@@ -37,13 +38,15 @@ import { CopyPathButton, FileActionsMenu } from "./FileActions";
 import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "./States";
 import styles from "./ImageLightbox.module.css";
 
-export interface ImageLightboxProps {
-  image: LightboxImage | null;
-  items?: readonly LightboxImage[] | undefined;
-  index?: number | undefined;
+type LightboxInput = Parameters<typeof createLightboxController>[0];
+
+export interface ImageLightboxProps
+  extends
+    AccessorValues<LightboxInput, "image">,
+    Partial<AccessorValues<LightboxInput, "items" | "index">>,
+    Pick<LightboxInput, "onClose"> {
   readFile?: RenDaemonClient["readFile"] | null | undefined;
-  onIndexChange?: ((index: number) => void) | undefined;
-  onClose: () => void;
+  onIndexChange?: LightboxInput["onIndexChange"];
 }
 
 const FAILURE_COPY: Record<

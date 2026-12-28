@@ -4,7 +4,12 @@ import { PARENT_AGENT_ID_LABEL } from "@ren/protocol/agent-labels";
 import { createArmConfirm } from "../interaction/confirm";
 import { isRemoteHostKey, parseHostKey, toHostKey } from "../daemon/hostRef";
 import { formatLocationLabel, type NewThreadCatalog } from "../locations/locationCatalog";
-import type { DaemonConnState, ForkContextAttachment, RewindMode } from "../daemon/daemon";
+import type {
+  DaemonConnState,
+  ForkBoundary,
+  ForkContextAttachment,
+  RewindMode,
+} from "../daemon/daemon";
 import { isForkTranscript, type QueueAttachment } from "../composer/queue";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import type { TimelineCursor, TimelineItem } from "../timeline/timeline";
@@ -25,9 +30,7 @@ export interface ThreadActionHandlers {
   registerPowerMenu: (threadId: string) => () => void;
 }
 
-export type { ForkContextAttachment, RewindMode };
-
-export type ForkBoundary = { boundaryMessageId: string } | { boundaryCursor: TimelineCursor };
+export type { ForkBoundary, ForkContextAttachment, RewindMode };
 
 export type ForkContextOptions = (ForkBoundary & { portable?: boolean }) | { portable?: boolean };
 

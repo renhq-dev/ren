@@ -87,12 +87,6 @@ interface BackdropEnvironment {
   queueMicrotask: (fn: () => void) => void;
 }
 
-interface DialogBackdropCoordinator {
-  register: (options: DialogBackdropEntryOptions) => DialogBackdropEntry;
-  getElement: () => HTMLDivElement | null;
-  getPhase: () => BackdropPhase;
-}
-
 const DEFAULT_ENV: BackdropEnvironment = {
   getDocument: () => document,
   hasPopover,
@@ -120,9 +114,7 @@ function resolveBackdropExitMs(
   return state.exitMs ?? defaultExitMs;
 }
 
-export function createDialogBackdropCoordinator(
-  overrides: Partial<BackdropEnvironment> = {},
-): DialogBackdropCoordinator {
+export function createDialogBackdropCoordinator(overrides: Partial<BackdropEnvironment> = {}) {
   const env: BackdropEnvironment = { ...DEFAULT_ENV, ...overrides };
   const activeStack: InternalEntry[] = [];
   const backdropMotion = createSpringSlot();
@@ -677,7 +669,7 @@ export function createDialogBackdropCoordinator(
   };
 
   return {
-    register(options) {
+    register(options: DialogBackdropEntryOptions): DialogBackdropEntry {
       const [role, setRole] = createSignal<DialogBackdropRole>("base");
       const entry: InternalEntry = {
         options,

@@ -369,13 +369,9 @@ export function animateSpring(options: WaapiSpringOptions): WaapiSpringHandle {
   return handle;
 }
 
-interface SpringSlot {
-  play(options: WaapiSpringOptions): WaapiSpringHandle;
-  current(): WaapiSpringHandle | null;
-  stop(): SpringState | null;
-}
+type SpringSlot = ReturnType<typeof createSpringSlot>;
 
-export function createSpringSlot(): SpringSlot {
+export function createSpringSlot() {
   let running: WaapiSpringHandle | null = null;
 
   const stop = () => {
@@ -385,7 +381,7 @@ export function createSpringSlot(): SpringSlot {
   };
 
   return {
-    play(options) {
+    play(options: WaapiSpringOptions) {
       stop();
       const next = animateSpring({
         ...options,

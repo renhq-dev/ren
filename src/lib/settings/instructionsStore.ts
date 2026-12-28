@@ -16,32 +16,19 @@ export interface InstructionsTargetRequest extends InstructionsTarget {
   edit: boolean;
 }
 
-export interface InstructionsStore {
-  file: () => InstructionsFile | null;
-  status: () => InstructionsStatus;
-  error: () => string | null;
-  threadPrompt: () => string | null;
-  threadPromptError: () => string | null;
-  reload: () => Promise<void>;
-  save: (change: InstructionsChange) => Promise<InstructionsFile>;
-  applied: (threadId: string) => AppliedOpen | null | undefined;
-  loadApplied: (threadId: string) => Promise<void>;
-  open: (
-    target: InstructionsTargetRequest,
-    opener?: HTMLElement | null,
-    byKeyboard?: boolean,
-  ) => void;
-}
+type OpenInstructions = (
+  target: InstructionsTargetRequest,
+  opener?: HTMLElement | null,
+  byKeyboard?: boolean,
+) => void;
+
+export type InstructionsStore = ReturnType<typeof createInstructionsStore>;
 
 export function createInstructionsStore(options: {
   api: InstructionsApi;
   hostConfig?: Accessor<HostConfigStore | null>;
-  open?: (
-    target: InstructionsTargetRequest,
-    opener?: HTMLElement | null,
-    byKeyboard?: boolean,
-  ) => void;
-}): InstructionsStore {
+  open?: OpenInstructions;
+}) {
   const { api } = options;
   const hostConfig = options.hostConfig ?? primaryHostConfigStore;
   const [file, setFile] = createSignal<InstructionsFile | null>(null);
@@ -96,6 +83,9 @@ export function createInstructionsStore(options: {
     setApplied((prev) => new Map(prev).set(threadId, open));
   };
 
+  const open: OpenInstructions = (target, opener, byKeyboard) =>
+    options.open?.(target, opener, byKeyboard);
+
   return {
     file,
     status,
@@ -104,9 +94,9 @@ export function createInstructionsStore(options: {
     threadPromptError,
     reload,
     save,
-    applied: (threadId) => applied().get(threadId),
+    applied: (threadId: string) => applied().get(threadId),
     loadApplied,
-    open: (target, opener, byKeyboard) => options.open?.(target, opener, byKeyboard),
+    open,
   };
 }
 

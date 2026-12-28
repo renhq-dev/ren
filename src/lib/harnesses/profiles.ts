@@ -11,13 +11,13 @@ import { hasOptions, type Profile } from "../daemon/profileRecords";
 
 export type { Profile };
 
-interface ProfileSelectionState {
-  provider: string | null;
-  modelId: string | null;
-  thinkingOptionId: string | null;
-  permissionId: string | null;
-  options?: Record<string, unknown> | null | undefined;
-  systemPrompt?: string | null | undefined;
+interface ProfileSelectionState extends Pick<
+  ResolvedProfileApplication,
+  "modelId" | "thinkingOptionId" | "permissionId"
+> {
+  provider: ResolvedProfileApplication["provider"] | null;
+  options?: ResolvedProfileApplication["options"] | undefined;
+  systemPrompt?: ResolvedProfileApplication["systemPrompt"] | undefined;
   checkSystemPrompt?: boolean | undefined;
   preferredId?: string | null | undefined;
 }

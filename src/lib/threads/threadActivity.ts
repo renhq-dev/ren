@@ -33,14 +33,7 @@ export interface ThreadRelations {
   runningHarnessSubagents: Accessor<HarnessSubagentInfo[]>;
 }
 
-export interface ThreadActivityStore extends ThreadRelations {
-  bgItems: Accessor<RenAgentBackgroundWorkItem[]>;
-  bgKnown: Accessor<boolean>;
-  stoppingIds: Accessor<Record<string, boolean>>;
-  stopWork: (threadId: HostKeyInput, item: RenAgentBackgroundWorkItem) => Promise<void>;
-  stopError: Accessor<string | null>;
-  clearStopError: () => void;
-}
+export type ThreadActivityStore = ReturnType<typeof createThreadActivityStore>;
 
 interface ThreadRelationsOptions {
   threadId: Accessor<HostKeyInput | null>;
@@ -93,12 +86,13 @@ export function createThreadActivityStore(
     client: Accessor<RoutedRenDaemonClient | null>;
     clientEpoch: Accessor<number>;
   },
-): ThreadActivityStore {
+) {
   const bgWorkCache = createByteLru<RenAgentBackgroundWorkItem[]>({ maxEntries: 128 });
   const [bgItems, setBgItems] = createSignal<RenAgentBackgroundWorkItem[]>([]);
   const [bgKnownId, setBgKnownId] = createSignal<string | null>(null);
   const [stoppingIds, setStoppingIds] = createSignal<Record<string, boolean>>({});
-  const [stopError, setStopError] = createSignal<string | null>(null);
+  const [stopError, setStopError]: [Accessor<string | null>, (error: string | null) => void] =
+    createSignal<string | null>(null);
 
   createEffect(() => {
     const client = options.client();
