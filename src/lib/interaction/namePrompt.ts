@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, type JSX } from "solid-js";
 
 export interface NameRequest {
   title: string;
@@ -6,6 +6,8 @@ export interface NameRequest {
   placeholder: string;
   maxLength: number;
   initialValue: string;
+  allowEmpty?: boolean;
+  hint?: () => JSX.Element;
   submitLabel: string;
   errorFallback: string;
   normalize: (value: string) => string | null;

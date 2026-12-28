@@ -254,7 +254,11 @@ export function createHostPool(options: HostPoolOptions = {}) {
   const baseRetryDelayMs = options.retryDelayMs ?? 2000;
   const [loaded, setLoaded] = createSignal(false);
   const [primaryHost, setPrimaryHost] = createSignal<HostDirectory["self"] | null>(null, {
-    equals: (a, b) => a?.serverId === b?.serverId && a?.label === b?.label,
+    equals: (a, b) =>
+      a?.serverId === b?.serverId &&
+      a?.label === b?.label &&
+      a?.hostname === b?.hostname &&
+      a?.customLabel === b?.customLabel,
   });
   const [hosts, setHosts] = createSignal<HostSummary[]>([]);
   const [peerEpoch, setPeerEpoch] = createSignal(0);
@@ -516,6 +520,12 @@ export function createHostPool(options: HostPoolOptions = {}) {
     return updated;
   };
 
+  const setPrimaryHostLabel = async (label: string | null) => {
+    const origin = activeOrigin;
+    if (!origin) throw new Error(i18n().t("errors.common.notConnected"));
+    await origin.api.hosts.setLabel(label);
+  };
+
   const removeHost = async (registrationId: RegistrationIdInput): Promise<void> => {
     const origin = activeOrigin;
     if (!origin) throw new Error(i18n().t("errors.common.notConnected"));
@@ -604,6 +614,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
     hostInfoFor,
     addHost,
     updateHost,
+    setPrimaryHostLabel,
     removeHost,
     refreshHosts,
     attach,

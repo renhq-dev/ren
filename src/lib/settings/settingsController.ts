@@ -221,6 +221,7 @@ export function createSettingsController(options: SettingsControllerOptions) {
     },
     onAddHost: daemon.hostPool.addHost,
     onUpdateHost: daemon.hostPool.updateHost,
+    onSetPrimaryHostLabel: daemon.hostPool.setPrimaryHostLabel,
     onRemoveHost: async (registrationId) => {
       const id = daemon.hostPool.hosts().find((h) => h.registrationId === registrationId)?.serverId;
       await daemon.hostPool.removeHost(registrationId);

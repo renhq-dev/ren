@@ -159,6 +159,32 @@ function makeFakePeer() {
 const flush = () => new Promise((r) => setTimeout(r, 10));
 
 describe("createHostPool", () => {
+  it("propagates primary label changes to host tags and picker options", () => {
+    createRoot((dispose) => {
+      const pool = createHostPool();
+      const { origin, hostsSub } = makeFakeOrigin();
+      pool.attach(origin);
+      const hostname = "Mac Studio";
+      const self = { serverId: "srv_mac", hostname, label: hostname, customLabel: null };
+      const hosts = [makeHost({ status: "disabled", enabled: false })];
+      hostsSub.emitSnapshot({ self, hosts });
+      const options = createMemo(() => poolHostOptions(pool, null, true));
+      const label = createMemo(() => pool.hostLabelFor(null));
+      expect(pool.primaryHost()?.customLabel).toBeNull();
+      for (const customLabel of ["Desk", hostname, null]) {
+        const next = { ...self, label: customLabel ?? hostname, customLabel };
+        hostsSub.emitUpdate({
+          type: "hosts.changed",
+          payload: { directory: { self: next, hosts } },
+        });
+        expect(pool.primaryHost()).toEqual(next);
+        expect(untrack(label)).toBe(next.label);
+        expect(untrack(options)?.[0]?.label).toBe(next.label);
+      }
+      dispose();
+    });
+  });
+
   it("admits a synchronous first snapshot with its routed daemon and detaches with its owner", async () => {
     const { origin, hostsSub } = makeFakeOrigin();
     const peer = makeFakePeer();

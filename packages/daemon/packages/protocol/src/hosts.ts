@@ -32,8 +32,14 @@ export const HostSummarySchema = z.object({
   permissions: z.array(DaemonPermissionSchema).optional(),
   connectedAt: z.string().nullable().optional(),
 });
+export const HostLabelSchema = z.string().trim().max(64).nullable();
 export const HostDirectorySchema = z.object({
-  self: z.object({ serverId: z.string(), label: z.string() }),
+  self: z.object({
+    serverId: z.string(),
+    label: z.string(),
+    hostname: z.string().optional(),
+    customLabel: HostLabelSchema.optional(),
+  }),
   hosts: z.array(HostSummarySchema),
 });
 export type HostAdd = z.infer<typeof HostAddSchema>;
@@ -56,6 +62,11 @@ export const HostsUpdateRequestSchema = z.object({
   requestId: z.string(),
   registrationId: z.string(),
   patch: HostUpdateSchema,
+});
+export const HostsSetLabelRequestSchema = z.object({
+  type: z.literal("hosts.set_label.request"),
+  requestId: z.string(),
+  label: HostLabelSchema,
 });
 export const HostsRemoveRequestSchema = z.object({
   type: z.literal("hosts.remove.request"),
@@ -98,6 +109,10 @@ export const HostsAddResponseSchema = z.object({
 export const HostsUpdateResponseSchema = z.object({
   type: z.literal("hosts.update.response"),
   payload: z.object({ requestId: z.string(), host: HostSummarySchema }),
+});
+export const HostsSetLabelResponseSchema = z.object({
+  type: z.literal("hosts.set_label.response"),
+  payload: z.object({ requestId: z.string() }),
 });
 export const HostsRemoveResponseSchema = z.object({
   type: z.literal("hosts.remove.response"),

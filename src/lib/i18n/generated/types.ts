@@ -1296,6 +1296,8 @@ export interface PlainMessageArgs {
   "settings.hosts.remoteEmpty": never;
   "settings.hosts.remoteOffline": never;
   "settings.hosts.removeFailed": never;
+  "settings.hosts.rename": never;
+  "settings.hosts.renamePrimary": never;
   "settings.hosts.restartServiceTooltip": never;
   "settings.hosts.restartTooltip": never;
   "settings.hosts.section.remote": never;
@@ -2651,6 +2653,10 @@ export interface RichMessageSpec {
     readonly slots: "cmd" | "settings";
   };
   "settings.harnesses.createProfilePrompt": { readonly params: never; readonly slots: "action" };
+  "settings.hosts.renameHint": {
+    readonly params: { readonly hostname: string };
+    readonly slots: "host";
+  };
   "settings.instructions.useSkillPrompt": { readonly params: never; readonly slots: "action" };
   "settings.profiles.useInstructionsPrompt": { readonly params: never; readonly slots: "action" };
   "settings.skills.useInstructionsPrompt": { readonly params: never; readonly slots: "action" };

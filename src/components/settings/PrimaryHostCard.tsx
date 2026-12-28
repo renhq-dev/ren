@@ -1,10 +1,12 @@
 import { createMemo, Show } from "solid-js";
 import ChevronRight from "lucide-solid/icons/chevron-right";
+import Pencil from "lucide-solid/icons/pencil";
 import MonitorSmartphone from "lucide-solid/icons/monitor-smartphone";
 import type { HostDirectory } from "@ren/client";
 import type { createAction } from "../../lib/actionStatus";
 import { primaryHostLabel } from "../../lib/daemon/hostOptions";
-import { t } from "../../lib/i18n/runtime";
+import { i18n, t } from "../../lib/i18n/runtime";
+import { requestName } from "../../lib/interaction/namePrompt";
 import { createServerMode } from "../../lib/daemon/reachability";
 import { formatBuildTooltip, isIosShell } from "../../lib/platform/appUpdateState";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
@@ -17,6 +19,7 @@ import type { SystemStore } from "../../lib/settings/systemStore";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { HostGlyph } from "../ui/HostGlyph";
+import { Localized } from "../ui/Localized";
 import list from "../ui/SettingsList.module.css";
 import { DelayedSpinner } from "../ui/States";
 import { HostSystemActions } from "./HostSystemActions";
@@ -91,6 +94,7 @@ function summarizeRemoteAccess(status: RemoteAccessStatus | null): RemoteAccessR
 
 interface PrimaryHostCardProps {
   host: HostDirectory["self"] | null;
+  onSetLabel: (label: string | null) => Promise<void>;
   sidebarSummary: string | null;
   useLocalSidebar: ReturnType<typeof createAction> | null;
   store: SystemStore | null;
@@ -105,8 +109,59 @@ interface PrimaryHostCardProps {
 export function PrimaryHostCard(props: PrimaryHostCardProps) {
   const serverMode = createServerMode(() => props.connected);
   const summary = () => props.store?.summary() ?? null;
-  const hostLabel = createMemo(() => props.host?.label || summary()?.hostname || null);
+  const hostname = createMemo(() => props.host?.hostname || summary()?.hostname);
+  const hostLabel = createMemo(() => props.host?.label || hostname() || primaryHostLabel());
   const daemon = createMemo(() => describeDaemon(summary()));
+  const metadata = createMemo(() => {
+    const name = hostname();
+    const details = daemon()?.text ?? props.host?.serverId;
+    return name && props.host?.customLabel && name !== hostLabel() && details
+      ? i18n().format.list([name, details], { type: "unit", style: "short" })
+      : details;
+  });
+  const customLabel = createMemo(() => props.host?.customLabel);
+  const setLabel = createMemo(() => props.onSetLabel);
+  const rename = (trigger: HTMLButtonElement) => {
+    const name = hostname();
+    requestName({
+      get title() {
+        return t("settings.hosts.renamePrimary");
+      },
+      get inputLabel() {
+        return t("settings.hosts.fields.label");
+      },
+      get placeholder() {
+        return name || t("settings.hosts.fields.labelPlaceholder");
+      },
+      maxLength: 64,
+      initialValue: customLabel() ?? "",
+      allowEmpty: true,
+      ...(name && {
+        hint: () => (
+          <Localized
+            id="settings.hosts.renameHint"
+            params={{ hostname: name }}
+            slots={{
+              host: (text) => (
+                <span class={parts.mono} translate="no">
+                  {text}
+                </span>
+              ),
+            }}
+          />
+        ),
+      }),
+      get submitLabel() {
+        return t("common.actions.save");
+      },
+      get errorFallback() {
+        return t("settings.hosts.updateFailed");
+      },
+      normalize: (value) => value.trim(),
+      returnFocus: () => trigger,
+      onSubmit: (value) => setLabel()(value || null),
+    });
+  };
   const remoteAccess = createMemo(() => summarizeRemoteAccess(props.remoteAccessStatus ?? null));
   const isLoading = () =>
     props.connected &&
@@ -142,7 +197,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
         <div class={list.body}>
           <span class={styles.line}>
             <span class={list.title} translate="no">
-              {hostLabel() || primaryHostLabel()}
+              {hostLabel()}
             </span>
             <span
               class={`${styles.version} ${parts.mono}`}
@@ -150,6 +205,18 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
               data-tooltip={buildTooltip()}
               translate="no"
             >{`v${__REN_VERSION__}`}</span>
+            <Button
+              icon
+              variant="ghost"
+              size="xs"
+              class={styles.rename}
+              data-tooltip={t("settings.hosts.rename")}
+              aria-label={t("settings.hosts.renamePrimary")}
+              disabled={!props.connected || customLabel() === undefined}
+              onClick={(event) => rename(event.currentTarget)}
+            >
+              <Pencil size={14} strokeWidth={1.85} aria-hidden="true" />
+            </Button>
           </span>
           <Show
             when={!isLoading()}
@@ -168,7 +235,7 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
               )}
             </span>
           </Show>
-          <Show when={daemon()?.text ?? props.host?.serverId}>
+          <Show when={metadata()}>
             {(text) => (
               <span
                 class={`${list.subtitle} ${styles.daemon} ${parts.mono}`}

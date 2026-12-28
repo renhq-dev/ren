@@ -687,6 +687,22 @@
   "settings.hosts.remoteEmpty": "No remote hosts yet",
   "settings.hosts.remoteOffline": "Reconnect to the primary host to manage remote hosts",
   "settings.hosts.removeFailed": "Couldn't remove the host.",
+  "settings.hosts.rename": "Rename host",
+  "settings.hosts.renameHint": {
+    "rich": true,
+    "message": "Leave blank to use <host>{hostname}</host>.",
+    "description": "How to reset the primary host display label",
+    "slots": {
+      "host": "Untranslated monospace hostname"
+    },
+    "placeholders": {
+      "hostname": {
+        "type": "string",
+        "description": "OS hostname of the primary host"
+      }
+    }
+  },
+  "settings.hosts.renamePrimary": "Rename primary host",
   "settings.hosts.restartServiceTooltip": "Restarts ren and its background service",
   "settings.hosts.restartTooltip": "Restarts ren",
   "settings.hosts.section.remote": "Remote hosts",

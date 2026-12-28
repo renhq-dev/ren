@@ -6,6 +6,12 @@
   padding-block: var(--space-3);
 }
 
+.rename {
+  align-self: center;
+  margin-inline-start: auto;
+  margin-block: calc(-1 * var(--space-1));
+}
+
 .glyph {
   width: 18px;
   display: inline-flex;

@@ -78,13 +78,25 @@ const INITIAL_PEERS: HostSummary[] = [
 
 export function HostsSpecimen() {
   const { phone } = specimenSettings;
+  const [customLabel, setCustomLabel] = createSignal<string | null>(null);
   const [peers, setPeers] = createSignal<HostSummary[]>(INITIAL_PEERS);
   const trail = createDialogTrail();
   const current = () => trail.steps().at(-1);
 
   const hostsData: HostsSettingsData = {
     loaded: true,
-    primaryHost: { serverId: "srv_mac_studio_01", label: "Mac Studio" },
+    get primaryHost() {
+      const hostname = "Mac Studio";
+      return {
+        serverId: "srv_mac_studio_01",
+        hostname,
+        label: customLabel() ?? hostname,
+        customLabel: customLabel(),
+      };
+    },
+    onSetPrimaryHostLabel: async (label) => {
+      setCustomLabel(label);
+    },
     get hosts() {
       return peers();
     },

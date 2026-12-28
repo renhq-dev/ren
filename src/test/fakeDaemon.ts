@@ -117,6 +117,7 @@ export function fakeHostPool(overrides: Partial<HostPool> = {}): HostPool {
     },
     addHost: offline,
     updateHost: offline,
+    setPrimaryHostLabel: offline,
     removeHost: offline,
     refreshHosts: async () => {},
     attach: () => {},

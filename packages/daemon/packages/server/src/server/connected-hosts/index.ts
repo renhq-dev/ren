@@ -28,6 +28,7 @@ import {
   type HelloClientPlatform,
   type WSHelloMessage,
 } from "@ren/protocol/messages";
+import { loadHostLabel, saveHostLabel } from "../ren/host-label.js";
 import { registerReverseHost } from "../ren/reverse-hosts/caller.js";
 import type { createSidebarDelegation } from "../ren/sidebar/delegation.js";
 import { webSocketProxyAgent } from "../network/index.js";
@@ -82,6 +83,7 @@ export interface ConnectedHostsOptions {
 export class ConnectedHosts {
   private readonly budget = new HostTransportBudget();
   private rows: Saved[] = [];
+  private customLabel: string | null = null;
   private readonly live = new Map<string, Live>();
   private readonly routes = new Set<Route>();
   private readonly listeners = new Set<() => void>();
@@ -103,6 +105,7 @@ export class ConnectedHosts {
     void this.ready.catch(() => {});
   }
   private async load(): Promise<void> {
+    this.customLabel = await loadHostLabel(this.home);
     try {
       this.rows = z
         .array(SavedSchema)
@@ -133,9 +136,20 @@ export class ConnectedHosts {
   async list(): Promise<HostDirectory> {
     await this.ready;
     return {
-      self: { serverId: this.self.serverId, label: this.self.label },
+      self: {
+        serverId: this.self.serverId,
+        label: this.customLabel ?? this.self.label,
+        hostname: this.self.label,
+        customLabel: this.customLabel,
+      },
       hosts: this.rows.map((row) => this.summary(row)),
     };
+  }
+  setLabel(label: string | null): Promise<void> {
+    return this.mutate(async () => {
+      this.customLabel = await saveHostLabel(this.home, label);
+      this.changed();
+    });
   }
   observe(changed: () => void): () => void {
     this.listeners.add(changed);

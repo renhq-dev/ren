@@ -1547,6 +1547,9 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.remoteOffline":
     "Vuelve a conectar con el host principal para gestionar hosts remotos",
   "settings.hosts.removeFailed": "No se pudo quitar el host.",
+  "settings.hosts.rename": "Renombrar host",
+  "settings.hosts.renameHint": "Deja el campo en blanco para usar <host>{hostname}</host>.",
+  "settings.hosts.renamePrimary": "Renombrar host principal",
   "settings.hosts.restartServiceTooltip": "Reinicia ren y su servicio en segundo plano",
   "settings.hosts.restartTooltip": "Reinicia ren",
   "settings.hosts.section.remote": "Hosts remotos",

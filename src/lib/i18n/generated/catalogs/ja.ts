@@ -1450,6 +1450,9 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.remoteOffline":
     "リモートホストを管理するにはプライマリホストに再接続してください",
   "settings.hosts.removeFailed": "ホストを取り除けませんでした。",
+  "settings.hosts.rename": "ホスト名を変更",
+  "settings.hosts.renameHint": "空欄にすると <host>{hostname}</host> が使われます。",
+  "settings.hosts.renamePrimary": "プライマリホスト名を変更",
   "settings.hosts.restartServiceTooltip": "ren とバックグラウンドサービスを再起動します",
   "settings.hosts.restartTooltip": "ren を再起動します",
   "settings.hosts.section.remote": "リモートホスト",

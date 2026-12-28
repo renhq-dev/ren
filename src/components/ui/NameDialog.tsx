@@ -5,6 +5,7 @@ import {
   createUniqueId,
   onCleanup,
   onMount,
+  Show,
   untrack,
 } from "solid-js";
 import { errorText } from "../../lib/errorText";
@@ -35,8 +36,16 @@ interface NameFormProps {
 function NameForm(props: NameFormProps) {
   const frames = createAnimationFrames();
   const errorId = createUniqueId();
+  const hintId = createUniqueId();
   const initialValue = untrack(() => props.request.initialValue);
   const [value, setValue] = createSignal(initialValue);
+  const normalized = createMemo(() => props.request.normalize(value()));
+  const dirty = createMemo(() =>
+    props.request.allowEmpty ? normalized() !== initialValue.trim() : value() !== initialValue,
+  );
+  const canSubmit = createMemo(() =>
+    props.request.allowEmpty ? dirty() && normalized() !== null : Boolean(normalized()),
+  );
   const saving = () => props.saving;
   const slow = createDelayedPending(saving);
   const [submitError, setSubmitError] = createSignal<{ err: unknown } | null>(null);
@@ -55,7 +64,7 @@ function NameForm(props: NameFormProps) {
       setDiscard(false);
       return true;
     }
-    if (value() === initialValue) return false;
+    if (!dirty()) return false;
     setDiscard(true);
     return true;
   };
@@ -78,8 +87,8 @@ function NameForm(props: NameFormProps) {
 
   const submit = async () => {
     setDiscard(false);
-    const next = props.request.normalize(value());
-    if (!next || saving()) return;
+    const next = normalized();
+    if (saving() || !canSubmit() || next === null) return;
     if (next === initialValue) {
       props.onDone();
       return;
@@ -129,7 +138,10 @@ function NameForm(props: NameFormProps) {
           maxLength={props.request.maxLength}
           placeholder={props.request.placeholder}
           aria-label={props.request.inputLabel}
-          aria-describedby={error() ? errorId : undefined}
+          aria-describedby={
+            [props.request.hint && hintId, error() && errorId].filter(Boolean).join(" ") ||
+            undefined
+          }
           disabled={saving()}
           value={value()}
           onInput={(e) => {
@@ -138,6 +150,13 @@ function NameForm(props: NameFormProps) {
             if (submitError()) setSubmitError(null);
           }}
         />
+        <Show when={props.request.hint} keyed>
+          {(hint) => (
+            <p id={hintId} class={form.hint}>
+              {hint()}
+            </p>
+          )}
+        </Show>
         <ErrorBanner messageId={errorId} message={error()} onDismiss={() => setSubmitError(null)} />
       </div>
       <DialogFooter
@@ -157,7 +176,7 @@ function NameForm(props: NameFormProps) {
           type="submit"
           variant="primary"
           size="sm"
-          disabled={saving() || !props.request.normalize(value())}
+          disabled={saving() || !canSubmit()}
           pending={slow()}
           aria-busy={saving() || undefined}
         >

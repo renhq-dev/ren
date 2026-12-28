@@ -14,6 +14,7 @@ export interface RenHostActions {
   observe(): OwnedSubscription<HostDirectory>;
   add(input: HostAdd): Promise<HostSummary>;
   update(registrationId: string, patch: HostUpdate): Promise<HostSummary>;
+  setLabel(label: string | null): Promise<void>;
   remove(registrationId: string): Promise<void>;
   client(serverId: string): Promise<RenApi>;
 }
@@ -258,6 +259,10 @@ export function createHostActions(
     update: (id, patch) => {
       assertActive();
       return origin.updateHost(id, patch);
+    },
+    setLabel: (label) => {
+      assertActive();
+      return origin.setHostLabel(label);
     },
     remove: (id) => {
       assertActive();

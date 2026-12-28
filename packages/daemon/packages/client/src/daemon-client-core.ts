@@ -1895,6 +1895,13 @@ export class DaemonClientCore {
       })
     ).host;
   }
+  async setHostLabel(label: string | null): Promise<void> {
+    this.requireConnectedHosts();
+    await this.sendCorrelatedSessionRequest({
+      message: { type: "hosts.set_label.request", label },
+      responseType: "hosts.set_label.response",
+    });
+  }
   async removeHost(registrationId: string): Promise<void> {
     this.requireConnectedHosts();
     await this.sendCorrelatedSessionRequest({

@@ -9,6 +9,9 @@ import { loadServerMode } from "../../lib/daemon/reachability";
 import type { BundleManifest } from "../../lib/platform/bundleManifest";
 import type { NativeShell } from "../../lib/platform/platform";
 import { getSystemStore } from "../../lib/settings/systemStore";
+import { clearNameRequest, nameRequest } from "../../lib/interaction/namePrompt";
+import { MODAL_EXIT_MS } from "../../lib/motion/presence";
+import { NameDialogHost } from "../ui/NameDialog";
 import HostsSettings, { type HostsSettingsData } from "./HostsSettings";
 import { mountSettings, type MountedSettings } from "./settingsTrail.fixtures";
 
@@ -46,6 +49,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async () => new Response("{}", { status: 404 }));
 });
 afterEach(() => {
+  clearNameRequest();
   view?.close();
   view = null;
   vi.useRealTimers();
@@ -138,9 +142,22 @@ function mountHosts(
       locationsAuthoritative: extra.locationsReady ?? (() => true),
     });
   const pool = fakeHostPool({ connectedChannels: () => (peer ? [peer] : []) });
+  const [customLabel, setCustomLabel] = createSignal<string | null | undefined>(null);
+  const setPrimaryHostLabel = vi.fn(async (label: string | null) => {
+    setCustomLabel(label);
+  });
   const data: HostsSettingsData = {
     loaded: extra.loaded ?? true,
-    primaryHost: { serverId: "srv_mac", label: "Mac Studio" },
+    get primaryHost() {
+      const hostname = "Mac Studio";
+      return {
+        serverId: "srv_mac",
+        hostname,
+        label: customLabel() ?? hostname,
+        customLabel: customLabel(),
+      };
+    },
+    onSetPrimaryHostLabel: setPrimaryHostLabel,
     get hosts() {
       return hosts();
     },
@@ -150,25 +167,80 @@ function mountHosts(
     peerSnapshot: (host) => pool.peerSnapshot(host, connected()),
   };
   view = mountSettings((onReg) => (
-    <HostsSettings
-      data={data}
-      primaryClient={extra.primary ?? null}
-      current={BUNDLE_MANIFEST}
-      shell={extra.shell ?? null}
-      connected={connected()}
-      isMobile={false}
-      onRegisterCloseGuard={onReg}
-      onRequestDialogClose={() => {}}
-    />
+    <>
+      <NameDialogHost sheet={false} />
+      <HostsSettings
+        data={data}
+        primaryClient={extra.primary ?? null}
+        current={BUNDLE_MANIFEST}
+        shell={extra.shell ?? null}
+        connected={connected()}
+        isMobile={false}
+        onRegisterCloseGuard={onReg}
+        onRequestDialogClose={() => {}}
+      />
+    </>
   ));
   container = view.container;
-  return { addHost, updateHost, removeHost, setConnected, setHosts, view };
+  return {
+    addHost,
+    updateHost,
+    removeHost,
+    setConnected,
+    setHosts,
+    setPrimaryHostLabel,
+    setCustomLabel,
+    view,
+  };
 }
 
 const button = (name: string) =>
   [...container.querySelectorAll("button")].find((el) => el.textContent?.trim() === name);
 
 describe("HostsSettings contract", () => {
+  it("renames and resets the primary host, keeping the OS hostname visible and targeting the opener", async () => {
+    vi.useFakeTimers();
+    const { setPrimaryHostLabel, setConnected, setCustomLabel } = mountHosts();
+    const card = container.querySelector("[data-self-host]")!;
+    const trigger = card.querySelector<HTMLButtonElement>(
+      'button[aria-label="Rename primary host"]',
+    )!;
+    const input = () => document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+    const submit = async (value: string) => {
+      input().value = value;
+      input().dispatchEvent(new InputEvent("input", { bubbles: true }));
+      input().form!.requestSubmit();
+      await vi.advanceTimersByTimeAsync(MODAL_EXIT_MS + 50);
+      expect(input()).toBeNull();
+    };
+    setConnected(false);
+    expect(isDisabled(trigger)).toBe(true);
+    setConnected(true);
+    setCustomLabel(undefined);
+    expect(isDisabled(trigger)).toBe(true);
+    trigger.click();
+    expect(input()).toBeNull();
+    setCustomLabel(null);
+    trigger.click();
+    await vi.advanceTimersByTimeAsync(32);
+    expect(nameRequest()?.returnFocus?.()).toBe(trigger);
+    expect(input().value).toBe("");
+    expect(input().placeholder).toBe("Mac Studio");
+    expect(input().maxLength).toBe(64);
+    expect(input().form!.querySelector<HTMLButtonElement>('[type="submit"]')?.disabled).toBe(true);
+    await submit("  Desk  ");
+    expect(setPrimaryHostLabel).toHaveBeenCalledWith("Desk");
+    expect(card.textContent).toContain("Desk");
+    expect(card.textContent).toContain("Mac Studio");
+    trigger.click();
+    await vi.advanceTimersByTimeAsync(32);
+    expect(input().value).toBe("Desk");
+    await submit(" ");
+    expect(setPrimaryHostLabel).toHaveBeenLastCalledWith(null);
+    expect(card.textContent).not.toContain("Desk");
+    expect(card.textContent?.match(/Mac Studio/g)).toHaveLength(1);
+  });
+
   it("lists self/peer hosts with statuses and toggles enabled state", async () => {
     const { updateHost } = mountHosts();
     await settle();

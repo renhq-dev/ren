@@ -1513,6 +1513,9 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.remoteOffline":
     "Verbinde dich erneut mit dem primären Host, um entfernte Hosts zu verwalten",
   "settings.hosts.removeFailed": "Host konnte nicht entfernt werden.",
+  "settings.hosts.rename": "Host umbenennen",
+  "settings.hosts.renameHint": "Leer lassen, um <host>{hostname}</host> zu verwenden.",
+  "settings.hosts.renamePrimary": "Primären Host umbenennen",
   "settings.hosts.restartServiceTooltip": "Startet ren und seinen Hintergrunddienst neu",
   "settings.hosts.restartTooltip": "Startet ren neu",
   "settings.hosts.section.remote": "Entfernte Hosts",

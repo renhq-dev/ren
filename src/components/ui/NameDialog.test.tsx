@@ -61,6 +61,70 @@ const type = (value: string) => {
 };
 
 describe("NameDialog", () => {
+  it("rejects a blank rename unless the caller opts in", async () => {
+    const submit = vi.fn();
+    await open("Work", submit);
+    type("  ");
+    expect(button("Save")?.disabled).toBe(true);
+    document.querySelector<HTMLFormElement>('[role="dialog"] form')!.requestSubmit();
+    expect(submit).not.toHaveBeenCalled();
+    expect(dialog()).not.toBeNull();
+  });
+
+  it("guards a cleared label during discard, save, and retry", async () => {
+    const pending = Promise.withResolvers<void>();
+    const submit = vi.fn().mockReturnValueOnce(pending.promise);
+    requestName({
+      title: "Rename",
+      inputLabel: "Label",
+      placeholder: "Studio",
+      maxLength: 64,
+      initialValue: "Desk",
+      allowEmpty: true,
+      hint: () => "Studio",
+      submitLabel: "Save",
+      errorFallback: "Failed",
+      normalize: (value) => value.trim(),
+      onSubmit: submit,
+    });
+    await settle();
+    const input = document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+    const form = input.form!;
+    const hint = input.getAttribute("aria-describedby")!;
+    expect(document.getElementById(hint)?.textContent).toBe("Studio");
+    type(" Desk ");
+    expect(button("Save")?.disabled).toBe(true);
+    type(" ");
+    expect(button("Save")?.disabled).toBe(false);
+    button("Cancel")!.click();
+    await settle();
+    expect(strip()).toBe(true);
+    escape();
+    await settle();
+    expect(strip()).toBe(false);
+    form.requestSubmit();
+    escape();
+    form.requestSubmit();
+    expect(submit).toHaveBeenCalledExactlyOnceWith("");
+    expect(input.disabled).toBe(true);
+    expect(button("Save")?.getAttribute("aria-busy")).toBe("true");
+    pending.reject(new Error("Offline"));
+    await settle();
+    expect(input.getAttribute("aria-invalid")).toBeNull();
+    const ids = input.getAttribute("aria-describedby")!.split(" ");
+    expect(ids).toContain(hint);
+    expect(
+      ids.some((id) =>
+        document.querySelector('[role="alert"]')?.contains(document.getElementById(id)),
+      ),
+    ).toBe(true);
+    expect(button("Save")?.disabled).toBe(false);
+    form.requestSubmit();
+    await vi.advanceTimersByTimeAsync(MODAL_EXIT_MS);
+    expect(submit).toHaveBeenCalledTimes(2);
+    expect(dialog()).toBeNull();
+  });
+
   it("closes on Escape when nothing was typed", async () => {
     await open("Work");
     escape();

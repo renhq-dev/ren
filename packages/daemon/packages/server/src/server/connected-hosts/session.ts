@@ -25,7 +25,7 @@ export class ConnectedHostSession {
   constructor(
     private readonly hosts: Pick<
       ConnectedHosts,
-      "list" | "observe" | "add" | "update" | "remove" | "openRoute"
+      "list" | "observe" | "add" | "update" | "setLabel" | "remove" | "openRoute"
     >,
     private readonly delivery: SessionDelivery,
     private readonly actor: HostActor,
@@ -118,6 +118,10 @@ export class ConnectedHostSession {
             host: await this.hosts.update(message.registrationId, message.patch, actor),
           },
         });
+        return;
+      case "hosts.set_label.request":
+        await this.hosts.setLabel(message.label);
+        this.emit({ type: "hosts.set_label.response", payload: { requestId: message.requestId } });
         return;
       case "hosts.remove.request":
         await this.hosts.remove(message.registrationId, actor);

@@ -27,6 +27,7 @@ test.each(["text", "binary"] as const)(
         observe: unexpected,
         add: unexpected,
         update: unexpected,
+        setLabel: unexpected,
         remove: unexpected,
         openRoute: async (input) => {
           receive = input.frame;

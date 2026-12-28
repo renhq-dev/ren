@@ -40,6 +40,7 @@ export interface SettingsHostScope {
 export interface HostsSettingsData {
   loaded: boolean;
   primaryHost: HostDirectory["self"] | null;
+  onSetPrimaryHostLabel: (label: string | null) => Promise<void>;
   hosts: readonly HostSummary[];
   onAddHost: (input: HostAdd) => Promise<HostSummary>;
   onUpdateHost: (registrationId: RegistrationIdInput, patch: HostUpdate) => Promise<HostSummary>;

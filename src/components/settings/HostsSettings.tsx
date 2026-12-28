@@ -438,6 +438,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
                 <SectionHeader as="h3">{primaryHostLabel()}</SectionHeader>
                 <PrimaryHostCard
                   host={props.data.primaryHost}
+                  onSetLabel={props.data.onSetPrimaryHostLabel}
                   sidebarSummary={ctrl.sidebarSummary()}
                   useLocalSidebar={ctrl.localSidebarAction()}
                   store={ctrl.primaryStore()}
