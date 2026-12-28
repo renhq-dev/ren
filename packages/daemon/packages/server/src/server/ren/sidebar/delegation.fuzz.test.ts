@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   REN_PLUGIN_RPC_SCHEMAS,
@@ -6,7 +7,9 @@ import {
   SidebarRequestSchema,
 } from "@ren/protocol/ren/plugin-rpc-schemas";
 import { MAX_FOLDER_NAME_LEN } from "@ren/protocol/ren/sidebar";
-import { expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
+import { DaemonClient } from "../../test-utils/daemon-client.js";
+import * as files from "../json-file.js";
 import { seededPick, tempDir } from "../test-utils/testkit.js";
 import { createSidebarDelegation } from "./delegation.js";
 import { applyMutation, sidebarView } from "./operations.js";
@@ -36,6 +39,7 @@ it("keeps local writes separate through repeated delegation, lost replies and re
       async push(input) {
         const { requestId, operation } = SidebarRequestSchema.parse(input);
         peer.reply({ requestId: previous, result: { error: "late" } }, controller);
+        peer.reply({ requestId, result: { error: "wrong socket" } }, pick([stale, {}]));
         previous = requestId;
         if (interrupt) {
           controller.abort();
@@ -104,5 +108,117 @@ it("agrees on controller IDs and rejects incomplete requests and replies", () =>
     const operation = pick([{}, { kind: "organize" }, { kind: "folder", action: "move" }]);
     expect(SidebarRequestSchema.safeParse({ requestId, operation }).success).toBe(false);
     expect(SidebarReplySchema.safeParse({ requestId, result: operation }).success).toBe(false);
+  }
+});
+
+it("restores the last durable controller across cancelled attachments and restarts", async () => {
+  const dir = await tempDir();
+  const file = join(dir, "sidebar-outbox.json");
+  const store = createSidebarStore(join(dir, "sidebar.json"));
+  const restart = () => createSidebarDelegation(store, dir, vi.fn());
+  const pick = seededPick(0x51dd);
+  const write = files.writeJsonAtomic;
+  const spy = vi.spyOn(files, "writeJsonAtomic");
+  onTestFinished(() => spy.mockRestore());
+  const peer = restart();
+  let previous: string | null = null;
+  for (let i = 0; i < 24; i++) {
+    const id = `controller-${i}`;
+    const controller = new AbortController();
+    const timing = pick(["before", "queued", "writing", "attached"]);
+    if (timing === "before") controller.abort();
+    if (timing === "writing") {
+      spy.mockImplementationOnce(async (...args) => {
+        await write(...args);
+        controller.abort();
+      });
+    }
+    const pending = peer.attach(id, { caller: {}, signal: controller.signal, push: vi.fn() });
+    if (timing === "queued") controller.abort();
+    const release = await pending;
+    expect(Boolean(release)).toBe(timing === "attached");
+    if (timing === "attached") {
+      controller.abort();
+      previous = id;
+    }
+    if (previous && pick([true, false])) {
+      await peer.releaseController(previous);
+      previous = null;
+    }
+    const binding = await readFile(file, "utf8").catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+      return undefined;
+    });
+    expect(binding === undefined ? undefined : JSON.parse(binding)).toEqual(
+      previous ? { controllerId: previous } : undefined,
+    );
+    for (const instance of [peer, restart()]) {
+      expect(await instance.getDelegationStatus()).toMatchObject({
+        inboundControllerId: previous,
+        inboundConnected: false,
+      });
+    }
+  }
+});
+
+it("releases replaced connections exactly once despite stale disconnects and events", async () => {
+  const dir = await tempDir();
+  const peer = createSidebarDelegation(createSidebarStore(join(dir, "sidebar.json")), dir, vi.fn());
+  const pick = seededPick(0x51de);
+  const client = new DaemonClient({ url: "ws://localhost" });
+  onTestFinished(() => client.close());
+  const observe = vi.spyOn(client, "observePluginRpc");
+  const links = [];
+  for (let i = 0; i < 18; i++) {
+    const peerId = pick(["a", "b"]);
+    const subscriptionId = String(i);
+    const release = vi.fn(async () => undefined);
+    const subscribe = vi.fn<ReturnType<DaemonClient["observePluginRpc"]>["subscribe"]>(() =>
+      vi.fn(),
+    );
+    observe.mockReturnValueOnce({
+      subscriptionId,
+      ready: Promise.resolve({ requestId: subscriptionId, subscriptionId }),
+      release,
+      subscribe,
+    });
+    const disconnect = peer.connect("primary", peerId, client);
+    await peer.getDelegationStatus();
+    const observer = subscribe.mock.calls[0]?.[0];
+    if (!observer) throw new Error("Missing observer");
+    const attach = () =>
+      observer.update({ type: "plugin.rpc.event", payload: { subscriptionId, event: "attached" } });
+    links.push({ peerId, disconnect, release, attach });
+    const active = new Map(links.map((link) => [link.peerId, link]));
+    const stale = links.filter((link) => active.get(link.peerId) !== link);
+    if (stale.length) {
+      const old = pick(stale);
+      old.attach();
+      old.disconnect();
+    }
+    attach();
+    expect((await peer.getDelegationStatus()).controlledPeers.sort()).toEqual(
+      [...active.keys()].sort(),
+    );
+    for (const old of stale) expect(old.release).toHaveBeenCalledOnce();
+  }
+  for (const link of links) {
+    link.disconnect();
+    expect(link.release).toHaveBeenCalledOnce();
+  }
+  expect((await peer.getDelegationStatus()).controlledPeers).toEqual([]);
+});
+
+it("rejects multiply qualified threads in both directions", () => {
+  const pick = seededPick(0x51df);
+  const requestId = "00000000-0000-4000-8000-000000000001";
+  for (let i = 0; i < 32; i++) {
+    const threadId = Array.from({ length: pick([3, 4, 8]) }, () => pick(["a", "b", "thread"])).join(
+      ":",
+    );
+    const operation = { kind: "organize", threadId, pinned: true };
+    const result = { threadId, folder: null, pinned: true, unread: false, detached: false, rev: 1 };
+    expect(SidebarRequestSchema.safeParse({ requestId, operation }).success).toBe(false);
+    expect(SidebarReplySchema.safeParse({ requestId, result }).success).toBe(false);
   }
 });

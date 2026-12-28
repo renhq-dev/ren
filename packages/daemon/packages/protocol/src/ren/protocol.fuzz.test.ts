@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ZodType } from "zod";
+import * as hosts from "../hosts.js";
 import {
   MAX_INSTRUCTIONS,
   applyInstructionsChange,
@@ -36,6 +37,10 @@ import {
   PrStateSchema,
   PrStatusSchema,
   REN_PLUGIN_RPC_SCHEMAS,
+  SidebarControllerSchema,
+  SidebarMutationSchema,
+  SidebarReplySchema,
+  SidebarRequestSchema,
   SidebarSaveInputSchema,
   SidebarSaveResultSchema,
   SidebarStateSchema,
@@ -48,7 +53,16 @@ import {
 } from "./plugin-rpc-schemas.js";
 import { parseComponents, serializeNodes, tokenizeCss } from "./visual-css-syntax.js";
 import { isInteractiveSvgAnimation, isSafeSmilTimingList } from "./visual-policy.js";
-import { AgentPromptsRequestSchema, AgentPromptsResponseSchema } from "./wire.js";
+import {
+  AgentNotificationSchema,
+  AgentPromptsRequestSchema,
+  AgentPromptsResponseSchema,
+  AgentSubscriptionTargetSchema,
+  AgentWaitingPeerSchema,
+  ReverseHostRouteSchema,
+  renRequests,
+  renResponses,
+} from "./wire.js";
 import { parseWakeMessageId, prWatchWorkId, wakeMessageId } from "./pr-watch.js";
 import {
   DEFAULT_SIDEBAR_STATE,
@@ -1153,3 +1167,110 @@ it("distinguishes SVG clock and syncbase lists from interactive starts and ends"
     );
   }
 });
+
+it.each(SCHEMA_SEEDS)(
+  "checks multi-host wire fields and nested sidebar records, seed %i",
+  (seed) => {
+    const rng = createRng(seed);
+    const requestId = "00000000-0000-4000-8000-000000000001";
+    const routeId = "00000000-0000-4000-8000-000000000002";
+    const serverId = `peer-${rng.int(100)}`;
+    const peer = { serverId, agentId: "child", title: rng.pick(["title", null]) };
+    const metadata = { name: rng.pick(["remote", "界".repeat(4096)]) };
+    const input = { connection: "localhost", metadata };
+    const host = {
+      serverId,
+      label: serverId,
+      registrationId: "id",
+      metadata,
+      enabled: true,
+      source: { id: "reverse", key: serverId },
+      targetDescription: "peer",
+      status: rng.pick(["online", "offline"]),
+      lastOnlineAt: null,
+      nextRetryAt: null,
+      error: null,
+    };
+    const directory = { self: { serverId: "local", label: "local" }, hosts: [host] };
+    const fields = {
+      ...host,
+      ...peer,
+      routeId,
+      requestId,
+      version: null,
+      permissions: ["daemon.read"],
+      binary: false,
+      data: randomAdversarialString(rng),
+      code: "host_offline",
+      path: "/work",
+      exists: true,
+      isDirectory: true,
+      isGit: false,
+      branch: null,
+      repoRoot: null,
+      projectId: "project",
+      defaultBaseBranch: "main",
+      accepted: true,
+      page: null,
+      input,
+      patch: input,
+      host,
+      directory,
+      subscriptionId: "sub",
+      message: "closed",
+      scopeId: "scope",
+      channelId: "channel",
+      sequence: 1 + rng.int(100),
+    };
+    let nested: unknown = randomHostileValue(rng);
+    for (let i = 0; i < 64; i++) nested = { child: nested };
+    const extra = { [rng.pick(FORBIDDEN_KEYS)]: nested };
+    function check(name: string, schema: ZodType<object>, valid: object) {
+      const parsed = schema.parse({ ...valid, ...extra });
+      assertRecursivePrototypesClean(parsed, "multi-host", seed, name);
+      expect(schema.parse(parsed), name).toEqual(parsed);
+      const target =
+        "payload" in parsed && typeof parsed.payload === "object" && parsed.payload
+          ? parsed.payload
+          : parsed;
+      const key = rng.pick(Object.keys(target));
+      const invalid = { ...target, [key]: [nested] };
+      const message = target === parsed ? invalid : { ...parsed, payload: invalid };
+      expect(schema.safeParse(message).success, `${name}.${key}`).toBe(false);
+    }
+    for (const schema of [...renRequests, ...renResponses, ...Object.values(hosts)]) {
+      if (!("shape" in schema) || !("type" in schema.shape)) continue;
+      const type = schema.shape.type.value;
+      check(type, schema, { ...fields, type, payload: fields });
+    }
+    check("add", hosts.HostAddSchema, input);
+    check("update", hosts.HostUpdateSchema, input);
+    check("summary", hosts.HostSummarySchema, host);
+    expect(hosts.HostMetadataSchema.parse(metadata)).toEqual(metadata);
+    check("route", ReverseHostRouteSchema, { routeId });
+    check("peer", AgentWaitingPeerSchema, peer);
+    check("subscription", AgentSubscriptionTargetSchema, peer);
+    check("notification", AgentNotificationSchema, {
+      event: "finished",
+      sender: { id: peer.agentId, serverId },
+      body: fields.data,
+    });
+    check("directory", hosts.HostDirectorySchema, directory);
+    expect(hosts.HostMetadataSchema.safeParse({ name: "x".repeat(4097) }).success).toBe(false);
+    const operation = { kind: "organize", threadId: `${serverId}:child`, pinned: rng.bool() };
+    check("controller", SidebarControllerSchema, { controllerId: serverId });
+    check("mutation", SidebarMutationSchema, operation);
+    check("request", SidebarRequestSchema, { requestId, operation: { ...operation, ...extra } });
+    check("reply", SidebarReplySchema, { requestId, result: { error: "offline", ...extra } });
+    for (const value of [nested, ...FORBIDDEN_KEYS, "x".repeat(8193)]) {
+      expect(SidebarControllerSchema.safeParse({ controllerId: value }).success).toBe(false);
+      const invalid = { ...operation, threadId: value };
+      expect(SidebarMutationSchema.safeParse(invalid).success).toBe(false);
+      expect(SidebarRequestSchema.safeParse({ requestId, operation: invalid }).success).toBe(false);
+    }
+    expect(
+      SidebarReplySchema.safeParse({ requestId, result: { error: "x".repeat(8193) } }).success,
+    ).toBe(false);
+    assertObjectPrototypeUnpolluted();
+  },
+);
