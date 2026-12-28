@@ -70,6 +70,10 @@ interface MountedInlineImage {
   dispose: () => void;
 }
 
+function* descendants<T extends HTMLElement>(blocks: Element[], selector: string) {
+  for (const block of blocks) yield* block.querySelectorAll<T>(selector);
+}
+
 function createMarkdownImages(
   root: HTMLElement,
   hostId: () => string | null | undefined,
@@ -83,7 +87,7 @@ function createMarkdownImages(
     mounted.clear();
   });
 
-  return () => {
+  return (changed: Element[]) => {
     const detachedBySig = new Map<string, MountedInlineImage[]>();
     for (const entry of mounted) {
       if (root.contains(entry.host)) continue;
@@ -92,11 +96,8 @@ function createMarkdownImages(
       else detachedBySig.set(entry.sig, [entry]);
     }
 
-    const rawImgs = Array.from(root.querySelectorAll<HTMLImageElement>("img")).filter(
-      (img) => !img.closest("[data-md-image-host]"),
-    );
-
-    for (const img of rawImgs) {
+    for (const img of descendants<HTMLImageElement>(changed, "img")) {
+      if (img.closest("[data-md-image-host]")) continue;
       const srcAttr = img.getAttribute("src") ?? "";
       const remotePath = img.dataset.remoteImagePath || null;
       const blocked = img.dataset.imageBlocked === "true";
@@ -184,25 +185,26 @@ function createTableFades(root: HTMLElement) {
     ),
   );
 
-  const keep = (patch: () => void) => {
-    patch();
+  const sync = (changed: Element[]) => {
     for (const [wrap, fade] of fades) {
       if (!root.contains(wrap)) {
         fade.stop();
         fades.delete(wrap);
-      } else {
-        fade.update();
       }
     }
     const focusLabel = untrack(() => t("ui.markdown.scrollableTable"));
-    for (const wrap of root.querySelectorAll<HTMLElement>(".ren-table-wrap")) {
-      if (fades.has(wrap)) continue;
+    for (const wrap of descendants(changed, ".ren-table-wrap")) {
+      const existing = fades.get(wrap);
+      if (existing) {
+        existing.update();
+        continue;
+      }
       const fade = attachWrap(wrap, focusLabel);
       if (fade) fades.set(wrap, fade);
     }
   };
 
-  return { keep, ignoredAttrsFor };
+  return { sync, ignoredAttrsFor };
 }
 
 function createListCode(root: HTMLElement, Code: ListCode) {
@@ -212,13 +214,13 @@ function createListCode(root: HTMLElement, Code: ListCode) {
     for (const dispose of mounted.values()) dispose();
   });
 
-  return () => {
+  return (changed: Element[]) => {
     for (const [host, dispose] of mounted) {
       if (root.contains(host)) continue;
       dispose();
       mounted.delete(host);
     }
-    for (const host of root.querySelectorAll<HTMLElement>(".ren-list-code")) {
+    for (const host of descendants(changed, ".ren-list-code")) {
       if (mounted.has(host)) continue;
       const codeOf = (el: ParentNode) =>
         el.querySelector("code")?.textContent.replace(/\n$/, "") ?? "";
@@ -296,35 +298,26 @@ export function Markdown(props: MarkdownProps) {
             streaming,
             Boolean(untrack(() => props.liveArrival)),
           );
-          if (!patcher && (hydrating || !streamed)) {
-            if (!prevStaticBlocks) {
-              tableFades.keep(() => mountStatic(next));
-              mountListCode?.();
-              syncImages();
-              return;
-            }
-            if (sameBlocks(prevStaticBlocks, next)) {
-              mountListCode?.();
-              syncImages();
-              return;
-            }
+          let changed: Element[];
+          if (!patcher && (hydrating || !streamed) && !prevStaticBlocks) {
+            mountStatic(next);
+            changed = Array.from(root.children);
+          } else {
+            if (prevStaticBlocks && !streamed && sameBlocks(prevStaticBlocks, next)) return;
+            patcher ??= createBlockPatcher(
+              root,
+              blockClass,
+              styles.newWord ?? "",
+              styles.newChrome ?? "",
+              tableFades.ignoredAttrsFor,
+              prevStaticBlocks ?? undefined,
+            );
+            prevStaticBlocks = null;
+            changed = patcher(next, hydrating || !streamed, streaming);
           }
-          tableFades.keep(() => {
-            if (!patcher) {
-              patcher = createBlockPatcher(
-                root,
-                blockClass,
-                styles.newWord ?? "",
-                styles.newChrome ?? "",
-                tableFades.ignoredAttrsFor,
-                prevStaticBlocks ?? undefined,
-              );
-              prevStaticBlocks = null;
-            }
-            patcher(next, hydrating || !streamed, streaming);
-          });
-          mountListCode?.();
-          syncImages();
+          tableFades.sync(changed);
+          mountListCode?.(changed);
+          syncImages(changed);
         });
       }}
       class={`${styles.prose} ${props.compact ? styles.proseCompact : ""} ${props.segment ? styles.segment : ""}`}

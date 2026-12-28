@@ -7,7 +7,6 @@ import {
   planFade,
   resolveMarkdownStreamed,
   UNWRAP_DELAY_MS,
-  unwrapWordSpans,
   type FadePlan,
 } from "./streamFade";
 import { must } from "../../test/assert";
@@ -100,7 +99,7 @@ describe("createBlockPatcher", () => {
     return dom.window.document.getElementById("root")!;
   }
 
-  it("skips wrapping hydrated blocks, omits delay for <=3 words, and caps burst stagger at 240ms", () => {
+  it("skips wrapping hydrated blocks and omits delay for <=3 words", () => {
     const root = mountDom();
     const walkerSpy = vi.spyOn(dom!.window.document, "createTreeWalker");
     const patch = createBlockPatcher(root, "block", "fade");
@@ -111,20 +110,30 @@ describe("createBlockPatcher", () => {
 
     patch(["<p>Settled block</p>\n", "<p>One two three</p>"], false);
     const spans = Array.from(root.querySelectorAll<HTMLSpanElement>("span.fade[data-word]"));
-    expect([spans.map((s) => s.textContent), spans.every((s) => !s.hasAttribute("style"))]).toEqual(
-      [["One", "two", "three"], true],
-    );
+    expect(spans.map((s) => s.textContent)).toEqual(["One two three"]);
+    expect(spans[0]?.style.animationDelay).toBe("");
+    patch.dispose();
+  });
 
-    const large = dom!.window.document.createElement("div");
-    createBlockPatcher(
-      large,
-      "block",
-      "fade",
-    )([`<p>${Array.from({ length: 40 }, (_, i) => `w${i}`).join(" ")}</p>`], false);
-    expect(
-      must(Array.from(large.querySelectorAll<HTMLSpanElement>("span.fade[data-word]"))[39]).style
-        .animationDelay,
-    ).toBe("240ms");
+  it("reveals a large burst in staggered runs and reuses them on the next append", () => {
+    const root = mountDom();
+    const patch = createBlockPatcher(root, "block", "fade");
+    const words = Array.from({ length: 152 }, (_, i) => `w${i}`).join("  ");
+    patch([`<p>${words}</p>`], false, true);
+    const runs = Array.from(root.querySelectorAll<HTMLElement>("span.fade[data-word]"));
+    const delays = runs.map((run) => parseInt(run.style.animationDelay || "0", 10));
+    expect(delays.length).toBeGreaterThanOrEqual(8);
+    expect(delays.length).toBeLessThanOrEqual(10);
+    expect(delays[0]).toBe(0);
+    expect(delays.at(-1)).toBe(240);
+    expect(delays.every((delay, i) => !i || delay > delays[i - 1]!)).toBe(true);
+    expect(runs.map((run) => run.textContent).join("  ")).toBe(words);
+    patch([`<p>${words} more</p>`], false, true);
+    expect(root.textContent).toBe(`${words} more`);
+    const updated = root.querySelectorAll("span[data-word]");
+    expect(updated.length).toBe(runs.length + 1);
+    runs.forEach((run, i) => expect(updated[i]).toBe(run));
+    patch.dispose();
   });
 
   it("fades inline code/file-link chips atomically, skips pre>code, and animates inserted li/blockquote/hr/tr chrome once", () => {
@@ -184,7 +193,7 @@ describe("createBlockPatcher", () => {
       patch(["<p>Alpha beta <code>cmd</code> gamma</p>"], false, true);
       const code = root.querySelector("p > code")!;
       vi.advanceTimersByTime(UNWRAP_DELAY_MS * 2);
-      expect(root.querySelectorAll("span[data-word]")).toHaveLength(3);
+      expect(root.querySelectorAll("span[data-word]")).toHaveLength(2);
 
       const first = root.querySelector("span[data-word]")!.firstChild!;
       const range = doc.createRange();
@@ -195,14 +204,14 @@ describe("createBlockPatcher", () => {
       sel.addRange(range);
       patch(["<p>Alpha beta <code>cmd</code> gamma</p>"], false, false);
       vi.advanceTimersByTime(UNWRAP_DELAY_MS);
-      expect(root.querySelectorAll("span[data-word]")).toHaveLength(3);
+      expect(root.querySelectorAll("span[data-word]")).toHaveLength(2);
       sel.removeAllRanges();
       vi.advanceTimersByTime(UNWRAP_DELAY_MS);
       expect([
         root.querySelectorAll("span[data-word]").length,
         root.querySelector("p > code") === code,
       ]).toEqual([0, true]);
-      expect(unwrapWordSpans(root)).toBe(0);
+      expect(code.hasAttribute("data-word")).toBe(false);
       patch.dispose();
     } finally {
       vi.useRealTimers();
@@ -222,15 +231,15 @@ describe("createBlockPatcher", () => {
     };
     const first = append(0, words);
     const second = append(600, `${words} next`);
-    expect(second[39]).toBe(first[39]);
+    expect(second.at(-2)).toBe(first.at(-1));
     let text = `${words} next partial`;
     const third = append(FADE_MS, text);
-    expect(third[39]).toBe(first[39]);
+    expect(third.at(-3)).toBe(first.at(-1));
     text += "ly";
     let live = append(FADE_MS + 1, text);
     expect(live.map((el) => el.textContent)).toEqual(["next", "partially"]);
-    expect(live[0]).toBe(second[40]);
-    expect(live[1]).toBe(third[41]);
+    expect(live[0]).toBe(second.at(-1));
+    expect(live[1]).toBe(third.at(-1));
     for (let i = 1; i <= 20; i++) {
       text += ` more${i}`;
       const previous = live.at(-1);
@@ -239,6 +248,44 @@ describe("createBlockPatcher", () => {
       expect(live.at(-2)).toBe(previous);
       expect(live.at(-1)?.classList.contains("fade")).toBe(true);
     }
+    patch.dispose();
+  });
+
+  it("releases unchanged blocks and chips without disturbing a selected block or later animations", () => {
+    const root = mountDom();
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
+    const patch = createBlockPatcher(root, "block", "fade");
+    const selected = "<p>Alpha beta</p>\n";
+    const chips =
+      '<p>Use <code>npm test</code> and <button class="ren-file-link" data-file-path="a.ts">a.ts</button> now</p>\n';
+    patch([selected, chips], false, true);
+    const text = root.querySelector("span[data-word]")!.firstChild!;
+    const selection = dom!.window.getSelection()!;
+    selection.setBaseAndExtent(text, 1, text, 4);
+    const code = root.querySelector("code")!;
+    const file = root.querySelector("button")!;
+    const click = vi.fn();
+    file.addEventListener("click", click);
+    expect(file.style.animationDelay).not.toBe("");
+    now.mockReturnValue(600);
+    patch([selected, chips, "<p>later words</p>"], false, true);
+    const live = root.lastElementChild!.querySelector("span.fade");
+    expect(live?.textContent).toBe("later words");
+    now.mockReturnValue(FADE_MS + 1);
+    patch([selected, chips, "<p>later words still streaming</p>"], false, true);
+    expect(root.children[1]!.querySelector("[data-word], .fade")).toBeNull();
+    expect(file.style.animationDelay).toBe("");
+    expect(root.querySelector("code")).toBe(code);
+    expect(root.querySelector("button")).toBe(file);
+    expect(file.dataset.filePath).toBe("a.ts");
+    file.click();
+    expect(click).toHaveBeenCalledOnce();
+    expect(selection.anchorNode).toBe(text);
+    expect(selection.toString()).toBe("lph");
+    expect(root.lastElementChild!.querySelector("span.fade")).toBe(live);
+    selection.removeAllRanges();
+    patch([selected, chips, "<p>later words still streaming now</p>"], false, true);
+    expect(root.firstElementChild!.querySelector("[data-word]")).toBeNull();
     patch.dispose();
   });
 
@@ -285,17 +332,16 @@ describe("createBlockPatcher", () => {
       vi.advanceTimersByTime(FADE_MS + 270);
       patch(["<p>Alpha beta gamma</p>"], false, true);
       const after = Array.from(root.querySelectorAll<HTMLSpanElement>("span[data-word]"));
-      expect(after.map((s) => s.textContent)).toEqual(["Alpha", "beta", "gamma"]);
+      expect(after.map((s) => s.textContent)).toEqual(["Alpha beta", "gamma"]);
       expect([
         after[0] === initial[0],
-        after[1] === initial[1],
-        must(after[2]).classList.contains("fade"),
+        must(after[1]).classList.contains("fade"),
         sel.toString(),
-      ]).toEqual([true, true, true, "Alpha"]);
+      ]).toEqual([true, true, "Alpha"]);
       sel.removeAllRanges();
       patch(["<p>Alpha beta gamma delta</p>"], false, true);
       expect(root.querySelectorAll("span[data-word]")).toHaveLength(2);
-      expect(root.querySelector("span[data-word]")).toBe(after[2]);
+      expect(root.querySelector("span[data-word]")).toBe(after[1]);
       patch.dispose();
     } finally {
       vi.useRealTimers();

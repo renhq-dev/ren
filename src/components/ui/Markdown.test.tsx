@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { FADE_MS } from "../../lib/timeline/streamFade";
 import { Markdown } from "./Markdown";
 
 let dispose: (() => void) | null = null;
@@ -79,6 +80,68 @@ describe("Markdown streaming wide table focus", () => {
     expect(spans.length).toBeGreaterThan(0);
     expect(document.body.textContent).toContain("Added");
     spy.mockRestore();
+  });
+
+  it("keeps hydrated content mounted and skips unchanged blocks while streaming", () => {
+    const intro =
+      '<p><a href="https://example.com">Guide</a> <img src="/shot.png" alt="demo"></p>\n';
+    const code = (text: string) =>
+      `<div class="ren-list-code" data-lang="sh"><pre><code>${text}</code></pre></div>\n`;
+    const [blocks, setBlocks] = createSignal([intro, code("echo")]);
+    const [hydrating, setHydrating] = createSignal(true);
+    dispose = render(
+      () => (
+        <Markdown
+          blocks={blocks()}
+          streaming
+          hydrating={hydrating()}
+          listCode={(props) => <pre>{props.code}</pre>}
+        />
+      ),
+      document.body,
+    );
+    const root = document.body.firstElementChild!;
+    expect(root.querySelector("[data-word]")).toBeNull();
+    const link = root.querySelector("a")!;
+    const img = root.querySelector("img")!;
+    const pre = root.querySelector("pre")!;
+    const scanRoot = vi.spyOn(root, "querySelectorAll");
+    const scanIntro = vi.spyOn(root.firstElementChild!, "querySelectorAll");
+    setHydrating(false);
+    setBlocks([intro, code("echo hi"), "<p>more words</p>"]);
+    expect(scanRoot).not.toHaveBeenCalled();
+    expect(scanIntro).not.toHaveBeenCalled();
+    expect(root.querySelector("a")).toBe(link);
+    expect(root.querySelector("img")).toBe(img);
+    expect(root.querySelector("pre")).toBe(pre);
+    expect(pre.textContent).toBe("echo hi");
+    expect(root.querySelector("span[data-word]")?.textContent).toBe("more words");
+  });
+
+  it("keeps inline markup and selection through burst expiry and a later append", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
+    const intro =
+      "Read **these notes** and *this guide* at [the link](https://example.com) with `npm test`.";
+    const [text, setText] = createSignal(intro);
+    dispose = render(() => <Markdown text={text()} streaming />, document.body);
+    const inline = Array.from(document.querySelectorAll("strong, em, a, code"));
+    expect(inline).toHaveLength(4);
+    const selection = window.getSelection()!;
+    const word = document.querySelector("strong span[data-word]")!.firstChild!;
+    selection.setBaseAndExtent(word, 0, word, 3);
+    now.mockReturnValue(FADE_MS + 1);
+    setText(`${intro} Next burst`);
+    const live = document.querySelector("p > span[data-word]:last-of-type");
+    expect(live?.textContent).toBe("Next burst");
+    expect(selection.anchorNode).toBe(word);
+    expect(selection.toString()).toBe("the");
+    selection.removeAllRanges();
+    setText(`${intro} Next burst continues`);
+    expect(document.querySelector("strong span[data-word]")).toBeNull();
+    expect(document.querySelector("span[data-word]")).toBe(live);
+    const after = document.querySelectorAll("strong, em, a, code");
+    inline.forEach((node, i) => expect(after[i]).toBe(node));
+    now.mockRestore();
   });
 
   it("preserves unchanged link nodes, inline image focus, and keyboard focus when static markdown refreshes in place", () => {

@@ -1,6 +1,7 @@
 const BURST_STAGGER_MIN_WORDS = 4;
 const BURST_STAGGER_MAX_MS = 240;
 const BURST_STAGGER_PER_WORD_MS = 10;
+const BURST_STEP_MS = 30;
 export const FADE_MS = 800 + BURST_STAGGER_MAX_MS + 40;
 export const UNWRAP_DELAY_MS = FADE_MS + 120;
 
@@ -13,6 +14,7 @@ export interface FadePlan {
 interface BlockSummary {
   html: string;
   text: string;
+  fades?: Map<number, HTMLElement>;
 }
 
 interface ParsedBlock extends BlockSummary {
@@ -20,7 +22,7 @@ interface ParsedBlock extends BlockSummary {
 }
 
 interface BlockPatcher {
-  (blocks: readonly string[], hydrating: boolean, streaming?: boolean): void;
+  (blocks: readonly string[], hydrating: boolean, streaming?: boolean): Element[];
   dispose: () => void;
 }
 
@@ -40,13 +42,9 @@ type BlockTarget =
 
 export function burstDelayMs(index: number, freshCount: number): number {
   if (freshCount < BURST_STAGGER_MIN_WORDS) return 0;
-  return Math.min(
-    BURST_STAGGER_MAX_MS,
-    Math.round(
-      (index / Math.max(1, freshCount - 1)) *
-        Math.min(BURST_STAGGER_MAX_MS, freshCount * BURST_STAGGER_PER_WORD_MS),
-    ),
-  );
+  const duration = Math.min(BURST_STAGGER_MAX_MS, freshCount * BURST_STAGGER_PER_WORD_MS);
+  const steps = Math.round(duration / BURST_STEP_MS);
+  return Math.round((index / (freshCount - 1)) * steps) * BURST_STEP_MS;
 }
 
 export function planFade(
@@ -76,20 +74,17 @@ function parseBlock(html: string): ParsedBlock {
   return { html, text, content };
 }
 
-function isAtomicChip(node: Node): node is HTMLElement {
-  if (!(node instanceof HTMLElement)) return false;
+function isAtomicChip(node: HTMLElement): boolean {
   if (node.classList.contains("ren-file-link")) return true;
   return node.tagName === "CODE" && node.parentElement?.tagName !== "PRE";
 }
 
-function innerWrapFromFor(chipStart: number, plan: FadePlan): number {
-  for (const batch of plan.batches) {
-    if (batch.from > chipStart) return batch.from;
-  }
-  return plan.fresh;
-}
-
-function collectBlockTargets(block: ParsedBlock, start: number, plan: FadePlan): BlockTarget[] {
+function collectBlockTargets(
+  block: ParsedBlock,
+  start: number,
+  plan: FadePlan,
+  previous: BlockSummary["fades"],
+): BlockTarget[] {
   const walker = document.createTreeWalker(
     block.content,
     NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
@@ -98,7 +93,6 @@ function collectBlockTargets(block: ParsedBlock, start: number, plan: FadePlan):
   let offset = start;
   let skipInside: HTMLElement | null = null;
   let activeChip: HTMLElement | null = null;
-  let activeChipWrapFrom = plan.wrapFrom;
 
   while (walker.nextNode()) {
     const node = walker.currentNode;
@@ -111,17 +105,21 @@ function collectBlockTargets(block: ParsedBlock, start: number, plan: FadePlan):
         }
         skipInside = null;
       }
-      if (activeChip && !activeChip.contains(node)) {
-        activeChip = null;
-        activeChipWrapFrom = plan.wrapFrom;
-      }
-      const wrapFrom = activeChip ? Math.max(plan.wrapFrom, activeChipWrapFrom) : plan.wrapFrom;
+      const { wrapFrom } = plan;
       if (offset + length > wrapFrom && !(node.parentNode instanceof SVGElement)) {
         const words: WordEntry[] = [];
         const pattern = /\S+/g;
         pattern.lastIndex = Math.max(0, wrapFrom - offset);
         for (const match of node.data.matchAll(pattern)) {
           const at = offset + match.index;
+          if (at < plan.fresh) {
+            const prior = previous?.get(at);
+            if (!prior || isAtomicChip(prior)) {
+              const last = words.at(-1);
+              if (last) last.length = match.index + match[0].length - last.index;
+              continue;
+            }
+          }
           words.push({ index: match.index, length: match[0].length, at });
         }
         if (words.length > 0) result.push({ kind: "text", node, words });
@@ -137,7 +135,6 @@ function collectBlockTargets(block: ParsedBlock, start: number, plan: FadePlan):
       }
       if (activeChip && !activeChip.contains(node)) {
         activeChip = null;
-        activeChipWrapFrom = plan.wrapFrom;
       }
       if (!activeChip && isAtomicChip(node)) {
         const chipLength = node.textContent.length;
@@ -152,7 +149,6 @@ function collectBlockTargets(block: ParsedBlock, start: number, plan: FadePlan):
               result.push({ kind: "chip", el: node, at: chipStart, fresh: false });
             }
             activeChip = node;
-            activeChipWrapFrom = innerWrapFromFor(chipStart, plan);
           }
         }
       }
@@ -179,20 +175,24 @@ function applyTargets(
       continue;
     }
     const { node, words } = target;
-    const delays = words.map((w) =>
-      w.at >= plan.fresh ? burstDelayMs(nextFreshIndex(), freshCount) : -1,
-    );
-    for (let j = words.length - 1; j >= 0; j--) {
-      const w = words[j];
-      if (!w) continue;
-      const word = node.splitText(w.index);
-      word.splitText(w.length);
+    const runs: (WordEntry & { delay: number })[] = [];
+    for (const word of words) {
+      const delay = word.at >= plan.fresh ? burstDelayMs(nextFreshIndex(), freshCount) : -1;
+      const last = runs.at(-1);
+      if (last && delay >= 0 && last.delay === delay) {
+        last.length = word.index + word.length - last.index;
+      } else {
+        runs.push({ ...word, delay });
+      }
+    }
+    for (const run of runs.reverse()) {
+      const word = node.splitText(run.index);
+      word.splitText(run.length);
       const span = document.createElement("span");
-      span.dataset.word = String(w.at);
-      if (w.at >= plan.fresh) {
+      span.dataset.word = String(run.at);
+      if (run.delay >= 0) {
         span.className = fadeClass;
-        const delayMs = delays[j] ?? 0;
-        if (delayMs > 0) span.style.animationDelay = `${delayMs}ms`;
+        if (run.delay > 0) span.style.animationDelay = `${run.delay}ms`;
       }
       word.replaceWith(span);
       span.append(word);
@@ -388,21 +388,29 @@ function selectionIntersectsNode(node: Node, doc: Document): boolean {
   return false;
 }
 
-export function unwrapWordSpans(root: HTMLElement): number {
-  const spans = root.querySelectorAll<HTMLSpanElement>("span[data-word]");
-  if (spans.length === 0 || selectionIntersectsNode(root, root.ownerDocument)) return 0;
-  const dirtyParents = new Set<Node>();
-  for (const span of spans) {
-    const parent = span.parentNode;
-    if (!parent) continue;
-    while (span.firstChild) parent.insertBefore(span.firstChild, span);
-    parent.removeChild(span);
-    dirtyParents.add(parent);
+function releaseFades(fades: Map<number, HTMLElement>, before: number, fadeClass: string): void {
+  for (const [at, el] of fades) {
+    if (at >= before) break;
+    fades.delete(at);
+    if (isAtomicChip(el)) {
+      el.classList.remove(fadeClass);
+      el.style.removeProperty("animation-delay");
+      if (!el.className) el.removeAttribute("class");
+      if (!el.style.length) el.removeAttribute("style");
+      delete el.dataset.word;
+    } else {
+      const beforeWord = el.previousSibling;
+      const afterWord = el.nextSibling;
+      const text = beforeWord instanceof Text ? beforeWord : document.createTextNode("");
+      text.appendData(el.textContent);
+      if (afterWord instanceof Text) {
+        text.appendData(afterWord.data);
+        afterWord.remove();
+      }
+      if (text === beforeWord) el.remove();
+      else el.replaceWith(text);
+    }
   }
-  for (const parent of dirtyParents) {
-    if (parent.isConnected) parent.normalize();
-  }
-  return spans.length;
 }
 
 export function createBlockPatcher(
@@ -418,8 +426,6 @@ export function createBlockPatcher(
     : [];
   let shownText = shown.map((block) => block.text).join("");
   let batches: FadePlan["batches"] = [];
-  let hasWordSpans = false;
-  let wrapFloor: number | null = null;
   let unwrapTimer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
 
@@ -432,7 +438,7 @@ export function createBlockPatcher(
 
   const scheduleUnwrap = () => {
     clearTimer();
-    if (disposed || !hasWordSpans) return;
+    if (disposed || !shown.some((block) => block.fades?.size)) return;
     unwrapTimer = setTimeout(() => {
       unwrapTimer = null;
       if (disposed || !root.isConnected) return;
@@ -440,10 +446,10 @@ export function createBlockPatcher(
         scheduleUnwrap();
         return;
       }
-      unwrapWordSpans(root);
-      if (!root.querySelector("span[data-word]")) {
-        hasWordSpans = false;
+      for (const block of shown) {
+        if (block.fades?.size) releaseFades(block.fades, Infinity, fadeClass);
       }
+      batches = [];
     }, UNWRAP_DELAY_MS);
   };
 
@@ -456,7 +462,7 @@ export function createBlockPatcher(
     blocks: readonly string[],
     hydrating: boolean,
     streaming = false,
-  ): void => {
+  ): Element[] => {
     const parsed: (ParsedBlock | null)[] = [];
     const next: BlockSummary[] = [];
     for (const [i, html] of blocks.entries()) {
@@ -473,29 +479,49 @@ export function createBlockPatcher(
     const nextText = next.map((block) => block.text).join("");
     const now = performance.now();
     const plan = planFade(shownText, nextText, hydrating, batches, now);
-    if (
-      wrapFloor !== null &&
-      wrapFloor < plan.wrapFrom &&
-      !hydrating &&
-      selectionIntersectsNode(root, root.ownerDocument) &&
-      nextText.startsWith(shownText.trimEnd())
-    ) {
-      plan.wrapFrom = wrapFloor;
-    }
     const animateChrome =
       Boolean(chromeClass) &&
       !hydrating &&
       normalizeTextPrefix(nextText).startsWith(normalizeTextPrefix(shownText));
-    const images = Array.from(root.querySelectorAll("img"));
-    const pendingBlocks: { block: ParsedBlock; el: Element; start: number }[] = [];
+    const changed: Element[] = [];
+    const images: HTMLImageElement[] = [];
+    const pending: {
+      block: ParsedBlock;
+      el: Element;
+      summary: BlockSummary;
+      targets: BlockTarget[];
+    }[] = [];
+    let freshCount = 0;
     let start = 0;
     for (const [i, summary] of next.entries()) {
       const freshBlock = parsed[i];
+      const previous = shown[i]?.fades;
+      let blockPlan = plan;
+      const oldest = previous?.size ? previous.keys().next().value : undefined;
+      if (previous && oldest !== undefined && oldest < plan.wrapFrom) {
+        if (selectionIntersectsNode(root.children[i] ?? root, root.ownerDocument)) {
+          blockPlan = { ...plan, wrapFrom: oldest };
+        } else {
+          releaseFades(previous, plan.wrapFrom, fadeClass);
+        }
+      }
       if (freshBlock) {
         const el = root.children[i] ?? root.appendChild(document.createElement("div"));
+        changed.push(el);
+        images.push(...el.querySelectorAll("img"));
         el.className = blockClass;
-        if (plan.wrapFrom < start + freshBlock.text.trimEnd().length) {
-          pendingBlocks.push({ block: freshBlock, el, start });
+        if (blockPlan.wrapFrom < start + freshBlock.text.trimEnd().length) {
+          const targets = collectBlockTargets(freshBlock, start, blockPlan, previous);
+          for (const target of targets) {
+            if (target.kind === "chip") {
+              if (target.fresh) freshCount++;
+            } else {
+              for (const word of target.words) {
+                if (word.at >= plan.fresh) freshCount++;
+              }
+            }
+          }
+          pending.push({ block: freshBlock, el, summary, targets });
         } else {
           patchChildren(
             el,
@@ -509,52 +535,34 @@ export function createBlockPatcher(
       }
       start += summary.text.length;
     }
-    let addedWordSpans = false;
-    if (pendingBlocks.length > 0) {
-      let freshCount = 0;
-      const prepared: Array<
-        (typeof pendingBlocks)[number] & { targets: ReturnType<typeof collectBlockTargets> }
-      > = [];
-      for (const entry of pendingBlocks) {
-        const targets = collectBlockTargets(entry.block, entry.start, plan);
-        for (const target of targets) {
-          if (target.kind === "chip") {
-            if (target.fresh) freshCount++;
-          } else {
-            addedWordSpans = true;
-            for (const w of target.words) {
-              if (w.at >= plan.fresh) freshCount++;
-            }
-          }
-        }
-        prepared.push({ ...entry, targets });
+    let freshIndex = 0;
+    const nextFreshIndex = () => freshIndex++;
+    for (const { block, el, summary, targets } of pending) {
+      applyTargets(targets, plan, fadeClass, freshCount, nextFreshIndex);
+      patchChildren(el, block.content, fadeClass, chromeClass, animateChrome, ignoredAttrsFor);
+      const fades = new Map<number, HTMLElement>();
+      for (const word of el.querySelectorAll<HTMLElement>("[data-word]")) {
+        fades.set(Number(word.dataset.word), word);
       }
-      let freshIndex = 0;
-      const nextFreshIndex = () => freshIndex++;
-      for (const { block, el, targets } of prepared) {
-        applyTargets(targets, plan, fadeClass, freshCount, nextFreshIndex);
-        patchChildren(el, block.content, fadeClass, chromeClass, animateChrome, ignoredAttrsFor);
-      }
-      const latest = plan.batches.at(-1);
-      if (latest?.from === plan.fresh) latest.at = performance.now();
+      summary.fades = fades;
     }
-    removeUntil(root.children[next.length] ?? null, null);
+    const latest = plan.batches.at(-1);
+    if (latest?.from === plan.fresh) latest.at = performance.now();
+    while (root.children.length > next.length && root.lastElementChild) {
+      images.push(...root.lastElementChild.querySelectorAll("img"));
+      root.lastElementChild.remove();
+    }
     for (const image of images.filter((img) => !root.contains(img))) {
-      const copies = Array.from(root.querySelectorAll("img"));
+      const copies = changed.flatMap((el) => Array.from(el.querySelectorAll("img")));
       copies.find((img) => !images.includes(img) && img.isEqualNode(image))?.replaceWith(image);
     }
 
     shown = next;
     shownText = nextText;
     batches = plan.batches;
-    if (!streaming || hydrating) wrapFloor = null;
-    else if (parsed.some(Boolean)) wrapFloor = addedWordSpans ? plan.wrapFrom : null;
-    if (addedWordSpans) hasWordSpans = true;
-    if (streaming) {
-      clearTimer();
-    } else if (hasWordSpans && (addedWordSpans || unwrapTimer === null)) {
-      scheduleUnwrap();
-    }
+    if (streaming) clearTimer();
+    else if (pending.length || unwrapTimer === null) scheduleUnwrap();
+    return changed;
   };
   patch.dispose = dispose;
   return patch;
