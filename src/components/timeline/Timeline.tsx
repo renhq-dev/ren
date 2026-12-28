@@ -505,8 +505,14 @@ export function Timeline(props: TimelineProps) {
   const topOverlays = untrack(() => props.topOverlays) ?? createTopOverlayStack();
   bindObserver(topOverlays.height, (height) => {
     const apply = () => wrapEl.style.setProperty("--timeline-notice-height", `${height}px`);
-    if (scrollEl.scrollTop > 0) viewport.holdOffset(apply);
-    else apply();
+    const view = viewport.sessionView;
+    if (scrollEl.scrollTop <= 0) apply();
+    else if (!view.isStuck() && view.holdReadingAnchor) view.holdReadingAnchor(apply);
+    else {
+      const before = scrollEl.scrollHeight;
+      apply();
+      if (scrollEl.scrollHeight !== before) view.sync();
+    }
   });
 
   const hostId = createMemo(() => hostIdFromKey(renderedThreadId() ?? shownThreadKey()));
