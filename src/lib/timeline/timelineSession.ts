@@ -706,7 +706,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     const returning = stillShown && wasReady;
     const retryingEmpty =
       sameThread &&
-      current?.error != null &&
+      untrack(loadError) !== null &&
       untrack(renderedThreadId) === threadId &&
       untrack(items).length === 0;
     const session = beginSession(threadId);
@@ -1294,6 +1294,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       if (keepPage) {
         finishOlderLoad();
         dispatchPhase({ type: "cancel-switching" });
+        dispatchPhase({ type: "stop-loading" });
         return;
       }
       showThread(null);

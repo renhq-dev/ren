@@ -881,6 +881,25 @@ describe("createTimelineSession streaming & pagination", () => {
 });
 
 describe("timeline recovery", () => {
+  it.each(["pending", "failed"])("retries a %s first page when the peer returns", async (state) => {
+    const t = mount(`mini:${nextThread()}`);
+    const { session } = t;
+    must(t.subs[0]).ready.resolve();
+    await drain();
+    expect(session.loading()).toBe(true);
+    if (state === "failed") {
+      must(t.requests[0]).fail(new Error("Disconnected"));
+      await drain();
+    }
+    expect(session.loadError()).toBe(state === "failed" ? "Disconnected" : null);
+    t.setRoute(null);
+    expect(session.loading()).toBe(false);
+    t.setRoute(t.client);
+    expect([session.loading(), session.ready(), session.loadError()]).toEqual([true, false, null]);
+    await loadInitial(t, [user(1)]);
+    expect([session.ready(), t.texts()]).toEqual([true, ["1:prompt 1"]]);
+  });
+
   it("keeps the peer's page and reading position through route loss and refreshes in place", async () => {
     const id = `mini:${nextThread()}`;
     const t = mount(id);
