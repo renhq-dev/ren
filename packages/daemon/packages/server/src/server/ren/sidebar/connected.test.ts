@@ -251,8 +251,6 @@ it("routes a peer agent's sidebar tools over a one-way link and replays offline 
   const lost = vi.spyOn(LinkClient.prototype, "invokePluginRpc").mockResolvedValueOnce(null);
   await call("organize_thread", { folder: "Tonight", pinned: true });
   expect(lost).toHaveBeenCalledWith(SIDEBAR_PLUGIN_ID, "reply", expect.anything());
-  lost.mockRestore();
-  expect((await readOutbox()).entries).toHaveLength(1);
   await expect.poll(() => events.at(-1)?.pinnedIds).toContain(moved);
   const latest = events.at(-1)!;
   const urgent = { id: "urgent", name: "Urgent" };
@@ -261,8 +259,16 @@ it("routes a peer agent's sidebar tools over a one-way link and replays offline 
     pinnedIds: [],
     folders: [urgent],
   });
+  await expect
+    .poll(readOutbox, { timeout: 10000 })
+    .toMatchObject({ entries: [], folders: [urgent] });
+  expect(lost).toHaveBeenCalledWith(
+    SIDEBAR_PLUGIN_ID,
+    "reply",
+    expect.objectContaining({ result: expect.objectContaining({ ackSeq: expect.any(Number) }) }),
+  );
+  lost.mockRestore();
   expect(await call("get_sidebar")).toMatchObject({ pinnedIds: [], rev: latest.rev + 1 });
-  expect(await readOutbox()).toMatchObject({ entries: [], folders: [urgent] });
   await primary.api.hosts.update(host.registrationId, { enabled: false });
   const offline = await call("get_sidebar");
   expect(offline).toHaveProperty("folders", [urgent]);

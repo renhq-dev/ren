@@ -213,7 +213,8 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
         box && operation?.kind === "folder" && operation.action === "create"
           ? generateFolderId(new Set(box.folders?.map(({ id }) => id)))
           : undefined;
-      if (controller && box) {
+      const current = controller;
+      if (current && box) {
         box = await flush(box, deadline);
         if (!box.entries.length) {
           if (operation) await save({ ...box, seq });
@@ -265,6 +266,7 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
         const lastEvictedSeq =
           box.entries.length === MAX_SIDEBAR_ENTRIES ? box.entries[0]?.seq : box.lastEvictedSeq;
         await save({ ...box, seq, entries, batchStartSeq, lastEvictedSeq, folders: nextFolders });
+        if (current && !box.entries.length) scheduleRetry(current, box);
       }
       return result;
     });
