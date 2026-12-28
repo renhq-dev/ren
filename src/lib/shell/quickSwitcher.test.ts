@@ -99,7 +99,10 @@ describe("quickSwitcher", () => {
       threadId: "child",
       hostLabel: "MBP",
     });
-    expect(titles(items("local", true), "mbp profile")).toEqual(["Profile"]);
+    const offline = items("local", true);
+    expect(titles(offline, "mbp profile")).toEqual(["Profile"]);
+    expect(titles(offline, "")).not.toContain("Profile");
+    expect(titles(offline, "")).toContain("Local");
   });
 
   it("disambiguates colliding threads on the same host with short IDs, skips host-distinct pairs, and keeps keys unique", () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RenAgent, RenWorkspace } from "@ren/client";
+import { findNextAttentionTarget } from "./sidebarNavigation";
 import { readParentThreadId } from "../daemon/threads";
 import { setUsageHidden } from "../usage/usageSidebar";
 import {
@@ -159,6 +160,32 @@ describe("sidebar state, grouping, and sorting", () => {
     expect(restored.inbox[0]?.children[0]?.thread.id).toBe("child");
     const deleted = buildSidebarSections([child], [], DEFAULT_SIDEBAR_STATE, online);
     expect(deleted.inbox[0]).toMatchObject({ thread: { id: "child" }, parentId: null });
+  });
+
+  it("keeps nested prompts and selections reachable when a peer ancestor drops", () => {
+    const child = makeThread("child", {
+      labels: { "ren.parent-agent-id": "parent", "ren.parent-server-id": "mini" },
+    });
+    const labels = { "ren.parent-agent-id": "child" };
+    const grandchild = makeThread("nested", { labels });
+    const options = { isParentHostUnavailable: () => true };
+    const selected = buildSidebarSections([grandchild, child], [], DEFAULT_SIDEBAR_STATE, {
+      ...options,
+      selectedThreadId: "nested",
+    });
+    expect(selected.inbox.map((n) => n.thread.id)).toEqual(["child"]);
+    const prompt = makeThread("nested", {
+      labels,
+      requiresAttention: true,
+      attentionReason: "permission",
+    });
+    const blocked = buildSidebarSections([child, prompt], [], DEFAULT_SIDEBAR_STATE, options);
+    expect(findNextAttentionTarget(blocked, null, indexSidebarNodes(blocked))?.ownerId).toBe(
+      "nested",
+    );
+    expect(
+      buildSidebarSections([grandchild, child], [], DEFAULT_SIDEBAR_STATE, options).inbox,
+    ).toEqual([]);
   });
 
   it("nests subagents/child worktrees, rolls up status, tracks ancestors, and honors readParentThreadId guards", () => {

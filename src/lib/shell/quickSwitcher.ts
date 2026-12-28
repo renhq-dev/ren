@@ -322,7 +322,8 @@ function buildThreadItems(input: QuickSwitcherInput, translator: Translator) {
     visit(node, folderId === undefined ? null : (folderNames.get(folderId) ?? null));
   }
   for (const node of inbox) visit(node, null);
-  for (const node of input.sections.held ?? []) visit(node, null);
+  for (const node of input.sections.held ?? [])
+    visit(node, null, null, node.parentId ?? node.thread.id);
   for (const { nodes, folder } of folders) {
     for (const node of nodes) visit(node, folder.name);
   }
@@ -667,6 +668,7 @@ function suggestItems(
     .filter(
       (item) =>
         item.parentTitle === null &&
+        (item.rootThreadId ?? item.threadId) === item.threadId &&
         item.threadId !== currentThreadId &&
         item.threadId !== currentRootId,
     )

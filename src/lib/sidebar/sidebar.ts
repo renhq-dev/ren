@@ -515,7 +515,6 @@ export function buildSidebarSections(
   };
 
   const roots: SidebarNode[] = [];
-  const held: SidebarNode[] = [];
   for (const node of nodeById.values()) {
     const parent = node.parentId ? nodeById.get(node.parentId) : undefined;
     if (parent && hasValidChain(node)) {
@@ -523,17 +522,11 @@ export function buildSidebarSections(
       continue;
     }
     const parentHostId = hostIdFromKey(node.parentId);
-    if (!parent && parentHostId && options.isParentHostUnavailable?.(parentHostId)) {
-      if (node.ownStatus !== "needs_input" && node.thread.id !== options.selectedThreadId) {
-        held.push(node);
-        continue;
-      }
-    } else {
+    if (parent || !parentHostId || !options.isParentHostUnavailable?.(parentHostId)) {
       node.parentId = null;
     }
     roots.push(node);
   }
-  for (const root of held) computeRollups(root);
   for (const root of roots) computeRollups(root);
   sortChildren(roots, state.sortMode);
 
@@ -550,9 +543,13 @@ export function buildSidebarSections(
   for (const f of state.folders) folderBuckets.set(f.id, []);
 
   const inbox: SidebarNode[] = [];
+  const held: SidebarNode[] = [];
+  const containsSelection = (node: SidebarNode): boolean =>
+    node.thread.id === options.selectedThreadId || node.children.some(containsSelection);
   for (const node of roots) {
     if (node.parentId) {
-      inbox.push(node);
+      if (node.effectiveStatus === "needs_input" || containsSelection(node)) inbox.push(node);
+      else held.push(node);
       continue;
     }
     if (pinnedSet.has(node.thread.id)) continue;
