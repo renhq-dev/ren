@@ -1,10 +1,10 @@
-import { type ChildProcess, spawn } from "node:child_process";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { stateDirOf } from "../server/layout.ts";
 import { syncApp } from "../server/up.ts";
+import { watchCommands } from "./command-group.ts";
 import { bin, reportResults, runPlan } from "./run-parallel.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -28,18 +28,11 @@ class InterruptedError extends Error {
   }
 }
 
-function runGit(
-  args: string[],
-  cwd: string,
-  env: NodeJS.ProcessEnv,
-  activeChildren: Set<ChildProcess>,
-  interrupted: () => string | null,
-): Promise<string> {
-  const existingSignal = interrupted();
+function runGit(args: string[], commands: ReturnType<typeof watchCommands>): Promise<string> {
+  const existingSignal = commands.interrupted();
   if (existingSignal) return Promise.reject(new InterruptedError(existingSignal));
   return new Promise((resolve, reject) => {
-    const child = spawn("git", args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
-    activeChildren.add(child);
+    const child = commands.start("git", args);
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk: Buffer) => {
@@ -48,13 +41,9 @@ function runGit(
     child.stderr.on("data", (chunk: Buffer) => {
       stderr += chunk.toString("utf8");
     });
-    child.once("error", (error) => {
-      activeChildren.delete(child);
-      reject(error);
-    });
+    child.once("error", reject);
     child.once("close", (code, sig) => {
-      activeChildren.delete(child);
-      const activeSignal = interrupted() ?? sig;
+      const activeSignal = commands.interrupted() ?? sig;
       if (activeSignal) {
         reject(new InterruptedError(activeSignal));
         return;
@@ -68,17 +57,12 @@ function runGit(
   });
 }
 
-async function requireMain(
-  cwd: string,
-  env: NodeJS.ProcessEnv,
-  activeChildren: Set<ChildProcess>,
-  interrupted: () => string | null,
-): Promise<string> {
-  await runGit(["fetch", "--quiet", "origin", "main"], cwd, env, activeChildren, interrupted);
+async function requireMain(commands: ReturnType<typeof watchCommands>): Promise<string> {
+  await runGit(["fetch", "--quiet", "origin", "main"], commands);
   const [statusRes, headRes, originRes] = await Promise.allSettled([
-    runGit(["status", "--porcelain"], cwd, env, activeChildren, interrupted),
-    runGit(["rev-parse", "HEAD"], cwd, env, activeChildren, interrupted),
-    runGit(["rev-parse", "origin/main"], cwd, env, activeChildren, interrupted),
+    runGit(["status", "--porcelain"], commands),
+    runGit(["rev-parse", "HEAD"], commands),
+    runGit(["rev-parse", "origin/main"], commands),
   ]);
   if (statusRes.status === "rejected") throw statusRes.reason;
   if (headRes.status === "rejected") throw headRes.reason;
@@ -108,28 +92,13 @@ export async function runDeploy(
   const log = options.log ?? ((line: string) => console.log(line));
   const err = options.err ?? ((line: string) => console.error(line));
 
-  const activeChildren = new Set<ChildProcess>();
-  let signal = "";
-  const forward = (sig: NodeJS.Signals) => {
-    if (!signal) signal = sig;
-    for (const child of activeChildren) {
-      try {
-        child.kill(sig);
-      } catch {
-        continue;
-      }
-    }
-  };
-  const interrupted = () => (signal ? signal : null);
-  const onSigInt = () => forward("SIGINT");
-  const onSigTerm = () => forward("SIGTERM");
-  process.on("SIGINT", onSigInt);
-  process.on("SIGTERM", onSigTerm);
+  const commands = watchCommands(cwd, env);
+  const { interrupted } = commands;
 
   let work = "";
   let head = "";
   try {
-    head = await requireMain(cwd, env, activeChildren, interrupted);
+    head = await requireMain(commands);
     const sigBeforeWork = interrupted();
     if (sigBeforeWork) return { head, signal: sigBeforeWork };
     work = await fsp.mkdtemp(path.join(os.tmpdir(), "ren-deploy-"));
@@ -154,7 +123,7 @@ export async function runDeploy(
     if (sigAfterPlan) return { head, signal: sigAfterPlan };
     if (!ok) throw new Error("deploy: build failed");
 
-    const afterHead = await requireMain(cwd, env, activeChildren, interrupted);
+    const afterHead = await requireMain(commands);
     if (afterHead !== head) {
       throw new Error("deploy: HEAD moved during the build");
     }
@@ -174,11 +143,11 @@ export async function runDeploy(
     }
     throw error;
   } finally {
-    if (work) {
-      await fsp.rm(work, { recursive: true, force: true });
+    try {
+      if (work) await fsp.rm(work, { recursive: true, force: true });
+    } finally {
+      commands.dispose();
     }
-    process.off("SIGINT", onSigInt);
-    process.off("SIGTERM", onSigTerm);
   }
 }
 

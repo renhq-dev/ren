@@ -56,13 +56,16 @@ function signal(pid, name) {
 export function stopProcessesIn(dir) {
   const paused = new Set();
   let found;
-  do {
-    found = [...findProcessesIn(dir)].filter((pid) => !paused.has(pid));
-    for (const pid of found) {
-      paused.add(pid);
-      signal(pid, "SIGSTOP");
-    }
-  } while (found.length);
-  for (const pid of paused) signal(pid, "SIGKILL");
-  return paused.size;
+  try {
+    do {
+      found = [...findProcessesIn(dir)].filter((pid) => !paused.has(pid));
+      for (const pid of found) {
+        signal(pid, "SIGSTOP");
+        paused.add(pid);
+      }
+    } while (found.length);
+    return paused.size;
+  } finally {
+    for (const pid of paused) signal(pid, "SIGKILL");
+  }
 }

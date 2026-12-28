@@ -1,6 +1,7 @@
 import { existsSync, globSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { stripMarkdownFences as withoutFences } from "../../../scripts/audit-design-system.mjs";
 import { nextHeadingSlug } from "../../lib/media/headingSlug";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
@@ -47,28 +48,6 @@ const readDoc = (relPath: string) => {
   const full = path.join(ROOT, relPath);
   return existsSync(full) ? readFileSync(full, "utf8") : "";
 };
-
-function withoutFences(text: string): string {
-  const lines = text.split(/\r?\n/);
-  const out: string[] = [];
-  let fenceChar: "`" | "~" | null = null;
-  let fenceLen = 0;
-  for (const line of lines) {
-    if (!fenceChar) {
-      const open = /^ {0,3}(`{3,}|~{3,})/.exec(line);
-      if (open?.[1]) {
-        fenceChar = open[1][0] as "`" | "~";
-        fenceLen = open[1].length;
-        continue;
-      }
-      out.push(line);
-    } else if (new RegExp(`^ {0,3}${fenceChar}{${fenceLen},}[ \\t]*$`).test(line)) {
-      fenceChar = null;
-      fenceLen = 0;
-    }
-  }
-  return out.join("\n");
-}
 
 const stripInlineCode = (text: string) => text.replace(/(`+)[^\n]*?\1/g, "");
 const codeSpans = (text: string): string[] =>
@@ -192,11 +171,12 @@ function findMissingPackageScripts(
 const byteLength = (text: string) => new TextEncoder().encode(text).byteLength;
 
 describe("doc budget and anti-drift contracts", () => {
-  const agents = readDoc("AGENTS.md");
+  const repoDocs = new Map(LINKED_DOCS.map((relPath) => [relPath, readDoc(relPath)]));
+  const agents = repoDocs.get("AGENTS.md")!;
 
   it("keeps auto-loaded guides, docs/DESIGN_SYSTEM.md, and docs/ARCHITECTURE.md within their byte ceilings", () => {
     for (const [relPath, maxBytes] of Object.entries(DOC_BYTE_CEILINGS)) {
-      const content = readDoc(relPath);
+      const content = repoDocs.get(relPath) ?? readDoc(relPath);
       expect(content.length, relPath).toBeGreaterThan(0);
       expect(byteLength(content), relPath).toBeLessThanOrEqual(maxBytes);
     }
@@ -251,7 +231,7 @@ describe("doc budget and anti-drift contracts", () => {
       ).map((file) => path.basename(file)),
     );
     const dead = LINKED_DOCS.flatMap((relPath) => {
-      const text = withoutFences(readDoc(relPath));
+      const text = withoutFences(repoDocs.get(relPath)!);
       const missingTests = codeSpans(text)
         .filter((span) => /^[\w./-]+\.test\.tsx?$/.test(span))
         .filter((span) => !tests.has(path.basename(span)));
@@ -272,7 +252,6 @@ describe("doc budget and anti-drift contracts", () => {
   });
 
   it("validates Markdown #heading anchors across linked docs", () => {
-    const repoDocs = new Map(LINKED_DOCS.map((relPath) => [relPath, readDoc(relPath)]));
     const readRepoFallback = (relPath: string) => {
       const full = path.join(ROOT, relPath);
       return existsSync(full) ? readFileSync(full, "utf8") : null;
@@ -337,7 +316,6 @@ describe("doc budget and anti-drift contracts", () => {
   it("names only package scripts that exist in package.json", () => {
     const scripts = (JSON.parse(readDoc("package.json")) as { scripts: Record<string, string> })
       .scripts;
-    const repoDocs = new Map(LINKED_DOCS.map((relPath) => [relPath, readDoc(relPath)]));
     expect(findMissingPackageScripts(repoDocs, scripts)).toEqual([]);
     expect(
       findMissingPackageScripts(

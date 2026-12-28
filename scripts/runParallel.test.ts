@@ -2,7 +2,7 @@ import type * as ChildProcess from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { GROUPS, runPlan, runTask, TASKS } from "./run-parallel.mjs";
+import { GROUPS, runPlan, TASKS } from "./run-parallel.mjs";
 
 let active = 0;
 let peak = 0;
@@ -63,10 +63,19 @@ describe("scripts/run-parallel.mjs", () => {
   });
 
   it("stops a multi-step task at its first failing step", async () => {
-    const result = await runTask("chained", [
-      nodeEval("console.log('step-1'); process.exit(1)"),
-      nodeEval("console.log('step-2')"),
-    ]);
+    const {
+      results: [result],
+    } = await runPlan(
+      { parallel: ["chained"] },
+      {
+        taskMap: {
+          chained: [
+            nodeEval("console.log('step-1'); process.exit(1)"),
+            nodeEval("console.log('step-2')"),
+          ],
+        },
+      },
+    );
     expect(result.code).toBe(1);
     expect(result.output).toContain("step-1");
     expect(result.output).not.toContain("step-2");

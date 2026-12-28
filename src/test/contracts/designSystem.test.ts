@@ -36,6 +36,25 @@ function listSrcTsx(): string[] {
 
 const parseTsx = parseTsModule;
 
+type Opening = { node: AstNode; ancestors: readonly AstNode[] };
+const openings = new WeakMap<AstNode, Opening[]>();
+
+function forEachOpening(
+  program: AstNode,
+  visit: (node: AstNode, ancestors: readonly AstNode[]) => void,
+): void {
+  let entries = openings.get(program);
+  if (!entries) {
+    const found: Opening[] = [];
+    walkWithAncestors(program, (node, ancestors) => {
+      if (node.type === "JSXOpeningElement") found.push({ node, ancestors: [...ancestors] });
+    });
+    entries = found;
+    openings.set(program, entries);
+  }
+  for (const { node, ancestors } of entries) visit(node, ancestors);
+}
+
 function numericLiteral(attr: AstNode | undefined): number | null {
   const value = attr?.value;
   if (!isNode(value)) return null;
@@ -110,8 +129,8 @@ function isStaticallyDisabledBoolAttr(attr: AstNode | undefined): boolean {
 function findMenuPopoverMotionOffenders(file: string, code: string): string[] {
   const offenders: string[] = [];
   const { program } = parseTsx(file, code);
-  walk(program, (node) => {
-    if (node.type !== "JSXOpeningElement" || !isNode(node.name)) return;
+  forEachOpening(program, (node) => {
+    if (!isNode(node.name)) return;
     if (node.name.type !== "JSXIdentifier" || node.name.name !== "Popover") return;
     const attrs = jsxAttributes(node);
     if (stringLiteral(attrs.get("role")) !== "menu") return;
@@ -127,8 +146,8 @@ function findMenuPopoverMotionOffenders(file: string, code: string): string[] {
 function findHtmlTitleOffenders(file: string, code: string): string[] {
   const offenders: string[] = [];
   const { program } = parseTsx(file, code);
-  walk(program, (node) => {
-    if (node.type !== "JSXOpeningElement" || !isNode(node.name)) return;
+  forEachOpening(program, (node) => {
+    if (!isNode(node.name)) return;
     if (node.name.type !== "JSXIdentifier" || typeof node.name.name !== "string") return;
     const tag = node.name.name;
     if (!/^[a-z]/.test(tag) || HTML_TITLE_ALLOWED_TAGS.has(tag)) return;
@@ -141,8 +160,8 @@ function findHtmlTitleOffenders(file: string, code: string): string[] {
 function findDisabledRawButtonTooltipOffenders(file: string, code: string): string[] {
   const offenders: string[] = [];
   const { program } = parseTsx(file, code);
-  walk(program, (node) => {
-    if (node.type !== "JSXOpeningElement" || !isNode(node.name)) return;
+  forEachOpening(program, (node) => {
+    if (!isNode(node.name)) return;
     if (node.name.type !== "JSXIdentifier" || node.name.name !== "button") return;
     const attrs = jsxAttributes(node);
     if (attrs.has("disabled") && attrs.has("data-tooltip")) {
@@ -497,8 +516,8 @@ function findSingleItemToggleOffenders(file: string, code: string): string[] {
 function findTextareaComboboxOffenders(file: string, code: string): string[] {
   const offenders: string[] = [];
   const { program } = parseTsx(file, code);
-  walk(program, (node) => {
-    if (node.type !== "JSXOpeningElement" || jsxTagName(node) !== "textarea") return;
+  forEachOpening(program, (node) => {
+    if (jsxTagName(node) !== "textarea") return;
     const roleAttr = jsxAttributes(node).get("role");
     if (!roleAttr) return;
     if (attrStringBranches(roleAttr).literals.includes("combobox")) {
@@ -511,8 +530,7 @@ function findTextareaComboboxOffenders(file: string, code: string): string[] {
 function findUnnamedMenuOffenders(file: string, code: string): string[] {
   const offenders: string[] = [];
   const { program } = parseTsx(file, code);
-  walk(program, (node) => {
-    if (node.type !== "JSXOpeningElement") return;
+  forEachOpening(program, (node) => {
     const tag = jsxTagName(node);
     if (tag !== "Popover" && tag !== "MenuPopover" && tag !== "div") return;
     const attrs = jsxAttributes(node);
@@ -544,8 +562,7 @@ function isActiveAriaLive(attr: AstNode | undefined): boolean {
 function findLiveInsideAriaHiddenOffenders(file: string, code: string): string[] {
   const offenders: string[] = [];
   const { program } = parseTsx(file, code);
-  walkWithAncestors(program, (node, ancestors) => {
-    if (node.type !== "JSXOpeningElement") return;
+  forEachOpening(program, (node, ancestors) => {
     const tag = jsxTagName(node);
     if (!tag) return;
     const attrs = jsxAttributes(node);
@@ -571,8 +588,8 @@ function findLiveInsideAriaHiddenOffenders(file: string, code: string): string[]
 function dialogHasContentMarkers(file: string, code: string): boolean {
   const { program } = parseTsx(file, code);
   let found = false;
-  walk(program, (node) => {
-    if (found || node.type !== "JSXOpeningElement") return;
+  forEachOpening(program, (node) => {
+    if (found) return;
     const tag = jsxTagName(node);
     if (tag === "Markdown" || tag === "FileDiff" || tag === "TerminalCanvas") {
       found = true;
@@ -680,8 +697,7 @@ const ALLOWED_LISTBOX_GROUP_CHILD_ROLES = new Set(["option", "presentation", "no
 function findAlertInMenuOrListboxAndPopoverListboxOffenders(file: string, code: string): string[] {
   const offenders: string[] = [];
   const { program } = parseTsx(file, code);
-  walkWithAncestors(program, (node, ancestors) => {
-    if (node.type !== "JSXOpeningElement") return;
+  forEachOpening(program, (node, ancestors) => {
     const tag = jsxTagName(node);
     if (!tag) return;
     const attrs = jsxAttributes(node);
@@ -1552,8 +1568,7 @@ function findRovingRefWithDynamicRoleOffenders(file: string, code: string): stri
   if (!code.includes("attachRovingTabIndex")) return [];
   const offenders: string[] = [];
   const { program } = parseTsx(file, code);
-  walkWithAncestors(program, (node, ancestors) => {
-    if (node.type !== "JSXOpeningElement") return;
+  forEachOpening(program, (node, ancestors) => {
     const tag = jsxTagName(node);
     if (!tag) return;
     const attrs = jsxAttributes(node);
@@ -1806,8 +1821,7 @@ function findStaticTagTooltipOffenders(
       }
     });
     const sites: string[] = [];
-    walk(program, (node) => {
-      if (node.type !== "JSXOpeningElement") return;
+    forEachOpening(program, (node) => {
       const tag = jsxTagName(node);
       if (!tag || !STATIC_TOOLTIP_TAGS.has(tag)) return;
       const attrs = jsxAttributes(node);
@@ -1841,8 +1855,8 @@ function findArmedButtonOffenders(
     const code = sources.get(file);
     if (!code?.includes("data-arm")) continue;
     const { program } = parseTsx(file, code);
-    walk(program, (node) => {
-      if (node.type !== "JSXOpeningElement" || !isNode(node.name)) return;
+    forEachOpening(program, (node) => {
+      if (!isNode(node.name)) return;
       if (node.name.type !== "JSXIdentifier") return;
       const tag = node.name.name;
       if (tag !== "Button" && tag !== "BaseButton") return;
@@ -1863,8 +1877,8 @@ function findRawKbdOffenders(file: string, code: string): string[] {
   if (RAW_KBD_ALLOWED_FILES.has(file)) return [];
   const offenders: string[] = [];
   const { program } = parseTsx(file, code);
-  walk(program, (node) => {
-    if (node.type !== "JSXOpeningElement" || !isNode(node.name)) return;
+  forEachOpening(program, (node) => {
+    if (!isNode(node.name)) return;
     if (node.name.type !== "JSXIdentifier" || node.name.name !== "kbd") return;
     offenders.push(`${file}:${lineAt(code, node.start)} <kbd>`);
   });
@@ -1887,8 +1901,8 @@ function findLucideStrokeWidthOffenders(
 
   const offenders: string[] = [];
   let checked = 0;
-  walk(program, (node) => {
-    if (node.type !== "JSXOpeningElement" || !isNode(node.name)) return;
+  forEachOpening(program, (node) => {
+    if (!isNode(node.name)) return;
     if (node.name.type !== "JSXIdentifier" || typeof node.name.name !== "string") return;
     const source = lucideLocals.get(node.name.name);
     if (!source) return;
@@ -2002,9 +2016,10 @@ function hasEmptyStringFallback(node: AstNode): boolean {
         hasNullishReturn = true;
         return;
       }
-      const arg = unwrapParens(child.argument);
+      const arg = unwrapExpr(child.argument);
       if (
         (arg.type === "Identifier" && arg.name === "undefined") ||
+        (arg.type === "UnaryExpression" && arg.operator === "void") ||
         (arg.type === "Literal" && arg.value === null)
       ) {
         hasNullishReturn = true;
@@ -2026,8 +2041,7 @@ function findOnContextMenuFiles(
     if (!code?.includes("onContextMenu")) continue;
     const { program } = parseTsx(file, code);
     let hasAttr = false;
-    walk(program, (node) => {
-      if (hasAttr || node.type !== "JSXOpeningElement") return;
+    forEachOpening(program, (node) => {
       if (jsxAttributes(node).has("onContextMenu")) hasAttr = true;
     });
     if (hasAttr) found.push(file);
@@ -2771,6 +2785,7 @@ function findSpinnerCenteringContractOffenders(
 }
 
 describe("design system TSX contracts", () => {
+  const report = auditDesignSystem(ROOT);
   const tsxFiles = listSrcTsx();
   const sources = new Map(
     tsxFiles.map((file) => [file, readFileSync(path.join(ROOT, file), "utf8")]),
@@ -3033,7 +3048,6 @@ describe("design system TSX contracts", () => {
   });
 
   it("indexes every public src/components/ui/ component in docs/DESIGN_SYSTEM.md Primitives Catalog with a pruned internal-helper allowlist", () => {
-    const report = auditDesignSystem(ROOT);
     expect(
       report.primitiveCatalog.uncataloged,
       "Add new public src/components/ui/ primitives to ## Primitives Catalog in docs/DESIGN_SYSTEM.md (or, for genuine internal view helpers, UI_CATALOG_INTERNAL_HELPER_ALLOWLIST in scripts/audit-design-system.mjs)",
@@ -3057,18 +3071,17 @@ describe("design system TSX contracts", () => {
 
   it("ratchets design-system allowlist and raw-button ceilings so structural debt cannot silently grow", () => {
     const CEILINGS = {
-      rawButtons: 8,
-      allowlistEntries: 35,
+      rawButtons: 1,
+      allowlistEntries: 29,
       allowlistCounts: {
-        BACKDROP_FILTER_OWNER_ALLOWLIST: 10,
-        RADIUS_FULL_BADGE_ALLOWLIST: 10,
-        OUTLINE_NONE_SHELL_ALLOWLIST: 7,
+        BACKDROP_FILTER_OWNER_ALLOWLIST: 9,
+        RADIUS_FULL_BADGE_ALLOWLIST: 7,
+        OUTLINE_NONE_SHELL_ALLOWLIST: 6,
         STATIC_DOT_ALLOWLIST: 4,
-        INLINE_PROSE_RING_ALLOWLIST: 4,
+        INLINE_PROSE_RING_ALLOWLIST: 3,
       } as Readonly<Record<string, number>>,
     };
 
-    const report = auditDesignSystem(ROOT);
     const regressions: string[] = [];
     if (report.rawButtons.total > CEILINGS.rawButtons) {
       regressions.push(`rawButtons: ${CEILINGS.rawButtons} -> ${report.rawButtons.total}`);
@@ -3106,6 +3119,23 @@ describe("design system TSX detector non-vacuity", () => {
     expect(check("rows().length >= 2")).toEqual([]);
     expect(check("dormantCount() > 1")).toEqual([]);
   });
+
+  it("keeps nested JSX ancestry and rescans changed contents at the same path", () => {
+    const file = "s/Changed.tsx";
+    const nested = '<div aria-hidden="true"><span role="status" title="hint" /></div>';
+    expect(findHtmlTitleOffenders(file, nested)).toHaveLength(1);
+    expect(findLiveInsideAriaHiddenOffenders(file, nested)).toHaveLength(1);
+    expect(findHtmlTitleOffenders(file, "<span />")).toEqual([]);
+  });
+
+  it.each(["void 0", "undefined as string | undefined", "null!"])(
+    "rejects a nullish early host return of %s",
+    (value) => {
+      const code = `const id = createMemo(() => { if (missing()) return ${value}; return ""; });
+        const view = <div data-host-id={id()} />;`;
+      expect(findHostIdOffenders("s/Host.tsx", code).offenders).toHaveLength(1);
+    },
+  );
 
   it("tracks multi-hop previewHostAttr aliases and catches missing or leaky data-host-id fallbacks", () => {
     expect(

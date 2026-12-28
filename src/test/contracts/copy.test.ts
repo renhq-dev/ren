@@ -1,14 +1,15 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { isNode, parseProgram, walk } from "../ast";
+import { isNode, lineAt, parseProgram, unwrapExpr, walk } from "../ast";
 
 const SRC = path.resolve(import.meta.dirname, "../..");
-const RAW_ERROR = /instanceof\s+Error\s*\?\s*\w+\.message\b|\berr\.message\s*(?:\|\||\?\?)/g;
+const RAW_ERROR =
+  /instanceof\s+Error\s*\?\s*\w+\.message\b|\b(?:err|error)\??\.message\s*(?:\|\||\?\?)/g;
 
 const isFunction = (value: unknown) =>
   isNode(value) &&
-  /^(ArrowFunctionExpression|FunctionExpression|FunctionDeclaration)$/.test(value.type);
+  /^(ArrowFunctionExpression|FunctionExpression|FunctionDeclaration)$/.test(unwrapExpr(value).type);
 const nameOf = (value: unknown) => {
   if (!isNode(value)) return "";
   if (value.type === "Identifier" || value.type === "PrivateIdentifier") return String(value.name);
@@ -25,6 +26,7 @@ const HELPER_NAME: Record<string, [string, string]> = {
 };
 
 function findErrorMessageHelpers(file: string, code: string): number[] {
+  if (!code.includes("errorMessage") && !code.includes("\\")) return [];
   const found: number[] = [];
   walk(parseProgram(file, code), (node) => {
     const slots = HELPER_NAME[node.type];
@@ -68,8 +70,6 @@ const RAW_ERROR_ALLOWED: readonly { file: string; count: number; reason: string 
     reason: "A FileReader failure names the local file, which errorText would reword",
   },
 ];
-
-const lineAt = (code: string, index: number) => code.slice(0, index).split("\n").length;
 
 const findRawErrors = (code: string, file = "planted.ts") =>
   [
@@ -133,6 +133,9 @@ describe("daemon error text", () => {
       "a ternary split across lines",
       "setError(\n  err instanceof Error\n    ? err.message\n    : String(err)\n);",
     ],
+    ["a wrapped helper", "const errorMessage = ((err: Error) => err.message) satisfies Handler;"],
+    ["an optional error fallback", 'setError(error?.message ?? "Oops");'],
+    ["an escaped helper name", "const error\\u004dessage = (err: Error) => err.message;"],
     ["a private errorMessage helper", "const errorMessage = (err: unknown) => String(err);"],
     [
       "a private errorMessage function",

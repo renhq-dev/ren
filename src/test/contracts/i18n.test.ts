@@ -1,12 +1,11 @@
 import crypto from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { parseSync } from "vite";
 import { describe, expect, it } from "vitest";
 import { checkGeneratedArtifacts, validateI18nCatalogs } from "../../../scripts/i18n/compile.mjs";
 import { parseEnglishWhatsNew, validateWhatsNew } from "../../../scripts/i18n/whats-new.mjs";
 import { SUPPORTED_LOCALES } from "../../lib/i18n/locales.ts";
-import { childNodes, isNode, type AstNode } from "../ast";
+import { childNodes, isNode, memberPropertyName, parseTsModule, type AstNode } from "../ast";
 import {
   allCopy,
   collectCopy,
@@ -48,25 +47,6 @@ const GLOBAL_RECEIVERS = new Set(["globalThis", "self", "window"]);
 
 const NODE_EXT = /\.(?:ts|mjs|js|json)$/;
 
-function memberPropertyName(node: AstNode): string | null {
-  if (!isNode(node.property)) return null;
-  if (
-    !node.computed &&
-    node.property.type === "Identifier" &&
-    typeof node.property.name === "string"
-  ) {
-    return node.property.name;
-  }
-  if (
-    node.computed &&
-    node.property.type === "Literal" &&
-    typeof node.property.value === "string"
-  ) {
-    return node.property.value;
-  }
-  return null;
-}
-
 function checkRelativeSpecifier(fileRel: string, kind: string, spec: string, issues: string[]) {
   if (spec === "solid-js" || spec.startsWith("solid-js/")) {
     issues.push(`${fileRel}: Node-shared i18n module must not import "${spec}"`);
@@ -87,10 +67,7 @@ function checkRelativeSpecifier(fileRel: string, kind: string, spec: string, iss
 
 function inspectNodePurity(fileRel: string, code: string): string[] {
   const issues: string[] = [];
-  const parsed = parseSync(fileRel, code, { lang: "ts" });
-  if (parsed.errors.length > 0) {
-    return [`${fileRel}: failed to parse`];
-  }
+  const parsed = parseTsModule(fileRel, code);
 
   for (const item of parsed.module.staticImports) {
     const isRuntime = item.entries.length === 0 || item.entries.some((entry) => !entry.isType);
@@ -202,89 +179,53 @@ function inspectNodePurity(fileRel: string, code: string): string[] {
     for (const child of childNodes(node)) walkWithParent(child, node);
   };
 
-  walkWithParent(parsed.program as unknown as AstNode, null);
+  walkWithParent(parsed.program, null);
 
   return issues;
+}
+
+function staticSources(
+  mod: ReturnType<typeof parseTsModule>["module"],
+  runtimeOnly = false,
+): string[] {
+  const imports = mod.staticImports
+    .filter(
+      (item) => !runtimeOnly || !item.entries.length || item.entries.some((entry) => !entry.isType),
+    )
+    .map((item) => item.moduleRequest.value);
+  for (const item of mod.staticExports) {
+    for (const entry of item.entries) {
+      if (entry.moduleRequest && (!runtimeOnly || !entry.isType))
+        imports.push(entry.moduleRequest.value);
+    }
+  }
+  return imports;
 }
 
 function findStaticCatalogImports(fileRel: string, code: string): string[] {
-  const parsed = parseSync(fileRel, code, { lang: "ts" });
-  if (parsed.errors.length > 0) throw new Error(`${fileRel} does not parse`);
-  const offenders: string[] = [];
-  for (const item of parsed.module.staticImports) {
-    const spec = item.moduleRequest.value;
-    if (spec.includes("generated/catalogs/") || spec.startsWith("virtual:ren-i18n/")) {
-      offenders.push(`${fileRel}: static import "${spec}"`);
-    }
-  }
-  return offenders;
+  return staticSources(parseTsModule(fileRel, code).module)
+    .filter((spec) => spec.includes("generated/catalogs/") || spec.startsWith("virtual:ren-i18n/"))
+    .map((spec) => `${fileRel}: static import "${spec}"`);
 }
 
-function inspectLoadersIsolation(code: string): string[] {
-  const parsed = parseSync("src/lib/i18n/generated/loaders.ts", code, { lang: "ts" });
-  if (parsed.errors.length > 0) return ["loaders.ts failed to parse"];
-  const issues: string[] = [];
-  for (const item of parsed.module.staticImports) {
-    const isRuntime = item.entries.length === 0 || item.entries.some((entry) => !entry.isType);
-    if (isRuntime) {
-      issues.push(`loaders.ts must not have runtime static import "${item.moduleRequest.value}"`);
-    }
-  }
-  const dynamicTargets: string[] = [];
-  for (const item of parsed.module.dynamicImports) {
+function inspectLoadersIsolation(
+  file: string,
+  code: string,
+  expected: readonly string[],
+): string[] {
+  const { module } = parseTsModule(file, code);
+  const issues = staticSources(module, true).map(
+    (spec) => `${file}: runtime static dependency "${spec}"`,
+  );
+  const missing = new Set(expected);
+  for (const item of module.dynamicImports) {
     const raw = code.slice(item.moduleRequest.start, item.moduleRequest.end).trim();
-    const match = /^["'](\.\/catalogs\/[a-zA-Z0-9-]+\.ts)["']$/.exec(raw);
-    if (!match?.[1]) {
-      issues.push(`loaders.ts dynamic import must use a static literal catalog path, got ${raw}`);
-    } else {
-      dynamicTargets.push(match[1]);
+    const target = /^["']([^"']+)["']$/.exec(raw)?.[1];
+    if (!target || !missing.delete(target)) {
+      issues.push(`${file}: unexpected or duplicate dynamic import ${raw}`);
     }
   }
-  for (const locale of SUPPORTED_LOCALES) {
-    const expected = `./catalogs/${locale}.ts`;
-    if (!dynamicTargets.includes(expected)) {
-      issues.push(`loaders.ts missing lazy dynamic loader for ${expected}`);
-    }
-  }
-  if (dynamicTargets.includes("./catalogs/en-XA.ts")) {
-    issues.push("loaders.ts must not reference committed ./catalogs/en-XA.ts");
-  }
-  return issues;
-}
-
-function inspectWhatsNewLoadersIsolation(code: string): string[] {
-  const parsed = parseSync("src/lib/i18n/whats-new/loaders.ts", code, { lang: "ts" });
-  if (parsed.errors.length > 0) return ["whats-new/loaders.ts failed to parse"];
-  const issues: string[] = [];
-  for (const item of parsed.module.staticImports) {
-    const isRuntime = item.entries.length === 0 || item.entries.some((entry) => !entry.isType);
-    if (isRuntime) {
-      issues.push(
-        `whats-new/loaders.ts must not have runtime static import "${item.moduleRequest.value}"`,
-      );
-    }
-  }
-  const dynamicTargets: string[] = [];
-  for (const item of parsed.module.dynamicImports) {
-    const raw = code.slice(item.moduleRequest.start, item.moduleRequest.end).trim();
-    const match = /^["'](virtual:ren-whats-new\/[a-zA-Z0-9-]+)["']$/.exec(raw);
-    if (!match?.[1]) {
-      issues.push(
-        `whats-new/loaders.ts dynamic import must use a static literal virtual path, got ${raw}`,
-      );
-    } else {
-      dynamicTargets.push(match[1]);
-    }
-  }
-  for (const locale of SUPPORTED_LOCALES) {
-    const expected = `virtual:ren-whats-new/${locale}`;
-    if (!dynamicTargets.includes(expected)) {
-      issues.push(`whats-new/loaders.ts missing lazy dynamic loader for ${expected}`);
-    }
-  }
-  if (!dynamicTargets.includes("virtual:ren-whats-new/en-XA")) {
-    issues.push("whats-new/loaders.ts missing lazy dynamic loader for virtual:ren-whats-new/en-XA");
-  }
+  for (const spec of missing) issues.push(`${file}: missing lazy dynamic loader for ${spec}`);
   return issues;
 }
 
@@ -350,11 +291,9 @@ function findRuntimeReviewImports(dir: string, issues: string[]): void {
     const code = readFileSync(full, "utf8");
     if (!code.includes("review/")) continue;
     const rel = path.relative(ROOT, full);
-    const parsed = parseSync(rel, code, { lang: entry.name.endsWith(".tsx") ? "tsx" : "ts" });
-    for (const item of parsed.module.staticImports) {
-      if (item.moduleRequest.value.includes("review/")) {
-        issues.push(`${rel}: static import "${item.moduleRequest.value}"`);
-      }
+    const parsed = parseTsModule(rel, code);
+    for (const spec of staticSources(parsed.module)) {
+      if (spec.includes("review/")) issues.push(`${rel}: static import "${spec}"`);
     }
     for (const item of parsed.module.dynamicImports) {
       const raw = code.slice(item.moduleRequest.start, item.moduleRequest.end).trim();
@@ -592,14 +531,22 @@ describe("i18n contracts", () => {
     );
     expect(offenders).toEqual([]);
 
-    const loadersCode = readFileSync(path.join(ROOT, "src/lib/i18n/generated/loaders.ts"), "utf8");
-    expect(inspectLoadersIsolation(loadersCode)).toEqual([]);
-
-    const whatsNewLoadersCode = readFileSync(
-      path.join(ROOT, "src/lib/i18n/whats-new/loaders.ts"),
-      "utf8",
-    );
-    expect(inspectWhatsNewLoadersIsolation(whatsNewLoadersCode)).toEqual([]);
+    const catalogs = "src/lib/i18n/generated/loaders.ts";
+    expect(
+      inspectLoadersIsolation(
+        catalogs,
+        readFileSync(path.join(ROOT, catalogs), "utf8"),
+        SUPPORTED_LOCALES.map((locale) => `./catalogs/${locale}.ts`),
+      ),
+    ).toEqual([]);
+    const notes = "src/lib/i18n/whats-new/loaders.ts";
+    expect(
+      inspectLoadersIsolation(
+        notes,
+        readFileSync(path.join(ROOT, notes), "utf8"),
+        [...SUPPORTED_LOCALES, "en-XA"].map((locale) => `virtual:ren-whats-new/${locale}`),
+      ),
+    ).toEqual([]);
 
     const whatsNewValidation = validateWhatsNew({ rootDir: ROOT });
     expect(whatsNewValidation.errors).toEqual([]);
@@ -688,8 +635,22 @@ describe("i18n contracts", () => {
     });
   });
 
-  it("verifies AST walker helper is reachable for node purity checks", () => {
-    const parsed = parseSync("sample.ts", "export const a = 1;", { lang: "ts" });
-    expect(isNode(parsed.program)).toBe(true);
+  it("catches eager re-exports and duplicate or unexpected lazy imports", () => {
+    expect(
+      findStaticCatalogImports("eager.ts", 'export * from "./generated/catalogs/en.ts";'),
+    ).toEqual(['eager.ts: static import "./generated/catalogs/en.ts"']);
+    const code = [
+      'export type { Catalog } from "./types.ts";',
+      'export { catalog } from "./catalogs/en.ts";',
+      'const load = () => import("en");',
+      'const other = () => import("en");',
+      'const pseudo = () => import("en-XA");',
+    ].join("\n");
+    expect(inspectLoadersIsolation("sample.ts", code, ["en", "ja"])).toEqual([
+      'sample.ts: runtime static dependency "./catalogs/en.ts"',
+      'sample.ts: unexpected or duplicate dynamic import "en"',
+      'sample.ts: unexpected or duplicate dynamic import "en-XA"',
+      "sample.ts: missing lazy dynamic loader for ja",
+    ]);
   });
 });

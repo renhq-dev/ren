@@ -243,7 +243,7 @@ function listDaemonRenTs(): string[] {
 }
 
 function collectModuleSpecifiers(file: string, code: string) {
-  const { module: mod } = parseTsModule(file, code);
+  const { module: mod, program } = parseTsModule(file, code);
   const staticRuntimeImports: string[] = [];
   const runtimeImports: string[] = [];
   const allImports: string[] = [];
@@ -255,18 +255,15 @@ function collectModuleSpecifiers(file: string, code: string) {
       runtimeImports.push(spec);
     }
   }
-  for (const item of mod.dynamicImports) {
-    const raw = code.slice(item.moduleRequest.start, item.moduleRequest.end).trim();
-    const quoteMatch = /^["']([^"']+)["']$/.exec(raw);
-    const templateSpec =
-      !quoteMatch && raw.startsWith("`") && raw.endsWith("`") && !raw.includes("${")
-        ? raw.slice(1, -1)
-        : undefined;
-    const spec = quoteMatch?.[1] ?? templateSpec;
-    if (spec !== undefined) {
+  if (mod.dynamicImports.length || /\bimport\s*[(/]/.test(code)) {
+    walk(program, (node) => {
+      if (node.type !== "ImportExpression" && node.type !== "TSImportType") return;
+      if (!isNode(node.source)) return;
+      const spec = staticStringValue(node.source);
+      if (spec === null) return;
       allImports.push(spec);
-      runtimeImports.push(spec);
-    }
+      if (node.type === "ImportExpression") runtimeImports.push(spec);
+    });
   }
   const runtimeReExports: string[] = [];
   const wildcardReExports: string[] = [];
@@ -2616,6 +2613,9 @@ describe("repoContracts", () => {
   const srcFiles = listDirTs(SRC, "src");
   const serverFiles = listDirTs(SERVER, "server");
   const testFiles = srcFiles.filter(isTest);
+  const testSources = new Map(
+    testFiles.map((file) => [file, readFileSync(path.join(ROOT, file), "utf8")]),
+  );
   const shippedSrc = srcFiles.filter(
     (file) =>
       !isTest(file) &&
@@ -2637,6 +2637,23 @@ describe("repoContracts", () => {
     [...sources].map(([file, code]) => [file, collectModuleSpecifiers(file, code)]),
   );
 
+  const allSrcFolders = listAllSrcFolders();
+  const folderSet = new Set(allSrcFolders);
+  const folderImports = srcFiles.flatMap((file) => {
+    const area = areaOf(file);
+    if (!folderSet.has(area)) return [];
+    const { allImports } =
+      specs.get(file) ??
+      collectModuleSpecifiers(
+        file,
+        testSources.get(file) ?? readFileSync(path.join(ROOT, file), "utf8"),
+      );
+    return allImports.flatMap((spec) => {
+      const target = resolveRelative(file, spec);
+      return target ? [{ file, area, target, targetArea: areaOf(target) }] : [];
+    });
+  });
+
   it("scans non-empty file sets across src/, server/, daemon ren/, and folder registries", () => {
     expect(srcFiles.length).toBeGreaterThan(0);
     expect(serverFiles.length).toBeGreaterThan(0);
@@ -2647,7 +2664,8 @@ describe("repoContracts", () => {
     expect(sources.size).toBe(shippedSrc.length + shippedServer.length);
     expect(daemonRenSources.size).toBe(shippedDaemonRen.length);
     expect(listProductFolders().length).toBeGreaterThan(0);
-    expect(listAllSrcFolders().length).toBeGreaterThan(0);
+    expect(allSrcFolders.length).toBeGreaterThan(0);
+    expect(folderImports.length).toBeGreaterThan(0);
     expect(sources.has(MAIN_ENTRY_FILE)).toBe(true);
     expect(specs.get(MAIN_ENTRY_FILE)?.staticRuntimeImports.length ?? 0).toBeGreaterThan(0);
   });
@@ -2655,8 +2673,7 @@ describe("repoContracts", () => {
   it("bans ?raw imports and references across all src test files", () => {
     const offenders = testFiles.filter((file) => {
       if (file === "src/test/contracts/repoContracts.test.ts") return false;
-      const source = readFileSync(path.join(ROOT, file), "utf8");
-      return RAW_QUERY.test(source);
+      return RAW_QUERY.test(testSources.get(file)!);
     });
     expect(
       offenders,
@@ -2667,8 +2684,7 @@ describe("repoContracts", () => {
   it("restricts readFileSync and readdirSync in src tests to the explicit allowlist", () => {
     const offenders = testFiles.filter((file) => {
       if (FS_SCAN_ALLOWLIST.has(file)) return false;
-      const source = readFileSync(path.join(ROOT, file), "utf8");
-      return FS_SCAN_CALL.test(source);
+      return FS_SCAN_CALL.test(testSources.get(file)!);
     });
     expect(
       offenders,
@@ -2715,36 +2731,27 @@ describe("repoContracts", () => {
   it("keeps folders with a listed boundary to the folders they may import, in tests and dynamic imports too", () => {
     const used = new Set<string>();
     const offenders: string[] = [];
-    for (const file of srcFiles) {
-      const area = areaOf(file);
+    for (const { file, area, target, targetArea } of folderImports) {
       if (!Object.hasOwn(FOLDER_IMPORTS, area)) continue;
       const allowed = FOLDER_IMPORTS[area];
-      if (!allowed) continue;
-      const { allImports } =
-        specs.get(file) ??
-        collectModuleSpecifiers(file, readFileSync(path.join(ROOT, file), "utf8"));
-      for (const spec of allImports) {
-        const target = resolveRelative(file, spec);
-        if (!target?.startsWith(`src/${area.split("/")[0]}/`)) continue;
-        const targetArea = areaOf(target);
-        if (
-          targetArea === area ||
-          targetArea === "components/ui" ||
-          targetArea.startsWith("src/lib/")
-        )
-          continue;
-        used.add(`${area} -> ${targetArea}`);
-        if (!allowed.includes(targetArea)) {
-          const implicit =
-            area.startsWith("components/") && area !== "components/ui"
-              ? ["components/ui"]
-              : area.startsWith("lib/")
-                ? ["src/lib/*.ts"]
-                : [];
-          const effectiveAllowed = [...implicit, ...allowed];
-          const allowedLabel = effectiveAllowed.length > 0 ? effectiveAllowed.join(", ") : "none";
-          offenders.push(`${file} -> ${target} (allowed for ${area}: ${allowedLabel})`);
-        }
+      if (!allowed || !target.startsWith(`src/${area.split("/")[0]}/`)) continue;
+      if (
+        targetArea === area ||
+        targetArea === "components/ui" ||
+        targetArea.startsWith("src/lib/")
+      )
+        continue;
+      used.add(`${area} -> ${targetArea}`);
+      if (!allowed.includes(targetArea)) {
+        const implicit =
+          area.startsWith("components/") && area !== "components/ui"
+            ? ["components/ui"]
+            : area.startsWith("lib/")
+              ? ["src/lib/*.ts"]
+              : [];
+        const effectiveAllowed = [...implicit, ...allowed];
+        const allowedLabel = effectiveAllowed.length > 0 ? effectiveAllowed.join(", ") : "none";
+        offenders.push(`${file} -> ${target} (allowed for ${area}: ${allowedLabel})`);
       }
     }
     expect(
@@ -2771,6 +2778,20 @@ describe("repoContracts", () => {
     ).toEqual(["../thread/ThreadActions", "../daemon/hostRef"]);
   });
 
+  it("includes inline import types and wrapped dynamic targets only in the appropriate graphs", () => {
+    const imports = collectModuleSpecifiers(
+      "sample.ts",
+      [
+        'type Ref = import("../daemon/hostRef").Ref;',
+        'const lazy = () => import(("../thread/ThreadActions" as const));',
+        "const other = () => import(`../${area}/other`);",
+      ].join("\n"),
+    );
+    expect(imports.allImports).toEqual(["../daemon/hostRef", "../thread/ThreadActions"]);
+    expect(imports.runtimeImports).toEqual(["../thread/ThreadActions"]);
+    expect(imports.staticRuntimeImports).toEqual([]);
+  });
+
   it("enforces an acyclic folder DAG across FOLDER_IMPORTS and actual src/lib/* and src/components/* imports", () => {
     expect(
       FOLDER_IMPORTS["lib/platform"],
@@ -2787,24 +2808,11 @@ describe("repoContracts", () => {
       "Break folder-level cycles in FOLDER_IMPORTS so src/lib/* and src/components/* remain an acyclic DAG",
     ).toEqual([]);
 
-    const allSrcFolders = listAllSrcFolders();
-    const allSrcFolderSet = new Set(allSrcFolders);
     const actualEdges = new Map<string, Set<string>>(
       allSrcFolders.map((folder) => [folder, new Set()]),
     );
-    for (const file of srcFiles) {
-      const area = areaOf(file);
-      if (!allSrcFolderSet.has(area)) continue;
-      const { allImports } =
-        specs.get(file) ??
-        collectModuleSpecifiers(file, readFileSync(path.join(ROOT, file), "utf8"));
-      for (const spec of allImports) {
-        const target = resolveRelative(file, spec);
-        if (!target) continue;
-        const targetArea = areaOf(target);
-        if (targetArea === area || !allSrcFolderSet.has(targetArea)) continue;
-        actualEdges.get(area)?.add(targetArea);
-      }
+    for (const { area, targetArea } of folderImports) {
+      if (targetArea !== area && folderSet.has(targetArea)) actualEdges.get(area)?.add(targetArea);
     }
     const actualGraph: Record<string, string[]> = Object.fromEntries(
       [...actualEdges.entries()].map(([area, targets]) => [area, [...targets].sort()]),

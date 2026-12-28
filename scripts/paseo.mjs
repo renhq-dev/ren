@@ -438,7 +438,18 @@ function record(state, [decision, ...names], reason, isChecked) {
 }
 
 function markers() {
-  const result = run(["grep", "-lE", "-z", "^(<<<<<<<|[|]{7}|>>>>>>>)( |$)", "--", DAEMON]);
+  const result = run([
+    "grep",
+    "--untracked",
+    "-lE",
+    "-z",
+    "^(<<<<<<<|[|]{7}|>>>>>>>)( |$)",
+    "--",
+    DAEMON,
+  ]);
+  if (result.error) throw result.error;
+  if (result.status !== 0 && result.status !== 1)
+    throw new Error(`git grep: ${result.stderr.toString()}`);
   return result.stdout.toString().split("\0").filter(Boolean);
 }
 

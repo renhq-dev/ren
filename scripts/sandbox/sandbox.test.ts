@@ -1,3 +1,6 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import os from "node:os";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -193,6 +196,41 @@ describe("sandbox onboarding states", () => {
 });
 
 describe("sandbox daemon integration", () => {
+  it.each([
+    ["qa-sandbox.ts", "SIGTERM", 143],
+    ["qa-webkit.mjs", "SIGINT", 130],
+  ] as const)("cleans up %s when interrupted during startup", async (script, signal, code) => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "qa-interrupt-"));
+    const child = spawn(
+      process.execPath,
+      [path.resolve(import.meta.dirname, "..", script), "--preset", "empty", "--built"],
+      {
+        env: { ...process.env, TMPDIR: tmp },
+        stdio: "ignore",
+        timeout: 20_000,
+        killSignal: "SIGKILL",
+      },
+    );
+    const exited = once(child, "exit");
+    try {
+      await expect
+        .poll(
+          () =>
+            fs
+              .readdirSync(tmp)
+              .some((dir) => fs.existsSync(path.join(tmp, dir, "host-primary", "seed-spec.json"))),
+          { interval: 10, timeout: 10_000 },
+        )
+        .toBe(true);
+      child.kill(signal);
+      expect(await exited).toEqual([code, null]);
+      expect(fs.readdirSync(tmp).filter((dir) => dir.startsWith("ren-"))).toEqual([]);
+    } finally {
+      child.kill("SIGKILL");
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
   it("rejects starting on an already-occupied port", async () => {
     const blocker = http.createServer((_req, res) => {
       res.writeHead(404);

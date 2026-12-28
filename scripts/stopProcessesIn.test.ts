@@ -3,7 +3,7 @@ import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stopProcessesIn } from "./stop-processes-in.mjs";
 
 const LIFETIME = "setTimeout(() => {}, 60_000);";
@@ -57,6 +57,27 @@ describe("stopProcessesIn", () => {
     expect(stopProcessesIn(work)).toBe(1);
 
     expect(await exited).toEqual([null, "SIGKILL"]);
+  });
+
+  it("reaps already paused workers if stopping a later worker fails", async () => {
+    const home = path.join(work, "home");
+    const workers = await Promise.all([startDetached({ home }), startDetached({ home })]);
+    const kill = process.kill.bind(process);
+    const paused: number[] = [];
+    const spy = vi.spyOn(process, "kill").mockImplementation((pid, sig) => {
+      if (sig === "SIGSTOP") {
+        if (paused.length) throw new Error("failed to stop worker");
+        paused.push(pid);
+      }
+      return kill(pid, sig);
+    });
+    try {
+      expect(() => stopProcessesIn(work)).toThrow("failed to stop worker");
+    } finally {
+      spy.mockRestore();
+    }
+    const stopped = workers.find(({ child }) => child.pid === paused[0]);
+    await expect.poll(() => stopped?.child.signalCode).toBe("SIGKILL");
   });
 
   it("stops a process known only by a file it writes in the directory", async () => {

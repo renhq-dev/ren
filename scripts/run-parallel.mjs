@@ -1,7 +1,7 @@
-import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { watchCommands } from "./command-group.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 
@@ -78,11 +78,9 @@ export const GROUPS = {
   },
 };
 
-function runCommand(cmd, args, options = {}) {
-  const { cwd = ROOT, env = process.env, activeChildren } = options;
+function runCommand(cmd, args, commands) {
   return new Promise((resolve) => {
-    const child = spawn(cmd, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
-    activeChildren?.add(child);
+    const child = commands.start(cmd, args);
     let output = "";
     const append = (chunk) => {
       output += chunk.toString("utf8");
@@ -90,26 +88,24 @@ function runCommand(cmd, args, options = {}) {
     child.stdout.on("data", append);
     child.stderr.on("data", append);
     child.on("error", (error) => {
-      activeChildren?.delete(child);
       resolve({ code: 1, output: `${output}${error.message}\n` });
     });
     child.on("close", (code, signal) => {
-      activeChildren?.delete(child);
       const exitCode = code ?? (signal ? 1 : 0);
       resolve({ code: exitCode, output });
     });
   });
 }
 
-export async function runTask(name, steps, options = {}) {
+async function runTask(name, steps, commands) {
   const start = performance.now();
   const label = String(name);
   let output = "";
   for (const [cmd, args] of steps) {
-    if (options.isInterrupted?.()) {
+    if (commands.interrupted()) {
       return { name: label, code: 1, ms: performance.now() - start, output };
     }
-    const result = await runCommand(cmd, args, options);
+    const result = await runCommand(cmd, args, commands);
     output += result.output;
     if (result.code !== 0) {
       return { name: label, code: result.code, ms: performance.now() - start, output };
@@ -120,25 +116,8 @@ export async function runTask(name, steps, options = {}) {
 
 export async function runPlan(plan, options = {}) {
   const { taskMap = TASKS, cwd = ROOT, env = process.env } = options;
-  const activeChildren = new Set();
-  let signal = "";
-  const forward = (sig) => {
-    if (!signal) signal = sig;
-    for (const child of activeChildren) {
-      try {
-        child.kill(sig);
-      } catch {
-        continue;
-      }
-    }
-  };
-  const interrupted = () => (signal ? signal : null);
-  const onSigInt = () => forward("SIGINT");
-  const onSigTerm = () => forward("SIGTERM");
-  process.on("SIGINT", onSigInt);
-  process.on("SIGTERM", onSigTerm);
-
-  const taskOptions = { cwd, env, activeChildren, isInterrupted: () => interrupted() !== null };
+  const commands = watchCommands(cwd, env);
+  const { interrupted } = commands;
 
   try {
     const results = [];
@@ -148,7 +127,7 @@ export async function runPlan(plan, options = {}) {
         aborted = true;
         break;
       }
-      const result = await runTask(name, taskMap[name], taskOptions);
+      const result = await runTask(name, taskMap[name], commands);
       results.push(result);
       if (result.code !== 0 || interrupted()) {
         aborted = true;
@@ -157,7 +136,7 @@ export async function runPlan(plan, options = {}) {
     }
     if (!aborted && !interrupted()) {
       const parallelResults = await Promise.all(
-        (plan.parallel ?? []).map((name) => runTask(name, taskMap[name], taskOptions)),
+        (plan.parallel ?? []).map((name) => runTask(name, taskMap[name], commands)),
       );
       results.push(...parallelResults);
     }
@@ -168,8 +147,7 @@ export async function runPlan(plan, options = {}) {
       results,
     };
   } finally {
-    process.off("SIGINT", onSigInt);
-    process.off("SIGTERM", onSigTerm);
+    commands.dispose();
   }
 }
 

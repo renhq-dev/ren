@@ -74,13 +74,15 @@ async function apiRequest(token, method, apiPath, options = {}) {
 }
 
 export function nextBuildNumber(response) {
-  const data = response?.data ?? [];
+  const data = response?.data;
+  if (!Array.isArray(data)) throw new Error("missing build list from App Store Connect");
   if (!data.length) return 1;
   const version = String(data[0]?.attributes?.version ?? "");
-  if (!/^\d+$/.test(version)) {
+  const latest = Number(version);
+  if (!/^\d+$/.test(version) || latest < 1 || !Number.isSafeInteger(latest + 1)) {
     throw new Error(`latest build number is not a positive integer: ${version}`);
   }
-  return Number.parseInt(version, 10) + 1;
+  return latest + 1;
 }
 
 function fetchLatest(token, appId) {

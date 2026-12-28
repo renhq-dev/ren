@@ -241,6 +241,12 @@ describe("the records", () => {
   describe("check --offline", () => {
     const unreachable = "../missing-paseo";
 
+    it("reports conflict markers in new untracked daemon files", () => {
+      const file = `${DAEMON}new.ts`;
+      edit({ [file]: "<<<<<<< HEAD\n=======\n>>>>>>> theirs\n" });
+      expect(fails("check", "--offline")).toContain(`conflict marker: ${file}`);
+    });
+
     it("passes without upstream git objects and does not fetch", () => {
       commit("Point at unreachable remote", {
         [`${DAEMON}paseo.json`]: json({ ...state(), repository: unreachable }),

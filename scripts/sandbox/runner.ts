@@ -499,6 +499,7 @@ async function startWebServer(options: {
     await Promise.race([
       waitSandboxWebReady(url, child, 25_000),
       new Promise<never>((_, reject) => {
+        child.once("error", reject);
         child.once("exit", (code, signal) => {
           reject(
             new Error(
@@ -516,7 +517,10 @@ async function startWebServer(options: {
   return { child, url };
 }
 
-export async function startSandbox(options: StartSandboxOptions): Promise<RunningSandbox> {
+export async function startSandbox(
+  options: StartSandboxOptions,
+  signal?: AbortSignal,
+): Promise<RunningSandbox> {
   const host = options.host ?? "127.0.0.1";
   const built = options.built ?? false;
   const withWebServer = options.webServer ?? true;
@@ -558,6 +562,7 @@ export async function startSandbox(options: StartSandboxOptions): Promise<Runnin
     if (initialPlans.peer) {
       peerDaemon = await spawnDaemonHost(rootDir, hostEnv, initialPlans.peer);
       children.push(peerDaemon.child);
+      signal?.throwIfAborted();
     }
 
     const finalPlans = peerDaemon
@@ -566,6 +571,7 @@ export async function startSandbox(options: StartSandboxOptions): Promise<Runnin
 
     const primaryDaemon = await spawnDaemonHost(rootDir, hostEnv, finalPlans.primary);
     children.push(primaryDaemon.child);
+    signal?.throwIfAborted();
 
     const peerLinks: Array<{ label: string; connection: string; expectOnline: boolean }> = [];
     if (peerDaemon) {
@@ -583,6 +589,7 @@ export async function startSandbox(options: StartSandboxOptions): Promise<Runnin
       });
     }
     await linkPeers(primaryDaemon.daemonUrl, peerLinks);
+    signal?.throwIfAborted();
 
     const daemonDown = state === "daemon-down";
     if (daemonDown) await stopChild(primaryDaemon.child);

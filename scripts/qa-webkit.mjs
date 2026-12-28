@@ -1,4 +1,6 @@
+import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { rmdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -6,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs as parseFlags } from "node:util";
 import { webkit } from "playwright-core";
 import { formatQaScenarioList, getQaScenario, QA_SCENARIO_NAMES } from "./qa-scenarios/index.ts";
+import { runQaCli } from "./qa-cli.ts";
 import { cliArgs, parseChoice, readSandboxOptions, SANDBOX_OPTIONS } from "./sandbox/args.ts";
 import { PSEUDO_LOCALE, SUPPORTED_LOCALES } from "../src/lib/i18n/locales.ts";
 
@@ -483,20 +486,20 @@ async function drainQaTelemetry(page) {
   return { cspViolations, cls: mainCls };
 }
 
-async function run() {
+async function run(signal) {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.scenario === "list") {
     console.log(formatQaScenarioList());
     return;
   }
-  const outDir = opts.out
-    ? path.resolve(opts.out)
-    : mkdtempSync(path.join(tmpdir(), "ren-webkit-qa-"));
-  mkdirSync(outDir, { recursive: true });
   const scenario = opts.scenario ? getQaScenario(opts.scenario) : null;
   const hook = scenario ? scenario.run : opts.script ? await loadHook(opts.script) : null;
   const axeSource = opts.axe ? readFileSync(require.resolve("axe-core/axe.min.js"), "utf8") : null;
 
+  const outDir = opts.out
+    ? path.resolve(opts.out)
+    : mkdtempSync(path.join(tmpdir(), "ren-webkit-qa-"));
+  mkdirSync(outDir, { recursive: true });
   let sandbox = null;
   let browser = null;
   let summary = null;
@@ -504,13 +507,17 @@ async function run() {
     let targetUrl = applyTargetLang(opts.url, opts.lang);
     if (opts.preset) {
       const { startSandbox } = await import("./sandbox/runner.ts");
-      sandbox = await startSandbox({
-        preset: opts.preset,
-        built: opts.built,
-        state: opts.state,
-        tailscale: opts.tailscale,
-        serverMode: opts.serverMode,
-      });
+      signal.throwIfAborted();
+      sandbox = await startSandbox(
+        {
+          preset: opts.preset,
+          built: opts.built,
+          state: opts.state,
+          tailscale: opts.tailscale,
+          serverMode: opts.serverMode,
+        },
+        signal,
+      );
       targetUrl = resolvePresetTargetUrl(sandbox.manifest.url, sandbox.manifest, opts);
     }
 
@@ -531,7 +538,11 @@ async function run() {
 
     const contextLocale =
       opts.lang && opts.lang !== PSEUDO_LOCALE ? CONTEXT_LOCALES[opts.lang] : undefined;
-    browser = await webkit.launch({ headless: true });
+    signal.throwIfAborted();
+    browser = await webkit.launch({ headless: true, handleSIGINT: false, handleSIGTERM: false });
+    signal.throwIfAborted();
+    const interrupted = once(signal, "abort");
+    void interrupted.then(() => browser.close()).catch(() => undefined);
     for (const name of opts.viewports) {
       const viewport = VIEWPORTS[name];
       const context = await browser.newContext({
@@ -623,16 +634,20 @@ async function run() {
           const preHookTelemetry = await drainQaTelemetry(page);
           cspViolations.push(...preHookTelemetry.cspViolations);
           maxObservedCls = Math.max(maxObservedCls, preHookTelemetry.cls);
-          await hook({
-            page,
-            context,
-            viewport,
-            name,
-            sandbox: sandbox?.manifest ?? null,
-            outDir,
-            targetUrl,
-            bootRequests,
-          });
+          await Promise.race([
+            interrupted,
+            hook({
+              page,
+              context,
+              viewport,
+              name,
+              sandbox: sandbox?.manifest ?? null,
+              outDir,
+              targetUrl,
+              bootRequests,
+            }),
+          ]);
+          signal.throwIfAborted();
         }
         await page.evaluate(async () => {
           await document.fonts?.ready;
@@ -678,8 +693,16 @@ async function run() {
       }
     }
   } finally {
-    if (browser) await browser.close();
-    if (sandbox) await sandbox.close();
+    try {
+      await browser?.close();
+    } finally {
+      await sandbox?.close();
+      if (!opts.out && !summary?.shots.length) {
+        await rmdir(outDir).catch((error) => {
+          if (error.code !== "ENOTEMPTY" && error.code !== "ENOENT") throw error;
+        });
+      }
+    }
   }
 
   console.log(JSON.stringify(summary, null, 2));
@@ -687,8 +710,5 @@ async function run() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  run().catch((error) => {
-    console.error(error instanceof Error ? error.message : String(error));
-    process.exit(1);
-  });
+  await runQaCli(run);
 }

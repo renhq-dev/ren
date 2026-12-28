@@ -151,7 +151,7 @@ exit 0
     expect(await exists("v1.js")).toBe(false);
   });
 
-  it("terminates and reaps parallel tsc and vite processes on SIGINT", async () => {
+  it("terminates parallel build subprocesses on SIGINT", async () => {
     const tscPidFile = path.join(tmpRoot, "tsc.pid");
     const vitePidFile = path.join(tmpRoot, "vite.pid");
     const runner = path.join(tmpRoot, "run-deploy.ts");
@@ -160,8 +160,8 @@ exit 0
       runner,
       `import { runDeploy } from ${JSON.stringify(deployModule)};
 const sleepStep = (pidFile) => [
-  "/bin/sh",
-  ["-c", \`echo $$ > "\${pidFile}"; exec sleep 30\`],
+  process.execPath,
+  ["-e", "const child = require('node:child_process').spawn('sleep', ['15'], {stdio: 'ignore'}); require('node:fs').writeFileSync(process.argv[1], String(child.pid))", pidFile],
 ];
 const { signal } = await runDeploy({
   cwd: ${JSON.stringify(repo)},

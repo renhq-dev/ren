@@ -718,9 +718,12 @@ describe("scripts/asc-build.mjs", () => {
   it("increments the latest build number and starts at 1 when there is none", () => {
     expect(nextBuildNumber({ data: [] })).toBe(1);
     expect(nextBuildNumber({ data: [{ attributes: { version: "2" } }] })).toBe(3);
-    expect(() => nextBuildNumber({ data: [{ attributes: { version: "1.2" } }] })).toThrow(
-      /not a positive integer/,
-    );
+    expect(() => nextBuildNumber({})).toThrow(/missing build list/);
+    for (const version of ["1.2", "0", "9007199254740992"]) {
+      expect(() => nextBuildNumber({ data: [{ attributes: { version } }] })).toThrow(
+        /not a positive integer/,
+      );
+    }
   });
 
   it("finds app IDs and external TestFlight groups while ignoring internal groups", async () => {

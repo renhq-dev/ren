@@ -134,7 +134,7 @@ function collectUiComponents(rootDir) {
   return components;
 }
 
-function stripMarkdownFences(text) {
+export function stripMarkdownFences(text) {
   const lines = text.split(/\r?\n/);
   const out = [];
   let fenceChar = null;
@@ -226,7 +226,7 @@ function analyzeRawButtons(rootDir) {
   const rawButtonByFile = new Map();
   for (const file of prodTsxFiles) {
     const code = fs.readFileSync(path.join(rootDir, file), "utf8");
-    if (!code.includes("<button")) continue;
+    if (!/<\s*button\b/.test(code)) continue;
     const { program } = parseTsx(file, code);
     walk(program, (node) => {
       if (node.type !== "JSXOpeningElement" || !isNode(node.name)) return;
@@ -261,10 +261,25 @@ function analyzeCssInvariantAllowlists(rootDir) {
       if (node.type !== "VariableDeclarator") return;
       if (node.id?.type !== "Identifier" || !node.id.name.endsWith("ALLOWLIST")) return;
       if (node.init?.type !== "NewExpression" || node.init.callee?.name !== "Set") return;
-      const firstArg = node.init.arguments?.[0];
-      const count =
-        firstArg?.type === "ArrayExpression" ? (firstArg.elements ?? []).filter(Boolean).length : 0;
-      allowlists.push({ name: node.id.name, count });
+      let entries = node.init.arguments[0];
+      if (!entries) {
+        allowlists.push({ name: node.id.name, count: 0 });
+        return;
+      }
+      while (
+        ["TSAsExpression", "TSSatisfiesExpression", "ParenthesizedExpression"].includes(
+          entries.type,
+        )
+      ) {
+        entries = entries.expression;
+      }
+      if (
+        entries.type !== "ArrayExpression" ||
+        entries.elements.some((el) => el?.type === "SpreadElement")
+      ) {
+        throw new Error(`${file}: cannot count ${node.id.name}, use an explicit array`);
+      }
+      allowlists.push({ name: node.id.name, count: entries.elements.length });
     });
   }
 
