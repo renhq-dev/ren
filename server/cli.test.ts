@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -60,6 +61,26 @@ describe("ren CLI", () => {
     });
     return { code, stdout, stderr };
   };
+
+  it("loads checkout entrypoints before the daemon packages have been built", () => {
+    const probe = `
+      import { registerHooks } from "node:module";
+      registerHooks({
+        resolve(specifier, context, next) {
+          if (specifier.startsWith("@ren/")) throw new Error("Unbuilt package: " + specifier);
+          return next(specifier, context);
+        }
+      });
+      await import("./server/cli.ts");
+      await import("./scripts/deploy.ts");
+    `;
+    expect(() =>
+      execFileSync(process.execPath, ["--input-type=module", "--eval", probe], {
+        cwd: repo,
+        stdio: "pipe",
+      }),
+    ).not.toThrow();
+  });
 
   it("resolves an npm install to its bundled daemon and web build, and a checkout to its workspace", () => {
     const packaged = resolveLayout(path.join(pkgRoot, "bin/ren.mjs"), {});

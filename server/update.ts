@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { EDGE_ROUTES } from "../src/lib/platform/edgeContract.ts";
-import { asRecord } from "@ren/protocol/ren/records";
+import { asRecord } from "../packages/daemon/packages/protocol/src/ren/records.ts";
 import {
   bin,
   canonicalPath,

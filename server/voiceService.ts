@@ -14,7 +14,10 @@ import {
   type VoiceTestRequest,
   type VoiceTestResult,
 } from "../src/lib/voice/voiceConfig.ts";
-import { isInsideSurrogatePair, isRecord } from "@ren/protocol/ren/records";
+import {
+  isInsideSurrogatePair,
+  isRecord,
+} from "../packages/daemon/packages/protocol/src/ren/records.ts";
 import { writeAtomic } from "./fsAtomic.ts";
 
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";

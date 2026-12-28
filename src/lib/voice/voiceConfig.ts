@@ -9,7 +9,7 @@ import type {
   VoiceTestRequest,
   VoiceTestResult,
 } from "../platform/edgeContract.ts";
-import { asRecord } from "@ren/protocol/ren/records";
+import { asRecord } from "../../../packages/daemon/packages/protocol/src/ren/records.ts";
 
 export type {
   GeminiFailureCode,

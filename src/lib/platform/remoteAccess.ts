@@ -1,4 +1,4 @@
-import { isRecord } from "@ren/protocol/ren/records";
+import { isRecord } from "../../../packages/daemon/packages/protocol/src/ren/records.ts";
 import { SERVER_MODES, type ServerMode } from "./devServer.ts";
 
 const REMOTE_ACCESS_STATES = [

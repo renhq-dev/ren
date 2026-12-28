@@ -1,4 +1,4 @@
-import { isRecord } from "@ren/protocol/ren/records";
+import { isRecord } from "../../../packages/daemon/packages/protocol/src/ren/records.ts";
 
 const MIN_NATIVE_API = 1;
 

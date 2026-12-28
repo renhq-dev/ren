@@ -23,7 +23,7 @@ import {
   GEMINI_RATE_LIMIT_MESSAGE,
   scrubSecrets,
 } from "./voiceService.ts";
-import { asRecord } from "@ren/protocol/ren/records";
+import { asRecord } from "../packages/daemon/packages/protocol/src/ren/records.ts";
 
 export const GEMINI_LIVE_URL =
   "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";

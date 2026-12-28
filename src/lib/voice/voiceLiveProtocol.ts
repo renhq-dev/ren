@@ -6,7 +6,7 @@ import {
   type EdgeErrorParams,
   type VoiceLiveErrorReason,
 } from "../platform/edgeContract.ts";
-import { asRecord } from "@ren/protocol/ren/records";
+import { asRecord } from "../../../packages/daemon/packages/protocol/src/ren/records.ts";
 
 export const VOICE_LIVE_PATH = EDGE_WS_ROUTES.voiceLive.path;
 export const VOICE_LIVE_SAMPLE_RATE = 16000;
