@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -84,6 +85,33 @@ describe("createSidebarStore", () => {
     const out = await store.mutate(() => ({ changed: false, result: "ok" }));
     expect(out).toBe("ok");
     expect(await readFile(file, "utf8")).toBe(raw);
+  });
+
+  it("preserves legacy and sequenced receipts on browser save and refuses malformed aliases", async () => {
+    const file = join(await makeTempDir(), "sidebar.json");
+    const store = createSidebarStore(file);
+    const receipt = { streamId: randomUUID(), seq: 2 };
+    const alias = { fromId: "local", toId: "remote", seq: 1 };
+    const sidebarReceipts = {
+      old: receipt,
+      legacy: { ...receipt, folderIds: { local: "remote" } },
+      current: { ...receipt, folderAliases: [alias] },
+    };
+    await writeFile(file, JSON.stringify({ sidebarReceipts }));
+    await store.save(await store.read());
+    expect(JSON.parse(await readFile(file, "utf8")).sidebarReceipts).toEqual(sidebarReceipts);
+
+    for (const folderAliases of [
+      [{ ...alias, seq: 3 }],
+      [{ ...alias, toId: alias.fromId }],
+      [{ ...alias, fromId: "" }],
+      Array(257).fill(alias),
+    ]) {
+      const raw = JSON.stringify({ sidebarReceipts: { peer: { ...receipt, folderAliases } } });
+      await writeFile(file, raw);
+      await expect(store.save({ rev: 0 })).rejects.toThrow();
+      expect(await readFile(file, "utf8")).toBe(raw);
+    }
   });
 
   it("serializes concurrent mutations through the in-process promise chain and survives errors", async () => {

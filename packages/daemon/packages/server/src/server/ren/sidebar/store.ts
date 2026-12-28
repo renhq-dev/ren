@@ -7,19 +7,33 @@ import {
   type SidebarSaveResult,
   type SidebarState,
 } from "@ren/protocol/ren/sidebar";
+import { MAX_SIDEBAR_ENTRIES } from "@ren/protocol/ren/plugin-rpc-schemas";
 import { isRecord } from "@ren/protocol/ren/records";
 import { z } from "zod";
 import { writeJsonAtomic } from "../json-file.js";
 import { renStateDir } from "../state-dir.js";
 import { createSerialQueue } from "../utils.js";
 
+const FolderIdSchema = z.string().min(1).max(MAX_FOLDER_ID_LEN);
+const FolderAliasSchema = z.object({
+  fromId: FolderIdSchema,
+  toId: FolderIdSchema,
+  seq: z.int().positive(),
+});
+
 const ReceiptsSchema = z.record(
   z.string(),
-  z.object({
-    streamId: z.uuid(),
-    seq: z.int().positive(),
-    folderIds: z.record(z.string(), z.string()).optional(),
-  }),
+  z
+    .object({
+      streamId: z.uuid(),
+      seq: z.int().positive(),
+      folderIds: z.record(FolderIdSchema, FolderIdSchema).optional(),
+      folderAliases: z.array(FolderAliasSchema).max(MAX_SIDEBAR_ENTRIES).optional(),
+    })
+    .refine(
+      ({ seq, folderAliases }) =>
+        folderAliases?.every((alias) => alias.seq <= seq && alias.fromId !== alias.toId) ?? true,
+    ),
 );
 type Receipts = z.infer<typeof ReceiptsSchema>;
 

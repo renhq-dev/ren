@@ -341,6 +341,8 @@ export const SidebarMutationSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
+export const MAX_SIDEBAR_ENTRIES = 256;
+
 export const SidebarEntriesSchema = z
   .array(
     z.object({
@@ -349,7 +351,7 @@ export const SidebarEntriesSchema = z
       createdId: z.string().min(1).max(64).optional(),
     }),
   )
-  .max(256)
+  .max(MAX_SIDEBAR_ENTRIES)
   .refine((entries) => entries.every((entry, index) => entry.seq > (entries[index - 1]?.seq ?? 0)));
 
 export const SidebarRequestSchema = z
@@ -357,9 +359,14 @@ export const SidebarRequestSchema = z
     requestId: z.uuid(),
     streamId: z.uuid(),
     entries: SidebarEntriesSchema,
+    batchStartSeq: z.int().positive().optional(),
     replay: z.boolean(),
   })
-  .refine(({ entries, replay }) => (replay ? entries.length > 0 : entries.length <= 1));
+  .refine(({ entries, replay, batchStartSeq }) =>
+    replay
+      ? entries.length > 0 && (batchStartSeq ?? 1) <= entries[0]!.seq
+      : entries.length <= 1 && batchStartSeq === undefined,
+  );
 
 const SidebarViewSchema = SidebarStateSchema.pick({
   rev: true,
