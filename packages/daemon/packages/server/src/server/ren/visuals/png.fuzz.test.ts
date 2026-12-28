@@ -40,7 +40,7 @@ async function chrome(chunks: string[], noise: string[], data: unknown = png) {
       const { id, method } = JSON.parse(raw);
       const reply = (value: string) =>
         this.dispatchEvent(new MessageEvent("message", { data: value }));
-      for (const value of noise) reply(value);
+      if (id === 1) for (const value of noise) reply(value);
       const result: Record<string, unknown> = {
         "Target.createTarget": { targetId: "t" },
         "Target.attachToTarget": { sessionId: "s" },
@@ -115,7 +115,13 @@ it.each([
   expect(kill).toHaveBeenCalledOnce();
 });
 
+it("allows a CDP envelope large enough for a full-height RGB screenshot", async () => {
+  const encodedSize = (1280 * 8000 * 3 * 4) / 3;
+  const { html } = await chrome([line], [" ".repeat(encodedSize) + "{}"]);
+  await expect(exportPng(html)).resolves.toMatchObject({ width: 1280, height: 160 });
+});
+
 it("rejects oversized CDP messages without waiting for the export deadline", async () => {
-  const { html } = await chrome([line], ["x".repeat(32 * 1024 * 1024 + 1)]);
+  const { html } = await chrome([line], ["x".repeat(64 * 1024 * 1024 + 1)]);
   await expect(exportPng(html)).rejects.toThrow(/too large/);
 });

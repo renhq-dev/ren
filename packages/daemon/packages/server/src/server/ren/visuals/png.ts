@@ -19,7 +19,7 @@ export type PngExporter = (htmlPath: string, signal?: AbortSignal) => Promise<Pn
 const SCALE = 2;
 const MIN_HEIGHT = 80;
 const MAX_HEIGHT = 4000;
-const MAX_CDP_MESSAGE_CHARS = 32 * 1024 * 1024;
+const MAX_CDP_MESSAGE_CHARS = 64 * 1024 * 1024;
 const LAUNCH_TIMEOUT_MS = 15_000;
 const EXPORT_TIMEOUT_MS = 30_000;
 
