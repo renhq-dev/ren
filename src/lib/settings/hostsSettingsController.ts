@@ -15,7 +15,7 @@ import {
   peerControlEnabled,
   type DelegationStatus,
   type HostRuntime,
-  type PeerHealth,
+  peerHealth,
   hasPendingRetryCountdown,
   normalizeHostConnection,
   validateHostConnection,
@@ -366,10 +366,7 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
 
   const findHost = (registrationId: string) =>
     options.data().hosts.find((h) => h.registrationId === registrationId);
-  const channel = (host: HostSummary) =>
-    host.enabled && host.status === "online" && host.serverId
-      ? options.data().getHostChannel?.(host.serverId)
-      : null;
+  const snapshot = (host: HostSummary) => options.data().peerSnapshot?.(host);
   const primary = createMemo<HostRuntime>(() => {
     const info = options.primaryClient()?.admin.getLastServerInfoMessage();
     const summary = primaryStore()?.summary();
@@ -379,22 +376,7 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
       features: info?.features,
     };
   });
-  const health = (host: HostSummary): PeerHealth => {
-    const peer = options.connected() ? channel(host) : null;
-    const info = peer?.client.admin.getLastServerInfoMessage();
-    return {
-      version: info?.version ?? host.version ?? null,
-      build: info?.renBuild ?? null,
-      features: info?.features,
-      route: peer
-        ? "connected"
-        : host.enabled && host.status === "online"
-          ? "recovering"
-          : "offline",
-      threadsReady: peer?.threadsAuthoritative() ?? false,
-      locationsReady: peer?.locationsAuthoritative() ?? false,
-    };
-  };
+  const health = (host: HostSummary) => peerHealth(host, snapshot(host));
 
   const [delegation, setDelegation] = createSignal<DelegationStatus | null>(null);
   const sidebarClient = createMemo(() => {
@@ -577,7 +559,7 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
     remoteAccess,
     primaryStore,
     findHost,
-    hostClient: (host: HostSummary) => channel(host)?.client ?? null,
+    hostClient: (host: HostSummary) => snapshot(host)?.sessionClient ?? null,
     primary,
     health,
     drift: (host: HostSummary) => describeVersionDrift(host, primary(), health(host)),

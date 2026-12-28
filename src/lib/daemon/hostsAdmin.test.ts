@@ -13,6 +13,8 @@ import {
   describeHostError,
   describeHostStatus,
   describeVersionDrift,
+  hasPendingRetryCountdown,
+  retryDeadline,
   normalizeHostConnection,
   sortPeerHosts,
   validateHostConnection,
@@ -62,6 +64,23 @@ describe("host status", () => {
     nextRetryAt: null,
     error: null,
     ...patch,
+  });
+
+  it("ticks only until a valid offline deadline for an enabled registration", () => {
+    const retry = host({ status: "offline", nextRetryAt: new Date(now + 1000).toISOString() });
+    expect(retryDeadline(retry)).toBe(now + 1000);
+    expect(hasPendingRetryCountdown([retry], now + 999)).toBe(true);
+    expect(hasPendingRetryCountdown([retry], now + 1000)).toBe(false);
+    expect(
+      hasPendingRetryCountdown(
+        [
+          { ...retry, enabled: false },
+          { ...retry, status: "online" },
+          { ...retry, nextRetryAt: "invalid" },
+        ],
+        now,
+      ),
+    ).toBe(false);
   });
 
   it.each<[Partial<HostSummary>, string]>([

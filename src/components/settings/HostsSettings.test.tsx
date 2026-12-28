@@ -1,6 +1,7 @@
 import { createSignal, untrack } from "solid-js";
 import type { HostAdd, HostSummary, HostUpdate } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeHostPool, fakePeer } from "../../test/fakeDaemon";
 import { isDisabled } from "../../lib/interaction/inputGuards";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
 import { sortPeerHosts } from "../../lib/daemon/hostsAdmin";
@@ -131,6 +132,12 @@ function mountHosts(
   const removeHost = vi.fn(async (id: string) => {
     setHosts((p) => p.filter((h) => h.registrationId !== id));
   });
+  const peer =
+    extra.peer &&
+    fakePeer("srv_gpu", extra.peer, {
+      locationsAuthoritative: extra.locationsReady ?? (() => true),
+    });
+  const pool = fakeHostPool({ connectedChannels: () => (peer ? [peer] : []) });
   const data: HostsSettingsData = {
     loaded: extra.loaded ?? true,
     primaryHost: { serverId: "srv_mac", label: "Mac Studio" },
@@ -140,14 +147,7 @@ function mountHosts(
     onAddHost: addHost,
     onUpdateHost: updateHost,
     onRemoveHost: removeHost,
-    getHostChannel: (serverId) =>
-      serverId === "srv_gpu" && extra.peer
-        ? {
-            client: extra.peer,
-            threadsAuthoritative: () => true,
-            locationsAuthoritative: extra.locationsReady ?? (() => true),
-          }
-        : null,
+    peerSnapshot: (host) => pool.peerSnapshot(host, connected()),
   };
   view = mountSettings((onReg) => (
     <HostsSettings

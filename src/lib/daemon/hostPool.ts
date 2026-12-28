@@ -13,13 +13,14 @@ import { openRoutedHostClient, type RoutedHostClient } from "@ren/client/interna
 import {
   asHostId,
   hostDisplayLabel,
+  relativeHost,
   type HostConnection,
   type HostId,
   type HostIdInput,
   type HostInfo,
 } from "./hostRef";
 import type { AlternateAccount } from "./hostRouting";
-import { sortPeerHosts } from "./hostsAdmin";
+import { retryDeadline, sortPeerHosts } from "./hostsAdmin";
 import { observeWithRenewal } from "./subscriptionRenewal";
 import { getHostConfigStore } from "./hostConfigStore";
 import { i18n } from "../i18n/runtime";
@@ -42,6 +43,7 @@ export interface PeerChannel extends HostSessionConnection {
   locationsSettled: Accessor<boolean>;
   threadsAuthoritative: Accessor<boolean>;
   locationsAuthoritative: Accessor<boolean>;
+  listsSettled: Accessor<boolean>;
   threadsLoaded: Accessor<boolean>;
   catalogLoaded?: Accessor<boolean>;
   projectsFailed?: Accessor<boolean>;
@@ -93,7 +95,7 @@ function createPeerChannel(
   const locationsSettled = () => locationsState() !== "pending";
   const threadsAuthoritative = () => threadsState() === "ready";
   const locationsAuthoritative = () => locationsState() === "ready";
-  const threadsLoaded = () => threadsSettled() && locationsSettled();
+  const listsSettled = () => threadsSettled() && locationsSettled();
   const catalogLoaded = () =>
     session.projectSnapshot.hasSuccessfulList() &&
     threadsAuthoritative() &&
@@ -184,7 +186,8 @@ function createPeerChannel(
     locationsSettled,
     threadsAuthoritative,
     locationsAuthoritative,
-    threadsLoaded,
+    listsSettled,
+    threadsLoaded: listsSettled,
     catalogLoaded,
     projectsFailed: session.projectsFailed,
     locations: session.threadList.locations,
@@ -192,6 +195,26 @@ function createPeerChannel(
     profiles: session.profiles.handle,
     alternateAccounts: session.alternateAccounts,
     dispose,
+  };
+}
+
+export function projectPeer(
+  host: HostSummary | null,
+  channel: PeerChannel | null,
+  originConnected: boolean,
+) {
+  const route = originConnected ? channel : null;
+  return {
+    host,
+    route,
+    sessionClient: channel?.client ?? null,
+    generation: channel?.generation() ?? null,
+    retryAt: retryDeadline(host),
+    listsSettled: channel?.listsSettled() ?? false,
+    threadsSettled: channel?.threadsSettled() ?? false,
+    locationsSettled: channel?.locationsSettled() ?? false,
+    threadsAuthoritative: route?.threadsAuthoritative() ?? false,
+    locationsAuthoritative: route?.locationsAuthoritative() ?? false,
   };
 }
 
@@ -214,7 +237,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
     HostId,
     { controller: AbortController; promise: Promise<PeerChannel | null> }
   >();
-  const retryTimers = new Map<HostId, { timer: ReturnType<typeof setTimeout>; attempts: number }>();
+  const retryTimers = new Map<HostId, { timer: ReturnType<typeof setTimeout>; deadline: number }>();
 
   let activeOrigin: HostPoolOrigin | null = null;
   let attachSeq = 0;
@@ -223,7 +246,8 @@ export function createHostPool(options: HostPoolOptions = {}) {
   const onlinePeers = () => {
     const primaryId = primaryHost()?.serverId;
     return hosts().filter(
-      (h) => h.enabled && h.status === "online" && Boolean(h.serverId) && h.serverId !== primaryId,
+      (h) =>
+        h.enabled && h.status === "online" && relativeHost(h.serverId ?? null, primaryId) !== null,
     );
   };
 
@@ -278,7 +302,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
 
   const holdDropped = (peer: PeerChannel) => {
     const { hostId } = peer;
-    if (!peer.threadsLoaded() || !hostById().get(hostId)?.enabled) return;
+    if (!peer.listsSettled() || !hostById().get(hostId)?.enabled) return;
     forgetDropped(hostId);
     setDroppedChannels((prev) => [...prev, peer]);
     graceTimers.set(
@@ -288,7 +312,7 @@ export function createHostPool(options: HostPoolOptions = {}) {
   };
 
   const listedChannels = createMemo<readonly PeerChannel[]>(() => {
-    const live = connectedChannels().filter((peer) => peer.threadsLoaded());
+    const live = connectedChannels().filter((peer) => peer.listsSettled());
     const dropped = droppedChannels().filter(
       (peer) => !live.some((entry) => entry.hostId === peer.hostId),
     );
@@ -311,8 +335,9 @@ export function createHostPool(options: HostPoolOptions = {}) {
       if (channels.has(hostId) || pending.has(hostId)) return;
       if (!onlinePeers().some((h) => h.serverId === hostId)) return;
       void acquirePeer(hostId, attempt + 1);
+      setAttemptTick((n) => n + 1);
     }, delay);
-    retryTimers.set(hostId, { timer, attempts: attempt });
+    retryTimers.set(hostId, { timer, deadline: Date.now() + delay });
   };
 
   const teardownPeer = (hostId: HostId) => {
@@ -519,85 +544,49 @@ export function createHostPool(options: HostPoolOptions = {}) {
   };
 
   const peerEpochFor = (hostId: HostIdInput | null): number => {
-    if (!hostId || hostId === primaryHost()?.serverId) return 0;
-    return readEpoch(asHostId(hostId));
+    const id = relativeHost(hostId, primaryHost()?.serverId);
+    return id ? readEpoch(id) : 0;
   };
 
-  const hostLabelFor = (hostId: HostIdInput | null): string => {
+  const hostInfoFor = (id: HostIdInput | null): HostInfo => {
     const primary = primaryHost();
-    if (!hostId || hostId === primary?.serverId) {
-      return primary?.label.trim() || primaryHostLabel();
-    }
-    const peer = hostById().get(hostId);
-    return peer ? hostDisplayLabel(peer) : hostId;
-  };
-
-  const hostInfoFor = (hostId: HostIdInput | null): HostInfo | null => {
-    const primary = primaryHost();
-    if (!hostId || hostId === primary?.serverId) {
-      return {
-        hostId: primary?.serverId ?? "self",
-        label: primary?.label.trim() || primaryHostLabel(),
-        isPrimary: true,
-        status: "online",
-        enabled: true,
-        nextRetryAt: null,
-      };
-    }
-    const peer = hostById().get(hostId);
-    if (!peer) {
-      return {
-        hostId,
-        label: hostId,
-        isPrimary: false,
-        status: "offline",
-        enabled: true,
-        nextRetryAt: null,
-      };
-    }
+    const hostId = relativeHost(id, primary?.serverId);
+    const peer = hostId ? hostById().get(hostId) : null;
     return {
-      hostId,
-      label: hostDisplayLabel(peer),
-      isPrimary: false,
-      status: peer.status,
-      enabled: peer.enabled,
-      nextRetryAt: peer.nextRetryAt,
+      hostId: hostId ?? primary?.serverId ?? "self",
+      label: peer ? hostDisplayLabel(peer) : hostId || primary?.label.trim() || primaryHostLabel(),
+      isPrimary: !hostId,
+      status: peer?.status ?? (hostId ? "offline" : "online"),
+      enabled: peer?.enabled ?? true,
+      nextRetryAt: peer?.nextRetryAt ?? null,
     };
   };
 
-  const isPeerPending = (hostId: HostIdInput): boolean => {
-    attemptTick();
-    if (!loaded()) return true;
-    const primaryId = primaryHost()?.serverId;
-    if (primaryId && hostId === primaryId) return false;
-    const peer = hosts().find((h) => h.serverId === hostId);
-    if (!peer || !peer.enabled || peer.status !== "online") return false;
-    const id = asHostId(hostId);
-    const ch = getChannel(id);
-    if (ch) return !ch.threadsAuthoritative() || !ch.locationsSettled();
-    return pending.has(id);
-  };
-
-  const isPeerExpected = (hostId: HostIdInput): boolean => {
-    if (!loaded()) return true;
-    const peer = hostById().get(hostId);
-    if (!peer?.enabled) return false;
-    return (
-      peer.status === "online" ||
-      peer.status === "connecting" ||
-      droppedChannels().some((entry) => entry.hostId === hostId)
+  const peerSnapshot = (input: HostIdInput | HostSummary, originConnected = true) => {
+    const host = typeof input === "string" ? (hostById().get(input) ?? null) : input;
+    const id = relativeHost(
+      typeof input === "string" ? input : (input.serverId ?? null),
+      primaryHost()?.serverId,
     );
-  };
-
-  const isPeerOfflineOrPending = (hostId: HostIdInput): boolean => {
-    if (!loaded()) return true;
-    const primaryId = primaryHost()?.serverId;
-    if (primaryId && hostId === primaryId) return false;
-    const peer = hosts().find((h) => h.serverId === hostId);
-    if (!peer || !peer.enabled || peer.status === "disabled") return false;
-    if (peer.status !== "online") return true;
-    const ch = getChannel(hostId);
-    return !ch?.threadsAuthoritative() || !ch.locationsSettled();
+    const enabled = !!id && !!host?.enabled && host.status !== "disabled";
+    const online = enabled && host.status === "online";
+    const channel = online ? getChannel(id) : null;
+    const facts = projectPeer(host, channel, originConnected);
+    const display = facts.listsSettled
+      ? channel
+      : droppedChannels().find((entry) => entry.hostId === id);
+    const awaitingLists = !facts.threadsAuthoritative || !facts.locationsSettled;
+    const loading = !loaded();
+    if (online && !channel) attemptTick();
+    return {
+      ...facts,
+      retryAt: (online ? retryTimers.get(id)?.deadline : null) ?? facts.retryAt,
+      display: display ? { threads: display.threads, locations: display.locations } : null,
+      epoch: id ? readEpoch(id) : 0,
+      waitForNavigation: loading || (online && (channel ? awaitingLists : pending.has(id))),
+      protectSelection: loading || (enabled && awaitingLists),
+      expected: loading || (enabled && (online || host.status === "connecting" || !!display)),
+    };
   };
 
   const ensureAttached = (origin: HostPoolOrigin) => {
@@ -616,11 +605,12 @@ export function createHostPool(options: HostPoolOptions = {}) {
     peerEpochFor,
     connectedChannels,
     listedChannels,
-    isPeerExpected,
+    peerSnapshot,
+    isPeerExpected: (id: HostIdInput) => peerSnapshot(id).expected,
     getChannel,
-    isPeerPending,
-    isPeerOfflineOrPending,
-    hostLabelFor,
+    isPeerPending: (id: HostIdInput) => peerSnapshot(id).waitForNavigation,
+    isPeerOfflineOrPending: (id: HostIdInput) => peerSnapshot(id).protectSelection,
+    hostLabelFor: (id: HostIdInput | null) => hostInfoFor(id).label,
     hostInfoFor,
     addHost,
     updateHost,
@@ -633,3 +623,4 @@ export function createHostPool(options: HostPoolOptions = {}) {
 }
 
 export type HostPool = ReturnType<typeof createHostPool>;
+export type PeerSnapshot = ReturnType<HostPool["peerSnapshot"]>;

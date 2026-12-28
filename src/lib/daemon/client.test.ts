@@ -3,7 +3,6 @@ import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import { describe, expect, it, vi } from "vitest";
 import {
   createRenDaemonClient,
-  createRoutedRenDaemonClient,
   hostHomeDir,
   type RenDaemonClient,
   type RenThreadHandle,
@@ -18,7 +17,6 @@ import {
 import { subscribePlugin, type PluginRpcClient } from "./pluginSubscription";
 import { createTranslator } from "../i18n/messages.ts";
 import { setLocale, t } from "../i18n/runtime";
-import { asHostId } from "./hostRef";
 import { createHostRouting } from "./hostRouting";
 import type { ProjectsHost } from "./projects";
 import { fakeHostPool, fakePeer, fakeProfiles } from "../../test/fakeDaemon";
@@ -84,12 +82,10 @@ describe("RenThreadHandle narrowing", () => {
     const peerSdk = makeFullSdkHandle();
     const primaryRef = vi.fn(() => primarySdk.full);
     const peerRef = vi.fn(() => peerSdk.full);
-    const primary = {
-      agents: { ref: primaryRef },
-    } as unknown as RenDaemonClient;
-    const peer = {
-      agents: { ref: peerRef },
-    } as unknown as RenDaemonClient;
+    const primary = makeClientWithRef(primaryRef);
+    const peer = makeClientWithRef(peerRef);
+    const readFile = vi.fn();
+    peer.readFile = readFile;
 
     let activeRouted: RoutedRenDaemonClient | null = null;
     const routing = createHostRouting({
@@ -140,16 +136,11 @@ describe("RenThreadHandle narrowing", () => {
     expect(() => routedRef.agents.ref("srv_offline:x")).toThrow("Host is offline.");
     expect(primaryRef).toHaveBeenCalledTimes(1);
 
-    const directRouted = createRoutedRenDaemonClient({
-      primary,
-      resolveHostClient: (hostId) => (hostId === asHostId("srv_gpu") ? peer : primary),
-      resolvePrimaryHostId: () => asHostId("srv_mac"),
-      listPeerClients: () => [{ serverId: asHostId("srv_gpu"), client: peer }],
-    });
-    const directRemote = directRouted.agents.ref("srv_gpu:remote_4");
-    expect(Object.keys(directRemote).sort()).toEqual(["backgroundWork", "queue", "timeline"]);
-    expect("setOptions" in directRemote).toBe(false);
-    expect("reload" in directRemote).toBe(false);
+    void peerThreadClient!.readFile("/work", "notes.txt");
+    expect(readFile).toHaveBeenCalledWith("/work", "notes.txt");
+    expect(peerThreadClient!.agents.ref("local_1").timeline).toBe(primarySdk.timeline);
+    expect(peerThreadClient!.agents.ref("srv_mac:local_2").timeline).toBe(primarySdk.timeline);
+    expect(primaryRef).toHaveBeenLastCalledWith("local_2");
   });
 
   it("rejects setOptions and reload at compile time on both direct and routed thread handles", () => {

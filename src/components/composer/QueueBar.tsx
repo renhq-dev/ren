@@ -135,7 +135,7 @@ function QueuedThreadMessage(props: {
             {(id) => (
               <ThreadLink
                 threadId={id()}
-                data-host-id=""
+                hostId={hostIdFromKey(id())}
                 label={name()}
                 truncate
                 class={styles.threadMessageSenderLink}

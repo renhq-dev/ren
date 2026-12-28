@@ -1,5 +1,5 @@
 import { createMemo, ErrorBoundary, lazy, Show, Suspense, type Accessor } from "solid-js";
-import { buildHostOptions, hostIdFromValue, hostValue } from "../lib/daemon/hostOptions";
+import { hostIdFromValue, hostValue, poolHostOptions } from "../lib/daemon/hostOptions";
 import { t } from "../lib/i18n/runtime";
 import { isLoopbackHost } from "../lib/platform/devServer";
 import { type LocationHost, offlineLocationHost } from "../lib/locations/locationFlow";
@@ -47,20 +47,13 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
     if (app.daemon.connState() !== "connected") return null;
     const pool = app.daemon.hostPool;
     const activeHost = app.newThread.newThreadHostId();
-    const peers = pool
-      .hosts()
-      .filter((host) => host.enabled && host.serverId !== pool.primaryHost()?.serverId);
+    const peers = pool.hosts().filter((host) => host.enabled);
     if (!peers.length && !activeHost) return null;
     return {
       value: hostValue(activeHost),
       label: app.daemon.hostPool.hostLabelFor(activeHost),
       isRemote: Boolean(activeHost),
-      options: buildHostOptions({
-        primaryLabel: app.daemon.hostPool.hostLabelFor(null),
-        remoteHosts: peers,
-        isOnline: (host) =>
-          host.status === "online" && !!host.serverId && !!pool.getChannel(host.serverId),
-      }).map((option) => (option.online ? option : { ...option, disabled: true })),
+      options: poolHostOptions(pool, true, peers),
       catalogForHost: app.newThread.catalogForHost,
       defaultsForHost: app.settings.projectDefaultsFor,
       projectsHostFor,

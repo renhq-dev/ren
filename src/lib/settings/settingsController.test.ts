@@ -414,6 +414,9 @@ describe("createSettingsController", () => {
 
   it("keeps the selected offline host and asks before abandoning a dirty page, including on removal", () => {
     const { settings, setOnline, setRegistered, dispose } = setup({ onlinePeer: "srv_gpu" });
+    settings.openSettings("projects", null, "srv_mac");
+    expect(settings.selectedHostId()).toBeNull();
+    expect(settings.hostScope()?.value).toBe(PRIMARY_HOST_VALUE);
     settings.openSettings("projects", null, "srv_gpu");
     const client = settings.client();
     const guard = vi.fn(() => true);
@@ -426,6 +429,8 @@ describe("createSettingsController", () => {
     expect(settings.connected()).toBe(false);
     expect(settings.client()).toBeNull();
     expect(settings.hostScope()?.offlineNotice).toContain("Peer");
+    const option = () => settings.hostScope()?.options.find((row) => row.value === "srv_gpu");
+    expect(option()).toMatchObject({ online: false, disabled: true });
     expect(guard).not.toHaveBeenCalled();
     settings.hostScope()!.onChange(PRIMARY_HOST_VALUE);
     expect(guard).toHaveBeenCalledWith("close", false);
@@ -434,6 +439,7 @@ describe("createSettingsController", () => {
     expect(schedules.connState).toBe("connected");
     expect(settings.connected()).toBe(true);
     expect(settings.client()).toBe(client);
+    expect(option()).toMatchObject({ online: true, disabled: false });
     expect(settings.hostScope()?.offlineNotice).toBeNull();
     setRegistered(false);
     expect(guard).toHaveBeenCalledTimes(2);

@@ -1,5 +1,11 @@
 import { createByteLru } from "../byteLru";
-import { asHostId, contentHostId, type HostId, type HostIdInput } from "../daemon/hostRef";
+import {
+  asHostId,
+  contentHostAttr,
+  contentHostId,
+  type HostId,
+  type HostIdInput,
+} from "../daemon/hostRef";
 import { type CodeToken, normalizeLanguage, type Language } from "../timeline/highlight";
 import { fileBaseName } from "../links";
 
@@ -76,10 +82,9 @@ export function defaultFilePreviewMode(target: Pick<FilePreviewTarget, "line">):
 export const previewHostAttr = (
   target: Pick<FilePreviewTarget, "origin"> | null | undefined,
 ): string | undefined => {
-  if (!target) return undefined;
-  if (target.origin.kind === "local") return "";
-  if (target.origin.kind === "remote") return target.origin.hostId;
-  return undefined;
+  const origin = target?.origin;
+  if (!origin || origin.kind === "unresolved") return undefined;
+  return contentHostAttr(fileReadHostId(origin));
 };
 
 export function previewCacheKey(path: string, hostId?: string | null): string {

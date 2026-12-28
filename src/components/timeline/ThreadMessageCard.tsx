@@ -1,6 +1,6 @@
 import { createMemo, Show, useContext } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import { PrimaryHostContext, toHostKey } from "../../lib/daemon/hostRef";
+import { PrimaryHostContext, senderOrigin, toHostKey } from "../../lib/daemon/hostRef";
 import {
   resolveModelBrand,
   resolveModelIconLabel,
@@ -13,7 +13,6 @@ import { parseMessageSegments } from "../../lib/timeline/segments";
 import {
   formatThreadMessageText,
   MessageFileReaderContext,
-  threadMessageHostId,
   type ThreadMessage,
 } from "../../lib/timeline/timeline";
 import { t } from "../../lib/i18n/runtime";
@@ -48,9 +47,7 @@ interface ThreadMessageCardProps extends MessageCardRowProps {
 export function ThreadMessageCard(props: ThreadMessageCardProps) {
   const primaryHostId = useContext(PrimaryHostContext);
   const readerForHost = useContext(MessageFileReaderContext);
-  const hostId = createMemo(() =>
-    threadMessageHostId(props.message, props.hostId, primaryHostId()),
-  );
+  const hostId = createMemo(() => senderOrigin(props.message, props.hostId, primaryHostId()));
   const senderKey = createMemo(() => {
     const host = hostId();
     const id = props.message.senderId;
@@ -146,7 +143,7 @@ export function ThreadMessageCard(props: ThreadMessageCardProps) {
               {(id) => (
                 <ThreadLink
                   threadId={id()}
-                  data-host-id={hostId() ?? ""}
+                  hostId={hostId()}
                   label={senderName()}
                   truncate
                   class={styles.threadMessageSenderLink}

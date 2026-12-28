@@ -9,8 +9,7 @@ import {
   type JSX,
 } from "solid-js";
 import type { ArrivalMotion } from "../../lib/timeline/arrivals";
-import type { HostId } from "../../lib/daemon/hostRef";
-import { fileOriginFromContentHost, previewHostAttr } from "../../lib/media/filePreview";
+import { contentHostAttr, type HostId } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
 import {
   hasCardSelection,
@@ -163,7 +162,7 @@ export function MessageCard(props: MessageCardProps) {
                   data-thread-key=""
                   data-thread-id={peek().threadId}
                   data-thread-card=""
-                  data-host-id=""
+                  data-host-id={contentHostAttr(props.bodyHostId)}
                   aria-label={t("timeline.card.peekTarget", { label: peek().label })}
                   data-tooltip={t("timeline.card.peek")}
                 />
@@ -189,7 +188,7 @@ export function MessageCard(props: MessageCardProps) {
         <div
           class={styles.threadMessageBody}
           id={props.bodyId}
-          data-host-id={previewHostAttr({ origin: fileOriginFromContentHost(props.bodyHostId) })}
+          data-host-id={contentHostAttr(props.bodyHostId)}
         >
           {props.children}
         </div>

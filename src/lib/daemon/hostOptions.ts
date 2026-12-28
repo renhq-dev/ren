@@ -1,6 +1,7 @@
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
-import { hostDisplayLabel } from "./hostRef";
+import type { HostPool } from "./hostPool";
+import { hostDisplayLabel, relativeHost } from "./hostRef";
 
 export const PRIMARY_HOST_VALUE = "__self__";
 
@@ -38,4 +39,16 @@ export function buildHostOptions<T extends ListedHost>(input: {
       online: isOnline(host),
     })),
   ];
+}
+
+export function poolHostOptions(pool: HostPool, connected: boolean, hosts = pool.hosts()) {
+  const self = pool.primaryHost()?.serverId;
+  return buildHostOptions({
+    primaryLabel: pool.hostLabelFor(null),
+    primaryOnline: connected,
+    remoteHosts: hosts.filter((host) => !host.serverId || relativeHost(host.serverId, self)),
+    isOnline: (host) => pool.peerSnapshot(host, connected).route !== null,
+  }).map((option) =>
+    option.value === PRIMARY_HOST_VALUE ? option : { ...option, disabled: !option.online },
+  );
 }

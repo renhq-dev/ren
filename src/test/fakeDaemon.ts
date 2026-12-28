@@ -1,7 +1,7 @@
 import { asHostId, isRemoteHostKey, type HostInfo } from "../lib/daemon/hostRef";
 import type { RenDaemonClient } from "../lib/daemon/daemon";
 import type { AppDaemonStore } from "../lib/shell/appDaemon";
-import type { HostPool, PeerChannel } from "../lib/daemon/hostPool";
+import { projectPeer, type HostPool, type PeerChannel } from "../lib/daemon/hostPool";
 import type { HostProfiles } from "../lib/daemon/profiles";
 import { createHostRouting } from "../lib/daemon/hostRouting";
 
@@ -40,6 +40,7 @@ export function fakePeer(
     locationsSettled: () => true,
     threadsAuthoritative: () => true,
     locationsAuthoritative: () => true,
+    listsSettled: () => true,
     threadsLoaded: () => true,
     locations: () => [],
     projects: () => [],
@@ -65,6 +66,20 @@ export function fakeHostPool(overrides: Partial<HostPool> = {}): HostPool {
     listedChannels: () => pool.connectedChannels(),
     isPeerExpected: () => false,
     getChannel: (hostId) => pool.connectedChannels().find((peer) => peer.hostId === hostId) ?? null,
+    peerSnapshot: (input, connected = true) => {
+      const host = typeof input === "string" ? (pool.hostById().get(input) ?? null) : input;
+      const id = typeof input === "string" ? input : input.serverId;
+      const peer = id ? pool.getChannel(id) : null;
+      const channel = peer?.connected() ? peer : null;
+      return {
+        ...projectPeer(host, channel, connected),
+        display: channel,
+        epoch: pool.peerEpochFor(id ?? null),
+        waitForNavigation: !!id && pool.isPeerPending(id),
+        protectSelection: !!id && (pool.isPeerOfflineOrPending(id) || pool.isPeerPending(id)),
+        expected: !!id && pool.isPeerExpected(id),
+      };
+    },
     isPeerPending: () => false,
     isPeerOfflineOrPending: () => false,
     hostLabelFor: (hostId) =>

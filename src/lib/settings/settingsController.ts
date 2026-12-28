@@ -21,13 +21,14 @@ import type {
 import { isHostSettingsTab, type SettingsPage, type SettingsView } from "./settingsTabs";
 import { t } from "../i18n/runtime";
 import { createDeferredClose } from "../interaction/dialog";
+import { poolHostOptions, hostIdFromValue, hostValue } from "../daemon/hostOptions";
 import {
-  buildHostOptions,
-  hostIdFromValue,
-  hostValue,
-  PRIMARY_HOST_VALUE,
-} from "../daemon/hostOptions";
-import { hostIdFromKey, isRemoteHostKey, parseHostKey, toHostKey } from "../daemon/hostRef";
+  hostIdFromKey,
+  isRemoteHostKey,
+  parseHostKey,
+  relativeHost,
+  toHostKey,
+} from "../daemon/hostRef";
 import { createHostScope, type HostScopeDaemon } from "../harnesses/hostScope";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import { primaryHarnessCatalog } from "../harnesses/harnesses";
@@ -133,7 +134,10 @@ export function createSettingsController(options: SettingsControllerOptions) {
   const [open, setOpen] = createSignal(false);
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   const [tab, setTab] = createSignal<SettingsView>("general");
-  const [selectedHostId, setSelectedHostId] = createSignal<string | null>(null);
+  const [requestedHostId, setSelectedHostId] = createSignal<string | null>(null);
+  const selectedHostId = createMemo(() =>
+    relativeHost(requestedHostId(), daemon.hostPool.primaryHost()?.serverId),
+  );
   const [entryPage, setEntryPage] = createSignal<SettingsEntryPage | null>(null);
   const [restoreFocus, setRestoreFocus] = createSignal(true);
   const deferredClose = createDeferredClose();
@@ -185,20 +189,14 @@ export function createSettingsController(options: SettingsControllerOptions) {
     const pool = daemon.hostPool;
     const currentId = selectedHostId();
     if (!pool.multiHost() && !currentId) return null;
-    const hostOptions = buildHostOptions({
-      primaryLabel: pool.hostLabelFor(null),
-      primaryOnline: daemon.connState() === "connected",
-      remoteHosts: pool.hosts(),
-      isOnline: (host) =>
-        host.enabled &&
-        host.status === "online" &&
-        typeof host.serverId === "string" &&
-        host.serverId.length > 0 &&
-        daemon.connState() === "connected" &&
-        pool.getChannel(host.serverId) !== null,
-    });
+    const hostOptions = poolHostOptions(pool, daemon.connState() === "connected");
     if (currentId && !pool.hostById().has(currentId)) {
-      hostOptions.push({ value: currentId, label: pool.hostLabelFor(currentId), online: false });
+      hostOptions.push({
+        value: currentId,
+        label: pool.hostLabelFor(currentId),
+        online: false,
+        disabled: true,
+      });
     }
     return {
       get catalogLoaded() {
@@ -209,9 +207,7 @@ export function createSettingsController(options: SettingsControllerOptions) {
       },
       value: hostValue(currentId),
       isRemote: currentId !== null,
-      options: hostOptions.map((option) =>
-        option.value === PRIMARY_HOST_VALUE ? option : { ...option, disabled: !option.online },
-      ),
+      options: hostOptions,
       onChange: (value) => switchHost(hostIdFromValue(value)),
     };
   });
@@ -234,7 +230,7 @@ export function createSettingsController(options: SettingsControllerOptions) {
       if (id && hostIdFromKey(sidebar.state().defaultProjectId) === id)
         sidebar.setDefaultProject(null);
     },
-    getHostChannel: (serverId) => daemon.hostPool.getChannel(serverId),
+    peerSnapshot: (host) => daemon.hostPool.peerSnapshot(host, daemon.connState() === "connected"),
   };
 
   const activeHarnessCatalog = scope.catalog;

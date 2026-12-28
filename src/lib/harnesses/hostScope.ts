@@ -2,7 +2,7 @@ import { batch, createMemo, createSignal, onCleanup, untrack, type Accessor } fr
 import type { HostSummary } from "@ren/client";
 import { hostHarnessCatalog } from "./harnesses";
 import type { AlternateAccount } from "../daemon/hostRouting";
-import { formatOfflineHostNotice, formatRetryCountdown } from "../daemon/hostsAdmin";
+import { formatOfflineHostNotice, retryDeadline } from "../daemon/hostsAdmin";
 import type { HarnessCatalogEntry } from "./models";
 import { createInterval } from "../platform/clock";
 import type { DaemonStore, HostSettingsContext, RenDaemonClient } from "../daemon/daemon";
@@ -22,10 +22,7 @@ export interface OfflineHostPresentation {
 }
 
 const isAwaitingRetry = (peer: RetryingPeer | null, nowMs: number) =>
-  peer !== null &&
-  peer.enabled &&
-  peer.status === "offline" &&
-  formatRetryCountdown(peer.nextRetryAt, nowMs) !== null;
+  (retryDeadline(peer) ?? 0) > nowMs;
 
 export function describeOfflineHost(
   hostLabel: string,

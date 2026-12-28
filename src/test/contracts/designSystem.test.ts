@@ -2517,12 +2517,14 @@ function findHostIdOffenders(
   const { program, module } = parseTsx(file, code);
   const previewLocals = new Set<string>();
   for (const imp of module.staticImports) {
-    if (!/(?:^|\/)filePreview(?:\.ts)?$/.test(imp.moduleRequest.value)) continue;
+    const moduleName = imp.moduleRequest.value.split("/").at(-1)?.replace(/\.ts$/, "");
+    if (moduleName !== "filePreview" && moduleName !== "hostRef") continue;
     for (const entry of imp.entries) {
       if (
         !entry.isType &&
         entry.importName.kind === "Name" &&
-        entry.importName.name === "previewHostAttr"
+        entry.importName.name ===
+          (moduleName === "filePreview" ? "previewHostAttr" : "contentHostAttr")
       ) {
         previewLocals.add(entry.localName.value);
       }

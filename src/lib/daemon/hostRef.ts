@@ -51,20 +51,33 @@ export interface HostInfo extends Pick<HostSummary, "status" | "enabled" | "next
   isPrimary: boolean;
 }
 
+export function relativeHost(id: HostIdInput | null, selfId?: HostIdInput | null): HostId | null {
+  const host = id?.trim();
+  return host && host !== selfId?.trim() ? brandHostId(host) : null;
+}
+
 export function toHostKey(
   hostId: HostIdInput | null | undefined,
   threadId: RawIdInput,
   primaryHostId?: HostIdInput | null,
 ): HostKey {
-  const cleanThread = threadId.trim();
-  const cleanHostId = hostId?.trim() || null;
-  if (!cleanHostId || cleanHostId === primaryHostId?.trim()) {
-    return brandHostKey(cleanThread);
-  }
-  return brandHostKey(`${cleanHostId}${HOST_KEY_SEPARATOR}${cleanThread}`);
+  return encodeHostKey(relativeHost(hostId ?? null, primaryHostId), threadId);
+}
+
+function encodeHostKey(host: HostId | null, id: RawIdInput): HostKey {
+  return brandHostKey(host ? `${host}${HOST_KEY_SEPARATOR}${id.trim()}` : id.trim());
 }
 
 export const PrimaryHostContext = createContext<Accessor<string | null>>(() => null);
+
+export function senderOrigin(
+  message: { senderServerId?: HostIdInput },
+  ownerHostId: HostIdInput | null | undefined,
+  primaryHostId: HostIdInput | null | undefined,
+): HostId | null | undefined {
+  if (message.senderServerId && !primaryHostId) return undefined;
+  return relativeHost(message.senderServerId || ownerHostId || null, primaryHostId);
+}
 
 export function senderThreadKey(
   message: { senderId: RawIdInput | null; senderServerId?: HostIdInput },
@@ -72,8 +85,8 @@ export function senderThreadKey(
   primaryHostId: HostIdInput | null | undefined,
 ): HostKey | null {
   if (!message.senderId) return null;
-  const origin = primaryHostId && message.senderServerId ? message.senderServerId : ownerHostId;
-  return toHostKey(origin, message.senderId, primaryHostId);
+  const origin = senderOrigin(message, ownerHostId, primaryHostId);
+  return origin === undefined ? null : encodeHostKey(origin, message.senderId);
 }
 
 export function parseHostKey(key: HostKeyInput): ParsedHostKey {
@@ -133,13 +146,11 @@ export function scopeRemoteThread(
   hostId: HostIdInput | null | undefined,
   primaryHostId?: HostIdInput | null,
 ): RenAgent {
-  const cleanHostId = hostId?.trim() || null;
-  if (!cleanHostId || cleanHostId === primaryHostId?.trim()) {
-    return thread;
-  }
-  const id = toHostKey(cleanHostId, thread.id, primaryHostId);
+  const host = relativeHost(hostId ?? null, primaryHostId);
+  if (!host) return thread;
+  const id = encodeHostKey(host, thread.id);
   const locationId = thread.workspaceId
-    ? toHostKey(cleanHostId, thread.workspaceId, primaryHostId)
+    ? encodeHostKey(host, thread.workspaceId)
     : thread.workspaceId;
   return { ...thread, id, workspaceId: locationId };
 }
@@ -149,14 +160,12 @@ export function scopeRemoteLocation(
   hostId: HostIdInput | null | undefined,
   primaryHostId?: HostIdInput | null,
 ): RenWorkspace {
-  const cleanHostId = hostId?.trim() || null;
-  if (!cleanHostId || cleanHostId === primaryHostId?.trim()) {
-    return location;
-  }
-  return {
-    ...location,
-    id: toHostKey(cleanHostId, location.id, primaryHostId),
-  };
+  const host = relativeHost(hostId ?? null, primaryHostId);
+  return host ? { ...location, id: encodeHostKey(host, location.id) } : location;
+}
+
+export function contentHostAttr(host: HostIdInput | null | undefined): string | undefined {
+  return host === null ? "" : host;
 }
 
 export function contentHostId(
@@ -165,8 +174,7 @@ export function contentHostId(
     | null
     | undefined,
 ): HostId | null | undefined {
-  const scope = el?.closest("[data-host-id]");
-  if (!scope) return undefined;
-  const value = scope.getAttribute("data-host-id");
+  const value = el?.closest("[data-host-id]")?.getAttribute("data-host-id");
+  if (value == null) return undefined;
   return value ? brandHostId(value) : null;
 }

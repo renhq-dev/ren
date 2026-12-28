@@ -17,15 +17,13 @@ export function createSelectedThread(options: SelectedThreadOptions) {
   const remoteHostId = createMemo<string | null>(() =>
     newThread.newThreadOpen() ? null : hostIdFromKey(daemon.selectedId()),
   );
-  const hostOffline = createMemo(() => {
-    const hostId = remoteHostId();
-    if (!hostId || daemon.connState() !== "connected") return false;
-    return !daemon.hostPool.getChannel(hostId)?.connected();
+  const peer = createMemo(() => {
+    const id = remoteHostId();
+    return id ? daemon.hostPool.peerSnapshot(id, daemon.connState() === "connected") : null;
   });
-  const hostPending = createMemo(() => {
-    const hostId = remoteHostId();
-    return hostId !== null && daemon.hostPool.isPeerPending(hostId);
-  });
+  const hostOffline = createMemo(
+    () => daemon.connState() === "connected" && peer()?.route === null,
+  );
   const retainedRemote = createMemo<{
     thread: RenAgent;
     location: RenWorkspace | null;
@@ -46,7 +44,7 @@ export function createSelectedThread(options: SelectedThreadOptions) {
     const live = liveThread();
     if (live) return live;
     const retained = retainedRemote();
-    const away = hostOffline() || hostPending();
+    const away = hostOffline() || peer()?.protectSelection;
     if (retained && retained.thread.id === daemon.selectedId() && away) {
       return retained.thread;
     }

@@ -15,7 +15,7 @@ import { fakePluginClient } from "../../test/fakePluginClient";
 import { actionFailure, dismissActionFailure } from "../actionFailure";
 import { createHostRouting } from "./hostRouting";
 import { getHostConfigStore } from "./hostConfigStore";
-import { asHostId } from "./hostRef";
+import { fakeHostPool, fakePeer } from "../../test/fakeDaemon";
 import {
   createHostPool,
   PEER_GRACE_MS,
@@ -23,7 +23,7 @@ import {
   type RoutedHostChannel,
 } from "./hostPool";
 import { formatOfflineHostNotice, hasPendingRetryCountdown } from "./hostsAdmin";
-import { createRoutedRenDaemonClient, type RenDaemonClient } from "./client";
+import type { RenDaemonClient } from "./client";
 import { must } from "../../test/assert";
 
 const makeHost = (overrides: Partial<HostSummary> = {}): HostSummary => ({
@@ -164,6 +164,12 @@ describe("createHostPool", () => {
     pool.attach(origin);
     expect(pool.loaded()).toBe(true);
     expect(pool.primaryHost()?.serverId).toBe("srv_old");
+    expect(pool.peerSnapshot("srv_gpu")).toMatchObject({
+      host: null,
+      route: null,
+      waitForNavigation: false,
+      protectSelection: false,
+    });
     expect(pool.hosts()).toEqual([]);
     expect(observe).not.toHaveBeenCalled();
     pool.detach();
@@ -266,6 +272,13 @@ describe("createHostPool", () => {
     linux.agentsSub.emitSnapshot({ entries: [] });
     linux.workspacesSub.emitSnapshot({ entries: [] });
     const peer = pool.getChannel(id)!;
+    const snapshot = () => pool.peerSnapshot(id, untrack(connected));
+    const routed = routing.getClientForThread("srv_linux:a")!;
+    expect(snapshot()).toMatchObject({
+      listsSettled: true,
+      threadsAuthoritative: true,
+      locationsAuthoritative: true,
+    });
     const epoch = pool.peerEpochFor(id);
     const generation = peer.generation();
     const global = pool.peerEpoch();
@@ -286,6 +299,9 @@ describe("createHostPool", () => {
       false,
     ]);
     expect(pool.connectedChannels()).toEqual([]);
+    expect(snapshot().route).toBeNull();
+    expect(snapshot().display?.threads()).toBe(peer.threads());
+    expect(() => routed.agents.ref("srv_linux:a")).toThrow("Host is offline.");
     expect(pool.listedChannels()).toEqual([peer]);
     expect(pool.peerEpochFor(id)).toBeGreaterThan(epoch);
     expect(routing.getHostContext(id).connected).toBe(false);
@@ -300,6 +316,9 @@ describe("createHostPool", () => {
     linux.workspacesSub.emitSnapshot({ entries: [] });
     expect(pool.isPeerOfflineOrPending(id)).toBe(false);
     setConnected(false);
+    expect(snapshot().route).toBeNull();
+    expect(routing.getClientForHost(null)).not.toBeNull();
+    expect(() => routed.agents.ref("srv_linux:a")).toThrow("Host is offline.");
     expect(routing.getHostContext(id).connected).toBe(false);
     expect(routing.getClientForHost(id)).toBeNull();
     pool.detach();
@@ -767,11 +786,22 @@ describe("createHostPool", () => {
             .listedChannels()
             .map((peer) => [must(peer.threads()[0]).title, peer.locations().length]);
 
+        const snapshot = () => pool.peerSnapshot("srv_linux");
+        expect(snapshot().waitForNavigation).toBe(true);
         await setHost({});
+        expect(snapshot()).toMatchObject({ display: null, listsSettled: false, generation: 1 });
         expect(load(0, "first")).toEqual([]);
         expect(listed()).toEqual([["first", 1]]);
 
-        await setHost({ status: "offline" });
+        const retryAt = Date.now() + 12_000;
+        await setHost({ status: "offline", nextRetryAt: new Date(retryAt).toISOString() });
+        expect(snapshot()).toMatchObject({
+          route: null,
+          retryAt,
+          protectSelection: true,
+          waitForNavigation: false,
+        });
+        expect(snapshot().display?.threads()[0]?.title).toBe("first");
         expect([pool.getChannel("srv_linux"), listed(), pool.isPeerExpected("srv_linux")]).toEqual([
           null,
           [["first", 1]],
@@ -791,6 +821,7 @@ describe("createHostPool", () => {
         await setHost({ status: "online" });
         load(2, "third");
         await setHost({ status: "disabled", enabled: false });
+        expect(snapshot()).toMatchObject({ route: null, display: null, protectSelection: false });
         expect(listed()).toEqual([]);
         pool.detach();
         cleanup();
@@ -856,7 +887,14 @@ describe("createHostPool", () => {
         });
         const before = pool.peerEpoch();
         const tracked = createMemo(() => pool.getChannel("srv_linux"));
+        const firstAttempt = Date.now();
         await vi.advanceTimersByTimeAsync(35);
+        expect(pool.peerSnapshot("srv_linux")).toMatchObject({
+          retryAt: firstAttempt + 70,
+          route: null,
+          waitForNavigation: false,
+          protectSelection: true,
+        });
         expect([untrack(tracked), pool.peerEpoch()]).toEqual([null, before]);
         await vi.advanceTimersByTimeAsync(100);
         expect([untrack(tracked) !== null, pool.peerEpoch(), pool.peerEpochFor("srv_mac")]).toEqual(
@@ -1181,6 +1219,13 @@ describe("createHostPool", () => {
 
         peer1.workspacesSub.emitError(new Error("workspaces failed"));
         await drain();
+        expect(pool.peerSnapshot("srv_alpha")).toMatchObject({
+          listsSettled: true,
+          threadsAuthoritative: true,
+          locationsAuthoritative: false,
+          waitForNavigation: false,
+          protectSelection: false,
+        });
         expect(pool.listedChannels().map((c) => c.hostId)).toEqual(["srv_alpha"]);
 
         origin1.hostsSub.emitSnapshot({
@@ -1246,12 +1291,12 @@ describe("createRoutedRenDaemonClient", () => {
         release: vi.fn(),
       })),
     } as unknown as RenDaemonClient;
-    const routed = createRoutedRenDaemonClient({
-      primary,
-      resolveHostClient: (id) => (id === "srv_gpu" ? peer : primary),
-      resolvePrimaryHostId: () => asHostId("srv_mac"),
-      listPeerClients: () => [{ serverId: asHostId("srv_gpu"), client: peer }],
-    });
+    const routed = createHostRouting({
+      hostPool: fakeHostPool({ connectedChannels: () => [fakePeer("srv_gpu", peer)] }),
+      connection: () => null,
+      connected: () => true,
+      primaryContext: vi.fn(),
+    }).createRoutedClient(primary);
 
     await routed.sendAgentMessage("local_1", "hello");
     await routed.sendAgentMessage("srv_gpu:remote_2", "run");

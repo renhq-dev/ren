@@ -17,7 +17,7 @@ import {
 import { normalizePosixPath } from "../links";
 import { i18n } from "../i18n/runtime";
 import {
-  parseHostKey,
+  type ParsedHostKey,
   scopeRemoteThread,
   toHostKey,
   type HostConnection,
@@ -40,7 +40,6 @@ import {
   type HarnessSubagentTimelineEvent,
   type HarnessSubagentUpdate,
   type HostSubscriptionLifecycle,
-  type ManagedSub,
   type UsageReportEntry,
   type WorktreeSetupSnapshot,
 } from "./clientSubscriptions";
@@ -51,7 +50,6 @@ export type {
   HarnessSubagentRow,
   HarnessSubagentTimelineEvent,
   HarnessSubagentUpdate,
-  ManagedSub,
   UsageReportEntry,
   WorktreeSetupSnapshot,
 };
@@ -423,7 +421,7 @@ export function createRenDaemonClient({
 interface RoutedClientDeps {
   primary: RenDaemonClient;
   defaultClient?: RenDaemonClient;
-  resolveHostClient: (serverId: HostId | null) => RenDaemonClient;
+  route: (key: HostKeyInput) => ParsedHostKey & { client: RenDaemonClient };
   resolvePrimaryHostId: () => HostId | null;
   listPeerClients: () => ReadonlyArray<{ serverId: HostId; client: RenDaemonClient }>;
 }
@@ -486,16 +484,7 @@ export type RoutedRenDaemonClient = Omit<
 
 export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDaemonClient {
   const base = deps.defaultClient ?? deps.primary;
-  const route = (
-    key: HostKeyInput,
-  ): { serverId: HostId | null; rawId: RawId; client: RenDaemonClient } => {
-    const parsed = parseHostKey(key);
-    return {
-      serverId: parsed.hostId,
-      rawId: parsed.rawId,
-      client: deps.resolveHostClient(parsed.hostId),
-    };
-  };
+  const { route } = deps;
   const routed = <K extends RoutedIdFirstMethod>(method: K) =>
     ((id: HostKeyInput, ...args: unknown[]) => {
       const { rawId, client } = route(id);
@@ -508,18 +497,18 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
       ref: (thread) => {
         if (typeof thread === "string") {
           const { rawId, client } = route(thread);
-          return narrowThreadHandle(client.agents.ref(rawId));
+          return client.agents.ref(rawId);
         }
         const { rawId, client } = route(thread.id);
-        return narrowThreadHandle(client.agents.ref({ ...thread, id: rawId }));
+        return client.agents.ref({ ...thread, id: rawId });
       },
     },
     fetchAgent: async (fetchOptions) => {
-      const { serverId, rawId, client } = route(fetchOptions.agentId);
+      const { hostId, rawId, client } = route(fetchOptions.agentId);
       const res = await client.fetchAgent({ agentId: rawId });
       if (!res) return null;
       return {
-        agent: scopeRemoteThread(res.agent, serverId, deps.resolvePrimaryHostId()),
+        agent: scopeRemoteThread(res.agent, hostId),
       };
     },
     cancelAgent: routed("cancelAgent"),
@@ -578,20 +567,20 @@ export function createRoutedRenDaemonClient(deps: RoutedClientDeps): RoutedRenDa
     setAgentOptions: routed("setAgentOptions"),
     applyAgentConfig: routed("applyAgentConfig"),
     switchAgentProvider: async (threadId, switchOptions) => {
-      const { serverId, rawId, client } = route(threadId);
+      const { hostId, rawId, client } = route(threadId);
       try {
         const res = await client.switchAgentProvider(rawId, switchOptions);
         if (res.agent) {
           return {
             ...res,
-            agent: scopeRemoteThread(res.agent, serverId, deps.resolvePrimaryHostId()),
+            agent: scopeRemoteThread(res.agent, hostId),
           };
         }
         return res;
       } catch (err) {
         if (isAgentProviderSwitchError(err) && err.agent) {
           Object.assign(err as { agent?: RenAgent }, {
-            agent: scopeRemoteThread(err.agent, serverId, deps.resolvePrimaryHostId()),
+            agent: scopeRemoteThread(err.agent, hostId),
           });
         }
         throw err;

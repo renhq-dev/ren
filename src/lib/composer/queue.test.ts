@@ -159,10 +159,11 @@ describe("queue helpers", () => {
         sender: { kind: "agent_message", agentId: SENDER, serverId, title: "ops" },
       });
     expect([
+      queuedThreadMessage(from("srv_self"), "srv_gpu", null)?.senderId,
       queuedThreadMessage(from("srv_self"), "srv_gpu", "srv_self")?.senderId,
       queuedThreadMessage(from("srv_ci"), "srv_gpu", "srv_self")?.senderId,
       queuedThreadMessage(from(), "srv_gpu", "srv_self")?.senderId,
-    ]).toEqual([SENDER, `srv_ci:${SENDER}`, `srv_gpu:${SENDER}`]);
+    ]).toEqual([null, SENDER, `srv_ci:${SENDER}`, `srv_gpu:${SENDER}`]);
     expect(sameQueue([from("srv_ci")], [from("srv_gpu")])).toBe(false);
 
     expect(queuedThreadMessage(mkItem({ text: `Agent ${SENDER} (ops) finished.` }))).toBeNull();

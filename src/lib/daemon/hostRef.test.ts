@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   asHostId,
   asRawId,
+  contentHostAttr,
   contentHostId,
+  relativeHost,
   crossHostLabel,
   hostDisplayLabel,
   isRemoteHostKey,
@@ -49,6 +51,19 @@ describe("hostRef tuple addressing", () => {
     expect(rawIdFromKey("srv_linux:a1")).toBe("a1");
     expect(hostIdFromKey("srv_linux:a1")).toBe("srv_linux");
     expect(hostIdFromKey("a1")).toBeNull();
+  });
+
+  it("normalizes known self without guessing explicit sender identity during boot", () => {
+    expect(relativeHost(" srv_mac ", "srv_mac")).toBeNull();
+    expect(relativeHost("srv_gpu", null)).toBe("srv_gpu");
+    expect(parseHostKey(toHostKey("srv_gpu", "a:1", "srv_mac"))).toEqual({
+      hostId: "srv_gpu",
+      rawId: "a:1",
+    });
+    const sender = { senderId: "a", senderServerId: "srv_mac" };
+    expect(senderThreadKey(sender, "srv_gpu", null)).toBeNull();
+    expect(senderThreadKey(sender, "srv_gpu", "srv_mac")).toBe("a");
+    expect(senderThreadKey(sender, null, "srv_gpu")).toBe("srv_mac:a");
   });
 
   it("scopes remote agent and workspace IDs while leaving primary untouched", () => {
@@ -232,6 +247,11 @@ describe("hostRef tuple addressing", () => {
       }),
     });
 
+    expect(routing.getHostContext("srv_mac")).toMatchObject({ hostId: null, serverId: "srv_mac" });
+    expect(routing.getHostContext("srv_gpu")).toMatchObject({
+      hostId: "srv_gpu",
+      serverId: "srv_gpu",
+    });
     const peerRoute = routing.resolveHostKey(key);
     expect(peerRoute?.hostId).toBe(explicitHost);
     expect(peerRoute?.rawId).toBe(explicitRaw);
@@ -289,6 +309,7 @@ describe("contentHostId", () => {
 
   it("treats an explicit empty host scope as this host", () => {
     expect(contentHostId(at(""))).toBeNull();
+    expect([null, "srv_gpu", undefined].map(contentHostAttr)).toEqual(["", "srv_gpu", undefined]);
   });
 
   it("reads a remote scope's host and leaves content outside every scope unresolved", () => {

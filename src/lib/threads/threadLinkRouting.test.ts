@@ -2,7 +2,7 @@ import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenDaemonClient } from "../daemon/daemon";
 import type { HarnessCatalogEntry } from "../harnesses/models";
-import { RESOLVED_THREAD } from "./threadLinks";
+import { RESOLVED_THREAD, threadLinkSource } from "./threadLinks";
 import { createThreadLinkRouting } from "./threadLinkRouting";
 
 const cached = vi.hoisted(() => new Map<unknown, unknown>());
@@ -94,6 +94,22 @@ describe("createThreadLinkRouting", () => {
   afterEach(() => {
     cached.clear();
     vi.unstubAllGlobals();
+  });
+
+  it("keeps explicit primary and peer authors separate from absent and resolved sources", () => {
+    const { linkHandler, state, peek, selectThread } = setup();
+    state.threads.push(thread(`gpu:${LOCAL}`));
+    const source = (origin: string | null, resolved = false) =>
+      threadLinkSource({
+        closest: () => (origin === null ? null : { getAttribute: () => origin }),
+        getAttribute: () => (resolved ? "" : null),
+      } as unknown as Element);
+    expect(source(null)).toBeNull();
+    linkHandler.follow(LOCAL, "peek", source("gpu"));
+    expect(peek).toHaveBeenCalledWith(`gpu:${LOCAL}`);
+    linkHandler.follow(LOCAL, "open", source(""), true);
+    expect(selectThread).toHaveBeenCalledWith(LOCAL, true);
+    expect(linkHandler.resolve(REMOTE, source("gpu", true))).toBe(REMOTE);
   });
 
   it("keys an unlisted link by the host that wrote it, except this host", () => {

@@ -8,9 +8,9 @@ import { i18n } from "../i18n/runtime";
 import { readStoredItem, writeStoredItem } from "../platform/browserStorage";
 import { isCoarsePointer } from "../platform/media";
 import { nativeShell } from "../platform/platform";
-import { createHostPool, type HostPool, type PeerChannel } from "./hostPool";
+import { createHostPool, type HostPool } from "./hostPool";
 import {
-  isRemoteHostKey,
+  hostIdFromKey,
   parseHostKey,
   scopeRemoteThread,
   scopeRemoteLocation,
@@ -18,7 +18,6 @@ import {
   type HostIdInput,
   type HostKeyInput,
   type HostConnection,
-  type ParsedHostKey,
 } from "./hostRef";
 import {
   isDaemonConnectionError,
@@ -26,10 +25,10 @@ import {
   type RoutedRenDaemonClient,
 } from "./client";
 import { getHostConfigStore } from "./hostConfigStore";
-import { createHostRouting, type AlternateAccount } from "./hostRouting";
+import { createHostRouting, type AlternateAccount, type ResolvedThreadTarget } from "./hostRouting";
 import { createHostSession, type HostSessionConnection } from "./hostSession";
 import { createMergedList } from "./mergedList";
-import { applyThreadDelta, applyLocationDelta, type ThreadList } from "./threadList";
+import { applyThreadDelta, applyLocationDelta } from "./threadList";
 import { normalizeThreadTitle, sortThreads } from "./threads";
 
 export type {
@@ -51,7 +50,7 @@ export function resolveLivenessHeartbeatIntervalMs(): number | undefined {
     ? MOBILE_LIVENESS_HEARTBEAT_INTERVAL_MS
     : undefined;
 }
-export type { HostSettingsContext } from "./hostRouting";
+export type { HostSettingsContext, ResolvedThreadTarget } from "./hostRouting";
 export type { HostProfiles, ProfileInput } from "./profiles";
 export type { ProjectsHost } from "./projects";
 
@@ -82,11 +81,6 @@ function saveSelectedThreadId(id: string | null): void {
 export interface DaemonConnection extends HostConnection {
   primaryClient: RenDaemonClient;
   client: RoutedRenDaemonClient;
-}
-
-export interface ResolvedThreadTarget extends ParsedHostKey, HostConnection {
-  threadList: ThreadList;
-  peer: PeerChannel | null;
 }
 
 export interface DaemonAdmitContext {
@@ -210,7 +204,8 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   const {
     primaryHostId,
     remoteHostId,
-    classifyHostKey,
+    resolveThreadTarget: targetForKey,
+    resolveHostKey,
     createRoutedClient,
     getClientForHost,
     getClientForThread,
@@ -266,10 +261,8 @@ export function createDaemonStore(options: DaemonStoreOptions) {
 
   const reconcileSelection = () => {
     const current = selectedId();
-    if (current && isRemoteHostKey(current)) {
-      const hostId = parseHostKey(current).hostId;
-      if (hostId && hostPool.isPeerOfflineOrPending(hostId)) return;
-    }
+    const hostId = hostIdFromKey(current);
+    if (hostId && hostPool.isPeerOfflineOrPending(hostId)) return;
     const reconciled = options.reconcileSelectedId(current);
     if (reconciled !== current) {
       setSelectedId(reconciled);
@@ -279,7 +272,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   createEffect(() => {
     if (!initialLoaded()) return;
     const current = selectedId();
-    if (!current || !isRemoteHostKey(current)) return;
+    if (!hostIdFromKey(current)) return;
     threads();
     reconcileSelection();
   });
@@ -301,23 +294,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     options.onThreadsListed?.(nextThreads);
   };
 
-  const resolveThreadTarget = (key: HostKeyInput): ResolvedThreadTarget => {
-    const { hostId, rawId, peer } = classifyHostKey(key);
-    if (!hostId) {
-      const conn = activeConn();
-      if (!conn) throw new Error(i18n().t("errors.common.notConnected"));
-      return {
-        hostId,
-        rawId,
-        daemon: conn.daemon,
-        api: conn.api,
-        threadList,
-        peer: null,
-      };
-    }
-    if (!peer) throw new Error(i18n().t("errors.common.hostOffline"));
-    return { hostId, rawId, daemon: peer.daemon, api: peer.api, threadList: peer.threadList, peer };
-  };
+  const resolveThreadTarget = (key: HostKeyInput) => targetForKey(key, activeConn(), threadList);
 
   const isCurrentTarget = ({ hostId, daemon }: ResolvedThreadTarget) =>
     (hostId ? hostPool.getChannel(hostId) : activeConn())?.daemon === daemon;
@@ -331,9 +308,8 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   };
 
   const patchLocalThread = (threadId: HostKeyInput, patch: Partial<RenAgent>) => {
-    const { hostId, rawId, peer } = classifyHostKey(threadId);
-    const target = hostId ? peer?.threadList : threadList;
-    target?.patchThread(rawId, patch);
+    const route = resolveHostKey(threadId);
+    if (route) (route.peer?.threadList ?? threadList).patchThread(route.rawId, patch);
   };
 
   const patchThreadStatus = (threadId: HostKeyInput, status: RenAgent["status"]) => {
@@ -370,7 +346,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     const trimmed = normalizeThreadTitle(name);
     if (!trimmed) return;
     await target.daemon.updateAgent(target.rawId, { name: trimmed });
-    if (isCurrentTarget(target)) patchLocalThread(threadId, { title: trimmed });
+    if (isCurrentTarget(target)) target.threadList.patchThread(target.rawId, { title: trimmed });
   };
 
   const rewindThread = async (threadId: HostKeyInput, messageId: string, mode: RewindMode) => {
@@ -407,7 +383,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
       [PARENT_SERVER_ID_LABEL]: _parentServer,
       ...labels
     } = threads().find((a) => a.id === threadId)?.labels ?? {};
-    patchLocalThread(threadId, { labels });
+    target.threadList.patchThread(target.rawId, { labels });
   };
 
   const updateThreadLabels = async (threadId: HostKeyInput, labels: Record<string, string>) => {
@@ -415,7 +391,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     await target.daemon.updateAgent(target.rawId, { labels });
     if (!isCurrentTarget(target)) return;
     const current = threads().find((a) => a.id === threadId)?.labels ?? {};
-    patchLocalThread(threadId, { labels: { ...current, ...labels } });
+    target.threadList.patchThread(target.rawId, { labels: { ...current, ...labels } });
   };
 
   const listAllThreads = async (): Promise<RenAgent[]> => {

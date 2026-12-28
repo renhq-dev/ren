@@ -8,7 +8,7 @@ import type {
 } from "@ren/client";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import { readRecord } from "../records";
-import { createRenDaemonClient, type ManagedSub, type RenDaemonClient } from "./client";
+import { createRenDaemonClient, type RenDaemonClient } from "./client";
 import { getHostConfigStore, type DaemonConfig, type HostConfigStore } from "./hostConfigStore";
 import type { HostConnection, HostId } from "./hostRef";
 import type { AlternateAccount } from "./hostRouting";
@@ -53,7 +53,6 @@ export function createHostSession(options: HostSessionOptions) {
   const [alternateAccounts, setAlternateAccounts] = createSignal<AlternateAccount[]>([]);
   let threadsSub: (() => void) | null = null;
   let locationsSub: (() => void) | null = null;
-  let projectsSub: ManagedSub | null = null;
   let releaseConfigSub: (() => void) | null = null;
   let releaseConfigListener: (() => void) | null = null;
   let releasePluginNotices: (() => void) | null = null;
@@ -163,13 +162,7 @@ export function createHostSession(options: HostSessionOptions) {
       Boolean(options.hostId),
     );
 
-    if (!projectsSub) {
-      const managed = projectSnapshot.observe(conn.api, isCurrent, () => {
-        managed.release();
-        if (projectsSub === managed) projectsSub = null;
-      });
-      projectsSub = managed;
-    }
+    projectSnapshot.observe(conn.api, isCurrent);
 
     const hostConfig = getHostConfigStore(conn.client);
     releaseConfigListener ??= hostConfig.subscribe((cfg) => {
@@ -196,8 +189,7 @@ export function createHostSession(options: HostSessionOptions) {
     threadsSub = null;
     locationsSub?.();
     locationsSub = null;
-    projectsSub?.release();
-    projectsSub = null;
+    projectSnapshot.release();
     releaseConfigSub?.();
     releaseConfigSub = null;
     releaseConfigListener?.();

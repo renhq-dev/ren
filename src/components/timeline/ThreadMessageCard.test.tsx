@@ -242,6 +242,9 @@ describe("thread message body origin", () => {
       vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
       const { body, receiver, readFile, openFilePreview, setOnline } = mount(owner, sender);
       expect(body.dataset.hostId).toBe(expected);
+      const senderLink = document.querySelector<HTMLElement>("[data-thread-key]")!;
+      expect(senderLink.dataset.hostId).toBe(expected);
+      expect(senderLink.dataset.threadId).toBe(expected ? `${expected}:sender` : "sender");
       const file = body.querySelector<HTMLButtonElement>('[data-file-path="/tmp/work/notes.txt"]')!;
       file.click();
       expect(openFilePreview.mock.calls[0]?.[0].origin).toEqual(

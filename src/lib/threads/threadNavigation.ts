@@ -1,7 +1,7 @@
 import { batch, createEffect, createMemo, on, untrack } from "solid-js";
 import type { NewThreadStore } from "./newThreadStore";
 import type { DaemonStore } from "../daemon/daemon";
-import { isRemoteHostKey, parseHostKey } from "../daemon/hostRef";
+import { hostIdFromKey } from "../daemon/hostRef";
 import { parentReturnTarget } from "./returnTarget";
 import { createThreadRouter, parseThreadIdFromSearch, readThreadRoute } from "./router";
 import { findAdjacentThreadId, findNextAttentionThreadId } from "../sidebar/sidebarNavigation";
@@ -73,19 +73,11 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
   );
   const sidebarNodeMap = createMemo(() => indexSidebarNodes(sidebarSections()));
 
-  const isRemotePeerPending = (id: string | null | undefined) => {
-    if (!id || !isRemoteHostKey(id)) return false;
-    const hostId = parseHostKey(id).hostId;
-    return Boolean(hostId && daemon.hostPool.isPeerPending(hostId));
+  const peerFor = (id: string | null | undefined) => {
+    const hostId = hostIdFromKey(id);
+    return hostId ? daemon.hostPool.peerSnapshot(hostId) : null;
   };
-
-  const isRemotePeerRetained = (id: string | null | undefined) => {
-    if (!id || !isRemoteHostKey(id)) return false;
-    const hostId = parseHostKey(id).hostId;
-    return Boolean(hostId && daemon.hostPool.isPeerOfflineOrPending(hostId));
-  };
-
-  const canSelect = (id: string) => isSelectable(id) || isRemotePeerRetained(id);
+  const canSelect = (id: string) => isSelectable(id) || !!peerFor(id)?.protectSelection;
 
   let trackedParent: { threadId: string; parentId: string | null } | null = null;
   createEffect(() => {
@@ -180,7 +172,7 @@ export function createThreadNavigation(options: ThreadNavigationOptions) {
     ready: () =>
       daemon.initialLoaded() &&
       sidebar.initialSettled() &&
-      !isRemotePeerPending(initialRouteThreadId),
+      !peerFor(initialRouteThreadId)?.waitForNavigation,
     currentThreadId: routeThreadId,
     isSelectable: canSelect,
     fallbackId: () => {

@@ -5,6 +5,8 @@ import type { HostPool, PeerChannel } from "./hostPool";
 import {
   asHostId,
   parseHostKey,
+  relativeHost,
+  type HostConnection,
   type HostId,
   type HostIdInput,
   type HostKeyInput,
@@ -15,6 +17,7 @@ import {
   type RenDaemonClient,
   type RoutedRenDaemonClient,
 } from "./client";
+import type { ThreadList } from "./threadList";
 import type { HostProfiles } from "./profiles";
 
 export interface AlternateAccount {
@@ -27,6 +30,7 @@ export interface AlternateAccount {
 
 export interface HostSettingsContext {
   hostId: HostId | null;
+  serverId: HostId | null;
   isPrimary: boolean;
   client: RenDaemonClient | null;
   connected: boolean;
@@ -40,13 +44,21 @@ export interface HostSettingsContext {
 
 interface ResolvedHostRoute extends ParsedHostKey {
   client: RenDaemonClient;
+  peer: PeerChannel | null;
+}
+
+export interface ResolvedThreadTarget extends ResolvedHostRoute, HostConnection {
+  threadList: ThreadList;
 }
 
 interface HostRoutingDeps {
   hostPool: HostPool;
   connection: () => { primaryClient: RenDaemonClient; client: RoutedRenDaemonClient } | null;
   connected: () => boolean;
-  primaryContext: () => Omit<HostSettingsContext, "hostId" | "isPrimary" | "client" | "connected">;
+  primaryContext: () => Omit<
+    HostSettingsContext,
+    "hostId" | "serverId" | "isPrimary" | "client" | "connected"
+  >;
 }
 
 const rejectOffline = async () => {
@@ -75,17 +87,37 @@ export function createHostRouting({
     return serverId ? asHostId(serverId) : null;
   };
 
-  const remoteHostId = (hostId: HostIdInput | null): HostId | null =>
-    hostId && hostId !== primaryHostId() ? asHostId(hostId) : null;
+  const remoteHostId = (id: HostIdInput | null) => relativeHost(id, primaryHostId());
+  const callablePeer = (id: HostId) => hostPool.peerSnapshot(id, connected()).route;
 
-  const classifyHostKey = (key: HostKeyInput) => {
-    const { hostId: keyHostId, rawId } = parseHostKey(key);
-    const hostId = remoteHostId(keyHostId);
-    return { rawId, hostId, peer: hostId ? hostPool.getChannel(hostId) : null };
+  const resolveHostKey = (
+    key: HostKeyInput,
+    heldPrimary = connection()?.primaryClient,
+  ): ResolvedHostRoute | null => {
+    if (!heldPrimary) return null;
+    const parsed = parseHostKey(key);
+    const hostId = remoteHostId(parsed.hostId);
+    if (!hostId) return { hostId, rawId: parsed.rawId, client: heldPrimary, peer: null };
+    const peer = callablePeer(hostId);
+    return peer && { hostId, rawId: parsed.rawId, client: peer.client, peer };
   };
 
-  const connectedClient = (peer: PeerChannel | null) =>
-    connected() && peer?.connected() ? peer.client : null;
+  const requireHostKey = (key: HostKeyInput, primary: RenDaemonClient) => {
+    const route = resolveHostKey(key, primary);
+    if (!route) throw new Error(i18n().t("errors.common.hostOffline"));
+    return route;
+  };
+
+  const resolveThreadTarget = (
+    key: HostKeyInput,
+    primary: (HostConnection & { primaryClient: RenDaemonClient }) | null,
+    primaryList: ThreadList,
+  ): ResolvedThreadTarget => {
+    if (!primary) throw new Error(i18n().t("errors.common.notConnected"));
+    const route = requireHostKey(key, primary.primaryClient);
+    const { daemon, api } = route.peer ?? primary;
+    return { ...route, daemon, api, threadList: route.peer?.threadList ?? primaryList };
+  };
 
   const createRoutedClient = (
     primary: RenDaemonClient,
@@ -94,14 +126,7 @@ export function createHostRouting({
     createRoutedRenDaemonClient({
       primary,
       ...(defaultClient ? { defaultClient } : {}),
-      resolveHostClient: (hostId) =>
-        untrack(() => {
-          const remoteId = remoteHostId(hostId);
-          if (!remoteId) return primary;
-          const client = connectedClient(hostPool.getChannel(remoteId));
-          if (!client) throw new Error(i18n().t("errors.common.hostOffline"));
-          return client;
-        }),
+      route: (key) => untrack(() => requireHostKey(key, primary)),
       resolvePrimaryHostId: () => untrack(primaryHostId),
       listPeerClients: () =>
         untrack(() =>
@@ -116,22 +141,14 @@ export function createHostRouting({
     if (!conn) return null;
     const remoteId = remoteHostId(hostId);
     if (!remoteId) return conn.primaryClient;
-    return connectedClient(hostPool.getChannel(remoteId));
-  };
-
-  const resolveHostKey = (key: HostKeyInput): ResolvedHostRoute | null => {
-    const conn = connection();
-    if (!conn) return null;
-    const { hostId, rawId, peer } = classifyHostKey(key);
-    const client = hostId ? connectedClient(peer) : conn.primaryClient;
-    return client ? { hostId, rawId, client } : null;
+    return callablePeer(remoteId)?.client ?? null;
   };
 
   const getClientForThread = (threadKey: HostKeyInput | null): RoutedRenDaemonClient | null => {
     const conn = connection();
     if (!conn) return null;
     if (!threadKey) return conn.client;
-    const resolved = resolveHostKey(threadKey);
+    const resolved = resolveHostKey(threadKey, conn.primaryClient);
     if (!resolved) return null;
     if (!resolved.hostId) return conn.client;
     const cached = peerRoutedClients.get(resolved.client);
@@ -145,7 +162,8 @@ export function createHostRouting({
     const remoteId = remoteHostId(hostId);
     if (!remoteId) {
       return {
-        hostId: primaryHostId(),
+        hostId: null,
+        serverId: primaryHostId(),
         isPrimary: true,
         client: connection()?.primaryClient ?? null,
         connected: connected(),
@@ -153,37 +171,25 @@ export function createHostRouting({
       };
     }
     const peer = hostPool.getChannel(remoteId);
-    if (!peer) {
-      return {
-        hostId: remoteId,
-        isPrimary: false,
-        client: null,
-        connected: false,
-        loaded: false,
-        projects: [],
-        locations: [],
-        profiles: OFFLINE_PROFILES,
-        alternateAccounts: [],
-      };
-    }
     return {
       hostId: remoteId,
+      serverId: remoteId,
       isPrimary: false,
-      client: peer.client,
-      connected: connected() && peer.connected(),
-      loaded: peer.catalogLoaded ? peer.catalogLoaded() : peer.threadsLoaded(),
-      projectsFailed: peer.projectsFailed?.(),
-      projects: peer.projects(),
-      locations: peer.locations(),
-      profiles: peer.profiles,
-      alternateAccounts: peer.alternateAccounts(),
+      client: peer?.client ?? null,
+      connected: connected() && !!peer,
+      loaded: peer?.catalogLoaded?.() ?? peer?.listsSettled() ?? false,
+      projectsFailed: peer?.projectsFailed?.(),
+      projects: peer?.projects() ?? [],
+      locations: peer?.locations() ?? [],
+      profiles: peer?.profiles ?? OFFLINE_PROFILES,
+      alternateAccounts: peer?.alternateAccounts() ?? [],
     };
   };
 
   return {
     primaryHostId,
     remoteHostId,
-    classifyHostKey,
+    resolveThreadTarget,
     resolveHostKey,
     createRoutedClient,
     getClientForHost,

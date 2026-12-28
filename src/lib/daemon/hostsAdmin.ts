@@ -4,6 +4,7 @@ import { errorText } from "../errorText";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { isNewerVersion, readReleaseVersion } from "../platform/releaseCheck";
+import type { PeerSnapshot } from "./hostPool";
 import { hostDisplayLabel } from "./hostRef";
 
 export interface HostFact {
@@ -29,15 +30,21 @@ interface HostStatusPresentation {
   label: string;
 }
 
-export function formatRetryCountdown(
-  nextRetryAt: string | null | undefined,
+type RetryHost = Pick<HostSummary, "enabled" | "status" | "nextRetryAt">;
+
+export function retryDeadline(host: RetryHost | null): number | null {
+  if (!host?.enabled || host.status !== "offline" || !host.nextRetryAt) return null;
+  const deadline = Date.parse(host.nextRetryAt);
+  return Number.isFinite(deadline) ? deadline : null;
+}
+
+function formatRetryCountdown(
+  nextRetryAt: number | null,
   nowMs: number,
   translator: Translator = i18n(),
 ): string | null {
-  if (!nextRetryAt) return null;
-  const targetMs = Date.parse(nextRetryAt);
-  if (!Number.isFinite(targetMs) || !Number.isFinite(nowMs)) return null;
-  const diffSec = Math.ceil((targetMs - nowMs) / 1000);
+  if (nextRetryAt === null || !Number.isFinite(nowMs)) return null;
+  const diffSec = Math.ceil((nextRetryAt - nowMs) / 1000);
   if (diffSec <= 0) return null;
   if (diffSec < 60) {
     return translator.t("locations.host.retryDuration.seconds", { seconds: diffSec });
@@ -76,7 +83,7 @@ export function describeHostStatus(
   if (host.status === "error") {
     return { tone: "error", label: translator.t("locations.host.status.error") };
   }
-  const retry = formatRetryCountdown(host.nextRetryAt, nowMs, translator);
+  const retry = formatRetryCountdown(retryDeadline(host), nowMs, translator);
   return retry
     ? {
         tone: "retrying",
@@ -129,6 +136,22 @@ export interface PeerHealth extends HostRuntime {
   route: "connected" | "recovering" | "offline";
   threadsReady: boolean;
   locationsReady: boolean;
+}
+
+export function peerHealth(host: HostSummary, snapshot?: PeerSnapshot): PeerHealth {
+  const info = snapshot?.route?.client.admin.getLastServerInfoMessage();
+  return {
+    version: info?.version ?? host.version ?? null,
+    build: info?.renBuild ?? null,
+    features: info?.features,
+    route: snapshot?.route
+      ? "connected"
+      : host.enabled && host.status === "online"
+        ? "recovering"
+        : "offline",
+    threadsReady: snapshot?.threadsAuthoritative ?? false,
+    locationsReady: snapshot?.locationsAuthoritative ?? false,
+  };
 }
 
 export type DelegationStatus = RenPluginRpcOutput<"ren-sidebar", "get-delegation-status">;
@@ -194,7 +217,7 @@ export function buildHostFacts(
   translator: Translator = i18n(),
 ): HostFact[] {
   const status = describeHostStatus(host, nowMs, translator);
-  const retry = formatRetryCountdown(host.nextRetryAt, nowMs, translator);
+  const retry = formatRetryCountdown(retryDeadline(host), nowMs, translator);
   const facts: HostFact[] = [
     {
       id: "status",
@@ -316,13 +339,13 @@ export function buildHostDiagnostics(
   }
   const now = Date.now();
   const remotes = peers.map(({ host, health }) => {
-    const retry = Date.parse(host.nextRetryAt ?? "");
+    const retry = retryDeadline(host);
     const code = host.error?.code;
     const id = host.serverId;
     return {
       ...runtimeReport(health),
       physicalLink: host.enabled ? host.status : "disabled",
-      retrySeconds: retry > now ? Math.ceil((retry - now) / 1000) : null,
+      retrySeconds: retry !== null && retry > now ? Math.ceil((retry - now) / 1000) : null,
       lastError: !code ? null : Object.hasOwn(HOST_ERROR_KEYS, code) ? code : "other",
       routedSession: health.route,
       threadsReady: health.threadsReady,
@@ -370,10 +393,9 @@ export function formatOfflineHostNotice(
   if (host?.enabled && (host.status === "connecting" || host.status === "online")) {
     return translator.t("locations.host.notice.connecting", { host: hostLabel });
   }
-  const retry =
-    countdown && host?.enabled && host.status === "offline"
-      ? formatRetryCountdown(host.nextRetryAt, nowMs, translator)
-      : null;
+  const retry = countdown
+    ? formatRetryCountdown(retryDeadline(host ?? null), nowMs, translator)
+    : null;
   return retry
     ? translator.t("locations.host.notice.offlineRetryingIn", {
         host: hostLabel,
@@ -383,10 +405,5 @@ export function formatOfflineHostNotice(
 }
 
 export function hasPendingRetryCountdown(hosts: readonly HostSummary[], nowMs: number): boolean {
-  return hosts.some(
-    (host) =>
-      host.enabled &&
-      host.status === "offline" &&
-      formatRetryCountdown(host.nextRetryAt, nowMs) !== null,
-  );
+  return hosts.some((host) => (retryDeadline(host) ?? 0) > nowMs);
 }

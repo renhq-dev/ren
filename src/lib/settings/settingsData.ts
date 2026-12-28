@@ -3,7 +3,7 @@ import type { ProjectLocationDefaults } from "../sidebar/sidebar";
 import type { ProjectDefault } from "@ren/protocol/ren/sidebar";
 import type { SchedulesClient } from "../daemon/client";
 import type { DaemonConnState, HostProfiles, RenDaemonClient } from "../daemon/daemon";
-import type { PeerChannel } from "../daemon/hostPool";
+import type { PeerSnapshot } from "../daemon/hostPool";
 import type { HostOption } from "../daemon/hostOptions";
 import type { Profile } from "../daemon/profileRecords";
 import type { RegisteredAlternateAccount } from "../harnesses/accountRegistry";
@@ -49,9 +49,7 @@ export interface HostsSettingsData {
   onAddHost: (input: HostAdd) => Promise<HostSummary>;
   onUpdateHost: (registrationId: string, patch: HostUpdate) => Promise<HostSummary>;
   onRemoveHost: (registrationId: string) => Promise<void>;
-  getHostChannel?: (
-    serverId: string,
-  ) => Pick<PeerChannel, "client" | "threadsAuthoritative" | "locationsAuthoritative"> | null;
+  peerSnapshot?: (host: HostSummary) => PeerSnapshot;
 }
 
 export interface ProfilesSettingsData {

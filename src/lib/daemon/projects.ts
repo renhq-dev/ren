@@ -109,6 +109,7 @@ export function createProjectsHost<C extends HostConnection>(deps: ProjectsHostD
 
   const isCurrent = (conn: C) => deps.connection() === conn;
 
+  let subscription: ManagedSub | null = null;
   const [projects, setProjects] = createSignal<RenProject[]>([]);
   const [state, setState] = createSignal<"pending" | "failed" | "ready">("pending");
   type Change = (rows: RenProject[]) => RenProject[];
@@ -308,7 +309,17 @@ export function createProjectsHost<C extends HostConnection>(deps: ProjectsHostD
     invalidate,
     settled: () => state() !== "pending",
     hasSuccessfulList: () => state() === "ready",
-    observe: (api: RenApi, current: () => boolean, onError: () => void) =>
-      observeProjects(api, current, update, onError),
+    observe(api: RenApi, current: () => boolean) {
+      if (subscription) return;
+      const managed = observeProjects(api, current, update, () => {
+        managed.release();
+        if (subscription === managed) subscription = null;
+      });
+      subscription = managed;
+    },
+    release() {
+      subscription?.release();
+      subscription = null;
+    },
   };
 }

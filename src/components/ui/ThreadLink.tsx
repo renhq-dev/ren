@@ -1,4 +1,5 @@
 import { splitProps, type JSX } from "solid-js";
+import { contentHostAttr } from "../../lib/daemon/hostRef";
 import { formatThreadLinkLabel } from "../../lib/daemon/threadLinks";
 import { THREAD_LINK_CLASS } from "../../lib/links";
 import link from "./InlineLink.module.css";
@@ -9,17 +10,19 @@ interface ThreadLinkProps extends Omit<
   "type" | "children"
 > {
   threadId: string;
+  hostId?: string | null | undefined;
   label: string;
   truncate?: boolean;
 }
 
 export function ThreadLink(props: ThreadLinkProps) {
-  const [local, rest] = splitProps(props, ["threadId", "label", "truncate", "class"]);
+  const [local, rest] = splitProps(props, ["threadId", "hostId", "label", "truncate", "class"]);
   return (
     <button
       {...rest}
       type="button"
       class={`${THREAD_LINK_CLASS} ${link.link} ${local.truncate ? styles.truncate : ""} ${local.class ?? ""}`}
+      data-host-id={contentHostAttr(local.hostId)}
       data-thread-key=""
       data-thread-id={local.threadId}
     >

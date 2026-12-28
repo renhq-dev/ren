@@ -406,7 +406,7 @@ export function ForkChapterRule(
           class={styles.ruleForkLink}
           threadId={live().id}
           label={sourceTitle() ?? threadDisplayName(live())}
-          data-host-id={props.hostId ?? ""}
+          hostId={props.hostId ?? null}
           truncate
         />
       )}
