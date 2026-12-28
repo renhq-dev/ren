@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-28
+
+### Added
+
+- **Multi-host context and cross-host location browsing:** show host context across threads, Settings, Git, terminals, and file previews, distinguish hosts from accounts with a simplified composer, and browse and search locations across connected hosts before picking.
+- **Project and checkout defaults:** set per-host defaults for new threads on projects and checkouts (scoped to saved profiles) and resolve a single global starred project per draft.
+- **Link health and sidebar delegation controls:** inspect remote host link health and sanitized diagnostics, manage sidebar delegation separately from host routing, and replay offline folder edits with sequenced folder aliases and batch boundaries.
+- **Changed-token diff highlights and Git whitespace filter:** highlight changed tokens inside Edit and Git diff rows, and show whitespace changes by default with a persistent whitespace filter.
+- **Right sidebar heartbeat controls:** inspect and run thread heartbeats directly from Background in the Right sidebar.
+- **Timeline prompt recall and inbound message lift:** recall older composer prompts without paging the timeline, and lift inbound thread messages on arrival.
+- **Remote MCP prompt attachments and host tool routing:** attach caller files to local and remote MCP thread prompts, and route `archive` and `cancel` tools to connected remote hosts.
+
+### Changed
+
+- **Faster startup, virtualized timeline, and lighter bundles:** defer secondary panels, switcher results, and visuals, split the Right sidebar, bound session caches, keep virtual timeline rows stable across updates, idle closed mobile drawers on iOS, stream peer usage reports, and trim daemon package staging (excluding the production design gallery).
+- **Hardened crash boundaries and native command authorization:** harden parser, visual, server, and shell crash boundaries from fuzz testing, verify native command authorization with a `syn` AST visitor, and expose copyable crash diagnostics alongside Reload on startup failure.
+- **Drag polish and cleaner subagent trees:** settle thread drags at the row indent with source-bucket highlights and visible status badges, remove archived threads from the subagent tree, and normalize dialog header heights, corner insets, spinner alignment, and mobile step spacing.
+
+### Fixed
+
+- **Multi-host recovery, routing, and offline sidebar replay:** keep remote threads, notices, composer controls, destinations, terminals, and draft catalogs steady across wake reconnects, route recovery, and host restarts; translate remote mentions, prompt history, and message links in the primary host frame; and preserve folder identity and offline edits across interrupted replay.
+- **Keyboard focus and accessibility:** preserve focus across thread switches, row removals, stacked overlays, menus, and touch dismissals, respect deliberate blur when roving items change, link controls to their panels, and keep localized actions and status labels readable on narrow screens.
+- **Composer, Git, timeline, voice, and Settings reliability:** isolate drafts, prompt recall, queue actions, and Git checkout loads across switches; keep rewound messages out of live and paged history; release interrupted dictation and harden Media viewer recovery; disarm hidden skill confirmations and preserve schedule timing and account drafts.
+- **Daemon, server, and native resilience:** preserve working server pins and saved media files on failed native operations, close stalled tunnels and reap timed-out server commands, cancel retired watch and thread work, preflight MCP file sends with raster MIME detection, and isolate local cleanup tool results and detach parent lookups.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added
@@ -107,7 +132,8 @@ Initial public release of `ren`: a local-first web, PWA, macOS, and iOS workspac
 - **Voice dictation:** Gemini Live real time transcription with fallback to a local host model.
 - **Mac, iPad, iPhone, and browser:** 120 FPS ProMotion web app and PWA, native macOS app (`brew install --cask renhq-dev/tap/ren`), and iOS/iPadOS TestFlight public beta.
 
-[Unreleased]: https://github.com/renhq-dev/ren/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/renhq-dev/ren/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/renhq-dev/ren/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/renhq-dev/ren/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/renhq-dev/ren/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/renhq-dev/ren/compare/v0.1.0...v0.2.0
