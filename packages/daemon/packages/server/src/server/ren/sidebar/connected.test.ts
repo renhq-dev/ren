@@ -385,9 +385,21 @@ it("keeps peer-to-peer links routing-only while their shared controller is offli
   await expect.poll(async () => (await b.api.hosts.list()).hosts[0]?.status).toBe("online");
   const remote = await b.api.hosts.client(c.id);
   expect((await remote.workspaces.list()).entries).toEqual([]);
-  const authority = await c.delegation();
+  expect(await c.delegation()).toMatchObject({
+    inboundControllerId: a.id,
+    inboundConnected: false,
+  });
+  await b.api.hosts.add({ connection: a.address });
+  await expect
+    .poll(async () => (await b.api.hosts.list()).hosts.filter((host) => host.status === "online"))
+    .toHaveLength(2);
+  await b.setControl(a.id, true);
+  await expect.poll(b.delegation).toMatchObject({
+    inboundControllerId: null,
+    controlledPeers: expect.arrayContaining([a.id, c.id]),
+  });
+  expect(await c.delegation()).toMatchObject({ inboundControllerId: b.id, inboundConnected: true });
   await b.api.hosts.update(route.registrationId, { enabled: false });
-  expect(authority).toMatchObject({ inboundControllerId: a.id, inboundConnected: false });
 }, 30000);
 
 describe("multi-host chaos", () => {

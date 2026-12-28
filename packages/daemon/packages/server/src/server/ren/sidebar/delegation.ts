@@ -214,6 +214,7 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
             throw new Error("Cannot control the sidebar of our active or pending controller.");
           await rm(file, { force: true });
           outbox = null;
+          for (const id of peers.keys()) if (id !== peerId) reconcile(id);
         }
         const next = { ...policies, [peerId]: enabled };
         await writeJsonAtomic(policyFile, next);
