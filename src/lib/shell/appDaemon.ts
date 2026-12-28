@@ -122,7 +122,7 @@ export function createAppDaemon(options: AppDaemonOptions) {
       ? base.remoteHostId(threadOptions.hostId)
       : workspaceHost;
     if (
-      locationRef?.hostId &&
+      locationRef &&
       (locationRef.hostId === PENDING_WORKSPACE_HOST || workspaceHost !== targetHostId)
     ) {
       throw new Error(i18n().t("threads.draft.selectedLocationUnavailable"));
