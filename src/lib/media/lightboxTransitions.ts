@@ -381,19 +381,17 @@ export function createLightboxTransitions(
   };
 
   const onSlideImageError = (index: number, el: HTMLImageElement) => {
-    if (index !== untrack(runtime.activeIndex)) return;
+    if (index !== untrack(runtime.activeIndex) || untrack(runtime.closing)) return;
     pendingFlight = null;
     decoder.cancel();
     clearTimeout(loadTimer);
     loadTimer = undefined;
     concealer.restore();
     flight.stop();
-    if (!untrack(runtime.closing)) {
-      clearFlightInlineStyles(el);
-      const backdropEl = stage.backdropEl();
-      if (backdropEl) backdropEl.style.opacity = "";
-      runtime.commitView(FIT_VIEW);
-    }
+    clearFlightInlineStyles(el);
+    const backdropEl = stage.backdropEl();
+    if (backdropEl) backdropEl.style.opacity = "";
+    runtime.commitView(FIT_VIEW);
   };
 
   return {

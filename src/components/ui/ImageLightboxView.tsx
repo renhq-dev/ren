@@ -89,12 +89,15 @@ const failureDetail = (failure: ImageFileFailure) => {
 export default function ImageLightboxView(props: ImageLightboxProps) {
   const resetSave: { current?: () => void } = {};
 
+  const onIndexChange = createMemo(() => props.onIndexChange);
+  const onClose = createMemo(() => props.onClose);
+  const readFile = createMemo(() => props.readFile ?? null);
   const ctrl = createLightboxController({
     image: () => props.image,
     items: () => props.items,
     index: () => props.index,
-    onIndexChange: (index) => props.onIndexChange?.(index),
-    onClose: () => props.onClose(),
+    onIndexChange: (index) => onIndexChange()?.(index),
+    onClose: () => onClose()(),
     onSlideReset: () => resetSave.current?.(),
   });
 
@@ -107,7 +110,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
   const slideFiles = createMemo(
     mapArray(mountedFiles, (target) => ({
       target,
-      image: createImageFile({ file: () => target, readFile: () => props.readFile ?? null }),
+      image: createImageFile({ file: () => target, readFile }),
     })),
   );
   const imageFileOf = (item: LightboxImage | null) =>
@@ -119,7 +122,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
     new Set(),
   );
   createEffect(() => {
-    if (!ctrl.holdsPage() && untrack(lightboxFallbackSrcs).size > 0) {
+    if (!ctrl.activeItem() && untrack(lightboxFallbackSrcs).size > 0) {
       setLightboxFallbackSrcs(new Set<string>());
     }
   });

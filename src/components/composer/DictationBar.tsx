@@ -35,6 +35,9 @@ const DICTATION_EXIT_MS = 220;
 
 export function DictationBar(props: DictationBarProps) {
   let finishEl: HTMLButtonElement | undefined;
+  const onDiscard = createMemo(() => props.onDiscard);
+  const onFinish = createMemo(() => props.onFinish);
+  const barRef = createMemo(() => props.barRef);
   const presence = createPresenceValue(
     () => props.view,
     DICTATION_EXIT_MS,
@@ -70,8 +73,8 @@ export function DictationBar(props: DictationBarProps) {
       {(view) => (
         <div
           ref={(el) => {
-            props.barRef?.(el);
-            onCleanup(() => props.barRef?.(undefined));
+            barRef()?.(el);
+            onCleanup(() => barRef()?.(undefined));
           }}
           class={styles.row}
           data-state={entered() ? "open" : "closed"}
@@ -91,7 +94,7 @@ export function DictationBar(props: DictationBarProps) {
             }}
             onClick={(e) => {
               if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
-              props.onDiscard();
+              onDiscard()();
             }}
             aria-label={t("composer.dictation.discardLabel")}
             data-tooltip={t("composer.dictation.discard")}
@@ -129,7 +132,7 @@ export function DictationBar(props: DictationBarProps) {
             onKeyDown={(e) => {
               blockRepeatedEnter(e);
             }}
-            onClick={(e) => props.onFinish(isKeyboardActivation(e))}
+            onClick={(e) => onFinish()(isKeyboardActivation(e))}
             aria-label={t("composer.dictation.finish")}
             data-tooltip={t("composer.dictation.finish")}
           >

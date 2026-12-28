@@ -12,6 +12,7 @@ import {
   VOICE_LIVE_SAMPLE_RATE,
 } from "./voiceLiveProtocol";
 
+const RESPONSE_TIMEOUT_MS = 30_000;
 export const LIVE_CHUNK_SAMPLES = VOICE_LIVE_SAMPLE_RATE / 10;
 export const liveUnreachableMessage = (): string => t("composer.voice.liveUnreachable");
 export const liveLostMessage = (): string => t("composer.voice.liveLost");
@@ -44,8 +45,11 @@ function openLiveStream(
   let finishing: { resolve: (text: string) => void; reject: (err: Error) => void } | null = null;
   let live = false;
   let done = false;
+  let responseTimer: ReturnType<typeof setTimeout> | undefined;
 
   const settle = () => {
+    clearTimeout(responseTimer);
+    close();
     done = true;
     opened = null;
     finishing = null;
@@ -74,13 +78,19 @@ function openLiveStream(
     const message = parseVoiceLiveServerMessage(event.data);
     if (!message) return;
     if (message.type === "ready") {
+      if (!opened) return;
+      clearTimeout(responseTimer);
       live = true;
       const pending = opened;
       opened = null;
-      pending?.resolve();
+      pending.resolve();
     } else if (message.type === "partial") {
-      events.onPartial(message.text);
+      if (live) events.onPartial(message.text);
     } else if (message.type === "final") {
+      if (!live) {
+        fail(liveUnreachableMessage);
+        return;
+      }
       const pending = finishing;
       settle();
       if (pending) pending.resolve(message.text);
@@ -93,39 +103,19 @@ function openLiveStream(
   const onClose = () => fail(live ? liveLostMessage : liveUnreachableMessage);
 
   const abandon = () => {
-    const pendingOpen = opened;
-    const pendingFinish = finishing;
-    settle();
-    pendingOpen?.reject(
-      new DictationFailure(liveCanceledMessage(), undefined, {
-        resolveMessage: liveCanceledMessage,
-      }),
-    );
-    pendingFinish?.reject(
-      new DictationFailure(liveCanceledMessage(), undefined, {
-        resolveMessage: liveCanceledMessage,
-      }),
-    );
+    if (opened || finishing) fail(liveCanceledMessage);
+    else settle();
   };
 
-  const detach = () => {
+  const close = () => {
     if (!socket) return;
     socket.removeEventListener("message", onMessage);
     socket.removeEventListener("close", onClose);
     socket.removeEventListener("error", onClose);
-  };
-
-  const close = () => {
-    detach();
-    const current = socket;
-    socket = null;
-    if (
-      current &&
-      current.readyState !== WebSocket.CLOSING &&
-      current.readyState !== WebSocket.CLOSED
-    ) {
-      current.close();
+    if (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN) {
+      socket.close();
     }
+    socket = null;
   };
 
   const sendText = (text: string) => {
@@ -143,6 +133,7 @@ function openLiveStream(
           fail(liveUnreachableMessage);
           return;
         }
+        responseTimer = setTimeout(onClose, RESPONSE_TIMEOUT_MS);
         socket.binaryType = "arraybuffer";
         socket.addEventListener("message", onMessage);
         socket.addEventListener("close", onClose);
@@ -163,16 +154,13 @@ function openLiveStream(
           return;
         }
         finishing = { resolve, reject };
+        responseTimer = setTimeout(onClose, RESPONSE_TIMEOUT_MS);
         sendText(JSON.stringify({ type: "finish" }));
       }),
     cancel: () => {
       if (!done) sendText(JSON.stringify({ type: "cancel" }));
       abandon();
-      close();
     },
-    release: () => {
-      abandon();
-      close();
-    },
+    release: abandon,
   };
 }

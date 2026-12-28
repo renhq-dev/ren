@@ -1,6 +1,8 @@
+import { createRoot } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../i18n/runtime";
 import {
+  bindDictationGuards,
   createDictation,
   createDictationAnchor,
   createWaveform,
@@ -123,7 +125,8 @@ describe("openMicrophone", () => {
     let processor!: TapProcessor;
     const track = { stop: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() };
     const close = vi.fn(async () => {});
-    const node = { connect: () => {}, disconnect: () => {} };
+    const portClose = vi.fn();
+    const node = { connect: () => {}, disconnect: vi.fn() };
     vi.stubGlobal("navigator", {
       mediaDevices: { getUserMedia: async () => ({ getTracks: () => [track] }) },
     });
@@ -151,6 +154,7 @@ describe("openMicrophone", () => {
         connect = node.connect;
         disconnect = node.disconnect;
         port = {
+          close: portClose,
           postMessage: (data: unknown) => {
             if (answersFlush) queueMicrotask(() => processor.port.onmessage!({ data }));
           },
@@ -174,12 +178,82 @@ describe("openMicrophone", () => {
       batches,
       track,
       close,
+      portClose,
+      disconnect: node.disconnect,
       render: (frames: number) => {
         for (let i = 0; i < frames; i += 128)
           processor.process([[new Float32Array(128).fill((i + 128) / 4096)]]);
       },
     };
   }
+
+  it("closes the audio context on denial and drops a stream granted after cancellation", async () => {
+    const permission = deferred<MediaStream>();
+    const close = vi.fn(async () => {});
+    const getUserMedia = vi.fn(() => permission.promise).mockRejectedValueOnce(new Error("denied"));
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        resume = async () => {};
+        close = close;
+      },
+    );
+    const handlers = { onSamples: vi.fn(), onEnded: vi.fn() };
+    await expect(openMicrophone(handlers).ready).rejects.toBeInstanceOf(MicrophoneError);
+    expect(close).toHaveBeenCalledOnce();
+    const capture = openMicrophone(handlers);
+    await capture.stop();
+    const stop = vi.fn();
+    permission.resolve({ getTracks: () => [{ stop }] } as unknown as MediaStream);
+    await capture.ready;
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it("does not create a tap when cancelled while loading its module", async () => {
+    const module = deferred<void>();
+    const track = Object.assign(new EventTarget(), { stop: vi.fn() });
+    const addModule = vi.fn(() => module.promise);
+    const worklet = vi.fn();
+    vi.stubGlobal("AudioWorkletNode", worklet);
+    vi.stubGlobal("navigator", {
+      mediaDevices: { getUserMedia: async () => ({ getTracks: () => [track] }) },
+    });
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        audioWorklet = { addModule };
+        resume = async () => {};
+        close = async () => {};
+      },
+    );
+    const capture = openMicrophone({ onSamples: vi.fn(), onEnded: () => void capture.stop() });
+    await Promise.resolve();
+    expect(addModule).toHaveBeenCalledOnce();
+    track.dispatchEvent(new Event("ended"));
+    expect(track.stop).toHaveBeenCalledOnce();
+    module.resolve();
+    await capture.ready;
+    expect(worklet).not.toHaveBeenCalled();
+  });
+
+  it("cancels an outstanding flush and releases both nodes and the port once", async () => {
+    const t = await openFake({ answersFlush: false });
+    vi.useFakeTimers();
+    try {
+      const flushing = t.microphone.stop({ flush: true });
+      await t.microphone.stop();
+      expect(vi.getTimerCount()).toBe(0);
+      await flushing;
+      expect(t.track.stop).toHaveBeenCalledOnce();
+      expect(t.portClose).toHaveBeenCalledOnce();
+      expect(t.disconnect).toHaveBeenCalledTimes(2);
+      expect(t.close).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("flushes tail on stop({flush:true}), drops on discard, and closes when worklet ignores flush", async () => {
     const flushed = await openFake();
@@ -352,6 +426,48 @@ describe("createDictation", () => {
       sentSeqs,
     };
   }
+
+  it("discards pending and active sessions on hide and disposal, then removes the guard", async () => {
+    const doc = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    vi.stubGlobal("document", doc);
+    const t = setup();
+    const dispose = createRoot((dispose) => {
+      bindDictationGuards(t.dictation, {
+        sessionKey: () => "a",
+        held: () => false,
+        locked: () => false,
+        offline: () => false,
+        offlineHostMessage: "offline",
+      });
+      return dispose;
+    });
+    try {
+      const starting = t.dictation.start(t.anchor);
+      const change = (state: string) => {
+        doc.visibilityState = state;
+        doc.dispatchEvent(new Event("visibilitychange"));
+      };
+      change("hidden");
+      t.microphone.resolve();
+      await starting;
+      expect(t.client.startDictationStream).not.toHaveBeenCalled();
+      change("visible");
+      await t.record();
+      change("hidden");
+      expect(t.dictation.phase()).toBe("idle");
+      change("visible");
+      await t.record();
+      dispose();
+      expect(t.stopMicrophone).toHaveBeenCalledTimes(3);
+      expect(t.unsubscribe).toHaveBeenCalledTimes(3);
+      await t.record();
+      change("hidden");
+      expect(t.dictation.phase()).toBe("recording");
+      t.dictation.cancel();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("streams chunks, handles partials, buffers pre-accept audio, delivers transcript, and guards post-end pointer clicks", async () => {
     const t = setup();

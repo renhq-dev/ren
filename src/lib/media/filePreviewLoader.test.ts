@@ -1,10 +1,48 @@
 import { createRoot, createSignal } from "solid-js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { asHostId } from "../daemon/hostRef";
+import { cachePreview, forgetPreview, previewCacheKey, readCachedPreview } from "./filePreview";
 import {
   createFilePreviewLoader,
   resolveWrapAnchorScrollTop,
   selectVisibleLineAnchor,
 } from "./filePreviewLoader";
+
+it("drops a stale text preview when a remote file becomes binary without evicting its local namesake", async () => {
+  const path = "/shared/data";
+  const hostId = asHostId("peer");
+  const remote = previewCacheKey(path, hostId);
+  cachePreview(path, { text: "local", size: 5 });
+  cachePreview(remote, { text: "remote", size: 6 });
+  const { loader, dispose } = createRoot((dispose) => ({
+    dispose,
+    loader: createFilePreviewLoader({
+      target: () => ({ path, line: null, endLine: null, origin: { kind: "remote", hostId } }),
+      mode: () => undefined,
+      readFile: () => async () => ({
+        path,
+        kind: "binary",
+        mime: "application/octet-stream",
+        bytes: new Uint8Array(4),
+        size: 4,
+        modifiedAt: "",
+      }),
+      listDirectory: () => null,
+      connected: () => true,
+      onListing: () => {},
+    }),
+  }));
+  try {
+    expect(loader.ready()).toMatchObject({ kind: "text", text: "remote" });
+    await vi.waitFor(() => expect(loader.ready()?.kind).toBe("binary"));
+    expect(readCachedPreview(remote)).toBeUndefined();
+    expect(readCachedPreview(path)?.text).toBe("local");
+  } finally {
+    dispose();
+    forgetPreview(path);
+    forgetPreview(remote);
+  }
+});
 
 it("bounds directory listings and restores recent scroll positions when offline", async () => {
   const [path, setPath] = createSignal("/0");

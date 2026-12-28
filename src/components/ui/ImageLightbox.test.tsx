@@ -12,6 +12,7 @@ import {
 } from "../../lib/media/remoteMedia";
 import { ImageLightbox } from "./ImageLightbox";
 import ImageLightboxView from "./ImageLightboxView";
+import { FakeAnimatable } from "../../test/waapi";
 import { must } from "../../test/assert";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 
@@ -256,6 +257,39 @@ describe("ImageLightbox loading", () => {
       else Reflect.deleteProperty(HTMLImageElement.prototype, "naturalHeight");
     }
   });
+
+  it.each(["error", "gesturestart"])(
+    "finishes closing despite a late %s on a fallback image",
+    (event) => {
+      stubMatchMedia();
+      const motion = new FakeAnimatable();
+      const animate = motion.animate.bind(motion);
+      Object.defineProperty(HTMLElement.prototype, "animate", {
+        configurable: true,
+        value: animate,
+      });
+      try {
+        const [image, setImage] = createSignal<LightboxImage | null>(null);
+        dispose = render(
+          () => <ImageLightboxView image={image()} onClose={() => setImage(null)} />,
+          document.body,
+        );
+        const src = "/local-image?path=/tmp/late.png";
+        setImage({ src });
+        const slide = document.querySelector<HTMLImageElement>("img[data-active-slide]")!;
+        slide.dispatchEvent(new Event("error"));
+        expect(slide.getAttribute("src")).toBe(src);
+        setImage(null);
+        expect(document.querySelector('[data-closing="true"]')).not.toBeNull();
+        expect(slide.getAttribute("src")).toBe(src);
+        slide.dispatchEvent(new Event(event, { bubbles: true, cancelable: true }));
+        for (const animation of motion.running) animation.finish();
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+      } finally {
+        Reflect.deleteProperty(HTMLElement.prototype, "animate");
+      }
+    },
+  );
 
   it("falls back to the original /local-image URL if view=lightbox fails and saves the displayed URL", async () => {
     const fetchMock = vi.fn(
@@ -579,6 +613,11 @@ describe("ImageLightbox gestures", () => {
     pinch("gesturestart", 1);
     pinch("gesturechange", 0.5);
     expect(parseTransform(img.style.transform).scale).toBe(1);
+    window.dispatchEvent(new Event("blur"));
+    pinch("gesturechange", 2);
+    expect(parseTransform(img.style.transform).scale).toBe(1);
+    img.dispatchEvent(new WheelEvent("wheel", { bubbles: true, ctrlKey: true, deltaY: -50 }));
+    expect(parseTransform(img.style.transform).scale).toBeGreaterThan(1);
   });
 
   it("pans with arrow keys when zoomed, resets with 0, and exposes prev/next gallery controls", () => {
@@ -790,6 +829,9 @@ describe("ImageLightbox unified video and mixed galleries", () => {
       expect(video.getAttribute("src")).toBe("/local-video?path=%2FUsers%2Fme%2Fclip.mp4");
       expect(video.controls).toBe(true);
       const pauseSpy = vi.spyOn(video, "pause").mockImplementation(() => {});
+      const play = vi
+        .spyOn(video, "play")
+        .mockRejectedValue(new DOMException("Paused", "AbortError"));
 
       const saveVideoBtn = dialog().querySelector<HTMLButtonElement>(
         'button[aria-label="Save video"]',
@@ -818,6 +860,10 @@ describe("ImageLightbox unified video and mixed galleries", () => {
       );
       expect(currentIndex).toBe(1);
 
+      dialog().dispatchEvent(
+        new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }),
+      );
+      expect(play).toHaveBeenCalledOnce();
       dialog().dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }),
       );
@@ -878,10 +924,19 @@ describe("ImageLightbox unified video and mixed galleries", () => {
       const stage = dialog.querySelector<HTMLElement>("[data-lightbox-track]")!.parentElement!;
       stubViewportSize(stage, img, 400, 600);
 
-      stage.dispatchEvent(
-        pointerEvent("pointerdown", { pointerId: 1, clientX: 200, clientY: 300 }),
-      );
-      stage.dispatchEvent(pointerEvent("pointerup", { pointerId: 1, clientX: 200, clientY: 300 }));
+      const tap = () => {
+        stage.dispatchEvent(
+          pointerEvent("pointerdown", { pointerId: 1, clientX: 200, clientY: 300 }),
+        );
+        stage.dispatchEvent(
+          pointerEvent("pointerup", { pointerId: 1, clientX: 200, clientY: 300 }),
+        );
+      };
+      tap();
+      window.dispatchEvent(new Event("blur"));
+      await vi.advanceTimersByTimeAsync(350);
+      expect(dialog.getAttribute("data-chrome")).toBeNull();
+      tap();
       await vi.advanceTimersByTimeAsync(350);
       expect(dialog.getAttribute("data-chrome")).toBe("hidden");
 

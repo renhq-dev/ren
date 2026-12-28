@@ -255,6 +255,8 @@ export function createLightboxGestures(
   };
 
   const cancelActivePointers = () => {
+    webkitPinch.active = false;
+    clearTapTimer();
     if (pointers.size === 0 && activeGesture.kind === "idle") return;
     const ended = activeGesture;
     pointers.clear();
@@ -688,7 +690,13 @@ export function createLightboxGestures(
 
   const onWebkitGestureStart = (e: Event) => {
     e.preventDefault();
-    if (pointers.size > 0 || transitions.revealPending() || runtime.activeIsVideo()) return;
+    if (
+      untrack(runtime.closing) ||
+      pointers.size > 0 ||
+      transitions.revealPending() ||
+      runtime.activeIsVideo()
+    )
+      return;
     webkitPinch = { active: true, scale: 1 };
     motion.stopMotion();
     transitions.restoreBackdrop();

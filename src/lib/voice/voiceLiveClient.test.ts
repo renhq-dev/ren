@@ -117,6 +117,89 @@ function setup({ host = true } = {}) {
 }
 
 describe("voiceLiveClient & Gemini Live dictation", () => {
+  it("closes a silent take immediately while connecting and ignores a late ready", async () => {
+    const t = setup();
+    const opening = t.dictation.start(t.anchor);
+    await Promise.resolve();
+    const socket = must(t.sockets[0]);
+    expect(socket.readyState).toBe(WebSocket.CONNECTING);
+    await t.dictation.finish();
+    socket.serve({ type: "ready" });
+    await opening;
+    expect(socket.readyState).toBe(WebSocket.CLOSED);
+    expect(t.dictation.phase()).toBe("idle");
+    expect(t.onTranscript).toHaveBeenCalledExactlyOnceWith("", t.anchor);
+    expect(t.onError).not.toHaveBeenCalled();
+  });
+
+  it("flushes a short take finished before ready and releases the pending final on a drop", async () => {
+    const t = setup();
+    await t.begin();
+    const socket = must(t.sockets[0]);
+    t.speak(0.05);
+    const finishing = t.dictation.finish();
+    await flush();
+    expect(socket.texts()).toEqual([]);
+    socket.serve({ type: "ready" });
+    await flush();
+    expect(socket.audio().map((chunk) => chunk.length)).toEqual([800]);
+    expect(socket.texts()).toEqual([{ type: "finish" }]);
+    socket.drop();
+    await finishing;
+    expect(t.dictation.phase()).toBe("idle");
+    expect(t.onError).toHaveBeenCalledExactlyOnceWith(liveLostMessage());
+    expect(t.onTranscript).not.toHaveBeenCalled();
+  });
+
+  it("rejects a final before ready without delivering unsolicited text", async () => {
+    const t = setup();
+    const opening = t.dictation.start(t.anchor);
+    await Promise.resolve();
+    const socket = must(t.sockets[0]);
+    socket.open();
+    socket.serve({ type: "partial", text: "early" });
+    expect(t.dictation.partial()).toBe("");
+    socket.serve({ type: "final", text: "unexpected" });
+    await opening;
+    expect(t.onTranscript).not.toHaveBeenCalled();
+    expect(t.onError).toHaveBeenCalledExactlyOnceWith(liveUnreachableMessage());
+    expect(socket.readyState).toBe(WebSocket.CLOSED);
+  });
+
+  it.each(["open", "finish"])(
+    "releases a stalled %s even after malformed messages",
+    async (phase) => {
+      vi.useFakeTimers();
+      try {
+        const t = setup();
+        const opening = t.dictation.start(t.anchor);
+        await Promise.resolve();
+        const socket = must(t.sockets[0]);
+        socket.open();
+        t.speak(0.2);
+        if (phase === "finish") {
+          socket.serve({ type: "ready" });
+          await opening;
+        }
+        expect(vi.getTimerCount()).toBe(phase === "open" ? 1 : 0);
+        const finishing = t.dictation.finish();
+        await vi.advanceTimersByTimeAsync(0);
+        socket.serve({ type: "final", text: null });
+        socket.dispatchEvent(new MessageEvent("message", { data: "{" }));
+        await vi.advanceTimersByTimeAsync(30_000);
+        await Promise.all([opening, finishing]);
+        expect(t.onError).toHaveBeenCalledExactlyOnceWith(
+          phase === "open" ? liveUnreachableMessage() : liveLostMessage(),
+        );
+        expect(t.dictation.phase()).toBe("idle");
+        expect(socket.readyState).toBe(WebSocket.CLOSED);
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("buffers audio until ready, streams 100ms chunks + partials, commits final, and cancels cleanly", async () => {
     const t = setup();
     await t.begin();

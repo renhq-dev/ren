@@ -25,6 +25,7 @@ describe("mediaCache", () => {
     expect(getCachedImageDims("/local-image?path=/tmp/a.png")).toEqual({ w: 1200, h: 800 });
 
     setCachedImageDims("/local-image?path=/tmp/bad.png", 0, 800);
+    setCachedImageDims("/local-image?path=/tmp/bad.png", 0.1, 800);
     expect(getCachedImageDims("/local-image?path=/tmp/bad.png")).toBeNull();
 
     setCachedImageDims("data:image/png;base64,AAAA", 640, 480);
@@ -40,6 +41,8 @@ describe("mediaCache", () => {
         "ren.imageDims.v1",
         JSON.stringify([
           ["data:image/png;base64,STALE", { w: 100, h: 100 }],
+          ["broken", { w: 0, h: 10 }],
+          ["malformed", { w: "wide", h: 10 }],
           ["/local-image?path=/tmp/kept.png", { w: 300, h: 200 }],
         ]),
       ],

@@ -12,7 +12,8 @@ export interface AudioCapture {
 }
 
 interface Tap {
-  node: AudioNode;
+  node: AudioWorkletNode;
+  close: () => void;
   flush: () => Promise<void>;
 }
 
@@ -107,11 +108,7 @@ function stopTracks(stream: MediaStream): void {
   for (const track of stream.getTracks()) track.stop();
 }
 
-async function createWorkletTap(
-  context: AudioContext,
-  onBatch: (samples: Float32Array) => void,
-): Promise<Tap> {
-  await context.audioWorklet.addModule(tapWorkletUrl);
+function createWorkletTap(context: AudioContext, onBatch: (samples: Float32Array) => void): Tap {
   const node = new AudioWorkletNode(context, TAP_NAME, {
     channelCount: 1,
     channelCountMode: "explicit",
@@ -123,9 +120,19 @@ async function createWorkletTap(
   };
   return {
     node,
+    close: () => {
+      onFlushed();
+      node.port.onmessage = null;
+      node.port.close();
+      node.disconnect();
+    },
     flush: () =>
       new Promise((resolve) => {
-        onFlushed = resolve;
+        const timer = setTimeout(resolve, FLUSH_TIMEOUT_MS);
+        onFlushed = () => {
+          clearTimeout(timer);
+          resolve();
+        };
         node.port.postMessage({ type: "flush" });
       }),
   };
@@ -157,53 +164,42 @@ export function openMicrophone(handlers: AudioCaptureHandlers): AudioCapture {
       return;
     }
     stream = input;
-    const onBatch = (samples: Float32Array) => {
-      if (!closed) handlers.onSamples(samples, ctx.sampleRate);
-    };
-    const opened = await createWorkletTap(ctx, onBatch);
-    if (isStopped()) return;
-    tap = opened;
-    source = ctx.createMediaStreamSource(input);
-    source.connect(opened.node);
-    opened.node.connect(ctx.destination);
     for (const track of input.getTracks()) track.addEventListener("ended", handlers.onEnded);
+    await ctx.audioWorklet.addModule(tapWorkletUrl);
+    if (isStopped()) return;
+    tap = createWorkletTap(ctx, (samples) => handlers.onSamples(samples, ctx.sampleRate));
+    source = ctx.createMediaStreamSource(input);
+    source.connect(tap.node);
+    tap.node.connect(ctx.destination);
     await ctx.resume();
-  };
-
-  const detachTrackListeners = () => {
-    if (!stream) return;
-    for (const track of stream.getTracks()) track.removeEventListener("ended", handlers.onEnded);
   };
 
   const close = () => {
     if (closed) return;
     closed = true;
-    detachTrackListeners();
     source?.disconnect();
-    tap?.node.disconnect();
+    tap?.close();
     context?.close().catch(() => {});
+  };
+
+  const stop: AudioCapture["stop"] = async ({ flush = false } = {}) => {
+    if (!stopped && stream) {
+      for (const track of stream.getTracks()) track.removeEventListener("ended", handlers.onEnded);
+      stopTracks(stream);
+    }
+    stopped = true;
+    try {
+      if (flush && tap && !closed) await tap.flush();
+    } finally {
+      close();
+    }
   };
 
   return {
     ready: open().catch((err) => {
+      void stop();
       throw new MicrophoneError(err);
     }),
-    stop: async ({ flush = false } = {}) => {
-      stopped = true;
-      detachTrackListeners();
-      if (stream) stopTracks(stream);
-      if (flush && tap && !closed) {
-        let flushTimer: ReturnType<typeof setTimeout> | undefined;
-        const timeout = new Promise<void>((resolve) => {
-          flushTimer = setTimeout(resolve, FLUSH_TIMEOUT_MS);
-        });
-        try {
-          await Promise.race([tap.flush(), timeout]);
-        } finally {
-          clearTimeout(flushTimer);
-        }
-      }
-      close();
-    },
+    stop,
   };
 }

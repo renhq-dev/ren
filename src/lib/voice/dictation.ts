@@ -21,6 +21,7 @@ import { findSkillTokens, type SkillEntry } from "../composer/skills";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
 import type { EdgeErrorParams, VoiceLiveErrorReason } from "../platform/edgeContract";
+import { onVisibilityChange } from "../platform/wake";
 import type { GeminiFailureCode } from "./voiceConfig";
 
 export const DICTATION_FORMAT = `audio/pcm;rate=${DICTATION_SAMPLE_RATE};bits=16`;
@@ -360,9 +361,9 @@ export function createDictation(options: DictationOptions) {
     return errorText(err);
   };
 
-  const failureResolver = (failed: DictationSession, err: unknown): (() => string) =>
-    failed.fellBack !== null
-      ? () => `${resolveErrorText(failed.fellBack)} ${resolveErrorText(err)}`
+  const failureResolver = ({ fellBack }: DictationSession, err: unknown): (() => string) =>
+    fellBack !== null
+      ? () => `${resolveErrorText(fellBack)} ${resolveErrorText(err)}`
       : () => resolveErrorText(err);
 
   const failIfCurrent = (failed: DictationSession, err: unknown) => {
@@ -522,16 +523,16 @@ export function createDictation(options: DictationOptions) {
     const tail = current.downsample?.(new Float32Array(0), true) ?? new Int16Array(0);
     current.take?.push(tail);
     current.queued = concatPcm16(current.queued, tail);
+    if (current.sent === 0 && current.queued.length === 0) {
+      cancel();
+      options.onTranscript("", current.anchor);
+      return;
+    }
     for (;;) {
       try {
         await current.started;
         if (session !== current) return;
         sendQueued(current, true);
-        if (current.sent === 0) {
-          cancel();
-          options.onTranscript("", current.anchor);
-          return;
-        }
         deliver(current, await current.stream.finish());
         return;
       } catch (err) {
@@ -603,5 +604,13 @@ export function bindDictationGuards(
       }
     }),
   );
+  createEffect(() => {
+    if (!dictation.engine()) return;
+    onCleanup(
+      onVisibilityChange((hidden) => {
+        if (hidden) dictation.cancel();
+      }),
+    );
+  });
   onCleanup(() => dictation.cancel());
 }

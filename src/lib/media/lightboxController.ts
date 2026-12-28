@@ -332,7 +332,7 @@ export function createLightboxController(input: LightboxControllerInput) {
       if (videoSlide) {
         const video = stage.activeVideoEl();
         if (video) {
-          if (video.paused && typeof video.play === "function") void video.play();
+          if (video.paused) void video.play().catch(() => {});
           else video.pause();
         }
         return;
