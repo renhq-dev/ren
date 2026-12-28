@@ -1750,10 +1750,10 @@ export interface PlainMessageArgs {
   "switcher.history.action.restore": never;
   "switcher.history.action.resume": never;
   "switcher.history.actionInProgress": { readonly action: string };
-  "switcher.history.archivedOnHost": { readonly host: string };
   "switcher.history.archivedResultsAria": never;
   "switcher.history.archivedThreads": never;
   "switcher.history.archivedWorktrees": never;
+  "switcher.history.archiveHostError": { readonly error: string; readonly host: string };
   "switcher.history.descriptionSeparator": never;
   "switcher.history.emptyArchivedDetail": never;
   "switcher.history.emptyArchivedTitle": never;

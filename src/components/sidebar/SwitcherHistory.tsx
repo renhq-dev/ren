@@ -13,10 +13,12 @@ import {
   type Accessor,
   type JSX,
 } from "solid-js";
+import { optionalContentHostAttr, hostIdFromKey, type HostId } from "../../lib/daemon/hostRef";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { bindObserver, bindSelectionSnap } from "../../lib/interaction/reactive";
 import {
+  createArchivedList,
   createHeldRows,
   createHistoryList,
   describeHistoryError,
@@ -26,8 +28,7 @@ import {
   loadRecentSessions,
   pruneRestoredWorktree,
   pruneResumedThread,
-  type ArchivedThread,
-  type ArchivedWorktree,
+  type ArchiveHost,
   type RecentSession,
 } from "../../lib/threads/archiveHistory";
 import { Keyed } from "../../lib/keyed";
@@ -51,6 +52,7 @@ import { AccountTag } from "../ui/AccountTag";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { HarnessIcon } from "../ui/HarnessIcon";
+import { HostTag } from "../ui/HostTag";
 import { LocationKindIcon } from "../ui/LocationKindIcon";
 import { ModelIcon } from "../ui/ModelIcon";
 import { SectionHeader } from "../ui/SectionHeader";
@@ -71,6 +73,8 @@ interface HistoryOption {
   key: string;
   title: string;
   harnessId?: string | null;
+  hostLabel?: string | null;
+  hostId?: HostId | null;
   icon: () => JSX.Element;
   details: (string | null)[];
   displayDetails?: () => (string | null)[];
@@ -109,20 +113,16 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     if (!client) throw new Error(i18n().t("errors.common.notConnected"));
     return client;
   };
-  const cacheFor = <T, C>(list: string) => {
-    return client ? historyPageCache<T, C>(client, list) : undefined;
-  };
-  const threads = createHistoryList<ArchivedThread, string>(
-    async (search, cursor) => loadArchivedThreads(requireClient(), search, cursor),
-    cacheFor("threads"),
-  );
-  const worktrees = createHistoryList<ArchivedWorktree, number>(
-    async (search, cursor) => loadArchivedWorktrees(requireClient(), search, cursor),
-    cacheFor("worktrees"),
-  );
+  const hosts = untrack(() => {
+    const connected: ArchiveHost[] = [...(props.peers ?? [])];
+    if (client) connected.unshift({ client, hostId: null, label: props.hostLabel ?? null });
+    return connected;
+  });
+  const threads = createArchivedList(hosts, "threads", loadArchivedThreads);
+  const worktrees = createArchivedList(hosts, "worktrees", loadArchivedWorktrees);
   const sessions = createHistoryList<RecentSession, never>(
     async (search) => loadRecentSessions(requireClient(), search),
-    cacheFor("sessions"),
+    client ? historyPageCache(client, "sessions") : undefined,
   );
 
   const listsFor = (current: HistoryTab) =>
@@ -131,7 +131,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
   const isSearching = () => lists().some((list) => list.loading() === "list");
   const runSearch = () => {
     window.clearTimeout(searchTimer);
-    for (const list of lists()) list.search(query());
+    for (const list of lists()) void list.search(query());
   };
 
   const apply = (next: HistoryView) => {
@@ -178,12 +178,12 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     tab() === "archived"
       ? visibleThreads().length === 0 && visibleWorktrees().length === 0
       : visibleSessions().length === 0;
-  const blockingError = () =>
-    isEmpty()
-      ? (lists()
-          .map((list) => list.error())
-          .find(Boolean) ?? null)
-      : null;
+  const blockingError = () => {
+    if (!isEmpty()) return null;
+    if (tab() === "sessions") return sessions.error();
+    if (!threads.allFailed() || !worktrees.allFailed()) return null;
+    return threads.error() ?? worktrees.error();
+  };
 
   createEffect(() => props.onBusy(isSearching() && !isEmpty(), searchSlow()));
   createEffect(() => props.onActionPending(pendingKey() !== null));
@@ -222,9 +222,11 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     }
   };
 
-  const threadOption = (thread: ArchivedThread): HistoryOption => ({
+  const threadOption = (thread: ReturnType<typeof visibleThreads>[number]): HistoryOption => ({
     key: `thread:${thread.id}`,
     title: thread.title,
+    hostLabel: thread.hostLabel,
+    hostId: hostIdFromKey(thread.id),
     harnessId: thread.harness,
     icon: () => (
       <ModelIcon
@@ -241,14 +243,18 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     run: () => {
       const onResume = props.onResume;
       void run(`thread:${thread.id}`, () => onResume(thread), {
-        onSuccess: () => pruneResumedThread(client, thread),
+        onSuccess: () => pruneResumedThread(threads.clientFor(thread.id), thread),
       });
     },
   });
 
-  const worktreeOption = (worktree: ArchivedWorktree): HistoryOption => ({
+  const worktreeOption = (
+    worktree: ReturnType<typeof visibleWorktrees>[number],
+  ): HistoryOption => ({
     key: `worktree:${worktree.id}`,
     title: worktree.title,
+    hostLabel: worktree.hostLabel,
+    hostId: hostIdFromKey(worktree.id),
     icon: () => (
       <LocationKindIcon
         kind={worktree.isGit ? "worktree" : "directory"}
@@ -264,7 +270,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     run: () => {
       const onRestore = props.onRestore;
       void run(`worktree:${worktree.id}`, () => onRestore(worktree), {
-        onSuccess: () => pruneRestoredWorktree(client, worktree),
+        onSuccess: () => pruneRestoredWorktree(worktrees.clientFor(worktree.id), worktree),
         openWithout: () => props.onOpenWorktree(worktree),
       });
     },
@@ -319,7 +325,9 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     (pendingKey() !== null && pendingKey() !== option.key);
 
   const hasFooter = (list: typeof threads | typeof worktrees) =>
-    isEmpty() ? list.canLoadMore() && !isSearching() : list.canLoadMore() || list.error() !== null;
+    !blockingError() &&
+    (!isEmpty() || !isSearching()) &&
+    (list.canLoadMore() || list.error() !== null);
 
   const nav: SwitcherHistoryNav = {
     activeOptionId: () => {
@@ -356,37 +364,37 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
   });
 
   const retryFailed = () => {
-    for (const list of lists()) if (list.error()) list.retry();
+    for (const list of lists()) if (list.error()) void list.retry();
   };
 
   const renderFooter = (
     list: typeof threads | typeof worktrees | typeof sessions,
     loadMoreLabel: () => string = () => t("switcher.history.loadMore"),
   ) => (
-    <Switch>
-      <Match when={list.error()}>
+    <>
+      <Show when={list.error()}>
         {(message) => (
           <ErrorBanner
             class={styles.listError}
             message={message()}
             action={t("switcher.actions.retry")}
-            onAction={() => list.retry()}
+            onAction={() => void list.retry()}
           />
         )}
-      </Match>
-      <Match when={list.canLoadMore()}>
+      </Show>
+      <Show when={list.canLoadMore()}>
         <Button
           size="md"
           class={styles.loadMore}
           aria-busy={list.loading() === "more"}
-          onClick={() => list.loadMore()}
+          onClick={() => void list.loadMore()}
         >
           <BusyLabel busy={list.loading() === "more"} label={t("switcher.history.loadingMore")}>
             {loadMoreLabel()}
           </BusyLabel>
         </Button>
-      </Match>
-    </Switch>
+      </Show>
+    </>
   );
 
   const renderOption = (option: Accessor<HistoryOption>) => {
@@ -409,6 +417,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
           action: actionLabel(),
           title: option().title,
           accountTag: accountTag(),
+          hostLabel: option().hostLabel,
           details: details(),
           unavailableReason: option().unavailableReason,
           error: error(),
@@ -428,6 +437,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
         aria-selected={active()}
         aria-disabled={isDisabled(option()) || undefined}
         aria-busy={pending() || undefined}
+        data-host-id={optionalContentHostAttr(option().hostId)}
         data-stale={option().isCurrent() || pending() ? undefined : ""}
         class={`${styles.row} ${styles.historyRow} ${active() ? styles.rowActive : ""}`}
         onMouseDown={(e) => e.preventDefault()}
@@ -454,6 +464,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
             <Show when={option().harnessId}>
               {(harnessId) => <AccountTag harnessId={harnessId()} />}
             </Show>
+            <HostTag label={option().hostLabel} />
           </span>
           <span class={styles.historyMeta}>
             <Keyed each={details()} by={(detail) => detail}>
@@ -506,12 +517,10 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
       <div class={styles.srOnly} role="alert">
         {failure()?.message ?? ""}
       </div>
-      <Show when={props.hostLabel}>
+      <Show when={tab() === "sessions" && props.hostLabel}>
         {(label) => (
           <div class={styles.historyNotice}>
-            {tab() === "archived"
-              ? t("switcher.history.archivedOnHost", { host: label() })
-              : t("switcher.history.sessionsOnHost", { host: label() })}
+            {t("switcher.history.sessionsOnHost", { host: label() })}
           </div>
         )}
       </Show>

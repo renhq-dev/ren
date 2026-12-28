@@ -43,7 +43,7 @@
   "switcher.history.action.restore": "복원",
   "switcher.history.action.resume": "재개",
   "switcher.history.actionInProgress": "{action} 진행 중",
-  "switcher.history.archivedOnHost": "{host}에 보관됨",
+  "switcher.history.archiveHostError": "{host}: {error}",
   "switcher.history.archivedResultsAria": "보관된 결과",
   "switcher.history.archivedThreads": "보관된 스레드",
   "switcher.history.archivedWorktrees": "보관된 워크트리",

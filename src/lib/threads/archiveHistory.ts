@@ -8,6 +8,7 @@ import type {
   HistoryRestoreClient,
   HistoryResumeClient,
 } from "../daemon/client";
+import { hostIdFromKey, toHostKey, type HostId } from "../daemon/hostRef";
 import { readParentThreadId, threadDisplayName } from "../daemon/threads";
 import { formatHarnessLabel } from "../harnesses/models";
 import { i18n } from "../i18n/runtime";
@@ -25,6 +26,12 @@ type HarnessSessionError = NonNullable<
 >[number];
 
 export type { HistoryClient, HistoryRestoreClient, HistoryResumeClient };
+
+export interface ArchiveHost {
+  hostId: HostId | null;
+  label: string | null;
+  client: HistoryClient;
+}
 
 interface HistoryItem {
   id: string;
@@ -210,22 +217,34 @@ export async function loadArchivedThreads(
   };
 }
 
+type WorktreeCursor = number | Pick<ArchivedWorktreeEntry, "archivedAt" | "workspaceId">;
+
 export async function loadArchivedWorktrees(
   client: Pick<HistoryClient, "listArchivedWorkspaces">,
   query: string,
-  cursor: number | null,
-): Promise<HistoryPage<ArchivedWorktree, number>> {
-  const limit = cursor ?? HISTORY_PAGE_SIZE;
-  const { workspaces: worktrees, hasMore } = await client.listArchivedWorkspaces({
+  cursor: WorktreeCursor | null,
+): Promise<HistoryPage<ArchivedWorktree, WorktreeCursor>> {
+  const before = typeof cursor === "object" ? cursor : null;
+  const limit = typeof cursor === "number" ? cursor : before ? MAX_PAGE_SIZE : HISTORY_PAGE_SIZE;
+  const { workspaces, hasMore } = await client.listArchivedWorkspaces({
     limit,
+    ...(before ? { before } : {}),
     ...(query ? { query } : {}),
   });
-  return {
-    items: worktrees.map(toArchivedWorktree),
-    next:
-      hasMore && limit < MAX_PAGE_SIZE ? Math.min(limit + HISTORY_PAGE_SIZE, MAX_PAGE_SIZE) : null,
-    replacesPrevious: true,
-  };
+  const last = workspaces.at(-1);
+  let next: WorktreeCursor | null = null;
+  if (hasMore && last) {
+    if (limit < MAX_PAGE_SIZE) next = Math.min(limit + HISTORY_PAGE_SIZE, MAX_PAGE_SIZE);
+    else if (
+      !before ||
+      last.archivedAt < before.archivedAt ||
+      (last.archivedAt === before.archivedAt &&
+        last.workspaceId.localeCompare(before.workspaceId) > 0)
+    ) {
+      next = { archivedAt: last.archivedAt, workspaceId: last.workspaceId };
+    }
+  }
+  return { items: workspaces.map(toArchivedWorktree), next, replacesPrevious: !before };
 }
 
 export async function loadRecentSessions(
@@ -363,6 +382,7 @@ export function pruneRestoredWorktree(
 export function createHistoryList<T extends HistoryItem, C>(
   load: (query: string, cursor: C | null) => Promise<HistoryPage<T, C>>,
   cache?: HistoryPageCache<T, C>,
+  reportRefreshErrors = false,
 ) {
   const seed = cache?.read();
   const [items, setItems] = createSignal<readonly T[]>(seed?.items ?? []);
@@ -383,13 +403,13 @@ export function createHistoryList<T extends HistoryItem, C>(
     }
     return ids.has(id);
   };
-  let retry = () => {};
+  let retry = () => Promise.resolve();
 
   const request = async (query: string, cursor: C | null, background = false) => {
     const id = ++requestId;
     const writeVersion = cursor === null && query === "" ? cache?.version() : undefined;
     requestedQuery = query;
-    retry = () => void request(query, cursor);
+    retry = () => request(query, cursor);
     batch(() => {
       if (!background) setLoading(cursor === null ? "list" : "more");
       setError(null);
@@ -408,7 +428,7 @@ export function createHistoryList<T extends HistoryItem, C>(
         setLoading(null);
       });
     } catch (err) {
-      if (id !== requestId || background) return;
+      if (id !== requestId || (background && !reportRefreshErrors)) return;
       batch(() => {
         setError(describeHistoryError(err));
         setLoading(null);
@@ -427,14 +447,15 @@ export function createHistoryList<T extends HistoryItem, C>(
       loading() !== "list" && loadedQuery() === query.trim() && (id === undefined || has(id)),
     search: (query: string) => {
       const trimmed = query.trim();
-      if (trimmed === requestedQuery) return;
+      if (trimmed === requestedQuery) return Promise.resolve();
       const revalidate = requestedQuery === null && loading() === null && loadedQuery() === trimmed;
-      void request(trimmed, null, revalidate);
+      return request(trimmed, null, revalidate);
     },
     loadMore: () => {
       const cursor = next();
       const query = loadedQuery();
-      if (cursor !== null && query !== null && loading() === null) void request(query, cursor);
+      if (cursor === null || query === null || loading() !== null) return Promise.resolve();
+      return request(query, cursor);
     },
     retry: () => retry(),
     invalidate: () => {
@@ -445,6 +466,94 @@ export function createHistoryList<T extends HistoryItem, C>(
         setError(null);
       });
     },
+  };
+}
+
+export function createArchivedList<T extends ArchivedThread | ArchivedWorktree, C>(
+  hosts: readonly ArchiveHost[],
+  section: "threads" | "worktrees",
+  load: (client: HistoryClient, query: string, cursor: C | null) => Promise<HistoryPage<T, C>>,
+) {
+  const sources = hosts.map(({ client, hostId, label }) => {
+    const hostName = label?.toLowerCase();
+    const searchFor = (query: string) =>
+      hostName
+        ? query
+            .split(/\s+/)
+            .filter((part) => !hostName.includes(part.toLowerCase()))
+            .join(" ")
+        : query;
+    const list = createHistoryList<T, C>(
+      async (query, cursor) => {
+        const page = await load(client, query, cursor);
+        const items = page.items.map((item) => ({
+          ...item,
+          id: toHostKey(hostId, item.id),
+          ...("locationId" in item && item.locationId
+            ? { locationId: toHostKey(hostId, item.locationId) }
+            : {}),
+        }));
+        return { ...page, items };
+      },
+      historyPageCache(client, section),
+      !!label,
+    );
+    return { hostId, label, client, list, searchFor };
+  });
+  const sourceFor = (id: string) => {
+    const hostId = hostIdFromKey(id);
+    return sources.find((source) => source.hostId === hostId);
+  };
+  const error = () => {
+    if (!sources.length) return i18n().t("errors.common.notConnected");
+    const errors = sources.flatMap(({ label, list }) => {
+      const message = list.error();
+      if (!message) return [];
+      return label
+        ? [i18n().t("switcher.history.archiveHostError", { host: label, error: message })]
+        : [message];
+    });
+    return errors.join(" ") || null;
+  };
+  const loading = () => {
+    const states = sources.map(({ list }) => list.loading());
+    return states.find((state) => state === "list") ?? states.find(Boolean) ?? null;
+  };
+  return {
+    loading,
+    error,
+    allFailed: () => sources.every(({ list }) => list.error() !== null),
+    clientFor: (id: string) => sourceFor(id)?.client,
+    visible: (query: string) => {
+      const rows = sources.flatMap(({ list, label, searchFor }) =>
+        list.visible(searchFor(query)).map((item) => ({
+          ...item,
+          hostLabel: label,
+          searchText: toSearchText(item.searchText, label),
+        })),
+      );
+      if (sources.length > 1)
+        rows.sort(
+          (a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp) || a.id.localeCompare(b.id),
+        );
+      return rows;
+    },
+    isCurrent: (query: string, id: string) => {
+      const source = sourceFor(id);
+      return !!source && source.list.isCurrent(source.searchFor(query), id);
+    },
+    canLoadMore: () => sources.some(({ list }) => list.canLoadMore()),
+    search: (query: string) =>
+      Promise.allSettled(sources.map(({ list, searchFor }) => list.search(searchFor(query)))),
+    loadMore: () =>
+      Promise.allSettled(
+        sources.filter(({ list }) => list.canLoadMore()).map(({ list }) => list.loadMore()),
+      ),
+    retry: () =>
+      Promise.allSettled(
+        sources.filter(({ list }) => list.error()).map(({ list }) => list.retry()),
+      ),
+    invalidate: () => sources.forEach(({ list }) => list.invalidate()),
   };
 }
 

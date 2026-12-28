@@ -43,7 +43,7 @@
   "switcher.history.action.restore": "復元",
   "switcher.history.action.resume": "再開",
   "switcher.history.actionInProgress": "{action}を実行中",
-  "switcher.history.archivedOnHost": "{host} にアーカイブ済み",
+  "switcher.history.archiveHostError": "{host}：{error}",
   "switcher.history.archivedResultsAria": "アーカイブ済みの結果",
   "switcher.history.archivedThreads": "アーカイブ済みのスレッド",
   "switcher.history.archivedWorktrees": "アーカイブ済みのワークツリー",

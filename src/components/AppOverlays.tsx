@@ -200,6 +200,14 @@ export function AppOverlays() {
     get client() {
       return primaryConnected() ? app.daemon.getClient() : null;
     },
+    get peers() {
+      const { hostPool } = app.daemon;
+      return hostPool.connectedChannels().map(({ hostId, client }) => ({
+        hostId,
+        client,
+        label: hostPool.hostLabelFor(hostId),
+      }));
+    },
     onResume: (thread: Parameters<AppDaemonStore["resumeThread"]>[0]) =>
       app.daemon.resumeThread(thread),
     onRestore: (worktree: Parameters<AppDaemonStore["restoreWorktree"]>[0]) =>

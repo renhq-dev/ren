@@ -43,7 +43,7 @@
   "switcher.history.action.restore": "恢复",
   "switcher.history.action.resume": "继续",
   "switcher.history.actionInProgress": "正在{action}",
-  "switcher.history.archivedOnHost": "已归档于 {host}",
+  "switcher.history.archiveHostError": "{host}：{error}",
   "switcher.history.archivedResultsAria": "已归档结果",
   "switcher.history.archivedThreads": "已归档线程",
   "switcher.history.archivedWorktrees": "已归档工作树",

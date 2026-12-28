@@ -72,13 +72,17 @@
       }
     }
   },
-  "switcher.history.archivedOnHost": {
-    "message": "Archived on {host}",
-    "description": "Notice naming the host whose archived items are shown",
+  "switcher.history.archiveHostError": {
+    "message": "{host}: {error}",
+    "description": "Archive load failure on one host",
     "placeholders": {
       "host": {
         "type": "string",
         "description": "Host display label"
+      },
+      "error": {
+        "type": "string",
+        "description": "Error loading archived items"
       }
     }
   },

@@ -108,6 +108,7 @@ const mockState = vi.hoisted(() => ({
     getBranchSuggestions: vi.fn(),
     clearAgentAttention: vi.fn(),
     inspectWorkspaceRecovery: vi.fn(),
+    restoreWorkspace: vi.fn(),
     importAgent: vi.fn(),
     setAgentModel: vi.fn(),
     setAgentThinkingOption: vi.fn(),
@@ -174,6 +175,7 @@ vi.mock("@ren/client/internal/daemon-client", () => ({
     getBranchSuggestions = mockState.threadRpcs.getBranchSuggestions;
     clearAgentAttention = mockState.threadRpcs.clearAgentAttention;
     inspectWorkspaceRecovery = mockState.threadRpcs.inspectWorkspaceRecovery;
+    restoreWorkspace = mockState.threadRpcs.restoreWorkspace;
     importAgent = mockState.threadRpcs.importAgent;
     setAgentModel = mockState.threadRpcs.setAgentModel;
     setAgentThinkingOption = mockState.threadRpcs.setAgentThinkingOption;
@@ -1089,6 +1091,11 @@ describe("createDaemonStore", () => {
     ]).toEqual([null, null, null]);
     await expect(store.renameThread("srv_off:a1", "Renamed")).rejects.toThrow("Host is offline.");
     expect(mockState.threadRpcs.updateAgent).not.toHaveBeenCalled();
+    await expect(store.restoreWorktree({ id: "srv_off:ws", lastThreadId: null })).rejects.toThrow(
+      "Host is offline.",
+    );
+    expect(mockState.threadRpcs.inspectWorkspaceRecovery).not.toHaveBeenCalled();
+    expect(mockState.threadRpcs.restoreWorkspace).not.toHaveBeenCalled();
     expect(store.getClientForHost("srv_mac")).toBe(store.getClientForHost(null));
     expect(store.getClientForThread("srv_mac:a1")).toBe(store.getClient());
     await store.renameThread("srv_mac:a1", "Primary");
@@ -1179,6 +1186,36 @@ describe("createDaemonStore", () => {
         makeLocation("ws-2"),
       ];
       mockState.initialAgents = [makeThread("a1"), makeThread("a2")];
+    });
+
+    it("restores worktrees using raw IDs and refreshes the owning catalog even without a thread", async () => {
+      const { store, thread, location } = await boot();
+      const { inspectWorkspaceRecovery, restoreWorkspace, fetchAgents } = mockState.threadRpcs;
+      inspectWorkspaceRecovery.mockResolvedValue({ kind: "recoverable" });
+      const agent = makeThread("restored", { workspaceId: "ws" });
+      fetchAgents
+        .mockResolvedValueOnce({ entries: [{ agent }], pageInfo: { hasMore: false } })
+        .mockResolvedValueOnce({ entries: [], pageInfo: { hasMore: false } });
+      mockState.initialWorkspaces.push(makeLocation("ws"));
+      mockState.listAgents.mockResolvedValue({ entries: [{ agent }] });
+      expect(await store.restoreWorktree({ id: key("ws"), lastThreadId: "restored" })).toBe(
+        key("restored"),
+      );
+      expect(lastCall(inspectWorkspaceRecovery)).toEqual([url, "ws"]);
+      expect(lastCall(restoreWorkspace)).toEqual([url, "ws"]);
+      expect(lastCall(fetchAgents)).toEqual([
+        url,
+        { filter: { workspaceId: "ws" }, page: { limit: 200 } },
+      ]);
+      expect(thread(key("restored"))?.workspaceId).toBe(key("ws"));
+      expect(location(key("ws"))).toBeDefined();
+      mockState.initialWorkspaces.push(makeLocation("empty"));
+      expect(await store.restoreWorktree({ id: key("empty"), lastThreadId: null })).toBeNull();
+      expect(location(key("empty"))).toBeDefined();
+      expect(thread(otherKey("restored"))).toBeUndefined();
+      expect(location(otherKey("ws"))).toBeUndefined();
+      expect(location(otherKey("empty"))).toBeUndefined();
+      store.dispose();
     });
 
     it("rejects another host's workspace and preview keys before dispatch", async () => {
@@ -1503,7 +1540,7 @@ describe("createDaemonStore", () => {
             "a worktree restore",
             threadRpcs.inspectWorkspaceRecovery,
             { kind: "unavailable", reason: "workspace_not_archived" },
-            (s) => s.restoreWorktree({ id: "ws-1", lastThreadId: "a1" } as never),
+            (s) => s.restoreWorktree({ id: "ws-1", lastThreadId: "a1" }),
           ],
         ])("ignores %s", async (_, rpc, answer, act) => {
         threadRpcs.fetchAgents.mockResolvedValue({

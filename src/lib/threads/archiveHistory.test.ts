@@ -6,6 +6,7 @@ import type {
 import { batch, createRoot, createSignal, untrack } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import {
+  createArchivedList,
   createHeldRows,
   createHistoryList,
   describeHistoryError,
@@ -29,6 +30,7 @@ import {
   type HistoryResumeClient,
   type HistoryRestoreClient,
 } from "./archiveHistory";
+import { asHostId } from "../daemon/hostRef";
 import { pickActiveOption } from "../sidebar/switcherHistory";
 import { must } from "../../test/assert";
 
@@ -174,7 +176,12 @@ describe("history mapping, filtering, and loaders", () => {
     }));
     expect((await loadArchivedWorktrees({ listArchivedWorkspaces }, "", null)).next).toBe(60);
     expect((await loadArchivedWorktrees({ listArchivedWorkspaces }, "", 180)).next).toBe(200);
-    expect((await loadArchivedWorktrees({ listArchivedWorkspaces }, "", 200)).next).toBeNull();
+    const capped = await loadArchivedWorktrees({ listArchivedWorkspaces }, "", 200);
+    expect(capped.next).toEqual({ archivedAt: ARCHIVED_AT, workspaceId: "ws-1" });
+    const repeated = await loadArchivedWorktrees({ listArchivedWorkspaces }, "", capped.next);
+    expect(listArchivedWorkspaces).toHaveBeenLastCalledWith({ limit: 200, before: capped.next });
+    expect(repeated.next).toBeNull();
+    expect(repeated.replacesPrevious).toBe(false);
 
     const sessions = await loadRecentSessions(
       {
@@ -192,6 +199,109 @@ describe("history mapping, filtering, and loaders", () => {
     expect(sessions.items).toHaveLength(1);
     expect(sessions.notice).toContain("Codex, OpenCode");
   });
+});
+
+describe("archives across hosts", () => {
+  const page = (ids: string[], nextCursor: string | null = null, archivedAt = ARCHIVED_AT) => ({
+    entries: ids.map((id) => makeEntry({ id, archivedAt })),
+    pageInfo: { hasMore: !!nextCursor, nextCursor },
+  });
+  const host = (label: string, id: string | null) => ({
+    hostId: id ? asHostId(id) : null,
+    label,
+    client: {
+      fetchAgentHistory: vi.fn().mockResolvedValue(page(["same"])),
+      listArchivedWorkspaces: vi
+        .fn()
+        .mockResolvedValue({ workspaces: [makeWorktree()], hasMore: false }),
+      fetchRecentProviderSessions: vi.fn(),
+    },
+  });
+  const setup = () => {
+    const primary = host("Studio", null);
+    const peer = host("Mini", "srv");
+    const hosts = [primary, peer];
+    return {
+      primary: primary.client,
+      peer: peer.client,
+      threads: createArchivedList(hosts, "threads", loadArchivedThreads),
+      worktrees: createArchivedList(hosts, "worktrees", loadArchivedWorktrees),
+    };
+  };
+
+  it("merges by archive time and key and advances just the remaining host cursors", async () => {
+    const { primary, peer, threads, worktrees } = setup();
+    peer.fetchAgentHistory
+      .mockResolvedValueOnce(page(["same"], "more", "2026-12-15T00:00:00Z"))
+      .mockResolvedValueOnce(page(["same", "older"], null, "2026-12-11T00:00:00Z"));
+    primary.listArchivedWorkspaces
+      .mockResolvedValueOnce({ workspaces: [makeWorktree()], hasMore: true })
+      .mockResolvedValueOnce({
+        workspaces: [
+          makeWorktree(),
+          makeWorktree({ workspaceId: "new", archivedAt: "2026-12-16T00:00:00Z" }),
+        ],
+        hasMore: false,
+      });
+    await Promise.all([threads.search(""), worktrees.search("")]);
+    expect(threads.visible("").map((t) => t.id)).toEqual(["srv:same", "same"]);
+    expect(threads.visible("mini login")).toMatchObject([
+      { id: "srv:same", locationId: "srv:ws-1" },
+    ]);
+    expect(filterHistory(worktrees.visible(""), "mini")).toMatchObject([
+      { id: "srv:ws-1", lastThreadId: "thread-1" },
+    ]);
+    expect(threads.canLoadMore() && worktrees.canLoadMore()).toBe(true);
+    await Promise.all([threads.loadMore(), worktrees.loadMore()]);
+    expect(primary.fetchAgentHistory).toHaveBeenCalledTimes(1);
+    expect(peer.listArchivedWorkspaces).toHaveBeenCalledTimes(1);
+    expect(peer.fetchAgentHistory).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        filter: { archivedOnly: true, excludeSubagents: true },
+        page: { cursor: "more", limit: 30 },
+      }),
+    );
+    expect(primary.listArchivedWorkspaces).toHaveBeenLastCalledWith({ limit: 60 });
+    expect(threads.visible("").map((t) => t.id)).toEqual(["same", "srv:older", "srv:same"]);
+    expect(worktrees.visible("").map((w) => w.id)).toEqual(["new", "srv:ws-1", "ws-1"]);
+    expect(threads.canLoadMore() || worktrees.canLoadMore()).toBe(false);
+    await threads.search("mini login");
+    expect(peer.fetchAgentHistory).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: "login" }),
+    );
+    expect(primary.fetchAgentHistory).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: "mini login" }),
+    );
+  });
+
+  it("keeps healthy pages during a partial failure and retries only the failed source", async () => {
+    const { primary, peer, threads } = setup();
+    peer.fetchAgentHistory.mockRejectedValueOnce(new Error("offline"));
+    await threads.search("");
+    expect(threads.error()).toContain("Mini");
+    expect(threads.allFailed()).toBe(false);
+    expect(threads.visible("").map((t) => t.id)).toEqual(["same"]);
+    await threads.retry();
+    expect(threads.error()).toBeNull();
+    expect(threads.visible("").map((t) => t.id)).toEqual(["same", "srv:same"]);
+    expect(primary.fetchAgentHistory).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["resume", "restore"])(
+    "prunes only the owning client's paired cache on %s",
+    async (action) => {
+      const { primary, peer, threads, worktrees } = setup();
+      await Promise.all([threads.search(""), worktrees.search("")]);
+      const thread = must(threads.visible("mini")[0]);
+      const tree = must(worktrees.visible("mini")[0]);
+      if (action === "resume") pruneResumedThread(threads.clientFor(thread.id), thread);
+      else pruneRestoredWorktree(worktrees.clientFor(tree.id), tree);
+      for (const section of ["threads", "worktrees"]) {
+        expect(historyPageCache(peer, section).read()?.items).toEqual([]);
+        expect(historyPageCache(primary, section).read()?.items).toHaveLength(1);
+      }
+    },
+  );
 });
 
 describe("createHistoryList & cache", () => {
@@ -213,8 +323,8 @@ describe("createHistoryList & cache", () => {
 
   it("ignores stale searches, guards invalidated rows from pickActiveOption, paginates without duplicates, and retries failed pages", async () => {
     const { calls, list, ids } = setup();
-    list.search("a");
-    list.search("ab");
+    void list.search("a");
+    void list.search("ab");
     must(calls[1]).resolve({ items: [item("new")], next: null });
     await flush();
     must(calls[0]).resolve({ items: [item("old")], next: "c" });
@@ -229,23 +339,23 @@ describe("createHistoryList & cache", () => {
         (o) => o.live,
       )?.key;
     expect(live("n")).toBeUndefined();
-    list.search("");
+    void list.search("");
     must(calls[2]).resolve({ items: [item("a"), item("b")], next: "c1" });
     await flush();
     expect(live("")).toBe("a");
 
-    list.loadMore();
-    list.loadMore();
+    void list.loadMore();
+    void list.loadMore();
     expect(calls).toHaveLength(4);
     must(calls[3]).reject(new Error("Agent store is busy"));
     await flush();
     expect([list.error(), ids()]).toEqual(["Thread store is busy", ["a", "b"]]);
-    list.retry();
+    void list.retry();
     expect([list.error(), must(calls[4]).cursor]).toEqual([null, "c1"]);
     must(calls[4]).resolve({ items: [item("b"), item("c")], next: null });
     await flush();
     expect(ids()).toEqual(["a", "b", "c"]);
-    list.loadMore();
+    void list.loadMore();
     expect(calls).toHaveLength(5);
   });
 
@@ -257,22 +367,22 @@ describe("createHistoryList & cache", () => {
       .mockResolvedValueOnce({ workspaces: [makeWorktree({ workspaceId: "b" })], hasMore: false })
       .mockRejectedValueOnce(new Error("offline"));
     const open = () =>
-      createHistoryList<ArchivedWorktree, number>(
+      createHistoryList<ArchivedWorktree, Parameters<typeof loadArchivedWorktrees>[2]>(
         (query, cursor) => loadArchivedWorktrees({ listArchivedWorkspaces }, query, cursor),
         historyPageCache(client, "worktrees"),
       );
     const first = open();
-    first.search("");
-    await vi.waitFor(() => expect(first.loading()).toBeNull());
+    await first.search("");
+    expect(first.loading()).toBeNull();
     const second = open();
     expect(second.visible("").map((w) => w.id)).toEqual(["a"]);
-    second.search("");
+    const refresh = second.search("");
     expect([second.loading(), second.isCurrent("", "a")]).toEqual([null, true]);
-    await vi.waitFor(() => expect(second.visible("").map((w) => w.id)).toEqual(["b"]));
+    await refresh;
+    expect(second.visible("").map((w) => w.id)).toEqual(["b"]);
     const third = open();
-    third.search("");
-    await vi.waitFor(() => expect(listArchivedWorkspaces).toHaveBeenCalledTimes(3));
-    await Promise.resolve();
+    await third.search("");
+    expect(listArchivedWorkspaces).toHaveBeenCalledTimes(3);
     expect([third.visible("").map((w) => w.id), third.error()]).toEqual([["b"], null]);
   });
 
@@ -301,7 +411,7 @@ describe("createHistoryList & cache", () => {
         }),
       threadsCache,
     );
-    revalidating.search("");
+    void revalidating.search("");
     pruneResumedThread(client, { id: "t1", locationId: "ws-1", timestamp: ARCHIVED_AT });
     resolveRevalidate({ items: seedThreads, next: null });
     await flush();
@@ -537,7 +647,7 @@ describe("createHeldRows", () => {
         (o) => o.list.isCurrent(untrack(query), o.key),
       )?.key;
 
-    lists.forEach((l) => l.search(""));
+    lists.forEach((l) => void l.search(""));
     must(calls[0]).resolve(page("login"));
     await flush();
     expect(ids()).toEqual({ threads: [], worktrees: [] });
@@ -549,7 +659,7 @@ describe("createHeldRows", () => {
       setQuery("zz");
       lists.forEach((l) => l.invalidate());
     });
-    lists.forEach((l) => l.search("zz"));
+    lists.forEach((l) => void l.search("zz"));
     must(calls[3]).resolve(page());
     await flush();
     expect([held().worktrees.map((r) => r.id), active()]).toEqual([["login-tree"], undefined]);

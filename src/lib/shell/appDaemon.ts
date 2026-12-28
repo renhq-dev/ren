@@ -6,6 +6,7 @@ import {
   isDaemonConnectionLost,
   type DaemonAdmitContext,
   type DaemonClient,
+  type ResolvedThreadTarget,
 } from "../daemon/daemon";
 import {
   asRawId,
@@ -295,10 +296,10 @@ export function createAppDaemon(options: AppDaemonOptions) {
     });
   };
 
-  const adoptThread = async (daemonClient: DaemonClient, thread: RenAgent): Promise<HostKey> => {
-    base.upsertPrimaryThread(daemonClient, thread);
-    const key = toHostKey(null, asRawId(thread.id), base.primaryHostId());
-    await Promise.all([base.refreshThreads(), primeThread(key, thread.updatedAt)]);
+  const adoptThread = async (target: ResolvedThreadTarget, thread: RenAgent): Promise<HostKey> => {
+    const key = toHostKey(target.hostId, asRawId(thread.id), base.primaryHostId());
+    if (base.isCurrentTarget(target)) target.threadList.upsertLocalThread(thread);
+    await Promise.all([target.threadList.refreshThreads(), primeThread(key, thread.updatedAt)]);
     return key;
   };
 
@@ -314,29 +315,30 @@ export function createAppDaemon(options: AppDaemonOptions) {
     }
     const target = base.resolveThreadTarget(thread.id);
     const resumed = await resumeArchivedThread(target.daemon, target.rawId);
-    if (target.peer) {
-      const key = toHostKey(target.hostId, asRawId(resumed.id), base.primaryHostId());
-      target.threadList.upsertLocalThread(resumed);
-      void target.threadList.refreshThreads();
-      await primeThread(key, resumed.updatedAt);
-      return key;
-    }
-    return adoptThread(target.daemon, resumed);
+    return adoptThread(target, resumed);
   };
 
-  const restoreWorktree = async (worktree: ArchivedWorktree): Promise<HostKey | null> => {
-    const conn = base.activeConnection();
-    if (!conn) throw new Error(i18n().t("errors.common.notConnected"));
-    const thread = await restoreArchivedWorktree(conn.daemon, worktree);
-    if (thread) return adoptThread(conn.daemon, thread);
-    await base.refreshThreads();
+  const restoreWorktree = async (
+    worktree: Pick<ArchivedWorktree, "id" | "lastThreadId">,
+  ): Promise<HostKey | null> => {
+    const target = base.resolveThreadTarget(worktree.id);
+    const thread = await restoreArchivedWorktree(target.daemon, {
+      id: target.rawId,
+      lastThreadId: worktree.lastThreadId,
+    });
+    if (thread) return adoptThread(target, thread);
+    await target.threadList.refreshThreads();
     return null;
   };
 
   const importSession = async (session: RecentSession): Promise<HostKey> => {
     const conn = base.activeConnection();
     if (!conn) throw new Error(i18n().t("errors.common.notConnected"));
-    return adoptThread(conn.daemon, await importRecentSession(conn.daemon, session));
+    const thread = await importRecentSession(conn.daemon, session);
+    base.upsertPrimaryThread(conn.daemon, thread);
+    const key = toHostKey(null, asRawId(thread.id), base.primaryHostId());
+    await Promise.all([base.refreshThreads(), primeThread(key, thread.updatedAt)]);
+    return key;
   };
 
   const clearThreadAttention = async (threadId: HostKeyInput) => {

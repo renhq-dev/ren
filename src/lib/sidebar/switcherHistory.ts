@@ -80,6 +80,7 @@ export function describeHistoryOption(
     action: string;
     title: string;
     accountTag?: string | null;
+    hostLabel?: string | null | undefined;
     details: readonly (string | null)[];
     unavailableReason: string | null;
     error?: string | null;
@@ -88,9 +89,14 @@ export function describeHistoryOption(
   translator: Translator = i18n(),
 ): { label: string; description: string } {
   const tag = option.accountTag?.trim() || null;
-  const parts = [tag, ...option.details, time, option.unavailableReason, option.error].filter(
-    (part): part is string => Boolean(part),
-  );
+  const parts = [
+    option.hostLabel,
+    tag,
+    ...option.details,
+    time,
+    option.unavailableReason,
+    option.error,
+  ].filter((part): part is string => Boolean(part));
   return {
     label: translator.t("switcher.history.optionLabel", {
       action: option.action,

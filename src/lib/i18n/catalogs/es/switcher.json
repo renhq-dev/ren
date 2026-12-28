@@ -45,7 +45,7 @@
   "switcher.history.action.restore": "Restaurar",
   "switcher.history.action.resume": "Reanudar",
   "switcher.history.actionInProgress": "{action} en curso",
-  "switcher.history.archivedOnHost": "Archivado en {host}",
+  "switcher.history.archiveHostError": "{host}: {error}",
   "switcher.history.archivedResultsAria": "Resultados archivados",
   "switcher.history.archivedThreads": "Hilos archivados",
   "switcher.history.archivedWorktrees": "Worktrees archivados",

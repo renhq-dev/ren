@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { must } from "../../test/assert";
 import { makeThread } from "../../test/builders";
+import { asHostId } from "../../lib/daemon/hostRef";
 import { i18n, setLocale } from "../../lib/i18n/runtime";
 import { bindOverlay } from "../../lib/interaction/overlay";
 import { buildNewThreadCatalog } from "../../lib/locations/locationCatalog";
@@ -455,7 +456,7 @@ describe("QuickSwitcher search", () => {
     expect(document.body.textContent).not.toContain("search its messages");
   });
 
-  it("shows quiet empty lines on Archived without the Find in thread hint, scoped to the host it reads", async () => {
+  it("shows the primary host notice only for Sessions", async () => {
     const client = {
       fetchAgentHistory: async () => ({
         entries: [],
@@ -478,7 +479,7 @@ describe("QuickSwitcher search", () => {
       )!;
     tabNamed("Archived").click();
     await vi.waitFor(() => expect(shown()).toContain("No archived threads"));
-    expect(shown()).toContain("Archived on Mac Studio");
+    expect(shown()).not.toContain("Mac Studio");
 
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
@@ -491,6 +492,118 @@ describe("QuickSwitcher search", () => {
     tabNamed("Sessions").click();
     await vi.waitFor(() => expect(shown()).toContain("No recent sessions"));
     expect(shown()).toContain("Sessions on Mac Studio");
+  });
+
+  const archiveClient = (archivedAt: string) => ({
+    fetchAgentHistory: vi.fn().mockResolvedValue({
+      entries: [
+        {
+          agent: makeThread("same", {
+            archivedAt,
+            workspaceId: "ws",
+            persistence: { provider: "claude", sessionId: "s" },
+          }),
+          project: null,
+        },
+      ],
+      pageInfo: { hasMore: false },
+    }),
+    listArchivedWorkspaces: vi.fn().mockResolvedValue({
+      workspaces: [{ workspaceId: "ws", name: "Example", archivedAt, agents: [] }],
+      hasMore: false,
+    }),
+    fetchRecentProviderSessions: vi.fn().mockResolvedValue({ entries: [] }),
+  });
+  const archiveOptions = () => [
+    ...document.querySelectorAll<HTMLElement>('[role="tabpanel"]:not([hidden]) [role="option"]'),
+  ];
+  const openArchive = () =>
+    document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]!.click();
+
+  it.each(["resume", "restore"])(
+    "keeps peer identity through keyboard %s across colliding IDs",
+    async (action) => {
+      const client = archiveClient("2026-12-14T10:00:00Z");
+      const peer = archiveClient("2026-12-13T10:00:00Z");
+      const onResume = vi.fn(async () => "srv:same");
+      const onRestore = vi.fn(async () => null);
+      const opened = vi.fn();
+      const { input } = await mountSwitcher({
+        history: {
+          client,
+          hostLabel: "Studio",
+          peers: [{ hostId: asHostId("srv"), label: "Mini", client: peer }],
+          onResume,
+          onRestore,
+          onOpenThread: opened,
+          onOpenWorktree: (worktree) => opened(worktree.id),
+        },
+      });
+      openArchive();
+      await vi.waitFor(() => expect(archiveOptions()).toHaveLength(4));
+      const rows = archiveOptions();
+      expect(new Set(rows.map((row) => row.id)).size).toBe(4);
+      expect(rows.map((row) => row.dataset.hostId)).toEqual(["", "srv", "", "srv"]);
+      expect(rows.map((row) => row.querySelector("[data-host-tag]")?.textContent)).toEqual([
+        "Studio",
+        "Mini",
+        "Studio",
+        "Mini",
+      ]);
+      const key = (key: string) =>
+        input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      const peerRow = must(rows[action === "resume" ? 1 : 3]);
+      expect(
+        document.getElementById(peerRow.getAttribute("aria-describedby")!)?.textContent,
+      ).toContain("Mini");
+      key(action === "resume" ? "ArrowDown" : "ArrowUp");
+      expect(input.getAttribute("aria-activedescendant")).toBe(peerRow.id);
+      key("Enter");
+      const resuming = action === "resume";
+      const request = resuming ? onResume : onRestore;
+      expect(request).toHaveBeenCalledWith(
+        expect.objectContaining(
+          resuming ? { id: "srv:same", locationId: "srv:ws" } : { id: "srv:ws" },
+        ),
+      );
+      await vi.waitFor(() => expect(opened).toHaveBeenCalledWith(resuming ? "srv:same" : "srv:ws"));
+    },
+  );
+
+  it("retries a partial archive error, drops disconnected peers and keeps Sessions local", async () => {
+    const client = archiveClient("2026-12-14T10:00:00Z");
+    const peer = archiveClient("2026-12-13T10:00:00Z");
+    peer.fetchAgentHistory.mockRejectedValueOnce(new Error("peer unavailable"));
+    const [peers, setPeers] = createSignal([
+      { hostId: asHostId("srv"), label: "Mini", client: peer },
+    ]);
+    await mountSwitcher({
+      history: {
+        client,
+        hostLabel: "Studio",
+        get peers() {
+          return peers();
+        },
+      },
+    });
+    openArchive();
+    await vi.waitFor(() => expect(archiveOptions()).toHaveLength(3));
+    expect(document.body.textContent).toContain("Mini: peer unavailable");
+    const retry = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === "Retry",
+    );
+    must(retry).click();
+    await vi.waitFor(() => expect(archiveOptions()).toHaveLength(4));
+    expect(document.body.textContent).not.toContain("peer unavailable");
+    expect(client.fetchAgentHistory).toHaveBeenCalledTimes(1);
+    setPeers([]);
+    await vi.waitFor(() =>
+      expect(archiveOptions().map((row) => row.dataset.hostId)).toEqual(["", ""]),
+    );
+    setPeers([{ hostId: asHostId("srv"), label: "Mini", client: peer }]);
+    document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[2]!.click();
+    await vi.waitFor(() => expect(client.fetchRecentProviderSessions).toHaveBeenCalledTimes(1));
+    expect(peer.fetchRecentProviderSessions).not.toHaveBeenCalled();
   });
 
   it("clears the query and focuses the field when the tab changes", async () => {
@@ -564,6 +677,7 @@ describe("QuickSwitcher search", () => {
     const options = () =>
       document.querySelectorAll<HTMLElement>('[role="tabpanel"]:not([hidden]) [role="option"]');
     await vi.waitFor(() => expect(options()).toHaveLength(2));
+    expect(options()[0]!.querySelector("[data-host-tag]")).toBeNull();
     expect(options()[0]!.getAttribute("aria-disabled")).toBe("true");
     expect(input.getAttribute("aria-activedescendant")).toBe(options()[1]!.id);
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));

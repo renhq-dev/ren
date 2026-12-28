@@ -13,6 +13,7 @@ import {
 } from "solid-js";
 import X from "lucide-solid/icons/x";
 import type {
+  ArchiveHost,
   ArchivedThread,
   ArchivedWorktree,
   HistoryClient,
@@ -61,6 +62,7 @@ const searchLabelFor = (tab: SwitcherTab): string => {
 
 interface SwitcherHistoryActions {
   client: HistoryClient | null;
+  peers?: readonly ArchiveHost[];
   onResume: (thread: ArchivedThread) => Promise<string>;
   onRestore: (worktree: ArchivedWorktree) => Promise<string | null>;
   onImport: (session: RecentSession) => Promise<string>;
@@ -133,8 +135,30 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     const current = tab();
     return current === "active" ? null : current;
   };
-  const historySession = createMemo(() =>
-    historyVisited() ? { client: props.history.client } : null,
+  const historySession = createMemo(
+    () => {
+      if (!historyVisited()) return null;
+      const { client, hostLabel, peers = [] } = props.history;
+      return { client, hostLabel: hostLabel ?? null, peers };
+    },
+    null,
+    {
+      equals: (prev, next) =>
+        prev === next ||
+        (!!prev &&
+          !!next &&
+          prev.client === next.client &&
+          prev.hostLabel === next.hostLabel &&
+          prev.peers.length === next.peers.length &&
+          prev.peers.every((peer, index) => {
+            const other = next.peers[index];
+            return (
+              other?.client === peer.client &&
+              other.hostId === peer.hostId &&
+              other.label === peer.label
+            );
+          })),
+    },
   );
   const historyPanelId = () => {
     const current = historyTab();
@@ -536,6 +560,8 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
                 <SwitcherHistory
                   {...props.history}
                   client={session.client}
+                  peers={session.peers}
+                  hostLabel={session.hostLabel}
                   tab={historyTab()}
                   query={query()}
                   open={props.open}
