@@ -33,7 +33,7 @@ import {
 } from "../../lib/interaction/inputGuards";
 import { VERTICAL_LIST_KEYS } from "../../lib/interaction/listNav";
 import { createAnchoredPlacer, MENU_GAP, MENU_ORIGIN_INSET } from "../../lib/interaction/placement";
-import { bindEvent, createKeyedSignal } from "../../lib/interaction/reactive";
+import { bindEvent, bindSelectionSnap, createKeyedSignal } from "../../lib/interaction/reactive";
 import { MENU_ITEMS } from "../../lib/interaction/rovingFocus";
 import { haptic } from "../../lib/platform/platform";
 import { BaseButton } from "../ui/BaseButton";
@@ -540,14 +540,16 @@ export function RailRow(props: {
 }) {
   const secondary = children(() => props.secondary);
   const end = children(() => props.end);
+  const selected = createMemo(() => props.selected);
   return (
     <BaseButton
+      ref={(el) => bindSelectionSnap(el, selected)}
       role="option"
-      aria-selected={props.selected}
+      aria-selected={selected()}
       tabIndex={props.tabbable ? 0 : -1}
       data-key={props.itemKey}
       data-git-row=""
-      class={`${split.railRow} ${split.railRowTall} ${props.selected ? split.railRowActive : ""} ${styles.row}`}
+      class={`${split.railRow} ${split.railRowTall} ${selected() ? split.railRowActive : ""} ${styles.row}`}
       data-tooltip={props.tooltip}
       data-tooltip-overflow={props.tooltipOverflow ? "true" : undefined}
       onClick={(e) => props.onSelect(e)}

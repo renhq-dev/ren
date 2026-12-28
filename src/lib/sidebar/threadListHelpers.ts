@@ -29,16 +29,6 @@ export type ThreadListDragGhostContent =
 
 export const nodeKey = (node: SidebarNode) => node.thread.id;
 
-export function snapSelection(el: HTMLElement | undefined): void {
-  if (!el) return;
-  el.dataset.selectionSnap = "";
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => {
-      delete el.dataset.selectionSnap;
-    }),
-  );
-}
-
 export function resolveThreadBucket(
   sidebarState: SidebarState,
   threadId: string,

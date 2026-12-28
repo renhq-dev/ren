@@ -15,6 +15,7 @@ import { attachRovingTabIndex } from "../../lib/interaction/rovingFocus";
 import { COLUMN_ROWS, type PickerGroup } from "../../lib/composer/locationTrigger";
 import { t } from "../../lib/i18n/runtime";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
+import { bindSelectionSnap } from "../../lib/interaction/reactive";
 import { Keyed } from "../../lib/keyed";
 import {
   formatAheadBehind,
@@ -75,6 +76,7 @@ interface PickRowProps {
 }
 
 function PickRow(props: PickRowProps) {
+  const active = createMemo(() => props.selected || !!props.browsed);
   const fromBaseParts = createMemo(() =>
     props.fromBase
       ? splitFromBaseTemplate(t("locations.worktree.fromBase", { base: BASE_PLACEHOLDER }))
@@ -98,13 +100,14 @@ function PickRow(props: PickRowProps) {
   );
   return (
     <BaseButton
+      ref={(el) => bindSelectionSnap(el, active)}
       data-picker-row=""
       onFocus={(e) => {
         if (e.currentTarget.matches(":focus-visible")) props.onFocus?.();
       }}
       aria-current={props.selected ? "true" : undefined}
       data-browsed={props.browsed ? "true" : undefined}
-      class={`${rows.row} ${styles.row} ${props.selected || props.browsed ? rows.rowActive : ""}`}
+      class={`${rows.row} ${styles.row} ${active() ? rows.rowActive : ""}`}
       data-tooltip={props.tooltip || undefined}
       onClick={() => props.onClick()}
     >

@@ -25,6 +25,7 @@ import {
   MENU_ORIGIN_INSET,
   placeClippedMenu,
 } from "../../lib/interaction/placement";
+import { bindSelectionSnap } from "../../lib/interaction/reactive";
 import { Keyed } from "../../lib/keyed";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
@@ -131,6 +132,7 @@ function TerminalListItem(props: TerminalListItemProps) {
 
   return (
     <div
+      ref={(el) => bindSelectionSnap(el, selected)}
       class={rowClass()}
       role={inMenu() ? "none" : undefined}
       data-active={selected() ? "true" : undefined}

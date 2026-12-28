@@ -101,6 +101,25 @@ export function bindObserver<T>(
   );
 }
 
+export function snapSelection(el: HTMLElement | undefined): void {
+  if (!el) return;
+  el.dataset.selectionSnap = "";
+  let frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(() => {
+      delete el.dataset.selectionSnap;
+    });
+  });
+  onCleanup(() => cancelAnimationFrame(frame));
+}
+
+export function bindSelectionSnap(el: HTMLElement, active: Accessor<boolean>): void {
+  bindObserver(
+    () => (active() ? 1 : 0),
+    () => snapSelection(el),
+    { defer: true },
+  );
+}
+
 interface DeferredFocusOptions {
   sync?: boolean;
 }

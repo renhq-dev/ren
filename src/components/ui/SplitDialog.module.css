@@ -259,6 +259,11 @@
       color var(--dur-press) var(--ease-out);
   }
 
+  .railRow[data-selection-snap],
+  .railRowWrap[data-selection-snap] {
+    transition: none;
+  }
+
   .railRow {
     isolation: isolate;
     gap: var(--gap-row);

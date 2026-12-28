@@ -400,6 +400,24 @@ describe("SettingsDialog", () => {
     }
   });
 
+  it("snaps the previous and current rail buttons through the first frame", async () => {
+    await open(false, "general");
+    const snapped = () => all("[data-selection-snap]");
+    expect(snapped()).toEqual([]);
+    row("general").focus();
+    key("ArrowDown");
+    expect(snapped()).toEqual([row("general"), row("instructions")]);
+    vi.advanceTimersToNextFrame();
+    expect(snapped()).toEqual([row("general"), row("instructions")]);
+    vi.advanceTimersToNextFrame();
+    expect(snapped()).toEqual([]);
+    row("shortcuts").click();
+    expect(snapped()).toEqual([row("instructions"), row("shortcuts")]);
+    await settle();
+    row("about").click();
+    expect(snapped()).toEqual([row("shortcuts"), row("about")]);
+  });
+
   it("navigates sidebar sections with arrow keys, Home, and End on one Tab stop", async () => {
     const { settings } = await open(false);
     row("general").focus();

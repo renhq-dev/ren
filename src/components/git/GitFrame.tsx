@@ -3,6 +3,7 @@ import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { Keyed } from "../../lib/keyed";
 import type { GitViewItem, GitViewKey } from "../../lib/git/locationDiff";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
+import { bindSelectionSnap } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
 import { resolveTabKey } from "../../lib/interaction/tabs";
 import { BaseButton } from "../ui/BaseButton";
@@ -66,6 +67,7 @@ function GitNav(
           const active = () => item().id === props.value;
           return (
             <BaseButton
+              ref={(el) => bindSelectionSnap(el, active)}
               role="tab"
               id={props.tabId(item().id)}
               aria-controls={active() ? props.panelId : undefined}

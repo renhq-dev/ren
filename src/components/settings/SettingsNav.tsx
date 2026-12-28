@@ -5,6 +5,7 @@ import { attachHoverGlide } from "../../lib/motion/hoverGlide";
 import { t } from "../../lib/i18n/runtime";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
+import { bindSelectionSnap } from "../../lib/interaction/reactive";
 import { resolveTabKey } from "../../lib/interaction/tabs";
 import { BaseButton } from "../ui/BaseButton";
 import { describeHostStatus } from "../../lib/daemon/hostsAdmin";
@@ -146,6 +147,7 @@ function RailGroups(props: {
           <For each={group.tabs}>
             {(tab) => (
               <BaseButton
+                ref={(el) => bindSelectionSnap(el, () => props.view === tab.id)}
                 class={split.railRow}
                 classList={
                   split.railRowActive ? { [split.railRowActive]: props.view === tab.id } : undefined
@@ -269,6 +271,7 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
           classList={
             split.railRowActive ? { [split.railRowActive]: props.view === "shortcuts" } : undefined
           }
+          ref={(el) => bindSelectionSnap(el, () => props.view === "shortcuts")}
           data-settings-utility="shortcuts"
           aria-label={t("settings.nav.shortcuts")}
           aria-current={props.view === "shortcuts" ? "page" : undefined}
@@ -283,6 +286,7 @@ export function SettingsRail(props: SettingsNavProps & { view: SettingsView; dis
           classList={
             split.railRowActive ? { [split.railRowActive]: props.view === "about" } : undefined
           }
+          ref={(el) => bindSelectionSnap(el, () => props.view === "about")}
           data-settings-utility="about"
           data-tooltip={t("settings.nav.about")}
           aria-label={t("settings.nav.aboutVersionAria", { version: __REN_VERSION__ })}

@@ -15,7 +15,7 @@ import {
 } from "solid-js";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
 import { i18n, t } from "../../lib/i18n/runtime";
-import { bindObserver } from "../../lib/interaction/reactive";
+import { bindObserver, bindSelectionSnap } from "../../lib/interaction/reactive";
 import {
   createHeldRows,
   createHistoryList,
@@ -419,6 +419,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     const descriptionId = `${props.optionId(key)}-description`;
     return (
       <BaseButton
+        ref={(el) => bindSelectionSnap(el, active)}
         id={props.optionId(key)}
         role="option"
         tabIndex={-1}

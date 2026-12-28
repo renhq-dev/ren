@@ -23,7 +23,7 @@ import Settings from "lucide-solid/icons/settings";
 import SquarePen from "lucide-solid/icons/square-pen";
 import Terminal from "lucide-solid/icons/terminal";
 import { i18n, t } from "../../lib/i18n/runtime";
-import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
+import { bindObserver, bindSelectionSnap, createKeyedSignal } from "../../lib/interaction/reactive";
 import { createAnimationFrames } from "../../lib/platform/clock";
 import { createOpenSnapshot } from "../../lib/interaction/stableOrder";
 import { Keyed } from "../../lib/keyed";
@@ -259,6 +259,7 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
     const compactDetail = () => item().compactDetail ?? null;
     return (
       <BaseButton
+        ref={(el) => bindSelectionSnap(el, active)}
         id={props.optionId(key)}
         role="option"
         tabIndex={-1}

@@ -917,6 +917,23 @@ describe("TerminalDialog phone switcher", () => {
     expect(trigger.textContent).toContain("2");
   });
 
+  it("snaps only the changed terminal menu rows for two frames", async () => {
+    const { dialog, setActive } = openDialog(false, "t1", { isMobile: true, local: three() });
+    switcherButton(dialog).click();
+    await frame();
+    const snapped = () =>
+      [...menu()!.querySelectorAll<HTMLElement>("[data-selection-snap]")].map(
+        (row) => row.dataset.terminalRow,
+      );
+    expect(snapped()).toEqual([]);
+    setActive("t2");
+    expect(snapped()).toEqual(["t1", "t2"]);
+    await frame();
+    expect(snapped()).toEqual(["t1", "t2"]);
+    await frame();
+    expect(snapped()).toEqual([]);
+  });
+
   it("selects with the current action after a retained row loses selection", async () => {
     const { dialog, store, setActive } = openDialog(false, "t1", {
       isMobile: true,

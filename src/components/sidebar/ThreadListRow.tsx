@@ -1,13 +1,13 @@
 import { createEffect, createMemo, on, Show } from "solid-js";
 import Ellipsis from "lucide-solid/icons/ellipsis";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
+import { snapSelection } from "../../lib/interaction/reactive";
 import type { ThreadPeek } from "../../lib/threads/threadPeek";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { createTitleReveal } from "../../lib/motion/titleReveal";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
 import {
   resolveContextMenuAnchor,
-  snapSelection,
   type ThreadListMenuTarget,
 } from "../../lib/sidebar/threadListHelpers";
 import {

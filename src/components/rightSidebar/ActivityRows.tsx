@@ -21,7 +21,7 @@ import {
 } from "../../lib/threads/activeWork";
 import { describeRepeats } from "../../lib/settings/scheduleCron";
 import { createArmConfirm } from "../../lib/interaction/confirm";
-import { bindObserver } from "../../lib/interaction/reactive";
+import { bindObserver, snapSelection } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
 import { isElementOverflowing } from "../../lib/interaction/tooltip";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
@@ -33,7 +33,6 @@ import { Keyed } from "../../lib/keyed";
 import type { HarnessSubagentInfo } from "../../lib/daemon/daemon";
 import { formatHarnessSubagentModelLabel } from "../../lib/threads/harnessSubagents";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
-import { snapSelection } from "../../lib/sidebar/threadListHelpers";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import {
   activeStatusLabel,

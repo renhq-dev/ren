@@ -317,6 +317,27 @@ describe("QuickSwitcher keys", () => {
     expect(document.activeElement).toBe(input);
   });
 
+  it("restarts the two-frame snap for results crossed again on the next arrow", async () => {
+    const frames = stubFrames();
+    const { input } = await mountSwitcher({
+      items: [thread("a", "one", null), thread("b", "two", null), thread("c", "three", null)],
+    });
+    const rows = [...document.querySelectorAll('[role="option"][data-thread-row]')];
+    expect(rows).toHaveLength(3);
+    const snapped = () => rows.filter((row) => row.hasAttribute("data-selection-snap"));
+    const next = () =>
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    expect(snapped()).toEqual([]);
+    next();
+    expect(snapped()).toEqual(rows.slice(0, 2));
+    frames.flush();
+    next();
+    frames.flush();
+    expect(snapped()).toEqual(rows.slice(1));
+    frames.flush();
+    expect(snapped()).toEqual([]);
+  });
+
   it("updates only the leaving and entering rows when moving active selection", async () => {
     const statusReads = new Map<string, number>();
     const trackedThread = (id: string, title: string): QuickSwitcherItem => {

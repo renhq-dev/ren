@@ -32,6 +32,10 @@
       color var(--dur-press) var(--ease-out);
   }
 
+  .row[data-selection-snap] {
+    transition: none;
+  }
+
   .row::after {
     content: "";
     position: absolute;

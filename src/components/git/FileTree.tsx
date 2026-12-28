@@ -15,6 +15,7 @@ import {
 } from "../../lib/git/fileTree";
 import { scrollRowIntoView } from "../../lib/git/gitHistory";
 import { blockRepeatedEnter, isImeComposing } from "../../lib/interaction/inputGuards";
+import { bindSelectionSnap } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
 import { formatFileCount, formatGitCount, type DiffStats } from "../../lib/git/locationDiff";
 import { Keyed } from "../../lib/keyed";
@@ -189,6 +190,7 @@ function TreeFileRow<T extends FileTreeFileMeta>(
 
   return (
     <BaseButton
+      ref={(el) => bindSelectionSnap(el, selected)}
       role="treeitem"
       aria-selected={props.isMobile ? undefined : selected()}
       aria-level={props.node.depth + 1}
