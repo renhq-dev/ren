@@ -35,6 +35,7 @@ import { bindWheelPassthrough } from "../lib/platform/wheelPassthrough";
 import type { LatestReply } from "../lib/settings/promptPredictions";
 import { createInlineNotice } from "../lib/shell/appNotices";
 import { resolveWaitingActivity } from "../lib/threads/activeWork";
+import { suppressStageMouseFocus } from "../lib/threads/mainFocus";
 import { parentReturnTarget } from "../lib/threads/returnTarget";
 import type { WorkingStatus } from "../lib/timeline/turnStatus";
 import { useAppContext } from "./AppContext";
@@ -319,6 +320,7 @@ export function AppMainStage(props: AppMainStageProps) {
       data-top-bar-title={app.topBar()?.title ? "" : undefined}
       data-notice-below-bar={noticeBelowBar() ? "" : undefined}
       data-search-open={searchPresence.mounted() ? "" : undefined}
+      onMouseDown={suppressStageMouseFocus}
       onClick={(e) => app.onMainClick(e)}
     >
       <Show when={chromeDrag}>

@@ -412,6 +412,7 @@ describe("createShellLayout", () => {
     const docListeners = new Map<string, Set<(e: unknown) => void>>();
     const mqListeners = new Set<() => void>();
     let mobileMatches = true;
+    let coarse = false;
     let activeElement: unknown = null;
     vi.stubGlobal("window", {
       ...listeners,
@@ -420,6 +421,7 @@ describe("createShellLayout", () => {
         get matches() {
           if (q.includes("reduce")) return reduced;
           if (q.includes("max-width")) return mobileMatches;
+          if (q === "(pointer: coarse)") return coarse;
           return false;
         },
         addEventListener: (_type: string, fn: () => void) => {
@@ -689,8 +691,39 @@ describe("createShellLayout", () => {
     Object.assign(asideEl, {
       querySelector: activeButton,
       querySelectorAll: candidates,
-      contains: (node: unknown) => node === asideChild || node === activeRow,
+      contains: (node: unknown) => node === asideChild || node === activeRow || node === laterRow,
     });
+    const tap = { detail: 1, currentTarget: drawerToggle } as unknown as MouseEvent;
+    coarse = true;
+    Object.assign(mainEl, { querySelector: () => drawerToggle });
+    mainChild.tagName = "TEXTAREA";
+    activeElement = mainChild;
+    layout.toggleLeftSidebar(tap);
+    frames.flush();
+    expect(activeElement).toBeNull();
+    layout.setMobileLeftSidebarOpen(false);
+    frames.flush();
+    expect(activeElement).toBeNull();
+    expect(drawerToggle.focus).not.toHaveBeenCalled();
+
+    laterRow.focus.mockImplementation(() => {
+      activeElement = laterRow;
+    });
+    for (const shiftKey of [false, true]) {
+      activeElement = null;
+      layout.openLeftSidebar(tap);
+      frames.flush();
+      expect(activeElement).toBeNull();
+      const preventDefault = vi.fn();
+      emit("keydown", { key: "Tab", shiftKey, preventDefault });
+      expect(preventDefault).toHaveBeenCalledOnce();
+      expect(activeElement).toBe(shiftKey ? laterRow : asideChild);
+      layout.closeMobileLeftSidebar({ restoreFocus: true, byKeyboard: true });
+      frames.flush();
+      expect(activeElement).toBe(drawerToggle);
+    }
+    candidates.mockClear();
+    checkLater.mockClear();
     layout.toggleLeftSidebar("shortcut");
     frames.flush();
     expect(activeElement).toBe(activeRow);

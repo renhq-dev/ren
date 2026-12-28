@@ -1,7 +1,12 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { focusOpenedThread } from "./mainFocus";
+import { render } from "solid-js/web";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubMatchMedia } from "../../test/domStubs";
+import { focusOverlayFallback } from "../interaction/focusHandoff";
+import { focusOpenedThread, suppressStageMouseFocus } from "./mainFocus";
 
-const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+beforeEach(() => {
+  vi.useFakeTimers();
+});
 
 function scene(withTitle: boolean) {
   document.body.innerHTML = `
@@ -11,25 +16,61 @@ function scene(withTitle: boolean) {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
   document.body.replaceChildren();
 });
 
+it.each([true, false])("keeps stage taps out of the focus handoff (coarse: %s)", (coarse) => {
+  stubMatchMedia((query) => coarse && query === "(pointer: coarse)");
+  const click = vi.fn();
+  const dispose = render(
+    () => (
+      <main id="main-content" tabIndex={-1} onMouseDown={suppressStageMouseFocus} onClick={click}>
+        <div data-timeline-scroll="" tabIndex={0}>
+          <span>Message</span>
+        </div>
+      </main>
+    ),
+    document.body,
+  );
+  const main = document.querySelector("main")!;
+  const timeline = main.querySelector("div")!;
+  const message = main.querySelector("span")!;
+  expect(
+    message.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })),
+  ).toBe(true);
+  main.focus();
+  expect(document.activeElement).toBe(document.body);
+  timeline.focus();
+  expect(document.activeElement).toBe(coarse ? document.body : timeline);
+  message.click();
+  expect(click).toHaveBeenCalledOnce();
+  vi.runAllTimers();
+  timeline.focus({ preventScroll: true });
+  expect(document.activeElement).toBe(timeline);
+  timeline.blur();
+  focusOverlayFallback();
+  expect(document.activeElement).toBe(main);
+  dispose();
+});
+
 describe("focusOpenedThread", () => {
-  it("lands on the stage title menu trigger when the bar shows one", async () => {
+  it("lands on the stage title menu trigger when the bar shows one", () => {
     scene(true);
     focusOpenedThread();
-    await frame();
+    vi.advanceTimersToNextFrame();
     expect(document.activeElement?.getAttribute("data-focus-key")).toBe("thread-title");
   });
 
-  it("falls back to the opened thread's sidebar row when the bar has no title", async () => {
+  it("falls back to the opened thread's sidebar row when the bar has no title", () => {
     scene(false);
     focusOpenedThread();
-    await frame();
+    vi.advanceTimersToNextFrame();
     expect(document.activeElement?.textContent).toBe("Beta (idle)");
   });
 
-  it("skips a hidden drawer and lands in main while the title is inert", async () => {
+  it("skips a hidden drawer and lands in main while the title is inert", () => {
     scene(true);
     document.querySelector("aside")!.setAttribute("aria-hidden", "true");
     document.querySelector("header")!.setAttribute("inert", "");
@@ -38,30 +79,30 @@ describe("focusOpenedThread", () => {
     main.tabIndex = -1;
     document.body.append(main);
     focusOpenedThread();
-    await frame();
+    vi.advanceTimersToNextFrame();
     expect(document.activeElement).toBe(main);
   });
 
-  it("follows keyboard thread navigation from the old row without stealing a later Tab", async () => {
+  it("follows keyboard thread navigation from the old row without stealing a later Tab", () => {
     scene(true);
     const previous = document.createElement("button");
     document.body.append(previous);
     previous.focus();
     focusOpenedThread(previous);
-    await frame();
+    vi.advanceTimersToNextFrame();
     expect(document.activeElement).toBe(document.querySelector("aside button"));
     previous.focus();
     focusOpenedThread(previous);
     document.querySelector("textarea")!.focus();
-    await frame();
+    vi.advanceTimersToNextFrame();
     expect(document.activeElement).toBe(document.querySelector("textarea"));
   });
 
-  it("leaves focus that something else took first", async () => {
+  it("leaves focus that something else took first", () => {
     scene(true);
     focusOpenedThread();
     document.querySelector("textarea")!.focus();
-    await frame();
+    vi.advanceTimersToNextFrame();
     expect(document.activeElement?.tagName).toBe("TEXTAREA");
   });
 });

@@ -12,7 +12,6 @@ import { focusFirstAvailable, isFocusLost } from "../interaction/focusHandoff";
 import { attachFocusTrap, isModalOpen } from "../interaction/overlay";
 import { bindMobileDrawerDrag } from "../motion/gestures";
 import { isCoarsePointer, prefersReducedMotion } from "../platform/media";
-import { isEditableElement } from "../platform/viewport";
 
 export type GlideIntent = Event | "shortcut";
 
@@ -172,6 +171,7 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
 
   const focusEntry = () => {
     cancelFocusFrame();
+    if (!openedByKeyboard && isCoarsePointer()) return;
     if (typeof requestAnimationFrame !== "function") return;
     focusFrame = requestAnimationFrame(() => {
       focusFrame = 0;
@@ -206,6 +206,7 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
 
   const restoreOpener = (targetOpener: HTMLElement | null, byKeyboard: boolean) => {
     cancelFocusFrame();
+    if (!byKeyboard && isCoarsePointer()) return;
     if (typeof requestAnimationFrame !== "function") return;
     focusFrame = requestAnimationFrame(() => {
       focusFrame = 0;
@@ -217,12 +218,9 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
       const toggle =
         queryHtml(options.refs.chrome(), '[data-focus-key="left-sidebar"]') ??
         queryHtml(options.refs.main(), '[data-focus-key="left-sidebar"]');
-      const coarse = isCoarsePointer();
-      const allowOpener =
-        Boolean(targetOpener) &&
-        !asideEl?.contains(targetOpener) &&
-        (!coarse || byKeyboard || !isEditableElement(targetOpener));
-      focusFirstAvailable([allowOpener ? targetOpener : null, toggle], { reveal: true });
+      focusFirstAvailable([asideEl?.contains(targetOpener) ? null : targetOpener, toggle], {
+        reveal: true,
+      });
     });
   };
 
