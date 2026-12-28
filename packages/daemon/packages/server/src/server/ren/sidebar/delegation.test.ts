@@ -3,9 +3,9 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SidebarRequestSchema } from "@ren/protocol/ren/plugin-rpc-schemas";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { serveSidebarRequest } from "./controller.js";
-import { createSidebarDelegation } from "./delegation.js";
+import { createSidebarDelegation, decideAttachment, decideOutgoing } from "./delegation.js";
 import { createSidebarStore } from "./store.js";
 
 let dir: string;
@@ -13,7 +13,43 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "ren-sidebar-replay-"));
 });
 afterEach(async () => {
+  vi.useRealTimers();
   await rm(dir, { recursive: true, force: true });
+});
+
+const idle = {
+  inboundControllerId: null,
+  inboundConnected: false,
+  outboxPendingCount: 0,
+  peerPolicies: {},
+};
+const bound = { ...idle, inboundControllerId: "a" };
+const active = { ...bound, inboundConnected: true };
+const pending = { ...bound, outboxPendingCount: 1 };
+
+it("defaults outgoing control to unbound hosts and honors pairwise overrides", () => {
+  expect(decideOutgoing(idle, "b", false)).toBe("start");
+  expect(decideOutgoing(idle, "b", true)).toBe("keep");
+  expect(decideOutgoing({ ...idle, peerPolicies: { b: false } }, "b", true)).toBe("release");
+  for (const authority of [bound, active, pending]) {
+    expect(decideOutgoing(authority, "b", false)).toBe("keep");
+    expect(decideOutgoing(authority, "b", true)).toBe("release");
+    expect(decideOutgoing({ ...authority, peerPolicies: { b: true } }, "b", false)).toBe("start");
+  }
+});
+
+it("breaks pending reciprocal ties by ID and protects established control and pending writes", () => {
+  expect(decideAttachment(idle, "b")).toBe("allow");
+  expect(decideAttachment(idle, "b", { selfId: "a", connected: false })).toBe("cycle");
+  expect(decideAttachment(idle, "b", { selfId: "c", connected: false })).toBe("allow");
+  expect(decideAttachment(idle, "b", { selfId: "c", connected: true })).toBe("cycle");
+  expect(decideAttachment({ ...idle, peerPolicies: { b: true } }, "b")).toBe("cycle");
+  expect(decideAttachment({ ...idle, peerPolicies: { c: true, b: false } }, "b")).toBe("allow");
+  expect(decideAttachment(bound, "b")).toBe("allow");
+  for (const authority of [active, pending]) {
+    expect(decideAttachment(authority, "b")).toBe("busy");
+    expect(decideAttachment(authority, "a")).toBe("allow");
+  }
 });
 
 it("ignores an attachment cancelled before it can claim the offline queue", async () => {
@@ -46,15 +82,17 @@ it("recovers a bounded peer queue across restart and keeps replay ahead of new c
   });
   release?.();
   const restarted = peer();
-  await Promise.all(
-    Array.from({ length: 257 }, (_, index) =>
-      restarted.run({ kind: "organize", threadId: "thread", pinned: index % 2 === 0 }),
+  await Promise.all([
+    restarted.run({ kind: "folder", action: "create", name: "Evicted" }),
+    ...Array.from({ length: 256 }, (_, index) =>
+      restarted.run({ kind: "organize", threadId: "thread", pinned: index % 2 !== 0 }),
     ),
-  );
+  ]);
   const box = JSON.parse(await readFile(file, "utf8"));
   expect(box.entries).toHaveLength(256);
   expect(box.entries[0].seq).toBe(2);
   expect(box.batchStartSeq).toBe(1);
+  expect(box.lastEvictedSeq).toBe(1);
   expect(box.entries.at(-1).seq).toBe(257);
 
   const resumed = peer();
@@ -86,8 +124,53 @@ it("recovers a bounded peer queue across restart and keeps replay ahead of new c
   await resumed.attach("primary", { linkId: randomUUID(), signal, push });
   expect(await resumed.run()).toMatchObject({ pinnedIds: [] });
   expect(delivered).toEqual(Array.from({ length: 257 }, (_, index) => index + 2));
-  expect(JSON.parse(await readFile(file, "utf8")).entries).toEqual([]);
+  expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({
+    entries: [],
+    lastEvictedSeq: 1,
+  });
 });
+
+it.each(["fail", "abort", "release", "conflict", "interrupt"])(
+  "coalesces replay failures and bounds the retry on %s",
+  async (mode) => {
+    const peer = createSidebarDelegation(
+      createSidebarStore(join(dir, "sidebar.json")),
+      join(dir, "sidebar-outbox.json"),
+    );
+    const link = new AbortController();
+    const batches: number[][] = [];
+    const push: Parameters<typeof peer.attach>[1]["push"] = async (request) => {
+      batches.push(request.entries.map(({ seq }) => seq));
+      if (mode === "conflict" && batches.length === 2) {
+        peer.reply({ requestId: request.requestId, result: { error: "conflict" } });
+        return;
+      }
+      if (mode === "interrupt" && batches.length === 3) return;
+      throw new Error("transport failed");
+    };
+    const attach = () => peer.attach("a", { linkId: randomUUID(), signal: link.signal, push });
+    const disconnect = await attach();
+    disconnect?.();
+    const operation = { kind: "organize", threadId: "t", pinned: true } as const;
+    await peer.run(operation);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const release = await attach();
+    await peer.run({ ...operation, pinned: false });
+    expect(batches).toEqual([[1], [1]]);
+    if (mode === "abort") link.abort();
+    if (mode === "release") release?.();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(vi.getTimerCount()).toBe(mode === "interrupt" ? 1 : 0);
+    if (mode === "interrupt") release?.();
+    const retried = mode === "fail" || mode === "interrupt";
+    expect(await peer.getDelegationStatus()).toMatchObject({
+      inboundConnected: mode === "fail" || mode === "conflict",
+      outboxPendingCount: 2,
+    });
+    expect(vi.getTimerCount()).toBe(0);
+    expect(batches).toEqual(retried ? [[1], [1], [1, 2]] : [[1], [1]]);
+  },
+);
 
 it("queues only resolved offline targets and preserves create, pin and Inbox inputs", async () => {
   const file = join(dir, "sidebar-outbox.json");
@@ -279,8 +362,9 @@ it("retains a legacy alias across eviction but retires it on a fresh full batch 
   expect((await primary.read()).agentFolders).toEqual({ "retry:t": "shared" });
   const receipts = JSON.parse(await readFile(file, "utf8")).sidebarReceipts;
   expect(receipts.retry.folderAliases).toEqual([{ fromId: "local", toId: "shared", seq: 1 }]);
-  expect(receipts.fresh).toEqual({ streamId, seq: 257 });
-  expect(receipts.reset).toEqual({ streamId: expect.any(String), seq: 257 });
+  const skipped = { count: 256, lastSeq: 257, reason: "folder-unresolved" };
+  expect(receipts.fresh).toEqual({ streamId, seq: 257, skipped });
+  expect(receipts.reset).toEqual({ streamId: expect.any(String), seq: 257, skipped });
 });
 
 it("skips stale replay entries, resolves offline folder IDs and ignores duplicate delivery after primary restart", async () => {

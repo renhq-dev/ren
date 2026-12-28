@@ -10,7 +10,12 @@ import {
   type SidebarReplySchema,
   type SidebarRequestSchema,
 } from "@ren/protocol/ren/plugin-rpc-schemas";
-import { normalizeSidebarState, type SidebarFolder } from "@ren/protocol/ren/sidebar";
+import type { RenPluginRpcOutput } from "@ren/protocol/ren/plugin-rpc";
+import {
+  normalizeSidebarState,
+  peerControlEnabled,
+  type SidebarFolder,
+} from "@ren/protocol/ren/sidebar";
 import { z } from "zod";
 import { writeJsonAtomic } from "../json-file.js";
 import { createSerialQueue, errorCode } from "../utils.js";
@@ -30,6 +35,7 @@ const OutboxSchema = z.object({
   seq: z.int().nonnegative(),
   entries: SidebarEntriesSchema,
   batchStartSeq: z.int().positive().optional(),
+  lastEvictedSeq: z.int().positive().optional(),
 });
 type Outbox = z.infer<typeof OutboxSchema>;
 type Controller = {
@@ -45,6 +51,33 @@ type Peer = {
 };
 
 const TIMEOUT_MS = 5000;
+const RETRY_MS = 1000;
+
+type Authority = Omit<
+  RenPluginRpcOutput<"ren-sidebar", "get-delegation-status">,
+  "controlledPeers"
+>;
+
+export function decideOutgoing(authority: Authority, peerId: string, started: boolean) {
+  const enabled = peerControlEnabled(authority, peerId);
+  if (enabled === started) return "keep";
+  return enabled ? "start" : "release";
+}
+
+export function decideAttachment(
+  { peerPolicies, inboundControllerId, inboundConnected, outboxPendingCount }: Authority,
+  controllerId: string,
+  outgoing?: { selfId: string; connected: boolean },
+) {
+  if (
+    (Object.hasOwn(peerPolicies, controllerId) && peerPolicies[controllerId]) ||
+    (outgoing && (outgoing.connected || outgoing.selfId < controllerId))
+  )
+    return "cycle";
+  if (inboundControllerId !== controllerId && (inboundConnected || outboxPendingCount))
+    return "busy";
+  return "allow";
+}
 
 export function createSidebarDelegation(store: SidebarStore, file: string) {
   const enqueue = createSerialQueue();
@@ -54,6 +87,7 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
   let outbox: Outbox | null | undefined;
   let folderRev = -1;
   let controller: Controller | undefined;
+  let retry: ReturnType<typeof setTimeout> | undefined;
   let pending: { requestId: string; finish(result: SidebarResult | null): void } | undefined;
 
   async function load() {
@@ -73,16 +107,22 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
     return outbox;
   }
 
-  const policyFor = (peerId: string) =>
-    Object.hasOwn(policies, peerId) ? policies[peerId] : undefined;
+  function authority(): Authority {
+    return {
+      inboundControllerId: outbox?.controllerId ?? null,
+      inboundConnected: Boolean(controller),
+      outboxPendingCount: outbox?.entries.length ?? 0,
+      peerPolicies: policies,
+    };
+  }
 
   function reconcile(peerId: string) {
     const peer = peers.get(peerId);
     if (!peer) return;
-    const enabled = policyFor(peerId) ?? !outbox;
-    if (!enabled) {
+    const decision = decideOutgoing(authority(), peerId, Boolean(peer.control));
+    if (decision === "release") {
       peer.control?.release();
-    } else if (!peer.control) {
+    } else if (decision === "start") {
       peer.control = controlSidebar(store, peer.selfId, peerId, peer.client, () => {
         delete peer.control;
       });
@@ -121,11 +161,39 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
     });
   }
 
-  async function flush(box: Outbox, deadline: number) {
+  function cancelRetry() {
+    clearTimeout(retry);
+    retry = undefined;
+  }
+
+  function scheduleRetry(current: Controller, { controllerId, streamId }: Outbox) {
+    if (retry || controller !== current || current.signal.aborted) return;
+    const timer = setTimeout(() => {
+      void enqueue(async () => {
+        if (retry !== timer) return;
+        retry = undefined;
+        if (
+          controller === current &&
+          outbox?.controllerId === controllerId &&
+          outbox.streamId === streamId
+        )
+          await flush(outbox, performance.now() + TIMEOUT_MS, false);
+      });
+    }, RETRY_MS);
+    retry = timer;
+  }
+
+  async function flush(box: Outbox, deadline: number, canRetry = true) {
     const last = box.entries.at(-1);
-    if (!last) return box;
+    const current = controller;
+    if (!last || !current) return box;
     const result = await request(box, box.entries, true, deadline);
-    if (!result || !("ackSeq" in result) || result.ackSeq !== last.seq) return box;
+    if (!result) {
+      if (canRetry) scheduleRetry(current, box);
+      return box;
+    }
+    cancelRetry();
+    if (!("ackSeq" in result) || result.ackSeq !== last.seq) return box;
     const saved = await save({
       ...box,
       entries: [],
@@ -161,7 +229,14 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
       const folders = box?.folders;
       if (!operation) {
         const state = await store.read();
-        return sidebarView(folders ? normalizeSidebarState({ ...state, folders }) : state);
+        const view = sidebarView(folders ? normalizeSidebarState({ ...state, folders }) : state);
+        if (!box) return view;
+        return {
+          ...view,
+          partial: true,
+          inboundControllerId: box.controllerId,
+          outboxPendingCount: box.entries.length,
+        };
       }
       const { result, nextFolders } = await store.mutate((state) => {
         const local = state.folders;
@@ -187,7 +262,9 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
           -MAX_SIDEBAR_ENTRIES,
         );
         const batchStartSeq = box.entries.length ? box.batchStartSeq : seq;
-        await save({ ...box, seq, entries, batchStartSeq, folders: nextFolders });
+        const lastEvictedSeq =
+          box.entries.length === MAX_SIDEBAR_ENTRIES ? box.entries[0]?.seq : box.lastEvictedSeq;
+        await save({ ...box, seq, entries, batchStartSeq, lastEvictedSeq, folders: nextFolders });
       }
       return result;
     });
@@ -209,15 +286,12 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
     },
     getDelegationStatus: () =>
       enqueue(async () => {
-        const box = await load();
+        await load();
         return {
-          inboundControllerId: box?.controllerId ?? null,
-          inboundConnected: Boolean(controller),
-          outboxPendingCount: box?.entries.length ?? 0,
+          ...authority(),
           controlledPeers: [...peers]
             .filter(([, peer]) => peer.control?.connected())
             .map(([id]) => id),
-          peerPolicies: policies,
         };
       }),
     setPeerControl: ({ peerId, enabled }: { peerId: string; enabled: boolean }) =>
@@ -258,14 +332,15 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
         let box = await load();
         if (isCancelled()) return undefined;
         const peer = peers.get(controllerId);
-        if (
-          policyFor(controllerId) ||
-          (peer?.control && (peer.control.connected() || peer.selfId < controllerId))
-        )
+        const decision = decideAttachment(
+          authority(),
+          controllerId,
+          peer?.control && { selfId: peer.selfId, connected: peer.control.connected() },
+        );
+        if (decision === "cycle")
           throw new Error("Sidebar delegation cycle: this daemon controls the requesting peer.");
+        if (decision === "busy") throw new Error("Sidebar already has a controller.");
         if (box?.controllerId !== controllerId) {
-          if (controller || box?.entries.length)
-            throw new Error("Sidebar already has a controller.");
           box = await save({
             controllerId,
             streamId: randomUUID(),
@@ -275,14 +350,18 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
           });
         }
         if (isCancelled()) return undefined;
+        cancelRetry();
         controller = next;
         for (const peerId of peers.keys()) reconcile(peerId);
         folderRev = -1;
         const release = () => {
+          next.signal.removeEventListener("abort", release);
           if (controller !== next) return;
           controller = undefined;
+          cancelRetry();
           pending?.finish(null);
         };
+        next.signal.addEventListener("abort", release, { once: true });
         if (box.entries.length)
           void enqueue(async () => {
             if (controller === next && outbox) await flush(outbox, performance.now() + TIMEOUT_MS);

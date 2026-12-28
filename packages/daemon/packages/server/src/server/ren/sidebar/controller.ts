@@ -25,6 +25,7 @@ export async function serveSidebarRequest(
   return store.mutate<SidebarResult>(
     (state, previous) => {
       let changed = false;
+      let skipped = previous?.skipped;
       const start = batchStartSeq ?? (entries.length === MAX_SIDEBAR_ENTRIES ? 1 : first.seq);
       const prior = previous?.folderIds
         ? Object.entries(previous.folderIds).map(([fromId, toId]) => ({
@@ -62,10 +63,13 @@ export async function serveSidebarRequest(
             applied.result.threadId = project(applied.result.threadId);
           return { ...applied, folderAliases: retained() };
         }
+        if (applied.reason)
+          skipped = { count: (skipped?.count ?? 0) + 1, lastSeq: seq, reason: applied.reason };
         changed ||= applied.changed;
       }
       return {
         changed,
+        skipped,
         folderAliases: retained(),
         result: { ackSeq: last.seq, rev: state.rev + Number(changed), folders: state.folders },
       };

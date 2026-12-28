@@ -8,7 +8,7 @@ import type {
   SidebarReplySchema,
 } from "@ren/protocol/ren/plugin-rpc-schemas";
 import type { z } from "zod";
-import { generateFolderId } from "./store.js";
+import { generateFolderId, type ReplaySkips } from "./store.js";
 
 export type SidebarMutation = z.infer<typeof SidebarMutationSchema>;
 export type SidebarResult = z.infer<typeof SidebarReplySchema>["result"];
@@ -115,15 +115,19 @@ export function applyMutation(
   snapshot: SidebarState,
   operation: SidebarMutation,
   createdId?: string,
-): { changed: boolean; result: SidebarResult } {
+): { changed: boolean; result: SidebarResult; reason?: ReplaySkips["reason"] } {
   const { folders, rev } = snapshot;
-  const fail = (error: string) => ({ changed: false, result: { error } });
+  const fail = (error: string, reason: ReplaySkips["reason"] = "invalid-mutation") => ({
+    changed: false,
+    result: { error },
+    reason,
+  });
   if (operation.kind === "organize") {
     const { threadId, folder, pinned, unread, detached = false } = operation;
     let changed = false;
     if (folder?.trim()) {
       const resolved = resolveFolder(folders, folder);
-      if (!resolved.ok) return fail(resolved.error);
+      if (!resolved.ok) return fail(resolved.error, "folder-unresolved");
       if (snapshot.agentFolders[threadId] !== resolved.folder.id) {
         snapshot.agentFolders[threadId] = resolved.folder.id;
         changed = true;
@@ -149,7 +153,7 @@ export function applyMutation(
   if (action !== "create" && !folder?.trim()) return fail(`${action} requires folder.`);
   if (action === "delete") {
     const resolved = resolveFolder(folders, folder ?? "");
-    if (!resolved.ok) return fail(resolved.error);
+    if (!resolved.ok) return fail(resolved.error, "folder-unresolved");
     snapshot.folders = folders.filter((entry) => entry.id !== resolved.folder.id);
     const removedThreads = deleteFolderRefs(snapshot.agentFolders, resolved.folder.id);
     return { changed: true, result: { deleted: resolved.folder, removedThreads, rev: rev + 1 } };
@@ -173,12 +177,15 @@ export function applyMutation(
     return { changed: true, result: { folder: created, created: true, rev: rev + 1 } };
   }
   const resolved = resolveFolder(folders, folder ?? "");
-  if (!resolved.ok) return fail(resolved.error);
+  if (!resolved.ok) return fail(resolved.error, "folder-unresolved");
   const collision = folders.find(
     (entry) => entry.id !== resolved.folder.id && entry.name.toLowerCase() === lower,
   );
   if (collision)
-    return fail(`Folder "${collision.name}" (${collision.id}) already uses that name.`);
+    return fail(
+      `Folder "${collision.name}" (${collision.id}) already uses that name.`,
+      "folder-conflict",
+    );
   const renamed = resolved.folder.name !== valid.name;
   resolved.folder.name = valid.name;
   return {

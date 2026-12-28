@@ -27,6 +27,13 @@ const ReceiptsSchema = z.record(
     .object({
       streamId: z.uuid(),
       seq: z.int().positive(),
+      skipped: z
+        .object({
+          count: z.int().positive(),
+          lastSeq: z.int().positive(),
+          reason: z.enum(["folder-unresolved", "folder-conflict", "invalid-mutation"]),
+        })
+        .optional(),
       folderIds: z.record(FolderIdSchema, FolderIdSchema).optional(),
       folderAliases: z.array(FolderAliasSchema).max(MAX_SIDEBAR_ENTRIES).optional(),
     })
@@ -36,11 +43,13 @@ const ReceiptsSchema = z.record(
     ),
 );
 type Receipts = z.infer<typeof ReceiptsSchema>;
+export type ReplaySkips = NonNullable<Receipts[string]["skipped"]>;
 
 interface SidebarMutationResult<T> {
   result: T;
   changed: boolean;
   folderAliases?: Receipts[string]["folderAliases"];
+  skipped?: Receipts[string]["skipped"];
 }
 
 export interface SidebarStore {
@@ -111,13 +120,16 @@ export function createSidebarStore(file: string): SidebarStore {
         const { state, receipts } = await load();
         const prior = delivery && receipts[delivery.peerId];
         const previous = prior && prior.streamId === delivery.streamId ? prior : undefined;
-        const { result, changed, folderAliases } = await fn(state, previous);
+        const { result, changed, folderAliases, skipped } = await fn(state, previous);
         if (delivery && delivery.seq > (previous?.seq ?? 0)) {
           const { peerId, streamId, seq } = delivery;
           await write(
             state,
             state.rev + Number(changed),
-            { ...receipts, [peerId]: { streamId, seq, folderAliases } },
+            {
+              ...receipts,
+              [peerId]: { streamId, seq, folderAliases, skipped: skipped ?? previous?.skipped },
+            },
             changed,
           );
         } else if (changed) await write(state, state.rev + 1, receipts);

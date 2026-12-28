@@ -422,6 +422,71 @@ describe("multi-host chaos", () => {
     return registrationId;
   }
 
+  it("labels partial reads and retries a lost replay reply without repeating a stale compound move", async () => {
+    const a = await start();
+    const b = await start();
+    const primary = await agent(a);
+    const peer = await agent(b);
+    await primary.call("manage_folder", { action: "create", name: "Private" });
+    const registrationId = await link(a, b);
+    await expect.poll(a.delegation).toMatchObject({ controlledPeers: [b.id] });
+    await peer.call("organize_thread", { threadId: "live", pinned: true });
+    await a.api.hosts.update(registrationId, { enabled: false });
+    await expect.poll(b.delegation).toMatchObject({ inboundConnected: false });
+    expect(await peer.call("get_sidebar")).toMatchObject({
+      partial: true,
+      inboundControllerId: a.id,
+      outboxPendingCount: 0,
+      pinnedIds: [],
+    });
+    await peer.call("organize_thread", { folder: "Private", pinned: true, unread: true });
+    await peer.call("organize_thread", { threadId: "later", unread: true });
+    const local = () => readFile(join(b.dir, "sidebar.json"), "utf8");
+    const before = await local();
+    expect(await peer.call("get_sidebar")).toMatchObject({
+      partial: true,
+      inboundControllerId: a.id,
+      outboxPendingCount: 2,
+    });
+    expect(await local()).toBe(before);
+    expect(before).not.toContain(a.id);
+    await primary.call("manage_folder", { action: "delete", folder: "Private" });
+    const invoke = LinkClient.prototype.invokePluginRpc;
+    const replies: unknown[] = [];
+    const spy = vi.spyOn(LinkClient.prototype, "invokePluginRpc").mockImplementation(function (
+      this: LinkClient,
+      plugin,
+      method,
+      input,
+    ) {
+      if (plugin === SIDEBAR_PLUGIN_ID && method === "reply") {
+        replies.push(input);
+        if (replies.length === 1) return Promise.resolve(null);
+      }
+      return invoke.call(this, plugin, method, input);
+    });
+    await a.api.hosts.update(registrationId, { enabled: true });
+    const outbox = async () =>
+      JSON.parse(await readFile(join(b.dir, "sidebar-outbox.json"), "utf8"));
+    await expect.poll(outbox, { timeout: 15000 }).toMatchObject({ entries: [] });
+    spy.mockRestore();
+    const ack = { result: { ackSeq: 3, rev: 4 } };
+    expect(replies).toMatchObject([ack, ack]);
+    const state = JSON.parse(await readFile(join(a.dir, "sidebar.json"), "utf8"));
+    expect(state.sidebarReceipts[b.id].skipped).toEqual({
+      count: 1,
+      lastSeq: 2,
+      reason: "folder-unresolved",
+    });
+    expect(state).toMatchObject({
+      rev: 4,
+      pinnedIds: [`${b.id}:live`],
+      unreadIds: [`${b.id}:later`],
+    });
+    expect(state.agentFolders).toEqual({});
+    expect(await peer.call("get_sidebar")).not.toHaveProperty("partial");
+  }, 30000);
+
   it("replays offline moves and edits against the original folders when names are reused", async () => {
     const a = await start();
     const b = await start();

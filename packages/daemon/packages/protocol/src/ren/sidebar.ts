@@ -14,6 +14,15 @@ export const SIDEBAR_PLUGIN_ID = "ren-sidebar";
 export const MAX_FOLDER_ID_LEN = 64;
 export const MAX_FOLDER_NAME_LEN = 48;
 
+export function peerControlEnabled(
+  status: { peerPolicies: Partial<Record<string, boolean>>; inboundControllerId: string | null },
+  peerId: string,
+): boolean {
+  return Object.hasOwn(status.peerPolicies, peerId)
+    ? status.peerPolicies[peerId] === true
+    : status.inboundControllerId === null;
+}
+
 export type SidebarFolder = z.infer<typeof SidebarFolderSchema>;
 export type SidebarSortMode = z.infer<typeof SidebarSortModeSchema>;
 export type NewThreadLocation = z.infer<typeof NewThreadLocationSchema>;
