@@ -58,6 +58,7 @@ import { readCachedTimeline } from "../../lib/timeline/timelineCache";
 import { mergeOptimisticItems } from "../../lib/timeline/timelineReconcile";
 import { createTimelineActivity } from "../../lib/timeline/timelineActivity";
 import {
+  createTimelineBlockStart,
   createTimelineStatusArrival,
   createTopOverlayInset,
 } from "../../lib/timeline/timelineEffects";
@@ -248,6 +249,16 @@ export function Timeline(props: TimelineProps) {
     (prev) => reconcileTimelineBlocks(prev, groupTimelineBlocks(timelineItems())),
     [],
   );
+
+  const blockStart = createTimelineBlockStart({
+    blocks,
+    renderedThreadId,
+    threadId: () => props.threadId,
+    searchOpen: () => props.searchOpen,
+    loadingOlder: session.loadingOlder,
+    scrollEl: () => scrollEl,
+    view: viewport.sessionView,
+  });
 
   const searchView = createTimelineSearchView({
     scrollEl: () => scrollEl,
@@ -750,6 +761,7 @@ export function Timeline(props: TimelineProps) {
 
           <TimelineBlocks
             blocks={blocks()}
+            start={blockStart()}
             renderedId={renderedThreadId()}
             draftThreadId={embedded ? null : renderedThreadId()}
             cwd={renderedCwd()}

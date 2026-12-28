@@ -7,10 +7,7 @@ import {
 } from "../../lib/timeline/searchHighlight";
 import type { BottomAnchor } from "../../lib/motion/scrollAnchor";
 import type { TimelineItem } from "../../lib/timeline/timeline";
-import {
-  bindTimelineSearchEffects,
-  isExcludedTopOverlay,
-} from "../../lib/timeline/timelineEffects";
+import { bindTimelineSearchEffects, topOverlays } from "../../lib/timeline/timelineEffects";
 import {
   buildSearchPattern,
   createLocationItemIndex,
@@ -25,13 +22,17 @@ import type { TimelineBlock } from "../../lib/timeline/turns";
 const SEARCH_MAX_RANGES = 4000;
 const SEARCH_REPAINT_MS = 120;
 const SEARCH_REVEAL_GAP_PX = 16;
-const TOP_OVERLAY_SELECTOR = "[data-floating-notice]:not([inert])";
 
 export function measureTopOverlaysBottom(
   scrollEl: HTMLElement,
-  options?: { barEl?: HTMLElement | undefined; exclude?: HTMLElement | undefined },
+  options?: {
+    barEl?: HTMLElement | undefined;
+    exclude?: HTMLElement | undefined;
+    scrollRect?: DOMRect;
+    notices?: HTMLElement[];
+  },
 ): number {
-  const scrollRect = scrollEl.getBoundingClientRect();
+  const scrollRect = options?.scrollRect ?? scrollEl.getBoundingClientRect();
   let covered = scrollRect.top;
   const { barEl, exclude } = options ?? {};
   if (barEl && barEl !== exclude) {
@@ -40,8 +41,8 @@ export function measureTopOverlaysBottom(
   }
   const scope = scrollEl.closest("main") ?? scrollEl.parentElement;
   if (!scope) return covered;
-  for (const el of scope.querySelectorAll<HTMLElement>(TOP_OVERLAY_SELECTOR)) {
-    if (el === exclude || exclude?.contains(el) || isExcludedTopOverlay(el, scope)) {
+  for (const el of options?.notices ?? topOverlays(scope)) {
+    if (el === exclude || exclude?.contains(el)) {
       continue;
     }
     const rect = el.getBoundingClientRect();
@@ -101,11 +102,11 @@ export function createTimelineSearchView(options: TimelineSearchViewOptions) {
   };
 
   const searchViewport = () => {
-    const { bottom } = options.scrollEl().getBoundingClientRect();
-    const top = measureTopOverlaysBottom(options.scrollEl(), { barEl });
+    const scrollRect = options.scrollEl().getBoundingClientRect();
+    const top = measureTopOverlaysBottom(options.scrollEl(), { barEl, scrollRect });
     return {
       top: top + SEARCH_REVEAL_GAP_PX,
-      bottom: bottom - options.bottomInset() - SEARCH_REVEAL_GAP_PX,
+      bottom: scrollRect.bottom - options.bottomInset() - SEARCH_REVEAL_GAP_PX,
     };
   };
 

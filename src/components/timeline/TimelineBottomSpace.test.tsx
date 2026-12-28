@@ -1,5 +1,5 @@
 import type { RenAgent } from "@ren/client";
-import { createSignal } from "solid-js";
+import { createRoot, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isDisabled } from "../../lib/interaction/inputGuards";
@@ -12,7 +12,12 @@ import { REPLY_HANDOFF_MS } from "../../lib/timeline/statusRow";
 import { getThreadStatusKind } from "../../lib/daemon/threads";
 import { toTimelineItem } from "../../lib/timeline/timeline";
 import { Timeline, type TimelineHandle } from "./Timeline";
-import { stubMatchMedia } from "../../test/domStubs";
+import {
+  createTimelineBlockStart,
+  createTopOverlayInset,
+} from "../../lib/timeline/timelineEffects";
+import { groupTimelineBlocks } from "../../lib/timeline/turns";
+import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 
 let host: HTMLDivElement;
 let dispose: (() => void) | null = null;
@@ -32,12 +37,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function makeClient(items: () => readonly Record<string, unknown>[]) {
+function makeClient(items: (threadId: string) => readonly Record<string, unknown>[]) {
   let listener: ((event: Record<string, unknown>) => void) | null = null;
   let seq = 0;
   const client = {
     agents: {
-      ref: () => ({
+      ref: (threadId: string) => ({
         timeline: {
           subscribe: (cb: (event: Record<string, unknown>) => void) => {
             listener = cb;
@@ -49,7 +54,7 @@ function makeClient(items: () => readonly Record<string, unknown>[]) {
             );
           },
           refetch: () => {
-            const list = items();
+            const list = items(threadId);
             seq = list.length;
             const entries = list.map((item, idx) => ({
               seqStart: idx + 1,
@@ -129,6 +134,167 @@ function mount(opts: {
 }
 
 describe("Timeline bottom space and node stability", () => {
+  it("coalesces overlay churn and resyncs after the timeline returns onstage", async () => {
+    const frames = stubFrames();
+    let resize!: () => void;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class extends ResizeObserver {
+        constructor(callback: ResizeObserverCallback) {
+          super(callback);
+          resize = () => callback([], this);
+        }
+      },
+    );
+    const main = document.createElement("main");
+    const wrap = document.createElement("div");
+    const scroll = document.createElement("div");
+    const notice = document.createElement("div");
+    notice.dataset.floatingNotice = "";
+    wrap.append(scroll);
+    main.append(wrap, notice);
+    host.append(main);
+    const read = vi.spyOn(scroll, "getBoundingClientRect");
+    const measureBottom = vi.fn(() => 80);
+    const [bottomInset, setBottomInset] = createSignal(10);
+    createRoot((stop) => {
+      dispose = stop;
+      createTopOverlayInset({
+        scrollEl: () => scroll,
+        overlayLayerEl: () => undefined,
+        bottomInset,
+        measureBottom,
+      });
+    });
+    expect(measureBottom).toHaveBeenCalledTimes(1);
+    notice.append("one");
+    await Promise.resolve();
+    notice.append("two");
+    await Promise.resolve();
+    resize();
+    setBottomInset(40);
+    expect([read.mock.calls.length, frames.pending()]).toEqual([1, 1]);
+    frames.flush();
+    expect(measureBottom).toHaveBeenCalledTimes(2);
+    wrap.dataset.offstage = "";
+    await Promise.resolve();
+    frames.flush();
+    scroll.setAttribute("inert", "");
+    delete wrap.dataset.offstage;
+    await Promise.resolve();
+    resize();
+    frames.flush();
+    expect(read).toHaveBeenCalledTimes(2);
+    scroll.removeAttribute("inert");
+    await Promise.resolve();
+    frames.flush();
+    expect(measureBottom).toHaveBeenCalledTimes(3);
+    wrap.remove();
+    await Promise.resolve();
+    frames.flush();
+    expect(read).toHaveBeenCalledTimes(3);
+    main.append(wrap);
+    await Promise.resolve();
+    frames.flush();
+    expect(measureBottom).toHaveBeenCalledTimes(4);
+    resize();
+    dispose?.();
+    dispose = null;
+    expect(frames.pending()).toBe(0);
+  });
+
+  it("mounts a fresh tail immediately and keeps live rows through prepends, search and a cached return", async () => {
+    const frames = stubFrames();
+    const [thread, select] = createSignal("heavy-tail");
+    const [searchOpen, setSearchOpen] = createSignal(false);
+    const client = makeClient((id) =>
+      Array.from({ length: id === "light-tail" ? 1 : 40 }, (_, i) => ({
+        type: "user_message",
+        text: id + i,
+        messageId: id + i,
+      })),
+    );
+    mount({
+      client,
+      get threadId() {
+        return thread();
+      },
+      searchOpen,
+    });
+    const rows = () => host.querySelectorAll("[data-user-message]");
+    await vi.waitFor(() => expect(host.textContent).toContain("heavy-tail39"));
+    const last = rows()[rows().length - 1];
+    const initial = rows().length;
+    expect(initial).toBeLessThan(40);
+    client.push({ type: "user_message", text: "just sent", messageId: "live-1" });
+    frames.flush();
+    expect(rows().length).toBeGreaterThan(initial + 1);
+    expect(rows().length).toBeLessThan(41);
+    expect(last?.isConnected).toBe(true);
+    expect(host.textContent).toContain("just sent");
+    setSearchOpen(true);
+    await Promise.resolve();
+    expect(rows()).toHaveLength(41);
+    expect(last?.isConnected).toBe(true);
+    setSearchOpen(false);
+    select("light-tail");
+    await vi.waitFor(() => expect(host.textContent).toContain("light-tail0"));
+    frames.flush();
+    select("heavy-tail");
+    expect(host.textContent).toContain("heavy-tail39");
+    expect(rows().length).toBeLessThan(40);
+    select("light-tail");
+    await Promise.resolve();
+    frames.flush();
+    expect(rows()).toHaveLength(1);
+    expect(host.textContent).toContain("light-tail0");
+  });
+
+  it("pins prepend frames, preserves a reader's offset, and flushes on scroll", async () => {
+    const frames = stubFrames();
+    const blocks = groupTimelineBlocks(
+      Array.from({ length: 40 }, (_, i) =>
+        toTimelineItem({ type: "user_message", text: String(i) }, String(i)),
+      ),
+    );
+    let pinned = true;
+    const stick = vi.fn();
+    const holdOffset = vi.fn((update: () => void) => update());
+    const [threadId, select] = createSignal("a");
+    const start = createRoot((stop) => {
+      dispose = stop;
+      return createTimelineBlockStart({
+        blocks: () => blocks,
+        renderedThreadId: () => "a",
+        threadId,
+        searchOpen: () => false,
+        loadingOlder: () => false,
+        scrollEl: () => host,
+        view: { isStuck: () => pinned, stick, holdOffset },
+      });
+    });
+    await Promise.resolve();
+    const initial = start();
+    frames.flush();
+    expect(stick).toHaveBeenCalledOnce();
+    const next = start();
+    expect(next).toBeLessThan(initial);
+    select("b");
+    expect(frames.pending()).toBe(0);
+    expect(start()).toBe(next);
+    select("a");
+    await Promise.resolve();
+    pinned = false;
+    frames.flush();
+    expect(start()).toBeLessThan(next);
+    expect(start()).toBeGreaterThan(0);
+    expect(holdOffset).toHaveBeenCalledOnce();
+    host.dispatchEvent(new Event("scroll"));
+    expect(start()).toBe(0);
+    expect(holdOffset).toHaveBeenCalledTimes(2);
+    expect(frames.pending()).toBe(0);
+  });
+
   it("hands over one handle that reads sent prompts and focuses search, and takes it back on unmount", async () => {
     const handles: (TimelineHandle | null)[] = [];
     const [searchOpen, setSearchOpen] = createSignal(false);

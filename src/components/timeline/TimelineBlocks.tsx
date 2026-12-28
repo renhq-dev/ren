@@ -47,6 +47,7 @@ interface TimelineBlocksProps
       Pick<TimelineRowProps, "client" | "skills" | "rewindModes" | "rewindBlocked" | "hydrating">
     > {
   blocks: readonly TimelineBlock[];
+  start?: number;
   renderedId: string | null;
   cwd: string | null;
   working: boolean;
@@ -127,6 +128,7 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
         : null;
     };
   });
+  const mounted = createMemo(() => (props.start ? props.blocks.slice(props.start) : props.blocks));
   const blockKey = (block: TimelineBlock) => `${renderedId() ?? ""}:${block.key}`;
   const threadNames = createMemo(() => buildThreadNameMap(props.threads), undefined, {
     equals: sameThreadNames,
@@ -145,10 +147,10 @@ export function TimelineBlocks(props: TimelineBlocksProps) {
 
   return (
     <>
-      <Keyed each={props.blocks} by={blockKey}>
+      <Keyed each={mounted()} by={blockKey}>
         {(block, index) => {
           const key = untrack(() => blockKey(block()));
-          const isLast = createMemo(() => index() === props.blocks.length - 1);
+          const isLast = createMemo(() => index() === mounted().length - 1);
           const message = () => {
             const b = block();
             return b.kind === "item" ? b : null;

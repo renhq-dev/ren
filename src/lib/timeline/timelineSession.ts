@@ -284,7 +284,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     batch(() => {
       showThread(threadId);
       syncOlderAvailability();
-      view.stick();
+      if (!view.isStuck()) view.stick();
       setItems(visible);
       dispatchPhase({ type: "mark-ready", threadId });
       dispatchPhase({ type: "stop-loading" });
@@ -918,7 +918,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
             }
             options.onTurnStatusChange(pendingStatus);
           }
-          if (needsReveal) {
+          if (needsReveal && !view.isStuck()) {
             view.stick();
           }
           if (swapsStage) dispatchPhase({ type: "mark-ready", threadId });
