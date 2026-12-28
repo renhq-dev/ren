@@ -163,7 +163,11 @@ async function openPeek(
     const el = document.querySelector<HTMLElement>("[data-peek-body]");
     expect(el).not.toBeNull();
     const current = untrack(readFound);
-    if ((!current || current.archivedAt) && !el?.textContent) {
+    if (
+      (!current || current.archivedAt) &&
+      !el?.textContent &&
+      !el?.querySelector('[aria-busy="true"]')
+    ) {
       throw new Error("waiting for peek body");
     }
     return el!;
@@ -209,6 +213,22 @@ describe("ThreadPeekDialog", () => {
       offline.request.mock.calls.length,
       openButton(offline.dialog),
     ]).toEqual(["GPU Box", true, 0, null]);
+  });
+
+  it("waits for the peer route before looking up an unlisted thread", async () => {
+    const [client, setClient] = createSignal<RenDaemonClient | null>(null);
+    const id = `srv_gpu:${ID}`;
+    const { body, request } = await openPeek(null, {
+      id,
+      get client() {
+        return client();
+      },
+    });
+    expect(request).not.toHaveBeenCalled();
+    expect(body.querySelector('[aria-busy="true"]')).not.toBeNull();
+    setClient(fakeTimelineClient());
+    expect(request).toHaveBeenCalledExactlyOnceWith(id);
+    expect(body.querySelector('[aria-busy="true"]')).toBeNull();
   });
 
   it("opens from the header or Cmd/Ctrl+Enter when allowed, shortens on mobile, and hides when locked", async () => {

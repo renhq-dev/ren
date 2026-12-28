@@ -151,9 +151,12 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
     return id ? (props.threads.find((thread) => thread.id === id) ?? null) : null;
   });
   const missingId = createMemo(() => (listed() ? null : displayThreadId()));
+  const awaitingPeer = createMemo(() =>
+    Boolean(hostIdFromKey(missingId()) && !props.scope.client()),
+  );
   createEffect(() => {
     const id = peek.threadId() ? missingId() : null;
-    if (id && !props.scope.offlineNotice()) props.lookup.request(id);
+    if (id && !awaitingPeer() && !props.scope.offlineNotice()) props.lookup.request(id);
   });
   const target = createMemo(() => {
     const pending = restoring();
@@ -163,7 +166,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
   });
   const lookupPending = () => {
     const id = missingId();
-    return id !== null && props.lookup.get(id) === undefined;
+    return id !== null && (awaitingPeer() || props.lookup.get(id) === undefined);
   };
   const live = createMemo(() => {
     const thread = target();
