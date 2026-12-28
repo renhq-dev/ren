@@ -3,8 +3,9 @@ import type { UsageReport } from "@ren/protocol/messages";
 type AvailableReport = Extract<UsageReport, { status: "available" }>;
 type Window = AvailableReport["windows"][number];
 
-/** Share of a window that must pass before its pace means anything. */
+const MIN_ELAPSED_MS = 60_000;
 const MIN_ELAPSED_SHARE = 0.1;
+const MIN_EARLY_USED_PCT = 20;
 const MIN_USED_PCT = 5;
 
 /**
@@ -13,12 +14,12 @@ const MIN_USED_PCT = 5;
  */
 function projectRunsOutAt(window: Window, readAtMs: number): string | null | undefined {
   const { usedPct, durationSeconds, resetsAt } = window;
-  if (usedPct == null || usedPct < MIN_USED_PCT || !durationSeconds || !resetsAt) return undefined;
+  if (usedPct == null || usedPct < MIN_USED_PCT || usedPct >= 100 || !durationSeconds || !resetsAt) return undefined;
   const resetsAtMs = Date.parse(resetsAt);
   const durationMs = durationSeconds * 1000;
   const elapsedMs = durationMs - (resetsAtMs - readAtMs);
-  const inWindow = resetsAtMs > readAtMs && elapsedMs >= durationMs * MIN_ELAPSED_SHARE;
-  if (!inWindow || usedPct >= 100) return undefined;
+  if (!Number.isFinite(elapsedMs) || resetsAtMs <= readAtMs || elapsedMs < MIN_ELAPSED_MS) return undefined;
+  if (elapsedMs < durationMs * MIN_ELAPSED_SHARE && usedPct < MIN_EARLY_USED_PCT) return undefined;
   const runsOutAtMs = readAtMs + ((100 - usedPct) / usedPct) * elapsedMs;
   return runsOutAtMs < resetsAtMs ? new Date(runsOutAtMs).toISOString() : null;
 }

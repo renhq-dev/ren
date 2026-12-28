@@ -3,6 +3,7 @@ import type { UsageReportEntry } from "@ren/protocol/messages";
 import type { ProviderUsageEnvironment } from "../../agent/agent-sdk-types.js";
 import { UsageSourceRegistry } from "./index.js";
 import { selectProviderUsageEnv } from "./provider-env.js";
+import { withRunOutProjections } from "./run-out.js";
 import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -3775,6 +3776,26 @@ test("reports name the configured provider signed in to each account", async () 
   });
 });
 
+test("early run-out projections require substantial usage and at least a minute of elapsed time", () => {
+  const hour = 3_600_000;
+  const start = Date.parse("2026-12-21T10:00:00.000Z");
+  const at = (ms: number) => new Date(start + ms).toISOString();
+  const project = (elapsedMs: number, usedPct: number, durationMs = 5 * hour) => {
+    const window = { id: "limit", label: "Limit", usedPct, durationSeconds: durationMs / 1000, resetsAt: at(durationMs) };
+    return withRunOutProjections({ status: "available", windows: [window] }, start + elapsedMs).windows[0]?.runsOutAt;
+  };
+
+  expect(project(8.4 * hour, 56, 7 * 24 * hour)).toBe(at(15 * hour));
+  expect(project(0, 56)).toBeUndefined();
+  expect(project(59_999, 56)).toBeUndefined();
+  expect(project(60_000, 20)).toBe(at(300_000));
+  expect(project(0.1 * hour, 6)).toBeUndefined();
+  expect(project(0.1 * hour, 19)).toBeUndefined();
+  expect(project(0.5 * hour, 10)).toBeNull();
+  expect(project(hour, 100)).toBeUndefined();
+  expect(project(5 * hour, 56)).toBeUndefined();
+});
+
 test("reports project when each window runs out and keep the projection through live readings", async () => {
   const hour = 3_600_000;
   const start = Date.parse("2026-12-21T10:00:00.000Z");
@@ -3795,6 +3816,8 @@ test("reports project when each window runs out and keep the projection through 
         { id: "fast", label: "Fast", usedPct: 50, ...limits },
         { id: "slow", label: "Slow", usedPct: 10, ...limits },
         { id: "light", label: "Light", usedPct: 2, ...limits },
+        { id: "weekly", label: "Weekly", usedPct: 6, durationSeconds: 7 * 86400, resetsAt: at(168 * hour) },
+        { id: "lasting", label: "Lasting", usedPct: 50, ...limits, runsOutAt: null },
         { id: "reported", label: "Reported", usedPct: 50, resetsAt: at(5 * hour), runsOutAt: at(3 * hour) },
       ],
     }),
@@ -3808,6 +3831,8 @@ test("reports project when each window runs out and keep the projection through 
     fast: at(4 * hour),
     slow: null,
     light: undefined,
+    weekly: undefined,
+    lasting: null,
     reported: at(3 * hour),
   });
 
@@ -3819,8 +3844,9 @@ test("reports project when each window runs out and keep the projection through 
     });
   now = start + 2.5 * hour;
   await observe("fast", 80, null);
+  await observe("weekly", 50, null);
   await observe("reported", 55, null);
-  expect(await runOuts()).toMatchObject({ fast: at(3.125 * hour), reported: at(3 * hour) });
+  expect(await runOuts()).toMatchObject({ fast: at(3.125 * hour), weekly: at(5 * hour), reported: at(3 * hour) });
 
   await observe("reported", 1, at(10 * hour));
   expect((await runOuts()).reported).toBeUndefined();
