@@ -702,6 +702,7 @@ describe("createHostPool", () => {
       peer.pushProject({ kind: "upsert", project: lab });
       expect(ch.projects().map((p) => p.projectId)).toEqual(["p_lab"]);
       must(peer.projectSubs[0]).emitError(new Error("timeout"));
+      expect(must(peer.projectSubs[0]).release).toHaveBeenCalledOnce();
       peer.setStatus("disconnected");
       peer.setStatus("connected");
       await flush();
@@ -1029,6 +1030,45 @@ describe("createHostPool", () => {
     });
   });
 
+  it("keeps a failed peer catalog unverified, shares its retry and drops old generation replies", async () => {
+    const peer = makeFakePeer();
+    peer.listProjects.mockRejectedValueOnce(new Error("unavailable"));
+    const { origin, hostsSub } = makeFakeOrigin();
+    await createRoot(async (cleanup) => {
+      const pool = createHostPool({ openChannel: async () => peer.routed });
+      pool.attach(origin);
+      hostsSub.emitSnapshot({ self: { serverId: "srv_mac", label: "Mac" }, hosts: [makeHost()] });
+      await flush();
+      peer.workspacesSub.emitSnapshot({ entries: [] });
+      peer.agentsSub.emitSnapshot({ entries: [] });
+      const channel = pool.getChannel("srv_linux")!;
+      expect(channel.catalogLoaded?.()).toBe(false);
+      expect(channel.projectsFailed?.()).toBe(true);
+      const pending = Promise.withResolvers<{ projects: RenProject[] }>();
+      peer.listProjects.mockReturnValueOnce(pending.promise);
+      channel.client.projects.refreshProjects();
+      channel.client.projects.refreshProjects();
+      expect(peer.listProjects).toHaveBeenCalledTimes(2);
+      const alpha = { projectId: "alpha" } as RenProject;
+      peer.pushProject({ kind: "upsert", project: alpha });
+      pending.resolve({ projects: [] });
+      await flush();
+      expect(channel.catalogLoaded?.()).toBe(true);
+      expect(channel.projects()).toEqual([alpha]);
+      const old = Promise.withResolvers<{ projects: RenProject[] }>();
+      peer.listProjects.mockReturnValueOnce(old.promise);
+      channel.client.projects.refreshProjects();
+      peer.setStatus("disconnected");
+      peer.setStatus("connected");
+      await flush();
+      old.resolve({ projects: [alpha] });
+      await flush();
+      expect(channel.projects()).toEqual([]);
+      pool.detach();
+      cleanup();
+    });
+  });
+
   it("holds peer catalogLoaded false across incremental project updates until projects.list resolves", async () => {
     const peer = makeFakePeer();
     let resolveList!: (res: { projects: RenProject[] }) => void;
@@ -1087,11 +1127,12 @@ describe("createHostPool", () => {
       expect(pendingCtx.projects.map((p) => p.projectId)).toEqual(["alpha"]);
       expect(pendingCtx.loaded).toBe(false);
 
-      resolveList({ projects: [alpha, beta] });
+      peer.pushProject({ kind: "remove", projectId: beta.projectId });
+      resolveList({ projects: [beta] });
       await flush();
       const ctx = routing.getHostContext("srv_gpu");
       expect(ctx.loaded).toBe(true);
-      expect(ctx.projects.map((p) => p.projectId)).toEqual(["alpha", "beta"]);
+      expect(ctx.projects.map((p) => p.projectId)).toEqual(["alpha"]);
 
       pool.detach();
       cleanup();

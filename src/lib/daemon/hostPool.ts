@@ -44,6 +44,7 @@ export interface PeerChannel extends HostSessionConnection {
   locationsAuthoritative: Accessor<boolean>;
   threadsLoaded: Accessor<boolean>;
   catalogLoaded?: Accessor<boolean>;
+  projectsFailed?: Accessor<boolean>;
   locations: Accessor<RenWorkspace[]>;
   projects: Accessor<RenProject[]>;
   profiles: HostProfiles;
@@ -88,14 +89,15 @@ function createPeerChannel(
   const [generation, setGeneration] = createSignal(1);
   const [threadsState, setThreadsState] = createSignal<SnapshotState>("pending");
   const [locationsState, setLocationsState] = createSignal<SnapshotState>("pending");
-  const [projectsListed, setProjectsListed] = createSignal(false);
   const threadsSettled = () => threadsState() !== "pending";
   const locationsSettled = () => locationsState() !== "pending";
   const threadsAuthoritative = () => threadsState() === "ready";
   const locationsAuthoritative = () => locationsState() === "ready";
   const threadsLoaded = () => threadsSettled() && locationsSettled();
   const catalogLoaded = () =>
-    projectsListed() && threadsAuthoritative() && locationsAuthoritative();
+    session.projectSnapshot.hasSuccessfulList() &&
+    threadsAuthoritative() &&
+    locationsAuthoritative();
   let alive = true;
 
   let currentConn: HostSessionConnection | null = null;
@@ -139,9 +141,6 @@ function createPeerChannel(
     void session.refreshAux(
       conn,
       () => alive && untrack(connected) && untrack(generation) === current,
-      {
-        onProjectsSettled: () => setProjectsListed(true),
-      },
     );
   };
   refresh();
@@ -156,7 +155,7 @@ function createPeerChannel(
       } else {
         if (untrack(threadsAuthoritative)) setThreadsState("stale");
         if (untrack(locationsAuthoritative)) setLocationsState("stale");
-        setProjectsListed(false);
+        session.projectSnapshot.invalidate();
         session.profiles.markStale();
         hostConfig.cancelPending();
       }
@@ -187,6 +186,7 @@ function createPeerChannel(
     locationsAuthoritative,
     threadsLoaded,
     catalogLoaded,
+    projectsFailed: session.projectsFailed,
     locations: session.threadList.locations,
     projects: session.projects,
     profiles: session.profiles.handle,

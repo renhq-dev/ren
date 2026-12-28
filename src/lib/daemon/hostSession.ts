@@ -3,7 +3,6 @@ import type {
   RenAgent,
   RenAgentUpdate,
   RenApi,
-  RenProject,
   RenWorkspace,
   RenWorkspaceUpdate,
 } from "@ren/client";
@@ -15,7 +14,7 @@ import type { HostConnection, HostId } from "./hostRef";
 import type { AlternateAccount } from "./hostRouting";
 import { observePluginNotices } from "./pluginNotices";
 import { createProfilesStore } from "./profiles";
-import { createProjectsHost, observeProjects } from "./projects";
+import { createProjectsHost } from "./projects";
 import { observeWithRenewal } from "./subscriptionRenewal";
 import { createThreadList } from "./threadList";
 
@@ -51,7 +50,6 @@ interface HostSessionOptions {
 }
 
 export function createHostSession(options: HostSessionOptions) {
-  const [projects, setProjects] = createSignal<RenProject[]>([]);
   const [alternateAccounts, setAlternateAccounts] = createSignal<AlternateAccount[]>([]);
   let threadsSub: (() => void) | null = null;
   let locationsSub: (() => void) | null = null;
@@ -93,11 +91,9 @@ export function createHostSession(options: HostSessionOptions) {
     ...(options.onThreadsApplied ? { onThreadsApplied: options.onThreadsApplied } : {}),
   });
 
-  const projectsHost = createProjectsHost({
+  const projectSnapshot = createProjectsHost({
     ...(options.hostId !== undefined ? { hostId: options.hostId } : {}),
     connection: options.connection,
-    projects,
-    setProjects,
     locations: threadList.locations,
     threads: threadList.threads,
     upsertLocation: threadList.upsertLocalLocation,
@@ -105,6 +101,7 @@ export function createHostSession(options: HostSessionOptions) {
     refreshThreads: options.refreshThreads ?? threadList.refreshThreads,
   });
 
+  const { projectsHost } = projectSnapshot;
   const profiles = createProfilesStore(activeHostConfig);
 
   const createClient = (
@@ -167,7 +164,8 @@ export function createHostSession(options: HostSessionOptions) {
     );
 
     if (!projectsSub) {
-      const managed = observeProjects(conn.api, isCurrent, setProjects, () => {
+      const managed = projectSnapshot.observe(conn.api, isCurrent, () => {
+        managed.release();
         if (projectsSub === managed) projectsSub = null;
       });
       projectsSub = managed;
@@ -181,31 +179,14 @@ export function createHostSession(options: HostSessionOptions) {
     releasePluginNotices ??= observePluginNotices(conn.daemon, conn.api);
   };
 
-  const refreshAux = async (
-    conn: HostSessionConnection,
-    isCurrent: () => boolean,
-    refreshOptions?: { refreshConfig?: boolean; onProjectsSettled?: () => void },
-  ) => {
-    const projectsPromise = conn.api.projects
-      .list()
-      .then(
-        (res) => {
-          if (isCurrent()) setProjects(res.projects);
-        },
-        () => {},
-      )
-      .finally(() => {
-        if (isCurrent()) refreshOptions?.onProjectsSettled?.();
-      });
+  const refreshAux = async (conn: HostSessionConnection, isCurrent: () => boolean) => {
+    const projectsPromise = projectSnapshot.refreshProjects();
 
-    const configPromise =
-      refreshOptions?.refreshConfig === false
-        ? Promise.resolve()
-        : getHostConfigStore(conn.client)
-            .capture()
-            .then((captured) => {
-              if (isCurrent()) captured.commit();
-            });
+    const configPromise = getHostConfigStore(conn.client)
+      .capture()
+      .then((captured) => {
+        if (isCurrent()) captured.commit();
+      });
 
     await Promise.all([projectsPromise, configPromise]);
   };
@@ -227,13 +208,15 @@ export function createHostSession(options: HostSessionOptions) {
 
   const reset = () => {
     releaseObservers();
+    projectSnapshot.invalidate();
     profiles.reset();
     commitHarnessConfigs(undefined);
   };
 
   return {
-    projects,
-    setProjects,
+    projects: projectsHost.projects,
+    projectSnapshot,
+    projectsFailed: () => projectSnapshot.settled() && !projectSnapshot.hasSuccessfulList(),
     alternateAccounts,
     threadList,
     projectsHost,

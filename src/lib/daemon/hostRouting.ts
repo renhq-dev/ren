@@ -31,6 +31,7 @@ export interface HostSettingsContext {
   client: RenDaemonClient | null;
   connected: boolean;
   loaded?: boolean | undefined;
+  projectsFailed?: boolean | undefined;
   projects: RenProject[];
   locations: RenWorkspace[];
   profiles: HostProfiles;
@@ -171,6 +172,7 @@ export function createHostRouting({
       client: peer.client,
       connected: connected() && peer.connected(),
       loaded: peer.catalogLoaded ? peer.catalogLoaded() : peer.threadsLoaded(),
+      projectsFailed: peer.projectsFailed?.(),
       projects: peer.projects(),
       locations: peer.locations(),
       profiles: peer.profiles,

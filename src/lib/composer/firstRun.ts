@@ -20,5 +20,5 @@ export function harnessesMissing(input: {
 }
 
 export function needsProjectCue(catalog: NewThreadCatalog): boolean {
-  return catalog.projectById.size === 0;
+  return catalog.loaded !== false && catalog.projectById.size === 0;
 }

@@ -37,6 +37,7 @@ interface CatalogProjectGroup extends Pick<CatalogProject, "projectId" | "label"
 export interface NewThreadCatalog {
   hostId?: string | null;
   loaded?: boolean;
+  retryProjects?: () => void;
   activeGroups: CatalogProjectGroup[];
   dormantProjects: CatalogProject[];
   onlyProject: CatalogProject | null;

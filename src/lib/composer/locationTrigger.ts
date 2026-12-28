@@ -40,13 +40,17 @@ export function createPickerCatalogs(
   const offline = createMemo(() => hosts().filter((h) => !h.online));
   const catalogs = mapArray(online, (option) => {
     const hostId = hostIdFromValue(option.value);
-    const current = () =>
-      (catalog().hostId ?? null) === hostId ? catalog() : picker()?.catalogForHost(hostId);
-    const ready = createMemo<boolean>((loaded) => loaded || current()?.loaded !== false, false);
-    const snapshot = createOpenSnapshot(
-      () => (ready() ? current() : null) ?? buildNewThreadCatalog([], [], [], hostId, false),
-      ready,
+    const current = createMemo(() =>
+      (catalog().hostId ?? null) === hostId ? catalog() : picker()?.catalogForHost(hostId),
     );
+    const ready = createMemo<boolean>((loaded) => loaded || current()?.loaded !== false, false);
+    const snapshot = createOpenSnapshot(() => {
+      const live = current();
+      if (ready() && live) return live;
+      const empty = buildNewThreadCatalog([], [], [], hostId, false);
+      if (live?.retryProjects) empty.retryProjects = live.retryProjects;
+      return empty;
+    }, ready);
     return { hostId, label: option.label, catalog: snapshot };
   });
   return { catalogs, offline, grouped: () => hosts().length > 1 };

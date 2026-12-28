@@ -1,4 +1,4 @@
-import type { Accessor, Setter } from "solid-js";
+import { batch, createSignal, type Accessor } from "solid-js";
 import type { RenAgent, RenApi, RenProject, RenProjectUpdate, RenWorkspace } from "@ren/client";
 import type { DaemonClient, PathInspection } from "@ren/client/internal/daemon-client";
 import { i18n } from "../i18n/runtime";
@@ -76,7 +76,7 @@ function applyProjectUpdate(prev: RenProject[], update: RenProjectUpdate): RenPr
 export function observeProjects(
   api: RenApi,
   isCurrent: () => boolean,
-  setProjects: Setter<RenProject[]>,
+  setProjects: (update: (prev: RenProject[]) => RenProject[]) => void,
   onError?: () => void,
 ): ManagedSub {
   return subscribeScopedEvent(
@@ -93,8 +93,6 @@ export function observeProjects(
 interface ProjectsHostDeps<C extends HostConnection> {
   hostId?: HostId | null;
   connection: () => C | null;
-  projects: Accessor<RenProject[]>;
-  setProjects: Setter<RenProject[]>;
   locations: Accessor<RenWorkspace[]>;
   threads: Accessor<RenAgent[]>;
   upsertLocation: (location: RenWorkspace) => void;
@@ -102,9 +100,7 @@ interface ProjectsHostDeps<C extends HostConnection> {
   refreshThreads: () => Promise<void>;
 }
 
-export function createProjectsHost<C extends HostConnection>(
-  deps: ProjectsHostDeps<C>,
-): ProjectsHost {
+export function createProjectsHost<C extends HostConnection>(deps: ProjectsHostDeps<C>) {
   const requireConnection = (): C => {
     const conn = deps.connection();
     if (!conn) throw new Error(i18n().t("errors.common.notConnected"));
@@ -113,13 +109,42 @@ export function createProjectsHost<C extends HostConnection>(
 
   const isCurrent = (conn: C) => deps.connection() === conn;
 
-  const refreshProjects = (conn: C) =>
-    void conn.api.projects
-      .list()
-      .then((res) => {
-        if (isCurrent(conn)) deps.setProjects(res.projects);
-      })
-      .catch(() => {});
+  const [projects, setProjects] = createSignal<RenProject[]>([]);
+  const [state, setState] = createSignal<"pending" | "failed" | "ready">("pending");
+  type Change = (rows: RenProject[]) => RenProject[];
+  let pending: { changes: Change[]; promise: Promise<void> } | null = null;
+
+  const update = (change: Change) => {
+    pending?.changes.push(change);
+    setProjects(change);
+  };
+  const invalidate = () => {
+    pending = null;
+    setState("pending");
+  };
+  const refreshProjects = () => {
+    const conn = deps.connection();
+    if (!conn) return Promise.resolve();
+    if (pending) return pending.promise;
+    const changes: Change[] = [];
+    const promise = conn.api.projects.list().then(
+      (res) => {
+        if (pending?.changes !== changes || !isCurrent(conn)) return;
+        pending = null;
+        batch(() => {
+          setProjects(changes.reduce((rows, apply) => apply(rows), res.projects));
+          setState("ready");
+        });
+      },
+      () => {
+        if (pending?.changes !== changes || !isCurrent(conn)) return;
+        pending = null;
+        if (state() !== "ready") setState("failed");
+      },
+    );
+    pending = { changes, promise };
+    return promise;
+  };
 
   const scopeLocation = (location: NewThreadLocation): NewThreadLocation => {
     if (!deps.hostId || location.kind === "workspace") return location;
@@ -130,9 +155,9 @@ export function createProjectsHost<C extends HostConnection>(
     const { project, location } = onboarded;
     const scoped = scopeLocation(location);
     if (!isCurrent(conn)) return scoped;
-    deps.setProjects((prev) => [project, ...prev.filter((p) => p.projectId !== project.projectId)]);
+    update((prev) => [project, ...prev.filter((p) => p.projectId !== project.projectId)]);
     void deps.refreshLocations();
-    refreshProjects(conn);
+    void refreshProjects();
     return scoped;
   };
 
@@ -155,7 +180,7 @@ export function createProjectsHost<C extends HostConnection>(
     const conn = requireConnection();
     const res = await conn.daemon.renameProject(projectId, customName);
     if (!isCurrent(conn)) return;
-    deps.setProjects((prev) =>
+    update((prev) =>
       prev.map((p) =>
         p.projectId === projectId
           ? {
@@ -166,7 +191,7 @@ export function createProjectsHost<C extends HostConnection>(
           : p,
       ),
     );
-    refreshProjects(conn);
+    void refreshProjects();
     void deps.refreshLocations();
   };
 
@@ -177,7 +202,7 @@ export function createProjectsHost<C extends HostConnection>(
       branch.trim() || null,
     );
     if (!isCurrent(conn)) return;
-    deps.setProjects((prev) =>
+    update((prev) =>
       prev.map((p) =>
         p.projectId === projectId ? { ...p, projectDefaultBaseBranch: defaultBaseBranch } : p,
       ),
@@ -188,8 +213,8 @@ export function createProjectsHost<C extends HostConnection>(
     const conn = requireConnection();
     await conn.daemon.removeProject(projectId, { force: options.force === true });
     if (!isCurrent(conn)) return;
-    deps.setProjects((prev) => prev.filter((p) => p.projectId !== projectId));
-    refreshProjects(conn);
+    update((prev) => prev.filter((p) => p.projectId !== projectId));
+    void refreshProjects();
     void deps.refreshThreads();
   };
 
@@ -257,14 +282,11 @@ export function createProjectsHost<C extends HostConnection>(
     return res.repositories;
   };
 
-  return {
-    projects: deps.projects,
+  const projectsHost: ProjectsHost = {
+    projects,
     locations: deps.locations,
     threads: deps.threads,
-    refreshProjects: () => {
-      const conn = deps.connection();
-      if (conn) refreshProjects(conn);
-    },
+    refreshProjects: () => void refreshProjects(),
     addProject,
     cloneProject,
     createDirectory,
@@ -278,5 +300,15 @@ export function createProjectsHost<C extends HostConnection>(
     removeProject,
     readProjectConfig,
     writeProjectConfig,
+  };
+
+  return {
+    projectsHost,
+    refreshProjects,
+    invalidate,
+    settled: () => state() !== "pending",
+    hasSuccessfulList: () => state() === "ready",
+    observe: (api: RenApi, current: () => boolean, onError: () => void) =>
+      observeProjects(api, current, update, onError),
   };
 }

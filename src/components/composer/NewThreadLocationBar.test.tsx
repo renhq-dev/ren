@@ -759,6 +759,25 @@ describe("NewThreadLocationBar", () => {
     },
   );
 
+  it("offers a retry for an unavailable peer catalog and admits its first successful list", () => {
+    const [ready, setReady] = createSignal(false);
+    const retryProjects = vi.fn(() => setReady(true));
+    mount(null, {
+      isMobile: false,
+      hostPicker: {
+        ...hosts(vi.fn()),
+        catalogForHost: (id) =>
+          id === "srv_gpu" && !ready()
+            ? { ...buildNewThreadCatalog([], [], [], id, false), retryProjects }
+            : buildNewThreadCatalog([], [], [], id, true),
+      },
+    });
+    openTarget();
+    row("Retry").click();
+    expect(retryProjects).toHaveBeenCalledOnce();
+    expect(row("Retry")).toBeUndefined();
+  });
+
   it("opens an entirely dormant host list expanded and keeps its disclosure in arrow navigation", () => {
     const dormant = (hostId: string | null) =>
       buildNewThreadCatalog(

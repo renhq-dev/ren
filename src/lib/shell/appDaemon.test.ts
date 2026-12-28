@@ -547,6 +547,22 @@ describe("createDaemonStore", () => {
     rpcFail.dispose();
   });
 
+  it("completes primary boot after a failed project list without declaring the catalog ready", async () => {
+    mockState.projects = Promise.reject(new Error("temporarily unavailable"));
+    const store = await connected();
+    expect(store.initialLoaded()).toBe(true);
+    expect(store.getHostContext(null)).toMatchObject({ loaded: false, projectsFailed: true });
+    mockState.projects = [{ projectId: "ren" }];
+    store.projectsHost.refreshProjects();
+    await vi.waitFor(() => expect(store.getHostContext(null).loaded).toBe(true));
+    expect(store.getHostContext(null)).toMatchObject({
+      loaded: true,
+      projectsFailed: false,
+      projects: [{ projectId: "ren" }],
+    });
+    store.dispose();
+  });
+
   it("applies live project updates, recreates failed project subs, keeps added projects ahead of stale refresh, and ignores old-epoch adds", async () => {
     mockState.projects = [{ projectId: "p_ren", projectDisplayName: "ren" }];
     const store = await connected();

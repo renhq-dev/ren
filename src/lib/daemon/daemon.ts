@@ -220,6 +220,8 @@ export function createDaemonStore(options: DaemonStoreOptions) {
     connection,
     connected: () => connState() === "connected",
     primaryContext: () => ({
+      loaded: initialLoaded() && primarySession.projectSnapshot.hasSuccessfulList(),
+      projectsFailed: primarySession.projectsFailed(),
       projects: projects(),
       locations: primaryLocations(),
       profiles: profileStore.handle,
@@ -572,6 +574,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
             pendingLocations = null;
           }
           batch(() => {
+            primarySession.projectSnapshot.invalidate();
             profileStore.markStale();
             getHostConfigStore(conn.primaryClient).cancelPending();
             setConnState(state.nextRetryAt ? "reconnecting" : "error");
