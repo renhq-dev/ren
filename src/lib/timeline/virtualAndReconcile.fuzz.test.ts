@@ -89,8 +89,9 @@ function naiveVirtualWindowOracle(
   }
   const offsets = naiveOffsetsOracle(heights);
   const totalHeightPx = offsets[count] ?? 0;
-  const clampedScroll = scrollTop <= 0 ? 0 : scrollTop >= totalHeightPx ? totalHeightPx : scrollTop;
   const safeViewport = viewportHeight <= 0 ? 0 : viewportHeight;
+  const maxTop = Math.max(0, totalHeightPx - safeViewport);
+  const clampedScroll = scrollTop <= 0 ? 0 : Math.min(scrollTop, maxTop);
 
   let firstVisible = count;
   if (clampedScroll <= 0) {

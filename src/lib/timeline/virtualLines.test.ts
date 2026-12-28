@@ -358,7 +358,7 @@ describe("virtualLines stateful and property fuzz", () => {
           );
 
           if (count > 0) {
-            const clamped = Math.max(0, Math.min(scrollTop, expectedTotal));
+            const clamped = Math.max(0, Math.min(scrollTop, expectedTotal - viewportHeight));
             const bottom = clamped + Math.max(0, viewportHeight);
             if (clamped < expectedTotal && viewportHeight > 0) {
               assertVirtualInvariant(
