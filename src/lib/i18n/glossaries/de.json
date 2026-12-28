@@ -356,7 +356,7 @@
     {
       "source": "Media viewer",
       "target": "Medienansicht",
-      "notes": "Lightbox inspecting images and video."
+      "notes": "Viewer inspecting images and video."
     },
     {
       "source": "File preview",

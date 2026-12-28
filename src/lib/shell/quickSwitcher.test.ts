@@ -197,7 +197,7 @@ describe("quickSwitcher", () => {
       title: "Check for updates",
     });
     expect(find(items, "action:focusComposer")).toMatchObject({ title: "Focus composer" });
-    expect(find(items, "action:focusDetails")).toMatchObject({ title: "Focus right sidebar" });
+    expect(find(items, "action:focusRightSidebar")).toMatchObject({ title: "Focus right sidebar" });
     expect(titles(items, "details")).toContain("Focus right sidebar");
     expect(titles(items, "inspector")).toContain("Focus right sidebar");
     expect(titles(items, "unread")[0]).toContain("finished or needs input");
@@ -216,7 +216,7 @@ describe("quickSwitcher", () => {
       "action:focusThreads",
       "action:focusTimeline",
       "action:focusComposer",
-      "action:focusDetails",
+      "action:focusRightSidebar",
     ]);
 
     const macItems = buildQuickSwitcherItems({
@@ -259,7 +259,7 @@ describe("quickSwitcher", () => {
       canFocusComposer: false,
     });
     expect(find(disabledComposerItems, "action:focusComposer")).toBeUndefined();
-    expect(find(disabledComposerItems, "action:focusDetails")).toBeUndefined();
+    expect(find(disabledComposerItems, "action:focusRightSidebar")).toBeUndefined();
     expect(find(disabledComposerItems, "action:openWhatsNew")).toBeUndefined();
     expect(find(disabledComposerItems, "action:toggleRightSidebar")).toBeDefined();
   });
@@ -649,8 +649,8 @@ describe("quickSwitcher", () => {
     expect(matchKeys("Profile")).toContain("action:openSettings");
     expect(matchKeys("Schedules")).toContain("action:openSchedules");
     expect(matchKeys("Cron")).toContain("action:openSchedules");
-    expect(matchKeys("Details")).toContain("action:focusDetails");
-    expect(matchKeys("Inspector")).toContain("action:focusDetails");
+    expect(matchKeys("Details")).toContain("action:focusRightSidebar");
+    expect(matchKeys("Inspector")).toContain("action:focusRightSidebar");
     expect(matchKeys("Git")).toContain("action:openGitChanges");
     expect(matchKeys("Terminal")).toEqual(
       expect.arrayContaining(["terminal:t1", "action:openTerminals"]),

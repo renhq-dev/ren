@@ -227,7 +227,7 @@ describe("locationCatalog", () => {
     expect(pick([notes], [], [], "srv_gpu")).toEqual({ ...notesRoot, serverId: "srv_gpu" });
   });
 
-  it("maps destinations and isolates remote host catalogs", () => {
+  it("maps locations and isolates remote host catalogs", () => {
     expect([
       isSameOrDescendantPath("/a/b/c", "/a/b"),
       isSameOrDescendantPath("/a/bc", "/a/b"),

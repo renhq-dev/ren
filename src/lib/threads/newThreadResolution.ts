@@ -236,13 +236,13 @@ export function resolveModelChangePatch(input: {
 
 export function resolveHostSwitchPatch(
   hostId: string | null,
-  destination: NewThreadLocation | null,
+  location: NewThreadLocation | null,
   worktreeOptions: NewWorktreeOptions | null,
 ): Partial<NewThreadDraft> {
   return {
     hostId,
     hasExplicitHost: true,
-    destination,
+    destination: location,
     worktreeOptions,
     createdWorkspaceId: null,
     ...NO_CHOICE,

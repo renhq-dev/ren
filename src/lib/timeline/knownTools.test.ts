@@ -36,6 +36,9 @@ describe("knownTools", () => {
     expect(describeStep(unknown("manage_task", { Action: "kill", TaskId: UUID })).verb).toBe(
       "Stopped task",
     );
+    expect(
+      describeStep(unknown("manage_subagents", { Action: "kill", ConversationIds: [UUID] })).verb,
+    ).toBe("Stopped subagent");
     expect(describeStep(unknown("manage_subagents", { Action: "kill_all" })).verb).toBe(
       "Stopped subagents",
     );

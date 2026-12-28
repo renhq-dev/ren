@@ -3,9 +3,9 @@ import { createSignal, onCleanup, untrack } from "solid-js";
 import {
   createMeasureCache,
   type createCarouselTrack,
-  type createLightboxFlight,
+  type createMediaViewerFlight,
   type createZoomSpring,
-} from "./lightboxFlip";
+} from "./mediaViewerFlip";
 import {
   isRectVisible,
   poseTransform,
@@ -13,8 +13,12 @@ import {
   type Rect,
   type Size,
   type SourceFrame,
-} from "./lightboxGeometry";
-import { isLightboxVideo, type LightboxGallery, type LightboxImage } from "./lightboxGallery";
+} from "./mediaViewerGeometry";
+import {
+  isMediaViewerVideo,
+  type MediaViewerGallery,
+  type MediaViewerItem,
+} from "./mediaViewerGallery";
 import { FIT_VIEW, type PanState, type Point, type Viewport } from "./zoom";
 
 interface StageGeometry {
@@ -52,8 +56,8 @@ export function naturalOf(el: HTMLImageElement | null | undefined): Size | null 
 }
 
 export function sameGalleryItems(
-  a: readonly LightboxImage[],
-  b: readonly LightboxImage[],
+  a: readonly MediaViewerItem[],
+  b: readonly MediaViewerItem[],
 ): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
@@ -62,7 +66,7 @@ export function sameGalleryItems(
     if (
       !left ||
       !right ||
-      isLightboxVideo(left) !== isLightboxVideo(right) ||
+      isMediaViewerVideo(left) !== isMediaViewerVideo(right) ||
       left.src !== right.src ||
       left.sourceEl !== right.sourceEl ||
       left.file !== right.file
@@ -89,14 +93,14 @@ export function resetSlideImg(el: HTMLImageElement | undefined): void {
   clearFlightInlineStyles(el);
 }
 
-interface LightboxStageDeps {
+interface MediaViewerStageDeps {
   activeIndex: () => number;
-  activeItem: () => LightboxImage | null;
+  activeItem: () => MediaViewerItem | null;
 }
 
-type LightboxStage = ReturnType<typeof createLightboxStage>;
+type MediaViewerStage = ReturnType<typeof createMediaViewerStage>;
 
-export function createLightboxStage(deps: LightboxStageDeps) {
+export function createMediaViewerStage(deps: MediaViewerStageDeps) {
   let overlayEl: HTMLDivElement | undefined;
   let backdropEl: HTMLDivElement | undefined;
   let stageEl: HTMLDivElement | undefined;
@@ -289,12 +293,12 @@ export function createLightboxStage(deps: LightboxStageDeps) {
   };
 }
 
-export interface LightboxRuntime extends LightboxStageDeps {
-  stage: LightboxStage;
-  flight: ReturnType<typeof createLightboxFlight>;
+export interface MediaViewerRuntime extends MediaViewerStageDeps {
+  stage: MediaViewerStage;
+  flight: ReturnType<typeof createMediaViewerFlight>;
   carousel: ReturnType<typeof createCarouselTrack>;
   zoomSpring: ReturnType<typeof createZoomSpring>;
-  activeItems: () => readonly LightboxImage[];
+  activeItems: () => readonly MediaViewerItem[];
   activeIsVideo: () => boolean;
   closing: () => boolean;
   swiping: () => boolean;
@@ -305,7 +309,10 @@ export interface LightboxRuntime extends LightboxStageDeps {
   setPose: (next: PanState) => void;
   commitView: (next: PanState) => void;
   setShown: (
-    next: LightboxGallery | null | ((cur: LightboxGallery | null) => LightboxGallery | null),
+    next:
+      | MediaViewerGallery
+      | null
+      | ((cur: MediaViewerGallery | null) => MediaViewerGallery | null),
   ) => void;
   setClosing: (value: boolean) => void;
   setDragging: (value: boolean) => void;

@@ -48,9 +48,9 @@ import { MentionPopover } from "../composer/MentionPopover";
 import { ReasoningIcon } from "../composer/ReasoningPicker";
 import type { MentionCandidate } from "../../lib/composer/mentions";
 import { HarnessIcon } from "../ui/HarnessIcon";
-import { ImageLightbox, type LightboxGallery } from "../ui/ImageLightbox";
+import { MediaViewer, type MediaViewerGallery } from "../ui/MediaViewer";
 import { LOCAL_FILE_ORIGIN } from "../../lib/media/filePreview";
-import { collectLightboxGallery, imageFileGallery } from "../../lib/media/lightboxGallery";
+import { collectMediaViewerGallery, imageFileGallery } from "../../lib/media/mediaViewerGallery";
 import { MenuPopover } from "../ui/MenuPopover";
 import rows from "../ui/MenuRows.module.css";
 import { attachMenuGlide } from "../ui/menuGlide";
@@ -76,7 +76,7 @@ import {
 } from "../../lib/threads/archiveWarnings";
 import { terminalLocationMenuTitle, TerminalLocationMenu } from "../terminals/TerminalLocationMenu";
 import {
-  LIGHTBOX_PHOTOS,
+  MEDIA_VIEWER_PHOTOS,
   LINKED_IMAGE_PATH,
   LINKED_IMAGE_READS,
   terminalLocationSections,
@@ -720,12 +720,12 @@ function MentionDemo() {
   );
 }
 
-function LightboxDemo() {
-  const [gallery, setGallery] = createSignal<LightboxGallery | null>(null);
+function MediaViewerDemo() {
+  const [gallery, setGallery] = createSignal<MediaViewerGallery | null>(null);
   return (
     <>
-      <div class={s.row} data-lightbox-gallery="true">
-        <For each={LIGHTBOX_PHOTOS}>
+      <div class={s.row} data-media-viewer-gallery="true">
+        <For each={MEDIA_VIEWER_PHOTOS}>
           {(photo) => (
             <button
               type="button"
@@ -733,20 +733,20 @@ function LightboxDemo() {
               aria-label={`Open ${photo.alt}`}
               onClick={(e) => {
                 const sourceEl = e.currentTarget.querySelector("img");
-                if (sourceEl) setGallery(collectLightboxGallery(sourceEl));
+                if (sourceEl) setGallery(collectMediaViewerGallery(sourceEl));
               }}
             >
               <img
                 src={photo.src}
                 alt={photo.alt}
                 class={`${styles.thumb} ${photo.cover ? styles.thumbCover : ""}`}
-                data-lightbox-thumb="true"
+                data-media-viewer-thumb="true"
               />
             </button>
           )}
         </For>
       </div>
-      <ImageLightbox
+      <MediaViewer
         image={gallery() ? (gallery()!.items[gallery()!.index] ?? null) : null}
         items={gallery()?.items}
         index={gallery()?.index}
@@ -773,7 +773,7 @@ function LinkedImageDemo() {
           )}
         </For>
       </div>
-      <ImageLightbox
+      <MediaViewer
         image={gallery()?.items[0] ?? null}
         readFile={read()?.readFile ?? null}
         onClose={() => setRead(null)}
@@ -1631,16 +1631,16 @@ export function OverlaysSection() {
       </Specimen>
 
       <Specimen
-        title="ImageLightbox"
-        source="ImageLightbox.tsx"
+        title="MediaViewer"
+        source="MediaViewer.tsx"
         note="Tap a photo for a spring FLIP open and interruptible return. Swipe sideways to flick between photos, drag down to throw back into the active thumbnail, or use arrow keys for instant switches."
       >
-        <LightboxDemo />
+        <MediaViewerDemo />
       </Specimen>
 
       <Specimen
-        title="ImageLightbox, linked file"
-        source="ImageLightbox.tsx"
+        title="MediaViewer, linked file"
+        source="MediaViewer.tsx"
         note="An image file link opens on its own with a fade, and adds the filename, the path, and this Mac's file actions."
       >
         <LinkedImageDemo />

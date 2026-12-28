@@ -44,7 +44,7 @@ const renderDialog = (
           readFile={readFile as unknown as Parameters<typeof FilePreviewDialog>[0]["readFile"]}
           listDirectory={null}
           connected
-          onOpenLightbox={() => {}}
+          onOpenMediaViewer={() => {}}
           onClose={() => {}}
         />
       </HostLabelContext.Provider>
@@ -181,7 +181,7 @@ describe("FilePreviewDialog", () => {
             readFile={readFile as unknown as Parameters<typeof FilePreviewDialog>[0]["readFile"]}
             listDirectory={null}
             connected
-            onOpenLightbox={() => {}}
+            onOpenMediaViewer={() => {}}
             onClose={() => {}}
           />
         ),
@@ -244,7 +244,7 @@ describe("FilePreviewDialog", () => {
             readFile={readFile as unknown as Parameters<typeof FilePreviewDialog>[0]["readFile"]}
             listDirectory={null}
             connected
-            onOpenLightbox={() => {}}
+            onOpenMediaViewer={() => {}}
             onClose={() => {}}
           />
         ),
@@ -308,7 +308,7 @@ describe("FilePreviewDialog directories", () => {
     const calls = {
       readFile: vi.fn(notFile),
       listDirectory: lister(),
-      onOpenLightbox: vi.fn(),
+      onOpenMediaViewer: vi.fn(),
       onClose: vi.fn(),
     };
     dispose = render(
@@ -411,7 +411,7 @@ describe("FilePreviewDialog directories", () => {
       path: `/Users/me/evidence/${name}`,
       origin: remoteOrigin,
     });
-    expect(calls.onOpenLightbox).toHaveBeenCalledWith({
+    expect(calls.onOpenMediaViewer).toHaveBeenCalledWith({
       items: [
         { src: "", alt: "shot-2.png", file: file("shot-2.png") },
         { src: "", alt: "shot-10.png", file: file("shot-10.png") },
@@ -462,7 +462,7 @@ describe("FilePreviewDialog directories", () => {
           readFile={listDirectory() && notFile}
           listDirectory={listDirectory()}
           connected={listDirectory() !== null}
-          onOpenLightbox={() => {}}
+          onOpenMediaViewer={() => {}}
           onClose={() => {}}
         />
       ),
@@ -526,7 +526,7 @@ describe("FilePreviewDialog markdown preview", () => {
         size: content.length,
       };
     });
-    const onOpenLightbox = vi.fn();
+    const onOpenMediaViewer = vi.fn();
     const onClose = vi.fn();
     dispose = render(
       () => (
@@ -535,14 +535,14 @@ describe("FilePreviewDialog markdown preview", () => {
           readFile={readFile as unknown as DialogProps["readFile"]}
           listDirectory={null}
           connected
-          onOpenLightbox={onOpenLightbox}
+          onOpenMediaViewer={onOpenMediaViewer}
           onClose={onClose}
           {...props}
         />
       ),
       host,
     );
-    return { readFile, onOpenLightbox, onClose };
+    return { readFile, onOpenMediaViewer, onClose };
   };
 
   afterEach(() => {
@@ -681,9 +681,9 @@ describe("FilePreviewDialog markdown preview", () => {
     expect(document.querySelector('button[aria-label="Show source"]')).toBeNull();
   });
 
-  it("drills into relative .md links on the breadcrumb stack, returns on Escape, scrolls #anchors without mutating hash, and opens images in the lightbox", async () => {
+  it("drills into relative .md links on the breadcrumb stack, returns on Escape, scrolls #anchors without mutating hash, and opens images in the media viewer", async () => {
     const initialHash = window.location.hash;
-    const { onOpenLightbox, onClose } = mountMarkdown({
+    const { onOpenMediaViewer, onClose } = mountMarkdown({
       target: {
         path: "/Users/me/ren/docs/ARCHITECTURE.md",
         line: null,
@@ -714,10 +714,10 @@ describe("FilePreviewDialog markdown preview", () => {
       "/local-image?path=%2FUsers%2Fme%2Fren%2Fdocs%2Fdiagram.png",
     );
     img.click();
-    expect(onOpenLightbox).not.toHaveBeenCalled();
+    expect(onOpenMediaViewer).not.toHaveBeenCalled();
     img.dispatchEvent(new Event("load"));
     img.click();
-    expect(onOpenLightbox).toHaveBeenCalledTimes(1);
+    expect(onOpenMediaViewer).toHaveBeenCalledTimes(1);
 
     const fileLink = preview.querySelector<HTMLButtonElement>(
       'button.ren-file-link[data-file-path="/Users/me/ren/docs/DESIGN_SYSTEM.md"]',
@@ -801,7 +801,7 @@ describe("FilePreviewDialog markdown preview", () => {
           readFile={readFile as unknown as DialogProps["readFile"]}
           listDirectory={null}
           connected
-          onOpenLightbox={() => {}}
+          onOpenMediaViewer={() => {}}
           onClose={() => {}}
         />
       ),
@@ -825,7 +825,7 @@ describe("FilePreviewDialog markdown preview", () => {
     );
   });
 
-  it("opens lightbox for linked images and never reads stale images under the destination directory on drill-in", async () => {
+  it("opens the media viewer for linked images and never reads stale images under the destination directory on drill-in", async () => {
     const createObjectURL = vi.fn(() => "blob:linked-one");
     const revokeObjectURL = vi.fn();
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL }));
@@ -858,7 +858,7 @@ describe("FilePreviewDialog markdown preview", () => {
       }
       throw new Error(`Unexpected read: ${cwd}/${name}`);
     });
-    const onOpenLightbox = vi.fn();
+    const onOpenMediaViewer = vi.fn();
 
     dispose = render(
       () => (
@@ -873,7 +873,7 @@ describe("FilePreviewDialog markdown preview", () => {
           readFile={readFile as unknown as DialogProps["readFile"]}
           listDirectory={null}
           connected
-          onOpenLightbox={onOpenLightbox}
+          onOpenMediaViewer={onOpenMediaViewer}
           onClose={() => {}}
         />
       ),
@@ -891,7 +891,7 @@ describe("FilePreviewDialog markdown preview", () => {
       )!;
       linkedImg.dispatchEvent(new Event("load"));
       linkedImg.click();
-      expect(onOpenLightbox).toHaveBeenCalledTimes(1);
+      expect(onOpenMediaViewer).toHaveBeenCalledTimes(1);
       expect(document.querySelector('[aria-label="README.md preview"]')).not.toBeNull();
 
       const moreLink = document.querySelector<HTMLButtonElement>(

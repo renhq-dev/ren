@@ -8,10 +8,10 @@ import {
   isImageFetchActive,
   resolveImageSrc,
   withImageRetryParam,
-  withLightboxImageParam,
+  withMediaViewerImageParam,
 } from "./imageLoad";
 import { resolveImageUrl } from "../timeline/imageUrl";
-import { collectLightboxGallery } from "./lightboxGallery";
+import { collectMediaViewerGallery } from "./mediaViewerGallery";
 import { IMAGE_TARGET, resolveContextTarget, CONTEXT_SCOPE } from "../interaction/contextMenu";
 import { must } from "../../test/assert";
 
@@ -135,22 +135,24 @@ describe("imageLoad URL helpers", () => {
       expect(isLocalImageUrl(url, "https://ren.local:5173")).toBe(false);
       expect(withImageRetryParam(url, 2, "https://ren.local:5173")).toBe(url);
       expect(stripImageRetryParam(url, "https://ren.local:5173")).toBe(url);
-      expect(withLightboxImageParam(url, "https://ren.local:5173")).toBe(url);
+      expect(withMediaViewerImageParam(url, "https://ren.local:5173")).toBe(url);
     }
   });
 
   it("appends view=lightbox only for same-origin /local-image URLs", () => {
     const local = "/local-image?path=%2Ftmp%2Fshot.png";
-    expect(withLightboxImageParam("")).toBe("");
-    expect(withLightboxImageParam(local)).toBe("/local-image?path=%2Ftmp%2Fshot.png&view=lightbox");
-    expect(withLightboxImageParam("/local-image?path=%2Ftmp%2Fshot.png&view=lightbox")).toBe(
+    expect(withMediaViewerImageParam("")).toBe("");
+    expect(withMediaViewerImageParam(local)).toBe(
       "/local-image?path=%2Ftmp%2Fshot.png&view=lightbox",
     );
-    expect(withLightboxImageParam("/local-image?path=%2Ftmp%2Fshot.png#top")).toBe(
+    expect(withMediaViewerImageParam("/local-image?path=%2Ftmp%2Fshot.png&view=lightbox")).toBe(
+      "/local-image?path=%2Ftmp%2Fshot.png&view=lightbox",
+    );
+    expect(withMediaViewerImageParam("/local-image?path=%2Ftmp%2Fshot.png#top")).toBe(
       "/local-image?path=%2Ftmp%2Fshot.png&view=lightbox#top",
     );
     expect(
-      withLightboxImageParam(
+      withMediaViewerImageParam(
         "https://ren.local:5173/local-image?path=%2Ftmp%2Fshot.png",
         "https://ren.local:5173",
       ),
@@ -167,7 +169,7 @@ describe("imageLoad URL helpers", () => {
     expect(imageAltDetail("", "https://example.com/pic.png")).toBeNull();
   });
 
-  it("enforces URL security boundaries across safe remote, dangerous schemes, local provenance, and retry/lightbox rewrites", () => {
+  it("enforces URL security boundaries across safe remote, dangerous schemes, local provenance, and retry/media viewer rewrites", () => {
     const origin = "https://ren.local:5173";
     vi.stubGlobal("window", { location: { origin, href: `${origin}/` } });
 
@@ -186,7 +188,7 @@ describe("imageLoad URL helpers", () => {
       expect(isLocalImageUrl(safe, origin), safe).toBe(false);
       expect(isLocalVideoUrl(safe, origin), safe).toBe(false);
       expect(withImageRetryParam(safe, 2, origin), safe).toBe(safe);
-      expect(withLightboxImageParam(safe, origin), safe).toBe(safe);
+      expect(withMediaViewerImageParam(safe, origin), safe).toBe(safe);
     }
 
     const dangerousInputs = [
@@ -307,7 +309,7 @@ describe("imageLoad URL helpers", () => {
       for (const usedOrigin of origins) {
         expect(isLocalImageUrl(candidate, usedOrigin)).toBe(false);
         expect(withImageRetryParam(candidate, 2, usedOrigin)).toBe(candidate);
-        expect(withLightboxImageParam(candidate, usedOrigin)).toBe(candidate);
+        expect(withMediaViewerImageParam(candidate, usedOrigin)).toBe(candidate);
       }
     }
 
@@ -315,15 +317,15 @@ describe("imageLoad URL helpers", () => {
       for (const badOrigin of [undefined, null, "null", "not-a-url"] as const) {
         expect(isLocalImageUrl(candidate, badOrigin)).toBe(false);
         expect(withImageRetryParam(candidate, 2, badOrigin)).toBe(candidate);
-        expect(withLightboxImageParam(candidate, badOrigin)).toBe(candidate);
+        expect(withMediaViewerImageParam(candidate, badOrigin)).toBe(candidate);
       }
     }
 
     const assertLocalImageRewrites = (candidate: string, usedOrigin?: string | null) => {
       const originalParsed = new URL(candidate.trim(), `${origin}/`);
       expect(isLocalImageUrl(candidate, usedOrigin), candidate).toBe(true);
-      const lightbox = withLightboxImageParam(candidate, usedOrigin);
-      expect(withLightboxImageParam(lightbox, usedOrigin)).toBe(lightbox);
+      const mediaViewer = withMediaViewerImageParam(candidate, usedOrigin);
+      expect(withMediaViewerImageParam(mediaViewer, usedOrigin)).toBe(mediaViewer);
 
       const r1 = withImageRetryParam(candidate, 1, usedOrigin);
       const r2 = withImageRetryParam(r1, 2, usedOrigin);
@@ -513,13 +515,15 @@ describe("createImageLoad", () => {
     expect(img.state()).toEqual(stateBeforeDispose);
   });
 
-  it("strips retry params from lightbox gallery items and context menu image targets", () => {
+  it("strips retry params from media viewer gallery items and context menu image targets", () => {
     const img = {
       src: "/local-image?path=%2Ftmp%2Fa.png&_r=2",
       alt: "Shot",
       closest: () => null,
     } as unknown as HTMLImageElement;
-    expect(must(collectLightboxGallery(img).items[0]).src).toBe("/local-image?path=%2Ftmp%2Fa.png");
+    expect(must(collectMediaViewerGallery(img).items[0]).src).toBe(
+      "/local-image?path=%2Ftmp%2Fa.png",
+    );
 
     const scope = {
       parentElement: null,

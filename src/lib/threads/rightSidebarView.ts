@@ -7,7 +7,7 @@ import { formatAheadBehind, type ThreadLocationInfo } from "../locations/locatio
 import type { WorktreeSetupState } from "../locations/worktreeSetup";
 import { truncateText } from "../timeFormat";
 
-export function describeSidebarChanges(
+export function describeRightSidebarChanges(
   line: ChangesLine,
   baseRef: string | null,
   translator: Translator,
@@ -33,7 +33,7 @@ export function describeSidebarChanges(
   return { tooltip, counts, meta: additions === 0 && deletions === 0 ? text : undefined, detail };
 }
 
-export function describeSidebarBranch(
+export function describeRightSidebarBranch(
   location: Pick<ThreadLocationInfo, "kind" | "isDirty" | "aheadCount" | "behindCount"> | null,
   baseRef: string | null,
   translator: Translator,
@@ -71,7 +71,7 @@ export function instructionPreview(text: string | undefined): string | undefined
 
 type SetupMode = "none" | "row" | "card";
 
-export function createSidebarSetupMode(
+export function createRightSidebarSetupMode(
   state: Accessor<Pick<WorktreeSetupState, "status"> | null>,
   folded: Accessor<boolean>,
   frozen: Accessor<boolean>,

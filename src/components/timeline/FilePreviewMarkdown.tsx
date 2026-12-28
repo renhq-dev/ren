@@ -19,11 +19,11 @@ import {
   type FilePreviewTarget,
 } from "../../lib/media/filePreview";
 import {
-  collectLightboxGallery,
+  collectMediaViewerGallery,
   imageFileGallery,
   resolveZoomableImage,
-  type LightboxGallery,
-} from "../../lib/media/lightboxGallery";
+  type MediaViewerGallery,
+} from "../../lib/media/mediaViewerGallery";
 import {
   findHeadingElement,
   renderMarkdownDocument,
@@ -39,7 +39,7 @@ export interface FilePreviewMarkdownProps {
   target: FilePreviewTarget;
   readFile: RenDaemonClient["readFile"] | null;
   onOpen: (target: FilePreviewTarget) => void;
-  onOpenLightbox: (gallery: LightboxGallery) => void;
+  onOpenMediaViewer: (gallery: MediaViewerGallery) => void;
 }
 
 const HEADING_SCROLL_OFFSET_PX = 16;
@@ -129,7 +129,7 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
     if (img) {
       e.preventDefault();
       e.stopPropagation();
-      props.onOpenLightbox(collectLightboxGallery(img));
+      props.onOpenMediaViewer(collectMediaViewerGallery(img));
       return;
     }
 
@@ -143,7 +143,7 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
         origin: props.target.origin,
       };
       if (isImageFilePath(filePath)) {
-        props.onOpenLightbox(imageFileGallery(file));
+        props.onOpenMediaViewer(imageFileGallery(file));
         return;
       }
       props.onOpen({
@@ -185,7 +185,7 @@ export function FilePreviewMarkdown(props: FilePreviewMarkdownProps) {
         role="region"
         aria-label={regionLabel()}
         data-selectable="true"
-        data-lightbox-gallery=""
+        data-media-viewer-gallery=""
         onClick={onContentClick}
       >
         <div class={styles.doc}>

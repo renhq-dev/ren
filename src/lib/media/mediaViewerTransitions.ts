@@ -1,12 +1,12 @@
 import { untrack } from "solid-js";
 import { prefersReducedMotion } from "../platform/media";
-import { createDecodeGate, createSourceConcealer } from "./lightboxFlip";
+import { createDecodeGate, createSourceConcealer } from "./mediaViewerFlip";
 import {
   poseToSpringRect,
   sourceSpringRect,
   targetSpringRect,
   transformSpringRect,
-} from "./lightboxGeometry";
+} from "./mediaViewerGeometry";
 import { SPRING_FLICK, SPRING_UI, type SpringRectValue, type Velocity } from "../motion/spring";
 import { FIT_VIEW, type PanState } from "./zoom";
 import {
@@ -15,8 +15,8 @@ import {
   measureSource,
   naturalOf,
   resetSlideImg,
-  type LightboxRuntime,
-} from "./lightboxStage";
+  type MediaViewerRuntime,
+} from "./mediaViewerStage";
 
 interface DismissCarry {
   velocity: Velocity;
@@ -27,18 +27,18 @@ interface DismissCarry {
 const LOAD_WAIT_MS = 400;
 const CLOSE_SAFETY_MS = 1500;
 
-interface LightboxGestureHooks {
+interface MediaViewerGestureHooks {
   hasActiveGesture: () => boolean;
   resetGesture: () => void;
   clearForClose: () => void;
   clearTapTimer: () => void;
 }
 
-export type LightboxTransitions = ReturnType<typeof createLightboxTransitions>;
+export type MediaViewerTransitions = ReturnType<typeof createMediaViewerTransitions>;
 
-export function createLightboxTransitions(
-  runtime: LightboxRuntime,
-  gestures: LightboxGestureHooks,
+export function createMediaViewerTransitions(
+  runtime: MediaViewerRuntime,
+  gestures: MediaViewerGestureHooks,
 ) {
   const { stage, flight, carousel, zoomSpring } = runtime;
   const concealer = createSourceConcealer();

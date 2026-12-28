@@ -34,7 +34,7 @@ const FilePreviewView = lazy(() => import("./FilePreviewView"));
 
 interface FilePreviewDialogProps extends Pick<
   FilePreviewViewProps,
-  "readFile" | "listDirectory" | "connected" | "onOpenLightbox"
+  "readFile" | "listDirectory" | "connected" | "onOpenMediaViewer"
 > {
   target: FilePreviewTarget | null;
   isMobile: boolean;
@@ -263,7 +263,7 @@ export function FilePreviewDialog(props: FilePreviewDialogProps) {
                 listDirectory={props.listDirectory}
                 connected={props.connected}
                 onOpen={(target) => openNested(nav(), target)}
-                onOpenLightbox={props.onOpenLightbox}
+                onOpenMediaViewer={props.onOpenMediaViewer}
                 onListing={(next) => {
                   setListing(next);
                   if (next) nav().markDirectory(next.path);

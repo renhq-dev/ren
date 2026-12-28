@@ -25,7 +25,7 @@ import type { SidebarStore } from "../sidebar/sidebarStore";
 import { workspaceMatchesHost } from "./pendingThreads";
 import type { NewThreadDraft } from "./newThreadResolution";
 
-interface DestinationOptions {
+interface DraftLocationOptions {
   daemon: Pick<
     DaemonStore,
     | "threads"
@@ -75,7 +75,7 @@ interface CatalogSnapshot {
 
 const EMPTY: readonly never[] = [];
 
-export function createDraftDestination(options: DestinationOptions) {
+export function createDraftLocation(options: DraftLocationOptions) {
   const { daemon, sidebar, draft, draftShown, sessionId, editedSession, attachedCount } = options;
   const { remoteHostId } = daemon;
   const peerLocations = partitionPeers(daemon.locations);
@@ -165,9 +165,9 @@ export function createDraftDestination(options: DestinationOptions) {
     },
     () => [sessionId(), activeHostId() ?? ""].join("\0"),
   );
-  const destination = createMemo(() => draft().destination);
+  const chosenLocation = createMemo(() => draft().destination);
   const draftLocation = createMemo<NewThreadLocation | null>(() => {
-    if (destination()) return destination();
+    if (chosenLocation()) return chosenLocation();
     if (!catalog().loaded) return null;
     const pin = defaultProject()?.pin;
     return resolveDefaultLocation(catalog(), {
@@ -238,7 +238,7 @@ export function createDraftDestination(options: DestinationOptions) {
     catalog,
     catalogForHost,
     primaryCatalog,
-    destination,
+    chosenLocation,
     draftLocation,
     defaultBaseBranch,
     draftWorktreeOptions,

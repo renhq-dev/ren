@@ -28,9 +28,9 @@ import {
   springRectToPose,
   targetSpringRect,
   ZERO_SPRING_RECT,
-  type LightboxFlightFrame,
+  type MediaViewerFlightFrame,
   type Rect,
-} from "./lightboxGeometry";
+} from "./mediaViewerGeometry";
 
 interface ManagedSpringLaunch extends Pick<WaapiSpringOptions, "channels" | "layers" | "onRest"> {
   preset: SpringPreset;
@@ -83,12 +83,12 @@ function createManagedSpring(
 
 type FlightPhase = "idle" | "opening" | "closing" | "snapping";
 
-interface LightboxFlightSnapshot extends LightboxFlightFrame {
+interface MediaViewerFlightSnapshot extends MediaViewerFlightFrame {
   rect: SpringRectValue;
   phase: FlightPhase;
 }
 
-interface LightboxFlightCloseOptions {
+interface MediaViewerFlightCloseOptions {
   currentRect?: SpringRectValue | undefined;
   offsetX?: number | undefined;
   velocity?: Velocity | undefined;
@@ -98,24 +98,24 @@ interface LightboxFlightCloseOptions {
   onRest?: (() => void) | undefined;
 }
 
-interface LightboxFlightTargets {
+interface MediaViewerFlightTargets {
   img?: SpringAnimatable | undefined;
   backdrop?: SpringAnimatable | undefined;
 }
 
-interface LightboxFlightOptions {
-  targets?: () => LightboxFlightTargets;
+interface MediaViewerFlightOptions {
+  targets?: () => MediaViewerFlightTargets;
 }
 
-export function createLightboxFlight(
-  onApply: (frame: LightboxFlightFrame) => void,
-  options: LightboxFlightOptions = {},
+export function createMediaViewerFlight(
+  onApply: (frame: MediaViewerFlightFrame) => void,
+  options: MediaViewerFlightOptions = {},
 ) {
   let target: Rect = { left: 0, top: 0, width: 1, height: 1 };
   let phase: FlightPhase = "idle";
   let useClip = false;
 
-  const frameFrom = (values: readonly number[]): LightboxFlightFrame =>
+  const frameFrom = (values: readonly number[]): MediaViewerFlightFrame =>
     flightFrameFromValues(values, target, useClip);
 
   const spring = createManagedSpring(
@@ -126,7 +126,7 @@ export function createLightboxFlight(
     },
   );
 
-  const snapshot = (): LightboxFlightSnapshot => {
+  const snapshot = (): MediaViewerFlightSnapshot => {
     const state = spring.state();
     const frame = frameFrom(state.value);
     return {
@@ -203,7 +203,7 @@ export function createLightboxFlight(
     closeTo(
       destination: SpringRectValue | null,
       targetBox: Rect,
-      opts: LightboxFlightCloseOptions,
+      opts: MediaViewerFlightCloseOptions,
     ) {
       const interrupting = (phase === "opening" || phase === "snapping") && !opts.currentRect;
       const live = interrupting ? spring.state() : null;

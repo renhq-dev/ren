@@ -56,7 +56,7 @@ const ACTION_ICONS: Record<QuickSwitcherAction, typeof Search> = {
   focusThreads: PanelLeft,
   focusTimeline: MessageSquare,
   focusComposer: SquarePen,
-  focusDetails: PanelRight,
+  focusRightSidebar: PanelRight,
   toggleLeftSidebar: PanelLeft,
   toggleRightSidebar: PanelRight,
   openGitChanges: GitCompareArrows,

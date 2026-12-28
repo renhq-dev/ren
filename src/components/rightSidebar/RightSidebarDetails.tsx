@@ -44,11 +44,11 @@ import { LOCAL_FILE_ORIGIN, type LocalFileRef } from "../../lib/media/filePrevie
 import { instructionsLayerStates } from "../../lib/settings/instructions";
 import { useInstructions } from "../../lib/settings/instructionsStore";
 import {
-  describeSidebarChanges,
-  describeSidebarBranch,
+  describeRightSidebarChanges,
+  describeRightSidebarBranch,
   instructionPreview,
-  createSidebarSetupMode,
-} from "../../lib/threads/sidebarDetails";
+  createRightSidebarSetupMode,
+} from "../../lib/threads/rightSidebarView";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
 import { CopyButton } from "../ui/CopyButton";
@@ -150,7 +150,7 @@ function NavRow(props: NavRowProps) {
   );
 }
 
-export function SidebarDetails(
+export function RightSidebarDetails(
   props: RightSidebarProps & {
     local: boolean;
     root: Accessor<HTMLElement | undefined>;
@@ -169,9 +169,13 @@ export function SidebarDetails(
   const hasCwd = createMemo(() => Boolean(location()?.rawCwd.trim()));
   const gitDisabled = createMemo(() => !hasCwd());
   const changes = createMemo(() =>
-    describeSidebarChanges(hasCwd() ? props.view.changes() : { kind: "clean" }, baseRef(), i18n()),
+    describeRightSidebarChanges(
+      hasCwd() ? props.view.changes() : { kind: "clean" },
+      baseRef(),
+      i18n(),
+    ),
   );
-  const tracking = createMemo(() => describeSidebarBranch(location(), baseRef(), i18n()));
+  const tracking = createMemo(() => describeRightSidebarBranch(location(), baseRef(), i18n()));
   const instructionRows = createMemo(() => {
     const thread = props.thread;
     const target = thread
@@ -206,7 +210,7 @@ export function SidebarDetails(
   const setupFolded = createMemo(() =>
     props.thread ? (worktreeSetup()?.folded() ?? false) : false,
   );
-  const mode = createSidebarSetupMode(
+  const mode = createRightSidebarSetupMode(
     setupState,
     setupFolded,
     () => props.frozen,

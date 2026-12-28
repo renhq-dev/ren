@@ -20,7 +20,7 @@ import {
 
 export const IMAGE_RETRY_DELAYS_MS = [400, 1200, 3000] as const;
 const IMAGE_VIEW_PARAM = "view";
-const LIGHTBOX_IMAGE_VIEW = "lightbox";
+const MEDIA_VIEWER_URL_VALUE = "lightbox";
 
 type ImageErrorRetryKind = "idle" | "manual" | "auto";
 type ImageReveal = "pending" | "fade" | "shown";
@@ -50,11 +50,11 @@ export function withImageRetryParam(src: string, attempt: number, origin?: strin
     : parsed.url.href;
 }
 
-export function withLightboxImageParam(src: string, origin?: string | null): string {
+export function withMediaViewerImageParam(src: string, origin?: string | null): string {
   if (!src) return src;
   const parsed = parseLocalImageUrl(src, origin);
   if (!parsed) return src;
-  parsed.url.searchParams.set(IMAGE_VIEW_PARAM, LIGHTBOX_IMAGE_VIEW);
+  parsed.url.searchParams.set(IMAGE_VIEW_PARAM, MEDIA_VIEWER_URL_VALUE);
   return parsed.relative
     ? `${parsed.url.pathname}${parsed.url.search}${parsed.url.hash}`
     : parsed.url.href;

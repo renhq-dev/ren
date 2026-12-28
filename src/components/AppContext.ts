@@ -26,7 +26,7 @@ import type { SidebarStore } from "../lib/sidebar/sidebarStore";
 import type { HarnessSubagentStore } from "../lib/threads/harnessSubagents";
 import type { NewThreadStore } from "../lib/threads/newThreadStore";
 import type { ReturnTarget } from "../lib/threads/returnTarget";
-import type { RightSidebarState } from "../lib/threads/stageDetails";
+import type { RightSidebarState } from "../lib/threads/rightSidebarState";
 import type { createThreadActionHandlers } from "../lib/threads/threadActionHandlers";
 import type { ThreadActivityStore } from "../lib/threads/threadActivity";
 import type { createThreadAttention } from "../lib/threads/threadAttention";

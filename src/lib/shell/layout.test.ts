@@ -122,17 +122,17 @@ describe("resolveTopBar", () => {
       bar(true, false, false),
     ],
     [
-      "shows only the end cluster while the sidebar stays open and Details is closed",
+      "shows only the end cluster while the sidebar stays open and the right sidebar is closed",
       { rightSidebarSlot: false },
       bar(false, false, true),
     ],
     [
-      "shows only the end cluster on a draft while Details is closed",
+      "shows only the end cluster on a draft while the right sidebar is closed",
       { rightSidebarSlot: false, hasThread: false },
       bar(false, false, true),
     ],
     [
-      "keeps Terminals and Settings reachable on a desktop draft whenever Details is closed",
+      "keeps Terminals and Settings reachable on a desktop draft whenever the right sidebar is closed",
       { leftSidebarVisible: false, rightSidebarSlot: false, hasThread: false },
       bar(true, false, true),
     ],
@@ -152,7 +152,7 @@ describe("resolveTopBar", () => {
       null,
     ],
     [
-      "always titles a phone thread and offers Terminals and Details beside it",
+      "always titles a phone thread and offers Terminals and the right sidebar beside it",
       phone,
       bar(true, true, true),
     ],

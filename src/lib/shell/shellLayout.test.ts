@@ -131,7 +131,7 @@ describe("createShellLayout", () => {
     expect(shrink()).toEqual([216, 216]);
   });
 
-  it("docks Details after sidebar closes at 1000px, commits rapid toggles, and returns focus from closing sidebar", () => {
+  it("docks the right sidebar after sidebar closes at 1000px, commits rapid toggles, and returns focus from closing sidebar", () => {
     const focused: string[] = [];
     const toggle = { focus: () => focused.push("toggle") };
     const row = {};
@@ -320,7 +320,7 @@ describe("createShellLayout", () => {
     expect([layout.leftSidebarOpen(), layout.leftSidebarGliding()]).toEqual([false, false]);
   });
 
-  it("glides docked Details and scopes its capped destination width to chromeEl so TopChrome glides without jumping at settlement", () => {
+  it("glides the docked right sidebar and scopes its capped destination width to chromeEl so TopChrome glides without jumping at settlement", () => {
     const stored = JSON.stringify({
       leftWidth: 260,
       leftOpen: false,

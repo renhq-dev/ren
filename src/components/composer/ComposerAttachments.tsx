@@ -21,7 +21,7 @@ import {
 } from "../../lib/interaction/focusHandoff";
 import { Keyed } from "../../lib/keyed";
 import { isAbsoluteFsPath } from "../../lib/links";
-import { videoPlayLabel } from "../../lib/media/lightboxGallery";
+import { videoPlayLabel } from "../../lib/media/mediaViewerGallery";
 import { createDelayedPending } from "../../lib/pending";
 import {
   describeQueueAttachment,
@@ -174,9 +174,9 @@ function VideoThumb(props: {
         {(videoSrc) => (
           <BaseButton
             class={styles.thumbVideoTrigger}
-            data-lightbox-video-src={videoSrc()}
-            data-lightbox-video-label={meta()?.label}
-            data-lightbox-video-path={localPath()}
+            data-media-viewer-video-src={videoSrc()}
+            data-media-viewer-video-label={meta()?.label}
+            data-media-viewer-video-path={localPath()}
             aria-label={videoPlayLabel(meta()?.label ?? "")}
           >
             <video
@@ -356,7 +356,7 @@ export function ComposerAttachments(props: ComposerAttachmentsProps) {
         class={styles.attachments}
       >
         <Show when={hasMedia()}>
-          <div class={styles.previews} data-lightbox-gallery="true">
+          <div class={styles.previews} data-media-viewer-gallery="true">
             <Keyed each={props.images} by={(img) => img.id}>
               {(img) => {
                 const enter = arrival.shouldAnimate();

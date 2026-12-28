@@ -28,7 +28,7 @@ export type QuickSwitcherAction =
   | "focusThreads"
   | "focusTimeline"
   | "focusComposer"
-  | "focusDetails"
+  | "focusRightSidebar"
   | "toggleLeftSidebar"
   | "toggleRightSidebar"
   | "openGitChanges"
@@ -211,7 +211,7 @@ const ACTION_ENGLISH_ALIASES: Readonly<Record<QuickSwitcherAction, readonly stri
   focusThreads: ["focus", "threads", "left", "sidebar", "list"],
   focusTimeline: ["focus", "timeline", "messages", "reading"],
   focusComposer: ["focus", "composer", "message", "reply", "input"],
-  focusDetails: ["focus", "right", "sidebar", "details", "inspector"],
+  focusRightSidebar: ["focus", "right", "sidebar", "details", "inspector"],
   toggleLeftSidebar: ["toggle", "left", "sidebar"],
   toggleRightSidebar: ["toggle", "right", "sidebar"],
   openGitChanges: ["git", "changes", "diff", "uncommitted", "branch", "commits"],
@@ -419,11 +419,11 @@ function buildActionItems(
       "switcher.action.focusComposer.keywords",
     ],
     [
-      "focusDetails",
-      "switcher.action.focusDetails.title",
+      "focusRightSidebar",
+      "switcher.action.focusRightSidebar.title",
       null,
       input.hasRightSidebarContent,
-      "switcher.action.focusDetails.keywords",
+      "switcher.action.focusRightSidebar.keywords",
     ],
     ["toggleLeftSidebar", "switcher.action.toggleLeftSidebar.title", "toggleLeftSidebar", true],
     [

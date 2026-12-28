@@ -8,7 +8,7 @@ import {
   type PendingFileUpload,
 } from "../../lib/composer/fileAttachments";
 import { LOCAL_FILE_ORIGIN } from "../../lib/media/filePreview";
-import { collectLightboxGallery } from "../../lib/media/lightboxGallery";
+import { collectMediaViewerGallery } from "../../lib/media/mediaViewerGallery";
 import { ACTION_PENDING_DELAY_MS } from "../../lib/pending";
 import { ComposerAttachments } from "./ComposerAttachments";
 
@@ -128,7 +128,7 @@ describe("ComposerAttachments uploads", () => {
       document.body,
     );
 
-    const gallery = document.body.querySelector("[data-lightbox-gallery]")!;
+    const gallery = document.body.querySelector("[data-media-viewer-gallery]")!;
     expect(gallery).not.toBeNull();
     const cancelVideo = gallery.querySelector<HTMLButtonElement>(
       'button[aria-label="Cancel upload of clip.mov"]',
@@ -143,7 +143,7 @@ describe("ComposerAttachments uploads", () => {
     const cancelNote = document.body.querySelector<HTMLButtonElement>(
       'button[aria-label="Cancel upload of notes.txt"]',
     )!;
-    expect(cancelNote.closest("[data-lightbox-gallery]")).toBeNull();
+    expect(cancelNote.closest("[data-media-viewer-gallery]")).toBeNull();
 
     currentDraft = settleUpload(currentDraft, "v1", {
       attachment: {
@@ -157,7 +157,7 @@ describe("ComposerAttachments uploads", () => {
     });
     setDraft(currentDraft);
 
-    expect(document.body.querySelector("[data-lightbox-gallery]")).toBe(gallery);
+    expect(document.body.querySelector("[data-media-viewer-gallery]")).toBe(gallery);
     expect(gallery.querySelector('button[aria-label="Play clip.mov"]')).not.toBeNull();
     expect(document.body.querySelector('button[aria-label="Cancel upload of notes.txt"]')).toBe(
       cancelNote,
@@ -456,11 +456,11 @@ describe("ComposerAttachments video tiles", () => {
       'button[aria-label="Play clip.mp4"]',
     )!;
     expect(playBtn).not.toBeNull();
-    expect(playBtn.dataset.lightboxVideoSrc).toBe("/local-video?path=%2FUsers%2Fme%2Fclip.mp4");
-    expect(playBtn.dataset.lightboxVideoPath).toBe("/Users/me/clip.mp4");
-    expect(playBtn.closest("[data-lightbox-gallery]")).not.toBeNull();
+    expect(playBtn.dataset.mediaViewerVideoSrc).toBe("/local-video?path=%2FUsers%2Fme%2Fclip.mp4");
+    expect(playBtn.dataset.mediaViewerVideoPath).toBe("/Users/me/clip.mp4");
+    expect(playBtn.closest("[data-media-viewer-gallery]")).not.toBeNull();
 
-    const gallery = collectLightboxGallery(playBtn);
+    const gallery = collectMediaViewerGallery(playBtn);
     expect(gallery.index).toBe(1);
     expect(gallery.items).toHaveLength(2);
     expect(gallery.items[0]?.kind).toBe("image");

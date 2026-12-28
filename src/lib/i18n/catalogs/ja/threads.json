@@ -20,7 +20,7 @@
   "threads.actions.rewindUnavailable": "以前の巻き戻しによりこのメッセージは利用できなくなりました。より新しいメッセージへ巻き戻すか、ここからフォークしてください。",
   "threads.archive.emptyWorktreeFailed": "空のワークツリーをアーカイブできませんでした",
   "threads.archive.emptyWorktreeFailedNamed": "空のワークツリー「{name}」をアーカイブできませんでした",
-  "threads.archiveWarning.agentsRunning": {
+  "threads.archiveWarning.threadsRunning": {
     "plural": {
       "other": "{count} 件のスレッドが実行中で、停止されます。"
     }

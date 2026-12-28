@@ -53,7 +53,7 @@ import {
   HarnessSubagentRow,
   ThreadRow,
 } from "./ActivityRows";
-import { SidebarDetails } from "./SidebarDetails";
+import { RightSidebarDetails } from "./RightSidebarDetails";
 import styles from "./RightSidebar.module.css";
 
 const PrWatchBackgroundRows = lazy(() => import("./PrWatchBackgroundRows"));
@@ -222,7 +222,7 @@ export function RightSidebar(props: RightSidebarProps) {
         if (!(next instanceof Node) || !rootEl?.contains(next)) setFocusInside(false);
       }}
     >
-      <SidebarDetails
+      <RightSidebarDetails
         {...props}
         local={local()}
         root={() => rootEl}

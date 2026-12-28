@@ -66,7 +66,7 @@ describe("FilePreviewView CodeView DOM stability", () => {
             listDirectory={null}
             connected
             onOpen={() => {}}
-            onOpenLightbox={() => {}}
+            onOpenMediaViewer={() => {}}
             onListing={() => {}}
           />
         ),
@@ -102,7 +102,7 @@ describe("FilePreviewView CodeView DOM stability", () => {
             listDirectory={null}
             connected
             onOpen={() => {}}
-            onOpenLightbox={() => {}}
+            onOpenMediaViewer={() => {}}
             onListing={() => {}}
           />
         ),
@@ -138,7 +138,7 @@ describe("FilePreviewView CodeView DOM stability", () => {
             listDirectory={null}
             connected
             onOpen={() => {}}
-            onOpenLightbox={() => {}}
+            onOpenMediaViewer={() => {}}
             onListing={() => {}}
           />
         ),
@@ -187,7 +187,7 @@ describe("FilePreviewView CodeView DOM stability", () => {
             listDirectory={null}
             connected
             onOpen={() => {}}
-            onOpenLightbox={() => {}}
+            onOpenMediaViewer={() => {}}
             onListing={() => {}}
           />
         ),
@@ -276,7 +276,7 @@ function renderVideoPreview(initialPath: string) {
         listDirectory={null}
         connected
         onOpen={() => {}}
-        onOpenLightbox={() => {}}
+        onOpenMediaViewer={() => {}}
         onListing={() => {}}
       />
     ),
@@ -518,7 +518,7 @@ describe("FilePreviewView VideoView lifecycle", () => {
           listDirectory={null}
           connected
           onOpen={() => {}}
-          onOpenLightbox={() => {}}
+          onOpenMediaViewer={() => {}}
           onListing={() => {}}
         />
       ),

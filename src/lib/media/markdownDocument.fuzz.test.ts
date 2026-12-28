@@ -81,8 +81,8 @@ const FORBIDDEN_ATTRS = new Set([
   "name",
   "data-host-id",
   "data-context-scope",
-  "data-lightbox-video-src",
-  "data-lightbox-video-path",
+  "data-media-viewer-video-src",
+  "data-media-viewer-video-path",
   "data-thread-id",
   "data-ren-trust",
 ]);

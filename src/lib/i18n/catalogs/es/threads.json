@@ -20,7 +20,7 @@
   "threads.actions.rewindUnavailable": "Un rebobinado anterior dejó este mensaje no disponible. Rebobina a un mensaje más reciente o bifurca desde aquí.",
   "threads.archive.emptyWorktreeFailed": "No se pudo archivar el worktree vacío",
   "threads.archive.emptyWorktreeFailedNamed": "No se pudo archivar el worktree vacío «{name}»",
-  "threads.archiveWarning.agentsRunning": {
+  "threads.archiveWarning.threadsRunning": {
     "plural": {
       "one": "{count} hilo sigue ejecutándose y se detendrá.",
       "many": "{count} de hilos siguen ejecutándose y se detendrán.",

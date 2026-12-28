@@ -1,7 +1,7 @@
 import type { RenDaemonClient } from "../daemon/daemon";
 import { fileBaseName, isImageFilePath } from "../links";
 import type { FilePreviewTarget } from "./filePreview";
-import type { LightboxGallery } from "./lightboxGallery";
+import type { MediaViewerGallery } from "./mediaViewerGallery";
 
 export type DirectoryEntry = Awaited<
   ReturnType<RenDaemonClient["listDirectory"]>
@@ -48,7 +48,7 @@ export function directoryImageGallery(
   directory: FilePreviewTarget,
   entries: readonly DirectoryEntry[],
   clicked: DirectoryEntry,
-): LightboxGallery {
+): MediaViewerGallery {
   const images = entries.filter(isImageEntry);
   return {
     items: images.map((entry) => {

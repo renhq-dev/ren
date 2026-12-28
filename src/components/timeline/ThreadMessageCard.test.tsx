@@ -249,7 +249,7 @@ describe("thread message body origin", () => {
     const clicks = createContentClicks({
       stageHostId: () => owner,
       openFilePreview,
-      openLightbox: vi.fn(),
+      openMediaViewer: vi.fn(),
     });
     const unbind = bindContextMenus(window, document);
     const unmount = render(

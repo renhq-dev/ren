@@ -20,7 +20,7 @@
   "threads.actions.rewindUnavailable": "先前的倒轉已使此訊息無法使用。請倒轉至較新的訊息，或改從此處分岔。",
   "threads.archive.emptyWorktreeFailed": "無法封存空的工作樹",
   "threads.archive.emptyWorktreeFailedNamed": "無法封存空的工作樹「{name}」",
-  "threads.archiveWarning.agentsRunning": {
+  "threads.archiveWarning.threadsRunning": {
     "plural": {
       "other": "仍有 {count} 個討論串在執行中，將會被停止。"
     }

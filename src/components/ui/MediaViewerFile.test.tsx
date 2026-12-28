@@ -7,17 +7,17 @@ import { LOCAL_FILE_ORIGIN } from "../../lib/media/filePreview";
 import {
   imageFileGallery,
   type ImageFileTarget,
-  type LightboxImage,
-} from "../../lib/media/lightboxGallery";
+  type MediaViewerItem,
+} from "../../lib/media/mediaViewerGallery";
 import { must } from "../../test/assert";
 import { FakeAnimatable } from "../../test/waapi";
-import ImageLightboxView, { type ImageLightboxProps } from "./ImageLightboxView";
+import MediaViewerDialog, { type MediaViewerProps } from "./MediaViewerDialog";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 
 const saveMedia = vi.hoisted(() => vi.fn(async () => ({ saved: true })));
 vi.mock("../../lib/media/saveMedia", () => ({ saveMedia }));
 
-type ReadFile = NonNullable<ImageLightboxProps["readFile"]>;
+type ReadFile = NonNullable<MediaViewerProps["readFile"]>;
 
 const LOCAL: ImageFileTarget = {
   path: "/Users/me/shots/final chart.png",
@@ -57,7 +57,7 @@ afterEach(() => {
 const png = { kind: "image", mime: "image/png", bytes: new Uint8Array(8), size: 8 };
 
 function open(file: ImageFileTarget, initial: ReturnType<typeof vi.fn> | null) {
-  const [image, setImage] = createSignal<LightboxImage | null>(null);
+  const [image, setImage] = createSignal<MediaViewerItem | null>(null);
   const [readFile, setReadFile] = createSignal<ReadFile | null>(
     initial as unknown as ReadFile | null,
   );
@@ -65,7 +65,7 @@ function open(file: ImageFileTarget, initial: ReturnType<typeof vi.fn> | null) {
   document.body.append(host);
   dispose = render(
     () => (
-      <ImageLightboxView image={image()} readFile={readFile()} onClose={() => setImage(null)} />
+      <MediaViewerDialog image={image()} readFile={readFile()} onClose={() => setImage(null)} />
     ),
     host,
   );
@@ -84,7 +84,7 @@ const retry = () =>
   [...dialog()!.querySelectorAll("button")].find((el) => el.textContent === "Retry")!;
 const shown = () => vi.waitFor(() => expect(img().getAttribute("src")).toMatch(/^blob:/));
 
-describe("ImageLightbox for a linked file", () => {
+describe("MediaViewer for a linked file", () => {
   it("reads the file fresh with the 8 MB limit on every open and drops each blob URL", async () => {
     const readFile = vi.fn(async () => png);
     const { setImage } = open(LOCAL, readFile);
@@ -111,7 +111,7 @@ describe("ImageLightbox for a linked file", () => {
     expect(live.size).toBe(0);
   });
 
-  it("drops an image that arrives after the lightbox closed", async () => {
+  it("drops an image that arrives after the media viewer closed", async () => {
     let finish!: (value: typeof png) => void;
     const { setImage } = open(
       LOCAL,
@@ -183,7 +183,7 @@ describe("ImageLightbox for a linked file", () => {
     );
   });
 
-  it("keeps the bytes for a save that is still running when the lightbox closes", async () => {
+  it("keeps the bytes for a save that is still running when the media viewer closes", async () => {
     let finish!: () => void;
     const { setImage } = open(
       LOCAL,
@@ -310,7 +310,7 @@ describe("ImageLightbox for a linked file", () => {
   });
 });
 
-describe("ImageLightbox for a directory gallery", () => {
+describe("MediaViewer for a directory gallery", () => {
   const names = ["a.png", "b.png", "c.png"];
 
   function openGallery(readFile: ReturnType<typeof vi.fn>) {
@@ -319,10 +319,10 @@ describe("ImageLightbox for a directory gallery", () => {
     const [items, setItems] = createSignal(gallery());
     const host = document.createElement("div");
     document.body.append(host);
-    const [image, setImage] = createSignal<LightboxImage | null>(null);
+    const [image, setImage] = createSignal<MediaViewerItem | null>(null);
     dispose = render(
       () => (
-        <ImageLightboxView
+        <MediaViewerDialog
           image={image()}
           items={items()}
           index={0}
@@ -332,7 +332,7 @@ describe("ImageLightbox for a directory gallery", () => {
       ),
       host,
     );
-    const show = (next: LightboxImage[]) => {
+    const show = (next: MediaViewerItem[]) => {
       setItems(next);
       setImage(must(next[0], "first gallery item"));
     };
@@ -342,7 +342,7 @@ describe("ImageLightbox for a directory gallery", () => {
 
   const slide = (index: number) =>
     dialog()!.querySelector<HTMLImageElement>(`[data-slide-index="${index}"] img`)!;
-  const counter = () => dialog()!.querySelector("[data-lightbox-counter]")!.textContent;
+  const counter = () => dialog()!.querySelector("[data-media-viewer-counter]")!.textContent;
   const press = (key: string) =>
     dialog()!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
   const finishLoading = (index: number, width: number, height: number) => {
@@ -354,7 +354,7 @@ describe("ImageLightbox for a directory gallery", () => {
     });
     el.dispatchEvent(new Event("load"));
   };
-  const track = () => dialog()!.querySelector<HTMLElement>("[data-lightbox-track]")!;
+  const track = () => dialog()!.querySelector<HTMLElement>("[data-media-viewer-track]")!;
   const touch = (type: string, x: number, pointerId = 1) =>
     track().parentElement!.dispatchEvent(
       new PointerEvent(type, {
@@ -490,15 +490,15 @@ describe("ImageLightbox for a directory gallery", () => {
     const motion = new FakeAnimatable();
     HTMLElement.prototype.animate = ((frames: Keyframe[], options: KeyframeAnimationOptions) =>
       motion.animate(frames, options)) as unknown as HTMLElement["animate"];
-    const lightbox = openGallery(vi.fn(async () => png));
+    const mediaViewer = openGallery(vi.fn(async () => png));
     await vi.waitFor(() => expect(slide(1).getAttribute("src")).toMatch(/^blob:/));
     finishLoading(0, 640, 480);
     finishLoading(1, 80, 240);
     await vi.waitFor(() => expect(isDisabled(button("Save image")!)).toBe(false));
     press("ArrowRight");
-    lightbox.close();
+    mediaViewer.close();
     expect(slide(1).style.opacity).toBe("0");
-    lightbox.open();
+    mediaViewer.open();
     expect(counter()).toBe("1 / 3");
     await vi.waitFor(() => expect(slide(1).getAttribute("src")).toMatch(/^blob:/));
     press("ArrowRight");

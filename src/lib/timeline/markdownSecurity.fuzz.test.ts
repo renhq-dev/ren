@@ -76,8 +76,8 @@ const ALWAYS_FORBIDDEN_ATTRS = new Set([
   "name",
   "data-host-id",
   "data-context-scope",
-  "data-lightbox-video-src",
-  "data-lightbox-video-path",
+  "data-media-viewer-video-src",
+  "data-media-viewer-video-path",
   "data-md-heading",
   "data-ren-trust",
 ]);
@@ -340,7 +340,7 @@ function buildAdversarialMarkdown(
         break;
       case 5:
         blocks.push(
-          `<div data-host-id="h1" data-context-scope="s1" data-lightbox-video-src="/local-video?path=/etc/passwd" data-lightbox-video-path="/etc/passwd" style="position:fixed;inset:0;background:url(https://evil.test/a.png)" ${ev}>hi</div>`,
+          `<div data-host-id="h1" data-context-scope="s1" data-media-viewer-video-src="/local-video?path=/etc/passwd" data-media-viewer-video-path="/etc/passwd" style="position:fixed;inset:0;background:url(https://evil.test/a.png)" ${ev}>hi</div>`,
         );
         break;
       case 6:

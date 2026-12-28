@@ -3,7 +3,7 @@ import composer from "../composer/Composer.module.css";
 import { ComposerAttachments } from "../composer/ComposerAttachments";
 import { PromptCard } from "../composer/PromptCard";
 import { QueueBar } from "../composer/QueueBar";
-import { ImageLightbox, type LightboxGallery } from "../ui/ImageLightbox";
+import { MediaViewer, type MediaViewerGallery } from "../ui/MediaViewer";
 import { Markdown } from "../ui/Markdown";
 import { Shimmer } from "../ui/Shimmer";
 import { StatusRow } from "../timeline/StatusRow";
@@ -31,7 +31,7 @@ import {
   forkChapters,
   harnessSwitch,
   INLINE_TOKENS_SAMPLE,
-  LIGHTBOX_PHOTOS,
+  MEDIA_VIEWER_PHOTOS,
   LIVE_STEP_ITEMS,
   MARKDOWN_SAMPLE,
   notice,
@@ -259,12 +259,12 @@ export function TimelineSection() {
   const [waitingStepsOpen, setWaitingStepsOpen] = createSignal(false);
   const [settledStepsOpen, setSettledStepsOpen] = createSignal(true);
   const [answered, setAnswered] = createSignal(false);
-  const [gallery, setGallery] = createSignal<LightboxGallery | null>(null);
+  const [gallery, setGallery] = createSignal<MediaViewerGallery | null>(null);
   const singleSteps = singleStepItems();
   const contentClicks = createContentClicks({
     stageHostId: () => null,
     openFilePreview: () => {},
-    openLightbox: setGallery,
+    openMediaViewer: setGallery,
   });
 
   const markdown = () => copy(MARKDOWN_SAMPLE, STRESS_MARKDOWN);
@@ -295,7 +295,7 @@ export function TimelineSection() {
     {
       type: "uploaded_file",
       id: "design-composer-img",
-      path: LIGHTBOX_PHOTOS[0].src,
+      path: MEDIA_VIEWER_PHOTOS[0].src,
       fileName: "dialog.png",
       mimeType: "image/png",
       size: 12_400,
@@ -444,7 +444,7 @@ export function TimelineSection() {
       <Specimen
         title="User bubble"
         source="TimelineRow user_message"
-        note="Images and videos share one 56×56px wrapping strip with concentric inner radii and click-to-open unified lightbox navigation. The last two bubbles show slash tokens."
+        note="Images and videos share one 56×56px wrapping strip with concentric inner radii and click-to-open unified media viewer navigation. The last two bubbles show slash tokens."
         wide
       >
         <WidthFrame>
@@ -804,7 +804,7 @@ export function TimelineSection() {
           </div>
         </WidthFrame>
       </Specimen>
-      <ImageLightbox
+      <MediaViewer
         image={gallery() ? (gallery()!.items[gallery()!.index] ?? null) : null}
         items={gallery()?.items}
         index={gallery()?.index}

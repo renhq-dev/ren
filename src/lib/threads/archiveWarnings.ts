@@ -85,7 +85,7 @@ function describeWarning(warning: RenArchiveWarning, translator: Translator): st
     case "agents.running": {
       const count = numberParam(warning, "count");
       if (count === null) break;
-      return translator.t("threads.archiveWarning.agentsRunning", { count });
+      return translator.t("threads.archiveWarning.threadsRunning", { count });
     }
     case "worktree.uncommitted_changes": {
       const files = numberParam(warning, "files");

@@ -1,7 +1,7 @@
 import { batch, createEffect, createMemo, createSignal, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { createDraftFork, type ForkSourceRef } from "./draftFork";
-import { createDraftDestination } from "./draftDestination";
+import { createDraftLocation } from "./draftLocation";
 import type { NewThreadLocation, ProjectDefault } from "@ren/protocol/ren/sidebar";
 import * as draftStorage from "./draftStorage";
 import { launchThread, type CreateThreadOptions } from "./threadLaunch";
@@ -190,7 +190,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     catalog,
     catalogForHost,
     primaryCatalog,
-    destination,
+    chosenLocation,
     draftLocation,
     defaultBaseBranch,
     draftWorktreeOptions,
@@ -201,7 +201,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     needsProject,
     needsLocation,
     draftProject,
-  } = createDraftDestination({
+  } = createDraftLocation({
     daemon,
     sidebar,
     draft,
@@ -351,7 +351,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     const issueProvider =
       auto && (provider() || auto.settled) ? (auto.choice.provider ?? null) : provider();
     return draftTargetIssue({
-      location: destination(),
+      location: chosenLocation(),
       locationValid: locationValid(),
       locationsSettled: catalog().loaded === true,
       provider: issueProvider,
@@ -708,7 +708,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     const hostId = activeHostId();
     const reuseIds = canReusePendingSubmissionIds(submitted, attached.images.length, {
       hostId,
-      destination: chosen,
+      location: chosen,
       provider: harnessId,
     });
     const rawId =
@@ -926,7 +926,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     primaryCatalog,
     catalogForHost,
     location: draftLocation,
-    chosenLocation: destination,
+    chosenLocation,
     locationUnavailable: () => targetIssue()?.field === "location",
     locationRequest,
     worktreeOptions,

@@ -65,10 +65,10 @@ describe("an attached user video", () => {
     expect(trigger).not.toBeNull();
     expect(trigger.dataset.tooltip).toBe("demo.mp4");
     expect(trigger.dataset.tooltipDetail).toBe("1.5 MB");
-    expect(trigger.dataset.lightboxVideoSrc).toBe(
+    expect(trigger.dataset.mediaViewerVideoSrc).toBe(
       "/local-video?path=%2FUsers%2Fme%2F.ren-daemon%2Fuploads%2Fdemo.mp4",
     );
-    expect(trigger.dataset.lightboxVideoPath).toBe("/Users/me/.ren-daemon/uploads/demo.mp4");
+    expect(trigger.dataset.mediaViewerVideoPath).toBe("/Users/me/.ren-daemon/uploads/demo.mp4");
     expect(host.querySelector("figcaption")).toBeNull();
     expect(host.querySelector("video[controls]")).toBeNull();
     expect(host.querySelector('button[aria-label^="Save"]')).toBeNull();
@@ -78,12 +78,12 @@ describe("an attached user video", () => {
   });
 
   it("falls back to Play video when unnamed and opens a unified mixed gallery with UserImage", () => {
-    const openLightbox = vi.fn();
+    const openMediaViewer = vi.fn();
     const openFilePreview = vi.fn();
     const clicks = createContentClicks({
       stageHostId: () => null,
       openFilePreview,
-      openLightbox,
+      openMediaViewer,
     });
     const host = renderUserMessage({ fileName: "", withImage: true });
     host.addEventListener("click", (e) => clicks.onMainClick(e));
@@ -96,8 +96,8 @@ describe("an attached user video", () => {
     expect(videoTrigger.dataset.tooltip).toBe("Play video");
 
     videoTrigger.click();
-    expect(openLightbox).toHaveBeenCalledTimes(1);
-    const gallery = openLightbox.mock.calls[0]?.[0];
+    expect(openMediaViewer).toHaveBeenCalledTimes(1);
+    const gallery = openMediaViewer.mock.calls[0]?.[0];
     expect(gallery?.index).toBe(1);
     expect(gallery.items).toHaveLength(2);
     expect(gallery.items[0]).toMatchObject({
@@ -118,7 +118,7 @@ describe("an attached user video", () => {
       path: "/Users/remote/remote.mp4",
       hostId: "srv_gpu",
     });
-    expect(host.querySelector("[data-lightbox-video-src]")).toBeNull();
+    expect(host.querySelector("[data-media-viewer-video-src]")).toBeNull();
     expect(host.querySelector("video")).toBeNull();
     const chip = host.querySelector<HTMLButtonElement>(
       'button[data-file-path="/Users/remote/remote.mp4"]',

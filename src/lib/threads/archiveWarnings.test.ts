@@ -298,7 +298,7 @@ describe("toArchiveWarningLines", () => {
         pseudo,
       ).map((line) => line.text),
     ).toEqual([
-      pseudo.t("threads.archiveWarning.agentsRunning", { count: 0 }),
+      pseudo.t("threads.archiveWarning.threadsRunning", { count: 0 }),
       pseudo.t("threads.archiveWarning.uncommittedChanges", { count: 1_000_000 }),
     ]);
     expect(

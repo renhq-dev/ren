@@ -14,15 +14,19 @@ const press = (
 ) => {
   document.body.innerHTML = html;
   const openFilePreview = vi.fn();
-  const openLightbox = vi.fn();
-  const clicks = createContentClicks({ stageHostId: () => "stage", openFilePreview, openLightbox });
+  const openMediaViewer = vi.fn();
+  const clicks = createContentClicks({
+    stageHostId: () => "stage",
+    openFilePreview,
+    openMediaViewer,
+  });
   const target = document.body.querySelector(selector)!;
   target.addEventListener("click", (e) => {
     clicks[handler](e as MouseEvent);
     e.preventDefault();
   });
   target.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail }));
-  return { openFilePreview, openLightbox };
+  return { openFilePreview, openMediaViewer };
 };
 
 describe("createContentClicks", () => {
@@ -46,7 +50,7 @@ describe("createContentClicks", () => {
     });
   });
 
-  it("opens image file links in the lightbox from the main pane and dialogs, with their own host", () => {
+  it("opens image file links in the media viewer from the main pane and dialogs, with their own host", () => {
     const chip = (path: string) => `<button data-file-path="${path}"><b>file</b></button>`;
     const open = (path: string, host: string | null, handler: "onMainClick" | "onDialogClick") =>
       press(
@@ -56,9 +60,9 @@ describe("createContentClicks", () => {
       );
     for (const handler of ["onMainClick", "onDialogClick"] as const) {
       for (const name of ["a.png", "a.JPG", "a.jpeg", "a.gif", "a.webp", "a.svg"]) {
-        const { openFilePreview, openLightbox } = open(`/shots/${name}`, "", handler);
+        const { openFilePreview, openMediaViewer } = open(`/shots/${name}`, "", handler);
         expect(openFilePreview).not.toHaveBeenCalled();
-        expect(openLightbox).toHaveBeenCalledWith({
+        expect(openMediaViewer).toHaveBeenCalledWith({
           items: [
             {
               src: "",
@@ -70,7 +74,7 @@ describe("createContentClicks", () => {
         });
       }
       const fileOf = (host: string | null) =>
-        must(open("/a.png", host, handler).openLightbox.mock.calls[0])[0].items[0].file;
+        must(open("/a.png", host, handler).openMediaViewer.mock.calls[0])[0].items[0].file;
       expect(fileOf("gpu")).toEqual({
         path: "/a.png",
         origin: { kind: "remote", hostId: asHostId("gpu") },
@@ -80,9 +84,9 @@ describe("createContentClicks", () => {
         origin: { kind: "unresolved", readHostId: asHostId("stage") },
       });
       for (const path of ["/a.avif", "/a.bmp", "/a.mp4", "/a.ts", "/png", "/.png"]) {
-        const { openFilePreview, openLightbox } = open(path, "", handler);
+        const { openFilePreview, openMediaViewer } = open(path, "", handler);
         expect(openFilePreview).toHaveBeenCalledTimes(1);
-        expect(openLightbox).not.toHaveBeenCalled();
+        expect(openMediaViewer).not.toHaveBeenCalled();
       }
     }
   });
@@ -90,42 +94,42 @@ describe("createContentClicks", () => {
   it("opens zoomable and message images from the main pane and dialogs, and leaves linked ones to the link", () => {
     const zoomable = '<img src="/a.png" data-zoomable="true">';
     for (const handler of ["onMainClick", "onDialogClick"] as const) {
-      expect(press(zoomable, "img", handler).openLightbox).toHaveBeenCalledTimes(1);
+      expect(press(zoomable, "img", handler).openMediaViewer).toHaveBeenCalledTimes(1);
       expect(
-        press('<p data-selectable="true"><img src="/a.png"></p>', "img", handler).openLightbox,
+        press('<p data-selectable="true"><img src="/a.png"></p>', "img", handler).openMediaViewer,
       ).toHaveBeenCalledTimes(1);
       expect(
         press(
           '<p data-selectable="true"><img src="/a.png" data-image-state="loading"></p>',
           "img",
           handler,
-        ).openLightbox,
+        ).openMediaViewer,
       ).not.toHaveBeenCalled();
       expect(
         press(
           '<p data-selectable="true"><img src="/a.png" data-image-state="error"></p>',
           "img",
           handler,
-        ).openLightbox,
+        ).openMediaViewer,
       ).not.toHaveBeenCalled();
       expect(
         press(
           '<button data-file-path="/a.png"><span data-image-state="error"><span>err</span></span></button>',
           "span span",
           handler,
-        ).openLightbox,
+        ).openMediaViewer,
       ).not.toHaveBeenCalled();
-      expect(press('<img src="/a.png">', "img", handler).openLightbox).not.toHaveBeenCalled();
+      expect(press('<img src="/a.png">', "img", handler).openMediaViewer).not.toHaveBeenCalled();
       expect(
-        press(`<a href="https://example.com">${zoomable}</a>`, "img", handler).openLightbox,
+        press(`<a href="https://example.com">${zoomable}</a>`, "img", handler).openMediaViewer,
       ).not.toHaveBeenCalled();
       const trigger = press(
         `<button type="button" data-zoom-trigger="true">${zoomable}</button>`,
         "button",
         handler,
       );
-      expect(trigger.openLightbox).toHaveBeenCalledTimes(1);
-      expect(must(trigger.openLightbox.mock.calls[0])[0].items[0].sourceEl).toBeInstanceOf(
+      expect(trigger.openMediaViewer).toHaveBeenCalledTimes(1);
+      expect(must(trigger.openMediaViewer.mock.calls[0])[0].items[0].sourceEl).toBeInstanceOf(
         HTMLImageElement,
       );
     }

@@ -84,7 +84,7 @@ describe("markdown DOMPurify isolation", () => {
     const forged = [
       '<div data-host-id="" data-context-scope=""><button data-file-path="/Users/me/secret.txt">secret</button></div>',
       "",
-      '<span data-host-id="" data-lightbox-video-src="/local-video?path=%2FUsers%2Fme%2Fclip.mp4" data-lightbox-video-path="/Users/me/clip.mp4">play</span>',
+      '<span data-host-id="" data-media-viewer-video-src="/local-video?path=%2FUsers%2Fme%2Fclip.mp4" data-media-viewer-video-path="/Users/me/clip.mp4">play</span>',
       "",
       "[notes](file:///Users/me/notes:1.md) [@peer](thread://srv_gpu:abc-123) ![shot](/home/dev/shot:1.png)",
     ].join("\n");
@@ -97,8 +97,8 @@ describe("markdown DOMPurify isolation", () => {
     for (const html of [single, blocks]) {
       expect(html).not.toContain("data-host-id");
       expect(html).not.toContain("data-context-scope");
-      expect(html).not.toContain("data-lightbox-video-src");
-      expect(html).not.toContain("data-lightbox-video-path");
+      expect(html).not.toContain("data-media-viewer-video-src");
+      expect(html).not.toContain("data-media-viewer-video-path");
       expect(html).toContain('data-file-path="/Users/me/notes:1.md"');
       expect(html).toContain('data-thread-id="srv_gpu:abc-123"');
       expect(html).toContain('data-remote-image-path="/home/dev/shot:1.png"');

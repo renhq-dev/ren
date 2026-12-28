@@ -212,7 +212,7 @@ const MATERIALS = [
     name: "G2 Pill glass",
     tokens: ["--glass-pill-bg", "--glass-rim-pill"],
     kind: "pill",
-    use: "Top chrome, stage bar, jump, lightbox; lifted fill, bar rim",
+    use: "Top chrome, stage bar, jump, media viewer; lifted fill, bar rim",
   },
   {
     name: "G3 Bar glass",
@@ -236,7 +236,7 @@ const MATERIALS = [
     name: "Opaque",
     tokens: ["--bg-raised"],
     kind: "opaque",
-    use: "Decisions, E4 modals, lightbox scrim",
+    use: "Decisions, E4 modals, media viewer scrim",
   },
 ] as const;
 

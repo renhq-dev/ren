@@ -227,7 +227,7 @@ export function dismissDragPose(
   };
 }
 
-export function shouldDismissLightboxDrag(
+export function shouldDismissMediaViewerDrag(
   dy: number,
   vyPxPerSec: number,
   viewportHeight: number,
@@ -352,7 +352,7 @@ export function rectFromValues(values: readonly number[]): SpringRectValue {
   };
 }
 
-export interface LightboxFlightFrame {
+export interface MediaViewerFlightFrame {
   pose: FlightPose;
   clip: string | null;
   borderRadius: number | null;
@@ -364,7 +364,7 @@ export function flightFrameFromValues(
   values: readonly number[],
   target: Rect,
   useClip: boolean,
-): LightboxFlightFrame {
+): MediaViewerFlightFrame {
   const pose = springRectToPose(rectFromValues(values), target);
   const clip =
     useClip && hasClipInset(pose) ? insetClip(pose.insetX, pose.insetY, pose.radius) : null;
@@ -413,6 +413,6 @@ export function buildFlightChannels(
   ];
 }
 
-export function lightboxWheel(e: WheelInput, zoomed: boolean, revealed: boolean): WheelIntent {
+export function mediaViewerWheel(e: WheelInput, zoomed: boolean, revealed: boolean): WheelIntent {
   return revealed ? classifyWheel(e, zoomed) : { kind: "none" };
 }

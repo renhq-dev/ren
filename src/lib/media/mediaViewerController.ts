@@ -4,12 +4,16 @@ import { isImeKeyEvent } from "../interaction/inputGuards";
 import { prefersReducedMotion } from "../platform/media";
 import {
   createCarouselTrack,
-  createLightboxFlight,
+  createMediaViewerFlight,
   createZoomSpring,
   type ZoomSpringGlideOptions,
-} from "./lightboxFlip";
-import { poseTransform, visibleSlideIndices } from "./lightboxGeometry";
-import { isLightboxVideo, type LightboxGallery, type LightboxImage } from "./lightboxGallery";
+} from "./mediaViewerFlip";
+import { poseTransform, visibleSlideIndices } from "./mediaViewerGeometry";
+import {
+  isMediaViewerVideo,
+  type MediaViewerGallery,
+  type MediaViewerItem,
+} from "./mediaViewerGallery";
 import { pinRemoteImageUrl } from "./remoteMedia";
 import { onVisualViewportResize } from "../platform/viewport";
 import { onVisibilityChange } from "../platform/wake";
@@ -25,27 +29,27 @@ import {
 import {
   clampIndex,
   clearFlightInlineStyles,
-  createLightboxStage,
+  createMediaViewerStage,
   resetSlideImg,
   sameGalleryItems,
-  type LightboxRuntime,
-} from "./lightboxStage";
-import { createLightboxTransitions } from "./lightboxTransitions";
-import { createLightboxGestures } from "./lightboxGestures";
+  type MediaViewerRuntime,
+} from "./mediaViewerStage";
+import { createMediaViewerTransitions } from "./mediaViewerTransitions";
+import { createMediaViewerGestures } from "./mediaViewerGestures";
 
-type LightboxPanDirection = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown";
+type MediaViewerPanDirection = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown";
 
-interface LightboxControllerInput {
-  image: () => LightboxImage | null;
-  items: () => readonly LightboxImage[] | undefined;
+interface MediaViewerControllerInput {
+  image: () => MediaViewerItem | null;
+  items: () => readonly MediaViewerItem[] | undefined;
   index: () => number | undefined;
   onIndexChange?: (index: number) => void;
   onClose: () => void;
   onSlideReset?: () => void;
 }
 
-export function createLightboxController(input: LightboxControllerInput) {
-  const [shown, setShown] = createSignal<LightboxGallery | null>(null);
+export function createMediaViewerController(input: MediaViewerControllerInput) {
+  const [shown, setShown] = createSignal<MediaViewerGallery | null>(null);
   const [openToken, setOpenToken] = createSignal(0);
   const [closing, setClosing] = createSignal(false);
   const [view, setView] = createSignal<PanState>(FIT_VIEW);
@@ -67,23 +71,23 @@ export function createLightboxController(input: LightboxControllerInput) {
   const activeItems = createMemo(() => shown()?.items ?? []);
   const activeIndex = createMemo(() => shown()?.index ?? 0);
   const activeItem = createMemo(() => activeItems().at(activeIndex()) ?? null);
-  const isActiveVideo = createMemo(() => isLightboxVideo(activeItem()));
+  const isActiveVideo = createMemo(() => isMediaViewerVideo(activeItem()));
   const visibleSlides = createMemo(() => visibleSlideIndices(activeIndex(), activeItems().length));
 
   createEffect(() => {
     const items = activeItems();
     if (items.length === 0) return;
     const releases = items
-      .filter((item) => !isLightboxVideo(item))
+      .filter((item) => !isMediaViewerVideo(item))
       .map((item) => pinRemoteImageUrl(item.src));
     onCleanup(() => {
       for (const release of releases) release();
     });
   });
 
-  const activeIsVideo = () => isLightboxVideo(untrack(activeItem));
+  const activeIsVideo = () => isMediaViewerVideo(untrack(activeItem));
 
-  const stage = createLightboxStage({ activeIndex, activeItem });
+  const stage = createMediaViewerStage({ activeIndex, activeItem });
 
   const requestClose = () => {
     if (untrack(isOpen)) input.onClose();
@@ -100,7 +104,7 @@ export function createLightboxController(input: LightboxControllerInput) {
     setView(next);
   };
 
-  const flight = createLightboxFlight(
+  const flight = createMediaViewerFlight(
     (frame) => {
       const el = stage.activeImgEl();
       if (el) {
@@ -167,7 +171,7 @@ export function createLightboxController(input: LightboxControllerInput) {
     glideTo(settleView(pose.current, v));
   };
 
-  const runtime: LightboxRuntime = {
+  const runtime: MediaViewerRuntime = {
     stage,
     flight,
     carousel,
@@ -195,14 +199,14 @@ export function createLightboxController(input: LightboxControllerInput) {
     onSlideReset: input.onSlideReset,
   };
 
-  const transitions = createLightboxTransitions(runtime, {
+  const transitions = createMediaViewerTransitions(runtime, {
     hasActiveGesture: () => gestures.hasActiveGesture(),
     resetGesture: () => gestures.resetGesture(),
     clearForClose: () => gestures.clearForClose(),
     clearTapTimer: () => gestures.clearTapTimer(),
   });
 
-  const gestures = createLightboxGestures(
+  const gestures = createMediaViewerGestures(
     runtime,
     { stopMotion, glideTo, settle },
     transitions,
@@ -292,7 +296,7 @@ export function createLightboxController(input: LightboxControllerInput) {
     else commitImmediate(FIT_VIEW);
   };
 
-  const canPan = (direction: LightboxPanDirection): boolean => {
+  const canPan = (direction: MediaViewerPanDirection): boolean => {
     stage.viewportVersion();
     const current = view();
     if (!isZoomed(current)) return false;
@@ -302,7 +306,7 @@ export function createLightboxController(input: LightboxControllerInput) {
     );
   };
 
-  const panBy = (direction: LightboxPanDirection, animate = true) => {
+  const panBy = (direction: MediaViewerPanDirection, animate = true) => {
     if (!canZoom()) return;
     const targetView = zoomSpring.isRunning() ? untrack(view) : pose.current;
     if (!isZoomed(targetView)) return;

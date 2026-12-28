@@ -88,11 +88,11 @@ Each note has one home, and other docs link to it instead of repeating it.
 - **Removable when:** On every supported iPadOS release, touching the trackpad over a wide table stops a coasting timeline without `isolation`.
 
 ### Trackpad pinch on iPadOS
-- **Symptom:** On iPadOS, WebKit sends the page no event for a trackpad pinch: no `gesturestart`, no `wheel` with `ctrlKey`, no touches. It leaves the pinch to native page zoom, which the app's WKWebView turns off for `user-scalable=no`, so a Magic Keyboard can't zoom the lightbox. Seen in the iPadOS 27.3 Simulator.
+- **Symptom:** On iPadOS, WebKit sends the page no event for a trackpad pinch: no `gesturestart`, no `wheel` with `ctrlKey`, no touches. It leaves the pinch to native page zoom, which the app's WKWebView turns off for `user-scalable=no`, so a Magic Keyboard can't zoom the media viewer. Seen in the iPadOS 27.3 Simulator.
 - **Upstream:** none linked. [WebKit 230545](https://bugs.webkit.org/show_bug.cgi?id=230545) is related, but asks for touchscreen pinches, so closing it may not fix this.
-- **Workaround:** `trackpad.rs` adds a `UIPinchGestureRecognizer` that accepts only trackpad pinches and replays them on the element under the pointer as `gesturestart`, `gesturechange`, and `gestureend`, the events the lightbox already handles for macOS. Safari has no such bridge and zooms the whole page instead.
-- **Files:** `src-tauri/src/trackpad.rs`, `src-tauri/src/trackpad.js`, `src-tauri/src/ios.rs`, `src/lib/media/lightboxController.ts`, `src/lib/media/lightboxGestures.ts`
-- **Guard:** the unit tests in `src-tauri/src/trackpad.rs` cover the replayed events and `src/components/ui/ImageLightbox.test.tsx` covers the zoom; nothing covers the recognizer
+- **Workaround:** `trackpad.rs` adds a `UIPinchGestureRecognizer` that accepts only trackpad pinches and replays them on the element under the pointer as `gesturestart`, `gesturechange`, and `gestureend`, the events the media viewer already handles for macOS. Safari has no such bridge and zooms the whole page instead.
+- **Files:** `src-tauri/src/trackpad.rs`, `src-tauri/src/trackpad.js`, `src-tauri/src/ios.rs`, `src/lib/media/mediaViewerController.ts`, `src/lib/media/mediaViewerGestures.ts`
+- **Guard:** the unit tests in `src-tauri/src/trackpad.rs` cover the replayed events and `src/components/ui/MediaViewer.test.tsx` covers the zoom; nothing covers the recognizer
 - **Removable when:** On every supported iPadOS release, a trackpad pinch over a page with `user-scalable=no` sends `gesturechange` or `wheel` with `ctrlKey`.
 
 ### Native vibrancy wash underlay during live resize
@@ -111,12 +111,12 @@ Each note has one home, and other docs link to it instead of repeating it.
 - **Guard:** `src-tauri/src/navigation.rs`, `src/lib/surface.test.ts`, `src/lib/motion/glassSheen.test.ts`, `src/test/contracts/repoContracts.test.ts`
 - **Removable when:** Every supported macOS WKWebView matches `prefers-reduced-transparency`.
 
-### Separate lightbox URL for local images
-- **Symptom:** On iOS and iPadOS WebKit (seen on iPadOS 27.3, WebKit `8626.1.17.10.7`), a cached `/local-image` decoded asynchronously for a `56×56` thumbnail can have its intrinsic dimensions and shared bitmap replaced with the thumbnail's drawing size (such as `112×242` at 2× DPR) when the disk cache swaps the encoded buffer, causing `ImageLightbox` to open tiny and pixelated when it reuses the same URL.
+### Separate media viewer URL for local images
+- **Symptom:** On iOS and iPadOS WebKit (seen on iPadOS 27.3, WebKit `8626.1.17.10.7`), a cached `/local-image` decoded asynchronously for a `56×56` thumbnail can have its intrinsic dimensions and shared bitmap replaced with the thumbnail's drawing size (such as `112×242` at 2× DPR) when the disk cache swaps the encoded buffer, causing `MediaViewer` to open tiny and pixelated when it reuses the same URL.
 - **Upstream:** [WebKit 325301](https://bugs.webkit.org/show_bug.cgi?id=325301), fixed in Safari Technology Preview 254
-- **Workaround:** `withLightboxImageParam` appends `view=lightbox` to same-origin `/local-image` URLs rendered in `ImageLightboxView` so WebKit keeps a separate full-size cache entry. If that request fails, the viewer retries the original URL. The stage and transitions prefer the slide’s own dimensions over the thumbnail’s and refresh them on load.
-- **Files:** `src/lib/media/imageLoad.ts`, `src/lib/media/lightboxStage.ts`, `src/lib/media/lightboxTransitions.ts`, `src/components/ui/ImageLightboxView.tsx`
-- **Guard:** `src/lib/media/imageLoad.test.ts`, `src/components/ui/ImageLightbox.test.tsx`
+- **Workaround:** `withMediaViewerImageParam` appends `view=lightbox` to same-origin `/local-image` URLs rendered in `MediaViewerDialog` so WebKit keeps a separate full-size cache entry. If that request fails, the viewer retries the original URL. The stage and transitions prefer the slide’s own dimensions over the thumbnail’s and refresh them on load.
+- **Files:** `src/lib/media/imageLoad.ts`, `src/lib/media/mediaViewerStage.ts`, `src/lib/media/mediaViewerTransitions.ts`, `src/components/ui/MediaViewerDialog.tsx`
+- **Guard:** `src/lib/media/imageLoad.test.ts`, `src/components/ui/MediaViewer.test.tsx`
 - **Removable when:** Bug `325301` is fixed in every supported Safari, iOS, and iPadOS release.
 
 ### Static non-passive `touchmove` guard for mobile drawer drags

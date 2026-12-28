@@ -201,7 +201,7 @@
   "timeline.media.pastedText": "Pasted text",
   "timeline.media.playTarget": {
     "message": "Play {label}",
-    "description": "Accessible label to open a named video in the lightbox",
+    "description": "Accessible label to open a named video in the media viewer",
     "placeholders": {
       "label": {
         "type": "string",
@@ -216,7 +216,7 @@
   "timeline.media.viewImage": "View image",
   "timeline.media.viewTarget": {
     "message": "View {label}",
-    "description": "Accessible label to open a named image in the lightbox",
+    "description": "Accessible label to open a named image in the media viewer",
     "placeholders": {
       "label": {
         "type": "string",

@@ -1,6 +1,6 @@
 import { onCleanup, untrack } from "solid-js";
 import { prefersReducedMotion } from "../platform/media";
-import type { ZoomSpringGlideOptions } from "./lightboxFlip";
+import type { ZoomSpringGlideOptions } from "./mediaViewerFlip";
 import {
   carouselBoundaryVelocity,
   carouselOffset,
@@ -9,16 +9,16 @@ import {
   gestureOnDrag,
   gestureOnPointerDown,
   invertCarouselOffset,
-  lightboxWheel,
+  mediaViewerWheel,
   planCarouselSnap,
   poseToSpringRect,
-  shouldDismissLightboxDrag,
+  shouldDismissMediaViewerDrag,
   TAP_SLOP_PX,
   targetSpringRect,
   transformSpringRect,
   type Gesture,
   type SwipeGrab,
-} from "./lightboxGeometry";
+} from "./mediaViewerGeometry";
 import {
   projectMomentum,
   SPRING_FLICK,
@@ -39,8 +39,12 @@ import {
   type PanState,
   type Point,
 } from "./zoom";
-import { clearFlightInlineStyles, resetSlideImg, type LightboxRuntime } from "./lightboxStage";
-import type { LightboxTransitions } from "./lightboxTransitions";
+import {
+  clearFlightInlineStyles,
+  resetSlideImg,
+  type MediaViewerRuntime,
+} from "./mediaViewerStage";
+import type { MediaViewerTransitions } from "./mediaViewerTransitions";
 
 type ActiveGesture =
   | { kind: "idle" }
@@ -101,16 +105,16 @@ function gestureKind(active: ActiveGesture): Gesture {
   return active.kind === "idle" ? "none" : active.kind;
 }
 
-interface LightboxMotionHooks {
+interface MediaViewerMotionHooks {
   stopMotion: () => PanState;
   glideTo: (target: PanState, glideOptions?: ZoomSpringGlideOptions) => void;
   settle: () => void;
 }
 
-export function createLightboxGestures(
-  runtime: LightboxRuntime,
-  motion: LightboxMotionHooks,
-  transitions: LightboxTransitions,
+export function createMediaViewerGestures(
+  runtime: MediaViewerRuntime,
+  motion: MediaViewerMotionHooks,
+  transitions: MediaViewerTransitions,
   requestClose: () => void,
 ) {
   const { stage, flight, carousel, zoomSpring } = runtime;
@@ -203,7 +207,7 @@ export function createLightboxGestures(
 
   const finishSwipe = (ended: Extract<ActiveGesture, { kind: "swipe" }>, dismissable: boolean) => {
     const { vx, vy } = velocityTracker.velocity(performance.now());
-    if (dismissable && shouldDismissLightboxDrag(ended.dy, vy, stage.viewport().vh)) {
+    if (dismissable && shouldDismissMediaViewerDrag(ended.dy, vy, stage.viewport().vh)) {
       transitions.setDismissCarry({
         velocity: { vx, vy },
         caughtRect: ended.caughtRect,
@@ -686,7 +690,11 @@ export function createLightboxGestures(
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
     if (untrack(runtime.closing) || pointers.size > 0 || runtime.activeIsVideo()) return;
-    const intent = lightboxWheel(e, isZoomed(runtime.pose.current), !transitions.revealPending());
+    const intent = mediaViewerWheel(
+      e,
+      isZoomed(runtime.pose.current),
+      !transitions.revealPending(),
+    );
     if (intent.kind === "none" || trackpad?.kind === "pinch") return;
     if (trackpad) clearTimeout(trackpad.timer);
     else stage.stageGeometry.capture();

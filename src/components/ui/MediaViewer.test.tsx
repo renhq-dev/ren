@@ -2,7 +2,7 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LOCAL_FILE_ORIGIN } from "../../lib/media/filePreview";
-import type { LightboxImage } from "../../lib/media/lightboxGallery";
+import type { MediaViewerItem } from "../../lib/media/mediaViewerGallery";
 import {
   clearRemoteImageCache,
   loadRemoteImage,
@@ -10,8 +10,8 @@ import {
   pinRemoteImage,
   trimRemoteImageCache,
 } from "../../lib/media/remoteMedia";
-import { ImageLightbox } from "./ImageLightbox";
-import ImageLightboxView from "./ImageLightboxView";
+import { MediaViewer } from "./MediaViewer";
+import MediaViewerDialog from "./MediaViewerDialog";
 import { FakeAnimatable } from "../../test/waapi";
 import { must } from "../../test/assert";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
@@ -41,10 +41,10 @@ function thumbnail() {
   return img;
 }
 
-describe("ImageLightbox loading", () => {
-  it("lets Escape dismiss an image clicked before the lightbox loaded, so it never opens", async () => {
+describe("MediaViewer loading", () => {
+  it("lets Escape dismiss an image clicked before the media viewer loaded, so it never opens", async () => {
     const source = thumbnail();
-    const [image, setImage] = createSignal<LightboxImage | null>({
+    const [image, setImage] = createSignal<MediaViewerItem | null>({
       src: source.src,
       alt: "Shot",
       sourceEl: source,
@@ -53,27 +53,27 @@ describe("ImageLightbox loading", () => {
     const onClose = vi.fn(() => setImage(null));
     const host = document.createElement("div");
     document.body.append(host);
-    dispose = render(() => <ImageLightbox image={image()} onClose={onClose} />, host);
+    dispose = render(() => <MediaViewer image={image()} onClose={onClose} />, host);
 
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(onClose).toHaveBeenCalledTimes(1);
-    await import("./ImageLightboxView");
+    await import("./MediaViewerDialog");
     frames.flush();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("opens an image clicked before the lightbox loaded once it arrives, then closes it", async () => {
+  it("opens an image clicked before the media viewer loaded once it arrives, then closes it", async () => {
     const source = thumbnail();
-    const [image, setImage] = createSignal<LightboxImage | null>({
+    const [image, setImage] = createSignal<MediaViewerItem | null>({
       src: source.src,
       alt: "Shot",
       sourceEl: source,
     });
     const host = document.createElement("div");
     document.body.append(host);
-    dispose = render(() => <ImageLightbox image={image()} onClose={() => setImage(null)} />, host);
+    dispose = render(() => <MediaViewer image={image()} onClose={() => setImage(null)} />, host);
 
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     const dialog = await vi.waitFor(() => {
@@ -110,7 +110,7 @@ describe("ImageLightbox loading", () => {
       const urlA = (await loadRemoteImage("srv_1", "/img/a.png", readFile))!;
       const urlB = (await loadRemoteImage("srv_1", "/img/b.png", readFile))!;
 
-      const items: LightboxImage[] = [
+      const items: MediaViewerItem[] = [
         { src: urlA, alt: "Shot A" },
         { src: urlB, alt: "Shot B" },
       ];
@@ -119,7 +119,7 @@ describe("ImageLightbox loading", () => {
       document.body.append(host);
       dispose = render(
         () => (
-          <ImageLightbox
+          <MediaViewer
             image={index() === null ? null : (items[index()!] ?? null)}
             items={items}
             index={index() ?? 0}
@@ -155,7 +155,7 @@ describe("ImageLightbox loading", () => {
     }
   });
 
-  it("uses a distinct lightbox URL for /local-image and refreshes natural dimensions on load for active and adjacent slides", () => {
+  it("uses a distinct media viewer URL for /local-image and refreshes natural dimensions on load for active and adjacent slides", () => {
     const thumbA = thumbnail();
     thumbA.src = "/local-image?path=%2Ftmp%2FIMG_1.png";
     Object.defineProperty(thumbA, "naturalWidth", { configurable: true, value: 112 });
@@ -166,7 +166,7 @@ describe("ImageLightbox loading", () => {
     Object.defineProperty(thumbB, "naturalWidth", { configurable: true, value: 112 });
     Object.defineProperty(thumbB, "naturalHeight", { configurable: true, value: 242 });
 
-    const items: LightboxImage[] = [
+    const items: MediaViewerItem[] = [
       { src: "/local-image?path=%2Ftmp%2FIMG_1.png", alt: "Shot 1", sourceEl: thumbA },
       { src: "/local-image?path=%2Ftmp%2FIMG_2.png", alt: "Shot 2", sourceEl: thumbB },
     ];
@@ -175,7 +175,7 @@ describe("ImageLightbox loading", () => {
     document.body.append(host);
     dispose = render(
       () => (
-        <ImageLightboxView
+        <MediaViewerDialog
           image={index() === null ? null : (items[index()!] ?? null)}
           items={items}
           index={index() ?? 0}
@@ -215,7 +215,7 @@ describe("ImageLightbox loading", () => {
     expect(activeAfterNext.style.getPropertyValue("--nh")).toBe("2532");
   });
 
-  it("prefers an already-loaded lightbox image's natural dimensions over a smaller thumbnail on open", () => {
+  it("prefers an already-loaded media viewer image's natural dimensions over a smaller thumbnail on open", () => {
     const origNatW = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "naturalWidth");
     const origNatH = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "naturalHeight");
     const thumb = thumbnail();
@@ -237,11 +237,11 @@ describe("ImageLightbox loading", () => {
     });
 
     try {
-      const [image, setImage] = createSignal<LightboxImage | null>(null);
+      const [image, setImage] = createSignal<MediaViewerItem | null>(null);
       const host = document.createElement("div");
       document.body.append(host);
       dispose = render(
-        () => <ImageLightboxView image={image()} onClose={() => setImage(null)} />,
+        () => <MediaViewerDialog image={image()} onClose={() => setImage(null)} />,
         host,
       );
       setImage({ src: "/local-image?path=%2Ftmp%2FIMG_3.png", alt: "Shot 3", sourceEl: thumb });
@@ -269,9 +269,9 @@ describe("ImageLightbox loading", () => {
         value: animate,
       });
       try {
-        const [image, setImage] = createSignal<LightboxImage | null>(null);
+        const [image, setImage] = createSignal<MediaViewerItem | null>(null);
         dispose = render(
-          () => <ImageLightboxView image={image()} onClose={() => setImage(null)} />,
+          () => <MediaViewerDialog image={image()} onClose={() => setImage(null)} />,
           document.body,
         );
         const src = "/local-image?path=/tmp/late.png";
@@ -305,11 +305,11 @@ describe("ImageLightbox loading", () => {
     try {
       const thumb = thumbnail();
       thumb.src = "/local-image?path=%2Ftmp%2FIMG_4.png";
-      const [image, setImage] = createSignal<LightboxImage | null>(null);
+      const [image, setImage] = createSignal<MediaViewerItem | null>(null);
       const host = document.createElement("div");
       document.body.append(host);
       dispose = render(
-        () => <ImageLightboxView image={image()} onClose={() => setImage(null)} />,
+        () => <MediaViewerDialog image={image()} onClose={() => setImage(null)} />,
         host,
       );
       setImage({ src: "/local-image?path=%2Ftmp%2FIMG_4.png", alt: "Shot 4", sourceEl: thumb });
@@ -399,7 +399,7 @@ function parseTransform(transform: string): { x: number; y: number; scale: numbe
   };
 }
 
-describe("ImageLightbox gestures", () => {
+describe("MediaViewer gestures", () => {
   it("settles an overscrolled pan axis at its nearest edge instead of flinging to the opposite edge", () => {
     stubMatchMedia();
     const anims: Array<{ onfinish: (() => void) | null; cancel: () => void; currentTime: number }> =
@@ -416,18 +416,18 @@ describe("ImageLightbox gestures", () => {
     let now = 1000;
     const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => now);
     try {
-      const [image, setImage] = createSignal<LightboxImage | null>(null);
+      const [image, setImage] = createSignal<MediaViewerItem | null>(null);
       const host = document.createElement("div");
       document.body.append(host);
       dispose = render(
-        () => <ImageLightboxView image={image()} onClose={() => setImage(null)} />,
+        () => <MediaViewerDialog image={image()} onClose={() => setImage(null)} />,
         host,
       );
       setImage({ src: "https://example.test/pan.png", alt: "Pan" });
 
       const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Pan"]')!;
       const img = dialog.querySelector<HTMLImageElement>("img[data-active-slide]")!;
-      const stage = dialog.querySelector<HTMLElement>("[data-lightbox-track]")!.parentElement!;
+      const stage = dialog.querySelector<HTMLElement>("[data-media-viewer-track]")!.parentElement!;
       stubViewportSize(stage, img, 400, 600);
 
       stage.dispatchEvent(
@@ -505,18 +505,18 @@ describe("ImageLightbox gestures", () => {
       });
 
     try {
-      const [image, setImage] = createSignal<LightboxImage | null>(null);
+      const [image, setImage] = createSignal<MediaViewerItem | null>(null);
       const host = document.createElement("div");
       document.body.append(host);
       dispose = render(
-        () => <ImageLightboxView image={image()} onClose={() => setImage(null)} />,
+        () => <MediaViewerDialog image={image()} onClose={() => setImage(null)} />,
         host,
       );
       setImage({ src: source.src, alt: "Locked", sourceEl: source });
 
       const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Locked"]')!;
       const img = dialog.querySelector<HTMLImageElement>("img[data-active-slide]")!;
-      const stage = dialog.querySelector<HTMLElement>("[data-lightbox-track]")!.parentElement!;
+      const stage = dialog.querySelector<HTMLElement>("[data-media-viewer-track]")!.parentElement!;
       stubViewportSize(stage, img, 400, 600);
       expect(finishDecode).not.toBeNull();
 
@@ -588,18 +588,18 @@ describe("ImageLightbox gestures", () => {
   });
 
   it("zooms around the pointer on WebKit gesture events, which the iPad shell replays for a trackpad pinch", () => {
-    const [image, setImage] = createSignal<LightboxImage | null>(null);
+    const [image, setImage] = createSignal<MediaViewerItem | null>(null);
     const host = document.createElement("div");
     document.body.append(host);
     dispose = render(
-      () => <ImageLightboxView image={image()} onClose={() => setImage(null)} />,
+      () => <MediaViewerDialog image={image()} onClose={() => setImage(null)} />,
       host,
     );
     setImage({ src: "https://example.test/pinch.png", alt: "Pinch" });
 
     const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Pinch"]')!;
     const img = dialog.querySelector<HTMLImageElement>("img[data-active-slide]")!;
-    const stage = dialog.querySelector<HTMLElement>("[data-lightbox-track]")!.parentElement!;
+    const stage = dialog.querySelector<HTMLElement>("[data-media-viewer-track]")!.parentElement!;
     stubViewportSize(stage, img, 400, 600);
     const pinch = (type: string, scale: number) =>
       img.dispatchEvent(
@@ -611,7 +611,7 @@ describe("ImageLightbox gestures", () => {
       );
 
     const measure = vi.spyOn(stage, "getBoundingClientRect");
-    const live = dialog.querySelector<HTMLElement>("[data-lightbox-status]")!;
+    const live = dialog.querySelector<HTMLElement>("[data-media-viewer-status]")!;
     const reset = dialog.querySelector<HTMLButtonElement>('button[aria-label^="Reset zoom"]')!;
     pinch("gesturestart", 1);
     pinch("gesturechange", 1.5);
@@ -652,7 +652,7 @@ describe("ImageLightbox gestures", () => {
   });
 
   it("pans with arrow keys when zoomed, resets with 0, and exposes prev/next gallery controls", () => {
-    const items: LightboxImage[] = [
+    const items: MediaViewerItem[] = [
       { src: "https://example.test/one.png", alt: "One" },
       { src: "https://example.test/two.png", alt: "Two" },
     ];
@@ -666,7 +666,7 @@ describe("ImageLightbox gestures", () => {
     document.body.append(host);
     dispose = render(
       () => (
-        <ImageLightboxView
+        <MediaViewerDialog
           image={index() === null ? null : (items[index()!] ?? null)}
           items={items}
           index={index() ?? 0}
@@ -679,7 +679,7 @@ describe("ImageLightbox gestures", () => {
 
     const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="One"]')!;
     const img = () => dialog.querySelector<HTMLImageElement>("img[data-active-slide]")!;
-    const stage = dialog.querySelector<HTMLElement>("[data-lightbox-track]")!.parentElement!;
+    const stage = dialog.querySelector<HTMLElement>("[data-media-viewer-track]")!.parentElement!;
     stubViewportSize(stage, img(), 400, 600);
 
     const prevBtn = dialog.querySelector<HTMLButtonElement>('button[aria-label="Previous image"]')!;
@@ -726,11 +726,11 @@ describe("ImageLightbox gestures", () => {
   });
 
   it("omits prev/next gallery buttons for a single image", () => {
-    const [image, setImage] = createSignal<LightboxImage | null>(null);
+    const [image, setImage] = createSignal<MediaViewerItem | null>(null);
     const host = document.createElement("div");
     document.body.append(host);
     dispose = render(
-      () => <ImageLightboxView image={image()} onClose={() => setImage(null)} />,
+      () => <MediaViewerDialog image={image()} onClose={() => setImage(null)} />,
       host,
     );
     setImage({ src: "https://example.test/solo.png", alt: "Solo" });
@@ -752,18 +752,18 @@ describe("ImageLightbox gestures", () => {
       },
     });
     try {
-      const [image, setImage] = createSignal<LightboxImage | null>(null);
+      const [image, setImage] = createSignal<MediaViewerItem | null>(null);
       const host = document.createElement("div");
       document.body.append(host);
       dispose = render(
-        () => <ImageLightboxView image={image()} onClose={() => setImage(null)} />,
+        () => <MediaViewerDialog image={image()} onClose={() => setImage(null)} />,
         host,
       );
       setImage({ src: "https://example.test/zoom-pan.png", alt: "ZoomPan" });
 
       const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="ZoomPan"]')!;
       const img = dialog.querySelector<HTMLImageElement>("img[data-active-slide]")!;
-      const stage = dialog.querySelector<HTMLElement>("[data-lightbox-track]")!.parentElement!;
+      const stage = dialog.querySelector<HTMLElement>("[data-media-viewer-track]")!.parentElement!;
       stubViewportSize(stage, img, 400, 600);
 
       const press = (key: string) =>
@@ -788,7 +788,7 @@ describe("ImageLightbox gestures", () => {
   });
 });
 
-describe("ImageLightbox unified video and mixed galleries", () => {
+describe("MediaViewer unified video and mixed galleries", () => {
   it("navigates across mixed image and video slides, pauses on switch or close, saves video, and keeps native video interactions intact", async () => {
     const fetchMock = vi.fn(
       async () =>
@@ -801,7 +801,7 @@ describe("ImageLightbox unified video and mixed galleries", () => {
     URL.revokeObjectURL = vi.fn();
 
     const readFile = vi.fn();
-    const items: LightboxImage[] = [
+    const items: MediaViewerItem[] = [
       { kind: "image", src: "https://example.test/one.png", alt: "Shot one" },
       {
         kind: "video",
@@ -822,7 +822,7 @@ describe("ImageLightbox unified video and mixed galleries", () => {
     try {
       dispose = render(
         () => (
-          <ImageLightboxView
+          <MediaViewerDialog
             image={index() === null ? null : (items[index()!] ?? null)}
             items={items}
             index={index() ?? 0}
@@ -836,7 +836,7 @@ describe("ImageLightbox unified video and mixed galleries", () => {
 
       const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
       expect(dialog().getAttribute("aria-label")).toBe("Shot one");
-      expect(dialog().querySelector("[data-lightbox-counter]")?.textContent).toBe("1 / 2");
+      expect(dialog().querySelector("[data-media-viewer-counter]")?.textContent).toBe("1 / 2");
       expect(dialog().querySelector('button[aria-label="Save image"]')).not.toBeNull();
       const adjacentSlide = dialog().querySelector<HTMLElement>('[data-slide-index="1"]')!;
       expect(adjacentSlide.inert).toBe(true);
@@ -848,7 +848,7 @@ describe("ImageLightbox unified video and mixed galleries", () => {
       nextBtn.click();
       expect(currentIndex).toBe(1);
       expect(dialog().getAttribute("aria-label")).toBe("clip.mp4");
-      expect(dialog().querySelector("[data-lightbox-counter]")?.textContent).toBe("2 / 2");
+      expect(dialog().querySelector("[data-media-viewer-counter]")?.textContent).toBe("2 / 2");
       expect(readFile).not.toHaveBeenCalled();
 
       const activeSlide = dialog().querySelector<HTMLElement>('[data-slide-index="1"]')!;
@@ -923,7 +923,7 @@ describe("ImageLightbox unified video and mixed galleries", () => {
 
   it("reveals hidden chrome when navigating from an image with hidden controls onto a video slide", async () => {
     vi.useFakeTimers();
-    const items: LightboxImage[] = [
+    const items: MediaViewerItem[] = [
       { kind: "image", src: "https://example.test/one.png", alt: "Shot one" },
       { kind: "video", src: "https://example.test/clip.mp4", alt: "clip.mp4" },
     ];
@@ -939,7 +939,7 @@ describe("ImageLightbox unified video and mixed galleries", () => {
     try {
       dispose = render(
         () => (
-          <ImageLightboxView
+          <MediaViewerDialog
             image={index() === null ? null : (items[index()!] ?? null)}
             items={items}
             index={index() ?? 0}
@@ -952,7 +952,7 @@ describe("ImageLightbox unified video and mixed galleries", () => {
 
       const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
       const img = dialog.querySelector<HTMLImageElement>("img[data-active-slide]")!;
-      const stage = dialog.querySelector<HTMLElement>("[data-lightbox-track]")!.parentElement!;
+      const stage = dialog.querySelector<HTMLElement>("[data-media-viewer-track]")!.parentElement!;
       stubViewportSize(stage, img, 400, 600);
 
       const tap = () => {
@@ -982,7 +982,7 @@ describe("ImageLightbox unified video and mixed galleries", () => {
   });
 
   it("provides single-pointer zoom-in, zoom-out, and reset-fit controls with polite live status updates", () => {
-    const items: LightboxImage[] = [
+    const items: MediaViewerItem[] = [
       { kind: "image", src: "https://example.test/one.png", alt: "Shot one" },
       { kind: "video", src: "https://example.test/clip.mp4", alt: "clip.mp4" },
     ];
@@ -992,7 +992,7 @@ describe("ImageLightbox unified video and mixed galleries", () => {
 
     dispose = render(
       () => (
-        <ImageLightboxView
+        <MediaViewerDialog
           image={index() === null ? null : (items[index()!] ?? null)}
           items={items}
           index={index() ?? 0}
@@ -1004,7 +1004,7 @@ describe("ImageLightbox unified video and mixed galleries", () => {
     );
 
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
-    const status = () => dialog.querySelector<HTMLElement>("[data-lightbox-status]")!;
+    const status = () => dialog.querySelector<HTMLElement>("[data-media-viewer-status]")!;
     const zoomIn = () => dialog.querySelector<HTMLButtonElement>('button[aria-label="Zoom in"]')!;
     const zoomOut = () => dialog.querySelector<HTMLButtonElement>('button[aria-label="Zoom out"]')!;
     const resetZoom = () =>
@@ -1033,10 +1033,10 @@ describe("ImageLightbox unified video and mixed galleries", () => {
   });
 
   it("renders focus-edge sentinels so forward Tab enters <video controls> and wraps from the end sentinel", () => {
-    const items: LightboxImage[] = [
+    const items: MediaViewerItem[] = [
       { kind: "video", src: "https://example.test/clip.mp4", alt: "clip.mp4" },
     ];
-    const [image, setImage] = createSignal<LightboxImage | null>(must(items[0], "video item"));
+    const [image, setImage] = createSignal<MediaViewerItem | null>(must(items[0], "video item"));
     const host = document.createElement("div");
     document.body.append(host);
     const offsetParent = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetParent");
@@ -1049,7 +1049,7 @@ describe("ImageLightbox unified video and mixed galleries", () => {
     try {
       dispose = render(
         () => (
-          <ImageLightboxView
+          <MediaViewerDialog
             image={image()}
             items={items}
             index={0}
@@ -1089,7 +1089,7 @@ describe("ImageLightbox unified video and mixed galleries", () => {
       onfinish: null,
     }));
     Element.prototype.animate = animateSpy as unknown as typeof Element.prototype.animate;
-    const items: LightboxImage[] = [
+    const items: MediaViewerItem[] = [
       { kind: "image", src: "https://example.test/one.png", alt: "Shot one" },
       { kind: "image", src: "https://example.test/two.png", alt: "Shot two" },
     ];
@@ -1100,7 +1100,7 @@ describe("ImageLightbox unified video and mixed galleries", () => {
     try {
       dispose = render(
         () => (
-          <ImageLightboxView
+          <MediaViewerDialog
             image={index() === null ? null : (items[index()!] ?? null)}
             items={items}
             index={index() ?? 0}
@@ -1113,7 +1113,7 @@ describe("ImageLightbox unified video and mixed galleries", () => {
 
       const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
       const img = dialog.querySelector<HTMLImageElement>("img[data-active-slide]")!;
-      const stage = dialog.querySelector<HTMLElement>("[data-lightbox-track]")!.parentElement!;
+      const stage = dialog.querySelector<HTMLElement>("[data-media-viewer-track]")!.parentElement!;
       stubViewportSize(stage, img, 800, 600);
       animateSpy.mockClear();
 

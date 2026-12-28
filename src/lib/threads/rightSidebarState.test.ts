@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
 import type { LocationDiffStore } from "../git/locationDiff";
 import type { DraftDetails } from "../locations/newThreadSidebar";
-import { createRightSidebarState } from "./stageDetails";
+import { createRightSidebarState } from "./rightSidebarState";
 import { createStageSwitch, STAGE_SETTLE_MS } from "../timeline/stageSwitch";
 import type { SidebarNode } from "../sidebar/sidebar";
 import type { HarnessSubagentInfo } from "../daemon/daemon";

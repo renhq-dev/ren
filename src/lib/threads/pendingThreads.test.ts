@@ -142,14 +142,18 @@ describe("pendingThreads & draft storage", () => {
 
     const target = {
       hostId: null,
-      destination: { kind: "workspace" as const, workspaceId: "w1" },
+      location: { kind: "workspace" as const, workspaceId: "w1" },
       provider: "claude",
+    };
+    const draft = {
+      ...createEmptyNewThreadDraft(),
+      destination: target.location,
+      provider: target.provider,
     };
     const store = memoryStorage();
     saveNewThreadDraft(
       {
-        ...createEmptyNewThreadDraft(),
-        ...target,
+        ...draft,
         text: "Ship",
         folderId: "f1",
         hasExplicitFolder: true,
@@ -171,8 +175,7 @@ describe("pendingThreads & draft storage", () => {
 
     saveNewThreadDraft(
       {
-        ...createEmptyNewThreadDraft(),
-        ...target,
+        ...draft,
         text: "Spec",
         pendingAgentId: "ag-2",
         pendingHadAttachments: true,
@@ -182,8 +185,7 @@ describe("pendingThreads & draft storage", () => {
     expect(canReusePendingSubmissionIds(loadNewThreadDraft(store), 1, target)).toBe(false);
     saveNewThreadDraft(
       {
-        ...createEmptyNewThreadDraft(),
-        ...target,
+        ...draft,
         text: "Txt",
         pendingAgentId: "ag-3",
         systemPrompt: "Rule",

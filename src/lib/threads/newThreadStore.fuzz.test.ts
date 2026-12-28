@@ -577,7 +577,7 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
     expect(clearedCount).toBeGreaterThan(20);
   });
 
-  it("never authorizes pending submission ID reuse when host, destination, or provider diverges", async () => {
+  it("never authorizes pending submission ID reuse when host, location, or provider diverges", async () => {
     let allowedHits = 0;
     let deniedHits = 0;
 
@@ -597,8 +597,8 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
                 ? null
                 : rawId;
           const draftHost = rng.bool(0.65) ? pendingHost : rng.pick([null, "srv_gpu", "srv_eu"]);
-          const destHost = rng.bool(0.65) ? draftHost : rng.pick([null, "srv_gpu", "srv_eu"]);
-          const destination = randomLocation(rng, destHost);
+          const locationHost = rng.bool(0.65) ? draftHost : rng.pick([null, "srv_gpu", "srv_eu"]);
+          const location = randomLocation(rng, locationHost);
           const provider = rng.pick([null, "claude", "codex"]);
           const pendingHadImages = rng.bool(0.35);
           const pendingHadAttachments = rng.bool(0.25);
@@ -610,14 +610,14 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
             pendingHadImages,
             pendingHadAttachments,
             hostId: draftHost,
-            destination,
+            destination: location,
             provider,
           };
 
           const targetHost = rng.bool(0.7) ? pendingHost : rng.pick([null, "srv_gpu", "srv_eu"]);
           const target = {
             hostId: targetHost,
-            destination: (rng.bool(0.7) ? destination : randomLocation(rng, targetHost)) ?? {
+            location: (rng.bool(0.7) ? location : randomLocation(rng, targetHost)) ?? {
               kind: "directory" as const,
               directoryPath: "/repo/other",
               ...(targetHost ? { serverId: targetHost } : {}),
@@ -657,26 +657,26 @@ describe("newThreadStore corrupt-storage, round-trip, and pending-ID fuzz", () =
               `allowed reuse with pendingHadImages and imageCount=0`,
             );
             const expectedPendingHost = hostIdFromKey(pendingAgentId);
-            const actualDestHost = locationHostId(destination);
+            const actualLocationHost = locationHostId(location);
             assertInvariant(
-              actualDestHost === expectedPendingHost && target.hostId === expectedPendingHost,
+              actualLocationHost === expectedPendingHost && target.hostId === expectedPendingHost,
               ctx,
               "allowed reuse across hosts",
             );
             assertInvariant(
-              draftHost === null || draftHost === actualDestHost,
+              draftHost === null || draftHost === actualLocationHost,
               ctx,
               "allowed reuse with conflicting draft host",
             );
             assertInvariant(target.provider === provider, ctx, "allowed reuse across providers");
             assertInvariant(
-              destination?.kind === target.destination.kind,
+              location?.kind === target.location.kind,
               ctx,
-              "allowed reuse across destination kinds",
+              "allowed reuse across location kinds",
             );
-            if (destination?.kind === "directory" && target.destination.kind === "directory") {
+            if (location?.kind === "directory" && target.location.kind === "directory") {
               assertInvariant(
-                destination.directoryPath === target.destination.directoryPath,
+                location.directoryPath === target.location.directoryPath,
                 ctx,
                 "allowed reuse across directories",
               );

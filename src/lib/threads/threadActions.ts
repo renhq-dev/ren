@@ -108,9 +108,14 @@ export function availableRewindModes(
   capabilities: Partial<RenAgent["capabilities"]> | null | undefined,
 ): RewindMode[] {
   const modes: RewindMode[] = [];
-  if (capabilities?.supportsRewindConversation) modes.push("conversation");
-  if (capabilities?.supportsRewindFiles) modes.push("files");
-  if (capabilities?.supportsRewindBoth) modes.push("both");
+  const {
+    supportsRewindConversation: supportsRewind,
+    supportsRewindFiles,
+    supportsRewindBoth,
+  } = capabilities ?? {};
+  if (supportsRewind) modes.push("conversation");
+  if (supportsRewindFiles) modes.push("files");
+  if (supportsRewindBoth) modes.push("both");
   return modes;
 }
 

@@ -2,7 +2,7 @@ import { createMemo, lazy, Show, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { draftDetailsEmpty } from "../../lib/locations/newThreadSidebar";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
-import type { RightSidebarState } from "../../lib/threads/stageDetails";
+import type { RightSidebarState } from "../../lib/threads/rightSidebarState";
 import { chromeDragRegion } from "../../lib/platform/platform";
 import { t } from "../../lib/i18n/runtime";
 import { InlineEmpty } from "../ui/States";

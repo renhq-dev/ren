@@ -24,7 +24,7 @@ import {
   type WorktreeSetupSnapshot,
   type WorktreeSetupStore,
 } from "../../lib/locations/worktreeSetup";
-import type { RightSidebarState } from "../../lib/threads/stageDetails";
+import type { RightSidebarState } from "../../lib/threads/rightSidebarState";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import { isDisabled } from "../../lib/interaction/inputGuards";
 import { ACTIVITY_ROW_SELECTOR } from "./ActivityRows";

@@ -42,7 +42,7 @@ Never read/open another host's paths or IDs locally.
 - `getClientForThread`/`getClientForHost` retain primary handles. Disconnected peer lookups return `null`, never primary.
 - Use peer clients for remote Git, previews, images and visuals. Keep `/local-*`, `/api/open-local` and Finder/app actions local.
 - Set `data-host-id` on thread/workspace surfaces (peeks, dialogs, sender links, `/?design` too). `contentHostId` reads ancestor IDs (`""` for primary). If absent, use composer host for previews and hide local actions.
-- `stageDetails.ts` tracks the presented thread's host. `RightSidebar` checks host then thread key. No Finder access for unresolved peer drafts.
+- `rightSidebarState.ts` tracks the presented thread's host. `RightSidebar` checks host then thread key. No Finder access for unresolved peer drafts.
 
 - **Visuals:** Treat model HTML as untrusted. No timeline iframes. Static visuals rebuild node-by-node from allowlist in Shadow DOM (`visualShadow.ts`, `visualCss.ts`, `visualCssPolicy.ts`): no `innerHTML`, scripts, `on*`; base64 `data:image` only; links `http(s):`/`mailto:`/`#`; `url()` `#id`/`data:image` only. Executable scripts, `on*`, canvas, interactive SVG animations or an interactive mode marker identify interactive visuals (`VisualDialog` only; `render_visual` rejects `mode: "static"`). `VisualDialogView` holds the sole visual iframe (`sandbox="allow-scripts"`, never `allow-same-origin`). Inline via `srcdoc` only in standards mode, CSP `<meta>` first in `<head>`, one bridge token, no `<base>`/`refresh`/relative links. Only local files can fall back to `/local-visual` with header CSP.
 
@@ -71,7 +71,7 @@ Never read/open another host's paths or IDs locally.
 
 - **Sync:** Primary owns folders/pins/unreads/sort/usage prefs, Antigravity/Claude keys and the `localStorage` sidebar cache. Each daemon writes checkout/profile defaults to `<stateDir>/sidebar.json` (`rev` replay). `/api/daemon` advertises address + `serverMode`. Alternate accounts use `extends` (`resolveHarnessIdentity`). Built-in skills prompt before overwriting edits in `~/.agents`, `~/.claude`, `~/.gemini`.
 - **Shortcuts:** `resolveShortcut` matches logical `e.key` for `mod`, `e.code` for Option (`isModKey`: `⌘` w/o `⌃` Apple; `Ctrl` w/o `Meta` else). Ignores IME (`isImeKeyEvent`, `keyCode === 229`), editable targets (unmodified/Alt nav), modals, live terminals (except terminal/exit). While holding, blocks thread actions (`stopTurn`, `archiveThread`, `findInThread`, `toggleDictation`), keeps layout/nav, defers `focusComposer` to `afterSwitch`.
-- **Overlays/backdrop:** `bindOverlay` evicts transient popovers, keeping `persistent` ones (`TimelineSearchBar`). `registerDialogBackdrop` (`dialogBackdrop.ts`) owns shared backdrop + phone `registerSheetThemeColor`; stacked dialogs (`depth >= 2`) paint scrims; `ImageLightbox` owns its backdrop.
+- **Overlays/backdrop:** `bindOverlay` evicts transient popovers, keeping `persistent` ones (`TimelineSearchBar`). `registerDialogBackdrop` (`dialogBackdrop.ts`) owns shared backdrop + phone `registerSheetThemeColor`; stacked dialogs (`depth >= 2`) paint scrims; `MediaViewer` owns its backdrop.
 - **Drafts:** Passive fallback keeps focus (active parent first). `+`, `⌘N`, folder `+`, Fork and `openLocation` focus input. Dot + folder chip, no sidebar row. Browsing peers only previews. Explicit context wins, then primary `defaultProjectId` (qualified for peers, retained offline), then the host's sole project. Switching hosts drops uploads and refreshes fork context. Workspace keys must match the launch host.
 - **Stage switch** (`createStageSwitch`): target vs. presented thread. Sidebar/URL/focus/loading follow target at once; stage + right sidebar commit together on timeline load (`<= 150 ms` wait for visible right sidebar; slow timeline commits loading first; drafts/launches/boot/unreachable hosts commit at once). Read per-thread state by presented ID, target-only stores via `createHeld`. While holding, composer/thread shortcuts/right sidebar don't act (never `inert` composer). Leaving draft mounts timeline offstage (`visibility: hidden`) to measure rows.
 
@@ -89,7 +89,7 @@ In-process plugins in `packages/daemon/packages/server/src/server/ren/` (IDs/RPC
 
 `scripts/check-bundle.mjs` follows HTML module scripts, module preloads and static imports. It warns above 2 MB of raw JS and fails at 3 MB. It also rejects eager non-English catalogs, release notes and chunks named for `SettingsNav`, `GitWindow`, `HeartbeatView`, `RightSidebar` or `LocationPicker`.
 
-Keep `Dialog` eager and bodies in `LazyBoundary` (supply fallback `header` if needed). Defer right sidebar content, switcher results/history and visuals. Mount `ImageLightboxView` closed before passing the image. Keep xterm behind `loadTerminalRenderer`, Tauri API out of main and Zod out of the browser (`@ren/client` checks envelopes/defaults).
+Keep `Dialog` eager and bodies in `LazyBoundary` (supply fallback `header` if needed). Defer right sidebar content, switcher results/history and visuals. Mount `MediaViewerDialog` closed before passing the image. Keep xterm behind `loadTerminalRenderer`, Tauri API out of main and Zod out of the browser (`@ren/client` checks envelopes/defaults).
 
 ## Localization
 

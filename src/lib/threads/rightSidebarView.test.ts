@@ -3,23 +3,23 @@ import { expect, it } from "vitest";
 import { i18n } from "../i18n/runtime";
 import type { WorktreeSetupState } from "../locations/worktreeSetup";
 import {
-  createSidebarSetupMode,
-  describeSidebarBranch,
-  describeSidebarChanges,
+  createRightSidebarSetupMode,
+  describeRightSidebarBranch,
+  describeRightSidebarChanges,
   instructionPreview,
-} from "./sidebarDetails";
+} from "./rightSidebarView";
 
 it("moves the file count into the tooltip when line counts occupy the row", () => {
   const files = { kind: "files", files: 3, additions: 0, deletions: 0 } as const;
-  const empty = describeSidebarChanges(files, null, i18n());
+  const empty = describeRightSidebarChanges(files, null, i18n());
   expect(empty.counts).toBeNull();
   expect(empty.meta).toContain("3");
   expect(empty.detail).toBeUndefined();
-  const changed = describeSidebarChanges({ ...files, deletions: 4 }, "origin/main", i18n());
+  const changed = describeRightSidebarChanges({ ...files, deletions: 4 }, "origin/main", i18n());
   expect(changed.counts).toEqual({ additions: 0, deletions: 4 });
   expect(changed.meta).toBeUndefined();
   expect(changed.detail).toBe(empty.meta);
-  const pair = describeSidebarChanges(
+  const pair = describeRightSidebarChanges(
     { kind: "summary", text: "first", secondary: "second", additions: 0, deletions: 0 },
     null,
     i18n(),
@@ -30,12 +30,12 @@ it("moves the file count into the tooltip when line counts occupy the row", () =
 
 it("only warns about a blocked update on a dirty main checkout without a comparison base", () => {
   const main = { kind: "main", isDirty: true, aheadCount: 2, behindCount: 3 } as const;
-  const dirty = describeSidebarBranch(main, null, i18n());
+  const dirty = describeRightSidebarBranch(main, null, i18n());
   expect(dirty.ahead).toContain("2");
   expect(dirty.behind?.blocked).toBe(true);
   expect(dirty.behind?.label).toContain(dirty.behind?.detail);
-  expect(describeSidebarBranch(main, "origin/main", i18n()).behind?.blocked).toBe(false);
-  expect(describeSidebarBranch({ ...main, behindCount: 0 }, null, i18n()).behind).toBeNull();
+  expect(describeRightSidebarBranch(main, "origin/main", i18n()).behind?.blocked).toBe(false);
+  expect(describeRightSidebarBranch({ ...main, behindCount: 0 }, null, i18n()).behind).toBeNull();
 });
 
 it("previews only the first nonblank instruction line", () => {
@@ -51,7 +51,7 @@ it("allows setup to shrink but never re-expand while frozen until the thread cha
     });
     const [frozen, setFrozen] = createSignal(true);
     const [key, setKey] = createSignal("a");
-    const mode = createSidebarSetupMode(state, () => false, frozen, key);
+    const mode = createRightSidebarSetupMode(state, () => false, frozen, key);
     expect(mode()).toBe("card");
     setState({ status: "running" });
     setState({ status: "failed" });

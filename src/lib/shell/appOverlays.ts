@@ -1,7 +1,7 @@
 import { batch, createSignal, getOwner, onCleanup } from "solid-js";
 import { COPY_FEEDBACK_MS } from "../copyFeedback";
 import type { FilePreviewTarget } from "../media/filePreview";
-import type { LightboxGallery } from "../media/lightboxGallery";
+import type { MediaViewerGallery } from "../media/mediaViewerGallery";
 import type { HeartbeatTarget, OpenHeartbeat } from "../threads/heartbeatDialog";
 import type { VisualDialogTarget } from "../visuals/visualInteract";
 import type { QuickSwitcherItem } from "./quickSwitcher";
@@ -21,14 +21,14 @@ export function claimsQuickSwitcherFocus(item: QuickSwitcherItem): boolean {
       (item.action === "focusThreads" ||
         item.action === "focusTimeline" ||
         item.action === "focusComposer" ||
-        item.action === "focusDetails"))
+        item.action === "focusRightSidebar"))
   );
 }
 
 export type AppOverlayStore = ReturnType<typeof createAppOverlayStore>;
 
 export function createAppOverlayStore() {
-  const [lightboxGallery, setLightboxGallery] = createSignal<LightboxGallery | null>(null);
+  const [mediaViewerGallery, setMediaViewerGallery] = createSignal<MediaViewerGallery | null>(null);
   const [filePreview, setFilePreview] = createSignal<FilePreviewTarget | null>(null);
   const [filePreviewByKeyboard, setFilePreviewByKeyboard] = createSignal(false);
   let filePreviewReturnFocusEl: HTMLElement | null = null;
@@ -64,11 +64,11 @@ export function createAppOverlayStore() {
   if (getOwner()) onCleanup(clearCopiedNotice);
 
   return {
-    lightboxGallery,
-    openLightbox: (gallery: LightboxGallery) => setLightboxGallery(gallery),
-    showLightboxImage: (index: number) =>
-      setLightboxGallery((current) => (current ? { ...current, index } : null)),
-    closeLightbox: () => setLightboxGallery(null),
+    mediaViewerGallery,
+    openMediaViewer: (gallery: MediaViewerGallery) => setMediaViewerGallery(gallery),
+    showMediaViewerItem: (index: number) =>
+      setMediaViewerGallery((current) => (current ? { ...current, index } : null)),
+    closeMediaViewer: () => setMediaViewerGallery(null),
     filePreview,
     filePreviewByKeyboard,
     openFilePreview: (

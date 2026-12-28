@@ -58,7 +58,7 @@ import { dictationAvailable } from "./lib/voice/hostDictation";
 import { getSidebarAncestorIds, type SidebarNode } from "./lib/sidebar/sidebar";
 import { actionFailure, reportActionFailure } from "./lib/actionFailure";
 import { createSidebarStore } from "./lib/sidebar/sidebarStore";
-import { createRightSidebarState } from "./lib/threads/stageDetails";
+import { createRightSidebarState } from "./lib/threads/rightSidebarState";
 import { MessageFileReaderContext } from "./lib/timeline/timeline";
 import { createStageSwitch, type StageSwitch } from "./lib/timeline/stageSwitch";
 import { createThreadActivityStore, createThreadRelations } from "./lib/threads/threadActivity";
@@ -763,7 +763,7 @@ export default function App() {
   const { onDialogClick, onMainClick } = createContentClicks({
     stageHostId: () => composerScope().hostId(),
     openFilePreview: (target, byKeyboard) => overlays.openFilePreview(target, null, byKeyboard),
-    openLightbox: overlays.openLightbox,
+    openMediaViewer: overlays.openMediaViewer,
   });
 
   const openFiles = (path: string, returnFocusEl?: HTMLElement | null, byKeyboard?: boolean) => {

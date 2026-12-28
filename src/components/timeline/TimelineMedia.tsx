@@ -5,7 +5,7 @@ import { getCachedImageDims, setCachedImageDims, type ImageDims } from "../../li
 import { formatBytes } from "../../lib/composer/queue";
 import { isAbsoluteFsPath } from "../../lib/links";
 import { createImageLoad } from "../../lib/media/imageLoad";
-import { videoPlayLabel } from "../../lib/media/lightboxGallery";
+import { videoPlayLabel } from "../../lib/media/mediaViewerGallery";
 import { createSaveMediaAction } from "../../lib/media/saveMediaAction";
 import { formatUserFileName, userVideoSrc, type UserFileRef } from "../../lib/timeline/timeline";
 import { t } from "../../lib/i18n/runtime";
@@ -199,9 +199,9 @@ export function UserVideo(props: { file: UserFileRef; hostId?: string | null | u
     <div class={styles.userVideoFrame}>
       <BaseButton
         class={styles.userVideoTrigger}
-        data-lightbox-video-src={src() || undefined}
-        data-lightbox-video-label={name() || undefined}
-        data-lightbox-video-path={localPath()}
+        data-media-viewer-video-src={src() || undefined}
+        data-media-viewer-video-label={name() || undefined}
+        data-media-viewer-video-path={localPath()}
         aria-label={ariaLabel()}
         data-tooltip={tooltip()}
         data-tooltip-detail={tooltipDetail()}

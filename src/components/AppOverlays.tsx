@@ -26,7 +26,7 @@ import { WorktreeSetupDialog } from "./thread/WorktreeSetupDialog";
 import { FilePreviewDialog } from "./timeline/FilePreviewDialog";
 import { VisualDialog } from "./timeline/VisualDialog";
 import { ContextMenuHost } from "./ui/ContextMenu";
-import { ImageLightbox } from "./ui/ImageLightbox";
+import { MediaViewer } from "./ui/MediaViewer";
 import { LinkPreview } from "./ui/LinkPreview";
 import { NameDialogHost } from "./ui/NameDialog";
 import { SplashScreen } from "./ui/SplashScreen";
@@ -39,8 +39,8 @@ export function AppOverlays() {
   const app = useAppContext();
   const frames = createAnimationFrames();
   const copiedNoticePresence = createPresenceValue(app.overlays.copiedNotice);
-  const lightboxImage = createMemo(() => {
-    const gallery = app.overlays.lightboxGallery();
+  const mediaViewerItem = createMemo(() => {
+    const gallery = app.overlays.mediaViewerGallery();
     return gallery ? (gallery.items[gallery.index] ?? null) : null;
   });
   const fileClient = (target: { origin: FileOrigin } | null | undefined) => {
@@ -48,8 +48,8 @@ export function AppOverlays() {
     const hostId = fileReadHostId(target.origin);
     return hostId ? app.daemon.getClientForHost(hostId) : app.daemon.getClient();
   };
-  const lightboxReadFile = createMemo(() => {
-    const file = lightboxImage()?.file;
+  const mediaViewerReadFile = createMemo(() => {
+    const file = mediaViewerItem()?.file;
     if (!fileReadHostId(file?.origin) && app.daemon.connState() !== "connected") {
       return null;
     }
@@ -146,7 +146,7 @@ export function AppOverlays() {
       focusFirstAvailable([input, ...focusablesInScope(main), main]);
     });
   };
-  const focusDetailsPane = () => {
+  const focusRightSidebar = () => {
     const { layout } = app;
     layout.closeMobileLeftSidebar({ restoreFocus: false, byKeyboard: true });
     layout.openRightSidebar("shortcut");
@@ -175,7 +175,7 @@ export function AppOverlays() {
     else if (item.action === "focusThreads") focusThreadsPane();
     else if (item.action === "focusTimeline") focusTimelinePane();
     else if (item.action === "focusComposer") focusComposerPane();
-    else if (item.action === "focusDetails") focusDetailsPane();
+    else if (item.action === "focusRightSidebar") focusRightSidebar();
     else if (item.action === "toggleLeftSidebar") app.layout.toggleLeftSidebar();
     else if (item.action === "toggleRightSidebar") app.layout.toggleRightSidebar();
     else if (item.action === "openGitChanges") app.locationGit.openGit("changes", null, byKeyboard);
@@ -259,13 +259,13 @@ export function AppOverlays() {
       <ContextMenuHost />
       <TooltipHost />
       <LinkPreview />
-      <ImageLightbox
-        image={lightboxImage()}
-        items={app.overlays.lightboxGallery()?.items}
-        index={app.overlays.lightboxGallery()?.index}
-        readFile={lightboxReadFile()}
-        onIndexChange={app.overlays.showLightboxImage}
-        onClose={app.overlays.closeLightbox}
+      <MediaViewer
+        image={mediaViewerItem()}
+        items={app.overlays.mediaViewerGallery()?.items}
+        index={app.overlays.mediaViewerGallery()?.index}
+        readFile={mediaViewerReadFile()}
+        onIndexChange={app.overlays.showMediaViewerItem}
+        onClose={app.overlays.closeMediaViewer}
       />
       <FilePreviewDialog
         target={app.overlays.filePreview()}
@@ -275,7 +275,7 @@ export function AppOverlays() {
         listDirectory={filePreviewListDirectory()}
         connected={filePreviewConnected()}
         getReturnFocusEl={app.overlays.filePreviewReturnFocus}
-        onOpenLightbox={app.overlays.openLightbox}
+        onOpenMediaViewer={app.overlays.openMediaViewer}
         onClose={app.overlays.closeFilePreview}
       />
       <VisualDialog

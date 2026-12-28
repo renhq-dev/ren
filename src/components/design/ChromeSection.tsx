@@ -40,7 +40,7 @@ import {
 import type { HistoryClient } from "../../lib/threads/archiveHistory";
 import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext";
 import { resolveStageBackTarget, type ReturnTarget } from "../../lib/threads/returnTarget";
-import type { RightSidebarState } from "../../lib/threads/stageDetails";
+import type { RightSidebarState } from "../../lib/threads/rightSidebarState";
 import type { SubagentTreeModel } from "../../lib/threads/subagentTree";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import type { ThreadNavigation } from "../../lib/threads/threadNavigation";

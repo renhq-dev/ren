@@ -200,7 +200,7 @@ const REQUIRED_HOST_ID_SURFACES = new Set([
   "src/components/timeline/Timeline.tsx",
   "src/components/timeline/VisualDialogView.tsx",
   "src/components/timeline/WaitingMenu.tsx",
-  "src/components/ui/ImageLightboxView.tsx",
+  "src/components/ui/MediaViewerDialog.tsx",
 ]);
 
 const NON_HOST_CONTENT_DIALOG_ALLOWLIST = new Set([
@@ -215,7 +215,7 @@ const STATIC_TOOLTIP_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/git/CommitsPane.tsx": 3,
   "src/components/git/gitNav.tsx": 1,
   "src/components/rightSidebar/ActivityRows.tsx": 1,
-  "src/components/rightSidebar/SidebarDetails.tsx": 3,
+  "src/components/rightSidebar/RightSidebarDetails.tsx": 3,
   "src/components/settings/AboutView.tsx": 1,
   "src/components/settings/PrimaryHostCard.tsx": 2,
   "src/components/settings/SettingsNav.tsx": 1,
@@ -2493,7 +2493,7 @@ describe("design system TSX contracts", () => {
     const auditedActionPaths: Readonly<Record<string, string>> = {
       "copy-code": "visible CopyButton in CodeBlock header + Shift+F10",
       "copy-message": "visible Copy button in TurnFooter + Shift+F10",
-      "copy-path": "visible CopyPathButton in FilePreviewDialog/ImageLightbox + Shift+F10",
+      "copy-path": "visible CopyPathButton in FilePreviewDialog/MediaViewer + Shift+F10",
       "copy-thread-id": "keyboard Shift+F10 / ContextMenu key on focused ThreadLink",
       fork: "visible Fork button in TurnFooter + Shift+F10",
       "open-preview": "direct click / Enter on image or file link + Shift+F10",
@@ -2501,7 +2501,7 @@ describe("design system TSX contracts", () => {
       "peek-thread": "direct click / Enter on ThreadLink + Shift+F10",
       reveal: "visible FileActionsMenu Reveal in Finder + Shift+F10",
       rewind: "visible Rewind button in TurnFooter + Shift+F10",
-      "save-image": "visible Save button in ImageLightbox/StandaloneImage + Shift+F10",
+      "save-image": "visible Save button in MediaViewer/StandaloneImage + Shift+F10",
     };
 
     expect(

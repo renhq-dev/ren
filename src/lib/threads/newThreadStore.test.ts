@@ -2254,18 +2254,28 @@ describe("newThreadStore", () => {
 
   const target = {
     hostId: null,
-    destination: { kind: "directory" as const, directoryPath: "/a" },
+    location: { kind: "directory" as const, directoryPath: "/a" },
     provider: "claude",
   };
-  const pending = { ...createEmptyNewThreadDraft(), ...target, pendingAgentId: "ag-1" };
+  const pending = {
+    ...createEmptyNewThreadDraft(),
+    destination: target.location,
+    provider: target.provider,
+    pendingAgentId: "ag-1",
+  };
 
   it("only reuses IDs for the same host, directory and provider", () => {
     const peer = {
       ...target,
       hostId: "srv_gpu",
-      destination: { ...target.destination, serverId: "srv_gpu" },
+      location: { ...target.location, serverId: "srv_gpu" },
     };
-    const remote = { ...pending, ...peer, pendingAgentId: "srv_gpu:ag-1" };
+    const remote = {
+      ...pending,
+      hostId: peer.hostId,
+      destination: peer.location,
+      pendingAgentId: "srv_gpu:ag-1",
+    };
     expect(canReusePendingSubmissionIds(remote, 0, peer)).toBe(true);
     expect(canReusePendingSubmissionIds(remote, 0, target)).toBe(false);
     expect(
@@ -2279,22 +2289,19 @@ describe("newThreadStore", () => {
     expect(
       canReusePendingSubmissionIds(pending, 0, {
         ...target,
-        destination: { kind: "directory", directoryPath: "/b" },
+        location: { kind: "directory", directoryPath: "/b" },
       }),
     ).toBe(false);
     expect(canReusePendingSubmissionIds(pending, 0, { ...target, provider: "codex" })).toBe(false);
   });
 
   it("rejects changed project identity even when the workspace or directory is unchanged", () => {
-    for (const destination of [
-      target.destination,
-      { kind: "workspace" as const, workspaceId: "w1" },
-    ]) {
-      const saved = { ...pending, destination: { ...destination, projectId: "p1" } };
+    for (const location of [target.location, { kind: "workspace" as const, workspaceId: "w1" }]) {
+      const saved = { ...pending, destination: { ...location, projectId: "p1" } };
       expect(
         canReusePendingSubmissionIds(saved, 0, {
           ...target,
-          destination: { ...destination, projectId: "p2" },
+          location: { ...location, projectId: "p2" },
         }),
       ).toBe(false);
     }

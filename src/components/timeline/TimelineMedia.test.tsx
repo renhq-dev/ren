@@ -9,7 +9,7 @@ import {
   setCachedImageDims,
 } from "../../lib/media/mediaCache";
 import { clearRemoteImageCache } from "../../lib/media/remoteMedia";
-import { collectLightboxGallery, isZoomableImage } from "../../lib/media/lightboxGallery";
+import { collectMediaViewerGallery, isZoomableImage } from "../../lib/media/mediaViewerGallery";
 import { createContentClicks } from "../../lib/shell/contentClicks";
 import { resolveContextTarget } from "../../lib/interaction/contextMenu";
 import { StandaloneImage, StandaloneVideo, UserImage } from "./TimelineMedia";
@@ -80,8 +80,8 @@ describe("StandaloneImage", () => {
     expect(isZoomableImage(retryImg)).toBe(true);
     expect(getCachedImageDims(baseSrc)).toEqual({ w: 640, h: 360 });
     expect(getCachedImageDims(`${baseSrc}&_r=1`)).toBeNull();
-    expect(collectLightboxGallery(retryImg).items[0]?.src).toContain(baseSrc);
-    expect(collectLightboxGallery(retryImg).items[0]?.src).not.toContain("_r=");
+    expect(collectMediaViewerGallery(retryImg).items[0]?.src).toContain(baseSrc);
+    expect(collectMediaViewerGallery(retryImg).items[0]?.src).not.toContain("_r=");
     expect(resolveContextTarget(retryImg, () => undefined)).toMatchObject({
       kind: "image",
       src: baseSrc,
@@ -385,7 +385,7 @@ describe("UserImage", () => {
 });
 
 describe("Markdown inline images", () => {
-  it("recovers inline images across transient failures, streaming patches, and manual Retry without exposing broken images to lightbox", async () => {
+  it("recovers inline images across transient failures, streaming patches, and manual Retry without exposing broken images to the media viewer", async () => {
     vi.useFakeTimers();
     const [text, setText] = createSignal("Intro ![Inline shot](/tmp/inline.png) mid");
     const [streaming, setStreaming] = createSignal(true);
@@ -420,7 +420,7 @@ describe("Markdown inline images", () => {
     expect(host.textContent).not.toContain("Couldn't load image");
     expect(recovered.getAttribute("data-zoomable")).toBe("true");
     expect(isZoomableImage(recovered)).toBe(true);
-    expect(collectLightboxGallery(recovered).items[0]?.src).toBe(
+    expect(collectMediaViewerGallery(recovered).items[0]?.src).toBe(
       `${window.location.origin}/local-image?path=%2Ftmp%2Finline.png`,
     );
   });
@@ -660,12 +660,12 @@ describe("Markdown inline images", () => {
   });
 
   it("activates unlinked zoomable images via keyboard button while keeping linked Markdown images as links", () => {
-    const openLightbox = vi.fn();
+    const openMediaViewer = vi.fn();
     const openFilePreview = vi.fn();
     const clicks = createContentClicks({
       stageHostId: () => null,
       openFilePreview,
-      openLightbox,
+      openMediaViewer,
     });
     host.addEventListener("click", (e) => {
       clicks.onMainClick(e);
@@ -697,8 +697,8 @@ describe("Markdown inline images", () => {
     expect(soloTrigger.getAttribute("data-zoom-trigger")).toBe("true");
     expect(soloTrigger.getAttribute("aria-label")).toBe("View Solo shot");
     soloTrigger.click();
-    expect(openLightbox).toHaveBeenCalledTimes(1);
-    expect(openLightbox.mock.calls[0]?.[0].items[0]?.sourceEl).toBe(soloImg);
+    expect(openMediaViewer).toHaveBeenCalledTimes(1);
+    expect(openMediaViewer.mock.calls[0]?.[0].items[0]?.sourceEl).toBe(soloImg);
 
     const unlinkedImg = host.querySelector<HTMLImageElement>('img[alt="Unlinked"]')!;
     unlinkedImg.dispatchEvent(new Event("load"));
@@ -707,8 +707,8 @@ describe("Markdown inline images", () => {
     )!;
     expect(unlinkedTrigger).not.toBeNull();
     unlinkedTrigger.click();
-    expect(openLightbox).toHaveBeenCalledTimes(2);
-    const secondGallery = openLightbox.mock.calls[1]?.[0];
+    expect(openMediaViewer).toHaveBeenCalledTimes(2);
+    const secondGallery = openMediaViewer.mock.calls[1]?.[0];
     expect(secondGallery?.items[secondGallery.index]?.sourceEl).toBe(unlinkedImg);
     expect(secondGallery.items).toHaveLength(2);
 
@@ -717,7 +717,7 @@ describe("Markdown inline images", () => {
     linkedImg.dispatchEvent(new Event("load"));
     expect(linkedAnchor.querySelector("button")).toBeNull();
     linkedAnchor.click();
-    expect(openLightbox).toHaveBeenCalledTimes(2);
+    expect(openMediaViewer).toHaveBeenCalledTimes(2);
   });
 
   it("renders a bar error layout with Retry for downscaled panoramic images", async () => {

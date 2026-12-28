@@ -5,7 +5,7 @@ import { t } from "../../lib/i18n/runtime";
 import { FIRST_MENU_ITEM } from "../../lib/interaction/menuKeys";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
-import type { RightSidebarState } from "../../lib/threads/stageDetails";
+import type { RightSidebarState } from "../../lib/threads/rightSidebarState";
 import type { RightSidebarActions } from "../rightSidebar/RightSidebar";
 import rows from "../ui/MenuRows.module.css";
 import { IconBadge } from "../ui/IconBadge";

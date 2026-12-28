@@ -6,7 +6,7 @@ import type { MediaKind } from "./saveMedia";
 
 export type ImageFileTarget = Pick<FilePreviewTarget, "path" | "origin">;
 
-export interface LightboxImage {
+export interface MediaViewerItem {
   kind?: MediaKind;
   src: string;
   alt?: string;
@@ -14,23 +14,25 @@ export interface LightboxImage {
   file?: ImageFileTarget;
 }
 
-export interface LightboxGallery {
-  items: LightboxImage[];
+export interface MediaViewerGallery {
+  items: MediaViewerItem[];
   index: number;
 }
 
-export function isLightboxVideo(item: Pick<LightboxImage, "kind"> | null | undefined): boolean {
+export function isMediaViewerVideo(
+  item: Pick<MediaViewerItem, "kind"> | null | undefined,
+): boolean {
   return item?.kind === "video";
 }
 
-export function imageFileGallery(file: ImageFileTarget): LightboxGallery {
+export function imageFileGallery(file: ImageFileTarget): MediaViewerGallery {
   return { items: [{ src: "", alt: fileBaseName(file.path), file }], index: 0 };
 }
 
-const GALLERY_SCOPE = "[data-lightbox-gallery], [data-timeline-key]";
+const GALLERY_SCOPE = "[data-media-viewer-gallery], [data-timeline-key]";
 const GALLERY_IMG =
-  'img[src][data-zoomable="true"], [data-selectable="true"] img[src]:not([data-image-state]), img[src][data-lightbox-thumb="true"]';
-const GALLERY_VIDEO = '[data-lightbox-video-src]:not([data-lightbox-video-src=""])';
+  'img[src][data-zoomable="true"], [data-selectable="true"] img[src]:not([data-image-state]), img[src][data-media-viewer-thumb="true"]';
+const GALLERY_VIDEO = '[data-media-viewer-video-src]:not([data-media-viewer-video-src=""])';
 const GALLERY_MEDIA = `${GALLERY_IMG}, ${GALLERY_VIDEO}`;
 
 export function isZoomableImage(img: HTMLImageElement | null | undefined): img is HTMLImageElement {
@@ -44,7 +46,7 @@ function elementDataset(el: HTMLElement): DOMStringMap | undefined {
 }
 
 function isAllowedVideoSource(el: HTMLElement): boolean {
-  const src = elementDataset(el)?.lightboxVideoSrc?.trim();
+  const src = elementDataset(el)?.mediaViewerVideoSrc?.trim();
   if (!src) return false;
   const origin = fileOriginFromDom(el);
   if (origin.kind !== "local" && isLocalVideoUrl(src)) return false;
@@ -84,10 +86,10 @@ export function resolveZoomableMedia(target: Element | null): HTMLElement | null
 }
 
 function isHtmlImage(node: HTMLElement): node is HTMLImageElement {
-  return node.tagName === "IMG" || (!elementDataset(node)?.lightboxVideoSrc && "src" in node);
+  return node.tagName === "IMG" || (!elementDataset(node)?.mediaViewerVideoSrc && "src" in node);
 }
 
-function galleryItem(node: HTMLElement): LightboxImage {
+function galleryItem(node: HTMLElement): MediaViewerItem {
   if (isHtmlImage(node)) {
     return {
       kind: "image",
@@ -97,9 +99,9 @@ function galleryItem(node: HTMLElement): LightboxImage {
     };
   }
   const dataset = elementDataset(node);
-  const rawSrc = dataset?.lightboxVideoSrc?.trim() ?? "";
-  const alt = dataset?.lightboxVideoLabel?.trim() || undefined;
-  const rawPath = dataset?.lightboxVideoPath?.trim();
+  const rawSrc = dataset?.mediaViewerVideoSrc?.trim() ?? "";
+  const alt = dataset?.mediaViewerVideoLabel?.trim() || undefined;
+  const rawPath = dataset?.mediaViewerVideoPath?.trim();
   const origin = fileOriginFromDom(node);
   const src = origin.kind !== "local" && isLocalVideoUrl(rawSrc) ? "" : rawSrc;
   const file: ImageFileTarget | undefined =
@@ -112,7 +114,7 @@ function galleryItem(node: HTMLElement): LightboxImage {
   };
 }
 
-export function collectLightboxGallery(clicked: HTMLElement): LightboxGallery {
+export function collectMediaViewerGallery(clicked: HTMLElement): MediaViewerGallery {
   const fallback = galleryItem(clicked);
   const scope = clicked.closest(GALLERY_SCOPE);
   if (!scope) return { items: [fallback], index: 0 };

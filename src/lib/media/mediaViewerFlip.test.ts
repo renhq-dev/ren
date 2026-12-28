@@ -3,11 +3,11 @@ import { FakeAnimatable } from "../../test/waapi";
 import {
   createCarouselTrack,
   createDecodeGate,
-  createLightboxFlight,
+  createMediaViewerFlight,
   createMeasureCache,
   createSourceConcealer,
   createZoomSpring,
-} from "./lightboxFlip";
+} from "./mediaViewerFlip";
 import {
   CAROUSEL_GAP_PX,
   carouselBoundaryVelocity,
@@ -25,7 +25,7 @@ import {
   planCarouselSnap,
   poseToSpringRect,
   poseTransform,
-  shouldDismissLightboxDrag,
+  shouldDismissMediaViewerDrag,
   sourceFitOf,
   sourceSpringRect,
   springRectToPose,
@@ -38,8 +38,8 @@ import {
   type FlightPose,
   type Rect,
   type Size,
-} from "./lightboxGeometry";
-import { collectLightboxGallery } from "./lightboxGallery";
+} from "./mediaViewerGeometry";
+import { collectMediaViewerGallery } from "./mediaViewerGallery";
 import { projectMomentum, SPRING_FLICK, VelocityTracker } from "../motion/spring";
 import { must } from "../../test/assert";
 
@@ -260,11 +260,11 @@ describe("swipe, dismiss, and drag classification", () => {
     tracker.add(100, 260, 1060);
     const { vy } = tracker.velocity(1060);
     expect(projectMomentum(60, vy)).toBeGreaterThan(500);
-    expect(shouldDismissLightboxDrag(60, vy, 900)).toBe(true);
-    expect(shouldDismissLightboxDrag(200, 0, 900)).toBe(true);
-    expect(shouldDismissLightboxDrag(60, 0, 900)).toBe(false);
-    expect(shouldDismissLightboxDrag(200, -400, 900)).toBe(false);
-    expect(shouldDismissLightboxDrag(10, 900, 900)).toBe(false);
+    expect(shouldDismissMediaViewerDrag(60, vy, 900)).toBe(true);
+    expect(shouldDismissMediaViewerDrag(200, 0, 900)).toBe(true);
+    expect(shouldDismissMediaViewerDrag(60, 0, 900)).toBe(false);
+    expect(shouldDismissMediaViewerDrag(200, -400, 900)).toBe(false);
+    expect(shouldDismissMediaViewerDrag(10, 900, 900)).toBe(false);
   });
 
   it("classifies pan, swipe, and carousel gestures cleanly", () => {
@@ -370,7 +370,7 @@ describe("SpringRect FLIP lifecycle and carousel", () => {
     "keeps a constant %s px CSS radius off snap-back and fade keyframes",
     (radius) => {
       const img = new FakeAnimatable();
-      const flight = createLightboxFlight(() => undefined, { targets: () => ({ img }) });
+      const flight = createMediaViewerFlight(() => undefined, { targets: () => ({ img }) });
       const target = containRect(landscape, STAGE, false);
       const from = poseToSpringRect({ scale: 0.75, x: 0, y: 80 }, target, radius);
       const to = targetSpringRect(target, radius);
@@ -389,7 +389,7 @@ describe("SpringRect FLIP lifecycle and carousel", () => {
 
   it("morphs corners on scaled thumbnails even when both boxes have the same radius", () => {
     const img = new FakeAnimatable();
-    const flight = createLightboxFlight(() => undefined, { targets: () => ({ img }) });
+    const flight = createMediaViewerFlight(() => undefined, { targets: () => ({ img }) });
     const target = containRect(landscape, STAGE, false);
     const from = sourceSpringRect(
       {
@@ -421,7 +421,7 @@ describe("SpringRect FLIP lifecycle and carousel", () => {
     );
     const to = targetSpringRect(target, 12);
     const onRest = vi.fn();
-    const flight = createLightboxFlight(() => undefined, { targets: () => ({ img, backdrop }) });
+    const flight = createMediaViewerFlight(() => undefined, { targets: () => ({ img, backdrop }) });
 
     flight.openFrom(from, to, target);
     expect(flight.phase()).toBe("opening");
@@ -453,7 +453,7 @@ describe("SpringRect FLIP lifecycle and carousel", () => {
     const rBackdrop = new FakeAnimatable();
     const rRest = vi.fn();
     vi.stubGlobal("window", { matchMedia: () => ({ matches: true }) });
-    const reduced = createLightboxFlight(() => undefined, {
+    const reduced = createMediaViewerFlight(() => undefined, {
       targets: () => ({ img: rImg, backdrop: rBackdrop }),
     });
     reduced.openFrom(from, to, target, { onRest: rRest });
@@ -489,7 +489,7 @@ describe("SpringRect FLIP lifecycle and carousel", () => {
       { rect: { left: 40, top: 60, width: 160, height: 90 }, fit: "cover", radius: 8 },
       landscape,
     );
-    const flight = createLightboxFlight(() => undefined, { targets: () => ({ img, backdrop }) });
+    const flight = createMediaViewerFlight(() => undefined, { targets: () => ({ img, backdrop }) });
     const track = createCarouselTrack(() => undefined, { target: () => trackEl });
     flight.fadeIn(targetSpringRect(target, 10), target);
     const before = flight.snapshot();
@@ -515,7 +515,7 @@ describe("SpringRect FLIP lifecycle and carousel", () => {
           }) as unknown as HTMLImageElement,
       ),
     );
-    const gallery = collectLightboxGallery(must(imgs[1]));
+    const gallery = collectMediaViewerGallery(must(imgs[1]));
     expect(gallery.index).toBe(1);
     expect(gallery.items).toHaveLength(3);
   });

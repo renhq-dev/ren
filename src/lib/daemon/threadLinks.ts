@@ -21,9 +21,9 @@ export function parseThreadHref(href: string | null | undefined): HostKey | null
 }
 
 const threadMarkdown = new Marked();
-const THREAD_DESTINATION = new RegExp(`(?<=\\]\\(thread://)${THREAD_REF_SOURCE}(?=/?\\))`, "gi");
+const THREAD_LOCATION = new RegExp(`(?<=\\]\\(thread://)${THREAD_REF_SOURCE}(?=/?\\))`, "gi");
 
-export interface ThreadDestination {
+export interface ThreadLocation {
   ref: HostKey;
   start: number;
   end: number;
@@ -32,16 +32,16 @@ export interface ThreadDestination {
   matchEnd: number;
 }
 
-export function scanThreadDestinations(text: string): ThreadDestination[] {
+export function scanThreadLocations(text: string): ThreadLocation[] {
   if (!/thread:\/\//i.test(text)) return [];
   const candidates = new Map<string, { ref: HostKey; start: number }>();
-  const indexed = text.replace(THREAD_DESTINATION, (ref: string, start: number) => {
+  const indexed = text.replace(THREAD_LOCATION, (ref: string, start: number) => {
     const id = String(start);
     candidates.set(id, { ref: asHostKey(ref), start });
     return id;
   });
   if (!candidates.size) return [];
-  const links: ThreadDestination[] = [];
+  const links: ThreadLocation[] = [];
   void threadMarkdown.walkTokens(threadMarkdown.lexer(indexed), (token) => {
     if (token.type !== "link" || typeof token.href !== "string") return;
     const link = candidates.get(parseThreadHref(token.href) ?? "");
@@ -69,7 +69,7 @@ export function rebaseThreadLinksForHost(
   if (targetHostId === sourceHostId) return text;
   let out = "";
   let cursor = 0;
-  for (const { ref, start, end } of scanThreadDestinations(text)) {
+  for (const { ref, start, end } of scanThreadLocations(text)) {
     out +=
       text.slice(cursor, start) + threadRefKey(ref, { sourceHostId, primaryHostId: targetHostId });
     cursor = end;

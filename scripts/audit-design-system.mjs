@@ -41,7 +41,7 @@ const UI_CATALOG_INTERNAL_HELPER_ALLOWLIST = new Set([
   "GeminiMark",
   "GlyphSlot",
   "GrokMark",
-  "ImageLightboxView",
+  "MediaViewerDialog",
   "Lettermark",
   "LocationFormView",
   "MistralMark",

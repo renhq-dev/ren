@@ -87,7 +87,7 @@
       }
     }
   },
-  "threads.archiveWarning.agentsRunning": {
+  "threads.archiveWarning.threadsRunning": {
     "plural": {
       "one": "{count} thread is still running and will be stopped.",
       "other": "{count} threads are still running and will be stopped."

@@ -20,7 +20,7 @@
   "threads.actions.rewindUnavailable": "Um retrocesso anterior tornou esta mensagem indisponível. Retroceda para uma mensagem mais recente ou bifurque a partir daqui.",
   "threads.archive.emptyWorktreeFailed": "Não foi possível arquivar o worktree vazio",
   "threads.archive.emptyWorktreeFailedNamed": "Não foi possível arquivar o worktree vazio “{name}”",
-  "threads.archiveWarning.agentsRunning": {
+  "threads.archiveWarning.threadsRunning": {
     "plural": {
       "one": "{count} thread ainda está em execução e será parada.",
       "many": "{count} de threads ainda estão em execução e serão paradas.",

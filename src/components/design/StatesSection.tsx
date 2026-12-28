@@ -71,7 +71,7 @@ import { StatusDot, type StatusDotTone } from "../ui/StatusDot";
 import { SubagentStatusIcon } from "../ui/SubagentStatusIcon";
 import {
   AUTO_LINE_SOLE_ALTERNATE,
-  LIGHTBOX_PHOTOS,
+  MEDIA_VIEWER_PHOTOS,
   STRESS_PATH,
   TARGET_SINGLE_DEFAULT,
   TARGET_SOLE_ALTERNATE,
@@ -1202,7 +1202,7 @@ export function StatesSection() {
                 compact
                 kind="image"
                 label={copy("screenshot.png", "very-long-queued-screenshot-capture-2026.png")}
-                thumb={<img src={LIGHTBOX_PHOTOS[0].src} alt="Specimen attachment" />}
+                thumb={<img src={MEDIA_VIEWER_PHOTOS[0].src} alt="Specimen attachment" />}
               />
               <FileChip compact kind="text" label="notes.txt" />
               <FileChip compact kind="file" label="archive.zip" />

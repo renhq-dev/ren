@@ -110,13 +110,13 @@ function manageTaskVerbs(input: Detail | null): ToolVerbKeys {
 }
 
 function manageSubagentsVerbs(input: Detail | null): ToolVerbKeys {
-  const ids = input?.ConversationIds;
+  const threadIds = input?.ConversationIds;
   switch (input?.Action) {
     case "list":
       return verbPair("listSubagents");
     case "kill":
     case "kill_all":
-      return Array.isArray(ids) && ids.length === 1
+      return Array.isArray(threadIds) && threadIds.length === 1
         ? verbPair("stopSubagent")
         : verbPair("stopSubagents");
     default:

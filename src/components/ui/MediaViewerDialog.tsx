@@ -22,31 +22,31 @@ import { isMacDesktop } from "../../lib/links";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import { Keyed } from "../../lib/keyed";
 import { createImageFile, type ImageFileFailure } from "../../lib/media/imageFile";
-import { withLightboxImageParam } from "../../lib/media/imageLoad";
+import { withMediaViewerImageParam } from "../../lib/media/imageLoad";
 import { fileReadHostId, previewHostAttr, toLocalFileRef } from "../../lib/media/filePreview";
 import type { AccessorValues } from "../../lib/interaction/reactive";
-import { createLightboxController } from "../../lib/media/lightboxController";
+import { createMediaViewerController } from "../../lib/media/mediaViewerController";
 import {
-  isLightboxVideo,
+  isMediaViewerVideo,
   type ImageFileTarget,
-  type LightboxImage,
-} from "../../lib/media/lightboxGallery";
+  type MediaViewerItem,
+} from "../../lib/media/mediaViewerGallery";
 import { createSaveMediaAction } from "../../lib/media/saveMediaAction";
 import { isZoomed, MAX_ZOOM } from "../../lib/media/zoom";
 import { Button } from "./Button";
 import { CopyPathButton, FileActionsMenu } from "./FileActions";
 import { ErrorBanner, LoadingPane, MessagePane, PaneAction } from "./States";
-import styles from "./ImageLightbox.module.css";
+import styles from "./MediaViewer.module.css";
 
-type LightboxInput = Parameters<typeof createLightboxController>[0];
+type MediaViewerInput = Parameters<typeof createMediaViewerController>[0];
 
-export interface ImageLightboxProps
+export interface MediaViewerProps
   extends
-    AccessorValues<LightboxInput, "image">,
-    Partial<AccessorValues<LightboxInput, "items" | "index">>,
-    Pick<LightboxInput, "onClose"> {
+    AccessorValues<MediaViewerInput, "image">,
+    Partial<AccessorValues<MediaViewerInput, "items" | "index">>,
+    Pick<MediaViewerInput, "onClose"> {
   readFile?: RenDaemonClient["readFile"] | null | undefined;
-  onIndexChange?: LightboxInput["onIndexChange"];
+  onIndexChange?: MediaViewerInput["onIndexChange"];
 }
 
 const FAILURE_COPY: Record<
@@ -54,34 +54,34 @@ const FAILURE_COPY: Record<
   { titleKey: ZeroParamKey; detailKey: ZeroParamKey | null }
 > = {
   missing: {
-    titleKey: "ui.lightbox.failure.missingTitle",
-    detailKey: "ui.lightbox.failure.missingDetail",
+    titleKey: "ui.mediaViewer.failure.missingTitle",
+    detailKey: "ui.mediaViewer.failure.missingDetail",
   },
   too_large: {
-    titleKey: "ui.lightbox.failure.tooLargeTitle",
-    detailKey: "ui.lightbox.failure.tooLargeDetail",
+    titleKey: "ui.mediaViewer.failure.tooLargeTitle",
+    detailKey: "ui.mediaViewer.failure.tooLargeDetail",
   },
   not_file: {
-    titleKey: "ui.lightbox.failure.notFileTitle",
-    detailKey: "ui.lightbox.failure.notFileDetail",
+    titleKey: "ui.mediaViewer.failure.notFileTitle",
+    detailKey: "ui.mediaViewer.failure.notFileDetail",
   },
   unreadable: {
-    titleKey: "ui.lightbox.failure.unreadableTitle",
-    detailKey: "ui.lightbox.failure.unreadableDetail",
+    titleKey: "ui.mediaViewer.failure.unreadableTitle",
+    detailKey: "ui.mediaViewer.failure.unreadableDetail",
   },
   offline: {
-    titleKey: "ui.lightbox.failure.offlineTitle",
-    detailKey: "ui.lightbox.failure.offlineDetail",
+    titleKey: "ui.mediaViewer.failure.offlineTitle",
+    detailKey: "ui.mediaViewer.failure.offlineDetail",
   },
   error: {
-    titleKey: "ui.lightbox.failure.errorTitle",
+    titleKey: "ui.mediaViewer.failure.errorTitle",
     detailKey: null,
   },
 };
 
 const failureTitle = (failure: ImageFileFailure, file: ImageFileTarget | undefined) =>
   failure.reason === "offline" && fileReadHostId(file?.origin)
-    ? t("ui.lightbox.failure.hostOfflineTitle")
+    ? t("ui.mediaViewer.failure.hostOfflineTitle")
     : t(FAILURE_COPY[failure.reason].titleKey);
 
 const failureDetail = (failure: ImageFileFailure) => {
@@ -89,13 +89,13 @@ const failureDetail = (failure: ImageFileFailure) => {
   return key ? t(key) : failure.message;
 };
 
-export default function ImageLightboxView(props: ImageLightboxProps) {
+export default function MediaViewerDialog(props: MediaViewerProps) {
   const resetSave: { current?: () => void } = {};
 
   const onIndexChange = createMemo(() => props.onIndexChange);
   const onClose = createMemo(() => props.onClose);
   const readFile = createMemo(() => props.readFile ?? null);
-  const ctrl = createLightboxController({
+  const ctrl = createMediaViewerController({
     image: () => props.image,
     items: () => props.items,
     index: () => props.index,
@@ -107,7 +107,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
   const mountedFiles = createMemo(() =>
     ctrl.visibleSlides().flatMap((index) => {
       const item = ctrl.activeItems().at(index);
-      return item && !isLightboxVideo(item) && item.file ? [item.file] : [];
+      return item && !isMediaViewerVideo(item) && item.file ? [item.file] : [];
     }),
   );
   const slideFiles = createMemo(
@@ -116,24 +116,26 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
       image: createImageFile({ file: () => target, readFile }),
     })),
   );
-  const imageFileOf = (item: LightboxImage | null) =>
-    item && !isLightboxVideo(item)
+  const imageFileOf = (item: MediaViewerItem | null) =>
+    item && !isMediaViewerVideo(item)
       ? (slideFiles().find((slide) => slide.target === item.file)?.image ?? null)
       : null;
   const activeImageFile = createMemo(() => imageFileOf(ctrl.activeItem()));
-  const [lightboxFallbackSrcs, setLightboxFallbackSrcs] = createSignal<ReadonlySet<string>>(
+  const [mediaViewerFallbackSrcs, setMediaViewerFallbackSrcs] = createSignal<ReadonlySet<string>>(
     new Set(),
   );
   createEffect(() => {
-    if (!ctrl.activeItem() && untrack(lightboxFallbackSrcs).size > 0) {
-      setLightboxFallbackSrcs(new Set<string>());
+    if (!ctrl.activeItem() && untrack(mediaViewerFallbackSrcs).size > 0) {
+      setMediaViewerFallbackSrcs(new Set<string>());
     }
   });
-  const srcOf = (item: LightboxImage | null) => {
+  const srcOf = (item: MediaViewerItem | null) => {
     if (!item) return undefined;
-    if (isLightboxVideo(item)) return item.src || undefined;
+    if (isMediaViewerVideo(item)) return item.src || undefined;
     if (item.file) return imageFileOf(item)?.url() || undefined;
-    const src = lightboxFallbackSrcs().has(item.src) ? item.src : withLightboxImageParam(item.src);
+    const src = mediaViewerFallbackSrcs().has(item.src)
+      ? item.src
+      : withMediaViewerImageParam(item.src);
     return src || undefined;
   };
   const [openError, setOpenError] = createSignal<string | null>(null);
@@ -147,14 +149,14 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
     () => {
       const item = ctrl.activeItem();
       if (!item) return undefined;
-      if (isLightboxVideo(item)) return item.src || undefined;
+      if (isMediaViewerVideo(item)) return item.src || undefined;
       return item.file ? activeImageFile()?.blob() : srcOf(item);
     },
-    () => (isLightboxVideo(ctrl.activeItem()) ? "video" : "image"),
+    () => (isMediaViewerVideo(ctrl.activeItem()) ? "video" : "image"),
     () => {
       const item = ctrl.activeItem();
       if (!item) return undefined;
-      return item.file || isLightboxVideo(item) ? item.alt : undefined;
+      return item.file || isMediaViewerVideo(item) ? item.alt : undefined;
     },
   );
   resetSave.current = () => {
@@ -171,12 +173,12 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
   });
 
   const hasGallery = createMemo(() => ctrl.activeItems().length > 1);
-  const hasMixedGallery = createMemo(() => ctrl.activeItems().some(isLightboxVideo));
+  const hasMixedGallery = createMemo(() => ctrl.activeItems().some(isMediaViewerVideo));
   const canPrev = createMemo(() => ctrl.activeIndex() > 0);
   const canNext = createMemo(() => ctrl.activeIndex() < ctrl.activeItems().length - 1);
   const position = createMemo(() =>
     hasGallery()
-      ? t("ui.lightbox.position", {
+      ? t("ui.mediaViewer.position", {
           current: ctrl.activeIndex() + 1,
           total: ctrl.activeItems().length,
         })
@@ -184,7 +186,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
   );
   const hasMediaInfo = createMemo(() => {
     const item = ctrl.activeItem();
-    return Boolean(item?.file || (isLightboxVideo(item) && item?.alt));
+    return Boolean(item?.file || (isMediaViewerVideo(item) && item?.alt));
   });
   const localFile = createMemo(() =>
     isMacDesktop() ? toLocalFileRef(ctrl.activeItem()?.file) : null,
@@ -193,17 +195,19 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
     const item = ctrl.activeItem();
     return (
       item?.alt ||
-      (isLightboxVideo(item) ? t("ui.lightbox.videoPreview") : t("ui.lightbox.imagePreview"))
+      (isMediaViewerVideo(item)
+        ? t("ui.mediaViewer.videoPreview")
+        : t("ui.mediaViewer.imagePreview"))
     );
   });
   const saveLabel = createMemo(() =>
-    ctrl.isActiveVideo() ? t("ui.lightbox.saveVideo") : t("ui.lightbox.saveImage"),
+    ctrl.isActiveVideo() ? t("ui.mediaViewer.saveVideo") : t("ui.mediaViewer.saveImage"),
   );
   const prevLabel = createMemo(() =>
-    hasMixedGallery() ? t("ui.lightbox.previousItem") : t("ui.lightbox.previousImage"),
+    hasMixedGallery() ? t("ui.mediaViewer.previousItem") : t("ui.mediaViewer.previousImage"),
   );
   const nextLabel = createMemo(() =>
-    hasMixedGallery() ? t("ui.lightbox.nextItem") : t("ui.lightbox.nextImage"),
+    hasMixedGallery() ? t("ui.mediaViewer.nextItem") : t("ui.mediaViewer.nextImage"),
   );
   const saveDisabled = createMemo(
     () => save.busy() || ctrl.awaitingFile() || (ctrl.isActiveVideo() && !ctrl.activeItem()?.src),
@@ -274,8 +278,8 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
       setLiveStatus(
         total > 1
           ? isVideo
-            ? t("ui.lightbox.statusVideoOf", { current: idx + 1, total })
-            : t("ui.lightbox.statusImageOf", { current: idx + 1, total })
+            ? t("ui.mediaViewer.statusVideoOf", { current: idx + 1, total })
+            : t("ui.mediaViewer.statusImageOf", { current: idx + 1, total })
           : "",
       );
       return;
@@ -284,8 +288,8 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
       prevZoom = zoom;
       setLiveStatus(
         zoom <= 101
-          ? t("ui.lightbox.statusZoomReset")
-          : t("ui.lightbox.statusZoomPercent", { percent: zoom }),
+          ? t("ui.mediaViewer.statusZoomReset")
+          : t("ui.mediaViewer.statusZoomPercent", { percent: zoom }),
       );
     }
   });
@@ -318,7 +322,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
               role="status"
               aria-live="polite"
               aria-atomic="true"
-              data-lightbox-status=""
+              data-media-viewer-status=""
             >
               {liveStatus()}
             </div>
@@ -326,7 +330,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
               <div
                 ref={glassSheen}
                 class={styles.counter}
-                data-lightbox-counter=""
+                data-media-viewer-counter=""
                 aria-hidden="true"
               >
                 {position()}
@@ -336,7 +340,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
               <div class={styles.fileState}>
                 <Show
                   when={activeImageFile()?.failure()}
-                  fallback={<LoadingPane canvas label={t("ui.lightbox.loadingImage")} />}
+                  fallback={<LoadingPane canvas label={t("ui.mediaViewer.loadingImage")} />}
                 >
                   {(failure) => (
                     <MessagePane
@@ -373,7 +377,11 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                       {img().alt}
                     </span>
                     <Show when={position()}>
-                      <span class={styles.filePosition} data-lightbox-counter="" aria-hidden="true">
+                      <span
+                        class={styles.filePosition}
+                        data-media-viewer-counter=""
+                        aria-hidden="true"
+                      >
                         {position()}
                       </span>
                     </Show>
@@ -383,7 +391,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
               </Show>
               <Show when={save.failed()}>
                 <span ref={glassSheen} class={styles.saveError} role="status">
-                  {t("ui.lightbox.saveFailed")}
+                  {t("ui.mediaViewer.saveFailed")}
                 </span>
               </Show>
               <Show when={localFile()}>
@@ -427,7 +435,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                 class={styles.actionBtn}
                 style={{ "--button-lg": "40px" }}
                 onClick={ctrl.requestClose}
-                aria-label={t("ui.lightbox.closePreview")}
+                aria-label={t("ui.mediaViewer.closePreview")}
                 data-tooltip={t("common.actions.close")}
               >
                 <X size={18} strokeWidth={2} />
@@ -478,7 +486,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                     }}
                     class={styles.panBar}
                     role="group"
-                    aria-label={t("ui.lightbox.panGroup")}
+                    aria-label={t("ui.mediaViewer.panGroup")}
                   >
                     <Button
                       type="button"
@@ -490,8 +498,8 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                       style={{ "--button-lg": "40px" }}
                       disabled={!canPanLeft()}
                       onClick={(e) => ctrl.panBy("ArrowLeft", !isKeyboardActivation(e))}
-                      aria-label={t("ui.lightbox.panLeft")}
-                      data-tooltip={t("ui.lightbox.panLeft")}
+                      aria-label={t("ui.mediaViewer.panLeft")}
+                      data-tooltip={t("ui.mediaViewer.panLeft")}
                     >
                       <ArrowLeft size={18} strokeWidth={2} />
                     </Button>
@@ -505,8 +513,8 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                       style={{ "--button-lg": "40px" }}
                       disabled={!canPanUp()}
                       onClick={(e) => ctrl.panBy("ArrowUp", !isKeyboardActivation(e))}
-                      aria-label={t("ui.lightbox.panUp")}
-                      data-tooltip={t("ui.lightbox.panUp")}
+                      aria-label={t("ui.mediaViewer.panUp")}
+                      data-tooltip={t("ui.mediaViewer.panUp")}
                     >
                       <ArrowUp size={18} strokeWidth={2} />
                     </Button>
@@ -520,8 +528,8 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                       style={{ "--button-lg": "40px" }}
                       disabled={!canPanDown()}
                       onClick={(e) => ctrl.panBy("ArrowDown", !isKeyboardActivation(e))}
-                      aria-label={t("ui.lightbox.panDown")}
-                      data-tooltip={t("ui.lightbox.panDown")}
+                      aria-label={t("ui.mediaViewer.panDown")}
+                      data-tooltip={t("ui.mediaViewer.panDown")}
                     >
                       <ArrowDown size={18} strokeWidth={2} />
                     </Button>
@@ -535,14 +543,14 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                       style={{ "--button-lg": "40px" }}
                       disabled={!canPanRight()}
                       onClick={(e) => ctrl.panBy("ArrowRight", !isKeyboardActivation(e))}
-                      aria-label={t("ui.lightbox.panRight")}
-                      data-tooltip={t("ui.lightbox.panRight")}
+                      aria-label={t("ui.mediaViewer.panRight")}
+                      data-tooltip={t("ui.mediaViewer.panRight")}
                     >
                       <ArrowRight size={18} strokeWidth={2} />
                     </Button>
                   </div>
                 </Show>
-                <div class={styles.zoomBar} role="group" aria-label={t("ui.lightbox.zoomGroup")}>
+                <div class={styles.zoomBar} role="group" aria-label={t("ui.mediaViewer.zoomGroup")}>
                   <Button
                     type="button"
                     variant="secondary"
@@ -553,8 +561,8 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                     style={{ "--button-lg": "40px" }}
                     disabled={!canZoomOut()}
                     onClick={(e) => ctrl.zoomOut(!isKeyboardActivation(e))}
-                    aria-label={t("ui.lightbox.zoomOut")}
-                    data-tooltip={t("ui.lightbox.zoomOut")}
+                    aria-label={t("ui.mediaViewer.zoomOut")}
+                    data-tooltip={t("ui.mediaViewer.zoomOut")}
                   >
                     <ZoomOut size={18} strokeWidth={2} />
                   </Button>
@@ -567,10 +575,10 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                     style={{ "--button-lg": "40px" }}
                     disabled={!zoomed()}
                     onClick={(e) => ctrl.resetZoom(!isKeyboardActivation(e))}
-                    aria-label={t("ui.lightbox.resetZoomPercent", { percent: zoomPercent() })}
-                    data-tooltip={t("ui.lightbox.resetZoom")}
+                    aria-label={t("ui.mediaViewer.resetZoomPercent", { percent: zoomPercent() })}
+                    data-tooltip={t("ui.mediaViewer.resetZoom")}
                   >
-                    {t("ui.lightbox.zoomPercent", { percent: zoomPercent() })}
+                    {t("ui.mediaViewer.zoomPercent", { percent: zoomPercent() })}
                   </Button>
                   <Button
                     type="button"
@@ -582,8 +590,8 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                     style={{ "--button-lg": "40px" }}
                     disabled={!canZoomIn()}
                     onClick={(e) => ctrl.zoomIn(!isKeyboardActivation(e))}
-                    aria-label={t("ui.lightbox.zoomIn")}
-                    data-tooltip={t("ui.lightbox.zoomIn")}
+                    aria-label={t("ui.mediaViewer.zoomIn")}
+                    data-tooltip={t("ui.mediaViewer.zoomIn")}
                   >
                     <ZoomIn size={18} strokeWidth={2} />
                   </Button>
@@ -603,7 +611,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
               onLostPointerCapture={(e) => ctrl.releasePointer(e, true)}
               onWheel={ctrl.onWheel}
             >
-              <div ref={ctrl.setTrackEl} class={styles.track} data-lightbox-track="">
+              <div ref={ctrl.setTrackEl} class={styles.track} data-media-viewer-track="">
                 <Keyed each={ctrl.visibleSlides()} by={(i) => String(i)}>
                   {(slideIndex) => {
                     const item = () => ctrl.activeItems()[slideIndex()];
@@ -620,7 +628,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                             inert={slot() !== 0}
                           >
                             <Show
-                              when={isLightboxVideo(slideItem())}
+                              when={isMediaViewerVideo(slideItem())}
                               fallback={
                                 <div class={styles.imgFrame}>
                                   <img
@@ -652,10 +660,10 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                                         return;
                                       }
                                       if (
-                                        withLightboxImageParam(current.src) !== current.src &&
-                                        !untrack(lightboxFallbackSrcs).has(current.src)
+                                        withMediaViewerImageParam(current.src) !== current.src &&
+                                        !untrack(mediaViewerFallbackSrcs).has(current.src)
                                       ) {
-                                        setLightboxFallbackSrcs((prev) =>
+                                        setMediaViewerFallbackSrcs((prev) =>
                                           new Set(prev).add(current.src),
                                         );
                                         return;
@@ -676,7 +684,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                                   class={styles.video}
                                   tabIndex={slot() === 0 ? undefined : -1}
                                   data-active-slide={slot() === 0 ? "true" : undefined}
-                                  aria-label={slideItem().alt || t("ui.lightbox.video")}
+                                  aria-label={slideItem().alt || t("ui.mediaViewer.video")}
                                 />
                               </div>
                             </Show>

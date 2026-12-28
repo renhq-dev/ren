@@ -121,7 +121,7 @@ const BACKDROP_ANCESTOR_CLASSES: Readonly<Record<string, ReadonlySet<string>>> =
     ".sheet",
     ".host",
   ]),
-  "src/components/ui/ImageLightbox.module.css": new Set([".overlay", ".actions", ".fileBar"]),
+  "src/components/ui/MediaViewer.module.css": new Set([".overlay", ".actions", ".fileBar"]),
   "src/components/ui/SplitDialog.module.css": new Set([".window", ".railGlassClip"]),
   "src/components/ui/FloatingGlass.module.css": new Set([".frame"]),
   "src/components/ui/MicroGlass.module.css": new Set([".shell"]),

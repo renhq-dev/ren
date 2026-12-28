@@ -1,17 +1,17 @@
 import { fileOriginFromDom, type FilePreviewTarget } from "../media/filePreview";
 import type { HostIdInput } from "../daemon/hostRef";
 import {
-  collectLightboxGallery,
+  collectMediaViewerGallery,
   imageFileGallery,
   resolveZoomableMedia,
-  type LightboxGallery,
-} from "../media/lightboxGallery";
+  type MediaViewerGallery,
+} from "../media/mediaViewerGallery";
 import { isImageFilePath, openExternalUrl, opensLinksOutside } from "../links";
 import { isKeyboardActivation } from "../interaction/inputGuards";
 interface ContentClicksOptions {
   stageHostId: () => HostIdInput | null;
   openFilePreview: (target: FilePreviewTarget, byKeyboard?: boolean) => void;
-  openLightbox: (gallery: LightboxGallery) => void;
+  openMediaViewer: (gallery: MediaViewerGallery) => void;
 }
 
 export function createContentClicks(options: ContentClicksOptions) {
@@ -39,7 +39,7 @@ export function createContentClicks(options: ContentClicksOptions) {
       origin,
     };
     if (isImageFilePath(filePath)) {
-      options.openLightbox(imageFileGallery(file));
+      options.openMediaViewer(imageFileGallery(file));
       return true;
     }
     const targetFile: FilePreviewTarget = {
@@ -58,7 +58,7 @@ export function createContentClicks(options: ContentClicksOptions) {
     const media = resolveZoomableMedia(target);
     if (media) {
       e.preventDefault();
-      options.openLightbox(collectLightboxGallery(media));
+      options.openMediaViewer(collectMediaViewerGallery(media));
     }
   };
 

@@ -5,7 +5,7 @@ import type { RenAgentQueueItem } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MENU_SELECTION_BLINK_MS } from "../../lib/interaction/menuBlink";
 import { createQueueIntents } from "../../lib/composer/queueRows";
-import { collectLightboxGallery } from "../../lib/media/lightboxGallery";
+import { collectMediaViewerGallery } from "../../lib/media/mediaViewerGallery";
 import { QueueBar, type QueueBarProps } from "./QueueBar";
 import { stubMatchMedia } from "../../test/domStubs";
 
@@ -604,7 +604,7 @@ describe("QueueBar floating expanded deck", () => {
 });
 
 describe("QueueBar media attachment chips", () => {
-  it("renders local queued videos as playable lightbox chips alongside images and falls back on remote threads", () => {
+  it("renders local queued videos as playable media viewer chips alongside images and falls back on remote threads", () => {
     const [threadId, setThreadId] = createSignal("t1");
     const queued: RenAgentQueueItem = {
       ...item("q-media"),
@@ -650,10 +650,10 @@ describe("QueueBar media attachment chips", () => {
       'button[aria-label="Play recording.mp4"]',
     )!;
     expect(videoChip).not.toBeNull();
-    expect(videoChip.dataset.lightboxVideoSrc).toBe(
+    expect(videoChip.dataset.mediaViewerVideoSrc).toBe(
       "/local-video?path=%2FUsers%2Fme%2Frecording.mp4",
     );
-    const gallery = collectLightboxGallery(videoChip);
+    const gallery = collectMediaViewerGallery(videoChip);
     expect(gallery.index).toBe(1);
     expect(gallery.items).toHaveLength(2);
     expect(gallery.items[0]?.kind).toBe("image");

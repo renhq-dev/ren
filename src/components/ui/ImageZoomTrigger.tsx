@@ -1,5 +1,5 @@
 import { createMemo, type JSX } from "solid-js";
-import { imageZoomLabel } from "../../lib/media/lightboxGallery";
+import { imageZoomLabel } from "../../lib/media/mediaViewerGallery";
 
 interface ImageZoomTriggerProps {
   active?: boolean;

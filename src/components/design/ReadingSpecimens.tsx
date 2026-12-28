@@ -163,7 +163,7 @@ export function ReadingSpecimens() {
               listDirectory={null}
               connected
               onOpen={() => {}}
-              onOpenLightbox={() => {}}
+              onOpenMediaViewer={() => {}}
               onListing={() => {}}
             />
           </Frame>

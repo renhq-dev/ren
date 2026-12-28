@@ -37,7 +37,7 @@ import {
 import { placeMenu } from "../../lib/interaction/placement";
 import { Keyed } from "../../lib/keyed";
 import { isAbsoluteFsPath } from "../../lib/links";
-import { imageZoomLabel, videoPlayLabel } from "../../lib/media/lightboxGallery";
+import { imageZoomLabel, videoPlayLabel } from "../../lib/media/mediaViewerGallery";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import { createDelayedPending } from "../../lib/pending";
 import { createSenderModel } from "../../lib/threads/senderLookup";
@@ -356,7 +356,7 @@ export function QueueBar(props: QueueBarProps) {
                             )}
                           </Show>
                           <Show when={attachments().length > 0}>
-                            <div class={styles.attachments} data-lightbox-gallery="true">
+                            <div class={styles.attachments} data-media-viewer-gallery="true">
                               <Keyed each={attachments()} by={(att) => att.key}>
                                 {(att) => {
                                   const meta = createMemo(() =>
@@ -434,9 +434,9 @@ export function QueueBar(props: QueueBarProps) {
                                             label={meta().label}
                                             thumb={videoThumb()}
                                             aria-label={videoPlayLabel(meta().label)}
-                                            data-lightbox-video-src={meta().videoSrc}
-                                            data-lightbox-video-label={meta().label}
-                                            data-lightbox-video-path={localVideoPath()}
+                                            data-media-viewer-video-src={meta().videoSrc}
+                                            data-media-viewer-video-label={meta().label}
+                                            data-media-viewer-video-path={localVideoPath()}
                                             data-tooltip={meta().title}
                                             data-tooltip-overflow={tooltipOverflow()}
                                           />

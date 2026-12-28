@@ -20,7 +20,7 @@
   "threads.actions.rewindUnavailable": "之前的回退已使此消息不可用。请回退到更新的消息，或从此处派生。",
   "threads.archive.emptyWorktreeFailed": "无法归档空工作树",
   "threads.archive.emptyWorktreeFailedNamed": "无法归档空工作树“{name}”",
-  "threads.archiveWarning.agentsRunning": {
+  "threads.archiveWarning.threadsRunning": {
     "plural": {
       "other": "仍有 {count} 个线程在运行，将被停止。"
     }

@@ -82,7 +82,7 @@ const CODE_PADDING_BOTTOM_PX = 14;
 
 export interface FilePreviewViewProps
   extends
-    Pick<FilePreviewMarkdownProps, "target" | "readFile" | "onOpen" | "onOpenLightbox">,
+    Pick<FilePreviewMarkdownProps, "target" | "readFile" | "onOpen" | "onOpenMediaViewer">,
     Pick<FilePreviewLoaderOptions, "onListing" | "onMarkdownAvailable"> {
   mode?: FilePreviewMode;
   listDirectory: RenDaemonClient["listDirectory"] | null;
@@ -554,7 +554,7 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
     const shown = loader.listing();
     if (!shown) return;
     if (isImageEntry(entry))
-      props.onOpenLightbox(directoryImageGallery(props.target, shown.entries, entry));
+      props.onOpenMediaViewer(directoryImageGallery(props.target, shown.entries, entry));
     else props.onOpen(childTarget(props.target, entry));
   };
   const failureCopy = () => readFailureCopy(loader.listsDirectory());
@@ -637,7 +637,7 @@ export default function FilePreviewView(props: FilePreviewViewProps) {
                         target={props.target}
                         readFile={props.readFile}
                         onOpen={props.onOpen}
-                        onOpenLightbox={props.onOpenLightbox}
+                        onOpenMediaViewer={props.onOpenMediaViewer}
                       />
                     </Show>
                   )}

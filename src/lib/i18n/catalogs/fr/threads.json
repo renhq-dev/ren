@@ -20,7 +20,7 @@
   "threads.actions.rewindUnavailable": "Un rembobinage antérieur a rendu ce message indisponible. Rembobinez vers un message plus récent ou dupliquez à partir d’ici.",
   "threads.archive.emptyWorktreeFailed": "Impossible d’archiver le worktree vide",
   "threads.archive.emptyWorktreeFailedNamed": "Impossible d’archiver le worktree vide « {name} »",
-  "threads.archiveWarning.agentsRunning": {
+  "threads.archiveWarning.threadsRunning": {
     "plural": {
       "one": "{count} fil est encore en cours d’exécution et sera arrêté.",
       "many": "{count} de fils sont encore en cours d’exécution et seront arrêtés.",

@@ -59,16 +59,16 @@ function sanitizeStoredOptions(options: Record<string, unknown> | null): void {
   }
 }
 
-function identityFields(destination: NewThreadLocation): Record<string, string | null> {
-  const projectId = destination.projectId ?? null;
-  if (destination.kind === "workspace") return { workspaceId: destination.workspaceId, projectId };
-  const serverId = destination.serverId ?? null;
-  return destination.kind === "directory"
-    ? { directoryPath: destination.directoryPath, projectId, serverId }
+function identityFields(location: NewThreadLocation): Record<string, string | null> {
+  const projectId = location.projectId ?? null;
+  if (location.kind === "workspace") return { workspaceId: location.workspaceId, projectId };
+  const serverId = location.serverId ?? null;
+  return location.kind === "directory"
+    ? { directoryPath: location.directoryPath, projectId, serverId }
     : { projectId, serverId };
 }
 
-function destinationWasTruncated(raw: unknown, normalized: NewThreadLocation | null): boolean {
+function locationWasTruncated(raw: unknown, normalized: NewThreadLocation | null): boolean {
   if (!isRecord(raw) || !normalized) return false;
   return Object.entries(identityFields(normalized)).some(([key, value]) => {
     const original = raw[key];
@@ -155,7 +155,7 @@ export function load(storage: Pick<Storage, "getItem"> | null = browserStorage()
     sanitizeStoredOptions(draft.providerOptions);
     const dropPending =
       (draft.pendingAgentId !== null && !isSafePendingAgentId(draft.pendingAgentId)) ||
-      destinationWasTruncated(parsed.destination, draft.destination);
+      locationWasTruncated(parsed.destination, draft.destination);
     return {
       ...draft,
       ...(dropPending ? { pendingAgentId: null, pendingClientMessageId: null } : {}),
@@ -168,7 +168,7 @@ export function load(storage: Pick<Storage, "getItem"> | null = browserStorage()
 export function canReusePendingSubmissionIds(
   draft: NewThreadDraft,
   imageCount: number,
-  target: { hostId: string | null; destination: NewThreadLocation; provider: string },
+  target: { hostId: string | null; location: NewThreadLocation; provider: string },
 ): boolean {
   if (!draft.pendingAgentId || !isSafePendingAgentId(draft.pendingAgentId)) return false;
   if (draft.pendingHadAttachments || (draft.pendingHadImages && imageCount <= 0)) return false;
@@ -177,7 +177,7 @@ export function canReusePendingSubmissionIds(
     hostIdFromKey(draft.pendingAgentId) === target.hostId &&
     (draft.hostId === null || draft.hostId === target.hostId) &&
     locationHostId(draft.destination) === target.hostId &&
-    sameLocationIdentity(draft.destination, target.destination) &&
+    sameLocationIdentity(draft.destination, target.location) &&
     draft.provider === target.provider
   );
 }

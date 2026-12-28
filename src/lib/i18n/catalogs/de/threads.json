@@ -20,7 +20,7 @@
   "threads.actions.rewindUnavailable": "Durch ein früheres Zurückspulen ist diese Nachricht nicht mehr verfügbar. Spule zu einer neueren Nachricht zurück oder forke stattdessen von hier.",
   "threads.archive.emptyWorktreeFailed": "Der leere Worktree konnte nicht archiviert werden",
   "threads.archive.emptyWorktreeFailedNamed": "Der leere Worktree „{name}“ konnte nicht archiviert werden",
-  "threads.archiveWarning.agentsRunning": {
+  "threads.archiveWarning.threadsRunning": {
     "plural": {
       "one": "{count} Thread läuft noch und wird gestoppt.",
       "other": "{count} Threads laufen noch und werden gestoppt."

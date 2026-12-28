@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { asHostId } from "../daemon/hostRef";
 import { fileOriginFromDom, LOCAL_FILE_ORIGIN } from "./filePreview";
-import { collectLightboxGallery, resolveZoomableMedia } from "./lightboxGallery";
+import { collectMediaViewerGallery, resolveZoomableMedia } from "./mediaViewerGallery";
 import { must } from "../../test/assert";
 
 afterEach(() => {
@@ -17,19 +17,19 @@ function mountVideoTrigger(options: {
   const host = document.createElement("div");
   if (options.hostAttr !== null) host.setAttribute("data-host-id", options.hostAttr);
   const gallery = document.createElement("div");
-  gallery.setAttribute("data-lightbox-gallery", "");
+  gallery.setAttribute("data-media-viewer-gallery", "");
   const btn = document.createElement("button");
   btn.type = "button";
-  btn.dataset.lightboxVideoSrc = options.src;
-  if (options.path) btn.dataset.lightboxVideoPath = options.path;
-  if (options.label) btn.dataset.lightboxVideoLabel = options.label;
+  btn.dataset.mediaViewerVideoSrc = options.src;
+  if (options.path) btn.dataset.mediaViewerVideoPath = options.path;
+  if (options.label) btn.dataset.mediaViewerVideoLabel = options.label;
   gallery.append(btn);
   host.append(gallery);
   document.body.append(host);
   return btn;
 }
 
-describe("lightboxGallery video provenance", () => {
+describe("mediaViewerGallery video provenance", () => {
   it("attaches a local file target and allows /local-video only when data-host-id is explicitly empty", () => {
     const trigger = mountVideoTrigger({
       hostAttr: "",
@@ -39,7 +39,7 @@ describe("lightboxGallery video provenance", () => {
     });
 
     expect(resolveZoomableMedia(trigger)).toBe(trigger);
-    expect(collectLightboxGallery(trigger)).toEqual({
+    expect(collectMediaViewerGallery(trigger)).toEqual({
       items: [
         {
           kind: "video",
@@ -60,7 +60,7 @@ describe("lightboxGallery video provenance", () => {
       label: "clip.mp4",
     });
     expect(resolveZoomableMedia(localRoute)).toBeNull();
-    expect(collectLightboxGallery(localRoute)).toEqual({
+    expect(collectMediaViewerGallery(localRoute)).toEqual({
       items: [{ kind: "video", src: "", alt: "clip.mp4" }],
       index: 0,
     });
@@ -72,7 +72,7 @@ describe("lightboxGallery video provenance", () => {
       label: "clip.mp4",
     });
     expect(resolveZoomableMedia(external)).toBe(external);
-    expect(collectLightboxGallery(external)).toEqual({
+    expect(collectMediaViewerGallery(external)).toEqual({
       items: [{ kind: "video", src: "https://cdn.example.com/clip.mp4", alt: "clip.mp4" }],
       index: 0,
     });
@@ -86,7 +86,7 @@ describe("lightboxGallery video provenance", () => {
       label: "clip.mp4",
     });
     expect(resolveZoomableMedia(localRoute)).toBeNull();
-    expect(collectLightboxGallery(localRoute)).toEqual({
+    expect(collectMediaViewerGallery(localRoute)).toEqual({
       items: [{ kind: "video", src: "", alt: "clip.mp4" }],
       index: 0,
     });
@@ -98,7 +98,7 @@ describe("lightboxGallery video provenance", () => {
       label: "clip.mp4",
     });
     expect(resolveZoomableMedia(external)).toBe(external);
-    const gallery = collectLightboxGallery(external);
+    const gallery = collectMediaViewerGallery(external);
     expect(gallery).toEqual({
       items: [{ kind: "video", src: "https://cdn.example.com/clip.mp4", alt: "clip.mp4" }],
       index: 0,
@@ -125,7 +125,7 @@ describe("lightboxGallery video provenance", () => {
           label: "clip.mp4",
         });
         expect(resolveZoomableMedia(trigger)).toBeNull();
-        expect(collectLightboxGallery(trigger)).toEqual({
+        expect(collectMediaViewerGallery(trigger)).toEqual({
           items: [{ kind: "video", src: "", alt: "clip.mp4" }],
           index: 0,
         });

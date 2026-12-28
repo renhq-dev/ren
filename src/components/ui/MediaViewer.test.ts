@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { createDecodeGate } from "../../lib/media/lightboxFlip";
+import { createDecodeGate } from "../../lib/media/mediaViewerFlip";
 import {
   gestureOnDrag,
   gestureOnPointerDown,
-  lightboxWheel,
+  mediaViewerWheel,
   swipeProgress,
   type Gesture,
-} from "../../lib/media/lightboxGeometry";
+} from "../../lib/media/mediaViewerGeometry";
 
 const CTRL_WHEEL = { ctrlKey: true, metaKey: false, deltaX: 0, deltaY: -40, deltaMode: 0 };
 
@@ -27,28 +27,33 @@ function pendingReveal() {
   };
 }
 
-describe("ImageLightbox before the photo is revealed", () => {
+describe("MediaViewer before the photo is revealed", () => {
   it("ignores a pinch and a Ctrl-wheel while the decode is pending, then zooms once the flight starts", async () => {
-    const lightbox = pendingReveal();
+    const mediaViewer = pendingReveal();
     await Promise.resolve();
-    expect(lightbox.revealed()).toBe(false);
-    expect(gestureOnPointerDown(1, "none", lightbox.revealed())).toBe("pending");
-    expect(gestureOnPointerDown(2, "pending", lightbox.revealed())).toBe("ignore");
-    expect(lightboxWheel(CTRL_WHEEL, false, lightbox.revealed())).toEqual({ kind: "none" });
+    expect(mediaViewer.revealed()).toBe(false);
+    expect(gestureOnPointerDown(1, "none", mediaViewer.revealed())).toBe("pending");
+    expect(gestureOnPointerDown(2, "pending", mediaViewer.revealed())).toBe("ignore");
+    expect(mediaViewerWheel(CTRL_WHEEL, false, mediaViewer.revealed())).toEqual({ kind: "none" });
 
-    lightbox.nextFrame();
-    expect(lightbox.reveal).toHaveBeenCalledTimes(1);
-    expect(lightbox.revealed()).toBe(true);
-    expect(gestureOnPointerDown(2, "pending", lightbox.revealed())).toBe("pinch");
-    expect(lightboxWheel(CTRL_WHEEL, false, lightbox.revealed()).kind).toBe("pinch");
+    mediaViewer.nextFrame();
+    expect(mediaViewer.reveal).toHaveBeenCalledTimes(1);
+    expect(mediaViewer.revealed()).toBe(true);
+    expect(gestureOnPointerDown(2, "pending", mediaViewer.revealed())).toBe("pinch");
+    expect(mediaViewerWheel(CTRL_WHEEL, false, mediaViewer.revealed()).kind).toBe("pinch");
   });
 
   it("keeps a vertical drag a plain press while the decode is pending, so the backdrop never flashes", async () => {
-    const lightbox = pendingReveal();
+    const mediaViewer = pendingReveal();
     await Promise.resolve();
-    let gesture: Gesture = gestureOnPointerDown(1, "none", lightbox.revealed());
+    let gesture: Gesture = gestureOnPointerDown(1, "none", mediaViewer.revealed());
     for (let dy = 4; dy <= 400; dy += 4) {
-      gesture = gestureOnDrag(gesture, { dx: 0, dy, zoomed: false, revealed: lightbox.revealed() });
+      gesture = gestureOnDrag(gesture, {
+        dx: 0,
+        dy,
+        zoomed: false,
+        revealed: mediaViewer.revealed(),
+      });
       expect(gesture).toBe("pending");
     }
 
@@ -61,8 +66,8 @@ describe("ImageLightbox before the photo is revealed", () => {
     expect(unguarded).toBe("swipe");
     expect(1 - swipeProgress(dy, 900)).toBeGreaterThan(0.9);
 
-    lightbox.nextFrame();
-    expect(lightbox.revealed()).toBe(true);
+    mediaViewer.nextFrame();
+    expect(mediaViewer.revealed()).toBe(true);
     const pressedBeforeReveal = false;
     expect(
       gestureOnDrag(gesture, { dx: 0, dy: 600, zoomed: false, revealed: pressedBeforeReveal }),

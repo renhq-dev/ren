@@ -15,7 +15,7 @@ import {
 import {
   rebaseThreadLinksForHost,
   resolveThreadRef,
-  scanThreadDestinations,
+  scanThreadLocations,
   threadRefKey,
 } from "./threadLinks";
 
@@ -125,7 +125,7 @@ it("rebases only Markdown destinations and round trips canonical links through a
       const text = blocks.map(([before]) => before).join(newline + newline);
       const rebased = rebaseThreadLinksForHost(text, source, target);
       expect(
-        scanThreadDestinations(text).map(({ start, end, ref }) => [ref, text.slice(start, end)]),
+        scanThreadLocations(text).map(({ start, end, ref }) => [ref, text.slice(start, end)]),
       ).toEqual(refs.map((ref) => [ref, ref]));
       expect(rebased).toBe(blocks.map(([, after]) => after).join(newline + newline));
       expect(rebaseThreadLinksForHost(rebased, target, source)).toBe(text);

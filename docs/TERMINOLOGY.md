@@ -54,7 +54,7 @@ Code names follow the UI terms. SDK fields, RPC names, and stored or wire keys (
 | **Git** | A location's branch, changes, and commits (right sidebar section and dialog) | `locationGit` | — |
 | **Changes** | Uncommitted files, and on a branch also those that differ from its base | `LocationDiffFile`, `DiffMode` | — |
 | **Files** | Read-only listing of a location's directory (right sidebar row and file preview) | `listDirectory` | `Browse`, `Explorer` |
-| **Media viewer** / **File preview** | `Media viewer` inspects images and video; `File preview` inspects read-only code, text, and Markdown files | `ImageLightbox`, `filePreview` | — |
+| **Media viewer** / **File preview** | `Media viewer` inspects images and video; `File preview` inspects read-only code, text, and Markdown files | `MediaViewer`, `filePreview` | — |
 | **Location** | Where a new thread runs (`Choose location`) | `NewThreadLocation` | `Destination`, `Workspace` |
 | **Skill** | Every composer `/` entry + Settings `Skills` | `listSkills`, `kind: "skill"` | `Command`, `Slash command` |
 | **Command** | Only what a shell or terminal runs | `command`, `commands` | `Command` for a skill |

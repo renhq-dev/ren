@@ -119,7 +119,7 @@ For focused checks, use these suites alongside [the host model](ARCHITECTURE.md#
 
 - `hostPool.test.ts` distinguishes settled lists from authoritative snapshots. A failed location list can leave `peerSnapshot` with `listsSettled` and `threadsAuthoritative` true but `locationsAuthoritative` false. Initial navigation can proceed even though the channel catalog is incomplete. During a peer outage, `waitForNavigation` can be false while `protectSelection` stays true for an enabled peer. `expected` keeps usage reports through the display grace period.
 - `observeHosts.test.ts` checks subscription lifetimes as hosts and clients change.
-- `newThreadStore.test.ts` covers per-host catalog eviction (`draftDestination.ts`), portable fork refresh (`draftFork.ts`), saved retry IDs (`draftStorage.ts`) and workspace checks on launch and retry (`threadLaunch.ts`).
+- `newThreadStore.test.ts` covers per-host catalog eviction (`draftLocation.ts`), portable fork refresh (`draftFork.ts`), saved retry IDs (`draftStorage.ts`) and workspace checks on launch and retry (`threadLaunch.ts`).
 
 ## iOS / iPadOS Simulator
 

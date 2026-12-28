@@ -20,7 +20,7 @@
   "threads.actions.rewindUnavailable": "이전 되감기로 인해 이 메시지를 사용할 수 없게 되었습니다. 더 최근 메시지로 되감거나 여기에서 포크하세요.",
   "threads.archive.emptyWorktreeFailed": "빈 워크트리를 보관할 수 없습니다",
   "threads.archive.emptyWorktreeFailedNamed": "빈 워크트리 “{name}”을(를) 보관할 수 없습니다",
-  "threads.archiveWarning.agentsRunning": {
+  "threads.archiveWarning.threadsRunning": {
     "plural": {
       "other": "스레드 {count}개가 실행 중이며 중지됩니다."
     }

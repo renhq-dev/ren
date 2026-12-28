@@ -3,7 +3,7 @@ import type { RenDaemonClient } from "../daemon/daemon";
 import { errorText } from "../errorText";
 import { fileBaseName, fileDirName } from "../links";
 import { classifyReadError, PREVIEW_TIMEOUT_MS, type PreviewFailure } from "./filePreview";
-import type { ImageFileTarget } from "./lightboxGallery";
+import type { ImageFileTarget } from "./mediaViewerGallery";
 import { MAX_REMOTE_IMAGE_BYTES } from "./remoteMedia";
 
 export interface ImageFileFailure {

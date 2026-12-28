@@ -12,8 +12,8 @@ import {
   resolveThreadRef,
   threadRefKey,
   type ThreadLinkOrigin,
-  scanThreadDestinations,
-  type ThreadDestination,
+  scanThreadLocations,
+  type ThreadLocation,
 } from "../daemon/threadLinks";
 import {
   applyThreadStatusFloors,
@@ -796,11 +796,11 @@ interface ScannedWireMatch {
 }
 
 export function hasPotentialWireMention(text: string): boolean {
-  return scanThreadDestinations(text).length > 0;
+  return scanThreadLocations(text).length > 0;
 }
 
 function wireMention(
-  link: ThreadDestination,
+  link: ThreadLocation,
   threads: readonly Pick<RenAgent, "id">[],
   origin: ThreadLinkOrigin,
 ): ScannedWireMatch | null {
@@ -827,7 +827,7 @@ export function hydrateDraftFromWireText(
   let lastIndex = 0;
   const bindings: DraftMentionBinding[] = [];
 
-  for (const link of scanThreadDestinations(wireText)) {
+  for (const link of scanThreadLocations(wireText)) {
     const m = wireMention(link, threads, origin);
     if (
       m &&
@@ -867,7 +867,7 @@ export function parseUserMessageMentions(
   origin: ThreadLinkOrigin = { primaryHostId: null },
 ): UserMessageSegment[] {
   if (!wireText) return [];
-  const matches = scanThreadDestinations(wireText)
+  const matches = scanThreadLocations(wireText)
     .map((link) => wireMention(link, threads, origin))
     .filter((match) => match !== null);
   const slashes = findSentSkillTokens(
