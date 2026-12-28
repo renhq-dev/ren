@@ -492,10 +492,21 @@ export function createHostResolver(input: {
             if (!agent)
               throw new HostOperationRejectedError(new Error(`Agent ${requestedId} not found`));
             const agentId = agent.id;
+            const sendOptions = {
+              sourceAgentId: input.callerAgentId,
+              sourceAgentServerId: input.callerAgentId ? input.serverId : undefined,
+              activeTurnBehavior: args.activeTurnBehavior as AgentActiveTurnBehavior | undefined,
+            };
             const files = await readMessageFiles(args.files as string[] | undefined);
-            const attachments = await storeMessageFiles(files, { client }).catch((error) => {
-              throw new HostOperationRejectedError(error);
-            });
+            let attachments;
+            if (files.length) {
+              try {
+                client.preflightAgentMessage(sendOptions);
+                attachments = await storeMessageFiles(files, { client });
+              } catch (error) {
+                throw new HostOperationRejectedError(error);
+              }
+            }
             // Human sends retain the established mode RPC on older connected hosts.
             // Agent sends apply their requested mode when the recipient dispatches the batch.
             if (!input.callerAgentId && args.sessionMode !== undefined) {
@@ -507,9 +518,7 @@ export function createHostResolver(input: {
                 sessionMode: input.callerAgentId
                   ? (args.sessionMode as string | undefined)
                   : undefined,
-                sourceAgentId: input.callerAgentId,
-                sourceAgentServerId: input.callerAgentId ? input.serverId : undefined,
-                activeTurnBehavior: args.activeTurnBehavior as AgentActiveTurnBehavior | undefined,
+                ...sendOptions,
               })
               .catch((error) => {
                 if (isAmbiguousPromptFailure(error)) throw error;

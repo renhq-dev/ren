@@ -1819,9 +1819,15 @@ test.each(["local", "remote"])(
   { timeout: 30000 },
   async (placement) => {
     const prompts: AgentPromptInput[] = [];
+    const finish = Promise.withResolvers<void>();
+    let holdTurn = false;
     const target = await daemon({
-      agentClients: createTestAgentClients({ onStartTurn: (prompt) => prompts.push(prompt) }),
+      agentClients: createTestAgentClients({
+        onStartTurn: (prompt) => prompts.push(prompt),
+        beforeTurnComplete: () => holdTurn ? finish.promise : Promise.resolve(),
+      }),
     });
+    cleanup.push(async () => finish.resolve());
     const caller = placement === "local" ? target : await daemon();
     const { ren } = await api(caller);
     const destination = await api(target);
@@ -1852,6 +1858,7 @@ test.each(["local", "remote"])(
     await writeFile(files[2]!, Buffer.from(image, "base64"));
     const paths = new Set<string>();
     for (const callerId of [undefined, parent.id]) {
+      holdTurn = !!callerId;
       const mcp = new Client({ name: "file-sender", version: "1" });
       cleanup.push(() => mcp.close());
       await mcp.connect(mcpTransport(caller, callerId));
@@ -1870,7 +1877,7 @@ test.each(["local", "remote"])(
       });
       expect(created.isError, JSON.stringify(created.content)).not.toBe(true);
       const agentId = z.string().parse(created.structuredContent?.agentId);
-      await destination.client.waitForFinish(agentId, 10000);
+      if (!callerId) await destination.client.waitForFinish(agentId, 10000);
       const sent = await mcp.callTool({
         name: "send_agent_prompt",
         arguments: {
@@ -1882,6 +1889,11 @@ test.each(["local", "remote"])(
         },
       });
       expect(sent.isError, JSON.stringify(sent.content)).not.toBe(true);
+      if (callerId) {
+        expect(sent.structuredContent).toMatchObject({ deliveryStatus: "queued" });
+        expect(prompts).toHaveLength(1);
+        finish.resolve();
+      }
       await expect.poll(() => prompts.length, { timeout: 10000 }).toBe(2);
       for (const prompt of prompts.splice(0)) {
         if (typeof prompt === "string") throw new Error("Expected attachment blocks");
@@ -1914,7 +1926,7 @@ test.each(["local", "remote"])(
         for (const row of rows) {
           expect(row).toMatchObject([
             { fileName: "spec.md", mimeType: "text/markdown" },
-            { fileName: "text.png" },
+            { fileName: "text.png", mimeType: "application/octet-stream" },
             { fileName: "shot.bin", mimeType: "image/png", role: "image" },
           ]);
           expect(row?.[1]).not.toHaveProperty("role");

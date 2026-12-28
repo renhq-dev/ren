@@ -22,11 +22,6 @@ const mimeTypes: Partial<Record<string, string>> = {
   ".txt": "text/plain",
   ".json": "application/json",
   ".pdf": "application/pdf",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".webp": "image/webp",
-  ".gif": "image/gif",
 };
 
 async function readFileBytes(path: string): Promise<Buffer> {

@@ -3924,11 +3924,7 @@ export class DaemonClientCore {
   // Agent Interaction
   // ============================================================================
 
-  async sendAgentMessage(
-    agentId: string,
-    text: string,
-    options: SendMessageOptions = {},
-  ): Promise<AgentMessageReceipt> {
+  preflightAgentMessage(options: SendMessageOptions): AgentActiveTurnBehavior | undefined {
     if (
       options.sourceAgentId &&
       this.lastServerInfoMessage?.features?.agentMessageProvenance !== true
@@ -3941,7 +3937,15 @@ export class DaemonClientCore {
     ) {
       throw new Error("Update the ren host to send messages with a qualified agent address.");
     }
-    const activeTurnBehavior = this.activeTurnBehaviorForHost(options);
+    return this.activeTurnBehaviorForHost(options);
+  }
+
+  async sendAgentMessage(
+    agentId: string,
+    text: string,
+    options: SendMessageOptions = {},
+  ): Promise<AgentMessageReceipt> {
+    const activeTurnBehavior = this.preflightAgentMessage(options);
     const messageId =
       typeof options.messageId === "string" && options.messageId.trim().length > 0
         ? options.messageId

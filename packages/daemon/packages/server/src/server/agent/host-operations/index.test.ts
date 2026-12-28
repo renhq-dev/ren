@@ -224,6 +224,17 @@ async function connectCompatDiscoveryHost(options: {
       });
       return;
     }
+    if (frame.type === "session" && frame.message.type === "fetch_agent_request") {
+      const { requestId, agentId } = frame.message;
+      const agent = options.agents?.find((entry) => entry.id === agentId) ?? null;
+      socket.onmessage?.({
+        data: JSON.stringify({
+          type: "session",
+          message: { type: "fetch_agent_response", payload: { requestId, agent, project: null, error: null } },
+        }),
+      });
+      return;
+    }
     if (frame.type === "session" && frame.message.type === "fetch_agents_request") {
       socket.requests.push(frame.message);
       socket.onmessage?.({
@@ -309,6 +320,7 @@ test("remote tools validate the entire file list and target before uploading or 
   const client = {
     findWorkspace: async (id: string) => (id === workspace.id ? workspace : null),
     fetchAgent: async (id: string) => (id === "agent" ? { agent: { id } } : null),
+    preflightAgentMessage: vi.fn(),
     uploadFile: vi.fn(),
     createAgent: vi.fn(),
     sendMessage: vi.fn(),
@@ -344,6 +356,31 @@ test("remote tools validate the entire file list and target before uploading or 
   expect(client.createAgent).not.toHaveBeenCalled();
   expect(client.sendMessage).not.toHaveBeenCalled();
   expect(client.setAgentMode).not.toHaveBeenCalled();
+});
+
+test("remote tools reject unsupported host options before uploading files", async () => {
+  const spec = join(await createTempDir("mcp-files-"), "spec.md");
+  await writeFile(spec, "spec");
+  const { client } = await connectCompatDiscoveryHost({
+    features: { agentMessageProvenance: true, agentMessageBatching: true },
+    agents: [makeCompatAgentRecord()],
+  });
+  const upload = vi.spyOn(client, "uploadFile").mockRejectedValue(new Error("Unexpected upload"));
+  const owner = resolverFor(client, null);
+  const sender = resolverFor(client, visibleCodexCaller);
+  await expect(
+    owner.use("peer", (host) =>
+      host.createAgent({ ...createArgs, files: [spec], background: true }, {}),
+    ),
+  ).rejects.toThrow("Update the host to use background agents");
+  const message = { agentId: "ag_compat_1", prompt: "Read", files: [spec] };
+  await expect(
+    owner.use("peer", (host) => host.sendPrompt({ ...message, activeTurnBehavior: "queue" }, {})),
+  ).rejects.toThrow("Update the ren host to queue");
+  await expect(
+    sender.use("peer", (host) => host.sendPrompt({ ...message, activeTurnBehavior: "steer" }, {})),
+  ).rejects.toThrow("Update the ren host to steer");
+  expect(upload).not.toHaveBeenCalled();
 });
 
 test("a visible caller still creates agents on a host without background agents", async () => {
