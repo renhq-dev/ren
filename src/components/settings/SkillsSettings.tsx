@@ -87,6 +87,7 @@ function createSkillSwitches(store: HostSkillsStore, view: () => HTMLElement | u
       document.activeElement === pressed ||
       (!pressed?.isConnected && document.activeElement === document.body);
     if (name !== undefined) {
+      if (!control(name)) return;
       confirm.disarm();
       setAsking({ name, on, rest });
       confirm.arm(name);

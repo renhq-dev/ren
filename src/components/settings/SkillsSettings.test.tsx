@@ -172,20 +172,37 @@ describe("SkillsSettings", () => {
     expect(isOn(s.toggle("ren-panel"))).toBe(true);
   });
 
-  it("ignores confirmation requests from a replaced client or closed tab", async () => {
+  it("ignores confirmation requests after a client change or disconnect", async () => {
     const s = await open({ on: ["ren"], edited: ["ren"] });
     s.toggle("ren").click();
     s.reconnect();
     await settle();
     expect(s.button("Confirm delete")).toBeUndefined();
     s.toggle("ren").click();
-    s.close();
-    view = null;
+    s.setConnected(false);
     await settle();
-    const escape = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
-    document.dispatchEvent(escape);
-    expect(escape.defaultPrevented).toBe(false);
+    s.setConnected(true);
+    expect(s.button("Confirm delete")).toBeUndefined();
   });
+
+  it.each(["detail", "closed tab"])(
+    "leaves Escape alone when a late confirmation arrives in %s",
+    async (destination) => {
+      const s = await open({ on: ["ren"], edited: ["ren"] });
+      s.toggle("ren").click();
+      if (destination === "detail") {
+        s.click('[data-skill="ren-panel"]');
+      } else {
+        s.close();
+        view = null;
+      }
+      await settle();
+      expect(s.container.querySelector("[data-skill]")).toBeNull();
+      const escape = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+      document.dispatchEvent(escape);
+      expect(escape.defaultPrevented).toBe(false);
+    },
+  );
 
   it("keeps the reconnected skill body when a previous read finishes late", async () => {
     const s = await open({ on: ["ren"] });
