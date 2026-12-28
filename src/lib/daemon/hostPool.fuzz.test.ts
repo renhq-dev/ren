@@ -1,4 +1,4 @@
-import { createRoot } from "solid-js";
+import { createMemo, createRoot } from "solid-js";
 import type { HostDirectory, HostSummary, RenAgent, RenProject, RenWorkspace } from "@ren/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runSeeded } from "../../test/prng";
@@ -187,6 +187,81 @@ afterEach(() => {
 });
 
 describe("createHostPool state-machine fuzz", () => {
+  it("discovers self without routing to it and resets tracked epochs on removal", async () => {
+    for (const seed of SEEDS) {
+      await runSeeded("hostPoolDiscovery", seed, async (rng) => {
+        const { origin, hostsSub } = makeOrigin(1);
+        vi.spyOn(origin.daemon, "getLastServerInfoMessage").mockReturnValue(null);
+        const self = { serverId: "srv_primary", label: "Primary" };
+        const id = rng.pick(PEER_IDS);
+        const opened: HostId[] = [];
+        const { pool, epoch, dispose } = createRoot((dispose) => {
+          const pool = createHostPool({
+            openChannel: async (_, hostId) => {
+              opened.push(hostId);
+              return makeFakePeer(hostId, 1).routed;
+            },
+          });
+          const epoch = createMemo(() => pool.peerEpochFor(id));
+          return { pool, epoch, dispose };
+        });
+        try {
+          pool.attach(origin);
+          expect(pool.primaryHost()).toBeNull();
+          expect(pool.hostInfoFor(null)).toMatchObject({ isPrimary: true, hostId: null });
+          const terminals = rng.bool();
+          pool.setHasRemoteTerminals(terminals);
+          expect(pool.multiHostActive()).toBe(terminals);
+          for (let round = 1; round <= 3; round++) {
+            const hosts = [makeHost(self.serverId, true, "online"), makeHost(id, true, "online")];
+            if (rng.bool()) hosts.reverse();
+            hostsSub.emitSnapshot({ self, hosts });
+            await drain();
+            expect(pool.primaryHost()).toEqual(self);
+            expect(pool.hostInfoFor(self.serverId)).toEqual(pool.hostInfoFor(null));
+            expect(pool.hostInfoFor(null)).toMatchObject({
+              isPrimary: true,
+              hostId: self.serverId,
+              label: self.label,
+              status: "online",
+            });
+            expect(pool.hostInfoFor(id)).toMatchObject({
+              isPrimary: false,
+              hostId: id,
+              status: "online",
+            });
+            expect(opened).toEqual(Array(round).fill(id));
+            expect(pool.peerEpochFor(self.serverId)).toBe(0);
+            expect(epoch()).toBe(1);
+            expect(pool.multiHostActive()).toBe(true);
+            const channel = pool.getChannel(id);
+            expect(channel?.connected()).toBe(true);
+            const enabled = rng.bool();
+            const next = enabled ? "offline" : "disabled";
+            hostsSub.emitSnapshot({ self, hosts: [makeHost(id, enabled, next)] });
+            expect(channel?.connected()).toBe(false);
+            expect(epoch()).toBeGreaterThan(1);
+            expect(pool.hostInfoFor(id)).toMatchObject({
+              isPrimary: false,
+              hostId: id,
+              enabled,
+              status: next,
+            });
+            for (const active of [true, false]) {
+              pool.setHasRemoteTerminals(active);
+              expect(pool.multiHostActive()).toBe(enabled || active);
+            }
+            hostsSub.emitSnapshot({ self, hosts: [] });
+            expect(epoch()).toBe(0);
+            expect(pool.multiHostActive()).toBe(false);
+          }
+        } finally {
+          dispose();
+        }
+      });
+    }
+  });
+
   it("enforces partial hydration gate, grace-window expiry, disabled eviction, and reconnect epoch isolation", async () => {
     vi.useFakeTimers();
     let totalSteps = 0;
