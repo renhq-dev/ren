@@ -226,6 +226,7 @@ export function createShellLayout(options: ShellLayoutOptions) {
     isMobile,
     mobileLeftSidebarOpen: drawer.mobileLeftSidebarOpen,
     mobileLeftSidebarMotion: drawer.mobileLeftSidebarMotion,
+    mobileLeftSidebarSettled: drawer.mobileLeftSidebarSettled,
     setMobileLeftSidebarOpen: drawer.setMobileLeftSidebarOpen,
     draggingPane: panes.draggingPane,
     barPopover: popovers.barPopover,

@@ -502,6 +502,7 @@ describe("createShellLayout", () => {
 
     activeElement = mainChild;
     layout.setMobileLeftSidebarOpen(true);
+    expect(layout.mobileLeftSidebarSettled()).toBe(true);
     expect([
       mainEl.getAttribute("aria-hidden"),
       mainEl.inert,
@@ -525,6 +526,7 @@ describe("createShellLayout", () => {
     expect(focusComposer).not.toHaveBeenCalled();
 
     layout.setMobileLeftSidebarOpen(false);
+    expect(layout.mobileLeftSidebarSettled()).toBe(false);
     expect([
       focusComposer.mock.calls.length,
       mainEl.getAttribute("aria-hidden"),
@@ -533,6 +535,7 @@ describe("createShellLayout", () => {
       asideEl.inert,
     ]).toEqual([1, null, [], "true", false]);
     vi.advanceTimersByTime(900);
+    expect(layout.mobileLeftSidebarSettled()).toBe(true);
     expect([asideEl.inert, mainEl.inert, mainEl.inertWrites]).toEqual([true, false, []]);
 
     layout.setMobileLeftSidebarOpen(true);

@@ -98,6 +98,7 @@ export function createTimelineBlockStart(options: {
   threadId: Accessor<string | null>;
   searchOpen: Accessor<boolean>;
   loadingOlder: Accessor<boolean>;
+  deferBackgroundPrepend?: Accessor<boolean>;
   scrollEl: () => HTMLElement;
   view: Pick<TimelineSessionView, "isStuck" | "stick" | "holdOffset">;
 }) {
@@ -125,7 +126,7 @@ export function createTimelineBlockStart(options: {
     if (!id || id !== options.threadId()) return;
     const flush = options.searchOpen() || options.loadingOlder();
     const scroll = options.scrollEl();
-    let frame = 0;
+    const [filled, setFilled] = createSignal(false);
     let canceled = false;
     const prepend = (index: number) => {
       const update = () => windowStart().setKey(keyAt(index));
@@ -136,10 +137,13 @@ export function createTimelineBlockStart(options: {
         view.holdOffset(update);
       }
     };
-    const advance = () => {
-      prepend(start() - BLOCKS_PER_FRAME);
-      if (!canceled) frame = requestAnimationFrame(advance);
-    };
+    createEffect(() => {
+      if (!filled() || options.deferBackgroundPrepend?.()) return;
+      const index = start();
+      if (index === 0) return;
+      const frame = requestAnimationFrame(() => prepend(index - BLOCKS_PER_FRAME));
+      onCleanup(() => cancelAnimationFrame(frame));
+    });
     const onScroll = () => {
       if (!view.isStuck()) prepend(0);
     };
@@ -153,11 +157,10 @@ export function createTimelineBlockStart(options: {
       while (start() > 0 && scroll.scrollHeight < scroll.clientHeight * 1.5) {
         prepend(start() - INITIAL_BLOCKS);
       }
-      if (start() > 0) frame = requestAnimationFrame(advance);
+      setFilled(true);
     });
     onCleanup(() => {
       canceled = true;
-      cancelAnimationFrame(frame);
       scroll.removeEventListener("scroll", onScroll);
     });
   });

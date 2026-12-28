@@ -131,6 +131,7 @@ interface TimelineProps {
   onBeforeCachedWrite?: () => void;
   onAtBottomChange?: (atBottom: boolean) => void;
   searchOpen: boolean;
+  deferBackgroundPrepend?: Accessor<boolean>;
   searchMotion?: "none" | undefined;
   onCloseSearch: () => void;
   handleRef?: ((handle: TimelineHandle | null) => void) | undefined;
@@ -256,6 +257,7 @@ export function Timeline(props: TimelineProps) {
     threadId: () => props.threadId,
     searchOpen: () => props.searchOpen,
     loadingOlder: session.loadingOlder,
+    deferBackgroundPrepend: () => props.deferBackgroundPrepend?.() ?? false,
     scrollEl: () => scrollEl,
     view: viewport.sessionView,
   });

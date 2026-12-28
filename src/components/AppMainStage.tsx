@@ -83,6 +83,9 @@ export function AppMainStage(props: AppMainStageProps) {
   let exitCanvas: (() => void) | null = null;
   let composer: ComposerHandle | null = null;
   const [timeline, setTimeline] = createSignal<TimelineHandle | null>(null);
+  const deferBackgroundPrepend = createMemo(
+    () => app.layout.isMobile() && !app.layout.mobileLeftSidebarSettled(),
+  );
   const forwardTimelineWheel = () => timeline()?.forwardWheel ?? null;
   const latestReply = createMemo<LatestReply | null>(() => timeline()?.latestReply() ?? null);
   const hasTimelineNotice = createMemo(() => timeline()?.floatingNoticeOpen() ?? false);
@@ -477,6 +480,7 @@ export function AppMainStage(props: AppMainStageProps) {
                       if (id) app.newThread.dismissFailed(id);
                     }}
                     searchOpen={searchOpen()}
+                    deferBackgroundPrepend={deferBackgroundPrepend}
                     searchMotion={searchMotion()}
                     onCloseSearch={() => setSearchOpen(false)}
                     handleRef={setTimeline}

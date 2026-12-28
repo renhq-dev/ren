@@ -450,6 +450,7 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
   return {
     mobileLeftSidebarOpen,
     mobileLeftSidebarMotion,
+    mobileLeftSidebarSettled,
     setMobileLeftSidebarOpen,
     open,
     toggle,
