@@ -141,7 +141,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .label {
+  .label[data-swap] {
     animation: global(ren-fade-in) var(--dur-press) var(--ease-out);
   }
 }

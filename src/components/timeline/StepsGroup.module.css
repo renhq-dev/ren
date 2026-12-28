@@ -511,7 +511,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .groupHeaderBody,
+  .groupHeaderBody[data-swap],
   .swapText[data-swap] {
     animation: global(ren-fade-in) var(--dur-press) var(--ease-out);
   }

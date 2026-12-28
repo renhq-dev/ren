@@ -132,6 +132,7 @@ export function StatusRow(props: StatusRowProps) {
           <>
             <SwapLabel
               text={props.label}
+              resetKey={props.resetKey}
               class={styles.labelTrack}
               textClass={styles.label}
               overflowTooltip={!copy && !props.tooltip && !props.expanded}

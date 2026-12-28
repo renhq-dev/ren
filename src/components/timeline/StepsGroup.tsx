@@ -79,6 +79,7 @@ import { DisclosureChevron } from "../ui/DisclosureChevron";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { Shimmer } from "../ui/Shimmer";
 import { createElapsedClock } from "./ElapsedTimer";
+import { createStatusSwap } from "../../lib/timeline/statusRow";
 import { SwapLabel } from "./SwapLabel";
 import { StandaloneImage } from "./TimelineMedia";
 import { ToolDetail } from "./ToolDetail";
@@ -280,6 +281,7 @@ function StepsGroupHeaderRow(props: {
   const header = createMemo(() => stepsGroupSummary(props.items), undefined, {
     equals: sameStepsGroupHeader,
   });
+  const summary = createStatusSwap(header);
   return (
     <div class={styles.groupHeaderRow}>
       <BaseButton
@@ -290,9 +292,9 @@ function StepsGroupHeaderRow(props: {
         onClick={props.onToggle}
       >
         <span class={styles.groupHeaderTrack}>
-          <Show when={header()} keyed>
-            {(value) => (
-              <span class={styles.groupHeaderBody}>
+          <Show when={summary()} keyed>
+            {({ value, animate }) => (
+              <span class={styles.groupHeaderBody} data-swap={animate ? "" : undefined}>
                 <StepsGroupHeaderContent header={value} open={props.open} paused={props.paused} />
               </span>
             )}
