@@ -9,7 +9,13 @@ import {
   type HarnessCatalogEntry,
   type HarnessSelection,
 } from "../harnesses/models";
-import { mergeOptionValues, parseHarnessOptions, type OptionValues } from "../harnesses/options";
+import {
+  mergeOptionValues,
+  parseHarnessOptions,
+  verifiedOptions,
+  type OptionValues,
+} from "../harnesses/options";
+import type { SkillSource } from "../daemon/client";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { matchProfile, type Profile } from "../harnesses/profiles";
 import type { HarnessDraftPref } from "../sidebar/sidebar";
@@ -64,6 +70,26 @@ export function createComposerSettings(input: {
     if (!id) return null;
     return pendingHarnessSwitches()[id] ?? null;
   });
+  const skillSource = (): SkillSource | null => {
+    if (input.creating()) return null;
+    const thread = input.thread();
+    const draft = input.draft();
+    const chosen = draft ?? pendingHarnessSwitch();
+    if (!draft && thread && (!chosen || chosen.provider === thread.provider)) {
+      return { threadId: thread.id, harnessId: thread.provider };
+    }
+    if (!chosen?.provider || !chosen.modelId) return null;
+    const providerOptions = verifiedOptions(chosen);
+    return {
+      harnessId: chosen.provider,
+      model: chosen.modelId,
+      ...(chosen.permissionId && { modeId: chosen.permissionId }),
+      ...(chosen.thinkingOptionId && { thinkingOptionId: chosen.thinkingOptionId }),
+      ...(providerOptions && { providerOptions }),
+      cwd: (draft ?? thread)?.cwd || ".",
+    };
+  };
+
   const effectiveHarness = createMemo(
     () => (input.draft() ?? pendingHarnessSwitch() ?? input.thread())?.provider ?? null,
   );
@@ -389,6 +415,7 @@ export function createComposerSettings(input: {
 
   return {
     pendingHarnessSwitch,
+    skillSource,
     effectiveHarness,
     effectiveEntry,
     permissions,

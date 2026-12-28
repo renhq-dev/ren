@@ -21,9 +21,31 @@ import { createMenuSelectionBlink } from "../interaction/menuBlink";
 import { MENU_ITEM_FIRST } from "../interaction/menuKeys";
 import { attachScrollFade, SCROLL_FADE_SM } from "../motion/scrollFade";
 import { prefersReducedMotion } from "../platform/media";
+import {
+  catalogDisabledBaseHarnesses,
+  type RegisteredAlternateAccount,
+} from "../harnesses/accountRegistry";
+import { resolveTargetDisplay, type HarnessCatalogEntry } from "../harnesses/models";
+import { canRoundTripEdit } from "./queue";
 import { createQueueDeckMotion } from "./queueDeckMotion";
 import { diffQueueItems, resolveQueueDeck, type QueueItemExit } from "./queueRows";
 import type { ThreadQueue } from "./threadQueue";
+
+export function queueSwitchTarget(
+  sw: RenAgentQueueItem["providerSwitch"],
+  catalog: readonly HarnessCatalogEntry[] | undefined,
+  accounts: readonly RegisteredAlternateAccount[] | undefined,
+) {
+  if (!sw) return null;
+  return resolveTargetDisplay({
+    harnessId: sw.provider,
+    modelId: sw.model,
+    catalog: catalog ?? [],
+    alternateAccounts: accounts,
+    disabledBaseHarnesses:
+      accounts && catalog ? catalogDisabledBaseHarnesses(catalog, accounts) : undefined,
+  });
+}
 
 interface QueueRowMenuAnchor {
   element: HTMLElement;
@@ -101,6 +123,11 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
 
   const isOffline = () => options.connState() !== "connected";
   const scope = createMemo(() => `${options.clientEpoch()}:${options.threadId() ?? ""}`);
+  const busy = (item: RenAgentQueueItem) =>
+    isOffline() ||
+    item.state === "dispatching" ||
+    options.queue().actionFor(item.id) !== null ||
+    options.queue().isPending(item.id);
   const leadId = createMemo(() => options.queue().items()[0]?.id ?? null);
   const deck = createMemo(() => resolveQueueDeck(options.queue().items(), expanded()));
   const mounted = createMemo(() => options.queue().items().length > 0 || hasGhosts());
@@ -109,7 +136,9 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
 
   const handOffQueueFocus = (targetId: string | null, actionKind: string | null) => {
     const scopeEl = zoneEl;
+    const origin = prevScope;
     queueMicrotask(() => {
+      if (prevScope !== origin) return;
       const active = document.activeElement;
       const stillValid =
         active instanceof HTMLElement &&
@@ -191,6 +220,8 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
         prevExpanded = false;
         clearPendingFocusAction();
         deferredMenuHandoff = null;
+        rowMenuBlink.clear();
+        setRowMenu(null);
         queue.intents.clear();
         deckMotion.reset();
         setHasGhosts(false);
@@ -337,6 +368,7 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
   });
 
   onCleanup(() => {
+    prevScope = Symbol();
     clearPendingFocusAction();
     deferredMenuHandoff = null;
     deckMotion.reset();
@@ -344,7 +376,7 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
   });
 
   const removal = createArmConfirm({
-    targetKey: options.threadId,
+    targetKey: scope,
     onConfirm: (messageId) => {
       const actionKind = rowMenuEl?.contains(document.activeElement) ? "menu" : "remove";
       armFocusAction(messageId, actionKind);
@@ -401,7 +433,7 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
       .queue()
       .items()
       .find((entry) => entry.id === id);
-    if (found) return found;
+    if (found && canRoundTripEdit(found) && !busy(found)) return found;
     return rowMenuBlink.isBlinking() && prev?.id === id ? prev : null;
   }, null);
   const rowMenuFocus = createMemo(() => (rowMenu()?.byKeyboard ? MENU_ITEM_FIRST : undefined));
@@ -412,6 +444,15 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
 
   createEffect(() => {
     if (rowMenu() && !rowMenuItem()) setRowMenu(null);
+    const armed = removal.armedKey();
+    if (
+      armed &&
+      !options
+        .queue()
+        .items()
+        .some((item) => item.id === armed && !busy(item))
+    )
+      removal.disarm();
   });
 
   const sendNow = (item: RenAgentQueueItem, byKeyboard: boolean) => {
@@ -478,7 +519,7 @@ export function createQueueBarController(options: QueueBarControllerOptions) {
     markBrokenImage,
     locked,
     lockedHeight,
-    isOffline,
+    busy,
     leadId,
     deck,
     mounted,

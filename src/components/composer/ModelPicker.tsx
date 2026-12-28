@@ -88,7 +88,10 @@ export function ModelPicker(props: ModelPickerProps) {
   const activeHarnessId = () => props.harness;
   const activeModelId = () => props.value;
 
-  const liveHasProfiles = () => props.profiles.length > 0;
+  const liveHasProfiles = createMemo(() => props.profiles.length > 0);
+  const onOpenChange = createMemo(() => props.onOpenChange);
+  const onSelectModel = createMemo(() => props.onSelectModel);
+  const onSelectProfile = createMemo(() => props.onSelectProfile);
 
   const tabEntries = createMemo<readonly HarnessCatalogEntry[]>(() => {
     const { entry, harnesses: entries } = props;
@@ -142,14 +145,9 @@ export function ModelPicker(props: ModelPickerProps) {
     return Boolean(groups.length === 1 && parent && groups[0]?.parentHarnessId !== parent);
   });
 
-  const hasAnyModels = createMemo(
-    () =>
-      tabEntries().some((entry) => entry.models.length > 0) || Boolean(props.entry?.models.length),
-  );
-
-  const canOpen = () =>
-    liveHasProfiles() || hasAnyModels() || tabEntries().length > 0 || props.pending;
-  const isOpen = () => props.open && canOpen();
+  const canOpen = createMemo(() => liveHasProfiles() || tabEntries().length > 0 || props.pending);
+  const disabled = createMemo(() => props.disabled || !canOpen());
+  const isOpen = createMemo(() => props.open && canOpen());
   const hasProfiles = createOpenSnapshot(liveHasProfiles, isOpen);
   const activeView = () => (hasProfiles() ? pickerView() : "models");
   const openShowHarnessTabs = createOpenSnapshot(showHarnessTabs, isOpen);
@@ -163,7 +161,7 @@ export function ModelPicker(props: ModelPickerProps) {
   });
 
   createEffect(() => {
-    if (props.open && !canOpen()) props.onOpenChange(false);
+    if (props.open && !canOpen()) onOpenChange()(false);
   });
 
   const profileAccountTag = (harnessId: string) =>
@@ -307,11 +305,11 @@ export function ModelPicker(props: ModelPickerProps) {
     <Picker
       name="model"
       class={`${styles.trigger} ${styles.triggerModel} ${props.pending ? styles.triggerPending : ""}`}
-      disabled={props.disabled || !canOpen()}
+      disabled={disabled()}
       open={isOpen()}
       onOpenChange={(open) => {
         if (open) setPickerView(liveHasProfiles() ? "profiles" : "models");
-        props.onOpenChange(open);
+        onOpenChange()(open);
       }}
       triggerRef={(el) => {
         el.addEventListener("pointerover", syncTriggerVisibility);
@@ -428,8 +426,8 @@ export function ModelPicker(props: ModelPickerProps) {
               open={isOpen()}
               listClass={local.fill}
               onSelectModel={(nextHarnessId, modelId) => {
-                props.onOpenChange(false);
-                props.onSelectModel(nextHarnessId, modelId);
+                onOpenChange()(false);
+                onSelectModel()(nextHarnessId, modelId);
               }}
             />
           }
@@ -465,8 +463,8 @@ export function ModelPicker(props: ModelPickerProps) {
                     disabled={removed()}
                     onPick={() => {
                       if (removed()) return;
-                      props.onOpenChange(false);
-                      props.onSelectProfile(p());
+                      onOpenChange()(false);
+                      onSelectProfile()(p());
                     }}
                   >
                     <div class={rows.rowLeft}>

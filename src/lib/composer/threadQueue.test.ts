@@ -44,13 +44,14 @@ function setup() {
   } as unknown as RenDaemonClient;
   return createRoot((d) => {
     dispose = d;
+    const [clientEpoch, setEpoch] = createSignal(1);
     const [agentId, setAgentId] = createSignal<string | null>("a");
     const [connState, setConnState] = createSignal<DaemonConnState>("connected");
     const [upcoming, setUpcoming] = createSignal<ThreadQueueSource | null>(null);
     const optimistic = createOptimisticStore();
     const queue = createThreadQueue({
       client: () => client,
-      clientEpoch: () => 1,
+      clientEpoch,
       connState,
       threadId: agentId,
       upcoming,
@@ -67,6 +68,7 @@ function setup() {
       ids: () => queue.items().map((it) => it.id),
       listeners,
       subscribes,
+      setEpoch,
       setAgentId,
       setConnState,
       load: (threadId: string) => setUpcoming({ threadId, client, clientEpoch: 1 }),
@@ -223,6 +225,54 @@ describe("createThreadQueue", () => {
     rpc.withdraw.mockResolvedValueOnce({ withdrawn: true, item: item("m2") });
     await queue.withdraw("m2");
     expect([ids(), calls.onEdit.mock.calls.length]).toEqual([["s1"], 1]);
+    optimistic.dispose();
+  });
+
+  it("rejects stale actions after dispatch, removal or a switch and ignores unconfirmed rows", async () => {
+    const { queue, optimistic, rpc, push, load, land } = setup();
+    const row = item("m1");
+    const act = async () => {
+      await queue.editItem(row);
+      await queue.withdraw(row.id);
+      await queue.sendNow(row);
+    };
+    push("a", { ...row, state: "dispatching" });
+    await act();
+    push("a");
+    await act();
+    optimistic.startQueue({ id: row.id, threadId: "a", text: row.text });
+    await act();
+    push("a", row);
+    load("b");
+    await act();
+    land("b");
+    await act();
+    expect(rpc.withdraw).not.toHaveBeenCalled();
+    expect(rpc.promote).not.toHaveBeenCalled();
+    optimistic.dispose();
+  });
+
+  it("keeps a withdrawal locked across navigation and reconnect until its receipt arrives", async () => {
+    const { queue, optimistic, rpc, calls, push, setAgentId, setEpoch } = setup();
+    const row = item("m1");
+    push("a", row);
+    const result = Promise.withResolvers<unknown>();
+    rpc.withdraw.mockReturnValueOnce(result.promise);
+    const editing = queue.editItem(row);
+    setAgentId("b");
+    expect(queue.actionFor(row.id)).toBeNull();
+    setAgentId("a");
+    setEpoch(2);
+    push("a", row);
+    await queue.withdraw(row.id);
+    await queue.sendNow(row);
+    expect(queue.actionFor(row.id)).toBe("edit");
+    expect(rpc.withdraw).toHaveBeenCalledOnce();
+    expect(rpc.promote).not.toHaveBeenCalled();
+    result.resolve({ withdrawn: true, item: row });
+    await editing;
+    expect(calls.onEdit.mock.calls).toEqual([["a", row]]);
+    expect(queue.actionFor(row.id)).toBeNull();
     optimistic.dispose();
   });
 

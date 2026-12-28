@@ -480,6 +480,37 @@ describe("Composer", () => {
     expect(handles).toEqual([handle, null]);
   });
 
+  it("does not refocus a different thread on the frame after restoring a queue edit", () => {
+    const frames = stubFrames();
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const [id, setId] = createSignal("edit-a");
+    let handle!: ComposerHandle;
+    const el = mountComposer({
+      get thread() {
+        return {
+          id: id(),
+          provider: "claude",
+          status: "idle",
+          pendingPermissions: [],
+          labels: {},
+        } as unknown as RenAgent;
+      },
+      handleRef: (value) => {
+        if (value) handle = value;
+      },
+    });
+    handle.restoreMessage("edit-a", { text: "edit me" });
+    setId("edit-b");
+    frames.flush();
+    const input = el.querySelector("textarea")!;
+    expect(input.value).toBe("");
+    expect(document.activeElement).not.toBe(input);
+    setId("edit-a");
+    expect(input.value).toBe("edit me");
+  });
+
   it("keeps the context popover and the pickers mutually exclusive, and leaves drafts without a ring", () => {
     const thread = {
       id: "t1",

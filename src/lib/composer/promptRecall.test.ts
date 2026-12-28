@@ -219,6 +219,35 @@ describe("prompt history", () => {
     expect(await reset?.pending).toBe(false);
   });
 
+  it("resumes the latest empty-history request after a client change even if the old page is pending", async () => {
+    const source = local();
+    source.items = [];
+    const read = createPromptHistory(() => source);
+    const recall = createPromptRecall();
+    const input = { text: "", selectionStart: 0, selectionEnd: 0 };
+    const old = Promise.withResolvers<unknown>();
+    source.client.fetchAgentPrompts.mockReturnValue(old.promise);
+    const first = read("srv:one", 0)!.pending!;
+    const resume = vi.fn();
+    recall.waitForPage(first, input, resume);
+    const page = {
+      epoch: "ep",
+      prompts: [{ seqStart: 8, text: "fresh" }],
+      hasOlder: false,
+      nextBeforeSeq: null,
+    };
+    source.client = { fetchAgentPrompts: vi.fn().mockResolvedValue(page) };
+    const second = read("srv:one", 0)!.pending!;
+    expect(second).not.toBe(first);
+    recall.waitForPage(second, { ...input }, resume);
+    await second;
+    expect(resume).toHaveBeenCalledOnce();
+    old.resolve({ ...page, prompts: [{ seqStart: 8, text: "stale" }] });
+    expect(await first).toBe(false);
+    expect(read("srv:one", 0)?.prompts).toEqual(["fresh"]);
+    expect(resume).toHaveBeenCalledOnce();
+  });
+
   it("uses local prompts offline and stops retrying an unsupported peer until reconnect", async () => {
     const source = local();
     let online = false;

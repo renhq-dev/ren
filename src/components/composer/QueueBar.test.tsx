@@ -843,6 +843,66 @@ describe("QueueBar held-Enter, remove failure focus, and narrow row menu arm ann
     window.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
   });
 
+  it("closes a stale row menu and disarms removal on dispatch or reconnect", () => {
+    const [items, setItems] = createSignal([item("a")]);
+    const [epoch, setEpoch] = createSignal(1);
+    dispose = render(
+      () => (
+        <QueueBar
+          client={null}
+          clientEpoch={epoch()}
+          threadId="t1"
+          threads={[]}
+          connState="connected"
+          queue={queueOf(items)}
+        />
+      ),
+      document.body,
+    );
+    const trigger = document.querySelector<HTMLButtonElement>('[data-queue-action="menu"]')!;
+    const arm = () => {
+      trigger.click();
+      document.querySelector<HTMLButtonElement>('[role="menuitem"][data-arm]')!.click();
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    };
+    arm();
+    setEpoch(2);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    arm();
+    setItems([{ ...item("a"), state: "dispatching" }]);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    setItems([item("a")]);
+    expect(document.querySelector('[data-queue-action="remove"]')?.getAttribute("aria-label")).toBe(
+      "Remove from queue",
+    );
+  });
+
+  it("does not move focus into another thread after the last row exits", async () => {
+    const [thread, setThread] = createSignal("a");
+    const [items, setItems] = createSignal([item("q")]);
+    dispose = render(
+      () => (
+        <>
+          <QueueBar
+            client={null}
+            clientEpoch={1}
+            threadId={thread()}
+            threads={[]}
+            connState="connected"
+            queue={queueOf(items)}
+          />
+          <textarea data-composer-input="" />
+        </>
+      ),
+      document.body,
+    );
+    document.querySelector<HTMLButtonElement>('[data-queue-action="edit"]')!.focus();
+    setItems([]);
+    setThread("b");
+    await Promise.resolve();
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("keeps Send now and Edit slots mounted and disabled when the lead item enters dispatching", () => {
     const [items, setItems] = createSignal<RenAgentQueueItem[]>([item("q1"), item("q2")]);
     dispose = render(

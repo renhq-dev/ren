@@ -25,7 +25,6 @@ import { createFileDrop } from "../../lib/composer/fileDrop";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import { draftInstructionsChip } from "../../lib/settings/instructions";
 import { useInstructions } from "../../lib/settings/instructionsStore";
-import { verifiedOptions } from "../../lib/harnesses/options";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { DraftProjectDefault, DraftTargetIssue } from "../../lib/threads/newThreadStore";
 import type { OptimisticStore } from "../../lib/composer/optimistic";
@@ -136,24 +135,38 @@ export function Composer(props: ComposerProps) {
   let field: ComposerInputHandle | undefined;
   let returnFocusToInput = false;
 
-  const isDraftMode = createMemo(() => Boolean(props.newThread));
-  const draftSessionId = createMemo(() => props.newThread?.sessionId ?? 0);
-  const draftFocusKey = createMemo(() => props.newThread?.focusKey ?? 0);
-  const threadId = createMemo(() => (isDraftMode() ? null : (props.thread?.id ?? null)));
-  const sessionKey = createMemo(() => (isDraftMode() ? `draft:${draftSessionId()}` : threadId()));
-  const isCreating = createMemo(() => !props.newThread && props.creating);
+  const client = createMemo(() => props.client);
+  const newThread = createMemo(() => props.newThread);
+  const thread = createMemo(() => props.thread);
+  const engage = createMemo(() => props.onEngage);
+  const onEngage = (id: string) => engage()(id);
+  const onHarnessSwitched = createMemo(() => props.onHarnessSwitched);
+  const onHeightChange = createMemo(() => props.onHeightChange);
+  const isDraftMode = createMemo(() => Boolean(newThread()));
+  const draftFocusKey = createMemo(() => newThread()?.focusKey ?? 0);
+  const threadId = createMemo(() => (isDraftMode() ? null : (thread()?.id ?? null)));
+  const sessionKey = createMemo(() =>
+    isDraftMode() ? `draft:${newThread()?.sessionId}` : threadId(),
+  );
+  const isCreating = createMemo(() => !newThread() && props.creating);
   const isHostOffline = createMemo(() => Boolean(props.hostOffline));
   const inputLocked = createMemo(() => Boolean(props.noHarnesses) || isHostOffline());
   const held = createMemo(() => Boolean(props.held));
-  const isCreatePending = () => isCreating() && props.thread?.status !== "error";
-  const isOffline = () => props.connState !== "connected" || isHostOffline();
-  const isRunning = () => !props.newThread && !isCreating() && isTurnActive(props.thread?.status);
+  bindObserver(
+    () => (held() ? null : sessionKey()),
+    () => frames.cancel,
+  );
+  const isCreatePending = () => isCreating() && thread()?.status !== "error";
+  const isOffline = createMemo(() => props.connState !== "connected" || isHostOffline());
+  const isRunning = createMemo(
+    () => !isDraftMode() && !isCreating() && isTurnActive(thread()?.status),
+  );
 
   const drafts = createComposerDrafts({
     threadId,
-    draft: () => props.newThread,
+    draft: newThread,
     threads: () => props.threads,
-    client: () => props.client,
+    client,
     creating: isCreating,
   });
 
@@ -179,8 +192,8 @@ export function Composer(props: ComposerProps) {
     clearCarriedOptions: () =>
       settings.patchPendingHarnessSwitch({ providerOptions: null, carriesOptions: false }),
     clearPendingHarnessSwitch: (id, expected) => settings.clearPendingHarnessSwitch(id, expected),
-    onHarnessSwitched: (harnessId, pref) => props.onHarnessSwitched(harnessId, pref),
-    onEngage: (id) => props.onEngage(id),
+    onHarnessSwitched: (harnessId, pref) => onHarnessSwitched()(harnessId, pref),
+    onEngage,
     onAccepted: () => {
       field?.reset();
       haptic("commit");
@@ -191,15 +204,15 @@ export function Composer(props: ComposerProps) {
     },
   });
   const sendText = (targetId: string, text: string) => {
-    const client = props.client;
-    if (!client || isOffline()) return Promise.reject(new Error(t("composer.error.notConnected")));
-    return delivery.sendText(client, targetId, text);
+    const daemon = client();
+    if (!daemon || isOffline()) return Promise.reject(new Error(t("composer.error.notConnected")));
+    return delivery.sendText(daemon, targetId, text);
   };
   const sendState = () => delivery.sendState(threadId());
   const isSending = () => sendState() !== "idle";
 
   const queue = createThreadQueue({
-    client: () => props.client,
+    client,
     clientEpoch: () => props.clientEpoch,
     connState: () => props.connState,
     threadId: () => (isCreating() ? null : threadId()),
@@ -208,18 +221,18 @@ export function Composer(props: ComposerProps) {
     running: isRunning,
     onEdit: (id, item) => restoreMessage(id, item),
     onError: drafts.setError,
-    onEngage: (id) => props.onEngage(id),
+    onEngage,
   });
 
   const settings = createComposerSettings({
-    thread: () => props.thread,
+    thread,
     threadId,
-    draft: () => props.newThread,
+    draft: newThread,
     creating: isCreating,
     catalog: () => props.harnessCatalog,
     profiles: () => props.profiles,
     harnessPrefs: () => props.harnessPrefs,
-    client: () => props.client,
+    client,
     clientEpoch: () => props.clientEpoch,
     remote: () => Boolean(props.hostId),
     connState: () => props.connState,
@@ -232,7 +245,7 @@ export function Composer(props: ComposerProps) {
 
   const instructions = useInstructions();
   const draftInstructions = createMemo(() => {
-    const draft = props.newThread;
+    const draft = newThread();
     if (!draft || props.hostId || !instructions) return null;
     const chip = draftInstructionsChip(
       instructions.file(),
@@ -251,55 +264,39 @@ export function Composer(props: ComposerProps) {
   const skills = createSkills({
     hostId: () => props.hostId ?? null,
     clientEpoch: () => props.clientEpoch,
-    client: () => props.client,
+    client,
     connState: () => props.connState,
     session: sessionKey,
     cache: untrack(() => props.skillCache),
-    source: () => {
-      if (isCreating()) return null;
-      const thread = props.thread;
-      const chosen = props.newThread ?? settings.pendingHarnessSwitch();
-      if (!props.newThread && thread && (!chosen || chosen.provider === thread.provider)) {
-        return { threadId: thread.id, harnessId: thread.provider };
-      }
-      if (!chosen?.provider || !chosen.modelId) return null;
-      const providerOptions = verifiedOptions(chosen);
-      return {
-        harnessId: chosen.provider,
-        model: chosen.modelId,
-        ...(chosen.permissionId && { modeId: chosen.permissionId }),
-        ...(chosen.thinkingOptionId && { thinkingOptionId: chosen.thinkingOptionId }),
-        ...(providerOptions && { providerOptions }),
-        cwd: (props.newThread ?? thread)?.cwd || ".",
-      };
-    },
+    source: settings.skillSource,
   });
 
-  const prompts = (): readonly PromptRequest[] =>
-    props.newThread || isCreating() ? [] : (props.thread?.pendingPermissions ?? []);
-  const answersPrompt = () => prompts().length > 0;
-  const promptPending = createMemo(answersPrompt);
-  const canQueue = createMemo(() => isRunning() && !answersPrompt());
+  const prompts = createMemo<readonly PromptRequest[]>(() =>
+    isDraftMode() || isCreating() ? [] : (thread()?.pendingPermissions ?? []),
+  );
+  const promptPending = createMemo(() => prompts().length > 0);
+  const canQueue = createMemo(() => isRunning() && !promptPending());
   const hasAttachments = createMemo(
     () =>
       drafts.images().length > 0 ||
-      drafts.imageAttachments().length > 0 ||
-      drafts.fileAttachments().length > 0 ||
+      drafts.attachments().length > 0 ||
       drafts.uploads().length > 0 ||
-      Boolean(props.newThread?.systemPrompt),
+      Boolean(newThread()?.systemPrompt),
   );
+  const promptDisabled = createMemo(() => isOffline() || !client() || isSending());
   const predictionReply = createMemo<LatestReply | null>(() => {
+    const current = thread();
     if (
       !arePromptPredictionsEnabled() ||
       isDraftMode() ||
       inputLocked() ||
       isRunning() ||
       isSending() ||
-      answersPrompt() ||
+      promptPending() ||
       hasAttachments() ||
-      !props.thread ||
-      Boolean(props.thread.archivedAt) ||
-      (props.thread.status !== "idle" && props.thread.status !== "closed")
+      !current ||
+      Boolean(current.archivedAt) ||
+      (current.status !== "idle" && current.status !== "closed")
     ) {
       return null;
     }
@@ -380,7 +377,7 @@ export function Composer(props: ComposerProps) {
     centerLift: () => props.centerLift,
     sessionKey,
     measureHeight: measureDockHeight,
-    onHeightChange: (height) => props.onHeightChange(height),
+    onHeightChange: (height) => onHeightChange()(height),
     onSettle: () => field?.settle(),
   });
 
@@ -403,18 +400,27 @@ export function Composer(props: ComposerProps) {
     drafts.error() ||
     dictation.notice() ||
     (drafts.failedSend() ? t("composer.error.previousSendFailed") : settings.optionsError());
-  const draftIssue = createMemo(() => (bannerMessage() ? null : (props.newThread?.issue ?? null)));
+  const restoreAction = createMemo(() =>
+    drafts.failedSend() && (drafts.error() || !dictation.notice())
+      ? t("composer.actions.restore")
+      : undefined,
+  );
+  const predictionKey = createMemo(() => {
+    const reply = props.latestReply;
+    return reply && reply.threadId === threadId() ? reply.turnKey : null;
+  });
+  const draftIssue = createMemo(() => (bannerMessage() ? null : (newThread()?.issue ?? null)));
   const resolveIssue = (e?: MouseEvent) => {
     const issue = draftIssue();
     if (issue?.field === "harness") setOpenMenu("model");
-    else if (issue) props.newThread?.onChooseLocation(Boolean(e && isKeyboardActivation(e)));
+    else if (issue) newThread()?.onChooseLocation(Boolean(e && isKeyboardActivation(e)));
   };
 
   const submit = async (mode: DeliveryMode, byKeyboard = false) => {
     if (held() || dictation.active() || inputLocked()) return;
-    const draft = props.newThread;
+    const draft = newThread();
     if (draft) {
-      if (isOffline() || !props.client || drafts.reading()) return;
+      if (isOffline() || !client() || drafts.reading()) return;
       if (draft.needsLocation && drafts.hasContent()) draft.onChooseLocation(byKeyboard);
       if (!draft.canSubmit) return;
       haptic("commit");
@@ -425,11 +431,11 @@ export function Composer(props: ComposerProps) {
       return;
     }
     if (isCreating()) return;
-    const client = props.client;
+    const daemon = client();
     const targetId = threadId();
-    if (!client || !targetId || isOffline()) return;
+    if (!daemon || !targetId || isOffline()) return;
     await delivery.deliver({
-      client,
+      client: daemon,
       threadId: targetId,
       mode,
       draft: drafts.snapshot(targetId),
@@ -442,14 +448,14 @@ export function Composer(props: ComposerProps) {
   };
 
   const respondToPrompt: PromptCardProps["onRespond"] = async (requestId, response) => {
-    const client = props.client;
+    const daemon = client();
     const targetId = threadId();
     if (held()) throw new Error(t("composer.error.switchingThreads"));
-    if (!client || !targetId) return;
+    if (!daemon || !targetId) return;
     drafts.setError(targetId, null);
-    props.onEngage(targetId);
+    onEngage(targetId);
     try {
-      await client.respondToPermission(targetId, requestId, response);
+      await daemon.respondToPermission(targetId, requestId, response);
     } catch (err) {
       drafts.setError(targetId, errorText(err));
       throw err;
@@ -459,7 +465,7 @@ export function Composer(props: ComposerProps) {
   const restoreMessage = (targetId: string, message: SentMessage) => {
     const merged = drafts.restoreMessage(targetId, message);
     if (!merged) return;
-    if (threadId() === targetId) {
+    if (!held() && threadId() === targetId) {
       frames.schedule(() => field?.refocus(true, merged.selectFrom ?? undefined));
     }
   };
@@ -473,8 +479,7 @@ export function Composer(props: ComposerProps) {
       isCreating() ||
       dictation.active() ||
       threadId() !== targetId ||
-      props.thread?.id !== targetId ||
-      Boolean(props.thread.archivedAt)
+      Boolean(thread()?.archivedAt)
     ) {
       return false;
     }
@@ -482,7 +487,7 @@ export function Composer(props: ComposerProps) {
   };
 
   const appendDraft = (targetId: string, rawText: string): boolean => {
-    if (!canAppendDraft(targetId, rawText)) return false;
+    if (!canAppendDraft(targetId)) return false;
     const cur = drafts.snapshot(targetId);
     const next = appendDraftText(cur, rawText);
     if (!next) return false;
@@ -516,18 +521,18 @@ export function Composer(props: ComposerProps) {
     const executing = sendState() === "switch";
     if (executing && sending?.executing) return sending;
     const plan = settings.transferPlan();
-    const thread = props.thread;
-    if (!plan || !thread || isDraftMode() || isCreating()) return null;
+    const current = thread();
+    if (!plan || !current || isDraftMode() || isCreating()) return null;
     return describeTransferBar({
       plan,
       target: formatTransferTarget(
         plan.target.provider,
-        thread.provider,
+        current.provider,
         props.alternateAccounts,
         props.harnessCatalog,
       ),
       executing,
-      running: isRunning() || answersPrompt(),
+      running: isRunning() || promptPending(),
     });
   }, null);
 
@@ -601,11 +606,7 @@ export function Composer(props: ComposerProps) {
             }}
             class={styles.error}
             message={bannerMessage()}
-            action={
-              drafts.failedSend() && (drafts.error() || !dictation.notice())
-                ? t("composer.actions.restore")
-                : undefined
-            }
+            action={restoreAction()}
             onAction={restoreFailedSend}
             onDismiss={dismissError}
           />
@@ -619,15 +620,15 @@ export function Composer(props: ComposerProps) {
             <PromptCard
               threadId={threadId()}
               hostId={props.hostId ?? null}
-              readFile={props.client?.readFile ?? null}
-              cwd={props.thread?.cwd ?? null}
+              readFile={client()?.readFile ?? null}
+              cwd={thread()?.cwd ?? null}
               threads={props.threads}
               requests={prompts()}
-              disabled={isOffline() || !props.client || isSending()}
+              disabled={promptDisabled()}
               onRespond={respondToPrompt}
             />
             <QueueBar
-              client={props.client}
+              client={client()}
               clientEpoch={props.clientEpoch}
               threadId={threadId()}
               threads={props.threads}
@@ -699,11 +700,7 @@ export function Composer(props: ComposerProps) {
                     canQueue(),
                   )}
                   prediction={prediction()}
-                  predictionKey={
-                    props.latestReply && props.latestReply.threadId === threadId()
-                      ? props.latestReply.turnKey
-                      : null
-                  }
+                  predictionKey={predictionKey()}
                   preview={dictation.preview()}
                   transcribing={dictation.transcribing()}
                   listening={dictation.listening()}
@@ -718,19 +715,19 @@ export function Composer(props: ComposerProps) {
                   <ComposerAttachments
                     sessionKey={sessionKey()}
                     remote={Boolean(props.hostId)}
-                    hideForkTranscript={Boolean(props.newThread?.hasForkContext)}
+                    hideForkTranscript={Boolean(newThread()?.hasForkContext)}
                     images={drafts.images()}
                     imageAttachments={drafts.imageAttachments()}
                     fileAttachments={drafts.fileAttachments()}
                     uploads={drafts.uploads()}
-                    systemPrompt={props.newThread?.systemPrompt}
-                    systemPromptSource={props.newThread?.systemPromptSource}
+                    systemPrompt={newThread()?.systemPrompt}
+                    systemPromptSource={newThread()?.systemPromptSource}
                     instructions={draftInstructions()}
                     removable={!inputLocked()}
                     onRemoveImage={drafts.dropImage}
                     onRemoveAttachment={drafts.dropAttachment}
                     onCancelUpload={drafts.dropUpload}
-                    onClearSystemPrompt={() => props.newThread?.onClearSystemPrompt()}
+                    onClearSystemPrompt={() => newThread()?.onClearSystemPrompt()}
                   />
                 </ComposerInput>
 
@@ -746,12 +743,12 @@ export function Composer(props: ComposerProps) {
                   }}
                 >
                   <ComposerToolbar
-                    projectDefault={props.newThread?.projectDefault}
+                    projectDefault={newThread()?.projectDefault}
                     toolbarRef={(el) => {
                       toolbarEl = el;
                     }}
-                    client={props.client}
-                    thread={props.thread}
+                    client={client()}
+                    thread={thread()}
                     threads={props.threads}
                     threadId={threadId()}
                     harnessCatalog={props.harnessCatalog}
@@ -770,8 +767,8 @@ export function Composer(props: ComposerProps) {
                     isRunning={isRunning()}
                     isSending={isSending()}
                     inputLocked={inputLocked()}
-                    canSubmitDraft={Boolean(props.newThread?.canSubmit)}
-                    draftBlockedReason={props.newThread?.blockedReason}
+                    canSubmitDraft={Boolean(newThread()?.canSubmit)}
+                    draftBlockedReason={newThread()?.blockedReason}
                     columnWidth={dock.columnWidth()}
                     openMenu={openMenu()}
                     onSetOpenMenu={setOpenMenu}

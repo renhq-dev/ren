@@ -1,4 +1,4 @@
-import { batch, createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import type { RenAgentQueueItem } from "@ren/client";
 import { PROMOTE_HANDOFF_DELAY_MS, queueNotFoundError, type OptimisticStore } from "./optimistic";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
@@ -66,7 +66,7 @@ export function createThreadQueue(options: ThreadQueueOptions) {
   const [serverByThread, setServerByThread] = createSignal<Record<string, RenAgentQueueItem[]>>({});
   const [serverFilled, setServerFilled] = createSignal(false);
   const [hydratedId, setHydratedId] = createSignal<string | null>(null);
-  const [actions, setActions] = createSignal<Readonly<Partial<Record<string, QueueAction>>>>({});
+  const [actions, setActions] = createSignal(new Map<string, QueueAction>());
   const intents = createQueueIntents();
 
   const sourceId = createMemo(() => options.upcoming?.()?.threadId ?? threadId());
@@ -103,8 +103,6 @@ export function createThreadQueue(options: ThreadQueueOptions) {
   const queuedSwitch = createMemo(
     () => allItems().findLast((it) => it.providerSwitch)?.providerSwitch ?? null,
   );
-
-  createEffect(on([threadId, options.client, options.clientEpoch], () => setActions({})));
 
   createEffect(() => {
     const client = sourceClient();
@@ -171,33 +169,47 @@ export function createThreadQueue(options: ThreadQueueOptions) {
   const serverItem = (id: string, messageId: string): RenAgentQueueItem | null =>
     (serverByThread()[id] ?? []).find((it) => it.id === messageId) ?? null;
 
-  const setAction = (messageId: string, action: QueueAction | null) =>
-    setActions((prev) => {
-      const next = { ...prev };
-      if (action) next[messageId] = action;
-      else delete next[messageId];
-      return next;
-    });
+  const actionKey = (id: string | null, messageId: string) => [id, messageId].join("\0");
+  const actionFor = (messageId: string) => actions().get(actionKey(threadId(), messageId)) ?? null;
 
-  const actionTarget = (messageId: string) => {
+  const beginAction = (messageId: string, action: QueueAction) => {
     const client = options.client();
     const id = threadId();
-    if (!client || !id || options.connState() !== "connected" || actions()[messageId]) return null;
-    return { id, queue: client.agents.ref(id).queue };
+    if (
+      !client ||
+      !id ||
+      sourceId() !== id ||
+      options.connState() !== "connected" ||
+      actionFor(messageId)
+    )
+      return null;
+    const item = serverItem(id, messageId);
+    if (item?.state !== "queued" || sendingNowIds().has(messageId)) return null;
+    if (action === "edit" && !canRoundTripEdit(item)) return null;
+    if (action === "sendNow" && items()[0] !== item) return null;
+    const queue = client.agents.ref(id).queue;
+    const key = actionKey(id, messageId);
+    setActions((prev) => new Map(prev).set(key, action));
+    const finish = () =>
+      setActions((prev) => {
+        const next = new Map(prev);
+        next.delete(key);
+        return next;
+      });
+    return { id, item, queue, finish };
   };
 
-  const sendNow = async (item: RenAgentQueueItem) => {
-    const target = actionTarget(item.id);
+  const sendNow = async (row: RenAgentQueueItem) => {
+    const target = beginAction(row.id, "sendNow");
     if (!target) return;
-    const { id, queue } = target;
+    const { id, item, queue, finish } = target;
     haptic("commit");
-    setAction(item.id, "sendNow");
     options.onEngage(id);
     intents.intend(item.id, "launch");
     const handoff = optimistic.startSendNow({
       threadId: id,
       item,
-      serverItem: serverItem(id, item.id),
+      serverItem: item,
       landsAsUserMessage: landsAsUserMessage(item),
       delayMs: prefersReducedMotion() ? 0 : PROMOTE_HANDOFF_DELAY_MS,
       startWorking: !options.running(),
@@ -214,7 +226,7 @@ export function createThreadQueue(options: ThreadQueueOptions) {
     } catch (err) {
       settle({ kind: "error", message: errorText(err) });
     } finally {
-      setAction(item.id, null);
+      finish();
     }
   };
 
@@ -224,14 +236,13 @@ export function createThreadQueue(options: ThreadQueueOptions) {
     exit: QueueExit,
     onWithdrawn?: (threadId: string, item: RenAgentQueueItem) => void,
   ) => {
-    const target = actionTarget(messageId);
+    const target = beginAction(messageId, action);
     if (!target) return;
-    const { id, queue } = target;
+    const { id, queue, finish } = target;
     const fail = (message: string) => {
-      intents.forget(messageId);
+      if (threadId() === id) intents.forget(messageId);
       options.onError(id, message);
     };
-    setAction(messageId, action);
     intents.intend(messageId, exit);
     try {
       const res = await queue.withdraw(messageId);
@@ -251,7 +262,7 @@ export function createThreadQueue(options: ThreadQueueOptions) {
     } catch (err) {
       fail(errorText(err));
     } finally {
-      setAction(messageId, null);
+      finish();
     }
   };
 
@@ -261,11 +272,9 @@ export function createThreadQueue(options: ThreadQueueOptions) {
     animateIn,
     intents,
     isPending: (messageId: string) => pendingItems().some((it) => it.id === messageId),
-    actionFor: (messageId: string): QueueAction | null => actions()[messageId] ?? null,
+    actionFor,
     sendNow,
-    editItem: async (item: RenAgentQueueItem) => {
-      if (canRoundTripEdit(item)) await takeBack(item.id, "edit", "withdraw", options.onEdit);
-    },
+    editItem: (item: RenAgentQueueItem) => takeBack(item.id, "edit", "withdraw", options.onEdit),
     withdraw: (messageId: string) => takeBack(messageId, "remove", "remove"),
   };
 }

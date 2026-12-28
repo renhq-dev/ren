@@ -166,6 +166,7 @@ describe("createComposerSettings contract", () => {
       thinkingOptionId: "low",
     } as QueuedSwitch);
     t.settings.pickModel("claude", "m2");
+    expect(t.settings.skillSource()).toEqual({ threadId: "a", harnessId: "claude" });
     expect(t.client.setAgentModel).not.toHaveBeenCalled();
     expect(t.settings.transferPlan()).toMatchObject({
       switchQueued: true,
@@ -183,6 +184,12 @@ describe("createComposerSettings contract", () => {
     t.settings.pickModel("codex", "m1");
     const delivered = t.settings.pendingHarnessSwitch()!;
     t.settings.patchPendingHarnessSwitch({ permissionId: "full-access" });
+    expect(t.settings.skillSource()).toMatchObject({
+      harnessId: "codex",
+      model: "m1",
+      cwd: "/ren",
+      modeId: "full-access",
+    });
     const newer = t.settings.pendingHarnessSwitch()!;
     t.settings.clearPendingHarnessSwitch("a", delivered);
     expect(t.settings.pendingHarnessSwitch()).toBe(newer);

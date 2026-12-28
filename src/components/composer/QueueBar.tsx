@@ -16,20 +16,17 @@ import {
 } from "../../lib/composer/queue";
 import {
   createQueueBarController,
+  queueSwitchTarget,
   type QueueBarQueue,
 } from "../../lib/composer/queueBarController";
 import { keyQueueAttachments } from "../../lib/composer/threadQueue";
 import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
 import { hostIdFromKey, isRemoteHostKey, PrimaryHostContext } from "../../lib/daemon/hostRef";
-import {
-  catalogDisabledBaseHarnesses,
-  type RegisteredAlternateAccount,
-} from "../../lib/harnesses/accountRegistry";
+import type { RegisteredAlternateAccount } from "../../lib/harnesses/accountRegistry";
 import {
   formatTargetDisplayText,
   resolveModelBrand,
   resolveModelIconLabel,
-  resolveTargetDisplay,
   type HarnessCatalogEntry,
 } from "../../lib/harnesses/models";
 import {
@@ -159,13 +156,14 @@ function QueuedThreadMessage(props: {
 
 export function QueueBar(props: QueueBarProps) {
   const primaryHostId = useContext(PrimaryHostContext);
+  const queue = createMemo(() => props.queue);
   const ctrl = createQueueBarController({
     client: () => props.client,
     clientEpoch: () => props.clientEpoch,
     threadId: () => props.threadId,
     connState: () => props.connState,
     locked: () => Boolean(props.locked),
-    queue: () => props.queue,
+    queue,
     ghostClass: styles.ghost ?? "",
   });
 
@@ -177,7 +175,7 @@ export function QueueBar(props: QueueBarProps) {
             ctrl.setZoneEl(el);
             onCleanup(() => ctrl.clearZoneEl(el));
           }}
-          class={`${styles.zone} ${props.queue.items().length === 0 ? styles.zoneEmpty : ""}`}
+          class={`${styles.zone} ${queue().items().length === 0 ? styles.zoneEmpty : ""}`}
           style={{
             height:
               ctrl.deck().expanded && ctrl.lockedHeight() !== null
@@ -234,12 +232,8 @@ export function QueueBar(props: QueueBarProps) {
                   const isFront = () => entry().isFront;
                   const isInteractiveFront = () => ctrl.deck().collapsed && isFront();
                   const displayText = () => stripMentionIdsForDisplay(item().text, props.threads);
-                  const rowAction = () => props.queue.actionFor(item().id);
-                  const busy = () =>
-                    ctrl.isOffline() ||
-                    rowAction() !== null ||
-                    isDispatching(item()) ||
-                    props.queue.isPending(item().id);
+                  const rowAction = () => queue().actionFor(item().id);
+                  const busy = createMemo(() => ctrl.busy(item()));
                   const threadMessage = createMemo(() =>
                     queuedThreadMessage(item(), hostIdFromKey(props.threadId), primaryHostId()),
                   );
@@ -247,22 +241,19 @@ export function QueueBar(props: QueueBarProps) {
                   const removePending = () => rowAction() === "remove";
                   const rowSlow = createDelayedPending(() => rowAction() !== null);
                   const prWake = createMemo(() => parseWakeMessageId(item().id) !== null);
-                  const switchTarget = createMemo(() => {
-                    const sw = item().providerSwitch;
-                    if (!sw) return null;
-                    const catalog = props.harnessCatalog ?? [];
-                    const accounts = props.alternateAccounts;
-                    return resolveTargetDisplay({
-                      harnessId: sw.provider,
-                      modelId: sw.model,
-                      catalog,
-                      alternateAccounts: accounts,
-                      disabledBaseHarnesses:
-                        accounts && props.harnessCatalog
-                          ? catalogDisabledBaseHarnesses(catalog, accounts)
-                          : undefined,
-                    });
-                  });
+                  const switchTarget = createMemo(() =>
+                    threadMessage()
+                      ? null
+                      : queueSwitchTarget(
+                          item().providerSwitch,
+                          props.harnessCatalog,
+                          props.alternateAccounts,
+                        ),
+                  );
+                  const editSlow = createMemo(() => rowSlow() && rowAction() === "edit");
+                  const removeSlow = createMemo(() => rowSlow() && removePending());
+                  const menuSlow = createMemo(() => rowSlow() && rowAction() !== "sendNow");
+                  const removeDisabled = createMemo(() => busy() && !removePending());
                   const editable = () =>
                     !threadMessage() &&
                     !prWake() &&
@@ -339,7 +330,7 @@ export function QueueBar(props: QueueBarProps) {
                               </Suspense>
                             </ErrorBoundary>
                           </Show>
-                          <Show when={!threadMessage() && switchTarget()}>
+                          <Show when={switchTarget()}>
                             {(target) => (
                               <Pill
                                 size="sm"
@@ -481,14 +472,14 @@ export function QueueBar(props: QueueBarProps) {
                               data-queue-action="edit"
                               class={`${styles.action} ${styles.wideOnly}`}
                               disabled={busy()}
-                              pending={rowSlow() && rowAction() === "edit"}
+                              pending={editSlow()}
                               onKeyDown={(e) => {
                                 blockRepeatedEnter(e);
                               }}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
-                                void props.queue.editItem(item());
+                                void queue().editItem(item());
                               }}
                               aria-label={t("composer.queue.editMessage")}
                               data-tooltip={t("composer.queue.edit")}
@@ -525,10 +516,10 @@ export function QueueBar(props: QueueBarProps) {
                             label={t("composer.attachments.remove")}
                             confirmLabel={t("composer.queue.confirmRemove")}
                             aria-label={t("composer.queue.removeFromQueue")}
-                            disabled={busy() && !removePending()}
+                            disabled={removeDisabled()}
                             aria-disabled={removePending() ? "true" : undefined}
                             acting={removePending()}
-                            pending={rowSlow() && removePending()}
+                            pending={removeSlow()}
                             class={`${styles.removeBtn} ${removeArmed() || removePending() ? "" : styles.action} ${editable() ? styles.wideOnly : ""}`}
                           />
                           <Show when={editable()}>
@@ -538,7 +529,7 @@ export function QueueBar(props: QueueBarProps) {
                               data-queue-action="menu"
                               class={`${styles.action} ${styles.narrowOnly}`}
                               disabled={busy()}
-                              pending={rowSlow() && rowAction() !== "sendNow"}
+                              pending={menuSlow()}
                               aria-haspopup="menu"
                               aria-expanded={ctrl.rowMenu()?.id === item().id}
                               aria-label={t("composer.queue.actionsLabel")}
@@ -597,7 +588,7 @@ export function QueueBar(props: QueueBarProps) {
                   if (isKeyboardActivation(e)) ignoreHeldKey("Enter");
                   const chosen = target();
                   ctrl.closeRowMenu();
-                  void props.queue.editItem(chosen);
+                  void queue().editItem(chosen);
                 }}
               >
                 <span class={rows.rowLeft}>

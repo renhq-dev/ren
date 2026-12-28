@@ -346,6 +346,14 @@ describe("composerDrafts contract", () => {
     t.drafts.addFiles([png()]);
     const [, , target] = must(vi.mocked(attachImages).mock.calls[0]);
     target.update((cur) => cur);
+    expect(t.drafts.reading()).toBe(true);
+    t.setDraft((draft) => ({ ...draft!, sessionId: 8 }));
+    expect(t.drafts.reading()).toBe(false);
+    t.drafts.addFiles([png()]);
+    must(t.reads[0]).previewed();
+    expect(t.drafts.reading()).toBe(true);
+    must(t.reads[1]).previewed();
+    expect(t.drafts.reading()).toBe(false);
     expect(onUpdateFiles).toHaveBeenCalledWith(expect.any(Function), 7);
   });
 
@@ -515,6 +523,33 @@ describe("composer draft persistence", () => {
       a1: "keep me",
       a3: "line 1\nline 2",
     });
+  });
+
+  it("retries a failed write on switch and retains recently edited drafts at the storage cap", () => {
+    vi.useFakeTimers();
+    let saved = JSON.stringify(
+      Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`d${i}`, "old"])),
+    );
+    const setItem = vi
+      .fn((_key: string, value: string) => {
+        saved = value;
+      })
+      .mockImplementationOnce(() => {
+        throw new DOMException("full", "QuotaExceededError");
+      });
+    vi.stubGlobal("localStorage", { getItem: () => saved, setItem });
+    const t = setup();
+    t.setThreadId("d0");
+    t.drafts.commitText("latest", []);
+    vi.advanceTimersByTime(250);
+    expect(t.drafts.text()).toBe("latest");
+    expect(parseSavedDrafts(saved).d0).toBe("old");
+    t.setThreadId("new");
+    expect(parseSavedDrafts(saved).d0).toBe("latest");
+    t.drafts.commitText("fresh", []);
+    t.setThreadId("d0");
+    expect(parseSavedDrafts(saved)).toMatchObject({ d0: "latest", new: "fresh" });
+    expect(Object.keys(parseSavedDrafts(saved))).toHaveLength(50);
   });
 
   it("debounces typing into a single write across 50 populated drafts and flushes synchronously on pagehide, visibility hidden, thread switch, clear, send, and dispose", async () => {

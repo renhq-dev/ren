@@ -86,11 +86,18 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
   const primaryHostId = useContext(PrimaryHostContext);
   let fileInputEl: HTMLInputElement | undefined;
 
+  const drafts = createMemo(() => props.drafts);
+  const dictation = createMemo(() => props.dictation);
+  const setPickerOpen = createMemo(() => props.onSetPickerOpen);
+  const submit = createMemo(() => props.onSubmit);
+  const currentHarness = createMemo(() =>
+    props.isDraftMode ? null : (props.thread?.provider ?? null),
+  );
   const threadId = createMemo(() => props.threadId);
   const isCreating = createMemo(() => props.isCreating);
   const inputLocked = createMemo(() => props.inputLocked);
   const answersPrompt = createMemo(() => props.prompts.length > 0);
-  const createBusy = createMemo(() => props.isCreatePending && props.drafts.hasContent());
+  const createBusy = createMemo(() => props.isCreatePending && drafts().hasContent());
   const createSlow = createDelayedPending(createBusy);
 
   const wakeTargets = createMemo(() => {
@@ -133,20 +140,46 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
     }),
   );
 
+  const offline = createMemo(() => props.isOffline || !props.client);
+  const deliveryBlocked = createMemo(
+    () =>
+      offline() ||
+      dictation().active() ||
+      props.isSending ||
+      drafts().reading() ||
+      drafts().uploading(),
+  );
+  const sendDisabled = createMemo(
+    () =>
+      deliveryBlocked() ||
+      inputLocked() ||
+      isCreating() ||
+      sendPlan()?.issue === "model" ||
+      (props.isDraftMode ? !props.canSubmitDraft : !drafts().hasContent()),
+  );
+  const sendTooltip = createMemo(() =>
+    drafts().uploading()
+      ? t("composer.toolbar.waitingForUploads")
+      : (sendButton().title ?? sendButton().label),
+  );
   const stopping = createMemo(() => {
     const id = threadId();
-    return Boolean(id && props.drafts.isStopping(id));
+    return Boolean(id && drafts().isStopping(id));
   });
+  const stopDisabled = createMemo(() => offline() || stopping() || props.isCreatePending);
+  const stopTooltip = createMemo(() =>
+    props.isCreatePending ? t("composer.toolbar.startingThread") : t("composer.toolbar.stop"),
+  );
   const stopSlow = createDelayedPending(stopping);
   const stopThread = () => {
     const id = threadId();
     if (!id) return;
     haptic("confirm");
-    void props.drafts.stopThread(id);
+    void drafts().stopThread(id);
   };
 
   return (
-    <div ref={(el) => props.toolbarRef(el)} class={styles.toolbar} inert={props.dictation.active()}>
+    <div ref={(el) => props.toolbarRef(el)} class={styles.toolbar} inert={dictation().active()}>
       <div class={styles.leftActions}>
         <input
           ref={(el) => {
@@ -158,7 +191,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
           class={styles.hiddenInput}
           onChange={(e) => {
             const files = e.currentTarget.files;
-            if (files && files.length > 0 && !inputLocked()) props.drafts.addFiles(files);
+            if (files && files.length > 0 && !inputLocked()) drafts().addFiles(files);
             e.currentTarget.value = "";
           }}
         />
@@ -180,7 +213,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
         <ModelPicker
           projectDefault={props.projectDefault}
           harness={props.settings.effectiveHarness()}
-          currentHarness={props.isDraftMode ? null : (props.thread?.provider ?? null)}
+          currentHarness={currentHarness()}
           harnesses={props.harnessCatalog}
           alternateAccounts={props.alternateAccounts}
           profiles={props.profiles}
@@ -194,7 +227,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
           onSelectProfile={props.settings.pickProfile}
           disabled={props.isHostOffline}
           open={props.openMenu === "model"}
-          onOpenChange={(v) => props.onSetPickerOpen("model", v)}
+          onOpenChange={(v) => setPickerOpen()("model", v)}
         />
         <ReasoningPicker
           activeModel={props.settings.activeModel()}
@@ -203,7 +236,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
           onChange={props.settings.pickReasoning}
           disabled={props.isHostOffline}
           open={props.openMenu === "reasoning"}
-          onOpenChange={(v) => props.onSetPickerOpen("reasoning", v)}
+          onOpenChange={(v) => setPickerOpen()("reasoning", v)}
         />
         <PermissionsPicker
           permissions={props.settings.permissions()}
@@ -215,7 +248,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
           onChange={props.settings.pickPermissions}
           disabled={props.isHostOffline}
           open={props.openMenu === "permissions"}
-          onOpenChange={(v) => props.onSetPickerOpen("permissions", v)}
+          onOpenChange={(v) => setPickerOpen()("permissions", v)}
         />
         <Show when={optionsMode() === "toolbar" && toolbarOptions(props.settings.harnessOptions())}>
           {(options) => (
@@ -228,7 +261,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
               applying={props.settings.applyingOptions()}
               disabled={props.isHostOffline}
               openKey={openOptionKey()}
-              onOpenChange={(key, v) => props.onSetPickerOpen(`option:${key}`, v)}
+              onOpenChange={(key, v) => setPickerOpen()(`option:${key}`, v)}
             />
           )}
         </Show>
@@ -242,7 +275,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
             applying={props.settings.applyingOptions()}
             disabled={props.isHostOffline}
             open={props.openMenu === "options"}
-            onOpenChange={(v) => props.onSetPickerOpen("options", v)}
+            onOpenChange={(v) => setPickerOpen()("options", v)}
           />
         </Show>
         <Show when={optionsMode() === null && props.settings.optionsReserving()}>
@@ -275,7 +308,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
               class={styles.contextMeter}
               lastUsage={props.thread?.lastUsage}
               open={contextOpen()}
-              onOpenChange={(v) => props.onSetPickerOpen("context", v)}
+              onOpenChange={(v) => setPickerOpen()("context", v)}
             />
           )}
         </Show>
@@ -286,11 +319,11 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
             size="lg"
             icon
             class={styles.micBtn}
-            disabled={!props.dictation.ready()}
+            disabled={!dictation().ready()}
             onKeyDown={(e) => {
               blockRepeatedEnter(e);
             }}
-            onClick={(e) => props.dictation.toggle(isKeyboardActivation(e))}
+            onClick={(e) => dictation().toggle(isKeyboardActivation(e))}
             aria-label={t("composer.toolbar.dictate")}
             data-tooltip={t("composer.toolbar.dictate")}
           >
@@ -301,7 +334,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
         <Show
           when={
             props.isRunning &&
-            props.drafts.hasContent() &&
+            drafts().hasContent() &&
             !props.settings.pendingHarnessSwitch() &&
             !answersPrompt()
           }
@@ -312,15 +345,8 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
             size="lg"
             icon
             class={styles.queueBtn}
-            disabled={
-              props.dictation.active() ||
-              props.isSending ||
-              props.drafts.reading() ||
-              props.drafts.uploading() ||
-              props.isOffline ||
-              !props.client
-            }
-            onClick={() => props.onSubmit("queue")}
+            disabled={deliveryBlocked()}
+            onClick={() => submit()("queue")}
             aria-label={t("composer.toolbar.queueMessage")}
             data-tooltip={t("composer.toolbar.queueTooltip")}
           >
@@ -329,33 +355,18 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
         </Show>
 
         <Show
-          when={(props.isRunning || props.isCreatePending) && !props.drafts.hasContent()}
+          when={(props.isRunning || props.isCreatePending) && !drafts().hasContent()}
           fallback={
             <Button
               type="submit"
               variant="primary"
               size="lg"
               icon
-              disabled={
-                (props.isDraftMode ? !props.canSubmitDraft : !props.drafts.hasContent()) ||
-                props.dictation.active() ||
-                props.inputLocked ||
-                props.isCreating ||
-                sendPlan()?.issue === "model" ||
-                props.isSending ||
-                props.drafts.reading() ||
-                props.drafts.uploading() ||
-                props.isOffline ||
-                !props.client
-              }
+              disabled={sendDisabled()}
               pending={createSlow()}
               aria-busy={createBusy() || undefined}
               aria-label={sendButton().label}
-              data-tooltip={
-                props.drafts.uploading()
-                  ? t("composer.toolbar.waitingForUploads")
-                  : (sendButton().title ?? sendButton().label)
-              }
+              data-tooltip={sendTooltip()}
             >
               <ArrowUp size={18} strokeWidth={2} />
             </Button>
@@ -366,15 +377,11 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
             variant="danger"
             size="lg"
             icon
-            disabled={props.isOffline || !props.client || stopping() || props.isCreatePending}
+            disabled={stopDisabled()}
             pending={stopSlow()}
             onClick={stopThread}
             aria-label={t("composer.toolbar.stopThread")}
-            data-tooltip={
-              props.isCreatePending
-                ? t("composer.toolbar.startingThread")
-                : t("composer.toolbar.stop")
-            }
+            data-tooltip={stopTooltip()}
           >
             <Square size={14} fill="currentColor" strokeWidth={0} />
           </Button>

@@ -59,7 +59,7 @@ export function createPromptRecall<T extends RecallEntry>(
 ): PromptRecall<T> {
   let recalled: { index: number; text: string } | null = null;
   let applying = false;
-  let pending: RecallInput | null = null;
+  let pending: (RecallInput & { page: Promise<boolean> }) | null = null;
   const cancelPending = () => {
     pending = null;
   };
@@ -110,10 +110,11 @@ export function createPromptRecall<T extends RecallEntry>(
       return show(readAt, current.index - 1);
     },
     waitForPage(page, input, resume) {
-      if (pending) return;
-      pending = input;
+      if (pending?.page === page) return;
+      const request = { ...input, page };
+      pending = request;
       void page.then((loaded) => {
-        if (pending !== input) return;
+        if (pending !== request) return;
         cancelPending();
         if (loaded) resume();
       });
@@ -174,6 +175,7 @@ interface PromptSource {
 }
 
 interface PromptCache {
+  client: PromptClient;
   connection: string;
   epoch: string;
   version: string;
@@ -211,12 +213,22 @@ export function createPromptHistory(
     }
     const prior = cache.get(threadId);
     const entry: PromptCache =
-      prior?.epoch === epoch &&
+      prior?.client === client &&
+      prior.epoch === epoch &&
       prior.connection === connection &&
       prior.version === version &&
       prior.start >= beforeSeq
         ? prior
-        : { connection, epoch, version, start: beforeSeq, beforeSeq, older: [], loading: null };
+        : {
+            client,
+            connection,
+            epoch,
+            version,
+            start: beforeSeq,
+            beforeSeq,
+            older: [],
+            loading: null,
+          };
     cache.delete(threadId);
     cache.set(threadId, entry);
     if (cache.size > 12) {

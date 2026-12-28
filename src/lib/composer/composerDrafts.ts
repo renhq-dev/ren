@@ -110,7 +110,7 @@ export interface NewThreadDraftSource extends FileDraft {
 }
 
 interface ActiveDraft {
-  key: string | null;
+  key: string | number | null;
   content: () => DraftContent;
   files: () => FileDraft;
   failedSend: () => FailedSendSnapshot | null;
@@ -119,8 +119,6 @@ interface ActiveDraft {
   dismissError: () => void;
   fileTarget: () => FileDraftTarget | null;
 }
-
-const NEW_THREAD_KEY = "";
 
 export const EMPTY_DRAFT: ThreadDraft = {
   text: "",
@@ -371,21 +369,18 @@ function loadSavedDrafts(): Record<string, string> {
   return parseSavedDrafts(readStoredItem(DRAFTS_STORAGE_KEY));
 }
 
-export function serializeDrafts(drafts: Readonly<Record<string, { text: string }>>): string {
+export function serializeDrafts(
+  drafts: Readonly<Record<string, { text: string; mentions?: DraftMentionBinding[] }>>,
+): string {
   const out: Record<string, string> = {};
   const entries = Object.entries(drafts).filter(
     ([id, d]) => isSafeRecordKey(id) && d.text.length > 0,
   );
   const sliced = entries.slice(-MAX_STORED_DRAFTS);
   for (const [id, d] of sliced) {
-    out[id] = sliceUtf16Safe(d.text, MAX_DRAFT_CHARS);
+    out[id] = sliceUtf16Safe(serializeMentionsForWire(d.text, d.mentions ?? []), MAX_DRAFT_CHARS);
   }
   return JSON.stringify(out);
-}
-
-function saveDrafts(drafts: Readonly<Record<string, { text: string }>>): void {
-  const serialized = serializeDrafts(drafts);
-  writeStoredItem(DRAFTS_STORAGE_KEY, serialized === "{}" ? null : serialized);
 }
 
 function buildInitialDrafts(): Record<string, ThreadDraft> {
@@ -395,14 +390,6 @@ function buildInitialDrafts(): Record<string, ThreadDraft> {
     out[id] = { ...EMPTY_DRAFT, text: hydrated.text, mentions: hydrated.bindings };
   }
   return out;
-}
-
-function persistDraftsMap(drafts: Readonly<Record<string, ThreadDraft>>): void {
-  const serialized: Record<string, { text: string }> = {};
-  for (const [id, d] of Object.entries(drafts)) {
-    serialized[id] = { text: serializeMentionsForWire(d.text, d.mentions) };
-  }
-  saveDrafts(serialized);
 }
 
 const EMPTY_MENTIONS: DraftMentionBinding[] = [];
@@ -416,7 +403,7 @@ export function createComposerDrafts(input: {
 }) {
   const primaryHostId = useContext(PrimaryHostContext);
   const [drafts, setDrafts] = createSignal<Record<string, ThreadDraft>>(buildInitialDrafts());
-  const [readingByKey, setReadingByKey] = createSignal<Record<string, number>>({});
+  const [readingByKey, setReadingByKey] = createSignal(new Map<string | number, number>());
   let persistTimer: ReturnType<typeof setTimeout> | null = null;
   let dirty = false;
   let updateSeq = 0;
@@ -439,8 +426,8 @@ export function createComposerDrafts(input: {
   const flushPersist = () => {
     clearPersistTimer();
     if (!dirty) return;
-    dirty = false;
-    persistDraftsMap(untrack(drafts));
+    const serialized = serializeDrafts(untrack(drafts));
+    dirty = !writeStoredItem(DRAFTS_STORAGE_KEY, serialized === "{}" ? null : serialized);
   };
 
   const schedulePersist = (immediate: boolean) => {
@@ -478,11 +465,12 @@ export function createComposerDrafts(input: {
     setDrafts((prev) => {
       const cur = readDraft(prev, id);
       const updated = updater(cur);
-      const next = { ...prev, [id]: updated };
+      const next = { ...prev };
       const mentionsChanged =
         updated.mentions !== cur.mentions &&
         (updated.mentions.length > 0 || cur.mentions.length > 0);
       if (updated.text !== cur.text || mentionsChanged) {
+        delete next[id];
         pending.seq = ++updateSeq;
         pending.immediate = updated.text.length === 0 || isDocumentHidden();
         dirty = true;
@@ -490,6 +478,7 @@ export function createComposerDrafts(input: {
         pending.seq = ++updateSeq;
         pending.immediate = true;
       }
+      next[id] = updated;
       return next;
     });
     if (dirty && pending.seq === updateSeq) schedulePersist(pending.immediate);
@@ -498,7 +487,7 @@ export function createComposerDrafts(input: {
   const snapshot = (id: string): ThreadDraft => readDraft(drafts(), id);
 
   const newThreadDraft = (d: NewThreadDraftSource): ActiveDraft => ({
-    key: NEW_THREAD_KEY,
+    key: d.sessionId,
     content: () => ({ text: d.text, mentions: d.mentions ?? EMPTY_MENTIONS }),
     files: () => d,
     failedSend: () => null,
@@ -560,10 +549,10 @@ export function createComposerDrafts(input: {
     };
   };
 
-  const active = (): ActiveDraft => {
+  const active = createMemo((): ActiveDraft => {
     const d = input.draft();
     return d ? newThreadDraft(d) : threadDraft(input.threadId());
-  };
+  });
 
   const text = () => active().content().text;
   const mentions = () => active().content().mentions;
@@ -577,7 +566,7 @@ export function createComposerDrafts(input: {
   );
   const draftError = () => active().files().error;
   const failedSend = () => active().failedSend();
-  const readingFor = (key: string) => (readingByKey()[key] ?? 0) > 0;
+  const readingFor = (key: string | number) => readingByKey().has(key);
   const reading = () => {
     const { key } = active();
     return key !== null && readingFor(key);
@@ -627,9 +616,15 @@ export function createComposerDrafts(input: {
     }
   };
 
-  const addImages = async (key: string, imageFiles: File[], target: FileDraftTarget) => {
+  const addImages = async (key: string | number, imageFiles: File[], target: FileDraftTarget) => {
     const setReading = (delta: number) =>
-      setReadingByKey((prev) => ({ ...prev, [key]: Math.max(0, (prev[key] ?? 0) + delta) }));
+      setReadingByKey((prev) => {
+        const next = new Map(prev);
+        const count = (prev.get(key) ?? 0) + delta;
+        if (count) next.set(key, count);
+        else next.delete(key);
+        return next;
+      });
     let pending = true;
     const doneReading = () => {
       if (!pending) return;

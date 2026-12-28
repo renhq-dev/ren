@@ -21,12 +21,14 @@ export function writeStoredItem(
   key: string,
   value: string | null,
   storage: Pick<Storage, "setItem" | "removeItem"> | null = browserStorage(),
-): void {
+): boolean {
+  if (!storage) return false;
   try {
-    if (value === null) storage?.removeItem(key);
-    else storage?.setItem(key, value);
+    if (value === null) storage.removeItem(key);
+    else storage.setItem(key, value);
+    return true;
   } catch {
-    return;
+    return false;
   }
 }
 
