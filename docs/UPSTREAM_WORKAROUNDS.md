@@ -39,6 +39,14 @@ Each note has one home, and other docs link to it instead of repeating it.
 - **Guard:** `src/components/composer/ComposerInput.test.tsx`
 - **Removable when:** Every supported WebKit version reports the restored textarea selection inside the focus handler.
 
+### Recent paste suggestions on iPhone
+- **Symptom:** With Predictive Text off and a fresh clipboard item, iOS 27.3 adds a 27 pt suggestion row when the composer is empty. Its contents can be hidden in recordings. Typing removes the row instantly and deleting the last character restores it before WKWebView can move the composer.
+- **Upstream:** none linked
+- **Workaround:** Keep the original animation deadline if UIKit revises the keyboard height during opening. For a focused composer, reserve the row's space on an instant 27 pt contraction of a full keyboard. This leaves a gap while typing and keeps the composer steady when the row returns. Other frame changes, rotation and focus moving to another control release the reservation.
+- **Files:** `src/lib/platform/viewport.ts`, `src/lib/platform/keyboardFlight.ts`
+- **Guard:** `src/lib/platform/viewport.test.ts`, `src/lib/platform/keyboardFlight.test.ts`
+- **Removable when:** Focusing with freshly copied text, typing, clearing and pasting keep the keyboard height stable with Predictive Text off.
+
 ### Native keyboard flight
 - **Symptom:** On iOS and iPadOS, WKWebView scrolls and resizes out of step with the keyboard spring, and animating `#root` height re-lays out every frame. While an ancestor's `translate` animates on the GPU, the native caret rides at a wrong offset, then snaps into place.
 - **Upstream:** none linked

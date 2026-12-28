@@ -174,6 +174,18 @@ describe("createKeyboardFlight", () => {
     expect(t.composerEl.animate).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the opening deadline when iOS adds a paste suggestion mid-flight", async () => {
+    const t = setup();
+    t.flight.to(301, 383, EASE);
+    vi.advanceTimersByTime(140);
+    t.composerTranslate.value = "0px -235px";
+    t.flight.to(328, 383, EASE);
+    expect(t.last()).toMatchObject({ from: -235, to: -328, duration: 243 });
+    t.last().finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.writes).toEqual([328]);
+  });
+
   it("expands at once and notifies only after the closing glide", async () => {
     const t = setup();
     t.flight.set(328);

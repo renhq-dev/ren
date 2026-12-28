@@ -220,9 +220,10 @@ export function createKeyboardFlight(options: KeyboardFlightOptions): KeyboardFl
 
   const flight: KeyboardFlight = {
     to(inset, duration, easing) {
-      const ms = Math.max(0, duration);
       const now = performance.now();
       if (inset === target && now < flightUntil) return false;
+      const revisingOpen = landTimer && committed === 0 && inset > 0 && inset !== target;
+      const ms = Math.max(0, revisingOpen ? Math.min(duration, flightUntil - now) : duration);
       cancelLand();
       target = inset;
       flightUntil = now + ms;
