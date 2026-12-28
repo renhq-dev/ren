@@ -461,6 +461,12 @@ test("SDK diff journey publishes a tag tree, commits a one-file refresh and shar
       mergeBase: true,
     } as const;
     const states: import("@ren/client").DiffState[] = [];
+    onTestFailed(async () => {
+      await waitForGitCommandMetricsIdle({ quietMs: 50, timeoutMs: 5_000 })
+        .then(stopGitCommandMetrics)
+        .catch(() => undefined);
+    });
+    startGitCommandMetrics();
     const observation = ctx.client.observeDiff(compare);
     observation.subscribe({ snapshot: (state) => states.push(state), update: () => {} });
     await expect.poll(() => states.at(-1)?.phase, { timeout: 15000 }).toBe("ready");
@@ -468,15 +474,12 @@ test("SDK diff journey publishes a tag tree, commits a one-file refresh and shar
       phase: "loading",
       entries: [{ path: "a.ts" }, { path: "b.ts" }],
     });
+    const initialStateCount = states.length;
+    await waitForGitCommandMetricsIdle({ quietMs: 500, timeoutMs: 15_000 });
+    stopGitCommandMetrics();
     const initial = states.at(-1);
     if (initial?.phase !== "ready") throw new Error("Expected ready");
-    const initialStateCount = states.length;
     await second.connect();
-    onTestFailed(async () => {
-      await waitForGitCommandMetricsIdle({ quietMs: 50, timeoutMs: 5_000 })
-        .then(stopGitCommandMetrics)
-        .catch(() => undefined);
-    });
     startGitCommandMetrics();
     const duplicateStates: import("@ren/client").DiffState[] = [];
     const duplicate = second.observeDiff(compare);
