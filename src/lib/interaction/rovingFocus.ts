@@ -119,11 +119,13 @@ export function attachRovingTabIndex(
     focusedIndex = rows.indexOf(focused as HTMLElement);
     if (
       previousIndex >= 0 &&
-      focused === document.body &&
       lastActive &&
-      !rows.includes(lastActive)
+      !rows.includes(lastActive) &&
+      (focused === document.body ||
+        (focused === lastActive && (lastActive.matches(":disabled") || !isVisibleItem(lastActive))))
     ) {
-      rows[Math.min(previousIndex, rows.length - 1)]?.focus();
+      const next = rows[Math.min(previousIndex, rows.length - 1)];
+      if (next && !next.closest('[aria-hidden="true"]')) next.focus({ preventScroll: true });
       if (document.activeElement !== focused) return;
     }
     if (rows.length === 0) return;
@@ -155,6 +157,7 @@ export function attachRovingTabIndex(
 
   const onFocusOut = (e: FocusEvent) => {
     if (e.relatedTarget) focusedIndex = -1;
+    else queueMicrotask(sync);
   };
   container.addEventListener("focusout", onFocusOut);
   container.addEventListener("focusin", onFocusIn);

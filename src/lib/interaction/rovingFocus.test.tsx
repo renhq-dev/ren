@@ -108,13 +108,40 @@ describe("createRovingFocus", () => {
     await Promise.resolve();
     expect(document.activeElement).toBe(d);
     expect(must(d).tabIndex).toBe(0);
+    must(d).disabled = true;
+    await Promise.resolve();
+    expect(document.activeElement).toBe(a);
     const outside = document.createElement("button");
     document.body.append(outside);
     outside.focus();
-    must(d).remove();
+    must(d).disabled = false;
+    must(a).remove();
     await Promise.resolve();
     expect(document.activeElement).toBe(outside);
-    expect(must(a).tabIndex).toBe(0);
+    expect(must(d).tabIndex).toBe(0);
+    detach();
+  });
+
+  it("does not reclaim focus after leaving a list or while its menu is exiting", async () => {
+    const { list } = mount(
+      `<button role="menuitem">A</button><button role="menuitem">B</button><button role="menuitem">C</button>`,
+      MENU_ITEMS,
+    );
+    const detach = attachRovingTabIndex(list, { items: MENU_ITEMS });
+    const [a, b, c] = [...list.querySelectorAll("button")];
+    await Promise.resolve();
+    must(a).focus();
+    must(a).blur();
+    await Promise.resolve();
+    must(a).remove();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(document.body);
+    must(b).focus();
+    list.setAttribute("aria-hidden", "true");
+    must(b).remove();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(document.body);
+    expect(must(c).tabIndex).toBe(0);
     detach();
   });
 
