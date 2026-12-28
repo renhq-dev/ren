@@ -42,6 +42,7 @@ import {
   SLOW_LOADING_DELAY_MS,
 } from "../../lib/pending";
 import { createEnterPhase, createPresenceValue, PRESENCE_EXIT_MS } from "../../lib/motion/presence";
+import { distanceFromBottom } from "../../lib/motion/scrollAnchor";
 import { findLatestReply, type LatestReply } from "../../lib/settings/promptPredictions";
 import { createPromptHistory, type ReadSentPrompts } from "../../lib/composer/promptRecall";
 import { promptStatusLabel } from "../../lib/composer/prompts";
@@ -510,8 +511,11 @@ export function Timeline(props: TimelineProps) {
     else if (!view.isStuck() && view.holdReadingAnchor) view.holdReadingAnchor(apply);
     else {
       const before = scrollEl.scrollHeight;
+      const atBottom = distanceFromBottom(scrollEl) <= 2;
       apply();
-      if (scrollEl.scrollHeight !== before) view.sync();
+      if (scrollEl.scrollHeight === before) return;
+      if (atBottom) view.write();
+      else view.sync();
     }
   });
 
