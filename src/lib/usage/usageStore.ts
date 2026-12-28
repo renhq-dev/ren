@@ -2,6 +2,7 @@ import { batch, createEffect, createMemo, createSignal, onCleanup, untrack } fro
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
+import { observeHosts } from "../daemon/observeHosts";
 import { createInterval } from "../platform/clock";
 import {
   applyPushedUsageReport,
@@ -18,6 +19,12 @@ interface UsagePeerClient {
   serverId: string;
   hostLabel: string;
   client: RenDaemonClient;
+}
+
+interface PeerRefresh {
+  peer: UsagePeerClient;
+  current: () => boolean;
+  pending?: Map<string, UsageReportEntry>;
 }
 
 interface UsageStoreOptions {
@@ -70,10 +77,7 @@ export function createUsageStore(options: UsageStoreOptions) {
   let fullFetchInFlight = false;
   let lastFetchedAt = 0;
   let unsubChanges: (() => void) | null = null;
-  const peerUnsubs = new Map<
-    string,
-    { client: RenDaemonClient; release: () => void; request?: symbol }
-  >();
+  const peerRefreshes = new Map<string, PeerRefresh>();
   const peerFetchedAt = new Map<string, number>();
   let disposed = false;
   const bufferedPushes = new Map<string, UsageReportEntry>();
@@ -83,11 +87,6 @@ export function createUsageStore(options: UsageStoreOptions) {
       unsubChanges();
       unsubChanges = null;
     }
-  };
-
-  const stopPeerChanges = () => {
-    for (const entry of peerUnsubs.values()) entry.release();
-    peerUnsubs.clear();
   };
 
   const setPeerList = (
@@ -107,9 +106,6 @@ export function createUsageStore(options: UsageStoreOptions) {
     });
   };
 
-  const isCurrentPeer = (peer: UsagePeerClient) =>
-    !disposed && peerUnsubs.get(peer.serverId)?.client === peer.client;
-
   const applyPeerReport = (peer: UsagePeerClient, report: UsageReportEntry) => {
     batch(() => {
       setPeerList(peer, (prev) => mergeUsageReport(prev, report));
@@ -117,41 +113,43 @@ export function createUsageStore(options: UsageStoreOptions) {
     });
   };
 
-  const fetchPeerReports = async (peer: UsagePeerClient, forceRefresh: boolean) => {
+  const bufferReport = (buffer: Map<string, UsageReportEntry>, report: UsageReportEntry) =>
+    buffer.set(report.id, pickNewerUsageReport(report, buffer.get(report.id)));
+
+  const fetchPeerReports = async (refresh: PeerRefresh, forceRefresh: boolean) => {
+    if (!refresh.current()) return;
+    const { peer } = refresh;
     const { serverId, client } = peer;
-    const subscription = peerUnsubs.get(serverId);
-    if (disposed || subscription?.client !== client) return;
     const fetchedAt = peerFetchedAt.get(serverId);
     if (
       !forceRefresh &&
-      (subscription.request ||
+      (refresh.pending ||
         (fetchedAt !== undefined && Date.now() - fetchedAt < SOFT_REFRESH_STALE_MS))
     )
       return;
-    const request = Symbol();
-    subscription.request = request;
-    const current = () =>
-      !disposed && peerUnsubs.get(serverId) === subscription && subscription.request === request;
+    const pending = new Map<string, UsageReportEntry>();
+    refresh.pending = pending;
+    const current = () => refresh.current() && refresh.pending === pending;
     try {
       const res = await client.listUsageReports({ forceRefresh }, (report) => {
-        if (current()) applyPeerReport(peer, report);
+        if (!current()) return;
+        const resolved = pickNewerUsageReport(report, pending.get(report.id));
+        pending.delete(report.id);
+        applyPeerReport(peer, resolved);
       });
       if (!current()) return;
       const now = Date.now();
       peerFetchedAt.set(serverId, now);
       batch(() => {
-        setPeerList(peer, (prev) => reconcileUsageReportList(prev, res.reports));
+        setPeerList(peer, (prev) => reconcileUsageReportList(prev, res.reports, pending));
         setNowMs(now);
       });
     } catch {
       return;
     } finally {
-      if (subscription.request === request) delete subscription.request;
+      if (refresh.pending === pending) delete refresh.pending;
     }
   };
-
-  const bufferReport = (report: UsageReportEntry) =>
-    bufferedPushes.set(report.id, pickNewerUsageReport(report, bufferedPushes.get(report.id)));
 
   const applyStreamedReport = (report: UsageReportEntry) => {
     if (disposed) return;
@@ -173,10 +171,7 @@ export function createUsageStore(options: UsageStoreOptions) {
     setError(null);
     const initial = !untrack(listed);
     const streamedIds = new Set<string>();
-    const peers = options.getPeers?.() ?? [];
-    for (const peer of peers) {
-      void fetchPeerReports(peer, forceRefresh);
-    }
+    for (const refresh of peerRefreshes.values()) void fetchPeerReports(refresh, forceRefresh);
     try {
       const res = await client.listUsageReports({ forceRefresh }, (report) => {
         if (disposed || seq !== fullFetchSeq) return;
@@ -185,7 +180,7 @@ export function createUsageStore(options: UsageStoreOptions) {
           return;
         }
         streamedIds.add(report.id);
-        bufferReport(report);
+        bufferReport(bufferedPushes, report);
       });
       if (disposed || seq !== fullFetchSeq) return;
       lastFetchedAt = Date.now();
@@ -219,14 +214,13 @@ export function createUsageStore(options: UsageStoreOptions) {
     if (options.connState() !== "connected") return;
     const entry = reports().find((item) => item.id === reportId);
     if (!entry) return;
-    const peer = entry.hostId
-      ? (options.getPeers?.() ?? []).find((item) => item.serverId === entry.hostId)
-      : undefined;
+    const refresh = entry.hostId ? peerRefreshes.get(entry.hostId) : undefined;
+    const peer = refresh?.peer;
     if (entry.hostId && !peer) return;
     const client = peer ? peer.client : options.getClient();
     const targetId = peer ? (entry.rawReportId ?? reportId) : reportId;
     if (!client) return;
-    const current = () => (peer ? isCurrentPeer(peer) : !disposed);
+    const current = refresh?.current ?? (() => !disposed);
     if (refreshingIds().has(reportId)) return;
     setRefreshingIds((prev) => {
       const next = new Set(prev);
@@ -290,7 +284,7 @@ export function createUsageStore(options: UsageStoreOptions) {
     unsubChanges = client.subscribeUsageReportChanges((report) => {
       if (disposed) return;
       if (fullFetchInFlight && !untrack(primaryReports).some((entry) => entry.id === report.id)) {
-        bufferReport(report);
+        bufferReport(bufferedPushes, report);
         return;
       }
       batch(() => {
@@ -312,32 +306,34 @@ export function createUsageStore(options: UsageStoreOptions) {
     return untrack(() => options.getPeers?.() ?? []);
   };
 
-  createEffect(() => {
-    const peers = readSubscriptionPeers();
-    for (const [serverId, entry] of peerUnsubs.entries()) {
-      const current = peers.find((peer) => peer.serverId === serverId);
-      if (!current || current.client !== entry.client) {
-        entry.release();
-        peerUnsubs.delete(serverId);
-      }
-    }
-    for (const peer of peers) {
-      if (peerUnsubs.has(peer.serverId)) continue;
+  const stopPeerChanges = observeHosts(
+    () =>
+      readSubscriptionPeers().map((peer) => ({ key: peer.serverId, client: peer.client, peer })),
+    ({ peer }, current) => {
+      const refresh: PeerRefresh = { peer, current };
+      peerRefreshes.set(peer.serverId, refresh);
       const release = peer.client.subscribeUsageReportChanges(
         (report) => {
-          if (!isCurrentPeer(peer)) return;
+          if (!current()) return;
+          const reports = untrack(peerUsageById).get(peer.serverId)?.reports;
+          if (refresh.pending && !reports?.some((entry) => entry.id === report.id)) {
+            bufferReport(refresh.pending, report);
+            return;
+          }
           batch(() => {
             setPeerList(peer, (prev) => applyPushedUsageReport(prev, report));
             setNowMs(Date.now());
           });
         },
-        () => void fetchPeerReports(peer, false),
+        () => void fetchPeerReports(refresh, false),
       );
-      peerUnsubs.set(peer.serverId, { client: peer.client, release });
-      void fetchPeerReports(peer, false);
-    }
-  });
-  onCleanup(stopPeerChanges);
+      void fetchPeerReports(refresh, false);
+      return () => {
+        peerRefreshes.delete(peer.serverId);
+        release();
+      };
+    },
+  );
 
   createEffect(() => {
     const activeIds = new Set(readSubscriptionPeers().map((peer) => peer.serverId));

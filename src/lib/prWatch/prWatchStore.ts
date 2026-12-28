@@ -1,11 +1,4 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  untrack,
-  type Accessor,
-} from "solid-js";
+import { createMemo, createSignal, type Accessor } from "solid-js";
 import type { createDaemonStore } from "../daemon/daemon";
 import {
   parseWakeMessageId,
@@ -17,6 +10,7 @@ import {
 } from "@ren/protocol/ren/pr-watch";
 import { invokeRenRpc } from "../daemon/daemonRpc";
 import { parseHostKey } from "../daemon/hostRef";
+import { observeHosts } from "../daemon/observeHosts";
 import { subscribePlugin, type PluginRpcClient } from "../daemon/pluginSubscription";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
@@ -49,39 +43,24 @@ export function createPrWatchStore(options: {
   primaryHostId: Accessor<string | null>;
 }) {
   const [states, setStates] = createSignal<Record<string, PrWatchHostState>>({});
-  const active = new Map<string, { client: PluginRpcClient; dispose: () => void }>();
 
-  createEffect(() => {
-    const hosts = options.hosts();
-    untrack(() => {
-      const seen = new Set<string>();
-      for (const host of hosts) {
-        seen.add(host.serverId);
-        const current = active.get(host.serverId);
-        if (current?.client === host.client) continue;
-        current?.dispose();
-        const dispose = subscribeHost(host, (state) =>
-          setStates((prev) => ({ ...prev, [host.serverId]: state })),
-        );
-        active.set(host.serverId, { client: host.client, dispose });
-      }
-      for (const [serverId, entry] of active) {
-        if (seen.has(serverId)) continue;
-        entry.dispose();
-        active.delete(serverId);
+  observeHosts(
+    () => options.hosts().map((host) => ({ key: host.serverId, ...host })),
+    (host, current) => {
+      const release = subscribeHost(host, (state) => {
+        if (current()) setStates((prev) => ({ ...prev, [host.serverId]: state }));
+      });
+      return () => {
+        release();
+        if (options.hosts().some((next) => next.serverId === host.serverId)) return;
         setStates((prev) => {
           const next = { ...prev };
-          delete next[serverId];
+          delete next[host.serverId];
           return next;
         });
-      }
-    });
-  });
-
-  onCleanup(() => {
-    for (const entry of active.values()) entry.dispose();
-    active.clear();
-  });
+      };
+    },
+  );
 
   const resolveHost = (hostId: string | null | undefined) =>
     hostId || options.primaryHostId() || "";

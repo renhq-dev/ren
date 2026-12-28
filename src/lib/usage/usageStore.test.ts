@@ -34,6 +34,7 @@ function controlledClient() {
   const calls: Call[] = [];
   const pushes: ((entry: UsageReportEntry) => void)[] = [];
   const restored = vi.fn<() => void>();
+  const release = vi.fn();
   const listUsageReports = vi.fn(
     (_opts: unknown, onReport: (entry: UsageReportEntry) => void) =>
       new Promise((resolve, reject) =>
@@ -52,10 +53,10 @@ function controlledClient() {
     ) => {
       if (restore) restored.mockImplementation(restore);
       pushes.push(listener);
-      return () => {};
+      return release;
     },
   } as unknown as RenDaemonClient;
-  return { client, calls, pushes, listUsageReports, restored };
+  return { client, calls, pushes, listUsageReports, restored, release };
 }
 
 function setup(peer?: RenDaemonClient, expected = true) {
@@ -63,19 +64,24 @@ function setup(peer?: RenDaemonClient, expected = true) {
   return createRoot((d) => {
     dispose = d;
     const [active, setPeer] = createSignal(peer);
+    const [second, setSecond] = createSignal<RenDaemonClient>();
     const store = createUsageStore({
       getClient: () => client,
       clientEpoch: () => 1,
       connState: () => "connected",
       getPeers: () => {
         const current = active();
-        return current ? [{ serverId: "gpu", hostLabel: "GPU", client: current }] : [];
+        const other = second();
+        return [
+          ...(current ? [{ serverId: "gpu", hostLabel: "GPU", client: current }] : []),
+          ...(other ? [{ serverId: "box", hostLabel: "Box", client: other }] : []),
+        ];
       },
       isPeerExpected: () => expected,
     });
     const ids = () => store.reports().map((entry) => entry.sourceId);
     const push = (entry: UsageReportEntry) => pushes.forEach((listener) => listener(entry));
-    return { store, calls, ids, push, setPeer };
+    return { store, calls, ids, push, setPeer, setSecond };
   });
 }
 
@@ -141,6 +147,86 @@ describe("createUsageStore", () => {
     request.resolve([report("claude"), report("codex")]);
     await settle();
     expect(store.reports().map((entry) => entry.id)).toEqual(["claude:1", "codex:1@gpu"]);
+  });
+
+  it("merges unseen peer pushes on stream or completion and drops unlisted IDs", async () => {
+    const peer = controlledClient();
+    const { store, ids } = setup(peer.client);
+    const push = must(peer.pushes[0]);
+    const request = must(peer.calls[0]);
+    const newer = "2026-12-13T14:00:00.000Z";
+    push(report("claude", newer));
+    push(report("claude"));
+    push(report("codex", newer));
+    push(report("opencode"));
+    push(report("unknown"));
+    expect(ids()).toEqual([]);
+    request.onReport(report("claude"));
+    expect(store.reports()).toMatchObject([{ id: "claude:1@gpu", fetchedAt: newer }]);
+    request.onReport(report("copilot"));
+    push(report("copilot", newer));
+    request.onReport(report("opencode", newer));
+    request.resolve([report("claude"), report("codex"), report("copilot"), report("opencode")]);
+    await settle();
+    expect(store.reports().map(({ id, fetchedAt }) => [id, fetchedAt])).toEqual([
+      ["claude:1@gpu", newer],
+      ["codex:1@gpu", newer],
+      ["copilot:1@gpu", newer],
+      ["opencode:1@gpu", newer],
+    ]);
+    expect(store.refreshingAll()).toBe(true);
+  });
+
+  it("discards buffered pushes on forced refresh without letting a stale list clear the new buffer", async () => {
+    const peer = controlledClient();
+    const { store } = setup(peer.client);
+    const push = must(peer.pushes[0]);
+    const newer = "2026-12-13T14:00:00.000Z";
+    push(report("claude", newer));
+    void store.refreshAll();
+    push(report("codex", newer));
+    must(peer.calls[0]).onReport(report("claude", newer));
+    must(peer.calls[0]).resolve([report("claude", newer)]);
+    await settle();
+    const next = must(peer.calls[1]);
+    next.onReport(report("claude"));
+    next.resolve([report("claude"), report("codex")]);
+    await settle();
+    expect(store.reports()).toMatchObject([
+      { id: "claude:1@gpu", fetchedAt: report("claude").fetchedAt },
+      { id: "codex:1@gpu", fetchedAt: newer },
+    ]);
+  });
+
+  it("isolates peer churn and rejects old pushes and targeted work on same-client rejoin", async () => {
+    const peer = controlledClient();
+    const other = controlledClient();
+    const { store, setPeer, setSecond } = setup(peer.client, false);
+    setSecond(other.client);
+    setSecond(undefined);
+    expect(other.release).toHaveBeenCalledOnce();
+    expect(peer.pushes).toHaveLength(1);
+    expect(peer.release).not.toHaveBeenCalled();
+    must(peer.calls[0]).onReport(report("claude"));
+    const refresh = store.refreshReport("claude:1@gpu");
+    const newer = report("codex", "2026-12-13T14:00:00.000Z");
+    must(peer.pushes[0])(newer);
+    setPeer(undefined);
+    setPeer(peer.client);
+    expect(peer.release).toHaveBeenCalledOnce();
+    expect(peer.pushes).toHaveLength(2);
+    must(peer.calls[2]).onReport(report("codex"));
+    must(peer.pushes[0])(newer);
+    must(peer.calls[1]).onReport(report("claude"));
+    must(peer.calls[1]).resolve([report("claude")]);
+    await refresh;
+    expect(store.reports()).toMatchObject([
+      { id: "codex:1@gpu", fetchedAt: report("codex").fetchedAt },
+    ]);
+    store.dispose();
+    setSecond(other.client);
+    expect(other.pushes).toHaveLength(1);
+    expect(peer.release).toHaveBeenCalledTimes(2);
   });
 
   it("coalesces automatic lists, retries failure and skips fresh reconnects until expiry", async () => {

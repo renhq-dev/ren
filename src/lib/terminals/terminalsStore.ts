@@ -11,6 +11,7 @@ import {
 import { errorText } from "../errorText";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
+import { observeHosts } from "../daemon/observeHosts";
 import { subscribeWithRenewal } from "../daemon/subscriptionRenewal";
 import { hostHomeDir } from "../daemon/client";
 import { buildHostOptions, type HostOption } from "../daemon/hostOptions";
@@ -508,49 +509,27 @@ export function createTerminalsStore(options: {
     });
   });
 
-  const remoteSubs = new Map<string, { client: RenDaemonClient; release: () => void }>();
-  const releaseRemoteSub = (hostId: string) => {
-    const sub = remoteSubs.get(hostId);
-    if (!sub) return;
-    remoteSubs.delete(hostId);
-    sub.release();
-    setRemoteTerminals((prev) => {
-      if (!(hostId in prev)) return prev;
-      const next = { ...prev };
-      delete next[hostId];
-      return next;
-    });
-  };
-
-  createEffect(() => {
-    const currentRemoteHosts = options.remoteHosts();
-    const wanted = new Map(currentRemoteHosts.map((remoteHost) => [remoteHost.hostId, remoteHost]));
-    for (const hostId of remoteSubs.keys()) {
-      const next = wanted.get(hostId);
-      if (!next || remoteSubs.get(hostId)?.client !== next.client) {
-        releaseRemoteSub(hostId);
-      }
-    }
-    for (const remoteHost of currentRemoteHosts) {
-      if (remoteSubs.has(remoteHost.hostId)) continue;
+  observeHosts(
+    () => options.remoteHosts().map(({ hostId, client }) => ({ key: hostId, client })),
+    ({ key: hostId, client }, current) => {
       const release = subscribeWithRenewal(
-        remoteHost.client.admin,
+        client.admin,
         (lost) => {
           let obs: ReturnType<RenDaemonClient["observeTerminals"]>;
           try {
-            obs = remoteHost.client.observeTerminals({});
+            obs = client.observeTerminals({});
           } catch {
             lost();
             return () => {};
           }
           let alive = true;
           const applyRemote = (list: TerminalList) => {
-            if (!alive) return;
+            if (!alive || !current()) return;
             const primaryId = untrack(options.primaryHostId);
             const scoped = list.terminals.map((terminal) =>
-              scopeRemoteTerminal(terminal, remoteHost.hostId, primaryId),
+              scopeRemoteTerminal(terminal, hostId, primaryId),
             );
-            setRemoteTerminals((prev) => ({ ...prev, [remoteHost.hostId]: scoped }));
+            setRemoteTerminals((prev) => ({ ...prev, [hostId]: scoped }));
           };
           const off = obs.subscribe({
             snapshot: applyRemote,
@@ -565,17 +544,20 @@ export function createTerminalsStore(options: {
         },
         {
           onLost: () =>
-            setRemoteTerminals((prev) =>
-              remoteHost.hostId in prev ? prev : { ...prev, [remoteHost.hostId]: [] },
-            ),
+            setRemoteTerminals((prev) => (hostId in prev ? prev : { ...prev, [hostId]: [] })),
         },
       );
-      remoteSubs.set(remoteHost.hostId, { client: remoteHost.client, release });
-    }
-  });
-  onCleanup(() => {
-    for (const hostId of remoteSubs.keys()) releaseRemoteSub(hostId);
-  });
+      return () => {
+        release();
+        setRemoteTerminals((prev) => {
+          if (!(hostId in prev)) return prev;
+          const next = { ...prev };
+          delete next[hostId];
+          return next;
+        });
+      };
+    },
+  );
 
   const waitingForRemote = () => {
     const id = options.scope()?.hostId ?? hostIdFromKey(options.threadId());

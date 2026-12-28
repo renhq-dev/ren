@@ -237,6 +237,7 @@ describe("createTerminalsStore", () => {
         ready = value;
         notify?.({ status: ready ? "connected" : "disconnected" });
       },
+      observer: () => must(obs),
       emitSnapshot: (terminals: TerminalInfo[]) => obs?.snapshot({ terminals }),
       emitUpdate: (terminals: TerminalInfo[]) => obs?.update({ terminals }),
       emitError: (err: unknown) => obs?.error(err),
@@ -763,6 +764,31 @@ describe("createTerminalsStore", () => {
     expect(ids(store.list())).toEqual(["shell", "srv_gpu:two"]);
     peer.emitUpdate([terminal("three")]);
     expect(ids(store.list())).toEqual(["shell", "srv_gpu:three"]);
+  });
+
+  it("replaces just the changed peer and ignores callbacks from its old observation", () => {
+    const peer = makeApi();
+    const other = makeApi();
+    const next = makeApi();
+    const { store, setRemoteHosts } = setup([remote("gpu", peer)]);
+    const stale = peer.observer();
+    peer.emitSnapshot([terminal("old")]);
+    setRemoteHosts([{ ...remote("gpu", peer), hostLabel: "New" }, remote("box", other)]);
+    expect(store.hostLabelFor("gpu:old")).toBe("New");
+    expect(peer.observeTerminals).toHaveBeenCalledOnce();
+    expect(peer.release).not.toHaveBeenCalled();
+    other.emitSnapshot([terminal("keep")]);
+    setRemoteHosts([remote("gpu", next), remote("box", other)]);
+    expect(peer.release).toHaveBeenCalledOnce();
+    expect(ids(store.list())).toEqual(["box:keep"]);
+    next.emitSnapshot([terminal("new")]);
+    stale.update({ terminals: [terminal("late")] });
+    expect(ids(store.list())).toEqual(["gpu:new", "box:keep"]);
+    expect(other.observeTerminals).toHaveBeenCalledOnce();
+    expect(other.release).not.toHaveBeenCalled();
+    dispose();
+    expect(other.release).toHaveBeenCalledOnce();
+    expect(next.release).toHaveBeenCalledOnce();
   });
 
   it("renews a failed peer observation on reconnect and accepts its replacement snapshot", () => {

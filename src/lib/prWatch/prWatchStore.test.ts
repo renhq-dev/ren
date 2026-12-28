@@ -61,6 +61,32 @@ describe("prWatchStore contract", () => {
     dispose();
   });
 
+  it("retains primary state across peer churn and ignores replaced and removed streams", async () => {
+    const self = fakePluginClient();
+    const old = fakePluginClient();
+    const next = fakePluginClient();
+    const primary = { serverId: "srv_self", client: self.client };
+    const { store, setHosts, dispose } = await mount([primary]);
+    self.push(snap("local"));
+    setHosts([{ ...primary }, { serverId: "peer", client: old.client }]);
+    old.push(snap("first"));
+    setHosts([{ serverId: "peer", client: next.client }, primary]);
+    expect(must(old.subs[0]).released).toBe(true);
+    expect(store.watchesFor("peer:first")).toHaveLength(1);
+    next.push(snap("latest"));
+    old.push(snap("late"));
+    expect(store.watchesFor("peer:latest")).toHaveLength(1);
+    setHosts([primary]);
+    next.push(snap("late"));
+    expect(store.hostState("peer")).toBeNull();
+    expect(must(next.subs[0]).released).toBe(true);
+    expect(self.subs).toHaveLength(1);
+    expect(must(self.subs[0]).released).toBe(false);
+    expect(store.watchesFor("local")).toHaveLength(1);
+    dispose();
+    expect(must(self.subs[0]).released).toBe(true);
+  });
+
   it("resubscribes with backoff on a closed or failed stream, keeping the last snapshot", async () => {
     const peer = fakePluginClient();
     const { store, dispose } = await mount([{ serverId: "srv_peer", client: peer.client }]);
