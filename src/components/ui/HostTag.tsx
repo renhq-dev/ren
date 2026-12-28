@@ -21,18 +21,10 @@ export function HostTag(props: HostTagProps) {
   const tone = createMemo(() => degraded()?.tone);
   const dot = createMemo(() => {
     const state = tone();
-    if (!state) return null;
-    return (
-      <StatusDot
-        tone={
-          state === "connecting"
-            ? "accent"
-            : state === "error" || state === "offline"
-              ? "danger"
-              : "warn"
-        }
-      />
-    );
+    if (state === "connecting") return <StatusDot tone="accent" />;
+    if (state === "retrying") return <StatusDot tone="warn" />;
+    if (state === "offline" || state === "error") return <StatusDot tone="danger" />;
+    return null;
   });
 
   return (

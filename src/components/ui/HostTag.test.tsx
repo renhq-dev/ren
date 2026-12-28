@@ -62,6 +62,7 @@ it("announces degraded states in a tooltip without replacing the label and clear
   onTestFinished(render(() => <HostTag label="mini" status={status()} />, root));
   const tag = root.querySelector<HTMLElement>("[data-host-tag]")!;
   const icon = tag.querySelector("svg");
+  const plainIcon = tag.firstElementChild!.cloneNode(true);
   const reference = document.createElement("div");
   const [tone, setTone] = createSignal<"accent" | "danger" | "warn">("accent");
   onTestFinished(render(() => <StatusDot tone={tone()} />, reference));
@@ -89,6 +90,10 @@ it("announces degraded states in a tooltip without replacing the label and clear
     expect(hasDot()).toBe(true);
     expect(tag.querySelector("svg")).toBe(icon);
   }
+  const disabled = describeHostStatus({ enabled: false, status: "disabled", nextRetryAt: null }, 0);
+  setStatus(disabled);
+  expect(resolveTooltipContent(tag)?.detail).toBe(disabled.label);
+  expect(tag.firstElementChild?.isEqualNode(plainIcon)).toBe(true);
   setStatus(describeHostStatus({ enabled: true, status: "online", nextRetryAt: null }, 0));
   expect(hasDot()).toBe(false);
   expect(readTooltipContent(tag)).toMatchObject({ detail: null, overflowOnly: true });
