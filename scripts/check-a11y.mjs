@@ -731,9 +731,9 @@ async function runSweep(browser, origin, task) {
   }
 }
 
-async function serveGallery(built) {
+async function serveGallery({ built, galleryDir }) {
   const shared = { root, configFile: path.join(root, "vite.config.ts"), logLevel: "error" };
-  if (!built) {
+  if (!built && !galleryDir) {
     const server = await createServer({
       ...shared,
       server: { host: "127.0.0.1", port: 0, hmr: false },
@@ -741,10 +741,12 @@ async function serveGallery(built) {
     await server.listen();
     return { origin: new URL(server.resolvedUrls.local[0]).origin, close: () => server.close() };
   }
-  const outDir = mkdtempSync(path.join(tmpdir(), "ren-gallery-"));
-  const removeBuild = () => rmSync(outDir, { recursive: true, force: true });
+  const outDir = galleryDir ?? mkdtempSync(path.join(tmpdir(), "ren-gallery-"));
+  const removeBuild = () => {
+    if (!galleryDir) rmSync(outDir, { recursive: true, force: true });
+  };
   try {
-    await build({ ...shared, mode: "gallery", build: { outDir } });
+    if (!galleryDir) await build({ ...shared, mode: "gallery", build: { outDir } });
     const server = await preview({
       ...shared,
       build: { outDir },
@@ -813,6 +815,7 @@ export function parseA11yArgs(argv) {
     options: {
       json: { type: "string" },
       built: { type: "boolean", default: false },
+      "gallery-dir": { type: "string" },
       viewport: { type: "string" },
       shard: { type: "string" },
       concurrency: { type: "string" },
@@ -821,6 +824,7 @@ export function parseA11yArgs(argv) {
   return {
     json: values.json,
     built: values.built,
+    galleryDir: values["gallery-dir"] ? path.resolve(values["gallery-dir"]) : undefined,
     viewports: selectViewports(values.viewport),
     shard: parseShard(values.shard),
     concurrency: parseConcurrency(values.concurrency),
@@ -929,7 +933,7 @@ async function main() {
   const report = { runs: [], violations: [], inkFailures: [], coverage: [] };
   let gallery;
   try {
-    gallery = await serveGallery(args.built);
+    gallery = await serveGallery(args);
     const { origin } = gallery;
     const results = await runWithConcurrency(tasks, args.concurrency, async (task) => {
       console.time(task.name);

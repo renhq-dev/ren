@@ -152,12 +152,17 @@ export function selectSuites(argv) {
 }
 
 export function suiteVitestArgs(suite, shard) {
-  const base = [...(suite.args ?? [])];
-  if (!shard) return base;
-  const adjusted = base.map((arg) =>
-    suite.name === "e2e" && arg === "--maxWorkers=4" ? "--maxWorkers=2" : arg,
-  );
-  return [...adjusted, `--shard=${String(shard)}`];
+  const args = [...(suite.args ?? [])];
+  if (shard) args.push(`--shard=${shard}`);
+  return args;
+}
+
+export function suiteBatches(suites) {
+  const core = suites.filter(({ dir }) => dir !== SERVER_UNIT.dir);
+  const server = suites.filter(({ dir }) => dir === SERVER_UNIT.dir);
+  const batches = [];
+  while (core.length) batches.push(core.splice(0, 2));
+  return [...batches, ...server.map((suite) => [suite])];
 }
 
 async function main() {
@@ -181,8 +186,6 @@ async function main() {
   }
   const work = mkdtempSync(path.join(realpathSync("/tmp"), "ren-daemon-"));
   const env = {
-    HOME: path.join(work, "home"),
-    TMPDIR: path.join(work, "tmp"),
     NODE_OPTIONS: "--disable-warning=DEP0205",
   };
   for (const name of ["PATH", "LANG", "LC_ALL", "TERM", "SHELL", "USER", "CI"]) {
@@ -197,29 +200,39 @@ async function main() {
       stopProcessesIn(work);
     });
   }
-  try {
-    mkdirSync(env.HOME);
-    mkdirSync(env.TMPDIR);
-    for (const suite of selection.suites) {
-      if (interruptions.length) break;
-      const { name, dir } = suite;
-      console.log(`\ntest-daemon: ${name}${selection.shard ? ` (shard ${selection.shard})` : ""}`);
-      const cwd = path.join(REN, dir);
-      const filters = ["--testNamePattern", `^(?!.*(?:${SKIPPED.join("|")}))`];
-      const status = await new Promise((resolve, reject) => {
-        const vitest = spawn(
-          path.join(cwd, "node_modules/.bin/vitest"),
-          ["run", ...suiteVitestArgs(suite, selection.shard), ...filters],
-          {
-            cwd,
-            env,
-            stdio: "inherit",
-          },
-        );
-        vitest.once("error", reject);
-        vitest.once("exit", resolve);
+  async function runSuite(suite, parallel) {
+    const { name, dir } = suite;
+    const home = path.join(work, `h-${name}`);
+    const tmp = path.join(work, `t-${name}`);
+    mkdirSync(home);
+    mkdirSync(tmp);
+    console.log(`\ntest-daemon: ${name}${selection.shard ? ` (shard ${selection.shard})` : ""}`);
+    const cwd = path.join(REN, dir);
+    const args = suiteVitestArgs(suite, selection.shard);
+    if (parallel) args.push("--maxWorkers=2");
+    const filters = ["--testNamePattern", `^(?!.*(?:${SKIPPED.join("|")}))`];
+    const status = await new Promise((resolve) => {
+      const vitest = spawn(
+        path.join(cwd, "node_modules/.bin/vitest"),
+        ["run", ...args, ...filters],
+        {
+          cwd,
+          env: { ...env, HOME: home, TMPDIR: tmp },
+          stdio: "inherit",
+        },
+      );
+      vitest.once("error", (error) => {
+        console.error(error);
+        resolve(1);
       });
-      if (status !== 0) failed.push(name);
+      vitest.once("exit", resolve);
+    });
+    if (status !== 0) failed.push(name);
+  }
+  try {
+    for (const batch of suiteBatches(selection.suites)) {
+      if (interruptions.length) break;
+      await Promise.all(batch.map((suite) => runSuite(suite, batch.length > 1)));
     }
   } finally {
     const stopped = stopProcessesIn(work);

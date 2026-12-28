@@ -21,9 +21,10 @@ If a change alters canonical registries tracked by [FEATURE_MAP.json](FEATURE_MA
 
 For pull requests and pushes to `main`, see the workflow definitions for paths and job names.
 
-- [Check](../.github/workflows/check.yml) validates PR titles or pushed commits. The `check` job runs `pnpm run verify`, `pnpm run test`, `pnpm run test:scripts`, and `pnpm run paseo check --offline`. The `a11y` matrix splits gallery scans across four runners (`pnpm run a11y -- --built --shard 1/4 --concurrency 1` for the first). On Node 22, `pack` builds both tarballs and runs [the smoke test](../scripts/smoke-pack.mjs), which installs them, checks SDK imports, type-checks a scaffolded plugin and exercises the CLIs against a scratch daemon.
-- [Daemon](../.github/workflows/daemon.yml) covers daemon sources, dependency inputs, and selected scripts and CI files. It excludes the two daemon guides. Its core job runs `protocol client plugin plugins cli`. The `server` and `providers` suites share three shards, and `e2e` runs in two. Reproduce one with `pnpm run test:daemon server providers --shard 1/3`.
-- [Rust](../.github/workflows/rust.yml) runs the [native checks](../src-tauri/AGENTS.md#verification) for changes under `src-tauri/` excluding Markdown, or changes to the workflow itself.
+- [Check](../.github/workflows/check.yml) validates PR titles or pushed commits and primes the daemon cache. Verification, Vitest’s node, dom and scripts projects, and daemon shards then run in parallel. The scripts job also runs `pnpm run paseo check --offline`. On Node 22, `pack` uses the verified web build to package both tarballs and runs [the smoke test](../scripts/smoke-pack.mjs) against a scratch daemon.
+- The four accessibility shards share a gallery build. Reproduce the first with `pnpm run a11y -- --built --shard 1/4 --concurrency 2`. All pushes to `main` run them. PRs confined to documentation or selected daemon backend paths skip them.
+- Daemon jobs cover daemon sources, dependency inputs, selected scripts and CI files. The core job runs `protocol client plugin plugins cli` in separate temporary directories, up to two suites at a time. The `server` and `providers` suites share three shards, and `e2e` runs in two. Reproduce one with `pnpm run test:daemon server providers --shard 1/3`.
+- [Rust](../.github/workflows/rust.yml) runs the [native checks](../src-tauri/AGENTS.md#verification) in parallel macOS and iOS jobs for non-Markdown changes under `src-tauri/` or changes to workflows and actions.
 
 Locally, `pnpm run verify` builds the daemon first, then runs static checks and the production web build with its [bundle check](ARCHITECTURE.md#bundle). Static checks include separate type checks for ren-owned daemon sources and tests, and Knip checks the ren modules in the client, protocol, and server. `pnpm run check` runs static checks, the node and dom tests, and accessibility scans. Heavy script tests and daemon suites have separate commands.
 
@@ -83,7 +84,7 @@ Use Chrome DevTools MCP only for DevTools performance traces (idle `requestAnima
 
 ## Dev Preview Flags & Viewport Matrix
 
-- **`/?design`:** Daemon-free specimen (`Full`/`820`/`390` frames, `Normal`/`Stress` copy; target of `pnpm run a11y`). Vite enables it in dev and in `gallery` mode. `pnpm run a11y -- --built` makes a temporary `gallery` build because production `dist/` omits it.
+- **`/?design`:** Daemon-free specimen (`Full`/`820`/`390` frames, `Normal`/`Stress` copy; target of `pnpm run a11y`). Vite enables it in dev and in `gallery` mode. `pnpm run a11y -- --built` makes a temporary `gallery` build because production `dist/` omits it. Pass `--gallery-dir <dir>` to reuse output from `vite build --mode gallery`.
 - **`?ren-shell=macos` / `?ren-shell=ios`:** Vite dev-only shell previews (`36px` top chrome, traffic lights, drag band).
 
 | Preset | Size & DPR | Profile | Key layout check |

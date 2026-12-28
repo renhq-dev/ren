@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SUITES, SUITES, selectSuites, suiteVitestArgs } from "./test-daemon.mjs";
+import {
+  DEFAULT_SUITES,
+  SUITES,
+  selectSuites,
+  suiteBatches,
+  suiteVitestArgs,
+} from "./test-daemon.mjs";
 
 describe("test-daemon suite selection", () => {
   it("defaults to fast core suites and includes all suites with --all", () => {
@@ -19,13 +25,25 @@ describe("test-daemon suite selection", () => {
     expect(() => selectSuites(["bogus"])).toThrow(/unknown suite/);
   });
 
-  it("validates --shard and lowers e2e worker concurrency on sharded runs", () => {
+  it("pairs core suites and keeps suites sharing the server directory separate", () => {
+    const batches: (typeof SUITES)[] = suiteBatches(selectSuites(["--all"]).suites);
+    expect(batches.map((batch) => batch.map(({ name }) => name))).toEqual([
+      ["protocol", "client"],
+      ["plugin", "plugins"],
+      ["cli"],
+      ["server"],
+      ["providers"],
+      ["e2e"],
+    ]);
+  });
+
+  it("validates --shard and retains e2e worker concurrency on sharded runs", () => {
     const selected = selectSuites(["e2e", "--shard", "1/2"]);
     expect(selected.shard).toBe("1/2");
     expect(selected.suites.map(({ name }) => name)).toEqual(["e2e"]);
     expect(suiteVitestArgs(selected.suites[0], selected.shard)).toEqual([
       "--fileParallelism",
-      "--maxWorkers=2",
+      "--maxWorkers=4",
       ".e2e.test.ts",
       "--shard=1/2",
     ]);
