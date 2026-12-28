@@ -2592,13 +2592,15 @@ export const FileExplorerRequestSchema = z.object({
   maxBytes: z.number().int().positive().optional(),
 });
 
+export const MAX_UPLOADED_IMAGE_BYTES = 50 * 1024 * 1024;
+
 export const FileUploadRequestSchema = z.object({
   type: z.literal("file.upload.request"),
-  fileName: z.string().min(1),
-  mimeType: z.string().min(1),
-  size: z.number().int().nonnegative(),
-  modifiedAt: z.string(),
-  requestId: z.string(),
+  fileName: z.string().min(1).max(1024),
+  mimeType: z.string().min(1).max(255),
+  size: z.number().int().nonnegative().max(MAX_UPLOADED_IMAGE_BYTES),
+  modifiedAt: z.string().max(128),
+  requestId: z.string().min(1).max(255).refine((id) => new TextEncoder().encode(id).length <= 255),
 });
 
 export const ClearAgentAttentionMessageSchema = z.object({

@@ -5,10 +5,15 @@ import { basename, extname, isAbsolute, join, relative, sep } from "node:path";
 
 import { FileTransferOpcode, type FileTransferFrame } from "@ren/protocol/binary-frames/index";
 import { getErrorMessage } from "@ren/protocol/error-utils";
-import type { UploadedFileAttachment, UploadedImage } from "@ren/protocol/messages";
+import {
+  MAX_UPLOADED_IMAGE_BYTES,
+  type UploadedFileAttachment,
+  type UploadedImage,
+} from "@ren/protocol/messages";
 import type { FileUploadRequest, FileUploadResponse } from "../messages.js";
+import { admitUpload, assertUploadSize, writeNewUpload } from "../ren/upload-storage.js";
 
-export const MAX_UPLOADED_IMAGE_BYTES = 50 * 1024 * 1024;
+export { MAX_UPLOADED_IMAGE_BYTES };
 const READ_UPLOAD_OPEN_FLAGS =
   process.platform === "win32" ? constants.O_RDONLY : constants.O_RDONLY | constants.O_NOFOLLOW;
 
@@ -103,8 +108,7 @@ export async function writeUploadedFile(input: {
   const fileName = sanitizeFileName(input.fileName);
   const directory = join(input.renHome, "uploads", id);
   const path = join(directory, fileName);
-  await mkdir(directory, { recursive: true });
-  await writeFile(path, bytes, { flag: "wx" });
+  await writeNewUpload(path, bytes);
   return {
     type: "uploaded_file",
     id,
@@ -156,7 +160,9 @@ export class FileUploadStore {
     source: object = this.defaultSource,
     finished: (response: FileUploadResponse | null) => void = () => {},
   ): () => Promise<void> {
-    const existingUpload = this.pending.get(source)?.get(request.requestId);
+    const pending = this.pending.get(source);
+    if (!admitUpload(request, pending, finished)) return async () => {};
+    const existingUpload = pending?.get(request.requestId);
     if (existingUpload) void this.cancel(existingUpload).catch(() => {});
     const fileName = sanitizeFileName(request.fileName);
     const id = `upload_${randomUUID()}`;
@@ -234,7 +240,7 @@ export class FileUploadStore {
   private async startWriting(upload: PendingUpload): Promise<void> {
     if (upload.started) throw new Error("Upload begin frame repeated.");
     await mkdir(join(this.renHome, "uploads", upload.id), { recursive: true });
-    await writeFile(upload.path, new Uint8Array());
+    await writeFile(upload.path, new Uint8Array(), { flag: "wx" });
     upload.started = true;
   }
 
@@ -243,6 +249,7 @@ export class FileUploadStore {
       throw new Error("Upload chunks arrived before file begin.");
     }
     const nextReceivedBytes = upload.receivedBytes + bytes.byteLength;
+    assertUploadSize(nextReceivedBytes);
     if (nextReceivedBytes > upload.size) {
       throw new Error(
         `Upload exceeded declared size: expected ${upload.size}, received ${nextReceivedBytes}.`,

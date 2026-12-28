@@ -283,10 +283,11 @@ interface Caller {
   currentModeId: string | null;
 }
 
-function resolverFor(client: DaemonClient, caller: Caller | null) {
+function resolverFor(client: DaemonClient, caller: Caller | null, renHome?: string) {
   return createHostResolver({
     serverId: "origin",
     callerAgentId: caller ? "caller" : undefined,
+    renHome,
     caller: () => caller,
     callerPolicy: { assertMutableLabels() {} },
     local: {} as HostOperations,
@@ -310,6 +311,45 @@ const createArgs = {
   initialPrompt: "Summarize",
 };
 
+test("remote tool inputs fail before any client method is called", async () => {
+  const resolver = resolverFor({} as DaemonClient, visibleCodexCaller);
+  const cases: [keyof HostOperations, Record<string, unknown>][] = [
+    ["sendPrompt", { agentId: "a", prompt: "test", activeTurnBehavior: "bad" }],
+    ["sendPrompt", { agentId: "a", prompt: "test", files: [42] }],
+    ["archiveAgent", { agentId: 1 }],
+    ["cancelAgent", { agentId: " " }],
+    ["getStatus", {}],
+    ["getActivity", { agentId: "a", afterSeq: -1 }],
+    ["listAgents", { statuses: ["missing"] }],
+    ["listAgents", { labels: { a: true } }],
+    ["listWorkspaces", { limit: 101 }],
+    ["inspectWorkspace", { workspaceId: [] }],
+    ["createWorkspace", { isolation: "worktree", path: "/repo", prNumber: "3" }],
+    ["archiveWorkspace", { workspaceId: "w", force: "true" }],
+    ["updateWorkspace", { workspaceId: "w", title: false, metadata: { a: 1 } }],
+    ["updateWorkspace", { workspaceId: "w", metadata: { value: BigInt(1) } }],
+  ];
+  for (const [operation, args] of cases) {
+    await expect(
+      resolver.use("peer", (host) => host[operation](args, {})),
+    ).rejects.toBeInstanceOf(RenToolInputError);
+  }
+});
+
+test("remote cancellation distinguishes an acknowledgement from prior activity and propagates failure", async () => {
+  const agent = { id: "resolved", status: "idle" };
+  const client = {
+    fetchAgent: async () => ({ agent }),
+    cancelAgent: vi.fn(async () => {}),
+  };
+  const resolver = resolverFor(client as unknown as DaemonClient, visibleCodexCaller);
+  const cancel = () => resolver.use("peer", (host) => host.cancelAgent({ agentId: "res" }, {}));
+  expect((await cancel()).structuredContent).toEqual({ success: true });
+  expect(client.cancelAgent).toHaveBeenCalledWith(agent.id);
+  client.cancelAgent.mockRejectedValueOnce(new Error("cancel failed"));
+  await expect(cancel()).rejects.toThrow("cancel failed");
+});
+
 test("remote tools validate the entire file list and target before uploading or dispatching", async () => {
   const dir = await createTempDir("mcp-files-");
   const spec = join(dir, "spec.md");
@@ -326,14 +366,17 @@ test("remote tools validate the entire file list and target before uploading or 
     sendMessage: vi.fn(),
     setAgentMode: vi.fn(),
   };
-  const resolver = resolverFor(client as unknown as DaemonClient, null);
+  const renHome = await createTempDir("mcp-home-");
+  const resolver = resolverFor(client as unknown as DaemonClient, visibleCodexCaller, renHome);
   const create = (files: string[], overrides = {}) =>
     resolver.use("peer", (host) => host.createAgent({ ...createArgs, files, ...overrides }, {}));
   const send = (files: string[], agentId = "agent") =>
     resolver.use("peer", (host) =>
       host.sendPrompt({ agentId, prompt: "Read", files, sessionMode: "default" }, {}),
     );
-  const invalid = ["relative.md", join(dir, "missing"), dir, large];
+  const secret = join(renHome, "hosts.json");
+  await writeFile(secret, "{}");
+  const invalid = ["relative.md", join(dir, "missing"), dir, large, secret];
   if (process.platform !== "win32") {
     const fifo = join(dir, "fifo");
     execFileSync("mkfifo", [fifo]);

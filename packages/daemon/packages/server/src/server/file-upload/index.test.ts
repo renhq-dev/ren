@@ -24,7 +24,8 @@ import {
   type FileTransferFrame,
 } from "@ren/protocol/binary-frames/index";
 import type { FileUploadResponse } from "../messages.js";
-import { FileUploadStore } from "./index.js";
+import { FileUploadRequestSchema } from "@ren/protocol/messages";
+import { FileUploadStore, MAX_UPLOADED_IMAGE_BYTES, writeUploadedFile } from "./index.js";
 
 const tempDirs: string[] = [];
 
@@ -34,6 +35,69 @@ describe("file uploads", () => {
     for (const dir of tempDirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  const request = (requestId: string, size = 1) => ({
+    type: "file.upload.request" as const,
+    fileName: "file.txt",
+    mimeType: "text/plain",
+    modifiedAt: "2026-05-02T00:00:00.000Z",
+    requestId,
+    size,
+  });
+
+  it("bounds upload metadata and size on the wire and at both storage entry points", async () => {
+    const renHome = makeRenHome();
+    const uploads = new FileUploadStore({ renHome });
+    const valid = request("a", MAX_UPLOADED_IMAGE_BYTES);
+    expect(FileUploadRequestSchema.parse(valid)).toEqual(valid);
+    for (const patch of [
+      { size: MAX_UPLOADED_IMAGE_BYTES + 1 },
+      { fileName: "x".repeat(1025) },
+      { mimeType: "x".repeat(256) },
+      { requestId: "x".repeat(256) },
+      { requestId: "図".repeat(86) },
+      { modifiedAt: "x".repeat(129) },
+    ]) {
+      expect(FileUploadRequestSchema.safeParse({ ...valid, ...patch }).success).toBe(false);
+    }
+    const finished = vi.fn();
+    uploads.beginUpload(request("big", MAX_UPLOADED_IMAGE_BYTES + 1), undefined, finished);
+    expect(finished).toHaveBeenCalledWith(expect.objectContaining({
+      payload: { requestId: "big", file: null, error: expect.any(String) },
+    }));
+    const bytes = new Uint8Array(MAX_UPLOADED_IMAGE_BYTES + 1);
+    await expect(writeUploadedFile({ ...valid, renHome, bytes })).rejects.toThrow("50 MiB");
+    uploads.beginUpload(valid);
+    await uploads.receiveFrame(uploadBegins("a"));
+    await expect(uploads.receiveFrame({
+      opcode: FileTransferOpcode.FileChunk, requestId: "a", payload: bytes,
+    })).resolves.toMatchObject({ payload: { file: null, error: expect.stringContaining("50 MiB") } });
+    expect(readdirSync(join(renHome, "uploads"))).toEqual([]);
+  });
+
+  it("limits pending count and reserved bytes independently per source and releases capacity", async () => {
+    const uploads = new FileUploadStore({ renHome: makeRenHome() });
+    const source = {};
+    const finished = vi.fn();
+    const cancel = Array.from({ length: 16 }, (_, i) => uploads.beginUpload(request(String(i)), source, finished));
+    expect(finished).not.toHaveBeenCalled();
+    uploads.beginUpload(request("overflow"), source, finished);
+    expect(finished).toHaveBeenCalledTimes(1);
+    expect(finished.mock.calls[0]?.[0].payload.error).toMatch(/too many/i);
+    const other = {};
+    const first = uploads.beginUpload(request("a", MAX_UPLOADED_IMAGE_BYTES), other, finished);
+    const second = uploads.beginUpload(request("b", MAX_UPLOADED_IMAGE_BYTES), other, finished);
+    expect(finished).toHaveBeenCalledTimes(1);
+    uploads.beginUpload(request("c"), other, finished);
+    expect(finished.mock.calls[1]?.[0].payload.error).toContain("100 MiB");
+    await first();
+    await cancel.pop()?.();
+    finished.mockClear();
+    const next = uploads.beginUpload(request("overflow"), source, finished);
+    const retry = uploads.beginUpload(request("c", MAX_UPLOADED_IMAGE_BYTES), other, finished);
+    expect(finished).not.toHaveBeenCalled();
+    await Promise.all([...cancel, next, retry, second].map((stop) => stop()));
   });
 
   it("stores chunked upload bytes and returns an uploaded-file attachment", async () => {

@@ -4,7 +4,6 @@ import { parentAddressLabels } from "@ren/protocol/agent-labels";
 import { MAX_HOST_CHANNEL_FRAME_BYTES } from "@ren/protocol/binary-frames/index";
 import { CLIENT_CAPS } from "@ren/protocol/client-capabilities";
 import type {
-  AgentActiveTurnBehavior,
   AgentSnapshotPayload,
   DaemonPermission,
   WorkspaceArchiveWarning,
@@ -27,6 +26,7 @@ import {
   toWorkspaceMcpInspectPayload,
   toWorkspaceMcpListItem,
 } from "../discovery-projections.js";
+import { remoteInput } from "../../ren/host-operation-inputs.js";
 import { messageFilesSchema, readMessageFiles, storeMessageFiles } from "../../ren/message-files.js";
 import { fetchRemoteAgentActivity } from "../../ren/context-handoff/index.js";
 import {
@@ -314,64 +314,16 @@ async function requireRemoteAgent(client: DaemonClient, agentId: string) {
   return agent;
 }
 
-interface ParsedListAgentsArgs {
-  query?: string;
-  workspaceId?: string;
-  cwd?: string;
-  statuses?: AgentSnapshotPayload["status"][];
-  labels?: Record<string, string>;
-  hasLabels: boolean;
-  includeArchived: boolean;
-  includeBackground: boolean;
-  limit: number;
-}
-
-interface ParsedListWorkspacesArgs {
-  query?: string;
-  projectId?: string;
-  cwd?: string;
-  includeBackground: boolean;
-  limit: number;
-}
-
-function normalizeOptionalString(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-}
-
-function parseListAgentsArgs(args: Record<string, unknown>): ParsedListAgentsArgs {
-  const labels = args.labels as Record<string, string> | undefined;
-  return {
-    query: normalizeOptionalString(args.query),
-    workspaceId: normalizeOptionalString(args.workspaceId),
-    cwd: normalizeOptionalString(args.cwd),
-    statuses: args.statuses as AgentSnapshotPayload["status"][] | undefined,
-    labels,
-    hasLabels: Boolean(labels && Object.keys(labels).length > 0),
-    includeArchived: args.includeArchived === true,
-    includeBackground: args.includeBackground === true,
-    limit: typeof args.limit === "number" ? args.limit : 20,
-  };
-}
-
-function parseListWorkspacesArgs(args: Record<string, unknown>): ParsedListWorkspacesArgs {
-  return {
-    query: normalizeOptionalString(args.query),
-    projectId: normalizeOptionalString(args.projectId),
-    cwd: normalizeOptionalString(args.cwd),
-    includeBackground: args.includeBackground === true,
-    limit: typeof args.limit === "number" ? args.limit : 20,
-  };
-}
-
-async function fetchRemoteAgentsDirect(client: DaemonClient, parsed: ParsedListAgentsArgs) {
+async function fetchRemoteAgentsDirect(
+  client: DaemonClient,
+  parsed: ReturnType<typeof remoteInput.listAgents>,
+) {
   const filter: Record<string, unknown> = { includeArchived: parsed.includeArchived };
   if (parsed.query) filter.query = parsed.query;
   if (parsed.workspaceId) filter.workspaceId = parsed.workspaceId;
   if (parsed.cwd) filter.cwd = parsed.cwd;
   if (parsed.statuses?.length) filter.statuses = parsed.statuses;
-  if (parsed.hasLabels && parsed.labels) filter.labels = parsed.labels;
+  if (parsed.labels && Object.keys(parsed.labels).length) filter.labels = parsed.labels;
   if (parsed.includeBackground) filter.includeBackground = true;
 
   const response = await client.fetchAgents({
@@ -387,7 +339,10 @@ async function fetchRemoteAgentsDirect(client: DaemonClient, parsed: ParsedListA
   };
 }
 
-async function fetchRemoteWorkspacesDirect(client: DaemonClient, parsed: ParsedListWorkspacesArgs) {
+async function fetchRemoteWorkspacesDirect(
+  client: DaemonClient,
+  parsed: ReturnType<typeof remoteInput.listWorkspaces>,
+) {
   const filter: Record<string, unknown> = {};
   if (parsed.query) filter.query = parsed.query;
   if (parsed.projectId) filter.projectId = parsed.projectId;
@@ -409,6 +364,7 @@ async function fetchRemoteWorkspacesDirect(client: DaemonClient, parsed: ParsedL
 export function createHostResolver(input: {
   serverId: string;
   local: HostOperations;
+  renHome?: string;
   hosts: () => ToolHosts;
   callerAgentId?: string;
   /** The destination can't see the caller, so its background and mode defaults resolve before routing. */
@@ -452,7 +408,7 @@ export function createHostResolver(input: {
             ) {
               throw new Error("Update the host to use background agents.");
             }
-            const files = await readMessageFiles(parsed.files);
+            const files = await readMessageFiles(parsed.files, input);
             const attachments = await storeMessageFiles(files, { client });
             const snapshot = await client.createAgent({
               config: {
@@ -483,8 +439,9 @@ export function createHostResolver(input: {
               detached,
             });
           },
-          async sendPrompt(args, context) {
-            const requestedId = args.agentId as string;
+          async sendPrompt(raw, context) {
+            const args = remoteInput.sendPrompt(raw);
+            const requestedId = args.agentId;
             const agent = (
               await client.fetchAgent(requestedId).catch((error) => {
                 // Snapshot preflight precedes sendMessage, so failure is definitely unsent.
@@ -497,29 +454,28 @@ export function createHostResolver(input: {
             const sendOptions = {
               sourceAgentId: input.callerAgentId,
               sourceAgentServerId: input.callerAgentId ? input.serverId : undefined,
-              activeTurnBehavior: args.activeTurnBehavior as AgentActiveTurnBehavior | undefined,
+              activeTurnBehavior: args.activeTurnBehavior,
             };
-            const files = await readMessageFiles(args.files as string[] | undefined);
             let attachments;
-            if (files.length) {
+            if (args.files?.length) {
               try {
                 client.preflightAgentMessage(sendOptions);
+                const files = await readMessageFiles(args.files, input);
                 attachments = await storeMessageFiles(files, { client });
               } catch (error) {
+                if (error instanceof RenToolInputError) throw error;
                 throw new HostOperationRejectedError(error);
               }
             }
             // Human sends retain the established mode RPC on older connected hosts.
             // Agent sends apply their requested mode when the recipient dispatches the batch.
             if (!input.callerAgentId && args.sessionMode !== undefined) {
-              await client.setAgentMode(agentId, args.sessionMode as string);
+              await client.setAgentMode(agentId, args.sessionMode);
             }
             const receipt = await client
-              .sendMessage(agentId, args.prompt as string, {
+              .sendMessage(agentId, args.prompt, {
                 ...(attachments ? { attachments } : {}),
-                sessionMode: input.callerAgentId
-                  ? (args.sessionMode as string | undefined)
-                  : undefined,
+                sessionMode: input.callerAgentId ? args.sessionMode : undefined,
                 ...sendOptions,
               })
               .catch((error) => {
@@ -549,33 +505,23 @@ export function createHostResolver(input: {
             });
           },
           async archiveAgent(args) {
-            const agent = await requireRemoteAgent(client, args.agentId as string);
+            const agent = await requireRemoteAgent(client, remoteInput.agent(args).agentId);
             await client.archiveAgent(agent.id);
             return result({ success: true });
           },
           async cancelAgent(args) {
-            const agent = await requireRemoteAgent(client, args.agentId as string);
+            const agent = await requireRemoteAgent(client, remoteInput.agent(args).agentId);
             await client.cancelAgent(agent.id);
-            return result({ success: agent.status === "running" || Boolean(agent.activeTurn) });
+            return result({ success: true });
           },
           async getStatus(args) {
-            const agent = await requireRemoteAgent(client, args.agentId as string);
+            const agent = await requireRemoteAgent(client, remoteInput.agent(args).agentId);
             return result({ status: agent.status, snapshot: agent });
           },
           async getActivity(args) {
-            const requestedId = args.agentId as string;
-            const limit = args.limit as number | undefined;
-            const afterSeq = args.afterSeq as number | undefined;
-            const beforeSeq = args.beforeSeq as number | undefined;
-            const maxChars = args.maxChars as number | undefined;
-            const agent = await requireRemoteAgent(client, requestedId);
-
-            const summary = await fetchRemoteAgentActivity(client, agent.id, {
-              limit,
-              afterSeq,
-              beforeSeq,
-              maxChars,
-            });
+            const { agentId, ...range } = remoteInput.getActivity(args);
+            const agent = await requireRemoteAgent(client, agentId);
+            const summary = await fetchRemoteAgentActivity(client, agent.id, range);
             return result({
               agentId: agent.id,
               ...summary,
@@ -583,50 +529,39 @@ export function createHostResolver(input: {
             });
           },
           async listAgents(args) {
-            const parsed = parseListAgentsArgs(args);
+            const parsed = remoteInput.listAgents(args);
 
             return result(await fetchRemoteAgentsDirect(client, parsed));
           },
           async listWorkspaces(args) {
-            const parsed = parseListWorkspacesArgs(args);
+            const parsed = remoteInput.listWorkspaces(args);
 
             return result(await fetchRemoteWorkspacesDirect(client, parsed));
           },
           async inspectWorkspace(args) {
-            const workspaceId = typeof args.workspaceId === "string" ? args.workspaceId.trim() : "";
-            if (!workspaceId) {
-              throw new RenToolInputError("workspaceId is required when targeting a remote host");
-            }
+            const { workspaceId } = remoteInput.inspectWorkspace(args);
             const workspace = await client.fetchWorkspace(workspaceId);
             if (!workspace) {
               throw new RenToolInputError(`Workspace ${workspaceId} not found`);
             }
             return result(toWorkspaceMcpInspectPayload(workspace));
           },
-          async createWorkspace(args) {
+          async createWorkspace(raw) {
+            const args = remoteInput.createWorkspace(raw);
             const response = await client.createWorkspace({
               source: buildRemoteWorkspaceSource(args),
-              title: args.title as string | undefined,
+              title: args.title,
               ...(args.metadata !== undefined
-                ? {
-                    metadata: applyRecordPatch<JsonValue>(
-                      {},
-                      args.metadata as Record<string, JsonValue>,
-                    ),
-                  }
+                ? { metadata: applyRecordPatch<JsonValue>({}, args.metadata) }
                 : {}),
-              background: inheritWorkspaceBackground(
-                args.background as boolean | undefined,
-                input.caller(),
-              ),
+              background: inheritWorkspaceBackground(args.background, input.caller()),
             });
             if (response.error || !response.workspace)
               throw new Error(response.error ?? "Workspace creation failed");
             return result(workspaceSummary(response.workspace));
           },
           async archiveWorkspace(args) {
-            const workspaceId = args.workspaceId as string;
-            const force = args.force === true;
+            const { workspaceId, force } = remoteInput.archiveWorkspace(args);
             if (!force && !client.getLastServerInfoMessage()?.features?.workspaceArchiveWarnings) {
               throw new Error("Update the host to support workspace archive warnings");
             }
@@ -646,12 +581,7 @@ export function createHostResolver(input: {
             });
           },
           async updateWorkspace(args) {
-            const workspaceId = typeof args.workspaceId === "string" ? args.workspaceId.trim() : "";
-            if (!workspaceId) {
-              throw new RenToolInputError("workspaceId is required when targeting a remote host");
-            }
-            const title = args.title as string | null | undefined;
-            const metadata = args.metadata as Record<string, JsonValue> | undefined;
+            const { workspaceId, title, metadata } = remoteInput.updateWorkspace(args);
             if (title === undefined && metadata === undefined) {
               throw new RenToolInputError(
                 "Specify at least one field to update: title or metadata",
@@ -673,8 +603,8 @@ export function createHostResolver(input: {
     },
   };
 }
-function buildRemoteWorkspaceSource(args: Record<string, unknown>) {
-  const isolation = z.enum(["local", "worktree", "managed"]).parse(args.isolation);
+function buildRemoteWorkspaceSource(args: ReturnType<typeof remoteInput.createWorkspace>) {
+  const { isolation, path } = args;
   if (isolation === "managed") {
     if (args.path !== undefined) {
       throw new RenToolInputError("path cannot be set when isolation is managed");
@@ -695,12 +625,12 @@ function buildRemoteWorkspaceSource(args: Record<string, unknown>) {
     }
     return { kind: "managed_directory" as const };
   }
-  const path = z.string().min(1).parse(args.path);
+  if (!path) throw new RenToolInputError("path is required when targeting a remote host");
   if (isolation === "local") {
     return {
       kind: "directory" as const,
       path,
-      projectId: args.projectId as string | undefined,
+      projectId: args.projectId,
     };
   }
   if (args.mode === "branch-off" && args.prNumber !== undefined) {
@@ -710,17 +640,17 @@ function buildRemoteWorkspaceSource(args: Record<string, unknown>) {
   return {
     kind: "worktree" as const,
     cwd: path,
-    projectId: args.projectId as string | undefined,
+    projectId: args.projectId,
     // A pull request with no mode is checked out, as it was before a pull request could be branched off.
     action:
       args.mode === "branch-off" || (args.mode === undefined && args.prNumber === undefined)
         ? ("branch-off" as const)
         : ("checkout" as const),
-    baseBranch: args.baseBranch as string | undefined,
-    branchName: args.branchName as string | undefined,
-    refName: args.branch as string | undefined,
-    githubPrNumber: args.prNumber as number | undefined,
-    worktreeSlug: args.worktreeSlug as string | undefined,
+    baseBranch: args.baseBranch,
+    branchName: args.branchName,
+    refName: args.branch,
+    githubPrNumber: args.prNumber,
+    worktreeSlug: args.worktreeSlug,
   };
 }
 

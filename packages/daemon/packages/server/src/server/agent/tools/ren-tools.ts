@@ -1,5 +1,4 @@
-import { messageFilesSchema, readMessageFiles, storeMessageFiles } from "../../ren/message-files.js";
-import { resolveAgentPrompt } from "../prompt-attachments.js";
+import { messageFilesSchema, withLocalMessageFiles } from "../../ren/message-files.js";
 import { registerPluginTools } from "./plugin-tools.js";
 import type { AgentSubscriptions } from "../agent-subscriptions/index.js";
 import type { AgentMessageDelivery } from "../agent-messages/index.js";
@@ -34,6 +33,7 @@ import type { AgentManager, ManagedAgent } from "../agent-manager.js";
 import {
   AgentActiveTurnBehaviorSchema,
   AgentProfileSchema,
+  type UploadedFileAttachment,
 } from "@ren/protocol/messages";
 import type { DaemonConfigStore } from "../../daemon-config-store.js";
 import { normalizeDaemonToolGroups, type ResolvedDaemonToolsConfig } from "../../tools-config.js";
@@ -692,9 +692,10 @@ function createToolCatalog(
     logger,
   } = options;
   const childLogger = logger.child({ module: "agent", component: "ren-tool-catalog" });
+  const localServerId = options.serverId ?? "self";
   const callerPolicy = createAgentCallerPolicy({
     callerAgentId,
-    serverId: options.serverId,
+    serverId: localServerId,
     agentManager,
     agentStorage,
     providerSnapshotManager,
@@ -807,11 +808,11 @@ function createToolCatalog(
 
   async function registerRemoteCreation(
     name: string,
-    destination: string | undefined,
+    destination: string,
     input: Record<string, unknown>,
     response: RenToolResult,
   ): Promise<{ detached: boolean; subscribed: boolean; guidance: string } | undefined> {
-    if (name !== "create_agent" || destination === options.serverId || response.isError) {
+    if (name !== "create_agent" || destination === localServerId || response.isError) {
       return undefined;
     }
     const detached = input.detached === true;
@@ -855,7 +856,8 @@ function createToolCatalog(
     ["list_agents", "listAgents"],
   ] as const satisfies ReadonlyArray<readonly [string, keyof HostOperations]>);
   const hostResolver = createHostResolver({
-    serverId: options.serverId ?? "self",
+    serverId: localServerId,
+    renHome: options.renHome,
     callerAgentId,
     caller: () => resolveCallerAgent(),
     callerPolicy,
@@ -925,9 +927,16 @@ function createToolCatalog(
             : { ...(original as z.ZodRawShape), ...selector },
       };
       handler = async ({ serverId, ...input }, context) => {
-        const destination = serverId ?? options.serverId;
+        if (
+          (operation === "createAgent" || operation === "sendPrompt") &&
+          input.files?.length &&
+          !resolveCallerAgent()
+        ) {
+          throw new RenToolInputError("Files require an agent caller");
+        }
+        const destination = serverId ?? localServerId;
         const operationContext =
-          name === "send_agent_prompt" && destination !== options.serverId && callerAgentId
+          name === "send_agent_prompt" && destination !== localServerId && callerAgentId
             ? {
                 ...context,
                 remoteCaller: {
@@ -944,7 +953,7 @@ function createToolCatalog(
         const execute = () =>
           hostResolver.use(serverId, (host) => host[operation](input, operationContext));
         if (
-          destination === options.serverId &&
+          destination === localServerId &&
           (name === "archive_workspace" || name === "archive_agent" || name === "cancel_agent")
         ) {
           return execute();
@@ -957,7 +966,7 @@ function createToolCatalog(
             structuredContent: {
               ...(response.structuredContent as object),
               ...remoteCreateMeta,
-              ...(destination ? { serverId: destination } : {}),
+              ...(serverId || options.serverId ? { serverId: destination } : {}),
             },
           };
         } catch (error) {
@@ -1884,7 +1893,6 @@ function createToolCatalog(
       },
     },
     async (args: { files?: string[] }) => {
-      const files = await readMessageFiles(args.files);
       const resolvedArgs = await resolveCreateAgentToolArgs(args);
       const { parsedArgs } = resolvedArgs;
       const settings = parsedArgs.settings ?? {};
@@ -1894,7 +1902,10 @@ function createToolCatalog(
       const selectedProvider = resolveRequiredProviderModel(parsedArgs.provider).provider;
       const createConfig = resolveCreateAgentConfig(selectedProvider, settings.systemPrompt);
       callerPolicy.assertMutableLabels(parsedArgs.labels);
-      const { snapshot } = await createAgentCommand(
+      if (parsedArgs.files?.length && !providerSnapshotManager.hasProvider(selectedProvider)) {
+        throw new RenToolInputError(`Provider ${selectedProvider} is not configured`);
+      }
+      const create = (attachments: UploadedFileAttachment[] | undefined) => createAgentCommand(
         {
           agentManager,
           agentStorage,
@@ -1914,7 +1925,7 @@ function createToolCatalog(
           provider: parsedArgs.provider,
           title: parsedArgs.title,
           initialPrompt: parsedArgs.initialPrompt,
-          attachments: await storeMessageFiles(files, { renHome: options.renHome }),
+          attachments,
           config: createConfig,
           cwd: resolvedArgs.cwd,
           workspaceId: resolvedArgs.workspaceId,
@@ -1934,6 +1945,8 @@ function createToolCatalog(
           callerAgentId,
         },
       );
+
+      const { snapshot } = await withLocalMessageFiles(parsedArgs.files, options, create);
 
       // Return immediately for async creation.
       const currentSnapshot = agentManager.getAgent(snapshot.id) ?? snapshot;
@@ -2081,14 +2094,11 @@ function createToolCatalog(
     async ({ agentId: requestedAgentId, prompt, files, sessionMode, activeTurnBehavior }) => {
       const agentId = await resolveToolAgentId(requestedAgentId);
       const useQueue = Boolean(callerAgentId) || activeTurnBehavior === "queue";
-      if (useQueue || files?.length) await assertQueueRecipientExists(agentId);
+      if (useQueue) await assertQueueRecipientExists(agentId);
       if (sessionMode !== undefined) {
         await callerPolicy.assertSelfWithinCeiling({ agentId, modeId: sessionMode });
       }
-      const attachments = await storeMessageFiles(await readMessageFiles(files), {
-        renHome: options.renHome,
-      });
-      const messageId = callerAgentId || attachments ? randomUUID() : undefined;
+      const messageId = callerAgentId ? randomUUID() : undefined;
       const subscribed = callerAgentId
         ? (options.agentSubscriptions?.().isSubscribed({
             subscriberAgentId: callerAgentId,
@@ -2115,7 +2125,7 @@ function createToolCatalog(
       }
 
       if (useQueue) {
-        const receipt = await agentMessages().enqueue({
+        const enqueue = async (attachments: UploadedFileAttachment[] | undefined) => agentMessages().enqueue({
           recipientId: agentId,
           messageId,
           text: prompt,
@@ -2130,25 +2140,16 @@ function createToolCatalog(
           sessionMode,
           activeTurnBehavior: activeTurnBehavior ?? "steer",
         });
-        return formatQueuedResponse(receipt);
+        return formatQueuedResponse(await withLocalMessageFiles(files, options, enqueue));
       }
 
-      const resolved = attachments
-        ? await resolveAgentPrompt({
-            renHome: options.renHome,
-            text: prompt,
-            attachments,
-            logger: childLogger,
-          })
-        : undefined;
       const dispatch = await sendPromptToAgent({
         agentMessages: agentMessages(),
         agentManager,
         agentStorage,
         agentId,
         messageId,
-        prompt: resolved?.prompt ?? prompt,
-        ...(resolved ? { text: prompt, attachments, uploadedImages: resolved.uploadedImages } : {}),
+        prompt,
         source: undefined,
         sessionMode,
         activeTurnBehavior,
@@ -2319,7 +2320,7 @@ function createToolCatalog(
       if (!callerAgentId) {
         throw new RenToolInputError("subscribe_agent requires an agent-scoped session");
       }
-      const isRemote = Boolean(serverId && serverId !== options.serverId);
+      const isRemote = Boolean(serverId && serverId !== localServerId);
       const target = isRemote
         ? await resolveRemoteSubscribeTarget(requestedAgentId, serverId!)
         : await resolveLocalSubscribeTarget(requestedAgentId, callerAgentId);
@@ -2384,7 +2385,7 @@ function createToolCatalog(
       if (!trimmed) {
         throw new RenToolInputError("Agent ID cannot be empty");
       }
-      const isRemote = Boolean(serverId && serverId !== options.serverId);
+      const isRemote = Boolean(serverId && serverId !== localServerId);
       const targetServerId = isRemote ? serverId! : null;
       let resolvedAgentId = trimmed;
       const existing = await agentSubscriptions().listBySubscriber(callerAgentId);
@@ -2597,7 +2598,7 @@ function createToolCatalog(
     "cancel_agent",
     {
       title: "Cancel agent run",
-      description: "Abort the agent's current run but keep the agent alive for future tasks.",
+      description: "Abort the agent's current run but keep the agent alive for future tasks. Remote success means the host acknowledged the request, even if the agent was already idle.",
       inputSchema: {
         agentId: AGENT_ID_INPUT_SCHEMA,
       },

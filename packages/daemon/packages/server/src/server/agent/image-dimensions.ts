@@ -181,7 +181,11 @@ export function sniffRasterMimeType(bytes: Uint8Array): SupportedRasterMimeType 
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
     return "image/jpeg";
   }
-  if (startsWith(bytes, GIF_SIGNATURE)) return "image/gif";
+  if (
+    startsWith(bytes, GIF_SIGNATURE) &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+    bytes[5] === 0x61
+  ) return "image/gif";
   if (isWebp(bytes)) return "image/webp";
   return null;
 }

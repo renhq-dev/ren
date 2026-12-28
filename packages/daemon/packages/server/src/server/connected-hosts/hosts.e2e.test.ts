@@ -332,7 +332,7 @@ test("MCP cancels a running remote agent and archives the idle agent by prefix",
   await expect.poll(snapshot).toMatchObject({ status: "idle", pendingPermissions: [] });
   expect((await call("cancel_agent", { agentId: agent.id })).structuredContent).toEqual({
     serverId,
-    success: false,
+    success: true,
   });
   expect((await call("archive_agent", { agentId })).structuredContent).toEqual({
     serverId,
@@ -1815,7 +1815,7 @@ test("cancelling a logical scope during admission settles it and releases its ow
 });
 
 test.each(["local", "remote"])(
-  "MCP copies caller files into %s initial, direct and queued prompts",
+  "MCP copies caller files into %s initial and follow-up prompts only for agents",
   { timeout: 30000 },
   async (placement) => {
     const prompts: AgentPromptInput[] = [];
@@ -1857,27 +1857,37 @@ test.each(["local", "remote"])(
     await writeFile(files[1]!, "plain text");
     await writeFile(files[2]!, Buffer.from(image, "base64"));
     const paths = new Set<string>();
-    for (const callerId of [undefined, parent.id]) {
-      holdTurn = !!callerId;
+    const creation = {
+      serverId,
+      workspaceId: workspace.id,
+      title: "Reader",
+      provider: "claude/claude-test",
+      settings: { modeId: "bypassPermissions" },
+      initialPrompt: "Read this",
+      files,
+      subscribe: false,
+    };
+    const external = new Client({ name: "external", version: "1" });
+    cleanup.push(() => external.close());
+    await external.connect(mcpTransport(caller));
+    const refused = await external.callTool({ name: "create_agent", arguments: creation });
+    expect(refused.isError).toBe(true);
+    expect(JSON.stringify(refused.content)).toContain("agent caller");
+    for (const queued of [false, true]) {
+      holdTurn = queued;
       const mcp = new Client({ name: "file-sender", version: "1" });
       cleanup.push(() => mcp.close());
-      await mcp.connect(mcpTransport(caller, callerId));
-      const created = await mcp.callTool({
-        name: "create_agent",
-        arguments: {
-          serverId,
-          workspaceId: workspace.id,
-          title: "Reader",
-          provider: "claude/claude-test",
-          settings: { modeId: "bypassPermissions" },
-          initialPrompt: "Read this",
-          files,
-          subscribe: false,
-        },
-      });
+      await mcp.connect(mcpTransport(caller, parent.id));
+      const created = await mcp.callTool({ name: "create_agent", arguments: creation });
       expect(created.isError, JSON.stringify(created.content)).not.toBe(true);
       const agentId = z.string().parse(created.structuredContent?.agentId);
-      if (!callerId) await destination.client.waitForFinish(agentId, 10000);
+      if (!queued) await destination.client.waitForFinish(agentId, 10000);
+      const blocked = await external.callTool({
+        name: "send_agent_prompt",
+        arguments: { serverId, agentId, prompt: "Read again", files },
+      });
+      expect(blocked.isError).toBe(true);
+      expect(JSON.stringify(blocked.content)).toContain("agent caller");
       const sent = await mcp.callTool({
         name: "send_agent_prompt",
         arguments: {
@@ -1885,11 +1895,11 @@ test.each(["local", "remote"])(
           agentId,
           prompt: "Read again",
           files,
-          activeTurnBehavior: callerId ? "queue" : "interrupt",
+          activeTurnBehavior: queued ? "queue" : "interrupt",
         },
       });
       expect(sent.isError, JSON.stringify(sent.content)).not.toBe(true);
-      if (callerId) {
+      if (queued) {
         expect(sent.structuredContent).toMatchObject({ deliveryStatus: "queued" });
         expect(prompts).toHaveLength(1);
         finish.resolve();
@@ -1916,13 +1926,17 @@ test.each(["local", "remote"])(
         expect((await readFile(copy)).equals(spec)).toBe(true);
         paths.add(copy);
       }
-      if (!callerId) {
+      if (!queued) {
         await destination.client.waitForFinish(agentId, 10000);
         const timeline = await destination.client.fetchAgentTimeline(agentId);
         const rows = timeline.entries.flatMap(({ item }) =>
           item.type === "user_message" ? [item.attachments] : [],
         );
-        expect(rows).toHaveLength(2);
+        const messages = timeline.entries.filter(({ item }) =>
+          item.type === "tool_call" && item.agentMessage?.sender.id === parent.id,
+        );
+        expect(messages).toHaveLength(placement === "local" ? 2 : 1);
+        expect(rows).toHaveLength(placement === "local" ? 0 : 1);
         for (const row of rows) {
           expect(row).toMatchObject([
             { fileName: "spec.md", mimeType: "text/markdown" },
