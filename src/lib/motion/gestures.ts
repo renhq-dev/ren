@@ -67,7 +67,9 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
       360,
     ));
   const height = () => measured || measure();
-  const resizes = new ResizeObserver(measure);
+  const resizes = new ResizeObserver(([entry]) => {
+    if (entry?.contentRect.height) measure();
+  });
   resizes.observe(sheetEl, { box: "border-box" });
   const isCatching = () =>
     isDismissing?.() ||

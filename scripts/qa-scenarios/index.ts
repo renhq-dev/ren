@@ -6,6 +6,7 @@ import { multiHostProvenanceScenario } from "./multiHostProvenance.ts";
 import { offlineReconnectRecoveryScenario } from "./offlineReconnectRecovery.ts";
 import { sidebarAndKeyboardFlowScenario } from "./sidebarAndKeyboardFlow.ts";
 import { timelineScrollAndStreamScenario } from "./timelineScrollAndStream.ts";
+import { uiMonkeyChaosScenario } from "./uiMonkeyChaos.ts";
 import type { QaScenario } from "./types.ts";
 
 export const QA_SCENARIOS: readonly QaScenario[] = [
@@ -17,6 +18,7 @@ export const QA_SCENARIOS: readonly QaScenario[] = [
   offlineReconnectRecoveryScenario,
   domLeakCycleScenario,
   localeOverflowScenario,
+  uiMonkeyChaosScenario,
 ];
 
 export const QA_SCENARIO_NAMES: readonly string[] = QA_SCENARIOS.map((scenario) => scenario.name);

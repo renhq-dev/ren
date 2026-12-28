@@ -1015,12 +1015,12 @@ describe("gestures", () => {
   });
 
   it("uses the resized sheet extent on close without forcing another layout", () => {
-    let resize!: () => void;
+    let resize!: (height: number) => void;
     vi.stubGlobal(
       "ResizeObserver",
       class {
-        constructor(cb: () => void) {
-          resize = cb;
+        constructor(cb: (entries: { contentRect: { height: number } }[]) => void) {
+          resize = (height) => cb([{ contentRect: { height } }]);
         }
         observe() {}
         disconnect() {}
@@ -1029,10 +1029,13 @@ describe("gestures", () => {
     const sheet = Object.assign(new FakeElement(), { isConnected: true });
     sheet.dataset.state = "open";
     unbind = bindBottomSheetDrag({ sheetEl: asEl(sheet), onDismiss: vi.fn() });
-    resize();
-    sheet.offsetHeight = 530;
-    resize();
     const measure = vi.spyOn(window, "getComputedStyle");
+    resize(0);
+    expect(measure).not.toHaveBeenCalled();
+    resize(sheet.offsetHeight);
+    sheet.offsetHeight = 530;
+    resize(sheet.offsetHeight);
+    measure.mockClear();
     const rect = vi.spyOn(sheet, "getBoundingClientRect");
     sheet.dataset.state = "closed";
     for (const obs of Array.from(FakeMO.active)) if (obs.targets.includes(sheet)) obs.cb();

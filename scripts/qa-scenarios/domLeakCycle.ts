@@ -14,7 +14,7 @@ const WARMUP_CYCLES = 2;
 const MEASURED_CYCLES = 10;
 const MAX_DOM_NODE_DELTA = 25;
 const OVERLAY_SETTLE_TIMEOUT = 2_000;
-const OVERLAY_SELECTOR =
+export const OVERLAY_SELECTOR =
   '[role="dialog"], [role="alertdialog"], [data-dialog-backdrop], [data-popover]';
 
 const BASELINE_THREAD = {
@@ -126,7 +126,7 @@ async function settleBaselineThread(page: Page, isMobile: boolean): Promise<void
   });
 }
 
-async function captureDomSnapshot(page: Page): Promise<DomLeakSnapshot> {
+export async function captureDomSnapshot(page: Page): Promise<DomLeakSnapshot> {
   return page.locator(":root").evaluate((root, selector) => {
     const doc = root.ownerDocument;
     const matches = doc.querySelectorAll(selector);

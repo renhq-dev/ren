@@ -30,6 +30,7 @@ describe("qa-scenarios registry", () => {
         "offline-reconnect-recovery",
         "dom-leak-cycle",
         "locale-overflow",
+        "ui-monkey-chaos",
       ]),
     );
     expect(getQaScenario("missing-scenario")).toBeUndefined();

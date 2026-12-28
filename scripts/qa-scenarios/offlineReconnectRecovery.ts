@@ -1,3 +1,4 @@
+import type { Page } from "playwright-core";
 import type { QaScenario } from "./types.ts";
 import {
   assertScenario,
@@ -6,6 +7,47 @@ import {
   waitForHidden,
   waitForVisible,
 } from "./helpers.ts";
+
+export async function routeDaemonDrop(page: Page) {
+  let holdOffline = false;
+  const activeSockets = new Set<{ close: (opts?: { code?: number; reason?: string }) => void }>();
+
+  await page.routeWebSocket(/\/ws(?:\?.*)?$/, (ws) => {
+    if (holdOffline) {
+      setTimeout(() => {
+        void ws.close({ code: 1006, reason: "qa-offline" }).catch(() => {});
+      }, 40);
+      return;
+    }
+    const server = ws.connectToServer();
+    const handle = {
+      close: (opts?: { code?: number; reason?: string }) => {
+        void ws.close(opts).catch(() => {});
+        void server.close().catch(() => {});
+      },
+    };
+    activeSockets.add(handle);
+    ws.onClose(() => {
+      activeSockets.delete(handle);
+    });
+  });
+
+  await page.reload({ waitUntil: "load" });
+  await waitForHidden(page.locator("#ren-boot-splash"));
+
+  return () => {
+    assertScenario(activeSockets.size > 0, "expected active routed daemon WebSocket before drop");
+
+    holdOffline = true;
+    for (const sock of activeSockets) {
+      sock.close({ code: 1006, reason: "qa-offline" });
+    }
+
+    return () => {
+      holdOffline = false;
+    };
+  };
+}
 
 export const offlineReconnectRecoveryScenario: QaScenario = {
   name: "offline-reconnect-recovery",
@@ -16,31 +58,7 @@ export const offlineReconnectRecoveryScenario: QaScenario = {
     const isMobile = isMobileViewport(viewport);
     const main = page.locator("main");
 
-    let holdOffline = false;
-    const activeSockets = new Set<{ close: (opts?: { code?: number; reason?: string }) => void }>();
-
-    await page.routeWebSocket(/\/ws(?:\?.*)?$/, (ws) => {
-      if (holdOffline) {
-        setTimeout(() => {
-          void ws.close({ code: 1006, reason: "qa-offline" }).catch(() => {});
-        }, 40);
-        return;
-      }
-      const server = ws.connectToServer();
-      const handle = {
-        close: (opts?: { code?: number; reason?: string }) => {
-          void ws.close(opts).catch(() => {});
-          void server.close().catch(() => {});
-        },
-      };
-      activeSockets.add(handle);
-      ws.onClose(() => {
-        activeSockets.delete(handle);
-      });
-    });
-
-    await page.reload({ waitUntil: "load" });
-    await waitForHidden(page.locator("#ren-boot-splash"));
+    const disconnect = await routeDaemonDrop(page);
 
     await selectSidebarThread(page, isMobile, "Stream cache latency");
     await waitForVisible(main.getByText("Replaced the per-token array copy"));
@@ -50,13 +68,7 @@ export const offlineReconnectRecoveryScenario: QaScenario = {
     await waitForVisible(textarea);
     await textarea.fill(draftText);
 
-    assertScenario(activeSockets.size > 0, "expected active routed daemon WebSocket before drop");
-
-    holdOffline = true;
-    for (const sock of activeSockets) {
-      sock.close({ code: 1006, reason: "qa-offline" });
-    }
-
+    const reconnect = disconnect();
     const reconnectNotice = page.getByText(/Reconnecting…|Disconnected/);
     await waitForVisible(reconnectNotice);
 
@@ -67,7 +79,7 @@ export const offlineReconnectRecoveryScenario: QaScenario = {
       `expected draft preserved during disconnect, got ${JSON.stringify(draftDuringDrop)}`,
     );
 
-    holdOffline = false;
+    reconnect();
     const retryBtn = page.getByRole("button", { name: "Retry" });
     if (await retryBtn.isVisible().catch(() => false)) {
       await retryBtn.click();

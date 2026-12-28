@@ -213,9 +213,12 @@ export function bindTouchScroll(term: Terminal, host: HTMLElement): () => void {
     if (!touch) return;
     const distance = lastY - touch.clientY;
     if (!scrolling && Math.abs(distance) < TOUCH_SCROLL_SLOP_PX) return;
+    const height = host.clientHeight;
+    const rows = term.rows;
+    if (height <= 0 || rows <= 0 || !Number.isFinite(height) || !Number.isFinite(rows)) return;
     scrolling = true;
     e.preventDefault();
-    const rowHeight = host.clientHeight / term.rows;
+    const rowHeight = height / rows;
     const lines = Math.trunc(distance / rowHeight);
     if (lines === 0) return;
     lastY -= lines * rowHeight;

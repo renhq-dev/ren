@@ -141,6 +141,7 @@ export class VelocityTracker {
   }
 
   add(x: number, y = 0, timeMs = performance.now()): void {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(timeMs)) return;
     const last = this.samples.at(-1);
     if (last && timeMs < last.t) this.samples = [];
     if (timeMs === last?.t) this.samples.pop();

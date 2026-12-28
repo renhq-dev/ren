@@ -376,6 +376,11 @@
       "description": "Verify timeline scroll-anchor holds steady while reading above an active stream and settles cleanly when the turn finishes",
       "file": "scripts/qa-scenarios/timelineScrollAndStream.ts",
       "preset": "live"
+    },
+    "ui-monkey-chaos": {
+      "description": "Exercise seeded cross-host switches, stacked dialogs, keyboard focus, draft recovery and DOM growth",
+      "file": "scripts/qa-scenarios/uiMonkeyChaos.ts",
+      "preset": "multi-host"
     }
   },
   "settingsPages": {

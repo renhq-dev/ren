@@ -25,7 +25,7 @@ const MAX_INLINE_RUN = 64;
 const MAX_INLINE_PAIRS = 500;
 const MAX_TOKEN_EDITS = 64;
 const MIN_OVERLAP = 0.4;
-export const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
+export const HUNK_HEADER = /^@@ -(\d{1,15})(?:,(\d{1,15}))? \+(\d{1,15})(?:,(\d{1,15}))? @@/;
 
 export function splitLines(text: string): string[] {
   return text ? text.replace(/\r\n/g, "\n").replace(/\n$/, "").split("\n") : [];
