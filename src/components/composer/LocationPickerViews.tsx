@@ -384,9 +384,6 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
                       />
                     }
                     title={t("ui.actions.retry")}
-                    aside={t("composer.switch.targetUnavailable", {
-                      target: t("composer.location.projects"),
-                    })}
                     selected={false}
                     onClick={() => retry()()}
                   />
