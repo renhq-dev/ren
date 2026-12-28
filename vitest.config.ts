@@ -50,6 +50,11 @@ export default defineConfig({
     __REN_WHATS_NEW_META__: JSON.stringify(WHATS_NEW_META),
   },
   test: {
+    env: {
+      NODE_COMPILE_CACHE:
+        process.env.NODE_COMPILE_CACHE ??
+        path.join(import.meta.dirname, "node_modules/.cache/vitest-node"),
+    },
     execArgv: ["--no-experimental-webstorage"],
     testTimeout: 30_000,
     hookTimeout: 60_000,
@@ -82,6 +87,7 @@ export default defineConfig({
         plugins: [solid(), registerLazyImports()],
         test: {
           name: "dom",
+          pool: "threads",
           include: ["src/**/*.test.tsx"],
           environment: "jsdom",
           setupFiles: [

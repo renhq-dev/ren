@@ -43,4 +43,19 @@ describe("test-daemon suite selection", () => {
     expect(providers?.args).toContain("src/server/agent/providers");
     expect(providers?.args).toContain("**/*.e2e.test.ts");
   });
+
+  it("shards server and providers together in one Vitest invocation without e2e", () => {
+    const { suites, shard } = selectSuites(["providers", "@ren/server", "--shard=2/3"]);
+    expect(suites).toHaveLength(1);
+    expect(suites[0]?.dir).toBe("packages/server");
+    expect(suiteVitestArgs(suites[0], shard)).toEqual([
+      "--fileParallelism",
+      "--exclude",
+      "**/*.e2e.test.ts",
+      "--shard=2/3",
+    ]);
+    expect(() => selectSuites(["server", "providers", "e2e", "--shard=2/3"])).toThrow(
+      /single suite/,
+    );
+  });
 });

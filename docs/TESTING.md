@@ -22,12 +22,12 @@ If a change alters canonical registries tracked by [FEATURE_MAP.json](FEATURE_MA
 For pull requests and pushes to `main`, see the workflow definitions for paths and job names.
 
 - [Check](../.github/workflows/check.yml) validates PR titles or pushed commits. The `check` job runs `pnpm run verify`, `pnpm run test`, `pnpm run test:scripts`, and `pnpm run paseo check --offline`. The `a11y` matrix splits gallery scans across four runners (`pnpm run a11y -- --built --shard 1/4 --concurrency 1` for the first). The `pack` job builds and smoke-tests both tarballs on Node 22.
-- [Daemon](../.github/workflows/daemon.yml) covers daemon sources, dependency inputs, and selected scripts and CI files. It excludes the two daemon guides. Its core job runs `protocol client plugin plugins cli`. The `providers` suite runs separately, and `server` and `e2e` each run in two shards. Reproduce one with `pnpm run test:daemon server --shard 1/2`.
+- [Daemon](../.github/workflows/daemon.yml) covers daemon sources, dependency inputs, and selected scripts and CI files. It excludes the two daemon guides. Its core job runs `protocol client plugin plugins cli`. The `server` and `providers` suites share three shards, and `e2e` runs in two. Reproduce one with `pnpm run test:daemon server providers --shard 1/3`.
 - [Rust](../.github/workflows/rust.yml) runs the [native checks](../src-tauri/AGENTS.md#verification) for changes under `src-tauri/` excluding Markdown, or changes to the workflow itself.
 
 Locally, `pnpm run verify` builds the daemon first, then runs static checks and the production web build with its bundle check. Static checks include separate type checks for ren-owned daemon sources and tests, and Knip checks the ren modules in the client, protocol, and server. `pnpm run check` runs static checks, the node and dom tests, and accessibility scans. Heavy script tests and daemon suites have separate commands.
 
-`pnpm run test:daemon` defaults to `protocol client plugin server cli`. Pass one or more suite names, or use `--all` for syncs and releases. `--shard` requires a single suite.
+`pnpm run test:daemon` defaults to `protocol client plugin server cli`. Pass one or more suite names, or use `--all` for syncs and releases. Use `--shard` with a single suite or with `server providers` together.
 
 ## Primary: Headless WebKit (`pnpm run qa:webkit`)
 

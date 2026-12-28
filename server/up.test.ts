@@ -5,7 +5,7 @@ import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { CliError, type Layout } from "./layout.ts";
 import { runUp, serve, syncApp, watchForUpgrade } from "./up.ts";
 
@@ -38,6 +38,13 @@ interface Run {
 describe("ren up", { timeout: 15_000 }, () => {
   let root = "";
   afterEach(() => fsp.rm(root, { recursive: true, force: true }));
+
+  function advancePollingClock() {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setTimerTickMode("nextTimerAsync");
+    onTestFinished(() => void vi.useRealTimers());
+    return Date.now();
+  }
 
   const run = async (
     config: string | null,
@@ -199,11 +206,13 @@ describe("ren up", { timeout: 15_000 }, () => {
   });
 
   it("waits for a daemon that is still starting, then upgrades an old version", async () => {
+    const started = advancePollingClock();
     const { code, calls } = await run("127.0.0.1:6768", [
       { localDaemon: "not_ready", listen: null },
       { localDaemon: "running", daemonVersion: "0.20.4", listen: "127.0.0.1:6768" },
       { localDaemon: "running", daemonVersion: CURRENT, listen: "127.0.0.1:6768" },
     ]);
+    expect(Date.now() - started).toBe(1000);
     expect(code).toBe(0);
     expect(calls).toEqual([
       "ren-daemon daemon stop --keep-terminals --home <home>",
@@ -282,23 +291,27 @@ describe("ren up", { timeout: 15_000 }, () => {
   });
 
   it("gives up on a daemon still starting after the deadline, measured in seconds", async () => {
-    const started = Date.now();
+    const realStart = vi.getRealSystemTime();
+    const started = advancePollingClock();
     const { code, calls, stderr } = await run("127.0.0.1:6768", [
       { localDaemon: "not_ready", listen: null },
     ]);
     expect(code).toBe(1);
     expect(calls).toEqual([]);
     expect(stderr).toContain("still not ready");
-    expect(Date.now() - started).toBeLessThan(8000);
+    expect(Date.now() - started).toBe(2000);
+    expect(vi.getRealSystemTime() - realStart).toBeLessThan(8000);
   });
 
   it("never stops a daemon that never reports its version", async () => {
+    const started = advancePollingClock();
     const { code, calls, stderr } = await run("127.0.0.1:6768", [
       { localDaemon: "running", listen: "127.0.0.1:6768" },
     ]);
     expect(code).toBe(1);
     expect(calls).toEqual([]);
     expect(stderr).toContain("running but never reported its version");
+    expect(Date.now() - started).toBe(2000);
   });
 
   it("gives a new home REN_DAEMON_PORT and serves that port", async () => {

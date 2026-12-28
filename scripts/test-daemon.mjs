@@ -58,6 +58,13 @@ function onPath(name) {
     }
   });
 }
+const SERVER_UNIT = {
+  name: "server+providers",
+  dir: "packages/server",
+  args: ["--fileParallelism", "--exclude", "**/*.e2e.test.ts"],
+};
+const PROVIDERS = "src/server/agent/providers";
+
 export const SUITES = [
   { name: "protocol", dir: "packages/protocol" },
   { name: "client", dir: "packages/client" },
@@ -65,19 +72,13 @@ export const SUITES = [
   { name: "plugins", dir: "plugins" },
   {
     name: "server",
-    dir: "packages/server",
-    args: [
-      "--fileParallelism",
-      "--exclude",
-      "**/*.e2e.test.ts",
-      "--exclude",
-      "src/server/agent/providers/**",
-    ],
+    dir: SERVER_UNIT.dir,
+    args: [...SERVER_UNIT.args, "--exclude", `${PROVIDERS}/**`],
   },
   {
     name: "providers",
-    dir: "packages/server",
-    args: ["--fileParallelism", "--exclude", "**/*.e2e.test.ts", "src/server/agent/providers"],
+    dir: SERVER_UNIT.dir,
+    args: [...SERVER_UNIT.args, PROVIDERS],
   },
   {
     name: "e2e",
@@ -93,6 +94,7 @@ function usage() {
   const all = SUITES.map(({ name }) => name).join(", ");
   return [
     "Usage: pnpm run test:daemon [--all | <suite>...] [--shard <i/n>]",
+    "  Shard one suite or server and providers together.",
     `  Default (no args): ${DEFAULT_SUITES.join(", ")}`,
     `  All suites (--all): ${all}`,
   ].join("\n");
@@ -137,9 +139,14 @@ export function selectSuites(argv) {
     );
   }
   const wanted = new Set(all ? validSuites : names.length ? names : DEFAULT_SUITES);
+  if (shard && wanted.size === 2 && wanted.has("server") && wanted.has("providers")) {
+    return { help: false, suites: [SERVER_UNIT], shard };
+  }
   const suites = SUITES.filter(({ name }) => wanted.has(name));
   if (shard && suites.length !== 1) {
-    throw new Error("test-daemon: --shard requires a single suite");
+    throw new Error(
+      "test-daemon: --shard requires a single suite or server and providers together",
+    );
   }
   return { help: false, suites, shard };
 }
