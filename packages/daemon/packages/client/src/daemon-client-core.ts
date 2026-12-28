@@ -1946,6 +1946,16 @@ export class DaemonClientCore {
   async sendReverseHostMessage(
     message: Extract<SessionInboundMessage, { type: `ren.reverse_host.${string}` }>,
   ): Promise<void> {
+    if (message.type === "ren.reverse_host.unregister.request") {
+      await this.sendCorrelatedRequest({
+        requestId: message.requestId,
+        message,
+        responseType: "ren.reverse_host.unregister.response",
+        timeout: 2000,
+        transmit: () => this.sendSessionMessageStrict(message),
+      });
+      return;
+    }
     await this.sendSessionMessageStrict(message);
   }
   acknowledgeHostLink(routeId: string, sequence: number): Promise<void> {

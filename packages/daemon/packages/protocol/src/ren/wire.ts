@@ -114,12 +114,12 @@ export const AgentPromptsResponseSchema = z.object({
 });
 export type AgentPromptsResponse = z.infer<typeof AgentPromptsResponseSchema>;
 
-const reverseRoute = z.object({ routeId: z.uuid() });
-const reverseFrame = reverseRoute.extend({
+export const ReverseHostRouteSchema = z.object({ routeId: z.uuid() });
+const reverseFrame = ReverseHostRouteSchema.extend({
   data: z.string(),
   binary: z.boolean(),
 });
-const reverseClose = reverseRoute.extend({
+const reverseClose = ReverseHostRouteSchema.extend({
   code: z.enum(["host_offline", "resource_limit", "permission_denied", "server_id_mismatch"]),
 });
 
@@ -131,7 +131,10 @@ export const renRequests = [
     label: z.string().max(256),
     version: z.string().max(256).nullable(),
   }),
-  z.object({ type: z.literal("ren.reverse_host.unregister.request") }),
+  z.object({
+    type: z.literal("ren.reverse_host.unregister.request"),
+    requestId: z.string().min(1).max(256),
+  }),
   reverseFrame.extend({ type: z.literal("ren.reverse_host.frame.request") }),
   reverseClose.extend({ type: z.literal("ren.reverse_host.close.request") }),
   AgentPromptsRequestSchema,
@@ -145,8 +148,12 @@ export const renResponses = [
     payload: z.object({ requestId: z.string() }),
   }),
   z.object({
+    type: z.literal("ren.reverse_host.unregister.response"),
+    payload: z.object({ requestId: z.string() }),
+  }),
+  z.object({
     type: z.literal("ren.reverse_host.open"),
-    payload: reverseRoute.extend({ permissions: z.array(DaemonPermissionSchema) }),
+    payload: ReverseHostRouteSchema.extend({ permissions: z.array(DaemonPermissionSchema) }),
   }),
   z.object({ type: z.literal("ren.reverse_host.frame"), payload: reverseFrame }),
   z.object({ type: z.literal("ren.reverse_host.close"), payload: reverseClose }),

@@ -87,9 +87,7 @@ export class ReverseHosts {
   ): void {
     const fail = (error: string) =>
       delivery.protocolFailure(socket, {
-        ...(message.type === "ren.reverse_host.register.request"
-          ? { requestId: message.requestId }
-          : {}),
+        ...("requestId" in message && message.requestId ? { requestId: message.requestId } : {}),
         requestType: message.type,
         code: "invalid_message",
         error,
@@ -140,10 +138,16 @@ export class ReverseHosts {
       delivery.reply({ type: "ren.reverse_host.register.response", payload: { requestId } });
       return;
     }
-    if (!link) return;
     if (message.type === "ren.reverse_host.unregister.request") {
       this.disconnect(socket, "permission_denied");
-    } else if (message.type === "ren.reverse_host.close.request") {
+      delivery.reply({
+        type: "ren.reverse_host.unregister.response",
+        payload: { requestId: message.requestId },
+      });
+      return;
+    }
+    if (!link) return;
+    if (message.type === "ren.reverse_host.close.request") {
       link.routes.get(message.routeId)?.close(message.code);
     } else if (message.type === "ren.reverse_host.frame.request") {
       const route = link.routes.get(message.routeId);

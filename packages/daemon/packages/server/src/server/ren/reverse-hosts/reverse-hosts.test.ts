@@ -1,15 +1,17 @@
 import { once } from "node:events";
 import { readFile, writeFile } from "node:fs/promises";
 import { createConnection, createServer, type Socket } from "node:net";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { SessionOutboundMessage } from "@ren/protocol/messages";
 import { createHostClient } from "@ren/client/node";
 import { HostDirectorySchema } from "@ren/protocol/hosts";
 import { MAX_HOST_CHANNEL_FRAME_BYTES } from "@ren/protocol/binary-frames/index";
 import { afterEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { ReverseHosts } from "./index.js";
+import type { OwnedSubscription } from "../../session/owned-subscriptions/index.js";
 import { OWNER_PERMISSIONS } from "../../authorization/index.js";
 import { createTestAgentClients } from "../../test-utils/fake-agent-client.js";
 import { createTestRenDaemon } from "../../test-utils/ren-daemon.js";
@@ -206,6 +208,12 @@ it("only direct daemon links register and reverse clients cannot open another ho
   cleanup.push(() => link.close());
   await link.connect();
   expect(await registration(link, b.id)).toContain("Cannot register this daemon");
+  expect(await registration(link, "test-caller")).toBe("accepted");
+  const requestId = crypto.randomUUID();
+  const acknowledged = vi.fn();
+  link.on("ren.reverse_host.unregister.response", acknowledged);
+  await link.sendReverseHostMessage({ type: "ren.reverse_host.unregister.request", requestId });
+  expect(acknowledged).toHaveBeenCalledWith(expect.objectContaining({ payload: { requestId } }));
   expect(await b.hosts()).toEqual([]);
   await a.client.addHost({ connection: c.address });
   await a.client.addHost({ connection: b.address });
@@ -271,6 +279,83 @@ it(
     }
   },
 );
+
+it("keeps an enabled registration offline across a caller daemon restart", async () => {
+  const b = await start();
+  const a = await createTestRenDaemon({ cleanup: false });
+  const serverId = a.daemon.getServerId();
+  const client = createHostClient(`127.0.0.1:${a.port}`, { clientId: crypto.randomUUID() });
+  try {
+    await client.connect();
+    await client.addHost({ connection: b.address });
+    await expect.poll(b.hosts, { timeout: 10000 }).toMatchObject([{ serverId, status: "online" }]);
+  } finally {
+    await client.close();
+    await a.close();
+  }
+  await expect.poll(b.hosts).toMatchObject([{ serverId, status: "offline" }]);
+  const restarted = await createTestRenDaemon({
+    renHomeRoot: dirname(a.renHome),
+    workDir: a.workDir,
+  });
+  cleanup.push(restarted.close);
+  await expect.poll(b.hosts, { timeout: 10000 }).toMatchObject([{ serverId, status: "online" }]);
+  expect(await b.tools.use(serverId, (routed) => routed.listHosts())).toMatchObject({
+    self: { serverId },
+  });
+});
+
+it("preserves the same reverse entry when changing a pinned address", async () => {
+  const b = await start();
+  const a = await start();
+  const { registrationId } = await a.client.addHost({ connection: b.address });
+  await expect
+    .poll(b.hosts, { timeout: 10000 })
+    .toMatchObject([{ serverId: a.id, status: "online" }]);
+  const [before] = await b.hosts();
+  if (!before) throw new Error("Missing reverse entry");
+  const proxy = await interruptible(b.port);
+  proxy.drop();
+  await a.client.updateHost(registrationId, { connection: proxy.connection });
+  await expect
+    .poll(b.hosts)
+    .toMatchObject([{ registrationId: before.registrationId, status: "offline" }]);
+  proxy.resume();
+  await expect
+    .poll(b.hosts, { timeout: 10000 })
+    .toMatchObject([{ registrationId: before.registrationId, status: "online" }]);
+});
+
+it("rejects malformed opens and frames without losing capacity", async () => {
+  const a = await start();
+  const b = await start();
+  const dispatch = ReverseHosts.prototype.dispatch;
+  const ready = Promise.withResolvers<OwnedSubscription>();
+  const closed = new Set<string>();
+  vi.spyOn(ReverseHosts.prototype, "dispatch").mockImplementation(function (
+    this: ReverseHosts,
+    ...args
+  ) {
+    const [, delivery, message] = args;
+    dispatch.apply(this, args);
+    if (message.type === "ren.reverse_host.register.request")
+      ready.resolve(delivery.begin("test", undefined, () => {}));
+    if (message.type === "ren.reverse_host.close.request") closed.add(message.routeId);
+  });
+  await a.client.addHost({ connection: b.address });
+  const wire: OwnedSubscription = await ready.promise;
+  const malformed = (message: unknown) => wire.emit(message as SessionOutboundMessage);
+  for (let i = 0; i < 32; i++) {
+    malformed({ type: "ren.reverse_host.open", payload: { routeId: crypto.randomUUID() } });
+  }
+  const routeId = crypto.randomUUID();
+  wire.emit({ type: "ren.reverse_host.open", payload: { routeId, permissions: [] } });
+  malformed({ type: "ren.reverse_host.frame", payload: { routeId, data: null, binary: false } });
+  await expect.poll(() => closed.size).toBe(33);
+  expect(await b.tools.use(a.id, (client) => client.listHosts())).toMatchObject({
+    self: { serverId: a.id },
+  });
+});
 
 it("an unknown registration RPC leaves the forward link usable", async () => {
   const a = await start();

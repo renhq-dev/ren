@@ -163,6 +163,7 @@ const OUTBOUND_PERMISSION = {
   "hosts.update.response": "tunnel.manage",
   "hosts.remove.response": "tunnel.manage",
   "ren.reverse_host.register.response": "tunnel.manage",
+  "ren.reverse_host.unregister.response": "tunnel.manage",
   "ren.reverse_host.open": "tunnel.manage",
   "ren.reverse_host.frame": "tunnel.manage",
   "ren.reverse_host.close": "tunnel.manage",

@@ -63,7 +63,7 @@ interface Live {
   version: string | null;
   permissions?: DaemonPermission[];
   connectedAt: string | null;
-  stop(): void;
+  stop(reason: "disconnect" | "unregister"): void;
 }
 interface Route {
   registrationId: string;
@@ -259,7 +259,7 @@ export class ConnectedHosts {
       }
       const rows = this.rows.map((entry) => (entry === previous ? row : entry));
       await this.persist(rows);
-      if (restart) this.stop(id, row.enabled ? "host_offline" : "host_disabled");
+      if (restart) this.stop(id, row.enabled ? "host_offline" : "host_disabled", patch.replaceIdentity);
       Object.assign(previous, row);
       this.rows = rows.map((entry) => (entry === row ? previous : entry));
       if (restart) this.startOrInvalidate(previous);
@@ -287,8 +287,8 @@ export class ConnectedHosts {
     if (!row) throw new HostError("host_unknown", "Unknown host registration");
     return row;
   }
-  private stop(id: string, code = "host_offline"): void {
-    this.live.get(id)?.stop();
+  private stop(id: string, code = "host_offline", replaceIdentity = false): void {
+    this.live.get(id)?.stop(code === "host_offline" && !replaceIdentity ? "disconnect" : "unregister");
     this.live.delete(id);
     for (const route of this.routes)
       if (route.registrationId === id)
@@ -328,12 +328,14 @@ export class ConnectedHosts {
       accepted: false,
       version: null,
       connectedAt: null,
-      stop: () => {
+      stop: (reason) => {
         stopped = true;
         clearTimeout(retry);
         releaseSidebar?.();
         client.setReconnectEnabled(false);
-        void Promise.resolve(releaseReverseHost?.()).then(() => client.close()).catch(() => {});
+        void Promise.resolve(releaseReverseHost?.(reason))
+          .then(() => client.close())
+          .catch(() => {});
       },
     };
     this.live.set(row.registrationId, live);
@@ -422,7 +424,7 @@ export class ConnectedHosts {
       if (stopped || row.status === "error") return;
       releaseSidebar?.();
       releaseSidebar = undefined;
-      void releaseReverseHost?.();
+      void releaseReverseHost?.("disconnect");
       releaseReverseHost = undefined;
       live.accepted = false;
       live.version = null;

@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
-import { WSHelloMessageSchema, type DaemonPermission } from "@ren/protocol/messages";
+import {
+  ReverseHostRouteSchema,
+  SessionOutboundMessageSchema,
+  WSHelloMessageSchema,
+  type DaemonPermission,
+} from "@ren/protocol/messages";
+import { safeParseSkippingUnknownVariants } from "@ren/protocol/validation/unknown-variants";
 import type { ConnectedHostsOptions } from "../../connected-hosts/index.js";
 import { VirtualHostSocket } from "../../connected-hosts/link.js";
 import { decodeFrame, encodeFrame, MAX_ROUTES } from "./frames.js";
@@ -13,20 +19,37 @@ export function registerReverseHost(
 ) {
   const requestId = randomUUID();
   const sockets = new Map<string, VirtualHostSocket>();
-  let registered = false;
+  let registration: "pending" | "accepted" | "rejected" = "pending";
   let buffered = 0;
   const reject = (routeId: string, code: "resource_limit" | "host_offline") => {
     void client
       .sendReverseHostMessage({ type: "ren.reverse_host.close.request", routeId, code })
       .catch(() => {});
   };
-  const unsubscribe = client.subscribeRawMessages((message) => {
+  const unsubscribe = client.subscribeRawMessages((raw) => {
+    if (!raw.type.startsWith("ren.reverse_host.") && raw.type !== "rpc_error") return;
+    const result = safeParseSkippingUnknownVariants(SessionOutboundMessageSchema, raw);
+    if (!result.success) {
+      const route = ReverseHostRouteSchema.safeParse(raw.payload);
+      if (route.success) {
+        const socket = sockets.get(route.data.routeId);
+        if (socket) socket.close(1008);
+        else reject(route.data.routeId, "host_offline");
+      }
+      return;
+    }
+    const message = result.data;
+    if (message.type === "rpc_error" && message.payload.requestId === requestId) {
+      registration = "rejected";
+      unsubscribe();
+      return;
+    }
     if (
       message.type === "ren.reverse_host.register.response" &&
       message.payload.requestId === requestId
     )
-      registered = true;
-    if (!registered) return;
+      registration = "accepted";
+    if (registration !== "accepted") return;
     if (message.type === "ren.reverse_host.open") {
       const { routeId, permissions } = message.payload;
       if (sockets.has(routeId)) return;
@@ -60,9 +83,10 @@ export function registerReverseHost(
         },
         () => buffered,
         (data) => {
-          const hello = WSHelloMessageSchema.parse(JSON.parse(data));
+          const hello = safeParseSkippingUnknownVariants(WSHelloMessageSchema, JSON.parse(data));
+          if (!hello.success) throw hello.error;
           return JSON.stringify({
-            ...hello,
+            ...hello.data,
             clientId: `reverse-${randomUUID()}`,
             auth: undefined,
             hostLink: false,
@@ -96,21 +120,18 @@ export function registerReverseHost(
       version: self.version ?? null,
     })
     .catch(unsubscribe);
-  return async () => {
+  return async (reason: "disconnect" | "unregister") => {
     unsubscribe();
     for (const [id, socket] of sockets) {
       sockets.delete(id);
       socket.close();
     }
-    if (!client.isConnected) return;
-    const timeout = AbortSignal.timeout(2000);
-    await Promise.race([
-      client
-        .sendReverseHostMessage({ type: "ren.reverse_host.unregister.request" })
-        .catch(() => {}),
-      new Promise<void>((resolve) =>
-        timeout.addEventListener("abort", () => resolve(), { once: true }),
-      ),
-    ]);
+    if (reason === "disconnect" || registration === "rejected" || !client.isConnected) return;
+    await client
+      .sendReverseHostMessage({
+        type: "ren.reverse_host.unregister.request",
+        requestId: randomUUID(),
+      })
+      .catch(() => {});
   };
 }
