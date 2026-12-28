@@ -565,6 +565,8 @@
 }
 
 .navMetaWarn {
+  white-space: normal;
+  text-align: right;
   color: var(--warn);
 }
 
@@ -574,8 +576,14 @@
   color: var(--row-muted, var(--surface-muted-ink));
 }
 
+.navRow > :has(> .navHostTag) {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--gap-list);
+}
+
 .navHostTag {
-  flex-shrink: 1000;
+  max-width: 100%;
 }
 
 .navTrailing {

@@ -352,6 +352,11 @@
       "file": "scripts/qa-scenarios/hostSettingsIsolation.ts",
       "preset": "multi-host"
     },
+    "locale-overflow": {
+      "description": "Switch languages in Settings and check for clipped host rows and thread actions",
+      "file": "scripts/qa-scenarios/localeOverflow.ts",
+      "preset": "multi-host"
+    },
     "multi-host-provenance": {
       "description": "Verify primary vs remote host [data-host-id] provenance, local file action gating, and offline peer handling",
       "file": "scripts/qa-scenarios/multiHostProvenance.ts",

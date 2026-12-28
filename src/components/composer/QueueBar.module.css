@@ -244,9 +244,7 @@
 .cue {
   grid-area: cue;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   color: var(--text-muted);
   font-size: var(--text-sm);
   line-height: var(--text-sm-leading);

@@ -11,6 +11,11 @@
   --pad-dialog-x: calc(var(--space-2) + var(--pad-row-x));
 }
 
+.panelSheet [data-crumb-back]:first-child ~ h2 {
+  flex-shrink: 0;
+  max-width: calc(100% - var(--bar-button) - var(--space-6));
+}
+
 .body {
   flex: 1;
   min-height: 0;

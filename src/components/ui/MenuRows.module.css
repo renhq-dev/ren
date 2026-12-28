@@ -166,6 +166,16 @@
     flex-shrink: 0;
   }
 
+  .row[role="menuitem"] .rowLeft:has(+ .rowMeta) {
+    flex: 1 0 auto;
+  }
+
+  .row[role="menuitem"] .rowMeta {
+    min-width: 0;
+    max-width: none;
+    flex-shrink: 1;
+  }
+
   .rowMeta > svg {
     flex-shrink: 0;
   }

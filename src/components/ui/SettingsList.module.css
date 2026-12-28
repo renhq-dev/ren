@@ -46,6 +46,12 @@
     text-overflow: ellipsis;
   }
 
+  .row:has(> [role="switch"]) > .body > .title,
+  .row[data-remote-access] .title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   .subtitle {
     min-width: 0;
     color: var(--surface-muted-ink);

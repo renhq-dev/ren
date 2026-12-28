@@ -28,6 +28,10 @@
     overflow-wrap: anywhere;
   }
 
+  .hint > a {
+    max-width: 100%;
+  }
+
   .error {
     color: var(--danger-text);
   }

@@ -29,6 +29,7 @@ describe("qa-scenarios registry", () => {
         "composer-draft-mention-queue",
         "offline-reconnect-recovery",
         "dom-leak-cycle",
+        "locale-overflow",
       ]),
     );
     expect(getQaScenario("missing-scenario")).toBeUndefined();
