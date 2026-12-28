@@ -23,6 +23,7 @@ import { loadAgentHistory } from "./agent/agent-loading.js";
 import { createToolHosts } from "./agent/host-operations/index.js";
 import { DaemonLinkEndpoint, VirtualHostSocket } from "./connected-hosts/index.js";
 import { SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
+import { ReverseHosts } from "./ren/reverse-hosts/index.js";
 import { ConnectedHosts, type ConnectedHostsOptions } from "./connected-hosts/index.js";
 import {
   buildConnectedClientsSnapshot,
@@ -627,11 +628,12 @@ export class VoiceAssistantWebSocketServer {
   private readonly workspaceGitService: WorkspaceGitService;
   private readonly workspaceAutoName: WorkspaceAutoName;
   private readonly renHome: string;
+  private readonly reverseHosts: ReverseHosts;
   private readonly connectedHosts: ConnectedHosts;
   private readonly daemonLinks = new WeakSet<WebSocketLike>();
 
   toolHosts(permissions: readonly DaemonPermission[]) {
-    return createToolHosts(this.connectedHosts, permissions);
+    return createToolHosts(this.reverseHosts.merge(this.connectedHosts), permissions);
   }
   private readonly passwordStore: DaemonPasswordStore;
   private readonly worktreesRoot: string | undefined;
@@ -883,7 +885,13 @@ export class VoiceAssistantWebSocketServer {
     });
     this.workspaceAutoName = workspaceAutoName;
     this.renHome = renHome;
+    this.reverseHosts = new ReverseHosts(serverId);
     this.connectedHosts = new ConnectedHosts({
+      admitReverse: (socket, permissions) =>
+        this.attachSocket(socket, undefined, false, {
+          principalId: "owner",
+          permissions: OWNER_PERMISSIONS.filter((permission) => permissions.includes(permission)),
+        }),
       sidebar: wsConfig.sidebar,
       home: renHome,
       self: { serverId, label: getHostName(), version: this.daemonVersion },
@@ -1208,6 +1216,10 @@ export class VoiceAssistantWebSocketServer {
     principalId: string,
     permissions: readonly DaemonPermission[],
   ): void {
+    for (const [socket, connection] of this.sessions) {
+      if (connection.principalId === principalId && this.daemonLinks.delete(socket))
+        this.reverseHosts.disconnect(socket, "permission_denied");
+    }
     for (const [socket, link] of this.hostLinks) {
       if (this.sessions.get(socket)?.principalId === principalId) {
         link.close("permission_denied");
@@ -2003,6 +2015,7 @@ export class VoiceAssistantWebSocketServer {
       admitted.authMethod ?? "unprotected",
     );
     if (
+      !pluginId &&
       message.hostLink &&
       message.clientInfo?.appKind === "daemon" &&
       !message.routed &&
@@ -2175,6 +2188,8 @@ export class VoiceAssistantWebSocketServer {
       existing.externalDisconnectCleanupTimeout = null;
     }
     for (const socket of existing.sockets) {
+      this.daemonLinks.delete(socket);
+      this.reverseHosts.disconnect(socket);
       this.hostLinks.get(socket)?.close("permission_denied");
       this.hostLinks.delete(socket);
     }
@@ -2598,6 +2613,8 @@ export class VoiceAssistantWebSocketServer {
       }
     }
     for (const socket of Array.from(connection.sockets)) {
+      this.daemonLinks.delete(socket);
+      this.reverseHosts.disconnect(socket, "permission_denied");
       this.hostLinks.get(socket)?.close("permission_denied");
       this.hostLinks.delete(socket);
       this.sessions.delete(socket);
@@ -2660,6 +2677,7 @@ export class VoiceAssistantWebSocketServer {
   }
 
   private async detachSocket(ws: WebSocketLike, details: SocketDetachDetails): Promise<void> {
+    this.reverseHosts.disconnect(ws);
     this.hostLinks.get(ws)?.close();
     this.hostLinks.delete(ws);
 
@@ -3064,6 +3082,20 @@ export class VoiceAssistantWebSocketServer {
     message: Extract<WSInboundMessage, { type: "session" }>,
   ): Promise<void> {
     const rpc = message.message;
+    if (rpc.type.startsWith("ren.reverse_host.")) {
+      const { session } = activeConnection;
+      return session.delivery.request(ws, rpc, async () => {
+        this.reverseHosts.dispatch(
+          ws,
+          session.delivery,
+          rpc,
+          this.daemonLinks.has(ws) &&
+            !session.isRouted() &&
+            session.getPermissions().includes("tunnel.manage"),
+          () => this.socketBufferedAmount(ws),
+        );
+      });
+    }
     if (
       (rpc.type === "plugin.rpc.subscribe.request" || rpc.type === "plugin.rpc.invoke.request") &&
       rpc.pluginId === SIDEBAR_PLUGIN_ID &&

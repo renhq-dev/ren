@@ -1943,6 +1943,11 @@ export class DaemonClientCore {
       ? { routeId: response.routeId, flowControl: response.flowControl === true }
       : response.routeId;
   }
+  async sendReverseHostMessage(
+    message: Extract<SessionInboundMessage, { type: `ren.reverse_host.${string}` }>,
+  ): Promise<void> {
+    await this.sendSessionMessageStrict(message);
+  }
   acknowledgeHostLink(routeId: string, sequence: number): Promise<void> {
     return this.sendSessionMessageStrict({ type: "hosts.link.ack.request", routeId, sequence });
   }

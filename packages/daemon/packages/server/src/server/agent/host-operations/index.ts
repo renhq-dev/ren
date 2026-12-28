@@ -1,6 +1,7 @@
 import type { AgentStreamEvent } from "../agent-sdk-types.js";
 import type { JsonValue } from "@ren/protocol/agent-types";
 import { parentAddressLabels } from "@ren/protocol/agent-labels";
+import { MAX_HOST_CHANNEL_FRAME_BYTES } from "@ren/protocol/binary-frames/index";
 import { CLIENT_CAPS } from "@ren/protocol/client-capabilities";
 import type {
   AgentActiveTurnBehavior,
@@ -193,6 +194,7 @@ export function createToolHosts(
             for (const listener of closes) listener(error);
           });
         return {
+          maxFrameBytes: MAX_HOST_CHANNEL_FRAME_BYTES,
           send: (data) => {
             if (!route) throw new Error("Host route is not open");
             try {

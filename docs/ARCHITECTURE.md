@@ -29,18 +29,19 @@
 - `/api/open-local` reveals in Finder or opens regular non-executable files without launcher extensions.
 - `/api/remote-access` (`tailscale`/`launchctl`): `GET` allows same-origin reads; `POST` requires `hasStrictOrigin` + `isLocalRequest` (loopback peer + `Host`, no forwarding headers; `tailscale serve` peers from `127.0.0.1`); installs LaunchAgent if absent.
 - `/api/restart` (`POST`): `hasStrictOrigin`, `isLocalRequest`, `serverMode: "service"`, macOS (`501` else); flushes `202` before detached `--keep-terminals` + LaunchAgent restart.
-- Remote access exposes edge server only; peer daemons (`Settings › Hosts`) are separate — never point phones at `:6768`.
+- Remote access exposes only the edge. Never point phones at peer daemons or `:6768`.
 - `/api/release-check` (sole npm route; packaged `renhq` only, off in git/dev/`REN_NO_UPDATE_CHECK=1`/sandboxes) returns `200` + `error` on failure. Keys save `0600`; clients get hints only.
 
 ### Hosts and `data-host-id`
 
 Never read/open another host's paths or IDs locally.
 
-- `relativeHost` maps primary to `null`. Keep primary keys bare, peer keys `<hostId>:<id>` (URLs too). Cross-host parents use `ren.parent-server-id` and `ren.parent-agent-id`. Use `rebaseThreadLinksForHost` on send. Hydrate drafts/recall with `ThreadLinkOrigin`.
-- Per-peer sidebar control is online-only, separate from routing. No queue or receipts. Detach stays local.
-- `getClientForThread`/`getClientForHost` keep primary handles through reconnect. Peer lookups return `null` if origin or peer disconnects. Never fall back to primary.
+- `relativeHost` maps primary to `null`. Primary keys are bare, peers use `<hostId>:<id>` (URLs too). Cross-host parents use `ren.parent-server-id` and `ren.parent-agent-id`. Send via `rebaseThreadLinksForHost`, hydrate drafts/recall via `ThreadLinkOrigin`.
+- Authenticated daemon links route tools both ways, one hop. Explicit hosts win. Reverse peers stay offline across drops and out of the UI.
+- Sidebar control is online-only. No queue or receipts. Detach stays local.
+- `getClientForThread`/`getClientForHost` retain primary handles. Disconnected peer lookups return `null`, never primary.
 - Use peer clients for remote Git, previews, images and visuals. Keep `/local-*`, `/api/open-local` and Finder/app actions local.
-- Set `data-host-id` on all thread/workspace surfaces (including peeks, dialogs, sender links, `/?design`). `contentHostId` reads ancestor IDs (`""` for primary). If absent, use composer host for previews and hide local actions.
+- Set `data-host-id` on thread/workspace surfaces (peeks, dialogs, sender links, `/?design` too). `contentHostId` reads ancestor IDs (`""` for primary). If absent, use composer host for previews and hide local actions.
 - `stageDetails.ts` tracks the presented thread's host. `RightSidebar` checks host then thread key. No Finder access for unresolved peer drafts.
 
 - **Visuals:** Treat model HTML as untrusted. No timeline iframes. Static visuals rebuild node-by-node from allowlist in Shadow DOM (`visualShadow.ts`, `visualCss.ts`, `visualCssPolicy.ts`): no `innerHTML`, scripts, `on*`; base64 `data:image` only; links `http(s):`/`mailto:`/`#`; `url()` `#id`/`data:image` only. Executable scripts, `on*`, canvas, interactive SVG animations or an interactive mode marker identify interactive visuals (`VisualDialog` only; `render_visual` rejects `mode: "static"`). `VisualDialogView` holds the sole visual iframe (`sandbox="allow-scripts"`, never `allow-same-origin`). Inline via `srcdoc` only in standards mode, CSP `<meta>` first in `<head>`, one bridge token, no `<base>`/`refresh`/relative links. Only local files can fall back to `/local-visual` with header CSP.

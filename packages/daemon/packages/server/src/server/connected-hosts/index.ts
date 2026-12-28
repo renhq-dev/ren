@@ -28,6 +28,7 @@ import {
   type HelloClientPlatform,
   type WSHelloMessage,
 } from "@ren/protocol/messages";
+import { registerReverseHost } from "../ren/reverse-hosts/caller.js";
 import type { createSidebarDelegation } from "../ren/sidebar/delegation.js";
 import { webSocketProxyAgent } from "../network/index.js";
 
@@ -74,6 +75,7 @@ export interface ConnectedHostsOptions {
   home: string;
   self: HostDirectory["self"] & { version?: string };
   logger?: Logger;
+  admitReverse?: Parameters<typeof registerReverseHost>[3];
   sidebar?: Pick<ReturnType<typeof createSidebarDelegation>, "connect"> | undefined;
 }
 
@@ -89,9 +91,11 @@ export class ConnectedHosts {
   private readonly home: string;
   private readonly self: HostDirectory["self"] & { version?: string };
   private readonly logger?: Logger;
+  private readonly admitReverse: ConnectedHostsOptions["admitReverse"];
   private readonly sidebar: ConnectedHostsOptions["sidebar"];
   constructor(options: ConnectedHostsOptions) {
     this.sidebar = options.sidebar;
+    this.admitReverse = options.admitReverse;
     this.home = options.home;
     this.self = options.self;
     this.logger = options.logger;
@@ -317,6 +321,7 @@ export class ConnectedHosts {
       },
       hostLink: true,
     });
+    let releaseReverseHost: ReturnType<typeof registerReverseHost> | undefined;
     let releaseSidebar: (() => void) | undefined;
     const live: Live = {
       client,
@@ -327,7 +332,8 @@ export class ConnectedHosts {
         stopped = true;
         clearTimeout(retry);
         releaseSidebar?.();
-        void client.close().catch(() => {});
+        client.setReconnectEnabled(false);
+        void Promise.resolve(releaseReverseHost?.()).then(() => client.close()).catch(() => {});
       },
     };
     this.live.set(row.registrationId, live);
@@ -383,6 +389,8 @@ export class ConnectedHosts {
           live.permissions = info.permissions ? [...info.permissions] : undefined;
           live.connectedAt = next.lastOnlineAt;
           attempts = 0;
+          if (this.admitReverse)
+            releaseReverseHost = registerReverseHost(this.self, info.serverId, client, this.admitReverse);
           if (
             this.sidebar &&
             info.features?.pluginSubscriptions &&
@@ -414,6 +422,8 @@ export class ConnectedHosts {
       if (stopped || row.status === "error") return;
       releaseSidebar?.();
       releaseSidebar = undefined;
+      void releaseReverseHost?.();
+      releaseReverseHost = undefined;
       live.accepted = false;
       live.version = null;
       live.permissions = undefined;
