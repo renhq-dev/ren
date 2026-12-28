@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
-import { SidebarRequestSchema } from "@ren/protocol/ren/plugin-rpc-schemas";
+import { MAX_SIDEBAR_ENTRIES, SidebarRequestSchema } from "@ren/protocol/ren/plugin-rpc-schemas";
 import { SIDEBAR_PLUGIN_ID, type SidebarState } from "@ren/protocol/ren/sidebar";
 import type { z } from "zod";
 import { errorText } from "../utils.js";
@@ -16,40 +16,57 @@ export async function serveSidebarRequest(
   store: SidebarStore,
   primaryId: string,
   peerId: string,
-  { entries, replay, streamId }: z.infer<typeof SidebarRequestSchema>,
+  { entries, replay, streamId, batchStartSeq }: z.infer<typeof SidebarRequestSchema>,
 ): Promise<SidebarResult> {
   const project = (id: string) => translate(id, primaryId, peerId);
   const last = entries.at(-1);
-  if (!last) return sidebarView(await store.read(), project);
+  const first = entries.at(0);
+  if (!first || !last) return sidebarView(await store.read(), project);
   return store.mutate<SidebarResult>(
     (state, previous) => {
       let changed = false;
-      const folderIds = new Map(Object.entries(previous?.folderIds ?? {}));
-      const aliases = () => {
-        if (!folderIds.size) return undefined;
+      const start = batchStartSeq ?? (entries.length === MAX_SIDEBAR_ENTRIES ? 1 : first.seq);
+      const prior = previous?.folderIds
+        ? Object.entries(previous.folderIds).map(([fromId, toId]) => ({
+            fromId,
+            toId,
+            seq: previous.seq,
+          }))
+        : (previous?.folderAliases ?? []);
+      const aliases = new Map(
+        prior
+          .filter((alias) => !replay || alias.seq >= start)
+          .map((alias) => [alias.fromId, alias]),
+      );
+      const retained = () => {
+        if (!aliases.size) return undefined;
         const live = new Set(state.folders.map(({ id }) => id));
-        const kept = [...folderIds].filter(([from, to]) => !live.has(from) && live.has(to));
-        return kept.length ? Object.fromEntries(kept.slice(-256)) : undefined;
+        const kept = [...aliases.values()].filter(
+          ({ seq, toId }) => seq >= start && live.has(toId),
+        );
+        return kept.length ? kept.slice(-MAX_SIDEBAR_ENTRIES) : undefined;
       };
       for (const { seq, operation, createdId } of entries) {
         if (previous && seq <= previous.seq) continue;
         const scoped = { ...operation };
         if (scoped.kind === "organize")
           scoped.threadId = translate(scoped.threadId, peerId, primaryId);
-        if (scoped.folder) scoped.folder = folderIds.get(scoped.folder.trim()) ?? scoped.folder;
+        const alias = scoped.folder && aliases.get(scoped.folder.trim());
+        if (alias && (replay || !state.folders.some(({ id }) => id === alias.fromId)))
+          scoped.folder = alias.toId;
         const applied = applyMutation(state, scoped, createdId);
         if (createdId && "created" in applied.result && createdId !== applied.result.folder.id)
-          folderIds.set(createdId, applied.result.folder.id);
+          aliases.set(createdId, { fromId: createdId, toId: applied.result.folder.id, seq });
         if (!replay) {
           if ("threadId" in applied.result)
             applied.result.threadId = project(applied.result.threadId);
-          return { ...applied, folderIds: aliases() };
+          return { ...applied, folderAliases: retained() };
         }
         changed ||= applied.changed;
       }
       return {
         changed,
-        folderIds: aliases(),
+        folderAliases: retained(),
         result: { ackSeq: last.seq, rev: state.rev + Number(changed), folders: state.folders },
       };
     },

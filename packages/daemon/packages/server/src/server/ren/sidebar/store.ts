@@ -40,7 +40,7 @@ type Receipts = z.infer<typeof ReceiptsSchema>;
 interface SidebarMutationResult<T> {
   result: T;
   changed: boolean;
-  folderIds?: Record<string, string> | undefined;
+  folderAliases?: Receipts[string]["folderAliases"];
 }
 
 export interface SidebarStore {
@@ -111,13 +111,13 @@ export function createSidebarStore(file: string): SidebarStore {
         const { state, receipts } = await load();
         const prior = delivery && receipts[delivery.peerId];
         const previous = prior && prior.streamId === delivery.streamId ? prior : undefined;
-        const { result, changed, folderIds } = await fn(state, previous);
+        const { result, changed, folderAliases } = await fn(state, previous);
         if (delivery && delivery.seq > (previous?.seq ?? 0)) {
           const { peerId, streamId, seq } = delivery;
           await write(
             state,
             state.rev + Number(changed),
-            { ...receipts, [peerId]: { streamId, seq, folderIds } },
+            { ...receipts, [peerId]: { streamId, seq, folderAliases } },
             changed,
           );
         } else if (changed) await write(state, state.rev + 1, receipts);

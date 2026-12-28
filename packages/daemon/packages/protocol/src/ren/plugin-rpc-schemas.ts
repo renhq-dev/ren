@@ -364,7 +364,7 @@ export const SidebarRequestSchema = z
   })
   .refine(({ entries, replay, batchStartSeq }) =>
     replay
-      ? entries.length > 0 && (batchStartSeq ?? 1) <= entries[0]!.seq
+      ? (batchStartSeq ?? 1) <= (entries.at(0)?.seq ?? 0)
       : entries.length <= 1 && batchStartSeq === undefined,
   );
 

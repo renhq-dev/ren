@@ -3,6 +3,7 @@ import { readFile, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import {
+  MAX_SIDEBAR_ENTRIES,
   SidebarFolderSchema,
   SidebarPoliciesSchema,
   SidebarEntriesSchema,
@@ -28,6 +29,7 @@ const OutboxSchema = z.object({
   streamId: z.uuid(),
   seq: z.int().nonnegative(),
   entries: SidebarEntriesSchema,
+  batchStartSeq: z.int().positive().optional(),
 });
 type Outbox = z.infer<typeof OutboxSchema>;
 type Controller = {
@@ -108,7 +110,13 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
       const timer = setTimeout(() => finish(null), remaining);
       pending = { requestId, finish };
       void current
-        .push({ requestId, streamId: box.streamId, entries, replay })
+        .push({
+          requestId,
+          streamId: box.streamId,
+          entries,
+          replay,
+          batchStartSeq: box.batchStartSeq,
+        })
         .catch(() => finish(null));
     });
   }
@@ -121,6 +129,7 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
     const saved = await save({
       ...box,
       entries: [],
+      batchStartSeq: undefined,
       folders: normalizeSidebarState(result).folders,
     });
     folderRev = result.rev;
@@ -174,8 +183,11 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
           !createdId && operation.folder?.trim() && target
             ? { ...operation, folder: target.id }
             : operation;
-        const entries = [...box.entries, { seq, operation: queued, createdId }].slice(-256);
-        await save({ ...box, seq, entries, folders: nextFolders });
+        const entries = [...box.entries, { seq, operation: queued, createdId }].slice(
+          -MAX_SIDEBAR_ENTRIES,
+        );
+        const batchStartSeq = box.entries.length ? box.batchStartSeq : seq;
+        await save({ ...box, seq, entries, batchStartSeq, folders: nextFolders });
       }
       return result;
     });

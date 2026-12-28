@@ -109,7 +109,7 @@ describe("createSidebarStore", () => {
     ]) {
       const raw = JSON.stringify({ sidebarReceipts: { peer: { ...receipt, folderAliases } } });
       await writeFile(file, raw);
-      await expect(store.save({ rev: 0 })).rejects.toThrow();
+      await expect(store.save({ rev: 0 })).rejects.toThrow(/peer/);
       expect(await readFile(file, "utf8")).toBe(raw);
     }
   });

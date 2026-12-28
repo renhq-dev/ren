@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SidebarRequestSchema } from "@ren/protocol/ren/plugin-rpc-schemas";
@@ -54,6 +54,7 @@ it("recovers a bounded peer queue across restart and keeps replay ahead of new c
   const box = JSON.parse(await readFile(file, "utf8"));
   expect(box.entries).toHaveLength(256);
   expect(box.entries[0].seq).toBe(2);
+  expect(box.batchStartSeq).toBe(1);
   expect(box.entries.at(-1).seq).toBe(257);
 
   const resumed = peer();
@@ -164,6 +165,122 @@ it("keeps the create ID after a lost reply and honors an empty primary folder li
   expect(await peer.run({ kind: "folder", action: "create", name: "Work" })).toMatchObject({
     created: true,
   });
+});
+
+it.each(["offline", "live"])(
+  "recovers a deduplicated %s create after reply loss, restart and a browser save",
+  async (mode) => {
+    const file = join(dir, "primary.json");
+    const primary = createSidebarStore(file);
+    const shared = { id: "shared", name: "Work" };
+    const initial = await primary.read();
+    initial.folders.push(shared);
+    await primary.save(initial);
+    const outbox = join(dir, "sidebar-outbox.json");
+    const restart = () =>
+      createSidebarDelegation(createSidebarStore(join(dir, "peer.json")), outbox);
+    const peer = restart();
+    const linkId = randomUUID();
+    let lost: unknown;
+    const link = {
+      linkId,
+      signal: new AbortController().signal,
+      push: async (request: Parameters<typeof serveSidebarRequest>[3]) => {
+        lost = await serveSidebarRequest(primary, "a", "b", request);
+        throw new Error("lost acknowledgement");
+      },
+    };
+    const release = await peer.attach("a", link);
+    await peer.folders({ linkId, rev: 0, folders: [] });
+    if (mode === "offline") release?.();
+    const created = await peer.run({ kind: "folder", action: "create", name: "Work" });
+    if (!("created" in created) || !created.created) throw new Error("Expected an offline create");
+    const disconnect = mode === "offline" ? await peer.attach("a", link) : release;
+    await peer.getDelegationStatus();
+    disconnect?.();
+    expect(lost).toMatchObject(mode === "live" ? { created: false } : { ackSeq: 1 });
+    const alias = { fromId: created.folder.id, toId: shared.id, seq: 1 };
+    const receipt = async () => JSON.parse(await readFile(file, "utf8")).sidebarReceipts.b;
+    expect(await receipt()).toMatchObject({ seq: 1, folderAliases: [alias] });
+    const state = await primary.read();
+    expect(state.rev).toBe(1);
+    state.folders = [
+      { ...shared, name: "Later" },
+      { id: "replacement", name: "Work" },
+    ];
+    await primary.save(state);
+
+    const resumed = restart();
+    await resumed.run({ kind: "organize", threadId: "t", folder: "Work", pinned: true });
+    const restarted = createSidebarStore(file);
+    let retry: Parameters<typeof serveSidebarRequest>[3] | undefined;
+    await resumed.attach("a", {
+      ...link,
+      push: async (request) => {
+        retry = SidebarRequestSchema.parse(request);
+        const result = await serveSidebarRequest(restarted, "a", "b", retry);
+        resumed.reply({ requestId: request.requestId, result });
+      },
+    });
+    expect(await resumed.getDelegationStatus()).toMatchObject({ outboxPendingCount: 0 });
+    expect(await receipt()).toMatchObject({ seq: 2, folderAliases: [alias] });
+    const moved = await restarted.read();
+    expect(moved).toMatchObject({
+      rev: 3,
+      folders: state.folders,
+      agentFolders: { "b:t": shared.id },
+      pinnedIds: ["b:t"],
+    });
+    moved.pinnedIds = [];
+    const saved = await restarted.save(moved);
+    if (!retry) throw new Error("Expected replay");
+    await serveSidebarRequest(restarted, "a", "b", retry);
+    expect(await restarted.read()).toEqual(saved.state);
+    await resumed.run({ kind: "organize", threadId: "t", pinned: false });
+    expect(await receipt()).toEqual({ streamId: retry.streamId, seq: 3 });
+    expect(await restarted.read()).toEqual(saved.state);
+  },
+);
+
+it("retains a legacy alias across eviction but retires it on a fresh full batch or stream", async () => {
+  const file = join(dir, "primary.json");
+  const streamId = randomUUID();
+  const legacy = { streamId, seq: 1, folderIds: { local: "shared" } };
+  await writeFile(
+    file,
+    JSON.stringify({
+      folders: [{ id: "shared", name: "Later" }],
+      sidebarReceipts: { retry: legacy, fresh: legacy, reset: legacy },
+    }),
+  );
+  const primary = createSidebarStore(file);
+  const request = {
+    streamId,
+    requestId: randomUUID(),
+    replay: true,
+    entries: Array.from({ length: 256 }, (_, index) => ({
+      seq: index + 2,
+      operation: { kind: "organize", threadId: "t", folder: "local" },
+    })),
+  };
+  await serveSidebarRequest(primary, "a", "retry", SidebarRequestSchema.parse(request));
+  await serveSidebarRequest(
+    primary,
+    "a",
+    "fresh",
+    SidebarRequestSchema.parse({ ...request, batchStartSeq: 2 }),
+  );
+  await serveSidebarRequest(
+    primary,
+    "a",
+    "reset",
+    SidebarRequestSchema.parse({ ...request, streamId: randomUUID() }),
+  );
+  expect((await primary.read()).agentFolders).toEqual({ "retry:t": "shared" });
+  const receipts = JSON.parse(await readFile(file, "utf8")).sidebarReceipts;
+  expect(receipts.retry.folderAliases).toEqual([{ fromId: "local", toId: "shared", seq: 1 }]);
+  expect(receipts.fresh).toEqual({ streamId, seq: 257 });
+  expect(receipts.reset).toEqual({ streamId: expect.any(String), seq: 257 });
 });
 
 it("skips stale replay entries, resolves offline folder IDs and ignores duplicate delivery after primary restart", async () => {
