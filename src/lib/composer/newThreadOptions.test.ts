@@ -130,15 +130,19 @@ describe("createDraftOptions", () => {
   });
 
   it("gates edits after reconnect/epoch change, holds reserving slot across harnesses, and scopes errors cleanly", async () => {
-    const { draft, requests, patch, setConnState, keys, options } = setup();
-    await must(requests[0]).settle({ controls: [toggle("fast_mode")] });
+    const { draft, requests, patch, setConnState, keys, options } = setup(claude, () => true);
+    const defaults = { fast_mode: true };
+    await must(requests[0]).settle({ controls: [toggle("fast_mode")], defaults });
     setConnState("reconnecting");
-    expect(draft.ready()).toBe(true);
+    expect(keys()).toEqual(["fast_mode"]);
+    expect(draft.ready()).toBe(false);
     setConnState("connected");
+    expect([keys(), draft.defaults(), draft.reserving()]).toEqual([["fast_mode"], defaults, false]);
     expect(draft.ready()).toBe(false);
     draft.edit({ fast_mode: true });
     expect(options()).toBeNull();
     await must(requests[1]).settle({ controls: [toggle("fast_mode")] });
+    expect([draft.ready(), draft.defaults()]).toEqual([true, {}]);
 
     patch({ provider: "codex", modelId: "gpt", carriesOptions: true });
     expect([draft.reserving(), keys()]).toEqual([true, []]);

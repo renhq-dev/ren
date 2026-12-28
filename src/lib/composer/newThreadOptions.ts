@@ -68,21 +68,30 @@ export function createDraftOptions(input: {
     return current ? JSON.stringify(current) : null;
   });
   const connected = createMemo(() => input.connState() === "connected");
-  const generation = createMemo((prev: number) => {
-    const epoch = input.clientEpoch();
-    const client = input.client();
-    const isConnected = connected();
-    const renewed = epoch !== lastEpoch || client !== lastClient || (isConnected && !wasConnected);
-    lastEpoch = epoch;
-    lastClient = client;
-    wasConnected = isConnected;
-    return renewed ? prev + 1 : prev;
-  }, 0);
+  const generation = createMemo(
+    (prev: { first: number; latest: number }) => {
+      const epoch = input.clientEpoch();
+      const client = input.client();
+      const isConnected = connected();
+      const replaced = epoch !== lastEpoch || client !== lastClient;
+      const reconnected = isConnected && !wasConnected;
+      lastEpoch = epoch;
+      lastClient = client;
+      wasConnected = isConnected;
+      if (!replaced && !reconnected) return prev;
+      const latest = prev.latest + 1;
+      return { first: replaced ? latest : prev.first, latest };
+    },
+    { first: 0, latest: 0 },
+  );
   const lookup = createMemo(() => {
     const last = lastLookup();
-    return last?.generation === generation() ? last : null;
+    return last && last.generation >= generation().first ? last : null;
   });
-  const ready = createMemo(() => lookup()?.key === key());
+  const ready = createMemo(() => {
+    const current = lookup();
+    return connected() && current?.generation === generation().latest && current.key === key();
+  });
   const shown = createMemo(() => {
     const current = lookup();
     return current && current.harness === input.target()?.provider ? current : null;
@@ -94,7 +103,7 @@ export function createDraftOptions(input: {
     const current = lookup();
     if (current?.harness === harnessId) return false;
     const known = lastByHarness.get(harnessId);
-    if (known?.generation === generation()) return known.options.length > 0;
+    if (known?.generation === generation().latest) return known.options.length > 0;
     return current ? current.options.length > 0 : Boolean(input.fallbackHasOptions?.());
   });
 
@@ -104,7 +113,7 @@ export function createDraftOptions(input: {
   };
 
   createEffect(() => {
-    const gen = generation();
+    const gen = generation().latest;
     if (gen !== cacheGeneration) {
       cache.clear();
       lastByHarness.clear();

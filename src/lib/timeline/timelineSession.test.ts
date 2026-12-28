@@ -96,13 +96,7 @@ interface SwitchFrame {
   leaving: boolean;
 }
 
-async function startHeldSwitch() {
-  vi.useRealTimers();
-  const a = nextThread();
-  const b = nextThread();
-  const t = mount(a);
-  await loadInitial(t, [user(1, "from a"), reply(2, "a reply")]);
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+function watchFrames(t: ReturnType<typeof mount>) {
   const frames: SwitchFrame[] = [];
   createRoot((dispose) => {
     disposers.push(dispose);
@@ -115,6 +109,17 @@ async function startHeldSwitch() {
       }),
     );
   });
+  return frames;
+}
+
+async function startHeldSwitch() {
+  vi.useRealTimers();
+  const a = nextThread();
+  const b = nextThread();
+  const t = mount(a);
+  await loadInitial(t, [user(1, "from a"), reply(2, "a reply")]);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  const frames = watchFrames(t);
   t.setThreadId(b);
   t.subs.at(-1)!.ready.resolve();
   await drain();
@@ -876,6 +881,44 @@ describe("createTimelineSession streaming & pagination", () => {
 });
 
 describe("timeline recovery", () => {
+  it("keeps the peer's page and reading position through route loss and refreshes in place", async () => {
+    const id = `mini:${nextThread()}`;
+    const t = mount(id);
+    const { session } = t;
+    await loadInitial(t, users(21, 40), { hasOlder: true });
+    expect(t.texts()).toHaveLength(20);
+    t.setStuck(false);
+    const rows = session.items();
+    const frames = watchFrames(t);
+    t.subs[0]!.emit({ type: "turn_started" });
+    t.setRoute(null);
+    expect(t.subs[0]!.release).toHaveBeenCalledOnce();
+    expect(session.items()).toBe(rows);
+    expect([session.renderedThreadId(), session.hasOlder(), session.streamBusy()]).toEqual([
+      id,
+      true,
+      false,
+    ]);
+    await session.loadOlder();
+    expect(t.requests).toHaveLength(1);
+    t.setRoute(t.client);
+    expect(session.items()[0]).toBe(rows[0]);
+    await loadInitial(t, users(21, 41), { hasOlder: true });
+    expect(t.texts().at(-1)).toBe("41:prompt 41");
+    expect(t.isStuck()).toBe(false);
+    expect(blanked(frames)).toBe(false);
+    expect(t.readyCalls).toEqual([id]);
+
+    t.setRoute(null);
+    t.setThreadId(`gpu:${nextThread()}`);
+    expect([session.renderedThreadId(), session.items(), session.hasOlder()]).toEqual([
+      null,
+      [],
+      false,
+    ]);
+    expect(t.readyCalls.at(-1)).toBeNull();
+  });
+
   it.each(["stale failure first", "fresh success first"])(
     "keeps newer snapshot when first fails late (%s), and fails when newest fails",
     async (order) => {

@@ -510,12 +510,17 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     if (current && pendingLive.length > 0) flushPendingLive(current);
   };
 
-  const cleanupSub = () => {
-    view.reset();
+  const cleanupSub = (keepPage = false) => {
     cancelSwitchHold();
     cancelLiveFlush();
     pendingLive = [];
     newTurnBoundary = false;
+    activeRefetch = null;
+    detachSession?.();
+    detachSession = null;
+    dropSubscription();
+    if (keepPage) return;
+    view.reset();
     bufferedOlder = [];
     olderCursor = null;
     hasNetworkOlder = false;
@@ -525,10 +530,6 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     pendingRetirements = [];
     confirmedEpoch = "";
     confirmedMaxSeq = -1;
-    activeRefetch = null;
-    detachSession?.();
-    detachSession = null;
-    dropSubscription();
   };
 
   const fetchOlder = async (untilSeq?: number, isWanted: () => boolean = () => true) => {
@@ -691,7 +692,8 @@ export function createTimelineSession(options: TimelineSessionOptions) {
   };
 
   const load = async (client: RenDaemonClient, threadId: string) => {
-    const sameThread = current?.threadId === threadId;
+    const resuming = !current && untrack(renderedThreadId) === threadId;
+    const sameThread = resuming || current?.threadId === threadId;
     const skippedPrevious = !sameThread && current?.subscribed === false;
     const preservedBufferedOlder =
       sameThread && untrack(renderedThreadId) === threadId ? bufferedOlder : [];
@@ -709,7 +711,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       untrack(items).length === 0;
     const session = beginSession(threadId);
     retainThreadSession(threadId, session);
-    cleanupSub();
+    cleanupSub(resuming);
     session.behind = wasBehind;
     if (stillShown) setBehind(wasBehind);
     setSessionError(session, stillShown ? untrack(loadError) : null);
@@ -1274,7 +1276,8 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     void options.clientEpoch();
     const threadId = options.threadId();
     const creating = options.creating();
-    const sameActive = threadId !== null && threadId === current?.threadId;
+    const sameActive =
+      threadId !== null && threadId === (current?.threadId ?? untrack(renderedThreadId));
     const wasCreating = sameActive && Boolean(current?.creating);
     if (!sameActive) {
       setLiveTurnStartMs(null);
@@ -1284,9 +1287,15 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     setStreamBusy(false);
     if (!client || !threadId || creating) wait = null;
     if (!client || !threadId) {
+      const keepPage = threadId !== null && threadId === untrack(renderedThreadId);
       current = null;
       setHandoffPending(false);
-      cleanupSub();
+      cleanupSub(keepPage);
+      if (keepPage) {
+        finishOlderLoad();
+        dispatchPhase({ type: "cancel-switching" });
+        return;
+      }
       showThread(null);
       setItems([]);
       dispatchPhase({ type: "reset" });

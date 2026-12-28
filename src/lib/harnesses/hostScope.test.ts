@@ -6,6 +6,8 @@ import { fakeDaemon, fakeHostPool, fakePeer, fakeProfiles } from "../../test/fak
 import type { HarnessCatalogEntry } from "./models";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { must } from "../../test/assert";
+import { makeModel } from "../../test/builders";
+import { RECONNECT_NOTICE_DELAY_MS } from "../pending";
 
 const catalogs = vi.hoisted(() => ({
   pending: [] as Array<(entries: HarnessCatalogEntry[] | null, settled?: boolean) => void>,
@@ -179,6 +181,81 @@ describe("createHostScope", () => {
     expect(ctx.scope.catalog()).toBe(primary);
     expect(peer.listeners.size).toBe(0);
     ctx.dispose();
+  });
+
+  it("retains the model and reasoning catalog across a lost route only for the same peer", async () => {
+    const peer = fakeClient();
+    const [hostId, setHostId] = createSignal("mini");
+    const [client, setClient] = createSignal<RenDaemonClient | null>(peer.client);
+    const { scope, dispose } = createRoot((dispose) => ({
+      scope: createHostScope({ daemon: fakeDaemon(), hostId, client, primaryCatalog: () => [] }),
+      dispose,
+    }));
+    const model = makeModel("gemini-4-neon", "Gemini Neon");
+    model.thinkingOptions = [{ id: "high", label: "High" }];
+    const catalog = [{ ...entry("antigravity"), models: [model] }];
+    must(catalogs.pending[0])(catalog);
+    await flush();
+    setClient(null);
+    expect(peer.listeners.size).toBe(0);
+    expect([scope.catalog(), scope.remoteCatalogLoaded()]).toEqual([catalog, true]);
+    setClient(peer.client);
+    expect(scope.catalog()).toEqual(catalog);
+    must(catalogs.pending[1])([entry("updated")]);
+    await flush();
+    expect(scope.catalog()).toEqual([entry("updated")]);
+    setClient(null);
+    setHostId("gpu");
+    expect([scope.catalog(), scope.remoteCatalogLoaded()]).toEqual([[], false]);
+    dispose();
+  });
+
+  it("delays peer re-verification notices but shows an offline peer immediately", () => {
+    vi.useFakeTimers();
+    const peer = fakePeer("mini", fakeClient().client);
+    const [online, setOnline] = createSignal(true);
+    const [status, setStatus] = createSignal<HostSummary["status"]>("connecting");
+    const { scope, dispose } = createRoot((dispose) => ({
+      scope: createHostScope({
+        daemon: fakeDaemon({
+          hostPool: fakeHostPool({
+            hosts: () => [{ serverId: "mini", enabled: true, status: status() } as HostSummary],
+            connectedChannels: () => (online() ? [peer] : []),
+          }),
+        }),
+        hostId: () => "mini",
+        primaryCatalog: () => [],
+      }),
+      dispose,
+    }));
+    const notices = () => [
+      scope.offlineNotice(),
+      scope.offlinePlaceholder(),
+      scope.offlineConnecting(),
+    ];
+    setOnline(false);
+    vi.advanceTimersByTime(RECONNECT_NOTICE_DELAY_MS - 1);
+    expect(scope.connected()).toBe(false);
+    expect(notices()).toEqual([null, null, false]);
+    setOnline(true);
+    vi.advanceTimersByTime(RECONNECT_NOTICE_DELAY_MS);
+    expect(notices()).toEqual([null, null, false]);
+    setOnline(false);
+    vi.advanceTimersByTime(RECONNECT_NOTICE_DELAY_MS);
+    expect(notices()).toEqual([
+      expect.stringContaining("mini"),
+      expect.stringContaining("mini"),
+      true,
+    ]);
+    setOnline(true);
+    setOnline(false);
+    setStatus("offline");
+    expect(notices()).toEqual([
+      expect.stringContaining("mini"),
+      expect.stringContaining("mini"),
+      false,
+    ]);
+    dispose();
   });
 
   it("shows a cached remote catalog at once but reports it loaded only after a fresh load", async () => {

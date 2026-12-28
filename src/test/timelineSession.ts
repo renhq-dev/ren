@@ -103,6 +103,7 @@ export function mount(
         },
     },
   } as unknown as RenDaemonClient;
+  const [route, setRoute] = createSignal<RenDaemonClient | null>(client);
 
   const optimistic: TimelineOptimisticStore = mountOptions.optimistic ?? {
     messagesFor: (id: string) => (mountOptions.sending?.(id) ? [{ state: "sending" }] : []),
@@ -135,7 +136,7 @@ export function mount(
     }
     session = createTimelineSession({
       stage: stage?.gate,
-      client: () => client,
+      client: route,
       clientEpoch,
       threadId: () => (draftOpen?.() ? null : threadId()),
       creating: () => false,
@@ -198,6 +199,7 @@ export function mount(
     session,
     stage: stage!,
     client,
+    setRoute,
     subs,
     requests,
     statuses,

@@ -5,6 +5,7 @@ import type { AlternateAccount } from "../daemon/hostRouting";
 import { formatOfflineHostNotice, retryDeadline } from "../daemon/hostsAdmin";
 import type { HarnessCatalogEntry } from "./models";
 import { createInterval } from "../platform/clock";
+import { createDelayedPending, RECONNECT_NOTICE_DELAY_MS } from "../pending";
 import type { DaemonStore, HostSettingsContext, RenDaemonClient } from "../daemon/daemon";
 import type { Profile } from "../daemon/profileRecords";
 
@@ -128,15 +129,28 @@ export function createHostScope(options: HostScopeOptions): HostScope {
   const alternateAccounts = createMemo(() => context().alternateAccounts);
   const profiles = createMemo(() => context().profiles.list());
 
-  const remoteClient = createMemo(() =>
-    hostId() && (options.enabled?.() ?? true) ? client() : null,
-  );
+  const remoteHost = createMemo(() => ((options.enabled?.() ?? true) ? hostId() : null));
+  const remoteClient = createMemo(() => (remoteHost() ? client() : null));
   const remote = createMemo(() => {
     const reachable = remoteClient();
     return reachable ? untrack(() => observeRemoteCatalog(reachable)) : null;
   });
-  const remoteCatalog = createMemo(() => remote()?.entries() ?? []);
-  const remoteCatalogLoaded = () => remote()?.loaded() ?? false;
+  const snapshot = createMemo<{
+    id: string;
+    entries: readonly HarnessCatalogEntry[];
+    loaded: boolean;
+  } | null>((prev) => {
+    const id = remoteHost();
+    if (!id) return null;
+    const live = remote();
+    const previous = prev?.id === id ? prev : null;
+    if (!live) return previous;
+    const entries = live.entries();
+    const loaded = live.loaded();
+    return { id, entries: loaded || entries.length ? entries : (previous?.entries ?? []), loaded };
+  }, null);
+  const remoteCatalog = createMemo(() => snapshot()?.entries ?? []);
+  const remoteCatalogLoaded = () => snapshot()?.loaded ?? false;
   const catalog = createMemo(() => (hostId() ? remoteCatalog() : options.primaryCatalog()));
 
   const hostLabel = createMemo(() => {
@@ -157,9 +171,19 @@ export function createHostScope(options: HostScopeOptions): HostScope {
     if (!id) return null;
     return describeOfflineHost(pool.hostLabelFor(id), offlinePeer(), offlineNowMs(), countdown);
   };
-  const offline = createMemo(() => describeOffline(true));
+  const presentation = createMemo(() => describeOffline(true));
+  const reconnectHost = createMemo<string | null>((prev) => {
+    const id = hostId();
+    if (connected() || daemon.connState() === "reconnecting") return id;
+    return id === prev && presentation()?.connecting ? id : null;
+  }, null);
+  const verifying = () => Boolean(reconnectHost() && presentation()?.connecting);
+  const showConnecting = createDelayedPending(verifying, RECONNECT_NOTICE_DELAY_MS);
+  const offline = createMemo(() => (verifying() && !showConnecting() ? null : presentation()));
   const offlineNotice = createMemo(() => offline()?.message ?? null);
-  const offlinePlaceholder = createMemo(() => describeOffline(false)?.message ?? null);
+  const offlinePlaceholder = createMemo(() =>
+    offline() ? (describeOffline(false)?.message ?? null) : null,
+  );
   const offlineConnecting = createMemo(() => offline()?.connecting ?? false);
   const offlineBusy = createMemo(() => offline()?.busy ?? false);
 

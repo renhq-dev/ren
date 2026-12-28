@@ -304,7 +304,7 @@ describe("createSettingsController", () => {
                             hostname: null,
                             url: "http://peer",
                             enabled: true,
-                            status: "online",
+                            status: online() ? "online" : "offline",
                             nextRetryAt: null,
                             lastError: null,
                           },
