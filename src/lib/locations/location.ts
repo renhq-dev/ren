@@ -9,7 +9,6 @@ import {
   normalizeFsPath,
   projectNewThreadLocation,
   projectRootLocation,
-  shortDisplayPath,
   type CatalogLocation,
   type CatalogProject,
   type NewThreadCatalog,
@@ -20,7 +19,7 @@ import {
   isCustomWorktree,
   type NewWorktreeOptions,
 } from "./worktreeOptions";
-import { formatHomePath } from "../links";
+import { shortDisplayPath, formatHomePath } from "../links";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { parseGitRemoteLocation } from "@ren/protocol/git-remote";

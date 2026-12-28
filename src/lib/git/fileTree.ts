@@ -314,7 +314,7 @@ export function collectSectionFiles<T extends FileTreeFile>(
   return sections.flatMap((section) => collectTreeFiles(section.nodes));
 }
 
-export function treeStructureSignatureFromTrees<T extends FileTreeFile>(
+function treeStructureSignatureFromTrees<T extends FileTreeFile>(
   trees: readonly (readonly FileTreeNode<T>[])[],
 ): string {
   const parts: string[] = [];
@@ -331,24 +331,6 @@ export function treeStructureSignatureFromTrees<T extends FileTreeFile>(
     }
   }
   return parts.join("\n");
-}
-
-export function orderFilesForLayout<T extends DiffOrderFile>(
-  ordered: OrderedDiffFiles<T>,
-  layout: DiffLayoutMode,
-  orderMode: DiffOrderMode = "smart",
-): readonly T[] {
-  if (layout === "list") return ordered.files;
-  return collectSectionFiles(buildOrderedFileTree(ordered, orderMode));
-}
-
-export function treeStructureSignature<T extends DiffOrderFile>(
-  ordered: OrderedDiffFiles<T>,
-  orderMode: DiffOrderMode,
-): string {
-  return treeStructureSignatureFromTrees(
-    buildOrderedFileTree(ordered, orderMode).map((section) => section.nodes),
-  );
 }
 
 export interface TreeNavItem extends Pick<FileTreeNodeBase, "key" | "parentKey"> {
@@ -441,7 +423,7 @@ export function resolveTreeTabbableKey(
   return items[0]?.key ?? null;
 }
 
-export type TreeKeyIntent =
+type TreeKeyIntent =
   | { kind: "move"; index: number }
   | { kind: "focus"; key: string }
   | { kind: "toggle"; key: string }
@@ -504,17 +486,6 @@ export function treeKeyIntent(
     return can.drill ? { kind: "drill", key: current.key } : null;
   }
   return null;
-}
-
-export function ancestorKeysForOrdered<T extends DiffOrderFile>(
-  ordered: OrderedDiffFiles<T>,
-  targetPath: string,
-  orderMode: DiffOrderMode = "smart",
-): readonly string[] {
-  return ancestorFolderKeys(
-    buildOrderedFileTree(ordered, orderMode).map((section) => section.nodes),
-    targetPath,
-  );
 }
 
 export function indexFilePaths(files: readonly FileTreeFile[]): ReadonlyMap<string, number> {

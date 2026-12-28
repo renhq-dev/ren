@@ -1,5 +1,5 @@
 import { readStoredJson, writeStoredJson } from "../platform/browserStorage";
-import { isRecord } from "../records";
+import { isRecord } from "@ren/protocol/ren/records";
 import { getEffectiveAvailableReport, type UsageReportEntry } from "./usageReconcile";
 
 const USAGE_CACHE_KEY = "ren.usageReports.v1";

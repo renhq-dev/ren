@@ -2,7 +2,7 @@ import { createMemo, createSignal, type Accessor } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { crossHostLabel, parseHostKey, toHostKey, type HostId } from "../daemon/hostRef";
 import { t } from "../i18n/runtime";
-import { isInsideSurrogatePair } from "../records";
+import { isInsideSurrogatePair } from "@ren/protocol/ren/records";
 import { createOpenSnapshot } from "../interaction/stableOrder";
 import { pathBasename } from "../locations/location";
 import {
@@ -50,7 +50,7 @@ interface MentionBuildOptions extends ThreadStatusFloors {
   primaryHostId?: string | null;
 }
 
-export interface MentionTrigger extends TextRange {
+interface MentionTrigger extends TextRange {
   query: string;
 }
 

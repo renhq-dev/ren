@@ -3,7 +3,6 @@ import type { RenDaemonClient } from "./client";
 import {
   createHostConfigStore,
   getHostConfigStore,
-  peekHostConfigStore,
   primaryHostConfig,
   setPrimaryHostConfigStore,
   type DaemonConfig,
@@ -35,10 +34,7 @@ describe("hostConfigStore", () => {
     const routedPrimary = { config: sharedConfig } as unknown as RenDaemonClient;
     const peer = { config: { get: vi.fn(), patch: vi.fn() } } as unknown as RenDaemonClient;
 
-    expect(peekHostConfigStore(primary)).toBeNull();
     expect(getHostConfigStore(primary)).toBe(getHostConfigStore(routedPrimary));
-    expect(peekHostConfigStore(primary)).toBe(getHostConfigStore(primary));
-    expect(peekHostConfigStore(peer)).toBeNull();
     expect(getHostConfigStore(primary)).not.toBe(getHostConfigStore(peer));
   });
 

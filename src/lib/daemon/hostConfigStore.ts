@@ -3,7 +3,7 @@ import type { RenApi } from "@ren/client";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import { errorText } from "../errorText";
 import { i18n } from "../i18n/runtime";
-import { isRecord, readRecord } from "../records";
+import { isRecord, asRecord } from "@ren/protocol/ren/records";
 import type { RenDaemonClient } from "./client";
 import { subscribeRenewedEvent } from "./clientSubscriptions";
 
@@ -162,7 +162,7 @@ export function createHostConfigStore(client: ConfigClientLike): HostConfigStore
       "status.daemon_config_changed",
       (msg) => {
         if (msg.type !== "status") return;
-        const payload = readRecord(msg.payload);
+        const payload = asRecord(msg.payload);
         if (payload?.status !== "daemon_config_changed") return;
         if (!isDaemonConfig(payload.config)) return;
         applyRemote(payload.config);
@@ -211,11 +211,6 @@ export function createHostConfigStore(client: ConfigClientLike): HostConfigStore
 }
 
 const stores = new WeakMap<object, HostConfigStore>();
-
-export function peekHostConfigStore(client: ConfigClientLike): HostConfigStore | null {
-  const key: object = configApiOf(client) ?? client;
-  return stores.get(key) ?? null;
-}
 
 export function getHostConfigStore(client: ConfigClientLike): HostConfigStore {
   const key: object = configApiOf(client) ?? client;

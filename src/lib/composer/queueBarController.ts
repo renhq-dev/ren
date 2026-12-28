@@ -52,7 +52,7 @@ interface QueueRowMenuAnchor {
   rect: () => { left: number; top: number; width: number; height: number };
 }
 
-export interface QueueRowMenuState {
+interface QueueRowMenuState {
   id: string;
   anchor: QueueRowMenuAnchor;
   byKeyboard: boolean;

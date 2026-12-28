@@ -31,7 +31,7 @@ interface UnifiedForkCursorBoundary {
   readonly cursor: { readonly epoch: string; readonly seq: number };
 }
 
-export interface BuildUnifiedForkHandoffInput {
+interface BuildUnifiedForkHandoffInput {
   readonly agentId: string;
   readonly rows: readonly (AgentTimelineRow | ProjectedTimelineRow)[];
   readonly epoch?: string | null;
@@ -59,7 +59,7 @@ interface UnifiedForkHandoffBase {
   readonly bundle?: HandoffBundleRef;
 }
 
-export type UnifiedForkHandoffResult =
+type UnifiedForkHandoffResult =
   | (UnifiedForkHandoffBase & {
       readonly surface: "fork";
       readonly boundarySeq: number;

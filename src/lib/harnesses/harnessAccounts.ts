@@ -19,7 +19,7 @@ import {
   resolveParentHarness,
   type HarnessCatalogEntry,
 } from "./models";
-import { isRecord, readRecord } from "../records";
+import { isRecord, asRecord } from "@ren/protocol/ren/records";
 
 export type { AlternateAccount };
 
@@ -58,7 +58,7 @@ export function getAccountHarnessSpec(
 export const HARNESS_ID_PATTERN = /^[a-z][a-z0-9-]*$/;
 
 function readEnvString(env: unknown, key: string): string | null {
-  const val = readRecord(env)?.[key];
+  const val = asRecord(env)?.[key];
   return typeof val === "string" && val.trim() ? val.trim() : null;
 }
 
@@ -69,7 +69,7 @@ export function parseAlternateAccounts(
   const accounts: AlternateAccount[] = [];
   for (const [rawId, rawEntry] of Object.entries(harnessConfigs)) {
     const id = rawId.trim();
-    const entry = readRecord(rawEntry);
+    const entry = asRecord(rawEntry);
     if (!id || !entry) continue;
     const ext = typeof entry.extends === "string" ? entry.extends.trim().toLowerCase() : "";
     if (!ext || ext === id.toLowerCase() || ext === "acp") continue;
@@ -103,7 +103,7 @@ export function parseDisabledBaseHarnesses(
   const disabled: string[] = [];
   for (const [rawId, rawEntry] of Object.entries(harnessConfigs)) {
     const id = rawId.trim().toLowerCase();
-    const entry = readRecord(rawEntry);
+    const entry = asRecord(rawEntry);
     if (!id || !entry) continue;
     const ext = typeof entry.extends === "string" ? entry.extends.trim() : "";
     if (ext) continue;
@@ -118,7 +118,7 @@ export function parseParentConfigDirs(
   const map = new Map<string, string>();
   if (!isRecord(harnessConfigs)) return map;
   for (const [parent, spec] of Object.entries(ACCOUNT_HARNESS_SPECS)) {
-    const dir = readEnvString(readRecord(harnessConfigs[parent])?.env, spec.envKey);
+    const dir = readEnvString(asRecord(harnessConfigs[parent])?.env, spec.envKey);
     if (dir) map.set(parent, dir);
   }
   return map;

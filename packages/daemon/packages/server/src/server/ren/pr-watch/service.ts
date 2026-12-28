@@ -16,7 +16,7 @@ export interface CreateWatchInput extends Pick<Watch, "agentId" | "prs" | "wakeO
   ignore?: string[] | null;
 }
 
-export interface WatchStorage {
+interface WatchStorage {
   load(): Promise<WatchStateFile>;
   save(state: WatchStateFile): Promise<void>;
 }

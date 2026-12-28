@@ -2,12 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  assertSandboxSafe,
-  buildVisualHtml,
-  detectVisualMode,
-  VisualValidationError,
-} from "./html.js";
+import { buildVisualHtml, VisualValidationError } from "./html.js";
 
 interface SeededRng {
   readonly seed: number;
@@ -136,12 +131,11 @@ describe("daemon visuals html adversarial security fuzzing", () => {
       const vector = randomInteractiveVector(rng);
       const html = wrapWithParserTrick(rng, vector);
       const ctx = `[daemon-mode-fuzz seed=${seed} case=${i}] ${html}`;
-      expect(detectVisualMode(html), ctx).toBe("interactive");
       await expect(buildVisualHtml(html, "static"), ctx).rejects.toThrow(VisualValidationError);
     }
   });
 
-  it("blocks obfuscated CSS, asset, and viewport-unit vectors across 250 seeded mutations", () => {
+  it("blocks obfuscated CSS, asset, and viewport-unit vectors across 250 seeded mutations", async () => {
     const seed = 0xd4e1_0425;
     const rng = createRng(seed);
     for (let i = 0; i < 250; i++) {
@@ -164,11 +158,11 @@ describe("daemon visuals html adversarial security fuzzing", () => {
         html = wrapWithParserTrick(rng, obfuscated);
       }
       const ctx = `[daemon-sandbox-fuzz seed=${seed} case=${i}] ${html}`;
-      expect(() => assertSandboxSafe(html), ctx).toThrow(VisualValidationError);
+      await expect(buildVisualHtml(html), ctx).rejects.toThrow(VisualValidationError);
     }
   });
 
-  it("never throws unhandled errors on malformed or deeply nested inputs", () => {
+  it("never throws unhandled errors on malformed or deeply nested inputs", async () => {
     const seed = 0xd4e2_0425;
     const rng = createRng(seed);
     const alphabet = [
@@ -199,10 +193,9 @@ describe("daemon visuals html adversarial security fuzzing", () => {
       const len = 10 + rng.int(80);
       for (let j = 0; j < len; j++) html += rng.pick(alphabet);
       const ctx = `[daemon-crash-fuzz seed=${seed} case=${i}] ${html}`;
-      expect(() => detectVisualMode(html), ctx).not.toThrow();
       let unexpected: unknown = null;
       try {
-        assertSandboxSafe(html);
+        await buildVisualHtml(html);
       } catch (err) {
         if (!(err instanceof VisualValidationError)) unexpected = err;
       }
@@ -210,7 +203,7 @@ describe("daemon visuals html adversarial security fuzzing", () => {
     }
     const repeatedComments = "<!-- x --".repeat(10_000);
     const start = performance.now();
-    expect(detectVisualMode(repeatedComments)).toBe("static");
+    await buildVisualHtml(repeatedComments, "static");
     expect(performance.now() - start).toBeLessThan(250);
   });
 
@@ -241,17 +234,13 @@ describe("daemon visuals html adversarial security fuzzing", () => {
       "<div><svg></div><![CDATA[><canvas></canvas>]]>",
       "<svg><text><![CDATA[> <!--]]></text></svg><canvas></canvas>",
     ]) {
-      expect(detectVisualMode(html), html).toBe("interactive");
       await expect(buildVisualHtml(html, "static"), html).rejects.toThrow(VisualValidationError);
     }
 
     const deepSvg = `${"<svg>".repeat(4000)}${"</g>".repeat(4000)}${"</svg>".repeat(4000)}`;
     const deepTemplates = "<template>".repeat(10_000);
     const perfStart = performance.now();
-    expect(detectVisualMode(deepSvg)).toBe("interactive");
-    expect(() => assertSandboxSafe(deepSvg)).toThrow(VisualValidationError);
-    expect(detectVisualMode(deepTemplates)).toBe("interactive");
-    expect(() => assertSandboxSafe(deepTemplates)).toThrow(VisualValidationError);
+    await expect(buildVisualHtml(deepSvg)).rejects.toThrow(VisualValidationError);
     await expect(buildVisualHtml(deepTemplates, "static")).rejects.toThrow(VisualValidationError);
     expect(performance.now() - perfStart).toBeLessThan(100);
 
@@ -283,12 +272,11 @@ describe("daemon visuals html adversarial security fuzzing", () => {
       await rm(dir, { recursive: true, force: true });
     }
 
-    expect(detectVisualMode("<svg><![CDATA[plain text]]></svg>")).toBe("static");
-    expect(
-      detectVisualMode(
-        '<svg><animate attributeName="opacity" values="0;1" dur="1s" begin="0s;a.end"/></svg>',
-      ),
-    ).toBe("static");
+    await buildVisualHtml("<svg><![CDATA[plain text]]></svg>", "static");
+    await buildVisualHtml(
+      '<svg><animate attributeName="opacity" values="0;1" dur="1s" begin="0s;a.end"/></svg>',
+      "static",
+    );
 
     for (const unsafe of [
       '<style>.a{content:"/*"} .b{background:url(https://evil.test/x.png)} .c{content:"*/"}</style>',
@@ -304,7 +292,7 @@ describe("daemon visuals html adversarial security fuzzing", () => {
       '<svg><style><!-- " --> .a{background:url(https://evil.test/x.png)}</style></svg>',
       "<svg><style><![CDATA[<!-- .a{background:url(https://evil.test/x.png)} -->]]></style></svg>",
     ]) {
-      expect(() => assertSandboxSafe(unsafe), unsafe).toThrow(VisualValidationError);
+      await expect(buildVisualHtml(unsafe), unsafe).rejects.toThrow(VisualValidationError);
     }
   });
 });

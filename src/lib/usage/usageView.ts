@@ -21,7 +21,7 @@ export interface UnresolvedUsageIdentity {
   accessibleLabel: string;
 }
 
-export interface UsageCardHeaderTooltip {
+interface UsageCardHeaderTooltip {
   tooltip: string | undefined;
   detail: string | undefined;
 }

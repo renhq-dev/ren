@@ -225,8 +225,6 @@
   "settings.hosts.fact.clientsConnected": "{count} connectés",
   "settings.hosts.fact.listen": "Écoute",
   "settings.hosts.fact.locations": "Emplacements",
-  "settings.hosts.fact.primaryOnly": "Sur l’hôte principal uniquement",
-  "settings.hosts.fact.remoteOnly": "Sur l’hôte distant uniquement",
   "settings.hosts.fact.route": "Session routée",
   "settings.hosts.fact.threads": "Fils",
   "settings.hosts.fact.version": "Version",

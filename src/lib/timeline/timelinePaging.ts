@@ -1,5 +1,5 @@
 import {
-  isThreadMessageItem,
+  isTurnTriggerItem,
   toTimelineItem,
   type RawTimelinePageEntry,
   type RawTimelinePageResult,
@@ -59,16 +59,11 @@ export function sameTimelineCursor(
 }
 
 export function isVisibleMessageItem(item: TimelineItem): boolean {
-  if (item.type === "user_message" || item.type === "error") return true;
-  if (isThreadMessageItem(item)) return true;
+  if (isTurnTriggerItem(item) || item.type === "error") return true;
   if (item.type === "assistant_message") {
     return Boolean(item.text?.trim());
   }
   return false;
-}
-
-function isTurnTriggerItem(item: TimelineItem): boolean {
-  return item.type === "user_message" || isThreadMessageItem(item);
 }
 
 function splitsSteeredReply(items: readonly TimelineItem[], cut: number): boolean {

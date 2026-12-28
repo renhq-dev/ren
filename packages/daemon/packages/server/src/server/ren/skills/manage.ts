@@ -11,7 +11,7 @@ export interface SkillsHost {
   providers(): SkillProviders;
 }
 
-export interface SkillsEnv extends HarnessEnv {
+interface SkillsEnv extends HarnessEnv {
   targets: SkillTargets;
 }
 

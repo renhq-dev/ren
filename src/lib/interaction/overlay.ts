@@ -65,7 +65,7 @@ function isVisibleInTree(el: HTMLElement, view: Window): boolean {
   return true;
 }
 
-export interface FocusabilityOptions {
+interface FocusabilityOptions {
   includeAriaHidden?: boolean;
   includeAriaDisabled?: boolean;
   requireLayout?: boolean;
@@ -157,7 +157,7 @@ export function firstFocusable(
   return candidates.find((el): el is HTMLElement => el != null && canTakeFocus(el, options));
 }
 
-export function reachesPage(e: KeyboardEvent): boolean {
+function reachesPage(e: KeyboardEvent): boolean {
   if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return false;
   const key = e.key.toLowerCase();
   const firstTarget = typeof e.composedPath === "function" ? e.composedPath().at(0) : undefined;
@@ -403,7 +403,7 @@ export function isScrollKeyBlocked(e: KeyboardEvent, scrollEl: HTMLElement): boo
   return Boolean(modal && typeof modal.contains === "function" && !modal.contains(scrollEl));
 }
 
-export interface FocusTrapOptions {
+interface FocusTrapOptions {
   allowed: () => HTMLElement | undefined;
   blocked: () => HTMLElement | undefined;
   onReachesPage?: (() => void) | undefined;

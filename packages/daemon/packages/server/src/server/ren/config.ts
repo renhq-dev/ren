@@ -28,7 +28,7 @@ export const RESERVED_REN_PLUGIN_IDS = [
 ] as const;
 
 export type NativeRenPluginId = (typeof NATIVE_REN_PLUGIN_IDS)[number];
-export type ReservedRenPluginId = (typeof RESERVED_REN_PLUGIN_IDS)[number];
+type ReservedRenPluginId = (typeof RESERVED_REN_PLUGIN_IDS)[number];
 
 const RESERVED_REN_PLUGIN_ID_SET: ReadonlySet<string> = new Set(RESERVED_REN_PLUGIN_IDS);
 

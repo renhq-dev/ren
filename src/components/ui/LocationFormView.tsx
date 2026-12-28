@@ -1,3 +1,4 @@
+import { shortDisplayPath } from "../../lib/links";
 import {
   createEffect,
   createMemo,
@@ -23,7 +24,6 @@ import {
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { allEnabled, moveListIndex, VERTICAL_LIST_KEYS } from "../../lib/interaction/listNav";
 import { shortRefName } from "../../lib/locations/location";
-import { shortDisplayPath } from "../../lib/locations/locationCatalog";
 import type { NewWorktreeMode } from "../../lib/locations/worktreeOptions";
 import { canPickLocalDirectory, pickLocalDirectory } from "../../lib/platform/platform";
 import { createAnimationFrames } from "../../lib/platform/clock";

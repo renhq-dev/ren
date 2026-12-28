@@ -1,3 +1,4 @@
+import { shortDisplayPath } from "../../lib/links";
 import { shouldCollapseList } from "../../lib/collapsibleList";
 import { createMemo, onCleanup, Show, type JSX } from "solid-js";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
@@ -29,7 +30,7 @@ import {
   type ProjectList,
   type WorktreeList,
 } from "../../lib/locations/location";
-import { shortDisplayPath, type NewThreadCatalog } from "../../lib/locations/locationCatalog";
+import type { NewThreadCatalog } from "../../lib/locations/locationCatalog";
 import type { LocationSurface } from "../../lib/locations/locationSurface";
 import {
   describeWorktreeChoice,

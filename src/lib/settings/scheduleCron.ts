@@ -100,7 +100,7 @@ type CronTimeSchedule =
   | { kind: "times_per_day"; count: number }
   | { kind: "at_times"; times: readonly { hour: number; minute: number }[] };
 
-export type ParsedCronCadence =
+type ParsedCronCadence =
   | { kind: "parsed"; day: CronDaySchedule; time: CronTimeSchedule }
   | { kind: "unsupported"; raw: string };
 

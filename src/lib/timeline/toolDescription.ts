@@ -1,5 +1,5 @@
 import { fileBaseName } from "../links";
-import { readRecord } from "../records";
+import { asRecord } from "@ren/protocol/ren/records";
 import { describeDaemonTool } from "./daemonTools";
 import { describeKnownTool } from "./knownTools";
 import { isUuid, type TimelineItem } from "./timeline";
@@ -134,7 +134,7 @@ function describeDetail(item: TimelineItem): ToolDescription {
     case "plain_text":
       return named(firstLine(readText(detail.label) || readText(detail.text)));
     default: {
-      const values = Object.values(readRecord(detail.input) ?? {});
+      const values = Object.values(asRecord(detail.input) ?? {});
       const argument = values.find((value) => typeof value === "string" && value.trim());
       return named(firstLine(readText(argument)));
     }
@@ -162,7 +162,7 @@ export function describeTool(
     const name = humanizeName(mcp.tool);
     return {
       verbs: [name, name],
-      target: mcpTarget(readRecord(item.detail?.input)),
+      target: mcpTarget(asRecord(item.detail?.input)),
       targetKind: "text",
       icon: "mcp",
       tag: mcp.server,

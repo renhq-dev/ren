@@ -129,6 +129,8 @@ describe("new thread defaults", () => {
       projectLocationDefaults: {
         " repo ": "main",
         constructor: "main",
+        toString: "main",
+        " hasOwnProperty ": "main",
         " ": "main",
         builtin: "worktree",
         other: "existing",

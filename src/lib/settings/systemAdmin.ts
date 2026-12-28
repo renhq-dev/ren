@@ -30,8 +30,8 @@ export type ModelPick = {
 
 export type ThreadTitles = ThreadTitlesDraft & Pick<DaemonConfig["ren"]["threadTitles"], "enabled">;
 
-export type Visuals = DaemonConfig["ren"]["visuals"];
-export type MainCheckoutAutoUpdate = DaemonConfig["ren"]["mainCheckoutAutoUpdate"];
+type Visuals = DaemonConfig["ren"]["visuals"];
+type MainCheckoutAutoUpdate = DaemonConfig["ren"]["mainCheckoutAutoUpdate"];
 
 export interface PromptPredictions extends Pick<
   DaemonConfig["ren"]["promptPredictions"],
@@ -63,7 +63,7 @@ interface ModelChoice {
   label: string;
 }
 
-export type Dictation = Pick<NonNullable<DaemonConfig["features"]>["dictation"], "enabled">;
+type Dictation = Pick<NonNullable<DaemonConfig["features"]>["dictation"], "enabled">;
 
 export function readDictation(config: DaemonConfig): Dictation | null {
   const dictation = config.features?.dictation;

@@ -67,7 +67,7 @@ function afterMergeTargets(watch: WatchView): string[] | null {
   return learned.length ? [...new Set(learned.flatMap((status) => status.afterMerge ?? []))] : null;
 }
 
-export interface PrWatchToolOptions {
+interface PrWatchToolOptions {
   service: () => WatchService | Promise<WatchService>;
   run: GhRunner;
   threadCwd(threadId: string): string | null;

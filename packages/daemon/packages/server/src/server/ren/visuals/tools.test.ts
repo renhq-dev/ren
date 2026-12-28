@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RenTool, RenToolContext } from "../tools.js";
 import { VISUAL_GUIDE } from "./guide.js";
-import { injectTheme } from "./html.js";
+import { buildVisualHtml } from "./html.js";
 import { createVisualTools } from "./tools.js";
 
 const context: RenToolContext = { agentId: "t1", signal: new AbortController().signal };
@@ -116,8 +116,8 @@ describe("visual tools", () => {
     expect(VISUAL_GUIDE).toContain("dataset.renDraft");
   });
 
-  it("documents every injected theme token and public class with no stale symbols", () => {
-    const themed = injectTheme("<p>x</p>");
+  it("documents every injected theme token and public class with no stale symbols", async () => {
+    const themed = await buildVisualHtml("<p>x</p>");
     const style = /<style id="ren-visual-theme">([\s\S]*?)<\/style>/.exec(themed)?.[1] ?? "";
     expect(style.length).toBeGreaterThan(0);
 

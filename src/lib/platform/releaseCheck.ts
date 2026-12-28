@@ -1,4 +1,4 @@
-import { isRecord } from "../records.ts";
+import { isRecord } from "@ren/protocol/ren/records";
 
 export const UPDATE_COMMAND = "ren update";
 

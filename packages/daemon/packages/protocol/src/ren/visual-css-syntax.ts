@@ -1,4 +1,4 @@
-export type CssToken =
+type CssToken =
   | { t: "ws" }
   | { t: "ident"; v: string }
   | { t: "fn"; v: string }

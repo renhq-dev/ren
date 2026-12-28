@@ -6,27 +6,27 @@ import type {
   InstructionsFileSchema,
   InstructionsScopeSchema,
 } from "./plugin-rpc-schemas.js";
-import { isRecord } from "./records.js";
+import { FORBIDDEN_RECORD_KEYS, isRecord } from "./records.js";
 
 export const INSTRUCTIONS_PLUGIN_ID = "ren-instructions";
 export const MAX_INSTRUCTIONS = 4000;
 const APPLIED_LIMIT = 300;
 
 export type InstructionsScope = z.infer<typeof InstructionsScopeSchema>;
-export type InstructionsEntry = z.infer<typeof InstructionsEntrySchema>;
+type InstructionsEntry = z.infer<typeof InstructionsEntrySchema>;
 type InstructionsTable = Record<string, InstructionsEntry>;
 export type InstructionsFile = z.infer<typeof InstructionsFileSchema>;
 export type InstructionsChange = z.infer<typeof InstructionsChangeSchema>;
 export type AppliedOpen = z.infer<typeof AppliedOpenSchema>;
 
-export type AppliedOpens = Record<string, AppliedOpen>;
+type AppliedOpens = Record<string, AppliedOpen>;
 
 export interface ModelFamilyRef {
   key: string;
   label: string;
 }
 
-export interface InstructionLayer {
+interface InstructionLayer {
   scope: InstructionsScope;
   key: string;
   text: string;
@@ -39,7 +39,6 @@ const SCOPE_TABLE: Record<InstructionsScope, keyof InstructionsFile> = {
 };
 
 const MAX_KEY_LENGTH = 200;
-const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 export const emptyInstructions = (): InstructionsFile => ({
   harnesses: {},
@@ -47,17 +46,17 @@ export const emptyInstructions = (): InstructionsFile => ({
   models: {},
 });
 
-const isKey = (key: unknown): key is string =>
+export const isInstructionKey = (key: unknown): key is string =>
   typeof key === "string" &&
   key.trim().length > 0 &&
   key.length <= MAX_KEY_LENGTH &&
-  !FORBIDDEN_KEYS.has(key);
+  !FORBIDDEN_RECORD_KEYS.has(key);
 
 function parseTable(raw: unknown): InstructionsTable {
   if (!isRecord(raw)) return {};
   const table: InstructionsTable = {};
   for (const [key, value] of Object.entries(raw)) {
-    if (!isKey(key) || !isRecord(value)) continue;
+    if (!isInstructionKey(key) || !isRecord(value)) continue;
     const { text, updatedAt } = value;
     if (typeof text !== "string" || text.length > MAX_INSTRUCTIONS) continue;
     table[key] = { text, updatedAt: typeof updatedAt === "string" ? updatedAt : "" };
@@ -84,11 +83,11 @@ export function applyInstructionsChange(
     return file;
   }
   const scope = raw.scope as InstructionsScope;
-  if (!isKey(raw.key)) return file;
+  if (!isInstructionKey(raw.key)) return file;
   const tableName = SCOPE_TABLE[scope];
   const table: InstructionsTable = {};
   for (const [key, entry] of Object.entries(file[tableName])) {
-    if (isKey(key)) table[key] = entry;
+    if (isInstructionKey(key)) table[key] = entry;
   }
   if (raw.remove === true) {
     delete table[raw.key];
@@ -144,7 +143,7 @@ export function parseAppliedOpens(raw: unknown): AppliedOpens {
   if (!isRecord(raw)) return {};
   const opens: AppliedOpens = {};
   for (const [id, value] of Object.entries(raw)) {
-    if (!isKey(id) || !isRecord(value)) continue;
+    if (!isInstructionKey(id) || !isRecord(value)) continue;
     const { provider, at } = value;
     if (typeof provider !== "string" || typeof at !== "string") continue;
     opens[id] = { provider, at };
@@ -158,11 +157,11 @@ export function recordAppliedOpen(
   open: AppliedOpen,
   limit = APPLIED_LIMIT,
 ): AppliedOpens {
-  if (!isKey(threadId)) return opens;
+  if (!isInstructionKey(threadId)) return opens;
   const cap = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
   const next: AppliedOpens = {};
   for (const [id, entry] of Object.entries(opens)) {
-    if (isKey(id)) next[id] = entry;
+    if (isInstructionKey(id)) next[id] = entry;
   }
   next[threadId] = open;
   const entries = Object.entries(next)

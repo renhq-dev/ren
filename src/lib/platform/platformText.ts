@@ -71,7 +71,7 @@ type PlatformTranslateArgs<K extends PlatformMessageKey> = [PlatformMessageArgs[
   ? []
   : [params: PlatformMessageArgs[K]];
 
-export type PlatformTranslateFn = (
+type PlatformTranslateFn = (
   key: PlatformMessageKey,
   params?: Readonly<Record<string, string | number>>,
 ) => string;

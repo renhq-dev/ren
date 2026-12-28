@@ -46,7 +46,7 @@ import { preloadVisuals } from "../visuals/visualPreload";
 
 export type { CreateThreadOptions };
 
-export interface AppDaemonOptions {
+interface AppDaemonOptions {
   reconcileSelectedId: (currentId: string | null) => string | null;
   canAutoClearAttention?: (thread: RenAgent) => boolean;
   onThreadsListed?: (threads: readonly RenAgent[]) => void;

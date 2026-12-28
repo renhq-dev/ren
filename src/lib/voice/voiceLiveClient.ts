@@ -20,7 +20,7 @@ const liveCanceledMessage = (): string => t("composer.voice.liveCanceled");
 
 type SocketFactory = (url: string) => WebSocket;
 
-export interface VoiceLiveOptions {
+interface VoiceLiveOptions {
   url?: () => string;
   socket?: SocketFactory;
 }

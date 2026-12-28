@@ -221,8 +221,6 @@
   "settings.hosts.fact.clientsConnected": "{count}개 연결됨",
   "settings.hosts.fact.listen": "수신 대기",
   "settings.hosts.fact.locations": "위치",
-  "settings.hosts.fact.primaryOnly": "기본 호스트에서만 지원",
-  "settings.hosts.fact.remoteOnly": "원격 호스트에서만 지원",
   "settings.hosts.fact.route": "라우팅된 세션",
   "settings.hosts.fact.threads": "스레드",
   "settings.hosts.fact.version": "버전",

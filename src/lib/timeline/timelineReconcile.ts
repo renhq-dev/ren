@@ -1,4 +1,4 @@
-import { isRecord } from "../records";
+import { isRecord } from "@ren/protocol/ren/records";
 import {
   isToolRunning,
   type OptimisticTimelineEntry,

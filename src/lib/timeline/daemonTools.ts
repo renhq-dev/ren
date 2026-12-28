@@ -1,6 +1,6 @@
 import { t } from "../i18n/runtime";
 import { fileBaseName } from "../links";
-import { readRecord } from "../records";
+import { asRecord } from "@ren/protocol/ren/records";
 import { isUuid, type TimelineItem } from "./timeline";
 import {
   cleanText,
@@ -92,7 +92,7 @@ function createWorktreeTarget(input: Detail | null): string | ToolTarget {
 }
 
 function createThreadTarget(input: Detail | null): string {
-  const settings = readRecord(input?.settings);
+  const settings = asRecord(input?.settings);
   return firstLine(
     readText(input?.title) ||
       readText(input?.model) ||
@@ -315,5 +315,5 @@ export function describeDaemonTool(
       icon: "mcp",
     };
   }
-  return describeToolSpec(spec, readRecord(item.detail?.input), threadNames);
+  return describeToolSpec(spec, asRecord(item.detail?.input), threadNames);
 }

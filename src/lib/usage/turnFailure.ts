@@ -3,7 +3,7 @@ import { t } from "../i18n/runtime";
 
 export const SYSTEM_ERROR_PREFIX = "[System Error]";
 
-export interface TurnFailure {
+interface TurnFailure {
   lead: string;
   detail: string | null;
   diagnostic: string | null;
@@ -14,7 +14,7 @@ export interface TimelineErrorCardContent extends Omit<TurnFailure, "lead"> {
   title: string;
 }
 
-export type TurnFailureKind = "sign_in" | "api_key" | "generic";
+type TurnFailureKind = "sign_in" | "api_key" | "generic";
 
 const defaultErrorTitle = () => t("usage.turnFailure.defaultTitle");
 const RAW_DEFAULT_ERROR_TITLE_RE = /^turn failed$/i;

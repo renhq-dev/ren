@@ -1,5 +1,5 @@
 import { t } from "../i18n/runtime";
-import { readRecord } from "../records";
+import { asRecord } from "@ren/protocol/ren/records";
 import type { TimelineItem } from "./timeline";
 import {
   cleanCommand,
@@ -49,7 +49,7 @@ function backgroundTaskTarget(detail: Detail): string {
 }
 
 function checklistTarget(input: Detail | null): string {
-  const steps = (Array.isArray(input?.steps) ? input.steps : []).map(readRecord);
+  const steps = (Array.isArray(input?.steps) ? input.steps : []).map(asRecord);
   if (steps.length === 0) return "";
   const done = steps.filter((step) => step?.status === "done");
   const current =
@@ -210,7 +210,7 @@ function webSearchQuery(item: TimelineItem): string | null {
       : null;
   }
   return detail.type === "unknown" && isWebSearch(item.name)
-    ? inputLine(readRecord(detail.input), "query")
+    ? inputLine(asRecord(detail.input), "query")
     : null;
 }
 
@@ -233,9 +233,9 @@ export function describeKnownTool(
   const name = item.name ?? "";
   const detailType = readText(detail.type);
   if (detailType === "unknown" && name.toLowerCase() === "webfetch") {
-    return describeToolSpec(WEB_FETCH, readRecord(detail.input), detail);
+    return describeToolSpec(WEB_FETCH, asRecord(detail.input), detail);
   }
   const native = Object.hasOwn(NATIVE_TOOLS, name) ? NATIVE_TOOLS[name] : null;
   if (!native || (native.details && !native.details.includes(detailType))) return null;
-  return describeToolSpec(native, readRecord(detail.input), detail);
+  return describeToolSpec(native, asRecord(detail.input), detail);
 }

@@ -1,3 +1,4 @@
+import { shortDisplayPath } from "../links";
 import { batch, createMemo, createSignal, type Accessor } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import type {
@@ -12,7 +13,6 @@ import { hostIdFromKey, toHostKey, type HostId } from "../daemon/hostRef";
 import { readParentThreadId, threadDisplayName } from "../daemon/threads";
 import { formatHarnessLabel } from "../harnesses/models";
 import { i18n } from "../i18n/runtime";
-import { shortDisplayPath } from "../locations/locationCatalog";
 import { errorText } from "../errorText";
 
 const HISTORY_PAGE_SIZE = 30;

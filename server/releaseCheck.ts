@@ -4,7 +4,7 @@ import {
   readReleaseVersion,
   type ReleaseCheck,
 } from "../src/lib/platform/releaseCheck.ts";
-import { isRecord } from "../src/lib/records.ts";
+import { isRecord } from "@ren/protocol/ren/records";
 import { writeJsonAtomic } from "./httpUtils.ts";
 
 export const RELEASE_URL = "https://registry.npmjs.org/renhq/latest";

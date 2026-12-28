@@ -9,7 +9,6 @@ import {
   syncDiffOrderMode,
 } from "../../lib/git/diffOrder";
 import { ignoreWhitespace, setIgnoreWhitespace } from "../../lib/git/diffWhitespace";
-import * as fileTreeModule from "../../lib/git/fileTree";
 import {
   DIFF_LAYOUT_STORAGE_KEY,
   setDiffLayoutMode,
@@ -893,31 +892,6 @@ describe("GitView changes pane", () => {
       expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
     } finally {
       HTMLElement.prototype.scrollIntoView = origScrollIntoView;
-    }
-  });
-
-  it("reuses the single-pass tree in GitView without redundant buildFileTree calls from FileTree or secondary helpers", () => {
-    const buildSpy = vi.spyOn(fileTreeModule, "buildFileTree");
-    const sigSpy = vi.spyOn(fileTreeModule, "treeStructureSignature");
-    const ancestorsSpy = vi.spyOn(fileTreeModule, "ancestorKeysForOrdered");
-    const orderSpy = vi.spyOn(fileTreeModule, "orderFilesForLayout");
-    try {
-      const files = [
-        fixtureFile("src/lib/a.ts"),
-        fixtureFile("src/lib/b.ts"),
-        fixtureFile("README.md"),
-      ];
-      const { setView } = mount(files, null);
-      setView({ tab: "changes", path: "src/lib/b.ts", sha: null });
-      expect(buildSpy).not.toHaveBeenCalled();
-      expect(sigSpy).not.toHaveBeenCalled();
-      expect(ancestorsSpy).not.toHaveBeenCalled();
-      expect(orderSpy).not.toHaveBeenCalled();
-    } finally {
-      buildSpy.mockRestore();
-      sigSpy.mockRestore();
-      ancestorsSpy.mockRestore();
-      orderSpy.mockRestore();
     }
   });
 });

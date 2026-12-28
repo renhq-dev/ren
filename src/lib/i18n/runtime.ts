@@ -40,7 +40,7 @@ export type I18nSwitchResult =
   | { readonly ok: false; readonly stale: true }
   | { readonly ok: false; readonly stale: false; readonly error: string };
 
-export interface I18nRuntimeOptions {
+interface I18nRuntimeOptions {
   readonly loadCatalog?: CatalogLoader;
   readonly storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
   readonly document?: { readonly documentElement: { lang: string } } | null;
@@ -55,7 +55,7 @@ export interface I18nRuntimeOptions {
   readonly fallbackCatalog?: CompiledCatalog;
 }
 
-export interface I18nRuntime {
+interface I18nRuntime {
   readonly i18n: Accessor<Translator>;
   readonly t: <K extends PlainMessageKey>(key: K, ...args: PlainTranslateArgs<K>) => string;
   readonly preference: Accessor<LanguagePreference>;

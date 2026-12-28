@@ -221,8 +221,6 @@
   "settings.hosts.fact.clientsConnected": "已連線 {count} 個",
   "settings.hosts.fact.listen": "監聽位址",
   "settings.hosts.fact.locations": "位置",
-  "settings.hosts.fact.primaryOnly": "僅主要主機支援",
-  "settings.hosts.fact.remoteOnly": "僅遠端主機支援",
   "settings.hosts.fact.route": "路由工作階段",
   "settings.hosts.fact.threads": "討論串",
   "settings.hosts.fact.version": "版本",

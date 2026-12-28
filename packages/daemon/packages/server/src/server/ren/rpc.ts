@@ -13,7 +13,7 @@ type RpcSchema<P extends RenPluginId, M extends keyof SchemaMap[P]> = SchemaMap[
   ? SchemaMap[P][M]
   : never;
 
-export type RenRpcHandlers<P extends RenPluginId> = {
+type RenRpcHandlers<P extends RenPluginId> = {
   [M in keyof SchemaMap[P]]: (
     input: ZodOutput<RpcSchema<P, M>["input"]>,
     context: PluginHandlerContext,

@@ -40,7 +40,7 @@ const ISSUERS: Record<ApiKeyHarness, KeyIssuer> = {
   },
 };
 
-export interface StoredKey {
+interface StoredKey {
   mode: HarnessKeyMode;
   key: string | null;
 }

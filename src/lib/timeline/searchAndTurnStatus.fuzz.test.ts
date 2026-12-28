@@ -18,7 +18,6 @@ import {
 import { describeTool } from "./toolDescription";
 import {
   deriveWorkingStatus,
-  extractReasoningHeading,
   hasLoadingCompactionInTurn,
   isStreamingAssistantProse,
   runningTurnCommands,
@@ -662,25 +661,6 @@ describe("turnStatus fuzz", () => {
                 (it) => it.type === "tool_call" && !it.threadMessage && it.callId === img.callId,
               );
               assertInvariant(!hasStep, ctx, `trailingAssistantProse returned folded tool image`);
-            }
-          }
-
-          for (const it of items) {
-            if (it.type === "reasoning") {
-              const heading = extractReasoningHeading(it.text);
-              assertInvariant(
-                extractReasoningHeading(it.text) === heading,
-                ctx,
-                `extractReasoningHeading was non-deterministic`,
-              );
-              if (heading !== null) {
-                assertInvariant(heading.trim().length > 0, ctx, `empty reasoning heading`);
-                assertInvariant(
-                  isWellFormedUtf16(heading),
-                  ctx,
-                  `reasoning heading split UTF-16 surrogate pair: ${JSON.stringify(heading)}`,
-                );
-              }
             }
           }
 

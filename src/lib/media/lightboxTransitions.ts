@@ -18,7 +18,7 @@ import {
   type LightboxRuntime,
 } from "./lightboxStage";
 
-export interface DismissCarry {
+interface DismissCarry {
   velocity: Velocity;
   caughtRect: SpringRectValue | null;
   grabPose: PanState;

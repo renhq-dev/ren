@@ -45,7 +45,7 @@ export function findAdjacentThreadId(
 
 type AttentionReason = "needs_input" | "finished";
 
-export interface AttentionTarget {
+interface AttentionTarget {
   rootId: string;
   ownerId: string;
   reason: AttentionReason;

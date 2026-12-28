@@ -40,7 +40,7 @@ export const PSEUDO_LOCALE_AUTONYM = "Pseudo (en-XA)";
 
 type LocaleResolutionSource = "query" | "native" | "storage" | "navigator" | "default";
 
-export interface ResolveLocaleInput {
+interface ResolveLocaleInput {
   readonly search?: string | null;
   readonly allowQueryOverride?: boolean;
   readonly allowPseudo?: boolean;

@@ -78,7 +78,6 @@ function makeFakeOrigin() {
       getLastServerInfoMessage: () => ({
         serverId: "srv_mac",
         hostname: "Mac Studio",
-        features: { connectedHosts: true },
       }),
     } as unknown as DaemonClient,
     api: {
@@ -216,25 +215,6 @@ describe("createHostPool", () => {
     expect(hostsSub.release).toHaveBeenCalledOnce();
     pool.detach();
     expect(peer.dispose).toHaveBeenCalledOnce();
-  });
-
-  it("settles a primary-only directory without opening unsupported observations", () => {
-    const { origin } = makeFakeOrigin();
-    Object.assign(origin.daemon, { getLastServerInfoMessage: () => ({ serverId: "srv_old" }) });
-    const observe = vi.spyOn(origin.api.hosts, "observe");
-    const pool = createHostPool();
-    pool.attach(origin);
-    expect(pool.loaded()).toBe(true);
-    expect(pool.primaryHost()?.serverId).toBe("srv_old");
-    expect(pool.peerSnapshot("srv_gpu")).toMatchObject({
-      host: null,
-      route: null,
-      waitForNavigation: false,
-      protectSelection: false,
-    });
-    expect(pool.hosts()).toEqual([]);
-    expect(observe).not.toHaveBeenCalled();
-    pool.detach();
   });
 
   it("reopens a peer's route as soon as the primary reconnects", async () => {

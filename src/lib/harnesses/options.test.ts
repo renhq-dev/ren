@@ -1,10 +1,10 @@
+import { mergeOptionValues } from "../daemon/profileRecords";
 import { describe, expect, it } from "vitest";
 import {
   activeChoiceLabel,
   closesOptionsMenu,
   countActiveOptions,
   isOptionNonDefault,
-  mergeOptionValues,
   optionsAreLive,
   optionsToolbarMode,
   parseHarnessOptions,

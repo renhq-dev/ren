@@ -1,5 +1,5 @@
 import type { RenDaemonClient } from "../daemon/daemon";
-import { isInsideSurrogatePair, readRecord } from "../records";
+import { isInsideSurrogatePair, asRecord } from "@ren/protocol/ren/records";
 
 export const VISUAL_TAP_SLOP_PX = 6;
 export const VISUAL_MAX_COPY_CHARS = 16384;
@@ -263,7 +263,7 @@ export function createVisualDialogMessageSession(
       const contentWindow = getContentWindow();
       if (!contentWindow || event.source !== contentWindow) return;
       if (event.origin !== "null") return;
-      const data = readRecord(event.data);
+      const data = asRecord(event.data);
       if (!data) return;
 
       if (data.type === "ren-visual:ready" && data.token === frameToken) {

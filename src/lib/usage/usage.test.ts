@@ -32,7 +32,7 @@ import {
   applyUsagePin,
   applyUsageReorder,
   formatSidebarUsageTooltip,
-  moveUsageSource,
+  moveUsageReport,
   reorderUsageReport,
   reorderUsageSource,
   resolveEffectiveUsagePins,
@@ -263,21 +263,7 @@ describe("usage pins, hide, and order", () => {
     expect(
       orderUsageReports(REPORTS, ["codex:1", "opencode-go:1", "antigravity:1"]).map((r) => r.id),
     ).toEqual(["codex:1", "opencode-go:1", "antigravity:1", "claude:1"]);
-    expect(moveUsageSource(undefined, filterVisibleUsageReports(REPORTS), "codex:1", -1)).toEqual([
-      "antigravity:1",
-      "codex:1",
-      "claude:1",
-    ]);
     const saved = ["opencode-go:1", "claude:1", "codex:1", "antigravity:1"];
-    expect(moveUsageSource(saved, filterVisibleUsageReports(REPORTS), "codex:1", -1)).toEqual([
-      "opencode-go:1",
-      "codex:1",
-      "claude:1",
-      "antigravity:1",
-    ]);
-    expect(moveUsageSource(saved, filterVisibleUsageReports(REPORTS), "claude:1", -1)).toEqual(
-      saved,
-    );
     expect(
       reorderUsageSource(saved, filterVisibleUsageReports(REPORTS), "antigravity:1", 0),
     ).toEqual(["opencode-go:1", "antigravity:1", "claude:1", "codex:1"]);
@@ -317,7 +303,7 @@ describe("usage pins, hide, and order", () => {
     reorderUsageReport(sidebar, "antigravity:1", 0, filterVisibleUsageReports(REPORTS));
     expect(mutations).toBe(1);
     expect(state.usageOrder).toEqual(["opencode-go:1", "antigravity:1", "claude:1", "codex:1"]);
-    reorderUsageReport(sidebar, "antigravity:1", 0, filterVisibleUsageReports(REPORTS));
+    moveUsageReport(sidebar, "antigravity:1", -1, filterVisibleUsageReports(REPORTS));
     expect(mutations).toBe(1);
     toggleUsagePin(sidebar, "codex:1/window/weekly", DEFAULTS, true, "codex:1/window/weekly");
     expect(mutations).toBe(2);
@@ -332,6 +318,8 @@ describe("usage pins, hide, and order", () => {
     );
     expect(state.usageUnpinned).toBeUndefined();
     expect(state.usagePins).toContain("antigravity:1/api-key");
+    moveUsageReport(sidebar, "codex:1", -1, filterVisibleUsageReports(REPORTS));
+    expect(state.usageOrder).toEqual(["opencode-go:1", "antigravity:1", "codex:1", "claude:1"]);
   });
 
   it("filters hidden sections/rows and unifies Extra usage status+spend under one hide key", () => {

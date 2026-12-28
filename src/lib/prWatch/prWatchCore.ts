@@ -2,7 +2,7 @@ import { parseWakeMessageId } from "@ren/protocol/ren/pr-watch";
 import type { PlainMessageKey } from "../i18n/generated/types.ts";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
-import { readRecord } from "../records";
+import { asRecord } from "@ren/protocol/ren/records";
 
 interface PrWatchToolItem {
   type: string;
@@ -176,10 +176,9 @@ function text(value: unknown): string | null {
 
 export function readPrWatchCall(item: PrWatchToolItem): PrWatchCall | null {
   if (item.type !== "tool_call" || !isWatchPullRequestTool(item)) return null;
-  const input = readRecord(item.detail?.input) ?? {};
-  const output = readRecord(item.detail?.output);
-  const result =
-    readRecord(output?.output) ?? readRecord(output?.structuredContent) ?? output ?? {};
+  const input = asRecord(item.detail?.input) ?? {};
+  const output = asRecord(item.detail?.output);
+  const result = asRecord(output?.output) ?? asRecord(output?.structuredContent) ?? output ?? {};
   return {
     watchId: text(result.watchId),
     afterMerge: strings(result.afterMerge),

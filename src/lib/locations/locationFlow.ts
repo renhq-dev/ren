@@ -8,12 +8,7 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
-import {
-  locationHostId,
-  newWorktreeLocation,
-  shortDisplayPath,
-  type NewThreadCatalog,
-} from "./locationCatalog";
+import { locationHostId, newWorktreeLocation, type NewThreadCatalog } from "./locationCatalog";
 import {
   parseWorktreeForm,
   worktreeFormFrom,
@@ -22,7 +17,7 @@ import {
 } from "./worktreeOptions";
 import type { ProjectsHost } from "../daemon/daemon";
 import { shortRefName } from "./location";
-import { fileBaseName } from "../links";
+import { shortDisplayPath, fileBaseName } from "../links";
 import {
   describeDirectory,
   parseCloneRequest,

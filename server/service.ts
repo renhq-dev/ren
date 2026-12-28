@@ -3,7 +3,7 @@ import { accessSync, constants, existsSync, readFileSync } from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { EDGE_ROUTES } from "../src/lib/platform/edgeContract.ts";
-import { readRecord } from "../src/lib/records.ts";
+import { asRecord } from "@ren/protocol/ren/records";
 import { writeAtomic } from "./fsAtomic.ts";
 import {
   bin,
@@ -137,7 +137,7 @@ export async function serverUp(server: string, fetcher?: typeof fetch): Promise<
   if (daemon === null) return false;
   try {
     const parsed: unknown = JSON.parse(daemon.body);
-    const address = readRecord(parsed)?.address;
+    const address = asRecord(parsed)?.address;
     if (typeof address !== "string" || address.length === 0) return false;
   } catch {
     return false;

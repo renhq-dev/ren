@@ -7,7 +7,7 @@ interface HarnessInstallLink {
   url: string;
 }
 
-export type HarnessSetupState =
+type HarnessSetupState =
   | { kind: "off"; harnesses: readonly Harness[] }
   | { kind: "missing"; links: readonly HarnessInstallLink[] }
   | { kind: "blocked"; harnesses: readonly Harness[] };

@@ -1,5 +1,5 @@
 import type { AgentProfile } from "@ren/protocol/agent-profile";
-import { isRecord, readRecord } from "../records";
+import { isRecord, asRecord } from "@ren/protocol/ren/records";
 
 export interface Profile {
   id: string;
@@ -36,6 +36,16 @@ function trimOptional(value: unknown): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
+export function mergeOptionValues(
+  base: Record<string, unknown> | null | undefined,
+  patch: Record<string, unknown> | null | undefined,
+): Record<string, unknown> | null {
+  const kept = Object.entries({ ...base, ...patch }).filter(
+    ([, value]) => value !== null && value !== undefined,
+  );
+  return kept.length > 0 ? Object.fromEntries(kept) : null;
+}
+
 function normalizeRecord(value: unknown): Record<string, unknown> | undefined {
   if (!isRecord(value)) return undefined;
   const entries = Object.entries(value).filter(([, v]) => v !== undefined);
@@ -49,7 +59,7 @@ function shallowValueEqual(a: unknown, b: unknown): boolean {
 }
 
 function normalizeProfile(raw: unknown): Profile | null {
-  const rec = readRecord(raw);
+  const rec = asRecord(raw);
   if (!rec) return null;
   const id = trimOptional(rec.id);
   const name = trimOptional(rec.name);

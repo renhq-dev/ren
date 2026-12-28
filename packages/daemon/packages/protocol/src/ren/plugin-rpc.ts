@@ -8,7 +8,7 @@ type RpcMethodEntry<Entry extends SchemaEntry> = {
   output: ZodOutput<Entry["output"]>;
 };
 
-export type RenPluginRpcMap = {
+type RenPluginRpcMap = {
   [P in keyof typeof REN_PLUGIN_RPC_SCHEMAS]: {
     [
       M in keyof (typeof REN_PLUGIN_RPC_SCHEMAS)[P]

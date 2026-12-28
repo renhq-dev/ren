@@ -33,7 +33,7 @@ import {
 import { createLightboxTransitions } from "./lightboxTransitions";
 import { createLightboxGestures } from "./lightboxGestures";
 
-export type LightboxPanDirection = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown";
+type LightboxPanDirection = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown";
 
 interface LightboxControllerInput {
   image: () => LightboxImage | null;

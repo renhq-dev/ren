@@ -62,7 +62,7 @@ export interface PeerChannel extends HostSessionConnection {
   dispose: () => Promise<void>;
 }
 
-export interface HostPoolOptions {
+interface HostPoolOptions {
   openChannel?: (
     origin: HostPoolOrigin,
     hostId: HostId,
@@ -460,11 +460,6 @@ export function createHostPool(options: HostPoolOptions = {}) {
     const primary = info?.serverId
       ? { serverId: info.serverId, label: info.hostname || info.serverId }
       : null;
-    if (primary && info?.features?.connectedHosts !== true) {
-      releaseHosts = null;
-      applyDirectory({ self: primary, hosts: [] });
-      return;
-    }
     setPrimaryHost(primary);
     const apply = (directory: HostDirectory) => {
       if (mySeq === attachSeq && activeOrigin === origin) applyDirectory(directory);

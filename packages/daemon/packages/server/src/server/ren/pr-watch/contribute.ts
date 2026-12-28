@@ -28,7 +28,7 @@ export interface PrWatchHost {
   removeBackgroundWork(key: DaemonBackgroundWorkKey): void;
 }
 
-export interface PrWatch {
+interface PrWatch {
   contribute: PluginServerContribution;
   tools: RenTool[];
   restored(): Promise<void>;

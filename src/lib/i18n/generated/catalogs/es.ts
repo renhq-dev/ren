@@ -1508,8 +1508,6 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.fact.clientsConnected": "{count} conectados",
   "settings.hosts.fact.listen": "Escucha",
   "settings.hosts.fact.locations": "Ubicaciones",
-  "settings.hosts.fact.primaryOnly": "Solo en el host principal",
-  "settings.hosts.fact.remoteOnly": "Solo en el host remoto",
   "settings.hosts.fact.route": "Sesión enrutada",
   "settings.hosts.fact.threads": "Hilos",
   "settings.hosts.fact.version": "Versión",

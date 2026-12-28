@@ -24,7 +24,7 @@ import {
   type PrWatchLookup,
 } from "../prWatch/prWatchCore";
 import { isToolRunning, type TimelineItem } from "./timeline";
-import { isInsideSurrogatePair, readRecord } from "../records";
+import { isInsideSurrogatePair, asRecord } from "@ren/protocol/ren/records";
 
 type StepSlotStatus = "running" | "failed" | "canceled" | "completed";
 
@@ -107,14 +107,14 @@ function describeText(value: unknown): ToolSection[] {
 }
 
 function describeValue(value: unknown): ToolSection[] {
-  const record = readRecord(value);
+  const record = asRecord(value);
   return record ? describeFields(record) : describeText(value);
 }
 
 function readTextBlocks(value: unknown): string | null {
   if (!Array.isArray(value) || value.length === 0) return null;
   const texts = value.map((block) => {
-    const rec = readRecord(block);
+    const rec = asRecord(block);
     return rec?.type === "text" && typeof rec.text === "string" ? rec.text : null;
   });
   return texts.every((text): text is string => text !== null) ? texts.join("\n") : null;
@@ -126,12 +126,12 @@ function describeResult(value: unknown): ToolSection[] {
   let current = value;
   const seen = new Set<object>();
   for (let depth = 0; depth < MAX_OUTPUT_UNWRAP_DEPTH; depth++) {
-    const rec = readRecord(current);
+    const rec = asRecord(current);
     if (!rec || !("output" in rec) || Object.keys(rec).length !== 1 || seen.has(rec)) break;
     seen.add(rec);
     current = rec.output;
   }
-  const record = readRecord(current);
+  const record = asRecord(current);
   const text = readTextBlocks(record ? record.content : current);
   if (text === null)
     return describeValue(typeof current === "string" ? parseJson(current) : current);
@@ -145,7 +145,7 @@ function describeResult(value: unknown): ToolSection[] {
 }
 
 function readError(error: unknown): string {
-  const record = readRecord(error);
+  const record = asRecord(error);
   if (!record) return formatValue(error);
   const { type: _type, is_error: _isError, tool_use_id: _id, exit_code, ...parts } = record;
   const text = Object.values(parts)

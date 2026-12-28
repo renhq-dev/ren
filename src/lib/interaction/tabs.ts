@@ -14,7 +14,7 @@ const REST_TAB: SpringRest = { restDelta: 0.5, restSpeed: 8 };
 
 export type TabsRole = "tablist" | "radiogroup";
 
-export interface TabIndicatorClipBounds {
+interface TabIndicatorClipBounds {
   containerWidth: number;
   insetY?: number | undefined;
   radius?: number | undefined;

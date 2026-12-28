@@ -37,7 +37,7 @@ const MAX_COMPACTION_INPUT_CHARS = 180_000;
 
 export type HandoffSurface = "provider_switch" | "fork" | "fresh_thread" | "subagent";
 
-export interface RawOrProjectedTimelineRow {
+interface RawOrProjectedTimelineRow {
   readonly seq: number;
   readonly seqStart?: number;
   readonly seqEnd?: number;
@@ -83,7 +83,7 @@ const SOURCE_KINDS: readonly AgentTimelineItem["type"][] = [
   "compaction",
 ];
 
-export interface CuratedHandoffSource {
+interface CuratedHandoffSource {
   readonly text: string;
   readonly estimatedTokens: number;
   readonly itemCount: number;

@@ -239,7 +239,7 @@ it("exports only allowlisted metrics and structured health from secret-bearing h
         metadata: { token: marker },
         error: { code: marker, message: bearer },
       };
-      const runtime = { version: `1.0.0-${marker}`, build: secret, features: undefined };
+      const runtime = { version: `1.0.0-${marker}`, build: secret };
       const selected = rng.bool();
       const cores = 1 + rng.int(128);
       const metrics = { "CPU cores": String(cores), RSS: "2.5 MiB" };
@@ -268,7 +268,7 @@ it("exports only allowlisted metrics and structured health from secret-bearing h
         0,
       );
       expect(report).not.toContain(marker);
-      const safe = { version: null, renBuild: null, features: null, sidebar: null };
+      const safe = { version: null, renBuild: null, sidebar: null };
       expect(JSON.parse(report)).toStrictEqual({
         primary: { ...safe, ...(!selected && { metrics }) },
         remotes: [

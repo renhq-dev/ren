@@ -33,7 +33,7 @@ export type ForkContextOptions = (ForkBoundary & { portable?: boolean }) | { por
 
 export type ThreadAction = "fork" | "reload" | "detach" | "archive";
 
-export interface ThreadActionState {
+interface ThreadActionState {
   pending: ThreadAction | null;
   error: string | null;
   failed?: ThreadAction;

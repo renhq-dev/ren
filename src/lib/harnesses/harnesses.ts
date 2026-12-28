@@ -11,7 +11,7 @@ import type { AgentMode } from "@ren/protocol/agent-types";
 import type { RenDaemonClient } from "../daemon/daemon";
 import { readStoredJson, writeStoredJson } from "../platform/browserStorage";
 import { hydrateAlternateAccounts } from "./accountRegistry";
-import { isRecord } from "../records";
+import { isRecord } from "@ren/protocol/ren/records";
 
 const HARNESS_META_KEY = "ren.providerMeta.v1";
 const HARNESS_ORDER = ["antigravity", "claude", "codex"];

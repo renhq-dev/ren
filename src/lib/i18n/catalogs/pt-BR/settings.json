@@ -225,8 +225,6 @@
   "settings.hosts.fact.clientsConnected": "{count} conectados",
   "settings.hosts.fact.listen": "Escuta",
   "settings.hosts.fact.locations": "Locais",
-  "settings.hosts.fact.primaryOnly": "Apenas no host principal",
-  "settings.hosts.fact.remoteOnly": "Apenas no host remoto",
   "settings.hosts.fact.route": "Sessão roteada",
   "settings.hosts.fact.threads": "Threads",
   "settings.hosts.fact.version": "Versão",

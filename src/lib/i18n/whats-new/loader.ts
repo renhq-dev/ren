@@ -13,7 +13,7 @@ type WhatsNewModuleLoader = (locale: RuntimeLocale) => Promise<LazyWhatsNewModul
 
 export type { LazyWhatsNewModule };
 
-export interface WhatsNewLoaderOptions {
+interface WhatsNewLoaderOptions {
   readonly loadModule?: WhatsNewModuleLoader;
   readonly enabledLocales?: readonly Locale[];
 }
@@ -33,7 +33,7 @@ export type WhatsNewViewState =
   | { readonly kind: "ready"; readonly notes: LocalizedReleaseNotes }
   | { readonly kind: "error" };
 
-export interface WhatsNewStateOptions {
+interface WhatsNewStateOptions {
   readonly open: Accessor<boolean>;
   readonly meta: Accessor<ReleaseMetadata | null>;
   readonly locale?: Accessor<RuntimeLocale>;
@@ -42,7 +42,7 @@ export interface WhatsNewStateOptions {
   readonly onDisplayed?: () => void;
 }
 
-export interface WhatsNewState {
+interface WhatsNewState {
   readonly state: Accessor<WhatsNewViewState>;
   readonly retry: () => void;
 }

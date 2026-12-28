@@ -134,7 +134,7 @@ export function focusIfResting(
   });
 }
 
-export async function preserveFocusAcross<T>(options: {
+async function preserveFocusAcross<T>(options: {
   container: () => HTMLElement | undefined;
   initialOwned?: boolean;
   onOwnershipChange?: (owned: boolean) => void;

@@ -1,7 +1,7 @@
 import type { AcpCatalogEntry } from "@ren/protocol/acp-catalog";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
-import { isRecord, readRecord } from "../records";
+import { isRecord, asRecord } from "@ren/protocol/ren/records";
 
 type AcpHarnessConfig = {
   extends: "acp";
@@ -20,7 +20,7 @@ const readEntry = (harnessConfigs: Record<string, unknown> | null | undefined, i
   if (!isRecord(harnessConfigs)) return null;
   const clean = cleanId(id);
   const match = Object.entries(harnessConfigs).find(([key]) => cleanId(key) === clean)?.[1];
-  return readRecord(match);
+  return asRecord(match);
 };
 
 const extendsAcp = (entry: Record<string, unknown> | null) =>

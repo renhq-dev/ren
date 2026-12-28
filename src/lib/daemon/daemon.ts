@@ -58,7 +58,7 @@ export type { ProjectsHost } from "./projects";
 export type DaemonConnState = "connecting" | "reconnecting" | "connected" | "error";
 
 export type RewindMode = Parameters<DaemonClient["rewindAgent"]>[2];
-export type ForkBoundary = Parameters<DaemonClient["buildAgentForkContext"]>[1];
+type ForkBoundary = Parameters<DaemonClient["buildAgentForkContext"]>[1];
 export type ForkContextAttachment = NonNullable<
   Awaited<ReturnType<DaemonClient["buildAgentForkContext"]>>["attachment"]
 >;
@@ -79,7 +79,7 @@ function saveSelectedThreadId(id: string | null): void {
   writeStoredItem(SELECTED_THREAD_KEY, id || null);
 }
 
-export interface DaemonConnection extends HostConnection {
+interface DaemonConnection extends HostConnection {
   primaryClient: RenDaemonClient;
   client: RoutedRenDaemonClient;
 }
@@ -108,7 +108,7 @@ export function sortMergedLocations(
   });
 }
 
-export interface DaemonStoreOptions {
+interface DaemonStoreOptions {
   reconcileSelectedId: (currentId: string | null) => string | null;
   onThreadsListed?: ((threads: readonly RenAgent[]) => void) | undefined;
   admitThread?:

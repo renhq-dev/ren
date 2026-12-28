@@ -9,7 +9,7 @@ import type {
 } from "@ren/protocol/ren/credentials";
 import { API_KEY_SWITCH_TYPE } from "../timeline/timeline";
 import { SYSTEM_ERROR_PREFIX } from "./turnFailure";
-import { isRecord } from "../records";
+import { isRecord } from "@ren/protocol/ren/records";
 
 export const ANTIGRAVITY_HARNESS_ID = "antigravity";
 export const CLAUDE_HARNESS_ID = "claude";

@@ -110,7 +110,7 @@ describe("host status", () => {
     expect(must(buildHostFacts(retrying, now + 7000)[0]).value).toBe("Offline");
   });
 
-  const primary = { version: "0.22.3", build: "0123456789ab", features: { connectedHosts: true } };
+  const primary = { version: "0.22.3", build: "0123456789ab" };
   it("compares online versions both ways and compares builds only when both are known", () => {
     const drift = (version: string | null, build: string | null = primary.build) =>
       describeVersionDrift(host({}), primary, { ...primary, version, build });
@@ -164,7 +164,6 @@ describe("host status", () => {
           health: {
             version: "0.22.3-secret",
             build: "/home/person",
-            features: { plugins: true },
             route: "offline",
             threadsReady: false,
             locationsReady: false,
@@ -191,7 +190,6 @@ describe("host status", () => {
         {
           version: null,
           renBuild: null,
-          features: { plugins: true },
           retrySeconds: 60,
           sidebar: { controlsPrimary: true, enabled: false },
         },

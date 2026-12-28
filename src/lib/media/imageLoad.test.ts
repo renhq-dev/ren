@@ -1,13 +1,11 @@
 import { createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { stripImageRetryParam } from "../platform/edgeContract";
+import { isLocalImageUrl, isLocalVideoUrl, stripImageRetryParam } from "../platform/edgeContract";
 import {
   createImageLoad,
   IMAGE_RETRY_DELAYS_MS,
   imageAltDetail,
   isImageFetchActive,
-  isLocalImageUrl,
-  isLocalVideoUrl,
   resolveImageSrc,
   withImageRetryParam,
   withLightboxImageParam,

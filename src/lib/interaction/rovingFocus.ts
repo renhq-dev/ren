@@ -13,7 +13,7 @@ type RovingKey = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey"> &
   shiftKey?: boolean;
 };
 
-export interface RovingIndexOptions {
+interface RovingIndexOptions {
   axis?: "vertical" | "horizontal";
   typeahead?: boolean;
 }

@@ -50,7 +50,7 @@ interface TerminalGroups {
 
 type TerminalListState = "pending" | "ready" | "failed" | "offline";
 
-export type TerminalListPhase =
+type TerminalListPhase =
   | { kind: "pending" }
   | { kind: "ready" }
   | { kind: "failed"; error: string };
@@ -128,7 +128,7 @@ export function reduceTerminalSession(
   }
 }
 
-export type TerminalCreateState =
+type TerminalCreateState =
   | { kind: "idle" }
   | { kind: "creating"; heldId: string | null; dedicated: boolean };
 

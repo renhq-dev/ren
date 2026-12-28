@@ -28,7 +28,7 @@ const MODEL_IN_USE = /selected for dictation/i;
 const isModelInUse = (err: unknown) => MODEL_IN_USE.test(errorText(err, { fallback: "" }));
 
 type RenFeatures = DaemonConfig["ren"];
-export type SystemToggleFeature = keyof RenFeatures;
+type SystemToggleFeature = keyof RenFeatures;
 
 const FEATURE_ERROR_KEYS = {
   threadTitles: {

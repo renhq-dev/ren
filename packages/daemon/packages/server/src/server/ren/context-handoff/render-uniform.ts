@@ -18,7 +18,7 @@ import {
 import { quoteSlashCommands } from "./escape-inline.js";
 import { renderWorkspaceGroundingSection, type WorkspaceGrounding } from "./workspace-grounding.js";
 
-export interface RenderUniformHandoffInput extends Omit<
+interface RenderUniformHandoffInput extends Omit<
   HandoffHeaderInput,
   "firstSeq" | "lastSeq" | "bundle"
 > {
@@ -29,7 +29,7 @@ export interface RenderUniformHandoffInput extends Omit<
   readonly budgetChars: number;
 }
 
-export interface RenderedUniformHandoff {
+interface RenderedUniformHandoff {
   readonly text: string;
   readonly attachmentText: string;
   readonly itemCount: number;

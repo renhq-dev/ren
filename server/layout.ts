@@ -330,7 +330,7 @@ export function seconds(env: Env, name: string, fallback: number): number {
   return Number.isFinite(value) && value >= 0 ? value : fallback;
 }
 
-export interface ProbeResult {
+interface ProbeResult {
   status: number;
   contentType: string;
   body: string;

@@ -1,9 +1,9 @@
 import { createEffect, createMemo, createSignal, on } from "solid-js";
 import { createDeferredClose } from "../interaction/dialog";
 
-export type BarPopover = "title" | "rightSidebar";
+type BarPopover = "title" | "rightSidebar";
 
-export type BarPopoverState =
+type BarPopoverState =
   | {
       kind: "closed";
       motion: "none" | undefined;
@@ -18,7 +18,7 @@ export type BarPopoverState =
       returnFocus: HTMLElement | null;
     };
 
-export type BarPopoverEvent =
+type BarPopoverEvent =
   | {
       type: "open";
       name: BarPopover;

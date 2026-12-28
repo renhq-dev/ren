@@ -29,7 +29,7 @@ describe("HostDiagnosticsView", () => {
     document.body.append(host);
 
     const report = buildHostDiagnostics(
-      { version: "0.22.3", build: "fedcba987654", features: undefined },
+      { version: "0.22.3", build: "fedcba987654" },
       [],
       null,
       "  PATH: /Users/private",

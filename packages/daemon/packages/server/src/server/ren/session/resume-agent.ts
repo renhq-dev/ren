@@ -14,7 +14,7 @@ import {
 import type { WorkspaceProvisioningService } from "../../session/workspace-provisioning/workspace-provisioning-service.js";
 import type { PersistedWorkspaceRecord } from "../../workspace-registry.js";
 
-export interface ResumeAgentHost {
+interface ResumeAgentHost {
   agentManager: AgentManager;
   agentStorage: AgentStorage;
   logger: Logger;

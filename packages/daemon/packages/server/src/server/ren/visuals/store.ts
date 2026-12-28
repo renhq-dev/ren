@@ -7,7 +7,7 @@ import { writeFileAtomic } from "../../atomic-file.js";
 import { renStateDir } from "../state-dir.js";
 import { errorCode } from "../utils.js";
 
-export interface StoredVisual {
+interface StoredVisual {
   path: string;
   url: string;
   markdown: string;

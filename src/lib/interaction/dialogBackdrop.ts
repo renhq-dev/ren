@@ -34,7 +34,7 @@ interface RevokedSheetScrim {
   velocity: number;
 }
 
-export interface DialogBackdropEntryOptions {
+interface DialogBackdropEntryOptions {
   classes?: DialogBackdropClasses;
   sheet: () => boolean;
   motion: () => "none" | undefined;
@@ -87,7 +87,7 @@ interface BackdropEnvironment {
   queueMicrotask: (fn: () => void) => void;
 }
 
-export interface DialogBackdropCoordinator {
+interface DialogBackdropCoordinator {
   register: (options: DialogBackdropEntryOptions) => DialogBackdropEntry;
   getElement: () => HTMLDivElement | null;
   getPhase: () => BackdropPhase;

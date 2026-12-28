@@ -37,7 +37,7 @@ import { bindHostResource, bindVanishedDetailFallback } from "./hostResource";
 import { daemonFacts } from "./systemAdmin";
 import { getSystemStore } from "./systemStore";
 
-export type HostsPage =
+type HostsPage =
   | { kind: "list" }
   | { kind: "add" }
   | { kind: "edit"; registrationId: RegistrationId }
@@ -237,10 +237,7 @@ export function createEditHostController(options: EditHostControllerOptions) {
       options.host(),
       options.hosts().nowMs(),
       daemonFacts(system()?.summary() ?? null),
-      {
-        primary: options.hosts().primary(),
-        peer: options.hosts().health(options.host()),
-      },
+      options.hosts().health(options.host()),
     ),
   );
 
@@ -380,16 +377,12 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
     return {
       version: summary?.version ?? info?.version ?? null,
       build: summary?.build ?? info?.renBuild ?? null,
-      features: info?.features,
     };
   });
   const health = (host: HostSummary) => peerHealth(host, snapshot(host));
 
   const [delegation, setDelegation] = createSignal<DelegationStatus | null>(null);
-  const sidebarClient = createMemo(() => {
-    const client = options.connected() ? options.primaryClient() : null;
-    return client?.admin.getLastServerInfoMessage()?.features?.plugins === false ? null : client;
-  });
+  const sidebarClient = createMemo(() => (options.connected() ? options.primaryClient() : null));
   const timer = createTimeouts();
   let sequence = 0;
   const refreshDelegation = async (client: RenDaemonClient) => {
@@ -586,7 +579,6 @@ export function createHostsSettingsController(options: HostsSettingsControllerOp
     primaryStore,
     findHost,
     hostClient: (host: HostSummary) => snapshot(host)?.sessionClient ?? null,
-    primary,
     health,
     drift: (host: HostSummary) => describeVersionDrift(host, primary(), health(host)),
     delegation,

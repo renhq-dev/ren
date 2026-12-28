@@ -1,6 +1,6 @@
 import { isMac } from "./keyboardShortcuts";
 
-export interface ImeKeyEvent {
+interface ImeKeyEvent {
   isComposing: boolean;
   keyCode?: number | undefined;
 }

@@ -3,7 +3,7 @@ import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
-import { formatHomePath, normalizePosixPath } from "../links";
+import { normalizePosixPath, shortDisplayPath } from "../links";
 
 export type CloneRequest = Required<Parameters<DaemonClient["cloneGithubProject"]>[0]>;
 export type CloneProtocol = CloneRequest["cloneProtocol"];
@@ -29,10 +29,6 @@ export function parseDirectoryPath(
     throw new Error(translator.t("locations.onboarding.error.pathPrefix", { field: fieldLabel }));
   }
   return path;
-}
-
-function shortDisplayPath(rawPath: string): string {
-  return formatHomePath(normalizePosixPath(rawPath));
 }
 
 function projectLocation(project: RenProject): OnboardedLocation {

@@ -20,7 +20,7 @@ export interface HelperCandidate {
   modeId?: string;
 }
 
-export type ConfiguredCandidate = Pick<
+type ConfiguredCandidate = Pick<
   MutableDaemonConfig["metadataGeneration"]["providers"][number],
   "provider" | "model" | "thinkingOptionId"
 >;

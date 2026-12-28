@@ -4,7 +4,7 @@ import { DaemonConnectionError } from "../daemon-connection-error.js";
 const SEND_RECONNECT_RECOVERY_TIMEOUT_MS = 15_000;
 const MAX_SEND_RECONNECT_ATTEMPTS = 5;
 
-export interface SendReconnectRecoveryDeps {
+interface SendReconnectRecoveryDeps {
   readonly totalTimeoutMs: number;
   readonly reconnectTimeoutMs?: number;
   readonly getStatus: () => ConnectionState["status"];

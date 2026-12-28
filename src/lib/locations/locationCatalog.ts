@@ -3,7 +3,7 @@ import { parseHostKey } from "../daemon/hostRef";
 import { readParentThreadId } from "../daemon/threads";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
-import { formatHomePath, normalizePosixPath } from "../links";
+import { normalizePosixPath, shortDisplayPath } from "../links";
 import type {
   NewThreadLocation,
   ProjectLocationMode,
@@ -58,14 +58,10 @@ export function isSameOrDescendantPath(candidatePath: string, parentPath: string
   return c.startsWith(`${p}/`);
 }
 
-export function shortDisplayPath(rawPath: string): string {
-  return formatHomePath(normalizeFsPath(rawPath));
-}
-
 function resolveLocationBranchLabel(location: RenWorkspace, projectLabel: string): string {
   const branch = location.branch?.trim();
   if (branch) return branch;
-  const title = (location as { title?: string | null }).title?.trim();
+  const title = location.title?.trim();
   if (title) return title;
   const name = location.name.trim();
   if (name && name.toLowerCase() !== projectLabel.toLowerCase()) return name;

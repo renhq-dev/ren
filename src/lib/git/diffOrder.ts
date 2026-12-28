@@ -7,7 +7,7 @@ export const DIFF_ORDER_STORAGE_KEY = "ren.gitDiffOrder.v1";
 
 export type DiffOrderMode = "smart" | "path";
 
-export type DiffOrderBucket = "core" | "supporting";
+type DiffOrderBucket = "core" | "supporting";
 
 export interface DiffOrderFile {
   path: string;
@@ -17,7 +17,7 @@ export interface DiffOrderFile {
 type BucketedOrder = Record<DiffOrderBucket, readonly string[]>;
 type DiffRankedOrder = readonly string[] | BucketedOrder;
 
-export interface OrderDiffOptions {
+interface OrderDiffOptions {
   mode: DiffOrderMode;
   rankedOrder?: DiffRankedOrder | null;
   translator?: Translator;

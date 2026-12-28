@@ -41,14 +41,8 @@ export {
   VisualValidationError,
 } from "./htmlPolicy.js";
 
-class HtmlDepthError extends VisualValidationError {
-  constructor() {
-    super(`HTML nesting depth exceeds ${MAX_HTML_DEPTH} levels.`);
-  }
-}
-
-export type VisualModeOption = "auto" | VisualMode;
-export type VisualMode = "static" | "interactive";
+type VisualModeOption = "auto" | VisualMode;
+type VisualMode = "static" | "interactive";
 
 type HtmlNode = DefaultTreeAdapterTypes.Node;
 type HtmlElement = DefaultTreeAdapterTypes.Element;
@@ -62,7 +56,8 @@ function parseHtml(
   const depths = new WeakMap<object, number>();
   const recordDepth = (parent: object, child: object) => {
     const depth = (depths.get(parent) ?? 0) + 1;
-    if (depth > MAX_HTML_DEPTH) throw new HtmlDepthError();
+    if (depth > MAX_HTML_DEPTH)
+      throw new VisualValidationError(`HTML nesting depth exceeds ${MAX_HTML_DEPTH} levels.`);
     depths.set(child, depth);
     if ("content" in child && child.content && typeof child.content === "object") {
       depths.set(child.content, depth);
@@ -165,10 +160,6 @@ function assertSandboxSafeDoc(doc: DefaultTreeAdapterTypes.Document): void {
       `Asset references can't resolve inside visuals; inline them as data: URIs: ${[...refs.unresolved].join(", ")}`,
     );
   }
-}
-
-export function assertSandboxSafe(html: string): void {
-  assertSandboxSafeDoc(parseHtml(html));
 }
 
 async function inlineImage(raw: string): Promise<{ file: string; load: () => Promise<string> }> {
@@ -317,17 +308,6 @@ function detectVisualModeDoc(doc: DefaultTreeAdapterTypes.Document): VisualMode 
   return "static";
 }
 
-export function detectVisualMode(raw: string): VisualMode {
-  let doc: DefaultTreeAdapterTypes.Document;
-  try {
-    doc = parseHtml(raw);
-  } catch (err) {
-    if (err instanceof HtmlDepthError) return "interactive";
-    throw err;
-  }
-  return detectVisualModeDoc(doc);
-}
-
 function findThemeInsertionOffsets(doc: DefaultTreeAdapterTypes.Document): {
   headEnd: number | null;
   rootEnd: number | null;
@@ -393,10 +373,6 @@ function injectThemeFromDoc(
     return `${html.slice(0, doctypeEnd)}${headBlock}${html.slice(doctypeEnd)}`;
   }
   return `<!DOCTYPE html><html>${headBlock}<body>${html}</body></html>`;
-}
-
-export function injectTheme(raw: string, interactive = false): string {
-  return injectThemeFromDoc(raw, parseHtml(raw, { sourceCodeLocationInfo: true }), interactive);
 }
 
 export async function buildVisualHtml(

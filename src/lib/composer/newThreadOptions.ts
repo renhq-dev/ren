@@ -1,7 +1,7 @@
+import { mergeOptionValues } from "../daemon/profileRecords";
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { errorText } from "../errorText";
 import {
-  mergeOptionValues,
   parseHarnessOptions,
   reconcileOptionValues,
   verifiedOptions,

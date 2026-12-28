@@ -38,7 +38,7 @@ const MIN_SWITCH_HANDOFF_BUDGET_CHARS = 12_000;
 const MAX_SWITCH_HANDOFF_BUDGET_CHARS = DEFAULT_HANDOFF_BUDGET_CHARS;
 const COMMAND_DISCOVERY_TIMEOUT_MS = 1_200;
 
-export type HandoffDeliveryMode = PreparedProviderSwitchHandoff["delivery"];
+type HandoffDeliveryMode = PreparedProviderSwitchHandoff["delivery"];
 
 interface PreparedHandoffBase {
   readonly summary: ProviderSwitchContextSummary;
@@ -46,7 +46,7 @@ interface PreparedHandoffBase {
   readonly cacheHit?: boolean;
 }
 
-export type PreparedProviderSwitchHandoff =
+type PreparedProviderSwitchHandoff =
   | (PreparedHandoffBase & {
       readonly delivery: "inline";
       readonly text: string;
@@ -66,7 +66,7 @@ export type PreparedProviderSwitchHandoff =
       readonly bundle?: undefined;
     });
 
-export interface PrepareProviderSwitchHandoffInput {
+interface PrepareProviderSwitchHandoffInput {
   readonly agentId: string;
   readonly rows: readonly ProjectedTimelineRow[];
   readonly hasOlder: boolean;
@@ -90,7 +90,7 @@ export interface PrepareProviderSwitchHandoffInput {
   readonly onWarn?: (obj: Record<string, unknown>, message: string) => void;
 }
 
-export interface HandoffCacheKeyInput {
+interface HandoffCacheKeyInput {
   readonly agentId: string;
   readonly revision: TimelineRevision | null;
   readonly boundarySeq: number;

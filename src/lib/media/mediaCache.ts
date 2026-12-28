@@ -1,4 +1,4 @@
-import { readRecord } from "../records";
+import { asRecord } from "@ren/protocol/ren/records";
 import { createByteLru, type ByteLru } from "../byteLru";
 import { readStoredJson, writeStoredJson } from "../platform/browserStorage";
 import type { ImageDims } from "../timeline/imageErrorLayout";
@@ -23,7 +23,7 @@ function readImageCache(): ByteLru<ImageDims> {
     if (!Array.isArray(entry) || entry.length !== 2) continue;
     const src: unknown = entry[0];
     if (typeof src !== "string" || !src || isEphemeralImageSrc(src)) continue;
-    const { w, h } = readRecord(entry[1]) ?? {};
+    const { w, h } = asRecord(entry[1]) ?? {};
     if (typeof w === "number" && typeof h === "number" && validDims(w, h)) lru.set(src, { w, h });
   }
   return lru;

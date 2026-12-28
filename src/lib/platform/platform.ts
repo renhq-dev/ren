@@ -1,5 +1,5 @@
 import { errorText } from "../errorText";
-import { isRecord } from "../records";
+import { isRecord } from "@ren/protocol/ren/records";
 import { isLoopbackHost } from "./devServer";
 import { pt } from "./platformText";
 
@@ -208,7 +208,7 @@ const HAPTIC_STYLES = {
   confirm: "medium",
 } as const;
 
-export type Haptic = keyof typeof HAPTIC_STYLES;
+type Haptic = keyof typeof HAPTIC_STYLES;
 type HapticStyle = (typeof HAPTIC_STYLES)[Haptic];
 
 export type NativeMediaSave = (

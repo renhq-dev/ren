@@ -1,5 +1,6 @@
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
+import { isInsideSurrogatePair } from "@ren/protocol/ren/records";
 import { readText } from "./toolMeta";
 import {
   formatStepsSecondaryHeader,
@@ -25,13 +26,7 @@ function truncateStatusText(text: string, maxLen: number): string {
   const clean = text.replace(/\s+/g, " ").trim();
   if (clean.length <= maxLen) return clean;
   let end = Math.max(1, maxLen - 1);
-  if (end < clean.length) {
-    const prev = clean.charCodeAt(end - 1);
-    const next = clean.charCodeAt(end);
-    if (prev >= 0xd800 && prev <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
-      end -= 1;
-    }
-  }
+  if (isInsideSurrogatePair(clean, end)) end -= 1;
   return clean.slice(0, end).trimEnd();
 }
 
@@ -52,14 +47,6 @@ function rawReasoningHeading(text: string | undefined): string | null {
 
 function cleanStatusText(text: string): string {
   return text.trim().replace(/[.:…]+$/, "");
-}
-
-export function extractReasoningHeading(
-  text: string | undefined,
-  translator: Translator = i18n(),
-): string | null {
-  const heading = rawReasoningHeading(text);
-  return heading ? ensureEllipsis(heading, translator) : null;
 }
 
 function parseTimestampMs(iso: string | undefined): number | null {
@@ -315,7 +302,7 @@ export interface FormattedStepsDiff {
   secondaryTooltip: string | null;
 }
 
-export interface FormattedStepsGroupHeader {
+interface FormattedStepsGroupHeader {
   label: string;
   runningCount: number;
   diff?: FormattedStepsDiff;
@@ -448,13 +435,13 @@ export function stepsGroupSummary(items: readonly TimelineItem[]): StepsGroupHea
 export const ACTION_SWITCH_HOLD_MS = 900;
 const ACTION_TO_GENERIC_HOLD_MS = 4000;
 
-export interface DwellHoldOptions<T> {
+interface DwellHoldOptions<T> {
   onChange: (value: T | null) => void;
   holdMs: (shown: T, next: T) => number;
   equals?: (a: T, b: T) => boolean;
 }
 
-export interface DwellHold<T> {
+interface DwellHold<T> {
   update: (next: T | null) => void;
   flush: () => void;
   reset: () => void;

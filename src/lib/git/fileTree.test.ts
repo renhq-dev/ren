@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { orderDiffFiles } from "./diffOrder";
 import {
   ancestorFolderKeys,
-  ancestorKeysForOrdered,
   bindDiffTreeAncestors,
   buildFileTree,
   buildOrderedFileTree,
@@ -16,14 +15,12 @@ import {
   fileNodeKey,
   flattenVisibleNavItems,
   folderNodeKey,
-  orderFilesForLayout,
   readDiffLayoutMode,
   resolveTreeScope,
   resolveTreeTabbableKey,
   setDiffLayoutMode,
   syncDiffLayoutMode,
   treeKeyIntent,
-  treeStructureSignature,
   writeDiffLayoutMode,
   type FileTreeFolderNode,
   type FileTreeNode,
@@ -183,19 +180,12 @@ describe("buildFileTree", () => {
     expect(new Set(tree.map((n) => n.key)).size).toBe(3);
   });
 
-  it("keeps Smart scope stable when ungrouped and changes treeStructureSignature on directory split", () => {
+  it("keeps Smart scope stable when ungrouped", () => {
     const onlyCore = orderDiffFiles([{ path: "src/lib/a.ts" }, { path: "src/lib/b.ts" }], {
       mode: "smart",
     });
-    const splitCore = orderDiffFiles(
-      [{ path: "src/lib/a.ts" }, { path: "src/lib/b.ts" }, { path: "src/c.ts" }],
-      { mode: "smart" },
-    );
     expect(resolveTreeScope(onlyCore, "smart")).toBe("core");
     expect(resolveTreeScope(onlyCore, "path")).toBe("path");
-    expect(treeStructureSignature(onlyCore, "smart")).not.toBe(
-      treeStructureSignature(splitCore, "smart"),
-    );
   });
 
   it("scopes folder keys per Smart bucket and orders files consistently for Tree vs List", () => {
@@ -212,13 +202,13 @@ describe("buildFileTree", () => {
     expect(must(supportingTree[1]).key).toBe("d:supporting:src/lib/git");
     expect(must(coreTree[0]).key).not.toBe(must(supportingTree[1]).key);
 
-    expect(orderFilesForLayout(smart, "tree").map((f) => f.path)).toEqual([
+    expect(collectSectionFiles(buildOrderedFileTree(smart, "smart")).map((f) => f.path)).toEqual([
       "src/lib/git/diffOrder.ts",
       "docs/DESIGN_SYSTEM.md",
       "src/lib/git/diffOrder.test.ts",
       "AGENTS.md",
     ]);
-    expect(orderFilesForLayout(smart, "list").map((f) => f.path)).toEqual([
+    expect(smart.files.map((f) => f.path)).toEqual([
       "src/lib/git/diffOrder.ts",
       "AGENTS.md",
       "docs/DESIGN_SYSTEM.md",
@@ -286,11 +276,12 @@ describe("tree visibility, ancestors, and tabbable resolution", () => {
 
   it("finds ancestors across grouped Smart ordered files", () => {
     const ordered = orderDiffFiles(sample, { mode: "smart" });
-    expect(ancestorKeysForOrdered(ordered, "src/components/git/GitView.tsx")).toEqual([
+    const trees = buildOrderedFileTree(ordered, "smart").map((section) => section.nodes);
+    expect(ancestorFolderKeys(trees, "src/components/git/GitView.tsx")).toEqual([
       "d:core:src/components",
       "d:core:src/components/git",
     ]);
-    expect(ancestorKeysForOrdered(ordered, "README.md")).toEqual([]);
+    expect(ancestorFolderKeys(trees, "README.md")).toEqual([]);
   });
 });
 
@@ -435,7 +426,8 @@ describe("diffLayoutMode persistence and createTreeCollapseState", () => {
         "src/lib/git/b.ts",
         "README.md",
       ]);
-      expect(state.structureSignature()).toBe(treeStructureSignature(state.ordered(), "smart"));
+      const signature = state.structureSignature();
+      expect(signature).not.toBe("");
 
       state.collapse.collapse("d:core:src/lib/git");
       expect(state.collapse.collapsed().has("d:core:src/lib/git")).toBe(true);
@@ -462,6 +454,7 @@ describe("diffLayoutMode persistence and createTreeCollapseState", () => {
 
       setSourceFiles((prev) => [...prev, { path: "docs/guide.md" }]);
       expect(state.treeSections()).not.toBe(rebuilt);
+      expect(state.structureSignature()).not.toBe(signature);
       dispose();
     });
   });
@@ -496,9 +489,14 @@ describe("diffLayoutMode persistence and createTreeCollapseState", () => {
     expect(collectTreeFiles(deepTree)).toHaveLength(2000);
     expect(flattenVisibleNavItems([deepTree], new Set())).toHaveLength(4000);
     expect(ancestorFolderKeys([deepTree], deepFiles[1999]!.path)).toHaveLength(2000);
-    expect(
-      treeStructureSignature(orderDiffFiles(deepFiles, { mode: "path" }), "path").length,
-    ).toBeGreaterThan(0);
+    createRoot((dispose) => {
+      const state = createOrderedDiffTree({
+        sourceFiles: () => deepFiles,
+        collapseScopeKey: () => "deep",
+      });
+      expect(state.structureSignature().length).toBeGreaterThan(0);
+      dispose();
+    });
 
     const navItems: TreeNavItem[] = [
       { kind: "file", key: "f:a", parentKey: null },

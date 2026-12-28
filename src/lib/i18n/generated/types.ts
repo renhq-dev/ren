@@ -1264,8 +1264,6 @@ export interface PlainMessageArgs {
   "settings.hosts.fact.clientsConnected": { readonly count: number };
   "settings.hosts.fact.listen": never;
   "settings.hosts.fact.locations": never;
-  "settings.hosts.fact.primaryOnly": never;
-  "settings.hosts.fact.remoteOnly": never;
   "settings.hosts.fact.route": never;
   "settings.hosts.fact.threads": never;
   "settings.hosts.fact.version": never;

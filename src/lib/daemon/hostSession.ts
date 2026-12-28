@@ -7,7 +7,7 @@ import type {
   RenWorkspaceUpdate,
 } from "@ren/client";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
-import { readRecord } from "../records";
+import { asRecord } from "@ren/protocol/ren/records";
 import { createRenDaemonClient, type RenDaemonClient } from "./client";
 import { getHostConfigStore, type DaemonConfig, type HostConfigStore } from "./hostConfigStore";
 import type { HostConnection, HostId } from "./hostRef";
@@ -22,7 +22,7 @@ export interface HostSessionConnection extends HostConnection {
   client: RenDaemonClient;
 }
 
-export interface HostSessionObserverHooks {
+interface HostSessionObserverHooks {
   isCurrent: () => boolean;
   onThreadsSnapshot?: (threads: RenAgent[]) => void;
   onThreadsUpdate?: (payload: RenAgentUpdate) => void;
@@ -78,9 +78,9 @@ export function createHostSession(options: HostSessionOptions) {
       commitHarnessConfigs(undefined);
       return;
     }
-    const record = readRecord(cfg);
+    const record = asRecord(cfg);
     if (record && "providers" in record) {
-      commitHarnessConfigs(readRecord(record.providers) ?? undefined);
+      commitHarnessConfigs(asRecord(record.providers) ?? undefined);
     }
   };
 

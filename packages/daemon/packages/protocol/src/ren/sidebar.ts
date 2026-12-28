@@ -8,7 +8,7 @@ import type {
   SidebarSortModeSchema,
   SidebarStateSchema,
 } from "./plugin-rpc-schemas.js";
-import { asRecord, isRecord } from "./records.js";
+import { asRecord, isRecord, isSafeRecordKey } from "./records.js";
 
 export const SIDEBAR_PLUGIN_ID = "ren-sidebar";
 export const MAX_FOLDER_ID_LEN = 64;
@@ -52,11 +52,6 @@ const MAX_RECENT_LOCATIONS = 8;
 const MAX_HARNESS_PREFS = 16;
 const MAX_USAGE_KEYS = 64;
 const MAX_PROJECT_DEFAULTS = 256;
-const FORBIDDEN_RECORD_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-
-function isSafeRecordKey(key: string): boolean {
-  return !FORBIDDEN_RECORD_KEYS.has(key);
-}
 
 function normalizeRev(value: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return 0;

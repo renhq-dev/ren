@@ -325,7 +325,7 @@ function linkIn(path: readonly EventTarget[], boundary: EventTarget): Element | 
   return null;
 }
 
-export interface MountVisualShadowOptions {
+interface MountVisualShadowOptions {
   onAddDraft?: ((text: string) => void) | undefined;
 }
 

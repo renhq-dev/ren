@@ -18,7 +18,7 @@ interface Poller {
   authFailures: number;
 }
 
-export interface PrPollerDeps extends Pick<SnapshotEvaluatorDeps, "run" | "now" | "queue"> {
+interface PrPollerDeps extends Pick<SnapshotEvaluatorDeps, "run" | "now" | "queue"> {
   isDisposed: () => boolean;
   activeWatchesFor: (url: string) => Watch[];
   applySnapshot: (

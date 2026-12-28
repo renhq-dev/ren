@@ -34,7 +34,7 @@ const WRAPPED_SUMMARY_CLOSE = "</chat-history-summary>";
 
 export type TextAgentAttachment = Extract<AgentAttachment, { type: "text" }>;
 
-export type SlashPromptClassification =
+type SlashPromptClassification =
   | { readonly kind: "ordinary" }
   | { readonly kind: "command"; readonly token: string }
   | { readonly kind: "ambiguous"; readonly token: string };

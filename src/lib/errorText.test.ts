@@ -210,9 +210,6 @@ describe("errorText", () => {
     expect(errorText("make workspace failed")).toBe("make workspace failed");
     expect(errorText("make run agent")).toBe("make run agent");
     expect(errorText("ACP agent disconnected")).toBe("ACP thread disconnected");
-    expect(errorText("Projectless workspaces require a newer client")).toBe(
-      "Projectless locations require a newer client",
-    );
     expect(errorText("provider config offline")).toBe("harness config offline");
     expect(errorText("Provider 'codex' is not signed in")).toBe("Harness 'codex' is not signed in");
     expect(errorText("Provider 'agent' is not available")).toBe("Harness 'agent' is not available");

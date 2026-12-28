@@ -52,7 +52,7 @@ export interface HandoffBundleRef extends BundleHeaderDescriptor {
   readonly truncated: boolean;
 }
 
-export interface MaterializeHandoffBundleInput extends Pick<
+interface MaterializeHandoffBundleInput extends Pick<
   HandoffHeaderInput,
   "agentId" | "surface" | "epoch" | "maxSeq" | "agentTitle" | "cwd"
 > {

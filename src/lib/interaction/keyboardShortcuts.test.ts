@@ -5,12 +5,10 @@ import { setLocale } from "../i18n/runtime";
 import {
   formatShortcut,
   formatShortcutLabel,
-  getShortcutGroups,
   isMac,
   messageSearchHint,
   SHORTCUT_BY_ID,
   SHORTCUT_GROUPS,
-  shortcutDescriptorFor,
   shortcutKeysFor,
   shortcutLabelFor,
   shortcutRuns,
@@ -140,7 +138,6 @@ describe("SHORTCUT_GROUPS", () => {
     expect(shortcutKeysFor("peekThread", false)).toEqual(["Alt", "Click"]);
     expect(shortcutKeysFor("archiveThread", false)).toEqual(["Ctrl", "Shift", "E"]);
     for (const id of Object.keys(SHORTCUT_BY_ID) as ShortcutId[]) {
-      expect(shortcutDescriptorFor(id).id).toBe(id);
       expect(shortcutKeysFor(id, true).length).toBeGreaterThan(0);
       expect(shortcutKeysFor(id, false).length).toBeGreaterThan(0);
       expect(shortcutLabelFor(id, true)).not.toBe("");
@@ -174,9 +171,6 @@ describe("messageSearchHint", () => {
       formatLocale: "en",
       catalog: pseudoCatalog,
     });
-    const pseudoGroups = getShortcutGroups(pseudo);
-    expect(pseudoGroups[0]?.label).not.toBe("Global & layout");
-    expect(shortcutDescriptorFor("quickSwitcher", pseudo).action).not.toBe("Quick switcher");
     expect(messageSearchHint(true, pseudo)).toContain("⌘F");
     expect(messageSearchHint(true, pseudo)).not.toBe(messageSearchHint(true));
     expect(formatMoveAnnouncement("Inbox", 1, 3, pseudo)).toContain("Inbox");
@@ -186,10 +180,8 @@ describe("messageSearchHint", () => {
 
     await setLocale("en-XA", "en");
     try {
-      expect(SHORTCUT_GROUPS[0]?.label).toBe(pseudoGroups[0]?.label);
-      expect(SHORTCUT_BY_ID.quickSwitcher.action).toBe(
-        shortcutDescriptorFor("quickSwitcher", pseudo).action,
-      );
+      expect(SHORTCUT_GROUPS[0]?.label).not.toBe("Global & layout");
+      expect(SHORTCUT_BY_ID.quickSwitcher.action).not.toBe("Quick switcher");
       expect(shortcutKeysFor("quickSwitcher", true)).toEqual(["⌘", "K"]);
       expect(shortcutKeysFor("peekThread", true)).toEqual([
         "⌥",

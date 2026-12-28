@@ -38,7 +38,6 @@ import type { BundleManifest } from "./bundleManifest";
 import {
   CHANGELOG_URL,
   changelogUrlForVersion,
-  formatReleaseDate,
   markWhatsNewSeen,
   parseChangelogSections,
   parseReleaseDate,
@@ -904,26 +903,11 @@ describe("changelog parser, dates, and URLs fuzz", () => {
             dateInput = "2026-02-29";
           }
 
-          const locale = rng.pick(["en", "ja", "de"]);
-          const dateCtx = `seed=${seed} trial=${trial} dateInput=${JSON.stringify(dateInput)} locale=${locale}`;
+          const dateCtx = `seed=${seed} trial=${trial} dateInput=${JSON.stringify(dateInput)}`;
           withContext(dateCtx, () => {
             const parsedDate = parseReleaseDate(dateInput);
-            const formatted = formatReleaseDate(dateInput, locale);
-            if (parsedDate === null) {
-              assertInvariant(
-                formatted === null,
-                dateCtx,
-                `formatted date when parseReleaseDate returned null`,
-              );
-            } else {
+            if (parsedDate !== null) {
               validDateCount++;
-              assertInvariant(
-                !Number.isNaN(parsedDate.getTime()) &&
-                  typeof formatted === "string" &&
-                  formatted.length > 0,
-                dateCtx,
-                `invalid parsed Date or empty formatted string`,
-              );
               const parts = dateInput!.trim().split("-").map(Number);
               assertInvariant(
                 parsedDate.getUTCFullYear() === parts[0] &&

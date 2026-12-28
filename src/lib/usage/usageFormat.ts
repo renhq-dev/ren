@@ -15,7 +15,7 @@ export interface UsageResetLabel {
   tooltip: string;
 }
 
-export interface UsageResetFormatOptions {
+interface UsageResetFormatOptions {
   locale?: string | string[];
   timeZone?: string;
   translator?: Translator;

@@ -37,7 +37,7 @@ export type ThreadStatusKind =
   | "finished"
   | "idle";
 
-export type ThreadStatusLabelKey =
+type ThreadStatusLabelKey =
   | "threads.status.needsInput"
   | "threads.status.failed"
   | "threads.status.working"

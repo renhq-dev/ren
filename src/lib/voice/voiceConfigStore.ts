@@ -3,7 +3,7 @@ import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
 import { callEdgeRoute, type EdgeCallResult, type EdgeFetcher } from "../platform/edgeClient";
 import { onWake, type WakeSource } from "../platform/wake";
-import { readRecord } from "../records";
+import { asRecord } from "@ren/protocol/ren/records";
 import {
   DEFAULT_VOICE_CONFIG_VIEW,
   isGeminiFailureCode,
@@ -16,7 +16,7 @@ import {
 } from "./voiceConfig";
 
 function parseVoiceTestResult(raw: unknown): VoiceTestResult | null {
-  const body = readRecord(raw);
+  const body = asRecord(raw);
   if (!body) return null;
   if (body.ok === true && typeof body.model === "string" && typeof body.latencyMs === "number") {
     return { ok: true, model: body.model, latencyMs: body.latencyMs };

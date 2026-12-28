@@ -15,7 +15,7 @@ export const PREVIEW_TIMEOUT_MS = 20_000;
 export const GRAMMAR_WAIT_MS = 150;
 const MAX_PREVIEW_LINES = 5_000;
 
-export type LocalFileOrigin = { readonly kind: "local" };
+type LocalFileOrigin = { readonly kind: "local" };
 type RemoteFileOrigin = { readonly kind: "remote"; readonly hostId: HostId };
 type UnresolvedFileOrigin = {
   readonly kind: "unresolved";

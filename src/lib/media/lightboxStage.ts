@@ -1,3 +1,4 @@
+import { readPx } from "../motion/gestureMath";
 import { createSignal, onCleanup, untrack } from "solid-js";
 import {
   createMeasureCache,
@@ -16,14 +17,10 @@ import {
 import { isLightboxVideo, type LightboxGallery, type LightboxImage } from "./lightboxGallery";
 import { FIT_VIEW, type PanState, type Point, type Viewport } from "./zoom";
 
-export interface StageGeometry {
+interface StageGeometry {
   center: Point;
   viewport: Viewport;
   trackWidth: number;
-}
-
-function readPx(value: string): number {
-  return Number.parseFloat(value) || 0;
 }
 
 export function measureSource(source: HTMLImageElement): SourceFrame | null {

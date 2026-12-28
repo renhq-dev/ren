@@ -120,20 +120,12 @@ export function validateHostConnection(
   return null;
 }
 
-const HOST_FEATURES = [
-  "connectedHosts",
-  "hostMultiplexing",
-  "plugins",
-  "pluginSubscriptions",
-] as const;
-
 export interface HostRuntime {
   version: string | null;
   build: string | null;
-  features: Partial<Record<(typeof HOST_FEATURES)[number], boolean | undefined>> | undefined;
 }
 
-export interface PeerHealth extends HostRuntime {
+interface PeerHealth extends HostRuntime {
   route: "connected" | "recovering" | "offline";
   threadsReady: boolean;
   locationsReady: boolean;
@@ -144,7 +136,6 @@ export function peerHealth(host: HostSummary, snapshot?: PeerSnapshot): PeerHeal
   return {
     version: info?.version ?? host.version ?? null,
     build: info?.renBuild ?? null,
-    features: info?.features,
     route: snapshot?.route
       ? "connected"
       : host.enabled && host.status === "online"
@@ -202,7 +193,7 @@ export function buildHostFacts(
   host: HostSummary,
   nowMs: number,
   daemon: readonly HostFact[] = [],
-  health?: { primary: HostRuntime; peer: PeerHealth },
+  peer?: PeerHealth,
   translator: Translator = i18n(),
 ): HostFact[] {
   const status = describeHostStatus(host, nowMs, translator);
@@ -218,8 +209,7 @@ export function buildHostFacts(
       danger: status.tone === "error",
     },
   ];
-  if (health) {
-    const { primary, peer } = health;
+  if (peer) {
     const ready = (ok: boolean) =>
       translator.t(ok ? "settings.hosts.ready" : "settings.hosts.notReady");
     facts.push(
@@ -246,24 +236,6 @@ export function buildHostFacts(
         value: ready(peer.locationsReady),
       },
     );
-    if (primary.features && peer.features) {
-      for (const remote of [false, true]) {
-        const differences = HOST_FEATURES.filter(
-          (key) =>
-            (peer.features?.[key] === true) === remote &&
-            (primary.features?.[key] === true) !== remote,
-        );
-        if (differences.length)
-          facts.push({
-            id: remote ? "remoteOnly" : "primaryOnly",
-            label: translator.t(
-              remote ? "settings.hosts.fact.remoteOnly" : "settings.hosts.fact.primaryOnly",
-            ),
-            value: translator.format.list(differences, { type: "unit", style: "short" }),
-            mono: true,
-          });
-      }
-    }
   }
   facts.push({
     id: "target",
@@ -301,13 +273,10 @@ export function buildHostFacts(
   return facts;
 }
 
-function runtimeReport({ version, build, features }: HostRuntime) {
+function runtimeReport({ version, build }: HostRuntime) {
   return {
     version: readReleaseVersion(version),
     renBuild: build && /^[a-f0-9]{12}$/.test(build) ? build : null,
-    features: features
-      ? Object.fromEntries(HOST_FEATURES.map((key) => [key, features[key] === true]))
-      : null,
   };
 }
 

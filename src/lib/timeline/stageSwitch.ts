@@ -9,7 +9,7 @@ import {
 
 export const STAGE_SETTLE_MS = 150;
 
-export type Stage =
+type Stage =
   | { kind: "none" | "draft"; threadId: null }
   | { kind: "pending" | "thread"; threadId: string };
 

@@ -18,19 +18,17 @@ export const PLURAL_CATEGORIES: readonly PluralCategory[] = [
   "other",
 ];
 
-export type PluralMessage = Readonly<
-  Partial<Record<PluralCategory, string>> & { readonly other: string }
->;
+type PluralMessage = Readonly<Partial<Record<PluralCategory, string>> & { readonly other: string }>;
 
 export type CompiledMessage = string | PluralMessage;
 
 export type CompiledCatalog = Readonly<Record<string, CompiledMessage>>;
 
-export type MessageParamValue = string | number;
+type MessageParamValue = string | number;
 
 export type MessageParams = Readonly<Record<string, MessageParamValue>>;
 
-export type PlainToken =
+type PlainToken =
   | { readonly type: "text"; readonly value: string }
   | { readonly type: "param"; readonly name: string };
 
@@ -68,7 +66,7 @@ export interface Translator {
   readonly hasKey: (key: string) => boolean;
 }
 
-export interface CreateTranslatorOptions {
+interface CreateTranslatorOptions {
   readonly locale: RuntimeLocale;
   readonly formatLocale?: string;
   readonly catalog: CompiledCatalog;

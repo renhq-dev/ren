@@ -86,7 +86,7 @@ export function createSharedClock(intervalMs: number): () => Accessor<number> {
   };
 }
 
-export interface ScopedFrames {
+interface ScopedFrames {
   schedule: (fn: () => void) => () => void;
   replace: (fn: () => void) => void;
   cancel: () => void;
@@ -165,7 +165,7 @@ export function scheduleAnimationFrame(fn: () => void): () => void {
   return cancel;
 }
 
-export interface ScopedTimeouts {
+interface ScopedTimeouts {
   schedule: (fn: () => void, delayMs?: number) => () => void;
   replace: (fn: () => void, delayMs?: number) => void;
   cancel: () => void;

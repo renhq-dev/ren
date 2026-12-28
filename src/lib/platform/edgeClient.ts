@@ -1,4 +1,4 @@
-import { isRecord } from "../records";
+import { isRecord } from "@ren/protocol/ren/records";
 import {
   buildEdgeRouteUrl,
   EDGE_ERROR_CODE_HEADER,
@@ -45,10 +45,6 @@ type SingleEdgeRoute<K extends EdgeJsonRouteKey, Full = K> = K extends unknown
     ? K
     : never
   : never;
-
-type EdgeRequestArgs<K extends EdgeJsonRouteKey> = EdgeJsonRouteMap[K]["body"] extends undefined
-  ? [options?: EdgeRequestOptions<K>]
-  : [options: EdgeRequestOptions<K>];
 
 type EdgeCallOptions<K extends EdgeJsonRouteKey> = EdgeRequestOptions<K> & {
   parse: (raw: unknown) => EdgeJsonRouteMap[K]["response"] | null;
@@ -112,13 +108,6 @@ function sendEdgeRequest<K extends EdgeJsonRouteKey>(
 
   const fetcher = options.fetcher ?? defaultEdgeFetcher;
   return fetcher(url, init);
-}
-
-export function requestEdgeRoute<K extends EdgeJsonRouteKey>(
-  route: K & SingleEdgeRoute<K>,
-  ...args: EdgeRequestArgs<K>
-): Promise<Response> {
-  return sendEdgeRequest(route, args[0] ?? ({} as EdgeRequestOptions<K>));
 }
 
 export async function callEdgeRoute<K extends EdgeJsonRouteKey>(

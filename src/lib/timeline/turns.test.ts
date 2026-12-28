@@ -33,7 +33,6 @@ import {
   createDwellHold,
   createStatusHold,
   deriveWorkingStatus,
-  extractReasoningHeading,
   formatStepsGroupHeader,
   formatWorkingStatus,
   isStepsGroupOpen,
@@ -305,9 +304,6 @@ describe("timeline turn grouping & footer holds", () => {
 
 describe("working status and holds", () => {
   it("prioritizes reasoning headings, compaction, todo, and prose detection", () => {
-    expect(extractReasoningHeading("**First**\nBody\n\n**Second**\nMore")).toBe("Second…");
-    expect(extractReasoningHeading("Plain thoughts")).toBeNull();
-
     const u = user("1");
     const r = toTimelineItem({ type: "reasoning", text: "**Evaluating**" }, "2");
     const doneTool = tool("3", "completed");
@@ -997,9 +993,14 @@ describe("thread message card toggles", () => {
       return true;
     };
 
-    const heading = extractReasoningHeading(`**${"a".repeat(42)}🎉tail**`);
+    const heading = formatWorkingStatus(
+      deriveWorkingStatus([
+        user("1"),
+        toTimelineItem({ type: "reasoning", text: `**${"a".repeat(42)}🎉tail**` }, "2"),
+      ]),
+    );
     expect(heading).toBe(`${"a".repeat(42)}…`);
-    expect(isWellFormedUtf16(heading ?? "")).toBe(true);
+    expect(isWellFormedUtf16(heading)).toBe(true);
 
     const status = deriveWorkingStatus([
       user("1", "go"),

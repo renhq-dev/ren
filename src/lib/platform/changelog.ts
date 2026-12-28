@@ -1,11 +1,10 @@
-import { dateFormat } from "../dateFormat.ts";
 import { browserStorage, readStoredItem, writeStoredItem } from "./browserStorage.ts";
 import { isNewerVersion, readReleaseVersion } from "./releaseCheck.ts";
 
 export const CHANGELOG_URL = "https://renhq.dev/changelog";
 export const WHATS_NEW_SEEN_VERSION_KEY = "ren.whatsNewSeenVersion.v1";
 
-export interface ChangelogSection {
+interface ChangelogSection {
   readonly label: string;
   readonly date: string | null;
   readonly body: string;
@@ -63,12 +62,6 @@ export const RELEASE_DATE_FORMAT_OPTIONS: Readonly<Intl.DateTimeFormatOptions> =
   year: "numeric",
   timeZone: "UTC",
 });
-
-export function formatReleaseDate(iso: string | null | undefined, locale = "en"): string | null {
-  const date = parseReleaseDate(iso);
-  if (!date) return null;
-  return dateFormat(locale, RELEASE_DATE_FORMAT_OPTIONS).format(date);
-}
 
 export function safeExternalHref(raw: string): string | null {
   const trimmed = raw

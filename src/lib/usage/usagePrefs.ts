@@ -51,12 +51,12 @@ export interface ApiKeyTarget extends Pick<
   reportIds: string[];
 }
 
-export interface ResolvedApiKeyContext {
+interface ResolvedApiKeyContext {
   accounts: readonly UsageAccountRef[];
   parentHarnessByAccountId: ReadonlyMap<string, string>;
 }
 
-export interface ApiKeyHarnessDescriptor {
+interface ApiKeyHarnessDescriptor {
   harness: ApiKeyHarness;
   sourceId: string;
   label: string;
@@ -165,7 +165,7 @@ export function findDefaultClaudeUsageReport(
   );
 }
 
-export interface SelectedUnresolvedUsage {
+interface SelectedUnresolvedUsage {
   attention: UsageReportEntry[];
   attentionAll: UsageReportEntry[];
   notReporting: UsageReportEntry[];
@@ -455,7 +455,7 @@ export function filterHiddenUsageReports(
   return active;
 }
 
-export interface ValidUsageWindow {
+interface ValidUsageWindow {
   window: UsageReportWindow;
   remainingPct: number;
 }

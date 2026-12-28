@@ -395,7 +395,7 @@ type SidebarUpdateSecondaryAction =
   | { kind: "open-releases"; label: string }
   | { kind: "open-changelog"; label: string; version: string | null };
 
-export interface SidebarUpdateSpec {
+interface SidebarUpdateSpec {
   tone: "accent" | "warn";
   title: string;
   detail: string | null;

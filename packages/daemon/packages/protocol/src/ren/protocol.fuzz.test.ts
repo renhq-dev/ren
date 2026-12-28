@@ -1262,7 +1262,7 @@ it.each(SCHEMA_SEEDS)(
     check("mutation", SidebarMutationSchema, operation);
     check("request", SidebarRequestSchema, { requestId, operation: { ...operation, ...extra } });
     check("reply", SidebarReplySchema, { requestId, result: { error: "offline", ...extra } });
-    for (const value of [nested, ...FORBIDDEN_KEYS, "x".repeat(8193)]) {
+    for (const value of [nested, ...FORBIDDEN_KEYS, "toString", "valueOf", "x".repeat(8193)]) {
       expect(SidebarControllerSchema.safeParse({ controllerId: value }).success).toBe(false);
       const invalid = { ...operation, threadId: value };
       expect(SidebarMutationSchema.safeParse(invalid).success).toBe(false);

@@ -4,7 +4,7 @@ import type {
   AgentOptionToggleControl,
 } from "@ren/protocol/agent-types";
 import { hasOptions } from "../daemon/profileRecords";
-import { readRecord } from "../records";
+import { asRecord } from "@ren/protocol/ren/records";
 
 export type OptionValues = Record<string, unknown>;
 
@@ -21,7 +21,7 @@ function readString(value: unknown): string | undefined {
 }
 
 function parseChoice(raw: unknown): AgentOptionChoice | null {
-  const choice = readRecord(raw);
+  const choice = asRecord(raw);
   const value = choice?.value;
   if (!choice || typeof value !== "string") return null;
   const label = readString(choice.label) ?? readString(value);
@@ -34,7 +34,7 @@ function parseChoice(raw: unknown): AgentOptionChoice | null {
 }
 
 function parseOption(raw: unknown): HarnessOption | null {
-  const option = readRecord(raw);
+  const option = asRecord(raw);
   const key = readString(option?.key);
   if (!option || !key) return null;
   const base: OptionBase = {
@@ -152,13 +152,6 @@ export function countActiveOptions(
   defaults?: OptionSource,
 ): number {
   return options.filter((option) => isOptionNonDefault(option, values, defaults)).length;
-}
-
-export function mergeOptionValues(base: OptionSource, patch: OptionSource): OptionValues | null {
-  const kept = Object.entries({ ...base, ...patch }).filter(
-    ([, value]) => value !== null && value !== undefined,
-  );
-  return kept.length > 0 ? Object.fromEntries(kept) : null;
 }
 
 export function reconcileOptionValues(

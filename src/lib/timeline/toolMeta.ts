@@ -54,7 +54,7 @@ type RunningVerbStem = {
   [K in ZeroParamToolKey]: K extends `timeline.tool.verb.${infer S}.running` ? S : never;
 }[ZeroParamToolKey];
 
-export type ToolVerbStem = DoneVerbStem & RunningVerbStem;
+type ToolVerbStem = DoneVerbStem & RunningVerbStem;
 
 export function verbPair(stem: ToolVerbStem): ToolVerbKeys {
   return [

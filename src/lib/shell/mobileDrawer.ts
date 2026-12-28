@@ -31,12 +31,12 @@ export function asFocusableEl(node: unknown): HTMLElement | null {
     : null;
 }
 
-export type MobileDrawerPhase =
+type MobileDrawerPhase =
   | { kind: "closed"; motion: "none" | undefined }
   | { kind: "open"; motion: "none" | undefined }
   | { kind: "closing"; motion: "none" | undefined };
 
-export type MobileDrawerEvent =
+type MobileDrawerEvent =
   | { type: "open"; motion: "none" | undefined }
   | { type: "close-immediate"; motion: "none" | undefined }
   | { type: "close-animated"; motion: "none" | undefined }

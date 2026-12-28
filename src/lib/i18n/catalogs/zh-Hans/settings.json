@@ -221,8 +221,6 @@
   "settings.hosts.fact.clientsConnected": "已连接 {count} 个",
   "settings.hosts.fact.listen": "监听地址",
   "settings.hosts.fact.locations": "位置",
-  "settings.hosts.fact.primaryOnly": "仅主主机支持",
-  "settings.hosts.fact.remoteOnly": "仅远程主机支持",
   "settings.hosts.fact.route": "路由会话",
   "settings.hosts.fact.threads": "线程",
   "settings.hosts.fact.version": "版本",

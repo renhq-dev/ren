@@ -43,7 +43,7 @@ export type FilePreviewLoaded =
   | { kind: "binary"; mime: string; size: number }
   | { kind: "directory"; path: string; entries: readonly DirectoryEntry[] };
 
-export type FilePreviewLoadState =
+type FilePreviewLoadState =
   | { status: "loading" }
   | { status: "ready"; cacheKey: string; file: FilePreviewLoaded }
   | {

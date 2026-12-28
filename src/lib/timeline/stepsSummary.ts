@@ -6,7 +6,7 @@ import { fileBaseName } from "../links";
 import { isToolRunning, type TimelineItem } from "./timeline";
 import { describeStep } from "./toolCalls";
 
-export type StepsClause =
+type StepsClause =
   | { kind: "edited"; count: number; fileName?: string }
   | { kind: "ran_tests" }
   | { kind: "ran_commands"; count: number }

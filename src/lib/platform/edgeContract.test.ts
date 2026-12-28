@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { callEdgeRoute, fetchLocalVisual, requestEdgeRoute } from "./edgeClient";
+import { callEdgeRoute, fetchLocalVisual } from "./edgeClient";
 import {
   buildEdgeRouteUrl,
   EDGE_ROUTES,
@@ -158,11 +158,16 @@ describe("edgeClient", () => {
     const fetcher = vi.fn(
       async (_url: string, _init?: RequestInit) => new Response("{}", { status: 200 }),
     );
-    await requestEdgeRoute("daemon", { cache: "no-store", fetcher });
+    await callEdgeRoute("daemon", { parse: parseDaemonInfo, cache: "no-store", fetcher });
     expect(fetcher).toHaveBeenCalledWith("/api/daemon", { cache: "no-store" });
     expect("priority" in (fetcher.mock.calls[0]?.[1] ?? {})).toBe(false);
 
-    await requestEdgeRoute("bundleManifest", { cache: "no-store", priority: "low", fetcher });
+    await callEdgeRoute("bundleManifest", {
+      parse: () => null,
+      cache: "no-store",
+      priority: "low",
+      fetcher,
+    });
     expect(fetcher).toHaveBeenLastCalledWith("/api/bundle-manifest", {
       cache: "no-store",
       priority: "low",
@@ -202,10 +207,6 @@ describe("edgeClient", () => {
       readRoute: "daemon" | "releaseCheck",
       writeRoute: "daemon" | "openLocal",
     ) => {
-      // @ts-expect-error openLocal requires options with a typed body
-      void requestEdgeRoute("openLocal");
-      // @ts-expect-error openLocal requires body inside options
-      void requestEdgeRoute("openLocal", {});
       // @ts-expect-error releaseCheck parser must return ReleaseCheck | null, not DaemonInfoResponse
       void callEdgeRoute("releaseCheck", { parse: parseDaemonInfo });
       // @ts-expect-error openLocal requires body in callEdgeRoute
@@ -213,7 +214,7 @@ describe("edgeClient", () => {
       // @ts-expect-error union route keys cannot bypass per-route response parser typing
       void callEdgeRoute(readRoute, { parse: parseDaemonInfo });
       // @ts-expect-error union route keys cannot bypass required body typing
-      void requestEdgeRoute(writeRoute, { body: undefined });
+      void callEdgeRoute(writeRoute, { body: undefined, parse: () => null });
     };
     expect(typeof checkTypes).toBe("function");
   });

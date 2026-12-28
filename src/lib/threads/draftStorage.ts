@@ -4,7 +4,7 @@ import { hostIdFromKey, rawIdFromKey } from "../daemon/hostRef";
 import { locationHostId } from "../locations/locationCatalog";
 import { normalizeWorktreeOptions } from "../locations/worktreeOptions";
 import { browserStorage } from "../platform/browserStorage";
-import { FORBIDDEN_RECORD_KEYS, isRecord, isSafeRecordKey } from "../records";
+import { FORBIDDEN_RECORD_KEYS, isRecord, isSafeRecordKey } from "@ren/protocol/ren/records";
 import type { NewThreadDraft } from "./newThreadResolution";
 
 export const NEW_THREAD_DRAFT_STORAGE_KEY = "ren.newThreadDraft.v1";

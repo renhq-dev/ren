@@ -127,7 +127,6 @@ const LEGACY_SDK_PATTERNS: readonly LegacySdkPattern[] = [
     opaque: [1],
   },
   { pattern: /^Model unavailable for selected provider$/di },
-  { pattern: /^Projectless workspaces require a newer client$/di },
   { pattern: /^Workspace is not a (?:ren worktree|Git checkout)$/di },
   {
     pattern:
@@ -137,10 +136,6 @@ const LEGACY_SDK_PATTERNS: readonly LegacySdkPattern[] = [
   { pattern: /^Invalid managed workspace id: (.+)$/di, opaque: [1] },
   { pattern: /^Unsupported (?:new )?workspace (?:kind|isolation): (.+)$/di, opaque: [1] },
   { pattern: /^Timed out (?:waiting for|force-interrupting) agent (\S+)$/di, opaque: [1] },
-  {
-    pattern:
-      /^Update the (?:ren )?host to (?:inspect workspace archive warnings|view workspace setup details|use (?:background|projectless) workspaces\.?|use background agents\.?|see an agent's background work\.?|view or manage an agent's message queue\.?|send messages with (?:agent provenance|a qualified agent address)\.?|switch providers in an existing chat\.?|list terminals across workspaces\.?|use workspace terminals through the SDK\.?|use agent thinking updates\.?|run workspace setup\.?)$/di,
-  },
   { pattern: /^Configure background on the workspace, not its initial agent\.?$/di },
   { pattern: /^Connect to a host before obtaining an agent address$/di },
   { pattern: /^Queued agent message was withdrawn$/di },
@@ -175,7 +170,7 @@ const LEGACY_PATTERNS: Readonly<Record<string, LegacyPatternKey>> = {
   "Timed out": "errors.common.timedOut",
 };
 
-export type ClassifiedError =
+type ClassifiedError =
   | { readonly kind: "empty" }
   | {
       readonly kind: "edge";
@@ -208,11 +203,11 @@ export type ClassifiedError =
   | { readonly kind: "localized"; readonly text: string }
   | { readonly kind: "passthrough"; readonly text: string };
 
-export interface ClassifyErrorOptions {
+interface ClassifyErrorOptions {
   readonly stripRequestFailed?: boolean;
 }
 
-export interface ErrorTextOptions extends ClassifyErrorOptions {
+interface ErrorTextOptions extends ClassifyErrorOptions {
   readonly fallback?: string;
   readonly terms?: ErrorTerms;
   readonly translator?: Translator;

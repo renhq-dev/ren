@@ -62,7 +62,7 @@ export function safeLocalImageUrl(filePath: string): string {
   }
 }
 
-export interface ResolveImageUrlOptions {
+interface ResolveImageUrlOptions {
   remote?: boolean;
   allowBlob?: boolean;
   allowProtocolRelative?: boolean;

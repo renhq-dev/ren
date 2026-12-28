@@ -43,7 +43,7 @@ import { createSettingsDirtyForm, createSettingsDrilldown } from "./settingsList
 import { bindHostResource, bindVanishedDetailFallback } from "./hostResource";
 import { getSystemStore } from "./systemStore";
 
-export type ProjectsPage = { kind: "list" } | { kind: "add" } | { kind: "edit"; projectId: string };
+type ProjectsPage = { kind: "list" } | { kind: "add" } | { kind: "edit"; projectId: string };
 
 interface ProjectEditorControllerOptions {
   host: ProjectsHost;

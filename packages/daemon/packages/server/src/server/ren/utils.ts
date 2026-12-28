@@ -1,4 +1,4 @@
-import { isRecord } from "@ren/protocol/ren/records";
+import { isInsideSurrogatePair, isRecord } from "@ren/protocol/ren/records";
 
 export type SerialQueue = <T>(task: () => Promise<T>) => Promise<T>;
 
@@ -48,19 +48,12 @@ export function stripControlChars(text: string): string {
   return out;
 }
 
-function isSurrogatePairAt(text: string, highIndex: number): boolean {
-  if (highIndex < 0 || highIndex + 1 >= text.length) return false;
-  const high = text.charCodeAt(highIndex);
-  const low = text.charCodeAt(highIndex + 1);
-  return high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff;
-}
-
 export function sliceSafeHead(text: string, maxChars: number): string {
   if (typeof maxChars !== "number" || Number.isNaN(maxChars) || maxChars <= 0) return "";
   if (text.length <= maxChars) return text;
   let end = Math.floor(maxChars);
   if (end <= 0) return "";
-  if (isSurrogatePairAt(text, end - 1)) end -= 1;
+  if (isInsideSurrogatePair(text, end)) end -= 1;
   return text.slice(0, end);
 }
 
@@ -70,6 +63,6 @@ export function sliceSafeTail(text: string, maxChars: number): string {
   const limit = Math.floor(maxChars);
   if (limit <= 0) return "";
   let start = text.length - limit;
-  if (start > 0 && isSurrogatePairAt(text, start - 1)) start += 1;
+  if (isInsideSurrogatePair(text, start)) start += 1;
   return text.slice(start);
 }

@@ -15,7 +15,7 @@ import {
 } from "./files.js";
 import { createOpenHook, LOG_PREFIX } from "./open.js";
 
-export interface InstructionsHost {
+interface InstructionsHost {
   providers(): SkillProviders;
   isVisualsEnabled(): boolean;
 }

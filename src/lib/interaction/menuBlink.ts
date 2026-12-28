@@ -4,7 +4,7 @@ import { cancelHoverGlidesWithin } from "../motion/hoverGlide";
 
 export const MENU_SELECTION_BLINK_MS = 85;
 
-export interface MenuSelectionBlink {
+interface MenuSelectionBlink {
   blinkingKey: Accessor<string | null>;
   isBlinking: Accessor<boolean>;
   clear: () => void;

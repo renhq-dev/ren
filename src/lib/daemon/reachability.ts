@@ -70,7 +70,7 @@ export function createServerMode(
   return mode;
 }
 
-export interface UnreachableCopy {
+interface UnreachableCopy {
   title: string;
   command: string | null;
   hint: string | null;

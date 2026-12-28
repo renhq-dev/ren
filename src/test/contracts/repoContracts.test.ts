@@ -3221,13 +3221,11 @@ describe("repoContracts", () => {
     ).toEqual([]);
   });
 
-  it("keeps isRecord defined only in src/lib/records.ts", () => {
-    const offenders = [...sources.keys()].filter(
-      (file) => file !== "src/lib/records.ts" && IS_RECORD_DEF.test(sources.get(file)!),
-    );
+  it("keeps isRecord in the shared protocol", () => {
+    const offenders = [...sources.keys()].filter((file) => IS_RECORD_DEF.test(sources.get(file)!));
     expect(
       offenders,
-      "Use isRecord from src/lib/records.ts instead of defining a duplicate helper",
+      "Use isRecord from @ren/protocol/ren/records instead of defining a duplicate helper",
     ).toEqual([]);
   });
 
@@ -3494,7 +3492,7 @@ describe("repoContracts", () => {
     expect(daemonRenSources.size).toBeGreaterThan(0);
     expect(
       findJsonParseCasts(shippedAll),
-      "Assign JSON.parse(...) to `unknown` (e.g. `const parsed: unknown = JSON.parse(...)`) and narrow with `isRecord` / `readRecord` or type guards instead of casting `JSON.parse(...) as T`",
+      "Assign JSON.parse(...) to `unknown` (e.g. `const parsed: unknown = JSON.parse(...)`) and narrow with `isRecord` / `asRecord` or type guards instead of casting `JSON.parse(...) as T`",
     ).toEqual([]);
   });
 
@@ -3507,7 +3505,7 @@ describe("repoContracts", () => {
     expect(runtimeFiles.size).toBeGreaterThan(0);
     expect(
       findDoubleCasts(runtimeFiles),
-      "Replace `as unknown as` double casts in shipped runtime code with proper typing, `readRecord`/`isRecord`, or a runtime type guard",
+      "Replace `as unknown as` double casts in shipped runtime code with proper typing, `asRecord`/`isRecord`, or a runtime type guard",
     ).toEqual([]);
   });
 

@@ -1,6 +1,6 @@
 import { createMemo, untrack, type Accessor } from "solid-js";
 
-export interface StableOrderOptions<T> {
+interface StableOrderOptions<T> {
   items: Accessor<readonly T[]>;
   key: (item: T) => string;
   when: Accessor<boolean>;

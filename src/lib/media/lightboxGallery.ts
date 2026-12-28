@@ -1,9 +1,8 @@
 import { t } from "../i18n/runtime";
 import { fileBaseName } from "../links";
 import { fileOriginFromDom, type FilePreviewTarget } from "./filePreview";
-import { stripImageRetryParam } from "../platform/edgeContract";
+import { isLocalVideoUrl, stripImageRetryParam } from "../platform/edgeContract";
 import type { MediaKind } from "./saveMedia";
-import { isLocalVideoUrl } from "./imageLoad";
 
 export type ImageFileTarget = Pick<FilePreviewTarget, "path" | "origin">;
 

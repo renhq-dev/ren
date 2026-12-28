@@ -1,6 +1,7 @@
+import { shortDisplayPath } from "../links";
 import { isRemoteHostKey, type HostKeyInput } from "../daemon/hostRef";
 import type { HarnessSubagentInfo } from "../daemon/daemon";
-import { isInsideSurrogatePair } from "../records";
+import { isInsideSurrogatePair } from "@ren/protocol/ren/records";
 import type { PlainMessageKey } from "../i18n/generated/types.ts";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
@@ -12,11 +13,7 @@ import {
   findCollidingIds,
   formatMentionContext,
 } from "../composer/mentions";
-import {
-  projectNewThreadLocation,
-  shortDisplayPath,
-  type NewThreadCatalog,
-} from "../locations/locationCatalog";
+import { projectNewThreadLocation, type NewThreadCatalog } from "../locations/locationCatalog";
 import { isMac, shortcutKeysFor, type ShortcutId } from "../interaction/keyboardShortcuts";
 import { findNextAttentionTarget } from "../sidebar/sidebarNavigation";
 import type { SidebarNode, SearchableSidebarSections } from "../sidebar/sidebar";

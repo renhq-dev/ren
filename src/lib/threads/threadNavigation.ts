@@ -17,7 +17,7 @@ import {
 import type { SidebarStore } from "../sidebar/sidebarStore";
 import type { ForkBoundary } from "./threadActions";
 
-export interface ThreadNavigationOptions {
+interface ThreadNavigationOptions {
   daemon: Pick<
     DaemonStore,
     "selectedId" | "setSelectedId" | "initialLoaded" | "threads" | "buildForkContext" | "hostPool"

@@ -16,7 +16,7 @@ import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
 import { readStoredItem, writeStoredItem } from "../platform/browserStorage";
 import { onVisibilityChange } from "../platform/wake";
-import { isInsideSurrogatePair, isRecord, isSafeRecordKey } from "../records";
+import { isInsideSurrogatePair, isRecord, isSafeRecordKey } from "@ren/protocol/ren/records";
 import {
   attachFiles,
   attachImages,

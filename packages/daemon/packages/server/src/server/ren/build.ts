@@ -6,7 +6,7 @@ export const REN_BUILD_STAMP = ".ren-build";
 
 const REN_BUILD_PATTERN = /^[0-9a-f]{12}$/;
 
-export interface RenBuild {
+interface RenBuild {
   renBuild: string | null;
   renBuiltAt: string | null;
 }

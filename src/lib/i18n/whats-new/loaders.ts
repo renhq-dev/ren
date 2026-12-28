@@ -5,7 +5,7 @@ export interface LazyWhatsNewModule {
   readonly notes: LocalizedReleaseNotes | null;
 }
 
-export type LazyWhatsNewLoader = () => Promise<LazyWhatsNewModule>;
+type LazyWhatsNewLoader = () => Promise<LazyWhatsNewModule>;
 
 export const WHATS_NEW_LOADERS: Readonly<Record<Locale, LazyWhatsNewLoader>> = {
   en: () => import("virtual:ren-whats-new/en"),

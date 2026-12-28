@@ -4,12 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { must } from "../../test/assert";
 import type { HarnessKeyView } from "@ren/protocol/ren/credentials";
 import { usageApiKeyKey, usageWindowPinKey } from "../../lib/usage/usagePrefs";
-import {
-  moveUsageSource,
-  reorderUsageSource,
-  setUsagePin,
-  setUsageUnpinned,
-} from "../../lib/usage/usageSidebar";
+import { reorderUsageSource, setUsagePin, setUsageUnpinned } from "../../lib/usage/usageSidebar";
 import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import { UsageMenu } from "./UsageMenu";
 
@@ -116,7 +111,15 @@ function mount(
               setUnpinned((cur) => setUsageUnpinned(cur, key, pinned));
             }}
             onMoveReport={(id, delta, list, displayedIds) =>
-              setOrder((cur) => moveUsageSource(cur, list, id, delta, displayedIds))
+              setOrder((cur) =>
+                reorderUsageSource(
+                  cur,
+                  list,
+                  id,
+                  must(displayedIds).indexOf(id) + delta,
+                  displayedIds,
+                ),
+              )
             }
             onReorderReport={(id, toIndex, list, displayedIds) =>
               setOrder((cur) => reorderUsageSource(cur, list, id, toIndex, displayedIds))
@@ -804,7 +807,13 @@ describe("UsageMenu API key, pin/hide & captions", () => {
             onTogglePin={() => {}}
             onMoveReport={(id, delta, list, displayedIds) =>
               setOrder((cur) => {
-                savedOrder = moveUsageSource(cur, list, id, delta, displayedIds);
+                savedOrder = reorderUsageSource(
+                  cur,
+                  list,
+                  id,
+                  must(displayedIds).indexOf(id) + delta,
+                  displayedIds,
+                );
                 return savedOrder;
               })
             }

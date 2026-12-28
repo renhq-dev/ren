@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { EDGE_ROUTES } from "../src/lib/platform/edgeContract.ts";
-import { readRecord } from "../src/lib/records.ts";
+import { asRecord } from "@ren/protocol/ren/records";
 import {
   bin,
   canonicalPath,
@@ -141,7 +141,7 @@ async function finishPackage(ctx: UpdateContext, from: string): Promise<void> {
       if (result === null) return false;
       try {
         const parsed: unknown = JSON.parse(result.body);
-        return readRecord(parsed)?.bundleId === bundleId;
+        return asRecord(parsed)?.bundleId === bundleId;
       } catch {
         return false;
       }

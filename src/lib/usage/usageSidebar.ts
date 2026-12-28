@@ -283,20 +283,6 @@ export function reorderUsageSource(
   );
 }
 
-export function moveUsageSource(
-  order: readonly string[] | undefined,
-  reports: readonly UsageReportEntry[],
-  reportId: string,
-  delta: -1 | 1,
-  displayedIds?: readonly string[],
-): string[] {
-  const ids = resolveUsageOrderIds(reports, order, displayedIds);
-  const target = resolveMoveTarget(ids, reportId, delta);
-  return target === null
-    ? [...(order ?? [])]
-    : reorderUsageSource(order, reports, reportId, target, ids);
-}
-
 export function selectSidebarUsageSources(
   reports: readonly UsageReportEntry[],
   prefs: UsagePrefs = {},

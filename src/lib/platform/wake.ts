@@ -86,7 +86,7 @@ export const onWake = createWakeSource(() => ({
 type VisibilityTarget = Pick<Document, "addEventListener" | "removeEventListener"> &
   Partial<Pick<Document, "visibilityState" | "hidden">>;
 
-export interface VisibilityChangeOptions {
+interface VisibilityChangeOptions {
   document?: VisibilityTarget | null;
   signal?: AbortSignal;
   passive?: boolean;

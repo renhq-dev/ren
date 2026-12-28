@@ -5,7 +5,7 @@ import { buildVisualHtml, VisualValidationError } from "./html.js";
 import { exportPng, type PngExporter } from "./png.js";
 import { defaultVisualsDir, storeVisual } from "./store.js";
 
-export interface VisualToolOptions {
+interface VisualToolOptions {
   dir?: () => string;
   png?: PngExporter;
 }

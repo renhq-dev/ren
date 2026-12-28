@@ -1412,8 +1412,6 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.fact.clientsConnected": "{count} 台接続中",
   "settings.hosts.fact.listen": "待ち受け",
   "settings.hosts.fact.locations": "場所",
-  "settings.hosts.fact.primaryOnly": "プライマリホストのみ",
-  "settings.hosts.fact.remoteOnly": "リモートホストのみ",
   "settings.hosts.fact.route": "ルーティングされたセッション",
   "settings.hosts.fact.threads": "スレッド",
   "settings.hosts.fact.version": "バージョン",

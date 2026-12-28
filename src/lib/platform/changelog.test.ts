@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   CHANGELOG_URL,
   changelogUrlForVersion,
-  formatReleaseDate,
   markWhatsNewSeen,
   parseChangelogSections,
   parseReleaseDate,
@@ -67,18 +66,6 @@ describe("changelog parser and URLs", () => {
     expect(changelogUrlForVersion(null)).toBe(CHANGELOG_URL);
     expect(changelogUrlForVersion("")).toBe(CHANGELOG_URL);
     expect(changelogUrlForVersion("0.2.0-beta.1")).toBe(CHANGELOG_URL);
-  });
-
-  it("formats ISO release dates in UTC across locales without timezone drift", () => {
-    expect(formatReleaseDate("2026-12-24")).toBe("Dec 24, 2026");
-    expect(formatReleaseDate("2026-01-01")).toBe("Jan 1, 2026");
-    expect(formatReleaseDate("2026-12-24", "ja")).toContain("2026");
-    expect(formatReleaseDate("2026-12-24", "ja")).toContain("12");
-    expect(formatReleaseDate("2026-12-24", "ja")).toContain("24");
-    expect(formatReleaseDate("2026-12-24", "de")).toContain("2026");
-    expect(formatReleaseDate("2026-02-30")).toBeNull();
-    expect(formatReleaseDate("not-a-date")).toBeNull();
-    expect(formatReleaseDate(null)).toBeNull();
   });
 
   it("validates external hrefs and parses changelog sections with compare links", () => {

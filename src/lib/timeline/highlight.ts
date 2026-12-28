@@ -1,6 +1,6 @@
 import type { HLJSApi, LanguageFn } from "highlight.js";
 import { createSignal, untrack } from "solid-js";
-import { isRecord, readRecord } from "../records";
+import { isRecord, asRecord } from "@ren/protocol/ren/records";
 
 type TokenKind =
   | "comment"
@@ -252,7 +252,7 @@ export function tokenize(language: Language | null, code: string): CodeToken[] {
   if (!highlighter || !language || !untrack(loaded).has(language) || exceedsHighlightBudget(code))
     return plain;
   const result = highlighter.highlight(code, { language, ignoreIllegals: true });
-  const emitter = readRecord(result._emitter);
+  const emitter = asRecord(result._emitter);
   if (!emitter || !isScopeNode(emitter.rootNode)) return plain;
   const tokens = flatten(emitter.rootNode, language);
   return tokens.map((token) => token.text).join("") === code ? tokens : plain;

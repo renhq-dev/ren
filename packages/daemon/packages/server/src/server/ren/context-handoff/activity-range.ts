@@ -20,7 +20,7 @@ export interface ActivityRangeRow {
   item: AgentTimelineItem;
 }
 
-export interface SummarizeActivityRangeOptions {
+interface SummarizeActivityRangeOptions {
   limit?: number;
   afterSeq?: number;
   beforeSeq?: number;
@@ -29,7 +29,7 @@ export interface SummarizeActivityRangeOptions {
   hasNewerHint?: boolean;
 }
 
-export interface ActivityRangeSummary {
+interface ActivityRangeSummary {
   updateCount: number;
   content: string;
   firstSeq: number | null;

@@ -31,7 +31,7 @@ const TERMINAL_SWITCHER_FIRST: readonly string[] = [
 
 export type TerminalCreatePress = MouseEvent & { currentTarget: HTMLButtonElement };
 
-export type TerminalViewNotice =
+type TerminalViewNotice =
   | { kind: "action-error"; message: string }
   | { kind: "list-error"; message: string };
 

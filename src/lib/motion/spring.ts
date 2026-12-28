@@ -369,7 +369,7 @@ export function animateSpring(options: WaapiSpringOptions): WaapiSpringHandle {
   return handle;
 }
 
-export interface SpringSlot {
+interface SpringSlot {
   play(options: WaapiSpringOptions): WaapiSpringHandle;
   current(): WaapiSpringHandle | null;
   stop(): SpringState | null;
@@ -402,7 +402,7 @@ export function createSpringSlot(): SpringSlot {
   };
 }
 
-export interface OverlaySpringOptions {
+interface OverlaySpringOptions {
   slot: SpringSlot;
   open: boolean;
   preset: SpringPreset;

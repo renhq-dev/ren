@@ -75,7 +75,7 @@ interface ScrimState {
 
 export type BottomSheetDragHandle = Pick<AxisDragControl, "detachScrim">;
 
-export interface AxisDragControl {
+interface AxisDragControl {
   dispose: () => void;
   glide: (drag: AxisDrag, from: number, to: number, includeScrim?: boolean) => void;
   stop: () => void;

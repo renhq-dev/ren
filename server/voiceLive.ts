@@ -23,7 +23,7 @@ import {
   GEMINI_RATE_LIMIT_MESSAGE,
   scrubSecrets,
 } from "./voiceService.ts";
-import { readRecord } from "../src/lib/records.ts";
+import { asRecord } from "@ren/protocol/ren/records";
 
 export const GEMINI_LIVE_URL =
   "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
@@ -116,7 +116,7 @@ interface GeminiEvent {
 }
 
 function transcriptText(value: unknown): string | null {
-  const rec = readRecord(value);
+  const rec = asRecord(value);
   if (!rec) return null;
   return typeof rec.text === "string" ? rec.text : "";
 }
@@ -128,12 +128,12 @@ export function readGeminiEvent(raw: string): GeminiEvent | null {
   } catch {
     return null;
   }
-  const rec = readRecord(parsed);
+  const rec = asRecord(parsed);
   if (!rec) return null;
-  const content = readRecord(rec.serverContent);
-  const activity = readRecord(rec.voiceActivity)?.type;
+  const content = asRecord(rec.serverContent);
+  const activity = asRecord(rec.voiceActivity)?.type;
   return {
-    setupComplete: readRecord(rec.setupComplete) !== null,
+    setupComplete: asRecord(rec.setupComplete) !== null,
     interim: transcriptText(content?.interimInputTranscription),
     final: transcriptText(content?.inputTranscription),
     turnComplete: content?.turnComplete === true || content?.generationComplete === true,

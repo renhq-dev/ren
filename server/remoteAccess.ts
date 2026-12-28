@@ -6,7 +6,7 @@ import type {
   RemoteAccessStatus,
   TailscaleAccess,
 } from "../src/lib/platform/remoteAccess.ts";
-import { isRecord } from "../src/lib/records.ts";
+import { isRecord } from "@ren/protocol/ren/records";
 import {
   bin,
   CLI_ENTRY,

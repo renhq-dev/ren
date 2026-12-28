@@ -6,7 +6,7 @@ import type { WakeRecord, Watch } from "./types.js";
 const MAX_BACKOFF_MS = 10 * 60_000;
 const SEND_RETRIES = 5;
 
-export interface WakeDeliveryDeps {
+interface WakeDeliveryDeps {
   send(agentId: string, text: string, messageId: string): Promise<void>;
   now: () => number;
   batchMs: number;

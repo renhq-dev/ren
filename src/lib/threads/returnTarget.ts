@@ -16,7 +16,7 @@ interface ReturnOrigin {
   originId: string;
 }
 
-export interface ParentNode {
+interface ParentNode {
   parentId: string | null;
   thread: { id: string };
 }

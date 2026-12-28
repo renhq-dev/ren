@@ -29,7 +29,7 @@ import type { HarnessesEntryPage } from "./settingsData";
 import { usePageCloseGuard, type RegisterCloseGuard } from "./settingsDirtyGuard";
 import { clearSearchOnEscape, createSettingsDrilldown } from "./settingsListPage";
 
-export type HarnessesPage =
+type HarnessesPage =
   | { kind: "list" }
   | { kind: "add" }
   | { kind: "harness"; harnessId: string; fromAdd?: boolean };

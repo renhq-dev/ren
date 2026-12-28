@@ -42,7 +42,7 @@ export interface TimelineOptimisticStore {
   confirmMessages?: (threadId: string, ids: readonly string[]) => void;
 }
 
-export interface TimelineBottomState {
+interface TimelineBottomState {
   ready: boolean;
   failed: boolean;
   recovering: boolean;
@@ -387,6 +387,10 @@ export function isUuid(value: string): boolean {
 
 export function isThreadMessageItem(item: TimelineItem): boolean {
   return item.type === "tool_call" && Boolean(item.threadMessage);
+}
+
+export function isTurnTriggerItem(item: TimelineItem): boolean {
+  return item.type === "user_message" || isThreadMessageItem(item);
 }
 
 export function isToolRunning(status: string | undefined): boolean {

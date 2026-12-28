@@ -154,6 +154,10 @@ export function formatHomePath(filePath: string): string {
   return filePath.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, "~");
 }
 
+export function shortDisplayPath(rawPath: string): string {
+  return formatHomePath(normalizePosixPath(rawPath));
+}
+
 export function fileDirName(filePath: string): string {
   const trimmed = filePath.replace(/\/+$/, "");
   const cut = trimmed.lastIndexOf("/");

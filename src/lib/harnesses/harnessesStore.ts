@@ -9,7 +9,7 @@ import {
 import { setRegisteredAlternateAccounts } from "./accountRegistry";
 import { errorText } from "../errorText";
 import { i18n } from "../i18n/runtime";
-import { readRecord } from "../records";
+import { asRecord } from "@ren/protocol/ren/records";
 import {
   parseDisabledBaseHarnesses,
   parseAlternateAccounts,
@@ -71,7 +71,7 @@ export function createHarnessesStore(
       cachedAcpIds = new Set();
       return;
     }
-    const providers = readRecord(cfg.providers) ?? {};
+    const providers = asRecord(cfg.providers) ?? {};
     cachedHarnessConfig = providers;
     cachedAccounts = parseAlternateAccounts(providers);
     cachedDefaultDirs = parseParentConfigDirs(providers);
@@ -133,15 +133,15 @@ export function createHarnessesStore(
     const res = await hostConfig.capture();
     if (res.status === "fulfilled") {
       res.commit();
-      return readRecord(res.config.providers) ?? {};
+      return asRecord(res.config.providers) ?? {};
     }
     if (res.status === "rejected") throw res.reason;
-    return readRecord(hostConfig.config()?.providers) ?? {};
+    return asRecord(hostConfig.config()?.providers) ?? {};
   };
 
   const patchHarnessConfigs = async (patch: Parameters<RenDaemonClient["config"]["patch"]>[0]) => {
     const next = await hostConfig.patch(patch);
-    const providers = readRecord(next.providers) ?? {};
+    const providers = asRecord(next.providers) ?? {};
     syncConfigSideEffects(providers);
     return providers;
   };
@@ -288,7 +288,7 @@ export function createHarnessesStore(
       discovery.resetOnOpen();
       const offProviders = client.providers.subscribe(() => void load(false));
       const offConfig = hostConfig.subscribe((cfg) => {
-        if (cfg) syncConfigSideEffects(readRecord(cfg.providers) ?? {});
+        if (cfg) syncConfigSideEffects(asRecord(cfg.providers) ?? {});
       });
       void load(false);
       return () => {

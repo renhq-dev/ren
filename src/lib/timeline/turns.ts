@@ -2,7 +2,7 @@ import { parseMessageSegments } from "./segments";
 import {
   API_KEY_SWITCH_TYPE,
   FORK_ORIGIN_TYPE,
-  isThreadMessageItem,
+  isTurnTriggerItem,
   type TimelineCursor,
   type TimelineItem,
 } from "./timeline";
@@ -74,10 +74,6 @@ export function readToolImage(item: TimelineItem): ToolImage | null {
 
 export function isStepItem(item: TimelineItem): boolean {
   return item.type === "reasoning" || (item.type === "tool_call" && !item.threadMessage);
-}
-
-function isTurnTriggerItem(item: TimelineItem): boolean {
-  return item.type === "user_message" || isThreadMessageItem(item);
 }
 
 function isMessageItem(item: TimelineItem): boolean {

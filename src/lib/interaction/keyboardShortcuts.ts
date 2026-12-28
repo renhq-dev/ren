@@ -24,7 +24,7 @@ export type ShortcutId = SingleShortcutAction | "peekThread";
 
 type ShortcutPart = readonly string[] | "or" | "/";
 
-export interface ShortcutRow {
+interface ShortcutRow {
   id?: ShortcutId;
   action: string;
   subtitle?: string;
@@ -106,16 +106,12 @@ export function formatShortcutLabel(
   return mac ? first.caps.join("") : first.caps.join("+");
 }
 
-export function shortcutDescriptorFor(id: ShortcutId, translator?: Translator): ShortcutRow {
-  return translator ? materializeRow(SHORTCUT_DEF_BY_ID[id], translator) : SHORTCUT_BY_ID[id];
-}
-
 export function shortcutLabelFor(id: ShortcutId, mac = isMac()): string {
-  return formatShortcutLabel(SHORTCUT_DEF_BY_ID[id], mac);
+  return formatShortcutLabel(SHORTCUT_BY_ID[id], mac);
 }
 
 export function shortcutKeysFor(id: ShortcutId, mac = isMac()): string[] {
-  const first = formatShortcut(SHORTCUT_DEF_BY_ID[id], mac).find(
+  const first = formatShortcut(SHORTCUT_BY_ID[id], mac).find(
     (part): part is { caps: string[] } => "caps" in part,
   );
   return first ? first.caps : [];
@@ -405,16 +401,6 @@ const SHORTCUT_GROUP_DEFS: readonly ShortcutGroupDef[] = [
   },
 ];
 
-function materializeRow(def: ShortcutRowDef, translator: Translator): ShortcutRow {
-  return {
-    ...(def.id ? { id: def.id } : {}),
-    action: translator.t(def.actionKey),
-    ...(def.subtitleKey ? { subtitle: translator.t(def.subtitleKey) } : {}),
-    keys: def.keys,
-    ...(def.macKeys ? { macKeys: def.macKeys } : {}),
-  };
-}
-
 function createReactiveRow(def: ShortcutRowDef): ShortcutRow {
   const row: ShortcutRow = {
     ...(def.id ? { id: def.id } : {}),
@@ -433,19 +419,6 @@ function createReactiveRow(def: ShortcutRowDef): ShortcutRow {
   }
   return row;
 }
-
-export function getShortcutGroups(translator: Translator = i18n()): readonly ShortcutGroup[] {
-  return SHORTCUT_GROUP_DEFS.map((group) => ({
-    label: translator.t(group.labelKey),
-    rows: group.rows.map((row) => materializeRow(row, translator)),
-  }));
-}
-
-const SHORTCUT_DEF_BY_ID: Readonly<Record<ShortcutId, ShortcutRowDef>> = Object.fromEntries(
-  SHORTCUT_GROUP_DEFS.flatMap((group) => group.rows)
-    .filter((entry): entry is ShortcutRowDef & { id: ShortcutId } => entry.id !== undefined)
-    .map((entry) => [entry.id, entry]),
-) as Record<ShortcutId, ShortcutRowDef>;
 
 export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = SHORTCUT_GROUP_DEFS.map((group) => ({
   get label() {

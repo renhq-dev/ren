@@ -6,19 +6,18 @@ import { runSeeded, type SeededPrng } from "../../test/prng";
 import { compareDiffPaths, orderDiffFiles } from "./diffOrder";
 import {
   ancestorFolderKeys,
-  ancestorKeysForOrdered,
   buildFileTree,
+  buildOrderedFileTree,
+  collectSectionFiles,
   collectTreeFiles,
   createTreeCollapseState,
   diffLayoutMode,
   flattenVisibleNavItems,
-  orderFilesForLayout,
   readDiffLayoutMode,
   resolveTreeTabbableKey,
   setDiffLayoutMode,
   syncDiffLayoutMode,
   treeKeyIntent,
-  treeStructureSignature,
   writeDiffLayoutMode,
   type FileTreeNode,
 } from "./fileTree";
@@ -384,22 +383,20 @@ describe("fileTree fuzz", () => {
             shuffled[j] = tmp;
           }
           const mode = rng.pick(["smart", "path"] as const);
-          const orderedA = orderDiffFiles(uniqueByPath, { mode });
-          const orderedB = orderDiffFiles(shuffled, { mode });
+          const sections = buildOrderedFileTree(orderDiffFiles(uniqueByPath, { mode }), mode);
+          const reordered = buildOrderedFileTree(orderDiffFiles(shuffled, { mode }), mode);
           assertInvariant(
-            treeStructureSignature(orderedA, mode) === treeStructureSignature(orderedB, mode),
+            JSON.stringify(collectSectionFiles(sections).map((f) => f.path)) ===
+              JSON.stringify(collectSectionFiles(reordered).map((f) => f.path)),
             ctx,
-            `treeStructureSignature depended on input order`,
-          );
-          assertInvariant(
-            JSON.stringify(orderFilesForLayout(orderedA, "tree", mode).map((f) => f.path)) ===
-              JSON.stringify(orderFilesForLayout(orderedB, "tree", mode).map((f) => f.path)),
-            ctx,
-            `orderFilesForLayout(tree) depended on input order`,
+            `tree order depended on input order`,
           );
           if (uniqueByPath.length > 0) {
             const target = rng.pick(uniqueByPath).path;
-            const ancestors = ancestorKeysForOrdered(orderedA, target, mode);
+            const ancestors = ancestorFolderKeys(
+              sections.map((section) => section.nodes),
+              target,
+            );
             assertInvariant(
               new Set(ancestors).size === ancestors.length,
               ctx,

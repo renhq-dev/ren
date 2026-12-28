@@ -4,11 +4,8 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  assertSandboxSafe,
   buildVisualHtml,
   CANVAS_WIDTH,
-  detectVisualMode,
-  injectTheme,
   MAX_HTML_BYTES,
   sniffImageMime,
   srcsetUrls,
@@ -30,13 +27,13 @@ function extractRootVars(css: string): Record<string, string> {
   return vars;
 }
 
-describe("assertSandboxSafe", () => {
-  it("accepts self-contained HTML with outbound links and data images", () => {
-    expect(() =>
-      assertSandboxSafe(
+describe("visual sandbox", () => {
+  it("accepts self-contained HTML with outbound links and data images", async () => {
+    await expect(
+      buildVisualHtml(
         '<style>.a{height:40px;background:url("data:image/png;base64,AA")}</style><a href="https://example.com">x</a><img src="data:image/png;base64,AA">',
       ),
-    ).not.toThrow();
+    ).resolves.toEqual(expect.any(String));
   });
 
   it.each([
@@ -47,9 +44,9 @@ describe("assertSandboxSafe", () => {
     ['<div style="background:url(https://cdn.test/bg.png)"></div>', "https://cdn.test/bg.png"],
     ['<img srcset="a.png 1x, https://cdn.test/b.png 2x">', "https://cdn.test/b.png"],
     ['<img src="&#104;ttps://cdn.test/e.png">', "https://cdn.test/e.png"],
-  ])("rejects the external asset in %s", (html, url) => {
-    expect(() => assertSandboxSafe(html)).toThrow(VisualValidationError);
-    expect(() => assertSandboxSafe(html)).toThrow(url);
+  ])("rejects the external asset in %s", async (html, url) => {
+    await expect(buildVisualHtml(html)).rejects.toThrow(VisualValidationError);
+    await expect(buildVisualHtml(html)).rejects.toThrow(url);
   });
 
   it.each([
@@ -57,8 +54,8 @@ describe("assertSandboxSafe", () => {
     '<div style="min-height: 50dvh"></div>',
     '<svg height="20svh"></svg>',
     "<style>.a{max-height:calc(10vmax - 2px)}</style>",
-  ])("rejects viewport-height units in %s", (html) => {
-    expect(() => assertSandboxSafe(html)).toThrow(/Viewport-height unit/);
+  ])("rejects viewport-height units in %s", async (html) => {
+    await expect(buildVisualHtml(html)).rejects.toThrow(/Viewport-height unit/);
   });
 
   it.each([
@@ -72,14 +69,14 @@ describe("assertSandboxSafe", () => {
     ['<svg><use href="sprite.svg#icon"/></svg>', "sprite.svg#icon"],
     ['<video src="clip.mp4"></video>', "clip.mp4"],
     ['<img srcset="/abs/a.png 2x">', "/abs/a.png"],
-  ])("rejects the unresolved asset reference in %s", (html, ref) => {
-    expect(() => assertSandboxSafe(html)).toThrow(/can't resolve inside visuals/);
-    expect(() => assertSandboxSafe(html)).toThrow(ref);
+  ])("rejects the unresolved asset reference in %s", async (html, ref) => {
+    await expect(buildVisualHtml(html)).rejects.toThrow(/can't resolve inside visuals/);
+    await expect(buildVisualHtml(html)).rejects.toThrow(ref);
   });
 
-  it("keeps fragments, data: assets, and outbound links", () => {
-    expect(() =>
-      assertSandboxSafe(
+  it("keeps fragments, data: assets, and outbound links", async () => {
+    await expect(
+      buildVisualHtml(
         [
           '<a href="https://example.com/docs">docs</a><a href="#notes">notes</a><a href="relative/page">x</a>',
           '<svg><defs><linearGradient id="g"></linearGradient></defs><rect fill="url(#g)"/>',
@@ -88,19 +85,19 @@ describe("assertSandboxSafe", () => {
           '<script src="data:text/javascript,1"></script><img src="data:image/png;base64,AA" srcset="data:image/png;base64,AA 2x">',
         ].join(""),
       ),
-    ).not.toThrow();
+    ).resolves.toEqual(expect.any(String));
   });
 
-  it("ignores viewport units inside CSS strings, comments, and url()", () => {
-    expect(() =>
-      assertSandboxSafe(
+  it("ignores viewport units inside CSS strings, comments, and url()", async () => {
+    await expect(
+      buildVisualHtml(
         '<style>/* 100vh */ .a::after{content:"10vh"} .b{background:url(data:x/10vh)}</style>',
       ),
-    ).not.toThrow();
+    ).resolves.toEqual(expect.any(String));
   });
 });
 
-describe("detectVisualMode", () => {
+describe("static mode", () => {
   it.each([
     "<p>hi</p>",
     "<style>.a:hover{color:red}</style><svg><rect/></svg>",
@@ -109,8 +106,8 @@ describe("detectVisualMode", () => {
     '<meta name="ren-visual-mode" content="static">',
     '<script id="ren-visual-links">document.addEventListener("click",function(){})</script>',
     '<p data-one="x" title="online">x</p>',
-  ])("reads %s as static", (html) => {
-    expect(detectVisualMode(html)).toBe("static");
+  ])("reads %s as static", async (html) => {
+    await expect(buildVisualHtml(html, "static")).resolves.toEqual(expect.any(String));
   });
 
   it.each([
@@ -123,35 +120,35 @@ describe("detectVisualMode", () => {
     '<button onclick="go()">Go</button>',
     '<svg ONLOAD="go()"></svg>',
     "<canvas></canvas>",
-  ])("reads %s as interactive", (html) => {
-    expect(detectVisualMode(html)).toBe("interactive");
+  ])("reads %s as interactive", async (html) => {
+    await expect(buildVisualHtml(html, "static")).rejects.toThrow(/static visual/);
   });
 });
 
-describe("injectTheme", () => {
-  it("wraps a fragment in a themed document", () => {
-    const html = injectTheme("<p>hi</p>");
+describe("visual theme", () => {
+  it("wraps a fragment in a themed document", async () => {
+    const html = await buildVisualHtml("<p>hi</p>");
     expect(html.startsWith("<!DOCTYPE html><html><head>")).toBe(true);
     expect(html).toContain('<style id="ren-visual-theme">');
     expect(html).toContain("<body><p>hi</p></body>");
   });
 
-  it("puts the theme first inside an existing head", () => {
-    const html = injectTheme(
+  it("puts the theme first inside an existing head", async () => {
+    const html = await buildVisualHtml(
       "<!doctype html><html><head>\n<title>x</title></head><body>y</body></html>",
     );
     expect(html.indexOf('id="ren-visual-theme"')).toBeLessThan(html.indexOf("<title>"));
   });
 
-  it("replaces an earlier theme instead of stacking a second one", () => {
-    const once = injectTheme("<p>hi</p>");
-    const twice = injectTheme(once);
+  it("replaces an earlier theme instead of stacking a second one", async () => {
+    const once = await buildVisualHtml("<p>hi</p>");
+    const twice = await buildVisualHtml(once);
     expect(twice.match(/id="ren-visual-theme"/g)).toHaveLength(1);
     expect(twice.match(/id="ren-visual-links"/g)).toHaveLength(1);
   });
 
-  it("locks bar rows onto a shared subgrid track with square blue marks and mobile wrapping", () => {
-    const html = injectTheme("<p>x</p>");
+  it("locks bar rows onto a shared subgrid track with square blue marks and mobile wrapping", async () => {
+    const html = await buildVisualHtml("<p>x</p>");
     const bars = /:where\(\.bars\) \{([^}]*)\}/.exec(html)?.[1] ?? "";
     const row = /:where\(\.bar-row\) \{([^}]*)\}/.exec(html)?.[1] ?? "";
     const subgridRow = /:where\(\.bars > \.bar-row\) \{([^}]*)\}/.exec(html)?.[1] ?? "";
@@ -180,7 +177,7 @@ describe("injectTheme", () => {
 
   it("matches semantic and surface tokens with src/styles/tokens.css", async () => {
     const appVars = extractRootVars(await readFile(APP_TOKENS_PATH, "utf8"));
-    const visualVars = extractRootVars(injectTheme("<p>x</p>"));
+    const visualVars = extractRootVars(await buildVisualHtml("<p>x</p>"));
     expect(visualVars["--accent"]).toBe(appVars["--accent"]);
     expect(visualVars["--accent"]).toBe("#7db1f2");
     expect(visualVars["--success"]).toBe(appVars["--success"]);
@@ -200,8 +197,7 @@ describe("injectTheme", () => {
   });
 
   it("emits table, stat-strip, delta-row, reference-line, and dark-control primitives that pass sandbox checks", async () => {
-    const html = injectTheme("<p>x</p>");
-    expect(() => assertSandboxSafe(html)).not.toThrow();
+    const html = await buildVisualHtml("<p>x</p>");
 
     const th = /:where\(th\) \{([^}]*)\}/.exec(html)?.[1] ?? "";
     const td = /:where\(td\) \{([^}]*)\}/.exec(html)?.[1] ?? "";
@@ -232,12 +228,11 @@ describe("injectTheme", () => {
       '<div class="field-unit"><input type="text" value="120"><span class="unit">ms</span></div><select><option>a</option></select><button type="button">Apply</button>',
     ].join("");
     const built = await buildVisualHtml(specimen, "static");
-    expect(() => assertSandboxSafe(built)).not.toThrow();
-    expect(detectVisualMode(built)).toBe("static");
+    expect(built).toContain("stat-strip");
   });
 
-  it("keeps the link bridge message ren's frame listens for", () => {
-    expect(injectTheme("<p>x</p>")).toContain('type: "ren-visual:open-url"');
+  it("keeps the link bridge message ren's frame listens for", async () => {
+    expect(await buildVisualHtml("<p>x</p>")).toContain('type: "ren-visual:open-url"');
   });
 });
 
@@ -309,7 +304,7 @@ describe("buildVisualHtml", () => {
         '<!DOCTYPE html><html><head>\n<meta charset="utf-8">\n<meta name="ren-visual-mode" content="interactive">\n<style id="ren-visual-theme">',
       ),
     ).toBe(true);
-    expect(detectVisualMode(fragment)).toBe("interactive");
+    await expect(buildVisualHtml(fragment, "static")).rejects.toThrow(/static visual/);
     const documentHtml = await buildVisualHtml(
       "<!doctype html><html><head><title>t</title></head><body>y</body></html>",
       "interactive",

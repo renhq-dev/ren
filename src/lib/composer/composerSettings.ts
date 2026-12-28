@@ -1,3 +1,4 @@
+import { mergeOptionValues } from "../daemon/profileRecords";
 import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
 import type { RenAgent, RenAgentQueueItem } from "@ren/client";
 import { t } from "../i18n/runtime";
@@ -9,12 +10,7 @@ import {
   type HarnessCatalogEntry,
   type HarnessSelection,
 } from "../harnesses/models";
-import {
-  mergeOptionValues,
-  parseHarnessOptions,
-  verifiedOptions,
-  type OptionValues,
-} from "../harnesses/options";
+import { parseHarnessOptions, verifiedOptions, type OptionValues } from "../harnesses/options";
 import type { SkillSource } from "../daemon/client";
 import type { DaemonConnState, RoutedRenDaemonClient } from "../daemon/daemon";
 import { matchProfile, type Profile } from "../harnesses/profiles";

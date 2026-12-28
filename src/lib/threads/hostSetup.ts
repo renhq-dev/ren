@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import { isRecord } from "../records";
+import { isRecord } from "@ren/protocol/ren/records";
 import type { RemoteAccessStatus } from "../platform/remoteAccess";
 import { readStoredJson, writeStoredJson } from "../platform/browserStorage";
 

@@ -21,7 +21,7 @@ interface GhRunOptions {
 
 export type GhRunner = (args: string[], options?: GhRunOptions) => Promise<string>;
 
-export type GhErrorKind = "missing" | "auth" | "rate_limit" | "not_found" | "transient";
+type GhErrorKind = "missing" | "auth" | "rate_limit" | "not_found" | "transient";
 
 export class GhError extends Error {
   constructor(
@@ -514,7 +514,7 @@ export async function fetchCommitTargets(
   return parseCommitTargets(parseJson(stdout));
 }
 
-export interface WorkflowInfo {
+interface WorkflowInfo {
   name: string;
   path: string;
 }

@@ -1,12 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { errorText } from "../errorText";
-import { isRecord } from "../records";
+import { isRecord } from "@ren/protocol/ren/records";
 import { callEdgeRoute } from "./edgeClient";
 import { parseDaemonInfo } from "./edgeContract";
 import { pt } from "./platformText";
 
-export interface StructuredSetupError {
+interface StructuredSetupError {
   readonly code: string;
   readonly message: string;
   readonly params?: Readonly<Record<string, string>> | undefined;

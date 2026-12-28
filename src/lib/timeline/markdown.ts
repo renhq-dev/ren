@@ -197,7 +197,7 @@ export type DocumentMarkdownImageTarget =
   | { kind: "video"; link: DocumentFileLink }
   | { kind: "blocked" };
 
-export interface DocumentMarkdownContext {
+interface DocumentMarkdownContext {
   baseDir: string;
   hostMode: "local" | "remote" | "unresolved";
   slugCounts: Map<string, number>;
@@ -762,7 +762,7 @@ export function clearMarkdownCache(): void {
   docBlocksCache.clear();
 }
 
-export type MarkdownLinks = TokensList["links"];
+type MarkdownLinks = TokensList["links"];
 
 interface RenderMarkdownOptions {
   remote?: boolean;

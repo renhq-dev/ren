@@ -4,8 +4,7 @@ import { t } from "../i18n/runtime";
 import { fileBaseName } from "../links";
 import {
   IMAGE_RETRY_PARAM,
-  isLocalImageUrl as isEdgeLocalImageUrl,
-  isLocalVideoUrl as isEdgeLocalVideoUrl,
+  isLocalImageUrl,
   parseLocalImageUrl,
   stripImageRetryParam,
 } from "../platform/edgeContract";
@@ -24,22 +23,14 @@ const IMAGE_VIEW_PARAM = "view";
 const LIGHTBOX_IMAGE_VIEW = "lightbox";
 
 type ImageErrorRetryKind = "idle" | "manual" | "auto";
-export type ImageReveal = "pending" | "fade" | "shown";
+type ImageReveal = "pending" | "fade" | "shown";
 
-export type ImageLoadState = { reloadKey: number; attempt: number } & (
+type ImageLoadState = { reloadKey: number; attempt: number } & (
   | { status: "loading"; attempt: 0 }
   | { status: "retrying"; scheduled: boolean }
   | { status: "loaded" }
   | { status: "error"; retryKind: ImageErrorRetryKind }
 );
-
-export function isLocalImageUrl(src: string, origin?: string | null): boolean {
-  return isEdgeLocalImageUrl(src, origin);
-}
-
-export function isLocalVideoUrl(src: string, origin?: string | null): boolean {
-  return isEdgeLocalVideoUrl(src, origin);
-}
 
 export function resolveImageSrc(href: string, remote = false): string {
   return resolveImageUrl(href, {
@@ -111,7 +102,7 @@ export function isImageFetchActive(state: ImageLoadState): boolean {
   return state.retryKind !== "idle";
 }
 
-export interface CreateImageLoadInput {
+interface CreateImageLoadInput {
   src: () => string;
   remotePath?: () => string | null | undefined;
   hostId?: () => string | null | undefined;

@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { API_KEY_HARNESSES, HARNESS_KEY_MODES } from "./credentials.js";
-import { MAX_INSTRUCTIONS } from "./instructions.js";
+import { isInstructionKey, MAX_INSTRUCTIONS } from "./instructions.js";
 import { END_REASONS, WAKE_EVENTS } from "./pr-watch.js";
+import { isSafeRecordKey } from "./records.js";
 import { MAX_FOLDER_ID_LEN, MAX_FOLDER_NAME_LEN } from "./sidebar.js";
 
 export const EmptyRpcInputSchema = z.strictObject({});
@@ -27,15 +28,9 @@ export const HarnessKeyChangeSchema = HarnessKeyViewSchema.extend({
   changed: z.boolean(),
 });
 
-const MAX_INSTRUCTION_KEY_LENGTH = 200;
-const FORBIDDEN_RECORD_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-
 export const InstructionsScopeSchema = z.enum(["harness", "family", "model"]);
 
-const InstructionKeySchema = z
-  .string()
-  .max(MAX_INSTRUCTION_KEY_LENGTH)
-  .refine((key) => key.trim().length > 0 && !FORBIDDEN_RECORD_KEYS.has(key));
+const InstructionKeySchema = z.string().refine(isInstructionKey);
 
 export const InstructionsEntrySchema = z.object({
   text: z.string(),
@@ -305,7 +300,7 @@ const SidebarPeerIdSchema = z
   .string()
   .max(256)
   .regex(/^[\w-]+$/)
-  .refine((id) => !FORBIDDEN_RECORD_KEYS.has(id));
+  .refine(isSafeRecordKey);
 export const SidebarPoliciesSchema = z
   .record(SidebarPeerIdSchema, z.boolean())
   .refine((policies) => Object.keys(policies).length <= 256);
@@ -327,10 +322,7 @@ const SidebarThreadIdSchema = z
   .min(1)
   .refine((id) => {
     const parts = id.split(":");
-    return (
-      parts.length <= 2 &&
-      parts.every((part) => part.trim() && !FORBIDDEN_RECORD_KEYS.has(part.trim()))
-    );
+    return parts.length <= 2 && parts.every(isSafeRecordKey);
   });
 const SidebarFolderQuerySchema = z.string().max(256);
 

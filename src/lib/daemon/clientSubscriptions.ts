@@ -11,7 +11,7 @@ import type {
 } from "@ren/protocol/messages";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
-import { isRecord, readRecord } from "../records";
+import { isRecord, asRecord } from "@ren/protocol/ren/records";
 import type { HostIdInput } from "./hostRef";
 import { subscribeWithRenewal } from "./subscriptionRenewal";
 
@@ -312,7 +312,7 @@ export function subscribeUsageReportChangesForDaemon(
     "status.usage_report_changed",
     (msg) => {
       if (msg.type !== "status") return;
-      const payload = readRecord(msg.payload);
+      const payload = asRecord(msg.payload);
       if (payload?.status !== "usage_report_changed") return;
       if (!isRecord(payload.report)) return;
       handler(payload.report as UsageReportEntry);

@@ -1,4 +1,4 @@
-import { isRecord } from "../records.ts";
+import { isRecord } from "@ren/protocol/ren/records";
 import type { BundleManifest } from "./bundleManifest.ts";
 import { SERVER_MODES, type ServerMode } from "./devServer.ts";
 import type { ReleaseCheck } from "./releaseCheck.ts";
@@ -156,7 +156,7 @@ const LOCAL_EDGE_PATHNAMES_LOWER: ReadonlySet<string> = new Set([
 
 const EDGE_API_PREFIX = "/api/";
 
-export interface DaemonInfoResponse {
+interface DaemonInfoResponse {
   address: string;
   serverMode?: ServerMode;
 }

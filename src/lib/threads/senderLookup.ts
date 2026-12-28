@@ -4,7 +4,7 @@ import type { RenAgent } from "@ren/client";
 import type { RoutedRenDaemonClient } from "../daemon/daemon";
 import { hostIdFromKey, senderThreadKey } from "../daemon/hostRef";
 import { browserStorage, readStoredJson, writeStoredJson } from "../platform/browserStorage";
-import { isRecord } from "../records";
+import { isRecord } from "@ren/protocol/ren/records";
 import type { TimelineItem } from "../timeline/timeline";
 
 const STORAGE_KEY = "ren.senderModels.v1";

@@ -6,7 +6,7 @@ import {
   type EdgeErrorParams,
   type VoiceLiveErrorReason,
 } from "../platform/edgeContract.ts";
-import { readRecord } from "../records.ts";
+import { asRecord } from "@ren/protocol/ren/records";
 
 export const VOICE_LIVE_PATH = EDGE_WS_ROUTES.voiceLive.path;
 export const VOICE_LIVE_SAMPLE_RATE = 16000;
@@ -30,7 +30,7 @@ type VoiceLiveClientMessage = { type: "finish" } | { type: "cancel" };
 
 function parseJson(raw: string): Record<string, unknown> | null {
   try {
-    return readRecord(JSON.parse(raw));
+    return asRecord(JSON.parse(raw));
   } catch {
     return null;
   }

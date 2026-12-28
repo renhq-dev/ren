@@ -9,7 +9,7 @@ import type {
   VoiceTestRequest,
   VoiceTestResult,
 } from "../platform/edgeContract.ts";
-import { readRecord } from "../records.ts";
+import { asRecord } from "@ren/protocol/ren/records";
 
 export type {
   GeminiFailureCode,
@@ -81,7 +81,7 @@ function validModel(value: unknown): string | undefined {
 }
 
 function storedGemini(raw: unknown): StoredGeminiConfig | undefined {
-  const rec = readRecord(raw);
+  const rec = asRecord(raw);
   if (!rec) return undefined;
   const out: StoredGeminiConfig = {};
   const apiKey = validKey(rec.apiKey);
@@ -92,7 +92,7 @@ function storedGemini(raw: unknown): StoredGeminiConfig | undefined {
 }
 
 export function normalizeStoredVoiceConfig(raw: unknown): StoredVoiceConfig {
-  const rec = readRecord(raw);
+  const rec = asRecord(raw);
   if (!rec) return { ...DEFAULT_VOICE_CONFIG };
   const out: StoredVoiceConfig = {
     engine: isVoiceEngine(rec.engine) ? rec.engine : DEFAULT_VOICE_CONFIG.engine,
@@ -103,7 +103,7 @@ export function normalizeStoredVoiceConfig(raw: unknown): StoredVoiceConfig {
 }
 
 function parseGeminiFields(raw: unknown): GeminiUpdate | null {
-  const rec = readRecord(raw);
+  const rec = asRecord(raw);
   if (!rec) return null;
   if (Object.keys(rec).some((key) => key !== "apiKey" && key !== "model")) return null;
   const out: GeminiUpdate = {};
@@ -129,7 +129,7 @@ function parseGeminiFields(raw: unknown): GeminiUpdate | null {
 }
 
 export function parseVoiceConfigUpdate(body: unknown): VoiceConfigUpdate | null {
-  const rec = readRecord(body);
+  const rec = asRecord(body);
   if (!rec) return null;
   if (Object.keys(rec).some((key) => key !== "engine" && key !== "gemini")) return null;
   if (rec.engine !== undefined && !isVoiceEngine(rec.engine)) return null;
@@ -185,8 +185,8 @@ export function redactVoiceConfig(
 export const DEFAULT_VOICE_CONFIG_VIEW: VoiceConfigView = redactVoiceConfig(DEFAULT_VOICE_CONFIG);
 
 export function parseVoiceConfigView(raw: unknown): VoiceConfigView | null {
-  const rec = readRecord(raw);
-  const gemini = readRecord(rec?.gemini);
+  const rec = asRecord(raw);
+  const gemini = asRecord(rec?.gemini);
   if (!rec || !isVoiceEngine(rec.engine)) return null;
   if (!gemini || typeof gemini.configured !== "boolean") return null;
   const view: GeminiView = {

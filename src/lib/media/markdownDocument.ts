@@ -40,25 +40,25 @@ interface FrontmatterEntry {
   value: string;
 }
 
-export interface ExtractedMarkdown {
+interface ExtractedMarkdown {
   entries: FrontmatterEntry[];
   hasFrontmatter: boolean;
   body: string;
 }
 
-export type DocumentLinkTarget = DocumentMarkdownLinkTarget;
-export type DocumentImageTarget = DocumentMarkdownImageTarget;
+type DocumentLinkTarget = DocumentMarkdownLinkTarget;
+type DocumentImageTarget = DocumentMarkdownImageTarget;
 
 export type DocumentSegment =
   | { kind: "markdown"; key: string; blocks: readonly string[] }
   | Extract<MarkdownCodeSegment, { kind: "code" }>;
 
-export interface RenderedMarkdownDocument {
+interface RenderedMarkdownDocument {
   frontmatter: readonly FrontmatterEntry[];
   segments: readonly DocumentSegment[];
 }
 
-export interface RenderMarkdownDocumentOptions {
+interface RenderMarkdownDocumentOptions {
   filePath: string;
   origin: FileOrigin;
 }

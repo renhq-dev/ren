@@ -30,7 +30,7 @@ interface Placement {
 
 export type Place = (metrics: PlacementMetrics) => Placement;
 
-export interface AnchoredPlacerOptions {
+interface AnchoredPlacerOptions {
   side: "above" | "below" | "above-or-below" | "below-or-above" | "below-or-bottom";
   align?: "start" | "end" | "center";
   bounds?: "bounds" | "viewport" | "clipped" | "main";

@@ -1,6 +1,6 @@
 import type { PrRef } from "@ren/protocol/ren/pr-watch";
 
-export type ParsedPrInput =
+type ParsedPrInput =
   | { kind: "ref"; ref: PrRef }
   | { kind: "number"; number: number }
   | { kind: "invalid" };

@@ -11,7 +11,7 @@ import { withTimeout } from "../../../utils/promise-timeout.js";
 export const LOG_PREFIX = "[ren-instructions]";
 const LOOKUP_TIMEOUT_MS = 1500;
 
-export interface OpenDeps {
+interface OpenDeps {
   readInstructions: () => Promise<InstructionsFile>;
   recordOpen: (threadId: string, open: AppliedOpen) => Promise<void>;
   parentHarness?: (provider: string) => string;

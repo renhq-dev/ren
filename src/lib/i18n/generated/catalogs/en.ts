@@ -1420,8 +1420,6 @@ export const catalog: CompiledCatalog = {
   "settings.hosts.fact.clientsConnected": "{count} connected",
   "settings.hosts.fact.listen": "Listen",
   "settings.hosts.fact.locations": "Locations",
-  "settings.hosts.fact.primaryOnly": "Only on primary host",
-  "settings.hosts.fact.remoteOnly": "Only on remote host",
   "settings.hosts.fact.route": "Routed session",
   "settings.hosts.fact.threads": "Threads",
   "settings.hosts.fact.version": "Version",

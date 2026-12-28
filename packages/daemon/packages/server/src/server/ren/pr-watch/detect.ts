@@ -32,7 +32,7 @@ export interface DetectOptions {
 
 export type PrDone = "merged" | "closed" | "workflow_finished" | "after_merge" | null;
 
-export interface DetectResult {
+interface DetectResult {
   cursor: PrCursor;
   events: WakeEvent[];
   done: PrDone;

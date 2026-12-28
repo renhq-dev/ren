@@ -96,7 +96,7 @@ const PREDICTIONS_OUTPUT_SCHEMA: Record<string, unknown> = {
   additionalProperties: false,
 };
 
-export interface PredictionContext {
+interface PredictionContext {
   turnKey: string;
   earlierContext: string;
   latestAssistantMessage: string;

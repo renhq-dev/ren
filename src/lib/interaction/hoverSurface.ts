@@ -28,7 +28,7 @@ export function clipsAround(target: HTMLElement): ClipBox[] {
   return clips;
 }
 
-export interface HoverSurfaceOptions {
+interface HoverSurfaceOptions {
   root?: (() => HTMLElement | undefined) | undefined;
   intent: () => PreviewIntent<HTMLElement>;
   bubbleBox: () => ClipBox | null;

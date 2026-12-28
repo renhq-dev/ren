@@ -1,9 +1,9 @@
+import { shortDisplayPath } from "../links";
 import type { RenProject } from "@ren/client";
 import type { ProjectConfig, ProjectConfigError, ProjectConfigSnapshot } from "../daemon/projects";
 import { hostDisabledBaseHarnesses, resolveAccountTag } from "../harnesses/accountRegistry";
 import type { AlternateAccount } from "../harnesses/harnessAccounts";
 import type { HarnessCatalogEntry } from "../harnesses/models";
-import { shortDisplayPath } from "../locations/locationCatalog";
 import type { Profile } from "../harnesses/profiles";
 import type { SelectOption } from "../interaction/select";
 import { t } from "../i18n/runtime";

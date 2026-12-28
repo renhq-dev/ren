@@ -1,7 +1,7 @@
 import type { OwnedSubscription, SubscriptionObserver } from "@ren/client";
 import type { DaemonClient } from "@ren/client/internal/daemon-client";
 
-export interface RenewalOptions {
+interface RenewalOptions {
   retryDelaysMs?: readonly number[];
   onLost?: () => void;
 }

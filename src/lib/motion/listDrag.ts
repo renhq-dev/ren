@@ -11,13 +11,13 @@ import {
 const DEFAULT_X_TOLERANCE_PX = 36;
 const DEFAULT_Y_TOLERANCE_PX = 16;
 
-export interface VerticalSlotTarget {
+interface VerticalSlotTarget {
   insertIndex: number;
   targetIndex: number;
   indicatorY: number;
 }
 
-export interface VerticalSlotOptions {
+interface VerticalSlotOptions {
   xTolerance?: number;
   yTolerance?: number;
   indicatorOriginY?: number;
@@ -27,7 +27,7 @@ export type ListDragSnapshot =
   | { phase: "idle" }
   | (ActivePointerDrag<VerticalSlotTarget> & { id: string; sourceIndex: number });
 
-export interface ListDragOptions extends Pick<
+interface ListDragOptions extends Pick<
   PointerDragOptions<ListDragItem, VerticalSlotTarget>,
   "listEl" | "getScrollEl" | "canStart"
 > {
@@ -211,7 +211,7 @@ export function createListDragController(options: ListDragOptions): ListDragCont
   };
 }
 
-export interface ReactiveListDragOptions extends Omit<ListDragOptions, "listEl" | "onStateChange"> {
+interface ReactiveListDragOptions extends Omit<ListDragOptions, "listEl" | "onStateChange"> {
   listEl: Accessor<HTMLElement | undefined>;
   enabled: Accessor<boolean>;
   cancelWhen?: Accessor<boolean> | undefined;

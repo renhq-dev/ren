@@ -1,7 +1,7 @@
 import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
 import type { PlainMessageKey } from "../i18n/generated/types.ts";
 import { t } from "../i18n/runtime";
-import { readRecord } from "../records";
+import { asRecord } from "@ren/protocol/ren/records";
 import { extractMarkdownLinks, renderMarkdownBlocks } from "../timeline/markdown";
 import { parseMarkdownCodeSegments } from "../timeline/segments";
 
@@ -11,12 +11,12 @@ export type PlanSegment =
   | { kind: "markdown"; key: string; blocks: string[] }
   | { kind: "code"; key: string; lang: string; code: string };
 
-export interface PromptScopeEntry {
+interface PromptScopeEntry {
   rules: string;
   destination: string | null;
 }
 
-export interface PromptScopePart {
+interface PromptScopePart {
   text: string;
   translate: boolean;
 }
@@ -94,7 +94,7 @@ const HEADLINE_KEYS: Record<string, string> = {
 };
 
 function readRecords(value: unknown): Record<string, unknown>[] {
-  return (Array.isArray(value) ? value : []).map(readRecord).filter((entry) => entry !== null);
+  return (Array.isArray(value) ? value : []).map(asRecord).filter((entry) => entry !== null);
 }
 
 function formatChange(oldText: unknown, newText: unknown): string {
@@ -111,7 +111,7 @@ function mergeFields(harnessId: string, sources: readonly unknown[]): Field[] {
   const fields = new Map<string, Field>();
   for (const source of sources) {
     if (source === null || source === undefined) continue;
-    const record = readRecord(source);
+    const record = asRecord(source);
     const entries: Field[] = record ? Object.entries(record) : [["", source]];
     for (const field of entries) {
       if (field[1] === undefined || isHarnessFiller(harnessId, field)) continue;
@@ -218,13 +218,11 @@ function readDetailArguments(detail: PromptRequest["detail"]): unknown {
 export function describePrompt(request: PromptRequest, threadCwd?: string | null): PromptSummary {
   const { detail, mcp } = request;
   const operation = readPromptOperation(request);
-  const toolCall = readRecord(readRecord(request.metadata?.rawRequest)?.toolCall);
+  const toolCall = asRecord(asRecord(request.metadata?.rawRequest)?.toolCall);
   const paths = readRecords(toolCall?.locations).map((location) => location.path);
   const content = readRecords(toolCall?.content);
   const diffs = content.filter((item) => item.type === "diff");
-  const note = content
-    .flatMap((item) => readString(readRecord(item.content)?.text) ?? [])
-    .join("\n");
+  const note = content.flatMap((item) => readString(asRecord(item.content)?.text) ?? []).join("\n");
   const text = detail?.type === "plain_text" ? detail.text : null;
   const fields = mergeFields(request.provider, [
     readDetailArguments(detail),
@@ -289,11 +287,11 @@ export function readQuestions(request: PromptRequest): PromptQuestion[] {
   const raw = request.input?.questions;
   if (request.kind !== "question" || !Array.isArray(raw)) return [];
   return raw.flatMap((entry) => {
-    const item = readRecord(entry);
+    const item = asRecord(entry);
     const question = readString(item?.question);
     if (!item || !question) return [];
     const options = (Array.isArray(item.options) ? item.options : []).flatMap((option) => {
-      const record = readRecord(option);
+      const record = asRecord(option);
       const label = readString(record?.label);
       return label ? [{ label, description: readString(record?.description) }] : [];
     });
@@ -362,7 +360,7 @@ function formatRuleDestination(destination: string): string | null {
 }
 
 function describeRule(rule: unknown): string {
-  const record = readRecord(rule);
+  const record = asRecord(rule);
   const tool = readString(record?.toolName) ?? "";
   const content = readString(record?.ruleContent);
   return content ? `${tool}(${content})` : tool;
