@@ -109,11 +109,16 @@ describe("HarnessSetup", () => {
   });
 
   it("links to installs and checks again when nothing is installed", () => {
+    const providers = ["claude", "codex", "copilot"];
     const { root, refresh } = mount(
-      [harness("claude", { enabled: true })],
-      details("not_installed", "claude"),
+      providers.map((id) => harness(id, { enabled: true })),
+      details("not_installed", ...providers),
     );
-    expect(root.querySelector("a")!.href).toBe("https://claude.example/");
+    const links = [...root.querySelectorAll("a")];
+    expect(links.map((link) => link.href)).toEqual(providers.map((id) => `https://${id}.example/`));
+    for (const [index, link] of links.entries()) {
+      expect(link.querySelector('[translate="no"]')?.textContent).toContain(providers[index]);
+    }
     expect(switches(root)).toEqual([]);
     button(root, "Check again")!.click();
     expect(refresh).toHaveBeenCalledOnce();

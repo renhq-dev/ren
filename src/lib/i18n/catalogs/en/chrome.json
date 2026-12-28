@@ -19,6 +19,46 @@
     "message": "Checking…",
     "description": "Row status shown while checking a newly enabled harness"
   },
+  "chrome.firstRun.cliClaude": {
+    "message": "Anthropic CLI · {command}",
+    "description": "Subtitle for the Anthropic install link",
+    "placeholders": {
+      "command": {
+        "type": "string",
+        "description": "Literal CLI executable name"
+      }
+    }
+  },
+  "chrome.firstRun.cliCodex": {
+    "message": "OpenAI CLI · {command}",
+    "description": "Subtitle for the OpenAI install link",
+    "placeholders": {
+      "command": {
+        "type": "string",
+        "description": "Literal CLI executable name"
+      }
+    }
+  },
+  "chrome.firstRun.cliCopilot": {
+    "message": "GitHub CLI · {command}",
+    "description": "Subtitle for the GitHub install link",
+    "placeholders": {
+      "command": {
+        "type": "string",
+        "description": "Literal CLI executable name"
+      }
+    }
+  },
+  "chrome.firstRun.cliOpencode": {
+    "message": "OpenCode CLI · {command}",
+    "description": "Subtitle for the OpenCode install link",
+    "placeholders": {
+      "command": {
+        "type": "string",
+        "description": "Literal CLI executable name"
+      }
+    }
+  },
   "chrome.firstRun.harnessEnabledAria": {
     "message": "{harness} enabled",
     "description": "Accessible label for the toggle switch enabling or disabling a harness",
@@ -49,10 +89,6 @@
       }
     }
   },
-  "chrome.firstRun.installEmptyFallback": {
-    "message": "Open harnesses to see every CLI that ren works with.",
-    "description": "Fallback text when no harness install links are available"
-  },
   "chrome.firstRun.installHarness": {
     "message": "Install {harness}",
     "description": "External link label to install a specific coding CLI harness",
@@ -62,6 +98,10 @@
         "description": "Harness display name"
       }
     }
+  },
+  "chrome.firstRun.installNote": {
+    "message": "Open harnesses to see all CLIs.",
+    "description": "Footer pointing to the Open harnesses button for the full list of supported CLIs"
   },
   "chrome.firstRun.installTitle": {
     "message": "Install a harness to start",

@@ -35,7 +35,7 @@ export interface NewThreadLocationBarProps {
   host: LocationHost;
   hostPicker?: DraftHostPicker | null | undefined;
   hostOnly?: boolean | undefined;
-  quietProjectCue?: boolean | undefined;
+  projectSetupButton?: HTMLButtonElement | undefined;
   connected: boolean;
   isMobile: boolean;
   bottomInset?: number;
@@ -52,6 +52,7 @@ export const preloadLocationPicker = () => LocationPicker.preload();
 
 export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const hostOnly = createMemo(() => Boolean(props.hostOnly));
+  const projectSetupButton = createMemo(() => props.projectSetupButton);
   const hostPicker = createMemo(() => props.hostPicker ?? null);
   const draftCatalog = createMemo(() => props.catalog);
   const draftLocation = createMemo(() => props.location);
@@ -76,10 +77,13 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       connected: connected(),
       hostPicker: hostPicker(),
       hostOnly: hostOnly(),
-      quietProjectCue: props.quietProjectCue,
+      projectSetup: Boolean(projectSetupButton()),
       unavailable: props.unavailable,
     }),
   );
+
+  const showTrigger = createMemo(() => triggerView().showTrigger);
+  const triggerButton = () => (showTrigger() ? triggerEl : projectSetupButton());
 
   const [request, setRequest] = createKeyedSignal(
     hostOnly,
@@ -106,8 +110,8 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const PendingPicker = () => {
     bindOverlay({
       modal: false,
-      contains: (target) => triggerEl?.contains(target) ?? false,
-      opener: () => triggerEl,
+      contains: (target) => triggerButton()?.contains(target) ?? false,
+      opener: triggerButton,
       onClose: () => setRequest(null),
     });
     return null;
@@ -124,7 +128,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         onDonePicker={onDonePicker()}
       />
 
-      <Show when={!hostOnly()}>
+      <Show when={showTrigger()}>
         <LocationTriggerButton
           view={triggerView()}
           open={expanded()}
@@ -161,7 +165,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
                 const byKeyboard = isKeyboardActivation(e);
                 onClearFolder()?.();
                 if (hadFocus && (byKeyboard || !isCoarsePointer())) {
-                  triggerEl?.focus({ preventScroll: true });
+                  triggerButton()?.focus({ preventScroll: true });
                 }
               }}
             >
@@ -180,7 +184,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
             data-host-id={props.catalog.hostId ?? ""}
             class={styles.formDialog}
             aria-label={t("composer.location.chooseLocation")}
-            returnFocus={() => triggerEl}
+            returnFocus={triggerButton}
             onClose={close}
           >
             {() => (
@@ -209,7 +213,7 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
         >
           <LocationPicker
             {...props}
-            trigger={() => triggerEl}
+            trigger={triggerButton}
             triggerView={triggerView()}
             presentation={presentation()}
             setPresentation={setPresentation}

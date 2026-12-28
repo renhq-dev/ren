@@ -1,4 +1,12 @@
-import { createMemo, ErrorBoundary, lazy, Show, Suspense, type Accessor } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  ErrorBoundary,
+  lazy,
+  Show,
+  Suspense,
+  type Accessor,
+} from "solid-js";
 import { decodeHostValue, hostValue, poolHostOptions } from "../lib/daemon/hostOptions";
 import { t } from "../lib/i18n/runtime";
 import { isLoopbackHost } from "../lib/platform/devServer";
@@ -67,6 +75,7 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
   const noProject = createMemo(
     () => app.daemon.initialLoaded() && app.newThread.needsProject() && !app.newThread.location(),
   );
+  const [projectSetupButton, setProjectSetupButton] = createSignal<HTMLButtonElement>();
   const hostSetupDismissal = createHostSetupDismissal();
   const showHostSetup = createMemo(
     () =>
@@ -91,6 +100,7 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
           <HostSetupCard
             client={app.daemon.getClientForHost(null)}
             needsProject={noProject()}
+            addProjectRef={setProjectSetupButton}
             hostLabel={app.daemon.hostPool.primaryHost()?.label.trim() || null}
             harnessLabel={draftHarnessLabel()}
             onAddProject={(byKeyboard) =>
@@ -166,7 +176,7 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
           host={projectsHostFor(app.newThread.newThreadHostId())}
           hostPicker={newThreadHostPicker()}
           hostOnly={app.harnessBlocked()}
-          quietProjectCue={showHostSetup()}
+          projectSetupButton={projectSetupButton()}
           connected={app.newThread.draftHostOnline()}
           isMobile={app.layout.isMobile()}
           bottomInset={props.composerHeight()}

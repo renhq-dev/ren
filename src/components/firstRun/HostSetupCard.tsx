@@ -61,6 +61,7 @@ interface HostSetupCardViewProps {
   hostLabel: string | null;
   harnessLabel: string | null;
   as?: "h2" | "h3";
+  addProjectRef?: ((button: HTMLButtonElement | undefined) => void) | undefined;
   onAddProject: (byKeyboard?: boolean) => void;
   onOpen: (item: HostSetupItem, opener: HTMLElement) => void;
   onDismiss: () => void;
@@ -133,6 +134,11 @@ export function HostSetupCardView(props: HostSetupCardViewProps) {
                       </span>
                     </span>
                     <Button
+                      ref={(button) => {
+                        const register = props.addProjectRef;
+                        register?.(button);
+                        onCleanup(() => register?.(undefined));
+                      }}
                       variant="primary"
                       size="sm"
                       onClick={(e) => props.onAddProject(isKeyboardActivation(e))}
@@ -220,6 +226,7 @@ export default function HostSetupCard(
       steps={steps()}
       hostLabel={props.hostLabel}
       harnessLabel={props.harnessLabel}
+      addProjectRef={props.addProjectRef}
       onAddProject={props.onAddProject}
       onOpen={props.onOpen}
       onDismiss={props.onDismiss}

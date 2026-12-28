@@ -4,11 +4,15 @@ export interface PlainMessageArgs {
   "chrome.errors.notConnected": never;
   "chrome.firstRun.checkAgain": never;
   "chrome.firstRun.checking": never;
+  "chrome.firstRun.cliClaude": { readonly command: string };
+  "chrome.firstRun.cliCodex": { readonly command: string };
+  "chrome.firstRun.cliCopilot": { readonly command: string };
+  "chrome.firstRun.cliOpencode": { readonly command: string };
   "chrome.firstRun.harnessEnabledAria": { readonly harness: string };
   "chrome.firstRun.harnessNotReadyTitle": { readonly harness: string };
   "chrome.firstRun.installDetail": { readonly host: string };
-  "chrome.firstRun.installEmptyFallback": never;
   "chrome.firstRun.installHarness": { readonly harness: string };
+  "chrome.firstRun.installNote": never;
   "chrome.firstRun.installTitle": never;
   "chrome.firstRun.loadHarnessesError": never;
   "chrome.firstRun.lookForHarnessesError": never;

@@ -6,13 +6,16 @@ export const catalog: CompiledCatalog = {
   "chrome.errors.notConnected": "Non connecté.",
   "chrome.firstRun.checkAgain": "Vérifier à nouveau",
   "chrome.firstRun.checking": "Vérification…",
+  "chrome.firstRun.cliClaude": "CLI Anthropic · {command}",
+  "chrome.firstRun.cliCodex": "CLI OpenAI · {command}",
+  "chrome.firstRun.cliCopilot": "CLI GitHub · {command}",
+  "chrome.firstRun.cliOpencode": "CLI OpenCode · {command}",
   "chrome.firstRun.harnessEnabledAria": "{harness} activé",
   "chrome.firstRun.harnessNotReadyTitle": "{harness} n’est pas prêt",
   "chrome.firstRun.installDetail":
     "Installez une CLI de développement sur {host}, connectez-vous, puis vérifiez à nouveau.",
-  "chrome.firstRun.installEmptyFallback":
-    "Ouvrez Harnesses pour voir toutes les CLI prises en charge par ren.",
   "chrome.firstRun.installHarness": "Installer {harness}",
+  "chrome.firstRun.installNote": "Ouvrez Harnesses pour voir toutes les CLI.",
   "chrome.firstRun.installTitle": "Installez un harness pour commencer",
   "chrome.firstRun.loadHarnessesError": "Impossible de charger les harness",
   "chrome.firstRun.lookForHarnessesError": "Impossible de rechercher les harness",

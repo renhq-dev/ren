@@ -16,6 +16,14 @@
   margin-top: var(--space-4);
 }
 
+.install {
+  --aside-align: center;
+}
+
+.installNote {
+  padding: var(--space-2) var(--space-3);
+}
+
 .link {
   text-decoration: none;
 }
@@ -52,6 +60,10 @@
 }
 
 @media (max-width: 767px) {
+  .link {
+    padding-block: var(--space-2);
+  }
+
   .blockedList > [data-blocked] {
     padding-top: 0;
   }

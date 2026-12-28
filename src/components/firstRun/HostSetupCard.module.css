@@ -11,7 +11,7 @@
 .done .check {
   flex-shrink: 0;
   width: 18px;
-  color: var(--accent);
+  color: var(--success);
 }
 
 .next {

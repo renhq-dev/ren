@@ -24,6 +24,21 @@ import { ErrorBanner, LoadingPane, MessagePane } from "../ui/States";
 import { Switch as Toggle } from "../ui/Switch";
 import styles from "./HarnessSetup.module.css";
 
+function installSubtitle(command: string) {
+  switch (command) {
+    case "claude":
+      return t("chrome.firstRun.cliClaude", { command });
+    case "codex":
+      return t("chrome.firstRun.cliCodex", { command });
+    case "copilot":
+      return t("chrome.firstRun.cliCopilot", { command });
+    case "opencode":
+      return t("chrome.firstRun.cliOpencode", { command });
+    default:
+      return null;
+  }
+}
+
 interface HarnessSetupProps {
   hostLabel: string | null;
   onOpenHarnesses: (opener: HTMLElement) => void;
@@ -238,6 +253,7 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
             <EditorialSplitCard
               as={props.as}
               icon={<SquareCode size={18} strokeWidth={1.85} aria-hidden="true" />}
+              class={styles.install}
               title={t("chrome.firstRun.installTitle")}
               detail={t("chrome.firstRun.installDetail", { host: place() })}
               actions={
@@ -247,44 +263,49 @@ export function HarnessSetupView(props: HarnessSetupProps & { store: HarnessesSt
                 </>
               }
               aside={
-                <Show
-                  when={entries().length > 0}
-                  fallback={<p>{t("chrome.firstRun.installEmptyFallback")}</p>}
-                >
-                  <EditorialList ref={glideSettingsRows}>
-                    <Keyed each={entries()} by={(entry) => entry.harness.provider}>
-                      {(entry) => (
-                        <a
-                          class={`${list.row} ${styles.link}`}
-                          href={entry().url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          <AcpIcon
-                            harnessId={entry().harness.provider}
-                            label={entry().harness.label}
-                            svg={entry().harness.iconSvg}
-                            size={18}
-                            class={list.icon}
-                          />
-                          <span class={list.body}>
-                            <span class={list.title}>
-                              {t("chrome.firstRun.installHarness", {
-                                harness: entry().harness.label,
-                              })}
-                            </span>
+                <EditorialList ref={glideSettingsRows}>
+                  <Keyed each={entries()} by={(entry) => entry.harness.provider}>
+                    {(entry) => (
+                      <a
+                        class={`${list.row} ${styles.link}`}
+                        href={entry().url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <AcpIcon
+                          harnessId={entry().harness.provider}
+                          label={entry().harness.label}
+                          svg={entry().harness.iconSvg}
+                          size={18}
+                          class={list.icon}
+                        />
+                        <span class={list.body}>
+                          <span class={list.title}>
+                            {t("chrome.firstRun.installHarness", {
+                              harness: entry().harness.label,
+                            })}
                           </span>
-                          <ExternalLink
-                            size={14}
-                            strokeWidth={1.85}
-                            class={list.chevron ?? ""}
-                            aria-hidden="true"
-                          />
-                        </a>
-                      )}
-                    </Keyed>
-                  </EditorialList>
-                </Show>
+                          <Show when={installSubtitle(entry().harness.provider)}>
+                            {(label) => (
+                              <span class={list.subtitle} translate="no">
+                                {label()}
+                              </span>
+                            )}
+                          </Show>
+                        </span>
+                        <ExternalLink
+                          size={14}
+                          strokeWidth={1.85}
+                          class={list.chevron ?? ""}
+                          aria-hidden="true"
+                        />
+                      </a>
+                    )}
+                  </Keyed>
+                  <p class={`${list.subtitle} ${styles.installNote}`}>
+                    {t("chrome.firstRun.installNote")}
+                  </p>
+                </EditorialList>
               }
             >
               <EditorialPoints

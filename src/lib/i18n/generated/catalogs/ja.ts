@@ -6,13 +6,16 @@ export const catalog: CompiledCatalog = {
   "chrome.errors.notConnected": "未接続です。",
   "chrome.firstRun.checkAgain": "再確認",
   "chrome.firstRun.checking": "確認中…",
+  "chrome.firstRun.cliClaude": "Anthropic CLI · {command}",
+  "chrome.firstRun.cliCodex": "OpenAI CLI · {command}",
+  "chrome.firstRun.cliCopilot": "GitHub CLI · {command}",
+  "chrome.firstRun.cliOpencode": "OpenCode CLI · {command}",
   "chrome.firstRun.harnessEnabledAria": "{harness} を有効化",
   "chrome.firstRun.harnessNotReadyTitle": "{harness} は準備できていません",
   "chrome.firstRun.installDetail":
     "{host} にコーディング CLI をインストールしてサインインし、もう一度確認してください。",
-  "chrome.firstRun.installEmptyFallback":
-    "ハーネスを開くと、ren が対応するすべての CLI を確認できます。",
   "chrome.firstRun.installHarness": "{harness} をインストール",
+  "chrome.firstRun.installNote": "ハーネスを開くと、すべての CLI を確認できます。",
   "chrome.firstRun.installTitle": "開始するにはハーネスをインストールしてください",
   "chrome.firstRun.loadHarnessesError": "ハーネスを読み込めませんでした",
   "chrome.firstRun.lookForHarnessesError": "ハーネスを検索できませんでした",

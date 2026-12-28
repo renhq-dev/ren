@@ -14,6 +14,7 @@ afterEach(() => {
 
 const mount = (initial: readonly HostSetupStep[]) => {
   const [steps, setSteps] = createSignal(initial);
+  const addProjectRef = vi.fn();
   const onAddProject = vi.fn();
   const onOpen = vi.fn();
   const onDismiss = vi.fn();
@@ -25,6 +26,7 @@ const mount = (initial: readonly HostSetupStep[]) => {
         steps={steps()}
         hostLabel="studio"
         harnessLabel="Codex"
+        addProjectRef={addProjectRef}
         onAddProject={onAddProject}
         onOpen={onOpen}
         onDismiss={onDismiss}
@@ -34,22 +36,24 @@ const mount = (initial: readonly HostSetupStep[]) => {
   );
   const labels = () =>
     [...root.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? b.textContent);
-  return { root, setSteps, labels, onAddProject, onOpen, onDismiss };
+  return { root, setSteps, labels, addProjectRef, onAddProject, onOpen, onDismiss };
 };
 
 const harness: HostSetupStep = { id: "harness", done: true };
 
 describe("HostSetupCard", () => {
   it("leads from the first project to the optional steps, then leaves", () => {
-    const { root, setSteps, labels, onAddProject, onOpen, onDismiss } = mount([
+    const { root, setSteps, labels, addProjectRef, onAddProject, onOpen, onDismiss } = mount([
       harness,
       { id: "project", done: false },
     ]);
     expect(labels()).toEqual(["Add project"]);
+    expect(addProjectRef).toHaveBeenLastCalledWith(root.querySelector("button"));
     root.querySelector("button")!.click();
     expect(onAddProject).toHaveBeenCalledOnce();
 
     setSteps([harness, { id: "project", done: true }, { id: "remote-access", done: false }]);
+    expect(addProjectRef).toHaveBeenLastCalledWith(undefined);
     expect(root.textContent).toContain("2 of 3");
     const buttons = root.querySelectorAll("button");
     const dismiss = must(buttons[0], "dismiss button");

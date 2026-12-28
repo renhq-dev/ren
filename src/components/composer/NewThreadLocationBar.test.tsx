@@ -176,7 +176,8 @@ function mount(
     host?: Partial<LocationHost>;
     hostPicker?: Parameters<typeof NewThreadLocationBar>[0]["hostPicker"];
     hostOnly?: boolean;
-    quietProjectCue?: boolean;
+    projectSetupButton?: HTMLButtonElement | undefined;
+    openRequest?: { seq: number; byKeyboard: boolean } | null;
     draftWorktreeOptions?: NewWorktreeOptions | null;
     onSelectLocation?: (location: NewThreadLocation, options?: NewWorktreeOptions | null) => void;
   } = {},
@@ -205,7 +206,8 @@ function mount(
         host={fake}
         hostPicker={opts.hostPicker}
         hostOnly={opts.hostOnly}
-        quietProjectCue={opts.quietProjectCue}
+        projectSetupButton={opts.projectSetupButton}
+        openRequest={opts.openRequest ?? null}
         connected={opts.connected ?? true}
         isMobile={opts.isMobile ?? true}
         onSelectLocation={(next, nextOptions) => {
@@ -1144,14 +1146,50 @@ describe("NewThreadLocationBar", () => {
     await vi.waitFor(() => expect(onSelectLocation).toHaveBeenCalled());
   });
 
-  it("quiets the top Add project pill while first-run setup owns the primary CTA", async () => {
-    const empty = buildNewThreadCatalog([], [], []);
-    mount(null, { list: empty, isMobile: false, quietProjectCue: true });
-    const pill = document.querySelector<HTMLButtonElement>('[data-pill="target"]')!;
-    expect(pill.getAttribute("aria-label")).toBe("Add project");
-    expect(pill.dataset.projectCue).toBe("quiet");
-    openTarget();
+  it("opens from setup without a duplicate trigger and restores the picker after setup", async () => {
+    const [button, setButton] = createSignal<HTMLButtonElement>();
+    const [request, setRequest] = createSignal<{ seq: number; byKeyboard: boolean } | null>(null);
+    const [catalog, setCatalog] = createSignal(buildNewThreadCatalog([], [], []));
+    mount(null, {
+      isMobile: false,
+      get list() {
+        return catalog();
+      },
+      get projectSetupButton() {
+        return button();
+      },
+      get openRequest() {
+        return request();
+      },
+    });
+    const trigger = () => document.querySelector('[data-pill="target"]');
+    expect(trigger()).toBeTruthy();
+    const setup = document.createElement("button");
+    document.body.append(setup);
+    setButton(setup);
+    expect(trigger()).toBeNull();
+    setRequest({ seq: 1, byKeyboard: true });
     await vi.waitFor(() => expect(document.querySelector('[data-field="path"]')).toBeTruthy());
+    press("Escape");
+    await frame();
+    expect(document.querySelector('[data-field="path"]')).toBeNull();
+    setButton(undefined);
+    expect(trigger()).toBeTruthy();
+    setButton(setup);
+    setCatalog(grouped);
+    openTarget();
+    await vi.waitFor(() => expect(search()).toBeTruthy());
+  });
+
+  it("keeps the cross-host picker available while setup owns Add project", () => {
+    mount(null, {
+      isMobile: false,
+      list: buildNewThreadCatalog([], [], []),
+      projectSetupButton: document.createElement("button"),
+      hostPicker: hosts(vi.fn()),
+    });
+    openTarget();
+    expect(picker()!.querySelector('[aria-label="Add project on GPU Box"]')).toBeTruthy();
   });
 
   it("never injects desktop SectionHeaders or browsed highlights while the mobile sheet is exiting", async () => {

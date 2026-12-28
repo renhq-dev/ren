@@ -108,14 +108,14 @@ interface LocationTriggerInput {
   connected: boolean;
   hostPicker?: DraftHostPicker | null | undefined;
   hostOnly?: boolean | undefined;
-  quietProjectCue?: boolean | undefined;
+  projectSetup?: boolean | undefined;
   unavailable?: boolean | undefined;
 }
 
 export function describeLocationTrigger(input: LocationTriggerInput) {
   const projectCue = needsProjectCue(input.catalog);
   const addsProject = projectCue && !input.location && input.connected && !input.hostPicker;
-  const primaryProjectCue = addsProject && !input.quietProjectCue;
+  const showTrigger = !input.hostOnly && !(addsProject && input.projectSetup);
   const projectPill = describeProjectPill(input.location, input.catalog);
   const projectId = projectPill.projectId;
   const baseBranch = projectId ? input.defaultBaseBranch(projectId) : null;
@@ -128,11 +128,12 @@ export function describeLocationTrigger(input: LocationTriggerInput) {
   const showsLocation = projectPill.isGit && !input.hostOnly;
   const triggerKind = showsLocation ? worktreePill.kind : projectPill.kind;
   const unavailable = Boolean(input.unavailable);
-  const hint = projectCue
-    ? t("composer.location.addProject")
-    : unavailable
-      ? t("composer.location.noLongerAvailable")
-      : "";
+  const hint =
+    projectCue && !input.projectSetup
+      ? t("composer.location.addProject")
+      : unavailable
+        ? t("composer.location.noLongerAvailable")
+        : "";
   const triggerHost = input.hostPicker?.isRemote ? input.hostPicker.label : "";
   const triggerPathTooltip = showsLocation ? worktreePill.tooltip : projectPill.tooltip;
   const fullTriggerLabel = showsLocation
@@ -157,7 +158,7 @@ export function describeLocationTrigger(input: LocationTriggerInput) {
   return {
     projectCue,
     addsProject,
-    primaryProjectCue,
+    showTrigger,
     projectPill,
     projectId,
     worktreePill,

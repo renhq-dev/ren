@@ -411,6 +411,10 @@
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       }
 
+      .aside {
+        align-self: var(--aside-align, stretch);
+      }
+
       .lead {
         padding: var(--space-4);
       }

@@ -23,16 +23,12 @@ export function LocationTriggerButton(props: LocationTriggerButtonProps) {
     <Button
       ref={(el) => props.buttonRef(el)}
       size={props.view.addsProject ? "md" : "sm"}
-      variant={
-        props.view.addsProject ? (props.view.primaryProjectCue ? "primary" : "secondary") : "ghost"
-      }
+      variant={props.view.addsProject ? "primary" : "ghost"}
       class={`${styles.selector} ${styles.target} ${props.view.addsProject ? "" : styles.bareTarget} ${
         props.open ? styles.selectorOpen : ""
       }`}
       data-pill="target"
-      data-project-cue={
-        props.view.addsProject ? (props.view.primaryProjectCue ? "primary" : "quiet") : undefined
-      }
+      data-project-cue={props.view.addsProject ? "primary" : undefined}
       aria-haspopup="dialog"
       aria-expanded={props.open}
       data-tooltip={
