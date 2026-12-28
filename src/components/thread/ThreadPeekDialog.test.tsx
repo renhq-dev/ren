@@ -1058,6 +1058,7 @@ describe("ThreadPeekDialog", () => {
     expect(restoreBtn.disabled).toBe(false);
 
     setConnState("reconnecting");
+    lookup.reset();
     await Promise.resolve();
     expect(document.querySelector("[data-peek-body]")?.textContent).toContain("Restore thread");
     expect(restoreBtn.disabled).toBe(true);

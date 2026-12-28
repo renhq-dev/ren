@@ -163,12 +163,18 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
     offline: () => props.scope.offlineNotice(),
     lookup: () => props.lookup,
   });
-  const target = createMemo(() => {
+  const target = createMemo<RenAgent | null>((prev) => {
     const pending = restoring();
     if (pending) return pending;
+    const liveListed = listed();
+    if (liveListed) return liveListed;
     const id = missingId();
-    return listed() ?? (id ? (props.lookup.get(id) ?? null) : null);
-  });
+    if (!id) return null;
+    const looked = props.lookup.get(id);
+    if (looked !== undefined) return looked;
+    if (prev?.id === id && prev.archivedAt) return prev;
+    return null;
+  }, null);
   const live = createMemo(() => {
     const thread = target();
     return thread && !thread.archivedAt ? thread : null;

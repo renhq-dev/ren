@@ -734,6 +734,90 @@ function unwrapTypeParen(node: AstNode): AstNode {
 
 const HOST_BRANDS = new Set(["HostId", "HostKey", "RawId", "RegistrationId"]);
 
+function collectBrandRefs(
+  node: AstNode,
+  brands: ReadonlySet<string>,
+  found: Array<{ name: string; start: number }>,
+): void {
+  const type = unwrapTypeParen(node);
+  if (type.type === "TSTypeReference") {
+    if (isNode(type.typeName)) {
+      const name =
+        type.typeName.type === "TSQualifiedName" && isNode(type.typeName.right)
+          ? type.typeName.right.name
+          : type.typeName.name;
+      if (typeof name === "string" && brands.has(name)) {
+        found.push({ name, start: type.start });
+      }
+    }
+    const typeArgs = isNode(type.typeArguments)
+      ? type.typeArguments
+      : isNode(type.typeParameters)
+        ? type.typeParameters
+        : null;
+    if (typeArgs && Array.isArray(typeArgs.params)) {
+      for (const param of typeArgs.params) {
+        if (isNode(param)) collectBrandRefs(param, brands, found);
+      }
+    }
+    return;
+  }
+  if (type.type === "TSUnionType" || type.type === "TSIntersectionType") {
+    if (Array.isArray(type.types)) {
+      for (const member of type.types) {
+        if (isNode(member)) collectBrandRefs(member, brands, found);
+      }
+    }
+    return;
+  }
+  if (type.type === "TSArrayType" && isNode(type.elementType)) {
+    collectBrandRefs(type.elementType, brands, found);
+    return;
+  }
+  if (type.type === "TSTupleType" && Array.isArray(type.elementTypes)) {
+    for (const member of type.elementTypes) {
+      if (!isNode(member)) continue;
+      if (member.type === "TSNamedTupleMember" && isNode(member.elementType)) {
+        collectBrandRefs(member.elementType, brands, found);
+      } else {
+        collectBrandRefs(member, brands, found);
+      }
+    }
+    return;
+  }
+  if (type.type === "TSTypeOperator" && isNode(type.typeAnnotation)) {
+    collectBrandRefs(type.typeAnnotation, brands, found);
+    return;
+  }
+  if (type.type === "TSTypeLiteral" && Array.isArray(type.members)) {
+    for (const member of type.members) {
+      if (!isNode(member)) continue;
+      if (
+        (member.type === "TSPropertySignature" || member.type === "TSIndexSignature") &&
+        isNode(member.typeAnnotation) &&
+        isNode(member.typeAnnotation.typeAnnotation)
+      ) {
+        collectBrandRefs(member.typeAnnotation.typeAnnotation, brands, found);
+      } else if (
+        (member.type === "TSMethodSignature" || member.type === "TSCallSignatureDeclaration") &&
+        isNode(member.returnType)
+      ) {
+        const ret = isNode(member.returnType.typeAnnotation)
+          ? member.returnType.typeAnnotation
+          : member.returnType;
+        collectBrandRefs(ret, brands, found);
+      }
+    }
+    return;
+  }
+  if (type.type === "TSFunctionType" && isNode(type.returnType)) {
+    const ret = isNode(type.returnType.typeAnnotation)
+      ? type.returnType.typeAnnotation
+      : type.returnType;
+    collectBrandRefs(ret, brands, found);
+  }
+}
+
 function findRawHostMarkers(files: ReadonlyMap<string, string>) {
   const offenders: string[] = [];
   let checkedCasts = 0;
@@ -746,6 +830,30 @@ function findRawHostMarkers(files: ReadonlyMap<string, string>) {
       for (const entry of imp.entries) {
         const name = entry.importName.name;
         if (name && HOST_BRANDS.has(name)) brands.add(entry.localName.value);
+      }
+    }
+    const aliases: Array<{ name: string; annotation: AstNode }> = [];
+    walk(program, (node) => {
+      if (
+        node.type === "TSTypeAliasDeclaration" &&
+        isNode(node.id) &&
+        typeof node.id.name === "string" &&
+        isNode(node.typeAnnotation)
+      ) {
+        aliases.push({ name: node.id.name, annotation: node.typeAnnotation });
+      }
+    });
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const alias of aliases) {
+        if (brands.has(alias.name)) continue;
+        const refs: Array<{ name: string; start: number }> = [];
+        collectBrandRefs(alias.annotation, brands, refs);
+        if (refs.length > 0) {
+          brands.add(alias.name);
+          changed = true;
+        }
       }
     }
     walk(program, (node) => {
@@ -763,20 +871,13 @@ function findRawHostMarkers(files: ReadonlyMap<string, string>) {
       ) {
         return;
       }
-      const target = unwrapTypeParen(node.typeAnnotation);
-      const types = Array.isArray(target.types) ? target.types.filter(isNode) : [target];
-      for (const member of types) {
-        const type = unwrapTypeParen(member);
-        if (type.type !== "TSTypeReference" || !isNode(type.typeName)) continue;
-        const name =
-          type.typeName.type === "TSQualifiedName" && isNode(type.typeName.right)
-            ? type.typeName.right.name
-            : type.typeName.name;
-        if (typeof name !== "string" || !brands.has(name)) continue;
+      const found: Array<{ name: string; start: number }> = [];
+      collectBrandRefs(node.typeAnnotation, brands, found);
+      for (const hit of found) {
         checkedCasts++;
         if (file !== "src/lib/daemon/hostRef.ts") {
           offenders.push(
-            `${file}:${lineAt(code, type.start)} raw assertion to ${name} is reserved for src/lib/daemon/hostRef.ts, use asHostId, asHostKey, toHostKey, parseHostKey, asRawId or asRegistrationId instead`,
+            `${file}:${lineAt(code, hit.start)} raw assertion to ${hit.name} is reserved for src/lib/daemon/hostRef.ts, use asHostId, asHostKey, toHostKey, parseHostKey, asRawId or asRegistrationId instead`,
           );
         }
       }
@@ -3333,19 +3434,43 @@ describe("repoContracts", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("rejects raw host assertions including aliases and angle brackets", () => {
+  it("rejects raw host assertions including aliases, containers and angle brackets", () => {
     const code = `import type { HostId as Peer } from "./lib/daemon/hostRef";
+      type LocalPeer = HostId;
       const a = id as HostId;
       const b = id as (HostKey);
       const c = <RawId>id;
       const d = id as hosts.RegistrationId;
       const e = id as Peer | null;
+      const f = ids as HostId[];
+      const g = ids as readonly HostId[];
+      const h = map as Record<string, HostId>;
+      const i = row as { hostId: HostId };
+      const j = id as (HostId | null) | undefined;
+      const k = id as LocalPeer;
+      const l = map as { [key: string]: HostId };
+      const m = obj as { get(): HostId };
+      const fn = f as (id: HostId) => void;
       const ok = "as HostId";
       const input = id as HostIdInput;`;
     const { offenders } = findRawHostMarkers(new Map([["src/sample.ts", code]]));
     expect(offenders).toEqual(
-      ["HostId", "HostKey", "RawId", "RegistrationId", "Peer"].map((name, index) =>
-        expect.stringContaining(`src/sample.ts:${index + 2} raw assertion to ${name} `),
+      [
+        ["HostId", 3],
+        ["HostKey", 4],
+        ["RawId", 5],
+        ["RegistrationId", 6],
+        ["Peer", 7],
+        ["HostId", 8],
+        ["HostId", 9],
+        ["HostId", 10],
+        ["HostId", 11],
+        ["HostId", 12],
+        ["LocalPeer", 13],
+        ["HostId", 14],
+        ["HostId", 15],
+      ].map(([name, line]) =>
+        expect.stringContaining(`src/sample.ts:${line} raw assertion to ${name} `),
       ),
     );
   });

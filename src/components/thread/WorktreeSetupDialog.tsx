@@ -1,4 +1,5 @@
 import { createMemo, Show } from "solid-js";
+import type { HostIdInput } from "../../lib/daemon/hostRef";
 import { t } from "../../lib/i18n/runtime";
 import {
   blockRepeatedEnter,
@@ -28,7 +29,8 @@ interface WorktreeSetupDialogProps {
   open: boolean;
   setup: WorktreeSetupStore;
   worktreeName?: string | null;
-  hostId?: string | undefined;
+  hostId?: HostIdInput | null | undefined;
+  remote?: boolean | undefined;
   isMobile: boolean;
   byKeyboard?: boolean;
   getReturnFocusEl?: () => HTMLElement | null;
@@ -97,7 +99,7 @@ export function WorktreeSetupDialog(props: WorktreeSetupDialogProps) {
       sheet={props.isMobile}
       byKeyboard={props.byKeyboard}
       aria-label={t("thread.worktreeSetup.regionLabel")}
-      data-host-id={props.hostId ?? ""}
+      data-host-id={props.hostId ?? (props.remote ? undefined : "")}
       data-worktree-setup-dialog=""
       returnFocus={props.getReturnFocusEl}
       onClose={() => onClose()()}

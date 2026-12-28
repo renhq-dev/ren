@@ -88,9 +88,12 @@ export function createThreadLinkRouting(options: ThreadLinkRoutingOptions) {
   };
 
   const resolve: ThreadLinkHandler["resolve"] = (ref, source) => {
-    if (source === RESOLVED_THREAD) return ref;
+    const primaryHostId = daemon.hostPool.primaryHost()?.serverId ?? null;
+    if (source === RESOLVED_THREAD) {
+      return threadRefKey(ref, { primaryHostId });
+    }
     const origin = {
-      primaryHostId: daemon.hostPool.primaryHost()?.serverId ?? null,
+      primaryHostId,
       sourceHostId: source,
     };
     return resolveThreadRef(ref, daemon.threads(), origin) ?? threadRefKey(ref, origin);

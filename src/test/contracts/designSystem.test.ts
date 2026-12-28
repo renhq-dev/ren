@@ -2023,28 +2023,33 @@ function hasEmptyStringFallback(node: AstNode): boolean {
     isNode(expr.body)
   ) {
     if (expr.body.type !== "BlockStatement") return hasEmptyStringFallback(expr.body);
-    const statements = Array.isArray(expr.body.body) ? expr.body.body : [];
-    const lastReturn = statements
-      .toReversed()
-      .find((stmt): stmt is AstNode => isNode(stmt) && stmt.type === "ReturnStatement");
-    if (!lastReturn || !isNode(lastReturn.argument)) return false;
-    let hasNullishReturn = false;
-    walk(expr.body, (child) => {
-      if (child.type !== "ReturnStatement" || child === lastReturn) return;
-      if (!isNode(child.argument)) {
-        hasNullishReturn = true;
+    const returns: AstNode[] = [];
+    const collectReturns = (node: AstNode) => {
+      if (node.type === "ReturnStatement") {
+        returns.push(node);
         return;
       }
-      const arg = unwrapExpr(child.argument);
       if (
-        (arg.type === "Identifier" && arg.name === "undefined") ||
-        (arg.type === "UnaryExpression" && arg.operator === "void") ||
-        (arg.type === "Literal" && arg.value === null)
+        node.type === "ArrowFunctionExpression" ||
+        node.type === "FunctionExpression" ||
+        node.type === "FunctionDeclaration"
       ) {
-        hasNullishReturn = true;
+        return;
       }
-    });
-    return !hasNullishReturn && hasEmptyStringFallback(lastReturn.argument);
+      for (const value of Object.values(node)) {
+        if (isNode(value)) collectReturns(value);
+        else if (Array.isArray(value)) {
+          for (const item of value) {
+            if (isNode(item)) collectReturns(item);
+          }
+        }
+      }
+    };
+    collectReturns(expr.body);
+    return (
+      returns.length > 0 &&
+      returns.every((stmt) => isNode(stmt.argument) && hasEmptyStringFallback(stmt.argument))
+    );
   }
   return false;
 }
@@ -3304,6 +3309,15 @@ describe("design system TSX detector non-vacuity", () => {
       ).offenders,
     ).toEqual([
       's/Unimp.tsx:1 data-host-id requires hostId ?? "" or contentHostAttr(resolvedHost) for local scope, use previewHostAttr(target) directly for unresolved previews',
+    ]);
+
+    expect(
+      findHostIdOffenders(
+        "s/EarlyNullable.tsx",
+        'export const M = (p: { hostId?: string; cond?: boolean }) => { const h = createMemo(() => { if (p.cond) return p.hostId; return ""; }); return <div data-host-id={h()} />; };',
+      ).offenders,
+    ).toEqual([
+      's/EarlyNullable.tsx:1 data-host-id requires hostId ?? "" or contentHostAttr(resolvedHost) for local scope, use previewHostAttr(target) directly for unresolved previews',
     ]);
 
     const dlgs = new Map([

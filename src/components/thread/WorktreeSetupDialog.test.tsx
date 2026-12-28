@@ -25,7 +25,8 @@ afterEach(() => {
 
 function mountDialog(opts: {
   initial: WorktreeSetupSnapshot;
-  hostId?: string;
+  hostId?: string | null | undefined;
+  remote?: boolean | undefined;
   worktreeName?: string;
   rerunError?: string | null;
   blockedConfig?: BlockedConfigInspection;
@@ -71,7 +72,8 @@ function mountDialog(opts: {
           open={open()}
           setup={setup}
           worktreeName={opts.worktreeName ?? "goofy-ostrich"}
-          hostId={opts.hostId ?? "host-remote-1"}
+          hostId={"hostId" in opts ? opts.hostId : "host-remote-1"}
+          remote={opts.remote}
           isMobile={false}
           byKeyboard
           getReturnFocusEl={() => opener}
@@ -289,5 +291,35 @@ describe("WorktreeSetupDialog", () => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await vi.waitFor(() => expect(dialog()).toBeNull());
     await vi.waitFor(() => expect(document.activeElement).toBe(opener));
+  });
+
+  it("omits data-host-id for an unresolved remote host instead of stamping local primary", () => {
+    const { dialog } = mountDialog({
+      hostId: undefined,
+      remote: true,
+      initial: {
+        status: "running",
+        detail: {
+          type: "worktree_setup",
+          worktreePath: "/w",
+          branchName: "feat/x",
+          log: "running",
+          commands: [
+            {
+              index: 0,
+              command: "pnpm install",
+              cwd: "/w",
+              status: "running",
+              exitCode: null,
+              log: "Resolving...",
+            },
+          ],
+        },
+        error: null,
+      },
+    });
+    const el = dialog();
+    expect(el).not.toBeNull();
+    expect(el?.getAttribute("data-host-id")).toBeNull();
   });
 });

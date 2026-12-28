@@ -6,6 +6,7 @@ import type { OptimisticStore } from "../lib/composer/optimistic";
 import type { SkillCache } from "../lib/composer/skills";
 import type { LocationGitStore } from "../lib/git/locationGitStore";
 import type { RoutedRenDaemonClient } from "../lib/daemon/client";
+import type { HostId } from "../lib/daemon/hostRef";
 import type { HostScope } from "../lib/harnesses/hostScope";
 import type { WorktreeSetupStore } from "../lib/locations/worktreeSetup";
 import type { AppUpdatesStore } from "../lib/platform/appUpdates";
@@ -48,7 +49,7 @@ export interface AppContextValue {
   locationGit: LocationGitStore;
   worktreeSetup?: WorktreeSetupStore;
   worktreeName?: Accessor<string | null>;
-  worktreeHostId?: Accessor<string | undefined>;
+  worktreeHostId?: Accessor<HostId | null | undefined>;
   threadDialogs: ThreadDialogs;
   settings: SettingsController;
   attention: ReturnType<typeof createThreadAttention>;

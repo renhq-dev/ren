@@ -336,6 +336,7 @@ export function AppOverlays() {
             setup={setup()}
             worktreeName={app.worktreeName?.() ?? null}
             hostId={app.worktreeHostId?.()}
+            remote={app.rightSidebar.remote()}
             isMobile={app.layout.isMobile()}
             byKeyboard={app.overlays.worktreeSetupByKeyboard()}
             getReturnFocusEl={worktreeSetupReturnFocus}
