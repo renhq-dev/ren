@@ -758,8 +758,14 @@ function findInFlowHoverHiddenOffenders(rules: readonly Rule[]): string[] {
     if (r.decls.get("color") !== "transparent") continue;
     if (r.decls.get("-webkit-text-fill-color") === "transparent") continue;
     if (r.selector.includes(".inputLayered")) continue;
+    const selectors = parseSelectors(r.selector);
+    const selectionOnly = selectors.every((sel) => {
+      const last = sel.nodes.at(-1);
+      return last?.type === "pseudo" && last.value?.toLowerCase() === "::selection";
+    });
+    if (selectors.length > 0 && selectionOnly) continue;
     const contextKey = r.context.join(" | ");
-    const classes = new Set(parseSelectors(r.selector).flatMap((sel) => subjectClasses(sel)));
+    const classes = new Set(selectors.flatMap((sel) => subjectClasses(sel)));
     const sameContextMatches = rules.filter(
       (other) =>
         other.file === r.file &&
@@ -1513,6 +1519,19 @@ describe("design system CSS detector non-vacuity", () => {
       ".bad { composes: glassPill from '../styles/material.module.css'; } .ok { composes: glassPill onGlass from '../styles/material.module.css'; }",
     );
     expect(findGlassWithoutOnGlassOffenders(gComp)).toEqual([`${f}:1 .bad`]);
+  });
+
+  it("ignores transparent ::selection rules but checks mixed selector lists", () => {
+    const rules = parseRules(
+      f,
+      `.full::selection { color: transparent; }
+       .bad, .full::selection { color: transparent; }
+       .full::selection, .label::selection { color: transparent; }`,
+    );
+    expect(findInFlowHoverHiddenOffenders(rules)).toEqual([
+      `${f}:2 .bad, .full::selection missing pointer-events: none`,
+      `${f}:2 .bad, .full::selection missing position: absolute overlay`,
+    ]);
   });
 
   it("catches ungated hover, rail row drift, typography/pill/hover-layout violations, and allowlisted CSS drift", () => {
