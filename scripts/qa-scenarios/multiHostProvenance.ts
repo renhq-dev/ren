@@ -1,3 +1,4 @@
+import type { Locator } from "playwright-core";
 import type { QaScenario } from "./types.ts";
 import {
   assertScenario,
@@ -9,6 +10,19 @@ import {
   waitForHidden,
   waitForVisible,
 } from "./helpers.ts";
+
+async function expectHost(surface: Locator, expected: string) {
+  await waitForVisible(surface);
+  const actual = await surface.getAttribute("data-host-id");
+  assertScenario(
+    actual === expected,
+    `${surface.toString()} expected host "${expected}", got ${JSON.stringify(actual)}`,
+  );
+}
+
+function hostSurface(content: Locator) {
+  return content.locator("xpath=ancestor::*[@data-host-id][1]");
+}
 
 export const multiHostProvenanceScenario: QaScenario = {
   name: "multi-host-provenance",
@@ -28,25 +42,15 @@ export const multiHostProvenanceScenario: QaScenario = {
 
     const isMobile = isMobileViewport(viewport);
     const main = page.locator("main");
+    const childTitle = "Local follow-up for buildbox";
+    const parentTitle = "Buildbox queue jitter fix";
 
     await selectSidebarThread(page, isMobile, "Local host coordination");
     const primaryMessage = main.getByText("Local worktree changes are ready:");
-    await waitForVisible(primaryMessage);
-
-    const primaryMessageHostAttr = await primaryMessage
-      .locator("xpath=ancestor::*[@data-host-id][1]")
-      .getAttribute("data-host-id");
-    assertScenario(
-      primaryMessageHostAttr === "",
-      `expected primary message ancestor data-host-id="", got ${JSON.stringify(primaryMessageHostAttr)}`,
-    );
+    await expectHost(hostSurface(primaryMessage), "");
 
     const primaryRightSidebar = await openRightSidebar(page);
-    const primarySidebarHostAttr = await primaryRightSidebar.getAttribute("data-host-id");
-    assertScenario(
-      primarySidebarHostAttr === "",
-      `expected primary right sidebar data-host-id="", got ${JSON.stringify(primarySidebarHostAttr)}`,
-    );
+    await expectHost(primaryRightSidebar, "");
 
     const primaryRevealBtn = primaryRightSidebar.getByRole("button", { name: "Reveal in Finder" });
     if (!isMobile) {
@@ -62,12 +66,7 @@ export const multiHostProvenanceScenario: QaScenario = {
     await primaryFilesBtn.click();
 
     const filePreview = page.getByRole("dialog", { name: "File preview" });
-    await waitForVisible(filePreview);
-    const primaryPreviewHostAttr = await filePreview.getAttribute("data-host-id");
-    assertScenario(
-      primaryPreviewHostAttr === "",
-      `expected primary File preview data-host-id="", got ${JSON.stringify(primaryPreviewHostAttr)}`,
-    );
+    await expectHost(filePreview, "");
 
     if (!isMobile) {
       const fileActionsBtn = filePreview.getByRole("button", { name: "File actions" });
@@ -85,25 +84,20 @@ export const multiHostProvenanceScenario: QaScenario = {
     await page.keyboard.press("Escape");
     await waitForHidden(filePreview);
 
-    await selectSidebarThread(page, isMobile, "Buildbox queue jitter fix");
+    await selectSidebarThread(page, isMobile, parentTitle);
     const remoteMessage = main.getByText("Added jitter support");
-    await waitForVisible(remoteMessage);
-
-    const remoteMessageHostAttr = await remoteMessage
-      .locator("xpath=ancestor::*[@data-host-id][1]")
-      .getAttribute("data-host-id");
-    assertScenario(
-      remoteMessageHostAttr === buildboxServerId,
-      `expected remote message ancestor data-host-id="${buildboxServerId}", got ${JSON.stringify(remoteMessageHostAttr)}`,
-    );
+    await expectHost(hostSurface(remoteMessage), buildboxServerId);
 
     const remoteRightSidebar = await openRightSidebar(page);
     await waitForVisible(remoteRightSidebar.locator("[data-host-row]", { hasText: "buildbox" }));
-    const remoteSidebarHostAttr = await remoteRightSidebar.getAttribute("data-host-id");
-    assertScenario(
-      remoteSidebarHostAttr === buildboxServerId,
-      `expected remote right sidebar data-host-id="${buildboxServerId}", got ${JSON.stringify(remoteSidebarHostAttr)}`,
-    );
+    await expectHost(remoteRightSidebar, buildboxServerId);
+
+    const tree = page.getByRole("region", { name: "Subagent tree" });
+    const childRow = tree.getByRole("button", { name: childTitle });
+    const primaryTag = childRow.locator("[data-host-tag]");
+    await waitForVisible(primaryTag);
+    const primaryLabel = (await primaryTag.innerText()).trim();
+    assertScenario(primaryLabel && primaryLabel !== "buildbox", "expected primary child tag");
 
     const remoteRevealCount = await remoteRightSidebar
       .getByRole("button", { name: "Reveal in Finder" })
@@ -119,11 +113,7 @@ export const multiHostProvenanceScenario: QaScenario = {
 
     await waitForVisible(filePreview);
     await waitForVisible(filePreview.getByText("src", { exact: true }));
-    const remotePreviewHostAttr = await filePreview.getAttribute("data-host-id");
-    assertScenario(
-      remotePreviewHostAttr === buildboxServerId,
-      `expected remote File preview data-host-id="${buildboxServerId}", got ${JSON.stringify(remotePreviewHostAttr)}`,
-    );
+    await expectHost(filePreview, buildboxServerId);
 
     const remoteFileActionsCount = await filePreview
       .getByRole("button", { name: "File actions" })
@@ -136,11 +126,57 @@ export const multiHostProvenanceScenario: QaScenario = {
     await page.keyboard.press("Escape");
     await waitForHidden(filePreview);
 
+    const peek = page.getByRole("dialog", { name: /^Peek:/ });
+    const closePeek = async () => {
+      await page.keyboard.press("Escape");
+      await waitForHidden(peek);
+    };
+    await main.getByRole("button", { name: /local follow-up/i }).click();
+    const childMessage = "Local host transport accepts the updated jitter backoff headers.";
+    await expectHost(hostSurface(peek.getByText(childMessage)), "");
+    await waitForVisible(peek.locator("[data-host-tag]").getByText(primaryLabel, { exact: true }));
+    await peek.getByRole("button", { name: "Open thread" }).click();
+    await waitForHidden(peek);
+
+    await expectHost(hostSurface(main.getByText(childMessage)), "");
+    const title = page.getByRole("button", {
+      name: `Actions for ${childTitle} on ${primaryLabel} in ${parentTitle}`,
+      exact: true,
+    });
+    await waitForVisible(title.locator("[data-host-tag]").getByText(primaryLabel, { exact: true }));
+    await waitForVisible(page.getByRole("button", { name: `Back to ${parentTitle} on buildbox` }));
+    await title.click();
+    const menu = page.getByRole("dialog", { name: "Thread menu" });
+    await waitForVisible(menu);
+    await page.keyboard.press("Escape");
+    await waitForHidden(menu);
+    const childSidebar = await openRightSidebar(page);
+    await expectHost(childSidebar, "");
+    const parentRow = tree.getByRole("button", { name: parentTitle });
+    await waitForVisible(
+      parentRow.locator("[data-host-tag]").getByText("buildbox", { exact: true }),
+    );
+    assertScenario(
+      (await childRow.getAttribute("aria-current")) === "page",
+      "expected selected child",
+    );
+    if (isMobile) await page.keyboard.press("Escape");
+
+    const remoteLink = main.getByRole("button", { name: /remote fix/i });
+    await remoteLink.click();
+    await expectHost(hostSurface(peek.getByText("Added jitter support")), buildboxServerId);
+    await closePeek();
+
     const settingsDialog = await openSettingsDialog(page, isMobile);
     const hostsTab = settingsDialog.locator('[data-settings-tab="hosts"]');
     await waitForVisible(hostsTab);
     await hostsTab.click();
 
+    const primaryCard = settingsDialog.locator("[data-self-host]");
+    await waitForVisible(primaryCard.getByText(primaryLabel, { exact: true }));
+    await waitForVisible(
+      primaryCard.locator("[data-host-summary]", { hasText: new URL(page.url()).host }),
+    );
     const remoteHostsSection = settingsDialog.locator('section[aria-label="Remote hosts"]');
     await waitForVisible(remoteHostsSection);
     await waitForVisible(remoteHostsSection.getByText("buildbox", { exact: true }));
@@ -154,11 +190,45 @@ export const multiHostProvenanceScenario: QaScenario = {
       `expected staging-gpu row to show offline/retrying status, got ${JSON.stringify(offlineStateText)}`,
     );
 
+    const buildbox = remoteHostsSection.getByRole("button", { name: /buildbox.*Online/i });
+    await buildbox.click();
+    const label = settingsDialog.getByRole("textbox", { name: "Label", exact: true });
+    await waitForVisible(label);
+    assertScenario((await label.inputValue()) === "buildbox", "expected buildbox edit view");
+    await waitForVisible(settingsDialog.locator("form").getByText("Online", { exact: true }));
     await page.keyboard.press("Escape");
-    if (isMobile) {
-      await waitForVisible(settingsDialog.locator('[data-settings-tab="hosts"]'));
+    await waitForHidden(label);
+    await waitForVisible(primaryCard);
+    await waitForVisible(buildbox);
+
+    const toggle = remoteHostsSection.getByRole("switch", { name: "Enable buildbox" });
+    const closeHosts = async () => {
       await page.keyboard.press("Escape");
-    }
-    await waitForHidden(settingsDialog, SCENARIO_TIMEOUT);
+      if (isMobile) {
+        await waitForVisible(hostsTab);
+        await page.keyboard.press("Escape");
+      }
+      await waitForHidden(settingsDialog, SCENARIO_TIMEOUT);
+    };
+    await toggle.click();
+    await waitForVisible(remoteHostsSection.getByRole("button", { name: /buildbox.*Disabled/i }));
+    await closeHosts();
+    await remoteLink.click();
+    const offlineNotice = peek.getByText("buildbox is offline");
+    await expectHost(hostSurface(offlineNotice), buildboxServerId);
+    await waitForVisible(peek.getByText("This thread will load once the host reconnects."));
+    await closePeek();
+
+    await openSettingsDialog(page, isMobile);
+    await hostsTab.click();
+    await toggle.click();
+    await waitForVisible(buildbox);
+    await closeHosts();
+
+    await selectSidebarThread(page, isMobile, "Buildbox telemetry figure");
+    await main.getByRole("figure", { name: "Buildbox queue telemetry" }).click();
+    const visual = page.getByRole("dialog", { name: "Buildbox queue telemetry" });
+    await expectHost(visual, buildboxServerId);
+    await waitForVisible(visual.getByText("Remote buildbox queue telemetry"));
   },
 };

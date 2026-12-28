@@ -717,7 +717,10 @@ export function buildPresetHostPlans(
           labels: crossLabels,
           timeline: [
             user("Verify client compatibility with the buildbox retry backoff update."),
-            say("Local host transport accepts the updated jitter backoff headers."),
+            say(
+              "Local host transport accepts the updated jitter backoff headers." +
+                (peerServerId ? ` See [@remote fix](thread://${peerServerId}:${rMain}).` : ""),
+            ),
           ],
         },
         {
@@ -771,7 +774,8 @@ export function buildPresetHostPlans(
           timeline: [
             user("Add 15% backoff jitter to `src/queue/dispatcher.ts` on buildbox."),
             say(
-              "Added jitter support to `nextDelayMs` in `src/queue/dispatcher.ts` on the remote `buildbox` host.",
+              "Added jitter support to `nextDelayMs` in `src/queue/dispatcher.ts` on the remote `buildbox` host. " +
+                `See [@local follow-up](thread://${pCross}).`,
             ),
           ],
         },
