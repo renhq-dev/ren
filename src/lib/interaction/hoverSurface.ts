@@ -1,3 +1,4 @@
+import { ANY_HOVER_QUERY, subscribeMediaQuery } from "../platform/media";
 import {
   isPointInBox,
   isPointInHoverBridge,
@@ -57,6 +58,7 @@ export function createHoverSurface(options: HoverSurfaceOptions) {
   let deferredTarget: HTMLElement | null = null;
   let stopDeferredWatch = () => {};
   let stopActivePointer = () => {};
+  let hoverListeners: AbortController | undefined;
   let mountedRoot: HTMLElement | undefined;
 
   const clearScrollCooldown = () => {
@@ -126,6 +128,7 @@ export function createHoverSurface(options: HoverSurfaceOptions) {
 
   const startPointerTracking = () => {
     stopActivePointer();
+    if (!hoverListeners) return;
     const onPointerMove = (e: PointerEvent) => {
       if (options.ignorePointer(e)) return;
       const point = { x: e.clientX, y: e.clientY };
@@ -168,15 +171,10 @@ export function createHoverSurface(options: HoverSurfaceOptions) {
     void options.intent().dismiss();
   };
 
-  const mount = (): (() => void) => {
-    const root = options.root?.();
-    if (options.root && !root) return () => {};
-    mountedRoot = root;
+  const listenForHover = (root: HTMLElement | undefined, signal: AbortSignal) => {
     const eventRoot: EventTarget = root ?? document;
-    const listeners = new AbortController();
-    const passive = { passive: true, signal: listeners.signal };
+    const passive = { passive: true, signal };
     const capture = { ...passive, capture: true };
-
     const leave = (target: HTMLElement | null, to: EventTarget | null) => {
       if (!target || (to instanceof Node && target.contains(to))) return;
       options.intent().leave(target);
@@ -252,21 +250,6 @@ export function createHoverSurface(options: HoverSurfaceOptions) {
     );
 
     eventRoot.addEventListener(
-      "focusin",
-      (ev) => {
-        const target = options.findFocusTarget((ev as FocusEvent).target, root);
-        if (target) options.intent().focus(target);
-      },
-      passive,
-    );
-
-    eventRoot.addEventListener(
-      "focusout",
-      (ev) => options.onFocusOut(ev as FocusEvent, root),
-      passive,
-    );
-
-    eventRoot.addEventListener(
       "pointerdown",
       () => {
         options.onPointerDown?.();
@@ -274,13 +257,6 @@ export function createHoverSurface(options: HoverSurfaceOptions) {
       },
       capture,
     );
-    eventRoot.addEventListener("click", dismiss, capture);
-
-    document.addEventListener("keydown", options.onKeyDown, {
-      capture: true,
-      signal: listeners.signal,
-    });
-
     window.addEventListener(
       "scroll",
       (e) => {
@@ -307,12 +283,65 @@ export function createHoverSurface(options: HoverSurfaceOptions) {
       },
       capture,
     );
+  };
+
+  const mount = (): (() => void) => {
+    const root = options.root?.();
+    if (options.root && !root) return () => {};
+    mountedRoot = root;
+    const eventRoot: EventTarget = root ?? document;
+    const listeners = new AbortController();
+    const passive = { passive: true, signal: listeners.signal };
+    const capture = { ...passive, capture: true };
+
+    eventRoot.addEventListener(
+      "focusin",
+      (ev) => {
+        const target = options.findFocusTarget((ev as FocusEvent).target, root);
+        if (target) options.intent().focus(target);
+      },
+      passive,
+    );
+
+    eventRoot.addEventListener(
+      "focusout",
+      (ev) => options.onFocusOut(ev as FocusEvent, root),
+      passive,
+    );
+
+    eventRoot.addEventListener("click", dismiss, capture);
+
+    document.addEventListener("keydown", options.onKeyDown, {
+      capture: true,
+      signal: listeners.signal,
+    });
 
     window.addEventListener("resize", dismiss, passive);
     window.addEventListener("blur", dismiss, passive);
     const stopDismissListener = onTooltipDismiss(dismiss);
+    const stopHover = subscribeMediaQuery(
+      ANY_HOVER_QUERY,
+      (matches) => {
+        if (matches) {
+          hoverListeners = new AbortController();
+          listenForHover(root, hoverListeners.signal);
+          if (options.intent().shown()) startPointerTracking();
+        } else if (hoverListeners) {
+          hoverListeners.abort();
+          hoverListeners = undefined;
+          lastPointer = null;
+          clearScrollCooldown();
+          stopPointerTracking();
+          dismiss();
+        }
+      },
+      { immediate: true },
+    );
 
     return () => {
+      stopHover();
+      hoverListeners?.abort();
+      hoverListeners = undefined;
       stopDismissListener();
       listeners.abort();
       clearDeferred();

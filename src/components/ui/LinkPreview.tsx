@@ -25,7 +25,8 @@ import {
   type ClipBox,
   type LinkPreviewText,
 } from "../../lib/interaction/linkPreview";
-import { claimTooltipEscape } from "../../lib/interaction/tooltip";
+import { createPresenceController } from "../../lib/motion/presence";
+import { claimTooltipEscape, TOOLTIP_EXIT_MS } from "../../lib/interaction/tooltip";
 import { hasAnyHover } from "../../lib/platform/media";
 import {
   describeThreadLink,
@@ -85,6 +86,8 @@ export function LinkPreview(props: LinkPreviewProps = {}) {
       ? describeThread(current.threadRef, current.threadSource)
       : current;
   });
+  const presence = createPresenceController(false);
+  onCleanup(presence.dispose);
   const [state, setState] = createSignal<"open" | "closed">("closed");
   const [instant, setInstant] = createSignal(false);
   let el: HTMLDivElement | undefined;
@@ -203,6 +206,7 @@ export function LinkPreview(props: LinkPreviewProps = {}) {
     surface.clearLastPointer();
     setInstant(immediate);
     setState("closed");
+    presence.setOpen(false, immediate ? 0 : TOOLTIP_EXIT_MS);
   };
 
   const intent = createPreviewIntent<HTMLElement>({
@@ -213,6 +217,7 @@ export function LinkPreview(props: LinkPreviewProps = {}) {
       if (!next) return false;
       setSource(next);
       if (!text()) return false;
+      presence.setOpen(true, 0);
       if (state() === "open") {
         place(link, fragmentAt(link, pointerY));
       } else {
@@ -247,39 +252,44 @@ export function LinkPreview(props: LinkPreviewProps = {}) {
   });
 
   return (
-    <Portal>
-      <div
-        ref={(node) => {
-          el = node;
-        }}
-        class={styles.preview}
-        data-state={state()}
-        data-kind={text()?.kind}
-        data-instant={instant() ? "" : undefined}
-        aria-hidden="true"
-      >
-        <span class={styles.glass} aria-hidden="true" />
-        <Switch fallback={<ExternalLink size={11} strokeWidth={2} class={styles.icon ?? ""} />}>
-          <Match when={text()?.kind === "thread"}>
-            <Show when={text()?.glyph}>
-              {(glyph) => (
-                <StateGlyph kind={glyph().kind} model={glyph().model} harness={glyph().harness} />
-              )}
+    <Show when={presence.mounted()}>
+      <Portal>
+        <div
+          ref={(node) => {
+            el = node;
+            onCleanup(() => {
+              el = undefined;
+            });
+          }}
+          class={styles.preview}
+          data-state={state()}
+          data-kind={text()?.kind}
+          data-instant={instant() ? "" : undefined}
+          aria-hidden="true"
+        >
+          <span class={styles.glass} aria-hidden="true" />
+          <Switch fallback={<ExternalLink size={11} strokeWidth={2} class={styles.icon ?? ""} />}>
+            <Match when={text()?.kind === "thread"}>
+              <Show when={text()?.glyph}>
+                {(glyph) => (
+                  <StateGlyph kind={glyph().kind} model={glyph().model} harness={glyph().harness} />
+                )}
+              </Show>
+            </Match>
+            <Match when={text()?.kind === "file"}>
+              <FileIcon size={11} strokeWidth={2} class={styles.icon ?? ""} />
+            </Match>
+          </Switch>
+          <span class={styles.target}>
+            <Show when={text()?.head}>
+              <span class={styles.head}>{text()?.head}</span>
             </Show>
-          </Match>
-          <Match when={text()?.kind === "file"}>
-            <FileIcon size={11} strokeWidth={2} class={styles.icon ?? ""} />
-          </Match>
-        </Switch>
-        <span class={styles.target}>
-          <Show when={text()?.head}>
-            <span class={styles.head}>{text()?.head}</span>
-          </Show>
-          <Show when={text()?.tail}>
-            <span class={styles.tail}>{text()?.tail}</span>
-          </Show>
-        </span>
-      </div>
-    </Portal>
+            <Show when={text()?.tail}>
+              <span class={styles.tail}>{text()?.tail}</span>
+            </Show>
+          </span>
+        </div>
+      </Portal>
+    </Show>
   );
 }

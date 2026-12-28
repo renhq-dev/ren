@@ -50,6 +50,30 @@ const hoverLink = () =>
   );
 
 describe("LinkPreview", () => {
+  it("adds pointer and scroll handling only while a hover device is connected", () => {
+    dispose?.();
+    host.append(scrollEl);
+    const query = Object.assign(new EventTarget(), { matches: false });
+    vi.stubGlobal("matchMedia", () => query);
+    const listen = vi.spyOn(window, "addEventListener");
+    const find = vi.spyOn(linkEl, "closest");
+    dispose = render(() => <LinkPreview root={() => scrollEl} />, host);
+    hoverLink();
+    expect(find).not.toHaveBeenCalled();
+    expect(listen.mock.calls.some(([event]) => event === "scroll")).toBe(false);
+    query.matches = true;
+    query.dispatchEvent(new Event("change"));
+    hoverLink();
+    vi.advanceTimersByTime(PREVIEW_HOVER_DELAY_MS);
+    expect(preview()?.dataset.state).toBe("open");
+    query.matches = false;
+    query.dispatchEvent(new Event("change"));
+    expect(preview()).toBeNull();
+    find.mockClear();
+    hoverLink();
+    expect(find).not.toHaveBeenCalled();
+  });
+
   it("gates pointerover during active scroll plus 250ms cooldown and resumes afterward", () => {
     const closestSpy = vi.spyOn(linkEl, "closest");
     const rectsSpy = vi.spyOn(linkEl, "getClientRects");
@@ -77,11 +101,11 @@ describe("LinkPreview", () => {
     expect(preview()?.dataset.state).toBe("open");
 
     scrollEl.dispatchEvent(new Event("scroll", { bubbles: false }));
-    expect(preview()?.dataset.state).toBe("closed");
+    expect(preview()).toBeNull();
 
     hoverLink();
     vi.advanceTimersByTime(249);
-    expect(preview()?.dataset.state).toBe("closed");
+    expect(preview()).toBeNull();
 
     vi.advanceTimersByTime(1);
     hoverLink();
@@ -89,10 +113,10 @@ describe("LinkPreview", () => {
     expect(preview()?.dataset.state).toBe("open");
 
     window.dispatchEvent(new WheelEvent("wheel", { deltaY: 24 }));
-    expect(preview()?.dataset.state).toBe("closed");
+    expect(preview()).toBeNull();
     hoverLink();
     vi.advanceTimersByTime(249);
-    expect(preview()?.dataset.state).toBe("closed");
+    expect(preview()).toBeNull();
 
     vi.advanceTimersByTime(1);
     hoverLink();
@@ -137,7 +161,7 @@ describe("LinkPreview", () => {
     const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
     document.body.dispatchEvent(esc);
     expect(esc.defaultPrevented).toBe(true);
-    expect(bubble.dataset.state).toBe("closed");
+    expect(preview()).toBeNull();
 
     stubMatchMedia(() => false);
     const origMatches = linkEl.matches.bind(linkEl);
@@ -147,7 +171,7 @@ describe("LinkPreview", () => {
     linkEl.focus();
     linkEl.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
     vi.advanceTimersByTime(PREVIEW_FOCUS_SETTLE_MS);
-    expect(bubble.dataset.state).toBe("open");
+    expect(preview()?.dataset.state).toBe("open");
   });
 
   it("keeps pass-through preview open across the transit bridge and over the bubble, then closes cleanly once pointer moves away", () => {
@@ -196,6 +220,8 @@ describe("LinkPreview", () => {
     );
     vi.advanceTimersByTime(PREVIEW_LEAVE_DELAY_MS);
     expect(bubble.dataset.state).toBe("closed");
+    vi.advanceTimersByTime(100);
+    expect(preview()).toBeNull();
   });
 
   it("works globally across open modal dialogs while ignoring inert subtrees, and repositions when sibling media shifts layout", () => {
@@ -250,7 +276,7 @@ describe("LinkPreview", () => {
     const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
     modalLink.dispatchEvent(esc);
     expect(esc.defaultPrevented).toBe(true);
-    expect(preview()?.dataset.state).toBe("closed");
+    expect(preview()).toBeNull();
 
     main.removeAttribute("inert");
     const origMatches = bgLink.matches.bind(bgLink);
