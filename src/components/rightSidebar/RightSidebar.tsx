@@ -70,6 +70,7 @@ export interface RightSidebarActions {
 
 export interface RightSidebarProps {
   thread: RenAgent | null;
+  selectedThreadId?: string | null | undefined;
   host?: HostInfo | null;
   remote?: boolean;
   view: RightSidebarView;
@@ -145,6 +146,18 @@ export function RightSidebar(props: RightSidebarProps) {
   const hasBackground = createMemo(
     () => background.items().length > 0 || Boolean(stopError()) || prs.items().length > 0,
   );
+  const activeTreeThreadId = createMemo(() => {
+    const target = props.selectedThreadId;
+    if (
+      target &&
+      activeTreeEntries().some(
+        (entry) => entry.kind === "thread" && entry.node.thread.id === target,
+      )
+    ) {
+      return target;
+    }
+    return null;
+  });
   const actions = createMemo(() => props.actions);
   const completedRows = () => (
     <Keyed each={completedEntries()} by={(entry) => entry.key}>
@@ -236,7 +249,11 @@ export function RightSidebar(props: RightSidebarProps) {
                       <ThreadRow
                         node={t().node}
                         depth={t().depth}
-                        active={t().isCurrent}
+                        active={
+                          activeTreeThreadId() !== null
+                            ? t().node.thread.id === activeTreeThreadId()
+                            : t().isCurrent
+                        }
                         quiet={t().quiet}
                         hostLabel={t().hostLabel}
                         onDirectSelect={actions().onSelectThread}

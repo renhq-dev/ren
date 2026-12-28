@@ -158,6 +158,7 @@ describe("createRightSidebarState", () => {
     expect(s.loadApplied.mock.lastCall).toEqual(["a"]);
     s.go("b", { known: false });
     expect(s.loadApplied.mock.lastCall).toEqual(["b"]);
+    expect(s.rightSidebarState.rightSidebar.selectedThreadId?.()).toBe("b");
     s.land();
     expect(s.shownIds()).toEqual(["a", "draft-a", "model-a", "loop-a", "a", null]);
     expect(s.rightSidebarState.rightSidebar.activity.subagentTree?.().activeEntries).toMatchObject([

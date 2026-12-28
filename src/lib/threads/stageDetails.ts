@@ -36,6 +36,7 @@ interface RightSidebarStateOptions {
 }
 
 export interface RightSidebarState {
+  selectedThreadId?: Accessor<string | null> | undefined;
   view: RightSidebarView;
   activity: ThreadActivityStore;
   worktreeSetup?: WorktreeSetupStore | undefined;
@@ -114,6 +115,7 @@ export function createRightSidebarState(options: RightSidebarStateOptions) {
   return {
     settled,
     rightSidebar: {
+      selectedThreadId: threadId,
       view,
       activity: shownActivity,
       worktreeSetup: heldWorktreeSetup,

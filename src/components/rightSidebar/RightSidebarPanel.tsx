@@ -50,6 +50,7 @@ export function RightSidebarContent(props: RightSidebarContentProps) {
         <RightSidebar
           class={props.class}
           thread={props.thread}
+          selectedThreadId={rightSidebar.selectedThreadId?.()}
           host={rightSidebar.host()}
           remote={rightSidebar.remote()}
           view={rightSidebar.view}

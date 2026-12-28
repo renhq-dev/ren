@@ -1,7 +1,31 @@
-.column {
-  max-width: var(--column-max-w);
-  margin: 0 auto;
-  transition: opacity var(--dur-press) var(--ease-out);
+@layer primitives {
+  .column {
+    max-width: var(--column-max-w);
+    margin: 0 auto;
+    transition: opacity var(--dur-press) var(--ease-out);
+  }
+
+  .columnHidden {
+    opacity: 0;
+    transition: none;
+  }
+
+  .columnReady {
+    opacity: 1;
+    transition-delay: 0ms;
+  }
+
+  .loadOlderRow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    margin-bottom: var(--space-4);
+  }
+
+  .loadOlderError {
+    width: 100%;
+  }
 }
 
 .column
@@ -17,28 +41,6 @@
 
 .column > [data-steps-group] + [data-working-status] {
   --status-row-h: 20px;
-}
-
-.columnHidden {
-  opacity: 0;
-  transition: none;
-}
-
-.columnReady {
-  opacity: 1;
-  transition-delay: 0ms;
-}
-
-.loadOlderRow {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 36px;
-  margin-bottom: var(--space-4);
-}
-
-.loadOlderError {
-  width: 100%;
 }
 
 @media (max-width: 767px) {

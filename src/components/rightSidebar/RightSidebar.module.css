@@ -354,6 +354,10 @@
     color var(--dur-press) var(--ease-out);
 }
 
+.navRow[data-selection-snap] {
+  transition: none;
+}
+
 .navRow:is(:disabled, [aria-disabled="true"]) {
   cursor: default;
 }

@@ -119,6 +119,7 @@ afterEach(() => {
 function mount(
   opts: {
     thread?: () => RenAgent | null;
+    selectedThreadId?: () => string | null;
     loc?: Partial<ThreadLocationInfo> | (() => Partial<ThreadLocationInfo>);
     changes?: () => ChangesLine;
     baseRef?: string | null;
@@ -158,6 +159,7 @@ function mount(
       <RightSidebar
         class=""
         thread={current()}
+        selectedThreadId={opts.selectedThreadId?.()}
         remote={opts.remote ?? false}
         host={opts.hostInfo ?? null}
         view={view}
@@ -1902,5 +1904,105 @@ describe("RightSidebar", () => {
     expect(locSection().querySelector("[data-worktree-setup-card]")).toBeNull();
     expect(document.activeElement).not.toBe(document.body);
     expect(locSection().contains(document.activeElement)).toBe(true);
+  });
+
+  it("highlights a same-tree target immediately while held, snaps leaving/entering rows, and keeps presented selection for unrelated targets", () => {
+    let queued: FrameRequestCallback[] = [];
+    const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      queued.push(cb);
+      return queued.length;
+    });
+    const flushFrame = () => {
+      const batchCbs = queued;
+      queued = [];
+      for (const cb of batchCbs) cb(performance.now());
+    };
+    try {
+      const [selectedThreadId, setSelectedThreadId] = createSignal<string | null>("t1");
+      const rootNode: SidebarNode = {
+        thread: { ...thread, id: "t1", title: "Captain" },
+        location: null,
+        parentId: null,
+        contextLabel: null,
+        ownStatus: "idle",
+        effectiveStatus: "waiting",
+        latestActivityAt: "2026-12-14T04:00:00.000Z",
+        children: [],
+      };
+      const childNode: SidebarNode = {
+        thread: { ...thread, id: "t2", title: "Focus build" },
+        location: null,
+        parentId: "t1",
+        contextLabel: null,
+        ownStatus: "working",
+        effectiveStatus: "working",
+        latestActivityAt: "2026-12-14T04:01:00.000Z",
+        children: [],
+      };
+      mount({
+        selectedThreadId,
+        activity: {
+          subagentTree: () => ({
+            rootId: "t1",
+            rootTitle: "Captain",
+            hasTree: true,
+            activeCount: 1,
+            needsInput: false,
+            activeEntries: [
+              {
+                kind: "thread",
+                key: "thread:t1",
+                node: rootNode,
+                depth: 0,
+                isCurrent: true,
+                isRoot: true,
+                quiet: false,
+                hostLabel: null,
+              },
+              {
+                kind: "thread",
+                key: "thread:t2",
+                node: childNode,
+                depth: 1,
+                isCurrent: false,
+                isRoot: false,
+                quiet: false,
+                hostLabel: null,
+              },
+            ],
+            completedEntries: [],
+          }),
+        },
+      });
+
+      const treeButtons = () => [...section("Subagent tree")!.querySelectorAll("button")];
+      const currentLabels = () =>
+        treeButtons()
+          .filter((btn) => btn.getAttribute("aria-current") === "page")
+          .map((btn) => btn.dataset.tooltip);
+      const snappedLabels = () =>
+        treeButtons()
+          .filter((btn) => btn.hasAttribute("data-selection-snap"))
+          .map((btn) => btn.dataset.tooltip);
+
+      expect(currentLabels()).toEqual(["Captain"]);
+      expect(snappedLabels()).toEqual([]);
+
+      queued = [];
+      setSelectedThreadId("t2");
+      expect(currentLabels()).toEqual(["Focus build"]);
+      expect(snappedLabels()).toEqual(["Captain", "Focus build"]);
+
+      flushFrame();
+      expect(snappedLabels()).toEqual(["Captain", "Focus build"]);
+      flushFrame();
+      expect(snappedLabels()).toEqual([]);
+
+      setSelectedThreadId("unrelated");
+      expect(currentLabels()).toEqual(["Captain"]);
+      expect(snappedLabels()).toEqual(["Captain", "Focus build"]);
+    } finally {
+      rafSpy.mockRestore();
+    }
   });
 });

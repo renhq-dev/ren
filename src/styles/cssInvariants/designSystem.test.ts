@@ -1,3 +1,4 @@
+import { posix as path } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   BACKDROP_FILTER_OWNER_ALLOWLIST,
@@ -316,9 +317,26 @@ function findGlassWithoutOnGlassOffenders(rules: readonly Rule[]): string[] {
 }
 
 function findUnlayeredUiPrimitiveOffenders(rules: readonly Rule[]): string[] {
+  const sharedComposed = new Set<string>();
+  for (const r of rules) {
+    const dir = path.dirname(r.file);
+    for (const [prop, value] of r.entries) {
+      if (prop !== "composes") continue;
+      const match = /\bfrom\s+["']([^"']+)["']/.exec(value);
+      if (!match?.[1]) continue;
+      const target = path.normalize(path.join(dir, match[1]));
+      if (path.dirname(target) !== dir) sharedComposed.add(target);
+    }
+  }
   const offenders: string[] = [];
   for (const r of rules) {
-    if (!/^src\/components\/ui\/[^/]+\.module\.css$/.test(r.file)) continue;
+    const isUiPrimitive = /^src\/components\/ui\/[^/]+\.module\.css$/.test(r.file);
+    const isSharedComposedSelfRule =
+      sharedComposed.has(r.file) &&
+      parseSelectors(r.selector).some((sel) => selectorCompounds(sel).length === 1);
+    if (!isUiPrimitive && !isSharedComposedSelfRule) {
+      continue;
+    }
     if (r.context.some((c) => c.startsWith("@keyframes "))) continue;
     if (!r.context.includes("@layer primitives")) offenders.push(label(r));
   }
@@ -954,7 +972,7 @@ describe("design system CSS guardrails", () => {
     ).toEqual([]);
     expect(
       findUnlayeredUiPrimitiveOffenders(RULES),
-      "Wrap rules in src/components/ui/*.module.css inside @layer primitives { ... } so consumer CSS Modules win cleanly",
+      "Wrap rules in src/components/ui/*.module.css and cross-directory composes targets inside @layer primitives { ... } so consumer CSS Modules win cleanly regardless of chunk load order",
     ).toEqual([]);
   });
 
@@ -1342,12 +1360,23 @@ describe("design system CSS detector non-vacuity", () => {
     );
     expect(findUnpairedDisabledOffenders(dis)).toEqual([`${f}:1 .bad:disabled`]);
 
-    const ui = parseRules(
-      "src/components/ui/Btn.module.css",
-      ".bad { color: red; } @layer primitives { .ok { color: blue; } }",
-    );
+    const ui = [
+      ...parseRules(
+        "src/components/ui/Btn.module.css",
+        ".bad { color: red; } @layer primitives { .ok { color: blue; } }",
+      ),
+      ...parseRules(
+        "src/components/timeline/Shared.module.css",
+        ".shared { opacity: 1; } .shared > .child { margin-bottom: 4px; }",
+      ),
+      ...parseRules(
+        "src/components/thread/Consumer.module.css",
+        '.box { composes: shared from "../timeline/Shared.module.css"; }',
+      ),
+    ];
     expect(findUnlayeredUiPrimitiveOffenders(ui)).toEqual([
       "src/components/ui/Btn.module.css:1 .bad",
+      "src/components/timeline/Shared.module.css:1 .shared",
     ]);
 
     const amoled = parseRules(

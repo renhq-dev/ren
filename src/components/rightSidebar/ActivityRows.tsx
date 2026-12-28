@@ -21,6 +21,7 @@ import {
 } from "../../lib/threads/activeWork";
 import { describeRepeats } from "../../lib/settings/scheduleCron";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import { bindObserver } from "../../lib/interaction/reactive";
 import { t } from "../../lib/i18n/runtime";
 import { isElementOverflowing } from "../../lib/interaction/tooltip";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
@@ -32,6 +33,7 @@ import { Keyed } from "../../lib/keyed";
 import type { HarnessSubagentInfo } from "../../lib/daemon/daemon";
 import { formatHarnessSubagentModelLabel } from "../../lib/threads/harnessSubagents";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
+import { snapSelection } from "../../lib/sidebar/threadListHelpers";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
 import {
   activeStatusLabel,
@@ -78,13 +80,22 @@ interface ThreadRowProps {
 }
 
 export function ThreadRow(props: ThreadRowProps) {
+  let rowEl: HTMLButtonElement | undefined;
   const pick = createMemo(() => props.onPick);
   const directSelect = createMemo(() => props.onDirectSelect);
   const peek = createMemo(() => props.onPeek);
   const threadId = createMemo(() => props.node.thread.id);
   const clampedDepth = () => Math.min(Math.max(props.depth ?? 0, 0), 3);
+  bindObserver(
+    () => (props.active ? 1 : 0),
+    () => snapSelection(rowEl),
+    { defer: true },
+  );
   return (
     <BaseButton
+      ref={(el) => {
+        rowEl = el;
+      }}
       role={props.role}
       disabled={props.disabled}
       class={`${styles.navRow} ${inkClass(props.node.effectiveStatus)} ${props.active ? styles.navRowActive : ""}`}
