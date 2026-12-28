@@ -315,7 +315,7 @@
   & :is([data-live-dot], .brandBloom),
   & [data-live-dot]::before,
   & :is([data-live-dot], .brandMark)::after {
-    animation-play-state: paused;
+    animation: none;
   }
 }
 
@@ -521,7 +521,7 @@
 .resizer.resizerDragging::after {
   opacity: 1;
   background: var(--accent);
-  transition: background 80ms ease 0ms;
+  transition: background-color 80ms ease 0ms;
 }
 
 @media (forced-colors: active) {

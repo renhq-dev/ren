@@ -19,7 +19,7 @@
     line-height: var(--text-sm-leading);
     letter-spacing: var(--text-sm-tracking);
     color: var(--text-primary);
-    transition: background var(--dur-press) var(--ease-out);
+    transition: background-color var(--dur-press) var(--ease-out);
   }
 
   .icon {

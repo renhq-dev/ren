@@ -27,7 +27,7 @@
   letter-spacing: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background var(--dur-press) var(--ease-out);
+  transition: background-color var(--dur-press) var(--ease-out);
 }
 
 .titlePath:focus-visible {

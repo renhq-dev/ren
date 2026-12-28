@@ -24,7 +24,7 @@
   gap: var(--gap-list);
   border-radius: var(--radius-md);
   corner-shape: var(--corner-shape, round);
-  transition: background var(--dur-press) var(--ease-out);
+  transition: background-color var(--dur-press) var(--ease-out);
 }
 
 .sectionGroup + .sectionGroup {
@@ -345,7 +345,7 @@
 .folderGroup {
   border-radius: var(--radius-md);
   corner-shape: var(--corner-shape, round);
-  transition: background var(--dur-press) var(--ease-out);
+  transition: background-color var(--dur-press) var(--ease-out);
 }
 
 .sectionGroup[data-drop-active="true"],

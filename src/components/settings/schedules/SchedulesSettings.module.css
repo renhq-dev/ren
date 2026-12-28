@@ -189,7 +189,7 @@
   padding: var(--pad-row-x) var(--space-3);
   border-radius: 0;
   text-align: left;
-  transition: background var(--dur-press) var(--ease-out);
+  transition: background-color var(--dur-press) var(--ease-out);
 }
 
 .runLead {

@@ -77,7 +77,7 @@
   letter-spacing: var(--text-sm-tracking);
   color: var(--text-primary);
   scroll-margin-block: 24px;
-  transition: background var(--dur-press) var(--ease-out);
+  transition: background-color var(--dur-press) var(--ease-out);
 }
 
 .row::after {
