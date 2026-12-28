@@ -410,6 +410,8 @@ function lastPromptedAt(thread: RenAgent): string {
   return thread.lastUserMessageAt ?? thread.createdAt;
 }
 
+const NAME_ORDER = new Intl.Collator(undefined, { sensitivity: "base" });
+
 function compareNodes(
   a: SidebarNode,
   b: SidebarNode,
@@ -417,9 +419,7 @@ function compareNodes(
   lockedFocusTier: LockedFocusTier | null,
 ): number {
   if (mode === "name") {
-    return threadDisplayName(a.thread).localeCompare(threadDisplayName(b.thread), undefined, {
-      sensitivity: "base",
-    });
+    return NAME_ORDER.compare(threadDisplayName(a.thread), threadDisplayName(b.thread));
   }
   if (mode === "attention") {
     const aRank =

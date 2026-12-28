@@ -1,4 +1,4 @@
-import { onCleanup, onMount, Show } from "solid-js";
+import { createMemo, onCleanup, onMount, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import ChevronRight from "lucide-solid/icons/chevron-right";
@@ -35,7 +35,7 @@ function entryIcon(entry: DirectoryEntry) {
 }
 
 function EntryRow(props: { entry: DirectoryEntry; onSelect: () => void }) {
-  const directory = () => props.entry.kind === "directory";
+  const directory = createMemo(() => props.entry.kind === "directory");
   return (
     <BaseButton
       class={`${split.railRow} ${styles.row} ${directory() ? styles.directory : ""}`}

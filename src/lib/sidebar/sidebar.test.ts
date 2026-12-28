@@ -334,6 +334,21 @@ describe("sidebar state, grouping, and sorting", () => {
     expect(status("asks")).toEqual(["idle", "needs_input"]);
   });
 
+  it("keeps the input order for equivalent names when sorting alphabetically", () => {
+    const threads = [
+      makeThread("z", { title: "Zulu" }),
+      makeThread("first", { title: "résumé" }),
+      makeThread("second", { title: "Resume" }),
+      makeThread("a", { title: "Alpha" }),
+    ];
+    const sections = buildSidebarSections(
+      threads,
+      [],
+      setSidebarSortMode(DEFAULT_SIDEBAR_STATE, "name"),
+    );
+    expect(sections.inbox.map((node) => node.thread.id)).toEqual(["a", "first", "second", "z"]);
+  });
+
   it("sorts by attention/recent/name, keeps leadThreadId on top, holds focus lock, and stabilizes streaming attention order", () => {
     const older = makeThread("older", {
       title: "zebra",

@@ -400,6 +400,21 @@ describe("FilePreviewDialog directories", () => {
     forgetPreview(previewCacheKey("/Users/me/evidence/raw/log.txt", null));
   });
 
+  it("updates a cached row when a file becomes a directory with the same name", async () => {
+    const calls = mount({ target: target("/Users/me/evidence", { kind: "directory" }) });
+    await vi.waitFor(() => expect(names()).toContain("raw"));
+    row("raw").click();
+    await vi.waitFor(() => expect(names()).toContain("log.txt"));
+    calls.listDirectory.mockResolvedValueOnce({
+      path: ".",
+      entries: [entry("raw", "directory"), entry("shot-2.png", "directory")],
+    });
+    escape();
+    await vi.waitFor(() => expect(names()).toEqual(["raw", "shot-2.png"]));
+    expect(row("shot-2.png").querySelector('[role="img"]')).not.toBeNull();
+    expect(document.activeElement).toBe(row("raw"));
+  });
+
   it("opens an image with its siblings in listed order and keeps the host on every item", async () => {
     const remoteOrigin = { kind: "remote", hostId: asHostId("srv_gpu") } as const;
     const calls = mount({
