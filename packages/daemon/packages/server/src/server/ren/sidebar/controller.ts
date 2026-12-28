@@ -2,7 +2,7 @@ import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import { SidebarRequestSchema } from "@ren/protocol/ren/plugin-rpc-schemas";
 import { SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
 import type { z } from "zod";
-import { errorText } from "../utils.js";
+import { createSerialQueue, errorText } from "../utils.js";
 import { applyMutation, sidebarView, type SidebarResult } from "./operations.js";
 import type { SidebarStore } from "./store.js";
 
@@ -35,10 +35,12 @@ export function controlSidebar(
   client: DaemonClient,
   onClosed: () => void,
 ) {
+  const enqueue = createSerialQueue();
   const subscription = client.observePluginRpc(SIDEBAR_PLUGIN_ID, "delegate", {
     controllerId: primaryId,
   });
   let active = true;
+  const isActive = () => active;
   let connected = false;
   const stop = subscription.subscribe({
     snapshot: () => undefined,
@@ -55,14 +57,17 @@ export function controlSidebar(
       }
       const request = SidebarRequestSchema.safeParse(message.payload.event);
       if (!request.success) return;
-      const { requestId } = request.data;
-      void serveSidebarRequest(store, primaryId, peerId, request.data)
-        .catch((error: unknown) => ({ error: errorText(error) }))
-        .then(async (result) => {
-          if (active)
-            await client.invokePluginRpc(SIDEBAR_PLUGIN_ID, "reply", { requestId, result });
-        })
-        .catch(() => undefined);
+      void enqueue(async () => {
+        if (!active) return;
+        const result = await serveSidebarRequest(store, primaryId, peerId, request.data).catch(
+          (error: unknown) => ({ error: errorText(error) }),
+        );
+        if (isActive())
+          await client.invokePluginRpc(SIDEBAR_PLUGIN_ID, "reply", {
+            requestId: request.data.requestId,
+            result,
+          });
+      }).catch(() => undefined);
     },
   });
   void subscription.ready.catch(release);

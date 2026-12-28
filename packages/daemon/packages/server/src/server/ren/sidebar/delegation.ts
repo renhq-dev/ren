@@ -26,6 +26,7 @@ import { controlSidebar } from "./controller.js";
 import type { SidebarStore } from "./store.js";
 
 type Controller = {
+  caller: object;
   push(request: z.infer<typeof SidebarRequestSchema>): Promise<void>;
   signal: AbortSignal;
 };
@@ -120,6 +121,7 @@ export function createSidebarDelegation(
   }
 
   function request(current: Controller, operation?: SidebarMutation) {
+    if (current !== controller) return Promise.resolve(offline);
     const requestId = randomUUID();
     return new Promise<SidebarResult>((resolve) => {
       const finish = (result: SidebarResult) => {
@@ -135,6 +137,7 @@ export function createSidebarDelegation(
           }),
         TIMEOUT_MS,
       );
+      timer.unref();
       pending = { requestId, finish };
       void current.push({ requestId, operation: operation ?? null }).catch(() => finish(offline));
     });
@@ -144,20 +147,8 @@ export function createSidebarDelegation(
     enqueue(async () => {
       await load();
       const detach = operation?.kind === "organize" && operation.detached ? operation : null;
-      if (controller) {
-        const result = await request(controller, operation);
-        if (detach && "threadId" in result) {
-          try {
-            await detachThread(detach.threadId);
-          } catch (error) {
-            return {
-              error: `Sidebar updated, but detaching thread "${detach.threadId}" failed: ${errorText(error)}`,
-            };
-          }
-        }
-        return result;
-      }
-      if (inboundControllerId) {
+      const current = controller;
+      if (!current && inboundControllerId) {
         if (
           !detach ||
           detach.folder !== undefined ||
@@ -168,24 +159,29 @@ export function createSidebarDelegation(
         await detachThread(detach.threadId);
         return { threadId: detach.threadId, detached: true };
       }
-      if (!operation) return sidebarView(await store.read());
+      if (!operation) return current ? request(current) : sidebarView(await store.read());
       if (detach) {
-        const { folders } = await store.read();
+        const view = current ? await request(current) : await store.read();
+        if ("error" in view) return view;
+        if (!("folders" in view)) return { error: "Invalid primary sidebar response." };
+        if (current !== controller) return offline;
         if (detach.folder?.trim()) {
-          const resolved = resolveFolder(folders, detach.folder);
+          const resolved = resolveFolder(view.folders, detach.folder);
           if (!resolved.ok) return { error: resolved.error };
           detach.folder = resolved.folder.id;
         }
         await detachThread(detach.threadId);
       }
       try {
-        const result = await store.mutate((state) => applyMutation(state, operation));
+        const result = current
+          ? await request(current, operation)
+          : await store.mutate((state) => applyMutation(state, operation));
         if (detach && "error" in result) throw new Error(result.error);
         return result;
       } catch (error) {
         if (!detach) throw error;
         return {
-          error: `Thread "${detach.threadId}" was detached on the daemon, but updating sidebar.json failed: ${errorText(error)}`,
+          error: `Thread "${detach.threadId}" was detached on the daemon, but updating ${current ? "the primary sidebar" : "sidebar.json"} failed: ${errorText(error)}`,
         };
       }
     });
@@ -200,7 +196,7 @@ export function createSidebarDelegation(
         );
       if (action === "enable" && inbound && controller)
         throw new Error("Cannot control the sidebar of our active controller.");
-      const next = { ...policies, [peerId]: action === "enable" };
+      const next = SidebarPoliciesSchema.parse({ ...policies, [peerId]: action === "enable" });
       await writeJsonAtomic(policyFile, next);
       policies = next;
       if (inbound && action !== "disable") {
@@ -216,6 +212,7 @@ export function createSidebarDelegation(
     run,
     connect(selfId: string, peerId: string, client: DaemonClient) {
       const peer: Peer = { selfId, client };
+      peers.get(peerId)?.control?.release();
       peers.set(peerId, peer);
       void enqueue(async () => {
         await load();
@@ -255,9 +252,14 @@ export function createSidebarDelegation(
         if (decision === "busy") throw new Error("Sidebar already has a controller.");
         if (inboundControllerId !== controllerId) {
           await writeJsonAtomic(bindingFile, { controllerId });
+          if (isCancelled()) {
+            if (inboundControllerId)
+              await writeJsonAtomic(bindingFile, { controllerId: inboundControllerId });
+            else await rm(bindingFile, { force: true });
+            return undefined;
+          }
           inboundControllerId = controllerId;
         }
-        if (isCancelled()) return undefined;
         controller = next;
         for (const peerId of peers.keys()) reconcile(peerId);
         const release = () => {
@@ -270,8 +272,8 @@ export function createSidebarDelegation(
         return release;
       });
     },
-    reply: ({ requestId, result }: z.infer<typeof SidebarReplySchema>) => {
-      if (pending?.requestId === requestId) pending.finish(result);
+    reply: ({ requestId, result }: z.infer<typeof SidebarReplySchema>, caller: object) => {
+      if (controller?.caller === caller && pending?.requestId === requestId) pending.finish(result);
       return null;
     },
   };

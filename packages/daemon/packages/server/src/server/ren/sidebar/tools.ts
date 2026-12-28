@@ -93,7 +93,8 @@ export function createSidebarTools(run: SidebarExecute): RenTool[] {
     }),
     async execute({ action, name, folder }) {
       try {
-        return jsonResult(await run({ kind: "folder", action, name, folder }));
+        const operation = SidebarMutationSchema.parse({ kind: "folder", action, name, folder });
+        return jsonResult(await run(operation));
       } catch (error) {
         return { isError: true, text: errorText(error) };
       }

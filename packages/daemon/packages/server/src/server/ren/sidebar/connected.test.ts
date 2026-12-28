@@ -7,6 +7,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { createRenApi } from "@ren/client";
 import { PARENT_AGENT_ID_LABEL, PARENT_SERVER_ID_LABEL } from "@ren/protocol/agent-labels";
+import { SidebarRequestSchema } from "@ren/protocol/ren/plugin-rpc-schemas";
 import { SIDEBAR_PLUGIN_ID, type SidebarState } from "@ren/protocol/ren/sidebar";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DaemonClient } from "../../test-utils/daemon-client.js";
@@ -183,6 +184,10 @@ it("routes a peer agent's sidebar tools over a one-way link and keeps only detac
     pinnedIds: [child.id, `${primary.id}:home`, "other:remote"],
     unreadIds: [child.id, `${primary.id}:home`, "other:remote"],
   });
+  const beforeDetach = await call("get_sidebar");
+  await call("organize_thread", { threadId: "missing", detach: true, folder: "ren" }, true);
+  expect(await call("get_sidebar")).toEqual(beforeDetach);
+  await call("organize_thread", { threadId: child.id, detach: true, folder: "missing" }, true);
   expect(manager.getAgent(child.id)?.labels[PARENT_AGENT_ID_LABEL]).toBe(parent.id);
   expect(
     await call("organize_thread", { threadId: child.id, detach: true, folder: "ren" }),
@@ -245,6 +250,47 @@ async function agent(host: Host) {
   return { host, id, call: await agentTools(host, id) };
 }
 
+async function daemonLink(host: Host) {
+  const link = new DaemonClient({
+    url: `ws://${host.address}/ws`,
+    hostLink: true,
+    clientInfo: { name: "peer", appKind: "daemon", platform: "macos" },
+  });
+  await link.connect();
+  cleanup.push(() => link.close());
+  return link;
+}
+
+it("only accepts a reply from the socket that subscribed to delegation", async () => {
+  const peer = await start();
+  const { call } = await agent(peer);
+  const controller = await daemonLink(peer);
+  const other = await daemonLink(peer);
+  const sub = controller.observePluginRpc(SIDEBAR_PLUGIN_ID, "delegate", {
+    controllerId: "primary",
+  });
+  const sent = Promise.withResolvers<string>();
+  sub.subscribe({
+    snapshot: () => undefined,
+    update: (message) => {
+      if (message.type !== "plugin.rpc.event" || message.payload.event === "attached") return;
+      sent.resolve(SidebarRequestSchema.parse(message.payload.event).requestId);
+    },
+  });
+  await sub.ready;
+  await expect.poll(peer.delegation).toMatchObject({ inboundConnected: true });
+  const pending = call("get_sidebar");
+  const requestId = await sent.promise;
+  const result = { rev: 1, folders: [], agentFolders: {}, pinnedIds: [], unreadIds: [] };
+  await other.invokePluginRpc(SIDEBAR_PLUGIN_ID, "reply", {
+    requestId,
+    result: { ...result, rev: 2 },
+  });
+  await controller.invokePluginRpc(SIDEBAR_PLUGIN_ID, "reply", { requestId, result });
+  expect(await pending).toEqual(result);
+  await sub.release();
+});
+
 it("routes both ways while only the first host controls the sidebar", async () => {
   const a = await start();
   const b = await start();
@@ -275,13 +321,7 @@ it("routes both ways while only the first host controls the sidebar", async () =
     peerPolicies: {},
   });
   await expect(b.setControl(a.id, true)).rejects.toThrow(/controller/);
-  const link = new DaemonClient({
-    url: `ws://${a.address}/ws`,
-    hostLink: true,
-    clientInfo: { name: "peer", appKind: "daemon", platform: "macos" },
-  });
-  await link.connect();
-  cleanup.push(() => link.close());
+  const link = await daemonLink(a);
   const reverse = link.observePluginRpc(SIDEBAR_PLUGIN_ID, "delegate", {
     controllerId: b.id,
   });

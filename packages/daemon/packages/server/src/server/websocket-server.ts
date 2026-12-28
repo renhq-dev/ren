@@ -23,6 +23,7 @@ import { loadAgentHistory } from "./agent/agent-loading.js";
 import { createToolHosts } from "./agent/host-operations/index.js";
 import { DaemonLinkEndpoint, VirtualHostSocket } from "./connected-hosts/index.js";
 import { SIDEBAR_PLUGIN_ID } from "@ren/protocol/ren/sidebar";
+import { sidebarCaller } from "./ren/sidebar/contribute.js";
 import { ReverseHosts } from "./ren/reverse-hosts/index.js";
 import { ConnectedHosts, type ConnectedHostsOptions } from "./connected-hosts/index.js";
 import {
@@ -3096,12 +3097,11 @@ export class VoiceAssistantWebSocketServer {
         );
       });
     }
-    if (
+    const sidebarDelegation =
       (rpc.type === "plugin.rpc.subscribe.request" || rpc.type === "plugin.rpc.invoke.request") &&
       rpc.pluginId === SIDEBAR_PLUGIN_ID &&
-      (rpc.method === "delegate" || rpc.method === "reply") &&
-      !this.daemonLinks.has(ws)
-    ) {
+      (rpc.method === "delegate" || rpc.method === "reply");
+    if (sidebarDelegation && !this.daemonLinks.has(ws)) {
       activeConnection.session.delivery.protocolFailure(ws, {
         requestId: rpc.requestId,
         requestType: rpc.type,
@@ -3160,7 +3160,8 @@ export class VoiceAssistantWebSocketServer {
 
     const startMs = this.monotonicNow();
     try {
-      await session.handleMessage(message.message, ws);
+      if (sidebarDelegation) await sidebarCaller.run(ws, () => session.handleMessage(rpc, ws));
+      else await session.handleMessage(rpc, ws);
     } finally {
       this.activeInflightTrackers.delete(tracker);
       this.daemonInflightRequests = Math.max(0, this.daemonInflightRequests - 1);

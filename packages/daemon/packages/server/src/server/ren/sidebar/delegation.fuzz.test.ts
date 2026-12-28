@@ -28,12 +28,14 @@ it("keeps local writes separate through repeated delegation, lost replies and re
     const controller = new AbortController();
     let interrupt = false;
     const stale = new AbortController();
-    if (pick([true, false])) await peer.attach(id, { signal: stale.signal, push: vi.fn() });
+    if (pick([true, false]))
+      await peer.attach(id, { caller: stale, signal: stale.signal, push: vi.fn() });
     await peer.attach(id, {
+      caller: controller,
       signal: controller.signal,
       async push(input) {
         const { requestId, operation } = SidebarRequestSchema.parse(input);
-        peer.reply({ requestId: previous, result: { error: "late" } });
+        peer.reply({ requestId: previous, result: { error: "late" } }, controller);
         previous = requestId;
         if (interrupt) {
           controller.abort();
@@ -42,13 +44,13 @@ it("keeps local writes separate through repeated delegation, lost replies and re
         const result = operation
           ? await primary.mutate((state) => applyMutation(state, operation))
           : sidebarView(await primary.read());
-        peer.reply(SidebarReplySchema.parse({ requestId, result }));
+        peer.reply(SidebarReplySchema.parse({ requestId, result }), controller);
       },
     });
     stale.abort();
     await expect(peer.releaseController(id)).rejects.toThrow(/controller/);
     await expect(
-      peer.attach("other", { signal: controller.signal, push: vi.fn() }),
+      peer.attach("other", { caller: {}, signal: controller.signal, push: vi.fn() }),
     ).rejects.toThrow(/controller/);
     const name = pick([
       "  ",

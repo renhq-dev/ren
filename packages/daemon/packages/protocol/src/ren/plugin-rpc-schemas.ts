@@ -2,6 +2,7 @@ import { z } from "zod";
 import { API_KEY_HARNESSES, HARNESS_KEY_MODES } from "./credentials.js";
 import { MAX_INSTRUCTIONS } from "./instructions.js";
 import { END_REASONS, WAKE_EVENTS } from "./pr-watch.js";
+import { MAX_FOLDER_ID_LEN, MAX_FOLDER_NAME_LEN } from "./sidebar.js";
 
 export const EmptyRpcInputSchema = z.strictObject({});
 
@@ -302,9 +303,12 @@ export const SidebarSaveResultSchema = z.object({
 
 const SidebarPeerIdSchema = z
   .string()
+  .max(256)
   .regex(/^[\w-]+$/)
   .refine((id) => !FORBIDDEN_RECORD_KEYS.has(id));
-export const SidebarPoliciesSchema = z.record(SidebarPeerIdSchema, z.boolean());
+export const SidebarPoliciesSchema = z
+  .record(SidebarPeerIdSchema, z.boolean())
+  .refine((policies) => Object.keys(policies).length <= 256);
 const SidebarDelegationStatusSchema = z.object({
   inboundControllerId: SidebarPeerIdSchema.nullable(),
   inboundConnected: z.boolean(),
@@ -316,17 +320,25 @@ export const SidebarControllerSchema = z.object({
   controllerId: SidebarPeerIdSchema,
 });
 
+const SidebarThreadIdSchema = z
+  .string()
+  .max(512)
+  .trim()
+  .min(1)
+  .refine((id) => {
+    const parts = id.split(":");
+    return (
+      parts.length <= 2 &&
+      parts.every((part) => part.trim() && !FORBIDDEN_RECORD_KEYS.has(part.trim()))
+    );
+  });
+const SidebarFolderQuerySchema = z.string().max(256);
+
 export const SidebarMutationSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("organize"),
-    threadId: z
-      .string()
-      .trim()
-      .min(1)
-      .refine((id) =>
-        id.split(":").every((part) => part.trim() && !FORBIDDEN_RECORD_KEYS.has(part.trim())),
-      ),
-    folder: z.string().nullable().optional(),
+    threadId: SidebarThreadIdSchema,
+    folder: SidebarFolderQuerySchema.nullable().optional(),
     pinned: z.boolean().optional(),
     unread: z.boolean().optional(),
     detached: z.boolean().optional(),
@@ -334,8 +346,8 @@ export const SidebarMutationSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("folder"),
     action: z.enum(["create", "rename", "delete"]),
-    name: z.string().optional(),
-    folder: z.string().optional(),
+    name: z.string().max(256).optional(),
+    folder: SidebarFolderQuerySchema.optional(),
   }),
 ]);
 
@@ -344,30 +356,37 @@ export const SidebarRequestSchema = z.object({
   operation: SidebarMutationSchema.nullable(),
 });
 
-const SidebarViewSchema = SidebarStateSchema.pick({
-  rev: true,
-  folders: true,
-  agentFolders: true,
-  pinnedIds: true,
-  unreadIds: true,
+const SidebarReplyFolderIdSchema = z.string().max(MAX_FOLDER_ID_LEN);
+const SidebarReplyFolderSchema = z.object({
+  id: SidebarReplyFolderIdSchema,
+  name: z.string().max(MAX_FOLDER_NAME_LEN),
+});
+const SidebarViewSchema = z.object({
+  rev: z.number(),
+  folders: z.array(SidebarReplyFolderSchema).max(1024),
+  agentFolders: z
+    .record(SidebarThreadIdSchema, SidebarReplyFolderIdSchema)
+    .refine((entries) => Object.keys(entries).length <= 10000),
+  pinnedIds: z.array(SidebarThreadIdSchema).max(10000),
+  unreadIds: z.array(SidebarThreadIdSchema).max(10000),
 });
 
 export const SidebarReplySchema = z.object({
   requestId: z.uuid(),
   result: z.union([
-    z.object({ error: z.string() }),
+    z.object({ error: z.string().max(8192) }),
     SidebarViewSchema,
     z.object({
-      threadId: z.string(),
-      folder: SidebarFolderSchema.nullable(),
+      threadId: SidebarThreadIdSchema,
+      folder: SidebarReplyFolderSchema.nullable(),
       pinned: z.boolean(),
       unread: z.boolean(),
       detached: z.boolean(),
       rev: z.number(),
     }),
-    z.object({ folder: SidebarFolderSchema, created: z.boolean(), rev: z.number() }),
-    z.object({ folder: SidebarFolderSchema, renamed: z.boolean(), rev: z.number() }),
-    z.object({ deleted: SidebarFolderSchema, removedThreads: z.number(), rev: z.number() }),
+    z.object({ folder: SidebarReplyFolderSchema, created: z.boolean(), rev: z.number() }),
+    z.object({ folder: SidebarReplyFolderSchema, renamed: z.boolean(), rev: z.number() }),
+    z.object({ deleted: SidebarReplyFolderSchema, removedThreads: z.number(), rev: z.number() }),
   ]),
 });
 
