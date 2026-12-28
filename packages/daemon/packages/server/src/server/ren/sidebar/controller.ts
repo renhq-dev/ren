@@ -24,14 +24,15 @@ export async function serveSidebarRequest(
   return store.mutate<SidebarResult>(
     (state, previous) => {
       let changed = false;
-      const folderIds = new Map<string, string>();
-      const aliases = () => (folderIds.size ? Object.fromEntries(folderIds) : undefined);
+      const folderIds = new Map(Object.entries(previous?.folderIds ?? {}));
+      const aliases = () => {
+        if (!folderIds.size) return undefined;
+        const live = new Set(state.folders.map(({ id }) => id));
+        const kept = [...folderIds].filter(([from, to]) => !live.has(from) && live.has(to));
+        return kept.length ? Object.fromEntries(kept.slice(-256)) : undefined;
+      };
       for (const { seq, operation, createdId } of entries) {
-        if (previous && seq <= previous.seq) {
-          const mapped = createdId && previous.folderIds?.[createdId];
-          if (createdId && typeof mapped === "string") folderIds.set(createdId, mapped);
-          continue;
-        }
+        if (previous && seq <= previous.seq) continue;
         const scoped = { ...operation };
         if (scoped.kind === "organize")
           scoped.threadId = translate(scoped.threadId, peerId, primaryId);

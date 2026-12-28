@@ -1,4 +1,6 @@
+import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -410,6 +412,9 @@ describe("multi-host chaos", () => {
       agentFolders: { [`${b.id}:${peer.id}`]: move, [primary.id]: shared },
       pinnedIds: [`${b.id}:${peer.id}`],
     });
+    expect(await peer.call("organize_thread", { folder: local })).toMatchObject({
+      folder: { id: shared },
+    });
   });
 
   it("survives peer death after replay commits but before acknowledgement, then switches control twice", async () => {
@@ -423,6 +428,9 @@ describe("multi-host chaos", () => {
     await expect.poll(b.delegation).toMatchObject({ inboundConnected: false });
     await peer.call("manage_folder", { action: "create", name: "Queued" });
     await peer.call("organize_thread", { folder: "Queued", pinned: true });
+    for (let seq = 3; seq <= 256; seq++) {
+      await peer.call("organize_thread", { pinned: seq % 2 === 0 });
+    }
     await primary.call("manage_folder", { action: "create", name: "Queued" });
     const interrupted = Promise.withResolvers<void>();
     const invoke = LinkClient.prototype.invokePluginRpc;
@@ -455,7 +463,7 @@ describe("multi-host chaos", () => {
     };
     const restarted = await start(true, b.dir);
     expect(restarted.id).toBe(b.id);
-    expect(await restarted.delegation()).toMatchObject({ outboxPendingCount: 2 });
+    expect(await restarted.delegation()).toMatchObject({ outboxPendingCount: 256 });
     const next = await agent(restarted);
     await next.call("organize_thread", { folder: "Queued" });
     cleanup.push(() => a.api.hosts.update(registrationId, { enabled: false }));
@@ -510,16 +518,23 @@ describe("multi-host chaos", () => {
       .toMatchObject({ status: "running", pendingPermissions: [expect.anything()] });
     const target = { serverId: b.id, agentId: remote.id };
     const location = { serverId: b.id, workspaceId: workspace.id };
-    await a.api.hosts.update(registrationId, { enabled: false });
+    const outage = createServer((socket) => socket.destroy());
+    outage.listen(0, "127.0.0.1");
+    await once(outage, "listening");
+    cleanup.push(() => new Promise<void>((done) => outage.close(() => done())));
+    const address = outage.address();
+    if (!address || typeof address === "string") throw new Error("Expected a loopback address");
+    await a.api.hosts.update(registrationId, { connection: `127.0.0.1:${address.port}` });
+    await expect.poll(async () => (await a.api.hosts.list()).hosts[0]?.status).toBe("offline");
     for (const [tool, args] of [
       ["cancel_agent", target],
       ["archive_agent", target],
       ["archive_workspace", location],
     ] as const) {
-      expect(await call(tool, args, true)).toMatchObject({ serverId: b.id, code: "host_disabled" });
+      expect(await call(tool, args, true)).toMatchObject({ serverId: b.id, code: "host_offline" });
     }
     expect(await snapshot()).toMatchObject({ status: "running" });
-    await a.api.hosts.update(registrationId, { enabled: true });
+    await a.api.hosts.update(registrationId, { connection: b.address });
     await expect.poll(a.delegation).toMatchObject({ controlledPeers: [b.id] });
     expect(await call("cancel_agent", target)).toEqual({ serverId: b.id, success: true });
     await expect.poll(snapshot).toMatchObject({ status: "idle", pendingPermissions: [] });
