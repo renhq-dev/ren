@@ -537,7 +537,7 @@ describe("createSidebarStore", () => {
     store.setSortMode("name");
     store.setThreadUnread("t1", true);
     store.landDetachedThread("t1");
-    store.setProjectDefault("p1", { kind: "harness", provider: "claude" });
+    store.setProjectDefault("p1", { kind: "profile", profileId: "fast" });
     store.recordHarnessPref("claude", {
       modelId: "opus",
       thinkingOptionId: "high",
@@ -559,7 +559,7 @@ describe("createSidebarStore", () => {
       pinnedIds: [],
       agentFolders: {},
       folders: [],
-      projectDefaults: { p1: { kind: "harness", provider: "claude" } },
+      projectDefaults: { p1: { kind: "profile", profileId: "fast" } },
       lastProvider: "codex",
       providerPrefs: {
         claude: { modelId: "opus", thinkingOptionId: "high", modeId: "auto" },

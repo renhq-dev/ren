@@ -62,42 +62,55 @@ const mount = (props: Partial<Parameters<typeof ModelPicker>[0]> = {}) => {
 };
 
 describe("ModelPicker contract", () => {
-  it.each(["p1", null])(
-    "promotes and clears the draft selection in place (matched profile %s)",
+  it("promotes and clears a matched profile only in the profiles tab", () => {
+    const matchedProfileId = "p1";
+    const [value, setValue] = createSignal<ProjectDefault | null>(null);
+    const onOpenChange = vi.fn();
+    mount({
+      currentHarness: null,
+      profiles: [{ id: "p1", name: "Deep", provider: "claude", model: "opus" }],
+      matchedProfileId,
+      projectDefault: {
+        label: "ren",
+        get value() {
+          return value();
+        },
+        set: setValue,
+      },
+      onOpenChange,
+    });
+    const action = [...document.querySelectorAll("button")].find((b) =>
+      b.textContent?.startsWith("Use "),
+    )!;
+    action.focus();
+    action.click();
+    expect(untrack(value)).toEqual({ kind: "profile", profileId: "p1" });
+    expect(document.activeElement).toBe(action);
+    expect(action.textContent).toContain("Reset to last used");
+    expect(
+      document.querySelector('[role="option"]')?.textContent?.includes("Default for ren"),
+    ).toBe(true);
+    action.click();
+    expect(untrack(value)).toBeNull();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    const tabs = document.querySelectorAll<HTMLElement>('[role="tab"]');
+    must(tabs[1], "models tab").click();
+    expect(action.isConnected).toBe(false);
+  });
+
+  it.each([null, "removed"])(
+    "offers no project action without a live match (%s)",
     (matchedProfileId) => {
-      const [value, setValue] = createSignal<ProjectDefault | null>(null);
-      const onOpenChange = vi.fn();
       mount({
         currentHarness: null,
         profiles: [{ id: "p1", name: "Deep", provider: "claude", model: "opus" }],
         matchedProfileId,
-        projectDefault: {
-          label: "ren",
-          get value() {
-            return value();
-          },
-          set: setValue,
-        },
-        onOpenChange,
+        projectDefault: { label: "ren", value: { kind: "profile", profileId: "p1" }, set: vi.fn() },
       });
-      const action = [...document.querySelectorAll("button")].find((b) =>
-        b.textContent?.startsWith("Use "),
-      )!;
-      action.focus();
-      action.click();
-      expect(untrack(value)).toEqual(
-        matchedProfileId
-          ? { kind: "profile", profileId: "p1" }
-          : { kind: "harness", provider: "claude" },
-      );
-      expect(document.activeElement).toBe(action);
-      expect(action.textContent).toContain("Reset to last used");
       expect(
-        document.querySelector('[role="option"]')?.textContent?.includes("Default for ren"),
-      ).toBe(Boolean(matchedProfileId));
-      action.click();
-      expect(untrack(value)).toBeNull();
-      expect(onOpenChange).not.toHaveBeenCalled();
+        [...document.querySelectorAll("button")].some((b) => b.textContent?.startsWith("Use ")),
+      ).toBe(false);
+      expect(document.querySelector('[role="option"]')?.textContent).toContain("Default for ren");
     },
   );
 

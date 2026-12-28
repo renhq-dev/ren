@@ -229,11 +229,7 @@ export function sameProjectDefault(
   a: ProjectDefault | null | undefined,
   b: ProjectDefault | null | undefined,
 ): boolean {
-  if (!a && !b) return true;
-  if (!a || !b || a.kind !== b.kind) return false;
-  return a.kind === "harness"
-    ? b.kind === "harness" && a.provider === b.provider
-    : b.kind === "profile" && a.profileId === b.profileId;
+  return a?.profileId === b?.profileId;
 }
 
 export function setProjectDefault(
@@ -243,16 +239,8 @@ export function setProjectDefault(
 ): SidebarState {
   const id = projectId.trim();
   if (!id) return state;
-  const clean: ProjectDefault | null =
-    value?.kind === "harness"
-      ? value.provider.trim()
-        ? { kind: "harness", provider: value.provider.trim() }
-        : null
-      : value?.kind === "profile"
-        ? value.profileId.trim()
-          ? { kind: "profile", profileId: value.profileId.trim() }
-          : null
-        : null;
+  const profileId = value?.profileId.trim();
+  const clean: ProjectDefault | null = profileId ? { kind: "profile", profileId } : null;
   const current = state.projectDefaults ?? {};
   if (sameProjectDefault(current[id], clean)) return state;
   const next = { ...current };

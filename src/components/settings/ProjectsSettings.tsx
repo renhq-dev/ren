@@ -6,12 +6,8 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import FolderGit2 from "lucide-solid/icons/folder-git-2";
 import Plus from "lucide-solid/icons/plus";
 import type { ProjectsHost } from "../../lib/daemon/daemon";
-import { resolveHarnessIdentity, type AlternateAccount } from "../../lib/harnesses/harnessAccounts";
-import {
-  resolveHarnessBrand,
-  resolveModelBrand,
-  type HarnessCatalogEntry,
-} from "../../lib/harnesses/models";
+import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
+import { resolveModelBrand, type HarnessCatalogEntry } from "../../lib/harnesses/models";
 import type { Profile } from "../../lib/harnesses/profiles";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
@@ -19,9 +15,7 @@ import { projectLocationKind } from "../../lib/locations/location";
 import { attachScrollFade, SCROLL_FADE_SM } from "../../lib/motion/scrollFade";
 import {
   buildProjectDefaultOptions,
-  decodeProjectDefault,
   describeRemoval,
-  encodeProjectDefault,
   type ProjectDefaultOption,
   type ProjectRow,
 } from "../../lib/settings/projectSettings";
@@ -37,7 +31,6 @@ import { Button } from "../ui/Button";
 import { DialogFooter } from "../ui/DialogFooter";
 import { useTrailRoot, useTrailStep } from "../ui/DialogTrail";
 import formControls from "../ui/FormControls.module.css";
-import { HarnessIcon } from "../ui/HarnessIcon";
 import LocationFormView from "../ui/LocationFormView";
 import { LocationKindIcon } from "../ui/LocationKindIcon";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
@@ -57,6 +50,7 @@ interface ProjectsSettingsProps extends AdminSettingsProps {
   defaults: ProjectDefaults | null;
   harnessCatalog: readonly HarnessCatalogEntry[];
   profiles: readonly Profile[];
+  onNewProfile: () => void;
   alternateAccounts: readonly AlternateAccount[];
   allowBrowse?: boolean;
   isMobile: boolean;
@@ -68,6 +62,7 @@ interface ProjectEditorProps {
   defaults: ProjectDefaults | null;
   harnessCatalog: readonly HarnessCatalogEntry[];
   profiles: readonly Profile[];
+  onNewProfile: () => void;
   alternateAccounts: readonly AlternateAccount[];
   row: ProjectRow;
   connected: boolean;
@@ -211,54 +206,62 @@ function ProjectEditor(props: ProjectEditorProps) {
             </div>
           </Show>
           <div class={formControls.field}>
-            <label class={formControls.label} for={`default-harness-${props.row.projectId}`}>
-              {t("settings.projects.editor.defaultHarness")}
-            </label>
-            <Select<ProjectDefaultOption>
-              id={`default-harness-${props.row.projectId}`}
-              value={encodeProjectDefault(ctrl.defaultHarness())}
-              options={ctrl.defaultMenu().options}
-              groups={ctrl.defaultMenu().groups}
-              disabled={!connected() || ctrl.pending() !== null}
-              menuLabel={t("settings.projects.editor.selectDefaultHarness")}
-              icon={(option) =>
-                option.kind === "profile" ? (
-                  <ModelIcon
-                    brand={resolveModelBrand(
-                      option.model,
-                      option.harnessId,
-                      ctrl.parentHarnessByAccountId(),
-                    )}
-                    label={option.label}
-                    size={14}
-                  />
-                ) : option.kind === "harness" ? (
-                  <HarnessIcon
-                    brand={resolveHarnessBrand(option.harnessId, ctrl.parentHarnessByAccountId())}
-                    label={option.label}
-                    size={14}
-                  />
-                ) : null
+            <Show
+              when={ctrl.defaultMenu().length > 1}
+              fallback={
+                <>
+                  <span class={formControls.label}>
+                    {t("settings.projects.editor.defaultProfile")}
+                  </span>
+                  <div class={`${list.groupCard} ${styles.emptyProfiles}`}>
+                    <div class={list.row}>
+                      <span class={`${list.body} ${list.subtitle}`}>
+                        {t("settings.profiles.emptyTitle")}
+                      </span>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={!connected() || ctrl.pending() !== null}
+                        onClick={props.onNewProfile}
+                      >
+                        {t("settings.profiles.newProfile")}
+                      </Button>
+                    </div>
+                  </div>
+                </>
               }
-              tag={(option) =>
-                option.kind === "harness" ? (
-                  option.accountLabel ? (
-                    <AccountTag label={option.accountLabel} />
+            >
+              <label class={formControls.label} for={`default-profile-${props.row.projectId}`}>
+                {t("settings.projects.editor.defaultProfile")}
+              </label>
+              <Select<ProjectDefaultOption>
+                id={`default-profile-${props.row.projectId}`}
+                value={ctrl.defaultProfile()?.profileId ?? ""}
+                options={ctrl.defaultMenu()}
+                disabled={!connected() || ctrl.pending() !== null}
+                menuLabel={t("settings.projects.editor.selectDefaultProfile")}
+                icon={(option) =>
+                  option.profile ? (
+                    <ModelIcon
+                      brand={resolveModelBrand(
+                        option.profile.model,
+                        option.profile.provider,
+                        ctrl.parentHarnessByAccountId(),
+                      )}
+                      label={option.label}
+                      size={14}
+                    />
                   ) : null
-                ) : option.harnessId ? (
-                  <AccountTag
-                    label={
-                      resolveHarnessIdentity(
-                        option.harnessId,
-                        props.harnessCatalog,
-                        props.alternateAccounts,
-                      ).accountTag
-                    }
-                  />
-                ) : null
-              }
-              onChange={(value) => ctrl.setDefaultEdit(decodeProjectDefault(value))}
-            />
+                }
+                tag={(option) => <AccountTag label={option.accountLabel} />}
+                onChange={(profileId) =>
+                  ctrl.setDefaultEdit(profileId ? { kind: "profile", profileId } : null)
+                }
+              />
+              <Show when={ctrl.defaultSummary()}>
+                {(summary) => <p class={formControls.hint}>{summary()}</p>}
+              </Show>
+            </Show>
           </div>
         </Show>
         <Show when={props.row.isGit}>
@@ -395,7 +398,7 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
   });
   const choices = createMemo(() => {
     if (!props.defaults) return null;
-    const { options } = buildProjectDefaultOptions({
+    const options = buildProjectDefaultOptions({
       harnesses: props.harnessCatalog,
       profiles: props.profiles,
       accounts: props.alternateAccounts,
@@ -406,15 +409,10 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
   const subtitle = (row: ProjectRow) => {
     const defaults = props.defaults;
     if (!defaults) return null;
-    const current = defaults.harnesses[row.projectId];
+    const current = defaults.profiles[row.projectId];
     if (!row.isGit && !current) return null;
-    const option = choices()?.get(encodeProjectDefault(current));
-    const label =
-      option?.label ??
-      (current?.kind === "harness"
-        ? current.provider
-        : t("settings.projects.default.removedProfile"));
-    const parts = [label];
+    const option = choices()?.get(current?.profileId ?? "");
+    const parts = [option?.label ?? t("settings.projects.default.removedProfile")];
     if (option?.accountLabel) parts.push(option.accountLabel);
     if (row.isGit)
       parts.push(
@@ -454,6 +452,7 @@ function ProjectsView(props: ProjectsSettingsProps & { host: ProjectsHost }) {
               defaults={props.defaults}
               harnessCatalog={props.harnessCatalog}
               profiles={props.profiles}
+              onNewProfile={props.onNewProfile}
               alternateAccounts={props.alternateAccounts}
               row={ctrl.rowById(projectId) ?? initial}
               connected={props.connected}

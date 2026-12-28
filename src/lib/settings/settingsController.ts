@@ -131,7 +131,7 @@ export function createSettingsController(options: SettingsControllerOptions) {
     closeGuard = next;
   };
   let returnFocusEl: HTMLElement | null = null;
-  let discardTab: SettingsView | null = null;
+  let discardTab: SettingsView | SettingsEntryPage | null = null;
   let discardHostId: string | null | undefined = undefined;
 
   const scope = createHostScope({
@@ -253,9 +253,12 @@ export function createSettingsController(options: SettingsControllerOptions) {
     });
   };
 
-  const changeTab = (next: SettingsView) => {
+  const changeTab = (next: SettingsView | SettingsEntryPage) => {
     deferredClose.cancel();
-    setTab(next);
+    batch(() => {
+      setEntryPage(typeof next === "string" ? null : next);
+      setTab(typeof next === "string" ? next : next.tab);
+    });
   };
 
   const openScheduleThread = (threadId: string) => {
@@ -276,7 +279,7 @@ export function createSettingsController(options: SettingsControllerOptions) {
 
   const guard = (
     reason: "escape" | "close",
-    nextTab: SettingsView | null = null,
+    nextTab: SettingsView | SettingsEntryPage | null = null,
     departing = false,
   ) => {
     discardTab = nextTab;

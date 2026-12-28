@@ -754,6 +754,26 @@ describe("SettingsDialog", () => {
     expect(errors).toEqual([]);
   });
 
+  it.each([false, true])("guards a new profile from project edits (mobile %s)", async (mobile) => {
+    setProfiles([]);
+    const { settings } = await open(mobile, "projects");
+    await step(() => dialog().querySelector<HTMLElement>('[data-project-row="p1"]')!.click());
+    const field = dialog().querySelector<HTMLInputElement>("#project-name-p1")!;
+    field.value = "Edited";
+    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await step(() => button("New profile").click());
+    await step(() => button("Keep editing").click());
+    expect(settings.tab()).toBe("projects");
+    expect(field.value).toBe("Edited");
+    await step(() => button("New profile").click());
+    await step(() => button("Discard").click());
+    expect([settings.tab(), title(), settings.entryPage()]).toEqual([
+      "profiles",
+      "New profile",
+      null,
+    ]);
+  });
+
   it("keeps the remote project editor and guards unsaved edits when the peer drops", async () => {
     const plugin = fakePluginClient();
     const peerClient = {

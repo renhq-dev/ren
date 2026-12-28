@@ -131,7 +131,7 @@ export interface HostSettingsPageDeps {
   readonly onEntryPageShown: () => void;
   readonly onSignInAccount: ((input: SignInAccountRequest) => void) | undefined;
   readonly onAccountsChanged: () => void | Promise<void>;
-  readonly onNavigateTab: (tab: SettingsView) => void;
+  readonly onNavigateTab: (tab: SettingsView | HostSettingsEntryPage) => void;
   readonly onRegisterCloseGuard: RegisterCloseGuard;
   readonly onRequestDialogClose: () => void;
 }
@@ -292,6 +292,7 @@ export const SETTINGS_PAGE_DESCRIPTORS = {
         client={deps.client}
         connected={deps.connected}
         defaults={deps.projectDefaults}
+        onNewProfile={() => deps.onNavigateTab({ tab: "profiles", page: "new-profile" })}
         harnessCatalog={deps.harnessCatalog}
         profiles={deps.profiles.profiles.list()}
         alternateAccounts={deps.alternateAccounts}

@@ -266,10 +266,10 @@ export const HarnessDraftPrefSchema = z.object({
   modeId: z.string().nullable().exactOptional(),
 });
 
-export const ProjectDefaultSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("harness"), provider: z.string() }),
-  z.object({ kind: z.literal("profile"), profileId: z.string() }),
-]);
+export const ProjectDefaultSchema = z.object({
+  kind: z.literal("profile"),
+  profileId: z.string(),
+});
 
 export const SidebarStateSchema = z.object({
   version: z.literal(1),

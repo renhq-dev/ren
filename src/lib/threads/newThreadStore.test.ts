@@ -80,6 +80,11 @@ const catalog: HarnessCatalogEntry[] = [
   },
 ];
 
+const projectProfiles: Profile[] = [
+  { id: "review", name: "Review", provider: "claude", model: "opus" },
+  { id: "build", name: "Build", provider: "codex", model: "gpt" },
+];
+
 const project = {
   projectId: "p1",
   projectDisplayName: "ren",
@@ -159,6 +164,7 @@ function setup(
     initialAgents?: RenAgent[];
     initialSelected?: string | null;
     remoteCatalog?: HarnessCatalogEntry[];
+    initialProfiles?: Profile[];
     remoteProfiles?: Profile[];
     secondPeer?: ReturnType<typeof fakePeer>;
     buildForkContext?: ReturnType<typeof fakeDaemon>["buildForkContext"];
@@ -175,7 +181,7 @@ function setup(
       folders: [{ id: "f1", name: "Work" }],
       ...opts.initialSidebar,
     });
-    const [profiles, setProfiles] = createSignal<Profile[]>([]);
+    const [profiles, setProfiles] = createSignal<Profile[]>(opts.initialProfiles ?? []);
     const [harnesses, setHarnesses] = createSignal<HarnessCatalogEntry[]>(
       opts.initialCatalog ?? catalog,
     );
@@ -756,7 +762,7 @@ describe("newThreadStore", () => {
     expect(must(ctx.calls[0]).options.attachments).toHaveLength(2);
   });
 
-  it("auto-applies project defaults, preserves manual picks, and falls back when a default harness is deleted", () => {
+  it("auto-applies project defaults, preserves manual picks, and falls back when the profile or its harness disappears", () => {
     const p2 = {
       projectId: "p2",
       projectDisplayName: "acme-mono",
@@ -767,14 +773,19 @@ describe("newThreadStore", () => {
     ctx = setup({
       initialProjects: [project, p2],
       initialWorkspaces: [workspace("w1"), workspace("w2", "p2")],
+      initialProfiles: projectProfiles,
       initialSidebar: setProjectDefault(
         { ...DEFAULT_SIDEBAR_STATE, lastProvider: "claude" },
         "p2",
-        { kind: "harness", provider: "codex" },
+        { kind: "profile", profileId: "build" },
       ),
     });
     ctx.store.openDraft();
     ctx.store.selectLocation({ kind: "workspace", workspaceId: "w2" });
+    expect(ctx.store.composerDraft()!.provider).toBe("codex");
+    ctx.setProfiles([]);
+    expect(ctx.store.composerDraft()!.provider).toBe("claude");
+    ctx.setProfiles(projectProfiles);
     expect(ctx.store.composerDraft()!.provider).toBe("codex");
     ctx.store.composerDraft()!.onModelChange("claude", "opus");
     ctx.store.selectLocation({ kind: "workspace", workspaceId: "w2" });
@@ -783,10 +794,11 @@ describe("newThreadStore", () => {
     localStorage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
     reopen({
       initialCatalog: [must(catalog[0])],
+      initialProfiles: projectProfiles,
       initialSidebar: setProjectDefault(
         { ...DEFAULT_SIDEBAR_STATE, folders: [{ id: "f1", name: "Work" }] },
         "p2",
-        { kind: "harness", provider: "codex" },
+        { kind: "profile", profileId: "build" },
       ),
       ...twoProjects,
     });
@@ -1015,6 +1027,7 @@ describe("newThreadStore", () => {
       ctx = setup({
         initialProjects: [project, p2],
         initialWorkspaces: [workspace("w1"), workspace("w2", "p2")],
+        initialProfiles: projectProfiles,
         ...opts,
       });
       ctx.setHarnessesSettled(false);
@@ -1038,8 +1051,8 @@ describe("newThreadStore", () => {
     expect(picked()).toEqual(["claude", "opus", null]);
 
     const claudeProject = setProjectDefault(DEFAULT_SIDEBAR_STATE, "p1", {
-      kind: "harness",
-      provider: "claude",
+      kind: "profile",
+      profileId: "review",
     });
     openEarly({ initialSidebar: { ...claudeProject, lastProvider: "codex" } });
     ctx.store.selectLocation({ kind: "workspace", workspaceId: "w1", projectId: "p1" });
@@ -1063,24 +1076,15 @@ describe("newThreadStore", () => {
       expect(picked()).toEqual(["claude", "opus", null]);
     }
 
-    const prefersHaiku = {
-      ...claudeProject,
-      lastProvider: "codex",
-      providerPrefs: { claude: { modelId: "haiku" } } as unknown as SidebarState["providerPrefs"],
-    };
-    const claudeEntry = must(claude);
-    const codexEntry = must(catalog[1]);
-    const opusOnly = { ...claudeEntry, models: claudeEntry.models.slice(0, 1) };
-    for (const [cached, live, model] of [
-      [opusOnly, claudeEntry, "haiku"],
-      [claudeEntry, opusOnly, "opus"],
-    ] as const) {
-      openEarly({ initialCatalog: [cached, codexEntry], initialSidebar: prefersHaiku });
-      ctx.store.selectLocation({ kind: "workspace", workspaceId: "w1", projectId: "p1" });
-      ctx.setHarnesses([live, codexEntry]);
-      ctx.setHarnessesSettled(true);
-      expect(picked()).toEqual(["claude", model, null]);
-    }
+    openEarly({
+      initialSidebar: {
+        ...claudeProject,
+        providerPrefs: { claude: { modelId: "haiku" } },
+      },
+    });
+    ctx.store.selectLocation({ kind: "workspace", workspaceId: "w1", projectId: "p1" });
+    ctx.setHarnessesSettled(true);
+    expect(picked()).toEqual(["claude", "opus", null]);
   });
 
   const p2 = {
@@ -1100,8 +1104,9 @@ describe("newThreadStore", () => {
   };
 
   it("skips project choice resolution on text edits but follows changes to defaults", () => {
-    const readDefault = vi.fn(() => ({ kind: "harness" as const, provider: "codex" }));
+    const readDefault = vi.fn(() => ({ kind: "profile" as const, profileId: "build" }));
     reopen({
+      initialProfiles: projectProfiles,
       initialSidebar: {
         projectDefaults: {
           get p1() {
@@ -1119,7 +1124,9 @@ describe("newThreadStore", () => {
     draft.onTextChange("ab");
     expect(draft.provider).toBe("codex");
     expect(readDefault).not.toHaveBeenCalled();
-    ctx.setSidebarState((s) => setProjectDefault(s, "p1", { kind: "harness", provider: "claude" }));
+    ctx.setSidebarState((s) =>
+      setProjectDefault(s, "p1", { kind: "profile", profileId: "review" }),
+    );
     expect(draft.provider).toBe("claude");
   });
 
@@ -1161,14 +1168,15 @@ describe("newThreadStore", () => {
     }
   });
 
-  it("seeds the pinned checkout and harness, keeping the draft intact through inline resets", () => {
+  it("seeds the pinned checkout and profile, keeping the draft intact through inline resets", () => {
     reopen({
       ...twoProjects,
+      initialProfiles: projectProfiles,
       initialSidebar: {
         defaultProjectId: "p2",
         projectLocationDefaults: { p2: "main" },
         lastProvider: "claude",
-        projectDefaults: { p2: { kind: "harness", provider: "codex" } },
+        projectDefaults: { p2: { kind: "profile", profileId: "build" } },
       },
     });
     ctx.store.openDraft();
@@ -1191,10 +1199,11 @@ describe("newThreadStore", () => {
     reopen({
       ...twoProjects,
       remoteCatalog: catalog,
+      initialProfiles: projectProfiles,
       initialSidebar: {
         defaultProjectId: "p1",
         projectLocationDefaults: { p1: "main" },
-        projectDefaults: { p1: { kind: "harness", provider: "codex" } },
+        projectDefaults: { p1: { kind: "profile", profileId: "build" } },
       },
     });
     ctx.store.openDraft();
@@ -1311,7 +1320,7 @@ describe("newThreadStore", () => {
       ...twoProjects,
       initialSidebar: { defaultProjectId: "srv_gpu:p2" },
       remoteCatalog: catalog,
-      remoteProfiles: [profile],
+      remoteProfiles: [profile, ...projectProfiles],
     });
     ctx.setProfiles([{ ...profile, systemPrompt: "Primary" }]);
     ctx.setRemoteProjects([project, p2]);
@@ -1330,7 +1339,7 @@ describe("newThreadStore", () => {
       projectLocationDefaults: { p2: "main" },
       projectDefaults: {
         p2: { kind: "profile", profileId: "shared" },
-        p1: { kind: "harness", provider: "claude" },
+        p1: { kind: "profile", profileId: "review" },
       },
       providerPrefs: { claude: { modelId: "haiku" } },
     });
@@ -1345,14 +1354,14 @@ describe("newThreadStore", () => {
       matchedProfileId: "shared",
     });
     ctx.store.selectLocation({ kind: "worktree", projectId: "p1", serverId: "srv_gpu" });
-    expect([draft.modelId, draft.systemPrompt]).toEqual(["haiku", null]);
-    draft.onModelChange("claude", "opus");
+    expect([draft.modelId, draft.systemPrompt]).toEqual(["opus", null]);
+    draft.onModelChange("claude", "haiku");
     ctx.store.selectLocation({ kind: "worktree", projectId: "p2", serverId: "srv_gpu" });
-    expect(draft.modelId).toBe("opus");
-    draft.projectDefault!.set({ kind: "harness", provider: "claude" });
+    expect(draft.modelId).toBe("haiku");
+    draft.projectDefault!.set({ kind: "profile", profileId: "review" });
     expect(ctx.peer("srv_gpu")!.state().projectDefaults?.p2).toEqual({
-      kind: "harness",
-      provider: "claude",
+      kind: "profile",
+      profileId: "review",
     });
     expect(ctx.sidebarState().projectDefaults).toBeUndefined();
     ctx.store.selectHost(null);
@@ -1411,10 +1420,11 @@ describe("newThreadStore", () => {
   it("asks for a project only when several exist, then applies the chosen project's default", () => {
     reopen({
       ...twoProjects,
+      initialProfiles: projectProfiles,
       initialSidebar: setProjectDefault(
         { ...DEFAULT_SIDEBAR_STATE, lastProvider: "claude" },
         "p2",
-        { kind: "harness", provider: "codex" },
+        { kind: "profile", profileId: "build" },
       ),
     });
     ctx.store.openDraft();
@@ -1835,9 +1845,10 @@ describe("newThreadStore", () => {
     ctx.dispose();
     localStorage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
     ctx = setup({
+      initialProfiles: projectProfiles,
       initialSidebar: setProjectDefault(DEFAULT_SIDEBAR_STATE, "p1", {
-        kind: "harness",
-        provider: "codex",
+        kind: "profile",
+        profileId: "build",
       }),
     });
 
@@ -1916,9 +1927,10 @@ describe("newThreadStore", () => {
     localStorage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
     ctx = setup({
       initialCatalog: [must(catalog[1])],
+      initialProfiles: projectProfiles,
       initialSidebar: setProjectDefault(DEFAULT_SIDEBAR_STATE, "p1", {
-        kind: "harness",
-        provider: "claude",
+        kind: "profile",
+        profileId: "review",
       }),
     });
 
@@ -1949,6 +1961,7 @@ describe("newThreadStore", () => {
       initialWorkspaces: [workspace("w1"), workspace("w2", "p2")],
       initialCatalog: catalog,
       remoteCatalog: [must(catalog[0])],
+      initialProfiles: projectProfiles,
       initialSidebar: setProjectDefault(
         {
           ...DEFAULT_SIDEBAR_STATE,
@@ -1956,7 +1969,7 @@ describe("newThreadStore", () => {
           providerPrefs: { codex: { modelId: "gpt-next", modeId: "full" } },
         },
         "p1",
-        { kind: "harness", provider: "claude" },
+        { kind: "profile", profileId: "review" },
       ),
     });
 

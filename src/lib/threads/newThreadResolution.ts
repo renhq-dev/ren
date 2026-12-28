@@ -135,47 +135,28 @@ export function resolveGlobalDraftHarness(
 export function resolveProjectDraftHarness(
   location: NewThreadLocation | null,
   catalog: NewThreadCatalog,
-  sidebarState: Pick<SidebarState, "projectDefaults" | "providerPrefs">,
+  sidebarState: Pick<SidebarState, "projectDefaults">,
   profiles: readonly Profile[],
-  entries: readonly HarnessCatalogEntry[],
+  entries: readonly HarnessCatalogEntry[] | null,
 ) {
   const projectId = getLocationProjectId(location, catalog);
   const projectDefault = projectId ? sidebarState.projectDefaults?.[projectId] : undefined;
   if (!projectDefault) return null;
-  if (projectDefault.kind === "profile") {
-    const profile = profiles.find((p) => p.id === projectDefault.profileId);
-    if (!profile) return null;
-    if (entries.length > 0 && !entries.some((e) => e.provider === profile.provider)) return null;
-    const resolved = resolveProfileApplication(profile, entries);
-    return {
-      provider: resolved.provider,
-      modelId: resolved.modelId,
-      thinkingOptionId: resolved.thinkingOptionId,
-      modeId: resolved.permissionId,
-      harnessOrigin: "project" as const,
-      profileId: profile.id,
-      providerOptions: resolved.options,
-      carriesOptions: false,
-      systemPrompt: resolved.systemPrompt,
-      systemPromptSource: resolved.systemPrompt ? profile.name : null,
-    };
-  }
-  const entry = entries.find((e) => e.provider === projectDefault.provider);
-  if (!entry) return null;
-  const pref = Object.hasOwn(sidebarState.providerPrefs, entry.provider)
-    ? sidebarState.providerPrefs[entry.provider]
-    : undefined;
+  const profile = profiles.find((p) => p.id === projectDefault.profileId);
+  if (!profile) return null;
+  if (entries && !entries.some((e) => e.provider === profile.provider)) return null;
+  const resolved = resolveProfileApplication(profile, entries ?? []);
   return {
-    provider: entry.provider,
-    modelId: savedModelId(entry, pref?.modelId),
-    thinkingOptionId: pref?.thinkingOptionId ?? null,
-    modeId: pref?.modeId ?? null,
+    provider: resolved.provider,
+    modelId: resolved.modelId,
+    thinkingOptionId: resolved.thinkingOptionId,
+    modeId: resolved.permissionId,
     harnessOrigin: "project" as const,
-    profileId: null,
-    providerOptions: null,
+    profileId: profile.id,
+    providerOptions: resolved.options,
     carriesOptions: false,
-    systemPrompt: null,
-    systemPromptSource: null,
+    systemPrompt: resolved.systemPrompt,
+    systemPromptSource: resolved.systemPrompt ? profile.name : null,
   };
 }
 

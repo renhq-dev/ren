@@ -40,7 +40,7 @@ describe("createSidebarStore", () => {
       usageUnpinned: ["codex"],
       usageOrder: ["claude", "codex"],
       usageHidden: ["gemini"],
-      projectDefaults: { p1: { kind: "harness", provider: "claude" } },
+      projectDefaults: { p1: { kind: "profile", profileId: "fast" } },
     };
     await writeFile(
       file,
@@ -52,6 +52,7 @@ describe("createSidebarStore", () => {
         pinnedIds: ["a1", "a1", ""],
         unreadIds: ["a2", "a2"],
         ...extras,
+        projectDefaults: { ...extras.projectDefaults, p2: { kind: "harness", provider: "claude" } },
       }),
       "utf8",
     );

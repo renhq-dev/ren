@@ -953,10 +953,6 @@
     "src/lib/settings/profileEditor.ts": {
       "return:template": 1
     },
-    "src/lib/settings/projectSettings.ts": {
-      "prop:value:template": 2,
-      "return:template": 2
-    },
     "src/lib/settings/promptPredictions.ts": {
       "return:template": 1
     },

@@ -7,7 +7,7 @@ import { t } from "../i18n/runtime";
 import { buildParentHarnessByAccountId } from "../harnesses/accountRegistry";
 import type { AlternateAccount } from "../harnesses/harnessAccounts";
 import type { HarnessCatalogEntry } from "../harnesses/models";
-import type { Profile } from "../harnesses/profiles";
+import { formatProfileBundleSummary, type Profile } from "../harnesses/profiles";
 import { createArmConfirm } from "../interaction/confirm";
 import { buildNewThreadCatalog } from "../locations/locationCatalog";
 import { createLocationFlow, retainedAddProject } from "../locations/locationFlow";
@@ -72,9 +72,9 @@ export function createProjectEditorController(options: ProjectEditorControllerOp
   const [locationEdit, setLocationEdit] = createSignal<ProjectLocationMode>();
   const defaultLocation = () => locationEdit() ?? savedLocation();
   const locationChanged = () => options.row().isGit && defaultLocation() !== savedLocation();
-  const savedDefault = () => options.defaults()?.harnesses[options.row().projectId] ?? null;
+  const savedDefault = () => options.defaults()?.profiles[options.row().projectId] ?? null;
   const [defaultEdit, setDefaultEdit] = createSignal<ProjectDefault | null | undefined>(undefined);
-  const defaultHarness = () => {
+  const defaultProfile = () => {
     const edited = defaultEdit();
     return edited === undefined ? savedDefault() : edited;
   };
@@ -86,9 +86,19 @@ export function createProjectEditorController(options: ProjectEditorControllerOp
       harnesses: options.harnessCatalog(),
       profiles: options.profiles(),
       accounts: options.alternateAccounts(),
-      current: defaultHarness(),
+      current: defaultProfile() ?? savedDefault(),
     }),
   );
+  const defaultSummary = createMemo(() => {
+    const id = defaultProfile()?.profileId;
+    const option = id && defaultMenu().find((item) => item.value === id);
+    return option && option.profile
+      ? formatProfileBundleSummary(option.profile, options.harnessCatalog(), {
+          omitAccount: Boolean(option.accountLabel),
+          parentHarnessByAccountId: parentHarnessByAccountId(),
+        })
+      : null;
+  });
   const [setup, setSetup] = createSignal("");
   const [savedSetup, setSavedSetup] = createSignal<SetupCommand | null>(null);
   const [snapshot, setSnapshot] = createSignal<ProjectConfigSnapshot | null>(null);
@@ -202,7 +212,7 @@ export function createProjectEditorController(options: ProjectEditorControllerOp
     const customName = renamed();
     const editedBase = baseChanged() ? baseEdit() : null;
     if (locationChanged()) options.defaults()?.setProjectLocation(row.projectId, defaultLocation());
-    if (defaultChanged()) options.defaults()?.setHarness(row.projectId, defaultEdit() ?? null);
+    if (defaultChanged()) options.defaults()?.setProfile(row.projectId, defaultEdit() ?? null);
     batch(() => {
       setPending("save");
       setError(null);
@@ -300,10 +310,11 @@ export function createProjectEditorController(options: ProjectEditorControllerOp
     baseBranch,
     defaultLocation,
     setLocationEdit,
-    defaultHarness,
+    defaultProfile,
     setDefaultEdit,
     parentHarnessByAccountId,
     defaultMenu,
+    defaultSummary,
     setup,
     savedSetup,
     configError,

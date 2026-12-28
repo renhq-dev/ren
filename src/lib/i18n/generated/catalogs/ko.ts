@@ -1535,17 +1535,15 @@ export const catalog: CompiledCatalog = {
   "settings.projects.configError.stale":
     "호스트에서 ren.json이 변경되었습니다. 새 버전에 편집 내용을 적용하려면 다시 저장하세요.",
   "settings.projects.configError.writeFailed": "ren.json에 쓸 수 없습니다.",
-  "settings.projects.default.groupHarnesses": "하네스",
-  "settings.projects.default.groupProfiles": "프로필",
   "settings.projects.default.lastUsed": "마지막 사용",
   "settings.projects.default.removedProfile": "제거된 프로필",
   "settings.projects.defaultProject": "기본 프로젝트",
   "settings.projects.editor.defaultBaseBranch": "기본 브랜치",
-  "settings.projects.editor.defaultHarness": "기본 프로필 또는 하네스",
   "settings.projects.editor.defaultLocation": "기본 위치",
+  "settings.projects.editor.defaultProfile": "기본 프로필",
   "settings.projects.editor.displayName": "표시 이름",
   "settings.projects.editor.repoDefault": "저장소 기본값",
-  "settings.projects.editor.selectDefaultHarness": "기본 프로필 또는 하네스 선택",
+  "settings.projects.editor.selectDefaultProfile": "기본 프로필 선택",
   "settings.projects.editor.setupHintLines":
     "한 줄에 명령어 하나씩 입력하며 ren.json에 저장됩니다.",
   "settings.projects.editor.setupHintMultiline":

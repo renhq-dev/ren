@@ -273,7 +273,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       catalog(),
       state,
       hostScope.profiles(),
-      entries,
+      entries.length || harnessesSettled() ? entries : null,
     );
     const projectId = getLocationProjectId(loc, catalog()) ?? "";
     const hasProjectDef = hasConfiguredProjectDefault(loc, catalog(), state);
@@ -287,7 +287,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
         prev.scopeKey === scopeKey &&
         prev.choice.harnessOrigin === "project" &&
         prev.choice.provider === projectSeed.provider &&
-        (prev.choice.profileId ?? null) === (projectSeed.profileId ?? null)
+        prev.choice.profileId === projectSeed.profileId
       ) {
         if (prev.choice.modelId === null && projectSeed.modelId !== null) {
           const { modelId, thinkingOptionId, modeId } = projectSeed;

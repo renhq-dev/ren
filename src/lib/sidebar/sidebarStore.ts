@@ -433,8 +433,8 @@ export function createSidebarStore(
 
 export interface ProjectDefaults extends ProjectLocationDefaults {
   clearProjectDefaults: (projectId: string) => void;
-  harnesses: Record<string, ProjectDefault>;
-  setHarness: (projectId: string, value: ProjectDefault | null) => void;
+  profiles: Record<string, ProjectDefault>;
+  setProfile: (projectId: string, value: ProjectDefault | null) => void;
 }
 
 export type ProjectDefaultsStore = Pick<
@@ -477,10 +477,10 @@ export function createProjectDefaultsFor(
           sidebar.setDefaultProject(null);
         }
       },
-      get harnesses() {
+      get profiles() {
         return store.state().projectDefaults ?? {};
       },
-      setHarness: store.setProjectDefault,
+      setProfile: store.setProjectDefault,
     };
   };
 }

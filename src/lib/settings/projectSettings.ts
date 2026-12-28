@@ -1,19 +1,11 @@
 import type { RenProject } from "@ren/client";
 import type { ProjectConfig, ProjectConfigError, ProjectConfigSnapshot } from "../daemon/projects";
-import {
-  buildParentHarnessByAccountId,
-  hostDisabledBaseHarnesses,
-  resolveAccountTag,
-} from "../harnesses/accountRegistry";
-import { groupCatalogByParent, type AlternateAccount } from "../harnesses/harnessAccounts";
-import {
-  formatBaseHarnessLabel,
-  formatHarnessLabel,
-  type HarnessCatalogEntry,
-} from "../harnesses/models";
+import { hostDisabledBaseHarnesses, resolveAccountTag } from "../harnesses/accountRegistry";
+import type { AlternateAccount } from "../harnesses/harnessAccounts";
+import type { HarnessCatalogEntry } from "../harnesses/models";
 import { shortDisplayPath } from "../locations/locationCatalog";
 import type { Profile } from "../harnesses/profiles";
-import type { SelectGroup, SelectOption } from "../interaction/select";
+import type { SelectOption } from "../interaction/select";
 import { t } from "../i18n/runtime";
 import type { ProjectDefault } from "@ren/protocol/ren/sidebar";
 
@@ -155,103 +147,33 @@ export function guardAddProject(
 }
 
 export interface ProjectDefaultOption extends SelectOption {
-  kind: "global" | "profile" | "harness";
-  harnessId?: string | undefined;
-  model?: string | null | undefined;
-  accountLabel?: string | undefined;
-}
-
-export function encodeProjectDefault(value: ProjectDefault | null | undefined): string {
-  if (!value) return "";
-  return value.kind === "profile" ? `profile:${value.profileId}` : `harness:${value.provider}`;
-}
-
-export function decodeProjectDefault(raw: string): ProjectDefault | null {
-  if (raw.startsWith("profile:")) {
-    const profileId = raw.slice(8).trim();
-    return profileId ? { kind: "profile", profileId } : null;
-  }
-  if (raw.startsWith("harness:")) {
-    const harnessId = raw.slice(8).trim();
-    return harnessId ? { kind: "harness", provider: harnessId } : null;
-  }
-  return null;
+  profile?: Profile;
+  accountLabel?: string | null;
 }
 
 export function buildProjectDefaultOptions(input: {
   harnesses: readonly HarnessCatalogEntry[];
   profiles: readonly Profile[];
   accounts: readonly AlternateAccount[];
-  current: ProjectDefault | null | undefined;
-}): { options: ProjectDefaultOption[]; groups: SelectGroup[] | undefined } {
-  const parentHarnessByAccountId = buildParentHarnessByAccountId(input.accounts);
-  const grouped = groupCatalogByParent(input.harnesses, parentHarnessByAccountId, input.accounts);
-  const hasProfiles = input.profiles.length > 0;
+  current: ProjectDefault | null;
+}): ProjectDefaultOption[] {
+  const disabled = hostDisabledBaseHarnesses(input.harnesses, input.accounts);
   const options: ProjectDefaultOption[] = [
-    { value: "", label: t("settings.projects.default.lastUsed"), kind: "global" },
+    { value: "", label: t("settings.projects.default.lastUsed") },
   ];
-
   for (const profile of input.profiles) {
+    const accountLabel = resolveAccountTag(profile.provider, input.accounts, disabled);
     options.push({
-      value: `profile:${profile.id}`,
+      value: profile.id,
       label: profile.name,
-      group: "profiles",
-      kind: "profile",
-      harnessId: profile.provider,
-      model: profile.model,
+      profile,
+      accountLabel,
+      ...(accountLabel ? { keywords: accountLabel } : {}),
     });
   }
-
-  for (const parent of grouped) {
-    const multiple = parent.accounts.length > 1;
-    for (const account of parent.accounts) {
-      const tagged = multiple || !account.isDefault;
-      options.push({
-        value: `harness:${account.harnessId}`,
-        label: parent.label,
-        ...(tagged ? { accountLabel: account.label, keywords: account.label } : {}),
-        ...(hasProfiles ? { group: "harnesses" } : {}),
-        kind: "harness",
-        harnessId: account.harnessId,
-      });
-    }
+  const current = input.current?.profileId;
+  if (current && !options.some((option) => option.value === current)) {
+    options.push({ value: current, label: t("settings.projects.default.removedProfile") });
   }
-
-  const currentVal = encodeProjectDefault(input.current);
-  if (currentVal && !options.some((opt) => opt.value === currentVal) && input.current) {
-    if (input.current.kind === "profile") {
-      options.push({
-        value: currentVal,
-        label: t("settings.projects.default.removedProfile"),
-        ...(hasProfiles ? { group: "profiles" } : {}),
-        kind: "profile",
-      });
-    } else {
-      const harnessId = input.current.provider;
-      const accountLabel = resolveAccountTag(
-        harnessId,
-        input.accounts,
-        hostDisabledBaseHarnesses(input.harnesses, input.accounts),
-      );
-      options.push({
-        value: currentVal,
-        label: accountLabel
-          ? formatBaseHarnessLabel(harnessId, undefined, parentHarnessByAccountId)
-          : formatHarnessLabel(harnessId, undefined, parentHarnessByAccountId),
-        ...(accountLabel ? { accountLabel, keywords: accountLabel } : {}),
-        ...(hasProfiles ? { group: "harnesses" } : {}),
-        kind: "harness",
-        harnessId,
-      });
-    }
-  }
-
-  const groups: SelectGroup[] | undefined = hasProfiles
-    ? [
-        { id: "profiles", label: t("settings.projects.default.groupProfiles") },
-        { id: "harnesses", label: t("settings.projects.default.groupHarnesses") },
-      ]
-    : undefined;
-
-  return { options, groups };
+  return options;
 }

@@ -89,13 +89,13 @@ interface SettingsDialogProps extends AdminSettingsProps {
   isMobile: boolean;
   motion?: "none" | undefined;
   tab: SettingsView;
-  onTabChange: (tab: SettingsView) => void;
+  onTabChange: (tab: SettingsView | SettingsEntryPage) => void;
   onClose: () => void;
   getReturnFocusEl?: () => HTMLElement | null;
   restoreFocus?: boolean;
   onBeforeClose?: (
     reason: "escape" | "close",
-    nextTab?: SettingsView | null,
+    nextTab?: SettingsView | SettingsEntryPage | null,
     departing?: boolean,
   ) => boolean;
   projectDefaults: ProjectDefaults | null;
@@ -324,7 +324,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
     else props.onClose();
   };
 
-  const requestTab = (tab: SettingsView) => {
+  const requestTab = (tab: SettingsView | SettingsEntryPage) => {
     if (tab === props.tab || props.onBeforeClose?.("close", tab)) return;
     props.onTabChange(tab);
   };

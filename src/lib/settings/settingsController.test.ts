@@ -499,7 +499,7 @@ describe("createSettingsController", () => {
   it("keeps settings edits bound to their host even if removal finishes after a switch", () => {
     const ctx = setup({ onlinePeer: "gpu" });
     const { settings } = ctx;
-    settings.projectDefaults!.setHarness("p1", { kind: "harness", provider: "claude" });
+    settings.projectDefaults!.setProfile("p1", { kind: "profile", profileId: "fast" });
     const primary = ctx.state();
     settings.setSelectedHostId("gpu");
     expect(settings.projectDefaults).toBeNull();
@@ -509,8 +509,8 @@ describe("createSettingsController", () => {
     expect(defaults.defaultProjectId).toBeNull();
     defaults.setDefaultProject("p1");
     expect(ctx.state().defaultProjectId).toBe("gpu:p1");
-    expect(defaults.harnesses).toEqual({});
-    defaults.setHarness("p1", { kind: "profile", profileId: "build" });
+    expect(defaults.profiles).toEqual({});
+    defaults.setProfile("p1", { kind: "profile", profileId: "build" });
     defaults.setProjectLocation("p1", "main");
     settings.setSelectedHostId(null);
     expect(settings.projectDefaultsFor("gpu")?.locations.p1).toBe("main");
@@ -518,7 +518,7 @@ describe("createSettingsController", () => {
     expect(settings.projectDefaultsFor("gpu")).toMatchObject({
       defaultProjectId: null,
       locations: {},
-      harnesses: {},
+      profiles: {},
     });
     expect(ctx.state()).toEqual(primary);
     ctx.dispose();
@@ -552,8 +552,8 @@ describe("createSettingsController", () => {
       expect(ctx.settings.profiles.defaultCwd).toBe("/first");
       ctx.setWorkspace({ workspaceDirectory: "/picked" } as RenWorkspace);
       expect(ctx.settings.profiles.defaultCwd).toBe("/picked");
-      ctx.settings.projectDefaults!.setHarness("p1", { kind: "harness", provider: "claude" });
-      expect(ctx.state().projectDefaults).toEqual({ p1: { kind: "harness", provider: "claude" } });
+      ctx.settings.projectDefaults!.setProfile("p1", { kind: "profile", profileId: "fast" });
+      expect(ctx.state().projectDefaults).toEqual({ p1: { kind: "profile", profileId: "fast" } });
 
       ctx.settings.openSettings("schedules");
       ctx.settings.schedulesForHost(PRIMARY_HOST_VALUE).onOpenThread("a");

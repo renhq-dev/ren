@@ -2,9 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RenProject } from "@ren/client";
 import {
   buildProjectDefaultOptions,
-  decodeProjectDefault,
   describeRemoval,
-  encodeProjectDefault,
   nextCustomName,
   readSetupCommand,
   rebaseSetupCommand,
@@ -173,7 +171,7 @@ describe("project settings", () => {
     );
   });
 
-  it("builds project default options with profiles and grouped multi-account labels", () => {
+  it("builds project default options from profiles with account labels", () => {
     const catalog: HarnessCatalogEntry[] = [
       { provider: "claude", label: "Claude Code", models: [], modes: [] },
       { provider: "claude-work", label: "Claude Code (Work)", models: [], modes: [] },
@@ -198,63 +196,17 @@ describe("project settings", () => {
       accounts,
       current: null,
     });
-    expect(built.options.map((o) => [o.value, o.label, o.accountLabel])).toEqual([
-      ["", "Last used", undefined],
-      ["profile:p-fast", "Work Fast", undefined],
-      ["harness:claude", "Claude Code", "Default"],
-      ["harness:claude-work", "Claude Code", "Work"],
-      ["harness:codex", "Codex", undefined],
+    expect(built.map((o) => [o.value, o.accountLabel])).toEqual([
+      ["", undefined],
+      ["p-fast", "Work"],
     ]);
-    expect(built.groups?.map((g) => g.id)).toEqual(["profiles", "harnesses"]);
-
-    expect(encodeProjectDefault({ kind: "harness", provider: "claude-work" })).toBe(
-      "harness:claude-work",
-    );
-    expect(decodeProjectDefault("profile:p-fast")).toEqual({
-      kind: "profile",
-      profileId: "p-fast",
-    });
-    expect(decodeProjectDefault("")).toBeNull();
-
     const missing = buildProjectDefaultOptions({
       harnesses: catalog,
-      profiles,
+      profiles: [],
       accounts,
       current: { kind: "profile", profileId: "p-gone" },
     });
-    expect(
-      missing.options.some((o) => o.value === "profile:p-gone" && o.label === "Removed profile"),
-    ).toBe(true);
-
-    const disabledBase = buildProjectDefaultOptions({
-      harnesses: [{ provider: "claude-work", label: "Claude Code (Work)", models: [], modes: [] }],
-      profiles: [],
-      accounts,
-      current: null,
-    });
-    expect(disabledBase.options.map((o) => [o.value, o.label, o.accountLabel])).toEqual([
-      ["", "Last used", undefined],
-      ["harness:claude-work", "Claude Code", "Work"],
-    ]);
-
-    const disabledAlternate = buildProjectDefaultOptions({
-      harnesses: [{ provider: "claude", label: "Claude Code", models: [], modes: [] }],
-      profiles: [],
-      accounts: [
-        {
-          id: "claude-alt",
-          parentHarnessId: "claude",
-          label: "Research",
-          configDir: "/Users/me/.claude-alt",
-          enabled: false,
-        },
-      ],
-      current: { kind: "harness", provider: "claude-alt" },
-    });
-    expect(disabledAlternate.options.map((o) => [o.value, o.label, o.accountLabel])).toEqual([
-      ["", "Last used", undefined],
-      ["harness:claude", "Claude Code", undefined],
-      ["harness:claude-alt", "Claude Code", "Research"],
-    ]);
+    expect(missing.map((o) => o.value)).toEqual(["", "p-gone"]);
+    expect(missing[1]?.profile).toBeUndefined();
   });
 });

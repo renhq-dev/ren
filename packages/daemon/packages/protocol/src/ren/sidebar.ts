@@ -66,16 +66,9 @@ function normalizeRev(value: unknown): number {
 
 function normalizeProjectDefault(raw: unknown): ProjectDefault | null {
   const rec = asRecord(raw);
-  if (!rec) return null;
-  if (rec.kind === "harness") {
-    const harnessId = cleanStr(rec.provider, 64);
-    return harnessId ? { kind: "harness", provider: harnessId } : null;
-  }
-  if (rec.kind === "profile") {
-    const profileId = cleanStr(rec.profileId, 128);
-    return profileId ? { kind: "profile", profileId } : null;
-  }
-  return null;
+  if (rec?.kind !== "profile") return null;
+  const profileId = cleanStr(rec.profileId, 128);
+  return profileId ? { kind: "profile", profileId } : null;
 }
 
 export function locationKey(location: NewThreadLocation): string {

@@ -17,3 +17,7 @@
   flex-shrink: 0;
   color: var(--accent-text);
 }
+
+.emptyProfiles {
+  margin-inline: 0;
+}

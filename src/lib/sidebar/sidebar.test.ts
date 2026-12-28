@@ -110,14 +110,14 @@ describe("sidebar state, grouping, and sorting", () => {
     ]).toEqual([["claude:1"], ["p1"], true]);
 
     const overflow = Object.fromEntries(
-      Array.from({ length: 300 }, (_, i) => [`p${i}`, { kind: "harness", provider: "claude" }]),
+      Array.from({ length: 300 }, (_, i) => [`p${i}`, { kind: "profile", profileId: "fast" }]),
     );
     expect(
       Object.keys(normalizeSidebarState({ projectDefaults: overflow }).projectDefaults ?? {}),
     ).toHaveLength(256);
     expect(
       setProjectDefault(
-        setProjectDefault(DEFAULT_SIDEBAR_STATE, "p1", { kind: "harness", provider: "claude" }),
+        setProjectDefault(DEFAULT_SIDEBAR_STATE, "p1", { kind: "profile", profileId: "fast" }),
         "p1",
         null,
       ),

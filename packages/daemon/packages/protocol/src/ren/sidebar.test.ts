@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ProjectDefaultSchema } from "./plugin-rpc-schemas.js";
 import { DEFAULT_SIDEBAR_STATE, normalizeSidebarState } from "./sidebar.js";
 
 const STORED_WITHOUT_USAGE = {
@@ -13,6 +14,19 @@ const STORED_WITHOUT_USAGE = {
   lastProvider: "claude",
   providerPrefs: {},
 };
+
+it("rejects harness defaults on the wire and drops only those defaults on load", () => {
+  const legacy = { kind: "harness", provider: "claude" };
+  const profile = { kind: "profile", profileId: "fast" };
+  expect(ProjectDefaultSchema.safeParse(legacy).success).toBe(false);
+  expect(ProjectDefaultSchema.parse(profile)).toEqual(profile);
+  expect(
+    normalizeSidebarState({
+      ...STORED_WITHOUT_USAGE,
+      projectDefaults: { a: legacy, b: profile },
+    }),
+  ).toEqual({ ...STORED_WITHOUT_USAGE, projectDefaults: { b: profile } });
+});
 
 describe("sidebar state usage preferences", () => {
   it("leaves usage fields absent when stored state has none", () => {

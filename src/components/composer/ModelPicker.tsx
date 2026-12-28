@@ -32,7 +32,6 @@ import { PickerList, PickerOption } from "../ui/PickerList";
 import rows from "../ui/MenuRows.module.css";
 import list from "../ui/PickerList.module.css";
 import { Tabs, type TabItem } from "../ui/Tabs";
-import { sameProjectDefault } from "../../lib/sidebar/sidebar";
 import type { DraftProjectDefault } from "../../lib/threads/newThreadStore";
 import { Pill } from "../ui/Pill";
 import { ProjectDefaultFooter } from "./ProjectDefaultFooter";
@@ -194,24 +193,18 @@ export function ModelPicker(props: ModelPickerProps) {
   };
 
   const project = createMemo(() => props.projectDefault);
-  const defaultProfileId = createMemo(() => {
-    const value = project()?.value;
-    return value?.kind === "profile" ? value.profileId : null;
-  });
+  const defaultProfileId = createMemo(() => project()?.value?.profileId);
   const defaultAction = createMemo(() => {
     const target = project();
-    const provider = activeHarnessId();
-    if (!target || !provider) return null;
+    if (!target || activeView() !== "profiles") return null;
     const profile = props.profiles.find((p) => p.id === props.matchedProfileId);
-    const value = profile
-      ? { kind: "profile" as const, profileId: profile.id }
-      : { kind: "harness" as const, provider };
-    const matches = sameProjectDefault(value, target.value);
+    if (!profile) return null;
+    const matches = () => defaultProfileId() === profile.id;
     return {
       project: target.label,
-      choice: profile?.name ?? harnessLabel(),
-      reset: matches ? t("composer.defaults.resetLast") : null,
-      onChange: () => project()?.set(matches ? null : value),
+      choice: profile.name,
+      reset: matches() ? t("composer.defaults.resetLast") : null,
+      onChange: () => project()?.set(matches() ? null : { kind: "profile", profileId: profile.id }),
     };
   });
 

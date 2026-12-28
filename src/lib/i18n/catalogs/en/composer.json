@@ -213,11 +213,11 @@
   "composer.defaults.resetWorktree": "Reset to New worktree",
   "composer.defaults.use": {
     "message": "Use {choice} as default for {project}",
-    "description": "Save a checkout mode, profile, or harness as a project default",
+    "description": "Save a checkout mode or profile as a project default",
     "placeholders": {
       "choice": {
         "type": "string",
-        "description": "Checkout mode, profile, or harness label"
+        "description": "Checkout mode or profile label"
       },
       "project": {
         "type": "string",

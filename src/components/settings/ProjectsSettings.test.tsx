@@ -110,6 +110,7 @@ function mount(remote = false) {
           defaults={settings.projectDefaults}
           harnessCatalog={[]}
           profiles={[]}
+          onNewProfile={() => {}}
           alternateAccounts={[]}
           isMobile={false}
           onRegisterCloseGuard={() => {}}
@@ -159,7 +160,7 @@ describe("ProjectsSettings", () => {
     const { root, state, plugin, removeProject } = mount(true);
     plugin.push({
       rev: 4,
-      projectDefaults: { p1: { kind: "harness", provider: "codex" } },
+      projectDefaults: { p1: { kind: "profile", profileId: "removed" } },
     });
     const row = () => root.querySelector<HTMLButtonElement>("[data-project-row]");
     const select = root.querySelector<HTMLButtonElement>("#default-project")!;
@@ -173,6 +174,13 @@ describe("ProjectsSettings", () => {
     expect(select.textContent).toContain("ren");
     expect(row()!.querySelector('[role="img"][aria-label="Default project"]')).toBeTruthy();
     row()!.click();
+    const profile = root.querySelector<HTMLButtonElement>("#default-profile-p1")!;
+    expect(profile.textContent).toContain("Removed profile");
+    profile.click();
+    document.querySelector<HTMLButtonElement>('[role="option"]')!.click();
+    expect(profile.textContent).toContain("Last used");
+    profile.click();
+    document.querySelectorAll<HTMLButtonElement>('[role="option"]')[1]!.click();
     root.querySelectorAll<HTMLButtonElement>('[role="radio"]')[1]!.click();
     root.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
     await vi.waitFor(() => expect(row()?.textContent).toContain("Main checkout"));
@@ -344,6 +352,7 @@ describe("ProjectsSettings", () => {
           defaults={null}
           harnessCatalog={[]}
           profiles={[]}
+          onNewProfile={() => {}}
           alternateAccounts={[]}
           isMobile={false}
           onRegisterCloseGuard={() => {}}
@@ -429,6 +438,7 @@ describe("ProjectsSettings", () => {
             defaults={null}
             harnessCatalog={[]}
             profiles={[]}
+            onNewProfile={() => {}}
             alternateAccounts={[]}
             isMobile={false}
             onRegisterCloseGuard={() => {}}
@@ -536,6 +546,7 @@ describe("ProjectsSettings", () => {
             defaults={null}
             harnessCatalog={[]}
             profiles={[]}
+            onNewProfile={() => {}}
             alternateAccounts={[]}
             isMobile={false}
             onRegisterCloseGuard={() => {}}
