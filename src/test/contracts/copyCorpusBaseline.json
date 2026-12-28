@@ -117,10 +117,9 @@
     "src/components/rightSidebar/RepoHostMark.tsx": {
       "literal": 2
     },
-    "src/components/rightSidebar/RightSidebar.tsx": {
+    "src/components/rightSidebar/SidebarDetails.tsx": {
       "jsx:Keyed:jsx-attr:by:template": 1,
-      "literal": 2,
-      "return:literal": 3
+      "literal": 1
     },
     "src/components/settings/AboutView.tsx": {
       "jsx:Pill:jsx-run": 1,
@@ -348,7 +347,7 @@
       "prop:add:literal": 1,
       "prop:remove:literal": 1
     },
-    "src/components/timeline/VisualDialog.tsx": {
+    "src/components/timeline/VisualDialogView.tsx": {
       "prop:key:literal": 1
     },
     "src/components/timeline/WaitingMenu.tsx": {

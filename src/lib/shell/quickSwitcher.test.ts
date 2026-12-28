@@ -6,12 +6,11 @@ import type { LocationKind } from "../locations/location";
 import { buildNewThreadCatalog } from "../locations/locationCatalog";
 import {
   buildQuickSwitcherItems,
-  claimsQuickSwitcherFocus,
-  defersQuickSwitcherClose,
   searchQuickSwitcher,
   type QuickSwitcherItem,
   type QuickSwitcherTerminal,
 } from "./quickSwitcher";
+import { claimsQuickSwitcherFocus, defersQuickSwitcherClose } from "./appOverlays";
 import { buildSidebarSections } from "../sidebar/sidebar";
 import { DEFAULT_SIDEBAR_STATE, type SidebarState } from "@ren/protocol/ren/sidebar";
 import type { TerminalInfo } from "../terminals/terminalProtocol";

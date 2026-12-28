@@ -198,7 +198,7 @@ const STATIC_TOOLTIP_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/git/CommitsPane.tsx": 3,
   "src/components/git/gitNav.tsx": 1,
   "src/components/rightSidebar/ActivityRows.tsx": 1,
-  "src/components/rightSidebar/RightSidebar.tsx": 3,
+  "src/components/rightSidebar/SidebarDetails.tsx": 3,
   "src/components/settings/AboutView.tsx": 1,
   "src/components/settings/PrimaryHostCard.tsx": 2,
   "src/components/settings/SettingsNav.tsx": 1,

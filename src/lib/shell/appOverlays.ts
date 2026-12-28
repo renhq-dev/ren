@@ -4,6 +4,26 @@ import type { FilePreviewTarget } from "../media/filePreview";
 import type { LightboxGallery } from "../media/lightboxGallery";
 import type { HeartbeatTarget, OpenHeartbeat } from "../threads/heartbeatDialog";
 import type { VisualDialogTarget } from "../visuals/visualInteract";
+import type { QuickSwitcherItem } from "./quickSwitcher";
+
+export function defersQuickSwitcherClose(item: QuickSwitcherItem): boolean {
+  return (
+    item.kind === "thread" ||
+    item.kind === "project" ||
+    (item.kind === "action" && (item.action === "newThread" || item.action === "nextAttention"))
+  );
+}
+
+export function claimsQuickSwitcherFocus(item: QuickSwitcherItem): boolean {
+  return (
+    item.kind === "folder" ||
+    (item.kind === "action" &&
+      (item.action === "focusThreads" ||
+        item.action === "focusTimeline" ||
+        item.action === "focusComposer" ||
+        item.action === "focusDetails"))
+  );
+}
 
 export type AppOverlayStore = ReturnType<typeof createAppOverlayStore>;
 

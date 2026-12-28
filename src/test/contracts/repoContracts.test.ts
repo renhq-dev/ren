@@ -124,7 +124,7 @@ const COMPONENT_CREATE_EFFECT_ALLOWLIST: Readonly<Record<string, number>> = {
   "src/components/timeline/OutOfQuotaTail.tsx": 1,
   "src/components/timeline/StepsGroup.tsx": 1,
   "src/components/timeline/TimelineSearchBar.tsx": 1,
-  "src/components/timeline/VisualDialog.tsx": 1,
+  "src/components/timeline/VisualDialogView.tsx": 1,
   "src/components/timeline/WaitingMenu.tsx": 1,
   "src/components/topBar/ThreadTitleMenu.tsx": 1,
   "src/components/topBar/TopChrome.tsx": 1,

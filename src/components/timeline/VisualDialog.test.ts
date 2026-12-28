@@ -117,8 +117,8 @@ describe("VisualDialog modal contract", () => {
       .filter(([, source]) => source.includes("<iframe"))
       .map(([file]) => file)
       .sort();
-    expect(iframeFiles).toEqual(["src/components/timeline/VisualDialog.tsx"]);
-    const dialogSource = appTsx["src/components/timeline/VisualDialog.tsx"];
+    expect(iframeFiles).toEqual(["src/components/timeline/VisualDialogView.tsx"]);
+    const dialogSource = appTsx["src/components/timeline/VisualDialogView.tsx"];
     expect(dialogSource).toContain('sandbox="allow-scripts"');
     expect(dialogSource).not.toContain("allow-same-origin");
 

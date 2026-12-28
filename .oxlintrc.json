@@ -857,7 +857,7 @@
     {
       "files": [
         "src/components/timeline/TimelineRow.tsx",
-        "src/components/timeline/VisualDialog.tsx"
+        "src/components/timeline/VisualDialogView.tsx"
       ],
       "rules": {
         "eslint/no-restricted-imports": [

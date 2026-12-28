@@ -216,7 +216,7 @@ function createTestContext(
 }
 
 describe("AppOverlays", () => {
-  it("skips building Quick Switcher items while closed and rebuilds once opened", () => {
+  it("skips building Quick Switcher items while closed and rebuilds once opened", async () => {
     const buildSpy = vi.spyOn(quickSwitcher, "buildQuickSwitcherItems");
     const [sections, setSections] = createSignal({ pinned: [], folders: [], inbox: [] });
     const [hasGit, setHasGit] = createSignal(false);
@@ -239,7 +239,7 @@ describe("AppOverlays", () => {
     expect(buildSpy).not.toHaveBeenCalled();
 
     overlays.setQuickSwitcherOpen(true);
-    expect(buildSpy).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(buildSpy).toHaveBeenCalledTimes(1));
 
     setHasGit(false);
     expect(buildSpy).toHaveBeenCalledTimes(2);
@@ -250,7 +250,7 @@ describe("AppOverlays", () => {
     expect(buildSpy).toHaveBeenCalledTimes(2);
   });
 
-  it("wires Quick Switcher What's new action to WhatsNewDialog with keyboard motion and omits it when whatsNew is null", () => {
+  it("wires Quick Switcher What's new action to WhatsNewDialog with keyboard motion and omits it when whatsNew is null", async () => {
     const overlays = createAppOverlayStore();
     const onOpenWhatsNew = vi.fn((returnFocusEl?: HTMLElement | null, byKeyboard = false) => {
       overlays.openWhatsNew(returnFocusEl ?? null, byKeyboard);
@@ -277,6 +277,7 @@ describe("AppOverlays", () => {
     const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     input.value = "changelog";
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.waitFor(() => expect(document.querySelector('[role="option"]')).toBeTruthy());
     const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((el) =>
       el.textContent?.includes("What's new"),
     );
@@ -309,6 +310,7 @@ describe("AppOverlays", () => {
       document.body,
     );
     overlays.setQuickSwitcherOpen(true);
+    await vi.waitFor(() => expect(document.querySelector('[role="option"]')).toBeTruthy());
     const nullOptions = [...document.querySelectorAll<HTMLElement>('[role="option"]')].map(
       (el) => el.textContent,
     );

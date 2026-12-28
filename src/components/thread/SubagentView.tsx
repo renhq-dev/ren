@@ -30,7 +30,7 @@ import {
   formatWorkingStatus,
   sameNullableWorkingStatus,
 } from "../../lib/timeline/turnStatus";
-import { preloadVisuals } from "../../lib/visuals/visualPreload";
+import { preloadTimelineVisuals } from "../timeline/MessageSegmentView";
 import { TurnStatusRow } from "../timeline/StatusRow";
 import { StepsGroup } from "../timeline/StepsGroup";
 import { TimelineRow } from "../timeline/TimelineRow";
@@ -313,7 +313,7 @@ export default function SubagentView(props: SubagentViewProps) {
     parentThreadId,
     subagentId: () => props.subagent.id,
     onTimeline: (handler) => props.onTimeline(handler),
-    prepare: (items) => preloadVisuals(items, parentThreadId()),
+    prepare: (items) => preloadTimelineVisuals(items, parentThreadId()),
   });
 
   let transcriptEl!: HTMLDivElement;

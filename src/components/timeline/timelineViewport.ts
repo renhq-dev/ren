@@ -18,7 +18,7 @@ import type { TimelineSession, TimelineSessionView } from "../../lib/timeline/ti
 import { addFlightPart, flightGraceMs } from "../../lib/platform/keyboardFlight";
 import { createThreadArrival, resolveArrivalStartOpacity } from "../../lib/timeline/threadArrival";
 import { VISUAL_LOAD_EVENT } from "../../lib/visuals/visualArrival";
-import { preloadVisuals } from "../../lib/visuals/visualPreload";
+import { preloadTimelineVisuals } from "./MessageSegmentView";
 import { forwardWheelToScroller } from "../../lib/platform/wheelPassthrough";
 
 interface TimelineViewportOptions {
@@ -82,7 +82,7 @@ export function createTimelineViewport(options: TimelineViewportOptions) {
   });
 
   const sessionView: TimelineSessionView = {
-    measure: (items, threadId) => preloadVisuals(items, threadId),
+    measure: (items, threadId) => preloadTimelineVisuals(items, threadId),
     requestFrame: (run) => requestAnimationFrame(run),
     cancelFrame: (id) => cancelAnimationFrame(id),
     reveal: (isCurrent, shown, arrive, fromOpacity = 0) => {

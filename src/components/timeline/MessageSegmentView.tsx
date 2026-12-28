@@ -1,12 +1,23 @@
-import { Match, Show, Switch, untrack } from "solid-js";
+import { lazy, Match, Show, Switch, untrack } from "solid-js";
 import type { RenDaemonClient } from "../../lib/daemon/daemon";
+import { t } from "../../lib/i18n/runtime";
 import { isLocalVideoUrl } from "../../lib/platform/edgeContract";
 import { renderVideoFileBlock } from "../../lib/timeline/markdown";
 import type { MessageSegment } from "../../lib/timeline/segments";
+import type { TimelineItem } from "../../lib/timeline/timeline";
+import { preloadVisuals } from "../../lib/visuals/visualPreload";
+import { LazyBoundary } from "../ui/LazyBoundary";
 import { Markdown } from "../ui/Markdown";
 import { CodeBlock } from "./CodeBlock";
 import { StandaloneImage, StandaloneVideo } from "./TimelineMedia";
-import { VisualFrame } from "./VisualFrame";
+
+const VisualFrame = lazy(() =>
+  import("./VisualFrame").then(({ VisualFrame }) => ({ default: VisualFrame })),
+);
+
+export function preloadTimelineVisuals(items: readonly TimelineItem[], threadKey: string | null) {
+  return preloadVisuals(items, threadKey, { preloadFrame: VisualFrame.preload });
+}
 
 interface MessageSegmentViewProps {
   segment: MessageSegment;
@@ -31,14 +42,19 @@ export function MessageSegmentView(props: MessageSegmentViewProps) {
     <Switch>
       <Match when={visual()}>
         {(seg) => (
-          <VisualFrame
-            title={seg().title}
-            path={seg().path}
-            hostId={props.hostId}
-            draftThreadId={props.draftThreadId}
-            readFile={props.readFile}
-            arrive={Boolean(props.live)}
-          />
+          <LazyBoundary
+            title={t("timeline.visual.loadErrorTitle")}
+            label={t("timeline.visual.loading")}
+          >
+            <VisualFrame
+              title={seg().title}
+              path={seg().path}
+              hostId={props.hostId}
+              draftThreadId={props.draftThreadId}
+              readFile={props.readFile}
+              arrive={Boolean(props.live)}
+            />
+          </LazyBoundary>
         )}
       </Match>
       <Match when={code()}>

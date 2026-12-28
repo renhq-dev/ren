@@ -30,6 +30,70 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("closes a pending visual and restores the opener on keyboard and pointer reopens", async () => {
+  const opener = document.createElement("button");
+  opener.style.position = "fixed";
+  document.body.append(opener);
+  opener.focus();
+  const overlays = createAppOverlayStore();
+  const open = (byKeyboard: boolean) =>
+    overlays.openVisualDialog({
+      title: "Latency",
+      path: "/v/latency.html",
+      hostId: null,
+      byKeyboard,
+      returnFocus: () => opener,
+    });
+  opener.onclick = () => open(false);
+  const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+  const escape = () =>
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+  const content = document.createDocumentFragment();
+  content.append("Latency");
+  const peek = vi
+    .spyOn(visualDocs, "peek")
+    .mockReturnValue({ mode: "static", template: null, visual: { css: "", content } });
+  try {
+    dispose = render(
+      () => (
+        <VisualDialog
+          target={overlays.visualDialog()}
+          isMobile={false}
+          onClose={overlays.closeVisualDialog}
+        />
+      ),
+      host,
+    );
+    open(true);
+    expect(dialog()?.querySelector("button")).toBeTruthy();
+    escape();
+    await vi.waitFor(() => {
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(opener);
+    });
+    for (const keyboard of [false, true]) {
+      if (keyboard) open(true);
+      else opener.click();
+      await vi.waitFor(() => {
+        expect(dialog()?.querySelector("[data-shadow-focus]")?.shadowRoot?.textContent).toContain(
+          "Latency",
+        );
+        expect(dialog()?.contains(document.activeElement)).toBe(true);
+      });
+      if (keyboard) escape();
+      else dialog()!.querySelector<HTMLButtonElement>("button")!.click();
+      await vi.waitFor(() => {
+        expect(dialog()).toBeNull();
+        expect(document.activeElement).toBe(opener);
+      });
+    }
+  } finally {
+    peek.mockRestore();
+  }
+});
+
 it("resolves the visual's content to the host it was read from", () => {
   const readFile = () => new Promise<never>(() => {});
   const [target, setTarget] = createSignal<VisualDialogTarget>({

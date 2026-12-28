@@ -1,0 +1,311 @@
+import {
+  createMemo,
+  createSelector,
+  onCleanup,
+  Show,
+  untrack,
+  type Accessor,
+  type JSX,
+} from "solid-js";
+import { Dynamic } from "solid-js/web";
+import BellDot from "lucide-solid/icons/bell-dot";
+import CalendarClock from "lucide-solid/icons/calendar-clock";
+import Folder from "lucide-solid/icons/folder";
+import GitCompareArrows from "lucide-solid/icons/git-compare-arrows";
+import Info from "lucide-solid/icons/info";
+import Keyboard from "lucide-solid/icons/keyboard";
+import MessageSquare from "lucide-solid/icons/message-square";
+import PanelLeft from "lucide-solid/icons/panel-left";
+import PanelRight from "lucide-solid/icons/panel-right";
+import RefreshCw from "lucide-solid/icons/refresh-cw";
+import type Search from "lucide-solid/icons/search";
+import Settings from "lucide-solid/icons/settings";
+import SquarePen from "lucide-solid/icons/square-pen";
+import Terminal from "lucide-solid/icons/terminal";
+import { i18n, t } from "../../lib/i18n/runtime";
+import { createOpenSnapshot } from "../../lib/interaction/stableOrder";
+import { Keyed } from "../../lib/keyed";
+import { messageSearchHint } from "../../lib/interaction/keyboardShortcuts";
+import {
+  buildQuickSwitcherItems,
+  disambiguateVisibleForPhone,
+  searchQuickSwitcher,
+  type QuickSwitcherAction,
+  type QuickSwitcherGroup,
+  type QuickSwitcherItem,
+} from "../../lib/shell/quickSwitcher";
+import type { HistoryTab } from "../../lib/sidebar/switcherHistory";
+import { formatThreadStatusLabel } from "../../lib/daemon/threads";
+import { AccountTag } from "../ui/AccountTag";
+import { BaseButton } from "../ui/BaseButton";
+import { ShortcutHint } from "../ui/Kbd";
+import { StateGlyph } from "../ui/StateGlyph";
+import { SubagentStatusIcon } from "../ui/SubagentStatusIcon";
+import { InlineEmpty } from "../ui/States";
+import { LocationKindIcon } from "../ui/LocationKindIcon";
+import { TerminalGlyph } from "../ui/TerminalGlyph";
+import { SectionHeader } from "../ui/SectionHeader";
+import type { QuickSwitcherProps } from "./QuickSwitcher";
+import styles from "./QuickSwitcher.module.css";
+
+const ACTION_ICONS: Record<QuickSwitcherAction, typeof Search> = {
+  newThread: SquarePen,
+  nextAttention: BellDot,
+  focusThreads: PanelLeft,
+  focusTimeline: MessageSquare,
+  focusComposer: SquarePen,
+  focusDetails: PanelRight,
+  toggleLeftSidebar: PanelLeft,
+  toggleRightSidebar: PanelRight,
+  openGitChanges: GitCompareArrows,
+  openTerminals: Terminal,
+  openSchedules: CalendarClock,
+  openShortcuts: Keyboard,
+  openWhatsNew: Info,
+  checkForUpdates: RefreshCw,
+  openSettings: Settings,
+};
+
+const itemKey = (item: QuickSwitcherItem) => item.key;
+
+function resolveGroupLabel(
+  group: QuickSwitcherGroup,
+  byKey: ReadonlyMap<string, QuickSwitcherItem>,
+): string {
+  const translator = i18n();
+  if (group.id === "threads") return translator.t("switcher.group.threads");
+  if (group.id === "terminals") return translator.t("switcher.group.terminals");
+  if (group.id === "actions") return translator.t("switcher.group.actions");
+  if (group.id === "results") return translator.t("switcher.group.results");
+  if (group.id.startsWith("thread-tree:")) {
+    const rootId = group.id.slice("thread-tree:".length);
+    const root = byKey.get(`thread:${rootId}`);
+    if (root) return translator.t("switcher.group.inThread", { title: root.title });
+  }
+  return group.label;
+}
+
+function iconFor(
+  item: Extract<QuickSwitcherItem, { kind: "action" } | { kind: "folder" }>,
+): typeof Search {
+  return item.kind === "action" ? ACTION_ICONS[item.action] : Folder;
+}
+
+interface SwitcherResultsProps extends Pick<
+  QuickSwitcherProps,
+  "items" | "currentThreadId" | "isMobile" | "open" | "onSelect"
+> {
+  pending: boolean;
+  tab: "active" | HistoryTab;
+  query: string;
+  listId: string;
+  optionId: (key: string) => string;
+  activeKey: string | undefined;
+  locked: boolean;
+  onActive: (key: string) => void;
+  register: (read: Accessor<QuickSwitcherItem[]> | null) => void;
+}
+
+export default function SwitcherResults(props: SwitcherResultsProps) {
+  const query = createMemo(() => props.query);
+  const isActionLocked = createMemo(() => props.locked);
+  const setActiveKey = createMemo(() => props.onActive);
+  const select = createMemo(() => props.onSelect);
+  const emptyHint = createMemo(() => (props.isMobile ? null : messageSearchHint() || null));
+  let lastPointerPos: { x: number; y: number } | null = null;
+  const liveItems = createMemo<readonly QuickSwitcherItem[]>((prev) => {
+    if (!props.open || props.pending) return prev;
+    const source = props.items;
+    return "sections" in source ? buildQuickSwitcherItems(source) : source;
+  }, []);
+  const liveItemsByKey = createMemo(() => {
+    const map = new Map<string, QuickSwitcherItem>();
+    for (const item of liveItems()) map.set(item.key, item);
+    return map;
+  });
+  const pinnedGroups = createOpenSnapshot<ReturnType<typeof searchQuickSwitcher>>(
+    () => searchQuickSwitcher(liveItems(), query(), props.currentThreadId, i18n()),
+    () => props.open,
+    () => [props.tab, query()].join("\0"),
+  );
+  const groups = createMemo<ReturnType<typeof searchQuickSwitcher>>((prev) => {
+    if (!props.open || props.pending) return prev;
+    const byKey = liveItemsByKey();
+    const refreshed = pinnedGroups().map((group) => ({
+      id: group.id,
+      label: resolveGroupLabel(group, byKey),
+      items: group.items.map((pinned) => {
+        const fresh = byKey.get(pinned.key);
+        if (fresh) return fresh;
+        return pinned.compactDetail == null ? pinned : { ...pinned, compactDetail: null };
+      }),
+    }));
+    return disambiguateVisibleForPhone(refreshed);
+  }, []);
+  const results = createMemo(() => groups().flatMap((group) => group.items));
+  const isActive = createSelector<string | undefined, string>(() => props.activeKey);
+  untrack(() => props.register(results));
+  onCleanup(() => props.register(null));
+  const renderLeading = (item: Accessor<QuickSwitcherItem>): JSX.Element => {
+    const current = item();
+    if (current.kind === "terminal") {
+      return <TerminalGlyph badge size={16} class={styles.icon} />;
+    }
+    if (current.kind === "project") {
+      const project = () => item() as typeof current;
+      return <LocationKindIcon kind={project().locationKind} size={16} class={styles.icon} />;
+    }
+    if (current.kind === "harnessSubagent") {
+      const subagent = () => item() as typeof current;
+      return <SubagentStatusIcon status={subagent().status} />;
+    }
+    if (current.kind !== "thread") {
+      return (
+        <Dynamic
+          component={iconFor(current)}
+          size={16}
+          strokeWidth={1.85}
+          class={styles.icon ?? ""}
+        />
+      );
+    }
+    const thread = () => item() as typeof current;
+    return <StateGlyph kind={thread().status} model={thread().model} harness={thread().harness} />;
+  };
+
+  const renderItem = (item: Accessor<QuickSwitcherItem>) => {
+    const { key, kind } = item();
+    const active = () => isActive(key);
+    const status = () => {
+      const current = item();
+      return current.kind === "thread" ? formatThreadStatusLabel(current.status, i18n()) : null;
+    };
+    const idle = () => {
+      const current = item();
+      return current.kind === "thread" && current.status === "idle";
+    };
+    const shortcut = () => {
+      const current = item();
+      return current.kind === "action" ? current.shortcut : null;
+    };
+    const locationKind = () => {
+      const current = item();
+      return current.kind === "terminal" ? current.locationKind : null;
+    };
+    const hostLabel = () => {
+      const current = item();
+      return current.kind === "thread" ||
+        current.kind === "harnessSubagent" ||
+        current.kind === "project" ||
+        current.kind === "terminal"
+        ? (current.hostLabel ?? null)
+        : null;
+    };
+    const shortId = () => {
+      const current = item();
+      return current.kind === "thread" || current.kind === "harnessSubagent"
+        ? current.shortId
+        : null;
+    };
+    const compactDetail = () => item().compactDetail ?? null;
+    return (
+      <BaseButton
+        id={props.optionId(key)}
+        role="option"
+        tabIndex={-1}
+        aria-selected={active()}
+        data-thread-row={kind === "thread" ? "true" : undefined}
+        data-thread-row-active={kind === "thread" && active() ? "true" : undefined}
+        class={`${styles.row} ${active() ? styles.rowActive : ""} ${idle() ? styles.rowIdle : ""}`}
+        onMouseDown={(e) => e.preventDefault()}
+        onPointerMove={(e) => {
+          if (e.pointerType !== "mouse") return;
+          const moved =
+            lastPointerPos && (lastPointerPos.x !== e.clientX || lastPointerPos.y !== e.clientY);
+          lastPointerPos = { x: e.clientX, y: e.clientY };
+          if (moved && !isActionLocked()) setActiveKey()(key);
+        }}
+        onClick={() => select()(item(), false)}
+      >
+        {renderLeading(item)}
+        <span class={styles.title}>{item().title}</span>
+        <Show when={status()}>
+          {(label) => (
+            <span class={styles.srOnly}>{t("switcher.sr.status", { status: label() })}</span>
+          )}
+        </Show>
+        <Show when={item().detail}>
+          {(detail) => (
+            <>
+              <span class={styles.srOnly}>{t("switcher.sr.separator")}</span>
+              <Show when={locationKind()} fallback={<span class={styles.detail}>{detail()}</span>}>
+                {(kind) => (
+                  <span class={`${styles.detail} ${styles.location}`}>
+                    <LocationKindIcon kind={kind()} size={13} class={styles.locationIcon} />
+                    <span class={styles.locationText}>{detail()}</span>
+                  </span>
+                )}
+              </Show>
+            </>
+          )}
+        </Show>
+        <Show when={compactDetail()}>
+          {(tiebreaker) => (
+            <>
+              <span class={styles.srOnly}>{t("switcher.sr.separator")}</span>
+              <span class={styles.phoneDetail}>{tiebreaker()}</span>
+            </>
+          )}
+        </Show>
+        <Show when={shortId()}>
+          {(id) => (
+            <>
+              <span class={styles.srOnly}>{t("switcher.sr.separator")}</span>
+              <span class={styles.shortId}>{id()}</span>
+            </>
+          )}
+        </Show>
+        <Show when={hostLabel()}>
+          <span class={styles.srOnly}>{t("switcher.sr.separator")}</span>
+        </Show>
+        <AccountTag
+          class={`${styles.hostTag} ${item().detail || compactDetail() || shortId() ? "" : styles.hostTagEnd}`}
+          label={hostLabel()}
+        />
+        <Show when={shortcut()}>
+          {(keys) => (
+            <ShortcutHint variant="caps" keys={keys()} class={styles.shortcut} aria-hidden="true" />
+          )}
+        </Show>
+      </BaseButton>
+    );
+  };
+
+  return (
+    <Show
+      when={results().length > 0}
+      fallback={
+        <InlineEmpty detail={emptyHint()}>
+          {t("switcher.empty.noMatches", { query: query().trim() })}
+        </InlineEmpty>
+      }
+    >
+      <div id={props.listId} role="listbox" aria-label={t("switcher.results.ariaLabel")}>
+        <Keyed each={groups()} by={(group) => group.id}>
+          {(group) => (
+            <div role="group" aria-label={group().label} class={styles.group}>
+              <Show when={!query().trim()}>
+                <SectionHeader class={styles.groupLabel} aria-hidden="true">
+                  {group().label}
+                </SectionHeader>
+              </Show>
+              <Keyed each={group().items} by={itemKey}>
+                {renderItem}
+              </Keyed>
+            </div>
+          )}
+        </Keyed>
+      </div>
+    </Show>
+  );
+}

@@ -53,7 +53,7 @@ const thread = (
 
 type SwitcherProps = ComponentProps<typeof QuickSwitcher>;
 
-function mountSwitcher(
+async function mountSwitcher(
   options: Partial<Omit<SwitcherProps, "history">> & {
     history?: Partial<SwitcherProps["history"]>;
   } = {},
@@ -86,6 +86,7 @@ function mountSwitcher(
     document.body,
   );
   const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+  if (input) await vi.waitUntil(() => document.querySelector('[role="listbox"]'));
   const type = (value: string) => {
     input.value = value;
     input.dispatchEvent(new InputEvent("input", { bubbles: true }));
@@ -94,8 +95,64 @@ function mountSwitcher(
 }
 
 describe("QuickSwitcher keys", () => {
-  it("moves the active result with wrapping arrows while focus stays in the search field", () => {
-    mountSwitcher({
+  it("keeps the search field usable on cold open and restores focus after Escape and a warm selection", async () => {
+    vi.useFakeTimers();
+    const opener = document.createElement("button");
+    opener.style.position = "fixed";
+    document.body.append(opener);
+    opener.focus();
+    const [open, setOpen] = createSignal(false);
+    const onSelect = vi.fn();
+    opener.onclick = () => setOpen(true);
+    await mountSwitcher({
+      get open() {
+        return open();
+      },
+      onClose: () => setOpen(false),
+      onSelect,
+    });
+    const input = () => document.querySelector<HTMLInputElement>('[role="combobox"]')!;
+    const escape = () =>
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    setOpen(true);
+    expect(input()).toBeTruthy();
+    escape();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(input()).toBeNull();
+    expect(document.activeElement).toBe(opener);
+
+    opener.click();
+    input().value = "Review";
+    input().dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(32);
+    expect(document.activeElement).toBe(input());
+    expect(input().value).toBe("Review");
+    expect(document.getElementById(input().getAttribute("aria-activedescendant")!)).toBeTruthy();
+    escape();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(document.activeElement).toBe(opener);
+    opener.click();
+    await vi.advanceTimersByTimeAsync(32);
+    expect(input().value).toBe("");
+    document.querySelector<HTMLButtonElement>('[role="option"]')!.click();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(input()).toBeNull();
+    opener.focus();
+    setOpen(true);
+    await vi.advanceTimersByTimeAsync(32);
+    input().dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
+    await vi.advanceTimersByTimeAsync(500);
+    expect(onSelect).toHaveBeenCalledTimes(2);
+    expect(input()).toBeNull();
+  });
+
+  it("moves the active result with wrapping arrows while focus stays in the search field", async () => {
+    await mountSwitcher({
       items: [thread("a", "one", null), thread("b", "two", null), thread("c", "three", null)],
     });
     const input = document.querySelector<HTMLInputElement>(
@@ -119,7 +176,7 @@ describe("QuickSwitcher keys", () => {
     expect(document.activeElement).toBe(input);
   });
 
-  it("updates only the leaving and entering rows when moving active selection", () => {
+  it("updates only the leaving and entering rows when moving active selection", async () => {
     const statusReads = new Map<string, number>();
     const trackedThread = (id: string, title: string): QuickSwitcherItem => {
       const item = thread(id, id, null, title);
@@ -132,7 +189,7 @@ describe("QuickSwitcher keys", () => {
       });
       return item;
     };
-    const { input } = mountSwitcher({
+    const { input } = await mountSwitcher({
       get items() {
         return [
           trackedThread("a", "Alpha"),
@@ -157,11 +214,11 @@ describe("QuickSwitcher keys", () => {
     expect([...statusReads.keys()].sort()).toEqual(["b", "c"]);
   });
 
-  it("opens with motion=none and unmounts immediately on close", () => {
+  it("opens with motion=none and unmounts immediately on close", async () => {
     vi.useFakeTimers();
     const [open, setOpen] = createSignal(true);
     const sourceItems = [thread("a", "one", null, "Alpha"), thread("b", "two", null, "Beta")];
-    mountSwitcher({
+    await mountSwitcher({
       get open() {
         return open();
       },
@@ -178,8 +235,8 @@ describe("QuickSwitcher keys", () => {
 });
 
 describe("QuickSwitcher search", () => {
-  it("points an empty Active search at Find in thread, but not on a phone", () => {
-    const { type } = mountSwitcher();
+  it("points an empty Active search at Find in thread, but not on a phone", async () => {
+    const { type } = await mountSwitcher();
     type("hello");
     const empty = [...document.querySelectorAll('[role="status"]')].find((el) =>
       el.textContent?.includes("No matches for “hello”"),
@@ -187,7 +244,7 @@ describe("QuickSwitcher search", () => {
     expect(empty?.textContent).toMatch(/Press (⌘F|Ctrl\+F) in a thread to search its messages\./);
     unmountSwitcher();
 
-    const phone = mountSwitcher({ isMobile: true });
+    const phone = await mountSwitcher({ isMobile: true });
     phone.type("hello");
     expect(document.body.textContent).toContain("No matches for “hello”");
     expect(document.body.textContent).not.toContain("search its messages");
@@ -202,7 +259,7 @@ describe("QuickSwitcher search", () => {
       listArchivedWorkspaces: async () => ({ workspaces: [], hasMore: false }),
       fetchRecentProviderSessions: async () => ({ entries: [], providerErrors: [] }),
     };
-    mountSwitcher({
+    await mountSwitcher({
       history: { client: client as never, hostLabel: "Mac Studio" },
     });
     const shown = () => {
@@ -231,8 +288,8 @@ describe("QuickSwitcher search", () => {
     expect(shown()).toContain("Sessions on Mac Studio");
   });
 
-  it("clears the query and focuses the field when the tab changes", () => {
-    const { input, type } = mountSwitcher();
+  it("clears the query and focuses the field when the tab changes", async () => {
+    const { input, type } = await mountSwitcher();
     type("history");
     (document.activeElement as HTMLElement | null)?.blur();
     const archived = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
@@ -295,7 +352,7 @@ describe("QuickSwitcher search", () => {
     };
     const [open, setOpen] = createSignal(true);
     const onClose = vi.fn(() => setOpen(false));
-    mountSwitcher({
+    await mountSwitcher({
       get open() {
         return open();
       },
@@ -384,7 +441,7 @@ describe("QuickSwitcher search", () => {
       listArchivedWorkspaces: async () => ({ workspaces: [], hasMore: false }),
       fetchRecentProviderSessions: async () => ({ entries: [], providerErrors: [] }),
     };
-    mountSwitcher({
+    await mountSwitcher({
       history: { client: client as never, onResume },
     });
 
@@ -430,7 +487,7 @@ describe("QuickSwitcher search", () => {
     unmountSwitcher();
     stubMatchMedia((query) => query === "(pointer: coarse)");
     let rejectMobileResume!: (err: Error) => void;
-    mountSwitcher({
+    await mountSwitcher({
       isMobile: true,
       history: {
         client: client as never,
@@ -463,7 +520,7 @@ describe("QuickSwitcher search", () => {
       listArchivedWorkspaces: async () => ({ workspaces: [], hasMore: false }),
       fetchRecentProviderSessions: async () => ({ entries: [], providerErrors: [] }),
     };
-    const { input, type } = mountSwitcher({
+    const { input, type } = await mountSwitcher({
       items: [
         thread("a", "one", null, "Alpha"),
         thread("b", "two", null, "Beta"),
@@ -570,7 +627,7 @@ describe("QuickSwitcher search", () => {
       }),
       fetchRecentProviderSessions: async () => ({ entries: [], providerErrors: [] }),
     };
-    const { input } = mountSwitcher({
+    const { input } = await mountSwitcher({
       items: [thread("a", "one", null, "Alpha"), thread("b", "two", null, "Beta")],
       history: { client: client as never },
     });
@@ -640,7 +697,7 @@ describe("QuickSwitcher search", () => {
     expect(input.getAttribute("aria-controls")).toBeNull();
   });
 
-  it("steps long lists with PageDown/PageUp and peeks threads on Alt+Enter while forwarding the original opener", () => {
+  it("steps long lists with PageDown/PageUp and peeks threads on Alt+Enter while forwarding the original opener", async () => {
     const opener = document.createElement("button");
     document.body.append(opener);
     opener.focus();
@@ -661,7 +718,7 @@ describe("QuickSwitcher search", () => {
       harness: "claude",
       latestActivityAt: `2026-12-14T10:${String(20 - i).padStart(2, "0")}:00.000Z`,
     }));
-    const { input } = mountSwitcher({
+    const { input } = await mountSwitcher({
       items: threads,
       currentThreadId: "t1",
       onClose,
@@ -703,7 +760,7 @@ describe("QuickSwitcher search", () => {
     opener.remove();
   });
 
-  it("forwards the popover opener to Peek when Quick Switcher opens from inside a popover menu", () => {
+  it("forwards the popover opener to Peek when Quick Switcher opens from inside a popover menu", async () => {
     const trigger = document.createElement("button");
     const menu = document.createElement("div");
     const menuItem = document.createElement("button");
@@ -727,7 +784,7 @@ describe("QuickSwitcher search", () => {
 
     const onPeekThread = vi.fn();
     const onClose = vi.fn();
-    const { input } = mountSwitcher({
+    const { input } = await mountSwitcher({
       items: [thread("t1", "Current", null), thread("t2", "Other", null)],
       currentThreadId: "t1",
       onClose,
@@ -752,7 +809,7 @@ describe("QuickSwitcher search", () => {
     menu.remove();
   });
 
-  it("keeps the contextual thread group mounted when its display label changes", () => {
+  it("keeps the contextual thread group mounted when its display label changes", async () => {
     const [rootTitle, setRootTitle] = createSignal("Auth overhaul");
     const items = () => [
       { ...thread("root", null, null, rootTitle()), rootThreadId: "root" },
@@ -762,7 +819,7 @@ describe("QuickSwitcher search", () => {
         parentTitle: rootTitle(),
       },
     ];
-    mountSwitcher({
+    await mountSwitcher({
       get items() {
         return items();
       },
@@ -793,7 +850,7 @@ describe("QuickSwitcher search", () => {
       });
 
     try {
-      const { input } = mountSwitcher({
+      const { input } = await mountSwitcher({
         get items() {
           return reactiveItems();
         },
@@ -835,7 +892,7 @@ describe("QuickSwitcher search", () => {
     }
   });
 
-  it("pins row order and membership while open across live thread status/recency updates and nextAttention, updating metadata in place", () => {
+  it("pins row order and membership while open across live thread status/recency updates and nextAttention, updating metadata in place", async () => {
     const makeItem = (
       id: string,
       title: string,
@@ -888,7 +945,7 @@ describe("QuickSwitcher search", () => {
     const [open, setOpen] = createSignal(true);
     const [items, setItems] = createSignal<readonly QuickSwitcherItem[]>(initialItems);
     const onSelect = vi.fn();
-    const { input } = mountSwitcher({
+    const { input } = await mountSwitcher({
       get open() {
         return open();
       },
@@ -963,7 +1020,7 @@ describe("QuickSwitcher search", () => {
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ key: "thread:t3" }), false);
   });
 
-  it("recomputes phone disambiguation when a live title rename creates a collision while open", () => {
+  it("recomputes phone disambiguation when a live title rename creates a collision while open", async () => {
     const [secondTitle, setSecondTitle] = createSignal("Test");
     const items = (): QuickSwitcherItem[] => [
       {
@@ -997,7 +1054,7 @@ describe("QuickSwitcher search", () => {
         latestActivityAt: "2026-12-14T11:00:00.000Z",
       },
     ];
-    mountSwitcher({
+    await mountSwitcher({
       isMobile: true,
       get items() {
         return items();

@@ -13,7 +13,7 @@ import { fileReadHostId, type FileOrigin } from "../lib/media/filePreview";
 import { createPresenceValue } from "../lib/motion/presence";
 import { createAnimationFrames } from "../lib/platform/clock";
 import type { AppDaemonStore } from "../lib/shell/appDaemon";
-import { buildQuickSwitcherItems, type QuickSwitcherItem } from "../lib/shell/quickSwitcher";
+import type { QuickSwitcherInput, QuickSwitcherItem } from "../lib/shell/quickSwitcher";
 import { useAppContext } from "./AppContext";
 import { GitDialog } from "./git/GitDialog";
 import { SettingsDialog } from "./settings/SettingsDialog";
@@ -97,10 +97,10 @@ export function AppOverlays() {
     offlineHost: terminalOfflineHost,
     onOpenHosts: () => app.settings.openSettings("hosts", app.threadDialogs.terminalReturnFocus()),
   };
-  const quickSwitcherItems = createMemo(() => {
+  const quickSwitcherItems = createMemo<QuickSwitcherInput | QuickSwitcherItem[]>(() => {
     if (!app.overlays.quickSwitcherOpen()) return [];
     const { daemon } = app;
-    return buildQuickSwitcherItems({
+    return {
       sections: app.navigation.sidebarSections(),
       threadFolders: app.newThread.effectiveSidebarState().agentFolders,
       catalog: app.newThread.primaryCatalog(),
@@ -128,7 +128,7 @@ export function AppOverlays() {
       hasThread: Boolean(app.readyThread()),
       hasWhatsNew: app.whatsNew !== null,
       canFocusComposer: queryComposerInput(app.layout.main()) !== null,
-    });
+    };
   });
 
   const focusThreadsPane = () => {

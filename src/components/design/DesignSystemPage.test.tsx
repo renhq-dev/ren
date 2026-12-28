@@ -138,7 +138,7 @@ describe("design workbench sections and URL state", () => {
       expect(document.querySelector('[role="dialog"] input[role="combobox"]')).toBeTruthy();
     });
     const switcherDialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
-    expect(switcherDialog.textContent).toContain("Lint sweep");
+    await vi.waitFor(() => expect(switcherDialog.textContent).toContain("Lint sweep"));
     expect(switcherDialog.textContent).toContain("Git changes");
     const archivedTab = [...switcherDialog.querySelectorAll<HTMLElement>('[role="tab"]')].find(
       (btn) => btn.textContent?.trim() === "Archived",

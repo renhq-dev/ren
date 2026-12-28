@@ -109,25 +109,6 @@ export type QuickSwitcherItem =
   | QuickSwitcherTerminalItem
   | QuickSwitcherActionItem;
 
-export function defersQuickSwitcherClose(item: QuickSwitcherItem): boolean {
-  return (
-    item.kind === "thread" ||
-    item.kind === "project" ||
-    (item.kind === "action" && (item.action === "newThread" || item.action === "nextAttention"))
-  );
-}
-
-export function claimsQuickSwitcherFocus(item: QuickSwitcherItem): boolean {
-  return (
-    item.kind === "folder" ||
-    (item.kind === "action" &&
-      (item.action === "focusThreads" ||
-        item.action === "focusTimeline" ||
-        item.action === "focusComposer" ||
-        item.action === "focusDetails"))
-  );
-}
-
 export interface QuickSwitcherGroup {
   id: string;
   label: string;
@@ -145,7 +126,7 @@ interface QuickSwitcherRemoteCatalog {
   catalog: NewThreadCatalog;
 }
 
-interface QuickSwitcherInput {
+export interface QuickSwitcherInput {
   sections: SidebarSections;
   threadFolders: SidebarState["agentFolders"];
   catalog: NewThreadCatalog;

@@ -55,7 +55,7 @@ const RAW_ERROR_ALLOWED: readonly { file: string; count: number; reason: string 
     reason: "ren's own server words the open-local error",
   },
   {
-    file: "src/components/rightSidebar/RightSidebar.tsx",
+    file: "src/components/rightSidebar/SidebarDetails.tsx",
     count: 1,
     reason: "ren's own server words the open-local error",
   },

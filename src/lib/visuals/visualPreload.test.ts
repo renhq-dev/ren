@@ -31,13 +31,33 @@ describe("visual preload", () => {
         return doc;
       }),
     };
-    await preloadVisuals([assistant("a", "/v/cached.html", "/v/new.html")], "local-1", docs);
+    await preloadVisuals([assistant("a", "/v/cached.html", "/v/new.html")], "local-1", { docs });
     expect(fetched).toEqual(["/v/new.html"]);
+  });
+
+  it("waits for the renderer only on threads with visuals, even if documents are cached", async () => {
+    const docs = { peek: () => doc, fetchDoc: vi.fn(async () => doc) };
+    const ready = Promise.withResolvers<void>();
+    const preloadFrame = vi.fn(() => ready.promise);
+    await preloadVisuals([assistant("a")], "local", { docs, preloadFrame });
+    expect(preloadFrame).not.toHaveBeenCalled();
+    const mounted = vi.fn();
+    const waiting = preloadVisuals([assistant("a", "/v/cached.html")], "local", {
+      docs,
+      preloadFrame,
+    }).then(mounted);
+    expect(preloadFrame).toHaveBeenCalledOnce();
+    expect(docs.fetchDoc).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(mounted).not.toHaveBeenCalled();
+    ready.resolve();
+    await waiting;
+    expect(mounted).toHaveBeenCalledOnce();
   });
 
   it("never preloads a remote thread's visuals through this host's server", async () => {
     const docs = { peek: () => null, fetchDoc: vi.fn(async () => doc) };
-    await preloadVisuals([assistant("a", "/home/peer/v.html")], "srv_gpu:remote-1", docs);
+    await preloadVisuals([assistant("a", "/home/peer/v.html")], "srv_gpu:remote-1", { docs });
     expect(docs.fetchDoc).not.toHaveBeenCalled();
   });
 
@@ -49,11 +69,12 @@ describe("visual preload", () => {
       fetchDoc: vi.fn(() => new Promise<VisualDoc | null>((done) => (resolve = done))),
     };
     let settled = false;
-    const waiting = preloadVisuals([assistant("a", "/v/slow.html")], "local-1", docs, 500).then(
-      () => {
-        settled = true;
-      },
-    );
+    const waiting = preloadVisuals([assistant("a", "/v/slow.html")], "local-1", {
+      docs,
+      waitMs: 500,
+    }).then(() => {
+      settled = true;
+    });
     await vi.advanceTimersByTimeAsync(499);
     expect(settled).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
