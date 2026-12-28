@@ -13,7 +13,7 @@ import { isThreadMessageItem, isToolRunning, type TimelineItem } from "./timelin
 import { stepStartMs } from "./toolCalls";
 import { describeTool } from "./toolDescription";
 import { ensureEllipsis } from "../timeFormat";
-import { isStepItem, readToolImage, type TurnBoundary } from "./turns";
+import { isStepItem, readToolImage, type ToolImage, type TurnBoundary } from "./turns";
 import type { RunningTurnCommand } from "./waitingActivity";
 
 interface WorkingStatusOptions {
@@ -390,6 +390,18 @@ export function sameStepsGroupHeader(a: StepsGroupHeader, b: StepsGroupHeader): 
     default:
       return a satisfies never;
   }
+}
+
+export function stepImagesByCall(items: readonly TimelineItem[]): ReadonlyMap<string, ToolImage[]> {
+  const byCall = new Map<string, ToolImage[]>();
+  for (const item of items) {
+    const image = readToolImage(item);
+    if (!image) continue;
+    const images = byCall.get(image.callId);
+    if (images) images.push(image);
+    else byCall.set(image.callId, [image]);
+  }
+  return byCall;
 }
 
 export function isStepsGroupOpen(itemCount: number, open: boolean): boolean {

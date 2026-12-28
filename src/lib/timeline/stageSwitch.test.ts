@@ -236,6 +236,31 @@ describe("createStageSwitch", () => {
     expect(run).toHaveBeenCalledOnce();
   });
 
+  it("defers queued focus through a switch started before the commit microtask", async () => {
+    const s = scene();
+    const focus = vi.fn();
+    s.go("b");
+    s.stage.afterSwitch(focus);
+    s.load("b");
+    s.go("c");
+    await Promise.resolve();
+    expect(focus).not.toHaveBeenCalled();
+    s.load("c");
+    await Promise.resolve();
+    expect(focus).toHaveBeenCalledOnce();
+  });
+
+  it("drops queued work when the stage unmounts after commit", async () => {
+    const s = scene();
+    const focus = vi.fn();
+    s.go("b");
+    s.stage.afterSwitch(focus);
+    s.load("b");
+    dispose();
+    await Promise.resolve();
+    expect(focus).not.toHaveBeenCalled();
+  });
+
   it("holds selected accessor keys together via holdRecord", () => {
     const s = scene();
     const [alpha, setAlpha] = createSignal("a1");

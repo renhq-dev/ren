@@ -3,8 +3,8 @@ import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
 import { readText } from "./toolMeta";
 import { fileBaseName } from "../links";
-import type { TimelineItem } from "./timeline";
-import { describeStep, stepSlot } from "./toolCalls";
+import { isToolRunning, type TimelineItem } from "./timeline";
+import { describeStep } from "./toolCalls";
 
 export type StepsClause =
   | { kind: "edited"; count: number; fileName?: string }
@@ -238,12 +238,12 @@ export function summarizeFinishedSteps(
   let removed = 0;
 
   for (const item of items) {
-    if (item.type !== "tool_call") continue;
+    if (item.type !== "tool_call" || isToolRunning(item.status) || item.status === "canceled")
+      continue;
     const step = describeStep(item);
     const { action } = step;
-    const { status } = stepSlot(item);
-    if (!action || (status !== "completed" && !(status === "failed" && action === "command")))
-      continue;
+    const failed = item.status === "failed";
+    if (!action || (failed && action !== "command")) continue;
     if (action === "edit") {
       const rawDiff = readText(item.detail?.unifiedDiff);
       const diffPaths = rawDiff ? unifiedDiffPaths(rawDiff) : [];
@@ -260,11 +260,7 @@ export function summarizeFinishedSteps(
       read.add(readText(item.detail?.filePath));
     } else if (action === "command") {
       const commandText = readText(item.detail?.command) || step.target;
-      if (
-        status === "completed"
-          ? ANY_TEST_COMMAND.test(commandText)
-          : LEADING_TEST_COMMAND.test(commandText)
-      ) {
+      if ((failed ? LEADING_TEST_COMMAND : ANY_TEST_COMMAND).test(commandText)) {
         counts.tests += 1;
       } else {
         counts.command += 1;

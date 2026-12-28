@@ -81,9 +81,9 @@ export function computeVirtualWindow(input: {
   }
   const totalHeightPx = offsets[totalCount] ?? 0;
   const rawScrollTop = Number.isNaN(input.scrollTop) ? 0 : input.scrollTop;
-  const clampedScroll = Math.max(0, Math.min(rawScrollTop, totalHeightPx));
-  const firstVisible = findRowAtOffset(offsets, clampedScroll);
   const safeViewport = Number.isNaN(input.viewportHeight) ? 0 : Math.max(0, input.viewportHeight);
+  const clampedScroll = Math.max(0, Math.min(rawScrollTop, totalHeightPx - safeViewport));
+  const firstVisible = findRowAtOffset(offsets, clampedScroll);
   const bottomEdge = clampedScroll + safeViewport;
   let lastVisibleExclusive: number;
   if (firstVisible >= totalCount) {

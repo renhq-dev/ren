@@ -63,12 +63,13 @@ import {
 import type { StepIconKind } from "../../lib/timeline/toolDescription";
 import { createStepsHeaderHold } from "../../lib/timeline/statusRow";
 import { formatElapsedSeconds } from "../../lib/timeFormat";
-import { readToolImage, type ToolImage } from "../../lib/timeline/turns";
+import type { ToolImage } from "../../lib/timeline/turns";
 import {
   computeStepRevealDelta,
   formatStepsGroupHeader,
   isStepsGroupOpen,
   sameStepsGroupHeader,
+  stepImagesByCall,
   stepsGroupSummary,
   type FormattedStepsDiff,
   type StepsGroupHeader,
@@ -203,16 +204,14 @@ function StepTarget(props: {
 
 function StepResult(props: { result: NonNullable<ToolStep["result"]>; arriving: boolean }) {
   const arriving = untrack(() => props.arriving);
-  const failed = () => props.result.kind === "text" && props.result.failed;
+  const diff = createMemo(() => (props.result.kind === "diff" ? props.result : null));
+  const text = createMemo(() => (props.result.kind === "text" ? props.result : null));
   return (
     <span
-      class={`${styles.result} ${failed() ? styles.resultFailed : ""} ${arriving ? styles.arriving : ""}`}
+      class={`${styles.result} ${text()?.failed ? styles.resultFailed : ""} ${arriving ? styles.arriving : ""}`}
     >
-      <Show
-        when={props.result.kind === "diff" && props.result}
-        fallback={props.result.kind === "text" && props.result.text}
-      >
-        {(diff) => <DiffCounts added={diff().added} removed={diff().removed} />}
+      <Show when={diff()} fallback={text()?.text}>
+        {(counts) => <DiffCounts added={counts().added} removed={counts().removed} />}
       </Show>
     </span>
   );
@@ -318,7 +317,7 @@ function StepsGroupHeaderRow(props: {
         data-disclosure=""
         aria-expanded={props.open}
         aria-controls={props.open ? props.controlsId : undefined}
-        onClick={() => props.onToggle()}
+        onClick={props.onToggle}
       >
         <SwapContent
           value={header()}
@@ -398,12 +397,15 @@ function StepRow(props: StepRowProps) {
     const callId = props.item().callId;
     return (callId && props.imagesByCall().get(callId)) || NO_TOOL_IMAGES;
   });
-  const sections = () =>
-    stripImagePlaceholders(
-      describeStepSections(props.item(), props.cwd, props.prWatches),
-      images().length,
-    );
-  const showToolDetail = () => images().length === 0 || sections().length > 0;
+  const detailSections = createMemo(() => {
+    if (!props.open) return null;
+    const sections = describeStepSections(props.item(), props.cwd, props.prWatches);
+    const count = images().length;
+    if (!count) return sections;
+    const stripped = stripImagePlaceholders(sections, count);
+    return stripped.length ? stripped : null;
+  });
+  const onToggle = createMemo(() => props.onToggle);
   let rowEl!: HTMLDivElement;
   let btnEl: HTMLButtonElement | undefined;
   let rowMounted = false;
@@ -411,9 +413,10 @@ function StepRow(props: StepRowProps) {
     rowMounted = true;
   });
   if (standalone) {
+    const onCleanupFocused = createMemo(() => props.onCleanupFocused);
     onCleanup(() => {
       if (btnEl && document.activeElement === btnEl) {
-        props.onCleanupFocused?.();
+        onCleanupFocused()?.();
       }
     });
   }
@@ -434,7 +437,7 @@ function StepRow(props: StepRowProps) {
         data-step-key={props.item().key}
         aria-expanded={props.open}
         aria-controls={props.open ? detailId : undefined}
-        onClick={(e) => props.onToggle(rowEl, e.currentTarget)}
+        onClick={(e) => onToggle()(rowEl, e.currentTarget)}
       >
         <span
           class={`${styles.statusSlot} ${slot().status === "failed" ? styles.statusSlotFailed : ""} ${slot().status === "canceled" ? styles.statusSlotCanceled : ""}`}
@@ -528,8 +531,10 @@ function StepRow(props: StepRowProps) {
               </Keyed>
             </div>
           </Show>
-          <Show when={showToolDetail()}>
-            <ToolDetail sections={sections()} startAtEnd={props.item().status === "failed"} />
+          <Show when={detailSections()}>
+            {(sections) => (
+              <ToolDetail sections={sections()} startAtEnd={props.item().status === "failed"} />
+            )}
           </Show>
         </div>
       </Disclosure>
@@ -574,9 +579,11 @@ function StepsList(props: StepsListProps) {
     });
   });
 
+  const expandedKeys = createMemo(() => props.expandedKeys);
+  const onToggleItem = createMemo(() => props.onToggleItem);
   const toggleStep = (key: string, rowEl: HTMLDivElement, btnEl: HTMLButtonElement) => {
-    const opening = !props.expandedKeys[key];
-    const apply = () => props.onToggleItem(key);
+    const opening = !expandedKeys()[key];
+    const apply = () => onToggleItem()(key);
     if (!anchor) {
       apply();
       return;
@@ -597,7 +604,7 @@ function StepsList(props: StepsListProps) {
   };
 
   bindScrollFadeRefresh(
-    () => [props.expandedKeys, t("timeline.steps.regionLabel")],
+    () => [expandedKeys(), t("timeline.steps.regionLabel")],
     () => fade,
   );
 
@@ -623,6 +630,7 @@ function StepsList(props: StepsListProps) {
           <Keyed each={props.items} by={(it) => it.key}>
             {(item) => {
               const key = untrack(() => item().key);
+              const open = createMemo(() => expandedKeys()[key] ?? false);
               return (
                 <StepRow
                   item={item}
@@ -636,7 +644,7 @@ function StepsList(props: StepsListProps) {
                   subagentOpener={props.subagentOpener}
                   subagentModel={props.subagentModel}
                   paused={props.paused}
-                  open={props.expandedKeys[key] ?? false}
+                  open={open()}
                   onToggle={(rowEl, btnEl) => toggleStep(key, rowEl, btnEl)}
                 />
               );
@@ -681,14 +689,8 @@ export function StepsGroup(props: StepsGroupProps) {
   const open = createMemo(() => isStepsGroupOpen(props.items.length, Boolean(props.open)));
   const paused = createMemo(() => Boolean(props.paused));
   const active = createMemo(() => Boolean(props.active));
-  const imagesByCall = createMemo(() => {
-    const byCall = new Map<string, ToolImage[]>();
-    for (const item of props.toolImages ?? []) {
-      const image = readToolImage(item);
-      if (image) byCall.set(image.callId, [...(byCall.get(image.callId) ?? []), image]);
-    }
-    return byCall;
-  });
+  const imagesByCall = createMemo(() => stepImagesByCall(open() ? (props.toolImages ?? []) : []));
+  const holdPosition = createMemo(() => props.holdPosition);
 
   let prevCount = untrack(() => props.items.length);
   let prevFirstKey = untrack(() => props.items[0]?.key ?? null);
@@ -722,7 +724,8 @@ export function StepsGroup(props: StepsGroupProps) {
 
   const toggleItem = (key: string) => {
     const apply = () => setExpandedKeys((prev) => ({ ...prev, [key]: !prev[key] }));
-    if (props.holdPosition) props.holdPosition(apply);
+    const hold = holdPosition();
+    if (hold) hold(apply);
     else apply();
   };
 
@@ -749,7 +752,7 @@ export function StepsGroup(props: StepsGroupProps) {
                 controlsId={listId}
                 paused={paused()}
                 active={active()}
-                onToggle={() => props.onToggle()}
+                onToggle={props.onToggle}
               />
 
               <Disclosure id={listId} open={open()} class={styles.listDisclosure}>
@@ -790,7 +793,7 @@ export function StepsGroup(props: StepsGroupProps) {
               onCleanupFocused={() => {
                 restoreFocusOnGrow = true;
               }}
-              onToggle={() => props.onToggle()}
+              onToggle={props.onToggle}
             />
           )}
         </Show>

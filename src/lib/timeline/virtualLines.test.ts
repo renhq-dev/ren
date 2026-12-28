@@ -92,7 +92,7 @@ describe("computeVirtualWindow", () => {
     });
     expect(over.end).toBe(500);
     expect(over.bottomSpacerPx).toBe(0);
-    expect(over.start).toBe(500 - VIRTUAL_OVERSCAN_LINES);
+    expect(over.start).toBe(500 - 20 - VIRTUAL_OVERSCAN_LINES);
 
     const zeroHeight = computeVirtualWindow({
       offsets: evenOffsets(500),
@@ -110,6 +110,23 @@ describe("computeVirtualWindow", () => {
     });
     expect(fractional.start).toBe(0);
     expect(fractional.end).toBe(31);
+  });
+
+  it("fills a tall viewport immediately when a shorter diff clamps its scroll position", () => {
+    const [items, setItems] = createSignal(Array.from({ length: 5000 }, (_, i) => i));
+    const { scroller, dispose } = createRoot((dispose) => ({
+      scroller: createVirtualLineScroller({ items, paddingTop: 8 }),
+      dispose,
+    }));
+    try {
+      scroller.setViewportHeight(1200);
+      scroller.scrollTo(90_000);
+      setItems((rows) => rows.slice(0, 3000));
+      expect(scroller.visibleItems()).toContain(2940);
+      expect(scroller.visibleItems().at(-1)).toBe(2999);
+    } finally {
+      dispose();
+    }
   });
 
   it("preserves exact total height with mixed code and diff meta row heights", () => {

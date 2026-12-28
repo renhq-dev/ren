@@ -139,6 +139,25 @@ describe("planLiveLanding", () => {
 });
 
 describe("createFreshKeys", () => {
+  it("evicts unclaimed sends on the next add while keeping renewed keys", () => {
+    let now = 0;
+    let reads = 0;
+    const fresh = createFreshKeys(1000, () => {
+      reads++;
+      return now;
+    });
+    fresh.add("renewed");
+    fresh.add("unmounted");
+    now = 500;
+    fresh.add("renewed");
+    now = 1001;
+    fresh.add("next");
+    const before = reads;
+    expect(fresh.take("unmounted")).toBe(false);
+    expect(reads).toBe(before);
+    expect(fresh.take("renewed")).toBe(true);
+  });
+
   it("lifts a sent bubble once, only within its window", () => {
     let now = 0;
     const fresh = createFreshKeys(1000, () => now);

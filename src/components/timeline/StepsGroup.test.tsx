@@ -338,12 +338,45 @@ describe("StepsGroup", () => {
     }
   });
 
+  it("keeps the same step button and current action when a result changes kind", () => {
+    const edit: TimelineItem = {
+      key: "call:edit",
+      type: "tool_call",
+      status: "completed",
+      detail: { type: "edit", filePath: "a.ts", oldString: "a", newString: "b" },
+    };
+    const [item, setItem] = createSignal(edit);
+    const first = vi.fn();
+    const latest = vi.fn();
+    const [toggle, setToggle] = createSignal(first);
+    dispose = render(() => <StepsGroup items={[item()]} cwd="/w" onToggle={toggle()} />, host);
+    const button = groupHeader();
+    expect(button.textContent).toContain("+1");
+    setItem({ ...edit, status: "failed" });
+    setToggle(() => latest);
+    expect(groupHeader()).toBe(button);
+    expect(button.textContent).not.toContain("+1");
+    expect(button.querySelector('[data-slot-status="failed"]')).not.toBeNull();
+    button.click();
+    expect(first).not.toHaveBeenCalled();
+    expect(latest).toHaveBeenCalledOnce();
+    setItem(edit);
+    expect(button.textContent).toContain("+1");
+  });
+
   it("shows a tool's result image inside its expanded row in place of the placeholder", async () => {
+    const readContent = vi.fn(() => "[image]");
     const shotRead = toTimelineItem(
       makeToolCall("p1", {
         name: "Read",
         status: "completed",
-        detail: { type: "read", filePath: "/tmp/mock.png", content: "[image]" },
+        detail: {
+          type: "read",
+          filePath: "/tmp/mock.png",
+          get content() {
+            return readContent();
+          },
+        },
       }),
       "p1",
     );
@@ -355,11 +388,12 @@ describe("StepsGroup", () => {
       },
       "img1",
     );
+    const [shots, setShots] = createSignal([shot]);
     dispose = render(
       () => (
         <StepsGroup
           items={[shotRead, read("r2")]}
-          toolImages={[shot]}
+          toolImages={shots()}
           cwd="/w"
           open
           onToggle={() => {}}
@@ -373,16 +407,32 @@ describe("StepsGroup", () => {
     const shotBtn = must(stepButtons[0], "shotBtn");
     const readBtn = must(stepButtons[1], "readBtn");
     expect(host.querySelector("img")).toBeNull();
+    expect(readContent).not.toHaveBeenCalled();
     shotBtn.click();
     await vi.waitFor(() => expect(host.querySelectorAll("img")).toHaveLength(1));
+    expect(readContent).toHaveBeenCalledOnce();
     const toolImg = host.querySelector("img")!;
     expect(toolImg.getAttribute("src")).toContain("paseo-attachments");
     expect(host.querySelectorAll("img[data-zoomable]")).toHaveLength(0);
     toolImg.dispatchEvent(new Event("load"));
     expect(host.querySelectorAll("img[data-zoomable]")).toHaveLength(1);
     expect(host.textContent).not.toContain("[image]");
+    setShots([
+      { ...shot },
+      {
+        ...shot,
+        key: "img2",
+        messageId: "tool-image:p1:1",
+        text: "![Second](file:///tmp/paseo-attachments/b.png)",
+      },
+    ]);
+    expect(host.querySelectorAll("img")).toHaveLength(2);
+    expect(host.querySelector("img")).toBe(toolImg);
+    readContent.mockClear();
     readBtn.click();
+    expect(readContent).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(host.textContent).toContain("App.tsx"));
+    expect(host.querySelectorAll("img")).toHaveLength(2);
     expect(host.querySelectorAll("img[data-zoomable]")).toHaveLength(1);
   });
 

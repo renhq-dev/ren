@@ -99,7 +99,11 @@ export function createFreshKeys(
   const fresh = new Map<string, number>();
   return {
     add(key: string) {
-      fresh.set(key, now() + ttlMs);
+      const time = now();
+      for (const [id, until] of fresh) {
+        if (until < time) fresh.delete(id);
+      }
+      fresh.set(key, time + ttlMs);
     },
     take(key: string): boolean {
       const until = fresh.get(key);

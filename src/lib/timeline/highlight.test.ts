@@ -75,6 +75,22 @@ describe("tokenize", () => {
     expect(textOf(tokens)).toBe(code);
   });
 
+  it("bypasses highlighting for oversized fences and very long lines without truncating", async () => {
+    await loadLanguage("typescript");
+    const { default: core } = await import("highlight.js/lib/core");
+    const highlightCode = vi.spyOn(core, "highlight").mockImplementation(() => {
+      throw new Error("unexpected highlight");
+    });
+    try {
+      for (const code of ["const a = 1;\n".repeat(16_000), "const data = " + "x".repeat(10_000)]) {
+        expect(tokenize("typescript", code)).toEqual([{ kind: null, text: code }]);
+      }
+      expect(highlightCode).not.toHaveBeenCalled();
+    } finally {
+      highlightCode.mockRestore();
+    }
+  });
+
   it("keeps interpolations out of the string color", async () => {
     expect(await highlight("ts", "`a${b}c`")).toEqual([
       { kind: "string", text: "`a" },
@@ -146,6 +162,20 @@ describe("loadLanguage", () => {
     const alone = fresh.tokenize("markdown", code);
     await fresh.loadLanguage("xml");
     expect(fresh.tokenize("markdown", code)).toEqual(alone);
+  });
+
+  it("registers each shared grammar once across concurrent and later loads", async () => {
+    const fresh = await import("./highlight");
+    const { default: core } = await import("highlight.js/lib/core");
+    const register = vi.spyOn(core, "registerLanguage");
+    try {
+      await Promise.all([fresh.loadLanguage("typescript"), fresh.loadLanguage("xml")]);
+      await fresh.loadLanguage("javascript");
+      const names = register.mock.calls.map(([name]) => name);
+      expect(names.sort()).toEqual(["css", "graphql", "javascript", "typescript", "xml"]);
+    } finally {
+      register.mockRestore();
+    }
   });
 
   it("highlights an embedded grammar synchronously", async () => {

@@ -158,15 +158,18 @@ async function fetchLanguage(language: Language): Promise<void> {
     import("highlight.js/lib/core"),
     ...names.map((name) => GRAMMARS[name]()),
   ]);
+  const registered = untrack(loaded);
+  if (registered.has(language)) return;
   highlighter = core.default;
   names.forEach((name, i) => {
     const grammar = grammars[i];
-    if (grammar) core.default.registerLanguage(name, grammar.default);
+    if (grammar && !registered.has(name)) core.default.registerLanguage(name, grammar.default);
   });
   setLoaded((prev) => new Set([...prev, ...names]));
 }
 
 export function loadLanguage(language: Language): Promise<void> {
+  if (untrack(loaded).has(language)) return Promise.resolve();
   let load = loads.get(language);
   if (!load) {
     load = fetchLanguage(language).catch(() => void loads.delete(language));
@@ -230,9 +233,24 @@ function flatten(root: ScopeNode, language: Language): CodeToken[] {
   return tokens;
 }
 
+const MAX_HIGHLIGHT_CHARS = 200_000;
+const MAX_LINE_CHARS = 4096;
+
+function exceedsHighlightBudget(code: string): boolean {
+  if (code.length > MAX_HIGHLIGHT_CHARS) return true;
+  let start = 0;
+  while (code.length - start > MAX_LINE_CHARS) {
+    const end = code.indexOf("\n", start);
+    if (end === -1 || end - start > MAX_LINE_CHARS) return true;
+    start = end + 1;
+  }
+  return false;
+}
+
 export function tokenize(language: Language | null, code: string): CodeToken[] {
   const plain: CodeToken[] = [{ kind: null, text: code }];
-  if (!highlighter || !language || !untrack(loaded).has(language)) return plain;
+  if (!highlighter || !language || !untrack(loaded).has(language) || exceedsHighlightBudget(code))
+    return plain;
   const result = highlighter.highlight(code, { language, ignoreIllegals: true });
   const emitter = readRecord(result._emitter);
   if (!emitter || !isScopeNode(emitter.rootNode)) return plain;

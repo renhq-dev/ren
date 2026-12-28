@@ -121,9 +121,16 @@ export function createStageSwitch(options: StageSwitchOptions) {
   let afterwards: (() => void)[] = [];
   createEffect(() => {
     if (holding() || afterwards.length === 0) return;
-    const due = afterwards;
-    afterwards = [];
-    queueMicrotask(() => due.forEach((run) => run()));
+    let canceled = false;
+    onCleanup(() => {
+      canceled = true;
+    });
+    queueMicrotask(() => {
+      if (canceled) return;
+      const due = afterwards;
+      afterwards = [];
+      due.forEach(afterSwitch);
+    });
   });
   const afterSwitch = (run: () => void) => {
     if (untrack(holding)) afterwards.push(run);

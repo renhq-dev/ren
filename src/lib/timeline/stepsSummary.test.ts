@@ -48,6 +48,17 @@ it.each([
   expect(formatStepsSummaryLabel(summary!)).toBe(label);
 });
 
+it("skips unfinished and canceled tools without reading their streaming detail", () => {
+  const detail = {
+    get type() {
+      throw new Error("unexpected detail read");
+    },
+  };
+  expect(
+    summarizeFinishedSteps([call("Bash", detail, "running"), call("Edit", detail, "canceled")]),
+  ).toBeNull();
+});
+
 it("emits structured facts and formats header suffix and tooltip independently without punctuation slicing", () => {
   const summary = summarizeFinishedSteps([
     call("Edit", {
