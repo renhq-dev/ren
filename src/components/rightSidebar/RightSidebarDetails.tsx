@@ -107,7 +107,6 @@ interface NavRowProps {
   tooltipDetail?: string | undefined;
   meta?: JSX.Element;
   metaText?: string | undefined;
-  trailing?: JSX.Element;
   disabled?: boolean;
   onClick: (e: MouseEvent & { currentTarget: HTMLButtonElement }) => void;
 }
@@ -130,22 +129,27 @@ function NavRow(props: NavRowProps) {
         </span>
         <span class={styles.gitLabel}>{props.label}</span>
       </span>
-      <Show
-        when={props.trailing}
-        fallback={
-          <span class={styles.gitMeta}>
+      <span class={styles.gitMeta}>
+        <Show when={props.meta}>
+          {(meta) => (
             <span
               class={styles.gitMetaText}
               data-tooltip={metaText()}
               data-tooltip-overflow={metaOverflow()}
             >
-              {props.meta}
+              {meta()}
             </span>
-          </span>
-        }
-      >
-        {(trailing) => <span class={styles.navTrailing}>{trailing()}</span>}
-      </Show>
+          )}
+        </Show>
+        <span class={styles.navTrailing}>
+          <ChevronRight
+            size={13}
+            strokeWidth={1.85}
+            class={`${styles.navArrow ?? ""} ${styles.navChevron ?? ""}`}
+            aria-hidden="true"
+          />
+        </span>
+      </span>
     </BaseButton>
   );
 }
@@ -421,14 +425,6 @@ export function RightSidebarDetails(
                   icon={Folder}
                   label={t("rightSidebar.location.files")}
                   disabled={filesDisabled()}
-                  trailing={
-                    <ChevronRight
-                      size={13}
-                      strokeWidth={1.85}
-                      class={`${styles.navArrow ?? ""} ${styles.navChevron ?? ""}`}
-                      aria-hidden="true"
-                    />
-                  }
                   onClick={(e) => {
                     const path = info().rawCwd.trim();
                     if (!path) return;

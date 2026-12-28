@@ -340,41 +340,36 @@ describe("QuickSwitcher keys", () => {
   });
 
   it("updates only the leaving and entering rows when moving active selection", async () => {
-    const statusReads = new Map<string, number>();
-    const trackedThread = (id: string, title: string): QuickSwitcherItem => {
-      const item = thread(id, id, null, title);
-      Object.defineProperty(item, "status", {
-        enumerable: true,
-        get() {
-          statusReads.set(id, (statusReads.get(id) ?? 0) + 1);
-          return "idle";
-        },
-      });
-      return item;
-    };
     const { input } = await mountSwitcher({
-      get items() {
-        return [
-          trackedThread("a", "Alpha"),
-          trackedThread("b", "Beta"),
-          trackedThread("c", "Charlie"),
-          trackedThread("d", "Delta"),
-          trackedThread("e", "Echo"),
-        ];
-      },
+      items: [
+        thread("a", null, null, "Alpha"),
+        thread("b", null, null, "Beta"),
+        {
+          kind: "action",
+          key: "action:newThread",
+          title: "New thread",
+          detail: null,
+          keywords: [],
+          action: "newThread",
+          shortcut: null,
+        },
+      ],
     });
-    statusReads.clear();
-
-    input.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
-    );
-    expect([...statusReads.keys()].sort()).toEqual(["a", "b"]);
-
-    statusReads.clear();
-    input.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
-    );
-    expect([...statusReads.keys()].sort()).toEqual(["b", "c"]);
+    const list = document.querySelector('[role="listbox"]')!;
+    const options = [...list.querySelectorAll('[role="option"]')];
+    const observer = new MutationObserver(() => {});
+    observer.observe(list, { subtree: true, attributeFilter: ["aria-selected"] });
+    for (const index of [1, 2]) {
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+      );
+      const changed = observer.takeRecords().map((record) => record.target);
+      expect(changed).toHaveLength(2);
+      expect(changed).toContain(options[index - 1]);
+      expect(changed).toContain(options[index]);
+      expect(input.getAttribute("aria-activedescendant")).toBe(options[index]!.id);
+    }
+    observer.disconnect();
   });
 
   it("leaves fresh results scrollports untouched on open and reopen", async () => {

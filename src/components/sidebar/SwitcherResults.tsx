@@ -229,10 +229,6 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
       const current = item();
       return current.kind === "thread" ? formatThreadStatusLabel(current.status, i18n()) : null;
     };
-    const idle = () => {
-      const current = item();
-      return current.kind === "thread" && current.status === "idle";
-    };
     const shortcut = () => {
       const current = item();
       return current.kind === "action" ? current.shortcut : null;
@@ -267,7 +263,7 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
         aria-disabled={!liveItemsByKey().has(key) || undefined}
         data-thread-row={kind === "thread" ? "true" : undefined}
         data-thread-row-active={kind === "thread" && active() ? "true" : undefined}
-        class={`${styles.row} ${active() ? styles.rowActive : ""} ${idle() ? styles.rowIdle : ""}`}
+        class={`${styles.row} ${active() ? styles.rowActive : ""} ${kind === "action" ? styles.rowAction : ""}`}
         onMouseDown={(e) => e.preventDefault()}
         onPointerMove={(e) => {
           if (e.pointerType !== "mouse") return;

@@ -1,4 +1,4 @@
-import { For } from "solid-js";
+import { createSignal, For } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CopyPathButton } from "./FileActions";
@@ -84,6 +84,24 @@ describe("splitMiddleText", () => {
 });
 
 describe("MiddleTruncate", () => {
+  it("exposes one intact text node across path, filename and branch updates", () => {
+    const [value, setValue] = createSignal("");
+    dispose = render(() => <MiddleTruncate text={value()} tooltip />, document.body);
+    const el = document.body.firstElementChild!;
+    for (const text of ["src/cache/lru.ts", "lru.ts", "feat/stream-cache"]) {
+      setValue(text);
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      const exposed = [];
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if (!node.parentElement?.closest('[aria-hidden="true"]')) exposed.push(node.textContent);
+      }
+      expect(exposed).toEqual([text]);
+      expect(el.textContent).toBe(text);
+      expect(el.getAttribute("data-tooltip")).toBe(text);
+    }
+  });
+
   it("fits complete graphemes around the ellipsis and preserves the filename tail", () => {
     const fit = (text: string, budget: number) =>
       fitMiddleText(splitMiddleText(text), budget, (_, start, end) => end - start);

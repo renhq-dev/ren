@@ -15,7 +15,13 @@ import {
   syncDiffLayoutMode,
 } from "../../lib/git/fileTree";
 import type { ChangesView } from "../../lib/git/locationDiff";
-import { fixtureCommit, fixtureDiff, fixtureFile, fixtureHistory } from "./git.fixtures";
+import {
+  fixtureCommit,
+  fixtureDiff,
+  fixtureFile,
+  fixtureHistory,
+  headingText,
+} from "./git.fixtures";
 import { GitDialog } from "./GitDialog";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 
@@ -247,8 +253,8 @@ describe("GitDialog on desktop", () => {
 
   it("names the shown file once, in the stage header, with no second diff header", async () => {
     await open(false);
-    const titles = all("h2").map((title) => title.textContent);
-    expect(titles).toEqual(["Git", "src/a.ts+2−12 additions, 1 deletion"]);
+    const titles = all("h2").map(headingText);
+    expect(titles).toEqual(["Git", "src/a.ts 2 additions, 1 deletion"]);
     expect(control('[data-tooltip="src/a.ts"]')).not.toBeNull();
     expect(all("[data-git-pane] h3")).toHaveLength(0);
   });

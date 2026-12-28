@@ -96,7 +96,7 @@
   transition-duration: 0s;
 }
 
-.rowIdle {
+.rowAction {
   color: var(--text-secondary);
 }
 
@@ -120,6 +120,7 @@
 
 @media (any-hover: hover) {
   .row:hover:not(:disabled, [aria-disabled="true"]) {
+    color: var(--text-primary);
     --surface-muted-ink: var(--text-muted-raised);
   }
 
@@ -171,7 +172,8 @@
   display: none;
 }
 
-.rowActive:not(:disabled, [aria-disabled="true"]) :is(.title, .historyTitle) {
+.row[data-thread-row] .title,
+.historyTitle {
   font-weight: 500;
 }
 

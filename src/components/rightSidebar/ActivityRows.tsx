@@ -61,6 +61,11 @@ const INK_CLASSES: Record<ThreadInk, string> = {
   danger: styles.navRowDanger ?? "",
 };
 
+const META_CLASSES: Partial<Record<ThreadStatusKind, string>> = {
+  needs_input: styles.navMetaWarn ?? "",
+  failed: styles.navMetaDanger ?? "",
+};
+
 const inkClass = (kind: ThreadStatusKind) => INK_CLASSES[THREAD_STATUS_INK[kind]];
 
 interface ThreadRowProps {
@@ -150,7 +155,7 @@ export function ThreadRow(props: ThreadRowProps) {
               <Show when={activeStatusLabel(props.node.effectiveStatus)}>
                 {(label) => (
                   <span
-                    class={`${rows.rowMetaText} ${props.node.effectiveStatus === "needs_input" ? styles.navMetaWarn : ""}`}
+                    class={`${rows.rowMetaText} ${META_CLASSES[props.node.effectiveStatus] ?? ""}`}
                   >
                     {label()}
                   </span>

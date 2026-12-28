@@ -35,7 +35,11 @@ describe("FileName", () => {
       const el = items[index]!;
       expect(el.getAttribute("translate")).toBe("no");
       expect(el.textContent).toBe(sample.name);
-      expect(Array.from(el.children, (child) => child.textContent)).toEqual(sample.parts);
+      expect(
+        Array.from(el.querySelectorAll("[aria-hidden=true]"), (child) =>
+          child.getAttribute("data-text"),
+        ),
+      ).toEqual(sample.parts);
     }
   });
 
@@ -60,7 +64,11 @@ describe("FileName", () => {
     for (const [index, sample] of samples.entries()) {
       const el = items[index]!;
       expect(el.textContent).toBe(sample.display);
-      expect(Array.from(el.children, (child) => child.textContent)).toEqual(sample.parts);
+      expect(
+        Array.from(el.querySelectorAll("[aria-hidden=true]"), (child) =>
+          child.getAttribute("data-text"),
+        ),
+      ).toEqual(sample.parts);
     }
   });
 });

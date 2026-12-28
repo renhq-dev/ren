@@ -110,6 +110,10 @@
   display: none;
 }
 
+.srOnly {
+  composes: srOnly from "../../styles/layout.module.css";
+}
+
 .fileTitle {
   display: flex;
   align-items: baseline;

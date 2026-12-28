@@ -151,7 +151,8 @@
 }
 
 .gitMeta {
-  flex: 1 1 0;
+  flex: 1 1 auto;
+  gap: var(--gap-inline);
   min-width: 0;
   display: flex;
   align-items: center;
@@ -568,9 +569,17 @@
   font-weight: 500;
 }
 
-.navMetaWarn {
+.navMetaWarn,
+.navMetaDanger {
   white-space: normal;
   text-align: right;
+}
+
+.navMetaDanger {
+  color: var(--danger-text);
+}
+
+.navMetaWarn {
   color: var(--warn);
 }
 
@@ -670,7 +679,7 @@
     color: HighlightText;
   }
 
-  .navRowActive :is(.navMetaWarn, .navQuiet, .navArrow, .gitIcon) {
+  .navRowActive :is(.navMetaWarn, .navMetaDanger, .navQuiet, .navArrow, .gitIcon) {
     color: HighlightText;
   }
 

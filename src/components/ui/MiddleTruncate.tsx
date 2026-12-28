@@ -120,9 +120,11 @@ export interface MiddleTruncateProps extends Omit<
 
 export function MiddleTruncate(props: MiddleTruncateProps) {
   const [local, rest] = splitProps(props, ["text", "tooltip", "class"]);
-  const parts = createMemo(() => splitMiddleText(local.text.replace(/\r\n|\r|\n/g, " ")));
+  const text = createMemo(() => local.text.replace(/\r\n|\r|\n/g, " "));
+  const parts = createMemo(() => splitMiddleText(text()));
   const [label, setLabel] = createSignal<ReturnType<typeof fitMiddleText>>();
   let root!: HTMLSpanElement;
+  let full!: HTMLSpanElement;
   let start!: HTMLSpanElement;
   let end!: HTMLSpanElement;
   let display!: HTMLSpanElement;
@@ -143,10 +145,11 @@ export function MiddleTruncate(props: MiddleTruncateProps) {
       setLabel(
         fitMiddleText(value, budget, (part, from, to) => {
           if (from === to) return 0;
-          const node = (part === "end" ? end : start).firstChild;
+          const node = full.firstChild;
           if (!node) return 0;
-          range.setStart(node, from);
-          range.setEnd(node, to);
+          const offset = part === "end" ? value.start.length : 0;
+          range.setStart(node, offset + from);
+          range.setEnd(node, offset + to);
           return range.getBoundingClientRect().width;
         }),
       );
@@ -173,16 +176,24 @@ export function MiddleTruncate(props: MiddleTruncateProps) {
           start = el;
         }}
         class={styles.start}
-      >
-        {parts().start}
-      </span>
+        aria-hidden="true"
+        data-text={parts().start}
+      />
       <span
         ref={(el) => {
           end = el;
         }}
         class={styles.end}
+        aria-hidden="true"
+        data-text={parts().end}
+      />
+      <span
+        ref={(el) => {
+          full = el;
+        }}
+        class={styles.full}
       >
-        {parts().end}
+        {text()}
       </span>
       <span
         ref={(el) => {

@@ -23,6 +23,26 @@
     white-space: pre;
   }
 
+  .start,
+  .end,
+  .display {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .start::before,
+  .end::before {
+    content: attr(data-text);
+  }
+
+  .full {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    white-space: pre;
+  }
+
+  .full,
   .root:has(> [data-start]) > :is(.start, .end) {
     color: transparent;
     -webkit-text-fill-color: transparent;

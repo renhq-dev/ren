@@ -792,7 +792,8 @@ describe("RightSidebar", () => {
     expect(section("Git")!.querySelector('[role="img"][aria-label="Branch"]')).not.toBeNull();
     expect(section("Git")!.textContent).toContain("feat/pr-42");
     files()!.click();
-    expect(draftActs).toEqual(["/Users/dev/wt/pr-42"]);
+    for (const btn of section("Git")!.querySelectorAll("button")) btn.click();
+    expect(draftActs).toEqual(["/Users/dev/wt/pr-42", "changes", "commits"]);
 
     const baseIconSvg = (worktreeBase: DraftWorktreeBase) => {
       mount({
@@ -1239,8 +1240,10 @@ describe("RightSidebar", () => {
     expect(section("Background")!.textContent).toContain("test failed");
     expect(section("Background")!.textContent).toContain("Ready");
 
+    setSiblings([makeNode("sib-b", "Beta", "failed"), makeNode("sib-a", "Alpha", "needs_input")]);
+    expect(siblingLabels()).toEqual(["Alphaneeds input", "Betafailed"]);
     setFreezeReset(2);
-    expect(siblingLabels()).toEqual(["Betaworking", "Alpha"]);
+    expect(siblingLabels()).toEqual(["Betafailed", "Alphaneeds input"]);
     expect(bgLabels()).toEqual(["acme/ren#9", "acme/ren#4"]);
     batch(() => {
       setCurrent({ ...thread, id: "another" });

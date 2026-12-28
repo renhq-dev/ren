@@ -15,7 +15,7 @@ import {
 import { isDisabled } from "../../lib/interaction/inputGuards";
 import type { GitCommit } from "../../lib/git/gitHistory";
 import type { ChangesView } from "../../lib/git/locationDiff";
-import { fixtureCommit, fixtureDiff, fixtureHistory } from "./git.fixtures";
+import { fixtureCommit, fixtureDiff, fixtureHistory, headingText } from "./git.fixtures";
 import GitView from "./GitView";
 import { stubMatchMedia } from "../../test/domStubs";
 
@@ -133,7 +133,7 @@ describe("CommitsPane", () => {
     expect(view()).toEqual({ tab: "commits", sha: OWN.sha, path: "docs/guide.md" });
     expect(shown(overview())).toBe(false);
     expect(host.querySelector(`[aria-label="Back to ${OWN.shortSha}"]`)).not.toBeNull();
-    expect(stageTitle().textContent).toBe("docs/guide.md+3−13 additions, 1 deletion");
+    expect(headingText(stageTitle())).toBe("docs/guide.md 3 additions, 1 deletion");
     expect(stage().querySelector("h3")).toBeNull();
     expect(host.textContent).toContain("2 / 3");
 

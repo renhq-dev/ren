@@ -618,8 +618,12 @@ export function FileTitle(
   const parts = () => splitFilePath(props.path);
   return (
     <span class={styles.fileTitle}>
+      <span class={styles.srOnly} translate="no">
+        {props.path}
+      </span>
       <span
         class={styles.filePath}
+        aria-hidden="true"
         data-tooltip={
           props.oldPath
             ? t("git.diff.renamedPath", { from: props.oldPath, to: props.path })

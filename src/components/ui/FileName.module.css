@@ -1,9 +1,25 @@
 @layer primitives {
   .name {
+    position: relative;
     display: flex;
     min-width: 0;
     max-width: 100%;
     white-space: nowrap;
+  }
+
+  .full {
+    composes: srOnly from "../../styles/layout.module.css";
+  }
+
+  .name > .full {
+    width: 100%;
+    height: 100%;
+    white-space: pre;
+  }
+
+  .stem::before,
+  .extension::before {
+    content: attr(data-text);
   }
 
   .stem {

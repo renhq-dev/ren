@@ -2,6 +2,16 @@ import { createSignal } from "solid-js";
 import type { CommitFileRef, GitCommit, GitHistoryStore } from "../../lib/git/gitHistory";
 import type { DiffMode, LocationDiffFile, LocationDiffStore } from "../../lib/git/locationDiff";
 
+export function headingText(heading: Element) {
+  const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
+  const words = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (!node.parentElement?.closest('[aria-hidden="true"]')) words.push(node.textContent);
+  }
+  return words.join(" ");
+}
+
 export const fixtureCommit = (
   sha: string,
   isOnBase: boolean,
