@@ -1277,7 +1277,7 @@ export const catalog: CompiledCatalog = {
     "Wenn das Kontingent erschöpft ist, setzt „Mit API-Schlüssel fortfahren“ denselben Thread fort (Abrechnung pro Token).",
   "settings.apiKey.claude.step3":
     "Schalte „API-Schlüssel verwenden“ hier jederzeit ein oder aus. Dies gilt für Threads auf dem Standardkonto von Claude Code auf dem primären Host.",
-  "settings.apiKey.claude.step4": "Alternative Konten bleiben bei ihrer eigenen Anmeldung.",
+  "settings.apiKey.claude.step4": "Zweitkonten bleiben bei ihrer eigenen Anmeldung.",
   "settings.apiKey.claude.subscriptionSubtitle": "Verwendet dein Claude-Abo",
   "settings.apiKey.formHint":
     "Wird erst verwendet, wenn du es einschaltest oder einen Thread ohne Kontingent fortsetzt.",
@@ -1387,7 +1387,7 @@ export const catalog: CompiledCatalog = {
   "settings.harnesses.accounts.configDir": "Konfigurationsverzeichnis",
   "settings.harnesses.accounts.default": "Standard",
   "settings.harnesses.accounts.heading": "Konten",
-  "settings.harnesses.accounts.namePlaceholder": "Alternativ",
+  "settings.harnesses.accounts.namePlaceholder": "Zweitkonto",
   "settings.harnesses.accounts.notSignedIn": "Nicht angemeldet",
   "settings.harnesses.accounts.notSignedInYet": "Noch nicht angemeldet",
   "settings.harnesses.accounts.removeAria": "{account} entfernen",
@@ -1421,9 +1421,9 @@ export const catalog: CompiledCatalog = {
   "settings.harnesses.instructionsSetCount": "{count} festgelegt für {names}",
   "settings.harnesses.instructionsSetNone": "Keine festgelegt für {names}",
   "settings.harnesses.leadNamedHost":
-    "Die Coding-CLIs, die ren auf {host} ausführt. Schalte sie ein, halte sie aktuell oder füge alternative Konten hinzu.",
+    "Die Coding-CLIs, die ren auf {host} ausführt. Schalte sie ein, halte sie aktuell oder füge Zweitkonten hinzu.",
   "settings.harnesses.leadPrimaryHost":
-    "Die Coding-CLIs, die ren auf dem primären Host ausführt. Schalte sie ein, halte sie aktuell oder füge alternative Konten hinzu.",
+    "Die Coding-CLIs, die ren auf dem primären Host ausführt. Schalte sie ein, halte sie aktuell oder füge Zweitkonten hinzu.",
   "settings.harnesses.loadErrorTitle": "Harnesses konnten nicht geladen werden",
   "settings.harnesses.loadFailed": "Harnesses konnten nicht geladen werden. {error}",
   "settings.harnesses.loading": "Harnesses werden geladen",
@@ -1637,7 +1637,7 @@ export const catalog: CompiledCatalog = {
   "settings.projects.defaultProject": "Standardprojekt",
   "settings.projects.editor.defaultBaseBranch": "Standard-Basis-Branch",
   "settings.projects.editor.defaultHarness": "Standardprofil oder Harness",
-  "settings.projects.editor.defaultLocation": "Standardort",
+  "settings.projects.editor.defaultLocation": "Standardspeicherort",
   "settings.projects.editor.displayName": "Anzeigename",
   "settings.projects.editor.repoDefault": "Repository-Standard",
   "settings.projects.editor.selectDefaultHarness": "Standardprofil oder Harness auswählen",

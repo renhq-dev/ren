@@ -6,7 +6,7 @@
     "chrome": {
       "status": "draft",
       "sourceDigest": "e7dbb8bef4e96f58797007eab3c4420709e530a82bb137fb4d6f38ddb8c6b74d",
-      "translationDigest": "b5caae5a3f6f0205820fe514ea53954929969a480436a10a6e7d82ef4e4a3ca3",
+      "translationDigest": "773eaabfd02806dfa3fd4bc786db1d18f31b86a6bc3e80c6e0add8b1c4c3c2e2",
       "glossaryRevision": "1e3dcc947ed853a329109e97f6815c0d2652bc45d4357b89e8356e7958bb0577"
     },
     "common": {
@@ -72,7 +72,7 @@
     "settings": {
       "status": "draft",
       "sourceDigest": "aa6e43e12eefe43d5b4bd6a1f655c1aef0ad4a7770ed03de074db7838cc1542b",
-      "translationDigest": "3163314c1c3f23a4045db64bca9827290510fb52f3b0245903c90cf6d86cd157",
+      "translationDigest": "61e75ffc2417b4a1ef20756157f4047043a0a8524192db08d64857353982da75",
       "glossaryRevision": "1e3dcc947ed853a329109e97f6815c0d2652bc45d4357b89e8356e7958bb0577"
     },
     "sidebar": {
@@ -114,7 +114,7 @@
     "timeline": {
       "status": "draft",
       "sourceDigest": "8a50705de67b4b034cd991b0b82f80b202055804cd7e30bdb23242e4b82a6c2e",
-      "translationDigest": "4e9619f5d78bb193a39851624b4a3eb3a094a3d59164daeea505b5d3c9179fc4",
+      "translationDigest": "b54ebb4ad2b7cf55409a382603f80a09dbddb50239b8c1d2ceecf7fdf7f87215",
       "glossaryRevision": "1e3dcc947ed853a329109e97f6815c0d2652bc45d4357b89e8356e7958bb0577"
     },
     "ui": {
@@ -140,7 +140,7 @@
     "0.4.0": {
       "status": "draft",
       "sourceDigest": "c2c0f69942e755bfdf9cebefcd82c771a55e29c618a536974e827ede1e9e1b7a",
-      "translationDigest": "19a9874b32b47fddc0baa67bde6d14e55440c95d3b6298046a55d17c27ecd854",
+      "translationDigest": "1c158f6491e9f7b15bfc43a5f10d62cf21212786465cd5f848944188ca57325c",
       "glossaryRevision": "1e3dcc947ed853a329109e97f6815c0d2652bc45d4357b89e8356e7958bb0577"
     }
   },

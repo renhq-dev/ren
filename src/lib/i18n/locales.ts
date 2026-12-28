@@ -59,17 +59,13 @@ export interface ResolvedLocale {
 
 const SUPPORTED_SET: ReadonlySet<string> = new Set(SUPPORTED_LOCALES);
 const BCP47_TAG_RE = /^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{1,8})*$/;
-const SCRIPT_RE = /^[a-zA-Z]{4}$/;
-const REGION_RE = /^(?:[a-zA-Z]{2}|\d{3})$/;
 const TRADITIONAL_ZH_REGIONS = new Set(["TW", "HK", "MO"]);
+const ZH_REGION_ALIASES = new Map([
+  ["158", "TW"],
+  ["344", "HK"],
+  ["446", "MO"],
+]);
 const MAX_TAG_LENGTH = 64;
-
-interface ParsedTag {
-  readonly language: string;
-  readonly script: string | null;
-  readonly region: string | null;
-  readonly canonical: string;
-}
 
 export function isSupportedLocale(value: unknown): value is Locale {
   return typeof value === "string" && SUPPORTED_SET.has(value);
@@ -79,55 +75,29 @@ export function isRuntimeLocale(value: unknown): value is RuntimeLocale {
   return value === PSEUDO_LOCALE || isSupportedLocale(value);
 }
 
-function parseBcp47Tag(raw: string): ParsedTag | null {
+function parseBcp47Tag(raw: unknown): Intl.Locale | null {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > MAX_TAG_LENGTH) return null;
   const normalized = trimmed.replace(/_/g, "-");
   if (!BCP47_TAG_RE.test(normalized)) return null;
 
-  const parts = normalized.split("-");
-  const first = parts[0];
-  if (!first) return null;
-  const language = first.toLowerCase();
-
-  let script: string | null = null;
-  let region: string | null = null;
-  let index = 1;
-
-  while (index < parts.length) {
-    const subtag = parts[index];
-    if (!subtag || subtag.length === 1) break;
-    if (!script && SCRIPT_RE.test(subtag)) {
-      script = subtag.slice(0, 1).toUpperCase() + subtag.slice(1).toLowerCase();
-      index++;
-      continue;
-    }
-    if (!region && REGION_RE.test(subtag)) {
-      region = subtag.toUpperCase();
-      index++;
-      continue;
-    }
-    index++;
-  }
-
-  let canonical: string;
   try {
-    const [resolved] = Intl.getCanonicalLocales(normalized);
-    if (!resolved) return null;
-    canonical = resolved;
+    const parsed = new Intl.Locale(normalized);
+    if (parsed.language !== "zh" && parsed.language !== "cmn") return parsed;
+    const region = parsed.region && ZH_REGION_ALIASES.get(parsed.region);
+    if (region) return new Intl.Locale(parsed, { language: "zh", region });
+    return parsed.language === "cmn" ? new Intl.Locale(parsed, { language: "zh" }) : parsed;
   } catch {
     return null;
   }
-
-  return { language, script, region, canonical };
 }
 
 export function canonicalizeBcp47(tag: string): string | null {
-  return parseBcp47Tag(tag)?.canonical ?? null;
+  return parseBcp47Tag(tag)?.toString() ?? null;
 }
 
-function mapTagToSupportedLocale(parsed: ParsedTag): Locale | null {
+function mapTagToSupportedLocale(parsed: Intl.Locale): Locale | null {
   switch (parsed.language) {
     case "en":
       return "en";
@@ -154,6 +124,21 @@ function mapTagToSupportedLocale(parsed: ParsedTag): Locale | null {
   }
 }
 
+function matchLocaleTag(
+  tag: unknown,
+  allowed: readonly Locale[],
+  allowPseudo = false,
+): Pick<ResolvedLocale, "locale" | "formatLocale"> | null {
+  const parsed = parseBcp47Tag(tag);
+  if (!parsed) return null;
+  const formatLocale = parsed.toString();
+  if (formatLocale === PSEUDO_LOCALE) {
+    return allowPseudo ? { locale: PSEUDO_LOCALE, formatLocale: "en" } : null;
+  }
+  const locale = mapTagToSupportedLocale(parsed);
+  return locale && allowed.includes(locale) ? { locale, formatLocale } : null;
+}
+
 export function matchSupportedLocale(
   tag: string | null | undefined,
   options?: {
@@ -161,19 +146,8 @@ export function matchSupportedLocale(
     readonly allowPseudo?: boolean;
   },
 ): RuntimeLocale | null {
-  if (typeof tag !== "string") return null;
-  const trimmed = tag.trim();
-  if (!trimmed || trimmed.length > MAX_TAG_LENGTH) return null;
-  const normalized = trimmed.replace(/_/g, "-");
-  if (normalized.toLowerCase() === "en-xa") {
-    return options?.allowPseudo === true ? PSEUDO_LOCALE : null;
-  }
-  const parsed = parseBcp47Tag(normalized);
-  if (!parsed) return null;
-  const matched = mapTagToSupportedLocale(parsed);
-  if (!matched) return null;
   const allowed = options?.allowed ?? SUPPORTED_LOCALES;
-  return allowed.includes(matched) ? matched : null;
+  return matchLocaleTag(tag, allowed, options?.allowPseudo)?.locale ?? null;
 }
 
 export function parseLanguagePreference(
@@ -192,15 +166,6 @@ function readQueryLang(search: string | null | undefined): string | null {
   if (typeof search !== "string" || !search) return null;
   const params = new URLSearchParams(search);
   return params.get("lang");
-}
-
-function resolveFormatLocaleForTag(locale: RuntimeLocale, rawTag: string | null): string {
-  if (locale === PSEUDO_LOCALE) return "en";
-  if (!rawTag) return locale;
-  const parsed = parseBcp47Tag(rawTag);
-  if (!parsed) return locale;
-  if (mapTagToSupportedLocale(parsed) !== locale) return locale;
-  return parsed.canonical;
 }
 
 export function resolveLocale(input: ResolveLocaleInput): ResolvedLocale {
@@ -225,19 +190,8 @@ export function resolveLocale(input: ResolveLocaleInput): ResolvedLocale {
     }
   }
 
-  if (typeof input.nativeLocale === "string" && input.nativeLocale.trim() !== "system") {
-    const matched = matchSupportedLocale(input.nativeLocale, {
-      allowed: enabledLocales,
-      allowPseudo: false,
-    });
-    if (matched) {
-      return {
-        locale: matched,
-        formatLocale: resolveFormatLocaleForTag(matched, input.nativeLocale),
-        source: "native",
-      };
-    }
-  }
+  const native = matchLocaleTag(input.nativeLocale, enabledLocales);
+  if (native) return { ...native, source: "native" };
 
   const stored = parseLanguagePreference(input.storedPreference, enabledLocales);
   if (stored && stored !== "system") {
@@ -248,29 +202,14 @@ export function resolveLocale(input: ResolveLocaleInput): ResolvedLocale {
     };
   }
 
-  const candidates: string[] = [];
   if (Array.isArray(input.navigatorLanguages)) {
-    for (const lang of input.navigatorLanguages) {
-      if (typeof lang === "string" && lang.trim()) candidates.push(lang);
+    for (const candidate of input.navigatorLanguages) {
+      const resolved = matchLocaleTag(candidate, enabledLocales);
+      if (resolved) return { ...resolved, source: "navigator" };
     }
   }
-  if (typeof input.navigatorLanguage === "string" && input.navigatorLanguage.trim()) {
-    candidates.push(input.navigatorLanguage);
-  }
-
-  for (const candidate of candidates) {
-    const matched = matchSupportedLocale(candidate, {
-      allowed: enabledLocales,
-      allowPseudo: false,
-    });
-    if (matched) {
-      return {
-        locale: matched,
-        formatLocale: resolveFormatLocaleForTag(matched, candidate),
-        source: "navigator",
-      };
-    }
-  }
+  const primary = matchLocaleTag(input.navigatorLanguage, enabledLocales);
+  if (primary) return { ...primary, source: "navigator" };
 
   return {
     locale: "en",

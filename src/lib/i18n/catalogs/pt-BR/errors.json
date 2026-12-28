@@ -33,7 +33,7 @@
   "errors.edge.voiceTestFailed": "Não foi possível executar o teste",
   "errors.edge.voiceTestInvalid": "Solicitação de teste inválida",
   "errors.voiceLive.addApiKeyFirst": "Adicione primeiro uma chave de API do Gemini.",
-  "errors.voiceLive.chooseGeminiFirst": "Escolha primeiro o Gemini Live em Ajustes.",
+  "errors.voiceLive.chooseGeminiFirst": "Escolha primeiro o Gemini Live em Configurações.",
   "errors.voiceLive.geminiKeyRejected": "O Gemini recusou a chave de API",
   "errors.voiceLive.geminiQuota": "A chave de API do Gemini ficou sem crédito. Adicione crédito no Google AI Studio ou mude o Ditado por voz para Host.",
   "errors.voiceLive.geminiRateLimit": "Limite de taxa do Gemini atingido. Tente novamente em instantes",

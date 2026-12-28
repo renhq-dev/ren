@@ -72,7 +72,7 @@
     "settings": {
       "status": "draft",
       "sourceDigest": "aa6e43e12eefe43d5b4bd6a1f655c1aef0ad4a7770ed03de074db7838cc1542b",
-      "translationDigest": "a533f37fe34c263f961d121e0ed72e519fd7045043341f80911638e723874b14",
+      "translationDigest": "f332cd063947fb471cb7aaa1eaf2ea2e35544f1241109ff35ace7e3a15d45c00",
       "glossaryRevision": "0809f4df4730bb0a20db7c745a9acb889cc7b060a09dea52760f9acfe635e3d3"
     },
     "sidebar": {
@@ -140,7 +140,7 @@
     "0.4.0": {
       "status": "draft",
       "sourceDigest": "c2c0f69942e755bfdf9cebefcd82c771a55e29c618a536974e827ede1e9e1b7a",
-      "translationDigest": "05fc8a9e68e020d65c7a584738436184b3b19c7a48dd7a4e3ebe306bf6ade2cc",
+      "translationDigest": "b843b9fb6a2a813fb5690aafd1befd1781d53e9e2cb832605e9f4280c6907229",
       "glossaryRevision": "0809f4df4730bb0a20db7c745a9acb889cc7b060a09dea52760f9acfe635e3d3"
     }
   },

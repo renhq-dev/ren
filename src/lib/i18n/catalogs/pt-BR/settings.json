@@ -402,7 +402,7 @@
   "settings.projects.saveBaseBranchFailed": "Não foi possível salvar a branch base. {error}",
   "settings.projects.saveSetupFailed": "Não foi possível salvar o comando de configuração. {error}",
   "settings.projects.section.git": "Git",
-  "settings.projects.section.newThreads": "Novas conversas",
+  "settings.projects.section.newThreads": "Novas threads",
   "settings.promptPredictions.autoHint": "Automático prefere o modelo disponível mais rápido",
   "settings.promptPredictions.loading": "Carregando previsões de mensagem",
   "settings.promptPredictions.title": "Previsões de mensagem",

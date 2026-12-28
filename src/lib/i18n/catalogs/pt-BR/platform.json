@@ -29,7 +29,7 @@
   "platform.setup.localHint": "Verifique se o ren está rodando neste Mac e tente novamente.",
   "platform.setup.stepDeviceDetail": "Entre na mesma rede do Tailscale e cole o endereço aqui.",
   "platform.setup.stepDeviceTitle": "Neste dispositivo",
-  "platform.setup.stepHostDetail": "Abra Ajustes › Hosts › Acesso remoto e copie o endereço.",
+  "platform.setup.stepHostDetail": "Abra Configurações › Hosts › Acesso remoto e copie o endereço.",
   "platform.setup.stepHostTitle": "No seu host",
   "platform.setup.title": "Conectar ao seu host",
   "platform.setup.unreachableAddress": "Não foi possível alcançar esse endereço.",

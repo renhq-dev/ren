@@ -70,6 +70,23 @@ describe("i18n locales and negotiation", () => {
     expect(matchSupportedLocale("pt_PT")).toBe("pt-BR");
   });
 
+  it("negotiates canonical language and region aliases before falling through the browser list", () => {
+    expect(resolveLocale({ navigatorLanguages: ["sv-SE", "zh-158", "en"] })).toEqual({
+      locale: "zh-Hant",
+      formatLocale: "zh-TW",
+      source: "navigator",
+    });
+    expect(resolveLocale({ navigatorLanguage: "cmn-Hans-344-u-nu-hanidec" })).toEqual({
+      locale: "zh-Hans",
+      formatLocale: "zh-Hans-HK-u-nu-hanidec",
+      source: "navigator",
+    });
+    expect(matchSupportedLocale("cmn-Hant")).toBe("zh-Hant");
+    expect(matchSupportedLocale("zh-446")).toBe("zh-Hant");
+    expect(matchSupportedLocale("jpn-JP", { allowed: ["en"] })).toBeNull();
+    expect(matchSupportedLocale("jpn-JP")).toBe("ja");
+  });
+
   it("rejects malformed, overly long, traversal, and disallowed tags", () => {
     for (const bad of [
       "",

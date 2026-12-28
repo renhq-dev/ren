@@ -85,7 +85,7 @@
   "interaction.shortcuts.row.toggleLeftSidebar.action": "Alternar barra lateral esquerda",
   "interaction.shortcuts.row.toggleLeftSidebar.subtitle": "Ou a gaveta no celular",
   "interaction.shortcuts.row.toggleRightSidebar.action": "Alternar barra lateral direita",
-  "interaction.shortcuts.row.toggleSettings.action": "Abrir ou fechar Ajustes",
+  "interaction.shortcuts.row.toggleSettings.action": "Abrir ou fechar Configurações",
   "interaction.shortcuts.row.toggleSettings.subtitle": "Pergunta antes de descartar alterações",
   "interaction.shortcuts.row.toggleTerminals.action": "Alternar terminais"
 }

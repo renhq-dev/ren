@@ -903,7 +903,7 @@ export const catalog: CompiledCatalog = {
   "platform.updates.actionCopyCommand": "コマンドをコピー",
   "platform.updates.actionInstallAndRestart": "インストールして再起動",
   "platform.updates.actionOpenTestFlight": "TestFlight を開く",
-  "platform.updates.actionReleases": "Releases ↗",
+  "platform.updates.actionReleases": "リリース ↗",
   "platform.updates.actionRestartApp": "アプリを再起動",
   "platform.updates.actionWhatsNew": "新機能",
   "platform.updates.bundleReadyDetail": "再読み込みして完了します。",
@@ -942,7 +942,7 @@ export const catalog: CompiledCatalog = {
   "platform.updates.testFlightTitle": "TestFlight でアップデート",
   "platform.updates.updateClientTitle": "ren client をアップデート",
   "platform.updates.updaterUnavailable":
-    "アプリアップデーターを利用できません。Releases からダウンロードしてください。",
+    "アプリアップデーターを利用できません。リリースページからダウンロードしてください。",
   "rightSidebar.actions.retry": "再試行",
   "rightSidebar.activity.noUpdates": "更新なし",
   "rightSidebar.activity.noUpdatesDetail": "このスレッドには更新が届きません",
@@ -1221,7 +1221,7 @@ export const catalog: CompiledCatalog = {
     "上限に達すると、「API キーで続行」で同じスレッドを引き継ぎます（トークン従量課金）。",
   "settings.apiKey.claude.step3":
     "「API キーを使用」はここでいつでもオン・オフできます。プライマリホストのデフォルト Claude Code アカウント上のスレッドに適用されます。",
-  "settings.apiKey.claude.step4": "別のアカウントは独自のサインインのまま維持されます。",
+  "settings.apiKey.claude.step4": "サブアカウントはそれぞれのサインイン状態を維持します。",
   "settings.apiKey.claude.subscriptionSubtitle": "Claude サブスクリプションを使用中",
   "settings.apiKey.formHint":
     "オンにしたとき、または上限に達したスレッドを続行したときにのみ使用されます。",
@@ -1363,9 +1363,9 @@ export const catalog: CompiledCatalog = {
   "settings.harnesses.instructionsSetCount": "{names} に {count} 件設定済み",
   "settings.harnesses.instructionsSetNone": "{names} の設定なし",
   "settings.harnesses.leadNamedHost":
-    "ren が {host} で実行するコーディング CLI です。有効化、更新、別アカウントの追加を行えます。",
+    "ren が {host} で実行するコーディング CLI です。有効化、更新、サブアカウントの追加を行えます。",
   "settings.harnesses.leadPrimaryHost":
-    "ren がプライマリホストで実行するコーディング CLI です。有効化、更新、別アカウントの追加を行えます。",
+    "ren がプライマリホストで実行するコーディング CLI です。有効化、更新、サブアカウントの追加を行えます。",
   "settings.harnesses.loadErrorTitle": "ハーネスを読み込めませんでした",
   "settings.harnesses.loadFailed": "ハーネスを読み込めませんでした。{error}",
   "settings.harnesses.loading": "ハーネスを読み込み中",

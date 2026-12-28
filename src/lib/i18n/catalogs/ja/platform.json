@@ -45,7 +45,7 @@
   "platform.updates.actionCopyCommand": "コマンドをコピー",
   "platform.updates.actionInstallAndRestart": "インストールして再起動",
   "platform.updates.actionOpenTestFlight": "TestFlight を開く",
-  "platform.updates.actionReleases": "Releases ↗",
+  "platform.updates.actionReleases": "リリース ↗",
   "platform.updates.actionRestartApp": "アプリを再起動",
   "platform.updates.actionWhatsNew": "新機能",
   "platform.updates.bundleReadyDetail": "再読み込みして完了します。",
@@ -76,5 +76,5 @@
   "platform.updates.serverVersionTitle": "ren server v{version}",
   "platform.updates.testFlightTitle": "TestFlight でアップデート",
   "platform.updates.updateClientTitle": "ren client をアップデート",
-  "platform.updates.updaterUnavailable": "アプリアップデーターを利用できません。Releases からダウンロードしてください。"
+  "platform.updates.updaterUnavailable": "アプリアップデーターを利用できません。リリースページからダウンロードしてください。"
 }

@@ -11,7 +11,7 @@ export const catalog: CompiledCatalog = {
   "chrome.firstRun.installDetail":
     "Installez une CLI de développement sur {host}, connectez-vous, puis vérifiez à nouveau.",
   "chrome.firstRun.installEmptyFallback":
-    "Ouvrez Harness pour voir toutes les CLI prises en charge par ren.",
+    "Ouvrez Harnesses pour voir toutes les CLI prises en charge par ren.",
   "chrome.firstRun.installHarness": "Installer {harness}",
   "chrome.firstRun.installTitle": "Installez un harness pour commencer",
   "chrome.firstRun.loadHarnessesError": "Impossible de charger les harness",
@@ -23,8 +23,8 @@ export const catalog: CompiledCatalog = {
   "chrome.firstRun.oneHarnessNotReadyDetail":
     "ren ne peut pas encore l’utiliser sur {host}. Corrigez le problème, puis vérifiez à nouveau.",
   "chrome.firstRun.open": "Ouvrir",
-  "chrome.firstRun.openHarnesses": "Ouvrir Harness",
-  "chrome.firstRun.openHarnessesNeeds": "Ouvrez Harness pour voir ce qu’il manque.",
+  "chrome.firstRun.openHarnesses": "Ouvrir les harnesses",
+  "chrome.firstRun.openHarnessesNeeds": "Ouvrez Harnesses pour voir ce qu’il manque.",
   "chrome.firstRun.pointExistingPlansDetail":
     "Connectez-vous avec l’abonnement ou la clé API que vous possédez déjà.",
   "chrome.firstRun.pointExistingPlansTitle": "Utilise vos abonnements existants",
@@ -1323,7 +1323,7 @@ export const catalog: CompiledCatalog = {
     "Quand un fil atteint la limite, Continuer avec la clé API prend le relais dans le même fil, facturé par jeton.",
   "settings.apiKey.claude.step3":
     "Activez ou désactivez Utiliser la clé API ici à tout moment. Cela s’applique aux fils sur le compte Claude Code par défaut de l’hôte principal.",
-  "settings.apiKey.claude.step4": "Les autres comptes conservent leur propre connexion.",
+  "settings.apiKey.claude.step4": "Les comptes secondaires conservent leur propre connexion.",
   "settings.apiKey.claude.subscriptionSubtitle": "Utilise votre abonnement Claude",
   "settings.apiKey.formHint":
     "Utilisée uniquement lorsque vous l’activez ou poursuivez un fil épuisé.",
@@ -1466,9 +1466,9 @@ export const catalog: CompiledCatalog = {
   "settings.harnesses.instructionsSetCount": "{count} définies pour {names}",
   "settings.harnesses.instructionsSetNone": "Aucune définie pour {names}",
   "settings.harnesses.leadNamedHost":
-    "Les CLI de développement exécutées par ren sur {host}. Activez-les, maintenez-les à jour ou ajoutez d’autres comptes.",
+    "Les CLI de développement exécutées par ren sur {host}. Activez-les, maintenez-les à jour ou ajoutez des comptes secondaires.",
   "settings.harnesses.leadPrimaryHost":
-    "Les CLI de développement exécutées par ren sur l’hôte principal. Activez-les, maintenez-les à jour ou ajoutez d’autres comptes.",
+    "Les CLI de développement exécutées par ren sur l’hôte principal. Activez-les, maintenez-les à jour ou ajoutez des comptes secondaires.",
   "settings.harnesses.loadErrorTitle": "Impossible de charger les harnesses",
   "settings.harnesses.loadFailed": "Impossible de charger les harnesses. {error}",
   "settings.harnesses.loading": "Chargement des harnesses",

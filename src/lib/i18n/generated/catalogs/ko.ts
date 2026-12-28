@@ -1201,7 +1201,7 @@ export const catalog: CompiledCatalog = {
     "할당량이 소진되면 API 키로 계속이 같은 스레드에서 이어서 실행하며 토큰당 과금됩니다.",
   "settings.apiKey.claude.step3":
     "여기에서 언제든지 API 키 사용을 켜거나 끌 수 있습니다. 기본 호스트의 기본 Claude Code 계정 스레드에 적용됩니다.",
-  "settings.apiKey.claude.step4": "보조 계정은 각자의 로그인을 그대로 유지합니다.",
+  "settings.apiKey.claude.step4": "대체 계정은 각자의 로그인을 그대로 유지합니다.",
   "settings.apiKey.claude.subscriptionSubtitle": "Claude 구독 사용 중",
   "settings.apiKey.formHint": "직접 켜거나 할당량이 소진된 스레드를 계속할 때만 사용됩니다.",
   "settings.apiKey.howItWorks": "API 키 작동 방식",
@@ -1308,7 +1308,7 @@ export const catalog: CompiledCatalog = {
   "settings.harnesses.accounts.configDir": "설정 디렉터리",
   "settings.harnesses.accounts.default": "기본",
   "settings.harnesses.accounts.heading": "계정",
-  "settings.harnesses.accounts.namePlaceholder": "보조 계정",
+  "settings.harnesses.accounts.namePlaceholder": "대체 계정",
   "settings.harnesses.accounts.notSignedIn": "로그인되지 않음",
   "settings.harnesses.accounts.notSignedInYet": "아직 로그인하지 않음",
   "settings.harnesses.accounts.removeAria": "{account} 제거",
@@ -1341,9 +1341,9 @@ export const catalog: CompiledCatalog = {
   "settings.harnesses.instructionsSetCount": "{names}에 {count}개 설정됨",
   "settings.harnesses.instructionsSetNone": "{names}에 설정 없음",
   "settings.harnesses.leadNamedHost":
-    "ren이 {host}에서 실행하는 코딩 CLI입니다. 켜거나 최신 상태로 유지하거나 보조 계정을 추가할 수 있습니다.",
+    "ren이 {host}에서 실행하는 코딩 CLI입니다. 켜거나 최신 상태로 유지하거나 대체 계정을 추가할 수 있습니다.",
   "settings.harnesses.leadPrimaryHost":
-    "ren이 기본 호스트에서 실행하는 코딩 CLI입니다. 켜거나 최신 상태로 유지하거나 보조 계정을 추가할 수 있습니다.",
+    "ren이 기본 호스트에서 실행하는 코딩 CLI입니다. 켜거나 최신 상태로 유지하거나 대체 계정을 추가할 수 있습니다.",
   "settings.harnesses.loadErrorTitle": "하네스를 불러올 수 없음",
   "settings.harnesses.loadFailed": "하네스를 불러올 수 없습니다. {error}",
   "settings.harnesses.loading": "하네스 불러오는 중",
