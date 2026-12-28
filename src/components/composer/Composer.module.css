@@ -821,7 +821,7 @@
 .actions:has(.contextMeter):has(.queueBtn) > .wakePill {
   --wake-text: none;
   flex: 0 0 auto;
-  width: 32px;
+  width: var(--composer-btn-size);
   padding: 0;
 }
 
@@ -830,7 +830,7 @@
     .actions:has(.contextMeter[data-tone="danger"]) > .wakePill {
       --wake-text: none;
       flex: 0 0 auto;
-      width: 32px;
+      width: var(--composer-btn-size);
       padding: 0;
     }
   }
