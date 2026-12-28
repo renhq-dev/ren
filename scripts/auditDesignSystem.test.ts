@@ -21,3 +21,31 @@ it("counts JSX buttons and asserted CSS allowlists without silently dropping ind
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+it("reports missing, moved and stale UI exports and rejects name collisions", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "ren-audit-"));
+  try {
+    const file = "src/components/ui/Marks.tsx";
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    mkdirSync(path.join(root, "docs"));
+    writeFileSync(
+      path.join(root, file),
+      "export function Mark() {} export const Badge = () => null; export function Icon() {}",
+    );
+    writeFileSync(
+      path.join(root, "docs/FEATURE_MAP.json"),
+      JSON.stringify({ uiPrimitives: { Mark: file, Icon: "old.tsx", Removed: file } }),
+    );
+    expect(auditDesignSystem(root).primitiveCatalog).toEqual({
+      uncataloged: [
+        { name: "Badge", file },
+        { name: "Icon", file },
+      ],
+      stale: ["Removed"],
+    });
+    writeFileSync(path.join(root, "src/components/ui/Other.tsx"), "export function Mark() {}");
+    expect(() => auditDesignSystem(root)).toThrow(/Mark.*Marks.tsx.*Other.tsx/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

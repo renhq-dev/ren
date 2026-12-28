@@ -1,50 +1,29 @@
 # ren
 
-Web, PWA, and Tauri workspace for AI coding agents on macOS, iPadOS, and iOS. SolidJS + strict TypeScript; `packages/daemon/` is a maintained fork of Paseo. Single root guide (no `CLAUDE.md`/`GEMINI.md` duplicates).
+SolidJS and strict TypeScript for web, PWA and Tauri. Keep this the single root guide. Start with the [architecture](docs/ARCHITECTURE.md) for process boundaries, state or protocol changes.
 
-## Guides
+## Live services and host isolation
 
-Open relevant guides explicitly.
+- Never read or open another host's paths or IDs locally. Set `data-host-id` on every new thread or workspace surface. See [host boundaries](docs/ARCHITECTURE.md#hosts-and-data-host-id).
+- Reserve `:5173` for the daily app (`ren-app`, `pnpm run start`). Never start dev there. The main checkout uses `:5174` (`ren-dev`, `pnpm run dev`).
+- `pnpm run up` manages the live daemon at `127.0.0.1:6768` (`~/.local/state/ren/daemon`). Even in worktrees Vite and `start` proxy `/ws` there unless you set `REN_DAEMON_URL`. Use [isolated QA](docs/TESTING.md#server-isolation--daily-driver-guardrails) for writes.
+- Never stop, signal or restart the live daemon from an agent turn. Never install, bootstrap, boot out or kickstart the `dev.renhq.server` LaunchAgent. It serves the daily app and can restart your own thread's daemon.
 
-- [docs/FEATURE_MAP.json](docs/FEATURE_MAP.json): generated DAG, routes, plugins/RPCs, Settings, shell commands, QA scenarios, contracts (`pnpm run feature-map`).
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): processes, security/host boundaries, daemon protocol, state, rejected approaches.
-- [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md): UI rules, primitives catalog, `docs/design/` guides.
-- [docs/TERMINOLOGY.md](docs/TERMINOLOGY.md): UI glossary and copy rules.
-- [docs/TESTING.md](docs/TESTING.md): change-type checks matrix, WebKit QA, sandboxes, isolation rules.
-- [Setup](docs/SETUP.md) and [docs/RELEASING.md](docs/RELEASING.md): services, deploys, native builds, upgrades.
-- [docs/UPSTREAM_WORKAROUNDS.md](docs/UPSTREAM_WORKAROUNDS.md): external workarounds and removal triggers.
-- [src-tauri/AGENTS.md](src-tauri/AGENTS.md): native shell, command ACL, Rust/iOS checks.
-- [packages/daemon/AGENTS.md](packages/daemon/AGENTS.md) & [packages/daemon/UPSTREAM.md](packages/daemon/UPSTREAM.md): daemon guide and Paseo deltas.
-- [scripts/sim/README.md](scripts/sim/README.md): iOS/iPadOS Simulator driver.
+## Working conventions
 
-## Safety & Live Environment
-
-- **Host isolation:** never read or open another host's paths/IDs locally; set `data-host-id` on every new thread/workspace surface ([rules](docs/ARCHITECTURE.md#hosts-and-data-host-id)).
-- **Live servers:** `ren-app` (`pnpm run start`, `:5173`) is the daily app; `ren-dev` (`pnpm run dev`, `:5174`) is dev (main checkout). Never start a dev server on `:5173`.
-- **Live daemon:** `pnpm run up` starts it on `127.0.0.1:6768` (`~/.local/state/ren/daemon`). Vite and `start` proxy `/ws` there unless `REN_DAEMON_URL` is set, including in worktrees. Never install, bootstrap, boot out, or kickstart `dev.renhq.server` LaunchAgent from an agent turn — it serves the daily app and can restart your thread's daemon.
-
-## Code & Docs
-
-- Put logic/state/protocol/parsers in `src/lib/<subsystem>/` (acyclic DAG: `docs/FEATURE_MAP.json`), `src/components/` thin; no code comments or speculative complexity.
-- Follow [Browser Support](docs/ARCHITECTURE.md#browser-support) (Chrome/Edge 121+, Firefox 128+, Safari & WKWebView 17+).
-- **Non-linted SolidJS traps:**
-  - `<For>` keys by identity — reconcile timeline data and render other daemon lists with `<Keyed>` or rows remount and lose state ([details](docs/ARCHITECTURE.md#lists-and-hover)).
-  - Wrap props read in handlers, timers, or async code in `createMemo` at component scope; pass named memos instead of inline `&&`/ternaries.
-- Put shared CSS primitives in `@layer primitives`; keep component CSS Modules unlayered. Use [TERMINOLOGY.md](docs/TERMINOLOGY.md#terms) for UI copy/names (SDK/stored keys keep theirs).
-- Fix daemon bugs in `packages/daemon/` (`UPSTREAM.md`); log external workarounds in `docs/UPSTREAM_WORKAROUNDS.md` in same change; never file upstream issues unapproved.
-- Keep docs evergreen (no dates, SHAs, PR links, or history). Test logic, boundaries, security, and keyboard/focus flows — never mirror single-component source/CSS/copy or fake layout in jsdom.
+- Keep components thin and logic in `src/lib/<subsystem>/`. Consult [FEATURE_MAP.json](docs/FEATURE_MAP.json) for the dependency DAG, routes, RPCs, Settings, shell commands, UI primitives, QA scenarios and contracts. Regenerate with `pnpm run feature-map`.
+- Preserve the [browser floor](docs/ARCHITECTURE.md#browser-support) of Chrome/Edge 121+, Firefox 128+, Safari and WKWebView 17+.
+- **SolidJS traps** escape lint. `<For>` keys by identity, so reconcile timeline data and use `<Keyed>` for other daemon lists or rows lose state. Wrap props read in handlers, timers or async work in component-scope `createMemo`. Pass named memos in place of inline conditions.
+- Put shared CSS primitives in `@layer primitives` and leave component CSS Modules unlayered. Follow [design guides](docs/DESIGN_SYSTEM.md) and [UI terms](docs/TERMINOLOGY.md) for copy and code names. Keep SDK and stored keys intact.
+- Fix daemon bugs in the [Paseo fork](packages/daemon/AGENTS.md) and record [upstream deltas](packages/daemon/UPSTREAM.md). Log [external workarounds](docs/UPSTREAM_WORKAROUNDS.md) with removal triggers in the same change. Get approval before filing upstream issues.
+- No code comments or speculative complexity. Keep docs evergreen without dates, SHAs, PR links or history.
 
 ## Verification
 
-Run `pnpm run build:daemon` after `pnpm install`. Match checks to your diff ([matrix & flags](docs/TESTING.md)):
-
-- **Code:** `pnpm run verify`, `pnpm vitest related --run <files>`, `pnpm vitest run src/test/contracts/` (docs-only: `docsBudget`, `terminology`, `copy`)
-- **UI/CSS/motion:** add `pnpm run qa:webkit` (`--built`; inspect PNGs; WebKit skips `backdrop-filter`); tokens/`ui/`/`design/` add `pnpm run a11y -- --built`
-- **Scripts/Daemon:** `pnpm run test:scripts` (heavy scripts); `pnpm run build:daemon` + `pnpm run test:daemon [suite|--all]` (daemon)
-- **Core/plumbing/release:** full `pnpm run test` (or `pnpm run check`) once per change
+Run `pnpm run build:daemon` after `pnpm install`. Follow the [checks matrix](docs/TESTING.md) for every affected area, including WebKit for UI and [native checks](src-tauri/AGENTS.md) for shell changes. Test logic, boundaries, security and keyboard/focus flows. Never mirror single-component source, CSS or copy, or fake layout in jsdom.
 
 ## Shipping
 
-- Run `gh run list --branch main --limit 5` before pushing; if `main` is red, name failing workflow + first red commit, leaving unrelated failures alone.
-- Push small commits to `main`, run `pnpm run deploy` from clean `origin/main`, and restart `ren-app`/daemon when needed ([what to restart](docs/ARCHITECTURE.md#what-to-restart)).
-- Web ships via deploy alone; only `src-tauri/`, icons, entitlements, and plists need a native build. Run `pnpm run deploy:ios` only when asked; never push `v*` tags without approval.
+- Before pushing small commits to `main`, run `gh run list --branch main --limit 5`. Report any failing workflow and first red commit. Leave unrelated failures alone.
+- [Deploy](docs/RELEASING.md) web changes with `pnpm run deploy` from clean `origin/main`. See [setup](docs/SETUP.md) and [what to restart](docs/ARCHITECTURE.md#what-to-restart).
+- Only `src-tauri/`, icons, entitlements and plists need a native build. Run `pnpm run deploy:ios` only when asked. Never push `v*` tags without approval.

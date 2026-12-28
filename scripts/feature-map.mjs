@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseSync } from "vite";
+import { collectUiComponents } from "./audit-design-system.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const OUTPUT_REL_PATH = "docs/FEATURE_MAP.json";
@@ -415,6 +416,7 @@ export function buildFeatureMap(rootDir = ROOT) {
     qaScenarios: extractQaScenarios(rootDir),
     settingsPages: extractSettingsPages(rootDir),
     shellCommands: extractShellCommands(rootDir),
+    uiPrimitives: Object.fromEntries(collectUiComponents(rootDir)),
   });
 }
 

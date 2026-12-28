@@ -35,20 +35,6 @@ function parseTsx(file, code) {
   return result;
 }
 
-const UI_CATALOG_INTERNAL_HELPER_ALLOWLIST = new Set([
-  "CompactArmedButton",
-  "DeepSeekMark",
-  "GeminiMark",
-  "GlyphSlot",
-  "GrokMark",
-  "MediaViewerDialog",
-  "Lettermark",
-  "LocationFormView",
-  "MistralMark",
-  "QwenMark",
-  "WaitingGlyph",
-]);
-
 const PASCAL_COMPONENT_NAME = /^[A-Z][A-Za-z0-9]*[a-z]/;
 
 function isComponentVariableInit(init) {
@@ -59,7 +45,7 @@ function isComponentVariableInit(init) {
   );
 }
 
-function collectUiComponents(rootDir) {
+export function collectUiComponents(rootDir) {
   const uiDir = path.join(rootDir, "src/components/ui");
   const uiFiles = listFiles(
     uiDir,
@@ -69,6 +55,13 @@ function collectUiComponents(rootDir) {
   const components = new Map();
 
   for (const file of uiFiles) {
+    const add = (name) => {
+      const previous = components.get(name);
+      if (previous && previous !== file) {
+        throw new Error(`Duplicate UI export ${name} in ${previous} and ${file}`);
+      }
+      components.set(name, file);
+    };
     const code = fs.readFileSync(path.join(rootDir, file), "utf8");
     const { program } = parseTsx(file, code);
     const localFunctions = new Map();
@@ -88,7 +81,7 @@ function collectUiComponents(rootDir) {
       if (stmt.type === "ExportNamedDeclaration" && stmt.declaration) {
         const decl = stmt.declaration;
         if (decl.type === "FunctionDeclaration" && decl.id?.name && /^[A-Z]/.test(decl.id.name)) {
-          components.set(`${file}#${decl.id.name}`, { file, name: decl.id.name });
+          add(decl.id.name);
         } else if (decl.type === "VariableDeclaration") {
           for (const varDecl of decl.declarations ?? []) {
             if (
@@ -96,7 +89,7 @@ function collectUiComponents(rootDir) {
               PASCAL_COMPONENT_NAME.test(varDecl.id.name) &&
               isComponentVariableInit(varDecl.init)
             ) {
-              components.set(`${file}#${varDecl.id.name}`, { file, name: varDecl.id.name });
+              add(varDecl.id.name);
             }
           }
         }
@@ -111,7 +104,7 @@ function collectUiComponents(rootDir) {
           const exportedName = spec.exported?.name ?? spec.exported?.value;
           const targetFn = localName ? localFunctions.get(localName) : null;
           if (targetFn && exportedName && PASCAL_COMPONENT_NAME.test(exportedName)) {
-            components.set(`${file}#${exportedName}`, { file, name: exportedName });
+            add(exportedName);
           }
         }
       } else if (stmt.type === "ExportDefaultDeclaration" && stmt.declaration) {
@@ -119,12 +112,12 @@ function collectUiComponents(rootDir) {
         if (decl.type === "FunctionDeclaration") {
           const compName = decl.id?.name ?? path.basename(file, ".tsx");
           if (/^[A-Z]/.test(compName)) {
-            components.set(`${file}#default`, { file, name: compName });
+            add(compName);
           }
         } else if (decl.type === "Identifier") {
           const targetFn = localFunctions.get(decl.name);
           if (targetFn && PASCAL_COMPONENT_NAME.test(decl.name)) {
-            components.set(`${file}#default`, { file, name: decl.name });
+            add(decl.name);
           }
         }
       }
@@ -156,58 +149,16 @@ export function stripMarkdownFences(text) {
   return out.join("\n");
 }
 
-function extractPrimitivesCatalogSection(markdown) {
-  const clean = stripMarkdownFences(markdown);
-  const start = /^##[ \t]+Primitives Catalog[ \t]*$/m.exec(clean);
-  if (!start) return "";
-  const rest = clean.slice(start.index + start[0].length);
-  const nextHeading = /^##{1,2}[ \t]+/m.exec(rest);
-  return nextHeading ? rest.slice(0, nextHeading.index) : rest;
-}
-
-function auditPrimitiveCatalog(
-  components,
-  designDocMarkdown,
-  allowlist = UI_CATALOG_INTERNAL_HELPER_ALLOWLIST,
-) {
-  const section = extractPrimitivesCatalogSection(designDocMarkdown);
-  const cataloged = new Set(
-    [...section.matchAll(/`([A-Z][A-Za-z0-9]*)`/g)].map((match) => match[1]),
-  );
-  const entries = (components instanceof Map ? [...components.values()] : [...components]).sort(
-    (a, b) => a.name.localeCompare(b.name) || a.file.localeCompare(b.file),
-  );
-  const exportedNames = new Set(entries.map((entry) => entry.name));
-
-  let catalogedCount = 0;
-  let allowlistedCount = 0;
-  const uncataloged = [];
-
-  for (const entry of entries) {
-    if (cataloged.has(entry.name)) {
-      catalogedCount += 1;
-    } else if (allowlist.has(entry.name)) {
-      allowlistedCount += 1;
-    } else {
-      uncataloged.push({ component: entry.name, file: entry.file });
-    }
-  }
-
-  const staleAllowlist = [];
-  for (const name of [...allowlist].sort((a, b) => a.localeCompare(b))) {
-    if (!exportedNames.has(name)) {
-      staleAllowlist.push(`${name} (not exported from src/components/ui/)`);
-    } else if (cataloged.has(name)) {
-      staleAllowlist.push(`${name} (already in Primitives Catalog)`);
-    }
-  }
-
+function auditPrimitiveCatalog(rootDir, components) {
+  const mapPath = path.join(rootDir, "docs/FEATURE_MAP.json");
+  const catalog = fs.existsSync(mapPath)
+    ? (JSON.parse(fs.readFileSync(mapPath, "utf8")).uiPrimitives ?? {})
+    : {};
   return {
-    totalExports: entries.length,
-    catalogedCount,
-    allowlistedCount,
-    uncataloged,
-    staleAllowlist,
+    uncataloged: [...components]
+      .filter(([name, file]) => catalog[name] !== file)
+      .map(([name, file]) => ({ name, file })),
+    stale: Object.keys(catalog).filter((name) => !components.has(name)),
   };
 }
 
@@ -292,14 +243,11 @@ export function auditDesignSystem(rootDir) {
   const components = collectUiComponents(rootDir);
   const rawButtons = analyzeRawButtons(rootDir);
   const allowlists = analyzeCssInvariantAllowlists(rootDir);
-  const designDocPath = path.join(rootDir, "docs/DESIGN_SYSTEM.md");
-  const designDoc = fs.existsSync(designDocPath) ? fs.readFileSync(designDocPath, "utf8") : "";
-  const primitiveCatalog = auditPrimitiveCatalog(components, designDoc);
   return {
     uiComponentCount: components.size,
     rawButtons,
     cssInvariantAllowlists: allowlists,
-    primitiveCatalog,
+    primitiveCatalog: auditPrimitiveCatalog(rootDir, components),
   };
 }
 
@@ -321,20 +269,10 @@ function printReport(report) {
     console.log(`  - ${String(item.count).padStart(2, " ")}  ${item.name}`);
   }
 
-  const catalog = report.primitiveCatalog;
-  console.log(
-    `\n3. Public src/components/ui/ primitive catalog (${catalog.catalogedCount} cataloged, ${catalog.allowlistedCount} internal allowlisted, ${catalog.uncataloged.length} uncataloged, ${catalog.staleAllowlist.length} stale allowlist)`,
-  );
-  if (catalog.uncataloged.length === 0 && catalog.staleAllowlist.length === 0) {
-    console.log("  (none)");
-  } else {
-    for (const item of catalog.uncataloged) {
-      console.log(`  - uncataloged: ${item.component} (${item.file})`);
-    }
-    for (const entry of catalog.staleAllowlist) {
-      console.log(`  - stale allowlist: ${entry}`);
-    }
-  }
+  const { uncataloged, stale } = report.primitiveCatalog;
+  console.log(`\n3. UI exports in docs/FEATURE_MAP.json (${report.uiComponentCount} components)`);
+  for (const { name, file } of uncataloged) console.log(`  - missing or moved: ${name} (${file})`);
+  for (const name of stale) console.log(`  - stale: ${name}`);
 }
 
 const isMain =
@@ -353,8 +291,7 @@ if (isMain) {
   }
 
   const hasCatalogViolations =
-    report.primitiveCatalog.uncataloged.length > 0 ||
-    report.primitiveCatalog.staleAllowlist.length > 0;
+    report.primitiveCatalog.uncataloged.length > 0 || report.primitiveCatalog.stale.length > 0;
   if (hasCatalogViolations) {
     process.exit(1);
   }

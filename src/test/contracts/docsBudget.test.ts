@@ -6,12 +6,21 @@ import { nextHeadingSlug } from "../../lib/media/headingSlug";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 const DOC_BYTE_CEILINGS = {
-  "AGENTS.md": 4_608,
-  "src-tauri/AGENTS.md": 5_120,
-  "packages/daemon/AGENTS.md": 2_304,
-  "docs/DESIGN_SYSTEM.md": 16_384,
-  "docs/ARCHITECTURE.md": 16_384,
+  "AGENTS.md": 3_584,
+  "src-tauri/AGENTS.md": 5_000,
+  "packages/daemon/AGENTS.md": 1_792,
+  "docs/DESIGN_SYSTEM.md": 5_500,
+  "docs/ARCHITECTURE.md": 15_800,
+  "docs/TESTING.md": 13_000,
+  "docs/RELEASING.md": 12_000,
+  "docs/design/controls-and-dialogs.md": 13_800,
+  "docs/design/keyboard-and-focus.md": 5_600,
+  "docs/design/materials-and-surfaces.md": 6_600,
+  "docs/design/motion-and-haptics.md": 5_200,
+  "docs/design/typography-and-layout.md": 10_800,
+  "docs/design/webkit-traps.md": 1_920,
 } as const;
+const DESIGN_GUIDES_TOTAL_BYTES = 43_500;
 
 const DESIGN_SYSTEM_GUIDES = globSync("docs/design/*.md", { cwd: ROOT })
   .map((file) => file.replace(/\\/g, "/"))
@@ -174,12 +183,21 @@ describe("doc budget and anti-drift contracts", () => {
   const repoDocs = new Map(LINKED_DOCS.map((relPath) => [relPath, readDoc(relPath)]));
   const agents = repoDocs.get("AGENTS.md")!;
 
-  it("keeps auto-loaded guides, docs/DESIGN_SYSTEM.md, and docs/ARCHITECTURE.md within their byte ceilings", () => {
+  it("keeps guides within their individual byte ceilings", () => {
     for (const [relPath, maxBytes] of Object.entries(DOC_BYTE_CEILINGS)) {
       const content = repoDocs.get(relPath) ?? readDoc(relPath);
       expect(content.length, relPath).toBeGreaterThan(0);
       expect(byteLength(content), relPath).toBeLessThanOrEqual(maxBytes);
     }
+  });
+
+  it("budgets every design guide and limits their combined size", () => {
+    let total = 0;
+    for (const guide of DESIGN_SYSTEM_GUIDES) {
+      expect(Object.hasOwn(DOC_BYTE_CEILINGS, guide), guide).toBe(true);
+      total += byteLength(repoDocs.get(guide)!);
+    }
+    expect(total).toBeLessThanOrEqual(DESIGN_GUIDES_TOTAL_BYTES);
   });
 
   it("links AGENTS.md to all progressive-disclosure docs and links DESIGN_SYSTEM.md to every docs/design guide", () => {

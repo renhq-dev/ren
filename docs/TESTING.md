@@ -19,35 +19,27 @@ If a change alters canonical registries tracked by [FEATURE_MAP.json](FEATURE_MA
 
 ## Continuous integration
 
-For pull requests and pushes to `main`, see the workflow definitions for paths and job names.
+[Check](../.github/workflows/check.yml) validates PR titles or pushed commits and prepares the daemon cache. After that, `verify` builds the web app, the test matrix runs node, dom and scripts (including offline Paseo checks), and eligible daemon and accessibility shards run in parallel. The Node 22 pack job [smoke-tests](../scripts/smoke-pack.mjs) both tarballs with the verified web build. [Rust](../.github/workflows/rust.yml) splits macOS and iOS checks for native changes outside Markdown and changes to that workflow.
 
-- [Check](../.github/workflows/check.yml) validates PR titles or pushed commits and primes the daemon cache. Verification, Vitest’s node, dom and scripts projects, and daemon shards then run in parallel. The scripts job also runs `pnpm run paseo check --offline`. On Node 22, `pack` uses the verified web build to package both tarballs and runs [the smoke test](../scripts/smoke-pack.mjs) against a scratch daemon.
-- The four accessibility shards share a gallery build. Reproduce the first with `pnpm run a11y -- --built --shard 1/4 --concurrency 2`. All pushes to `main` run them. PRs confined to documentation or selected daemon backend paths skip them.
-- Daemon jobs cover daemon sources, dependency inputs, selected scripts and CI files. The core job runs `protocol client plugin plugins cli` in separate temporary directories, up to two suites at a time. The `server` and `providers` suites share three shards, and `e2e` runs in two. Reproduce one with `pnpm run test:daemon server providers --shard 1/3`.
-- [Rust](../.github/workflows/rust.yml) runs the [native checks](../src-tauri/AGENTS.md#verification) in parallel macOS and iOS jobs for non-Markdown changes under `src-tauri/` or changes to the Rust workflow itself.
-
-Locally, `pnpm run verify` builds the daemon first, then runs static checks and the production web build with its [bundle check](ARCHITECTURE.md#bundle). Static checks include separate type checks for ren-owned daemon sources and tests, and Knip checks the ren modules in the client, protocol, and server. `pnpm run check` runs static checks, the node and dom tests, and accessibility scans. Heavy script tests and daemon suites have separate commands.
-
-`pnpm run test:daemon` defaults to `protocol client plugin server cli`. Pass one or more suite names, or use `--all` for syncs and releases. Use `--shard` with a single suite or with `server providers` together.
+- Reproduce a gallery shard with `pnpm run a11y -- --built --shard 1/4 --concurrency 2`. CI shares one gallery build.
+- `pnpm run test:daemon` defaults to `protocol client plugin server cli`. CI groups core suites with `plugins`, shards `server providers` together and runs `e2e` separately. Use `pnpm run test:daemon server providers --shard 1/3` to reproduce one shard. Use `--all` for syncs and releases.
+- Locally `pnpm run verify` builds the daemon, runs static checks and builds the [web bundle](ARCHITECTURE.md#bundle). `pnpm run check` runs static checks, node, dom and accessibility scans. Run scripts and daemon suites separately.
 
 ## Primary: Headless WebKit (`pnpm run qa:webkit`)
 
-**Headless WebKit** is the primary UI QA engine because `ren` runs on WebKit (`WKWebView` and Safari PWA). Keep Chrome DevTools MCP for DevTools traces and interactive debugging, and `pnpm run a11y` (Playwright with installed Chrome, or `CHROME_PATH`) for axe checks. Do not build custom CDP drivers.
-
-`qa:webkit` uses `playwright-core` with the cached macOS WebKit binary in `~/Library/Caches/ms-playwright/` and steals no macOS focus. It prints a JSON summary with screenshot paths and fails on page or console errors, same-origin request failures or HTTP errors, CSP violations, and unexpected locale or release-note chunks at boot. It filters canceled requests, known WebKit video placard noise, and expected socket errors in `daemon-down`. Use `--axe` to fail on serious or critical violations and `--max-cls <number>` to bound observed layout shifts.
+Use headless WebKit for Safari and WKWebView fidelity. The runner uses cached Playwright WebKit without taking focus and prints screenshot paths as JSON. Treat page, console, same-origin request, CSP and unexpected boot chunk errors as failures. Add `--axe` for serious or critical accessibility violations and `--max-cls <number>` for layout shifts.
 
 ```sh
-pnpm run qa:webkit -- --preset default --viewports desktop,ipad,phone --axe --out /tmp/ren-qa
+pnpm run qa:webkit -- --preset default --built --viewports desktop,ipad,phone --axe --out /tmp/ren-qa
 pnpm run qa:webkit -- --preset stress --thread heavy --viewports desktop,narrow --out /tmp/ren-qa
-pnpm run qa:webkit -- --scenario multi-host-provenance --built --axe --out /tmp/ren-qa-scenarios
+pnpm run qa:webkit -- --scenario ui-monkey-chaos --built --viewports desktop,narrow
 pnpm run qa:webkit -- --url 'http://127.0.0.1:5181/?design' --out /tmp/ren-qa --viewports desktop,ipad,phone --axe
 ```
 
 - **Flags:** `--url <http/https>`, `--preset <name>`, or `--scenario <name>` select the target. A scenario supplies its preset unless overridden and excludes `--url` and `--script`. With a preset or scenario you can pass `--built`, `--state`, `--tailscale`, `--server-mode` and at most one of `--thread <alias>`, `--path <suffix>`, or `--entry <name>`.
 - **Capture options** include `--lang <locale>` (`en-XA` requires dev), `--out <dir>`, `--viewports <list>` (default `desktop,phone`), `--wait-ms <ms>` (default `400`), and `--full-page`.
-- **Named scenarios (`scripts/qa-scenarios/`):** `multi-host-provenance` (`multi-host`), `host-settings-isolation` (`multi-host`), `sidebar-and-keyboard-flow` (`default`), `timeline-scroll-and-stream` (`live`), `composer-draft-mention-queue` (`live`), `offline-reconnect-recovery` (`default`), `dom-leak-cycle` (`default`, repeated thread switches and dialog cycles), and `ui-monkey-chaos` (`multi-host`, seeded keyboard, dialog, reconnect and DOM checks with `--built --viewports desktop,narrow`). Run `--scenario list` for full descriptions.
-- **Single-session captures:** After `pnpm run verify` (or `pnpm run build`), pass `--built` and capture all needed viewports and states in one `qa:webkit --built --script ...` or `qa:sandbox --built` session instead of restarting Vite or the sandbox per screenshot.
-- **Hook (`--script`):** ESM module exporting a default or `run` async function receiving `{ page, context, viewport, name, sandbox, outDir, targetUrl, bootRequests }` (`sandbox` holds the seeded manifest under `--preset`) to drive real interactions before `--axe` and capture.
+- Find scenario names, presets, descriptions and source files in `qaScenarios` in [FEATURE_MAP.json](FEATURE_MAP.json). Regenerate with `pnpm run feature-map`.
+- Reuse `--built` after verification. Capture all viewports and states in one session. For custom interactions before axe and capture, pass `--script` an ESM module exporting a default or `run` async function. It receives `{ page, context, viewport, name, sandbox, outDir, targetUrl, bootRequests }`.
 - Inspect the generated 2×/3× PNGs before reporting UI changes done.
 - Headless WebKit skips `backdrop-filter`, so glass renders unblurred. Judge glass legibility in desktop Chrome or the real app.
 
@@ -57,13 +49,13 @@ Use seeded presets for daemon-backed UI QA instead of relying on `:6768`. Each p
 
 | Preset | Seeded state |
 | --- | --- |
-| `empty` | 0 harnesses, 0 projects, 0 threads — onboarding & first-run cues, varied with `--state` |
-| `default` | 2 temp git repos (dirty worktree), 8 threads, folders/pins/subagents, static+interactive visuals, PR watch, schedules |
-| `stress` | 65 threads, 224-item heavy thread, 2,800-line diff (`> VIRTUAL_LINE_THRESHOLD`), long/CJK/RTL/emoji strings |
-| `live` | Active streaming turn, live approvable permission prompt, running subagent/bg work, queued follow-up, error banner |
-| `multi-host` | Primary + online peer (`buildbox`) + offline peer (`staging-gpu`) — host switchers, remote visuals/Git, `[data-host-id]` |
+| `empty` | Onboarding and first-run cues controlled by `--state` |
+| `default` | Dirty Git worktree, folders, pins, subagents, visuals, PR watch and schedules |
+| `stress` | Heavy timeline, virtualized diff, long strings, CJK, RTL and emoji |
+| `live` | Streaming, actionable prompt, subagent, queued follow-up and error |
+| `multi-host` | Primary, online peer and offline peer for routing and `data-host-id` checks |
 
-Run `pnpm run qa:sandbox -- --preset <name> [--built] [--state <s>] [--tailscale <s>] [--server-mode <m>] [--host <host>] [--port <n>] [--json]` for persistent DevTools traces or manual interactive checks (prints JSON manifest; `Ctrl+C` cleans up). Vite allows one dev server per checkout, so run Vite-backed sandboxes one at a time.
+For manual checks run `pnpm run qa:sandbox -- --preset <name> [--built]` and stop with Ctrl+C. Use one Vite-backed sandbox per checkout.
 
 - **`--state`** (`empty` only): `no-cli` (default), `cli-off` (harnesses installed but turned off), `no-project` (harness, 0 projects), `ready` (harness + project, 0 threads), `daemon-down` (web server up, daemon unreachable).
 - **`--tailscale`**: `missing` (default), `stopped`, `no-https`, `ready`, `active`. `tailscale serve --bg --https=<port> …` and `… off` change the stub's state. In `no-https`, enabling exits `0` and serves nothing, so read the serve status back. The real CLI can also block there until HTTPS is enabled.
@@ -73,11 +65,11 @@ Run `pnpm run qa:sandbox -- --preset <name> [--built] [--state <s>] [--tailscale
 
 ## Secondary: DevTools Traces & Debugging (Chrome DevTools MCP)
 
-Use Chrome DevTools MCP only for DevTools performance traces (idle `requestAnimationFrame` checks) or live debugging. Blink misses WebKit glass, `-webkit-*`, scroll anchoring, and subpixel paint quirks, so Chrome never substitutes for WebKit screenshots. Launch `browser_session` with `mode: "isolated"`, pass `sessionId` + `pageId`, disconnect cleanly, and never steal focus.
+Use Chrome DevTools MCP for traces or interactive debugging only. Use isolated `browser_session`, pass `sessionId` and `pageId`, disconnect cleanly and never steal focus. Avoid custom CDP drivers. Accessibility scans use installed Chrome or `CHROME_PATH`.
 
 ## Server Isolation & Daily-Driver Guardrails
 
-- **Worktree ports (`:5181–:5184`):** Manual servers (`vite --port 5181` or `node server/index.ts --port 5181 --appDir dist`) default to `ws://127.0.0.1:6768` and `~/.local/state/ren`. For mutating sweeps outside `qa:sandbox`, set `REN_STATE_DIR=<tmp>` and `REN_DAEMON_URL` against a scratch daemon. `:5174` (`ren-dev`) is read-only only.
+- Manual servers on `:5181–:5184` still default to the live daemon and state. For writes outside the sandbox set `REN_STATE_DIR` to a temporary directory and `REN_DAEMON_URL` to a scratch daemon. Keep `:5174` read-only.
 - Never run a dev server on `:5173` (`ren-app`) or mutate/restart `:6768` or `~/.local/state/ren` during QA.
 - Never mutate `~/.agents`, `~/.claude`, or `~/.gemini` with live skill/CLI updates; use `qa:sandbox` or mocks.
 - For `ren-pr-watch` QA, use `qa:sandbox` or a throwaway `REN_STATE_DIR` and a throwaway private repo.
@@ -105,7 +97,7 @@ Use Chrome DevTools MCP only for DevTools performance traces (idle `requestAnima
 
 ## Vitest
 
-- Seeded fuzz cases run with the usual Vitest projects. For a failure from `runSeeded` in `src/test/prng.ts`, rerun the reported file and test with `pnpm vitest run <file> -t "<test name>"` using the same seed. Native fuzz cases run under `cargo test`.
+- Seeded frontend fuzz cases run in Vitest. Replay `runSeeded` failures with `pnpm vitest run <file> -t "<test name>"` and the reported seed. Run daemon fuzz cases with `pnpm run test:daemon protocol client server` or [isolate a file](../packages/daemon/UPSTREAM.md#porting-upstream-fixes). Native fuzz cases run under `cargo test`.
 - Build threads, projects, locations, and models with `src/test/builders.ts`, and stub browser APIs with `src/test/domStubs.ts`.
 - The `node` project swaps `solid-js` for its production client build, because Node would load the server build, where effects never run. That build drops Solid's development warnings, so a test that asserts on one mocks `solid-js` with `solid-js/dist/dev.js`.
 - The `dom` project runs jsdom in worker threads. Before each suite, `src/test/lazyImports.ts` preloads the literal dynamic imports into `src/` registered by the loaded source modules, including nested imports. Avoid per-file preloads. After releasing a gated `vi.mock` factory, `await import()` it before waiting on the UI.
@@ -113,13 +105,9 @@ Use Chrome DevTools MCP only for DevTools performance traces (idle `requestAnima
 
 ### Multi-host
 
-Run `pnpm vitest run src/test/multiHostChaos.test.ts` for end-to-end routing through two real loopback daemons with temporary state and fake harnesses. [The fixture](../scripts/sandbox/multi-host-fixture.ts) can disconnect the origin, interrupt peer traffic mid-request and restart the peer. The suite checks that a peer draft stays off the primary and sends once after reconnect. It also covers thread links, portable forks, row expiry and recovery of terminal and usage subscriptions.
+Run `pnpm vitest run src/test/multiHostChaos.test.ts` for recovery and routing through [two isolated daemons](../scripts/sandbox/multi-host-fixture.ts). A peer draft must stay off the primary and send once after reconnect.
 
-For focused checks, use these suites alongside [the host model](ARCHITECTURE.md#several-hosts).
-
-- `hostPool.test.ts` distinguishes settled lists from authoritative snapshots. A failed location list can leave `peerSnapshot` with `listsSettled` and `threadsAuthoritative` true but `locationsAuthoritative` false. Initial navigation can proceed even though the channel catalog is incomplete. During a peer outage, `waitForNavigation` can be false while `protectSelection` stays true for an enabled peer. `expected` keeps usage reports through the display grace period.
-- `observeHosts.test.ts` checks subscription lifetimes as hosts and clients change.
-- `newThreadStore.test.ts` covers per-host catalog eviction (`draftLocation.ts`), portable fork refresh (`draftFork.ts`), saved retry IDs (`draftStorage.ts`) and workspace checks on launch and retry (`threadLaunch.ts`).
+Distinguish settled lists from authoritative snapshots in [host tests](ARCHITECTURE.md#several-hosts). Navigation may proceed after a failed location list while the catalog remains incomplete. During outages an enabled peer can retain selection even when navigation stops waiting. Usage survives the display grace period.
 
 ## iOS / iPadOS Simulator
 

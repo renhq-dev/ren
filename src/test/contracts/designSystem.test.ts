@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import featureMap from "../../../docs/FEATURE_MAP.json";
 import solidLists from "../../../scripts/solid-lists.mjs";
 import { auditDesignSystem } from "../../../scripts/audit-design-system.mjs";
 import {
@@ -2620,15 +2621,14 @@ describe("design system TSX contracts", () => {
     ).toEqual([]);
   });
 
-  it("indexes every public src/components/ui/ component in docs/DESIGN_SYSTEM.md Primitives Catalog with a pruned internal-helper allowlist", () => {
-    expect(
-      report.primitiveCatalog.uncataloged,
-      "Add new public src/components/ui/ primitives to ## Primitives Catalog in docs/DESIGN_SYSTEM.md (or, for genuine internal view helpers, UI_CATALOG_INTERNAL_HELPER_ALLOWLIST in scripts/audit-design-system.mjs)",
-    ).toEqual([]);
-    expect(
-      report.primitiveCatalog.staleAllowlist,
-      "Remove dead or already-cataloged entries from UI_CATALOG_INTERNAL_HELPER_ALLOWLIST in scripts/audit-design-system.mjs",
-    ).toEqual([]);
+  it("indexes UI exports and their source files in docs/FEATURE_MAP.json", () => {
+    expect(report.primitiveCatalog, "Run pnpm run feature-map").toEqual({
+      uncataloged: [],
+      stale: [],
+    });
+    expect(new Set(Object.values(featureMap.uiPrimitives))).toEqual(
+      new Set(tsxFiles.filter((file) => file.startsWith("src/components/ui/"))),
+    );
   });
 
   it("bans SolidJS <For> over dynamic lists inside interactive picker, menu, popover, and prompt surfaces", () => {

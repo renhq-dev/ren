@@ -6,30 +6,17 @@ Animation timing, springs, hover glide, press and state-swap feedback, reduced-m
 
 Specimen: `/?design&specimen=motion`.
 
-- **What moves:** tooltips, pointer-opened rich popover panels, dialogs, sheets, panes, pointer drill-ins, and new timeline items. Pointer-opened list menus and pickers appear at once and fade out; high-frequency command surfaces (`QuickSwitcher`, `SuggestionPopover`), keyboard-opened overlays (`byKeyboard` / `motion="none"`), keyboard pane toggles (`⌘B` / `⌥⌘B`), keyboard drill-ins, cached switches, drafts, tab bodies, filters, keyboard moves in the media viewer, disclosure height, list edits, and inline errors change at once.
-- **Menus and pickers vs. popover cards:** every list menu and single-choice picker (`Popover` with `instantOpen`) appears immediately with no entrance travel or scale and exits with a short opacity fade on pointer open, whether triggered from a right-click, an `Ellipsis` button, a title chevron, or a picker trigger (keyboard-opened overlays stay instant on close too via `motion="none"`). High-frequency menus are tools people reach for reflexively, so animating their entrance slows scanning and creates a mismatch when the same menu opens from both right-click and an overflow button. In-place commands and value pickers close on selection. Rich popover panels (`UsageMenu`, `RightSidebarButton`, `WaitingMenu`, `ExplainerHeading`, `ContextMeter`) keep the entrance spring on pointer open.
+- Animate pointer-opened rich panels, dialogs, sheets, panes, drill-ins, tooltips and arriving timeline items. Keep cached switches, drafts, tab content, filters, disclosure height, list edits and inline errors instant.
+- Menus and single-choice pickers open immediately with `instantOpen` so scanning can start on the first frame regardless of trigger. Close on selection with a short pointer fade. Keep command surfaces and keyboard actions instant, including overlay dismissal, pane toggles, drill-ins and media viewer navigation.
 - **Speed:** pointer overlays start fast with no slow onset, settle under 250ms on open, and exit shorter than they enter.
 - **Interruptible:** every animation can be reversed midway and keeps its velocity.
 - **Focus:** a closing popover returns focus right away, not after its exit animation.
 - **Entering:** `createEnterPhase` mounts closed and then opens. `@starting-style` is used only in `Disclosure.module.css`.
 - **Modal lock:** use `aria-hidden` on `#root`. `inert` on an exiting overlay or on the first frame of a drawer restyles the whole page. Set `inert` only once a drawer or drag has settled, or for `⌘A` and `⌘F`, which would otherwise reach the page behind a dialog.
-- **Status text** updates immediately. Only changes within a view fade in, and reduced motion skips the fade.
 - **Springs** run in a `createSpringSlot`, which holds one animation at a time. `play()` stops the one before it, so read `stop()` first to keep its velocity. The slot also covers a zero-length spring, which calls `onRest` before `play()` returns. A direct `animateSpring` call has to handle that itself: declare the handle before the call, and check `isRunning()` afterwards. Keep `requestAnimationFrame` for scrolling, drags, and pointer tracking.
-- **Hover glide and standalone hover:** `attachHoverGlide` stays on sidebars, `QuickSwitcher`, and menus/pickers (`attachMenuGlide`), unified with warm `TooltipHost` glides on one critically damped `SPRING_CONTROL` preset (`stiffness: 1100`, zero overshoot) so hover travel feels immediate and consistent everywhere. Standalone `Button` controls and non-glided interactive rows illuminate immediately on `:hover` (`0ms` in for background, color, and border) and ease out over `--dur-press` (`150ms`).
+- Sidebars, switcher rows, menus and warm tooltips share critically damped `SPRING_CONTROL` travel. Fall back to direct row feedback for reduced motion or touch. Standalone controls illuminate immediately on hover and ease out over `--dur-press`.
 - **Reordering and chip removal:** FLIP (`captureRects` / `playFlip`) runs only for a pin, move, reorder, or `ComposerAttachments` `FileChip` removal the user made, never for typing, sorting, collapsing, or syncing.
-- **Press:** large surfaces and text-only ghost buttons change only their fill (`transform: none`), while solid/tonal buttons, icon-only ghost buttons (`.ghost.icon`), and unarmed `ArmedButton` controls also scale with `--press-control`. Neither fades.
-- **State swaps:** `CopyIcon`, `ArmedButton`, `Button` `pending`/`done` overlays, and `BusyLabel` crossfade with opacity, `--swap-scale`, and `--swap-blur` (`blur(2px)`). `.onGlass` clears `--swap-blur` to `none` so blur never runs on or above `backdrop-filter` glass surfaces, and `prefers-reduced-motion` clears both `--swap-blur` and `--swap-scale` to an opacity-only crossfade.
-
-### Hover and Motion Decision Matrix
-
-| Interaction | Surfaces | Motion rule | Reduced motion / glass rule |
-| --- | --- | --- | --- |
-| Glided hover | Sidebars, `QuickSwitcher`, menus/pickers (`attachHoverGlide` / `attachMenuGlide`), warm `TooltipHost` | Critically damped `SPRING_CONTROL` (`stiffness: 1100`, `ζ = 1.00`, zero overshoot) | Hover glide detaches under `prefers-reduced-motion` and touch; falls back to instant row fill |
-| Standalone hover | `Button`, non-glided rows and controls | `0ms` in (`background`, `color`, `border-color`), `150ms` (`--dur-press`) `--ease-out` out | Gated with `@media (any-hover: hover)` |
-| Command & menu open | `QuickSwitcher`, `SuggestionPopover`, `<Popover role="menu" instantOpen>` | `0ms` instant open; pointer-opened list menus fade out cleanly, keyboard-opened overlays stay instant (`motion="none"`) | Instant open and close under `prefers-reduced-motion` |
-| Press feedback | Solid/tonal `Button`, `.ghost.icon`, unarmed `ArmedButton` vs text-only `.ghost` and large rows | `--press-control` scale on solid/tonal/icon buttons; fill-only (`transform: none`) on text-only `.ghost` and large rows | `--press-control: none` under `prefers-reduced-motion` |
-| State swap | `CopyIcon`, `ArmedButton`, `Button` `pending`/`done`, `BusyLabel` | Crossfade with opacity, `--swap-scale`, and `--swap-blur` (`blur(2px)`) | `.onGlass` sets `--swap-blur: none`; `prefers-reduced-motion` clears both `--swap-blur` and `--swap-scale` |
-
+- Large surfaces and text-only ghost buttons change fill on press. Solid, tonal, icon-only and unarmed confirmation buttons also scale. Keep control state swaps local to the control. Crossfade with `--swap-scale` and `--swap-blur`, dropping blur on glass and both effects under reduced motion. Status text updates immediately.
 - **Reduced motion** removes travel, scale, shimmer, and springs, keeping opacity fades and direct dragging; popovers and desktop dialogs exit immediately rather than fading out (phone sheets still fade briefly), regardless of Web Animations API support. **Reduced transparency** only makes materials opaque.
 - **Compositing:** no `will-change: opacity` above an element with `backdrop-filter`.
 
@@ -46,6 +33,6 @@ Haptics play only in the iPhone app. Code names the moment with `haptic()` (`src
 
 - **On the press:** play it when the tap is accepted, not when the server answers. Results, failures, and anything the user didn't start stay silent, for the same reason `ren` has no notifications.
 - **Silent:** navigating, opening and closing, `Tabs underline`, scrolling, dragging, typing, terminal keys, accepting a text suggestion, copying, picking the current value again, and immediate actions that can be undone. The screen already answers those.
-- **Shared controls play their own:** `Switch`, `Tabs rail`, `ChoiceRow`, `Select`, `PickerOption`, `FolderMenuRows`, `ReorderControls`, `createArmConfirm`, and the `DialogFooter` strip. Don't add a second one in their handlers. A rail ticks even where it only browses, in `ModelPickerBody`, so every rail feels the same. When the server's answer arms an action, use `arm()`, which is silent, instead of `press()`.
+- Let shared controls own feedback. Don't repeat it in their handlers. Every rail ticks, even in `ModelPickerBody`. If a server response arms an action, call the silent `arm()`.
 - **Never the only cue:** the iPad, the Mac, and the browser have none, and people can turn them off in iOS.
 - **Adding a moment:** reuse a strength the shell already accepts (`HapticStyle` in `src-tauri/src/native.rs`). A new one needs a native build, and older apps ignore it.
