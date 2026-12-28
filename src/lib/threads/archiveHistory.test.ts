@@ -274,15 +274,27 @@ describe("archives across hosts", () => {
     );
   });
 
+  it("keeps ordinary search terms intact when they occur inside a host name", async () => {
+    const peer = host("Buildbox Mini", "srv");
+    const threads = createArchivedList([peer], "threads", loadArchivedThreads);
+    await threads.search("");
+    expect(threads.visible("ui")).toEqual([]);
+    expect(threads.visible("mini login")).toHaveLength(1);
+    await threads.search("Mini fix ui");
+    expect(peer.client.fetchAgentHistory).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: "fix ui" }),
+    );
+  });
+
   it("keeps healthy pages during a partial failure and retries only the failed source", async () => {
     const { primary, peer, threads } = setup();
     peer.fetchAgentHistory.mockRejectedValueOnce(new Error("offline"));
     await threads.search("");
-    expect(threads.error()).toContain("Mini");
+    expect(threads.errors()).toEqual([expect.stringContaining("Mini")]);
     expect(threads.allFailed()).toBe(false);
     expect(threads.visible("").map((t) => t.id)).toEqual(["same"]);
     await threads.retry();
-    expect(threads.error()).toBeNull();
+    expect(threads.errors()).toEqual([]);
     expect(threads.visible("").map((t) => t.id)).toEqual(["same", "srv:same"]);
     expect(primary.fetchAgentHistory).toHaveBeenCalledTimes(1);
   });

@@ -475,12 +475,13 @@ export function createArchivedList<T extends ArchivedThread | ArchivedWorktree, 
   load: (client: HistoryClient, query: string, cursor: C | null) => Promise<HistoryPage<T, C>>,
 ) {
   const sources = hosts.map(({ client, hostId, label }) => {
-    const hostName = label?.toLowerCase();
+    const name = label?.toLowerCase();
+    const hostTerms = name && new Set([name, ...name.split(/[\s._-]+/)]);
     const searchFor = (query: string) =>
-      hostName
+      hostTerms
         ? query
             .split(/\s+/)
-            .filter((part) => !hostName.includes(part.toLowerCase()))
+            .filter((part) => !hostTerms.has(part.toLowerCase()))
             .join(" ")
         : query;
     const list = createHistoryList<T, C>(
@@ -504,16 +505,15 @@ export function createArchivedList<T extends ArchivedThread | ArchivedWorktree, 
     const hostId = hostIdFromKey(id);
     return sources.find((source) => source.hostId === hostId);
   };
-  const error = () => {
-    if (!sources.length) return i18n().t("errors.common.notConnected");
-    const errors = sources.flatMap(({ label, list }) => {
+  const errors = () => {
+    if (!sources.length) return [i18n().t("errors.common.notConnected")];
+    return sources.flatMap(({ label, list }) => {
       const message = list.error();
       if (!message) return [];
       return label
         ? [i18n().t("switcher.history.archiveHostError", { host: label, error: message })]
         : [message];
     });
-    return errors.join(" ") || null;
   };
   const loading = () => {
     const states = sources.map(({ list }) => list.loading());
@@ -521,7 +521,7 @@ export function createArchivedList<T extends ArchivedThread | ArchivedWorktree, 
   };
   return {
     loading,
-    error,
+    errors,
     allFailed: () => sources.every(({ list }) => list.error() !== null),
     clientFor: (id: string) => sourceFor(id)?.client,
     visible: (query: string) => {

@@ -178,12 +178,16 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     tab() === "archived"
       ? visibleThreads().length === 0 && visibleWorktrees().length === 0
       : visibleSessions().length === 0;
-  const blockingError = () => {
-    if (!isEmpty()) return null;
+  const listError = createMemo(() => {
     if (tab() === "sessions") return sessions.error();
-    if (!threads.allFailed() || !worktrees.allFailed()) return null;
-    return threads.error() ?? worktrees.error();
-  };
+    const messages = new Set([...threads.errors(), ...worktrees.errors()]);
+    return [...messages].join(" ") || null;
+  });
+  const blockingError = () =>
+    isEmpty() &&
+    (tab() === "sessions" || (threads.allFailed() && worktrees.allFailed())) &&
+    listError();
+  const inlineError = () => !blockingError() && (!isEmpty() || !isSearching()) && listError();
 
   createEffect(() => props.onBusy(isSearching() && !isEmpty(), searchSlow()));
   createEffect(() => props.onActionPending(pendingKey() !== null));
@@ -324,11 +328,6 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     (!option.isCurrent() && pendingKey() !== option.key) ||
     (pendingKey() !== null && pendingKey() !== option.key);
 
-  const hasFooter = (list: typeof threads | typeof worktrees) =>
-    !blockingError() &&
-    (!isEmpty() || !isSearching()) &&
-    (list.canLoadMore() || list.error() !== null);
-
   const nav: SwitcherHistoryNav = {
     activeOptionId: () => {
       const option = props.tab === null ? undefined : activeOption();
@@ -364,37 +363,22 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
   });
 
   const retryFailed = () => {
-    for (const list of lists()) if (list.error()) void list.retry();
+    for (const list of lists()) void list.retry();
   };
 
-  const renderFooter = (
-    list: typeof threads | typeof worktrees | typeof sessions,
-    loadMoreLabel: () => string = () => t("switcher.history.loadMore"),
-  ) => (
-    <>
-      <Show when={list.error()}>
-        {(message) => (
-          <ErrorBanner
-            class={styles.listError}
-            message={message()}
-            action={t("switcher.actions.retry")}
-            onAction={() => void list.retry()}
-          />
-        )}
-      </Show>
-      <Show when={list.canLoadMore()}>
-        <Button
-          size="md"
-          class={styles.loadMore}
-          aria-busy={list.loading() === "more"}
-          onClick={() => void list.loadMore()}
-        >
-          <BusyLabel busy={list.loading() === "more"} label={t("switcher.history.loadingMore")}>
-            {loadMoreLabel()}
-          </BusyLabel>
-        </Button>
-      </Show>
-    </>
+  const renderLoadMore = (list: typeof threads | typeof worktrees, loadMoreLabel: () => string) => (
+    <Show when={list.canLoadMore() && (!isEmpty() || !isSearching())}>
+      <Button
+        size="md"
+        class={styles.loadMore}
+        aria-busy={list.loading() === "more"}
+        onClick={() => void list.loadMore()}
+      >
+        <BusyLabel busy={list.loading() === "more"} label={t("switcher.history.loadingMore")}>
+          {loadMoreLabel()}
+        </BusyLabel>
+      </Button>
+    </Show>
   );
 
   const renderOption = (option: Accessor<HistoryOption>) => {
@@ -546,7 +530,6 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
                   {(option) => renderOption(option)}
                 </Keyed>
               </div>
-              {renderFooter(sessions)}
             </Show>
           </>
         }
@@ -573,22 +556,28 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
             </Show>
           </div>
         </Show>
-        <Show when={hasFooter(threads)}>
-          {renderFooter(threads, () =>
-            bothCanLoadMore()
-              ? t("switcher.history.loadMoreThreads")
-              : t("switcher.history.loadMore"),
-          )}
-        </Show>
-        <Show when={hasFooter(worktrees)}>
-          {renderFooter(worktrees, () =>
-            bothCanLoadMore()
-              ? t("switcher.history.loadMoreWorktrees")
-              : t("switcher.history.loadMore"),
-          )}
-        </Show>
+        {renderLoadMore(threads, () =>
+          bothCanLoadMore()
+            ? t("switcher.history.loadMoreThreads")
+            : t("switcher.history.loadMore"),
+        )}
+        {renderLoadMore(worktrees, () =>
+          bothCanLoadMore()
+            ? t("switcher.history.loadMoreWorktrees")
+            : t("switcher.history.loadMore"),
+        )}
       </Show>
-      <Show when={isEmpty()}>
+      <Show when={inlineError()}>
+        {(message) => (
+          <ErrorBanner
+            class={styles.listError}
+            message={message()}
+            action={t("switcher.actions.retry")}
+            onAction={retryFailed}
+          />
+        )}
+      </Show>
+      <Show when={isEmpty() && !inlineError()}>
         <Switch
           fallback={
             <InlineEmpty

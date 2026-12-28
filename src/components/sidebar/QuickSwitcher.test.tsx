@@ -574,6 +574,7 @@ describe("QuickSwitcher search", () => {
     const client = archiveClient("2026-12-14T10:00:00Z");
     const peer = archiveClient("2026-12-13T10:00:00Z");
     peer.fetchAgentHistory.mockRejectedValueOnce(new Error("peer unavailable"));
+    peer.listArchivedWorkspaces.mockRejectedValueOnce(new Error("peer unavailable"));
     const [peers, setPeers] = createSignal([
       { hostId: asHostId("srv"), label: "Mini", client: peer },
     ]);
@@ -587,12 +588,13 @@ describe("QuickSwitcher search", () => {
       },
     });
     openArchive();
-    await vi.waitFor(() => expect(archiveOptions()).toHaveLength(3));
-    expect(document.body.textContent).toContain("Mini: peer unavailable");
-    const retry = [...document.querySelectorAll("button")].find(
+    await vi.waitFor(() => expect(archiveOptions()).toHaveLength(2));
+    expect(document.body.textContent?.split("Mini: peer unavailable")).toHaveLength(2);
+    const retries = [...document.querySelectorAll("button")].filter(
       (button) => button.textContent === "Retry",
     );
-    must(retry).click();
+    expect(retries).toHaveLength(1);
+    must(retries[0]).click();
     await vi.waitFor(() => expect(archiveOptions()).toHaveLength(4));
     expect(document.body.textContent).not.toContain("peer unavailable");
     expect(client.fetchAgentHistory).toHaveBeenCalledTimes(1);
@@ -604,6 +606,24 @@ describe("QuickSwitcher search", () => {
     document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[2]!.click();
     await vi.waitFor(() => expect(client.fetchRecentProviderSessions).toHaveBeenCalledTimes(1));
     expect(peer.fetchRecentProviderSessions).not.toHaveBeenCalled();
+  });
+
+  it("withholds the empty state until the failed section returns", async () => {
+    const client = archiveClient("2026-12-14T10:00:00Z");
+    client.fetchAgentHistory
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValue({ entries: [], pageInfo: { hasMore: false } });
+    client.listArchivedWorkspaces.mockResolvedValue({ workspaces: [], hasMore: false });
+    await mountSwitcher({ history: { client } });
+    openArchive();
+    await vi.waitFor(() => expect(document.body.textContent).toContain("unavailable"));
+    const empty = i18n().t("switcher.history.emptyArchivedTitle");
+    expect(document.body.textContent).not.toContain(empty);
+    must(
+      [...document.querySelectorAll("button")].find((button) => button.textContent === "Retry"),
+    ).click();
+    await vi.waitFor(() => expect(document.body.textContent).toContain(empty));
+    expect(client.listArchivedWorkspaces).toHaveBeenCalledTimes(1);
   });
 
   it("clears the query and focuses the field when the tab changes", async () => {
