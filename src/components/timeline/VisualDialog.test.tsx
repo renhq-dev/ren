@@ -214,7 +214,7 @@ it("keeps StaticVisual as a non-button figure with a distinct Open visual button
   }
 });
 
-it("announces visual iframe copy success politely and reports failure when clipboard fails", async () => {
+it("reveals the frame on ready before load and announces copy success or failure", async () => {
   clearActionFailures();
   const copySpy = vi.spyOn(clipboard, "copyText");
   const html =
@@ -259,6 +259,10 @@ it("announces visual iframe copy success politely and reports failure when clipb
         data: { type: "ren-visual:ready", token },
       }),
     );
+
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(iframe.inert).toBe(false);
+    expect(iframe.tabIndex).toBe(0);
 
     copySpy.mockResolvedValueOnce(true);
     window.dispatchEvent(

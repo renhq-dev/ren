@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   addVisualDraft,
   bindVisualInspect,
-  clampVisualHeight,
   createVisualDialogMessageSession,
   createVisualRevealGate,
   openVisualDialog,
@@ -14,7 +13,6 @@ import {
   VISUAL_SRCDOC_REVEAL_FALLBACK_MS,
   VISUAL_TAP_SLOP_PX,
 } from "./visualInteract";
-import { MAX_VISUAL_HEIGHT } from "./visualBridge";
 
 const pe = (
   type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel",
@@ -118,16 +116,16 @@ describe("visualInteract", () => {
     d2();
   });
 
-  it("verifies origin/source/token in message session, clamps resize, validates copy/open-url/escape, and revokes on reload", () => {
+  it("verifies origin/source/token in message session, validates copy/open-url/escape, and revokes on reload", () => {
     const frame = {} as MessageEventSource;
     const other = {} as MessageEventSource;
-    const onResize = vi.fn();
+    const onReady = vi.fn();
     const onCopyText = vi.fn();
     const onOpenUrl = vi.fn();
     const onEscape = vi.fn();
     const onAddDraft = vi.fn();
     const s = createVisualDialogMessageSession("tok-1", () => frame, {
-      onResize,
+      onReady,
       onCopyText,
       onOpenUrl,
       onEscape,
@@ -155,7 +153,13 @@ describe("visualInteract", () => {
       source: other,
       data: { type: "ren-visual:ready", token: "tok-1" },
     });
+    s.handleMessage({
+      origin: "null",
+      source: frame,
+      data: { type: "ren-visual:resize", token: "tok-1", height: 4500 },
+    });
     expect(s.isTrusted()).toBe(false);
+    expect(onReady).not.toHaveBeenCalled();
 
     s.onFrameLoad();
     s.handleMessage({
@@ -164,20 +168,7 @@ describe("visualInteract", () => {
       data: { type: "ren-visual:ready", token: "tok-1" },
     });
     expect(s.isTrusted()).toBe(true);
-    s.handleMessage({
-      origin: "null",
-      source: frame,
-      data: { type: "ren-visual:resize", token: "tok-1", height: 412.2 },
-    });
-    s.handleMessage({
-      origin: "null",
-      source: frame,
-      data: { type: "ren-visual:resize", token: "tok-1", height: MAX_VISUAL_HEIGHT + 500 },
-    });
-    expect([onResize.mock.calls, clampVisualHeight(10)]).toEqual([
-      [[413], [MAX_VISUAL_HEIGHT]],
-      33,
-    ]);
+    expect(onReady).toHaveBeenCalledOnce();
 
     s.handleMessage({
       origin: "null",
@@ -232,6 +223,12 @@ describe("visualInteract", () => {
     ]).toEqual([[["ok"]], [["https://example.com"]], 1, [["Line 1\n\tLine 2"]]]);
 
     s.onFrameLoad();
+    s.handleMessage({
+      origin: "null",
+      source: frame,
+      data: { type: "ren-visual:ready", token: "tok-1" },
+    });
+    expect(onReady).toHaveBeenCalledOnce();
     expect(s.isTrusted()).toBe(false);
     s.handleMessage({
       origin: "null",

@@ -21,103 +21,23 @@ const bridgeScript = (token: string): string => {
   return match[1];
 };
 
-function runBridge(
-  options: {
-    height?: number;
-    manualRaf?: boolean;
-  } = {},
-) {
-  const attributes = new Set<string>();
-  const toggleAttribute = vi.fn((name: string, force: boolean) => {
-    if (force) attributes.add(name);
-    else attributes.delete(name);
-  });
-  const html = {
-    toggleAttribute,
-    hasAttribute: (name: string) => attributes.has(name),
-  };
-  const page = { height: options.height ?? 480 };
-  const getBoundingClientRect = vi.fn(() => ({ height: page.height }));
-  const body = { getBoundingClientRect };
+function runBridge() {
   const posted: Record<string, unknown>[] = [];
   const listeners = new Map<string, { fn: (e: unknown) => void; options: unknown }>();
   const docListeners = new Map<string, { fn: (e: unknown) => void; options: unknown }>();
-  const rafQueue = new Map<number, () => void>();
-  const timerQueue = new Map<number, () => void>();
-  let nextRafId = 1;
-  let nextTimerId = 1;
-  let resolveFonts!: () => void;
-  const fontsReady = new Promise<void>((resolve) => {
-    resolveFonts = resolve;
-  });
-  let resized: (entries?: unknown[]) => void = () => {};
-  const requestAnimationFrame = vi.fn((cb: () => void) => {
-    const id = nextRafId++;
-    rafQueue.set(id, cb);
-    return id;
-  });
-  const cancelAnimationFrame = vi.fn((id: number) => {
-    rafQueue.delete(id);
-  });
-  const setTimeoutMock = vi.fn((cb: () => void) => {
-    const id = nextTimerId++;
-    timerQueue.set(id, cb);
-    return id;
-  });
-  const clearTimeoutMock = vi.fn((id: number) => {
-    timerQueue.delete(id);
-  });
-  const flushRaf = () => {
-    while (rafQueue.size > 0) {
-      const batch = [...rafQueue.entries()];
-      rafQueue.clear();
-      for (const [, cb] of batch) cb();
-    }
-  };
-  const flushTimers = () => {
-    while (timerQueue.size > 0) {
-      const batch = [...timerQueue.entries()];
-      timerQueue.clear();
-      for (const [, cb] of batch) cb();
-    }
-  };
   const window = {
     parent: { postMessage: (data: Record<string, unknown>) => posted.push(data) },
     addEventListener: (type: string, fn: (e: unknown) => void, opts?: unknown) =>
       listeners.set(type, { fn, options: opts }),
-    requestAnimationFrame,
-    cancelAnimationFrame,
-    setTimeout: setTimeoutMock,
-    clearTimeout: clearTimeoutMock,
   };
-  class ResizeObserver {
-    constructor(onResize: (entries?: unknown[]) => void) {
-      resized = onResize;
-    }
-    observe() {}
-  }
   vm.runInNewContext(bridgeScript("tok123"), {
     window,
     document: {
-      body,
-      documentElement: html,
-      fonts: { ready: fontsReady },
       getElementById: () => null,
       addEventListener: (type: string, fn: (e: unknown) => void, opts?: unknown) =>
         docListeners.set(type, { fn, options: opts }),
     },
-    ResizeObserver,
   });
-  if (!options.manualRaf) flushRaf();
-  const grow = (height: number, entries?: unknown[]) => {
-    page.height = height;
-    resized(entries);
-    if (!options.manualRaf) flushRaf();
-  };
-  const load = () => {
-    listeners.get("load")?.fn({});
-    if (!options.manualRaf) flushRaf();
-  };
   const keydown = (event: {
     key: string;
     defaultPrevented?: boolean;
@@ -141,27 +61,7 @@ function runBridge(
     });
     return { preventDefault };
   };
-  return {
-    html,
-    body,
-    posted,
-    listeners,
-    docListeners,
-    grow,
-    load,
-    keydown,
-    docClick,
-    flushRaf,
-    flushTimers,
-    resolveFonts,
-    requestAnimationFrame,
-    cancelAnimationFrame,
-    setTimeout: setTimeoutMock,
-    clearTimeout: clearTimeoutMock,
-    getBoundingClientRect,
-    toggleAttribute,
-    scrolls: () => attributes.has("data-ren-scroll"),
-  };
+  return { posted, listeners, docListeners, keydown, docClick };
 }
 
 describe("buildVisualBridge", () => {
@@ -178,12 +78,10 @@ describe("buildVisualBridge", () => {
     expect(stripVisualBridge(served, "tok999")).toBeNull();
   });
 
-  it("reports its height and attaches no wheel listener", () => {
+  it("announces readiness and leaves scrolling to the document", () => {
     const bridge = runBridge();
-    expect(bridge.posted).toEqual([
-      { type: "ren-visual:ready", token: "tok123" },
-      { type: "ren-visual:resize", token: "tok123", height: 480 },
-    ]);
+    expect(bridge.posted).toEqual([{ type: "ren-visual:ready", token: "tok123" }]);
+    expect(bridge.docListeners.has("wheel")).toBe(false);
     expect(bridge.listeners.has("wheel")).toBe(false);
   });
 
@@ -242,110 +140,6 @@ describe("buildVisualBridge", () => {
     ).toBe(true);
     expect(bridge.posted.filter((m) => m.type === "ren-visual:add-draft")).toEqual([
       { type: "ren-visual:add-draft", token: "tok123", text: "Use Balanced" },
-    ]);
-  });
-
-  it("defers the initial height read to requestAnimationFrame and coalesces parse, load, fonts, and resize", async () => {
-    const bridge = runBridge({ height: 480, manualRaf: true });
-    expect(bridge.posted).toEqual([{ type: "ren-visual:ready", token: "tok123" }]);
-    expect(bridge.getBoundingClientRect).not.toHaveBeenCalled();
-    expect(bridge.requestAnimationFrame).toHaveBeenCalledTimes(1);
-
-    bridge.load();
-    bridge.resolveFonts();
-    await Promise.resolve();
-    bridge.grow(480, [{ borderBoxSize: [{ blockSize: 480 }], contentRect: { height: 440 } }]);
-    expect(bridge.requestAnimationFrame).toHaveBeenCalledTimes(1);
-    expect(bridge.getBoundingClientRect).not.toHaveBeenCalled();
-
-    bridge.flushRaf();
-    expect(bridge.getBoundingClientRect).not.toHaveBeenCalled();
-    expect(bridge.toggleAttribute).not.toHaveBeenCalled();
-    expect(bridge.posted).toEqual([
-      { type: "ren-visual:ready", token: "tok123" },
-      { type: "ren-visual:resize", token: "tok123", height: 480 },
-    ]);
-  });
-
-  it("reads borderBoxSize or contentRect from ResizeObserver and deduplicates identical heights and scroll toggles", () => {
-    const bridge = runBridge({ height: 480, manualRaf: true });
-    bridge.flushRaf();
-    expect(bridge.getBoundingClientRect).toHaveBeenCalledTimes(1);
-    expect(bridge.toggleAttribute).not.toHaveBeenCalled();
-
-    bridge.grow(480, [{ borderBoxSize: [{ blockSize: 480 }] }]);
-    expect(bridge.requestAnimationFrame).toHaveBeenCalledTimes(1);
-    expect(bridge.posted.filter((m) => m.type === "ren-visual:resize")).toHaveLength(1);
-
-    bridge.grow(640, [{ borderBoxSize: [{ blockSize: 639.2 }], contentRect: { height: 600 } }]);
-    bridge.flushRaf();
-    expect(bridge.getBoundingClientRect).toHaveBeenCalledTimes(1);
-    expect(bridge.toggleAttribute).not.toHaveBeenCalled();
-    expect(bridge.posted.at(-1)).toEqual({
-      type: "ren-visual:resize",
-      token: "tok123",
-      height: 640,
-    });
-
-    bridge.grow(720, [{ contentRect: { height: 719.1 } }]);
-    bridge.flushRaf();
-    expect(bridge.getBoundingClientRect).toHaveBeenCalledTimes(1);
-    expect(bridge.posted.at(-1)).toEqual({
-      type: "ren-visual:resize",
-      token: "tok123",
-      height: 720,
-    });
-
-    bridge.load();
-    bridge.flushRaf();
-    expect(bridge.getBoundingClientRect).toHaveBeenCalledTimes(2);
-    expect(bridge.posted.filter((m) => m.type === "ren-visual:resize")).toHaveLength(3);
-
-    bridge.grow(4500, [{ borderBoxSize: [{ blockSize: 4500 }] }]);
-    bridge.flushRaf();
-    expect(bridge.toggleAttribute).toHaveBeenCalledTimes(1);
-    expect(bridge.toggleAttribute).toHaveBeenLastCalledWith("data-ren-scroll", true);
-    expect(bridge.scrolls()).toBe(true);
-
-    bridge.grow(4600, [{ borderBoxSize: [{ blockSize: 4600 }] }]);
-    bridge.flushRaf();
-    expect(bridge.toggleAttribute).toHaveBeenCalledTimes(1);
-    expect(bridge.posted.at(-1)).toEqual({
-      type: "ren-visual:resize",
-      token: "tok123",
-      height: 4600,
-    });
-
-    bridge.grow(24, [{ borderBoxSize: [{ blockSize: 24 }] }]);
-    bridge.flushRaf();
-    expect(bridge.toggleAttribute).toHaveBeenCalledTimes(2);
-    expect(bridge.toggleAttribute).toHaveBeenLastCalledWith("data-ren-scroll", false);
-    expect(bridge.posted.filter((m) => m.type === "ren-visual:resize").at(-1)).toEqual({
-      type: "ren-visual:resize",
-      token: "tok123",
-      height: 4600,
-    });
-  });
-
-  it("flushes via the timeout fallback when requestAnimationFrame is throttled offscreen and cancels the other handle", () => {
-    const offscreen = runBridge({ height: 400, manualRaf: true });
-    expect(offscreen.posted).toEqual([{ type: "ren-visual:ready", token: "tok123" }]);
-    expect(offscreen.requestAnimationFrame).toHaveBeenCalledTimes(1);
-    expect(offscreen.setTimeout).toHaveBeenCalledTimes(1);
-
-    offscreen.flushTimers();
-    expect(offscreen.cancelAnimationFrame).toHaveBeenCalledTimes(1);
-    expect(offscreen.posted).toEqual([
-      { type: "ren-visual:ready", token: "tok123" },
-      { type: "ren-visual:resize", token: "tok123", height: 400 },
-    ]);
-
-    const onscreen = runBridge({ height: 320, manualRaf: true });
-    onscreen.flushRaf();
-    expect(onscreen.clearTimeout).toHaveBeenCalledTimes(1);
-    expect(onscreen.posted).toEqual([
-      { type: "ren-visual:ready", token: "tok123" },
-      { type: "ren-visual:resize", token: "tok123", height: 320 },
     ]);
   });
 });

@@ -1,6 +1,5 @@
 import type { RenDaemonClient } from "../daemon/daemon";
 import { isInsideSurrogatePair, readRecord } from "../records";
-import { MAX_VISUAL_HEIGHT } from "./visualBridge";
 
 export const VISUAL_TAP_SLOP_PX = 6;
 export const VISUAL_MAX_COPY_CHARS = 16384;
@@ -226,13 +225,8 @@ export function addVisualDraft(request: VisualDraftRequest): boolean {
   return true;
 }
 
-export function clampVisualHeight(heightPx: number): number {
-  if (!Number.isFinite(heightPx)) return 33;
-  return Math.max(33, Math.min(Math.ceil(heightPx), MAX_VISUAL_HEIGHT));
-}
-
 interface VisualDialogMessageCallbacks {
-  onResize: (height: number) => void;
+  onReady: () => void;
   onCopyText: (text: string) => void;
   onOpenUrl: (url: string) => void;
   onEscape: () => void;
@@ -275,20 +269,8 @@ export function createVisualDialogMessageSession(
       if (data.type === "ren-visual:ready" && data.token === frameToken) {
         if (!revoked && loadCount <= 1) {
           handshakeVerified = true;
+          callbacks.onReady();
         }
-        return;
-      }
-
-      if (
-        data.type === "ren-visual:resize" &&
-        data.token === frameToken &&
-        !revoked &&
-        typeof data.height === "number" &&
-        Number.isFinite(data.height) &&
-        data.height > 32
-      ) {
-        handshakeVerified = true;
-        callbacks.onResize(clampVisualHeight(data.height));
         return;
       }
 

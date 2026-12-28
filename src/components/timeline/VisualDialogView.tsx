@@ -15,16 +15,11 @@ import { t } from "../../lib/i18n/runtime";
 import { announcePolite } from "../../lib/interaction/liveAnnouncement";
 import { topModalPanel } from "../../lib/interaction/overlay";
 import { openExternalUrl } from "../../lib/links";
-import {
-  attachScrollFade,
-  bindScrollFadeRefresh,
-  type ScrollFadeHandle,
-} from "../../lib/motion/scrollFade";
+import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { copyText } from "../../lib/platform/clipboard";
 import { surface } from "../../lib/surface";
 import { visualFrameSrc } from "../../lib/visuals/visualDocs";
 import {
-  clampVisualHeight,
   createVisualDialogMessageSession,
   createVisualRevealGate,
   type VisualDialogTarget,
@@ -34,8 +29,6 @@ import { readBlackVisualThemeVars } from "../../lib/visuals/visualTheme";
 import { LoadingPane, MessagePane } from "../ui/States";
 import { VisualShadow } from "./VisualShadow";
 import styles from "./VisualDialog.module.css";
-
-const DEFAULT_VISUAL_HEIGHT = 280;
 
 interface VisualDialogFrameProps {
   target: VisualDialogTarget;
@@ -51,7 +44,6 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
       ? { hostId: props.target.hostId, readFile: props.target.readFile ?? null }
       : null;
   const isRemote = () => Boolean(props.target.hostId);
-  const [height, setHeight] = createSignal(clampVisualHeight(DEFAULT_VISUAL_HEIGHT));
   const [ready, setReady] = createSignal(false);
   const [trusted, setTrusted] = createSignal(false);
   const [mounted, setMounted] = createSignal(false);
@@ -77,10 +69,7 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
   });
 
   const session = createVisualDialogMessageSession(frameToken, () => frameEl?.contentWindow, {
-    onResize: (nextHeight) => {
-      setHeight(nextHeight);
-      revealGate.reveal();
-    },
+    onReady: revealGate.reveal,
     onCopyText: (text) => {
       void copyText(text).then(
         (copied) => {
@@ -161,10 +150,7 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
   const title = () => props.target.title || t("timeline.visual.title");
 
   return (
-    <div
-      class={`${styles.canvas} ${ready() ? "" : styles.canvasPending}`}
-      style={{ height: ready() ? `${height()}px` : undefined }}
-    >
+    <div class={styles.canvas}>
       <Show when={!ready() && !(isRemote() && doc() === null)}>
         <LoadingPane class={styles.pending} label={t("timeline.visual.loading")} />
       </Show>
@@ -198,7 +184,6 @@ function VisualDialogFrame(props: VisualDialogFrameProps) {
           sandbox="allow-scripts"
           tabIndex={interactive() ? 0 : -1}
           inert={!interactive()}
-          style={{ height: `${height()}px` }}
           onLoad={() => {
             session.onFrameLoad();
             setTrusted(session.isTrusted());
@@ -220,72 +205,52 @@ export default function VisualDialogView(props: VisualDialogFrameProps) {
   );
   const docLoad = new AbortController();
   let bodyEl: HTMLDivElement | undefined;
-  let contentEl: HTMLDivElement | undefined;
-  let fade: ScrollFadeHandle | null = null;
 
   onMount(() => {
-    if (bodyEl) {
-      const nextFade = attachScrollFade(bodyEl, {
-        contentEl,
-        focusLabel: () => t("timeline.visual.title"),
-      });
-      fade = nextFade;
-      onCleanup(() => {
-        if (fade === nextFade) fade = null;
-        nextFade.stop();
-      });
-    }
     if (entry() !== undefined) return;
     void visualDocs.fetchDoc(props.target.path, docLoad.signal, remoteSource()).then((next) => {
       if (!docLoad.signal.aborted) setEntry(next);
     });
   });
 
-  bindScrollFadeRefresh(
-    () => t("timeline.visual.title"),
-    () => fade,
-  );
-
   onCleanup(() => docLoad.abort());
 
   return (
-    <div class={styles.bodyFrame}>
-      <div
-        ref={(el) => {
-          bodyEl = el;
-        }}
-        class={styles.body}
-        data-host-id={props.target.hostId ?? ""}
-      >
-        <div
-          ref={(el) => {
-            contentEl = el;
-          }}
-          class={styles.bodyContent}
-        >
-          <Switch
-            fallback={<LoadingPane class={styles.loading} label={t("timeline.visual.loading")} />}
-          >
-            <Match when={entry()?.visual}>
-              {(visual) => (
-                <VisualShadow
-                  class={styles.shadowHost}
-                  visual={visual()}
-                  onAddDraft={props.onAddDraft}
-                />
-              )}
-            </Match>
-            <Match when={entry() !== undefined}>
-              <VisualDialogFrame
-                target={props.target}
-                panelEl={props.panelEl}
-                onClose={props.onClose}
+    <div class={styles.bodyFrame} data-host-id={props.target.hostId ?? ""}>
+      <Switch fallback={<LoadingPane label={t("timeline.visual.loading")} />}>
+        <Match when={entry()?.visual}>
+          {(visual) => (
+            <div
+              ref={(el) => {
+                bodyEl = el;
+              }}
+              class={styles.body}
+            >
+              <VisualShadow
+                class={styles.shadowHost}
+                ref={(contentEl) => {
+                  if (bodyEl) {
+                    attachScrollFade(bodyEl, {
+                      contentEl,
+                      focusLabel: () => t("timeline.visual.title"),
+                    });
+                  }
+                }}
+                visual={visual()}
                 onAddDraft={props.onAddDraft}
               />
-            </Match>
-          </Switch>
-        </div>
-      </div>
+            </div>
+          )}
+        </Match>
+        <Match when={entry() !== undefined}>
+          <VisualDialogFrame
+            target={props.target}
+            panelEl={props.panelEl}
+            onClose={props.onClose}
+            onAddDraft={props.onAddDraft}
+          />
+        </Match>
+      </Switch>
     </div>
   );
 }

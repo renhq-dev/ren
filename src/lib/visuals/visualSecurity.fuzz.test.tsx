@@ -25,7 +25,6 @@ import {
   verifyCss,
 } from "./visualShadow";
 import {
-  clampVisualHeight,
   createVisualDialogMessageSession,
   sanitizeVisualDraftText,
   VISUAL_MAX_COPY_CHARS,
@@ -831,8 +830,6 @@ describe("visualShadow & visualCss adversarial security fuzzing", () => {
         expect(() => cssValueIsSafe(css)).not.toThrow();
       }
 
-      expect(clampVisualHeight(Number.NaN)).toBe(33);
-      expect(clampVisualHeight(Number.POSITIVE_INFINITY)).toBe(33);
       const surrogateRaw = `${"\x00".repeat(32_760)}aaaaaaa😀`;
       const cleanedDraft = sanitizeVisualDraftText(surrogateRaw);
       expect(cleanedDraft).toBe("aaaaaaa");
@@ -842,7 +839,7 @@ describe("visualShadow & visualCss adversarial security fuzzing", () => {
       const otherWin = {} as MessageEventSource;
       const calls: string[] = [];
       const session = createVisualDialogMessageSession("tok-1", () => frameWin, {
-        onResize: (h) => calls.push(`resize:${h}`),
+        onReady: () => calls.push("ready"),
         onCopyText: (t) => calls.push(`copy:${t.length}`),
         onOpenUrl: (u) => calls.push(`open:${u}`),
         onEscape: () => calls.push("escape"),
@@ -859,11 +856,10 @@ describe("visualShadow & visualCss adversarial security fuzzing", () => {
         source: frameWin,
         data: { type: "ren-visual:copy-text", text: " ".repeat(VISUAL_MAX_COPY_CHARS + 5000) },
       });
-      expect(calls).toEqual([]);
+      expect(calls).toEqual(["ready"]);
 
       const msgTypes = [
         "ren-visual:ready",
-        "ren-visual:resize",
         "ren-visual:escape",
         "ren-visual:add-draft",
         "ren-visual:copy-text",
@@ -881,7 +877,6 @@ describe("visualShadow & visualCss adversarial security fuzzing", () => {
             : {
                 type: rng.pick(msgTypes),
                 token: rng.bool(0.25) ? undefined : rng.pick(["tok-1", "bad", 123]),
-                height: rng.pick([Number.NaN, Number.POSITIVE_INFINITY, -10, 0, 50, 999_999]),
                 text: rng.pick(["", "   ", "hello", "😀".repeat(VISUAL_MAX_DRAFT_CHARS), 123]),
                 url: rng.pick(["https://example.test", "javascript:alert(1)", 123]),
               },
