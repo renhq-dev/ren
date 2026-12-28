@@ -1,8 +1,8 @@
-export const FADE_MS = 1080;
-export const UNWRAP_DELAY_MS = FADE_MS + 120;
 const BURST_STAGGER_MIN_WORDS = 4;
 const BURST_STAGGER_MAX_MS = 240;
 const BURST_STAGGER_PER_WORD_MS = 10;
+export const FADE_MS = 800 + BURST_STAGGER_MAX_MS + 40;
+export const UNWRAP_DELAY_MS = FADE_MS + 120;
 
 export interface FadePlan {
   fresh: number;
@@ -118,9 +118,11 @@ function collectBlockTargets(block: ParsedBlock, start: number, plan: FadePlan):
       const wrapFrom = activeChip ? Math.max(plan.wrapFrom, activeChipWrapFrom) : plan.wrapFrom;
       if (offset + length > wrapFrom && !(node.parentNode instanceof SVGElement)) {
         const words: WordEntry[] = [];
-        for (const match of node.data.matchAll(/\S+/g)) {
+        const pattern = /\S+/g;
+        pattern.lastIndex = Math.max(0, wrapFrom - offset);
+        for (const match of node.data.matchAll(pattern)) {
           const at = offset + match.index;
-          if (at >= wrapFrom) words.push({ index: match.index, length: match[0].length, at });
+          words.push({ index: match.index, length: match[0].length, at });
         }
         if (words.length > 0) result.push({ kind: "text", node, words });
       }
@@ -415,7 +417,6 @@ export function createBlockPatcher(
   let batches: FadePlan["batches"] = [];
   let hasWordSpans = false;
   let wrapFloor: number | null = null;
-  let wasStreaming = false;
   let unwrapTimer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
 
@@ -439,7 +440,6 @@ export function createBlockPatcher(
       unwrapWordSpans(root);
       if (!root.querySelector("span[data-word]")) {
         hasWordSpans = false;
-        wrapFloor = null;
       }
     }, UNWRAP_DELAY_MS);
   };
@@ -469,14 +469,16 @@ export function createBlockPatcher(
     }
     const nextText = next.map((block) => block.text).join("");
     const now = performance.now();
-    const rawPlan = planFade(shownText, nextText, hydrating, batches, now);
-    const keepWrapped =
-      (streaming || wasStreaming) && !hydrating && nextText.startsWith(shownText.trimEnd());
-    if (!keepWrapped) wrapFloor = null;
-    const plan =
-      keepWrapped && wrapFloor !== null
-        ? { ...rawPlan, wrapFrom: Math.min(rawPlan.wrapFrom, wrapFloor) }
-        : rawPlan;
+    const plan = planFade(shownText, nextText, hydrating, batches, now);
+    if (
+      wrapFloor !== null &&
+      wrapFloor < plan.wrapFrom &&
+      !hydrating &&
+      selectionIntersectsNode(root, root.ownerDocument) &&
+      nextText.startsWith(shownText.trimEnd())
+    ) {
+      plan.wrapFrom = wrapFloor;
+    }
     const animateChrome =
       Boolean(chromeClass) &&
       !hydrating &&
@@ -530,6 +532,8 @@ export function createBlockPatcher(
         applyTargets(targets, plan, fadeClass, freshCount, nextFreshIndex);
         patchChildren(el, block.content, fadeClass, chromeClass, animateChrome, ignoredAttrsFor);
       }
+      const latest = plan.batches.at(-1);
+      if (latest?.from === plan.fresh) latest.at = performance.now();
     }
     removeUntil(root.children[next.length] ?? null, null);
     for (const image of images.filter((img) => !root.contains(img))) {
@@ -540,13 +544,9 @@ export function createBlockPatcher(
     shown = next;
     shownText = nextText;
     batches = plan.batches;
-    wasStreaming = streaming;
-    if (addedWordSpans) {
-      hasWordSpans = true;
-      if (streaming) {
-        wrapFloor = wrapFloor === null ? plan.wrapFrom : Math.min(wrapFloor, plan.wrapFrom);
-      }
-    }
+    if (!streaming || hydrating) wrapFloor = null;
+    else if (addedWordSpans) wrapFloor = plan.wrapFrom;
+    if (addedWordSpans) hasWordSpans = true;
     if (streaming) {
       clearTimer();
     } else if (hasWordSpans && (addedWordSpans || unwrapTimer === null)) {

@@ -209,6 +209,39 @@ describe("createBlockPatcher", () => {
     }
   });
 
+  it("retires only settled batches while preserving live words through continuous appends", () => {
+    const root = mountDom();
+    const now = vi.spyOn(performance, "now");
+    const patch = createBlockPatcher(root, "block", "fade");
+    const words = Array.from({ length: 40 }, (_, i) => `w${i}`).join(" ");
+    const append = (at: number, text: string) => {
+      now.mockReturnValue(at);
+      patch([`<p>${text}</p>`], false, true);
+      expect(root.textContent).toBe(text);
+      return Array.from(root.querySelectorAll("span[data-word]"));
+    };
+    const first = append(0, words);
+    const second = append(600, `${words} next`);
+    expect(second[39]).toBe(first[39]);
+    let text = `${words} next partial`;
+    const third = append(FADE_MS, text);
+    expect(third[39]).toBe(first[39]);
+    text += "ly";
+    let live = append(FADE_MS + 1, text);
+    expect(live.map((el) => el.textContent)).toEqual(["next", "partially"]);
+    expect(live[0]).toBe(second[40]);
+    expect(live[1]).toBe(third[41]);
+    for (let i = 1; i <= 20; i++) {
+      text += ` more${i}`;
+      const previous = live.at(-1);
+      live = append(FADE_MS + 1 + i * 500, text);
+      expect(live.length).toBeLessThanOrEqual(3);
+      expect(live.at(-2)).toBe(previous);
+      expect(live.at(-1)?.classList.contains("fade")).toBe(true);
+    }
+    patch.dispose();
+  });
+
   it("keeps expired word spans and active selections intact during mid-stream appends past FADE_MS", () => {
     vi.useFakeTimers();
     try {
@@ -237,6 +270,10 @@ describe("createBlockPatcher", () => {
         must(after[2]).classList.contains("fade"),
         sel.toString(),
       ]).toEqual([true, true, true, "Alpha"]);
+      sel.removeAllRanges();
+      patch(["<p>Alpha beta gamma delta</p>"], false, true);
+      expect(root.querySelectorAll("span[data-word]")).toHaveLength(2);
+      expect(root.querySelector("span[data-word]")).toBe(after[2]);
       patch.dispose();
     } finally {
       vi.useRealTimers();
