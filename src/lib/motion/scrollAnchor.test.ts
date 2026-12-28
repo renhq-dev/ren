@@ -381,6 +381,38 @@ describe("scrollAnchor", () => {
     h.anchor.dispose();
   });
 
+  it("checks nested touch scrolling until the outer drag starts and skips reads while reading", () => {
+    const h = makeHarness();
+    const nested = { scrollTop: 100, scrollHeight: 600, clientHeight: 320 };
+    const style = vi.fn(() => ({ overflowY: "auto" }));
+    vi.stubGlobal("getComputedStyle", style);
+    const composedPath = vi.fn(() => [nested, h.scrollEl]);
+    const touches = (clientY: number) => [{ identifier: 1, clientY }];
+    const move = (y: number) =>
+      h.scrollEl.emit("touchmove", { touches: touches(y), target: nested, composedPath });
+    h.scrollEl.emit("touchstart", { touches: touches(100), changedTouches: touches(100) });
+    const reads = () => [composedPath.mock.calls.length, style.mock.calls.length, h.layoutReads()];
+    const initial = h.layoutReads();
+    move(120);
+    expect(reads()).toEqual([1, 1, initial]);
+    nested.scrollTop = 0;
+    move(140);
+    expect(reads()).toEqual([2, 2, initial + 1]);
+    move(160);
+    expect(reads()).toEqual([2, 2, initial + 1]);
+    expect(h.anchor.mode()).toBe("follow");
+
+    move(150);
+    h.scrollEl.scrollTop -= 80;
+    move(170);
+    expect(h.anchor.mode()).toBe("reading");
+    const detached = reads();
+    move(150);
+    move(180);
+    expect(reads()).toEqual(detached);
+    h.anchor.dispose();
+  });
+
   it("ignores nested scroller wheel/PageUp until at top edge", () => {
     const h = makeHarness();
     const prev = (globalThis as { getComputedStyle?: unknown }).getComputedStyle;
@@ -567,7 +599,10 @@ describe("scrollAnchor", () => {
     expect(h.scrollEl.scrollTop).toBe(1500);
     expect(h.pendingRafs()).toBe(1);
 
+    const topReads = vi.spyOn(h.scrollEl, "scrollTop", "get");
     h.flushFrame(16);
+    expect(topReads).toHaveBeenCalledTimes(1);
+    topReads.mockRestore();
     const mid = h.scrollEl.scrollTop;
     expect(mid).toBeGreaterThan(1500);
     expect(mid).toBeLessThan(1620);

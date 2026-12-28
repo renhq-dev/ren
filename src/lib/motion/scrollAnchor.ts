@@ -262,11 +262,15 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     chaseLastMs = 0;
     chaseTarget = 0;
   };
-  const snapBottom = () => {
+  const setFollowTop = (top: number) => {
+    scrollEl.scrollTop = top;
+    lastScrollTop = top;
+  };
+  const snapBottom = (target = maxScrollTop(readMetrics(scrollEl))) => {
     clearSmooth();
     cancelChase();
     deferredFollow = false;
-    setTop(maxScrollTop(readMetrics(scrollEl)));
+    setFollowTop(target);
     report(0);
   };
   const stepChase = (now: number) => {
@@ -278,7 +282,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
     const cur = readMetrics(scrollEl);
     const target = maxScrollTop(cur);
     if (target <= cur.scrollTop || target < chaseTarget - 0.5) {
-      snapBottom();
+      snapBottom(target);
       return;
     }
     const targetChanged = target !== chaseTarget;
@@ -305,17 +309,17 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
         (Math.abs(offset) <= FOLLOW_CHASE_REST.restDelta &&
           Math.abs(velocity) <= FOLLOW_CHASE_REST.restSpeed)
       ) {
-        snapBottom();
+        snapBottom(target);
         return;
       }
       chaseOffset = offset;
       chaseValue = nextValue;
       chaseVelocity = velocity;
     } else if (chaseValue === target && chaseOffset === 0 && chaseVelocity === 0) {
-      snapBottom();
+      snapBottom(target);
       return;
     }
-    setTop(chaseValue);
+    setFollowTop(Math.max(0, Math.min(chaseValue, target)));
     chaseRaf = requestAnimationFrame(stepChase);
   };
   const chaseBottom = () => {
@@ -331,7 +335,7 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
       delta > cur.clientHeight * 1.5 ||
       (chasing && target < chaseTarget - 0.5)
     ) {
-      snapBottom();
+      snapBottom(target);
       return;
     }
     clearSmooth();
@@ -535,20 +539,16 @@ export function bindBottomAnchor(options: BottomAnchorOptions): BottomAnchor {
   const onTouchMove = (e: TouchEvent) => {
     const y = primaryTouchY(e.touches);
     if (y === null) return;
-    if (y > lastTouchY + 1) {
-      const path = typeof e.composedPath === "function" ? e.composedPath() : undefined;
-      if (nestedScrollerConsumes(e.target, scrollEl, -1, path)) {
-        lastTouchY = y;
-        return;
-      }
-      touchMovedUp = true;
-      intentUntil = performance.now() + 800;
-      const dist = distanceFromBottom(readMetrics(scrollEl));
-      if (isEnabled() && isFollowing() && dist > STICK_EPSILON_PX) exitToReading(dist);
-    } else if (y < lastTouchY - 2) {
-      touchMovedUp = false;
-    }
+    const delta = y - lastTouchY;
     lastTouchY = y;
+    if (delta < -2) touchMovedUp = false;
+    if (delta <= 1 || touchMovedUp || !isEnabled() || !isFollowing()) return;
+    const path = typeof e.composedPath === "function" ? e.composedPath() : undefined;
+    if (nestedScrollerConsumes(e.target, scrollEl, -1, path)) return;
+    touchMovedUp = true;
+    intentUntil = performance.now() + 800;
+    const dist = distanceFromBottom(readMetrics(scrollEl));
+    if (dist > STICK_EPSILON_PX) exitToReading(dist);
   };
 
   const onTouchEnd = (e: TouchEvent) => {
