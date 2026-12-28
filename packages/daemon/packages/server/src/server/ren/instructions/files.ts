@@ -1,3 +1,4 @@
+import { constants } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -19,22 +20,21 @@ export const appliedOpensFile = (stateDir = renStateDir()) =>
   join(stateDir, "instructions-applied.json");
 
 async function readJson(file: string): Promise<unknown> {
-  try {
-    return JSON.parse(await readFile(file, "utf8"));
-  } catch {
-    return null;
-  }
+  const bytes = await readFile(file, { flag: constants.O_RDONLY | constants.O_NOFOLLOW });
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+}
+
+async function readOpens(file: string) {
+  return parseAppliedOpens(await readJson(file).catch(() => null));
 }
 
 async function readInstructionsStrict(file: string): Promise<InstructionsFile> {
-  let raw: string;
   try {
-    raw = await readFile(file, "utf8");
+    return parseInstructionsFile(await readJson(file));
   } catch (error) {
     if (errorCode(error) === "ENOENT") return emptyInstructions();
     throw error;
   }
-  return parseInstructionsFile(JSON.parse(raw));
 }
 
 export function readInstructions(file = instructionsFile()): Promise<InstructionsFile> {
@@ -45,7 +45,7 @@ export async function readAppliedOpen(
   threadId: string,
   file = appliedOpensFile(),
 ): Promise<AppliedOpen | null> {
-  const opens = parseAppliedOpens(await readJson(file));
+  const opens = await readOpens(file);
   return (Object.hasOwn(opens, threadId) ? opens[threadId] : null) ?? null;
 }
 
@@ -72,7 +72,7 @@ export function createOpenRecorder(file = appliedOpensFile()) {
   const enqueue = createSerialQueue();
   return (threadId: string, open: AppliedOpen): Promise<void> =>
     enqueue(async () => {
-      const opens = parseAppliedOpens(await readJson(file));
+      const opens = await readOpens(file);
       await writeJsonAtomic(file, recordAppliedOpen(opens, threadId, open));
     });
 }

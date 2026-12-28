@@ -46,6 +46,9 @@ import {
   WatchViewSchema,
   WatchedStatusSchema,
 } from "./plugin-rpc-schemas.js";
+import { parseComponents, serializeNodes, tokenizeCss } from "./visual-css-syntax.js";
+import { isInteractiveSvgAnimation, isSafeSmilTimingList } from "./visual-policy.js";
+import { AgentPromptsRequestSchema, AgentPromptsResponseSchema } from "./wire.js";
 import { parseWakeMessageId, prWatchWorkId, wakeMessageId } from "./pr-watch.js";
 import {
   DEFAULT_SIDEBAR_STATE,
@@ -1069,4 +1072,84 @@ describe("protocol wire normalizers and Zod RPC schema fuzzing", () => {
     expect(SidebarSaveInputSchema.safeParse({ rev: Number.NEGATIVE_INFINITY }).success).toBe(false);
     assertObjectPrototypeUnpolluted();
   });
+});
+
+it("clips sidebar labels on whole characters and round-trips them through save", () => {
+  const rng = createRng(0x1701);
+  for (const width of [46, 47, 48]) {
+    const prefix = rng.pick(["x", "界"]).repeat(width);
+    const label = prefix + rng.pick(["🌿", "🌊"]);
+    const state = normalizeSidebarState({ folders: [{ id: "one", name: label }] });
+    const saved = SidebarSaveInputSchema.parse(JSON.parse(JSON.stringify(state)));
+    expect(saved.folders?.[0]?.name).toBe(width === 46 ? label : prefix);
+    expect(normalizeSidebarState(saved)).toEqual(state);
+  }
+});
+
+it("agrees on prompt page cursor bounds in requests and responses", () => {
+  const rng = createRng(0x1721);
+  for (let i = 0; i < 96; i++) {
+    const requestId = `page-${i}`;
+    const beforeSeq = rng.pick([-1, 0, 1.1, 100, Number.MAX_SAFE_INTEGER, 2 ** 53, Infinity]);
+    const limit = rng.pick([0, 1, 1.5, 99, 100, 101]);
+    const valid = Number.isSafeInteger(beforeSeq) && beforeSeq >= 0;
+    const request = {
+      type: "agent.timeline.prompts.request",
+      agentId: "agent",
+      requestId,
+      beforeSeq,
+      limit,
+    };
+    expect(AgentPromptsRequestSchema.safeParse(request).success).toBe(
+      valid && Number.isInteger(limit) && limit > 0 && limit <= 100,
+    );
+    const page = {
+      epoch: "e",
+      prompts: [{ seqStart: 0, text: "界\u0000" }],
+      hasOlder: true,
+      nextBeforeSeq: beforeSeq,
+    };
+    const response = {
+      type: "agent.timeline.prompts.response",
+      payload: { requestId, page, error: null },
+    };
+    expect(AgentPromptsResponseSchema.safeParse(response).success).toBe(valid);
+  }
+});
+
+it("round-trips CSS components up to the nesting limit and resumes after deeper groups", () => {
+  const rng = createRng(0x1839);
+  for (const depth of [1, 16, 63, 64, 65, 512, 4096]) {
+    const pairs = Array.from({ length: depth }, () =>
+      rng.pick([
+        ["(", ")"],
+        ["[", "]"],
+        ["calc(", ")"],
+        ["{", "}"],
+      ] as const),
+    );
+    const wrap = (count: number, value: string) =>
+      pairs.slice(0, count).reduceRight((inner, [open, close]) => open + inner + close, value) +
+      ";color:red";
+    const css = wrap(depth, "1px");
+    const nodes = parseComponents(tokenizeCss(css));
+    expect(serializeNodes(nodes)).toBe(depth <= 64 ? css : wrap(64, ""));
+  }
+});
+
+it("distinguishes SVG clock and syncbase lists from interactive starts and ends", () => {
+  const rng = createRng(0x1922);
+  for (let i = 0; i < 50; i++) {
+    const clocks = Array.from({ length: rng.int(6) + 1 }, () =>
+      rng.pick(["0s", "fade.end+30ms", "indefinite", "1:02:03.5"]),
+    ).join("; ");
+    const event = rng.pick(["click", "box.mouseover", "focusin"]);
+    const animation = rng.pick(["animateTransform", "animate", "set"]);
+    expect(isSafeSmilTimingList(clocks)).toBe(true);
+    expect(isInteractiveSvgAnimation(animation, "opacity", clocks, null)).toBe(false);
+    expect(isInteractiveSvgAnimation(animation, "opacity", event, clocks)).toBe(true);
+    expect(isInteractiveSvgAnimation(animation, "opacity", clocks, `${clocks}; ${event}`)).toBe(
+      true,
+    );
+  }
 });

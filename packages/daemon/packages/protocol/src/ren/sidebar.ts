@@ -92,7 +92,9 @@ export function locationKey(location: NewThreadLocation): string {
 
 function cleanStr(val: unknown, maxLen = 256): string | null {
   if (typeof val !== "string") return null;
-  const trimmed = val.trim().slice(0, maxLen).trim();
+  const text = val.trim();
+  const end = (text.codePointAt(maxLen - 1) ?? 0) > 0xffff ? maxLen - 1 : maxLen;
+  const trimmed = text.slice(0, end).trimEnd();
   return trimmed || null;
 }
 
