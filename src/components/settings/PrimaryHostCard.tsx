@@ -205,18 +205,6 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
               data-tooltip={buildTooltip()}
               translate="no"
             >{`v${__REN_VERSION__}`}</span>
-            <Button
-              icon
-              variant="ghost"
-              size="xs"
-              class={styles.rename}
-              data-tooltip={t("settings.hosts.rename")}
-              aria-label={t("settings.hosts.renamePrimary")}
-              disabled={!props.connected || customLabel() === undefined}
-              onClick={(event) => rename(event.currentTarget)}
-            >
-              <Pencil size={14} strokeWidth={1.85} aria-hidden="true" />
-            </Button>
           </span>
           <Show
             when={!isLoading()}
@@ -267,6 +255,18 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
             )}
           </Show>
         </div>
+        <Button
+          icon
+          variant="ghost"
+          size="xs"
+          class={styles.rename}
+          data-tooltip={t("settings.hosts.rename")}
+          aria-label={t("settings.hosts.renamePrimary")}
+          disabled={!props.connected || customLabel() === undefined}
+          onClick={(event) => rename(event.currentTarget)}
+        >
+          <Pencil size={14} strokeWidth={1.85} aria-hidden="true" />
+        </Button>
       </div>
       <Show when={props.onOpenRemoteAccess}>
         {(openRemoteAccess) => (
