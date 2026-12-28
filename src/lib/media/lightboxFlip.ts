@@ -185,12 +185,17 @@ export function createLightboxFlight(
     nextPhase: FlightPhase,
     onRest?: () => void,
   ) => {
+    const from = springRectToPose(rectFromValues(channels.map((c) => c.from)), target);
+    const to = springRectToPose(rectFromValues(channels.map((c) => c.to)), target);
+    useClip = hasClipInset(from) || hasClipInset(to);
     phase = nextPhase;
     const targets = options.targets?.() ?? {};
     const layers: SpringLayer[] = [];
     if (targets.img) {
-      const radius = channels[4];
-      const animateRadius = radius !== undefined && Math.abs(radius.from - radius.to) >= 0.05;
+      const animateRadius =
+        Math.abs(from.radius - to.radius) >= 0.05 ||
+        Boolean(channels[4]?.velocity) ||
+        (from.radius > 0 && Boolean(channels[2]?.velocity || channels[3]?.velocity));
       layers.push({
         el: targets.img,
         pose: (values) => flightImgLayerPose(values, target, useClip, animateRadius),
@@ -208,7 +213,6 @@ export function createLightboxFlight(
   return {
     openFrom(from, to, targetBox, opts = {}) {
       target = targetBox;
-      useClip = hasClipInset(springRectToPose(from, targetBox));
       launch(
         buildFlightChannels(from, to, ZERO_SPRING_RECT, 0, 1, 0, 1, 1, 0),
         opts.preset ?? SPRING_UI,
@@ -218,7 +222,6 @@ export function createLightboxFlight(
     },
     fadeIn(to, targetBox, opts = {}) {
       target = targetBox;
-      useClip = false;
       const start = fallbackDismissRect(to, FALLBACK_FADE_IN_SCALE);
       launch(
         buildFlightChannels(start, to, ZERO_SPRING_RECT, opts.scrimFrom ?? 0, 1, 0, 0, 1, 0),
@@ -255,9 +258,6 @@ export function createLightboxFlight(
             ? { x: opts.velocity.vx, y: opts.velocity.vy }
             : ZERO_SPRING_RECT;
         const preset = opts.preset ?? (opts.velocity ? SPRING_FLICK : SPRING_UI);
-        useClip =
-          hasClipInset(springRectToPose(startRect, targetBox)) ||
-          hasClipInset(springRectToPose(destination, targetBox));
         launch(
           buildFlightChannels(
             startRect,
@@ -276,7 +276,6 @@ export function createLightboxFlight(
         );
       } else {
         const fallback = fallbackDismissRect(startRect, FALLBACK_DISMISS_SCALE);
-        useClip = hasClipInset(springRectToPose(startRect, targetBox));
         launch(
           buildFlightChannels(
             startRect,
@@ -297,7 +296,6 @@ export function createLightboxFlight(
     },
     snapBack(from, to, targetBox, velocity, scrimFrom, onRest) {
       target = targetBox;
-      useClip = hasClipInset(springRectToPose(from, targetBox));
       launch(
         buildFlightChannels(from, to, { x: velocity.vx, y: velocity.vy }, scrimFrom, 1, 0, 1, 1, 0),
         SPRING_FLICK,

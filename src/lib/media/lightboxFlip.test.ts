@@ -366,19 +366,49 @@ describe("SpringRect FLIP lifecycle and carousel", () => {
   const landscape = { width: 1600, height: 900 };
   const portrait = { width: 900, height: 1600 };
 
-  it.each([0, 0.04, 0.05, 8])("only animates a changing corner radius (%s px)", (radius) => {
+  it.each([0, 10])(
+    "keeps a constant %s px CSS radius off snap-back and fade keyframes",
+    (radius) => {
+      const img = new FakeAnimatable();
+      const flight = createLightboxFlight(() => undefined, { targets: () => ({ img }) });
+      const target = containRect(landscape, STAGE, false);
+      const from = poseToSpringRect({ scale: 0.75, x: 0, y: 80 }, target, radius);
+      const to = targetSpringRect(target, radius);
+      flight.snapBack(from, to, target, { vx: 0, vy: 0 }, 0.8);
+      flight.fadeIn(to, target);
+      flight.closeTo(null, target, { currentRect: to });
+      expect(img.animations).toHaveLength(3);
+      for (const { keyframes } of img.animations) {
+        expect(keyframes.length).toBeGreaterThan(2);
+        expect(keyframes.every((frame) => frame.transform && !("borderRadius" in frame))).toBe(
+          true,
+        );
+      }
+    },
+  );
+
+  it("morphs corners on scaled thumbnails even when both boxes have the same radius", () => {
     const img = new FakeAnimatable();
     const flight = createLightboxFlight(() => undefined, { targets: () => ({ img }) });
     const target = containRect(landscape, STAGE, false);
-    const from = poseToSpringRect({ scale: 0.75, x: 0, y: 80 }, target, 0);
-    flight.snapBack(from, targetSpringRect(target, radius), target, { vx: 0, vy: 0 }, 0.8);
-    const frames = img.last()!.keyframes;
-    expect(frames.length).toBeGreaterThan(2);
-    for (const frame of frames) {
-      expect(frame.transform).toBeDefined();
-      expect("borderRadius" in frame).toBe(radius >= 0.05);
-    }
-    expect(frames[0]?.borderRadius !== frames.at(-1)?.borderRadius).toBe(radius >= 0.05);
+    const from = sourceSpringRect(
+      {
+        rect: { left: 40, top: 60, width: target.width / 4, height: target.height / 4 },
+        fit: "cover",
+        radius: 10,
+      },
+      landscape,
+    );
+    flight.openFrom(from, targetSpringRect(target, 10), target);
+    expect(
+      img
+        .last()!
+        .ends()
+        .map((frame) => frame.borderRadius),
+    ).toEqual(["40.00px", "10.00px"]);
+    img.last()!.seek(100);
+    flight.closeTo(from, target, {});
+    expect(img.last()!.keyframes.at(-1)?.borderRadius).toBe("40.00px");
   });
 
   it("opens, reverses, falls back without source, and honors reduced motion", () => {
