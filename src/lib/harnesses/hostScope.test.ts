@@ -7,7 +7,7 @@ import type { HarnessCatalogEntry } from "./models";
 import type { DaemonConnState, RenDaemonClient } from "../daemon/daemon";
 import { must } from "../../test/assert";
 import { makeModel } from "../../test/builders";
-import { RECONNECT_NOTICE_DELAY_MS } from "../pending";
+import { PEER_RECONNECT_NOTICE_DELAY_MS, RECONNECT_NOTICE_DELAY_MS } from "../pending";
 
 const catalogs = vi.hoisted(() => ({
   pending: [] as Array<(entries: HarnessCatalogEntry[] | null, settled?: boolean) => void>,
@@ -210,6 +210,75 @@ describe("createHostScope", () => {
     dispose();
   });
 
+  it("gives each online peer a full route opening window, including on landing and reconnect", () => {
+    vi.useFakeTimers();
+    const [hostId, setHostId] = createSignal("mini");
+    const [status, setStatus] = createSignal<HostSummary["status"]>("online");
+    const [connected, setConnected] = createSignal(false);
+    const peer = fakePeer("gpu", fakeClient().client);
+    const { scope, dispose } = createRoot((dispose) => ({
+      scope: createHostScope({
+        daemon: fakeDaemon({
+          hostPool: fakeHostPool({
+            hosts: () =>
+              ["mini", "gpu"].map(
+                (serverId) =>
+                  ({
+                    serverId,
+                    status: status(),
+                    enabled: status() !== "disabled",
+                  }) as HostSummary,
+              ),
+            connectedChannels: () => (connected() ? [peer] : []),
+          }),
+        }),
+        hostId,
+        primaryCatalog: () => [],
+      }),
+      dispose,
+    }));
+    const notices = () => [
+      scope.offlineNotice(),
+      scope.offlinePlaceholder(),
+      scope.offlineConnecting(),
+      scope.offlineBusy(),
+    ];
+    const hidden = [null, null, false, false];
+    expect(notices()).toEqual(hidden);
+    vi.advanceTimersByTime(PEER_RECONNECT_NOTICE_DELAY_MS - 1);
+    expect(notices()).toEqual(hidden);
+    setHostId("gpu");
+    vi.advanceTimersByTime(PEER_RECONNECT_NOTICE_DELAY_MS - 1);
+    expect(notices()).toEqual(hidden);
+    setConnected(true);
+    vi.advanceTimersByTime(1);
+    expect(notices()).toEqual(hidden);
+    setConnected(false);
+    vi.advanceTimersByTime(PEER_RECONNECT_NOTICE_DELAY_MS - 1);
+    expect(notices()).toEqual(hidden);
+    vi.advanceTimersByTime(1);
+    expect(notices()).toEqual([
+      expect.stringContaining("gpu"),
+      expect.stringContaining("gpu"),
+      true,
+      true,
+    ]);
+    setHostId("mini");
+    expect(notices()).toEqual(hidden);
+    for (const state of ["offline", "error", "disabled"] as const) {
+      setStatus(state);
+      expect(notices()).toEqual([
+        expect.stringContaining("mini"),
+        expect.stringContaining("mini"),
+        false,
+        false,
+      ]);
+      setStatus("online");
+      expect(notices()).toEqual(hidden);
+    }
+    dispose();
+  });
+
   it("delays peer re-verification notices but shows an offline peer immediately", () => {
     vi.useFakeTimers();
     const peer = fakePeer("mini", fakeClient().client);
@@ -247,6 +316,8 @@ describe("createHostScope", () => {
       expect.stringContaining("mini"),
       true,
     ]);
+    setStatus("online");
+    expect(scope.offlineConnecting()).toBe(true);
     setOnline(true);
     setOnline(false);
     setStatus("offline");

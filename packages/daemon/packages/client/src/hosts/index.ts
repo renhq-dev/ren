@@ -202,7 +202,7 @@ export async function openRoutedHostClient(
     transportFactory: createHostChannelTransport(origin, serverId, scopeId, routeId),
     livenessHeartbeat: false,
     // Initial acquisition has a deadline; established scopes restore demand on loss.
-    reconnect: { enabled: false },
+    reconnect: { enabled: false, baseDelayMs: 400, maxDelayMs: 5000 },
   });
   const api = options.api(client, { signal: options.signal });
   let stopFollowing = () => {};

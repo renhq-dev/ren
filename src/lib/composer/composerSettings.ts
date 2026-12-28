@@ -51,7 +51,7 @@ export function createComposerSettings(input: {
   harnessPrefs: Accessor<Readonly<Partial<Record<string, HarnessDraftPref>>>>;
   client: Accessor<RenDaemonClient | null>;
   clientEpoch: Accessor<number>;
-  remote?: Accessor<boolean> | undefined;
+  hostId: Accessor<string | null>;
   connState: Accessor<DaemonConnState>;
   running: Accessor<boolean>;
   sendState: Accessor<SendState>;
@@ -109,9 +109,7 @@ export function createComposerSettings(input: {
     const current = input.client();
     void input.clientEpoch();
     const harnessId = missingHarness();
-    const catalog = input.remote?.()
-      ? current && hostHarnessCatalog(current)
-      : primaryHarnessCatalog;
+    const catalog = input.hostId() ? current && hostHarnessCatalog(current) : primaryHarnessCatalog;
     setFallbackEntry((harnessId && catalog?.getKnown(harnessId)) || null);
     if (!current || !catalog || !harnessId || input.creating()) return;
 
@@ -197,6 +195,7 @@ export function createComposerSettings(input: {
   const draftOptions = createDraftOptions({
     client: input.client,
     clientEpoch: input.clientEpoch,
+    hostId: input.hostId,
     connState: input.connState,
     target: () => {
       const draft = input.draft();

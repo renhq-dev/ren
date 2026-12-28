@@ -706,79 +706,106 @@ it("skips top-level ping probes on ensureConnected({ verify: true }) when livene
   }
 });
 
+type Attempt = ReturnType<typeof createAttempt>;
+
+const routeRequests = (attempt: Attempt) =>
+  attempt.sent.filter((msg) => msg.type === "hosts.route.open.request");
+
+async function acceptRoute(attempt: Attempt, routeId: string) {
+  const request = routeRequests(attempt).at(-1)!;
+  attempt.triggerMessage({
+    type: "hosts.route.open.response",
+    payload: { requestId: request.requestId, routeId, error: null },
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(attempt.sent).toContainEqual(
+    expect.objectContaining({ type: "hosts.route.frame.request", routeId }),
+  );
+  attempt.triggerMessage({
+    type: "hosts.route.frame",
+    payload: {
+      subscriptionId: routeId,
+      data: JSON.stringify({
+        type: "session",
+        message: {
+          type: "status",
+          payload: {
+            status: "server_info",
+            serverId: "srv_peer",
+            hostname: null,
+            version: null,
+            features: { ownedSubscriptions: true },
+          },
+        },
+      }),
+      binary: false,
+    },
+  });
+  await vi.advanceTimersByTimeAsync(0);
+}
+
+async function openPeer() {
+  const { client: origin, attempts } = createHeartbeatHarness({
+    livenessHeartbeat: false,
+    reconnect: { enabled: true, baseDelayMs: 50, maxDelayMs: 100 },
+  });
+  const connecting = origin.connect();
+  attempts[0].triggerOpen();
+  await connecting;
+  const routed = openRoutedHostClient(origin, "srv_peer", {
+    signal: new AbortController().signal,
+    api: createRenApi,
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  await acceptRoute(attempts[0], "route-1");
+  return { origin, attempts, routed: await routed };
+}
+
+it("reopens a closed peer route promptly while the origin stays online", async () => {
+  vi.useFakeTimers();
+  try {
+    const { attempts, routed } = await openPeer();
+    const [origin] = attempts;
+    origin.triggerMessage({
+      type: "hosts.route.closed",
+      payload: { subscriptionId: "route-1", code: "host_offline", message: "route lost" },
+    });
+    await vi.advanceTimersByTimeAsync(399);
+    expect(routeRequests(origin)).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(routeRequests(origin)).toHaveLength(2);
+    await acceptRoute(origin, "route-2");
+    expect(routed.daemon.isConnected).toBe(true);
+    await routed.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("reopens once without backoff when origin recovers before the peer close microtask", async () => {
+  vi.useFakeTimers();
+  try {
+    const { origin, attempts, routed } = await openPeer();
+    attempts[0].triggerClose();
+    origin.ensureConnected();
+    attempts[1].triggerOpen();
+    expect(origin.isConnected).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(routeRequests(attempts[1])).toHaveLength(1);
+    await acceptRoute(attempts[1], "route-2");
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(routed.daemon.isConnected).toBe(true);
+    expect(routeRequests(attempts[1])).toHaveLength(1);
+    await routed.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("disables liveness heartbeat pings on openRoutedHostClient peer channels", async () => {
   vi.useFakeTimers();
   try {
-    const { client: origin, attempts } = createHeartbeatHarness({
-      livenessHeartbeat: false,
-      reconnect: { enabled: true, baseDelayMs: 50, maxDelayMs: 100 },
-    });
-    const connecting = origin.connect();
-    attempts[0].triggerOpen({ ownedSubscriptions: true, connectedHosts: true });
-    await connecting;
-
-    const controller = new AbortController();
-    const routedPromise = openRoutedHostClient(origin, "srv_peer", {
-      signal: controller.signal,
-      api: createRenApi,
-    });
-
-    await vi.waitFor(() =>
-      expect(
-        attempts[0].frames.some(
-          (frame) =>
-            frame.type === "session" &&
-            (frame.message as { type?: string }).type === "hosts.route.open.request",
-        ),
-      ).toBe(true),
-    );
-    const openReq = attempts[0].frames.find(
-      (frame) =>
-        frame.type === "session" &&
-        (frame.message as { type?: string }).type === "hosts.route.open.request",
-    )!.message as { requestId: string };
-    attempts[0].triggerRaw({
-      type: "session",
-      message: {
-        type: "hosts.route.open.response",
-        payload: { requestId: openReq.requestId, routeId: "route-1", error: null },
-      },
-    });
-
-    await vi.waitFor(() =>
-      expect(
-        attempts[0].frames.some(
-          (frame) =>
-            frame.type === "session" &&
-            (frame.message as { type?: string }).type === "hosts.route.frame.request",
-        ),
-      ).toBe(true),
-    );
-    attempts[0].triggerRaw({
-      type: "session",
-      message: {
-        type: "hosts.route.frame",
-        payload: {
-          subscriptionId: "route-1",
-          data: JSON.stringify({
-            type: "session",
-            message: {
-              type: "status",
-              payload: {
-                status: "server_info",
-                serverId: "srv_peer",
-                hostname: null,
-                version: null,
-                features: { ownedSubscriptions: true },
-              },
-            },
-          }),
-          binary: false,
-        },
-      },
-    });
-
-    const routed = await routedPromise;
+    const { attempts, routed } = await openPeer();
     await vi.advanceTimersByTimeAsync(60_000);
     routed.daemon.ensureConnected({ verify: true });
     await vi.advanceTimersByTimeAsync(10_000);

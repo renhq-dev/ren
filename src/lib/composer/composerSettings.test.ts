@@ -101,7 +101,7 @@ function setup(
       harnessPrefs: () => ({}),
       client: () => client as never,
       clientEpoch: () => 1,
-      remote: opts.remote ? () => true : undefined,
+      hostId: () => (opts.remote ? "srv_gpu" : null),
       connState: () => "connected",
       running,
       sendState,

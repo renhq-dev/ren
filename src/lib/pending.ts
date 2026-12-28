@@ -15,6 +15,7 @@ export const PANE_LOADING_DELAY_MS = 550;
 export const AMBIENT_LOADING_DELAY_MS = 750;
 export const SLOW_LOADING_DELAY_MS = 2500;
 export const RECONNECT_NOTICE_DELAY_MS = 650;
+export const PEER_RECONNECT_NOTICE_DELAY_MS = 2_000;
 
 export interface DelayedPendingOptions {
   minVisibleMs?: number;

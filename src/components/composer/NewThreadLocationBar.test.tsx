@@ -662,6 +662,7 @@ describe("NewThreadLocationBar", () => {
       createRoot((cleanup) => {
         onTestFinished(cleanup);
         createDraftOptions({
+          hostId: () => locationHostId(loc()),
           client: () => (remoteDraft() ? peerClient : localClient),
           clientEpoch: () => 1,
           connState: () => "connected",

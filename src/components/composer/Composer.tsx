@@ -234,7 +234,7 @@ export function Composer(props: ComposerProps) {
     harnessPrefs: () => props.harnessPrefs,
     client,
     clientEpoch: () => props.clientEpoch,
-    remote: () => Boolean(props.hostId),
+    hostId: () => props.hostId ?? null,
     connState: () => props.connState,
     running: isRunning,
     sendState,

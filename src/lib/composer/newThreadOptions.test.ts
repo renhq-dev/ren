@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from "solid-js";
+import { batch, createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import { resolveOptionValue, verifiedOptions } from "../harnesses/options";
 import { createDraftOptions, type DraftOptionsTarget } from "./newThreadOptions";
@@ -44,10 +44,12 @@ function setup(initial: DraftOptionsTarget | null = claude, fallbackHasOptions?:
     dispose = disposeRoot;
     const [target, setTarget] = createSignal(initial);
     const [connState, setConnState] = createSignal<DaemonConnState>("connected");
+    const [hostId, setHostId] = createSignal<string | null>("gpu");
     const [epoch, setEpoch] = createSignal(1);
     const draft = createDraftOptions({
       client: client as never,
       clientEpoch: epoch,
+      hostId,
       connState,
       target,
       fallbackHasOptions,
@@ -61,6 +63,7 @@ function setup(initial: DraftOptionsTarget | null = claude, fallbackHasOptions?:
       setTarget,
       setConnState,
       setEpoch,
+      setHostId,
       switchClient: (available: boolean) => setClient(available ? makeClient() : null),
       patch: (p: Partial<DraftOptionsTarget>) => setTarget((prev) => prev && { ...prev, ...p }),
       pickModel: (modelId: string) =>
@@ -124,7 +127,7 @@ describe("createDraftOptions", () => {
     expect([draft.ready(), verifiedOptions(target()!)]).toEqual([true, { tier: "flex" }]);
 
     setEpoch(2);
-    expect([draft.ready(), keys(), requests.length]).toEqual([false, [], 5]);
+    expect([draft.ready(), keys(), requests.length]).toEqual([false, ["tier"], 5]);
     await must(requests[4]).settle({ controls: [toggle("fresh")] });
     expect([draft.ready(), keys()]).toEqual([true, ["fresh"]]);
   });
@@ -164,6 +167,29 @@ describe("createDraftOptions", () => {
     expect(withLive.draft.reserving()).toBe(true);
   });
 
+  it("keeps same-peer controls read-only across a lost client and discards stale replies", async () => {
+    const { draft, requests, setEpoch, switchClient, keys, options } = setup();
+    const defaults = { fast: true };
+    await must(requests[0]).settle({ controls: [toggle("fast")], defaults });
+    setEpoch(2);
+    switchClient(false);
+    setEpoch(3);
+    expect([keys(), draft.defaults(), draft.ready()]).toEqual([["fast"], defaults, false]);
+    switchClient(true);
+    expect([keys(), draft.defaults(), draft.ready(), draft.reserving()]).toEqual([
+      ["fast"],
+      defaults,
+      false,
+      false,
+    ]);
+    draft.edit({ fast: false });
+    expect(options()).toBeNull();
+    await must(requests[1]).settle({ controls: [toggle("stale")] });
+    expect(keys()).toEqual(["fast"]);
+    await must(requests[2]).settle({ controls: [toggle("fresh")] });
+    expect([keys(), draft.ready()]).toEqual([["fresh"], true]);
+  });
+
   it("refetches when switching host clients on identical model/cwd and preserves host defaults on profile override", async () => {
     const gpu = setup();
     await must(gpu.requests[0]).settle({
@@ -171,7 +197,10 @@ describe("createDraftOptions", () => {
       defaults: { gpu_mode: true },
     });
     expect(gpu.draft.defaults()).toEqual({ gpu_mode: true });
-    gpu.switchClient(true);
+    batch(() => {
+      gpu.setHostId("lab");
+      gpu.switchClient(true);
+    });
     expect(gpu.requests).toHaveLength(2);
     expect([gpu.draft.ready(), gpu.keys(), gpu.draft.defaults()]).toEqual([false, [], null]);
     await must(gpu.requests[1]).settle({
@@ -180,6 +209,7 @@ describe("createDraftOptions", () => {
     });
     expect([gpu.keys(), gpu.draft.defaults()]).toEqual([["lab_mode"], { lab_mode: true }]);
     gpu.switchClient(false);
+    gpu.setHostId(null);
     expect([gpu.draft.ready(), gpu.keys(), gpu.draft.defaults()]).toEqual([false, [], null]);
     dispose();
 

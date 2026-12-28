@@ -5,7 +5,11 @@ import type { AlternateAccount } from "../daemon/hostRouting";
 import { formatOfflineHostNotice, retryDeadline } from "../daemon/hostsAdmin";
 import type { HarnessCatalogEntry } from "./models";
 import { createInterval } from "../platform/clock";
-import { createDelayedPending, RECONNECT_NOTICE_DELAY_MS } from "../pending";
+import {
+  createDelayedPending,
+  PEER_RECONNECT_NOTICE_DELAY_MS,
+  RECONNECT_NOTICE_DELAY_MS,
+} from "../pending";
 import type { DaemonStore, HostSettingsContext, RenDaemonClient } from "../daemon/daemon";
 import type { Profile } from "../daemon/profileRecords";
 
@@ -177,9 +181,19 @@ export function createHostScope(options: HostScopeOptions): HostScope {
     if (connected() || daemon.connState() === "reconnecting") return id;
     return id === prev && presentation()?.connecting ? id : null;
   }, null);
-  const verifying = () => Boolean(reconnectHost() && presentation()?.connecting);
-  const showConnecting = createDelayedPending(verifying, RECONNECT_NOTICE_DELAY_MS);
-  const offline = createMemo(() => (verifying() && !showConnecting() ? null : presentation()));
+  const connectingHost = createMemo(() => (presentation()?.connecting ? offlineHostId() : null));
+  const showConnecting = createMemo(() => {
+    const id = connectingHost();
+    if (!id) return null;
+    const routing = createMemo(() => offlinePeer()?.status === "online");
+    const showRoute = createDelayedPending(routing, PEER_RECONNECT_NOTICE_DELAY_MS);
+    const showLink = createDelayedPending(() => !routing(), RECONNECT_NOTICE_DELAY_MS);
+    return createMemo(
+      (shown: boolean) => shown || (routing() ? showRoute() : reconnectHost() !== id || showLink()),
+      false,
+    );
+  });
+  const offline = createMemo(() => (showConnecting()?.() === false ? null : presentation()));
   const offlineNotice = createMemo(() => offline()?.message ?? null);
   const offlinePlaceholder = createMemo(() =>
     offline() ? (describeOffline(false)?.message ?? null) : null,

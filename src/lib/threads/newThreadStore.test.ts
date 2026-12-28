@@ -401,6 +401,7 @@ describe("newThreadStore", () => {
       disposeControls = dispose;
       let res!: (v: unknown) => void;
       createDraftOptions({
+        hostId: ctx.store.newThreadHostId,
         client: () =>
           ({ providers: { listControls: () => new Promise((r) => (res = r)) } }) as never,
         clientEpoch: () => 1,

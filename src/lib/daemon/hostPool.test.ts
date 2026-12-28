@@ -187,6 +187,7 @@ describe("createHostPool", () => {
     };
     const { origin, hostsSub } = makeFakeOrigin();
     const openHostRoute = vi.fn(async () => `route_${++routes}`);
+    Object.defineProperty(origin.daemon, "isConnected", { get: () => status === "connected" });
     Object.assign(origin.daemon, {
       openHostRoute,
       cancelHostRoute: () => {},

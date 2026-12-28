@@ -30,6 +30,7 @@ interface Lookup {
 export function createDraftOptions(input: {
   client: () => { providers: Pick<RenDaemonClient["providers"], "listControls"> } | null;
   clientEpoch: () => number;
+  hostId: () => string | null;
   connState: () => DaemonConnState;
   target: () => DraftOptionsTarget | null;
   fallbackHasOptions?: (() => boolean) | undefined;
@@ -41,9 +42,6 @@ export function createDraftOptions(input: {
   const lastByHarness = new Map<string, Lookup>();
   let cacheGeneration = 0;
   let lastToken = 0;
-  let lastEpoch: number | null = null;
-  let lastClient: unknown = null;
-  let wasConnected = false;
 
   const scope = createMemo<Scope | null>(
     () => {
@@ -69,20 +67,15 @@ export function createDraftOptions(input: {
   });
   const connected = createMemo(() => input.connState() === "connected");
   const generation = createMemo(
-    (prev: { first: number; latest: number }) => {
-      const epoch = input.clientEpoch();
-      const client = input.client();
-      const isConnected = connected();
-      const replaced = epoch !== lastEpoch || client !== lastClient;
-      const reconnected = isConnected && !wasConnected;
-      lastEpoch = epoch;
-      lastClient = client;
-      wasConnected = isConnected;
-      if (!replaced && !reconnected) return prev;
+    (prev: { hostId: string | null; first: number; latest: number }) => {
+      const hostId = input.hostId();
+      void input.clientEpoch();
+      void input.client();
+      void connected();
       const latest = prev.latest + 1;
-      return { first: replaced ? latest : prev.first, latest };
+      return { hostId, first: hostId === prev.hostId ? prev.first : latest, latest };
     },
-    { first: 0, latest: 0 },
+    { hostId: null, first: 0, latest: 0 },
   );
   const lookup = createMemo(() => {
     const last = lastLookup();
