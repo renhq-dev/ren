@@ -88,6 +88,51 @@ it("recovers a bounded peer queue across restart and keeps replay ahead of new c
   expect(JSON.parse(await readFile(file, "utf8")).entries).toEqual([]);
 });
 
+it("queues only resolved offline targets and preserves create, pin and Inbox inputs", async () => {
+  const file = join(dir, "sidebar-outbox.json");
+  const peer = createSidebarDelegation(createSidebarStore(join(dir, "peer.json")), file);
+  const linkId = randomUUID();
+  const release = await peer.attach("primary", {
+    linkId,
+    signal: new AbortController().signal,
+    push: async () => undefined,
+  });
+  const folders = [
+    { id: "one", name: "Work" },
+    { id: "two", name: "work" },
+    { id: "three", name: "Later" },
+  ];
+  await peer.folders({ linkId, rev: 1, folders });
+  release?.();
+  const move = { kind: "organize", threadId: "t" } as const;
+  const rename = { kind: "folder", action: "rename", name: "Next" } as const;
+  const remove = { kind: "folder", action: "delete" } as const;
+  for (const operation of [move, rename, remove]) {
+    expect(await peer.run({ ...operation, folder: "Work" })).toMatchObject({
+      error: expect.stringContaining("ambiguous"),
+    });
+  }
+  const create = { kind: "folder", action: "create", name: "New", folder: "ignored" } as const;
+  const operations = [
+    { ...move, folder: "Later", pinned: true },
+    { ...move, pinned: false },
+    { ...move, folder: null, pinned: true },
+    { ...rename, folder: "Later" },
+    { ...remove, folder: "Next" },
+    create,
+  ];
+  for (const operation of operations) await peer.run(operation);
+  const box = JSON.parse(await readFile(file, "utf8"));
+  expect(box.entries.map(({ operation }: { operation: unknown }) => operation)).toEqual([
+    { ...move, folder: "three", pinned: true },
+    { ...move, pinned: false },
+    { ...move, folder: null, pinned: true },
+    { ...rename, folder: "three" },
+    { ...remove, folder: "three" },
+    create,
+  ]);
+});
+
 it("keeps the create ID after a lost reply and honors an empty primary folder list", async () => {
   const store = createSidebarStore(join(dir, "peer.json"));
   const peer = createSidebarDelegation(store, join(dir, "sidebar-outbox.json"));

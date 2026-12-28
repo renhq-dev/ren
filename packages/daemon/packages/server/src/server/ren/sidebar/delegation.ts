@@ -171,7 +171,9 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
         const target =
           "deleted" in result ? result.deleted : "folder" in result ? result.folder : null;
         const queued =
-          operation.folder?.trim() && target ? { ...operation, folder: target.id } : operation;
+          !createdId && operation.folder?.trim() && target
+            ? { ...operation, folder: target.id }
+            : operation;
         const entries = [...box.entries, { seq, operation: queued, createdId }].slice(-256);
         await save({ ...box, seq, entries, folders: nextFolders });
       }

@@ -88,6 +88,7 @@ export function createSidebarTools(options: SidebarToolOptions): RenTool[] {
           if (folder?.trim()) {
             const resolved = resolveFolder(current.folders, folder);
             if (!resolved.ok) return { isError: true, text: resolved.error };
+            operation.folder = resolved.folder.id;
           }
           await options.detachThread(targetId);
           detached = true;

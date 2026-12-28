@@ -350,6 +350,19 @@ describe("ren-sidebar tools", () => {
     });
   });
 
+  it("keeps the folder selected before detach when its name becomes ambiguous", async () => {
+    const { organizeThread, context, detach, store } = await setup({
+      folders: [{ id: "original", name: "Work" }],
+    });
+    detach.mockImplementationOnce(async () => {
+      const state = await store.read();
+      state.folders.push({ id: "other", name: "Work" });
+      await store.save(state);
+    });
+    const result = await organizeThread.execute({ detach: true, folder: "Work" }, context);
+    expect(result.structuredContent).toMatchObject({ detached: true, folder: { id: "original" } });
+  });
+
   it("detach validates malformed sidebar.json before daemon calls, leaves sidebar.json alone on detach error, and reports partial success on persist failure", async () => {
     const { file, organizeThread, context, detach, store } = await setup({
       version: 1,
