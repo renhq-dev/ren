@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as tabs from "../../lib/interaction/tabs";
 import { must } from "../../test/assert";
 import { Tabs } from "./Tabs";
 
@@ -13,6 +14,8 @@ let dispose: (() => void) | null = null;
 afterEach(() => {
   dispose?.();
   dispose = null;
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   document.body.replaceChildren();
 });
 
@@ -51,6 +54,65 @@ describe("Tabs control grammar", () => {
     const radios = [...group.querySelectorAll("button")];
     expect(radios.map((radio) => radio.getAttribute("role"))).toEqual(["radio", "radio"]);
     expect(radios.map((radio) => radio.getAttribute("aria-checked"))).toEqual(["false", "true"]);
+  });
+
+  it("places the rail on its first resize with all tab reads ahead of the ink writes", () => {
+    let resize!: () => void;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class extends ResizeObserver {
+        constructor(callback: ResizeObserverCallback) {
+          super(callback);
+          resize = () => callback([], this);
+        }
+      },
+    );
+    const measure = vi.spyOn(tabs, "measureIndicator");
+    const host = mount(() => <Tabs variant="rail" items={ITEMS} value="a" onChange={() => {}} />);
+    expect(measure).not.toHaveBeenCalled();
+    const rail = host.querySelector<HTMLElement>('[role="radiogroup"]')!;
+    const [first, second] = rail.querySelectorAll("button");
+    first!.style.width = "40px";
+    second!.style.width = "60px";
+    rail.style.width = "110px";
+    rail.style.paddingTop = "2px";
+    measure.mockImplementation(({ layoutWidth }) => ({
+      x: layoutWidth === 40 ? 3 : 47,
+      width: layoutWidth,
+    }));
+    const writes = new MutationObserver(() => {});
+    writes.observe(rail, { attributes: true, attributeFilter: ["style"], subtree: true });
+    const readStyle = window.getComputedStyle;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el) => {
+      expect(writes.takeRecords()).toHaveLength(0);
+      return readStyle(el);
+    });
+    const readRect = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      expect(writes.takeRecords()).toHaveLength(0);
+      return readRect.call(this);
+    });
+    resize();
+    writes.disconnect();
+    expect(measure).toHaveBeenCalledTimes(2);
+    expect(rail.hasAttribute("data-ready")).toBe(true);
+    const indicator = rail.querySelector<HTMLElement>("[data-ready]")!;
+    expect(indicator.style.width).toBe("40px");
+    expect(indicator.style.transform).toContain("translate3d(3px,");
+    const ink = rail.querySelector<HTMLElement>('div[aria-hidden="true"]')!;
+    expect(ink.style.width).toBe("110px");
+    expect(ink.style.clipPath).toContain("67px 2px 3px");
+    expect(
+      [...ink.children].map((el) => [
+        (el as HTMLElement).style.left,
+        (el as HTMLElement).style.width,
+      ]),
+    ).toEqual([
+      ["3px", "40px"],
+      ["47px", "60px"],
+    ]);
   });
 
   it("lets arrows reach a disabled tab that explains itself without picking it", () => {

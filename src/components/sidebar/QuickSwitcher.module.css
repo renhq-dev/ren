@@ -61,6 +61,7 @@
 }
 
 .row {
+  contain: layout style;
   position: relative;
   isolation: isolate;
   width: 100%;

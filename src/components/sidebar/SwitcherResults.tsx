@@ -23,6 +23,8 @@ import Settings from "lucide-solid/icons/settings";
 import SquarePen from "lucide-solid/icons/square-pen";
 import Terminal from "lucide-solid/icons/terminal";
 import { i18n, t } from "../../lib/i18n/runtime";
+import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
+import { createAnimationFrames } from "../../lib/platform/clock";
 import { createOpenSnapshot } from "../../lib/interaction/stableOrder";
 import { Keyed } from "../../lib/keyed";
 import { messageSearchHint } from "../../lib/interaction/keyboardShortcuts";
@@ -65,6 +67,8 @@ const ACTION_ICONS: Record<QuickSwitcherAction, typeof Search> = {
   checkForUpdates: RefreshCw,
   openSettings: Settings,
 };
+
+const ROWS_PER_FRAME = 16;
 
 const itemKey = (item: QuickSwitcherItem) => item.key;
 
@@ -145,6 +149,49 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
   const results = createMemo(() =>
     groups().flatMap((group) => group.items.filter((item) => liveItemsByKey().has(item.key))),
   );
+  const pinnedRows = createMemo(() => pinnedGroups().flatMap((group) => group.items));
+  const [limit, setLimit] = createKeyedSignal(pinnedRows, () => ROWS_PER_FRAME);
+  bindObserver(
+    () => props.open && !props.pending && props.tab === "active" && pinnedRows(),
+    (rows) => {
+      if (rows.length <= ROWS_PER_FRAME) return;
+      const frames = createAnimationFrames();
+      const append = () => {
+        if (limit() >= rows.length) return;
+        const next = limit() + ROWS_PER_FRAME;
+        setLimit(next);
+        if (next < rows.length) frames.schedule(append);
+      };
+      frames.schedule(() => frames.schedule(append));
+    },
+  );
+  bindObserver(
+    () => {
+      const rows = pinnedRows();
+      if (limit() >= rows.length) return null;
+      const key = props.activeKey;
+      const required = rows.findIndex((row) => row.key === key) + 1;
+      return required > limit() ? required : null;
+    },
+    (required) => {
+      setLimit(required);
+    },
+  );
+  const visibleGroups = createMemo(() => {
+    let remaining = limit();
+    if (remaining >= pinnedRows().length) return groups();
+    const visible: QuickSwitcherGroup[] = [];
+    for (const group of groups()) {
+      if (remaining <= 0) break;
+      visible.push(
+        group.items.length <= remaining
+          ? group
+          : { ...group, items: group.items.slice(0, remaining) },
+      );
+      remaining -= group.items.length;
+    }
+    return visible;
+  });
   const isActive = createSelector<string | undefined, string>(() => props.activeKey);
   untrack(() => props.register(results));
   onCleanup(() => props.register(null));
@@ -294,7 +341,7 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
       }
     >
       <div id={props.listId} role="listbox" aria-label={t("switcher.results.ariaLabel")}>
-        <Keyed each={groups()} by={(group) => group.id}>
+        <Keyed each={visibleGroups()} by={(group) => group.id}>
           {(group) => (
             <div role="group" aria-label={group().label} class={styles.group}>
               <Show when={!query().trim()}>

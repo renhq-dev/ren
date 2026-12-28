@@ -10,7 +10,7 @@ import { buildNewThreadCatalog } from "../../lib/locations/locationCatalog";
 import { buildQuickSwitcherItems, type QuickSwitcherItem } from "../../lib/shell/quickSwitcher";
 import { buildSidebarSections } from "../../lib/sidebar/sidebar";
 import { QuickSwitcher } from "./QuickSwitcher";
-import { stubMatchMedia } from "../../test/domStubs";
+import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 
 let dispose: (() => void) | null = null;
 
@@ -93,6 +93,84 @@ async function mountSwitcher(
   };
   return { input, type };
 }
+
+describe("QuickSwitcher progressive results", () => {
+  const items = [
+    thread("root", null, null, "Root"),
+    ...Array.from({ length: 65 }, (_, index) => ({
+      ...thread(String(index), null, null, `Child ${String(index).padStart(2, "0")}`),
+      rootThreadId: "root",
+      parentTitle: "Root",
+    })),
+    thread("other", null, null, "Other"),
+  ];
+  const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+
+  it("fills the viewport before paint, then appends the remaining groups over frames", async () => {
+    const frames = stubFrames();
+    await mountSwitcher({ items, currentThreadId: "root" });
+    const initial = options();
+    expect(initial.length).toBeGreaterThanOrEqual(15);
+    expect(initial.length).toBeLessThan(65);
+    frames.flush();
+    expect(options()).toEqual(initial);
+    frames.flush();
+    expect(options().length).toBeGreaterThan(initial.length);
+    expect(options().length).toBeLessThan(66);
+    for (let i = 0; i < 6; i++) frames.flush();
+    expect(options()).toHaveLength(66);
+    expect(options()[0]).toBe(initial[0]);
+    expect(options().at(-1)?.id).toMatch(/thread:other$/);
+  });
+
+  it("wraps across unmounted groups and reveals the selected option synchronously", async () => {
+    stubFrames();
+    const { input } = await mountSwitcher({ items, currentThreadId: "root" });
+    expect(options().at(-1)?.id).not.toMatch(/thread:other$/);
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    const active = document.getElementById(input.getAttribute("aria-activedescendant")!);
+    expect(active?.id).toMatch(/thread:other$/);
+    expect(active?.getAttribute("aria-selected")).toBe("true");
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(active);
+  });
+
+  it("cancels in-flight chunks on query replacement, history navigation and reopening", async () => {
+    const frames = stubFrames();
+    const [open, setOpen] = createSignal(true);
+    const { type } = await mountSwitcher({
+      items,
+      currentThreadId: "root",
+      get open() {
+        return open();
+      },
+    });
+    const initial = options().length;
+    frames.flush();
+    type("Child");
+    frames.flush();
+    expect(options()).toHaveLength(initial);
+    type("Child 42");
+    frames.flush();
+    expect(options()).toHaveLength(1);
+    expect(options()[0]?.id).toMatch(/thread:42$/);
+    type("");
+    frames.flush();
+    const [active, archived] = document.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    archived!.click();
+    frames.flush();
+    frames.flush();
+    expect(options()).toHaveLength(initial);
+    active!.click();
+    frames.flush();
+    setOpen(false);
+    expect(options()).toHaveLength(0);
+    setOpen(true);
+    frames.flush();
+    expect(options()).toHaveLength(initial);
+    frames.flush();
+    expect(options().length).toBeGreaterThan(initial);
+  });
+});
 
 describe("QuickSwitcher keys", () => {
   it("keeps the search field usable on cold open and restores focus after Escape and a warm selection", async () => {

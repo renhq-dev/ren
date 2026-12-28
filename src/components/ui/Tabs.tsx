@@ -95,10 +95,9 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
     },
   });
 
-  const measure = () => {
+  const measure = (show: boolean) => {
     const el = buttons.get(props.value);
     if (!el || !list) return null;
-    const tab = el.getBoundingClientRect();
     const box = list.getBoundingClientRect();
     const listStyle = getComputedStyle(list);
     const listBox = {
@@ -108,51 +107,49 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
       borderLeft: list.clientLeft,
       scrollLeft: list.scrollLeft,
     };
-    const measured = measureIndicator(
-      { left: tab.left, width: tab.width, layoutWidth: parseFloat(getComputedStyle(el).width) },
-      listBox,
-    );
+    const readTab = (button: HTMLButtonElement) => {
+      const { left, width } = button.getBoundingClientRect();
+      const rawWidth = getComputedStyle(button).width;
+      const layoutWidth = parseFloat(rawWidth);
+      const rect = measureIndicator({ left, width, layoutWidth }, listBox);
+      return { rect, rawWidth, layoutWidth };
+    };
+    const active = readTab(el);
+    const measured = active.rect;
     if (!measured) return null;
-    if (props.variant !== "rail") return measured;
+    const scrollLeft =
+      show && props.scrollable
+        ? revealScrollLeft(list, measured, SCROLL_FADE_SM)
+        : listBox.scrollLeft;
+    if (props.variant !== "rail") {
+      if (scrollLeft !== listBox.scrollLeft) list.scrollLeft = scrollLeft;
+      return measured;
+    }
     const borderRight = parseFloat(listStyle.borderRightWidth) || 0;
     const paddingRight = parseFloat(listStyle.paddingRight) || 0;
     const innerWidth = Math.max(0, listBox.layoutWidth - listBox.borderLeft - borderRight);
+    const insetY = parseFloat(listStyle.paddingTop);
+    const radius = indicator
+      ? parseFloat(getComputedStyle(indicator).borderTopLeftRadius)
+      : Number.NaN;
+    const mirrors: { mirror: HTMLSpanElement; left: string; width: string }[] = [];
     let maxRight = measured.x + measured.width;
     for (const item of props.items) {
       const btn = buttons.get(item.id);
       const mirror = inkTabs.get(item.id);
       if (!btn || !mirror) continue;
-      const rawWidth = getComputedStyle(btn).width;
-      const layoutWidth = parseFloat(rawWidth);
-      const rect =
-        item.id === props.value
-          ? measured
-          : (() => {
-              const btnBox = btn.getBoundingClientRect();
-              return measureIndicator(
-                {
-                  left: btnBox.left,
-                  width: btnBox.width,
-                  layoutWidth,
-                },
-                listBox,
-              );
-            })();
+      const { rect, rawWidth, layoutWidth } = btn === el ? active : readTab(btn);
       if (!rect) continue;
-      const leftPx = `${rect.x}px`;
-      if (mirror.style.left !== leftPx) mirror.style.left = leftPx;
-      if (mirror.style.width !== rawWidth) mirror.style.width = rawWidth;
+      mirrors.push({ mirror, left: `${rect.x}px`, width: rawWidth });
       maxRight = Math.max(maxRight, rect.x + layoutWidth);
     }
     const containerWidth = Math.max(innerWidth, maxRight + paddingRight);
-    if (inkLayer) {
-      const layerWidthPx = `${containerWidth}px`;
-      if (inkLayer.style.width !== layerWidthPx) inkLayer.style.width = layerWidthPx;
+    for (const { mirror, left, width } of mirrors) {
+      mirror.style.left = left;
+      mirror.style.width = width;
     }
-    const insetY = parseFloat(listStyle.paddingTop);
-    const radius = indicator
-      ? parseFloat(getComputedStyle(indicator).borderTopLeftRadius)
-      : Number.NaN;
+    if (inkLayer) inkLayer.style.width = `${containerWidth}px`;
+    if (scrollLeft !== listBox.scrollLeft) list.scrollLeft = scrollLeft;
     return {
       ...measured,
       clip: {
@@ -163,19 +160,13 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
     };
   };
 
-  const reveal = (tab: { x: number; width: number }) => {
-    if (!list) return;
-    const left = revealScrollLeft(list, tab, SCROLL_FADE_SM);
-    if (left !== list.scrollLeft) list.scrollLeft = left;
-  };
-
   const place = (animate: boolean, show = false) => {
-    const next = measure();
-    if (next && show && props.scrollable) reveal(next);
-    controller.place(next, animate);
+    controller.place(measure(show), animate);
   };
 
-  const observer = new ResizeObserver(() => controller.resize(measure()));
+  const observer = new ResizeObserver(() => {
+    controller.resize(measure(!list?.hasAttribute("data-ready")));
+  });
   onCleanup(() => {
     observer.disconnect();
     controller.stop();
@@ -186,7 +177,6 @@ export function Tabs<T extends string>(props: TabsProps<T>) {
       observer.observe(list);
       if (props.scrollable) attachScrollFade(list, { axis: "x", size: SCROLL_FADE_SM });
     }
-    place(false, true);
   });
 
   createEffect(
