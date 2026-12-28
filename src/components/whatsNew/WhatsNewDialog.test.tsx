@@ -243,7 +243,7 @@ describe("WhatsNewDialog", () => {
   });
 
   it("delays marking seen during mobile sheet swipe dismissal until caught back open, and never marks seen if dismissal completes", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     const anims = new FakeAnimatable();
     const origAnimate = Element.prototype.animate;
     Element.prototype.animate = function (
@@ -255,6 +255,7 @@ describe("WhatsNewDialog", () => {
     };
 
     const pointer = (target: EventTarget, type: string, x: number, y: number, id: number) => {
+      vi.advanceTimersByTime(16);
       const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
       Object.defineProperty(e, "pointerId", { value: id });
       Object.defineProperty(e, "isPrimary", { value: true });

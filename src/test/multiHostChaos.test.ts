@@ -25,6 +25,8 @@ const fixtures = import.meta.glob<{ start(): Promise<MultiHostFixture> }>(
 
 const startMultiHostFixture = Object.values(fixtures)[0]!.start;
 
+const peerWait = { timeout: 5000 };
+
 async function draftFixture() {
   const { primary, peer, wire } = await startMultiHostFixture();
   const { app, draft, sidebar, build } = createRoot((dispose) => {
@@ -54,14 +56,14 @@ async function draftFixture() {
   const { registrationId } = await pool.addHost({ connection: wire.address });
   onTestFinished(() => pool.removeHost(registrationId));
   const channel = () => pool.getChannel(peer.id);
-  await expect.poll(() => channel()?.catalogLoaded(), { timeout: 5000 }).toBe(true);
+  await expect.poll(() => channel()?.catalogLoaded(), peerWait).toBe(true);
   const location = await channel()!.client.projects.addProject(peer.cwd);
   const project = toHostKey(peer.id, location.projectId!);
   sidebar.setDefaultProject(project);
   const reconnect = async () => {
     wire.restore(peer.port);
     await pool.updateHost(registrationId, { connection: wire.address });
-    await expect.poll(() => channel()?.catalogLoaded(), { timeout: 5000 }).toBe(true);
+    await expect.poll(() => channel()?.catalogLoaded(), peerWait).toBe(true);
   };
   return { app, draft, sidebar, project, origin, peer, channel, wire, reconnect, build };
 }
@@ -71,10 +73,10 @@ it("keeps a pinned peer draft off the primary during an outage and sends it once
     await draftFixture();
   const compose = async (text: string) => {
     draft.openDraft();
-    await expect.poll(draft.newThreadHostId).toBe(peer.id);
+    await expect.poll(draft.newThreadHostId, peerWait).toBe(peer.id);
     expect(draft.location()?.projectId).toBe(rawIdFromKey(project));
     draft.composerDraft()!.onTextChange(text);
-    await expect.poll(() => draft.composerDraft()?.canSubmit, { timeout: 5000 }).toBe(true);
+    await expect.poll(() => draft.composerDraft()?.canSubmit, peerWait).toBe(true);
     expect(draft.catalog().hostId).toBe(peer.id);
     expect(draft.composerDraft()!.cwd).toBe(peer.cwd);
   };
@@ -92,7 +94,7 @@ it("keeps a pinned peer draft off the primary during an outage and sends it once
   const first = await send("First launch");
   await compose("Keep this draft");
   wire.drop();
-  await expect.poll(draft.draftHostOnline).toBe(false);
+  await expect.poll(draft.draftHostOnline, peerWait).toBe(false);
   expect(draft.composerDraft()!.canSubmit).toBe(false);
   await draft.composerDraft()!.onSubmit();
   expect(sidebar.state().defaultProjectId).toBe(project);
@@ -101,7 +103,7 @@ it("keeps a pinned peer draft off the primary during an outage and sends it once
   expect((await origin.daemon.fetchAgents()).entries).toEqual([]);
 
   await reconnect();
-  await expect.poll(() => draft.composerDraft()?.canSubmit, { timeout: 5000 }).toBe(true);
+  await expect.poll(() => draft.composerDraft()?.canSubmit, peerWait).toBe(true);
   expect(draft.location()?.projectId).toBe(rawIdFromKey(project));
   const second = await send("Keep this draft");
   const { entries } = await channel()!.daemon.fetchAgents();
@@ -126,15 +128,15 @@ it("discards a late same-host fork refresh after switching back to a portable de
     attachment,
   );
   wire.drop();
-  await expect.poll(draft.draftHostOnline).toBe(false);
+  await expect.poll(draft.draftHostOnline, peerWait).toBe(false);
   draft.selectHost(null);
-  await expect.poll(() => draft.forkContext()?.error).toMatch(/offline/i);
+  await expect.poll(() => draft.forkContext()?.error, peerWait).toMatch(/offline/i);
   expect(draft.forkContext()?.text).toBeNull();
   expect(draft.composerDraft()?.canSubmit).toBe(false);
 
   await reconnect();
   draft.retryForkContext();
-  await expect.poll(() => draft.forkContext()?.text).toContain("Carry this context");
+  await expect.poll(() => draft.forkContext()?.text, peerWait).toContain("Carry this context");
   const portable = draft.forkContext()!;
   expect(portable.portable).toBe(true);
   expect(portable.text).not.toContain(peer.cwd);
@@ -149,7 +151,7 @@ it("discards a late same-host fork refresh after switching back to a portable de
   const late = build.mock.results.at(-1)!.value;
   expect(draft.forkContext()).toMatchObject({ refreshing: true, portable: false, text: null });
   draft.selectHost(null);
-  await expect.poll(draft.forkContext).toEqual(portable);
+  await expect.poll(draft.forkContext, peerWait).toEqual(portable);
   gate.resolve();
   expect((await late).text).not.toBe(portable.text);
   expect(draft.newThreadHostId()).toBeNull();
@@ -268,11 +270,11 @@ it("merges live host catalogs and restores routed subscriptions through multi-ho
   const registration = await pool.addHost({ connection: wire.address });
   onTestFinished(async () => {
     await origin.api.hosts.remove(registration.registrationId);
-    await expect.poll(() => listeners).toBe(0);
+    await expect.poll(() => listeners, peerWait).toBe(0);
   });
   const channel = () => pool.getChannel(peer.id);
   const ready = async () => {
-    await expect.poll(() => channel()?.catalogLoaded(), { timeout: 5000 }).toBe(true);
+    await expect.poll(() => channel()?.catalogLoaded(), peerWait).toBe(true);
     expect(listeners).toBe(1);
     return channel()!;
   };
@@ -281,7 +283,7 @@ it("merges live host catalogs and restores routed subscriptions through multi-ho
     watches.hostState(peer.id)?.available,
   ];
   const first = await ready();
-  await expect.poll(watchHosts).toEqual([true, true]);
+  await expect.poll(watchHosts, peerWait).toEqual([true, true]);
   expect(pool.primaryHost()?.serverId).toBe(primary.id);
   expect(pool.onlinePeers().map((host) => host.serverId)).toEqual([peer.id]);
   const remote = await first.daemon.createAgent({
@@ -296,9 +298,9 @@ it("merges live host catalogs and restores routed subscriptions through multi-ho
       .map((thread) => thread.id)
       .sort();
   const merged = [local.id, key].sort();
-  await expect.poll(ids).toEqual(merged);
+  await expect.poll(ids, peerWait).toEqual(merged);
   await expect
-    .poll(() => app.locations().map((row) => row.id))
+    .poll(() => app.locations().map((row) => row.id), peerWait)
     .toEqual([local.workspaceId, `${peer.id}:${remote.workspaceId}`]);
   const terminal = await peer.terminal();
   const data = () => ({
@@ -312,7 +314,7 @@ it("merges live host catalogs and restores routed subscriptions through multi-ho
     terminals: [`${peer.id}:${terminal}`],
     reports: ["bad", "expired", "one", "throws"].map((id) => `fixture-directory:${id}@${peer.id}`),
   };
-  await expect.poll(data, { timeout: 5000 }).toEqual(expected);
+  await expect.poll(data, peerWait).toEqual(expected);
   const text = `[@primary](thread://${local.id}) [@remote](thread://${key})`;
   const wireText = rebaseThreadLinksForHost(text, app.primaryHostId(), peer.id);
   await origin.client.sendAgentMessage(key, wireText);
@@ -338,19 +340,19 @@ it("merges live host catalogs and restores routed subscriptions through multi-ho
   const follow = vi.spyOn(first.daemon, "ensureConnected");
   const primaryWatch = watches.hostState(null);
   disconnectOrigin();
-  await expect.poll(() => first.generation(), { timeout: 5000 }).toBe(2);
-  await expect.poll(watchHosts).toEqual([true, true]);
-  await expect.poll(() => watches.hostState(null)).not.toBe(primaryWatch);
+  await expect.poll(() => first.generation(), peerWait).toBe(2);
+  await expect.poll(watchHosts, peerWait).toEqual([true, true]);
+  await expect.poll(() => watches.hostState(null), peerWait).not.toBe(primaryWatch);
   expect(follow).toHaveBeenCalledWith({ verify: true });
   expect((await ready()).daemon).toBe(first.daemon);
-  await expect.poll(data).toEqual(expected);
+  await expect.poll(data, peerWait).toEqual(expected);
   expect(ids()).toEqual(merged);
 
   for (const retry of ["automatic", "manual"]) {
     const prior = channel()!;
     wire.drop();
-    await expect.poll(() => pool.hostInfoFor(peer.id)?.status).toBe("offline");
-    await expect.poll(() => prior.daemon.getConnectionState().status).toBe("disposed");
+    await expect.poll(() => pool.hostInfoFor(peer.id)?.status, peerWait).toBe("offline");
+    await expect.poll(() => prior.daemon.getConnectionState().status, peerWait).toBe("disposed");
     expect(listeners).toBe(0);
     expect(watches.hostState(peer.id)).toBeNull();
     expect(watches.hostState(null)?.available).toBe(true);
@@ -360,8 +362,8 @@ it("merges live host catalogs and restores routed subscriptions through multi-ho
       await pool.updateHost(registration.registrationId, { connection: wire.address });
     const resumed = await ready();
     expect(resumed.daemon).not.toBe(prior.daemon);
-    await expect.poll(watchHosts).toEqual([true, true]);
-    await expect.poll(data).toEqual(expected);
+    await expect.poll(watchHosts, peerWait).toEqual([true, true]);
+    await expect.poll(data, peerWait).toEqual(expected);
     expect(ids()).toEqual(merged);
   }
   const child = await origin.daemon.createAgent({
@@ -371,7 +373,7 @@ it("merges live host catalogs and restores routed subscriptions through multi-ho
     labels: { "ren.parent-server-id": peer.id, "ren.parent-agent-id": remote.id },
   });
   const withChild = [...merged, child.id].sort();
-  await expect.poll(ids).toEqual(withChild);
+  await expect.poll(ids, peerWait).toEqual(withChild);
   const tree = (selectedThreadId = app.selectedId()) =>
     buildSidebarSections(app.threads(), app.locations(), normalizeSidebarState(null), {
       primaryHostId: app.primaryHostId(),
@@ -386,10 +388,10 @@ it("merges live host catalogs and restores routed subscriptions through multi-ho
   expect(nested()).toEqual([child.id]);
   const subscriptions = vi.spyOn(channel()!.daemon, "subscribeAgentTimeline");
   const { scope, timeline } = openTimeline(app);
-  await expect.poll(timeline.ready).toBe(true);
+  await expect.poll(timeline.ready, peerWait).toBe(true);
   expect(subscriptions).toHaveBeenCalledTimes(1);
   const release = vi.spyOn(subscriptions.mock.results[0]!.value, "release");
-  await expect.poll(scope.remoteCatalogLoaded).toBe(true);
+  await expect.poll(scope.remoteCatalogLoaded, peerWait).toBe(true);
   const catalog = scope.catalog();
   expect(catalog.length).toBeGreaterThan(0);
   const messages = () => timeline.items().map((item) => item.text);
@@ -413,15 +415,15 @@ it("merges live host catalogs and restores routed subscriptions through multi-ho
     title: "Archived while offline",
   });
   const beforeDrop = [...withChild, `${peer.id}:${retired.id}`].sort();
-  await expect.poll(ids).toEqual(beforeDrop);
+  await expect.poll(ids, peerWait).toEqual(beforeDrop);
   const socket = wire.pause();
   const pending = channel()!
     .daemon.fetchAgent(remote.id)
     .catch((error: unknown) => error);
-  await expect.poll(() => socket.readableLength).toBeGreaterThan(0);
+  await expect.poll(() => socket.readableLength, peerWait).toBeGreaterThan(0);
   wire.drop();
   expect(await pending).toMatchObject({ code: "DAEMON_CONNECTION_LOST" });
-  await expect.poll(() => pool.hostInfoFor(peer.id)?.status).toBe("offline");
+  await expect.poll(() => pool.hostInfoFor(peer.id)?.status, peerWait).toBe("offline");
   expectRetained();
   expect(release).toHaveBeenCalled();
   expect(nested()).toEqual([child.id]);
@@ -435,7 +437,7 @@ it("merges live host catalogs and restores routed subscriptions through multi-ho
   expect(tree().held).toMatchObject([{ thread: { id: child.id }, parentId: key }]);
   expect(tree(child.id).inbox.map((row) => row.thread.id)).toContain(child.id);
   expect(tree(child.id).held).toEqual([]);
-  await expect.poll(data).toEqual({ terminals: [], reports: [] });
+  await expect.poll(data, peerWait).toEqual({ terminals: [], reports: [] });
   const restarted = await restartPeer();
   expect(restarted.id).toBe(peer.id);
   const nextTerminal = await restarted.terminal();
@@ -444,23 +446,23 @@ it("merges live host catalogs and restores routed subscriptions through multi-ho
   const next = await ready();
   expect(next.daemon).not.toBe(first.daemon);
   expect(app.epochForHost(peer.id)).toBeGreaterThan(epoch);
-  await expect.poll(ids).toEqual(withChild);
+  await expect.poll(ids, peerWait).toEqual(withChild);
   await expect
-    .poll(data, { timeout: 5000 })
+    .poll(data, peerWait)
     .toEqual({ ...expected, terminals: [`${peer.id}:${nextTerminal}`] });
   expect(nested()).toEqual([child.id]);
   expect(tree().held).toEqual([]);
-  await expect.poll(watchHosts).toEqual([true, true]);
-  await expect.poll(scope.remoteCatalogLoaded).toBe(true);
+  await expect.poll(watchHosts, peerWait).toEqual([true, true]);
+  await expect.poll(scope.remoteCatalogLoaded, peerWait).toBe(true);
   expect(scope.client()).toBe(app.getClientForThread(key));
   expect(scope.epoch()).toBeGreaterThan(epoch);
   expect(scope.connected()).toBe(true);
   expect(scope.offlineNotice()).toBeNull();
-  await expect.poll(timeline.ready).toBe(true);
+  await expect.poll(timeline.ready, peerWait).toBe(true);
   expect(messages()).toEqual(before);
   await origin.client.sendAgentMessage(key, "After reconnect");
   await next.daemon.waitForFinish(remote.id);
-  await expect.poll(messages).toContain("After reconnect");
+  await expect.poll(messages, peerWait).toContain("After reconnect");
   expect(messages().filter((message) => message === "After reconnect")).toHaveLength(1);
   expect(timeline.renderedThreadId()).toBe(key);
   expect(timeline.loadError()).toBeNull();
@@ -470,6 +472,6 @@ it("merges live host catalogs and restores routed subscriptions through multi-ho
   ).toMatchObject({ status: "available", windows: [{ usedPct: 2 }] });
   await next.daemon.updateAgent(remote.id, { name: "Restored" });
   await expect
-    .poll(() => app.threads().find((thread) => thread.id === key)?.title)
+    .poll(() => app.threads().find((thread) => thread.id === key)?.title, peerWait)
     .toBe("Restored");
 });

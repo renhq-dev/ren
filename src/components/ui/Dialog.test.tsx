@@ -460,6 +460,7 @@ describe("Dialog contract", () => {
   });
 
   it("hides sheet content without inert during exit while preserving drag-handle catch-and-reverse", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     const anims = new FakeAnimatable();
     const orig = Element.prototype.animate;
     Element.prototype.animate = function (
@@ -470,6 +471,7 @@ describe("Dialog contract", () => {
       return anims.animate(kf, options) as unknown as Animation;
     };
     const pointer = (target: EventTarget, type: string, x: number, y: number, pointerId = 1) => {
+      vi.advanceTimersByTime(16);
       const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
       Object.defineProperty(e, "pointerId", { value: pointerId });
       Object.defineProperty(e, "isPrimary", { value: true });
@@ -582,6 +584,7 @@ describe("Dialog contract", () => {
       expect(document.querySelector('[role="dialog"]')).toBeNull();
     } finally {
       Element.prototype.animate = orig;
+      vi.useRealTimers();
     }
   });
 

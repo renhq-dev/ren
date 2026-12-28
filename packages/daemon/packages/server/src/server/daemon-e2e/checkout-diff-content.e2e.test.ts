@@ -440,7 +440,7 @@ test("SDK diff journey publishes a tag tree, commits a one-file refresh and shar
   const ctx = await createDaemonTestContext();
   const cwd = mkdtempSync(join(tmpdir(), "sdk-stream-diff-"));
   const { DaemonClient } = await import("../test-utils/daemon-client.js");
-  const { startGitCommandMetrics, stopGitCommandMetrics } =
+  const { startGitCommandMetrics, stopGitCommandMetrics, waitForGitCommandMetricsIdle } =
     await import("../../utils/run-git-command.js");
   const second = new DaemonClient({ url: `ws://127.0.0.1:${ctx.daemon.port}/ws` });
   try {
@@ -476,7 +476,8 @@ test("SDK diff journey publishes a tag tree, commits a one-file refresh and shar
     const duplicateStates: import("@ren/client").DiffState[] = [];
     const duplicate = second.observeDiff(compare);
     duplicate.subscribe({ snapshot: (state) => duplicateStates.push(state), update: () => {} });
-    await expect.poll(() => duplicateStates.at(-1)?.phase).toBe("ready");
+    await expect.poll(() => duplicateStates.at(-1)?.phase, { timeout: 15_000 }).toBe("ready");
+    await waitForGitCommandMetricsIdle({ quietMs: 300, timeoutMs: 15_000 });
     const metrics = stopGitCommandMetrics();
     expect(duplicateStates.at(-1)).toMatchObject({
       phase: "ready",
@@ -488,7 +489,10 @@ test("SDK diff journey publishes a tag tree, commits a one-file refresh and shar
     await expect
       .poll(() => states.at(-1)?.revision, { timeout: 15000 })
       .toBeGreaterThan(initial.revision);
-    await expect.poll(() => duplicateStates.at(-1)?.revision).toBeGreaterThan(initial.revision);
+    await expect
+      .poll(() => duplicateStates.at(-1)?.revision, { timeout: 15_000 })
+      .toBeGreaterThan(initial.revision);
+    await waitForGitCommandMetricsIdle({ quietMs: 300, timeoutMs: 15_000 });
     const refreshMetrics = stopGitCommandMetrics();
     expect(
       refreshMetrics.commands.filter((command) => command.args.includes("--raw")),
@@ -502,6 +506,7 @@ test("SDK diff journey publishes a tag tree, commits a one-file refresh and shar
     await duplicate.release();
     await observation.release();
   } finally {
+    stopGitCommandMetrics();
     await second.close();
     await ctx.cleanup();
     rmSync(cwd, { recursive: true, force: true });

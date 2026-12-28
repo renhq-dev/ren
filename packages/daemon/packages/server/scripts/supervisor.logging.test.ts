@@ -1,9 +1,10 @@
+import { writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawn } from "node:child_process";
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { isPlatform } from "../src/test-utils/platform.js";
 import { resolveSupervisorLogFile } from "./supervisor-log-config.js";
 
@@ -22,7 +23,7 @@ function isProcessRunning(pid: number): boolean {
 async function runSupervisorFixture(options: {
   workerSource: string;
   restartOnCrash?: boolean;
-  timeoutMs?: number;
+  advanceOnReadyMs?: number;
   /** POSIX RLIMIT_FSIZE for the supervisor, in 512-byte blocks: writes past it fail like a full disk. */
   fileSizeLimitBlocks?: number;
   /** Occupy the log path with a directory so the supervisor cannot open daemon.log. */
@@ -33,13 +34,14 @@ async function runSupervisorFixture(options: {
 }): Promise<{
   code: number | null;
   signal: NodeJS.Signals | null;
-  elapsedMs: number;
   log: string;
   stdout: string;
   stderr: string;
 }> {
   const tempDir = await mkdtemp(path.join(tmpdir(), "ren-supervisor-log-"));
+  onTestFinished(() => rm(tempDir, { recursive: true, force: true }));
   const logPath = path.join(tempDir, "daemon.log");
+  const failurePath = path.join(tempDir, "write-failed");
   const workerPath = path.join(tempDir, "worker.mjs");
   const runnerPath = path.join(tempDir, "runner.mjs");
 
@@ -48,14 +50,41 @@ async function runSupervisorFixture(options: {
   }
   await writeFile(
     workerPath,
-    `process.send?.({ type: "ren:ready", listen: "fixture", serverId: "srv_fixture" });\n${options.workerSource}`,
+    `
+      import fs from "node:fs";
+      import { setTimeout as delay } from "node:timers/promises";
+
+      process.on("disconnect", () => process.exit(1));
+      const logPath = ${JSON.stringify(logPath)};
+      const failurePath = ${JSON.stringify(failurePath)};
+      async function waitUntil(ready) {
+        while (!ready()) await delay(10);
+      }
+      function logContains(text) {
+        return fs.existsSync(logPath) && fs.readFileSync(logPath, "utf8").includes(text);
+      }
+      if (${Boolean(options.blockLogPath)}) {
+        await waitUntil(() => fs.existsSync(failurePath));
+        fs.rmdirSync(logPath);
+      }
+      process.send?.({ type: "ren:ready", listen: "fixture", serverId: "srv_fixture" });
+      ${options.workerSource}
+    `,
   );
   await writeFile(
     runnerPath,
     `
+      import { mock } from "node:test";
       import { runSupervisor } from ${JSON.stringify(pathToFileURL(supervisorPath).href)};
 
+      const advanceOnReadyMs = ${options.advanceOnReadyMs ?? 0};
+      if (advanceOnReadyMs) {
+        mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: Date.now() });
+      }
       runSupervisor({
+        onWorkerReady() {
+          if (advanceOnReadyMs) mock.timers.tick(advanceOnReadyMs);
+        },
         name: "TestSupervisor",
         startupMessage: "starting fixture",
         resolveWorkerEntry: () => ${JSON.stringify(workerPath)},
@@ -71,7 +100,6 @@ async function runSupervisorFixture(options: {
     `,
   );
 
-  const startedAt = Date.now();
   const runnerArgs = [process.execPath, "--import", "tsx", runnerPath];
   const [command, ...args] =
     options.fileSizeLimitBlocks === undefined
@@ -98,6 +126,7 @@ async function runSupervisorFixture(options: {
 
   let stdout = "";
   let stderr = "";
+  let writeFailed = false;
   child.stdout.setEncoding("utf8");
   child.stderr.setEncoding("utf8");
   child.stdout.on("data", (chunk) => {
@@ -105,16 +134,17 @@ async function runSupervisorFixture(options: {
   });
   child.stderr.on("data", (chunk) => {
     stderr += chunk;
+    if (!writeFailed && stderr.includes("Cannot write " + logPath)) {
+      writeFailed = true;
+      writeFileSync(failurePath, "");
+    }
   });
 
   const { code, signal } = await new Promise<{
     code: number | null;
     signal: NodeJS.Signals | null;
   }>((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      child.kill("SIGKILL");
-      reject(new Error("supervisor fixture timed out"));
-    }, options.timeoutMs ?? 10_000);
+    const timeout = setTimeout(() => child.kill("SIGKILL"), 20_000);
 
     child.on("error", (error) => {
       clearTimeout(timeout);
@@ -122,12 +152,13 @@ async function runSupervisorFixture(options: {
     });
     child.on("close", (exitCode, exitSignal) => {
       clearTimeout(timeout);
-      resolve({ code: exitCode, signal: exitSignal });
+      if (child.killed) reject(new Error(`supervisor fixture timed out: ${stderr}`));
+      else resolve({ code: exitCode, signal: exitSignal });
     });
   });
 
   const log = await readLogIfWritten(logPath);
-  return { code, signal, elapsedMs: Date.now() - startedAt, log, stdout, stderr };
+  return { code, signal, log, stdout, stderr };
 }
 
 async function readLogIfWritten(logPath: string): Promise<string> {
@@ -223,11 +254,10 @@ describe("supervisor durable logging", () => {
         });
         process.stdout.write("first stdout line\\n");
         process.stderr.write("first stderr line\\n");
-        setTimeout(() => {
-          process.stdout.write("later stdout line\\n");
-          process.send?.({ type: "ren:shutdown", reason: "closed_output_probe" });
-        }, 500);
-        setInterval(() => {}, 1000);
+        await waitUntil(() => logContains("first stdout line") && logContains("first stderr line"));
+        process.stdout.write("later stdout line\\n");
+        await waitUntil(() => logContains("later stdout line"));
+        process.send?.({ type: "ren:shutdown", reason: "closed_output_probe" });
       `,
       });
 
@@ -250,6 +280,7 @@ describe("supervisor durable logging", () => {
 
     expect(result.log).toContain("raw stdout line\n");
     expect(result.log).toContain("raw stderr line\n");
+    expect(result.log).toContain("Supervisor exiting");
   });
 
   test("logs the worker shutdown reason before requesting graceful shutdown", async () => {
@@ -315,24 +346,20 @@ describe("supervisor durable logging", () => {
 
   test("does not restart a worker based on heartbeat absence", async () => {
     const result = await runSupervisorFixture({
-      timeoutMs: 20_000,
+      advanceOnReadyMs: 16_000,
       workerSource: `
-        import { existsSync, writeFileSync } from "node:fs";
-
+        const marker = process.argv[1] + ".started";
+        if (fs.existsSync(marker)) {
+          process.send?.({ type: "ren:shutdown", reason: "unexpected_silent_worker_restart" });
+        }
+        fs.writeFileSync(marker, "started");
+        let heartbeats = 0;
         process.on("message", (message) => {
           if (message?.type === "ren:graceful-shutdown") process.exit(0);
-        });
-        const marker = process.argv[1] + ".started";
-        if (!existsSync(marker)) {
-          writeFileSync(marker, "started");
-          setTimeout(() => {
+          if (message?.type === "ren:supervisor-heartbeat" && ++heartbeats === 16) {
             process.send?.({ type: "ren:shutdown", reason: "silent_worker_test_complete" });
-          }, 16_000);
-          setInterval(() => {}, 1_000);
-        } else {
-          process.send?.({ type: "ren:shutdown", reason: "unexpected_silent_worker_restart" });
-          setInterval(() => {}, 1_000);
-        }
+          }
+        });
       `,
     });
 
@@ -341,11 +368,10 @@ describe("supervisor durable logging", () => {
     expect(result.log).toContain('"reason":"silent_worker_test_complete"');
     expect(result.log).not.toContain('"reason":"unexpected_silent_worker_restart"');
     expect(result.log).not.toContain('"msg":"Worker heartbeat timed out; restarting worker"');
-  }, 25_000);
+  });
 
   test("forces shutdown when a worker ignores the graceful shutdown request", async () => {
     const result = await runSupervisorFixture({
-      timeoutMs: 15_000,
       workerSource: `
           process.send?.({ type: "ren:shutdown", reason: "stalled_worker_shutdown" });
           setInterval(() => {}, 1_000);
@@ -358,13 +384,12 @@ describe("supervisor durable logging", () => {
     expect(result.log).toContain(
       '"msg":"Worker did not exit after graceful shutdown request; forcing process tree kill"',
     );
-  }, 20_000);
+  });
 
   test.skipIf(isPlatform("win32"))(
     "restarts after worker exit while a descendant retains the worker stdio",
     async () => {
       const result = await runSupervisorFixture({
-        timeoutMs: 7_000,
         workerSource: `
           import { spawn } from "node:child_process";
           import { existsSync, writeFileSync } from "node:fs";
@@ -377,13 +402,23 @@ describe("supervisor durable logging", () => {
             writeFileSync(marker, "started");
             const descendant = spawn(
               process.execPath,
-              ["-e", "process.on('SIGTERM', () => {}); setTimeout(() => process.exit(0), 4000)"],
+              ["-e", \`
+                process.on("SIGTERM", () => {});
+                setTimeout(() => process.exit(1), 15_000);
+                setInterval(() => {
+                  if (require("node:fs").existsSync(process.argv[1])) {
+                    process.stdout.write("descendant still writing", () => process.exit(0));
+                  }
+                }, 10);
+              \`, marker + ".restarted"],
               { detached: true, stdio: ["ignore", "inherit", "inherit"] },
             );
             descendant.unref();
             process.send?.({ type: "ren:restart", reason: "stdio_descendant" });
             setInterval(() => {}, 1000);
           } else {
+            writeFileSync(marker + ".restarted", "");
+            await waitUntil(() => logContains("descendant still writing"));
             process.send?.({ type: "ren:shutdown", reason: "stdio_restart_complete" });
             setInterval(() => {}, 1000);
           }
@@ -392,11 +427,11 @@ describe("supervisor durable logging", () => {
 
       expect(result.code).toBe(0);
       expect(result.signal).toBeNull();
-      expect(result.elapsedMs).toBeLessThan(2_500);
+      expect(result.log).toContain("descendant still writing");
+      expect(result.log).toContain('"reason":"stdio_restart_complete"');
       expect(result.log).toContain('"reason":"stdio_descendant"');
       expect(result.log).toContain("Restarting worker");
     },
-    7_000,
   );
 
   // POSIX-only: Windows reports the worker self-kill as an exit code, not SIGKILL.
@@ -429,10 +464,8 @@ describe("supervisor durable logging", () => {
           });
           const line = '{"level":30,"msg":"' + "x".repeat(1000) + '"}\\n';
           for (let i = 0; i < 200; i += 1) process.stdout.write(line);
-          setTimeout(() => {
-            process.send?.({ type: "ren:shutdown", reason: "log_write_failure_probe" });
-          }, 1000);
-          setInterval(() => {}, 1000);
+          await waitUntil(() => fs.existsSync(failurePath));
+          process.send?.({ type: "ren:shutdown", reason: "log_write_failure_probe" });
         `,
       });
 
@@ -446,20 +479,12 @@ describe("supervisor durable logging", () => {
     const result = await runSupervisorFixture({
       blockLogPath: true,
       workerSource: `
-        import { rmdirSync } from "node:fs";
-
         process.on("message", (message) => {
           if (message?.type === "ren:graceful-shutdown") process.exit(0);
         });
-        process.stdout.write("line while daemon.log is blocked\\n");
-        setTimeout(() => {
-          rmdirSync(process.argv[1].replace(/worker\\.mjs$/, "daemon.log"));
-          process.stdout.write("line after daemon.log is writable\\n");
-          setTimeout(() => {
-            process.send?.({ type: "ren:shutdown", reason: "log_recovery_probe" });
-          }, 200);
-        }, 500);
-        setInterval(() => {}, 1000);
+        process.stdout.write("line after daemon.log is writable\\n");
+        await waitUntil(() => logContains("line after daemon.log is writable"));
+        process.send?.({ type: "ren:shutdown", reason: "log_recovery_probe" });
       `,
     });
 

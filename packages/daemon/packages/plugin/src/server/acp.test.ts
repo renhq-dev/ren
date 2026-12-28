@@ -5778,6 +5778,13 @@ describe("deferTurnOnRunningTools", () => {
     }
   });
 
+  async function expectReplySettled(events: ProviderEvent[], turnId: string) {
+    await vi.advanceTimersByTimeAsync(100);
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: "session.turn", turnId, state: "completed" }),
+    );
+  }
+
   it("does not delay reply settlement when a completed tool receives late output", async () => {
     const { connector, instances } = connectorHarness({
       handleRequest(instance, request) {
@@ -5816,6 +5823,7 @@ describe("deferTurnOnRunningTools", () => {
     try {
       await connection.send(openInput());
       await waitForEvent(events, (event) => event.type === "session.ready");
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       await connection.send({
         type: "session.prompt",
         sessionId: "session-1",
@@ -5832,7 +5840,7 @@ describe("deferTurnOnRunningTools", () => {
           event.item.type === "tool_call" &&
           event.item.id === "late-out-tool",
       );
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await vi.advanceTimersByTimeAsync(20);
 
       // Tool completes, post-tool reply and usage_update arm the short settleDelayMs timer.
       instances[1].notify("session/update", {
@@ -5861,17 +5869,9 @@ describe("deferTurnOnRunningTools", () => {
         },
       });
 
-      const startedAt = Date.now();
-      await waitForEvent(
-        events,
-        (event) =>
-          event.type === "session.turn" &&
-          event.turnId === "acp:late-out-turn" &&
-          event.state === "completed",
-        400,
-      );
-      expect(Date.now() - startedAt).toBeLessThan(400);
+      await expectReplySettled(events, "acp:late-out-turn");
     } finally {
+      vi.useRealTimers();
       await connection.close();
     }
   });
@@ -5924,6 +5924,7 @@ describe("deferTurnOnRunningTools", () => {
     try {
       await connection.send(openInput());
       await waitForEvent(events, (event) => event.type === "session.ready");
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       await connection.send({
         type: "session.prompt",
         sessionId: "session-1",
@@ -5940,7 +5941,7 @@ describe("deferTurnOnRunningTools", () => {
           event.item.type === "tool_call" &&
           event.item.id === "bg-b",
       );
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await vi.advanceTimersByTimeAsync(20);
 
       // Job A finishes and assistant starts streaming the reply while Job B is still running.
       instances[1].notify("session/update", {
@@ -5961,17 +5962,9 @@ describe("deferTurnOnRunningTools", () => {
         update: { sessionUpdate: "usage_update", used: 300, size: 1000 },
       });
 
-      const startedAt = Date.now();
-      await waitForEvent(
-        events,
-        (event) =>
-          event.type === "session.turn" &&
-          event.turnId === "acp:overlap-turn" &&
-          event.state === "completed",
-        400,
-      );
-      expect(Date.now() - startedAt).toBeLessThan(400);
+      await expectReplySettled(events, "acp:overlap-turn");
     } finally {
+      vi.useRealTimers();
       await connection.close();
     }
   });
@@ -6024,6 +6017,7 @@ describe("deferTurnOnRunningTools", () => {
     try {
       await connection.send(openInput());
       await waitForEvent(events, (event) => event.type === "session.ready");
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       await connection.send({
         type: "session.prompt",
         sessionId: "session-1",
@@ -6040,7 +6034,7 @@ describe("deferTurnOnRunningTools", () => {
           event.item.type === "tool_call" &&
           event.item.id === "bg-interim-2",
       );
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await vi.advanceTimersByTimeAsync(20);
 
       // Job 1 completes and the agent sends an interim status reply + usage while Job 2 is still running.
       instances[1].notify("session/update", {
@@ -6059,7 +6053,7 @@ describe("deferTurnOnRunningTools", () => {
         sessionId: "connector-session",
         update: { sessionUpdate: "usage_update", used: 300, size: 1000 },
       });
-      await new Promise((resolve) => setTimeout(resolve, 60));
+      await vi.advanceTimersByTimeAsync(60);
       expect(
         events.some(
           (event) =>
@@ -6078,7 +6072,7 @@ describe("deferTurnOnRunningTools", () => {
           status: "completed",
         },
       });
-      await new Promise((resolve) => setTimeout(resolve, 160));
+      await vi.advanceTimersByTimeAsync(160);
       expect(
         events.some(
           (event) =>
@@ -6100,20 +6094,13 @@ describe("deferTurnOnRunningTools", () => {
         sessionId: "connector-session",
         update: textChunk("Review complete and applied."),
       });
-      const startedAt = Date.now();
       instances[1].notify("session/update", {
         sessionId: "connector-session",
         update: { sessionUpdate: "usage_update", used: 450, size: 1000 },
       });
-      await waitForEvent(
-        events,
-        (event) =>
-          event.type === "session.turn" &&
-          event.turnId === "acp:interim-two-tools-turn" &&
-          event.state === "completed",
-      );
-      expect(Date.now() - startedAt).toBeLessThan(400);
+      await expectReplySettled(events, "acp:interim-two-tools-turn");
     } finally {
+      vi.useRealTimers();
       await connection.close();
     }
   });
@@ -6156,6 +6143,7 @@ describe("deferTurnOnRunningTools", () => {
     try {
       await connection.send(openInput());
       await waitForEvent(events, (event) => event.type === "session.ready");
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       await connection.send({
         type: "session.prompt",
         sessionId: "session-1",
@@ -6172,7 +6160,7 @@ describe("deferTurnOnRunningTools", () => {
           event.item.type === "tool_call" &&
           event.item.id === "bg-long",
       );
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await vi.advanceTimersByTimeAsync(20);
 
       // Mid-wait notification wakes the agent to inspect task status and send a progress update.
       instances[1].notify("session/update", {
@@ -6201,7 +6189,7 @@ describe("deferTurnOnRunningTools", () => {
         sessionId: "connector-session",
         update: { sessionUpdate: "usage_update", used: 250, size: 1000 },
       });
-      await new Promise((resolve) => setTimeout(resolve, 60));
+      await vi.advanceTimersByTimeAsync(60);
 
       // Long background job finally completes; turn must remain open past settleDelayMs for follow-up.
       instances[1].notify("session/update", {
@@ -6212,7 +6200,7 @@ describe("deferTurnOnRunningTools", () => {
           status: "completed",
         },
       });
-      await new Promise((resolve) => setTimeout(resolve, 160));
+      await vi.advanceTimersByTimeAsync(160);
       expect(
         events.some(
           (event) =>
@@ -6227,20 +6215,13 @@ describe("deferTurnOnRunningTools", () => {
         sessionId: "connector-session",
         update: textChunk("Long review finished."),
       });
-      const startedAt = Date.now();
       instances[1].notify("session/update", {
         sessionId: "connector-session",
         update: { sessionUpdate: "usage_update", used: 400, size: 1000 },
       });
-      await waitForEvent(
-        events,
-        (event) =>
-          event.type === "session.turn" &&
-          event.turnId === "acp:interim-status-check-turn" &&
-          event.state === "completed",
-      );
-      expect(Date.now() - startedAt).toBeLessThan(400);
+      await expectReplySettled(events, "acp:interim-status-check-turn");
     } finally {
+      vi.useRealTimers();
       await connection.close();
     }
   });
@@ -6288,6 +6269,7 @@ describe("deferTurnOnRunningTools", () => {
     try {
       await connection.send(openInput());
       await waitForEvent(events, (event) => event.type === "session.ready");
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       await connection.send({
         type: "session.prompt",
         sessionId: "session-1",
@@ -6304,7 +6286,7 @@ describe("deferTurnOnRunningTools", () => {
           event.item.type === "tool_call" &&
           event.item.id === "late-daemon",
       );
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await vi.advanceTimersByTimeAsync(20);
 
       // Final reply + usage arrive before rawInput identifies the running tool as a daemon.
       instances[1].notify("session/update", {
@@ -6315,7 +6297,7 @@ describe("deferTurnOnRunningTools", () => {
         sessionId: "connector-session",
         update: { sessionUpdate: "usage_update", used: 200, size: 1000 },
       });
-      await new Promise((resolve) => setTimeout(resolve, 60));
+      await vi.advanceTimersByTimeAsync(60);
       expect(
         events.some(
           (event) =>
@@ -6326,7 +6308,6 @@ describe("deferTurnOnRunningTools", () => {
       ).toBe(false);
 
       // Reclassifying the still-running tool as a daemon releases the settled reply on settleDelayMs.
-      const startedAt = Date.now();
       instances[1].notify("session/update", {
         sessionId: "connector-session",
         update: {
@@ -6336,15 +6317,9 @@ describe("deferTurnOnRunningTools", () => {
           rawInput: { CommandLine: "npm run dev", IsDaemon: true },
         },
       });
-      await waitForEvent(
-        events,
-        (event) =>
-          event.type === "session.turn" &&
-          event.turnId === "acp:daemon-reclassify-after-usage-turn" &&
-          event.state === "completed",
-      );
-      expect(Date.now() - startedAt).toBeLessThan(400);
+      await expectReplySettled(events, "acp:daemon-reclassify-after-usage-turn");
     } finally {
+      vi.useRealTimers();
       await connection.close();
     }
   });
@@ -6396,6 +6371,7 @@ describe("deferTurnOnRunningTools", () => {
     try {
       await connection.send(openInput());
       await waitForEvent(events, (event) => event.type === "session.ready");
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       await connection.send({
         type: "session.prompt",
         sessionId: "session-1",
@@ -6413,7 +6389,7 @@ describe("deferTurnOnRunningTools", () => {
           event.item.id === "bg-race" &&
           event.item.status === "completed",
       );
-      await new Promise((resolve) => setTimeout(resolve, 60));
+      await vi.advanceTimersByTimeAsync(60);
       // Turn must still be open waiting for the post-tool reply.
       expect(
         events.some(
@@ -6433,14 +6409,7 @@ describe("deferTurnOnRunningTools", () => {
         sessionId: "connector-session",
         update: { sessionUpdate: "usage_update", used: 250, size: 1000 },
       });
-      await waitForEvent(
-        events,
-        (event) =>
-          event.type === "session.turn" &&
-          event.turnId === "acp:race-turn" &&
-          event.state === "completed",
-        400,
-      );
+      await expectReplySettled(events, "acp:race-turn");
       expect(
         events.some(
           (event) =>
@@ -6450,6 +6419,7 @@ describe("deferTurnOnRunningTools", () => {
         ),
       ).toBe(true);
     } finally {
+      vi.useRealTimers();
       await connection.close();
     }
   });
@@ -6510,7 +6480,7 @@ describe("deferTurnOnRunningTools", () => {
     try {
       await connection.send(openInput());
       await waitForEvent(events, (event) => event.type === "session.ready");
-      const startedAt = Date.now();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       await connection.send({
         type: "session.prompt",
         sessionId: "session-1",
@@ -6520,16 +6490,9 @@ describe("deferTurnOnRunningTools", () => {
           input: { type: "message", content: [{ type: "text", text: "start dev server" }] },
         },
       });
-      await waitForEvent(
-        events,
-        (event) =>
-          event.type === "session.turn" &&
-          event.turnId === "acp:daemon-race-turn" &&
-          event.state === "completed",
-        400,
-      );
-      expect(Date.now() - startedAt).toBeLessThan(400);
+      await expectReplySettled(events, "acp:daemon-race-turn");
     } finally {
+      vi.useRealTimers();
       await connection.close();
     }
   });
@@ -6603,6 +6566,7 @@ describe("deferTurnOnRunningTools", () => {
     try {
       await connection.send(openInput());
       await waitForEvent(events, (event) => event.type === "session.ready");
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       await connection.send({
         type: "session.prompt",
         sessionId: "session-1",
@@ -6619,9 +6583,8 @@ describe("deferTurnOnRunningTools", () => {
           event.item.type === "tool_call" &&
           event.item.id === "bg-after-steer",
       );
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await vi.advanceTimersByTimeAsync(20);
 
-      const startedAt = Date.now();
       await connection.send({
         type: "session.prompt",
         sessionId: "session-1",
@@ -6631,16 +6594,9 @@ describe("deferTurnOnRunningTools", () => {
           input: { type: "message", content: [{ type: "text", text: "status?" }] },
         },
       });
-      await waitForEvent(
-        events,
-        (event) =>
-          event.type === "session.turn" &&
-          event.turnId === "acp:post-steer-turn" &&
-          event.state === "completed",
-        400,
-      );
-      expect(Date.now() - startedAt).toBeLessThan(400);
+      await expectReplySettled(events, "acp:post-steer-turn");
     } finally {
+      vi.useRealTimers();
       await connection.close();
     }
   });
@@ -6726,6 +6682,7 @@ describe("deferTurnOnRunningTools", () => {
     try {
       await connection.send(openInput());
       await waitForEvent(events, (event) => event.type === "session.ready");
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       await connection.send({
         type: "session.prompt",
         sessionId: "session-1",
@@ -6742,7 +6699,7 @@ describe("deferTurnOnRunningTools", () => {
           event.item.type === "tool_call" &&
           event.item.id === "bg-two-steers",
       );
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await vi.advanceTimersByTimeAsync(20);
 
       // Queue two steers back-to-back.
       await connection.send({
@@ -6763,21 +6720,13 @@ describe("deferTurnOnRunningTools", () => {
           input: { type: "message", content: [{ type: "text", text: "second steer" }] },
         },
       });
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await vi.advanceTimersByTimeAsync(20);
 
-      const startedAt = Date.now();
       releaseSteer1!();
-      await waitForEvent(
-        events,
-        (event) =>
-          event.type === "session.turn" &&
-          event.turnId === "acp:two-steers-turn" &&
-          event.state === "completed",
-        400,
-      );
-      expect(Date.now() - startedAt).toBeLessThan(400);
+      await expectReplySettled(events, "acp:two-steers-turn");
       expect(promptCount).toBe(3);
     } finally {
+      vi.useRealTimers();
       await connection.close();
     }
   });
@@ -6877,6 +6826,7 @@ describe("deferTurnOnRunningTools", () => {
     try {
       await connection.send(openInput());
       await waitForEvent(events, (event) => event.type === "session.ready");
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       await connection.send({
         type: "session.prompt",
         sessionId: "session-1",
@@ -6893,7 +6843,7 @@ describe("deferTurnOnRunningTools", () => {
           event.item.type === "tool_call" &&
           event.item.id === "bg-s2",
       );
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await vi.advanceTimersByTimeAsync(20);
 
       await connection.send({
         type: "session.prompt",
@@ -6913,9 +6863,10 @@ describe("deferTurnOnRunningTools", () => {
           input: { type: "message", content: [{ type: "text", text: "steer 2" }] },
         },
       });
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await vi.advanceTimersByTimeAsync(20);
 
       releaseSteer1!();
+      await vi.advanceTimersByTimeAsync(20);
       await waitForEvent(
         events,
         (event) =>
@@ -6925,7 +6876,7 @@ describe("deferTurnOnRunningTools", () => {
       );
 
       // Pause longer than settleDelayMs (40ms): turn must stay open for Job 2's remaining chunks.
-      await new Promise((resolve) => setTimeout(resolve, 160));
+      await vi.advanceTimersByTimeAsync(160);
       expect(
         events.some(
           (event) =>
@@ -6944,15 +6895,9 @@ describe("deferTurnOnRunningTools", () => {
         sessionId: "connector-session",
         update: { sessionUpdate: "usage_update", used: 350, size: 1000 },
       });
-      await waitForEvent(
-        events,
-        (event) =>
-          event.type === "session.turn" &&
-          event.turnId === "acp:two-tool-steer-turn" &&
-          event.state === "completed",
-        400,
-      );
+      await expectReplySettled(events, "acp:two-tool-steer-turn");
     } finally {
+      vi.useRealTimers();
       await connection.close();
     }
   });

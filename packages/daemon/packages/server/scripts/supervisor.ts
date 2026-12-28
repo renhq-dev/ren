@@ -181,7 +181,7 @@ function createDurableLog(
 
   return {
     write(chunk: string | Buffer): void {
-      if (!options) {
+      if (!options || stream?.writableEnded) {
         return;
       }
       stream ??= open(options);
