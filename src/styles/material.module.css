@@ -93,7 +93,7 @@
   .glassBar::after,
   .glassSmoked::after,
   .sheenRim {
-    transition: --go var(--dur-morph) ease;
+    transition: var(--glass-sheen-transition, --go var(--dur-morph) ease);
   }
 
   .glassPill::after,
@@ -101,11 +101,14 @@
   .glassSmoked::after,
   :where(.sheenRim) {
     background:
-      radial-gradient(
-        circle var(--glass-sheen-r, 150px) at var(--gx) var(--gy),
-        rgba(var(--glass-sheen-peak), calc(var(--glass-sheen-peak-alpha) * var(--go))) 0%,
-        rgba(var(--glass-sheen-tail), calc(var(--glass-sheen-tail-alpha) * var(--go))) 55%,
-        transparent 100%
+      var(
+        --glass-sheen-image,
+        radial-gradient(
+          circle var(--glass-sheen-r, 150px) at var(--gx) var(--gy),
+          rgba(var(--glass-sheen-peak), calc(var(--glass-sheen-peak-alpha) * var(--go))) 0%,
+          rgba(var(--glass-sheen-tail), calc(var(--glass-sheen-tail-alpha) * var(--go))) 55%,
+          transparent 100%
+        )
       ),
       var(--glass-rim-image, none),
       linear-gradient(var(--glass-rim-edge, transparent), var(--glass-rim-edge, transparent));

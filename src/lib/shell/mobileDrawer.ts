@@ -9,7 +9,7 @@ import {
 } from "solid-js";
 import { createDeferredClose } from "../interaction/dialog";
 import { focusFirstAvailable, isFocusLost } from "../interaction/focusHandoff";
-import { attachFocusTrap, isModalOpen, tabbableIn } from "../interaction/overlay";
+import { attachFocusTrap, isModalOpen } from "../interaction/overlay";
 import { bindMobileDrawerDrag } from "../motion/gestures";
 import { isCoarsePointer, prefersReducedMotion } from "../platform/media";
 import { isEditableElement } from "../platform/viewport";
@@ -115,6 +115,7 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
   let closeByKeyboard = false;
   let restoreOnClose = true;
   let focusFrame = 0;
+  let pendingReveal: HTMLElement | null = null;
   let lastOpen = false;
   let lastIsMobile = untrack(options.isMobile);
 
@@ -190,8 +191,16 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
         asideEl,
         '[data-thread-row-active="true"] button:not(:disabled)',
       );
-      const first = tabbableIn(asideEl)[0];
-      focusFirstAvailable([activeThread, first], { reveal: true });
+      const moving = asideEl.getAttribute("data-gliding") || asideEl.getAttribute("data-swiping");
+      const focus = (candidate: HTMLElement | null) => {
+        if (!focusFirstAvailable([candidate], { reveal: !moving })) return false;
+        if (moving) pendingReveal = candidate;
+        return true;
+      };
+      if (focus(activeThread)) return;
+      for (const control of asideEl.querySelectorAll("button")) {
+        if (control.tabIndex >= 0 && focus(control)) return;
+      }
     });
   };
 
@@ -330,7 +339,10 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
     setAriaHidden(mainEl, overlayLeft);
     setAriaHidden(asideEl, hideAside);
 
-    if (!overlayLeft) clearMainInert();
+    if (!overlayLeft) {
+      pendingReveal = null;
+      clearMainInert();
+    }
 
     const maybeRestoreMobileFocus = () => {
       const shouldRestore = closingOnMobile && restoreOnClose && !pendingMainFocus;
@@ -418,7 +430,13 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
               dispatch({ type: "clear-motion" });
               deferredClose.cancel();
             },
-            onSettle: settle,
+            onSettle: (open) => {
+              settle();
+              if (open && pendingReveal && pendingReveal === document.activeElement) {
+                pendingReveal.scrollIntoView({ block: "nearest" });
+              }
+              pendingReveal = null;
+            },
           });
         });
         if (unbind) onCleanup(unbind);

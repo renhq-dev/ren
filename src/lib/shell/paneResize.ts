@@ -317,6 +317,8 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
       pane === "left" ? leftSidebarWidth() : effectiveRightSidebarWidth(),
     );
     let currentWidth = startWidth;
+    let frame = 0;
+    let latestX = startX;
     let ended = false;
     dragTravel = 0;
 
@@ -325,18 +327,17 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
 
     const preventSelect = (ev: Event) => ev.preventDefault();
 
-    const onMove = (ev: PointerEvent) => {
-      if (ev.pointerId !== e.pointerId) return;
-      dragTravel = Math.max(dragTravel, Math.abs(ev.clientX - startX));
+    const applyMove = () => {
+      frame = 0;
       const next =
         pane === "left"
           ? Math.min(
               Math.max(leftMin, window.innerWidth - 380),
-              clampLeftWidth(startWidth + (ev.clientX - startX), leftMin),
+              clampLeftWidth(startWidth + (latestX - startX), leftMin),
             )
           : Math.min(
               maxRightSidebarWidth(),
-              clampRightSidebarWidth(startWidth + (startX - ev.clientX)),
+              clampRightSidebarWidth(startWidth + (startX - latestX)),
             );
       if (next === currentWidth) return;
       currentWidth = next;
@@ -351,9 +352,20 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
       target.setAttribute("aria-valuenow", String(next));
     };
 
+    const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      latestX = ev.clientX;
+      dragTravel = Math.max(dragTravel, Math.abs(latestX - startX));
+      if (!frame) frame = requestAnimationFrame(applyMove);
+    };
+
     const finish = (commit: boolean) => {
       if (ended) return;
       ended = true;
+      if (frame) {
+        cancelAnimationFrame(frame);
+        if (commit) applyMove();
+      }
       activeDragCleanup = null;
       if (target.hasPointerCapture(e.pointerId)) {
         target.releasePointerCapture(e.pointerId);

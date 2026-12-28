@@ -94,9 +94,15 @@
   opacity: 0;
   transform: scale(0.92);
   transition:
-    --go var(--dur-morph) ease,
     opacity var(--chrome-morph, 0ms) var(--ease-drawer),
-    transform var(--chrome-morph, 0ms) var(--ease-drawer);
+    transform var(--chrome-morph, 0ms) var(--ease-drawer),
+    --go var(--dur-morph) ease;
+}
+
+@media (any-hover: none) {
+  .pillSurface::after {
+    transition-property: opacity, transform;
+  }
 }
 
 .glass[data-collapsed] > .pillSurface::before,

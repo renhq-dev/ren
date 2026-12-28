@@ -186,6 +186,7 @@ describe("createShellLayout", () => {
       }),
     );
     const layout = mount();
+    const frames = stubFrames();
     const chromeVars = new Map<string, string>();
     layout.refs.aside({ style: {} } as unknown as HTMLElement);
     layout.refs.chrome({
@@ -219,9 +220,25 @@ describe("createShellLayout", () => {
     const ev = { preventDefault: vi.fn() };
     for (const fn of docListeners) fn(ev as unknown as Event);
     expect(ev.preventDefault).toHaveBeenCalledTimes(1);
-    must(handlers.pointermove)({ pointerId: 1, clientX: 380 });
-    expect(chromeVars.get("--left-w")).toBe("380px");
+    const move = (clientX: number) => must(handlers.pointermove)({ pointerId: 1, clientX });
+    move(350);
+    move(360);
+    expect(chromeVars.has("--left-w")).toBe(false);
+    expect(frames.pending()).toBe(1);
+    frames.flush();
+    expect(chromeVars.get("--left-w")).toBe("360px");
+    move(380);
     must(handlers.pointerup)({ pointerId: 1, type: "pointerup" });
+    expect([layout.leftSidebarWidth(), chromeVars.has("--left-w")]).toEqual([380, false]);
+
+    expect(frames.pending()).toBe(0);
+
+    start(0, 380);
+    move(350);
+    frames.flush();
+    move(330);
+    must(handlers.pointercancel)({ pointerId: 1, type: "pointercancel" });
+    frames.flush();
     expect([layout.leftSidebarWidth(), chromeVars.has("--left-w")]).toEqual([380, false]);
 
     layout.resetPaneWidth("left", { fromDoubleClick: true });
@@ -661,11 +678,34 @@ describe("createShellLayout", () => {
       activeElement = drawerToggle;
     });
     activeElement = drawerToggle;
+    const activeRow = new FakeElement();
+    const laterRow = new FakeElement();
+    const checkLater = vi.spyOn(laterRow, "matches");
+    const candidates = vi.fn(() => [asideChild, laterRow]);
+    const activeButton = vi.fn<() => FakeElement | null>(() => activeRow);
+    activeRow.focus.mockImplementation(() => {
+      activeElement = activeRow;
+    });
+    Object.assign(asideEl, {
+      querySelector: activeButton,
+      querySelectorAll: candidates,
+      contains: (node: unknown) => node === asideChild || node === activeRow,
+    });
+    layout.toggleLeftSidebar("shortcut");
+    frames.flush();
+    expect(activeElement).toBe(activeRow);
+    expect(candidates).not.toHaveBeenCalled();
+    layout.closeMobileLeftSidebar({ restoreFocus: true, byKeyboard: true });
+    frames.flush();
+
+    activeButton.mockReturnValue(null);
+    drawerToggle.focus.mockClear();
     asideChild.focus.mockClear();
     layout.toggleLeftSidebar("shortcut");
     frames.flush();
     expect(asideChild.focus).toHaveBeenCalledTimes(1);
     expect(activeElement).toBe(asideChild);
+    expect(checkLater).not.toHaveBeenCalled();
     layout.closeMobileLeftSidebar({ restoreFocus: true, byKeyboard: true });
     frames.flush();
     expect(drawerToggle.focus).toHaveBeenCalledTimes(1);

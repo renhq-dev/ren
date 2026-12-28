@@ -57,6 +57,13 @@
   }
 }
 
+@media (any-hover: none) {
+  :root {
+    --glass-sheen-image: none;
+    --glass-sheen-transition: none;
+  }
+}
+
 .titlebarDrag {
   display: none;
 }
@@ -89,7 +96,8 @@
 .isDragging [data-selectable="true"],
 .isDragging input,
 .isDragging textarea,
-.shell:has(> .leftSidebar[data-swiping="true"]) [data-selectable="true"] {
+.leftSidebar[data-swiping="true"] [data-selectable="true"],
+.leftSidebar[data-swiping="true"] ~ .mainWrap [data-selectable="true"] {
   -webkit-user-select: none;
   user-select: none;
 }
@@ -130,7 +138,6 @@
   z-index: var(--z-drawer);
   width: min(82vw, 320px);
   transition: transform var(--dur-drawer) var(--ease-drawer);
-  will-change: transform;
 }
 
 .leftSidebar.isDrawer {
@@ -150,6 +157,7 @@
 
 .leftSidebar.isDrawer:is(.isOpen, [data-swiping="true"], [data-gliding="true"]) {
   visibility: visible;
+  will-change: transform;
   box-shadow: var(--shadow-drawer);
   transition:
     transform var(--dur-drawer) var(--ease-drawer),
@@ -179,6 +187,9 @@
   pointer-events: none;
   touch-action: pan-y;
   transition: opacity var(--dur-drawer) var(--ease-drawer);
+}
+
+.scrim:is([data-state="open"], [data-swiping="true"], [data-gliding="true"]) {
   will-change: opacity;
 }
 
@@ -300,10 +311,12 @@
   animation: breatheBrandBloom var(--dur-loader) var(--ease-activity) infinite;
 }
 
-.leftSidebar.isDrawer:not(.isOpen, [data-swiping="true"], [data-gliding="true"]) *,
-.leftSidebar.isDrawer:not(.isOpen, [data-swiping="true"], [data-gliding="true"]) *::before,
-.leftSidebar.isDrawer:not(.isOpen, [data-swiping="true"], [data-gliding="true"]) *::after {
-  animation: none;
+.leftSidebar.isDrawer:not(.isOpen, [data-swiping="true"], [data-gliding="true"]) {
+  & :is([data-live-dot], .brandBloom),
+  & [data-live-dot]::before,
+  & :is([data-live-dot], .brandMark)::after {
+    animation-play-state: paused;
+  }
 }
 
 :root[data-shell="macos"] .paneHeaderEnd {
