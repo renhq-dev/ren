@@ -706,6 +706,21 @@ describe("createShellLayout", () => {
     expect(activeElement).toBeNull();
     expect(drawerToggle.focus).not.toHaveBeenCalled();
 
+    layout.toggleLeftSidebar("shortcut");
+    frames.flush();
+    expect(activeElement).toBe(activeRow);
+    mobileMatches = false;
+    for (const fn of mqListeners) fn();
+    activeElement = null;
+    mobileMatches = true;
+    for (const fn of mqListeners) fn();
+    layout.setMobileLeftSidebarOpen(true);
+    frames.flush();
+    expect(activeElement).toBeNull();
+    layout.setMobileLeftSidebarOpen(false);
+    frames.flush();
+    expect(activeElement).toBeNull();
+
     laterRow.focus.mockImplementation(() => {
       activeElement = laterRow;
     });

@@ -346,16 +346,15 @@ export function createMobileDrawerController(options: MobileDrawerControllerOpti
       const shouldRestore = closingOnMobile && restoreOnClose && !pendingMainFocus;
       const savedOpener = opener;
       const byKeyboard = closeByKeyboard || openedByKeyboard;
-      if (closingOnMobile) {
-        opener = null;
-        openedByKeyboard = false;
-        closeByKeyboard = false;
-        restoreOnClose = true;
-      }
+      opener = null;
+      openedByKeyboard = false;
+      closeByKeyboard = false;
+      restoreOnClose = true;
       if (shouldRestore) restoreOpener(savedOpener, byKeyboard);
     };
 
     if (!mobile) {
+      maybeRestoreMobileFocus();
       cancelFocusFrame();
       settle();
       if (asideEl) asideEl.inert = false;

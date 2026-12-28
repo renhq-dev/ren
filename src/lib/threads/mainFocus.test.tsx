@@ -27,8 +27,15 @@ it.each([true, false])("keeps stage taps out of the focus handoff (coarse: %s)",
   const dispose = render(
     () => (
       <main id="main-content" tabIndex={-1} onMouseDown={suppressStageMouseFocus} onClick={click}>
-        <div data-timeline-scroll="" tabIndex={0}>
-          <span>Message</span>
+        <div role="region" data-timeline-scroll="" tabIndex={0}>
+          <div data-timeline-key="live" tabIndex={0}>
+            <span>Message</span>
+          </div>
+        </div>
+        <div role="group" tabIndex={-1}>
+          <pre role="region" tabIndex={0}>
+            Tool output
+          </pre>
         </div>
       </main>
     ),
@@ -37,6 +44,7 @@ it.each([true, false])("keeps stage taps out of the focus handoff (coarse: %s)",
   const main = document.querySelector("main")!;
   const timeline = main.querySelector("div")!;
   const message = main.querySelector("span")!;
+  const row = message.parentElement!;
   expect(
     message.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })),
   ).toBe(true);
@@ -44,12 +52,29 @@ it.each([true, false])("keeps stage taps out of the focus handoff (coarse: %s)",
   expect(document.activeElement).toBe(document.body);
   timeline.focus();
   expect(document.activeElement).toBe(coarse ? document.body : timeline);
+  row.focus();
+  expect(document.activeElement).toBe(coarse ? document.body : row);
   message.click();
   expect(click).toHaveBeenCalledOnce();
+  row.blur();
+  row.removeAttribute("tabindex");
   vi.runAllTimers();
+  row.focus();
+  expect(document.activeElement).not.toBe(row);
   timeline.focus({ preventScroll: true });
   expect(document.activeElement).toBe(timeline);
   timeline.blur();
+  const output = main.querySelector("pre")!;
+  const group = output.parentElement!;
+  output.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+  for (const target of [group, output]) {
+    target.focus();
+    expect(document.activeElement).toBe(coarse ? document.body : target);
+  }
+  vi.runAllTimers();
+  group.focus();
+  expect(document.activeElement).toBe(group);
+  group.blur();
   focusOverlayFallback();
   expect(document.activeElement).toBe(main);
   dispose();

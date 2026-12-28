@@ -4,17 +4,24 @@ import { isCoarsePointer } from "../platform/media";
 export const STAGE_TITLE_FOCUS_KEY = "thread-title";
 
 export function suppressStageMouseFocus(e: MouseEvent & { currentTarget: HTMLElement }): void {
-  if (e.defaultPrevented) return;
   const main = e.currentTarget;
-  const timeline =
-    e.target instanceof Element && isCoarsePointer()
-      ? e.target.closest<HTMLElement>("[data-timeline-scroll]")
-      : null;
-  main.removeAttribute("tabindex");
-  timeline?.removeAttribute("tabindex");
+  if (e.defaultPrevented || !(e.target instanceof Element) || !main.contains(e.target)) return;
+  const paused = new Map([[main, main.tabIndex]]);
+  if (isCoarsePointer()) {
+    for (const el of e.composedPath()) {
+      if (el === main) break;
+      if (!(el instanceof HTMLElement) || !el.hasAttribute("tabindex")) continue;
+      const role = el.getAttribute("role");
+      if (role === "region" || role === "group" || el.hasAttribute("data-timeline-key")) {
+        paused.set(el, el.tabIndex);
+      }
+    }
+  }
+  for (const el of paused.keys()) el.setAttribute("tabindex", "");
   setTimeout(() => {
-    main.tabIndex = -1;
-    if (timeline) timeline.tabIndex = 0;
+    for (const [el, index] of paused) {
+      if (el.getAttribute("tabindex") === "") el.tabIndex = index;
+    }
   }, 0);
 }
 
