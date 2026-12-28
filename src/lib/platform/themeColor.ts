@@ -6,6 +6,7 @@ import {
   type MediaQueryHost,
 } from "./media";
 
+const DRAG_TINT_INTERVAL_MS = 80;
 const PHONE_THEME_COLOR = "#161a20";
 const PHONE_SHEET_THEME_COLOR = "#0b0d10";
 const WIDE_THEME_COLOR = "#0e1116";
@@ -67,6 +68,12 @@ export function registerSheetThemeColor(): {
   dispose: () => void;
 } {
   const token = {};
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  const flush = () => {
+    clearTimeout(pending);
+    pending = undefined;
+    notifyThemeColor();
+  };
   return {
     setProgress: (progress: number) => {
       const clamped = Number.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : 0;
@@ -76,10 +83,11 @@ export function registerSheetThemeColor(): {
         if (sheetScrims.get(token) === clamped) return;
         sheetScrims.set(token, clamped);
       }
-      notifyThemeColor();
+      if (clamped === 0 || clamped === 1) flush();
+      else pending ??= setTimeout(flush, DRAG_TINT_INTERVAL_MS);
     },
     dispose: () => {
-      if (sheetScrims.delete(token)) notifyThemeColor();
+      if (sheetScrims.delete(token)) flush();
     },
   };
 }

@@ -259,6 +259,20 @@ describe("scrollFade math & attachments", () => {
     expect(mask).toContain("#000 calc(100% - 34px)");
     expect(mask).toContain("transparent calc(100% - 10px), transparent 100%");
 
+    const rect = vi.spyOn(sheetBody.node, "getBoundingClientRect");
+    const style = vi.spyOn(globalThis, "getComputedStyle");
+    const masks = new Set<string | undefined>();
+    for (let pos = 1; pos <= 31; pos++) {
+      scroller.node.scrollTop = pos;
+      scroller.node.dispatch("scroll");
+      flush();
+      masks.add(scroller.styleProps.get("mask-image"));
+    }
+    expect(masks.size).toBe(24);
+    expect(rect).not.toHaveBeenCalled();
+    expect(style).not.toHaveBeenCalled();
+    style.mockRestore();
+
     safeBottom = "0px";
     for (const cb of observedRootAttrs) cb([], {} as MutationObserver);
     flush();

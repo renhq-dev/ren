@@ -536,21 +536,29 @@ describe("bindVisualViewport & keyboard.js", () => {
       resolveThemeColor(false, 1),
     ]).toEqual(["#161a20", "#111418", "#0b0d10", "#0e1116"]);
 
+    vi.useFakeTimers();
     const sheetA = registerSheetThemeColor();
     const sheetB = registerSheetThemeColor();
     sheetA.setProgress(1);
     expect(attrs.get("content")).toBe("#0b0d10");
+    sheetA.setProgress(0.8);
+    vi.advanceTimersByTime(48);
     sheetA.setProgress(0.5);
+    expect(attrs.get("content")).toBe("#0b0d10");
+    vi.advanceTimersByTime(32);
     expect(attrs.get("content")).toBe("#111418");
     sheetB.setProgress(1);
     expect(attrs.get("content")).toBe("#0b0d10");
     sheetB.dispose();
     expect(attrs.get("content")).toBe("#111418");
+    sheetA.setProgress(0.3);
     sheetA.setProgress(0);
     expect(attrs.get("content")).toBe("#161a20");
 
+    sheetA.setProgress(0.2);
     sheetA.setProgress(1);
     expect(attrs.get("content")).toBe("#0b0d10");
+    expect(vi.getTimerCount()).toBe(0);
     mq.matches = false;
     target.dispatchEvent(new Event("change"));
     expect(attrs.get("content")).toBe("#0e1116");

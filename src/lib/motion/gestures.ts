@@ -79,6 +79,8 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
       360,
     ));
   const height = () => measured || measure();
+  const resizes = new ResizeObserver(measure);
+  resizes.observe(sheetEl, { box: "border-box" });
   const isCatching = () =>
     isDismissing?.() ||
     (control.isFlying() && (isExiting ? isExiting() : sheetEl.dataset.state === "closed"));
@@ -163,7 +165,6 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
       return;
     }
     if (control.isHolding() || prefersReducedMotion() || sheetEl.dataset.motion === "none") return;
-    measure();
     const includeScrim = open ? (animateScrimOnEnter?.() ?? true) : true;
     control.glide(guarded, open ? height() : 0, open ? 0 : height(), includeScrim);
   });
@@ -171,6 +172,7 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
 
   return () => {
     onControl?.(null);
+    resizes.disconnect();
     watcher.disconnect();
     control.dispose();
   };

@@ -1,3 +1,4 @@
+import "../../test/resizeObserver";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeAnimatable, type FakeAnimation } from "../../test/waapi";
 import {
@@ -894,6 +895,35 @@ describe("gestures", () => {
     fire(content, "pointermove", 100, 420, { pointerId: 3 });
     fire(content, "pointerup", 100, 420, { pointerId: 3 });
     expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the resized sheet extent on close without forcing another layout", () => {
+    let resize!: () => void;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: () => void) {
+          resize = cb;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const sheet = Object.assign(new FakeElement(), { isConnected: true });
+    sheet.dataset.state = "open";
+    unbind = bindBottomSheetDrag({ sheetEl: asEl(sheet), onDismiss: vi.fn() });
+    resize();
+    sheet.offsetHeight = 530;
+    resize();
+    const measure = vi.spyOn(window, "getComputedStyle");
+    const rect = vi.spyOn(sheet, "getBoundingClientRect");
+    sheet.dataset.state = "closed";
+    for (const obs of Array.from(FakeMO.active)) if (obs.targets.includes(sheet)) obs.cb();
+    const motion = sheet.anim.last()!;
+    expect(motion.keyframes.at(-1)?.transform).toContain("530.0px");
+    motion.finish();
+    expect(measure).not.toHaveBeenCalled();
+    expect(rect).not.toHaveBeenCalled();
   });
 
   it("reports bottom-sheet scrim progress while dragging and on cancel or dismiss", () => {

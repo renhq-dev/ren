@@ -217,7 +217,6 @@ export function bindAxisDrag({
       current.scrimEl.style.opacity = "";
       current.scrimEl.style.pointerEvents = "";
     }
-    panelEl.getBoundingClientRect();
     for (const el of current.layers) el.style.transition = "";
   };
 

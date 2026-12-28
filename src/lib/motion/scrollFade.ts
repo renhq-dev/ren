@@ -184,9 +184,8 @@ function hasScrollableSheetAncestor(el: HTMLElement, boundary: HTMLElement): boo
   return false;
 }
 
-export function readSheetSafeBottom(el: HTMLElement): number {
+export function readSheetSafeBottom(el: HTMLElement, sheetBody = resolveSheetBody(el)): number {
   if (typeof getComputedStyle !== "function") return 0;
-  const sheetBody = resolveSheetBody(el);
   if (!sheetBody) return 0;
   if (hasFollowingDialogFooter(el, sheetBody)) return 0;
   if (hasScrollableSheetAncestor(el, sheetBody)) return 0;
@@ -243,25 +242,25 @@ function observeScroll(
   options: {
     contentEl?: HTMLElement | null | undefined;
     mutations?: boolean | undefined;
-    update: () => void;
+    update: (refresh: boolean) => void;
     clear: () => void;
   },
 ): ScrollFadeHandle {
   let raf = 0;
   let disposed = false;
-  const update = () => {
-    if (!disposed) options.update();
+  const refresh = () => {
+    if (!disposed) options.update(true);
   };
   const schedule = () => {
     if (disposed || raf) return;
     raf = requestAnimationFrame(() => {
       raf = 0;
-      update();
+      if (!disposed) options.update(false);
     });
   };
 
   el.addEventListener("scroll", schedule, { passive: true });
-  const ro = new ResizeObserver(update);
+  const ro = new ResizeObserver(refresh);
   ro.observe(el);
   if (options.contentEl && options.contentEl !== el) ro.observe(options.contentEl);
   const mo =
@@ -281,7 +280,7 @@ function observeScroll(
   };
   if (getOwner()) onCleanup(stop);
 
-  return { update: schedule, refresh: update, stop };
+  return { update: schedule, refresh, stop };
 }
 
 function clearOverflowFocus(el: HTMLElement): void {
@@ -357,9 +356,13 @@ export function attachScrollFade(
   let maskSuspended = suspendsMaskOnFocus();
   let detachSafeBottomWatch: (() => void) | null = null;
 
+  let safeBottomPx: number | undefined;
   const ensureSafeBottomWatch = (sheetBody: HTMLElement | null) => {
     if (detachSafeBottomWatch || !sheetBody || axis !== "y") return;
-    const onViewport = () => handle.update();
+    const onViewport = () => {
+      safeBottomPx = undefined;
+      handle.update();
+    };
     const stopVv = onVisualViewportResize(onViewport);
     const hasWindow = typeof window !== "undefined";
     if (hasWindow) window.addEventListener("resize", onViewport);
@@ -403,15 +406,17 @@ export function attachScrollFade(
   const handle = observeScroll(el, {
     contentEl: options.contentEl,
     mutations: options.observeMutations ?? !options.contentEl,
-    update: () => {
+    update: (refresh) => {
       const metrics = readMetrics?.() ?? readAxisMetrics(el, axis);
       overflowFocus?.sync(metrics);
       const nextSuspended = suspendsMaskOnFocus();
       const suspendedChanged = nextSuspended !== maskSuspended;
       maskSuspended = nextSuspended;
-      const sheetBody = axis === "y" ? resolveSheetBody(el) : null;
-      ensureSafeBottomWatch(sheetBody);
-      const safeBottomPx = sheetBody ? readSheetSafeBottom(el) : 0;
+      if (refresh || safeBottomPx === undefined) {
+        const sheetBody = axis === "y" ? resolveSheetBody(el) : null;
+        ensureSafeBottomWatch(sheetBody);
+        safeBottomPx = sheetBody ? readSheetSafeBottom(el, sheetBody) : 0;
+      }
       const next = computeScrollFade(metrics, maxFadePx, safeBottomPx);
       if (
         !suspendedChanged &&
