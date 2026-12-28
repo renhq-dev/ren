@@ -391,6 +391,123 @@ describe("gestures", () => {
     expect([aside.dataset.swiping, aside.style.transform]).toEqual([undefined, ""]);
   });
 
+  const mountDrawer = () => {
+    const shell = new FakeElement();
+    const aside = Object.assign(new FakeElement(), { isConnected: true });
+    const main = new FakeElement();
+    shell.append(aside, main);
+    let open = false;
+    unbind = bindMobileDrawerDrag({
+      shellEl: asEl(shell),
+      asideEl: asEl(aside),
+      mainEl: asEl(main),
+      getScrimEl: () => undefined,
+      isDrawer: () => true,
+      isEnabled: () => true,
+      isOpen: () => open,
+      onOpen: () => {
+        open = true;
+      },
+      onClose: () => {
+        open = false;
+      },
+      onOpenCommit: vi.fn(),
+    });
+    const toggle = () => {
+      open = !open;
+      for (const obs of Array.from(FakeMO.active)) if (obs.targets.includes(aside)) obs.cb();
+      return aside.anim.last()!;
+    };
+    return { aside, main, toggle };
+  };
+
+  it("reuses drawer geometry across glides and resting swipes until the drawer or window resizes", () => {
+    let resize!: () => void;
+    const observe = vi.fn();
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: () => void) {
+          resize = cb;
+        }
+        observe = observe;
+        disconnect = disconnect;
+      },
+    );
+    const add = vi.spyOn(window, "addEventListener");
+    const remove = vi.spyOn(window, "removeEventListener");
+    const { aside, main, toggle } = mountDrawer();
+    const width = vi.fn(() => 350);
+    Object.defineProperty(aside, "offsetWidth", { get: width });
+    aside.computed.paddingLeft = "40px";
+    const style = vi.spyOn(window, "getComputedStyle");
+    const glide = (index: number, extent: number) => {
+      const motion = toggle();
+      expect(motion.keyframes.at(index)?.transform).toContain(`-${extent}.0px`);
+      motion.finish();
+    };
+    glide(0, 310);
+    glide(-1, 310);
+    glide(0, 310);
+    expect(width).toHaveBeenCalledTimes(1);
+    expect(style).toHaveBeenCalledTimes(1);
+
+    expect(observe).toHaveBeenCalledWith(aside, { box: "border-box" });
+    width.mockReturnValue(320);
+    resize();
+    glide(-1, 280);
+    aside.computed.paddingLeft = "20px";
+    win.dispatchEvent(new Event("resize"));
+    glide(0, 300);
+    glide(-1, 300);
+    fire(main, "pointerdown", 20);
+    fire(main, "pointermove", 80);
+    vi.advanceTimersByTime(16);
+    expect(aside.style.transform).toContain("-250.0px");
+    expect(width).toHaveBeenCalledTimes(3);
+    expect(style).toHaveBeenCalledTimes(3);
+
+    unbind();
+    expect(disconnect).toHaveBeenCalledOnce();
+    const listener = add.mock.calls.find(([type]) => type === "resize")?.[1];
+    expect(remove).toHaveBeenCalledWith("resize", listener);
+  });
+
+  it("retries a hidden drawer measurement and catches the visible transform before cancellation", () => {
+    const { aside, toggle } = mountDrawer();
+    aside.offsetWidth = 0;
+    const opening = toggle();
+    expect(opening.keyframes[0]?.transform).toContain("-319.8px");
+    opening.finish();
+    aside.offsetWidth = 290;
+    const closing = toggle();
+    expect(closing.keyframes.at(-1)?.transform).toContain("-290.0px");
+    closing.seek(80);
+    aside.rect = { left: -127, right: 163, top: 0, bottom: 844 };
+    const transform = vi.fn(() => (closing.cancelled ? "none" : "matrix(1, 0, 0, 1, -127, 0)"));
+    Object.defineProperty(aside.computed, "transform", { get: transform, enumerable: true });
+    fire(aside, "pointerdown", 60, 100);
+    expect(transform).toHaveBeenCalledOnce();
+    expect(aside.style.transform).toContain("-127.0px");
+    fire(aside, "pointermove", 90, 100);
+    vi.advanceTimersByTime(16);
+    expect(aside.style.transform).toContain("-97.0px");
+  });
+
+  it("preserves visible overshoot when a closing swipe catches the opening spring", () => {
+    const { aside, main } = mountDrawer();
+    fire(main, "pointerdown", 0);
+    fire(main, "pointermove", 370);
+    fire(main, "pointerup", 370);
+    expect(aside.dataset.gliding).toBe("true");
+    aside.computed.transform = "matrix(1, 0, 0, 1, 18, 0)";
+    fire(aside, "pointerdown", 150);
+    fire(aside, "pointermove", 140);
+    vi.advanceTimersByTime(16);
+    expect(aside.style.transform).toBe("translate3d(18.0px, 0, 0)");
+  });
+
   it("opens the mobile drawer on quick post-hold flicks, natural thumb arcs, moderate holds, and closing-glide re-opens", () => {
     const shell = new FakeElement();
     const aside = Object.assign(new FakeElement(), {

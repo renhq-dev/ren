@@ -8,6 +8,7 @@ import {
 } from "./axisDrag";
 import {
   hasActiveSelection,
+  invertRubberband,
   isGestureIgnored,
   isGestureLocked,
   isPointInside,
@@ -104,9 +105,9 @@ export function bindBottomSheetDrag(options: BottomSheetDragOptions): () => void
     direction: 1,
     lockRatio: 1.2,
     scrollBoundary: sheetEl,
-    start: () => {
+    start: (flightPosition) => {
       measure();
-      return Math.max(0, readLiveTranslate(sheetEl).y);
+      return flightPosition ?? Math.max(0, readLiveTranslate(sheetEl).y);
     },
     applied,
     scrimAt,
@@ -210,6 +211,7 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
     onSettle,
   } = options;
   let width = 300;
+  let widthValid = false;
   let shownOpen = isOpen();
 
   const applied = (x: number) =>
@@ -227,25 +229,45 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
     scrimEl.style.pointerEvents = held ? (progress > 0.01 ? "auto" : "none") : "";
   };
 
-  const measureLiveX = () => {
+  const invalidateWidth = () => {
+    widthValid = false;
+  };
+  const resizes = new ResizeObserver(invalidateWidth);
+  resizes.observe(asideEl, { box: "border-box" });
+  window.addEventListener("resize", invalidateWidth);
+
+  const ensureWidth = () => {
+    if (widthValid) return;
+    const fullWidth = asideEl.offsetWidth;
     width = visibleExtent(
-      asideEl.offsetWidth,
+      fullWidth,
       readPx(window.getComputedStyle(asideEl).paddingLeft),
       Math.min(window.innerWidth * 0.82, 320),
     );
-    return readLiveTranslate(asideEl).x;
+    widthValid = fullWidth > 0;
   };
-  const clampToDrawer = (x: number) => Math.max(-width, Math.min(0, x));
+
+  const start = (fromClosed: boolean) => {
+    onDragStart?.();
+    ensureWidth();
+    if (!control.isFlying()) return fromClosed ? -width : 0;
+    const liveX = readLiveTranslate(asideEl).x;
+    if (
+      fromClosed &&
+      Math.abs(liveX) < 1 &&
+      Number.parseFloat(window.getComputedStyle(asideEl).opacity) < 0.05
+    ) {
+      return -width;
+    }
+    return liveX > 0 ? invertRubberband(liveX, DRAWER_OVERSHOOT_LIMIT_PX) : bound(liveX);
+  };
 
   const closing: AxisDrag = {
     axis: "x",
     direction: -1,
     lockRatio: 1.2,
     scrollBoundary: asideEl,
-    start: () => {
-      onDragStart?.();
-      return clampToDrawer(measureLiveX());
-    },
+    start: () => start(false),
     applied,
     bound,
     scrimAt,
@@ -267,13 +289,7 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
     direction: 1,
     lockRatio: 1.2,
     scrollBoundary: mainEl,
-    start: () => {
-      onDragStart?.();
-      const liveX = measureLiveX();
-      const hiddenAtRest =
-        Math.abs(liveX) < 1 && Number.parseFloat(window.getComputedStyle(asideEl).opacity) < 0.05;
-      return hiddenAtRest ? -width : clampToDrawer(liveX);
-    },
+    start: () => start(true),
     applied,
     bound,
     scrimAt,
@@ -332,13 +348,15 @@ export function bindMobileDrawerDrag(options: MobileDrawerDragOptions): () => vo
       if (asideEl.dataset.motion === "none") control.stop();
       return;
     }
-    measureLiveX();
+    ensureWidth();
     control.glide(open ? opening : closing, open ? -width : 0, open ? 0 : -width);
   });
   watcher.observe(asideEl, { attributes: true, attributeFilter: ["class", "data-state"] });
 
   return () => {
     watcher.disconnect();
+    resizes.disconnect();
+    window.removeEventListener("resize", invalidateWidth);
     if (!isDrawer()) control.stop();
     control.dispose();
   };
@@ -363,9 +381,9 @@ export function bindFloatingNoticeDrag(options: FloatingNoticeDragOptions): () =
     lockRatio: 1.2,
     bidirectional: true,
     scrollBoundary: noticeEl,
-    start: () => {
+    start: (flightPosition) => {
       measure();
-      return Math.min(0, readLiveTranslate(noticeEl).y);
+      return flightPosition ?? Math.min(0, readLiveTranslate(noticeEl).y);
     },
     applied,
     scrimAt: () => 0,

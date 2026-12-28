@@ -1,3 +1,4 @@
+import "../../test/resizeObserver";
 import { createRenderEffect, createRoot, createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubFrames } from "../../test/domStubs";

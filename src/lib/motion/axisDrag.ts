@@ -22,7 +22,6 @@ import {
   VelocityTracker,
   type SpringLayer,
   type SpringPreset,
-  type SpringState,
   type WaapiSpringHandle,
 } from "./spring";
 
@@ -39,7 +38,7 @@ export interface AxisDrag {
   direction: 1 | -1;
   lockRatio: number;
   scrollBoundary: HTMLElement;
-  start: () => number;
+  start: (flightPosition: number | undefined) => number;
   applied: (position: number) => number;
   bound?: (position: number) => number;
   scrimAt: (position: number) => number;
@@ -220,21 +219,6 @@ export function bindAxisDrag({
     for (const el of current.layers) el.style.transition = "";
   };
 
-  const hold = (): {
-    state: SpringState;
-    layers: HTMLElement[];
-    hadScrim: boolean;
-    hasScrimChannel: boolean;
-  } | null => {
-    const current = flight;
-    if (!current) return null;
-    const state = current.motion.state();
-    const hadScrim = current.scrimEl !== undefined;
-    const hasScrimChannel = current.hasScrimChannel;
-    retire(current);
-    return { state, layers: current.layers, hadScrim, hasScrimChannel };
-  };
-
   const restingAlong = (current: Flight) => {
     const rest = current.drag.restingAt();
     return current.drag.bound?.(rest) ?? rest;
@@ -395,15 +379,15 @@ export function bindAxisDrag({
   const commit = (committing: AxisDrag, slack: number, nowMs = performance.now()) => {
     committed = true;
     firstFrameHook = committing.afterFirstFrame;
-    const held = hold();
-    const measured = committing.start();
-    const heldPos = held?.state.value[0] ?? 0;
-    base = held ? (committing.bound?.(heldPos) ?? heldPos) : measured;
+    const held = flight;
+    const live = held?.motion.state();
+    base = committing.start(live?.value[0]);
+    if (held) retire(held);
     const scrimEl = getScrimEl();
     dragScrimEl = scrimEl;
     dragScrimAnchor = null;
     if (scrimEl && held) {
-      if (!held.hadScrim) {
+      if (!held.scrimEl) {
         const startOpacity = readLiveOpacity(scrimEl);
         if (Math.abs(startOpacity - committing.scrimAt(base)) > 0.01) {
           dragScrimAnchor = {
@@ -414,7 +398,7 @@ export function bindAxisDrag({
           };
         }
       } else if (held.hasScrimChannel) {
-        const startOpacity = clampUnit(held.state.value[1] ?? committing.scrimAt(base));
+        const startOpacity = clampUnit(live?.value[1] ?? committing.scrimAt(base));
         if (Math.abs(startOpacity - committing.scrimAt(base)) > 0.01) {
           dragScrimAnchor = {
             base,
