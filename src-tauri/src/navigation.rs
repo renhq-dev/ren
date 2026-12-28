@@ -443,6 +443,42 @@ mod tests {
     }
 
     #[test]
+    fn shell_payload_matches_the_web_contract() {
+        let bridge: serde_json::Value = serde_json::from_str(include_str!("bridge.json")).unwrap();
+        let script = shell_script(crate::PLATFORM, &url("tauri://localhost"), &[], None);
+        assert!(script.starts_with(&format!(
+            "Object.defineProperty(window,{},",
+            bridge["global"]
+        )));
+        let payload = parse_shell_script_json(&script);
+        let fields: std::collections::BTreeSet<_> = payload.as_object().unwrap().keys().collect();
+        let expected: std::collections::BTreeSet<String> =
+            serde_json::from_value(bridge["fields"].clone()).unwrap();
+        assert_eq!(fields, expected.iter().collect());
+        assert_eq!(payload["nativeApi"], bridge["nativeApi"]);
+        assert_eq!(bridge["nativeApi"], APP_NATIVE_API);
+        let [ios, macos]: [String; 2] =
+            serde_json::from_value(bridge["platforms"].clone()).unwrap();
+        let file = syn::parse_file(include_str!("lib.rs")).unwrap();
+        let platform = file
+            .items
+            .iter()
+            .find_map(|item| match item {
+                syn::Item::Const(c) if c.ident == "PLATFORM" => Some(&c.expr),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(
+            **platform,
+            syn::parse_quote!(if cfg!(target_os = "ios") { #ios } else { #macos })
+        );
+        let assignment = format!("dataset.vibrancy={}", bridge["vibrancy"]);
+        assert!(vibrancy_seed_script(true).unwrap().contains(&assignment));
+        #[cfg(target_os = "macos")]
+        assert!(vibrancy_script(true).contains(&assignment));
+    }
+
+    #[test]
     fn normalize_bundle_locale_filters_base_and_invalid_tags() {
         assert_eq!(normalize_bundle_locale("en"), Some("en".into()));
         assert_eq!(normalize_bundle_locale(" zh-Hans "), Some("zh-Hans".into()));

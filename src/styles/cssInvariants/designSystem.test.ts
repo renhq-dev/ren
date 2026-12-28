@@ -1072,7 +1072,7 @@ describe("design system CSS guardrails", () => {
     ).toEqual([]);
     expect(
       findFontWeightOffenders(RULES),
-      "Never use font-weight: 600 with --text-sm or in src/components/ui/Button.module.css (use 500); allowed font-weight values are enforced by .stylelintrc.json",
+      "Never use font-weight: 600 with --text-sm or in src/components/ui/Button.module.css (use 500); allowed font-weight values are enforced by stylelint.config.mjs",
     ).toEqual([]);
   });
 

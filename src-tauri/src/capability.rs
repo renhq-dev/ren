@@ -343,67 +343,6 @@ mod tests {
         let handler_set = unique_set(&handler_commands, "lib.rs generate_handler!");
         assert_eq!(build_set, handler_set);
 
-        let default_capability: serde_json::Value =
-            serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
-        let default_permissions: Vec<&str> = default_capability["permissions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|entry| entry.as_str().unwrap())
-            .collect();
-        let _ = unique_set(&default_permissions, "capabilities/default.json");
-
-        let default_allow: Vec<&str> = default_permissions
-            .iter()
-            .copied()
-            .filter(|permission| permission.starts_with("allow-"))
-            .collect();
-        let default_allow_set = unique_set(&default_allow, "default.json allow-*");
-        let expected_default_allow: BTreeSet<String> = build_commands
-            .iter()
-            .map(|command| command_permission(command))
-            .collect();
-        assert_eq!(default_allow_set, expected_default_allow);
-
-        let default_window: BTreeSet<String> = default_permissions
-            .iter()
-            .copied()
-            .filter(|permission| permission.starts_with("core:window:"))
-            .map(ToString::to_string)
-            .collect();
-
-        let _ = unique_set(SERVER_PERMISSIONS, "capability.rs SERVER_PERMISSIONS");
-        assert!(build_set.contains("probe_server"));
-        assert!(build_set.contains("local_server"));
-        assert!(!SERVER_PERMISSIONS.contains(&"allow-probe-server"));
-        assert!(!SERVER_PERMISSIONS.contains(&"allow-local-server"));
-
-        let mut server_allow = BTreeSet::new();
-        let mut server_window = BTreeSet::new();
-        let mut server_other = Vec::new();
-        for &permission in SERVER_PERMISSIONS {
-            if permission.starts_with("allow-") {
-                server_allow.insert(permission.to_string());
-            } else if permission.starts_with("core:window:") {
-                server_window.insert(permission.to_string());
-            } else {
-                server_other.push(permission);
-            }
-        }
-        assert_eq!(
-            server_other,
-            Vec::<&str>::new(),
-            "unexpected permissions in SERVER_PERMISSIONS"
-        );
-        assert!(!default_window.is_empty());
-        assert_eq!(server_window, default_window);
-        let expected_server_allow: BTreeSet<String> = build_commands
-            .iter()
-            .filter(|command| !matches!(command.as_str(), "probe_server" | "local_server"))
-            .map(|command| command_permission(command))
-            .collect();
-        assert_eq!(server_allow, expected_server_allow);
-
         let desktop_shell = extract_const_str_slice(
             native_source,
             Some("#[cfg(desktop)]"),
@@ -414,6 +353,10 @@ mod tests {
             Some("#[cfg(mobile)]"),
             "pub const SHELL_COMMANDS: &[&str] = &[",
         );
+        let bridge: serde_json::Value = serde_json::from_str(include_str!("bridge.json")).unwrap();
+        assert_eq!(bridge["desktop"], serde_json::json!(desktop_shell));
+        assert_eq!(bridge["mobile"], serde_json::json!(mobile_shell));
+
         let desktop_set = unique_set(&desktop_shell, "native.rs desktop SHELL_COMMANDS");
         let mobile_set = unique_set(&mobile_shell, "native.rs mobile SHELL_COMMANDS");
 
@@ -422,17 +365,35 @@ mod tests {
         #[cfg(mobile)]
         assert_eq!(mobile_shell, crate::native::SHELL_COMMANDS);
 
-        for command in desktop_set.union(&mobile_set) {
-            assert!(
-                build_set.contains(command),
-                "SHELL_COMMANDS entry {command} missing from build.rs COMMANDS"
-            );
-            let permission = command_permission(command);
-            assert!(
-                server_allow.contains(&permission),
-                "SHELL_COMMANDS entry {command} missing from SERVER_PERMISSIONS"
-            );
-        }
+        let advertised: BTreeSet<_> = desktop_set.union(&mobile_set).cloned().collect();
+        let local_commands = ["probe_server", "local_server"];
+        assert_eq!(bridge["local"], serde_json::json!(local_commands));
+        let local = unique_set(&local_commands, "local commands");
+        assert!(advertised.is_disjoint(&local));
+        assert_eq!(build_set, &advertised | &local);
+
+        let default_capability: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
+        let defaults: Vec<String> =
+            serde_json::from_value(default_capability["permissions"].clone()).unwrap();
+        let bundled = unique_set(&defaults, "capabilities/default.json");
+        let server = unique_set(SERVER_PERMISSIONS, "capability.rs SERVER_PERMISSIONS");
+        let windows: BTreeSet<_> = bundled
+            .iter()
+            .filter(|p| p.starts_with("core:window:"))
+            .cloned()
+            .collect();
+        assert!(!windows.is_empty());
+        let permissions = |names: &BTreeSet<String>| -> BTreeSet<String> {
+            names
+                .iter()
+                .map(|command| command_permission(command))
+                .collect()
+        };
+        assert_eq!(server, &windows | &permissions(&advertised));
+        let mut expected = &windows | &permissions(&build_set);
+        expected.insert("core:default".to_string());
+        assert_eq!(bundled, expected);
     }
 
     const UNSAFE_FFI_ALLOWLIST: &[&str] = &[
@@ -509,9 +470,97 @@ mod tests {
     }
 
     #[derive(Default)]
-    struct Commands<'ast> {
+    struct NativeSource<'ast> {
         functions: Vec<&'ast syn::ItemFn>,
         unsupported: bool,
+        events: BTreeSet<String>,
+        dataset: BTreeSet<String>,
+    }
+
+    impl NativeSource<'_> {
+        fn record_string(&mut self, literal: &syn::Lit) {
+            match literal {
+                syn::Lit::Str(s) => self.record_literal(&s.value()),
+                syn::Lit::ByteStr(s) => self.record_literal(&String::from_utf8_lossy(&s.value())),
+                syn::Lit::CStr(s) => self.record_literal(&s.value().to_string_lossy()),
+                _ => {}
+            }
+        }
+
+        fn record_literal(&mut self, value: &str) {
+            for token in value.split(['\'', '"', '`']) {
+                if token.starts_with("ren-native-")
+                    && !token.starts_with("ren-native-test-")
+                    && !token.contains(char::is_whitespace)
+                {
+                    self.events.insert(token.to_owned());
+                }
+            }
+            for rest in value.split("dataset").skip(1) {
+                let prop: String = rest
+                    .trim_start()
+                    .strip_prefix('.')
+                    .expect("use dataset.property")
+                    .trim_start()
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .collect();
+                assert!(!prop.is_empty(), "unsupported dataset access: {value}");
+                self.dataset.insert(prop);
+            }
+        }
+
+        fn macro_literals(&mut self, tokens: TokenStream) {
+            for token in tokens {
+                match token {
+                    TokenTree::Group(group) => self.macro_literals(group.stream()),
+                    TokenTree::Literal(lit) => {
+                        if let Ok(literal) = syn::parse_str::<syn::Lit>(&lit.to_string()) {
+                            self.record_string(&literal);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn production_bridge_tokens_match_the_web_contract() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut sources = BTreeMap::new();
+        collect_rs_files(&root, &root, &mut sources);
+        let mut events = BTreeSet::new();
+        let mut dataset = BTreeSet::new();
+        for source in sources.values() {
+            let file = syn::parse_file(source).unwrap();
+            let mut commands = NativeSource::default();
+            commands.visit_file(&file);
+            events.extend(commands.events);
+            dataset.extend(commands.dataset);
+        }
+        let bridge: serde_json::Value = serde_json::from_str(include_str!("bridge.json")).unwrap();
+        assert_eq!(bridge["rustEvents"], serde_json::json!(events));
+        assert_eq!(bridge["dataset"], serde_json::json!(dataset));
+    }
+
+    #[test]
+    fn bridge_tokens_include_macros_and_exclude_tests() {
+        let file = syn::parse_file(
+            r##"
+            #[cfg(test)] mod tests { const NAME: &str = "ren-native-ignored"; }
+            fn emit() { format!(r#"Event('ren-native-extra'); root.dataset.extra = {}"#, 1); }
+            const EVENT: &str = "ren-native-other";
+        "##,
+        )
+        .unwrap();
+        let mut commands = NativeSource::default();
+        commands.visit_file(&file);
+        assert_eq!(
+            commands.events,
+            BTreeSet::from(["ren-native-extra".into(), "ren-native-other".into()])
+        );
+        assert_eq!(commands.dataset, BTreeSet::from(["extra".into()]));
     }
 
     macro_rules! visit_unless_test {
@@ -524,7 +573,7 @@ mod tests {
         };
     }
 
-    impl<'ast> Visit<'ast> for Commands<'ast> {
+    impl<'ast> Visit<'ast> for NativeSource<'ast> {
         visit_unless_test! {
             visit_file: File,
             visit_item_const: ItemConst,
@@ -595,8 +644,13 @@ mod tests {
             visit::visit_attribute(self, attr);
         }
 
+        fn visit_lit(&mut self, literal: &'ast syn::Lit) {
+            self.record_string(literal);
+        }
+
         fn visit_token_stream(&mut self, tokens: &'ast TokenStream) {
             self.unsupported |= contains_command(tokens.clone());
+            self.macro_literals(tokens.clone());
         }
     }
 
@@ -624,7 +678,7 @@ mod tests {
         let mut found = BTreeSet::new();
         for (file, source) in sources {
             let ast = syn::parse_file(source).map_err(|err| format!("{file}: {err}"))?;
-            let mut commands = Commands::default();
+            let mut commands = NativeSource::default();
             commands.visit_file(&ast);
             if commands.unsupported {
                 return Err(format!(
@@ -638,6 +692,8 @@ mod tests {
                         return Err(format!("{file}: {name} must authorize first"));
                     }
                     found.insert(name);
+                } else if !matches!(name.as_str(), "probe_server" | "local_server") {
+                    return Err(format!("{file}: unregistered command {name}"));
                 }
             }
         }
@@ -690,6 +746,7 @@ mod tests {
         assert!(check(&format!("#[cfg(test)] {valid}"), &["allow-leak"]).is_err());
         assert!(check(&format!("{valid} fn broken( {{"), &["allow-leak"]).is_err());
         for unsupported in [
+            "#[tauri::command] fn unregistered() {}",
             "wrap!({ #[tauri::command] fn leak() {} });",
             "#[cfg_attr(mobile, tauri::command)] fn leak() {}",
             "#[tauri::command] struct Unexpected;",

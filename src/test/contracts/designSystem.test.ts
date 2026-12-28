@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import solidLists from "../../../scripts/solid-lists.mjs";
 import { auditDesignSystem } from "../../../scripts/audit-design-system.mjs";
 import {
   CSS_SOURCES,
@@ -13,6 +14,9 @@ import {
   isNode,
   jsxAttributes,
   lineAt,
+  memberPropertyName,
+  propertyKeyName,
+  staticStringValue,
   parseTsModule,
   unwrapExpr,
   unwrapParens,
@@ -836,70 +840,6 @@ const MUTATING_ARRAY_METHODS = new Set([
   "copyWithin",
 ]);
 
-const unwrapStaticTypeWrappers = unwrapExpr;
-
-function isStaticConstValue(node: AstNode): boolean {
-  const expr = unwrapStaticTypeWrappers(node);
-  if (expr.type === "Literal") return true;
-  if (expr.type === "Identifier" && expr.name === "undefined") return true;
-  if (
-    expr.type === "UnaryExpression" &&
-    (expr.operator === "-" || expr.operator === "+") &&
-    isNode(expr.argument)
-  ) {
-    const inner = unwrapStaticTypeWrappers(expr.argument);
-    return inner.type === "Literal" && typeof inner.value === "number";
-  }
-  if (
-    expr.type === "TemplateLiteral" &&
-    Array.isArray(expr.expressions) &&
-    expr.expressions.length === 0
-  ) {
-    return true;
-  }
-  if (expr.type === "ArrayExpression" && Array.isArray(expr.elements)) {
-    return expr.elements.every(
-      (el) => isNode(el) && el.type !== "SpreadElement" && isStaticConstValue(el),
-    );
-  }
-  if (expr.type === "ObjectExpression" && Array.isArray(expr.properties)) {
-    return expr.properties.every(
-      (prop) =>
-        isNode(prop) &&
-        prop.type === "Property" &&
-        prop.kind === "init" &&
-        !prop.computed &&
-        !prop.method &&
-        isNode(prop.value) &&
-        isStaticConstValue(prop.value),
-    );
-  }
-  return false;
-}
-
-function isStaticConstArrayLiteral(node: AstNode): boolean {
-  const expr = unwrapStaticTypeWrappers(node);
-  if (expr.type === "ArrayExpression") return isStaticConstValue(expr);
-  if (
-    expr.type === "CallExpression" &&
-    isNode(expr.callee) &&
-    expr.callee.type === "MemberExpression" &&
-    !expr.callee.computed &&
-    isNode(expr.callee.object) &&
-    expr.callee.object.type === "Identifier" &&
-    expr.callee.object.name === "Object" &&
-    isNode(expr.callee.property) &&
-    expr.callee.property.type === "Identifier" &&
-    expr.callee.property.name === "freeze" &&
-    Array.isArray(expr.arguments) &&
-    expr.arguments.length === 1 &&
-    isNode(expr.arguments[0])
-  ) {
-    return isStaticConstArrayLiteral(expr.arguments[0]);
-  }
-  return false;
-}
-
 function collectPatternNames(pattern: AstNode, names: Set<string>): void {
   if (pattern.type === "Identifier" && typeof pattern.name === "string") {
     names.add(pattern.name);
@@ -931,73 +871,10 @@ function collectPatternNames(pattern: AstNode, names: Set<string>): void {
   }
 }
 
-function isShadowedInAncestors(name: string, ancestors: readonly AstNode[]): boolean {
-  for (let i = ancestors.length - 1; i >= 1; i--) {
-    const anc = ancestors[i];
-    if (!anc) continue;
-    if (
-      anc.type === "FunctionDeclaration" ||
-      anc.type === "FunctionExpression" ||
-      anc.type === "ArrowFunctionExpression"
-    ) {
-      if (Array.isArray(anc.params)) {
-        const paramNames = new Set<string>();
-        for (const param of anc.params) {
-          if (isNode(param)) collectPatternNames(param, paramNames);
-        }
-        if (paramNames.has(name)) return true;
-      }
-    } else if (anc.type === "BlockStatement" && Array.isArray(anc.body)) {
-      const blockNames = new Set<string>();
-      for (const stmt of anc.body) {
-        if (!isNode(stmt)) continue;
-        if (stmt.type === "VariableDeclaration" && Array.isArray(stmt.declarations)) {
-          for (const decl of stmt.declarations) {
-            if (isNode(decl) && decl.type === "VariableDeclarator" && isNode(decl.id)) {
-              collectPatternNames(decl.id, blockNames);
-            }
-          }
-        } else if (
-          stmt.type === "FunctionDeclaration" &&
-          isNode(stmt.id) &&
-          stmt.id.type === "Identifier" &&
-          typeof stmt.id.name === "string"
-        ) {
-          blockNames.add(stmt.id.name);
-        }
-      }
-      if (blockNames.has(name)) return true;
-    } else if (anc.type === "CatchClause" && isNode(anc.param)) {
-      const catchNames = new Set<string>();
-      collectPatternNames(anc.param, catchNames);
-      if (catchNames.has(name)) return true;
-    }
-  }
-  return false;
-}
-
-function solidForTagsForModule(module: ReturnType<typeof parseTsx>["module"]): Set<string> {
-  const tags = new Set<string>();
-  let forBoundElsewhere = false;
-  for (const imp of module.staticImports) {
-    const fromSolid = imp.moduleRequest.value === "solid-js";
-    for (const entry of imp.entries) {
-      if (entry.isType) continue;
-      if (fromSolid && entry.importName.kind === "Name" && entry.importName.name === "For") {
-        tags.add(entry.localName.value);
-      } else if (entry.localName.value === "For") {
-        forBoundElsewhere = true;
-      }
-    }
-  }
-  if (tags.size === 0 && !forBoundElsewhere) tags.add("For");
-  return tags;
-}
-
 function memberRootIdentifier(node: AstNode): string | null {
-  let current = unwrapStaticTypeWrappers(node);
+  let current = unwrapExpr(node);
   while (current.type === "MemberExpression" && isNode(current.object)) {
-    current = unwrapStaticTypeWrappers(current.object);
+    current = unwrapExpr(current.object);
   }
   return current.type === "Identifier" && typeof current.name === "string" ? current.name : null;
 }
@@ -1015,315 +892,115 @@ function resolveRelativeTsxImport(
   return null;
 }
 
-function extractLazyImportTarget(
-  expr: AstNode,
-  fromFile: string,
-  fileSet: ReadonlySet<string>,
-  lazyLoaders: ReadonlyMap<string, string>,
-): { file: string; exported: string } | null {
-  const unwrapped = unwrapStaticTypeWrappers(expr);
-  if (unwrapped.type === "Identifier" && typeof unwrapped.name === "string") {
-    const target = lazyLoaders.get(unwrapped.name);
-    return target ? { file: target, exported: "default" } : null;
-  }
-  const body = extractSingleReturnExpr(unwrapped);
-  if (!body) return null;
+function lazyTarget(
+  loader: AstNode,
+  loaders: Map<string, string>,
+  resolve: (spec: string) => string | null,
+) {
+  const arg = unwrapExpr(loader);
+  if (arg.type === "Identifier" && typeof arg.name === "string") return loaders.get(arg.name);
+  const body = extractSingleReturnExpr(arg);
+  if (!body) return undefined;
+  let name = "default";
+  let request = body;
   if (
-    body.type === "ImportExpression" &&
-    isNode(body.source) &&
-    body.source.type === "Literal" &&
-    typeof body.source.value === "string"
-  ) {
-    const target = resolveRelativeTsxImport(fromFile, body.source.value, fileSet);
-    return target ? { file: target, exported: "default" } : null;
-  }
-  if (
-    body.type === "CallExpression" &&
     isNode(body.callee) &&
-    body.callee.type === "MemberExpression" &&
-    !body.callee.computed &&
-    isNode(body.callee.property) &&
-    body.callee.property.type === "Identifier" &&
-    body.callee.property.name === "then" &&
-    isNode(body.callee.object) &&
-    body.callee.object.type === "ImportExpression" &&
-    isNode(body.callee.object.source) &&
-    body.callee.object.source.type === "Literal" &&
-    typeof body.callee.object.source.value === "string"
+    memberPropertyName(body.callee) === "then" &&
+    isNode(body.callee.object)
   ) {
-    const target = resolveRelativeTsxImport(fromFile, body.callee.object.source.value, fileSet);
-    if (!target) return null;
-    let exported = "default";
-    const thenFn =
-      Array.isArray(body.arguments) && isNode(body.arguments[0])
-        ? extractSingleReturnExpr(body.arguments[0])
-        : null;
-    if (thenFn?.type === "ObjectExpression" && Array.isArray(thenFn.properties)) {
-      for (const prop of thenFn.properties) {
-        if (
-          isNode(prop) &&
-          prop.type === "Property" &&
-          !prop.computed &&
-          isNode(prop.key) &&
-          prop.key.type === "Identifier" &&
-          prop.key.name === "default" &&
-          isNode(prop.value) &&
-          prop.value.type === "MemberExpression" &&
-          !prop.value.computed &&
-          isNode(prop.value.property) &&
-          prop.value.property.type === "Identifier" &&
-          typeof prop.value.property.name === "string"
-        ) {
-          exported = prop.value.property.name;
-        }
+    request = body.callee.object;
+    const callback = Array.isArray(body.arguments) && body.arguments[0];
+    const result = isNode(callback) && extractSingleReturnExpr(callback);
+    if (result && Array.isArray(result.properties)) {
+      for (const prop of result.properties) {
+        if (isNode(prop) && propertyKeyName(prop) === "default" && isNode(prop.value))
+          name = memberPropertyName(prop.value) ?? name;
       }
     }
-    return { file: target, exported };
   }
-  return null;
+  if (request.type !== "ImportExpression" || !isNode(request.source)) return undefined;
+  const target = resolve(staticStringValue(request.source) ?? "");
+  if (target) return exportKey(target, name);
+  return undefined;
 }
 
-interface ParsedSurfaceFile {
-  readonly file: string;
-  readonly code: string;
-  readonly program: AstNode;
-  readonly solidForTags: ReadonlySet<string>;
-  readonly moduleConstArrays: Set<string>;
-  readonly components: ReadonlyMap<string, AstNode>;
-  readonly fnAncestors: ReadonlyMap<AstNode, readonly AstNode[]>;
-  readonly imports: ReadonlyMap<string, { file: string; exported: string }>;
-  readonly exports: ReadonlyMap<
-    string,
-    { kind: "local"; name: string } | { kind: "reexport"; file: string; exported: string }
-  >;
-}
+const exportKey = (file: string, name: string) => `${file}::export:${name}`;
 
-function isFunctionNode(node: AstNode): boolean {
-  return (
-    node.type === "FunctionDeclaration" ||
-    node.type === "FunctionExpression" ||
-    node.type === "ArrowFunctionExpression"
+function staticValue(node: AstNode): boolean {
+  const expr = unwrapExpr(node);
+  if (expr.type === "Literal" || staticStringValue(expr) !== null) return true;
+  if (expr.type === "Identifier" && expr.name === "undefined") return true;
+  if (
+    expr.type === "UnaryExpression" &&
+    (expr.operator === "-" || expr.operator === "+") &&
+    isNode(expr.argument)
+  )
+    return typeof unwrapExpr(expr.argument).value === "number";
+  if (expr.type === "ArrayExpression" && Array.isArray(expr.elements))
+    return expr.elements.every((el) => isNode(el) && staticValue(el));
+  if (expr.type !== "ObjectExpression" || !Array.isArray(expr.properties)) return false;
+  return expr.properties.every(
+    (p) =>
+      isNode(p) &&
+      p.type === "Property" &&
+      p.kind === "init" &&
+      !p.computed &&
+      !p.method &&
+      isNode(p.value) &&
+      staticValue(p.value),
   );
 }
 
-function resolveLocalFunctionInAncestors(
-  name: string,
-  ancestors: readonly AstNode[],
-): AstNode | null {
-  for (let i = ancestors.length - 1; i >= 0; i--) {
-    const anc = ancestors[i];
-    if (!anc || (anc.type !== "BlockStatement" && anc.type !== "Program")) continue;
-    const stmts = Array.isArray(anc.body) ? anc.body : [];
-    for (const rawStmt of stmts) {
-      if (!isNode(rawStmt)) continue;
-      const stmt =
-        (rawStmt.type === "ExportNamedDeclaration" ||
-          rawStmt.type === "ExportDefaultDeclaration") &&
-        isNode(rawStmt.declaration)
-          ? rawStmt.declaration
-          : rawStmt;
-      if (
-        stmt.type === "FunctionDeclaration" &&
-        isNode(stmt.id) &&
-        stmt.id.type === "Identifier" &&
-        stmt.id.name === name
-      ) {
-        return stmt;
-      }
-      if (stmt.type === "VariableDeclaration" && Array.isArray(stmt.declarations)) {
-        for (const decl of stmt.declarations) {
-          if (
-            isNode(decl) &&
-            decl.type === "VariableDeclarator" &&
-            isNode(decl.id) &&
-            decl.id.type === "Identifier" &&
-            decl.id.name === name &&
-            isNode(decl.init)
-          ) {
-            const init = unwrapStaticTypeWrappers(decl.init);
-            if (isFunctionNode(init)) return init;
-          }
-        }
-      }
-    }
-  }
-  return null;
+function staticArray(node: AstNode): boolean {
+  const expr = unwrapExpr(node);
+  if (expr.type === "ArrayExpression") return staticValue(expr);
+  return (
+    expr.type === "CallExpression" &&
+    isNode(expr.callee) &&
+    isNode(expr.callee.object) &&
+    !expr.callee.computed &&
+    expr.callee.object.type === "Identifier" &&
+    expr.callee.object.name === "Object" &&
+    memberPropertyName(expr.callee) === "freeze" &&
+    Array.isArray(expr.arguments) &&
+    expr.arguments.length === 1 &&
+    isNode(expr.arguments[0]) &&
+    staticArray(expr.arguments[0])
+  );
 }
 
-function parseSurfaceFile(
-  file: string,
-  code: string,
-  fileSet: ReadonlySet<string>,
-): ParsedSurfaceFile {
-  const { program, module } = parseTsx(file, code);
-  const solidForTags = solidForTagsForModule(module);
-  const moduleConstArrays = new Set<string>();
-  const components = new Map<string, AstNode>();
-  const fnAncestors = new Map<AstNode, readonly AstNode[]>();
-  const imports = new Map<string, { file: string; exported: string }>();
-  const exports = new Map<
-    string,
-    { kind: "local"; name: string } | { kind: "reexport"; file: string; exported: string }
-  >();
-  const lazyLoaders = new Map<string, string>();
-
+function staticLists(program: AstNode) {
+  const lists = new Set<string>();
+  const unsafe = new Set<string>();
   walkWithAncestors(program, (node, ancestors) => {
-    if (isFunctionNode(node)) fnAncestors.set(node, [...ancestors]);
+    if (node.type === "VariableDeclarator" && isNode(node.id)) {
+      const parent = ancestors.at(-2);
+      if (parent?.type === "Program" || parent?.type === "ExportNamedDeclaration") {
+        if (
+          ancestors.at(-1)?.kind === "const" &&
+          typeof node.id.name === "string" &&
+          isNode(node.init) &&
+          staticArray(node.init)
+        )
+          lists.add(node.id.name);
+      } else collectPatternNames(node.id, unsafe);
+    }
+    if (Array.isArray(node.params))
+      for (const param of node.params) if (isNode(param)) collectPatternNames(param, unsafe);
+    if (node.type === "CatchClause" && isNode(node.param)) collectPatternNames(node.param, unsafe);
+    if (node.type === "FunctionDeclaration" && isNode(node.id))
+      collectPatternNames(node.id, unsafe);
+    if (node.type === "AssignmentExpression" && isNode(node.left))
+      unsafe.add(memberRootIdentifier(node.left) ?? "");
+    if (
+      node.type === "CallExpression" &&
+      isNode(node.callee) &&
+      isNode(node.callee.object) &&
+      MUTATING_ARRAY_METHODS.has(memberPropertyName(node.callee) ?? "")
+    )
+      unsafe.add(memberRootIdentifier(node.callee.object) ?? "");
   });
-
-  for (const imp of module.staticImports) {
-    const target = resolveRelativeTsxImport(file, imp.moduleRequest.value, fileSet);
-    if (!target) continue;
-    for (const entry of imp.entries) {
-      if (entry.isType) continue;
-      if (entry.importName.kind === "Name" && entry.importName.name !== null) {
-        imports.set(entry.localName.value, { file: target, exported: entry.importName.name });
-      } else if (entry.importName.kind === "Default") {
-        imports.set(entry.localName.value, { file: target, exported: "default" });
-      }
-    }
-  }
-
-  const topLevelStmts = Array.isArray(program.body) ? program.body : [];
-  for (const rawStmt of topLevelStmts) {
-    if (!isNode(rawStmt)) continue;
-    if (rawStmt.type === "ExportNamedDeclaration" && !isNode(rawStmt.declaration)) {
-      const target =
-        isNode(rawStmt.source) &&
-        rawStmt.source.type === "Literal" &&
-        typeof rawStmt.source.value === "string"
-          ? resolveRelativeTsxImport(file, rawStmt.source.value, fileSet)
-          : null;
-      const specifiers = Array.isArray(rawStmt.specifiers) ? rawStmt.specifiers : [];
-      for (const spec of specifiers) {
-        if (
-          !isNode(spec) ||
-          spec.type !== "ExportSpecifier" ||
-          !isNode(spec.local) ||
-          spec.local.type !== "Identifier" ||
-          typeof spec.local.name !== "string" ||
-          !isNode(spec.exported) ||
-          spec.exported.type !== "Identifier" ||
-          typeof spec.exported.name !== "string"
-        ) {
-          continue;
-        }
-        if (target) {
-          exports.set(spec.exported.name, {
-            kind: "reexport",
-            file: target,
-            exported: spec.local.name,
-          });
-        } else {
-          exports.set(spec.exported.name, { kind: "local", name: spec.local.name });
-        }
-      }
-      continue;
-    }
-
-    const isExportNamed = rawStmt.type === "ExportNamedDeclaration";
-    const isExportDefault = rawStmt.type === "ExportDefaultDeclaration";
-    const stmt =
-      (isExportNamed || isExportDefault) && isNode(rawStmt.declaration)
-        ? rawStmt.declaration
-        : rawStmt;
-
-    if (isExportDefault && stmt.type === "Identifier" && typeof stmt.name === "string") {
-      exports.set("default", { kind: "local", name: stmt.name });
-      continue;
-    }
-
-    if (stmt.type === "VariableDeclaration" && Array.isArray(stmt.declarations)) {
-      for (const decl of stmt.declarations) {
-        if (
-          !isNode(decl) ||
-          decl.type !== "VariableDeclarator" ||
-          !isNode(decl.id) ||
-          decl.id.type !== "Identifier" ||
-          typeof decl.id.name !== "string" ||
-          !isNode(decl.init)
-        ) {
-          continue;
-        }
-        const name = decl.id.name;
-        if (stmt.kind === "const" && isStaticConstArrayLiteral(decl.init)) {
-          moduleConstArrays.add(name);
-        }
-        const loaderBody = extractSingleReturnExpr(decl.init);
-        if (
-          loaderBody?.type === "ImportExpression" &&
-          isNode(loaderBody.source) &&
-          loaderBody.source.type === "Literal" &&
-          typeof loaderBody.source.value === "string"
-        ) {
-          const target = resolveRelativeTsxImport(file, loaderBody.source.value, fileSet);
-          if (target) lazyLoaders.set(name, target);
-        }
-        const init = unwrapStaticTypeWrappers(decl.init);
-        if (
-          init.type === "CallExpression" &&
-          isNode(init.callee) &&
-          init.callee.type === "Identifier" &&
-          init.callee.name === "lazy" &&
-          Array.isArray(init.arguments) &&
-          isNode(init.arguments[0])
-        ) {
-          const lazyRef = extractLazyImportTarget(init.arguments[0], file, fileSet, lazyLoaders);
-          if (lazyRef) imports.set(name, lazyRef);
-        }
-        if (isFunctionNode(init)) {
-          components.set(name, init);
-          if (isExportNamed) exports.set(name, { kind: "local", name });
-          if (isExportDefault) exports.set("default", { kind: "local", name });
-        }
-      }
-    } else if (
-      stmt.type === "FunctionDeclaration" &&
-      isNode(stmt.id) &&
-      stmt.id.type === "Identifier" &&
-      typeof stmt.id.name === "string"
-    ) {
-      components.set(stmt.id.name, stmt);
-      if (isExportNamed) exports.set(stmt.id.name, { kind: "local", name: stmt.id.name });
-      if (isExportDefault) exports.set("default", { kind: "local", name: stmt.id.name });
-    }
-  }
-
-  if (moduleConstArrays.size > 0) {
-    walk(program, (node) => {
-      if (node.type === "AssignmentExpression" && isNode(node.left)) {
-        const root = memberRootIdentifier(node.left);
-        if (root && moduleConstArrays.has(root)) moduleConstArrays.delete(root);
-      } else if (
-        node.type === "CallExpression" &&
-        isNode(node.callee) &&
-        node.callee.type === "MemberExpression" &&
-        !node.callee.computed &&
-        isNode(node.callee.object) &&
-        isNode(node.callee.property) &&
-        node.callee.property.type === "Identifier" &&
-        typeof node.callee.property.name === "string" &&
-        MUTATING_ARRAY_METHODS.has(node.callee.property.name)
-      ) {
-        const obj = unwrapStaticTypeWrappers(node.callee.object);
-        if (obj.type === "Identifier" && typeof obj.name === "string") {
-          moduleConstArrays.delete(obj.name);
-        }
-      }
-    });
-  }
-
-  return {
-    file,
-    code,
-    program,
-    solidForTags,
-    moduleConstArrays,
-    components,
-    fnAncestors,
-    imports,
-    exports,
-  };
+  return lists.difference(unsafe);
 }
 
 function findInteractiveSurfaceForOffenders(
@@ -1331,256 +1008,134 @@ function findInteractiveSurfaceForOffenders(
   sources: ReadonlyMap<string, string>,
 ): string[] {
   const fileSet = new Set(files);
-  const parsed = new Map<string, ParsedSurfaceFile>();
+  const edges = new Map<string, Set<string>>();
+  const reached = new Map<string, string>();
+  const lists = new Set<string>();
+  const children = (key: string) => "children:" + key;
+  const link = (from: string, to: string) => {
+    const targets = edges.get(from) ?? new Set<string>();
+    targets.add(to);
+    edges.set(from, targets);
+  };
+  const alias = (local: string, target: string) => {
+    link(local, target);
+    link(children(target), children(local));
+  };
+
   for (const file of files) {
-    const code = sources.get(file);
-    if (code !== undefined) parsed.set(file, parseSurfaceFile(file, code, fileSet));
-  }
-
-  const componentKey = (file: string, comp: string) => `${file}::${comp}`;
-
-  const resolveExport = (
-    file: string,
-    exported: string,
-    seen = new Set<string>(),
-  ): { file: string; comp: string; fn: AstNode } | null => {
-    const visitKey = `${file}::${exported}`;
-    if (seen.has(visitKey)) return null;
-    seen.add(visitKey);
-    const info = parsed.get(file);
-    if (!info) return null;
-    const entry = info.exports.get(exported);
-    if (!entry) {
-      const fn = info.components.get(exported);
-      return fn ? { file, comp: exported, fn } : null;
+    const code = sources.get(file)!;
+    const { program, module } = parseTsx(file, code);
+    const local = (name: string) => `${file}::${name}`;
+    const resolve = (spec: string) => resolveRelativeTsxImport(file, spec, fileSet);
+    const forTags = new Set(["For"]);
+    const loaders = new Map<string, string>();
+    for (const name of INTERACTIVE_FOR_SURFACE_TAGS) {
+      reached.set(local(name), name);
+      reached.set(children(local(name)), name);
     }
-    if (entry.kind === "reexport") {
-      return resolveExport(entry.file, entry.exported, seen);
-    }
-    const localFn = info.components.get(entry.name);
-    if (localFn) return { file, comp: entry.name, fn: localFn };
-    const imp = info.imports.get(entry.name);
-    return imp ? resolveExport(imp.file, imp.exported, seen) : null;
-  };
-
-  const resolveIdentifierTarget = (
-    file: string,
-    name: string,
-    ancestors: readonly AstNode[],
-  ): { file: string; comp: string | null; fn: AstNode } | null => {
-    const info = parsed.get(file);
-    if (!info) return null;
-    const localFn = resolveLocalFunctionInAncestors(name, ancestors);
-    if (localFn) {
-      return {
-        file,
-        comp: info.components.get(name) === localFn ? name : null,
-        fn: localFn,
-      };
-    }
-    const imp = info.imports.get(name);
-    return imp ? resolveExport(imp.file, imp.exported) : null;
-  };
-
-  const wrapperSurfaces = new Map<string, string>();
-  const surfaceForTag = (
-    file: string,
-    tag: string,
-    ancestors: readonly AstNode[],
-  ): string | null => {
-    if (INTERACTIVE_FOR_SURFACE_TAGS.has(tag)) return tag;
-    const target = resolveIdentifierTarget(file, tag, ancestors);
-    return target?.comp
-      ? (wrapperSurfaces.get(componentKey(target.file, target.comp)) ?? null)
-      : null;
-  };
-
-  let wrapperChanged = true;
-  while (wrapperChanged) {
-    wrapperChanged = false;
-    for (const info of parsed.values()) {
-      for (const [comp, fnNode] of info.components) {
-        if (!/^[A-Z]/.test(comp)) continue;
-        const key = componentKey(info.file, comp);
-        if (wrapperSurfaces.has(key)) continue;
-        let wrappedSurface: string | null = null;
-        const baseAnc = info.fnAncestors.get(fnNode) ?? [info.program];
-        walkWithAncestors(
-          fnNode,
-          (node, ancestors) => {
-            if (wrappedSurface) return;
-            const isChildrenAccess =
-              node.type === "MemberExpression" &&
-              !node.computed &&
-              isNode(node.property) &&
-              node.property.type === "Identifier" &&
-              node.property.name === "children";
-            if (!isChildrenAccess) return;
-            for (let i = ancestors.length - 1; i >= 0; i--) {
-              const anc = ancestors[i];
-              if (anc?.type !== "JSXElement" || !isNode(anc.openingElement)) continue;
-              const ancTag = jsxTagName(anc.openingElement);
-              const surf = ancTag ? surfaceForTag(info.file, ancTag, ancestors) : null;
-              if (surf) {
-                wrappedSurface = surf;
-                break;
-              }
-            }
-          },
-          [...baseAnc],
-        );
-        if (wrappedSurface) {
-          wrapperSurfaces.set(key, wrappedSurface);
-          wrapperChanged = true;
-        }
+    for (const imp of module.staticImports) {
+      const spec = imp.moduleRequest.value;
+      const target = resolve(spec);
+      for (const entry of imp.entries) {
+        if (entry.isType) continue;
+        const name = entry.localName.value;
+        const imported = entry.importName.name ?? "default";
+        if (spec === "solid-js" && imported === "For") forTags.add(name);
+        else if (name === "For") forTags.delete(name);
+        if (target) alias(local(name), exportKey(target, imported));
       }
     }
-  }
-
-  const reachedFns = new Map<AstNode, string>();
-  const queue: { file: string; fn: AstNode; surface: string }[] = [];
-  const enqueueFn = (file: string, fn: AstNode, surface: string) => {
-    if (reachedFns.has(fn)) return;
-    reachedFns.set(fn, surface);
-    queue.push({ file, fn, surface });
-  };
-
-  const enqueueFromNode = (
-    file: string,
-    node: AstNode,
-    ancestors: readonly AstNode[],
-    surface: string,
-  ) => {
-    if (node.type === "JSXOpeningElement") {
-      const tag = jsxTagName(node);
-      if (!tag || !/^[A-Z]/.test(tag)) return;
-      const target = resolveIdentifierTarget(file, tag, ancestors);
-      if (target) enqueueFn(target.file, target.fn, surface);
-      return;
-    }
-    if (node.type === "CallExpression" && isNode(node.callee)) {
-      const callee = unwrapStaticTypeWrappers(node.callee);
-      if (callee.type === "Identifier" && typeof callee.name === "string") {
-        const target = resolveIdentifierTarget(file, callee.name, ancestors);
-        if (target) enqueueFn(target.file, target.fn, surface);
-      }
-      if (Array.isArray(node.arguments)) {
-        for (const rawArg of node.arguments) {
-          if (!isNode(rawArg)) continue;
-          const arg = unwrapStaticTypeWrappers(rawArg);
-          if (arg.type === "Identifier" && typeof arg.name === "string") {
-            const target = resolveIdentifierTarget(file, arg.name, ancestors);
-            if (target) enqueueFn(target.file, target.fn, surface);
-          }
-        }
+    for (const exp of module.staticExports) {
+      for (const entry of exp.entries) {
+        if (entry.isType) continue;
+        const key = exportKey(file, entry.exportName.name ?? "default");
+        const target = entry.moduleRequest && resolve(entry.moduleRequest.value);
+        if (target) alias(key, exportKey(target, entry.importName.name ?? "default"));
+        else if (entry.localName.name) alias(key, local(entry.localName.name));
       }
     }
-  };
-
-  for (const info of parsed.values()) {
-    for (const [comp, fnNode] of info.components) {
-      if (INTERACTIVE_FOR_SURFACE_TAGS.has(comp)) {
-        enqueueFn(info.file, fnNode, comp);
-      }
-    }
-    walkWithAncestors(info.program, (node, ancestors) => {
-      if (node.type !== "JSXOpeningElement" && node.type !== "CallExpression") return;
-      let surface: string | null = null;
-      for (let i = ancestors.length - 1; i >= 0; i--) {
-        const anc = ancestors[i];
+    const stable = code.includes("For") ? staticLists(program) : new Set<string>();
+    walkWithAncestors(program, (node, ancestors) => {
+      if (
+        node.type === "VariableDeclarator" &&
+        isNode(node.id) &&
+        typeof node.id.name === "string" &&
+        isNode(node.init)
+      ) {
+        const init = unwrapExpr(node.init);
+        const loader = lazyTarget(init, loaders, resolve);
+        if (loader) loaders.set(node.id.name, loader);
         if (
-          anc?.type !== "JSXElement" ||
-          !isNode(anc.openingElement) ||
-          anc.openingElement === node
-        )
-          continue;
-        const ancTag = jsxTagName(anc.openingElement);
-        const surf = ancTag ? surfaceForTag(info.file, ancTag, ancestors) : null;
-        if (surf) {
-          surface = surf;
-          break;
+          isNode(init.callee) &&
+          init.callee.name === "lazy" &&
+          Array.isArray(init.arguments) &&
+          isNode(init.arguments[0])
+        ) {
+          const target = lazyTarget(init.arguments[0], loaders, resolve);
+          if (target) alias(local(node.id.name), target);
         }
       }
-      if (surface) enqueueFromNode(info.file, node, ancestors, surface);
-    });
-  }
 
-  while (queue.length > 0) {
-    const { file, fn, surface } = queue.shift()!;
-    const info = parsed.get(file);
-    if (!info) continue;
-    const baseAnc = info.fnAncestors.get(fn) ?? [info.program];
-    walkWithAncestors(
-      fn,
-      (desc, ancestors) => {
-        if (desc === fn) return;
-        enqueueFromNode(file, desc, ancestors, surface);
-      },
-      [...baseAnc],
-    );
-  }
-
-  const offenders: string[] = [];
-  for (const info of parsed.values()) {
-    if (!info.code.includes("For") || info.solidForTags.size === 0) continue;
-    walkWithAncestors(info.program, (node, ancestors) => {
-      if (node.type !== "JSXOpeningElement") return;
-      const tag = jsxTagName(node);
-      if (!tag || !info.solidForTags.has(tag)) return;
-
-      let surface: string | null = null;
-      for (let i = ancestors.length - 1; i >= 0; i--) {
-        const anc = ancestors[i];
+      const tag = node.type === "JSXOpeningElement" ? jsxTagName(node) : null;
+      const forwardsChildren =
+        node.type === "MemberExpression" && memberPropertyName(node) === "children";
+      if (!forwardsChildren && !tag && node.type !== "CallExpression") return;
+      const owners: string[] = [];
+      const slots: string[] = [];
+      for (const anc of ancestors) {
         if (
-          anc?.type === "JSXElement" &&
+          anc.type === "JSXElement" &&
           isNode(anc.openingElement) &&
           anc.openingElement !== node
         ) {
-          const ancTag = jsxTagName(anc.openingElement);
-          const surf = ancTag ? surfaceForTag(info.file, ancTag, ancestors) : null;
-          if (surf) {
-            surface = surf;
-            break;
-          }
+          const parent = jsxTagName(anc.openingElement);
+          if (parent && /^[A-Z]/.test(parent)) slots.push(children(local(parent)));
+        }
+        if (
+          (anc.type === "FunctionDeclaration" || anc.type === "VariableDeclarator") &&
+          isNode(anc.id) &&
+          typeof anc.id.name === "string"
+        )
+          owners.push(local(anc.id.name));
+      }
+      if (forwardsChildren) {
+        for (const slot of slots) for (const owner of owners) link(slot, children(owner));
+        return;
+      }
+      const targets: string[] = [];
+      if (tag && /^[A-Z]/.test(tag)) targets.push(local(tag));
+      if (tag && forTags.has(tag)) {
+        const value = jsxAttributes(node).get("each")?.value;
+        const expr =
+          isNode(value) && isNode(value.expression) ? unwrapExpr(value.expression) : null;
+        if (
+          expr &&
+          (staticArray(expr) ||
+            (expr.type === "Identifier" && typeof expr.name === "string" && stable.has(expr.name)))
+        )
+          return;
+        const site = `${file}:${lineAt(code, node.start)} <${tag}>`;
+        lists.add(site);
+        targets.push(site);
+      }
+      if (node.type === "CallExpression" && Array.isArray(node.arguments)) {
+        for (const part of [node.callee, ...node.arguments]) {
+          if (!isNode(part)) continue;
+          const arg = unwrapExpr(part);
+          if (arg.type === "Identifier" && typeof arg.name === "string")
+            targets.push(local(arg.name));
         }
       }
-      if (!surface) {
-        for (let i = ancestors.length - 1; i >= 0; i--) {
-          const anc = ancestors[i];
-          if (!anc) continue;
-          const matched = reachedFns.get(anc);
-          if (matched) {
-            surface = matched;
-            break;
-          }
-        }
-      }
-      if (!surface) return;
-
-      const eachAttr = jsxAttributes(node).get("each");
-      const isStatic =
-        eachAttr !== undefined &&
-        isNode(eachAttr.value) &&
-        eachAttr.value.type === "JSXExpressionContainer" &&
-        isNode(eachAttr.value.expression) &&
-        (() => {
-          const expr = unwrapStaticTypeWrappers(eachAttr.value.expression);
-          if (isStaticConstArrayLiteral(expr)) return true;
-          return (
-            expr.type === "Identifier" &&
-            typeof expr.name === "string" &&
-            info.moduleConstArrays.has(expr.name) &&
-            !isShadowedInAncestors(expr.name, ancestors)
-          );
-        })();
-      if (!isStatic) {
-        offenders.push(
-          `${info.file}:${lineAt(info.code, node.start)} <${tag}> inside <${surface}>`,
-        );
-      }
+      for (const from of [...slots, ...owners]) for (const target of targets) link(from, target);
     });
   }
-  return offenders;
+  for (const [key, surface] of reached) {
+    for (const target of edges.get(key) ?? [])
+      if (!reached.has(target)) reached.set(target, surface);
+  }
+  return [...lists]
+    .filter((site) => reached.has(site))
+    .map((site) => `${site} inside <${reached.get(site)}>`);
 }
 
 function findRovingRefWithDynamicRoleOffenders(file: string, code: string): string[] {
@@ -3346,6 +2901,67 @@ describe("design system TSX detector non-vacuity", () => {
       ],
       staleAllowlist: ["src/components/f/OkDialog.tsx"],
     });
+  });
+
+  it("reports JSX maps without autofixing daemon lists to identity-keyed For", () => {
+    const reports: unknown[] = [];
+    const rule = solidLists.rules["jsx-lists"].create({
+      options: [],
+      settings: {},
+      report: (finding: unknown) => reports.push(finding),
+    });
+    const code =
+      "const rows = items.map(render); const ui = <>{items.map(x => <Row item={x} />)}</>;";
+    walkWithAncestors(parseTsx("lists.tsx", code).program, (node, ancestors) => {
+      if (node.type === "CallExpression")
+        rule.CallExpression?.({
+          ...node,
+          parent: { ...ancestors.at(-1), parent: ancestors.at(-2) },
+        });
+    });
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).not.toHaveProperty("fix");
+  });
+
+  it("follows interactive children through aliases, re-exports, callbacks and lazy components", () => {
+    const files = new Map([
+      [
+        "src/Menu.tsx",
+        `
+        import { Frame } from "./index";
+        const Rows = lazy(() => import("./Rows").then(m => ({default: m.Items})));
+        const load = () => import("./List");
+        const List = lazy(load);
+        export const Menu = () => <Frame><Rows/><List/></Frame>;
+      `,
+      ],
+      ["src/index.tsx", 'export { Wrap as Frame } from "./Wrap";'],
+      ["src/Wrap.tsx", "export const Wrap = p => <Popover>{p.children}</Popover>;"],
+      [
+        "src/Rows.tsx",
+        `import { For as Each } from "solid-js";
+        const render = () => <Each each={items()} />;
+        export function Items() { return show(render); }`,
+      ],
+      [
+        "src/List.tsx",
+        `import { For } from "solid-js";
+        const STATIC = ["a"], MUTATED = ["b"];
+        MUTATED.push(row);
+        export default function List({STATIC}) {
+          return <>
+            <For each={STATIC} />
+            <For each={MUTATED} />
+            <For each={Object.freeze(["ok"])} />
+          </>;
+        }`,
+      ],
+    ]);
+    expect(findInteractiveSurfaceForOffenders([...files.keys()], files)).toEqual([
+      "src/Rows.tsx:2 <Each> inside <Popover>",
+      "src/List.tsx:6 <For> inside <Popover>",
+      "src/List.tsx:7 <For> inside <Popover>",
+    ]);
   });
 
   it("catches dynamic <For> inside interactive surfaces and remaining TSX contract violations", () => {

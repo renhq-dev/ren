@@ -2,7 +2,7 @@
 
 Design decisions for `ren`'s UI, and the reasons behind them. Read exact token values in `src/styles/tokens.css`, and inspect live specimens at `/?design` on a dev server (no daemon required).
 
-- **Automated guardrails:** `.stylelintrc.json`, `src/styles/cssInvariants.test.ts`, `src/styles/cssInvariants/designSystem.test.ts`, and `src/test/contracts/designSystem.test.ts` enforce static CSS, JSX, and primitive-catalog contracts, so mechanical checks stay in tests rather than prose. Run `pnpm run audit:design` for a read-only drift report of raw buttons, allowlist sizes, and catalog coverage.
+- **Automated guardrails:** `stylelint.config.mjs`, `src/styles/cssInvariants.test.ts`, `src/styles/cssInvariants/designSystem.test.ts`, and `src/test/contracts/designSystem.test.ts` enforce static CSS, JSX, and primitive-catalog contracts, so mechanical checks stay in tests rather than prose. Run `pnpm run audit:design` for a read-only drift report of raw buttons, allowlist sizes, and catalog coverage.
 
 Related: [TERMINOLOGY.md](TERMINOLOGY.md) for UI terms and copy, [ARCHITECTURE.md](ARCHITECTURE.md) for [browser support](ARCHITECTURE.md#browser-support), scrolling, layers, and springs, [UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md) for engine and dependency gaps, and [TESTING.md](TESTING.md) for visual QA.
 
@@ -19,7 +19,7 @@ Related: [TERMINOLOGY.md](TERMINOLOGY.md) for UI terms and copy, [ARCHITECTURE.m
 When two rules or patterns seem to pull in different directions, resolve them in order:
 
 1. **Host isolation, accessibility, and motion safety:** `data-host-id` boundaries, keyboard/focus parity, AA contrast, and `prefers-reduced-motion` / `prefers-reduced-transparency` / `prefers-contrast` overrides always win.
-2. **Automated guardrails:** static contracts in `src/styles/cssInvariants.test.ts`, `src/styles/cssInvariants/designSystem.test.ts`, `src/test/contracts/designSystem.test.ts`, and `.stylelintrc.json`.
+2. **Automated guardrails:** static contracts in `src/styles/cssInvariants.test.ts`, `src/styles/cssInvariants/designSystem.test.ts`, `src/test/contracts/designSystem.test.ts`, and `stylelint.config.mjs`.
 3. **Documented system rules:** explicit decisions in this hub, `docs/design/`, and [TERMINOLOGY.md](TERMINOLOGY.md).
 4. **Nearest production sibling:** extend the existing primitive in `src/components/ui/` instead of forking styles or inventing one-off variants.
 5. **Squint and composition check:** squint at the full view — keep one primary focal action, let ink/weight/spacing establish hierarchy before adding borders, keep outer group gaps visibly larger than inner gaps, guarantee zero layout shift on hover or pending states, and keep conversation reading prose locked to `--column-max-w` (`640px`).

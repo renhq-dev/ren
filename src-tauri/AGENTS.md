@@ -22,6 +22,7 @@ The ACL also applies to local pages, so a command missing from one of these list
 3. `SERVER_PERMISSIONS` in `src-tauri/src/capability.rs`, if server pages call it.
 4. `generate_handler!` in `src-tauri/src/lib.rs`, on every target. Add a stub where it isn't supported, as `local_server` does.
 5. For commands advertised through `window.__REN_SHELL__.commands`, keep the target lists in `SHELL_COMMANDS` (`src-tauri/src/native.rs`) in sync with `NATIVE_COMMAND_MAP` in `src/lib/platform/platform.ts`.
+6. Update `src-tauri/src/bridge.json` for the affected targets. Rust and TypeScript tests check commands, events, shell fields, API compatibility and dataset consumers against this manifest.
 
 With that check and a web fallback, an older app keeps working. Raise `APP_NATIVE_API` (`src-tauri/src/navigation.rs`) and `MIN_NATIVE_API` (`src/lib/platform/bundleManifest.ts`) together only when a web change needs a new command and has no fallback, because older apps then refuse to reload until they are updated.
 

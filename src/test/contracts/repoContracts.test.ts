@@ -3,6 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { parseSync } from "vite";
 import { describe, expect, it } from "vitest";
+import featureMap from "../../../docs/FEATURE_MAP.json";
+import bridge from "../../../src-tauri/src/bridge.json";
+import { createBundleManifest } from "../../lib/platform/bundleManifest";
 import { checkFeatureMap } from "../../../scripts/feature-map.mjs";
 import { createLocalRoutes } from "../../../server/localRoutes";
 import { EDGE_ROUTES, EDGE_WS_ROUTES } from "../../lib/platform/edgeContract";
@@ -214,10 +217,10 @@ function findDisallowedComponentEffects(
   return { offenders: offenders.sort(), stale: stale.sort() };
 }
 
-function listDirTs(dir: string, prefix: string): string[] {
+function listDirMatching(dir: string, prefix: string, pattern = /\.tsx?$/): string[] {
   return readdirSync(dir, { recursive: true, encoding: "utf8" })
     .map((entry) => entry.replace(/\\/g, "/"))
-    .filter((entry) => /\.tsx?$/.test(entry))
+    .filter((entry) => pattern.test(entry))
     .map((entry) => `${prefix}/${entry}`)
     .sort();
 }
@@ -232,7 +235,7 @@ function listDaemonRenTs(): string[] {
     if (!pkg.isDirectory()) continue;
     const srcDir = path.join(DAEMON_PACKAGES, pkg.name, "src");
     if (!existsSync(srcDir)) continue;
-    for (const file of listDirTs(srcDir, `packages/daemon/packages/${pkg.name}/src`)) {
+    for (const file of listDirMatching(srcDir, `packages/daemon/packages/${pkg.name}/src`)) {
       if (!/(?:^|\/)ren\//.test(file)) continue;
       if (isTest(file) || isFixture(file) || /(?:^|\/)testkit\.ts$/.test(file)) continue;
       files.push(file);
@@ -1268,363 +1271,6 @@ function findVersionMismatches(
   return problems;
 }
 
-function extractTsNativeCommandKeys(
-  platformSource: string,
-): { keys: string[]; unsupported: string[] } | null {
-  const result = parseSync("src/lib/platform/platform.ts", platformSource, { lang: "ts" });
-  if (result.errors.length > 0) return null;
-  let parsed: { keys: string[]; unsupported: string[] } | null = null;
-  walk(result.program as unknown as AstNode, (node) => {
-    if (
-      node.type !== "VariableDeclarator" ||
-      !isNode(node.id) ||
-      node.id.type !== "Identifier" ||
-      node.id.name !== "NATIVE_COMMAND_MAP" ||
-      !isNode(node.init)
-    ) {
-      return;
-    }
-    const init = unwrapExpr(node.init);
-    if (init.type !== "ObjectExpression" || !Array.isArray(init.properties)) return;
-    const keys: string[] = [];
-    const unsupported: string[] = [];
-    for (const prop of init.properties) {
-      if (!isNode(prop)) {
-        unsupported.push("unknown property node");
-        continue;
-      }
-      if (prop.type !== "Property" && prop.type !== "ObjectProperty") {
-        unsupported.push(`unsupported ${prop.type} entry`);
-        continue;
-      }
-      if (!isNode(prop.key)) {
-        unsupported.push("missing property key");
-        continue;
-      }
-      if (!prop.computed && prop.key.type === "Identifier" && typeof prop.key.name === "string") {
-        keys.push(prop.key.name);
-      } else if (prop.key.type === "Literal" && typeof prop.key.value === "string") {
-        keys.push(prop.key.value);
-      } else {
-        unsupported.push("unsupported computed or non-string property key");
-      }
-    }
-    parsed = { keys, unsupported };
-  });
-  return parsed;
-}
-
-function extractRustShellCommands(rustNativeSource: string): {
-  targets: string[];
-  commands: string[];
-} {
-  const blockRe =
-    /#\[cfg\((desktop|mobile)\)\]\s*pub\s+const\s+SHELL_COMMANDS\s*:\s*&\[\s*&str\s*\]\s*=\s*&\[([\s\S]*?)\];/g;
-  const targets: string[] = [];
-  const commands: string[] = [];
-  for (const match of rustNativeSource.matchAll(blockRe)) {
-    if (match[1]) targets.push(match[1]);
-    const body = (match[2] ?? "").replace(/\/\/.*$/gm, "");
-    for (const item of body.matchAll(/"([^"]+)"/g)) {
-      if (item[1]) commands.push(item[1]);
-    }
-  }
-  return { targets, commands };
-}
-
-function findNativeCommandMismatches(platformSource: string, rustNativeSource: string): string[] {
-  const problems: string[] = [];
-  const ts = extractTsNativeCommandKeys(platformSource);
-  if (!ts || ts.keys.length === 0) {
-    problems.push(
-      "src/lib/platform/platform.ts: could not parse non-empty NATIVE_COMMAND_MAP keys",
-    );
-  }
-  if (ts) {
-    for (const reason of ts.unsupported) {
-      problems.push(
-        `src/lib/platform/platform.ts NATIVE_COMMAND_MAP: ${reason} (declare static literal command keys directly)`,
-      );
-    }
-  }
-  const rust = extractRustShellCommands(rustNativeSource);
-  for (const required of ["desktop", "mobile"]) {
-    if (!rust.targets.includes(required)) {
-      problems.push(`src-tauri/src/native.rs: missing #[cfg(${required})] SHELL_COMMANDS block`);
-    }
-  }
-  if (!ts || ts.keys.length === 0 || rust.commands.length === 0) return problems;
-
-  const tsSet = new Set(ts.keys);
-  const rustSet = new Set(rust.commands);
-  for (const cmd of [...rustSet].sort()) {
-    if (!tsSet.has(cmd)) {
-      problems.push(
-        `missing in src/lib/platform/platform.ts NATIVE_COMMAND_MAP (present in src-tauri/src/native.rs SHELL_COMMANDS): ${cmd}`,
-      );
-    }
-  }
-  for (const cmd of [...tsSet].sort()) {
-    if (!rustSet.has(cmd)) {
-      problems.push(
-        `missing in src-tauri/src/native.rs SHELL_COMMANDS (present in src/lib/platform/platform.ts NATIVE_COMMAND_MAP): ${cmd}`,
-      );
-    }
-  }
-  return problems;
-}
-
-const NATIVE_BRIDGE_EVENT_RE = /^ren-native-[^\s"'`]+$/;
-const NATIVE_BRIDGE_EVENT_IN_STR_RE = /(["'`])(ren-native-[^\s"'`]+)\1/g;
-const TEST_ONLY_NATIVE_EVENT_PREFIX = "ren-native-test-";
-
-function listDirMatching(dir: string, prefix: string, pattern: RegExp): string[] {
-  return readdirSync(dir, { recursive: true, encoding: "utf8" })
-    .map((entry) => entry.replace(/\\/g, "/"))
-    .filter((entry) => pattern.test(entry))
-    .map((entry) => `${prefix}/${entry}`)
-    .sort();
-}
-
-function isRustIdentChar(ch: string | undefined): boolean {
-  return ch !== undefined && /[A-Za-z0-9_]/.test(ch);
-}
-
-function scanRustRawString(source: string, index: number): { end: number; content: string } | null {
-  const prev = index > 0 ? source[index - 1] : undefined;
-  if (isRustIdentChar(prev)) return null;
-  let pos = index;
-  if (source[pos] === "b" || source[pos] === "c") pos++;
-  if (source[pos] !== "r") return null;
-  pos++;
-  let hashes = 0;
-  while (source[pos] === "#") {
-    hashes++;
-    pos++;
-  }
-  if (source[pos] !== '"') return null;
-  const contentStart = pos + 1;
-  const closing = `"${"#".repeat(hashes)}`;
-  const closeIdx = source.indexOf(closing, contentStart);
-  if (closeIdx === -1) return { end: source.length, content: source.slice(contentStart) };
-  return { end: closeIdx + closing.length, content: source.slice(contentStart, closeIdx) };
-}
-
-function scanRustQuotedString(
-  source: string,
-  index: number,
-): { end: number; content: string } | null {
-  const prev = index > 0 ? source[index - 1] : undefined;
-  let pos = index;
-  if (source[pos] === "b" || source[pos] === "c") {
-    if (isRustIdentChar(prev)) return null;
-    pos++;
-  }
-  if (source[pos] !== '"') return null;
-  pos++;
-  let content = "";
-  while (pos < source.length) {
-    const ch = source[pos];
-    if (ch === "\\") {
-      const next = source[pos + 1];
-      if (next === undefined) {
-        pos++;
-        break;
-      }
-      if (next === "n") content += "\n";
-      else if (next === "r") content += "\r";
-      else if (next === "t") content += "\t";
-      else if (next === "0") content += "\0";
-      else content += next;
-      pos += 2;
-      continue;
-    }
-    if (ch === '"') return { end: pos + 1, content };
-    content += ch;
-    pos++;
-  }
-  return { end: pos, content };
-}
-
-function scanRustCharLiteral(source: string, index: number): number {
-  const prev = index > 0 ? source[index - 1] : undefined;
-  let pos = index;
-  if (source[pos] === "b") {
-    if (isRustIdentChar(prev)) return -1;
-    pos++;
-  }
-  if (source[pos] !== "'") return -1;
-  if (source[pos + 1] === "\\") {
-    let cursor = pos + 2;
-    if (cursor < source.length) cursor++;
-    while (cursor < source.length && source[cursor] !== "'") cursor++;
-    return cursor < source.length ? cursor + 1 : source.length;
-  }
-  if (pos + 2 < source.length && source[pos + 1] !== "'" && source[pos + 2] === "'") {
-    return pos + 3;
-  }
-  return -1;
-}
-
-function skipRustStringOrChar(source: string, index: number): number {
-  const raw = scanRustRawString(source, index);
-  if (raw) return raw.end;
-  const quoted = scanRustQuotedString(source, index);
-  if (quoted) return quoted.end;
-  return scanRustCharLiteral(source, index);
-}
-
-function skipRustAttribute(source: string, start: number): { end: number; body: string } | null {
-  if (source[start] !== "#" || source[start + 1] !== "[") return null;
-  let pos = start + 2;
-  let depth = 1;
-  while (pos < source.length && depth > 0) {
-    const litEnd = skipRustStringOrChar(source, pos);
-    if (litEnd > pos) {
-      pos = litEnd;
-      continue;
-    }
-    const ch = source[pos];
-    if (ch === "[") depth++;
-    else if (ch === "]") depth--;
-    pos++;
-  }
-  return { end: pos, body: source.slice(start + 2, pos - 1) };
-}
-
-function stripRustCommentsAndTestBlocks(source: string): string {
-  let noComments = "";
-  let i = 0;
-  while (i < source.length) {
-    const litEnd = skipRustStringOrChar(source, i);
-    if (litEnd > i) {
-      noComments += source.slice(i, litEnd);
-      i = litEnd;
-      continue;
-    }
-    if (source[i] === "/" && source[i + 1] === "/") {
-      noComments += " ";
-      i += 2;
-      while (i < source.length && source[i] !== "\n") i++;
-      continue;
-    }
-    if (source[i] === "/" && source[i + 1] === "*") {
-      noComments += " ";
-      i += 2;
-      let depth = 1;
-      while (i < source.length && depth > 0) {
-        if (source[i] === "/" && source[i + 1] === "*") {
-          depth++;
-          i += 2;
-        } else if (source[i] === "*" && source[i + 1] === "/") {
-          depth--;
-          i += 2;
-        } else {
-          i++;
-        }
-      }
-      continue;
-    }
-    noComments += source[i];
-    i++;
-  }
-
-  let cleaned = "";
-  i = 0;
-  while (i < noComments.length) {
-    const litEnd = skipRustStringOrChar(noComments, i);
-    if (litEnd > i) {
-      cleaned += noComments.slice(i, litEnd);
-      i = litEnd;
-      continue;
-    }
-    const attr = skipRustAttribute(noComments, i);
-    if (attr?.body.replace(/\s+/g, "") === "cfg(test)") {
-      let pos = attr.end;
-      while (pos < noComments.length) {
-        while (pos < noComments.length && /\s/.test(noComments[pos] ?? "")) pos++;
-        const nextAttr = skipRustAttribute(noComments, pos);
-        if (!nextAttr) break;
-        pos = nextAttr.end;
-      }
-      let braceDepth = 0;
-      let seenBrace = false;
-      while (pos < noComments.length) {
-        const innerLitEnd = skipRustStringOrChar(noComments, pos);
-        if (innerLitEnd > pos) {
-          pos = innerLitEnd;
-          continue;
-        }
-        const ch = noComments[pos];
-        if (ch === "{") {
-          braceDepth++;
-          seenBrace = true;
-          pos++;
-        } else if (ch === "}") {
-          braceDepth--;
-          pos++;
-          if (seenBrace && braceDepth === 0) break;
-        } else if (ch === ";" && !seenBrace) {
-          pos++;
-          break;
-        } else {
-          pos++;
-        }
-      }
-      cleaned += " ";
-      i = pos;
-      continue;
-    }
-    cleaned += noComments[i];
-    i++;
-  }
-  return cleaned;
-}
-
-function extractRustStringLiterals(cleanedRust: string): string[] {
-  const literals: string[] = [];
-  let i = 0;
-  while (i < cleanedRust.length) {
-    const raw = scanRustRawString(cleanedRust, i);
-    if (raw) {
-      literals.push(raw.content);
-      i = raw.end;
-      continue;
-    }
-    const quoted = scanRustQuotedString(cleanedRust, i);
-    if (quoted) {
-      literals.push(quoted.content);
-      i = quoted.end;
-      continue;
-    }
-    const charEnd = scanRustCharLiteral(cleanedRust, i);
-    if (charEnd > i) {
-      i = charEnd;
-      continue;
-    }
-    i++;
-  }
-  return literals;
-}
-
-function camelToKebab(name: string): string {
-  return name.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`);
-}
-
-function normalizeRustFormatJs(template: string): string {
-  return template.replace(/\{\{|\}\}|\{[a-zA-Z0-9_]*\}/g, (token) => {
-    if (token === "{{") return "{";
-    if (token === "}}") return "}";
-    return "0";
-  });
-}
-
-function parseJsAst(code: string, label: string): AstNode | null {
-  const result = parseSync(label, code, { lang: "js" });
-  if (result.errors.length > 0) return null;
-  return result.program as unknown as AstNode;
-}
-
 function unwrapChainExpr(node: AstNode): AstNode {
   let current = unwrapExpr(node);
   while (current.type === "ChainExpression" && isNode(current.expression)) {
@@ -1641,51 +1287,30 @@ function datasetPropertyName(node: AstNode): string | null {
   return memberPropertyName(expr);
 }
 
-function collectDatasetProps(...asts: AstNode[]): {
-  all: Set<string>;
-  writes: Set<string>;
-  deletes: Set<string>;
-  writeValues: Map<string, Set<string>>;
-  compareValues: Map<string, Set<string>>;
-} {
+function collectDatasetProps(...asts: AstNode[]) {
   const all = new Set<string>();
-  const writes = new Set<string>();
   const deletes = new Set<string>();
   const writeValues = new Map<string, Set<string>>();
   const compareValues = new Map<string, Set<string>>();
-  const addValue = (map: Map<string, Set<string>>, key: string, value: string) => {
-    let set = map.get(key);
-    if (!set) {
-      set = new Set<string>();
-      map.set(key, set);
-    }
-    set.add(value);
+  const record = (map: Map<string, Set<string>>, member: AstNode, rhs: AstNode) => {
+    const key = datasetPropertyName(member);
+    if (!key) return;
+    const value = staticStringValue(rhs);
+    const values = map.get(key) ?? new Set<string>();
+    if (value !== null) values.add(value);
+    map.set(key, values);
   };
   const visit = (node: AstNode) => {
     const prop = datasetPropertyName(node);
     if (prop) all.add(prop);
-    if (node.type === "AssignmentExpression" && isNode(node.left) && isNode(node.right)) {
-      const target = datasetPropertyName(node.left);
-      if (target) {
-        writes.add(target);
-        const val = staticStringValue(unwrapExpr(node.right));
-        if (val !== null) addValue(writeValues, target, val);
-      }
-    }
-    if (
-      node.type === "BinaryExpression" &&
-      (node.operator === "===" || node.operator === "!==") &&
-      isNode(node.left) &&
-      isNode(node.right)
-    ) {
-      const leftProp = datasetPropertyName(node.left);
-      const rightProp = datasetPropertyName(node.right);
-      if (leftProp) {
-        const val = staticStringValue(unwrapExpr(node.right));
-        if (val !== null) addValue(compareValues, leftProp, val);
-      } else if (rightProp) {
-        const val = staticStringValue(unwrapExpr(node.left));
-        if (val !== null) addValue(compareValues, rightProp, val);
+    if (isNode(node.left) && isNode(node.right)) {
+      if (node.type === "AssignmentExpression") record(writeValues, node.left, node.right);
+      if (
+        node.type === "BinaryExpression" &&
+        (node.operator === "===" || node.operator === "!==")
+      ) {
+        record(compareValues, node.left, node.right);
+        record(compareValues, node.right, node.left);
       }
     }
     if (node.type === "UnaryExpression" && node.operator === "delete" && isNode(node.argument)) {
@@ -1694,792 +1319,188 @@ function collectDatasetProps(...asts: AstNode[]): {
     }
   };
   for (const ast of asts) walk(ast, visit);
-  return { all, writes, deletes, writeValues, compareValues };
+  return { all, deletes, writeValues, compareValues };
 }
 
-function extractRustNativeEvents(rustFiles: ReadonlyMap<string, string>): {
-  events: Set<string>;
-  errors: string[];
-} {
+const isNativeEvent = (name: string | null): name is string =>
+  !!name && /^ren-native-(?!test-)[^\s"'`]+$/.test(name);
+
+function nativeListeners(files: ReadonlyMap<string, string>) {
+  const constants = new Map<string, string>();
+  const listened = new Set<string>();
+  const raw: string[] = [];
   const events = new Set<string>();
-  const errors: string[] = [];
-  for (const [file, code] of rustFiles) {
-    if (file.endsWith(".js")) {
-      const ast = parseJsAst(code, file);
-      if (!ast) {
-        errors.push(`${file}: failed to parse JS bridge script`);
-        continue;
-      }
-      walk(ast, (node) => {
-        const value = staticStringValue(node);
-        if (
-          value &&
-          NATIVE_BRIDGE_EVENT_RE.test(value) &&
-          !value.startsWith(TEST_ONLY_NATIVE_EVENT_PREFIX)
-        ) {
-          events.add(value);
-        }
-      });
-      continue;
-    }
-    if (!file.endsWith(".rs")) continue;
-    const cleaned = stripRustCommentsAndTestBlocks(code);
-    for (const literal of extractRustStringLiterals(cleaned)) {
-      if (
-        NATIVE_BRIDGE_EVENT_RE.test(literal) &&
-        !literal.startsWith(TEST_ONLY_NATIVE_EVENT_PREFIX)
-      ) {
-        events.add(literal);
-      }
-      for (const match of literal.matchAll(NATIVE_BRIDGE_EVENT_IN_STR_RE)) {
-        const name = match[2];
-        if (name && !name.startsWith(TEST_ONLY_NATIVE_EVENT_PREFIX)) {
-          events.add(name);
-        }
-      }
-    }
-  }
-  return { events, errors };
-}
-
-function findNativeBridgeEventMismatches(
-  rustFiles: ReadonlyMap<string, string>,
-  shippedSrcFiles: ReadonlyMap<string, string>,
-): string[] {
-  const problems: string[] = [];
-  const rust = extractRustNativeEvents(rustFiles);
-  problems.push(...rust.errors);
-  if (rust.events.size === 0) {
-    problems.push("src-tauri/src/: could not find any production ren-native-* event emissions");
-  }
-
-  interface PlatformEventConst {
-    file: string;
-    constName: string;
-    eventName: string;
-    listened: boolean;
-  }
-
-  const platformConsts: PlatformEventConst[] = [];
-  const constByFileAndName = new Map<string, PlatformEventConst>();
-  const tsListenedEvents = new Set<string>();
-
-  for (const [file, code] of shippedSrcFiles) {
+  for (const [file, code] of files) {
     if (!file.startsWith("src/lib/platform/")) continue;
-    let result;
-    try {
-      result = parseTsModule(file, code);
-    } catch {
-      problems.push(`${file}: failed to parse`);
-      continue;
-    }
-    walk(result.program, (node) => {
-      if (
-        node.type !== "VariableDeclarator" ||
-        !isNode(node.id) ||
-        node.id.type !== "Identifier" ||
-        typeof node.id.name !== "string" ||
-        !isNode(node.init)
-      ) {
-        return;
-      }
-      const value = staticStringValue(unwrapExpr(node.init));
-      if (
-        !value ||
-        !NATIVE_BRIDGE_EVENT_RE.test(value) ||
-        value.startsWith(TEST_ONLY_NATIVE_EVENT_PREFIX)
-      ) {
-        return;
-      }
-      const entry: PlatformEventConst = {
-        file,
-        constName: node.id.name,
-        eventName: value,
-        listened: false,
-      };
-      platformConsts.push(entry);
-      constByFileAndName.set(`${file}::${node.id.name}`, entry);
+    walk(parseTsModule(file, code).program, (node) => {
+      if (node.type !== "VariableDeclarator" || !isNode(node.id) || !isNode(node.init)) return;
+      const value = staticStringValue(node.init);
+      if (isNativeEvent(value) && typeof node.id.name === "string")
+        constants.set(`${file}::${node.id.name}`, value);
     });
   }
-
-  for (const [file, code] of shippedSrcFiles) {
+  for (const [file, code] of files) {
     if (!code.includes("addEventListener") && !code.includes("ren-native-")) continue;
-    let result;
-    try {
-      result = parseTsModule(file, code);
-    } catch {
-      problems.push(`${file}: failed to parse`);
-      continue;
-    }
-
-    const importedPlatformConsts = new Map<string, PlatformEventConst>();
-    const importedPlatformNamespaces = new Map<string, string>();
-    for (const item of result.module.staticImports) {
-      const resolved = resolveRelative(file, item.moduleRequest.value);
-      if (!resolved?.startsWith("src/lib/platform/")) continue;
+    const { program, module } = parseTsModule(file, code);
+    const imports = new Map<string, string>();
+    const namespaces = new Map<string, string>();
+    for (const item of module.staticImports) {
+      const target = resolveRelative(file, item.moduleRequest.value);
+      if (!target?.startsWith("src/lib/platform/")) continue;
       for (const entry of item.entries) {
         if (entry.isType) continue;
-        if (entry.importName.kind === "NamespaceObject") {
-          importedPlatformNamespaces.set(entry.localName.value, resolved);
-          continue;
-        }
-        if (entry.importName.kind !== "Name") continue;
-        const target = constByFileAndName.get(`${resolved}::${entry.importName.name}`);
-        if (target) importedPlatformConsts.set(entry.localName.value, target);
+        const name = entry.localName.value;
+        if (entry.importName.kind === "NamespaceObject") namespaces.set(name, target);
+        else imports.set(name, `${target}::${entry.importName.name}`);
       }
     }
-
-    walk(result.program, (node) => {
-      if (
-        node.type === "CallExpression" &&
-        isNode(node.callee) &&
-        Array.isArray(node.arguments) &&
-        node.arguments.length > 0 &&
-        isNode(node.arguments[0])
-      ) {
-        const callee = unwrapChainExpr(node.callee);
-        if (
-          callee.type === "MemberExpression" &&
-          memberPropertyName(callee) === "addEventListener"
-        ) {
-          const arg0 = unwrapExpr(node.arguments[0]);
-          const literal = staticStringValue(arg0);
-          if (
-            literal &&
-            NATIVE_BRIDGE_EVENT_RE.test(literal) &&
-            !literal.startsWith(TEST_ONLY_NATIVE_EVENT_PREFIX)
-          ) {
-            tsListenedEvents.add(literal);
-            if (!file.startsWith("src/lib/platform/")) {
-              problems.push(
-                `${file}: raw "${literal}" addEventListener literal must reference a constant from src/lib/platform/`,
-              );
-            }
-          } else if (arg0.type === "Identifier" && typeof arg0.name === "string") {
-            const bound =
-              constByFileAndName.get(`${file}::${arg0.name}`) ??
-              importedPlatformConsts.get(arg0.name);
-            if (bound) {
-              bound.listened = true;
-              tsListenedEvents.add(bound.eventName);
-            }
-          } else if (
-            arg0.type === "MemberExpression" &&
-            isNode(arg0.object) &&
-            unwrapExpr(arg0.object).type === "Identifier" &&
-            typeof unwrapExpr(arg0.object).name === "string"
-          ) {
-            const nsObj = unwrapExpr(arg0.object);
-            const nsFile =
-              typeof nsObj.name === "string"
-                ? importedPlatformNamespaces.get(nsObj.name)
-                : undefined;
-            const prop = memberPropertyName(arg0);
-            const bound = nsFile && prop ? constByFileAndName.get(`${nsFile}::${prop}`) : undefined;
-            if (bound) {
-              bound.listened = true;
-              tsListenedEvents.add(bound.eventName);
-            }
-          }
-        }
-      }
-
-      if (!file.startsWith("src/lib/platform/")) {
-        const literal = staticStringValue(node);
-        if (
-          literal &&
-          NATIVE_BRIDGE_EVENT_RE.test(literal) &&
-          !literal.startsWith(TEST_ONLY_NATIVE_EVENT_PREFIX)
-        ) {
-          problems.push(
-            `${file}: hardcoded "${literal}" string must use a constant exported from src/lib/platform/`,
-          );
-        }
-      }
-    });
-  }
-
-  for (const entry of platformConsts) {
-    if (!entry.listened) {
-      problems.push(
-        `${entry.file}: ${entry.constName} ("${entry.eventName}") has no shipped addEventListener consumer`,
-      );
-    }
-  }
-
-  if (tsListenedEvents.size === 0) {
-    problems.push("src/lib/platform/: could not find any listened ren-native-* event constants");
-  }
-
-  for (const event of [...rust.events].sort()) {
-    if (!tsListenedEvents.has(event)) {
-      problems.push(`missing in src/lib/platform/ (emitted by src-tauri/src/): ${event}`);
-    }
-  }
-  for (const event of [...tsListenedEvents].sort()) {
-    if (!rust.events.has(event)) {
-      problems.push(`missing in src-tauri/src/ (listened by src/lib/platform/): ${event}`);
-    }
-  }
-
-  return [...new Set(problems)].sort();
-}
-
-function findNativeApiBoundMismatches(navigationRs: string, bundleManifestTs: string): string[] {
-  const problems: string[] = [];
-  const cleanedRust = stripRustCommentsAndTestBlocks(navigationRs);
-  const rustMatches = [
-    ...cleanedRust.matchAll(/\bpub\s+const\s+APP_NATIVE_API\s*:\s*u32\s*=\s*([0-9][0-9_]*)\s*;/g),
-  ];
-  let appNativeApi: number | null = null;
-  if (rustMatches.length !== 1) {
-    problems.push(
-      `src-tauri/src/navigation.rs: expected exactly 1 pub const APP_NATIVE_API: u32 declaration, found ${rustMatches.length}`,
-    );
-  } else {
-    const parsed = Number.parseInt((rustMatches[0]?.[1] ?? "").replace(/_/g, ""), 10);
-    if (!Number.isSafeInteger(parsed) || parsed < 1) {
-      problems.push("src-tauri/src/navigation.rs: APP_NATIVE_API must be a positive integer");
-    } else {
-      appNativeApi = parsed;
-    }
-  }
-
-  const tsResult = parseSync("src/lib/platform/bundleManifest.ts", bundleManifestTs, {
-    lang: "ts",
-  });
-  let minNativeApi: number | null = null;
-  if (tsResult.errors.length > 0) {
-    problems.push("src/lib/platform/bundleManifest.ts: failed to parse");
-  } else {
-    const tsValues: number[] = [];
-    walk(tsResult.program as unknown as AstNode, (node) => {
-      if (
-        node.type === "VariableDeclarator" &&
-        isNode(node.id) &&
-        node.id.type === "Identifier" &&
-        node.id.name === "MIN_NATIVE_API" &&
-        isNode(node.init)
-      ) {
-        const init = unwrapExpr(node.init);
-        if (init.type === "Literal" && typeof init.value === "number") {
-          tsValues.push(init.value);
-        }
-      }
-    });
-    if (tsValues.length !== 1) {
-      problems.push(
-        `src/lib/platform/bundleManifest.ts: expected exactly 1 numeric MIN_NATIVE_API declaration, found ${tsValues.length}`,
-      );
-    } else {
-      const value = tsValues[0];
-      if (value === undefined || !Number.isSafeInteger(value) || value < 1) {
-        problems.push(
-          "src/lib/platform/bundleManifest.ts: MIN_NATIVE_API must be a positive integer",
-        );
-      } else {
-        minNativeApi = value;
-      }
-    }
-  }
-
-  if (appNativeApi !== null && minNativeApi !== null && appNativeApi < minNativeApi) {
-    problems.push(
-      `src-tauri/src/navigation.rs APP_NATIVE_API (${appNativeApi}) must be >= src/lib/platform/bundleManifest.ts MIN_NATIVE_API (${minNativeApi})`,
-    );
-  }
-  return problems;
-}
-
-interface ShellBridgeFiles {
-  libRs: string;
-  navigationRs: string;
-  keyboardJs: string;
-  indexHtml: string;
-  indexTsx: string;
-  platformTs: string;
-  viewportTs: string;
-  surfaceTs: string;
-  windowActiveTs: string;
-  cssFiles: ReadonlyMap<string, string>;
-}
-
-function extractCssDataAttrs(cssFiles: ReadonlyMap<string, string>): Map<string, Set<string>> {
-  const attrs = new Map<string, Set<string>>();
-  for (const [, code] of cssFiles) {
-    const cleaned = code.replace(/\/\*[\s\S]*?\*\//g, "");
-    for (const match of cleaned.matchAll(
-      /\[(data-[a-z0-9-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s\]]+)))?\]/g,
-    )) {
-      const attr = match[1];
-      if (!attr) continue;
-      let values = attrs.get(attr);
-      if (!values) {
-        values = new Set<string>();
-        attrs.set(attr, values);
-      }
-      const value = match[2] ?? match[3] ?? match[4];
-      if (value !== undefined) values.add(value);
-    }
-  }
-  return attrs;
-}
-
-function extractRustShellScriptBridge(navigationRs: string): {
-  globalName: string | null;
-  keys: string[];
-  datasetAttrs: Set<string>;
-  vibrancyScriptValues: Set<string>;
-  vibrancySeedValues: Set<string>;
-} {
-  const cleaned = stripRustCommentsAndTestBlocks(navigationRs);
-  let globalName: string | null = null;
-  let keys: string[] = [];
-  const datasetAttrs = new Set<string>();
-
-  for (const literal of extractRustStringLiterals(cleaned)) {
-    const normalized = normalizeRustFormatJs(literal);
-    const ast = parseJsAst(normalized, "src-tauri/src/navigation.rs");
-    if (!ast) continue;
-    const ds = collectDatasetProps(ast);
-    for (const prop of ds.all) datasetAttrs.add(`data-${camelToKebab(prop)}`);
-
-    walk(ast, (node) => {
-      if (
-        node.type !== "CallExpression" ||
-        !isNode(node.callee) ||
-        !Array.isArray(node.arguments) ||
-        node.arguments.length < 3
-      ) {
-        return;
-      }
-      const callee = unwrapExpr(node.callee);
-      if (
-        callee.type !== "MemberExpression" ||
-        !isNode(callee.object) ||
-        unwrapExpr(callee.object).type !== "Identifier" ||
-        unwrapExpr(callee.object).name !== "Object" ||
-        memberPropertyName(callee) !== "defineProperty"
-      ) {
-        return;
-      }
-      const target = isNode(node.arguments[0]) ? unwrapExpr(node.arguments[0]) : null;
-      const propArg = isNode(node.arguments[1])
-        ? staticStringValue(unwrapExpr(node.arguments[1]))
-        : null;
-      const descriptor = isNode(node.arguments[2]) ? unwrapExpr(node.arguments[2]) : null;
-      if (
-        target?.type !== "Identifier" ||
-        target.name !== "window" ||
-        !propArg ||
-        descriptor?.type !== "ObjectExpression" ||
-        !Array.isArray(descriptor.properties)
-      ) {
-        return;
-      }
-      globalName = propArg;
-      const valueProp = descriptor.properties.find(
-        (prop) => isNode(prop) && propertyKeyName(prop) === "value",
-      );
-      if (!isNode(valueProp) || !isNode(valueProp.value)) return;
-      const valueExpr = unwrapExpr(valueProp.value);
-      const objExpr =
-        valueExpr.type === "CallExpression" &&
-        Array.isArray(valueExpr.arguments) &&
-        isNode(valueExpr.arguments[0])
-          ? unwrapExpr(valueExpr.arguments[0])
-          : valueExpr;
-      if (objExpr.type !== "ObjectExpression" || !Array.isArray(objExpr.properties)) return;
-      keys = objExpr.properties
-        .filter((prop): prop is AstNode => isNode(prop))
-        .map((prop) => propertyKeyName(prop))
-        .filter((name): name is string => name !== null);
-    });
-  }
-
-  const extractRustFnBody = (fnName: string): string | null => {
-    const sigMatch = new RegExp(`\\bfn\\s+${fnName}\\b`).exec(cleaned);
-    if (!sigMatch) return null;
-    let pos = sigMatch.index + sigMatch[0].length;
-    while (pos < cleaned.length) {
-      const litEnd = skipRustStringOrChar(cleaned, pos);
-      if (litEnd > pos) {
-        pos = litEnd;
-        continue;
-      }
-      if (cleaned[pos] === "{") break;
-      pos++;
-    }
-    if (cleaned[pos] !== "{") return null;
-    const bodyStart = pos + 1;
-    let depth = 1;
-    pos++;
-    while (pos < cleaned.length && depth > 0) {
-      const litEnd = skipRustStringOrChar(cleaned, pos);
-      if (litEnd > pos) {
-        pos = litEnd;
-        continue;
-      }
-      if (cleaned[pos] === "{") depth++;
-      else if (cleaned[pos] === "}") depth--;
-      pos++;
-    }
-    return depth === 0 ? cleaned.slice(bodyStart, pos - 1) : null;
-  };
-
-  const fnVibrancyWriteValues = (fnName: string): Set<string> => {
-    const values = new Set<string>();
-    const body = extractRustFnBody(fnName);
-    if (!body) return values;
-    for (const literal of extractRustStringLiterals(body)) {
-      const ast = parseJsAst(literal, `src-tauri/src/navigation.rs:${fnName}`);
-      if (!ast) continue;
-      for (const val of collectDatasetProps(ast).writeValues.get("vibrancy") ?? []) {
-        values.add(val);
-      }
-    }
-    return values;
-  };
-
-  const vibrancyScriptValues = fnVibrancyWriteValues("vibrancy_script");
-  const vibrancySeedValues = fnVibrancyWriteValues("vibrancy_seed_script");
-
-  return {
-    globalName,
-    keys,
-    datasetAttrs,
-    vibrancyScriptValues,
-    vibrancySeedValues,
-  };
-}
-
-function extractRustPlatformValues(cleanedLibRs: string): Set<string> {
-  const platforms = new Set<string>();
-  for (const match of cleanedLibRs.matchAll(/\bconst\s+PLATFORM\s*:\s*&str\s*=\s*([\s\S]*?);/g)) {
-    const rhs = (match[1] ?? "").trim();
-    if (!rhs) continue;
-    if (/^(?:if|match)\b/.test(rhs)) {
-      let pos = 0;
-      while (pos < rhs.length) {
-        const litEnd = skipRustStringOrChar(rhs, pos);
-        if (litEnd > pos) {
-          pos = litEnd;
-          continue;
-        }
-        if (rhs[pos] === "{") {
-          const bodyStart = pos + 1;
-          let depth = 1;
-          pos++;
-          while (pos < rhs.length && depth > 0) {
-            const innerLitEnd = skipRustStringOrChar(rhs, pos);
-            if (innerLitEnd > pos) {
-              pos = innerLitEnd;
-              continue;
-            }
-            if (rhs[pos] === "{") depth++;
-            else if (rhs[pos] === "}") depth--;
-            pos++;
-          }
-          if (depth === 0) {
-            for (const literal of extractRustStringLiterals(rhs.slice(bodyStart, pos - 1))) {
-              platforms.add(literal);
-            }
-          }
-          continue;
-        }
-        pos++;
-      }
-    } else {
-      for (const literal of extractRustStringLiterals(rhs)) {
-        platforms.add(literal);
-      }
-    }
-  }
-  return platforms;
-}
-
-function findShellBridgeTokenMismatches(files: ShellBridgeFiles): string[] {
-  const problems: string[] = [];
-
-  const rustBridge = extractRustShellScriptBridge(files.navigationRs);
-  if (!rustBridge.globalName) {
-    problems.push(
-      "src-tauri/src/navigation.rs: could not parse window.__REN_SHELL__ defineProperty",
-    );
-  }
-  if (rustBridge.keys.length === 0) {
-    problems.push("src-tauri/src/navigation.rs: could not parse __REN_SHELL__ payload keys");
-  }
-
-  const cleanedLibRs = stripRustCommentsAndTestBlocks(files.libRs);
-  const rustPlatforms = extractRustPlatformValues(cleanedLibRs);
-  if (rustPlatforms.size === 0) {
-    problems.push("src-tauri/src/lib.rs: could not parse PLATFORM string values");
-  }
-
-  const parseBridgeTs = (file: string, code: string): AstNode | null => {
-    const result = parseSync(file, code, { lang: "ts" });
-    if (!result.errors.length) return result.program as unknown as AstNode;
-    problems.push(`${file}: failed to parse`);
-    return null;
-  };
-  const platformAst = parseBridgeTs("src/lib/platform/platform.ts", files.platformTs);
-  const tsShellGlobals = new Set<string>();
-  const tsShellPayloadKeys = new Set<string>();
-  const tsPlatforms = new Set<string>();
-  if (platformAst) {
-    walk(platformAst, (node) => {
-      if (
-        node.type !== "FunctionDeclaration" ||
-        !isNode(node.id) ||
-        node.id.type !== "Identifier"
-      ) {
-        return;
-      }
-      if (node.id.name === "nativeShell") {
-        walk(node, (inner) => {
-          if (inner.type === "MemberExpression" && isNode(inner.object)) {
-            const obj = unwrapExpr(inner.object);
-            if (obj.type === "Identifier" && obj.name === "window") {
-              const prop = memberPropertyName(inner);
-              if (prop) tsShellGlobals.add(prop);
-            }
-          }
-        });
-      } else if (node.id.name === "readNativeShell") {
-        walk(node, (inner) => {
-          if (inner.type === "ObjectPattern" && Array.isArray(inner.properties)) {
-            for (const prop of inner.properties) {
-              const key = isNode(prop) ? propertyKeyName(prop) : null;
-              if (key) tsShellPayloadKeys.add(key);
-            }
-          }
-        });
-      } else if (node.id.name === "isPlatform") {
-        walk(node, (inner) => {
-          if (
-            inner.type === "BinaryExpression" &&
-            inner.operator === "===" &&
-            isNode(inner.left) &&
-            isNode(inner.right)
-          ) {
-            const val =
-              staticStringValue(unwrapExpr(inner.right)) ??
-              staticStringValue(unwrapExpr(inner.left));
-            if (val) tsPlatforms.add(val);
-          }
-        });
-      }
-    });
-  }
-
-  if (rustBridge.globalName && !tsShellGlobals.has(rustBridge.globalName)) {
-    problems.push(
-      `src/lib/platform/platform.ts nativeShell(): does not read window.${rustBridge.globalName} defined in src-tauri/src/navigation.rs`,
-    );
-  }
-  const rustKeySet = new Set(rustBridge.keys);
-  for (const key of [...rustKeySet].sort()) {
-    if (!tsShellPayloadKeys.has(key)) {
-      problems.push(
-        `src/lib/platform/platform.ts readNativeShell(): missing __REN_SHELL__ field "${key}" emitted by src-tauri/src/navigation.rs`,
-      );
-    }
-  }
-  for (const key of [...tsShellPayloadKeys].sort()) {
-    if (!rustKeySet.has(key)) {
-      problems.push(
-        `src-tauri/src/navigation.rs shell_script: missing __REN_SHELL__ field "${key}" read by src/lib/platform/platform.ts`,
-      );
-    }
-  }
-  for (const plat of [...rustPlatforms].sort()) {
-    if (!tsPlatforms.has(plat)) {
-      problems.push(
-        `src/lib/platform/platform.ts isPlatform(): missing platform "${plat}" from src-tauri/src/lib.rs PLATFORM`,
-      );
-    }
-  }
-  for (const plat of [...tsPlatforms].sort()) {
-    if (!rustPlatforms.has(plat)) {
-      problems.push(
-        `src-tauri/src/lib.rs PLATFORM: missing platform "${plat}" accepted by src/lib/platform/platform.ts isPlatform()`,
-      );
-    }
-  }
-
-  const indexTsxParsed = parseSync("src/index.tsx", files.indexTsx, { lang: "tsx" });
-  const indexTsxWritesShell =
-    indexTsxParsed.errors.length === 0 &&
-    collectDatasetProps(indexTsxParsed.program as unknown as AstNode).writes.has("shell");
-  if (!indexTsxWritesShell) {
-    problems.push("src/index.tsx: missing documentElement.dataset.shell writer for data-shell");
-  }
-
-  const cssDataAttrs = extractCssDataAttrs(files.cssFiles);
-  const checkReader = (
-    label: string,
-    dataset: ReturnType<typeof collectDatasetProps> | null,
-    prop: "shell" | "vibrancy" | "nativeKeyboard",
-    allowed: ReadonlySet<string>,
-    producer: string,
-  ) => {
-    const target = prop === "nativeKeyboard" ? "keyboard.js" : `data-${prop}`;
-    const comparisons = dataset?.compareValues.get(prop);
-    if (!dataset?.all.has(prop)) {
-      problems.push(`${label} missing dataset.${prop} reader for ${target}`);
-    } else if (!comparisons?.size) {
-      problems.push(`${label} missing string comparison on dataset.${prop} for ${target}`);
-    } else {
-      for (const value of [...comparisons].sort()) {
-        if (!allowed.has(value)) {
-          const mismatch = prop === "shell" ? "is not in" : "does not match";
-          problems.push(`${label} dataset.${prop} comparison "${value}" ${mismatch} ${producer}`);
-        }
-      }
-    }
-  };
-  const checkCss = (attr: string, allowed: ReadonlySet<string>, source: string) => {
-    const values = cssDataAttrs.get(attr);
-    if (!values) {
-      problems.push(`src/ CSS: no [${attr}] selector consumes ${attr}`);
-    } else if (!values.size) {
-      problems.push(`src/ CSS: no [${attr}] selector compares a value`);
-    } else {
-      for (const value of [...values].sort()) {
-        if (!allowed.has(value)) {
-          problems.push(`src/ CSS: [${attr}="${value}"] does not match any ${source}`);
-        }
-      }
-    }
-  };
-
-  const platformDataset = platformAst ? collectDatasetProps(platformAst) : null;
-  const platformSource = "src-tauri/src/lib.rs PLATFORM";
-  checkReader(
-    "src/lib/platform/platform.ts:",
-    platformDataset,
-    "shell",
-    rustPlatforms,
-    platformSource,
-  );
-  checkCss("data-shell", rustPlatforms, `${platformSource} value`);
-
-  const navigationFile = "src-tauri/src/navigation.rs";
-  const vibrancyValues = new Set([
-    ...rustBridge.vibrancyScriptValues,
-    ...rustBridge.vibrancySeedValues,
-  ]);
-  if (rustBridge.vibrancyScriptValues.size === 0) {
-    problems.push(`${navigationFile} vibrancy_script: missing dataset.vibrancy writer`);
-  }
-  if (rustBridge.vibrancySeedValues.size === 0) {
-    problems.push(`${navigationFile} vibrancy_seed_script: missing dataset.vibrancy writer`);
-  }
-  for (const val of [...rustBridge.vibrancySeedValues].sort()) {
-    if (!rustBridge.vibrancyScriptValues.has(val)) {
-      problems.push(
-        `${navigationFile} vibrancy_seed_script: dataset.vibrancy="${val}" does not match vibrancy_script`,
-      );
-    }
-  }
-  const surfaceAst = parseBridgeTs("src/lib/surface.ts", files.surfaceTs);
-  const surfaceDataset = surfaceAst ? collectDatasetProps(surfaceAst) : null;
-  let surfaceObservesVibrancy = false;
-  if (surfaceAst) {
-    walk(surfaceAst, (node) => {
-      if (
-        (node.type === "Property" || node.type === "ObjectProperty") &&
-        propertyKeyName(node) === "attributeFilter" &&
-        isNode(node.value) &&
-        node.value.type === "ArrayExpression" &&
-        Array.isArray(node.value.elements)
-      ) {
-        for (const el of node.value.elements) {
-          if (isNode(el) && staticStringValue(unwrapExpr(el)) === "data-vibrancy") {
-            surfaceObservesVibrancy = true;
-          }
-        }
-      }
-    });
-  }
-  checkReader("src/lib/surface.ts:", surfaceDataset, "vibrancy", vibrancyValues, navigationFile);
-  if (!surfaceObservesVibrancy) {
-    problems.push('src/lib/surface.ts: MutationObserver attributeFilter missing "data-vibrancy"');
-  }
-  const bootScripts: AstNode[] = [];
-  for (const match of files.indexHtml.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
-    const ast = parseJsAst(match[1] ?? "", "index.html");
-    if (ast) bootScripts.push(ast);
-  }
-  const bootDataset = collectDatasetProps(...bootScripts);
-  checkReader("index.html: boot script", bootDataset, "vibrancy", vibrancyValues, navigationFile);
-  checkCss("data-vibrancy", vibrancyValues, `value written by ${navigationFile}`);
-
-  const keyboardFile = "src-tauri/src/keyboard.js";
-  const keyboardAst = parseJsAst(files.keyboardJs, keyboardFile);
-  if (!keyboardAst) problems.push(`${keyboardFile}: failed to parse`);
-  const keyboardDataset = keyboardAst ? collectDatasetProps(keyboardAst) : null;
-  const keyboardValues = keyboardDataset?.writeValues.get("nativeKeyboard") ?? new Set<string>();
-  if (keyboardValues.size === 0) {
-    problems.push(`${keyboardFile}: missing dataset.nativeKeyboard writer`);
-  }
-
-  const viewportFile = "src/lib/platform/viewport.ts";
-  const viewportAst = parseBridgeTs(viewportFile, files.viewportTs);
-  const viewportDataset = viewportAst ? collectDatasetProps(viewportAst) : null;
-  const flyingValues = viewportDataset?.writeValues.get("keyboardFlying") ?? new Set<string>();
-  if (viewportDataset) {
-    checkReader(
-      `${viewportFile}:`,
-      viewportDataset,
-      "nativeKeyboard",
-      keyboardValues,
-      keyboardFile,
-    );
-    if (!viewportDataset.writes.has("keyboardFlying") || flyingValues.size === 0) {
-      problems.push(
-        `${viewportFile}: missing dataset.keyboardFlying writer for data-keyboard-flying`,
-      );
-    }
-    if (!viewportDataset.deletes.has("keyboardFlying")) {
-      problems.push(
-        `${viewportFile}: missing delete dataset.keyboardFlying cleanup for data-keyboard-flying`,
-      );
-    }
-  }
-  checkCss("data-native-keyboard", keyboardValues, `value written by ${keyboardFile}`);
-  checkCss("data-keyboard-flying", flyingValues, `value written by ${viewportFile}`);
-
-  const tsConsumedDataAttrs = new Set<string>();
-  if (surfaceDataset?.all.has("vibrancy")) tsConsumedDataAttrs.add("data-vibrancy");
-  if (viewportDataset) {
-    for (const prop of viewportDataset.all) tsConsumedDataAttrs.add(`data-${camelToKebab(prop)}`);
-  }
-  const waAst = parseBridgeTs("src/lib/platform/windowActive.ts", files.windowActiveTs);
-  if (waAst) {
-    for (const prop of collectDatasetProps(waAst).all) {
-      tsConsumedDataAttrs.add(`data-${camelToKebab(prop)}`);
-    }
-    walk(waAst, (node) => {
+    walk(program, (node) => {
       const value = staticStringValue(node);
-      if (value && /^data-[a-z0-9-]+$/.test(value)) tsConsumedDataAttrs.add(value);
+      if (isNativeEvent(value) && !file.startsWith("src/lib/platform/"))
+        raw.push(`${file}: ${value}`);
+      const arg = callArgument(node, "addEventListener");
+      if (!arg) return;
+      const literal = staticStringValue(arg);
+      if (isNativeEvent(literal)) events.add(literal);
+      let key: string | undefined;
+      if (arg.type === "Identifier" && typeof arg.name === "string") {
+        key = imports.get(arg.name) ?? `${file}::${arg.name}`;
+      } else if (arg.type === "MemberExpression" && isNode(arg.object)) {
+        const obj = unwrapExpr(arg.object);
+        if (typeof obj.name === "string")
+          key = `${namespaces.get(obj.name)}::${memberPropertyName(arg)}`;
+      }
+      if (key && constants.has(key)) {
+        listened.add(key);
+        events.add(constants.get(key)!);
+      }
     });
   }
+  return { events, raw, unused: [...constants.keys()].filter((name) => !listened.has(name)) };
+}
 
-  const allRustDatasetAttrs = new Set(rustBridge.datasetAttrs);
-  for (const prop of keyboardDataset?.writes ?? []) {
-    allRustDatasetAttrs.add(`data-${camelToKebab(prop)}`);
-  }
-  for (const attr of [...allRustDatasetAttrs].sort()) {
-    if (!cssDataAttrs.has(attr) && !tsConsumedDataAttrs.has(attr)) {
-      problems.push(
-        `Rust bridge attribute "${attr}" emitted by src-tauri/src/ has no shipped TS or CSS consumer in src/`,
-      );
-    }
-  }
+function callArgument(node: AstNode, name: string) {
+  if (node.type !== "CallExpression" || !isNode(node.callee) || !Array.isArray(node.arguments))
+    return undefined;
+  const callee = unwrapChainExpr(node.callee);
+  const target = callee.type === "MemberExpression" ? memberPropertyName(callee) : callee.name;
+  if (target === name && isNode(node.arguments[0])) return unwrapExpr(node.arguments[0]);
+  return undefined;
+}
 
-  return problems;
+function shellTokens(program: AstNode) {
+  const globals = new Set<string>();
+  const fields = new Set<string>();
+  const platforms = new Set<string>();
+  walk(program, (fn) => {
+    if (fn.type !== "FunctionDeclaration" || !isNode(fn.id)) return;
+    const name = fn.id.name;
+    walk(fn, (node) => {
+      if (
+        name === "nativeShell" &&
+        node.type === "MemberExpression" &&
+        isNode(node.object) &&
+        unwrapExpr(node.object).name === "window"
+      ) {
+        const prop = memberPropertyName(node);
+        if (prop) globals.add(prop);
+      }
+      if (
+        name === "readNativeShell" &&
+        node.type === "ObjectPattern" &&
+        Array.isArray(node.properties)
+      ) {
+        for (const prop of node.properties)
+          if (isNode(prop)) fields.add(propertyKeyName(prop) ?? "");
+      }
+      if (
+        name === "isPlatform" &&
+        node.type === "BinaryExpression" &&
+        node.operator === "===" &&
+        isNode(node.left) &&
+        isNode(node.right)
+      ) {
+        const value = staticStringValue(node.right) ?? staticStringValue(node.left);
+        if (value) platforms.add(value);
+      }
+    });
+  });
+  return { globals, fields, platforms };
+}
+
+function assertBridgeDatasets(
+  files: ReadonlyMap<string, string>,
+  css: string,
+  html: string,
+  keyboard: AstNode,
+) {
+  const parse = (file: string) => parseTsModule(file, files.get(file)!).program;
+  const platform = parse("src/lib/platform/platform.ts");
+  const surface = parse("src/lib/surface.ts");
+  const active = parse("src/lib/platform/windowActive.ts");
+  const viewport = collectDatasetProps(parse("src/lib/platform/viewport.ts"));
+  const native = collectDatasetProps(keyboard);
+  const boot = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(
+    (m) => parseTsModule("boot.js", m[1] ?? "").program,
+  );
+
+  const attr = (name: string) => "data-" + name.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
+  const selectors = new Map<string, Set<string>>();
+  for (const match of css
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .matchAll(/\[(data-[a-z0-9-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s\]]+)))?\]/g)) {
+    const key = match[1] ?? "";
+    const values = selectors.get(key) ?? new Set<string>();
+    const value = match[2] ?? match[3] ?? match[4];
+    if (value !== undefined) values.add(value);
+    selectors.set(key, values);
+  }
+  const check = (label: string, actual: Set<string> | undefined, allowed: readonly string[]) => {
+    expect(actual?.size ?? 0, label).toBeGreaterThan(0);
+    for (const value of actual!) expect(allowed, label).toContain(value);
+  };
+  const compare = (
+    prop: string,
+    values: readonly string[],
+    ...readers: ReturnType<typeof collectDatasetProps>[]
+  ) => {
+    check(attr(prop), selectors.get(attr(prop)), values);
+    for (const reader of readers) check(`dataset.${prop}`, reader.compareValues.get(prop), values);
+  };
+  expect(collectDatasetProps(parse("src/index.tsx")).writeValues.keys()).toContain("shell");
+  compare("shell", bridge.platforms, collectDatasetProps(platform));
+  compare(
+    "vibrancy",
+    [bridge.vibrancy],
+    collectDatasetProps(surface),
+    collectDatasetProps(...boot),
+  );
+  compare("nativeKeyboard", [...(native.writeValues.get("nativeKeyboard") ?? [])], viewport);
+  compare("keyboardFlying", [...(viewport.writeValues.get("keyboardFlying") ?? [])]);
+  expect(viewport.deletes).toContain("keyboardFlying");
+
+  const filters = new Set<string>();
+  walk(surface, (node) => {
+    if (
+      node.type !== "Property" ||
+      propertyKeyName(node) !== "attributeFilter" ||
+      !isNode(node.value) ||
+      !Array.isArray(node.value.elements)
+    )
+      return;
+    for (const item of node.value.elements)
+      if (isNode(item)) filters.add(staticStringValue(item) ?? "");
+  });
+  expect(filters, "MutationObserver attributeFilter").toContain("data-vibrancy");
+  const consumed = new Set(selectors.keys());
+  for (const prop of [...viewport.all, ...collectDatasetProps(active).all])
+    consumed.add(attr(prop));
+  walk(active, (node) => {
+    const value = staticStringValue(node);
+    if (value?.startsWith("data-")) consumed.add(value);
+  });
+  for (const prop of [...bridge.dataset, ...native.writeValues.keys()])
+    expect(consumed, attr(prop)).toContain(attr(prop));
 }
 
 interface BootColorFiles {
@@ -2763,8 +1784,8 @@ function findBootColorMismatches(files: BootColorFiles): string[] {
 }
 
 describe("repoContracts", () => {
-  const srcFiles = listDirTs(SRC, "src");
-  const serverFiles = listDirTs(SERVER, "server");
+  const srcFiles = listDirMatching(SRC, "src");
+  const serverFiles = listDirMatching(SERVER, "server");
   const testFiles = srcFiles.filter(isTest);
   const testSources = new Map(
     testFiles.map((file) => [file, readFileSync(path.join(ROOT, file), "utf8")]),
@@ -3529,108 +2550,87 @@ describe("repoContracts", () => {
     ).toEqual([`packaging/homebrew/ren.rb: expected ${pkg.version}, found 0.0.0`]);
   });
 
-  it("keeps TypeScript native commands in src/lib/platform/platform.ts synced with Rust SHELL_COMMANDS", () => {
-    const platformSource = readFileSync(path.join(ROOT, "src/lib/platform/platform.ts"), "utf8");
-    const rustNativeSource = readFileSync(path.join(ROOT, "src-tauri/src/native.rs"), "utf8");
-    expect(
-      findNativeCommandMismatches(platformSource, rustNativeSource),
-      "Keep NATIVE_COMMAND_MAP in src/lib/platform/platform.ts in sync with desktop + mobile SHELL_COMMANDS in src-tauri/src/native.rs (and update src-tauri/AGENTS.md ACL lists when adding commands)",
-    ).toEqual([]);
+  it("keeps advertised commands, local invokes and the native API in sync with the shell", () => {
+    const { desktop, mobile, web } = featureMap.shellCommands;
+    expect(desktop).toEqual([...bridge.desktop].sort());
+    expect(mobile).toEqual([...bridge.mobile].sort());
+    expect(web.length).toBeGreaterThan(0);
+    expect(new Set(web)).toEqual(new Set([...bridge.desktop, ...bridge.mobile]));
+    const local: string[] = [];
+    const file = "src/lib/platform/shellBridge.ts";
+    walk(parseTsModule(file, sources.get(file)!).program, (node) => {
+      const arg = callArgument(node, "invoke");
+      if (arg) local.push(staticStringValue(arg) ?? "");
+    });
+    expect(new Set(local)).toEqual(new Set(bridge.local));
+    const manifest = createBundleManifest({
+      revision: null,
+      appVersion: "1",
+      now: new Date(0),
+      nonce: "test",
+    });
+    expect(Number.isSafeInteger(manifest.minNativeApi)).toBe(true);
+    expect(manifest.minNativeApi).toBeGreaterThan(0);
+    expect(bridge.nativeApi).toBeGreaterThanOrEqual(manifest.minNativeApi);
   });
 
-  it("keeps Rust-emitted ren-native-* events synced with TS listeners in src/lib/platform/", () => {
-    const rustFileNames = listDirMatching(
+  it("requires a shipped listener for each native event and platform constant", () => {
+    const scriptEvents = new Set<string>();
+    for (const file of listDirMatching(
       path.join(ROOT, "src-tauri/src"),
       "src-tauri/src",
-      /\.(?:rs|js)$/,
+      /\.js$/,
+    )) {
+      walk(parseTsModule(file, readFileSync(path.join(ROOT, file), "utf8")).program, (node) => {
+        const name = staticStringValue(node);
+        if (isNativeEvent(name)) scriptEvents.add(name);
+      });
+    }
+    expect(scriptEvents).toEqual(new Set(bridge.scriptEvents));
+    const listeners = nativeListeners(
+      new Map(shippedSrc.map((file) => [file, sources.get(file)!])),
     );
-    expect(rustFileNames.length).toBeGreaterThan(0);
-    const rustFiles = new Map(
-      rustFileNames.map((file) => [file, readFileSync(path.join(ROOT, file), "utf8")]),
-    );
-    const shippedSrcMap = new Map(shippedSrc.map((file) => [file, sources.get(file)!]));
-
-    expect(
-      findNativeBridgeEventMismatches(rustFiles, shippedSrcMap),
-      "Keep Rust-emitted ren-native-* events in src-tauri/src/ in exact set parity with listened ren-native-* constants in src/lib/platform/",
-    ).toEqual([]);
+    expect(listeners.events.size).toBeGreaterThan(0);
+    expect(listeners).toEqual({
+      events: new Set([...bridge.rustEvents, ...bridge.scriptEvents]),
+      raw: [],
+      unused: [],
+    });
   });
 
-  it("keeps Rust APP_NATIVE_API >= TS MIN_NATIVE_API", () => {
-    const navigationRs = readFileSync(path.join(ROOT, "src-tauri/src/navigation.rs"), "utf8");
-    const bundleManifestTs = readFileSync(
-      path.join(ROOT, "src/lib/platform/bundleManifest.ts"),
-      "utf8",
+  it("keeps the native global, payload, platforms and dataset consumers in sync", () => {
+    const file = "src/lib/platform/platform.ts";
+    const tokens = shellTokens(parseTsModule(file, sources.get(file)!).program);
+    expect(tokens.globals).toContain(bridge.global);
+    expect(tokens.fields).toEqual(new Set(bridge.fields));
+    expect(tokens.platforms).toEqual(new Set(bridge.platforms));
+    const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
+    const css = listDirMatching(SRC, "src", /\.css$/)
+      .map(read)
+      .join("\n");
+    const html = read("index.html");
+    const keyboard = parseTsModule("keyboard.js", read("src-tauri/src/keyboard.js")).program;
+    assertBridgeDatasets(sources, css, html, keyboard);
+    expect(() =>
+      assertBridgeDatasets(sources, css + '[data-shell="linux"]', html, keyboard),
+    ).toThrow("data-shell");
+    expect(() =>
+      assertBridgeDatasets(
+        sources,
+        css,
+        "<script>root.dataset.vibrancy === true</script>",
+        keyboard,
+      ),
+    ).toThrow("dataset.vibrancy");
+    const badSelectors = css.replaceAll('[data-native-keyboard="true"]', "[data-native-keyboard]");
+    expect(() => assertBridgeDatasets(sources, badSelectors, html, keyboard)).toThrow(
+      "data-native-keyboard",
     );
-
-    expect(
-      findNativeApiBoundMismatches(navigationRs, bundleManifestTs),
-      "Keep APP_NATIVE_API in src-tauri/src/navigation.rs >= MIN_NATIVE_API in src/lib/platform/bundleManifest.ts",
-    ).toEqual([]);
-  });
-
-  it("keeps __REN_SHELL__, data-shell, data-vibrancy, data-keyboard-flying, and native dataset bridge tokens synced", () => {
-    const cssFileNames = listDirMatching(SRC, "src", /\.css$/);
-    expect(cssFileNames.length).toBeGreaterThan(0);
-    const cssFiles = new Map(
-      cssFileNames.map((file) => [file, readFileSync(path.join(ROOT, file), "utf8")]),
-    );
-    const bridgeFiles: ShellBridgeFiles = {
-      libRs: readFileSync(path.join(ROOT, "src-tauri/src/lib.rs"), "utf8"),
-      navigationRs: readFileSync(path.join(ROOT, "src-tauri/src/navigation.rs"), "utf8"),
-      keyboardJs: readFileSync(path.join(ROOT, "src-tauri/src/keyboard.js"), "utf8"),
-      indexHtml: readFileSync(path.join(ROOT, "index.html"), "utf8"),
-      indexTsx: readFileSync(path.join(ROOT, "src/index.tsx"), "utf8"),
-      platformTs: readFileSync(path.join(ROOT, "src/lib/platform/platform.ts"), "utf8"),
-      viewportTs: readFileSync(path.join(ROOT, "src/lib/platform/viewport.ts"), "utf8"),
-      surfaceTs: readFileSync(path.join(ROOT, "src/lib/surface.ts"), "utf8"),
-      windowActiveTs: readFileSync(path.join(ROOT, "src/lib/platform/windowActive.ts"), "utf8"),
-      cssFiles,
-    };
-
-    expect(
-      findShellBridgeTokenMismatches(bridgeFiles),
-      "Keep __REN_SHELL__, data-shell, data-vibrancy, data-keyboard-flying, and all Rust-written dataset.* bridge tokens synced between src-tauri/src/ and src/ consumers",
-    ).toEqual([]);
-    const badCss = new Map(cssFiles);
-    badCss.set(
-      "src/styles/tokens.css",
-      `${cssFiles.get("src/styles/tokens.css")}\n:root[data-shell="linux"] {}\n`,
-    );
-    expect(
-      findShellBridgeTokenMismatches({
-        ...bridgeFiles,
-        navigationRs: bridgeFiles.navigationRs
-          .replace("__REN_SHELL__", "__REN_SHELL_V2__")
-          .concat("\nfn extra() { \"document.documentElement.dataset.orphanFlag = '1';\"; }"),
-        surfaceTs: bridgeFiles.surfaceTs.replace(
-          'attributeFilter: ["data-vibrancy"]',
-          'attributeFilter: ["data-vibrant"]',
-        ),
-        cssFiles: badCss,
-      }),
-    ).toEqual([
-      "src/lib/platform/platform.ts nativeShell(): does not read window.__REN_SHELL_V2__ defined in src-tauri/src/navigation.rs",
-      'src/ CSS: [data-shell="linux"] does not match any src-tauri/src/lib.rs PLATFORM value',
-      'src/lib/surface.ts: MutationObserver attributeFilter missing "data-vibrancy"',
-      'Rust bridge attribute "data-orphan-flag" emitted by src-tauri/src/ has no shipped TS or CSS consumer in src/',
-    ]);
-
-    expect(
-      findShellBridgeTokenMismatches({
-        ...bridgeFiles,
-        indexHtml: "<script>root.dataset.vibrancy === true</script>",
-        cssFiles: new Map(
-          [...cssFiles].map(([file, css]) => [
-            file,
-            css.replaceAll('[data-native-keyboard="true"]', "[data-native-keyboard]"),
-          ]),
-        ),
-      }),
-    ).toEqual([
-      "index.html: boot script missing string comparison on dataset.vibrancy for data-vibrancy",
-      "src/ CSS: no [data-native-keyboard] selector compares a value",
-    ]);
+    const orphan = parseTsModule(
+      "keyboard.js",
+      read("src-tauri/src/keyboard.js") + "\n;root.dataset.orphanFlag = '1'",
+    ).program;
+    expect(() => assertBridgeDatasets(sources, css, html, orphan)).toThrow("data-orphan-flag");
   });
 
   it("keeps runtime Slate chrome/surface colors and unified #000000 boot splash surfaces synced", () => {
@@ -3710,58 +2710,31 @@ describe("repoContracts", () => {
 });
 
 describe("contract detector non-vacuity", () => {
-  it("catches cross-language native command, bridge event, and native API bound mismatches", () => {
-    const okCmdRs =
-      '#[cfg(desktop)]\npub const SHELL_COMMANDS: &[&str] = &["ok_cmd"];\n#[cfg(mobile)]\npub const SHELL_COMMANDS: &[&str] = &["ok_cmd"];';
+  it("tracks aliased and namespace listeners, orphaned constants and raw native events", () => {
     expect(
-      findNativeCommandMismatches("const NATIVE_COMMAND_MAP = { ok_cmd: 1 };", okCmdRs),
-    ).toEqual([]);
-    const cmdErrs = findNativeCommandMismatches(
-      "const NATIVE_COMMAND_MAP = { ok_cmd: 1, ts_only: 1, ...extra, [dyn]: 1 };",
-      '#[cfg(desktop)]\npub const SHELL_COMMANDS: &[&str] = &["ok_cmd", "rs_only"];\n#[cfg(mobile)]\npub const SHELL_COMMANDS: &[&str] = &["ok_cmd"];',
-    );
-    expect(cmdErrs).toEqual([
-      "src/lib/platform/platform.ts NATIVE_COMMAND_MAP: unsupported SpreadElement entry (declare static literal command keys directly)",
-      "src/lib/platform/platform.ts NATIVE_COMMAND_MAP: unsupported computed or non-string property key (declare static literal command keys directly)",
-      "missing in src/lib/platform/platform.ts NATIVE_COMMAND_MAP (present in src-tauri/src/native.rs SHELL_COMMANDS): rs_only",
-      "missing in src-tauri/src/native.rs SHELL_COMMANDS (present in src/lib/platform/platform.ts NATIVE_COMMAND_MAP): ts_only",
-    ]);
-
-    const rustEv = new Map([
-      [
-        "src-tauri/src/nav.rs",
-        'pub fn a() -> &str { "ren-native-ok" }\npub fn b() -> &str { "ren-native-rust-only" }\n#[cfg(test)] mod t { const SKIP: &str = "ren-native-ignored"; }\npub fn tmp() -> &str { "ren-native-test-tmp" }',
-      ],
-    ]);
-    const tsEv = new Map([
-      [
-        "src/lib/platform/synth.ts",
-        'const OK = "ren-native-ok";\nconst ORPHAN = "ren-native-orphan";\nwindow.addEventListener(OK, () => {});',
-      ],
-      ["src/components/bad.tsx", 'window.addEventListener("ren-native-raw", () => {});'],
-    ]);
-    expect(findNativeBridgeEventMismatches(rustEv, tsEv)).toEqual([
-      "missing in src-tauri/src/ (listened by src/lib/platform/): ren-native-raw",
-      "missing in src/lib/platform/ (emitted by src-tauri/src/): ren-native-rust-only",
-      'src/components/bad.tsx: hardcoded "ren-native-raw" string must use a constant exported from src/lib/platform/',
-      'src/components/bad.tsx: raw "ren-native-raw" addEventListener literal must reference a constant from src/lib/platform/',
-      'src/lib/platform/synth.ts: ORPHAN ("ren-native-orphan") has no shipped addEventListener consumer',
-    ]);
-
-    expect(
-      findNativeApiBoundMismatches(
-        "pub const APP_NATIVE_API: u32 = 3;",
-        "export const MIN_NATIVE_API = 2;",
+      nativeListeners(
+        new Map([
+          [
+            "src/lib/platform/platform.ts",
+            'export const OK = "ren-native-ok", OTHER = "ren-native-other", ORPHAN = "ren-native-orphan";',
+          ],
+          [
+            "src/components/bad.tsx",
+            `
+        import { OK as alias } from "../lib/platform/platform";
+        import * as ns from "../lib/platform/platform";
+        window.addEventListener(alias, handler);
+        window?.addEventListener(ns.OTHER, handler);
+        window.addEventListener("ren-native-raw", handler);
+      `,
+          ],
+        ]),
       ),
-    ).toEqual([]);
-    expect(
-      findNativeApiBoundMismatches(
-        "pub const APP_NATIVE_API: u32 = 2;",
-        "export const MIN_NATIVE_API = 3;",
-      ),
-    ).toEqual([
-      "src-tauri/src/navigation.rs APP_NATIVE_API (2) must be >= src/lib/platform/bundleManifest.ts MIN_NATIVE_API (3)",
-    ]);
+    ).toEqual({
+      events: new Set(["ren-native-ok", "ren-native-other", "ren-native-raw"]),
+      raw: ["src/components/bad.tsx: ren-native-raw"],
+      unused: ["src/lib/platform/platform.ts::ORPHAN"],
+    });
   });
 
   it("catches architecture and code-hygiene contract violations", () => {
@@ -3784,6 +2757,8 @@ describe("contract detector non-vacuity", () => {
 
     const libCode: Record<string, string> = {
       "src/lib/bad.ts": 'import { Foo } from "../components/Foo";\nexport const x = Foo;',
+      "src/lib/dynamic.ts":
+        'export const load = () => import(("./folder/../../components/Foo" as const));',
       "src/lib/clean.ts": 'import type { Foo } from "../components/Foo";\nexport type T = Foo;',
     };
     const libBad = findLibComponentRuntimeImports(
@@ -3792,7 +2767,10 @@ describe("contract detector non-vacuity", () => {
       (from, spec) =>
         path.posix.normalize(path.posix.join(path.posix.dirname(from), `${spec}.tsx`)),
     );
-    expect(libBad).toEqual(["src/lib/bad.ts -> src/components/Foo.tsx"]);
+    expect(libBad).toEqual([
+      "src/lib/bad.ts -> src/components/Foo.tsx",
+      "src/lib/dynamic.ts -> src/components/Foo.tsx",
+    ]);
 
     const internal = 'import { DaemonClient } from "@ren/client/internal/daemon-client";';
     expect(

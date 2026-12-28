@@ -1,0 +1,21 @@
+{
+  "desktop": [
+    "pick_directory",
+    "clipboard_read",
+    "clipboard_write",
+    "save_media",
+    "native_update_status",
+    "check_native_update",
+    "relaunch_app"
+  ],
+  "mobile": ["clipboard_read", "clipboard_write", "haptic_tap", "save_media"],
+  "local": ["probe_server", "local_server"],
+  "rustEvents": ["ren-native-update", "ren-native-wake"],
+  "scriptEvents": ["ren-native-keyboard"],
+  "global": "__REN_SHELL__",
+  "fields": ["platform", "home", "nativeApi", "appVersion", "commands", "locale"],
+  "platforms": ["ios", "macos"],
+  "nativeApi": 1,
+  "dataset": ["fullscreen", "nativeWindowActive", "vibrancy", "windowActive"],
+  "vibrancy": "true"
+}

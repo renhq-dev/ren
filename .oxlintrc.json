@@ -21,22 +21,13 @@
     "jsx-a11y",
     "vitest"
   ],
-  "jsPlugins": [
-    "eslint-plugin-solid"
-  ],
+  "jsPlugins": ["eslint-plugin-solid", "./scripts/solid-lists.mjs"],
   "categories": {
     "correctness": "error"
   },
   "rules": {
     "typescript/no-floating-promises": "error",
-    "typescript/no-misused-promises": [
-      "error",
-      {
-        "checksVoidReturn": {
-          "attributes": false
-        }
-      }
-    ],
+    "typescript/no-misused-promises": ["error", { "checksVoidReturn": { "attributes": false } }],
     "typescript/await-thenable": "error",
     "typescript/no-base-to-string": "error",
     "typescript/no-redundant-type-constituents": "error",
@@ -44,10 +35,7 @@
     "typescript/restrict-plus-operands": "error",
     "typescript/no-explicit-any": "error",
     "typescript/no-import-type-side-effects": "error",
-    "typescript/return-await": [
-      "error",
-      "in-try-catch"
-    ],
+    "typescript/return-await": ["error", "in-try-catch"],
     "typescript/only-throw-error": "error",
     "typescript/no-array-delete": "error",
     "typescript/no-duplicate-enum-values": "error",
@@ -59,12 +47,7 @@
     "typescript/consistent-type-imports": "error",
     "typescript/restrict-template-expressions": "error",
     "typescript/related-getter-setter-pairs": "error",
-    "typescript/switch-exhaustiveness-check": [
-      "error",
-      {
-        "considerDefaultExhaustiveForUnions": true
-      }
-    ],
+    "typescript/switch-exhaustiveness-check": ["error", { "considerDefaultExhaustiveForUnions": true }],
     "typescript/no-unnecessary-boolean-literal-compare": "error",
     "typescript/no-unnecessary-type-arguments": "error",
     "typescript/no-unnecessary-template-expression": "error",
@@ -107,7 +90,7 @@
         ]
       }
     ],
-    "solid/prefer-for": "error",
+    "ren/jsx-lists": "error",
     "solid/prefer-show": "error",
     "solid/prefer-classlist": "error",
     "solid/components-return-once": "error",
@@ -139,22 +122,13 @@
       "error",
       {
         "paths": [
-          {
-            "name": "lucide-solid",
-            "message": "Use direct lucide-solid/icons/<kebab-name> imports."
-          }
+          { "name": "lucide-solid", "message": "Use direct lucide-solid/icons/<kebab-name> imports." }
         ]
       }
     ],
     "eslint/no-unmodified-loop-condition": "error",
     "eslint/preserve-caught-error": "error",
-    "eslint/eqeqeq": [
-      "error",
-      "always",
-      {
-        "null": "ignore"
-      }
-    ],
+    "eslint/eqeqeq": ["error", "always", { "null": "ignore" }],
     "eslint/no-var": "error",
     "eslint/no-eval": "error",
     "eslint/no-implied-eval": "error",
@@ -233,149 +207,68 @@
   },
   "overrides": [
     {
-      "files": [
-        "packages/daemon/**/*.ts"
-      ],
-      "plugins": [
-        "eslint",
-        "typescript",
-        "unicorn",
-        "oxc",
-        "import",
-        "promise",
-        "vitest"
-      ],
+      "files": ["packages/daemon/**/*.ts"],
+      "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "promise", "vitest"],
       "jsPlugins": []
     },
     {
-      "files": [
-        "**/*.{ts,tsx}"
-      ],
+      "files": ["**/*.{ts,tsx}"],
       "rules": {
         "typescript/no-unsafe-assignment": "error",
         "typescript/no-unsafe-call": "error",
         "typescript/no-unsafe-member-access": "error",
         "typescript/no-unsafe-return": "error",
         "typescript/no-unsafe-argument": "error",
-        "typescript/no-unnecessary-condition": [
-          "error",
-          {
-            "allowConstantLoopConditions": true
-          }
-        ]
+        "typescript/no-unnecessary-condition": ["error", { "allowConstantLoopConditions": true }]
       }
     },
     {
-      "files": [
-        "src/**/*.{ts,tsx}"
-      ],
+      "files": ["src/**/*.{ts,tsx}"],
       "rules": {
         "eslint/no-console": "error",
         "eslint/no-restricted-globals": [
           "error",
-          {
-            "name": "localStorage",
-            "message": "Use src/lib/platform/browserStorage.ts instead of direct localStorage access."
-          },
-          {
-            "name": "matchMedia",
-            "message": "Route media query reads through src/lib/platform/media.ts instead of calling matchMedia directly."
-          },
-          {
-            "name": "setInterval",
-            "message": "Use createInterval or createSharedClock from src/lib/platform/clock.ts instead of raw setInterval."
-          },
-          {
-            "name": "fetch",
-            "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly."
-          }
+          { "name": "localStorage", "message": "Use src/lib/platform/browserStorage.ts instead of direct localStorage access." },
+          { "name": "matchMedia", "message": "Route media query reads through src/lib/platform/media.ts instead of calling matchMedia directly." },
+          { "name": "setInterval", "message": "Use createInterval or createSharedClock from src/lib/platform/clock.ts instead of raw setInterval." },
+          { "name": "fetch", "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly." }
         ],
         "eslint/no-restricted-properties": [
           "error",
-          {
-            "property": "localStorage",
-            "message": "Use src/lib/platform/browserStorage.ts instead of direct localStorage access."
-          },
-          {
-            "property": "clipboard",
-            "message": "Use src/lib/platform/clipboard.ts instead of accessing navigator.clipboard directly."
-          },
-          {
-            "property": "matchMedia",
-            "message": "Route media query reads through src/lib/platform/media.ts instead of calling matchMedia directly."
-          },
-          {
-            "property": "setInterval",
-            "message": "Use createInterval or createSharedClock from src/lib/platform/clock.ts instead of raw setInterval."
-          },
-          {
-            "object": "window",
-            "property": "fetch",
-            "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly."
-          },
-          {
-            "object": "globalThis",
-            "property": "fetch",
-            "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly."
-          },
-          {
-            "object": "self",
-            "property": "fetch",
-            "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly."
-          },
-          {
-            "property": "invokePluginRpc",
-            "message": "Route native plugin RPC calls through src/lib/daemon/daemonRpc.ts instead of accessing .invokePluginRpc directly."
-          },
-          {
-            "property": "startViewTransition",
-            "message": "Do not call startViewTransition; use ren motion primitives instead."
-          }
+          { "property": "localStorage", "message": "Use src/lib/platform/browserStorage.ts instead of direct localStorage access." },
+          { "property": "clipboard", "message": "Use src/lib/platform/clipboard.ts instead of accessing navigator.clipboard directly." },
+          { "property": "matchMedia", "message": "Route media query reads through src/lib/platform/media.ts instead of calling matchMedia directly." },
+          { "property": "setInterval", "message": "Use createInterval or createSharedClock from src/lib/platform/clock.ts instead of raw setInterval." },
+          { "object": "window", "property": "fetch", "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly." },
+          { "object": "globalThis", "property": "fetch", "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly." },
+          { "object": "self", "property": "fetch", "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly." },
+          { "property": "invokePluginRpc", "message": "Route native plugin RPC calls through src/lib/daemon/daemonRpc.ts instead of accessing .invokePluginRpc directly." },
+          { "property": "startViewTransition", "message": "Do not call startViewTransition; use ren motion primitives instead." }
         ],
         "eslint/no-restricted-imports": [
           "error",
           {
             "paths": [
-              {
-                "name": "lucide-solid",
-                "message": "Use direct lucide-solid/icons/<kebab-name> imports."
-              },
-              {
-                "name": "@ren/client/internal/daemon-client",
-                "allowTypeImports": true,
-                "message": "Import ren daemon client helpers from src/lib/daemon/daemon.ts."
-              }
+              { "name": "lucide-solid", "message": "Use direct lucide-solid/icons/<kebab-name> imports." },
+              { "name": "@ren/client/internal/daemon-client", "allowTypeImports": true, "message": "Import ren daemon client helpers from src/lib/daemon/daemon.ts." }
             ]
           }
         ]
       }
     },
     {
-      "files": [
-        "src/lib/**/*.{ts,tsx}"
-      ],
+      "files": ["src/lib/**/*.{ts,tsx}"],
       "rules": {
         "eslint/no-restricted-imports": [
           "error",
           {
             "paths": [
-              {
-                "name": "lucide-solid",
-                "message": "Use direct lucide-solid/icons/<kebab-name> imports."
-              },
-              {
-                "name": "@ren/client/internal/daemon-client",
-                "allowTypeImports": true,
-                "message": "Import ren daemon client helpers from src/lib/daemon/daemon.ts."
-              }
+              { "name": "lucide-solid", "message": "Use direct lucide-solid/icons/<kebab-name> imports." },
+              { "name": "@ren/client/internal/daemon-client", "allowTypeImports": true, "message": "Import ren daemon client helpers from src/lib/daemon/daemon.ts." }
             ],
             "patterns": [
               {
-                "group": [
-                  "../components/**",
-                  "../../components/**",
-                  "../../../components/**"
-                ],
+                "group": ["../components/**", "../../components/**", "../../../components/**"],
                 "allowTypeImports": true,
                 "message": "Keep src/lib independent of src/components at runtime; use import type or move UI code into src/components/."
               }
@@ -385,27 +278,17 @@
       }
     },
     {
-      "files": [
-        "src/lib/composer/composerDelivery.ts",
-        "src/lib/daemon/**/*.{ts,tsx}"
-      ],
+      "files": ["src/lib/composer/composerDelivery.ts", "src/lib/daemon/**/*.{ts,tsx}"],
       "rules": {
         "eslint/no-restricted-imports": [
           "error",
           {
             "paths": [
-              {
-                "name": "lucide-solid",
-                "message": "Use direct lucide-solid/icons/<kebab-name> imports."
-              }
+              { "name": "lucide-solid", "message": "Use direct lucide-solid/icons/<kebab-name> imports." }
             ],
             "patterns": [
               {
-                "group": [
-                  "../components/**",
-                  "../../components/**",
-                  "../../../components/**"
-                ],
+                "group": ["../components/**", "../../components/**", "../../../components/**"],
                 "allowTypeImports": true,
                 "message": "Keep src/lib independent of src/components at runtime; use import type or move UI code into src/components/."
               }
@@ -415,322 +298,120 @@
       }
     },
     {
-      "files": [
-        "src/lib/platform/browserStorage.ts"
-      ],
+      "files": ["src/lib/platform/browserStorage.ts"],
       "rules": {
         "eslint/no-restricted-globals": [
           "error",
-          {
-            "name": "matchMedia",
-            "message": "Route media query reads through src/lib/platform/media.ts."
-          },
-          {
-            "name": "setInterval",
-            "message": "Use src/lib/platform/clock.ts."
-          },
-          {
-            "name": "fetch",
-            "message": "Use src/lib/platform/edgeClient.ts."
-          }
+          { "name": "matchMedia", "message": "Route media query reads through src/lib/platform/media.ts." },
+          { "name": "setInterval", "message": "Use src/lib/platform/clock.ts." },
+          { "name": "fetch", "message": "Use src/lib/platform/edgeClient.ts." }
         ],
         "eslint/no-restricted-properties": [
           "error",
-          {
-            "property": "clipboard",
-            "message": "Use src/lib/platform/clipboard.ts instead of accessing navigator.clipboard directly."
-          },
-          {
-            "property": "matchMedia",
-            "message": "Route media query reads through src/lib/platform/media.ts instead of calling matchMedia directly."
-          },
-          {
-            "property": "setInterval",
-            "message": "Use createInterval or createSharedClock from src/lib/platform/clock.ts instead of raw setInterval."
-          },
-          {
-            "object": "window",
-            "property": "fetch",
-            "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly."
-          },
-          {
-            "object": "globalThis",
-            "property": "fetch",
-            "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly."
-          },
-          {
-            "object": "self",
-            "property": "fetch",
-            "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly."
-          },
-          {
-            "property": "invokePluginRpc",
-            "message": "Route native plugin RPC calls through src/lib/daemon/daemonRpc.ts instead of accessing .invokePluginRpc directly."
-          },
-          {
-            "property": "startViewTransition",
-            "message": "Do not call startViewTransition; use ren motion primitives instead."
-          }
+          { "property": "clipboard", "message": "Use src/lib/platform/clipboard.ts instead of accessing navigator.clipboard directly." },
+          { "property": "matchMedia", "message": "Route media query reads through src/lib/platform/media.ts instead of calling matchMedia directly." },
+          { "property": "setInterval", "message": "Use createInterval or createSharedClock from src/lib/platform/clock.ts instead of raw setInterval." },
+          { "object": "window", "property": "fetch", "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly." },
+          { "object": "globalThis", "property": "fetch", "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly." },
+          { "object": "self", "property": "fetch", "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly." },
+          { "property": "invokePluginRpc", "message": "Route native plugin RPC calls through src/lib/daemon/daemonRpc.ts instead of accessing .invokePluginRpc directly." },
+          { "property": "startViewTransition", "message": "Do not call startViewTransition; use ren motion primitives instead." }
         ]
       }
     },
     {
-      "files": [
-        "src/lib/platform/media.ts"
-      ],
+      "files": ["src/lib/platform/media.ts"],
       "rules": {
         "eslint/no-restricted-globals": [
           "error",
-          {
-            "name": "localStorage",
-            "message": "Use src/lib/platform/browserStorage.ts."
-          },
-          {
-            "name": "setInterval",
-            "message": "Use src/lib/platform/clock.ts."
-          },
-          {
-            "name": "fetch",
-            "message": "Use src/lib/platform/edgeClient.ts."
-          }
+          { "name": "localStorage", "message": "Use src/lib/platform/browserStorage.ts." },
+          { "name": "setInterval", "message": "Use src/lib/platform/clock.ts." },
+          { "name": "fetch", "message": "Use src/lib/platform/edgeClient.ts." }
         ],
         "eslint/no-restricted-properties": [
           "error",
-          {
-            "property": "localStorage",
-            "message": "Use src/lib/platform/browserStorage.ts instead of direct localStorage access."
-          },
-          {
-            "property": "clipboard",
-            "message": "Use src/lib/platform/clipboard.ts instead of accessing navigator.clipboard directly."
-          },
-          {
-            "property": "setInterval",
-            "message": "Use createInterval or createSharedClock from src/lib/platform/clock.ts instead of raw setInterval."
-          },
-          {
-            "object": "window",
-            "property": "fetch",
-            "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly."
-          },
-          {
-            "object": "globalThis",
-            "property": "fetch",
-            "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly."
-          },
-          {
-            "object": "self",
-            "property": "fetch",
-            "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly."
-          },
-          {
-            "property": "invokePluginRpc",
-            "message": "Route native plugin RPC calls through src/lib/daemon/daemonRpc.ts instead of accessing .invokePluginRpc directly."
-          },
-          {
-            "property": "startViewTransition",
-            "message": "Do not call startViewTransition; use ren motion primitives instead."
-          }
+          { "property": "localStorage", "message": "Use src/lib/platform/browserStorage.ts instead of direct localStorage access." },
+          { "property": "clipboard", "message": "Use src/lib/platform/clipboard.ts instead of accessing navigator.clipboard directly." },
+          { "property": "setInterval", "message": "Use createInterval or createSharedClock from src/lib/platform/clock.ts instead of raw setInterval." },
+          { "object": "window", "property": "fetch", "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly." },
+          { "object": "globalThis", "property": "fetch", "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly." },
+          { "object": "self", "property": "fetch", "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly." },
+          { "property": "invokePluginRpc", "message": "Route native plugin RPC calls through src/lib/daemon/daemonRpc.ts instead of accessing .invokePluginRpc directly." },
+          { "property": "startViewTransition", "message": "Do not call startViewTransition; use ren motion primitives instead." }
         ]
       }
     },
     {
-      "files": [
-        "src/lib/platform/clipboard.ts"
-      ],
+      "files": ["src/lib/platform/clipboard.ts"],
       "rules": {
         "eslint/no-restricted-properties": [
           "error",
-          {
-            "property": "localStorage",
-            "message": "Use src/lib/platform/browserStorage.ts instead of direct localStorage access."
-          },
-          {
-            "property": "matchMedia",
-            "message": "Route media query reads through src/lib/platform/media.ts instead of calling matchMedia directly."
-          },
-          {
-            "property": "setInterval",
-            "message": "Use createInterval or createSharedClock from src/lib/platform/clock.ts instead of raw setInterval."
-          },
-          {
-            "object": "window",
-            "property": "fetch",
-            "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly."
-          },
-          {
-            "object": "globalThis",
-            "property": "fetch",
-            "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly."
-          },
-          {
-            "object": "self",
-            "property": "fetch",
-            "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly."
-          },
-          {
-            "property": "invokePluginRpc",
-            "message": "Route native plugin RPC calls through src/lib/daemon/daemonRpc.ts instead of accessing .invokePluginRpc directly."
-          },
-          {
-            "property": "startViewTransition",
-            "message": "Do not call startViewTransition; use ren motion primitives instead."
-          }
+          { "property": "localStorage", "message": "Use src/lib/platform/browserStorage.ts instead of direct localStorage access." },
+          { "property": "matchMedia", "message": "Route media query reads through src/lib/platform/media.ts instead of calling matchMedia directly." },
+          { "property": "setInterval", "message": "Use createInterval or createSharedClock from src/lib/platform/clock.ts instead of raw setInterval." },
+          { "object": "window", "property": "fetch", "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly." },
+          { "object": "globalThis", "property": "fetch", "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly." },
+          { "object": "self", "property": "fetch", "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly." },
+          { "property": "invokePluginRpc", "message": "Route native plugin RPC calls through src/lib/daemon/daemonRpc.ts instead of accessing .invokePluginRpc directly." },
+          { "property": "startViewTransition", "message": "Do not call startViewTransition; use ren motion primitives instead." }
         ]
       }
     },
     {
-      "files": [
-        "src/lib/platform/clock.ts"
-      ],
+      "files": ["src/lib/platform/clock.ts"],
       "rules": {
         "eslint/no-restricted-globals": [
           "error",
-          {
-            "name": "localStorage",
-            "message": "Use src/lib/platform/browserStorage.ts."
-          },
-          {
-            "name": "matchMedia",
-            "message": "Use src/lib/platform/media.ts."
-          },
-          {
-            "name": "fetch",
-            "message": "Use src/lib/platform/edgeClient.ts."
-          }
+          { "name": "localStorage", "message": "Use src/lib/platform/browserStorage.ts." },
+          { "name": "matchMedia", "message": "Use src/lib/platform/media.ts." },
+          { "name": "fetch", "message": "Use src/lib/platform/edgeClient.ts." }
         ],
         "eslint/no-restricted-properties": [
           "error",
-          {
-            "property": "localStorage",
-            "message": "Use src/lib/platform/browserStorage.ts instead of direct localStorage access."
-          },
-          {
-            "property": "clipboard",
-            "message": "Use src/lib/platform/clipboard.ts instead of accessing navigator.clipboard directly."
-          },
-          {
-            "property": "matchMedia",
-            "message": "Route media query reads through src/lib/platform/media.ts instead of calling matchMedia directly."
-          },
-          {
-            "object": "window",
-            "property": "fetch",
-            "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly."
-          },
-          {
-            "object": "globalThis",
-            "property": "fetch",
-            "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly."
-          },
-          {
-            "object": "self",
-            "property": "fetch",
-            "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly."
-          },
-          {
-            "property": "invokePluginRpc",
-            "message": "Route native plugin RPC calls through src/lib/daemon/daemonRpc.ts instead of accessing .invokePluginRpc directly."
-          },
-          {
-            "property": "startViewTransition",
-            "message": "Do not call startViewTransition; use ren motion primitives instead."
-          }
+          { "property": "localStorage", "message": "Use src/lib/platform/browserStorage.ts instead of direct localStorage access." },
+          { "property": "clipboard", "message": "Use src/lib/platform/clipboard.ts instead of accessing navigator.clipboard directly." },
+          { "property": "matchMedia", "message": "Route media query reads through src/lib/platform/media.ts instead of calling matchMedia directly." },
+          { "object": "window", "property": "fetch", "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly." },
+          { "object": "globalThis", "property": "fetch", "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly." },
+          { "object": "self", "property": "fetch", "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly." },
+          { "property": "invokePluginRpc", "message": "Route native plugin RPC calls through src/lib/daemon/daemonRpc.ts instead of accessing .invokePluginRpc directly." },
+          { "property": "startViewTransition", "message": "Do not call startViewTransition; use ren motion primitives instead." }
         ]
       }
     },
     {
-      "files": [
-        "src/lib/platform/edgeClient.ts",
-        "src/lib/media/saveMedia.ts"
-      ],
+      "files": ["src/lib/platform/edgeClient.ts", "src/lib/media/saveMedia.ts"],
       "rules": {
         "eslint/no-restricted-globals": [
           "error",
-          {
-            "name": "localStorage",
-            "message": "Use src/lib/platform/browserStorage.ts."
-          },
-          {
-            "name": "matchMedia",
-            "message": "Use src/lib/platform/media.ts."
-          },
-          {
-            "name": "setInterval",
-            "message": "Use src/lib/platform/clock.ts."
-          }
+          { "name": "localStorage", "message": "Use src/lib/platform/browserStorage.ts." },
+          { "name": "matchMedia", "message": "Use src/lib/platform/media.ts." },
+          { "name": "setInterval", "message": "Use src/lib/platform/clock.ts." }
         ],
         "eslint/no-restricted-properties": [
           "error",
-          {
-            "property": "localStorage",
-            "message": "Use src/lib/platform/browserStorage.ts instead of direct localStorage access."
-          },
-          {
-            "property": "clipboard",
-            "message": "Use src/lib/platform/clipboard.ts instead of accessing navigator.clipboard directly."
-          },
-          {
-            "property": "matchMedia",
-            "message": "Route media query reads through src/lib/platform/media.ts instead of calling matchMedia directly."
-          },
-          {
-            "property": "setInterval",
-            "message": "Use createInterval or createSharedClock from src/lib/platform/clock.ts instead of raw setInterval."
-          },
-          {
-            "property": "invokePluginRpc",
-            "message": "Route native plugin RPC calls through src/lib/daemon/daemonRpc.ts instead of accessing .invokePluginRpc directly."
-          },
-          {
-            "property": "startViewTransition",
-            "message": "Do not call startViewTransition; use ren motion primitives instead."
-          }
+          { "property": "localStorage", "message": "Use src/lib/platform/browserStorage.ts instead of direct localStorage access." },
+          { "property": "clipboard", "message": "Use src/lib/platform/clipboard.ts instead of accessing navigator.clipboard directly." },
+          { "property": "matchMedia", "message": "Route media query reads through src/lib/platform/media.ts instead of calling matchMedia directly." },
+          { "property": "setInterval", "message": "Use createInterval or createSharedClock from src/lib/platform/clock.ts instead of raw setInterval." },
+          { "property": "invokePluginRpc", "message": "Route native plugin RPC calls through src/lib/daemon/daemonRpc.ts instead of accessing .invokePluginRpc directly." },
+          { "property": "startViewTransition", "message": "Do not call startViewTransition; use ren motion primitives instead." }
         ]
       }
     },
     {
-      "files": [
-        "src/lib/daemon/daemonRpc.ts"
-      ],
+      "files": ["src/lib/daemon/daemonRpc.ts"],
       "rules": {
         "eslint/no-restricted-properties": [
           "error",
-          {
-            "property": "localStorage",
-            "message": "Use src/lib/platform/browserStorage.ts instead of direct localStorage access."
-          },
-          {
-            "property": "clipboard",
-            "message": "Use src/lib/platform/clipboard.ts instead of accessing navigator.clipboard directly."
-          },
-          {
-            "property": "matchMedia",
-            "message": "Route media query reads through src/lib/platform/media.ts instead of calling matchMedia directly."
-          },
-          {
-            "property": "setInterval",
-            "message": "Use createInterval or createSharedClock from src/lib/platform/clock.ts instead of raw setInterval."
-          },
-          {
-            "object": "window",
-            "property": "fetch",
-            "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly."
-          },
-          {
-            "object": "globalThis",
-            "property": "fetch",
-            "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly."
-          },
-          {
-            "object": "self",
-            "property": "fetch",
-            "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly."
-          },
-          {
-            "property": "startViewTransition",
-            "message": "Do not call startViewTransition; use ren motion primitives instead."
-          }
+          { "property": "localStorage", "message": "Use src/lib/platform/browserStorage.ts instead of direct localStorage access." },
+          { "property": "clipboard", "message": "Use src/lib/platform/clipboard.ts instead of accessing navigator.clipboard directly." },
+          { "property": "matchMedia", "message": "Route media query reads through src/lib/platform/media.ts instead of calling matchMedia directly." },
+          { "property": "setInterval", "message": "Use createInterval or createSharedClock from src/lib/platform/clock.ts instead of raw setInterval." },
+          { "object": "window", "property": "fetch", "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly." },
+          { "object": "globalThis", "property": "fetch", "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly." },
+          { "object": "self", "property": "fetch", "message": "Route Edge HTTP calls through src/lib/platform/edgeClient.ts instead of calling global fetch() directly." },
+          { "property": "startViewTransition", "message": "Do not call startViewTransition; use ren motion primitives instead." }
         ]
       }
     },
@@ -739,18 +420,11 @@
         "src/components/sidebar/UsageSourceIcon.tsx",
         "src/components/settings/AcpIcon.tsx"
       ],
-      "rules": {
-        "solid/no-innerhtml": "off"
-      }
+      "rules": { "solid/no-innerhtml": "off" }
     },
     {
-      "files": [
-        "src/lib/voice/dictationAudio.ts",
-        "src/lib/voice/dictationTap.worklet.js"
-      ],
-      "rules": {
-        "unicorn/require-post-message-target-origin": "off"
-      }
+      "files": ["src/lib/voice/dictationAudio.ts", "src/lib/voice/dictationTap.worklet.js"],
+      "rules": { "unicorn/require-post-message-target-origin": "off" }
     },
     {
       "files": [
@@ -758,9 +432,7 @@
         "src/components/composer/ComposerInput.tsx",
         "src/components/composer/ComposerInput.test.tsx"
       ],
-      "rules": {
-        "typescript/no-deprecated": "off"
-      }
+      "rules": { "typescript/no-deprecated": "off" }
     },
     {
       "files": [
@@ -768,45 +440,23 @@
         "server/**/*.{ts,tsx}",
         "packages/daemon/packages/*/src/**/ren/**/*.ts"
       ],
-      "rules": {
-        "typescript/no-non-null-assertion": "error"
-      }
+      "rules": { "typescript/no-non-null-assertion": "error" }
     },
     {
-      "files": [
-        "src/components/**/*.{ts,tsx}"
-      ],
+      "files": ["src/components/**/*.{ts,tsx}"],
       "rules": {
         "eslint/no-restricted-imports": [
           "error",
           {
             "paths": [
-              {
-                "name": "lucide-solid",
-                "message": "Use direct lucide-solid/icons/<kebab-name> imports."
-              },
-              {
-                "name": "@ren/client/internal/daemon-client",
-                "allowTypeImports": true,
-                "message": "Import ren daemon client helpers from src/lib/daemon/daemon.ts."
-              },
-              {
-                "name": "lucide-solid/icons/copy",
-                "allowTypeImports": true,
-                "message": "Use CopyIcon (src/components/ui/CopyIcon.tsx) or CopyButton (src/components/ui/CopyButton.tsx) instead of importing lucide-solid/icons/copy directly."
-              }
+              { "name": "lucide-solid", "message": "Use direct lucide-solid/icons/<kebab-name> imports." },
+              { "name": "@ren/client/internal/daemon-client", "allowTypeImports": true, "message": "Import ren daemon client helpers from src/lib/daemon/daemon.ts." },
+              { "name": "lucide-solid/icons/copy", "allowTypeImports": true, "message": "Use CopyIcon (src/components/ui/CopyIcon.tsx) or CopyButton (src/components/ui/CopyButton.tsx) instead of importing lucide-solid/icons/copy directly." }
             ],
             "patterns": [
               {
-                "group": [
-                  "**/lib/platform/clipboard",
-                  "**/lib/platform/clipboard.ts",
-                  "**/lib/platform/clipboard.js"
-                ],
-                "importNames": [
-                  "copyText",
-                  "copyPendingText"
-                ],
+                "group": ["**/lib/platform/clipboard", "**/lib/platform/clipboard.ts", "**/lib/platform/clipboard.js"],
+                "importNames": ["copyText", "copyPendingText"],
                 "allowTypeImports": true,
                 "message": "Use createCopyFeedback (src/lib/copyFeedback.ts) or CopyButton (src/components/ui/CopyButton.tsx) so copies emit announcePolite feedback instead of importing copyText/copyPendingText directly."
               }
@@ -816,36 +466,19 @@
       }
     },
     {
-      "files": [
-        "src/components/ui/CopyIcon.tsx",
-        "src/components/settings/HarnessesSettings.tsx"
-      ],
+      "files": ["src/components/ui/CopyIcon.tsx", "src/components/settings/HarnessesSettings.tsx"],
       "rules": {
         "eslint/no-restricted-imports": [
           "error",
           {
             "paths": [
-              {
-                "name": "lucide-solid",
-                "message": "Use direct lucide-solid/icons/<kebab-name> imports."
-              },
-              {
-                "name": "@ren/client/internal/daemon-client",
-                "allowTypeImports": true,
-                "message": "Import ren daemon client helpers from src/lib/daemon/daemon.ts."
-              }
+              { "name": "lucide-solid", "message": "Use direct lucide-solid/icons/<kebab-name> imports." },
+              { "name": "@ren/client/internal/daemon-client", "allowTypeImports": true, "message": "Import ren daemon client helpers from src/lib/daemon/daemon.ts." }
             ],
             "patterns": [
               {
-                "group": [
-                  "**/lib/platform/clipboard",
-                  "**/lib/platform/clipboard.ts",
-                  "**/lib/platform/clipboard.js"
-                ],
-                "importNames": [
-                  "copyText",
-                  "copyPendingText"
-                ],
+                "group": ["**/lib/platform/clipboard", "**/lib/platform/clipboard.ts", "**/lib/platform/clipboard.js"],
+                "importNames": ["copyText", "copyPendingText"],
                 "allowTypeImports": true,
                 "message": "Use createCopyFeedback (src/lib/copyFeedback.ts) or CopyButton (src/components/ui/CopyButton.tsx) so copies emit announcePolite feedback instead of importing copyText/copyPendingText directly."
               }
@@ -864,76 +497,35 @@
           "error",
           {
             "paths": [
-              {
-                "name": "lucide-solid",
-                "message": "Use direct lucide-solid/icons/<kebab-name> imports."
-              },
-              {
-                "name": "@ren/client/internal/daemon-client",
-                "allowTypeImports": true,
-                "message": "Import ren daemon client helpers from src/lib/daemon/daemon.ts."
-              },
-              {
-                "name": "lucide-solid/icons/copy",
-                "allowTypeImports": true,
-                "message": "Use CopyIcon (src/components/ui/CopyIcon.tsx) or CopyButton (src/components/ui/CopyButton.tsx) instead of importing lucide-solid/icons/copy directly."
-              }
+              { "name": "lucide-solid", "message": "Use direct lucide-solid/icons/<kebab-name> imports." },
+              { "name": "@ren/client/internal/daemon-client", "allowTypeImports": true, "message": "Import ren daemon client helpers from src/lib/daemon/daemon.ts." },
+              { "name": "lucide-solid/icons/copy", "allowTypeImports": true, "message": "Use CopyIcon (src/components/ui/CopyIcon.tsx) or CopyButton (src/components/ui/CopyButton.tsx) instead of importing lucide-solid/icons/copy directly." }
             ]
           }
         ]
       }
     },
     {
-      "files": [
-        "src/components/ui/ContextMenu.tsx"
-      ],
+      "files": ["src/components/ui/ContextMenu.tsx", "src/components/design/**/*.{ts,tsx}"],
       "rules": {
         "eslint/no-restricted-imports": [
           "error",
           {
             "paths": [
-              {
-                "name": "lucide-solid",
-                "message": "Use direct lucide-solid/icons/<kebab-name> imports."
-              },
-              {
-                "name": "@ren/client/internal/daemon-client",
-                "allowTypeImports": true,
-                "message": "Import ren daemon client helpers from src/lib/daemon/daemon.ts."
-              }
+              { "name": "lucide-solid", "message": "Use direct lucide-solid/icons/<kebab-name> imports." },
+              { "name": "@ren/client/internal/daemon-client", "allowTypeImports": true, "message": "Import ren daemon client helpers from src/lib/daemon/daemon.ts." }
             ]
           }
         ]
       }
     },
     {
-      "files": [
-        "src/components/design/**/*.{ts,tsx}"
-      ],
-      "rules": {
-        "typescript/no-non-null-assertion": "off",
-        "eslint/no-restricted-imports": [
-          "error",
-          {
-            "paths": [
-              {
-                "name": "lucide-solid",
-                "message": "Use direct lucide-solid/icons/<kebab-name> imports."
-              },
-              {
-                "name": "@ren/client/internal/daemon-client",
-                "allowTypeImports": true,
-                "message": "Import ren daemon client helpers from src/lib/daemon/daemon.ts."
-              }
-            ]
-          }
-        ]
-      }
+      "files": ["src/components/design/**/*.{ts,tsx}"],
+      "rules": { "typescript/no-non-null-assertion": "off" }
     },
     {
       "files": [
-        "src/**/*.test.ts",
-        "src/**/*.test.tsx",
+        "src/**/*.test.{ts,tsx}",
         "src/test/**/*.{ts,tsx}",
         "server/**/*.test.{ts,tsx}",
         "scripts/**/*.test.ts",
@@ -948,10 +540,7 @@
           "error",
           {
             "paths": [
-              {
-                "name": "lucide-solid",
-                "message": "Use direct lucide-solid/icons/<kebab-name> imports."
-              }
+              { "name": "lucide-solid", "message": "Use direct lucide-solid/icons/<kebab-name> imports." }
             ]
           }
         ],
@@ -967,12 +556,7 @@
         "vitest/expect-expect": "error",
         "vitest/no-focused-tests": "error",
         "vitest/no-disabled-tests": "error",
-        "vitest/valid-expect": [
-          "error",
-          {
-            "maxArgs": 2
-          }
-        ],
+        "vitest/valid-expect": ["error", { "maxArgs": 2 }],
         "vitest/no-identical-title": "error",
         "vitest/no-duplicate-hooks": "error",
         "vitest/require-mock-type-parameters": "off",
@@ -980,13 +564,7 @@
         "vitest/require-to-throw-message": "error",
         "vitest/no-commented-out-tests": "error",
         "vitest/prefer-to-be": "error",
-        "vitest/consistent-test-it": [
-          "error",
-          {
-            "fn": "it",
-            "withinDescribe": "it"
-          }
-        ]
+        "vitest/consistent-test-it": ["error", { "fn": "it", "withinDescribe": "it" }]
       }
     }
   ]
