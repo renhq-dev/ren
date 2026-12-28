@@ -17,6 +17,7 @@ import {
   collectMaterialDecls,
   findUngatedHoverOffenders,
   hasPseudoElement,
+  hasSelectorAttribute,
   label,
   parseRules,
   parseSelectors,
@@ -129,6 +130,73 @@ const BACKDROP_ANCESTOR_CLASSES: Readonly<Record<string, ReadonlySet<string>>> =
   "src/components/ui/TooltipHost.module.css": new Set([".positioner", ".tooltip"]),
   "src/components/ui/LinkPreview.module.css": new Set([".preview"]),
 };
+
+function findMissingSelectionSnapOffenders(rules: readonly Rule[]): string[] {
+  const transitions = new Set<string>();
+  const selected = new Set<string>();
+  const snapped = new Set<string>();
+  const cursor = new Set<string>();
+  const touch = new Set<string>();
+  const reduced = new Set<string>();
+  for (const r of rules) {
+    if (!r.file.endsWith(".module.css") || r.file.startsWith("src/components/design/")) continue;
+    const transition = r.decls.get("transition") ?? "";
+    const backgrounds = splitTopLevel(r.decls.get("transition-property") ?? transition).filter(
+      (part) => /(?:^|\s)background(?:-color)?(?:$|\s)/.test(part),
+    );
+    const fill = r.decls.has("background") || r.decls.has("background-color");
+    const instant =
+      transition === "none" ||
+      /^0m?s$/.test(r.decls.get("transition-duration") ?? "") ||
+      (backgrounds.length > 0 &&
+        backgrounds.every((part) => /^(?:background(?:-color)? )?0m?s(?: |$)/.test(part)));
+    const animates = backgrounds.length > 0 && !instant;
+    if (!animates && !fill && !instant) continue;
+    for (const sel of parseSelectors(r.selector)) {
+      const subject = subjectCompound(sel);
+      if (hasPseudoElement(subject)) continue;
+      const classes = subjectClasses(sel);
+      const active =
+        classes.some((cls) => cls.endsWith("Active")) ||
+        subject.some(
+          (part) =>
+            (part.attribute === "aria-current" || part.attribute === "aria-selected") &&
+            part.value !== "false",
+        );
+      for (const cls of classes) {
+        const key = `${r.file} ${cls}`;
+        if (animates) transitions.add(key);
+        if (fill && active) selected.add(key.replace(/Active$/, ""));
+        if (!instant) continue;
+        const media = r.context.filter((ctx) => ctx.startsWith("@media "));
+        if (
+          !media.length &&
+          subject.length === 2 &&
+          subject.some((part) => part.attribute === "data-selection-snap")
+        ) {
+          snapped.add(key);
+        }
+        if (subject.length !== 1) continue;
+        if (hasSelectorAttribute(sel, "data-hover-glide", "cursor")) {
+          cursor.add(key);
+        } else if (selectorCompounds(sel).length === 1) {
+          if (!media.length) snapped.add(key);
+          for (const query of media.flatMap((ctx) => splitTopLevel(ctx.slice(7)))) {
+            if (query === "(any-hover: hover)") cursor.add(key);
+            if (query === "(any-hover: none)") touch.add(key);
+            if (query === "(prefers-reduced-motion: reduce)") reduced.add(key);
+          }
+        }
+      }
+    }
+  }
+  return [...transitions].filter(
+    (key) =>
+      selected.has(key) &&
+      !snapped.has(key) &&
+      !(cursor.has(key) && touch.has(key) && reduced.has(key)),
+  );
+}
 
 function findSelectedRailRowOffenders(rules: readonly Rule[]): string[] {
   const offenders: string[] = [];
@@ -947,6 +1015,13 @@ function findSpinnerSurfaceCenteringOffenders(rules: readonly Rule[]): string[] 
 }
 
 describe("design system CSS guardrails", () => {
+  it("snaps persistent row backgrounds when selection moves", () => {
+    expect(
+      findMissingSelectionSnapOffenders(RULES),
+      "Disable transitions on both incoming and outgoing rows with [data-selection-snap] { transition: none; }",
+    ).toEqual([]);
+  });
+
   it("keeps selected rail and sidebar rows aligned on --bg-active, --radius-md, and inactive-window dimming", () => {
     expect(
       findSelectedRailRowOffenders(RULES),
@@ -1352,6 +1427,33 @@ describe("design system CSS guardrails", () => {
 
 describe("design system CSS detector non-vacuity", () => {
   const f = "src/components/a.module.css";
+
+  it("requires snap on the selectable row itself or instant cursor, touch and reduced-motion coverage", () => {
+    const rows = `
+      .row, .nav, .option, .button { transition: color 1s, background-color 120ms; }
+      .rowActive, .nav[aria-current="page"], .option[aria-selected="true"] { background: blue; }
+      .button:active, .button:hover, .button:not([aria-selected="true"]) { background: red; }
+      .nav[data-selection-snap], .option[data-selection-snap] { transition: none; }
+      :where([data-hover-glide="cursor"]) .row { transition-duration: 0s; }
+    `;
+    const check = (extra: string) => findMissingSelectionSnapOffenders(parseRules(f, rows + extra));
+    expect(check("")).toEqual([`${f} .row`]);
+    expect(check(".row[data-selection-snap] { transition: none; }")).toEqual([]);
+    const touch = "@media (any-hover: none) { .row { transition-duration: 0ms; } }";
+    expect(check(touch)).toEqual([`${f} .row`]);
+    expect(
+      check(touch + "@media (prefers-reduced-motion: reduce) { .row { transition: none; } }"),
+    ).toEqual([]);
+    const aria = parseRules(
+      f,
+      `
+      .item, .tab { transition: background 100ms ease 0s; }
+      .item[aria-current], .tab[aria-selected=true] { background-color: blue; }
+      .tab[data-selection-snap]:hover { transition: none; }
+    `,
+    );
+    expect(findMissingSelectionSnapOffenders(aria)).toEqual([`${f} .item`, `${f} .tab`]);
+  });
 
   it("catches unpaired :disabled, unlayered UI primitives, AMOLED parity drift, and .onGlass/.onVibrancy mismatches", () => {
     const dis = parseRules(

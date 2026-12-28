@@ -4,10 +4,99 @@ import {
   assertScenario,
   ensureLeftSidebarOpen,
   isMobileViewport,
+  openRightSidebar,
+  SCENARIO_TIMEOUT,
   selectSidebarThread,
   waitForHidden,
   waitForVisible,
 } from "./helpers.ts";
+
+async function checkSubagentSwitch(page: Page, targetId: string) {
+  let holding = true;
+  const pending: (() => void)[] = [];
+  await page.routeWebSocket(/\/ws(?:\?.*)?$/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((message) => {
+      if (
+        holding &&
+        message.includes("fetch_agent_timeline_request") &&
+        message.includes(targetId)
+      ) {
+        pending.push(() => server.send(message));
+      } else {
+        server.send(message);
+      }
+    });
+  });
+  const main = page.locator("main");
+  const tree = page.getByRole("region", { name: "Subagent tree" });
+  const parent = tree.getByRole("button", { name: /Stream cache latency/ });
+  const target = tree.getByRole("button", { name: /cache review/ });
+  try {
+    await page.reload({ waitUntil: "load" });
+    await waitForHidden(page.locator("#ren-boot-splash"));
+    await waitForVisible(main.getByText("Replaced the per-token array copy"));
+    await openRightSidebar(page);
+    await waitForVisible(target);
+    const css = page.locator(
+      'link[href*="/SubagentView-"][rel="stylesheet"], style[data-vite-dev-id$="/SubagentView.module.css"]',
+    );
+    await page.waitForFunction(
+      (el) => Boolean(el.sheet),
+      await css.elementHandle({ timeout: SCENARIO_TIMEOUT }),
+      { timeout: SCENARIO_TIMEOUT },
+    );
+    assertScenario(
+      (await parent.getAttribute("aria-current")) === "page",
+      "expected the parent to be current",
+    );
+    const sample = await target.evaluate(async (button) => {
+      const doc = button.ownerDocument;
+      const win = doc.defaultView!;
+      const section = button.closest("section")!;
+      const column = doc.querySelector("main [data-timeline-scroll] > div")!;
+      const fills = () => {
+        const painted: string[] = [];
+        for (const row of section.querySelectorAll("button[data-thread-key]")) {
+          if (win.getComputedStyle(row).backgroundColor !== "rgba(0, 0, 0, 0)")
+            painted.push(row.textContent);
+        }
+        return painted;
+      };
+      const initial = fills();
+      button.closest("button")!.click();
+      const current = button.getAttribute("aria-current");
+      await new Promise((resolve) => win.setTimeout(resolve, 50));
+      return {
+        initial,
+        current,
+        held: column.isConnected && column.hasAttribute("inert"),
+        painted: fills(),
+        opacity: win.getComputedStyle(column).opacity,
+      };
+    });
+    assertScenario(
+      sample.initial.length === 1,
+      `expected one initial fill: ${sample.initial.join(", ")}`,
+    );
+    assertScenario(
+      pending.length && sample.held,
+      "expected an outstanding subagent request and held timeline",
+    );
+    assertScenario(sample.current === "page", "subagent must become current immediately on click");
+    assertScenario(
+      sample.painted.length <= 1,
+      `multiple active subagent fills: ${sample.painted.join(", ")}`,
+    );
+    assertScenario(sample.opacity === "1", `timeline dimmed during switch hold: ${sample.opacity}`);
+  } finally {
+    holding = false;
+    for (const release of pending) release();
+  }
+  await waitForVisible(main.getByText("No correctness regressions found"));
+  await parent.click();
+  await waitForVisible(main.getByText("Replaced the per-token array copy"));
+}
 
 async function openQuickSwitcher(page: Page, isMobile: boolean): Promise<Locator> {
   if (isMobile) {
@@ -28,7 +117,7 @@ export const sidebarAndKeyboardFlowScenario: QaScenario = {
   description:
     "Verify Quick Switcher open/filter/Escape, folder collapse/expand, and thread switch + return via keyboard and real controls",
   preset: "default",
-  async run({ page, viewport }) {
+  async run({ page, viewport, sandbox }) {
     const isMobile = isMobileViewport(viewport);
     const main = page.locator("main");
 
@@ -62,12 +151,16 @@ export const sidebarAndKeyboardFlowScenario: QaScenario = {
     await waitForVisible(aliasResults.getByRole("option", { name: /Focus composer/ }));
     await page.keyboard.press("Escape");
     await waitForHidden(aliasSwitcher);
-    if (!isMobile) {
-      const rightAside = page.locator('aside[aria-label="Right sidebar"]');
-      if ((await rightAside.count()) === 0) {
-        await page.getByRole("button", { name: "Open right sidebar" }).click();
-      }
-      await waitForVisible(rightAside);
+    if (viewport.width >= 920) {
+      const collapseLeft = !(await page.locator('aside[aria-label="Right sidebar"]').isVisible());
+      if (collapseLeft) await page.getByRole("button", { name: "Close left sidebar" }).click();
+      const targetId = sandbox?.threads["subagent-review"];
+      assertScenario(targetId, "expected the default preset's cache review subagent");
+      await checkSubagentSwitch(page, targetId);
+      if (collapseLeft) await page.getByRole("button", { name: /^Open left sidebar/ }).click();
+    } else if (!isMobile) {
+      await openRightSidebar(page);
+      await page.keyboard.press("Escape");
     }
 
     const switcherAgain = await openQuickSwitcher(page, isMobile);

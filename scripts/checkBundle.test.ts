@@ -41,6 +41,28 @@ afterEach(() => {
 });
 
 describe("check-bundle", () => {
+  it("rejects unlayered lazy module self-rules but allows layers and contextual children", () => {
+    const dir = createDist(
+      {
+        "assets/index-abc123.js": "",
+        "assets/index-abc123.css": "@layer primitives{._Ab1_-Z{opacity:1}}.global{color:red}",
+        "assets/Peek-123.css": "@media (color){.other,._Ab1_-Z:hover{opacity:0}}",
+      },
+      '<script type="module" src="/assets/index-abc123.js"></script>',
+    );
+    const run = () => spawnSync(process.execPath, [script, dir], { encoding: "utf8" });
+    const failure = run();
+    expect(failure.status).toBe(1);
+    expect(failure.stderr).toContain("assets/Peek-123.css ._Ab1_-Z");
+    expect(failure.stderr).toContain("Wrap composed primitive self-rules in @layer primitives");
+
+    fs.writeFileSync(
+      path.join(dir, "assets/Peek-123.css"),
+      "@layer primitives{@media (color){._Ab1_-Z{opacity:1}}}._Ab1_-Z>.child,.global,._unique{color:blue}",
+    );
+    expect(run().status).toBe(0);
+  });
+
   it("passes quietly under the 2 MB budget", () => {
     const result = runWithEntry(1_900_000);
     expect(result.status).toBe(0);

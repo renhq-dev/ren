@@ -1,9 +1,15 @@
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 import { parseSync } from "vite";
 import { PSEUDO_LOCALE, SUPPORTED_LOCALES } from "../src/lib/i18n/locales.ts";
+
+const stylelintReq = createRequire(import.meta.resolve("stylelint/package.json"));
+const postcss = stylelintReq("postcss");
+const selectorParser = stylelintReq("postcss-selector-parser")();
+const MODULE_CLASS = /^_[\w-]{6}$/;
 
 const LIMIT = 3_000_000;
 const BUDGET = 2_000_000;
@@ -132,6 +138,43 @@ export function measureInitialStaticGraph(outDir) {
   };
 }
 
+function collectModuleClasses(file, lazy) {
+  const root = postcss.parse(fs.readFileSync(file, "utf8"), { from: file });
+  if (lazy) root.walkAtRules("layer", (layer) => layer.remove());
+
+  const classes = new Set();
+  function collect(selector) {
+    if (lazy && selector.nodes.some((node) => node.type === "combinator")) return;
+    for (const node of selector.nodes) {
+      if (node.type === "class" && MODULE_CLASS.test(node.value)) classes.add(node.value);
+      if (node.type === "pseudo" && (!lazy || node.value === ":is" || node.value === ":where")) {
+        node.nodes.forEach(collect);
+      }
+    }
+  }
+  root.walkRules((rule) => {
+    if (rule.selector.includes("._")) selectorParser.astSync(rule.selector).nodes.forEach(collect);
+  });
+  return classes;
+}
+
+function findLazyCssCollisions(outDir) {
+  const assets = path.join(outDir, "assets");
+  const files = fs.readdirSync(assets).filter((file) => file.endsWith(".css"));
+  const entry = files.find((file) => file.startsWith("index-"));
+  if (!entry) return [];
+
+  const entryClasses = collectModuleClasses(path.join(assets, entry), false);
+  const collisions = [];
+  for (const file of files) {
+    if (file === entry) continue;
+    for (const name of collectModuleClasses(path.join(assets, file), true)) {
+      if (entryClasses.has(name)) collisions.push(`assets/${file} .${name}`);
+    }
+  }
+  return collisions;
+}
+
 const kb = (bytes) => `${(bytes / 1000).toFixed(1)} kB`;
 const over = (bytes) => (bytes < 1000 ? `${bytes} B` : kb(bytes));
 
@@ -140,6 +183,14 @@ function main() {
   const measurement = measureInitialStaticGraph(outDir);
   if (!measurement.ok) {
     console.error(measurement.error);
+    process.exit(1);
+  }
+
+  const collisions = findLazyCssCollisions(outDir);
+  if (collisions.length) {
+    console.error(
+      `check-bundle: unlayered lazy CSS overrides entry classes: ${collisions.join(", ")}. Wrap composed primitive self-rules in @layer primitives.`,
+    );
     process.exit(1);
   }
 
