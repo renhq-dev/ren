@@ -87,6 +87,7 @@ export interface SwitcherHistoryProps extends SwitcherHistoryActions {
   onBusy: (busy: boolean, shown: boolean) => void;
   onActionPending: (pending: boolean) => void;
   scrollToTop: () => void;
+  scrollIntoView: (key: string) => void;
   onPromote: (commit: () => void) => boolean;
 }
 
@@ -149,12 +150,22 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
   let closeEl: HTMLButtonElement | undefined;
   let tabsEl: HTMLDivElement | undefined;
   let scrollEl: HTMLDivElement | undefined;
+  let scrollDirty = false;
   let hoverGlide: HoverGlideHandle | undefined;
   let openedFromEl: HTMLElement | null = null;
   let lockedFocusTarget: "input" | "dialog" | null = null;
 
   const resetScrollTop = () => {
-    if (scrollEl) scrollEl.scrollTop = 0;
+    if (!scrollEl || !scrollDirty) return;
+    scrollEl.scrollTop = 0;
+    scrollDirty = false;
+  };
+
+  const scrollIntoView = (key: string) => {
+    const option = document.getElementById(optionId(key));
+    if (!option) return;
+    scrollDirty = true;
+    option.scrollIntoView({ block: "nearest" });
   };
 
   createComputed(
@@ -222,7 +233,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     if (!next) return;
     setActiveKey(next.key);
     if (next === list[0]) resetScrollTop();
-    else document.getElementById(optionId(next.key))?.scrollIntoView({ block: "nearest" });
+    else scrollIntoView(next.key);
   };
 
   const closeManual = () => {
@@ -307,7 +318,6 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
         deferredClose.cancel();
         lockedFocusTarget = null;
         if (!open) return;
-        resetScrollTop();
         batch(() => {
           setHistoryActionPending(false);
           setRestoreFocus(true);
@@ -457,10 +467,25 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       <div
         ref={(el) => {
           scrollEl = el;
+          scrollDirty = false;
+          const onScroll = () => {
+            scrollDirty = true;
+          };
+          el.addEventListener("scroll", onScroll, { passive: true });
           onCleanup(() => {
-            if (scrollEl === el) scrollEl = undefined;
+            el.removeEventListener("scroll", onScroll);
+            if (scrollEl === el) {
+              scrollEl = undefined;
+              scrollDirty = false;
+            }
           });
-          attachScrollFade(el);
+          attachScrollFade(el, {
+            readMetrics: () => {
+              const scrollPos = scrollDirty ? el.scrollTop : 0;
+              scrollDirty = scrollPos !== 0;
+              return { scrollPos, scrollSize: el.scrollHeight, clientSize: el.clientHeight };
+            },
+          });
           hoverGlide = attachHoverGlide(el, {
             rows: `.${styles.row}:not(:disabled):not([aria-disabled="true"])`,
             cursor: '[aria-selected="true"]',
@@ -520,6 +545,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
                   onBusy={(busy, shown) => setHistoryBusy({ busy, shown })}
                   onActionPending={setHistoryActionPending}
                   scrollToTop={resetScrollTop}
+                  scrollIntoView={scrollIntoView}
                   onPromote={promote}
                 />
               </LazyBoundary>

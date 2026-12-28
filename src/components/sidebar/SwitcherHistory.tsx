@@ -334,7 +334,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
       if (!next) return;
       setActiveKey(next.key);
       if (next === options().find(isLive)) props.scrollToTop();
-      else document.getElementById(props.optionId(next.key))?.scrollIntoView({ block: "nearest" });
+      else props.scrollIntoView(next.key);
     },
     activate: () => {
       if (frozen()) return false;

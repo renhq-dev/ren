@@ -27,6 +27,7 @@ function unmountSwitcher() {
 afterEach(() => {
   unmountSwitcher();
   delete (Element.prototype as Partial<Element>).scrollIntoView;
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -50,6 +51,8 @@ const thread = (
   harness: "codex",
   latestActivityAt: "2026-12-14T10:00:00.000Z",
 });
+
+const resultsScrollport = () => document.querySelector('[role="tabpanel"]')!.parentElement!;
 
 type SwitcherProps = ComponentProps<typeof QuickSwitcher>;
 
@@ -350,6 +353,49 @@ describe("QuickSwitcher keys", () => {
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
     expect([...statusReads.keys()].sort()).toEqual(["b", "c"]);
+  });
+
+  it("leaves fresh results scrollports untouched on open and reopen", async () => {
+    const frames = stubFrames();
+    const reads = vi.spyOn(Element.prototype, "scrollTop", "get");
+    const writes = vi.spyOn(Element.prototype, "scrollTop", "set");
+    const [open, setOpen] = createSignal(true);
+    await mountSwitcher({
+      get open() {
+        return open();
+      },
+    });
+    const first = resultsScrollport();
+    frames.flush();
+    expect(reads.mock.contexts).not.toContain(first);
+    expect(writes.mock.contexts).not.toContain(first);
+
+    first.dispatchEvent(new Event("scroll"));
+    setOpen(false);
+    setOpen(true);
+    const second = resultsScrollport();
+    expect(second).not.toBe(first);
+    first.dispatchEvent(new Event("scroll"));
+    document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]!.click();
+    frames.flush();
+    expect(reads.mock.contexts).not.toContain(second);
+    expect(writes.mock.contexts).not.toContain(second);
+  });
+
+  it("resets once when keyboard navigation returns to the first result before a scroll event", async () => {
+    const { input } = await mountSwitcher({
+      items: [thread("a", null, null), thread("b", null, null)],
+    });
+    const scrollEl = resultsScrollport();
+    const writes = vi.spyOn(scrollEl, "scrollTop", "set");
+    const press = (key: string) =>
+      input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    press("ArrowDown");
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledOnce();
+    press("ArrowUp");
+    expect(writes.mock.calls).toEqual([[0]]);
+    press("PageUp");
+    expect(writes.mock.calls).toEqual([[0]]);
   });
 
   it("opens with motion=none and unmounts immediately on close", async () => {
@@ -714,6 +760,7 @@ describe("QuickSwitcher search", () => {
   });
 
   it("resets scrollTop to 0 before DOM mutation when filtering across Active and Archived tabs", async () => {
+    const frames = stubFrames();
     const client = {
       fetchAgentHistory: async () => ({
         entries: [],
@@ -732,7 +779,7 @@ describe("QuickSwitcher search", () => {
       history: { client: client as never },
     });
     const listbox = document.querySelector<HTMLElement>('[role="listbox"][aria-label="Results"]')!;
-    const scrollEl = listbox.parentElement!.parentElement as HTMLDivElement;
+    const scrollEl = resultsScrollport();
     const optionCount = () => listbox.querySelectorAll('[role="option"]').length;
     const hasClearButton = () =>
       document.querySelector('button[aria-label="Clear search"]') !== null;
@@ -755,7 +802,7 @@ describe("QuickSwitcher search", () => {
     });
 
     scrollPos = 180;
-    writes.length = 0;
+    scrollEl.dispatchEvent(new Event("scroll"));
 
     type("gamma");
     expect(scrollEl.scrollTop).toBe(0);
@@ -763,13 +810,16 @@ describe("QuickSwitcher search", () => {
     expect(activeText()).toContain("Gamma");
     expect(writes).toEqual([{ value: 0, optionsAtWrite: 4, clearShownAtWrite: false }]);
 
+    writes.length = 0;
+    scrollEl.dispatchEvent(new Event("scroll"));
+    frames.flush();
     type("");
+    expect(writes).toEqual([]);
     expect(optionCount()).toBe(4);
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
     scrollPos = 90;
-    writes.length = 0;
 
     type("delta");
     expect(scrollEl.scrollTop).toBe(0);
@@ -780,10 +830,14 @@ describe("QuickSwitcher search", () => {
     const archivedTab = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
       (t) => t.textContent === "Archived",
     )!;
+    writes.length = 0;
+    scrollEl.dispatchEvent(new Event("scroll"));
     archivedTab.click();
+    expect(writes).toEqual([{ value: 0, optionsAtWrite: 1, clearShownAtWrite: true }]);
     await vi.waitFor(() => expect(document.body.textContent).toContain("No archived threads"));
 
     scrollPos = 140;
+    scrollEl.dispatchEvent(new Event("scroll"));
     writes.length = 0;
 
     type("old");
@@ -894,7 +948,13 @@ describe("QuickSwitcher search", () => {
     const archivedPanelId = tabNamed("Archived").getAttribute("aria-controls")!;
     expect(document.getElementById(archivedPanelId)?.getAttribute("role")).toBe("tabpanel");
 
+    const scrollEl = resultsScrollport();
+    const writes = vi.spyOn(scrollEl, "scrollTop", "set");
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    expect(writes.mock.calls).toEqual([[0]]);
     tabNamed("Sessions").click();
+    expect(writes.mock.calls).toEqual([[0]]);
     await vi.waitFor(() => expect(input.getAttribute("aria-expanded")).toBe("false"));
     expect(input.getAttribute("aria-controls")).toBeNull();
   });
