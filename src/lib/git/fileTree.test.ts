@@ -427,6 +427,8 @@ describe("diffLayoutMode persistence and createTreeCollapseState", () => {
       bindDiffTreeAncestors({ trees: state.trees, collapse: state.collapse, path: selected });
 
       const initialSections = state.treeSections();
+      const positions = state.positions();
+      expect(positions.get("README.md")).toBe(2);
       expect(initialSections).toHaveLength(2);
       expect(state.files().map((f) => f.path)).toEqual([
         "src/lib/git/a.ts",
@@ -440,6 +442,7 @@ describe("diffLayoutMode persistence and createTreeCollapseState", () => {
       setSelected("src/lib/git/b.ts");
       expect(state.collapse.collapsed().has("d:core:src/lib/git")).toBe(false);
       expect(state.treeSections()).toBe(initialSections);
+      expect(state.positions()).toBe(positions);
 
       setDiffLayoutMode("list", null);
       expect(state.treeSections()).toEqual([]);

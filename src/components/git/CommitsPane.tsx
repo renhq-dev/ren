@@ -10,7 +10,6 @@ import {
   bindGitHistoryFile,
   commitsStructureKey,
   createHeldRail,
-  findCommitFile,
   groupCommits,
   pickCommit,
   resolveCommitFileSelection,
@@ -40,6 +39,7 @@ import { DiffFileList } from "./DiffFileList";
 import { FileDiff } from "./FileDiff";
 import type { GitViewProps } from "./GitView";
 import {
+  createListFocusPreserve,
   createRailReturn,
   DiffViewButton,
   FileTitle,
@@ -84,7 +84,7 @@ export function createCommitsState(props: GitViewProps) {
     collapseScopeKey: () => commit()?.sha ?? "",
   });
   const fileSelection = createMemo(() =>
-    resolveCommitFileSelection(tree.files(), props.view.path, props.isMobile),
+    resolveCommitFileSelection(tree.positions(), props.view.path, props.isMobile),
   );
   const path = createMemo(() => fileSelection().path);
   bindDiffTreeAncestors({ trees: tree.trees, collapse: tree.collapse, path });
@@ -105,11 +105,7 @@ export function createCommitsState(props: GitViewProps) {
     const ref = props.history.selected();
     return ref && ref.sha === commit()?.sha && ref.path === path() ? props.history.file() : null;
   });
-  const fileMeta = createMemo(() => {
-    const sha = commit()?.sha;
-    const shown = path();
-    return findCommitFile(shownCommits(), sha && shown ? { sha, path: shown } : null);
-  });
+  const fileMeta = createMemo(() => tree.files()[fileSelection().index] ?? null);
   const expectedFile = createMemo(() => {
     const meta = fileMeta();
     if (!meta) return null;
@@ -206,7 +202,8 @@ type CommitsPaneProps = GitViewProps & { state: CommitsState };
 
 function ShaButton(props: { commit: GitCommit }) {
   const copy = createCopyFeedback();
-  const copied = () => copy.isCopied("sha");
+  const sha = createMemo(() => props.commit.sha);
+  const copied = () => copy.isCopied(sha());
   return (
     <BaseButton
       class={styles.sha}
@@ -216,7 +213,7 @@ function ShaButton(props: { commit: GitCommit }) {
           : t("git.commits.copyShaAria", { sha: props.commit.shortSha })
       }
       data-tooltip={copied() ? t("common.actions.copied") : t("git.commits.copyShaTooltip")}
-      onClick={() => void copy.copy(props.commit.sha, "sha", t("git.commits.copiedShaAria"))}
+      onClick={() => void copy.copy(sha(), sha(), t("git.commits.copiedShaAria"))}
     >
       <span translate="no">{props.commit.shortSha}</span>
       <CopyIcon copied={copied()} size={11} checkClass={styles.copied} />
@@ -390,6 +387,10 @@ export function CommitsHeader(props: CommitsPaneProps) {
 
 export function CommitsRail(props: CommitsPaneProps) {
   let listEl: HTMLDivElement | undefined;
+  createListFocusPreserve(
+    () => listEl,
+    () => props.state.shownCommits(),
+  );
   revealSelected(
     () => listEl,
     () => (props.isMobile ? null : (props.state.commit()?.sha ?? null)),

@@ -11,10 +11,9 @@ import {
 import { createByteLru } from "../byteLru";
 import type { AdminClient, GitHistoryClient } from "../daemon/client";
 import type { DaemonConnState } from "../daemon/daemon";
-import type { ChangesView, LocationDiffFile } from "./locationDiff";
+import type { LocationDiffFile } from "./locationDiff";
 import { ignoreWhitespace } from "./diffWhitespace";
-import { orderDiffFiles, type DiffOrderMode, type OrderDiffOptions } from "./diffOrder";
-import { orderFilesForLayout, type DiffLayoutMode, type FileTreeFile } from "./fileTree";
+import type { FileTreeFile } from "./fileTree";
 import { errorText } from "../errorText";
 import { i18n } from "../i18n/runtime";
 
@@ -262,20 +261,6 @@ export function createCheckoutStatusStore(options: {
   return { status, resolved };
 }
 
-export function findCommitFile(
-  commits: readonly GitCommit[] | null,
-  ref: CommitFileRef | null,
-): GitCommit["files"][number] | null {
-  if (!ref) return null;
-  const commit = commits?.find((entry) => entry.sha === ref.sha);
-  return commit?.files.find((file) => file.path === ref.path) ?? null;
-}
-
-interface CommitSelection extends CommitFileSelection {
-  commit: GitCommit | null;
-  files: readonly GitCommit["files"][number][];
-}
-
 interface CommitFileSelection {
   path: string | null;
   single: boolean;
@@ -308,6 +293,8 @@ export function createHeldRail<T>(options: {
     );
   }
 
+  const liveValue = createMemo(options.live);
+  const structure = createMemo(() => options.structureOf(liveValue()));
   const state = createMemo<{
     value: T;
     structure: string;
@@ -315,10 +302,10 @@ export function createHeldRail<T>(options: {
     pending: boolean;
   }>(
     (prev) => {
-      const live = options.live();
+      const live = liveValue();
       const version = applyVersion();
       const engaged = railEngaged();
-      const liveStructure = options.structureOf(live);
+      const liveStructure = structure();
 
       if (
         !engaged ||
@@ -349,10 +336,11 @@ export function createHeldRail<T>(options: {
     },
   );
 
+  const shown = createMemo(() => state().value);
   const hasPending = createMemo(() => state().pending);
 
   return {
-    shown: () => state().value,
+    shown,
     hasPending,
     applyPending: () => setApplyVersion((v) => v + 1),
     clearHold,
@@ -374,29 +362,14 @@ export function pickCommit(
 }
 
 export function resolveCommitFileSelection(
-  files: readonly FileTreeFile[],
+  positions: ReadonlyMap<string, number>,
   viewPath: string | null,
   isMobile: boolean,
 ): CommitFileSelection {
-  const single = files.length === 1;
-  const picked = files.find((file) => file.path === viewPath)?.path ?? null;
-  const path = picked ?? (single && !isMobile ? (files[0]?.path ?? null) : null);
-  const index = path === null ? -1 : files.findIndex((file) => file.path === path);
-  return { path, single, index, total: files.length };
-}
-
-export function resolveCommitSelection(
-  commits: readonly GitCommit[] | null,
-  view: Pick<ChangesView, "sha" | "path">,
-  isMobile: boolean,
-  order: DiffOrderMode | OrderDiffOptions = "smart",
-  layout: DiffLayoutMode = "list",
-): CommitSelection {
-  const commit = pickCommit(commits, view.sha, isMobile);
-  const orderOptions = typeof order === "string" ? { mode: order } : order;
-  const ordered = commit ? orderDiffFiles(commit.files, orderOptions) : null;
-  const files = ordered ? orderFilesForLayout(ordered, layout, orderOptions.mode) : [];
-  return { commit, files, ...resolveCommitFileSelection(files, view.path, isMobile) };
+  const single = positions.size === 1;
+  const path = single && !isMobile ? (positions.keys().next().value ?? null) : viewPath;
+  const index = path === null ? -1 : (positions.get(path) ?? -1);
+  return { path: index < 0 ? null : path, single, index, total: positions.size };
 }
 
 export function stepCommitFile(
@@ -471,15 +444,16 @@ export function createGitHistoryStore(options: {
 
   let fetching: Promise<void> = Promise.resolve();
   let fetchRunning = false;
-  let disposed = false;
+  let checkout = 0;
 
-  const fetchSelected = async () => {
+  const fetchSelected = async (generation: number) => {
     fetchRunning = true;
     try {
       for (;;) {
+        if (generation !== checkout) return;
         const ref = untrack(selected);
         const cwd = options.cwd();
-        if (disposed || !ref || !cwd || !untrack(fileLoading)) return;
+        if (!ref || !cwd || !untrack(fileLoading)) return;
         const hideWhitespace = untrack(ignoreWhitespace);
         const key = fileKey(ref, hideWhitespace);
         const hit = fileCache.get(key);
@@ -490,15 +464,13 @@ export function createGitHistoryStore(options: {
           });
           continue;
         }
-        const hostId = options.hostId?.() ?? null;
         const token = fileToken;
         try {
           const result = await requireClient().getCommitFileDiff(cwd, ref.sha, ref.path, {
             ignoreWhitespace: hideWhitespace,
           });
-          if (result.file && cwd === options.cwd() && hostId === (options.hostId?.() ?? null)) {
-            fileCache.set(key, result.file);
-          }
+          if (generation !== checkout) return;
+          if (result.file) fileCache.set(key, result.file);
           if (token !== fileToken) continue;
           batch(() => {
             setFile(result.file);
@@ -513,7 +485,7 @@ export function createGitHistoryStore(options: {
         }
       }
     } finally {
-      fetchRunning = false;
+      if (generation === checkout) fetchRunning = false;
     }
   };
 
@@ -527,7 +499,7 @@ export function createGitHistoryStore(options: {
       setFileError(null);
       setFileLoading(!cached);
     });
-    if (!cached && !fetchRunning) fetching = fetchSelected();
+    if (!cached && !fetchRunning) fetching = fetchSelected(checkout);
     return fetchRunning ? fetching : Promise.resolve();
   };
 
@@ -545,6 +517,8 @@ export function createGitHistoryStore(options: {
     on([options.cwd, () => options.hostId?.() ?? null], () => {
       listToken++;
       listing = null;
+      checkout++;
+      fetchRunning = false;
       fileCache.clear();
       batch(() => {
         setCommits(null);
@@ -580,7 +554,7 @@ export function createGitHistoryStore(options: {
   );
 
   onCleanup(() => {
-    disposed = true;
+    checkout++;
     listToken++;
     fileToken++;
   });

@@ -517,6 +517,10 @@ export function ancestorKeysForOrdered<T extends DiffOrderFile>(
   );
 }
 
+export function indexFilePaths(files: readonly FileTreeFile[]): ReadonlyMap<string, number> {
+  return new Map(files.map((file, index) => [file.path, index]));
+}
+
 export function createOrderedDiffTree<T extends DiffOrderFile>(options: {
   sourceFiles: Accessor<readonly T[]>;
   collapseScopeKey: Accessor<string>;
@@ -531,12 +535,13 @@ export function createOrderedDiffTree<T extends DiffOrderFile>(options: {
   const files = createMemo<readonly T[]>(() =>
     diffLayoutMode() === "tree" ? collectSectionFiles(treeSections()) : ordered().files,
   );
+  const positions = createMemo(() => indexFilePaths(files()));
   const structureSignature = createMemo(() =>
     diffLayoutMode() === "tree" ? treeStructureSignatureFromTrees(trees()) : "",
   );
   const collapse = createTreeCollapseState(options.collapseScopeKey);
 
-  return { ordered, treeSections, trees, files, structureSignature, collapse };
+  return { ordered, treeSections, trees, files, positions, structureSignature, collapse };
 }
 
 export function bindDiffTreeAncestors<T extends FileTreeFile>(options: {

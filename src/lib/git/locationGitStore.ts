@@ -268,11 +268,6 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
     setChangesView(null);
   };
 
-  createEffect(() => {
-    options.readyThreadId();
-    closeChanges();
-  });
-
   const draftView = createMemo<DraftView>(() => {
     const { newThread } = options;
     if (newThread.newThreadOpen()) {
@@ -335,6 +330,12 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
     const id = options.readyThreadId() ?? null;
     if (id) return hostIdFromKey(id);
     return newThreadHostId();
+  });
+  createEffect(() => {
+    options.readyThreadId();
+    threadHostId();
+    diffCwd();
+    closeChanges();
   });
   const threadClient = createMemo(() => {
     const id = options.readyThreadId();

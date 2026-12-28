@@ -129,6 +129,54 @@ describe("locationDiff pure helpers", () => {
     });
   });
 
+  it("keeps repeated moved lines in order without reusing a row twice", () => {
+    const repeated = (start: number) =>
+      keyedDiffLines(
+        makeFile({
+          hunks: [
+            {
+              oldStart: 0,
+              oldCount: 0,
+              newStart: start,
+              newCount: 10000,
+              lines: Array.from({ length: 10000 }, () => ({ type: "add", content: "\n" })),
+            },
+          ],
+        }),
+      );
+    const previous = repeated(1);
+    const moved = reuseDiffLines(previous, repeated(20001));
+    expect(moved.every((row, index) => row.line === previous[index]?.line)).toBe(true);
+  });
+
+  it("keeps the rename and link target literal and distinguishes deleted files", () => {
+    const oldPath = 'old/--link #?"猫"';
+    const target = "../new #?/猫";
+    const lines = keyedDiffLines(
+      makeFile({
+        path: "link",
+        oldPath,
+        hunks: [
+          {
+            oldStart: 1,
+            oldCount: 1,
+            newStart: 1,
+            newCount: 1,
+            lines: [
+              { type: "remove", content: "../old" },
+              { type: "add", content: target },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(lines[0]?.line).toMatchObject({ kind: "note", text: expect.stringContaining(oldPath) });
+    expect(lines.at(-1)?.line).toMatchObject({ kind: "add", text: target });
+    const deleted = makeFile({ isDeleted: true });
+    expect(keyedDiffLines(deleted)).not.toEqual(keyedDiffLines(makeFile()));
+    expect(keyedDiffLines({ ...deleted, status: "binary" })).not.toEqual(keyedDiffLines(deleted));
+  });
+
   it("reuses moved pairs but refreshes marks when just the other side changes", () => {
     const patch = (start: number, content: string) =>
       keyedDiffLines(
@@ -186,7 +234,10 @@ describe("locationDiff pure helpers", () => {
       shownChangePath({
         picked: "c.ts",
         previous: "c.ts",
-        paths: ["a.ts", "c.ts"],
+        paths: new Map([
+          ["a.ts", 0],
+          ["c.ts", 1],
+        ]),
         scopeChanged: true,
       }),
     ).toBe("a.ts");
@@ -194,7 +245,10 @@ describe("locationDiff pure helpers", () => {
       shownChangePath({
         picked: "gone.ts",
         previous: "c.ts",
-        paths: ["a.ts", "c.ts"],
+        paths: new Map([
+          ["a.ts", 0],
+          ["c.ts", 1],
+        ]),
         scopeChanged: false,
       }),
     ).toBe("c.ts");

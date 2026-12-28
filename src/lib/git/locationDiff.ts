@@ -288,13 +288,13 @@ export function gitBack(view: ChangesView, isMobile: boolean, single = false): C
 export function shownChangePath(input: {
   picked: string | null;
   previous: string | null;
-  paths: readonly string[];
+  paths: ReadonlyMap<string, number>;
   scopeChanged: boolean;
 }): string | null {
-  const first = input.paths[0] ?? null;
+  const first = input.paths.keys().next().value ?? null;
   if (input.scopeChanged) return first;
   const listed = (entry: string | null): entry is string =>
-    entry !== null && (input.paths.length === 0 || input.paths.includes(entry));
+    entry !== null && (input.paths.size === 0 || input.paths.has(entry));
   if (listed(input.picked)) return input.picked;
   if (listed(input.previous)) return input.previous;
   return first;
@@ -328,15 +328,16 @@ export function reuseDiffLines(
     return hit;
   });
   const pool = new Map<string, KeyedDiffLine[]>();
-  for (const entry of previous) {
-    if (used.has(entry)) continue;
+  for (let i = previous.length - 1; i >= 0; i--) {
+    const entry = previous[i];
+    if (!entry || used.has(entry)) continue;
     const key = contentKey(entry.line);
     const list = pool.get(key);
     if (list) list.push(entry);
     else pool.set(key, [entry]);
   }
   return next.map((entry, i) => {
-    const hit = matched[i] ?? pool.get(contentKey(entry.line))?.shift();
+    const hit = matched[i] ?? pool.get(contentKey(entry.line))?.pop();
     if (!hit) return entry;
     const prev = hit.line.kind !== "gap" ? hit.line.segments : undefined;
     const parts = entry.line.kind !== "gap" ? entry.line.segments : undefined;

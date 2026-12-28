@@ -16,7 +16,7 @@ import {
   syncDiffLayoutMode,
 } from "../../lib/git/fileTree";
 import type { ChangesView, LocationDiffFile } from "../../lib/git/locationDiff";
-import { fixtureDiff, fixtureFile, fixtureHistory } from "./git.fixtures";
+import { fixtureCommit, fixtureDiff, fixtureFile, fixtureHistory } from "./git.fixtures";
 import GitView from "./GitView";
 import { stubMatchMedia } from "../../test/domStubs";
 
@@ -623,6 +623,19 @@ describe("GitView changes pane", () => {
     treeItem.dispatchEvent(imeArrow);
     expect(imeArrow.defaultPrevented).toBe(false);
     expect(document.activeElement).toBe(treeItem);
+    for (const layout of ["tree", "list"] as const) {
+      setDiffLayoutMode(layout);
+      const row = host.querySelector<HTMLElement>('[data-key="src/a.ts"]')!;
+      row.focus();
+      const event = new KeyboardEvent("keydown", {
+        key: "ArrowDown",
+        bubbles: true,
+        cancelable: true,
+      });
+      event.preventDefault();
+      row.dispatchEvent(event);
+      expect(document.activeElement).toBe(row);
+    }
   });
 
   it("announces branch and commit SHA copies solely through copyFeedback without a duplicate live region", async () => {
@@ -630,7 +643,9 @@ describe("GitView changes pane", () => {
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     const [view, setView] = createSignal<ChangesView>({ tab: "changes", path: null, sha: null });
     const diff = fixtureDiff({ uncommitted: [fixtureFile("src/a.ts")], branch: [], baseRef: null });
+    const [branch, setBranch] = createSignal("feature/kbd");
     const history = fixtureHistory([
+      fixtureCommit("1234567ffff", true, ["b.ts"]),
       {
         sha: "abcdef1234567890",
         shortSha: "abcdef1",
@@ -647,7 +662,7 @@ describe("GitView changes pane", () => {
           view={view()}
           diff={diff}
           history={history}
-          branch="feature/kbd"
+          branch={branch()}
           ahead={0}
           behind={0}
           isMobile={false}
@@ -666,12 +681,16 @@ describe("GitView changes pane", () => {
     await vi.waitFor(() => expect(copyAnnouncement()?.message).toBe("Copied branch"));
     expect(document.querySelector('[data-live-announcement="polite"]')).toBeNull();
 
+    setBranch("other");
+    expect(host.querySelector('[aria-label="Copy branch other"]')).not.toBeNull();
     setView({ tab: "commits", sha: "abcdef1234567890", path: null });
     const shaBtn = host.querySelector<HTMLButtonElement>(
       'button[aria-label="Copy commit SHA abcdef1"]',
     )!;
     shaBtn.click();
     await vi.waitFor(() => expect(copyAnnouncement()?.message).toBe("Copied commit SHA"));
+    setView({ tab: "commits", sha: "1234567ffff", path: null });
+    expect(host.querySelector('[aria-label="Copy commit SHA 1234567"]')).not.toBeNull();
     expect(document.querySelector('[data-live-announcement="polite"]')).toBeNull();
   });
 
@@ -812,6 +831,19 @@ describe("GitView changes pane", () => {
     expect(fileKeys()).toEqual(["src/new1.ts", "src/new2.ts"]);
     expect(refreshBtn()).toBeNull();
   });
+
+  it.each(["list", "tree"] as const)(
+    "keeps focus in the %s when refresh removes a focused file",
+    (layout) => {
+      setDiffLayoutMode(layout);
+      const { diff } = mount([fixtureFile("a"), fixtureFile("b")], null);
+      const first = host.querySelector<HTMLElement>('[data-key="a"]')!;
+      first.focus();
+      diff.setUncommitted([fixtureFile("b")]);
+      host.querySelector<HTMLElement>("[data-git-pending-refresh]")!.click();
+      expect(document.activeElement).toBe(host.querySelector('[data-key="b"]'));
+    },
+  );
 
   it("gates DiffViewButton focus on keyboard open and supports ArrowDown/ArrowUp open and entry", async () => {
     mount([fixtureFile("src/a.ts"), fixtureFile("src/b.ts")], null, false);

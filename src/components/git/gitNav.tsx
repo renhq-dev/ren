@@ -372,7 +372,7 @@ interface RailKeys {
 }
 
 export function railKeyDown(e: KeyboardEvent, container: HTMLElement, keys: RailKeys) {
-  if (isImeComposing(e)) return;
+  if (e.defaultPrevented || isImeComposing(e)) return;
   const items = Array.from(container.querySelectorAll<HTMLElement>('[role="option"]'));
   let current = items.findIndex((item) => item.contains(document.activeElement));
   if (current < 0 && document.activeElement === container) {
@@ -441,7 +441,7 @@ export function createListFocusPreserve(
         const container = list();
         if (!container) return;
         const active = document.activeElement;
-        if (active && active !== document.body && container.contains(active)) return;
+        if (active && active !== document.body) return;
         const escaped = CSS.escape(saved.key);
         const matchSelector =
           saved.kind === "folder"

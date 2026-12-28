@@ -516,6 +516,30 @@ describe("locationGitStore & detailsView contract", () => {
     expect([view.changes().kind, view.error()]).toEqual(["error", "Not connected"]);
   });
 
+  it("drops a pending checkout's selection when its host changes without a ready thread", () => {
+    const { git, setPendings, setSelected, diffs, setPeerOpen } = createRoot((d) => {
+      dispose = d;
+      return setupGit();
+    });
+    setPeerOpen(true);
+    setPendings(
+      ["local", "srv_gpu:remote"].map((threadId) => ({
+        threadId,
+        phase: "worktree",
+        input: { details: { location: { rawCwd: "/repo", isGit: true } } },
+      })),
+    );
+    setSelected("local");
+    git.openGit("commits", null);
+    git.setChangesView({ tab: "commits", sha: "abc", path: "local.ts" });
+    const previous = must(diffs.at(-1));
+    setSelected("srv_gpu:remote");
+    expect(git.changesView()).toBeNull();
+    expect(git.locationDiff.source().hostId).toBe("srv_gpu");
+    previous.settle([file("local.ts")]);
+    expect(git.locationDiff.files()).toEqual([]);
+  });
+
   it("tracks zero-motion Git opens from keyboard and preserves pointer motion on pointer opens", () => {
     clearLocationDiffCache();
     const { git } = createRoot((d) => {

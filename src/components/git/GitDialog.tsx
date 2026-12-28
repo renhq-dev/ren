@@ -1,5 +1,6 @@
 import { createMemo, createSignal, lazy, onCleanup, Show } from "solid-js";
 import { pickCommit, type GitHistoryStore } from "../../lib/git/gitHistory";
+import { blockRepeatedEnter, isImeComposing } from "../../lib/interaction/inputGuards";
 import { preloadSoon } from "../../lib/idle";
 import { t } from "../../lib/i18n/runtime";
 import {
@@ -114,6 +115,9 @@ export function GitDialog(props: GitDialogProps) {
       class={`${styles.panel} ${props.isMobile ? styles.panelSheet : ""}`}
       aria-label={GIT_BRAND}
       returnFocus={props.getReturnFocusEl}
+      onKeyDown={(event) => {
+        if (!isImeComposing(event)) blockRepeatedEnter(event);
+      }}
       onClose={(reason) => {
         const view = props.view;
         if (reason === "escape" && view && depth() > 0) {

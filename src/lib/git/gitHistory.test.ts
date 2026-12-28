@@ -6,18 +6,19 @@ import {
   baseName,
   createCheckoutStatusStore,
   createGitHistoryStore,
-  findCommitFile,
   groupCommits,
   isRowVisibleInList,
   listKeyIndex,
   railKeyIntent,
-  resolveCommitSelection,
+  pickCommit,
+  resolveCommitFileSelection,
   scrollRowIntoView,
   stepCommitFile,
   type GitCommit,
   type GitHistoryClient,
   type VerticalScrollHost,
 } from "./gitHistory";
+import { indexFilePaths } from "./fileTree";
 import { setIgnoreWhitespace } from "./diffWhitespace";
 import { must } from "../../test/assert";
 
@@ -76,84 +77,28 @@ describe("commit selection & labels", () => {
     const many = { ...commit("many", false), files: [file("a.ts"), file("b.ts"), file("c.ts")] };
     const one = { ...commit("one", true), files: [file("solo.ts")] };
 
-    expect(resolveCommitSelection([one, many], { sha: null, path: null }, false).commit?.sha).toBe(
-      "many",
-    );
-    expect(resolveCommitSelection([one, many], { sha: null, path: null }, true).commit).toBeNull();
-    expect(resolveCommitSelection([one], { sha: "one", path: null }, false)).toMatchObject({
+    expect(pickCommit([one, many], null, false)).toBe(many);
+    expect(pickCommit([one, many], null, true)).toBeNull();
+    expect(pickCommit([], null, false)).toBeNull();
+    const solo = indexFilePaths(one.files);
+    expect(resolveCommitFileSelection(solo, null, false)).toEqual({
       path: "solo.ts",
       single: true,
       index: 0,
       total: 1,
     });
-    expect(resolveCommitSelection([one], { sha: "one", path: null }, true).path).toBeNull();
-    const picked = resolveCommitSelection([many], { sha: "many", path: "b.ts" }, false);
+    expect(resolveCommitFileSelection(solo, null, true).path).toBeNull();
+    const picked = resolveCommitFileSelection(indexFilePaths(many.files), "b.ts", false);
     expect([
       stepCommitFile(many.files, picked.index, -1),
       stepCommitFile(many.files, picked.index, 1),
       stepCommitFile(many.files, 2, 1),
     ]).toEqual(["a.ts", "c.ts", null]);
 
-    const mixed = {
-      ...commit("mixed", false),
-      files: [
-        file("AGENTS.md"),
-        file("pnpm-lock.yaml"),
-        file("src/core.ts"),
-        file("src/core.test.ts"),
-      ],
-    };
-    const smartSel = resolveCommitSelection(
-      [mixed],
-      { sha: "mixed", path: "src/core.ts" },
-      false,
-      "smart",
-    );
-    expect([
-      smartSel.index,
-      smartSel.files.map((f) => f.path),
-      stepCommitFile(smartSel.files, smartSel.index, 1),
-    ]).toEqual([
-      0,
-      ["src/core.ts", "AGENTS.md", "pnpm-lock.yaml", "src/core.test.ts"],
-      "AGENTS.md",
-    ]);
-    const pathSel = resolveCommitSelection(
-      [mixed],
-      { sha: "mixed", path: "src/core.ts" },
-      false,
-      "path",
-    );
-    expect([
-      pathSel.index,
-      pathSel.files.map((f) => f.path),
-      stepCommitFile(pathSel.files, pathSel.index, -1),
-    ]).toEqual([
-      3,
-      ["AGENTS.md", "pnpm-lock.yaml", "src/core.test.ts", "src/core.ts"],
-      "src/core.test.ts",
-    ]);
-    const treeSel = resolveCommitSelection(
-      [mixed],
-      { sha: "mixed", path: "src/core.ts" },
-      false,
-      "smart",
-      "tree",
-    );
-    expect([
-      treeSel.index,
-      treeSel.files.map((f) => f.path),
-      stepCommitFile(treeSel.files, treeSel.index, 1),
-    ]).toEqual([
-      0,
-      ["src/core.ts", "src/core.test.ts", "AGENTS.md", "pnpm-lock.yaml"],
-      "src/core.test.ts",
-    ]);
     expect([
       shortRefName("refs/remotes/origin/feat/x"),
       baseName("refs/remotes/upstream/feat/x"),
-      findCommitFile([many], { sha: "many", path: "a.ts" })?.additions,
-    ]).toEqual(["origin/feat/x", "feat/x", 1]);
+    ]).toEqual(["origin/feat/x", "feat/x"]);
   });
 
   it("handles list and rail keyboard navigation without capturing modified keys", () => {
@@ -295,6 +240,44 @@ describe("createGitHistoryStore", () => {
       must(files[2]).reject(new Error("gone"));
       await flush();
       expect([history.selected(), history.fileError()]).toEqual([null, null]);
+    } finally {
+      dispose();
+    }
+  });
+
+  it("starts a new checkout immediately and discards late diffs even after returning", async () => {
+    const { history, files, setHostId, setCwd, dispose } = setup();
+    try {
+      const ref = { sha: "a", path: '-日本語 #?"link"' };
+      const local = history.openFile(ref);
+      setHostId("srv_gpu");
+      const remote = history.openFile(ref);
+      expect(files).toHaveLength(2);
+      setHostId(null);
+      const current = history.openFile(ref);
+      expect(files).toHaveLength(3);
+      const fresh = fileResult(ref.path);
+      must(files[2]).resolve(fresh);
+      await current;
+      must(files[0]).resolve(fileResult(ref.path));
+      must(files[1]).reject(new Error("offline"));
+      await Promise.all([local, remote]);
+      expect(history.fileError()).toBeNull();
+      await history.openFile(ref);
+      expect(history.file()).toBe(fresh.file);
+
+      setCwd("/repo/b");
+      const other = history.openFile(ref);
+      setCwd("/repo/c");
+      const last = history.openFile(ref);
+      expect(files).toHaveLength(5);
+      must(files[3]).resolve(fileResult(ref.path));
+      await other;
+      expect(history.fileLoading()).toBe(true);
+      expect(history.file()).toBeNull();
+      must(files[4]).resolve({ file: null });
+      await last;
+      expect(history.fileLoading()).toBe(false);
     } finally {
       dispose();
     }

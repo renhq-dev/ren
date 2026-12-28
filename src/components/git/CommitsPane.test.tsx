@@ -174,6 +174,14 @@ describe("CommitsPane", () => {
     expect(tabbable).toEqual([commitRow(OWN)]);
   });
 
+  it("keeps keyboard focus on a commit moved to the base group by refresh", () => {
+    const { history } = open([OWN, BASE], false);
+    commitRow(OWN).focus();
+    history.setCommits([{ ...OWN, isOnBase: true }, BASE]);
+    host.querySelector<HTMLElement>("[data-git-pending-refresh]")!.click();
+    expect(document.activeElement).toBe(commitRow(OWN));
+  });
+
   it("opens a one-file commit straight on its diff with the subject above it", () => {
     open([SOLO, BASE], false, { tab: "commits", sha: SOLO.sha, path: null });
     expect(shown(overview())).toBe(false);

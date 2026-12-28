@@ -1,4 +1,4 @@
-import { Show, type JSX } from "solid-js";
+import { createMemo, Show, type JSX } from "solid-js";
 import Check from "lucide-solid/icons/check";
 import GitBranch from "lucide-solid/icons/git-branch";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
@@ -13,7 +13,8 @@ import styles from "./BranchPill.module.css";
 
 export function BranchPill(props: { branch: string; class?: string | undefined }) {
   const copy = createCopyFeedback();
-  const copied = () => copy.isCopied("branch");
+  const branch = createMemo(() => props.branch);
+  const copied = () => copy.isCopied(branch());
   return (
     <BaseButton
       class={`${styles.branch} ${props.class ?? ""}`}
@@ -22,7 +23,7 @@ export function BranchPill(props: { branch: string; class?: string | undefined }
       }
       data-tooltip={copied() ? t("common.actions.copied") : t("git.branch.copyTooltip")}
       data-tooltip-overflow-text={copied() ? undefined : props.branch}
-      onClick={() => void copy.copy(props.branch, "branch", t("git.branch.copiedAria"))}
+      onClick={() => void copy.copy(branch(), branch(), t("git.branch.copiedAria"))}
     >
       <Show when={copied()} fallback={<GitBranch size={12} strokeWidth={2} aria-hidden="true" />}>
         <Check size={12} strokeWidth={2} class={styles.copied ?? ""} aria-hidden="true" />

@@ -58,9 +58,10 @@ export function DiffFileList<T extends FileTreeFileMeta>(props: DiffFileListProp
   const fileTooltip = createMemo(() => props.fileTooltip);
   const onSelectFile = createMemo(() => props.onSelectFile);
   const hideCore = createMemo(() => Boolean(props.hideCoreGroupHeader));
-  const focusPreserveKey = createMemo(
-    () =>
-      `${props.ordered.grouped}:${diffLayoutMode()}:${diffOrderMode()}:${props.structureSignature}`,
+  const focusPreserveKey = createMemo(() =>
+    isTree()
+      ? `${props.ordered.grouped}:${diffOrderMode()}:${props.structureSignature}`
+      : props.ordered.files,
   );
   createListFocusPreserve(() => listEl, focusPreserveKey);
 

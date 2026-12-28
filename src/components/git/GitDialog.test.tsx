@@ -61,6 +61,8 @@ async function open(
   options: {
     start?: ChangesView;
     baseRef?: string | null;
+    hostId?: string;
+    detached?: boolean;
     behind?: number;
     uncommitted?: readonly ReturnType<typeof fixtureFile>[];
   } = {},
@@ -76,13 +78,15 @@ async function open(
     baseRef,
   });
   const onClose = vi.fn();
+  const history = fixtureHistory(options.detached ? [] : [OWN, MIXED, BASE, SOLO], baseRef);
+  diff.hostId = () => options.hostId ?? null;
   dispose = render(
     () => (
       <GitDialog
         view={view()}
         diff={diff}
-        history={fixtureHistory([OWN, MIXED, BASE, SOLO], baseRef)}
-        branch="feature/split"
+        history={history}
+        branch={options.detached ? null : "feature/split"}
         ahead={baseRef ? 1 : 0}
         behind={options.behind ?? 0}
         isMobile={isMobile()}
@@ -173,6 +177,9 @@ describe("GitDialog on desktop", () => {
 
   it("names Git and the branch in the rail and switches three flat views there", async () => {
     const { view, diff } = await open(false);
+    expect(control("[data-git-pane]").closest("[data-host-id]")?.getAttribute("data-host-id")).toBe(
+      "",
+    );
     expect(control("h2").parentElement!.textContent).toBe("Gitfeature/split");
     expect(all('[role="tablist"]')).toHaveLength(1);
     expect(control('[role="tablist"]').getAttribute("aria-orientation")).toBe("vertical");
@@ -187,6 +194,45 @@ describe("GitDialog on desktop", () => {
     );
     expect(view()?.tab).toBe("commits");
     expect(document.activeElement).toBe(control('[data-git-view="commits"]'));
+  });
+
+  it.each([false, true])(
+    "keeps remote provenance with no branch or commits (phone: %s)",
+    async (mobile) => {
+      await open(mobile, { hostId: "srv_gpu", detached: true, baseRef: null, uncommitted: [] });
+      const dialog = document.querySelector('[role="dialog"]')!;
+      expect(dialog.getAttribute("data-host-id")).toBe("srv_gpu");
+      expect(control('[role="region"]')?.closest("[data-host-id]")).toBe(dialog);
+      all('[role="tab"]').at(-1)!.click();
+      expect(control("[data-git-pane]").hidden).toBe(false);
+      expect(control("[data-git-row]")).toBeNull();
+      expect(control("[data-git-pane]")?.closest("[data-host-id]")).toBe(dialog);
+    },
+  );
+
+  it("does not let held Enter toggle folders or activate the new stepper target", async () => {
+    await open(true);
+    const repeat = (target: HTMLElement) => {
+      const event = new KeyboardEvent("keydown", {
+        key: "Enter",
+        repeat: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      target.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    };
+    const folder = control('[data-row-kind="folder"]');
+    folder.focus();
+    repeat(folder);
+    expect(folder.getAttribute("aria-expanded")).toBe("true");
+    control('[data-key="src/a.ts"]').click();
+    const next = control('[aria-label="Next file"]');
+    next.focus();
+    next.click();
+    const previous = control('[aria-label="Previous file"]');
+    expect(document.activeElement).toBe(previous);
+    repeat(previous);
   });
 
   it("shows only Uncommitted and Commits on the base branch", async () => {
@@ -627,6 +673,16 @@ describe("GitDialog across the phone breakpoint", () => {
     } finally {
       await setLocale("en", "en");
     }
+  });
+
+  it("keeps the phone header and rail on the same file list until refresh", async () => {
+    const { diff } = await open(true);
+    control('[data-key="src/a.ts"]').focus();
+    diff.setUncommitted([]);
+    expect(control("[data-git-pending-refresh]")).not.toBeNull();
+    expect(control('[aria-haspopup="menu"]')).not.toBeNull();
+    control("[data-git-refresh]").click();
+    expect(control('[aria-haspopup="menu"]')).toBeNull();
   });
 
   it("keeps mobile Refresh anchored next to Close when live changes cross the one-file threshold", async () => {

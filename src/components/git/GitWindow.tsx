@@ -1,66 +1,33 @@
 import { createComputed, createMemo, createSignal, on, onCleanup, Show, untrack } from "solid-js";
-import { diffOrderMode, orderDiffFiles } from "../../lib/git/diffOrder";
 import { bindDeferredFocus, bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { scheduleAnimationFrame } from "../../lib/platform/clock";
-import { diffLayoutMode, orderFilesForLayout } from "../../lib/git/fileTree";
-import { resolveCommitSelection, stepCommitFile } from "../../lib/git/gitHistory";
 import { t } from "../../lib/i18n/runtime";
 import {
-  createDiffListing,
   GIT_BRAND,
   gitBack,
   gitDepth,
-  gitViewItems,
-  gitViewKey,
   gitViewLabel,
-  selectGitView,
   splitFilePath,
   type GitViewKey,
 } from "../../lib/git/locationDiff";
 import { BaseButton } from "../ui/BaseButton";
 import { DialogHeader, type Crumb } from "../ui/DialogHeader";
 import { FileName } from "../ui/FileName";
-import type { TabItem } from "../ui/Tabs";
 import { BranchPill, GitRefreshButton } from "./BranchPill";
 import { DiffViewButton } from "./gitNav";
 import { GitStepper } from "./GitStepper";
-import GitView, { type GitRefreshControl } from "./GitView";
+import GitView, { type GitNavigation } from "./GitView";
 import type { GitWindowProps } from "./GitDialog";
 import styles from "./GitDialog.module.css";
 
-function GitPhoneHeader(
-  props: GitWindowProps & { refreshControl: () => GitRefreshControl | null },
-) {
-  const selection = createMemo(() => {
-    const view = props.view;
-    return view.tab === "commits"
-      ? resolveCommitSelection(
-          props.history.commits(),
-          view,
-          props.isMobile,
-          diffOrderMode(),
-          diffLayoutMode(),
-        )
-      : null;
-  });
-
+function GitPhoneHeader(props: GitWindowProps & { navigation: GitNavigation }) {
+  const value = createMemo(() => props.navigation.value());
+  const fileCount = createMemo(() => props.navigation.fileCount());
+  const index = createMemo(() => props.navigation.index());
   const depth = createMemo(() => gitDepth(props.view, props.isMobile));
-  const value = createMemo(() => gitViewKey(props.view.tab, props.diff.mode()));
-  const tabs = createMemo<TabItem<GitViewKey>[]>(() =>
-    gitViewItems({
-      baseRef: props.diff.baseRef(),
-      uncommitted: {
-        files: props.diff.uncommitted.files().length,
-        settled: props.diff.uncommitted.settled(),
-      },
-      branch: { files: props.diff.branch.files().length, settled: props.diff.branch.settled() },
-      ahead: props.ahead,
-      behind: props.behind,
-    }),
-  );
   const shortSha = createMemo(() => {
     const sha = props.view.sha;
-    return selection()?.commit?.shortSha ?? sha?.slice(0, 7) ?? GIT_BRAND;
+    return props.navigation.shortSha() ?? sha?.slice(0, 7) ?? GIT_BRAND;
   });
   const title = createMemo(() => {
     if (depth() === 0) return GIT_BRAND;
@@ -91,38 +58,7 @@ function GitPhoneHeader(
     }
     return crumbs;
   });
-  const listing = createDiffListing(() => props.diff);
-  const changesFiles = createMemo(() => {
-    if (props.view.tab !== "changes") return [];
-    const ordered = orderDiffFiles(listing().files, { mode: diffOrderMode() });
-    return orderFilesForLayout(ordered, diffLayoutMode(), diffOrderMode());
-  });
-  const stepper = createMemo(() => {
-    if (props.view.tab === "changes") {
-      const currentPath = props.view.path;
-      if (depth() !== 1 || !currentPath) return null;
-      const files = changesFiles();
-      const index = files.findIndex((file) => file.path === currentPath);
-      if (files.length < 2 || index < 0) return null;
-      return {
-        kind: "changes" as const,
-        index,
-        total: files.length,
-        files,
-        path: currentPath,
-      };
-    }
-    const selected = selection();
-    if (depth() !== 2 || !selected?.commit || selected.total < 2 || selected.index < 0) return null;
-    return {
-      kind: "commits" as const,
-      index: selected.index,
-      total: selected.total,
-      files: selected.files,
-      sha: selected.commit.sha,
-      path: selected.path ?? props.view.path,
-    };
-  });
+  const stepper = createMemo(() => props.view.path !== null && fileCount() > 1 && index() >= 0);
   bindObserver(
     () =>
       props.view.tab === "changes" &&
@@ -130,15 +66,12 @@ function GitPhoneHeader(
       !props.diff.loading() &&
       props.diff.settled() &&
       props.diff.error() === null &&
-      !changesFiles().some((file) => file.path === props.view.path),
+      index() < 0,
     () => {
       props.onViewChange({ tab: "changes", path: null, sha: null });
     },
   );
-  const fileCount = createMemo(() =>
-    props.view.tab === "commits" ? (selection()?.total ?? 0) : changesFiles().length,
-  );
-  const orderResetKey = createMemo(() => `${value()}:${depth()}:${selection()?.commit?.sha ?? ""}`);
+  const orderResetKey = createMemo(() => `${value()}:${depth()}:${props.view.sha ?? ""}`);
   let headerEl: HTMLDivElement | undefined;
   let prevStepper = untrack(stepper);
   let focusWasInStepper = false;
@@ -224,7 +157,7 @@ function GitPhoneHeader(
       titleContent={titleContent()}
       meta={<Show when={props.branch}>{(name) => <BranchPill branch={name()} />}</Show>}
       trail={trail()}
-      tabs={tabs()}
+      tabs={props.navigation.items()}
       tab={value()}
       tabsLabel={t("git.dialog.tabsLabel")}
       closeLabel={t("git.dialog.close")}
@@ -240,37 +173,17 @@ function GitPhoneHeader(
           </Show>
           <Show when={depth() === 0}>
             <GitRefreshButton
-              pending={Boolean(props.refreshControl()?.pending())}
-              onRefresh={(trigger) => props.refreshControl()?.refresh(trigger)}
-              onFocusOut={() => props.refreshControl()?.clearFocusHold()}
+              pending={props.navigation.pending()}
+              onRefresh={props.navigation.refresh}
+              onFocusOut={props.navigation.clearFocusHold}
             />
           </Show>
           <Show when={stepper()}>
-            {(step) => (
-              <GitStepper
-                index={step().index}
-                total={step().total}
-                onStep={(delta) => {
-                  const current = step();
-                  const anchorIndex = current.path
-                    ? current.files.findIndex((file) => file.path === current.path)
-                    : current.index;
-                  const next = stepCommitFile(current.files, anchorIndex, delta);
-                  if (!next) return;
-                  if (current.kind === "changes") {
-                    props.onViewChange({ tab: "changes", sha: null, path: next });
-                  } else {
-                    props.onViewChange({ tab: "commits", sha: current.sha, path: next });
-                  }
-                }}
-              />
-            )}
+            <GitStepper index={index()} total={fileCount()} onStep={props.navigation.step} />
           </Show>
         </>
       }
-      onTabChange={(key) =>
-        selectGitView({ view: props.view, diff: props.diff, key, onViewChange: props.onViewChange })
-      }
+      onTabChange={props.navigation.select}
       onClose={() => props.onClose()}
     />
   );
@@ -284,7 +197,8 @@ export default function GitWindow(
   },
 ) {
   let focused: Element | null = null;
-  const [refreshControl, setRefreshControl] = createSignal<GitRefreshControl | null>(null);
+  const [navigation, setNavigation] = createSignal<GitNavigation | null>(null);
+  const phone = createMemo(() => (props.isMobile ? navigation() : null));
 
   createComputed(
     on(
@@ -311,8 +225,8 @@ export default function GitWindow(
 
   return (
     <>
-      <Show when={props.isMobile}>
-        <GitPhoneHeader {...props} refreshControl={refreshControl} />
+      <Show when={phone()} keyed>
+        {(nav) => <GitPhoneHeader {...props} navigation={nav} />}
       </Show>
       <div
         ref={(el) => {
@@ -325,7 +239,7 @@ export default function GitWindow(
           {...props}
           view={props.view}
           stageRef={props.stageRef}
-          onRefreshControl={setRefreshControl}
+          onNavigation={setNavigation}
         />
       </div>
     </>

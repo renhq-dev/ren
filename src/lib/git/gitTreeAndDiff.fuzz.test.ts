@@ -89,6 +89,9 @@ const EDGE_SEGMENTS = [
   "café\u0301",
   "مرحبا",
   "file with spaces.ts",
+  '-link #?"日本語"',
+  "line\nbreak.txt",
+  "--name-only",
   "a\0b",
 ] as const;
 
@@ -845,7 +848,7 @@ describe("locationDiff cache budget and pure helpers fuzz", () => {
           const picked = shownChangePath({
             picked: rng.bool(0.4) ? null : rng.pick(["a.ts", "missing.ts"]),
             previous: rng.bool(0.4) ? null : rng.pick(["b.ts", "missing.ts"]),
-            paths,
+            paths: new Map(paths.map((name, index) => [name, index])),
             scopeChanged: rng.bool(0.4),
           });
           if (paths.length > 0) {

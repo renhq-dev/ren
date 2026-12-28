@@ -7,7 +7,7 @@ import {
   diffLayoutMode,
   fileNodeKey,
 } from "../../lib/git/fileTree";
-import { createHeldRail } from "../../lib/git/gitHistory";
+import { createHeldRail, stepCommitFile } from "../../lib/git/gitHistory";
 import {
   createDiffListing,
   diffStructureKey,
@@ -22,6 +22,8 @@ import {
   shownChangePath,
   type DiffListing,
   type DiffMode,
+  type GitViewItem,
+  type GitViewKey,
   type LocationDiffFile,
 } from "../../lib/git/locationDiff";
 import { createDelayedPending, PANE_LOADING_DELAY_MS, useLoadingStart } from "../../lib/pending";
@@ -38,7 +40,14 @@ import { GitFrame } from "./GitFrame";
 import { createRailReturn, DiffViewButton, FileTitle, revealSelected } from "./gitNav";
 import styles from "./GitView.module.css";
 
-export interface GitRefreshControl {
+export interface GitNavigation {
+  value: () => GitViewKey;
+  items: () => GitViewItem[];
+  select: (key: GitViewKey) => void;
+  shortSha: () => string | undefined;
+  fileCount: () => number;
+  index: () => number;
+  step: (delta: -1 | 1) => void;
   pending: () => boolean;
   refresh: (trigger?: HTMLElement | null) => void;
   clearFocusHold: () => void;
@@ -46,7 +55,7 @@ export interface GitRefreshControl {
 
 export type GitViewProps = GitWindowProps & {
   stageRef: (el: HTMLElement) => void;
-  onRefreshControl?: ((control: GitRefreshControl | null) => void) | undefined;
+  onNavigation?: ((navigation: GitNavigation | null) => void) | undefined;
 };
 
 function createChangesState(props: GitViewProps) {
@@ -97,14 +106,18 @@ function createChangesState(props: GitViewProps) {
     return shownChangePath({
       picked,
       previous: prev,
-      paths: tree.files().map((file) => file.path),
+      paths: tree.positions(),
       scopeChanged,
     });
   }, null);
   bindDiffTreeAncestors({ trees: tree.trees, collapse: tree.collapse, path });
+  const index = createMemo(() => {
+    const selected = path();
+    return selected === null ? -1 : (tree.positions().get(selected) ?? -1);
+  });
   const file = createMemo(() => {
     if (held.shown().source.ignoreWhitespace !== props.diff.source().ignoreWhitespace) return null;
-    return tree.files().find((entry) => entry.path === path()) ?? null;
+    return tree.files()[index()] ?? null;
   });
   const diffPath = createMemo(() => (tree.files().length > 0 || depth() === 1 ? path() : null));
   const isBranch = () => props.diff.mode() === "branch";
@@ -131,6 +144,7 @@ function createChangesState(props: GitViewProps) {
     path,
     file,
     diffPath,
+    index,
     fallback,
     railHidden,
     stageHidden,
@@ -372,14 +386,34 @@ export default function GitView(props: GitViewProps) {
     });
   };
 
+  const onViewChange = createMemo(() => props.onViewChange);
+  const view = createMemo(() => props.view);
+  const diff = createMemo(() => props.diff);
+  const select = (key: GitViewKey) =>
+    selectGitView({ view: view(), diff: diff(), key, onViewChange: onViewChange() });
+  const step = (delta: -1 | 1) => {
+    if (isCommits()) {
+      commits.step(delta);
+      return;
+    }
+    const next = stepCommitFile(changes.files(), changes.index(), delta);
+    if (next) onViewChange()({ tab: "changes", sha: null, path: next });
+  };
   untrack(() =>
-    props.onRefreshControl?.({
+    props.onNavigation?.({
+      value,
+      items,
+      select,
+      shortSha: () => commits.commit()?.shortSha,
+      fileCount: () => (isCommits() ? commits.files() : changes.files()).length,
+      index: () => (isCommits() ? commits.selection().index : changes.index()),
+      step,
       pending: hasPendingRefresh,
       refresh: applyPendingRefresh,
       clearFocusHold,
     }),
   );
-  onCleanup(() => props.onRefreshControl?.(null));
+  onCleanup(() => props.onNavigation?.(null));
 
   return (
     <GitFrame
@@ -405,9 +439,7 @@ export default function GitView(props: GitViewProps) {
         clearFocusHold();
       }}
       stageRef={props.stageRef}
-      onSelect={(key) =>
-        selectGitView({ view: props.view, diff: props.diff, key, onViewChange: props.onViewChange })
-      }
+      onSelect={select}
       railHeaderAction={
         <GitRefreshButton
           pending={hasPendingRefresh()}
