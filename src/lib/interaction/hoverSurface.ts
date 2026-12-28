@@ -128,7 +128,14 @@ export function createHoverSurface(options: HoverSurfaceOptions) {
 
   const startPointerTracking = () => {
     stopActivePointer();
-    if (!hoverListeners) return;
+    if (!hoverListeners) {
+      const active = new AbortController();
+      for (let el = document.activeElement?.parentElement; el; el = el.parentElement) {
+        el.addEventListener("scroll", dismiss, { passive: true, signal: active.signal });
+      }
+      stopActivePointer = () => active.abort();
+      return;
+    }
     const onPointerMove = (e: PointerEvent) => {
       if (options.ignorePointer(e)) return;
       const point = { x: e.clientX, y: e.clientY };
@@ -169,6 +176,11 @@ export function createHoverSurface(options: HoverSurfaceOptions) {
   const dismiss = () => {
     clearDeferred();
     void options.intent().dismiss();
+  };
+
+  const onPress = () => {
+    options.onPointerDown?.();
+    dismiss();
   };
 
   const listenForHover = (root: HTMLElement | undefined, signal: AbortSignal) => {
@@ -249,14 +261,7 @@ export function createHoverSurface(options: HoverSurfaceOptions) {
       passive,
     );
 
-    eventRoot.addEventListener(
-      "pointerdown",
-      () => {
-        options.onPointerDown?.();
-        dismiss();
-      },
-      capture,
-    );
+    eventRoot.addEventListener("pointerdown", onPress, capture);
     window.addEventListener(
       "scroll",
       (e) => {
@@ -311,10 +316,15 @@ export function createHoverSurface(options: HoverSurfaceOptions) {
 
     eventRoot.addEventListener("click", dismiss, capture);
 
-    document.addEventListener("keydown", options.onKeyDown, {
-      capture: true,
-      signal: listeners.signal,
-    });
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        options.onKeyDown(event);
+        if (!hoverListeners)
+          eventRoot.addEventListener("touchstart", onPress, { ...capture, once: true });
+      },
+      { capture: true, signal: listeners.signal },
+    );
 
     window.addEventListener("resize", dismiss, passive);
     window.addEventListener("blur", dismiss, passive);
@@ -323,6 +333,7 @@ export function createHoverSurface(options: HoverSurfaceOptions) {
       ANY_HOVER_QUERY,
       (matches) => {
         if (matches) {
+          eventRoot.removeEventListener("touchstart", onPress, true);
           hoverListeners = new AbortController();
           listenForHover(root, hoverListeners.signal);
           if (options.intent().shown()) startPointerTracking();

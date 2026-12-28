@@ -72,6 +72,13 @@ describe("LinkPreview", () => {
     find.mockClear();
     hoverLink();
     expect(find).not.toHaveBeenCalled();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+    linkEl.focus();
+    vi.advanceTimersByTime(PREVIEW_FOCUS_SETTLE_MS);
+    expect(preview()?.dataset.state).toBe("open");
+    scrollEl.dispatchEvent(new Event("scroll"));
+    expect(preview()).toBeNull();
+    expect(listen.mock.calls.filter(([event]) => event === "scroll")).toHaveLength(1);
   });
 
   it("gates pointerover during active scroll plus 250ms cooldown and resumes afterward", () => {

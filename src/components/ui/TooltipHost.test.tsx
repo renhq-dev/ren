@@ -362,7 +362,9 @@ describe("TooltipHost", () => {
   });
 
   it("explains a focused control without a hover device only after keyboard navigation", () => {
+    dispose?.();
     media["(any-hover: hover)"] = false;
+    dispose = render(() => <TooltipHost />, host);
     const a = trigger("Reconnect before forking", 400);
     a.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
     a.focus();
@@ -371,6 +373,13 @@ describe("TooltipHost", () => {
     a.blur();
     focusByKeyboard(a);
     expect(tip()?.textContent).toBe("Reconnect before forking");
+    a.parentElement!.dispatchEvent(new Event("scroll"));
+    expect(tip()).toBeNull();
+    const b = trigger("Other", 460);
+    b.dispatchEvent(new Event("touchstart", { bubbles: true }));
+    b.focus();
+    vi.advanceTimersByTime(600);
+    expect(tip()).toBeNull();
   });
 
   it("closes a tooltip on the first Escape and cancels every armed confirmation on the next", () => {

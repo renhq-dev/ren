@@ -536,6 +536,17 @@ describe("Dialog contract", () => {
       expect(content.getAttribute("aria-hidden")).toBe("true");
       expect(content.hasAttribute("inert")).toBe(false);
       expect(document.activeElement).toBe(panel);
+      for (const shiftKey of [false, true]) {
+        const tab = new KeyboardEvent("keydown", {
+          key: "Tab",
+          shiftKey,
+          bubbles: true,
+          cancelable: true,
+        });
+        panel.dispatchEvent(tab);
+        expect(tab.defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(panel);
+      }
       expect(content.contains(grabber)).toBe(false);
       expect(bodyBtn.closest('[aria-hidden="true"]')).toBe(content);
 
