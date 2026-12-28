@@ -49,7 +49,12 @@
     forced-color-adjust: none;
   }
 
-  .root[data-selectable="true"]:has(> [data-start]) {
+  .full::selection {
+    color: transparent;
+    background: var(--bg-selection);
+  }
+
+  .root[data-selectable="true"]:has(> [data-start]) > .full {
     -webkit-user-select: all;
     user-select: all;
   }
