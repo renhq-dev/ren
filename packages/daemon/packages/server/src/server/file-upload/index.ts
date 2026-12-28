@@ -82,16 +82,31 @@ export async function writeUploadedImage(input: {
   mimeType: string;
 }): Promise<UploadedFileAttachment & { role: "image" }> {
   const bytes = Buffer.from(input.data, "base64");
-  const id = `upload_${randomUUID()}`;
   const subtype = input.mimeType.split("/")[1]?.replace(/[^a-z0-9]/gi, "") || "bin";
-  const fileName = `image.${subtype}`;
+  const file = await writeUploadedFile({
+    renHome: input.renHome,
+    fileName: `image.${subtype}`,
+    mimeType: input.mimeType,
+    bytes,
+  });
+  return { ...file, role: "image" };
+}
+
+export async function writeUploadedFile(input: {
+  renHome: string;
+  fileName: string;
+  mimeType: string;
+  bytes: Uint8Array;
+}): Promise<UploadedFileAttachment> {
+  const { bytes } = input;
+  const id = `upload_${randomUUID()}`;
+  const fileName = sanitizeFileName(input.fileName);
   const directory = join(input.renHome, "uploads", id);
   const path = join(directory, fileName);
   await mkdir(directory, { recursive: true });
-  await writeFile(path, bytes);
+  await writeFile(path, bytes, { flag: "wx" });
   return {
     type: "uploaded_file",
-    role: "image",
     id,
     fileName,
     mimeType: input.mimeType,

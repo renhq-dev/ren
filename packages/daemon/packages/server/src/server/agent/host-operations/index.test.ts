@@ -1,11 +1,18 @@
 import { DaemonClient, DaemonConnectionError } from "@ren/client/internal/daemon-client";
-import { afterEach, expect, test } from "vitest";
+import { execFileSync } from "node:child_process";
+import { truncate, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { afterEach, expect, test, vi } from "vitest";
+import { createTempDir } from "../../../test-utils/temp-dir.js";
+import { MAX_UPLOADED_IMAGE_BYTES } from "../../file-upload/index.js";
+import { RenToolInputError } from "../tools/types.js";
 
 import {
   createHostObservationResolver,
   createHostResolver,
   createToolHosts,
   HostObservationError,
+  HostOperationRejectedError,
   type HostOperations,
 } from "./index.js";
 
@@ -291,6 +298,53 @@ const createArgs = {
   title: "Helper",
   initialPrompt: "Summarize",
 };
+
+test("remote tools validate the entire file list and target before uploading or dispatching", async () => {
+  const dir = await createTempDir("mcp-files-");
+  const spec = join(dir, "spec.md");
+  const large = join(dir, "large");
+  await writeFile(spec, "spec");
+  await writeFile(large, "");
+  await truncate(large, MAX_UPLOADED_IMAGE_BYTES + 1);
+  const client = {
+    findWorkspace: async (id: string) => (id === workspace.id ? workspace : null),
+    fetchAgent: async (id: string) => (id === "agent" ? { agent: { id } } : null),
+    uploadFile: vi.fn(),
+    createAgent: vi.fn(),
+    sendMessage: vi.fn(),
+    setAgentMode: vi.fn(),
+  };
+  const resolver = resolverFor(client as unknown as DaemonClient, null);
+  const create = (files: string[], overrides = {}) =>
+    resolver.use("peer", (host) => host.createAgent({ ...createArgs, files, ...overrides }, {}));
+  const send = (files: string[], agentId = "agent") =>
+    resolver.use("peer", (host) =>
+      host.sendPrompt({ agentId, prompt: "Read", files, sessionMode: "default" }, {}),
+    );
+  const invalid = ["relative.md", join(dir, "missing"), dir, large];
+  if (process.platform !== "win32") {
+    const fifo = join(dir, "fifo");
+    execFileSync("mkfifo", [fifo]);
+    invalid.push(fifo);
+  }
+  for (const path of invalid) {
+    await expect(create([spec, path])).rejects.toBeInstanceOf(RenToolInputError);
+    await expect(send([spec, path])).rejects.toBeInstanceOf(RenToolInputError);
+  }
+  await expect(create([spec], { workspaceId: "missing" })).rejects.toThrow("not found");
+  await expect(create([spec], { provider: "codex" })).rejects.toThrow("provider/model");
+  await expect(create(Array(17).fill(spec))).rejects.toThrow();
+  await expect(send([spec], "missing")).rejects.toBeInstanceOf(HostOperationRejectedError);
+  expect(client.uploadFile).not.toHaveBeenCalled();
+  client.uploadFile.mockResolvedValueOnce({ file: null, error: "disk full" });
+  await expect(send([spec])).rejects.toMatchObject({
+    name: "HostOperationRejectedError",
+    message: "disk full",
+  });
+  expect(client.createAgent).not.toHaveBeenCalled();
+  expect(client.sendMessage).not.toHaveBeenCalled();
+  expect(client.setAgentMode).not.toHaveBeenCalled();
+});
 
 test("a visible caller still creates agents on a host without background agents", async () => {
   const { client, socket } = await olderHost();

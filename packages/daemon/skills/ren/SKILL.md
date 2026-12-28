@@ -17,7 +17,9 @@ Keep an agent's `{ serverId, agentId }` together. For example, call `send_agent_
 { "serverId": "srv_build", "agentId": "agent_123", "prompt": "Continue" }
 ```
 
-Remote paths and workspace IDs belong to the destination. `list_agents` searches the whole target host unless you pass `cwd` or `workspaceId`.
+Both `create_agent` and `send_agent_prompt` accept `files`, an array of up to 16 absolute paths on the **calling host**, even with `serverId`. Each must be a regular file of at most 50 MiB. For example, pass `"files": ["/tmp/spec.md", "/tmp/shot.png"]` alongside the prompt. The destination saves a copy of each file. The recipient sees raster images as images and gets a destination-local path to read for other files.
+
+Other remote paths and workspace IDs belong to the destination. `list_agents` searches the whole target host unless you pass `cwd` or `workspaceId`.
 
 Manage registrations through the CLI; use the returned `registrationId` for updates and removal:
 

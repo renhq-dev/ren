@@ -1,3 +1,5 @@
+import { messageFilesSchema, readMessageFiles, storeMessageFiles } from "../../ren/message-files.js";
+import { resolveAgentPrompt } from "../prompt-attachments.js";
 import { registerPluginTools } from "./plugin-tools.js";
 import type { AgentSubscriptions } from "../agent-subscriptions/index.js";
 import type { AgentMessageDelivery } from "../agent-messages/index.js";
@@ -1330,6 +1332,7 @@ function createToolCatalog(
     })
     .strict();
   const commonCreateAgentFields = {
+    files: messageFilesSchema,
     title: z
       .string()
       .trim()
@@ -1401,6 +1404,7 @@ function createToolCatalog(
   const agentToAgentCreateAgentArgsSchema = z.object(agentToAgentInputSchema).strict();
   const canonicalTopLevelCreateAgentArgsSchema = z.object(canonicalTopLevelInputSchema).strict();
   const commonSendAgentPromptInputSchema = {
+    files: messageFilesSchema,
     agentId: AGENT_ID_INPUT_SCHEMA,
     prompt: z.string(),
     sessionMode: z.string().optional().describe("Optional mode to set before running the prompt."),
@@ -1879,7 +1883,8 @@ function createToolCatalog(
         guidance: z.string().optional(),
       },
     },
-    async (args: unknown) => {
+    async (args: { files?: string[] }) => {
+      const files = await readMessageFiles(args.files);
       const resolvedArgs = await resolveCreateAgentToolArgs(args);
       const { parsedArgs } = resolvedArgs;
       const settings = parsedArgs.settings ?? {};
@@ -1909,6 +1914,7 @@ function createToolCatalog(
           provider: parsedArgs.provider,
           title: parsedArgs.title,
           initialPrompt: parsedArgs.initialPrompt,
+          attachments: await storeMessageFiles(files, { renHome: options.renHome }),
           config: createConfig,
           cwd: resolvedArgs.cwd,
           workspaceId: resolvedArgs.workspaceId,
@@ -2072,14 +2078,17 @@ function createToolCatalog(
         guidance: z.string().optional(),
       },
     },
-    async ({ agentId: requestedAgentId, prompt, sessionMode, activeTurnBehavior }) => {
+    async ({ agentId: requestedAgentId, prompt, files, sessionMode, activeTurnBehavior }) => {
       const agentId = await resolveToolAgentId(requestedAgentId);
       const useQueue = Boolean(callerAgentId) || activeTurnBehavior === "queue";
-      if (useQueue) await assertQueueRecipientExists(agentId);
+      if (useQueue || files?.length) await assertQueueRecipientExists(agentId);
       if (sessionMode !== undefined) {
         await callerPolicy.assertSelfWithinCeiling({ agentId, modeId: sessionMode });
       }
-      const messageId = callerAgentId ? randomUUID() : undefined;
+      const attachments = await storeMessageFiles(await readMessageFiles(files), {
+        renHome: options.renHome,
+      });
+      const messageId = callerAgentId || attachments ? randomUUID() : undefined;
       const subscribed = callerAgentId
         ? (options.agentSubscriptions?.().isSubscribed({
             subscriberAgentId: callerAgentId,
@@ -2110,6 +2119,7 @@ function createToolCatalog(
           recipientId: agentId,
           messageId,
           text: prompt,
+          attachments,
           source: callerAgentId
             ? {
                 kind: "agent-message",
@@ -2123,12 +2133,22 @@ function createToolCatalog(
         return formatQueuedResponse(receipt);
       }
 
+      const resolved = attachments
+        ? await resolveAgentPrompt({
+            renHome: options.renHome,
+            text: prompt,
+            attachments,
+            logger: childLogger,
+          })
+        : undefined;
       const dispatch = await sendPromptToAgent({
         agentMessages: agentMessages(),
         agentManager,
         agentStorage,
         agentId,
-        prompt,
+        messageId,
+        prompt: resolved?.prompt ?? prompt,
+        ...(resolved ? { text: prompt, attachments, uploadedImages: resolved.uploadedImages } : {}),
         source: undefined,
         sessionMode,
         activeTurnBehavior,

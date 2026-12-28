@@ -26,6 +26,7 @@ import {
   toWorkspaceMcpInspectPayload,
   toWorkspaceMcpListItem,
 } from "../discovery-projections.js";
+import { messageFilesSchema, readMessageFiles, storeMessageFiles } from "../../ren/message-files.js";
 import { fetchRemoteAgentActivity } from "../../ren/context-handoff/index.js";
 import {
   inheritAgentBackground,
@@ -262,6 +263,7 @@ const remoteCreate = z
     provider: z.string().min(1),
     title: z.string().trim().min(1).max(60),
     initialPrompt: z.string().min(1),
+    files: messageFilesSchema,
     workspaceId: z.string().min(1),
     labels: z.record(z.string(), z.string()).optional(),
     detached: z.boolean().optional(),
@@ -440,6 +442,16 @@ export function createHostResolver(input: {
                 ? parentAddressLabels({ agentId: input.callerAgentId, serverId: input.serverId })
                 : {}),
             };
+            const background = inheritAgentBackground(parsed.background, caller);
+            if (
+              parsed.files?.length &&
+              background &&
+              !client.getLastServerInfoMessage()?.features?.backgroundAgents
+            ) {
+              throw new Error("Update the host to use background agents.");
+            }
+            const files = await readMessageFiles(parsed.files);
+            const attachments = await storeMessageFiles(files, { client });
             const snapshot = await client.createAgent({
               config: {
                 provider,
@@ -453,7 +465,8 @@ export function createHostResolver(input: {
               },
               workspaceId: parsed.workspaceId,
               // Older hosts reject any background with a workspaceId, so a visible create omits it.
-              ...(inheritAgentBackground(parsed.background, caller) ? { background: true } : {}),
+              ...(background ? { background: true } : {}),
+              ...(attachments ? { attachments } : {}),
               labels,
               initialPrompt: parsed.initialPrompt,
             });
@@ -479,6 +492,10 @@ export function createHostResolver(input: {
             if (!agent)
               throw new HostOperationRejectedError(new Error(`Agent ${requestedId} not found`));
             const agentId = agent.id;
+            const files = await readMessageFiles(args.files as string[] | undefined);
+            const attachments = await storeMessageFiles(files, { client }).catch((error) => {
+              throw new HostOperationRejectedError(error);
+            });
             // Human sends retain the established mode RPC on older connected hosts.
             // Agent sends apply their requested mode when the recipient dispatches the batch.
             if (!input.callerAgentId && args.sessionMode !== undefined) {
@@ -486,6 +503,7 @@ export function createHostResolver(input: {
             }
             const receipt = await client
               .sendMessage(agentId, args.prompt as string, {
+                ...(attachments ? { attachments } : {}),
                 sessionMode: input.callerAgentId
                   ? (args.sessionMode as string | undefined)
                   : undefined,

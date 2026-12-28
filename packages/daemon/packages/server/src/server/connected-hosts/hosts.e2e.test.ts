@@ -2,6 +2,8 @@ import { randomBytes } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
 import { z } from "zod";
 import pino from "pino";
+import type { AgentPromptInput } from "../agent/agent-sdk-types.js";
+import { renderPromptAttachmentAsText } from "../agent/prompt-attachments.js";
 import { createTestAgentClients } from "../test-utils/fake-agent-client.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -1811,6 +1813,117 @@ test("cancelling a logical scope during admission settles it and releases its ow
   endpoint.close();
   await delivery.close();
 });
+
+test.each(["local", "remote"])(
+  "MCP copies caller files into %s initial, direct and queued prompts",
+  { timeout: 30000 },
+  async (placement) => {
+    const prompts: AgentPromptInput[] = [];
+    const target = await daemon({
+      agentClients: createTestAgentClients({ onStartTurn: (prompt) => prompts.push(prompt) }),
+    });
+    const caller = placement === "local" ? target : await daemon();
+    const { ren } = await api(caller);
+    const destination = await api(target);
+    let serverId: string | undefined;
+    if (caller !== target) {
+      await ren.hosts.add({ connection: `127.0.0.1:${target.port}` });
+      serverId = (await online(ren)).hosts[0]!.serverId!;
+    }
+    const workspace = await destination.ren.workspaces.create({
+      source: { kind: "directory", path: target.workDir },
+    });
+    const origin =
+      caller === target
+        ? workspace
+        : await ren.workspaces.create({
+            source: { kind: "directory", path: caller.workDir },
+          });
+    const parent = await origin.agents.create({
+      config: { provider: "claude/claude-test", modeId: "bypassPermissions" },
+      title: "Sender",
+    });
+    const files = ["spec.md", "text.png", "shot.bin"].map((name) => join(caller.workDir, name));
+    const spec = Buffer.from("# Verbatim\r\n".repeat(12000));
+    const image =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
+    await writeFile(files[0]!, spec);
+    await writeFile(files[1]!, "plain text");
+    await writeFile(files[2]!, Buffer.from(image, "base64"));
+    const paths = new Set<string>();
+    for (const callerId of [undefined, parent.id]) {
+      const mcp = new Client({ name: "file-sender", version: "1" });
+      cleanup.push(() => mcp.close());
+      await mcp.connect(mcpTransport(caller, callerId));
+      const created = await mcp.callTool({
+        name: "create_agent",
+        arguments: {
+          serverId,
+          workspaceId: workspace.id,
+          title: "Reader",
+          provider: "claude/claude-test",
+          settings: { modeId: "bypassPermissions" },
+          initialPrompt: "Read this",
+          files,
+          subscribe: false,
+        },
+      });
+      expect(created.isError, JSON.stringify(created.content)).not.toBe(true);
+      const agentId = z.string().parse(created.structuredContent?.agentId);
+      await destination.client.waitForFinish(agentId, 10000);
+      const sent = await mcp.callTool({
+        name: "send_agent_prompt",
+        arguments: {
+          serverId,
+          agentId,
+          prompt: "Read again",
+          files,
+          activeTurnBehavior: callerId ? "queue" : "interrupt",
+        },
+      });
+      expect(sent.isError, JSON.stringify(sent.content)).not.toBe(true);
+      await expect.poll(() => prompts.length, { timeout: 10000 }).toBe(2);
+      for (const prompt of prompts.splice(0)) {
+        if (typeof prompt === "string") throw new Error("Expected attachment blocks");
+        expect(prompt.filter((block) => block.type === "image")).toEqual([
+          { type: "image", data: image, mimeType: "image/png" },
+        ]);
+        const text = prompt
+          .flatMap((block) => {
+            if (block.type === "text") return [block.text];
+            return block.type === "uploaded_file" ? [renderPromptAttachmentAsText(block)] : [];
+          })
+          .join("\n");
+        expect(text).toContain("Uploaded file: text.png");
+        const stored =
+          /Uploaded file: spec.md\nPath: (.+)\nMIME: text\/markdown\nSize: (\d+) bytes/.exec(text);
+        expect(Number(stored?.[2])).toBe(spec.length);
+        const copy = stored![1]!;
+        expect(dirname(dirname(copy))).toBe(join(target.renHome, "uploads"));
+        expect(basename(dirname(copy))).toMatch(/^upload_/);
+        expect((await readFile(copy)).equals(spec)).toBe(true);
+        paths.add(copy);
+      }
+      if (!callerId) {
+        await destination.client.waitForFinish(agentId, 10000);
+        const timeline = await destination.client.fetchAgentTimeline(agentId);
+        const rows = timeline.entries.flatMap(({ item }) =>
+          item.type === "user_message" ? [item.attachments] : [],
+        );
+        expect(rows).toHaveLength(2);
+        for (const row of rows) {
+          expect(row).toMatchObject([
+            { fileName: "spec.md", mimeType: "text/markdown" },
+            { fileName: "text.png" },
+            { fileName: "shot.bin", mimeType: "image/png", role: "image" },
+          ]);
+          expect(row?.[1]).not.toHaveProperty("role");
+        }
+      }
+    }
+    expect(paths.size).toBe(4);
+  },
+);
 
 test(
   "agent MCP discovers hosts, creates children on self and B, and notifies their parent",
