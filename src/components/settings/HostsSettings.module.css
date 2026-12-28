@@ -16,27 +16,19 @@
   flex-shrink: 0;
 }
 
-.line {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--gap-list) var(--gap-row);
-  min-width: 0;
-}
-
-@media (max-width: 480px) {
-  .line {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-}
-
 .stateText {
   flex-shrink: 0;
   color: var(--row-muted, var(--text-muted-raised));
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .stateText[data-tone="retrying"] {
+    width: 45%;
+    white-space: normal;
+    text-align: end;
+  }
 }
 
 .sidebarTitle {

@@ -108,6 +108,12 @@
       color var(--dur-press) var(--ease-out);
   }
 
+  .controls > .dismiss:not(:first-child) {
+    width: 28px;
+    height: 28px;
+    margin-left: 0;
+  }
+
   @media (any-hover: hover) {
     .dismiss:hover:not(:disabled, [aria-disabled="true"]) {
       background: var(--dismiss-hover-bg, var(--bg-hover));
@@ -135,7 +141,7 @@
     .dismiss::before {
       content: "";
       position: absolute;
-      inset: -9px;
+      inset: calc(50% - 22px);
     }
   }
 

@@ -103,6 +103,23 @@ describe("ErrorBanner", () => {
     expect(buttons().map((button) => button.textContent)).toEqual(["Retry"]);
   });
 
+  it("keeps Dismiss focused and usable when Retry goes away", () => {
+    const [action, setAction] = createSignal<string | undefined>("Retry");
+    const retry = vi.fn();
+    dispose = render(
+      () => <ErrorBanner message="Timed out" action={action()} dismissible onAction={retry} />,
+      document.body,
+    );
+    const dismiss = buttonAt(1);
+    dismiss.focus();
+    setAction(undefined);
+    expect(buttons()).toEqual([dismiss]);
+    expect(document.activeElement).toBe(dismiss);
+    dismiss.click();
+    expect(banner()).toBeNull();
+    expect(retry).not.toHaveBeenCalled();
+  });
+
   it("keeps focus on the action button when a fresh issue object preserves the same message and action", () => {
     const [issue, setIssue] = createSignal<{
       message: string;

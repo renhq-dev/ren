@@ -255,6 +255,21 @@ describe("HostsSettings contract", () => {
     expect(updateHost).toHaveBeenCalledWith("reg_gpu", { enabled: false });
   });
 
+  it("keeps the retry countdown on the details button while the switch has focus", () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    mountHosts([
+      { ...PEER_ONLINE, status: "offline", nextRetryAt: new Date(Date.now() + 5000).toISOString() },
+    ]);
+    const row = container.querySelector("[data-host-row]")!;
+    const details = row.querySelector<HTMLButtonElement>("button:not([role=switch])")!;
+    const toggle = row.querySelector<HTMLButtonElement>("[role=switch]")!;
+    toggle.focus();
+    expect(details.textContent).toContain("5s");
+    vi.advanceTimersByTime(1000);
+    expect(details.textContent).toContain("4s");
+    expect(document.activeElement).toBe(toggle);
+  });
+
   it("keeps selectable host facts mounted through retry ticks and error changes", () => {
     vi.useFakeTimers();
     const host: HostSummary = {

@@ -507,19 +507,11 @@ export default function HostsSettings(props: HostsSettingsProps) {
                                   <HostGlyph tone={status().tone} size={15} />
                                 </span>
                                 <span class={list.body}>
-                                  <span class={styles.line}>
-                                    <span class={list.title} translate="no">
-                                      {name()}
-                                    </span>
-                                    <span
-                                      class={showWord() ? styles.stateText : styles.srOnly}
-                                      data-tone={status().tone}
-                                    >
-                                      {status().label}
-                                    </span>
+                                  <span class={list.title} translate="no">
+                                    {name()}
                                   </span>
                                   <span
-                                    class={`${list.subtitle} ${list.subtitleTruncate} ${parts.mono}`}
+                                    class={`${list.subtitle} ${showWord() ? list.subtitleClamp2 : list.subtitleTruncate} ${parts.mono}`}
                                     data-tooltip={host().targetDescription}
                                     data-tooltip-overflow="true"
                                     translate="no"
@@ -532,6 +524,12 @@ export default function HostsSettings(props: HostsSettingsProps) {
                                   <Show when={note()}>
                                     {(msg) => <span class={styles.errorNote}>{msg()}</span>}
                                   </Show>
+                                </span>
+                                <span
+                                  class={showWord() ? styles.stateText : styles.srOnly}
+                                  data-tone={status().tone}
+                                >
+                                  {status().label}
                                 </span>
                               </SplitRow>
                             );
