@@ -283,9 +283,9 @@ describe("createHostPool state-machine fuzz", () => {
             const expectedHydrated =
               Boolean(matchedPeer?.hydratedAgents) && Boolean(matchedPeer?.hydratedWorkspaces);
             assertInvariant(
-              ch.threadsLoaded() === expectedHydrated,
+              ch.listsSettled() === expectedHydrated,
               ctx,
-              `threadsLoaded mismatch for ${ch.hostId}: actual=${ch.threadsLoaded()} expected=${expectedHydrated} (agents=${matchedPeer?.hydratedAgents}, workspaces=${matchedPeer?.hydratedWorkspaces})`,
+              `listsSettled mismatch for ${ch.hostId}: actual=${ch.listsSettled()} expected=${expectedHydrated} (agents=${matchedPeer?.hydratedAgents}, workspaces=${matchedPeer?.hydratedWorkspaces})`,
             );
             if (expectedHydrated) {
               expectedListed.add(ch.hostId);

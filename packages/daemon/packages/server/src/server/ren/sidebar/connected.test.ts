@@ -428,6 +428,16 @@ describe("multi-host chaos", () => {
     return registrationId;
   }
 
+  it("releases a live delegation when the peer shuts down first", async () => {
+    const primary = await start();
+    const peer = await start();
+    await link(primary, peer);
+    await expect.poll(primary.delegation).toMatchObject({ controlledPeers: [peer.id] });
+    await peer.close();
+    await expect.poll(primary.delegation).toMatchObject({ controlledPeers: [] });
+    expect((await primary.api.hosts.list()).hosts[0]?.status).toBe("offline");
+  });
+
   it("labels partial reads and retries a lost replay reply without repeating a stale compound move", async () => {
     const a = await start();
     const b = await start();

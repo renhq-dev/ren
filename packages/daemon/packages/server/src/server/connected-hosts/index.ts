@@ -327,7 +327,7 @@ export class ConnectedHosts {
         stopped = true;
         clearTimeout(retry);
         releaseSidebar?.();
-        void client.close();
+        void client.close().catch(() => {});
       },
     };
     this.live.set(row.registrationId, live);

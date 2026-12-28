@@ -211,6 +211,7 @@ function setup(
       : [];
     if (opts.secondPeer) peers.push(opts.secondPeer);
     const [online, setOnline] = createSignal(true);
+    const [registered, setRegistered] = createSignal(true);
     const { peer } = createSidebarStore(
       () => null,
       () => peers,
@@ -220,9 +221,23 @@ function setup(
         getClient: () => hostClient([]),
         hostPool: fakeHostPool({
           ...(opts.primaryHost && { primaryHost: opts.primaryHost }),
-          connectedChannels: () => (online() && channelReady() ? peers : []),
-          onlinePeers: () =>
-            online() ? (peers.map(({ hostId }) => ({ serverId: hostId })) as never) : [],
+          connectedChannels: () => (registered() && online() && channelReady() ? peers : []),
+          hosts: () =>
+            registered()
+              ? peers.map(({ hostId }) => ({
+                  registrationId: hostId,
+                  serverId: hostId,
+                  label: hostId,
+                  source: { id: "manual", key: hostId },
+                  metadata: {},
+                  enabled: true,
+                  status: online() ? "online" : "offline",
+                  targetDescription: hostId,
+                  lastOnlineAt: null,
+                  nextRetryAt: null,
+                  error: null,
+                }))
+              : [],
         }),
         threads: agents,
         locations: workspaces,
@@ -279,6 +294,7 @@ function setup(
       setProjects,
       setRemoteProjects,
       setOnline,
+      setRegistered,
       setChannelReady,
       setCatalogReady,
       plugin,
@@ -1479,6 +1495,21 @@ describe("newThreadStore", () => {
         systemPrompt: "Ask first.",
       });
     }
+  });
+
+  it("evicts a removed peer's catalog while retaining offline peers and the primary", () => {
+    reopen({ remoteCatalog: catalog });
+    const peer = () => ctx.store.catalogForHost("srv_gpu");
+    const primary = ctx.store.catalogForHost(null);
+    ctx.setOnline(false);
+    const offline = peer();
+    ctx.setOnline(true);
+    ctx.setOnline(false);
+    expect(peer()).toBe(offline);
+    ctx.setRegistered(false);
+    ctx.setRegistered(true);
+    expect(peer()).not.toBe(offline);
+    expect(ctx.store.catalogForHost(null)).toBe(primary);
   });
 
   it("keeps scoped rows during peer replacement and reuses catalogs across unrelated updates", () => {

@@ -1,5 +1,6 @@
 import type { HostSummary } from "@ren/client";
 import type { RenPluginRpcOutput } from "@ren/protocol/ren/plugin-rpc";
+import { peerControlEnabled } from "@ren/protocol/ren/sidebar";
 import { errorText } from "../errorText";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
@@ -164,12 +165,6 @@ export function hasSidebarDelegation(state: DelegationStatus | null, peerCount: 
       (state.inboundControllerId || state.outboxPendingCount > 0 || state.controlledPeers.length),
     )
   );
-}
-
-export function peerControlEnabled(status: DelegationStatus, peerId: string): boolean {
-  return Object.hasOwn(status.peerPolicies, peerId)
-    ? status.peerPolicies[peerId] === true
-    : status.inboundControllerId === null;
 }
 
 export function describeVersionDrift(

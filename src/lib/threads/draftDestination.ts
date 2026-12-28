@@ -1,4 +1,4 @@
-import { createMemo, type Accessor } from "solid-js";
+import { createEffect, createMemo, type Accessor } from "solid-js";
 import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
 import type { NewThreadLocation } from "@ren/protocol/ren/sidebar";
 import { needsProjectCue } from "../composer/firstRun";
@@ -75,6 +75,12 @@ export function createDraftDestination(options: DestinationOptions) {
   const peerLocations = partitionPeers(daemon.locations);
   const peerThreads = partitionPeers(daemon.threads);
   const cache = new Map<string | null, CatalogSnapshot>();
+  createEffect(() => {
+    const registered = daemon.hostPool.hostById();
+    for (const id of cache.keys()) {
+      if (id !== null && !registered.has(id)) cache.delete(id);
+    }
+  });
   const catalogForHost = (hostId: string | null) => {
     const ctx = daemon.getHostContext(hostId);
     const locations = hostId ? (peerLocations().get(hostId) ?? EMPTY) : daemon.primaryLocations();
@@ -96,7 +102,9 @@ export function createDraftDestination(options: DestinationOptions) {
     }
     const catalog = buildNewThreadCatalog(ctx.projects, locations, threads, hostId, loaded);
     if (retry) catalog.retryProjects = retry;
-    cache.set(hostId, { projects: ctx.projects, locations, threads, catalog });
+    if (hostId === null || daemon.hostPool.hostById().has(hostId)) {
+      cache.set(hostId, { projects: ctx.projects, locations, threads, catalog });
+    }
     return catalog;
   };
   const primaryCatalog = createMemo(() => catalogForHost(null));

@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js";
 import type { HostAdd, HostSummary, HostUpdate } from "@ren/client";
+import { peerControlEnabled } from "@ren/protocol/ren/sidebar";
 import { reportActionFailure } from "../actionFailure";
 import { errorText } from "../errorText";
 import { i18n, t } from "../i18n/runtime";
@@ -12,7 +13,6 @@ import {
   buildHostFacts,
   hasSidebarDelegation,
   describeVersionDrift,
-  peerControlEnabled,
   type DelegationStatus,
   type HostRuntime,
   peerHealth,

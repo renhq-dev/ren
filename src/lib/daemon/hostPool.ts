@@ -44,9 +44,8 @@ export interface PeerChannel extends HostSessionConnection {
   threadsAuthoritative: Accessor<boolean>;
   locationsAuthoritative: Accessor<boolean>;
   listsSettled: Accessor<boolean>;
-  threadsLoaded: Accessor<boolean>;
-  catalogLoaded?: Accessor<boolean>;
-  projectsFailed?: Accessor<boolean>;
+  catalogLoaded: Accessor<boolean>;
+  projectsFailed: Accessor<boolean>;
   locations: Accessor<RenWorkspace[]>;
   projects: Accessor<RenProject[]>;
   profiles: HostProfiles;
@@ -187,7 +186,6 @@ function createPeerChannel(
     threadsAuthoritative,
     locationsAuthoritative,
     listsSettled,
-    threadsLoaded: listsSettled,
     catalogLoaded,
     projectsFailed: session.projectsFailed,
     locations: session.threadList.locations,

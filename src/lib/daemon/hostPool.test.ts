@@ -1080,8 +1080,8 @@ describe("createHostPool", () => {
       peer.workspacesSub.emitSnapshot({ entries: [] });
       peer.agentsSub.emitSnapshot({ entries: [] });
       const channel = pool.getChannel("srv_linux")!;
-      expect(channel.catalogLoaded?.()).toBe(false);
-      expect(channel.projectsFailed?.()).toBe(true);
+      expect(channel.catalogLoaded()).toBe(false);
+      expect(channel.projectsFailed()).toBe(true);
       const pending = Promise.withResolvers<{ projects: RenProject[] }>();
       peer.listProjects.mockReturnValueOnce(pending.promise);
       channel.client.projects.refreshProjects();
@@ -1091,7 +1091,7 @@ describe("createHostPool", () => {
       peer.pushProject({ kind: "upsert", project: alpha });
       pending.resolve({ projects: [] });
       await flush();
-      expect(channel.catalogLoaded?.()).toBe(true);
+      expect(channel.catalogLoaded()).toBe(true);
       expect(channel.projects()).toEqual([alpha]);
       const old = Promise.withResolvers<{ projects: RenProject[] }>();
       peer.listProjects.mockReturnValueOnce(old.promise);

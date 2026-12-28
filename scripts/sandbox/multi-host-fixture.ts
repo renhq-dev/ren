@@ -136,11 +136,7 @@ export async function start(): Promise<MultiHostFixture> {
     primary,
     peer,
     wire,
-    restartPeer: async () => {
-      const restarted = await boot(peerDir, true);
-      onTestFinished(wire.drop);
-      return restarted;
-    },
+    restartPeer: () => boot(peerDir, true),
     disconnectOrigin: () => disconnectOrigin(),
   };
 }

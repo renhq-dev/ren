@@ -1105,7 +1105,7 @@ describe("createDaemonStore", () => {
       };
       const store = await connected(opts);
       await vi.waitFor(() =>
-        expect(store.hostPool.getChannel("srv_linux")?.threadsLoaded()).toBe(true),
+        expect(store.hostPool.getChannel("srv_linux")?.listsSettled()).toBe(true),
       );
       return {
         store,
@@ -1361,7 +1361,7 @@ describe("createDaemonStore", () => {
         mockState.initialWorkspaces = [makeLocation("ws-1", { baseBranch: "release" })];
         await host.store.connect();
         await vi.waitFor(() =>
-          expect(host.store.hostPool.getChannel("srv_linux")?.threadsLoaded()).toBe(true),
+          expect(host.store.hostPool.getChannel("srv_linux")?.listsSettled()).toBe(true),
         );
         expect([host.thread(key("a1"))?.title, host.location(key("ws-1"))?.baseBranch]).toEqual([
           "New snapshot",

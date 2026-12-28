@@ -1,10 +1,16 @@
 import { createRoot } from "solid-js";
 import { expect, it, onTestFinished, vi } from "vitest";
 import type { MultiHostFixture } from "./multiHostFixture";
+import { createOptimisticStore } from "../lib/composer/optimistic";
 import { createDaemonStore } from "../lib/daemon/daemon";
 import { PEER_GRACE_MS } from "../lib/daemon/hostPool";
+import { rawIdFromKey } from "../lib/daemon/hostRef";
 import { rebaseThreadLinksForHost, resolveThreadRef } from "../lib/daemon/threadLinks";
+import { createHarnessCatalogSync } from "../lib/settings/settingsController";
+import { createAppDaemon } from "../lib/shell/appDaemon";
+import { createSidebarStore } from "../lib/sidebar/sidebarStore";
 import { createTerminalsStore } from "../lib/terminals/terminalsStore";
+import { createNewThreadStore } from "../lib/threads/newThreadStore";
 import { createUsageStore } from "../lib/usage/usageStore";
 
 const fixtures = import.meta.glob<{ start(): Promise<MultiHostFixture> }>(
@@ -13,6 +19,74 @@ const fixtures = import.meta.glob<{ start(): Promise<MultiHostFixture> }>(
 );
 
 const startMultiHostFixture = Object.values(fixtures)[0]!.start;
+
+it("keeps a peer draft off the primary during an outage and sends it once after reconnect", async () => {
+  const { primary, peer, wire } = await startMultiHostFixture();
+  const { app, draft } = createRoot((dispose) => {
+    onTestFinished(dispose);
+    const app = createAppDaemon({ reconcileSelectedId: (id) => id });
+    onTestFinished(app.dispose);
+    const sidebar = createSidebarStore(
+      () => app.getClientForHost(null)?.admin ?? null,
+      app.hostPool.connectedChannels,
+    );
+    const harnesses = createHarnessCatalogSync(app);
+    const draft = createNewThreadStore({
+      daemon: app,
+      sidebar,
+      optimistic: createOptimisticStore(),
+      harnessCatalog: harnesses.catalog,
+      harnessesSettled: harnesses.loaded,
+      locationsSettled: app.initialLoaded,
+    });
+    return { app, draft };
+  });
+  await app.connect();
+  const origin = app.activeConnection()!;
+  await app.projectsHost.addProject(primary.cwd);
+  const pool = app.hostPool;
+  const { registrationId } = await pool.addHost({ connection: wire.address });
+  onTestFinished(() => pool.removeHost(registrationId));
+  const channel = () => pool.getChannel(peer.id);
+  await expect.poll(() => channel()?.catalogLoaded(), { timeout: 5000 }).toBe(true);
+  const location = await channel()!.client.projects.addProject(peer.cwd);
+  const compose = async (text: string) => {
+    draft.openDraft();
+    draft.selectLocation(location);
+    draft.composerDraft()!.onTextChange(text);
+    await expect.poll(() => draft.composerDraft()?.canSubmit, { timeout: 5000 }).toBe(true);
+    expect(draft.catalog().hostId).toBe(peer.id);
+    expect(draft.composerDraft()!.cwd).toBe(peer.cwd);
+  };
+  const send = async (text: string) => {
+    await draft.composerDraft()!.onSubmit();
+    const id = app.selectedId()!;
+    const rawId = rawIdFromKey(id);
+    expect(id).toBe(`${peer.id}:${rawId}`);
+    const remote = channel()!.daemon;
+    await remote.waitForFinish(rawId);
+    expect((await remote.fetchAgentPrompts({ agentId: rawId })).prompts).toMatchObject([{ text }]);
+    return rawId;
+  };
+  await compose("First launch");
+  const first = await send("First launch");
+  await compose("Keep this draft");
+  wire.drop();
+  await expect.poll(draft.draftHostOnline).toBe(false);
+  expect(draft.composerDraft()!.canSubmit).toBe(false);
+  await draft.composerDraft()!.onSubmit();
+  expect(draft.newThreadHostId()).toBe(peer.id);
+  expect(draft.composerDraft()!.text).toBe("Keep this draft");
+  expect((await origin.daemon.fetchAgents()).entries).toEqual([]);
+
+  wire.restore(peer.port);
+  await pool.updateHost(registrationId, { connection: wire.address });
+  await expect.poll(() => draft.composerDraft()?.canSubmit, { timeout: 5000 }).toBe(true);
+  const second = await send("Keep this draft");
+  const { entries } = await channel()!.daemon.fetchAgents();
+  expect(entries.map(({ agent }) => agent.id).sort()).toEqual([first, second].sort());
+  expect((await origin.daemon.fetchAgents()).entries).toEqual([]);
+});
 
 function stores() {
   return createRoot((dispose) => {
@@ -83,7 +157,7 @@ it("merges live host catalogs and restores routed subscriptions through multi-ho
   });
   const channel = () => pool.getChannel(peer.id);
   const ready = async () => {
-    await expect.poll(() => channel()?.catalogLoaded?.(), { timeout: 5000 }).toBe(true);
+    await expect.poll(() => channel()?.catalogLoaded(), { timeout: 5000 }).toBe(true);
     expect(listeners).toBe(1);
     return channel()!;
   };
