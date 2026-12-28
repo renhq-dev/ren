@@ -2,7 +2,7 @@ import { createEffect, createSignal, onCleanup, type Accessor } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { PARENT_AGENT_ID_LABEL } from "@ren/protocol/agent-labels";
 import { createArmConfirm } from "../interaction/confirm";
-import { isRemoteHostKey, parseHostKey } from "../daemon/hostRef";
+import { isRemoteHostKey, parseHostKey, toHostKey } from "../daemon/hostRef";
 import { formatLocationLabel, type NewThreadCatalog } from "../locations/locationCatalog";
 import type { DaemonConnState, ForkContextAttachment, RewindMode } from "../daemon/daemon";
 import { isForkTranscript, type QueueAttachment } from "../composer/queue";
@@ -163,9 +163,19 @@ export function resolveForkBoundary(item: TimelineItem): ForkBoundary | null {
 export function prepareForkAttachment(
   attachment: ForkContextAttachment,
   threadTitle: string,
+  portableSourceId?: string | null,
 ): ForkContextAttachment {
+  const source = attachment.forkSource;
   return {
     ...attachment,
+    ...(source &&
+      portableSourceId !== undefined && {
+        forkSource: {
+          ...source,
+          agentId: portableSourceId ? toHostKey(portableSourceId, source.agentId) : "",
+          title: source.title?.trim() || threadTitle,
+        },
+      }),
     title:
       attachment.title?.trim() || i18n().t("threads.actions.forkedFrom", { title: threadTitle }),
   };

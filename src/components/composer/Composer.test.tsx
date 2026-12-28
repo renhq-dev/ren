@@ -1631,7 +1631,7 @@ describe("Composer", () => {
 
     localStorage.setItem(
       "ren.drafts.v1",
-      JSON.stringify({ "t-draft": `    ask [@Alpha](thread://${alphaId})  ` }),
+      JSON.stringify({ "t-draft": `   ask [@Alpha](thread://${alphaId})  ` }),
     );
 
     try {
@@ -1667,13 +1667,13 @@ describe("Composer", () => {
       );
 
       const textarea = host.querySelector<HTMLTextAreaElement>("textarea")!;
-      expect(textarea.value).toBe("    ask @Alpha  ");
+      expect(textarea.value).toBe("   ask @Alpha  ");
       expect(handle!.canAppendDraft("t-draft", "Keep spring glide.")).toBe(true);
       expect(handle!.canAppendDraft("t-other", "nope")).toBe(false);
       expect(handle!.appendDraft("t-other", "nope")).toBe(false);
 
       expect(handle!.appendDraft("t-draft", "Keep spring glide.")).toBe(true);
-      expect(textarea.value).toBe("    ask @Alpha  \n\nKeep spring glide.");
+      expect(textarea.value).toBe("   ask @Alpha  \n\nKeep spring glide.");
       expect(document.activeElement).toBe(textarea);
       expect([textarea.selectionStart, textarea.selectionEnd]).toEqual([
         textarea.value.length,

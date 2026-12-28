@@ -1,5 +1,6 @@
 import { createRoot, createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
+import { rebaseThreadLinksForHost } from "../daemon/threadLinks";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import {
   applyMentionSelection,
@@ -247,6 +248,37 @@ describe("wire parsing, hydration & reference stability", () => {
       threads,
     );
     expect(draft.bindings.map((binding) => binding.threadId)).toEqual([id, `ci:${id}`]);
+  });
+
+  it("round trips code, escaped links and literal destinations across a remote edit", () => {
+    const sample = "[@Code](thread://" + id + ")";
+    const backtick = "`";
+    const code = [
+      "    " + sample,
+      "",
+      "~~~md",
+      sample,
+      "~~~",
+      backtick + sample + backtick,
+      "\\" + sample,
+    ].join("\r\n");
+    const wire =
+      code + "\r\n[@Home](THREAD://self:" + id + "/) **" + sample + "** [More](thread://short)";
+    const restored = hydrateDraftFromWireText(wire, [{ id: "gpu:" + id }], {
+      primaryHostId: "self",
+      sourceHostId: "gpu",
+    });
+    expect(restored.bindings.map((binding) => binding.threadId)).toEqual([id]);
+    expect(restored.text).toBe(
+      code + "\r\n@Home **[@Code](thread://gpu:" + id + ")** [More](thread://gpu:short)",
+    );
+    const sent = rebaseThreadLinksForHost(
+      serializeMentionsForWire(restored.text, restored.bindings),
+      "self",
+      "gpu",
+    );
+    expect(sent).toBe(wire.replace("THREAD://", "thread://").replace("/)", ")"));
+    expect(resolveMentionPaste("", { start: 0, end: 0 }, code, [], agents)).toBeNull();
   });
 
   it("keeps qualified IDs intact in drafts and echoed remote messages", () => {

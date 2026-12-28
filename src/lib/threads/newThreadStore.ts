@@ -323,7 +323,6 @@ interface NewThreadStoreOptions {
     | "primaryThreads"
     | "locations"
     | "primaryLocations"
-    | "projects"
     | "connState"
     | "selectedId"
     | "setSelectedId"
@@ -364,7 +363,10 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   const { daemon, sidebar, optimistic } = options;
   const { primaryHostId, remoteHostId } = daemon;
   const hydrateContent = (wireText: string): DraftContent => {
-    const hydrated = hydrateDraftFromWireText(wireText, untrack(daemon.threads));
+    const hydrated = hydrateDraftFromWireText(wireText, untrack(daemon.threads), {
+      primaryHostId: untrack(primaryHostId),
+      sourceHostId: "",
+    });
     return { text: hydrated.text, mentions: hydrated.bindings };
   };
 
@@ -434,28 +436,27 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     dismissFailed,
   } = pendingThreads;
 
-  const primaryCatalog = createMemo(() =>
-    buildNewThreadCatalog(
-      daemon.projects(),
-      daemon.primaryLocations(),
-      daemon.primaryThreads(),
-      undefined,
-      options.locationsSettled?.() ?? true,
-    ),
-  );
-  const catalogForHost = (hostId: string | null) => {
-    if (!hostId) return primaryCatalog();
+  const buildCatalog = (hostId: string | null) => {
     const ctx = daemon.getHostContext(hostId);
-    const hostLocations = daemon.locations().filter((w) => hostIdFromKey(w.id) === hostId);
-    const hostThreads = daemon.threads().filter((a) => hostIdFromKey(a.id) === hostId);
-    return buildNewThreadCatalog(
+    const catalog = buildNewThreadCatalog(
       ctx.projects,
-      hostLocations,
-      hostThreads,
+      hostId
+        ? daemon.locations().filter((w) => hostIdFromKey(w.id) === hostId)
+        : daemon.primaryLocations(),
+      hostId
+        ? daemon.threads().filter((a) => hostIdFromKey(a.id) === hostId)
+        : daemon.primaryThreads(),
       hostId,
-      ctx.loaded ?? true,
+      ctx.loaded !== false && (hostId !== null || (options.locationsSettled?.() ?? true)),
     );
+    if (ctx.projectsFailed && ctx.connected && ctx.client) {
+      catalog.retryProjects = ctx.client.projects.refreshProjects;
+    }
+    return catalog;
   };
+  const primaryCatalog = createMemo(() => buildCatalog(null));
+  const catalogForHost = (hostId: string | null) =>
+    hostId ? buildCatalog(hostId) : primaryCatalog();
   const attachedCount = () =>
     files().images.length + files().attachments.length + files().uploads.length;
   const hasContent = createMemo(
@@ -531,6 +532,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   const destination = createMemo(() => draft().destination);
   const draftLocation = createMemo<NewThreadLocation | null>(() => {
     if (destination()) return destination();
+    if (!catalog().loaded) return null;
     const pin = defaultProject();
     return resolveDefaultLocation(catalog(), {
       ...(pin && pin.hostId === activeHostId() && { defaultProjectId: pin.rawId }),
@@ -558,10 +560,11 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   const createdWorkspaceId = createMemo(() => draft().createdWorkspaceId);
   const locationValid = createMemo(() => {
     const location = draftLocation();
-    if (isLocationValid(location, catalog())) return true;
     if (location?.kind === "workspace" && location.workspaceId === createdWorkspaceId()) {
       return true;
     }
+    if (!catalog().loaded) return false;
+    if (isLocationValid(location, catalog())) return true;
     return (
       location?.kind === "workspace" &&
       isRemoteHostKey(location.workspaceId) &&
@@ -679,7 +682,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     return draftTargetIssue({
       location: destination(),
       locationValid: locationValid(),
-      locationsSettled: options.locationsSettled?.() ?? true,
+      locationsSettled: catalog().loaded === true,
       provider: issueProvider,
       harnesses: harnessCatalog(),
       harnessesSettled: harnessesSettled(),
@@ -741,16 +744,12 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   });
 
   const needsProject = createMemo(
-    () =>
-      (options.locationsSettled?.() ?? true) &&
-      draftHostOnline() &&
-      needsProjectCue(catalog()) &&
-      !locationValid(),
+    () => draftHostOnline() && needsProjectCue(catalog()) && !locationValid(),
   );
   const needsLocation = createMemo(
     () =>
-      (options.locationsSettled?.() ?? true) &&
       draftHostOnline() &&
+      catalog().loaded === true &&
       !needsProjectCue(catalog()) &&
       !draftLocation(),
   );
@@ -813,7 +812,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
 
   createEffect(() => {
     const createdLocationId = draft().createdWorkspaceId;
-    if (createdLocationId && catalog().locationById.has(createdLocationId))
+    if (createdLocationId && catalog().loaded && catalog().locationById.has(createdLocationId))
       patchDraft({ createdWorkspaceId: null });
   });
 
@@ -853,7 +852,10 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     if (!pendingWireHydration() || !draftShown()) return;
     const threads = daemon.threads();
     const wire = untrack(() => draft().text);
-    const hydrated = hydrateDraftFromWireText(wire, threads);
+    const hydrated = hydrateDraftFromWireText(wire, threads, {
+      primaryHostId: primaryHostId(),
+      sourceHostId: "",
+    });
     if (hydrated.text !== untrack(draftContent).text) {
       setDraftContent({ text: hydrated.text, mentions: hydrated.bindings });
     }
@@ -958,8 +960,13 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     sourceTitle: string,
     ref: ForkSourceRef,
     attachment: ForkContextAttachment,
+    portable = false,
   ) => {
-    const forked = prepareForkAttachment(attachment, sourceTitle);
+    const forked = prepareForkAttachment(
+      attachment,
+      sourceTitle,
+      portable ? (ref.hostId ?? primaryHostId()) : undefined,
+    );
     batch(() => {
       setForkDraft({
         sourceTitle,
@@ -999,7 +1006,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     void buildFork(ref.threadId, requestOptions).then(
       (attachment) => {
         if (seq !== forkRefreshSeq) return;
-        installForkAttachment(sourceTitle, ref, attachment);
+        installForkAttachment(sourceTitle, ref, attachment, portable);
       },
       (err) => {
         if (seq !== forkRefreshSeq) return;
@@ -1080,6 +1087,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     if (!draftHostOnline() || !hasContent() || hasPendingUploads(files()) || forkPending()) {
       return null;
     }
+    if (!catalog().loaded && !locationValid()) return null;
     const issue = targetIssue();
     if (issue) return issue.message;
     const entry = harnessEntry();
@@ -1116,7 +1124,8 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       carriesOptions: false,
     };
     const { images: attached, attachments } = files();
-    const text = submitted.text.trim();
+    const content = draftContent();
+    const text = serializeMentionsForWire(content.text, content.mentions).trim();
     const harnessId = entry.provider;
     const pref = {
       modelId: model.id,
@@ -1384,7 +1393,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
         setPendingWireHydration(false);
         setDraftContent({ text, mentions });
         editDraft({
-          text: serializeMentionsForWire(text, mentions),
+          text: serializeMentionsForWire(text, mentions, primaryHostId()),
           hostId: activeHostId(),
           hasExplicitHost: true,
         });

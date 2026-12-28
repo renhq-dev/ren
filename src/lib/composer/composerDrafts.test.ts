@@ -62,7 +62,7 @@ afterEach(() => {
   vi.mocked(attachImages).mockReset();
 });
 
-function setup() {
+function setup(threads: string[] = []) {
   const reads: { previewed: () => void; done: PromiseWithResolvers<void> }[] = [];
   vi.mocked(attachImages).mockImplementation((_c, _f, _t, onPreviewed) => {
     const done = Promise.withResolvers<void>();
@@ -87,7 +87,7 @@ function setup() {
     const drafts = createComposerDrafts({
       threadId,
       draft,
-      threads: () => [],
+      threads: () => threads.map((id) => ({ id })) as never,
       client: () => client as never,
       creating: () => false,
     });
@@ -299,7 +299,7 @@ describe("composerDrafts contract", () => {
       createComponent(PrimaryHostContext.Provider, {
         value: () => "srv_mac",
         get children() {
-          t = setup();
+          t = setup(["srv_mini:" + home]);
           return null;
         },
       });

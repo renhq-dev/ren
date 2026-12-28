@@ -412,7 +412,7 @@ export function ComposerInput(props: ComposerInputProps) {
       const history = read(id, index);
       const wire = history?.prompts.at(index);
       if (wire !== undefined) {
-        const hydrated = hydrateDraftFromWireText(wire, availableThreads);
+        const hydrated = hydrateDraftFromWireText(wire.text, availableThreads, wire.origin);
         return { text: hydrated.text, mentions: hydrated.bindings };
       }
       if (history?.pending) {

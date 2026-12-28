@@ -11,7 +11,7 @@ import {
 } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { hostIdFromKey, PrimaryHostContext } from "../daemon/hostRef";
-import { rebaseThreadLinksForHost } from "../daemon/threadLinks";
+import type { ThreadLinkOrigin } from "../daemon/threadLinks";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
 import { readStoredItem, writeStoredItem } from "../platform/browserStorage";
@@ -294,8 +294,9 @@ export function mergeSentMessage(
   cur: ThreadDraft,
   message: SentMessage,
   threads: readonly Pick<RenAgent, "id">[],
+  origin?: ThreadLinkOrigin,
 ): { draft: ThreadDraft; selectFrom: number | null } {
-  const hydrated = hydrateDraftFromWireText(message.text.trim(), threads);
+  const hydrated = hydrateDraftFromWireText(message.text.trim(), threads, origin);
   const incoming = hydrated.text.trim();
   const merged = joinDrafts(cur, { text: hydrated.text, mentions: hydrated.bindings }, "\n\n");
   const appended = cur.text.trim().length > 0 && incoming.length > 0;
@@ -371,6 +372,7 @@ function loadSavedDrafts(): Record<string, string> {
 
 export function serializeDrafts(
   drafts: Readonly<Record<string, { text: string; mentions?: DraftMentionBinding[] }>>,
+  primaryHostId?: string | null,
 ): string {
   const out: Record<string, string> = {};
   const entries = Object.entries(drafts).filter(
@@ -378,15 +380,18 @@ export function serializeDrafts(
   );
   const sliced = entries.slice(-MAX_STORED_DRAFTS);
   for (const [id, d] of sliced) {
-    out[id] = sliceUtf16Safe(serializeMentionsForWire(d.text, d.mentions ?? []), MAX_DRAFT_CHARS);
+    out[id] = sliceUtf16Safe(
+      serializeMentionsForWire(d.text, d.mentions ?? [], primaryHostId),
+      MAX_DRAFT_CHARS,
+    );
   }
   return JSON.stringify(out);
 }
 
-function buildInitialDrafts(): Record<string, ThreadDraft> {
+function buildInitialDrafts(primaryHostId: string | null): Record<string, ThreadDraft> {
   const out: Record<string, ThreadDraft> = {};
   for (const [id, raw] of Object.entries(loadSavedDrafts())) {
-    const hydrated = hydrateDraftFromWireText(raw);
+    const hydrated = hydrateDraftFromWireText(raw, [], { primaryHostId, sourceHostId: "" });
     out[id] = { ...EMPTY_DRAFT, text: hydrated.text, mentions: hydrated.bindings };
   }
   return out;
@@ -402,7 +407,9 @@ export function createComposerDrafts(input: {
   creating: Accessor<boolean>;
 }) {
   const primaryHostId = useContext(PrimaryHostContext);
-  const [drafts, setDrafts] = createSignal<Record<string, ThreadDraft>>(buildInitialDrafts());
+  const [drafts, setDrafts] = createSignal<Record<string, ThreadDraft>>(
+    buildInitialDrafts(untrack(primaryHostId)),
+  );
   const [readingByKey, setReadingByKey] = createSignal(new Map<string | number, number>());
   let persistTimer: ReturnType<typeof setTimeout> | null = null;
   let dirty = false;
@@ -426,7 +433,7 @@ export function createComposerDrafts(input: {
   const flushPersist = () => {
     clearPersistTimer();
     if (!dirty) return;
-    const serialized = serializeDrafts(untrack(drafts));
+    const serialized = serializeDrafts(untrack(drafts), untrack(primaryHostId));
     dirty = !writeStoredItem(DRAFTS_STORAGE_KEY, serialized === "{}" ? null : serialized);
   };
 
@@ -687,11 +694,10 @@ export function createComposerDrafts(input: {
     if (!message.text.trim() && !message.attachments?.length) return null;
     let selectFrom: number | null = null;
     update(targetId, (cur) => {
-      const source = hostIdFromKey(targetId);
-      const restored = source
-        ? { ...message, text: rebaseThreadLinksForHost(message.text, source, primaryHostId()) }
-        : message;
-      const merged = mergeSentMessage(cur, restored, input.threads());
+      const merged = mergeSentMessage(cur, message, input.threads(), {
+        sourceHostId: hostIdFromKey(targetId) ?? "",
+        primaryHostId: primaryHostId(),
+      });
       selectFrom = merged.selectFrom;
       return merged.draft;
     });

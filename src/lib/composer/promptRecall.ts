@@ -1,6 +1,6 @@
 import { createEffect, useContext } from "solid-js";
 import { hostIdFromKey, PrimaryHostContext } from "../daemon/hostRef";
-import { rebaseThreadLinksForHost } from "../daemon/threadLinks";
+import type { ThreadLinkOrigin } from "../daemon/threadLinks";
 import { isUnsupportedDaemonRequest, type RenDaemonClient } from "../daemon/client";
 import type { TimelineItem } from "../timeline/timeline";
 import { isImeComposing } from "../interaction/inputGuards";
@@ -147,17 +147,33 @@ export function createPromptRecall<T extends RecallEntry>(
   };
 }
 
+interface SentPrompt {
+  text: string;
+  origin?: ThreadLinkOrigin;
+}
+
+function appendPrompt(prompts: SentPrompt[], next: SentPrompt) {
+  const previous = prompts.at(-1);
+  if (next.text === previous?.text) {
+    const sameSource = (next.origin?.sourceHostId || "") === (previous.origin?.sourceHostId || "");
+    if (sameSource || !/thread:\/\//i.test(next.text)) return;
+  }
+  prompts.push(next);
+}
+
 export function collectSentPrompts(
   items: readonly Pick<TimelineItem, "type" | "text" | "messageId" | "seqStart">[],
-  restore: (wire: string) => string = (wire) => wire,
-): string[] {
-  const prompts: string[] = [];
+  origin: ThreadLinkOrigin = { primaryHostId: null, sourceHostId: "" },
+): SentPrompt[] {
+  const prompts: SentPrompt[] = [];
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i];
     if (item?.type !== "user_message" || isPrWakeMessage(item)) continue;
     if (!item.text?.trim()) continue;
-    const text = item.seqStart === undefined ? item.text : restore(item.text);
-    if (text !== prompts.at(-1)) prompts.push(text);
+    appendPrompt(
+      prompts,
+      item.seqStart === undefined ? { text: item.text } : { text: item.text, origin },
+    );
   }
   return prompts;
 }
@@ -189,7 +205,7 @@ export type ReadSentPrompts = (
   threadId: string,
   index: number,
 ) => {
-  prompts: readonly string[];
+  prompts: readonly SentPrompt[];
   pending: Promise<boolean> | null;
 } | null;
 
@@ -203,10 +219,8 @@ export function createPromptHistory(
   return (threadId, index) => {
     const local = source(threadId);
     if (!local) return null;
-    const host = hostIdFromKey(threadId);
-    const restore = (wire: string) =>
-      host ? rebaseThreadLinksForHost(wire, host, primaryHostId()) : wire;
-    const prompts = collectSentPrompts(local.items, restore);
+    const origin = { sourceHostId: hostIdFromKey(threadId) ?? "", primaryHostId: primaryHostId() };
+    const prompts = collectSentPrompts(local.items, origin);
     const { client, connection, beforeSeq, epoch, version } = local;
     if (!client || beforeSeq === null || !epoch || unavailable.get(client) === connection) {
       return { prompts, pending: null };
@@ -238,8 +252,7 @@ export function createPromptHistory(
 
     for (const row of entry.older) {
       if (row.seqStart >= beforeSeq) continue;
-      const text = restore(row.text);
-      if (text !== prompts.at(-1)) prompts.push(text);
+      appendPrompt(prompts, { text: row.text, origin });
     }
 
     const cursor = entry.beforeSeq === null ? null : Math.min(beforeSeq, entry.beforeSeq);

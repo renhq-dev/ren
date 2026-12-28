@@ -102,6 +102,11 @@ describe("threadActions contract", () => {
     ).toBeNull();
     expect(forkBlockedReason("connected", true)).toMatch(/Wait/);
     expect(prepareForkAttachment(history({ title: " " }), "Sort").title).toBe("Forked from Sort");
+    const portable = history({ forkSource: { agentId: "a1" } });
+    expect(prepareForkAttachment(portable, "Sort", null).forkSource).toEqual({
+      agentId: "",
+      title: "Sort",
+    });
     const note = history({ contextKind: undefined, title: "Note" });
     expect(replaceForkAttachment([history(), note], history({ text: "new" }))).toEqual([
       note,

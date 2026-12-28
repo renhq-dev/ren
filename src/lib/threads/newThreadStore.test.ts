@@ -1478,6 +1478,31 @@ describe("newThreadStore", () => {
     }
   });
 
+  it("waits for the chosen host to verify a saved workspace before issuing a warning or sending", async () => {
+    reopen({ remoteCatalog: catalog });
+    ctx.store.openDraft();
+    ctx.store.selectLocation({ kind: "workspace", workspaceId: "srv_gpu:w1", projectId: "p1" });
+    ctx.store.composerDraft()!.onTextChange("Keep this remote");
+    ctx.dispose();
+    ctx = setup({ remoteCatalog: catalog });
+    ctx.setCatalogReady(false);
+    ctx.store.openDraft();
+    await settle();
+    expect(ctx.store.catalog().loaded).toBe(false);
+    expect(ctx.store.locationUnavailable()).toBe(false);
+    expect(ctx.store.needsProject()).toBe(false);
+    ctx.setWorkspaces([workspace("srv_gpu:w1")]);
+    expect(ctx.store.composerDraft()!.canSubmit).toBe(false);
+    await ctx.store.composerDraft()!.onSubmit();
+    expect(ctx.calls).toHaveLength(0);
+    ctx.setLocationsSettled(false);
+    ctx.setCatalogReady(true);
+    expect(ctx.store.composerDraft()!.canSubmit).toBe(true);
+    ctx.setWorkspaces([]);
+    expect(ctx.store.locationUnavailable()).toBe(true);
+    expect(ctx.store.needsProject()).toBe(true);
+  });
+
   it("picks a remote host's location only once its projects list shows exactly one, and keeps a chosen one", () => {
     const onGpu = (id: string, projectId: string) => workspace(toHostKey("srv_gpu", id), projectId);
     reopen({ initialWorkspaces: [workspace("w1"), onGpu("r1", "p1")], remoteCatalog: catalog });
@@ -1632,13 +1657,27 @@ describe("newThreadStore", () => {
     expect(ctx.store.pendingThreadIds().has(failedId)).toBe(false);
   });
 
+  it("keeps an archived primary binding on reload with only a colliding peer listed", () => {
+    const id = "11111111-1111-4000-8000-000000000001";
+    ctx.store.openDraft();
+    ctx.store
+      .composerDraft()!
+      .onTextChange("@Home", [{ start: 0, end: 5, label: "Home", threadId: id }]);
+    ctx.dispose();
+    ctx = setup({ initialAgents: [agent("srv_gpu:" + id)] });
+    ctx.store.openDraft();
+    expect(ctx.store.composerDraft()!.mentions?.[0]?.threadId).toBe(id);
+    void ctx.store.composerDraft()!.onSubmit();
+    expect(must(ctx.calls[0]).options.prompt).toBe("[@Home](thread://" + id + ")");
+  });
+
   it("shares display text and mentions directly with composer while storing and submitting wire links", () => {
     const mention = { start: 4, end: 10, label: "Alpha", threadId: "a1" };
     ctx.store.openDraft();
     ctx.store.composerDraft()!.onTextChange("ask @Alpha", [mention]);
     expect(ctx.store.composerDraft()!.text).toBe("ask @Alpha");
     expect(ctx.store.composerDraft()!.mentions).toEqual([mention]);
-    expect(loadNewThreadDraft().text).toBe("ask [@Alpha](thread://a1)");
+    expect(loadNewThreadDraft().text).toBe("ask [@Alpha](thread://srv_mac:a1)");
     expect(loadNewThreadDraft().provider).toBeNull();
 
     ctx.dispose();
@@ -1997,6 +2036,9 @@ describe("newThreadStore", () => {
       portable: true,
     });
 
+    expect(ctx.store.composerDraft()!.attachments[0]).toMatchObject({
+      forkSource: { agentId: "srv_mac:a1", turnNumber: 3, totalTurns: 5 },
+    });
     const s = ctx.store.composerDraft()!.sessionId;
     ctx.store.composerDraft()!.onUpdateFiles(
       (d) => ({

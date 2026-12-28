@@ -152,7 +152,7 @@ describe("ComposerInput prompt recall", () => {
       });
       const view = mount([], "", [], [], {
         thread,
-        readSentPrompts: () => ({ prompts, pending }),
+        readSentPrompts: () => ({ prompts: prompts.map((text) => ({ text })), pending }),
       });
       const el = view.textarea;
       const key = (key: string) =>

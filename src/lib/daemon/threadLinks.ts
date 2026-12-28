@@ -2,7 +2,7 @@ import { Marked } from "marked";
 import { parseHostKey, toHostKey } from "./hostRef";
 
 const THREAD_REF_SOURCE = "[\\w-]+(?::[\\w-]+)?";
-export const THREAD_HREF_SOURCE = `thread:\\/\\/(${THREAD_REF_SOURCE})\\/?`;
+const THREAD_HREF_SOURCE = `thread:\\/\\/(${THREAD_REF_SOURCE})\\/?`;
 
 const THREAD_HREF_RE = new RegExp(`^${THREAD_HREF_SOURCE}$`, "i");
 const UUID_PREFIX_RE = /^[0-9a-f]{8}-[0-9a-f]{4}(?:-[0-9a-f]+)*$/i;
@@ -16,24 +16,56 @@ export function parseThreadHref(href: string | null | undefined): string | null 
 const threadMarkdown = new Marked();
 const THREAD_DESTINATION = new RegExp(`(?<=\\]\\(thread://)${THREAD_REF_SOURCE}(?=/?\\))`, "gi");
 
+export interface ThreadDestination {
+  ref: string;
+  start: number;
+  end: number;
+  label: string;
+  matchStart: number;
+  matchEnd: number;
+}
+
+export function scanThreadDestinations(text: string): ThreadDestination[] {
+  if (!/thread:\/\//i.test(text)) return [];
+  const candidates = new Map<string, { ref: string; start: number }>();
+  const indexed = text.replace(THREAD_DESTINATION, (ref: string, start: number) => {
+    const id = String(start);
+    candidates.set(id, { ref, start });
+    return id;
+  });
+  if (!candidates.size) return [];
+  const links: ThreadDestination[] = [];
+  void threadMarkdown.walkTokens(threadMarkdown.lexer(indexed), (token) => {
+    if (token.type !== "link" || typeof token.href !== "string") return;
+    const link = candidates.get(parseThreadHref(token.href) ?? "");
+    if (!link || !token.raw.endsWith("](" + token.href + ")")) return;
+    const label = token.raw.slice(1, token.raw.lastIndexOf("]("));
+    const end = link.start + link.ref.length;
+    links.push({
+      ...link,
+      end,
+      label,
+      matchStart: link.start - label.length - "[](thread://".length,
+      matchEnd: end + (text[end] === "/" ? 2 : 1),
+    });
+  });
+  return links;
+}
+
 export function rebaseThreadLinksForHost(
   text: string,
   sourceHostId: string | null,
   targetHostId: string | null,
 ): string {
-  if (!targetHostId || targetHostId === sourceHostId || !/thread:\/\//i.test(text)) return text;
-  const indexed = text.replace(THREAD_DESTINATION, (_, offset: number) => String(offset));
-  const links = new Set<string>();
-  void threadMarkdown.walkTokens(threadMarkdown.lexer(indexed), (token) => {
-    if (token.type !== "link" || typeof token.href !== "string") return;
-    const index = parseThreadHref(token.href);
-    if (index) links.add(index);
-  });
-  return text.replace(THREAD_DESTINATION, (ref, offset: number) => {
-    if (!links.has(String(offset))) return ref;
-    const { hostId, rawId } = parseHostKey(ref);
-    return toHostKey(hostId ?? sourceHostId, rawId, targetHostId);
-  });
+  if (!targetHostId || targetHostId === sourceHostId) return text;
+  let out = "";
+  let cursor = 0;
+  for (const { ref, start, end } of scanThreadDestinations(text)) {
+    out +=
+      text.slice(cursor, start) + threadRefKey(ref, { sourceHostId, primaryHostId: targetHostId });
+    cursor = end;
+  }
+  return out + text.slice(cursor);
 }
 
 export interface ThreadLinkOrigin {

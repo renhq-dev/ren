@@ -1,3 +1,5 @@
+import { TextAttachmentSchema } from "@ren/protocol/messages";
+import { prepareForkAttachment } from "../../lib/threads/threadActions";
 import { createSignal, For } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -337,16 +339,29 @@ describe("ForkChapterRule and forked Turn 1", () => {
       host.replaceChildren();
       follow.mockClear();
 
-      const crossHostItem: TimelineItem = {
-        key: "fork:remote",
-        type: FORK_ORIGIN_TYPE,
-        forkOrigin: {
-          sourceAgentId: "src-live",
-          sourceTitle: "Stream cache latency",
-          turnNumber: null,
-          totalTurns: 5,
+      const portable = prepareForkAttachment(
+        {
+          type: "text",
+          mimeType: "text/plain",
+          contextKind: "chat_history",
+          text: "Prior history",
+          title: "Chat history",
+          forkSource: { agentId: "src-live" },
         },
-      };
+        "Stream cache latency",
+        "srv_mac",
+      );
+      const turn = toTimelineItem(
+        {
+          type: "user_message",
+          text: "Continue",
+          attachments: [TextAttachmentSchema.parse(portable)],
+        },
+        "e1:2",
+      );
+      const crossHostItem = insertForkOriginDividers([turn])[0]!;
+      expect(crossHostItem.forkOrigin?.sourceAgentId).toBe("srv_mac:src-live");
+      threads.push(makeThread("srv_gpu:src-live"));
       dispose = render(
         () => (
           <div data-host-id="srv_gpu">

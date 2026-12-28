@@ -139,7 +139,9 @@ describe("Timeline bottom space and node stability", () => {
     });
     const [handle] = handles;
     await vi.waitFor(() =>
-      expect(handle!.readSentPrompts("t-prompts", 0)?.prompts).toEqual(["Hello"]),
+      expect(handle!.readSentPrompts("t-prompts", 0)?.prompts).toEqual([
+        { text: "Hello", origin: { primaryHostId: null, sourceHostId: "" } },
+      ]),
     );
     expect(handle!.readSentPrompts("t-2", 0)).toBeNull();
 

@@ -1,5 +1,6 @@
 import { createMemo, createSignal, type Accessor } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
+import { parseHostKey, toHostKey } from "../daemon/hostRef";
 import { t } from "../i18n/runtime";
 import { isInsideSurrogatePair } from "../records";
 import { createOpenSnapshot } from "../interaction/stableOrder";
@@ -11,7 +12,8 @@ import {
   resolveThreadRef,
   threadRefKey,
   type ThreadLinkOrigin,
-  THREAD_HREF_SOURCE,
+  scanThreadDestinations,
+  type ThreadDestination,
 } from "../daemon/threadLinks";
 import {
   applyThreadStatusFloors,
@@ -80,10 +82,6 @@ const UUID_SHORT_ID_LENGTH = 13;
 const MAX_TRIGGER_QUERY_LENGTH = 60;
 const TRIGGER_BOUNDARY_RE = /^[\s([{/"']$/;
 const END_WORD_CHAR_RE = /^[\p{L}\p{N}_]$/u;
-const LINK_MENTION_RE = new RegExp(
-  `\\[@?([^\\[\\]\\n]{1,${MAX_THREAD_TITLE_LENGTH + 1}})\\]\\(${THREAD_HREF_SOURCE}\\)`,
-  "gi",
-);
 const ATOMIC_DELETE_INPUT_RE = /^delete(?:Content|Word|ByCut)/;
 const ATOMIC_INSERT_INPUT_RE = /^insert(?:Text|LineBreak)$/;
 const NO_WORD_CHARS_RE = /^[^\p{L}\p{N}_\n]*$/u;
@@ -744,6 +742,7 @@ export function resolveMentionPaste(
 export function serializeMentionsForWire(
   text: string,
   bindings: readonly DraftMentionBinding[],
+  primaryHostId?: string | null,
 ): string {
   if (bindings.length === 0) return text;
   const valid = bindings.filter((b) => isBindingIntact(text, b)).sort((a, b) => b.start - a.start);
@@ -752,7 +751,8 @@ export function serializeMentionsForWire(
   let lastStart = out.length + 1;
   for (const b of valid) {
     if (b.end > lastStart) continue;
-    const token = formatThreadLink(b.label, b.threadId);
+    const { hostId, rawId } = parseHostKey(b.threadId);
+    const token = formatThreadLink(b.label, toHostKey(hostId ?? primaryHostId, rawId));
     out = `${out.slice(0, b.start)}${token}${out.slice(b.end)}`;
     lastStart = b.start;
   }
@@ -784,72 +784,54 @@ interface ScannedWireMatch {
   threadId: string;
 }
 
-function mightHaveLinkMention(text: string): boolean {
-  return text.includes("](") && text.includes("thread://");
-}
-
 export function hasPotentialWireMention(text: string): boolean {
-  if (!mightHaveLinkMention(text)) return false;
-  LINK_MENTION_RE.lastIndex = 0;
-  return LINK_MENTION_RE.test(text);
+  return scanThreadDestinations(text).length > 0;
 }
 
-function scanWireMentions(
-  wireText: string,
+function wireMention(
+  link: ThreadDestination,
   threads: readonly Pick<RenAgent, "id">[],
   origin: ThreadLinkOrigin,
-): ScannedWireMatch[] {
-  if (!mightHaveLinkMention(wireText)) return [];
-  LINK_MENTION_RE.lastIndex = 0;
-  const matches: ScannedWireMatch[] = [];
-  let match: RegExpExecArray | null;
-  while ((match = LINK_MENTION_RE.exec(wireText)) !== null) {
-    const [full, rawLabel, ref] = match;
-    if (!full || rawLabel === undefined || ref === undefined) continue;
-    const label = cleanMentionLabel(rawLabel);
-    const resolved = resolveThreadRef(ref, threads, origin);
-    if (!label || (!resolved && !isUuidPrefix(ref) && !isFullThreadId(ref))) continue;
-    matches.push({
-      matchStart: match.index,
-      matchEnd: match.index + full.length,
-      label,
-      threadId: resolved ?? threadRefKey(ref, origin),
-    });
-  }
-  return matches;
+): ScannedWireMatch | null {
+  const { ref, label: raw } = link;
+  if (!raw || raw.length > MAX_THREAD_TITLE_LENGTH + 2 || /[[\]\r\n]/.test(raw)) return null;
+  const label = cleanMentionLabel(raw);
+  if (!label) return null;
+  const resolved = resolveThreadRef(ref, threads, origin);
+  if (!resolved && !isUuidPrefix(ref) && !isFullThreadId(ref)) return null;
+  return {
+    matchStart: link.matchStart,
+    matchEnd: link.matchEnd,
+    label,
+    threadId: resolved ?? threadRefKey(ref, origin),
+  };
 }
 
 export function hydrateDraftFromWireText(
   wireText: string,
   threads: readonly Pick<RenAgent, "id">[] = [],
+  origin: ThreadLinkOrigin = { primaryHostId: null, sourceHostId: "" },
 ): { text: string; bindings: DraftMentionBinding[] } {
-  const matches = scanWireMentions(wireText, threads, { primaryHostId: null, sourceHostId: "" });
-  if (matches.length === 0) return { text: wireText, bindings: [] };
-
   let text = "";
   let lastIndex = 0;
   const bindings: DraftMentionBinding[] = [];
 
-  for (const m of matches) {
-    const before = text + wireText.slice(lastIndex, m.matchStart);
-    const prev = before.at(-1);
-    const next = m.matchEnd < wireText.length ? codePointAtString(wireText, m.matchEnd) : "";
-    if ((prev && !TRIGGER_BOUNDARY_RE.test(prev)) || (next && END_WORD_CHAR_RE.test(next))) {
-      text += wireText.slice(lastIndex, m.matchEnd);
+  for (const link of scanThreadDestinations(wireText)) {
+    const m = wireMention(link, threads, origin);
+    if (
+      m &&
+      (!m.matchStart || TRIGGER_BOUNDARY_RE.test(wireText[m.matchStart - 1] ?? "")) &&
+      !END_WORD_CHAR_RE.test(codePointAtString(wireText, m.matchEnd))
+    ) {
+      text += wireText.slice(lastIndex, m.matchStart);
+      const start = text.length;
+      text += "@" + m.label;
+      bindings.push({ start, end: text.length, label: m.label, threadId: m.threadId });
       lastIndex = m.matchEnd;
-      continue;
+    } else {
+      text += wireText.slice(lastIndex, link.start) + threadRefKey(link.ref, origin);
+      lastIndex = link.end;
     }
-    text = before;
-    const start = text.length;
-    const displayToken = `@${m.label}`;
-    text += displayToken;
-    bindings.push({
-      start,
-      end: start + displayToken.length,
-      label: m.label,
-      threadId: m.threadId,
-    });
-    lastIndex = m.matchEnd;
   }
 
   text += wireText.slice(lastIndex);
@@ -864,7 +846,7 @@ export function stripMentionIdsForDisplay(
 }
 
 export function hasPotentialRichUserText(text: string): boolean {
-  return hasPotentialWireMention(text) || text.includes("/");
+  return text.includes("/");
 }
 
 export function parseUserMessageMentions(
@@ -874,7 +856,9 @@ export function parseUserMessageMentions(
   origin: ThreadLinkOrigin = { primaryHostId: null },
 ): UserMessageSegment[] {
   if (!wireText) return [];
-  const matches = scanWireMentions(wireText, threads, origin);
+  const matches = scanThreadDestinations(wireText)
+    .map((link) => wireMention(link, threads, origin))
+    .filter((match) => match !== null);
   const slashes = findSentSkillTokens(
     wireText,
     skills,

@@ -1,3 +1,4 @@
+import { hydrateDraftFromWireText } from "./mentions";
 import { DaemonRpcError } from "@ren/client/internal/daemon-client";
 import { createComponent } from "solid-js";
 import { PrimaryHostContext } from "../daemon/hostRef";
@@ -119,7 +120,7 @@ describe("promptRecall contract", () => {
         { type: "user_message", text: "   " },
         { type: "user_message", text: "retry" },
         { type: "user_message", text: "see @Plan (b-2)" },
-      ]),
+      ]).map((item) => item.text),
     ).toEqual(["see @Plan (b-2)", "retry", "see @Plan (a-1)"]);
   });
 });
@@ -136,8 +137,9 @@ describe("prompt history", () => {
 
   it("projects confirmed and paged remote prompts into the draft frame, keeping optimistic IDs", async () => {
     const source = local();
-    const wire = "[@Home](thread://srv_mac:a) [@Peer](thread://b)";
-    const draft = "[@Home](thread://a) [@Peer](thread://srv_mini:b)";
+    const id = "deadbeef-cafe-4000-8000-000000000002";
+    const wire = "[@Home](thread://srv_mac:" + id + ") [@Peer](thread://b)";
+    const draft = "[@Home](thread://" + id + ") [@Peer](thread://srv_mini:b)";
     source.items[0]!.text = wire;
     source.client.fetchAgentPrompts.mockResolvedValueOnce({
       epoch: "ep",
@@ -155,7 +157,19 @@ describe("prompt history", () => {
       },
     });
     expect(await read("srv_mini:thread", 2)?.pending).toBe(true);
-    expect(read("srv_mini:thread", 2)?.prompts).toEqual([`next ${draft}`, draft, `older ${draft}`]);
+    const prompts = read("srv_mini:thread", 2)!.prompts;
+    expect(prompts[0]).toEqual({ text: "next " + draft });
+    for (const prompt of prompts.slice(1)) {
+      const restored = hydrateDraftFromWireText(
+        prompt.text,
+        [{ id: "srv_mini:" + id }, { id: "srv_mini:b" }],
+        prompt.origin,
+      );
+      expect(restored.bindings.map((binding) => binding.threadId)).toEqual([id, "srv_mini:b"]);
+    }
+    expect(prompts.map((p) => p.text)).toEqual(["next " + draft, wire, "older " + wire]);
+    pending.text = wire;
+    expect(read("srv_mini:thread", 1)?.prompts[1]?.origin?.sourceHostId).toBe("srv_mini");
   });
 
   it("prefetches once and walks filtered pages across the local seam without shifting indices", async () => {
@@ -184,17 +198,27 @@ describe("prompt history", () => {
       });
     const read = createPromptHistory(() => source);
     expect(fetch).not.toHaveBeenCalled();
-    expect(read("srv:one", 0)?.prompts).toEqual(["optimistic", "recent"]);
+    expect(read("srv:one", 0)?.prompts.map((item) => item.text)).toEqual(["optimistic", "recent"]);
     expect(fetch).toHaveBeenCalledWith({ agentId: "srv:one", beforeSeq: 10 });
     const boundary = read("srv:one", 2);
     expect(read("srv:one", 2)?.pending).toBe(boundary?.pending);
     expect(await boundary?.pending).toBe(true);
     expect(await read("srv:one", 2)?.pending).toBe(true);
     expect(fetch).toHaveBeenLastCalledWith({ agentId: "srv:one", beforeSeq: 7 });
-    expect(read("srv:one", 2)?.prompts).toEqual(["optimistic", "recent", "old", "recent"]);
+    expect(read("srv:one", 2)?.prompts.map((item) => item.text)).toEqual([
+      "optimistic",
+      "recent",
+      "old",
+      "recent",
+    ]);
     source.beforeSeq = 6;
     source.items.unshift({ key: "six", type: "user_message", text: "old", seqStart: 6 });
-    expect(read("srv:one", 3)?.prompts).toEqual(["optimistic", "recent", "old", "recent"]);
+    expect(read("srv:one", 3)?.prompts.map((item) => item.text)).toEqual([
+      "optimistic",
+      "recent",
+      "old",
+      "recent",
+    ]);
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
@@ -211,11 +235,11 @@ describe("prompt history", () => {
     source.version = "ep:11";
     expect(await stale?.pending).toBe(false);
     expect(await read("one", 1)?.pending).toBe(true);
-    expect(read("one", 1)?.prompts).toEqual(["recent", "old"]);
+    expect(read("one", 1)?.prompts.map((item) => item.text)).toEqual(["recent", "old"]);
     source.version = "replacement:9";
     source.epoch = "replacement";
     const reset = read("one", 1);
-    expect(reset?.prompts).toEqual(["recent"]);
+    expect(reset?.prompts.map((item) => item.text)).toEqual(["recent"]);
     expect(await reset?.pending).toBe(false);
   });
 
@@ -244,7 +268,7 @@ describe("prompt history", () => {
     expect(resume).toHaveBeenCalledOnce();
     old.resolve({ ...page, prompts: [{ seqStart: 8, text: "stale" }] });
     expect(await first).toBe(false);
-    expect(read("srv:one", 0)?.prompts).toEqual(["fresh"]);
+    expect(read("srv:one", 0)?.prompts.map((item) => item.text)).toEqual(["fresh"]);
     expect(resume).toHaveBeenCalledOnce();
   });
 
@@ -262,7 +286,7 @@ describe("prompt history", () => {
         hasOlder: false,
         nextBeforeSeq: null,
       });
-    expect(read("one", 0)?.prompts).toEqual(["recent"]);
+    expect(read("one", 0)?.prompts.map((item) => item.text)).toEqual(["recent"]);
     expect(fetch).not.toHaveBeenCalled();
     online = true;
     expect(await read("one", 1)?.pending).toBe(false);
@@ -270,7 +294,7 @@ describe("prompt history", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     source.connection = "1:1";
     expect(await read("one", 1)?.pending).toBe(true);
-    expect(read("one", 1)?.prompts.at(-1)).toBe("older");
+    expect(read("one", 1)?.prompts.at(-1)?.text).toBe("older");
   });
 
   it("keeps healthy threads available after a thread error or timeout", async () => {
@@ -288,6 +312,6 @@ describe("prompt history", () => {
     expect(await read("deleted", 1)?.pending).toBe(false);
     expect(await read("healthy", 1)?.pending).toBe(false);
     expect(await read("healthy", 1)?.pending).toBe(true);
-    expect(read("healthy", 1)?.prompts).toEqual(["recent", "older"]);
+    expect(read("healthy", 1)?.prompts.map((item) => item.text)).toEqual(["recent", "older"]);
   });
 });
