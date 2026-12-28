@@ -40,10 +40,10 @@ Never read/open another host's paths or IDs locally.
 - Sidebar delegation is per peer, independent of routing. Attached peers replay up to 256 offline writes and keep detach local.
 - `getClientForThread`/`getClientForHost` return `null` offline — never fall back to primary.
 - Remote Git/previews/images/visuals use that host's client; `/local-*`, `/api/open-local`, `Reveal in Finder`, `Open in default app` are local-only.
-- Ancestor `data-host-id` sets provenance (`contentHostId`): `"<hostId>"` remote; `""` primary; absent = unresolved (not local — previews use composer host, local actions hidden). Set on all thread/workspace surfaces (`GitDialog`, `TerminalDialog`, `ThreadPeekDialog` + subagent peeks, `FilePreviewDialog`, `VisualDialog`, `RightSidebar`, sender links, `/?design` specimens), `""` locally.
-- `RightSidebarPanel` reads `remote` from `locationGit.remote()` so `Reveal in Finder` hides after host leaves. Moving drafts across hosts drops uploads.
+- Ancestor `data-host-id` sets provenance (`contentHostId`): `"<hostId>"` remote; `""` primary; absent = unresolved (not local — previews use composer host, local actions hidden). Set on all thread/workspace surfaces, including peeks, dialogs, sender links and `/?design` specimens.
+- `stageDetails.ts` holds host and remote state with the presented thread. `RightSidebar` checks the host, then the thread key. An unresolved remote draft never gets `Reveal in Finder`. Moving drafts across hosts drops uploads.
 
-- **Visuals:** Treat model HTML as untrusted. No timeline iframes. Static visuals rebuild node-by-node from allowlist in Shadow DOM (`visualShadow.ts`, `visualCss.ts`, `visualCssPolicy.ts`): no `innerHTML`, scripts, `on*`; base64 `data:image` only; links `http(s):`/`mailto:`/`#`; `url()` `#id`/`data:image` only. Executable scripts, `on*`, canvas, interactive SVG animations or an interactive mode marker identify interactive visuals (`VisualDialog` only; `render_visual` rejects `mode: "static"`). `VisualDialog` holds sole visual iframe (`sandbox="allow-scripts"`, never `allow-same-origin`). Inline via `srcdoc` only in standards mode, CSP `<meta>` first in `<head>`, one bridge token, no `<base>`/`refresh`/relative links. Only local files can fall back to `/local-visual` with header CSP.
+- **Visuals:** Treat model HTML as untrusted. No timeline iframes. Static visuals rebuild node-by-node from allowlist in Shadow DOM (`visualShadow.ts`, `visualCss.ts`, `visualCssPolicy.ts`): no `innerHTML`, scripts, `on*`; base64 `data:image` only; links `http(s):`/`mailto:`/`#`; `url()` `#id`/`data:image` only. Executable scripts, `on*`, canvas, interactive SVG animations or an interactive mode marker identify interactive visuals (`VisualDialog` only; `render_visual` rejects `mode: "static"`). `VisualDialogView` holds the sole visual iframe (`sandbox="allow-scripts"`, never `allow-same-origin`). Inline via `srcdoc` only in standards mode, CSP `<meta>` first in `<head>`, one bridge token, no `<base>`/`refresh`/relative links. Only local files can fall back to `/local-visual` with header CSP.
 
 - **Native shell:** treats edge pages as remote content ([src-tauri/AGENTS.md](../src-tauri/AGENTS.md): `ServerPin`, ACL, `caller_allowed`).
 
@@ -56,7 +56,7 @@ Never read/open another host's paths or IDs locally.
 - **Work/steering:** only `status === "running"` subagents are active (`waitingPeers` tracks waits). Auto-read clears `finished` attention, never `unreadIds`. `Send now` uses `activeTurnBehavior: "steer"`; composer answers active prompt (daemon denies others), queued sends leave prompts open.
 - **Settings/permissions:** live picks send at once unless harness switch pending; state holds daemon-confirmed values only. Never match `modeId` across harnesses (`null` blocks send).
 - **Ops:** fork via `boundaryMessageId`/`boundaryCursor`; resume archived threads via `resumeAgent`. Creating Main or checked-out branch returns existing workspace. Project base branch: daemon record then `ren.json` (`expectedRevision`, keep unknown keys).
-- **Files/terminals/diffs/schedules/links:** upload via `uploadFile` (`uploaded_file`, never base64). Workspace-less terminals omit `workspaceId` (survive archive); xterm replies send `query_reply`. Branch diffs pass qualified `baseRef` + `mergeBase: true`. Schedules need `timezone` (UTC default). `[@title](thread://<full-id>)` renders thread links.
+- **Files/terminals/diffs/schedules:** upload via `uploadFile` (`uploaded_file`, never base64). Workspace-less terminals omit `workspaceId` (survive archive); xterm replies send `query_reply`. Branch diffs pass qualified `baseRef` + `mergeBase: true`. Schedules need `timezone` (UTC default).
 
 ### Several hosts
 
@@ -84,12 +84,14 @@ In-process plugins in `packages/daemon/packages/server/src/server/ren/` (IDs/RPC
 
 ## Bundle
 
-`@ren/client` checks envelopes/defaults only (no Zod in browser); `scripts/check-bundle.mjs` caps initial static JS below 3 MB. Lazy-load dialog bodies in `LazyBoundary` (pass fallback `header` if body owns it), keep `Dialog` shell in main chunk, mount `ImageLightboxView` closed then pass image, and keep `@xterm/*` behind `loadTerminalRenderer` and `@tauri-apps/api` out of main chunk (`platform.ts` reads `window.__TAURI_INTERNALS__`). See [deploys](RELEASING.md#deploy-web-updates) for reload behavior.
+`scripts/check-bundle.mjs` follows HTML module scripts, module preloads and static imports. It warns above 2 MB of raw JS and fails at 3 MB. It also rejects eager non-English catalogs, release notes and chunks named for `SettingsNav`, `GitWindow`, `HeartbeatView`, `RightSidebar` or `LocationPicker`.
+
+Keep `Dialog` eager and bodies in `LazyBoundary` (supply fallback `header` if needed). Defer right sidebar content, switcher results/history and visuals. Mount `ImageLightboxView` closed before passing the image. Keep xterm behind `loadTerminalRenderer`, Tauri API out of main and Zod out of the browser (`@ren/client` checks envelopes/defaults).
 
 ## Localization
 
-- **Locales:** 9 LTR locales (`en`, `ja`, `es`, `zh-Hans`, `zh-Hant`, `ko`, `de`, `fr`, `pt-BR`) in `src/lib/i18n/`; `en-XA` is dev/QA-only (`?lang=en-XA`, excluded from production discovery and Settings).
-- **Precedence:** `?lang=` (dev/QA) → `window.__REN_SHELL__.locale` (Apple per-app language owns native macOS/iOS; `APP_NATIVE_API` stays `1`) → `ren:language:v1` (browser/PWA live switch) → `navigator.languages` → `en`.
+- **Locales:** `src/lib/i18n/locales.ts` maps language tags to nine catalogs. For Chinese, explicit script takes priority over region. `?lang=en-XA` is dev/QA only.
+- **Precedence:** `?lang=` (dev/QA) → `window.__REN_SHELL__.locale` (Apple per-app language) → `ren:language:v1` → `navigator.languages` → `navigator.language` → `en`.
 - **Chunks & contracts:** `src/lib/i18n/generated/loaders.ts` loads only the active locale at boot; `What's new` (`src/lib/i18n/whats-new/loaders.ts`) loads on open. `src/test/contracts/i18n.test.ts` checks parity, review digests, Node purity, and `copyCorpusBaseline.json`.
 
 ## Lists and Hover
@@ -111,11 +113,11 @@ Don't reintroduce without new evidence.
 
 - **`content-visibility: auto` on timeline rows:** estimates corrupt `scrollHeight`/scroll anchor.
 - **Batch-mounting rows on thread switch:** pop-in, slower load, fights wheel.
-- **Byte cap / background eviction for cached timelines:** breaks instant warm switches.
+- **Byte cap / background eviction for timelines:** breaks warm switches. `timelineCache.ts` trims inactive threads on writes above `MAX_CACHED_THREADS`.
 - **Projecting only timeline tail:** extra bookkeeping, no gain over `mergeOptimisticItems`/`groupTimelineBlocks`/`reconcileTimelineBlocks`.
 - **Runway element, halting momentum, JS sent-message morphing:** replaced by 2 scroll modes + CSS `data-arrive`.
 - **JS wheel-owner locking on timeline scroller:** breaks WebKit momentum (sawtooth snap-backs over nested scrollers) and passive compositor wheel scrolling.
-- **Virtualizing short files/diffs:** only above `src/lib/timeline/virtualLines.ts` threshold (skips `attachScrollFade` observer).
+- **Virtualizing short files/diffs:** `virtualLines.ts` virtualizes above 2,500 rows and clamps scroll to the last full viewport.
 - **Caching Markdown while streaming:** holds intermediate drafts.
 - **Reusing streaming `list`/`blockquote`/indented code early:** end unknown until next block starts.
 - **Splitting highlighted code at prefix, unwrapping word spans mid-stream, global `selectionchange` listeners:** rejected.

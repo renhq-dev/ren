@@ -65,11 +65,12 @@ Scan the QR code in Settings or open the printed `https://<your-mac>.<your-tailn
   - **Visuals:** `render_visual` and `visual_guide` tools for inline HTML/SVG figures and interactive prototypes that open in a dialog (`Settings > General > Visuals`).
   - **Thread titles:** names new threads from their first prompt with custom style instructions (`Settings > General > Thread titles`).
   - **Prompt predictions:** suggests a short follow up prompt after each reply (`Settings > General > Prompt predictions`).
-  - **Thread links:** threads can link related conversations as clickable `[@title](thread://<id>)` Peek cards.
+  - **Thread links:** use `[@title](thread://<full-id>)` to peek at a thread on the same host or `[@title](thread://<serverId>:<full-id>)` for another host.
   - **Instructions:** injects instructions for every thread, one harness, or one model when a thread opens (`Settings > Instructions`).
   - **Sidebar tools:** lets a thread read and organize your sidebar (`sidebar.json`).
   - **Pull request watches:** lets a thread watch GitHub pull requests with your `gh` login and wake on checks, reviews, conflicts, or merges. Active watches appear under `Background` in the right sidebar, where you can stop them.
 - **Remote hosts:** open `Settings › Hosts › Add host` and enter an SSH address, `host:port`, or a `wss://` URL. Edit a remote host to choose whether the primary host manages its folders with `Manage sidebar folders`. Turning this off keeps the host connection.
+- **Sending files between threads:** the `create_agent` and `send_agent_prompt` tools take up to 16 absolute paths in `files` (regular files up to 50 MiB each). Paths belong to the calling host even when you specify a remote `serverId`. The destination saves a copy. The recipient sees PNG, JPEG, GIF and WebP images inline and gets destination-local paths for other files.
 - **Voice dictation:** pick host dictation or bring your own Gemini API key in `Settings > General > Voice dictation`.
 - **Running next to Paseo:** ren keeps its own daemon home, threads, and config separate from [Paseo](https://paseo.sh) (`~/.paseo`, `:6767`). Only CLI logins and skill folders (`~/.agents/skills`, `~/.claude/skills`, `~/.gemini/config/skills`) are shared, and ren's bundled skills use `ren*` names.
 

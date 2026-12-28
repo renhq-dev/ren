@@ -30,7 +30,7 @@ In a worktree, share one [build cache](../src-tauri/AGENTS.md#verification) betw
 pnpm run deploy
 ```
 
-Run from a clean checkout at `origin/main`. `deploy` runs `build:daemon` (reuses builds keyed by the daemon tree, lockfile, and build script), builds into a temporary directory, runs `scripts/check-bundle.mjs` (warns above `2 MB` and fails at `3 MB` across the [initial JavaScript graph](ARCHITECTURE.md#bundle), including module preloads and static imports), and publishes to `~/.local/state/ren/app`: hashed assets first (superseded assets kept 24 h), then `index.html`, then `manifest.json`. Open clients never auto-reload; they offer `Update ready` with `Reload` (or prompt for a native update when `minNativeApi` exceeds the shell).
+Run from a clean checkout at `origin/main`. `deploy` runs `build:daemon` (reuses builds keyed by the daemon tree, lockfile, and build script), builds into a temporary directory, checks the [initial JavaScript graph](ARCHITECTURE.md#bundle) with `scripts/check-bundle.mjs`, and publishes to `~/.local/state/ren/app`: hashed assets first (superseded assets kept 24 h), then `index.html`, then `manifest.json`. Open clients never auto-reload; they offer `Update ready` with `Reload` (or prompt for a native update when `minNativeApi` exceeds the shell).
 
 A deploy restarts nothing. [What to restart](ARCHITECTURE.md#what-to-restart) covers changes to server modules and the daemon.
 
@@ -97,7 +97,7 @@ REN_ASC_APP_ID=1234567890
    - Update the bottom reference links: point `[Unreleased]` to `https://github.com/renhq-dev/ren/compare/vX.Y.Z...HEAD` and add `[X.Y.Z]: https://github.com/renhq-dev/ren/compare/vPREV...vX.Y.Z`.
    - Run `pnpm run i18n:whats-new:check` to confirm exact version, structure, and digest parity across enabled locales.
 3. **Native API gate (rare):** only if the web build [needs a new native command](../src-tauri/AGENTS.md#adding-a-command) without a web fallback, bump `APP_NATIVE_API` and `MIN_NATIVE_API` together, and deploy that web build only after the new native apps ship.
-4. **Verify locally:** run `pnpm run check && pnpm run build`, the [native checks](../src-tauri/AGENTS.md#verification), and `node scripts/pack.mjs --out /tmp/ren-pack` (spot-checking the packed `@renhq/daemon` and `renhq` tarballs).
+4. **Verify locally:** run `pnpm run build && pnpm run check`, `pnpm run test:scripts`, `pnpm run test:daemon --all` and the [native checks](../src-tauri/AGENTS.md#verification). Exercise both tarballs with `node scripts/pack.mjs --out /tmp/ren-pack && node scripts/smoke-pack.mjs --dir /tmp/ren-pack`.
 5. **Commit and push `main`:** use a conventional commit (`chore(release): prepare vX.Y.Z`) and wait for [the triggered workflows](TESTING.md#continuous-integration) on `main` to pass (check `gh run list --branch main --workflow rust.yml --limit 3` explicitly since `gh run list --limit 5` can be filled by `Check`; GitHub `xcode-27` capacity queues can delay `macos-release` and `ios-testflight`).
 6. **Tag and push** once [approved](../AGENTS.md#shipping):
    ```sh
@@ -115,7 +115,7 @@ REN_ASC_APP_ID=1234567890
 
 `node scripts/pack.mjs [--out <dir>] [--dist <dir>]` (after `pnpm run build`) stages and packs two lockstep packages into `.release/`, both at the root `package.json` version and `engines.node >=22.18.0`:
 
-- **`@renhq/daemon`** (`ren-daemon`) bundles `@ren/{cli,server,client,protocol,plugin}` (each package's `files` plus `server/dist/.ren-build`), pnpm-patched dependencies such as `@opencode-ai/sdk`, an esbuild bundle of `@opencode/client`'s Promise entrypoints (without `effect`), and `@anthropic-ai/claude-agent-sdk`'s JavaScript (without its platform binaries; see [docs/UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md)) as `bundleDependencies`. The packer strips internal dependencies and peers, hoists external dependencies such as `node-pty` and `esbuild` to `@renhq/daemon`, and nests conflicting leaf pins under their owners.
+- **`@renhq/daemon`** (`ren-daemon`) bundles `@ren/{cli,server,client,protocol,plugin}` (including `server/dist/.ren-build`), pnpm-patched dependencies such as `@opencode-ai/sdk`, an esbuild bundle of `@opencode/client`'s Promise entrypoints (without `effect`), and `@anthropic-ai/claude-agent-sdk`'s JavaScript (without its platform binaries; see [docs/UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md)) as `bundleDependencies`. The packer omits server test fixtures, declarations for runtime-only packages and redundant CLI dependencies already bundled by esbuild. It hoists external dependencies such as `node-pty` to `@renhq/daemon` and nests conflicting leaf pins under their owners, preserving the plugin’s ACP type declarations.
 - **`renhq`** (`ren`) ships the web `dist/` and `bin/ren.mjs`, `server/cli.ts` compiled by esbuild for `node22` (Node won't strip types inside `node_modules`), and pins `@renhq/daemon` exactly.
 
 npm 12 skips install scripts for global installs; neither package needs them (`node-pty` loads its prebuilt `spawn-helper`). `ren up` copies `dist/` into `<stateDir>/app` like `deploy`; the LaunchAgent runs `node <global>/renhq/bin/ren.mjs up`, which survives `npm i -g renhq@latest`.
@@ -134,7 +134,7 @@ One-time npm and Homebrew bootstrap (for a fresh org or fork):
 2. Check every **Removable when** in [docs/UPSTREAM_WORKAROUNDS.md](UPSTREAM_WORKAROUNDS.md) and every **Drop when** in `UPSTREAM.md`. Delete what no longer applies, with its guard and entry.
 3. Bring in the changes with `pnpm run paseo`, following [Porting Upstream Fixes](../packages/daemon/UPSTREAM.md#porting-upstream-fixes), and move every vendored `version` and `@ren/*` pin to the new baseline together. Then run `pnpm install && pnpm run build:daemon && pnpm run test:daemon --all`.
 4. Port changes to the Paseo app's `ACP_PROVIDER_CATALOG` and `ACP_PROVIDER_ICON_SVGS` into `packages/daemon/packages/protocol/src/acp-catalog.ts` (`acp-catalog.test.ts` pins the count).
-5. Run `pnpm run check && pnpm run build`. If the bundle check fails, inspect the initial static imports for eager locale or release-note chunks and keep Zod and schema imports out of the browser entry graph. The client uses the lean codec on all targets.
+5. Run `pnpm run check && pnpm run build`. If the [bundle check](ARCHITECTURE.md#bundle) fails, trace static imports and module preloads for eager catalogs, release notes, secondary UI or schemas.
 6. Grep `node_modules/@ren/client/dist/*.d.ts` for changed RPC types and update `src/lib/daemon/daemon.ts`.
 7. Smoke-test on a scratch daemon (`ren-daemon daemon run --home <dir>`).
 8. Deploy, then run `pnpm run up` (or `ren up`) to upgrade the running daemon with `--keep-terminals`.

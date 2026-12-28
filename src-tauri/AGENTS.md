@@ -7,10 +7,10 @@ Related: [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) for the server and daem
 ## Security
 
 - `ServerPin` and `navigation::decide` keep the window on one server origin. Pages from it count as remote content.
-- `capability::grant_server` gives that origin `SERVER_PERMISSIONS`. A grant is never removed, so a previously pinned server keeps its permissions. Each command that server pages can call must therefore check the current pin with `authorize` or `authorized_page` in `src-tauri/src/native/auth.rs` (`caller_allowed`).
+- `ServerPin::set` grants the new origin `SERVER_PERMISSIONS` through `capability::grant_server` before replacing the pin. A failed grant leaves the working pin intact. Earlier grants persist. Each command that server pages can call must therefore check the current pin with `authorize` or `authorized_page` in `src-tauri/src/native/auth.rs` (`caller_allowed`).
 - `probe_server` and `local_server` have no such check. Only the ACL keeps server pages away from them, so leave them out of `SERVER_PERMISSIONS`.
 - Run plugin operations from Rust, in `src-tauri/src/native.rs` or its submodules. A direct plugin permission can't check `ServerPin`.
-- `save_media` accepts only same-origin URLs, and redirects stay disabled so one can't lead to another host.
+- `save_media` in `src-tauri/src/native/media.rs` accepts either a same-origin URL without redirects or base64 data up to 32 MiB decoded. Write to a temporary sibling and rename only after a complete, synced write so failures preserve the destination.
 - Plain `http` is allowed only for localhost, `.local`, private, and tailnet addresses (`src-tauri/src/probe.rs`).
 
 ## Adding a Command

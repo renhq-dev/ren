@@ -43,8 +43,8 @@ Each note has one home, and other docs link to it instead of repeating it.
 - **Symptom:** On iOS and iPadOS, WKWebView scrolls and resizes out of step with the keyboard spring, and animating `#root` height re-lays out every frame. While an ancestor's `translate` animates on the GPU, the native caret rides at a wrong offset, then snaps into place.
 - **Upstream:** none linked
 - **Workaround:** `keyboard.rs` replaces WKWebView's keyboard observers. `viewport.ts` resets page scroll outside pinch zoom. `keyboard.js` publishes `--kb-inset`, `--kb-dur`, `--kb-ease`, and `ren-native-keyboard`. `createKeyboardFlight` moves chrome on GPU `translate` and commits `--vv-height` once per toggle (`scrollAnchor.settle`, `predictTop`). While any part glides, `#root[data-keyboard-flying]` sets the composer's `caret-color` to `transparent`, so WebKit hides the native caret until the flight lands. Web and PWA use `interactive-widget=resizes-content`.
-- **Files:** `src-tauri/src/ios.rs`, `src-tauri/src/keyboard.rs`, `src-tauri/src/keyboard.js`, `src/lib/platform/keyboardFlight.ts`, `src/lib/platform/viewport.ts`, `src/lib/motion/scrollAnchor.ts`, `src/components/composer/Composer.tsx`, `src/components/composer/Composer.module.css`, `src/components/composer/NewThreadCanvas.tsx`, `src/components/timeline/Timeline.tsx`, `src/components/timeline/timelineViewport.ts`
-- **Guard:** `src/lib/platform/keyboardFlight.test.ts`, `src/lib/platform/viewport.test.ts`, `src/lib/motion/scrollAnchor.test.ts`, `src/components/composer/NewThreadKeyboard.test.tsx`, and the unit tests in `src-tauri/src/keyboard.rs`
+- **Files:** `index.html`, `src-tauri/src/ios.rs`, `src-tauri/src/keyboard.rs`, `src-tauri/src/keyboard.js`, `src/lib/platform/keyboardFlight.ts`, `src/lib/platform/viewport.ts`, `src/lib/motion/scrollAnchor.ts`, `src/lib/composer/composerDock.ts`, `src/components/composer/Composer.tsx`, `src/components/composer/Composer.module.css`, `src/components/composer/NewThreadCanvas.tsx`, `src/components/timeline/Timeline.tsx`, `src/components/timeline/timelineViewport.ts`
+- **Guard:** `src/lib/platform/keyboardFlight.test.ts`, `src/lib/platform/viewport.test.ts`, `src/lib/motion/scrollAnchor.test.ts`, `src/components/composer/Composer.test.tsx`, `src/components/composer/NewThreadKeyboard.test.tsx`, `src/test/contracts/repoContracts.test.ts`, and the unit tests in `src-tauri/src/keyboard.rs`
 - **Removable when:** WKWebView ships spring-synced `interactive-widget=resizes-content` with a stable `window.scrollY`.
 
 ### Split `backdrop-filter` and `box-shadow` on continuous-corner glass
@@ -91,7 +91,7 @@ Each note has one home, and other docs link to it instead of repeating it.
 - **Symptom:** On iPadOS, WebKit sends the page no event for a trackpad pinch: no `gesturestart`, no `wheel` with `ctrlKey`, no touches. It leaves the pinch to native page zoom, which the app's WKWebView turns off for `user-scalable=no`, so a Magic Keyboard can't zoom the lightbox. Seen in the iPadOS 27.3 Simulator.
 - **Upstream:** none linked. [WebKit 230545](https://bugs.webkit.org/show_bug.cgi?id=230545) is related, but asks for touchscreen pinches, so closing it may not fix this.
 - **Workaround:** `trackpad.rs` adds a `UIPinchGestureRecognizer` that accepts only trackpad pinches and replays them on the element under the pointer as `gesturestart`, `gesturechange`, and `gestureend`, the events the lightbox already handles for macOS. Safari has no such bridge and zooms the whole page instead.
-- **Files:** `src-tauri/src/trackpad.rs`, `src-tauri/src/trackpad.js`, `src-tauri/src/ios.rs`, `src/lib/media/lightboxController.ts`
+- **Files:** `src-tauri/src/trackpad.rs`, `src-tauri/src/trackpad.js`, `src-tauri/src/ios.rs`, `src/lib/media/lightboxController.ts`, `src/lib/media/lightboxGestures.ts`
 - **Guard:** the unit tests in `src-tauri/src/trackpad.rs` cover the replayed events and `src/components/ui/ImageLightbox.test.tsx` covers the zoom; nothing covers the recognizer
 - **Removable when:** On every supported iPadOS release, a trackpad pinch over a page with `user-scalable=no` sends `gesturechange` or `wheel` with `ctrlKey`.
 
@@ -106,16 +106,16 @@ Each note has one home, and other docs link to it instead of repeating it.
 ### Reduced transparency from the native shell
 - **Symptom:** WebKit on macOS never matches `prefers-reduced-transparency`, so CSS alone can't turn window vibrancy off.
 - **Upstream:** none linked
-- **Workaround:** The Tauri shell reads the system setting and sets `data-vibrancy="true"` on the root element only while vibrancy is on. The boot script and `surface.ts` set `data-vibrancy-active="true"` only when that signal is present on Slate. The shell and sidebars use this second attribute.
-- **Files:** `src-tauri/src/vibrancy.rs`, `src-tauri/src/macos.rs`, `src-tauri/src/navigation.rs`, `index.html`, `src/lib/surface.ts`, `src/App.module.css`, `src/styles/base.css`, `src/styles/tokens.css`, `src/styles/material.module.css`, `src/components/rightSidebar/RightSidebarPanel.module.css`, `src/components/ui/Overlay.module.css`
-- **Guard:** `src-tauri/src/navigation.rs`, `src/lib/surface.test.ts`, `src/test/contracts/repoContracts.test.ts`
+- **Workaround:** The Tauri shell reads the system setting and sets `data-vibrancy="true"` on the root element only while vibrancy is on. The boot script and `surface.ts` set `data-vibrancy-active="true"` only when that signal is present on Slate. The shell and sidebars use this second attribute. On macOS, the absence of native vibrancy also turns off glass highlights.
+- **Files:** `src-tauri/src/vibrancy.rs`, `src-tauri/src/macos.rs`, `src-tauri/src/navigation.rs`, `index.html`, `src/lib/surface.ts`, `src/App.module.css`, `src/styles/base.css`, `src/styles/tokens.css`, `src/styles/material.module.css`, `src/lib/motion/glassSheen.ts`, `src/components/sidebar/SidebarUpdateCard.module.css`, `src/components/rightSidebar/RightSidebarPanel.module.css`, `src/components/rightSidebar/RightSidebar.module.css`, `src/components/ui/Overlay.module.css`, `src/components/ui/SplitDialog.module.css`
+- **Guard:** `src-tauri/src/navigation.rs`, `src/lib/surface.test.ts`, `src/lib/motion/glassSheen.test.ts`, `src/test/contracts/repoContracts.test.ts`
 - **Removable when:** Every supported macOS WKWebView matches `prefers-reduced-transparency`.
 
 ### Separate lightbox URL for local images
 - **Symptom:** On iOS and iPadOS WebKit (seen on iPadOS 27.3, WebKit `8626.1.17.10.7`), a cached `/local-image` decoded asynchronously for a `56×56` thumbnail can have its intrinsic dimensions and shared bitmap replaced with the thumbnail's drawing size (such as `112×242` at 2× DPR) when the disk cache swaps the encoded buffer, causing `ImageLightbox` to open tiny and pixelated when it reuses the same URL.
 - **Upstream:** [WebKit 325301](https://bugs.webkit.org/show_bug.cgi?id=325301), fixed in Safari Technology Preview 254
-- **Workaround:** `withLightboxImageParam` appends `view=lightbox` to same-origin `/local-image` URLs rendered in `ImageLightboxView` so WebKit keeps a separate full-size cache entry from thumbnails, and `lightboxController` prefers the slide `<img>`'s own natural dimensions and refreshes them on load instead of locking the thumbnail's dimensions.
-- **Files:** `src/lib/media/imageLoad.ts`, `src/lib/media/lightboxController.ts`, `src/components/ui/ImageLightboxView.tsx`
+- **Workaround:** `withLightboxImageParam` appends `view=lightbox` to same-origin `/local-image` URLs rendered in `ImageLightboxView` so WebKit keeps a separate full-size cache entry. If that request fails, the viewer retries the original URL. The stage and transitions prefer the slide’s own dimensions over the thumbnail’s and refresh them on load.
+- **Files:** `src/lib/media/imageLoad.ts`, `src/lib/media/lightboxStage.ts`, `src/lib/media/lightboxTransitions.ts`, `src/components/ui/ImageLightboxView.tsx`
 - **Guard:** `src/lib/media/imageLoad.test.ts`, `src/components/ui/ImageLightbox.test.tsx`
 - **Removable when:** Bug `325301` is fixed in every supported Safari, iOS, and iPadOS release.
 
@@ -130,9 +130,9 @@ Each note has one home, and other docs link to it instead of repeating it.
 ### Native iOS wake, network path, and WebContent termination bridge
 - **Symptom:** On iOS, `WKWebView` can miss or delay `visibilitychange` across lock and switcher transitions, never fires `online` when cellular stays up across Wi-Fi/cellular handoffs or Tailscale tunnel rebuilds, and leaves a blank view if the OS terminates its WebContent process in the background.
 - **Upstream:** none linked
-- **Workaround:** `ios.rs` deduplicates resume and focus events and listens for coalesced path changes from `network.rs`. Pending WebContent recovery takes priority. Otherwise `native/auth.rs` checks the live and committed origins before dispatching `ren-native-wake`. On iOS and macOS, `recovery.rs` defers repeated reloads or returns to the pinned server after termination. `ServerSetup.tsx` retries once on transient cold-launch probe errors while keeping the splash screen up.
-- **Files:** `src-tauri/src/lib.rs`, `src-tauri/src/ios.rs`, `src-tauri/src/macos.rs`, `src-tauri/src/recovery.rs`, `src-tauri/src/navigation.rs`, `src-tauri/src/native/auth.rs`, `src-tauri/src/network.rs`, `src/components/setup/ServerSetup.tsx`, `src/lib/platform/wake.ts`
-- **Guard:** `src/components/setup/ServerSetup.test.tsx`, `src/lib/platform/wake.test.ts`, and the unit tests in `src-tauri/src/network.rs`, `src-tauri/src/navigation.rs`, `src-tauri/src/native/auth.rs`, `src-tauri/src/ios.rs`, and `src-tauri/src/recovery.rs`
+- **Workaround:** `ios.rs` deduplicates resume and focus events and listens for coalesced path changes from `network.rs`. Pending WebContent recovery takes priority. Otherwise `native/auth.rs` checks the live and committed origins before dispatching `ren-native-wake`. On iOS and macOS, `recovery.rs` defers repeated reloads or returns to the pinned server after termination. On cold launch, `ServerSetup.tsx` retries a saved host once behind the splash screen when `shellBridge.ts` classifies the probe error as transient. Unmounting cancels a pending retry.
+- **Files:** `src-tauri/src/lib.rs`, `src-tauri/src/ios.rs`, `src-tauri/src/macos.rs`, `src-tauri/src/recovery.rs`, `src-tauri/src/navigation.rs`, `src-tauri/src/native/auth.rs`, `src-tauri/src/network.rs`, `src-tauri/src/probe.rs`, `src/components/setup/ServerSetup.tsx`, `src/lib/platform/shellBridge.ts`, `src/lib/platform/wake.ts`
+- **Guard:** `src/components/setup/ServerSetup.test.tsx`, `src/lib/platform/shellBridge.test.ts`, `src/lib/platform/wake.test.ts`, and the unit tests in `src-tauri/src/network.rs`, `src-tauri/src/navigation.rs`, `src-tauri/src/native/auth.rs`, `src-tauri/src/ios.rs`, and `src-tauri/src/recovery.rs`
 - **Removable when:** Every supported iOS `WKWebView` release reliably delivers `visibilitychange` on foreground, surfaces route/VPN transitions to WebSocket connections without leaving wedged sockets, and recovers terminated WebContent processes automatically.
 
 ## Build & Dependencies
@@ -164,9 +164,9 @@ Each note has one home, and other docs link to it instead of repeating it.
 ### Claude Agent SDK without its platform binary
 - **Symptom:** `@anthropic-ai/claude-agent-sdk` version `0.3.354` pulls a platform-specific `claude` binary through `optionalDependencies`, but `ren` passes the resolved user installation to `pathToClaudeCodeExecutable`.
 - **Upstream:** [claude-agent-sdk-typescript#329](https://github.com/anthropics/claude-agent-sdk-typescript/issues/329)
-- **Workaround:** `BUNDLED_THIRD_PARTY` copies the SDK's JavaScript into `@renhq/daemon` with its optional and peer dependencies stripped, so `npm i -g renhq` never downloads the binary.
+- **Workaround:** `BUNDLED_THIRD_PARTY` selects the SDK for vendoring in `@renhq/daemon`. The packer strips optional and peer dependencies, declarations, the browser SDK and the bridge. Installing `renhq` skips the binary.
 - **Files:** `scripts/pack.mjs`, `packages/daemon/packages/server/src/server/agent/providers/claude/agent.ts`
-- **Guard:** `scripts/pack.test.ts`
+- **Guard:** `scripts/pack.test.ts` checks the staged package and `scripts/smoke-pack.mjs` checks the installed SDK exports for queries and session forks.
 - **Removable when:** Anthropic publishes a JavaScript-only SDK package or stops pulling the binary by default.
 
 ### `@opencode/client` without Effect
@@ -174,7 +174,7 @@ Each note has one home, and other docs link to it instead of repeating it.
 - **Upstream:** none linked
 - **Workaround:** `ESBUILT_THIRD_PARTY` bundles only those entrypoints into a package without dependencies, and packing fails if the bundle reaches outside `@opencode/client`.
 - **Files:** `scripts/pack.mjs`
-- **Guard:** `scripts/pack.test.ts`
+- **Guard:** `scripts/pack.test.ts` checks the dependency boundary and `scripts/smoke-pack.mjs` checks the installed client factory.
 - **Removable when:** `@opencode/client` moves those dependencies behind its `/effect` entrypoints.
 
 ### `macos-15` runner for Rust CI
