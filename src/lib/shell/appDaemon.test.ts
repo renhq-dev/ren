@@ -1154,6 +1154,28 @@ describe("createDaemonStore", () => {
       mockState.initialAgents = [makeThread("a1"), makeThread("a2")];
     });
 
+    it("rejects another host's qualified workspace and preview keys before dispatch", async () => {
+      const { store } = await boot();
+      for (const locationId of [
+        serverId ? "srv_mac:ws-1" : "srv_linux:ws-1",
+        "pending-ws:preview",
+      ]) {
+        await expect(
+          store.createThread({
+            mode: "reuse",
+            hostId: serverId ?? "srv_mac",
+            locationId,
+            rawThreadId: "new",
+            harnessModel: "claude/opus",
+            clientMessageId: "m1",
+            onLocationCreated: vi.fn(),
+          }),
+        ).rejects.toThrow(/location/i);
+      }
+      expect(mockState.createAgent).not.toHaveBeenCalled();
+      store.dispose();
+    });
+
     it("translates the initial prompt for the selected host", async () => {
       const { store } = await boot();
       const prompt = "[@home](thread://a1) [@peer](thread://srv_linux:a2) `[@code](thread://a1)`";

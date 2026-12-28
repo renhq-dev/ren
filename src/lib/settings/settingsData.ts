@@ -1,6 +1,4 @@
 import type { HostAdd, HostDirectory, HostSummary, HostUpdate, RenProject } from "@ren/client";
-import type { ProjectLocationDefaults } from "../sidebar/sidebar";
-import type { ProjectDefault } from "@ren/protocol/ren/sidebar";
 import type { SchedulesClient } from "../daemon/client";
 import type { DaemonConnState, HostProfiles, RenDaemonClient } from "../daemon/daemon";
 import type { PeerSnapshot } from "../daemon/hostPool";
@@ -10,6 +8,8 @@ import type { RegisteredAlternateAccount } from "../harnesses/accountRegistry";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import type { HarnessesEntryTarget } from "../threads/threadDialogs";
 import type { InstructionsTargetRequest } from "./instructionsStore";
+
+export type { ProjectDefaults } from "../sidebar/sidebarStore";
 
 export type GeneralEntryPage = "dictation";
 export type HostsEntryPage = "remote-access";
@@ -26,12 +26,6 @@ export type HostSettingsEntryPage =
   | { tab: "harnesses"; page: HarnessesEntryPage };
 
 export type SettingsEntryPage = AppSettingsEntryPage | HostSettingsEntryPage;
-
-export interface ProjectDefaults extends ProjectLocationDefaults {
-  clearProjectDefaults: (projectId: string) => void;
-  harnesses: Record<string, ProjectDefault>;
-  setHarness: (projectId: string, value: ProjectDefault | null) => void;
-}
 
 export interface SettingsHostScope {
   offlineNotice?: string | null;

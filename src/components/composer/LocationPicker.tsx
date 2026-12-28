@@ -19,6 +19,7 @@ import {
   columnFocusTarget,
   createPickerCatalogs,
   type describeLocationTrigger,
+  type PickerGroup,
   revealSelectedInColumn,
 } from "../../lib/composer/locationTrigger";
 import { t } from "../../lib/i18n/runtime";
@@ -38,11 +39,9 @@ import {
   type ProjectRef,
   type ProjectChoice,
 } from "../../lib/locations/location";
-import type { NewThreadCatalog } from "../../lib/locations/locationCatalog";
 import {
   createLocationFlow,
   locationFormTitle,
-  offlineLocationHost,
   retainedAddProject,
 } from "../../lib/locations/locationFlow";
 import {
@@ -108,6 +107,8 @@ export default function LocationPicker(
 ) {
   const frames = createAnimationFrames();
   const hostPicker = createMemo(() => props.hostPicker ?? null);
+  const draftDefaults = createMemo(() => props.defaults);
+  const draftProjects = createMemo(() => props.host);
   const draftCatalog = createMemo(() => props.catalog);
   const draftLocation = createMemo(() => props.location);
   const chosenLocation = createMemo(() => props.chosenLocation);
@@ -153,20 +154,19 @@ export default function LocationPicker(
 
   const pickerMotion = createMemo(() => (openedByKeyboard() ? ("none" as const) : undefined));
   const projectId = createMemo(() => triggerView().projectId);
-  const draftHostId = createMemo(() => draftCatalog().hostId ?? null);
-  const picker = createPickerCatalogs(active, hostPicker, draftCatalog);
+  const picker = createPickerCatalogs(active, hostPicker, {
+    catalog: draftCatalog,
+    defaults: draftDefaults,
+    projects: draftProjects,
+    defaultBase: (id) => defaultBaseBranch()(id),
+    connected,
+  });
+  const { draftHostId } = picker;
   const projects = createMemo(() =>
-    picker.catalogs().map(({ hostId, label, catalog }) => {
-      const defaults =
-        hostId === draftHostId() ? props.defaults : hostPicker()?.defaultsForHost(hostId);
-      return {
-        hostId,
-        label,
-        catalog: catalog(),
-        defaults,
-        ...buildProjectList(catalog(), query(), defaults?.locations),
-      };
-    }),
+    picker.catalogs().map((group) => ({
+      ...group,
+      ...buildProjectList(group.catalog(), query(), group.defaults()?.locations),
+    })),
   );
   const selectedProject = createMemo(() => {
     const id = projectId();
@@ -191,7 +191,7 @@ export default function LocationPicker(
   const browseGroup = createMemo(() =>
     projects().find((group) => group.hostId === browseChoice()?.hostId),
   );
-  const pickerCatalog = createMemo(() => browseGroup()?.catalog ?? draftCatalog());
+  const pickerCatalog = createMemo(() => browseGroup()?.catalog() ?? draftCatalog());
   const browseId = createMemo(() => browseChoice()?.projectId ?? null);
   const browseLabel = () => browseChoice()?.label ?? "";
   const locationsTitle = () =>
@@ -202,13 +202,9 @@ export default function LocationPicker(
         })
       : t("composer.location.locationIn", { project: browseLabel() });
   const inBrowse = () => sameProject(selectedProject(), browseChoice());
-  const baseFor = (catalog: NewThreadCatalog, id: string) =>
-    (catalog.hostId ?? null) === draftHostId()
-      ? defaultBaseBranch()(id)
-      : (catalog.projectById.get(id)?.defaultBaseBranch ?? null);
   const browseBase = createMemo(() => {
     const id = browseId();
-    return id ? baseFor(pickerCatalog(), id) : null;
+    return id ? (browseGroup()?.defaultBase(id) ?? null) : null;
   });
   const draftWorktreeOptions = createMemo(() => props.draftWorktreeOptions);
 
@@ -226,24 +222,18 @@ export default function LocationPicker(
     onDonePicker()?.();
   };
 
-  const [formTarget, setFormTarget] = createSignal<NewThreadCatalog>();
-  const formCatalog = () => formTarget() ?? draftCatalog();
-  const formHostId = createMemo(() => formCatalog().hostId ?? null);
-  const formInDraft = () => formHostId() === draftHostId();
-  const formHost = createMemo(() =>
-    formInDraft()
-      ? props.host
-      : (hostPicker()?.projectsHostFor(formHostId()) ?? offlineLocationHost),
-  );
+  const [formTarget, setFormTarget] = createSignal<PickerGroup>();
+  const formGroup = () => formTarget() ?? picker.draftGroup();
+  const formHostId = createMemo(() => formGroup().hostId);
   const flow = createLocationFlow({
-    host: formHost,
+    host: () => formGroup().projects(),
     retainAdd: retainedAddProject,
-    catalog: formCatalog,
-    location: () => (formInDraft() ? draftLocation() : null),
+    catalog: () => formGroup().catalog(),
+    location: draftLocation,
     chosenLocation,
     worktreeOptions: draftWorktreeOptions,
-    defaultBaseBranch: (id) => baseFor(formCatalog(), id),
-    connected: () => (formInDraft() ? connected() : formHost() !== offlineLocationHost),
+    defaultBaseBranch: (id) => formGroup().defaultBase(id),
+    connected: () => formGroup().connected(),
     isOpen: active,
     onSelect: (location, options) => onSelectLocation()(location, options),
     onDone: finishPicker,
@@ -327,12 +317,14 @@ export default function LocationPicker(
     if (presentation() === "detached-form") setPresentation("closed");
   });
 
-  const openForm = (catalog: NewThreadCatalog, show: () => void) =>
+  const openForm = (group: PickerGroup | undefined, show: () => void) => {
+    if (!group) return;
     batch(() => {
-      setFormTarget(catalog);
+      setFormTarget(group);
       show();
       setPresentation(openLocationPresentation(surface(), inList()));
     });
+  };
 
   const closeForm = () =>
     batch(() => {
@@ -419,7 +411,10 @@ export default function LocationPicker(
     flow.reopen();
     if (inList()) {
       setFormTarget(undefined);
-      if (triggerView().projectCue && connected() && !hostPicker()) flow.openAdd();
+      if (triggerView().projectCue && connected() && !hostPicker()) {
+        setFormTarget(picker.draftGroup());
+        flow.openAdd();
+      }
     }
     const next = openLocationPresentation(
       pickLocationSurface(true, isMobile(), isShort()),
@@ -513,7 +508,7 @@ export default function LocationPicker(
       showAllProjects={showAllProjects()}
       onToggleShowAll={() => setShowAllProjects(!showAllProjects())}
       onChooseProject={chooseProject}
-      onOpenAdd={(catalog) => openForm(catalog, flow.openAdd)}
+      onOpenAdd={(group) => openForm(group, flow.openAdd)}
       onKeyDown={onColumnKeyDown}
       onFocusRow={(row) => {
         lastProjectEl = row;
@@ -529,7 +524,7 @@ export default function LocationPicker(
 
   const locationsColumn = (mode: LocationSurface) => (
     <LocationPlacesColumn
-      defaults={browseGroup()?.defaults ?? null}
+      defaults={browseGroup()?.defaults() ?? null}
       mode={mode}
       catalog={pickerCatalog()}
       location={draftLocation()}
@@ -546,9 +541,9 @@ export default function LocationPicker(
       query={query()}
       onPick={pick}
       onPickProject={pickProject}
-      onOpenWorktree={(id, label) => openForm(pickerCatalog(), () => flow.openWorktree(id, label))}
+      onOpenWorktree={(id, label) => openForm(browseGroup(), () => flow.openWorktree(id, label))}
       onOpenBase={(locationId, title) =>
-        openForm(pickerCatalog(), () => flow.openBase(locationId, title))
+        openForm(browseGroup(), () => flow.openBase(locationId, title))
       }
       onKeyDown={onColumnKeyDown}
       onFocusRow={(row) => {

@@ -1,5 +1,5 @@
 import type { RenAgent, RenProject, RenWorkspace } from "@ren/client";
-import { createRoot, createSignal, untrack } from "solid-js";
+import { batch, createRoot, createSignal, untrack } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { must } from "../../test/assert";
@@ -975,6 +975,75 @@ describe("NewThreadLocationBar", () => {
       await vi.waitFor(() => expect(pathInput()?.value).toBe(""));
     },
   );
+
+  it("keeps the draft and primary untouched when the starred peer disconnects in its base form", async () => {
+    const tree = grouped.locationById.get("tree")!.location;
+    const peer = buildNewThreadCatalog(
+      [],
+      [{ ...tree, id: "srv_gpu:tree", workspaceDirectory: "/srv/tree", worktreeSlug: "feature" }],
+      [],
+      "srv_gpu",
+    );
+    const [online, setOnline] = createSignal(true);
+    const [star, setStar] = createSignal<string | null>(null);
+    const remote = {
+      ...OFFLINE_HOST,
+      suggestBranches: vi.fn(async () => ["trunk"]),
+      setWorktreeBaseBranch: vi.fn(async () => {}),
+    };
+    const primary = {
+      suggestBranches: vi.fn(async () => []),
+      setWorktreeBaseBranch: vi.fn(async () => {}),
+      setDefaultProject: vi.fn(),
+      setProjectLocation: vi.fn(),
+    };
+    const onChange = vi.fn();
+    const initial = { kind: "workspace" as const, projectId: "ren", workspaceId: "tree" };
+    const { loc, onSelectLocation } = mount(initial, {
+      isMobile: false,
+      host: primary,
+      defaults: { ...primary, defaultProjectId: null, locations: {} },
+      hostPicker: {
+        ...hosts(onChange),
+        catalogForHost: (id) => (id === "srv_gpu" ? peer : buildNewThreadCatalog([], [], [], id)),
+        projectsHostFor: (id) => (id === "srv_gpu" && online() ? remote : OFFLINE_HOST),
+        defaultsForHost: (id) =>
+          id === "srv_gpu" && online()
+            ? {
+                get defaultProjectId() {
+                  return star();
+                },
+                locations: {},
+                setDefaultProject: setStar,
+                setProjectLocation: vi.fn(),
+              }
+            : null,
+      },
+    });
+    openTarget();
+    const group = picker()!.querySelector('[data-column="projects"] [data-host-id="srv_gpu"]')!;
+    group.querySelector<HTMLButtonElement>("[data-picker-row]")!.click();
+    group.querySelector<HTMLButtonElement>("button[aria-pressed]")!.click();
+    expect(untrack(star)).toBe("ren");
+    picker()!
+      .querySelector<HTMLButtonElement>('[aria-label="Change base branch of feature"]')!
+      .click();
+    await vi.waitFor(() =>
+      expect(remote.suggestBranches).toHaveBeenCalledWith("/srv/tree", "", true),
+    );
+    const form = document.querySelector<HTMLFormElement>('[data-host-id="srv_gpu"] form')!;
+    type(form.querySelector<HTMLInputElement>('[data-field="baseRef"]')!, "trunk");
+    batch(() => {
+      setOnline(false);
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(remote.setWorktreeBaseBranch).not.toHaveBeenCalled();
+    for (const action of Object.values(primary)) expect(action).not.toHaveBeenCalled();
+    expect(loc()).toEqual(initial);
+    expect(untrack(star)).toBe("ren");
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onSelectLocation).not.toHaveBeenCalled();
+  });
 
   it("targets an empty peer's add form without switching hosts until it succeeds", async () => {
     const onChange = vi.fn();

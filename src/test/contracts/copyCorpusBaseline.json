@@ -1071,15 +1071,15 @@
       "prop:status:literal": 5,
       "return:literal": 8
     },
+    "src/lib/threads/draftDestination.ts": {
+      "literal": 1
+    },
     "src/lib/threads/harnessSubagents.ts": {
       "return:literal": 3
     },
     "src/lib/threads/mainFocus.ts": {
       "literal": 1,
       "template": 1
-    },
-    "src/lib/threads/newThreadStore.ts": {
-      "literal": 3
     },
     "src/lib/threads/pendingThreads.ts": {
       "prop:status:literal": 3
@@ -1095,6 +1095,9 @@
     },
     "src/lib/threads/threadDialogs.ts": {
       "literal": 1
+    },
+    "src/lib/threads/threadLaunch.ts": {
+      "literal": 2
     },
     "src/lib/threads/threadLinks.ts": {
       "literal": 1,

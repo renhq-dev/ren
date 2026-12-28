@@ -5,7 +5,7 @@ import { isLoopbackHost } from "../lib/platform/devServer";
 import { type LocationHost, offlineLocationHost } from "../lib/locations/locationFlow";
 import type { createNewThreadStore } from "../lib/threads/newThreadStore";
 import type { ComposerStageAnchor } from "../lib/composer/composerStage";
-import { needsProjectCue } from "../lib/composer/firstRun";
+import { createProjectDefaultsFor } from "../lib/sidebar/sidebarStore";
 import { createHostSetupDismissal } from "../lib/threads/hostSetup";
 import { useAppContext } from "./AppContext";
 import { NewThreadCanvas } from "./composer/NewThreadCanvas";
@@ -26,8 +26,9 @@ interface AppNewThreadStageProps {
 
 export function AppNewThreadStage(props: AppNewThreadStageProps) {
   const app = useAppContext();
-  const draftLocationConnected = createMemo(
-    () => app.daemon.connState() === "connected" && app.newThread.draftHostOnline(),
+  const defaultsForHost = createProjectDefaultsFor(
+    app.sidebar,
+    (id) => !!app.daemon.getClientForHost(id),
   );
   const noHarnessHostLabel = createMemo(() => {
     const hostId = app.newThread.newThreadHostId();
@@ -41,7 +42,7 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
   };
   const projectsHostFor = (hostId: string | null): LocationHost => {
     if (!hostId) return app.daemon.projectsHost;
-    return app.daemon.getHostContext(hostId).client?.projects ?? offlineLocationHost;
+    return app.daemon.getClientForHost(hostId)?.projects ?? offlineLocationHost;
   };
   const newThreadHostPicker = createMemo<DraftHostPicker | null>(() => {
     if (app.daemon.connState() !== "connected") return null;
@@ -56,7 +57,7 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
       isRemote: Boolean(activeHost),
       options,
       catalogForHost: app.newThread.catalogForHost,
-      defaultsForHost: app.settings.projectDefaultsFor,
+      defaultsForHost,
       projectsHostFor,
       onChange: (value) => {
         if (!app.stage.holding()) app.newThread.selectHost(hostIdFromValue(value));
@@ -64,11 +65,7 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
     };
   });
   const noProject = createMemo(
-    () =>
-      app.daemon.initialLoaded() &&
-      draftLocationConnected() &&
-      needsProjectCue(app.newThread.catalog()) &&
-      !app.newThread.location(),
+    () => app.daemon.initialLoaded() && app.newThread.needsProject() && !app.newThread.location(),
   );
   const hostSetupDismissal = createHostSetupDismissal();
   const showHostSetup = createMemo(
@@ -160,7 +157,7 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
       selector={
         <NewThreadLocationBar
           catalog={app.newThread.catalog()}
-          defaults={app.settings.projectDefaultsFor(app.newThread.catalog().hostId ?? null)}
+          defaults={defaultsForHost(app.newThread.newThreadHostId())}
           location={app.newThread.location()}
           chosenLocation={app.newThread.chosenLocation()}
           worktreeOptions={app.newThread.worktreeOptions()}
@@ -170,7 +167,7 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
           hostPicker={newThreadHostPicker()}
           hostOnly={app.harnessBlocked()}
           quietProjectCue={showHostSetup()}
-          connected={draftLocationConnected()}
+          connected={app.newThread.draftHostOnline()}
           isMobile={app.layout.isMobile()}
           bottomInset={props.composerHeight()}
           unavailable={app.newThread.locationUnavailable()}

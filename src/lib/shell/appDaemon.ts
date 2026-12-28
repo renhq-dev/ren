@@ -36,7 +36,8 @@ import {
   hasFinishedAttention,
   withoutAttention,
 } from "../threads/autoRead";
-import type { CreateThreadOptions } from "../threads/newThreadStore";
+import type { CreateThreadOptions } from "../threads/threadLaunch";
+import { PENDING_WORKSPACE_HOST } from "../threads/pendingThreads";
 import { senderLookup } from "../threads/senderLookup";
 import { archiveWorktreeIfEmpty, type WorktreeArchiveClient } from "../threads/worktreeArchive";
 import { primeCachedTimeline } from "../timeline/timelineCache";
@@ -116,7 +117,16 @@ export function createAppDaemon(options: AppDaemonOptions) {
     const conn = base.activeConnection();
     if (!conn) throw new Error(i18n().t("errors.common.notConnected"));
     const locationRef = threadOptions.locationId ? parseHostKey(threadOptions.locationId) : null;
-    const targetHostId = base.remoteHostId(threadOptions.hostId ?? locationRef?.hostId ?? null);
+    const workspaceHost = base.remoteHostId(locationRef?.hostId ?? null);
+    const targetHostId = threadOptions.hostId
+      ? base.remoteHostId(threadOptions.hostId)
+      : workspaceHost;
+    if (
+      locationRef?.hostId &&
+      (locationRef.hostId === PENDING_WORKSPACE_HOST || workspaceHost !== targetHostId)
+    ) {
+      throw new Error(i18n().t("threads.draft.selectedLocationUnavailable"));
+    }
     const peer = targetHostId ? base.hostPool.getChannel(targetHostId) : null;
     if (targetHostId && !peer) throw new Error(i18n().t("errors.common.hostOffline"));
     const targetApi = peer ? peer.api : conn.api;

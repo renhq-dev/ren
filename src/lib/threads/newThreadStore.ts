@@ -1,33 +1,23 @@
 import { batch, createEffect, createMemo, createSignal, untrack } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import { createOpenSnapshot } from "../interaction/stableOrder";
+import { createDraftFork, type ForkSourceRef } from "./draftFork";
+import { createDraftDestination } from "./draftDestination";
 import type { NewThreadLocation, ProjectDefault } from "@ren/protocol/ren/sidebar";
-import { browserStorage } from "../platform/browserStorage";
-import { errorText } from "../errorText";
-import { FORBIDDEN_RECORD_KEYS, isRecord, isSafeRecordKey } from "../records";
+import * as draftStorage from "./draftStorage";
+import { launchThread, type CreateThreadOptions } from "./threadLaunch";
 import { hasPendingUploads, isUploadPending, type FileDraft } from "../composer/fileAttachments";
-import { NO_PROJECT_REASON, needsProjectCue, UNSET_PROJECT_REASON } from "../composer/firstRun";
-import { imagePreviewRefs, outgoingAttachments } from "../composer/images";
+import { NO_PROJECT_REASON, UNSET_PROJECT_REASON } from "../composer/firstRun";
 import {
   hasPotentialWireMention,
   hydrateDraftFromWireText,
   serializeMentionsForWire,
   type DraftMentionBinding,
 } from "../composer/mentions";
-import { optimisticUserItem, type OptimisticStore } from "../composer/optimistic";
-import { isForkTranscript, type QueueAttachment } from "../composer/queue";
+import type { OptimisticStore } from "../composer/optimistic";
+import { isForkTranscript } from "../composer/queue";
 import { normalizeDraftHost, type DraftContent } from "../composer/composerDrafts";
 import type { DaemonStore } from "../daemon/daemon";
-import {
-  hostIdFromKey,
-  isRemoteHostKey,
-  parseHostKey,
-  rawIdFromKey,
-  toHostKey,
-  type HostIdInput,
-  type HostKeyInput,
-  type RawIdInput,
-} from "../daemon/hostRef";
+import { hostIdFromKey, rawIdFromKey, toHostKey } from "../daemon/hostRef";
 import type { Profile } from "../daemon/profileRecords";
 import { threadDisplayName } from "../daemon/threads";
 import { createHostScope, type HostScopeDaemon } from "../harnesses/hostScope";
@@ -40,38 +30,16 @@ import {
 import { verifiedOptions, type OptionValues } from "../harnesses/options";
 import { matchProfile } from "../harnesses/profiles";
 import { i18n } from "../i18n/runtime";
-import {
-  buildNewThreadCatalog,
-  getLocationProjectId,
-  isLocationValid,
-  locationHostId,
-  resolveCreateLocation,
-  resolveDefaultLocation,
-  resolvePendingLocation,
-  type CreateLocationTarget,
-} from "../locations/locationCatalog";
-import { resolveDraftDetails } from "../locations/newThreadSidebar";
-import { withDefaultBase, type NewWorktreeOptions } from "../locations/worktreeOptions";
+import { getLocationProjectId, locationHostId } from "../locations/locationCatalog";
+import type { NewWorktreeOptions } from "../locations/worktreeOptions";
 import type { SidebarStore } from "../sidebar/sidebarStore";
-import { parseForkOrigin, parseUserFiles } from "../timeline/timeline";
-import {
-  createPendingThreadsOverlay,
-  resolvePendingCapabilities,
-  type PendingThreadInput,
-} from "./pendingThreads";
-import {
-  prepareForkAttachment,
-  replaceForkAttachment,
-  type ForkBoundary,
-  type ForkContextAttachment,
-  type ForkContextOptions,
-} from "./threadActions";
+import { createPendingThreadsOverlay, PENDING_WORKSPACE_HOST } from "./pendingThreads";
+import type { ForkBoundary, ForkContextAttachment } from "./threadActions";
 import {
   draftTargetIssue,
   hasConfiguredProjectDefault,
   NO_CHOICE,
   NO_FILES,
-  parseNewThreadDraftRecord,
   resolveForkDraftPatch,
   resolveGlobalDraftHarness,
   resolveHostSwitchPatch,
@@ -81,6 +49,9 @@ import {
   type NewThreadDraft,
 } from "./newThreadResolution";
 
+export type { CreateThreadOptions } from "./threadLaunch";
+export type { ForkDraftContext } from "./draftFork";
+export type { ForkSourceRef };
 export type { DraftTargetIssue } from "./newThreadResolution";
 
 export interface DraftProjectDefault {
@@ -89,232 +60,16 @@ export interface DraftProjectDefault {
   set: (value: ProjectDefault | null) => void;
 }
 
-export interface ForkSourceRef {
-  threadId: string;
-  hostId: string | null;
-  boundary?: ForkBoundary | undefined;
-}
-
-const ForkStatus = { Idle: "idle", Refreshing: "refreshing", Error: "error" } as const;
-
-interface ForkDraftState {
-  sourceTitle: string;
-  ref: ForkSourceRef;
-  scopeHint: { turnNumber: number | null; totalTurns: number | null };
-  refresh:
-    | { status: typeof ForkStatus.Idle }
-    | { status: typeof ForkStatus.Refreshing }
-    | { status: typeof ForkStatus.Error; message: string };
-}
-
-export interface ForkDraftContext {
-  sourceTitle: string;
-  turnNumber: number | null;
-  totalTurns: number | null;
-  text: string | null;
-  refreshing: boolean;
-  error: string | null;
-  portable: boolean;
-}
-
-export interface CreateThreadOptions extends CreateLocationTarget {
-  rawThreadId: RawIdInput;
-  hostId?: HostIdInput;
-  locationId?: HostKeyInput;
-  harnessModel: string;
-  permissionId?: string | null;
-  thinkingOptionId?: string | null;
-  systemPrompt?: string | null;
-  options?: Record<string, unknown> | null;
-  prompt?: string;
-  clientMessageId: string;
-  attachments?: QueueAttachment[];
-  onLocationCreated: (locationId: string) => void;
-}
-
-export const NEW_THREAD_DRAFT_STORAGE_KEY = "ren.newThreadDraft.v1";
-
-export function createEmptyNewThreadDraft(): NewThreadDraft {
-  return {
-    text: "",
-    hostId: null,
-    destination: null,
-    worktreeOptions: null,
-    folderId: null,
-    hasExplicitFolder: false,
-    provider: null,
-    modelId: null,
-    thinkingOptionId: null,
-    modeId: null,
-    systemPrompt: null,
-    systemPromptSource: null,
-    providerOptions: null,
-    carriesOptions: false,
-    createdWorkspaceId: null,
-    pendingAgentId: null,
-    pendingClientMessageId: null,
-    pendingHadImages: false,
-    pendingHadAttachments: false,
-  };
-}
-
-export function hasMeaningfulNewThreadDraft(
-  draft: Pick<NewThreadDraft, "text"> | null | undefined,
-  attachedCount = 0,
-): boolean {
-  if (!draft && attachedCount === 0) return false;
-  return Boolean(attachedCount > 0 || (draft?.text && draft.text.trim().length > 0));
-}
-
-function isSafePendingAgentId(id: string): boolean {
-  return isSafeRecordKey(id) && isSafeRecordKey(rawIdFromKey(id));
-}
-
-function sanitizeStoredOptions(options: Record<string, unknown> | null): void {
-  if (!options) return;
-  const stack: object[] = [options];
-  while (stack.length) {
-    const current = stack.pop();
-    if (!current) break;
-    const entries: [string, unknown][] = Object.entries(current);
-    for (const [key, value] of entries) {
-      if (FORBIDDEN_RECORD_KEYS.has(key)) Reflect.deleteProperty(current, key);
-      else if (value !== null && typeof value === "object") stack.push(value);
-    }
-  }
-}
-
-function destinationWasTruncated(
-  rawDestination: unknown,
-  normalized: NewThreadLocation | null,
-): boolean {
-  if (!isRecord(rawDestination) || !normalized) return false;
-  const check = (rawField: unknown, normalizedField: string | null | undefined) =>
-    typeof rawField === "string" && rawField.trim() !== (normalizedField ?? "");
-  if (normalized.kind === "directory") {
-    return (
-      check(rawDestination.directoryPath, normalized.directoryPath) ||
-      check(rawDestination.projectId, normalized.projectId) ||
-      check(rawDestination.serverId, normalized.serverId)
-    );
-  }
-  if (normalized.kind === "workspace") {
-    return (
-      check(rawDestination.workspaceId, normalized.workspaceId) ||
-      check(rawDestination.projectId, normalized.projectId)
-    );
-  }
-  return (
-    check(rawDestination.projectId, normalized.projectId) ||
-    check(rawDestination.serverId, normalized.serverId)
-  );
-}
-
-function sameLocationIdentity(a: NewThreadLocation, b: NewThreadLocation): boolean {
-  if (a.kind === "workspace" && b.kind === "workspace") {
-    return a.workspaceId === b.workspaceId && (a.projectId ?? null) === (b.projectId ?? null);
-  }
-  if (a.kind === "worktree" && b.kind === "worktree") {
-    return a.projectId === b.projectId && (a.serverId ?? null) === (b.serverId ?? null);
-  }
-  if (a.kind === "directory" && b.kind === "directory") {
-    return (
-      a.directoryPath === b.directoryPath &&
-      (a.projectId ?? null) === (b.projectId ?? null) &&
-      (a.serverId ?? null) === (b.serverId ?? null)
-    );
-  }
-  return false;
-}
-
-export function loadNewThreadDraft(
-  storage: Pick<Storage, "getItem"> | null = browserStorage(),
-): NewThreadDraft {
-  const empty = createEmptyNewThreadDraft();
-  if (!storage) return empty;
-  try {
-    const raw = storage.getItem(NEW_THREAD_DRAFT_STORAGE_KEY);
-    if (!raw) return empty;
-    const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed)) return empty;
-    const draft = parseNewThreadDraftRecord(parsed);
-    sanitizeStoredOptions(draft.providerOptions);
-    const dropPending =
-      (draft.pendingAgentId !== null && !isSafePendingAgentId(draft.pendingAgentId)) ||
-      destinationWasTruncated(parsed.destination, draft.destination);
-    return {
-      ...draft,
-      ...(dropPending ? { pendingAgentId: null, pendingClientMessageId: null } : {}),
-    };
-  } catch {
-    return empty;
-  }
-}
-
-export function canReusePendingSubmissionIds(
-  draft: NewThreadDraft,
-  imageCount: number,
-  target: { hostId: string | null; destination: NewThreadLocation; provider: string },
-): boolean {
-  if (!draft.pendingAgentId || !isSafePendingAgentId(draft.pendingAgentId)) return false;
-  if (draft.pendingHadAttachments || (draft.pendingHadImages && imageCount <= 0)) return false;
-  return (
-    draft.destination !== null &&
-    hostIdFromKey(draft.pendingAgentId) === target.hostId &&
-    (draft.hostId === null || draft.hostId === target.hostId) &&
-    locationHostId(draft.destination) === target.hostId &&
-    sameLocationIdentity(draft.destination, target.destination) &&
-    draft.provider === target.provider
-  );
-}
-
-export function hasCreatedPendingThread(
-  draft: Pick<NewThreadDraft, "pendingAgentId">,
-  threads: readonly Pick<RenAgent, "id">[],
-): boolean {
-  const pendingId = draft.pendingAgentId;
-  if (!pendingId) return false;
-  return threads.some((a) => a.id === pendingId);
-}
-
-export function saveNewThreadDraft(
-  draft: NewThreadDraft,
-  storage: Pick<Storage, "setItem" | "removeItem"> | null = browserStorage(),
-): void {
-  if (!storage) return;
-  try {
-    if (
-      !hasMeaningfulNewThreadDraft(draft) &&
-      !draft.createdWorkspaceId &&
-      !draft.pendingAgentId &&
-      !draft.hasExplicitFolder
-    ) {
-      storage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
-      return;
-    }
-    storage.setItem(NEW_THREAD_DRAFT_STORAGE_KEY, JSON.stringify(draft));
-  } catch {
-    return;
-  }
-}
-
-function clearNewThreadDraft(storage: Pick<Storage, "removeItem"> | null = browserStorage()): void {
-  if (!storage) return;
-  try {
-    storage.removeItem(NEW_THREAD_DRAFT_STORAGE_KEY);
-  } catch {
-    return;
-  }
-}
-
-export function clearNewThreadDraftIfFor(
-  threadId: string,
-  storage: Pick<Storage, "getItem" | "removeItem"> | null = browserStorage(),
-): void {
-  if (!threadId) return;
-  if (loadNewThreadDraft(storage).pendingAgentId !== threadId) return;
-  clearNewThreadDraft(storage);
-}
+export const {
+  NEW_THREAD_DRAFT_STORAGE_KEY,
+  canReusePendingSubmissionIds,
+  clearIfPending: clearNewThreadDraftIfFor,
+  createEmptyNewThreadDraft,
+  hasCreatedPendingThread,
+  hasMeaningfulNewThreadDraft,
+  load: loadNewThreadDraft,
+  save: saveNewThreadDraft,
+} = draftStorage;
 
 interface NewThreadStoreOptions {
   daemon: Pick<
@@ -387,28 +142,6 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   const [sessionId, setSessionId] = createSignal(1);
   const [editedSession, setEditedSession] = createSignal(0);
   const [files, setFiles] = createSignal(NO_FILES);
-  const [forkDraft, setForkDraft] = createSignal<ForkDraftState | null>(null);
-  let forkRefreshSeq = 0;
-
-  const positiveTurn = (value: number | null | undefined): number | null =>
-    typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null;
-
-  const forkAttachment = createMemo<ForkContextAttachment | null>(() => {
-    const att = files().attachments.find(isForkTranscript);
-    return att?.type === "text" ? att : null;
-  });
-  const forkSourceTitle = createMemo(() => forkDraft()?.sourceTitle ?? null);
-  const forkSourceRef = createMemo(() => forkDraft()?.ref ?? null);
-  const forkPending = createMemo(() => {
-    const fork = forkDraft();
-    return (
-      fork !== null && (fork.refresh.status === ForkStatus.Refreshing || forkAttachment() === null)
-    );
-  });
-  const clearForkState = () => {
-    forkRefreshSeq++;
-    setForkDraft(null);
-  };
   const [error, setError] = createSignal<string | null>(null);
   const [focusKey, setFocusKey] = createSignal(0);
   const [locationRequest, setLocationRequest] = createSignal<{
@@ -440,67 +173,58 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     dismissFailed,
   } = pendingThreads;
 
-  const buildCatalog = (hostId: string | null) => {
-    const ctx = daemon.getHostContext(hostId);
-    const catalog = buildNewThreadCatalog(
-      ctx.projects,
-      hostId
-        ? daemon.locations().filter((w) => hostIdFromKey(w.id) === hostId)
-        : daemon.primaryLocations(),
-      hostId
-        ? daemon.threads().filter((a) => hostIdFromKey(a.id) === hostId)
-        : daemon.primaryThreads(),
-      hostId,
-      ctx.loaded !== false && (hostId !== null || (options.locationsSettled?.() ?? true)),
-    );
-    if (ctx.projectsFailed && ctx.connected && ctx.client) {
-      catalog.retryProjects = ctx.client.projects.refreshProjects;
-    }
-    return catalog;
-  };
-  const primaryCatalog = createMemo(() => buildCatalog(null));
-  const catalogForHost = (hostId: string | null) =>
-    hostId ? buildCatalog(hostId) : primaryCatalog();
   const attachedCount = () =>
     files().images.length + files().attachments.length + files().uploads.length;
-  const hasContent = createMemo(
-    () => hasMeaningfulNewThreadDraft(draft(), attachedCount()) || forkDraft() !== null,
-  );
-  const resolvePin = () => {
-    if (!draftShown()) return null;
-    const key = sidebar.state().defaultProjectId;
-    if (!key) return null;
-    const pin = parseHostKey(key);
-    const { hostId, rawId } = pin;
-    if (!hostId) return pin;
-    if (!daemon.hostPool.onlinePeers().some((h) => h.serverId === hostId)) return null;
-    const catalog = catalogForHost(hostId);
-    if (!catalog.loaded) return undefined;
-    return catalog.projectById.has(rawId) ? pin : null;
-  };
-  const settledSession = createMemo<number>((previous) => {
-    const id = sessionId();
-    if (previous === id) return id;
-    if (!draftShown()) return 0;
-    if (editedSession() === id || attachedCount()) return id;
-    return daemon.hostPool.loaded() &&
-      (sidebar.initialSettled?.() ?? true) &&
-      resolvePin() !== undefined
-      ? id
-      : 0;
-  }, 0);
-  const defaultProject = createOpenSnapshot(
-    () => resolvePin() ?? null,
-    () => settledSession() === sessionId(),
+  const {
+    activeHostId,
+    newThreadHostId,
+    draftHostOnline,
+    draftSidebar,
+    catalog,
+    catalogForHost,
+    primaryCatalog,
+    destination,
+    draftLocation,
+    defaultBaseBranch,
+    draftWorktreeOptions,
+    worktreeOptions,
+    createdWorkspaceId,
+    locationValid,
+    locationCwd,
+    needsProject,
+    needsLocation,
+    draftProject,
+  } = createDraftDestination({
+    daemon,
+    sidebar,
+    draft,
+    draftShown,
     sessionId,
-  );
-  const activeHostId = createMemo(() => {
-    const cur = draft();
-    if (cur.destination) return remoteHostId(locationHostId(cur.destination));
-    if (cur.hasExplicitHost || cur.hostId) return remoteHostId(cur.hostId);
-    return defaultProject()?.hostId ?? null;
+    editedSession,
+    attachedCount,
+    locationsSettled: options.locationsSettled,
   });
-  const newThreadHostId = createMemo<string | null>(() => (draftShown() ? activeHostId() : null));
+  const {
+    forkSourceTitle,
+    forkSourceRef,
+    forkContext,
+    forkPending,
+    clearForkState,
+    refreshForkForHost,
+    retryForkContext,
+    startFork,
+    forkBlockedReason,
+  } = createDraftFork({
+    files,
+    setFiles,
+    setError,
+    activeHostId,
+    primaryHostId,
+    buildForkContext: daemon.buildForkContext,
+  });
+  const hasContent = createMemo(
+    () => hasMeaningfulNewThreadDraft(draft(), attachedCount()) || forkSourceRef() !== null,
+  );
   const draftClient = createMemo(() => {
     const hostId = newThreadHostId();
     return hostId ? daemon.getClientForHost(hostId) : daemon.getClient();
@@ -512,77 +236,16 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     primaryCatalog: options.harnessCatalog,
   });
 
-  const harnessCatalogFor = (hostId: string | null) =>
-    hostId ? hostScope.remoteCatalog() : options.harnessCatalog();
-  const harnessCatalog = () => harnessCatalogFor(activeHostId());
+  const harnessCatalog = () =>
+    activeHostId() ? hostScope.remoteCatalog() : options.harnessCatalog();
   const harnessesSettled = () =>
     activeHostId() ? hostScope.remoteCatalogLoaded() : (options.harnessesSettled?.() ?? true);
 
-  const catalog = createMemo(() => catalogForHost(activeHostId()));
-
-  const draftSidebar = createMemo(() => {
-    const hostId = activeHostId();
-    if (!hostId) return sidebar;
-    return daemon.getClientForHost(hostId) ? sidebar.peer?.(hostId) : null;
-  });
-  const locationDefaults = createOpenSnapshot(
-    () => draftSidebar()?.state(),
-    () => {
-      const store = draftSidebar();
-      return draftShown() && !!store && (store.initialSettled?.() ?? true);
-    },
-    () => [sessionId(), activeHostId() ?? ""].join("\0"),
-  );
-  const destination = createMemo(() => draft().destination);
-  const draftLocation = createMemo<NewThreadLocation | null>(() => {
-    if (destination()) return destination();
-    if (!catalog().loaded) return null;
-    const pin = defaultProject();
-    return resolveDefaultLocation(catalog(), {
-      ...(pin && pin.hostId === activeHostId() && { defaultProjectId: pin.rawId }),
-      projectLocationDefaults: locationDefaults()?.projectLocationDefaults ?? {},
-    });
-  });
-  const defaultBaseBranch = (projectId: string) =>
-    catalog().projectById.get(projectId)?.defaultBaseBranch ?? null;
-  const draftWorktreeOptions = createMemo(() =>
-    draftLocation()?.kind === "worktree" ? draft().worktreeOptions : null,
-  );
-  const worktreeOptions = createMemo(() => {
-    const location = draftLocation();
-    if (location?.kind !== "worktree") return null;
-    return withDefaultBase(
-      draft().worktreeOptions,
-      defaultBaseBranch(location.projectId) ?? undefined,
-    );
-  });
-  const draftHostOnline = createMemo(() => {
-    if (daemon.connState() !== "connected") return false;
-    const hostId = activeHostId();
-    return !hostId || daemon.getClientForHost(hostId) !== null;
-  });
-  const createdWorkspaceId = createMemo(() => draft().createdWorkspaceId);
-  const locationValid = createMemo(() => {
-    const location = draftLocation();
-    if (location?.kind === "workspace" && location.workspaceId === createdWorkspaceId()) {
-      return true;
-    }
-    if (!catalog().loaded) return false;
-    if (isLocationValid(location, catalog())) return true;
-    return (
-      location?.kind === "workspace" &&
-      isRemoteHostKey(location.workspaceId) &&
-      daemon.locations().some((w) => w.id === location.workspaceId)
-    );
-  });
   const movedFolderId = createMemo(() => {
     const d = draft();
     if (!d.hasExplicitFolder) return null;
     return sidebar.state().folders.find((f) => f.id === d.folderId)?.id ?? null;
   });
-  const locationCwd = (location: NewThreadLocation | null) =>
-    (location && resolvePendingLocation(location, catalog()).rootPath) || ".";
-
   const harnessOrigin = createMemo(() => draft().harnessOrigin);
   const pendingAgentId = createMemo(() => draft().pendingAgentId);
   const provider = createMemo(() => draft().provider);
@@ -716,21 +379,6 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     return entry?.defaultModeId ?? permissions.at(0)?.id ?? null;
   });
 
-  const forkContext = createMemo<ForkDraftContext | null>(() => {
-    const fork = forkDraft();
-    if (!fork) return null;
-    const { sourceTitle, ref, scopeHint, refresh } = fork;
-    const att = forkAttachment();
-    return {
-      sourceTitle,
-      turnNumber: positiveTurn(att?.forkSource?.turnNumber) ?? scopeHint.turnNumber,
-      totalTurns: positiveTurn(att?.forkSource?.totalTurns) ?? scopeHint.totalTurns,
-      text: att?.text ?? null,
-      refreshing: refresh.status === ForkStatus.Refreshing,
-      error: refresh.status === ForkStatus.Error ? refresh.message : null,
-      portable: activeHostId() !== ref.hostId,
-    };
-  });
   const matchedProfileId = createMemo<string | null>(() => {
     const d = shownDraft();
     return (
@@ -747,20 +395,9 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     );
   });
 
-  const needsProject = createMemo(
-    () => draftHostOnline() && needsProjectCue(catalog()) && !locationValid(),
-  );
-  const needsLocation = createMemo(
-    () =>
-      draftHostOnline() &&
-      catalog().loaded === true &&
-      !needsProjectCue(catalog()) &&
-      !draftLocation(),
-  );
   const blockedReason = () => {
-    const refresh = forkDraft()?.refresh;
-    if (refresh?.status === ForkStatus.Refreshing) return i18n().t("composer.fork.updatingContext");
-    if (refresh?.status === ForkStatus.Error && forkAttachment() === null) return refresh.message;
+    const forkReason = forkBlockedReason();
+    if (forkReason) return forkReason;
     if (needsProject()) return NO_PROJECT_REASON;
     return needsLocation() ? UNSET_PROJECT_REASON : null;
   };
@@ -832,11 +469,6 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       saveNewThreadDraft({ ...stored, createdWorkspaceId: null });
     }
   });
-
-  const patchStoredDraftFor = (threadId: string, patch: Partial<NewThreadDraft>) => {
-    const stored = loadNewThreadDraft();
-    if (stored.pendingAgentId === threadId) saveNewThreadDraft({ ...stored, ...patch });
-  };
 
   const resetDraft = () => {
     batch(() => {
@@ -931,7 +563,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       !stored.pendingAgentId &&
       !stored.createdWorkspaceId &&
       !hasMeaningfulNewThreadDraft(stored);
-    if (storesOnlyFolder) clearNewThreadDraft();
+    if (storesOnlyFolder) draftStorage.clearNewThreadDraft();
   };
 
   const openInboxDraft = (text = "", opts?: { focus?: boolean }) =>
@@ -960,72 +592,6 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     }));
   };
 
-  const installForkAttachment = (
-    sourceTitle: string,
-    ref: ForkSourceRef,
-    attachment: ForkContextAttachment,
-    portable = false,
-  ) => {
-    const forked = prepareForkAttachment(
-      attachment,
-      sourceTitle,
-      portable ? (ref.hostId ?? primaryHostId()) : undefined,
-    );
-    batch(() => {
-      setForkDraft({
-        sourceTitle,
-        ref,
-        scopeHint: {
-          turnNumber: positiveTurn(forked.forkSource?.turnNumber),
-          totalTurns: positiveTurn(forked.forkSource?.totalTurns),
-        },
-        refresh: { status: ForkStatus.Idle },
-      });
-      setFiles((prev) => ({
-        ...prev,
-        attachments: replaceForkAttachment(prev.attachments, forked),
-      }));
-    });
-  };
-
-  const refreshForkForHost = (nextHost: string | null) => {
-    const fork = forkDraft();
-    if (!fork) return;
-    const seq = ++forkRefreshSeq;
-    const fail = (message: string) => {
-      batch(() => {
-        setForkDraft({ ...fork, refresh: { status: ForkStatus.Error, message } });
-        setError(message);
-      });
-    };
-    const buildFork = daemon.buildForkContext;
-    if (!buildFork) {
-      fail(i18n().t("composer.fork.refreshError"));
-      return;
-    }
-    setForkDraft({ ...fork, refresh: { status: ForkStatus.Refreshing } });
-    const { ref, sourceTitle } = fork;
-    const portable = nextHost !== ref.hostId;
-    const requestOptions: ForkContextOptions = { ...ref.boundary, portable };
-    void buildFork(ref.threadId, requestOptions).then(
-      (attachment) => {
-        if (seq !== forkRefreshSeq) return;
-        installForkAttachment(sourceTitle, ref, attachment, portable);
-      },
-      (err) => {
-        if (seq !== forkRefreshSeq) return;
-        fail(errorText(err, { fallback: i18n().t("composer.fork.refreshError") }));
-      },
-    );
-  };
-
-  const retryForkContext = () => {
-    const fork = forkDraft();
-    if (!fork || fork.refresh.status === ForkStatus.Refreshing) return;
-    setError(null);
-    refreshForkForHost(activeHostId());
-  };
-
   const clearForkContext = () => {
     batch(() => {
       clearForkState();
@@ -1047,15 +613,14 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   ) => {
     const sourceHostId = remoteHostId(hostIdFromKey(source.id));
     const sourceCatalog = catalogForHost(sourceHostId);
-    const ref = {
+    const ref: ForkSourceRef = {
       threadId: source.id,
       hostId: sourceHostId,
       ...(boundary ? { boundary } : {}),
     };
     batch(() => {
-      forkRefreshSeq++;
       if (sourceHostId !== activeHostId()) dropHostFiles();
-      installForkAttachment(threadDisplayName(source), ref, attachment);
+      startFork(threadDisplayName(source), ref, attachment);
       setError(null);
       editDraft(resolveForkDraftPatch(source, sourceHostId, daemon.locations(), sourceCatalog));
       setPassiveFallback(false);
@@ -1127,7 +692,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       providerOptions: verifiedOptions(currentShown),
       carriesOptions: false,
     };
-    const { images: attached, attachments } = files();
+    const attached = files();
     const content = draftContent();
     const text = serializeMentionsForWire(content.text, content.mentions).trim();
     const harnessId = entry.provider;
@@ -1136,169 +701,48 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       thinkingOptionId: reasoningId(),
       modeId: permissionId(),
     };
-    const targetHostId = remoteHostId(locationHostId(chosen) ?? activeHostId());
-    const reuseIds = canReusePendingSubmissionIds(submitted, attached.length, {
-      hostId: targetHostId,
+    const hostId = activeHostId();
+    const reuseIds = canReusePendingSubmissionIds(submitted, attached.images.length, {
+      hostId,
       destination: chosen,
       provider: harnessId,
     });
     const rawId =
       (reuseIds && submitted.pendingAgentId && rawIdFromKey(submitted.pendingAgentId)) ||
       crypto.randomUUID();
-    const threadId = toHostKey(targetHostId, rawId, primaryHostId());
+    const threadId = toHostKey(hostId, rawId);
     const clientMessageId = (reuseIds && submitted.pendingClientMessageId) || crypto.randomUUID();
-    const createdAt = new Date().toISOString();
-    const currentCatalog = catalog();
-    const input: PendingThreadInput = {
-      ...resolvePendingLocation(chosen, currentCatalog),
-      modelId: pref.modelId,
-      thinkingOptionId: pref.thinkingOptionId,
-      permissionId: pref.modeId,
-      providerOptions: submitted.providerOptions,
-      threadId,
-      harnessId,
-      prompt: text,
-      createdAt,
-      capabilities: resolvePendingCapabilities(
-        harnessId,
-        targetHostId,
-        daemon.threads(),
-        harnessCatalogFor(targetHostId),
-      ),
-      details: resolveDraftDetails(chosen, currentCatalog, chosenOptions),
-    };
-    const optimisticMessage = {
-      id: clientMessageId,
-      item: optimisticUserItem({
-        id: clientMessageId,
-        timestamp: createdAt,
-        text,
-        images: imagePreviewRefs(attached),
-        files: parseUserFiles(attachments),
-        forkOrigin: parseForkOrigin(attachments),
-      }),
-      startWorking: true,
-    };
-
-    const { projectId } = input;
-    let target = chosen;
-
-    const onLocationCreated = (locationId: string) => {
-      target = {
-        kind: "workspace",
-        workspaceId: locationId,
-        projectId,
-        ...(chosen.label !== undefined ? { label: chosen.label } : {}),
-      };
-      patchStoredDraftFor(threadId, { destination: target, createdWorkspaceId: locationId });
-      pendingThreads.patchPending(threadId, { phase: "starting", input: { ...input, locationId } });
-    };
-
-    const finalize = () => {
-      clearNewThreadDraftIfFor(threadId);
-      batch(() => {
-        optimistic.ackSend(threadId, clientMessageId);
-        const isRemoteTarget =
-          Boolean(targetHostId) ||
-          (target.kind === "workspace" && isRemoteHostKey(target.workspaceId)) ||
-          (target.kind !== "workspace" && Boolean(target.serverId));
-        const finalFolderId = pendingThreads.pendingCreations()[threadId]?.folderId ?? null;
-        const isPinned = sidebar.state().pinnedIds.includes(threadId);
-        if (isRemoteTarget) {
-          if (finalFolderId) sidebar.moveThreadToFolder(threadId, finalFolderId);
-          if (targetHostId) sidebar.peer?.(targetHostId)?.recordHarnessPref(harnessId, pref);
-        } else {
-          sidebar.recordNewThreadChoice({
-            location: target,
-            threadId,
-            folderId: finalFolderId,
-            harness: harnessId,
-            pref,
-          });
-        }
-        if (finalFolderId && !isPinned) sidebar.expandFolder(finalFolderId);
-        pendingThreads.clearPending(threadId);
-      });
-    };
-
-    const startingPhase = () => (target.kind === "worktree" ? "worktree" : "starting");
-    const retry = () => {
-      pendingThreads.patchPending(threadId, { phase: startingPhase(), error: null });
-      void attempt();
-    };
-
-    const attempt = async () => {
-      const attemptFolderId = pendingThreads.pendingCreations()[threadId]?.folderId ?? null;
-      if (sidebar.state().pinnedIds.includes(threadId)) sidebar.expandSection("pinned");
-      else if (attemptFolderId) sidebar.expandFolder(attemptFolderId);
-      else sidebar.expandSection("inbox");
-
-      try {
-        const createAttachments = outgoingAttachments(attached, attachments);
-        await daemon.createThread({
-          ...resolveCreateLocation(target, chosenOptions),
-          ...(targetHostId ? { hostId: targetHostId } : {}),
-          rawThreadId: rawId,
-          harnessModel: `${harnessId}/${model.id}`,
-          thinkingOptionId: pref.thinkingOptionId,
-          permissionId: pref.modeId,
-          systemPrompt: submitted.systemPrompt,
-          options: submitted.providerOptions,
-          ...(text ? { prompt: text } : {}),
-          clientMessageId,
-          attachments: createAttachments,
-          onLocationCreated,
-        });
-      } catch (err) {
-        if (!daemon.threads().some((a: Pick<RenAgent, "id">) => a.id === threadId)) {
-          batch(() => {
-            optimistic.clearStarting(threadId);
-            pendingThreads.patchPending(threadId, {
-              phase: "failed",
-              error: errorText(err),
-              onRetry: retry,
-            });
-          });
-          return;
-        }
-      }
-      finalize();
-    };
-
-    saveNewThreadDraft({
-      ...submitted,
-      hostId: submitted.hostId ?? targetHostId,
-      provider: submitted.provider ?? harnessId,
-      destination: chosen,
-      pendingAgentId: threadId,
-      pendingClientMessageId: clientMessageId,
-      pendingHadImages: attached.length > 0,
-      pendingHadAttachments: attachments.length > 0,
-    });
-    const startFolderId = movedFolderId();
-    options.onLaunch?.();
-    batch(() => {
-      optimistic.startSend({ ...optimisticMessage, threadId });
-      resetDraft();
-      setDraftOpen(false);
-      daemon.setSelectedId(threadId);
-      pendingThreads.register({
+    await launchThread(
+      {
+        hostId,
         threadId,
+        rawId,
         clientMessageId,
-        folderId: startFolderId,
-        phase: startingPhase(),
-        error: null,
-        input,
-      });
-    });
-    await attempt();
+        text,
+        submitted,
+        harnessId,
+        pref,
+        files: attached,
+        chosen,
+        chosenOptions,
+        currentCatalog: catalog(),
+        harnesses: harnessCatalog(),
+        startFolderId: movedFolderId(),
+      },
+      {
+        daemon,
+        sidebar,
+        optimistic,
+        pendingThreads,
+        onLaunch: options.onLaunch,
+        closeDraft: () => {
+          resetDraft();
+          setDraftOpen(false);
+        },
+      },
+    );
   };
 
-  const draftProject = createMemo(() => {
-    if (!locationValid()) return null;
-    const id = getLocationProjectId(draftLocation(), catalog());
-    return id ? catalog().projectById.get(id) : null;
-  });
   const setDraftProjectDefault = (value: ProjectDefault | null) => {
     const project = draftProject();
     const store = draftSidebar();
@@ -1478,7 +922,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     primaryCatalog,
     catalogForHost,
     location: draftLocation,
-    chosenLocation: () => draft().destination,
+    chosenLocation: destination,
     locationUnavailable: () => targetIssue()?.field === "location",
     locationRequest,
     worktreeOptions,
@@ -1512,6 +956,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       nextWorktreeOptions: NewWorktreeOptions | null = null,
     ) => {
       const nextHost = remoteHostId(locationHostId(location));
+      if (nextHost === PENDING_WORKSPACE_HOST) return;
       if (nextHost !== activeHostId()) {
         switchHost(nextHost, location, nextWorktreeOptions);
         return;
@@ -1543,7 +988,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     draftHostOnline,
     movePendingToFolder: (threadId: string, nextId: string | null) => {
       pendingThreads.patchPending(threadId, { folderId: nextId });
-      patchStoredDraftFor(threadId, { folderId: nextId, hasExplicitFolder: true });
+      draftStorage.patchIfPending(threadId, { folderId: nextId, hasExplicitFolder: true });
     },
     dismissFailed,
     handleStorageEvent,

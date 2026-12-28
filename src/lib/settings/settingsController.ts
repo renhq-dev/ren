@@ -13,7 +13,6 @@ import type { RenWorkspace } from "@ren/client";
 import type {
   HostsSettingsData,
   ProfilesSettingsData,
-  ProjectDefaults,
   SchedulesSettingsData,
   SettingsEntryPage,
   SettingsHostScope,
@@ -22,19 +21,13 @@ import { isHostSettingsTab, type SettingsPage, type SettingsView } from "./setti
 import { t } from "../i18n/runtime";
 import { createDeferredClose } from "../interaction/dialog";
 import { poolHostOptions, hostIdFromValue, hostValue } from "../daemon/hostOptions";
-import {
-  hostIdFromKey,
-  isRemoteHostKey,
-  parseHostKey,
-  relativeHost,
-  toHostKey,
-} from "../daemon/hostRef";
+import { hostIdFromKey, isRemoteHostKey, relativeHost, toHostKey } from "../daemon/hostRef";
 import { createHostScope, type HostScopeDaemon } from "../harnesses/hostScope";
 import type { HarnessCatalogEntry } from "../harnesses/models";
 import { primaryHarnessCatalog } from "../harnesses/harnesses";
 import type { DaemonStore, RenDaemonClient } from "../daemon/daemon";
 import type { RegisterCloseGuard, SettingsCloseGuard } from "./settingsDirtyGuard";
-import type { SidebarStore } from "../sidebar/sidebarStore";
+import { createProjectDefaultsFor, type ProjectDefaultsStore } from "../sidebar/sidebarStore";
 
 export function createHarnessCatalogSync(daemon: Pick<DaemonStore, "getClient">) {
   const [catalog, setCatalog] = createSignal(primaryHarnessCatalog.getCached());
@@ -109,15 +102,7 @@ export function createHarnessCatalogSync(daemon: Pick<DaemonStore, "getClient">)
 interface SettingsControllerOptions {
   daemon: Pick<DaemonStore, "getClient" | "getClientForHost" | "connect" | "profiles"> &
     HostScopeDaemon;
-  sidebar: Pick<
-    SidebarStore,
-    | "state"
-    | "setProjectDefault"
-    | "setDefaultProject"
-    | "setProjectLocation"
-    | "clearProjectDefaults"
-  > &
-    Partial<Pick<SidebarStore, "peer">>;
+  sidebar: ProjectDefaultsStore;
   harnessCatalog: () => readonly HarnessCatalogEntry[];
   refreshCatalog: () => void;
   currentLocation: () => RenWorkspace | null;
@@ -304,38 +289,10 @@ export function createSettingsController(options: SettingsControllerOptions) {
     close();
   };
 
-  const projectDefaultsFor = (hostId: string | null): ProjectDefaults | null => {
-    if (hostId && !daemon.getClientForHost(hostId)) return null;
-    const store = hostId ? sidebar.peer?.(hostId) : sidebar;
-    if (!store) return null;
-    return {
-      get defaultProjectId() {
-        const key = sidebar.state().defaultProjectId;
-        if (!key) return null;
-        const pin = parseHostKey(key);
-        return pin.hostId === hostId ? pin.rawId : null;
-      },
-      get locations() {
-        return store.state().projectLocationDefaults ?? {};
-      },
-      setDefaultProject: (id) => {
-        if (id) sidebar.setDefaultProject(toHostKey(hostId, id));
-        else if (hostIdFromKey(sidebar.state().defaultProjectId) === hostId)
-          sidebar.setDefaultProject(null);
-      },
-      setProjectLocation: store.setProjectLocation,
-      clearProjectDefaults: (id) => {
-        store.clearProjectDefaults(id);
-        if (hostId && sidebar.state().defaultProjectId === toHostKey(hostId, id)) {
-          sidebar.setDefaultProject(null);
-        }
-      },
-      get harnesses() {
-        return store.state().projectDefaults ?? {};
-      },
-      setHarness: store.setProjectDefault,
-    };
-  };
+  const projectDefaultsFor = createProjectDefaultsFor(
+    sidebar,
+    (id) => !!daemon.getClientForHost(id),
+  );
 
   const owner = getOwner();
   const schedulesByHost = new Map<string | null, SchedulesSettingsData>();

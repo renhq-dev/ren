@@ -8,7 +8,12 @@ import {
   untrack,
   type Accessor,
 } from "solid-js";
-import { newWorktreeLocation, shortDisplayPath, type NewThreadCatalog } from "./locationCatalog";
+import {
+  locationHostId,
+  newWorktreeLocation,
+  shortDisplayPath,
+  type NewThreadCatalog,
+} from "./locationCatalog";
 import {
   parseWorktreeForm,
   worktreeFormFrom,
@@ -185,11 +190,13 @@ export function createLocationFlow(options: LocationFlowOptions) {
   };
 
   let viewHost = untrack(getHost);
+  const operationHost = () =>
+    options.connected() && getHost() === viewHost ? viewHost : offlineLocationHost;
 
   const show = (next: LocationView, worktree: NewWorktreeOptions | null = null) =>
     batch(() => {
       viewHost = getHost();
-      const retained = next.kind === "add" ? options.retainAdd?.read(getHost()) : null;
+      const retained = next.kind === "add" ? options.retainAdd?.read(viewHost) : null;
       const value = retained ?? createForm(options.catalog(), worktree);
       setForm(value);
       setField(firstField(next.kind, value));
@@ -249,7 +256,7 @@ export function createLocationFlow(options: LocationFlowOptions) {
               scope: `${hostScope}:${exact ? "ref" : "branch"}:${cwd}`,
               text,
               load: async () =>
-                (await getHost().suggestBranches(cwd, text, exact)).map(branchSuggestion),
+                (await operationHost().suggestBranches(cwd, text, exact)).map(branchSuggestion),
             }
           : null;
 
@@ -270,7 +277,7 @@ export function createLocationFlow(options: LocationFlowOptions) {
           scope: `${hostScope}:directory`,
           text,
           load: async () =>
-            (await getHost().suggestDirectories(text)).map((path) => ({
+            (await operationHost().suggestDirectories(text)).map((path) => ({
               value: path,
               label: shortDisplayPath(path),
             })),
@@ -281,7 +288,7 @@ export function createLocationFlow(options: LocationFlowOptions) {
         scope: `${hostScope}:repository`,
         text,
         load: async () =>
-          (await getHost().searchRepositories(text)).map((repo) => ({
+          (await operationHost().searchRepositories(text)).map((repo) => ({
             value: repo.nameWithOwner,
             label: repo.nameWithOwner,
             meta: repo.description ?? undefined,
@@ -297,7 +304,7 @@ export function createLocationFlow(options: LocationFlowOptions) {
     scope: `${hostScope}:probe`,
     text: targetPath,
     load: async () => {
-      const found = await getHost().inspectPath(targetPath);
+      const found = await operationHost().inspectPath(targetPath);
       if (!found.isDirectory) return [];
       return [
         { value: targetPath, label: fileBaseName(targetPath), meta: describeDirectory(found) },
@@ -347,7 +354,7 @@ export function createLocationFlow(options: LocationFlowOptions) {
       setError(null);
       if (next.baseRef !== undefined) setPickedRef(null);
       if (next.mode || next.source) setField(firstField(formView().kind, form()));
-      if (view().kind === "add") options.retainAdd?.write(getHost(), form());
+      if (view().kind === "add") options.retainAdd?.write(viewHost, form());
     });
 
   const pick = (item: Suggestion) => {
@@ -364,7 +371,7 @@ export function createLocationFlow(options: LocationFlowOptions) {
   const run = async (failure: string, task: (live: () => boolean) => Promise<void>) => {
     if (busy()) return;
     const token = workToken;
-    const live = () => !disposed && token === workToken;
+    const live = () => !disposed && token === workToken && viewHost === getHost();
     batch(() => {
       setBusy(true);
       setError(null);
@@ -386,10 +393,9 @@ export function createLocationFlow(options: LocationFlowOptions) {
     }
   };
 
-  const addLocation = () => {
+  const addLocation = (host: LocationHost) => {
     const value = form();
     const before = chosenKey();
-    const host = getHost();
     const active = i18n();
     const failure =
       value.source === "directory"
@@ -412,10 +418,9 @@ export function createLocationFlow(options: LocationFlowOptions) {
     });
   };
 
-  const saveBase = (worktreeId: string) => {
+  const saveBase = (host: LocationHost, worktreeId: string) => {
     const ref = pickedRef() ?? form().baseRef.trim();
     const existingBase = currentBase();
-    const host = getHost();
     return run(i18n().t("locations.flow.error.saveBaseBranch"), async (live) => {
       if (ref !== existingBase) await host.setWorktreeBaseBranch(worktreeId, ref);
       if (live()) show(LIST);
@@ -424,13 +429,15 @@ export function createLocationFlow(options: LocationFlowOptions) {
 
   const submit = () => {
     const current = view();
-    if (busy() || !options.connected() || current.kind === "list") return;
+    if (busy() || current.kind === "list") return;
+    const host = operationHost();
+    if (host === offlineLocationHost) return;
     if (current.kind === "add") {
-      void addLocation();
+      void addLocation(host);
       return;
     }
     if (current.kind === "base") {
-      void saveBase(current.worktreeId);
+      void saveBase(host, current.worktreeId);
       return;
     }
     const parsed = parseWorktreeForm(form());
@@ -469,14 +476,17 @@ export function createLocationFlow(options: LocationFlowOptions) {
     },
     openWorktree: (projectId: string, label: string) => {
       const location = options.location();
-      const isCurrent = location?.kind === "worktree" && location.projectId === projectId;
+      const isCurrent =
+        location?.kind === "worktree" &&
+        location.projectId === projectId &&
+        locationHostId(location) === (options.catalog().hostId ?? null);
       show({ kind: "worktree", projectId, label }, isCurrent ? options.worktreeOptions() : null);
     },
     openBase: (worktreeId: string, label: string) => show({ kind: "base", worktreeId, label }),
     openAdd: () => show(ADD),
     back: () => {
       if (busy()) return;
-      if (view().kind === "add") options.retainAdd?.write(getHost(), null);
+      if (view().kind === "add") options.retainAdd?.write(viewHost, null);
       show(LIST);
     },
     reopen: () => {

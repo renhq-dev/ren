@@ -12,7 +12,7 @@ import RotateCw from "lucide-solid/icons/rotate-cw";
 import Plus from "lucide-solid/icons/plus";
 import type { HostOption } from "../../lib/daemon/hostOptions";
 import { attachRovingTabIndex } from "../../lib/interaction/rovingFocus";
-import { COLUMN_ROWS } from "../../lib/composer/locationTrigger";
+import { COLUMN_ROWS, type PickerGroup } from "../../lib/composer/locationTrigger";
 import { t } from "../../lib/i18n/runtime";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { Keyed } from "../../lib/keyed";
@@ -229,12 +229,7 @@ function attachColumnGlide(el: HTMLDivElement) {
   });
 }
 
-interface HostProjects extends ProjectList {
-  hostId: string | null;
-  label: string;
-  catalog: NewThreadCatalog;
-  defaults: ProjectLocationDefaults | null | undefined;
-}
+type HostProjects = PickerGroup & ProjectList;
 
 interface LocationProjectsColumnProps {
   mode: LocationSurface;
@@ -249,7 +244,7 @@ interface LocationProjectsColumnProps {
   dormantCount: number;
   onToggleShowAll: () => void;
   onChooseProject: (choice: ProjectChoice, mode: LocationSurface) => void;
-  onOpenAdd: (catalog: NewThreadCatalog) => void;
+  onOpenAdd: (group: PickerGroup) => void;
   onKeyDown: (e: KeyboardEvent) => void;
   onFocusRow: (row: HTMLElement) => void;
   onRef: (el: HTMLDivElement) => void;
@@ -264,13 +259,15 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
     <Keyed each={list()} by={(choice) => choice.projectId}>
       {(choice) => {
         const selected = createMemo(() =>
-          isProjectChoiceSelected(choice(), props.location, group().catalog),
+          isProjectChoiceSelected(choice(), props.location, group().catalog()),
         );
         const browsed = createMemo(
           () =>
             props.mode === "popover" && choice().isGit && sameProject(props.browseChoice, choice()),
         );
-        const pinned = createMemo(() => group().defaults?.defaultProjectId === choice().projectId);
+        const pinned = createMemo(
+          () => group().defaults()?.defaultProjectId === choice().projectId,
+        );
         const pinLabel = createMemo(() =>
           pinned()
             ? t("composer.location.unpin", { project: choice().label })
@@ -292,7 +289,7 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
               }}
               onClick={() => props.onChooseProject(choice(), props.mode)}
             />
-            <Show when={group().defaults}>
+            <Show when={group().defaults()}>
               {(defaults) => (
                 <Button
                   icon
@@ -324,7 +321,7 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
       icon={<Plus size={14} strokeWidth={1.85} class={`${rows.rowIcon} ${styles.rowIcon}`} />}
       title={t("composer.location.addProjectEllipsis")}
       selected={false}
-      onClick={() => props.onOpenAdd(group().catalog)}
+      onClick={() => props.onOpenAdd(group())}
     />
   );
   const otherProjects = () => (
@@ -361,7 +358,7 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
                       <SectionAction
                         aria-label={addLabel()}
                         data-tooltip={addLabel()}
-                        onClick={() => props.onOpenAdd(group().catalog)}
+                        onClick={() => props.onOpenAdd(group())}
                       >
                         <Plus size={14} strokeWidth={1.85} />
                       </SectionAction>
@@ -373,7 +370,7 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
                   </span>
                 </SectionHeader>
               </Show>
-              <Show when={!dormant && group().catalog.retryProjects}>
+              <Show when={!dormant && group().catalog().retryProjects}>
                 {(retry) => (
                   <PickRow
                     icon={
@@ -394,8 +391,8 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
                 when={
                   props.grouped &&
                   !dormant &&
-                  !group().catalog.projectById.size &&
-                  group().catalog.loaded !== false
+                  !group().catalog().projectById.size &&
+                  group().catalog().loaded !== false
                 }
               >
                 {addRow(group)}
@@ -443,7 +440,7 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
       </Show>
       <Show when={!props.grouped && props.projects[0]}>
         {(group) => (
-          <Show when={group().catalog.loaded !== false}>
+          <Show when={group().catalog().loaded !== false}>
             <div class={rows.divider} />
             {addRow(group)}
           </Show>

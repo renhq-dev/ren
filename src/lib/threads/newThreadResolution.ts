@@ -10,12 +10,8 @@ import {
 import { resolveProfileApplication, type Profile } from "../harnesses/profiles";
 import { i18n } from "../i18n/runtime";
 import { getLocationProjectId, type NewThreadCatalog } from "../locations/locationCatalog";
-import { normalizeWorktreeOptions, type NewWorktreeOptions } from "../locations/worktreeOptions";
-import {
-  normalizeLocation,
-  type NewThreadLocation,
-  type SidebarState,
-} from "@ren/protocol/ren/sidebar";
+import type { NewWorktreeOptions } from "../locations/worktreeOptions";
+import type { NewThreadLocation, SidebarState } from "@ren/protocol/ren/sidebar";
 import { resolveForkLocation } from "./threadActions";
 
 type DraftHarnessOrigin = "global" | "project" | "manual";
@@ -65,67 +61,6 @@ export const NO_CHOICE = {
 } satisfies Partial<NewThreadDraft>;
 
 export const NO_FILES: Omit<FileDraft, "error"> = { images: [], attachments: [], uploads: [] };
-
-export function parseNewThreadDraftRecord(parsed: Record<string, unknown>): NewThreadDraft {
-  const pendingThreadId =
-    typeof parsed.pendingAgentId === "string" && parsed.pendingAgentId
-      ? parsed.pendingAgentId
-      : null;
-  const keepsFolder = Boolean(parsed.hasExplicitFolder);
-  return {
-    text: typeof parsed.text === "string" ? parsed.text : "",
-    hostId: typeof parsed.hostId === "string" && parsed.hostId.trim() ? parsed.hostId.trim() : null,
-    ...(parsed.hasExplicitHost === true && { hasExplicitHost: true }),
-    destination: normalizeLocation(parsed.destination),
-    worktreeOptions: normalizeWorktreeOptions(parsed.worktreeOptions),
-    folderId:
-      keepsFolder && typeof parsed.folderId === "string" && parsed.folderId
-        ? parsed.folderId
-        : null,
-    hasExplicitFolder: keepsFolder,
-    provider: typeof parsed.provider === "string" && parsed.provider ? parsed.provider : null,
-    modelId: typeof parsed.modelId === "string" && parsed.modelId ? parsed.modelId : null,
-    thinkingOptionId:
-      typeof parsed.thinkingOptionId === "string" && parsed.thinkingOptionId
-        ? parsed.thinkingOptionId
-        : null,
-    modeId: typeof parsed.modeId === "string" && parsed.modeId ? parsed.modeId : null,
-    ...(parsed.harnessOrigin === "global" ||
-    parsed.harnessOrigin === "project" ||
-    parsed.harnessOrigin === "manual"
-      ? { harnessOrigin: parsed.harnessOrigin }
-      : {}),
-    ...(typeof parsed.profileId === "string" && parsed.profileId
-      ? { profileId: parsed.profileId }
-      : {}),
-    systemPrompt:
-      typeof parsed.systemPrompt === "string" && parsed.systemPrompt.trim()
-        ? parsed.systemPrompt
-        : null,
-    systemPromptSource:
-      typeof parsed.systemPromptSource === "string" && parsed.systemPromptSource.trim()
-        ? parsed.systemPromptSource.trim()
-        : null,
-    providerOptions:
-      parsed.providerOptions &&
-      typeof parsed.providerOptions === "object" &&
-      !Array.isArray(parsed.providerOptions)
-        ? (parsed.providerOptions as Record<string, unknown>)
-        : null,
-    carriesOptions: Boolean(parsed.carriesOptions),
-    createdWorkspaceId:
-      typeof parsed.createdWorkspaceId === "string" && parsed.createdWorkspaceId
-        ? parsed.createdWorkspaceId
-        : null,
-    pendingAgentId: pendingThreadId,
-    pendingClientMessageId:
-      typeof parsed.pendingClientMessageId === "string" && parsed.pendingClientMessageId
-        ? parsed.pendingClientMessageId
-        : null,
-    pendingHadImages: Boolean(parsed.pendingHadImages),
-    pendingHadAttachments: Boolean(parsed.pendingHadAttachments),
-  };
-}
 
 function savedModelId(
   entry: HarnessCatalogEntry | undefined,

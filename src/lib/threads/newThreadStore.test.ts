@@ -22,6 +22,7 @@ import {
   NEW_THREAD_DRAFT_STORAGE_KEY,
   saveNewThreadDraft,
   type CreateThreadOptions,
+  type ForkSourceRef,
 } from "./newThreadStore";
 import { NO_PROJECT_REASON, UNSET_PROJECT_REASON } from "../composer/firstRun";
 import { createOptimisticStore } from "../composer/optimistic";
@@ -1480,6 +1481,106 @@ describe("newThreadStore", () => {
     }
   });
 
+  it("keeps scoped rows during peer replacement and reuses catalogs across unrelated updates", () => {
+    const local = workspace("w1");
+    const remote = workspace("srv_gpu:w1");
+    const peerThread = agent("srv_gpu:a1", { workspaceId: remote.id, title: "Peer" });
+    reopen({
+      remoteCatalog: catalog,
+      initialWorkspaces: [local, remote],
+      initialAgents: [agent("a1"), peerThread],
+    });
+    ctx.setRemoteProjects([project]);
+    const peer = () => ctx.store.catalogForHost("srv_gpu");
+    const original = peer();
+    expect(original.locationById.get(remote.id)?.latestTitle).toBe("Peer");
+    expect(original.locationById.has(local.id)).toBe(false);
+    expect(ctx.store.primaryCatalog().locationById.get(local.id)?.latestTitle).toBe("a1");
+    ctx.setAgents([agent("a1", { title: "Local update" }), peerThread]);
+    ctx.setWorkspaces([{ ...local, branch: "updated" }, remote]);
+    ctx.setProjects([p2]);
+    expect(peer()).toBe(original);
+    const primary = ctx.store.primaryCatalog();
+
+    ctx.setChannelReady(false);
+    expect(peer().loaded).toBe(false);
+    expect(peer().locationById.get(remote.id)?.latestTitle).toBe("Peer");
+    ctx.setCatalogReady(false);
+    ctx.setChannelReady(true);
+    expect(peer().loaded).toBe(false);
+    expect(peer().projectById.has("p1")).toBe(true);
+    expect(ctx.store.primaryCatalog()).toBe(primary);
+    ctx.setAgents([agent("srv_gpu:a1", { workspaceId: remote.id, title: "Replacement" })]);
+    ctx.setCatalogReady(true);
+    expect(peer().loaded).toBe(true);
+    expect(peer().locationById.get(remote.id)?.latestTitle).toBe("Replacement");
+    expect(primary.locationById.has(remote.id)).toBe(false);
+  });
+
+  it("replays only the peer thread after worktree creation, even across a retry and reload", async () => {
+    const opts = { remoteCatalog: catalog };
+    reopen(opts);
+    ctx.setRemoteProjects([project]);
+    ctx.store.openDraft();
+    ctx.store.selectHost("srv_gpu");
+    await settle();
+    const draft = ctx.store.composerDraft()!;
+    draft.onTextChange("Peer task");
+    void draft.onSubmit();
+    const first = must(ctx.calls[0]);
+    const { rawThreadId, clientMessageId } = first.options;
+    const key = toHostKey("srv_gpu", rawThreadId);
+    expect(first.options.mode).toBe("worktree");
+    first.options.onLocationCreated("srv_gpu:w1");
+    first.reject(new Error("lost response"));
+    await settle();
+    ctx.store.openDraft();
+    expect(ctx.store.newThreadHostId()).toBeNull();
+    ctx.store.pendingFor(key)!.onRetry!();
+    const retry = must(ctx.calls[1]);
+    const expected = {
+      mode: "reuse",
+      hostId: "srv_gpu",
+      locationId: "srv_gpu:w1",
+      rawThreadId,
+      clientMessageId,
+      prompt: "Peer task",
+    };
+    expect(retry.options).toMatchObject(expected);
+    ctx.store.movePendingToFolder(key, "f1");
+    retry.reject(new Error("offline"));
+    await settle();
+    ctx.dispose();
+    ctx = setup(opts);
+    ctx.store.openDraft();
+    await settle();
+    void ctx.store.composerDraft()!.onSubmit();
+    const restored = must(ctx.calls[0]);
+    expect(restored.options).toMatchObject(expected);
+    expect(ctx.store.pendingFor(key)?.folderId).toBe("f1");
+    ctx.store.movePendingToFolder(key, null);
+    restored.resolve();
+    await settle();
+    expect(ctx.sidebarState().agentFolders[key]).toBeUndefined();
+    expect(loadNewThreadDraft().pendingAgentId).toBeNull();
+  });
+
+  it("does not checkpoint a foreign or preview workspace as a created location", () => {
+    const { options } = ctx.startThread("Local task");
+    const preview = must(
+      ctx.store.visibleThreads().find((thread) => thread.id === options.rawThreadId),
+    );
+    ctx.store.openDraft();
+    ctx.store.selectLocation({ kind: "workspace", workspaceId: must(preview.workspaceId) });
+    expect(ctx.store.chosenLocation()).toBeNull();
+    expect(ctx.store.newThreadHostId()).toBeNull();
+    for (const key of ["srv_gpu:w1", "pending-ws:preview"]) {
+      expect(() => options.onLocationCreated(key)).toThrow(/location/i);
+      expect(loadNewThreadDraft().destination?.kind).toBe("worktree");
+      expect(ctx.store.selectedPending()?.input.locationId).toBeNull();
+    }
+  });
+
   it("waits for the chosen host to verify a saved workspace before issuing a warning or sending", async () => {
     reopen({ remoteCatalog: catalog });
     ctx.store.openDraft();
@@ -1930,7 +2031,8 @@ describe("newThreadStore", () => {
       boundary,
     );
 
-    expect(ctx.store.forkSourceRef()).toEqual({ threadId: "a1", hostId: null, boundary });
+    const sourceRef: ForkSourceRef = { threadId: "a1", hostId: null, boundary };
+    expect(ctx.store.forkSourceRef()).toEqual(sourceRef);
     expect(ctx.store.composerDraft()!.hasForkContext).toBe(true);
     expect(ctx.store.forkContext()).toEqual({
       sourceTitle: "Stream cache latency",
@@ -1942,6 +2044,8 @@ describe("newThreadStore", () => {
       portable: false,
     });
 
+    const { sessionId, onUpdateFiles } = ctx.store.composerDraft()!;
+    onUpdateFiles((d) => startUploads(d, [pendingUpload("u1")]), sessionId);
     ctx.store.composerDraft()!.onTextChange("Try ring buffer instead");
     ctx.store.selectHost("srv_gpu");
     expect(ctx.store.composerDraft()!.attachments).toEqual([]);
@@ -1963,6 +2067,12 @@ describe("newThreadStore", () => {
     });
 
     ctx.store.selectHost(null);
+    expect(ctx.store.forkSourceRef()).toEqual(sourceRef);
+    const finishUpload = vi.fn((d: FileDraft) =>
+      settleUpload(d, "u1", { attachment: uploadedFile("u1") }),
+    );
+    onUpdateFiles(finishUpload, sessionId);
+    expect(finishUpload).not.toHaveBeenCalled();
     expect(forkRequests).toHaveLength(2);
     expect(must(forkRequests[1])).toMatchObject({
       threadId: "a1",
@@ -2128,6 +2238,21 @@ describe("newThreadStore", () => {
       }),
     ).toBe(false);
     expect(canReusePendingSubmissionIds(pending, 0, { ...target, provider: "codex" })).toBe(false);
+  });
+
+  it("rejects changed project identity even when the workspace or directory is unchanged", () => {
+    for (const destination of [
+      target.destination,
+      { kind: "workspace" as const, workspaceId: "w1" },
+    ]) {
+      const saved = { ...pending, destination: { ...destination, projectId: "p1" } };
+      expect(
+        canReusePendingSubmissionIds(saved, 0, {
+          ...target,
+          destination: { ...destination, projectId: "p2" },
+        }),
+      ).toBe(false);
+    }
   });
 
   it("strips forbidden keys inside deeply nested stored arrays without losing siblings", () => {

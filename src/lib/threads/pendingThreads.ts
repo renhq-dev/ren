@@ -67,11 +67,17 @@ export function derivePendingThreadTitle(prompt: string): string {
   return deriveProvisionalAgentTitle(prompt) ?? i18n().t("threads.pending.newThread");
 }
 
+export const PENDING_WORKSPACE_HOST = "pending-ws";
+
+export function workspaceMatchesHost(workspaceId: string, hostId: string | null): boolean {
+  return hostId !== PENDING_WORKSPACE_HOST && hostIdFromKey(workspaceId) === hostId;
+}
+
 export function buildPendingThreadPreview(input: PendingThreadInput): {
   thread: RenAgent;
   placeholderLocation: RenWorkspace;
 } {
-  const effectiveLocationId = input.locationId ?? `pending-ws:${input.threadId}`;
+  const effectiveLocationId = input.locationId ?? `${PENDING_WORKSPACE_HOST}:${input.threadId}`;
 
   const placeholderLocation = {
     id: effectiveLocationId,

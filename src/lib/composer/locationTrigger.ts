@@ -3,7 +3,7 @@ import { t } from "../i18n/runtime";
 import { createMemo, mapArray, type Accessor } from "solid-js";
 import { hostIdFromValue, hostValue, type HostOption } from "../daemon/hostOptions";
 import { createOpenSnapshot } from "../interaction/stableOrder";
-import type { LocationHost } from "../locations/locationFlow";
+import { offlineLocationHost, type LocationHost } from "../locations/locationFlow";
 import type { ProjectLocationDefaults } from "../sidebar/sidebar";
 import { isFocusableTarget } from "../interaction/focusHandoff";
 import { describeProjectPill, describeWorktreePill } from "../locations/location";
@@ -25,35 +25,72 @@ export interface DraftHostPicker {
 export const COLUMN_ROWS =
   'button:is([data-picker-row],[aria-expanded]):not(:disabled):not([aria-disabled="true"])';
 
+interface PickerSource {
+  catalog: Accessor<NewThreadCatalog>;
+  defaults: Accessor<ProjectLocationDefaults | null | undefined>;
+  projects: Accessor<LocationHost>;
+  defaultBase: (id: string) => string | null;
+  connected: Accessor<boolean>;
+}
+
+export interface PickerGroup extends PickerSource {
+  hostId: string | null;
+  label: string;
+}
+
 export function createPickerCatalogs(
   open: Accessor<boolean>,
   picker: Accessor<DraftHostPicker | null>,
-  catalog: Accessor<NewThreadCatalog>,
+  draft: PickerSource,
 ) {
+  const draftHostId = createMemo(() => draft.catalog().hostId ?? null);
   const hosts = createOpenSnapshot(() => {
     if (!open()) return [];
-    return (
-      picker()?.options ?? [{ value: hostValue(catalog().hostId ?? null), label: "", online: true }]
-    );
+    return picker()?.options ?? [{ value: hostValue(draftHostId()), label: "", online: true }];
   }, open);
   const online = createMemo(() => hosts().filter((h) => h.online));
   const offline = createMemo(() => hosts().filter((h) => !h.online));
-  const catalogs = mapArray(online, (option) => {
-    const hostId = hostIdFromValue(option.value);
-    const current = createMemo(() =>
-      (catalog().hostId ?? null) === hostId ? catalog() : picker()?.catalogForHost(hostId),
+  const bindHost = (hostId: string | null) => {
+    const catalog = () => picker()?.catalogForHost(hostId);
+    const projects = () => picker()?.projectsHostFor(hostId) ?? offlineLocationHost;
+    const other = {
+      catalog,
+      projects,
+      defaults: () => picker()?.defaultsForHost(hostId),
+      defaultBase: (id: string) => catalog()?.projectById.get(id)?.defaultBaseBranch ?? null,
+      connected: () => projects() !== offlineLocationHost,
+    };
+    const source = () => (hostId === draftHostId() ? draft : other);
+    return {
+      hostId,
+      catalog: () => source().catalog(),
+      projects: () => source().projects(),
+      defaults: () => source().defaults(),
+      defaultBase: (id: string) => source().defaultBase(id),
+      connected: () => source().connected(),
+    };
+  };
+  const draftGroup = createMemo<PickerGroup>(() => {
+    const current = draft.catalog();
+    return { ...bindHost(draftHostId()), label: "", catalog: () => current };
+  });
+  const catalogs = mapArray(online, (option): PickerGroup => {
+    const group = bindHost(hostIdFromValue(option.value));
+    const current = createMemo(group.catalog);
+    const ready = createMemo<boolean>(
+      (loaded) => loaded || (!!current() && current()?.loaded !== false),
+      false,
     );
-    const ready = createMemo<boolean>((loaded) => loaded || current()?.loaded !== false, false);
     const snapshot = createOpenSnapshot(() => {
       const live = current();
-      if (ready() && live) return live;
-      const empty = buildNewThreadCatalog([], [], [], hostId, false);
+      if (live && live.loaded !== false) return live;
+      const empty = buildNewThreadCatalog([], [], [], group.hostId, false);
       if (live?.retryProjects) empty.retryProjects = live.retryProjects;
       return empty;
     }, ready);
-    return { hostId, label: option.label, catalog: snapshot };
+    return { ...group, label: option.label, catalog: snapshot };
   });
-  return { catalogs, offline, grouped: () => hosts().length > 1 };
+  return { draftGroup, draftHostId, catalogs, offline, grouped: () => hosts().length > 1 };
 }
 
 interface LocationTriggerInput {

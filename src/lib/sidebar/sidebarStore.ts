@@ -13,6 +13,7 @@ import {
   normalizeSidebarState,
   SIDEBAR_PLUGIN_ID,
 } from "@ren/protocol/ren/sidebar";
+import { hostIdFromKey, parseHostKey, toHostKey } from "../daemon/hostRef";
 import type { PeerChannel } from "../daemon/hostPool";
 import { reportActionFailure } from "../actionFailure";
 import { invokeRenRpc } from "../daemon/daemonRpc";
@@ -52,6 +53,7 @@ import {
   type HarnessDraftPref,
   type NewThreadChoiceInput,
   type ProjectDefault,
+  type ProjectLocationDefaults,
   type SidebarSectionKey,
   type SidebarSortMode,
   type SidebarState,
@@ -426,5 +428,59 @@ export function createSidebarStore(
     toggleSectionCollapsed,
     expandFolder,
     expandSection,
+  };
+}
+
+export interface ProjectDefaults extends ProjectLocationDefaults {
+  clearProjectDefaults: (projectId: string) => void;
+  harnesses: Record<string, ProjectDefault>;
+  setHarness: (projectId: string, value: ProjectDefault | null) => void;
+}
+
+export type ProjectDefaultsStore = Pick<
+  SidebarStore,
+  | "state"
+  | "setProjectDefault"
+  | "setDefaultProject"
+  | "setProjectLocation"
+  | "clearProjectDefaults"
+> &
+  Partial<Pick<SidebarStore, "peer">>;
+
+export function createProjectDefaultsFor(
+  sidebar: ProjectDefaultsStore,
+  available: (hostId: string) => boolean,
+) {
+  return (hostId: string | null): ProjectDefaults | null => {
+    if (hostId && !available(hostId)) return null;
+    const store = hostId ? sidebar.peer?.(hostId) : sidebar;
+    if (!store) return null;
+    return {
+      get defaultProjectId() {
+        const key = sidebar.state().defaultProjectId;
+        if (!key) return null;
+        const pin = parseHostKey(key);
+        return pin.hostId === hostId ? pin.rawId : null;
+      },
+      get locations() {
+        return store.state().projectLocationDefaults ?? {};
+      },
+      setDefaultProject: (id) => {
+        if (id) sidebar.setDefaultProject(toHostKey(hostId, id));
+        else if (hostIdFromKey(sidebar.state().defaultProjectId) === hostId)
+          sidebar.setDefaultProject(null);
+      },
+      setProjectLocation: store.setProjectLocation,
+      clearProjectDefaults: (id) => {
+        store.clearProjectDefaults(id);
+        if (hostId && sidebar.state().defaultProjectId === toHostKey(hostId, id)) {
+          sidebar.setDefaultProject(null);
+        }
+      },
+      get harnesses() {
+        return store.state().projectDefaults ?? {};
+      },
+      setHarness: store.setProjectDefault,
+    };
   };
 }
