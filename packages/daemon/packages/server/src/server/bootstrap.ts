@@ -831,6 +831,7 @@ async function assembleRenDaemon({
     clients: initialAgentManagerState.clients,
     providerDefinitions: initialAgentManagerState.providerDefinitions,
     registry: agentStorage,
+    serverId,
     handoffsDir,
     timeline,
     launchCredentials: renFeatures?.launchCredentials,

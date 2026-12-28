@@ -665,6 +665,7 @@ export interface AgentManagerOptions {
   providerDefinitions?: ProviderEnabledMap;
   idFactory?: () => string;
   registry?: AgentStorage;
+  serverId?: string;
   handoffsDir?: string;
   onWorkspaceStateMayHaveChanged?: (params: { cwd: string }) => void;
   timeline?: AgentTimeline;
@@ -1481,6 +1482,7 @@ export class AgentManager {
   private onAgentDetached?: AgentDetachedCallback;
   private archivedQueueBoundary?: ArchivedQueueBoundary;
   private onWorkspaceStateMayHaveChanged?: (params: { cwd: string }) => void;
+  private readonly serverId: string;
   private clearWorkspaceParentLinks?: AgentManagerOptions["clearWorkspaceParentLinks"];
   private logger: Logger;
   private readonly rescueTimeouts: Required<AgentManagerRescueTimeouts>;
@@ -1500,6 +1502,7 @@ export class AgentManager {
     this.idFactory = options.idFactory ?? (() => randomUUID());
     this.registry = options?.registry;
     this.onWorkspaceStateMayHaveChanged = options?.onWorkspaceStateMayHaveChanged;
+    this.serverId = options.serverId ?? "";
     this.clearWorkspaceParentLinks = options?.clearWorkspaceParentLinks;
     this.mcpBaseUrl = options?.mcpBaseUrl ?? null;
     this.mcpTokenRegistry = options?.mcpTokenRegistry ?? new AgentMcpTokenRegistry();
@@ -4937,7 +4940,13 @@ export class AgentManager {
     previousParentAgentId: string | null;
   }> {
     const registry = this.requireRegistry();
-    await clearParentWorkspaceLinks(agentId, this.agents, registry, this.clearWorkspaceParentLinks);
+    await clearParentWorkspaceLinks(
+      agentId,
+      this.serverId,
+      this.agents,
+      registry,
+      this.clearWorkspaceParentLinks,
+    );
     const liveAgent = this.agents.get(agentId);
     if (liveAgent) {
       const previousParentAgentId = getParentAgentIdFromLabels(liveAgent.labels);

@@ -7,10 +7,11 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { DaemonClient as LinkClient } from "@ren/client/internal/daemon-client";
 import { createRenApi } from "@ren/client";
-import { PARENT_AGENT_ID_LABEL } from "@ren/protocol/agent-labels";
+import { PARENT_AGENT_ID_LABEL, PARENT_SERVER_ID_LABEL } from "@ren/protocol/agent-labels";
 import { SIDEBAR_PLUGIN_ID, type SidebarState } from "@ren/protocol/ren/sidebar";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DaemonClient } from "../../test-utils/daemon-client.js";
+import * as workspaceLinks from "../../workspace-parent-links.js";
 import { createTestRenDaemon } from "../../test-utils/ren-daemon.js";
 
 const cleanup: (() => Promise<unknown>)[] = [];
@@ -82,6 +83,37 @@ async function agentTools(peer: Host, agentId: string) {
   }
   return call;
 }
+
+it("detaches a foreign child without looking up its parent's ID on this daemon", async () => {
+  const host = await start();
+  const { agentManager, agentStorage } = host.instance.daemon;
+  const config = { provider: "claude", cwd: host.instance.workDir } as const;
+  const local = await agentManager.createAgent(config, undefined, { workspaceId: "local" });
+  await agentManager.closeAgent(local.id);
+  const lookup = vi.spyOn(agentStorage, "get");
+  const clear = vi.spyOn(workspaceLinks, "clearWorkspaceParentLinks");
+  for (const serverId of ["foreign", host.id, undefined]) {
+    const child = await agentManager.createAgent(config, undefined, {
+      workspaceId: "child",
+      labels: {
+        [PARENT_AGENT_ID_LABEL]: local.id,
+        ...(serverId && { [PARENT_SERVER_ID_LABEL]: serverId }),
+        role: "reviewer",
+      },
+    });
+    lookup.mockClear();
+    const { record } = await agentManager.detachAgent(child.id);
+    expect(lookup.mock.calls.filter(([id]) => id === local.id)).toHaveLength(
+      serverId === "foreign" ? 0 : 1,
+    );
+    expect(clear).toHaveBeenLastCalledWith(expect.anything(), {
+      workspaceId: "child",
+      agentId: child.id,
+      parentWorkspaceId: serverId === "foreign" ? null : "local",
+    });
+    expect(record.labels).toEqual({ role: "reviewer" });
+  }
+});
 
 it("routes a peer agent's sidebar tools over a one-way link and replays offline moves", async () => {
   const peer = await start();
