@@ -94,6 +94,7 @@ function mount(opts: {
   onReadyChange?: (id: string | null) => void;
   connState?: () => DaemonConnState;
   hostOffline?: () => string | null;
+  onOpenHosts?: (opener: HTMLElement) => void;
   onFork?: () => Promise<void>;
   searchOpen?: () => boolean;
   handleRef?: (handle: TimelineHandle | null) => void;
@@ -110,6 +111,7 @@ function mount(opts: {
         onReadyChange={opts.onReadyChange}
         connState={opts.connState?.() ?? "connected"}
         hostOffline={opts.hostOffline?.() ?? null}
+        onOpenHosts={opts.onOpenHosts ?? (() => {})}
         bottomInset={opts.bottomInset?.() ?? 108}
         searchOpen={opts.searchOpen?.() ?? false}
         handleRef={opts.handleRef}
@@ -325,13 +327,26 @@ describe("Timeline bottom space and node stability", () => {
         .querySelector<HTMLElement>("[data-context-scope]")!
         .style.getPropertyValue("--canvas-top-inset");
 
-    mount({ client, threadId: "t-offline", searchOpen, hostOffline });
+    const onOpenHosts = vi.fn();
+    const handles: (TimelineHandle | null)[] = [];
+    mount({
+      client,
+      threadId: "t-offline",
+      searchOpen,
+      hostOffline,
+      onOpenHosts,
+      handleRef: (handle) => handles.push(handle),
+    });
     const offlinePane = await vi.waitFor(() => {
       const title = [...host.querySelectorAll("p")].find((el) => el.textContent === "Host offline");
       expect(title).toBeDefined();
       return title!.parentElement!;
     });
     expect(wrapTopInset()).toBe("");
+    expect(handles[0]?.offlinePaneOpen()).toBe(true);
+    const action = offlinePane.querySelector("button")!;
+    action.click();
+    expect(onOpenHosts).toHaveBeenCalledExactlyOnceWith(action);
     expect(offlinePane.style.getPropertyValue("--canvas-top-inset")).toBe("var(--bar-inset, 0px)");
     setSearchOpen(true);
     expect(wrapTopInset()).toBe("");
@@ -340,6 +355,7 @@ describe("Timeline bottom space and node stability", () => {
     );
 
     setHostOffline(null);
+    expect(handles[0]?.offlinePaneOpen()).toBe(false);
     const loadingPane = await vi.waitFor(() => {
       const el = host.querySelector<HTMLElement>('[aria-busy="true"]');
       expect(el).not.toBeNull();

@@ -7,6 +7,8 @@ import { attachScrollFade } from "../../lib/motion/scrollFade";
 import { isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { resolveTabKey } from "../../lib/interaction/tabs";
 import { BaseButton } from "../ui/BaseButton";
+import { describeHostStatus } from "../../lib/daemon/hostsAdmin";
+import { createOfflineRetryClock } from "../../lib/harnesses/hostScope";
 import { HostGlyph } from "../ui/HostGlyph";
 import { LiveDot } from "../ui/LiveDot";
 import { SectionHeader } from "../ui/SectionHeader";
@@ -69,6 +71,22 @@ function HostScopePicker(props: {
   disabled?: boolean | undefined;
 }) {
   const labelId = createUniqueId();
+  const options = createMemo(() =>
+    props.scope.options.map((option) => {
+      const peer = option.peer;
+      const nowMs = createOfflineRetryClock(() => peer ?? null);
+      const state = createMemo(() => {
+        if (peer?.enabled && peer.status === "online" && !option.online) {
+          return { tone: "connecting" as const, label: t("locations.host.status.connecting") };
+        }
+        if (peer) return describeHostStatus(peer, nowMs());
+        return option.online
+          ? { tone: "online" as const, label: t("settings.nav.hostOnline") }
+          : { tone: "offline" as const, label: t("settings.nav.hostOffline") };
+      });
+      return { ...option, state };
+    }),
+  );
   return (
     <div class={props.compact ? styles.hostScope : styles.hostScopeIndex} data-host-scope="">
       <SectionHeader id={labelId} class={props.compact ? styles.srOnly : styles.hostScopeLabel}>
@@ -76,22 +94,21 @@ function HostScopePicker(props: {
       </SectionHeader>
       <Select
         value={props.scope.value}
-        options={props.scope.options}
+        options={options()}
+        noTranslate
         aria-label={t("settings.nav.configuringHost")}
         class={props.compact ? styles.hostSelect : undefined}
         disabled={props.disabled}
-        icon={(option, place) =>
-          place === "menu" ? (
-            <HostGlyph tone={option.online ? "online" : "offline"} size={14} />
-          ) : null
-        }
-        tag={(option) =>
-          option.online ? (
-            <span class={styles.srOnly}>{t("settings.nav.hostOnline")}</span>
-          ) : (
-            <span class={styles.hostOffline}>{t("settings.nav.hostOffline")}</span>
-          )
-        }
+        icon={(option) => <HostGlyph tone={option.state().tone} size={14} />}
+        tag={(option) => (
+          <span
+            class={option.state().tone === "online" ? styles.srOnly : styles.hostOffline}
+            data-tooltip={option.state().label}
+            data-tooltip-overflow="true"
+          >
+            {option.state().label}
+          </span>
+        )}
         onChange={(value) => props.scope.onChange(value)}
       />
     </div>

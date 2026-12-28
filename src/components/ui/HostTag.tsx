@@ -1,10 +1,12 @@
-import { createMemo, Show } from "solid-js";
+import { createContext, createMemo, Show } from "solid-js";
 import Server from "lucide-solid/icons/server";
 import type { describeHostStatus } from "../../lib/daemon/hostsAdmin";
 import { IconBadge } from "./IconBadge";
 import { Pill } from "./Pill";
 import { StatusDot } from "./StatusDot";
 import styles from "./HostTag.module.css";
+
+export const HostLabelContext = createContext<(id: string | null) => string | null>(() => null);
 
 interface HostTagProps {
   label: string | null | undefined;

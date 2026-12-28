@@ -87,6 +87,7 @@ export interface TimelineHandle {
   readSentPrompts: ReadSentPrompts;
   forwardWheel: (e: WheelEvent) => void;
   floatingNoticeOpen: Accessor<boolean>;
+  offlinePaneOpen: Accessor<boolean>;
   latestReply: Accessor<LatestReply | null>;
 }
 
@@ -106,6 +107,7 @@ interface TimelineProps {
   waitingActions?: WaitingActions;
   connState?: DaemonConnState;
   hostOffline?: string | null;
+  onOpenHosts?: (opener: HTMLElement) => void;
   bottomInset: number;
   suppressFloatingError?: boolean;
   creating?: boolean;
@@ -473,6 +475,7 @@ export function Timeline(props: TimelineProps) {
       readSentPrompts,
       forwardWheel: viewport.forwardWheel,
       floatingNoticeOpen,
+      offlinePaneOpen: () => paneState()?.kind === "offline",
       latestReply,
     }),
   );
@@ -566,7 +569,15 @@ export function Timeline(props: TimelineProps) {
             icon={<WifiOff size={18} strokeWidth={1.85} aria-hidden="true" />}
             title={offline()}
             detail={t("timeline.state.offlineDetail")}
-          />
+          >
+            <Show when={props.onOpenHosts}>
+              {(open) => (
+                <PaneAction onClick={(event) => open()(event.currentTarget)}>
+                  {t("chrome.notice.openHosts")}
+                </PaneAction>
+              )}
+            </Show>
+          </MessagePane>
         )}
       </Show>
 

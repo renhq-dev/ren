@@ -29,12 +29,13 @@ export function buildHostOptions<T extends ListedHost>(input: {
   primaryOnline?: boolean;
   remoteHosts: readonly T[];
   isOnline?: (host: T) => boolean;
-}): HostOption[] {
+}): (HostOption & { peer?: T })[] {
   const { primaryLabel, primaryOnline = true, remoteHosts, isOnline = () => true } = input;
   return [
     { value: PRIMARY_HOST_VALUE, label: primaryLabel, online: primaryOnline },
     ...remoteHosts.map((host) => ({
       value: host.serverId ?? `reg:${host.registrationId}`,
+      peer: host,
       label: hostDisplayLabel(host),
       online: isOnline(host),
     })),

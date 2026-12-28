@@ -300,6 +300,16 @@
   "composer.input.transcribing": "Transcribing…",
   "composer.location.addProject": "Add project",
   "composer.location.addProjectEllipsis": "Add project…",
+  "composer.location.addProjectOnHost": {
+    "message": "Add project on {host}",
+    "description": "Accessible label and tooltip for adding a project on a specific host",
+    "placeholders": {
+      "host": {
+        "type": "string",
+        "description": "Host name"
+      }
+    }
+  },
   "composer.location.ariaPrefix": {
     "message": "Location: {project}",
     "description": "Prefix of the accessible label for the location trigger button",
@@ -337,20 +347,6 @@
   "composer.location.existingWorktrees": "Existing worktrees",
   "composer.location.formLoadError": "Couldn't load the form",
   "composer.location.fromBranchOrPr": "From branch or PR…",
-  "composer.location.hostDetail": {
-    "message": "{label} · {detail}",
-    "description": "Picker heading or action with host context, or host name with its status",
-    "placeholders": {
-      "label": {
-        "type": "string",
-        "description": "Project, action or host name"
-      },
-      "detail": {
-        "type": "string",
-        "description": "Host name or localized host status"
-      }
-    }
-  },
   "composer.location.hostValue": {
     "message": "Host: {host}",
     "description": "Accessible label for the host selector button",

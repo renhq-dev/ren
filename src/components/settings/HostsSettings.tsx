@@ -513,7 +513,9 @@ export default function HostsSettings(props: HostsSettingsProps) {
                                 </span>
                                 <span class={list.body}>
                                   <span class={styles.line}>
-                                    <span class={list.title}>{name()}</span>
+                                    <span class={list.title} translate="no">
+                                      {name()}
+                                    </span>
                                     <span
                                       class={showWord() ? styles.stateText : styles.srOnly}
                                       data-tone={status().tone}

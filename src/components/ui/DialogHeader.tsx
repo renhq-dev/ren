@@ -157,6 +157,7 @@ export function DialogHeader<T extends string>(props: DialogHeaderProps<T>) {
               >
                 {props.titleContent ?? props.title}
               </h2>
+              {meta()}
             </nav>
             <Show when={twoLine()}>{subtitleLine()}</Show>
           </div>

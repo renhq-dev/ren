@@ -7,6 +7,7 @@ import {
   onCleanup,
   onMount,
   runWithOwner,
+  type ParentProps,
   Show,
 } from "solid-js";
 import { selectSameWorktreeThreads } from "./lib/threads/activeWork";
@@ -86,6 +87,7 @@ import {
 } from "./lib/settings/settingsController";
 import { LeftSidebar } from "./components/sidebar/LeftSidebar";
 import { PaneResizer } from "./components/sidebar/PaneResizer";
+import { HostLabelContext } from "./components/ui/HostTag";
 import { AppContext, type AppContextValue } from "./components/AppContext";
 import { AppMainStage, type AppMainStageHandle } from "./components/AppMainStage";
 import { AppOverlays } from "./components/AppOverlays";
@@ -170,6 +172,13 @@ export default function App() {
     reconnect: () => void daemon.connect(),
   });
   const primaryHostId = createMemo(() => daemon.hostPool.primaryHost()?.serverId ?? null);
+  const HostProvider = (props: ParentProps) => (
+    <PrimaryHostContext.Provider value={primaryHostId}>
+      <HostLabelContext.Provider value={daemon.hostPool.hostLabelFor}>
+        {props.children}
+      </HostLabelContext.Provider>
+    </PrimaryHostContext.Provider>
+  );
   const messageFileReader = (hostId: string | null) =>
     daemon.connState() === "connected" ? (daemon.getClientForHost(hostId)?.readFile ?? null) : null;
   const [prWatch, setPrWatch] = createSignal<PrWatchStore | null>(null);
@@ -944,7 +953,7 @@ export default function App() {
   const invokedSubagents = invokedSubagentsForStage(appContext);
 
   return (
-    <PrimaryHostContext.Provider value={primaryHostId}>
+    <HostProvider>
       <InstructionsContext.Provider value={instructions}>
         <PrWatchContext.Provider value={prWatch}>
           <InvokedSubagentContext.Provider value={invokedSubagents}>
@@ -1074,6 +1083,6 @@ export default function App() {
           </InvokedSubagentContext.Provider>
         </PrWatchContext.Provider>
       </InstructionsContext.Provider>
-    </PrimaryHostContext.Provider>
+    </HostProvider>
   );
 }

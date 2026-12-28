@@ -682,7 +682,13 @@ describe("NewThreadLocationBar", () => {
       const projectRows = () => [
         ...column().querySelectorAll<HTMLButtonElement>("[data-picker-row]"),
       ];
-      expect(column().textContent).toContain("Lab Mini · Offline");
+      expect(column().textContent).not.toContain("·");
+      expect(
+        [...column().querySelectorAll('[translate="no"]')].find(
+          (el) => el.textContent === "Lab Mini",
+        )?.parentElement?.nextElementSibling?.textContent,
+      ).toBe("Offline");
+      expect(column().querySelector('[aria-label="Add project on GPU Box"]')).not.toBeNull();
       expect(row("Other projects").textContent).toContain("2");
       type(search(), "fresh");
       expect(projectRows()).toHaveLength(2);
@@ -696,7 +702,8 @@ describe("NewThreadLocationBar", () => {
       expect(local!.getAttribute("aria-current")).toBe("true");
       expect(remote!.hasAttribute("aria-current")).toBe(false);
       remote!.click();
-      expect(picker()!.textContent).toContain("ren · GPU Box");
+      expect(picker()!.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
+      expect(picker()!.textContent).not.toContain("·");
       expect(row("New worktree").textContent).toContain("trunk");
       expect(row("Main checkout").textContent).toContain("Default");
       expect(onChange).not.toHaveBeenCalled();
@@ -756,7 +763,9 @@ describe("NewThreadLocationBar", () => {
       expect(row("Other projects")).toBeUndefined();
       row("fresh").focus();
       expect(row("fresh").dataset.browsed).toBe("true");
-      expect(picker()!.textContent).toContain(active ? "fresh · Mac Studio" : "fresh · GPU Box");
+      expect(picker()!.querySelector("[data-host-tag]")?.textContent).toBe(
+        active ? "Mac Studio" : "GPU Box",
+      );
     },
   );
 
@@ -812,7 +821,7 @@ describe("NewThreadLocationBar", () => {
     expect(document.activeElement).toBe(toggle);
     toggle.click();
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(picker()!.textContent).not.toContain("fresh · Mac Studio");
+    expect(picker()!.querySelector("[data-host-tag]")).toBeNull();
     search().focus();
     press("ArrowDown");
     expect(document.activeElement).toBe(toggle);
@@ -842,7 +851,8 @@ describe("NewThreadLocationBar", () => {
     expect(document.activeElement).toBe(local);
     press("ArrowDown");
     expect(document.activeElement).toBe(remote);
-    expect(picker()!.textContent).toContain("ren · GPU Box");
+    expect(picker()!.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
+    expect(picker()!.textContent).not.toContain("·");
     press("ArrowRight");
     expect(document.activeElement).toBe(row("New worktree"));
     press("ArrowLeft");

@@ -1,6 +1,6 @@
 import { createMemo, createSignal, type Accessor } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
-import { parseHostKey, toHostKey } from "../daemon/hostRef";
+import { crossHostLabel, parseHostKey, toHostKey } from "../daemon/hostRef";
 import { t } from "../i18n/runtime";
 import { isInsideSurrogatePair } from "../records";
 import { createOpenSnapshot } from "../interaction/stableOrder";
@@ -29,6 +29,8 @@ import { createSuggestionList } from "./suggestionList";
 export interface MentionCandidate {
   id: string;
   shortId: string;
+  hostLabel: string | null;
+  hostName: string | null;
   title: string;
   contextLabel: string;
   disambiguator: string | null;
@@ -43,6 +45,8 @@ export interface MentionCandidate {
 
 interface MentionBuildOptions extends ThreadStatusFloors {
   unreadIds?: ReadonlySet<string>;
+  anchorKey?: string | null;
+  hostLabelFor?: (hostId: string | null) => string | null;
   primaryHostId?: string | null;
 }
 
@@ -231,14 +235,15 @@ export function buildMentionCandidates(
   const activeById = new Map<string, RenAgent>();
   for (const a of active) activeById.set(a.id, a);
 
-  const normalizedIds = active.map((a) => ({ id: a.id, lower: a.id.toLowerCase() }));
+  const shortIds = computeUniqueShortIds(active.map((a) => parseHostKey(a.id).rawId));
   const out: MentionCandidate[] = [];
 
   for (const thread of active) {
     const location = thread.workspaceId ? (locationById.get(thread.workspaceId) ?? null) : null;
     if (location?.background) continue;
 
-    const shortId = computeUniqueShortId(thread.id, normalizedIds);
+    const { hostId, rawId } = parseHostKey(thread.id);
+    const shortId = shortIds.get(rawId) ?? rawId;
     const title = resolveMentionTitle(thread, location);
 
     const parentThreadId = readParentThreadId(thread, location, options.primaryHostId);
@@ -269,6 +274,10 @@ export function buildMentionCandidates(
     out.push({
       id: thread.id,
       shortId,
+      hostName: options.hostLabelFor?.(hostId) ?? null,
+      hostLabel: options.hostLabelFor
+        ? crossHostLabel(thread.id, options.anchorKey, options.hostLabelFor)
+        : null,
       title,
       contextLabel: ctx.contextLabel,
       disambiguator: null,
@@ -285,7 +294,7 @@ export function buildMentionCandidates(
   const colliding = findCollidingIds(
     out,
     (c) => c.id,
-    (c) => `${c.title}\n${c.contextLabel}`,
+    (c) => `${c.title}\n${c.contextLabel}\n${c.hostLabel ?? ""}`,
   );
   return out.map((c) => (colliding.has(c.id) ? { ...c, disambiguator: c.shortId } : c));
 }
@@ -318,6 +327,7 @@ function scoreCandidate(
   const projectLower = (candidate.projectName ?? "").toLowerCase();
   const branchLower = (candidate.branch ?? "").toLowerCase();
   const harnessLower = candidate.harness.toLowerCase();
+  const hostLower = candidate.hostName?.toLowerCase();
   const modelLower = (candidate.model ?? "").toLowerCase();
 
   let score = 0;
@@ -338,6 +348,7 @@ function scoreCandidate(
     } else if (
       projectLower.includes(token) ||
       locationLower.includes(token) ||
+      hostLower?.includes(token) ||
       branchLower.includes(token) ||
       contextLower.includes(token)
     ) {
@@ -423,7 +434,7 @@ export function detectMentionTrigger(
 }
 
 export function formatMentionAnnouncementLabel(candidate: MentionCandidate): string {
-  return [candidate.title, candidate.contextLabel, candidate.disambiguator]
+  return [candidate.title, candidate.contextLabel, candidate.hostLabel, candidate.disambiguator]
     .filter(Boolean)
     .join(", ");
 }

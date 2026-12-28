@@ -1,4 +1,4 @@
-import { createMemo, createSignal, lazy, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, lazy, onCleanup, Show, useContext } from "solid-js";
 import { pickCommit, type GitHistoryStore } from "../../lib/git/gitHistory";
 import { blockRepeatedEnter, isImeComposing } from "../../lib/interaction/inputGuards";
 import { preloadSoon } from "../../lib/idle";
@@ -13,6 +13,7 @@ import {
   type LocationDiffStore,
 } from "../../lib/git/locationDiff";
 import { Dialog } from "../ui/Dialog";
+import { HostLabelContext, HostTag } from "../ui/HostTag";
 import { DialogHeader } from "../ui/DialogHeader";
 import { bindTrailSlide } from "../ui/DialogTrail";
 import { LazyBoundary } from "../ui/LazyBoundary";
@@ -36,7 +37,7 @@ export interface GitDialogProps {
   onClose: () => void;
 }
 
-export type GitWindowProps = GitDialogProps & { view: ChangesView };
+export type GitWindowProps = GitDialogProps & { view: ChangesView; hostLabel?: string | null };
 
 function GitLoadingHeader(props: GitWindowProps) {
   const label = createMemo(() =>
@@ -48,6 +49,7 @@ function GitLoadingHeader(props: GitWindowProps) {
       fallback={
         <DialogHeader
           title={GIT_BRAND}
+          meta={<HostTag compact label={props.hostLabel} />}
           class={styles.header}
           closeLabel={t("git.dialog.close")}
           onClose={() => props.onClose()}
@@ -57,7 +59,12 @@ function GitLoadingHeader(props: GitWindowProps) {
       <div class={split.headers}>
         <GitRailHeader
           branch={props.branch}
-          action={<GitRefreshButton pending={false} disabled onRefresh={() => {}} />}
+          action={
+            <>
+              <HostTag compact label={props.hostLabel} />
+              <GitRefreshButton pending={false} disabled onRefresh={() => {}} />
+            </>
+          }
         />
         <DialogHeader
           title={label()}
@@ -72,6 +79,12 @@ function GitLoadingHeader(props: GitWindowProps) {
 
 export function GitDialog(props: GitDialogProps) {
   preloadSoon(() => GitWindow.preload());
+  const hostLabelFor = useContext(HostLabelContext);
+  const hostLabel = createMemo(() => {
+    if (!props.view) return null;
+    const id = props.diff.hostId();
+    return id ? hostLabelFor(id) : null;
+  });
   const [panel, setPanel] = createSignal<HTMLDivElement>();
   const [stage, setStage] = createSignal<HTMLElement>();
   let bodyEl: HTMLDivElement | undefined;
@@ -131,12 +144,13 @@ export function GitDialog(props: GitDialogProps) {
         <LazyBoundary
           title={t("format.git.loadError")}
           label={t("git.changes.loading")}
-          header={<GitLoadingHeader {...props} view={view()} />}
+          header={<GitLoadingHeader {...props} view={view()} hostLabel={hostLabel()} />}
           stageClass={props.isMobile ? undefined : split.paneOnly}
         >
           <GitWindow
             {...props}
             view={view()}
+            hostLabel={hostLabel()}
             panel={panel}
             bodyRef={(el) => {
               bodyEl = el;

@@ -52,6 +52,7 @@ interface SelectProps<O extends SelectOption> {
   options: readonly O[];
   groups?: readonly SelectGroup[] | undefined;
   placeholder?: string;
+  noTranslate?: boolean;
   disabled?: boolean | undefined;
   keepRemoved?: boolean | undefined;
   invalid?: boolean;
@@ -359,6 +360,7 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
         <span class={styles.valueRow}>
           <span
             class={`${styles.value} ${selected() ? "" : styles.placeholder}`}
+            translate={props.noTranslate ? "no" : undefined}
             data-placeholder={selected() ? undefined : ""}
             data-tooltip={selected()?.label ?? props.placeholder}
             data-tooltip-overflow="true"
@@ -493,7 +495,12 @@ export function Select<O extends SelectOption>(props: SelectProps<O>) {
                                 {(node) => <span class={styles.icon}>{node()}</span>}
                               </Show>
                               <span class={styles.optionMain}>
-                                <span class={rows.rowLabel}>{item().option.label}</span>
+                                <span
+                                  class={rows.rowLabel}
+                                  translate={props.noTranslate ? "no" : undefined}
+                                >
+                                  {item().option.label}
+                                </span>
                                 {props.tag ? props.tag(item().option) : null}
                               </span>
                             </span>

@@ -16,6 +16,7 @@ import { MessageFileReaderContext, toTimelineItem } from "../../lib/timeline/tim
 import { makeToolCall } from "../../test/builders";
 import { bindContextMenus } from "../../lib/interaction/contextMenu";
 import { createContentClicks } from "../../lib/shell/contentClicks";
+import { HostLabelContext } from "../ui/HostTag";
 import { ContextMenuHost } from "../ui/ContextMenu";
 import { TimelineRow } from "./TimelineRow";
 
@@ -129,16 +130,20 @@ describe("thread message on a remote thread", () => {
     const unbind = bindThreadLinks(document);
     const unmount = render(
       () => (
-        <PrimaryHostContext.Provider value={() => "srv_self"}>
-          <div data-host-id="srv_gpu">
-            <TimelineRow
-              item={senderFrom(serverId)}
-              hostId="srv_gpu"
-              client={client}
-              threads={[]}
-            />
-          </div>
-        </PrimaryHostContext.Provider>
+        <HostLabelContext.Provider
+          value={(id) => (id === "srv_gpu" ? "GPU Box" : (id ?? "Studio"))}
+        >
+          <PrimaryHostContext.Provider value={() => "srv_self"}>
+            <div data-host-id="srv_gpu">
+              <TimelineRow
+                item={senderFrom(serverId)}
+                hostId="srv_gpu"
+                client={client}
+                threads={[]}
+              />
+            </div>
+          </PrimaryHostContext.Provider>
+        </HostLabelContext.Provider>
       ),
       document.body,
     );
@@ -156,6 +161,7 @@ describe("thread message on a remote thread", () => {
 
   it("keeps a sender from this host on this host, even when it is not listed", () => {
     const { fetchAgent, follow, link } = mountFollowing("srv_self");
+    expect(document.querySelector("[data-host-tag]")?.textContent).toBe("Studio");
     expect(link.dataset.threadId).toBe("s1");
     expect(fetchAgent).toHaveBeenCalledWith({ agentId: "s1" });
     expect(follow).toHaveBeenCalledTimes(1);
@@ -164,8 +170,14 @@ describe("thread message on a remote thread", () => {
     expect(firstCall[2]).toBe(RESOLVED_THREAD);
   });
 
+  it("omits the host for another sender on the same remote", () => {
+    mountFollowing("srv_gpu");
+    expect(document.querySelector("[data-host-tag]")).toBeNull();
+  });
+
   it("keys a sender from a third host on that host rather than the thread's", () => {
     const { fetchAgent, follow, link } = mountFollowing("srv_ci");
+    expect(document.querySelector("[data-host-tag]")?.textContent).toBe("srv_ci");
     expect(link.dataset.threadId).toBe("srv_ci:s1");
     expect(fetchAgent).toHaveBeenCalledWith({ agentId: "srv_ci:s1" });
     expect(follow.mock.calls[0]?.[0]).toBe("srv_ci:s1");

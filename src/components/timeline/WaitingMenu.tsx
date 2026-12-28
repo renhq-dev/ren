@@ -19,7 +19,7 @@ import {
 } from "../../lib/threads/activeWork";
 import { formatElapsedSeconds } from "../../lib/timeFormat";
 import { t } from "../../lib/i18n/runtime";
-import { hostIdFromKey } from "../../lib/daemon/hostRef";
+import { crossHostLabel, hostIdFromKey } from "../../lib/daemon/hostRef";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { primaryHarnessCatalog } from "../../lib/harnesses/harnesses";
 import { attachHoverGlide } from "../../lib/motion/hoverGlide";
@@ -47,6 +47,7 @@ import {
   HarnessSubagentRow,
   ThreadRow,
 } from "../rightSidebar/ActivityRows";
+import { HostLabelContext } from "../ui/HostTag";
 import rows from "../ui/MenuRows.module.css";
 import { Popover } from "../ui/Popover";
 import { ErrorBanner } from "../ui/States";
@@ -141,6 +142,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
   );
 
   const waitingWork = createMemo(() => props.activity.bgItems().filter((b) => bgIds().has(b.id)));
+  const hostLabelFor = useContext(HostLabelContext);
   const prWatch = useContext(PrWatchContext);
   const invokedSubagents = useContext(InvokedSubagentContext);
   const subagentCatalog = createMemo(
@@ -326,6 +328,7 @@ export default function WaitingMenu(props: WaitingMenuProps) {
               return (
                 <ThreadRow
                   node={n()}
+                  hostLabel={crossHostLabel(n().thread.id, props.threadId, hostLabelFor)}
                   age={settled() ? null : formatAge(n().thread.activeTurn?.startedAt)}
                   settled={settled()}
                   role={asMenu() ? "menuitem" : undefined}

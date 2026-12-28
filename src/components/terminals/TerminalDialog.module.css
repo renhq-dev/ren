@@ -40,9 +40,11 @@
   min-width: 0;
   height: 100%;
   padding: 0 var(--pad-row-x);
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-content: center;
   align-items: center;
-  gap: var(--gap-row);
+  gap: var(--gap-list) var(--gap-row);
   border-radius: inherit;
   corner-shape: inherit;
   font-size: var(--text-sm);
@@ -69,17 +71,12 @@ button.railRowMain::after {
   outline-offset: -2px;
 }
 
-.railRowText {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: baseline;
-  gap: var(--gap-inline);
-  overflow: hidden;
+.railRowWrap:has(.railRowAlias) {
+  height: 48px;
 }
 
-.railRowName {
-  flex: 0 1 auto;
+.railRowName,
+.railRowAlias {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -87,17 +84,14 @@ button.railRowMain::after {
 }
 
 .railRowAlias {
-  flex: 0 999 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  grid-column: 2 / -1;
+  grid-row: 2;
   font-weight: 400;
   color: var(--row-muted, var(--text-muted));
 }
 
 .hostTag {
-  max-width: 72px;
+  justify-self: end;
   transition: opacity var(--dur-press) var(--ease-out);
 }
 
@@ -121,6 +115,10 @@ button.railRowMain::after {
   margin-right: calc(var(--pad-row-x) - var(--icon-btn-outset-xs));
 }
 
+.railRowWrap:has(.railCloseArmed) .hostTag {
+  display: none;
+}
+
 .railRowWrap .railClose.railCloseArmed {
   margin-right: 4px;
 }
@@ -136,11 +134,11 @@ button.railRowMain::after {
     pointer-events: none;
   }
 
-  .railRowWrap:hover .railClose:not(.railCloseArmed),
-  .railRowActive .railClose:not(.railCloseArmed),
-  .railRowWrap:focus-within .railClose:not(.railCloseArmed),
-  .railRowWrap .railClose:not(.railCloseArmed):focus-visible,
-  .railRowWrap .railClose:not(.railCloseArmed):is(:disabled, [aria-disabled="true"]) {
+  .railRowWrap:has(.railRowAlias) .railClose:not(.railCloseArmed) {
+    top: 30%;
+  }
+
+  .railRowWrap:is(:hover, :focus-within) .railClose:not(.railCloseArmed) {
     color: var(--text-muted);
     pointer-events: auto;
   }
@@ -150,26 +148,14 @@ button.railRowMain::after {
     color: var(--text-primary);
   }
 
-  .railRowWrap.railRowActive:has(.railClose:not(.railCloseArmed))
+  .railRowWrap:is(:hover, :focus-within):has(.railClose:not(.railCloseArmed))
     .railRowMain:not(:has(.hostTag))
-    .railRowText,
-  .railRowWrap:hover:has(.railClose:not(.railCloseArmed))
-    .railRowMain:not(:has(.hostTag))
-    .railRowText,
-  .railRowWrap:focus-within:has(.railClose:not(.railCloseArmed))
-    .railRowMain:not(:has(.hostTag))
-    .railRowText,
-  .railRowWrap:has(.railClose:not(.railCloseArmed):is(:disabled, [aria-disabled="true"]))
-    .railRowMain:not(:has(.hostTag))
-    .railRowText {
+    .railRowName {
     -webkit-mask-image: linear-gradient(to left, transparent 24px, #000 52px);
     mask-image: linear-gradient(to left, transparent 24px, #000 52px);
   }
 
-  .railRowWrap.railRowActive:has(.railClose:not(.railCloseArmed)) .hostTag,
-  .railRowWrap:hover:has(.railClose:not(.railCloseArmed)) .hostTag,
-  .railRowWrap:focus-within:has(.railClose:not(.railCloseArmed)) .hostTag,
-  .railRowWrap:has(.railClose:not(.railCloseArmed):is(:disabled, [aria-disabled="true"])) .hostTag {
+  .railRowWrap:is(:hover, :focus-within):has(.railClose:not(.railCloseArmed)) .hostTag {
     opacity: 0;
     pointer-events: none;
   }
@@ -232,10 +218,6 @@ button.railRowMain::after {
   transition: background var(--dur-press) var(--ease-out);
 }
 
-.switcher:has(.switcherHost) {
-  padding-block: 3px;
-}
-
 .switcher:focus-visible {
   outline-offset: -2px;
 }
@@ -253,39 +235,16 @@ button.railRowMain::after {
   transition-duration: var(--dur-press-in);
 }
 
-.switcherText {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.switcherTitle,
-.switcherHost {
+.switcherTitle {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.switcherTitle {
   font-family: var(--font-display);
   font-size: var(--text-base);
   line-height: 1.4;
   letter-spacing: var(--text-base-tracking);
   font-weight: 600;
-}
-
-.switcherTitle:has(+ .switcherHost) {
-  line-height: 1.25;
-}
-
-.switcherHost {
-  font-family: var(--font-sans);
-  font-size: var(--text-sm);
-  line-height: 1.25;
-  letter-spacing: var(--text-sm-tracking);
-  font-weight: 400;
-  color: var(--text-secondary);
 }
 
 .srOnly {
@@ -314,17 +273,6 @@ button.railRowMain::after {
 
 .switcherRow:has(.railClose:active) {
   background: var(--bg-active);
-}
-
-.switcherRow .railRowText {
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--gap-list);
-}
-
-.switcherRow .railRowName,
-.switcherRow .railRowAlias {
-  line-height: 1.25;
 }
 
 .tabActions {

@@ -26,7 +26,7 @@ import type { DraftContent } from "../../lib/composer/composerDrafts";
 import type { DeliveryMode } from "../../lib/composer/composerDelivery";
 import type { previewDictation } from "../../lib/voice/dictation";
 import { isFileNameListing, readPastedFiles } from "../../lib/composer/fileAttachments";
-import { PrimaryHostContext } from "../../lib/daemon/hostRef";
+import { PrimaryHostContext, toHostKey } from "../../lib/daemon/hostRef";
 import { ignoreHeldKey, isImeKeyEvent } from "../../lib/interaction/inputGuards";
 import { bindEvent, createKeyedSignal } from "../../lib/interaction/reactive";
 import {
@@ -66,6 +66,7 @@ import type { Box } from "../../lib/interaction/placement";
 import { isTouchKeyboardOpen } from "../../lib/platform/viewport";
 import { SkillPopover } from "./SkillPopover";
 import { createComposerSizing } from "./composerSizing";
+import { HostLabelContext } from "../ui/HostTag";
 import { Button } from "../ui/Button";
 import { Shimmer } from "../ui/Shimmer";
 import { MentionPopover } from "./MentionPopover";
@@ -90,6 +91,7 @@ interface ComposerInputProps extends DraftContent {
   ref: (handle: ComposerInputHandle) => void;
   sessionKey: string | null;
   threadId: string | null;
+  hostId?: string | null;
   draftMode: boolean;
   focusKey: number;
   threads: readonly RenAgent[];
@@ -118,6 +120,7 @@ interface ComposerInputProps extends DraftContent {
 }
 
 export function ComposerInput(props: ComposerInputProps) {
+  const hostLabelFor = useContext(HostLabelContext);
   const primaryHostId = useContext(PrimaryHostContext);
   const suggestionUid = createUniqueId();
   const mentionListId = `composer-mentions-${suggestionUid}`;
@@ -178,6 +181,8 @@ export function ComposerInput(props: ComposerInputProps) {
     threadId,
     locked: creating,
     buildOptions: () => ({
+      anchorKey: threadId() ?? toHostKey(props.hostId, "draft"),
+      hostLabelFor,
       unreadIds: props.unreadThreadIds,
       workingThreadIds: props.workingThreadIds,
       waitingThreadIds: props.waitingThreadIds,

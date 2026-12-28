@@ -141,7 +141,9 @@ export function PrimaryHostCard(props: PrimaryHostCardProps) {
         </span>
         <div class={list.body}>
           <span class={styles.line}>
-            <span class={list.title}>{hostLabel() || primaryHostLabel()}</span>
+            <span class={list.title} translate="no">
+              {hostLabel() || primaryHostLabel()}
+            </span>
             <span
               class={`${styles.version} ${parts.mono}`}
               data-selectable="true"

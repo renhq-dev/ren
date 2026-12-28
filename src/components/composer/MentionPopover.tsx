@@ -1,6 +1,7 @@
 import { Show } from "solid-js";
 import type { MentionCandidate } from "../../lib/composer/mentions";
 import { t } from "../../lib/i18n/runtime";
+import { HostTag } from "../ui/HostTag";
 import { Pill } from "../ui/Pill";
 import { StateGlyph } from "../ui/StateGlyph";
 import styles from "./MentionPopover.module.css";
@@ -52,6 +53,7 @@ export function MentionPopover(props: MentionPopoverProps) {
               </span>
             </Show>
           </span>
+          <HostTag compact label={item().hostLabel} />
         </>
       )}
     </SuggestionPopover>

@@ -1,6 +1,11 @@
 import { createMemo, Show, useContext } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import { PrimaryHostContext, senderOrigin, toHostKey } from "../../lib/daemon/hostRef";
+import {
+  crossHostLabel,
+  PrimaryHostContext,
+  senderOrigin,
+  toHostKey,
+} from "../../lib/daemon/hostRef";
 import {
   resolveModelBrand,
   resolveModelIconLabel,
@@ -21,6 +26,7 @@ import {
   threadMessagePreview,
   threadSenderName,
 } from "../../lib/timeline/turnCards";
+import { HostLabelContext, HostTag } from "../ui/HostTag";
 import { ModelIcon } from "../ui/ModelIcon";
 import { ThreadLink } from "../ui/ThreadLink";
 import { MessageCard, type MessageCardRowProps } from "./MessageCard";
@@ -45,9 +51,11 @@ interface ThreadMessageCardProps extends MessageCardRowProps {
 }
 
 export function ThreadMessageCard(props: ThreadMessageCardProps) {
+  const hostLabelFor = useContext(HostLabelContext);
   const primaryHostId = useContext(PrimaryHostContext);
   const readerForHost = useContext(MessageFileReaderContext);
   const hostId = createMemo(() => senderOrigin(props.message, props.hostId, primaryHostId()));
+  const receiverKey = createMemo(() => toHostKey(props.hostId, "recipient"));
   const senderKey = createMemo(() => {
     const host = hostId();
     const id = props.message.senderId;
@@ -141,13 +149,16 @@ export function ThreadMessageCard(props: ThreadMessageCardProps) {
               }
             >
               {(id) => (
-                <ThreadLink
-                  threadId={id()}
-                  hostId={hostId()}
-                  label={senderName()}
-                  truncate
-                  class={styles.threadMessageSenderLink}
-                />
+                <>
+                  <ThreadLink
+                    threadId={id()}
+                    hostId={hostId()}
+                    label={senderName()}
+                    truncate
+                    class={styles.threadMessageSenderLink}
+                  />
+                  <HostTag compact label={crossHostLabel(id(), receiverKey(), hostLabelFor)} />
+                </>
               )}
             </Show>
             <span

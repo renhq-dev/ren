@@ -25,6 +25,8 @@ import type { UsageReportEntry } from "../../lib/usage/usageReconcile";
 import type { SchedulesSettingsData } from "./schedules/SchedulesSettings";
 import type { HostsSettingsData } from "./HostsSettings";
 import type { ProfilesSettingsData } from "./ProfilesSettings";
+import { HostTag } from "../ui/HostTag";
+import { NoticeAction } from "../ui/States";
 import { Callout } from "../ui/Callout";
 import { Dialog } from "../ui/Dialog";
 import { DialogHeader, type Crumb } from "../ui/DialogHeader";
@@ -224,7 +226,12 @@ export function SettingsDialog(props: SettingsDialogProps) {
     const steps = trail.steps();
     const parents: Crumb[] = [];
     if (props.isMobile && props.tab !== "index") {
-      parents.push({ label: rootCrumbLabel(), disabled, onSelect: () => requestTab("index") });
+      parents.push({
+        label: rootCrumbLabel(),
+        noTranslate: Boolean(props.hostScope && isHostSettingsTab(props.tab)),
+        disabled,
+        onSelect: () => requestTab("index"),
+      });
     }
     if (steps.length === 0) return parents;
     return [
@@ -408,6 +415,11 @@ export function SettingsDialog(props: SettingsDialogProps) {
                   }}
                   title={title()}
                   titleIcon={current()?.icon?.()}
+                  meta={
+                    <Show when={!props.isMobile && isHostSettingsTab(props.tab)}>
+                      <HostTag label={remoteHostLabel()} />
+                    </Show>
+                  }
                   trail={crumbs()}
                   closeLabel={t("settings.dialog.close")}
                   closeDisabled={busy()}
@@ -444,6 +456,11 @@ export function SettingsDialog(props: SettingsDialogProps) {
                               variant="banner"
                               tone="warn"
                               role="status"
+                              action={
+                                <NoticeAction disabled={busy()} onClick={() => requestTab("hosts")}>
+                                  {t("chrome.notice.openHosts")}
+                                </NoticeAction>
+                              }
                             >
                               {notice()}
                             </Callout>

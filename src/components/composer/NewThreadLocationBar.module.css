@@ -509,12 +509,17 @@
 }
 
 .hostHeader [data-tooltip-overflow],
-.placesHeader [data-tooltip-overflow],
+.placesHeader > span:first-child [data-tooltip-overflow],
 .groupHeader > span {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.groupHeader > span + span {
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
 .check {

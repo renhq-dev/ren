@@ -1,4 +1,4 @@
-import { createMemo, createSignal, lazy, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, lazy, onCleanup, Show, useContext } from "solid-js";
 import CodeXml from "lucide-solid/icons/code-xml";
 import FileText from "lucide-solid/icons/file-text";
 import {
@@ -20,6 +20,7 @@ import { bindDeferredFocus, createKeyedSignal } from "../../lib/interaction/reac
 import { fileBaseName, formatLineRange, isMacDesktop } from "../../lib/links";
 import { t } from "../../lib/i18n/runtime";
 import { haptic } from "../../lib/platform/platform";
+import { HostLabelContext, HostTag } from "../ui/HostTag";
 import { Button } from "../ui/Button";
 import { bindTrailSlide } from "../ui/DialogTrail";
 import { CopyPathButton, FileActionsMenu } from "../ui/FileActions";
@@ -53,7 +54,9 @@ interface FilePreviewHeaderProps {
 }
 
 function FilePreviewHeader(props: FilePreviewHeaderProps) {
+  const hostLabelFor = useContext(HostLabelContext);
   const target = createMemo(() => props.navigation.current());
+  const hostId = createMemo(() => fileReadHostId(target().origin));
   const path = createMemo(() => target().path);
   const depth = createMemo(() => props.navigation.depth());
   const localFile = createMemo(() => (isMacDesktop() ? toLocalFileRef(target()) : null));
@@ -103,6 +106,7 @@ function FilePreviewHeader(props: FilePreviewHeaderProps) {
         }}
         title={fileBaseName(path())}
         trail={trail()}
+        meta={<Show when={hostId()}>{(id) => <HostTag label={hostLabelFor(id())} />}</Show>}
         subtitle={
           <div class={styles.path}>
             <Show when={path()} keyed>

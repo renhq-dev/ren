@@ -28,6 +28,7 @@ import {
 } from "../../lib/git/locationDiff";
 import { createDelayedPending, PANE_LOADING_DELAY_MS, useLoadingStart } from "../../lib/pending";
 import { t } from "../../lib/i18n/runtime";
+import { HostTag } from "../ui/HostTag";
 import { DialogHeader } from "../ui/DialogHeader";
 import { SectionHeader } from "../ui/SectionHeader";
 import split from "../ui/SplitDialog.module.css";
@@ -441,10 +442,13 @@ export default function GitView(props: GitViewProps) {
       stageRef={props.stageRef}
       onSelect={select}
       railHeaderAction={
-        <GitRefreshButton
-          pending={hasPendingRefresh()}
-          onRefresh={(trigger) => applyPendingRefresh(trigger)}
-        />
+        <>
+          <HostTag compact label={props.hostLabel} />
+          <GitRefreshButton
+            pending={hasPendingRefresh()}
+            onRefresh={(trigger) => applyPendingRefresh(trigger)}
+          />
+        </>
       }
       header={
         <Show when={isCommits()} fallback={<ChangesHeader {...props} state={changes} />}>

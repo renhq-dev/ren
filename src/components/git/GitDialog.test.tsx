@@ -1,3 +1,4 @@
+import { HostLabelContext } from "../ui/HostTag";
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -82,17 +83,19 @@ async function open(
   diff.hostId = () => options.hostId ?? null;
   dispose = render(
     () => (
-      <GitDialog
-        view={view()}
-        diff={diff}
-        history={history}
-        branch={options.detached ? null : "feature/split"}
-        ahead={baseRef ? 1 : 0}
-        behind={options.behind ?? 0}
-        isMobile={isMobile()}
-        onViewChange={setView}
-        onClose={onClose}
-      />
+      <HostLabelContext.Provider value={(id) => (id === "srv_gpu" ? "GPU Box" : null)}>
+        <GitDialog
+          view={view()}
+          diff={diff}
+          history={history}
+          branch={options.detached ? null : "feature/split"}
+          ahead={baseRef ? 1 : 0}
+          behind={options.behind ?? 0}
+          isMobile={isMobile()}
+          onViewChange={setView}
+          onClose={onClose}
+        />
+      </HostLabelContext.Provider>
     ),
     host,
   );
@@ -148,6 +151,7 @@ describe("GitDialog on desktop", () => {
     const dialog = () => document.querySelector('[role="dialog"]');
     show();
     expect(dialog()).not.toBeNull();
+    expect(dialog()!.querySelector("[data-host-tag]")).toBeNull();
     escape();
     await vi.waitFor(() => expect(document.activeElement).toBe(opener));
     expect(dialog()).toBeNull();
@@ -202,6 +206,7 @@ describe("GitDialog on desktop", () => {
       await open(mobile, { hostId: "srv_gpu", detached: true, baseRef: null, uncommitted: [] });
       const dialog = document.querySelector('[role="dialog"]')!;
       expect(dialog.getAttribute("data-host-id")).toBe("srv_gpu");
+      expect(dialog.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
       expect(control('[role="region"]')?.closest("[data-host-id]")).toBe(dialog);
       all('[role="tab"]').at(-1)!.click();
       expect(control("[data-git-pane]").hidden).toBe(false);

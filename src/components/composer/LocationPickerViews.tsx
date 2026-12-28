@@ -44,6 +44,7 @@ import rows from "../ui/MenuRows.module.css";
 import { MiddleTruncate } from "../ui/MiddleTruncate";
 import { attachMenuGlide } from "../ui/menuGlide";
 import { SearchField } from "../ui/SearchField";
+import { HostTag } from "../ui/HostTag";
 import { SectionAction, SectionHeader } from "../ui/SectionHeader";
 import { InlineEmpty } from "../ui/States";
 import styles from "./NewThreadLocationBar.module.css";
@@ -342,11 +343,7 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
             ? [...group().active, ...group().dormant]
             : group().active;
         });
-        const addLabel = () =>
-          t("composer.location.hostDetail", {
-            label: t("composer.location.addProject"),
-            detail: group().label,
-          });
+        const addLabel = () => t("composer.location.addProjectOnHost", { host: group().label });
         return (
           <Show when={list().length || (!dormant && !isSearching())}>
             <div class={styles.columnGroup} data-host-id={group().hostId ?? ""}>
@@ -449,11 +446,8 @@ export function LocationProjectsColumn(props: LocationProjectsColumnProps) {
       <Show when={!isSearching()}>
         <Keyed each={props.offline} by={(host) => host.value}>
           {(host) => (
-            <SectionHeader class={styles.groupHeader}>
-              {t("composer.location.hostDetail", {
-                label: host().label,
-                detail: t("locations.host.status.offline"),
-              })}
+            <SectionHeader class={styles.groupHeader} meta={t("locations.host.status.offline")}>
+              <span translate="no">{host().label}</span>
             </SectionHeader>
           )}
         </Keyed>
@@ -470,6 +464,7 @@ interface LocationPlacesColumnProps {
   draftWorktreeOptions: NewWorktreeOptions | null;
   grouped: boolean;
   locationsTitle: string;
+  hostLabel: string | undefined;
   browseId: string | null;
   browseLabel: string;
   browseChoice: ProjectChoice | null;
@@ -641,7 +636,10 @@ export function LocationPlacesColumn(props: LocationPlacesColumnProps) {
   return (
     <div class={styles.places} data-host-id={props.catalog.hostId ?? ""}>
       <Show when={props.mode === "popover" && props.grouped && props.browseChoice}>
-        <SectionHeader class={`${styles.groupHeader} ${styles.placesHeader}`}>
+        <SectionHeader
+          class={`${styles.groupHeader} ${styles.placesHeader}`}
+          meta={<HostTag compact label={props.hostLabel} />}
+        >
           <span translate="no" data-tooltip={props.locationsTitle} data-tooltip-overflow="true">
             {props.locationsTitle}
           </span>

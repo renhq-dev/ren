@@ -16,7 +16,7 @@ import {
 } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { shouldCollapseList } from "../../lib/collapsibleList";
-import { hostIdFromKey, type HostInfo } from "../../lib/daemon/hostRef";
+import { crossHostLabel, hostIdFromKey, type HostInfo } from "../../lib/daemon/hostRef";
 import type { GitTab } from "../../lib/git/locationDiff";
 import type { DraftTarget, RightSidebarView } from "../../lib/git/locationGitStore";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
@@ -37,6 +37,7 @@ import { InvokedSubagentContext } from "../../lib/threads/invokedSubagentContext
 import { createSidebarActivity } from "../../lib/threads/sidebarActivity";
 import type { SubagentTreeModel } from "../../lib/threads/subagentTree";
 import type { ThreadActivityStore } from "../../lib/threads/threadActivity";
+import { HostLabelContext } from "../ui/HostTag";
 import { BaseButton } from "../ui/BaseButton";
 import { Disclosure } from "../ui/Disclosure";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
@@ -95,6 +96,7 @@ export function RightSidebar(props: RightSidebarProps) {
     }
   });
   let glide: HoverGlideHandle | undefined;
+  const hostLabelFor = useContext(HostLabelContext);
   const prWatch = useContext(PrWatchContext);
   const invokedSubagents = useContext(InvokedSubagentContext);
   const subagentCatalog = createMemo(
@@ -288,7 +290,12 @@ export function RightSidebar(props: RightSidebarProps) {
           <SectionHeader>{t("rightSidebar.section.subscribedTo")}</SectionHeader>
 
           <Keyed each={subscriptions().peers} by={(n) => n.thread.id}>
-            {(n) => <ThreadRow node={n()} />}
+            {(n) => (
+              <ThreadRow
+                node={n()}
+                hostLabel={crossHostLabel(n().thread.id, threadId(), hostLabelFor)}
+              />
+            )}
           </Keyed>
         </section>
       </Show>

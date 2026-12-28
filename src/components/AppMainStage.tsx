@@ -231,6 +231,10 @@ export function AppMainStage(props: AppMainStageProps) {
       )}
     </Show>
   );
+  const openHosts = (opener: HTMLElement) => app.settings.openSettings("hosts", opener);
+  const showOfflineNotice = createMemo(
+    () => app.draftPresented() || !timeline()?.offlinePaneOpen(),
+  );
   const offlineNotice = (inline: boolean) => (
     <FloatingNotice
       inline={inline}
@@ -240,7 +244,7 @@ export function AppMainStage(props: AppMainStageProps) {
       inert={app.notices.offline.exiting()}
       action={
         <Show when={!app.composerScope().offlineConnecting()}>
-          <NoticeAction onClick={(e) => app.settings.openSettings("hosts", e.currentTarget)}>
+          <NoticeAction onClick={(e) => openHosts(e.currentTarget)}>
             {t("chrome.notice.openHosts")}
           </NoticeAction>
         </Show>
@@ -367,7 +371,9 @@ export function AppMainStage(props: AppMainStageProps) {
                 notice={
                   <Switch>
                     <Match when={inlineNotice() === "connection"}>{connectionNotice(true)}</Match>
-                    <Match when={inlineNotice() === "offline"}>{offlineNotice(true)}</Match>
+                    <Match when={showOfflineNotice() && inlineNotice() === "offline"}>
+                      {offlineNotice(true)}
+                    </Match>
                   </Switch>
                 }
                 threadActions={app.threadActions}
@@ -382,6 +388,7 @@ export function AppMainStage(props: AppMainStageProps) {
 
               <Show
                 when={
+                  showOfflineNotice() &&
                   app.notices.offline.mounted() &&
                   composerHostOffline() &&
                   inlineNotice() !== "offline"
@@ -445,6 +452,7 @@ export function AppMainStage(props: AppMainStageProps) {
                     waitingActions={waitingActions}
                     connState={app.hostOffline() ? "reconnecting" : app.daemon.connState()}
                     hostOffline={app.threadScope.offlineNotice()}
+                    onOpenHosts={openHosts}
                     bottomInset={composerHeight()}
                     suppressFloatingError={
                       !app.hasBooted() ||

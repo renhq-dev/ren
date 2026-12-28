@@ -60,7 +60,9 @@ export const hostSettingsIsolationScenario: QaScenario = {
     const hostListbox = page.getByRole("listbox", { name: "Configuring host" });
     await waitForVisible(hostListbox);
     await waitForVisible(hostListbox.getByRole("option", { name: /buildbox/ }));
-    await waitForVisible(hostListbox.getByRole("option", { name: /staging-gpu.*Offline/ }));
+    await waitForVisible(
+      hostListbox.getByRole("option", { name: /staging-gpu.*(Offline|Retrying|Connecting|Error)/ }),
+    );
 
     await page.keyboard.press("Escape");
     await waitForHidden(hostListbox);

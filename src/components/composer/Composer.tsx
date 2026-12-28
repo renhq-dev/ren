@@ -679,6 +679,7 @@ export function Composer(props: ComposerProps) {
                   mentions={drafts.mentions()}
                   sessionKey={sessionKey()}
                   threadId={threadId()}
+                  hostId={props.hostId ?? null}
                   draftMode={isDraftMode()}
                   focusKey={draftFocusKey()}
                   threads={props.threads}

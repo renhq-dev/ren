@@ -11,6 +11,7 @@ import {
   type GitViewKey,
 } from "../../lib/git/locationDiff";
 import { BaseButton } from "../ui/BaseButton";
+import { HostTag } from "../ui/HostTag";
 import { DialogHeader, type Crumb } from "../ui/DialogHeader";
 import { FileName } from "../ui/FileName";
 import { BranchPill, GitRefreshButton } from "./BranchPill";
@@ -155,7 +156,14 @@ function GitPhoneHeader(props: GitWindowProps & { navigation: GitNavigation }) {
       }}
       title={title()}
       titleContent={titleContent()}
-      meta={<Show when={props.branch}>{(name) => <BranchPill branch={name()} />}</Show>}
+      meta={
+        <>
+          <Show when={depth() === 0 && props.branch}>
+            {(name) => <BranchPill branch={name()} />}
+          </Show>
+          <HostTag compact label={props.hostLabel} />
+        </>
+      }
       trail={trail()}
       tabs={props.navigation.items()}
       tab={value()}

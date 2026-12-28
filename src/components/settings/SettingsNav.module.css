@@ -89,7 +89,11 @@
 }
 
 .hostOffline {
-  flex-shrink: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--text-sm);
+  letter-spacing: var(--text-sm-tracking);
   color: var(--row-muted, var(--text-muted));
   white-space: nowrap;
 }

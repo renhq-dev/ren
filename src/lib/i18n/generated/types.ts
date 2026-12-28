@@ -170,6 +170,7 @@ export interface PlainMessageArgs {
   "composer.input.transcribing": never;
   "composer.location.addProject": never;
   "composer.location.addProjectEllipsis": never;
+  "composer.location.addProjectOnHost": { readonly host: string };
   "composer.location.ariaPrefix": { readonly project: string };
   "composer.location.changeBaseBranch": never;
   "composer.location.changeBaseBranchOf": { readonly name: string };
@@ -180,7 +181,6 @@ export interface PlainMessageArgs {
   "composer.location.existingWorktrees": never;
   "composer.location.formLoadError": never;
   "composer.location.fromBranchOrPr": never;
-  "composer.location.hostDetail": { readonly detail: string; readonly label: string };
   "composer.location.hostValue": { readonly host: string };
   "composer.location.loadingForm": never;
   "composer.location.locationIn": { readonly project: string };

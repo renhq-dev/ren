@@ -1,3 +1,4 @@
+import { HostLabelContext } from "../ui/HostTag";
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
@@ -87,7 +88,7 @@ describe("WaitingMenu stability", () => {
     const [open, setOpen] = createSignal(true);
     const [subagents, setSubagents] = createSignal<SidebarNode[]>([
       makeChild("c1", "First worker"),
-      makeChild("c2", "Second worker"),
+      makeChild("srv_gpu:c2", "Second worker"),
     ]);
     const initialHarness: HarnessSubagentInfo = {
       id: "h1",
@@ -124,7 +125,7 @@ describe("WaitingMenu stability", () => {
       { key: "cmd1", command: "pnpm test", rawCommand: "pnpm test", startedAtMs: 1_000 },
     ];
     const [targets, setTargets] = createSignal<WaitingTargets>({
-      threadIds: ["c1", "c2"],
+      threadIds: ["c1", "srv_gpu:c2"],
       harnessSubagentIds: ["h1"],
       bgItemIds: ["bg1", prWatchWorkItemId(pr1), prWatchWorkItemId(pr2)],
       commands: initialCommands,
@@ -155,18 +156,20 @@ describe("WaitingMenu stability", () => {
 
     dispose = render(
       () => (
-        <PrWatchContext.Provider value={() => prStore}>
-          <WaitingMenu
-            open={open()}
-            anchor={() => anchor}
-            targets={targets()}
-            activity={activity}
-            threadId="p"
-            onPeek={peek}
-            onOpenSubagent={openSubagent}
-            onClose={() => setOpen(false)}
-          />
-        </PrWatchContext.Provider>
+        <HostLabelContext.Provider value={(id) => (id === "srv_gpu" ? "GPU Box" : null)}>
+          <PrWatchContext.Provider value={() => prStore}>
+            <WaitingMenu
+              open={open()}
+              anchor={() => anchor}
+              targets={targets()}
+              activity={activity}
+              threadId="p"
+              onPeek={peek}
+              onOpenSubagent={openSubagent}
+              onClose={() => setOpen(false)}
+            />
+          </PrWatchContext.Provider>
+        </HostLabelContext.Provider>
       ),
       host,
     );
@@ -177,18 +180,21 @@ describe("WaitingMenu stability", () => {
       [...menu().querySelectorAll<HTMLElement>("[data-thread-id]")].map(
         (el) => el.dataset.threadId,
       ),
-    ).toEqual(["c1", "c2"]);
+    ).toEqual(["c1", "srv_gpu:c2"]);
     expect(
       [...menu().querySelectorAll<HTMLElement>("[data-pr-watch-row]")].map(
         (el) => el.dataset.prWatchRow,
       ),
     ).toEqual(["acme/app#101", "acme/app#102"]);
 
+    expect([...menu().querySelectorAll("[data-host-tag]")].map((tag) => tag.textContent)).toEqual([
+      "GPU Box",
+    ]);
     const updatedPr2 = makePr(102, "Beta PR", 0, "Checks failed");
     setSubagents([
       makeChild("c0", "New prepended worker"),
       makeChild("c1", "First worker", "idle"),
-      makeChild("c2", "Second worker"),
+      makeChild("srv_gpu:c2", "Second worker"),
     ]);
     setHarness([{ ...initialHarness, status: "completed" }]);
     setPrRows([updatedPr2]);
@@ -202,7 +208,7 @@ describe("WaitingMenu stability", () => {
       },
     ]);
     setTargets({
-      threadIds: ["c0", "c2"],
+      threadIds: ["c0", "srv_gpu:c2"],
       harnessSubagentIds: [],
       bgItemIds: [prWatchWorkItemId(updatedPr2)],
       commands: [],
@@ -210,7 +216,7 @@ describe("WaitingMenu stability", () => {
     setStopError("Couldn't stop task.");
 
     const threadRows = [...menu().querySelectorAll<HTMLElement>("[data-thread-id]")];
-    expect(threadRows.map((el) => el.dataset.threadId)).toEqual(["c1", "c2"]);
+    expect(threadRows.map((el) => el.dataset.threadId)).toEqual(["c1", "srv_gpu:c2"]);
     expect(must(threadRows[0], "slot 1").dataset.settled).toBe("true");
     expect(must(threadRows[0], "slot 1").textContent).toContain("finished");
     expect(must(threadRows[1], "slot 2").dataset.settled).toBeUndefined();
@@ -241,7 +247,7 @@ describe("WaitingMenu stability", () => {
     must(threadRows[1], "slot 2").dispatchEvent(
       new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
     );
-    expect(peek).toHaveBeenCalledExactlyOnceWith("c2", anchor);
+    expect(peek).toHaveBeenCalledExactlyOnceWith("srv_gpu:c2", anchor);
   });
 
   it("keeps popupRole locked to menu on mid-open stopError, keeps TurnStatusRow open when items drop to 0, and honors menu press when items drop 2->1", async () => {

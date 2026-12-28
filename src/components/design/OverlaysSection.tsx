@@ -598,6 +598,8 @@ const MENTION_CANDIDATES: MentionCandidate[] = [
     model: "claude-opus-4-1",
     statusKind: "working",
     lastActivityAtMs: 0,
+    hostName: null,
+    hostLabel: null,
     disambiguator: null,
   },
   {
@@ -612,6 +614,8 @@ const MENTION_CANDIDATES: MentionCandidate[] = [
     model: "gpt-5",
     statusKind: "idle",
     lastActivityAtMs: 0,
+    hostName: null,
+    hostLabel: null,
     disambiguator: null,
   },
 ];

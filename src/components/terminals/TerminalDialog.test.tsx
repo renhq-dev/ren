@@ -371,6 +371,26 @@ describe("TerminalDialog behavior", () => {
     expect(dialog.textContent).not.toContain(SCOPE.cwd);
   });
 
+  it.each([false, true])(
+    "keeps remote aliases and identifies the active host (phone: %s)",
+    (mobile) => {
+      const id = "srv_gpu:one";
+      const { dialog } = openDialog(false, id, {
+        isMobile: mobile,
+        local: [term(id, { title: "zsh", name: "~/worker-service" })],
+        hostLabelFor: () => "GPU Box",
+      });
+      if (mobile)
+        dialog
+          .querySelector<HTMLButtonElement>('[aria-haspopup="menu"][aria-keyshortcuts="F2"]')!
+          .click();
+      const row = dialog.querySelector("[data-terminal-row]")!;
+      expect(row.textContent).toContain("~/worker-service");
+      expect(row.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
+      expect(dialog.querySelectorAll("[data-host-tag]")).toHaveLength(2);
+    },
+  );
+
   it("navigates context menu with keyboard, returns focus on Escape, renames via NameDialog, and retains focus on arrow nav", async () => {
     const { dialog, rename, onClose } = openDialog(false, "t1", {
       local: [term("t1", { title: "one" }), term("t2", { title: "two" })],

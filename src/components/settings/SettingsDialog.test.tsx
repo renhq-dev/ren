@@ -864,6 +864,38 @@ describe("SettingsDialog", () => {
     expect(dialog().querySelector('[data-project-row="p1"]')).not.toBeNull();
   });
 
+  it("shows live host status in the picker and opens Hosts from an offline remote pane", async () => {
+    const [peer, setPeer] = createSignal<HostSummary>({ ...GPU_HOST, status: "offline" });
+    const hostPool = fakeHostPool({ hosts: () => [peer()] });
+    const { settings } = await open(false, "projects", { daemon: { hostPool } });
+    expect(dialog().querySelector("[data-host-tag]")).toBeNull();
+    await step(() => settings.hostScope()!.onChange("srv_gpu"));
+    const trigger = dialog().querySelector("[data-host-scope] [role=combobox]")!;
+    expect(trigger.querySelectorAll("svg").length).toBeGreaterThan(1);
+    expect(trigger.querySelector('[translate="no"]')?.textContent).toBe("GPU Box");
+    expect(dialog().querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
+    expect(trigger.textContent).toContain("Offline");
+    await step(() =>
+      setPeer({
+        ...GPU_HOST,
+        status: "offline",
+        nextRetryAt: new Date(Date.now() + 60000).toISOString(),
+      }),
+    );
+    expect(trigger.textContent).toContain("Retrying");
+    for (const [status, label] of [
+      ["connecting", "Connecting"],
+      ["error", "Error"],
+      ["disabled", "Disabled"],
+    ] as const) {
+      await step(() => setPeer({ ...GPU_HOST, status, enabled: status !== "disabled" }));
+      expect(trigger.textContent).toContain(label);
+    }
+    await step(() => button("Open Hosts").click());
+    expect(settings.tab()).toBe("hosts");
+    expect(dialog().querySelector("[data-host-tag]")).toBeNull();
+  });
+
   it("keeps App-scoped subpages uninterrupted when switching Configuring host", async () => {
     const peerClient = {
       projects: client.projects,

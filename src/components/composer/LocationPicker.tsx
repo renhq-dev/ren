@@ -62,6 +62,7 @@ import {
   isEditableElement,
   onVisualViewportResize,
 } from "../../lib/platform/viewport";
+import { HostTag } from "../ui/HostTag";
 import { Dialog } from "../ui/Dialog";
 import { DialogHeader } from "../ui/DialogHeader";
 import { bindTrailSlide } from "../ui/DialogTrail";
@@ -196,10 +197,7 @@ export default function LocationPicker(
   const browseLabel = () => browseChoice()?.label ?? "";
   const locationsTitle = () =>
     picker.grouped()
-      ? t("composer.location.hostDetail", {
-          label: browseLabel(),
-          detail: browseGroup()?.label ?? "",
-        })
+      ? browseLabel()
       : t("composer.location.locationIn", { project: browseLabel() });
   const inBrowse = () => sameProject(selectedProject(), browseChoice());
   const browseBase = createMemo(() => {
@@ -531,6 +529,7 @@ export default function LocationPicker(
       draftWorktreeOptions={draftWorktreeOptions()}
       grouped={picker.grouped()}
       locationsTitle={locationsTitle()}
+      hostLabel={browseGroup()?.label}
       browseId={browseId()}
       browseLabel={browseLabel()}
       browseChoice={browseChoice()}
@@ -710,6 +709,11 @@ export default function LocationPicker(
                   : shownSheetDepth() === 1
                     ? locationsTitle()
                     : t("composer.location.projects")
+              }
+              meta={
+                <Show when={shownSheetDepth() === 1 && picker.grouped()}>
+                  <HostTag compact label={browseGroup()?.label} />
+                </Show>
               }
               trail={
                 shownSheetDepth() === 2

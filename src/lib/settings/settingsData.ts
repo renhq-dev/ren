@@ -32,7 +32,7 @@ export interface SettingsHostScope {
   catalogLoaded?: boolean;
   value: string;
   isRemote: boolean;
-  options: readonly HostOption[];
+  options: readonly (HostOption & { peer?: HostSummary | undefined })[];
   onChange: (hostId: string) => void;
 }
 

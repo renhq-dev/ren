@@ -1,4 +1,5 @@
 import type { RenAgent, RenAgentBackgroundWorkItem } from "@ren/client";
+import { HostLabelContext } from "../ui/HostTag";
 import { emptyInstructions, type AppliedOpen } from "@ren/protocol/ren/instructions";
 import { batch, createSignal } from "solid-js";
 import { render } from "solid-js/web";
@@ -153,34 +154,36 @@ function mount(
   const activity = { ...baseActivity, ...opts.activity };
   const current = opts.thread ?? (() => thread);
   const sidebar = () => (
-    <RightSidebar
-      class=""
-      thread={current()}
-      remote={opts.remote ?? false}
-      host={opts.hostInfo ?? null}
-      view={view}
-      activity={activity}
-      worktreeSetup={opts.worktreeSetup}
-      docked={opts.docked}
-      freezeOrder={typeof opts.freezeOrder === "function" ? opts.freezeOrder() : opts.freezeOrder}
-      freezeResetKey={opts.freezeResetKey?.()}
-      sameWorktreeThreads={
-        typeof opts.sameWorktreeThreads === "function"
-          ? opts.sameWorktreeThreads()
-          : (opts.sameWorktreeThreads ?? [])
-      }
-      worktreeBase={opts.worktreeBase ?? null}
-      draftTarget={opts.draftTarget ?? null}
-      actions={{
-        onOpenSubagent: (id) => opts.onAct?.(id),
-        onSelectThread: opts.onSelectThread,
-        onPeekThread: opts.onPeekThread,
-        onOpenGit: (tab) => opts.onAct?.(tab),
-        onOpenFiles: (path) => opts.onAct?.(path),
-        onOpenHeartbeat: opts.onOpenHeartbeat,
-        onOpenSetup: opts.onOpenSetup,
-      }}
-    />
+    <HostLabelContext.Provider value={(id) => (id === "srv_gpu" ? "GPU Box" : null)}>
+      <RightSidebar
+        class=""
+        thread={current()}
+        remote={opts.remote ?? false}
+        host={opts.hostInfo ?? null}
+        view={view}
+        activity={activity}
+        worktreeSetup={opts.worktreeSetup}
+        docked={opts.docked}
+        freezeOrder={typeof opts.freezeOrder === "function" ? opts.freezeOrder() : opts.freezeOrder}
+        freezeResetKey={opts.freezeResetKey?.()}
+        sameWorktreeThreads={
+          typeof opts.sameWorktreeThreads === "function"
+            ? opts.sameWorktreeThreads()
+            : (opts.sameWorktreeThreads ?? [])
+        }
+        worktreeBase={opts.worktreeBase ?? null}
+        draftTarget={opts.draftTarget ?? null}
+        actions={{
+          onOpenSubagent: (id) => opts.onAct?.(id),
+          onSelectThread: opts.onSelectThread,
+          onPeekThread: opts.onPeekThread,
+          onOpenGit: (tab) => opts.onAct?.(tab),
+          onOpenFiles: (path) => opts.onAct?.(path),
+          onOpenHeartbeat: opts.onOpenHeartbeat,
+          onOpenSetup: opts.onOpenSetup,
+        }}
+      />
+    </HostLabelContext.Provider>
   );
   const withInstructions = () =>
     opts.instructions ? (
@@ -607,6 +610,10 @@ describe("RightSidebar", () => {
     });
     mount({
       activity: {
+        subscriptions: () => ({
+          peers: [node("peer"), node("srv_gpu:other")],
+          quietSubagentIds: new Set<string>(),
+        }),
         subagentTree: () => ({
           rootId: thread.id,
           rootTitle: "Parent",
@@ -640,6 +647,11 @@ describe("RightSidebar", () => {
       },
     });
     const treeButtons = section("Subagent tree")!.querySelectorAll("button");
+    expect(
+      [...section("Subscribed to")!.querySelectorAll("[data-host-tag]")].map(
+        (tag) => tag.textContent,
+      ),
+    ).toEqual(["GPU Box"]);
     const quiet = must(treeButtons[0], "quiet subagent button");
     const subscribed = must(treeButtons[1], "subscribed subagent button");
     expect(quiet.querySelector('[role="img"][aria-label="No updates"]')).not.toBeNull();

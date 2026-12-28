@@ -1,3 +1,4 @@
+import { HostLabelContext } from "../ui/HostTag";
 import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -36,15 +37,17 @@ const renderDialog = (
 ) =>
   (dispose = render(
     () => (
-      <FilePreviewDialog
-        target={target}
-        isMobile={false}
-        readFile={readFile as unknown as Parameters<typeof FilePreviewDialog>[0]["readFile"]}
-        listDirectory={null}
-        connected
-        onOpenLightbox={() => {}}
-        onClose={() => {}}
-      />
+      <HostLabelContext.Provider value={(id) => (id === "srv_gpu" ? "GPU Box" : null)}>
+        <FilePreviewDialog
+          target={target}
+          isMobile={false}
+          readFile={readFile as unknown as Parameters<typeof FilePreviewDialog>[0]["readFile"]}
+          listDirectory={null}
+          connected
+          onOpenLightbox={() => {}}
+          onClose={() => {}}
+        />
+      </HostLabelContext.Provider>
     ),
     host,
   ));
@@ -86,6 +89,7 @@ describe("FilePreviewDialog", () => {
       ),
     );
     expect(document.querySelector('[aria-label="File actions"]')).toBeNull();
+    expect(document.querySelector("[data-host-tag]")?.textContent).toBe("GPU Box");
     dispose!();
     dispose = null;
 
@@ -127,6 +131,7 @@ describe("FilePreviewDialog", () => {
       document.querySelector('[data-line="1"]')!.lastElementChild!.querySelectorAll("span"),
     ).toHaveLength(0);
 
+    expect(document.querySelector("[data-host-tag]")).toBeNull();
     const trigger = document.querySelector<HTMLButtonElement>('button[aria-label="File actions"]')!;
     trigger.click();
     const press = (key: string) =>

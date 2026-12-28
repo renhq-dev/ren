@@ -40,6 +40,32 @@ const makeWorkspace = (overrides: Partial<RenWorkspace> & { id: string }): RenWo
   ({ name: "ren", projectDisplayName: "ren", branch: "main", ...overrides }) as RenWorkspace;
 
 describe("mention candidates & search", () => {
+  it("searches both hosts and only needs short IDs for collisions within the same visible host", () => {
+    const hostLabelFor = (id: string | null) => (id ? "GPU Box" : "Studio");
+    const threads = ["local", "srv_gpu:a", "srv_gpu:b"].map((id) =>
+      makeAgent({ id, title: "Release" }),
+    );
+    const candidates = buildMentionCandidates(threads, [], {
+      hostLabelFor,
+      anchorKey: "srv_gpu:draft",
+    });
+    expect(candidates.map((c) => c.hostLabel)).toEqual(["Studio", null, null]);
+    expect(candidates.map((c) => c.disambiguator)).toEqual([
+      null,
+      candidates[1]!.shortId,
+      candidates[2]!.shortId,
+    ]);
+    expect(searchMentionCandidates(candidates, "studio release")).toEqual([candidates[0]]);
+    expect(searchMentionCandidates(candidates, "gpu box")).toHaveLength(2);
+    const pair = buildMentionCandidates(threads.slice(0, 2), [], {
+      hostLabelFor,
+      anchorKey: "local",
+    });
+    expect(pair.map((c) => [c.hostLabel, c.disambiguator])).toEqual([
+      [null, null],
+      ["GPU Box", null],
+    ]);
+  });
   it("excludes archived/background agents, resolves local parent server IDs, and demotes current agent", () => {
     const wsMain = makeWorkspace({ id: "ws-1", projectDisplayName: "acme-app", branch: "main" });
     const wsBg = makeWorkspace({ id: "ws-bg", name: "bg", background: true });

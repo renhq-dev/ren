@@ -38,7 +38,7 @@ import {
   terminalTooltipParts,
 } from "../../lib/terminals/terminalsStore";
 import { createTerminalViewController } from "../../lib/terminals/terminalViewController";
-import { AccountTag } from "../ui/AccountTag";
+import { HostTag } from "../ui/HostTag";
 import { useArmAnnouncement } from "../ui/ArmedButton";
 import { BaseButton } from "../ui/BaseButton";
 import { Button } from "../ui/Button";
@@ -112,12 +112,10 @@ function TerminalListItem(props: TerminalListItemProps) {
   const label = () => terminalShortLabel(props.terminal);
   const spoken = () => terminalSpokenName(props.terminal);
   const alias = () => {
-    const name = props.hostLabel ? "" : terminalAlias(props.terminal);
+    const name = terminalAlias(props.terminal);
     return name === label() ? "" : name;
   };
   const tip = () => terminalTooltipParts(props.terminal);
-  const hasHiddenMeta = () =>
-    tip().title !== label() || Boolean(props.hostLabel && terminalAlias(props.terminal));
   const showClose = () => !inMenu() || selected();
   const stopAriaLabel = () =>
     props.stopping
@@ -128,8 +126,8 @@ function TerminalListItem(props: TerminalListItemProps) {
 
   const rowClass = () =>
     inMenu()
-      ? `${rows.row} ${selected() ? rows.rowActive : ""} ${styles.railRowWrap} ${selected() ? styles.railRowActive : ""} ${styles.switcherRow}`
-      : `${split.railRowWrap} ${selected() ? split.railRowActive : ""} ${styles.railRowWrap} ${selected() ? styles.railRowActive : ""}`;
+      ? `${rows.row} ${selected() ? rows.rowActive : ""} ${styles.railRowWrap} ${styles.switcherRow}`
+      : `${split.railRowWrap} ${selected() ? split.railRowActive : ""} ${styles.railRowWrap}`;
 
   return (
     <div
@@ -149,7 +147,7 @@ function TerminalListItem(props: TerminalListItemProps) {
         class={styles.railRowMain}
         data-tooltip={inMenu() ? undefined : tip().title}
         data-tooltip-detail={inMenu() ? undefined : tip().detail}
-        data-tooltip-overflow={inMenu() || hasHiddenMeta() ? undefined : "true"}
+        data-tooltip-overflow={inMenu() || tip().title !== label() ? undefined : "true"}
         onPointerDown={(e) => {
           tappedSelected = inMenu() && e.pointerType === "touch" && selected();
         }}
@@ -178,12 +176,18 @@ function TerminalListItem(props: TerminalListItemProps) {
           onStartRename()();
         }}
       >
-        <StatusDot tone="neutral" />
-        <span class={styles.railRowText}>
-          <span class={styles.railRowName}>{label()}</span>
-          <Show when={alias()}>{(name) => <span class={styles.railRowAlias}>{name()}</span>}</Show>
+        <TerminalIcon size={14} strokeWidth={1.85} aria-hidden="true" />
+        <span class={styles.railRowName} translate="no">
+          {label()}
         </span>
-        <AccountTag class={styles.hostTag} label={props.hostLabel} />
+        <HostTag compact class={styles.hostTag} label={props.hostLabel} />
+        <Show when={alias()}>
+          {(name) => (
+            <span class={styles.railRowAlias} translate="no">
+              {name()}
+            </span>
+          )}
+        </Show>
       </BaseButton>
       <Show when={showClose()}>
         <StopButton
@@ -573,12 +577,8 @@ export default function TerminalView(props: TerminalViewProps) {
                       <Show when={store.active()}>
                         <StatusDot tone="neutral" />
                       </Show>
-                      <span class={styles.switcherText}>
-                        <span class={styles.switcherTitle}>{ctrl.activeTitle()}</span>
-                        <Show when={ctrl.activeHostLabel()}>
-                          {(host) => <span class={styles.switcherHost}>{host()}</span>}
-                        </Show>
-                      </span>
+                      <span class={styles.switcherTitle}>{ctrl.activeTitle()}</span>
+                      <HostTag compact label={ctrl.activeHostLabel()} />
                       <Show when={ctrl.tabs().length > 1}>
                         <Pill size="sm" tone="neutral">
                           {ctrl.tabs().length}
@@ -717,16 +717,7 @@ export default function TerminalView(props: TerminalViewProps) {
                   </span>
                 )
               }
-              meta={
-                <Show when={store.active()}>
-                  {(active) => (
-                    <AccountTag
-                      class={styles.paneHostTag}
-                      label={store.hostLabelFor(active().id)}
-                    />
-                  )}
-                </Show>
-              }
+              meta={<HostTag class={styles.paneHostTag} label={ctrl.activeHostLabel()} />}
               action={exitHint()}
               closeLabel={t("terminals.close")}
               onClose={() => onClose()()}
