@@ -88,11 +88,20 @@ it("detaches a foreign child without looking up its parent's ID on this daemon",
   const host = await start();
   const { agentManager, agentStorage } = host.instance.daemon;
   const config = { provider: "claude", cwd: host.instance.workDir } as const;
-  const local = await agentManager.createAgent(config, undefined, { workspaceId: "local" });
+  const local = await agentManager.createAgent(config, undefined, {
+    workspaceId: "local",
+    labels: { [PARENT_AGENT_ID_LABEL]: "ancestor", [PARENT_SERVER_ID_LABEL]: "foreign" },
+  });
   await agentManager.closeAgent(local.id);
   const lookup = vi.spyOn(agentStorage, "get");
+  const liveLookup = vi.spyOn(agentManager, "getAgent");
   const clear = vi.spyOn(workspaceLinks, "clearWorkspaceParentLinks");
-  for (const serverId of ["foreign", host.id, undefined]) {
+  for (const { serverId, stored, parentWorkspaceId } of [
+    { serverId: "foreign", stored: false, parentWorkspaceId: null },
+    { serverId: " foreign ", stored: true, parentWorkspaceId: null },
+    { serverId: host.id, stored: false, parentWorkspaceId: "local" },
+    { serverId: undefined, stored: false, parentWorkspaceId: "local" },
+  ]) {
     const child = await agentManager.createAgent(config, undefined, {
       workspaceId: "child",
       labels: {
@@ -101,17 +110,20 @@ it("detaches a foreign child without looking up its parent's ID on this daemon",
         role: "reviewer",
       },
     });
+    if (stored) await agentManager.closeAgent(child.id);
     lookup.mockClear();
-    const { record } = await agentManager.detachAgent(child.id);
-    expect(lookup.mock.calls.filter(([id]) => id === local.id)).toHaveLength(
-      serverId === "foreign" ? 0 : 1,
-    );
+    liveLookup.mockClear();
+    await host.client.detachAgent(child.id);
+    expect(lookup.mock.calls.some(([id]) => id === local.id)).toBe(parentWorkspaceId !== null);
+    expect(liveLookup.mock.calls.some(([id]) => id === local.id)).toBe(parentWorkspaceId !== null);
+    expect(lookup).not.toHaveBeenCalledWith("ancestor");
+    expect(liveLookup).not.toHaveBeenCalledWith("ancestor");
     expect(clear).toHaveBeenLastCalledWith(expect.anything(), {
       workspaceId: "child",
       agentId: child.id,
-      parentWorkspaceId: serverId === "foreign" ? null : "local",
+      parentWorkspaceId,
     });
-    expect(record.labels).toEqual({ role: "reviewer" });
+    expect((await agentStorage.get(child.id))?.labels).toEqual({ role: "reviewer" });
   }
 });
 

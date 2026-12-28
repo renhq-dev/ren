@@ -1,5 +1,5 @@
 import type { Logger } from "pino";
-import { getParentAgentIdFromLabels } from "@ren/protocol/agent-labels";
+import { getParentAddressFromLabels } from "@ren/protocol/agent-labels";
 import type { AgentManager } from "../agent/agent-manager.js";
 import type { AgentStorage, StoredAgentRecord } from "../agent/agent-storage.js";
 
@@ -58,12 +58,16 @@ export async function detachAgentAndPublish(
   dependencies: DetachDependencies,
   agentId: string,
 ): Promise<void> {
-  const { record, live, previousParentAgentId } =
+  const { record, live, previousParentAgentId, previousParentServerId } =
     await dependencies.agentManager.detachAgent(agentId);
   const workspaceIds = new Set<string>();
   if (!live) await dependencies.publishStoredRecord(record);
   if (record.workspaceId) workspaceIds.add(record.workspaceId);
-  if (previousParentAgentId) {
+  const parentServerId = previousParentServerId?.trim();
+  if (
+    previousParentAgentId &&
+    (!parentServerId || parentServerId === dependencies.agentManager.serverId)
+  ) {
     const rootWorkspaceId = await resolveDelegationRootWorkspaceId(
       dependencies,
       previousParentAgentId,
@@ -84,9 +88,10 @@ async function resolveDelegationRootWorkspaceId(
     const source =
       agentManager.getAgent(currentAgentId) ?? (await agentStorage.get(currentAgentId));
     if (!source || ("archivedAt" in source && source.archivedAt)) return null;
-    const parentAgentId = getParentAgentIdFromLabels(source.labels);
-    if (!parentAgentId) return source.workspaceId ?? null;
-    currentAgentId = parentAgentId;
+    const parent = getParentAddressFromLabels(source.labels, agentManager.serverId);
+    if (!parent) return source.workspaceId ?? null;
+    if (parent.serverId !== agentManager.serverId) return null;
+    currentAgentId = parent.agentId;
   }
   return null;
 }

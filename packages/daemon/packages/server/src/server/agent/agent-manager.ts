@@ -1482,7 +1482,7 @@ export class AgentManager {
   private onAgentDetached?: AgentDetachedCallback;
   private archivedQueueBoundary?: ArchivedQueueBoundary;
   private onWorkspaceStateMayHaveChanged?: (params: { cwd: string }) => void;
-  private readonly serverId: string;
+  readonly serverId: string;
   private clearWorkspaceParentLinks?: AgentManagerOptions["clearWorkspaceParentLinks"];
   private logger: Logger;
   private readonly rescueTimeouts: Required<AgentManagerRescueTimeouts>;
@@ -4930,6 +4930,7 @@ export class AgentManager {
     record: StoredAgentRecord;
     live: boolean;
     previousParentAgentId: string | null;
+    previousParentServerId?: string;
   }> {
     return this.runLifecycleMutation(agentId, () => this.detachAgentUnlocked(agentId));
   }
@@ -4938,6 +4939,7 @@ export class AgentManager {
     record: StoredAgentRecord;
     live: boolean;
     previousParentAgentId: string | null;
+    previousParentServerId?: string;
   }> {
     const registry = this.requireRegistry();
     await clearParentWorkspaceLinks(
@@ -4950,8 +4952,8 @@ export class AgentManager {
     const liveAgent = this.agents.get(agentId);
     if (liveAgent) {
       const previousParentAgentId = getParentAgentIdFromLabels(liveAgent.labels);
-      const hasParentServer = Boolean(liveAgent.labels[PARENT_SERVER_ID_LABEL]);
-      if (!previousParentAgentId && !hasParentServer) {
+      const previousParentServerId = liveAgent.labels[PARENT_SERVER_ID_LABEL];
+      if (!previousParentAgentId && !previousParentServerId) {
         await this.persistSnapshot(liveAgent);
         const record = await registry.get(agentId);
         if (!record) {
@@ -4965,7 +4967,7 @@ export class AgentManager {
         throw new Error(`Agent not found in storage after detach: ${agentId}`);
       }
       await this.fireAgentDetached(agentId);
-      return { record, live: true, previousParentAgentId };
+      return { record, live: true, previousParentAgentId, previousParentServerId };
     }
 
     const record = await registry.get(agentId);
@@ -4973,8 +4975,8 @@ export class AgentManager {
       throw new Error(`Agent not found: ${agentId}`);
     }
     const previousParentAgentId = getParentAgentIdFromLabels(record.labels);
-    const hasParentServer = Boolean(record.labels?.[PARENT_SERVER_ID_LABEL]);
-    if (!previousParentAgentId && !hasParentServer) {
+    const previousParentServerId = record.labels?.[PARENT_SERVER_ID_LABEL];
+    if (!previousParentAgentId && !previousParentServerId) {
       return { record, live: false, previousParentAgentId: null };
     }
 
@@ -4983,7 +4985,7 @@ export class AgentManager {
       throw new Error(`Agent not found in storage after detach: ${agentId}`);
     }
     await this.fireAgentDetached(agentId);
-    return { record: result.record, live: false, previousParentAgentId };
+    return { record: result.record, live: false, previousParentAgentId, previousParentServerId };
   }
 
   private async fireAgentDetached(agentId: string): Promise<void> {
