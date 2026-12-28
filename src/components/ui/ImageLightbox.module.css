@@ -78,21 +78,34 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    opacity: 0;
     pointer-events: none;
-    transition: opacity var(--dur-press) var(--ease-exit);
   }
 
   .overlay[data-state="open"] .actions {
-    opacity: 1;
     pointer-events: auto;
-    transition: opacity var(--dur-popover) var(--ease-out);
   }
 
   .overlay[data-chrome="hidden"] .actions:not(:has(:focus-visible)),
   .overlay[data-swiping="true"] .actions {
-    opacity: 0;
     pointer-events: none;
+  }
+
+  .fileInfo,
+  .saveError {
+    transition: opacity var(--dur-popover) var(--ease-out);
+  }
+
+  .overlay :is(.actionBtn, .zoomReset) {
+    transition-duration:
+      var(--dur-press), var(--dur-press), var(--dur-press), var(--dur-press), var(--dur-popover);
+  }
+
+  .overlay[data-state="closed"] :is(.actionBtn, .zoomReset, .fileInfo, .saveError),
+  .overlay[data-swiping="true"] :is(.actionBtn, .zoomReset, .fileInfo, .saveError),
+  .overlay[data-chrome="hidden"]
+    :is(.actions, .nav, .bottomControls):not(:has(:focus-visible))
+    :is(.actionBtn, .zoomReset, .fileInfo, .saveError) {
+    opacity: 0;
     transition: opacity var(--dur-press) var(--ease-exit);
   }
 
@@ -181,24 +194,11 @@
     align-items: center;
     justify-content: space-between;
     pointer-events: none;
-    opacity: 0;
-    transition: opacity var(--dur-press) var(--ease-exit);
-  }
-
-  .overlay[data-state="open"] .nav {
-    opacity: 1;
-    transition: opacity var(--dur-popover) var(--ease-out);
   }
 
   .overlay[data-state="open"]:not([data-chrome="hidden"], [data-swiping="true"]) .nav > *,
   .overlay[data-state="open"]:not([data-swiping="true"]) .nav:has(:focus-visible) > * {
     pointer-events: auto;
-  }
-
-  .overlay[data-chrome="hidden"] .nav:not(:has(:focus-visible)),
-  .overlay[data-swiping="true"] .nav {
-    opacity: 0;
-    transition: opacity var(--dur-press) var(--ease-exit);
   }
 
   .bottomControls {
@@ -211,14 +211,7 @@
     flex-direction: column;
     align-items: center;
     gap: var(--space-2);
-    opacity: 0;
     pointer-events: none;
-    transition: opacity var(--dur-press) var(--ease-exit);
-  }
-
-  .overlay[data-state="open"] .bottomControls {
-    opacity: 1;
-    transition: opacity var(--dur-popover) var(--ease-out);
   }
 
   .overlay[data-state="open"]:not([data-chrome="hidden"], [data-swiping="true"])
@@ -226,12 +219,6 @@
     > *,
   .overlay[data-state="open"]:not([data-swiping="true"]) .bottomControls:has(:focus-visible) > * {
     pointer-events: auto;
-  }
-
-  .overlay[data-chrome="hidden"] .bottomControls:not(:has(:focus-visible)),
-  .overlay[data-swiping="true"] .bottomControls {
-    opacity: 0;
-    transition: opacity var(--dur-press) var(--ease-exit);
   }
 
   .panBar,

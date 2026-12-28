@@ -189,9 +189,11 @@ export function createLightboxFlight(
     const targets = options.targets?.() ?? {};
     const layers: SpringLayer[] = [];
     if (targets.img) {
+      const radius = channels[4];
+      const animateRadius = radius !== undefined && Math.abs(radius.from - radius.to) >= 0.05;
       layers.push({
         el: targets.img,
-        pose: (values) => flightImgLayerPose(values, target, useClip),
+        pose: (values) => flightImgLayerPose(values, target, useClip, animateRadius),
       });
     }
     if (targets.backdrop) {

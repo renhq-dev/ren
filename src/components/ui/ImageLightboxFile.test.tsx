@@ -12,7 +12,7 @@ import {
 import { must } from "../../test/assert";
 import { FakeAnimatable } from "../../test/waapi";
 import ImageLightboxView, { type ImageLightboxProps } from "./ImageLightboxView";
-import { stubMatchMedia } from "../../test/domStubs";
+import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 
 const saveMedia = vi.hoisted(() => vi.fn(async () => ({ saved: true })));
 vi.mock("../../lib/media/saveMedia", () => ({ saveMedia }));
@@ -50,6 +50,7 @@ afterEach(() => {
   URL.revokeObjectURL = origRevoke;
   document.body.replaceChildren();
   Reflect.deleteProperty(HTMLElement.prototype, "animate");
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -450,11 +451,32 @@ describe("ImageLightbox for a directory gallery", () => {
     expect(counter()).toBe("3 / 3");
   });
 
+  it("measures once per carousel drag and flushes the last move on release", () => {
+    const frames = stubFrames();
+    openGallery(vi.fn(() => new Promise(() => {})));
+    const measure = vi.spyOn(track(), "clientWidth", "get");
+    vi.spyOn(performance, "now").mockReturnValue(1000);
+    touch("pointerdown", 600);
+    touch("pointermove", 580);
+    touch("pointermove", 550);
+    expect(track().style.transform).toBe("");
+    frames.flush();
+    expect(track().style.transform).toContain("-50px");
+    touch("pointermove", 200);
+    touch("pointerup", 200);
+    expect(counter()).toBe("2 / 3");
+    expect(measure).toHaveBeenCalledTimes(1);
+    frames.flush();
+    expect(track().style.transform).toBe("");
+  });
+
   it("puts the slides back when a second finger lands during a swipe on a loading image", () => {
+    const frames = stubFrames();
     openGallery(vi.fn(() => new Promise(() => {})));
     touch("pointerdown", 600);
     touch("pointermove", 400);
     touch("pointermove", 260);
+    frames.flush();
     expect(track().style.transform).not.toBe("");
     touch("pointerdown", 700, 2);
     touch("pointerup", 700, 2);

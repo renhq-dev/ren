@@ -19,6 +19,7 @@ import { FIT_VIEW, type PanState, type Point, type Viewport } from "./zoom";
 export interface StageGeometry {
   center: Point;
   viewport: Viewport;
+  trackWidth: number;
 }
 
 function readPx(value: string): number {
@@ -144,6 +145,7 @@ export function createLightboxStage(deps: LightboxStageDeps) {
       center: rect
         ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
         : { x: window.innerWidth / 2, y: window.innerHeight / 2 },
+      trackWidth: trackEl?.clientWidth || window.innerWidth,
       viewport: { vw, vh, cw: el?.offsetWidth || vw, ch: el?.offsetHeight || vh },
     };
   };

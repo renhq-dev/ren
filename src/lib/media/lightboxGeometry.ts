@@ -386,20 +386,14 @@ export function flightImgLayerPose(
   values: readonly number[],
   target: Rect,
   useClip: boolean,
+  animateRadius: boolean,
 ): Record<string, string> {
   const pose = springRectToPose(rectFromValues(values), target);
   const opacity = clampUnit(values[6] ?? 1).toFixed(3);
-  return useClip
-    ? {
-        transform: poseTransform(pose),
-        clipPath: insetClip(pose.insetX, pose.insetY, pose.radius),
-        opacity,
-      }
-    : {
-        transform: poseTransform(pose),
-        borderRadius: `${pose.radius.toFixed(2)}px`,
-        opacity,
-      };
+  const layer: Record<string, string> = { transform: poseTransform(pose), opacity };
+  if (useClip) layer.clipPath = insetClip(pose.insetX, pose.insetY, pose.radius);
+  else if (animateRadius) layer.borderRadius = `${pose.radius.toFixed(2)}px`;
+  return layer;
 }
 
 export function buildFlightChannels(

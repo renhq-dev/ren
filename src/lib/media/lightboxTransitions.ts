@@ -284,11 +284,9 @@ export function createLightboxTransitions(
     clearTimers();
     decoder.cancel();
     pendingFlight = null;
-    runtime.setClosing(true);
     runtime.setDragging(false);
     runtime.setSwiping(false);
     gestures.clearForClose();
-    stage.stageGeometry.release();
     if (!el || !backdrop || !item) {
       finishClose();
       return;
@@ -315,6 +313,7 @@ export function createLightboxTransitions(
     const carry = dismissCarry;
     dismissCarry = null;
 
+    runtime.setClosing(true);
     runtime.setHoldsPage(false);
     const trackEl = stage.trackEl();
     if (trackEl) trackEl.style.transform = "";

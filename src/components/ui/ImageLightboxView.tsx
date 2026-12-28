@@ -628,6 +628,7 @@ export default function ImageLightboxView(props: ImageLightboxProps) {
                                         untrack(slideItem).sourceEl,
                                       )
                                     }
+                                    decoding={slot() === 0 ? "auto" : "async"}
                                     src={srcOf(slideItem())}
                                     alt={slideItem().alt || ""}
                                     class={styles.img}

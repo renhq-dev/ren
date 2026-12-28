@@ -93,6 +93,7 @@ interface WebKitGestureEvent extends UIEvent {
   clientY: number;
 }
 
+const WHEEL_IDLE_MS = 120;
 const DOUBLE_TAP_MS = 300;
 const COAST_MIN_PX_MS = 0.1;
 
@@ -119,7 +120,11 @@ export function createLightboxGestures(
   let activeGesture: ActiveGesture = { kind: "idle" };
   let pressRevealed = true;
   let lastTapTime = 0;
-  let webkitPinch: { active: boolean; scale: number } = { active: false, scale: 1 };
+  let trackpad:
+    | { kind: "pinch"; scale: number }
+    | { kind: "wheel"; timer: ReturnType<typeof setTimeout> }
+    | null = null;
+  let moveFrame: number | undefined;
   let tapTimer: ReturnType<typeof setTimeout> | undefined;
 
   const clearTapTimer = () => {
@@ -127,22 +132,37 @@ export function createLightboxGestures(
     tapTimer = undefined;
   };
 
-  const resetGesture = () => {
-    pointers.clear();
-    velocityTracker.reset();
-    activeGesture = { kind: "idle" };
-    pressRevealed = true;
-    lastTapTime = 0;
-    webkitPinch = { active: false, scale: 1 };
-    transitions.setDismissCarry(null);
+  const finishTrackpad = (commit = true) => {
+    if (!trackpad) return;
+    if (trackpad.kind === "wheel") clearTimeout(trackpad.timer);
+    trackpad = null;
+    if (commit && !zoomSpring.isRunning()) runtime.commitView(runtime.pose.current);
     stage.stageGeometry.release();
-    runtime.setDragging(false);
-    runtime.setSwiping(false);
+  };
+
+  const cancelMove = () => {
+    if (moveFrame !== undefined) cancelAnimationFrame(moveFrame);
+    moveFrame = undefined;
   };
 
   const clearForClose = () => {
+    cancelMove();
+    finishTrackpad(false);
     pointers.clear();
     activeGesture = { kind: "idle" };
+    stage.stageGeometry.release();
+  };
+
+  onCleanup(clearForClose);
+
+  const resetGesture = () => {
+    clearForClose();
+    velocityTracker.reset();
+    pressRevealed = true;
+    lastTapTime = 0;
+    transitions.setDismissCarry(null);
+    runtime.setDragging(false);
+    runtime.setSwiping(false);
   };
 
   const finishCarousel = (
@@ -152,7 +172,7 @@ export function createLightboxGestures(
     const { vx } = velocityTracker.velocity(performance.now());
     const items = untrack(runtime.activeItems);
     const idx = untrack(runtime.activeIndex);
-    const stride = carouselStride(stage.trackEl()?.clientWidth || window.innerWidth);
+    const stride = carouselStride(stage.stageGeometry.get().trackWidth);
     const delta = commitable
       ? planCarouselSnap(ended.dragOffset, vx, stride, idx, items.length)
       : 0;
@@ -255,14 +275,13 @@ export function createLightboxGestures(
   };
 
   const cancelActivePointers = () => {
-    webkitPinch.active = false;
+    finishTrackpad();
     clearTapTimer();
     if (pointers.size === 0 && activeGesture.kind === "idle") return;
     const ended = activeGesture;
-    pointers.clear();
+    flushMove();
+    clearForClose();
     velocityTracker.reset();
-    activeGesture = { kind: "idle" };
-    stage.stageGeometry.release();
     runtime.setDragging(false);
     if (ended.kind === "swipe") finishSwipe(ended, false);
     else if (ended.kind === "carousel") finishCarousel(ended, false);
@@ -273,7 +292,7 @@ export function createLightboxGestures(
     factor: number,
     clientX: number,
     clientY: number,
-    animate: boolean,
+    apply: (next: PanState) => void,
     from?: PanState,
   ) => {
     const stopped = motion.stopMotion();
@@ -294,21 +313,20 @@ export function createLightboxGestures(
       v.cw,
       v.ch,
     );
-    if (animate) motion.glideTo(next);
-    else runtime.commitView(next);
+    apply(next);
   };
 
   const zoomAtCenter = (factor: number, animate = true) => {
     const center = stage.stageCenter();
     const from = zoomSpring.isRunning() ? untrack(runtime.view) : undefined;
-    zoomAt(factor, center.x, center.y, animate, from);
+    zoomAt(factor, center.x, center.y, animate ? motion.glideTo : runtime.commitView, from);
   };
 
   const toggleDoubleTap = (clientX: number, clientY: number) => {
     const current = motion.stopMotion();
     transitions.restoreBackdrop();
     if (isZoomed(current)) motion.glideTo(FIT_VIEW);
-    else zoomAt(DOUBLE_TAP_SCALE / Math.max(1, current.scale), clientX, clientY, true);
+    else zoomAt(DOUBLE_TAP_SCALE / Math.max(1, current.scale), clientX, clientY, motion.glideTo);
   };
 
   const pointerPair = (): [Point, Point] | null => {
@@ -341,6 +359,8 @@ export function createLightboxGestures(
     } catch {
       void 0;
     }
+    finishTrackpad();
+    flushMove();
     const caughtCarousel = carousel.isRunning() ? carousel.stop() : { offset: 0, velocity: 0 };
     if (zoomSpring.isRunning()) runtime.commitView(zoomSpring.stop());
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -375,7 +395,7 @@ export function createLightboxGestures(
         untrack(runtime.activeItems).length > 1 &&
         Math.abs(caughtCarousel.offset) >= 1
       ) {
-        const stride = carouselStride(stage.trackEl()?.clientWidth || window.innerWidth);
+        const stride = carouselStride(stage.stageGeometry.get().trackWidth);
         const startOffset = invertCarouselOffset(
           caughtCarousel.offset,
           untrack(runtime.activeIndex),
@@ -420,10 +440,8 @@ export function createLightboxGestures(
     if (backdropEl) backdropEl.style.opacity = dragged.scrim.toFixed(3);
   };
 
-  const onPointerMove = (e: PointerEvent) => {
-    if (!pointers.has(e.pointerId)) return;
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
+  const renderMove = () => {
+    moveFrame = undefined;
     if (pointers.size === 2 && activeGesture.kind === "pinch" && activeGesture.startDist > 0) {
       const pair = pointerPair();
       if (!pair) return;
@@ -443,19 +461,7 @@ export function createLightboxGestures(
       return;
     }
 
-    if (
-      pointers.size !== 1 ||
-      activeGesture.kind === "idle" ||
-      activeGesture.kind === "ignore" ||
-      activeGesture.kind === "pinch"
-    ) {
-      return;
-    }
-    velocityTracker.add(e.clientX, e.clientY, performance.now());
-
     if (activeGesture.kind === "pan") {
-      activeGesture.rawX = activeGesture.startPose.x + (e.clientX - activeGesture.startX);
-      activeGesture.rawY = activeGesture.startPose.y + (e.clientY - activeGesture.startY);
       runtime.setPose({
         scale: activeGesture.startPose.scale,
         ...elasticPan(
@@ -469,8 +475,7 @@ export function createLightboxGestures(
     }
 
     if (activeGesture.kind === "carousel") {
-      const stride = carouselStride(stage.trackEl()?.clientWidth || window.innerWidth);
-      activeGesture.rawDx = activeGesture.startOffset + (e.clientX - activeGesture.startX);
+      const stride = carouselStride(stage.stageGeometry.get().trackWidth);
       activeGesture.dragOffset = carouselOffset(
         activeGesture.rawDx,
         untrack(runtime.activeIndex),
@@ -481,15 +486,39 @@ export function createLightboxGestures(
       return;
     }
 
-    if (activeGesture.kind === "swipe") {
-      activeGesture.dx = e.clientX - activeGesture.startX;
-      activeGesture.dy = e.clientY - activeGesture.startY;
-      applySwipeDrag(activeGesture);
-      return;
-    }
+    if (activeGesture.kind === "swipe") applySwipeDrag(activeGesture);
+  };
+
+  const flushMove = () => {
+    if (moveFrame === undefined) return;
+    cancelMove();
+    renderMove();
+  };
+
+  const onPointerMove = (e: PointerEvent) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activeGesture.kind === "idle" || activeGesture.kind === "ignore") return;
+    moveFrame ??= requestAnimationFrame(renderMove);
+    if (pointers.size !== 1 || activeGesture.kind === "pinch") return;
+    velocityTracker.add(e.clientX, e.clientY, performance.now());
 
     const dx = e.clientX - activeGesture.startX;
+    if (activeGesture.kind === "carousel") {
+      activeGesture.rawDx = activeGesture.startOffset + dx;
+      return;
+    }
     const dy = e.clientY - activeGesture.startY;
+    if (activeGesture.kind === "pan") {
+      activeGesture.rawX = activeGesture.startPose.x + dx;
+      activeGesture.rawY = activeGesture.startPose.y + dy;
+      return;
+    }
+    if (activeGesture.kind === "swipe") {
+      activeGesture.dx = dx;
+      activeGesture.dy = dy;
+      return;
+    }
     if (Math.hypot(dx, dy) > TAP_SLOP_PX) activeGesture.moved = true;
     const zoomed = isZoomed(activeGesture.startPose);
     const next = gestureOnDrag("pending", {
@@ -513,31 +542,19 @@ export function createLightboxGestures(
         rawX,
         rawY,
       };
-      runtime.setPose({
-        scale: activeGesture.startPose.scale,
-        ...elasticPan(rawX, rawY, activeGesture.startPose.scale, stage.viewport()),
-      });
       return;
     }
 
     if (next === "carousel") {
       clearTapTimer();
       runtime.setDragging(true);
-      const stride = carouselStride(stage.trackEl()?.clientWidth || window.innerWidth);
-      const dragOffset = carouselOffset(
-        dx,
-        untrack(runtime.activeIndex),
-        untrack(runtime.activeItems).length,
-        stride,
-      );
       activeGesture = {
         kind: "carousel",
         startX: activeGesture.startX,
         startOffset: 0,
         rawDx: dx,
-        dragOffset,
+        dragOffset: 0,
       };
-      carousel.setOffset(dragOffset);
       return;
     }
 
@@ -567,7 +584,7 @@ export function createLightboxGestures(
         caughtRect = null;
         grabPose = activeGesture.startPose;
       }
-      const swipe: Extract<ActiveGesture, { kind: "swipe" }> = {
+      activeGesture = {
         kind: "swipe",
         startX: activeGesture.startX,
         startY: activeGesture.startY,
@@ -581,10 +598,8 @@ export function createLightboxGestures(
         baseScrim,
         caughtRect,
       };
-      activeGesture = swipe;
       runtime.setSwiping(true);
       runtime.setDragging(true);
-      applySwipeDrag(swipe);
     }
   };
 
@@ -620,6 +635,7 @@ export function createLightboxGestures(
 
   const releasePointer = (e: PointerEvent, cancelled: boolean) => {
     if (!pointers.has(e.pointerId)) return;
+    flushMove();
     pointers.delete(e.pointerId);
 
     if (pointers.size >= 2) {
@@ -657,7 +673,6 @@ export function createLightboxGestures(
 
     const ended = activeGesture;
     activeGesture = { kind: "idle" };
-    stage.stageGeometry.release();
     runtime.setDragging(false);
     if (ended.kind === "swipe") finishSwipe(ended, !cancelled);
     else if (ended.kind === "carousel") finishCarousel(ended, !cancelled);
@@ -665,21 +680,25 @@ export function createLightboxGestures(
     else if (ended.kind === "pending" && !ended.moved && !cancelled)
       handleTap(e, ended.downOnImage);
     else if (!flight.isRunning()) motion.settle();
+    stage.stageGeometry.release();
   };
 
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
     if (untrack(runtime.closing) || pointers.size > 0 || runtime.activeIsVideo()) return;
     const intent = lightboxWheel(e, isZoomed(runtime.pose.current), !transitions.revealPending());
-    if (intent.kind === "none") return;
+    if (intent.kind === "none" || trackpad?.kind === "pinch") return;
+    if (trackpad) clearTimeout(trackpad.timer);
+    else stage.stageGeometry.capture();
+    trackpad = { kind: "wheel", timer: setTimeout(finishTrackpad, WHEEL_IDLE_MS) };
     if (intent.kind === "pinch") {
-      if (!webkitPinch.active) zoomAt(intent.factor, e.clientX, e.clientY, false);
+      zoomAt(intent.factor, e.clientX, e.clientY, runtime.setPose);
     } else if (intent.kind === "step") {
-      zoomAt(intent.factor, e.clientX, e.clientY, true);
+      zoomAt(intent.factor, e.clientX, e.clientY, motion.glideTo);
     } else {
       const current = motion.stopMotion();
       transitions.restoreBackdrop();
-      runtime.commitView(
+      runtime.setPose(
         settleView(
           { ...current, x: current.x + intent.dx, y: current.y + intent.dy },
           stage.viewport(),
@@ -697,7 +716,9 @@ export function createLightboxGestures(
       runtime.activeIsVideo()
     )
       return;
-    webkitPinch = { active: true, scale: 1 };
+    finishTrackpad();
+    stage.stageGeometry.capture();
+    trackpad = { kind: "pinch", scale: 1 };
     motion.stopMotion();
     transitions.restoreBackdrop();
   };
@@ -705,7 +726,7 @@ export function createLightboxGestures(
   const onWebkitGestureChange = (e: Event) => {
     e.preventDefault();
     if (
-      !webkitPinch.active ||
+      trackpad?.kind !== "pinch" ||
       pointers.size > 0 ||
       untrack(runtime.closing) ||
       runtime.activeIsVideo()
@@ -713,24 +734,25 @@ export function createLightboxGestures(
       return;
     const g = e as WebKitGestureEvent;
     if (!(g.scale > 0)) return;
-    zoomAt(g.scale / webkitPinch.scale, g.clientX, g.clientY, false);
-    webkitPinch.scale = g.scale;
+    zoomAt(g.scale / trackpad.scale, g.clientX, g.clientY, runtime.setPose);
+    trackpad.scale = g.scale;
   };
 
   const onWebkitGestureEnd = (e: Event) => {
+    if (trackpad?.kind !== "pinch") return;
     e.preventDefault();
-    webkitPinch.active = false;
+    finishTrackpad();
   };
 
   const bindStage = (el: HTMLDivElement) => {
     stage.setStageEl(el);
     el.addEventListener("gesturestart", onWebkitGestureStart);
     el.addEventListener("gesturechange", onWebkitGestureChange);
-    el.addEventListener("gestureend", onWebkitGestureEnd);
+    window.addEventListener("gestureend", onWebkitGestureEnd, true);
     onCleanup(() => {
       el.removeEventListener("gesturestart", onWebkitGestureStart);
       el.removeEventListener("gesturechange", onWebkitGestureChange);
-      el.removeEventListener("gestureend", onWebkitGestureEnd);
+      window.removeEventListener("gestureend", onWebkitGestureEnd, true);
     });
   };
 

@@ -412,6 +412,7 @@ describe("ImageLightbox gestures", () => {
         return anim;
       },
     });
+    const frames = stubFrames();
     let now = 1000;
     const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => now);
     try {
@@ -457,6 +458,8 @@ describe("ImageLightbox gestures", () => {
       stage.dispatchEvent(
         pointerEvent("pointermove", { pointerId: 3, clientX: 315, clientY: 320 }),
       );
+      expect(parseTransform(img.style.transform).x).toBe(0);
+      frames.flush();
       expect(parseTransform(img.style.transform).x).toBeCloseTo(108.08, 1);
 
       now = 2070;
@@ -531,6 +534,7 @@ describe("ImageLightbox gestures", () => {
       stage.dispatchEvent(
         pointerEvent("pointermove", { pointerId: 2, clientX: 350, clientY: 300 }),
       );
+      frames.flush();
 
       expect(parseTransform(img.style.transform).scale).toBeCloseTo(1, 4);
       expect(stage.className).not.toContain("stageZoomed");
@@ -553,6 +557,7 @@ describe("ImageLightbox gestures", () => {
       stage.dispatchEvent(
         pointerEvent("pointermove", { pointerId: 7, clientX: 300, clientY: 300 }),
       );
+      frames.flush();
       expect(parseTransform(img.style.transform).scale).toBeCloseTo(1, 4);
       stage.dispatchEvent(pointerEvent("pointerup", { pointerId: 7, clientX: 300, clientY: 300 }));
       stage.dispatchEvent(pointerEvent("pointerup", { pointerId: 6, clientX: 100, clientY: 300 }));
@@ -569,6 +574,7 @@ describe("ImageLightbox gestures", () => {
       stage.dispatchEvent(
         pointerEvent("pointermove", { pointerId: 5, clientX: 300, clientY: 300 }),
       );
+      frames.flush();
       expect(parseTransform(img.style.transform).scale).toBeCloseTo(2, 4);
     } finally {
       if (origComplete) Object.defineProperty(HTMLImageElement.prototype, "complete", origComplete);
@@ -604,10 +610,19 @@ describe("ImageLightbox gestures", () => {
         }),
       );
 
+    const measure = vi.spyOn(stage, "getBoundingClientRect");
+    const live = dialog.querySelector<HTMLElement>("[data-lightbox-status]")!;
+    const reset = dialog.querySelector<HTMLButtonElement>('button[aria-label^="Reset zoom"]')!;
     pinch("gesturestart", 1);
     pinch("gesturechange", 1.5);
     pinch("gesturechange", 2);
+    expect(measure).toHaveBeenCalledTimes(1);
+    expect(parseTransform(img.style.transform).scale).toBe(2);
+    expect(reset.textContent).toContain("100%");
+    expect(live.textContent).toBe("");
     pinch("gestureend", 2);
+    expect(reset.textContent).toContain("200%");
+    expect(live.textContent).toContain("200%");
     expect(parseTransform(img.style.transform)).toEqual({ x: -100, y: 0, scale: 2 });
 
     pinch("gesturestart", 1);
@@ -616,8 +631,24 @@ describe("ImageLightbox gestures", () => {
     window.dispatchEvent(new Event("blur"));
     pinch("gesturechange", 2);
     expect(parseTransform(img.style.transform).scale).toBe(1);
-    img.dispatchEvent(new WheelEvent("wheel", { bubbles: true, ctrlKey: true, deltaY: -50 }));
-    expect(parseTransform(img.style.transform).scale).toBeGreaterThan(1);
+    expect(reset.textContent).toContain("100%");
+
+    vi.useFakeTimers();
+    try {
+      measure.mockClear();
+      const previous = live.textContent;
+      for (let i = 0; i < 3; i++) {
+        img.dispatchEvent(new WheelEvent("wheel", { bubbles: true, ctrlKey: true, deltaY: -10 }));
+      }
+      expect(measure).toHaveBeenCalledTimes(1);
+      expect(parseTransform(img.style.transform).scale).toBeCloseTo(Math.exp(0.3), 4);
+      expect(live.textContent).toBe(previous);
+      vi.advanceTimersByTime(200);
+      expect(reset.textContent).toContain("135%");
+      expect(live.textContent).toContain("135%");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("pans with arrow keys when zoomed, resets with 0, and exposes prev/next gallery controls", () => {

@@ -366,6 +366,21 @@ describe("SpringRect FLIP lifecycle and carousel", () => {
   const landscape = { width: 1600, height: 900 };
   const portrait = { width: 900, height: 1600 };
 
+  it.each([0, 0.04, 0.05, 8])("only animates a changing corner radius (%s px)", (radius) => {
+    const img = new FakeAnimatable();
+    const flight = createLightboxFlight(() => undefined, { targets: () => ({ img }) });
+    const target = containRect(landscape, STAGE, false);
+    const from = poseToSpringRect({ scale: 0.75, x: 0, y: 80 }, target, 0);
+    flight.snapBack(from, targetSpringRect(target, radius), target, { vx: 0, vy: 0 }, 0.8);
+    const frames = img.last()!.keyframes;
+    expect(frames.length).toBeGreaterThan(2);
+    for (const frame of frames) {
+      expect(frame.transform).toBeDefined();
+      expect("borderRadius" in frame).toBe(radius >= 0.05);
+    }
+    expect(frames[0]?.borderRadius !== frames.at(-1)?.borderRadius).toBe(radius >= 0.05);
+  });
+
   it("opens, reverses, falls back without source, and honors reduced motion", () => {
     const img = new FakeAnimatable();
     const backdrop = new FakeAnimatable();
