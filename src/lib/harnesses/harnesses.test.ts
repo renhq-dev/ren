@@ -36,6 +36,35 @@ const offline = () => Promise.reject(new Error("offline"));
 afterEach(() => vi.unstubAllGlobals());
 
 describe("harnesses contract", () => {
+  it("hydrates primary icons and picker accounts on boot without leaking them to peers", async () => {
+    const work = {
+      ...ready("codex-work", "private"),
+      parentProvider: "codex",
+      accountLabel: "Studio",
+    };
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) =>
+        key === "ren.providerMeta.v1" ? JSON.stringify({ catalog: [work] }) : null,
+    });
+    vi.resetModules();
+    await (await import("../i18n/runtime")).initI18n();
+    const { createRoot, createSignal } = await import("solid-js");
+    const { createHostScope } = await import("./hostScope");
+    const { resolveParentHarness, resolveModelBrand } = await import("./models");
+    expect(resolveParentHarness("codex-work")).toBe("codex");
+    expect(resolveModelBrand("private", "codex-work")).toBe("openai");
+    createRoot((dispose) => {
+      const [hostId, setHostId] = createSignal<string | null>(null);
+      const scope = createHostScope({ daemon: fakeDaemon(), hostId, primaryCatalog: () => [] });
+      expect(scope.alternateAccounts()).toMatchObject([
+        { id: "codex-work", parentHarnessId: "codex", label: "Studio" },
+      ]);
+      setHostId("peer");
+      expect(scope.alternateAccounts()).toEqual([]);
+      dispose();
+    });
+  });
+
   it("loads stored lists, preserves removed entries until fetched, and keeps ref stability", async () => {
     const entry = {
       provider: "claude",

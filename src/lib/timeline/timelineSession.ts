@@ -76,6 +76,7 @@ interface TimelineSessionOptions {
   onTurnStatusChange: (status: RenAgent["status"]) => void;
   onReadyChange: (threadId: string | null) => void;
   onLiveMessages: () => void;
+  preloadSenders?: (items: readonly TimelineItem[], threadId: string) => void;
   stage?: StageGate | undefined;
   view: TimelineSessionView;
 }
@@ -263,6 +264,11 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     confirmedMaxSeq = cached.confirmedMaxSeq;
   };
 
+  const measure = (items: readonly TimelineItem[], threadId: string) => {
+    options.preloadSenders?.(items, threadId);
+    return view.measure(items, threadId);
+  };
+
   const showCached = (session: LoadSession, cached: CachedTimeline) => {
     const { threadId } = session;
     adoptCache(threadId, cached);
@@ -271,6 +277,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     const { older, visible } = keepSinglePage
       ? { older: [], visible: cached.items }
       : sliceCachedTimelineTail(cached.items);
+    options.preloadSenders?.(visible, threadId);
     bufferedOlder = older;
     slicedOnReopen = older.length > 0;
     const arrive = takeArrival(threadId);
@@ -546,7 +553,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
       updateSource: (next: TimelineItem[]) => void,
     ) => {
       try {
-        await view.measure(chunk, threadId);
+        await measure(chunk, threadId);
       } catch (err) {
         if (isCurrent()) setOlderPage({ kind: "error", message: errorText(err) });
         return false;
@@ -838,13 +845,13 @@ export function createTimelineSession(options: TimelineSessionOptions) {
         !run.initialDone && coldOverPage && !pagedOlder
           ? sliceCachedTimelineTail(page.items)
           : null;
-      await view.measure(narrowed ? narrowed.visible : page.items, session.threadId);
+      await measure(narrowed?.visible ?? page.items, threadId);
       if (
         narrowed &&
         narrowed.older.length > 0 &&
         (pagedOlder || (!view.isStuck() && showsRows(threadId)))
       ) {
-        await view.measure(narrowed.older, session.threadId);
+        await measure(narrowed.older, threadId);
       }
       const stageOpening = stageOpened();
       if (stageOpening) await stageOpening;

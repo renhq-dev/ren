@@ -78,6 +78,27 @@ export function setRegisteredAlternateAccounts(
   });
 }
 
+export function hydrateAlternateAccounts(
+  catalog: readonly {
+    provider: string;
+    parentProvider?: string | null;
+    accountLabel?: string | null;
+  }[],
+): void {
+  const accounts: RegisteredAlternateAccount[] = [];
+  for (const { provider, parentProvider, accountLabel } of catalog) {
+    if (typeof parentProvider !== "string") continue;
+    accounts.push({
+      id: provider,
+      parentHarnessId: parentProvider,
+      label: typeof accountLabel === "string" ? accountLabel : "",
+    });
+  }
+  setRegisteredAlternateAccounts(accounts, {
+    disabledBaseHarnesses: catalogDisabledBaseHarnesses(catalog, accounts),
+  });
+}
+
 export function resetRegisteredAlternateAccounts(): void {
   setRegisteredAlternateAccounts([], { disabledBaseHarnesses: [] });
 }

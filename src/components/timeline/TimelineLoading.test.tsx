@@ -6,6 +6,7 @@ import { createOptimisticStore } from "../../lib/composer/optimistic";
 import type { DaemonConnState, RenDaemonClient } from "../../lib/daemon/daemon";
 import { PANE_LOADING_DELAY_MS, SLOW_LOADING_DELAY_MS } from "../../lib/pending";
 import { SWITCH_HOLD_MS, SWITCH_LEAVE_MS } from "../../lib/timeline/timelineSession";
+import { makeToolCall } from "../../test/builders";
 import { stubMatchMedia } from "../../test/domStubs";
 import { Timeline } from "./Timeline";
 
@@ -46,6 +47,7 @@ let arrival = Promise.withResolvers<unknown>();
 const refetches: Record<string, () => Promise<unknown>> = {
   loaded: () => Promise.resolve(page),
   arriving: () => arrival.promise,
+  "sender-loading": () => arrival.promise,
 };
 const subscriptions: { id: string; emit: (event: unknown) => void }[] = [];
 const client = {
@@ -62,12 +64,12 @@ const client = {
   },
 } as unknown as RenDaemonClient;
 
-function mountThread(initial: string) {
+function mountThread(initial: string, api = client) {
   const [threadId, setThreadId] = createSignal(initial);
   dispose = render(
     () => (
       <Timeline
-        client={client}
+        client={api}
         threadId={threadId()}
         thread={{ status: "idle" } as RenAgent}
         creating={false}
@@ -99,6 +101,36 @@ async function mountLoaded() {
 
 const spinner = () => document.querySelector('[aria-label="Loading thread"]');
 const loadingPane = () => document.querySelector('div[aria-busy="true"]:has(> div)');
+
+it("starts the sender lookup before showing a timeline and never waits for a slow sender", async () => {
+  const loaded: boolean[] = [];
+  const fetchAgent = vi.fn(() => {
+    loaded.push(Boolean(document.querySelector('[data-thread-id="slow-sender"]')));
+    return new Promise<null>(() => {});
+  });
+  mountThread("sender-loading", { ...client, fetchAgent });
+  arrival.resolve({
+    ...page,
+    entries: [
+      {
+        ...page.entries[0],
+        item: makeToolCall("slow", {
+          name: "agent_message",
+          status: "completed",
+          agentMessage: {
+            event: "message",
+            sender: { id: "slow-sender", title: "Worker" },
+            text: "Done.",
+          },
+        }),
+      },
+    ],
+  });
+  await vi.waitFor(() =>
+    expect(document.querySelector('[data-thread-id="slow-sender"]')).not.toBeNull(),
+  );
+  expect(loaded).toEqual([false]);
+});
 
 it("spins on a cold thread only after the pane delay", async () => {
   vi.useFakeTimers();

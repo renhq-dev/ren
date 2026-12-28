@@ -76,10 +76,11 @@ export function createAppDaemon(options: AppDaemonOptions) {
     daemonClient: DaemonClient | null,
     context: DaemonAdmitContext,
   ): RenAgent => {
-    if (!thread.requiresAttention) return thread;
     const selfId = context.primaryHostId();
     const rawId = asRawId(thread.id);
     const key = toHostKey(hostId, rawId, selfId);
+    senderLookup.seed(key, thread);
+    if (!thread.requiresAttention) return thread;
     const scoped = hostId ? scopeRemoteThread(thread, hostId, selfId) : thread;
     if (attentionClears.masks({ ...scoped, id: key })) {
       const current = context.threads().find((a) => a.id === key);
@@ -107,6 +108,7 @@ export function createAppDaemon(options: AppDaemonOptions) {
     onReconnected: (client) => senderLookup.reconnected(client),
     parseAlternateAccounts,
     onPrimaryHarnessConfigs: (harnessConfigs) => {
+      if (!harnessConfigs) return;
       const next = parseAlternateAccounts(harnessConfigs);
       const disabledBases = parseDisabledBaseHarnesses(harnessConfigs);
       setRegisteredAlternateAccounts(next, { disabledBaseHarnesses: disabledBases });
@@ -285,13 +287,19 @@ export function createAppDaemon(options: AppDaemonOptions) {
       });
   };
 
+  const primeThread = async (key: HostKey, updatedAt: string) => {
+    const client = base.getClientForThread(key);
+    if (!client) return;
+    await primeCachedTimeline(client, key, updatedAt, (items) => {
+      senderLookup.preload(client, items, key, base.primaryHostId(), base.threads());
+      return preloadVisuals(items, key);
+    });
+  };
+
   const adoptThread = async (daemonClient: DaemonClient, thread: RenAgent): Promise<HostKey> => {
     base.upsertPrimaryThread(daemonClient, thread);
     const key = toHostKey(null, asRawId(thread.id), base.primaryHostId());
-    await Promise.all([
-      base.refreshThreads(),
-      primeCachedTimeline(base.getClientForThread(key), key, thread.updatedAt, preloadVisuals),
-    ]);
+    await Promise.all([base.refreshThreads(), primeThread(key, thread.updatedAt)]);
     return key;
   };
 
@@ -311,12 +319,7 @@ export function createAppDaemon(options: AppDaemonOptions) {
       const key = toHostKey(target.hostId, asRawId(resumed.id), base.primaryHostId());
       target.threadList.upsertLocalThread(resumed);
       void target.threadList.refreshThreads();
-      await primeCachedTimeline(
-        base.getClientForThread(key),
-        key,
-        resumed.updatedAt,
-        preloadVisuals,
-      );
+      await primeThread(key, resumed.updatedAt);
       return key;
     }
     return adoptThread(target.daemon, resumed);

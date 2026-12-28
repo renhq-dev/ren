@@ -76,6 +76,7 @@ describe("model/harness brand and target resolution", () => {
     expect(resolveModelBrand("llama.cpp/GLM-4.7-Flash", "opencode")).toBe("zai");
     expect(resolveModelBrand("anthropic/custom-alias", null)).toBe("claude");
     expect(resolveModelBrand("openai/o3-mini", "opencode")).toBe("openai");
+    expect(resolveModelBrand("helium")).toBe("gemini");
     expect(resolveModelBrand("foo1", null)).toBe("generic");
     expect(resolveModelBrand("o5-preview", null)).toBe("generic");
     expect(resolveModelBrand(null, "copilot")).toBe("generic");

@@ -334,7 +334,7 @@ export function resolveHarnessBrand(
 const MODEL_FAMILIES: readonly (readonly [RegExp, ModelBrand])[] = [
   [/claude|opus|sonnet|haiku|fable/, "claude"],
   [/deepseek/, "deepseek"],
-  [/gemini|neon|carbon|hydrogen|argon/, "gemini"],
+  [/gemini|neon|carbon|hydrogen|helium|argon/, "gemini"],
   [/gpt|codex|astra|(?:^|-)o[134](?:\b|-)/, "openai"],
   [/grok/, "grok"],
   [/qwen|qwq/, "qwen"],

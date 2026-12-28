@@ -2,6 +2,14 @@ import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from
 import { createByteLru } from "../byteLru";
 import type { RenAgent } from "@ren/client";
 import type { RenDaemonClient } from "../daemon/daemon";
+import { hostIdFromKey, senderThreadKey } from "../daemon/hostRef";
+import { browserStorage, readStoredJson, writeStoredJson } from "../platform/browserStorage";
+import { isRecord } from "../records";
+import type { TimelineItem } from "../timeline/timeline";
+
+const STORAGE_KEY = "ren.senderModels.v1";
+const MAX_SENDERS = 512;
+const MAX_PRELOADS = 16;
 
 interface SenderModel {
   title?: string;
@@ -62,10 +70,43 @@ function sameLiveThread(a: LiveThread | undefined, b: LiveThread | undefined): b
   );
 }
 
-export function createSenderLookup() {
+export function createSenderLookup(storage: Pick<Storage, "getItem" | "setItem"> | null = null) {
+  const resolved = createByteLru<SenderModel>({ maxEntries: MAX_SENDERS });
+  const stored = readStoredJson(STORAGE_KEY, storage);
+  if (Array.isArray(stored)) {
+    for (const pair of stored.slice(-MAX_SENDERS)) {
+      if (!Array.isArray(pair)) continue;
+      const key: unknown = pair[0];
+      const value: unknown = pair[1];
+      if (typeof key !== "string" || !isRecord(value)) continue;
+      const entry = toSenderModel({
+        title: typeof value.title === "string" ? value.title : null,
+        model: typeof value.model === "string" ? value.model : null,
+        provider: typeof value.provider === "string" ? value.provider : "",
+      });
+      if (entry.model || entry.provider) resolved.set(key, entry);
+    }
+  }
+
+  let pendingWrite = false;
+  const seed = (key: string, thread: Omit<LiveThread, "id">) => {
+    const model = toSenderModel(thread);
+    const previous = resolved.peek(key);
+    if (previous && sameSenderModel(previous, model)) return previous;
+    resolved.set(key, model);
+    if (storage && !pendingWrite) {
+      pendingWrite = true;
+      queueMicrotask(() => {
+        pendingWrite = false;
+        writeStoredJson(STORAGE_KEY, resolved.entries(), storage);
+      });
+    }
+    return model;
+  };
+
   const createCache = () => ({
-    resolved: createByteLru<SenderModel | null>({ maxEntries: 512 }),
-    failed: createByteLru<true>({ maxEntries: 512 }),
+    missing: createByteLru<true>({ maxEntries: MAX_SENDERS }),
+    failed: createByteLru<true>({ maxEntries: MAX_SENDERS }),
     inflight: new Map<string, Promise<SenderModel | null>>(),
   });
   const caches = new WeakMap<SenderLookupClient, ReturnType<typeof createCache>>();
@@ -86,15 +127,11 @@ export function createSenderLookup() {
     threads: readonly LiveThread[],
   ): SenderModel | null | undefined => {
     const live = findLiveThread(threads, senderId);
-    if (live) {
-      const model = toSenderModel(live);
-      if (client) scoped(client).resolved.set(senderId, model);
-      return model;
-    }
-    if (!client) return undefined;
+    if (live) return seed(senderId, live);
+    const known = resolved.get(senderId);
+    if (known || !client) return known;
     const cache = caches.get(client);
-    if (cache?.failed.get(senderId)) return null;
-    return cache?.resolved.get(senderId);
+    return cache?.failed.get(senderId) || cache?.missing.get(senderId) ? null : undefined;
   };
 
   const resolve = (
@@ -104,21 +141,45 @@ export function createSenderLookup() {
   ): Promise<SenderModel | null> => {
     const known = peek(client, senderId, threads);
     if (known !== undefined) return Promise.resolve(known);
-    const { inflight: pending, resolved, failed } = scoped(client);
+    const { inflight: pending, missing, failed } = scoped(client);
     const existing = pending.get(senderId);
     if (existing) return existing;
-    const settle = (model: SenderModel | null, ok: boolean) => {
-      if (ok) resolved.set(senderId, model);
-      else failed.set(senderId, true);
-      pending.delete(senderId);
-      return model;
-    };
     const request = client.fetchAgent({ agentId: senderId }).then(
-      (result) => settle(result ? toSenderModel(result.agent) : null, true),
-      () => settle(null, false),
+      (result) => {
+        pending.delete(senderId);
+        const current = resolved.get(senderId);
+        if (current) return current;
+        if (result) return seed(senderId, result.agent);
+        missing.set(senderId, true);
+        return null;
+      },
+      () => {
+        pending.delete(senderId);
+        failed.set(senderId, true);
+        return null;
+      },
     );
     pending.set(senderId, request);
     return request;
+  };
+
+  const preload = (
+    client: SenderLookupClient,
+    items: readonly TimelineItem[],
+    threadId: string,
+    primaryHostId: string | null,
+    threads: readonly LiveThread[],
+  ) => {
+    const owner = hostIdFromKey(threadId);
+    const pending = scoped(client).inflight;
+    for (let i = items.length - 1; i >= 0 && pending.size < MAX_PRELOADS; i--) {
+      const message = items[i]?.threadMessage;
+      if (!message) continue;
+      const key = senderThreadKey(message, owner, primaryHostId);
+      if (key && !pending.has(key) && peek(client, key, threads) === undefined) {
+        void resolve(client, key, threads);
+      }
+    }
   };
 
   const reconnected = (client: SenderLookupClient) => {
@@ -128,10 +189,10 @@ export function createSenderLookup() {
     setGeneration((n) => n + 1);
   };
 
-  return { peek, resolve, reconnected, generation };
+  return { peek, resolve, seed, preload, reconnected, generation };
 }
 
-export const senderLookup = createSenderLookup();
+export const senderLookup = createSenderLookup(browserStorage());
 
 export function createSenderModel(
   client: Accessor<SenderLookupClient | null | undefined>,

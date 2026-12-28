@@ -148,7 +148,80 @@ describe("createSenderLookup", () => {
     expect(lookup.peek(api, "fail0", [])).toBeNull();
   });
 
-  it("starts fresh for a new client", async () => {
+  it("restores only resolved host-qualified metadata before a client is available", async () => {
+    let saved: string | null = null;
+    const storage = {
+      getItem: () => saved,
+      setItem: vi.fn((_key: string, value: string) => {
+        saved = value;
+      }),
+    };
+    const lookup = createSenderLookup(storage);
+    const first = client(async (id) => (id === "gone" ? archived("gpt-5.5") : null));
+    await lookup.resolve(first.api, "gone", []);
+    await lookup.resolve(first.api, "missing", []);
+    lookup.seed("peer:gone", must(LIVE[0]));
+    lookup.seed("peer:other", must(LIVE[0]));
+    await Promise.resolve();
+    expect(storage.setItem).toHaveBeenCalledTimes(2);
+
+    const next = client(async () => null);
+    const restored = createSenderLookup(storage);
+    for (const cache of [lookup, restored]) {
+      expect(cache.peek(null, "peer:gone", [])).toEqual({
+        title: "Live sender",
+        model: "claude-opus-5-5",
+        provider: "claude",
+      });
+      expect(cache.peek(next.api, "missing", [])).toBeUndefined();
+      await expect(cache.resolve(next.api, "gone", [])).resolves.toEqual({
+        model: "gpt-5.5",
+        provider: "codex",
+      });
+    }
+    expect(next.fetchAgent).not.toHaveBeenCalled();
+    expect(createSenderLookup().peek(next.api, "gone", [])).toBeUndefined();
+  });
+
+  it("preloads once per routed sender without waiting for offline peers or overwriting live data", async () => {
+    const lookup = createSenderLookup();
+    const reply = Promise.withResolvers<Agent>();
+    const { api, fetchAgent } = client(() => reply.promise);
+    const item = (senderId: string, senderServerId?: string) => ({
+      type: "tool_call",
+      key: senderId,
+      threadMessage: {
+        senderId,
+        senderTitle: null,
+        event: "message" as const,
+        text: "Done",
+        ...(senderServerId ? { senderServerId } : {}),
+      },
+    });
+    const items = [
+      item("same"),
+      item("same"),
+      item("same", "self"),
+      item("live", "self"),
+      item("same", "ci"),
+    ];
+    lookup.preload(api, items, "gpu:recipient", null, LIVE);
+    expect(fetchAgent.mock.calls).toEqual([[{ agentId: "gpu:same" }]]);
+    lookup.preload(api, items, "gpu:recipient", "self", LIVE);
+    const mounted = lookup.resolve(api, "same", []);
+    expect(fetchAgent.mock.calls.map(([arg]) => arg.agentId).sort()).toEqual([
+      "ci:same",
+      "gpu:same",
+      "same",
+    ]);
+    lookup.seed("gpu:same", must(LIVE[0]));
+    reply.resolve(archived("gpt-5.5"));
+    await mounted;
+    expect(lookup.peek(api, "gpu:same", [])?.provider).toBe("claude");
+    expect(lookup.peek(api, "ci:same", [])?.provider).toBe("codex");
+  });
+
+  it("starts fresh for a new client after a miss", async () => {
     const lookup = createSenderLookup();
     const before = client(async () => null);
     const after = client(async () => archived("gpt-5.5"));

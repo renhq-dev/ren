@@ -1,4 +1,12 @@
-import { createMemo, onCleanup, Show, untrack, type Accessor, type JSX } from "solid-js";
+import {
+  createMemo,
+  onCleanup,
+  Show,
+  untrack,
+  useContext,
+  type Accessor,
+  type JSX,
+} from "solid-js";
 import type { RenAgent } from "@ren/client";
 import ArrowDown from "lucide-solid/icons/arrow-down";
 import WifiOff from "lucide-solid/icons/wifi-off";
@@ -11,7 +19,8 @@ import {
   parseApiKeySpans,
 } from "../../lib/usage/apiKeyFallback";
 import type { SentMessage } from "../../lib/composer/composerDrafts";
-import { hostIdFromKey } from "../../lib/daemon/hostRef";
+import { senderLookup } from "../../lib/threads/senderLookup";
+import { hostIdFromKey, PrimaryHostContext } from "../../lib/daemon/hostRef";
 import {
   dismissFloatingNotice,
   findComposerInput,
@@ -171,8 +180,15 @@ export function Timeline(props: TimelineProps) {
     embedded,
   });
 
+  const primaryHostId = useContext(PrimaryHostContext);
+  const client = createMemo(() => props.client);
+  const threads = createMemo(() => props.threads ?? []);
   const session = createTimelineSession({
-    client: () => props.client,
+    client,
+    preloadSenders: (items, threadId) => {
+      const current = client();
+      if (current) senderLookup.preload(current, items, threadId, primaryHostId(), threads());
+    },
     clientEpoch: () => props.clientEpoch,
     threadId: () => props.threadId,
     creating: () => Boolean(props.creating),

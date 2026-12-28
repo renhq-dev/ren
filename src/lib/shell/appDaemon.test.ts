@@ -9,6 +9,8 @@ import { fakeKeyHost } from "../../test/fakeKeyHost";
 import { actionFailure, dismissActionFailure } from "../actionFailure";
 import { createAppDaemon } from "./appDaemon";
 import { toHostKey } from "../daemon/hostRef";
+import { senderLookup } from "../threads/senderLookup";
+import { resolveModelBrand } from "../harnesses/models";
 import { createThreadRouter } from "../threads/router";
 import { DEFAULT_SIDEBAR_STATE } from "@ren/protocol/ren/sidebar";
 import { makeLocation, makeThread } from "../../test/builders";
@@ -314,6 +316,31 @@ describe("createDaemonStore", () => {
     vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
   });
   afterEach(() => vi.unstubAllGlobals());
+
+  it("retains listed and updated sender models after removal and during a fresh connection", async () => {
+    mockState.initialAgents = [makeThread("listed", { model: "opus" })];
+    mockState.harnessConfig = { "codex-work": { extends: "codex", label: "Work" } };
+    const store = createAppDaemon({ reconcileSelectedId: (id) => id });
+    await store.connect();
+    const sub = must(mockState.agentSubs[0]);
+    sub.emitUpdate({
+      type: "agent_update",
+      payload: { kind: "upsert", agent: makeThread("added", { model: "sonnet" }) },
+    });
+    for (const agentId of ["listed", "added"]) {
+      sub.emitUpdate({ type: "agent_update", payload: { kind: "remove", agentId } });
+    }
+    mockState.initialAgents = [];
+    mockState.harnessConfig = {};
+    const reconnecting = store.connect();
+    expect(resolveModelBrand("private", "codex-work")).toBe("openai");
+    await reconnecting;
+    expect(resolveModelBrand("private", "codex-work")).toBe("generic");
+    expect(store.threads()).toEqual([]);
+    expect(senderLookup.peek(store.getClient(), "listed", [])?.model).toBe("opus");
+    expect(senderLookup.peek(store.getClient(), "added", [])?.model).toBe("sonnet");
+    store.dispose();
+  });
 
   it("populates workspaces before reconciling selection, applies live deltas, and keeps/recreates subscriptions across reconnects", async () => {
     mockState.initialWorkspaces = [makeLocation("ws-1")];

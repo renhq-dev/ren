@@ -2,6 +2,7 @@ import { createMemo, createRoot, untrack } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   catalogDisabledBaseHarnesses,
+  hydrateAlternateAccounts,
   registeredParentHarnessByAccountId,
   resetRegisteredAlternateAccounts,
   resolveAccountTag,
@@ -63,6 +64,19 @@ const CODEX_DEFAULT: HarnessCatalogEntry = {
 afterEach(() => resetRegisteredAlternateAccounts());
 
 describe("accountRegistry", () => {
+  it("uses cached parent mappings until live config replaces them, including an empty list", () => {
+    hydrateAlternateAccounts([CLAUDE_WORK, CODEX_DEFAULT]);
+    expect(resolveParentHarness("claude-work")).toBe("claude");
+    expect(resolveModelBrand("private", "claude-work")).toBe("claude");
+    expect(resolveAccountTag("claude-work")).toBe("Work");
+    expect(resolveAccountTag("claude")).toBeNull();
+    setRegisteredAlternateAccounts([]);
+    expect(resolveModelBrand("private", "claude-work")).toBe("generic");
+    hydrateAlternateAccounts([CLAUDE_WORK]);
+    resetRegisteredAlternateAccounts();
+    expect(resolveParentHarness("claude-work")).toBeNull();
+  });
+
   it("tracks extended accounts, disabled base providers, and inherited brands/tags reactively", () => {
     createRoot((dispose) => {
       const parent = createMemo(() => resolveParentHarness("claude-work"));

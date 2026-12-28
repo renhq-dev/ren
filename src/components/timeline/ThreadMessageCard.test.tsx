@@ -35,23 +35,53 @@ describe("thread message from an archived sender", () => {
       makeToolCall("m0", {
         name: "agent_message",
         status: "completed",
-        agentMessage: { event: "message", sender: { id: "s1" }, text: "Done training." },
+        agentMessage: { event: "message", sender: { id: "archived" }, text: "Done training." },
       }),
       "9",
     );
     const fetchAgent = vi.fn(async () => ({
-      agent: { id: "s1", title: "Archived captain", provider: "claude", model: "opus" },
+      agent: { id: "archived", title: "Archived captain", provider: "claude", model: "opus" },
     }));
     const client = { fetchAgent } as unknown as RenDaemonClient;
 
     dispose = render(() => <TimelineRow item={item} client={client} threads={[]} />, document.body);
 
     const link = () =>
-      document.querySelector<HTMLElement>('button[data-thread-id="s1"]:not([data-thread-card])')!;
+      document.querySelector<HTMLElement>(
+        'button[data-thread-id="archived"]:not([data-thread-card])',
+      )!;
     expect(link().textContent).toContain("Another thread");
     await vi.waitFor(() => expect(link().textContent).toContain("Archived captain"));
     expect(document.body.textContent).not.toContain("Another thread");
     expect(fetchAgent).toHaveBeenCalledTimes(1);
+    dispose();
+    const replacement = { fetchAgent: vi.fn(async () => null) } as unknown as RenDaemonClient;
+    dispose = render(
+      () => <TimelineRow item={item} client={replacement} threads={[]} />,
+      document.body,
+    );
+    expect(link().textContent).toContain("Archived captain");
+    expect(document.querySelector("[data-lettermark]")).toBeNull();
+    expect(replacement.fetchAgent).not.toHaveBeenCalled();
+  });
+
+  it("keeps the lettermark for an unknown sender", async () => {
+    const item = toTimelineItem(
+      makeToolCall("unknown", {
+        name: "agent_message",
+        status: "completed",
+        agentMessage: {
+          event: "message",
+          sender: { id: "unknown", title: "Worker" },
+          text: "Done.",
+        },
+      }),
+      "12",
+    );
+    const client = { fetchAgent: vi.fn(async () => null) } as unknown as RenDaemonClient;
+    dispose = render(() => <TimelineRow item={item} client={client} threads={[]} />, document.body);
+    await Promise.resolve();
+    expect(document.querySelector("[data-lettermark]")?.getAttribute("data-lettermark")).toBe("W");
   });
 
   it("keeps the title saved with the message over an older one from the lookup", async () => {
@@ -59,12 +89,16 @@ describe("thread message from an archived sender", () => {
       makeToolCall("m0", {
         name: "agent_message",
         status: "completed",
-        agentMessage: { event: "message", sender: { id: "s1", title: "Renamed" }, text: "Done." },
+        agentMessage: {
+          event: "message",
+          sender: { id: "renamed", title: "Renamed" },
+          text: "Done.",
+        },
       }),
       "9",
     );
     const found = Promise.resolve({
-      agent: { id: "s1", title: "First", provider: "claude", model: "opus" },
+      agent: { id: "renamed", title: "First", provider: "claude", model: "opus" },
     });
     const client = { fetchAgent: () => found } as unknown as RenDaemonClient;
 
@@ -73,7 +107,7 @@ describe("thread message from an archived sender", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     const link = document.querySelector<HTMLElement>(
-      'button[data-thread-id="s1"]:not([data-thread-card])',
+      'button[data-thread-id="renamed"]:not([data-thread-card])',
     )!;
     expect(link.textContent).toContain("Renamed");
   });

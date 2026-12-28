@@ -1,5 +1,6 @@
 import { batch, createMemo, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
 import type { HostSummary } from "@ren/client";
+import { registeredAlternateAccounts } from "./accountRegistry";
 import { hostHarnessCatalog } from "./harnesses";
 import type { AlternateAccount } from "../daemon/hostRouting";
 import { formatOfflineHostNotice, retryDeadline } from "../daemon/hostsAdmin";
@@ -130,7 +131,15 @@ export function createHostScope(options: HostScopeOptions): HostScope {
   const client = options.client ?? contextClient;
   const connected = createMemo(() => context().connected);
   const epoch = createMemo(() => daemon.epochForHost(hostId()));
-  const alternateAccounts = createMemo(() => context().alternateAccounts);
+  const alternateAccounts = createMemo(() => {
+    const host = context();
+    if (!host.isPrimary || host.alternateAccounts.length) return host.alternateAccounts;
+    return registeredAlternateAccounts().map((account) => ({
+      ...account,
+      enabled: account.enabled !== false,
+      configDir: null,
+    }));
+  });
   const profiles = createMemo(() => context().profiles.list());
 
   const remoteHost = createMemo(() => ((options.enabled?.() ?? true) ? hostId() : null));
