@@ -13,6 +13,7 @@ import { NewThreadCanvas } from "./composer/NewThreadCanvas";
 import { LazyBoundary } from "./ui/LazyBoundary";
 import { NewThreadLocationBar, type DraftHostPicker } from "./composer/NewThreadLocationBar";
 
+const PROJECT_SETUP_PENDING = "pending";
 const HarnessSetup = lazy(() => import("./firstRun/HarnessSetup"));
 const HostSetupCard = lazy(() => import("./firstRun/HostSetupCard"));
 
@@ -81,7 +82,7 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
   );
   const [projectSetup, setProjectSetup] = createKeyedSignal(
     showHostSetup,
-    (show): "pending" | HTMLButtonElement | undefined => (show ? "pending" : undefined),
+    (show): "pending" | HTMLButtonElement | undefined => (show ? PROJECT_SETUP_PENDING : undefined),
   );
   const draftHarnessLabel = createMemo(() => {
     const ready = app.harnessCatalog.ready();
