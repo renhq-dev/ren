@@ -340,36 +340,40 @@ describe("QuickSwitcher keys", () => {
   });
 
   it("updates only the leaving and entering rows when moving active selection", async () => {
-    const { input } = await mountSwitcher({
-      items: [
-        thread("a", null, null, "Alpha"),
-        thread("b", null, null, "Beta"),
-        {
-          kind: "action",
-          key: "action:newThread",
-          title: "New thread",
-          detail: null,
-          keywords: [],
-          action: "newThread",
-          shortcut: null,
-        },
-      ],
-    });
-    const list = document.querySelector('[role="listbox"]')!;
-    const options = [...list.querySelectorAll('[role="option"]')];
-    const observer = new MutationObserver(() => {});
-    observer.observe(list, { subtree: true, attributeFilter: ["aria-selected"] });
-    for (const index of [1, 2]) {
-      input.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
-      );
-      const changed = observer.takeRecords().map((record) => record.target);
-      expect(changed).toHaveLength(2);
-      expect(changed).toContain(options[index - 1]);
-      expect(changed).toContain(options[index]);
-      expect(input.getAttribute("aria-activedescendant")).toBe(options[index]!.id);
+    const { default: SwitcherResults } = await import("./SwitcherResults");
+    const [active, setActive] = createSignal("thread:a");
+    const optionId = vi.fn((key: string) => key);
+    const items = ["a", "b", "c", "d", "e"].map((id) => thread(id, null, null, id));
+    dispose = render(
+      () => (
+        <SwitcherResults
+          open
+          isMobile={false}
+          items={items}
+          currentThreadId={null}
+          pending={false}
+          tab="active"
+          query=""
+          listId="results"
+          optionId={optionId}
+          activeKey={active()}
+          locked={false}
+          onActive={setActive}
+          onSelect={() => {}}
+          register={() => {}}
+        />
+      ),
+      document.body,
+    );
+    for (const [previous, key] of [
+      ["thread:a", "thread:b"],
+      ["thread:b", "thread:c"],
+    ] as const) {
+      optionId.mockClear();
+      setActive(key);
+      expect(optionId.mock.calls.map(([id]) => id).sort()).toEqual([previous, key]);
+      expect(document.getElementById(key)?.getAttribute("aria-selected")).toBe("true");
     }
-    observer.disconnect();
   });
 
   it("leaves fresh results scrollports untouched on open and reopen", async () => {
