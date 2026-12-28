@@ -1,7 +1,14 @@
 import { batch, createEffect, createMemo, createSignal, on, type Accessor } from "solid-js";
 import type { RenAgent, RenWorkspace } from "@ren/client";
 import { deriveProvisionalAgentTitle } from "@ren/protocol/agent-title-limits";
-import { hostIdFromKey } from "../daemon/hostRef";
+import {
+  hostIdFromKey,
+  parseHostKey,
+  rawIdFromKey,
+  toHostKey,
+  type HostId,
+  type HostKeyInput,
+} from "../daemon/hostRef";
 import { resolveParentHarness } from "../harnesses/models";
 import { i18n } from "../i18n/runtime";
 import type { OptimisticStore } from "../composer/optimistic";
@@ -67,17 +74,23 @@ export function derivePendingThreadTitle(prompt: string): string {
   return deriveProvisionalAgentTitle(prompt) ?? i18n().t("threads.pending.newThread");
 }
 
-export const PENDING_WORKSPACE_HOST = "pending-ws";
+const PREVIEW_PREFIX = "pending-ws-";
 
-export function workspaceMatchesHost(workspaceId: string, hostId: string | null): boolean {
-  return hostId !== PENDING_WORKSPACE_HOST && hostIdFromKey(workspaceId) === hostId;
+export function isPendingWorkspace(id: HostKeyInput): boolean {
+  return rawIdFromKey(id).startsWith(PREVIEW_PREFIX);
+}
+
+export function workspaceMatchesHost(workspaceId: HostKeyInput, hostId: HostId | null): boolean {
+  return !isPendingWorkspace(workspaceId) && hostIdFromKey(workspaceId) === hostId;
 }
 
 export function buildPendingThreadPreview(input: PendingThreadInput): {
   thread: RenAgent;
   placeholderLocation: RenWorkspace;
 } {
-  const effectiveLocationId = input.locationId ?? `${PENDING_WORKSPACE_HOST}:${input.threadId}`;
+  const { hostId, rawId } = parseHostKey(input.threadId);
+  const effectiveLocationId =
+    input.locationId ?? toHostKey(hostId, PREVIEW_PREFIX + encodeURIComponent(rawId));
 
   const placeholderLocation = {
     id: effectiveLocationId,

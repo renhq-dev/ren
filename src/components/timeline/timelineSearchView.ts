@@ -29,7 +29,6 @@ export function measureTopOverlaysBottom(
     barEl?: HTMLElement | undefined;
     exclude?: HTMLElement | undefined;
     scrollRect?: DOMRect;
-    notices?: HTMLElement[];
   },
 ): number {
   const scrollRect = options?.scrollRect ?? scrollEl.getBoundingClientRect();
@@ -41,7 +40,7 @@ export function measureTopOverlaysBottom(
   }
   const scope = scrollEl.closest("main") ?? scrollEl.parentElement;
   if (!scope) return covered;
-  for (const el of options?.notices ?? topOverlays(scope)) {
+  for (const el of topOverlays(scope)) {
     if (el === exclude || exclude?.contains(el)) {
       continue;
     }

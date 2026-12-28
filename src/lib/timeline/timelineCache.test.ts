@@ -1,19 +1,9 @@
-import { fakeRoutedClient } from "../../test/fakeDaemon";
-import { createRoot, createSignal } from "solid-js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { RenAgent } from "@ren/client";
-import type { DaemonConnState } from "../daemon/daemon";
-import {
-  toTimelineItem,
-  type RawTimelinePageResult,
-  type TimelinePageFetchOptions,
-} from "./timeline";
-import { makeTimelineEntry, makeTimelinePage } from "../../test/builders";
+import { toTimelineItem } from "./timeline";
 import {
   cacheTimeline,
-  createCachedTimelineWarmer,
   MAX_CACHED_THREADS,
-  primeCachedTimeline,
   readCachedTimeline,
   reconcileCachedTimelines,
   releaseThreadSession,
@@ -102,123 +92,5 @@ describe("cached timelines", () => {
     disposers.push(() => releaseThreadSession(thread, session));
     reconcileCachedTimelines([{ id: thread, status: "idle", updatedAt: LATER }]);
     expect(readCachedTimeline(thread)!.stale).toBe(false);
-  });
-});
-
-describe("cached timeline warmer", () => {
-  type Threads = { id: string; status: RenAgent["status"] }[];
-
-  function mountWarmer(initial: Threads) {
-    const refetch = vi.fn(
-      async (_threadId: string, _opts: TimelinePageFetchOptions): Promise<RawTimelinePageResult> =>
-        makeTimelinePage(
-          [1, 2].map((seq) => makeTimelineEntry(seq, message(seq, `final ${seq}`))),
-          {
-            startCursor: { epoch: EPOCH, seq: 1 },
-          },
-        ),
-    );
-    const client = fakeRoutedClient({
-      agents: {
-        ref: (id: string) => ({
-          timeline: { refetch: (opts: TimelinePageFetchOptions) => refetch(id, opts) },
-        }),
-      },
-    });
-    const [threads, setThreads] = createSignal(initial);
-    const [connState, setConnState] = createSignal<DaemonConnState>("connected");
-    createRoot((dispose) => {
-      disposers.push(dispose);
-      createCachedTimelineWarmer({ threads, clientFor: () => client, connState });
-    });
-    return { refetch, setThreads, setConnState };
-  }
-
-  it("refetches a closed thread when its turn ends, and skips an open one", async () => {
-    const closed = seed();
-    const open = seed();
-    const session = { live: false };
-    retainThreadSession(open, session);
-    disposers.push(() => releaseThreadSession(open, session));
-    const { refetch, setThreads } = mountWarmer(
-      [closed, open].map((id) => ({ id, status: "running" })),
-    );
-    expect([refetch.mock.calls.length, readCachedTimeline(closed)!.stale]).toEqual([0, true]);
-
-    setThreads([closed, open].map((id) => ({ id, status: "idle" })));
-    await vi.waitFor(() =>
-      expect(readCachedTimeline(closed)).toMatchObject({ stale: false, confirmedMaxSeq: 2 }),
-    );
-    expect(readCachedTimeline(closed)!.items.map((item) => item.text)).toEqual([
-      "final 1",
-      "final 2",
-    ]);
-    expect(refetch.mock.calls.map(([id]) => id)).toEqual([closed]);
-  });
-
-  it("marks every cached thread stale when the connection drops", () => {
-    const { setConnState } = mountWarmer([]);
-    const thread = seed();
-    setConnState("reconnecting");
-    expect(readCachedTimeline(thread)!.stale).toBe(true);
-  });
-
-  it("primes a cold or stale thread into cache, skips active sessions, and ignores errors", async () => {
-    const cold = nextThread();
-    const open = nextThread();
-    const staleId = seed(nextThread(), true);
-    reconcileCachedTimelines([{ id: staleId, status: "idle", updatedAt: LATER }]);
-    const session = { live: false };
-    retainThreadSession(open, session);
-    disposers.push(() => releaseThreadSession(open, session));
-
-    const refetch = vi.fn(async (_id: string): Promise<RawTimelinePageResult> =>
-      makeTimelinePage(
-        [1, 2].map((seq) => makeTimelineEntry(seq, message(seq, `primed ${seq}`))),
-        {
-          startCursor: { epoch: EPOCH, seq: 1 },
-          agent: { updatedAt: LATER },
-        },
-      ),
-    );
-    const client = fakeRoutedClient({
-      agents: { ref: (id: string) => ({ timeline: { refetch: () => refetch(id) } }) },
-    });
-
-    await primeCachedTimeline(client, cold, EARLIER);
-    expect(readCachedTimeline(cold)).toMatchObject({
-      stale: false,
-      confirmedMaxSeq: 2,
-      updatedAt: LATER,
-    });
-    expect(readCachedTimeline(cold)!.items.map((item) => item.text)).toEqual([
-      "primed 1",
-      "primed 2",
-    ]);
-
-    await primeCachedTimeline(client, cold, EARLIER);
-    await primeCachedTimeline(client, open, EARLIER);
-    expect(readCachedTimeline(open)).toBeUndefined();
-    expect(refetch).toHaveBeenCalledTimes(1);
-
-    await primeCachedTimeline(client, staleId, EARLIER);
-    expect(readCachedTimeline(staleId)).toMatchObject({ stale: false, confirmedMaxSeq: 2 });
-    expect(refetch).toHaveBeenCalledTimes(2);
-
-    refetch.mockRejectedValueOnce(new Error("boom"));
-    const failing = nextThread();
-    await expect(primeCachedTimeline(client, failing, EARLIER)).resolves.toBeUndefined();
-    expect(readCachedTimeline(failing)).toBeUndefined();
-
-    refetch.mockResolvedValueOnce(
-      makeTimelinePage([makeTimelineEntry(2, message(2, "tail"))], {
-        startCursor: { epoch: EPOCH, seq: 2 },
-        hasOlder: true,
-      }),
-    );
-    refetch.mockResolvedValueOnce(makeTimelinePage([], { staleCursor: true }));
-    const staleCursor = nextThread();
-    await primeCachedTimeline(client, staleCursor, EARLIER);
-    expect(readCachedTimeline(staleCursor)).toBeUndefined();
   });
 });

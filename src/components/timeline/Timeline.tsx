@@ -1,6 +1,7 @@
 import {
   createMemo,
   onCleanup,
+  onMount,
   Show,
   untrack,
   useContext,
@@ -28,7 +29,7 @@ import {
   focusFirstAvailable,
 } from "../../lib/interaction/focusHandoff";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
-import { createKeyedSignal } from "../../lib/interaction/reactive";
+import { bindObserver, createKeyedSignal } from "../../lib/interaction/reactive";
 import { addFlightPart } from "../../lib/platform/keyboardFlight";
 import { prefersReducedMotion } from "../../lib/platform/media";
 import type { OptimisticStore } from "../../lib/composer/optimistic";
@@ -58,9 +59,8 @@ import { readCachedTimeline } from "../../lib/timeline/timelineCache";
 import { mergeOptimisticItems } from "../../lib/timeline/timelineReconcile";
 import { createTimelineActivity } from "../../lib/timeline/timelineActivity";
 import {
-  createTimelineBlockStart,
   createTimelineStatusArrival,
-  createTopOverlayInset,
+  createTopOverlayStack,
 } from "../../lib/timeline/timelineEffects";
 import { createTimelineSession } from "../../lib/timeline/timelineSession";
 import {
@@ -87,7 +87,7 @@ import { RewindDialog, type RewindTarget } from "./RewindDialog";
 import type { WaitingActions } from "./StatusRow";
 import { TimelineBlocks } from "./TimelineBlocks";
 import { TimelineSearchBar } from "./TimelineSearchBar";
-import { createTimelineSearchView, measureTopOverlaysBottom } from "./timelineSearchView";
+import { createTimelineSearchView } from "./timelineSearchView";
 import { createTimelineViewport } from "./timelineViewport";
 import { glassSheen } from "../../lib/motion/glassSheen";
 import styles from "./Timeline.module.css";
@@ -131,7 +131,7 @@ interface TimelineProps {
   onBeforeCachedWrite?: () => void;
   onAtBottomChange?: (atBottom: boolean) => void;
   searchOpen: boolean;
-  deferBackgroundPrepend?: Accessor<boolean>;
+  topOverlays?: ReturnType<typeof createTopOverlayStack>;
   searchMotion?: "none" | undefined;
   onCloseSearch: () => void;
   handleRef?: ((handle: TimelineHandle | null) => void) | undefined;
@@ -158,6 +158,7 @@ export function Timeline(props: TimelineProps) {
     () => props.threadId,
     () => null,
   );
+  let wrapEl!: HTMLDivElement;
   let scrollEl!: HTMLDivElement;
   let columnEl!: HTMLDivElement;
   let jumpEl: HTMLButtonElement | undefined;
@@ -221,6 +222,7 @@ export function Timeline(props: TimelineProps) {
     ),
   );
 
+  const searchOpen = createMemo(() => props.searchOpen);
   viewport.bind(session, {
     threadId: () => props.threadId,
     creating: () => Boolean(props.creating),
@@ -228,7 +230,7 @@ export function Timeline(props: TimelineProps) {
     displayedItems,
     bottomInset: () => props.bottomInset,
     promptOpen: () => promptStatus() !== null,
-    searchOpen: () => props.searchOpen,
+    searchOpen,
     onAtBottomChange: (atBottom) => props.onAtBottomChange?.(atBottom),
   });
 
@@ -251,17 +253,6 @@ export function Timeline(props: TimelineProps) {
     [],
   );
 
-  const blockStart = createTimelineBlockStart({
-    blocks,
-    renderedThreadId,
-    threadId: () => props.threadId,
-    searchOpen: () => props.searchOpen,
-    loadingOlder: session.loadingOlder,
-    deferBackgroundPrepend: () => props.deferBackgroundPrepend?.() ?? false,
-    scrollEl: () => scrollEl,
-    view: viewport.sessionView,
-  });
-
   const searchView = createTimelineSearchView({
     scrollEl: () => scrollEl,
     columnEl: () => columnEl,
@@ -269,7 +260,7 @@ export function Timeline(props: TimelineProps) {
     blocks,
     historyVersion: session.historyVersion,
     threadId: () => props.threadId,
-    open: () => props.searchOpen,
+    open: searchOpen,
     bottomInset: () => props.bottomInset,
     search: (threadId, query, cursor) =>
       props.client
@@ -510,13 +501,12 @@ export function Timeline(props: TimelineProps) {
   );
   onCleanup(() => props.handleRef?.(null));
 
-  let overlayLayerEl: HTMLDivElement | undefined;
-  const topOverlayInset = createTopOverlayInset({
-    scrollEl: () => scrollEl,
-    overlayLayerEl: () => overlayLayerEl,
-    bottomInset: () => props.bottomInset,
-    measureBottom: measureTopOverlaysBottom,
-    onMountScroll: () => props.scrollRef?.(scrollEl, columnEl),
+  onMount(() => props.scrollRef?.(scrollEl, columnEl));
+  const topOverlays = untrack(() => props.topOverlays) ?? createTopOverlayStack();
+  bindObserver(topOverlays.height, (height) => {
+    const apply = () => wrapEl.style.setProperty("--timeline-notice-height", `${height}px`);
+    if (scrollEl.scrollTop > 0) viewport.holdOffset(apply);
+    else apply();
   });
 
   const hostId = createMemo(() => hostIdFromKey(renderedThreadId() ?? shownThreadKey()));
@@ -532,8 +522,9 @@ export function Timeline(props: TimelineProps) {
       : props.searchOpen
         ? "calc(var(--space-4) + var(--bar-inset, 0px) + 52px)"
         : "calc(var(--space-4) + var(--bar-inset, 0px))";
-    const extra = topOverlayInset();
-    return extra > 0 ? `max(${base}, calc(${extra}px + var(--space-4)))` : base;
+    return topOverlays.height()
+      ? `max(${base}, calc(var(--timeline-notice-inset) + var(--space-4)))`
+      : base;
   });
   const timelineClearance = createMemo(() =>
     embedded
@@ -560,8 +551,9 @@ export function Timeline(props: TimelineProps) {
     const base = props.searchOpen
       ? "calc(var(--timeline-focus-top, var(--space-2)) + 52px)"
       : "var(--timeline-focus-top, var(--space-2))";
-    const extra = topOverlayInset();
-    return extra > 0 ? `max(${base}, calc(${extra}px + var(--space-2)))` : base;
+    return topOverlays.height()
+      ? `max(${base}, calc(var(--timeline-notice-inset) + var(--space-2)))`
+      : base;
   });
   const focusBottom = createMemo(() =>
     embedded
@@ -571,15 +563,15 @@ export function Timeline(props: TimelineProps) {
 
   return (
     <div
+      ref={(el) => {
+        wrapEl = el;
+      }}
       class={styles.wrap}
-      style={
-        !embedded
-          ? {
-              "--timeline-focus-top-resolved": focusTop(),
-              "--timeline-focus-bottom": focusBottom(),
-            }
-          : undefined
-      }
+      style={{
+        "--timeline-focus-top-resolved": focusTop(),
+        "--timeline-focus-bottom": focusBottom(),
+        "--timeline-notice-limit": `${props.bottomInset + 48}px`,
+      }}
       data-embedded={embedded ? "" : undefined}
       data-offstage={props.offstage ? "" : undefined}
       data-context-scope=""
@@ -648,15 +640,13 @@ export function Timeline(props: TimelineProps) {
         />
       </Show>
 
-      <div
-        ref={(el) => {
-          overlayLayerEl = el;
-        }}
-        class={styles.overlayLayer}
-      >
+      <div class={styles.overlayLayer}>
         <Show when={errorPresence.value()}>
           {(msg) => (
-            <div class={styles.noticeWrap}>
+            <div
+              ref={(el) => topOverlays.observe(el, errorPresence.visible)}
+              class={styles.noticeWrap}
+            >
               <FloatingNotice
                 danger
                 state={errorPresence.visible() ? "open" : "closed"}
@@ -675,7 +665,10 @@ export function Timeline(props: TimelineProps) {
         </Show>
 
         <Show when={divergedPresence.value()}>
-          <div class={styles.noticeWrap}>
+          <div
+            ref={(el) => topOverlays.observe(el, divergedPresence.visible)}
+            class={styles.noticeWrap}
+          >
             <FloatingNotice
               state={divergedPresence.visible() ? "open" : "closed"}
               animated={divergedPresence.animated()}
@@ -705,7 +698,10 @@ export function Timeline(props: TimelineProps) {
           motion={props.searchMotion}
           search={searchView.search}
           onClose={props.onCloseSearch}
-          barRef={searchView.barRef}
+          barRef={(el) => {
+            searchView.barRef(el);
+            topOverlays.observe(el, searchOpen);
+          }}
           focusRef={(focus) => (focusSearch = focus)}
           scrollEl={() => scrollEl}
           bottomInset={() => props.bottomInset}
@@ -763,7 +759,6 @@ export function Timeline(props: TimelineProps) {
 
           <TimelineBlocks
             blocks={blocks()}
-            start={blockStart()}
             renderedId={renderedThreadId()}
             draftThreadId={embedded ? null : renderedThreadId()}
             cwd={renderedCwd()}

@@ -14,11 +14,7 @@ import { REPLY_HANDOFF_MS } from "../../lib/timeline/statusRow";
 import { getThreadStatusKind } from "../../lib/daemon/threads";
 import { toTimelineItem } from "../../lib/timeline/timeline";
 import { Timeline, type TimelineHandle } from "./Timeline";
-import {
-  createTimelineBlockStart,
-  createTopOverlayInset,
-} from "../../lib/timeline/timelineEffects";
-import { groupTimelineBlocks } from "../../lib/timeline/turns";
+import { createTopOverlayStack } from "../../lib/timeline/timelineEffects";
 import { stubFrames, stubMatchMedia } from "../../test/domStubs";
 
 let host: HTMLDivElement;
@@ -136,76 +132,58 @@ function mount(opts: {
 }
 
 describe("Timeline bottom space and node stability", () => {
-  it("coalesces overlay churn and resyncs after the timeline returns onstage", async () => {
-    const frames = stubFrames();
-    let resize!: () => void;
+  it("tracks the tallest visible notice and releases its space on exit or unmount", () => {
+    const observers = new Map<Element, ResizeObserverCallback>();
     vi.stubGlobal(
       "ResizeObserver",
-      class extends ResizeObserver {
+      class {
+        private callback: ResizeObserverCallback;
         constructor(callback: ResizeObserverCallback) {
-          super(callback);
-          resize = () => callback([], this);
+          this.callback = callback;
+        }
+        observe(el: Element) {
+          observers.set(el, this.callback);
+        }
+        disconnect() {
+          for (const [el, callback] of observers) {
+            if (callback === this.callback) observers.delete(el);
+          }
         }
       },
     );
-    const main = document.createElement("main");
-    const wrap = document.createElement("div");
-    const scroll = document.createElement("div");
-    const notice = document.createElement("div");
-    notice.dataset.floatingNotice = "";
-    wrap.append(scroll);
-    main.append(wrap, notice);
-    host.append(main);
-    const read = vi.spyOn(scroll, "getBoundingClientRect");
-    const measureBottom = vi.fn(() => 80);
-    const [bottomInset, setBottomInset] = createSignal(10);
+    const overlays = createTopOverlayStack();
+    const first = document.createElement("div");
+    const second = document.createElement("div");
+    const [visible, setVisible] = createSignal(true);
     createRoot((stop) => {
       dispose = stop;
-      createTopOverlayInset({
-        scrollEl: () => scroll,
-        overlayLayerEl: () => undefined,
-        bottomInset,
-        measureBottom,
-      });
+      overlays.observe(first, visible);
+      overlays.observe(second, () => true);
     });
-    expect(measureBottom).toHaveBeenCalledTimes(1);
-    notice.append("one");
-    await Promise.resolve();
-    notice.append("two");
-    await Promise.resolve();
-    resize();
-    setBottomInset(40);
-    expect([read.mock.calls.length, frames.pending()]).toEqual([1, 1]);
-    frames.flush();
-    expect(measureBottom).toHaveBeenCalledTimes(2);
-    wrap.dataset.offstage = "";
-    await Promise.resolve();
-    frames.flush();
-    scroll.setAttribute("inert", "");
-    delete wrap.dataset.offstage;
-    await Promise.resolve();
-    resize();
-    frames.flush();
-    expect(read).toHaveBeenCalledTimes(2);
-    scroll.removeAttribute("inert");
-    await Promise.resolve();
-    frames.flush();
-    expect(measureBottom).toHaveBeenCalledTimes(3);
-    wrap.remove();
-    await Promise.resolve();
-    frames.flush();
-    expect(read).toHaveBeenCalledTimes(3);
-    main.append(wrap);
-    await Promise.resolve();
-    frames.flush();
-    expect(measureBottom).toHaveBeenCalledTimes(4);
-    resize();
+    const resize = (el: Element, height: number) =>
+      observers.get(el)!(
+        [
+          {
+            target: el,
+            borderBoxSize: [{ blockSize: height, inlineSize: 100 }],
+          } as unknown as ResizeObserverEntry,
+        ],
+        {} as ResizeObserver,
+      );
+    resize(first, 42);
+    resize(second, 64);
+    expect(overlays.height()).toBe(64);
+    resize(first, 88);
+    expect(overlays.height()).toBe(88);
+    setVisible(false);
+    expect(overlays.height()).toBe(64);
     dispose?.();
     dispose = null;
-    expect(frames.pending()).toBe(0);
+    expect(overlays.height()).toBe(0);
+    expect(observers.size).toBe(0);
   });
 
-  it("mounts a fresh tail immediately and keeps live rows through prepends, search and a cached return", async () => {
+  it("mounts the full page at once and keeps live rows through search and a cached return", async () => {
     const frames = stubFrames();
     const [thread, select] = createSignal("heavy-tail");
     const [searchOpen, setSearchOpen] = createSignal(false);
@@ -226,12 +204,10 @@ describe("Timeline bottom space and node stability", () => {
     const rows = () => host.querySelectorAll("[data-user-message]");
     await vi.waitFor(() => expect(host.textContent).toContain("heavy-tail39"));
     const last = rows()[rows().length - 1];
-    const initial = rows().length;
-    expect(initial).toBeLessThan(40);
+    expect(rows()).toHaveLength(40);
     client.push({ type: "user_message", text: "just sent", messageId: "live-1" });
     frames.flush();
-    expect(rows().length).toBeGreaterThan(initial + 1);
-    expect(rows().length).toBeLessThan(41);
+    expect(rows()).toHaveLength(41);
     expect(last?.isConnected).toBe(true);
     expect(host.textContent).toContain("just sent");
     setSearchOpen(true);
@@ -244,57 +220,12 @@ describe("Timeline bottom space and node stability", () => {
     frames.flush();
     select("heavy-tail");
     expect(host.textContent).toContain("heavy-tail39");
-    expect(rows().length).toBeLessThan(40);
+    expect(rows()).toHaveLength(41);
     select("light-tail");
     await Promise.resolve();
     frames.flush();
     expect(rows()).toHaveLength(1);
     expect(host.textContent).toContain("light-tail0");
-  });
-
-  it("pins prepend frames, preserves a reader's offset, and flushes on scroll", async () => {
-    const frames = stubFrames();
-    const blocks = groupTimelineBlocks(
-      Array.from({ length: 40 }, (_, i) =>
-        toTimelineItem({ type: "user_message", text: String(i) }, String(i)),
-      ),
-    );
-    let pinned = true;
-    const stick = vi.fn();
-    const holdOffset = vi.fn((update: () => void) => update());
-    const [threadId, select] = createSignal("a");
-    const start = createRoot((stop) => {
-      dispose = stop;
-      return createTimelineBlockStart({
-        blocks: () => blocks,
-        renderedThreadId: () => "a",
-        threadId,
-        searchOpen: () => false,
-        loadingOlder: () => false,
-        scrollEl: () => host,
-        view: { isStuck: () => pinned, stick, holdOffset },
-      });
-    });
-    await Promise.resolve();
-    const initial = start();
-    frames.flush();
-    expect(stick).toHaveBeenCalledOnce();
-    const next = start();
-    expect(next).toBeLessThan(initial);
-    select("b");
-    expect(frames.pending()).toBe(0);
-    expect(start()).toBe(next);
-    select("a");
-    await Promise.resolve();
-    pinned = false;
-    frames.flush();
-    expect(start()).toBeLessThan(next);
-    expect(start()).toBeGreaterThan(0);
-    expect(holdOffset).toHaveBeenCalledOnce();
-    host.dispatchEvent(new Event("scroll"));
-    expect(start()).toBe(0);
-    expect(holdOffset).toHaveBeenCalledTimes(2);
-    expect(frames.pending()).toBe(0);
   });
 
   it("hands over one handle that reads sent prompts and focuses search, and takes it back on unmount", async () => {
@@ -720,123 +651,9 @@ describe("Timeline bottom space and node stability", () => {
       Boolean(scroll.compareDocumentPosition(jumpBtn) & Node.DOCUMENT_POSITION_FOLLOWING),
     ).toBe(true);
 
+    expect(scroll.style.getPropertyValue("--timeline-scroll-pad-bottom")).toContain("+ 36px");
     jumpBtn.focus();
     jumpBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     expect(document.activeElement).toBe(scroll);
-  });
-
-  it("updates --timeline-scroll-pad-top for dynamically mounted nested floating notices under main without capping at 50% and bumps --timeline-scroll-pad-bottom for jumpBtn", async () => {
-    const main = document.createElement("main");
-    const edge = document.createElement("div");
-    const inner = document.createElement("div");
-    const timelineSlot = document.createElement("div");
-    inner.append(timelineSlot);
-    edge.append(inner);
-    main.append(edge);
-    document.body.append(main);
-
-    const client = makeClient(() => [{ type: "user_message", text: "Hi", messageId: "u1" }]);
-    const [bottomInset, setBottomInset] = createSignal(140);
-    dispose = render(
-      () => (
-        <Timeline
-          client={client}
-          threadId="t1"
-          thread={{ status: "idle" } as RenAgent}
-          connState="connected"
-          bottomInset={bottomInset()}
-          searchOpen={false}
-          onCloseSearch={() => {}}
-          isMobile={false}
-          refresh={null}
-          historyDiverged={false}
-          onDismissHistoryDiverged={() => {}}
-          onRewind={() => Promise.resolve()}
-          onFork={() => Promise.resolve()}
-        />
-      ),
-      timelineSlot,
-    );
-    await vi.waitFor(() => expect(timelineSlot.textContent).toContain("Hi"));
-
-    const scroll = timelineSlot.querySelector<HTMLDivElement>("[data-timeline-scroll]")!;
-    Object.defineProperty(scroll, "clientHeight", { configurable: true, value: 400 });
-    vi.spyOn(scroll, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 800, 400));
-
-    const noticeWrap = document.createElement("div");
-    const notice = document.createElement("div");
-    notice.setAttribute("data-floating-notice", "");
-    vi.spyOn(notice, "getBoundingClientRect").mockReturnValue(new DOMRect(40, 12, 500, 232));
-    noticeWrap.append(notice);
-    inner.append(noticeWrap);
-
-    await vi.waitFor(() =>
-      expect(scroll.style.getPropertyValue("--timeline-scroll-pad-top")).toContain("212px"),
-    );
-
-    setBottomInset(60);
-    await vi.waitFor(() =>
-      expect(scroll.style.getPropertyValue("--timeline-scroll-pad-top")).toContain("244px"),
-    );
-
-    Object.defineProperty(scroll, "scrollHeight", { configurable: true, value: 2000 });
-    scroll.scrollTop = 0;
-    scroll.dispatchEvent(new WheelEvent("wheel", { deltaY: -200, bubbles: true }));
-    scroll.dispatchEvent(new Event("scroll"));
-    await vi.waitFor(() =>
-      expect(scroll.style.getPropertyValue("--timeline-scroll-pad-bottom")).toContain("+ 36px"),
-    );
-    main.remove();
-  });
-
-  it("rebinds to main when Timeline mounts before attachment and ignores shell/main inert during boot or drawer open", async () => {
-    const shell = document.createElement("div");
-    shell.setAttribute("inert", "");
-    const main = document.createElement("main");
-    main.setAttribute("inert", "");
-    const inner = document.createElement("div");
-    const detachedSlot = document.createElement("div");
-    main.append(inner);
-    shell.append(main);
-    document.body.append(shell);
-
-    const client = makeClient(() => [{ type: "user_message", text: "Cold boot", messageId: "u1" }]);
-    dispose = render(
-      () => (
-        <Timeline
-          client={client}
-          threadId="t-cold"
-          thread={{ status: "idle" } as RenAgent}
-          connState="connected"
-          bottomInset={108}
-          searchOpen={false}
-          onCloseSearch={() => {}}
-          isMobile
-          refresh={null}
-          historyDiverged={false}
-          onDismissHistoryDiverged={() => {}}
-          onRewind={() => Promise.resolve()}
-          onFork={() => Promise.resolve()}
-        />
-      ),
-      detachedSlot,
-    );
-
-    inner.append(detachedSlot);
-    const scroll = detachedSlot.querySelector<HTMLDivElement>("[data-timeline-scroll]")!;
-    Object.defineProperty(scroll, "clientHeight", { configurable: true, value: 844 });
-    vi.spyOn(scroll, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 390, 844));
-
-    const noticeWrap = document.createElement("div");
-    const notice = document.createElement("div");
-    notice.setAttribute("data-floating-notice", "");
-    vi.spyOn(notice, "getBoundingClientRect").mockReturnValue(new DOMRect(16, 60, 358, 50));
-    noticeWrap.append(notice);
-    inner.append(noticeWrap);
-
-    await vi.waitFor(() =>
-      expect(scroll.style.getPropertyValue("--timeline-scroll-pad-top")).toContain("110px"),
-    );
-    shell.remove();
   });
 });

@@ -67,7 +67,10 @@ import {
   createThreadRefresh,
   describeBackgroundActionError,
 } from "./lib/threads/threadActions";
-import { createCachedTimelineWarmer, reconcileCachedTimelines } from "./lib/timeline/timelineCache";
+import {
+  trackCachedTimelineFreshness,
+  reconcileCachedTimelines,
+} from "./lib/timeline/timelineCache";
 import { createWorktreeSetupStore } from "./lib/locations/worktreeSetup";
 import { createHarnessSubagentStore, isSameIdSet } from "./lib/threads/harnessSubagents";
 import { createShellLayout } from "./lib/shell/shellLayout";
@@ -142,9 +145,8 @@ export default function App() {
     canAutoClearAttention: (thread) => attention.canAutoClearNow(thread),
     onThreadsListed: reconcileCachedTimelines,
   });
-  createCachedTimelineWarmer({
+  trackCachedTimelineFreshness({
     threads: daemon.threads,
-    clientFor: daemon.getClientForThread,
     connState: daemon.connState,
   });
   const primaryAdmin = createMemo(() => daemon.getClientForHost(null)?.admin ?? null);

@@ -1616,7 +1616,7 @@ describe("newThreadStore", () => {
     ctx.store.selectLocation({ kind: "workspace", workspaceId: must(preview.workspaceId) });
     expect(ctx.store.chosenLocation()).toBeNull();
     expect(ctx.store.newThreadHostId()).toBeNull();
-    for (const key of ["srv_gpu:w1", "pending-ws:preview"]) {
+    for (const key of ["srv_gpu:w1", must(preview.workspaceId)]) {
       expect(() => options.onLocationCreated(asHostKey(key))).toThrow(/location/i);
       expect(loadNewThreadDraft().destination?.kind).toBe("worktree");
       expect(ctx.store.selectedPending()?.input.locationId).toBeNull();

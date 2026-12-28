@@ -1,6 +1,5 @@
-import { batch, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { isOverlayOpen } from "../interaction/overlay";
-import { disableHoverGlideFrameCache, invalidateHoverGlideFrames } from "../motion/hoverGlide";
 import { prefersReducedMotion } from "../platform/media";
 import { isMacShell } from "../platform/platform";
 import {
@@ -117,12 +116,6 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
     const pane = draggingPane();
     if (pane === "right" && !rightSidebarSlot()) activeDragCleanup?.();
     else if (pane === "left" && (options.isMobile() || !leftSidebarOpen())) activeDragCleanup?.();
-  });
-
-  createEffect(() => {
-    if (!mainGliding() && !draggingPane()) return;
-    const release = disableHoverGlideFrameCache();
-    onCleanup(release);
   });
 
   const paneEl = (pane: ShellSidebar) =>
@@ -296,10 +289,7 @@ export function createPaneResizeController(options: PaneResizeControllerOptions)
         requests,
       );
     }
-    if (!glide) {
-      stopGlides();
-      if (moved.left || moved.right) invalidateHoverGlideFrames();
-    }
+    if (!glide) stopGlides();
   };
 
   const startPaneResize = (pane: ShellSidebar, e: PointerEvent) => {

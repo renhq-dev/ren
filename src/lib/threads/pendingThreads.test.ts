@@ -120,7 +120,7 @@ describe("pendingThreads & draft storage", () => {
       ),
     ).toMatchObject({ projectId: null, isGit: false, workspaceKind: "directory" });
 
-    const preview = buildPendingThreadPreview({
+    const pending: PendingThreadInput = {
       threadId: "ag-pending",
       locationId: null,
       projectId: "p1",
@@ -134,11 +134,16 @@ describe("pendingThreads & draft storage", () => {
       permissionId: "full",
       prompt: "Refine flow",
       createdAt: "2026-12-14T01:00:00.000Z",
-    });
-    expect([preview.thread.workspaceId, preview.placeholderLocation.branch]).toEqual([
-      "pending-ws:ag-pending",
-      null,
-    ]);
+    };
+    for (const prefix of ["", "srv_peer:"]) {
+      const preview = buildPendingThreadPreview({
+        ...pending,
+        threadId: prefix + pending.threadId,
+      });
+      expect(preview.thread.workspaceId).toBe(prefix + "pending-ws-ag-pending");
+      expect(preview.placeholderLocation.id).toBe(preview.thread.workspaceId);
+      expect(preview.placeholderLocation.branch).toBeNull();
+    }
 
     const target = {
       hostId: null,

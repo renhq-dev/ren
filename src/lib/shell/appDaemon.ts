@@ -38,11 +38,9 @@ import {
   withoutAttention,
 } from "../threads/autoRead";
 import type { CreateThreadOptions } from "../threads/threadLaunch";
-import { PENDING_WORKSPACE_HOST } from "../threads/pendingThreads";
+import { isPendingWorkspace } from "../threads/pendingThreads";
 import { senderLookup } from "../threads/senderLookup";
 import { archiveWorktreeIfEmpty, type WorktreeArchiveClient } from "../threads/worktreeArchive";
-import { primeCachedTimeline } from "../timeline/timelineCache";
-import { preloadVisuals } from "../visuals/visualPreload";
 
 export type { CreateThreadOptions };
 
@@ -125,8 +123,8 @@ export function createAppDaemon(options: AppDaemonOptions) {
       ? base.remoteHostId(threadOptions.hostId)
       : workspaceHost;
     if (
-      locationRef &&
-      (locationRef.hostId === PENDING_WORKSPACE_HOST || workspaceHost !== targetHostId)
+      threadOptions.locationId &&
+      (isPendingWorkspace(threadOptions.locationId) || workspaceHost !== targetHostId)
     ) {
       throw new Error(i18n().t("threads.draft.selectedLocationUnavailable"));
     }
@@ -287,19 +285,10 @@ export function createAppDaemon(options: AppDaemonOptions) {
       });
   };
 
-  const primeThread = async (key: HostKey, updatedAt: string) => {
-    const client = base.getClientForThread(key);
-    if (!client) return;
-    await primeCachedTimeline(client, key, updatedAt, (items) => {
-      senderLookup.preload(client, items, key, base.primaryHostId(), base.threads());
-      return preloadVisuals(items, key);
-    });
-  };
-
   const adoptThread = async (target: ResolvedThreadTarget, thread: RenAgent): Promise<HostKey> => {
     const key = toHostKey(target.hostId, asRawId(thread.id), base.primaryHostId());
     if (base.isCurrentTarget(target)) target.threadList.upsertLocalThread(thread);
-    await Promise.all([target.threadList.refreshThreads(), primeThread(key, thread.updatedAt)]);
+    await target.threadList.refreshThreads();
     return key;
   };
 
@@ -337,7 +326,7 @@ export function createAppDaemon(options: AppDaemonOptions) {
     const thread = await importRecentSession(conn.daemon, session);
     base.upsertPrimaryThread(conn.daemon, thread);
     const key = toHostKey(null, asRawId(thread.id), base.primaryHostId());
-    await Promise.all([base.refreshThreads(), primeThread(key, thread.updatedAt)]);
+    await base.refreshThreads();
     return key;
   };
 

@@ -1,6 +1,7 @@
 .wrap {
   position: absolute;
-  top: var(--notice-top, var(--space-2));
+  top: 0;
+  padding-top: var(--notice-top, var(--space-2));
   left: var(--space-4);
   right: var(--space-4);
   z-index: var(--z-notice);

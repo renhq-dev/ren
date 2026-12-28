@@ -14,7 +14,7 @@ import { makeTimelineEntry, makeTimelinePage, makeToolCall } from "../../test/bu
 import { RECONNECT_HOLD_MS, SWITCH_HOLD_MS, SWITCH_LEAVE_MS } from "./timelineSession";
 import { applyLiveBatch } from "./timelineState";
 import {
-  createCachedTimelineWarmer,
+  trackCachedTimelineFreshness,
   MAX_CACHED_THREADS,
   readCachedTimeline,
   reconcileCachedTimelines,
@@ -1150,131 +1150,6 @@ describe("timeline recovery", () => {
   });
 });
 
-describe("cached thread warming", () => {
-  it("refreshes a cached thread whose turn finishes in the background so switching back shows the finished turn at once", async () => {
-    const a = nextThread();
-    const b = nextThread();
-    const t = mount(a);
-    await loadInitial(t, [user(1, "from a"), reply(2, "partial")]);
-    t.setThreadId(b);
-    await loadInitial(t, [user(1, "from b")]);
-    const [threads, setThreads] = createSignal<{ id: string; status: RenAgent["status"] }[]>([
-      { id: a, status: "running" },
-      { id: b, status: "running" },
-    ]);
-    createRoot((dispose) => {
-      disposers.push(dispose);
-      createCachedTimelineWarmer({
-        threads,
-        clientFor: () => t.client,
-        connState: () => "connected",
-      });
-    });
-    const before = t.requests.length;
-    setThreads([
-      { id: a, status: "idle" },
-      { id: b, status: "idle" },
-    ]);
-    await settle();
-    expect(t.requests.slice(before).map((r) => [r.threadId, r.opts.direction])).toEqual([
-      [a, "tail"],
-    ]);
-    t.requests
-      .at(-1)!
-      .respond(page([user(1, "from a"), reply(2, "partial done"), reply(3, "final")]));
-    await settle();
-
-    t.setThreadId(a);
-    expect([t.session.renderedThreadId(), t.texts()]).toEqual([
-      a,
-      ["1:from a", "2:partial done", "3:final"],
-    ]);
-  });
-
-  it.each([
-    ["replaced", { staleCursor: true }],
-    ["rewound", { retirements: [{ seq: 21, retireFromSeq: 3 }] }],
-  ])(
-    "holds a thread whose warm saw history %s and shows its intact prior cache when the hold expires",
-    async (_label, invalidation) => {
-      const a = nextThread();
-      const b = nextThread();
-      const t = mount(a);
-      await loadInitial(t, [user(1, "from a"), reply(2, "first")]);
-      t.setThreadId(b);
-      await loadInitial(t, [user(1, "from b")]);
-      const [threads, setThreads] = createSignal<{ id: string; status: RenAgent["status"] }[]>([
-        { id: a, status: "running" },
-      ]);
-      createRoot((dispose) => {
-        disposers.push(dispose);
-        createCachedTimelineWarmer({
-          threads,
-          clientFor: () => t.client,
-          connState: () => "connected",
-        });
-      });
-      setThreads([{ id: a, status: "idle" }]);
-      await settle();
-      t.requests.at(-1)!.respond(page(users(5, 20), { hasOlder: true }));
-      await settle();
-      expect(t.requests.at(-1)!.opts.direction).toBe("before");
-      t.requests.at(-1)!.respond(page([], invalidation));
-      await settle();
-
-      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
-      t.setThreadId(a);
-      expect(t.session.renderedThreadId()).toBe(b);
-      await vi.advanceTimersByTimeAsync(SWITCH_HOLD_MS);
-      expect(t.texts()).toEqual(["1:from a", "2:first"]);
-    },
-  );
-
-  it("refetches again when another turn finishes while a warm is in flight", async () => {
-    const a = nextThread();
-    const b = nextThread();
-    const t = mount(a);
-    await loadInitial(t, [user(1, "from a"), reply(2, "first")]);
-    t.setThreadId(b);
-    await loadInitial(t, [user(1, "from b")]);
-    const [threads, setThreads] = createSignal<{ id: string; status: RenAgent["status"] }[]>([
-      { id: a, status: "running" },
-    ]);
-    createRoot((dispose) => {
-      disposers.push(dispose);
-      createCachedTimelineWarmer({
-        threads,
-        clientFor: () => t.client,
-        connState: () => "connected",
-      });
-    });
-    setThreads([{ id: a, status: "idle" }]);
-    await settle();
-    const inFlight = t.requests.at(-1)!;
-    setThreads([{ id: a, status: "running" }]);
-    setThreads([{ id: a, status: "idle" }]);
-    inFlight.respond(page([user(1, "from a"), reply(2, "first"), user(3), reply(4, "second")]));
-    await settle();
-    expect(t.requests.at(-1)).not.toBe(inFlight);
-    t.requests
-      .at(-1)!
-      .respond(
-        page([
-          user(1, "from a"),
-          reply(2, "first"),
-          user(3),
-          reply(4, "second"),
-          user(5),
-          reply(6, "third"),
-        ]),
-      );
-    await settle();
-
-    t.setThreadId(a);
-    expect(t.texts().at(-1)).toBe("6:third");
-  });
-});
-
 describe("stale cached thread switch", () => {
   async function awayFromCachedThread(
     seedA: (t: ReturnType<typeof mount>) => Promise<void> = (t) =>
@@ -1291,7 +1166,7 @@ describe("stale cached thread switch", () => {
     const t = mount(a, { status: (id) => (id ? (statusById.get(id) ?? null) : null), connState });
     createRoot((dispose) => {
       disposers.push(dispose);
-      createCachedTimelineWarmer({ threads, clientFor: () => t.client, connState });
+      trackCachedTimelineFreshness({ threads, connState });
     });
     await seedA(t);
     t.setThreadId(b);
@@ -1341,7 +1216,7 @@ describe("stale cached thread switch", () => {
       (s: Awaited<ReturnType<typeof awayFromCachedThread>>) => s.statusById.set(s.a, "running"),
     ],
     [
-      "finished before its refresh landed",
+      "finished in the background",
       (s: Awaited<ReturnType<typeof awayFromCachedThread>>) => {
         s.setThreads([
           { id: s.a, status: "running" },
@@ -1605,7 +1480,7 @@ describe("stale cached thread switch", () => {
     ]);
   });
 
-  it("still warms a held thread after a rewind arrives during the hold", async () => {
+  it("defers a closed thread's refresh until selection after a rewind", async () => {
     const { t, a, b, statusById, setThreads } = await awayFromCachedThread();
     statusById.set(a, "running");
     setThreads([
@@ -1625,6 +1500,10 @@ describe("stale cached thread switch", () => {
       { id: a, status: "idle" },
       { id: b, status: "idle" },
     ]);
+    await settle();
+    expect(t.requests).toHaveLength(before);
+    t.setThreadId(a);
+    t.subs.at(-1)!.ready.resolve();
     await settle();
     expect(t.requests.slice(before).map((r) => r.threadId)).toEqual([a]);
   });
@@ -1701,33 +1580,6 @@ describe("stale cached thread switch", () => {
     expect([t.session.items().at(-1)!.seqStart, unmeasured.length]).toEqual([254, 0]);
   });
 
-  it("drops a warm that was in flight when a rewind arrived on the thread", async () => {
-    const { t, a, b, setThreads } = await awayFromCachedThread();
-    setThreads([
-      { id: a, status: "running" },
-      { id: b, status: "idle" },
-    ]);
-    setThreads([
-      { id: a, status: "idle" },
-      { id: b, status: "idle" },
-    ]);
-    await settle();
-    t.requests.at(-1)!.respond(page(users(51, 200), { hasOlder: true }));
-    await settle();
-    const warmOlder = t.requests.at(-1)!;
-    expect([warmOlder.threadId, warmOlder.opts.direction]).toEqual([a, "before"]);
-    t.setThreadId(a);
-    t.subs.at(-1)!.ready.resolve();
-    await settle();
-    t.subs.at(-1)!.emit({ type: "rewind", retireFromSeq: 195, seq: 201 });
-    t.setThreadId(b);
-    await settle();
-    warmOlder.respond(page(users(1, 50), { window: { maxSeq: 201 } }));
-    await settle();
-    t.setThreadId(a);
-    expect([t.session.renderedThreadId(), t.session.switching()]).toEqual([b, true]);
-  });
-
   it("keeps a stale fallback stale when the reader drains its older rows before the fresh tail lands", async () => {
     const { t, a, b, setThreads } = await awayFromCachedThread(seedMultiPageThread);
     setThreads([{ id: b, status: "idle" }]);
@@ -1775,12 +1627,11 @@ describe("stale cached thread switch", () => {
     const t = mount(a, { connState });
     createRoot((dispose) => {
       disposers.push(dispose);
-      createCachedTimelineWarmer({
+      trackCachedTimelineFreshness({
         threads: () => [
           { id: a, status: "idle" },
           { id: b, status: "idle" },
         ],
-        clientFor: () => t.client,
         connState,
       });
     });
@@ -1849,12 +1700,11 @@ describe("stale cached thread switch", () => {
     const t = mount(b, { connState });
     createRoot((dispose) => {
       disposers.push(dispose);
-      createCachedTimelineWarmer({
+      trackCachedTimelineFreshness({
         threads: () => [
           { id: a, status: "idle" },
           { id: b, status: "idle" },
         ],
-        clientFor: () => t.client,
         connState,
       });
     });
@@ -1976,12 +1826,11 @@ describe("stale cached thread switch", () => {
     const t = mount(a, { connState, measure: () => (gated ? gate.promise : Promise.resolve()) });
     createRoot((dispose) => {
       disposers.push(dispose);
-      createCachedTimelineWarmer({
+      trackCachedTimelineFreshness({
         threads: () => [
           { id: a, status: "idle" },
           { id: b, status: "idle" },
         ],
-        clientFor: () => t.client,
         connState,
       });
     });
@@ -1999,32 +1848,6 @@ describe("stale cached thread switch", () => {
     await settle();
     t.setThreadId(b);
     await loadInitial(t, [user(1, "from b")]);
-    t.setThreadId(a);
-    expect([t.session.renderedThreadId(), t.session.switching()]).toEqual([b, true]);
-  });
-
-  it("keeps a thread stale when its warm lands after a newer turn finished behind another warm", async () => {
-    const { t, a, b, setThreads } = await awayFromCachedThread();
-    const c = nextThread();
-    t.setThreadId(c);
-    await loadInitial(t, [user(1, "from c")]);
-    t.setThreadId(b);
-    await settle();
-    const rows = (sa: RenAgent["status"], sc: RenAgent["status"]) => [
-      { id: a, status: sa },
-      { id: b, status: "idle" as const },
-      { id: c, status: sc },
-    ];
-    setThreads(rows("running", "running"));
-    setThreads(rows("idle", "idle"));
-    await settle();
-    const warmA = t.requests.at(-1)!;
-    expect(warmA.threadId).toBe(a);
-    setThreads(rows("running", "idle"));
-    setThreads(rows("idle", "idle"));
-    warmA.respond(page([user(1, "from a"), reply(2, "partial done")]));
-    await settle();
-    expect(t.requests.at(-1)!.threadId).toBe(c);
     t.setThreadId(a);
     expect([t.session.renderedThreadId(), t.session.switching()]).toEqual([b, true]);
   });

@@ -4,7 +4,6 @@ import {
   createSignal,
   on,
   onCleanup,
-  onMount,
   untrack,
   type Accessor,
 } from "solid-js";
@@ -12,8 +11,7 @@ import { createArrivalMark, opensPrompt, type BottomAnchor } from "../motion/scr
 import { prefersReducedMotion } from "../platform/media";
 import { timelineAtBottom, type TimelineItem, type TimelineOptimisticStore } from "./timeline";
 import { collectConfirmedMessageIds, findMatchedOptimisticIds } from "./timelineReconcile";
-import type { TimelineSession, TimelineSessionView } from "./timelineSession";
-import type { TimelineBlock } from "./turns";
+import type { TimelineSession } from "./timelineSession";
 
 type PendingTimelineMessages = Parameters<typeof findMatchedOptimisticIds>[1];
 
@@ -89,85 +87,6 @@ export function createTimelineStatusArrival(options: {
   };
 }
 
-const INITIAL_BLOCKS = 9;
-const BLOCKS_PER_FRAME = 4;
-
-export function createTimelineBlockStart(options: {
-  blocks: Accessor<readonly TimelineBlock[]>;
-  renderedThreadId: Accessor<string | null>;
-  threadId: Accessor<string | null>;
-  searchOpen: Accessor<boolean>;
-  loadingOlder: Accessor<boolean>;
-  deferBackgroundPrepend?: Accessor<boolean>;
-  scrollEl: () => HTMLElement;
-  view: Pick<TimelineSessionView, "isStuck" | "stick" | "holdOffset">;
-}) {
-  const { blocks, view } = options;
-  const shown = createMemo(() => (blocks().length ? options.renderedThreadId() : null));
-  const keyAt = (index: number) => (index > 0 ? (blocks()[index]?.key ?? null) : null);
-  const windowStart = createMemo(
-    on(shown, () => {
-      const [key, setKey] = createSignal(
-        options.searchOpen() ? null : keyAt(blocks().length - INITIAL_BLOCKS),
-      );
-      return { key, setKey };
-    }),
-  );
-  const start = createMemo(() => {
-    const key = windowStart().key();
-    if (key === null) return 0;
-    const index = blocks().findIndex((block) => block.key === key);
-    return Math.max(0, index);
-  });
-  const pending = createMemo(() => (start() > 0 ? shown() : null));
-
-  createEffect(() => {
-    const id = pending();
-    if (!id || id !== options.threadId()) return;
-    const flush = options.searchOpen() || options.loadingOlder();
-    const scroll = options.scrollEl();
-    const [filled, setFilled] = createSignal(false);
-    let canceled = false;
-    const prepend = (index: number) => {
-      const update = () => windowStart().setKey(keyAt(index));
-      if (view.isStuck()) {
-        update();
-        view.stick();
-      } else {
-        view.holdOffset(update);
-      }
-    };
-    createEffect(() => {
-      if (!filled() || options.deferBackgroundPrepend?.()) return;
-      const index = start();
-      if (index === 0) return;
-      const frame = requestAnimationFrame(() => prepend(index - BLOCKS_PER_FRAME));
-      onCleanup(() => cancelAnimationFrame(frame));
-    });
-    const onScroll = () => {
-      if (!view.isStuck()) prepend(0);
-    };
-    scroll.addEventListener("scroll", onScroll, { passive: true });
-    queueMicrotask(() => {
-      if (canceled) return;
-      if (flush) {
-        prepend(0);
-        return;
-      }
-      while (start() > 0 && scroll.scrollHeight < scroll.clientHeight * 1.5) {
-        prepend(start() - INITIAL_BLOCKS);
-      }
-      setFilled(true);
-    });
-    onCleanup(() => {
-      canceled = true;
-      scroll.removeEventListener("scroll", onScroll);
-    });
-  });
-
-  return start;
-}
-
 function isExcludedTopOverlay(el: HTMLElement, scope: HTMLElement): boolean {
   const boundary = scope.tagName === "MAIN" ? scope : scope.parentElement;
   for (let cur: HTMLElement | null = el; cur && cur !== boundary; cur = cur.parentElement) {
@@ -182,105 +101,29 @@ export function topOverlays(scope: HTMLElement): HTMLElement[] {
   );
 }
 
-export function createTopOverlayInset(options: {
-  scrollEl: () => HTMLDivElement | undefined;
-  overlayLayerEl: () => HTMLDivElement | undefined;
-  bottomInset: Accessor<number>;
-  measureBottom: (
-    scrollEl: HTMLElement,
-    options: { scrollRect: DOMRect; notices: HTMLElement[] },
-  ) => number;
-  onMountScroll?: () => void;
-}): Accessor<number> {
-  const [topOverlayInset, setTopOverlayInset] = createSignal(0);
+export function createTopOverlayStack() {
+  const [height, setHeight] = createSignal(0);
+  const heights = new Map<HTMLElement, number>();
+  const sync = () => setHeight(Math.max(0, ...heights.values()));
 
-  onMount(() => {
-    options.onMountScroll?.();
-    const scrollEl = options.scrollEl();
-    if (!scrollEl) return;
-    let frame = 0;
-    const observed = new Set<HTMLElement>();
-    const visibility = ["inert", "data-offstage"];
-    const observeBranch = (el: Element) => {
-      if (el === scrollEl || el.contains(scrollEl)) return;
-      mo?.observe(el, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: [...visibility, "data-floating-notice"],
+  const observe = (el: HTMLElement, visible: Accessor<boolean>) => {
+    createEffect(() => {
+      if (!visible()) return;
+      const resize = new ResizeObserver(([entry]) => {
+        const size = entry?.borderBoxSize[0];
+        if (!size) return;
+        heights.set(el, Math.ceil(size.blockSize));
+        sync();
       });
-    };
-    const observeAncestors = (scope: HTMLElement) => {
-      mo?.disconnect();
-      mo?.observe(scrollEl, { attributeFilter: visibility });
-      for (let cur = scrollEl.parentElement; cur; cur = cur.parentElement) {
-        mo?.observe(cur, {
-          childList: true,
-          attributeFilter:
-            cur === scope
-              ? [
-                  ...visibility,
-                  "data-top-bar",
-                  "data-top-bar-title",
-                  "data-notice-below-bar",
-                  "data-search-open",
-                ]
-              : visibility,
-        });
-        for (const child of cur.children) observeBranch(child);
-        if (cur === scope) break;
-      }
-      const layer = options.overlayLayerEl();
-      if (layer) observeBranch(layer);
-    };
-    const sync = () => {
-      frame = 0;
-      const scope = scrollEl.closest("main") ?? scrollEl.parentElement;
-      if (!scope || !scrollEl.isConnected) return;
-      observeAncestors(scope);
-      if (isExcludedTopOverlay(scrollEl, scope)) return;
-      const notices = topOverlays(scope);
-      for (const el of observed) {
-        if (!notices.includes(el)) {
-          resizeObserver?.unobserve(el);
-          observed.delete(el);
-        }
-      }
-      for (const el of notices) {
-        if (!observed.has(el)) {
-          resizeObserver?.observe(el);
-          observed.add(el);
-        }
-      }
-      if (!notices.length) {
-        setTopOverlayInset(0);
-        return;
-      }
-      const scrollRect = scrollEl.getBoundingClientRect();
-      const covered = options.measureBottom(scrollEl, { scrollRect, notices });
-      const raw = Math.max(0, Math.ceil(covered - scrollRect.top));
-      const height = scrollEl.clientHeight;
-      const cap = Math.max(0, height - options.bottomInset() - 48);
-      setTopOverlayInset(height > 0 ? Math.min(raw, cap) : raw);
-    };
-    const schedule = () => {
-      frame ||= requestAnimationFrame(sync);
-    };
-    const resizeObserver =
-      typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
-    const mo = typeof MutationObserver !== "undefined" ? new MutationObserver(schedule) : null;
-    resizeObserver?.observe(scrollEl);
-    sync();
-    if (!scrollEl.isConnected) schedule();
-    createEffect(on(options.bottomInset, schedule, { defer: true }));
-    onCleanup(() => {
-      cancelAnimationFrame(frame);
-      resizeObserver?.disconnect();
-      mo?.disconnect();
+      resize.observe(el, { box: "border-box" });
+      onCleanup(() => {
+        resize.disconnect();
+        heights.delete(el);
+        sync();
+      });
     });
-  });
-
-  return topOverlayInset;
+  };
+  return { height, observe };
 }
 
 interface TimelineViewportOptimisticSink {

@@ -849,7 +849,8 @@
 
 .connOverlay {
   position: absolute;
-  top: calc(var(--notice-top, var(--space-2)) + var(--notice-shift, 0px));
+  top: 0;
+  padding-top: calc(var(--notice-top, var(--space-2)) + var(--notice-shift, 0px));
   left: var(--space-3);
   right: var(--space-3);
   z-index: var(--z-connection);

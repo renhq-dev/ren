@@ -2,11 +2,9 @@ import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   attachHoverGlide,
-  disableHoverGlideFrameCache,
   HOVER_GLIDE_GRACE_MS,
   HOVER_GLIDE_LEAVE_MS,
   HOVER_GLIDE_SCROLL_COOLDOWN_MS,
-  invalidateHoverGlideFrames,
   type HoverGlideOptions,
 } from "./hoverGlide";
 import { REST_PX, settleMs, SPRING_CONTROL, SPRING_UI } from "./spring";
@@ -383,11 +381,11 @@ describe("attachHoverGlide", () => {
     }
   });
 
-  it("caches container rect and sibling row shape within a hover session, preserves edge/inline radii, skips no-op resize ticks, and invalidates on park/resize/mutation", async () => {
+  it("tracks row shape and skips no-op resize ticks", () => {
     for (let i = 0; i < 6; i++) addRow(`r${i}`, { class: "row" });
     row("r3").style.borderRadius = "2px";
     const rectSpy = vi.mocked(Element.prototype.getBoundingClientRect);
-    const styleSpy = vi.spyOn(window, "getComputedStyle").mockImplementation((el) => {
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el) => {
       const htmlEl = el as HTMLElement;
       const borderRadius =
         htmlEl.style.borderRadius ||
@@ -402,14 +400,8 @@ describe("attachHoverGlide", () => {
       } as CSSStyleDeclaration;
     });
 
-    const handle = attach();
-    rectSpy.mockClear();
-    styleSpy.mockClear();
-
-    for (let i = 0; i < 6; i++) move(`r${i}`, i + 1);
-    const boxRectCalls = rectSpy.mock.instances.filter((inst) => inst === box).length;
-    expect(boxRectCalls).toBe(1);
-    expect(styleSpy).toHaveBeenCalledTimes(4);
+    attach();
+    move("r5");
     expect(plane()!.style.borderRadius).toBe("0px 0px 12px 12px");
 
     move("r0", 10);
@@ -420,9 +412,6 @@ describe("attachHoverGlide", () => {
     expect(plane()!.style.borderRadius).toBe("0px");
     move("r3", 13);
     expect(plane()!.style.borderRadius).toBe("2px");
-    expect(rectSpy.mock.instances.filter((inst) => inst === box).length).toBe(1);
-    expect(styleSpy).toHaveBeenCalledTimes(5);
-
     rectSpy.mockClear();
     const roCb = resized.get(row("r3")) as unknown as (entries?: ResizeObserverEntry[]) => void;
     roCb([
@@ -441,29 +430,9 @@ describe("attachHoverGlide", () => {
       } as unknown as ResizeObserverEntry,
     ]);
     expect(plane()!.style.height).toBe("44px");
-    expect(rectSpy.mock.instances.filter((inst) => inst === box).length).toBe(1);
-
-    rectSpy.mockClear();
-    window.dispatchEvent(new Event("resize"));
-    move("r4", 14);
-    expect(rectSpy.mock.instances.filter((inst) => inst === box).length).toBe(1);
-
-    rectSpy.mockClear();
-    styleSpy.mockClear();
-    handle.reset();
-    move("r1", 15);
-    expect(rectSpy.mock.instances.filter((inst) => inst === box).length).toBe(1);
-    expect(styleSpy).toHaveBeenCalledTimes(1);
-
-    rectSpy.mockClear();
-    styleSpy.mockClear();
-    addRow("r6", { class: "row" });
-    await flush();
-    expect(rectSpy.mock.instances.filter((inst) => inst === box).length).toBe(1);
-    expect(styleSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("avoids caching mid-translation container origins while frame caching is suspended and invalidates cached frames on layout commit", () => {
+  it("keeps the pill aligned as the container moves between rows", () => {
     addRow("a", { class: "row" });
     addRow("b", { class: "row" });
     addRow("c", { class: "row" });
@@ -479,7 +448,6 @@ describe("attachHoverGlide", () => {
       /translate3d\(([^,]+), ([^,]+), 0(?:px)?\)/.exec(plane()?.style.transform ?? "")?.[1];
 
     attach();
-    const release = disableHoverGlideFrameCache();
     boxLeft = 36;
     move("a", 1);
     expect(x()).toBe("0px");
@@ -489,12 +457,10 @@ describe("attachHoverGlide", () => {
     expect(x()).toBe("0px");
 
     boxLeft = 50;
-    release();
     move("c", 3);
     expect(x()).toBe("0px");
 
     boxLeft = 180;
-    invalidateHoverGlideFrames();
     move("a", 4);
     expect(x()).toBe("0px");
   });

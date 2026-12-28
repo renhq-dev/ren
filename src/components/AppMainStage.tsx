@@ -37,6 +37,7 @@ import { createInlineNotice } from "../lib/shell/appNotices";
 import { resolveWaitingActivity } from "../lib/threads/activeWork";
 import { suppressStageMouseFocus } from "../lib/threads/mainFocus";
 import { parentReturnTarget } from "../lib/threads/returnTarget";
+import { createTopOverlayStack } from "../lib/timeline/timelineEffects";
 import type { WorkingStatus } from "../lib/timeline/turnStatus";
 import { useAppContext } from "./AppContext";
 import { AppNewThreadStage } from "./AppNewThreadStage";
@@ -83,9 +84,7 @@ export function AppMainStage(props: AppMainStageProps) {
   let exitCanvas: (() => void) | null = null;
   let composer: ComposerHandle | null = null;
   const [timeline, setTimeline] = createSignal<TimelineHandle | null>(null);
-  const deferBackgroundPrepend = createMemo(
-    () => app.layout.isMobile() && !app.layout.mobileLeftSidebarSettled(),
-  );
+  const topOverlays = createTopOverlayStack();
   const forwardTimelineWheel = () => timeline()?.forwardWheel ?? null;
   const latestReply = createMemo<LatestReply | null>(() => timeline()?.latestReply() ?? null);
   const hasTimelineNotice = createMemo(() => timeline()?.floatingNoticeOpen() ?? false);
@@ -394,7 +393,12 @@ export function AppMainStage(props: AppMainStageProps) {
               />
 
               <Show when={connection.value() && inlineNotice() !== "connection"}>
-                <div class={styles.connOverlay}>{connectionNotice(false)}</div>
+                <div
+                  ref={(el) => topOverlays.observe(el, connection.visible)}
+                  class={styles.connOverlay}
+                >
+                  {connectionNotice(false)}
+                </div>
               </Show>
 
               <Show
@@ -405,12 +409,20 @@ export function AppMainStage(props: AppMainStageProps) {
                   inlineNotice() !== "offline"
                 }
               >
-                <div class={styles.connOverlay}>{offlineNotice(false)}</div>
+                <div
+                  ref={(el) => topOverlays.observe(el, app.notices.offline.visible)}
+                  class={styles.connOverlay}
+                >
+                  {offlineNotice(false)}
+                </div>
               </Show>
 
               <Show when={app.notices.failure.value()} keyed>
                 {(message) => (
-                  <div class={styles.connOverlay}>
+                  <div
+                    ref={(el) => topOverlays.observe(el, app.notices.failure.visible)}
+                    class={styles.connOverlay}
+                  >
                     <FloatingNotice
                       danger
                       state={app.notices.failure.visible() ? "open" : "closed"}
@@ -480,7 +492,7 @@ export function AppMainStage(props: AppMainStageProps) {
                       if (id) app.newThread.dismissFailed(id);
                     }}
                     searchOpen={searchOpen()}
-                    deferBackgroundPrepend={deferBackgroundPrepend}
+                    topOverlays={topOverlays}
                     searchMotion={searchMotion()}
                     onCloseSearch={() => setSearchOpen(false)}
                     handleRef={setTimeline}

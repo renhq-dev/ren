@@ -14,6 +14,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
+import { scopeTimelineRowsForCutoff } from "./curate-source.js";
 import type { ProjectedTimelineRow } from "../../agent/timeline-projection.js";
 import {
   applyInlineHandoffToPrompt,
@@ -242,6 +243,22 @@ describe("summarizeAgentActivityRange", () => {
 });
 
 describe("curateHandoffSource", () => {
+  it("keeps partial tool history but skips malformed fields and unknown row kinds", () => {
+    const tool = { type: "tool_call", name: "search", status: "done", detail: { type: "search" } };
+    const items = [
+      tool,
+      { ...tool, agentMessage: { event: "finished" } },
+      { ...tool, agentMessage: { event: "message", sender: { id: "a" } } },
+      { ...tool, agentMessage: { event: "message", sender: {} } },
+      { ...tool, detail: { type: "search", query: null } },
+      { ...tool, metadata: [] },
+      { ...tool, callId: null },
+      { type: "plugin", id: "p", pluginId: "p", kind: "event", version: 1, data: null },
+    ];
+    const rows = items.map((item, i) => makeRow(i + 1, item as ProjectedTimelineRow["item"]));
+    expect(scopeTimelineRowsForCutoff(rows)).toEqual(rows.slice(0, 3));
+  });
+
   it("tail-truncates long shell command output and annotates seq numbers", () => {
     const bigStdout = `${"a".repeat(3_500)}FINAL_TEST_VERDICT_PASS`;
     const rows = [

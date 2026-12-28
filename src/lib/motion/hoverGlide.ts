@@ -53,24 +53,11 @@ export interface HoverGlideHandle {
 
 type Phase = "idle" | "on" | "gap" | "leaving" | "fading";
 
-interface Pose extends RowShape {
+interface Pose {
   x: number;
   y: number;
   width: number;
   height: number;
-}
-
-interface ContainerFrame {
-  left: number;
-  top: number;
-  scale: number;
-  scrollLeft: number;
-  scrollTop: number;
-  clientLeft: number;
-  clientTop: number;
-}
-
-interface RowShape {
   radius: string;
   corner: string;
 }
@@ -91,30 +78,12 @@ const samePose = (a: Pose | null, b: Pose) =>
 const activeGlides = new Set<{
   container: HTMLElement;
   park: () => void;
-  invalidateFrame: () => void;
 }>();
-let frameCacheSuspended = 0;
 
 export function cancelHoverGlidesWithin(root: Node): void {
   for (const entry of activeGlides) {
     if (root.contains(entry.container)) entry.park();
   }
-}
-
-export function invalidateHoverGlideFrames(): void {
-  for (const entry of activeGlides) entry.invalidateFrame();
-}
-
-export function disableHoverGlideFrameCache(): () => void {
-  frameCacheSuspended++;
-  invalidateHoverGlideFrames();
-  let released = false;
-  return () => {
-    if (released) return;
-    released = true;
-    frameCacheSuspended = Math.max(0, frameCacheSuspended - 1);
-    invalidateHoverGlideFrames();
-  };
 }
 
 export function attachHoverGlide(
@@ -149,23 +118,11 @@ export function attachHoverGlide(
   const glideMotion = createSpringSlot();
   let yielded = cursor !== undefined;
   let last: { x: number; y: number } | null = null;
-  let containerFrame: ContainerFrame | null = null;
-  const shapeCache = new Map<string, RowShape>();
-
-  const clearMeasureCache = () => {
-    containerFrame = null;
-    shapeCache.clear();
-  };
-
-  const invalidateContainerFrame = () => {
-    containerFrame = null;
-  };
 
   const isScrollCoolingDown = () => scrollUntil > 0 && performance.now() < scrollUntil;
 
   const mutations = new MutationObserver((records) => {
     const childList = records.some((record) => record.type === "childList");
-    if (childList) clearMeasureCache();
     sync(childList);
   });
   const sizes = new ResizeObserver((entries) => {
@@ -180,68 +137,25 @@ export function attachHoverGlide(
     ) {
       return;
     }
-    clearMeasureCache();
     sync(true);
   });
-
-  const readContainerFrame = (): ContainerFrame => {
-    if (frameCacheSuspended === 0 && containerFrame) return containerFrame;
-    const box = container.getBoundingClientRect();
-    const ratio = container.offsetWidth > 0 ? box.width / container.offsetWidth : 1;
-    const scale = Math.abs(ratio - 1) < SCALE_EPSILON ? 1 : ratio;
-    const frame: ContainerFrame = {
-      left: box.left,
-      top: box.top,
-      scale,
-      scrollLeft: container.scrollLeft,
-      scrollTop: container.scrollTop,
-      clientLeft: container.clientLeft,
-      clientTop: container.clientTop,
-    };
-    if (frameCacheSuspended === 0 && scale === 1 && box.width > 0 && box.height > 0) {
-      containerFrame = frame;
-    }
-    return frame;
-  };
-
-  const readShape = (el: HTMLElement): RowShape => {
-    if (el.style.cssText !== "") {
-      const computed = getComputedStyle(el);
-      return {
-        radius: computed.borderRadius,
-        corner: computed.getPropertyValue("corner-shape"),
-      };
-    }
-    const isFirst = el.previousElementSibling === null;
-    const next = el.nextElementSibling;
-    const isLast = next === null || (next === plane && next.nextElementSibling === null);
-    const edge = isFirst ? (isLast ? "o" : "f") : isLast ? "l" : "m";
-    const key = `${el.tagName}|${el.className}|${el.parentElement?.className ?? ""}|${edge}`;
-    const cached = shapeCache.get(key);
-    if (cached) return cached;
-    const computed = getComputedStyle(el);
-    const shape: RowShape = {
-      radius: computed.borderRadius,
-      corner: computed.getPropertyValue("corner-shape"),
-    };
-    shapeCache.set(key, shape);
-    return shape;
-  };
 
   const measure = (el: HTMLElement): Pose | null => {
     const rect = el.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return null;
-    const frame = readContainerFrame();
-    const x = (rect.left - frame.left) / frame.scale + frame.scrollLeft - frame.clientLeft;
-    const y = (rect.top - frame.top) / frame.scale + frame.scrollTop - frame.clientTop;
-    const shape = readShape(el);
+    const box = container.getBoundingClientRect();
+    const ratio = container.offsetWidth > 0 ? box.width / container.offsetWidth : 1;
+    const scale = Math.abs(ratio - 1) < SCALE_EPSILON ? 1 : ratio;
+    const x = (rect.left - box.left) / scale + container.scrollLeft - container.clientLeft;
+    const y = (rect.top - box.top) / scale + container.scrollTop - container.clientTop;
+    const computed = getComputedStyle(el);
     return {
       x: Math.round(x * 100) / 100,
       y: Math.round(y * 100) / 100,
-      width: Math.round((rect.width / frame.scale) * 100) / 100,
-      height: Math.round((rect.height / frame.scale) * 100) / 100,
-      radius: shape.radius,
-      corner: shape.corner,
+      width: Math.round((rect.width / scale) * 100) / 100,
+      height: Math.round((rect.height / scale) * 100) / 100,
+      radius: computed.borderRadius,
+      corner: computed.getPropertyValue("corner-shape"),
     };
   };
 
@@ -360,8 +274,6 @@ export function attachHoverGlide(
     scrollTimer = undefined;
     glideMotion.stop();
     clearPressed();
-    clearMeasureCache();
-    window.removeEventListener("resize", invalidateContainerFrame);
     phase = "idle";
     row = null;
     pose = null;
@@ -395,9 +307,6 @@ export function attachHoverGlide(
     clearTimeout(timer);
     mount();
     const cold = phase === "idle" || phase === "fading";
-    if (phase === "idle") {
-      window.addEventListener("resize", invalidateContainerFrame, { passive: true });
-    }
     phase = "on";
     if (cold) {
       tint(next);
@@ -441,7 +350,6 @@ export function attachHoverGlide(
   const onScroll = (e: Event) => {
     scrollUntil = performance.now() + HOVER_GLIDE_SCROLL_COOLDOWN_MS;
     if (phase === "idle") return;
-    containerFrame = null;
     const scrolled = e.target;
     if (
       scrolled === document ||
@@ -571,7 +479,7 @@ export function attachHoverGlide(
     if (phase === "on" || phase === "gap") release();
   };
 
-  const entry = { container, park, invalidateFrame: invalidateContainerFrame };
+  const entry = { container, park };
 
   const enable = () => {
     if (enabled) return;

@@ -1,4 +1,9 @@
 .wrap {
+  --timeline-notice-inset: clamp(
+    0px,
+    var(--timeline-notice-height, 0px),
+    100% - var(--timeline-notice-limit)
+  );
   position: relative;
   flex: 1;
   min-height: 0;
@@ -49,6 +54,10 @@
   composes: body from "../../styles/scroll.module.css";
   composes: focusPane from "../../styles/scroll.module.css";
   --timeline-pad-top: calc(var(--space-4) + var(--bar-inset, 0px));
+  --timeline-notice-gap: max(
+    0px,
+    var(--timeline-notice-height, 0px) + var(--space-4) - var(--timeline-pad-top)
+  );
   position: relative;
   isolation: isolate;
   scrollbar-gutter: stable both-edges;
@@ -69,6 +78,7 @@
 
 .column {
   composes: column from "./TranscriptColumn.module.css";
+  margin-top: var(--timeline-notice-gap);
   --timeline-pad-top: 0px;
   --timeline-clearance: 0px;
   --notice-top: 0px;
@@ -109,7 +119,8 @@
 
 .noticeWrap {
   position: absolute;
-  top: calc(var(--notice-top, var(--space-2)) + var(--notice-shift, 0px));
+  top: 0;
+  padding-top: calc(var(--notice-top, var(--space-2)) + var(--notice-shift, 0px));
   left: var(--space-4);
   right: var(--space-4);
   z-index: var(--z-notice);

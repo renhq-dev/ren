@@ -1223,7 +1223,7 @@ describe("createDaemonStore", () => {
       for (const locationId of [
         otherKey("ws-1"),
         ...(serverId ? ["srv_mac:ws-1"] : []),
-        "pending-ws:preview",
+        key("pending-ws-preview"),
       ]) {
         await expect(
           store.createThread({

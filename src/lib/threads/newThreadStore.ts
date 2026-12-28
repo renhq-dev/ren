@@ -36,11 +36,12 @@ import {
 } from "../harnesses/models";
 import { verifiedOptions, type OptionValues } from "../harnesses/options";
 import { matchProfile } from "../harnesses/profiles";
+import { joinResetKey } from "../interaction/stableOrder";
 import { i18n } from "../i18n/runtime";
 import { getLocationProjectId, locationHostId } from "../locations/locationCatalog";
 import type { NewWorktreeOptions } from "../locations/worktreeOptions";
 import type { SidebarStore } from "../sidebar/sidebarStore";
-import { createPendingThreadsOverlay, PENDING_WORKSPACE_HOST } from "./pendingThreads";
+import { createPendingThreadsOverlay, isPendingWorkspace } from "./pendingThreads";
 import type { ForkBoundary, ForkContextAttachment } from "./threadActions";
 import {
   draftTargetIssue,
@@ -254,8 +255,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   const pendingAgentId = createMemo(() => draft().pendingAgentId);
   const provider = createMemo(() => draft().provider);
   const autoChoice = createMemo<{
-    scopeKey: string;
-    settled: boolean;
+    scopeKey: string | null;
     choice: Partial<NewThreadDraft>;
   } | null>((prev) => {
     const origin = harnessOrigin();
@@ -272,73 +272,44 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
     if (!state) return null;
     const loc = draftLocation();
     const entries = harnessCatalog();
-    const projectSeed = resolveProjectDraftHarness(
+    const loaded = harnessesSettled() && entries.length > 0;
+    const project = resolveProjectDraftHarness(
       loc,
       catalog(),
       state,
       hostScope.profiles(),
       entries.length || harnessesSettled() ? entries : null,
     );
-    const projectId = getLocationProjectId(loc, catalog()) ?? "";
-    const hasProjectDef = hasConfiguredProjectDefault(loc, catalog(), state);
-    const scopeKey = [sessionId(), activeHostId() ?? "", projectId, Number(hasProjectDef)].join(
-      "\0",
-    );
-    if (projectSeed) {
-      if (
-        prev &&
-        prev.settled &&
-        prev.scopeKey === scopeKey &&
-        prev.choice.harnessOrigin === "project" &&
-        prev.choice.provider === projectSeed.provider &&
-        prev.choice.profileId === projectSeed.profileId
-      ) {
-        if (prev.choice.modelId === null && projectSeed.modelId !== null) {
-          const { modelId, thinkingOptionId, modeId } = projectSeed;
-          return {
-            ...prev,
-            choice: { ...prev.choice, modelId, thinkingOptionId, modeId },
-          };
-        }
-        return prev;
-      }
-      const settled =
-        newThreadOpen() &&
-        harnessesSettled() &&
-        entries.length > 0 &&
-        Boolean(projectSeed.provider);
-      return { scopeKey, settled, choice: projectSeed };
-    }
-    const currentProvider = provider();
+    const projectId = getLocationProjectId(loc, catalog());
+    const hasDefault = Boolean(projectId && state.projectDefaults?.[projectId]);
+    const available = (id: string | null | undefined) => entries.some((e) => e.provider === id);
+    const saved = provider();
     if (
-      (currentProvider || origin === "global") &&
+      !project &&
       origin !== "project" &&
-      !(
-        hasProjectDef &&
-        harnessesSettled() &&
-        entries.length > 0 &&
-        currentProvider !== null &&
-        !entries.some((e) => e.provider === currentProvider)
-      )
+      (saved || origin === "global") &&
+      !(hasDefault && loaded && saved && !available(saved))
     ) {
       return null;
     }
-    const prevUnavailable =
-      Boolean(prev?.choice.provider) && !entries.some((e) => e.provider === prev?.choice.provider);
-    if (
-      prev &&
-      prev.settled &&
-      prev.scopeKey === scopeKey &&
-      prev.choice.harnessOrigin === "global" &&
-      prev.choice.provider &&
-      !(hasProjectDef && prevUnavailable)
-    ) {
+
+    const scopeKey = joinResetKey(sessionId(), activeHostId(), projectId, hasDefault);
+    const pinned = prev?.scopeKey === scopeKey ? prev.choice : null;
+    if (project) {
+      if (
+        pinned?.harnessOrigin === "project" &&
+        pinned.provider === project.provider &&
+        pinned.profileId === project.profileId
+      ) {
+        if (pinned.modelId !== null || project.modelId === null) return prev;
+        const { modelId, thinkingOptionId, modeId } = project;
+        return { scopeKey, choice: { ...pinned, modelId, thinkingOptionId, modeId } };
+      }
+    } else if (pinned?.harnessOrigin === "global" && (!hasDefault || available(pinned.provider))) {
       return prev;
     }
-    const choice = resolveGlobalDraftHarness(entries, state);
-    const settled =
-      newThreadOpen() && harnessesSettled() && entries.length > 0 && Boolean(choice.provider);
-    return { scopeKey, settled, choice };
+    const choice = project ?? resolveGlobalDraftHarness(entries, state);
+    return { scopeKey: newThreadOpen() && loaded && choice.provider ? scopeKey : null, choice };
   }, null);
 
   const shownDraft = createMemo<NewThreadDraft>(() => {
@@ -349,7 +320,7 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   const targetIssue = createMemo(() => {
     const auto = autoChoice();
     const issueProvider =
-      auto && (provider() || auto.settled) ? (auto.choice.provider ?? null) : provider();
+      auto && (provider() || auto.scopeKey !== null) ? (auto.choice.provider ?? null) : provider();
     return draftTargetIssue({
       location: chosenLocation(),
       locationValid: locationValid(),
@@ -959,8 +930,8 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
       location: NewThreadLocation,
       nextWorktreeOptions: NewWorktreeOptions | null = null,
     ) => {
+      if (location.kind === "workspace" && isPendingWorkspace(location.workspaceId)) return;
       const nextHost = remoteHostId(locationHostId(location));
-      if (nextHost === PENDING_WORKSPACE_HOST) return;
       if (nextHost !== activeHostId()) {
         switchHost(nextHost, location, nextWorktreeOptions);
         return;

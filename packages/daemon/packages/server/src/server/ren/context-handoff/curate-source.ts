@@ -1,3 +1,4 @@
+import { HandoffTimelineItemSchema } from "@ren/protocol/ren/handoff";
 import { isRecord } from "@ren/protocol/ren/records";
 import { isTimelineTurnTrigger } from "@ren/protocol/timeline-turn";
 import type {
@@ -102,91 +103,8 @@ export function repairCuratorEllipsisSplit(text: string): string {
   return text.replace(SPLIT_HIGH_BEFORE_ELLIPSIS, "");
 }
 
-const isOptStr = (value: unknown): boolean => value === undefined || typeof value === "string";
-
-function isValidToolCallDetail(detail: Record<string, unknown>): boolean {
-  switch (detail.type) {
-    case "shell":
-      return typeof detail.command === "string";
-    case "read":
-    case "edit":
-    case "write":
-      return typeof detail.filePath === "string";
-    case "search":
-      return isOptStr(detail.query);
-    case "fetch":
-      return isOptStr(detail.url);
-    case "worktree_setup":
-      return isOptStr(detail.branchName);
-    case "plain_text":
-      return isOptStr(detail.label) && isOptStr(detail.text);
-    case "sub_agent":
-    case "plan":
-    case "unknown":
-      return true;
-    default:
-      return false;
-  }
-}
-
 export function isValidTimelineItem(value: unknown): value is AgentTimelineItem {
-  if (!isRecord(value) || typeof value.type !== "string") return false;
-  switch (value.type) {
-    case "user_message":
-    case "assistant_message":
-    case "reasoning":
-      return typeof value.text === "string";
-    case "tool_call": {
-      if (
-        typeof value.name !== "string" ||
-        typeof value.status !== "string" ||
-        !isOptStr(value.callId) ||
-        (value.metadata !== undefined && !isRecord(value.metadata)) ||
-        !isRecord(value.detail) ||
-        !isValidToolCallDetail(value.detail)
-      ) {
-        return false;
-      }
-      if (
-        value.mcp !== undefined &&
-        (!isRecord(value.mcp) ||
-          typeof value.mcp.server !== "string" ||
-          typeof value.mcp.tool !== "string")
-      ) {
-        return false;
-      }
-      if (value.agentMessage !== undefined) {
-        if (!isRecord(value.agentMessage)) return false;
-        if (value.agentMessage.event === "message") {
-          const sender = value.agentMessage.sender;
-          if (
-            !isRecord(sender) ||
-            typeof sender.id !== "string" ||
-            !isOptStr(sender.title) ||
-            !isOptStr(value.agentMessage.text)
-          ) {
-            return false;
-          }
-        }
-      }
-      return true;
-    }
-    case "todo":
-      return (
-        Array.isArray(value.items) &&
-        value.items.every((entry) => isRecord(entry) && typeof entry.text === "string")
-      );
-    case "notification":
-      return typeof value.level === "string" && typeof value.message === "string";
-    case "error":
-      return typeof value.message === "string";
-    case "compaction":
-      return typeof value.status === "string";
-    case "provider_switch":
-      return typeof value.fromProvider === "string" && typeof value.toProvider === "string";
-    default:
-      return false;
-  }
+  return HandoffTimelineItemSchema.safeParse(value).success;
 }
 
 export function headTailTruncateText(
