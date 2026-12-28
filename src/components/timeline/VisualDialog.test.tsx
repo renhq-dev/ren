@@ -196,6 +196,7 @@ it("keeps StaticVisual as a non-button figure with a distinct Open visual button
     dispose = render(() => <VisualFrame title="Latency chart" path="/v/chart.html" />, host);
     const figure = host.querySelector<HTMLElement>('[role="figure"]')!;
     expect(figure).not.toBeNull();
+    expect(figure.textContent).toContain("Latency chart");
     expect(figure.getAttribute("tabindex")).toBeNull();
     expect(figure.getAttribute("role")).toBe("figure");
     const openBtn = figure.querySelector<HTMLButtonElement>(

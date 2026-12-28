@@ -171,9 +171,9 @@ describe("ThreadTitleMenu", () => {
       'button[aria-label="Actions for Buildbox queue jitter fix, buildbox"]',
     )!;
     expect(trigger.textContent).toBe("Buildbox queue jitter fix buildbox");
-    expect(
-      trigger.querySelector("[data-host-tag]")?.getAttribute("data-tooltip-detail"),
-    ).toBeTruthy();
+    const tag = trigger.querySelector("[data-host-tag]");
+    expect(tag?.getAttribute("data-tooltip")).toBe("buildbox");
+    expect(tag?.getAttribute("data-tooltip-detail")).toBeTruthy();
   });
 
   it.each([

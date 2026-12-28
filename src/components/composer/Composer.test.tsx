@@ -160,7 +160,16 @@ describe("Composer", () => {
     });
     const placeholder = () => container.querySelector("textarea")!.placeholder;
     expect(placeholder()).toBe(t("composer.input.queuePlaceholder"));
+    const action = (key: "stopThread" | "queueMessage") =>
+      container.querySelector(`button[aria-label="${t(`composer.toolbar.${key}`)}"]`);
+    const input = container.querySelector("textarea")!;
+    expect(action("stopThread")).toBeTruthy();
+    input.value = "Follow up";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(action("stopThread")).toBeNull();
+    expect(action("queueMessage")).toBeTruthy();
     setRunning(false);
+    expect(action("queueMessage")).toBeNull();
     expect(placeholder()).toBe(t("composer.input.placeholder"));
     setRunning(true);
     setDraft(newThreadDraft(async () => {}));

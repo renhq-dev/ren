@@ -122,6 +122,24 @@
     inset: -3px 0 -3px -6px;
   }
 
+  .trigger:has(.hostTag) {
+    padding-inline: 6px 4px;
+    gap: var(--gap-list);
+  }
+
+  .trigger:has(.hostTag) .chevron {
+    width: 12px;
+  }
+
+  .trigger .hostTag {
+    flex-shrink: 1;
+    min-width: 44px;
+    max-width: 56px;
+    margin-left: 0;
+    padding-inline: var(--space-1);
+    gap: var(--gap-list);
+  }
+
   .splitTrigger:has(.hostTag) {
     padding-inline: 2px 6px;
   }

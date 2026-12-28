@@ -109,7 +109,12 @@
 
 .optionButton {
   composes: focusGhost from "./composerControls.module.css";
+  height: var(--composer-btn-size, 32px);
   flex-shrink: 0;
+}
+
+.optionButton:not([data-labeled]) {
+  width: var(--composer-btn-size, 32px);
 }
 
 .optionButtonLabeled {

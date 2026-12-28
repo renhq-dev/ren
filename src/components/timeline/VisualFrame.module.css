@@ -14,11 +14,24 @@
   display: block;
 }
 
-.openVisual {
-  position: absolute;
-  top: var(--space-2);
-  right: var(--space-2);
-  z-index: 1;
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 5px 9px 5px var(--pad-surface-x);
+  background: var(--code-card-header-bg);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.header .title {
+  color: var(--text-secondary);
+}
+
+@media (max-width: 767px) {
+  .header {
+    padding-block: 9px;
+  }
 }
 
 .envelope {
@@ -99,23 +112,6 @@
 @media (any-hover: hover) {
   .card:hover {
     border-color: var(--border-default);
-  }
-
-  .openVisual {
-    opacity: 0;
-    pointer-events: none;
-    transition:
-      opacity var(--dur-press) var(--ease-out),
-      background-color var(--dur-press) var(--ease-out),
-      border-color var(--dur-press) var(--ease-out),
-      color var(--dur-press) var(--ease-out);
-  }
-
-  .card:hover .openVisual,
-  .card:focus-within .openVisual,
-  .openVisual:focus-visible {
-    opacity: 1;
-    pointer-events: auto;
   }
 
   .envelope:hover {

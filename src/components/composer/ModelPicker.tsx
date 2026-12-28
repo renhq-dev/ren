@@ -1,4 +1,12 @@
-import { createEffect, createMemo, createSignal, createUniqueId, onCleanup, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  onCleanup,
+  Show,
+  untrack,
+} from "solid-js";
 import { resolveAccountTag } from "../../lib/harnesses/accountRegistry";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { isElementOverflowing } from "../../lib/interaction/tooltip";
@@ -23,7 +31,8 @@ import {
   formatProfileTarget,
   type Profile,
 } from "../../lib/harnesses/profiles";
-import { createAnchoredPlacer } from "../../lib/interaction/placement";
+import { createAnchoredPlacer, type Place } from "../../lib/interaction/placement";
+import { createKeyedSignal } from "../../lib/interaction/reactive";
 import { createOpenSnapshot, createStableOrder } from "../../lib/interaction/stableOrder";
 import { AccountTag } from "../ui/AccountTag";
 import { ModelIcon } from "../ui/ModelIcon";
@@ -39,11 +48,9 @@ import { Picker } from "./Picker";
 import styles from "./Picker.module.css";
 import local from "./ModelPicker.module.css";
 
-const placeModelPicker = createAnchoredPlacer({
-  side: "above",
-  maxHeight: 360,
-  sizing: "fixed",
-});
+const MAX_HEIGHT = 360;
+const ROWS_AT_CAP = 10;
+const placeAbove = createAnchoredPlacer({ side: "above", maxHeight: MAX_HEIGHT });
 
 export interface ModelPickerProps {
   harness: string | null;
@@ -150,6 +157,21 @@ export function ModelPicker(props: ModelPickerProps) {
   const hasProfiles = createOpenSnapshot(liveHasProfiles, isOpen);
   const activeView = () => (hasProfiles() ? pickerView() : "models");
   const openShowHarnessTabs = createOpenSnapshot(showHarnessTabs, isOpen);
+
+  const [lockedHeight, setLockedHeight] = createKeyedSignal(isOpen, (open): number | null => {
+    if (!open || props.profiles.length >= ROWS_AT_CAP) return MAX_HEIGHT;
+    return tabEntries().some(
+      (entry) => entry.models.filter((model) => !model.legacy).length >= ROWS_AT_CAP,
+    )
+      ? MAX_HEIGHT
+      : null;
+  });
+  const measuring = createMemo(() => lockedHeight() === null);
+  const placeModelPicker: Place = (metrics) => {
+    const height = untrack(lockedHeight) ?? setLockedHeight(metrics.panel.height);
+    return { ...placeAbove(metrics), height };
+  };
+
   const liveProfileIds = createMemo(() => new Set(props.profiles.map((profile) => profile.id)));
   const pinnedProfiles = createStableOrder({
     items: () => props.profiles,
@@ -294,6 +316,22 @@ export function ModelPicker(props: ModelPickerProps) {
     return t("composer.switch.switchingOnNext", { target: full });
   };
 
+  const modelBody = (harness: () => string | null) => (
+    <ModelPickerBody
+      entries={tabEntries()}
+      alternateAccounts={props.alternateAccounts}
+      activeHarnessId={harness()}
+      activeModelId={harness() === activeHarnessId() ? activeModelId() : null}
+      showHarnessTabs={openShowHarnessTabs()}
+      open={isOpen()}
+      listClass={local.fill}
+      onSelectModel={(nextHarnessId, modelId) => {
+        onOpenChange()(false);
+        onSelectModel()(nextHarnessId, modelId);
+      }}
+    />
+  );
+
   return (
     <Picker
       name="model"
@@ -407,128 +445,124 @@ export function ModelPicker(props: ModelPickerProps) {
         aria-labelledby={hasProfiles() ? viewTabId(activeView()) : undefined}
         class={local.panel}
       >
-        <Show
-          when={activeView() === "profiles"}
-          fallback={
-            <ModelPickerBody
-              entries={tabEntries()}
-              alternateAccounts={props.alternateAccounts}
-              activeHarnessId={activeHarnessId()}
-              activeModelId={activeModelId()}
-              showHarnessTabs={openShowHarnessTabs()}
-              open={isOpen()}
-              listClass={local.fill}
-              onSelectModel={(nextHarnessId, modelId) => {
-                onOpenChange()(false);
-                onSelectModel()(nextHarnessId, modelId);
-              }}
-            />
-          }
-        >
-          <PickerList label={t("composer.model.selectProfile")} class={local.fill}>
-            <Keyed each={pinnedProfiles()} by={(p) => p.id}>
-              {(p) => {
-                const targetLabel = () =>
-                  formatProfileTarget(p(), props.harnesses, {
-                    omitAccount: Boolean(profileAccountTag(p().provider)),
-                    parentHarnessByAccountId: parentHarnessByAccountId(),
+        <div class={local.view}>
+          <Show when={activeView() === "profiles"} fallback={modelBody(activeHarnessId)}>
+            <PickerList label={t("composer.model.selectProfile")} class={local.fill}>
+              <Keyed each={pinnedProfiles()} by={(p) => p.id}>
+                {(p) => {
+                  const targetLabel = () =>
+                    formatProfileTarget(p(), props.harnesses, {
+                      omitAccount: Boolean(profileAccountTag(p().provider)),
+                      parentHarnessByAccountId: parentHarnessByAccountId(),
+                    });
+                  const detail = createMemo(() => {
+                    const settings = formatProfileDetail(p(), props.harnesses);
+                    return project()
+                      ? i18n().format.list([targetLabel(), settings].filter(Boolean), {
+                          type: "unit",
+                          style: "short",
+                        })
+                      : settings;
                   });
-                const detail = createMemo(() => {
-                  const settings = formatProfileDetail(p(), props.harnesses);
-                  return project()
-                    ? i18n().format.list([targetLabel(), settings].filter(Boolean), {
-                        type: "unit",
-                        style: "short",
-                      })
-                    : settings;
-                });
-                const defaultTag = createMemo(() => {
-                  const target = project();
-                  return target && defaultProfileId() === p().id
-                    ? t("composer.defaults.forProject", { project: target.label })
-                    : null;
-                });
-                const removed = () => isOpen() && !liveProfileIds().has(p().id);
-                return (
-                  <PickerOption
-                    class={list.optionTop}
-                    selected={props.matchedProfileId === p().id}
-                    disabled={removed()}
-                    onPick={() => {
-                      if (removed()) return;
-                      onOpenChange()(false);
-                      onSelectProfile()(p());
-                    }}
-                  >
-                    <div class={rows.rowLeft}>
-                      <ModelIcon
-                        brand={resolveModelBrand(
-                          p().model,
-                          p().provider,
-                          parentHarnessByAccountId(),
-                        )}
-                        label={resolveModelIconLabel(
-                          props.harnesses,
-                          p().provider,
-                          p().model ?? null,
-                        )}
-                        size={16}
-                        class={styles.brandIcon}
-                      />
-                      <div class={list.optionText}>
-                        <div class={styles.profileTop}>
-                          <span
-                            class={`${styles.profileName} ${project() ? local.projectProfile : ""}`}
-                            data-tooltip={p().name}
-                            data-tooltip-overflow="true"
-                          >
-                            {p().name}
-                          </span>
-                          <AccountTag label={profileAccountTag(p().provider)} />
-                          <Show when={defaultTag()}>
-                            {(tag) => (
-                              <Pill
-                                size="xs"
-                                class={local.defaultTag}
-                                data-tooltip={tag()}
+                  const defaultTag = createMemo(() => {
+                    const target = project();
+                    return target && defaultProfileId() === p().id
+                      ? t("composer.defaults.forProject", { project: target.label })
+                      : null;
+                  });
+                  const removed = () => isOpen() && !liveProfileIds().has(p().id);
+                  return (
+                    <PickerOption
+                      class={list.optionTop}
+                      selected={props.matchedProfileId === p().id}
+                      disabled={removed()}
+                      onPick={() => {
+                        if (removed()) return;
+                        onOpenChange()(false);
+                        onSelectProfile()(p());
+                      }}
+                    >
+                      <div class={rows.rowLeft}>
+                        <ModelIcon
+                          brand={resolveModelBrand(
+                            p().model,
+                            p().provider,
+                            parentHarnessByAccountId(),
+                          )}
+                          label={resolveModelIconLabel(
+                            props.harnesses,
+                            p().provider,
+                            p().model ?? null,
+                          )}
+                          size={16}
+                          class={styles.brandIcon}
+                        />
+                        <div class={list.optionText}>
+                          <div class={styles.profileTop}>
+                            <span
+                              class={`${styles.profileName} ${project() ? local.projectProfile : ""}`}
+                              data-tooltip={p().name}
+                              data-tooltip-overflow="true"
+                            >
+                              {p().name}
+                            </span>
+                            <AccountTag label={profileAccountTag(p().provider)} />
+                            <Show when={defaultTag()}>
+                              {(tag) => (
+                                <Pill
+                                  size="xs"
+                                  class={local.defaultTag}
+                                  data-tooltip={tag()}
+                                  data-tooltip-overflow="true"
+                                >
+                                  {tag()}
+                                </Pill>
+                              )}
+                            </Show>
+                            <Show when={!project()}>
+                              <span
+                                class={styles.profileTarget}
+                                translate="no"
+                                data-tooltip={targetLabel()}
                                 data-tooltip-overflow="true"
                               >
-                                {tag()}
-                              </Pill>
+                                {targetLabel()}
+                              </span>
+                            </Show>
+                          </div>
+                          <Show when={detail()}>
+                            {(summary) => (
+                              <div
+                                class={styles.profileDesc}
+                                data-tooltip={summary()}
+                                data-tooltip-overflow="true"
+                              >
+                                {summary()}
+                              </div>
                             )}
                           </Show>
-                          <Show when={!project()}>
-                            <span
-                              class={styles.profileTarget}
-                              translate="no"
-                              data-tooltip={targetLabel()}
-                              data-tooltip-overflow="true"
-                            >
-                              {targetLabel()}
-                            </span>
-                          </Show>
                         </div>
-                        <Show when={detail()}>
-                          {(summary) => (
-                            <div
-                              class={styles.profileDesc}
-                              data-tooltip={summary()}
-                              data-tooltip-overflow="true"
-                            >
-                              {summary()}
-                            </div>
-                          )}
-                        </Show>
                       </div>
-                    </div>
-                  </PickerOption>
-                );
-              }}
-            </Keyed>
-          </PickerList>
+                    </PickerOption>
+                  );
+                }}
+              </Keyed>
+            </PickerList>
+          </Show>
+          <Show when={defaultAction()}>{(action) => <ProjectDefaultFooter {...action()} />}</Show>
+        </div>
+        <Show when={measuring()}>
+          <Keyed each={tabEntries()} by={(entry) => entry.provider}>
+            {(entry) => (
+              <Show when={hasProfiles() || entry().provider !== activeHarnessId()}>
+                <div class={local.view} inert>
+                  {modelBody(() => entry().provider)}
+                </div>
+              </Show>
+            )}
+          </Keyed>
         </Show>
       </div>
-      <Show when={defaultAction()}>{(action) => <ProjectDefaultFooter {...action()} />}</Show>
     </Picker>
   );
 }

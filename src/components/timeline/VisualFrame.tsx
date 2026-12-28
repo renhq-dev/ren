@@ -69,6 +69,25 @@ function StaticVisual(props: StaticVisualProps) {
       role="figure"
       aria-label={props.title}
     >
+      <div class={styles.header}>
+        <span class={styles.title} data-tooltip={props.title} data-tooltip-overflow="true">
+          {props.title}
+        </span>
+        <Button
+          ref={(el) => {
+            openBtnEl = el;
+          }}
+          icon
+          size="xs"
+          aria-label={openLabel()}
+          data-tooltip={t("timeline.visual.open")}
+          onClick={(e) =>
+            props.onOpen(openBtnEl ?? cardEl ?? e.currentTarget, isKeyboardActivation(e))
+          }
+        >
+          <Maximize2 size={14} strokeWidth={1.85} />
+        </Button>
+      </div>
       <VisualShadow
         class={styles.shadowHost}
         visual={props.visual}
@@ -77,22 +96,6 @@ function StaticVisual(props: StaticVisualProps) {
           hostEl = el;
         }}
       />
-      <Button
-        ref={(el) => {
-          openBtnEl = el;
-        }}
-        icon
-        size="xs"
-        variant="secondary"
-        class={styles.openVisual}
-        aria-label={openLabel()}
-        data-tooltip={t("timeline.visual.open")}
-        onClick={(e) =>
-          props.onOpen(openBtnEl ?? cardEl ?? e.currentTarget, isKeyboardActivation(e))
-        }
-      >
-        <Maximize2 size={14} strokeWidth={1.85} />
-      </Button>
     </div>
   );
 }

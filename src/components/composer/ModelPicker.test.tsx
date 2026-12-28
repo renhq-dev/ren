@@ -62,6 +62,25 @@ const mount = (props: Partial<Parameters<typeof ModelPicker>[0]> = {}) => {
 };
 
 describe("ModelPicker contract", () => {
+  it("exposes only the active view's options when browsing profiles and harnesses", () => {
+    const onSelectModel = vi.fn();
+    const codex = { ...CLAUDE, provider: "codex", models: [makeModel("gpt", "GPT")] };
+    mount({
+      harnesses: [CLAUDE, codex],
+      profiles: [{ id: "p1", name: "Deep", provider: "claude", model: "opus" }],
+      onSelectModel,
+    });
+    const options = () => document.querySelectorAll<HTMLElement>('[role="option"]');
+    const tabs = () => document.querySelectorAll<HTMLElement>('[role="tab"]');
+    expect(options()).toHaveLength(1);
+    must(tabs()[1], "models tab").click();
+    expect(options()).toHaveLength(3);
+    must(tabs()[3], "codex tab").click();
+    expect(options()).toHaveLength(1);
+    must(options()[0], "codex model").click();
+    expect(onSelectModel).toHaveBeenCalledExactlyOnceWith("codex", "gpt");
+  });
+
   it("promotes and clears a matched profile only in the profiles tab", () => {
     const matchedProfileId = "p1";
     const [value, setValue] = createSignal<ProjectDefault | null>(null);
