@@ -35,7 +35,7 @@ export interface NewThreadLocationBarProps {
   host: LocationHost;
   hostPicker?: DraftHostPicker | null | undefined;
   hostOnly?: boolean | undefined;
-  projectSetupButton?: HTMLButtonElement | undefined;
+  projectSetup?: "pending" | HTMLButtonElement | undefined;
   connected: boolean;
   isMobile: boolean;
   bottomInset?: number;
@@ -52,7 +52,7 @@ export const preloadLocationPicker = () => LocationPicker.preload();
 
 export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
   const hostOnly = createMemo(() => Boolean(props.hostOnly));
-  const projectSetupButton = createMemo(() => props.projectSetupButton);
+  const projectSetup = createMemo(() => props.projectSetup);
   const hostPicker = createMemo(() => props.hostPicker ?? null);
   const draftCatalog = createMemo(() => props.catalog);
   const draftLocation = createMemo(() => props.location);
@@ -77,13 +77,17 @@ export function NewThreadLocationBar(props: NewThreadLocationBarProps) {
       connected: connected(),
       hostPicker: hostPicker(),
       hostOnly: hostOnly(),
-      projectSetup: Boolean(projectSetupButton()),
+      projectSetup: Boolean(projectSetup()),
       unavailable: props.unavailable,
     }),
   );
 
   const showTrigger = createMemo(() => triggerView().showTrigger);
-  const triggerButton = () => (showTrigger() ? triggerEl : projectSetupButton());
+  const triggerButton = () => {
+    if (showTrigger()) return triggerEl;
+    const setup = projectSetup();
+    return setup === "pending" ? undefined : setup;
+  };
 
   const [request, setRequest] = createKeyedSignal(
     hostOnly,

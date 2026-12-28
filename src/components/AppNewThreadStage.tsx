@@ -1,14 +1,7 @@
-import {
-  createMemo,
-  createSignal,
-  ErrorBoundary,
-  lazy,
-  Show,
-  Suspense,
-  type Accessor,
-} from "solid-js";
+import { createMemo, ErrorBoundary, lazy, Show, Suspense, type Accessor } from "solid-js";
 import { decodeHostValue, hostValue, poolHostOptions } from "../lib/daemon/hostOptions";
 import { t } from "../lib/i18n/runtime";
+import { createKeyedSignal } from "../lib/interaction/reactive";
 import { isLoopbackHost } from "../lib/platform/devServer";
 import { type LocationHost, offlineLocationHost } from "../lib/locations/locationFlow";
 import type { NewThreadStore } from "../lib/threads/newThreadStore";
@@ -75,7 +68,6 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
   const noProject = createMemo(
     () => app.daemon.initialLoaded() && app.newThread.needsProject() && !app.newThread.location(),
   );
-  const [projectSetupButton, setProjectSetupButton] = createSignal<HTMLButtonElement>();
   const hostSetupDismissal = createHostSetupDismissal();
   const showHostSetup = createMemo(
     () =>
@@ -87,6 +79,10 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
       !app.newThread.newThreadHostId() &&
       app.harnessCatalog.ready().length > 0,
   );
+  const [projectSetup, setProjectSetup] = createKeyedSignal(
+    showHostSetup,
+    (show): "pending" | HTMLButtonElement | undefined => (show ? "pending" : undefined),
+  );
   const draftHarnessLabel = createMemo(() => {
     const ready = app.harnessCatalog.ready();
     const harnessId = app.newThread.composerDraft()?.provider;
@@ -95,12 +91,17 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
 
   const hostSetupCard = () => (
     <Show when={showHostSetup()}>
-      <ErrorBoundary fallback={null}>
+      <ErrorBoundary
+        fallback={() => {
+          setProjectSetup(undefined);
+          return null;
+        }}
+      >
         <Suspense>
           <HostSetupCard
             client={app.daemon.getClientForHost(null)}
             needsProject={noProject()}
-            addProjectRef={setProjectSetupButton}
+            addProjectRef={setProjectSetup}
             hostLabel={app.daemon.hostPool.primaryHost()?.label.trim() || null}
             harnessLabel={draftHarnessLabel()}
             onAddProject={(byKeyboard) =>
@@ -176,7 +177,7 @@ export function AppNewThreadStage(props: AppNewThreadStageProps) {
           host={projectsHostFor(app.newThread.newThreadHostId())}
           hostPicker={newThreadHostPicker()}
           hostOnly={app.harnessBlocked()}
-          projectSetupButton={projectSetupButton()}
+          projectSetup={noProject() ? projectSetup() : undefined}
           connected={app.newThread.draftHostOnline()}
           isMobile={app.layout.isMobile()}
           bottomInset={props.composerHeight()}

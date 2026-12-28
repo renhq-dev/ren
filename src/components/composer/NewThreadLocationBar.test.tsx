@@ -176,7 +176,7 @@ function mount(
     host?: Partial<LocationHost>;
     hostPicker?: Parameters<typeof NewThreadLocationBar>[0]["hostPicker"];
     hostOnly?: boolean;
-    projectSetupButton?: HTMLButtonElement | undefined;
+    projectSetup?: Parameters<typeof NewThreadLocationBar>[0]["projectSetup"];
     openRequest?: { seq: number; byKeyboard: boolean } | null;
     draftWorktreeOptions?: NewWorktreeOptions | null;
     onSelectLocation?: (location: NewThreadLocation, options?: NewWorktreeOptions | null) => void;
@@ -206,7 +206,7 @@ function mount(
         host={fake}
         hostPicker={opts.hostPicker}
         hostOnly={opts.hostOnly}
-        projectSetupButton={opts.projectSetupButton}
+        projectSetup={opts.projectSetup}
         openRequest={opts.openRequest ?? null}
         connected={opts.connected ?? true}
         isMobile={opts.isMobile ?? true}
@@ -1147,7 +1147,7 @@ describe("NewThreadLocationBar", () => {
   });
 
   it("opens from setup without a duplicate trigger and restores the picker after setup", async () => {
-    const [button, setButton] = createSignal<HTMLButtonElement>();
+    const [setupStep, setSetupStep] = createSignal<"pending" | HTMLButtonElement>();
     const [request, setRequest] = createSignal<{ seq: number; byKeyboard: boolean } | null>(null);
     const [catalog, setCatalog] = createSignal(buildNewThreadCatalog([], [], []));
     mount(null, {
@@ -1155,8 +1155,8 @@ describe("NewThreadLocationBar", () => {
       get list() {
         return catalog();
       },
-      get projectSetupButton() {
-        return button();
+      get projectSetup() {
+        return setupStep();
       },
       get openRequest() {
         return request();
@@ -1164,18 +1164,20 @@ describe("NewThreadLocationBar", () => {
     });
     const trigger = () => document.querySelector('[data-pill="target"]');
     expect(trigger()).toBeTruthy();
+    setSetupStep("pending");
+    expect(trigger()).toBeNull();
     const setup = document.createElement("button");
     document.body.append(setup);
-    setButton(setup);
+    setSetupStep(setup);
     expect(trigger()).toBeNull();
     setRequest({ seq: 1, byKeyboard: true });
     await vi.waitFor(() => expect(document.querySelector('[data-field="path"]')).toBeTruthy());
     press("Escape");
     await frame();
     expect(document.querySelector('[data-field="path"]')).toBeNull();
-    setButton(undefined);
+    setSetupStep(undefined);
     expect(trigger()).toBeTruthy();
-    setButton(setup);
+    setSetupStep(setup);
     setCatalog(grouped);
     openTarget();
     await vi.waitFor(() => expect(search()).toBeTruthy());
@@ -1185,7 +1187,7 @@ describe("NewThreadLocationBar", () => {
     mount(null, {
       isMobile: false,
       list: buildNewThreadCatalog([], [], []),
-      projectSetupButton: document.createElement("button"),
+      projectSetup: document.createElement("button"),
       hostPicker: hosts(vi.fn()),
     });
     openTarget();
