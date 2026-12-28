@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_HOST_CHANNEL_FRAME_BYTES } from "../binary-frames/host-route.js";
 import { DaemonPermissionSchema } from "../daemon-permissions.js";
 import { AgentMessageSchema } from "../agent-message.js";
 
@@ -115,8 +116,9 @@ export const AgentPromptsResponseSchema = z.object({
 export type AgentPromptsResponse = z.infer<typeof AgentPromptsResponseSchema>;
 
 export const ReverseHostRouteSchema = z.object({ routeId: z.uuid() });
+const reverseRequestId = z.string().min(1).max(256);
 const reverseFrame = ReverseHostRouteSchema.extend({
-  data: z.string(),
+  data: z.string().max(Math.ceil(MAX_HOST_CHANNEL_FRAME_BYTES / 3) * 4 + 128),
   binary: z.boolean(),
 });
 const reverseClose = ReverseHostRouteSchema.extend({
@@ -126,14 +128,18 @@ const reverseClose = ReverseHostRouteSchema.extend({
 export const renRequests = [
   z.object({
     type: z.literal("ren.reverse_host.register.request"),
-    requestId: z.string().min(1).max(256),
-    serverId: z.string().trim().min(1).max(256),
+    requestId: reverseRequestId,
+    serverId: z
+      .string()
+      .min(1)
+      .max(256)
+      .regex(/^[^:\s\p{Cc}]+$/u),
     label: z.string().max(256),
     version: z.string().max(256).nullable(),
   }),
   z.object({
     type: z.literal("ren.reverse_host.unregister.request"),
-    requestId: z.string().min(1).max(256),
+    requestId: reverseRequestId,
   }),
   reverseFrame.extend({ type: z.literal("ren.reverse_host.frame.request") }),
   reverseClose.extend({ type: z.literal("ren.reverse_host.close.request") }),
@@ -145,11 +151,11 @@ export const renRequests = [
 export const renResponses = [
   z.object({
     type: z.literal("ren.reverse_host.register.response"),
-    payload: z.object({ requestId: z.string() }),
+    payload: z.object({ requestId: reverseRequestId }),
   }),
   z.object({
     type: z.literal("ren.reverse_host.unregister.response"),
-    payload: z.object({ requestId: z.string() }),
+    payload: z.object({ requestId: reverseRequestId }),
   }),
   z.object({
     type: z.literal("ren.reverse_host.open"),

@@ -1,3 +1,4 @@
+import { parseHostHello } from "../ren/reverse-hosts/frames.js";
 import { HostChannelFlowControl, HostChannelOutputLimitError } from "./flow-control.js";
 import type { SessionDelivery } from "../session/owned-subscriptions/index.js";
 import { EventEmitter } from "node:events";
@@ -186,12 +187,11 @@ export class DaemonLinkEndpoint {
         },
         () => this.parent.bufferedAmount() ?? 0,
         (data) => {
-          const hello = JSON.parse(data);
-          if (hello.type !== "hello" || typeof hello.clientId !== "string")
-            throw new Error("Expected hello");
+          const hello = parseHostHello(data);
           return JSON.stringify({
             ...hello,
             auth: undefined,
+            hostLink: false,
             routed: true,
             clientId: `link-${createHash("sha256")
               .update(JSON.stringify([this.parent.identity, hello.clientId]))

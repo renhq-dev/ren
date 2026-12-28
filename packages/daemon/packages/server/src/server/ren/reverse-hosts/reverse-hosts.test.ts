@@ -5,11 +5,14 @@ import { dirname, join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { SessionOutboundMessage } from "@ren/protocol/messages";
+import { DaemonClient } from "@ren/client/internal/daemon-client";
 import { createHostClient } from "@ren/client/node";
 import { HostDirectorySchema } from "@ren/protocol/hosts";
 import { MAX_HOST_CHANNEL_FRAME_BYTES } from "@ren/protocol/binary-frames/index";
 import { afterEach, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { Session } from "../../session.js";
+import { ConnectedHosts } from "../../connected-hosts/index.js";
 import { ReverseHosts } from "./index.js";
 import type { OwnedSubscription } from "../../session/owned-subscriptions/index.js";
 import { OWNER_PERMISSIONS } from "../../authorization/index.js";
@@ -225,6 +228,7 @@ it("only direct daemon links register and reverse clients cannot open another ho
     .toMatchObject([{ serverId: a.id, status: "online" }]);
   await b.tools.use(a.id, async (routed) => {
     expect(routed.getLastServerInfoMessage()?.serverId).toBe(a.id);
+    expect(routed.getLastServerInfoMessage()?.permissions).toEqual(OWNER_PERMISSIONS);
     await expect(routed.openHostRoute(c.id, "another")).rejects.toMatchObject({
       code: "unsupported_capability",
     });
@@ -233,6 +237,8 @@ it("only direct daemon links register and reverse clients cannot open another ho
     });
     expect(await registration(routed, c.id)).toContain("direct daemon link");
   });
+  b.server.updatePrincipalPermissions("owner", ["daemon.read", "tunnel.manage"]);
+  expect(await b.hosts()).toMatchObject([{ serverId: a.id, status: "online" }]);
   await b.server.toolHosts(["daemon.read"]).use(a.id, async (routed) => {
     expect(routed.getLastServerInfoMessage()?.permissions).toEqual(["daemon.read"]);
   });
@@ -386,4 +392,98 @@ it("frame limits apply to decoded bytes and escaped output across routes", () =>
   expect(decodeFrame({ data: oversized, binary: false })).toBeNull();
   expect(encodeFrame("route", oversized, 0)).toBeNull();
   expect(encodeFrame("route", "\0".repeat(1024 * 1024), 60 * 1024 * 1024)).toBeNull();
+});
+
+it("requires tunnel management to register and caps reverse admission at the outbound grant", async () => {
+  const a = await start();
+  const b = await start();
+  const sends = vi.spyOn(DaemonClient.prototype, "sendReverseHostMessage");
+  const grants = vi.spyOn(Session.prototype, "getPermissions").mockReturnValue(["daemon.read"]);
+  const { registrationId } = await a.client.addHost({ connection: b.address });
+  await expect
+    .poll(a.hosts, { timeout: 10000 })
+    .toMatchObject([{ status: "online", permissions: ["daemon.read"] }]);
+  expect(sends).not.toHaveBeenCalled();
+  grants.mockReturnValue(["daemon.read", "tunnel.manage"]);
+  await a.client.updateHost(registrationId, { enabled: true });
+  await expect
+    .poll(b.hosts, { timeout: 10000 })
+    .toMatchObject([{ serverId: a.id, status: "online" }]);
+  grants.mockRestore();
+  await b.tools.use(a.id, async (client) => {
+    expect(client.getLastServerInfoMessage()?.permissions).toEqual([
+      "daemon.read",
+      "tunnel.manage",
+    ]);
+    await expect(client.fetchWorkspaces()).rejects.toMatchObject({ code: "access_denied" });
+  });
+});
+
+it("finishes unregister and client close before replacement and awaits shutdown", async () => {
+  const peer = await start();
+  const clients: DaemonClient[] = [];
+  const hosts = new ConnectedHosts({
+    home: peer.workDir,
+    self: { serverId: "caller", label: "Test" },
+    admitReverse: async () => {},
+    sidebar: {
+      connect: (_self, _peer, client) => {
+        clients.push(client);
+        return () => {};
+      },
+    },
+  });
+  cleanup.push(() => hosts.close());
+  const actor = { sourceId: "owner", manageSources: true };
+  const connection = peer.address;
+  const { registrationId } = await hosts.add({ connection }, actor);
+  await expect.poll(peer.hosts, { timeout: 10000 }).toMatchObject([{ serverId: "caller" }]);
+  const first = clients.at(0)!;
+  const unregister = Promise.withResolvers<void>();
+  const closing = Promise.withResolvers<void>();
+  const send = first.sendReverseHostMessage.bind(first);
+  const release = vi.spyOn(first, "sendReverseHostMessage").mockImplementation(async (message) => {
+    await unregister.promise;
+    await send(message);
+  });
+  const close = first.close.bind(first);
+  const finish = vi.spyOn(first, "close").mockImplementation(async () => {
+    await closing.promise;
+    await close();
+  });
+  const connect = vi.spyOn(DaemonClient.prototype, "connect");
+  const updated = vi.fn();
+  const replacement = hosts
+    .update(registrationId, { connection, replaceIdentity: true }, actor)
+    .then(updated);
+  try {
+    await expect.poll(() => release.mock.calls.length).toBe(1);
+    expect(finish).not.toHaveBeenCalled();
+    expect(connect).not.toHaveBeenCalled();
+    unregister.resolve();
+    await expect.poll(() => finish.mock.calls.length).toBe(1);
+    expect(connect).not.toHaveBeenCalled();
+    expect(updated).not.toHaveBeenCalled();
+  } finally {
+    unregister.resolve();
+    closing.resolve();
+    await replacement;
+  }
+  await expect.poll(() => clients.length, { timeout: 10000 }).toBe(2);
+  const second = clients.at(1)!;
+  const shutdown = Promise.withResolvers<void>();
+  const stop = second.close.bind(second);
+  const stopped = vi.spyOn(second, "close").mockImplementation(async () => {
+    await shutdown.promise;
+    await stop();
+  });
+  const done = vi.fn();
+  const closed = hosts.close().then(done);
+  try {
+    await expect.poll(() => stopped.mock.calls.length).toBe(1);
+    expect(done).not.toHaveBeenCalled();
+  } finally {
+    shutdown.resolve();
+    await closed;
+  }
 });

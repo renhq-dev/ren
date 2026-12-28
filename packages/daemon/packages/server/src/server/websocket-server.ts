@@ -1217,9 +1217,11 @@ export class VoiceAssistantWebSocketServer {
     principalId: string,
     permissions: readonly DaemonPermission[],
   ): void {
-    for (const [socket, connection] of this.sessions) {
-      if (connection.principalId === principalId && this.daemonLinks.delete(socket))
-        this.reverseHosts.disconnect(socket, "permission_denied");
+    if (!permissions.includes("tunnel.manage")) {
+      for (const [socket, connection] of this.sessions) {
+        if (connection.principalId === principalId && this.daemonLinks.delete(socket))
+          this.reverseHosts.disconnect(socket, "permission_denied");
+      }
     }
     for (const [socket, link] of this.hostLinks) {
       if (this.sessions.get(socket)?.principalId === principalId) {
@@ -3092,7 +3094,9 @@ export class VoiceAssistantWebSocketServer {
           rpc,
           this.daemonLinks.has(ws) &&
             !session.isRouted() &&
-            session.getPermissions().includes("tunnel.manage"),
+            session.getPermissions().includes("tunnel.manage")
+            ? activeConnection.principalId
+            : null,
           () => this.socketBufferedAmount(ws),
         );
       });

@@ -10,7 +10,14 @@ import type {
   OwnedSubscription,
   SessionDelivery,
 } from "../../session/owned-subscriptions/index.js";
-import { decodeFrame, encodeFrame, MAX_ROUTES } from "./frames.js";
+import {
+  decodeFrame,
+  encodeFrame,
+  HANDSHAKE_TIMEOUT_MS,
+  MAX_ROUTES,
+  parseHostHello,
+  PendingFrames,
+} from "./frames.js";
 
 type Request = Extract<SessionInboundMessage, { type: `ren.reverse_host.${string}` }>;
 type CloseCode = Extract<Request, { type: "ren.reverse_host.close.request" }>["code"];
@@ -24,10 +31,14 @@ type Link = {
   owner: OwnedSubscription;
   buffered(): number | null;
   routes: Map<string, Route>;
+  pending: PendingFrames;
 };
 
 export class ReverseHosts {
-  private readonly peers = new Map<string, { summary: HostSummary; link?: Link }>();
+  private readonly peers = new Map<
+    string,
+    { principalId: string; summary: HostSummary; link?: Link }
+  >();
   private readonly links = new Map<object, Link>();
 
   constructor(private readonly selfId: string) {}
@@ -68,9 +79,10 @@ export class ReverseHosts {
     const { serverId } = link;
     const peer = this.peers.get(serverId);
     if (peer?.link === link) {
-      if (reason === "permission_denied") this.peers.delete(serverId);
-      else
+      this.peers.delete(serverId);
+      if (reason !== "permission_denied")
         this.peers.set(serverId, {
+          principalId: peer.principalId,
           summary: { ...peer.summary, status: "offline", connectedAt: null },
         });
     }
@@ -82,7 +94,7 @@ export class ReverseHosts {
     socket: object,
     delivery: SessionDelivery,
     message: SessionInboundMessage,
-    direct: boolean,
+    principalId: string | null,
     buffered: () => number | null,
   ): void {
     const fail = (error: string) =>
@@ -92,7 +104,7 @@ export class ReverseHosts {
         code: "invalid_message",
         error,
       });
-    if (!direct) {
+    if (principalId === null) {
       fail("Reverse hosts require a direct daemon link");
       return;
     }
@@ -108,16 +120,31 @@ export class ReverseHosts {
         return;
       }
       const previous = this.peers.get(serverId);
-      if (!previous && this.peers.size >= 128) {
-        fail("Reverse host limit reached");
+      if (previous && previous.principalId !== principalId) {
+        fail("Reverse host belongs to another principal");
         return;
+      }
+      if (!previous && this.peers.size >= 128) {
+        const offline = [...this.peers].find(([, peer]) => !peer.link);
+        if (!offline) {
+          fail("Reverse host limit reached");
+          return;
+        }
+        this.peers.delete(offline[0]);
       }
       const owner = delivery.begin("reverse-host", undefined, () => this.disconnect(socket));
       if (previous?.link) this.disconnect(previous.link.owner.source);
-      const next = { serverId, owner, buffered, routes: new Map<string, Route>() };
+      const next = {
+        serverId,
+        owner,
+        buffered,
+        routes: new Map<string, Route>(),
+        pending: new PendingFrames(),
+      };
       this.links.set(socket, next);
       const now = new Date().toISOString();
       this.peers.set(serverId, {
+        principalId,
         link: next,
         summary: {
           registrationId: previous?.summary.registrationId ?? `hst_${randomUUID()}`,
@@ -159,39 +186,70 @@ export class ReverseHosts {
   }
 }
 
+function checkHandshake(data: string | Uint8Array, serverId: string) {
+  if (typeof data !== "string") return "host_offline";
+  try {
+    const envelope = WSOutboundMessageSchema.parse(JSON.parse(data));
+    if (envelope.type === "hello.rejected") return "authentication_failed";
+    if (
+      envelope.type !== "session" ||
+      envelope.message.type !== "status" ||
+      envelope.message.payload.status !== "server_info"
+    )
+      return "ignore";
+    const info = parseServerInfoStatusPayload(envelope.message.payload);
+    if (!info) return "host_offline";
+    if (info.serverId !== serverId) return "server_id_mismatch";
+    if (info.features?.connectedHosts !== true) return "unsupported_capability";
+    return "verified";
+  } catch {
+    return "host_offline";
+  }
+}
+
 function openRoute(link: Link, input: RouteInput) {
   input.signal.throwIfAborted();
   if (link.routes.size >= MAX_ROUTES)
     throw new HostError("resource_limit", "Too many reverse routes", input.serverId);
   const routeId = randomUUID();
   const abort = () => close();
-  const close = (code: CloseCode = "host_offline") => {
+  const timer = setTimeout(abort, HANDSHAKE_TIMEOUT_MS);
+  timer.unref();
+  const close = (
+    code: CloseCode | "authentication_failed" | "unsupported_capability" = "host_offline",
+  ) => {
     if (!link.routes.delete(routeId)) return;
+    clearTimeout(timer);
     input.signal.removeEventListener("abort", abort);
-    link.owner.emit({ type: "ren.reverse_host.close", payload: { routeId, code } });
+    const wireCode =
+      code === "authentication_failed" || code === "unsupported_capability" ? "host_offline" : code;
+    link.owner.emit({ type: "ren.reverse_host.close", payload: { routeId, code: wireCode } });
     input.ended(code, `Reverse host channel closed (${code})`);
   };
-  let verified = false;
+  let handshake: "hello" | "server_info" | "verified" = "hello";
+  let forwarding = Promise.resolve();
   link.routes.set(routeId, {
     close,
     receive(data): void {
-      if (!verified) {
-        try {
-          const envelope = WSOutboundMessageSchema.parse(JSON.parse(String(data)));
-          const info =
-            envelope.type === "session" && envelope.message.type === "status"
-              ? parseServerInfoStatusPayload(envelope.message.payload)
-              : null;
-          verified = info?.serverId === link.serverId;
-        } catch {
-          verified = false;
-        }
-        if (!verified) {
-          close("server_id_mismatch");
+      if (handshake !== "verified") {
+        const result = checkHandshake(data, link.serverId);
+        if (result === "ignore") return;
+        if (result !== "verified" || handshake === "hello") {
+          close(result === "verified" ? "host_offline" : result);
           return;
         }
+        handshake = "verified";
+        clearTimeout(timer);
       }
-      void input.frame(data);
+      const release = link.pending.reserve(Buffer.byteLength(data));
+      if (!release) {
+        close("resource_limit");
+        return;
+      }
+      forwarding = forwarding
+        .then(() => (link.routes.has(routeId) ? input.frame(data) : undefined))
+        .catch(() => close("resource_limit"))
+        .finally(release);
     },
   });
   input.signal.addEventListener("abort", abort, { once: true });
@@ -205,6 +263,16 @@ function openRoute(link: Link, input: RouteInput) {
     close: abort,
     send(data: string | Uint8Array) {
       if (!link.routes.has(routeId)) throw new HostError("host_offline", "Host is offline");
+      if (handshake === "hello") {
+        try {
+          parseHostHello(data);
+        } catch {
+          throw new HostError("invalid_message", "Expected hello");
+        }
+        handshake = "server_info";
+      } else if (handshake !== "verified") {
+        throw new HostError("host_offline", "Host identity has not been verified");
+      }
       const frame = encodeFrame(routeId, data, link.buffered() ?? Infinity);
       if (!frame) {
         close("resource_limit");

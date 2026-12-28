@@ -63,7 +63,7 @@ interface Live {
   version: string | null;
   permissions?: DaemonPermission[];
   connectedAt: string | null;
-  stop(reason: "disconnect" | "unregister"): void;
+  stop(reason: "disconnect" | "unregister"): Promise<void>;
 }
 interface Route {
   registrationId: string;
@@ -259,7 +259,8 @@ export class ConnectedHosts {
       }
       const rows = this.rows.map((entry) => (entry === previous ? row : entry));
       await this.persist(rows);
-      if (restart) this.stop(id, row.enabled ? "host_offline" : "host_disabled", patch.replaceIdentity);
+      if (restart)
+        await this.stop(id, row.enabled ? "host_offline" : "host_disabled", patch.replaceIdentity);
       Object.assign(previous, row);
       this.rows = rows.map((entry) => (entry === row ? previous : entry));
       if (restart) this.startOrInvalidate(previous);
@@ -277,7 +278,7 @@ export class ConnectedHosts {
         );
       const rows = this.rows.filter((entry) => entry !== row);
       await this.persist(rows);
-      this.stop(id, "host_unknown");
+      await this.stop(id, "host_unknown");
       this.rows = rows;
       this.changed();
     });
@@ -287,12 +288,13 @@ export class ConnectedHosts {
     if (!row) throw new HostError("host_unknown", "Unknown host registration");
     return row;
   }
-  private stop(id: string, code = "host_offline", replaceIdentity = false): void {
-    this.live.get(id)?.stop(code === "host_offline" && !replaceIdentity ? "disconnect" : "unregister");
+  private async stop(id: string, code = "host_offline", replaceIdentity = false): Promise<void> {
+    const live = this.live.get(id);
     this.live.delete(id);
     for (const route of this.routes)
       if (route.registrationId === id)
         route.close(code, "Host access was disabled, replaced or removed");
+    await live?.stop(code === "host_offline" && !replaceIdentity ? "disconnect" : "unregister");
   }
   private start(
     row: Saved,
@@ -328,14 +330,16 @@ export class ConnectedHosts {
       accepted: false,
       version: null,
       connectedAt: null,
-      stop: (reason) => {
+      stop: async (reason) => {
         stopped = true;
         clearTimeout(retry);
         releaseSidebar?.();
         client.setReconnectEnabled(false);
-        void Promise.resolve(releaseReverseHost?.(reason))
-          .then(() => client.close())
-          .catch(() => {});
+        try {
+          await releaseReverseHost?.(reason);
+        } finally {
+          await client.close().catch(() => {});
+        }
       },
     };
     this.live.set(row.registrationId, live);
@@ -391,8 +395,10 @@ export class ConnectedHosts {
           live.permissions = info.permissions ? [...info.permissions] : undefined;
           live.connectedAt = next.lastOnlineAt;
           attempts = 0;
-          if (this.admitReverse)
-            releaseReverseHost = registerReverseHost(this.self, info.serverId, client, this.admitReverse);
+          if (this.admitReverse && live.permissions?.includes("tunnel.manage"))
+            releaseReverseHost = registerReverseHost(
+              this.self, info.serverId, client, this.admitReverse, live.permissions,
+            );
           if (
             this.sidebar &&
             info.features?.pluginSubscriptions &&
@@ -653,7 +659,7 @@ export class ConnectedHosts {
     this.closed = true;
     await this.ready;
     await this.queue;
-    for (const id of this.live.keys()) this.stop(id);
+    await Promise.all([...this.live.keys()].map((id) => this.stop(id)));
     for (const route of this.routes) route.close();
     this.listeners.clear();
   }

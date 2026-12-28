@@ -3,29 +3,44 @@ import type { DaemonClient } from "@ren/client/internal/daemon-client";
 import {
   ReverseHostRouteSchema,
   SessionOutboundMessageSchema,
-  WSHelloMessageSchema,
   type DaemonPermission,
 } from "@ren/protocol/messages";
 import { safeParseSkippingUnknownVariants } from "@ren/protocol/validation/unknown-variants";
 import type { ConnectedHostsOptions } from "../../connected-hosts/index.js";
 import { VirtualHostSocket } from "../../connected-hosts/link.js";
-import { decodeFrame, encodeFrame, MAX_ROUTES } from "./frames.js";
+import {
+  decodeFrame,
+  encodeFrame,
+  HANDSHAKE_TIMEOUT_MS,
+  MAX_ROUTES,
+  parseHostHello,
+  PendingFrames,
+} from "./frames.js";
 
 export function registerReverseHost(
   self: ConnectedHostsOptions["self"],
   peerId: string,
   client: DaemonClient,
   admit: (socket: VirtualHostSocket, permissions: readonly DaemonPermission[]) => Promise<void>,
+  ceiling: readonly DaemonPermission[],
 ) {
   const requestId = randomUUID();
   const sockets = new Map<string, VirtualHostSocket>();
   let registration: "pending" | "accepted" | "rejected" = "pending";
-  let buffered = 0;
+  const pending = new PendingFrames();
   const reject = (routeId: string, code: "resource_limit" | "host_offline") => {
     void client
       .sendReverseHostMessage({ type: "ren.reverse_host.close.request", routeId, code })
       .catch(() => {});
   };
+  const rejectRegistration = () => {
+    if (registration !== "pending") return;
+    registration = "rejected";
+    clearTimeout(timer);
+    unsubscribe();
+  };
+  const timer = setTimeout(rejectRegistration, HANDSHAKE_TIMEOUT_MS);
+  timer.unref();
   const unsubscribe = client.subscribeRawMessages((raw) => {
     if (!raw.type.startsWith("ren.reverse_host.") && raw.type !== "rpc_error") return;
     const result = safeParseSkippingUnknownVariants(SessionOutboundMessageSchema, raw);
@@ -40,18 +55,22 @@ export function registerReverseHost(
     }
     const message = result.data;
     if (message.type === "rpc_error" && message.payload.requestId === requestId) {
-      registration = "rejected";
-      unsubscribe();
+      rejectRegistration();
       return;
     }
     if (
       message.type === "ren.reverse_host.register.response" &&
       message.payload.requestId === requestId
-    )
+    ) {
+      clearTimeout(timer);
       registration = "accepted";
+    }
     if (registration !== "accepted") return;
     if (message.type === "ren.reverse_host.open") {
-      const { routeId, permissions } = message.payload;
+      const { routeId } = message.payload;
+      const permissions = ceiling.filter((permission) =>
+        message.payload.permissions.includes(permission),
+      );
       if (sockets.has(routeId)) return;
       if (sockets.size >= MAX_ROUTES) {
         reject(routeId, "resource_limit");
@@ -59,12 +78,12 @@ export function registerReverseHost(
       }
       const socket = new VirtualHostSocket(
         async (data) => {
-          const frame = encodeFrame(routeId, data, buffered);
-          if (!frame) {
+          const frame = encodeFrame(routeId, data, pending.bytes);
+          const release = frame && pending.reserve(frame.bytes);
+          if (!frame || !release) {
             socket.close(1009);
             throw new Error("Reverse host output limit reached");
           }
-          buffered += frame.bytes;
           try {
             await client.sendReverseHostMessage({
               type: "ren.reverse_host.frame.request",
@@ -74,19 +93,17 @@ export function registerReverseHost(
             socket.close();
             throw error;
           } finally {
-            buffered -= frame.bytes;
+            release();
           }
         },
         (code) => {
           if (sockets.delete(routeId))
             reject(routeId, code === 1009 ? "resource_limit" : "host_offline");
         },
-        () => buffered,
+        () => pending.bytes,
         (data) => {
-          const hello = safeParseSkippingUnknownVariants(WSHelloMessageSchema, JSON.parse(data));
-          if (!hello.success) throw hello.error;
           return JSON.stringify({
-            ...hello.data,
+            ...parseHostHello(data),
             clientId: `reverse-${randomUUID()}`,
             auth: undefined,
             hostLink: false,
@@ -119,8 +136,9 @@ export function registerReverseHost(
       label: self.label,
       version: self.version ?? null,
     })
-    .catch(unsubscribe);
+    .catch(rejectRegistration);
   return async (reason: "disconnect" | "unregister") => {
+    clearTimeout(timer);
     unsubscribe();
     for (const [id, socket] of sockets) {
       sockets.delete(id);
