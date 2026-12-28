@@ -7,27 +7,43 @@ import { DaemonClient as LinkClient } from "@ren/client/internal/daemon-client";
 import { createRenApi } from "@ren/client";
 import { PARENT_AGENT_ID_LABEL } from "@ren/protocol/agent-labels";
 import { SIDEBAR_PLUGIN_ID, type SidebarState } from "@ren/protocol/ren/sidebar";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DaemonClient } from "../../test-utils/daemon-client.js";
 import { createTestRenDaemon } from "../../test-utils/ren-daemon.js";
 
 const cleanup: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
-  for (const close of cleanup.splice(0).reverse()) await close();
+  const errors: unknown[] = [];
+  for (const close of cleanup.splice(0).reverse()) {
+    try {
+      await close();
+    } catch (error) {
+      errors.push(error);
+    }
+  }
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
+  if (errors.length) throw new AggregateError(errors, "Failed to close test hosts");
 });
 
-async function start(renFeatures = true) {
-  const dir = await mkdtemp(join(tmpdir(), "ren-sidebar-link-"));
-  cleanup.push(() => rm(dir, { recursive: true, force: true }));
+async function start(renFeatures = true, previousDir?: string) {
+  const dir = previousDir ?? (await mkdtemp(join(tmpdir(), "ren-sidebar-link-")));
+  if (!previousDir) cleanup.push(() => rm(dir, { recursive: true, force: true }));
   vi.stubEnv("REN_STATE_DIR", dir);
-  const instance = await createTestRenDaemon({ renFeatures, pluginsEnabled: false });
-  cleanup.push(instance.close);
+  const instance = await createTestRenDaemon({
+    renFeatures,
+    pluginsEnabled: false,
+    renHomeRoot: dir,
+    workDir: dir,
+    cleanup: false,
+  });
+  let closing: Promise<void> | undefined;
+  const close = () => (closing ??= instance.close());
+  cleanup.push(close);
   const address = `127.0.0.1:${instance.port}`;
-  const client = new DaemonClient({ url: `ws://${address}/ws` });
-  await client.connect();
+  const client = new DaemonClient({ url: `ws://${address}/ws`, reconnect: { enabled: false } });
   cleanup.push(() => client.close());
+  await client.connect();
   const api = createRenApi(client);
   cleanup.push(() => api.dispose());
   const delegation = () => client.invokePluginRpc(SIDEBAR_PLUGIN_ID, "get-delegation-status", {});
@@ -35,6 +51,7 @@ async function start(renFeatures = true) {
     client.invokePluginRpc(SIDEBAR_PLUGIN_ID, "set-peer-control", { peerId, enabled });
   return {
     dir,
+    close,
     instance,
     client,
     api,
@@ -50,15 +67,15 @@ type Host = Awaited<ReturnType<typeof start>>;
 async function agentTools(peer: Host, agentId: string) {
   const manager = peer.instance.daemon.agentManager;
   const mcp = new Client({ name: "sidebar", version: "1" });
+  cleanup.push(() => mcp.close());
   await mcp.connect(
     new StreamableHTTPClientTransport(new URL(`http://${peer.address}/_internal/mcp/agents`), {
       requestInit: { headers: { Authorization: `Bearer ${manager.getAgentMcpToken(agentId)}` } },
     }),
   );
-  cleanup.push(() => mcp.close());
-  async function call(name: string, args = {}) {
+  async function call(name: string, args = {}, error = false) {
     const response = await mcp.callTool({ name, arguments: args });
-    expect(response.isError, JSON.stringify(response.content)).not.toBe(true);
+    expect(Boolean(response.isError), JSON.stringify(response.content)).toBe(error);
     return response.structuredContent;
   }
   return call;
@@ -222,16 +239,14 @@ it("keeps the peer online when the delegation subscription is unavailable", asyn
   expect((await remote.workspaces.list()).entries).toEqual([]);
 });
 
+async function agent(host: Host) {
+  const { id } = await host.client.createAgent({ provider: "claude", cwd: host.instance.workDir });
+  return { host, id, call: await agentTools(host, id) };
+}
+
 it("routes both ways while only the first host controls the sidebar", async () => {
   const a = await start();
   const b = await start();
-  async function agent(host: Host) {
-    const { id } = await host.client.createAgent({
-      provider: "claude",
-      cwd: host.instance.workDir,
-    });
-    return { host, id, call: await agentTools(host, id) };
-  }
   const [primary, peer] = await Promise.all([agent(a), agent(b)]);
   const forward = await a.api.hosts.add({ connection: b.address });
   await expect.poll(a.delegation).toMatchObject({ controlledPeers: [b.id] });
@@ -340,3 +355,176 @@ it("keeps peer-to-peer links routing-only while their shared controller is offli
   await b.api.hosts.update(route.registrationId, { enabled: false });
   expect(authority).toMatchObject({ inboundControllerId: a.id, inboundConnected: false });
 }, 30000);
+
+describe("multi-host chaos", () => {
+  async function link(from: Host, to: Host) {
+    const { registrationId } = await from.api.hosts.add({ connection: to.address });
+    cleanup.push(() => from.api.hosts.remove(registrationId));
+    await expect.poll(async () => (await from.api.hosts.list()).hosts[0]?.status).toBe("online");
+    return registrationId;
+  }
+
+  it("replays offline moves and edits against the original folders when names are reused", async () => {
+    const a = await start();
+    const b = await start();
+    const primary = await agent(a);
+    const peer = await agent(b);
+    const create = async (caller: typeof peer, name: string) => {
+      const result = await caller.call("manage_folder", { action: "create", name });
+      return (result as { folder: { id: string } }).folder.id;
+    };
+    const move = await create(primary, "Move");
+    const remove = await create(primary, "Remove");
+    const rename = await create(primary, "Rename");
+    const registrationId = await link(a, b);
+    await expect.poll(a.delegation).toMatchObject({ controlledPeers: [b.id] });
+    await a.api.hosts.update(registrationId, { enabled: false });
+    await expect.poll(b.delegation).toMatchObject({ inboundConnected: false });
+
+    await peer.call("organize_thread", { folder: "Move", pinned: true });
+    await peer.call("manage_folder", { action: "delete", folder: "Remove" });
+    await peer.call("manage_folder", { action: "rename", folder: "Rename", name: "Renamed" });
+    const local = await create(peer, "Shared");
+    await peer.call("organize_thread", { threadId: `${a.id}:${primary.id}`, folder: local });
+    await expect(b.setControl(a.id, true)).rejects.toThrow(/pending/);
+    for (const folder of [move, remove, rename]) {
+      await primary.call("manage_folder", { action: "rename", folder, name: `Old ${folder}` });
+    }
+    const replacements = [];
+    for (const name of ["Move", "Remove", "Rename"]) {
+      replacements.push({ id: await create(primary, name), name });
+    }
+    const shared = await create(primary, "Shared");
+    await a.api.hosts.update(registrationId, { enabled: true });
+    await expect
+      .poll(b.delegation)
+      .toMatchObject({ inboundConnected: true, outboxPendingCount: 0 });
+    expect(await primary.call("get_sidebar")).toMatchObject({
+      folders: [
+        { id: move, name: `Old ${move}` },
+        { id: rename, name: "Renamed" },
+        ...replacements,
+        { id: shared, name: "Shared" },
+      ],
+      agentFolders: { [`${b.id}:${peer.id}`]: move, [primary.id]: shared },
+      pinnedIds: [`${b.id}:${peer.id}`],
+    });
+  });
+
+  it("survives peer death after replay commits but before acknowledgement, then switches control twice", async () => {
+    const a = await start();
+    const b = await start();
+    const primary = await agent(a);
+    const peer = await agent(b);
+    const registrationId = await link(a, b);
+    await expect.poll(a.delegation).toMatchObject({ controlledPeers: [b.id] });
+    await a.api.hosts.update(registrationId, { enabled: false });
+    await expect.poll(b.delegation).toMatchObject({ inboundConnected: false });
+    await peer.call("manage_folder", { action: "create", name: "Queued" });
+    await peer.call("organize_thread", { folder: "Queued", pinned: true });
+    await primary.call("manage_folder", { action: "create", name: "Queued" });
+    const interrupted = Promise.withResolvers<void>();
+    const invoke = LinkClient.prototype.invokePluginRpc;
+    const lost = vi.spyOn(LinkClient.prototype, "invokePluginRpc").mockImplementation(function (
+      this: LinkClient,
+      plugin,
+      method,
+      input,
+    ) {
+      if (plugin === SIDEBAR_PLUGIN_ID && method === "reply") {
+        lost.mockRestore();
+        const stop = a.api.hosts.update(registrationId, { enabled: false }).then(() => b.close());
+        interrupted.resolve(stop);
+        return stop;
+      }
+      return invoke.call(this, plugin, method, input);
+    });
+    await a.api.hosts.update(registrationId, { enabled: true });
+    await interrupted.promise;
+    const scoped = `${b.id}:${peer.id}`;
+    expect(await primary.call("get_sidebar")).toMatchObject({
+      folders: [{ name: "Queued" }],
+      pinnedIds: [scoped],
+    });
+    await primary.call("organize_thread", { threadId: scoped, pinned: false });
+    await primary.call("manage_folder", { action: "rename", folder: "Queued", name: "Received" });
+    const before = (await primary.call("get_sidebar")) as {
+      rev: number;
+      folders: [{ id: string }];
+    };
+    const restarted = await start(true, b.dir);
+    expect(restarted.id).toBe(b.id);
+    expect(await restarted.delegation()).toMatchObject({ outboxPendingCount: 2 });
+    const next = await agent(restarted);
+    await next.call("organize_thread", { folder: "Queued" });
+    cleanup.push(() => a.api.hosts.update(registrationId, { enabled: false }));
+    await a.api.hosts.update(registrationId, { enabled: true, connection: restarted.address });
+    await expect
+      .poll(restarted.delegation)
+      .toMatchObject({ inboundConnected: true, outboxPendingCount: 0 });
+    expect(await primary.call("get_sidebar")).toMatchObject({
+      rev: before.rev + 1,
+      pinnedIds: [],
+      folders: before.folders,
+      agentFolders: {
+        [scoped]: before.folders[0].id,
+        [`${b.id}:${next.id}`]: before.folders[0].id,
+      },
+    });
+    await link(restarted, a);
+    for (const [from, to, caller, authority] of [
+      [a, restarted, primary, next],
+      [restarted, a, next, primary],
+    ] as const) {
+      await from.setControl(to.id, false);
+      await expect.poll(to.delegation).toMatchObject({ inboundConnected: false });
+      await to.setControl(from.id, true);
+      await expect
+        .poll(from.delegation)
+        .toMatchObject({ inboundControllerId: to.id, inboundConnected: true, controlledPeers: [] });
+      await caller.call("organize_thread", { unread: true });
+      expect(await authority.call("get_sidebar")).toMatchObject({
+        unreadIds: [`${from.id}:${caller.id}`],
+      });
+    }
+  });
+
+  it("scopes cleanup to the remote daemon across an outage", async () => {
+    const a = await start();
+    const b = await start();
+    const { call, id } = await agent(a);
+    const registrationId = await link(a, b);
+    await expect.poll(a.delegation).toMatchObject({ controlledPeers: [b.id] });
+    const workspace = await b.api.workspaces.create({
+      source: { kind: "directory", path: b.instance.workDir },
+    });
+    const remote = await workspace.agents.create({
+      config: { provider: "claude/claude-test", modeId: "default" },
+      title: "Remote cleanup",
+      prompt: "Run rm -f permission.txt",
+    });
+    const snapshot = async () => (await b.client.fetchAgent(remote.id))?.agent;
+    await expect
+      .poll(snapshot)
+      .toMatchObject({ status: "running", pendingPermissions: [expect.anything()] });
+    const target = { serverId: b.id, agentId: remote.id };
+    const location = { serverId: b.id, workspaceId: workspace.id };
+    await a.api.hosts.update(registrationId, { enabled: false });
+    for (const [tool, args] of [
+      ["cancel_agent", target],
+      ["archive_agent", target],
+      ["archive_workspace", location],
+    ] as const) {
+      expect(await call(tool, args, true)).toMatchObject({ serverId: b.id, code: "host_disabled" });
+    }
+    expect(await snapshot()).toMatchObject({ status: "running" });
+    await a.api.hosts.update(registrationId, { enabled: true });
+    await expect.poll(a.delegation).toMatchObject({ controlledPeers: [b.id] });
+    expect(await call("cancel_agent", target)).toEqual({ serverId: b.id, success: true });
+    await expect.poll(snapshot).toMatchObject({ status: "idle", pendingPermissions: [] });
+    expect(await call("archive_agent", target)).toEqual({ serverId: b.id, success: true });
+    expect((await snapshot())?.archivedAt).toBeTruthy();
+    expect(await call("archive_workspace", location)).toMatchObject(location);
+    expect((await a.client.fetchAgent(id))?.agent.archivedAt).toBeFalsy();
+  });
+});

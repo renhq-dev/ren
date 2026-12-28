@@ -22,27 +22,33 @@ export async function serveSidebarRequest(
   const last = entries.at(-1);
   if (!last) return sidebarView(await store.read(), project);
   return store.mutate<SidebarResult>(
-    (state, lastSeq) => {
+    (state, previous) => {
       let changed = false;
       const folderIds = new Map<string, string>();
+      const aliases = () => (folderIds.size ? Object.fromEntries(folderIds) : undefined);
       for (const { seq, operation, createdId } of entries) {
-        if (seq <= lastSeq) continue;
+        if (previous && seq <= previous.seq) {
+          const mapped = createdId && previous.folderIds?.[createdId];
+          if (createdId && typeof mapped === "string") folderIds.set(createdId, mapped);
+          continue;
+        }
         const scoped = { ...operation };
         if (scoped.kind === "organize")
           scoped.threadId = translate(scoped.threadId, peerId, primaryId);
         if (scoped.folder) scoped.folder = folderIds.get(scoped.folder.trim()) ?? scoped.folder;
         const applied = applyMutation(state, scoped, createdId);
+        if (createdId && "created" in applied.result && createdId !== applied.result.folder.id)
+          folderIds.set(createdId, applied.result.folder.id);
         if (!replay) {
           if ("threadId" in applied.result)
             applied.result.threadId = project(applied.result.threadId);
-          return applied;
+          return { ...applied, folderIds: aliases() };
         }
-        if (createdId && "created" in applied.result)
-          folderIds.set(createdId, applied.result.folder.id);
         changed ||= applied.changed;
       }
       return {
         changed,
+        folderIds: aliases(),
         result: { ackSeq: last.seq, rev: state.rev + Number(changed), folders: state.folders },
       };
     },

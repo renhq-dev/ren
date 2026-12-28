@@ -167,7 +167,11 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
       });
       if (box && !("error" in result)) {
         const createdId = "created" in result ? result.folder.id : undefined;
-        const entries = [...box.entries, { seq, operation, createdId }].slice(-256);
+        const target =
+          "deleted" in result ? result.deleted : "folder" in result ? result.folder : null;
+        const queued =
+          operation.folder?.trim() && target ? { ...operation, folder: target.id } : operation;
+        const entries = [...box.entries, { seq, operation: queued, createdId }].slice(-256);
         await save({ ...box, seq, entries, folders: nextFolders });
       }
       return result;

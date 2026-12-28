@@ -15,13 +15,18 @@ import { createSerialQueue } from "../utils.js";
 
 const ReceiptsSchema = z.record(
   z.string(),
-  z.object({ streamId: z.uuid(), seq: z.int().positive() }),
+  z.object({
+    streamId: z.uuid(),
+    seq: z.int().positive(),
+    folderIds: z.record(z.string(), z.string()).optional(),
+  }),
 );
 type Receipts = z.infer<typeof ReceiptsSchema>;
 
 interface SidebarMutationResult<T> {
   result: T;
   changed: boolean;
+  folderIds?: Record<string, string> | undefined;
 }
 
 export interface SidebarStore {
@@ -29,7 +34,7 @@ export interface SidebarStore {
   mutate<T>(
     fn: (
       state: SidebarState,
-      lastSeq: number,
+      previous?: Receipts[string],
     ) => SidebarMutationResult<T> | Promise<SidebarMutationResult<T>>,
     delivery?: Receipts[string] & { peerId: string },
   ): Promise<T>;
@@ -91,14 +96,14 @@ export function createSidebarStore(file: string): SidebarStore {
       enqueue(async () => {
         const { state, receipts } = await load();
         const prior = delivery && receipts[delivery.peerId];
-        const lastSeq = prior && prior.streamId === delivery.streamId ? prior.seq : 0;
-        const { result, changed } = await fn(state, lastSeq);
-        if (delivery && delivery.seq > lastSeq) {
+        const previous = prior && prior.streamId === delivery.streamId ? prior : undefined;
+        const { result, changed, folderIds } = await fn(state, previous);
+        if (delivery && delivery.seq > (previous?.seq ?? 0)) {
           const { peerId, streamId, seq } = delivery;
           await write(
             state,
             state.rev + Number(changed),
-            { ...receipts, [peerId]: { streamId, seq } },
+            { ...receipts, [peerId]: { streamId, seq, folderIds } },
             changed,
           );
         } else if (changed) await write(state, state.rev + 1, receipts);
