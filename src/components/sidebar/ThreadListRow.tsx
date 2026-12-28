@@ -29,7 +29,7 @@ export interface ThreadListRowProps {
   menuId: string | undefined;
   dragBusy: boolean;
   dragPhase: "dragging" | "settling" | undefined;
-  onSelect: (threadId: string) => void;
+  onSelect: (threadId: string, byKeyboard: boolean) => void;
   onPeek?: ThreadPeek["peek"] | undefined;
   onOpenMenu: (
     target: ThreadListMenuTarget,
@@ -103,7 +103,7 @@ export function ThreadListRow(props: ThreadListRowProps) {
         onClick={(e) => {
           const peek = onPeek();
           if (e.altKey && peekable() && peek) peek(id(), isKeyboardActivation(e), e.currentTarget);
-          else onSelect()(id());
+          else onSelect()(id(), isKeyboardActivation(e));
         }}
       >
         <StateGlyph

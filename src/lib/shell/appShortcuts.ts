@@ -23,7 +23,7 @@ interface AppShortcutsOptions {
   mobileLeftSidebarOpen: () => boolean;
   closeMobileLeftSidebar: (options?: { restoreFocus?: boolean; byKeyboard?: boolean }) => void;
   quickSwitcherOpen: () => boolean;
-  setQuickSwitcherOpen: (open: boolean | ((open: boolean) => boolean)) => void;
+  setQuickSwitcherOpen: (open: boolean, byKeyboard?: boolean) => void;
   newThreadOpen: () => boolean;
   draftHasContent: () => boolean;
   canCloseDraft: () => boolean;
@@ -168,7 +168,11 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
         action === "nextAttention"
           ? options.nextAttentionThreadId()
           : options.adjacentThreadId(action === "nextThread" ? "next" : "previous");
-      if (nextId) options.selectThread(nextId);
+      if (nextId) {
+        const fromRow = document.activeElement?.closest("[data-thread-row]");
+        options.selectThread(nextId);
+        options.afterSwitch(() => focusOpenedThread(fromRow));
+      }
     }
   };
 
@@ -275,7 +279,7 @@ export function createAppShortcuts(options: AppShortcutsOptions) {
     if (e.repeat) return;
     if (action === "quickSwitcher") {
       switcherHandoff.cancel();
-      options.setQuickSwitcherOpen((open) => !open);
+      options.setQuickSwitcherOpen(!switcherOpen, true);
     } else if (switcherOpen && action === "newThread") {
       switcherHandoff.handoff(
         () => options.newThread(),

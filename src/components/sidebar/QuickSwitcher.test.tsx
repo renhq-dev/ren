@@ -151,6 +151,66 @@ describe("QuickSwitcher keys", () => {
     expect(input()).toBeNull();
   });
 
+  it("opens search from a hardware keyboard on touch and hands focus to the selected thread", async () => {
+    stubMatchMedia((query) => query.includes("coarse"));
+    const [open, setOpen] = createSignal(true);
+    const main = document.createElement("main");
+    main.id = "main-content";
+    main.tabIndex = -1;
+    document.body.append(main);
+    const { input } = await mountSwitcher({
+      isMobile: true,
+      byKeyboard: true,
+      get open() {
+        return open();
+      },
+      onClose: () => setOpen(false),
+    });
+    await vi.waitFor(() => expect(document.activeElement).toBe(input));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await vi.waitFor(() => expect(document.activeElement).toBe(main));
+  });
+
+  it("skips a result removed while the switcher is open without moving pinned rows", async () => {
+    const [items, setItems] = createSignal([thread("a", null, null), thread("b", null, null)]);
+    const onSelect = vi.fn();
+    const { input } = await mountSwitcher({
+      get items() {
+        return items();
+      },
+      onSelect,
+    });
+    input.focus();
+    const first = document.getElementById(input.getAttribute("aria-activedescendant")!)!;
+    setItems((current) => current.slice(1));
+    expect(first.getAttribute("aria-disabled")).toBe("true");
+    expect(document.getElementById(input.getAttribute("aria-activedescendant")!)).not.toBe(first);
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ threadId: "b" }), true);
+  });
+
+  it("returns to main when Escape has no surviving opener", async () => {
+    const main = document.createElement("main");
+    main.id = "main-content";
+    main.tabIndex = -1;
+    const opener = document.createElement("button");
+    document.body.append(main, opener);
+    opener.focus();
+    const [open, setOpen] = createSignal(true);
+    const { input } = await mountSwitcher({
+      get open() {
+        return open();
+      },
+      onClose: () => setOpen(false),
+    });
+    input.focus();
+    opener.remove();
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    await vi.waitFor(() => expect(document.activeElement).toBe(main));
+  });
+
   it("moves the active result with wrapping arrows while focus stays in the search field", async () => {
     await mountSwitcher({
       items: [thread("a", "one", null), thread("b", "two", null), thread("c", "three", null)],
@@ -339,6 +399,30 @@ describe("QuickSwitcher search", () => {
     await Promise.resolve();
     expect(onOpenThread).not.toHaveBeenCalled();
     expect(input.disabled).toBe(false);
+  });
+
+  it("skips unavailable archived threads on entry and arrow navigation", async () => {
+    const entries = ["gone", "live"].map((id) => ({
+      agent: makeThread(id, {
+        title: id,
+        archivedAt: "2026-12-14T10:00:00.000Z",
+        persistence: id === "live" ? { provider: "claude", sessionId: "s" } : null,
+      }),
+      project: null,
+    }));
+    const client = {
+      fetchAgentHistory: async () => ({ entries, pageInfo: { hasMore: false, nextCursor: null } }),
+      listArchivedWorkspaces: async () => ({ workspaces: [], hasMore: false }),
+    };
+    const { input } = await mountSwitcher({ history: { client: client as never } });
+    document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]!.click();
+    const options = () =>
+      document.querySelectorAll<HTMLElement>('[role="tabpanel"]:not([hidden]) [role="option"]');
+    await vi.waitFor(() => expect(options()).toHaveLength(2));
+    expect(options()[0]!.getAttribute("aria-disabled")).toBe("true");
+    expect(input.getAttribute("aria-activedescendant")).toBe(options()[1]!.id);
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    expect(input.getAttribute("aria-activedescendant")).toBe(options()[1]!.id);
   });
 
   it("locks navigation while resuming, keeps busy state through close, and prunes the resumed item from cache", async () => {

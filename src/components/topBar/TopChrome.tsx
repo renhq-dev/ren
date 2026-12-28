@@ -13,7 +13,7 @@ import { RightSidebarButton } from "./RightSidebarButton";
 import styles from "./TopChrome.module.css";
 
 interface TopChromeProps extends TopBarControlProps {
-  onOpenQuickSwitcher: () => void;
+  onOpenQuickSwitcher: (byKeyboard: boolean) => void;
   onClick: (e: MouseEvent) => void;
 }
 

@@ -485,9 +485,9 @@ export default function App() {
     isMobile: layout.isMobile,
   });
 
-  const openQuickSwitcher = () => {
+  const openQuickSwitcher = (byKeyboard: boolean) => {
     layout.closeMobileLeftSidebar();
-    overlays.setQuickSwitcherOpen(true);
+    overlays.setQuickSwitcherOpen(true, byKeyboard);
   };
 
   const openTerminals = (returnFocusEl: HTMLElement, byKeyboard = false) => {

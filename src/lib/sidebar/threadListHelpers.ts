@@ -179,10 +179,16 @@ export function restoreFocusAfterRemoval(
 ): void {
   requestAnimationFrame(() => {
     if (!isFocusLost(removedEl)) return;
-    focusFirstAvailable(
+    const restored = focusFirstAvailable(
       [...candidates, ...visibleRowTargets(listEl), ...sectionToggleTargets(listEl)],
       { reveal: true },
     );
+    if (!restored) {
+      const settings = listEl
+        ?.closest("aside")
+        ?.querySelector<HTMLElement>('[data-focus-key="settings"]');
+      focusFirstAvailable([settings], { reveal: true });
+    }
   });
 }
 

@@ -2,6 +2,7 @@ import { createMemo, Show } from "solid-js";
 import PanelLeft from "lucide-solid/icons/panel-left";
 import Search from "lucide-solid/icons/search";
 import SquarePen from "lucide-solid/icons/square-pen";
+import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { t } from "../../lib/i18n/runtime";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
 import { terminalsButtonLabel } from "../../lib/terminals/terminalsStore";
@@ -105,13 +106,13 @@ export function LeftSidebarToggleButton(props: {
   );
 }
 
-export function QuickSwitcherButton(props: { onOpen: () => void }) {
+export function QuickSwitcherButton(props: { onOpen: (byKeyboard: boolean) => void }) {
   return (
     <Button
       icon
       size="lg"
       variant="ghost"
-      onClick={() => props.onOpen()}
+      onClick={(e) => props.onOpen(isKeyboardActivation(e))}
       aria-label={t("chrome.topBar.openQuickSwitcher")}
       data-tooltip={t("chrome.topBar.quickSwitcher")}
     >

@@ -346,7 +346,9 @@ export function createOverlayRegistry(
     hasPopover: () => layers.at(-1)?.modal === false,
     popoverOpener(target) {
       const layer = layers.at(-1);
-      return layer && !layer.modal && layer.contains(target) ? layer.opener?.() : undefined;
+      return layer && !layer.modal && !layer.persistent && layer.contains(target)
+        ? layer.opener?.()
+        : undefined;
     },
     topPopover() {
       const layer = layers.at(-1);

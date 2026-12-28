@@ -44,6 +44,28 @@ async function openThreadMenu() {
 }
 
 describe("ContextMenu keyboard", () => {
+  it("returns keyboard focus to main if the context target disappears", async () => {
+    cleanup.push(render(() => <ContextMenuHost />, document.body));
+    cleanup.push(bindContextMenus(window, document));
+    const main = document.createElement("main");
+    main.id = "main-content";
+    main.tabIndex = -1;
+    main.dataset.contextScope = "";
+    const link = document.createElement("button");
+    link.dataset.threadId = "thread-1";
+    main.append(link);
+    document.body.append(main);
+    link.focus();
+    link.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }),
+    );
+    await frame();
+    await frame();
+    expect(document.activeElement?.getAttribute("role")).toBe("menuitem");
+    link.remove();
+    await vi.waitFor(() => expect(document.activeElement).toBe(main));
+  });
+
   it("focuses the first item and moves with wrapping arrows, Home, and End", async () => {
     const { items, press, focused } = await openThreadMenu();
     expect(items.map((item) => item.textContent?.trim())).toEqual([

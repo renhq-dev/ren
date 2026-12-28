@@ -172,7 +172,7 @@ beforeEach(() => {
     get activeElement() {
       return active;
     },
-    getElementById: () => root,
+    getElementById: (id: string) => (id === "root" ? root : null),
     querySelectorAll: (sel: string) => {
       const [, name, value] = /^\[([\w-]+)="([^"]*)"\]$/.exec(sel) ?? [];
       return body
@@ -389,26 +389,30 @@ describe("bindDialog focus and stacking", () => {
     expect(active).toBe(second);
   });
 
-  it("returns to the popover trigger when a dialog opens over a popover", () => {
-    const trigger = new FakeElement("BUTTON");
-    root.append(trigger);
-    const popover = new FakeElement("DIV");
-    body.append(popover);
-    focusIn(popover, "INPUT");
-    createRoot((dispose) => {
-      disposers.push(dispose);
-      bindOverlay({
-        modal: false,
-        contains: (el) => popover.contains(el),
-        opener: () => asEl(trigger),
-        onClose: () => popover.remove(),
+  it.each([true, false])(
+    "returns to a persistent search field or the dismissed popover's trigger (persistent %s)",
+    (persistent) => {
+      const trigger = new FakeElement("BUTTON");
+      root.append(trigger);
+      const popover = new FakeElement("DIV");
+      body.append(popover);
+      const input = focusIn(popover, "INPUT");
+      createRoot((dispose) => {
+        disposers.push(dispose);
+        bindOverlay({
+          modal: false,
+          persistent,
+          contains: (el) => popover.contains(el),
+          opener: () => asEl(trigger),
+          onClose: () => popover.remove(),
+        });
       });
-    });
-    const dialog = mountDialog();
-    dialog.open();
-    dialog.escape();
-    expect(active).toBe(trigger);
-  });
+      const dialog = mountDialog();
+      dialog.open();
+      dialog.escape();
+      expect(active).toBe(persistent ? input : trigger);
+    },
+  );
 
   it("handles initialFocus including shadow roots and falls back when target is outside", () => {
     const innerHost = new FakeElement("DIV");

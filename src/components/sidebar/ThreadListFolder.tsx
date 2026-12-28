@@ -35,7 +35,7 @@ export interface ThreadListFolderProps {
   hostLabelFor?: ((threadId: string) => string | null) | undefined;
   onToggleCollapsed: (folderId: string) => void;
   onNewThreadIn?: ((folderId: string) => void) | undefined;
-  onSelectThread: (threadId: string) => void;
+  onSelectThread: (threadId: string, byKeyboard: boolean) => void;
   onPeekThread?: ThreadPeek["peek"] | undefined;
   onOpenMenu: (
     target: ThreadListMenuTarget,

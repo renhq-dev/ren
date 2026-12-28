@@ -29,6 +29,34 @@ describe("focusOpenedThread", () => {
     expect(document.activeElement?.textContent).toBe("Beta (idle)");
   });
 
+  it("skips a hidden drawer and lands in main while the title is inert", async () => {
+    scene(true);
+    document.querySelector("aside")!.setAttribute("aria-hidden", "true");
+    document.querySelector("header")!.setAttribute("inert", "");
+    const main = document.createElement("main");
+    main.id = "main-content";
+    main.tabIndex = -1;
+    document.body.append(main);
+    focusOpenedThread();
+    await frame();
+    expect(document.activeElement).toBe(main);
+  });
+
+  it("follows keyboard thread navigation from the old row without stealing a later Tab", async () => {
+    scene(true);
+    const previous = document.createElement("button");
+    document.body.append(previous);
+    previous.focus();
+    focusOpenedThread(previous);
+    await frame();
+    expect(document.activeElement).toBe(document.querySelector("aside button"));
+    previous.focus();
+    focusOpenedThread(previous);
+    document.querySelector("textarea")!.focus();
+    await frame();
+    expect(document.activeElement).toBe(document.querySelector("textarea"));
+  });
+
   it("leaves focus that something else took first", async () => {
     scene(true);
     focusOpenedThread();

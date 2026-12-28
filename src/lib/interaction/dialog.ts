@@ -10,6 +10,7 @@ import {
   type Accessor,
   type JSX,
 } from "solid-js";
+import { focusOverlayFallback } from "./focusHandoff";
 import { isImeKeyEvent, isKeyboardActivation } from "./inputGuards";
 import { bindOverlay, canTakeFocus, popoverOpener, type OverlayCloseReason } from "./overlay";
 import {
@@ -78,7 +79,7 @@ interface DialogBinding {
 }
 
 interface PendingRestore {
-  opener: HTMLElement;
+  opener: HTMLElement | null;
   cancel: () => void;
   flush: () => void;
 }
@@ -126,9 +127,8 @@ function claimFocus(
 const FOCUS_KEY = "data-focus-key";
 
 function liveOpener(opener: HTMLElement): HTMLElement {
-  if (opener.isConnected) return opener;
   const key = opener.getAttribute(FOCUS_KEY);
-  if (!key) return opener;
+  if (!key || canTakeFocus(opener)) return opener;
   const escaped =
     typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(key) : key;
   const twins = Array.from(document.querySelectorAll<HTMLElement>(`[${FOCUS_KEY}="${escaped}"]`));
@@ -136,19 +136,20 @@ function liveOpener(opener: HTMLElement): HTMLElement {
 }
 
 function restoreFocus(
-  opener: HTMLElement,
+  opener: HTMLElement | null,
   byKeyboard: boolean,
   fallback?: () => HTMLElement | null | undefined,
 ): void {
   const active = focusedElement();
   if (active && !active.closest("[inert]")) return;
   if (isCoarsePointer() && !byKeyboard) return;
-  let target = liveOpener(opener);
+  let target = opener && liveOpener(opener);
   if (!canTakeFocus(target) && fallback) {
     const next = fallback();
     if (next) target = liveOpener(next);
   }
   if (canTakeFocus(target)) target.focus({ preventScroll: true });
+  if (byKeyboard) focusOverlayFallback();
 }
 
 export function containsAcrossShadows(
@@ -180,7 +181,7 @@ export function bindDialog(dialog: DialogBinding): (reason: OverlayCloseReason) 
     pointerClosing = false;
   };
 
-  const scheduleRestore = (target: HTMLElement, byKeyboard: boolean) => {
+  const scheduleRestore = (target: HTMLElement | null, byKeyboard: boolean) => {
     const deferMs =
       byKeyboard || prefersReducedMotion() ? 0 : (untrack(() => dialog.deferRestoreMs?.()) ?? 0);
     let settled = false;
@@ -262,7 +263,7 @@ export function bindDialog(dialog: DialogBinding): (reason: OverlayCloseReason) 
       blurInsideClosingDialog(untrack(dialog.host), untrack(dialog.panel));
       const latest = untrack(() => dialog.returnFocus());
       const target = takePendingRestore(latest && latest !== claimed ? latest : opener);
-      if (!target || untrack(() => dialog.restoreFocus?.() === false)) return;
+      if ((!target && !byKeyboard) || untrack(() => dialog.restoreFocus?.() === false)) return;
       scheduleRestore(target, byKeyboard);
     });
     bindOverlay({

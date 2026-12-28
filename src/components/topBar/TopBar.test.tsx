@@ -174,6 +174,17 @@ function mount(scene: {
   };
 }
 
+it("hands off when the focused thread title disappears", async () => {
+  const { setSelected } = mount({ thread });
+  const main = document.createElement("main");
+  main.id = "main-content";
+  main.tabIndex = -1;
+  host.append(main);
+  host.querySelector<HTMLElement>('[data-focus-key="thread-title"]')!.focus();
+  setSelected(null);
+  await vi.waitFor(() => expect(document.activeElement).toBe(main));
+});
+
 function mountChrome(
   scene: {
     thread?: RenAgent;

@@ -14,6 +14,7 @@ import { bindObserver } from "../../lib/interaction/reactive";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
 import type { SidebarStore } from "../../lib/sidebar/sidebarStore";
 import type { ShellLayout } from "../../lib/shell/shellLayout";
+import { focusOpenedThread } from "../../lib/threads/mainFocus";
 import type { ThreadNavigation } from "../../lib/threads/threadNavigation";
 import {
   moveUsageReport,
@@ -75,7 +76,7 @@ interface LeftSidebarProps {
   onRegisterFlip: (run: (<T>(mutate: () => T) => T) | null) => void;
   onFindInThread: (byKeyboard?: boolean) => void;
   onPeekThread: ThreadPeek["peek"];
-  onOpenQuickSwitcher: () => void;
+  onOpenQuickSwitcher: (byKeyboard: boolean) => void;
   onOpenSettings: (returnFocusEl: HTMLElement, byKeyboard?: boolean) => void;
   onOpenHarness?: (harnessId: string, opener: HTMLElement | null, hostId?: string | null) => void;
   onClick: (e: MouseEvent) => void;
@@ -191,7 +192,10 @@ export function LeftSidebar(props: LeftSidebarProps) {
           visible={props.listVisible}
           draftActive={newThread.newThreadOpen()}
           onSortChange={(mode) => sidebar.setSortMode(mode)}
-          onSelect={(id) => navigation.selectThread(id, true)}
+          onSelect={(id, byKeyboard) => {
+            navigation.selectThread(id, true);
+            if (byKeyboard && layout.isMobile()) layout.runWhenMainInteractive(focusOpenedThread);
+          }}
           onPeek={props.onPeekThread}
           onPinThread={(threadId) => {
             sidebar.setThreadPinned(threadId, true);

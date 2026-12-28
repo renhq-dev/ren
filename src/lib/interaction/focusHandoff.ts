@@ -1,5 +1,5 @@
 import { ignoreHeldKey, isKeyboardActivation } from "./inputGuards";
-import { canTakeFocus, tabbableIn } from "./overlay";
+import { canTakeFocus, tabbableIn, topModalPanel } from "./overlay";
 
 const COMPOSER_INPUT_SELECTOR = '[data-composer-input]:not(:disabled):not([aria-disabled="true"])';
 const FALLBACK_COMPOSER_SELECTOR = 'textarea:not(:disabled):not([aria-disabled="true"])';
@@ -23,6 +23,11 @@ export function isFocusLost(within?: Node | null): boolean {
     return true;
   }
   return Boolean(within?.contains(active));
+}
+
+export function focusOverlayFallback(): void {
+  if (!isFocusLost()) return;
+  (topModalPanel() ?? document.getElementById("main-content"))?.focus({ preventScroll: true });
 }
 
 export function isFocusableTarget(el: HTMLElement | null | undefined): el is HTMLElement {

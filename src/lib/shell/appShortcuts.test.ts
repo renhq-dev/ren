@@ -125,6 +125,7 @@ describe("createAppShortcuts", () => {
         querySelector: () => field.current,
       } as unknown as HTMLElement;
       const spies = {
+        setQuickSwitcherOpen: vi.fn((open: boolean) => setSwitcherOpen(open)),
         closeDraft: vi.fn(() => setDraftOpen(false)),
         stopThread: vi.fn(),
         archiveThread: vi.fn(extra?.archiveThread ?? (() => {})),
@@ -168,7 +169,7 @@ describe("createAppShortcuts", () => {
           if (isMobile()) setMobileLeftSidebarOpen(false);
         },
         quickSwitcherOpen: switcherOpen,
-        setQuickSwitcherOpen: setSwitcherOpen,
+        setQuickSwitcherOpen: spies.setQuickSwitcherOpen,
         newThreadOpen,
         draftHasContent,
         canCloseDraft,
@@ -370,6 +371,7 @@ describe("createAppShortcuts", () => {
     expect(overlays.dismissTransientPopovers).toHaveBeenCalledTimes(2);
     press(CMD_K);
     expect(ctx.switcherOpen()).toBe(true);
+    expect(ctx.setQuickSwitcherOpen).toHaveBeenCalledWith(true, true);
     ctx.dispose();
   });
 

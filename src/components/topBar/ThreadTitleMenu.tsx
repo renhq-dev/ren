@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, Show, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, Show, type JSX } from "solid-js";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import type { RenAgent } from "@ren/client";
 import { threadDisplayName } from "../../lib/daemon/threads";
@@ -10,7 +10,7 @@ import type { ReturnTarget } from "../../lib/threads/returnTarget";
 import { TopBarPopover } from "./TopBarPopover";
 import { ThreadActions, type ThreadActionHandlers } from "../thread/ThreadActions";
 import { glassSheen } from "../../lib/motion/glassSheen";
-import { STAGE_TITLE_FOCUS_KEY } from "../../lib/threads/mainFocus";
+import { focusOpenedThread, STAGE_TITLE_FOCUS_KEY } from "../../lib/threads/mainFocus";
 import { AccountTag } from "../ui/AccountTag";
 import { Button } from "../ui/Button";
 import { DisclosureChevron } from "../ui/DisclosureChevron";
@@ -85,6 +85,10 @@ export function ThreadTitleMenu(props: ThreadTitleMenuProps) {
   createEffect(() => {
     const el = hasBack() ? groupEl() : triggerEl();
     if (el) glassSheen(el);
+  });
+
+  onCleanup(() => {
+    if (groupEl()?.contains(document.activeElement)) focusOpenedThread();
   });
 
   const handleBackClick = (e: MouseEvent) => {

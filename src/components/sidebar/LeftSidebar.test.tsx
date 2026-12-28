@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ManualCheckFeedback } from "../../lib/platform/appUpdateState";
+import { makeThread } from "../../test/builders";
 import { stubMatchMedia } from "../../test/domStubs";
 import { LeftSidebar } from "./LeftSidebar";
 
@@ -142,6 +143,49 @@ function createLeftSidebarProps(
 }
 
 describe("LeftSidebar", () => {
+  it("keeps focus in the sidebar after the last thread is removed", async () => {
+    const props = createLeftSidebarProps();
+    const node = { thread: makeThread("only"), effectiveStatus: "idle" };
+    const [nodes, setNodes] = createSignal([node]);
+    Object.assign(props.navigation, {
+      displayedSections: () => ({ pinned: [], folders: [], inbox: nodes() }),
+      sidebarNodeMap: () => new Map(nodes().map((item) => [item.thread.id, item])),
+    });
+    dispose = render(() => <LeftSidebar {...props} />, host);
+    host.querySelector<HTMLElement>("[data-thread-row] button")!.focus();
+    setNodes([]);
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(host.querySelector('[data-focus-key="settings"]')),
+    );
+  });
+
+  it("waits for the drawer to release the keyboard before moving to the opened thread", async () => {
+    const props = createLeftSidebarProps({ isMobile: () => true });
+    const thread = makeThread("t1");
+    const node = { thread, effectiveStatus: "idle" };
+    let release!: () => void;
+    Object.assign(props.navigation, {
+      displayedSections: () => ({ pinned: [], folders: [], inbox: [node] }),
+    });
+    Object.assign(props.layout, {
+      runWhenMainInteractive: (run: () => void) => {
+        release = run;
+      },
+    });
+    dispose = render(() => <LeftSidebar {...props} />, host);
+    const main = document.createElement("main");
+    main.id = "main-content";
+    main.tabIndex = -1;
+    host.append(main);
+    const row = host.querySelector<HTMLButtonElement>("[data-thread-row] button")!;
+    row.focus();
+    row.click();
+    expect(document.activeElement).toBe(row);
+    row.blur();
+    release();
+    await vi.waitFor(() => expect(document.activeElement).toBe(main));
+  });
+
   it("renders Settings in the footer on both desktop and mobile without a version button and shows the draft dot on mobile NewThreadButton only for background drafts", () => {
     const [isMobile, setIsMobile] = createSignal(false);
     const [newThreadOpen, setNewThreadOpen] = createSignal(false);

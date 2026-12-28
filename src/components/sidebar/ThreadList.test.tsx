@@ -165,6 +165,25 @@ function mountList(
 }
 
 describe("ThreadList contract", () => {
+  it.each([false, true])(
+    "keeps focus by a removed row, including its open menu (%s)",
+    async (menu) => {
+      const threads = [makeThread("a", "A"), makeThread("b", "B"), makeThread("c", "C")];
+      const { setThreads } = mountList({ threads });
+      const [first, middle, last] = [
+        ...host.querySelectorAll<HTMLElement>("[data-thread-row] > button:first-of-type"),
+      ];
+      middle!.focus();
+      if (menu) {
+        middle!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+        await vi.waitUntil(() => document.activeElement?.getAttribute("role") === "menuitem");
+      }
+      setThreads(threads.filter((thread) => thread.id !== "b"));
+      await vi.waitFor(() => expect(document.activeElement).toBe(last));
+      expect(first!.isConnected).toBe(true);
+    },
+  );
+
   it.each(["folder", "section"])(
     "cancels an active FLIP when a %s collapses mid-flight",
     (target) => {
@@ -602,7 +621,7 @@ describe("ThreadList contract", () => {
       .querySelector("button")!
       .dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
     expect(onPeek).not.toHaveBeenCalled();
-    expect(onSelect).toHaveBeenCalledExactlyOnceWith("c1");
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith("c1", true);
 
     t1Row
       .querySelector("button")!

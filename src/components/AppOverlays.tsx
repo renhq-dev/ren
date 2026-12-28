@@ -306,6 +306,7 @@ export function AppOverlays() {
       />
       <QuickSwitcher
         open={app.overlays.quickSwitcherOpen()}
+        byKeyboard={app.overlays.quickSwitcherByKeyboard()}
         isMobile={app.layout.isMobile()}
         items={quickSwitcherItems()}
         currentThreadId={app.navigation.routeThreadId()}

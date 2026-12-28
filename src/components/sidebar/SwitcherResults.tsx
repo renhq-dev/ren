@@ -142,7 +142,9 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
     }));
     return disambiguateVisibleForPhone(refreshed);
   }, []);
-  const results = createMemo(() => groups().flatMap((group) => group.items));
+  const results = createMemo(() =>
+    groups().flatMap((group) => group.items.filter((item) => liveItemsByKey().has(item.key))),
+  );
   const isActive = createSelector<string | undefined, string>(() => props.activeKey);
   untrack(() => props.register(results));
   onCleanup(() => props.register(null));
@@ -214,6 +216,7 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
         role="option"
         tabIndex={-1}
         aria-selected={active()}
+        aria-disabled={!liveItemsByKey().has(key) || undefined}
         data-thread-row={kind === "thread" ? "true" : undefined}
         data-thread-row-active={kind === "thread" && active() ? "true" : undefined}
         class={`${styles.row} ${active() ? styles.rowActive : ""} ${idle() ? styles.rowIdle : ""}`}
@@ -223,7 +226,7 @@ export default function SwitcherResults(props: SwitcherResultsProps) {
           const moved =
             lastPointerPos && (lastPointerPos.x !== e.clientX || lastPointerPos.y !== e.clientY);
           lastPointerPos = { x: e.clientX, y: e.clientY };
-          if (moved && !isActionLocked()) setActiveKey()(key);
+          if (moved && !isActionLocked() && liveItemsByKey().has(key)) setActiveKey()(key);
         }}
         onClick={() => select()(item(), false)}
       >

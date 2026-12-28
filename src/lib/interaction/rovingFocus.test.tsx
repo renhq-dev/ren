@@ -96,6 +96,28 @@ describe("createRovingFocus", () => {
     return { list, press };
   };
 
+  it("keeps the keyboard on the next enabled row when a focused option disappears", async () => {
+    const { list } = mount(
+      `<button role="option">A</button><button role="option">B</button><button role="option" disabled>C</button><button role="option">D</button>`,
+      LISTBOX_OPTIONS,
+    );
+    const detach = attachRovingTabIndex(list, { items: LISTBOX_OPTIONS });
+    const [a, b, , d] = [...list.querySelectorAll("button")];
+    must(b).focus();
+    must(b).remove();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(d);
+    expect(must(d).tabIndex).toBe(0);
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    outside.focus();
+    must(d).remove();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(outside);
+    expect(must(a).tabIndex).toBe(0);
+    detach();
+  });
+
   it("moves focus across enabled menu items and skips disabled ones", () => {
     const { list, press } = mount(
       `<button role="menuitem">Copy</button>

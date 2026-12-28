@@ -36,7 +36,7 @@ import {
 } from "../../lib/interaction/contextMenu";
 import { createDeferredClose } from "../../lib/interaction/dialog";
 import { createMenuSelectionBlink } from "../../lib/interaction/menuBlink";
-import { isFocusableTarget } from "../../lib/interaction/focusHandoff";
+import { focusOverlayFallback, isFocusableTarget } from "../../lib/interaction/focusHandoff";
 import { nearestFocusable } from "../../lib/interaction/overlay";
 import { isMacDesktop, openLocalPath } from "../../lib/links";
 import { fileOriginFromDom, type LocalFileRef } from "../../lib/media/filePreview";
@@ -214,7 +214,10 @@ export function ContextMenuHost() {
     const open = menu();
     if (!open) return;
     const watch = new MutationObserver(() => {
-      if (!deferredClose.pending() && !open.source.isConnected) close();
+      if (deferredClose.pending() || open.source.isConnected) return;
+      const owned = document.getElementById(menuId)?.contains(document.activeElement);
+      close();
+      if (owned && open.byKeyboard) queueMicrotask(focusOverlayFallback);
     });
     watch.observe(document.body, { childList: true, subtree: true });
     onCleanup(() => watch.disconnect());

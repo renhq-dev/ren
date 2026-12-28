@@ -1,4 +1,5 @@
 import {
+  createComputed,
   createEffect,
   createMemo,
   createSelector,
@@ -74,7 +75,7 @@ interface ThreadListProps {
   visible: boolean;
   draftActive?: boolean;
   onSortChange: (mode: SidebarSortMode) => void;
-  onSelect: (threadId: string) => void;
+  onSelect: (threadId: string, byKeyboard: boolean) => void;
   onPeek?: ThreadPeek["peek"] | undefined;
   onPinThread?: ((threadId: string) => void) | undefined;
   onRenameFolder: (folderId: string, name: string) => void;
@@ -156,6 +157,21 @@ export function ThreadList(props: ThreadListProps) {
     cancelFlip();
   });
 
+  createComputed(
+    on(
+      () => props.nodeById,
+      (nodes) => {
+        const active = document.activeElement;
+        const origin = active?.closest("[data-sidebar-menu]") ? openMenu()?.anchor.element : active;
+        const row = origin?.closest<HTMLElement>("[data-thread-row]");
+        const id = row?.dataset.dragId;
+        if (!row || !id || !listEl?.contains(row) || nodes.has(id)) return;
+        restoreFocusAfterRemoval(listEl, row, captureRowRemovalFallback(listEl, row));
+      },
+      { defer: true },
+    ),
+  );
+
   const menuActions: ThreadActionHandlers = {
     rename: (threadId, name) => actions().rename(threadId, name),
     togglePin: (threadId) => runExplicitFlip(() => actions().togglePin(threadId)),
@@ -166,32 +182,10 @@ export function ThreadList(props: ThreadListProps) {
       moveThreadId
         ? runExplicitFlip(() => actions().createFolder(name, moveThreadId))
         : actions().createFolder(name),
-    dismissFailed: (threadId) => {
-      const rowEl =
-        listEl?.querySelector<HTMLElement>(`[data-drag-key="thread:${CSS.escape(threadId)}"]`) ??
-        null;
-      const owned =
-        Boolean(rowEl?.contains(document.activeElement)) ||
-        Boolean(document.querySelector("[data-sidebar-menu]")?.contains(document.activeElement));
-      const fallback = owned ? captureRowRemovalFallback(listEl, rowEl) : [];
-      actions().dismissFailed(threadId);
-      if (owned) restoreFocusAfterRemoval(listEl, rowEl, fallback);
-    },
+    dismissFailed: (threadId) => actions().dismissFailed(threadId),
     isConnected: () => actions().isConnected(),
     powerState: (threadId) => actions().powerState(threadId),
-    runPower: async (threadId, action) => {
-      if (action !== "archive") return actions().runPower(threadId, action);
-      const rowEl =
-        listEl?.querySelector<HTMLElement>(`[data-drag-key="thread:${CSS.escape(threadId)}"]`) ??
-        null;
-      const owned =
-        Boolean(rowEl?.contains(document.activeElement)) ||
-        Boolean(document.querySelector("[data-sidebar-menu]")?.contains(document.activeElement));
-      const fallback = owned ? captureRowRemovalFallback(listEl, rowEl) : [];
-      const done = await actions().runPower(threadId, action);
-      if (done && owned) restoreFocusAfterRemoval(listEl, rowEl, fallback);
-      return done;
-    },
+    runPower: (threadId, action) => actions().runPower(threadId, action),
     clearPowerError: (threadId, shown) => actions().clearPowerError(threadId, shown),
     registerPowerMenu: (threadId) => actions().registerPowerMenu(threadId),
   };

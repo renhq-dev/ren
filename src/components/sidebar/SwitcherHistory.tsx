@@ -307,7 +307,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
   const options = createMemo(() =>
     tab() === "archived" ? [...threadOptions(), ...worktreeOptions()] : sessionOptions(),
   );
-  const isLive = (option: HistoryOption) => option.isCurrent();
+  const isLive = (option: HistoryOption) => option.isCurrent() && !option.unavailableReason;
   const activeOption = createMemo(() => {
     const pending = pendingKey();
     if (pending) return options().find((option) => option.key === pending);

@@ -18,6 +18,7 @@ import type {
   HistoryClient,
   RecentSession,
 } from "../../lib/threads/archiveHistory";
+import { focusOpenedThread } from "../../lib/threads/mainFocus";
 import { isCoarsePointer } from "../../lib/platform/media";
 import { t } from "../../lib/i18n/runtime";
 import { activateOnEnter, isImeComposing } from "../../lib/interaction/inputGuards";
@@ -91,6 +92,7 @@ export interface SwitcherHistoryProps extends SwitcherHistoryActions {
 
 export interface QuickSwitcherProps {
   open: boolean;
+  byKeyboard?: boolean;
   isMobile: boolean;
   items: readonly QuickSwitcherItem[] | QuickSwitcherInput;
   currentThreadId: string | null;
@@ -108,6 +110,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
   preloadSoon(() => SwitcherResults.preload());
   preloadSoon(() => SwitcherHistory.preload());
   const mobile = createMemo(() => props.isMobile);
+  const openedByKeyboard = createMemo(() => props.byKeyboard);
   const onSelect = createMemo(() => props.onSelect);
   const onClose = createMemo(() => props.onClose);
   const [query, setQuery] = createSignal("");
@@ -238,7 +241,10 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     });
 
   const promote = (commit: () => void): boolean =>
-    deferredClose.handoff(commit, () => closeForHandoff(true));
+    deferredClose.handoff(commit, () => {
+      closeForHandoff(true);
+      focusOpenedThread();
+    });
 
   const select = (item: QuickSwitcherItem, byKeyboard = false) => {
     if (isActionLocked()) return;
@@ -534,7 +540,10 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       surface={props.isMobile ? "opaque" : "glass"}
       motion="none"
       restoreFocus={restoreFocus()}
-      initialFocus={() => (mobile() && isCoarsePointer() ? undefined : inputEl)}
+      byKeyboard={openedByKeyboard()}
+      initialFocus={() =>
+        mobile() && isCoarsePointer() && !openedByKeyboard() ? undefined : inputEl
+      }
       expandForKeyboard
       class={props.isMobile ? styles.sheet : styles.modal}
       aria-label={t("switcher.dialog.ariaLabel")}

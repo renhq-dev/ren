@@ -103,6 +103,7 @@ export function attachRovingTabIndex(
         .replaceAll(':not([aria-disabled="true"])', '[aria-disabled="true"]')
     : null;
   let lastActive: HTMLElement | null = null;
+  let focusedIndex = -1;
   let disposed = false;
 
   const sync = () => {
@@ -113,8 +114,19 @@ export function attachRovingTabIndex(
       }
     }
     const rows = [...container.querySelectorAll<HTMLElement>(options.items)].filter(isVisibleItem);
-    if (rows.length === 0) return;
     const focused = document.activeElement;
+    const previousIndex = focusedIndex;
+    focusedIndex = rows.indexOf(focused as HTMLElement);
+    if (
+      previousIndex >= 0 &&
+      focused === document.body &&
+      lastActive &&
+      !rows.includes(lastActive)
+    ) {
+      rows[Math.min(previousIndex, rows.length - 1)]?.focus();
+      if (document.activeElement !== focused) return;
+    }
+    if (rows.length === 0) return;
     let active: HTMLElement | undefined;
     if (focused instanceof HTMLElement && rows.includes(focused)) {
       active = focused;
@@ -141,6 +153,10 @@ export function attachRovingTabIndex(
     sync();
   };
 
+  const onFocusOut = (e: FocusEvent) => {
+    if (e.relatedTarget) focusedIndex = -1;
+  };
+  container.addEventListener("focusout", onFocusOut);
   container.addEventListener("focusin", onFocusIn);
   const observer = new MutationObserver(sync);
   observer.observe(container, {
@@ -162,6 +178,7 @@ export function attachRovingTabIndex(
 
   const cleanup = () => {
     disposed = true;
+    container.removeEventListener("focusout", onFocusOut);
     container.removeEventListener("focusin", onFocusIn);
     observer.disconnect();
   };

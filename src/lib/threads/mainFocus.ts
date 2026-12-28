@@ -1,18 +1,15 @@
+import { focusFirstAvailable, isFocusLost } from "../interaction/focusHandoff";
+
 export const STAGE_TITLE_FOCUS_KEY = "thread-title";
 
-const LANDINGS = [
-  `[data-top-bar-header] [data-focus-key="${STAGE_TITLE_FOCUS_KEY}"]`,
-  "[data-thread-row-active] button",
-];
-
-export function focusOpenedThread(): void {
+export function focusOpenedThread(fromRow?: Element | null): void {
   requestAnimationFrame(() => {
-    const active = document.activeElement;
-    if (active && active !== document.body) return;
-    for (const selector of LANDINGS) {
-      const el = document.querySelector<HTMLElement>(selector);
-      el?.focus({ preventScroll: true });
-      if (el && document.activeElement === el) return;
-    }
+    if (!isFocusLost(fromRow)) return;
+    const title = document.querySelector<HTMLElement>(
+      `[data-top-bar-header] [data-focus-key="${STAGE_TITLE_FOCUS_KEY}"]`,
+    );
+    const row = document.querySelector<HTMLElement>("[data-thread-row-active] button");
+    const main = document.querySelector<HTMLElement>("#main-content");
+    focusFirstAvailable(fromRow ? [row, title, main] : [title, row, main], { reveal: true });
   });
 }

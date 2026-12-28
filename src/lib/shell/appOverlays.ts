@@ -50,7 +50,7 @@ export function createAppOverlayStore() {
   const [worktreeSetupOpen, setWorktreeSetupOpen] = createSignal(false);
   const [worktreeSetupByKeyboard, setWorktreeSetupByKeyboard] = createSignal(false);
   let worktreeSetupReturnFocusEl: HTMLElement | null = null;
-  const [quickSwitcherOpen, setQuickSwitcherOpen] = createSignal(false);
+  const [quickSwitcher, setQuickSwitcher] = createSignal<"keyboard" | "pointer" | null>(null);
   const [splashMounted, setSplashMounted] = createSignal(true);
 
   const clearCopiedNotice = () => {
@@ -126,8 +126,10 @@ export function createAppOverlayStore() {
     },
     worktreeSetupReturnFocus: () => worktreeSetupReturnFocusEl,
     closeWorktreeSetup: () => setWorktreeSetupOpen(false),
-    quickSwitcherOpen,
-    setQuickSwitcherOpen,
+    quickSwitcherOpen: () => quickSwitcher() !== null,
+    quickSwitcherByKeyboard: () => quickSwitcher() === "keyboard",
+    setQuickSwitcherOpen: (open: boolean, byKeyboard = false) =>
+      setQuickSwitcher(open ? (byKeyboard ? "keyboard" : "pointer") : null),
     splashMounted,
     removeSplash: () => setSplashMounted(false),
   };
