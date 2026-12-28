@@ -914,7 +914,39 @@ it.each([0x5e11, 0x5e12, 0x5e13, 0x5e14])(
         await acceptRoute(next, "route-" + (round + 2));
       }
       await Promise.all(settled);
+      const wire = attempt(4);
+      const messageId = "peer-" + seed;
+      const send = routed.daemon.sendAgentMessage("agent", "peer", { messageId });
+      const outcome = Promise.allSettled([send]);
+      const peerSends = () =>
+        wire.sent.flatMap((frame) => {
+          if (frame.type !== "hosts.route.frame.request" || typeof frame.data !== "string")
+            return [];
+          const { message } = JSON.parse(frame.data);
+          return message?.type === "send_agent_message_request"
+            ? [{ routeId: frame.routeId, messageId: message.messageId }]
+            : [];
+        });
+      wire.triggerMessage({
+        type: "hosts.route.closed",
+        payload: { subscriptionId: "route-5", code: "server_id_mismatch", message: "peer changed" },
+      });
+      await vi.advanceTimersByTimeAsync(400 + rng.int(200));
+      expect(routed.daemon.isConnected).toBe(false);
+      expect(routeRequests(wire).map((request) => request.serverId)).toEqual([
+        "srv_peer",
+        "srv_peer",
+      ]);
+      expect(peerSends()).toEqual([{ routeId: "route-5", messageId }]);
+      await acceptRoute(wire, "route-6");
+      expect(peerSends()).toEqual([
+        { routeId: "route-5", messageId },
+        { routeId: "route-6", messageId },
+      ]);
       await routed.dispose();
+      expect(await outcome).toMatchObject([
+        { status: "rejected", reason: { code: "DAEMON_CONNECTION_LOST" } },
+      ]);
       await origin.close();
       await vi.advanceTimersByTimeAsync(0);
       expect(vi.getTimerCount()).toBe(0);
