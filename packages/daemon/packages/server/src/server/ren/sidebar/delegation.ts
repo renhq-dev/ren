@@ -165,6 +165,7 @@ export function createSidebarDelegation(store: SidebarStore, file: string) {
         }
         return { result: { result, nextFolders }, changed };
       });
+      if ("created" in result && !result.created) return result;
       if (box && !("error" in result)) {
         const createdId = "created" in result ? result.folder.id : undefined;
         const target =

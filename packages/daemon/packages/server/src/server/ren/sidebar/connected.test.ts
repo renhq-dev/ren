@@ -382,6 +382,7 @@ describe("multi-host chaos", () => {
     await expect.poll(b.delegation).toMatchObject({ inboundConnected: false });
 
     await peer.call("organize_thread", { folder: "Move", pinned: true });
+    expect(await create(peer, "Remove")).toBe(remove);
     await peer.call("manage_folder", { action: "delete", folder: "Remove" });
     await peer.call("manage_folder", { action: "rename", folder: "Rename", name: "Renamed" });
     const local = await create(peer, "Shared");
