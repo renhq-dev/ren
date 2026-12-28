@@ -22,7 +22,6 @@ import { isCoarsePointer } from "../../lib/platform/media";
 import { t } from "../../lib/i18n/runtime";
 import { activateOnEnter, isImeComposing } from "../../lib/interaction/inputGuards";
 import { createDeferredClose } from "../../lib/interaction/dialog";
-import { allEnabled, moveListIndex } from "../../lib/interaction/listNav";
 import { popoverOpener } from "../../lib/interaction/overlay";
 import { bindObserver } from "../../lib/interaction/reactive";
 import { preloadSoon } from "../../lib/idle";
@@ -30,7 +29,11 @@ import { claimsQuickSwitcherFocus, defersQuickSwitcherClose } from "../../lib/sh
 import type { QuickSwitcherItem, QuickSwitcherInput } from "../../lib/shell/quickSwitcher";
 import { attachHoverGlide, type HoverGlideHandle } from "../../lib/motion/hoverGlide";
 import { attachScrollFade } from "../../lib/motion/scrollFade";
-import type { HistoryTab } from "../../lib/sidebar/switcherHistory";
+import {
+  moveActiveOption,
+  switcherKeyAction,
+  type HistoryTab,
+} from "../../lib/sidebar/switcherHistory";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { LazyBoundary } from "../ui/LazyBoundary";
@@ -69,7 +72,7 @@ export interface SwitcherHistoryNav {
   activeOptionId: () => string | undefined;
   listId: () => string | undefined;
   hasOptions: () => boolean;
-  move: (delta: number, wrap?: boolean) => void;
+  move: (delta: number) => void;
   activate: () => boolean;
 }
 
@@ -101,11 +104,12 @@ export interface QuickSwitcherProps {
   ) => void;
 }
 
-const PAGE_STEP = 8;
-
 export function QuickSwitcher(props: QuickSwitcherProps) {
   preloadSoon(() => SwitcherResults.preload());
   preloadSoon(() => SwitcherHistory.preload());
+  const mobile = createMemo(() => props.isMobile);
+  const onSelect = createMemo(() => props.onSelect);
+  const onClose = createMemo(() => props.onClose);
   const [query, setQuery] = createSignal("");
   const [activeKey, setActiveKey] = createSignal<string | null>(null);
   const [tab, setTab] = createSignal<SwitcherTab>("active");
@@ -125,6 +129,9 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
     const current = tab();
     return current === "active" ? null : current;
   };
+  const historySession = createMemo(() =>
+    historyVisited() ? { client: props.history.client } : null,
+  );
   const historyPanelId = () => {
     const current = historyTab();
     return current ? panelId(current) : undefined;
@@ -172,7 +179,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       const active = document.activeElement;
       if (
         (!active || active === document.body || active === dialogEl) &&
-        (target === "input" || !(props.isMobile && isCoarsePointer()))
+        (target === "input" || !(mobile() && isCoarsePointer()))
       ) {
         inputEl?.focus({ preventScroll: true });
       }
@@ -206,79 +213,67 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
 
   bindObserver(() => props.open && activeItem()?.key !== (activeKey() ?? undefined), resetActive);
 
-  const moveActive = (delta: number, wrap = true) => {
+  const moveActive = (delta: number) => {
     const list = results();
-    if (list.length === 0) return;
-    const current = activeItem();
-    const currentIndex = current ? list.indexOf(current) : -1;
-    let next: number;
-    if (Math.abs(delta) === 1 && wrap) {
-      next = moveListIndex(
-        allEnabled(list.length),
-        currentIndex,
-        delta > 0 ? "next" : "previous",
-        true,
-      );
-    } else {
-      const base = currentIndex === -1 ? (delta > 0 ? 0 : list.length - 1) : currentIndex + delta;
-      next = Math.max(0, Math.min(list.length - 1, base));
-    }
-    const nextItem = list[next];
-    if (!nextItem) return;
-    setActiveKey(nextItem.key);
-    if (next === 0) resetScrollTop();
-    else document.getElementById(optionId(nextItem.key))?.scrollIntoView({ block: "nearest" });
+    const next = moveActiveOption(list, activeItem(), delta);
+    if (!next) return;
+    setActiveKey(next.key);
+    if (next === list[0]) resetScrollTop();
+    else document.getElementById(optionId(next.key))?.scrollIntoView({ block: "nearest" });
   };
 
   const closeManual = () => {
     deferredClose.cancel();
     batch(() => {
       setRestoreFocus(true);
-      props.onClose();
+      onClose()();
     });
   };
 
-  const closePromoted = () =>
+  const closeForHandoff = (promoted = false) =>
     batch(() => {
       setRestoreFocus(false);
-      props.onClose(true);
+      if (promoted) onClose()(true);
+      else onClose()();
     });
 
-  const promote = (commit: () => void): boolean => deferredClose.handoff(commit, closePromoted);
+  const promote = (commit: () => void): boolean =>
+    deferredClose.handoff(commit, () => closeForHandoff(true));
 
   const select = (item: QuickSwitcherItem, byKeyboard = false) => {
     if (isActionLocked()) return;
+    const run = () => onSelect()(item, byKeyboard);
     if (defersQuickSwitcherClose(item)) {
-      deferredClose.handoff(() => props.onSelect(item, byKeyboard), closePromoted);
+      promote(run);
       return;
     }
-    if (claimsQuickSwitcherFocus(item)) {
-      batch(() => {
-        setRestoreFocus(false);
-        props.onClose();
-      });
-      props.onSelect(item, byKeyboard);
-      return;
-    }
-    props.onClose();
-    props.onSelect(item, byKeyboard);
+    if (claimsQuickSwitcherFocus(item)) closeForHandoff();
+    else onClose()();
+    run();
   };
 
-  const peekActiveThread = () => {
-    if (isActionLocked() || tab() !== "active" || !props.onPeekThread) return false;
+  const peekTarget = createMemo(() => {
     const item = activeItem();
-    if (item?.kind !== "thread" || item.threadId === props.currentThreadId) return false;
+    const peek = props.onPeekThread;
+    if (
+      tab() !== "active" ||
+      item?.kind !== "thread" ||
+      item.threadId === props.currentThreadId ||
+      !peek
+    )
+      return null;
+    return { id: item.threadId, peek };
+  });
+  const peekActiveThread = () => {
+    const target = peekTarget();
+    if (!target) return false;
     const opener = openedFromEl;
-    batch(() => {
-      setRestoreFocus(false);
-      props.onClose();
-    });
-    props.onPeekThread(item.threadId, true, opener);
+    closeForHandoff();
+    target.peek(target.id, true, opener);
     return true;
   };
 
   const activate = () => {
-    if (isActionLocked()) return false;
     if (tab() !== "active") return historyNav()?.activate() ?? false;
     const item = activeItem();
     if (!item) return false;
@@ -328,7 +323,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       setQuery("");
       setActiveKey(results()[0]?.key ?? null);
     });
-    if (!tabsEl?.contains(document.activeElement) && !(props.isMobile && isCoarsePointer())) {
+    if (!tabsEl?.contains(document.activeElement) && !(mobile() && isCoarsePointer())) {
       inputEl?.focus({ preventScroll: true });
     }
   };
@@ -354,9 +349,6 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (isImeComposing(e)) return;
-    const plain = !e.shiftKey && !e.metaKey && !e.altKey && !e.ctrlKey;
-    const ctrlOnly = e.ctrlKey && !e.shiftKey && !e.metaKey && !e.altKey;
-    const lower = e.key.toLowerCase();
     if (e.key === "Tab") {
       e.preventDefault();
       const stops = tabStops();
@@ -364,47 +356,24 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       const next =
         index === -1 ? (e.shiftKey ? -1 : 0) : (index + (e.shiftKey ? -1 : 1)) % stops.length;
       stops.at(next)?.focus();
-    } else if (
-      (plain && (e.key === "ArrowDown" || e.key === "ArrowUp")) ||
-      (ctrlOnly && (lower === "n" || lower === "p"))
-    ) {
-      const hasOptions =
-        tab() === "active" ? results().length > 0 : Boolean(historyNav()?.hasOptions());
-      if (!hasOptions) return;
-      e.preventDefault();
-      if (isActionLocked()) return;
-      if (e.target !== inputEl) inputEl?.focus({ preventScroll: true });
-      const delta = e.key === "ArrowDown" || lower === "n" ? 1 : -1;
-      if (tab() === "active") moveActive(delta);
-      else historyNav()?.move(delta);
-    } else if (plain && (e.key === "PageDown" || e.key === "PageUp")) {
-      const hasOptions =
-        tab() === "active" ? results().length > 0 : Boolean(historyNav()?.hasOptions());
-      if (!hasOptions) return;
-      e.preventDefault();
-      if (isActionLocked()) return;
-      if (e.target !== inputEl) inputEl?.focus({ preventScroll: true });
-      const delta = e.key === "PageDown" ? PAGE_STEP : -PAGE_STEP;
-      if (tab() === "active") moveActive(delta, false);
-      else historyNav()?.move(delta, false);
-    } else if (
-      e.altKey &&
-      !e.metaKey &&
-      !e.ctrlKey &&
-      !e.shiftKey &&
-      e.key === "Enter" &&
-      !(e.target instanceof HTMLButtonElement) &&
-      tab() === "active"
-    ) {
-      const item = activeItem();
-      if (item?.kind !== "thread" || item.threadId === props.currentThreadId || !props.onPeekThread)
-        return;
-      e.preventDefault();
-      if (!isActionLocked()) activateOnEnter(e, peekActiveThread);
-    } else if (plain && e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
-      e.preventDefault();
-      if (!isActionLocked()) activateOnEnter(e, activate);
+      return;
     }
+    const action = switcherKeyAction(e);
+    if (action === null) return;
+    if (typeof action === "number") {
+      const active = tab() === "active";
+      if (active ? !results().length : !historyNav()?.hasOptions()) return;
+      e.preventDefault();
+      if (isActionLocked()) return;
+      if (e.target !== inputEl) inputEl?.focus({ preventScroll: true });
+      if (active) moveActive(action);
+      else historyNav()?.move(action);
+      return;
+    }
+    if (e.target instanceof HTMLButtonElement) return;
+    if (action === "peek" && !peekTarget()) return;
+    e.preventDefault();
+    if (!isActionLocked()) activateOnEnter(e, action === "activate" ? activate : peekActiveThread);
   };
 
   const controlledListId = () =>
@@ -520,33 +489,36 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
             />
           </LazyBoundary>
         </div>
-        <Show when={historyVisited()}>
-          <div
-            id={historyPanelId()}
-            role={historyTab() ? "tabpanel" : undefined}
-            aria-labelledby={historyLabelledBy()}
-            class={styles.historyPane}
-            hidden={tab() === "active"}
-          >
-            <LazyBoundary
-              title={t("switcher.history.loadError")}
-              label={t("switcher.history.loading")}
+        <Show when={historySession()} keyed>
+          {(session) => (
+            <div
+              id={historyPanelId()}
+              role={historyTab() ? "tabpanel" : undefined}
+              aria-labelledby={historyLabelledBy()}
+              class={styles.historyPane}
+              hidden={tab() === "active"}
             >
-              <SwitcherHistory
-                {...props.history}
-                tab={historyTab()}
-                query={query()}
-                open={props.open}
-                listId={historyListId}
-                optionId={optionId}
-                register={(nav) => setHistoryNav(() => nav)}
-                onBusy={(busy, shown) => setHistoryBusy({ busy, shown })}
-                onActionPending={setHistoryActionPending}
-                scrollToTop={resetScrollTop}
-                onPromote={promote}
-              />
-            </LazyBoundary>
-          </div>
+              <LazyBoundary
+                title={t("switcher.history.loadError")}
+                label={t("switcher.history.loading")}
+              >
+                <SwitcherHistory
+                  {...props.history}
+                  client={session.client}
+                  tab={historyTab()}
+                  query={query()}
+                  open={props.open}
+                  listId={historyListId}
+                  optionId={optionId}
+                  register={(nav) => setHistoryNav(() => nav)}
+                  onBusy={(busy, shown) => setHistoryBusy({ busy, shown })}
+                  onActionPending={setHistoryActionPending}
+                  scrollToTop={resetScrollTop}
+                  onPromote={promote}
+                />
+              </LazyBoundary>
+            </div>
+          )}
         </Show>
       </div>
     </>
@@ -562,7 +534,7 @@ export function QuickSwitcher(props: QuickSwitcherProps) {
       surface={props.isMobile ? "opaque" : "glass"}
       motion="none"
       restoreFocus={restoreFocus()}
-      initialFocus={() => (props.isMobile && isCoarsePointer() ? undefined : inputEl)}
+      initialFocus={() => (mobile() && isCoarsePointer() ? undefined : inputEl)}
       expandForKeyboard
       class={props.isMobile ? styles.sheet : styles.modal}
       aria-label={t("switcher.dialog.ariaLabel")}

@@ -216,7 +216,7 @@ export function AppOverlays() {
   const behindCount = createMemo(() => app.locationGit.location()?.behindCount ?? 0);
   const historyBinding = {
     get client() {
-      return app.daemon.getClient();
+      return primaryConnected() ? app.daemon.getClient() : null;
     },
     onResume: (thread: Parameters<AppDaemonStore["resumeThread"]>[0]) =>
       app.daemon.resumeThread(thread),

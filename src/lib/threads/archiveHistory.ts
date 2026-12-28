@@ -466,23 +466,41 @@ export function createHeldRows<T extends Record<string, readonly unknown[]>>(
   });
 }
 
-export async function resumeArchivedThread(
-  client: HistoryResumeClient,
-  threadId: string,
-): Promise<RenAgent> {
-  const thread = (await client.fetchAgent(threadId))?.agent;
-  if (thread && !thread.archivedAt) return thread;
-  if (!thread?.persistence) throw new Error(i18n().t("threads.history.resumeFailed"));
-  return client.resumeAgent(thread.persistence, undefined, { agentId: threadId });
+function sharePendingRestore<Client extends object, Result>(
+  restore: (client: Client, id: string) => Promise<Result>,
+) {
+  const pending = new WeakMap<Client, Map<string, Promise<Result>>>();
+  return (client: Client, id: string) => {
+    const requests = pending.get(client) ?? new Map<string, Promise<Result>>();
+    const existing = requests.get(id);
+    if (existing) return existing;
+    const request = restore(client, id).finally(() => requests.delete(id));
+    requests.set(id, request);
+    pending.set(client, requests);
+    return request;
+  };
 }
+
+export const resumeArchivedThread = sharePendingRestore(
+  async (client: HistoryResumeClient, threadId) => {
+    const thread = (await client.fetchAgent(threadId))?.agent;
+    if (thread && !thread.archivedAt) return thread;
+    if (!thread?.persistence) throw new Error(i18n().t("threads.history.resumeFailed"));
+    return client.resumeAgent(thread.persistence, undefined, { agentId: threadId });
+  },
+);
+
+const recoverWorktree = sharePendingRestore(async (client: HistoryRestoreClient, id) => {
+  const recovery = await client.inspectWorkspaceRecovery(id);
+  if (recovery.kind === "recoverable") await client.restoreWorkspace(id);
+  else if (recovery.reason !== "workspace_not_archived") throw new Error(recovery.message);
+});
 
 export async function restoreArchivedWorktree(
   client: HistoryRestoreClient,
   worktree: Pick<ArchivedWorktree, "id" | "lastThreadId">,
 ): Promise<RenAgent | null> {
-  const recovery = await client.inspectWorkspaceRecovery(worktree.id);
-  if (recovery.kind === "recoverable") await client.restoreWorkspace(worktree.id);
-  else if (recovery.reason !== "workspace_not_archived") throw new Error(recovery.message);
+  await recoverWorktree(client, worktree.id);
   const restored: RenAgent[] = [];
   let cursor: string | null = null;
   do {

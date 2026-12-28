@@ -4,6 +4,7 @@ import {
   moveActiveOption,
   pickActiveOption,
   stepHistoryView,
+  switcherKeyAction,
   type HistoryView,
 } from "./switcherHistory";
 
@@ -38,6 +39,15 @@ describe("stepHistoryView", () => {
       search: "now",
     });
   });
+});
+
+it("distinguishes switcher moves and activation from modified shortcuts", () => {
+  const plain = { ctrlKey: false, shiftKey: false, metaKey: false, altKey: false };
+  expect(switcherKeyAction({ ...plain, key: "PageUp" })).toBe(-8);
+  expect(switcherKeyAction({ ...plain, key: "P", ctrlKey: true })).toBe(-1);
+  expect(switcherKeyAction({ ...plain, key: "Enter", altKey: true })).toBe("peek");
+  expect(switcherKeyAction({ ...plain, key: "Enter", metaKey: true })).toBeNull();
+  expect(switcherKeyAction({ ...plain, key: "n", ctrlKey: true, altKey: true })).toBeNull();
 });
 
 describe("active history option", () => {

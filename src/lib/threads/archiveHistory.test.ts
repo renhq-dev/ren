@@ -381,6 +381,37 @@ describe("resume, restore, and import recovery", () => {
     await expect(resume(null)).rejects.toThrow("couldn't be resumed");
   });
 
+  it("shares concurrent resumes per daemon and thread, releasing failures for retry", async () => {
+    const resumeAgent = vi
+      .fn(async () => ({ id: "t1" }))
+      .mockRejectedValueOnce(new Error("Offline"));
+    const client = {
+      fetchAgent: async () => makeEntry(),
+      resumeAgent,
+    } as unknown as HistoryResumeClient;
+    const resume = () => resumeArchivedThread(client, "t1");
+    const first = resume();
+    expect(resume()).toBe(first);
+    await expect(first).rejects.toThrow("Offline");
+    await Promise.all([resume(), resume(), resumeArchivedThread({ ...client }, "t1")]);
+    expect(resumeAgent).toHaveBeenCalledTimes(3);
+  });
+
+  it("recovers the worktree once while each caller selects its own last thread", async () => {
+    const { client, log } = setup(recoverable);
+    const full = Object.assign(client, {
+      fetchAgents: async () => ({
+        entries: [{ agent: { id: "a" } }, { agent: { id: "b" } }],
+        pageInfo: { hasMore: false },
+      }),
+    });
+    const results = await Promise.all(
+      ["a", "b"].map((lastThreadId) => restoreArchivedWorktree(full, { id: "ws-1", lastThreadId })),
+    );
+    expect(log).toEqual(["restore ws-1"]);
+    expect(results.map((thread) => thread?.id)).toEqual(["a", "b"]);
+  });
+
   it("restores a worktree preferring last top-level thread across pages before falling back to child threads", async () => {
     const { client, log } = setup(recoverable);
     const fetchAgents = vi

@@ -15,6 +15,7 @@ import FolderPlus from "lucide-solid/icons/folder-plus";
 import Inbox from "lucide-solid/icons/inbox";
 import type { SidebarSortMode, SidebarState } from "@ren/protocol/ren/sidebar";
 import type { DaemonConnState } from "../../lib/daemon/daemon";
+import type { ThreadPeek } from "../../lib/threads/threadPeek";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
 import { primePoliteAnnouncement } from "../../lib/interaction/liveAnnouncement";
@@ -74,7 +75,7 @@ interface ThreadListProps {
   draftActive?: boolean;
   onSortChange: (mode: SidebarSortMode) => void;
   onSelect: (threadId: string) => void;
-  onPeek?: ((threadId: string, byKeyboard?: boolean) => void) | undefined;
+  onPeek?: ThreadPeek["peek"] | undefined;
   onPinThread?: ((threadId: string) => void) | undefined;
   onRenameFolder: (folderId: string, name: string) => void;
   onReorderFolder?: ((folderId: string, toIndex: number) => void) | undefined;
@@ -122,8 +123,13 @@ export function ThreadList(props: ThreadListProps) {
     flip.cancel();
     glide?.reset();
   };
+  const listInteractive = createMemo(
+    () => props.visible && props.initialLoaded && !props.searchActive,
+  );
+  const actions = createMemo(() => props.threadActions);
+  const sidebarState = createMemo(() => props.sidebarState);
   const runExplicitFlip = <T,>(mutate: () => T): T => {
-    if (!props.visible || !props.initialLoaded || props.searchActive) return mutate();
+    if (!listInteractive()) return mutate();
     glide?.reset();
     const result = flip.run(listEl, mutate);
     if (!listeningScroll && flip.isActive()) {
@@ -133,7 +139,7 @@ export function ThreadList(props: ThreadListProps) {
     return result;
   };
 
-  const sortMode = createMemo(() => props.sidebarState.sortMode);
+  const sortMode = createMemo(() => sidebarState().sortMode);
   bindObserver(sortMode, cancelFlip, { defer: true });
   bindObserver(
     () => [props.collapsedFolders, props.collapsedSections] as const,
@@ -151,15 +157,15 @@ export function ThreadList(props: ThreadListProps) {
   });
 
   const menuActions: ThreadActionHandlers = {
-    rename: (threadId, name) => props.threadActions.rename(threadId, name),
-    togglePin: (threadId) => runExplicitFlip(() => props.threadActions.togglePin(threadId)),
-    setUnread: (threadId, unread) => props.threadActions.setUnread(threadId, unread),
+    rename: (threadId, name) => actions().rename(threadId, name),
+    togglePin: (threadId) => runExplicitFlip(() => actions().togglePin(threadId)),
+    setUnread: (threadId, unread) => actions().setUnread(threadId, unread),
     moveToFolder: (threadId, folderId) =>
-      runExplicitFlip(() => props.threadActions.moveToFolder(threadId, folderId)),
+      runExplicitFlip(() => actions().moveToFolder(threadId, folderId)),
     createFolder: (name, moveThreadId) =>
       moveThreadId
-        ? runExplicitFlip(() => props.threadActions.createFolder(name, moveThreadId))
-        : props.threadActions.createFolder(name),
+        ? runExplicitFlip(() => actions().createFolder(name, moveThreadId))
+        : actions().createFolder(name),
     dismissFailed: (threadId) => {
       const rowEl =
         listEl?.querySelector<HTMLElement>(`[data-drag-key="thread:${CSS.escape(threadId)}"]`) ??
@@ -168,13 +174,13 @@ export function ThreadList(props: ThreadListProps) {
         Boolean(rowEl?.contains(document.activeElement)) ||
         Boolean(document.querySelector("[data-sidebar-menu]")?.contains(document.activeElement));
       const fallback = owned ? captureRowRemovalFallback(listEl, rowEl) : [];
-      props.threadActions.dismissFailed(threadId);
+      actions().dismissFailed(threadId);
       if (owned) restoreFocusAfterRemoval(listEl, rowEl, fallback);
     },
-    isConnected: () => props.threadActions.isConnected(),
-    powerState: (threadId) => props.threadActions.powerState(threadId),
+    isConnected: () => actions().isConnected(),
+    powerState: (threadId) => actions().powerState(threadId),
     runPower: async (threadId, action) => {
-      if (action !== "archive") return props.threadActions.runPower(threadId, action);
+      if (action !== "archive") return actions().runPower(threadId, action);
       const rowEl =
         listEl?.querySelector<HTMLElement>(`[data-drag-key="thread:${CSS.escape(threadId)}"]`) ??
         null;
@@ -182,15 +188,15 @@ export function ThreadList(props: ThreadListProps) {
         Boolean(rowEl?.contains(document.activeElement)) ||
         Boolean(document.querySelector("[data-sidebar-menu]")?.contains(document.activeElement));
       const fallback = owned ? captureRowRemovalFallback(listEl, rowEl) : [];
-      const done = await props.threadActions.runPower(threadId, action);
+      const done = await actions().runPower(threadId, action);
       if (done && owned) restoreFocusAfterRemoval(listEl, rowEl, fallback);
       return done;
     },
-    clearPowerError: (threadId, shown) => props.threadActions.clearPowerError(threadId, shown),
-    registerPowerMenu: (threadId) => props.threadActions.registerPowerMenu(threadId),
+    clearPowerError: (threadId, shown) => actions().clearPowerError(threadId, shown),
+    registerPowerMenu: (threadId) => actions().registerPowerMenu(threadId),
   };
 
-  const sections = () => props.sections;
+  const sections = createMemo(() => props.sections);
 
   const closeMenu = () => setOpenMenu(null);
 
@@ -268,10 +274,10 @@ export function ThreadList(props: ThreadListProps) {
     () => {
       const active = activeDrag();
       if (!active) return false;
-      if (!props.visible || props.searchActive || openMenu() !== null) return true;
+      if (!listInteractive() || openMenu() !== null) return true;
       const { item } = active;
       if (item.kind === "thread") return !props.nodeById.has(item.threadId);
-      return !props.sidebarState.folders.some((f) => f.id === item.folderId);
+      return !sidebarState().folders.some((f) => f.id === item.folderId);
     },
     () => dragController?.cancelImmediate(),
   );
@@ -314,7 +320,7 @@ export function ThreadList(props: ThreadListProps) {
           data-focus-key="new-folder"
           aria-label={t("sidebar.threadList.newFolder")}
           data-tooltip={t("sidebar.threadList.newFolder")}
-          onClick={() => requestNewFolder((name) => props.threadActions.createFolder(name))}
+          onClick={() => requestNewFolder((name) => actions().createFolder(name))}
         >
           <FolderPlus size={15} strokeWidth={1.85} />
         </SectionAction>
@@ -325,10 +331,10 @@ export function ThreadList(props: ThreadListProps) {
           aria-expanded={isSortMenuOpen()}
           aria-controls={isSortMenuOpen() ? menuIds.sort : undefined}
           aria-label={t("sidebar.threadList.sortButtonAria", {
-            order: sortModeLabel(props.sidebarState.sortMode, i18n()),
+            order: sortModeLabel(sidebarState().sortMode, i18n()),
           })}
           data-tooltip={t("sidebar.threadList.sortTooltip")}
-          data-tooltip-detail={sortModeLabel(props.sidebarState.sortMode, i18n())}
+          data-tooltip-detail={sortModeLabel(sidebarState().sortMode, i18n())}
           onClick={(e) => {
             if (isSortMenuOpen()) setOpenMenu(null);
             else openMenuAt({ kind: "sort" }, e.currentTarget, undefined, isKeyboardActivation(e));
@@ -388,12 +394,8 @@ export function ThreadList(props: ThreadListProps) {
         dragController = createSidebarDragController({
           listEl: el,
           getScrollEl: props.scrollContainer,
-          canStart: () =>
-            openMenu() === null &&
-            !props.searchActive &&
-            props.visible &&
-            Boolean(props.initialLoaded),
-          resolveThreadBucket: (threadId) => resolveThreadBucket(props.sidebarState, threadId),
+          canStart: () => openMenu() === null && Boolean(listInteractive()),
+          resolveThreadBucket: (threadId) => resolveThreadBucket(sidebarState(), threadId),
           resolveFolderIndex: (folderId) =>
             sections().folders.findIndex((g) => g.folder.id === folderId),
           getFolderCount: () => sections().folders.length,
@@ -407,12 +409,12 @@ export function ThreadList(props: ThreadListProps) {
             if (target.kind === "pinned") {
               const onPinThread = props.onPinThread;
               if (onPinThread) runExplicitFlip(() => onPinThread(threadId));
-              else if (!props.sidebarState.pinnedIds.includes(threadId)) {
-                runExplicitFlip(() => props.threadActions.togglePin(threadId));
+              else if (!sidebarState().pinnedIds.includes(threadId)) {
+                runExplicitFlip(() => actions().togglePin(threadId));
               }
             } else {
               const folderId = target.kind === "folder" ? target.folderId : null;
-              runExplicitFlip(() => props.threadActions.moveToFolder(threadId, folderId));
+              runExplicitFlip(() => actions().moveToFolder(threadId, folderId));
             }
           },
           onReorderFolder: (folderId, targetIndex) => {

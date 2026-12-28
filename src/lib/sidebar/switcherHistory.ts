@@ -31,14 +31,35 @@ export function pickActiveOption<T extends { key: string }>(
   return live.find((option) => option.key === activeKey) ?? live[0];
 }
 
+const PAGE_STEP = 8;
+
+export function switcherKeyAction(
+  event: Pick<KeyboardEvent, "key" | "metaKey" | "shiftKey" | "ctrlKey" | "altKey">,
+): number | "activate" | "peek" | null {
+  if (event.shiftKey || event.metaKey) return null;
+  const key = event.key;
+  if (event.ctrlKey) {
+    if (event.altKey) return null;
+    if (key.toLowerCase() === "n") return 1;
+    if (key.toLowerCase() === "p") return -1;
+    return null;
+  }
+  if (key === "Enter") return event.altKey ? "peek" : "activate";
+  if (event.altKey) return null;
+  if (key === "ArrowDown") return 1;
+  if (key === "ArrowUp") return -1;
+  if (key === "PageDown") return PAGE_STEP;
+  if (key === "PageUp") return -PAGE_STEP;
+  return null;
+}
+
 export function moveActiveOption<T extends { key: string }>(
   options: readonly T[],
   current: T | undefined,
   delta: number,
-  isLive: (option: T) => boolean,
-  wrap = true,
+  isLive: (option: T) => boolean = () => true,
 ): T | undefined {
-  if (Math.abs(delta) === 1 && wrap) {
+  if (Math.abs(delta) === 1) {
     const index = moveListIndex(
       options.map(isLive),
       current ? options.indexOf(current) : -1,

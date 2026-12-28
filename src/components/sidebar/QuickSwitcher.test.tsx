@@ -301,6 +301,46 @@ describe("QuickSwitcher search", () => {
     expect(document.activeElement).toBe(input);
   });
 
+  it("reloads history after reconnect and ignores a previous client's late restore", async () => {
+    const makeClient = (name: string) => ({
+      fetchAgentHistory: async () => ({ entries: [], pageInfo: { hasMore: false } }),
+      listArchivedWorkspaces: async () => ({
+        workspaces: [{ workspaceId: "ws", name, archivedAt: "2026-12-14T10:00:00Z", agents: [] }],
+        hasMore: false,
+      }),
+    });
+    const [client, setClient] = createSignal<SwitcherProps["history"]["client"]>(
+      makeClient("Old") as never,
+    );
+    let finish!: (id: string) => void;
+    const onOpenThread = vi.fn();
+    const { input } = await mountSwitcher({
+      history: {
+        get client() {
+          return client();
+        },
+        onRestore: () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+        onOpenThread,
+      },
+    });
+    document.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]!.click();
+    const active = () => document.getElementById(input.getAttribute("aria-activedescendant") ?? "");
+    await vi.waitFor(() => expect(active()?.textContent).toContain("Old"));
+    active()!.click();
+    expect(input.disabled).toBe(true);
+    setClient(null);
+    expect(active()).toBeNull();
+    setClient(makeClient("New") as never);
+    await vi.waitFor(() => expect(active()?.textContent).toContain("New"));
+    finish("old-thread");
+    await Promise.resolve();
+    expect(onOpenThread).not.toHaveBeenCalled();
+    expect(input.disabled).toBe(false);
+  });
+
   it("locks navigation while resuming, keeps busy state through close, and prunes the resumed item from cache", async () => {
     let resolveResume!: (id: string) => void;
     const onResume = vi.fn(

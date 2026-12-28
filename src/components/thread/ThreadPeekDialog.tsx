@@ -14,11 +14,12 @@ import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import type { HarnessSubagentInfo, RenDaemonClient } from "../../lib/daemon/daemon";
 import { hostIdFromKey } from "../../lib/daemon/hostRef";
+import { errorText } from "../../lib/errorText";
 import { preloadSoon } from "../../lib/idle";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
 import { resolveModelBrand, resolveModelIconLabel } from "../../lib/harnesses/models";
 import { escapeStepsBack, type OverlayCloseReason } from "../../lib/interaction/overlay";
-import { bindDeferredFocus } from "../../lib/interaction/reactive";
+import { bindDeferredFocus, createKeyedSignal } from "../../lib/interaction/reactive";
 import { isImeKeyEvent, isModKey } from "../../lib/interaction/inputGuards";
 import { harnessSubagentStatusSentence } from "../../lib/threads/activeWork";
 import {
@@ -66,7 +67,13 @@ interface PeekHarnessBridge {
 
 interface ThreadPeekDialogProps extends Omit<
   ThreadPeekViewProps,
-  "threadId" | "thread" | "lookupPending" | "onReadyChange" | "onAtBottomChange"
+  | "threadId"
+  | "thread"
+  | "lookupPending"
+  | "onReadyChange"
+  | "onAtBottomChange"
+  | "restoring"
+  | "restoreError"
 > {
   peek: ThreadPeek;
   lookup: ThreadLookup;
@@ -119,13 +126,24 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
     (last) => (peek.open() ? peek.previousEntry() : last),
     null,
   );
-  const [restoring, setRestoring] = createSignal<RenAgent | null>(null);
+  const onRestore = createMemo(() => props.onRestore);
+  const [restores, setRestores] = createSignal<readonly RenAgent[]>([]);
+  const restoring = createMemo(() => restores().find((thread) => thread.id === displayThreadId()));
+  const [restoreError, setRestoreError] = createKeyedSignal<string | null, PeekEntry | null>(
+    displayEntry,
+    () => null,
+  );
   const restore = async (thread: RenAgent) => {
-    setRestoring(thread);
+    const entry = peek.entry();
+    if (entry?.kind !== "thread" || entry.threadId !== thread.id || restoring()) return;
+    setRestoreError(null);
+    setRestores((pending) => [...pending, thread]);
     try {
-      await props.onRestore(thread);
+      await onRestore()(thread);
+    } catch (err) {
+      if (peek.threadId() === thread.id) setRestoreError(errorText(err));
     } finally {
-      if (restoring()?.id === thread.id) setRestoring(null);
+      setRestores((pending) => pending.filter((item) => item !== thread));
     }
   };
   const listed = createMemo(() => {
@@ -139,7 +157,7 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
   });
   const target = createMemo(() => {
     const pending = restoring();
-    if (pending && pending.id === displayThreadId()) return pending;
+    if (pending) return pending;
     const id = missingId();
     return listed() ?? (id ? (props.lookup.get(id) ?? null) : null);
   });
@@ -484,6 +502,8 @@ export function ThreadPeekDialog(props: ThreadPeekDialogProps) {
                     lookupPending={lookupPending()}
                     onReadyChange={peek.setReadyThreadId}
                     onAtBottomChange={peek.setAtBottom}
+                    restoring={Boolean(restoring())}
+                    restoreError={restoreError()}
                     onRestore={restore}
                   />
                 </LazyBoundary>

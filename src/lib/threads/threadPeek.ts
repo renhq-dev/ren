@@ -132,6 +132,11 @@ export function createThreadPeek() {
   const [openedByKeyboard, setOpenedByKeyboard] = createSignal(false);
   let openerEl: HTMLElement | null = null;
   const entry = createMemo(() => stack().at(-1) ?? null);
+  const presentedTargetId = createMemo<string | null>((last) => {
+    const current = entry();
+    if (!current) return panel() ? last : null;
+    return current.kind === "thread" ? current.threadId : current.parentThreadId;
+  }, null);
   const previousEntry = createMemo(() => stack().at(-2) ?? null);
   const open = () => stack().length > 0;
   const threadId = createMemo(() => {
@@ -257,6 +262,7 @@ export function createThreadPeek() {
   return {
     open,
     entry,
+    presentedTargetId,
     previousEntry,
     threadId,
     previousThreadId,

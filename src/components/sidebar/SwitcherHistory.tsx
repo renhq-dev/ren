@@ -104,12 +104,12 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
   let disposed = false;
   let lastPointerPos: { x: number; y: number } | null = null;
 
+  const client = untrack(() => props.client);
   const requireClient = () => {
-    if (!props.client) throw new Error(i18n().t("errors.common.notConnected"));
-    return props.client;
+    if (!client) throw new Error(i18n().t("errors.common.notConnected"));
+    return client;
   };
   const cacheFor = <T, C>(list: string) => {
-    const client = untrack(() => props.client);
     return client ? historyPageCache<T, C>(client, list) : undefined;
   };
   const threads = createHistoryList<ArchivedThread, string>(
@@ -241,7 +241,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     run: () => {
       const onResume = props.onResume;
       void run(`thread:${thread.id}`, () => onResume(thread), {
-        onSuccess: () => pruneResumedThread(props.client, thread),
+        onSuccess: () => pruneResumedThread(client, thread),
       });
     },
   });
@@ -264,7 +264,7 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     run: () => {
       const onRestore = props.onRestore;
       void run(`worktree:${worktree.id}`, () => onRestore(worktree), {
-        onSuccess: () => pruneRestoredWorktree(props.client, worktree),
+        onSuccess: () => pruneRestoredWorktree(client, worktree),
         openWithout: () => props.onOpenWorktree(worktree),
       });
     },
@@ -328,9 +328,9 @@ export default function SwitcherHistory(props: SwitcherHistoryProps) {
     },
     listId: () => (props.tab !== null && options().length > 0 ? props.listId : undefined),
     hasOptions: () => options().length > 0,
-    move: (delta, wrap = true) => {
+    move: (delta) => {
       if (frozen()) return;
-      const next = moveActiveOption(options(), activeOption(), delta, isLive, wrap);
+      const next = moveActiveOption(options(), activeOption(), delta, isLive);
       if (!next) return;
       setActiveKey(next.key);
       if (next === options().find(isLive)) props.scrollToTop();

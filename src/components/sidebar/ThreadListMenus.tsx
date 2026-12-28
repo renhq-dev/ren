@@ -6,6 +6,7 @@ import SquarePen from "lucide-solid/icons/square-pen";
 import Trash from "lucide-solid/icons/trash";
 import type { SidebarFolder, SidebarSortMode, SidebarState } from "@ren/protocol/ren/sidebar";
 import { createArmConfirm } from "../../lib/interaction/confirm";
+import type { ThreadPeek } from "../../lib/threads/threadPeek";
 import { t } from "../../lib/i18n/runtime";
 import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
 import { announcePolite, formatMoveAnnouncement } from "../../lib/interaction/liveAnnouncement";
@@ -57,7 +58,7 @@ export interface ThreadListMenusProps {
   getListEl: () => HTMLDivElement | undefined;
   runExplicitFlip: <T>(mutate: () => T) => T;
   onCloseMenu: () => void;
-  onPeek?: ((threadId: string, byKeyboard?: boolean) => void) | undefined;
+  onPeek?: ThreadPeek["peek"] | undefined;
   onFindInThread?: ((byKeyboard?: boolean) => void) | undefined;
   onNewThreadIn?: ((folderId: string) => void) | undefined;
   onRenameFolder: (folderId: string, name: string) => void;
@@ -114,8 +115,9 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
 
   const threadMenu = createMemo(() => {
     const menu = openMenu();
-    const node = menu?.kind === "agent" ? props.nodeById.get(menu.threadId) : undefined;
-    return menu && node ? { menu, thread: node.thread } : null;
+    if (menu?.kind !== "agent") return null;
+    const node = props.nodeById.get(menu.threadId);
+    return node ? { menu, thread: node.thread } : null;
   });
 
   const folderMenu = createMemo<SidebarFolder | undefined>((prev) => {
@@ -260,8 +262,7 @@ export function ThreadListMenus(props: ThreadListMenusProps) {
                 onPeek={(byKeyboard) => {
                   peekingThread = true;
                   try {
-                    if (byKeyboard) onPeek()?.(m().thread.id, true);
-                    else onPeek()?.(m().thread.id);
+                    onPeek()?.(menu.threadId, byKeyboard, menu.anchor.element);
                   } finally {
                     peekingThread = false;
                   }

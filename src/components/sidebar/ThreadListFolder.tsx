@@ -4,6 +4,7 @@ import Folder from "lucide-solid/icons/folder";
 import FolderOpen from "lucide-solid/icons/folder-open";
 import Plus from "lucide-solid/icons/plus";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
+import type { ThreadPeek } from "../../lib/threads/threadPeek";
 import { t } from "../../lib/i18n/runtime";
 import { Keyed } from "../../lib/keyed";
 import type { SidebarFolderGroup } from "../../lib/sidebar/sidebar";
@@ -35,7 +36,7 @@ export interface ThreadListFolderProps {
   onToggleCollapsed: (folderId: string) => void;
   onNewThreadIn?: ((folderId: string) => void) | undefined;
   onSelectThread: (threadId: string) => void;
-  onPeekThread?: ((threadId: string, byKeyboard?: boolean) => void) | undefined;
+  onPeekThread?: ThreadPeek["peek"] | undefined;
   onOpenMenu: (
     target: ThreadListMenuTarget,
     element: HTMLElement,

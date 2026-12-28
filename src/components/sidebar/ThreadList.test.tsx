@@ -607,7 +607,7 @@ describe("ThreadList contract", () => {
     t1Row
       .querySelector("button")!
       .dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
-    expect(onPeek).toHaveBeenCalledWith("t1");
+    expect(onPeek).toHaveBeenCalledWith("t1", true, t1Row.querySelector("button"));
 
     onMoveToFolder.mockClear();
     onPinThread.mockClear();
@@ -1114,9 +1114,21 @@ describe("ThreadList contract", () => {
       '[data-drag-key="thread:root"] > button:first-of-type',
     )!;
     expect(rootBtn.getAttribute("aria-current")).toBe("page");
-    rootBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
-    expect(onPeek).toHaveBeenCalledWith("root");
+    rootBtn.dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true, detail: 1 }));
+    expect(onPeek).toHaveBeenCalledWith("root", false, rootBtn);
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("returns focus to the row action trigger when peeking from a menu", () => {
+    const onPeek = vi.fn();
+    mountList({ onPeek });
+    const trigger = listEl().querySelector<HTMLButtonElement>("[data-drag-ignore][aria-haspopup]")!;
+    trigger.click();
+    const peek = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+      (button) => button.textContent?.includes("Peek"),
+    )!;
+    peek.click();
+    expect(onPeek).toHaveBeenCalledExactlyOnceWith("t1", true, trigger);
   });
 
   it("shows the archive shortcut hint only on the active thread's sidebar menu", async () => {

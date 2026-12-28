@@ -105,6 +105,7 @@ async function openPeek(
     client?: RenDaemonClient | null;
     isMobile?: boolean;
     id?: string;
+    opener?: HTMLElement;
     hostLabel?: string | null;
     hostOffline?: string | null;
     canOpen?: boolean;
@@ -130,7 +131,7 @@ async function openPeek(
   let peek!: ReturnType<typeof createThreadPeek>;
   dispose = render(() => {
     peek = createThreadPeek();
-    peek.peek(opts.id ?? ID);
+    peek.peek(opts.id ?? ID, false, opts.opener);
     return (
       <HarnessScopeContext.Provider
         value={opts.outerCatalog ? { catalog: () => opts.outerCatalog! } : null}
@@ -293,6 +294,39 @@ describe("ThreadPeekDialog", () => {
     expect(dialog.textContent).toContain("worker / main");
     dialog.querySelector<HTMLButtonElement>('button[aria-label="Close peek"]')!.click();
     expect(peek.threadId()).toBeNull();
+  });
+
+  it("steps back across hosts on Escape and restores the original opener on dismissal", async () => {
+    const opener = document.createElement("button");
+    opener.style.position = "fixed";
+    host.before(opener);
+    try {
+      vi.useFakeTimers();
+      const remote = `srv_gpu:${ID}`;
+      const { peek, body } = await openPeek(liveThread(), { opener });
+      await vi.advanceTimersByTimeAsync(48);
+      const escape = () =>
+        document.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+        );
+      peek.peek(remote);
+      expect(contentHostId(body)).toBe("srv_gpu");
+      expect(peek.presentedTargetId()).toBe(remote);
+      escape();
+      expect([peek.threadId(), contentHostId(body)]).toEqual([ID, null]);
+      peek.peekHarness(remote, "worker");
+      expect(peek.presentedTargetId()).toBe(remote);
+      peek.close();
+      expect(peek.presentedTargetId()).toBe(remote);
+      peek.peek(remote, true, opener);
+      escape();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(document.activeElement).toBe(opener);
+      expect(peek.presentedTargetId()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+      opener.remove();
+    }
   });
 
   it("hands safe-area bottom ownership between transcript and exiting PromptCard", async () => {
@@ -469,6 +503,42 @@ describe("ThreadPeekDialog", () => {
     });
     await vi.waitFor(() => expect(body.textContent).toContain("Remote model next"));
     expect(body.textContent).not.toContain("Local model");
+  });
+
+  it("keeps restore pending across a subagent detour and allows retry after failure", async () => {
+    let fail!: (err: Error) => void;
+    const onRestore = vi.fn(
+      () =>
+        new Promise<void>((_, reject) => {
+          fail = reject;
+        }),
+    );
+    const { peek, dialog } = await openPeek(archived, { onRestore });
+    const button = () => dialog.querySelector<HTMLButtonElement>("[data-peek-body] button")!;
+    button().click();
+    peek.peekHarness(ID, "worker");
+    peek.back();
+    button().click();
+    expect(onRestore).toHaveBeenCalledTimes(1);
+    fail(new Error("Unavailable"));
+    await vi.waitFor(() => expect(dialog.textContent).toContain("Unavailable"));
+    button().click();
+    expect(onRestore).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not show a previous archived thread's restore error on the next one", async () => {
+    const onRestore = vi.fn(async () => {
+      throw new Error("First restore failed");
+    });
+    const { peek, body, setThread } = await openPeek(archived, { onRestore });
+    body.querySelector("button")!.click();
+    await vi.waitFor(() => expect(body.textContent).toContain("First restore failed"));
+    const other = { ...archived, id: "second" };
+    setThread(other);
+    peek.peek(other.id);
+    expect(body.textContent).not.toContain("First restore failed");
+    body.querySelector("button")!.click();
+    expect(onRestore).toHaveBeenLastCalledWith(other);
   });
 
   it("holds the archived stage until restore settles even if the thread becomes live mid-flight", async () => {

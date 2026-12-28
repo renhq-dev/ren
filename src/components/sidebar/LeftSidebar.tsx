@@ -5,6 +5,7 @@ import { hostIdFromKey } from "../../lib/daemon/hostRef";
 import type { createNewThreadStore } from "../../lib/threads/newThreadStore";
 import type { createDaemonStore } from "../../lib/daemon/daemon";
 import { chromeDragRegion } from "../../lib/platform/platform";
+import type { ThreadPeek } from "../../lib/threads/threadPeek";
 import { t } from "../../lib/i18n/runtime";
 import { createDelayedPending } from "../../lib/pending";
 import type { AppUpdatesStore, ManualCheckFeedback } from "../../lib/platform/appUpdates";
@@ -73,7 +74,7 @@ interface LeftSidebarProps {
   threadActions: ThreadActionHandlers;
   onRegisterFlip: (run: (<T>(mutate: () => T) => T) | null) => void;
   onFindInThread: (byKeyboard?: boolean) => void;
-  onPeekThread: (threadId: string, byKeyboard?: boolean) => void;
+  onPeekThread: ThreadPeek["peek"];
   onOpenQuickSwitcher: () => void;
   onOpenSettings: (returnFocusEl: HTMLElement, byKeyboard?: boolean) => void;
   onOpenHarness?: (harnessId: string, opener: HTMLElement | null, hostId?: string | null) => void;

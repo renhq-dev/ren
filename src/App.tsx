@@ -426,18 +426,13 @@ export default function App() {
       defer: true,
     }),
   );
-  const peekTargetId = createMemo(() => {
-    const entry = peek.entry();
-    if (!entry) return null;
-    return entry.kind === "thread" ? entry.threadId : entry.parentThreadId;
-  });
   const peekThread = createMemo(() => {
     const id = peek.threadId();
     return id ? (daemon.threads().find((thread) => thread.id === id) ?? null) : null;
   });
-  const peekHostId = createMemo(() => hostIdFromKey(peekTargetId()));
+  const peekHostId = createMemo(() => hostIdFromKey(peek.presentedTargetId()));
   const peekClient = createMemo(() => {
-    const id = peekTargetId();
+    const id = peek.presentedTargetId();
     return id ? daemon.getClientForThread(id) : daemon.getClient();
   });
   const peekScope = createHostScope({
@@ -445,7 +440,6 @@ export default function App() {
     hostId: peekHostId,
     client: peekClient,
     primaryCatalog: harnessCatalog.catalog,
-    enabled: () => peek.open(),
   });
   const openUnifiedSubagent = (
     subagentId: string,

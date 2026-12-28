@@ -38,51 +38,21 @@ export interface ThreadPeekViewProps {
     requestId: string,
     response: RenAgentPermissionResponse,
   ) => Promise<void>;
+  restoring: boolean;
+  restoreError: string | null;
   onRestore: (thread: RenAgent) => Promise<void>;
 }
 
 const noop = () => {};
 const reject = () => Promise.reject(new Error(t("thread.peek.readOnly")));
 
-function ArchivedStage(props: {
-  thread: RenAgent;
-  connected: boolean;
-  onRestore: ThreadPeekViewProps["onRestore"];
-}) {
-  const [restoring, setRestoring] = createSignal(false);
-  const [error, setError] = createSignal<string | null>(null);
-  const restore = async () => {
-    if (restoring()) return;
-    setRestoring(true);
-    setError(null);
-    try {
-      await props.onRestore(props.thread);
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setRestoring(false);
-    }
-  };
-  return (
-    <MessagePane
-      title={error() ? t("thread.peek.restoreErrorTitle") : t("threads.link.archived")}
-      detail={error() ?? t("thread.peek.archivedDetail")}
-      error={Boolean(error())}
-    >
-      <PaneAction disabled={restoring() || !props.connected} onClick={() => void restore()}>
-        <BusyLabel busy={restoring()} label={t("thread.peek.restoring")}>
-          {t("thread.peek.restore")}
-        </BusyLabel>
-      </PaneAction>
-    </MessagePane>
-  );
-}
-
 export default function ThreadPeekView(props: ThreadPeekViewProps) {
   const live = createMemo(() => (props.thread && !props.thread.archivedAt ? props.thread : null));
   const archived = createMemo(() => (props.thread?.archivedAt ? props.thread : null));
-  const prompts = createMemo(() => live()?.pendingPermissions ?? []);
   const connected = () => props.connState === "connected" && !props.scope.offlineNotice();
+  const onRestore = createMemo(() => props.onRestore);
+  const restoreDisabled = createMemo(() => props.restoring || !connected());
+  const prompts = createMemo(() => live()?.pendingPermissions ?? []);
 
   const [respondError, setRespondError] = createSignal<string | null>(null);
   let viewEpoch = 0;
@@ -210,7 +180,19 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
         </Match>
         <Match when={archived()}>
           {(thread) => (
-            <ArchivedStage thread={thread()} connected={connected()} onRestore={props.onRestore} />
+            <MessagePane
+              title={
+                props.restoreError ? t("thread.peek.restoreErrorTitle") : t("threads.link.archived")
+              }
+              detail={props.restoreError ?? t("thread.peek.archivedDetail")}
+              error={Boolean(props.restoreError)}
+            >
+              <PaneAction disabled={restoreDisabled()} onClick={() => void onRestore()(thread())}>
+                <BusyLabel busy={props.restoring} label={t("thread.peek.restoring")}>
+                  {t("thread.peek.restore")}
+                </BusyLabel>
+              </PaneAction>
+            </MessagePane>
           )}
         </Match>
         <Match when={props.lookupPending}>

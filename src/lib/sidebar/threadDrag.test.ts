@@ -617,7 +617,22 @@ describe("createSidebarDragController state machine", () => {
     controller.dispose();
   });
 
-  it("cancels cleanly on Escape, window blur, and live-sync removal with zero mutation", () => {
+  it.each(["blur", "pointercancel"])("cancels a pending folder expansion on %s", (type) => {
+    const h = setupHarness();
+    dispatchPointer(h.listEl, "pointerdown", 100, 196, { eventTarget: h.inboxRow });
+    dispatchPointer(win, "pointermove", 100, 96);
+    flushFrames();
+    expect(h.snapshots.at(-1)?.phase).toBe("dragging");
+    dispatchPointer(win, type, 100, 96);
+    dispatchPointer(win, "pointerup", 100, 96);
+    vi.advanceTimersByTime(SPRING_LOAD_EXPAND_MS);
+    expect([h.drops, h.expanded]).toEqual([[], []]);
+    expect(h.aside.dataset.gestureLock).toBeUndefined();
+    expect(h.snapshots.at(-1)).toEqual({ phase: "idle" });
+    h.controller.dispose();
+  });
+
+  it("cancels cleanly on Escape and live-sync removal with zero mutation", () => {
     const h = setupHarness();
     dispatchPointer(h.listEl, "pointerdown", 100, 196, { eventTarget: h.inboxRow });
     dispatchPointer(win, "pointermove", 100, 96);

@@ -1,6 +1,7 @@
 import { createEffect, createMemo, on, Show } from "solid-js";
 import Ellipsis from "lucide-solid/icons/ellipsis";
 import { isKeyboardActivation } from "../../lib/interaction/inputGuards";
+import type { ThreadPeek } from "../../lib/threads/threadPeek";
 import { i18n, t } from "../../lib/i18n/runtime";
 import { createTitleReveal } from "../../lib/motion/titleReveal";
 import type { SidebarNode } from "../../lib/sidebar/sidebar";
@@ -29,7 +30,7 @@ export interface ThreadListRowProps {
   dragBusy: boolean;
   dragPhase: "dragging" | "settling" | undefined;
   onSelect: (threadId: string) => void;
-  onPeek?: ((threadId: string, byKeyboard?: boolean) => void) | undefined;
+  onPeek?: ThreadPeek["peek"] | undefined;
   onOpenMenu: (
     target: ThreadListMenuTarget,
     element: HTMLElement,
@@ -101,7 +102,7 @@ export function ThreadListRow(props: ThreadListRowProps) {
         })()}
         onClick={(e) => {
           const peek = onPeek();
-          if (e.altKey && peekable() && peek) peek(id());
+          if (e.altKey && peekable() && peek) peek(id(), isKeyboardActivation(e), e.currentTarget);
           else onSelect()(id());
         }}
       >

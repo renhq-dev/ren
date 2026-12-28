@@ -215,7 +215,7 @@
       "literal": 10
     },
     "src/components/sidebar/QuickSwitcher.tsx": {
-      "literal": 9,
+      "literal": 1,
       "template": 3
     },
     "src/components/sidebar/SidebarUpdateCard.tsx": {
@@ -1005,6 +1005,10 @@
     },
     "src/lib/sidebar/sidebarNavigation.ts": {
       "prop:reason:literal": 3
+    },
+    "src/lib/sidebar/switcherHistory.ts": {
+      "literal": 5,
+      "return:literal": 2
     },
     "src/lib/sidebar/threadDrag.ts": {
       "literal": 2,
