@@ -185,6 +185,26 @@ describe("createSchedulesStore", () => {
     expect(exp.api.scheduleList).toHaveBeenCalledTimes(2);
   });
 
+  it("checks a daily schedule even when the grace period puts it beyond one day", async () => {
+    const day = 86_400_000;
+    const { api } = setup([stored("a", { nextRunAt: new Date(START + day).toISOString() })]);
+    await settle();
+    vi.advanceTimersByTime(day);
+    expect(api.scheduleList).toHaveBeenCalledTimes(1);
+    await settle(2000);
+    expect(api.scheduleList).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the last known list if the client disconnects during a refresh", async () => {
+    const { api, store, setConnState } = setup([stored("a")]);
+    await settle();
+    api.scheduleList.mockResolvedValueOnce({ requestId: "", schedules: [], error: null });
+    store.retry();
+    setConnState("reconnecting");
+    await settle();
+    expect(ids(store)).toEqual(["a"]);
+  });
+
   it("preserves prior items on failed refresh, ignores closed-dialog list, and reconnects on error state", async () => {
     const { api, store, setOpen } = setup([stored("a"), stored("b")]);
     await settle();

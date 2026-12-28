@@ -110,8 +110,10 @@ function toScheduleRun(run: StoredRun): ScheduleRun {
 
 function upcomingRunAt(stored: Pick<StoredSchedule, "nextRunAt" | "expiresAt">): string | null {
   const { nextRunAt, expiresAt } = stored;
-  const isPastEnd = nextRunAt && expiresAt && Date.parse(nextRunAt) >= Date.parse(expiresAt);
-  return isPastEnd ? null : nextRunAt;
+  if (!nextRunAt) return null;
+  const next = Date.parse(nextRunAt);
+  if (!Number.isFinite(next) || (expiresAt && next >= Date.parse(expiresAt))) return null;
+  return nextRunAt;
 }
 
 export function applyScheduleState(

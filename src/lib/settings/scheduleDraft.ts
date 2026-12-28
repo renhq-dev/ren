@@ -20,8 +20,6 @@ export interface ScheduleProject {
   isGit: boolean | null;
 }
 
-const trimSlash = (path: string) => normalizePosixPath(path);
-
 export function listScheduleProjects(
   projects: readonly Pick<
     RenProject,
@@ -30,7 +28,7 @@ export function listScheduleProjects(
 ): ScheduleProject[] {
   const listed = new Map<string, ScheduleProject>();
   for (const project of projects) {
-    const path = trimSlash(project.projectRootPath);
+    const path = normalizePosixPath(project.projectRootPath);
     if (!path || listed.has(path)) continue;
     const label =
       project.projectCustomName?.trim() ||
@@ -46,13 +44,13 @@ export function includeScheduleProject(
   projects: readonly ScheduleProject[],
   current: string,
 ): readonly ScheduleProject[] {
-  const own = trimSlash(current);
+  const own = normalizePosixPath(current);
   if (!own || projects.some((project) => project.path === own)) return projects;
   return [{ label: formatHomePath(own), path: own, isGit: null }, ...projects];
 }
 
 export function canUseWorktree(projects: readonly ScheduleProject[], cwd: string): boolean {
-  return projects.find((project) => project.path === trimSlash(cwd))?.isGit !== false;
+  return projects.find((project) => project.path === normalizePosixPath(cwd))?.isGit !== false;
 }
 
 export function pickScheduleProject(
@@ -85,7 +83,7 @@ export function draftFromSchedule(schedule: Schedule, fallbackTimeZone: string):
   return {
     name: schedule.name,
     prompt: schedule.prompt,
-    cwd: trimSlash(schedule.cwd),
+    cwd: normalizePosixPath(schedule.cwd),
     usesWorktree: schedule.usesWorktree,
     provider: schedule.provider,
     model: schedule.model ?? "",
@@ -195,7 +193,7 @@ export function newScheduleDraft(options: {
   const draft: ScheduleDraft = {
     name: "",
     prompt: "",
-    cwd: trimSlash(options.cwd),
+    cwd: normalizePosixPath(options.cwd),
     usesWorktree: false,
     provider: options.catalog[0]?.provider ?? "",
     model: "",
@@ -214,7 +212,7 @@ const comparable = (draft: ScheduleDraft) => ({
   ...draft,
   name: draft.name.trim(),
   prompt: draft.prompt.trim(),
-  cwd: trimSlash(draft.cwd),
+  cwd: normalizePosixPath(draft.cwd),
   expression: normalizeCronExpression(draft.expression),
   options: optionsKey(draft.options),
   systemPrompt: draft.systemPrompt.trim(),
@@ -245,22 +243,8 @@ export function validateScheduleDraft(
 }
 
 export function isScheduleDraftDirty(initial: ScheduleDraft, draft: ScheduleDraft): boolean {
-  const [a, b] = [comparable(initial), comparable(draft)];
-  const diff: Record<keyof ScheduleDraft, boolean> = {
-    name: a.name !== b.name,
-    prompt: a.prompt !== b.prompt,
-    cwd: a.cwd !== b.cwd,
-    usesWorktree: a.usesWorktree !== b.usesWorktree,
-    provider: a.provider !== b.provider,
-    model: a.model !== b.model,
-    thinkingOptionId: a.thinkingOptionId !== b.thinkingOptionId,
-    permissionId: a.permissionId !== b.permissionId,
-    options: a.options !== b.options,
-    systemPrompt: a.systemPrompt !== b.systemPrompt,
-    expression: a.expression !== b.expression,
-    timeZone: a.timeZone !== b.timeZone,
-  };
-  return Object.values(diff).some(Boolean);
+  const before: Record<string, unknown> = comparable(initial);
+  return Object.entries(comparable(draft)).some(([key, value]) => before[key] !== value);
 }
 
 export function buildScheduleCreate(draft: ScheduleDraft): ScheduleCreateInput {
@@ -284,7 +268,7 @@ export function buildScheduleCreate(draft: ScheduleDraft): ScheduleCreateInput {
       type: "new-agent",
       config: {
         provider: harnessId,
-        cwd: trimSlash(draft.cwd),
+        cwd: normalizePosixPath(draft.cwd),
         isolation: draft.usesWorktree ? "worktree" : "local",
         ...(model ? { model } : {}),
         ...(reasoningId ? { thinkingOptionId: reasoningId } : {}),

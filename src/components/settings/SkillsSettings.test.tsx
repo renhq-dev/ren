@@ -43,14 +43,16 @@ async function open(state: { on: string[]; edited?: string[]; personal?: HostSki
       if (!confirm.includes(name)) on[input.on ? "add" : "delete"](name);
     return { skills: list(), confirm };
   });
+  const read = vi.fn(async () => ({ body: "# Steps to follow" }));
   const invokePluginRpc = async (_plugin: string, method: string, input: never) =>
-    method === "list" ? list() : method === "read" ? { body: "# Steps to follow" } : set(input);
+    method === "list" ? list() : method === "read" ? read() : set(input);
   const client = { admin: { invokePluginRpc } } as unknown as RenDaemonClient;
   const [current, setCurrent] = createSignal(client);
+  const [connected, setConnected] = createSignal(true);
   const mounted = mountSettings((guard) => (
     <SkillsSettings
       client={current()}
-      connected
+      connected={connected()}
       harnessCatalog={catalog}
       hostId={null}
       onOpenInstructions={() => {}}
@@ -62,6 +64,8 @@ async function open(state: { on: string[]; edited?: string[]; personal?: HostSki
   await vi.waitFor(() => expect(container.querySelector("[data-skill]")).not.toBeNull());
   return {
     ...mounted,
+    read,
+    setConnected,
     reconnect: () => setCurrent({ ...client }),
     set,
     names: () =>
@@ -156,6 +160,49 @@ describe("SkillsSettings", () => {
     expect([isOn(s.toggle("ren")), s.button("Turn all on")]).toEqual([true, undefined]);
     s.button("Confirm replace")!.click();
     await vi.waitFor(() => expect(isOn(s.toggle("ren-panel"))).toBe(true));
+  });
+
+  it("only submits one bulk change while the daemon is answering", async () => {
+    const s = await open({ on: [] });
+    const all = s.button("Turn all on")!;
+    all.click();
+    all.click();
+    await settle();
+    expect(s.set).toHaveBeenCalledTimes(1);
+    expect(isOn(s.toggle("ren-panel"))).toBe(true);
+  });
+
+  it("ignores confirmation requests from a replaced client or closed tab", async () => {
+    const s = await open({ on: ["ren"], edited: ["ren"] });
+    s.toggle("ren").click();
+    s.reconnect();
+    await settle();
+    expect(s.button("Confirm delete")).toBeUndefined();
+    s.toggle("ren").click();
+    s.close();
+    view = null;
+    await settle();
+    const escape = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+    document.dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(false);
+  });
+
+  it("keeps the reconnected skill body when a previous read finishes late", async () => {
+    const s = await open({ on: ["ren"] });
+    let finish!: () => void;
+    s.read.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ body: "Older copy" });
+        }),
+    );
+    s.click('[data-skill="ren"]');
+    s.setConnected(false);
+    s.setConnected(true);
+    await vi.waitFor(() => expect(s.container.textContent).toContain("Steps to follow"));
+    finish();
+    await settle();
+    expect(s.container.textContent).toContain("Steps to follow");
   });
 
   it("never takes a second Turn all on as the answer, and asks about each copy in turn", async () => {

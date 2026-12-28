@@ -420,6 +420,9 @@ describe("cadence, time zones, and cron validation", () => {
       nextRunAt: "2026-12-16T06:00:00.000Z",
       expiresAt: "2026-12-15T11:00:00.000Z",
     });
+    const invalid = schedule({ nextRunAt: "not-a-date" });
+    expect(describeNextRun(invalid, context)).toEqual(describeNextRun(ending, context));
+    expect(formatScheduleState(invalid, context)).toBe(formatScheduleState(ending, context));
     expect(formatScheduleState(ending, context)).toBe("No more runs");
     expect(describeNextRun(ending, context)).toEqual({ text: "No more runs", side: null });
     expect(formatScheduleState(schedule({ nextRunAt: "2026-12-15T23:30:00.000Z" }), context)).toBe(

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { validateCronExpression as validateProtocolCronExpression } from "@ren/protocol/schedule/cron-expression";
+import { describeNextRun } from "./schedules";
 import { runSeeded, type SeededPrng } from "../../test/prng";
 import {
   applyCadencePreset,
+  cadenceSource,
   describeCadence,
   describeCronPreview,
   detectCadencePreset,
@@ -218,14 +220,14 @@ function randomExpression(rng: SeededPrng): string {
 
   if (mode < 20) {
     const dayPattern = rng.pick([
-      "* *",
-      "* 1-5",
-      "* 0,6",
-      `* ${rng.int(7)}`,
-      `* 1,3,5`,
-      `${1 + rng.int(28)} *`,
-      `1,15 *`,
-      `${1 + rng.int(28)} ${1 + rng.int(12)}`,
+      "* * *",
+      "* * 1-5",
+      "* * 0,6",
+      `* * ${rng.int(7)}`,
+      "* * 1,3,5",
+      `${1 + rng.int(28)} * *`,
+      "1,15 * *",
+      `${1 + rng.int(28)} ${1 + rng.int(12)} *`,
     ]);
     const timePattern = rng.pick([
       `* *`,
@@ -238,7 +240,7 @@ function randomExpression(rng: SeededPrng): string {
       `0,30 9,17`,
       `0,15,30,45 9,10`,
     ]);
-    const parts = `${timePattern} ${dayPattern} *`.split(" ").slice(0, 5);
+    const parts = `${timePattern} ${dayPattern}`.split(" ");
     return pad(parts.join(sep()));
   }
   if (mode < 44) {
@@ -471,6 +473,25 @@ describe("scheduleCron adversarial fuzz", () => {
     expect(invalidCount).toBeGreaterThan(40);
     expect(parsedCount).toBeGreaterThan(20);
     expect(unsupportedCount).toBeGreaterThan(40);
+  });
+
+  it("preserves milliseconds in rolling cadences and renders their next run", async () => {
+    await runSeeded("scheduleCron.every", 0x2c01_0002, (rng) => {
+      const nowMs = Date.UTC(2024, 1, 29, 23, 59, 59);
+      for (let i = 0; i < 48; i++) {
+        const everyMs = rng.int(60) * 1000 + rng.pick([1, 500, 999]);
+        const cadence = { type: "every", everyMs } as const;
+        expect(describeCadence(cadence)).toBe(`Every ${everyMs / 1000} sec`);
+        expect(cadenceSource(cadence)).toBe(`${everyMs / 1000}s`);
+        const nextRunAt = new Date(nowMs + everyMs).toISOString();
+        const next = describeNextRun(
+          { isRunning: false, status: "active", nextRunAt },
+          { nowMs, timeZone: rng.pick(VALID_TIME_ZONES), locale: "en-GB" },
+        );
+        expect(next.text).toBeTruthy();
+        expect(next.side).toBe("in 1 min.");
+      }
+    });
   });
 
   it("fuzzes isValidTimeZone and foreignTimeZone without throws or prototype pollution", async () => {

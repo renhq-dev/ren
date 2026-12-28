@@ -1,4 +1,8 @@
-import { CRON_FIELD_BOUNDS, parseCronFieldValues } from "@ren/protocol/schedule/cron-expression";
+import {
+  CRON_FIELD_BOUNDS,
+  parseCronExpression,
+  parseCronFieldValues,
+} from "@ren/protocol/schedule/cron-expression";
 import { dateFormat, GREGORIAN_LATIN_LOCALE } from "../dateFormat";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
@@ -128,7 +132,7 @@ function parseCronDay(
 function parseCronTime(
   minutes: readonly number[],
   hours: readonly number[],
-  hourSource: string,
+  wildcardHour: boolean,
 ): CronTimeSchedule {
   const firstMinute = minutes[0] ?? 0;
   const firstHour = hours[0] ?? 0;
@@ -164,9 +168,7 @@ function parseCronTime(
     };
   } else if (minutes.length === 1) {
     const hourStep =
-      hours.length > 2 || (hours.length === 2 && hourSource.startsWith("*/"))
-        ? evenStep(hours, 24)
-        : null;
+      hours.length > 2 || (hours.length === 2 && wildcardHour) ? evenStep(hours, 24) : null;
     if (hourStep !== null) {
       return {
         kind: "every_n_hours",
@@ -185,29 +187,18 @@ function parseCronTime(
 }
 
 export function parseCronCadence(expression: string): ParsedCronCadence {
-  const fields = expression.trim().split(/\s+/);
-  if (fields.length !== 5) return { kind: "unsupported", raw: expression };
-  const [minuteField = "", hourField = "", dayField = "", monthField = "", weekdayField = ""] =
-    fields;
-  const matchesEitherDay = !dayField.startsWith("*") && !weekdayField.startsWith("*");
-  if (matchesEitherDay) return { kind: "unsupported", raw: expression };
-  const minutes = CRON_FIELD_BOUNDS[0]
-    ? parseCronFieldValues(minuteField, CRON_FIELD_BOUNDS[0])
-    : null;
-  const hours = CRON_FIELD_BOUNDS[1] ? parseCronFieldValues(hourField, CRON_FIELD_BOUNDS[1]) : null;
-  const days = CRON_FIELD_BOUNDS[2] ? parseCronFieldValues(dayField, CRON_FIELD_BOUNDS[2]) : null;
-  const months = CRON_FIELD_BOUNDS[3]
-    ? parseCronFieldValues(monthField, CRON_FIELD_BOUNDS[3])
-    : null;
-  const weekdays = CRON_FIELD_BOUNDS[4]
-    ? parseCronFieldValues(weekdayField, CRON_FIELD_BOUNDS[4])
-    : null;
-  if (!minutes || !hours || !days || !months || !weekdays) {
-    return { kind: "unsupported", raw: expression };
+  const unsupported = { kind: "unsupported", raw: expression } as const;
+  let cron;
+  try {
+    cron = parseCronExpression(expression);
+  } catch {
+    return unsupported;
   }
-  const day = parseCronDay(days, months, weekdays);
-  if (!day) return { kind: "unsupported", raw: expression };
-  return { kind: "parsed", day, time: parseCronTime(minutes, hours, hourField) };
+  const { minute, hour, dayOfMonth, month, dayOfWeek } = cron;
+  if (!dayOfMonth.isWildcard && !dayOfWeek.isWildcard) return unsupported;
+  const day = parseCronDay(dayOfMonth.values, month.values, dayOfWeek.values);
+  if (!day) return unsupported;
+  return { kind: "parsed", day, time: parseCronTime(minute.values, hour.values, hour.isWildcard) };
 }
 
 function formatCronMonthDay(month: number, day: number, formatLocale: string): string {
@@ -421,7 +412,7 @@ function describeInterval(everyMs: number, translator: Translator): string {
     "second" as const,
     1000,
   ];
-  const count = Math.max(1, Math.round(everyMs / size));
+  const count = everyMs / size;
   switch (unit) {
     case "day":
       return translator.t("schedules.interval.days", { count });
@@ -474,9 +465,13 @@ export function describeCadence(
 }
 
 export function cadenceSource(cadence: ScheduleCadence, translator: Translator = i18n()): string {
-  return cadence.type === "every"
-    ? formatDuration(cadence.everyMs, translator)
-    : cadence.expression;
+  if (cadence.type === "cron") return cadence.expression;
+  if (cadence.everyMs % 1000 === 0) return formatDuration(cadence.everyMs, translator);
+  return translator.format.number(cadence.everyMs / 1000, {
+    style: "unit",
+    unit: "second",
+    unitDisplay: "narrow",
+  });
 }
 
 export function describeRepeats(

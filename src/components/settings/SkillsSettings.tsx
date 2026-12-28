@@ -1,4 +1,4 @@
-import { createMemo, createSignal, mergeProps, onCleanup, Show, type JSX } from "solid-js";
+import { createMemo, createSignal, mergeProps, on, onCleanup, Show, type JSX } from "solid-js";
 import type { BuiltInSkill, HostSkill } from "@ren/protocol/ren/skills";
 import { createArmConfirm } from "../../lib/interaction/confirm";
 import { blockRepeatedEnter } from "../../lib/interaction/inputGuards";
@@ -48,6 +48,10 @@ const confirmDetail = (on: boolean) =>
   on ? t("settings.skills.replacesCopy") : t("settings.skills.deletesEdits");
 
 function createSkillSwitches(store: HostSkillsStore, view: () => HTMLElement | undefined) {
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
   const [asking, setAsking] = createSignal<{ name: string; on: boolean; rest: string[] } | null>(
     null,
   );
@@ -76,6 +80,7 @@ function createSkillSwitches(store: HostSkillsStore, view: () => HTMLElement | u
   ) => {
     const pressed = document.activeElement;
     const pending = await store.set(names, on, confirmed);
+    if (disposed) return;
     const name = pending.at(0);
     const rest = pending.slice(1);
     const stillOwned =
@@ -118,17 +123,18 @@ function SkillSwitch(props: {
   switches: SkillSwitches;
   connected: boolean;
 }) {
-  const name = () => props.skill.name;
+  const name = createMemo(() => props.skill.name);
+  const switches = createMemo(() => props.switches);
   useArmAnnouncement(
-    () => Boolean(props.switches.asking(name())),
+    () => Boolean(switches().asking(name())),
     () => {
-      const asked = props.switches.asking(name());
+      const asked = switches().asking(name());
       return asked ? confirmLabel(asked.on) : "";
     },
   );
   return (
     <Show
-      when={props.switches.asking(name())}
+      when={switches().asking(name())}
       fallback={
         <Toggle
           class={split.control}
@@ -136,7 +142,7 @@ function SkillSwitch(props: {
           aria-label={t("settings.skills.enabledAria", { name: name() })}
           data-skill-control={name()}
           disabled={!props.connected}
-          onChange={(next) => void props.switches.press([name()], next)}
+          onChange={(next) => void switches().press([name()], next)}
         />
       }
     >
@@ -156,8 +162,8 @@ function SkillSwitch(props: {
           onKeyDown={(e) => {
             blockRepeatedEnter(e);
           }}
-          onClick={() => props.switches.confirm(name())}
-          onBlur={props.switches.blur}
+          onClick={() => switches().confirm(name())}
+          onBlur={(e) => switches().blur(e)}
         >
           {confirmLabel(asked().on)}
         </Button>
@@ -212,25 +218,20 @@ function SkillDetail(props: {
 }) {
   const [body, setBody] = createSignal<string | null>(null);
   const [problem, setProblem] = createSignal<string | null>(null);
-  let disposed = false;
-  onCleanup(() => {
-    disposed = true;
-  });
-
-  const load = async () => {
-    setProblem(null);
-    try {
-      const next = await props.store.read(props.skill.name);
-      if (!disposed) setBody(next);
-    } catch (err) {
-      if (!disposed)
-        setProblem(t("settings.skills.loadSkillMdFailed", { error: daemonErrorText(err) }));
-    }
-  };
+  const [attempt, setAttempt] = createSignal(0);
+  const name = createMemo(() => props.skill.name);
   bindHostResource(
-    () => props.connected && body() === null,
-    () => {
-      void load();
+    () => props.connected && { store: props.store, name: name(), attempt: attempt() },
+    async ({ store, name }, isLive) => {
+      setBody(null);
+      setProblem(null);
+      try {
+        const next = await store.read(name);
+        if (isLive()) setBody(next);
+      } catch (err) {
+        if (isLive())
+          setProblem(t("settings.skills.loadSkillMdFailed", { error: daemonErrorText(err) }));
+      }
     },
   );
 
@@ -241,7 +242,7 @@ function SkillDetail(props: {
         message={problem()}
         action={t("settings.actions.retry")}
         disabled={!props.connected}
-        onAction={() => void load()}
+        onAction={() => setAttempt((n) => n + 1)}
       />
       <SettingsScroll tabIndex={0} role="region" aria-label={props.skill.name}>
         <div class={list.list}>
@@ -297,7 +298,11 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
   const [selected, setSelected] = createSignal<string | null>(null);
   let viewEl: HTMLDivElement | undefined;
   const drilldown = createSettingsDrilldown({ getRoot: () => viewEl });
-  const switches = createSkillSwitches(store, () => viewEl);
+  const switches = createMemo(
+    on([currentStore, () => props.connected], ([current]) =>
+      createSkillSwitches(current, () => viewEl),
+    ),
+  );
   const turningOn = createDelayedPending(() => store.switching().size > 1);
 
   bindHostResource(
@@ -370,10 +375,11 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
                     size="sm"
                     pending={turningOn()}
                     disabled={!props.connected}
+                    aria-disabled={store.switching().size > 0 || undefined}
                     onClick={() => {
                       const skills = store.skills();
                       if (!skills) return;
-                      void switches.press(
+                      void switches().press(
                         skills.builtIn.map((skill) => skill.name),
                         true,
                       );
@@ -390,7 +396,7 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
               <Keyed each={builtIn()} by={(skill) => skill.name}>
                 {(skill) => {
                   const warning = createMemo(() => {
-                    const asked = switches.asking(skill().name);
+                    const asked = switches().asking(skill().name);
                     return asked && confirmDetail(asked.on);
                   });
                   return (
@@ -403,7 +409,7 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
                       <SkillSwitch
                         skill={skill()}
                         store={store}
-                        switches={switches}
+                        switches={switches()}
                         connected={props.connected}
                       />
                     </SkillRow>
@@ -488,7 +494,7 @@ function SkillsView(props: SkillsSettingsProps & { client: RenDaemonClient }) {
           {(skill) => (
             <SkillDetail
               skill={skill()}
-              store={store}
+              store={currentStore()}
               harnessCatalog={props.harnessCatalog}
               client={props.client}
               hostId={props.hostId}

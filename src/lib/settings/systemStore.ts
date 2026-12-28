@@ -63,19 +63,17 @@ export function createSystemStore(client: RenDaemonClient) {
   const [savingPredictions, setSavingPredictions] = createSignal(false);
   const [savingTitles, setSavingTitles] = createSignal(false);
   const [diagnostics, setDiagnostics] = createSignal<string | null>(null);
-  const [loadFailures, setLoadFailures] = createSignal<
-    ReadonlyArray<{ source: Exclude<SystemLoadSource, "config">; message: string }>
-  >([]);
+  const [modelError, setModelError] = createSignal<string | null>(null);
+  const [statusError, setStatusError] = createSignal<string | null>(null);
+  const [clientsError, setClientsError] = createSignal<string | null>(null);
   const loadError = (sources?: readonly SystemLoadSource[]) => {
-    if (!sources || sources.includes("config")) {
-      const configErr = hostConfig.error();
-      if (configErr) return configErr;
-    }
+    const include = (source: SystemLoadSource) => !sources || sources.includes(source);
     return (
-      (sources
-        ? loadFailures().find((failure) => sources.includes(failure.source))
-        : loadFailures()[0]
-      )?.message ?? null
+      (include("config") && hostConfig.error()) ||
+      (include("models") && modelError()) ||
+      (include("status") && statusError()) ||
+      (include("clients") && clientsError()) ||
+      null
     );
   };
   const [actionError, setActionError] = createSignal<string | null>(null);
@@ -121,7 +119,11 @@ export function createSystemStore(client: RenDaemonClient) {
     const seq = startModels();
     try {
       const next = await client.admin.listLocalSpeechModels();
-      if (seq === modelSeq) setModels(next);
+      if (seq !== modelSeq) return;
+      batch(() => {
+        setModels(next);
+        setModelError(null);
+      });
     } finally {
       pollModels(seq);
     }
@@ -133,13 +135,17 @@ export function createSystemStore(client: RenDaemonClient) {
     status: PromiseSettledResult<Awaited<ReturnType<typeof readStatus>>>,
     clients: PromiseSettledResult<Awaited<ReturnType<typeof readClients>>>,
   ) =>
-    setSummary(
-      readDaemonSummary(
-        serverInfo(),
-        status.status === "fulfilled" ? status.value : null,
-        clients.status === "fulfilled" ? clients.value.sessions : null,
-      ),
-    );
+    batch(() => {
+      setSummary(
+        readDaemonSummary(
+          serverInfo(),
+          status.status === "fulfilled" ? status.value : null,
+          clients.status === "fulfilled" ? clients.value.sessions : null,
+        ),
+      );
+      setStatusError(status.status === "rejected" ? errorText(status.reason) : null);
+      setClientsError(clients.status === "rejected" ? errorText(clients.reason) : null);
+    });
   const refreshSummary = async () => {
     const seq = ++summarySeq;
     const [status, clients] = await Promise.allSettled([readStatus(), readClients()]);
@@ -150,7 +156,11 @@ export function createSystemStore(client: RenDaemonClient) {
     const seq = ++loadSeq;
     const summaryAt = ++summarySeq;
     const modelsAt = startModels();
-    setLoadFailures([]);
+    batch(() => {
+      setModelError(null);
+      setStatusError(null);
+      setClientsError(null);
+    });
     const [configCapture, modelList, status, clients] = await Promise.allSettled([
       hostConfig.capture(
         options?.reuseConfig !== undefined ? { reuseLoaded: options.reuseConfig } : undefined,
@@ -162,17 +172,11 @@ export function createSystemStore(client: RenDaemonClient) {
     if (seq !== loadSeq) return;
     const captured = configCapture.status === "fulfilled" ? configCapture.value : null;
     const configCurrent = captured?.isCurrent() ?? false;
-    const failures = (
-      [
-        ["models", modelList],
-        ["status", status],
-        ["clients", clients],
-      ] as const
-    ).flatMap(([source, res]) =>
-      res.status === "rejected" ? [{ source, message: errorText(res.reason) }] : [],
-    );
     batch(() => {
-      if (modelList.status === "fulfilled" && modelsAt === modelSeq) setModels(modelList.value);
+      if (modelsAt === modelSeq) {
+        if (modelList.status === "fulfilled") setModels(modelList.value);
+        else setModelError(errorText(modelList.reason));
+      }
       captured?.commit();
       if (summaryAt === summarySeq) applySummary(status, clients);
       if (
@@ -183,7 +187,6 @@ export function createSystemStore(client: RenDaemonClient) {
       ) {
         setLoaded(true);
       }
-      setLoadFailures(failures);
     });
     pollModels(modelsAt);
   };

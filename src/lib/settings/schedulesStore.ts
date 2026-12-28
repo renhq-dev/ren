@@ -135,31 +135,25 @@ export function createSchedulesStore(options: {
     schedules()?.find((schedule) => schedule.id === id)?.title ??
     t("settings.schedules.fallbackTitle");
 
-  const load = async (current: number) => {
-    const list = await requireClient().scheduleList();
-    if (current !== token) return null;
-    if (list.error) throw new Error(list.error);
-    const known = new Map(schedules()?.map((schedule) => [schedule.id, schedule]));
-    const loaded = list.schedules.filter(isThreadSchedule).map((stored) => {
-      const previous = known.get(stored.id);
-      if (previous?.revision === stored.updatedAt) return previous;
-      const next = toSchedule(stored);
-      return next && keepEarlierRuns(next, previous);
-    });
-    return sortSchedules(loaded.filter((schedule) => schedule !== null));
-  };
-
   const refresh = async () => {
-    if (!options.isOpen()) return;
+    if (!options.isOpen() || !connected()) return;
     const current = ++token;
     const startedMs = Date.now();
     setLoadState({ kind: "loading" });
     try {
-      const loaded = await load(current);
-      if (!loaded) return;
+      const list = await requireClient().scheduleList();
+      if (current !== token) return;
+      if (list.error) throw new Error(list.error);
+      const known = new Map(schedules()?.map((schedule) => [schedule.id, schedule]));
+      const loaded = list.schedules.filter(isThreadSchedule).map((stored) => {
+        const previous = known.get(stored.id);
+        if (previous?.revision === stored.updatedAt) return previous;
+        const next = toSchedule(stored);
+        return next && keepEarlierRuns(next, previous);
+      });
       loadedFromMs = startedMs;
       batch(() => {
-        setSchedules(loaded);
+        setSchedules(sortSchedules(loaded.filter((schedule) => schedule !== null)));
         setNowMs(Date.now());
         setLoadState({ kind: "ready" });
       });
@@ -299,14 +293,15 @@ export function createSchedulesStore(options: {
 
   createEffect(
     on([options.isOpen, connected, options.clientEpoch], ([isOpen, isConnected], previous) => {
-      if (!isOpen) {
+      if (isOpen) {
+        if (!previous?.[0]) clearActionError();
+        setNowMs(Date.now());
+      }
+      if (isOpen && isConnected) void refresh();
+      else {
         token++;
         setLoadState((prev) => (prev.kind === "loading" ? { kind: "idle" } : prev));
-        return;
       }
-      if (!previous?.[0]) clearActionError();
-      setNowMs(Date.now());
-      if (isConnected) void refresh();
     }),
   );
 
@@ -322,15 +317,23 @@ export function createSchedulesStore(options: {
 
   createEffect(() => {
     if (!options.isOpen() || !connected()) return;
-    const now = Date.now();
     const checks = (schedules() ?? [])
       .flatMap((schedule) =>
         schedule.status === "active" ? [schedule.nextRunAt, schedule.expiresAt] : [],
       )
       .map((due) => Date.parse(due ?? "") + DUE_GRACE_MS)
-      .filter((check) => check > loadedFromMs && check - now < MAX_DUE_WAIT_MS);
+      .filter((check) => check > loadedFromMs);
     if (checks.length === 0) return;
-    const timer = setTimeout(() => void refresh(), Math.max(0, Math.min(...checks) - now));
+    const due = Math.min(...checks);
+    let timer: ReturnType<typeof setTimeout>;
+    const scheduleCheck = () => {
+      const wait = due - Date.now();
+      timer =
+        wait > MAX_DUE_WAIT_MS
+          ? setTimeout(scheduleCheck, MAX_DUE_WAIT_MS)
+          : setTimeout(() => void refresh(), Math.max(0, wait));
+    };
+    scheduleCheck();
     onCleanup(() => clearTimeout(timer));
   });
 

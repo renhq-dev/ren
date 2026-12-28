@@ -446,6 +446,25 @@ describe("createSystemStore", () => {
     });
   });
 
+  it("drops stale speech model and summary failures after newer reads succeed", async () => {
+    const { store, admin } = setup();
+    await store.load();
+    admin.listLocalSpeechModels.mockRejectedValueOnce(new Error("models offline"));
+    admin.getDaemonStatus.mockRejectedValueOnce(new Error("status offline"));
+    let finish!: () => void;
+    admin.listConnectedClients.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ sessions: [] });
+        }),
+    );
+    const loading = store.load();
+    await Promise.all([store.setDictationEnabled(false), store.refreshSummary()]);
+    finish();
+    await loading;
+    expect(store.loadError()).toBeNull();
+  });
+
   it("filters load errors by source so Hosts ignores speech model failures", async () => {
     const { store, admin } = setup();
     admin.listLocalSpeechModels.mockRejectedValueOnce(
@@ -461,6 +480,10 @@ describe("createSystemStore", () => {
     admin.getDaemonStatus.mockRejectedValueOnce(new Error("status failed"));
     await store.load();
     expect(store.loadError(["status", "clients"])).toBe("status failed");
+    await store.refreshSummary();
+    expect(store.loadError()).toBe("Local speech models are unavailable");
+    await store.setDictationEnabled(false);
+    expect(store.loadError()).toBeNull();
 
     const shared = setup();
     shared.config.get.mockRejectedValueOnce(new Error("locked"));
