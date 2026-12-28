@@ -242,6 +242,28 @@ describe("createBlockPatcher", () => {
     patch.dispose();
   });
 
+  it.each(["Alpha beta.", "Alpha beta <code>cmd</code>", "Supercalifragilistic"])(
+    "preserves a selection in plain text after streaming %s",
+    (settled) => {
+      const root = mountDom();
+      const now = vi.spyOn(performance, "now").mockReturnValue(0);
+      const patch = createBlockPatcher(root, "block", "fade");
+      patch(["<p>Alpha</p>"], true, true);
+      patch(["<p>Alpha beta</p>"], false, true);
+      now.mockReturnValue(FADE_MS + 1);
+      patch([`<p>${settled}</p>`], false, true);
+      const prefix = root.querySelector("p")!.firstChild!;
+      const selection = dom!.window.getSelection()!;
+      selection.setBaseAndExtent(prefix, 0, prefix, 5);
+      patch([`<p>${settled} next</p>`], false, true);
+      expect(selection.toString()).toBe(settled.slice(0, 5));
+      expect(Array.from(root.querySelectorAll("span[data-word]"), (el) => el.textContent)).toEqual([
+        "next",
+      ]);
+      patch.dispose();
+    },
+  );
+
   it("keeps expired word spans and active selections intact during mid-stream appends past FADE_MS", () => {
     vi.useFakeTimers();
     try {

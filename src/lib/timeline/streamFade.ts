@@ -352,7 +352,10 @@ function patchChildren(
     if (updateMounted && to instanceof HTMLElement) {
       updateMounted(to);
     } else if (match instanceof Text && to instanceof Text) {
-      if (match.data !== to.data) match.data = to.data;
+      if (match.data !== to.data) {
+        if (to.data.startsWith(match.data)) match.appendData(to.data.slice(match.length));
+        else match.data = to.data;
+      }
     } else {
       patchChildren(match, to, fadeClass, chromeClass, animateChrome, ignoredAttrsFor);
     }
@@ -545,7 +548,7 @@ export function createBlockPatcher(
     shownText = nextText;
     batches = plan.batches;
     if (!streaming || hydrating) wrapFloor = null;
-    else if (addedWordSpans) wrapFloor = plan.wrapFrom;
+    else if (parsed.some(Boolean)) wrapFloor = addedWordSpans ? plan.wrapFrom : null;
     if (addedWordSpans) hasWordSpans = true;
     if (streaming) {
       clearTimer();
