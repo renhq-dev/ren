@@ -271,9 +271,6 @@ describe("bindVisualViewport & keyboard.js", () => {
 
   const nativeKeyboard = (target: EventTarget, detail: unknown) =>
     target.dispatchEvent(new CustomEvent("ren-native-keyboard", { detail }));
-  const composer = {
-    matches: (selector: string) => selector === "[data-composer-input]",
-  } as unknown as Element;
 
   it("distinguishes shortcut bar from full touch keyboard, ignores fine pointers, and cleans up on unbind", () => {
     const h = createViewportHarness({
@@ -438,43 +435,17 @@ describe("bindVisualViewport & keyboard.js", () => {
     expect([h.dataset.keyboardOpen, h.rootProps.has("--vv-height")]).toEqual([undefined, false]);
   });
 
-  it("holds the composer above the recent paste row through typing and deletion", () => {
+  it("immediately follows the keyboard when typing dismisses the recent paste row", () => {
     const h = createViewportHarness({ innerHeight: 844, vvHeight: 844 });
-    h.state.activeElement = composer;
+    h.state.activeElement = {
+      matches: (selector: string) => selector === "[data-composer-input]",
+    } as unknown as Element;
     const unbind = bindVisualViewport();
-    const heights: number[] = [];
-    const stop = onVisualViewportResize(() => heights.push(getVisualViewportBounds().height));
-    runShellKeyboard(301);
     runShellKeyboard(328);
-    for (const inset of [301, 328, 301, 328]) runShellKeyboard(inset, 0);
-    expect(heights).toEqual([543, 516]);
-    runShellKeyboard(380, 0);
-    runShellKeyboard(301, 0);
-    runShellKeyboard(0);
-    runShellKeyboard(301);
-    expect(heights.slice(2)).toEqual([464, 543, 844, 543]);
-    stop();
-    unbind();
-  });
-
-  it("releases the paste space for other inputs and honors animated contractions", () => {
-    vi.useFakeTimers();
-    const h = createViewportHarness({ innerHeight: 844, vvHeight: 844 });
-    const unbind = bindVisualViewport();
-    h.state.activeElement = composer;
-    runShellKeyboard(328);
-    runShellKeyboard(301, 0);
     expect(getVisualViewportBounds().height).toBe(516);
-    h.state.activeElement = { matches: () => false } as unknown as Element;
-    h.docTarget.dispatchEvent(new Event("focusin"));
-    expect(getVisualViewportBounds().height).toBe(543);
-    runShellKeyboard(328);
     runShellKeyboard(301, 0);
     expect(getVisualViewportBounds().height).toBe(543);
-    h.state.activeElement = composer;
-    runShellKeyboard(328);
-    runShellKeyboard(301, 250);
-    expect(getVisualViewportBounds().height).toBe(543);
+    expect(h.rootProps.get("--vv-height")).toBe("max(120px, calc(100dvh - 301px))");
     unbind();
   });
 

@@ -32,7 +32,6 @@ const PINCH_ZOOM_THRESHOLD = 1.02;
 const ACTIVE_HEIGHT_DELTA_PX = 2;
 export const KEYBOARD_OPEN_DELTA_PX = 40;
 const FULL_KEYBOARD_DELTA_PX = 150;
-const RECENT_PASTE_HEIGHT_PX = 27;
 const MIN_VIEWPORT_HEIGHT_PX = 120;
 const WIDTH_CHANGE_EPSILON_PX = 2;
 const ROTATION_SWAP_TOLERANCE_PX = 80;
@@ -485,37 +484,14 @@ export function bindVisualViewport(options: BindVisualViewportOptions = {}): () 
     scheduleSettle();
   };
 
-  let deferredInset: number | null = null;
-  const composerFocused = () => document.activeElement?.matches("[data-composer-input]");
-
-  const onTransitionEvent = (event: Event) => {
-    if (
-      deferredInset !== null &&
-      (event.type === "orientationchange" || (event.type === "focusin" && !composerFocused()))
-    ) {
-      nativeInset = deferredInset;
-      deferredInset = null;
-      flight.set(nativeInset);
-    }
+  const onTransitionEvent = () => {
     scheduleApply();
     scheduleSettle();
   };
 
   const onNativeKeyboard = (e: Event) => {
     const next = readNativeKeyboard((e as CustomEvent<unknown>).detail);
-    if (!next) return;
-    deferredInset = null;
-    if (next.inset === nativeInset) return;
-    if (
-      nativeInset !== null &&
-      next.duration === 0 &&
-      next.inset >= FULL_KEYBOARD_DELTA_PX &&
-      nativeInset - next.inset === RECENT_PASTE_HEIGHT_PX &&
-      composerFocused()
-    ) {
-      deferredInset = next.inset;
-      return;
-    }
+    if (!next || next.inset === nativeInset) return;
     if (nativeInset === null) writeAppRoot(0);
     nativeInset = next.inset;
     clearSettle();
