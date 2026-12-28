@@ -356,14 +356,12 @@ export function createLocationGitStore(options: LocationGitStoreOptions) {
   const peerLink = createMemo<{ hostId: HostId | null; reachable: boolean }>(
     (prev) => {
       const hostId = threadHostId();
-      const pool = daemon.hostPool;
-      if (!hostId || threadClient() || !pool.loaded()) return { hostId, reachable: true };
-      const peer = pool.hostById().get(hostId);
-      if (!peer?.enabled) return { hostId, reachable: false };
+      if (!hostId || threadClient()) return { hostId, reachable: true };
+      const { link } = daemon.hostPool.peerSnapshot(hostId);
       const retrying = prev.hostId === hostId && !prev.reachable;
       return {
         hostId,
-        reachable: peer.status === "online" || (peer.status === "connecting" && !retrying),
+        reachable: link === "loading" || link === "online" || (link === "connecting" && !retrying),
       };
     },
     { hostId: null, reachable: true },

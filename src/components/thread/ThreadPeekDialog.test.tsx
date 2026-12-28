@@ -8,7 +8,11 @@ import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
 import { contentHostId } from "../../lib/daemon/hostRef";
 import type { AlternateAccount } from "../../lib/harnesses/harnessAccounts";
 import type { HarnessCatalogEntry } from "../../lib/harnesses/models";
-import type { HarnessSubagentInfo, RoutedRenDaemonClient } from "../../lib/daemon/daemon";
+import type {
+  DaemonConnState,
+  HarnessSubagentInfo,
+  RoutedRenDaemonClient,
+} from "../../lib/daemon/daemon";
 import { PRESENCE_EXIT_MS } from "../../lib/motion/presence";
 import { createSkillCache } from "../../lib/composer/skills";
 import {
@@ -113,6 +117,7 @@ async function openPeek(
     hostLabel?: string | null;
     stageThreadId?: string;
     hostOffline?: string | null;
+    connState?: () => DaemonConnState;
     canOpen?: boolean;
     onOpen?: (id: string) => void;
     onRespond?: (threadId: string, requestId: string) => Promise<void>;
@@ -147,7 +152,7 @@ async function openPeek(
             stageThreadId={opts.stageThreadId ?? null}
             lookup={{ get: () => readFound(), request, reset: () => {} }}
             scope={scope}
-            connState="connected"
+            connState={opts.connState?.() ?? "connected"}
             threads={readFound() ? [readFound()!] : []}
             skillCache={createSkillCache()}
             isMobile={opts.isMobile ?? false}
@@ -204,6 +209,27 @@ describe("ThreadPeekDialog", () => {
       expect(header.querySelector("[data-host-tag]")?.textContent ?? null).toBe(expected);
     },
   );
+
+  it("stops loading a missing peer while the primary reconnects, then resumes the lookup", async () => {
+    const [connState, setConnState] = createSignal<DaemonConnState>("reconnecting");
+    const [client, setClient] = createSignal<RoutedRenDaemonClient | null>(null);
+    const id = `gpu:${ID}`;
+    const { body, request } = await openPeek(null, {
+      id,
+      connState,
+      get client() {
+        return client();
+      },
+    });
+    expect(body.querySelector('[aria-busy="true"]')).toBeNull();
+    expect(body.textContent).toMatch(/reconnect/i);
+    setConnState("error");
+    expect(body.textContent).toMatch(/not connected/i);
+    setConnState("connected");
+    expect(request).not.toHaveBeenCalled();
+    setClient(fakeTimelineClient());
+    expect(request).toHaveBeenCalledWith(id);
+  });
 
   it("handles archived, unknown local, and offline remote host peek states", async () => {
     const arch = await openPeek(archived, { canOpen: true });

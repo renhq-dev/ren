@@ -121,7 +121,7 @@ export function createDraftDestination(options: DestinationOptions) {
     const pin = parseHostKey(key);
     const { hostId, rawId } = pin;
     if (!hostId) return pin;
-    if (!daemon.hostPool.onlinePeers().some((h) => h.serverId === hostId)) return null;
+    if (daemon.hostPool.peerSnapshot(hostId).link !== "online") return null;
     const catalog = catalogForHost(hostId);
     if (!catalog.loaded) return undefined;
     return catalog.projectById.has(rawId) ? pin : null;

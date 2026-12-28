@@ -133,11 +133,10 @@ export function createAppDaemon(options: AppDaemonOptions) {
     if (targetHostId && !peer) throw new Error(i18n().t("errors.common.hostOffline"));
     const targetApi = peer ? peer.api : conn.api;
 
-    const prompt = rebaseThreadLinksForHost(
-      threadOptions.prompt?.trim() ?? "",
-      base.primaryHostId(),
-      targetHostId,
-    );
+    const text = threadOptions.prompt?.trim() ?? "";
+    const prompt = targetHostId
+      ? rebaseThreadLinksForHost(text, base.primaryHostId(), targetHostId)
+      : text;
     const threadConfig = {
       provider: threadOptions.harnessModel,
       ...(threadOptions.permissionId ? { modeId: threadOptions.permissionId } : {}),

@@ -1,4 +1,13 @@
-import { batch, createEffect, createMemo, createSignal, on, untrack } from "solid-js";
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createSignal,
+  getOwner,
+  on,
+  onCleanup,
+  untrack,
+} from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { errorText } from "../errorText";
 import type { DaemonConnState, RoutedRenDaemonClient } from "../daemon/daemon";
@@ -1245,6 +1254,7 @@ export function createTimelineSession(options: TimelineSessionOptions) {
     setHandoffPending(false);
     cleanupSub();
   };
+  if (getOwner()) onCleanup(dispose);
 
   createEffect(() => {
     if (switching()) return;

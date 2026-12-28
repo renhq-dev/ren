@@ -8,7 +8,7 @@ import {
   type HostKeyInput,
 } from "./hostRef";
 
-const THREAD_REF_SOURCE = "[\\w-]+(?::[\\w-]+)?";
+const THREAD_REF_SOURCE = "(?:[\\w-]+(?:\\.[\\w-]+)*:)?[\\w-]+";
 const THREAD_HREF_SOURCE = `thread:\\/\\/(${THREAD_REF_SOURCE})\\/?`;
 
 const THREAD_HREF_RE = new RegExp(`^${THREAD_HREF_SOURCE}$`, "i");
@@ -66,7 +66,7 @@ export function rebaseThreadLinksForHost(
   sourceHostId: HostIdInput | null,
   targetHostId: HostIdInput | null,
 ): string {
-  if (!targetHostId || targetHostId === sourceHostId) return text;
+  if (targetHostId === sourceHostId) return text;
   let out = "";
   let cursor = 0;
   for (const { ref, start, end } of scanThreadDestinations(text)) {

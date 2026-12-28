@@ -118,10 +118,7 @@ export function mount(
   let unmount!: () => void;
 
   createRoot((dispose) => {
-    unmount = () => {
-      session.dispose();
-      dispose();
-    };
+    unmount = dispose;
     disposers.push(unmount);
     const { settled, draftOpen } = mountOptions;
     if (settled) {

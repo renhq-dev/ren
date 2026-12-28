@@ -1463,8 +1463,7 @@ describe("TerminalDialog phone switcher", () => {
 
       setOfflineHost({
         message: "GPU Box is offline · retrying in 12s",
-        busy: true,
-        connecting: false,
+        kind: "retrying",
       });
       vi.advanceTimersByTime(PRESENCE_EXIT_MS);
       const offlineNotice = dialog.querySelector<HTMLElement>("[data-floating-notice]")!;
@@ -1477,14 +1476,13 @@ describe("TerminalDialog phone switcher", () => {
       openHostsBtn.focus();
       setOfflineHost({
         message: "GPU Box is offline · retrying in 11s",
-        busy: true,
-        connecting: false,
+        kind: "retrying",
       });
       expect(document.activeElement).toBe(openHostsBtn);
       openHostsBtn.click();
       expect(onOpenHosts).toHaveBeenCalledTimes(1);
 
-      setOfflineHost({ message: "Connecting to GPU Box…", busy: true, connecting: true });
+      setOfflineHost({ message: "Connecting to GPU Box…", kind: "connecting" });
       expect(offlineNotice.textContent).toContain("Connecting to GPU Box…");
       expect(offlineNotice.querySelector("button")).toBeNull();
 

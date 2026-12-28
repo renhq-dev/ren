@@ -125,6 +125,20 @@ describe("sidebar state, grouping, and sorting", () => {
     ).not.toHaveProperty("projectDefaults");
   });
 
+  it("keeps a primary child visible while its explicit parent host is unresolved", () => {
+    const child = makeThread("child", {
+      labels: { "ren.parent-agent-id": "parent", "ren.parent-server-id": "home" },
+    });
+    const sections = (primaryHostId: string | null) =>
+      buildSidebarSections([child], [], DEFAULT_SIDEBAR_STATE, {
+        primaryHostId,
+        isParentHostUnavailable: () => true,
+      });
+    expect(sections(null).inbox.map((node) => node.thread.id)).toEqual(["child"]);
+    expect(sections("home").inbox.map((node) => node.thread.id)).toEqual(["child"]);
+    expect(sections("other").inbox).toEqual([]);
+  });
+
   it("keeps missing peer families searchable without promoting them during an outage", () => {
     const labels = { "ren.parent-agent-id": "parent", "ren.parent-server-id": "mini" };
     const child = makeThread("child", { labels });

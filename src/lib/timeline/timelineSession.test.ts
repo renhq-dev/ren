@@ -762,6 +762,15 @@ describe("createTimelineSession streaming & pagination", () => {
     );
   });
 
+  it("releases the session with its owner and tolerates explicit disposal", () => {
+    const t = mount(nextThread());
+    const subscription = must(t.subs[0]);
+    t.unmount();
+    expect(subscription.release).toHaveBeenCalledOnce();
+    t.session.dispose();
+    expect(subscription.release).toHaveBeenCalledOnce();
+  });
+
   it("releases subscriptions once, holds offset & ref stability on loadOlder, and queues search paging behind manual load", async () => {
     const a = nextThread();
     const b = nextThread();

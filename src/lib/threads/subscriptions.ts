@@ -38,8 +38,8 @@ function subscribedThreadKeys(
 ): HostKey[] | null {
   if (!thread.subscribedTo) return null;
   const ownHostId = parseHostKey(thread.id).hostId;
-  return thread.subscribedTo.map(({ agentId, serverId }) =>
-    toHostKey(serverId ?? ownHostId, agentId, primaryHostId),
+  return thread.subscribedTo.flatMap(({ agentId, serverId }) =>
+    serverId && !primaryHostId ? [] : [toHostKey(serverId ?? ownHostId, agentId, primaryHostId)],
   );
 }
 

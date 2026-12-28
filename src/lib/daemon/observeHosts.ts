@@ -20,8 +20,14 @@ export function observeHosts<Entry extends { key: string; client: object }>(
         if (active.has(key)) continue;
         let current = true;
         const dispose = createRoot((release) => {
-          onCleanup(open(entry, () => current));
-          return release;
+          try {
+            onCleanup(open(entry, () => current));
+            return release;
+          } catch (error) {
+            current = false;
+            release();
+            throw error;
+          }
         });
         active.set(key, {
           client,

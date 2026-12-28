@@ -10,14 +10,14 @@ import { subscribeRenewedEvent } from "./clientSubscriptions";
 export type DaemonConfig = Awaited<ReturnType<RenDaemonClient["config"]["get"]>>["config"];
 type DaemonConfigPatch = Parameters<RenDaemonClient["config"]["patch"]>[0];
 
-interface HostConfigCapture {
-  status: "fulfilled" | "rejected" | "stale";
-  config: DaemonConfig | null;
-  error: string | null;
-  reason: unknown;
+type HostConfigCapture = {
   isCurrent: () => boolean;
   commit: () => void;
-}
+} & (
+  | { status: "fulfilled"; config: DaemonConfig }
+  | { status: "rejected"; error: string; reason: unknown }
+  | { status: "stale" }
+);
 
 export interface HostConfigStore {
   config: Accessor<DaemonConfig | null>;
@@ -69,9 +69,6 @@ export function createHostConfigStore(client: ConfigClientLike): HostConfigStore
 
   const staleCapture = (): HostConfigCapture => ({
     status: "stale",
-    config: null,
-    error: null,
-    reason: null,
     isCurrent: () => false,
     commit: () => {},
   });
@@ -85,8 +82,6 @@ export function createHostConfigStore(client: ConfigClientLike): HostConfigStore
         return {
           status: "fulfilled",
           config: existing,
-          error: null,
-          reason: null,
           isCurrent: () => reuseSeq === seq,
           commit: () => {},
         };
@@ -108,8 +103,6 @@ export function createHostConfigStore(client: ConfigClientLike): HostConfigStore
       return {
         status: "fulfilled",
         config: next,
-        error: null,
-        reason: null,
         isCurrent: () => mySeq === seq,
         commit: () => {
           if (mySeq !== seq) return;
@@ -122,7 +115,6 @@ export function createHostConfigStore(client: ConfigClientLike): HostConfigStore
       const message = errorText(err);
       return {
         status: "rejected",
-        config: null,
         error: message,
         reason: err,
         isCurrent: () => mySeq === seq,
@@ -138,7 +130,7 @@ export function createHostConfigStore(client: ConfigClientLike): HostConfigStore
     const res = await capture();
     res.commit();
     if (res.status === "rejected" && res.isCurrent()) throw res.reason;
-    return res.config;
+    return res.status === "fulfilled" ? res.config : null;
   };
 
   const patch = async (change: DaemonConfigPatch): Promise<DaemonConfig> => {

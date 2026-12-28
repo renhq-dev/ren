@@ -317,6 +317,7 @@ export function buildHostDiagnostics(
   delegation: DelegationStatus | null,
   diagnostic: string,
   selectedId?: RegistrationIdInput,
+  nowMs = Date.now(),
 ): string {
   const metrics: Record<string, string> = {};
   const safeMetric =
@@ -326,7 +327,6 @@ export function buildHostDiagnostics(
     const [key, value] = line.trim().split(/: /);
     if (key && value) metrics[key] = value;
   }
-  const now = Date.now();
   const remotes = peers.map(({ host, health }) => {
     const retry = retryDeadline(host);
     const code = host.error?.code;
@@ -334,7 +334,7 @@ export function buildHostDiagnostics(
     return {
       ...runtimeReport(health),
       physicalLink: host.enabled ? host.status : "disabled",
-      retrySeconds: retry !== null && retry > now ? Math.ceil((retry - now) / 1000) : null,
+      retrySeconds: retry !== null && retry > nowMs ? Math.ceil((retry - nowMs) / 1000) : null,
       lastError: !code ? null : Object.hasOwn(HOST_ERROR_KEYS, code) ? code : "other",
       routedSession: health.route,
       threadsReady: health.threadsReady,
@@ -371,6 +371,12 @@ export function buildHostDiagnostics(
   );
 }
 
+export function isPeerConnecting(
+  host: RetryHost | null | undefined,
+): host is RetryHost & { enabled: true; status: "online" | "connecting" } {
+  return !!host?.enabled && (host.status === "connecting" || host.status === "online");
+}
+
 export function formatOfflineHostNotice(
   hostLabel: string,
   host: Pick<HostSummary, "status" | "enabled" | "nextRetryAt"> | null | undefined,
@@ -378,7 +384,7 @@ export function formatOfflineHostNotice(
   countdown = true,
   translator: Translator = i18n(),
 ): string {
-  if (host?.enabled && (host.status === "connecting" || host.status === "online")) {
+  if (isPeerConnecting(host)) {
     return translator.t("locations.host.notice.connecting", { host: hostLabel });
   }
   const retry = countdown

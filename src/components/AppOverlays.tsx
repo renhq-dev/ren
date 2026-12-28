@@ -2,7 +2,7 @@ import { batch, createMemo, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import type { RenAgentPermissionResponse } from "@ren/client";
 import { hostIdFromKey } from "../lib/daemon/hostRef";
-import { createOfflineRetryClock, describeOfflineHost } from "../lib/harnesses/hostScope";
+import { createOfflineHost } from "../lib/harnesses/hostScope";
 import { t } from "../lib/i18n/runtime";
 import {
   focusablesInScope,
@@ -66,31 +66,9 @@ export function AppOverlays() {
   const primaryConnected = createMemo(() => app.daemon.connState() === "connected");
   const selectedCwd = createMemo(() => app.selectedThread()?.cwd ?? null);
   const reconnecting = createMemo(() => app.daemon.connState() === "reconnecting");
-  const offlineTerminalHostId = createMemo(() => {
+  const { presentation: terminalOfflineHost } = createOfflineHost(app.daemon, () => {
     const terminals = app.threadDialogs.terminals;
-    if (!terminals.isOpen()) return null;
-    const activeId = terminals.activeId();
-    const hostId = activeId ? hostIdFromKey(activeId) : null;
-    return hostId &&
-      app.daemon.connState() === "connected" &&
-      app.daemon.hostPool.getChannel(hostId) === null
-      ? hostId
-      : null;
-  });
-  const offlineTerminalPeer = createMemo(() => {
-    const id = offlineTerminalHostId();
-    return id ? (app.daemon.hostPool.hostById().get(id) ?? null) : null;
-  });
-  const offlineTerminalNowMs = createOfflineRetryClock(offlineTerminalPeer);
-  const terminalOfflineHost = createMemo(() => {
-    const id = offlineTerminalHostId();
-    if (!id) return null;
-    return describeOfflineHost(
-      app.daemon.hostPool.hostLabelFor(id),
-      offlineTerminalPeer(),
-      offlineTerminalNowMs(),
-      true,
-    );
+    return terminals.isOpen() ? hostIdFromKey(terminals.activeId()) : null;
   });
   const terminalConnection: TerminalConnectionState = {
     notice: app.notices.connectionNotice,

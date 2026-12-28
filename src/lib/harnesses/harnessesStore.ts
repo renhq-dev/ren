@@ -133,7 +133,7 @@ export function createHarnessesStore(
     const res = await hostConfig.capture();
     if (res.status === "fulfilled") {
       res.commit();
-      return readRecord(res.config?.providers) ?? {};
+      return readRecord(res.config.providers) ?? {};
     }
     if (res.status === "rejected") throw res.reason;
     return readRecord(hostConfig.config()?.providers) ?? {};

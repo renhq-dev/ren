@@ -88,7 +88,7 @@ export function fakeHostPool(overrides: Partial<HostPool> = {}): HostPool {
       const peer = id ? pool.getChannel(id) : null;
       const channel = peer?.connected() ? peer : null;
       return {
-        ...projectPeer(host, channel, connected),
+        ...projectPeer(host, channel, connected, pool.loaded()),
         display: channel,
         epoch: pool.peerEpochFor(id ?? null),
         waitForNavigation: !!id && pool.isPeerPending(id),

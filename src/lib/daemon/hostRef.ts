@@ -160,6 +160,15 @@ export function scopeRemoteLocation(
   return host ? { ...location, id: encodeHostKey(host, location.id) } : location;
 }
 
+export function worktreeSetupHostId(
+  host: HostInfo | null | undefined,
+  threadId: HostKeyInput | null | undefined,
+  remote: boolean,
+): HostId | null | undefined {
+  if (host && !host.isPrimary) return host.hostId;
+  return hostIdFromKey(threadId) ?? (remote ? undefined : null);
+}
+
 export function contentHostAttr(host: HostIdInput | null | undefined): string | undefined {
   return host === null ? "" : host;
 }

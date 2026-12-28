@@ -12,7 +12,13 @@ import {
 } from "solid-js";
 import { selectSameWorktreeThreads } from "./lib/threads/activeWork";
 import { formatDocumentTitle, isTurnActive, threadDisplayName } from "./lib/daemon/threads";
-import { asHostId, PrimaryHostContext, hostIdFromKey } from "./lib/daemon/hostRef";
+import {
+  asHostId,
+  contentHostAttr,
+  PrimaryHostContext,
+  hostIdFromKey,
+  worktreeSetupHostId,
+} from "./lib/daemon/hostRef";
 import { preloadSoon } from "./lib/idle";
 import { t } from "./lib/i18n/runtime";
 import { LOCAL_FILE_ORIGIN, type FileOrigin } from "./lib/media/filePreview";
@@ -409,13 +415,11 @@ export default function App() {
   const worktreeSetup = rightSidebar.worktreeSetup ?? targetWorktreeSetup;
   createEffect(on(worktreeSetup.worktreeId, () => overlays.closeWorktreeSetup(), { defer: true }));
   const worktreeSetupName = createMemo(() => rightSidebar.view.location()?.pathLabel ?? null);
-  const worktreeSetupHostId = createMemo(() => {
-    const host = rightSidebar.host();
-    if (host && !host.isPrimary) return host.hostId;
-    const keyHost = hostIdFromKey(presentedReadyThread()?.id ?? null);
-    if (keyHost) return keyHost;
-    return rightSidebar.remote() ? undefined : "";
-  });
+  const worktreeHostId = createMemo(() =>
+    contentHostAttr(
+      worktreeSetupHostId(rightSidebar.host(), presentedReadyThread()?.id, rightSidebar.remote()),
+    ),
+  );
   const threadDialogs = createThreadDialogs({
     daemon,
     newThread,
@@ -425,11 +429,14 @@ export default function App() {
     onVerifySignIn: (page, hostId) =>
       settings.openSettings({ tab: "harnesses", page }, null, hostId),
   });
-  const threadLookup = createThreadLookup(async (threadId) => {
-    const client = daemon.getClient();
-    if (!client) throw new Error(t("errors.common.notConnected"));
-    return (await client.fetchAgent({ agentId: threadId }))?.agent ?? null;
-  });
+  const threadLookup = createThreadLookup(
+    async (threadId) => {
+      const client = daemon.getClient();
+      if (!client) throw new Error(t("errors.common.notConnected"));
+      return (await client.fetchAgent({ agentId: threadId }))?.agent ?? null;
+    },
+    (id) => daemon.connState() === "connected" && daemon.getClientForThread(id) !== null,
+  );
   createEffect(
     on(() => [daemon.clientEpoch(), daemon.hostPool.peerEpoch()] as const, threadLookup.reset, {
       defer: true,
@@ -879,7 +886,7 @@ export default function App() {
     locationGit,
     worktreeSetup,
     worktreeName: worktreeSetupName,
-    worktreeHostId: worktreeSetupHostId,
+    worktreeHostId,
     threadDialogs,
     settings,
     attention,

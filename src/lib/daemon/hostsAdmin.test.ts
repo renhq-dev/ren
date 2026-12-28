@@ -158,7 +158,7 @@ describe("host status", () => {
             targetDescription: "ssh://user:password@host?token=secret",
             metadata: { key: "api-key" },
             status: "offline",
-            nextRetryAt: new Date(Date.now() + 60000).toISOString(),
+            nextRetryAt: new Date(now + 59001).toISOString(),
             error: { code: "secret-code", message: "/Users/person/.ssh/id_rsa" },
           }),
           health: {
@@ -178,6 +178,8 @@ describe("host status", () => {
         peerPolicies: {},
       },
       "  Node: v22.1.0\n  PATH: /home/person\n  RSS: 42 MiB token=secret\nAuthorization: Bearer secret",
+      undefined,
+      now,
     );
     expect(JSON.parse(text)).toMatchObject({
       primary: {
@@ -190,7 +192,7 @@ describe("host status", () => {
           version: null,
           renBuild: null,
           features: { plugins: true },
-          retrySeconds: expect.any(Number),
+          retrySeconds: 60,
           sidebar: { controlsPrimary: true, enabled: false },
         },
       ],

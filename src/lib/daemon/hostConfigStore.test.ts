@@ -61,14 +61,12 @@ describe("hostConfigStore", () => {
     resolveGet({ config: snapshot });
     const [refreshed, captured] = await Promise.all([first, second]);
     expect(refreshed).toBe(snapshot);
-    expect(captured.status).toBe("fulfilled");
-    expect(captured.config).toBe(snapshot);
+    expect(captured).toMatchObject({ status: "fulfilled", config: snapshot });
     expect(store.config()).toBe(snapshot);
 
     const reused = await store.capture({ reuseLoaded: true });
     expect(get).toHaveBeenCalledTimes(1);
-    expect(reused.status).toBe("fulfilled");
-    expect(reused.config).toBe(snapshot);
+    expect(reused).toMatchObject({ status: "fulfilled", config: snapshot });
     expect(reused.isCurrent()).toBe(true);
   });
 

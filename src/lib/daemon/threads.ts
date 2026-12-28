@@ -17,11 +17,9 @@ export function readParentThreadId(
   if (typeof labelParent === "string" && labelParent.trim()) {
     const rawParent = labelParent.trim();
     const labelParentServer = thread.labels?.[PARENT_SERVER_ID_LABEL];
-    const parentServer =
-      typeof labelParentServer === "string" && labelParentServer.trim()
-        ? labelParentServer.trim()
-        : ownHostId;
-    return toHostKey(parentServer, rawParent, primaryHostId);
+    const explicitHost = typeof labelParentServer === "string" && labelParentServer.trim();
+    if (explicitHost && primaryHostId === null) return null;
+    return toHostKey(explicitHost || ownHostId, rawParent, primaryHostId);
   }
   const metadataParentId = location?.metadata?.parentAgentId;
   if (typeof metadataParentId === "string" && metadataParentId.trim()) {

@@ -1,6 +1,7 @@
 import type { RenAgent } from "@ren/client";
 import type { DaemonStore } from "../daemon/daemon";
 import { isFullThreadId, threadRefKey, resolveThreadRef } from "../daemon/threadLinks";
+import { formatOfflineHostNotice } from "../daemon/hostsAdmin";
 import { getThreadStatusKind } from "../daemon/threads";
 import { hostHarnessCatalog } from "../harnesses/harnesses";
 import { hostIdFromKey } from "../daemon/hostRef";
@@ -12,6 +13,7 @@ import type { NewThreadStore } from "./newThreadStore";
 import { describeThreadTarget, RESOLVED_THREAD, type ThreadLinkHandler } from "./threadLinks";
 import type { ThreadNavigation } from "./threadNavigation";
 import {
+  previewConnectionNotice,
   resolvePeekTarget,
   routeThreadLink,
   type ThreadLookup,
@@ -22,7 +24,7 @@ import {
 interface ThreadLinkRoutingOptions {
   daemon: Pick<
     DaemonStore,
-    "threads" | "selectedId" | "hostPool" | "getHostContext" | "getClientForThread"
+    "connState" | "threads" | "selectedId" | "hostPool" | "getHostContext" | "getClientForThread"
   >;
   navigation: Pick<
     ThreadNavigation,
@@ -113,6 +115,21 @@ export function createThreadLinkRouting(options: ThreadLinkRoutingOptions) {
     describe: (ref, source) => {
       const id = resolve(ref, source);
       const listed = daemon.threads().find((candidate) => candidate.id === id) ?? null;
+      const hostId = hostIdFromKey(id);
+      const notice = !listed && previewConnectionNotice(daemon.connState());
+      if (notice) return { title: notice, detail: "", glyph: null };
+      if (!listed && hostId) {
+        const { host, route } = daemon.hostPool.peerSnapshot(hostId);
+        if (!route) {
+          const title = formatOfflineHostNotice(
+            daemon.hostPool.hostLabelFor(hostId),
+            host,
+            Date.now(),
+            false,
+          );
+          return { title, detail: "", glyph: null };
+        }
+      }
       const lookable = !listed && isFullThreadId(id);
       if (lookable) queueMicrotask(() => threadLookup.request(id));
       const thread = listed ?? (lookable ? (threadLookup.get(id) ?? null) : null);

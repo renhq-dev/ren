@@ -135,7 +135,10 @@ export function createHostRouting({
         ),
     });
 
-  const peerRoutedClients = new WeakMap<RenDaemonClient, RoutedRenDaemonClient>();
+  const peerRoutedClients = new WeakMap<
+    RenDaemonClient,
+    WeakMap<RenDaemonClient, RoutedRenDaemonClient>
+  >();
 
   const getClientForHost = (hostId: HostIdInput | null): RenDaemonClient | null => {
     const conn = connection();
@@ -152,10 +155,15 @@ export function createHostRouting({
     if (!remoteId) return conn.client;
     const peer = callablePeer(remoteId);
     if (!peer) return null;
-    const cached = peerRoutedClients.get(peer.client);
+    let clients = peerRoutedClients.get(conn.primaryClient);
+    if (!clients) {
+      clients = new WeakMap();
+      peerRoutedClients.set(conn.primaryClient, clients);
+    }
+    const cached = clients.get(peer.client);
     if (cached) return cached;
     const routed = createRoutedClient(conn.primaryClient, peer.client);
-    peerRoutedClients.set(peer.client, routed);
+    clients.set(peer.client, routed);
     return routed;
   };
 

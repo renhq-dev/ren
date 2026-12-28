@@ -1,3 +1,4 @@
+import { fakeHostPool } from "../../test/fakeDaemon";
 import { asHostId, type HostId } from "../daemon/hostRef";
 import type { RenAgent } from "@ren/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -58,7 +59,8 @@ function setup() {
     daemon: {
       threads: () => state.threads,
       selectedId: () => LOCAL,
-      hostPool: { primaryHost: () => ({ serverId: "self" }) },
+      connState: () => "connected",
+      hostPool: fakeHostPool({ primaryHost: () => ({ serverId: "self", label: "Home" }) }),
       getHostContext: (hostId: string | null) => ({
         isPrimary: hostId === null,
         alternateAccounts: [],
@@ -221,6 +223,14 @@ describe("createThreadLinkRouting", () => {
 
     ctx.state.scopeHost = asHostId("gpu");
     expect(label()).toBe("Scope");
+  });
+
+  it("describes an offline peer without scheduling a missing-thread lookup", async () => {
+    const ctx = setup();
+    const info = ctx.linkHandler.describe(UNLISTED, "gpu");
+    expect(info.title).toMatch(/gpu.*offline/i);
+    await Promise.resolve();
+    expect(ctx.request).not.toHaveBeenCalled();
   });
 
   it("looks up an unlisted full id once described, and leaves short refs unknown", async () => {

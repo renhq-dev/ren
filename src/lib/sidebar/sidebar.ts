@@ -483,7 +483,6 @@ export function buildSidebarSections(
   const locationById = new Map<HostKeyInput, RenWorkspace>();
   for (const w of locations) locationById.set(w.id, w);
 
-  const primaryHostId = options.primaryHostId ?? null;
   const unreadSet = new Set(state.unreadIds);
 
   const nodeById = new Map<HostKeyInput, SidebarNode>();
@@ -497,7 +496,7 @@ export function buildSidebarSections(
     nodeById.set(a.id, {
       thread: a,
       location,
-      parentId: readParentThreadId(a, location, primaryHostId),
+      parentId: readParentThreadId(a, location, options.primaryHostId),
       contextLabel: locationContextLabel(a, location),
       ownStatus,
       effectiveStatus: ownStatus,

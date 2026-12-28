@@ -28,6 +28,18 @@ describe("thread hrefs", () => {
     expect(parseThreadHref(undefined)).toBeNull();
   });
 
+  it("preserves dotted host IDs and leaves sentence punctuation outside links", () => {
+    const text = "See [remote](thread://host.local:abc) and [here](thread://xyz).";
+    expect(parseThreadHref("thread://host.local:abc")).toBe("host.local:abc");
+    expect(parseThreadHref("thread://host.local:abc.")).toBeNull();
+    expect(rebaseThreadLinksForHost(text, "peer.local", null)).toBe(
+      "See [remote](thread://host.local:abc) and [here](thread://peer.local:xyz).",
+    );
+    expect(rebaseThreadLinksForHost(text, "peer.local", "host.local")).toBe(
+      "See [remote](thread://abc) and [here](thread://peer.local:xyz).",
+    );
+  });
+
   it("writes the canonical link with the full ID", () => {
     expect(formatThreadLink("captain", ID)).toBe(`[@captain](thread://${ID})`);
     expect(formatThreadLink("@captain", ID)).toBe(`[@captain](thread://${ID})`);
@@ -49,7 +61,9 @@ describe("thread hrefs", () => {
     expect(rebaseThreadLinksForHost(text, "srv_mac", "srv_mini")).toBe(
       `${code}\r\n\r\n[@home](thread://srv_mac:c57a) [@mini](thread://8c17) [@gpu](thread://srv_gpu:9999)`,
     );
-    expect(rebaseThreadLinksForHost(text, "srv_mac", null)).toBe(text);
+    expect(rebaseThreadLinksForHost(text, "srv_mac", null)).toBe(
+      `${code}\r\n\r\n[@home](thread://srv_mac:c57a) [@mini](thread://srv_mini:8c17) [@gpu](thread://srv_gpu:9999)`,
+    );
     expect(rebaseThreadLinksForHost(text, "srv_mac", "srv_mac")).toBe(text);
     expect(rebaseThreadLinksForHost(text, null, "srv_mini")).toBe(text.replace("srv_mini:", ""));
   });

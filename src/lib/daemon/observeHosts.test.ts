@@ -1,4 +1,4 @@
-import { createEffect, createRoot, createSignal } from "solid-js";
+import { createEffect, createRoot, createSignal, onCleanup } from "solid-js";
 import { expect, it, vi } from "vitest";
 import { observeHosts } from "./observeHosts";
 
@@ -70,4 +70,20 @@ it("invalidates each opening before release and ignores late work even on same-c
   expect(released).toEqual([false, false]);
   dispose();
   expect(released).toEqual([false, false, false]);
+});
+
+it("invalidates and releases a partially opened host before propagating its error", () => {
+  const released = vi.fn();
+  const [entries, setEntries] = createSignal<{ key: string; client: object }[]>([]);
+  const dispose = createRoot((dispose) => {
+    observeHosts(entries, (_, current) => {
+      onCleanup(() => released(current()));
+      throw new Error("open failed");
+    });
+    return dispose;
+  });
+  expect(() => setEntries([{ key: "a", client: {} }])).toThrow("open failed");
+  expect(released.mock.calls).toEqual([[false]]);
+  dispose();
+  expect(released).toHaveBeenCalledOnce();
 });

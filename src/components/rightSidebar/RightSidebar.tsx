@@ -16,7 +16,13 @@ import {
 } from "solid-js";
 import type { RenAgent } from "@ren/client";
 import { shouldCollapseList } from "../../lib/collapsibleList";
-import { crossHostLabel, hostIdFromKey, type HostInfo } from "../../lib/daemon/hostRef";
+import {
+  contentHostAttr,
+  crossHostLabel,
+  hostIdFromKey,
+  worktreeSetupHostId,
+  type HostInfo,
+} from "../../lib/daemon/hostRef";
 import type { GitTab } from "../../lib/git/locationDiff";
 import type { DraftTarget, RightSidebarView } from "../../lib/git/locationGitStore";
 import { buildParentHarnessByAccountId } from "../../lib/harnesses/accountRegistry";
@@ -109,14 +115,10 @@ export function RightSidebar(props: RightSidebarProps) {
       : undefined,
   );
   const threadId = createMemo(() => props.thread?.id ?? null);
-  const contentHostAttr = createMemo(() => {
-    const host = props.host;
-    if (host && !host.isPrimary) return host.hostId;
-    const keyHost = hostIdFromKey(threadId());
-    if (keyHost) return keyHost;
-    return props.remote ? undefined : "";
-  });
-  const local = createMemo(() => contentHostAttr() === "");
+  const worktreeHostId = createMemo(() =>
+    worktreeSetupHostId(props.host, threadId(), !!props.remote),
+  );
+  const local = createMemo(() => worktreeHostId() === null);
   const popoverFrozen = createMemo(() => Boolean(props.freezeOrder));
   const dockedPaused = createMemo(
     () => Boolean(props.docked) && (pointerInside() || focusInside()),
@@ -210,7 +212,7 @@ export function RightSidebar(props: RightSidebarProps) {
       }}
       class={`${props.class} ${styles.root} ${props.docked ? styles.docked : ""}`}
       inert={props.held}
-      data-host-id={contentHostAttr()}
+      data-host-id={contentHostAttr(worktreeHostId())}
       onPointerEnter={(e) => {
         if (e.pointerType !== "touch") setPointerInside(true);
       }}

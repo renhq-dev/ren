@@ -189,10 +189,7 @@ export function createDaemonStore(options: DaemonStoreOptions) {
   const { threads: primaryThreads, locations: primaryLocations } = threadList;
 
   const hostPool: HostPool = createHostPool({
-    admitPeerThread: (hostId, thread) => {
-      const peer = hostPool.getChannel(hostId);
-      return admitThreadFor(thread, hostId, peer?.daemon ?? null);
-    },
+    admitPeerThread: (hostId, thread, daemon) => admitThreadFor(thread, hostId, daemon),
     onPeerThreadsListed: (hostId, listed) => {
       const selfId = primaryHostId();
       options.onThreadsListed?.(

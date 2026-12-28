@@ -1,4 +1,12 @@
-import { batch, createMemo, createSignal, untrack, type Accessor } from "solid-js";
+import {
+  batch,
+  createMemo,
+  createSignal,
+  getOwner,
+  onCleanup,
+  untrack,
+  type Accessor,
+} from "solid-js";
 import {
   createRenApi,
   type HostAdd,
@@ -21,7 +29,7 @@ import {
   type RegistrationIdInput,
 } from "./hostRef";
 import type { AlternateAccount } from "./hostRouting";
-import { retryDeadline, sortPeerHosts } from "./hostsAdmin";
+import { isPeerConnecting, retryDeadline, sortPeerHosts } from "./hostsAdmin";
 import { observeWithRenewal } from "./subscriptionRenewal";
 import { getHostConfigStore } from "./hostConfigStore";
 import { i18n } from "../i18n/runtime";
@@ -60,7 +68,11 @@ export interface HostPoolOptions {
     hostId: HostId,
     signal: AbortSignal,
   ) => Promise<RoutedHostChannel>;
-  admitPeerThread?: (hostId: HostId, thread: RenAgent) => RenAgent;
+  admitPeerThread?: (
+    hostId: HostId,
+    thread: RenAgent,
+    daemon: RoutedHostChannel["daemon"],
+  ) => RenAgent;
   onPeerThreadsListed?: (hostId: HostId, threads: readonly RenAgent[]) => void;
   parseAlternateAccounts?:
     | ((providers: Record<string, unknown> | undefined) => AlternateAccount[])
@@ -106,7 +118,7 @@ function createPeerChannel(
   const session = createHostSession({
     hostId,
     connection: () => (alive && connected() ? currentConn : null),
-    admitThread: (thread) => (admitPeerThread ? admitPeerThread(hostId, thread) : thread),
+    admitThread: (thread) => (admitPeerThread ? admitPeerThread(hostId, thread, daemon) : thread),
     parseAlternateAccounts,
   });
   const client = session.createClient(daemon, api);
@@ -168,6 +180,8 @@ function createPeerChannel(
   const dispose = async () => {
     if (!alive) return;
     alive = false;
+    setConnected(false);
+    hostConfig.cancelPending();
     offStatus();
     session.releaseObservers();
     await routed.dispose().catch(() => {});
@@ -201,10 +215,17 @@ export function projectPeer(
   host: HostSummary | null,
   channel: PeerChannel | null,
   originConnected: boolean,
+  directoryLoaded = true,
 ) {
+  const link: "loading" | "connecting" | "online" | "offline" = !directoryLoaded
+    ? "loading"
+    : isPeerConnecting(host)
+      ? host.status
+      : "offline";
   const route = originConnected ? channel : null;
   return {
     host,
+    link,
     route,
     sessionClient: channel?.client ?? null,
     generation: channel?.generation() ?? null,
@@ -217,6 +238,17 @@ export function projectPeer(
   };
 }
 
+type Grace = { peer: PeerChannel; timer: ReturnType<typeof setTimeout> };
+
+type PeerLifecycle = {
+  grace: Grace | null;
+} & (
+  | { kind: "opening"; controller: AbortController }
+  | { kind: "active"; peer: PeerChannel }
+  | { kind: "retrying"; timer: ReturnType<typeof setTimeout>; deadline: number }
+  | { kind: "grace" }
+);
+
 export function createHostPool(options: HostPoolOptions = {}) {
   const openChannel = options.openChannel ?? openRoutedHostChannel;
   const baseRetryDelayMs = options.retryDelayMs ?? 2000;
@@ -228,15 +260,8 @@ export function createHostPool(options: HostPoolOptions = {}) {
   const [peerEpoch, setPeerEpoch] = createSignal(0);
   const [attemptTick, setAttemptTick] = createSignal(0);
   const [connectedChannels, setConnectedChannels] = createSignal<readonly PeerChannel[]>([]);
-  const [droppedChannels, setDroppedChannels] = createSignal<readonly PeerChannel[]>([]);
-  const graceTimers = new Map<HostId, ReturnType<typeof setTimeout>>();
-
-  const channels = new Map<HostId, PeerChannel>();
-  const pending = new Map<
-    HostId,
-    { controller: AbortController; promise: Promise<PeerChannel | null> }
-  >();
-  const retryTimers = new Map<HostId, { timer: ReturnType<typeof setTimeout>; deadline: number }>();
+  const [graceTick, graceChanged] = createSignal(undefined, { equals: false });
+  const peers = new Map<HostId, PeerLifecycle>();
 
   let activeOrigin: HostPoolOrigin | null = null;
   let attachSeq = 0;
@@ -284,38 +309,42 @@ export function createHostPool(options: HostPoolOptions = {}) {
         if (entry) entry[1]((n) => n + 1);
         else epochs.set(id, createSignal(1));
       }
-      setConnectedChannels([...channels.values()].filter((peer) => peer.connected()));
+      const connected: PeerChannel[] = [];
+      for (const state of peers.values()) {
+        if (state.kind === "active" && state.peer.connected()) connected.push(state.peer);
+      }
+      setConnectedChannels(connected);
       setPeerEpoch((n) => n + 1);
     });
   };
 
-  const forgetDropped = (hostId: HostId) => {
-    clearTimeout(graceTimers.get(hostId));
-    graceTimers.delete(hostId);
-    setDroppedChannels((prev) =>
-      prev.some((peer) => peer.hostId === hostId)
-        ? prev.filter((peer) => peer.hostId !== hostId)
-        : prev,
-    );
+  const clearGrace = (hostId: HostId) => {
+    const state = peers.get(hostId);
+    if (!state?.grace) return;
+    clearTimeout(state.grace.timer);
+    state.grace = null;
+    if (state.kind === "grace") peers.delete(hostId);
+    graceChanged();
   };
 
-  const holdDropped = (peer: PeerChannel) => {
-    const { hostId } = peer;
-    if (!peer.listsSettled() || !hostById().get(hostId)?.enabled) return;
-    forgetDropped(hostId);
-    setDroppedChannels((prev) => [...prev, peer]);
-    graceTimers.set(
-      hostId,
-      setTimeout(() => forgetDropped(hostId), PEER_GRACE_MS),
-    );
+  const holdDropped = (state: PeerLifecycle & { kind: "active" }) => {
+    const { peer } = state;
+    if (!peer.listsSettled() || !hostById().get(peer.hostId)?.enabled) return;
+    clearTimeout(state.grace?.timer);
+    state.grace = {
+      peer,
+      timer: setTimeout(() => clearGrace(peer.hostId), PEER_GRACE_MS),
+    };
+    graceChanged();
   };
 
   const listedChannels = createMemo<readonly PeerChannel[]>(() => {
-    const live = connectedChannels().filter((peer) => peer.listsSettled());
-    const dropped = droppedChannels().filter(
-      (peer) => !live.some((entry) => entry.hostId === peer.hostId),
-    );
-    return dropped.length > 0 ? [...live, ...dropped] : live;
+    graceTick();
+    const listed = connectedChannels().filter((peer) => peer.listsSettled());
+    for (const [id, state] of peers) {
+      if (state.grace && !listed.some((peer) => peer.hostId === id)) listed.push(state.grace.peer);
+    }
+    return listed;
   });
 
   const multiHostActive = createMemo(
@@ -325,122 +354,75 @@ export function createHostPool(options: HostPoolOptions = {}) {
       listedChannels().some((peer) => peer.threads().length > 0),
   );
 
-  const clearRetryTimer = (hostId: HostId) => {
-    const entry = retryTimers.get(hostId);
-    if (!entry) return;
-    clearTimeout(entry.timer);
-    retryTimers.delete(hostId);
+  const teardownPeer = (hostId: HostId, state: PeerLifecycle, retain: boolean) => {
+    if (!retain) clearGrace(hostId);
+    if (state.kind === "grace") return;
+    if (state.kind === "retrying") clearTimeout(state.timer);
+    if (state.kind === "opening") state.controller.abort();
+    if (retain && state.kind === "active" && state.peer.connected()) holdDropped(state);
+    if (state.grace) peers.set(hostId, { kind: "grace", grace: state.grace });
+    else peers.delete(hostId);
+    if (state.kind === "active") void state.peer.dispose().catch(() => {});
   };
 
-  const scheduleRetry = (hostId: HostId, origin: HostPoolOrigin, seq: number, attempt: number) => {
-    clearRetryTimer(hostId);
-    const delay = Math.min(baseRetryDelayMs * 2 ** Math.min(attempt, 4), 30_000);
-    const timer = setTimeout(() => {
-      retryTimers.delete(hostId);
-      if (seq !== attachSeq || activeOrigin !== origin) return;
-      if (channels.has(hostId) || pending.has(hostId)) return;
-      if (!onlinePeers().some((h) => h.serverId === hostId)) return;
-      void acquirePeer(hostId, attempt + 1);
-      setAttemptTick((n) => n + 1);
-    }, delay);
-    retryTimers.set(hostId, { timer, deadline: Date.now() + delay });
-  };
-
-  const teardownPeer = (hostId: HostId) => {
-    clearRetryTimer(hostId);
-    const inflight = pending.get(hostId);
-    if (inflight) {
-      pending.delete(hostId);
-      inflight.controller.abort();
-    }
-    const existing = channels.get(hostId);
-    if (existing) {
-      channels.delete(hostId);
-      batch(() => {
-        if (existing.connected()) holdDropped(existing);
-        publishChannels(hostId);
-      });
-      void existing.dispose().catch(() => {});
-    }
-  };
-
-  const acquirePeer = (hostId: HostId, attempt = 0): Promise<PeerChannel | null> => {
-    const existing = channels.get(hostId);
-    if (existing) return Promise.resolve(existing);
-    const inflight = pending.get(hostId);
-    if (inflight) return inflight.promise;
+  const acquirePeer = async (hostId: HostId, attempt = 0) => {
     const origin = activeOrigin;
-    const seq = attachSeq;
-    if (!origin) return Promise.resolve(null);
-    clearRetryTimer(hostId);
-
+    if (!origin) return;
     const controller = new AbortController();
-    const promise = (async (): Promise<PeerChannel | null> => {
-      try {
-        const routed = await openChannel(origin, hostId, controller.signal);
-        if (pending.get(hostId)?.controller === controller) {
-          pending.delete(hostId);
-        }
-        const stillOnline =
-          seq === attachSeq &&
-          activeOrigin === origin &&
-          !controller.signal.aborted &&
-          onlinePeers().some((h) => h.serverId === hostId);
-        if (!stillOnline) {
-          void routed.dispose().catch(() => {});
-          return null;
-        }
-        clearRetryTimer(hostId);
-        const peer = createPeerChannel(
-          hostId,
-          routed,
-          () => {
-            const current = channels.get(hostId);
-            if (!current) return;
-            if (!current.connected()) holdDropped(current);
-            publishChannels(hostId);
-          },
-          options,
-        );
-        channels.set(hostId, peer);
-        publishChannels(hostId);
-        return peer;
-      } catch {
-        if (pending.get(hostId)?.controller === controller) {
-          pending.delete(hostId);
-        }
-        const shouldRetry =
-          seq === attachSeq &&
-          activeOrigin === origin &&
-          !controller.signal.aborted &&
-          onlinePeers().some((h) => h.serverId === hostId);
-        if (shouldRetry) {
-          scheduleRetry(hostId, origin, seq, attempt);
-        }
-        setAttemptTick((n) => n + 1);
-        return null;
+    const opening: PeerLifecycle = {
+      kind: "opening",
+      controller,
+      grace: peers.get(hostId)?.grace ?? null,
+    };
+    peers.set(hostId, opening);
+    setAttemptTick((n) => n + 1);
+    try {
+      const routed = await openChannel(origin, hostId, controller.signal);
+      if (peers.get(hostId) !== opening) {
+        void routed.dispose().catch(() => {});
+        return;
       }
-    })();
-    pending.set(hostId, { controller, promise });
-    return promise;
+      const peer = createPeerChannel(
+        hostId,
+        routed,
+        () => {
+          const state = peers.get(hostId);
+          if (state?.kind !== "active") return;
+          if (!state.peer.connected()) holdDropped(state);
+          publishChannels(hostId);
+        },
+        options,
+      );
+      peers.set(hostId, { kind: "active", peer, grace: opening.grace });
+      publishChannels(hostId);
+    } catch {
+      if (peers.get(hostId) !== opening) return;
+      const delay = Math.min(baseRetryDelayMs * 2 ** Math.min(attempt, 4), 30_000);
+      const timer = setTimeout(() => void acquirePeer(hostId, attempt + 1), delay);
+      peers.set(hostId, {
+        kind: "retrying",
+        timer,
+        deadline: Date.now() + delay,
+        grace: opening.grace,
+      });
+      setAttemptTick((n) => n + 1);
+    }
   };
 
   const reconcilePeers = () => {
     const byId = hostById();
-    for (const { hostId } of droppedChannels()) {
-      if (!byId.get(hostId)?.enabled) forgetDropped(hostId);
-    }
     const desired = new Set<HostId>();
     for (const host of onlinePeers()) {
       if (host.serverId) desired.add(asHostId(host.serverId));
     }
-    for (const hostId of [...channels.keys(), ...pending.keys(), ...retryTimers.keys()]) {
-      if (!desired.has(hostId)) teardownPeer(hostId);
+    for (const [id, state] of peers) {
+      if (desired.has(id)) continue;
+      teardownPeer(id, state, !!byId.get(id)?.enabled);
+      if (state.kind === "active") publishChannels(id);
     }
-    for (const hostId of desired) {
-      if (!channels.has(hostId) && !pending.has(hostId) && !retryTimers.has(hostId)) {
-        void acquirePeer(hostId);
-      }
+    for (const id of desired) {
+      const state = peers.get(id);
+      if (!state || state.kind === "grace") void acquirePeer(id);
     }
   };
 
@@ -454,26 +436,21 @@ export function createHostPool(options: HostPoolOptions = {}) {
     });
   };
 
-  const teardownAllPeers = () => {
-    for (const entry of retryTimers.values()) clearTimeout(entry.timer);
-    retryTimers.clear();
-    for (const entry of pending.values()) entry.controller.abort();
-    pending.clear();
-    const toDispose = [...channels.values()];
-    channels.clear();
-    if (toDispose.length > 0) {
-      batch(() => {
-        for (const peer of toDispose) if (peer.connected()) holdDropped(peer);
-        publishChannels(...toDispose.map((peer) => peer.hostId));
-      });
-      for (const peer of toDispose) void peer.dispose().catch(() => {});
-    }
+  const teardownAllPeers = (retain: boolean) => {
+    batch(() => {
+      const removed: HostId[] = [];
+      for (const [id, state] of peers) {
+        teardownPeer(id, state, retain);
+        if (state.kind === "active") removed.push(id);
+      }
+      if (removed.length) publishChannels(...removed);
+    });
   };
 
   const attach = (origin: HostPoolOrigin) => {
     const mySeq = ++attachSeq;
     releaseHosts?.();
-    teardownAllPeers();
+    teardownAllPeers(true);
     activeOrigin = origin;
     const info = origin.daemon.getLastServerInfoMessage();
     const primary = info?.serverId
@@ -502,13 +479,14 @@ export function createHostPool(options: HostPoolOptions = {}) {
     releaseHosts?.();
     releaseHosts = null;
     batch(() => {
-      teardownAllPeers();
-      for (const { hostId } of droppedChannels()) forgetDropped(hostId);
+      teardownAllPeers(false);
       setLoaded(false);
       setHosts([]);
       pruneEpochs();
     });
   };
+
+  if (getOwner()) onCleanup(detach);
 
   const refreshHosts = async () => {
     const origin = activeOrigin;
@@ -548,8 +526,8 @@ export function createHostPool(options: HostPoolOptions = {}) {
   const getChannel = (hostId: HostIdInput): PeerChannel | null => {
     const id = asHostId(hostId);
     readEpoch(id);
-    const peer = channels.get(id);
-    return peer?.connected() ? peer : null;
+    const state = peers.get(id);
+    return state?.kind === "active" && state.peer.connected() ? state.peer : null;
   };
 
   const peerEpochFor = (hostId: HostIdInput | null): number => {
@@ -581,21 +559,22 @@ export function createHostPool(options: HostPoolOptions = {}) {
     const enabled = !!id && !!host?.enabled && host.status !== "disabled";
     const online = enabled && host.status === "online";
     const channel = online ? getChannel(id) : null;
-    const facts = projectPeer(host, channel, originConnected);
-    const display = facts.listsSettled
-      ? channel
-      : droppedChannels().find((entry) => entry.hostId === id);
+    const facts = projectPeer(host, channel, originConnected, loaded());
+    const state = id ? peers.get(id) : null;
+    if (!facts.listsSettled) graceTick();
+    const display = facts.listsSettled ? channel : state?.grace?.peer;
     const awaitingLists = !facts.threadsAuthoritative || !facts.locationsSettled;
-    const loading = !loaded();
+    const loading = facts.link === "loading";
     if (online && !channel) attemptTick();
     return {
       ...facts,
-      retryAt: (online ? retryTimers.get(id)?.deadline : null) ?? facts.retryAt,
+      retryAt: online && state?.kind === "retrying" ? state.deadline : facts.retryAt,
       display: display ? { threads: display.threads, locations: display.locations } : null,
       epoch: id ? readEpoch(id) : 0,
-      waitForNavigation: loading || (online && (channel ? awaitingLists : pending.has(id))),
+      waitForNavigation:
+        loading || (online && (channel ? awaitingLists : state?.kind === "opening")),
       protectSelection: loading || (enabled && awaitingLists),
-      expected: loading || (enabled && (online || host.status === "connecting" || !!display)),
+      expected: loading || (enabled && (facts.link !== "offline" || !!display)),
     };
   };
 

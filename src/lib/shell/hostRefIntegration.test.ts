@@ -32,6 +32,10 @@ describe("cross-host parent-child trees", () => {
       labels: { "ren.parent-agent-id": "p_remote", "ren.parent-server-id": "srv_linux" },
     });
 
+    expect(readParentThreadId(remoteChildOfLocal, null, null)).toBeNull();
+    expect(readParentThreadId(localChildOfRemote, null, null)).toBeNull();
+    expect(readParentThreadId(localChildOfRemote, null)).toBe("srv_linux:p_remote");
+    expect(readParentThreadId(remoteChildSameHost, null, null)).toBe("srv_linux:p_remote");
     expect(readParentThreadId(remoteChildOfLocal, null, selfId)).toBe("p_local");
     expect(readParentThreadId(remoteChildSameHost, null, selfId)).toBe("srv_linux:p_remote");
     expect(readParentThreadId(localChildOfRemote, null, selfId)).toBe("srv_linux:p_remote");

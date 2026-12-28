@@ -17,7 +17,7 @@ import { asHostId } from "./hostRef";
 import { poolHostOptions } from "./hostOptions";
 import { createHostRouting } from "./hostRouting";
 import { getHostConfigStore } from "./hostConfigStore";
-import { fakeHostPool, fakePeer } from "../../test/fakeDaemon";
+import { fakeHostPool, fakePeer, fakeRoutedClient } from "../../test/fakeDaemon";
 import {
   createHostPool,
   PEER_GRACE_MS,
@@ -26,6 +26,7 @@ import {
 } from "./hostPool";
 import { formatOfflineHostNotice, hasPendingRetryCountdown } from "./hostsAdmin";
 import type { RenDaemonClient } from "./client";
+import { makeThread } from "../../test/builders";
 import { must } from "../../test/assert";
 
 const makeHost = (overrides: Partial<HostSummary> = {}): HostSummary => ({
@@ -158,6 +159,39 @@ function makeFakePeer() {
 const flush = () => new Promise((r) => setTimeout(r, 10));
 
 describe("createHostPool", () => {
+  it("admits a synchronous first snapshot with its routed daemon and detaches with its owner", async () => {
+    const { origin, hostsSub } = makeFakeOrigin();
+    const peer = makeFakePeer();
+    const thread = makeThread("first");
+    const subscribe = peer.agentsSub.sub.subscribe;
+    peer.agentsSub.sub.subscribe = (observer) => {
+      const release = subscribe(observer);
+      peer.agentsSub.emitSnapshot({ entries: [{ agent: thread }] });
+      return release;
+    };
+    const admitPeerThread = vi.fn((_id: string, agent: RenAgent) => agent);
+    const { pool, dispose } = createRoot((dispose) => ({
+      pool: createHostPool({ openChannel: async () => peer.routed, admitPeerThread }),
+      dispose,
+    }));
+    pool.attach(origin);
+    hostsSub.emitSnapshot({ self: { serverId: "srv_mac", label: "Mac" }, hosts: [makeHost()] });
+    await flush();
+    expect(admitPeerThread).toHaveBeenCalledWith("srv_linux", thread, peer.routed.daemon);
+    const channel = must(pool.getChannel("srv_linux") ?? undefined);
+    peer.workspacesSub.emitSnapshot({ entries: [] });
+    expect(channel.threads()[0]?.id).toBe("first");
+    const config = getHostConfigStore(channel.client);
+    const capture = config.capture();
+    dispose();
+    expect((await capture).status).toBe("stale");
+    expect(channel.connected()).toBe(false);
+    expect(pool.getChannel("srv_linux")).toBeNull();
+    expect(hostsSub.release).toHaveBeenCalledOnce();
+    pool.detach();
+    expect(peer.dispose).toHaveBeenCalledOnce();
+  });
+
   it("settles a primary-only directory without opening unsupported observations", () => {
     const { origin } = makeFakeOrigin();
     Object.assign(origin.daemon, { getLastServerInfoMessage: () => ({ serverId: "srv_old" }) });
@@ -256,13 +290,14 @@ describe("createHostPool", () => {
     const { origin, hostsSub } = makeFakeOrigin();
     const self = { serverId: "srv_mac", label: "Mac" };
     const [connected, setConnected] = createSignal(true);
+    const primary = { primaryClient: {} as RenDaemonClient, client: fakeRoutedClient({}) };
     const { pool, routing, dispose } = createRoot((dispose) => {
       const pool = createHostPool({
         openChannel: async (_, id) => (id === "srv_linux" ? linux : gpu).routed,
       });
       const routing = createHostRouting({
         hostPool: pool,
-        connection: () => ({ primaryClient: {} as RenDaemonClient, client: {} as never }),
+        connection: () => primary,
         connected,
         primaryContext: vi.fn(),
       });
@@ -279,6 +314,12 @@ describe("createHostPool", () => {
     const routed = routing.getClientForThread("srv_linux:a")!;
     expect(routing.getRoutedClientForHost(id)).toBe(routed);
     expect(routed.routed).toBe(true);
+    const sendAgentMessage = vi.fn();
+    primary.primaryClient = { ...primary.primaryClient, sendAgentMessage };
+    const replaced = must(routing.getClientForThread("srv_linux:a") ?? undefined);
+    expect(replaced).not.toBe(routed);
+    await replaced.sendAgentMessage("local", "hello");
+    expect(sendAgentMessage).toHaveBeenCalledWith("local", "hello");
     expect(peer.client.routed).toBe(false);
     expect(snapshot()).toMatchObject({
       listsSettled: true,
@@ -786,8 +827,9 @@ describe("createHostPool", () => {
     try {
       const peers = [makeFakePeer(), makeFakePeer(), makeFakePeer()];
       let opened = 0;
+      const openChannel = vi.fn(async () => must(peers[opened++]).routed);
       await createRoot(async (cleanup) => {
-        const pool = createHostPool({ openChannel: async () => must(peers[opened++]).routed });
+        const pool = createHostPool({ openChannel, retryDelayMs: 100 });
         const { origin, hostsSub } = makeFakeOrigin();
         pool.attach(origin);
         const setHost = async (patch: Partial<HostSummary>) => {
@@ -835,12 +877,18 @@ describe("createHostPool", () => {
           waitForNavigation: false,
         });
         expect(snapshot().display?.threads()[0]?.title).toBe("first");
+        expect(pool.listedChannels()[0]?.connected()).toBe(false);
         expect([pool.getChannel("srv_linux"), listed(), pool.isPeerExpected("srv_linux")]).toEqual([
           null,
           [["first", 1]],
           true,
         ]);
+        openChannel.mockRejectedValueOnce(new Error("route failed"));
         await setHost({ status: "online" });
+        expect(snapshot()).toMatchObject({ route: null, retryAt: Date.now() + 100 });
+        expect(listed()).toEqual([["first", 1]]);
+        await vi.advanceTimersByTimeAsync(100);
+        expect(snapshot().route?.connected()).toBe(true);
         expect(listed()).toEqual([["first", 1]]);
         expect(load(1, "second")).toEqual(["first"]);
         expect(listed()).toEqual([["second", 1]]);

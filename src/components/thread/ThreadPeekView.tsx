@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, Match, on, onCleanup, Switch } from "solid-js";
 import type { RenAgent, RenAgentPermissionResponse } from "@ren/client";
 import WifiOff from "lucide-solid/icons/wifi-off";
+import { previewConnectionNotice } from "../../lib/threads/threadPeek";
 import { errorText } from "../../lib/errorText";
 import { t } from "../../lib/i18n/runtime";
 import { HarnessScopeContext } from "../../lib/harnesses/harnessScopeContext";
@@ -50,7 +51,10 @@ const reject = () => Promise.reject(new Error(t("thread.peek.readOnly")));
 export default function ThreadPeekView(props: ThreadPeekViewProps) {
   const live = createMemo(() => (props.thread && !props.thread.archivedAt ? props.thread : null));
   const archived = createMemo(() => (props.thread?.archivedAt ? props.thread : null));
-  const connected = () => props.connState === "connected" && !props.scope.offlineNotice();
+  const offlineNotice = createMemo(
+    () => previewConnectionNotice(props.connState) ?? props.scope.offlineNotice(),
+  );
+  const connected = () => !offlineNotice();
   const onRestore = createMemo(() => props.onRestore);
   const restoreDisabled = createMemo(() => props.restoring || !connected());
   const prompts = createMemo(() => live()?.pendingPermissions ?? []);
@@ -102,7 +106,7 @@ export default function ThreadPeekView(props: ThreadPeekViewProps) {
           <MessagePane title={t("threads.link.unknown")} detail={t("thread.peek.unknownDetail")} />
         }
       >
-        <Match when={!live() && props.scope.offlineNotice()}>
+        <Match when={!live() && offlineNotice()}>
           {(offline) => (
             <MessagePane
               icon={<WifiOff size={18} strokeWidth={1.85} aria-hidden="true" />}

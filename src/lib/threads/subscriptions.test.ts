@@ -43,6 +43,10 @@ describe("subscriptions", () => {
       thread("quiet", "Quiet", []),
     ];
 
+    expect(resolveWakeTargets(`${SELF}:target`, threads, null)).toEqual([]);
+    expect(resolveWakeTargets("target", threads, null)).toEqual([
+      { threadId: "parent", name: "Release captain" },
+    ]);
     expect(resolveWakeTargets("target", threads, SELF)).toEqual([
       { threadId: asHostKey("gpu:watcher"), name: "GPU watcher" },
       { threadId: asHostKey("parent"), name: "Release captain" },

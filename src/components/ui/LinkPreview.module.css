@@ -73,7 +73,7 @@
     gap: var(--gap-inline);
   }
 
-  .preview[data-kind="thread"] .head {
+  .preview[data-kind="thread"] .head:not(:only-child) {
     flex-shrink: 0;
     max-width: 70%;
   }

@@ -336,10 +336,10 @@ export default function TerminalView(props: TerminalViewProps) {
     if (!offline) return null;
     const onOpenHosts = props.connection?.onOpenHosts;
     return {
-      busy: offline.busy,
+      busy: offline.kind !== "offline",
       message: offline.message,
       actions:
-        !offline.connecting && onOpenHosts
+        offline.kind !== "connecting" && onOpenHosts
           ? [{ id: "open-hosts", label: t("chrome.notice.openHosts"), run: onOpenHosts }]
           : undefined,
     };

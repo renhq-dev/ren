@@ -151,6 +151,30 @@ describe("threadPeek", () => {
       }));
   });
 
+  it("retries a failed peer lookup after reconnect without caching a miss", async () => {
+    const id = `gpu:${A}`;
+    let online = true;
+    const pending = Promise.withResolvers<RenAgent | null>();
+    const fetch = vi
+      .fn(async (): Promise<RenAgent | null> => null)
+      .mockReturnValueOnce(pending.promise);
+    const lookup = createThreadLookup(fetch, () => online);
+    lookup.request(id);
+    online = false;
+    pending.reject(new Error("disconnected"));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(lookup.get(id)).toBeUndefined();
+    lookup.request(id);
+    expect(fetch).toHaveBeenCalledOnce();
+    online = true;
+    lookup.request(id);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(lookup.get(id)).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it("evicts old thread lookups and misses while keeping recently read previews", async () => {
     const lookup = createThreadLookup(async (id) => (id === A ? ({ id } as RenAgent) : null));
     lookup.request(A);

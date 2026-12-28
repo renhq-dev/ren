@@ -4,7 +4,7 @@ import type { HostSummary } from "@ren/client";
 import { registeredAlternateAccounts } from "./accountRegistry";
 import { hostHarnessCatalog } from "./harnesses";
 import type { AlternateAccount } from "../daemon/hostRouting";
-import { formatOfflineHostNotice, retryDeadline } from "../daemon/hostsAdmin";
+import { formatOfflineHostNotice, isPeerConnecting, retryDeadline } from "../daemon/hostsAdmin";
 import type { HarnessCatalogEntry } from "./models";
 import { createInterval } from "../platform/clock";
 import {
@@ -27,29 +27,23 @@ export type HostScopeDaemon = Pick<
 
 type RetryingPeer = Pick<HostSummary, "enabled" | "status" | "nextRetryAt">;
 
-export interface OfflineHostPresentation {
-  message: string;
-  busy: boolean;
-  connecting: boolean;
-}
+export type OfflineHostPresentation =
+  | { kind: "connecting"; message: string }
+  | { kind: "retrying"; message: string }
+  | { kind: "offline"; message: string };
 
 const isAwaitingRetry = (peer: RetryingPeer | null, nowMs: number) =>
   (retryDeadline(peer) ?? 0) > nowMs;
 
-export function describeOfflineHost(
+function describeOfflineHost(
   hostLabel: string,
   peer: RetryingPeer | null,
   nowMs: number,
   countdown = true,
 ): OfflineHostPresentation {
-  const connecting = Boolean(
-    peer?.enabled && (peer.status === "connecting" || peer.status === "online"),
-  );
-  return {
-    message: formatOfflineHostNotice(hostLabel, peer, nowMs, countdown),
-    busy: connecting || isAwaitingRetry(peer, nowMs),
-    connecting,
-  };
+  const message = formatOfflineHostNotice(hostLabel, peer, nowMs, countdown);
+  if (isPeerConnecting(peer)) return { kind: "connecting", message };
+  return { kind: isAwaitingRetry(peer, nowMs) ? "retrying" : "offline", message };
 }
 
 export function createOfflineRetryClock(peer: Accessor<RetryingPeer | null>): Accessor<number> {
@@ -57,6 +51,29 @@ export function createOfflineRetryClock(peer: Accessor<RetryingPeer | null>): Ac
   const needsTick = createMemo(() => isAwaitingRetry(peer(), nowMs()));
   createInterval(() => setNowMs(Date.now()), 1000, { when: needsTick, immediate: true });
   return nowMs;
+}
+
+export function createOfflineHost(
+  daemon: Pick<HostScopeDaemon, "hostPool" | "connState">,
+  hostId: Accessor<HostId | null>,
+) {
+  const pool = daemon.hostPool;
+  const unavailable = createMemo(() => {
+    const id = hostId();
+    if (!id || daemon.connState() !== "connected") return null;
+    const { host, route } = pool.peerSnapshot(id);
+    return route ? null : { id, host };
+  });
+  const offlineHostId = createMemo(() => unavailable()?.id ?? null);
+  const offlinePeer = createMemo(() => unavailable()?.host ?? null);
+  const offlineNowMs = createOfflineRetryClock(offlinePeer);
+  const describeOffline = (countdown: boolean) => {
+    const id = offlineHostId();
+    if (!id) return null;
+    return describeOfflineHost(pool.hostLabelFor(id), offlinePeer(), offlineNowMs(), countdown);
+  };
+  const presentation = createMemo(() => describeOffline(true));
+  return { offlineHostId, offlinePeer, presentation, describeOffline };
 }
 
 type ScopeClient = RenDaemonClient | RoutedRenDaemonClient;
@@ -183,27 +200,18 @@ export function createHostScope(
     const id = hostId();
     return id && pool.multiHostActive() ? pool.hostLabelFor(id) : null;
   });
-  const offlineHostId = createMemo(() => {
-    const id = hostId();
-    return id && daemon.connState() === "connected" && !connected() ? id : null;
-  });
-  const offlinePeer = createMemo<RetryingPeer | null>(() => {
-    const id = offlineHostId();
-    return id ? (pool.hostById().get(id) ?? null) : null;
-  });
-  const offlineNowMs = createOfflineRetryClock(offlinePeer);
-  const describeOffline = (countdown: boolean) => {
-    const id = offlineHostId();
-    if (!id) return null;
-    return describeOfflineHost(pool.hostLabelFor(id), offlinePeer(), offlineNowMs(), countdown);
-  };
-  const presentation = createMemo(() => describeOffline(true));
+  const { offlineHostId, offlinePeer, presentation, describeOffline } = createOfflineHost(
+    daemon,
+    hostId,
+  );
   const reconnectHost = createMemo<HostId | null>((prev) => {
     const id = hostId();
     if (connected() || daemon.connState() === "reconnecting") return id;
-    return id === prev && presentation()?.connecting ? id : null;
+    return id === prev && presentation()?.kind === "connecting" ? id : null;
   }, null);
-  const connectingHost = createMemo(() => (presentation()?.connecting ? offlineHostId() : null));
+  const connectingHost = createMemo(() =>
+    presentation()?.kind === "connecting" ? offlineHostId() : null,
+  );
   const showConnecting = createMemo(() => {
     const id = connectingHost();
     if (!id) return null;
@@ -220,8 +228,11 @@ export function createHostScope(
   const offlinePlaceholder = createMemo(() =>
     offline() ? (describeOffline(false)?.message ?? null) : null,
   );
-  const offlineConnecting = createMemo(() => offline()?.connecting ?? false);
-  const offlineBusy = createMemo(() => offline()?.busy ?? false);
+  const offlineConnecting = createMemo(() => offline()?.kind === "connecting");
+  const offlineBusy = createMemo(() => {
+    const state = offline();
+    return state !== null && state.kind !== "offline";
+  });
 
   return {
     hostId,

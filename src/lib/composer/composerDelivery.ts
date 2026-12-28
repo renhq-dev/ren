@@ -134,7 +134,10 @@ export function createComposerDelivery(ops: DeliveryOps) {
     );
 
     try {
-      const wireText = rebaseThreadLinksForHost(text, primaryHostId(), hostIdFromKey(targetId));
+      const targetHostId = hostIdFromKey(targetId);
+      const wireText = targetHostId
+        ? rebaseThreadLinksForHost(text, primaryHostId(), targetHostId)
+        : text;
       const receipt = switchPayload
         ? await client.switchAgentProvider(targetId, {
             ...switchPayload,

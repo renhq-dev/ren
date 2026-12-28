@@ -86,14 +86,7 @@ export function createThreadDialogs(options: ThreadDialogsOptions) {
         },
       }));
     },
-    remoteHostPending: (hostId) => {
-      const pool = daemon.hostPool;
-      const peer = pool.hostById().get(hostId);
-      return (
-        !pool.loaded() ||
-        Boolean(peer?.enabled && (peer.status === "online" || peer.status === "connecting"))
-      );
-    },
+    remoteHostPending: (hostId) => daemon.hostPool.peerSnapshot(hostId).link !== "offline",
     remoteHostLabel: (hostId) => daemon.hostPool.hostLabelFor(hostId),
     primaryHostId: daemon.primaryHostId,
     primaryHostLabel: () => daemon.hostPool.hostLabelFor(null),

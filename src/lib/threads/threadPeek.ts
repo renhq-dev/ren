@@ -1,6 +1,9 @@
-import { batch, createMemo, createSignal, onCleanup } from "solid-js";
+import { batch, createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
 import { createByteLru } from "../byteLru";
 import type { RenAgent } from "@ren/client";
+import type { DaemonConnState } from "../daemon/daemon";
+import { t } from "../i18n/runtime";
+import { hostIdFromKey } from "../daemon/hostRef";
 import type { ThreadStatusKind } from "../daemon/threads";
 import {
   hostDisabledBaseHarnesses,
@@ -84,7 +87,10 @@ export function routeThreadLink(input: ThreadLinkRouteInput): ThreadLinkRoute {
   return { kind: "peek", threadId };
 }
 
-export function createThreadLookup(fetchThread: (threadId: string) => Promise<RenAgent | null>) {
+export function createThreadLookup(
+  fetchThread: (threadId: string) => Promise<RenAgent | null>,
+  available: (threadId: string) => boolean = () => true,
+) {
   const entries = createByteLru<RenAgent | null>({ maxEntries: 128 });
   const [revision, changed] = createSignal(undefined, { equals: false });
   const inflight = new Set<string>();
@@ -92,14 +98,15 @@ export function createThreadLookup(fetchThread: (threadId: string) => Promise<Re
 
   const request = (threadId: string) => {
     revision();
-    if (entries.has(threadId) || inflight.has(threadId)) return;
+    if (entries.has(threadId) || inflight.has(threadId) || !available(threadId)) return;
     const current = generation;
     inflight.add(threadId);
     void fetchThread(threadId)
-      .catch(() => null)
+      .catch(() => (available(threadId) ? null : undefined))
       .then((thread) => {
         if (current !== generation) return;
         inflight.delete(threadId);
+        if (thread === undefined) return;
         entries.set(threadId, thread);
         changed();
       });
@@ -121,6 +128,33 @@ export function createThreadLookup(fetchThread: (threadId: string) => Promise<Re
 }
 
 export type ThreadLookup = ReturnType<typeof createThreadLookup>;
+
+export function previewConnectionNotice(state: DaemonConnState) {
+  if (state === "connected") return null;
+  return state === "error" ? t("chrome.errors.notConnected") : t("chrome.notice.reconnecting");
+}
+
+export function createPeekLookup(options: {
+  missingId: Accessor<string | null>;
+  open: Accessor<boolean>;
+  connected: Accessor<boolean>;
+  routed: Accessor<boolean>;
+  offline: Accessor<string | null>;
+  lookup: Accessor<ThreadLookup>;
+}) {
+  const awaitingPeer = createMemo(() =>
+    Boolean(hostIdFromKey(options.missingId()) && !options.routed()),
+  );
+  const available = createMemo(() => options.connected() && !options.offline());
+  createEffect(() => {
+    const id = options.open() && options.missingId();
+    if (id && available() && !awaitingPeer()) options.lookup().request(id);
+  });
+  return createMemo(() => {
+    const id = options.missingId();
+    return !!id && available() && (awaitingPeer() || options.lookup().get(id) === undefined);
+  });
+}
 
 export function createThreadPeek() {
   const [stack, setStack] = createSignal<readonly PeekEntry[]>([]);
