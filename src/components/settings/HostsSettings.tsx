@@ -511,7 +511,7 @@ export default function HostsSettings(props: HostsSettingsProps) {
                                     {name()}
                                   </span>
                                   <span
-                                    class={`${list.subtitle} ${showWord() ? list.subtitleClamp2 : list.subtitleTruncate} ${parts.mono}`}
+                                    class={`${list.subtitle} ${list.subtitleTruncate} ${parts.mono} ${showWord() ? `${list.subtitleClamp2} ${styles.target}` : ""}`}
                                     data-tooltip={host().targetDescription}
                                     data-tooltip-overflow="true"
                                     translate="no"

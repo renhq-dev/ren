@@ -24,8 +24,13 @@
 }
 
 @media (max-width: 480px) {
-  .stateText[data-tone="retrying"] {
-    width: 45%;
+  .target {
+    white-space: normal;
+    text-wrap: balance;
+  }
+
+  .stateText {
+    width: 12ch;
     white-space: normal;
     text-align: end;
   }
