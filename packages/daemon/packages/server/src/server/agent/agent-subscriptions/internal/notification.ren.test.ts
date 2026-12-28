@@ -1,17 +1,18 @@
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 import { formatSubscriptionNotificationBody } from "./notification.js";
 
 function permissionNotice(serverId?: string) {
   const request = { id: "req", name: "read", provider: "codex", kind: "tool" as const };
   const body = formatSubscriptionNotificationBody({
     targetAgentId: "child",
-    serverId,
+    ...(serverId ? { serverId } : {}),
     title: "Review",
     reason: "needs permission",
     lastAssistantMessage: null,
     permissionRequest: request,
   });
-  const payload = body.split("<permission-request>")[1].split("</permission-request>")[0];
+  const payload = /<permission-request>(.*?)<\/permission-request>/s.exec(body)?.[1];
+  assert.isDefined(payload, "Missing permission-request payload");
   expect(JSON.parse(payload)).toStrictEqual({
     agentId: "child",
     ...(serverId ? { serverId } : {}),

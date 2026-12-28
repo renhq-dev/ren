@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, assert, expect, it, vi } from "vitest";
 import {
   AgentProviderSwitchError,
   DaemonClient,
@@ -16,6 +16,12 @@ afterEach(async () => {
   await Promise.all(clients.map((client) => client.close()));
   clients.length = 0;
 });
+
+function requiredAt<T>(items: readonly T[], index: number): T {
+  const item = items.at(index);
+  assert.isDefined(item, `Expected item at index ${index} in array of length ${items.length}`);
+  return item;
+}
 
 function createAttempt(serverId: string, defaultFeatures: Record<string, boolean>) {
   const frames: Record<string, unknown>[] = [];
@@ -154,7 +160,7 @@ it("lists draft commands without an agent id", async () => {
 
   const draftConfig = { provider: "codex", cwd: "/tmp/project", model: "gpt-5" };
   const promise = client.listCommands({ draftConfig });
-  const request = mock.sent[0];
+  const request = requiredAt(mock.sent, 0);
   expect(request).toEqual({
     type: "list_commands_request",
     draftConfig,
@@ -184,7 +190,7 @@ it("inspectPath returns the inspection and throws when the host could not look",
     repoRoot: "/srv/app",
   };
   const answer = (index: number, error: string | null) => {
-    const request = mock.sent[index];
+    const request = requiredAt(mock.sent, index);
     expect(request).toMatchObject({ type: "path.inspect.request", path: "/srv/app" });
     mock.triggerMessage({
       type: "path.inspect.response",
@@ -219,11 +225,11 @@ function createHarness(
       return attempt.transport;
     },
   });
-  return { client, attempts };
+  return { client, attempts, attempt: (index: number) => requiredAt(attempts, index) };
 }
 
 function createReconnectableClient(
-  reconnect: DaemonClientConfig["reconnect"],
+  reconnect: NonNullable<DaemonClientConfig["reconnect"]>,
   clientId = "ren_reconnect_test",
 ) {
   return createHarness({ clientId, reconnect }, "srv_test", {
@@ -235,20 +241,20 @@ function createReconnectableClient(
 it("retries sendAgentMessage with the same messageId after a transient code 1006 disconnect", async () => {
   vi.useFakeTimers();
   try {
-    const { client, attempts } = createReconnectableClient({
+    const { client, attempts, attempt } = createReconnectableClient({
       enabled: true,
       baseDelayMs: 50,
       maxDelayMs: 100,
     });
     const connecting = client.connect();
-    attempts[0].triggerOpen();
+    attempt(0).triggerOpen();
     await connecting;
 
     const send = client.sendAgentMessage("agent-1", "2 kurumafu large", {
       messageId: "msg-1006",
       activeTurnBehavior: "steer",
     });
-    const first = attempts[0].sent[0];
+    const first = requiredAt(attempt(0).sent, 0);
     expect(first).toMatchObject({
       type: "send_agent_message_request",
       agentId: "agent-1",
@@ -257,13 +263,13 @@ it("retries sendAgentMessage with the same messageId after a transient code 1006
       activeTurnBehavior: "steer",
     });
 
-    attempts[0].triggerClose({ code: 1006 });
+    attempt(0).triggerClose({ code: 1006 });
     await vi.advanceTimersByTimeAsync(50);
     expect(attempts).toHaveLength(2);
-    attempts[1].triggerOpen();
-    await vi.waitFor(() => expect(attempts[1].sent).toHaveLength(1));
+    attempt(1).triggerOpen();
+    await vi.waitFor(() => expect(attempt(1).sent).toHaveLength(1));
 
-    const retry = attempts[1].sent[0];
+    const retry = requiredAt(attempt(1).sent, 0);
     expect(retry).toMatchObject({
       type: "send_agent_message_request",
       agentId: "agent-1",
@@ -273,7 +279,7 @@ it("retries sendAgentMessage with the same messageId after a transient code 1006
     });
     expect(retry.requestId).not.toBe(first.requestId);
 
-    attempts[1].triggerMessage({
+    attempt(1).triggerMessage({
       type: "send_agent_message_response",
       payload: {
         requestId: retry.requestId,
@@ -291,13 +297,13 @@ it("retries sendAgentMessage with the same messageId after a transient code 1006
 it("retries switchAgentProvider on code 1006 and does not retry AgentProviderSwitchError", async () => {
   vi.useFakeTimers();
   try {
-    const { client, attempts } = createReconnectableClient({
+    const { client, attempt } = createReconnectableClient({
       enabled: true,
       baseDelayMs: 50,
       maxDelayMs: 100,
     });
     const connecting = client.connect();
-    attempts[0].triggerOpen();
+    attempt(0).triggerOpen();
     await connecting;
 
     const sw = client.switchAgentProvider("agent-1", {
@@ -306,20 +312,20 @@ it("retries switchAgentProvider on code 1006 and does not retry AgentProviderSwi
       text: "continue",
       messageId: "sw-1006",
     });
-    const first = attempts[0].sent[0];
-    attempts[0].triggerClose({ code: 1006 });
+    const first = requiredAt(attempt(0).sent, 0);
+    attempt(0).triggerClose({ code: 1006 });
     await vi.advanceTimersByTimeAsync(50);
-    attempts[1].triggerOpen();
-    await vi.waitFor(() => expect(attempts[1].sent).toHaveLength(1));
+    attempt(1).triggerOpen();
+    await vi.waitFor(() => expect(attempt(1).sent).toHaveLength(1));
 
-    const retry = attempts[1].sent[0];
+    const retry = requiredAt(attempt(1).sent, 0);
     expect(retry).toMatchObject({
       type: "agent.provider.switch.request",
       messageId: "sw-1006",
       provider: "codex",
     });
     expect(retry.requestId).not.toBe(first.requestId);
-    attempts[1].triggerMessage({
+    attempt(1).triggerMessage({
       type: "agent.provider.switch.response",
       payload: { requestId: retry.requestId, agentId: "agent-1", accepted: true, error: null },
     });
@@ -330,8 +336,8 @@ it("retries switchAgentProvider on code 1006 and does not retry AgentProviderSwi
       text: "fail",
       messageId: "sw-reject",
     });
-    const rejectReq = attempts[1].sent[1];
-    attempts[1].triggerMessage({
+    const rejectReq = requiredAt(attempt(1).sent, 1);
+    attempt(1).triggerMessage({
       type: "agent.provider.switch.response",
       payload: {
         requestId: rejectReq.requestId,
@@ -341,7 +347,7 @@ it("retries switchAgentProvider on code 1006 and does not retry AgentProviderSwi
       },
     });
     await expect(rejected).rejects.toBeInstanceOf(AgentProviderSwitchError);
-    expect(attempts[1].sent).toHaveLength(2);
+    expect(attempt(1).sent).toHaveLength(2);
   } finally {
     vi.useRealTimers();
   }
@@ -352,10 +358,10 @@ it("rejects sendAgentMessage cleanly when reconnect is disabled, timed out, clos
   try {
     const disabled = createReconnectableClient({ enabled: false });
     const c1 = disabled.client.connect();
-    disabled.attempts[0].triggerOpen();
+    disabled.attempt(0).triggerOpen();
     await c1;
     const sendDisabled = disabled.client.sendAgentMessage("agent-1", "hi", { messageId: "m-off" });
-    disabled.attempts[0].triggerClose({ code: 1006 });
+    disabled.attempt(0).triggerClose({ code: 1006 });
     await expect(sendDisabled).rejects.toMatchObject({
       code: "DAEMON_CONNECTION_LOST",
       message: "Transport closed (code 1006)",
@@ -367,12 +373,12 @@ it("rejects sendAgentMessage cleanly when reconnect is disabled, timed out, clos
       maxDelayMs: 60_000,
     });
     const c2 = timedOut.client.connect();
-    timedOut.attempts[0].triggerOpen();
+    timedOut.attempt(0).triggerOpen();
     await c2;
     const sendTimeout = timedOut.client
       .sendAgentMessage("agent-1", "hi", { messageId: "m-timeout" })
       .catch((err: unknown) => err);
-    timedOut.attempts[0].triggerClose({ code: 1006 });
+    timedOut.attempt(0).triggerClose({ code: 1006 });
     await vi.advanceTimersByTimeAsync(15_000);
     const timeoutErr = await sendTimeout;
     expect(timeoutErr).toBeInstanceOf(DaemonConnectionError);
@@ -387,12 +393,12 @@ it("rejects sendAgentMessage cleanly when reconnect is disabled, timed out, clos
       maxDelayMs: 60_000,
     });
     const c3 = closedMidWait.client.connect();
-    closedMidWait.attempts[0].triggerOpen();
+    closedMidWait.attempt(0).triggerOpen();
     await c3;
     const sendClosed = closedMidWait.client
       .sendAgentMessage("agent-1", "hi", { messageId: "m-close" })
       .catch((err: unknown) => err);
-    closedMidWait.attempts[0].triggerClose({ code: 1006 });
+    closedMidWait.attempt(0).triggerClose({ code: 1006 });
     await vi.advanceTimersByTimeAsync(1);
     await closedMidWait.client.close();
     const closedErr = await sendClosed;
@@ -408,12 +414,12 @@ it("rejects sendAgentMessage cleanly when reconnect is disabled, timed out, clos
       maxDelayMs: 60_000,
     });
     const c3b = disabledMidWait.client.connect();
-    disabledMidWait.attempts[0].triggerOpen();
+    disabledMidWait.attempt(0).triggerOpen();
     await c3b;
     const sendDisabledMidWait = disabledMidWait.client
       .sendAgentMessage("agent-1", "hi", { messageId: "m-disable-mid" })
       .catch((err: unknown) => err);
-    disabledMidWait.attempts[0].triggerClose({ code: 1006 });
+    disabledMidWait.attempt(0).triggerClose({ code: 1006 });
     await vi.advanceTimersByTimeAsync(1);
     disabledMidWait.client.setReconnectEnabled(false);
     expect(await sendDisabledMidWait).toMatchObject({
@@ -427,15 +433,15 @@ it("rejects sendAgentMessage cleanly when reconnect is disabled, timed out, clos
       maxDelayMs: 100,
     });
     const c3c = closedInFlightRetry.client.connect();
-    closedInFlightRetry.attempts[0].triggerOpen();
+    closedInFlightRetry.attempt(0).triggerOpen();
     await c3c;
     const sendClosedInRetry = closedInFlightRetry.client
       .sendAgentMessage("agent-1", "hi", { messageId: "m-close-retry" })
       .catch((err: unknown) => err);
-    closedInFlightRetry.attempts[0].triggerClose({ code: 1006 });
+    closedInFlightRetry.attempt(0).triggerClose({ code: 1006 });
     await vi.advanceTimersByTimeAsync(50);
-    closedInFlightRetry.attempts[1].triggerOpen();
-    await vi.waitFor(() => expect(closedInFlightRetry.attempts[1].sent).toHaveLength(1));
+    closedInFlightRetry.attempt(1).triggerOpen();
+    await vi.waitFor(() => expect(closedInFlightRetry.attempt(1).sent).toHaveLength(1));
     await closedInFlightRetry.client.close();
     const closedRetryErr = await sendClosedInRetry;
     expect(closedRetryErr).toBeInstanceOf(DaemonConnectionError);
@@ -446,11 +452,11 @@ it("rejects sendAgentMessage cleanly when reconnect is disabled, timed out, clos
 
     const rpcFail = createReconnectableClient({ enabled: true, baseDelayMs: 50, maxDelayMs: 100 });
     const c4 = rpcFail.client.connect();
-    rpcFail.attempts[0].triggerOpen();
+    rpcFail.attempt(0).triggerOpen();
     await c4;
     const sendRpcErr = rpcFail.client.sendAgentMessage("agent-1", "hi", { messageId: "m-rpc" });
-    const req = rpcFail.attempts[0].sent[0];
-    rpcFail.attempts[0].triggerMessage({
+    const req = requiredAt(rpcFail.attempt(0).sent, 0);
+    rpcFail.attempt(0).triggerMessage({
       type: "rpc_error",
       payload: {
         requestId: req.requestId,
@@ -460,7 +466,7 @@ it("rejects sendAgentMessage cleanly when reconnect is disabled, timed out, clos
       },
     });
     await expect(sendRpcErr).rejects.toBeInstanceOf(DaemonRpcError);
-    expect(rpcFail.attempts[0].sent).toHaveLength(1);
+    expect(rpcFail.attempt(0).sent).toHaveLength(1);
   } finally {
     vi.useRealTimers();
   }
@@ -469,32 +475,32 @@ it("rejects sendAgentMessage cleanly when reconnect is disabled, timed out, clos
 it("generates a messageId for empty input, snapshots mutable options, and waits for a new generation on closing-socket send failure", async () => {
   vi.useFakeTimers();
   try {
-    const { client, attempts } = createReconnectableClient(
+    const { client, attempts, attempt } = createReconnectableClient(
       { enabled: true, baseDelayMs: 50, maxDelayMs: 100 },
       "ren_edge_cases_test",
     );
     const connecting = client.connect();
-    attempts[0].triggerOpen();
+    attempt(0).triggerOpen();
     await connecting;
 
     const mutableOptions: { messageId: string; sessionMode: string } = {
       messageId: "",
       sessionMode: "plan",
     };
-    attempts[0].startClosing();
+    attempt(0).startClosing();
     const send = client.sendAgentMessage("agent-1", "keep payload", mutableOptions);
     mutableOptions.sessionMode = "auto";
 
     await vi.advanceTimersByTimeAsync(10);
     expect(attempts).toHaveLength(1);
 
-    attempts[0].triggerClose({ code: 1006 });
+    attempt(0).triggerClose({ code: 1006 });
     await vi.advanceTimersByTimeAsync(50);
     expect(attempts).toHaveLength(2);
-    attempts[1].triggerOpen();
-    await vi.waitFor(() => expect(attempts[1].sent).toHaveLength(1));
+    attempt(1).triggerOpen();
+    await vi.waitFor(() => expect(attempt(1).sent).toHaveLength(1));
 
-    const retry = attempts[1].sent[0];
+    const retry = requiredAt(attempt(1).sent, 0);
     expect(retry).toMatchObject({
       type: "send_agent_message_request",
       sessionMode: "plan",
@@ -502,7 +508,7 @@ it("generates a messageId for empty input, snapshots mutable options, and waits 
     expect(typeof retry.messageId).toBe("string");
     expect((retry.messageId as string).length).toBeGreaterThan(0);
 
-    attempts[1].triggerMessage({
+    attempt(1).triggerMessage({
       type: "send_agent_message_response",
       payload: { requestId: retry.requestId, agentId: "agent-1", accepted: true, error: null },
     });
@@ -627,45 +633,45 @@ it("honors custom livenessHeartbeatIntervalMs for scheduled and activity-adjuste
   try {
     const custom = createHeartbeatHarness({ livenessHeartbeatIntervalMs: 20_000 });
     const c1 = custom.client.connect();
-    custom.attempts[0].triggerOpen();
+    custom.attempt(0).triggerOpen();
     await c1;
 
     const pingCount = (frames: Record<string, unknown>[]) =>
       frames.filter((frame) => frame.type === "ping").length;
 
     await vi.advanceTimersByTimeAsync(19_999);
-    expect(pingCount(custom.attempts[0].frames)).toBe(0);
+    expect(pingCount(custom.attempt(0).frames)).toBe(0);
 
     await vi.advanceTimersByTimeAsync(1);
-    expect(pingCount(custom.attempts[0].frames)).toBe(1);
-    custom.attempts[0].triggerRaw({ type: "pong" });
+    expect(pingCount(custom.attempt(0).frames)).toBe(1);
+    custom.attempt(0).triggerRaw({ type: "pong" });
     await vi.advanceTimersByTimeAsync(0);
 
     await vi.advanceTimersByTimeAsync(19_999);
-    expect(pingCount(custom.attempts[0].frames)).toBe(1);
+    expect(pingCount(custom.attempt(0).frames)).toBe(1);
     await vi.advanceTimersByTimeAsync(1);
-    expect(pingCount(custom.attempts[0].frames)).toBe(2);
+    expect(pingCount(custom.attempt(0).frames)).toBe(2);
 
     await vi.advanceTimersByTimeAsync(2_000);
-    custom.attempts[0].triggerRaw({
+    custom.attempt(0).triggerRaw({
       type: "session",
       message: { type: "status", payload: { status: "ready" } },
     });
     await vi.advanceTimersByTimeAsync(5_500);
     await vi.advanceTimersByTimeAsync(14_499);
-    expect(pingCount(custom.attempts[0].frames)).toBe(2);
+    expect(pingCount(custom.attempt(0).frames)).toBe(2);
     await vi.advanceTimersByTimeAsync(1);
-    expect(pingCount(custom.attempts[0].frames)).toBe(3);
+    expect(pingCount(custom.attempt(0).frames)).toBe(3);
 
     for (const invalid of [0, -5_000, Number.NaN, Number.POSITIVE_INFINITY]) {
       const fallback = createHeartbeatHarness({ livenessHeartbeatIntervalMs: invalid });
       const conn = fallback.client.connect();
-      fallback.attempts[0].triggerOpen();
+      fallback.attempt(0).triggerOpen();
       await conn;
       await vi.advanceTimersByTimeAsync(9_999);
-      expect(pingCount(fallback.attempts[0].frames)).toBe(0);
+      expect(pingCount(fallback.attempt(0).frames)).toBe(0);
       await vi.advanceTimersByTimeAsync(1);
-      expect(pingCount(fallback.attempts[0].frames)).toBe(1);
+      expect(pingCount(fallback.attempt(0).frames)).toBe(1);
     }
   } finally {
     vi.useRealTimers();
@@ -675,20 +681,20 @@ it("honors custom livenessHeartbeatIntervalMs for scheduled and activity-adjuste
 it("skips top-level ping probes on ensureConnected({ verify: true }) when livenessHeartbeat is false while still reconnecting disconnected clients immediately", async () => {
   vi.useFakeTimers();
   try {
-    const { client, attempts } = createHeartbeatHarness({
+    const { client, attempts, attempt } = createHeartbeatHarness({
       livenessHeartbeat: false,
       reconnect: { enabled: true, baseDelayMs: 10_000, maxDelayMs: 60_000 },
     });
     const connecting = client.connect();
-    attempts[0].triggerOpen();
+    attempt(0).triggerOpen();
     await connecting;
 
     client.ensureConnected({ verify: true });
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(attempts[0].frames.filter((frame) => frame.type === "ping")).toEqual([]);
+    expect(attempt(0).frames.filter((frame) => frame.type === "ping")).toEqual([]);
     expect(client.getConnectionState()).toEqual({ status: "connected" });
 
-    attempts[0].triggerClose({ code: 1006 });
+    attempt(0).triggerClose({ code: 1006 });
     expect(client.getConnectionState().status).toBe("disconnected");
 
     await vi.advanceTimersByTimeAsync(1_000);
@@ -697,10 +703,10 @@ it("skips top-level ping probes on ensureConnected({ verify: true }) when livene
     client.ensureConnected({ verify: true });
     await vi.advanceTimersByTimeAsync(0);
     expect(attempts).toHaveLength(2);
-    attempts[1].triggerOpen();
+    attempt(1).triggerOpen();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(client.getConnectionState()).toEqual({ status: "connected" });
-    expect(attempts[1].frames.filter((frame) => frame.type === "ping")).toEqual([]);
+    expect(attempt(1).frames.filter((frame) => frame.type === "ping")).toEqual([]);
   } finally {
     vi.useRealTimers();
   }
@@ -712,7 +718,7 @@ const routeRequests = (attempt: Attempt) =>
   attempt.sent.filter((msg) => msg.type === "hosts.route.open.request");
 
 async function acceptRoute(attempt: Attempt, routeId: string) {
-  const request = routeRequests(attempt).at(-1)!;
+  const request = requiredAt(routeRequests(attempt), -1);
   attempt.triggerMessage({
     type: "hosts.route.open.response",
     payload: { requestId: request.requestId, routeId, error: null },
@@ -745,27 +751,27 @@ async function acceptRoute(attempt: Attempt, routeId: string) {
 }
 
 async function openPeer() {
-  const { client: origin, attempts } = createHeartbeatHarness({
+  const { client: origin, attempt } = createHeartbeatHarness({
     livenessHeartbeat: false,
     reconnect: { enabled: true, baseDelayMs: 50, maxDelayMs: 100 },
   });
   const connecting = origin.connect();
-  attempts[0].triggerOpen();
+  attempt(0).triggerOpen();
   await connecting;
   const routed = openRoutedHostClient(origin, "srv_peer", {
     signal: new AbortController().signal,
     api: createRenApi,
   });
   await vi.advanceTimersByTimeAsync(0);
-  await acceptRoute(attempts[0], "route-1");
-  return { origin, attempts, routed: await routed };
+  await acceptRoute(attempt(0), "route-1");
+  return { origin, attempt, routed: await routed };
 }
 
 it("reopens a closed peer route promptly while the origin stays online", async () => {
   vi.useFakeTimers();
   try {
-    const { attempts, routed } = await openPeer();
-    const [origin] = attempts;
+    const { attempt, routed } = await openPeer();
+    const origin = attempt(0);
     origin.triggerMessage({
       type: "hosts.route.closed",
       payload: { subscriptionId: "route-1", code: "host_offline", message: "route lost" },
@@ -785,17 +791,17 @@ it("reopens a closed peer route promptly while the origin stays online", async (
 it("reopens once without backoff when origin recovers before the peer close microtask", async () => {
   vi.useFakeTimers();
   try {
-    const { origin, attempts, routed } = await openPeer();
-    attempts[0].triggerClose();
+    const { origin, attempt, routed } = await openPeer();
+    attempt(0).triggerClose();
     origin.ensureConnected();
-    attempts[1].triggerOpen();
+    attempt(1).triggerOpen();
     expect(origin.isConnected).toBe(true);
     await vi.advanceTimersByTimeAsync(0);
-    expect(routeRequests(attempts[1])).toHaveLength(1);
-    await acceptRoute(attempts[1], "route-2");
+    expect(routeRequests(attempt(1))).toHaveLength(1);
+    await acceptRoute(attempt(1), "route-2");
     await vi.advanceTimersByTimeAsync(2_000);
     expect(routed.daemon.isConnected).toBe(true);
-    expect(routeRequests(attempts[1])).toHaveLength(1);
+    expect(routeRequests(attempt(1))).toHaveLength(1);
     await routed.dispose();
   } finally {
     vi.useRealTimers();
@@ -805,13 +811,13 @@ it("reopens once without backoff when origin recovers before the peer close micr
 it("disables liveness heartbeat pings on openRoutedHostClient peer channels", async () => {
   vi.useFakeTimers();
   try {
-    const { attempts, routed } = await openPeer();
+    const { attempt, routed } = await openPeer();
     await vi.advanceTimersByTimeAsync(60_000);
     routed.daemon.ensureConnected({ verify: true });
     await vi.advanceTimersByTimeAsync(10_000);
 
-    const routedPayloads = attempts[0].frames
-      .filter(
+    const routedPayloads = attempt(0)
+      .frames.filter(
         (frame) =>
           frame.type === "session" &&
           (frame.message as { type?: string }).type === "hosts.route.frame.request",

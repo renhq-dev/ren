@@ -181,9 +181,22 @@ const ARMED_BUTTON_ALLOWLIST = new Set([
 const REQUIRED_HOST_ID_DIALOGS = new Set([
   "src/components/git/GitDialog.tsx",
   "src/components/terminals/TerminalDialog.tsx",
+  "src/components/thread/HeartbeatDialog.tsx",
   "src/components/thread/ThreadPeekDialog.tsx",
+  "src/components/thread/WorktreeSetupDialog.tsx",
   "src/components/timeline/FilePreviewDialog.tsx",
   "src/components/timeline/VisualDialog.tsx",
+]);
+
+const REQUIRED_HOST_ID_SURFACES = new Set([
+  "src/components/composer/Composer.tsx",
+  "src/components/composer/LocationPicker.tsx",
+  "src/components/composer/NewThreadCanvas.tsx",
+  "src/components/rightSidebar/RightSidebar.tsx",
+  "src/components/timeline/Timeline.tsx",
+  "src/components/timeline/VisualDialogView.tsx",
+  "src/components/timeline/WaitingMenu.tsx",
+  "src/components/ui/ImageLightboxView.tsx",
 ]);
 
 const NON_HOST_CONTENT_DIALOG_ALLOWLIST = new Set([
@@ -603,37 +616,43 @@ function dialogHasContentMarkers(file: string, code: string): boolean {
   return found;
 }
 
-function findContentDialogHostIdOffenders(
-  files: readonly string[],
+function findComponentHostIdOffenders(
   sources: ReadonlyMap<string, string>,
-  requiredDialogs: ReadonlySet<string>,
+  requiredSurfaces: ReadonlySet<string>,
   nonHostAllowlist: ReadonlySet<string>,
-): { offenders: string[]; staleAllowlist: string[] } {
+) {
   const offenders: string[] = [];
   const usedAllowlist = new Set<string>();
-  const fileSet = new Set(files);
-  for (const required of requiredDialogs) {
-    if (!fileSet.has(required) || !sources.has(required)) {
-      offenders.push(`${required}: required dialog not found`);
+  let checked = 0;
+  for (const required of requiredSurfaces) {
+    if (!sources.has(required)) {
+      offenders.push(
+        `${required}: required host surface missing, restore it or update REQUIRED_HOST_ID_DIALOGS / REQUIRED_HOST_ID_SURFACES`,
+      );
     }
   }
-  for (const file of files) {
+  for (const [file, code] of sources) {
+    if (!file.startsWith("src/components/")) continue;
+    const contentDialog =
+      file.endsWith("Dialog.tsx") &&
+      !file.startsWith("src/components/design/") &&
+      dialogHasContentMarkers(file, code);
+    const required = requiredSurfaces.has(file) || contentDialog;
+    const result = findHostIdOffenders(file, code, { required });
+    checked += result.checked;
     if (
-      !file.startsWith("src/components/") ||
-      file.startsWith("src/components/design/") ||
-      !file.endsWith("Dialog.tsx")
+      contentDialog &&
+      !requiredSurfaces.has(file) &&
+      !result.checked &&
+      nonHostAllowlist.has(file)
     ) {
-      continue;
+      usedAllowlist.add(file);
+    } else {
+      offenders.push(...result.offenders);
     }
-    const code = sources.get(file)!;
-    const isRequired = requiredDialogs.has(file) || dialogHasContentMarkers(file, code);
-    if (!isRequired) continue;
-    const result = findHostIdOffenders(file, code, { required: true });
-    if (result.offenders.length === 0) continue;
-    if (nonHostAllowlist.has(file)) usedAllowlist.add(file);
-    else offenders.push(...result.offenders);
   }
   return {
+    checked,
     offenders,
     staleAllowlist: [...nonHostAllowlist].filter((entry) => !usedAllowlist.has(entry)),
   };
@@ -2049,8 +2068,10 @@ function findOnContextMenuFiles(
   return found;
 }
 
+type HostAttrHelper = "previewHostAttr" | "contentHostAttr" | "optionalContentHostAttr";
+
 interface HostBinding {
-  kind: "import-preview" | "local";
+  kind: HostAttrHelper | "local";
   defs: Array<{ node: AstNode; scope: HostScope }>;
   tainted: boolean;
   canTrustFallback: boolean;
@@ -2186,7 +2207,7 @@ function bindHostPattern(
 
 function analyzeHostScopes(
   program: AstNode,
-  previewLocals: ReadonlySet<string>,
+  hostImports: ReadonlyMap<string, HostAttrHelper>,
 ): {
   hostAttrs: Array<{ attr: AstNode; scope: HostScope }>;
   scopeByNode: WeakMap<AstNode, HostScope>;
@@ -2194,9 +2215,9 @@ function analyzeHostScopes(
 } {
   const rootScope = createHostScope(null, true);
   const allBindings: HostBinding[] = [];
-  for (const name of previewLocals) {
+  for (const [name, kind] of hostImports) {
     const binding: HostBinding = {
-      kind: "import-preview",
+      kind,
       defs: [],
       tainted: true,
       canTrustFallback: false,
@@ -2403,37 +2424,55 @@ function analyzeHostScopes(
   return { hostAttrs, scopeByNode, allBindings };
 }
 
-function isDirectPreviewHostAttrCall(node: AstNode, scope: HostScope): boolean {
-  const expr = unwrapParens(node);
+function isValidHostAttrCall(
+  expr: AstNode,
+  scope: HostScope,
+  scopeByNode: WeakMap<AstNode, HostScope>,
+  required: boolean,
+): boolean {
+  if (
+    expr.type !== "CallExpression" ||
+    !isNode(expr.callee) ||
+    expr.callee.type !== "Identifier" ||
+    typeof expr.callee.name !== "string" ||
+    !Array.isArray(expr.arguments) ||
+    expr.arguments.length !== 1 ||
+    !isNode(expr.arguments[0])
+  ) {
+    return false;
+  }
+  const kind = resolveHostBinding(scope, expr.callee.name)?.kind;
+  if (kind === "previewHostAttr") return true;
+  if (kind !== "contentHostAttr" && kind !== "optionalContentHostAttr") return false;
+  if (required && kind === "optionalContentHostAttr") return false;
+  const host = unwrapExpr(expr.arguments[0]);
   return (
-    expr.type === "CallExpression" &&
-    isNode(expr.callee) &&
-    expr.callee.type === "Identifier" &&
-    typeof expr.callee.name === "string" &&
-    resolveHostBinding(scope, expr.callee.name)?.kind === "import-preview"
+    !(host.type === "Identifier" && host.name === "undefined") &&
+    !(host.type === "UnaryExpression" && host.operator === "void") &&
+    !exprReferencesHostAttr(host, scope, scopeByNode)
   );
 }
 
-function patternDefaultsReferencePreview(
+function patternDefaultsReferenceHostAttr(
   pattern: AstNode,
   scope: HostScope,
   scopeByNode: WeakMap<AstNode, HostScope>,
 ): boolean {
   if (pattern.type === "AssignmentPattern") {
     return (
-      (isNode(pattern.right) && exprReferencesPreview(pattern.right, scope, scopeByNode)) ||
-      (isNode(pattern.left) && patternDefaultsReferencePreview(pattern.left, scope, scopeByNode))
+      (isNode(pattern.right) && exprReferencesHostAttr(pattern.right, scope, scopeByNode)) ||
+      (isNode(pattern.left) && patternDefaultsReferenceHostAttr(pattern.left, scope, scopeByNode))
     );
   }
   if (pattern.type === "RestElement") {
     return (
       isNode(pattern.argument) &&
-      patternDefaultsReferencePreview(pattern.argument, scope, scopeByNode)
+      patternDefaultsReferenceHostAttr(pattern.argument, scope, scopeByNode)
     );
   }
   if (pattern.type === "ArrayPattern" && Array.isArray(pattern.elements)) {
     return pattern.elements.some(
-      (el) => isNode(el) && patternDefaultsReferencePreview(el, scope, scopeByNode),
+      (el) => isNode(el) && patternDefaultsReferenceHostAttr(el, scope, scopeByNode),
     );
   }
   if (pattern.type === "ObjectPattern" && Array.isArray(pattern.properties)) {
@@ -2442,49 +2481,48 @@ function patternDefaultsReferencePreview(
       if (prop.type === "RestElement") {
         return (
           isNode(prop.argument) &&
-          patternDefaultsReferencePreview(prop.argument, scope, scopeByNode)
+          patternDefaultsReferenceHostAttr(prop.argument, scope, scopeByNode)
         );
       }
       return (
         (prop.computed === true &&
           isNode(prop.key) &&
-          exprReferencesPreview(prop.key, scope, scopeByNode)) ||
-        (isNode(prop.value) && patternDefaultsReferencePreview(prop.value, scope, scopeByNode))
+          exprReferencesHostAttr(prop.key, scope, scopeByNode)) ||
+        (isNode(prop.value) && patternDefaultsReferenceHostAttr(prop.value, scope, scopeByNode))
       );
     });
   }
   return false;
 }
 
-function exprReferencesPreview(
+function exprReferencesHostAttr(
   node: AstNode,
   scope: HostScope,
   scopeByNode: WeakMap<AstNode, HostScope>,
 ): boolean {
-  if (isDirectPreviewHostAttrCall(node, scope)) return true;
   if (node.type === "Identifier" && typeof node.name === "string") {
     return resolveHostBinding(scope, node.name)?.tainted === true;
   }
   if (node.type === "MemberExpression") {
     return (
-      (isNode(node.object) && exprReferencesPreview(node.object, scope, scopeByNode)) ||
+      (isNode(node.object) && exprReferencesHostAttr(node.object, scope, scopeByNode)) ||
       (node.computed === true &&
         isNode(node.property) &&
-        exprReferencesPreview(node.property, scope, scopeByNode))
+        exprReferencesHostAttr(node.property, scope, scopeByNode))
     );
   }
   if (node.type === "VariableDeclarator") {
     return (
-      (isNode(node.init) && exprReferencesPreview(node.init, scope, scopeByNode)) ||
-      (isNode(node.id) && patternDefaultsReferencePreview(node.id, scope, scopeByNode))
+      (isNode(node.init) && exprReferencesHostAttr(node.init, scope, scopeByNode)) ||
+      (isNode(node.id) && patternDefaultsReferenceHostAttr(node.id, scope, scopeByNode))
     );
   }
   if (node.type === "Property" || node.type === "ObjectProperty") {
     return (
-      (isNode(node.value) && exprReferencesPreview(node.value, scope, scopeByNode)) ||
+      (isNode(node.value) && exprReferencesHostAttr(node.value, scope, scopeByNode)) ||
       (node.computed === true &&
         isNode(node.key) &&
-        exprReferencesPreview(node.key, scope, scopeByNode))
+        exprReferencesHostAttr(node.key, scope, scopeByNode))
     );
   }
   if (
@@ -2494,13 +2532,15 @@ function exprReferencesPreview(
   ) {
     const fnScope = scopeByNode.get(node) ?? scope;
     const params = Array.isArray(node.params) ? node.params : [];
-    if (params.some((p) => isNode(p) && patternDefaultsReferencePreview(p, fnScope, scopeByNode))) {
+    if (
+      params.some((p) => isNode(p) && patternDefaultsReferenceHostAttr(p, fnScope, scopeByNode))
+    ) {
       return true;
     }
-    return isNode(node.body) && exprReferencesPreview(node.body, fnScope, scopeByNode);
+    return isNode(node.body) && exprReferencesHostAttr(node.body, fnScope, scopeByNode);
   }
   const nextScope = scopeByNode.get(node) ?? scope;
-  return childNodes(node).some((child) => exprReferencesPreview(child, nextScope, scopeByNode));
+  return childNodes(node).some((child) => exprReferencesHostAttr(child, nextScope, scopeByNode));
 }
 
 function findHostIdOffenders(
@@ -2508,44 +2548,42 @@ function findHostIdOffenders(
   code: string,
   options?: { required?: boolean },
 ): { offenders: string[]; checked: number } {
-  if (!code.includes("data-host-id")) {
-    return {
-      offenders: options?.required ? [`${file}: missing data-host-id attribute`] : [],
-      checked: 0,
-    };
-  }
+  const missing = {
+    offenders: options?.required
+      ? [
+          `${file}:1 missing data-host-id attribute, add data-host-id={hostId ?? ""} to the host surface`,
+        ]
+      : [],
+    checked: 0,
+  };
+  if (!code.includes("data-host-id")) return missing;
   const { program, module } = parseTsx(file, code);
-  const previewLocals = new Set<string>();
+  const hostImports = new Map<string, HostAttrHelper>();
   for (const imp of module.staticImports) {
-    const moduleName = imp.moduleRequest.value.split("/").at(-1)?.replace(/\.ts$/, "");
-    if (moduleName !== "filePreview" && moduleName !== "hostRef") continue;
+    const source = imp.moduleRequest.value.replace(/\.ts$/, "");
     for (const entry of imp.entries) {
+      if (entry.isType || entry.importName.kind !== "Name") continue;
+      const name = entry.importName.name;
       if (
-        !entry.isType &&
-        entry.importName.kind === "Name" &&
-        entry.importName.name ===
-          (moduleName === "filePreview" ? "previewHostAttr" : "contentHostAttr")
+        (source.endsWith("/lib/media/filePreview") && name === "previewHostAttr") ||
+        (source.endsWith("/lib/daemon/hostRef") &&
+          (name === "contentHostAttr" || name === "optionalContentHostAttr"))
       ) {
-        previewLocals.add(entry.localName.value);
+        hostImports.set(entry.localName.value, name);
       }
     }
   }
 
-  const { hostAttrs, scopeByNode, allBindings } = analyzeHostScopes(program, previewLocals);
-  if (hostAttrs.length === 0) {
-    return {
-      offenders: options?.required ? [`${file}: missing data-host-id attribute`] : [],
-      checked: 0,
-    };
-  }
+  const { hostAttrs, scopeByNode, allBindings } = analyzeHostScopes(program, hostImports);
+  if (hostAttrs.length === 0) return missing;
 
-  if (previewLocals.size > 0) {
+  if (hostImports.size > 0) {
     let changed = true;
     while (changed) {
       changed = false;
       for (const binding of allBindings) {
         if (binding.tainted) continue;
-        if (binding.defs.some((def) => exprReferencesPreview(def.node, def.scope, scopeByNode))) {
+        if (binding.defs.some((def) => exprReferencesHostAttr(def.node, def.scope, scopeByNode))) {
           binding.tainted = true;
           changed = true;
         }
@@ -2557,14 +2595,16 @@ function findHostIdOffenders(
   for (const { attr, scope } of hostAttrs) {
     const val = attr.value;
     if (!isNode(val)) {
-      offenders.push(`${file}:${lineAt(code, attr.start)} data-host-id has no value`);
+      offenders.push(
+        `${file}:${lineAt(code, attr.start)} data-host-id has no value, use data-host-id={hostId ?? ""}`,
+      );
       continue;
     }
     if (val.type === "Literal" && val.value === "") continue;
     if (val.type === "JSXExpressionContainer" && isNode(val.expression)) {
       const expr = unwrapParens(val.expression);
-      if (isDirectPreviewHostAttrCall(expr, scope)) continue;
-      if (!exprReferencesPreview(expr, scope, scopeByNode)) {
+      if (isValidHostAttrCall(expr, scope, scopeByNode, !!options?.required)) continue;
+      if (!exprReferencesHostAttr(expr, scope, scopeByNode)) {
         if (hasEmptyStringFallback(expr)) continue;
         if (
           expr.type === "CallExpression" &&
@@ -2581,7 +2621,7 @@ function findHostIdOffenders(
               : null;
           if (
             soleDef &&
-            !exprReferencesPreview(soleDef.node, soleDef.scope, scopeByNode) &&
+            !exprReferencesHostAttr(soleDef.node, soleDef.scope, scopeByNode) &&
             hasEmptyStringFallback(soleDef.node)
           ) {
             continue;
@@ -2590,7 +2630,7 @@ function findHostIdOffenders(
       }
     }
     offenders.push(
-      `${file}:${lineAt(code, attr.start)} data-host-id lacks explicit "" fallback for local host`,
+      `${file}:${lineAt(code, attr.start)} data-host-id requires hostId ?? "" or contentHostAttr(resolvedHost) for local scope, use previewHostAttr(target) directly for unresolved previews`,
     );
   }
   return { offenders, checked: hostAttrs.length };
@@ -2844,29 +2884,17 @@ describe("design system TSX contracts", () => {
     ).toEqual([]);
   });
 
-  it('requires an explicit "" fallback (or previewHostAttr) on every data-host-id in src/components and keeps RightSidebar required', () => {
-    const rightSidebarFile = "src/components/rightSidebar/RightSidebar.tsx";
+  it("requires explicit host provenance on content dialogs and core surfaces and checks every data-host-id", () => {
+    const { checked, offenders, staleAllowlist } = findComponentHostIdOffenders(
+      sources,
+      new Set([...REQUIRED_HOST_ID_DIALOGS, ...REQUIRED_HOST_ID_SURFACES]),
+      NON_HOST_CONTENT_DIALOG_ALLOWLIST,
+    );
+    expect(checked).toBeGreaterThan(0);
+    expect(offenders).toEqual([]);
     expect(
-      findHostIdOffenders(rightSidebarFile, sources.get(rightSidebarFile)!, { required: true })
-        .offenders,
-      'RightSidebar.tsx must keep data-host-id with explicit "" fallback for primary host',
-    ).toEqual([]);
-
-    const componentFiles = tsxFiles.filter((file) => file.startsWith("src/components/"));
-    let totalChecked = 0;
-    const offenders: string[] = [];
-    for (const file of componentFiles) {
-      const result = findHostIdOffenders(file, sources.get(file)!);
-      totalChecked += result.checked;
-      offenders.push(...result.offenders);
-    }
-    expect(
-      totalChecked,
-      "Expected at least one data-host-id attribute in src/components to verify host isolation",
-    ).toBeGreaterThan(0);
-    expect(
-      offenders,
-      'Add explicit "" fallback for primary host on data-host-id (or use previewHostAttr from src/lib/media/filePreview.ts for unresolved previews)',
+      staleAllowlist,
+      "Remove stale entries from NON_HOST_CONTENT_DIALOG_ALLOWLIST in src/test/contracts/designSystem.test.ts",
     ).toEqual([]);
   });
 
@@ -3000,23 +3028,6 @@ describe("design system TSX contracts", () => {
     ).toEqual([]);
   });
 
-  it("requires data-host-id with explicit fallback on all content dialogs", () => {
-    const result = findContentDialogHostIdOffenders(
-      tsxFiles,
-      sources,
-      REQUIRED_HOST_ID_DIALOGS,
-      NON_HOST_CONTENT_DIALOG_ALLOWLIST,
-    );
-    expect(
-      result.offenders,
-      'Add data-host-id with an explicit "" fallback (or previewHostAttr) on every content *Dialog.tsx',
-    ).toEqual([]);
-    expect(
-      result.staleAllowlist,
-      "Remove stale entries from NON_HOST_CONTENT_DIALOG_ALLOWLIST in src/test/contracts/designSystem.test.ts",
-    ).toEqual([]);
-  });
-
   it('bans role="alert" / <ErrorBanner> inside role="menu", role="listbox", or role="option", non-option <div> inside role="group" in role="listbox", and <Popover role="listbox"> wrapping non-option chrome', () => {
     const offenders = tsxFiles.flatMap((file) =>
       findAlertInMenuOrListboxAndPopoverListboxOffenders(file, sources.get(file)!),
@@ -3139,11 +3150,39 @@ describe("design system TSX detector non-vacuity", () => {
     },
   );
 
+  it("rejects shadowed helpers, missing hosts and preview fallbacks even through contentHostAttr", () => {
+    const code = `import { contentHostAttr, contentHostAttr as resolved, optionalContentHostAttr as optional } from "../../lib/daemon/hostRef";
+      import { previewHostAttr } from "../../lib/media/filePreview";
+      const preview = previewHostAttr(target);
+      function Shadow(contentHostAttr: (host: string) => undefined) {
+        return <div data-host-id={contentHostAttr(host)} />;
+      }
+      const view = <>
+        <div data-host-id={contentHostAttr(null)} />
+        <div data-host-id={resolved(host)} />
+        <div data-host-id={contentHostAttr(undefined)} />
+        <div data-host-id={resolved(void 0)} />
+        <div data-host-id={resolved(preview ?? "")} />
+        <div data-host-id={contentHostAttr(previewHostAttr(target)) ?? ""} />
+        <div data-host-id={optional(props.hostId)} />
+        <div data-host-id={optional(props.hostId) ?? ""} />
+      </>;`;
+    const scan = (required: boolean) =>
+      findHostIdOffenders("s/Host.tsx", code, { required }).offenders.map(
+        (issue) => issue.split(" ")[0],
+      );
+    const issue = (line: number) => `s/Host.tsx:${line}`;
+    expect(scan(true)).toEqual([5, 10, 11, 12, 13, 14, 15].map(issue));
+    expect(scan(false)).toEqual([5, 10, 11, 12, 13, 15].map(issue));
+  });
+
   it("tracks multi-hop previewHostAttr aliases and catches missing or leaky data-host-id fallbacks", () => {
     expect(
       findHostIdOffenders("s/Missing.tsx", "export const A = () => <div />;", { required: true })
         .offenders,
-    ).toEqual(["s/Missing.tsx: missing data-host-id attribute"]);
+    ).toEqual([
+      's/Missing.tsx:1 missing data-host-id attribute, add data-host-id={hostId ?? ""} to the host surface',
+    ]);
 
     const hostCases = `
       import { previewHostAttr, previewHostAttr as hostAttr } from "../../lib/media/filePreview";
@@ -3234,7 +3273,7 @@ describe("design system TSX detector non-vacuity", () => {
       }
     `;
     const lack = (line: number) =>
-      `s/Host.tsx:${line} data-host-id lacks explicit "" fallback for local host`;
+      `s/Host.tsx:${line} data-host-id requires hostId ?? "" or contentHostAttr(resolvedHost) for local scope, use previewHostAttr(target) directly for unresolved previews`;
     expect(findHostIdOffenders("s/Host.tsx", hostCases).offenders).toEqual([
       lack(5),
       lack(6),
@@ -3243,7 +3282,7 @@ describe("design system TSX detector non-vacuity", () => {
       lack(23),
       lack(35),
       lack(45),
-      "s/Host.tsx:71 data-host-id has no value",
+      's/Host.tsx:71 data-host-id has no value, use data-host-id={hostId ?? ""}',
       lack(72),
       lack(73),
       lack(74),
@@ -3263,9 +3302,12 @@ describe("design system TSX detector non-vacuity", () => {
         "s/Unimp.tsx",
         "export const X = (p: any) => <div data-host-id={previewHostAttr(p)} />;",
       ).offenders,
-    ).toEqual(['s/Unimp.tsx:1 data-host-id lacks explicit "" fallback for local host']);
+    ).toEqual([
+      's/Unimp.tsx:1 data-host-id requires hostId ?? "" or contentHostAttr(resolvedHost) for local scope, use previewHostAttr(target) directly for unresolved previews',
+    ]);
 
     const dlgs = new Map([
+      ["src/components/f/Surface.tsx", "const view = <main />;"],
       [
         "src/components/f/BadDialog.tsx",
         'export const B = () => <div data-selectable="true">Hi</div>;',
@@ -3276,16 +3318,17 @@ describe("design system TSX detector non-vacuity", () => {
       ],
     ]);
     expect(
-      findContentDialogHostIdOffenders(
-        [...dlgs.keys()],
+      findComponentHostIdOffenders(
         dlgs,
-        new Set(["src/components/f/MissingDialog.tsx"]),
+        new Set(["src/components/f/MissingDialog.tsx", "src/components/f/Surface.tsx"]),
         new Set(["src/components/f/OkDialog.tsx"]),
       ),
     ).toEqual({
+      checked: 1,
       offenders: [
-        "src/components/f/MissingDialog.tsx: required dialog not found",
-        "src/components/f/BadDialog.tsx: missing data-host-id attribute",
+        "src/components/f/MissingDialog.tsx: required host surface missing, restore it or update REQUIRED_HOST_ID_DIALOGS / REQUIRED_HOST_ID_SURFACES",
+        'src/components/f/Surface.tsx:1 missing data-host-id attribute, add data-host-id={hostId ?? ""} to the host surface',
+        'src/components/f/BadDialog.tsx:1 missing data-host-id attribute, add data-host-id={hostId ?? ""} to the host surface',
       ],
       staleAllowlist: ["src/components/f/OkDialog.tsx"],
     });

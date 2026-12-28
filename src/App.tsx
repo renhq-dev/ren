@@ -14,7 +14,7 @@ import { selectSameWorktreeThreads } from "./lib/threads/activeWork";
 import { formatDocumentTitle, isTurnActive, threadDisplayName } from "./lib/daemon/threads";
 import {
   asHostId,
-  contentHostAttr,
+  optionalContentHostAttr,
   PrimaryHostContext,
   hostIdFromKey,
   worktreeSetupHostId,
@@ -416,7 +416,7 @@ export default function App() {
   createEffect(on(worktreeSetup.worktreeId, () => overlays.closeWorktreeSetup(), { defer: true }));
   const worktreeSetupName = createMemo(() => rightSidebar.view.location()?.pathLabel ?? null);
   const worktreeHostId = createMemo(() =>
-    contentHostAttr(
+    optionalContentHostAttr(
       worktreeSetupHostId(rightSidebar.host(), presentedReadyThread()?.id, rightSidebar.remote()),
     ),
   );

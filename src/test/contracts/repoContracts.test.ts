@@ -732,6 +732,59 @@ function unwrapTypeParen(node: AstNode): AstNode {
   return current;
 }
 
+const HOST_BRANDS = new Set(["HostId", "HostKey", "RawId", "RegistrationId"]);
+
+function findRawHostMarkers(files: ReadonlyMap<string, string>) {
+  const offenders: string[] = [];
+  let checkedCasts = 0;
+  let checkedTags = 0;
+  for (const [file, code] of files) {
+    if (!/HostId|HostKey|RawId|RegistrationId|data-host-tag/.test(code)) continue;
+    const { program, module } = parseTsModule(file, code);
+    const brands = new Set(HOST_BRANDS);
+    for (const imp of module.staticImports) {
+      for (const entry of imp.entries) {
+        const name = entry.importName.name;
+        if (name && HOST_BRANDS.has(name)) brands.add(entry.localName.value);
+      }
+    }
+    walk(program, (node) => {
+      if (node.type === "JSXAttribute" && isNode(node.name) && node.name.name === "data-host-tag") {
+        checkedTags++;
+        if (file !== "src/components/ui/HostTag.tsx") {
+          offenders.push(
+            `${file}:${lineAt(code, node.start)} raw data-host-tag is reserved for src/components/ui/HostTag.tsx, render <HostTag /> instead`,
+          );
+        }
+      }
+      if (
+        (node.type !== "TSAsExpression" && node.type !== "TSTypeAssertion") ||
+        !isNode(node.typeAnnotation)
+      ) {
+        return;
+      }
+      const target = unwrapTypeParen(node.typeAnnotation);
+      const types = Array.isArray(target.types) ? target.types.filter(isNode) : [target];
+      for (const member of types) {
+        const type = unwrapTypeParen(member);
+        if (type.type !== "TSTypeReference" || !isNode(type.typeName)) continue;
+        const name =
+          type.typeName.type === "TSQualifiedName" && isNode(type.typeName.right)
+            ? type.typeName.right.name
+            : type.typeName.name;
+        if (typeof name !== "string" || !brands.has(name)) continue;
+        checkedCasts++;
+        if (file !== "src/lib/daemon/hostRef.ts") {
+          offenders.push(
+            `${file}:${lineAt(code, type.start)} raw assertion to ${name} is reserved for src/lib/daemon/hostRef.ts, use asHostId, asHostKey, toHostKey, parseHostKey, asRawId or asRegistrationId instead`,
+          );
+        }
+      }
+    });
+  }
+  return { offenders, checkedCasts, checkedTags };
+}
+
 function findDoubleCasts(files: ReadonlyMap<string, string>): string[] {
   const offenders: string[] = [];
   for (const [file, code] of files) {
@@ -3267,6 +3320,47 @@ describe("repoContracts", () => {
       terminalViewActions,
       "terminalViewActions.ts must not define a local focusableCandidate helper",
     ).not.toContain("focusableCandidate");
+  });
+
+  it("keeps host branding and data-host-tag inside their owners across shipped src/", () => {
+    const { checkedCasts, checkedTags, offenders } = findRawHostMarkers(
+      new Map([...sources].filter(([file]) => file.startsWith("src/"))),
+    );
+    expect(checkedCasts, "Expected host branding in src/lib/daemon/hostRef.ts").toBeGreaterThan(0);
+    expect(checkedTags, "Expected data-host-tag in src/components/ui/HostTag.tsx").toBeGreaterThan(
+      0,
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it("rejects raw host assertions including aliases and angle brackets", () => {
+    const code = `import type { HostId as Peer } from "./lib/daemon/hostRef";
+      const a = id as HostId;
+      const b = id as (HostKey);
+      const c = <RawId>id;
+      const d = id as hosts.RegistrationId;
+      const e = id as Peer | null;
+      const ok = "as HostId";
+      const input = id as HostIdInput;`;
+    const { offenders } = findRawHostMarkers(new Map([["src/sample.ts", code]]));
+    expect(offenders).toEqual(
+      ["HostId", "HostKey", "RawId", "RegistrationId", "Peer"].map((name, index) =>
+        expect.stringContaining(`src/sample.ts:${index + 2} raw assertion to ${name} `),
+      ),
+    );
+  });
+
+  it("rejects raw data-host-tag attributes while allowing HostTag and selectors", () => {
+    const code = `
+      const view = <span data-host-tag="" />;
+      const bare = <Badge data-host-tag />;
+      const ok = <HostTag />;
+      const selector = "[data-host-tag]";
+    `;
+    const { offenders } = findRawHostMarkers(new Map([["src/sample.tsx", code]]));
+    expect(offenders).toEqual(
+      [2, 3].map((line) => expect.stringContaining(`src/sample.tsx:${line} raw data-host-tag`)),
+    );
   });
 
   it("bans unchecked JSON.parse(...) as casts in shipped src/, server/, and daemon ren/ files", () => {

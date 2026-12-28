@@ -169,8 +169,12 @@ export function worktreeSetupHostId(
   return hostIdFromKey(threadId) ?? (remote ? undefined : null);
 }
 
-export function contentHostAttr(host: HostIdInput | null | undefined): string | undefined {
-  return host === null ? "" : host;
+export function contentHostAttr(host: HostIdInput | null): string {
+  return host ?? "";
+}
+
+export function optionalContentHostAttr(host: HostIdInput | null | undefined): string | undefined {
+  return host === undefined ? undefined : contentHostAttr(host);
 }
 
 export function contentHostId(

@@ -17,7 +17,6 @@ import {
 import type { RenAgent } from "@ren/client";
 import { shouldCollapseList } from "../../lib/collapsibleList";
 import {
-  contentHostAttr,
   crossHostLabel,
   hostIdFromKey,
   worktreeSetupHostId,
@@ -212,7 +211,7 @@ export function RightSidebar(props: RightSidebarProps) {
       }}
       class={`${props.class} ${styles.root} ${props.docked ? styles.docked : ""}`}
       inert={props.held}
-      data-host-id={contentHostAttr(worktreeHostId())}
+      data-host-id={worktreeHostId() ?? (props.remote ? undefined : "")}
       onPointerEnter={(e) => {
         if (e.pointerType !== "touch") setPointerInside(true);
       }}

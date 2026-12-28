@@ -1,5 +1,5 @@
 import type { RenAgent } from "@ren/client";
-import { contentHostAttr, contentHostId } from "../daemon/hostRef";
+import { optionalContentHostAttr, contentHostId } from "../daemon/hostRef";
 import { activeStatusSentence, threadDisplayName, type ThreadStatusKind } from "../daemon/threads";
 import type { Translator } from "../i18n/messages.ts";
 import { i18n } from "../i18n/runtime";
@@ -68,7 +68,7 @@ export type ThreadLinkSource = string | null | typeof RESOLVED_THREAD;
 
 export function threadLinkSource(link: Element): ThreadLinkSource {
   if (link.getAttribute("data-thread-key") !== null) return RESOLVED_THREAD;
-  return contentHostAttr(contentHostId(link)) ?? null;
+  return optionalContentHostAttr(contentHostId(link)) ?? null;
 }
 
 export interface ThreadLinkHandler {

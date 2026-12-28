@@ -17,7 +17,11 @@ function normalizePath(rawPath, root = ROOT) {
 
 function isSkippableUpstreamDaemonPath(rawPath, root = ROOT) {
   const normalized = normalizePath(rawPath, root);
-  return UPSTREAM_DAEMON_SOURCE_RE.test(normalized) && !REN_DAEMON_PATH_RE.test(normalized);
+  return (
+    UPSTREAM_DAEMON_SOURCE_RE.test(normalized) &&
+    !REN_DAEMON_PATH_RE.test(normalized) &&
+    !normalized.endsWith(".ren.test.ts")
+  );
 }
 
 export function partitionTscOutput(output, root = ROOT) {
@@ -90,7 +94,7 @@ export function checkDaemonRenTypes(options = {}) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const outcome = checkDaemonRenTypes();
+  const outcome = checkDaemonRenTypes({ tsconfig: process.argv[2] });
   if (!outcome.ok) {
     console.error(outcome.output);
     process.exit(1);

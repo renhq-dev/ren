@@ -5,6 +5,7 @@ import {
   asRawId,
   contentHostAttr,
   contentHostId,
+  optionalContentHostAttr,
   relativeHost,
   crossHostLabel,
   hostDisplayLabel,
@@ -332,7 +333,14 @@ describe("contentHostId", () => {
 
   it("treats an explicit empty host scope as this host", () => {
     expect(contentHostId(at(""))).toBeNull();
-    expect([null, "srv_gpu", undefined].map(contentHostAttr)).toEqual(["", "srv_gpu", undefined]);
+    expectTypeOf(contentHostAttr).parameter(0).toEqualTypeOf<HostIdInput | null>();
+    expectTypeOf(contentHostAttr).returns.toEqualTypeOf<string>();
+    expect([null, "srv_gpu"].map(contentHostAttr)).toEqual(["", "srv_gpu"]);
+    expect([null, "srv_gpu", undefined].map(optionalContentHostAttr)).toEqual([
+      "",
+      "srv_gpu",
+      undefined,
+    ]);
   });
 
   it("reads a remote scope's host and leaves content outside every scope unresolved", () => {

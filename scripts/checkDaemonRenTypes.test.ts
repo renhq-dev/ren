@@ -58,6 +58,13 @@ describe("scripts/check-daemon-ren-types.mjs", () => {
     expect(renFail.ok).toBe(false);
     expect(renFail.output).toContain("tools.ts(5,2): error TS2322: Bad.");
 
+    const withTestError = makeFakeTsc(
+      `printf '%s\n' "packages/daemon/packages/client/src/daemon-client.ren.test.ts(3,7): error TS2532: Object is possibly 'undefined'." && exit 2`,
+    );
+    const testFail = checkDaemonRenTypes({ tscBin: withTestError });
+    expect(testFail.ok).toBe(false);
+    expect(testFail.output).toContain("daemon-client.ren.test.ts(3,7): error TS2532");
+
     const withConfigError = makeFakeTsc(
       `printf '%s\n' "packages/daemon/tsconfig.ren.json(19,35): error TS5024: Bad option." && exit 2`,
     );

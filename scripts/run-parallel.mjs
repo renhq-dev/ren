@@ -29,7 +29,7 @@ export const TASKS = {
   "tsc:node": [[bin("tsc"), ["--noEmit", "-p", "tsconfig.node.json"]]],
   "tsc:daemon-ren": [node("scripts/check-daemon-ren-types.mjs")],
   "tsc:daemon-ren-tests": [
-    [bin("tsc"), ["--noEmit", "-p", "packages/daemon/tsconfig.ren-tests.json"]],
+    node("scripts/check-daemon-ren-types.mjs", "packages/daemon/tsconfig.ren-tests.json"),
   ],
   oxfmt: [pkgBin("fmt", ["--check"])],
   oxlint: [pkgBin("lint:oxlint")],

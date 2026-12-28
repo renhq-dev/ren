@@ -1,5 +1,5 @@
 import { splitProps, type JSX } from "solid-js";
-import { contentHostAttr } from "../../lib/daemon/hostRef";
+import { optionalContentHostAttr } from "../../lib/daemon/hostRef";
 import { formatThreadLinkLabel } from "../../lib/daemon/threadLinks";
 import { THREAD_LINK_CLASS } from "../../lib/links";
 import link from "./InlineLink.module.css";
@@ -22,7 +22,7 @@ export function ThreadLink(props: ThreadLinkProps) {
       {...rest}
       type="button"
       class={`${THREAD_LINK_CLASS} ${link.link} ${local.truncate ? styles.truncate : ""} ${local.class ?? ""}`}
-      data-host-id={contentHostAttr(local.hostId)}
+      data-host-id={optionalContentHostAttr(local.hostId)}
       data-thread-key=""
       data-thread-id={local.threadId}
     >
