@@ -10,7 +10,7 @@ import {
   type Accessor,
 } from "solid-js";
 import type { RenAgent } from "@ren/client";
-import { hostIdFromKey, PrimaryHostContext } from "../daemon/hostRef";
+import { hostIdFromKey, PrimaryHostContext, rawIdFromKey } from "../daemon/hostRef";
 import type { ThreadLinkOrigin } from "../daemon/threadLinks";
 import { errorText } from "../errorText";
 import { t } from "../i18n/runtime";
@@ -82,6 +82,17 @@ function normalizeMentions(
 export interface DraftContent {
   text: string;
   mentions: DraftMentionBinding[];
+}
+
+export function normalizeDraftHost<T extends DraftContent>(draft: T, primary: string): T {
+  const isPrimary = (binding: DraftMentionBinding) => hostIdFromKey(binding.threadId) === primary;
+  if (!draft.mentions.some(isPrimary)) return draft;
+  return {
+    ...draft,
+    mentions: draft.mentions.map((binding) =>
+      isPrimary(binding) ? { ...binding, threadId: rawIdFromKey(binding.threadId) } : binding,
+    ),
+  };
 }
 
 interface FailedSendSnapshot extends DraftContent, Pick<FileDraft, "images" | "attachments"> {
@@ -410,6 +421,15 @@ export function createComposerDrafts(input: {
   const [drafts, setDrafts] = createSignal<Record<string, ThreadDraft>>(
     buildInitialDrafts(untrack(primaryHostId)),
   );
+  createEffect(() => {
+    const primary = primaryHostId();
+    if (!primary) return;
+    setDrafts((current) =>
+      Object.fromEntries(
+        Object.entries(current).map(([id, draft]) => [id, normalizeDraftHost(draft, primary)]),
+      ),
+    );
+  });
   const [readingByKey, setReadingByKey] = createSignal(new Map<string | number, number>());
   let persistTimer: ReturnType<typeof setTimeout> | null = null;
   let dirty = false;

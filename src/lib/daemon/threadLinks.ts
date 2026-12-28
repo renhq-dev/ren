@@ -39,13 +39,15 @@ export function scanThreadDestinations(text: string): ThreadDestination[] {
     if (token.type !== "link" || typeof token.href !== "string") return;
     const link = candidates.get(parseThreadHref(token.href) ?? "");
     if (!link || !token.raw.endsWith("](" + token.href + ")")) return;
-    const label = token.raw.slice(1, token.raw.lastIndexOf("]("));
+    const labelEnd = link.start - "](thread://".length;
+    const matchStart = text.lastIndexOf("[", labelEnd - 1);
+    const label = token.raw.includes("[", 1) ? "" : text.slice(matchStart + 1, labelEnd);
     const end = link.start + link.ref.length;
     links.push({
       ...link,
       end,
       label,
-      matchStart: link.start - label.length - "[](thread://".length,
+      matchStart,
       matchEnd: end + (text[end] === "/" ? 2 : 1),
     });
   });

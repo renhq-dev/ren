@@ -281,6 +281,20 @@ describe("wire parsing, hydration & reference stability", () => {
     expect(resolveMentionPaste("", { start: 0, end: 0 }, code, [], agents)).toBeNull();
   });
 
+  it("uses source spans when Markdown unescapes a pipe inside a table link", () => {
+    const header = "| a | b |\r\n| - | - |\r\n| ";
+    const label = "A \\| B";
+    const wire = header + "[@" + label + "](thread://" + id + ") | x |";
+    const draft = hydrateDraftFromWireText(wire, agents);
+    expect(draft.text).toBe(header + "@" + label + " | x |");
+    expect(serializeMentionsForWire(draft.text, draft.bindings)).toBe(wire);
+    expect(parseUserMessageMentions(wire, agents)).toEqual([
+      { kind: "text", text: header },
+      { kind: "mention", label: "@" + label, threadId: id },
+      { kind: "text", text: " | x |" },
+    ]);
+  });
+
   it("keeps qualified IDs intact in drafts and echoed remote messages", () => {
     const wire = `[@Home](thread://srv_mac:${id})`;
     const { text, bindings } = hydrateDraftFromWireText(wire, agents);

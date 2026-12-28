@@ -289,6 +289,43 @@ describe("composerDrafts contract", () => {
     expect(t.drafts.error()).toBe("thread is not running");
   });
 
+  it("normalizes saved self mentions when the primary identity arrives after reload", async () => {
+    const id = "11111111-1111-4000-8000-000000000001";
+    const [primary, setPrimary] = createSignal<string | null>(null);
+    const raw = serializeDrafts(
+      {
+        a: {
+          text: "@Home @Peer",
+          mentions: [
+            { start: 0, end: 5, label: "Home", threadId: id },
+            { start: 6, end: 11, label: "Peer", threadId: "gpu:" + id },
+          ],
+        },
+      },
+      "srv_mac",
+    );
+    vi.stubGlobal("localStorage", { getItem: () => raw, removeItem: () => {} });
+    let t!: ReturnType<typeof setup>;
+    createComponent(PrimaryHostContext.Provider, {
+      value: primary,
+      get children() {
+        t = setup(["gpu:" + id]);
+        return null;
+      },
+    });
+    expect(t.drafts.snapshot("a").mentions[0]?.threadId).toBe("srv_mac:" + id);
+    setPrimary("srv_mac");
+    expect(t.drafts.snapshot("a").mentions.map((m) => m.threadId)).toEqual([id, "gpu:" + id]);
+    const sent = t.send("a");
+    expect(t.client.sendAgentMessage).toHaveBeenCalledWith(
+      "a",
+      "[@Home](thread://" + id + ") [@Peer](thread://gpu:" + id + ")",
+      expect.anything(),
+    );
+    must(t.sends[0]).resolve({ messageId: "resent" });
+    await sent;
+  });
+
   it("restores a remote queue or rewind result to the primary frame before resending", async () => {
     const id = "srv_mini:thread";
     const home = "11111111-1111-4000-8000-000000000001";

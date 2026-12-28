@@ -150,6 +150,7 @@ let disposeControls = () => {};
 
 function setup(
   opts: {
+    primaryHost?: () => { serverId: string; label: string } | null;
     initialCatalog?: HarnessCatalogEntry[];
     initialProjects?: RenProject[];
     initialWorkspaces?: RenWorkspace[];
@@ -217,6 +218,7 @@ function setup(
       daemon: fakeDaemon({
         getClient: () => hostClient([]),
         hostPool: fakeHostPool({
+          ...(opts.primaryHost && { primaryHost: opts.primaryHost }),
           connectedChannels: () => (online() && channelReady() ? peers : []),
           onlinePeers: () =>
             online() ? (peers.map(({ hostId }) => ({ serverId: hostId })) as never) : [],
@@ -1664,8 +1666,14 @@ describe("newThreadStore", () => {
       .composerDraft()!
       .onTextChange("@Home", [{ start: 0, end: 5, label: "Home", threadId: id }]);
     ctx.dispose();
-    ctx = setup({ initialAgents: [agent("srv_gpu:" + id)] });
+    const [connected, setConnected] = createSignal(false);
+    ctx = setup({
+      initialAgents: [agent("srv_gpu:" + id)],
+      primaryHost: () => (connected() ? { serverId: "srv_mac", label: "Mac" } : null),
+    });
     ctx.store.openDraft();
+    expect(ctx.store.composerDraft()!.mentions?.[0]?.threadId).toBe("srv_mac:" + id);
+    setConnected(true);
     expect(ctx.store.composerDraft()!.mentions?.[0]?.threadId).toBe(id);
     void ctx.store.composerDraft()!.onSubmit();
     expect(must(ctx.calls[0]).options.prompt).toBe("[@Home](thread://" + id + ")");

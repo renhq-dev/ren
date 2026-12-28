@@ -16,7 +16,7 @@ import {
 } from "../composer/mentions";
 import { optimisticUserItem, type OptimisticStore } from "../composer/optimistic";
 import { isForkTranscript, type QueueAttachment } from "../composer/queue";
-import type { DraftContent } from "../composer/composerDrafts";
+import { normalizeDraftHost, type DraftContent } from "../composer/composerDrafts";
 import type { DaemonStore } from "../daemon/daemon";
 import {
   hostIdFromKey,
@@ -377,6 +377,10 @@ export function createNewThreadStore(options: NewThreadStoreOptions) {
   const draftShown = createMemo(() => newThreadOpen() || Boolean(options.draftPresented?.()));
   const [draft, setDraft] = createSignal<NewThreadDraft>(initialDraft);
   const [draftContent, setDraftContent] = createSignal<DraftContent>(initialHydrated);
+  createEffect(() => {
+    const primary = primaryHostId();
+    if (primary) setDraftContent((current) => normalizeDraftHost(current, primary));
+  });
   const [pendingWireHydration, setPendingWireHydration] = createSignal(
     hasPotentialWireMention(initialHydrated.text),
   );
