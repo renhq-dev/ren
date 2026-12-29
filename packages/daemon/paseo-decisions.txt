@@ -846,3 +846,4 @@ ddf4a234e433aa90b9eabd3cf2aee21f813543eb	take	fix(server): treat transient spawn
 6a3bd32d427809da6b82410a319e2deb48b2546a	adapt	feat(protocol,server): [reconnect-sync 6/9] Add LiveHeartbeatCollection protocol and daemon backend (#15084)	Connect heartbeat.live to ren schedule runs, preserving cadence and next-run metadata, session hooks and local services.
 2508a83312f9f332a6d2f24aa92d8c9ad3cb1248	adapt	fix(server): [access-decouple] prevent wrong-password floods from locking out valid devices (#15083)	Limit by direct connection source and exercise WS, HTTP, MCP and password rotation without relay transport.
 ff2759467748e1f923efbce5ef1f94c5ccf339d3	take	fix(opencode): refuse steer over an open question (#13683)	Refuse steering over open questions in both OpenCode adapters.
+9d71ce836f255bdf1c9665151e3a4f4264b1cfc7	take	fix(archive): warn about commits that exist only in a worktree's submodule (#14975)	Include commits unique to submodules in archive safety checks.
